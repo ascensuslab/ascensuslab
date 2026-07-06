@@ -1,0 +1,82 @@
+{
+  "2": {
+    "inputs": {
+      "seed": ["133", 0],
+      "steps": 12,
+      "cfg": 1,
+      "sampler_name": "er_sde",
+      "scheduler": "linear_quadratic",
+      "denoise": 0.85,
+      "model": ["70", 0],
+      "positive": ["6", 0],
+      "negative": ["60", 0],
+      "latent_image": ["259", 0]
+    },
+    "class_type": "KSampler",
+    "_meta": { "title": "KSampler" }
+  },
+  "3": {
+    "inputs": { "samples": ["2", 0], "vae": ["38", 0] },
+    "class_type": "VAEDecode",
+    "_meta": { "title": "VAE Decode" }
+  },
+  "6": {
+    "inputs": {
+      "text": "iphone 16 pro max quality, realistic, woman, bedroom selfie",
+      "clip": ["35", 0]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Positive Prompt" }
+  },
+  "33": {
+    "inputs": { "filename_prefix": "krea2/rekrea2v1", "images": ["3", 0] },
+    "class_type": "SaveImage",
+    "_meta": { "title": "Save Image" }
+  },
+  "35": {
+    "inputs": {
+      "clip_name": "qwen3vl_4b_bf16.safetensors",
+      "type": "krea2",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": { "title": "Load CLIP" }
+  },
+  "38": {
+    "inputs": { "vae_name": "qwen_image_vae.safetensors" },
+    "class_type": "VAELoader",
+    "_meta": { "title": "Load VAE" }
+  },
+  "60": {
+    "inputs": { "conditioning": ["6", 0] },
+    "class_type": "ConditioningZeroOut",
+    "_meta": { "title": "ConditioningZeroOut" }
+  },
+  "70": {
+    "inputs": { "unet_name": "krea2_turbo_bf16.safetensors", "weight_dtype": "default" },
+    "class_type": "UNETLoader",
+    "_meta": { "title": "Load Diffusion Model" }
+  },
+  "133": {
+    "inputs": { "seed": 42 },
+    "class_type": "Seed (rgthree)",
+    "_meta": { "title": "Seed (rgthree)" }
+  },
+  "259": {
+    "inputs": { "pixels": ["298", 0], "vae": ["38", 0] },
+    "class_type": "VAEEncode",
+    "_meta": { "title": "VAE Encode" }
+  },
+  "298": {
+    "inputs": {
+      "rows": 2,
+      "cols": 2,
+      "mode": "auto",
+      "ratio": "3:4",
+      "megapixels": 4,
+      "scale_method": "lanczos"
+    },
+    "class_type": "GridStitchAdvanced",
+    "_meta": { "title": "Auto Grid / Stitch Advanced (multi-image)" }
+  }
+}

@@ -1,0 +1,76 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { DEFAULT_GENERATION_COST } from "@/lib/credits";
+
+// Client-side credits balance (RLS-guarded read of the caller's profile) plus
+// the DB-tunable per-generation cost. Balance updates arrive three ways:
+// a "credits-changed" window event (after submit/refund), a Supabase Realtime
+// subscription on the profile row (payments land via webhook), and the initial
+// fetch.
+export function useCredits() {
+  const [credits, setCredits] = useState<number | null>(null);
+  const [email, setEmail] = useState<string | null>(null);
+  const [cost, setCost] = useState<number>(DEFAULT_GENERATION_COST);
+
+  const refresh = useCallback(async () => {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      setCredits(null);
+      setEmail(null);
+      return;
+    }
+    setEmail(user.email ?? null);
+    const [{ data: prof }, { data: setting }] = await Promise.all([
+      supabase.from("profiles").select("credits").eq("id", user.id).single(),
+      supabase
+        .from("app_settings")
+        .select("value")
+        .eq("key", "credit_cost_per_generation")
+        .maybeSingle(),
+    ]);
+    setCredits(prof?.credits ?? null);
+    const n = Number(setting?.value);
+    setCost(Number.isFinite(n) && n > 0 ? Math.round(n) : DEFAULT_GENERATION_COST);
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    window.addEventListener("credits-changed", refresh);
+
+    // Live balance: profiles is in the realtime publication; RLS scopes events
+    // to the caller's own row.
+    const supabase = createClient();
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user) return;
+      channel = supabase
+        .channel("profile-credits")
+        .on(
+          "postgres_changes",
+          {
+            event: "UPDATE",
+            schema: "public",
+            table: "profiles",
+            filter: `id=eq.${user.id}`,
+          },
+          (payload) => {
+            const next = (payload.new as { credits?: number }).credits;
+            if (typeof next === "number") setCredits(next);
+          },
+        )
+        .subscribe();
+    });
+
+    return () => {
+      window.removeEventListener("credits-changed", refresh);
+      if (channel) supabase.removeChannel(channel);
+    };
+  }, [refresh]);
+
+  return { credits, email, cost, refresh };
+}

@@ -1,0 +1,100 @@
+// RunPod serverless transport — the boundary the bench's comfyui.ts used to be.
+//
+// Submit a patched ComfyUI workflow to the model's endpoint via /run, poll /status,
+// and read the R2 URLs the handler returns. Job refs are "{endpoint}:{jobId}" so
+// status calls know which endpoint to ask without extra state.
+
+const API_BASE = "https://api.runpod.ai/v2";
+
+export type Model = "turbo" | "raw";
+
+export type JobStatus =
+  | { status: "queued" }
+  | { status: "generating" }
+  | { status: "done"; images: string[]; seconds?: number }
+  | { status: "error"; error: string };
+
+function apiKey(): string {
+  const key = process.env.RUNPOD_API_KEY;
+  if (!key) throw new Error("RUNPOD_API_KEY is not set");
+  return key;
+}
+
+function endpointFor(model: Model): string {
+  const id =
+    model === "raw"
+      ? process.env.RUNPOD_RAW_ENDPOINT
+      : process.env.RUNPOD_TURBO_ENDPOINT;
+  if (!id) throw new Error(`RunPod endpoint for "${model}" is not set`);
+  return id;
+}
+
+export type SubmitInput = {
+  workflow: unknown;
+  r2_prefix?: string;
+  custom_lora_url?: string;
+};
+
+/** POST /run on the model's endpoint. Returns a jobRef of "{endpoint}:{jobId}". */
+export async function submitJob(model: Model, input: SubmitInput): Promise<string> {
+  const endpoint = endpointFor(model);
+  const res = await fetch(`${API_BASE}/${endpoint}/run`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey()}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ input }),
+  });
+  if (!res.ok) {
+    throw new Error(`RunPod /run ${res.status}: ${await res.text()}`);
+  }
+  const data = await res.json();
+  if (!data.id) throw new Error(`RunPod /run returned no job id: ${JSON.stringify(data)}`);
+  return `${endpoint}:${data.id}`;
+}
+
+/** GET /status/{jobId}, mapped onto the app's JobStatus shape. */
+export async function fetchStatus(jobRef: string): Promise<JobStatus> {
+  const sep = jobRef.indexOf(":");
+  if (sep < 1) return { status: "error", error: `bad jobRef: ${jobRef}` };
+  const endpoint = jobRef.slice(0, sep);
+  const jobId = jobRef.slice(sep + 1);
+
+  const res = await fetch(`${API_BASE}/${endpoint}/status/${jobId}`, {
+    headers: { Authorization: `Bearer ${apiKey()}` },
+  });
+  if (!res.ok) {
+    throw new Error(`RunPod /status ${res.status}: ${await res.text()}`);
+  }
+  const data = await res.json();
+
+  switch (data.status) {
+    case "IN_QUEUE":
+      return { status: "queued" };
+    case "IN_PROGRESS":
+      return { status: "generating" };
+    case "COMPLETED": {
+      const out = data.output ?? {};
+      // The handler reports its own failures as { error } with job status COMPLETED.
+      if (out.error) {
+        return { status: "error", error: String(out.error) };
+      }
+      const images = Array.isArray(out.images) ? out.images : [];
+      if (images.length === 0) {
+        return { status: "error", error: "job completed with no images" };
+      }
+      return { status: "done", images, seconds: out.seconds };
+    }
+    case "FAILED":
+    case "CANCELLED":
+    case "TIMED_OUT":
+      return {
+        status: "error",
+        error: data.error ? String(data.error) : `job ${data.status}`,
+      };
+    default:
+      // Unknown/transitional states — treat as still working.
+      return { status: "generating" };
+  }
+}
