@@ -1575,7 +1575,9 @@ export default function Home() {
 
           {outOfCredits && (
             <a href="/credits" className="buy-link">
-              Out of credits — buy more →
+              {process.env.NEXT_PUBLIC_PAYMENTS_ENABLED === "true"
+                ? "Out of credits — buy more →"
+                : "Out of credits — contact your admin"}
             </a>
           )}
           <button className="generate" onClick={queue} disabled={!canQueue}>

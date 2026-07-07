@@ -12,6 +12,7 @@ import { DEFAULT_GENERATION_COST } from "@/lib/credits";
 export function useCredits() {
   const [credits, setCredits] = useState<number | null>(null);
   const [email, setEmail] = useState<string | null>(null);
+  const [username, setUsername] = useState<string | null>(null);
   const [cost, setCost] = useState<number>(DEFAULT_GENERATION_COST);
 
   const refresh = useCallback(async () => {
@@ -22,11 +23,12 @@ export function useCredits() {
     if (!user) {
       setCredits(null);
       setEmail(null);
+      setUsername(null);
       return;
     }
     setEmail(user.email ?? null);
     const [{ data: prof }, { data: setting }] = await Promise.all([
-      supabase.from("profiles").select("credits").eq("id", user.id).single(),
+      supabase.from("profiles").select("credits, username").eq("id", user.id).single(),
       supabase
         .from("app_settings")
         .select("value")
@@ -34,6 +36,7 @@ export function useCredits() {
         .maybeSingle(),
     ]);
     setCredits(prof?.credits ?? null);
+    setUsername(prof?.username ?? null);
     const n = Number(setting?.value);
     setCost(Number.isFinite(n) && n > 0 ? Math.round(n) : DEFAULT_GENERATION_COST);
   }, []);
@@ -66,7 +69,11 @@ export function useCredits() {
             if (typeof next === "number") setCredits(next);
           },
         )
-        .subscribe();
+        .subscribe((status) => {
+          // Catch any balance change that landed between the initial fetch
+          // and the channel join — e.g. an admin grant during page load.
+          if (status === "SUBSCRIBED") refresh();
+        });
     });
 
     return () => {
@@ -75,5 +82,6 @@ export function useCredits() {
     };
   }, [refresh]);
 
-  return { credits, email, cost, refresh };
+  // Display name: username for internal-domain clients, else their email.
+  return { credits, email, username, displayName: username ?? email, cost, refresh };
 }

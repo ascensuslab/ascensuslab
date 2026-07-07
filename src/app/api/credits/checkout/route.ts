@@ -1,10 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { paymentsEnabled } from "@/lib/flags";
 
 // Start a credit-pack purchase: pending txn → NOWPayments hosted invoice.
 // The client sends ONLY a packId — price and credits are re-read from the
 // credit_packs table server-side (never trust client-sent amounts).
 export async function POST(req: NextRequest) {
+  // Phase F freeze: self-serve purchases are off. Everything below stays
+  // intact — flipping PAYMENTS_ENABLED restores it.
+  if (!paymentsEnabled()) {
+    return NextResponse.json({ error: "payments disabled" }, { status: 403 });
+  }
   try {
     const supabase = await createClient();
     const {

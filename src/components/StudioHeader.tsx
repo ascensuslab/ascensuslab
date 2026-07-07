@@ -8,7 +8,7 @@ import { useCredits } from "@/lib/useCredits";
 export default function StudioHeader() {
   const router = useRouter();
   const pathname = usePathname();
-  const { credits, email } = useCredits();
+  const { credits, displayName } = useCredits();
 
   async function signOut() {
     await createClient().auth.signOut();
@@ -28,14 +28,14 @@ export default function StudioHeader() {
         <Link
           href="/credits"
           className={`credits ${pathname === "/credits" ? "active" : ""}`}
-          title="buy credits"
+          title="your credits"
         >
-          <b>{credits ?? "—"}</b> credits +
+          <b>{credits ?? "—"}</b> credits
         </Link>
         <Link href="/history" className={pathname === "/history" ? "active" : ""}>
           History
         </Link>
-        <span className="who">{email}</span>
+        <span className="who">{displayName}</span>
         <button type="button" onClick={signOut}>
           Sign out
         </button>

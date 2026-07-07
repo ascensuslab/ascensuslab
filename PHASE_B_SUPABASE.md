@@ -1,5 +1,11 @@
 # Phase B — Supabase (auth + generations + credits)  ·  v1 = GENERATION ONLY
 
+> **Phase F additions (2026-07-07):** `profiles` gained `username` (unique, localpart-validated) and
+> `is_active` (per-client kill switch). New service-role-only RPCs alongside `deduct_credits` /
+> `refund_credits`: **`grant_credits(user, amount) → new balance`** (manual top-ups from the SQL editor)
+> and **`create_client(username, password, credits=20)`** (one-step invite-only provisioning on
+> `clients.realstagram.ai`). Starter credits stay **20**. See `supabase/phase-f-invite-only.sql`.
+
 Turn the working single-user tool into a real multi-user app: accounts, saved generation history, and
 credits. **Scope is generation only** — NO character creation / LoRA training in v1 (that's v2 and needs
 training endpoints that don't exist yet). Keep the existing RunPod + R2 generation flow; just wrap it

@@ -48,6 +48,27 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Per-client kill switch (Phase F): profiles.is_active = false locks the
+  // account out instantly, no deletion. The own-row RLS policy makes the flag
+  // readable with the user's own session. Missing row / transient error fails
+  // open so an infra hiccup can't lock everyone out.
+  if (user && !isPublic) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("is_active")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (profile && profile.is_active === false) {
+      if (pathname.startsWith("/api")) {
+        return NextResponse.json({ error: "account deactivated" }, { status: 403 });
+      }
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      url.search = "?error=deactivated";
+      return NextResponse.redirect(url);
+    }
+  }
+
   return response;
 }
 
