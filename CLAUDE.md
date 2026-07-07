@@ -5,9 +5,10 @@ powered by a **Krea2 → RunPod serverless → Cloudflare R2** pipeline that is 
 This directory is a clean workspace. The website, backend, Supabase, and payments are all **new work**.
 
 ## Read these first
-- **CURRENT TASK → `PHASE_D_DEPLOY.md`** — Phases A/B/C (loop, auth+credits, crypto payments) are DONE and
-  verified locally. Now: deploy to Vercel so it's live + real payments/Google work. (Prior PHASE_* docs
-  remain as reference.)
+- **CURRENT TASK → `PHASE_E_WEBHOOKS.md`** — the app is deployed and live (Vercel + domain + Supabase
+  auth/email + Google all working). Now: RunPod webhooks so generation status updates without the browser
+  polling, rescue stuck `processing` rows, and hydrate the main page from the DB + Realtime. (Prior
+  PHASE_* docs remain as reference.)
 0. `FABLE_READ_THIS.md` — Phase A context, the (now-fixed) bugs, design direction, and live box access.
 1. `WORKFLOWS_EXPLAINED.md` — **visual walkthrough of how every workflow is built (t2i/i2i/grid,
    turbo/raw, basic/clown/dual, LoRA chain). Read to understand the pipeline you're wiring.**

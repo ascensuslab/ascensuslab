@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import SigmaChart from "@/components/SigmaChart";
 import StudioHeader from "@/components/StudioHeader";
 import { useCredits } from "@/lib/useCredits";
+import { createClient } from "@/lib/supabase/client";
 import {
   LORAS,
   KSAMPLER_SAMPLERS,
@@ -162,7 +163,8 @@ const loadImg = (src: string) =>
   });
 
 type Job = {
-  id: string; // local id
+  id: string; // React key: the DB row id once known, else a local uuid
+  dbId?: string; // generations.id
   jobRef?: string; // RunPod "{endpoint}:{jobId}"
   seed: number;
   prompt: string;
@@ -174,9 +176,71 @@ type Job = {
   startedAt: number;
 };
 
-// Serverless can cold-start; give jobs plenty of room before calling them dead.
-const JOB_TIMEOUT_MS = 360_000;
-const POLL_MS = 2500;
+// A generations row (hydration / Realtime payload) → the UI's Job shape.
+type GenRow = {
+  id: string;
+  provider_job_id: string | null;
+  status: string;
+  prompt: string | null;
+  params: {
+    seed?: number;
+    width?: number;
+    height?: number;
+  } | null;
+  image_urls: string[] | null;
+  error: string | null;
+  created_at: string;
+};
+
+function rowToJob(row: GenRow): Job {
+  return {
+    id: row.id,
+    dbId: row.id,
+    jobRef: row.provider_job_id ?? undefined,
+    seed: row.params?.seed ?? 0,
+    prompt: row.prompt ?? "",
+    width: row.params?.width ?? 1024,
+    height: row.params?.height ?? 1024,
+    status:
+      row.status === "completed"
+        ? "done"
+        : row.status === "failed"
+          ? "error"
+          : "generating",
+    images: row.image_urls ?? undefined,
+    error: row.error ?? undefined,
+    startedAt: new Date(row.created_at).getTime(),
+  };
+}
+
+// Merge DB rows into the job list: update matching jobs in place (by dbId, or
+// by jobRef for optimistic entries whose insert we haven't heard back for),
+// prepend rows we've never seen. Local pre-submit entries are left alone.
+function mergeRows(prev: Job[], rows: GenRow[]): Job[] {
+  let next = prev;
+  const fresh: Job[] = [];
+  for (const row of rows) {
+    const incoming = rowToJob(row);
+    const at = next.findIndex(
+      (j) => j.dbId === row.id || (!!j.jobRef && j.jobRef === row.provider_job_id),
+    );
+    if (at >= 0) {
+      next = next.slice();
+      next[at] = { ...next[at], ...incoming, id: next[at].id };
+    } else {
+      fresh.push(incoming);
+    }
+  }
+  if (fresh.length === 0) return next;
+  fresh.sort((a, b) => b.startedAt - a.startedAt);
+  return [...fresh, ...next];
+}
+
+const HYDRATE_LIMIT = 40;
+// Slow safety net while jobs are active: reconcile (DB↔RunPod) + refetch.
+// Prod updates arrive via webhook→Realtime long before this fires; this covers
+// Realtime hiccups and local dev, where RunPod can't reach a webhook.
+const FALLBACK_MS = 12_000;
 
 const SAMPLER_OPTS = {
   ksampler: { samplers: KSAMPLER_SAMPLERS, schedulers: KSAMPLER_SCHEDULERS },
@@ -667,6 +731,7 @@ export default function Home() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "submit failed");
         patch(job.id, {
+          dbId: data.generationId, // lets Realtime/hydration updates find this card
           jobRef: data.jobRef,
           seed: data.seed,
           status: "queued",
@@ -682,46 +747,81 @@ export default function Home() {
       });
   }
 
-  // Poll active jobs.
+  const ROW_COLUMNS =
+    "id, provider_job_id, status, prompt, params, image_urls, error, created_at";
+
+  // Hydrate from the DB + live-update via Realtime (Phase E). A reload no
+  // longer loses generations, and status flips arrive without polling: the
+  // RunPod webhook writes the row server-side and Realtime pushes it here.
+  // A reconcile pass on mount rescues anything stuck from missed webhooks.
   useEffect(() => {
-    const tick = async () => {
-      const now = Date.now();
-      const active = jobsRef.current.filter(
-        (j) => j.jobRef && (j.status === "queued" || j.status === "generating"),
-      );
+    const supabase = createClient();
+    let cancelled = false;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
 
-      const timedOut = active.filter((j) => now - j.startedAt > JOB_TIMEOUT_MS);
-      for (const j of timedOut) patch(j.id, { status: "error", error: "timed out" });
+    (async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user || cancelled) return;
 
-      const live = active.filter((j) => now - j.startedAt <= JOB_TIMEOUT_MS);
-      if (live.length === 0) return;
+      // Unique per mount — the singleton client would otherwise reuse a
+      // subscribed channel across StrictMode remounts and throw.
+      channel = supabase
+        .channel(`generations-feed-${crypto.randomUUID()}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "generations",
+            filter: `user_id=eq.${user.id}`,
+          },
+          (payload) => {
+            const row = payload.new as GenRow;
+            if (!row?.id) return;
+            setJobs((prev) => mergeRows(prev, [row]));
+            if (row.status === "failed") creditsChanged(); // refund landed server-side
+          },
+        )
+        .subscribe();
 
-      const ids = live.map((j) => j.jobRef!).join(",");
-      try {
-        const map = await fetch(`/api/status?ids=${encodeURIComponent(ids)}`).then(
-          (r) => r.json(),
-        );
-        let anyFailed = false;
-        setJobs((prev) =>
-          prev.map((j) => {
-            const s = j.jobRef ? map[j.jobRef] : undefined;
-            if (!s) return j;
-            if (s.status === "done") return { ...j, status: "done", images: s.images };
-            if (s.status === "error") {
-              anyFailed = true;
-              return { ...j, status: "error", error: s.error };
-            }
-            return { ...j, status: s.status };
-          }),
-        );
-        if (anyFailed) creditsChanged(); // failed jobs were refunded server-side
-      } catch {
-        // transient — try again next tick
-      }
+      // reconcile first so stuck rows hydrate with their real status
+      await fetch("/api/reconcile", { method: "POST" }).catch(() => {});
+      const { data: rows } = await supabase
+        .from("generations")
+        .select(ROW_COLUMNS)
+        .order("created_at", { ascending: false })
+        .limit(HYDRATE_LIMIT);
+      if (!cancelled && rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
+    })();
+
+    return () => {
+      cancelled = true;
+      if (channel) supabase.removeChannel(channel);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-    const interval = setInterval(tick, POLL_MS);
-    return () => clearInterval(interval);
+  // Slow fallback while anything is active — covers local dev (no reachable
+  // webhook) and dropped Realtime connections.
+  useEffect(() => {
+    const t = setInterval(async () => {
+      const active = jobsRef.current.some(
+        (j) => j.status === "submitting" || j.status === "queued" || j.status === "generating",
+      );
+      if (!active) return;
+      await fetch("/api/reconcile", { method: "POST" }).catch(() => {});
+      const supabase = createClient();
+      const { data: rows } = await supabase
+        .from("generations")
+        .select(ROW_COLUMNS)
+        .order("created_at", { ascending: false })
+        .limit(HYDRATE_LIMIT);
+      if (rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
+    }, FALLBACK_MS);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const activeCount = jobs.filter(

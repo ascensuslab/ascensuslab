@@ -1,5 +1,6 @@
 import StudioHeader from "@/components/StudioHeader";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { reconcileUserGenerations } from "@/lib/generations";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,17 @@ type Generation = {
 export default async function HistoryPage() {
   // RLS scopes this to the signed-in user; middleware guarantees a session.
   const supabase = await createClient();
+
+  // Rescue stuck rows before rendering, so history never shows a phantom
+  // "processing" for a job that actually finished (bounded: non-terminal
+  // rows only, usually zero).
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (user) {
+    await reconcileUserGenerations(createAdminClient(), user.id).catch(() => {});
+  }
+
   const { data } = await supabase
     .from("generations")
     .select(

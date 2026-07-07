@@ -1,0 +1,150 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchStatus, type JobStatus } from "@/lib/runpod";
+import { DEFAULT_GENERATION_COST } from "@/lib/credits";
+
+// The ONE place a RunPod result becomes a DB update (+ refund on failure).
+// Callers: /api/status (browser poll), /api/webhooks/runpod (RunPod push),
+// reconcile (DB sweep). All three can fire for the same job in any order —
+// the conditional `.in("status", ["pending","processing"])` transition makes
+// every path idempotent: only the first caller changes the row, only a real
+// processing→failed transition refunds, and the refund amount/target come
+// from the row itself (params.creditCost / user_id), not the caller.
+
+type TerminalFilters = {
+  userId?: string; // scope to a user (session callers)
+  generationId?: string; // scope to one row (webhook)
+};
+
+export type TerminalResult = "completed" | "failed" | "noop";
+
+export async function applyTerminalStatus(
+  admin: SupabaseClient,
+  jobRef: string,
+  status: JobStatus,
+  filters: TerminalFilters = {},
+): Promise<TerminalResult> {
+  if (status.status !== "done" && status.status !== "error") return "noop";
+
+  let query = admin
+    .from("generations")
+    .update(
+      status.status === "done"
+        ? {
+            status: "completed",
+            image_urls: status.images,
+            completed_at: new Date().toISOString(),
+          }
+        : {
+            status: "failed",
+            error: status.error,
+            completed_at: new Date().toISOString(),
+          },
+    )
+    .eq("provider_job_id", jobRef)
+    .in("status", ["pending", "processing"]);
+  if (filters.userId) query = query.eq("user_id", filters.userId);
+  if (filters.generationId) query = query.eq("id", filters.generationId);
+
+  const { data: transitioned, error } = await query.select("user_id, params");
+  if (error) throw new Error(`terminal update: ${error.message}`);
+  if (!transitioned || transitioned.length === 0) return "noop";
+
+  if (status.status === "error") {
+    const row = transitioned[0];
+    const stored = Number(
+      (row.params as { creditCost?: number } | null)?.creditCost,
+    );
+    const { error: refundErr } = await admin.rpc("refund_credits", {
+      p_user: row.user_id,
+      p_amount:
+        Number.isFinite(stored) && stored > 0
+          ? Math.round(stored)
+          : DEFAULT_GENERATION_COST,
+    });
+    if (refundErr) console.error("refund failed:", refundErr.message);
+    return "failed";
+  }
+  return "completed";
+}
+
+// Age gates for rescuing rows that can never resolve on their own.
+const EXPIRED_JOB_MIN_AGE_MS = 2 * 60 * 60 * 1000; // RunPod forgot the job (results kept ~30min)
+const ORPHAN_PENDING_MIN_AGE_MS = 60 * 60 * 1000; // insert succeeded, submit never did
+
+// Sweep a user's non-terminal rows: ask RunPod for each and apply the result.
+// Reads jobRefs from the DB — no dependence on any browser remembering them —
+// so it rescues rows stuck from closed tabs and missed webhooks.
+export async function reconcileUserGenerations(
+  admin: SupabaseClient,
+  userId: string,
+): Promise<{ checked: number; completed: number; failed: number }> {
+  const { data: rows } = await admin
+    .from("generations")
+    .select("id, provider_job_id, created_at")
+    .eq("user_id", userId)
+    .in("status", ["pending", "processing"])
+    .order("created_at", { ascending: false })
+    .limit(25);
+
+  let completed = 0;
+  let failed = 0;
+  for (const row of rows ?? []) {
+    const age = Date.now() - new Date(row.created_at).getTime();
+    try {
+      if (!row.provider_job_id) {
+        // crashed between insert and submit — nothing to poll, ever
+        if (age > ORPHAN_PENDING_MIN_AGE_MS) {
+          const r = await applyOrphanFailure(admin, row.id, "submit never completed");
+          if (r === "failed") failed++;
+        }
+        continue;
+      }
+      const status = await fetchStatus(row.provider_job_id);
+      const r = await applyTerminalStatus(admin, row.provider_job_id, status, {
+        userId,
+        generationId: row.id,
+      });
+      if (r === "completed") completed++;
+      if (r === "failed") failed++;
+    } catch {
+      // RunPod no longer knows the job (results expire) — after a generous
+      // grace period the row can never resolve; fail it so credits return.
+      if (age > EXPIRED_JOB_MIN_AGE_MS) {
+        const r = await applyOrphanFailure(admin, row.id, "job expired unresolved");
+        if (r === "failed") failed++;
+      }
+    }
+  }
+  return { checked: rows?.length ?? 0, completed, failed };
+}
+
+// Same idempotent transition + refund for rows that have no pollable job.
+async function applyOrphanFailure(
+  admin: SupabaseClient,
+  generationId: string,
+  reason: string,
+): Promise<TerminalResult> {
+  const { data: transitioned } = await admin
+    .from("generations")
+    .update({
+      status: "failed",
+      error: reason,
+      completed_at: new Date().toISOString(),
+    })
+    .eq("id", generationId)
+    .in("status", ["pending", "processing"])
+    .select("user_id, params");
+  if (!transitioned || transitioned.length === 0) return "noop";
+  const stored = Number(
+    (transitioned[0].params as { creditCost?: number } | null)?.creditCost,
+  );
+  const { error: refundErr } = await admin.rpc("refund_credits", {
+    p_user: transitioned[0].user_id,
+    p_amount:
+      Number.isFinite(stored) && stored > 0
+        ? Math.round(stored)
+        : DEFAULT_GENERATION_COST,
+  });
+  if (refundErr) console.error("refund failed:", refundErr.message);
+  return "failed";
+}

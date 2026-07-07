@@ -35,8 +35,19 @@ export type SubmitInput = {
   custom_lora_url?: string;
 };
 
+export type SubmitOpts = {
+  // RunPod POSTs the job's terminal status here. Top-level field of the /run
+  // body (sibling to input) per the RunPod contract — the handler stays
+  // webhook-agnostic.
+  webhook?: string;
+};
+
 /** POST /run on the model's endpoint. Returns a jobRef of "{endpoint}:{jobId}". */
-export async function submitJob(model: Model, input: SubmitInput): Promise<string> {
+export async function submitJob(
+  model: Model,
+  input: SubmitInput,
+  opts: SubmitOpts = {},
+): Promise<string> {
   const endpoint = endpointFor(model);
   const res = await fetch(`${API_BASE}/${endpoint}/run`, {
     method: "POST",
@@ -44,7 +55,7 @@ export async function submitJob(model: Model, input: SubmitInput): Promise<strin
       Authorization: `Bearer ${apiKey()}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ input }),
+    body: JSON.stringify({ input, ...(opts.webhook ? { webhook: opts.webhook } : {}) }),
   });
   if (!res.ok) {
     throw new Error(`RunPod /run ${res.status}: ${await res.text()}`);
@@ -67,8 +78,15 @@ export async function fetchStatus(jobRef: string): Promise<JobStatus> {
   if (!res.ok) {
     throw new Error(`RunPod /status ${res.status}: ${await res.text()}`);
   }
-  const data = await res.json();
+  return mapRunPodStatus(await res.json());
+}
 
+/**
+ * RunPod job payload → the app's JobStatus. Shared by /status polling and the
+ * webhook receiver (RunPod POSTs the same shape it serves on /status).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapRunPodStatus(data: any): JobStatus {
   switch (data.status) {
     case "IN_QUEUE":
       return { status: "queued" };

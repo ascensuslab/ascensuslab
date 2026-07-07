@@ -48,8 +48,11 @@ export function useCredits() {
     let channel: ReturnType<typeof supabase.channel> | null = null;
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (!user) return;
+      // Unique name per mount: the browser client is a singleton, and two hook
+      // instances (header + page) reusing one channel name would try to add
+      // callbacks to an already-subscribed channel, which throws.
       channel = supabase
-        .channel("profile-credits")
+        .channel(`profile-credits-${crypto.randomUUID()}`)
         .on(
           "postgres_changes",
           {

@@ -371,13 +371,27 @@ export async function POST(req: NextRequest) {
     }
     const r2_prefix = `generations/${user.id}/${row.id}`;
 
+    // Webhook push (Phase E): only when RunPod can actually reach us — both
+    // the shared token and a public APP_URL must exist. Local dev has
+    // neither reachable, so reconcile/polling covers it there.
+    const webhookToken = process.env.RUNPOD_WEBHOOK_TOKEN;
+    const appUrl = process.env.APP_URL?.replace(/\/$/, "");
+    const webhook =
+      webhookToken && appUrl
+        ? `${appUrl}/api/webhooks/runpod?token=${encodeURIComponent(webhookToken)}&gen=${row.id}`
+        : undefined;
+
     let jobRef: string;
     try {
-      jobRef = await submitJob(model, {
-        workflow,
-        r2_prefix,
-        ...(customLoraUrl ? { custom_lora_url: customLoraUrl } : {}),
-      });
+      jobRef = await submitJob(
+        model,
+        {
+          workflow,
+          r2_prefix,
+          ...(customLoraUrl ? { custom_lora_url: customLoraUrl } : {}),
+        },
+        { webhook },
+      );
     } catch (e) {
       await refund();
       await admin
