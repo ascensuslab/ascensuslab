@@ -10,6 +10,7 @@ import SigmaChart from "@/components/SigmaChart";
 import StudioHeader from "@/components/StudioHeader";
 import { useCredits } from "@/lib/useCredits";
 import { createClient } from "@/lib/supabase/client";
+import { takePromptHandoff } from "@/lib/handoff";
 import {
   LORAS,
   KSAMPLER_SAMPLERS,
@@ -802,6 +803,12 @@ export default function Home() {
       });
   }
 
+  // A description sent over from /describe ("Use as prompt").
+  useEffect(() => {
+    const handed = takePromptHandoff();
+    if (handed) setPrompt(handed);
+  }, []);
+
   const ROW_COLUMNS =
     "id, provider_job_id, status, prompt, params, image_urls, error, created_at";
 
@@ -1161,6 +1168,15 @@ export default function Home() {
                     <span>
                       {img.w > 0 ? `${img.w} × ${img.h} px` : "size unknown"}
                     </span>
+                    {img.value && (
+                      <a
+                        className="card-describe"
+                        href={`/describe?image=${encodeURIComponent(img.value)}`}
+                        title="image → prompt"
+                      >
+                        describe →
+                      </a>
+                    )}
                     <span className="muted">
                       {uploading
                         ? "uploading…"
@@ -1683,7 +1699,18 @@ export default function Home() {
                       </span>
                     </div>
                   )}
-                  <figcaption>seed {job.seed}</figcaption>
+                  <figcaption>
+                    seed {job.seed}
+                    {job.status === "done" && job.images?.[0] && (
+                      <a
+                        className="card-describe"
+                        href={`/describe?image=${encodeURIComponent(job.images[0])}`}
+                        title="image → prompt"
+                      >
+                        describe →
+                      </a>
+                    )}
+                  </figcaption>
                 </figure>
               ))}
             </div>

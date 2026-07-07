@@ -1,0 +1,82 @@
+# How credits work
+
+*Applied 2026-07-07 (the ×100 rescale). Everything here is DB-tunable from the Supabase dashboard —
+no deploy needed to change a number.*
+
+## The anchor
+
+**1 credit ≈ $0.000264 of GPU cost.** Derivation: a worst-case generation runs 60s on a GPU billed at
+$0.00044/s → $0.0264, and we define a generation = **100 credits**. Realistic runs are cheaper than the
+anchor (turbo ≈ 15–25s ≈ $0.007–0.011; raw ≈ 40–60s ≈ $0.018–0.026), so the margin on generations is
+built in before pack pricing even starts.
+
+## What things cost
+
+| Action | Credits | Where the number lives |
+|---|---|---|
+| Generation (any model/mode/backend) | **100** | `app_settings.credit_cost_per_generation` |
+| Describe (image → prompt) | **per model, ~1–150** | computed live: see formula below |
+
+**Describe pricing formula** (in `src/lib/credits.ts`):
+
+```
+credits = max(1, ceil( margin × (priceIn × 1500 + priceOut × 400) / 1e6 / credit_value_usd ))
+```
+
+- `priceIn`/`priceOut` = the model's live $/Mtoken prices from the catalog (OpenRouter, which
+  WaveSpeed's any-llm/vision proxies), fetched hourly.
+- `1500 / 400` = token estimate for one call: a ≤1MP image (inputs are downscaled server-side to
+  cap this) + a one-paragraph answer. Constants `DESCRIBE_TOKENS_IN/OUT`.
+- `margin` = `app_settings.describe_margin` (currently **2**).
+- `credit_value_usd` = `app_settings.credit_value_usd` (currently **0.000264**).
+
+Examples at today's prices: Qwen3-VL 32B ≈ 3 cr, Gemini 2.5 Flash ≈ 11 cr, GPT-5.5 ≈ 148 cr (an
+expensive describe really can cost more than a generation — that's honest pricing, shown in the UI
+before you run it).
+
+> **Known limitation (follow-up):** pricing assumes a fixed **400-token** completion, but the API call
+> allows `max_tokens: 1024` — a verbose response on an expensive model can under-charge by up to ~2.5×
+> the output component. Acceptable while payments are frozen (POC). Fix later by either lowering
+> `max_tokens` to match the estimate, or metering the provider's actual `completion_tokens` and
+> charging/adjusting from real usage.
+
+## Packs (crypto top-ups — currently frozen behind `PAYMENTS_ENABLED`)
+
+| Pack | Price | Credits | = generations | Worst-case GPU cost | Floor margin |
+|---|---|---|---|---|---|
+| Starter | $5 | 10,000 | 100 | $2.64 | 47% |
+| Plus | $15 | 35,000 | 350 | $9.24 | 38% |
+| Pro | $40 | 100,000 | 1,000 | $26.40 | 34% |
+
+Floor margin assumes every generation hits the 60s worst case; realistic mixed usage runs 70–80%.
+Packs live in the `credit_packs` table — edit price/credits/active there.
+
+## Mechanics
+
+- **Deduct up front, refund on failure.** Generations deduct at submit and store the deducted amount
+  on the row (`params.creditCost`); a failed job refunds exactly that, exactly once (idempotent
+  conditional transition — webhook, poll and reconcile can all fire without double-refunding).
+  Describes deduct before the provider call and refund on any failure path.
+- **New accounts** start with **2,000 credits** (= 20 generations; `profiles.credits` column default).
+- **Manual grants:** `select grant_credits('<user-uuid>', 10000);` in the SQL editor — the balance
+  updates live in the user's header via Realtime.
+- **All writes are server-side** (service role); the browser only reads its own balance under RLS.
+
+## Tuning cheat-sheet (SQL editor)
+
+```sql
+-- make generations cost 120 credits
+update app_settings set value = 120 where key = 'credit_cost_per_generation';
+-- raise describe margin to 3×
+update app_settings set value = 3 where key = 'describe_margin';
+-- reprice a pack
+update credit_packs set credits = 12000 where id = 'starter';
+```
+
+In-flight jobs are safe across changes — refunds always return what was actually deducted.
+
+## History
+
+- **2026-07-07:** ×100 rescale (1 gen: 1 → 100 credits). All balances, packs and the signup default
+  were multiplied together in one transaction; pre-rescale balances are snapshotted in
+  `_backup_profiles_pre_rescale`.

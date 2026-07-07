@@ -32,6 +32,9 @@ export default function StudioHeader() {
         >
           <b>{credits ?? "—"}</b> credits
         </Link>
+        <Link href="/describe" className={pathname === "/describe" ? "active" : ""}>
+          Describe
+        </Link>
         <Link href="/history" className={pathname === "/history" ? "active" : ""}>
           History
         </Link>
