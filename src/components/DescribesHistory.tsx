@@ -5,7 +5,10 @@
 // a closed tab visibly flips to completed here when the webhook lands.
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import CopyField from "@/components/CopyField";
+import { sendPromptToStudio } from "@/lib/handoff";
 
 type DescribeRow = {
   id: string;
@@ -21,6 +24,7 @@ type DescribeRow = {
 };
 
 export default function DescribesHistory() {
+  const router = useRouter();
   const [rows, setRows] = useState<DescribeRow[] | null>(null);
 
   useEffect(() => {
@@ -79,7 +83,7 @@ export default function DescribesHistory() {
       <h2 className="txn-title">Describes</h2>
       <div className="history-list">
         {rows.map((d) => (
-          <div key={d.id} className={`hist-row hist--${d.status}`}>
+          <div key={d.id} className={`hist-row hist--${d.status} hist-row--describe`}>
             <div className="hist-img hist-img--small">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <a href={d.image_url} target="_blank" rel="noreferrer">
@@ -88,16 +92,22 @@ export default function DescribesHistory() {
               </a>
             </div>
             <div className="hist-meta">
-              <p className="hist-prompt">
-                {d.status === "completed"
-                  ? d.result_text
-                  : d.status === "failed"
-                    ? d.error
-                    : "…describing"}
-              </p>
               <p className="hist-params">
                 {d.model} · {d.credits_charged} cr
               </p>
+              {d.prompt && <CopyField label="Instruction" text={d.prompt} />}
+              {d.status === "completed" && d.result_text && (
+                <CopyField
+                  label="Description"
+                  text={d.result_text}
+                  onUse={() => {
+                    sendPromptToStudio(d.result_text!);
+                    router.push("/");
+                  }}
+                />
+              )}
+              {d.status === "failed" && <p className="hist-prompt err-text">{d.error}</p>}
+              {d.status === "pending" && <p className="hist-prompt muted">…describing</p>}
               <p className="hist-date">
                 <span className={`hist-status hist-status--${d.status}`}>{d.status}</span>
                 {" · "}
