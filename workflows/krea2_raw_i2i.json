@@ -96,14 +96,15 @@
   },
   "60": {
     "inputs": {
-      "conditioning": [
-        "6",
+      "text": "",
+      "clip": [
+        "35",
         0
       ]
     },
-    "class_type": "ConditioningZeroOut",
+    "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "ConditioningZeroOut"
+      "title": "Negative Prompt"
     }
   },
   "70": {

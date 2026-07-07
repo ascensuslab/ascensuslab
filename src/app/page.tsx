@@ -291,6 +291,7 @@ export default function Home() {
   const [prompt, setPrompt] = useState(
     "iphone 16 pro max quality, realistic, woman, bedroom selfie",
   );
+  const [negativePrompt, setNegativePrompt] = useState("");
   const [seed, setSeed] = useState(-1);
   const [steps, setSteps] = useState(12);
   const [cfg, setCfg] = useState(1);
@@ -710,6 +711,7 @@ export default function Home() {
             gridRatio: GRID_RATIOS[gridRatioIdx].label,
             megapixels: mp,
             prompt,
+            negativePrompt: negativePrompt.trim() || undefined,
             seed,
             steps,
             cfg,
@@ -731,6 +733,7 @@ export default function Home() {
             mode: mode === "t2i" ? "t2i" : "i2i",
             imageUrl: mode === "i2i" ? img?.value : undefined,
             prompt,
+            negativePrompt: negativePrompt.trim() || undefined,
             seed,
             steps,
             cfg,
@@ -1235,6 +1238,19 @@ export default function Home() {
           </div>
 
           <div className="field">
+            <label htmlFor="negative-prompt">Negative prompt</label>
+            <textarea
+              id="negative-prompt"
+              rows={2}
+              value={negativePrompt}
+              onChange={(e) => setNegativePrompt(e.target.value)}
+            />
+            {cfg <= 1 && (
+              <p className="cfg-note">Negative prompt ignored at CFG ≤ 1</p>
+            )}
+          </div>
+
+          <div className="field">
             <label htmlFor="seed">Seed (-1 = random each)</label>
             <input
               id="seed"
@@ -1270,6 +1286,12 @@ export default function Home() {
               />
             </div>
           </div>
+
+          {model === "turbo" && cfg > 1 && (
+            <p className="cfg-note">
+              Turbo is trained for CFG 1 — higher values may degrade the result.
+            </p>
+          )}
 
           <div className="field">
             <label htmlFor="denoise">Denoise</label>

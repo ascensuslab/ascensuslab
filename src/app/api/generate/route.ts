@@ -23,6 +23,7 @@ type GenBody = {
   model?: "turbo" | "raw"; // turbo = krea2_turbo_bf16; raw = krea2_raw_bf16 + turbo LoRA
   samplerBackend?: Backend; // KSampler | 1 ClownsharK | 2 chained ClownsharK
   prompt?: string;
+  negativePrompt?: string; // encoded by the negative CLIPTextEncode; only bites at cfg > 1
   seed?: number; // -1 (or omitted) = random
   steps?: number; // total steps (distributed across stages for dual)
   cfg?: number;
@@ -61,6 +62,7 @@ const HF_LORA_RE =
 
 type NodeMap = {
   prompt: string;
+  negative: string; // negative CLIPTextEncode (was ConditioningZeroOut)
   seed: string;
   ksampler: string; // the sampler node we transform (KSampler in the base template)
   decode: string; // node that consumes the sampler's LATENT (VAEDecode)
@@ -73,9 +75,9 @@ type NodeMap = {
 };
 
 const NODES: Record<Mode, NodeMap> = {
-  t2i: { prompt: "5", seed: "16", ksampler: "6", decode: "11", base: ["3", 0], latent: "13" },
-  i2i: { prompt: "6", seed: "133", ksampler: "2", decode: "3", base: ["70", 0], resize: "271", image: "296", urlImage: "297" },
-  grid: { prompt: "6", seed: "133", ksampler: "2", decode: "3", base: ["70", 0], gridNode: "298" },
+  t2i: { prompt: "5", negative: "1", seed: "16", ksampler: "6", decode: "11", base: ["3", 0], latent: "13" },
+  i2i: { prompt: "6", negative: "60", seed: "133", ksampler: "2", decode: "3", base: ["70", 0], resize: "271", image: "296", urlImage: "297" },
+  grid: { prompt: "6", negative: "60", seed: "133", ksampler: "2", decode: "3", base: ["70", 0], gridNode: "298" },
 };
 
 type Conns = {
@@ -143,6 +145,7 @@ export async function POST(req: NextRequest) {
         : Math.floor(Math.random() * 4_294_967_295);
 
     if (body.prompt?.trim()) workflow[nm.prompt].inputs.text = body.prompt.trim();
+    if (body.negativePrompt?.trim()) workflow[nm.negative].inputs.text = body.negativePrompt.trim();
     workflow[nm.seed].inputs.seed = seed;
 
     if (model === "raw" && body.turboLoraStrength != null) {
@@ -317,6 +320,7 @@ export async function POST(req: NextRequest) {
       // what was actually deducted — a later refund returns exactly this even
       // if the tunable cost changes while the job is in flight
       creditCost: cost,
+      negativePrompt: body.negativePrompt?.trim() || undefined,
       seed,
       steps: body.steps,
       cfg: body.cfg,

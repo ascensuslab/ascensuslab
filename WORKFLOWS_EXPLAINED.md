@@ -23,8 +23,11 @@ Seed(rgthree) ─────────────────► [ SAMPLER ]
                       (latent source: EmptyLatent | VAEEncode)
 VAELoader ───────────────────────────────────────► (feeds VAEDecode too)
 ```
-- **Positive** = `CLIPTextEncode(prompt)`. **Negative** = `ConditioningZeroOut(positive)` (Krea uses a
-  zeroed negative, not a second prompt). CFG is usually ~1 for turbo.
+- **Positive** = `CLIPTextEncode(prompt)`. **Negative** = a second `CLIPTextEncode` (default text `""`),
+  sharing the positive's CLIP — a real negative prompt. (Until 2026-07 this was `ConditioningZeroOut`;
+  retired in-place, same node ids: 1 in t2i/raw, 60 in i2i/grid/raw-i2i.) CFG is usually ~1 for turbo —
+  note the turbo checkpoint is CFG-distilled, so negatives only bite at cfg > 1, which degrades turbo;
+  raw at cfg ~4.5 is where negative prompts work cleanly.
 - The **latent source** and the **SAMPLER** are what change across modes/backends.
 
 ## 1. Mode axis — where the latent comes from

@@ -739,6 +739,13 @@ header h1 a {
   margin: 6px 0 0;
 }
 
+.cfg-note {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-faint);
+  margin: 5px 0 0;
+}
+
 /* ─── i2i source ─── */
 
 .dropzone {

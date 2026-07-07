@@ -1,14 +1,15 @@
 {
   "1": {
     "inputs": {
-      "conditioning": [
-        "5",
+      "text": "",
+      "clip": [
+        "4",
         0
       ]
     },
-    "class_type": "ConditioningZeroOut",
+    "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "ConditioningZeroOut"
+      "title": "Negative Prompt"
     }
   },
   "2": {
