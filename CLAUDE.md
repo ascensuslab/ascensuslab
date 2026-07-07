@@ -5,11 +5,11 @@ powered by a **Krea2 → RunPod serverless → Cloudflare R2** pipeline that is 
 This directory is a clean workspace. The website, backend, Supabase, and payments are all **new work**.
 
 ## Read these first
-- **CURRENT TASK → `PHASE_F_INVITE_ONLY.md`** — Phase E (webhooks/reconcile/DB-hydrated UI) is done and
-  live. Now: freeze the POC into an **invite-only** demo — kill public signup + Google (accounts are
-  created by hand), freeze the payment/credit-purchase flow behind a flag, and let Daniel grant credits
-  manually in Supabase. Freeze, don't delete — it must all be reversible. (Prior PHASE_* docs remain as
-  reference.)
+- **CURRENT TASK → `PHASE_G_DESCRIBE_DURABLE.md`** — Phase F (invite-only) and the negative-prompt +
+  credit-rescale + Describe work are live. Now: make **Describe durable** — persist describes to a
+  `describes` table, show them in History, and (after researching whether WaveSpeed webhooks work for the
+  `any-llm/vision` endpoint) move to async + webhook + reconcile so a dropped/killed request never loses a
+  result or eats a credit. Reuse the Phase E machinery. (Prior PHASE_* docs remain as reference.)
 0. `FABLE_READ_THIS.md` — Phase A context, the (now-fixed) bugs, design direction, and live box access.
 1. `WORKFLOWS_EXPLAINED.md` — **visual walkthrough of how every workflow is built (t2i/i2i/grid,
    turbo/raw, basic/clown/dual, LoRA chain). Read to understand the pipeline you're wiring.**

@@ -74,6 +74,9 @@ export async function fetchStatus(jobRef: string): Promise<JobStatus> {
 
   const res = await fetch(`${API_BASE}/${endpoint}/status/${jobId}`, {
     headers: { Authorization: `Bearer ${apiKey()}` },
+    // Job status must NEVER be cached — a stale IN_PROGRESS would make
+    // reconcile skip a row that actually needs rescuing.
+    cache: "no-store",
   });
   if (!res.ok) {
     throw new Error(`RunPod /status ${res.status}: ${await res.text()}`);

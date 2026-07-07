@@ -6,11 +6,12 @@
 // resolution), and every model run reuses the scaled copy. "Use as prompt"
 // hands a result to the studio; studio images jump here via ?image=.
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import StudioHeader from "@/components/StudioHeader";
 import { DEFAULT_DESCRIBE_INSTRUCTION } from "@/lib/describe-models";
 import { sendPromptToStudio } from "@/lib/handoff";
+import { createClient } from "@/lib/supabase/client";
 
 type CatalogModel = {
   id: string;
@@ -25,10 +26,39 @@ type CatalogModel = {
 
 type RunState = {
   status: "running" | "done" | "error";
+  describeId?: string; // describes.id — how Realtime/reconcile updates find this card
   text?: string;
   ms?: number;
   error?: string;
 };
+
+// A describes row → card update (shared by Realtime pushes and the fallback refetch).
+type DescribeRow = {
+  id: string;
+  status: string;
+  result_text: string | null;
+  error: string | null;
+  created_at: string;
+  completed_at: string | null;
+};
+
+function rowToRun(row: DescribeRow): RunState | null {
+  if (row.status === "completed") {
+    return {
+      status: "done",
+      describeId: row.id,
+      text: row.result_text ?? "",
+      ms:
+        row.completed_at && row.created_at
+          ? new Date(row.completed_at).getTime() - new Date(row.created_at).getTime()
+          : undefined,
+    };
+  }
+  if (row.status === "failed") {
+    return { status: "error", describeId: row.id, error: row.error ?? "failed" };
+  }
+  return null; // still pending
+}
 
 type Prepared = {
   url: string;
@@ -55,6 +85,8 @@ function DescribePage() {
   const [instruction, setInstruction] = useState(DEFAULT_DESCRIBE_INSTRUCTION);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [runs, setRuns] = useState<Record<string, RunState>>({});
+  const runsRef = useRef(runs);
+  runsRef.current = runs;
   const [dragging, setDragging] = useState(false);
   // filters
   const [search, setSearch] = useState("");
@@ -159,6 +191,28 @@ function DescribePage() {
     });
   }
 
+  // Terminal rows arriving from Realtime / the fallback → matching cards.
+  function applyRows(rows: DescribeRow[]) {
+    if (rows.length === 0) return;
+    let anyFailed = false;
+    setRuns((prev) => {
+      let next = prev;
+      for (const row of rows) {
+        const update = rowToRun(row);
+        if (!update) continue;
+        const modelId = Object.keys(prev).find((k) => prev[k].describeId === row.id);
+        if (!modelId || next[modelId].status !== "running") continue;
+        if (update.status === "error") anyFailed = true;
+        next = { ...next, [modelId]: update };
+      }
+      return next;
+    });
+    if (anyFailed) window.dispatchEvent(new Event("credits-changed")); // refunds landed
+  }
+
+  // Async submits: each call deducts, inserts a pending describes row, and
+  // returns immediately — the webhook (prod) or reconcile (dev) completes the
+  // row, and Realtime fills the card. Tab-close loses nothing.
   async function run() {
     if (!prepared || selected.size === 0 || busy) return;
     const targets = models.filter((m) => selected.has(m.id));
@@ -173,7 +227,10 @@ function DescribePage() {
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
-          setRuns((prev) => ({ ...prev, [m.id]: { status: "done", text: data.text, ms: data.ms } }));
+          setRuns((prev) => ({
+            ...prev,
+            [m.id]: { status: "running", describeId: data.describeId },
+          }));
         } catch (e) {
           setRuns((prev) => ({
             ...prev,
@@ -182,9 +239,52 @@ function DescribePage() {
         }
       }),
     );
-    // deductions (and any refunds) happened server-side — refresh the header
+    // deductions happened server-side — refresh the header balance
     window.dispatchEvent(new Event("credits-changed"));
   }
+
+  // Realtime: describes rows flipping to terminal fill their cards.
+  useEffect(() => {
+    const supabase = createClient();
+    let cancelled = false;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user || cancelled) return;
+      channel = supabase
+        .channel(`describes-live-${crypto.randomUUID()}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "describes", filter: `user_id=eq.${user.id}` },
+          (payload) => applyRows([payload.new as DescribeRow]),
+        )
+        .subscribe();
+    });
+    return () => {
+      cancelled = true;
+      if (channel) supabase.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Fallback while cards are running: nudge reconcile (the only resolver in
+  // local dev) and refetch the pending rows directly in case Realtime dropped.
+  useEffect(() => {
+    const t = setInterval(async () => {
+      const pendingIds = Object.values(runsRef.current)
+        .filter((r) => r.status === "running" && r.describeId)
+        .map((r) => r.describeId!);
+      if (pendingIds.length === 0) return;
+      await fetch("/api/reconcile", { method: "POST" }).catch(() => {});
+      const supabase = createClient();
+      const { data } = await supabase
+        .from("describes")
+        .select("id, status, result_text, error, created_at, completed_at")
+        .in("id", pendingIds);
+      if (data) applyRows(data as DescribeRow[]);
+    }, 6000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const ranked = models.filter((m) => runs[m.id]);
 

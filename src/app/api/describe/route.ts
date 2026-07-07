@@ -6,34 +6,17 @@ import {
   getCreditValueUsd,
   getDescribeMargin,
 } from "@/lib/credits";
+import { applyDescribeTerminal } from "@/lib/describes";
+import { WS_BASE } from "@/lib/wavespeed";
 
-// Proxy to WaveSpeed's any-llm/vision endpoint (key stays server-side).
-// Sync mode first; if WaveSpeed still hands back a task, poll its result URL.
-// Auth comes from the session middleware like every other /api route.
-
-const WS_BASE = "https://api.wavespeed.ai/api/v3";
-const POLL_MS = 1500;
-const TIMEOUT_MS = 90_000;
-
-type WsResult = {
-  id?: string;
-  status?: string;
-  outputs?: unknown[];
-  error?: string;
-  urls?: { get?: string };
-  // usage/billing fields vary by model — passed through verbatim if present
-  usage?: unknown;
-};
-
-function extractText(outputs: unknown[] | undefined): string | null {
-  const first = outputs?.[0];
-  return typeof first === "string" && first.length > 0 ? first : null;
-}
+// Submit an image→prompt task (Phase G: fully async, mirroring generation).
+// Deduct credits → insert a pending `describes` row → submit to WaveSpeed with
+// a webhook → return immediately. The webhook (or the reconcile sweep) flips
+// the row to a terminal state and Realtime pushes it to the UI, so a closed
+// tab or a killed function never loses the result — and every failure path
+// refunds through the row's idempotent pending→failed transition.
 
 export async function POST(req: NextRequest) {
-  // set once credits are deducted; the catch-all refunds through it, so an
-  // unhandled throw (network hiccup mid-call) can't eat a client's credits
-  let refund: (() => Promise<void>) | null = null;
   try {
     const key = process.env.WAVESPEED_KEY;
     if (!key) {
@@ -57,8 +40,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "prompt required" }, { status: 400 });
     }
 
-    // ---- credits: price the call from the catalog, deduct up front,
-    // refund if the provider call fails ----
     const supabase = await createClient();
     const {
       data: { user },
@@ -66,12 +47,14 @@ export async function POST(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "not signed in" }, { status: 401 });
     }
+
     const admin = createAdminClient();
     const [creditValueUsd, margin] = await Promise.all([
       getCreditValueUsd(admin),
       getDescribeMargin(admin),
     ]);
     const cost = describeCredits(cat.priceIn, cat.priceOut, creditValueUsd, margin);
+
     const { data: ok, error: deductErr } = await admin.rpc("deduct_credits", {
       p_user: user.id,
       p_amount: cost,
@@ -80,89 +63,86 @@ export async function POST(req: NextRequest) {
     if (!ok) {
       return NextResponse.json({ error: "out of credits" }, { status: 402 });
     }
-    const doRefund = async () => {
-      const { error: e } = await admin.rpc("refund_credits", {
+
+    // The pending row IS the durability: from here on, refunds flow through
+    // its idempotent transition, and reconcile can always finish the job.
+    const { data: row, error: insertErr } = await admin
+      .from("describes")
+      .insert({
+        user_id: user.id,
+        status: "pending",
+        image_url: imageUrl,
+        model: cat.id,
+        prompt: prompt.trim(),
+        credits_charged: cost,
+      })
+      .select("id")
+      .single();
+    if (insertErr || !row) {
+      // no row to refund through — return the credits directly
+      const { error: refundErr } = await admin.rpc("refund_credits", {
         p_user: user.id,
         p_amount: cost,
       });
-      if (e) console.error("describe refund failed:", e.message);
-    };
-    refund = doRefund;
+      if (refundErr) console.error("describe refund failed:", refundErr.message);
+      throw new Error(`describes insert: ${insertErr?.message ?? "no row"}`);
+    }
 
-    const t0 = Date.now();
-    const submit = await fetch(`${WS_BASE}/wavespeed-ai/any-llm/vision`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
+    // Webhook only when WaveSpeed can actually reach us (prod). Local dev has
+    // no public URL — the reconcile sweep completes pending rows there.
+    const token = process.env.DESCRIBE_WEBHOOK_TOKEN;
+    const appUrl = process.env.APP_URL?.replace(/\/$/, "");
+    const webhook =
+      token && appUrl
+        ? `${appUrl}/api/webhooks/wavespeed?token=${encodeURIComponent(token)}&d=${row.id}`
+        : null;
+
+    const submit = await fetch(
+      `${WS_BASE}/wavespeed-ai/any-llm/vision${webhook ? `?webhook=${encodeURIComponent(webhook)}` : ""}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: cat.id,
+          prompt: prompt.trim(),
+          images: [imageUrl],
+          max_tokens: 1024,
+        }),
       },
-      body: JSON.stringify({
-        model,
-        prompt: prompt.trim(),
-        images: [imageUrl],
-        max_tokens: 1024,
-        enable_sync_mode: true,
-      }),
-    });
+    );
     if (!submit.ok) {
-      await doRefund();
       const detail = await submit.text();
+      await applyDescribeTerminal(admin, row.id, {
+        status: "failed",
+        error: `WaveSpeed ${submit.status}: ${detail.slice(0, 200)}`,
+      });
       return NextResponse.json(
         { error: `WaveSpeed ${submit.status}: ${detail.slice(0, 300)}` },
         { status: 502 },
       );
     }
-
     const body = await submit.json();
-    let result: WsResult = body?.data ?? body;
-
-    // Async fallback: poll the prediction until terminal.
-    while (
-      result?.status &&
-      !["completed", "failed"].includes(result.status) &&
-      Date.now() - t0 < TIMEOUT_MS
-    ) {
-      await new Promise((r) => setTimeout(r, POLL_MS));
-      const pollUrl =
-        result.urls?.get ?? `${WS_BASE}/predictions/${result.id}/result`;
-      const poll = await fetch(pollUrl, {
-        headers: { Authorization: `Bearer ${key}` },
+    const task = body?.data ?? body;
+    if (!task?.id) {
+      await applyDescribeTerminal(admin, row.id, {
+        status: "failed",
+        error: "WaveSpeed returned no task id",
       });
-      if (!poll.ok) {
-        await doRefund();
-        return NextResponse.json(
-          { error: `WaveSpeed poll ${poll.status}` },
-          { status: 502 },
-        );
-      }
-      const pollBody = await poll.json();
-      result = pollBody?.data ?? pollBody;
+      return NextResponse.json({ error: "no task id from provider" }, { status: 502 });
     }
 
-    if (result?.status === "failed" || result?.error) {
-      await doRefund();
-      return NextResponse.json(
-        { error: result.error || "WaveSpeed task failed" },
-        { status: 502 },
-      );
-    }
-    const text = extractText(result?.outputs);
-    if (!text) {
-      await doRefund();
-      return NextResponse.json(
-        { error: `no text output (status ${result?.status ?? "?"})` },
-        { status: 502 },
-      );
-    }
+    // If this update is lost the orphan age-gate rescues the row later.
+    await admin
+      .from("describes")
+      .update({ provider_task_id: String(task.id) })
+      .eq("id", row.id)
+      .eq("status", "pending");
 
-    return NextResponse.json({
-      text,
-      ms: Date.now() - t0,
-      creditsCharged: cost,
-      usage: result.usage ?? null,
-    });
+    return NextResponse.json({ describeId: row.id, creditsCharged: cost });
   } catch (err) {
-    if (refund) await refund();
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ error: message }, { status: 500 });
   }

@@ -1,6 +1,8 @@
 import StudioHeader from "@/components/StudioHeader";
+import DescribesHistory from "@/components/DescribesHistory";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { reconcileUserGenerations } from "@/lib/generations";
+import { reconcileUserDescribes } from "@/lib/describes";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +40,11 @@ export default async function HistoryPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (user) {
-    await reconcileUserGenerations(createAdminClient(), user.id).catch(() => {});
+    const admin = createAdminClient();
+    await Promise.all([
+      reconcileUserGenerations(admin, user.id).catch(() => {}),
+      reconcileUserDescribes(admin, user.id).catch(() => {}), // absent until the Phase G migration runs
+    ]);
   }
 
   const { data } = await supabase
@@ -54,6 +60,8 @@ export default async function HistoryPage() {
   return (
     <div className="wrap">
       <StudioHeader />
+
+      <DescribesHistory />
 
       {gens.length === 0 ? (
         <div className="placeholder">
