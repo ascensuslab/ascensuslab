@@ -809,6 +809,174 @@ export default function Home() {
     if (handed) setPrompt(handed);
   }, []);
 
+  const [reuseNotice, setReuseNotice] = useState<string | null>(null);
+
+  // Restore a past generation's exact inputs (Phase I). Sets state directly —
+  // the switchMode/switchBackend helpers reset fields to defaults, which is
+  // exactly what a faithful restore must not do.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function applyReuse(row: any) {
+    const p = (row.params ?? {}) as {
+      seed?: number;
+      steps?: number;
+      cfg?: number;
+      denoise?: number;
+      sampler?: string;
+      scheduler?: string;
+      sampler2?: string;
+      scheduler2?: string;
+      cfg2?: number;
+      stage1Steps?: number;
+      turboLoraStrength?: number;
+      width?: number;
+      height?: number;
+      loras?: { name: string; strength: number }[];
+      customLoraUrl?: string;
+      customLoraStrength?: number;
+      negativePrompt?: string;
+      imageUrl?: string;
+      grid?: {
+        rows?: number;
+        cols?: number;
+        mode?: string;
+        ratio?: string;
+        megapixels?: number;
+        cells?: ({ kind: string; value: string } | null)[];
+      };
+    };
+    const notices: string[] = [];
+
+    const mode: "t2i" | "i2i" | "grid" =
+      row.mode === "i2i" ? "i2i" : row.mode === "grid" ? "grid" : "t2i";
+    setMode(mode);
+    setModel(row.model === "raw" ? "raw" : "turbo");
+    setSamplerBackend(
+      row.sampler_backend === "clown" ? "clown" : row.sampler_backend === "dual" ? "dual" : "basic",
+    );
+    setPrompt(row.prompt ?? "");
+    setNegativePrompt(p.negativePrompt ?? "");
+    if (p.seed != null) setSeed(p.seed); // the resolved seed — re-run reproduces
+    if (p.steps != null) setSteps(p.steps);
+    if (p.cfg != null) setCfg(p.cfg);
+    if (p.denoise != null) setDenoise(p.denoise);
+    if (p.sampler) setSampler(p.sampler);
+    if (p.scheduler) setScheduler(p.scheduler);
+    if (p.sampler2) setSampler2(p.sampler2);
+    if (p.scheduler2) setScheduler2(p.scheduler2);
+    if (p.cfg2 != null) setCfg2(p.cfg2);
+    if (p.stage1Steps != null) setStage1Steps(p.stage1Steps);
+    if (p.turboLoraStrength != null) setTurboLoraStrength(p.turboLoraStrength);
+    setLoras((p.loras ?? []).map((l) => ({ id: crypto.randomUUID(), name: l.name, strength: l.strength })));
+    setCustomLora(p.customLoraUrl ?? "");
+    setCustomLoraStrength(p.customLoraStrength ?? 1);
+
+    // dims: the studio derives width/height from mp + ratio + orientation —
+    // recover the combination that reproduces the stored dims (exact match
+    // for UI-created rows, closest aspect otherwise).
+    if (mode !== "grid" && p.width && p.height) {
+      const targetMp = Math.min(MAX_MP, Math.max(0.25, (p.width * p.height) / 1_000_000));
+      setMp(targetMp);
+      let best = { i: 0, portrait: true, score: Infinity };
+      RATIOS.forEach((r, i) => {
+        for (const portrait of r.w === r.h ? [true] : [true, false]) {
+          const d = computeDims(targetMp, r, portrait);
+          const exact = d.width === p.width && d.height === p.height;
+          const score = exact
+            ? -1
+            : Math.abs((portrait ? r.w / r.h : r.h / r.w) - p.width! / p.height!);
+          if (score < best.score) best = { i, portrait, score };
+        }
+      });
+      setRatioIdx(best.i);
+      setPortrait(best.portrait);
+    }
+
+    // mode-specific sources — degrade gracefully on rows from before the
+    // params gap-fix (restore everything else, note what's missing).
+    if (mode === "i2i") {
+      if (p.imageUrl) {
+        setPreserveRatio(false); // dims come from the restored ratio above
+        useUrlSource(p.imageUrl);
+      } else {
+        setImg(null);
+        notices.push("this generation predates source-image storage — add an image to re-run");
+      }
+    } else {
+      setImg(null);
+    }
+    if (mode === "grid") {
+      const g = p.grid ?? {};
+      const rows = g.rows ?? 2;
+      const cols = g.cols ?? 2;
+      setGridRows(rows);
+      setGridCols(cols);
+      setGridMode(g.mode === "auto" ? "auto" : "manual");
+      const ri = GRID_RATIOS.findIndex((r) => r.label === g.ratio);
+      if (ri >= 0) setGridRatioIdx(ri);
+      if (g.megapixels != null) setMp(Math.min(MAX_MP, Math.max(0.25, g.megapixels)));
+      if (g.cells?.some(Boolean)) {
+        const next: (GridCell | null)[] = Array(GRID_MAX * GRID_MAX).fill(null);
+        g.cells.forEach((cell, i) => {
+          if (!cell?.value) return;
+          const r = Math.floor(i / cols);
+          const c = i % cols;
+          const slot = r * GRID_MAX + c;
+          if (slot < next.length) {
+            next[slot] = { url: cell.value, w: 0, h: 0, kind: "url", src: cell.value };
+          }
+        });
+        setGridCells(next);
+        // fill natural dims in the background for the auto-layout preview
+        next.forEach((cell, slot) => {
+          if (!cell) return;
+          loadDims(cell.url)
+            .then(({ w, h }) =>
+              setGridCells((prev) => {
+                const copy = [...prev];
+                const cur = copy[slot];
+                if (cur && cur.src === cell.src) copy[slot] = { ...cur, w, h };
+                return copy;
+              }),
+            )
+            .catch(() => {});
+        });
+      } else {
+        setGridCells(Array(GRID_MAX * GRID_MAX).fill(null));
+        notices.push("this generation predates grid-cell storage — drop images to re-run");
+      }
+    }
+
+    setReuseNotice(
+      notices.length
+        ? notices.join("; ")
+        : `inputs restored — seed ${p.seed ?? "?"} will reproduce this image`,
+    );
+  }
+
+  async function reuseById(id: string) {
+    const supabase = createClient();
+    const { data: row } = await supabase
+      .from("generations")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+    if (!row) {
+      setReuseNotice("couldn't load that generation");
+      return;
+    }
+    applyReuse(row);
+  }
+
+  // Arriving from History with ?reuse=<generationId>.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("reuse");
+    if (id && /^[0-9a-f-]{36}$/i.test(id)) {
+      reuseById(id);
+      window.history.replaceState({}, "", "/");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const ROW_COLUMNS =
     "id, provider_job_id, status, prompt, params, image_urls, error, created_at";
 
@@ -986,6 +1154,15 @@ export default function Home() {
               Grid → Img
             </button>
           </div>
+
+          {reuseNotice && (
+            <p className="cfg-note reuse-notice">
+              {reuseNotice}
+              <button type="button" className="reuse-notice-x" onClick={() => setReuseNotice(null)}>
+                ×
+              </button>
+            </p>
+          )}
 
           {mode === "grid" && (
             <div className="field">
@@ -1701,6 +1878,19 @@ export default function Home() {
                   )}
                   <figcaption>
                     seed {job.seed}
+                    {job.status === "done" && job.dbId && (
+                      <button
+                        type="button"
+                        className="card-describe card-reuse"
+                        onClick={() => {
+                          reuseById(job.dbId!);
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                        title="restore this generation's exact inputs"
+                      >
+                        reuse
+                      </button>
+                    )}
                     {job.status === "done" && job.images?.[0] && (
                       <a
                         className="card-describe"

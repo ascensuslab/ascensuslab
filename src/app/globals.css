@@ -726,6 +726,49 @@ header h1 a {
   gap: 8px;
 }
 
+.history-tabs-wrap {
+  max-width: 980px;
+}
+
+.history-tabs {
+  grid-template-columns: repeat(2, minmax(0, 160px));
+  margin-bottom: 18px;
+}
+
+.hist-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.reuse-notice {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--field);
+  padding: 7px 10px;
+  color: var(--accent-hot);
+}
+
+.reuse-notice-x {
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.card-reuse {
+  background: none;
+  border: none;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
 .desc-card {
   background: var(--panel);
   border: 1px solid var(--line);

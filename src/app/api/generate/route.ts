@@ -336,6 +336,9 @@ export async function POST(req: NextRequest) {
       height: body.height,
       loras: body.loras,
       customLoraUrl,
+      customLoraStrength: customLoraUrl ? (body.customLoraStrength ?? 1) : undefined,
+      // source inputs (Phase I) — what "Reuse" needs to reproduce i2i/grid
+      imageUrl: mode === "i2i" ? body.imageUrl : undefined,
       grid:
         mode === "grid"
           ? {
@@ -344,6 +347,7 @@ export async function POST(req: NextRequest) {
               mode: body.gridMode,
               ratio: body.gridRatio,
               megapixels: body.megapixels,
+              cells: body.cells,
             }
           : undefined,
     };

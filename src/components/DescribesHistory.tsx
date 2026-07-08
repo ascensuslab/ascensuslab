@@ -76,11 +76,17 @@ export default function DescribesHistory() {
     };
   }, []);
 
-  if (!rows || rows.length === 0) return null; // table absent pre-migration, or nothing yet
+  if (rows === null) return <div className="placeholder">Loading…</div>;
+  if (rows.length === 0) {
+    return (
+      <div className="placeholder">
+        No describes yet — the Describe tab turns images into prompts.
+      </div>
+    );
+  }
 
   return (
-    <div className="txn-section describes-history">
-      <h2 className="txn-title">Describes</h2>
+    <div className="describes-history">
       <div className="history-list">
         {rows.map((d) => (
           <div key={d.id} className={`hist-row hist--${d.status} hist-row--describe`}>
