@@ -8,7 +8,7 @@
 // "Use as prompt" hands a result to the studio; studio images jump here via
 // ?image=.
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import StudioHeader from "@/components/StudioHeader";
 import CopyField from "@/components/CopyField";
@@ -169,19 +169,17 @@ function DescribePage() {
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
   const [dragging, setDragging] = useState(false);
-  // filters
-  const [search, setSearch] = useState("");
-  const [maxIn, setMaxIn] = useState("");
-  const [maxOut, setMaxOut] = useState("");
-  const [sortBy, setSortBy] = useState<"featured" | "priceIn" | "priceOut" | "name">("featured");
 
   useEffect(() => {
     fetch("/api/describe/models")
       .then((r) => r.json())
       .then((d) => {
-        setModels(d.models ?? []);
+        const list: CatalogModel[] = d.models ?? [];
+        setModels(list);
         setCatalogSrc(d.source ?? "");
-        setSelected(new Set((d.models ?? []).filter((m: CatalogModel) => m.featured).slice(0, 4).map((m: CatalogModel) => m.id)));
+        // default: the two cheapest by per-call credits
+        const cheapest = [...list].sort((a, b) => a.credits - b.credits).slice(0, 2);
+        setSelected(new Set(cheapest.map((m) => m.id)));
       })
       .catch(() => setCatalogSrc("error"));
   }, []);
@@ -259,25 +257,6 @@ function DescribePage() {
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const mi = maxIn.trim() === "" ? Infinity : Number(maxIn);
-    const mo = maxOut.trim() === "" ? Infinity : Number(maxOut);
-    const list = models.filter(
-      (m) =>
-        (q === "" || m.id.toLowerCase().includes(q) || m.label.toLowerCase().includes(q) || m.provider.toLowerCase().includes(q)) &&
-        m.priceIn <= mi &&
-        m.priceOut <= mo,
-    );
-    const by: Record<typeof sortBy, (a: CatalogModel, b: CatalogModel) => number> = {
-      featured: (a, b) => Number(b.featured) - Number(a.featured) || a.id.localeCompare(b.id),
-      priceIn: (a, b) => a.priceIn - b.priceIn,
-      priceOut: (a, b) => a.priceOut - b.priceOut,
-      name: (a, b) => a.label.localeCompare(b.label),
-    };
-    return [...list].sort(by[sortBy]);
-  }, [models, search, maxIn, maxOut, sortBy]);
 
   async function prepare(url: string) {
     setPreparing(true);
@@ -399,8 +378,8 @@ function DescribePage() {
       <div className="lab-head">
         <h2 className="txn-title">Describe — image to prompt</h2>
         <p className="packs-hint">
-          {models.length} vision models, live prices ($/Mt in/out
-          {catalogSrc === "static-fallback" ? " — catalog offline, showing fallback" : ""}).
+          {models.length || 6} curated vision models, live prices ($/Mt in/out
+          {catalogSrc === "static-fallback" ? " — price feed offline, showing snapshots" : ""}).
           Inputs are downscaled to ≤1MP before hitting the API. Describes queue
           up and persist — reloads keep them.
         </p>
@@ -495,49 +474,14 @@ function DescribePage() {
             <label>
               Models{" "}
               <span className="dims-readout">
-                {selected.size} picked · {shown.length}/{models.length} shown
+                {selected.size}/{models.length} picked
               </span>
             </label>
-            <div className="model-filters">
-              <input
-                type="text"
-                placeholder="search id / provider"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              <input
-                type="number"
-                min={0}
-                step={0.1}
-                placeholder="max $ in"
-                title="max input price, $/Mt"
-                value={maxIn}
-                onChange={(e) => setMaxIn(e.target.value)}
-              />
-              <input
-                type="number"
-                min={0}
-                step={0.5}
-                placeholder="max $ out"
-                title="max output price, $/Mt"
-                value={maxOut}
-                onChange={(e) => setMaxOut(e.target.value)}
-              />
-              <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)}>
-                <option value="featured">featured first</option>
-                <option value="priceIn">cheapest input</option>
-                <option value="priceOut">cheapest output</option>
-                <option value="name">name</option>
-              </select>
-            </div>
-            <div className="model-list model-list--tall">
-              {shown.map((m) => (
+            <div className="model-list">
+              {models.map((m) => (
                 <label key={m.id} className={`model-row ${selected.has(m.id) ? "on" : ""}`} title={m.id}>
                   <input type="checkbox" checked={selected.has(m.id)} onChange={() => toggle(m.id)} />
-                  <span className="model-label">
-                    {m.featured ? "★ " : ""}
-                    {m.label}
-                  </span>
+                  <span className="model-label">{m.label}</span>
                   <span className="model-provider">{m.provider}</span>
                   <span className="model-price">
                     {fmtPrice(m.priceIn)} / {fmtPrice(m.priceOut)}
@@ -545,15 +489,7 @@ function DescribePage() {
                   <span className="model-credits">{m.credits} cr</span>
                 </label>
               ))}
-              {shown.length === 0 && <p className="lora-empty">No models match the filters.</p>}
-            </div>
-            <div className="model-bulk">
-              <button type="button" className="add-lora" onClick={() => setSelected(new Set(shown.map((m) => m.id)))}>
-                Select shown
-              </button>
-              <button type="button" className="add-lora" onClick={() => setSelected(new Set())}>
-                Clear
-              </button>
+              {models.length === 0 && <p className="lora-empty">Loading models…</p>}
             </div>
           </div>
 

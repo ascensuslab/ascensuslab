@@ -1,9 +1,10 @@
 import { DESCRIBE_MODELS } from "@/lib/describe-models";
 
-// Vision-model catalog shared by the models route (display) and the describe
-// route (pricing enforcement). WaveSpeed's any-llm/vision proxies OpenRouter,
-// so OpenRouter's public catalog is the source of truth for ids and prices.
-// In-process cache, static fallback.
+// Describe model catalog — the curated allowlist only (see describe-models.ts),
+// with LIVE prices merged in from the OpenRouter catalog that WaveSpeed's
+// any-llm/vision proxies. Shared by the models route (display + credit
+// pricing) and the describe route (allowlist enforcement). In-process cache;
+// entries fall back to their static snapshot prices if the fetch is down.
 
 export type CatalogModel = {
   id: string;
@@ -18,62 +19,7 @@ export type CatalogModel = {
 const CACHE_MS = 60 * 60 * 1000;
 let cache: { at: number; models: CatalogModel[]; source: string } | null = null;
 
-const FEATURED = new Set(DESCRIBE_MODELS.map((m) => m.id));
-
-function providerOf(id: string): string {
-  const raw = id.split("/")[0] ?? "";
-  const nice: Record<string, string> = {
-    "x-ai": "xAI",
-    moonshotai: "Moonshot",
-    openai: "OpenAI",
-    google: "Google",
-    anthropic: "Anthropic",
-    qwen: "Qwen",
-    minimax: "MiniMax",
-    "meta-llama": "Meta",
-    mistralai: "Mistral",
-    deepseek: "DeepSeek",
-  };
-  return nice[raw] ?? raw;
-}
-
-async function fetchFromOpenRouter(): Promise<CatalogModel[]> {
-  const res = await fetch("https://openrouter.ai/api/v1/models", {
-    headers: { Accept: "application/json" },
-  });
-  if (!res.ok) throw new Error(`openrouter models ${res.status}`);
-  const body = await res.json();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const models: CatalogModel[] = (body.data as any[])
-    .filter((m) => {
-      const mods: string[] = m?.architecture?.input_modalities ?? [];
-      const p = m?.pricing ?? {};
-      return (
-        mods.includes("image") &&
-        Number(p.prompt) >= 0 &&
-        Number(p.completion) >= 0 &&
-        typeof m.id === "string" &&
-        m.id.includes("/")
-      );
-    })
-    .map((m) => ({
-      id: m.id as string,
-      label: (m.name as string)?.replace(/^.*?: /, "") ?? m.id,
-      provider: providerOf(m.id),
-      priceIn: Number(m.pricing.prompt) * 1e6,
-      priceOut: Number(m.pricing.completion) * 1e6,
-      ctx: m.context_length ?? null,
-      featured: FEATURED.has(m.id),
-    }));
-  models.sort((a, b) =>
-    a.featured !== b.featured
-      ? Number(b.featured) - Number(a.featured)
-      : a.id.localeCompare(b.id),
-  );
-  return models;
-}
-
-function staticFallback(): CatalogModel[] {
+function staticModels(): CatalogModel[] {
   return DESCRIBE_MODELS.map((m) => ({
     id: m.id,
     label: m.label,
@@ -85,15 +31,45 @@ function staticFallback(): CatalogModel[] {
   }));
 }
 
+async function fetchLivePrices(): Promise<CatalogModel[]> {
+  const res = await fetch("https://openrouter.ai/api/v1/models", {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`openrouter models ${res.status}`);
+  const body = await res.json();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const byId = new Map<string, any>((body.data as any[]).map((m) => [m.id, m]));
+
+  // Curated order preserved; live price/ctx merged when the catalog has the
+  // model AND still reports image input — otherwise keep the static snapshot.
+  return DESCRIBE_MODELS.map((m) => {
+    const live = byId.get(m.id);
+    const mods: string[] = live?.architecture?.input_modalities ?? [];
+    if (live && mods.includes("image")) {
+      return {
+        id: m.id,
+        label: m.label,
+        provider: m.provider,
+        priceIn: Number(live.pricing?.prompt) * 1e6 || m.priceIn,
+        priceOut: Number(live.pricing?.completion) * 1e6 || m.priceOut,
+        ctx: live.context_length ?? null,
+        featured: true,
+      };
+    }
+    console.warn(`describe catalog: ${m.id} missing or not vision in live catalog — using static snapshot`);
+    return { ...staticModels().find((s) => s.id === m.id)! };
+  });
+}
+
 export async function getCatalog(): Promise<{ models: CatalogModel[]; source: string }> {
   if (cache && Date.now() - cache.at < CACHE_MS) {
     return { models: cache.models, source: cache.source };
   }
   try {
-    const models = await fetchFromOpenRouter();
-    cache = { at: Date.now(), models, source: "openrouter" };
+    cache = { at: Date.now(), models: await fetchLivePrices(), source: "openrouter" };
   } catch {
-    cache = { at: Date.now(), models: staticFallback(), source: "static-fallback" };
+    cache = { at: Date.now(), models: staticModels(), source: "static-fallback" };
   }
   return { models: cache.models, source: cache.source };
 }

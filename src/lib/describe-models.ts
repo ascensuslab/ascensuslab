@@ -1,33 +1,27 @@
-// Vision-LLM catalog for the describe lab. All served through ONE WaveSpeed
-// endpoint (wavespeed-ai/any-llm/vision, OpenRouter-powered) — the model is
-// just a string param, so adding a model here is the whole integration.
+// The curated describe model set — the ONLY models the describe tab offers.
+// Server-side too: the catalog (describe-catalog.ts) filters to this allowlist,
+// so the submit route rejects anything else.
 //
-// Prices are $/million tokens (input/output), snapshotted 2026-07-07 from
-// wavespeed.ai/llm (src: "ws") or the OpenRouter public catalog that the
-// endpoint proxies (src: "or"). No programmatic pricing API exists, so these
-// are display values — refresh them from those pages when it matters.
+// Ids resolved 2026-07-08 from the live OpenRouter catalog (which WaveSpeed's
+// any-llm/vision proxies); every entry verified image/vision-capable. Prices
+// are $/Mt snapshots refreshed live by the catalog at runtime — the values
+// here are the static fallback if that fetch is down.
 
 export type DescribeModel = {
   id: string; // OpenRouter-format model id, passed straight to WaveSpeed
   label: string;
   provider: string;
-  priceIn: number; // $ per Mt input
-  priceOut: number; // $ per Mt output
-  priceSrc: "ws" | "or";
+  priceIn: number; // $ per Mt input (fallback)
+  priceOut: number; // $ per Mt output (fallback)
 };
 
 export const DESCRIBE_MODELS: DescribeModel[] = [
-  { id: "qwen/qwen3-vl-32b-instruct", label: "Qwen3 VL 32B", provider: "Qwen", priceIn: 0.1, priceOut: 0.42, priceSrc: "or" },
-  { id: "qwen/qwen3-vl-235b-a22b-instruct", label: "Qwen3 VL 235B", provider: "Qwen", priceIn: 0.2, priceOut: 0.88, priceSrc: "or" },
-  { id: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash", provider: "Google", priceIn: 0.3, priceOut: 2.5, priceSrc: "ws" },
-  { id: "google/gemini-3.5-flash", label: "Gemini 3.5 Flash", provider: "Google", priceIn: 1.5, priceOut: 9.0, priceSrc: "ws" },
-  { id: "openai/gpt-5.4", label: "GPT-5.4", provider: "OpenAI", priceIn: 2.5, priceOut: 15.0, priceSrc: "ws" },
-  { id: "openai/gpt-5.5", label: "GPT-5.5", provider: "OpenAI", priceIn: 5.0, priceOut: 30.0, priceSrc: "ws" },
-  { id: "x-ai/grok-4.20", label: "Grok 4.20", provider: "xAI", priceIn: 1.25, priceOut: 2.5, priceSrc: "or" },
-  { id: "moonshotai/kimi-k2.6", label: "Kimi K2.6", provider: "Moonshot", priceIn: 0.66, priceOut: 3.41, priceSrc: "or" },
-  { id: "anthropic/claude-haiku-4.5", label: "Claude Haiku 4.5", provider: "Anthropic", priceIn: 0.95, priceOut: 4.8, priceSrc: "ws" },
-  { id: "anthropic/claude-sonnet-4.6", label: "Claude Sonnet 4.6", provider: "Anthropic", priceIn: 2.8, priceOut: 14.3, priceSrc: "ws" },
-  { id: "minimax/minimax-m3", label: "MiniMax M3", provider: "MiniMax", priceIn: 0.6, priceOut: 2.4, priceSrc: "ws" },
+  { id: "google/gemini-3.1-flash-lite", label: "Gemini 3.1 Flash Lite", provider: "Google", priceIn: 0.25, priceOut: 1.5 },
+  { id: "minimax/minimax-m3", label: "MiniMax M3", provider: "MiniMax", priceIn: 0.3, priceOut: 1.2 },
+  { id: "openai/gpt-5.4-nano", label: "GPT-5.4 Nano", provider: "OpenAI", priceIn: 0.2, priceOut: 1.25 },
+  { id: "qwen/qwen3.5-35b-a3b", label: "Qwen 3.5 35B A3B", provider: "Qwen", priceIn: 0.14, priceOut: 1.0 },
+  { id: "qwen/qwen3.6-flash", label: "Qwen 3.6 Flash", provider: "Qwen", priceIn: 0.188, priceOut: 1.125 },
+  { id: "qwen/qwen3.6-plus", label: "Qwen 3.6 Plus", provider: "Qwen", priceIn: 0.325, priceOut: 1.95 },
 ];
 
 export const DEFAULT_DESCRIBE_INSTRUCTION =
