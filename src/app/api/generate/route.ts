@@ -47,6 +47,10 @@ type GenBody = {
   gridMode?: string;
   gridRatio?: string;
   megapixels?: number;
+  // grid partial denoise (Phase J): cells to KEEP (row-major, 1-indexed) +
+  // how much the unprotected cells change
+  preserveCells?: number[];
+  gridDenoise?: number;
   loras?: Lora[];
   // custom LoRA from a public HF URL — the handler downloads it into _custom/
   customLoraUrl?: string;
@@ -130,13 +134,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "no grid cells provided" }, { status: 400 });
     }
 
+    // Grid partial denoise (Phase J): the masked template is used ONLY when
+    // the user locked ≥1 cell — the default grid path stays byte-identical.
+    const preserveCells = [
+      ...new Set(
+        (body.preserveCells ?? []).filter((k) => Number.isInteger(k) && k >= 1),
+      ),
+    ];
+    const preserving = mode === "grid" && preserveCells.length > 0;
+
     const nm = NODES[mode];
     const file =
       model === "raw"
         ? mode === "i2i"
           ? "krea2_raw_i2i.json"
           : "krea2_raw.json"
-        : { t2i: "krea2_default.json", i2i: "krea2_i2i.json", grid: "krea2_grid.json" }[mode];
+        : {
+            t2i: "krea2_default.json",
+            i2i: "krea2_i2i.json",
+            grid: preserving ? "krea2_grid_masked.json" : "krea2_grid.json",
+          }[mode];
     const workflow = JSON.parse(await readFile(path.join(process.cwd(), "workflows", file), "utf8"));
 
     const seed =
@@ -155,6 +172,13 @@ export async function POST(req: NextRequest) {
     // Per-mode dims / source (before the sampler transform — same latent connections).
     if (mode === "grid") {
       const gsa = workflow[nm.gridNode!].inputs;
+      if (preserving) {
+        // The masked template ships with an editor-leftover LoadImage (296)
+        // wired as image_1 — normalize it away so cell injection below works
+        // exactly like the plain template (absent inputs for empty cells).
+        delete workflow["296"];
+        delete gsa.image_1;
+      }
       if (body.gridRows != null) gsa.rows = body.gridRows;
       if (body.gridCols != null) gsa.cols = body.gridCols;
       if (body.gridMode) gsa.mode = body.gridMode;
@@ -171,6 +195,33 @@ export async function POST(req: NextRequest) {
         };
         gsa[`image_${i + 1}`] = [id, 0];
       });
+      if (preserving) {
+        // Node semantics: mask_cells lists the cells to DENOISE — the
+        // complement of the locked ones. All-locked would invert to "" which
+        // the node treats as denoise-everything; reject it upstream.
+        const total = (gsa.rows ?? 2) * (gsa.cols ?? 2);
+        const keep = new Set(preserveCells);
+        const denoiseCells = Array.from({ length: total }, (_, i) => i + 1).filter(
+          (k) => !keep.has(k),
+        );
+        if (denoiseCells.length === 0) {
+          return NextResponse.json(
+            { error: "all cells are locked — unlock at least one to generate" },
+            { status: 400 },
+          );
+        }
+        gsa.mask_cells = denoiseCells.join(",");
+        // Unprotected cells transform by the slider amount. Routed through
+        // body.denoise so the sampler transform below applies it uniformly
+        // across basic/clown/dual (they all read body.denoise).
+        body.denoise = body.gridDenoise ?? body.denoise ?? 0.85;
+      } else {
+        // The :mask AutoGrid build registers mask_cells as REQUIRED (the node
+        // doc promised an optional default ""). Empty string is the node's
+        // documented no-op — "denoise everything" — and the plain template
+        // never wires the mask output, so this is behaviorally inert.
+        gsa.mask_cells = "";
+      }
     } else if (mode === "i2i") {
       const r = workflow[nm.resize!].inputs;
       if (body.width != null) r["resize_type.width"] = body.width;
@@ -348,6 +399,8 @@ export async function POST(req: NextRequest) {
               ratio: body.gridRatio,
               megapixels: body.megapixels,
               cells: body.cells,
+              preserveCells: preserving ? preserveCells : undefined,
+              denoise: body.gridDenoise,
             }
           : undefined,
     };

@@ -99,7 +99,12 @@ export function mapRunPodStatus(data: any): JobStatus {
       const out = data.output ?? {};
       // The handler reports its own failures as { error } with job status COMPLETED.
       if (out.error) {
-        return { status: "error", error: String(out.error) };
+        // "node_errors" alone is useless in the DB — keep a slice of the detail
+        const detail =
+          out.error === "node_errors" && out.node_errors
+            ? `node_errors: ${JSON.stringify(out.node_errors).slice(0, 300)}`
+            : String(out.error);
+        return { status: "error", error: detail };
       }
       const images = Array.isArray(out.images) ? out.images : [];
       if (images.length === 0) {

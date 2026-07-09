@@ -330,6 +330,9 @@ export default function Home() {
   );
   const [gridDragFrom, setGridDragFrom] = useState<number | null>(null);
   const [gridMode, setGridMode] = useState<"manual" | "auto">("manual");
+  // Phase J: locked cells pass through untouched. Keyed by the flat gridCells
+  // index so a lock stays on its cell when rows/cols change.
+  const [gridPreserve, setGridPreserve] = useState<Set<number>>(new Set());
   const previewRef = useRef<HTMLCanvasElement>(null);
 
   const ratio = RATIOS[ratioIdx];
@@ -456,6 +459,10 @@ export default function Home() {
     i % GRID_MAX < gridCols && Math.floor(i / GRID_MAX) < gridRows;
   const gridFilled = gridCells.filter((c, i) => c && cellVisible(i)).length;
   const gridUploading = gridCells.some((c, i) => c?.uploading && cellVisible(i));
+  // every filled visible cell locked → nothing left to regenerate
+  const gridAllLocked =
+    gridFilled > 0 &&
+    gridCells.every((c, i) => !c || !cellVisible(i) || gridPreserve.has(i));
 
   // File cell: stage to R2 on drop → store the public URL as the source.
   async function setGridCellFile(index: number, file: File) {
@@ -501,10 +508,25 @@ export default function Home() {
     });
   }
 
-  const clearGridCell = (index: number) =>
+  const clearGridCell = (index: number) => {
     setGridCells((prev) => {
       const next = [...prev];
       next[index] = null;
+      return next;
+    });
+    setGridPreserve((prev) => {
+      if (!prev.has(index)) return prev;
+      const next = new Set(prev);
+      next.delete(index);
+      return next;
+    });
+  };
+
+  const toggleGridPreserve = (index: number) =>
+    setGridPreserve((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
       return next;
     });
 
@@ -527,6 +549,17 @@ export default function Home() {
       setGridCells((prev) => {
         const next = [...prev];
         [next[index], next[from]] = [next[from], next[index]];
+        return next;
+      });
+      // locks travel with their cells
+      setGridPreserve((prev) => {
+        const next = new Set(prev);
+        const a = next.has(from);
+        const bLocked = next.has(index);
+        if (a) next.delete(from);
+        if (bLocked) next.delete(index);
+        if (a) next.add(index);
+        if (bLocked) next.add(from);
         return next;
       });
       return;
@@ -688,7 +721,7 @@ export default function Home() {
     !outOfCredits &&
     (mode === "t2i" ||
       (mode === "i2i" && !!img?.value && !uploading) ||
-      (mode === "grid" && gridFilled > 0 && !gridUploading));
+      (mode === "grid" && gridFilled > 0 && !gridUploading && !gridAllLocked));
 
   async function queue() {
     if (!canQueue) return;
@@ -711,6 +744,12 @@ export default function Home() {
             gridMode,
             gridRatio: GRID_RATIOS[gridRatioIdx].label,
             megapixels: mp,
+            gridDenoise: denoise,
+            preserveCells: visibleOrder()
+              .map((idx, pos) =>
+                gridCells[idx] && gridPreserve.has(idx) ? pos + 1 : null,
+              )
+              .filter((n): n is number => n !== null),
             prompt,
             negativePrompt: negativePrompt.trim() || undefined,
             seed,
@@ -842,6 +881,8 @@ export default function Home() {
         ratio?: string;
         megapixels?: number;
         cells?: ({ kind: string; value: string } | null)[];
+        preserveCells?: number[];
+        denoise?: number;
       };
     };
     const notices: string[] = [];
@@ -944,7 +985,18 @@ export default function Home() {
         setGridCells(Array(GRID_MAX * GRID_MAX).fill(null));
         notices.push("this generation predates grid-cell storage — drop images to re-run");
       }
+      // locked cells + grid denoise (Phase J)
+      if (g.denoise != null) setDenoise(g.denoise);
+      const lockSet = new Set<number>();
+      (g.preserveCells ?? []).forEach((k) => {
+        const r = Math.floor((k - 1) / cols);
+        const c = (k - 1) % cols;
+        const slot = r * GRID_MAX + c;
+        if (slot >= 0 && slot < GRID_MAX * GRID_MAX) lockSet.add(slot);
+      });
+      setGridPreserve(lockSet);
     }
+    if (mode !== "grid") setGridPreserve(new Set());
 
     setReuseNotice(
       notices.length
@@ -1239,7 +1291,7 @@ export default function Home() {
                   return (
                     <div
                       key={idx}
-                      className={`gcell ${cell ? "filled" : ""}`}
+                      className={`gcell ${cell ? "filled" : ""} ${cell && gridPreserve.has(idx) ? "gcell--locked" : ""}`}
                       draggable={!!cell}
                       onDragStart={() => setGridDragFrom(idx)}
                       onDragEnd={() => setGridDragFrom(null)}
@@ -1260,6 +1312,18 @@ export default function Home() {
                           {cell.kind === "url" && !cell.uploading && (
                             <span className="gcell-tag">link</span>
                           )}
+                          <button
+                            type="button"
+                            className={`gcell-lock ${gridPreserve.has(idx) ? "on" : ""}`}
+                            title={
+                              gridPreserve.has(idx)
+                                ? "locked — this cell stays untouched"
+                                : "lock this cell (keep untouched)"
+                            }
+                            onClick={() => toggleGridPreserve(idx)}
+                          >
+                            {gridPreserve.has(idx) ? "🔒" : "🔓"}
+                          </button>
                           <button
                             type="button"
                             className="gcell-x"
@@ -1486,18 +1550,38 @@ export default function Home() {
             </p>
           )}
 
-          <div className="field">
-            <label htmlFor="denoise">Denoise</label>
-            <input
-              id="denoise"
-              type="number"
-              min={0}
-              max={1}
-              step={0.05}
-              value={denoise}
-              onChange={(e) => setDenoise(Number(e.target.value))}
-            />
-          </div>
+          {mode === "grid" ? (
+            <div className="field">
+              <label htmlFor="grid-denoise">
+                Grid denoise
+                <span className="dims-readout">
+                  unlocked cells · {denoise.toFixed(2)}
+                </span>
+              </label>
+              <input
+                id="grid-denoise"
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={denoise}
+                onChange={(e) => setDenoise(Number(e.target.value))}
+              />
+            </div>
+          ) : (
+            <div className="field">
+              <label htmlFor="denoise">Denoise</label>
+              <input
+                id="denoise"
+                type="number"
+                min={0}
+                max={1}
+                step={0.05}
+                value={denoise}
+                onChange={(e) => setDenoise(Number(e.target.value))}
+              />
+            </div>
+          )}
 
           <div className="field row">
             <div>
@@ -1802,11 +1886,13 @@ export default function Home() {
                 ? "Add an image first"
                 : mode === "grid" && gridFilled === 0
                   ? "Drop images first"
-                  : mode === "grid" && gridUploading
-                    ? "Staging cells…"
-                    : uploading
-                      ? "Uploading…"
-                      : "Generate"}
+                  : mode === "grid" && gridAllLocked
+                    ? "Unlock a cell to generate"
+                    : mode === "grid" && gridUploading
+                      ? "Staging cells…"
+                      : uploading
+                        ? "Uploading…"
+                        : "Generate"}
           </button>
         </div>
 
