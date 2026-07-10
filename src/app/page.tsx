@@ -1558,15 +1558,27 @@ export default function Home() {
                   unlocked cells · {denoise.toFixed(2)}
                 </span>
               </label>
-              <input
-                id="grid-denoise"
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={denoise}
-                onChange={(e) => setDenoise(Number(e.target.value))}
-              />
+              <div className="mp-control">
+                <input
+                  id="grid-denoise"
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={denoise}
+                  onChange={(e) => setDenoise(Number(e.target.value))}
+                />
+                <input
+                  type="number"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={denoise}
+                  onChange={(e) =>
+                    setDenoise(Math.min(1, Math.max(0, Number(e.target.value))))
+                  }
+                />
+              </div>
             </div>
           ) : (
             <div className="field">

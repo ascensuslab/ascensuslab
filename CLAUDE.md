@@ -5,7 +5,11 @@ powered by a **Krea2 → RunPod serverless → Cloudflare R2** pipeline that is 
 This directory is a clean workspace. The website, backend, Supabase, and payments are all **new work**.
 
 ## Read these first
-- **CURRENT TASK → `PHASE_I_HISTORY_REUSE.md`** — Phase H (describe tab UX) is done. Now: split
+- **ZERO CONTEXT? → `REPORT.md`** — the full map of what's built, live, and in-flight, with pointers into
+  every phase doc. Read it first after a compaction.
+- **CURRENT TASK → all core phases (A–J) are shipped and live; no active build task.** Next likely work:
+  a design pass, or turning payments back on. (Historical pointer was `PHASE_I_HISTORY_REUSE.md`.)
+- **Older pointer for reference: `PHASE_I_HISTORY_REUSE.md`** — Phase H (describe tab UX) is done. Now: split
   Generations vs Describes in the History tab, and make every generation reproducible via a **"Reuse"**
   action that loads a past generation's exact inputs back into the studio (same seed → same image). Plus a
   small `params` JSON addition so i2i/grid source images are persisted for reuse — no DB migration. (Prior
