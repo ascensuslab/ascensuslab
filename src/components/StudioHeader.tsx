@@ -32,6 +32,9 @@ export default function StudioHeader() {
         >
           <b>{credits ?? "—"}</b> credits
         </Link>
+        <Link href="/bulk" className={pathname.startsWith("/bulk") ? "active" : ""}>
+          Bulk
+        </Link>
         <Link href="/describe" className={pathname === "/describe" ? "active" : ""}>
           Describe
         </Link>

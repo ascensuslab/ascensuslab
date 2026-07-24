@@ -1824,3 +1824,229 @@ header h1 a {
     transform: rotate(360deg);
   }
 }
+
+/* ---------- Phase K: bulk generation ---------- */
+
+.char-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-raise);
+  padding: 12px;
+  margin: 10px 0 4px;
+}
+
+.char-mini {
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text-dim);
+  font-size: 11px;
+  padding: 1px 7px;
+  cursor: pointer;
+}
+.char-mini:hover {
+  color: var(--text);
+  border-color: var(--text-faint);
+}
+.char-mini--danger:hover {
+  color: var(--err);
+  border-color: var(--err);
+}
+
+.bulk-cost {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin: 4px 0 8px;
+}
+
+.bulk-dropzone {
+  min-height: 110px;
+  width: 100%;
+}
+
+.bulk-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.bulk-thumb {
+  position: relative;
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.bulk-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.bulk-batches {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 20px;
+}
+.bulk-batches > label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+}
+.bulk-batch-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 12px;
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.bulk-batch-row:hover {
+  border-color: var(--text-faint);
+}
+.bulk-batch-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulk-badge {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.bulk-badge--done,
+.bulk-badge--completed {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.bulk-badge--failed,
+.bulk-badge--cancelled {
+  color: var(--err);
+  border-color: var(--err);
+}
+.bulk-badge--running,
+.bulk-badge--generating,
+.bulk-badge--queued,
+.bulk-badge--captioning,
+.bulk-badge--submitting {
+  color: var(--accent-hot);
+  border-color: var(--accent);
+}
+
+.bulk-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 4px 0 14px;
+}
+.bulk-progress {
+  flex: 1;
+  min-width: 160px;
+  height: 8px;
+  border-radius: 5px;
+  background: var(--bg-raise);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.bulk-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 400ms ease;
+}
+.bulk-counts {
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.bulk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bulk-row {
+  display: grid;
+  grid-template-columns: 96px 96px 1fr;
+  gap: 12px;
+  align-items: start;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}
+.bulk-row--failed {
+  border-color: rgba(224, 108, 108, 0.45);
+}
+.bulk-cell-img {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg-raise);
+}
+.bulk-cell-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.bulk-x {
+  color: var(--err);
+  font-size: 18px;
+}
+.bulk-cell-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.bulk-prompt summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+.bulk-prompt p {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.hist-row--batch .hist-batch-thumbs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  width: 128px;
+  height: 128px;
+}
+.hist-batch-thumbs img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+  display: block;
+}
