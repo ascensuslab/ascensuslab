@@ -673,6 +673,135 @@ export default function Home() {
   const [customLora, setCustomLora] = useState("");
   const [customLoraStrength, setCustomLoraStrength] = useState(1);
 
+  // i2i character-aware describe (Grok, same engine as bulk). A saved character
+  // fills the LoRA + prefix + features in one pick; all three stay editable for
+  // this run. Describe is free; the generation it feeds is the normal studio
+  // i2i (current controls), so nothing about the workflow changes here.
+  type Character = {
+    id: string;
+    name: string;
+    hf_url: string;
+    trigger: string;
+    features: string;
+    strength: number;
+  };
+  const [characters, setCharacters] = useState<Character[]>([]);
+  const [selectedCharId, setSelectedCharId] = useState("");
+  const [describeFeatures, setDescribeFeatures] = useState("");
+  const [describePrefix, setDescribePrefix] = useState("");
+  const [describing, setDescribing] = useState(false);
+  const [describeError, setDescribeError] = useState<string | null>(null);
+  const [savingChar, setSavingChar] = useState(false);
+
+  const loadCharacters = async () => {
+    try {
+      const res = await fetch("/api/characters", { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok) setCharacters(data.characters ?? []);
+    } catch {
+      // non-fatal — the picker just stays empty
+    }
+  };
+  useEffect(() => {
+    loadCharacters();
+  }, []);
+
+  function selectCharacter(id: string) {
+    setSelectedCharId(id);
+    const c = characters.find((x) => x.id === id);
+    if (!c) return;
+    // A pick fills all three inputs; each remains editable for this run.
+    setCustomLora(c.hf_url);
+    setCustomLoraStrength(c.strength ?? 1);
+    setDescribePrefix(c.trigger ? `${c.trigger}, ` : "");
+    setDescribeFeatures(c.features ?? "");
+  }
+
+  // One Grok describe → returns the final prompt (prefix + scene caption) or
+  // null on failure (error surfaced). Needs the uploaded/public source URL.
+  async function runDescribe(): Promise<string | null> {
+    setDescribeError(null);
+    if (!img?.value) {
+      setDescribeError("add a source image first");
+      return null;
+    }
+    if (!describeFeatures.trim()) {
+      setDescribeError("features required — pick a character or type them");
+      return null;
+    }
+    setDescribing(true);
+    try {
+      const res = await fetch("/api/i2i/describe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageUrl: img.value, features: describeFeatures }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "describe failed");
+      return describePrefix + data.prompt;
+    } catch (e) {
+      setDescribeError(e instanceof Error ? e.message : String(e));
+      return null;
+    } finally {
+      setDescribing(false);
+    }
+  }
+
+  // Review: fill the prompt box, let the user read/edit before Generate.
+  async function describeToPrompt() {
+    const p = await runDescribe();
+    if (p != null) setPrompt(p);
+  }
+
+  // Auto (default): describe, then submit the built prompt immediately.
+  async function describeAndGenerate() {
+    const p = await runDescribe();
+    if (p != null) {
+      setPrompt(p);
+      queue(p);
+    }
+  }
+
+  // Persist the current LoRA + prefix(→trigger) + features as a reusable
+  // character (same table bulk uses). The server re-validates the HF URL.
+  async function saveAsCharacter() {
+    setDescribeError(null);
+    const hfUrl = customLora.trim();
+    if (!hfUrl) {
+      setDescribeError("set a LoRA URL before saving a character");
+      return;
+    }
+    if (!describeFeatures.trim()) {
+      setDescribeError("add features before saving a character");
+      return;
+    }
+    const trigger = describePrefix.trim().replace(/,\s*$/, "");
+    const name = window.prompt("Save character as:", trigger || "Character");
+    if (!name?.trim()) return;
+    setSavingChar(true);
+    try {
+      const res = await fetch("/api/characters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          hfUrl,
+          trigger: trigger || name.trim(),
+          features: describeFeatures,
+          strength: customLoraStrength,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "save failed");
+      await loadCharacters();
+      setSelectedCharId(data.character.id);
+    } catch (e) {
+      setDescribeError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingChar(false);
+    }
+  }
+
   const [jobs, setJobs] = useState<Job[]>([]);
   const { credits, cost } = useCredits();
   const outOfCredits = credits !== null && credits < cost;
@@ -723,8 +852,11 @@ export default function Home() {
       (mode === "i2i" && !!img?.value && !uploading) ||
       (mode === "grid" && gridFilled > 0 && !gridUploading && !gridAllLocked));
 
-  async function queue() {
+  // promptOverride lets the i2i "Describe + Generate" path submit the freshly
+  // built prompt without waiting for setPrompt to flush through a re-render.
+  async function queue(promptOverride?: string) {
     if (!canQueue) return;
+    const effPrompt = promptOverride ?? prompt;
     const loraList = loras.map((l) => ({ name: l.name, strength: l.strength }));
 
     // Grid mode: send the cell sources + params; the WORKER stitches (no browser
@@ -750,7 +882,7 @@ export default function Home() {
                 gridCells[idx] && gridPreserve.has(idx) ? pos + 1 : null,
               )
               .filter((n): n is number => n !== null),
-            prompt,
+            prompt: effPrompt,
             negativePrompt: negativePrompt.trim() || undefined,
             seed,
             steps,
@@ -772,7 +904,7 @@ export default function Home() {
         : {
             mode: mode === "t2i" ? "t2i" : "i2i",
             imageUrl: mode === "i2i" ? img?.value : undefined,
-            prompt,
+            prompt: effPrompt,
             negativePrompt: negativePrompt.trim() || undefined,
             seed,
             steps,
@@ -797,7 +929,7 @@ export default function Home() {
     const job: Job = {
       id: crypto.randomUUID(),
       seed,
-      prompt,
+      prompt: effPrompt,
       width: dims.width,
       height: dims.height,
       status: "submitting",
@@ -1484,6 +1616,75 @@ export default function Home() {
             </div>
           )}
 
+          {mode === "i2i" && (
+            <div className="field describe-panel">
+              <label>
+                Character describe{" "}
+                <span className="dims-readout">Grok · scene prompt from your source</span>
+              </label>
+              <select
+                className="describe-char"
+                value={selectedCharId}
+                onChange={(e) => selectCharacter(e.target.value)}
+              >
+                <option value="">Character (none) — or fill fields below</option>
+                {characters.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} · {c.trigger}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                placeholder="Prefix — prepended to the prompt (e.g. a trigger word), optional"
+                value={describePrefix}
+                onChange={(e) => {
+                  setDescribePrefix(e.target.value);
+                  setSelectedCharId("");
+                }}
+              />
+              <textarea
+                rows={2}
+                placeholder="Features — fixed subject description Grok uses (e.g. young woman, long dark hair)"
+                value={describeFeatures}
+                onChange={(e) => {
+                  setDescribeFeatures(e.target.value);
+                  setSelectedCharId("");
+                }}
+              />
+              <div className="describe-actions">
+                <button
+                  type="button"
+                  className="generate describe-go"
+                  onClick={describeAndGenerate}
+                  disabled={describing || !img?.value || uploading || !canQueue}
+                  title="describe the source with Grok, then generate"
+                >
+                  {describing ? "Describing…" : "Describe + Generate"}
+                </button>
+                <button
+                  type="button"
+                  className="add-lora"
+                  onClick={describeToPrompt}
+                  disabled={describing || !img?.value || uploading}
+                  title="describe into the prompt box to review before generating"
+                >
+                  Describe
+                </button>
+                <button
+                  type="button"
+                  className="add-lora"
+                  onClick={saveAsCharacter}
+                  disabled={savingChar || !customLora.trim() || !describeFeatures.trim()}
+                  title="save the LoRA + prefix + features as a reusable character"
+                >
+                  {savingChar ? "Saving…" : "Save character"}
+                </button>
+              </div>
+              {describeError && <p className="lora-empty err-text">{describeError}</p>}
+            </div>
+          )}
+
           <div className="field">
             <label htmlFor="prompt">Prompt</label>
             <textarea
@@ -1891,7 +2092,7 @@ export default function Home() {
                 : "Out of credits — contact your admin"}
             </a>
           )}
-          <button className="generate" onClick={queue} disabled={!canQueue}>
+          <button className="generate" onClick={() => queue()} disabled={!canQueue}>
             {outOfCredits
               ? "Out of credits"
               : mode === "i2i" && !img

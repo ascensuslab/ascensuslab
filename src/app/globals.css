@@ -2050,3 +2050,33 @@ header h1 a {
   border-radius: 4px;
   display: block;
 }
+
+/* ---------- i2i character describe panel ---------- */
+.describe-panel {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-raise);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.describe-panel > select,
+.describe-panel > input,
+.describe-panel > textarea {
+  width: 100%;
+}
+.describe-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.describe-go {
+  flex: 1;
+  min-width: 160px;
+  margin: 0;
+}
+.describe-actions .add-lora {
+  white-space: nowrap;
+}
