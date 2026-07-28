@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { buildGenerationWorkflow, type GenBody } from "@/lib/workflow";
 import { persistAndSubmit } from "@/lib/submit-generation";
-import { TURBO_FROZEN, TURBO_FROZEN_MESSAGE } from "@/lib/frozen";
 
 // The studio generate endpoint. The validated workflow-patching logic lives in
 // src/lib/workflow.ts and the deduct→insert→submit→refund flow in
@@ -18,8 +17,7 @@ export async function POST(req: NextRequest) {
     if ("error" in built) {
       return NextResponse.json({ error: built.error }, { status: built.status });
     }
-    const { workflow, seed, mode, model, backend, customLoraUrl, preserving, preserveCells } =
-      built;
+    const { workflow, seed, mode, model, backend, customLoraUrl } = built;
 
     // ?dryRun=1 returns the built workflow instead of submitting — used to test
     // the exact graph the app produces against a live ComfyUI without RunPod.
@@ -28,12 +26,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ workflow, seed, model });
     }
 
-    // Turbo endpoint is removed from RunPod for now; grid runs on the turbo
-    // image. Reject before deduct so stale clients fail cleanly instead of
-    // burning a submit→404→refund cycle. (dryRun above stays open — it costs
-    // nothing and the parity tooling exercises turbo graphs.)
-    if (TURBO_FROZEN && (model !== "raw" || mode === "grid")) {
-      return NextResponse.json({ error: TURBO_FROZEN_MESSAGE }, { status: 400 });
+    // The product runs ONE engine (Daniel, 2026-07-28): raw + turbo-LoRA on the
+    // basic sampler. Turbo, ClownsharK/dual and grid are removed — reject before
+    // deduct so stale clients fail cleanly. (dryRun above stays open — it costs
+    // nothing and the parity tooling exercises the legacy graphs.)
+    if (model !== "raw" || mode === "grid" || backend !== "basic") {
+      return NextResponse.json(
+        { error: "this generation type has been removed — the studio runs raw + basic only" },
+        { status: 400 },
+      );
     }
 
     // ---- auth + credits + persistence (the Phase B wrapper) ----
@@ -65,21 +66,8 @@ export async function POST(req: NextRequest) {
       loras: body.loras,
       customLoraUrl,
       customLoraStrength: customLoraUrl ? (body.customLoraStrength ?? 1) : undefined,
-      // source inputs (Phase I) — what "Reuse" needs to reproduce i2i/grid
+      // source inputs (Phase I) — what "Reuse" needs to reproduce i2i
       imageUrl: mode === "i2i" ? body.imageUrl : undefined,
-      grid:
-        mode === "grid"
-          ? {
-              rows: body.gridRows,
-              cols: body.gridCols,
-              mode: body.gridMode,
-              ratio: body.gridRatio,
-              megapixels: body.megapixels,
-              cells: body.cells,
-              preserveCells: preserving ? preserveCells : undefined,
-              denoise: body.gridDenoise,
-            }
-          : undefined,
     };
 
     const outcome = await persistAndSubmit(admin, user.id, {

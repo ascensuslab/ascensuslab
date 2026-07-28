@@ -19,7 +19,9 @@ import { normalizeBulkDenoise } from "@/lib/bulk-defaults";
 // batches; already-submitted jobs finish via webhook as usual.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_ITEMS = 120; // "~100" per spec, with headroom
+const MAX_ITEMS = 500; // raised from 120 (Daniel, 2026-07-28)
+const MAX_EXPANDED = 3000; // images × repeats — the credit pre-flight is the real gate
+const MAX_REPEATS = 6;
 
 type ItemInput = { sourceUrl?: string; width?: number; height?: number };
 type CreateBody = {
@@ -27,10 +29,29 @@ type CreateBody = {
   name?: string;
   trigger?: string;
   features?: string;
-  aspect?: string; // "3:4" | "source"
+  aspect?: string; // "3:4" (fixed size) | "source"
+  width?: number; // Phase O: chosen fixed-size resolution (ratio × MP on /bulk)
+  height?: number;
+  mp?: number; // Phase O: megapixel target for preserve-source runs
   denoise?: number; // per-run §1 override; invalid/absent falls back to the calibrated default
+  repeats?: number; // Phase O: each image generated N times (fresh seed each)
   items?: ItemInput[];
 };
+
+// Fixed-size resolution: explicit body dims, else the §1 3:4 default.
+function resolveFixedDims(
+  body: CreateBody,
+): { width: number; height: number } | { error: string } {
+  const w = Number(body.width);
+  const h = Number(body.height);
+  if (body.width != null || body.height != null) {
+    if (!Number.isFinite(w) || !Number.isFinite(h) || w < 64 || h < 64 || w > 2560 || h > 2560) {
+      return { error: "width/height must both be 64–2560" };
+    }
+    return { width: Math.round(w / 8) * 8, height: Math.round(h / 8) * 8 };
+  }
+  return { width: 1288, height: 1712 };
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -58,6 +79,17 @@ export async function POST(req: NextRequest) {
     if (items.length > MAX_ITEMS) {
       return NextResponse.json({ error: `too many images (max ${MAX_ITEMS})` }, { status: 400 });
     }
+    const repeatsNum = Number(body.repeats);
+    const repeats =
+      Number.isInteger(repeatsNum) && repeatsNum >= 1 && repeatsNum <= MAX_REPEATS
+        ? repeatsNum
+        : 1;
+    if (items.length * repeats > MAX_EXPANDED) {
+      return NextResponse.json(
+        { error: `too many generations (${items.length} images × ${repeats} = ${items.length * repeats}, max ${MAX_EXPANDED})` },
+        { status: 400 },
+      );
+    }
     for (const it of items) {
       const url = it.sourceUrl?.trim() ?? "";
       if (!/^https:\/\//.test(url) || url.length > 600) {
@@ -83,8 +115,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `character LoRA: ${check.error}` }, { status: 400 });
     }
 
-    // Pre-flight: the balance must cover the WHOLE batch (§4).
-    const cost = (await getGenerationCost(admin)) * items.length;
+    const fixed = resolveFixedDims(body);
+    if ("error" in fixed) {
+      return NextResponse.json({ error: fixed.error }, { status: 400 });
+    }
+    // Preserve-source MP target — invalid/absent falls back to the §1 2.2 MP.
+    const mpNum = Number(body.mp);
+    const mp = Number.isFinite(mpNum) && mpNum >= 0.25 && mpNum <= 16 ? mpNum : 2.2;
+
+    // Pre-flight: the balance must cover the WHOLE batch (§4) — repeats included.
+    const cost = (await getGenerationCost(admin)) * items.length * repeats;
     const { data: profile } = await admin
       .from("profiles")
       .select("credits")
@@ -108,7 +148,7 @@ export async function POST(req: NextRequest) {
         user_id: user.id,
         character_id: character.id,
         name: body.name?.trim() || null,
-        total: items.length,
+        total: items.length * repeats,
         status: "preparing",
         params: {
           trigger,
@@ -116,7 +156,11 @@ export async function POST(req: NextRequest) {
           hfUrl: character.hf_url,
           strength: Number(character.strength) || 1,
           aspect,
+          width: fixed.width,
+          height: fixed.height,
+          mp,
           denoise,
+          repeats,
         },
       })
       .select("id")
@@ -125,8 +169,12 @@ export async function POST(req: NextRequest) {
       throw new Error(`bulk_batches insert: ${batchErr?.message ?? "no row"}`);
     }
 
+    // Phase O repeats: expand each image into N item rows. Repeats of one image
+    // share a source_url, so the caption route Grok-captions the first and
+    // COPIES onto siblings — one caption per image, N generations, N seeds.
+    const expanded = items.flatMap((it) => Array(repeats).fill(it) as ItemInput[]);
     const { error: itemsErr } = await admin.from("bulk_items").insert(
-      items.map((it, i) => ({
+      expanded.map((it, i) => ({
         batch_id: batch.id,
         user_id: user.id,
         idx: i,
@@ -140,7 +188,7 @@ export async function POST(req: NextRequest) {
       throw new Error(`bulk_items insert: ${itemsErr.message}`);
     }
 
-    return NextResponse.json({ batchId: batch.id, total: items.length, cost, balance });
+    return NextResponse.json({ batchId: batch.id, total: items.length * repeats, cost, balance });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ error: message }, { status: 500 });

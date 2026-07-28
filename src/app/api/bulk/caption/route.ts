@@ -47,6 +47,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ prompt: item.prompt, cached: true });
     }
 
+    // Phase O repeats: sibling rows share a source_url (one image → N item
+    // rows). If any sibling already got its Grok caption, copy it — one
+    // caption per IMAGE stays true no matter how many repeats.
+    const { data: sibling } = await admin
+      .from("bulk_items")
+      .select("prompt")
+      .eq("batch_id", item.batch_id)
+      .eq("source_url", item.source_url)
+      .not("prompt", "is", null)
+      .neq("id", item.id)
+      .limit(1)
+      .maybeSingle();
+    if (sibling?.prompt?.trim()) {
+      await admin
+        .from("bulk_items")
+        .update({ prompt: sibling.prompt, status: "captioned", error: null })
+        .eq("id", item.id);
+      return NextResponse.json({ prompt: sibling.prompt, cached: true });
+    }
+
     const { data: batch } = await admin
       .from("bulk_batches")
       .select("id, status, params")

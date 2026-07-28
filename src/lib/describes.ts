@@ -79,8 +79,9 @@ export async function reconcileUserDescribes(
     .select("id, provider_task_id, created_at")
     .eq("user_id", userId)
     .eq("status", "pending")
-    .order("created_at", { ascending: false })
-    .limit(25);
+    // oldest first — same starvation fix as reconcileUserGenerations
+    .order("created_at", { ascending: true })
+    .limit(40);
 
   let completed = 0;
   let failed = 0;

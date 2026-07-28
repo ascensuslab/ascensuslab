@@ -39,9 +39,14 @@ const BULK = {
   promptPrefix: (trigger: string) => `${trigger}, Iphone 16 PRO max, HDR quality, `,
 };
 
-// ~2.2 MP at the source's aspect, both dims rounded to /8.
-function preserveDims(w: number, h: number): { width: number; height: number } {
-  const scale = Math.sqrt(BULK.targetPixels / (w * h));
+// Target MP at the source's aspect, both dims rounded to /8. The target is the
+// batch's chosen MP (Phase O); §1's 2.2 MP is the fallback.
+function preserveDims(
+  w: number,
+  h: number,
+  targetPixels: number,
+): { width: number; height: number } {
+  const scale = Math.sqrt(targetPixels / (w * h));
   return {
     width: Math.max(8, Math.round((w * scale) / 8) * 8),
     height: Math.max(8, Math.round((h * scale) / 8) * 8),
@@ -54,7 +59,11 @@ type BatchParams = {
   hfUrl?: string;
   strength?: number;
   aspect?: string;
+  width?: number; // Phase O: the run's chosen fixed-size resolution
+  height?: number;
+  mp?: number; // Phase O: preserve-source megapixel target
   denoise?: number;
+  repeats?: number;
 };
 
 export async function POST(req: NextRequest) {
@@ -118,10 +127,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "batch has no valid character snapshot" }, { status: 400 });
     }
 
+    // Dims precedence: "Preserve source" (explicit batch choice, with the
+    // run's MP target) > the run's chosen resolution > the §1 3:4 default.
+    const targetPixels =
+      Number.isFinite(p.mp) && p.mp! >= 0.25 && p.mp! <= 16
+        ? p.mp! * 1_000_000
+        : BULK.targetPixels;
     const dims =
       p.aspect === "source" && item.width && item.height
-        ? preserveDims(item.width, item.height)
-        : { width: BULK.width34, height: BULK.height34 };
+        ? preserveDims(item.width, item.height, targetPixels)
+        : p.width && p.height
+          ? { width: p.width, height: p.height }
+          : { width: BULK.width34, height: BULK.height34 };
 
     // Per-run denoise: whatever this batch was created with; anything invalid
     // or absent (pre-feature batches) falls back to the calibrated default.
@@ -159,15 +176,15 @@ export async function POST(req: NextRequest) {
     // Same params shape the studio persists, so History/Reuse work unchanged.
     const params = {
       seed: built.seed,
-      steps: BULK.steps,
-      cfg: BULK.cfg,
+      steps: genBody.steps,
+      cfg: genBody.cfg,
       denoise,
-      sampler: BULK.sampler,
-      scheduler: BULK.scheduler,
-      turboLoraStrength: BULK.turboLoraStrength,
+      sampler: genBody.sampler,
+      scheduler: genBody.scheduler,
+      turboLoraStrength: genBody.turboLoraStrength,
       width: dims.width,
       height: dims.height,
-      loras: BULK.loras,
+      loras: genBody.loras,
       customLoraUrl: hfUrl,
       customLoraStrength: Number(p.strength) || 1,
       imageUrl: item.source_url,
@@ -179,7 +196,7 @@ export async function POST(req: NextRequest) {
       outcome = await persistAndSubmit(admin, user.id, {
         model: "raw",
         mode: "i2i",
-        samplerBackend: "basic",
+        samplerBackend: genBody.samplerBackend ?? "basic",
         prompt,
         workflow: built.workflow,
         params,

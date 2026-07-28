@@ -8,18 +8,12 @@
 import { useEffect, useRef, useState } from "react";
 import SigmaChart from "@/components/SigmaChart";
 import StudioHeader from "@/components/StudioHeader";
+import FaceswapPanel, { type FaceswapCharacter } from "@/components/FaceswapPanel";
 import { useCredits } from "@/lib/useCredits";
 import { createClient } from "@/lib/supabase/client";
 import { takePromptHandoff } from "@/lib/handoff";
-import { TURBO_FROZEN } from "@/lib/frozen";
-import {
-  LORAS,
-  KSAMPLER_SAMPLERS,
-  KSAMPLER_SCHEDULERS,
-  CLOWN_SAMPLERS,
-  CLOWN_SCHEDULERS,
-  DEFAULTS,
-} from "@/lib/options";
+import { MAX_MP, RATIOS, computeDims } from "@/lib/dims";
+import { LORAS, KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS, DEFAULTS } from "@/lib/options";
 
 type JobState = "submitting" | "queued" | "generating" | "done" | "error";
 
@@ -59,110 +53,8 @@ const TEST_STACK = [
   { match: "hina_aoki", strength: 1 },
 ];
 
-const MAX_MP = 16;
-
-// Ratios written portrait-form (w ≤ h); orientation toggle swaps them.
-const RATIOS = [
-  { label: "1:1", w: 1, h: 1 },
-  { label: "3:4", w: 3, h: 4 },
-  { label: "2:3", w: 2, h: 3 },
-  { label: "4:5", w: 4, h: 5 },
-  { label: "9:16", w: 9, h: 16 },
-];
-
-const round8 = (n: number) => Math.max(8, Math.round(n / 8) * 8);
-
-// From target megapixels + ratio + orientation → width/height (multiples of 8).
-function computeDims(
-  mp: number,
-  ratio: { w: number; h: number },
-  portrait: boolean,
-) {
-  const [rw, rh] = portrait ? [ratio.w, ratio.h] : [ratio.h, ratio.w];
-  const area = mp * 1_000_000;
-  const r = rw / rh;
-  return {
-    width: round8(Math.sqrt(area * r)),
-    height: round8(Math.sqrt(area / r)),
-  };
-}
-
-// ---- grid builder — the browser only PREVIEWS (using the node's math); the
-// worker stitches the real grid at generation via GridStitchAdvanced. ----
-type GridCell = {
-  url: string; // preview (object URL for files, or the link itself)
-  w: number;
-  h: number;
-  kind: "file" | "url";
-  src: string; // worker source: the staged R2 URL (file) or the link (url)
-  uploading?: boolean;
-};
-type GridRect = {
-  cell: GridCell | null;
-  dx: number;
-  dy: number;
-  dw: number;
-  dh: number;
-};
-type GridLayout = { width: number; height: number; rects: GridRect[] };
-
-const GRID_MAX = 4;
-
-const GRID_RATIOS = [
-  "1:1",
-  "3:4",
-  "4:3",
-  "2:3",
-  "3:2",
-  "4:5",
-  "9:16",
-  "16:9",
-].map((label) => {
-  const [w, h] = label.split(":").map(Number);
-  return { label, aspect: w / h };
-});
-
-// cell + overall grid pixel dims from target MP, grid shape, cell aspect.
-function gridGeometry(mp: number, cols: number, rows: number, cellAspect: number) {
-  const total = mp * 1_000_000;
-  const cellH = round8(Math.sqrt(total / (cols * rows * cellAspect)));
-  const cellW = round8(cellH * cellAspect);
-  return { cellW, cellH, width: cellW * cols, height: cellH * rows };
-}
-
-// draw an image center-cropped to fill a dest rect (object-fit: cover).
-function drawCover(
-  ctx: CanvasRenderingContext2D,
-  im: HTMLImageElement,
-  dx: number,
-  dy: number,
-  dw: number,
-  dh: number,
-) {
-  const ir = im.naturalWidth / im.naturalHeight;
-  const dr = dw / dh;
-  let sw: number, sh: number, sx: number, sy: number;
-  if (ir > dr) {
-    sh = im.naturalHeight;
-    sw = sh * dr;
-    sx = (im.naturalWidth - sw) / 2;
-    sy = 0;
-  } else {
-    sw = im.naturalWidth;
-    sh = sw / dr;
-    sx = 0;
-    sy = (im.naturalHeight - sh) / 2;
-  }
-  ctx.drawImage(im, sx, sy, sw, sh, dx, dy, dw, dh);
-}
-
-const loadImg = (src: string) =>
-  new Promise<HTMLImageElement>((resolve, reject) => {
-    const el = new window.Image();
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error("image load failed"));
-    el.src = src;
-  });
+// Dims model (MAX_MP / RATIOS / computeDims) lives in src/lib/dims.ts — /bulk
+// shares it for its resolution picker (Phase O).
 
 type Job = {
   id: string; // React key: the DB row id once known, else a local uuid
@@ -286,7 +178,6 @@ const FALLBACK_MS = 12_000;
 
 const SAMPLER_OPTS = {
   ksampler: { samplers: KSAMPLER_SAMPLERS, schedulers: KSAMPLER_SCHEDULERS },
-  clown: { samplers: CLOWN_SAMPLERS, schedulers: CLOWN_SCHEDULERS },
 };
 
 export default function Home() {
@@ -300,21 +191,19 @@ export default function Home() {
   const [denoise, setDenoise] = useState(1);
   const [sampler, setSampler] = useState(DEFAULTS.basic.sampler);
   const [scheduler, setScheduler] = useState(DEFAULTS.basic.scheduler);
-  // engine
-  const [model, setModel] = useState<"turbo" | "raw">(TURBO_FROZEN ? "raw" : "turbo");
-  const [samplerBackend, setSamplerBackend] = useState<"basic" | "clown" | "dual">("basic");
-  // dual stage-2 + split
-  const [sampler2, setSampler2] = useState(DEFAULTS.dualStage2.sampler);
-  const [scheduler2, setScheduler2] = useState(DEFAULTS.dualStage2.scheduler);
-  const [cfg2, setCfg2] = useState(1);
-  const [stage1Steps, setStage1Steps] = useState(6);
+  // The engine is fixed (Daniel, 2026-07-28): raw + turbo-LoRA on the basic
+  // sampler is THE generation path — turbo, ClownsharK/dual, and grid are gone
+  // from the product. No picker renders; the constants keep the submit and
+  // Reuse plumbing typed.
+  const model = "raw" as const;
+  const samplerBackend = "basic" as const;
   const [turboLoraStrength, setTurboLoraStrength] = useState(0.75);
   const [mp, setMp] = useState(1);
   const [ratioIdx, setRatioIdx] = useState(1); // 3:4
   const [portrait, setPortrait] = useState(true);
 
   // i2i
-  const [mode, setMode] = useState<"t2i" | "i2i" | "grid">("t2i");
+  const [mode, setMode] = useState<"t2i" | "i2i" | "faceswap">("t2i");
   const [img, setImg] = useState<SourceImage | null>(null);
   const [uploading, setUploading] = useState(false);
   const [imgError, setImgError] = useState<string | null>(null);
@@ -322,307 +211,25 @@ export default function Home() {
   const [urlInput, setUrlInput] = useState("");
   const [dragging, setDragging] = useState(false);
 
-  // grid builder
-  const [gridRows, setGridRows] = useState(2);
-  const [gridCols, setGridCols] = useState(2);
-  const [gridRatioIdx, setGridRatioIdx] = useState(0); // 1:1
-  const [gridCells, setGridCells] = useState<(GridCell | null)[]>(
-    Array(GRID_MAX * GRID_MAX).fill(null),
-  );
-  const [gridDragFrom, setGridDragFrom] = useState<number | null>(null);
-  const [gridMode, setGridMode] = useState<"manual" | "auto">("manual");
-  // Phase J: locked cells pass through untouched. Keyed by the flat gridCells
-  // index so a lock stays on its cell when rows/cols change.
-  const [gridPreserve, setGridPreserve] = useState<Set<number>>(new Set());
-  const previewRef = useRef<HTMLCanvasElement>(null);
-
   const ratio = RATIOS[ratioIdx];
   const isSquare = ratio.w === ratio.h;
-  const gridCellAspect = GRID_RATIOS[gridRatioIdx].aspect;
 
-  // Manual: uniform cells center-cropped to `cellAspect`. Auto: preserve every
-  // image (ImageStitch-style — variable cells), then scale to target MP.
-  function computeGridLayout(): GridLayout {
-    if (gridMode === "manual") {
-      const { cellW, cellH, width, height } = gridGeometry(
-        mp,
-        gridCols,
-        gridRows,
-        gridCellAspect,
-      );
-      const rects: GridRect[] = [];
-      for (let r = 0; r < gridRows; r++)
-        for (let c = 0; c < gridCols; c++)
-          rects.push({
-            cell: gridCells[cellIdx(r, c)],
-            dx: c * cellW,
-            dy: r * cellH,
-            dw: cellW,
-            dh: cellH,
-          });
-      return { width, height, rects };
-    }
-
-    // auto — per row: scale each image to the row's anchor height (first image),
-    // concat; then scale each row to the first row's width; stack.
-    const DEF = 512;
-    const rowsData = [];
-    for (let r = 0; r < gridRows; r++) {
-      let anchorH = DEF;
-      for (let c = 0; c < gridCols; c++) {
-        const cell = gridCells[cellIdx(r, c)];
-        if (cell && cell.h > 0) {
-          anchorH = cell.h;
-          break;
-        }
-      }
-      const items: { cell: GridCell | null; w: number }[] = [];
-      let rowW = 0;
-      for (let c = 0; c < gridCols; c++) {
-        const cell = gridCells[cellIdx(r, c)];
-        const w = cell && cell.h > 0 ? (cell.w * anchorH) / cell.h : anchorH;
-        items.push({ cell, w });
-        rowW += w;
-      }
-      rowsData.push({ items, rowW, rowH: anchorH });
-    }
-    const anchorW = rowsData[0]?.rowW || DEF;
-    const scaledRows = rowsData.map((rd) => {
-      const scale = anchorW / (rd.rowW || anchorW);
-      return { items: rd.items, scale, scaledH: rd.rowH * scale };
-    });
-    const naturalH = scaledRows.reduce((s, rd) => s + rd.scaledH, 0);
-    const naturalW = anchorW;
-    const mpScale = Math.sqrt((mp * 1_000_000) / (naturalW * naturalH || 1));
-    const width = round8(naturalW * mpScale);
-    const height = round8(naturalH * mpScale);
-    const fx = width / naturalW;
-    const fy = height / naturalH;
-    const rects: GridRect[] = [];
-    let y = 0;
-    for (const rd of scaledRows) {
-      let x = 0;
-      for (const it of rd.items) {
-        const dw = it.w * rd.scale * fx;
-        const dh = rd.scaledH * fy;
-        rects.push({ cell: it.cell, dx: x, dy: y, dw, dh });
-        x += dw;
-      }
-      y += rd.scaledH * fy;
-    }
-    return { width, height, rects };
-  }
-
-  const gridLayout = mode === "grid" ? computeGridLayout() : null;
-
-  // Grid mode derives dims from the composited grid; i2i "preserve ratio" from
-  // the source; else the selected chip + orientation.
+  // i2i "preserve ratio" derives dims from the source; else the selected
+  // chip + orientation.
   const usingSourceRatio = mode === "i2i" && preserveRatio && !!img;
-  const dims = gridLayout
-    ? { width: gridLayout.width, height: gridLayout.height }
-    : usingSourceRatio
-      ? computeDims(mp, { w: img!.w, h: img!.h }, true)
-      : computeDims(mp, ratio, isSquare ? true : portrait);
+  const dims = usingSourceRatio
+    ? computeDims(mp, { w: img!.w, h: img!.h }, true)
+    : computeDims(mp, ratio, isSquare ? true : portrait);
   const actualMp = ((dims.width * dims.height) / 1_000_000).toFixed(2);
 
-  function switchMode(next: "t2i" | "i2i" | "grid") {
+  function switchMode(next: "t2i" | "i2i" | "faceswap") {
     setMode(next);
-    // i2i / grid feed a source latent → denoise < 1; t2i wants a full denoise.
-    setDenoise(next === "t2i" ? 1 : 0.85);
+    // i2i feeds a source latent → denoise < 1; t2i wants a full denoise.
+    // (faceswap has its own denoise inside its param surface — studio denoise unused.)
+    if (next !== "faceswap") setDenoise(next === "t2i" ? 1 : 0.85);
   }
 
-  // active sampler/scheduler lists for the selected backend
-  const activeOpts =
-    samplerBackend === "clown" || samplerBackend === "dual"
-      ? SAMPLER_OPTS.clown
-      : SAMPLER_OPTS.ksampler;
-
-  // Top-level: Basic vs ClownsharK. (Single/×2 is a sub-toggle under ClownsharK.)
-  function switchBackend(next: "basic" | "clown") {
-    setSamplerBackend(next);
-    const d = DEFAULTS[next];
-    setSampler(d.sampler);
-    setScheduler(d.scheduler);
-  }
-
-  function switchModel(next: "turbo" | "raw") {
-    if (next === "turbo" && TURBO_FROZEN) return; // endpoint removed for now
-    setModel(next);
-    // raw supports t2i + i2i (not grid); any sampler backend is allowed.
-    if (next === "raw" && mode === "grid") switchMode("t2i");
-  }
-
-  // ---- grid cell handlers ----
-  // function decl so computeGridLayout (defined earlier) can call it (hoisted).
-  function cellIdx(r: number, c: number) {
-    return r * GRID_MAX + c;
-  }
-  const cellVisible = (i: number) =>
-    i % GRID_MAX < gridCols && Math.floor(i / GRID_MAX) < gridRows;
-  const gridFilled = gridCells.filter((c, i) => c && cellVisible(i)).length;
-  const gridUploading = gridCells.some((c, i) => c?.uploading && cellVisible(i));
-  // every filled visible cell locked → nothing left to regenerate
-  const gridAllLocked =
-    gridFilled > 0 &&
-    gridCells.every((c, i) => !c || !cellVisible(i) || gridPreserve.has(i));
-
-  // File cell: stage to R2 on drop → store the public URL as the source.
-  async function setGridCellFile(index: number, file: File) {
-    if (!file.type.startsWith("image/")) return;
-    const url = URL.createObjectURL(file);
-    const { w, h } = await loadDims(url).catch(() => ({ w: 0, h: 0 }));
-    setGridCells((prev) => {
-      const next = [...prev];
-      next[index] = { url, w, h, kind: "file", src: "", uploading: true };
-      return next;
-    });
-    try {
-      const fd = new FormData();
-      fd.append("image", file);
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "upload failed");
-      setGridCells((prev) => {
-        const next = [...prev];
-        const c = next[index];
-        if (c) next[index] = { ...c, src: data.url, uploading: false };
-        return next;
-      });
-    } catch (e) {
-      setImgError(e instanceof Error ? e.message : String(e));
-      setGridCells((prev) => {
-        const next = [...prev];
-        next[index] = null;
-        return next;
-      });
-    }
-  }
-
-  // URL cell: no upload — the worker fetches it (LoadImageFromURL_DB).
-  async function setGridCellUrl(index: number, rawUrl: string) {
-    const url = rawUrl.trim();
-    if (!url) return;
-    const { w, h } = await loadDims(url).catch(() => ({ w: 0, h: 0 }));
-    setGridCells((prev) => {
-      const next = [...prev];
-      next[index] = { url, w, h, kind: "url", src: url };
-      return next;
-    });
-  }
-
-  const clearGridCell = (index: number) => {
-    setGridCells((prev) => {
-      const next = [...prev];
-      next[index] = null;
-      return next;
-    });
-    setGridPreserve((prev) => {
-      if (!prev.has(index)) return prev;
-      const next = new Set(prev);
-      next.delete(index);
-      return next;
-    });
-  };
-
-  const toggleGridPreserve = (index: number) =>
-    setGridPreserve((prev) => {
-      const next = new Set(prev);
-      if (next.has(index)) next.delete(index);
-      else next.add(index);
-      return next;
-    });
-
-  // visible cell flat-indices in row-major order (the cells actually used)
-  const visibleOrder = () => {
-    const order: number[] = [];
-    for (let r = 0; r < gridRows; r++)
-      for (let c = 0; c < gridCols; c++) order.push(cellIdx(r, c));
-    return order;
-  };
-
-  function onGridCellDrop(index: number, e: React.DragEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    // rearranging an existing cell → swap
-    if (gridDragFrom !== null) {
-      const from = gridDragFrom;
-      setGridDragFrom(null);
-      if (from === index) return;
-      setGridCells((prev) => {
-        const next = [...prev];
-        [next[index], next[from]] = [next[from], next[index]];
-        return next;
-      });
-      // locks travel with their cells
-      setGridPreserve((prev) => {
-        const next = new Set(prev);
-        const a = next.has(from);
-        const bLocked = next.has(index);
-        if (a) next.delete(from);
-        if (bLocked) next.delete(index);
-        if (a) next.add(index);
-        if (bLocked) next.add(from);
-        return next;
-      });
-      return;
-    }
-    const files = Array.from(e.dataTransfer.files).filter((f) =>
-      f.type.startsWith("image/"),
-    );
-    if (files.length) {
-      // fill from this cell forward across the visible grid
-      const order = visibleOrder();
-      const start = Math.max(0, order.indexOf(index));
-      files.forEach((f, i) => {
-        const slot = order[start + i];
-        if (slot != null) setGridCellFile(slot, f);
-      });
-      return;
-    }
-    const url =
-      e.dataTransfer.getData("text/uri-list") ||
-      e.dataTransfer.getData("text/plain");
-    if (url) setGridCellUrl(index, url);
-  }
-
-  // Live, scaled-down preview of the composited grid (the actual latent source).
-  useEffect(() => {
-    if (mode !== "grid") return;
-    const canvas = previewRef.current;
-    if (!canvas) return;
-    const layout = computeGridLayout();
-    const MAXW = 280;
-    const MAXH = 300;
-    const scale = Math.min(1, MAXW / layout.width, MAXH / layout.height);
-    const pw = Math.max(1, Math.round(layout.width * scale));
-    const ph = Math.max(1, Math.round(layout.height * scale));
-    canvas.width = pw;
-    canvas.height = ph;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, pw, ph);
-    let cancelled = false;
-    (async () => {
-      for (const rect of layout.rects) {
-        if (!rect.cell) continue;
-        const im = await loadImg(rect.cell.url).catch(() => null);
-        if (cancelled || !im) continue;
-        drawCover(
-          ctx,
-          im,
-          rect.dx * scale,
-          rect.dy * scale,
-          rect.dw * scale,
-          rect.dh * scale,
-        );
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, gridMode, gridRows, gridCols, gridRatioIdx, mp, gridCells]);
+  const activeOpts = SAMPLER_OPTS.ksampler;
 
   async function onPickImage(file: File) {
     setImgError(null);
@@ -689,6 +296,14 @@ export default function Home() {
   };
   const [characters, setCharacters] = useState<Character[]>([]);
   const [selectedCharId, setSelectedCharId] = useState("");
+  // faceswap tab (Phase N) — character + the full override surface
+  const [fswChar, setFswChar] = useState<FaceswapCharacter>({
+    lora: "",
+    strength: 1,
+    trigger: "",
+    charId: null,
+  });
+  const [fswOverrides, setFswOverrides] = useState<Record<string, unknown>>({});
   const [describeFeatures, setDescribeFeatures] = useState("");
   const [describePrefix, setDescribePrefix] = useState("");
   const [describing, setDescribing] = useState(false);
@@ -852,7 +467,7 @@ export default function Home() {
     !outOfCredits &&
     (mode === "t2i" ||
       (mode === "i2i" && !!img?.value && !uploading) ||
-      (mode === "grid" && gridFilled > 0 && !gridUploading && !gridAllLocked));
+      (mode === "faceswap" && !!img?.value && !uploading));
 
   // promptOverride lets the i2i "Describe + Generate" path submit the freshly
   // built prompt without waiting for setPrompt to flush through a re-render.
@@ -861,47 +476,14 @@ export default function Home() {
     const effPrompt = promptOverride ?? prompt;
     const loraList = loras.map((l) => ({ name: l.name, strength: l.strength }));
 
-    // Grid mode: send the cell sources + params; the WORKER stitches (no browser
-    // composite). Every source is a URL by now (file cells staged to R2).
     const params =
-      mode === "grid"
+      mode === "faceswap"
         ? {
-            mode: "grid",
-            cells: visibleOrder().map((idx) => {
-              const c = gridCells[idx];
-              return c && c.src && !c.uploading
-                ? { kind: "url", value: c.src }
-                : null;
-            }),
-            gridRows,
-            gridCols,
-            gridMode,
-            gridRatio: GRID_RATIOS[gridRatioIdx].label,
-            megapixels: mp,
-            gridDenoise: denoise,
-            preserveCells: visibleOrder()
-              .map((idx, pos) =>
-                gridCells[idx] && gridPreserve.has(idx) ? pos + 1 : null,
-              )
-              .filter((n): n is number => n !== null),
-            prompt: effPrompt,
-            negativePrompt: negativePrompt.trim() || undefined,
-            seed,
-            steps,
-            cfg,
-            denoise,
-            model,
-            samplerBackend,
-            sampler,
-            scheduler,
-            sampler2,
-            scheduler2,
-            cfg2,
-            stage1Steps,
-            turboLoraStrength,
-            loras: loraList,
-            customLoraUrl: customLora.trim() || undefined,
-            customLoraStrength,
+            imageUrl: img?.value,
+            characterLora: fswChar.lora.trim(),
+            characterLoraStrength: fswChar.strength,
+            triggerWord: fswChar.trigger.trim(),
+            overrides: fswOverrides,
           }
         : {
             mode: mode === "t2i" ? "t2i" : "i2i",
@@ -916,10 +498,6 @@ export default function Home() {
             samplerBackend,
             sampler,
             scheduler,
-            sampler2,
-            scheduler2,
-            cfg2,
-            stage1Steps,
             turboLoraStrength,
             width: dims.width,
             height: dims.height,
@@ -931,15 +509,20 @@ export default function Home() {
     const job: Job = {
       id: crypto.randomUUID(),
       seed,
-      prompt: effPrompt,
-      width: dims.width,
-      height: dims.height,
+      prompt:
+        mode === "faceswap"
+          ? (typeof fswOverrides.prompt === "string" && fswOverrides.prompt) ||
+            fswChar.trigger.trim() ||
+            "[faceswap]"
+          : effPrompt,
+      width: mode === "faceswap" && img && img.w > 0 ? img.w : dims.width,
+      height: mode === "faceswap" && img && img.h > 0 ? img.h : dims.height,
       status: "submitting",
       startedAt: Date.now(),
     };
     setJobs((prev) => [job, ...prev]);
 
-    fetch("/api/generate", {
+    fetch(mode === "faceswap" ? "/api/faceswap" : "/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(params),
@@ -1008,6 +591,10 @@ export default function Home() {
       customLoraStrength?: number;
       negativePrompt?: string;
       imageUrl?: string;
+      characterLora?: string;
+      characterLoraStrength?: number;
+      triggerWord?: string;
+      faceswap?: Record<string, unknown>;
       grid?: {
         rows?: number;
         cols?: number;
@@ -1021,30 +608,25 @@ export default function Home() {
     };
     const notices: string[] = [];
 
-    let mode: "t2i" | "i2i" | "grid" =
-      row.mode === "i2i" ? "i2i" : row.mode === "grid" ? "grid" : "t2i";
-    if (TURBO_FROZEN && (row.model !== "raw" || mode === "grid")) {
-      // A frozen combination can't be re-run — restore what transfers and say so.
-      if (mode === "grid") mode = "t2i";
-      notices.push("This ran on Turbo/Grid, which is temporarily unavailable — settings restored onto Raw.");
+    // The studio is raw + basic only now: turbo/clown/dual/grid rows restore
+    // what transfers (prompt, seed, sampler settings, LoRAs, sources) with a
+    // notice — the removed engine settings themselves cannot be re-armed.
+    const mode: "t2i" | "i2i" | "faceswap" =
+      row.mode === "i2i" ? "i2i" : row.mode === "faceswap" ? "faceswap" : "t2i";
+    if (row.mode === "grid" || row.model === "turbo" || (row.sampler_backend && row.sampler_backend !== "basic")) {
+      notices.push(
+        "This ran on a removed engine (turbo / ClownsharK / grid) — settings restored onto the standard generator.",
+      );
     }
     setMode(mode);
-    setModel(TURBO_FROZEN ? "raw" : row.model === "raw" ? "raw" : "turbo");
-    setSamplerBackend(
-      row.sampler_backend === "clown" ? "clown" : row.sampler_backend === "dual" ? "dual" : "basic",
-    );
     setPrompt(row.prompt ?? "");
     setNegativePrompt(p.negativePrompt ?? "");
     if (p.seed != null) setSeed(p.seed); // the resolved seed — re-run reproduces
     if (p.steps != null) setSteps(p.steps);
     if (p.cfg != null) setCfg(p.cfg);
     if (p.denoise != null) setDenoise(p.denoise);
-    if (p.sampler) setSampler(p.sampler);
-    if (p.scheduler) setScheduler(p.scheduler);
-    if (p.sampler2) setSampler2(p.sampler2);
-    if (p.scheduler2) setScheduler2(p.scheduler2);
-    if (p.cfg2 != null) setCfg2(p.cfg2);
-    if (p.stage1Steps != null) setStage1Steps(p.stage1Steps);
+    if (p.sampler && SAMPLER_OPTS.ksampler.samplers.includes(p.sampler)) setSampler(p.sampler);
+    if (p.scheduler && SAMPLER_OPTS.ksampler.schedulers.includes(p.scheduler)) setScheduler(p.scheduler);
     if (p.turboLoraStrength != null) setTurboLoraStrength(p.turboLoraStrength);
     setLoras((p.loras ?? []).map((l) => ({ id: crypto.randomUUID(), name: l.name, strength: l.strength })));
     setCustomLora(p.customLoraUrl ?? "");
@@ -1053,7 +635,7 @@ export default function Home() {
     // dims: the studio derives width/height from mp + ratio + orientation —
     // recover the combination that reproduces the stored dims (exact match
     // for UI-created rows, closest aspect otherwise).
-    if (mode !== "grid" && p.width && p.height) {
+    if (p.width && p.height) {
       const targetMp = Math.min(MAX_MP, Math.max(0.25, (p.width * p.height) / 1_000_000));
       setMp(targetMp);
       let best = { i: 0, portrait: true, score: Infinity };
@@ -1073,7 +655,7 @@ export default function Home() {
 
     // mode-specific sources — degrade gracefully on rows from before the
     // params gap-fix (restore everything else, note what's missing).
-    if (mode === "i2i") {
+    if (mode === "i2i" || mode === "faceswap") {
       if (p.imageUrl) {
         setPreserveRatio(false); // dims come from the restored ratio above
         useUrlSource(p.imageUrl);
@@ -1084,59 +666,15 @@ export default function Home() {
     } else {
       setImg(null);
     }
-    if (mode === "grid") {
-      const g = p.grid ?? {};
-      const rows = g.rows ?? 2;
-      const cols = g.cols ?? 2;
-      setGridRows(rows);
-      setGridCols(cols);
-      setGridMode(g.mode === "auto" ? "auto" : "manual");
-      const ri = GRID_RATIOS.findIndex((r) => r.label === g.ratio);
-      if (ri >= 0) setGridRatioIdx(ri);
-      if (g.megapixels != null) setMp(Math.min(MAX_MP, Math.max(0.25, g.megapixels)));
-      if (g.cells?.some(Boolean)) {
-        const next: (GridCell | null)[] = Array(GRID_MAX * GRID_MAX).fill(null);
-        g.cells.forEach((cell, i) => {
-          if (!cell?.value) return;
-          const r = Math.floor(i / cols);
-          const c = i % cols;
-          const slot = r * GRID_MAX + c;
-          if (slot < next.length) {
-            next[slot] = { url: cell.value, w: 0, h: 0, kind: "url", src: cell.value };
-          }
-        });
-        setGridCells(next);
-        // fill natural dims in the background for the auto-layout preview
-        next.forEach((cell, slot) => {
-          if (!cell) return;
-          loadDims(cell.url)
-            .then(({ w, h }) =>
-              setGridCells((prev) => {
-                const copy = [...prev];
-                const cur = copy[slot];
-                if (cur && cur.src === cell.src) copy[slot] = { ...cur, w, h };
-                return copy;
-              }),
-            )
-            .catch(() => {});
-        });
-      } else {
-        setGridCells(Array(GRID_MAX * GRID_MAX).fill(null));
-        notices.push("this generation predates grid-cell storage — drop images to re-run");
-      }
-      // locked cells + grid denoise (Phase J)
-      if (g.denoise != null) setDenoise(g.denoise);
-      const lockSet = new Set<number>();
-      (g.preserveCells ?? []).forEach((k) => {
-        const r = Math.floor((k - 1) / cols);
-        const c = (k - 1) % cols;
-        const slot = r * GRID_MAX + c;
-        if (slot >= 0 && slot < GRID_MAX * GRID_MAX) lockSet.add(slot);
+    if (mode === "faceswap") {
+      setFswChar({
+        lora: p.characterLora ?? "",
+        strength: p.characterLoraStrength ?? 1,
+        trigger: p.triggerWord ?? "",
+        charId: null,
       });
-      setGridPreserve(lockSet);
+      setFswOverrides(p.faceswap ?? {});
     }
-    if (mode !== "grid") setGridPreserve(new Set());
-
     setReuseNotice(
       notices.length
         ? notices.join("; ")
@@ -1256,72 +794,6 @@ export default function Home() {
 
       <div className="layout">
         <div className="panel">
-          <div className="engine">
-            <div className="engine-row">
-              <span className="engine-lbl">Model</span>
-              <div className="seg">
-                <button
-                  type="button"
-                  className={model === "turbo" ? "on" : ""}
-                  disabled={TURBO_FROZEN}
-                  title={TURBO_FROZEN ? "Temporarily unavailable" : ""}
-                  onClick={() => switchModel("turbo")}
-                >
-                  Turbo{TURBO_FROZEN ? " ⏸" : ""}
-                </button>
-                <button
-                  type="button"
-                  className={model === "raw" ? "on" : ""}
-                  onClick={() => switchModel("raw")}
-                >
-                  Raw + Turbo-LoRA
-                </button>
-              </div>
-            </div>
-            <div className="engine-row">
-              <span className="engine-lbl">Sampler</span>
-              <div className="seg">
-                <button
-                  type="button"
-                  className={samplerBackend === "basic" ? "on" : ""}
-                  onClick={() => switchBackend("basic")}
-                >
-                  Basic
-                </button>
-                <button
-                  type="button"
-                  className={samplerBackend !== "basic" ? "on" : ""}
-                  onClick={() => {
-                    if (samplerBackend === "basic") switchBackend("clown");
-                  }}
-                >
-                  ClownsharK
-                </button>
-              </div>
-            </div>
-            {samplerBackend !== "basic" && (
-              <div className="engine-row">
-                <span className="engine-lbl">Passes</span>
-                <div className="seg">
-                  <button
-                    type="button"
-                    className={samplerBackend === "clown" ? "on" : ""}
-                    onClick={() => setSamplerBackend("clown")}
-                  >
-                    Single
-                  </button>
-                  <button
-                    type="button"
-                    className={samplerBackend === "dual" ? "on" : ""}
-                    onClick={() => setSamplerBackend("dual")}
-                  >
-                    2× (refine)
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
           <div className="mode-tabs mode-tabs-3">
             <button
               type="button"
@@ -1339,18 +811,10 @@ export default function Home() {
             </button>
             <button
               type="button"
-              className={mode === "grid" ? "active" : ""}
-              disabled={TURBO_FROZEN || model === "raw"}
-              title={
-                TURBO_FROZEN
-                  ? "Grid runs on Turbo — temporarily unavailable"
-                  : model === "raw"
-                    ? "Raw doesn't support grid"
-                    : ""
-              }
-              onClick={() => switchMode("grid")}
+              className={mode === "faceswap" ? "active" : ""}
+              onClick={() => switchMode("faceswap")}
             >
-              Grid → Img{TURBO_FROZEN ? " ⏸" : ""}
+              Faceswap
             </button>
           </div>
 
@@ -1363,191 +827,10 @@ export default function Home() {
             </p>
           )}
 
-          {mode === "grid" && (
+
+          {(mode === "i2i" || mode === "faceswap") && (
             <div className="field">
-              <div className="grid-head">
-                <label>Grid builder</label>
-                <div className="grid-mode-toggle">
-                  <button
-                    type="button"
-                    className={gridMode === "manual" ? "active" : ""}
-                    onClick={() => setGridMode("manual")}
-                    title="crop every image to one ratio → uniform grid"
-                  >
-                    manual
-                  </button>
-                  <button
-                    type="button"
-                    className={gridMode === "auto" ? "active" : ""}
-                    onClick={() => setGridMode("auto")}
-                    title="preserve every image, no crop → variable cells"
-                  >
-                    auto
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid-steppers">
-                <div className="stepper">
-                  <span>Cols</span>
-                  <button type="button" onClick={() => setGridCols((c) => Math.max(1, c - 1))}>−</button>
-                  <b>{gridCols}</b>
-                  <button type="button" onClick={() => setGridCols((c) => Math.min(GRID_MAX, c + 1))}>+</button>
-                </div>
-                <div className="stepper">
-                  <span>Rows</span>
-                  <button type="button" onClick={() => setGridRows((r) => Math.max(1, r - 1))}>−</button>
-                  <b>{gridRows}</b>
-                  <button type="button" onClick={() => setGridRows((r) => Math.min(GRID_MAX, r + 1))}>+</button>
-                </div>
-              </div>
-
-              {gridMode === "manual" && (
-                <div className="grid-ratio-row">
-                  <span>Cell crop ratio</span>
-                  <select
-                    value={gridRatioIdx}
-                    onChange={(e) => setGridRatioIdx(Number(e.target.value))}
-                  >
-                    {GRID_RATIOS.map((r, i) => (
-                      <option key={r.label} value={i}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div
-                className={`grid-builder ${gridMode}`}
-                style={{
-                  aspectRatio:
-                    gridMode === "manual"
-                      ? `${dims.width} / ${dims.height}`
-                      : `${gridCols} / ${gridRows}`,
-                  gridTemplateColumns: `repeat(${gridCols}, 1fr)`,
-                  gridTemplateRows: `repeat(${gridRows}, 1fr)`,
-                }}
-              >
-                {Array.from({ length: gridRows * gridCols }).map((_, k) => {
-                  const r = Math.floor(k / gridCols);
-                  const c = k % gridCols;
-                  const idx = cellIdx(r, c);
-                  const cell = gridCells[idx];
-                  const slot = r * gridCols + c + 1;
-                  return (
-                    <div
-                      key={idx}
-                      className={`gcell ${cell ? "filled" : ""} ${cell && gridPreserve.has(idx) ? "gcell--locked" : ""}`}
-                      draggable={!!cell}
-                      onDragStart={() => setGridDragFrom(idx)}
-                      onDragEnd={() => setGridDragFrom(null)}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) => onGridCellDrop(idx, e)}
-                    >
-                      {cell ? (
-                        <>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={cell.url}
-                            alt={`cell ${slot}`}
-                            draggable={false}
-                            style={{ opacity: cell.uploading ? 0.45 : 1 }}
-                          />
-                          <span className="gcell-num">{slot}</span>
-                          {cell.uploading && <span className="gcell-tag">…</span>}
-                          {cell.kind === "url" && !cell.uploading && (
-                            <span className="gcell-tag">link</span>
-                          )}
-                          <button
-                            type="button"
-                            className={`gcell-lock ${gridPreserve.has(idx) ? "on" : ""}`}
-                            title={
-                              gridPreserve.has(idx)
-                                ? "locked — this cell stays untouched"
-                                : "lock this cell (keep untouched)"
-                            }
-                            onClick={() => toggleGridPreserve(idx)}
-                          >
-                            {gridPreserve.has(idx) ? "🔒" : "🔓"}
-                          </button>
-                          <button
-                            type="button"
-                            className="gcell-x"
-                            onClick={() => clearGridCell(idx)}
-                          >
-                            ×
-                          </button>
-                        </>
-                      ) : (
-                        <label className="gcell-empty">
-                          <input
-                            type="file"
-                            accept="image/*"
-                            hidden
-                            onChange={(e) => {
-                              const f = e.target.files?.[0];
-                              if (f) setGridCellFile(idx, f);
-                              e.target.value = "";
-                            }}
-                          />
-                          <span className="gcell-num muted">{slot}</span>
-                          <span className="gcell-plus">+</span>
-                        </label>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="grid-mp">
-                <label htmlFor="gmp">
-                  Resolution (total)
-                  <span className="dims-readout">{actualMp} MP</span>
-                </label>
-                <div className="mp-control">
-                  <input
-                    id="gmp"
-                    type="range"
-                    min={0.25}
-                    max={MAX_MP}
-                    step={0.25}
-                    value={mp}
-                    onChange={(e) => setMp(Number(e.target.value))}
-                  />
-                  <input
-                    type="number"
-                    min={0.25}
-                    max={MAX_MP}
-                    step={0.25}
-                    value={mp}
-                    onChange={(e) =>
-                      setMp(Math.min(MAX_MP, Math.max(0.25, Number(e.target.value))))
-                    }
-                  />
-                </div>
-              </div>
-
-              <div className="grid-preview">
-                <span className="grid-preview-label">
-                  latent · {dims.width} × {dims.height} px · {actualMp} MP
-                </span>
-                <canvas ref={previewRef} className="grid-preview-canvas" />
-              </div>
-
-              <p className="grid-hint">
-                Drop images onto cells (or click). Drag a cell onto another to
-                swap.{" "}
-                {gridMode === "auto"
-                  ? "Auto keeps each image's full aspect (variable cells) — the preview shows the real result."
-                  : "Manual center-crops each image to the cell ratio."}
-              </p>
-              {imgError && <p className="lora-empty err-text">{imgError}</p>}
-            </div>
-          )}
-
-          {mode === "i2i" && (
-            <div className="field">
-              <label>Source image</label>
+              <label>{mode === "faceswap" ? "Target image" : "Source image"}</label>
               {img ? (
                 <div className="img-preview">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1700,6 +983,18 @@ export default function Home() {
             </div>
           )}
 
+          {mode === "faceswap" && (
+            <FaceswapPanel
+              characters={characters}
+              char={fswChar}
+              onChar={setFswChar}
+              overrides={fswOverrides}
+              onOverrides={setFswOverrides}
+            />
+          )}
+
+          {mode !== "faceswap" && (
+          <>
           <div className="field">
             <label htmlFor="prompt">Prompt</label>
             <textarea
@@ -1760,62 +1055,22 @@ export default function Home() {
             </div>
           </div>
 
-          {model === "turbo" && cfg > 1 && (
-            <p className="cfg-note">
-              Turbo is trained for CFG 1 — higher values may degrade the result.
-            </p>
-          )}
-
-          {mode === "grid" ? (
-            <div className="field">
-              <label htmlFor="grid-denoise">
-                Grid denoise
-                <span className="dims-readout">
-                  unlocked cells · {denoise.toFixed(2)}
-                </span>
-              </label>
-              <div className="mp-control">
-                <input
-                  id="grid-denoise"
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  value={denoise}
-                  onChange={(e) => setDenoise(Number(e.target.value))}
-                />
-                <input
-                  type="number"
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  value={denoise}
-                  onChange={(e) =>
-                    setDenoise(Math.min(1, Math.max(0, Number(e.target.value))))
-                  }
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="field">
-              <label htmlFor="denoise">Denoise</label>
-              <input
-                id="denoise"
-                type="number"
-                min={0}
-                max={1}
-                step={0.05}
-                value={denoise}
-                onChange={(e) => setDenoise(Number(e.target.value))}
-              />
-            </div>
-          )}
+          <div className="field">
+            <label htmlFor="denoise">Denoise</label>
+            <input
+              id="denoise"
+              type="number"
+              min={0}
+              max={1}
+              step={0.05}
+              value={denoise}
+              onChange={(e) => setDenoise(Number(e.target.value))}
+            />
+          </div>
 
           <div className="field row">
             <div>
-              <label htmlFor="sampler">
-                {samplerBackend === "dual" ? "Stage 1 sampler" : "Sampler"}
-              </label>
+              <label htmlFor="sampler">Sampler</label>
               <select
                 id="sampler"
                 value={sampler}
@@ -1846,78 +1101,8 @@ export default function Home() {
 
           <div className="field">
             <label>Sigmas</label>
-            <SigmaChart
-              scheduler={scheduler}
-              steps={steps}
-              dual={samplerBackend === "dual"}
-              split={stage1Steps}
-              scheduler2={scheduler2}
-            />
+            <SigmaChart scheduler={scheduler} steps={steps} />
           </div>
-
-          {samplerBackend === "dual" && (
-            <>
-              <div className="field">
-                <label htmlFor="split">
-                  Steps split
-                  <span className="dims-readout">
-                    stage 1: {Math.min(stage1Steps, steps - 1)} · stage 2:{" "}
-                    {Math.max(1, steps - Math.min(stage1Steps, steps - 1))}
-                  </span>
-                </label>
-                <input
-                  id="split"
-                  type="range"
-                  min={1}
-                  max={Math.max(2, steps - 1)}
-                  step={1}
-                  value={Math.min(stage1Steps, Math.max(1, steps - 1))}
-                  onChange={(e) => setStage1Steps(Number(e.target.value))}
-                />
-              </div>
-              <div className="field row">
-                <div>
-                  <label htmlFor="sampler2">Stage 2 sampler</label>
-                  <select
-                    id="sampler2"
-                    value={sampler2}
-                    onChange={(e) => setSampler2(e.target.value)}
-                  >
-                    {activeOpts.samplers.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="scheduler2">Stage 2 scheduler</label>
-                  <select
-                    id="scheduler2"
-                    value={scheduler2}
-                    onChange={(e) => setScheduler2(e.target.value)}
-                  >
-                    {activeOpts.schedulers.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="field">
-                <label htmlFor="cfg2">Stage 2 CFG</label>
-                <input
-                  id="cfg2"
-                  type="number"
-                  min={0}
-                  step={0.1}
-                  value={cfg2}
-                  onChange={(e) => setCfg2(Number(e.target.value))}
-                />
-              </div>
-            </>
-          )}
 
           {model === "raw" && (
             <div className="field">
@@ -1937,7 +1122,6 @@ export default function Home() {
             </div>
           )}
 
-          {mode !== "grid" && (
           <div className="field">
             <label htmlFor="mp">
               Resolution
@@ -1969,9 +1153,7 @@ export default function Home() {
               />
             </div>
           </div>
-          )}
 
-          {mode !== "grid" && (
           <div className="field">
             <div className="ratio-label">
               <label>Aspect ratio</label>
@@ -2022,7 +1204,6 @@ export default function Home() {
               </button>
             </div>
           </div>
-          )}
 
           <div className="lora-section">
             <div className="lora-head">
@@ -2099,6 +1280,8 @@ export default function Home() {
               )}
             </div>
           </div>
+          </>
+          )}
 
           {outOfCredits && (
             <a href="/credits" className="buy-link">
@@ -2110,17 +1293,11 @@ export default function Home() {
           <button className="generate" onClick={() => queue()} disabled={!canQueue}>
             {outOfCredits
               ? "Out of credits"
-              : mode === "i2i" && !img
+              : (mode === "i2i" || mode === "faceswap") && !img
                 ? "Add an image first"
-                : mode === "grid" && gridFilled === 0
-                  ? "Drop images first"
-                  : mode === "grid" && gridAllLocked
-                    ? "Unlock a cell to generate"
-                    : mode === "grid" && gridUploading
-                      ? "Staging cells…"
-                      : uploading
-                        ? "Uploading…"
-                        : "Generate"}
+                : uploading
+                  ? "Uploading…"
+                  : "Generate"}
           </button>
         </div>
 

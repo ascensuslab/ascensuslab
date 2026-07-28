@@ -78,13 +78,17 @@ export async function reconcileUserGenerations(
   admin: SupabaseClient,
   userId: string,
 ): Promise<{ checked: number; completed: number; failed: number }> {
+  // OLDEST first: RunPod drains its queue roughly FIFO, so the oldest rows are
+  // the ones most likely to be terminal. Newest-first starved big bulk batches
+  // (>25 in flight): every sweep re-checked the still-running tail while the
+  // finished head sat outside the window and the page looked stuck.
   const { data: rows } = await admin
     .from("generations")
     .select("id, provider_job_id, created_at")
     .eq("user_id", userId)
     .in("status", ["pending", "processing"])
-    .order("created_at", { ascending: false })
-    .limit(25);
+    .order("created_at", { ascending: true })
+    .limit(40);
 
   let completed = 0;
   let failed = 0;

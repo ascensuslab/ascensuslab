@@ -1,0 +1,8 @@
+-- Phase O templates — BUILT AND REVERTED THE SAME DAY (2026-07-28).
+-- Daniel applied the original generation_templates migration, then decided the
+-- feature was unnecessary (denoise + the full resolution picker cover it).
+-- The app no longer references the table. To clean the DB, run:
+--
+--   drop table if exists public.generation_templates;
+--
+-- (Leaving it in place is also harmless.)

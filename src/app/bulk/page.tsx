@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
 import { parallel } from "@/lib/parallel";
 import { BULK_DEFAULT_DENOISE } from "@/lib/bulk-defaults";
+import { MAX_MP, RATIOS, computeDims } from "@/lib/dims";
 
 type Character = {
   id: string;
@@ -40,7 +41,7 @@ type BatchListRow = {
   created_at: string;
 };
 
-const MAX_ITEMS = 120;
+const MAX_ITEMS = 500;
 
 type EditorState = {
   id?: string; // set = editing an existing character
@@ -73,7 +74,14 @@ export default function BulkPage() {
   const [trigger, setTrigger] = useState("");
   const [features, setFeatures] = useState("");
   const [aspect, setAspect] = useState<"3:4" | "source">("3:4");
+  // Phase O: chooseable output resolution for fixed-size runs (studio's model:
+  // ratio × orientation × megapixels). Defaults reproduce §1's 1288×1712.
+  const [ratioIdx, setRatioIdx] = useState(1); // 3:4
+  const [portrait, setPortrait] = useState(true);
+  const [mp, setMp] = useState(2.2);
   const [denoise, setDenoise] = useState(BULK_DEFAULT_DENOISE);
+  // Phase O: per-batch repeat count
+  const [repeats, setRepeats] = useState(1);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [savingChar, setSavingChar] = useState(false);
 
@@ -198,7 +206,9 @@ export default function BulkPage() {
     });
   }
 
-  const totalCost = staged.length * cost;
+  const totalCost = staged.length * repeats * cost;
+  const fixedDims = computeDims(mp, RATIOS[ratioIdx], portrait);
+
   const balance = credits ?? 0;
   const insufficient = credits != null && totalCost > balance;
   const ready =
@@ -262,7 +272,11 @@ export default function BulkPage() {
           trigger,
           features,
           aspect,
+          width: fixedDims.width,
+          height: fixedDims.height,
+          mp,
           denoise,
+          repeats,
           items: uploaded,
         }),
       });
@@ -308,63 +322,65 @@ export default function BulkPage() {
                 {characters.length === 0 ? "none saved yet" : `${characters.length} saved`}
               </span>
             </label>
-            <div className="model-list">
-              {characters.map((c) => (
-                <label
-                  key={c.id}
-                  className={`model-row ${selectedId === c.id ? "on" : ""}`}
-                  title={c.hf_url}
-                >
-                  <input
-                    type="radio"
-                    name="character"
-                    checked={selectedId === c.id}
-                    onChange={() => selectCharacter(c)}
-                  />
-                  <span className="model-label">{c.name}</span>
-                  <span className="model-provider">{c.trigger}</span>
-                  <span className="model-price">×{c.strength}</span>
+            {characters.length > 0 && (
+              <select
+                value={selectedId ?? ""}
+                onChange={(e) => {
+                  const c = characters.find((x) => x.id === e.target.value);
+                  if (c) selectCharacter(c);
+                  else setSelectedId(null);
+                }}
+              >
+                <option value="">— pick a character —</option>
+                {characters.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} · {c.trigger} · ×{c.strength}
+                  </option>
+                ))}
+              </select>
+            )}
+            {characters.length === 0 && (
+              <p className="lora-empty">
+                A character is a trained LoRA on Hugging Face plus its trigger word and a
+                short fixed description. Add one to start.
+              </p>
+            )}
+            <div className="describe-actions" style={{ marginTop: 6 }}>
+              {!editor && (
+                <button type="button" className="add-lora" onClick={() => setEditor(EMPTY_EDITOR)}>
+                  + Add character
+                </button>
+              )}
+              {!editor && selectedId && (
+                <>
                   <button
                     type="button"
-                    className="char-mini"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setEditor({
-                        id: c.id,
-                        name: c.name,
-                        hfUrl: c.hf_url,
-                        trigger: c.trigger,
-                        features: c.features,
-                        strength: c.strength,
-                      });
+                    className="add-lora"
+                    onClick={() => {
+                      const c = characters.find((x) => x.id === selectedId);
+                      if (c)
+                        setEditor({
+                          id: c.id,
+                          name: c.name,
+                          hfUrl: c.hf_url,
+                          trigger: c.trigger,
+                          features: c.features,
+                          strength: c.strength,
+                        });
                     }}
                   >
-                    edit
+                    Edit
                   </button>
                   <button
                     type="button"
-                    className="char-mini char-mini--danger"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      deleteCharacter(c.id);
-                    }}
+                    className="add-lora"
+                    onClick={() => deleteCharacter(selectedId)}
                   >
-                    ×
+                    Delete
                   </button>
-                </label>
-              ))}
-              {characters.length === 0 && (
-                <p className="lora-empty">
-                  A character is a trained LoRA on Hugging Face plus its trigger word and a
-                  short fixed description. Add one to start.
-                </p>
+                </>
               )}
             </div>
-            {!editor && (
-              <button type="button" className="add-lora" onClick={() => setEditor(EMPTY_EDITOR)}>
-                + Add character
-              </button>
-            )}
           </div>
 
           {editor && (
@@ -441,23 +457,101 @@ export default function BulkPage() {
           )}
 
           <div className="field">
-            <label>Aspect</label>
+            <label>Resolution</label>
             <div className="mode-tabs">
               <button
                 type="button"
                 className={aspect === "3:4" ? "active" : ""}
                 onClick={() => setAspect("3:4")}
               >
-                Force 3:4 (1288×1712)
+                Fixed size ({fixedDims.width}×{fixedDims.height})
               </button>
               <button
                 type="button"
                 className={aspect === "source" ? "active" : ""}
                 onClick={() => setAspect("source")}
               >
-                Preserve source (~2.2 MP)
+                Preserve source (~{mp.toFixed(1)} MP)
               </button>
             </div>
+            {aspect === "3:4" && (
+              <div className="ratio-row" style={{ marginTop: 8 }}>
+                <div className="ratio-chips">
+                  {RATIOS.map((r, i) => (
+                    <button
+                      type="button"
+                      key={r.label}
+                      className={`chip ${i === ratioIdx ? "active" : ""}`}
+                      onClick={() => setRatioIdx(i)}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="chip"
+                  title="swap orientation"
+                  onClick={() => setPortrait(!portrait)}
+                >
+                  {portrait ? "portrait" : "landscape"}
+                </button>
+              </div>
+            )}
+            <div className="mp-control" style={{ marginTop: 8 }}>
+              <input
+                type="range"
+                min={0.25}
+                max={MAX_MP}
+                step={0.05}
+                value={mp}
+                onChange={(e) => setMp(Number(e.target.value))}
+              />
+              <input
+                type="number"
+                min={0.25}
+                max={MAX_MP}
+                step={0.05}
+                value={mp}
+                onChange={(e) => setMp(Math.min(MAX_MP, Math.max(0.25, Number(e.target.value))))}
+              />
+            </div>
+            <p className="packs-hint">
+              {aspect === "3:4"
+                ? `${mp.toFixed(2)} MP · every image renders at ${fixedDims.width}×${fixedDims.height}.`
+                : `${mp.toFixed(2)} MP · every image keeps its own aspect ratio at ~${mp.toFixed(2)} MP.`}
+            </p>
+          </div>
+
+          <div className="field">
+            <label>
+              Generations per image
+              <span className="dims-readout">×{repeats}</span>
+            </label>
+            <div className="mp-control">
+              <input
+                type="range"
+                min={1}
+                max={6}
+                step={1}
+                value={repeats}
+                onChange={(e) => setRepeats(Number(e.target.value))}
+              />
+              <input
+                type="number"
+                min={1}
+                max={6}
+                step={1}
+                value={repeats}
+                onChange={(e) =>
+                  setRepeats(Math.min(6, Math.max(1, Math.round(Number(e.target.value) || 1))))
+                }
+              />
+            </div>
+            <p className="packs-hint">
+              Each image is generated {repeats === 1 ? "once" : `${repeats} times with different seeds`};
+              the caption is written once per image.
+            </p>
           </div>
 
           <div className="field">
@@ -497,8 +591,8 @@ export default function BulkPage() {
 
           <div className="bulk-cost">
             <span>
-              {staged.length} image{staged.length === 1 ? "" : "s"} × {cost} cr ={" "}
-              <b>{totalCost} cr</b>
+              {staged.length} image{staged.length === 1 ? "" : "s"}
+              {repeats > 1 ? ` × ${repeats}` : ""} × {cost} cr = <b>{totalCost} cr</b>
             </span>
             <span className={insufficient ? "err-text" : "muted"}>
               balance {credits ?? "—"}
@@ -550,7 +644,7 @@ export default function BulkPage() {
             />
             <span>
               {staged.length === 0
-                ? "Drop images here (or click) — up to 120"
+                ? `Drop images here (or click) — up to ${MAX_ITEMS}`
                 : `${staged.length}/${MAX_ITEMS} staged — drop more or click`}
             </span>
           </label>

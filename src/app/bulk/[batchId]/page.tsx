@@ -27,7 +27,11 @@ type BatchParams = {
   hfUrl?: string;
   strength?: number;
   aspect?: string;
+  width?: number;
+  height?: number;
+  mp?: number;
   denoise?: number;
+  repeats?: number;
 };
 
 type BatchRow = {
@@ -102,6 +106,8 @@ function BulkBatchPage() {
   const [transient, setTransient] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
   const [zipping, setZipping] = useState(false);
+  // Zip progress: fetching = 0–70 % (per image), compressing = 70–100 % (JSZip).
+  const [zipProgress, setZipProgress] = useState<{ label: string; pct: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const itemsRef = useRef<ItemRow[]>([]);
@@ -238,7 +244,7 @@ function BulkBatchPage() {
       const { items: fresh } = await fetchAll();
       const toCaption = fresh.filter((it) => !it.prompt?.trim());
       const captioned = new Set(fresh.filter((it) => it.prompt?.trim()).map((it) => it.id));
-      await parallel(toCaption, CAPTION_PARALLEL, async (it) => {
+      const captionOne = async (it: ItemRow) => {
         if (cancelRef.current) return;
         markTransient(it.id, "captioning");
         try {
@@ -259,7 +265,24 @@ function BulkBatchPage() {
         } finally {
           markTransient(it.id, null);
         }
-      });
+      };
+      // Phase O repeats: sibling items share a source_url and must get ONE
+      // Grok caption per image. Caption the first of each source in wave 1;
+      // wave 2 (the duplicates) then hits the server's sibling-copy path —
+      // two waves so a duplicate can never race its original into Grok.
+      const seenSource = new Set<string>();
+      const firstOfSource: ItemRow[] = [];
+      const duplicates: ItemRow[] = [];
+      for (const it of toCaption) {
+        if (seenSource.has(it.source_url)) duplicates.push(it);
+        else {
+          seenSource.add(it.source_url);
+          firstOfSource.push(it);
+        }
+      }
+      await parallel(firstOfSource, CAPTION_PARALLEL, captionOne);
+      if (cancelRef.current) return;
+      await parallel(duplicates, CAPTION_PARALLEL, captionOne);
       if (cancelRef.current) return;
 
       // ── phase 2: all captions settled — submit every runnable item ──
@@ -362,9 +385,11 @@ function BulkBatchPage() {
     if (done.length === 0) return;
     setZipping(true);
     setNotice(null);
+    setZipProgress({ label: `fetching 0/${done.length}`, pct: 0 });
     try {
       const zip = new JSZip();
       let failures = 0;
+      let fetched = 0;
       await parallel(done, 4, async ({ it, gen }) => {
         try {
           const raw = gen!.image_urls![0];
@@ -385,6 +410,12 @@ function BulkBatchPage() {
           zip.file(`${String(it.idx + 1).padStart(3, "0")}.${ext}`, await res.blob());
         } catch {
           failures++;
+        } finally {
+          fetched++;
+          setZipProgress({
+            label: `fetching ${fetched}/${done.length}`,
+            pct: (fetched / done.length) * 70,
+          });
         }
       });
       if (Object.keys(zip.files).length === 0) {
@@ -393,7 +424,12 @@ function BulkBatchPage() {
         );
         return;
       }
-      const blob = await zip.generateAsync({ type: "blob" });
+      const blob = await zip.generateAsync({ type: "blob" }, (meta) =>
+        setZipProgress({
+          label: `compressing ${Math.round(meta.percent)}%`,
+          pct: 70 + meta.percent * 0.3,
+        }),
+      );
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = `${batch?.name || "bulk"}-${batchId.slice(0, 8)}.zip`;
@@ -404,6 +440,7 @@ function BulkBatchPage() {
       }
     } finally {
       setZipping(false);
+      setZipProgress(null);
     }
   }
 
@@ -446,10 +483,16 @@ function BulkBatchPage() {
         </h2>
         <p className="packs-hint">
           {batch?.params?.trigger ? `character “${batch.params.trigger}” · ` : ""}
-          {batch?.params?.aspect === "source" ? "preserve source aspect" : "3:4 (1288×1712)"} ·{" "}
+          {batch?.params?.aspect === "source"
+            ? `source aspect ~${batch?.params?.mp ?? 2.2} MP`
+            : batch?.params?.width && batch?.params?.height
+              ? `${batch.params.width}×${batch.params.height}`
+              : "3:4 (1288×1712)"}{" "}
+          ·{" "}
           {batch?.params?.denoise != null ? `denoise ${batch.params.denoise} · ` : ""}
-          {items.length} image{items.length === 1 ? "" : "s"} — captions first, then all jobs queue at once; progress is
-          live and survives reloads.
+          {(batch?.params?.repeats ?? 1) > 1 ? `×${batch?.params?.repeats} per image · ` : ""}
+          {items.length} generation{items.length === 1 ? "" : "s"} — captions first, then all jobs queue at once;
+          progress is live and survives reloads.
         </p>
       </div>
 
@@ -474,9 +517,16 @@ function BulkBatchPage() {
           </button>
         )}
         {counts.done > 0 && (
-          <button type="button" className="add-lora" disabled={zipping} onClick={downloadZip}>
-            {zipping ? "Zipping…" : `Download all (${counts.done})`}
-          </button>
+          <>
+            <button type="button" className="add-lora" disabled={zipping} onClick={downloadZip}>
+              {zipping ? (zipProgress?.label ?? "Zipping…") : `Download all (${counts.done})`}
+            </button>
+            {zipProgress && (
+              <div className="bulk-progress" title={zipProgress.label} style={{ marginTop: 6 }}>
+                <div className="bulk-progress-fill" style={{ width: `${zipProgress.pct}%` }} />
+              </div>
+            )}
+          </>
         )}
       </div>
 
