@@ -11,6 +11,7 @@ import StudioHeader from "@/components/StudioHeader";
 import { useCredits } from "@/lib/useCredits";
 import { createClient } from "@/lib/supabase/client";
 import { takePromptHandoff } from "@/lib/handoff";
+import { TURBO_FROZEN } from "@/lib/frozen";
 import {
   LORAS,
   KSAMPLER_SAMPLERS,
@@ -300,7 +301,7 @@ export default function Home() {
   const [sampler, setSampler] = useState(DEFAULTS.basic.sampler);
   const [scheduler, setScheduler] = useState(DEFAULTS.basic.scheduler);
   // engine
-  const [model, setModel] = useState<"turbo" | "raw">("turbo");
+  const [model, setModel] = useState<"turbo" | "raw">(TURBO_FROZEN ? "raw" : "turbo");
   const [samplerBackend, setSamplerBackend] = useState<"basic" | "clown" | "dual">("basic");
   // dual stage-2 + split
   const [sampler2, setSampler2] = useState(DEFAULTS.dualStage2.sampler);
@@ -445,6 +446,7 @@ export default function Home() {
   }
 
   function switchModel(next: "turbo" | "raw") {
+    if (next === "turbo" && TURBO_FROZEN) return; // endpoint removed for now
     setModel(next);
     // raw supports t2i + i2i (not grid); any sampler backend is allowed.
     if (next === "raw" && mode === "grid") switchMode("t2i");
@@ -1019,10 +1021,15 @@ export default function Home() {
     };
     const notices: string[] = [];
 
-    const mode: "t2i" | "i2i" | "grid" =
+    let mode: "t2i" | "i2i" | "grid" =
       row.mode === "i2i" ? "i2i" : row.mode === "grid" ? "grid" : "t2i";
+    if (TURBO_FROZEN && (row.model !== "raw" || mode === "grid")) {
+      // A frozen combination can't be re-run — restore what transfers and say so.
+      if (mode === "grid") mode = "t2i";
+      notices.push("This ran on Turbo/Grid, which is temporarily unavailable — settings restored onto Raw.");
+    }
     setMode(mode);
-    setModel(row.model === "raw" ? "raw" : "turbo");
+    setModel(TURBO_FROZEN ? "raw" : row.model === "raw" ? "raw" : "turbo");
     setSamplerBackend(
       row.sampler_backend === "clown" ? "clown" : row.sampler_backend === "dual" ? "dual" : "basic",
     );
@@ -1256,9 +1263,11 @@ export default function Home() {
                 <button
                   type="button"
                   className={model === "turbo" ? "on" : ""}
+                  disabled={TURBO_FROZEN}
+                  title={TURBO_FROZEN ? "Temporarily unavailable" : ""}
                   onClick={() => switchModel("turbo")}
                 >
-                  Turbo
+                  Turbo{TURBO_FROZEN ? " ⏸" : ""}
                 </button>
                 <button
                   type="button"
@@ -1331,11 +1340,17 @@ export default function Home() {
             <button
               type="button"
               className={mode === "grid" ? "active" : ""}
-              disabled={model === "raw"}
-              title={model === "raw" ? "Raw doesn't support grid" : ""}
+              disabled={TURBO_FROZEN || model === "raw"}
+              title={
+                TURBO_FROZEN
+                  ? "Grid runs on Turbo — temporarily unavailable"
+                  : model === "raw"
+                    ? "Raw doesn't support grid"
+                    : ""
+              }
               onClick={() => switchMode("grid")}
             >
-              Grid → Img
+              Grid → Img{TURBO_FROZEN ? " ⏸" : ""}
             </button>
           </div>
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { buildGenerationWorkflow, type GenBody } from "@/lib/workflow";
 import { persistAndSubmit } from "@/lib/submit-generation";
+import { TURBO_FROZEN, TURBO_FROZEN_MESSAGE } from "@/lib/frozen";
 
 // The studio generate endpoint. The validated workflow-patching logic lives in
 // src/lib/workflow.ts and the deduct→insert→submit→refund flow in
@@ -25,6 +26,14 @@ export async function POST(req: NextRequest) {
     // No credits are touched and nothing is persisted.
     if (req.nextUrl.searchParams.get("dryRun")) {
       return NextResponse.json({ workflow, seed, model });
+    }
+
+    // Turbo endpoint is removed from RunPod for now; grid runs on the turbo
+    // image. Reject before deduct so stale clients fail cleanly instead of
+    // burning a submit→404→refund cycle. (dryRun above stays open — it costs
+    // nothing and the parity tooling exercises turbo graphs.)
+    if (TURBO_FROZEN && (model !== "raw" || mode === "grid")) {
+      return NextResponse.json({ error: TURBO_FROZEN_MESSAGE }, { status: 400 });
     }
 
     // ---- auth + credits + persistence (the Phase B wrapper) ----
