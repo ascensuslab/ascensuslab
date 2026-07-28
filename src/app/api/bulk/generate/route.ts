@@ -3,6 +3,7 @@ import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { buildGenerationWorkflow, type GenBody } from "@/lib/workflow";
 import { persistAndSubmit } from "@/lib/submit-generation";
 import { HF_LORA_RE } from "@/lib/hf-lora";
+import { normalizeBulkDenoise } from "@/lib/bulk-defaults";
 
 // Bulk per-image submit (Phase K §1/§5) — one call = one image, the client
 // drives the loop AFTER every caption has settled. Everything about the
@@ -17,10 +18,12 @@ import { HF_LORA_RE } from "@/lib/hf-lora";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // §1 — the definitive workflow. Do not deviate; not exposed in the UI.
+// Denoise is intentionally absent here: it's the one knob exposed per run,
+// chosen on /bulk and snapshotted into bulk_batches.params at create — see
+// src/lib/bulk-defaults.ts for the calibrated default + fallback.
 const BULK = {
   steps: 10,
   cfg: 1.0,
-  denoise: 0.46, // calibrated 2026-07-24: blind 2-rater ranking (elena+anna, 42 imgs x 6 values) — high denoise wins, no correlation to subject size, so a single fixed value beats auto-denoise
   sampler: "er_sde",
   scheduler: "linear_quadratic",
   turboLoraStrength: 0.85, // node 80: UNET → turbo LoRA is the chain base
@@ -51,6 +54,7 @@ type BatchParams = {
   hfUrl?: string;
   strength?: number;
   aspect?: string;
+  denoise?: number;
 };
 
 export async function POST(req: NextRequest) {
@@ -119,6 +123,10 @@ export async function POST(req: NextRequest) {
         ? preserveDims(item.width, item.height)
         : { width: BULK.width34, height: BULK.height34 };
 
+    // Per-run denoise: whatever this batch was created with; anything invalid
+    // or absent (pre-feature batches) falls back to the calibrated default.
+    const denoise = normalizeBulkDenoise(p.denoise);
+
     // Final positive prompt — exactly `${trigger}, Iphone 16 PRO max, HDR
     // quality, ${grokOutput}` (§2).
     const prompt = BULK.promptPrefix(trigger) + item.prompt.trim();
@@ -131,7 +139,7 @@ export async function POST(req: NextRequest) {
       seed: -1,
       steps: BULK.steps,
       cfg: BULK.cfg,
-      denoise: BULK.denoise,
+      denoise,
       sampler: BULK.sampler,
       scheduler: BULK.scheduler,
       turboLoraStrength: BULK.turboLoraStrength,
@@ -153,7 +161,7 @@ export async function POST(req: NextRequest) {
       seed: built.seed,
       steps: BULK.steps,
       cfg: BULK.cfg,
-      denoise: BULK.denoise,
+      denoise,
       sampler: BULK.sampler,
       scheduler: BULK.scheduler,
       turboLoraStrength: BULK.turboLoraStrength,

@@ -27,6 +27,7 @@ type BatchParams = {
   hfUrl?: string;
   strength?: number;
   aspect?: string;
+  denoise?: number;
 };
 
 type BatchRow = {
@@ -446,7 +447,8 @@ function BulkBatchPage() {
         <p className="packs-hint">
           {batch?.params?.trigger ? `character “${batch.params.trigger}” · ` : ""}
           {batch?.params?.aspect === "source" ? "preserve source aspect" : "3:4 (1288×1712)"} ·{" "}
-          {items.length} images — captions first, then all jobs queue at once; progress is
+          {batch?.params?.denoise != null ? `denoise ${batch.params.denoise} · ` : ""}
+          {items.length} image{items.length === 1 ? "" : "s"} — captions first, then all jobs queue at once; progress is
           live and survives reloads.
         </p>
       </div>

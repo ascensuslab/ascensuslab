@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { checkHfLora } from "@/lib/hf-lora";
 import { getGenerationCost } from "@/lib/credits";
+import { normalizeBulkDenoise } from "@/lib/bulk-defaults";
 
 // Bulk batch lifecycle (Phase K §4/§5).
 //
@@ -27,6 +28,7 @@ type CreateBody = {
   trigger?: string;
   features?: string;
   aspect?: string; // "3:4" | "source"
+  denoise?: number; // per-run §1 override; invalid/absent falls back to the calibrated default
   items?: ItemInput[];
 };
 
@@ -42,6 +44,7 @@ export async function POST(req: NextRequest) {
     const trigger = body.trigger?.trim() ?? "";
     const features = body.features?.trim() ?? "";
     const aspect = body.aspect === "source" ? "source" : "3:4";
+    const denoise = normalizeBulkDenoise(body.denoise);
     const items = Array.isArray(body.items) ? body.items : [];
 
     if (!body.characterId || !UUID_RE.test(body.characterId)) {
@@ -113,6 +116,7 @@ export async function POST(req: NextRequest) {
           hfUrl: character.hf_url,
           strength: Number(character.strength) || 1,
           aspect,
+          denoise,
         },
       })
       .select("id")

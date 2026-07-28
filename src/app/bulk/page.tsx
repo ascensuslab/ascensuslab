@@ -12,6 +12,7 @@ import StudioHeader from "@/components/StudioHeader";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
 import { parallel } from "@/lib/parallel";
+import { BULK_DEFAULT_DENOISE } from "@/lib/bulk-defaults";
 
 type Character = {
   id: string;
@@ -72,6 +73,7 @@ export default function BulkPage() {
   const [trigger, setTrigger] = useState("");
   const [features, setFeatures] = useState("");
   const [aspect, setAspect] = useState<"3:4" | "source">("3:4");
+  const [denoise, setDenoise] = useState(BULK_DEFAULT_DENOISE);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [savingChar, setSavingChar] = useState(false);
 
@@ -260,6 +262,7 @@ export default function BulkPage() {
           trigger,
           features,
           aspect,
+          denoise,
           items: uploaded,
         }),
       });
@@ -455,6 +458,41 @@ export default function BulkPage() {
                 Preserve source (~2.2 MP)
               </button>
             </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="bulk-denoise">
+              Denoise
+              <span className="dims-readout">
+                {denoise.toFixed(2)}
+                {denoise === BULK_DEFAULT_DENOISE ? " · calibrated" : ""}
+              </span>
+            </label>
+            <div className="mp-control">
+              <input
+                id="bulk-denoise"
+                type="range"
+                min={0.05}
+                max={1}
+                step={0.01}
+                value={denoise}
+                onChange={(e) => setDenoise(Number(e.target.value))}
+              />
+              <input
+                type="number"
+                min={0.05}
+                max={1}
+                step={0.01}
+                value={denoise}
+                onChange={(e) =>
+                  setDenoise(Math.min(1, Math.max(0.05, Number(e.target.value))))
+                }
+              />
+            </div>
+            <p className="packs-hint">
+              How far each image moves from its source. Higher = more the
+              character, less the original. Applies to this run only.
+            </p>
           </div>
 
           <div className="bulk-cost">
