@@ -30,7 +30,11 @@ function endpointFor(model: Model): string {
 }
 
 export type SubmitInput = {
-  workflow: unknown;
+  // Exactly one of these two: a full patched ComfyUI graph (the original
+  // contract), or the faceswap parameters object — the unified krea image's
+  // handler builds that graph worker-side (Phase M).
+  workflow?: unknown;
+  faceswap?: Record<string, unknown>;
   r2_prefix?: string;
   custom_lora_url?: string;
 };

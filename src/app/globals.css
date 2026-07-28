@@ -1024,6 +1024,45 @@ header h1 a {
   gap: 6px;
 }
 
+.mode-tabs-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* ─── faceswap parameter surface (Phase N) ─── */
+.fsw-group {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px;
+}
+
+.fsw-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.fsw-row .fsw-name {
+  flex: 0 0 46%;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fsw-row input[type="number"],
+.fsw-row input[type="text"],
+.fsw-row select,
+.fsw-row textarea {
+  flex: 1;
+  min-width: 0;
+}
+
+.fsw-row-wide {
+  align-items: flex-start;
+}
+
 .mode-tabs button {
   background: var(--field);
   border: 1px solid var(--line);

@@ -16,7 +16,10 @@ export type PersistSubmitArgs = {
   mode: string;
   samplerBackend: string;
   prompt: string;
-  workflow: unknown;
+  // Exactly one of these two shapes goes to RunPod: a patched graph, or the
+  // faceswap params object the unified krea image builds worker-side.
+  workflow?: unknown;
+  faceswap?: Record<string, unknown>;
   // Persisted verbatim after creditCost injection — must already contain
   // everything Reuse needs (seed, dims, loras, source imageUrl, …).
   params: Record<string, unknown>;
@@ -100,7 +103,7 @@ export async function persistAndSubmit(
     jobRef = await submitJob(
       args.model,
       {
-        workflow: args.workflow,
+        ...(args.faceswap ? { faceswap: args.faceswap } : { workflow: args.workflow }),
         r2_prefix,
         ...(args.customLoraUrl ? { custom_lora_url: args.customLoraUrl } : {}),
       },
