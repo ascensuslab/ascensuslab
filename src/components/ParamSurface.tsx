@@ -118,6 +118,36 @@ function Control({
     );
   }
 
+  // Seed is random unless pinned: no override sent → the route rolls a fresh
+  // seed per run. Typing -1 (the studio's random convention) or clearing the
+  // field goes back to random; the dice button does the same.
+  if (spec.param === "seed") {
+    const pinned = value !== undefined;
+    return (
+      <div className="fsw-row" title="empty or -1 = new random seed every run">
+        <span className="fsw-name">{name}</span>
+        <input
+          type="number"
+          step={1}
+          placeholder="random"
+          value={pinned ? String(value) : ""}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === "" || Number(v) < 0) onSet(spec.param, "");
+            else onSet(spec.param, Math.floor(Number(v)));
+          }}
+        />
+        {pinned ? (
+          <button type="button" className="chip" onClick={() => onSet(spec.param, "")}>
+            🎲 random
+          </button>
+        ) : (
+          <span className="fsw-seed-state">random each run</span>
+        )}
+      </div>
+    );
+  }
+
   if (spec.type === "INT" || spec.type === "FLOAT") {
     return (
       <div className="fsw-row" title={hint}>

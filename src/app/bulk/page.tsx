@@ -33,6 +33,19 @@ type Staged = {
   height: number;
 };
 
+// Video-frame sourcing (Phase Q): the video itself NEVER uploads — it stays a
+// local object URL. The user scrubs each player to the frame they want; Run
+// captures that paused frame off the <video> element via canvas and stages the
+// JPEG through the exact same /api/upload → batch pipeline as dropped images.
+type StagedVideo = {
+  id: string;
+  file: File;
+  url: string; // object URL
+  duration: number;
+  width: number; // 0 = browser can't decode this codec
+  height: number;
+};
+
 type BatchListRow = {
   id: string;
   name: string | null;
@@ -42,6 +55,8 @@ type BatchListRow = {
 };
 
 const MAX_ITEMS = 500;
+const MAX_VIDEOS = 50;
+const FRAME = 1 / 30; // scrub step — assume 30 fps, close enough for picking
 
 type EditorState = {
   id?: string; // set = editing an existing character
@@ -62,6 +77,48 @@ function measure(file: File): Promise<{ url: string; w: number; h: number }> {
     img.onerror = () => resolve({ url, w: 0, h: 0 });
     img.src = url;
   });
+}
+
+function measureVideo(
+  file: File,
+): Promise<{ url: string; dur: number; w: number; h: number }> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    v.preload = "metadata";
+    v.onloadedmetadata = () =>
+      resolve({ url, dur: v.duration || 0, w: v.videoWidth, h: v.videoHeight });
+    v.onerror = () => resolve({ url, dur: 0, w: 0, h: 0 });
+    v.src = url;
+  });
+}
+
+async function captureFrame(v: HTMLVideoElement): Promise<Blob> {
+  // A scrub the instant before Run can leave the seek in flight — wait for the
+  // chosen frame to actually be decoded before drawing it.
+  if (v.seeking) {
+    await new Promise((r) => v.addEventListener("seeked", r, { once: true }));
+  }
+  if (v.readyState < 2) {
+    await new Promise((r) => v.addEventListener("loadeddata", r, { once: true }));
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = v.videoWidth;
+  canvas.height = v.videoHeight;
+  canvas.getContext("2d")!.drawImage(v, 0, 0);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error("frame capture failed"))),
+      "image/jpeg",
+      0.92,
+    ),
+  );
+}
+
+function fmtTime(t: number): string {
+  const m = Math.floor(t / 60);
+  const s = t - m * 60;
+  return `${m}:${s.toFixed(2).padStart(5, "0")}`;
 }
 
 export default function BulkPage() {
@@ -88,6 +145,12 @@ export default function BulkPage() {
   const [staged, setStaged] = useState<Staged[]>([]);
   const stagedRef = useRef(staged);
   stagedRef.current = staged;
+  const [srcMode, setSrcMode] = useState<"images" | "videos">("images");
+  const [videos, setVideos] = useState<StagedVideo[]>([]);
+  const videosRef = useRef(videos);
+  videosRef.current = videos;
+  // The mounted players — Run captures the frame each one is paused on.
+  const videoEls = useRef(new Map<string, HTMLVideoElement>());
   const [dragging, setDragging] = useState(false);
 
   const [phase, setPhase] = useState<"idle" | "uploading" | "creating">("idle");
@@ -181,6 +244,25 @@ export default function BulkPage() {
   }
 
   async function addFiles(list: FileList | File[]) {
+    if (srcMode === "videos") {
+      const files = [...list].filter((f) => f.type.startsWith("video/"));
+      const room = MAX_VIDEOS - videosRef.current.length;
+      if (room <= 0) return;
+      const takes = files.slice(0, room);
+      const measured = await Promise.all(takes.map(measureVideo));
+      setVideos((prev) => [
+        ...prev,
+        ...takes.map((file, i) => ({
+          id: crypto.randomUUID(),
+          file,
+          url: measured[i].url,
+          duration: measured[i].dur,
+          width: measured[i].w,
+          height: measured[i].h,
+        })),
+      ]);
+      return;
+    }
     const files = [...list].filter((f) => f.type.startsWith("image/"));
     const room = MAX_ITEMS - stagedRef.current.length;
     if (room <= 0) return;
@@ -206,14 +288,26 @@ export default function BulkPage() {
     });
   }
 
-  const totalCost = staged.length * repeats * cost;
+  function removeVideo(id: string) {
+    setVideos((prev) => {
+      const gone = prev.find((v) => v.id === id);
+      if (gone) URL.revokeObjectURL(gone.url);
+      return prev.filter((v) => v.id !== id);
+    });
+    videoEls.current.delete(id);
+  }
+
+  const sourceCount = srcMode === "videos" ? videos.length : staged.length;
+  const undecodable = srcMode === "videos" && videos.some((v) => v.width === 0);
+  const totalCost = sourceCount * repeats * cost;
   const fixedDims = computeDims(mp, RATIOS[ratioIdx], portrait);
 
   const balance = credits ?? 0;
   const insufficient = credits != null && totalCost > balance;
   const ready =
     phase === "idle" &&
-    staged.length > 0 &&
+    sourceCount > 0 &&
+    !undecodable &&
     !!selectedId &&
     trigger.trim() !== "" &&
     features.trim() !== "" &&
@@ -226,7 +320,45 @@ export default function BulkPage() {
     setPhase("uploading");
     setUploadedCount(0);
 
-    const list = stagedRef.current;
+    // The upload list: dropped files in images mode; in videos mode, each
+    // player's currently-paused frame is captured right here — the videos
+    // themselves never leave the browser.
+    let list: { file: File; width?: number; height?: number; name: string }[];
+    if (srcMode === "videos") {
+      try {
+        list = await Promise.all(
+          videosRef.current.map(async (v) => {
+            const el = videoEls.current.get(v.id);
+            if (!el || el.videoWidth === 0) {
+              throw new Error(`${v.file.name}: video isn't decodable in this browser`);
+            }
+            el.pause();
+            const blob = await captureFrame(el);
+            const base = v.file.name.replace(/\.[a-z0-9]+$/i, "");
+            return {
+              file: new File([blob], `${base}-${fmtTime(el.currentTime)}.jpg`, {
+                type: "image/jpeg",
+              }),
+              width: el.videoWidth,
+              height: el.videoHeight,
+              name: v.file.name,
+            };
+          }),
+        );
+      } catch (e) {
+        setPhase("idle");
+        setError(e instanceof Error ? e.message : String(e));
+        return;
+      }
+    } else {
+      list = stagedRef.current.map((s) => ({
+        file: s.file,
+        width: s.width || undefined,
+        height: s.height || undefined,
+        name: s.file.name,
+      }));
+    }
+
     const uploaded: ({ sourceUrl: string; width?: number; height?: number } | null)[] =
       new Array(list.length).fill(null);
     const failures: string[] = [];
@@ -248,7 +380,7 @@ export default function BulkPage() {
           return;
         } catch (e) {
           if (attempt === 1) {
-            failures.push(`${s.file.name}: ${e instanceof Error ? e.message : e}`);
+            failures.push(`${s.name}: ${e instanceof Error ? e.message : e}`);
           }
         }
       }
@@ -297,7 +429,9 @@ export default function BulkPage() {
         <p className="packs-hint">
           Drop up to {MAX_ITEMS} images, pick a character, Run. Each image is captioned by
           Grok, then regenerated as your character with the validated bulk workflow.
-          Captions are free; each generation costs {cost} credits.
+          Or switch to <b>Video frames</b>: drop videos, scrub each to its best frame,
+          and only those frames are generated. Captions are free; each generation costs{" "}
+          {cost} credits.
         </p>
       </div>
 
@@ -591,7 +725,8 @@ export default function BulkPage() {
 
           <div className="bulk-cost">
             <span>
-              {staged.length} image{staged.length === 1 ? "" : "s"}
+              {sourceCount} {srcMode === "videos" ? "frame" : "image"}
+              {sourceCount === 1 ? "" : "s"}
               {repeats > 1 ? ` × ${repeats}` : ""} × {cost} cr = <b>{totalCost} cr</b>
             </span>
             <span className={insufficient ? "err-text" : "muted"}>
@@ -605,20 +740,41 @@ export default function BulkPage() {
 
           <button className="generate" disabled={!ready} onClick={run}>
             {phase === "uploading"
-              ? `Staging ${uploadedCount}/${staged.length}…`
+              ? `Staging ${uploadedCount}/${sourceCount}…`
               : phase === "creating"
                 ? "Creating batch…"
-                : staged.length === 0
-                  ? "Add images first"
-                  : !selectedId
-                    ? "Pick a character"
-                    : insufficient
-                      ? `Needs ${totalCost} cr`
-                      : `Run — ${staged.length} image${staged.length === 1 ? "" : "s"} · ${totalCost} cr`}
+                : sourceCount === 0
+                  ? srcMode === "videos"
+                    ? "Add videos first"
+                    : "Add images first"
+                  : undecodable
+                    ? "Remove undecodable videos"
+                    : !selectedId
+                      ? "Pick a character"
+                      : insufficient
+                        ? `Needs ${totalCost} cr`
+                        : `Run — ${sourceCount} ${srcMode === "videos" ? "frame" : "image"}${sourceCount === 1 ? "" : "s"} · ${totalCost} cr`}
           </button>
         </div>
 
         <div className="lab-results">
+          <div className="mode-tabs" style={{ marginBottom: 10 }}>
+            <button
+              type="button"
+              className={srcMode === "images" ? "active" : ""}
+              onClick={() => setSrcMode("images")}
+            >
+              Images{staged.length > 0 ? ` (${staged.length})` : ""}
+            </button>
+            <button
+              type="button"
+              className={srcMode === "videos" ? "active" : ""}
+              onClick={() => setSrcMode("videos")}
+            >
+              Video frames{videos.length > 0 ? ` (${videos.length})` : ""}
+            </button>
+          </div>
+
           <label
             className={`dropzone bulk-dropzone ${dragging ? "over" : ""}`}
             onDragOver={(e) => {
@@ -634,7 +790,7 @@ export default function BulkPage() {
           >
             <input
               type="file"
-              accept="image/*"
+              accept={srcMode === "videos" ? "video/*" : "image/*"}
               multiple
               hidden
               onChange={(e) => {
@@ -643,13 +799,17 @@ export default function BulkPage() {
               }}
             />
             <span>
-              {staged.length === 0
-                ? `Drop images here (or click) — up to ${MAX_ITEMS}`
-                : `${staged.length}/${MAX_ITEMS} staged — drop more or click`}
+              {srcMode === "videos"
+                ? videos.length === 0
+                  ? `Drop videos here (or click) — up to ${MAX_VIDEOS}. Scrub each one to the frame you want; only that frame is generated.`
+                  : `${videos.length}/${MAX_VIDEOS} videos — drop more or click`
+                : staged.length === 0
+                  ? `Drop images here (or click) — up to ${MAX_ITEMS}`
+                  : `${staged.length}/${MAX_ITEMS} staged — drop more or click`}
             </span>
           </label>
 
-          {staged.length > 0 && (
+          {srcMode === "images" && staged.length > 0 && (
             <div className="bulk-thumbs">
               {staged.map((s) => (
                 <div key={s.id} className="bulk-thumb" title={s.file.name}>
@@ -663,6 +823,30 @@ export default function BulkPage() {
                 </div>
               ))}
             </div>
+          )}
+
+          {srcMode === "videos" && videos.length > 0 && (
+            <div className="bulk-videos">
+              {videos.map((v) => (
+                <VideoRow
+                  key={v.id}
+                  item={v}
+                  disabled={phase !== "idle"}
+                  onRemove={() => removeVideo(v.id)}
+                  onEl={(el) => {
+                    if (el) videoEls.current.set(v.id, el);
+                    else videoEls.current.delete(v.id);
+                  }}
+                />
+              ))}
+            </div>
+          )}
+
+          {srcMode === "videos" && videos.length > 0 && (
+            <p className="packs-hint">
+              Wherever a player is paused is its selected frame — Run captures exactly
+              what you see. The videos themselves are never uploaded.
+            </p>
           )}
 
           {batches.length > 0 && (
@@ -684,6 +868,115 @@ export default function BulkPage() {
             </div>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+// One video, one frame. The player IS the selector: scrub/step to the frame
+// you want and leave it paused there — Run captures the displayed frame.
+function VideoRow({
+  item,
+  disabled,
+  onRemove,
+  onEl,
+}: {
+  item: StagedVideo;
+  disabled: boolean;
+  onRemove: () => void;
+  onEl: (el: HTMLVideoElement | null) => void;
+}) {
+  const ref = useRef<HTMLVideoElement | null>(null);
+  const [time, setTime] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const dur = item.duration;
+
+  function seek(t: number) {
+    const el = ref.current;
+    if (!el) return;
+    el.pause();
+    const clamped = Math.min(Math.max(t, 0), dur || 0);
+    el.currentTime = clamped;
+    setTime(clamped);
+  }
+
+  function toggle() {
+    const el = ref.current;
+    if (!el) return;
+    if (el.paused) el.play().catch(() => {});
+    else el.pause();
+  }
+
+  if (item.width === 0) {
+    return (
+      <div className="video-row">
+        <div className="video-scrub">
+          <span className="err-text" style={{ flex: 1 }}>
+            {item.file.name} — this browser can&apos;t decode it. Convert to H.264 MP4.
+          </span>
+          {!disabled && (
+            <button type="button" className="chip" onClick={onRemove}>
+              remove
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="video-row">
+      <video
+        ref={(el) => {
+          ref.current = el;
+          onEl(el);
+        }}
+        src={item.url}
+        preload="auto"
+        playsInline
+        muted
+        onClick={toggle}
+        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+      />
+      <div className="video-scrub">
+        <button type="button" className="chip" onClick={toggle}>
+          {playing ? "❚❚" : "▶"}
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={dur || 0}
+          step={0.01}
+          value={Math.min(time, dur || 0)}
+          onChange={(e) => seek(Number(e.target.value))}
+        />
+        <span className="video-time">
+          {fmtTime(time)} / {fmtTime(dur || 0)}
+        </span>
+      </div>
+      <div className="video-scrub">
+        <button type="button" className="chip" onClick={() => seek(time - 1)}>
+          −1s
+        </button>
+        <button type="button" className="chip" onClick={() => seek(time - FRAME)}>
+          −1f
+        </button>
+        <button type="button" className="chip" onClick={() => seek(time + FRAME)}>
+          +1f
+        </button>
+        <button type="button" className="chip" onClick={() => seek(time + 1)}>
+          +1s
+        </button>
+        <span className="video-name" title={item.file.name}>
+          {item.file.name} · {item.width}×{item.height}
+        </span>
+        {!disabled && (
+          <button type="button" className="chip" onClick={onRemove}>
+            remove
+          </button>
+        )}
       </div>
     </div>
   );
