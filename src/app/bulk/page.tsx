@@ -12,16 +12,24 @@ import StudioHeader from "@/components/StudioHeader";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
 import { parallel } from "@/lib/parallel";
-import { BULK_DEFAULT_DENOISE } from "@/lib/bulk-defaults";
+import { BULK_DEFAULT_DENOISE, normalizeBulkDenoise } from "@/lib/bulk-defaults";
 import { MAX_MP, RATIOS, computeDims } from "@/lib/dims";
 
-type Character = {
+// Phase R: bulk runs from a TEMPLATE — a character + its tuned settings, saved
+// and edited only in the studio. Here it's pick + read-only preview.
+type Template = {
   id: string;
   name: string;
   hf_url: string;
+  strength: number;
   trigger: string;
   features: string;
-  strength: number;
+  steps: number;
+  cfg: number;
+  denoise: number;
+  sampler: string;
+  scheduler: string;
+  turbo_lora_strength: number;
   created_at: string;
 };
 
@@ -57,17 +65,6 @@ type BatchListRow = {
 const MAX_ITEMS = 500;
 const MAX_VIDEOS = 50;
 const FRAME = 1 / 30; // scrub step — assume 30 fps, close enough for picking
-
-type EditorState = {
-  id?: string; // set = editing an existing character
-  name: string;
-  hfUrl: string;
-  trigger: string;
-  features: string;
-  strength: number;
-};
-
-const EMPTY_EDITOR: EditorState = { name: "", hfUrl: "", trigger: "", features: "", strength: 1 };
 
 function measure(file: File): Promise<{ url: string; w: number; h: number }> {
   return new Promise((resolve) => {
@@ -125,11 +122,9 @@ export default function BulkPage() {
   const router = useRouter();
   const { credits, cost } = useCredits();
 
-  const [characters, setCharacters] = useState<Character[]>([]);
+  const [templates, setTemplates] = useState<Template[]>([]);
   const [migrationPending, setMigrationPending] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [trigger, setTrigger] = useState("");
-  const [features, setFeatures] = useState("");
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [aspect, setAspect] = useState<"3:4" | "source">("3:4");
   // Phase O: chooseable output resolution for fixed-size runs (studio's model:
   // ratio × orientation × megapixels). Defaults reproduce §1's 1288×1712.
@@ -139,16 +134,17 @@ export default function BulkPage() {
   const [denoise, setDenoise] = useState(BULK_DEFAULT_DENOISE);
   // Phase O: per-batch repeat count
   const [repeats, setRepeats] = useState(1);
-  const [editor, setEditor] = useState<EditorState | null>(null);
-  const [savingChar, setSavingChar] = useState(false);
 
   const [staged, setStaged] = useState<Staged[]>([]);
   const stagedRef = useRef(staged);
-  stagedRef.current = staged;
   const [srcMode, setSrcMode] = useState<"images" | "videos">("images");
   const [videos, setVideos] = useState<StagedVideo[]>([]);
   const videosRef = useRef(videos);
-  videosRef.current = videos;
+  // Latest lists, readable from run()'s async flow without stale closures.
+  useEffect(() => {
+    stagedRef.current = staged;
+    videosRef.current = videos;
+  }, [staged, videos]);
   // The mounted players — Run captures the frame each one is paused on.
   const videoEls = useRef(new Map<string, HTMLVideoElement>());
   const [dragging, setDragging] = useState(false);
@@ -160,8 +156,21 @@ export default function BulkPage() {
   const [batches, setBatches] = useState<BatchListRow[]>([]);
   const [grokReady, setGrokReady] = useState<boolean | null>(null);
 
+  async function loadTemplates() {
+    try {
+      const res = await fetch("/api/templates", { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok) {
+        setTemplates(data.templates ?? []);
+        setMigrationPending(Boolean(data.migrationPending));
+      }
+    } catch {
+      // header still renders; the empty state explains itself
+    }
+  }
+
   useEffect(() => {
-    loadCharacters();
+    loadTemplates();
     fetch("/api/bulk/caption", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => setGrokReady(Boolean(d.keySet)))
@@ -178,69 +187,11 @@ export default function BulkPage() {
       });
   }, []);
 
-  async function loadCharacters() {
-    try {
-      const res = await fetch("/api/characters", { cache: "no-store" });
-      const data = await res.json();
-      if (res.ok) {
-        setCharacters(data.characters ?? []);
-        setMigrationPending(Boolean(data.migrationPending));
-      }
-    } catch {
-      // header still renders; the empty state explains itself
-    }
-  }
-
-  function selectCharacter(c: Character) {
-    setSelectedId(c.id);
-    // One-off overrides: editing these fields does NOT mutate the saved row.
-    setTrigger(c.trigger);
-    setFeatures(c.features);
-  }
-
-  async function saveCharacter() {
-    if (!editor) return;
-    setSavingChar(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/characters", {
-        method: editor.id ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: editor.id,
-          name: editor.name,
-          hfUrl: editor.hfUrl,
-          trigger: editor.trigger,
-          features: editor.features,
-          strength: editor.strength,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "save failed");
-      await loadCharacters();
-      const saved: Character = data.character;
-      selectCharacter(saved);
-      setEditor(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSavingChar(false);
-    }
-  }
-
-  async function deleteCharacter(id: string) {
-    if (!confirm("Delete this character? Past batches keep their results.")) return;
-    await fetch("/api/characters", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
-    });
-    if (selectedId === id) {
-      setSelectedId(null);
-      setTrigger("");
-      setFeatures("");
-    }
-    await loadCharacters();
+  function selectTemplate(t: Template) {
+    setSelectedTemplateId(t.id);
+    // The template's tuned denoise seeds the slider (still per-run adjustable);
+    // every other template field is fixed — preview only, editing is in the studio.
+    setDenoise(normalizeBulkDenoise(t.denoise));
   }
 
   async function addFiles(list: FileList | File[]) {
@@ -308,14 +259,12 @@ export default function BulkPage() {
     phase === "idle" &&
     sourceCount > 0 &&
     !undecodable &&
-    !!selectedId &&
-    trigger.trim() !== "" &&
-    features.trim() !== "" &&
+    !!selectedTemplateId &&
     !insufficient &&
     grokReady !== false;
 
   async function run() {
-    if (!ready || !selectedId) return;
+    if (!ready || !selectedTemplateId) return;
     setError(null);
     setPhase("uploading");
     setUploadedCount(0);
@@ -400,9 +349,7 @@ export default function BulkPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          characterId: selectedId,
-          trigger,
-          features,
+          templateId: selectedTemplateId,
           aspect,
           width: fixedDims.width,
           height: fixedDims.height,
@@ -427,8 +374,8 @@ export default function BulkPage() {
       <div className="lab-head">
         <h2 className="txn-title">Bulk — batch generation</h2>
         <p className="packs-hint">
-          Drop up to {MAX_ITEMS} images, pick a character, Run. Each image is captioned by
-          Grok, then regenerated as your character with the validated bulk workflow.
+          Drop up to {MAX_ITEMS} images, pick a template, Run. Each image is captioned by
+          Grok, then regenerated with the template&apos;s LoRA and tuned settings.
           Or switch to <b>Video frames</b>: drop videos, scrub each to its best frame,
           and only those frames are generated. Captions are free; each generation costs{" "}
           {cost} credits.
@@ -437,8 +384,8 @@ export default function BulkPage() {
 
       {migrationPending && (
         <div className="banner banner--warn">
-          The Phase K database migration hasn&apos;t been applied yet — characters and
-          batches can&apos;t be saved. Run <code>supabase/phase-k-bulk.sql</code> first.
+          The templates migration hasn&apos;t been applied yet — run{" "}
+          <code>supabase/phase-r-templates.sql</code> first.
         </div>
       )}
       {grokReady === false && (
@@ -451,144 +398,67 @@ export default function BulkPage() {
         <div className="panel lab-panel">
           <div className="field">
             <label>
-              Character{" "}
+              Template{" "}
               <span className="dims-readout">
-                {characters.length === 0 ? "none saved yet" : `${characters.length} saved`}
+                {templates.length === 0 ? "none saved yet" : `${templates.length} saved`}
               </span>
             </label>
-            {characters.length > 0 && (
+            {templates.length > 0 && (
               <select
-                value={selectedId ?? ""}
+                value={selectedTemplateId ?? ""}
                 onChange={(e) => {
-                  const c = characters.find((x) => x.id === e.target.value);
-                  if (c) selectCharacter(c);
-                  else setSelectedId(null);
+                  const t = templates.find((x) => x.id === e.target.value);
+                  if (t) selectTemplate(t);
+                  else setSelectedTemplateId(null);
                 }}
               >
-                <option value="">— pick a character —</option>
-                {characters.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} · {c.trigger} · ×{c.strength}
+                <option value="">— pick a template —</option>
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} · {t.trigger} · ×{t.strength}
                   </option>
                 ))}
               </select>
             )}
-            {characters.length === 0 && (
+            {templates.length === 0 && (
               <p className="lora-empty">
-                A character is a trained LoRA on Hugging Face plus its trigger word and a
-                short fixed description. Add one to start.
+                No templates yet — dial in a LoRA in the studio (Img → Img) and hit
+                &quot;Save as template&quot;. A template is the character plus its tuned
+                settings; bulk runs from it.
               </p>
             )}
-            <div className="describe-actions" style={{ marginTop: 6 }}>
-              {!editor && (
-                <button type="button" className="add-lora" onClick={() => setEditor(EMPTY_EDITOR)}>
-                  + Add character
-                </button>
-              )}
-              {!editor && selectedId && (
-                <>
-                  <button
-                    type="button"
-                    className="add-lora"
-                    onClick={() => {
-                      const c = characters.find((x) => x.id === selectedId);
-                      if (c)
-                        setEditor({
-                          id: c.id,
-                          name: c.name,
-                          hfUrl: c.hf_url,
-                          trigger: c.trigger,
-                          features: c.features,
-                          strength: c.strength,
-                        });
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="add-lora"
-                    onClick={() => deleteCharacter(selectedId)}
-                  >
-                    Delete
-                  </button>
-                </>
-              )}
-            </div>
           </div>
 
-          {editor && (
-            <div className="char-editor">
-              <div className="field">
-                <label>Name</label>
-                <input
-                  type="text"
-                  value={editor.name}
-                  placeholder="Aria"
-                  onChange={(e) => setEditor({ ...editor, name: e.target.value })}
-                />
-              </div>
-              <div className="field">
-                <label>LoRA URL (Hugging Face …/resolve/… .safetensors)</label>
-                <input
-                  type="text"
-                  value={editor.hfUrl}
-                  placeholder="https://huggingface.co/you/repo/resolve/main/aria.safetensors"
-                  onChange={(e) => setEditor({ ...editor, hfUrl: e.target.value })}
-                />
-              </div>
-              <div className="field">
-                <label>Trigger word</label>
-                <input
-                  type="text"
-                  value={editor.trigger}
-                  placeholder="ariaof"
-                  onChange={(e) => setEditor({ ...editor, trigger: e.target.value })}
-                />
-              </div>
-              <div className="field">
-                <label>Features (fixed subject description for the captioner)</label>
-                <textarea
-                  rows={3}
-                  value={editor.features}
-                  placeholder="young woman, long straight dark hair"
-                  onChange={(e) => setEditor({ ...editor, features: e.target.value })}
-                />
-              </div>
-              <div className="field">
-                <label>LoRA strength</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={2}
-                  step={0.05}
-                  value={editor.strength}
-                  onChange={(e) => setEditor({ ...editor, strength: Number(e.target.value) })}
-                />
-              </div>
-              <div className="lora-actions">
-                <button type="button" className="add-lora" disabled={savingChar} onClick={saveCharacter}>
-                  {savingChar ? "Validating LoRA…" : editor.id ? "Save changes" : "Save character"}
-                </button>
-                <button type="button" className="add-lora" onClick={() => setEditor(null)}>
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-
-          {selectedId && (
-            <>
-              <div className="field">
-                <label>Trigger (this run only)</label>
-                <input type="text" value={trigger} onChange={(e) => setTrigger(e.target.value)} />
-              </div>
-              <div className="field">
-                <label>Features (this run only)</label>
-                <textarea rows={3} value={features} onChange={(e) => setFeatures(e.target.value)} />
-              </div>
-            </>
-          )}
+          {selectedTemplateId &&
+            (() => {
+              const t = templates.find((x) => x.id === selectedTemplateId);
+              if (!t) return null;
+              return (
+                <div className="field template-preview">
+                  <label>
+                    Template preview
+                    <span className="dims-readout">edit in the studio</span>
+                  </label>
+                  <dl className="tpl-grid">
+                    <dt>LoRA</dt>
+                    <dd title={t.hf_url}>
+                      {t.hf_url.split("/").pop()} ×{Number(t.strength)}
+                    </dd>
+                    <dt>Trigger</dt>
+                    <dd>{t.trigger}</dd>
+                    <dt>Features</dt>
+                    <dd className="tpl-clamp">{t.features}</dd>
+                    <dt>Sampler</dt>
+                    <dd>
+                      {t.sampler} / {t.scheduler} · {t.steps} steps · cfg {Number(t.cfg)} ·
+                      turbo ×{Number(t.turbo_lora_strength)}
+                    </dd>
+                    <dt>Denoise</dt>
+                    <dd>{Number(t.denoise).toFixed(2)} — seeds the slider below</dd>
+                  </dl>
+                </div>
+              );
+            })()}
 
           <div className="field">
             <label>Resolution</label>
@@ -749,8 +619,8 @@ export default function BulkPage() {
                     : "Add images first"
                   : undecodable
                     ? "Remove undecodable videos"
-                    : !selectedId
-                      ? "Pick a character"
+                    : !selectedTemplateId
+                      ? "Pick a template"
                       : insufficient
                         ? `Needs ${totalCost} cr`
                         : `Run — ${sourceCount} ${srcMode === "videos" ? "frame" : "image"}${sourceCount === 1 ? "" : "s"} · ${totalCost} cr`}

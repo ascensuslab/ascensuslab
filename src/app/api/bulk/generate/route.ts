@@ -4,6 +4,7 @@ import { buildGenerationWorkflow, type GenBody } from "@/lib/workflow";
 import { persistAndSubmit } from "@/lib/submit-generation";
 import { HF_LORA_RE } from "@/lib/hf-lora";
 import { normalizeBulkDenoise } from "@/lib/bulk-defaults";
+import { KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS } from "@/lib/options";
 
 // Bulk per-image submit (Phase K §1/§5) — one call = one image, the client
 // drives the loop AFTER every caption has settled. Everything about the
@@ -17,10 +18,11 @@ import { normalizeBulkDenoise } from "@/lib/bulk-defaults";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// §1 — the definitive workflow. Do not deviate; not exposed in the UI.
-// Denoise is intentionally absent here: it's the one knob exposed per run,
-// chosen on /bulk and snapshotted into bulk_batches.params at create — see
-// src/lib/bulk-defaults.ts for the calibrated default + fallback.
+// §1 — the calibrated recipe. Since Phase R, steps/cfg/sampler/scheduler/
+// turboLoraStrength come from the batch's TEMPLATE snapshot with these values
+// as fallbacks (pre-template batches rerun byte-identically). The LoRA chain
+// and prompt prefix stay fixed. Denoise is per-run: chosen on /bulk (seeded by
+// the template) and snapshotted at create — see src/lib/bulk-defaults.ts.
 const BULK = {
   steps: 10,
   cfg: 1.0,
@@ -54,10 +56,17 @@ function preserveDims(
 }
 
 type BatchParams = {
+  templateId?: string; // Phase R provenance
+  templateName?: string;
   trigger?: string;
   features?: string;
   hfUrl?: string;
   strength?: number;
+  steps?: number; // Phase R: template recipe (absent on pre-template batches)
+  cfg?: number;
+  sampler?: string;
+  scheduler?: string;
+  turboLoraStrength?: number;
   aspect?: string;
   width?: number; // Phase O: the run's chosen fixed-size resolution
   height?: number;
@@ -144,6 +153,20 @@ export async function POST(req: NextRequest) {
     // or absent (pre-feature batches) falls back to the calibrated default.
     const denoise = normalizeBulkDenoise(p.denoise);
 
+    // Phase R recipe: the template snapshot, each field guarded with the §1
+    // fallback so pre-template batches (and junk values) rerun identically.
+    const steps =
+      Number.isInteger(p.steps) && p.steps! >= 1 && p.steps! <= 30 ? p.steps! : BULK.steps;
+    const cfg = Number.isFinite(p.cfg) && p.cfg! >= 0 && p.cfg! <= 30 ? p.cfg! : BULK.cfg;
+    const sampler =
+      p.sampler && KSAMPLER_SAMPLERS.includes(p.sampler) ? p.sampler : BULK.sampler;
+    const scheduler =
+      p.scheduler && KSAMPLER_SCHEDULERS.includes(p.scheduler) ? p.scheduler : BULK.scheduler;
+    const turboLoraStrength =
+      Number.isFinite(p.turboLoraStrength) && p.turboLoraStrength! >= 0 && p.turboLoraStrength! <= 1.5
+        ? p.turboLoraStrength!
+        : BULK.turboLoraStrength;
+
     // Final positive prompt — exactly `${trigger}, Iphone 16 PRO max, HDR
     // quality, ${grokOutput}` (§2).
     const prompt = BULK.promptPrefix(trigger) + item.prompt.trim();
@@ -154,12 +177,12 @@ export async function POST(req: NextRequest) {
       samplerBackend: "basic",
       prompt,
       seed: -1,
-      steps: BULK.steps,
-      cfg: BULK.cfg,
+      steps,
+      cfg,
       denoise,
-      sampler: BULK.sampler,
-      scheduler: BULK.scheduler,
-      turboLoraStrength: BULK.turboLoraStrength,
+      sampler,
+      scheduler,
+      turboLoraStrength,
       width: dims.width,
       height: dims.height,
       imageUrl: item.source_url,

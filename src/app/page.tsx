@@ -6,13 +6,18 @@
 // worker pulls them by URL, and jobs poll RunPod jobRefs instead of prompt_ids.
 
 import { useEffect, useRef, useState } from "react";
+import JSZip from "jszip";
 import SigmaChart from "@/components/SigmaChart";
 import StudioHeader from "@/components/StudioHeader";
-import FaceswapPanel, { type FaceswapCharacter } from "@/components/FaceswapPanel";
+import FaceswapPanel, {
+  type FaceswapCharacter,
+  type FswExtraLora,
+} from "@/components/FaceswapPanel";
 import { useCredits } from "@/lib/useCredits";
 import { createClient } from "@/lib/supabase/client";
 import { takePromptHandoff } from "@/lib/handoff";
 import { MAX_MP, RATIOS, computeDims } from "@/lib/dims";
+import { parallel } from "@/lib/parallel";
 import { LORAS, KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS, DEFAULTS } from "@/lib/options";
 
 type JobState = "submitting" | "queued" | "generating" | "done" | "error";
@@ -304,11 +309,15 @@ export default function Home() {
     charId: null,
   });
   const [fswOverrides, setFswOverrides] = useState<Record<string, unknown>>({});
+  const [fswExtras, setFswExtras] = useState<FswExtraLora[]>([]);
   const [describeFeatures, setDescribeFeatures] = useState("");
   const [describePrefix, setDescribePrefix] = useState("");
   const [describing, setDescribing] = useState(false);
   const [describeError, setDescribeError] = useState<string | null>(null);
   const [savingChar, setSavingChar] = useState(false);
+  // Editing an existing character: Edit stores the id (field edits clear
+  // selectedCharId, so the id must survive separately), Update PATCHes it.
+  const [editingCharId, setEditingCharId] = useState("");
 
   const loadCharacters = async () => {
     try {
@@ -319,8 +328,45 @@ export default function Home() {
       // non-fatal — the picker just stays empty
     }
   };
+
+  // ---- templates (Phase R) — character + tuned settings, consumed by /bulk ----
+  type Template = {
+    id: string;
+    name: string;
+    hf_url: string;
+    strength: number;
+    trigger: string;
+    features: string;
+    steps: number;
+    cfg: number;
+    denoise: number;
+    sampler: string;
+    scheduler: string;
+    turbo_lora_strength: number;
+  };
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [templateError, setTemplateError] = useState<string | null>(null);
+  const [templatesMigrationPending, setTemplatesMigrationPending] = useState(false);
+
+  const loadTemplates = async () => {
+    try {
+      const res = await fetch("/api/templates", { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok) {
+        setTemplates(data.templates ?? []);
+        setTemplatesMigrationPending(Boolean(data.migrationPending));
+      }
+    } catch {
+      // non-fatal — the picker just stays empty
+    }
+  };
+
   useEffect(() => {
     loadCharacters();
+    loadTemplates();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function selectCharacter(id: string) {
@@ -419,6 +465,142 @@ export default function Home() {
     }
   }
 
+  async function updateCharacter() {
+    if (!editingCharId) return;
+    const existing = characters.find((c) => c.id === editingCharId);
+    if (!existing) {
+      setEditingCharId("");
+      return;
+    }
+    setDescribeError(null);
+    const trigger = describePrefix.trim().replace(/,\s*$/, "");
+    const name = window.prompt("Character name:", existing.name)?.trim();
+    if (!name) return;
+    setSavingChar(true);
+    try {
+      const res = await fetch("/api/characters", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingCharId,
+          name,
+          hfUrl: customLora.trim(),
+          trigger: trigger || name,
+          features: describeFeatures,
+          strength: customLoraStrength,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "update failed");
+      await loadCharacters();
+      setSelectedCharId(editingCharId);
+      setEditingCharId("");
+    } catch (e) {
+      setDescribeError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingChar(false);
+    }
+  }
+
+  async function deleteCharacter(id: string) {
+    if (!confirm("Delete this character? Templates and past batches are unaffected.")) return;
+    await fetch("/api/characters", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    if (selectedCharId === id) setSelectedCharId("");
+    await loadCharacters();
+  }
+
+  // What a template captures — Daniel's exact list. Everything else (prompt,
+  // seed, negative, baked LoRA stack, dims, image) stays out by design.
+  function currentTemplateFields() {
+    return {
+      hfUrl: customLora.trim(),
+      strength: customLoraStrength,
+      trigger: describePrefix.trim().replace(/,\s*$/, ""),
+      features: describeFeatures.trim(),
+      steps,
+      cfg,
+      denoise,
+      sampler,
+      scheduler,
+      turboLoraStrength,
+    };
+  }
+
+  async function saveTemplate(existing?: Template) {
+    setTemplateError(null);
+    const fields = currentTemplateFields();
+    if (!fields.hfUrl) {
+      setTemplateError("set a LoRA URL before saving a template");
+      return;
+    }
+    if (!fields.features) {
+      setTemplateError("add features before saving a template — bulk captions need them");
+      return;
+    }
+    let name = existing?.name;
+    if (!existing) {
+      name = window.prompt("Save template as:", fields.trigger || "Template")?.trim();
+      if (!name) return;
+    } else if (!confirm(`Overwrite "${existing.name}" with the current settings?`)) {
+      return;
+    }
+    setSavingTemplate(true);
+    try {
+      const res = await fetch("/api/templates", {
+        method: existing ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: existing?.id,
+          name,
+          ...fields,
+          trigger: fields.trigger || name,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "save failed");
+      await loadTemplates();
+      setSelectedTemplateId(data.template.id);
+    } catch (e) {
+      setTemplateError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingTemplate(false);
+    }
+  }
+
+  // Load a template into the studio for testing/editing. Direct state sets —
+  // deliberately NOT switchMode (it resets denoise); same pattern as applyReuse.
+  function loadTemplate(t: Template) {
+    setTemplateError(null);
+    setCustomLora(t.hf_url);
+    setCustomLoraStrength(Number(t.strength) || 1);
+    setDescribePrefix(t.trigger ? `${t.trigger}, ` : "");
+    setDescribeFeatures(t.features ?? "");
+    if (t.steps != null) setSteps(t.steps);
+    if (t.cfg != null) setCfg(Number(t.cfg));
+    if (t.denoise != null) setDenoise(Number(t.denoise));
+    if (t.turbo_lora_strength != null) setTurboLoraStrength(Number(t.turbo_lora_strength));
+    if (t.sampler && SAMPLER_OPTS.ksampler.samplers.includes(t.sampler)) setSampler(t.sampler);
+    if (t.scheduler && SAMPLER_OPTS.ksampler.schedulers.includes(t.scheduler)) {
+      setScheduler(t.scheduler);
+    }
+  }
+
+  async function deleteTemplate(id: string) {
+    const t = templates.find((x) => x.id === id);
+    if (!confirm(`Delete template "${t?.name ?? id}"? Past batches keep their snapshot.`)) return;
+    await fetch("/api/templates", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    if (selectedTemplateId === id) setSelectedTemplateId("");
+    await loadTemplates();
+  }
+
   const [jobs, setJobs] = useState<Job[]>([]);
   const { credits, cost } = useCredits();
   const outOfCredits = credits !== null && credits < cost;
@@ -483,6 +665,9 @@ export default function Home() {
             characterLora: fswChar.lora.trim(),
             characterLoraStrength: fswChar.strength,
             triggerWord: fswChar.trigger.trim(),
+            extraLoras: fswExtras
+              .filter((l) => l.name.trim())
+              .map((l) => ({ name: l.name.trim(), strength: l.strength })),
             overrides: fswOverrides,
           }
         : {
@@ -594,6 +779,7 @@ export default function Home() {
       characterLora?: string;
       characterLoraStrength?: number;
       triggerWord?: string;
+      extraLoras?: { name: string; strength: number }[];
       faceswap?: Record<string, unknown>;
       grid?: {
         rows?: number;
@@ -674,6 +860,13 @@ export default function Home() {
         charId: null,
       });
       setFswOverrides(p.faceswap ?? {});
+      setFswExtras(
+        (p.extraLoras ?? []).map((l) => ({
+          id: crypto.randomUUID(),
+          name: l.name,
+          strength: l.strength,
+        })),
+      );
     }
     setReuseNotice(
       notices.length
@@ -787,6 +980,79 @@ export default function Home() {
     (j) => j.status !== "done" && j.status !== "error",
   ).length;
   const doneCount = jobs.filter((j) => j.status === "done").length;
+
+  // Select & download-all over the latest images (Daniel, 2026-07-29): toggle
+  // select mode, tick finished cards, zip them client-side (same CORS-dodging
+  // fetch as the bulk batch page).
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [zipLabel, setZipLabel] = useState<string | null>(null);
+  const doneJobs = jobs.filter((j) => j.status === "done" && j.images?.[0]);
+
+  const toggleSelected = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  async function downloadSelected() {
+    const picks = doneJobs.filter((j) => selected.has(j.id));
+    if (picks.length === 0 || zipLabel) return;
+    setZipLabel(`fetching 0/${picks.length}`);
+    try {
+      const zip = new JSZip();
+      let failures = 0;
+      let fetched = 0;
+      await parallel(picks, 4, async (j, i) => {
+        try {
+          const raw = j.images![0];
+          // Unique query param forces a Cloudflare-edge MISS so the copy comes
+          // back WITH CORS headers — same trick as the bulk zip.
+          const url = `${raw}${raw.includes("?") ? "&" : "?"}cors=${Date.now()}-${i}`;
+          let res: Response | null = null;
+          for (let attempt = 0; attempt < 3 && !res?.ok; attempt++) {
+            if (attempt) await new Promise((r) => setTimeout(r, 400 * attempt));
+            res = await fetch(url, { cache: "reload", mode: "cors" }).catch(() => null);
+          }
+          if (!res?.ok) throw new Error(res ? String(res.status) : "fetch failed");
+          const ext = raw.match(/\.(png|jpe?g|webp)(\?|$)/i)?.[1] ?? "png";
+          zip.file(
+            `${String(i + 1).padStart(3, "0")}-seed-${j.seed}.${ext}`,
+            await res.blob(),
+          );
+        } catch {
+          failures++;
+        } finally {
+          fetched++;
+          setZipLabel(`fetching ${fetched}/${picks.length}`);
+        }
+      });
+      if (Object.keys(zip.files).length === 0) {
+        setZipLabel("zip failed — couldn't fetch the images");
+        setTimeout(() => setZipLabel(null), 4000);
+        return;
+      }
+      const blob = await zip.generateAsync({ type: "blob" }, (meta) =>
+        setZipLabel(`zipping ${Math.round(meta.percent)}%`),
+      );
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `studio-${new Date().toISOString().slice(0, 16).replace(/[T:]/g, "-")}.zip`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      if (failures > 0) {
+        setZipLabel(`${failures} image(s) failed to fetch`);
+        setTimeout(() => setZipLabel(null), 4000);
+      } else {
+        setZipLabel(null);
+      }
+    } catch {
+      setZipLabel("zip failed");
+      setTimeout(() => setZipLabel(null), 4000);
+    }
+  }
 
   return (
     <div className="wrap">
@@ -932,6 +1198,25 @@ export default function Home() {
                   </option>
                 ))}
               </select>
+              {selectedCharId && (
+                <div className="describe-actions">
+                  <button
+                    type="button"
+                    className="add-lora"
+                    onClick={() => setEditingCharId(selectedCharId)}
+                    title="edit this character: adjust the fields below, then Update"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="add-lora"
+                    onClick={() => deleteCharacter(selectedCharId)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              )}
               <input
                 type="text"
                 placeholder="Prefix — prepended to the prompt (e.g. a trigger word), optional"
@@ -969,17 +1254,118 @@ export default function Home() {
                 >
                   Describe
                 </button>
-                <button
-                  type="button"
-                  className="add-lora"
-                  onClick={saveAsCharacter}
-                  disabled={savingChar || !customLora.trim() || !describeFeatures.trim()}
-                  title="save the LoRA + prefix + features as a reusable character"
-                >
-                  {savingChar ? "Saving…" : "Save character"}
-                </button>
+                {editingCharId ? (
+                  <>
+                    <button
+                      type="button"
+                      className="add-lora"
+                      onClick={updateCharacter}
+                      disabled={savingChar || !customLora.trim() || !describeFeatures.trim()}
+                      title="overwrite the character being edited with the current fields"
+                    >
+                      {savingChar ? "Saving…" : "Update character"}
+                    </button>
+                    <button type="button" className="add-lora" onClick={() => setEditingCharId("")}>
+                      Cancel edit
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="add-lora"
+                    onClick={saveAsCharacter}
+                    disabled={savingChar || !customLora.trim() || !describeFeatures.trim()}
+                    title="save the LoRA + prefix + features as a reusable character"
+                  >
+                    {savingChar ? "Saving…" : "Save character"}
+                  </button>
+                )}
               </div>
               {describeError && <p className="lora-empty err-text">{describeError}</p>}
+
+              <div className="field template-block">
+                <label>
+                  Templates
+                  <span className="dims-readout">
+                    {templates.length === 0 ? "none saved yet" : `${templates.length} saved`}
+                  </span>
+                </label>
+                {templatesMigrationPending && (
+                  <p className="lora-empty">
+                    Run <code>supabase/phase-r-templates.sql</code> first — templates can&apos;t
+                    be saved yet.
+                  </p>
+                )}
+                {templates.length > 0 && (
+                  <select
+                    value={selectedTemplateId}
+                    onChange={(e) => setSelectedTemplateId(e.target.value)}
+                  >
+                    <option value="">— pick a template —</option>
+                    {templates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} · {t.trigger} · {t.steps}st/{Number(t.cfg)}cfg · dn{" "}
+                        {Number(t.denoise).toFixed(2)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <div className="describe-actions">
+                  {selectedTemplateId && (
+                    <>
+                      <button
+                        type="button"
+                        className="add-lora"
+                        onClick={() => {
+                          const t = templates.find((x) => x.id === selectedTemplateId);
+                          if (t) loadTemplate(t);
+                        }}
+                        title="load this template's LoRA + settings into the studio"
+                      >
+                        Load
+                      </button>
+                      <button
+                        type="button"
+                        className="add-lora"
+                        disabled={savingTemplate}
+                        onClick={() => {
+                          const t = templates.find((x) => x.id === selectedTemplateId);
+                          if (t) saveTemplate(t);
+                        }}
+                        title="overwrite this template with the current settings"
+                      >
+                        Update
+                      </button>
+                      <button
+                        type="button"
+                        className="add-lora"
+                        onClick={() => deleteTemplate(selectedTemplateId)}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className="add-lora"
+                    disabled={
+                      savingTemplate ||
+                      templatesMigrationPending ||
+                      !customLora.trim() ||
+                      !describeFeatures.trim()
+                    }
+                    onClick={() => saveTemplate()}
+                    title="capture LoRA + trigger + features + steps/cfg/denoise/sampler/scheduler/turbo as a bulk-ready template"
+                  >
+                    {savingTemplate ? "Saving…" : "Save as template"}
+                  </button>
+                </div>
+                <p className="packs-hint">
+                  A template captures the LoRA, trigger, features and the tuned sampler settings —
+                  bulk runs from it. Dial things in here, then save.
+                </p>
+                {templateError && <p className="lora-empty err-text">{templateError}</p>}
+              </div>
             </div>
           )}
 
@@ -988,6 +1374,8 @@ export default function Home() {
               characters={characters}
               char={fswChar}
               onChar={setFswChar}
+              extras={fswExtras}
+              onExtras={setFswExtras}
               overrides={fswOverrides}
               onOverrides={setFswOverrides}
             />
@@ -1309,19 +1697,63 @@ export default function Home() {
               {doneCount > 0 && <span>{doneCount} done</span>}
               {jobs.length === 0 && <span className="muted">no jobs yet</span>}
             </span>
-            {jobs.length > 0 && (
-              <button
-                className="clear"
-                onClick={() =>
-                  setJobs((prev) =>
-                    prev.filter(
-                      (j) => j.status !== "done" && j.status !== "error",
-                    ),
-                  )
-                }
-              >
-                Clear finished
-              </button>
+            {selecting ? (
+              <span className="select-tools">
+                <span className="muted">{selected.size} selected</span>
+                <button
+                  className="clear"
+                  onClick={() => setSelected(new Set(doneJobs.map((j) => j.id)))}
+                >
+                  All
+                </button>
+                <button className="clear" onClick={() => setSelected(new Set())}>
+                  None
+                </button>
+                <button
+                  className="clear select-download"
+                  disabled={selected.size === 0 || !!zipLabel}
+                  onClick={downloadSelected}
+                >
+                  {zipLabel ?? `Download ${selected.size || ""}`}
+                </button>
+                <button
+                  className="clear"
+                  onClick={() => {
+                    setSelecting(false);
+                    setSelected(new Set());
+                  }}
+                >
+                  Done
+                </button>
+              </span>
+            ) : (
+              <span className="select-tools">
+                {doneJobs.length > 0 && (
+                  <button
+                    className="clear"
+                    onClick={() => {
+                      setSelecting(true);
+                      setSelected(new Set());
+                    }}
+                  >
+                    Select
+                  </button>
+                )}
+                {jobs.length > 0 && (
+                  <button
+                    className="clear"
+                    onClick={() =>
+                      setJobs((prev) =>
+                        prev.filter(
+                          (j) => j.status !== "done" && j.status !== "error",
+                        ),
+                      )
+                    }
+                  >
+                    Clear finished
+                  </button>
+                )}
+              </span>
             )}
           </div>
 
@@ -1335,7 +1767,9 @@ export default function Home() {
               {jobs.map((job) => (
                 <figure
                   key={job.id}
-                  className={`card card--${job.status}`}
+                  className={`card card--${job.status}${
+                    selecting && selected.has(job.id) ? " card--picked" : ""
+                  }`}
                   style={{ aspectRatio: `${job.width} / ${job.height}` }}
                 >
                   {job.status === "done" && job.images?.[0] ? (
@@ -1343,8 +1777,13 @@ export default function Home() {
                     <img
                       src={job.images[0]}
                       alt={job.prompt}
-                      draggable
-                      title="drag onto the source image to reuse"
+                      draggable={!selecting}
+                      title={
+                        selecting
+                          ? "click to select"
+                          : "drag onto the source image to reuse"
+                      }
+                      onClick={selecting ? () => toggleSelected(job.id) : undefined}
                       onDragStart={(e) => {
                         e.dataTransfer.setData("text/uri-list", job.images![0]);
                         e.dataTransfer.setData("text/plain", job.images![0]);
@@ -1366,6 +1805,16 @@ export default function Home() {
                             : "Generating…"}
                       </span>
                     </div>
+                  )}
+                  {selecting && job.status === "done" && job.images?.[0] && (
+                    <button
+                      type="button"
+                      className={`card-select${selected.has(job.id) ? " on" : ""}`}
+                      onClick={() => toggleSelected(job.id)}
+                      title="select for download"
+                    >
+                      ✓
+                    </button>
                   )}
                   <figcaption>
                     seed {job.seed}

@@ -3,16 +3,17 @@ import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { checkHfLora } from "@/lib/hf-lora";
 import { getGenerationCost } from "@/lib/credits";
 import { normalizeBulkDenoise } from "@/lib/bulk-defaults";
+import { KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS } from "@/lib/options";
 
-// Bulk batch lifecycle (Phase K §4/§5).
+// Bulk batch lifecycle (Phase K §4/§5; Phase R: template-driven).
 //
 // POST creates the batch AFTER the client has staged every source image to R2
 // (phase 1a). This is the fail-fast gate — nothing is spent yet, so it
-// re-validates the character's HF LoRA (HEAD) and refuses to start unless the
-// balance covers the WHOLE batch. It snapshots trigger/features/strength/
-// aspect into bulk_batches.params: §3 wants per-run overrides that don't
-// mutate the saved character, and every later per-image call reads only the
-// snapshot, so a mid-run character edit can't skew a running batch.
+// re-validates the template's HF LoRA (HEAD) + settings and refuses to start
+// unless the balance covers the WHOLE batch. It snapshots the ENTIRE template
+// (LoRA, trigger, features, steps/cfg/sampler/scheduler/turbo) into
+// bulk_batches.params, and every later per-image call reads only the snapshot —
+// so editing or deleting a template can never skew a running batch.
 //
 // PATCH moves batch status (running → done, or → cancelled). Cancel stops
 // further submissions server-side: caption + generate both refuse cancelled
@@ -25,10 +26,8 @@ const MAX_REPEATS = 6;
 
 type ItemInput = { sourceUrl?: string; width?: number; height?: number };
 type CreateBody = {
-  characterId?: string;
+  templateId?: string;
   name?: string;
-  trigger?: string;
-  features?: string;
   aspect?: string; // "3:4" (fixed size) | "source"
   width?: number; // Phase O: chosen fixed-size resolution (ratio × MP on /bulk)
   height?: number;
@@ -62,17 +61,13 @@ export async function POST(req: NextRequest) {
     if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
 
     const body = (await req.json()) as CreateBody;
-    const trigger = body.trigger?.trim() ?? "";
-    const features = body.features?.trim() ?? "";
     const aspect = body.aspect === "source" ? "source" : "3:4";
     const denoise = normalizeBulkDenoise(body.denoise);
     const items = Array.isArray(body.items) ? body.items : [];
 
-    if (!body.characterId || !UUID_RE.test(body.characterId)) {
-      return NextResponse.json({ error: "characterId required" }, { status: 400 });
+    if (!body.templateId || !UUID_RE.test(body.templateId)) {
+      return NextResponse.json({ error: "templateId required" }, { status: 400 });
     }
-    if (!trigger) return NextResponse.json({ error: "trigger required" }, { status: 400 });
-    if (!features) return NextResponse.json({ error: "features required" }, { status: 400 });
     if (items.length === 0) {
       return NextResponse.json({ error: "no images in the batch" }, { status: 400 });
     }
@@ -99,20 +94,47 @@ export async function POST(req: NextRequest) {
 
     const admin = createAdminClient();
 
-    const { data: character } = await admin
-      .from("characters")
-      .select("id, hf_url, strength")
-      .eq("id", body.characterId)
+    const { data: template, error: tplErr } = await admin
+      .from("templates")
+      .select(
+        "id, name, hf_url, strength, trigger, features, steps, cfg, denoise, sampler, scheduler, turbo_lora_strength",
+      )
+      .eq("id", body.templateId)
       .eq("user_id", user.id)
       .maybeSingle();
-    if (!character) {
-      return NextResponse.json({ error: "character not found" }, { status: 404 });
+    if (tplErr && ["42P01", "PGRST205"].includes(tplErr.code)) {
+      return NextResponse.json(
+        { error: "templates migration not applied — run supabase/phase-r-templates.sql" },
+        { status: 400 },
+      );
+    }
+    if (!template) {
+      return NextResponse.json({ error: "template not found" }, { status: 404 });
     }
 
-    // Validate the LoRA again at batch start (§3) — fail fast, spend nothing.
-    const check = await checkHfLora(character.hf_url);
+    // Validate the LoRA again at batch start — fail fast, spend nothing.
+    const check = await checkHfLora(template.hf_url);
     if (!check.ok) {
-      return NextResponse.json({ error: `character LoRA: ${check.error}` }, { status: 400 });
+      return NextResponse.json({ error: `template LoRA: ${check.error}` }, { status: 400 });
+    }
+    // Defensive settings check (hand-edited rows, sampler-list drift): a bad
+    // template must die here, not 20 images into the run.
+    const tplSteps = Number(template.steps);
+    const tplCfg = Number(template.cfg);
+    const tplTurbo = Number(template.turbo_lora_strength);
+    if (
+      !template.trigger?.trim() ||
+      !template.features?.trim() ||
+      !Number.isInteger(tplSteps) || tplSteps < 1 || tplSteps > 30 ||
+      !Number.isFinite(tplCfg) || tplCfg < 0 || tplCfg > 30 ||
+      !Number.isFinite(tplTurbo) || tplTurbo < 0 || tplTurbo > 1.5 ||
+      !KSAMPLER_SAMPLERS.includes(template.sampler) ||
+      !KSAMPLER_SCHEDULERS.includes(template.scheduler)
+    ) {
+      return NextResponse.json(
+        { error: "template has invalid settings — re-save it in the studio" },
+        { status: 400 },
+      );
     }
 
     const fixed = resolveFixedDims(body);
@@ -146,20 +168,27 @@ export async function POST(req: NextRequest) {
       .from("bulk_batches")
       .insert({
         user_id: user.id,
-        character_id: character.id,
+        character_id: null, // Phase R: template info lives in the params snapshot
         name: body.name?.trim() || null,
         total: items.length * repeats,
         status: "preparing",
         params: {
-          trigger,
-          features,
-          hfUrl: character.hf_url,
-          strength: Number(character.strength) || 1,
+          templateId: template.id,
+          templateName: template.name,
+          trigger: template.trigger.trim(),
+          features: template.features.trim(),
+          hfUrl: template.hf_url,
+          strength: Number(template.strength) || 1,
+          steps: tplSteps,
+          cfg: tplCfg,
+          sampler: template.sampler,
+          scheduler: template.scheduler,
+          turboLoraStrength: tplTurbo,
           aspect,
           width: fixed.width,
           height: fixed.height,
           mp,
-          denoise,
+          denoise, // the slider value (seeded by the template, per-run adjustable)
           repeats,
         },
       })

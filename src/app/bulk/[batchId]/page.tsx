@@ -22,10 +22,17 @@ import { createClient } from "@/lib/supabase/client";
 import { parallel } from "@/lib/parallel";
 
 type BatchParams = {
+  templateId?: string; // Phase R: batches run from a template snapshot
+  templateName?: string;
   trigger?: string;
   features?: string;
   hfUrl?: string;
   strength?: number;
+  steps?: number;
+  cfg?: number;
+  sampler?: string;
+  scheduler?: string;
+  turboLoraStrength?: number;
   aspect?: string;
   width?: number;
   height?: number;
@@ -482,7 +489,11 @@ function BulkBatchPage() {
           {batch && <span className={`bulk-badge bulk-badge--${batch.status}`}>{batch.status}</span>}
         </h2>
         <p className="packs-hint">
-          {batch?.params?.trigger ? `character “${batch.params.trigger}” · ` : ""}
+          {batch?.params?.templateName
+            ? `template “${batch.params.templateName}” · `
+            : batch?.params?.trigger
+              ? `character “${batch.params.trigger}” · `
+              : ""}
           {batch?.params?.aspect === "source"
             ? `source aspect ~${batch?.params?.mp ?? 2.2} MP`
             : batch?.params?.width && batch?.params?.height

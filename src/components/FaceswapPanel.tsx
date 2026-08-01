@@ -1,6 +1,7 @@
 "use client";
 
 import { FACESWAP_EDITABLE } from "@/lib/faceswap";
+import { LORAS } from "@/lib/options";
 import ParamSurface from "@/components/ParamSurface";
 
 // The faceswap tab's controls (Phase N). Full surface by request: every
@@ -15,6 +16,17 @@ export type FaceswapCharacter = {
   charId: string | null; // selected saved character, null = manual
 };
 
+// Extra LoRAs chained between turbo and the character (worker supports any
+// count). name = a baked krea/ LoRA or a custom HF URL.
+export type FswExtraLora = {
+  id: string;
+  name: string;
+  strength: number;
+};
+
+const MAX_EXTRA_LORAS = 6;
+const CUSTOM = "__custom__";
+
 type SavedCharacter = {
   id: string;
   name: string;
@@ -27,6 +39,8 @@ type Props = {
   characters: SavedCharacter[];
   char: FaceswapCharacter;
   onChar: (next: FaceswapCharacter) => void;
+  extras: FswExtraLora[];
+  onExtras: (next: FswExtraLora[]) => void;
   overrides: Record<string, unknown>;
   onOverrides: (next: Record<string, unknown>) => void;
 };
@@ -41,7 +55,18 @@ const GROUP_LABELS: Record<string, string> = {
   composite: "Composite",
 };
 
-export default function FaceswapPanel({ characters, char, onChar, overrides, onOverrides }: Props) {
+export default function FaceswapPanel({
+  characters,
+  char,
+  onChar,
+  extras,
+  onExtras,
+  overrides,
+  onOverrides,
+}: Props) {
+  const patchExtra = (id: string, next: Partial<FswExtraLora>) =>
+    onExtras(extras.map((e) => (e.id === id ? { ...e, ...next } : e)));
+
   return (
     <>
       <div className="field describe-panel">
@@ -89,6 +114,69 @@ export default function FaceswapPanel({ characters, char, onChar, overrides, onO
             onChange={(e) => onChar({ ...char, trigger: e.target.value, charId: null })}
           />
         </div>
+      </div>
+
+      <div className="field">
+        <label>
+          Extra LoRAs
+          <span className="dims-readout">chained before the character</span>
+        </label>
+        {extras.map((e) => {
+          const isCustom = !(LORAS as readonly string[]).includes(e.name);
+          return (
+            <div className="url-row" key={e.id}>
+              <select
+                value={isCustom ? CUSTOM : e.name}
+                onChange={(ev) =>
+                  patchExtra(e.id, { name: ev.target.value === CUSTOM ? "" : ev.target.value })
+                }
+              >
+                {LORAS.map((name) => (
+                  <option key={name} value={name}>
+                    {name.replace(/^krea\//, "").replace(/\.safetensors$/, "")}
+                  </option>
+                ))}
+                <option value={CUSTOM}>custom HF URL…</option>
+              </select>
+              {isCustom && (
+                <input
+                  type="text"
+                  placeholder="huggingface.co/…/resolve/…/lora.safetensors"
+                  value={e.name}
+                  onChange={(ev) => patchExtra(e.id, { name: ev.target.value })}
+                />
+              )}
+              <input
+                type="number"
+                step={0.05}
+                value={e.strength}
+                title="LoRA strength"
+                onChange={(ev) => patchExtra(e.id, { strength: Number(ev.target.value) })}
+              />
+              <button
+                type="button"
+                className="add-lora"
+                onClick={() => onExtras(extras.filter((x) => x.id !== e.id))}
+              >
+                ×
+              </button>
+            </div>
+          );
+        })}
+        {extras.length < MAX_EXTRA_LORAS && (
+          <button
+            type="button"
+            className="add-lora"
+            onClick={() =>
+              onExtras([
+                ...extras,
+                { id: crypto.randomUUID(), name: LORAS[0], strength: 1 },
+              ])
+            }
+          >
+            + Add LoRA
+          </button>
+        )}
       </div>
 
       <ParamSurface

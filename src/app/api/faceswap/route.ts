@@ -3,6 +3,44 @@ import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { persistAndSubmit } from "@/lib/submit-generation";
 import { buildFaceswapParams } from "@/lib/faceswap";
 import { HF_LORA_RE, HF_LORA_URL_ERROR, checkHfLora } from "@/lib/hf-lora";
+import { LORAS } from "@/lib/options";
+
+// Extra-LoRA stack (Daniel, 2026-07-31). The worker's builder already accepts
+// a full `loras` list (any count, HF URLs fetched per entry) — when extras are
+// present we send the explicit chain turbo → extras → character instead of the
+// single character_lora shorthand. Baked names must match the image.
+const TURBO_LORA = "krea2_turbo_lora_rank_64_bf16.safetensors"; // graph default, strength 1.0
+const MAX_EXTRA_LORAS = 6;
+
+type ExtraLora = { name?: unknown; strength?: unknown };
+
+function parseExtraLoras(
+  raw: unknown,
+): { ok: true; extras: { name: string; strength: number }[] } | { ok: false; error: string } {
+  if (raw == null) return { ok: true, extras: [] };
+  if (!Array.isArray(raw)) return { ok: false, error: "extraLoras must be an array" };
+  if (raw.length > MAX_EXTRA_LORAS) {
+    return { ok: false, error: `too many extra LoRAs (max ${MAX_EXTRA_LORAS})` };
+  }
+  const extras: { name: string; strength: number }[] = [];
+  for (const [i, item] of (raw as ExtraLora[]).entries()) {
+    const name = typeof item?.name === "string" ? item.name.trim() : "";
+    if (!name) continue; // empty rows are just skipped
+    const baked = (LORAS as readonly string[]).includes(name);
+    if (!baked && !HF_LORA_RE.test(name)) {
+      return {
+        ok: false,
+        error: `extraLoras[${i}]: not a baked LoRA name or a valid HF URL (${HF_LORA_URL_ERROR})`,
+      };
+    }
+    const strength = Number(item?.strength);
+    if (!Number.isFinite(strength) || Math.abs(strength) > 3) {
+      return { ok: false, error: `extraLoras[${i}]: strength must be a number between -3 and 3` };
+    }
+    extras.push({ name, strength });
+  }
+  return { ok: true, extras };
+}
 
 // Faceswap submit (Phase N). Runs on the SAME raw endpoint as the studio —
 // the unified krea image's handler accepts a `faceswap` params object and
@@ -18,6 +56,7 @@ type Body = {
   characterLora?: string; // HF .safetensors URL, or "" for an explicit no-character run
   characterLoraStrength?: number;
   triggerWord?: string;
+  extraLoras?: { name?: string; strength?: number }[]; // baked names or HF URLs, chained turbo → extras → character
   overrides?: Record<string, unknown>; // dotted editable params (sampler.denoise, mask.expand, prompt, seed, …)
 };
 
@@ -41,6 +80,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: built.error }, { status: 400 });
     }
 
+    const parsedExtras = parseExtraLoras(body.extraLoras);
+    if (!parsedExtras.ok) {
+      return NextResponse.json({ error: parsedExtras.error }, { status: 400 });
+    }
+    const extras = parsedExtras.extras;
+
     const supabase = await createClient();
     const {
       data: { user },
@@ -55,6 +100,14 @@ export async function POST(req: NextRequest) {
       const check = await checkHfLora(characterLora);
       if (!check.ok) {
         return NextResponse.json({ error: `character LoRA: ${check.error}` }, { status: 400 });
+      }
+    }
+    for (const url of new Set(
+      extras.map((e) => e.name).filter((n) => n.startsWith("http") && n !== characterLora),
+    )) {
+      const check = await checkHfLora(url);
+      if (!check.ok) {
+        return NextResponse.json({ error: `extra LoRA: ${check.error}` }, { status: 400 });
       }
     }
 
@@ -72,10 +125,24 @@ export async function POST(req: NextRequest) {
     const faceswap: Record<string, unknown> = {
       ...built.params,
       image: imageUrl,
-      character_lora: characterLora, // "" = deliberate no-character run (handler contract)
-      ...(Number.isFinite(strength) ? { character_lora_strength: strength } : {}),
       ...(triggerWord ? { trigger_word: triggerWord } : {}),
       seed,
+      ...(extras.length > 0
+        ? {
+            // Explicit chain replaces the graph's stack: turbo (baked default)
+            // → extras → character last, mirroring the §1 ordering.
+            loras: [
+              { name: TURBO_LORA, strength: 1.0 },
+              ...extras,
+              ...(characterLora
+                ? [{ name: characterLora, strength: Number.isFinite(strength) ? strength : 1 }]
+                : []),
+            ],
+          }
+        : {
+            character_lora: characterLora, // "" = deliberate no-character run (handler contract)
+            ...(Number.isFinite(strength) ? { character_lora_strength: strength } : {}),
+          }),
     };
 
     const promptOverride = typeof overrides.prompt === "string" ? overrides.prompt.trim() : "";
@@ -87,6 +154,7 @@ export async function POST(req: NextRequest) {
       characterLora,
       characterLoraStrength: Number.isFinite(strength) ? strength : undefined,
       triggerWord: triggerWord || undefined,
+      ...(extras.length > 0 ? { extraLoras: extras } : {}),
       faceswap: { ...overrides, seed }, // flat overrides — what Reuse restores
     };
 
