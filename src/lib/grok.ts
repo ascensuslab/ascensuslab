@@ -30,6 +30,60 @@ export function grokKeySet(): boolean {
   return Boolean(process.env.GROK_API);
 }
 
+// General image→text for the /describe tab (Phase A): the user's instruction
+// drives the call directly — unlike grokCaption there is no character-LoRA
+// framing. Same model, same key, no credits.
+export async function grokDescribe(
+  imageUrl: string,
+  instruction: string,
+): Promise<GrokCaption> {
+  const key = process.env.GROK_API;
+  if (!key) return { ok: false, error: "GROK_API not set", status: 500 };
+  if (!/^https:\/\//.test(imageUrl)) {
+    return { ok: false, error: "a public https image URL is required", status: 400 };
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(XAI_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+      },
+      signal: AbortSignal.timeout(55_000),
+      body: JSON.stringify({
+        model: MODEL,
+        max_tokens: 4096,
+        temperature: 0.7,
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: instruction.trim() || "Describe this image in detail." },
+              { type: "image_url", image_url: { url: imageUrl, detail: "high" } },
+            ],
+          },
+        ],
+      }),
+    });
+  } catch (e) {
+    return {
+      ok: false,
+      error: `xAI unreachable: ${e instanceof Error ? e.message : String(e)}`,
+      status: 502,
+    };
+  }
+  if (!res.ok) {
+    const detail = await res.text();
+    return { ok: false, error: `xAI ${res.status}: ${detail.slice(0, 300)}`, status: 502 };
+  }
+  const data = await res.json();
+  const caption: string | undefined = data?.choices?.[0]?.message?.content?.trim();
+  if (!caption) return { ok: false, error: "empty response from xAI", status: 502 };
+  return { ok: true, caption };
+}
+
 export type GrokCaption =
   | { ok: true; caption: string }
   | { ok: false; error: string; status: number };

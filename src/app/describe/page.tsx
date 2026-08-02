@@ -1,30 +1,20 @@
 "use client";
 
-// Describe — image → prompt with the full WaveSpeed/OpenRouter vision catalog:
-// live prices, price/search filters, and a QUEUE of persistent horizontal
-// describe cards (Phase H). Cards mirror the studio's job list: hydrated from
-// the describes table on mount, deduped by row id, live-updated via Realtime
-// with a slow reconcile fallback — reloads lose nothing, submits stack up.
-// "Use as prompt" hands a result to the studio; studio images jump here via
-// ?image=.
+// Describe — image → prompt, Grok-only (Phase A of the UX overhaul stripped
+// the WaveSpeed multi-model catalog, 2026-08-02). One image + one instruction
+// → one synchronous Grok result. Cards queue up and persist: hydrated from
+// the describes table on mount, deduped by row id, live-updated via Realtime.
+// "Use as prompt" hands a result to the studio.
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import CopyField from "@/components/CopyField";
-import { DEFAULT_DESCRIBE_INSTRUCTION } from "@/lib/describe-models";
+import CardMedia from "@/components/CardMedia";
 import { sendPromptToStudio } from "@/lib/handoff";
 import { createClient } from "@/lib/supabase/client";
 
-type CatalogModel = {
-  id: string;
-  label: string;
-  provider: string;
-  priceIn: number;
-  priceOut: number;
-  ctx: number | null;
-  featured: boolean;
-  credits: number; // per-call charge, priced server-side
-};
+const DEFAULT_DESCRIBE_INSTRUCTION =
+  "Describe this image as a detailed text-to-image prompt: subject, pose, clothing, setting, lighting, camera framing and overall style, as comma-separated tags followed by one flowing sentence.";
 
 type CardState = "submitting" | "pending" | "done" | "error";
 
@@ -32,11 +22,10 @@ type DescribeCard = {
   id: string; // React key: the DB row id once known, else a local uuid
   dbId?: string; // describes.id
   status: CardState;
-  model: string;
+  model: string; // "grok" for everything new; legacy rows keep their name
   imageUrl: string;
   instruction: string;
   text?: string;
-  credits?: number;
   error?: string;
   createdAt: number;
   ms?: number;
@@ -46,18 +35,17 @@ type DescribeCard = {
 type DescribeRow = {
   id: string;
   status: string;
+  model: string | null;
   image_url: string;
-  model: string;
   prompt: string | null;
   result_text: string | null;
-  credits_charged: number | null;
   error: string | null;
   created_at: string;
   completed_at: string | null;
 };
 
 const ROW_COLUMNS =
-  "id, status, image_url, model, prompt, result_text, credits_charged, error, created_at, completed_at";
+  "id, status, model, image_url, prompt, result_text, error, created_at, completed_at";
 
 function rowToCard(row: DescribeRow): DescribeCard {
   return {
@@ -65,11 +53,10 @@ function rowToCard(row: DescribeRow): DescribeCard {
     dbId: row.id,
     status:
       row.status === "completed" ? "done" : row.status === "failed" ? "error" : "pending",
-    model: row.model,
+    model: row.model ?? "grok",
     imageUrl: row.image_url,
     instruction: row.prompt ?? "",
     text: row.result_text ?? undefined,
-    credits: row.credits_charged ?? undefined,
     error: row.error ?? undefined,
     createdAt: new Date(row.created_at).getTime(),
     ms:
@@ -86,11 +73,9 @@ const STATUS_RANK: Record<CardState, number> = {
   error: 2,
 };
 
-// INVARIANT (same as the studio's ghost-card fix): one describes row = exactly
-// one card. The optimistic submit card and its DB counterpart (Realtime
-// INSERT, hydration, fallback refetch) can race in any order — collapse cards
-// sharing a dbId: further-along status wins, missing fields fill in, and the
-// first-rendered card keeps its React key.
+// One describes row = exactly one card: the optimistic submit card and its DB
+// counterpart (Realtime INSERT, hydration) can race in any order — collapse
+// cards sharing a dbId; further-along status wins.
 function dedupeCards(list: DescribeCard[]): DescribeCard[] {
   const byDb = new Map<string, number>();
   const out: DescribeCard[] = [];
@@ -109,7 +94,6 @@ function dedupeCards(list: DescribeCard[]): DescribeCard[] {
       ...adv,
       id: cur.id,
       text: adv.text ?? other.text,
-      credits: adv.credits ?? other.credits,
       error: adv.error ?? other.error,
       instruction: adv.instruction || other.instruction,
       ms: adv.ms ?? other.ms,
@@ -118,8 +102,6 @@ function dedupeCards(list: DescribeCard[]): DescribeCard[] {
   return out;
 }
 
-// Merge DB rows into the card list: update matches by dbId in place, prepend
-// rows we've never seen, then collapse duplicates.
 function mergeRows(prev: DescribeCard[], rows: DescribeRow[]): DescribeCard[] {
   let next = prev;
   const fresh: DescribeCard[] = [];
@@ -147,43 +129,21 @@ type Prepared = {
 };
 
 const HYDRATE_LIMIT = 30;
-const FALLBACK_MS = 6000;
-
-const fmtPrice = (n: number) =>
-  n === 0 ? "free" : n < 0.01 ? `$${n.toFixed(3)}` : n < 1 ? `$${n.toFixed(2)}` : `$${n.toFixed(1)}`;
 
 function DescribePage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [models, setModels] = useState<CatalogModel[]>([]);
-  const [catalogSrc, setCatalogSrc] = useState("");
   const [preview, setPreview] = useState(""); // what the user gave us
   const [prepared, setPrepared] = useState<Prepared | null>(null); // ≤1MP copy
   const [preparing, setPreparing] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const [uploading, setUploading] = useState(false);
   const [instruction, setInstruction] = useState(DEFAULT_DESCRIBE_INSTRUCTION);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [cards, setCards] = useState<DescribeCard[]>([]);
-  const cardsRef = useRef(cards);
-  cardsRef.current = cards;
   const [dragging, setDragging] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    fetch("/api/describe/models")
-      .then((r) => r.json())
-      .then((d) => {
-        const list: CatalogModel[] = d.models ?? [];
-        setModels(list);
-        setCatalogSrc(d.source ?? "");
-        // default: the two cheapest by per-call credits
-        const cheapest = [...list].sort((a, b) => a.credits - b.credits).slice(0, 2);
-        setSelected(new Set(cheapest.map((m) => m.id)));
-      })
-      .catch(() => setCatalogSrc("error"));
-  }, []);
-
-  // Arriving from a studio image ("→ describe" on a card / i2i source).
+  // Arriving with ?image= from anywhere in the app.
   useEffect(() => {
     const img = searchParams.get("image");
     if (img && /^https:\/\//.test(img)) {
@@ -193,8 +153,7 @@ function DescribePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Hydrate the card list from the DB + live-update via Realtime — reloads
-  // keep every describe, and still-pending ones fill in as rows go terminal.
+  // Hydrate the card list from the DB + live-update via Realtime.
   useEffect(() => {
     const supabase = createClient();
     let cancelled = false;
@@ -215,11 +174,11 @@ function DescribePage() {
             const row = payload.new as DescribeRow;
             if (!row?.id) return;
             setCards((prev) => mergeRows(prev, [row]));
-            if (row.status === "failed") window.dispatchEvent(new Event("credits-changed"));
           },
         )
         .subscribe();
 
+      // Expires any legacy WaveSpeed-era pending rows (refund), then hydrate.
       await fetch("/api/reconcile", { method: "POST" }).catch(() => {});
       const { data: rows } = await supabase
         .from("describes")
@@ -233,28 +192,6 @@ function DescribePage() {
       cancelled = true;
       if (channel) supabase.removeChannel(channel);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Slow fallback while anything is pending — the only resolver in local dev
-  // (no reachable webhook) and the safety net for dropped Realtime.
-  useEffect(() => {
-    const t = setInterval(async () => {
-      const active = cardsRef.current.some(
-        (c) => c.status === "submitting" || c.status === "pending",
-      );
-      if (!active) return;
-      await fetch("/api/reconcile", { method: "POST" }).catch(() => {});
-      const supabase = createClient();
-      const { data: rows } = await supabase
-        .from("describes")
-        .select(ROW_COLUMNS)
-        .order("created_at", { ascending: false })
-        .limit(HYDRATE_LIMIT);
-      if (rows) setCards((prev) => mergeRows(prev, rows as DescribeRow[]));
-    }, FALLBACK_MS);
-    return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function prepare(url: string) {
@@ -295,7 +232,7 @@ function DescribePage() {
     }
   }
 
-  function useUrl(raw: string) {
+  function applyUrl(raw: string) {
     const url = raw.trim();
     if (!url) return;
     setUrlInput("");
@@ -303,83 +240,63 @@ function DescribePage() {
     prepare(url);
   }
 
-  function toggle(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  // Queue describes: prepend optimistic cards (never wiping the list), then
-  // stamp each with its DB identity as the submit responses land. Realtime
-  // INSERTs regularly beat the response — dedupeCards collapses the pair.
+  // One synchronous Grok call: optimistic card → done (or error) on response.
+  // The Realtime INSERT for the same row collapses via dedupeCards.
   async function run() {
-    if (!prepared || selected.size === 0) return;
-    const targets = models.filter((m) => selected.has(m.id));
-    const batch = targets.map((m) => ({
-      model: m,
-      card: {
-        id: crypto.randomUUID(),
-        status: "submitting" as CardState,
-        model: m.id,
-        imageUrl: prepared.url,
-        instruction: instruction.trim(),
-        createdAt: Date.now(),
-      },
-    }));
-    setCards((prev) => [...batch.map((b) => b.card), ...prev]);
-
-    await Promise.all(
-      batch.map(async ({ model: m, card }) => {
-        try {
-          const res = await fetch("/api/describe", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ imageUrl: prepared.url, model: m.id, prompt: instruction }),
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
-          setCards((prev) =>
-            dedupeCards(
-              prev.map((c) =>
-                c.id === card.id
-                  ? {
-                      ...c,
-                      dbId: data.describeId,
-                      credits: data.creditsCharged,
-                      status: c.status === "submitting" ? "pending" : c.status,
-                    }
-                  : c,
-              ),
-            ),
-          );
-        } catch (e) {
-          setCards((prev) =>
-            prev.map((c) =>
-              c.id === card.id
-                ? { ...c, status: "error", error: e instanceof Error ? e.message : String(e) }
-                : c,
-            ),
-          );
-        }
-      }),
-    );
-    window.dispatchEvent(new Event("credits-changed"));
+    if (!prepared || busy) return;
+    setBusy(true);
+    const card: DescribeCard = {
+      id: crypto.randomUUID(),
+      status: "submitting",
+      model: "grok",
+      imageUrl: prepared.url,
+      instruction: instruction.trim(),
+      createdAt: Date.now(),
+    };
+    setCards((prev) => [card, ...prev]);
+    try {
+      const res = await fetch("/api/describe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageUrl: prepared.url, prompt: instruction }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+      setCards((prev) =>
+        dedupeCards(
+          prev.map((c) =>
+            c.id === card.id
+              ? {
+                  ...c,
+                  dbId: data.describeId ?? undefined,
+                  status: "done",
+                  text: data.text,
+                  ms: Date.now() - card.createdAt,
+                }
+              : c,
+          ),
+        ),
+      );
+    } catch (e) {
+      setCards((prev) =>
+        prev.map((c) =>
+          c.id === card.id
+            ? { ...c, status: "error", error: e instanceof Error ? e.message : String(e) }
+            : c,
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
   }
-
-  const modelLabel = (id: string) => models.find((m) => m.id === id)?.label ?? id;
 
   return (
     <div className="wrap">
       <div className="lab-head">
         <h2 className="txn-title">Describe — image to prompt</h2>
         <p className="packs-hint">
-          {models.length || 6} curated vision models, live prices ($/Mt in/out
-          {catalogSrc === "static-fallback" ? " — price feed offline, showing snapshots" : ""}).
-          Inputs are downscaled to ≤1MP before hitting the API. Describes queue
-          up and persist — reloads keep them.
+          Grok vision, free. Inputs are downscaled to ≤1MP; describes queue up
+          and persist — reloads keep them.
         </p>
       </div>
 
@@ -429,7 +346,7 @@ function DescribePage() {
                     if (f) stageFile(f);
                     else {
                       const u = e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain");
-                      if (u) useUrl(u);
+                      if (u) applyUrl(u);
                     }
                   }}
                 >
@@ -452,10 +369,10 @@ function DescribePage() {
                     value={urlInput}
                     onChange={(e) => setUrlInput(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") useUrl(urlInput);
+                      if (e.key === "Enter") applyUrl(urlInput);
                     }}
                   />
-                  <button type="button" className="add-lora" disabled={!urlInput.trim()} onClick={() => useUrl(urlInput)}>
+                  <button type="button" className="add-lora" disabled={!urlInput.trim()} onClick={() => applyUrl(urlInput)}>
                     Use
                   </button>
                 </div>
@@ -468,67 +385,39 @@ function DescribePage() {
             <textarea id="instruction" rows={4} value={instruction} onChange={(e) => setInstruction(e.target.value)} />
           </div>
 
-          <div className="field">
-            <label>
-              Models{" "}
-              <span className="dims-readout">
-                {selected.size}/{models.length} picked
-              </span>
-            </label>
-            <div className="model-list">
-              {models.map((m) => (
-                <label key={m.id} className={`model-row ${selected.has(m.id) ? "on" : ""}`} title={m.id}>
-                  <input type="checkbox" checked={selected.has(m.id)} onChange={() => toggle(m.id)} />
-                  <span className="model-label">{m.label}</span>
-                  <span className="model-provider">{m.provider}</span>
-                  <span className="model-price">
-                    {fmtPrice(m.priceIn)} / {fmtPrice(m.priceOut)}
-                  </span>
-                  <span className="model-credits">{m.credits} cr</span>
-                </label>
-              ))}
-              {models.length === 0 && <p className="lora-empty">Loading models…</p>}
-            </div>
-          </div>
-
           <button
             className="generate"
             onClick={run}
-            disabled={!prepared || preparing || selected.size === 0 || uploading}
+            disabled={!prepared || preparing || uploading || busy}
           >
             {preparing
               ? "Scaling image…"
               : !prepared
                 ? "Add an image first"
-                : `Describe with ${selected.size} model${selected.size === 1 ? "" : "s"} · ${models
-                    .filter((m) => selected.has(m.id))
-                    .reduce((s, m) => s + m.credits, 0)} cr`}
+                : busy
+                  ? "Describing…"
+                  : "Describe"}
           </button>
         </div>
 
         <div className="lab-results">
           {cards.length === 0 ? (
             <div className="placeholder">
-              Pick models, drop an image, hit Describe — cards queue up here and
-              survive reloads.
+              Drop an image, hit Describe — cards queue up here and survive
+              reloads.
             </div>
           ) : (
             cards.map((c) => (
               <div key={c.id} className={`dcard dcard--${c.status}`}>
                 <div className="dcard-img">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <a href={c.imageUrl} target="_blank" rel="noreferrer">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={c.imageUrl} alt="" loading="lazy" />
-                  </a>
+                  <CardMedia url={c.imageUrl} linkOut />
                 </div>
                 <div className="dcard-body">
                   <div className="dcard-meta">
-                    <b>{modelLabel(c.model)}</b>
+                    <b>{c.model}</b>
                     <span className={`dcard-status dcard-status--${c.status}`}>
-                      {c.status === "submitting" ? "submitting…" : c.status}
+                      {c.status === "submitting" ? "describing…" : c.status}
                     </span>
-                    {c.credits != null && <span>{c.credits} cr</span>}
                     {c.ms != null && <span>{(c.ms / 1000).toFixed(1)}s</span>}
                     <span className="dcard-time">{new Date(c.createdAt).toLocaleTimeString()}</span>
                   </div>

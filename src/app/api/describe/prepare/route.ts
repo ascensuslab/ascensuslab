@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 
-// Downscale a describe input to ≤1MP before it ever reaches WaveSpeed —
+// Downscale a describe input to ≤1MP before it ever reaches Grok —
 // vision token cost scales with resolution, so this caps the input price.
 // Called ONCE when the lab's image is set; every model run reuses the result.
 // Images already ≤1MP pass through untouched (original URL returned).

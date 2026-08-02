@@ -19,6 +19,7 @@ import { MAX_MP, RATIOS, computeDims } from "@/lib/dims";
 import { parallel } from "@/lib/parallel";
 import VideoScrubber, { captureFrame } from "@/components/VideoScrubber";
 import CardMedia, { VIDEO_URL_RE } from "@/components/CardMedia";
+import Link from "next/link";
 import { LORAS, KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS, DEFAULTS } from "@/lib/options";
 
 type JobState = "submitting" | "queued" | "generating" | "done" | "error";
@@ -1520,15 +1521,6 @@ export default function Home() {
                     <span>
                       {img.w > 0 ? `${img.w} × ${img.h} px` : "size unknown"}
                     </span>
-                    {img.value && (
-                      <a
-                        className="card-describe"
-                        href={`/describe?image=${encodeURIComponent(img.value)}`}
-                        title="image → prompt"
-                      >
-                        describe →
-                      </a>
-                    )}
                     <span className="muted">
                       {uploading
                         ? "uploading…"
@@ -2594,11 +2586,11 @@ export default function Home() {
           )}
 
           {outOfCredits && (
-            <a href="/credits" className="buy-link">
+            <Link href="/credits" className="buy-link">
               {process.env.NEXT_PUBLIC_PAYMENTS_ENABLED === "true"
                 ? "Out of credits — buy more →"
                 : "Out of credits — contact your admin"}
-            </a>
+            </Link>
           )}
           <button className="generate" onClick={() => queue()} disabled={!canQueue}>
             {mode === "video"
@@ -2757,17 +2749,6 @@ export default function Home() {
                         >
                           reuse
                         </button>
-                      )}
-                    {job.status === "done" &&
-                      job.images?.[0] &&
-                      !VIDEO_URL_RE.test(job.images[0]) && (
-                        <a
-                          className="card-describe"
-                          href={`/describe?image=${encodeURIComponent(job.images[0])}`}
-                          title="image → prompt"
-                        >
-                          describe →
-                        </a>
                       )}
                   </figcaption>
                 </figure>

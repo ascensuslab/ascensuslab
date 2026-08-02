@@ -5,12 +5,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // app_settings — tunable from the Supabase dashboard, no deploy.
 export const DEFAULT_GENERATION_COST = 100;
 export const DEFAULT_CREDIT_VALUE_USD = 0.000264;
-export const DEFAULT_DESCRIBE_MARGIN = 2;
-
-// Token estimate for one describe call: a ≤1MP image plus a one-paragraph
-// answer. Used for pricing, not billing-after-the-fact.
-export const DESCRIBE_TOKENS_IN = 1500;
-export const DESCRIBE_TOKENS_OUT = 400;
 
 async function getSettingNumber(
   db: SupabaseClient,
@@ -43,21 +37,4 @@ export async function getVideoCost(db: SupabaseClient): Promise<number> {
 
 export async function getCreditValueUsd(db: SupabaseClient): Promise<number> {
   return getSettingNumber(db, "credit_value_usd", DEFAULT_CREDIT_VALUE_USD);
-}
-
-export async function getDescribeMargin(db: SupabaseClient): Promise<number> {
-  return getSettingNumber(db, "describe_margin", DEFAULT_DESCRIBE_MARGIN);
-}
-
-// Credits for one describe call on a model priced $priceIn/$priceOut per Mt:
-// estimated dollar cost × margin, converted to credits, floor 1.
-export function describeCredits(
-  priceIn: number,
-  priceOut: number,
-  creditValueUsd: number,
-  margin: number,
-): number {
-  const usd =
-    (priceIn * DESCRIBE_TOKENS_IN + priceOut * DESCRIBE_TOKENS_OUT) / 1e6;
-  return Math.max(1, Math.ceil((usd * margin) / creditValueUsd));
 }

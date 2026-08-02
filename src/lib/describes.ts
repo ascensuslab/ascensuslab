@@ -1,16 +1,21 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fetchTaskResult, mapTaskResult, type DescribeOutcome } from "@/lib/wavespeed";
 
-// Describe twin of src/lib/generations.ts — the ONE place a WaveSpeed result
-// becomes a describes-row update (+ refund on failure). Callers: the WaveSpeed
-// webhook, the reconcile sweep, and the submit route's failure paths. The
-// conditional `pending →` transition keeps every path idempotent: only the
-// first caller changes the row, only a real pending→failed transition refunds,
-// and the refund amount comes from the row itself (credits_charged).
+// Describe row lifecycle. Since Phase A of the UX overhaul (2026-08-02)
+// describes are SYNCHRONOUS Grok calls that insert completed rows — no
+// provider to poll, no webhook. What remains here:
+//   - applyDescribeTerminal: the idempotent pending→terminal transition
+//     (+ refund), still used by the legacy sweep below.
+//   - reconcileUserDescribes: expires LEGACY WaveSpeed-era pending rows
+//     (fail + refund after a grace period). The provider is gone, so there
+//     is nothing to ask — any pending row can never resolve on its own.
+
+export type DescribeOutcome =
+  | { status: "completed"; text: string; usage?: unknown }
+  | { status: "failed"; error: string };
 
 type TerminalFilters = {
   userId?: string; // scope to a user (session callers)
-  taskId?: string; // require a provider_task_id match (webhook)
+  taskId?: string; // require a provider_task_id match
 };
 
 export type TerminalResult = "completed" | "failed" | "noop";
@@ -61,61 +66,33 @@ export async function applyDescribeTerminal(
   return "completed";
 }
 
-// Age gates for rows that can never resolve on their own. Describes finish in
-// seconds; these are generous.
-const ORPHAN_PENDING_MIN_AGE_MS = 30 * 60 * 1000; // deducted, but no task id ever landed
-const EXPIRED_TASK_MIN_AGE_MS = 60 * 60 * 1000; // WaveSpeed no longer knows the task
+// Grace period before a legacy pending row is written off.
+const LEGACY_PENDING_MIN_AGE_MS = 30 * 60 * 1000;
 
-// Sweep a user's pending describes: ask WaveSpeed for each and apply the
-// result. Reads task ids from the DB — no dependence on any browser — so it
-// rescues rows from closed tabs and missed webhooks. Same shape as
-// reconcileUserGenerations.
 export async function reconcileUserDescribes(
   admin: SupabaseClient,
   userId: string,
 ): Promise<{ checked: number; completed: number; failed: number }> {
   const { data: rows } = await admin
     .from("describes")
-    .select("id, provider_task_id, created_at")
+    .select("id, created_at")
     .eq("user_id", userId)
     .eq("status", "pending")
-    // oldest first — same starvation fix as reconcileUserGenerations
     .order("created_at", { ascending: true })
     .limit(40);
 
-  let completed = 0;
   let failed = 0;
   for (const row of rows ?? []) {
     const age = Date.now() - new Date(row.created_at).getTime();
-    try {
-      if (!row.provider_task_id) {
-        if (age > ORPHAN_PENDING_MIN_AGE_MS) {
-          const r = await applyDescribeTerminal(
-            admin,
-            row.id,
-            { status: "failed", error: "submit never completed" },
-            { userId },
-          );
-          if (r === "failed") failed++;
-        }
-        continue;
-      }
-      const outcome = mapTaskResult(await fetchTaskResult(row.provider_task_id));
-      if (!outcome) continue; // still running
-      const r = await applyDescribeTerminal(admin, row.id, outcome, { userId });
-      if (r === "completed") completed++;
+    if (age > LEGACY_PENDING_MIN_AGE_MS) {
+      const r = await applyDescribeTerminal(
+        admin,
+        row.id,
+        { status: "failed", error: "provider retired — refunded" },
+        { userId },
+      );
       if (r === "failed") failed++;
-    } catch {
-      if (age > EXPIRED_TASK_MIN_AGE_MS) {
-        const r = await applyDescribeTerminal(
-          admin,
-          row.id,
-          { status: "failed", error: "task expired unresolved" },
-          { userId },
-        );
-        if (r === "failed") failed++;
-      }
     }
   }
-  return { checked: rows?.length ?? 0, completed, failed };
+  return { checked: rows?.length ?? 0, completed: 0, failed };
 }
