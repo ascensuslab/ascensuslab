@@ -197,7 +197,6 @@ export async function POST(req: NextRequest) {
       .from("bulk_batches")
       .insert({
         user_id: user.id,
-        character_id: null, // Phase R: template info lives in the params snapshot
         name: body.name?.trim() || null,
         total: items.length * repeats,
         status: "preparing",
