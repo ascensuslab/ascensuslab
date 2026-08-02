@@ -71,6 +71,27 @@ export async function applyTerminalStatus(
 const EXPIRED_JOB_MIN_AGE_MS = 2 * 60 * 60 * 1000; // RunPod forgot the job (results kept ~30min)
 const ORPHAN_PENDING_MIN_AGE_MS = 60 * 60 * 1000; // insert succeeded, submit never did
 
+// Evidence check for expired jobs: the handler uploads output_0.* to the row's
+// r2_prefix, so an existing artifact proves success even after RunPod's job
+// history is gone. Videos first (sky), then images (krea).
+async function findR2Artifact(r2Prefix: string | null): Promise<string | null> {
+  if (!r2Prefix) return null;
+  const base = (process.env.CLOUDFLARE_R2_PUBLIC_URL ?? "https://storage.realstagram.ai").replace(
+    /\/$/,
+    "",
+  );
+  for (const name of ["output_0.mp4", "output_0.png"]) {
+    const url = `${base}/${r2Prefix}/${name}`;
+    try {
+      const res = await fetch(url, { method: "HEAD", cache: "no-store" });
+      if (res.ok) return url;
+    } catch {
+      // network hiccup — treat as not found; the next sweep retries
+    }
+  }
+  return null;
+}
+
 // Sweep a user's non-terminal rows: ask RunPod for each and apply the result.
 // Reads jobRefs from the DB — no dependence on any browser remembering them —
 // so it rescues rows stuck from closed tabs and missed webhooks.
@@ -84,7 +105,7 @@ export async function reconcileUserGenerations(
   // finished head sat outside the window and the page looked stuck.
   const { data: rows } = await admin
     .from("generations")
-    .select("id, provider_job_id, created_at")
+    .select("id, provider_job_id, created_at, r2_prefix")
     .eq("user_id", userId)
     .in("status", ["pending", "processing"])
     .order("created_at", { ascending: true })
@@ -111,9 +132,24 @@ export async function reconcileUserGenerations(
       if (r === "completed") completed++;
       if (r === "failed") failed++;
     } catch {
-      // RunPod no longer knows the job (results expire) — after a generous
-      // grace period the row can never resolve; fail it so credits return.
+      // RunPod no longer knows the job (results expire ~30min after finish).
+      // The artifact is ground truth: the worker uploads to r2_prefix before
+      // the job completes, so if the output EXISTS the job succeeded and only
+      // the notification was lost (closed tab in dev, dropped webhook in
+      // prod) — complete the row instead of mislabeling it. Only when there
+      // is no artifact after the grace period do we fail + refund.
       if (age > EXPIRED_JOB_MIN_AGE_MS) {
+        const artifact = await findR2Artifact(row.r2_prefix);
+        if (artifact && row.provider_job_id) {
+          const r = await applyTerminalStatus(
+            admin,
+            row.provider_job_id,
+            { status: "done", images: [artifact] },
+            { userId, generationId: row.id },
+          );
+          if (r === "completed") completed++;
+          continue;
+        }
         const r = await applyOrphanFailure(admin, row.id, "job expired unresolved");
         if (r === "failed") failed++;
       }
