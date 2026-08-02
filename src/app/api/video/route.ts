@@ -10,10 +10,13 @@ import { getVideoCost } from "@/lib/credits";
 //
 // Resolutions are a fixed 9:16 ladder — the graph was tuned at 920×1800-class
 // sizes and the endpoint validates 64–4096, but the product exposes exactly
-// three /16-divisible presets. Runtime is minutes-to-an-hour (segments of ~81
-// frames, ~6–9 min each on the 5090 at the high preset, ~2.4× faster at 720p).
+// three /32-divisible presets. Runtime is minutes-to-an-hour (segments of ~81
+// frames, ~6–9 min each on the 5090 at the high preset, ~2.4× faster at 704p).
 
-const PRESETS = new Set(["576x1024", "720x1280", "1008x1792"]);
+// Every preset dim is /32 — WanSCAILToVideo works in 32px patches and a
+// non-/32 width wraps the last patch column to the frame's right edge (the
+// edge-band bug, root-caused 2026-08-02). Never add a non-/32 size here.
+const PRESETS = new Set(["576x1024", "704x1280", "864x1536", "960x1696"]);
 const MAX_SECONDS = 20;
 
 type Body = {
@@ -54,7 +57,7 @@ export async function POST(req: NextRequest) {
     const height = Number(body.height);
     if (!PRESETS.has(`${width}x${height}`)) {
       return NextResponse.json(
-        { error: "resolution must be one of 576×1024, 720×1280, 1008×1792" },
+        { error: "resolution must be one of 576×1024, 704×1280, 864×1536, 960×1696" },
         { status: 400 },
       );
     }

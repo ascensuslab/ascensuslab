@@ -341,10 +341,14 @@ export default function Home() {
   // ---- video tab (Phase S) — SKY character transfer, one video at a time ----
   // Strict 9:16, /16-divisible ladder (the graph snaps /16; 920×1800 is the
   // tuned default but NOT 9:16, so the product exposes these three instead).
+  // All dims MUST be /32 — WanSCAILToVideo works in 32px patches; a non-/32
+  // width wraps the last patch column to the right edge (the edge-band bug,
+  // root-caused 2026-08-02). Ladder chosen by Daniel 2026-08-02.
   const VIDEO_PRESETS = [
     { label: "576p · fast", w: 576, h: 1024 },
-    { label: "720p", w: 720, h: 1280 },
-    { label: "1008p · max", w: 1008, h: 1792 },
+    { label: "704p", w: 704, h: 1280 },
+    { label: "864p · 9:16", w: 864, h: 1536 },
+    { label: "960p · max", w: 960, h: 1696 },
   ] as const;
   const [vidDrive, setVidDrive] = useState<{
     url: string;
@@ -355,7 +359,7 @@ export default function Home() {
   const [vidRef, setVidRef] = useState<{ url: string; previewUrl: string } | null>(null);
   const [vidUploading, setVidUploading] = useState(false);
   const [vidError, setVidError] = useState<string | null>(null);
-  const [vidPresetIdx, setVidPresetIdx] = useState(1); // 720p
+  const [vidPresetIdx, setVidPresetIdx] = useState(1); // 704p
   const [vidSeconds, setVidSeconds] = useState(7);
   const [videoCost, setVideoCost] = useState<number | null>(null);
   // Reference source: "generate" = scrub a frame → template i2i → pick the best
@@ -2031,8 +2035,8 @@ export default function Home() {
                   ))}
                 </div>
                 <p className="packs-hint">
-                  {VIDEO_PRESETS[vidPresetIdx].w}×{VIDEO_PRESETS[vidPresetIdx].h} — 720p runs
-                  ~2.4× faster than 1008p.
+                  {VIDEO_PRESETS[vidPresetIdx].w}×{VIDEO_PRESETS[vidPresetIdx].h} — lower
+                  presets render roughly in proportion to pixel count.
                 </p>
               </div>
 
