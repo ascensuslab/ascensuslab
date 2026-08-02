@@ -307,21 +307,11 @@ export default function Home() {
   const [dtBlur, setDtBlur] = useState(32);
   const [dtMp, setDtMp] = useState(2.2);
 
-  // i2i character-aware describe (Grok, same engine as bulk). A saved character
-  // fills the LoRA + prefix + features in one pick; all three stay editable for
-  // this run. Describe is free; the generation it feeds is the normal studio
-  // i2i (current controls), so nothing about the workflow changes here.
-  type Character = {
-    id: string;
-    name: string;
-    hf_url: string;
-    trigger: string;
-    features: string;
-    strength: number;
-  };
-  const [characters, setCharacters] = useState<Character[]>([]);
-  const [selectedCharId, setSelectedCharId] = useState("");
-  // faceswap tab (Phase N) — character + the full override surface
+  // i2i character-aware describe (Grok, same engine as bulk). A TEMPLATE
+  // quick-fill (Phase B: characters retired) fills the LoRA + prefix +
+  // features in one pick; all three stay editable for this run.
+  const [quickFillId, setQuickFillId] = useState("");
+  // faceswap tab (Phase N) — character fields + the full override surface
   const [fswChar, setFswChar] = useState<FaceswapCharacter>({
     lora: "",
     strength: 1,
@@ -334,10 +324,6 @@ export default function Home() {
   const [describePrefix, setDescribePrefix] = useState("");
   const [describing, setDescribing] = useState(false);
   const [describeError, setDescribeError] = useState<string | null>(null);
-  const [savingChar, setSavingChar] = useState(false);
-  // Editing an existing character: Edit stores the id (field edits clear
-  // selectedCharId, so the id must survive separately), Update PATCHes it.
-  const [editingCharId, setEditingCharId] = useState("");
 
   // ---- video tab (Phase S) — SKY character transfer, one video at a time ----
   // Strict 9:16, /16-divisible ladder (the graph snaps /16; 920×1800 is the
@@ -544,16 +530,6 @@ export default function Home() {
     }
   }
 
-  const loadCharacters = async () => {
-    try {
-      const res = await fetch("/api/characters", { cache: "no-store" });
-      const data = await res.json();
-      if (res.ok) setCharacters(data.characters ?? []);
-    } catch {
-      // non-fatal — the picker just stays empty
-    }
-  };
-
   // ---- templates (Phase R) — character + tuned settings, consumed by /bulk ----
   type Template = {
     id: string;
@@ -608,20 +584,21 @@ export default function Home() {
   };
 
   useEffect(() => {
-    loadCharacters();
     loadTemplates();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function selectCharacter(id: string) {
-    setSelectedCharId(id);
-    const c = characters.find((x) => x.id === id);
-    if (!c) return;
-    // A pick fills all three inputs; each remains editable for this run.
-    setCustomLora(c.hf_url);
-    setCustomLoraStrength(c.strength ?? 1);
-    setDescribePrefix(c.trigger ? `${c.trigger}, ` : "");
-    setDescribeFeatures(c.features ?? "");
+  // Quick-fill from a TEMPLATE (Phase B: characters retired — templates carry
+  // the same four fields plus the recipe). This fills ONLY the character-ish
+  // fields; the full Load button below also applies the sampler recipe.
+  function applyTemplateFields(id: string) {
+    setQuickFillId(id);
+    const t = templates.find((x) => x.id === id);
+    if (!t) return;
+    setCustomLora(t.hf_url);
+    setCustomLoraStrength(Number(t.strength) || 1);
+    setDescribePrefix(t.trigger ? `${t.trigger}, ` : "");
+    setDescribeFeatures(t.features ?? "");
   }
 
   // One Grok describe → returns the final prompt (prefix + scene caption) or
@@ -667,94 +644,6 @@ export default function Home() {
       setPrompt(p);
       queue(p);
     }
-  }
-
-  // Persist the current LoRA + prefix(→trigger) + features as a reusable
-  // character (same table bulk uses). The server re-validates the HF URL.
-  async function saveAsCharacter() {
-    setDescribeError(null);
-    const hfUrl = customLora.trim();
-    if (!hfUrl) {
-      setDescribeError("set a LoRA URL before saving a character");
-      return;
-    }
-    if (!describeFeatures.trim()) {
-      setDescribeError("add features before saving a character");
-      return;
-    }
-    const trigger = describePrefix.trim().replace(/,\s*$/, "");
-    const name = window.prompt("Save character as:", trigger || "Character");
-    if (!name?.trim()) return;
-    setSavingChar(true);
-    try {
-      const res = await fetch("/api/characters", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim(),
-          hfUrl,
-          trigger: trigger || name.trim(),
-          features: describeFeatures,
-          strength: customLoraStrength,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "save failed");
-      await loadCharacters();
-      setSelectedCharId(data.character.id);
-    } catch (e) {
-      setDescribeError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSavingChar(false);
-    }
-  }
-
-  async function updateCharacter() {
-    if (!editingCharId) return;
-    const existing = characters.find((c) => c.id === editingCharId);
-    if (!existing) {
-      setEditingCharId("");
-      return;
-    }
-    setDescribeError(null);
-    const trigger = describePrefix.trim().replace(/,\s*$/, "");
-    const name = window.prompt("Character name:", existing.name)?.trim();
-    if (!name) return;
-    setSavingChar(true);
-    try {
-      const res = await fetch("/api/characters", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: editingCharId,
-          name,
-          hfUrl: customLora.trim(),
-          trigger: trigger || name,
-          features: describeFeatures,
-          strength: customLoraStrength,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "update failed");
-      await loadCharacters();
-      setSelectedCharId(editingCharId);
-      setEditingCharId("");
-    } catch (e) {
-      setDescribeError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSavingChar(false);
-    }
-  }
-
-  async function deleteCharacter(id: string) {
-    if (!confirm("Delete this character? Templates and past batches are unaffected.")) return;
-    await fetch("/api/characters", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
-    });
-    if (selectedCharId === id) setSelectedCharId("");
-    await loadCharacters();
   }
 
   // What a template captures — Daniel's exact list. Everything else (prompt,
@@ -1595,42 +1484,23 @@ export default function Home() {
               </label>
               <select
                 className="describe-char"
-                value={selectedCharId}
-                onChange={(e) => selectCharacter(e.target.value)}
+                value={quickFillId}
+                onChange={(e) => applyTemplateFields(e.target.value)}
               >
-                <option value="">Character (none) — or fill fields below</option>
-                {characters.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} · {c.trigger}
+                <option value="">Fill from a template — or type the fields below</option>
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} · {t.trigger}
                   </option>
                 ))}
               </select>
-              {selectedCharId && (
-                <div className="describe-actions">
-                  <button
-                    type="button"
-                    className="add-lora"
-                    onClick={() => setEditingCharId(selectedCharId)}
-                    title="edit this character: adjust the fields below, then Update"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="add-lora"
-                    onClick={() => deleteCharacter(selectedCharId)}
-                  >
-                    Delete
-                  </button>
-                </div>
-              )}
               <input
                 type="text"
                 placeholder="Prefix — prepended to the prompt (e.g. a trigger word), optional"
                 value={describePrefix}
                 onChange={(e) => {
                   setDescribePrefix(e.target.value);
-                  setSelectedCharId("");
+                  setQuickFillId("");
                 }}
               />
               <textarea
@@ -1639,7 +1509,7 @@ export default function Home() {
                 value={describeFeatures}
                 onChange={(e) => {
                   setDescribeFeatures(e.target.value);
-                  setSelectedCharId("");
+                  setQuickFillId("");
                 }}
               />
               <div className="describe-actions">
@@ -1661,32 +1531,6 @@ export default function Home() {
                 >
                   Describe
                 </button>
-                {editingCharId ? (
-                  <>
-                    <button
-                      type="button"
-                      className="add-lora"
-                      onClick={updateCharacter}
-                      disabled={savingChar || !customLora.trim() || !describeFeatures.trim()}
-                      title="overwrite the character being edited with the current fields"
-                    >
-                      {savingChar ? "Saving…" : "Update character"}
-                    </button>
-                    <button type="button" className="add-lora" onClick={() => setEditingCharId("")}>
-                      Cancel edit
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="add-lora"
-                    onClick={saveAsCharacter}
-                    disabled={savingChar || !customLora.trim() || !describeFeatures.trim()}
-                    title="save the LoRA + prefix + features as a reusable character"
-                  >
-                    {savingChar ? "Saving…" : "Save character"}
-                  </button>
-                )}
               </div>
               {describeError && <p className="lora-empty err-text">{describeError}</p>}
 
@@ -1778,7 +1622,7 @@ export default function Home() {
 
           {mode === "faceswap" && (
             <FaceswapPanel
-              characters={characters}
+              templates={templates}
               char={fswChar}
               onChar={setFswChar}
               extras={fswExtras}
@@ -2415,22 +2259,22 @@ export default function Home() {
                     </select>
                     {dtLoraMode === "custom" && (
                       <>
-                        {characters.length > 0 && (
+                        {templates.length > 0 && (
                           <select
                             className="dt-char-pick"
                             value=""
                             onChange={(e) => {
-                              const c = characters.find((x) => x.id === e.target.value);
-                              if (!c) return;
-                              setDtLoraUrl(c.hf_url);
-                              setDtLoraStrength(c.strength);
-                              if (!dtPrompt.trim() && c.trigger) setDtPrompt(`${c.trigger}, `);
+                              const t = templates.find((x) => x.id === e.target.value);
+                              if (!t) return;
+                              setDtLoraUrl(t.hf_url);
+                              setDtLoraStrength(Number(t.strength) || 1);
+                              if (!dtPrompt.trim() && t.trigger) setDtPrompt(`${t.trigger}, `);
                             }}
                           >
-                            <option value="">fill from a character…</option>
-                            {characters.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name}
+                            <option value="">fill from a template…</option>
+                            {templates.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.name}
                               </option>
                             ))}
                           </select>

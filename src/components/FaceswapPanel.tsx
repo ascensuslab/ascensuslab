@@ -4,16 +4,16 @@ import { FACESWAP_EDITABLE } from "@/lib/faceswap";
 import { LORAS } from "@/lib/options";
 import ParamSurface from "@/components/ParamSurface";
 
-// The faceswap tab's controls (Phase N). Full surface by request: every
-// editable worker parameter is shown via the shared ParamSurface; character
-// selection mirrors the i2i describe panel (saved characters fill the fields,
-// everything stays per-run editable).
+// The faceswap tab's controls (Phase N; Phase B retired characters). Full
+// surface by request: every editable worker parameter is shown via the shared
+// ParamSurface; a TEMPLATE quick-fill mirrors the i2i describe panel (fills
+// LoRA/strength/trigger, everything stays per-run editable).
 
 export type FaceswapCharacter = {
   lora: string; // HF .safetensors URL ("" = no character LoRA)
   strength: number;
   trigger: string;
-  charId: string | null; // selected saved character, null = manual
+  charId: string | null; // selected template id, null = manual
 };
 
 // Extra LoRAs chained between turbo and the character (worker supports any
@@ -27,7 +27,7 @@ export type FswExtraLora = {
 const MAX_EXTRA_LORAS = 6;
 const CUSTOM = "__custom__";
 
-type SavedCharacter = {
+type TemplateOption = {
   id: string;
   name: string;
   hf_url: string;
@@ -36,7 +36,7 @@ type SavedCharacter = {
 };
 
 type Props = {
-  characters: SavedCharacter[];
+  templates: TemplateOption[];
   char: FaceswapCharacter;
   onChar: (next: FaceswapCharacter) => void;
   extras: FswExtraLora[];
@@ -56,7 +56,7 @@ const GROUP_LABELS: Record<string, string> = {
 };
 
 export default function FaceswapPanel({
-  characters,
+  templates,
   char,
   onChar,
   extras,
@@ -71,11 +71,11 @@ export default function FaceswapPanel({
     <>
       <div className="field describe-panel">
         <label>Character</label>
-        {characters.length > 0 && (
+        {templates.length > 0 && (
           <select
             value={char.charId ?? ""}
             onChange={(e) => {
-              const c = characters.find((x) => x.id === e.target.value);
+              const c = templates.find((x) => x.id === e.target.value);
               if (c) {
                 onChar({ lora: c.hf_url, strength: Number(c.strength) || 1, trigger: c.trigger, charId: c.id });
               } else {
@@ -83,8 +83,8 @@ export default function FaceswapPanel({
               }
             }}
           >
-            <option value="">— pick a character (or paste a LoRA below) —</option>
-            {characters.map((c) => (
+            <option value="">— fill from a template (or paste a LoRA below) —</option>
+            {templates.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
