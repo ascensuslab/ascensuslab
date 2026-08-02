@@ -24,7 +24,9 @@ export type PersistSubmitArgs = {
   // Persisted verbatim after creditCost injection — must already contain
   // everything Reuse needs (seed, dims, loras, source imageUrl, …).
   params: Record<string, unknown>;
-  customLoraUrl?: string;
+  // one URL is sent as a plain string (works on every handler build); an
+  // array only when the graph needs 2+ distinct downloads (face detailer)
+  customLoraUrl?: string | string[];
   batchId?: string; // Phase K: stamp bulk rows with their batch
   // Cost override (video jobs cost more than images). Absent = the standard
   // per-generation cost. Refunds always return params.creditCost regardless.
@@ -113,7 +115,16 @@ export async function persistAndSubmit(
             ? { faceswap: args.faceswap }
             : { workflow: args.workflow }),
         r2_prefix,
-        ...(args.customLoraUrl ? { custom_lora_url: args.customLoraUrl } : {}),
+        // collapse a 1-element array to the plain-string contract so
+        // single-LoRA jobs never depend on the list-aware handler build
+        ...(args.customLoraUrl?.length
+          ? {
+              custom_lora_url:
+                Array.isArray(args.customLoraUrl) && args.customLoraUrl.length === 1
+                  ? args.customLoraUrl[0]
+                  : args.customLoraUrl,
+            }
+          : {}),
       },
       { webhook },
     );

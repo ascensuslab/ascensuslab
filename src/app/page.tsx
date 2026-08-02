@@ -288,6 +288,24 @@ export default function Home() {
   const [customLora, setCustomLora] = useState("");
   const [customLoraStrength, setCustomLoraStrength] = useState(1);
 
+  // Face detailer (Phase T) — optional second masked KSampler pass over the
+  // detected face on the i2i output, with its own LoRA/prompt/settings.
+  // Defaults mirror Daniel's calibrated graph.
+  const [dtOn, setDtOn] = useState(false);
+  const [dtPrompt, setDtPrompt] = useState("");
+  const [dtLoraMode, setDtLoraMode] = useState<"same" | "custom" | "none">("same");
+  const [dtLoraUrl, setDtLoraUrl] = useState("");
+  const [dtLoraStrength, setDtLoraStrength] = useState(1);
+  const [dtSeed, setDtSeed] = useState(-1);
+  const [dtSteps, setDtSteps] = useState(5);
+  const [dtCfg, setDtCfg] = useState(1);
+  const [dtDenoise, setDtDenoise] = useState(0.32);
+  const [dtSampler, setDtSampler] = useState("euler");
+  const [dtScheduler, setDtScheduler] = useState("simple");
+  const [dtExpand, setDtExpand] = useState(20);
+  const [dtBlur, setDtBlur] = useState(32);
+  const [dtMp, setDtMp] = useState(2.2);
+
   // i2i character-aware describe (Grok, same engine as bulk). A saved character
   // fills the LoRA + prefix + features in one pick; all three stay editable for
   // this run. Describe is free; the generation it feeds is the normal studio
@@ -490,6 +508,9 @@ export default function Home() {
         ],
         customLoraUrl: tpl.hf_url,
         customLoraStrength: Number(tpl.strength) || 1,
+        // Phase T2: the template's face pass applies to candidates too —
+        // random detailer seed per candidate, recipe from the template.
+        detailer: tpl.detailer ? { ...tpl.detailer, seed: -1 } : undefined,
       };
       const results = await Promise.all(
         Array.from({ length: 4 }, () =>
@@ -542,6 +563,24 @@ export default function Home() {
     scheduler: string;
     turbo_lora_strength: number;
     mp: number; // Phase R2: generation resolution (megapixels)
+    // Phase T2: face-detailer block (null = no face pass). Wire shape of
+    // DetailerBody minus seed — seeds are per-run.
+    detailer: {
+      prompt?: string;
+      loraUrl?: string;
+      loraName?: string;
+      loraStrength?: number;
+      noLora?: boolean;
+      steps?: number;
+      cfg?: number;
+      denoise?: number;
+      sampler?: string;
+      scheduler?: string;
+      expand?: number;
+      blurRadius?: number;
+      threshold?: number;
+      megapixels?: number;
+    } | null;
   };
   const [templates, setTemplates] = useState<Template[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
@@ -727,6 +766,26 @@ export default function Home() {
       scheduler,
       turboLoraStrength,
       mp, // the studio MP slider — resolution matters for quality (Phase R2)
+      // Phase T2: the face-detailer section as configured right now — toggle
+      // off saves null (template has no face pass). No seed: seeds are per-run.
+      detailer: dtOn
+        ? {
+            prompt: dtPrompt.trim() || undefined,
+            ...(dtLoraMode === "custom" && dtLoraUrl.trim()
+              ? { loraUrl: dtLoraUrl.trim(), loraStrength: dtLoraStrength }
+              : dtLoraMode === "none"
+                ? { noLora: true }
+                : {}), // "same" — the generation LoRA (template hf_url) is reused
+            steps: dtSteps,
+            cfg: dtCfg,
+            denoise: dtDenoise,
+            sampler: dtSampler,
+            scheduler: dtScheduler,
+            expand: dtExpand,
+            blurRadius: dtBlur,
+            megapixels: dtMp,
+          }
+        : null,
     };
   }
 
@@ -787,6 +846,28 @@ export default function Home() {
     if (t.sampler && SAMPLER_OPTS.ksampler.samplers.includes(t.sampler)) setSampler(t.sampler);
     if (t.scheduler && SAMPLER_OPTS.ksampler.schedulers.includes(t.scheduler)) {
       setScheduler(t.scheduler);
+    }
+    // Phase T2: restore the face-detailer section — null switches it off so a
+    // non-detailer template doesn't inherit a stale pass.
+    const dt = t.detailer;
+    setDtOn(!!dt);
+    if (dt) {
+      setDtPrompt(dt.prompt ?? "");
+      if (dt.noLora) setDtLoraMode("none");
+      else if (dt.loraUrl) {
+        setDtLoraMode("custom");
+        setDtLoraUrl(dt.loraUrl);
+        setDtLoraStrength(dt.loraStrength ?? 1);
+      } else setDtLoraMode("same");
+      if (dt.steps != null) setDtSteps(dt.steps);
+      if (dt.cfg != null) setDtCfg(Number(dt.cfg));
+      if (dt.denoise != null) setDtDenoise(Number(dt.denoise));
+      if (dt.sampler && SAMPLER_OPTS.ksampler.samplers.includes(dt.sampler)) setDtSampler(dt.sampler);
+      if (dt.scheduler && SAMPLER_OPTS.ksampler.schedulers.includes(dt.scheduler))
+        setDtScheduler(dt.scheduler);
+      if (dt.expand != null) setDtExpand(dt.expand);
+      if (dt.blurRadius != null) setDtBlur(dt.blurRadius);
+      if (dt.megapixels != null) setDtMp(dt.megapixels);
     }
   }
 
@@ -952,6 +1033,26 @@ export default function Home() {
             loras: loraList,
             customLoraUrl: customLora.trim() || undefined,
             customLoraStrength,
+            detailer:
+              mode === "i2i" && dtOn
+                ? {
+                    prompt: dtPrompt.trim() || undefined,
+                    ...(dtLoraMode === "custom" && dtLoraUrl.trim()
+                      ? { loraUrl: dtLoraUrl.trim(), loraStrength: dtLoraStrength }
+                      : dtLoraMode === "none"
+                        ? { noLora: true }
+                        : {}), // "same" — builder reuses the generation's custom LoRA
+                    seed: dtSeed,
+                    steps: dtSteps,
+                    cfg: dtCfg,
+                    denoise: dtDenoise,
+                    sampler: dtSampler,
+                    scheduler: dtScheduler,
+                    expand: dtExpand,
+                    blurRadius: dtBlur,
+                    megapixels: dtMp,
+                  }
+                : undefined,
           };
 
     const job: Job = {
@@ -1044,6 +1145,21 @@ export default function Home() {
       triggerWord?: string;
       extraLoras?: { name: string; strength: number }[];
       faceswap?: Record<string, unknown>;
+      detailer?: {
+        prompt?: string;
+        loraUrl?: string;
+        loraStrength?: number;
+        noLora?: boolean;
+        seed?: number;
+        steps?: number;
+        cfg?: number;
+        denoise?: number;
+        sampler?: string;
+        scheduler?: string;
+        expand?: number;
+        blurRadius?: number;
+        megapixels?: number;
+      };
       grid?: {
         rows?: number;
         cols?: number;
@@ -1115,6 +1231,30 @@ export default function Home() {
     } else {
       setImg(null);
     }
+    // Face detailer (Phase T) — restore the exact face pass, or switch it off
+    // so a non-detailer row doesn't inherit a stale pass.
+    const dt = mode === "i2i" ? p.detailer : undefined;
+    setDtOn(!!dt);
+    if (dt) {
+      setDtPrompt(dt.prompt ?? "");
+      if (dt.noLora) setDtLoraMode("none");
+      else if (dt.loraUrl) {
+        setDtLoraMode("custom");
+        setDtLoraUrl(dt.loraUrl);
+        setDtLoraStrength(dt.loraStrength ?? 1);
+      } else setDtLoraMode("same");
+      if (dt.seed != null) setDtSeed(dt.seed);
+      if (dt.steps != null) setDtSteps(dt.steps);
+      if (dt.cfg != null) setDtCfg(dt.cfg);
+      if (dt.denoise != null) setDtDenoise(dt.denoise);
+      if (dt.sampler && SAMPLER_OPTS.ksampler.samplers.includes(dt.sampler)) setDtSampler(dt.sampler);
+      if (dt.scheduler && SAMPLER_OPTS.ksampler.schedulers.includes(dt.scheduler))
+        setDtScheduler(dt.scheduler);
+      if (dt.expand != null) setDtExpand(dt.expand);
+      if (dt.blurRadius != null) setDtBlur(dt.blurRadius);
+      if (dt.megapixels != null) setDtMp(dt.megapixels);
+    }
+
     if (mode === "faceswap") {
       setFswChar({
         lora: p.characterLora ?? "",
@@ -2218,6 +2358,213 @@ export default function Home() {
               )}
             </div>
           </div>
+
+          {mode === "i2i" && (
+            <div className={`detailer-section ${dtOn ? "on" : ""}`}>
+              <label className="preserve detailer-toggle">
+                <input
+                  type="checkbox"
+                  checked={dtOn}
+                  onChange={(e) => setDtOn(e.target.checked)}
+                />
+                Face detailer — second pass on the detected face
+              </label>
+
+              {dtOn && (
+                <>
+                  <div className="field">
+                    <label htmlFor="dt-prompt">Detailer prompt</label>
+                    <textarea
+                      id="dt-prompt"
+                      rows={2}
+                      placeholder="trigger, clean white teeth, smile — empty = main prompt"
+                      value={dtPrompt}
+                      onChange={(e) => setDtPrompt(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="dt-lora">Detailer LoRA</label>
+                    <select
+                      id="dt-lora"
+                      value={dtLoraMode}
+                      onChange={(e) =>
+                        setDtLoraMode(e.target.value as "same" | "custom" | "none")
+                      }
+                    >
+                      <option value="same">same as generation LoRA</option>
+                      <option value="custom">different LoRA (HF URL)</option>
+                      <option value="none">no LoRA (turbo only)</option>
+                    </select>
+                    {dtLoraMode === "custom" && (
+                      <>
+                        {characters.length > 0 && (
+                          <select
+                            className="dt-char-pick"
+                            value=""
+                            onChange={(e) => {
+                              const c = characters.find((x) => x.id === e.target.value);
+                              if (!c) return;
+                              setDtLoraUrl(c.hf_url);
+                              setDtLoraStrength(c.strength);
+                              if (!dtPrompt.trim() && c.trigger) setDtPrompt(`${c.trigger}, `);
+                            }}
+                          >
+                            <option value="">fill from a character…</option>
+                            {characters.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <div className="custom-lora">
+                          <input
+                            type="text"
+                            placeholder="public HF .safetensors URL"
+                            value={dtLoraUrl}
+                            onChange={(e) => setDtLoraUrl(e.target.value)}
+                          />
+                          <input
+                            type="number"
+                            step={0.05}
+                            value={dtLoraStrength}
+                            title="detailer LoRA strength"
+                            onChange={(e) => setDtLoraStrength(Number(e.target.value))}
+                          />
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="field row">
+                    <div>
+                      <label htmlFor="dt-steps">Steps</label>
+                      <input
+                        id="dt-steps"
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={dtSteps}
+                        onChange={(e) =>
+                          setDtSteps(Math.min(30, Math.max(1, Number(e.target.value))))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="dt-cfg">CFG</label>
+                      <input
+                        id="dt-cfg"
+                        type="number"
+                        min={0}
+                        step={0.1}
+                        value={dtCfg}
+                        onChange={(e) => setDtCfg(Number(e.target.value))}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field row">
+                    <div>
+                      <label htmlFor="dt-denoise">Denoise</label>
+                      <input
+                        id="dt-denoise"
+                        type="number"
+                        min={0.05}
+                        max={1}
+                        step={0.01}
+                        value={dtDenoise}
+                        onChange={(e) => setDtDenoise(Number(e.target.value))}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="dt-seed">Seed (-1 = random)</label>
+                      <input
+                        id="dt-seed"
+                        type="number"
+                        value={dtSeed}
+                        onChange={(e) => setDtSeed(Number(e.target.value))}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field row">
+                    <div>
+                      <label htmlFor="dt-sampler">Sampler</label>
+                      <select
+                        id="dt-sampler"
+                        value={dtSampler}
+                        onChange={(e) => setDtSampler(e.target.value)}
+                      >
+                        {activeOpts.samplers.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="dt-scheduler">Scheduler</label>
+                      <select
+                        id="dt-scheduler"
+                        value={dtScheduler}
+                        onChange={(e) => setDtScheduler(e.target.value)}
+                      >
+                        {activeOpts.schedulers.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="field row">
+                    <div>
+                      <label htmlFor="dt-expand">Mask expand</label>
+                      <input
+                        id="dt-expand"
+                        type="number"
+                        min={0}
+                        max={128}
+                        value={dtExpand}
+                        onChange={(e) => setDtExpand(Number(e.target.value))}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="dt-blur">Mask blur</label>
+                      <input
+                        id="dt-blur"
+                        type="number"
+                        min={0}
+                        max={64}
+                        value={dtBlur}
+                        onChange={(e) => setDtBlur(Number(e.target.value))}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="dt-mp">
+                      Face-pass resolution
+                      <span className="dims-readout">{dtMp.toFixed(2)} MP</span>
+                    </label>
+                    <input
+                      id="dt-mp"
+                      type="number"
+                      min={0.25}
+                      max={MAX_MP}
+                      step={0.05}
+                      value={dtMp}
+                      onChange={(e) =>
+                        setDtMp(Math.min(MAX_MP, Math.max(0.25, Number(e.target.value))))
+                      }
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           </>
           )}
 

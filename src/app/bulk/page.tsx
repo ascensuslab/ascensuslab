@@ -32,6 +32,16 @@ type Template = {
   scheduler: string;
   turbo_lora_strength: number;
   mp: number; // Phase R2: generation megapixels (video pipeline; /bulk has its own picker)
+  // Phase T2: face-detailer block (null = no face pass); applied per image
+  detailer: {
+    prompt?: string;
+    loraUrl?: string;
+    loraName?: string;
+    loraStrength?: number;
+    noLora?: boolean;
+    steps?: number;
+    denoise?: number;
+  } | null;
   created_at: string;
 };
 
@@ -429,6 +439,24 @@ export default function BulkPage() {
                     </dd>
                     <dt>Denoise</dt>
                     <dd>{Number(t.denoise).toFixed(2)} — seeds the slider below</dd>
+                    <dt>Face pass</dt>
+                    <dd title={t.detailer?.loraUrl}>
+                      {t.detailer
+                        ? `${
+                            t.detailer.noLora
+                              ? "no LoRA"
+                              : t.detailer.loraUrl
+                                ? `${t.detailer.loraUrl.split("/").pop()} ×${
+                                    t.detailer.loraStrength ?? 1
+                                  }`
+                                : t.detailer.loraName
+                                  ? t.detailer.loraName
+                                  : "same LoRA"
+                          } · ${t.detailer.steps ?? 5} steps · denoise ${(
+                            t.detailer.denoise ?? 0.32
+                          ).toFixed(2)}`
+                        : "—"}
+                    </dd>
                   </dl>
                 </div>
               );

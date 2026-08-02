@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { checkHfLora } from "@/lib/hf-lora";
 import { KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS } from "@/lib/options";
+import { sanitizeDetailer, type StoredDetailer } from "@/lib/detailer";
 
 // Templates (Phase R): a character + its tuned generation settings, saved from
 // the studio's i2i testing ground and consumed read-only by /bulk. Same shape
@@ -11,8 +12,9 @@ import { KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS } from "@/lib/options";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Migration not applied yet: raw Postgres says 42P01, PostgREST's schema cache
-// says PGRST205 — Supabase surfaces the latter.
-const MISSING_TABLE = new Set(["42P01", "PGRST205"]);
+// says PGRST205 — Supabase surfaces the latter. 42703/PGRST204 = the table
+// exists but a later column migration (mp, detailer) hasn't run yet.
+const MISSING_TABLE = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 
 type TemplateInput = {
   id?: string;
@@ -28,10 +30,11 @@ type TemplateInput = {
   scheduler?: string;
   turboLoraStrength?: number;
   mp?: number; // Phase R2: generation resolution in megapixels
+  detailer?: unknown; // Phase T2: face-detailer block (null/absent = no face pass)
 };
 
 const COLUMNS =
-  "id, name, hf_url, strength, trigger, features, steps, cfg, denoise, sampler, scheduler, turbo_lora_strength, mp, created_at, updated_at";
+  "id, name, hf_url, strength, trigger, features, steps, cfg, denoise, sampler, scheduler, turbo_lora_strength, mp, detailer, created_at, updated_at";
 
 async function requireUser() {
   const supabase = await createClient();
@@ -54,6 +57,7 @@ type CleanTemplate = {
   scheduler: string;
   turbo_lora_strength: number;
   mp: number;
+  detailer: StoredDetailer | null;
 };
 
 function cleanFields(body: TemplateInput): CleanTemplate | { error: string } {
@@ -98,9 +102,17 @@ function cleanFields(body: TemplateInput): CleanTemplate | { error: string } {
   if (!Number.isFinite(mp) || mp < 0.25 || mp > 16) {
     return { error: "mp must be between 0.25 and 16" };
   }
+  // Phase T2: the face-detailer block — absent/null stores null ("no face
+  // pass"); present blocks are stripped to known keys and validated.
+  let detailer: StoredDetailer | null = null;
+  if (body.detailer != null) {
+    const d = sanitizeDetailer(body.detailer);
+    if ("error" in d) return { error: d.error };
+    detailer = d;
+  }
   return {
     name, hf_url, strength, trigger, features,
-    steps, cfg, denoise, sampler, scheduler, turbo_lora_strength, mp,
+    steps, cfg, denoise, sampler, scheduler, turbo_lora_strength, mp, detailer,
   };
 }
 
@@ -132,6 +144,12 @@ export async function POST(req: NextRequest) {
 
   const check = await checkHfLora(fields.hf_url);
   if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
+  if (fields.detailer?.loraUrl && fields.detailer.loraUrl !== fields.hf_url) {
+    const dCheck = await checkHfLora(fields.detailer.loraUrl);
+    if (!dCheck.ok) {
+      return NextResponse.json({ error: `detailer LoRA: ${dCheck.error}` }, { status: 400 });
+    }
+  }
 
   const admin = createAdminClient();
   const { data, error } = await admin
@@ -142,7 +160,10 @@ export async function POST(req: NextRequest) {
   if (error) {
     if (MISSING_TABLE.has(error.code)) {
       return NextResponse.json(
-        { error: "templates migration not applied — run supabase/phase-r-templates.sql" },
+        {
+          error:
+            "templates migration not applied — run supabase/phase-r-templates.sql, phase-r2-template-mp.sql and phase-t2-template-detailer.sql",
+        },
         { status: 409 },
       );
     }
@@ -165,7 +186,7 @@ export async function PATCH(req: NextRequest) {
   const admin = createAdminClient();
   const { data: existing } = await admin
     .from("templates")
-    .select("id, hf_url")
+    .select("id, hf_url, detailer")
     .eq("id", body.id)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -174,6 +195,17 @@ export async function PATCH(req: NextRequest) {
   if (existing.hf_url !== fields.hf_url) {
     const check = await checkHfLora(fields.hf_url);
     if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
+  }
+  const existingDtUrl = (existing.detailer as StoredDetailer | null)?.loraUrl;
+  if (
+    fields.detailer?.loraUrl &&
+    fields.detailer.loraUrl !== fields.hf_url &&
+    fields.detailer.loraUrl !== existingDtUrl
+  ) {
+    const dCheck = await checkHfLora(fields.detailer.loraUrl);
+    if (!dCheck.ok) {
+      return NextResponse.json({ error: `detailer LoRA: ${dCheck.error}` }, { status: 400 });
+    }
   }
 
   const { data, error } = await admin

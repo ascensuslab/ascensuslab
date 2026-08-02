@@ -39,7 +39,9 @@ export type SubmitInput = {
   faceswap?: Record<string, unknown>;
   sky?: Record<string, unknown>;
   r2_prefix?: string;
-  custom_lora_url?: string;
+  // string = original contract (works on every handler build); string[] = two+
+  // distinct LoRAs in one graph (detailer) — needs the list-aware handler
+  custom_lora_url?: string | string[];
 };
 
 export type SubmitOpts = {

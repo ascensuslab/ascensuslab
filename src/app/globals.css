@@ -1693,6 +1693,29 @@ header h1 a {
   width: 64px;
 }
 
+/* ─── face detailer (Phase T) ─── */
+
+.detailer-section {
+  border-top: 1px solid var(--line-soft);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detailer-section.on {
+  border-left: 2px solid var(--accent);
+  padding-left: 10px;
+}
+
+.detailer-toggle {
+  font-size: 12px;
+}
+
+.dt-char-pick {
+  margin-top: 6px;
+}
+
 /* ─── generate ─── */
 
 .generate {

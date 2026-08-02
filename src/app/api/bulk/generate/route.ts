@@ -5,6 +5,7 @@ import { persistAndSubmit } from "@/lib/submit-generation";
 import { HF_LORA_RE } from "@/lib/hf-lora";
 import { normalizeBulkDenoise } from "@/lib/bulk-defaults";
 import { KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS } from "@/lib/options";
+import { sanitizeDetailer } from "@/lib/detailer";
 
 // Bulk per-image submit (Phase K §1/§5) — one call = one image, the client
 // drives the loop AFTER every caption has settled. Everything about the
@@ -74,6 +75,7 @@ type BatchParams = {
   mp?: number; // Phase O: preserve-source megapixel target
   denoise?: number;
   repeats?: number;
+  detailer?: Record<string, unknown>; // Phase T2: face pass (validated at batch create)
 };
 
 export async function POST(req: NextRequest) {
@@ -172,6 +174,16 @@ export async function POST(req: NextRequest) {
     // text removed 2026-08-02).
     const prompt = BULK.promptPrefix(trigger) + item.prompt.trim();
 
+    // Phase T2: the snapshot's face-detailer block, re-sanitized defensively
+    // (a junk block never kills the run — it just runs without the face pass,
+    // §1 behavior preserved). Random detailer seed per image, like the
+    // generation seed.
+    let detailer;
+    if (p.detailer != null) {
+      const d = sanitizeDetailer(p.detailer);
+      if (!("error" in d)) detailer = { ...d, seed: -1 };
+    }
+
     const genBody: GenBody = {
       mode: "i2i",
       model: "raw",
@@ -190,6 +202,7 @@ export async function POST(req: NextRequest) {
       loras: BULK.loras,
       customLoraUrl: hfUrl,
       customLoraStrength: Number(p.strength) || 1,
+      detailer,
     };
 
     const built = await buildGenerationWorkflow(genBody);
@@ -213,6 +226,8 @@ export async function POST(req: NextRequest) {
       customLoraStrength: Number(p.strength) || 1,
       imageUrl: item.source_url,
       bulk: { batchId: batch.id, itemId: item.id, idx: item.idx },
+      // Phase T2: effective face pass incl. the resolved per-image seed
+      detailer: detailer ? { ...detailer, seed: built.detailerSeed } : undefined,
     };
 
     let outcome;
@@ -224,7 +239,7 @@ export async function POST(req: NextRequest) {
         prompt,
         workflow: built.workflow,
         params,
-        customLoraUrl: hfUrl,
+        customLoraUrl: built.customLoraUrls, // generation + (distinct) detailer LoRA
         batchId: batch.id,
       });
     } catch (e) {
