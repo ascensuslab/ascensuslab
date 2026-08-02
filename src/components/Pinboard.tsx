@@ -77,6 +77,31 @@ export default function Pinboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
+  // Local files from the PC: stage to R2 via the same upload endpoint the
+  // studio uses, then pin the resulting URL. Images only (that endpoint's
+  // contract); one at a time keeps it simple and the list ordered.
+  const [uploadingCount, setUploadingCount] = useState(0);
+  async function stageFiles(files: FileList | File[]) {
+    const images = Array.from(files).filter((f) => f.type.startsWith("image/"));
+    if (images.length === 0) return;
+    setNotice(null);
+    setUploadingCount(images.length);
+    for (const file of images) {
+      try {
+        const fd = new FormData();
+        fd.append("image", file);
+        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "upload failed");
+        await addPin(data.url);
+      } catch (e) {
+        setNotice(e instanceof Error ? e.message : String(e));
+      } finally {
+        setUploadingCount((n) => n - 1);
+      }
+    }
+  }
+
   async function addPin(url: string, generationId?: string) {
     setNotice(null);
     const kind = VIDEO_URL_RE.test(url) ? "video" : "image";
@@ -203,6 +228,10 @@ export default function Pinboard() {
           onDrop={(e) => {
             e.preventDefault();
             setDragOver(false);
+            if (e.dataTransfer.files?.length) {
+              stageFiles(e.dataTransfer.files);
+              return;
+            }
             const d = droppedUrl(e);
             if (d) addPin(d.url, d.genId);
           }}
@@ -210,6 +239,19 @@ export default function Pinboard() {
           <div className="pinboard-head">
             <b>Pinboard</b>
             <span className="muted">{pins.length}/100</span>
+            <label className="add-lora pin-upload" title="upload images from this computer">
+              {uploadingCount > 0 ? `uploading ${uploadingCount}…` : "+ upload"}
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(e) => {
+                  if (e.target.files) stageFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+            </label>
           </div>
           {migrationPending && (
             <p className="lora-empty err-text">

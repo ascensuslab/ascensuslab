@@ -2487,3 +2487,9 @@ header h1 a {
 .describe-actions .add-lora {
   white-space: nowrap;
 }
+
+.pin-upload {
+  font-size: 10.5px;
+  cursor: pointer;
+  padding: 3px 8px;
+}
