@@ -1,0 +1,126 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { persistAndSubmit } from "@/lib/submit-generation";
+import { getVideoCost } from "@/lib/credits";
+
+// SKY character-transfer video (Phase S). One driving video + one character
+// reference image → the sky-api RunPod endpoint regenerates the subject as the
+// reference character and returns an mp4 (lands in generations.image_urls via
+// the shared webhook/reconcile path — mapRunPodStatus reads output.videos).
+//
+// Resolutions are a fixed 9:16 ladder — the graph was tuned at 920×1800-class
+// sizes and the endpoint validates 64–4096, but the product exposes exactly
+// three /16-divisible presets. Runtime is minutes-to-an-hour (segments of ~81
+// frames, ~6–9 min each on the 5090 at the high preset, ~2.4× faster at 720p).
+
+const PRESETS = new Set(["576x1024", "720x1280", "1008x1792"]);
+const MAX_SECONDS = 20;
+
+type Body = {
+  videoUrl?: string; // driving video (its audio carries into the output)
+  imageUrl?: string; // character reference — exactly one image
+  width?: number;
+  height?: number;
+  maxSeconds?: number;
+  seed?: number;
+};
+
+function badUrl(u: unknown): boolean {
+  return typeof u !== "string" || !/^https:\/\//.test(u) || u.length > 600;
+}
+
+export async function GET() {
+  // The video tab reads the tunable cost from here.
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  const cost = await getVideoCost(createAdminClient());
+  return NextResponse.json({ cost });
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = (await req.json()) as Body;
+
+    if (badUrl(body.videoUrl)) {
+      return NextResponse.json({ error: "videoUrl must be an https URL" }, { status: 400 });
+    }
+    if (badUrl(body.imageUrl)) {
+      return NextResponse.json({ error: "imageUrl must be an https URL" }, { status: 400 });
+    }
+    const width = Number(body.width);
+    const height = Number(body.height);
+    if (!PRESETS.has(`${width}x${height}`)) {
+      return NextResponse.json(
+        { error: "resolution must be one of 576×1024, 720×1280, 1008×1792" },
+        { status: 400 },
+      );
+    }
+    const maxSeconds = Number(body.maxSeconds ?? 7);
+    if (!Number.isInteger(maxSeconds) || maxSeconds < 1 || maxSeconds > MAX_SECONDS) {
+      return NextResponse.json(
+        { error: `maxSeconds must be an integer between 1 and ${MAX_SECONDS}` },
+        { status: 400 },
+      );
+    }
+    const rawSeed = Number(body.seed);
+    const seed =
+      Number.isFinite(rawSeed) && rawSeed >= 0
+        ? Math.floor(rawSeed)
+        : Math.floor(Math.random() * 0xffffffff);
+
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+
+    const admin = createAdminClient();
+    const cost = await getVideoCost(admin);
+
+    const sky = {
+      driving_video: body.videoUrl,
+      ref_image: body.imageUrl,
+      width,
+      height,
+      fps: 30,
+      max_duration_seconds: maxSeconds,
+      seed,
+    };
+
+    const params = {
+      video: true, // media-type flag for the UI (cards/history render <video>)
+      videoUrl: body.videoUrl,
+      imageUrl: body.imageUrl,
+      width,
+      height,
+      maxSeconds,
+      seed,
+      fps: 30,
+    };
+
+    const outcome = await persistAndSubmit(admin, user.id, {
+      model: "sky",
+      mode: "video",
+      samplerBackend: "sky",
+      prompt: `[video] ${maxSeconds}s ${width}×${height}`,
+      sky,
+      params,
+      cost,
+    });
+    if (!outcome.ok) {
+      return NextResponse.json({ error: outcome.error }, { status: outcome.status });
+    }
+    return NextResponse.json({
+      generationId: outcome.generationId,
+      jobRef: outcome.jobRef,
+      seed,
+      cost,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

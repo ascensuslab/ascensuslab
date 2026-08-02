@@ -6,7 +6,7 @@
 
 const API_BASE = "https://api.runpod.ai/v2";
 
-export type Model = "turbo" | "raw";
+export type Model = "turbo" | "raw" | "sky";
 
 export type JobStatus =
   | { status: "queued" }
@@ -24,17 +24,20 @@ function endpointFor(model: Model): string {
   const id =
     model === "raw"
       ? process.env.RUNPOD_RAW_ENDPOINT
-      : process.env.RUNPOD_TURBO_ENDPOINT;
+      : model === "sky"
+        ? process.env.RUNPOD_SKY_ENDPOINT
+        : process.env.RUNPOD_TURBO_ENDPOINT;
   if (!id) throw new Error(`RunPod endpoint for "${model}" is not set`);
   return id;
 }
 
 export type SubmitInput = {
-  // Exactly one of these two: a full patched ComfyUI graph (the original
-  // contract), or the faceswap parameters object — the unified krea image's
-  // handler builds that graph worker-side (Phase M).
+  // Exactly one of these: a full patched ComfyUI graph (the original
+  // contract), the faceswap parameters object (unified krea image builds the
+  // graph worker-side, Phase M), or the SKY video params (sky-api endpoint).
   workflow?: unknown;
   faceswap?: Record<string, unknown>;
+  sky?: Record<string, unknown>;
   r2_prefix?: string;
   custom_lora_url?: string;
 };
@@ -110,9 +113,15 @@ export function mapRunPodStatus(data: any): JobStatus {
             : String(out.error);
         return { status: "error", error: detail };
       }
-      const images = Array.isArray(out.images) ? out.images : [];
+      // The krea handler returns { images }, the sky handler { videos } —
+      // both are R2 URLs and flow into generations.image_urls unchanged.
+      const images = Array.isArray(out.images)
+        ? out.images
+        : Array.isArray(out.videos)
+          ? out.videos
+          : [];
       if (images.length === 0) {
-        return { status: "error", error: "job completed with no images" };
+        return { status: "error", error: "job completed with no output media" };
       }
       return { status: "done", images, seconds: out.seconds };
     }

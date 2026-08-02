@@ -1970,6 +1970,59 @@ header h1 a {
   display: block;
 }
 
+.vid-candidates {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+.vid-candidate {
+  aspect-ratio: 9 / 16;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--field);
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vid-candidate img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.vid-candidate.active {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.vid-candidate:disabled {
+  cursor: default;
+}
+
+.video-drop {
+  min-height: 120px;
+  width: 100%;
+  padding: 8px;
+}
+.video-drop video,
+.video-drop img {
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 6px;
+  display: block;
+  margin: 0 auto;
+}
+.card video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  background: #000;
+}
+
 .template-preview .tpl-grid {
   display: grid;
   grid-template-columns: auto 1fr;

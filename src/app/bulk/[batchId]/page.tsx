@@ -551,7 +551,7 @@ function BulkBatchPage() {
           const finalPrompt =
             gen?.prompt ||
             (it.prompt && batch?.params?.trigger
-              ? `${batch.params.trigger}, Iphone 16 PRO max, HDR quality, ${it.prompt}`
+              ? `${batch.params.trigger}, ${it.prompt}`
               : it.prompt);
           const errText = s === "failed" ? (gen?.error ?? it.error) : null;
           return (

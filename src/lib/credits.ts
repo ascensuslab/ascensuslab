@@ -33,6 +33,14 @@ export async function getGenerationCost(db: SupabaseClient): Promise<number> {
   );
 }
 
+// Per-video cost (SKY character transfer). GPU is ~$0.33–0.90/run (6–70 min on
+// a 5090) — an order of magnitude above an image. Tunable from the dashboard
+// via app_settings key "credit_cost_per_video"; no row needed for the default.
+export const DEFAULT_VIDEO_COST = 1000;
+export async function getVideoCost(db: SupabaseClient): Promise<number> {
+  return Math.round(await getSettingNumber(db, "credit_cost_per_video", DEFAULT_VIDEO_COST));
+}
+
 export async function getCreditValueUsd(db: SupabaseClient): Promise<number> {
   return getSettingNumber(db, "credit_value_usd", DEFAULT_CREDIT_VALUE_USD);
 }

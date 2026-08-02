@@ -38,7 +38,8 @@ const BULK = {
     { name: "krea/realism.safetensors", strength: 0.25 },
     { name: "krea/bypass.safetensors", strength: 1.0 },
   ],
-  promptPrefix: (trigger: string) => `${trigger}, Iphone 16 PRO max, HDR quality, `,
+  // Style-anchor text removed 2026-08-02 (Daniel) — prompt is trigger + caption.
+  promptPrefix: (trigger: string) => `${trigger}, `,
 };
 
 // Target MP at the source's aspect, both dims rounded to /8. The target is the
@@ -167,8 +168,8 @@ export async function POST(req: NextRequest) {
         ? p.turboLoraStrength!
         : BULK.turboLoraStrength;
 
-    // Final positive prompt — exactly `${trigger}, Iphone 16 PRO max, HDR
-    // quality, ${grokOutput}` (§2).
+    // Final positive prompt — `${trigger}, ${grokOutput}` (§2; style-anchor
+    // text removed 2026-08-02).
     const prompt = BULK.promptPrefix(trigger) + item.prompt.trim();
 
     const genBody: GenBody = {

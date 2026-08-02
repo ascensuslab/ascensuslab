@@ -14,6 +14,7 @@ import { useCredits } from "@/lib/useCredits";
 import { parallel } from "@/lib/parallel";
 import { BULK_DEFAULT_DENOISE, normalizeBulkDenoise } from "@/lib/bulk-defaults";
 import { MAX_MP, RATIOS, computeDims } from "@/lib/dims";
+import VideoScrubber, { captureFrame, fmtTime } from "@/components/VideoScrubber";
 
 // Phase R: bulk runs from a TEMPLATE — a character + its tuned settings, saved
 // and edited only in the studio. Here it's pick + read-only preview.
@@ -30,6 +31,7 @@ type Template = {
   sampler: string;
   scheduler: string;
   turbo_lora_strength: number;
+  mp: number; // Phase R2: generation megapixels (video pipeline; /bulk has its own picker)
   created_at: string;
 };
 
@@ -64,7 +66,6 @@ type BatchListRow = {
 
 const MAX_ITEMS = 500;
 const MAX_VIDEOS = 50;
-const FRAME = 1 / 30; // scrub step — assume 30 fps, close enough for picking
 
 function measure(file: File): Promise<{ url: string; w: number; h: number }> {
   return new Promise((resolve) => {
@@ -88,34 +89,6 @@ function measureVideo(
     v.onerror = () => resolve({ url, dur: 0, w: 0, h: 0 });
     v.src = url;
   });
-}
-
-async function captureFrame(v: HTMLVideoElement): Promise<Blob> {
-  // A scrub the instant before Run can leave the seek in flight — wait for the
-  // chosen frame to actually be decoded before drawing it.
-  if (v.seeking) {
-    await new Promise((r) => v.addEventListener("seeked", r, { once: true }));
-  }
-  if (v.readyState < 2) {
-    await new Promise((r) => v.addEventListener("loadeddata", r, { once: true }));
-  }
-  const canvas = document.createElement("canvas");
-  canvas.width = v.videoWidth;
-  canvas.height = v.videoHeight;
-  canvas.getContext("2d")!.drawImage(v, 0, 0);
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error("frame capture failed"))),
-      "image/jpeg",
-      0.92,
-    ),
-  );
-}
-
-function fmtTime(t: number): string {
-  const m = Math.floor(t / 60);
-  const s = t - m * 60;
-  return `${m}:${s.toFixed(2).padStart(5, "0")}`;
 }
 
 export default function BulkPage() {
@@ -451,7 +424,8 @@ export default function BulkPage() {
                     <dt>Sampler</dt>
                     <dd>
                       {t.sampler} / {t.scheduler} · {t.steps} steps · cfg {Number(t.cfg)} ·
-                      turbo ×{Number(t.turbo_lora_strength)}
+                      turbo ×{Number(t.turbo_lora_strength)} · {Number(t.mp ?? 2.2).toFixed(2)} MP
+                      (video)
                     </dd>
                     <dt>Denoise</dt>
                     <dd>{Number(t.denoise).toFixed(2)} — seeds the slider below</dd>
@@ -743,8 +717,8 @@ export default function BulkPage() {
   );
 }
 
-// One video, one frame. The player IS the selector: scrub/step to the frame
-// you want and leave it paused there — Run captures the displayed frame.
+// One video, one frame. The player IS the selector (shared VideoScrubber) —
+// this wrapper adds the bulk-specific chrome: filename, remove, codec errors.
 function VideoRow({
   item,
   disabled,
@@ -756,27 +730,6 @@ function VideoRow({
   onRemove: () => void;
   onEl: (el: HTMLVideoElement | null) => void;
 }) {
-  const ref = useRef<HTMLVideoElement | null>(null);
-  const [time, setTime] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const dur = item.duration;
-
-  function seek(t: number) {
-    const el = ref.current;
-    if (!el) return;
-    el.pause();
-    const clamped = Math.min(Math.max(t, 0), dur || 0);
-    el.currentTime = clamped;
-    setTime(clamped);
-  }
-
-  function toggle() {
-    const el = ref.current;
-    if (!el) return;
-    if (el.paused) el.play().catch(() => {});
-    else el.pause();
-  }
-
   if (item.width === 0) {
     return (
       <div className="video-row">
@@ -796,49 +749,8 @@ function VideoRow({
 
   return (
     <div className="video-row">
-      <video
-        ref={(el) => {
-          ref.current = el;
-          onEl(el);
-        }}
-        src={item.url}
-        preload="auto"
-        playsInline
-        muted
-        onClick={toggle}
-        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-      />
+      <VideoScrubber src={item.url} duration={item.duration} onEl={onEl} />
       <div className="video-scrub">
-        <button type="button" className="chip" onClick={toggle}>
-          {playing ? "❚❚" : "▶"}
-        </button>
-        <input
-          type="range"
-          min={0}
-          max={dur || 0}
-          step={0.01}
-          value={Math.min(time, dur || 0)}
-          onChange={(e) => seek(Number(e.target.value))}
-        />
-        <span className="video-time">
-          {fmtTime(time)} / {fmtTime(dur || 0)}
-        </span>
-      </div>
-      <div className="video-scrub">
-        <button type="button" className="chip" onClick={() => seek(time - 1)}>
-          −1s
-        </button>
-        <button type="button" className="chip" onClick={() => seek(time - FRAME)}>
-          −1f
-        </button>
-        <button type="button" className="chip" onClick={() => seek(time + FRAME)}>
-          +1f
-        </button>
-        <button type="button" className="chip" onClick={() => seek(time + 1)}>
-          +1s
-        </button>
         <span className="video-name" title={item.file.name}>
           {item.file.name} · {item.width}×{item.height}
         </span>

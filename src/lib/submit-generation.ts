@@ -16,15 +16,19 @@ export type PersistSubmitArgs = {
   mode: string;
   samplerBackend: string;
   prompt: string;
-  // Exactly one of these two shapes goes to RunPod: a patched graph, or the
-  // faceswap params object the unified krea image builds worker-side.
+  // Exactly one of these shapes goes to RunPod: a patched graph, the faceswap
+  // params object (unified krea image), or the sky video params (sky-api).
   workflow?: unknown;
   faceswap?: Record<string, unknown>;
+  sky?: Record<string, unknown>;
   // Persisted verbatim after creditCost injection — must already contain
   // everything Reuse needs (seed, dims, loras, source imageUrl, …).
   params: Record<string, unknown>;
   customLoraUrl?: string;
   batchId?: string; // Phase K: stamp bulk rows with their batch
+  // Cost override (video jobs cost more than images). Absent = the standard
+  // per-generation cost. Refunds always return params.creditCost regardless.
+  cost?: number;
 };
 
 export type PersistSubmitOutcome =
@@ -36,7 +40,7 @@ export async function persistAndSubmit(
   userId: string,
   args: PersistSubmitArgs,
 ): Promise<PersistSubmitOutcome> {
-  const cost = await getGenerationCost(admin);
+  const cost = args.cost ?? (await getGenerationCost(admin));
   const { data: ok, error: deductErr } = await admin.rpc("deduct_credits", {
     p_user: userId,
     p_amount: cost,
@@ -103,7 +107,11 @@ export async function persistAndSubmit(
     jobRef = await submitJob(
       args.model,
       {
-        ...(args.faceswap ? { faceswap: args.faceswap } : { workflow: args.workflow }),
+        ...(args.sky
+          ? { sky: args.sky }
+          : args.faceswap
+            ? { faceswap: args.faceswap }
+            : { workflow: args.workflow }),
         r2_prefix,
         ...(args.customLoraUrl ? { custom_lora_url: args.customLoraUrl } : {}),
       },

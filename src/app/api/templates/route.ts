@@ -27,10 +27,11 @@ type TemplateInput = {
   sampler?: string;
   scheduler?: string;
   turboLoraStrength?: number;
+  mp?: number; // Phase R2: generation resolution in megapixels
 };
 
 const COLUMNS =
-  "id, name, hf_url, strength, trigger, features, steps, cfg, denoise, sampler, scheduler, turbo_lora_strength, created_at, updated_at";
+  "id, name, hf_url, strength, trigger, features, steps, cfg, denoise, sampler, scheduler, turbo_lora_strength, mp, created_at, updated_at";
 
 async function requireUser() {
   const supabase = await createClient();
@@ -52,6 +53,7 @@ type CleanTemplate = {
   sampler: string;
   scheduler: string;
   turbo_lora_strength: number;
+  mp: number;
 };
 
 function cleanFields(body: TemplateInput): CleanTemplate | { error: string } {
@@ -92,9 +94,13 @@ function cleanFields(body: TemplateInput): CleanTemplate | { error: string } {
   if (!Number.isFinite(turbo_lora_strength) || turbo_lora_strength < 0 || turbo_lora_strength > 1.5) {
     return { error: "turboLoraStrength must be between 0 and 1.5" };
   }
+  const mp = Number(body.mp ?? 2.2);
+  if (!Number.isFinite(mp) || mp < 0.25 || mp > 16) {
+    return { error: "mp must be between 0.25 and 16" };
+  }
   return {
     name, hf_url, strength, trigger, features,
-    steps, cfg, denoise, sampler, scheduler, turbo_lora_strength,
+    steps, cfg, denoise, sampler, scheduler, turbo_lora_strength, mp,
   };
 }
 

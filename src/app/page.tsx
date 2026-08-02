@@ -18,6 +18,7 @@ import { createClient } from "@/lib/supabase/client";
 import { takePromptHandoff } from "@/lib/handoff";
 import { MAX_MP, RATIOS, computeDims } from "@/lib/dims";
 import { parallel } from "@/lib/parallel";
+import VideoScrubber, { captureFrame } from "@/components/VideoScrubber";
 import { LORAS, KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS, DEFAULTS } from "@/lib/options";
 
 type JobState = "submitting" | "queued" | "generating" | "done" | "error";
@@ -208,7 +209,7 @@ export default function Home() {
   const [portrait, setPortrait] = useState(true);
 
   // i2i
-  const [mode, setMode] = useState<"t2i" | "i2i" | "faceswap">("t2i");
+  const [mode, setMode] = useState<"t2i" | "i2i" | "faceswap" | "video">("t2i");
   const [img, setImg] = useState<SourceImage | null>(null);
   const [uploading, setUploading] = useState(false);
   const [imgError, setImgError] = useState<string | null>(null);
@@ -227,11 +228,11 @@ export default function Home() {
     : computeDims(mp, ratio, isSquare ? true : portrait);
   const actualMp = ((dims.width * dims.height) / 1_000_000).toFixed(2);
 
-  function switchMode(next: "t2i" | "i2i" | "faceswap") {
+  function switchMode(next: "t2i" | "i2i" | "faceswap" | "video") {
     setMode(next);
     // i2i feeds a source latent → denoise < 1; t2i wants a full denoise.
-    // (faceswap has its own denoise inside its param surface — studio denoise unused.)
-    if (next !== "faceswap") setDenoise(next === "t2i" ? 1 : 0.85);
+    // (faceswap/video have their own settings — studio denoise unused there.)
+    if (next === "t2i" || next === "i2i") setDenoise(next === "t2i" ? 1 : 0.85);
   }
 
   const activeOpts = SAMPLER_OPTS.ksampler;
@@ -319,6 +320,203 @@ export default function Home() {
   // selectedCharId, so the id must survive separately), Update PATCHes it.
   const [editingCharId, setEditingCharId] = useState("");
 
+  // ---- video tab (Phase S) — SKY character transfer, one video at a time ----
+  // Strict 9:16, /16-divisible ladder (the graph snaps /16; 920×1800 is the
+  // tuned default but NOT 9:16, so the product exposes these three instead).
+  const VIDEO_PRESETS = [
+    { label: "576p · fast", w: 576, h: 1024 },
+    { label: "720p", w: 720, h: 1280 },
+    { label: "1008p · max", w: 1008, h: 1792 },
+  ] as const;
+  const [vidDrive, setVidDrive] = useState<{
+    url: string;
+    name: string;
+    duration: number;
+    previewUrl: string;
+  } | null>(null);
+  const [vidRef, setVidRef] = useState<{ url: string; previewUrl: string } | null>(null);
+  const [vidUploading, setVidUploading] = useState(false);
+  const [vidError, setVidError] = useState<string | null>(null);
+  const [vidPresetIdx, setVidPresetIdx] = useState(1); // 720p
+  const [vidSeconds, setVidSeconds] = useState(7);
+  const [videoCost, setVideoCost] = useState<number | null>(null);
+  // Reference source: "generate" = scrub a frame → template i2i → pick the best
+  // of 4 candidates (the real workflow); "direct" = just upload an image.
+  const [vidRefSource, setVidRefSource] = useState<"generate" | "direct">("generate");
+  const [vidTemplateId, setVidTemplateId] = useState("");
+  const vidScrubEl = useRef<HTMLVideoElement | null>(null);
+  const [vidCandidates, setVidCandidates] = useState<string[]>([]);
+  const [vidBusy, setVidBusy] = useState<null | "capturing" | "describing" | "queueing">(null);
+  useEffect(() => {
+    fetch("/api/video", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (Number.isFinite(d.cost)) setVideoCost(d.cost);
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Browser → R2 direct (presigned PUT): driving videos blow through Vercel's
+  // ~4.5 MB function body cap, so they never touch the server.
+  async function presignUpload(file: File): Promise<string> {
+    const pres = await fetch("/api/upload/presign", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filename: file.name, type: file.type, size: file.size }),
+    });
+    const data = await pres.json();
+    if (!pres.ok) throw new Error(data.error ?? "presign failed");
+    const put = await fetch(data.uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": file.type },
+      body: file,
+    });
+    if (!put.ok) throw new Error(`upload failed: HTTP ${put.status}`);
+    return data.publicUrl as string;
+  }
+
+  async function onPickDriveVideo(file: File) {
+    setVidError(null);
+    if (!file.type.startsWith("video/")) {
+      setVidError("not a video file");
+      return;
+    }
+    const previewUrl = URL.createObjectURL(file);
+    const duration = await new Promise<number>((resolve) => {
+      const v = document.createElement("video");
+      v.preload = "metadata";
+      v.onloadedmetadata = () => resolve(v.duration || 0);
+      v.onerror = () => resolve(0);
+      v.src = previewUrl;
+    });
+    setVidUploading(true);
+    setVidDrive({ url: "", name: file.name, duration, previewUrl });
+    try {
+      const url = await presignUpload(file);
+      setVidDrive({ url, name: file.name, duration, previewUrl });
+    } catch (e) {
+      setVidDrive(null);
+      setVidError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setVidUploading(false);
+    }
+  }
+
+  async function onPickRefImage(file: File) {
+    setVidError(null);
+    if (!file.type.startsWith("image/")) {
+      setVidError("reference must be an image");
+      return;
+    }
+    const previewUrl = URL.createObjectURL(file);
+    setVidUploading(true);
+    setVidRef({ url: "", previewUrl });
+    try {
+      const url = await presignUpload(file);
+      setVidRef({ url, previewUrl });
+    } catch (e) {
+      setVidRef(null);
+      setVidError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setVidUploading(false);
+    }
+  }
+
+  // "Bulk for one frame": capture the paused frame → template i2i × 4 seeds.
+  // One Grok describe (free) shared by all four; each /api/generate deducts the
+  // normal image cost server-side. Candidates ride the normal jobs machinery
+  // (Realtime INSERT → cards); the strip below derives from their dbIds.
+  async function generateFrameCandidates() {
+    const tpl = templates.find((t) => t.id === vidTemplateId);
+    const el = vidScrubEl.current;
+    if (!tpl || !el || vidBusy) return;
+    if (el.videoWidth === 0) {
+      setVidError("video isn't decodable in this browser");
+      return;
+    }
+    setVidError(null);
+    setVidBusy("capturing");
+    try {
+      el.pause();
+      const blob = await captureFrame(el);
+      const fd = new FormData();
+      fd.append("image", new File([blob], "video-frame.jpg", { type: "image/jpeg" }));
+      const up = await fetch("/api/upload", { method: "POST", body: fd });
+      const upData = await up.json();
+      if (!up.ok) throw new Error(upData.error ?? "frame upload failed");
+      const frameUrl = upData.url as string;
+
+      setVidBusy("describing");
+      const desc = await fetch("/api/i2i/describe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageUrl: frameUrl, features: tpl.features }),
+      });
+      const descData = await desc.json();
+      if (!desc.ok) throw new Error(descData.error ?? "describe failed");
+      // Same prompt rule as /bulk's generate route: trigger + Grok caption.
+      const fullPrompt = `${tpl.trigger}, ${descData.prompt}`;
+
+      setVidBusy("queueing");
+      // Candidates render at the TEMPLATE's megapixels at the frame's own
+      // aspect (Daniel: resolution matters for quality; SKY resizes the
+      // reference itself, so bigger is strictly better).
+      const tplMp =
+        Number.isFinite(Number(tpl.mp)) && Number(tpl.mp) >= 0.25
+          ? Math.min(MAX_MP, Number(tpl.mp))
+          : 2.2;
+      const candDims = computeDims(tplMp, { w: el.videoWidth, h: el.videoHeight }, true);
+      const body = {
+        mode: "i2i",
+        model: "raw",
+        samplerBackend: "basic",
+        imageUrl: frameUrl,
+        prompt: fullPrompt,
+        seed: -1,
+        steps: tpl.steps,
+        cfg: Number(tpl.cfg),
+        denoise: Number(tpl.denoise),
+        sampler: tpl.sampler,
+        scheduler: tpl.scheduler,
+        turboLoraStrength: Number(tpl.turbo_lora_strength),
+        width: candDims.width,
+        height: candDims.height,
+        // §1 baked stack (mirrors /api/bulk/generate): turbo base is implicit,
+        // then realism → bypass → the template's character LoRA.
+        loras: [
+          { name: "krea/realism.safetensors", strength: 0.25 },
+          { name: "krea/bypass.safetensors", strength: 1.0 },
+        ],
+        customLoraUrl: tpl.hf_url,
+        customLoraStrength: Number(tpl.strength) || 1,
+      };
+      const results = await Promise.all(
+        Array.from({ length: 4 }, () =>
+          fetch("/api/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }).then(async (r) => ({ ok: r.ok, data: await r.json() })),
+        ),
+      );
+      creditsChanged();
+      const ids = results.filter((r) => r.ok).map((r) => r.data.generationId as string);
+      if (ids.length === 0) {
+        throw new Error(results[0]?.data?.error ?? "all candidate generations failed");
+      }
+      if (ids.length < 4) {
+        setVidError(`${4 - ids.length} of 4 candidates failed to queue (refunded)`);
+      }
+      setVidCandidates(ids);
+      setVidRef(null); // a new batch of candidates invalidates the old pick
+    } catch (e) {
+      setVidError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setVidBusy(null);
+    }
+  }
+
   const loadCharacters = async () => {
     try {
       const res = await fetch("/api/characters", { cache: "no-store" });
@@ -343,6 +541,7 @@ export default function Home() {
     sampler: string;
     scheduler: string;
     turbo_lora_strength: number;
+    mp: number; // Phase R2: generation resolution (megapixels)
   };
   const [templates, setTemplates] = useState<Template[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
@@ -527,6 +726,7 @@ export default function Home() {
       sampler,
       scheduler,
       turboLoraStrength,
+      mp, // the studio MP slider — resolution matters for quality (Phase R2)
     };
   }
 
@@ -583,6 +783,7 @@ export default function Home() {
     if (t.cfg != null) setCfg(Number(t.cfg));
     if (t.denoise != null) setDenoise(Number(t.denoise));
     if (t.turbo_lora_strength != null) setTurboLoraStrength(Number(t.turbo_lora_strength));
+    if (t.mp != null && Number(t.mp) >= 0.25) setMp(Math.min(MAX_MP, Number(t.mp)));
     if (t.sampler && SAMPLER_OPTS.ksampler.samplers.includes(t.sampler)) setSampler(t.sampler);
     if (t.scheduler && SAMPLER_OPTS.ksampler.schedulers.includes(t.scheduler)) {
       setScheduler(t.scheduler);
@@ -645,16 +846,78 @@ export default function Home() {
   const patch = (id: string, next: Partial<Job>) =>
     setJobs((prev) => prev.map((j) => (j.id === id ? { ...j, ...next } : j)));
 
+  const videoOutOfCredits =
+    credits !== null && videoCost !== null && credits < videoCost;
   const canQueue =
-    !outOfCredits &&
-    (mode === "t2i" ||
-      (mode === "i2i" && !!img?.value && !uploading) ||
-      (mode === "faceswap" && !!img?.value && !uploading));
+    (mode === "video"
+      ? !videoOutOfCredits && !!vidDrive?.url && !!vidRef?.url && !vidUploading
+      : !outOfCredits &&
+        (mode === "t2i" ||
+          (mode === "i2i" && !!img?.value && !uploading) ||
+          (mode === "faceswap" && !!img?.value && !uploading)));
+
+  // One SKY video job: driving video + character reference → mp4 job card.
+  function queueVideo() {
+    if (!canQueue || !vidDrive?.url || !vidRef?.url) return;
+    const preset = VIDEO_PRESETS[vidPresetIdx];
+    const job: Job = {
+      id: crypto.randomUUID(),
+      seed: -1,
+      prompt: `[video] ${vidSeconds}s ${preset.w}×${preset.h}`,
+      width: preset.w,
+      height: preset.h,
+      status: "submitting",
+      startedAt: Date.now(),
+    };
+    setJobs((prev) => [job, ...prev]);
+    fetch("/api/video", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        videoUrl: vidDrive.url,
+        imageUrl: vidRef.url,
+        width: preset.w,
+        height: preset.h,
+        maxSeconds: vidSeconds,
+      }),
+    })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "submit failed");
+        setJobs((prev) =>
+          dedupeJobs(
+            prev.map((j) =>
+              j.id === job.id
+                ? {
+                    ...j,
+                    dbId: data.generationId,
+                    jobRef: data.jobRef,
+                    seed: data.seed,
+                    status: j.status === "submitting" ? "queued" : j.status,
+                  }
+                : j,
+            ),
+          ),
+        );
+        creditsChanged();
+      })
+      .catch((e) => {
+        patch(job.id, {
+          status: "error",
+          error: e instanceof Error ? e.message : String(e),
+        });
+        creditsChanged();
+      });
+  }
 
   // promptOverride lets the i2i "Describe + Generate" path submit the freshly
   // built prompt without waiting for setPrompt to flush through a re-render.
   async function queue(promptOverride?: string) {
     if (!canQueue) return;
+    if (mode === "video") {
+      queueVideo();
+      return;
+    }
     const effPrompt = promptOverride ?? prompt;
     const loraList = loras.map((l) => ({ name: l.name, strength: l.strength }));
 
@@ -1060,7 +1323,7 @@ export default function Home() {
 
       <div className="layout">
         <div className="panel">
-          <div className="mode-tabs mode-tabs-3">
+          <div className="mode-tabs mode-tabs-4">
             <button
               type="button"
               className={mode === "t2i" ? "active" : ""}
@@ -1081,6 +1344,13 @@ export default function Home() {
               onClick={() => switchMode("faceswap")}
             >
               Faceswap
+            </button>
+            <button
+              type="button"
+              className={mode === "video" ? "active" : ""}
+              onClick={() => switchMode("video")}
+            >
+              Video
             </button>
           </div>
 
@@ -1381,7 +1651,287 @@ export default function Home() {
             />
           )}
 
-          {mode !== "faceswap" && (
+          {mode === "video" && (
+            <>
+              <div className="field">
+                <label>
+                  Driving video
+                  <span className="dims-readout">
+                    {vidDrive
+                      ? `${vidDrive.name} · ${vidDrive.duration.toFixed(1)}s`
+                      : "mp4 — motion + audio carry over"}
+                  </span>
+                </label>
+                {!vidDrive && (
+                  <label
+                    className={`dropzone video-drop ${dragging ? "over" : ""}`}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragging(true);
+                    }}
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragging(false);
+                      const f = e.dataTransfer.files?.[0];
+                      if (f) onPickDriveVideo(f);
+                    }}
+                  >
+                    <input
+                      type="file"
+                      accept="video/*"
+                      hidden
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) onPickDriveVideo(f);
+                        e.target.value = "";
+                      }}
+                    />
+                    <span>Drop the driving video here (or click)</span>
+                  </label>
+                )}
+                {vidDrive && (
+                  <div className="video-row">
+                    <VideoScrubber
+                      src={vidDrive.previewUrl}
+                      duration={vidDrive.duration}
+                      onEl={(el) => {
+                        vidScrubEl.current = el;
+                      }}
+                    />
+                    <div className="video-scrub">
+                      <span className="video-name">
+                        the paused frame is the one that gets used
+                      </span>
+                      <button
+                        type="button"
+                        className="chip"
+                        onClick={() => {
+                          setVidDrive(null);
+                          setVidCandidates([]);
+                          setVidRef(null);
+                        }}
+                      >
+                        remove
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="field">
+                <label>Character reference</label>
+                <div className="mode-tabs">
+                  <button
+                    type="button"
+                    className={vidRefSource === "generate" ? "active" : ""}
+                    onClick={() => setVidRefSource("generate")}
+                  >
+                    Generate from frame
+                  </button>
+                  <button
+                    type="button"
+                    className={vidRefSource === "direct" ? "active" : ""}
+                    onClick={() => setVidRefSource("direct")}
+                  >
+                    Use an image
+                  </button>
+                </div>
+              </div>
+
+              {vidRefSource === "generate" && (
+                <div className="field">
+                  <label>
+                    Template
+                    <span className="dims-readout">
+                      {templates.length === 0 ? "none saved yet" : "required"}
+                    </span>
+                  </label>
+                  {templates.length > 0 ? (
+                    <select
+                      value={vidTemplateId}
+                      onChange={(e) => setVidTemplateId(e.target.value)}
+                    >
+                      <option value="">— pick a template —</option>
+                      {templates.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} · {t.trigger}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p className="lora-empty">
+                      No templates — dial in a LoRA in Img → Img and &quot;Save as
+                      template&quot;. Only templates work here.
+                    </p>
+                  )}
+                  {vidTemplateId &&
+                    (() => {
+                      const t = templates.find((x) => x.id === vidTemplateId);
+                      if (!t) return null;
+                      return (
+                        <p className="packs-hint">
+                          {t.hf_url.split("/").pop()} ×{Number(t.strength)} · {t.steps} steps ·
+                          cfg {Number(t.cfg)} · dn {Number(t.denoise).toFixed(2)} ·{" "}
+                          {Number(t.mp ?? 2.2).toFixed(2)} MP · {t.sampler}/{t.scheduler}
+                        </p>
+                      );
+                    })()}
+                  <div className="describe-actions" style={{ marginTop: 6 }}>
+                    <button
+                      type="button"
+                      className="add-lora"
+                      disabled={
+                        !vidDrive ||
+                        !vidTemplateId ||
+                        !!vidBusy ||
+                        (credits != null && credits < cost * 4)
+                      }
+                      onClick={generateFrameCandidates}
+                      title="capture the paused frame, describe it with Grok, generate 4 candidates with the template"
+                    >
+                      {vidBusy === "capturing"
+                        ? "Capturing frame…"
+                        : vidBusy === "describing"
+                          ? "Describing…"
+                          : vidBusy === "queueing"
+                            ? "Queueing…"
+                            : `Generate 4 frames · ${cost * 4} cr`}
+                    </button>
+                  </div>
+                  {vidCandidates.length > 0 && (
+                    <>
+                      <div className="vid-candidates">
+                        {vidCandidates.map((id) => {
+                          const j = jobs.find((x) => x.dbId === id);
+                          const url = j?.images?.[0];
+                          const picked = !!url && vidRef?.url === url;
+                          return (
+                            <button
+                              type="button"
+                              key={id}
+                              className={`vid-candidate ${picked ? "active" : ""}`}
+                              disabled={!url}
+                              onClick={() =>
+                                url && setVidRef({ url, previewUrl: url })
+                              }
+                              title={
+                                url ? "use as the character reference" : "generating…"
+                              }
+                            >
+                              {url ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={url} alt="candidate" />
+                              ) : j?.status === "error" ? (
+                                <span className="err-text">✕</span>
+                              ) : (
+                                <span className="spinner" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="packs-hint">
+                        {vidRef?.url
+                          ? "reference selected — generate the video below"
+                          : "click the best one — it becomes the character reference"}
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {vidRefSource === "direct" && (
+                <div className="field">
+                  <label>
+                    Reference image
+                    <span className="dims-readout">exactly one image</span>
+                  </label>
+                  <label
+                    className="dropzone video-drop"
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const f = e.dataTransfer.files?.[0];
+                      if (f) onPickRefImage(f);
+                    }}
+                  >
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) onPickRefImage(f);
+                        e.target.value = "";
+                      }}
+                    />
+                    {vidRef ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={vidRef.previewUrl} alt="character reference" />
+                    ) : (
+                      <span>Drop the character image here (or click)</span>
+                    )}
+                  </label>
+                </div>
+              )}
+
+              <div className="field">
+                <label>Resolution (9:16)</label>
+                <div className="ratio-chips">
+                  {VIDEO_PRESETS.map((p, i) => (
+                    <button
+                      type="button"
+                      key={p.label}
+                      className={`chip ${i === vidPresetIdx ? "active" : ""}`}
+                      onClick={() => setVidPresetIdx(i)}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="packs-hint">
+                  {VIDEO_PRESETS[vidPresetIdx].w}×{VIDEO_PRESETS[vidPresetIdx].h} — 720p runs
+                  ~2.4× faster than 1008p.
+                </p>
+              </div>
+
+              <div className="field">
+                <label>
+                  Max seconds
+                  <span className="dims-readout">{vidSeconds}s</span>
+                </label>
+                <div className="mp-control">
+                  <input
+                    type="range"
+                    min={1}
+                    max={20}
+                    step={1}
+                    value={vidSeconds}
+                    onChange={(e) => setVidSeconds(Number(e.target.value))}
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    step={1}
+                    value={vidSeconds}
+                    onChange={(e) =>
+                      setVidSeconds(Math.min(20, Math.max(1, Math.round(Number(e.target.value) || 1))))
+                    }
+                  />
+                </div>
+                <p className="packs-hint">
+                  A cap — shorter clips render whole. Expect roughly 10–70 minutes of render
+                  depending on length and resolution; the job keeps running if you close the tab.
+                </p>
+              </div>
+
+              {vidError && <p className="lora-empty err-text">{vidError}</p>}
+            </>
+          )}
+
+          {mode !== "faceswap" && mode !== "video" && (
           <>
           <div className="field">
             <label htmlFor="prompt">Prompt</label>
@@ -1679,13 +2229,21 @@ export default function Home() {
             </a>
           )}
           <button className="generate" onClick={() => queue()} disabled={!canQueue}>
-            {outOfCredits
-              ? "Out of credits"
-              : (mode === "i2i" || mode === "faceswap") && !img
-                ? "Add an image first"
-                : uploading
+            {mode === "video"
+              ? videoOutOfCredits
+                ? "Out of credits"
+                : vidUploading
                   ? "Uploading…"
-                  : "Generate"}
+                  : !vidDrive || !vidRef
+                    ? "Add a video + reference first"
+                    : `Generate video${videoCost != null ? ` · ${videoCost} cr` : ""}`
+              : outOfCredits
+                ? "Out of credits"
+                : (mode === "i2i" || mode === "faceswap") && !img
+                  ? "Add an image first"
+                  : uploading
+                    ? "Uploading…"
+                    : "Generate"}
           </button>
         </div>
 
@@ -1773,6 +2331,15 @@ export default function Home() {
                   style={{ aspectRatio: `${job.width} / ${job.height}` }}
                 >
                   {job.status === "done" && job.images?.[0] ? (
+                    /\.(mp4|webm)(\?|$)/i.test(job.images[0]) ? (
+                      <video
+                        src={job.images[0]}
+                        controls
+                        loop
+                        playsInline
+                        onClick={selecting ? () => toggleSelected(job.id) : undefined}
+                      />
+                    ) : (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={job.images[0]}
@@ -1789,6 +2356,7 @@ export default function Home() {
                         e.dataTransfer.setData("text/plain", job.images![0]);
                       }}
                     />
+                    )
                   ) : job.status === "error" ? (
                     <div className="overlay err">
                       <span className="mark">⚠</span>
@@ -1818,28 +2386,32 @@ export default function Home() {
                   )}
                   <figcaption>
                     seed {job.seed}
-                    {job.status === "done" && job.dbId && (
-                      <button
-                        type="button"
-                        className="card-describe card-reuse"
-                        onClick={() => {
-                          reuseById(job.dbId!);
-                          window.scrollTo({ top: 0, behavior: "smooth" });
-                        }}
-                        title="restore this generation's exact inputs"
-                      >
-                        reuse
-                      </button>
-                    )}
-                    {job.status === "done" && job.images?.[0] && (
-                      <a
-                        className="card-describe"
-                        href={`/describe?image=${encodeURIComponent(job.images[0])}`}
-                        title="image → prompt"
-                      >
-                        describe →
-                      </a>
-                    )}
+                    {job.status === "done" &&
+                      job.dbId &&
+                      !/\.(mp4|webm)(\?|$)/i.test(job.images?.[0] ?? "") && (
+                        <button
+                          type="button"
+                          className="card-describe card-reuse"
+                          onClick={() => {
+                            reuseById(job.dbId!);
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          title="restore this generation's exact inputs"
+                        >
+                          reuse
+                        </button>
+                      )}
+                    {job.status === "done" &&
+                      job.images?.[0] &&
+                      !/\.(mp4|webm)(\?|$)/i.test(job.images[0]) && (
+                        <a
+                          className="card-describe"
+                          href={`/describe?image=${encodeURIComponent(job.images[0])}`}
+                          title="image → prompt"
+                        >
+                          describe →
+                        </a>
+                      )}
                   </figcaption>
                 </figure>
               ))}
