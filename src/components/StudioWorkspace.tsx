@@ -1198,6 +1198,21 @@ export default function StudioWorkspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Reuse requested by the pinboard (which lives outside the shell): the
+  // sidebar switches the shell to the studio tab and fires this event.
+  useEffect(() => {
+    const onReuse = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (id && /^[0-9a-f-]{36}$/i.test(id)) {
+        reuseById(id);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    };
+    window.addEventListener("rs-reuse", onReuse);
+    return () => window.removeEventListener("rs-reuse", onReuse);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const ROW_COLUMNS =
     "id, provider_job_id, status, prompt, params, image_urls, error, created_at";
 
@@ -2543,10 +2558,11 @@ export default function StudioWorkspace() {
                       url={job.images[0]}
                       alt={job.prompt}
                       draggable={!selecting}
+                      generationId={job.dbId}
                       title={
                         selecting
                           ? "click to select"
-                          : "drag onto the source image to reuse"
+                          : "drag onto a dropzone or the pinboard"
                       }
                       onClick={selecting ? () => toggleSelected(job.id) : undefined}
                     />

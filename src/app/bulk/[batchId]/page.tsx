@@ -559,7 +559,14 @@ function BulkBatchPage() {
               </div>
               <div className="bulk-cell-img bulk-cell-result">
                 {resultUrl ? (
-                  <CardMedia url={resultUrl} alt={`result ${it.idx + 1}`} linkOut />
+                  <CardMedia
+                    url={resultUrl}
+                    alt={`result ${it.idx + 1}`}
+                    linkOut
+                    draggable
+                    generationId={gen!.id}
+                    title="drag to the pinboard or any dropzone"
+                  />
                 ) : s === "failed" ? (
                   <span className="bulk-x">✕</span>
                 ) : (

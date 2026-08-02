@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import StudioHeader from "@/components/StudioHeader";
+import Pinboard from "@/components/Pinboard";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -33,6 +34,8 @@ export default function RootLayout({
             navigations) — no more header/credits remount per page. */}
         <StudioHeader />
         {children}
+        {/* Persistent across every page — pins are DB-backed (Phase D). */}
+        <Pinboard />
       </body>
     </html>
   );

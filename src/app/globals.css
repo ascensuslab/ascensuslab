@@ -1716,6 +1716,175 @@ header h1 a {
   margin-top: 6px;
 }
 
+/* ─── pinboard (Phase D) ─── */
+
+.pinboard-toggle {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-dim);
+  font-size: 14px;
+  padding: 8px 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+.pinboard-toggle.on,
+.pinboard-toggle:hover {
+  border-color: var(--accent);
+  color: var(--accent-hot);
+}
+.pinboard-toggle b {
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.pinboard {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 55;
+  width: 272px;
+  background: var(--bg-raise);
+  border-left: 1px solid var(--line);
+  padding: 14px 12px 72px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pinboard.over {
+  border-left-color: var(--accent);
+  background: var(--panel);
+}
+
+.pinboard-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+}
+
+.pinboard-empty {
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 1.5;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  padding: 14px 10px;
+}
+
+.pinboard-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pin {
+  background: var(--field);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  padding: 6px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: start;
+}
+.pin-media {
+  grid-column: 1 / -1;
+}
+.pin-media img,
+.pin-media video {
+  width: 100%;
+  border-radius: 4px;
+  display: block;
+  max-height: 180px;
+  object-fit: cover;
+}
+
+.pin-pair {
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  font-size: 11px;
+  position: relative;
+  overflow: hidden;
+}
+.pin-pair.filled {
+  border-style: solid;
+}
+.pin-pair img {
+  width: 100%;
+  height: 64px;
+  object-fit: cover;
+  display: block;
+}
+.pin-pair .pin-x {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+
+.pin-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.pin-x {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  color: var(--text-dim);
+  font-size: 13px;
+  cursor: pointer;
+}
+.pin-x:hover {
+  color: var(--err);
+}
+
+.pin-badge {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+.pin-badge--queued {
+  color: var(--ok);
+  border: 1px solid var(--ok);
+}
+.pin-badge--error {
+  color: var(--err);
+  border: 1px solid var(--err);
+}
+
+.pinboard-queue {
+  border-top: 1px solid var(--line-soft);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pin-queue-row {
+  display: grid;
+  grid-template-columns: 1fr auto 56px;
+  gap: 6px;
+}
+
 /* ─── generate ─── */
 
 .generate {

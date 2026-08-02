@@ -177,7 +177,14 @@ export default function GenerationsHistory() {
         <div key={g.id} className={`hist-row hist--${g.status}`}>
           <div className="hist-img">
             {g.image_urls?.[0] ? (
-              <CardMedia url={g.image_urls[0]} alt={g.prompt ?? ""} linkOut />
+              <CardMedia
+                url={g.image_urls[0]}
+                alt={g.prompt ?? ""}
+                linkOut
+                draggable
+                generationId={g.id}
+                title="drag to the pinboard or any dropzone"
+              />
             ) : (
               <span className="hist-noimg">
                 {g.status === "failed" ? "failed" : "…"}

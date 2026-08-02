@@ -8,6 +8,10 @@
 
 export const VIDEO_URL_RE = /\.(mp4|webm)(\?|$)/i;
 
+// Custom drag mime: lets the pinboard know which generation a dragged result
+// came from (URL payload alone can't say), so pins keep a working Reuse.
+export const GEN_DRAG_TYPE = "application/x-realstagram-gen";
+
 type Props = {
   url: string;
   alt?: string;
@@ -16,11 +20,20 @@ type Props = {
   // dragstart carries the URL (text/uri-list + text/plain) — every dropzone
   // in the app (i2i source, video slots, pinboard) accepts this payload
   draggable?: boolean;
+  generationId?: string; // rides along on drag via GEN_DRAG_TYPE
   onClick?: () => void;
   title?: string;
 };
 
-export default function CardMedia({ url, alt, linkOut, draggable, onClick, title }: Props) {
+export default function CardMedia({
+  url,
+  alt,
+  linkOut,
+  draggable,
+  generationId,
+  onClick,
+  title,
+}: Props) {
   const media = VIDEO_URL_RE.test(url) ? (
     <video src={url} controls loop playsInline onClick={onClick} title={title} />
   ) : (
@@ -37,6 +50,7 @@ export default function CardMedia({ url, alt, linkOut, draggable, onClick, title
           ? (e) => {
               e.dataTransfer.setData("text/uri-list", url);
               e.dataTransfer.setData("text/plain", url);
+              if (generationId) e.dataTransfer.setData(GEN_DRAG_TYPE, generationId);
             }
           : undefined
       }
