@@ -10,7 +10,6 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import StudioHeader from "@/components/StudioHeader";
 import CopyField from "@/components/CopyField";
 import { DEFAULT_DESCRIBE_INSTRUCTION } from "@/lib/describe-models";
 import { sendPromptToStudio } from "@/lib/handoff";
@@ -374,7 +373,6 @@ function DescribePage() {
 
   return (
     <div className="wrap">
-      <StudioHeader />
       <div className="lab-head">
         <h2 className="txn-title">Describe — image to prompt</h2>
         <p className="packs-hint">

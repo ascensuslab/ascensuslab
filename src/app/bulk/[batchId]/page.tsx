@@ -17,9 +17,9 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import JSZip from "jszip";
-import StudioHeader from "@/components/StudioHeader";
 import { createClient } from "@/lib/supabase/client";
 import { parallel } from "@/lib/parallel";
+import CardMedia from "@/components/CardMedia";
 
 type BatchParams = {
   templateId?: string; // Phase R: batches run from a template snapshot
@@ -454,7 +454,6 @@ function BulkBatchPage() {
   if (notFound) {
     return (
       <div className="wrap">
-        <StudioHeader />
         <div className="placeholder">Batch not found (or it isn&apos;t yours).</div>
       </div>
     );
@@ -482,7 +481,6 @@ function BulkBatchPage() {
 
   return (
     <div className="wrap">
-      <StudioHeader />
       <div className="lab-head">
         <h2 className="txn-title">
           {batch?.name || "Bulk batch"}{" "}
@@ -556,16 +554,12 @@ function BulkBatchPage() {
           const errText = s === "failed" ? (gen?.error ?? it.error) : null;
           return (
             <div key={it.id} className={`bulk-row bulk-row--${s}`}>
-              <a className="bulk-cell-img" href={it.source_url} target="_blank" rel="noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={it.source_url} alt={`source ${it.idx + 1}`} loading="lazy" />
-              </a>
+              <div className="bulk-cell-img">
+                <CardMedia url={it.source_url} alt={`source ${it.idx + 1}`} linkOut />
+              </div>
               <div className="bulk-cell-img bulk-cell-result">
                 {resultUrl ? (
-                  <a href={resultUrl} target="_blank" rel="noreferrer">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={resultUrl} alt={`result ${it.idx + 1}`} loading="lazy" />
-                  </a>
+                  <CardMedia url={resultUrl} alt={`result ${it.idx + 1}`} linkOut />
                 ) : s === "failed" ? (
                   <span className="bulk-x">✕</span>
                 ) : (

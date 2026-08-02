@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import CardMedia from "@/components/CardMedia";
 
 type GenParams = {
   seed?: number;
@@ -141,8 +142,7 @@ export default function GenerationsHistory() {
             <div key={`batch-${entry.batchId}`} className="hist-row hist-row--batch">
               <div className="hist-img hist-batch-thumbs">
                 {thumbs.map((r) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img key={r.id} src={r.image_urls![0]} alt="" loading="lazy" />
+                  <CardMedia key={r.id} url={r.image_urls![0]} />
                 ))}
                 {thumbs.length === 0 && <span className="hist-noimg">…</span>}
               </div>
@@ -177,10 +177,7 @@ export default function GenerationsHistory() {
         <div key={g.id} className={`hist-row hist--${g.status}`}>
           <div className="hist-img">
             {g.image_urls?.[0] ? (
-              <a href={g.image_urls[0]} target="_blank" rel="noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={g.image_urls[0]} alt={g.prompt ?? ""} loading="lazy" />
-              </a>
+              <CardMedia url={g.image_urls[0]} alt={g.prompt ?? ""} linkOut />
             ) : (
               <span className="hist-noimg">
                 {g.status === "failed" ? "failed" : "…"}

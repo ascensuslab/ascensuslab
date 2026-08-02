@@ -2240,6 +2240,11 @@ header h1 a {
   overflow: hidden;
   background: var(--bg-raise);
 }
+.bulk-cell-img a {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 .bulk-cell-img img {
   width: 100%;
   height: 100%;

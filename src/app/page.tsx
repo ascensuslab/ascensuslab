@@ -8,7 +8,6 @@
 import { useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
 import SigmaChart from "@/components/SigmaChart";
-import StudioHeader from "@/components/StudioHeader";
 import FaceswapPanel, {
   type FaceswapCharacter,
   type FswExtraLora,
@@ -19,6 +18,7 @@ import { takePromptHandoff } from "@/lib/handoff";
 import { MAX_MP, RATIOS, computeDims } from "@/lib/dims";
 import { parallel } from "@/lib/parallel";
 import VideoScrubber, { captureFrame } from "@/components/VideoScrubber";
+import CardMedia, { VIDEO_URL_RE } from "@/components/CardMedia";
 import { LORAS, KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS, DEFAULTS } from "@/lib/options";
 
 type JobState = "submitting" | "queued" | "generating" | "done" | "error";
@@ -1465,7 +1465,6 @@ export default function Home() {
 
   return (
     <div className="wrap">
-      <StudioHeader />
 
       <div className="layout">
         <div className="panel">
@@ -2704,18 +2703,8 @@ export default function Home() {
                   style={{ aspectRatio: `${job.width} / ${job.height}` }}
                 >
                   {job.status === "done" && job.images?.[0] ? (
-                    /\.(mp4|webm)(\?|$)/i.test(job.images[0]) ? (
-                      <video
-                        src={job.images[0]}
-                        controls
-                        loop
-                        playsInline
-                        onClick={selecting ? () => toggleSelected(job.id) : undefined}
-                      />
-                    ) : (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={job.images[0]}
+                    <CardMedia
+                      url={job.images[0]}
                       alt={job.prompt}
                       draggable={!selecting}
                       title={
@@ -2724,12 +2713,7 @@ export default function Home() {
                           : "drag onto the source image to reuse"
                       }
                       onClick={selecting ? () => toggleSelected(job.id) : undefined}
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData("text/uri-list", job.images![0]);
-                        e.dataTransfer.setData("text/plain", job.images![0]);
-                      }}
                     />
-                    )
                   ) : job.status === "error" ? (
                     <div className="overlay err">
                       <span className="mark">⚠</span>
@@ -2761,7 +2745,7 @@ export default function Home() {
                     seed {job.seed}
                     {job.status === "done" &&
                       job.dbId &&
-                      !/\.(mp4|webm)(\?|$)/i.test(job.images?.[0] ?? "") && (
+                      !VIDEO_URL_RE.test(job.images?.[0] ?? "") && (
                         <button
                           type="button"
                           className="card-describe card-reuse"
@@ -2776,7 +2760,7 @@ export default function Home() {
                       )}
                     {job.status === "done" &&
                       job.images?.[0] &&
-                      !/\.(mp4|webm)(\?|$)/i.test(job.images[0]) && (
+                      !VIDEO_URL_RE.test(job.images[0]) && (
                         <a
                           className="card-describe"
                           href={`/describe?image=${encodeURIComponent(job.images[0])}`}

@@ -1,4 +1,3 @@
-import StudioHeader from "@/components/StudioHeader";
 import BuyPacks from "@/components/BuyPacks";
 import { createClient } from "@/lib/supabase/server";
 import { paymentsEnabled } from "@/lib/flags";
@@ -40,7 +39,6 @@ export default async function CreditsPage({
 
   return (
     <div className="wrap">
-      <StudioHeader />
 
       {buying && status === "success" && (
         <div className="banner banner--ok">

@@ -16,6 +16,10 @@ export default function StudioHeader() {
     router.refresh();
   }
 
+  // Mounted once from the root layout (Phase 0) — persists across
+  // navigations. Auth pages render without chrome.
+  if (pathname.startsWith("/login") || pathname.startsWith("/auth")) return null;
+
   return (
     <header>
       <h1>

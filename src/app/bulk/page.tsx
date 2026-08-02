@@ -8,7 +8,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import StudioHeader from "@/components/StudioHeader";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
 import { parallel } from "@/lib/parallel";
@@ -353,7 +352,6 @@ export default function BulkPage() {
 
   return (
     <div className="wrap">
-      <StudioHeader />
       <div className="lab-head">
         <h2 className="txn-title">Bulk — batch generation</h2>
         <p className="packs-hint">

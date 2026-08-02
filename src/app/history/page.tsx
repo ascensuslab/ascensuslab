@@ -1,4 +1,3 @@
-import StudioHeader from "@/components/StudioHeader";
 import HistoryTabs from "@/components/HistoryTabs";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { reconcileUserGenerations } from "@/lib/generations";
@@ -25,7 +24,6 @@ export default async function HistoryPage() {
 
   return (
     <div className="wrap">
-      <StudioHeader />
       <HistoryTabs />
     </div>
   );
