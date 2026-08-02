@@ -360,6 +360,7 @@ export default function Home() {
   const [vidUploading, setVidUploading] = useState(false);
   const [vidError, setVidError] = useState<string | null>(null);
   const [vidPresetIdx, setVidPresetIdx] = useState(1); // 704p
+  const [vidFps, setVidFps] = useState<20 | 30>(30); // generation fps; output = ×2 after VFI
   const [vidSeconds, setVidSeconds] = useState(7);
   const [videoCost, setVideoCost] = useState<number | null>(null);
   // Reference source: "generate" = scrub a frame → template i2i → pick the best
@@ -964,6 +965,7 @@ export default function Home() {
         width: preset.w,
         height: preset.h,
         maxSeconds: vidSeconds,
+        fps: vidFps,
       }),
     })
       .then(async (res) => {
@@ -2037,6 +2039,26 @@ export default function Home() {
                 <p className="packs-hint">
                   {VIDEO_PRESETS[vidPresetIdx].w}×{VIDEO_PRESETS[vidPresetIdx].h} — lower
                   presets render roughly in proportion to pixel count.
+                </p>
+              </div>
+
+              <div className="field">
+                <label>Frame rate</label>
+                <div className="ratio-chips">
+                  {([20, 30] as const).map((f) => (
+                    <button
+                      type="button"
+                      key={f}
+                      className={`chip ${vidFps === f ? "active" : ""}`}
+                      onClick={() => setVidFps(f)}
+                    >
+                      {f} → {f * 2} fps
+                    </button>
+                  ))}
+                </div>
+                <p className="packs-hint">
+                  Generation fps; interpolation always doubles it for output. 20 → 40 renders
+                  ~⅓ faster than 30 → 60.
                 </p>
               </div>
 

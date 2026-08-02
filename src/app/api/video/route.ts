@@ -26,6 +26,7 @@ type Body = {
   height?: number;
   maxSeconds?: number;
   seed?: number;
+  fps?: number; // 20 or 30 — output is always fps×2 after interpolation
 };
 
 function badUrl(u: unknown): boolean {
@@ -68,6 +69,13 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       );
     }
+    // Generation fps — the worker samples the driving video at this rate and
+    // VFI always doubles it for output. 20→40 is the original workflow's
+    // tuning (~33% less diffusion work than 30→60).
+    const fps = Number(body.fps ?? 30);
+    if (fps !== 20 && fps !== 30) {
+      return NextResponse.json({ error: "fps must be 20 or 30" }, { status: 400 });
+    }
     const rawSeed = Number(body.seed);
     const seed =
       Number.isFinite(rawSeed) && rawSeed >= 0
@@ -88,7 +96,7 @@ export async function POST(req: NextRequest) {
       ref_image: body.imageUrl,
       width,
       height,
-      fps: 30,
+      fps,
       max_duration_seconds: maxSeconds,
       seed,
     };
@@ -101,7 +109,7 @@ export async function POST(req: NextRequest) {
       height,
       maxSeconds,
       seed,
-      fps: 30,
+      fps,
     };
 
     const outcome = await persistAndSubmit(admin, user.id, {
