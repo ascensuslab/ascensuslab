@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Tokens — light + dark</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--rs-surface);color:var(--rs-text);font-family:var(--rs-font);font-size:13px;padding:24px 28px}
+h1{font-size:16px;font-weight:600;margin:0 0 3px}
+.sub{font-size:13px;color:var(--rs-text-dim);margin:0 0 20px;max-width:900px;line-height:1.5}
+.sub b{color:var(--rs-text)}
+table{width:100%;border-collapse:collapse;font-size:11.5px}
+th{text-align:left;font-family:var(--rs-font-mono);font-size:8.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint);font-weight:400;padding:7px 10px;border-bottom:1px solid var(--rs-line)}
+td{padding:6px 10px;border-bottom:1px solid var(--rs-line-soft);vertical-align:middle}
+td.n{font-family:var(--rs-font-mono);font-size:11px;color:var(--rs-text)}
+td.u{color:var(--rs-text-dim);font-size:11.5px}
+.sw{display:flex;align-items:center;gap:8px;font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-dim)}
+.sw i{width:26px;height:18px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(128,128,128,.35);flex:none;display:block}
+.dk{background:#0d0d0f;border-radius:6px;padding:2px 6px}
+h2{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint);margin:22px 0 8px}
+.note{font-size:11.5px;color:var(--rs-text-faint);margin-top:14px;line-height:1.55;max-width:900px}
+code{font-family:var(--rs-font-mono);font-size:11px;color:var(--rs-text)}
+</style></head><body>
+<h1>Design tokens — one set, two themes</h1>
+<p class="sub">Identity values never flip. Everything else is a semantic token overridden wholesale under <code>[data-theme="dark"]</code>. <b>Components consume semantic tokens only</b> — never a raw hex, and never <code>--rs-ink</code> for text (it's the brand black, not the text colour; in dark, text is near-white while the brand black stays black).</p>
+<h2>Surfaces &amp; lines</h2>
+<table><thead><tr><th>token</th><th>light</th><th>dark</th><th>use</th></tr></thead><tbody>
+<tr><td class="n">--rs-surface</td><td><span class="sw"><i style="background:#ffffff"></i>#ffffff</span></td><td><span class="sw dk"><i style="background:#0d0d0f"></i>#0d0d0f</span></td><td class="u">page, panels, sticky table head</td></tr>
+<tr><td class="n">--rs-surface-sunk</td><td><span class="sw"><i style="background:#f7f7f8"></i>#f7f7f8</span></td><td><span class="sw dk"><i style="background:#16161a"></i>#16161a</span></td><td class="u">pinboard tray, row hover, empty tile state</td></tr>
+<tr><td class="n">--rs-field</td><td><span class="sw"><i style="background:#fcfcfd"></i>#fcfcfd</span></td><td><span class="sw dk"><i style="background:#121215"></i>#121215</span></td><td class="u">input / select / textarea fill</td></tr>
+<tr><td class="n">--rs-line</td><td><span class="sw"><i style="background:#e4e4e7"></i>#e4e4e7</span></td><td><span class="sw dk"><i style="background:#292930"></i>#292930</span></td><td class="u">structural borders, field borders</td></tr>
+<tr><td class="n">--rs-line-soft</td><td><span class="sw"><i style="background:#f0f0f2"></i>#f0f0f2</span></td><td><span class="sw dk"><i style="background:#1e1e23"></i>#1e1e23</span></td><td class="u">table row dividers, group rules</td></tr>
+<tr><td class="n">--rs-media-empty</td><td><span class="sw"><i style="background:#ececee"></i>#ececee</span></td><td><span class="sw dk"><i style="background:#1a1a1e"></i>#1a1a1e</span></td><td class="u">tile / thumb box before the image lands</td></tr>
+</tbody></table>
+<h2>Text</h2>
+<table><thead><tr><th>token</th><th>light</th><th>dark</th><th>use</th></tr></thead><tbody>
+<tr><td class="n">--rs-text</td><td><span class="sw"><i style="background:#0f0f11"></i>#0f0f11</span></td><td><span class="sw dk"><i style="background:#f2f2f5"></i>#f2f2f5</span></td><td class="u">primary text, key table cells</td></tr>
+<tr><td class="n">--rs-text-dim</td><td><span class="sw"><i style="background:#5c5c63"></i>#5c5c63</span></td><td><span class="sw dk"><i style="background:#9b9ba4"></i>#9b9ba4</span></td><td class="u">secondary text, field labels, table body</td></tr>
+<tr><td class="n">--rs-text-faint</td><td><span class="sw"><i style="background:#95959d"></i>#95959d</span></td><td><span class="sw dk"><i style="background:#6b6b74"></i>#6b6b74</span></td><td class="u">section headers, meta, column labels</td></tr>
+</tbody></table>
+<h2>Interaction</h2>
+<table><thead><tr><th>token</th><th>light</th><th>dark</th><th>use</th></tr></thead><tbody>
+<tr><td class="n">--rs-solid</td><td><span class="sw"><i style="background:#0f0f11"></i>#0f0f11</span></td><td><span class="sw dk"><i style="background:#f2f2f5"></i>#f2f2f5</span></td><td class="u">primary button, active chip / rail / segment fill</td></tr>
+<tr><td class="n">--rs-on-solid</td><td><span class="sw"><i style="background:#ffffff"></i>#ffffff</span></td><td><span class="sw dk"><i style="background:#0d0d0f"></i>#0d0d0f</span></td><td class="u">text on --rs-solid</td></tr>
+<tr><td class="n">--rs-select</td><td><span class="sw"><i style="background:#0f0f11"></i>#0f0f11</span></td><td><span class="sw dk"><i style="background:#f2f2f5"></i>#f2f2f5</span></td><td class="u">selected tile outline, selected row marker, active tab, progress fill</td></tr>
+<tr><td class="n">--rs-focus</td><td><span class="sw"><i style="background:#eaeaec"></i>#eaeaec</span></td><td><span class="sw dk"><i style="background:#2e2e36"></i>#2e2e36</span></td><td class="u">3px focus ring outside a --rs-text border</td></tr>
+<tr><td class="n">--rs-track</td><td><span class="sw"><i style="background:#e2e2e6"></i>#e2e2e6</span></td><td><span class="sw dk"><i style="background:#2a2a30"></i>#2a2a30</span></td><td class="u">progress + slider track</td></tr>
+<tr><td class="n">--rs-scrim</td><td><span class="sw"><i style="background:#08080a"></i>rgba(8,8,10,.8)</span></td><td><span class="sw dk"><i style="background:#000"></i>rgba(0,0,0,.86)</span></td><td class="u">tile hover gradient start (transparent at 66%)</td></tr>
+<tr><td class="n">--rs-chip-glass</td><td><span class="sw"><i style="background:#ffffff2e"></i>rgba(255,255,255,.18)</span></td><td><span class="sw dk"><i style="background:#ffffff24"></i>rgba(255,255,255,.14)</span></td><td class="u">action chips over media (always over a scrim)</td></tr>
+</tbody></table>
+<h2>State — the only colour in the system</h2>
+<table><thead><tr><th>token</th><th>light</th><th>dark</th><th>use</th></tr></thead><tbody>
+<tr><td class="n">--rs-ok</td><td><span class="sw"><i style="background:#15733f"></i>#15733f</span></td><td><span class="sw dk"><i style="background:#4ec27f"></i>#4ec27f</span></td><td class="u">done status, validated hint</td></tr>
+<tr><td class="n">--rs-ok-bg</td><td><span class="sw"><i style="background:#eef7f1"></i>#eef7f1</span></td><td><span class="sw dk"><i style="background:#12281c"></i>#12281c</span></td><td class="u">"on" tag background</td></tr>
+<tr><td class="n">--rs-err</td><td><span class="sw"><i style="background:#bb2f26"></i>#bb2f26</span></td><td><span class="sw dk"><i style="background:#ff6f5e"></i>#ff6f5e</span></td><td class="u">failed status, destructive button, banner text</td></tr>
+<tr><td class="n">--rs-on-err</td><td><span class="sw"><i style="background:#ffffff"></i>#ffffff</span></td><td><span class="sw dk"><i style="background:#0d0d0f"></i>#0d0d0f</span></td><td class="u">text on --rs-err — <b>must</b> be used on destructive buttons; white fails AA on the dark fill</td></tr>
+<tr><td class="n">--rs-err-hover</td><td><span class="sw"><i style="background:#a5261e"></i>#a5261e</span></td><td><span class="sw dk"><i style="background:#f2523e"></i>#f2523e</span></td><td class="u">destructive hover — darkens in both themes (never brighten)</td></tr>
+<tr><td class="n">--rs-err-bg</td><td><span class="sw"><i style="background:#fdf3f2"></i>#fdf3f2</span></td><td><span class="sw dk"><i style="background:#241413"></i>#241413</span></td><td class="u">failed tile, short-balance cost box, banner</td></tr>
+<tr><td class="n">--rs-err-line</td><td><span class="sw"><i style="background:#f3dcd9"></i>#f3dcd9</span></td><td><span class="sw dk"><i style="background:#3d1f1c"></i>#3d1f1c</span></td><td class="u">border of the above</td></tr>
+</tbody></table>
+<p class="note"><b>Rules that keep the direction intact:</b> no hue may be added to this set — green and red mean job state and nothing else, and the primary button is never coloured. Every number, id, seed, dimension and status renders in <code>--rs-font-mono</code> with <code>font-variant-numeric: tabular-nums</code>; that mono/sans split carries as much of the look as the palette does. Shadows are near-absent by design — <code>inset 0 0 0 1px</code> rings and outlines do the structural work; the only real shadows in the system are on overlays (toast, dialog, popover).</p>
+</body></html>

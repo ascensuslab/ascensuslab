@@ -9,7 +9,7 @@
 // while following, filled when overridden), then the avatar with a minimal
 // account popover (credits · buy · sign out).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
@@ -19,7 +19,7 @@ export type RailDest = "studio" | "bulk" | "batch" | "describe" | "history";
 
 const ITEMS: { dest: RailDest; label: string; title: string; href: string | null }[] = [
   { dest: "studio", label: "ST", title: "Studio", href: "/next" },
-  { dest: "bulk", label: "BK", title: "Bulk", href: "/bulk" },
+  { dest: "bulk", label: "BK", title: "Bulk", href: "/next/bulk" },
   { dest: "batch", label: "BT", title: "Batch monitor — open a batch from Bulk", href: null },
   { dest: "describe", label: "DS", title: "Describe", href: "/describe" },
   { dest: "history", label: "HS", title: "History", href: "/history" },
@@ -37,6 +37,29 @@ export default function RailShell({ active }: { active: RailDest }) {
   const { credits, displayName, email } = useCredits();
   const theme = useTheme();
   const [popOpen, setPopOpen] = useState(false);
+  // BT destination: the last batch this browser opened, else the newest one.
+  const [batchHref, setBatchHref] = useState<string | null>(null);
+  useEffect(() => {
+    let on = true;
+    (async () => {
+      try {
+        const last = localStorage.getItem("rs.lastBatchId");
+        if (last) {
+          if (on) setBatchHref(`/next/bulk/${last}`);
+          return;
+        }
+      } catch {}
+      const { data } = await createClient()
+        .from("bulk_batches")
+        .select("id")
+        .order("created_at", { ascending: false })
+        .limit(1);
+      if (on && data?.[0]) setBatchHref(`/next/bulk/${data[0].id}`);
+    })();
+    return () => {
+      on = false;
+    };
+  }, []);
 
   async function signOut() {
     await createClient().auth.signOut();
@@ -46,21 +69,30 @@ export default function RailShell({ active }: { active: RailDest }) {
 
   return (
     <nav className="rs-rail">
-      <div className="rs-mark">RS</div>
-      {ITEMS.map((it) => (
-        <button
-          key={it.dest}
-          type="button"
-          className={`rs-rail-item ${active === it.dest ? "on" : ""}`}
-          title={it.title}
-          disabled={it.href === null}
-          onClick={() => {
-            if (it.href && active !== it.dest) router.push(it.href);
-          }}
-        >
-          {it.label}
-        </button>
-      ))}
+      <div className="rs-mark">
+        <i />
+        <i />
+        <i />
+        <i />
+        RS
+      </div>
+      {ITEMS.map((it) => {
+        const href = it.dest === "batch" ? batchHref : it.href;
+        return (
+          <button
+            key={it.dest}
+            type="button"
+            className={`rs-rail-item ${active === it.dest ? "on" : ""}`}
+            title={it.dest === "batch" && href ? "Batch monitor — latest batch" : it.title}
+            disabled={href === null}
+            onClick={() => {
+              if (href && active !== it.dest) router.push(href);
+            }}
+          >
+            {it.label}
+          </button>
+        );
+      })}
       <div className="rs-rail-spacer" />
       <button
         type="button"

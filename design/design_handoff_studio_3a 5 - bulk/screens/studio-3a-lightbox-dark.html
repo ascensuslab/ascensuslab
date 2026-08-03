@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><title>Media lightbox — dark</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:#08080a;color:var(--rs-text);font-family:var(--rs-font);font-size:13px;-webkit-font-smoothing:antialiased;display:grid;grid-template-columns:1fr 320px;grid-template-rows:minmax(0,1fr)}
+.mono{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums}
+a{color:var(--rs-text);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--rs-link-underline)}
+.stage{position:relative;display:flex;flex-direction:column;min-width:0;background:#08080a}
+.lbar{flex:none;height:48px;display:flex;align-items:center;gap:12px;padding:0 14px;color:#f2f2f5}
+.lbar .id{font-family:var(--rs-font-mono);font-size:12.5px}
+.kind{font-family:var(--rs-font-mono);font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#08080a;background:#f2f2f5;border-radius:2px;padding:2px 5px}
+.lbar .sp{flex:1}
+.count{font-family:var(--rs-font-mono);font-size:11px;color:rgba(242,242,245,.6)}
+.gl{font-family:var(--rs-font-mono);font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:#f2f2f5;background:rgba(255,255,255,.14);border-radius:3px;padding:5px 8px;cursor:pointer}
+.gl:hover{background:rgba(255,255,255,.26)}
+.view{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:6px 56px 10px}
+.media{position:relative;height:100%;max-width:100%;aspect-ratio:3/4;flex:0 0 auto;box-shadow:0 30px 80px -30px #000}
+.media image-slot,.th image-slot{aspect-ratio:auto;width:100%;height:100%;display:block}
+.nav{position:absolute;top:0;bottom:0;width:56px;display:grid;place-items:center;cursor:pointer;color:rgba(242,242,245,.45);font-size:20px}
+.nav:hover{color:#f2f2f5;background:linear-gradient(90deg,rgba(255,255,255,.05),transparent)}
+.nav.r{right:0;background:linear-gradient(270deg,rgba(255,255,255,.03),transparent)}
+.nav.l{left:0}
+.strip{flex:none;height:82px;display:flex;align-items:center;gap:5px;padding:0 14px 10px;overflow:hidden}
+.th{position:relative;width:50px;height:66px;flex:none;border-radius:2px;overflow:hidden;background:#15151a}
+.th.on{outline:2px solid #f2f2f5;outline-offset:-2px}
+.th .ph,.media .ph{position:absolute;inset:0;background:#15151a;display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:8px;color:#5b5b64}
+.media .ph{font-size:11px;background:#101014}
+.th .st{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:8px;color:#8a8a94;background:#131317}
+.th .st.f{color:var(--rs-err);background:#1c1211}
+/* right rail — theme tokens, flips with data-theme */
+aside{background:var(--rs-surface);border-left:1px solid var(--rs-line);display:flex;flex-direction:column;min-height:0}
+.ah{flex:none;display:flex;align-items:center;gap:9px;height:48px;padding:0 14px;border-bottom:1px solid var(--rs-line)}
+.ah h2{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint);margin:0}
+.ah .pill{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-family:var(--rs-font-mono);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--rs-ok)}
+.ah .pill i{width:5px;height:5px;border-radius:99px;background:currentColor;display:block}
+.abody{flex:1;min-height:0;overflow:auto}
+table{width:100%;border-collapse:collapse;font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10.5px}
+td{padding:5px 14px;border-bottom:1px solid var(--rs-line-soft)}
+td:first-child{color:var(--rs-text-faint)}
+td:last-child{color:var(--rs-text);text-align:right}
+.pgrp{padding:11px 14px;border-bottom:1px solid var(--rs-line)}
+.pgrp h3{font-size:9.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint);margin:0 0 7px}
+.prompt{font-size:12.5px;line-height:1.45;color:var(--rs-text)}
+.prompt b{font-family:var(--rs-font-mono);font-size:11px;font-weight:400;color:var(--rs-text-dim)}
+.loras{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.loras span{font-family:var(--rs-font-mono);font-size:9px;color:var(--rs-text-dim);background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:3px;padding:1px 5px}
+.vid{display:flex;align-items:center;gap:9px;padding:9px 14px;border-bottom:1px solid var(--rs-line);font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint)}
+.vid .track{flex:1;height:3px;background:var(--rs-track);position:relative}
+.vid .track i{position:absolute;left:0;top:0;bottom:0;width:38%;background:var(--rs-select)}
+.afoot{flex:none;border-top:1px solid var(--rs-line);padding:11px 14px;display:flex;flex-direction:column;gap:9px}
+.arow{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.btn{background:var(--rs-surface);border:1px solid var(--rs-line);border-radius:var(--rs-radius);color:var(--rs-text);font-family:inherit;font-size:12px;padding:7px 9px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.btn:hover{background:var(--rs-surface-sunk);border-color:var(--rs-text-faint)}
+.btn .k{font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-faint)}
+.btn.danger{color:var(--rs-err);border-color:var(--rs-err-line);background:var(--rs-err-bg)}
+.btn.primary{background:var(--rs-solid);color:var(--rs-on-solid);border-color:var(--rs-solid);font-weight:600;font-size:12.5px}
+.btn.primary .k{color:var(--rs-on-solid);opacity:.6}
+.keys{display:flex;flex-wrap:wrap;gap:4px 10px;font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-faint);padding-top:3px;border-top:1px solid var(--rs-line-soft)}
+.keys span b{color:var(--rs-text-dim);font-weight:400}
+</style></head><body>
+<div class="stage">
+<div class="lbar">
+<span class="id">0412</span><span class="kind">image</span>
+<span class="sp"></span>
+<span class="count">4 / 14 · filter: all</span>
+<span class="gl">Download</span><span class="gl">Close · esc</span>
+</div>
+<div class="view">
+<div class="media"><image-slot id="lbd-hero" shape="rect" placeholder="drop the opened render"></image-slot></div>
+<span class="nav l">←</span><span class="nav r">→</span>
+</div>
+<div class="strip">
+<span class="th"><span class="st">00:08</span></span>
+<span class="th"><span class="st">queued</span></span>
+<span class="th"><span class="st f">failed</span></span>
+<span class="th on"><span class="ph">img</span></span>
+<span class="th"><span class="ph">img</span></span>
+<span class="th"><span class="ph">img</span></span>
+<span class="th"><span class="ph">img</span></span>
+<span class="th"><span class="ph">img</span></span>
+<span class="th"><span class="ph">img</span></span>
+<span class="th"><span class="ph">img</span></span>
+<span class="th"><span class="ph">img</span></span>
+<span class="th"><span class="ph">img</span></span>
+</div>
+</div>
+<aside>
+<div class="ah"><h2>Result</h2><span class="pill"><i></i>done</span></div>
+<div class="abody">
+<div class="pgrp"><h3>Prompt</h3><div class="prompt"><b>ar1a</b> at a rooftop bar, golden hour, 85mm, shallow depth of field</div><div class="loras"><span>aria-v2 0.85</span><span>turbo 0.65</span><span>detailer 0.40</span></div></div>
+<div class="vid"><span>video</span><span class="track"><i></i></span><span>0:02 / 0:05</span></div>
+<table><tbody>
+<tr><td>dimensions</td><td>1288 × 1712</td></tr>
+<tr><td>model</td><td>turbo</td></tr>
+<tr><td>sampler / sched</td><td>dpmpp_2m · karras</td></tr>
+<tr><td>steps / cfg</td><td>28 · 3.5</td></tr>
+<tr><td>denoise</td><td>0.55</td></tr>
+<tr><td>seed</td><td>774193028</td></tr>
+<tr><td>detailer</td><td>on · 0.40 · 20</td></tr>
+<tr><td>elapsed / cost</td><td>9.4s · 4 cr</td></tr>
+<tr><td>created</td><td>2026-08-03 14:22</td></tr>
+</tbody></table>
+</div>
+<div class="afoot">
+<button class="btn primary">Reuse exact inputs<span class="k">R</span></button>
+<div class="arow"><button class="btn">Pin<span class="k">P</span></button><button class="btn">Download<span class="k">D</span></button></div>
+<button class="btn danger">Delete<span class="k">⌫</span></button>
+<div class="keys"><span><b>← →</b> prev / next</span><span><b>esc</b> close</span><span><b>space</b> play video</span><span><b>P R D ⌫</b> actions</span><span><b>⇧←</b> first</span></div>
+</div>
+</aside>
+<script src="../image-slot.js"></script>
+</body></html>

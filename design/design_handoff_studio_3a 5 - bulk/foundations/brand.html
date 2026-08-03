@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Brand — mark & wordmark</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--rs-surface);color:var(--rs-text);font-family:var(--rs-font);font-size:13px;padding:26px 30px 34px}
+h1{font-size:17px;font-weight:600;letter-spacing:-.01em;margin:0 0 4px}
+.sub{font-size:13.5px;color:var(--rs-text-dim);margin:0 0 24px;max-width:1000px;line-height:1.5}
+.sub b{color:var(--rs-text)}
+h2{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint);margin:0 0 12px}
+.sec{margin-bottom:26px}
+.cap{font-family:var(--rs-font-mono);font-size:9px;letter-spacing:.11em;text-transform:uppercase;color:var(--rs-text-faint)}
+.row{display:flex;align-items:flex-end;gap:34px;flex-wrap:wrap}
+.cell{display:flex;flex-direction:column;align-items:center;gap:9px}
+.panel{border:1px solid var(--rs-line);border-radius:8px;padding:20px 24px;background:var(--rs-surface)}
+.panel.dark{background:#0d0d0f;border-color:#292930;color:#f2f2f5}
+.panel.dark .cap{color:#6b6b74}
+/* mark */
+.mk{position:relative;display:grid;place-items:center;flex:none;color:currentColor}
+.mk i{position:absolute;width:27%;height:27%;border-style:solid;border-color:currentColor}
+.mk i:nth-child(1){left:0;top:0;border-width:var(--w) 0 0 var(--w)}
+.mk i:nth-child(2){right:0;top:0;border-width:var(--w) var(--w) 0 0}
+.mk i:nth-child(3){left:0;bottom:0;border-width:0 0 var(--w) var(--w)}
+.mk i:nth-child(4){right:0;bottom:0;border-width:0 var(--w) var(--w) 0}
+.mk span{font-family:var(--rs-font-mono);font-weight:500;letter-spacing:-.02em}
+.s112{--w:3px;width:112px;height:112px}.s112 span{font-size:28px}
+.s48{--w:2px;width:48px;height:48px}.s48 span{font-size:13px}
+.s32{--w:2px;width:32px;height:32px}.s32 span{font-size:9px}
+.s26{--w:1.5px;width:26px;height:26px}.s26 span{font-size:7.5px}
+.s16{--w:1px;width:16px;height:16px}.s16 span{display:none}
+/* wordmark */
+.wm{font-family:var(--rs-font-mono);font-weight:500;letter-spacing:-.05em}
+.lock{display:flex;align-items:center;gap:14px}
+/* clear space */
+.cs{position:relative;padding:26px;background:repeating-linear-gradient(45deg,var(--rs-surface-sunk) 0 5px,transparent 5px 10px);border:1px dashed var(--rs-line);border-radius:6px}
+.cs .inner{background:var(--rs-surface);padding:0}
+/* misuse */
+.miss{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;max-width:820px}
+.miss .m{border:1px solid var(--rs-line);border-radius:7px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:11px}
+.miss .x{font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-err);text-align:center;line-height:1.4}
+.bad-fill{background:var(--rs-text);color:var(--rs-surface);border-radius:6px}
+.bad-hue{color:#4a49d8}
+/* files */
+table{width:100%;border-collapse:collapse;font-size:11.5px;max-width:1000px}
+th{text-align:left;font-family:var(--rs-font-mono);font-size:8.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint);font-weight:400;padding:7px 10px;border-bottom:1px solid var(--rs-line)}
+td{padding:7px 10px;border-bottom:1px solid var(--rs-line-soft);color:var(--rs-text-dim);vertical-align:top}
+td.n{font-family:var(--rs-font-mono);font-size:11px;color:var(--rs-text);white-space:nowrap}
+code{font-family:var(--rs-font-mono);font-size:11px;color:var(--rs-text)}
+.note{font-size:12.5px;line-height:1.6;color:var(--rs-text-dim);max-width:1000px;margin-top:14px;padding-top:14px;border-top:1px solid var(--rs-line)}
+.note b{color:var(--rs-text)}
+</style></head><body>
+<h1>Realstagram — brand mark</h1>
+<p class="sub">Four corner registration ticks forming an implied frame — crop marks from a contact sheet, and the same shape the selection outline draws around a chosen tile. Paired with the wordmark in <b>JetBrains Mono 500 lowercase</b>. No hue, no container, no illustration: the mark inherits <code>currentColor</code>, so it works on any surface and flips with the theme for free.</p>
+
+<div class="sec"><h2>Mark — every size it ships at</h2>
+<div class="row">
+<div class="cell"><span class="mk s112"><i></i><i></i><i></i><i></i><span>RS</span></span><span class="cap">112 · marketing</span></div>
+<div class="cell"><span class="mk s48"><i></i><i></i><i></i><i></i><span>RS</span></span><span class="cap">48 · app icon</span></div>
+<div class="cell"><span class="mk s32"><i></i><i></i><i></i><i></i><span>RS</span></span><span class="cap">32 · favicon</span></div>
+<div class="cell"><span class="mk s26"><i></i><i></i><i></i><i></i><span>RS</span></span><span class="cap">26 · nav rail</span></div>
+<div class="cell"><span class="mk s16"><i></i><i></i><i></i><i></i><span>RS</span></span><span class="cap">16 · letters drop</span></div>
+<div class="cell"><span class="panel dark" style="padding:14px"><span class="mk s26"><i></i><i></i><i></i><i></i><span>RS</span></span></span><span class="cap">26 · dark rail</span></div>
+</div>
+<p class="note"><b>Below 20px the letters come out.</b> The frame alone is the mark at favicon and smaller — that's <code>mark.svg</code>. Ticks are 27% of the box on each edge; border weight steps 3 / 2 / 1.5 / 1px as the box shrinks rather than scaling linearly, so the frame stays crisp on a pixel grid.</p>
+</div>
+
+<div class="sec"><h2>Lockup &amp; wordmark</h2>
+<div class="row" style="align-items:center;gap:56px">
+<div class="cell" style="align-items:flex-start"><span class="lock"><span class="mk s48"><i></i><i></i><i></i><i></i><span>RS</span></span><span class="wm" style="font-size:36px">realstagram</span></span><span class="cap">primary lockup · gap = ¼ mark width</span></div>
+<div class="cell" style="align-items:flex-start"><span class="wm" style="font-size:22px">realstagram</span><span class="cap">wordmark alone · 22px</span></div>
+<div class="cell" style="align-items:flex-start"><span class="panel dark"><span class="lock"><span class="mk s32"><i></i><i></i><i></i><i></i><span>RS</span></span><span class="wm" style="font-size:24px">realstagram</span></span></span><span class="cap">on dark</span></div>
+</div>
+</div>
+
+<div class="sec"><h2>Clear space</h2>
+<div class="row">
+<div class="cell"><span class="cs"><span class="inner" style="display:block"><span class="lock"><span class="mk s48"><i></i><i></i><i></i><i></i><span>RS</span></span><span class="wm" style="font-size:36px">realstagram</span></span></span></span><span class="cap">clear space on all sides = the mark's tick length</span></div>
+</div>
+</div>
+
+<div class="sec"><h2>Don't</h2>
+<div class="miss">
+<div class="m"><span class="mk s48 bad-fill"><i></i><i></i><i></i><i></i><span>RS</span></span><span class="x">no filled container —<br>the frame is the mark</span></div>
+<div class="m"><span class="mk s48 bad-hue"><i></i><i></i><i></i><i></i><span>RS</span></span><span class="x">no colour —<br>ink or currentColor only</span></div>
+<div class="m"><span class="mk s48" style="transform:rotate(12deg)"><i></i><i></i><i></i><i></i><span>RS</span></span><span class="x">never rotate<br>or skew</span></div>
+<div class="m"><span class="lock" style="gap:2px"><span class="mk s32"><i></i><i></i><i></i><i></i><span>RS</span></span><span class="wm" style="font-size:20px">realstagram</span></span><span class="x">don't crowd the<br>lockup gap</span></div>
+</div>
+</div>
+
+<div class="sec"><h2>Files</h2>
+<table><thead><tr><th>file</th><th>use</th><th>notes</th></tr></thead><tbody>
+<tr><td class="n">assets/mark.svg</td><td>favicon, app icon, anywhere ≤20px, anywhere the font isn't guaranteed</td><td>Frame only, no letters. Font-independent — the safest asset in the set.</td></tr>
+<tr><td class="n">assets/mark-rs.svg</td><td>The mark with RS, ≥24px</td><td>Uses <code>&lt;text&gt;</code>, so JetBrains Mono must be loaded. Fine in-app, risky in email.</td></tr>
+<tr><td class="n">assets/logo.svg</td><td>Full horizontal lockup</td><td>Same font caveat. viewBox <code>0 0 170 32</code>.</td></tr>
+<tr><td class="n">.rs-mark</td><td>The in-app mark (nav rail)</td><td>In <code>components/sheet.css</code>. Four <code>&lt;i&gt;</code> corners + a text node; inherits <code>currentColor</code> so dark mode needs no override.</td></tr>
+</tbody></table>
+<p class="note"><b>Prefer the CSS mark over the SVG inside the app.</b> It inherits colour, so it themes for free and needs no second asset for dark. Reach for the SVGs at the edges of the product — favicon, OG image, email, anywhere outside the React tree.</p>
+</div>
+</body></html>

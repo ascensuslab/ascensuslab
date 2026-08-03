@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Feedback & overlays — light + dark</title>
+<link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="sheet.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:grid;grid-template-columns:1fr 1fr;min-height:100vh;font-family:var(--rs-font)}
+.pane{background:var(--rs-surface);color:var(--rs-text);padding:22px 26px 30px;min-width:0}
+.pane>h1{font-family:var(--rs-font-mono);font-size:var(--rs-t-cap);letter-spacing:var(--rs-tracking-cap);text-transform:uppercase;color:var(--rs-text-faint);margin:0 0 18px;font-weight:400}
+.grp{margin-bottom:20px;min-width:0}
+.cap{font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);letter-spacing:.1em;text-transform:uppercase;color:var(--rs-text-faint);margin-bottom:8px;display:block}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.ph{background:var(--rs-media-empty);border-radius:var(--rs-radius-sm);display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:7px;color:var(--rs-text-faint)}
+</style></head>
+<body>
+<template id="t">
+<div class="grp"><span class="cap">.rs-toast · error and success · auto-dismiss 6s, error persists</span>
+<div class="row">
+<div class="rs-toast"><div><div class="t">Generation failed</div><div class="d">Safety filter rejected 1 of 4 · 4 cr refunded</div></div><span class="x">✕</span></div>
+<div class="rs-toast ok"><div><div class="t">Template saved</div><div class="d">aria · v2 — 9 params captured</div></div><span class="x">✕</span></div>
+</div></div>
+<div class="grp"><span class="cap">.rs-dialog · destructive confirm — the only dialog that uses .rs-btn-danger</span>
+<div class="rs-dialog"><h3>Delete 6 results?</h3><p>They're removed from this session and from history. Pinned copies stay. This can't be undone.</p><div class="row" style="justify-content:flex-end;margin-top:14px;gap:7px"><button class="rs-btn rs-btn-ghost rs-btn-sm">Cancel</button><button class="rs-btn rs-btn-danger rs-btn-sm">Delete 6</button></div></div></div>
+<div class="grp"><span class="cap">.rs-popover · template picker, opened by the top-bar chip</span>
+<div class="rs-popover">
+<div class="ph2 rs-mono" style="display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--rs-line-soft);font-size:var(--rs-t-tag);letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint)">character templates<span style="margin-left:auto">4</span></div>
+<div class="pi on"><span class="ph" style="width:24px;height:32px">img</span><span class="nm">aria · v2<div class="mt">ar1a · aria-v2 0.85 · detailer on</div></span><span class="mt">✓</span></div>
+<div class="pi"><span class="ph" style="width:24px;height:32px">img</span><span class="nm">aria · v1<div class="mt">ar1a · aria-v1 0.80</div></span></div>
+<div class="pi"><span class="ph" style="width:24px;height:32px">img</span><span class="nm">mila · v3<div class="mt">m1la · mila-v3 0.90 · raw</div></span></div>
+<div class="pi"><span class="ph" style="width:24px;height:32px">img</span><span class="nm">kai · v1<div class="mt">k4i · kai-v1 0.75</div></span></div>
+<div class="pf" style="display:flex;gap:7px;padding:10px 12px"><button class="rs-btn rs-btn-ghost rs-btn-sm">Quick-fill</button><button class="rs-btn rs-btn-ghost rs-btn-sm">Load full recipe</button><button class="rs-btn rs-btn-sm">Save current</button></div>
+</div>
+<div class="rs-hint" style="max-width:300px">Quick-fill sets LoRA, strength, trigger and features only. Load full recipe also restores sampler, scheduler, steps, cfg, denoise and the detailer block.</div></div>
+<div class="grp"><span class="cap">.rs-empty · fresh session, empty pinboard, no templates</span>
+<div class="row">
+<div class="rs-empty" style="width:230px"><div class="t">Nothing generated yet</div><div class="d">write a prompt · ⌘⏎</div></div>
+<div class="rs-empty" style="width:230px"><div class="t">Pinboard is empty</div><div class="d">drag results here to keep them</div></div>
+<div class="rs-empty" style="width:230px"><div class="t">No character templates</div><div class="d">set params, then save current</div></div>
+</div></div>
+<div class="grp"><span class="cap">.rs-banner · setup / migration warning, page-level</span>
+<div class="rs-banner" style="max-width:470px"><span>⚠</span><span>Character LoRA <b class="rs-mono" style="font-weight:400">aria-v1</b> is missing from storage — runs using it will fail until it's re-uploaded.</span></div></div>
+<div class="grp"><span class="cap">.rs-skeleton · first paint before the results stream connects</span>
+<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:7px;max-width:620px"><div class="rs-skeleton" style="aspect-ratio:3/4"></div><div class="rs-skeleton" style="aspect-ratio:3/4"></div><div class="rs-skeleton" style="aspect-ratio:3/4"></div><div class="rs-skeleton" style="aspect-ratio:3/4"></div><div class="rs-skeleton" style="aspect-ratio:3/4"></div></div>
+<div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;max-width:620px"><div class="rs-skeleton" style="height:11px;width:100%"></div><div class="rs-skeleton" style="height:11px;width:82%"></div><div class="rs-skeleton" style="height:11px;width:64%"></div></div></div>
+</template>
+<div class="pane rs" id="l"><h1>Light — default</h1></div>
+<div class="pane rs" id="d" data-theme="dark"><h1>Dark — [data-theme="dark"]</h1></div>
+<script>const t=document.getElementById('t');document.getElementById('l').appendChild(t.content.cloneNode(true));document.getElementById('d').appendChild(t.content.cloneNode(true));</script>
+</body></html>

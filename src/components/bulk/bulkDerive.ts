@@ -1,0 +1,294 @@
+// Pure derivations over batch state (no React, no IO) — shared by the Bulk
+// staging grid and the Batch monitor, and unit-testable in isolation.
+//
+// Display-state precedence is the legacy monitor's contract, moved verbatim:
+// transient client action > generation row (DB truth once submitted) > item row
+// (caption lifecycle).
+
+import type { BatchRow, GenRow, ItemRow } from "@/components/bulk/batchEngineCore";
+
+export type DisplayState =
+  | "pending"
+  | "captioned"
+  | "captioning"
+  | "submitting"
+  | "queued"
+  | "generating"
+  | "done"
+  | "failed";
+
+export function itemState(
+  it: ItemRow,
+  gens: Record<string, GenRow>,
+  transient: Record<string, string>,
+): DisplayState {
+  const t = transient[it.id];
+  if (t) return t as DisplayState; // "captioning" | "submitting"
+  const gen = it.generation_id ? gens[it.generation_id] : undefined;
+  if (gen) {
+    if (gen.status === "completed") return "done";
+    if (gen.status === "failed") return "failed";
+    if (gen.status === "processing") return "generating";
+    return "queued";
+  }
+  if (it.status === "failed") return "failed";
+  if (it.error) return "failed"; // submit failed before a gen row existed
+  if (it.prompt) return "captioned";
+  return "pending";
+}
+
+const ACTIVE: DisplayState[] = ["captioning", "submitting", "queued", "generating"];
+
+export function isSettled(s: DisplayState): boolean {
+  return s === "done" || s === "failed";
+}
+
+// ── per-source grouping ──
+// Repeats expand into consecutive bulk_items rows sharing a source_url; the
+// monitor shows ONE row per source with n result slots, so a source maps to
+// its n items client-side. Order = first idx.
+
+export type SlotView = { state: DisplayState; gen?: GenRow; item: ItemRow };
+
+export type SourceGroup = {
+  sourceUrl: string;
+  items: ItemRow[];
+  slots: SlotView[];
+  state: "ready" | "running" | "done" | "failed";
+  doneCount: number;
+  failedCount: number;
+  firstIdx: number;
+  firstPrompt: string | null;
+  error: string | null;
+  /** avg seconds across the group's completed gens (undefined until one) */
+  avgSec?: number;
+  /** earliest created_at (ms) among the group's still-active gens */
+  activeSince?: number;
+};
+
+export function groupBySource(
+  items: ItemRow[],
+  gens: Record<string, GenRow>,
+  transient: Record<string, string>,
+): SourceGroup[] {
+  const bySource = new Map<string, ItemRow[]>();
+  for (const it of items) {
+    const list = bySource.get(it.source_url);
+    if (list) list.push(it);
+    else bySource.set(it.source_url, [it]);
+  }
+  const groups: SourceGroup[] = [];
+  for (const [sourceUrl, list] of bySource) {
+    const slots: SlotView[] = list.map((it) => ({
+      state: itemState(it, gens, transient),
+      gen: it.generation_id ? gens[it.generation_id] : undefined,
+      item: it,
+    }));
+    const doneCount = slots.filter((s) => s.state === "done").length;
+    const failedCount = slots.filter((s) => s.state === "failed").length;
+    const anyActive = slots.some((s) => ACTIVE.includes(s.state));
+    const state: SourceGroup["state"] = anyActive
+      ? "running"
+      : failedCount > 0
+        ? "failed"
+        : doneCount === slots.length && slots.length > 0
+          ? "done"
+          : "ready";
+    const durations = slots
+      .map((s) => genDurationSec(s.gen))
+      .filter((d): d is number => d != null);
+    const activeStarts = slots
+      .filter((s) => s.gen && s.gen.status !== "completed" && s.gen.status !== "failed")
+      .map((s) => new Date(s.gen!.created_at).getTime());
+    const failedSlot = slots.find((s) => s.state === "failed");
+    groups.push({
+      sourceUrl,
+      items: list,
+      slots,
+      state,
+      doneCount,
+      failedCount,
+      firstIdx: list[0].idx,
+      firstPrompt: list[0].prompt,
+      error: failedSlot ? (failedSlot.gen?.error ?? failedSlot.item.error) : null,
+      avgSec: durations.length
+        ? durations.reduce((a, b) => a + b, 0) / durations.length
+        : undefined,
+      activeSince: activeStarts.length ? Math.min(...activeStarts) : undefined,
+    });
+  }
+  groups.sort((a, b) => a.firstIdx - b.firstIdx);
+  return groups;
+}
+
+/** subtle in-tile activity word for a running group (Daniel: "prompting" etc.) */
+export function groupActivityLabel(g: SourceGroup): string | undefined {
+  const has = (s: DisplayState) => g.slots.some((x) => x.state === s);
+  if (has("captioning")) return "prompting";
+  if (has("submitting")) return "queueing";
+  if (has("generating")) return "rendering";
+  if (has("queued")) return "queued";
+  return undefined;
+}
+
+// ── batch-level counts (item-level, matching the monitor's four cards) ──
+
+export type Counts = { done: number; running: number; queued: number; failed: number; total: number };
+
+export function batchCounts(
+  items: ItemRow[],
+  gens: Record<string, GenRow>,
+  transient: Record<string, string>,
+): Counts {
+  const c: Counts = { done: 0, running: 0, queued: 0, failed: 0, total: items.length };
+  for (const it of items) {
+    const s = itemState(it, gens, transient);
+    if (s === "done") c.done++;
+    else if (s === "failed") c.failed++;
+    else if (s === "captioning" || s === "submitting" || s === "generating") c.running++;
+    else c.queued++; // pending | captioned | queued
+  }
+  return c;
+}
+
+/** cancelled-batch language (Addendum 05): in-flight jobs still land; the
+ *  rest was never submitted — absent work, not pending work. */
+export function cancelledBreakdown(
+  items: ItemRow[],
+  gens: Record<string, GenRow>,
+): { inFlight: number; neverSubmitted: number } {
+  let inFlight = 0;
+  let neverSubmitted = 0;
+  for (const it of items) {
+    const s = itemState(it, gens, {});
+    if (s === "queued" || s === "generating") inFlight++;
+    else if (!isSettled(s)) neverSubmitted++;
+  }
+  return { inFlight, neverSubmitted };
+}
+
+/** compact relative time for the drawer's "when" column */
+export function relTime(iso: string, now = Date.now()): string {
+  const d = now - new Date(iso).getTime();
+  if (d < 90_000) return "now";
+  if (d < 3_600_000) return `${Math.round(d / 60_000)} min ago`;
+  if (d < 86_400_000) return `${Math.round(d / 3_600_000)}h ago`;
+  if (d < 172_800_000) return "yesterday";
+  if (d < 7 * 86_400_000) return `${Math.round(d / 86_400_000)} days ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+// ── timing / ETA ──
+// Per item there is no observable progress (RunPod) — the aggregate is where
+// certainty lives. ETA = rolling average over the most recent ≤10 completed
+// gens; hidden (undefined) until 3 have completed. Always an estimate: `~`.
+
+function genDurationSec(gen?: GenRow): number | null {
+  if (!gen || gen.status !== "completed" || !gen.completed_at) return null;
+  return (new Date(gen.completed_at).getTime() - new Date(gen.created_at).getTime()) / 1000;
+}
+
+export type Timing = {
+  startedAt: number | null;
+  elapsedSec: number | null;
+  avgSec: number | null;
+  etaSec: number | null;
+};
+
+export function batchTiming(
+  batch: BatchRow | null,
+  items: ItemRow[],
+  gens: Record<string, GenRow>,
+  counts: Counts,
+  now: number,
+): Timing {
+  const startedAt = batch ? new Date(batch.created_at).getTime() : null;
+  const settled = counts.done + counts.failed;
+  const active =
+    settled < counts.total && counts.total > 0 && batch?.status !== "cancelled";
+  const elapsedSec = startedAt ? Math.max(0, (now - startedAt) / 1000) : null;
+  const done = Object.values(gens)
+    .filter((g) => g.status === "completed" && g.completed_at)
+    .sort((a, b) => new Date(b.completed_at!).getTime() - new Date(a.completed_at!).getTime())
+    .slice(0, 10);
+  const durations = done
+    .map((g) => genDurationSec(g))
+    .filter((d): d is number => d != null);
+  const avgSec = durations.length
+    ? durations.reduce((a, b) => a + b, 0) / durations.length
+    : null;
+  let etaSec: number | null = null;
+  if (active && avgSec != null && counts.done >= 3) {
+    const remaining = counts.total - settled;
+    const lanes = Math.max(1, counts.running);
+    etaSec = (remaining * avgSec) / lanes;
+  }
+  return { startedAt, elapsedSec: active ? elapsedSec : null, avgSec, etaSec };
+}
+
+// ── cost (client-side estimate; refunds are automatic on failure) ──
+// unit comes from each gen's params.creditCost where present (frozen at
+// submit), falling back to the current app-wide cost for not-yet-submitted
+// items. `spent` nets refunds out, matching the designer's ask.
+
+export type CostInfo = {
+  unit: number;
+  spent: number;
+  refunded: number;
+  projected: number;
+  balanceAfter: number | null;
+};
+
+export function batchCost(
+  items: ItemRow[],
+  gens: Record<string, GenRow>,
+  counts: Counts,
+  unitFallback: number,
+  balance: number | null,
+  cancelled = false,
+): CostInfo {
+  let charged = 0;
+  let refunded = 0;
+  let unitSeen: number | null = null;
+  for (const g of Object.values(gens)) {
+    const u = Number((g.params as { creditCost?: unknown } | null)?.creditCost);
+    const unit = Number.isFinite(u) && u > 0 ? u : unitFallback;
+    unitSeen = unitSeen ?? unit;
+    if (g.status === "failed") refunded += unit;
+    else charged += unit;
+  }
+  const unit = unitSeen ?? unitFallback;
+  // Cancelled batches never submit the remainder — the projection is just
+  // what was actually charged (refunds already netted).
+  const notSubmitted = cancelled ? 0 : counts.total - Object.keys(gens).length;
+  const projected = charged + Math.max(0, notSubmitted) * unit;
+  return {
+    unit,
+    spent: charged,
+    refunded,
+    projected,
+    balanceAfter: balance != null ? balance - Math.max(0, projected - charged) : null,
+  };
+}
+
+// ── formatting ──
+
+export function shortId(id: string | null | undefined): string {
+  return id ? id.slice(0, 4) : "····";
+}
+
+/** live elapsed, mm:ss */
+export function fmtClock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** settled duration, one decimal */
+export function fmtDur(sec: number): string {
+  return `${sec.toFixed(1)}s`;
+}
+
+export function fmtEta(sec: number): string {
+  if (sec < 90) return `~${Math.max(5, Math.round(sec / 5) * 5)} s left`;
+  return `~${Math.round(sec / 60)} min left`;
+}

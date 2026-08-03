@@ -1,0 +1,46 @@
+<!-- @dsCard group="Brand" -->
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Functional inventory — what the redesign must cover</title>
+<style>
+body{font-family:system-ui,sans-serif;font-size:13px;line-height:1.5;margin:0;padding:28px;max-width:760px;background:#fff;color:#111}
+h1{font-size:16px;margin:0 0 2px}
+.dim{color:#777;margin:0 0 16px}
+h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:18px 0 6px}
+ul{margin:0 0 8px;padding-left:20px}
+li{margin-bottom:3px}
+</style></head><body>
+<h1>Functional inventory</h1>
+<p class="dim">Deliberately unstyled. Every surface and control below must exist in the new design — organize and style them however you want.</p>
+
+<h2>Surfaces</h2>
+<ul>
+<li><b>Studio</b> — the main screen: generation controls + a results area (images and videos stream in as they finish) + the pinboard sidebar. Studio ↔ Bulk switch instantly (both stay mounted).</li>
+<li><b>Bulk</b> — stage up to 500 source images, pick a character template, set size/denoise/repeats, run; per-image progress.</li>
+<li><b>Batch monitor</b> — a running batch: source vs. result grid, statuses, cancel.</li>
+<li><b>History</b> — past generations (filter, reuse-exact-inputs, delete) and past describes.</li>
+<li><b>Describe</b> — image + instruction → text description (one model, no picker).</li>
+<li><b>Pinboard sidebar</b> — on every page: drag results in, upload from PC, drag out to any dropzone, reuse, pair video+image, queue all pairs as video generations.</li>
+<li><b>Login / signup</b> — email+password, minimal.</li>
+</ul>
+
+<h2>Generation controls (studio)</h2>
+<ul>
+<li>Prompt (+ trigger-word prefix and features text from the template)</li>
+<li>Character template picker (quick-fill: LoRA, strength, trigger, features) + save/load/delete templates</li>
+<li>Mode: t2i / i2i / grid; model: turbo / raw; image size presets + custom w×h</li>
+<li>Engine params: steps, cfg, sampler, scheduler, denoise, seed (−1 = random), turbo-LoRA strength, character-LoRA strength</li>
+<li>Custom LoRA by Hugging Face URL (validated), multiple LoRAs</li>
+<li>i2i source image (upload or drag any result in) + describe-this-image helper</li>
+<li>Face detailer block: on/off, its OWN LoRA + strength + denoise + steps (can differ from the main pass)</li>
+<li>Faceswap panel: source face + target image</li>
+<li>Video (image/video → video): resolution presets 576p/704p/864p/960p (9:16), fps 20→40 or 30→60, max seconds</li>
+</ul>
+
+<h2>System / feedback</h2>
+<ul>
+<li>Credits balance (always visible), cost preflight ("this batch costs N, you have M"), buy credits</li>
+<li>Job states: queued → generating (elapsed) → done / failed (reason, refund note)</li>
+<li>Result meta per card: dimensions, sampler, seconds, model; actions: open full, drag, pin, reuse, delete</li>
+<li>Empty states, migration/setup warnings, error toasts</li>
+</ul>
+</body></html>

@@ -36,6 +36,16 @@ type CreateBody = {
   denoise?: number; // per-run §1 override; invalid/absent falls back to the calibrated default
   repeats?: number; // Phase O: each image generated N times (fresh seed each)
   items?: ItemInput[];
+  // Phase V (bulk redesign): optional per-batch overrides. Each replaces the
+  // template's value in the snapshot; absent = inherit. Validated with the
+  // same rules as template settings — downstream (caption/generate) reads only
+  // the snapshot, so no other route changes.
+  features?: string;
+  steps?: number;
+  cfg?: number;
+  sampler?: string;
+  scheduler?: string;
+  turboLoraStrength?: number;
 };
 
 // Fixed-size resolution: explicit body dims, else the §1 3:4 default.
@@ -166,6 +176,56 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Phase V: fold per-batch overrides into the effective values. Same
+    // validation as the template check above — a bad override dies here, not
+    // 20 images into the run.
+    let effSteps = tplSteps;
+    if (body.steps != null) {
+      const n = Number(body.steps);
+      if (!Number.isInteger(n) || n < 1 || n > 30) {
+        return NextResponse.json({ error: "steps override must be an integer 1–30" }, { status: 400 });
+      }
+      effSteps = n;
+    }
+    let effCfg = tplCfg;
+    if (body.cfg != null) {
+      const n = Number(body.cfg);
+      if (!Number.isFinite(n) || n < 0 || n > 30) {
+        return NextResponse.json({ error: "cfg override must be 0–30" }, { status: 400 });
+      }
+      effCfg = n;
+    }
+    let effTurbo = tplTurbo;
+    if (body.turboLoraStrength != null) {
+      const n = Number(body.turboLoraStrength);
+      if (!Number.isFinite(n) || n < 0 || n > 1.5) {
+        return NextResponse.json({ error: "turbo LoRA override must be 0–1.5" }, { status: 400 });
+      }
+      effTurbo = n;
+    }
+    let effSampler = template.sampler;
+    if (body.sampler != null) {
+      if (!KSAMPLER_SAMPLERS.includes(body.sampler)) {
+        return NextResponse.json({ error: "unknown sampler override" }, { status: 400 });
+      }
+      effSampler = body.sampler;
+    }
+    let effScheduler = template.scheduler;
+    if (body.scheduler != null) {
+      if (!KSAMPLER_SCHEDULERS.includes(body.scheduler)) {
+        return NextResponse.json({ error: "unknown scheduler override" }, { status: 400 });
+      }
+      effScheduler = body.scheduler;
+    }
+    // Features feed the Grok captioner; an empty/whitespace override inherits.
+    let effFeatures = template.features.trim();
+    if (typeof body.features === "string" && body.features.trim()) {
+      if (body.features.length > 2000) {
+        return NextResponse.json({ error: "features override too long (max 2000 chars)" }, { status: 400 });
+      }
+      effFeatures = body.features.trim();
+    }
+
     const fixed = resolveFixedDims(body);
     if ("error" in fixed) {
       return NextResponse.json({ error: fixed.error }, { status: 400 });
@@ -204,14 +264,14 @@ export async function POST(req: NextRequest) {
           templateId: template.id,
           templateName: template.name,
           trigger: template.trigger.trim(),
-          features: template.features.trim(),
+          features: effFeatures,
           hfUrl: template.hf_url,
           strength: Number(template.strength) || 1,
-          steps: tplSteps,
-          cfg: tplCfg,
-          sampler: template.sampler,
-          scheduler: template.scheduler,
-          turboLoraStrength: tplTurbo,
+          steps: effSteps,
+          cfg: effCfg,
+          sampler: effSampler,
+          scheduler: effScheduler,
+          turboLoraStrength: effTurbo,
           aspect,
           width: fixed.width,
           height: fixed.height,

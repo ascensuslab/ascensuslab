@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Data & tiles — light + dark</title>
+<link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="sheet.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:grid;grid-template-columns:1fr 1fr;min-height:100vh;font-family:var(--rs-font)}
+.pane{background:var(--rs-surface);color:var(--rs-text);padding:22px 26px 30px;min-width:0}
+.pane>h1{font-family:var(--rs-font-mono);font-size:var(--rs-t-cap);letter-spacing:var(--rs-tracking-cap);text-transform:uppercase;color:var(--rs-text-faint);margin:0 0 18px;font-weight:400}
+.grp{margin-bottom:20px;min-width:0}
+.cap{font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);letter-spacing:.1em;text-transform:uppercase;color:var(--rs-text-faint);margin-bottom:8px;display:block}
+.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.tiles{display:grid;grid-template-columns:repeat(4,157px);gap:7px}
+.tl{display:flex;flex-direction:column;gap:5px}
+.tl .n{font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);color:var(--rs-text-faint);text-align:center}
+.ph{position:absolute;inset:0;background:var(--rs-media-empty);display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);color:var(--rs-text-faint)}
+.tw{border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden}
+.scroll{max-height:210px;overflow:auto}
+a{color:var(--rs-text);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--rs-link-underline)}
+</style></head>
+<body>
+<template id="t">
+<div class="grp"><span class="cap">.rs-tile · the five states — identical 3:4 box (matches the 1288×1712 render default), so the grid never reflows</span>
+<div class="tiles">
+<div class="tl"><div class="rs-tile"><div class="ph">empty</div></div><span class="n">empty</span></div>
+<div class="tl"><div class="rs-tile"><div class="rs-tile-state"><span class="lbl">queued</span></div></div><span class="n">queued</span></div>
+<div class="tl"><div class="rs-tile"><div class="rs-tile-state"><span class="elapsed">00:08</span><span class="lbl">generating</span><span class="rs-progress"><i style="width:62%"></i></span></div></div><span class="n">generating 17/28</span></div>
+<div class="tl"><div class="rs-tile show"><div class="ph">render</div><div class="rs-tile-ov"><div class="m"><span class="meta">0412 · 1288×1712 · 9.4s</span><span class="rs-glassacts"><span>Open</span><span>Pin</span><span>Reuse</span><span>Del</span></span></div></div></div><span class="n">done · hover</span></div>
+<div class="tl"><div class="rs-tile"><div class="rs-tile-state failed"><span class="why">failed</span><span class="lbl">4 cr refunded</span></div></div><span class="n">failed</span></div>
+<div class="tl"><div class="rs-tile sel"><div class="ph">render</div></div><span class="n">done · selected</span></div>
+</div></div>
+<div class="grp"><span class="cap">.rs-status · job state, the only place colour is allowed</span>
+<div class="row"><span class="rs-status done"><i></i>done</span><span class="rs-status running"><i></i>17/28</span><span class="rs-status queued"><i></i>queued</span><span class="rs-status failed"><i></i>filter · refunded</span></div></div>
+<div class="grp"><span class="cap">.rs-sectionhead + count · .rs-drawerhead</span>
+<div class="row"><h2 class="rs-sectionhead">Session</h2><span class="rs-mono" style="font-size:var(--rs-t-meta);color:var(--rs-text-faint)">14 results · 2 running · 3 queued</span></div>
+<div class="rs-drawerhead" style="margin-top:9px;border:1px solid var(--rs-line);border-radius:var(--rs-radius)"><h3 class="rs-sectionhead">Run ledger</h3><span class="rs-mono" style="font-size:var(--rs-t-meta);color:var(--rs-text-faint)">selected 0412</span><span style="margin-left:auto;display:flex;gap:4px;align-items:center"><span class="rs-chip rs-chip-outline on">Session</span><span class="rs-chip rs-chip-outline">All history</span><span class="rs-mono" style="font-size:var(--rs-t-cap);color:var(--rs-text-faint);cursor:pointer">collapse ▾</span></span></div></div>
+<div class="grp"><span class="cap">.rs-table · sticky head, hover row, selected row bound to the selected tile</span>
+<div class="tw"><div class="scroll"><table class="rs-table">
+<thead><tr><th>id</th><th>prompt</th><th>size</th><th>sampler</th><th class="r">steps</th><th class="r">cfg</th><th class="r">seed</th><th class="r">time</th><th>status</th><th class="r">actions</th></tr></thead>
+<tbody>
+<tr class="sel"><td class="k">0412</td><td class="k">ar1a rooftop bar…</td><td>1288×1712</td><td>dpmpp_2m</td><td class="r">28</td><td class="r">3.5</td><td class="r">774193028</td><td class="r">9.4s</td><td><span class="rs-status done"><i></i>done</span></td><td class="r"><span class="rs-rowacts"><span>pin</span><span>reuse</span><span>del</span></span></td></tr>
+<tr><td class="k">0411</td><td>ar1a rooftop bar…</td><td>1288×1712</td><td>dpmpp_2m</td><td class="r">28</td><td class="r">3.5</td><td class="r">774193027</td><td class="r">8.9s</td><td><span class="rs-status done"><i></i>done</span></td><td class="r"><span class="rs-rowacts"><span>pin</span><span>reuse</span><span>del</span></span></td></tr>
+<tr><td class="k">0417</td><td>ar1a rooftop bar…</td><td>1288×1712</td><td>dpmpp_2m</td><td class="r">28</td><td class="r">3.5</td><td class="r">rnd</td><td class="r">00:08</td><td><span class="rs-status running"><i></i>17/28</span></td><td class="r"><span class="rs-rowacts"><span>cancel</span></span></td></tr>
+<tr><td class="k">0419</td><td>ar1a rooftop bar…</td><td>1288×1712</td><td>dpmpp_2m</td><td class="r">28</td><td class="r">3.5</td><td class="r">rnd</td><td class="r">—</td><td><span class="rs-status queued"><i></i>queued</span></td><td class="r"><span class="rs-rowacts"><span>cancel</span></span></td></tr>
+<tr><td class="k">0416</td><td>ar1a rooftop bar…</td><td>1288×1712</td><td>dpmpp_2m</td><td class="r">28</td><td class="r">3.5</td><td class="r">774193025</td><td class="r">2.1s</td><td><span class="rs-status failed"><i></i>filter</span></td><td class="r"><span class="rs-rowacts"><span>retry</span><span>del</span></span></td></tr>
+</tbody></table></div></div></div>
+<div class="grp"><span class="cap">.rs-thumb · pair badge only when filled · .rs-dropzone (2nd shows drag-over)</span>
+<div class="row" style="gap:6px"><span class="rs-thumb"><span class="ph" style="font-size:7px">pin</span><span class="badge">i+v</span></span><span class="rs-thumb"><span class="ph" style="font-size:7px">pin</span><span class="badge">i+v</span></span><span class="rs-thumb"><span class="ph" style="font-size:7px">pin</span></span><span class="rs-dropzone">upload</span><span class="rs-dropzone over">drop</span></div></div>
+<div class="grp"><span class="cap">.rs-cost · normal and .short (blocks submit)</span>
+<div class="row" style="align-items:stretch;gap:12px">
+<span class="rs-cost" style="width:230px"><span class="a"><span>4 × 1288×1712</span><span>16 cr</span></span><span class="b"><span>balance 1,240</span><span>→ 1,224</span></span></span>
+<span class="rs-cost short" style="width:230px"><span class="a"><span>40 × 1288×1712</span><span>160 cr</span></span><span class="b"><span>balance 120</span><span>short 40 cr</span></span></span></div></div>
+</template>
+<div class="pane rs" id="l"><h1>Light — default</h1></div>
+<div class="pane rs" id="d" data-theme="dark"><h1>Dark — [data-theme="dark"]</h1></div>
+<script>const t=document.getElementById('t');document.getElementById('l').appendChild(t.content.cloneNode(true));document.getElementById('d').appendChild(t.content.cloneNode(true));</script>
+</body></html>

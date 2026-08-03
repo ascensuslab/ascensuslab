@@ -143,13 +143,26 @@
 }
 .rs-app a{color:var(--rs-text);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--rs-link-underline)}
 .rs-app a:hover{text-decoration-color:var(--rs-text)}
+/* UA scrollbars follow the ACTIVE theme, not the legacy globals.css
+   `:root{color-scheme:dark}` (which painted black scrollbars onto the light
+   theme). Scoped to the shell so legacy pages keep their own look; thumbs use
+   the line token → they flip with the theme for free. */
+.rs-app{color-scheme:light;scrollbar-color:var(--rs-line) transparent}
+[data-theme="dark"] .rs-app{color-scheme:dark}
 .rs-main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .rs-inspector{border-left:1px solid var(--rs-line);display:flex;flex-direction:column;min-height:0}
 .rs-mono{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums}
 
 /* ── nav rail ── */
 .rs-rail{border-right:1px solid var(--rs-line);display:flex;flex-direction:column;align-items:center;padding:11px 0;gap:3px;min-height:0;position:relative}
-.rs-mark{width:26px;height:26px;border-radius:var(--rs-radius-mark);background:var(--rs-solid);color:var(--rs-on-solid);display:grid;place-items:center;font-size:var(--rs-t-label);font-weight:600;margin-bottom:13px}
+/* brand mark (Addendum 03): four corner registration ticks — an implied frame,
+   same shape as the tile selection outline. currentColor → themes for free. */
+.rs-mark{position:relative;width:26px;height:26px;display:grid;place-items:center;color:var(--rs-text);font-family:var(--rs-font-mono);font-size:7.5px;font-weight:500;letter-spacing:-.02em;margin-bottom:13px}
+.rs-mark i{position:absolute;width:27%;height:27%;border:1.5px solid currentColor}
+.rs-mark i:nth-child(1){left:0;top:0;border-right:none;border-bottom:none}
+.rs-mark i:nth-child(2){right:0;top:0;border-left:none;border-bottom:none}
+.rs-mark i:nth-child(3){left:0;bottom:0;border-right:none;border-top:none}
+.rs-mark i:nth-child(4){right:0;bottom:0;border-left:none;border-top:none}
 .rs-rail-item{width:34px;height:28px;border-radius:var(--rs-radius);display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:var(--rs-t-cap);color:var(--rs-text-faint);cursor:pointer;border:none;background:none;padding:0}
 .rs-rail-item:hover{background:var(--rs-surface-sunk);color:var(--rs-text-dim)}
 .rs-rail-item.on{background:var(--rs-solid);color:var(--rs-on-solid)}
@@ -399,7 +412,7 @@
 
 /* ═══ media lightbox (Addendum 02) ═══ */
 
-.rs-lightbox{position:fixed;inset:0;z-index:80;display:grid;grid-template-columns:1fr 320px;grid-template-rows:minmax(0,1fr)}
+.rs-lightbox{position:fixed;inset:0;z-index:80;display:grid;grid-template-columns:1fr 320px;grid-template-rows:minmax(0,1fr);color-scheme:dark}
 /* The stage is #08080a in BOTH themes — the one deliberate exception to the
    theme system (judging renders needs a constant dark surround). Do NOT
    tokenize (designer's explicit instruction). */
@@ -432,6 +445,177 @@
 .rs-lb-foot{flex:none;padding:11px 14px;border-top:1px solid var(--rs-line);display:flex;flex-direction:column;gap:7px}
 .rs-lb-foot .row{display:flex;gap:7px}
 .rs-lb-keys{font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);color:var(--rs-text-faint);text-align:center;letter-spacing:.04em}
+
+/* ═══ bulk + batch monitor (Addendum 04, tokenized; tiles 3:4 per founder —
+   the mock's 4:5 was overridden, real default renders are 1288×1712) ═══ */
+
+/* indeterminate sweep — per-item progress is unobservable (RunPod), so items
+   get a sliding bar; only the BATCH aggregate is determinate. Keep the split. */
+@keyframes rs-runsweep{0%{left:-42%}100%{left:100%}}
+.rs-ind{position:absolute;left:5px;right:5px;bottom:5px;height:2px;background:var(--rs-track);overflow:hidden}
+.rs-ind i{position:absolute;top:0;bottom:0;width:42%;background:var(--rs-select);animation:rs-runsweep 1.15s linear infinite}
+
+/* staging/running grid: 10-across uniform tiles, state lands IN the tile.
+   The whole grid is a drop target while staging. */
+.rs-bulkgrid{flex:1;min-height:0;overflow-y:auto;padding:0 var(--rs-s8) 12px;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));grid-auto-rows:min-content;gap:6px;align-content:start;scrollbar-width:thin}
+.rs-bulkgrid.over{outline:2px dashed var(--rs-select);outline-offset:-6px;border-radius:var(--rs-radius)}
+.rs-bulkgrid-empty{grid-column:1/-1;padding:28px 0}
+.rs-btile{position:relative;aspect-ratio:3/4;border-radius:var(--rs-radius-sm);overflow:hidden;background:var(--rs-media-empty)}
+.rs-btile img{width:100%;height:100%;object-fit:cover;display:block}
+.rs-btile.done img{opacity:.34}
+.rs-btile .scrim{position:absolute;inset:0;background:rgba(8,8,10,.55)}
+.rs-btile .scrim.fail{background:var(--rs-err-bg);opacity:.9}
+.rs-btile .el{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:9px;color:#fff}
+.rs-btile .el.fail{color:var(--rs-err)}
+/* subtle in-tile status word ("prompting" · "queued" · "rendering") */
+.rs-btile .lb{position:absolute;left:0;right:0;top:calc(50% - 18px);text-align:center;font-family:var(--rs-font-mono);font-size:7.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.72)}
+.rs-btile.click{cursor:pointer}
+.rs-btile .ok{position:absolute;right:3px;top:3px;font-family:var(--rs-font-mono);font-size:8.5px;color:var(--rs-on-solid);background:var(--rs-solid);border-radius:2px;padding:1px 4px}
+.rs-btile .x{position:absolute;top:2px;right:2px;width:16px;height:16px;display:none;place-items:center;background:rgba(15,15,17,.72);color:#fff;border-radius:var(--rs-radius-sm);font-size:11px;cursor:pointer;line-height:1;border:none;padding:0}
+.rs-btile:hover .x{display:grid}
+
+/* ingest tray */
+.rs-btray{flex:none;height:64px;border-top:1px solid var(--rs-line);display:flex;align-items:center;gap:12px;padding:0 var(--rs-s8);background:var(--rs-surface-sunk)}
+.rs-btray .drop{flex:1;height:38px;border:1px dashed var(--rs-line);border-radius:var(--rs-radius);display:flex;align-items:center;justify-content:center;gap:8px;font-size:var(--rs-t-chip);color:var(--rs-text-dim);cursor:pointer;min-width:0}
+.rs-btray .drop:hover,.rs-btray .drop.over{border-color:var(--rs-text-faint);background:var(--rs-surface)}
+.rs-btray .drop.over{border-style:solid;border-color:var(--rs-select)}
+.rs-btray .drop .rs-mono{font-size:var(--rs-t-meta);color:var(--rs-text-faint)}
+
+/* template summary card (Character group) */
+.rs-tplsum{display:flex;align-items:center;gap:9px;border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:8px;background:var(--rs-field)}
+.rs-tplsum img{width:34px;height:45px;object-fit:cover;border-radius:var(--rs-radius-sm);display:block;flex:none}
+.rs-tplsum .m{min-width:0;flex:1}
+.rs-tplsum .nm{font-size:var(--rs-t-chip);font-weight:500;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-tplsum .mt{font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);color:var(--rs-text-faint);margin-top:2px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-derived{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-meta);color:var(--rs-text-faint);margin-top:6px}
+
+/* monitor header bar: batch title + the determinate aggregate track */
+.rs-bar{flex:none;display:flex;align-items:center;gap:14px;padding:0 var(--rs-s8);height:52px;border-bottom:1px solid var(--rs-line)}
+.rs-bar .ttl{font-size:14px;font-weight:600;letter-spacing:-.01em}
+.rs-bar .sub{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-meta);color:var(--rs-text-faint)}
+.rs-agg{flex:0 1 340px;min-width:220px;display:flex;flex-direction:column;gap:5px}
+.rs-agg .lb{display:flex;justify-content:space-between;font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-cap);color:var(--rs-text-faint)}
+.rs-agg .lb b{color:var(--rs-text);font-weight:400}
+.rs-agg .lb .bad{color:var(--rs-err)}
+.rs-aggtrack{height:4px;background:var(--rs-track);border-radius:2px;overflow:hidden;display:flex}
+.rs-aggtrack i{display:block;height:100%}
+
+/* monitor rows: one per source */
+.rs-mcolh{position:sticky;top:0;z-index:2;background:var(--rs-surface);display:grid;grid-template-columns:64px minmax(0,1fr) auto 62px 150px 118px;gap:14px;align-items:center;padding:9px var(--rs-s8) 7px;font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint);border-bottom:1px solid var(--rs-line)}
+.rs-mrows{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;scrollbar-width:thin}
+.rs-mrow{display:grid;grid-template-columns:64px minmax(0,1fr) auto 62px 150px 118px;gap:14px;align-items:center;padding:10px var(--rs-s8);border-bottom:1px solid var(--rs-line-soft)}
+.rs-mrow:hover{background:var(--rs-surface-sunk)}
+.rs-mrow.bad{background:var(--rs-err-bg)}
+.rs-srcth{width:64px;aspect-ratio:3/4;border-radius:var(--rs-radius-sm);overflow:hidden;background:var(--rs-media-empty);display:block;flex:none}
+.rs-srcth img{width:100%;height:100%;object-fit:cover;display:block}
+.rs-mmeta{min-width:0;display:flex;flex-direction:column;gap:4px}
+.rs-mmeta .id{font-family:var(--rs-font-mono);font-size:var(--rs-t-meta);color:var(--rs-text-faint)}
+.rs-mmeta .p{font-size:var(--rs-t-chip);line-height:1.35;color:var(--rs-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-mmeta .chips{display:flex;gap:5px}
+.rs-mmeta .chips span{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:9px;color:var(--rs-text-dim);background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);padding:1px 5px}
+.rs-res{display:flex;gap:5px}
+.rs-res img,.rs-res video,.rs-res .slot{width:64px;aspect-ratio:3/4;border-radius:var(--rs-radius-sm);display:block;flex:none;object-fit:cover}
+.rs-res img,.rs-res video{cursor:pointer}
+.rs-res .slot{position:relative;background:var(--rs-surface-sunk);box-shadow:inset 0 0 0 1px var(--rs-line);display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:8px;color:var(--rs-text-faint)}
+.rs-res .slot.bad{background:var(--rs-err-bg);box-shadow:inset 0 0 0 1px var(--rs-err-line);color:var(--rs-err)}
+.rs-mtime{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-meta);color:var(--rs-text-dim);text-align:right}
+.rs-mst{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.rs-mst .why{font-family:var(--rs-font-mono);font-size:9px;color:var(--rs-err)}
+.rs-macts{display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap}
+
+/* video-frames mode: compact 3-up scrubber cells (the bare VideoScrubber
+   <video> is unstyled — the cell constrains it) */
+.rs-vidcell{border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:8px;background:var(--rs-field);display:flex;flex-direction:column;gap:6px;min-width:0}
+/* 9:16 card (founder's sources are portrait) — portrait video fills the box,
+   anything else letterboxes INSIDE it instead of forcing a 16:9 strip */
+.rs-vidcell video{width:100%;aspect-ratio:9/16;height:auto;object-fit:contain;background:#000;border-radius:var(--rs-radius-sm);cursor:pointer;display:block}
+.rs-vidcell .video-scrub{display:flex;align-items:center;gap:6px}
+.rs-vidcell .video-scrub input[type="range"]{flex:1;min-width:0;accent-color:var(--rs-solid)}
+.rs-vidcell .video-time{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-meta);color:var(--rs-text-dim);white-space:nowrap}
+.rs-vidcell .chip{font-size:var(--rs-t-meta);color:var(--rs-text-dim);border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);background:var(--rs-surface);padding:2px 7px;cursor:pointer}
+.rs-vidcell .chip:hover{color:var(--rs-text);border-color:var(--rs-text-faint)}
+
+/* bulk lightbox: lean result preview (stage + strip, no meta rail). Reuses
+   the .rs-lb-* recipes; #08080a in both themes — same deliberate exception. */
+.rs-blb{position:fixed;inset:0;z-index:80;background:#08080a;display:flex;flex-direction:column;min-height:0;color-scheme:dark}
+.rs-blb .rs-lb-stage img.src-dim{opacity:.35}
+
+/* batch drawer (Addendum 06): Studio's ledger-drawer vocabulary applied to
+   batches. Collapsed 32px strip is Bulk's default; every row leads with
+   result thumbs + a composition bar (green done · ink running · red failed ·
+   HATCHED remainder — same colour language as the monitor's track). */
+.rs-bdrawer{flex:none;border-top:1px solid var(--rs-line);display:flex;flex-direction:column;min-height:0;background:var(--rs-surface)}
+.rs-bdrawer.open{height:236px}
+.rs-bdrawer-h{flex:none;display:flex;align-items:center;gap:9px;height:32px;padding:0 var(--rs-s8);cursor:pointer}
+.rs-bdrawer-h .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-meta);color:var(--rs-text-faint)}
+.rs-bdrawer-h .r{margin-left:auto;display:flex;align-items:center;gap:4px}
+.rs-bdrawer-h .cl{font-family:var(--rs-font-mono);font-size:var(--rs-t-cap);color:var(--rs-text-faint);border:none;background:none;cursor:pointer;padding:0 2px}
+.rs-bdrawer-b{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;scrollbar-width:thin}
+.rs-brh,.rs-brow{display:grid;grid-template-columns:142px minmax(0,1fr) 140px 74px 74px 78px 92px 96px;gap:12px;align-items:center;padding:0 var(--rs-s8)}
+.rs-brh{position:sticky;top:0;z-index:2;background:var(--rs-surface);padding-top:8px;padding-bottom:7px;border-bottom:1px solid var(--rs-line);font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint)}
+.rs-brh .r,.rs-brow .r{text-align:right}
+.rs-brow{padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--rs-line-soft);cursor:pointer}
+.rs-brow:hover{background:var(--rs-surface-sunk)}
+.rs-bstrip{display:flex;gap:3px}
+.rs-bstrip img,.rs-bstrip .ph{width:26px;height:35px;border-radius:2px;object-fit:cover;display:block;flex:none;background:var(--rs-media-empty)}
+.rs-bstrip .ph{display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:7px;color:var(--rs-text-faint);box-shadow:inset 0 0 0 1px var(--rs-line)}
+.rs-bstrip .more{width:26px;height:35px;border-radius:2px;display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:8px;color:var(--rs-text-dim);background:var(--rs-surface-sunk);box-shadow:inset 0 0 0 1px var(--rs-line);flex:none}
+.rs-bnm{min-width:0;display:flex;flex-direction:column;gap:3px}
+.rs-bnm .t{font-size:var(--rs-t-chip);color:var(--rs-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-bnm .t .mt{color:var(--rs-text-faint)}
+.rs-bnm .s{display:flex;gap:5px;align-items:center}
+.rs-bnm .s span{font-family:var(--rs-font-mono);font-size:9px;color:var(--rs-text-dim);background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);padding:1px 5px;white-space:nowrap}
+.rs-comp{display:flex;flex-direction:column;gap:4px}
+.rs-comp .tk{height:4px;border-radius:2px;background:var(--rs-track);overflow:hidden;display:flex}
+.rs-comp .tk i{display:block;height:100%}
+.rs-comp .lb{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:9px;color:var(--rs-text-faint)}
+.rs-bnum{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-meta);color:var(--rs-text)}
+.rs-bnum em{font-style:normal;color:var(--rs-text-faint)}
+.rs-bnum.mt{color:var(--rs-text-faint)}
+.rs-hatch{background:repeating-linear-gradient(135deg,var(--rs-line) 0 3px,transparent 3px 6px)}
+.rs-bacts{display:flex;gap:4px;justify-content:flex-end}
+
+/* video-frames mode (Addendum 05, founder ratio 9:16): 5-across frame
+   pickers — chosen frame + slim scrub track with a playhead + mono readout */
+.rs-vgrid{flex:1;min-height:0;overflow-y:auto;padding:0 var(--rs-s8) 12px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:min-content;gap:12px;align-content:start;scrollbar-width:thin}
+.rs-vc{display:flex;flex-direction:column;gap:7px;min-width:0}
+.rs-vp{position:relative;aspect-ratio:9/16;border-radius:var(--rs-radius);overflow:hidden;background:var(--rs-media-empty);display:block}
+.rs-vp video{width:100%;height:100%;object-fit:cover;display:block;cursor:pointer}
+.rs-vp .pin{position:absolute;left:5px;bottom:5px;font-family:var(--rs-font-mono);font-size:8.5px;letter-spacing:.06em;text-transform:uppercase;color:#fff;background:rgba(8,8,10,.72);backdrop-filter:blur(6px);border-radius:var(--rs-radius-sm);padding:2px 5px}
+.rs-vp .x{position:absolute;top:4px;right:4px;width:18px;height:18px;display:none;place-items:center;background:rgba(15,15,17,.72);color:#fff;border-radius:var(--rs-radius-sm);font-size:12px;cursor:pointer;line-height:1;border:none;padding:0}
+.rs-vp:hover .x{display:grid}
+.rs-vtr{position:relative;height:4px;background:var(--rs-track);border-radius:2px;display:block;cursor:ew-resize;margin:2px 0}
+.rs-vtr i{position:absolute;left:0;top:0;bottom:0;background:var(--rs-text-faint);border-radius:2px}
+.rs-vtr b{position:absolute;top:50%;width:3px;height:14px;margin:-7px 0 0 -1.5px;border-radius:1px;background:var(--rs-select)}
+.rs-vm{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rs-vm .nm{font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-vm .tm{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:9px;color:var(--rs-text-faint)}
+
+/* lean lightbox extras (Addendum 06): keys line above the strip */
+.rs-blb .keys{flex:none;text-align:center;font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);color:rgba(255,255,255,.45);letter-spacing:.04em;padding:4px 0}
+
+/* engine override marking (Addendum 05): an override is never silent */
+.rs-ovrow .rs-param>span:first-child{color:var(--rs-text);font-weight:500}
+.rs-ovrow .rs-param>span:first-child::before{content:"●";font-size:7px;margin-right:5px;vertical-align:2px}
+.rs-ovrow .rs-input-num{border-color:var(--rs-text)}
+.rs-ovrevert{display:flex;gap:6px;align-items:center;font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);color:var(--rs-text-faint);margin:-2px 0 4px 78px}
+.rs-ovrevert button{border:none;background:none;color:var(--rs-text-dim);cursor:pointer;font:inherit;text-decoration:underline;text-underline-offset:2px;padding:0}
+.rs-ovrevert button:hover{color:var(--rs-text)}
+.rs-ovhead{position:sticky;top:-13px;z-index:2;background:var(--rs-surface);display:flex;align-items:center;gap:8px;padding:6px 0;margin-top:-6px;border-bottom:1px solid var(--rs-line-soft);font-size:var(--rs-t-meta);color:var(--rs-text-dim)}
+
+/* monitor rail: count cards + key/value tables */
+.rs-cards{padding:11px 14px;border-bottom:1px solid var(--rs-line)}
+.rs-cards .g{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.rs-card{border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:8px 9px}
+.rs-card .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:17px;color:var(--rs-text);line-height:1.1;display:block}
+.rs-card .l{font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);letter-spacing:.11em;text-transform:uppercase;color:var(--rs-text-faint);margin-top:3px;display:block}
+.rs-card.ok .n{color:var(--rs-ok)}
+.rs-card.bad{border-color:var(--rs-err-line);background:var(--rs-err-bg)}
+.rs-card.bad .n{color:var(--rs-err)}
+.rs-kv{width:100%;border-collapse:collapse;font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-meta)}
+.rs-kv td{padding:5px 0;border-bottom:1px solid var(--rs-line-soft)}
+.rs-kv td:first-child{color:var(--rs-text-faint)}
+.rs-kv td:last-child{color:var(--rs-text);text-align:right;overflow:hidden;text-overflow:ellipsis;max-width:180px}
 
 /* ═══ 1280×800 floor (foundations/viewport-1280.html) ═══
    rail 54→46 (items 30×26) · inspector 380→340 (param label 78→70) ·
