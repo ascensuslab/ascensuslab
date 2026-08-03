@@ -4,8 +4,8 @@
 // the studio) + credits. Frozen once a batch is live — params froze with it.
 
 import { useState } from "react";
-import Link from "next/link";
 import { useBulk } from "@/components/bulk/useBulkStaging";
+import SpendChip from "@/components/costs/SpendChip";
 import { Popover, PopoverHeader, PopoverItem } from "@/components/ui/Popover";
 import { Banner } from "@/components/ui/feedback";
 
@@ -71,12 +71,7 @@ export default function BulkTopBar() {
       {/* the Batches ▾ chip died here (Addendum 06) — the drawer supersedes it;
           it survives in the Batch monitor, which has no drawer */}
       <span className="rs-spacer" />
-      <span className="rs-credits rs-mono">
-        <b>{s.credits ?? "—"}</b> credits
-      </span>
-      <Link href="/credits" style={{ fontSize: "var(--rs-t-small)" }}>
-        Buy more
-      </Link>
+      <SpendChip />
     </div>
   );
 }

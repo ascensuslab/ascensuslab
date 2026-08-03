@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Batch — cancelled</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:var(--rs-surface);color:var(--rs-text);font-family:var(--rs-font);font-size:13px;-webkit-font-smoothing:antialiased;display:grid;grid-template-columns:54px 1fr 380px;grid-template-rows:minmax(0,1fr)}
+.mono{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums}
+a{color:var(--rs-text);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--rs-link-underline)}a:hover{text-decoration-color:var(--rs-text)}
+.rail{border-right:1px solid var(--rs-line);display:flex;flex-direction:column;align-items:center;padding:11px 0;gap:3px;min-height:0}
+.mark{position:relative;width:26px;height:26px;color:var(--rs-text);display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:7.5px;font-weight:500;letter-spacing:-.02em;margin-bottom:13px}
+.mark i{position:absolute;width:27%;height:27%;border:1.5px solid currentColor}
+.mark i:nth-child(1){left:0;top:0;border-right:none;border-bottom:none}
+.mark i:nth-child(2){right:0;top:0;border-left:none;border-bottom:none}
+.mark i:nth-child(3){left:0;bottom:0;border-right:none;border-top:none}
+.mark i:nth-child(4){right:0;bottom:0;border-left:none;border-top:none}
+.rl{width:34px;height:28px;border-radius:var(--rs-radius);display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint);cursor:pointer}
+.rl:hover{background:var(--rs-surface-sunk);color:var(--rs-text-dim)}
+.rl.on{background:var(--rs-solid);color:var(--rs-on-solid)}
+.rsp{flex:1}
+.av{width:26px;height:26px;border-radius:99px;background:var(--rs-surface-sunk);box-shadow:inset 0 0 0 1px var(--rs-line)}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.top{flex:none;height:48px;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--rs-line)}
+.crumb{font-size:13px;color:var(--rs-text-faint)}
+.crumb b{color:var(--rs-text);font-weight:600}
+.tplc{display:flex;align-items:center;gap:7px;background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:4px 8px;font-size:12px;cursor:pointer}
+.tplc .trg{font-family:var(--rs-font-mono);font-size:10.5px;color:var(--rs-text-dim)}
+.tsp{flex:1}
+.cr{font-size:11.5px;color:var(--rs-text-dim)}
+.cr b{color:var(--rs-text);font-weight:600}
+.hd{flex:none;display:flex;align-items:center;gap:9px;padding:0 16px;height:36px}
+.hd h2{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint);margin:0}
+.hd .n{font-family:var(--rs-font-mono);font-size:10.5px;color:var(--rs-text-faint)}
+.hd .f{margin-left:auto;display:flex;gap:3px;align-items:center}
+.chip{font-size:10.5px;color:var(--rs-text-dim);border-radius:3px;padding:3px 8px;cursor:pointer}
+.chip:hover{background:var(--rs-surface-sunk)}
+.chip.on{background:var(--rs-solid);color:var(--rs-on-solid)}
+.chip.ol{border:1px solid var(--rs-line);padding:2px 7px}
+.sep{width:1px;height:16px;background:var(--rs-line);margin:0 5px}
+aside{border-left:1px solid var(--rs-line);display:flex;flex-direction:column;min-height:0}
+.tabs{flex:none;display:flex;padding:0 12px;border-bottom:1px solid var(--rs-line)}
+.tabs a{font-size:11.5px;color:var(--rs-text-dim);padding:14px 8px 11px;border-bottom:2px solid transparent;margin-bottom:-1px;text-decoration:none;cursor:pointer}
+.tabs a.on{color:var(--rs-text);border-color:var(--rs-select);font-weight:500}
+.insp{flex:1;min-height:0;overflow:auto;padding:13px 14px}
+.grp{margin-bottom:15px}
+.gh{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.gh h4{font-size:9.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint);margin:0}
+.gh .ln{flex:1;height:1px;background:var(--rs-line-soft)}
+.gh .tg{font-family:var(--rs-font-mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--rs-ok);background:var(--rs-ok-bg);border-radius:3px;padding:2px 5px}
+label{display:block;font-size:11px;color:var(--rs-text-dim);margin-bottom:4px}
+textarea,input,select{width:100%;background:var(--rs-field);border:1px solid var(--rs-line);border-radius:var(--rs-radius);color:var(--rs-text);font-family:inherit;font-size:12.5px;padding:6px 8px;min-width:0}
+textarea{resize:none;height:52px;line-height:1.45}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--rs-text);box-shadow:0 0 0 3px var(--rs-focus)}
+.hint{font-size:10.5px;color:var(--rs-text-faint);margin-top:4px}
+.hint b{color:var(--rs-ok);font-weight:400}
+.seg{display:flex;border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden}
+.seg em{flex:1;font-style:normal;text-align:center;font-size:11.5px;color:var(--rs-text-dim);padding:5px 0;cursor:pointer;border-right:1px solid var(--rs-line)}
+.seg em:last-child{border-right:none}
+.seg em.on{background:var(--rs-solid);color:var(--rs-on-solid)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.pr{display:grid;grid-template-columns:78px 1fr 52px;align-items:center;gap:8px;padding:3px 0}
+.pr>span:first-child{font-size:11.5px;color:var(--rs-text-dim)}
+.pr input{padding:3px 5px;font-size:11px;text-align:right;font-family:var(--rs-font-mono)}
+.sl{position:relative;height:3px;background:var(--rs-track);display:block}
+.sl i{position:absolute;left:0;top:0;bottom:0;background:var(--rs-solid)}
+.sl b{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:99px;background:var(--rs-surface);box-shadow:0 0 0 1px var(--rs-solid)}
+.step{display:flex;align-items:center;border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden}
+.step em{font-style:normal;width:30px;text-align:center;font-size:14px;color:var(--rs-text-dim);cursor:pointer;padding:4px 0;background:var(--rs-field)}
+.step span{flex:1;text-align:center;font-family:var(--rs-font-mono);font-size:12.5px;padding:5px 0}
+.foot{flex:none;padding:11px 14px;border-top:1px solid var(--rs-line)}
+.cost{border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:8px 10px;margin-bottom:9px;font-family:var(--rs-font-mono);font-size:11px;display:flex;flex-direction:column;gap:3px}
+.cost .a{display:flex;justify-content:space-between;color:var(--rs-text)}
+.cost .b{display:flex;justify-content:space-between;color:var(--rs-text-faint)}
+.go{width:100%;background:var(--rs-solid);border:none;border-radius:var(--rs-radius);color:var(--rs-on-solid);font-family:inherit;font-size:13.5px;font-weight:600;padding:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:9px}
+.go .k{font-family:var(--rs-font-mono);font-size:11px;font-weight:400;opacity:.6}
+.btn{background:var(--rs-surface);border:1px solid var(--rs-line);border-radius:var(--rs-radius);color:var(--rs-text);font-family:inherit;font-size:12px;padding:7px 10px;cursor:pointer}
+.btn:hover{background:var(--rs-surface-sunk);border-color:var(--rs-text-faint)}
+.btn.danger{color:var(--rs-err);border-color:var(--rs-err-line);background:var(--rs-err-bg)}
+.st{display:inline-flex;align-items:center;gap:5px;font-family:var(--rs-font-mono);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase}
+.st i{width:5px;height:5px;border-radius:99px;background:currentColor;display:block}
+.st.done{color:var(--rs-ok)}.st.run{color:var(--rs-text)}.st.q{color:var(--rs-text-faint)}.st.fail{color:var(--rs-err)}
+@keyframes rs-run{0%{left:-42%}100%{left:100%}}
+.ind{position:absolute;left:5px;right:5px;bottom:5px;height:2px;background:var(--rs-track);overflow:hidden}
+.ind i{position:absolute;top:0;bottom:0;width:42%;background:var(--rs-select);animation:rs-run 1.15s linear infinite}
+</style><style>
+.bar{flex:none;display:flex;align-items:center;gap:14px;padding:0 16px;height:52px;border-bottom:1px solid var(--rs-line)}
+.bar .ttl{font-size:14px;font-weight:600;letter-spacing:-.01em}
+.bar .sub{font-family:var(--rs-font-mono);font-size:10.5px;color:var(--rs-text-faint)}
+.agg{flex:0 1 340px;min-width:220px;display:flex;flex-direction:column;gap:5px}
+.agg .lb{display:flex;justify-content:space-between;font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint)}
+.agg .lb b{color:var(--rs-text);font-weight:400}
+.track{height:4px;background:var(--rs-track);border-radius:2px;overflow:hidden;display:flex}
+.track i{display:block;height:100%}
+.colh{position:sticky;top:0;z-index:2;background:var(--rs-surface);display:grid;grid-template-columns:64px minmax(0,1fr) 200px 62px 150px 118px;gap:14px;align-items:center;padding:9px 16px 7px;font-family:var(--rs-font-mono);font-size:8.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint);border-bottom:1px solid var(--rs-line)}
+.rows{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable}
+.row{display:grid;grid-template-columns:64px minmax(0,1fr) 200px 62px 150px 118px;gap:14px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--rs-line-soft)}
+.row:hover{background:var(--rs-surface-sunk)}
+.row.bad{background:var(--rs-err-bg)}
+.srcth{width:64px;aspect-ratio:3/4;border-radius:3px;overflow:hidden;background:var(--rs-media-empty);display:block}
+.srcth img{width:100%;height:100%;object-fit:cover;display:block}
+.meta{min-width:0;display:flex;flex-direction:column;gap:4px}
+.meta .id{font-size:9.5px;color:var(--rs-text-faint)}
+.meta .p{font-size:12.5px;line-height:1.35;color:var(--rs-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta .chips{display:flex;gap:5px}
+.meta .chips span{font-family:var(--rs-font-mono);font-size:9px;color:var(--rs-text-dim);background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:3px;padding:1px 5px}
+.res{display:flex;gap:5px}
+.res img,.res .slot{width:64px;aspect-ratio:3/4;border-radius:3px;display:block;flex:none}
+.res img{object-fit:cover}
+.res .slot{position:relative;background:var(--rs-surface-sunk);box-shadow:inset 0 0 0 1px var(--rs-line);display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:8px;color:var(--rs-text-faint)}
+.res .slot.bad{background:var(--rs-err-bg);box-shadow:inset 0 0 0 1px var(--rs-err-line);color:var(--rs-err)}
+.kv{font-size:10.5px;color:var(--rs-text-dim);text-align:right}
+.stw{display:flex;flex-direction:column;gap:4px}
+.stw .why{font-size:9px;color:var(--rs-err)}
+.acts{display:flex;gap:4px;justify-content:flex-end}
+.sum{padding:11px 14px;border-bottom:1px solid var(--rs-line)}
+.sum .g{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.card{border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:8px 9px}
+.card .n{font-family:var(--rs-font-mono);font-size:17px;color:var(--rs-text);line-height:1.1}
+.card .l{font-family:var(--rs-font-mono);font-size:8.5px;letter-spacing:.11em;text-transform:uppercase;color:var(--rs-text-faint);margin-top:3px}
+.card.ok .n{color:var(--rs-ok)}
+.card.bad{border-color:var(--rs-err-line);background:var(--rs-err-bg)}
+.card.bad .n{color:var(--rs-err)}
+table{width:100%;border-collapse:collapse;font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10.5px}
+td{padding:5px 0;border-bottom:1px solid var(--rs-line-soft)}
+td:first-child{color:var(--rs-text-faint)}
+td:last-child{color:var(--rs-text);text-align:right}
+.stack{display:flex;flex-direction:column;gap:7px}
+</style></head><body>
+<nav class="rail">
+<div class="mark"><i></i><i></i><i></i><i></i>RS</div>
+<div class="rl">ST</div><div class="rl">BK</div><div class="rl on">BT</div><div class="rl">DS</div><div class="rl">HS</div>
+<div class="rsp"></div><div class="av"></div>
+</nav>
+<main>
+<div class="top">
+<span class="crumb">Batch <b>/ 5a2d</b></span><span class="st q" style="background:var(--rs-surface-sunk);border-radius:3px;padding:3px 7px"><i></i>cancelled</span>
+<span class="tplc"><span>Template · aria v2</span><span class="trg">ar1a</span></span>
+<span class="tplc"><span>Batches</span><span style="color:var(--rs-text-faint)">▾</span></span>
+<span class="tsp"></span>
+<span class="cr mono">40,200 <b>credits</b></span><a href="#" style="font-size:11.5px">Buy more</a>
+</div>
+<div class="bar">
+<span><span class="ttl">Bulk · aria v2</span><br><span class="sub">127 sources · ×2 · cancelled 14:31 · 5a2d</span></span>
+<span class="agg">
+<span class="lb"><span><b>87</b> of 254 · stopped</span><span>2 in flight will still land</span></span>
+<span class="track"><i style="width:34.3%;background:var(--rs-ok)"></i><i style="width:0.8%;background:var(--rs-select)"></i><i style="width:4.7%;background:var(--rs-err)"></i><i style="flex:1;background:repeating-linear-gradient(135deg,var(--rs-line) 0 3px,transparent 3px 6px)"></i></span>
+<span class="lb"><span>87 done · 2 in flight · 153 never submitted</span><span style="color:var(--rs-err)">12 failed</span></span>
+</span>
+<span class="tsp" style="min-width:12px"></span>
+<span class="chip ol">Download 87 · zip</span><span class="chip ol">Retry 12 failed</span>
+</div>
+<div class="rows"><div class="colh"><span>source</span><span>prompt · params</span><span>results ×2</span><span style="text-align:right">time</span><span>status</span><span style="text-align:right">actions</span></div><div class="row">
+<span class="srcth"><img src="../media/r03.png" alt=""></span>
+<span class="meta"><span class="id mono">s-001</span><span class="p">aria, same pose and framing as the source, golden hour, 85mm</span><span class="chips"><span>1288×1712</span><span>0.55</span><span>×2</span></span></span>
+<span class="res"><img src="../media/r01.png" alt=""><img src="../media/r03.png" alt=""></span>
+<span class="kv mono">12.4s</span>
+<span class="stw"><span class="st done"><i></i>done</span></span>
+<span class="acts"><span class="chip ol">pin</span><span class="chip ol">reuse</span></span>
+</div><div class="row">
+<span class="srcth"><img src="../media/r05.png" alt=""></span>
+<span class="meta"><span class="id mono">s-002</span><span class="p">aria, same pose and framing as the source, golden hour, 85mm</span><span class="chips"><span>1288×1712</span><span>0.55</span><span>×2</span></span></span>
+<span class="res"><img src="../media/r05.png" alt=""><img src="../media/r07.png" alt=""></span>
+<span class="kv mono">11.8s</span>
+<span class="stw"><span class="st done"><i></i>done</span></span>
+<span class="acts"><span class="chip ol">pin</span><span class="chip ol">reuse</span></span>
+</div><div class="row">
+<span class="srcth"><img src="../media/r07.png" alt=""></span>
+<span class="meta"><span class="id mono">s-003</span><span class="p">aria, same pose and framing as the source, golden hour, 85mm</span><span class="chips"><span>1288×1712</span><span>0.55</span><span>×2</span></span></span>
+<span class="res"><img src="../media/r09.png" alt=""><img src="../media/r11.png" alt=""></span>
+<span class="kv mono">12.9s</span>
+<span class="stw"><span class="st done"><i></i>done</span></span>
+<span class="acts"><span class="chip ol">pin</span><span class="chip ol">reuse</span></span>
+</div><div class="row">
+<span class="srcth"><img src="../media/r09.png" alt=""></span>
+<span class="meta"><span class="id mono">s-004</span><span class="p">aria, same pose and framing as the source, golden hour, 85mm</span><span class="chips"><span>1288×1712</span><span>0.55</span><span>×2</span></span></span>
+<span class="res"><img src="../media/r13.png" alt=""><span class="slot"><span class="ind"><i></i></span></span></span>
+<span class="kv mono">00:14</span>
+<span class="stw"><span class="st run"><i></i>running</span></span>
+<span class="acts"><span class="chip ol" style="opacity:.42">—</span></span>
+</div><div class="row">
+<span class="srcth"><img src="../media/r11.png" alt=""></span>
+<span class="meta"><span class="id mono">s-005</span><span class="p">aria, same pose and framing as the source, golden hour, 85mm</span><span class="chips"><span>1288×1712</span><span>0.55</span><span>×2</span></span></span>
+<span class="res"><span class="slot"><span class="ind"><i></i></span></span><span class="slot"><span class="ind"><i></i></span></span></span>
+<span class="kv mono">00:06</span>
+<span class="stw"><span class="st run"><i></i>running</span></span>
+<span class="acts"><span class="chip ol" style="opacity:.42">—</span></span>
+</div><div class="row bad">
+<span class="srcth"><img src="../media/r13.png" alt=""></span>
+<span class="meta"><span class="id mono">s-006</span><span class="p">aria, same pose and framing as the source, golden hour, 85mm</span><span class="chips"><span>1288×1712</span><span>0.55</span><span>×2</span></span></span>
+<span class="res"><span class="slot bad">failed</span><span class="slot bad">failed</span></span>
+<span class="kv mono">2.1s</span>
+<span class="stw"><span class="st fail"><i></i>failed</span><span class="why mono">safety filter · 200 cr refunded</span></span>
+<span class="acts"><span class="chip ol">retry</span></span>
+</div><div class="row">
+<span class="srcth"><img src="../media/r15.png" alt=""></span>
+<span class="meta"><span class="id mono">s-007</span><span class="p">aria, same pose and framing as the source, golden hour, 85mm</span><span class="chips"><span>1288×1712</span><span>0.55</span><span>×2</span></span></span>
+<span class="res"><span class="slot"></span><span class="slot"></span></span>
+<span class="kv mono">—</span>
+<span class="stw"><span class="st q"><i></i>not submitted</span></span>
+<span class="acts"><span class="chip ol" style="opacity:.42">—</span></span>
+</div><div class="row">
+<span class="srcth"><img src="../media/r17.png" alt=""></span>
+<span class="meta"><span class="id mono">s-008</span><span class="p">aria, same pose and framing as the source, golden hour, 85mm</span><span class="chips"><span>1288×1712</span><span>0.55</span><span>×2</span></span></span>
+<span class="res"><span class="slot"></span><span class="slot"></span></span>
+<span class="kv mono">—</span>
+<span class="stw"><span class="st q"><i></i>not submitted</span></span>
+<span class="acts"><span class="chip ol" style="opacity:.42">—</span></span>
+</div></div>
+</main>
+<aside>
+<div class="tabs"><a class="on" href="#">Batch</a><a href="#">Params</a></div>
+<div class="sum">
+<div class="g">
+<span class="card ok"><span class="n">87</span><span class="l">done</span></span>
+<span class="card"><span class="n">2</span><span class="l">in flight</span></span>
+<span class="card"><span class="n">153</span><span class="l">not submitted</span></span>
+<span class="card bad"><span class="n">12</span><span class="l">failed</span></span>
+</div>
+</div>
+<div class="insp">
+<div class="grp"><div class="gh"><h4>Timing</h4><span class="ln"></span></div>
+<table><tbody>
+<tr><td>started</td><td>14:22:08</td></tr>
+<tr><td>elapsed</td><td>06:41</td></tr>
+<tr><td>avg / image</td><td>12.1s</td></tr>
+<tr><td>cancelled at</td><td>14:31:02</td></tr>
+</tbody></table></div>
+<div class="grp"><div class="gh"><h4>Cost</h4><span class="ln"></span></div>
+<table><tbody>
+<tr><td>submitted · 101</td><td>10,100 cr</td></tr>
+<tr><td>refunded · 12 failed</td><td>−1,200 cr</td></tr>
+<tr><td>never charged · 153</td><td>0 cr</td></tr>
+<tr><td>final</td><td>8,900 cr</td></tr>
+</tbody></table>
+<div class="hint">101 submitted (87 done + 2 in flight + 12 failed) at 100 cr. The 153 never submitted are never charged; failed images refund automatically.</div></div>
+<div class="grp"><div class="gh"><h4>Inputs</h4><span class="ln"></span><span class="tg">snapshot</span></div>
+<table><tbody>
+<tr><td>template</td><td>aria · v2</td></tr>
+<tr><td>size</td><td>1288 × 1712</td></tr>
+<tr><td>model</td><td>turbo</td></tr>
+<tr><td>sampler</td><td>dpmpp_2m · karras</td></tr>
+<tr><td>steps / cfg</td><td>28 · 3.5</td></tr>
+<tr><td>denoise</td><td>0.55</td></tr>
+<tr><td>repeats</td><td>2 · fresh seed</td></tr>
+</tbody></table>
+<div class="hint">Frozen at submit — editing the template later won't change this batch.</div></div>
+</div>
+<div class="foot">
+<div class="stack">
+<button class="btn" style="width:100%">Reuse these inputs in Bulk</button>
+<div class="hint" style="margin:0">Result slots link out to the full render. A generalised lightbox returns later.</div>
+</div>
+</div>
+</aside>
+</body></html>

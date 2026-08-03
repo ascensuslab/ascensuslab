@@ -6,7 +6,7 @@
 
 import { useEffect } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
-import CostBox from "@/components/ui/CostBox";
+import BillingCostBox from "@/components/costs/BillingCostBox";
 import Button from "@/components/ui/Button";
 import { Hint } from "@/components/ui/fields";
 import { VIDEO_PRESETS } from "@/lib/video-presets";
@@ -18,8 +18,6 @@ export default function InspectorFooter() {
   const n = isVideo || isFsw ? 1 : s.batchCount;
   const unit = isVideo ? (s.video.cost ?? 0) : s.cost;
   const total = unit * n;
-  const balance = s.credits ?? 0;
-  const short = s.credits !== null && balance < total;
 
   const what = isVideo
     ? `1 × ${VIDEO_PRESETS[s.video.presetIdx].w}×${VIDEO_PRESETS[s.video.presetIdx].h} · video`
@@ -59,12 +57,12 @@ export default function InspectorFooter() {
 
   return (
     <div className="rs-foot">
-      <CostBox
+      <BillingCostBox
         what={what}
-        cost={short ? `short ${total - balance} cr` : `${total} cr`}
-        balanceLeft={`balance ${s.credits ?? "—"}`}
-        balanceRight={short ? `needs ${total}` : `→ ${balance - total}`}
-        short={short}
+        count={n}
+        video={isVideo}
+        totalCredits={total}
+        credits={s.credits}
       />
       {!isVideo && !isFsw && (
         <div className="rs-count">

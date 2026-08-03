@@ -13,17 +13,32 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
+import { useSpend } from "@/lib/useSpend";
+import { BILLING_MODE, fmtUsd } from "@/lib/pricing";
 import { useTheme } from "@/lib/theme";
 
-export type RailDest = "studio" | "bulk" | "batch" | "describe" | "history";
+// "costs" has no rail item (reached via the top-bar chip / avatar popover) —
+// passing it just means nothing highlights.
+export type RailDest = "studio" | "bulk" | "batch" | "describe" | "history" | "costs";
 
 const ITEMS: { dest: RailDest; label: string; title: string; href: string | null }[] = [
   { dest: "studio", label: "ST", title: "Studio", href: "/next" },
   { dest: "bulk", label: "BK", title: "Bulk", href: "/next/bulk" },
   { dest: "batch", label: "BT", title: "Batch monitor — open a batch from Bulk", href: null },
-  { dest: "describe", label: "DS", title: "Describe", href: "/describe" },
-  { dest: "history", label: "HS", title: "History", href: "/history" },
+  { dest: "describe", label: "DS", title: "Describe", href: "/next/describe" },
+  { dest: "history", label: "HS", title: "History", href: "/next/history" },
 ];
+
+// Only mounted while the popover is open in usd mode — keeps the spend
+// queries off every rail render.
+function PopSpendLine() {
+  const spend = useSpend();
+  return (
+    <span className="rs-mono cr">
+      <b>{spend.loaded ? fmtUsd(spend.totalUsd) : "$—"}</b> this week
+    </span>
+  );
+}
 
 const TOGGLE_LABEL = { system: "AU", light: "LT", dark: "DK" } as const;
 const TOGGLE_TITLE = {
@@ -111,11 +126,20 @@ export default function RailShell({ active }: { active: RailDest }) {
       {popOpen && (
         <div className="rs-railpop">
           <span className="who">{email || displayName || "…"}</span>
-          <span className="rs-mono cr">
-            <b>{credits ?? "—"}</b> credits
-          </span>
-          <button type="button" onClick={() => router.push("/credits")}>
-            Buy credits
+          {BILLING_MODE === "usd" ? (
+            <PopSpendLine />
+          ) : (
+            <span className="rs-mono cr">
+              <b>{credits ?? "—"}</b> credits
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() =>
+              router.push(BILLING_MODE === "usd" ? "/next/credits" : "/credits")
+            }
+          >
+            {BILLING_MODE === "usd" ? "Costs" : "Buy credits"}
           </button>
           <button type="button" onClick={signOut}>
             Sign out

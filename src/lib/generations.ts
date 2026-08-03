@@ -45,9 +45,23 @@ export async function applyTerminalStatus(
   if (filters.userId) query = query.eq("user_id", filters.userId);
   if (filters.generationId) query = query.eq("id", filters.generationId);
 
-  const { data: transitioned, error } = await query.select("user_id, params");
+  const { data: transitioned, error } = await query.select("id, user_id, params");
   if (error) throw new Error(`terminal update: ${error.message}`);
   if (!transitioned || transitioned.length === 0) return "noop";
+
+  // $-transparency (2026-08-03): the handler reports real GPU seconds on
+  // completion — stash them into params so costs can be computed at RunPod
+  // list price. Best-effort follow-up write; only the first terminal caller
+  // gets here (the transition above is the gate), so no clobber race.
+  if (status.status === "done" && Number.isFinite(status.seconds) && status.seconds! > 0) {
+    const row = transitioned[0];
+    const prev = (row.params as Record<string, unknown> | null) ?? {};
+    const { error: gpuErr } = await admin
+      .from("generations")
+      .update({ params: { ...prev, gpuSeconds: status.seconds } })
+      .eq("id", row.id);
+    if (gpuErr) console.error("gpuSeconds stash failed:", gpuErr.message);
+  }
 
   if (status.status === "error") {
     const row = transitioned[0];

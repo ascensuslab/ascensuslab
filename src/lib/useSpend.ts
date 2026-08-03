@@ -1,0 +1,122 @@
+"use client";
+
+// Live $-spend over a window (usd billing mode): sums real gpuSeconds where
+// the webhook captured them, estimates the rest, adds a flat per-describe
+// figure. Powers the top-bar "$ this week" chip and the Costs page summary.
+// Refreshes on the same "credits-changed" event the balance uses (fired after
+// every submit/refund), so the chip moves as work lands.
+
+import { useCallback, useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import {
+  DEFAULT_IMAGE_GPU_SEC,
+  DEFAULT_VIDEO_GPU_SEC,
+  EST_DESCRIBE_USD,
+  gpuUsd,
+  rowGpuSeconds,
+} from "@/lib/pricing";
+
+export type SpendSummary = {
+  totalUsd: number;
+  imageCount: number;
+  videoCount: number;
+  describeCount: number;
+  /** avg captured gpu seconds per completed image (null until any captured) */
+  avgImageGpuSec: number | null;
+  loaded: boolean;
+};
+
+const EMPTY: SpendSummary = {
+  totalUsd: 0,
+  imageCount: 0,
+  videoCount: 0,
+  describeCount: 0,
+  avgImageGpuSec: null,
+  loaded: false,
+};
+
+export type SpendRow = {
+  mode: string | null;
+  prompt: string | null;
+  params: Record<string, unknown> | null;
+  image_urls: string[] | null;
+};
+type Row = SpendRow;
+
+export function isVideoRow(r: SpendRow): boolean {
+  if (r.mode === "video") return true;
+  if (r.prompt?.startsWith("[video]")) return true;
+  const url = r.image_urls?.[0];
+  return !!url && /\.(mp4|webm)(\?|$)/i.test(url);
+}
+
+/** one row's $: exact when the webhook captured gpuSeconds, estimated otherwise */
+export function rowUsd(r: SpendRow): number {
+  const sec = rowGpuSeconds(r.params);
+  if (sec != null) return gpuUsd(sec);
+  return gpuUsd(isVideoRow(r) ? DEFAULT_VIDEO_GPU_SEC : DEFAULT_IMAGE_GPU_SEC);
+}
+
+export function summarizeSpend(rows: Row[], describeCount: number): SpendSummary {
+  let totalUsd = 0;
+  let imageCount = 0;
+  let videoCount = 0;
+  let capturedSec = 0;
+  let capturedN = 0;
+  for (const r of rows) {
+    const video = isVideoRow(r);
+    if (video) videoCount++;
+    else imageCount++;
+    const sec = rowGpuSeconds(r.params);
+    if (sec != null) {
+      totalUsd += gpuUsd(sec);
+      if (!video) {
+        capturedSec += sec;
+        capturedN++;
+      }
+    } else {
+      totalUsd += gpuUsd(video ? DEFAULT_VIDEO_GPU_SEC : DEFAULT_IMAGE_GPU_SEC);
+    }
+  }
+  totalUsd += describeCount * EST_DESCRIBE_USD;
+  return {
+    totalUsd,
+    imageCount,
+    videoCount,
+    describeCount,
+    avgImageGpuSec: capturedN > 0 ? capturedSec / capturedN : null,
+    loaded: true,
+  };
+}
+
+export function useSpend(days = 7): SpendSummary & { refresh: () => void } {
+  const [sum, setSum] = useState<SpendSummary>(EMPTY);
+
+  const refresh = useCallback(() => {
+    (async () => {
+      const supabase = createClient();
+      const since = new Date(Date.now() - days * 86_400_000).toISOString();
+      const [{ data: gens }, { count: dCount }] = await Promise.all([
+        supabase
+          .from("generations")
+          .select("mode, prompt, params, image_urls")
+          .eq("status", "completed")
+          .gte("created_at", since)
+          .limit(2000),
+        supabase
+          .from("describes")
+          .select("id", { count: "exact", head: true })
+          .gte("created_at", since),
+      ]);
+      setSum(summarizeSpend((gens ?? []) as Row[], dCount ?? 0));
+    })();
+  }, [days]);
+
+  useEffect(() => {
+    refresh();
+    window.addEventListener("credits-changed", refresh);
+    return () => window.removeEventListener("credits-changed", refresh);
+  }, [refresh]);
+
+  return { ...sum, refresh };
+}

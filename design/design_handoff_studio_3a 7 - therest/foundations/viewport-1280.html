@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>1280×800 collapse spec</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--rs-surface);color:var(--rs-text);font-family:var(--rs-font);font-size:13px;padding:26px 30px}
+h1{font-size:16px;font-weight:600;margin:0 0 3px}
+.sub{font-size:13px;color:var(--rs-text-dim);margin:0 0 22px;max-width:940px;line-height:1.5}
+h2{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint);margin:0 0 8px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:34px;align-items:start}
+table{width:100%;border-collapse:collapse;font-size:11.5px}
+th{text-align:left;font-family:var(--rs-font-mono);font-size:8.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint);font-weight:400;padding:7px 9px;border-bottom:1px solid var(--rs-line)}
+th.r,td.r{text-align:right}
+td{padding:6px 9px;border-bottom:1px solid var(--rs-line-soft);color:var(--rs-text-dim)}
+td.k{color:var(--rs-text)}
+td.n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;color:var(--rs-text)}
+.diag{margin-top:8px;border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden}
+.bar{display:flex;height:34px;font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-dim)}
+.bar>span{display:grid;place-items:center;border-right:1px solid var(--rs-line);background:var(--rs-surface-sunk)}
+.bar>span:last-child{border-right:none}
+.bar .main{background:var(--rs-surface);color:var(--rs-text)}
+.stack{display:flex;flex-direction:column;font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-dim)}
+.stack>span{display:flex;align-items:center;justify-content:space-between;padding:0 10px;border-bottom:1px solid var(--rs-line-soft);background:var(--rs-surface-sunk)}
+.stack>span:last-child{border-bottom:none}
+.stack .gal{background:var(--rs-surface);color:var(--rs-text)}
+.note{font-size:11.5px;color:var(--rs-text-faint);line-height:1.55;margin-top:14px}
+.note b{color:var(--rs-text)}
+code{font-family:var(--rs-font-mono);font-size:11px;color:var(--rs-text)}
+.rule{border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:12px 14px;margin-top:12px;font-size:12px;line-height:1.5;color:var(--rs-text-dim)}
+.rule b{color:var(--rs-text);font-weight:600}
+</style></head><body>
+<h1>1280×800 — the supported floor</h1>
+<p class="sub">Desktop-only pro tool: the shell stays a fixed-height 3-column grid at every size between 1280 and 1440+, and the gallery stays <b>6 tiles across</b> as specified. Only gutters, chrome widths and tile size tighten. Nothing reflows, nothing stacks, no breakpoint below 1280.</p>
+<div class="cols">
+<div>
+<h2>Columns</h2>
+<table><thead><tr><th>region</th><th class="r">1440</th><th class="r">1280</th><th>how</th></tr></thead><tbody>
+<tr><td class="k">Nav rail</td><td class="n r">54</td><td class="n r">46</td><td>fixed; items 34×28 → 30×26</td></tr>
+<tr><td class="k">Main</td><td class="n r">1006</td><td class="n r">894</td><td><code>1fr</code> — absorbs all slack</td></tr>
+<tr><td class="k">Inspector</td><td class="n r">380</td><td class="n r">340</td><td>fixed; param label col 78 → 70</td></tr>
+<tr><td class="k">Page gutter</td><td class="n r">16</td><td class="n r">12</td><td>top bar, gallery, drawer, tray, table</td></tr>
+<tr><td class="k">Gallery gap</td><td class="n r">7</td><td class="n r">6</td><td>—</td></tr>
+<tr><td class="k">Tile</td><td class="n r">155×207</td><td class="n r">138×184</td><td>6 across, aspect 3/4, derived</td></tr>
+</tbody></table>
+<div class="diag"><div class="bar"><span style="width:46px">46</span><span class="main" style="flex:1">main · 894 → gallery 6 × 138</span><span style="width:340px">inspector 340</span></div></div>
+<div class="rule"><b>Never at any width:</b> the inspector does not become a drawer, the rail does not collapse to icons-only (it already is), the gallery does not drop below 6 across, and the tray does not wrap. Under 1280 the window scrolls horizontally rather than reflowing.</div>
+</div>
+<div>
+<h2>Rows — 800px budget</h2>
+<table><thead><tr><th>region</th><th class="r">height</th><th>notes</th></tr></thead><tbody>
+<tr><td class="k">Top bar</td><td class="n r">48</td><td>unchanged</td></tr>
+<tr><td class="k">Section header</td><td class="n r">34</td><td>unchanged</td></tr>
+<tr><td class="k">Gallery</td><td class="n r">406</td><td><code>1fr</code> · fits 2 rows (368 + gap + 12 pad)</td></tr>
+<tr><td class="k">Ledger drawer</td><td class="n r">214</td><td>unchanged · ~5 rows + sticky head</td></tr>
+<tr><td class="k">Pinboard tray</td><td class="n r">98</td><td>unchanged · thumbs stay 62×82</td></tr>
+</tbody></table>
+<div class="diag"><div class="stack">
+<span style="height:26px">top bar<b>48</b></span>
+<span style="height:22px">section header<b>34</b></span>
+<span class="gal" style="height:120px">gallery — 2 rows of 6<b>406</b></span>
+<span style="height:64px">run ledger drawer<b>214</b></span>
+<span style="height:34px">pinboard tray<b>98</b></span>
+</div></div>
+<p class="note"><b>Drawer collapsed</b> returns its 214px to the gallery → 620px, i.e. 3 full rows at 1280 and 2 rows + a peek at 1440. That's the intended way to get more media on screen at the floor, and the reason collapse-only is enough.<br><br><b>Load-bearing CSS:</b> <code>grid-template-rows: minmax(0,1fr)</code> on the shell plus <code>min-height:0</code> on main and the inspector. Without both, the implicit row auto-sizes to content and the tray and Generate footer render below the fold — this is the one thing that will silently break the layout in a React port.</p>
+</div>
+</div>
+</body></html>

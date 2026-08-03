@@ -1,0 +1,526 @@
+"use client";
+
+// Costs (Addendum 07 + Daniel's 2026-08-03 pivot): in usd mode this is a
+// $-transparency page — real spend at RunPod list price ($0.00044/GPU-s,
+// generation time not waiting), a rates panel, and a day-aggregated spend
+// ledger that reconciles with History. In credits mode it's the designed
+// packs/balance page wired to the REAL credit_packs rows + the NOWPayments
+// checkout path. One page, one env flip.
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import RailShell from "@/components/rail/RailShell";
+import SpendChip from "@/components/costs/SpendChip";
+import Tabs from "@/components/ui/Tabs";
+import { Group } from "@/components/studio/Inspector";
+import { Hint } from "@/components/ui/fields";
+import { ToastHost } from "@/components/ui/feedback";
+import { createClient } from "@/lib/supabase/client";
+import { useCredits } from "@/lib/useCredits";
+import { rowUsd, useSpend, type SpendRow } from "@/lib/useSpend";
+import {
+  BILLING_MODE,
+  EST_DESCRIBE_USD,
+  USD_PER_GPU_SECOND,
+  estImageUsd,
+  estVideoUsd,
+  fmtUsd,
+} from "@/lib/pricing";
+import {
+  dayKey,
+  dayLabel,
+} from "@/components/history/useHistoryData";
+
+const WINDOW_DAYS = 30;
+
+// ── usd-mode ledger: day-aggregated spend derived from own rows ──
+
+type LedgerEntry = {
+  label: string;
+  n: number | null; // item count (images / describes)
+  usd: number;
+  href: string;
+  linkLabel: string;
+};
+
+type LedgerDay = { key: string; entries: LedgerEntry[] };
+
+type GenLedgerRow = SpendRow & {
+  id: string;
+  status: string;
+  batch_id?: string | null;
+  created_at: string;
+};
+
+function useSpendLedger() {
+  const [days, setDays] = useState<LedgerDay[] | null>(null);
+
+  useEffect(() => {
+    let on = true;
+    (async () => {
+      const supabase = createClient();
+      const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000).toISOString();
+      const cols = "id, status, mode, prompt, params, image_urls, created_at";
+      // batch_id fallback, same pattern as history
+      let gens: GenLedgerRow[] = [];
+      const withBatch = await supabase
+        .from("generations")
+        .select(`${cols}, batch_id`)
+        .eq("status", "completed")
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .limit(2000);
+      if (withBatch.data) {
+        gens = withBatch.data as GenLedgerRow[];
+      } else {
+        const plain = await supabase
+          .from("generations")
+          .select(cols)
+          .eq("status", "completed")
+          .gte("created_at", since)
+          .order("created_at", { ascending: false })
+          .limit(2000);
+        gens = ((plain.data ?? []) as GenLedgerRow[]);
+      }
+      const { data: descs } = await supabase
+        .from("describes")
+        .select("id, created_at")
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .limit(2000);
+
+      // batch names for the involved batches
+      const batchIds = [...new Set(gens.map((g) => g.batch_id).filter(Boolean))] as string[];
+      const names = new Map<string, string | null>();
+      if (batchIds.length > 0) {
+        const { data: batches } = await supabase
+          .from("bulk_batches")
+          .select("id, name")
+          .in("id", batchIds);
+        for (const b of (batches ?? []) as { id: string; name: string | null }[]) {
+          names.set(b.id, b.name);
+        }
+      }
+
+      // group per day → per source (batch / studio / describes)
+      const byDay = new Map<
+        string,
+        { batches: Map<string, { n: number; usd: number }>; studioN: number; studioUsd: number; descN: number }
+      >();
+      const dayOf = (iso: string) => {
+        const k = dayKey(iso);
+        let d = byDay.get(k);
+        if (!d) {
+          d = { batches: new Map(), studioN: 0, studioUsd: 0, descN: 0 };
+          byDay.set(k, d);
+        }
+        return d;
+      };
+      for (const g of gens) {
+        const d = dayOf(g.created_at);
+        const usd = rowUsd(g);
+        if (g.batch_id) {
+          const b = d.batches.get(g.batch_id) ?? { n: 0, usd: 0 };
+          b.n++;
+          b.usd += usd;
+          d.batches.set(g.batch_id, b);
+        } else {
+          d.studioN++;
+          d.studioUsd += usd;
+        }
+      }
+      for (const r of (descs ?? []) as { created_at: string }[]) {
+        dayOf(r.created_at).descN++;
+      }
+
+      const out: LedgerDay[] = [...byDay.entries()]
+        .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+        .map(([key, d]) => {
+          const entries: LedgerEntry[] = [];
+          for (const [batchId, b] of d.batches) {
+            entries.push({
+              label: `Bulk · ${names.get(batchId) || `batch ${batchId.slice(0, 4)}`}`,
+              n: b.n,
+              usd: b.usd,
+              href: `/next/bulk/${batchId}`,
+              linkLabel: "batch",
+            });
+          }
+          if (d.studioN > 0) {
+            entries.push({
+              label: `Studio · ${d.studioN} generation${d.studioN === 1 ? "" : "s"}`,
+              n: d.studioN,
+              usd: d.studioUsd,
+              href: "/next/history",
+              linkLabel: "history",
+            });
+          }
+          if (d.descN > 0) {
+            entries.push({
+              label: `Describe · ${d.descN}`,
+              n: null,
+              usd: d.descN * EST_DESCRIBE_USD,
+              href: "/next/history?scope=describes",
+              linkLabel: "history",
+            });
+          }
+          return { key, entries };
+        })
+        .filter((d) => d.entries.length > 0);
+      if (on) setDays(out);
+    })();
+    return () => {
+      on = false;
+    };
+  }, []);
+
+  return days;
+}
+
+function UsdCosts() {
+  const spend = useSpend(WINDOW_DAYS);
+  const ledger = useSpendLedger();
+
+  return (
+    <>
+      <main className="rs-main">
+        <div className="rs-topbar">
+          <span className="rs-crumb">Costs</span>
+          <span className="rs-spacer" />
+          <SpendChip />
+        </div>
+        <div className="rs-cst">
+          <div className="wrap">
+            <div className="rs-cst-bal">
+              <span>
+                <span className="u">Spend · last {WINDOW_DAYS} days</span>
+                <span className="big">{spend.loaded ? fmtUsd(spend.totalUsd) : "$—"}</span>
+              </span>
+              <span className="rs-cst-strip">
+                <div>
+                  <span className="n">{spend.imageCount.toLocaleString()}</span>
+                  <span className="l">images</span>
+                </div>
+                <div>
+                  <span className="n">{spend.videoCount.toLocaleString()}</span>
+                  <span className="l">videos</span>
+                </div>
+                <div>
+                  <span className="n">{spend.describeCount.toLocaleString()}</span>
+                  <span className="l">describes</span>
+                </div>
+              </span>
+            </div>
+
+            <h3>What things cost</h3>
+            <div className="rs-rates">
+              <div>
+                <span className="n">$0.00044</span>
+                <span className="l">per GPU-second</span>
+              </div>
+              <div>
+                <span className="n">≈ {fmtUsd(estImageUsd(spend.avgImageGpuSec))}</span>
+                <span className="l">
+                  image · {spend.avgImageGpuSec != null ? "your recent avg" : "est 10 gpu-s"}
+                </span>
+              </div>
+              <div>
+                <span className="n">≈ {fmtUsd(estVideoUsd())}</span>
+                <span className="l">video · est</span>
+              </div>
+              <div>
+                <span className="n">≈ {fmtUsd(EST_DESCRIBE_USD)}</span>
+                <span className="l">describe · tokens</span>
+              </div>
+              <div>
+                <span className="n">$0</span>
+                <span className="l">failed · never billed</span>
+              </div>
+            </div>
+
+            <h3>Spend ledger</h3>
+            {ledger === null ? (
+              <Hint>Loading…</Hint>
+            ) : ledger.length === 0 ? (
+              <div className="rs-hempty">
+                <div className="t">Nothing yet — generate something and it lands here.</div>
+                <div className="d">reconciles with History, day by day</div>
+              </div>
+            ) : (
+              <table className="rs-led">
+                <thead>
+                  <tr>
+                    <th>when</th>
+                    <th>what</th>
+                    <th className="r">items</th>
+                    <th className="r">cost</th>
+                    <th className="r">detail</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ledger.flatMap((d) =>
+                    d.entries.map((e, i) => (
+                      <tr key={`${d.key}-${i}`}>
+                        <td className="k">{i === 0 ? dayLabel(d.key) : ""}</td>
+                        <td>{e.label}</td>
+                        <td className="r">{e.n ?? "—"}</td>
+                        <td className="r">{fmtUsd(e.usd)}</td>
+                        <td className="r">
+                          <Link href={e.href}>{e.linkLabel}</Link>
+                        </td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      </main>
+      <aside className="rs-inspector">
+        <Tabs
+          tabs={[{ id: "account", label: "Account" }] as const}
+          active="account"
+          onSelect={() => {}}
+        />
+        <div className="rs-insp-body">
+          <Group title="Mode">
+            <Hint>
+              Internal tool — costs shown at RunPod list price, real GPU seconds
+              where captured, estimates elsewhere. No billing, no cards. The
+              credit system returns when this ships to clients.
+            </Hint>
+          </Group>
+          <Group title="Billing facts">
+            <table className="rs-kv">
+              <tbody>
+                <tr>
+                  <td>gpu rate</td>
+                  <td>${USD_PER_GPU_SECOND}/s</td>
+                </tr>
+                <tr>
+                  <td>image avg</td>
+                  <td>{fmtUsd(estImageUsd(undefined))} est</td>
+                </tr>
+                <tr>
+                  <td>video est</td>
+                  <td>{fmtUsd(estVideoUsd())}</td>
+                </tr>
+                <tr>
+                  <td>describe</td>
+                  <td>~{fmtUsd(EST_DESCRIBE_USD)} / call</td>
+                </tr>
+                <tr>
+                  <td>failed</td>
+                  <td>$0</td>
+                </tr>
+              </tbody>
+            </table>
+            <Hint>
+              Grok bills per token; a flat estimate is used until per-describe
+              usage is persisted.
+            </Hint>
+          </Group>
+        </div>
+        <div className="rs-insp-foot">
+          <Hint>
+            Billed GPU time is generation time only — queue and cold-start
+            waiting are free.
+          </Hint>
+        </div>
+      </aside>
+    </>
+  );
+}
+
+// ── credits-mode branch: the designed packs page on the real DB rows ──
+
+type Pack = { id: string; label: string; usd: number; credits: number };
+type Txn = {
+  id: string;
+  pack: string;
+  credits: number;
+  amount_usd: number;
+  status: string;
+  created_at: string;
+};
+
+function CreditsCosts() {
+  const { credits, cost: unit } = useCredits();
+  const [packs, setPacks] = useState<Pack[]>([]);
+  const [txns, setTxns] = useState<Txn[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let on = true;
+    (async () => {
+      const supabase = createClient();
+      const [{ data: p }, { data: t }] = await Promise.all([
+        supabase.from("credit_packs").select("id, label, usd, credits").order("sort_order"),
+        supabase
+          .from("credit_transactions")
+          .select("id, pack, credits, amount_usd, status, created_at")
+          .order("created_at", { ascending: false })
+          .limit(20),
+      ]);
+      if (!on) return;
+      setPacks((p ?? []) as Pack[]);
+      setTxns((t ?? []) as Txn[]);
+    })();
+    return () => {
+      on = false;
+    };
+  }, []);
+
+  // same checkout path as legacy BuyPacks — NOWPayments code untouched
+  async function buy(packId: string) {
+    setBusy(packId);
+    setError(null);
+    try {
+      const res = await fetch("/api/credits/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ packId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.invoiceUrl) throw new Error(data.error ?? "checkout failed");
+      window.location.assign(data.invoiceUrl);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(null);
+    }
+  }
+
+  const best = packs.length > 1 ? packs[1].id : null; // middle pack leads
+
+  return (
+    <>
+      <main className="rs-main">
+        <div className="rs-topbar">
+          <span className="rs-crumb">Credits</span>
+          <span className="rs-spacer" />
+          <SpendChip />
+        </div>
+        <div className="rs-cst">
+          <div className="wrap">
+            <div className="rs-cst-bal">
+              <span>
+                <span className="u">Balance</span>
+                <span className="big">{credits?.toLocaleString() ?? "—"}</span>
+              </span>
+              <span className="rs-cst-strip">
+                <div>
+                  <span className="n">
+                    {credits != null ? Math.floor(credits / unit).toLocaleString() : "—"}
+                  </span>
+                  <span className="l">images left</span>
+                </div>
+              </span>
+            </div>
+
+            <h3>Buy credits</h3>
+            <div className="rs-packs">
+              {packs.map((p) => (
+                <div key={p.id} className={`rs-pk ${p.id === best ? "best" : ""}`}>
+                  <span className="amt">{p.credits.toLocaleString()}</span>
+                  <span className="u">credits</span>
+                  <span className="eq">
+                    {Math.floor(p.credits / unit).toLocaleString()} images · {p.label}
+                  </span>
+                  <span className="pr">
+                    <b>${Number(p.usd)}</b>
+                    <span>
+                      {((Number(p.usd) / p.credits) * 100).toFixed(2)} ¢ / cr
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    className="rs-btn"
+                    disabled={busy !== null}
+                    onClick={() => buy(p.id)}
+                  >
+                    {busy === p.id ? "Opening checkout…" : "Buy"}
+                  </button>
+                </div>
+              ))}
+            </div>
+            {error && <Hint bad>{error}</Hint>}
+
+            <h3>What things cost</h3>
+            <div className="rs-rates">
+              <div>
+                <span className="n">{unit} cr</span>
+                <span className="l">image · any size</span>
+              </div>
+              <div>
+                <span className="n">0 cr</span>
+                <span className="l">describe · free</span>
+              </div>
+              <div>
+                <span className="n">0 cr</span>
+                <span className="l">failed · auto-refund</span>
+              </div>
+            </div>
+
+            {txns.length > 0 && (
+              <>
+                <h3>Purchases</h3>
+                <table className="rs-led">
+                  <thead>
+                    <tr>
+                      <th>when</th>
+                      <th>pack</th>
+                      <th className="r">credits</th>
+                      <th className="r">amount</th>
+                      <th className="r">status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {txns.map((t) => (
+                      <tr key={t.id}>
+                        <td className="k">{new Date(t.created_at).toLocaleString()}</td>
+                        <td>{t.pack}</td>
+                        <td className="r pos">+{t.credits.toLocaleString()}</td>
+                        <td className="r">${Number(t.amount_usd).toFixed(2)}</td>
+                        <td className="r">{t.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </div>
+        </div>
+      </main>
+      <aside className="rs-inspector">
+        <Tabs
+          tabs={[{ id: "account", label: "Account" }] as const}
+          active="account"
+          onSelect={() => {}}
+        />
+        <div className="rs-insp-body">
+          <Group title="Plan">
+            <Hint>Pay as you go. No subscription, credits never expire.</Hint>
+          </Group>
+          <Group title="Payment">
+            <Hint>
+              Crypto via the hosted checkout — pick the coin there. Credits land
+              automatically once the payment settles.
+            </Hint>
+          </Group>
+        </div>
+      </aside>
+    </>
+  );
+}
+
+export default function CostsNext() {
+  return (
+    <div className="rs-app">
+      <RailShell active="costs" />
+      {BILLING_MODE === "usd" ? <UsdCosts /> : <CreditsCosts />}
+      <ToastHost />
+    </div>
+  );
+}

@@ -37,6 +37,8 @@ export async function middleware(request: NextRequest) {
   const isPublic =
     pathname.startsWith("/login") ||
     pathname.startsWith("/auth") ||
+    pathname.startsWith("/next/login") || // redesign preview of the auth pages
+    pathname.startsWith("/next/signup") ||
     pathname.startsWith("/api/webhooks") || // provider callbacks authenticate by signature, not session
     pathname.startsWith("/api/cron"); // Vercel Cron authenticates by CRON_SECRET bearer, not session
 

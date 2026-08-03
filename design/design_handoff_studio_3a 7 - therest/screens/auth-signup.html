@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Sign up — Realstagram</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:var(--rs-surface);color:var(--rs-text);font-family:var(--rs-font);font-size:13px;-webkit-font-smoothing:antialiased;display:grid;grid-template-columns:minmax(0,1fr) 620px}
+.mono{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums}
+a{color:var(--rs-text);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--rs-link-underline)}
+a:hover{text-decoration-color:var(--rs-text)}
+.art{position:relative;overflow:hidden;background:#08080a}
+.art img{width:100%;height:100%;object-fit:cover;object-position:32% 38%;display:block}
+.art:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 55%,rgba(8,8,10,.42) 100%)}
+.pane{display:flex;flex-direction:column;justify-content:center;padding:0 88px;min-width:0}
+.mk{position:relative;display:grid;place-items:center;width:34px;height:34px;color:var(--rs-text);margin-bottom:30px}
+.mk i{position:absolute;width:27%;height:27%;border:2px solid currentColor}
+.mk i:nth-child(1){left:0;top:0;border-right:none;border-bottom:none}
+.mk i:nth-child(2){right:0;top:0;border-left:none;border-bottom:none}
+.mk i:nth-child(3){left:0;bottom:0;border-right:none;border-top:none}
+.mk i:nth-child(4){right:0;bottom:0;border-left:none;border-top:none}
+.mk span{font-family:var(--rs-font-mono);font-size:10px;font-weight:500;letter-spacing:-.02em}
+h1{font-size:26px;font-weight:600;letter-spacing:-.02em;margin:0 0 6px}
+.sub{font-size:13.5px;color:var(--rs-text-dim);margin:0 0 26px;line-height:1.5}
+label{display:block;font-size:11px;color:var(--rs-text-dim);margin-bottom:5px}
+input{width:100%;background:var(--rs-field);border:1px solid var(--rs-line);border-radius:var(--rs-radius);color:var(--rs-text);font-family:inherit;font-size:13.5px;padding:9px 11px}
+input:focus{outline:none;border-color:var(--rs-text);box-shadow:0 0 0 3px var(--rs-focus)}
+.f{margin-bottom:14px}
+.f .row{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:5px}
+.f .row a{font-size:11px}
+.go{width:100%;background:var(--rs-solid);border:none;border-radius:var(--rs-radius);color:var(--rs-on-solid);font-family:inherit;font-size:14px;font-weight:600;padding:11px;cursor:pointer;margin-top:6px}
+.go:hover{background:var(--rs-solid-hover)}
+.alt{font-size:12.5px;color:var(--rs-text-dim);margin-top:20px;padding-top:18px;border-top:1px solid var(--rs-line-soft)}
+.grant{display:flex;align-items:center;gap:9px;border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:10px 12px;margin-bottom:20px;background:var(--rs-surface-sunk)}
+.grant .n{font-family:var(--rs-font-mono);font-size:15px;color:var(--rs-text)}
+.grant .l{font-size:11.5px;color:var(--rs-text-dim);line-height:1.4}
+.err{display:flex;align-items:center;gap:8px;background:var(--rs-err-bg);border:1px solid var(--rs-err-line);border-radius:var(--rs-radius);padding:8px 11px;font-size:12px;color:var(--rs-err);margin-bottom:14px}
+.legal{font-size:11px;color:var(--rs-text-faint);line-height:1.5;margin-top:16px}
+</style></head><body>
+<div class="art"><img src="../media/auth.png" alt=""></div>
+<div class="pane">
+<span class="mk"><i></i><i></i><i></i><i></i><span>RS</span></span>
+<h1>Create your account</h1>
+<p class="sub">Your own characters, your own LoRAs, at whatever scale you work.</p>
+<div class="grant"><span class="n">1,000</span><span class="l">free credits to start — 10 images, no card required.</span></div>
+<div class="f"><label>Name</label><input value="Daniel" autocomplete="name"></div>
+<div class="f"><label>Email</label><input value="daniel@example.com" autocomplete="email"></div>
+<div class="f"><div class="row"><label style="margin:0">Password</label></div><input type="password" value="············" autocomplete="new-password"></div>
+<div class="legal">Minimum 8 characters.</div>
+<button class="go">Create account</button>
+<div class="alt">Already have an account? <a href="./auth.html">Log in</a></div>
+<div class="legal">By creating an account you agree to the <a href="#">Terms</a> and <a href="#">Privacy Policy</a>.</div>
+</div>
+</body></html>

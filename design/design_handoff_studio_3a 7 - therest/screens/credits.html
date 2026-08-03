@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Credits</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:var(--rs-surface);color:var(--rs-text);font-family:var(--rs-font);font-size:13px;-webkit-font-smoothing:antialiased;display:grid;grid-template-columns:54px 1fr 380px;grid-template-rows:minmax(0,1fr)}
+.mono{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums}
+a{color:var(--rs-text);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--rs-link-underline)}a:hover{text-decoration-color:var(--rs-text)}
+.rail{border-right:1px solid var(--rs-line);display:flex;flex-direction:column;align-items:center;padding:11px 0;gap:3px;min-height:0}
+.mark{position:relative;width:26px;height:26px;color:var(--rs-text);display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:7.5px;font-weight:500;letter-spacing:-.02em;margin-bottom:13px}
+.mark i{position:absolute;width:27%;height:27%;border:1.5px solid currentColor}
+.mark i:nth-child(1){left:0;top:0;border-right:none;border-bottom:none}
+.mark i:nth-child(2){right:0;top:0;border-left:none;border-bottom:none}
+.mark i:nth-child(3){left:0;bottom:0;border-right:none;border-top:none}
+.mark i:nth-child(4){right:0;bottom:0;border-left:none;border-top:none}
+.rl{width:34px;height:28px;border-radius:var(--rs-radius);display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint);cursor:pointer}
+.rl:hover{background:var(--rs-surface-sunk);color:var(--rs-text-dim)}
+.rl.on{background:var(--rs-solid);color:var(--rs-on-solid)}
+.rsp{flex:1}
+.av{width:26px;height:26px;border-radius:99px;background:var(--rs-surface-sunk);box-shadow:inset 0 0 0 1px var(--rs-line)}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.top{flex:none;height:48px;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--rs-line)}
+.crumb{font-size:13px;color:var(--rs-text-faint)}
+.crumb b{color:var(--rs-text);font-weight:600}
+.tplc{display:flex;align-items:center;gap:7px;background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:4px 8px;font-size:12px;cursor:pointer}
+.tplc .trg{font-family:var(--rs-font-mono);font-size:10.5px;color:var(--rs-text-dim)}
+.tsp{flex:1}
+.cr{font-size:11.5px;color:var(--rs-text-dim)}
+.cr b{color:var(--rs-text);font-weight:600}
+.hd{flex:none;display:flex;align-items:center;gap:9px;padding:0 16px;height:36px}
+.hd h2{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint);margin:0}
+.hd .n{font-family:var(--rs-font-mono);font-size:10.5px;color:var(--rs-text-faint)}
+.hd .f{margin-left:auto;display:flex;gap:3px;align-items:center}
+.chip{font-size:10.5px;color:var(--rs-text-dim);border-radius:3px;padding:3px 8px;cursor:pointer}
+.chip:hover{background:var(--rs-surface-sunk)}
+.chip.on{background:var(--rs-solid);color:var(--rs-on-solid)}
+.chip.ol{border:1px solid var(--rs-line);padding:2px 7px}
+.sep{width:1px;height:16px;background:var(--rs-line);margin:0 5px}
+aside{border-left:1px solid var(--rs-line);display:flex;flex-direction:column;min-height:0}
+.tabs{flex:none;display:flex;padding:0 12px;border-bottom:1px solid var(--rs-line)}
+.tabs a{font-size:11.5px;color:var(--rs-text-dim);padding:14px 8px 11px;border-bottom:2px solid transparent;margin-bottom:-1px;text-decoration:none;cursor:pointer}
+.tabs a.on{color:var(--rs-text);border-color:var(--rs-select);font-weight:500}
+.insp{flex:1;min-height:0;overflow:auto;padding:13px 14px}
+.grp{margin-bottom:15px}
+.gh{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.gh h4{font-size:9.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint);margin:0}
+.gh .ln{flex:1;height:1px;background:var(--rs-line-soft)}
+.gh .tg{font-family:var(--rs-font-mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--rs-ok);background:var(--rs-ok-bg);border-radius:3px;padding:2px 5px}
+label{display:block;font-size:11px;color:var(--rs-text-dim);margin-bottom:4px}
+textarea,input,select{width:100%;background:var(--rs-field);border:1px solid var(--rs-line);border-radius:var(--rs-radius);color:var(--rs-text);font-family:inherit;font-size:12.5px;padding:6px 8px;min-width:0}
+textarea{resize:none;height:52px;line-height:1.45}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--rs-text);box-shadow:0 0 0 3px var(--rs-focus)}
+.hint{font-size:10.5px;color:var(--rs-text-faint);margin-top:4px}
+.hint b{color:var(--rs-ok);font-weight:400}
+.seg{display:flex;border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden}
+.seg em{flex:1;font-style:normal;text-align:center;font-size:11.5px;color:var(--rs-text-dim);padding:5px 0;cursor:pointer;border-right:1px solid var(--rs-line)}
+.seg em:last-child{border-right:none}
+.seg em.on{background:var(--rs-solid);color:var(--rs-on-solid)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.pr{display:grid;grid-template-columns:78px 1fr 52px;align-items:center;gap:8px;padding:3px 0}
+.pr>span:first-child{font-size:11.5px;color:var(--rs-text-dim)}
+.pr input{padding:3px 5px;font-size:11px;text-align:right;font-family:var(--rs-font-mono)}
+.sl{position:relative;height:3px;background:var(--rs-track);display:block}
+.sl i{position:absolute;left:0;top:0;bottom:0;background:var(--rs-solid)}
+.sl b{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:99px;background:var(--rs-surface);box-shadow:0 0 0 1px var(--rs-solid)}
+.step{display:flex;align-items:center;border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden}
+.step em{font-style:normal;width:30px;text-align:center;font-size:14px;color:var(--rs-text-dim);cursor:pointer;padding:4px 0;background:var(--rs-field)}
+.step span{flex:1;text-align:center;font-family:var(--rs-font-mono);font-size:12.5px;padding:5px 0}
+.foot{flex:none;padding:11px 14px;border-top:1px solid var(--rs-line)}
+.cost{border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:8px 10px;margin-bottom:9px;font-family:var(--rs-font-mono);font-size:11px;display:flex;flex-direction:column;gap:3px}
+.cost .a{display:flex;justify-content:space-between;color:var(--rs-text)}
+.cost .b{display:flex;justify-content:space-between;color:var(--rs-text-faint)}
+.go{width:100%;background:var(--rs-solid);border:none;border-radius:var(--rs-radius);color:var(--rs-on-solid);font-family:inherit;font-size:13.5px;font-weight:600;padding:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:9px}
+.go .k{font-family:var(--rs-font-mono);font-size:11px;font-weight:400;opacity:.6}
+.btn{background:var(--rs-surface);border:1px solid var(--rs-line);border-radius:var(--rs-radius);color:var(--rs-text);font-family:inherit;font-size:12px;padding:7px 10px;cursor:pointer}
+.btn:hover{background:var(--rs-surface-sunk);border-color:var(--rs-text-faint)}
+.btn.danger{color:var(--rs-err);border-color:var(--rs-err-line);background:var(--rs-err-bg)}
+.st{display:inline-flex;align-items:center;gap:5px;font-family:var(--rs-font-mono);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase}
+.st i{width:5px;height:5px;border-radius:99px;background:currentColor;display:block}
+.st.done{color:var(--rs-ok)}.st.run{color:var(--rs-text)}.st.q{color:var(--rs-text-faint)}.st.fail{color:var(--rs-err)}
+@keyframes rs-run{0%{left:-42%}100%{left:100%}}
+.ind{position:absolute;left:5px;right:5px;bottom:5px;height:2px;background:var(--rs-track);overflow:hidden}
+.ind i{position:absolute;top:0;bottom:0;width:42%;background:var(--rs-select);animation:rs-run 1.15s linear infinite}
+</style>
+<style>
+.page{flex:1;min-height:0;overflow:auto;padding:22px 26px 30px}
+.wrap{max-width:900px}
+.bal{display:flex;align-items:flex-end;gap:26px;padding-bottom:20px;border-bottom:1px solid var(--rs-line)}
+.bal .big{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:52px;font-weight:500;letter-spacing:-.03em;line-height:1}
+.bal .u{font-family:var(--rs-font-mono);font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint);margin-bottom:7px}
+.runway{display:flex;gap:22px;margin-left:auto;margin-bottom:4px}
+.runway div{display:flex;flex-direction:column;gap:3px}
+.runway .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:17px;color:var(--rs-text)}
+.runway .l{font-family:var(--rs-font-mono);font-size:8.5px;letter-spacing:.11em;text-transform:uppercase;color:var(--rs-text-faint)}
+h3{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint);margin:24px 0 12px}
+.packs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.pk{border:1px solid var(--rs-line);border-radius:7px;padding:16px;display:flex;flex-direction:column;gap:4px}
+.pk.best{border-color:var(--rs-text);box-shadow:0 0 0 1px var(--rs-text)}
+.pk .amt{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:26px;letter-spacing:-.02em}
+.pk .u{font-family:var(--rs-font-mono);font-size:9px;letter-spacing:.11em;text-transform:uppercase;color:var(--rs-text-faint)}
+.pk .eq{font-size:11.5px;color:var(--rs-text-dim);margin-top:6px;line-height:1.45}
+.pk .pr{display:flex;align-items:baseline;gap:7px;margin-top:12px}
+.pk .pr b{font-size:19px;font-weight:600}
+.pk .pr span{font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint)}
+.pk button{margin-top:12px}
+.pk .tag{position:relative;top:-4px;align-self:flex-start;font-family:var(--rs-font-mono);font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--rs-on-solid);background:var(--rs-solid);border-radius:3px;padding:2px 6px}
+.rates{display:flex;gap:0;border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden}
+.rates div{flex:1;padding:11px 14px;border-right:1px solid var(--rs-line)}
+.rates div:last-child{border-right:none}
+.rates .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:15px}
+.rates .l{font-family:var(--rs-font-mono);font-size:8.5px;letter-spacing:.11em;text-transform:uppercase;color:var(--rs-text-faint);margin-top:3px}
+table.led{width:100%;border-collapse:collapse;font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:11px}
+table.led th{text-align:left;font-weight:400;font-size:8.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint);padding:7px 10px;border-bottom:1px solid var(--rs-line)}
+table.led th:first-child,table.led td:first-child{padding-left:0}
+table.led th.r,table.led td.r{text-align:right}
+table.led th:last-child,table.led td:last-child{padding-right:0}
+table.led td{padding:8px 10px;border-bottom:1px solid var(--rs-line-soft);color:var(--rs-text-dim);white-space:nowrap}
+table.led td.k{color:var(--rs-text)}
+table.led td.pos{color:var(--rs-ok)}
+table.led a{font-family:var(--rs-font);font-size:11px}
+</style></head><body>
+<nav class="rail">
+<div class="mark"><i></i><i></i><i></i><i></i>RS</div>
+<div class="rl">ST</div><div class="rl">BK</div><div class="rl">BT</div><div class="rl">DS</div><div class="rl">HS</div>
+<div class="rsp"></div><div class="av"></div>
+</nav>
+<main>
+<div class="top"><span class="crumb">Credits</span><span class="tsp"></span><span class="cr mono">40,200 <b>credits</b></span></div>
+<div class="page"><div class="wrap">
+<div class="bal">
+<span><span class="u">Balance</span><br><span class="big">40,200</span></span>
+<span class="runway">
+<div><span class="n">402</span><span class="l">images left</span></div>
+<div><span class="n">40</span><span class="l">videos left</span></div>
+<div><span class="n">~9 days</span><span class="l">at your rate</span></div>
+</span>
+</div>
+<h3>Buy credits</h3>
+<div class="packs">
+<div class="pk"><span class="amt">10,000</span><span class="u">credits</span><span class="eq">100 images or 10 videos</span><span class="pr"><b>$20</b><span>0.20 ¢ / cr</span></span><button class="btn">Buy</button></div>
+<div class="pk best"><span class="tag">best value</span><span class="amt">50,000</span><span class="u">credits</span><span class="eq">500 images or 50 videos — two full bulk runs</span><span class="pr"><b>$85</b><span>0.17 ¢ / cr · save 15%</span></span><button class="go">Buy</button></div>
+<div class="pk"><span class="amt">200,000</span><span class="u">credits</span><span class="eq">2,000 images or 200 videos</span><span class="pr"><b>$300</b><span>0.15 ¢ / cr · save 25%</span></span><button class="btn">Buy</button></div>
+</div>
+<h3>What things cost</h3>
+<div class="rates">
+<div><span class="n">100 cr</span><span class="l">image · any size</span></div>
+<div><span class="n">1,000 cr</span><span class="l">video · 5s</span></div>
+<div><span class="n">1 cr</span><span class="l">describe</span></div>
+<div><span class="n">0 cr</span><span class="l">failed · auto-refund</span></div>
+</div>
+<h3>Ledger</h3>
+<table class="led">
+<thead><tr><th>when</th><th>what</th><th class="r">images</th><th class="r">amount</th><th class="r">balance</th><th class="r">detail</th></tr></thead>
+<tbody>
+<tr><td class="k">today 14:22</td><td>Bulk · aria · rooftop set</td><td class="r">254</td><td class="r">−24,200</td><td class="r">40,200</td><td class="r"><a href="#">batch</a></td></tr>
+<tr><td class="k">today 12:04</td><td>Bulk · aria · studio softbox</td><td class="r">120</td><td class="r">−11,800</td><td class="r">64,400</td><td class="r"><a href="#">batch</a></td></tr>
+<tr><td class="k">today 11:40</td><td>Studio · 24 generations</td><td class="r">24</td><td class="r">−2,400</td><td class="r">76,200</td><td class="r"><a href="#">history</a></td></tr>
+<tr><td class="k">today 11:12</td><td>Refund · 12 failed</td><td class="r">12</td><td class="r pos">+1,200</td><td class="r">78,600</td><td class="r"><a href="#">batch</a></td></tr>
+<tr><td class="k">yesterday</td><td>Purchase · 50,000 pack</td><td class="r">—</td><td class="r pos">+50,000</td><td class="r">77,400</td><td class="r"><a href="#">receipt</a></td></tr>
+<tr><td class="k">yesterday</td><td>Bulk · batch 91b4 · cancelled</td><td class="r">64</td><td class="r">−6,100</td><td class="r">27,400</td><td class="r"><a href="#">batch</a></td></tr>
+<tr><td class="k">1 August</td><td>Studio · 32 generations</td><td class="r">32</td><td class="r">−3,200</td><td class="r">33,500</td><td class="r"><a href="#">history</a></td></tr>
+<tr><td class="k">1 August</td><td>Describe · 18</td><td class="r">—</td><td class="r">−18</td><td class="r">36,700</td><td class="r"><a href="#">history</a></td></tr>
+</tbody></table>
+</div></div>
+</main>
+<aside>
+<div class="tabs"><a class="on" href="#">Account</a></div>
+<div class="insp">
+<div class="grp"><div class="gh"><h4>Plan</h4><span class="ln"></span></div>
+<div class="hint" style="margin-top:0">Pay as you go. No subscription, credits never expire.</div></div>
+<div class="grp"><div class="gh"><h4>Low balance</h4><span class="ln"></span><span class="tg">on</span></div>
+<div class="hint" style="margin-top:0">Email me when the balance drops below</div>
+<div class="two" style="margin-top:7px"><input class="mono" value="5,000"><button class="btn">Save</button></div>
+<div class="hint">≈ 50 images. A 500-image bulk run needs 50,000.</div></div>
+<div class="grp"><div class="gh"><h4>Billing</h4><span class="ln"></span></div>
+<table style="width:100%;border-collapse:collapse;font-family:var(--rs-font-mono);font-size:10.5px">
+<tr><td style="padding:5px 0;border-bottom:1px solid var(--rs-line-soft);color:var(--rs-text-faint)">card</td><td style="padding:5px 0;border-bottom:1px solid var(--rs-line-soft);text-align:right">•••• 4242</td></tr>
+<tr><td style="padding:5px 0;border-bottom:1px solid var(--rs-line-soft);color:var(--rs-text-faint)">spent this month</td><td style="padding:5px 0;border-bottom:1px solid var(--rs-line-soft);text-align:right">$105.00</td></tr>
+<tr><td style="padding:5px 0;color:var(--rs-text-faint)">receipts</td><td style="padding:5px 0;text-align:right"><a href="#">download all</a></td></tr>
+</table></div>
+</div>
+<div class="foot"><button class="go">Buy 50,000 credits<span class="k">$85</span></button></div>
+</aside>
+</body></html>

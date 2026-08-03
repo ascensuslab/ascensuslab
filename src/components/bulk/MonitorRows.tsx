@@ -10,6 +10,7 @@ import StatusPill from "@/components/ui/StatusPill";
 import { Chip } from "@/components/ui/chips";
 import { pinResult } from "@/components/bulk/pinResult";
 import { fmtClock, fmtDur, type SourceGroup } from "@/components/bulk/bulkDerive";
+import { BILLING_MODE } from "@/lib/pricing";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 
 function RowStatus({ g }: { g: SourceGroup }) {
@@ -132,7 +133,9 @@ export default function MonitorRows({
                 <span className="why" title={g.error}>
                   {g.error.length > 42 ? `${g.error.slice(0, 42)}…` : g.error}
                   {g.failedCount > 0 && e.costInfo.unit > 0
-                    ? ` · ${g.failedCount * e.costInfo.unit} cr refunded`
+                    ? BILLING_MODE === "usd"
+                      ? " · not billed"
+                      : ` · ${g.failedCount * e.costInfo.unit} cr refunded`
                     : ""}
                 </span>
               )}

@@ -5,8 +5,8 @@
 // credits + buy link.
 
 import { useState } from "react";
-import Link from "next/link";
 import { useStudio } from "@/components/studio/useStudioState";
+import SpendChip from "@/components/costs/SpendChip";
 import { Popover, PopoverFooter, PopoverHeader, PopoverItem } from "@/components/ui/Popover";
 import Button from "@/components/ui/Button";
 import { Banner } from "@/components/ui/feedback";
@@ -77,12 +77,7 @@ export default function TopBar() {
         </Popover>
       </span>
       <span className="rs-spacer" />
-      <span className="rs-credits rs-mono">
-        <b>{s.credits ?? "—"}</b> credits
-      </span>
-      <Link href="/credits" style={{ fontSize: "var(--rs-t-small)" }}>
-        Buy more
-      </Link>
+      <SpendChip />
     </div>
   );
 }

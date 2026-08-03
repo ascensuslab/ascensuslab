@@ -201,18 +201,22 @@ export function useBulkStagingStore() {
         setPortrait(bestPortrait);
       }
     }
-    setStaged((prev) => {
-      for (const sc of prev) if (sc.kind === "file") URL.revokeObjectURL(sc.preview);
-      return seed.sources.slice(0, MAX_ITEMS).map(
-        (sc): StagedSource => ({
-          id: crypto.randomUUID(),
-          kind: "url",
-          url: sc.url,
-          width: sc.width ?? 0,
-          height: sc.height ?? 0,
-        }),
-      );
-    });
+    // Seeds without sources (Describe's "Send to Bulk" carries only the
+    // caption guidance) leave whatever is already staged alone.
+    if (seed.sources.length > 0) {
+      setStaged((prev) => {
+        for (const sc of prev) if (sc.kind === "file") URL.revokeObjectURL(sc.preview);
+        return seed.sources.slice(0, MAX_ITEMS).map(
+          (sc): StagedSource => ({
+            id: crypto.randomUUID(),
+            kind: "url",
+            url: sc.url,
+            width: sc.width ?? 0,
+            height: sc.height ?? 0,
+          }),
+        );
+      });
+    }
   }
 
   // Mount: templates, grok probe, and the reuse-in-bulk seed (if one waits).

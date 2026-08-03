@@ -8,7 +8,7 @@ import { useState } from "react";
 import Link from "next/link";
 import StatusPill from "@/components/ui/StatusPill";
 import { Banner, ToastHost } from "@/components/ui/feedback";
-import { useCredits } from "@/lib/useCredits";
+import SpendChip from "@/components/costs/SpendChip";
 import { useBatchEngine } from "@/components/bulk/useBatchEngine";
 import { shortId } from "@/components/bulk/bulkDerive";
 import MonitorHeader from "@/components/bulk/MonitorHeader";
@@ -34,7 +34,6 @@ function BatchPill({ status }: { status: string }) {
 
 export default function BatchMonitor({ batchId }: { batchId: string }) {
   const e = useBatchEngine(batchId);
-  const { credits } = useCredits();
   const [lbId, setLbId] = useState<string | null>(null);
 
   if (e.notFound) {
@@ -67,12 +66,7 @@ export default function BatchMonitor({ batchId }: { batchId: string }) {
           )}
           <BatchesPopover currentId={batchId} />
           <span className="rs-spacer" />
-          <span className="rs-credits rs-mono">
-            <b>{credits ?? "—"}</b> credits
-          </span>
-          <Link href="/credits" style={{ fontSize: "var(--rs-t-small)" }}>
-            Buy more
-          </Link>
+          <SpendChip />
         </div>
         <MonitorHeader e={e} />
         {e.notice && (

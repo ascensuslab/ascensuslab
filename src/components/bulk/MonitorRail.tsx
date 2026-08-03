@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import { Group } from "@/components/studio/Inspector";
 import { sendBulkSeed } from "@/lib/bulk-handoff";
+import { BILLING_MODE, estImageUsd, fmtUsd } from "@/lib/pricing";
 import { cancelledBreakdown, fmtClock, fmtDur, fmtEta } from "@/components/bulk/bulkDerive";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 
@@ -96,7 +97,34 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
           </table>
         </Group>
         <Group title="Cost">
-          {cb ? (
+          {BILLING_MODE === "usd" ? (
+            // $-transparency mode: real GPU list price, estimated per image
+            <table className="rs-kv">
+              <tbody>
+                <tr>
+                  <td>completed · {counts.done}</td>
+                  <td>≈ {fmtUsd(counts.done * estImageUsd())}</td>
+                </tr>
+                <tr>
+                  <td>failed · {counts.failed}</td>
+                  <td>$0</td>
+                </tr>
+                {cb ? (
+                  <tr>
+                    <td>never submitted · {cb.neverSubmitted}</td>
+                    <td>$0</td>
+                  </tr>
+                ) : (
+                  <tr>
+                    <td>projected total</td>
+                    <td>
+                      ≈ {fmtUsd(Math.max(0, counts.total - counts.failed) * estImageUsd())}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          ) : cb ? (
             // cancelled reconciliation (Addendum 05): derived, never typed
             <table className="rs-kv">
               <tbody>
@@ -145,9 +173,11 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
             </table>
           )}
           <p className="rs-hint">
-            {cb
-              ? "Never-submitted images were never charged; failed ones refunded automatically."
-              : "Failed images refund automatically — the projection already nets them out."}
+            {BILLING_MODE === "usd"
+              ? "RunPod list price for generation time only — failed and never-submitted images cost nothing."
+              : cb
+                ? "Never-submitted images were never charged; failed ones refunded automatically."
+                : "Failed images refund automatically — the projection already nets them out."}
           </p>
         </Group>
         <Group title="Inputs" tag="snapshot">

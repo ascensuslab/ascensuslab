@@ -7,7 +7,8 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useBulk } from "@/components/bulk/useBulkStaging";
-import CostBox from "@/components/ui/CostBox";
+import BillingCostBox from "@/components/costs/BillingCostBox";
+import { BILLING_MODE } from "@/lib/pricing";
 import Button from "@/components/ui/Button";
 import { Banner, toast } from "@/components/ui/feedback";
 import { Hint } from "@/components/ui/fields";
@@ -90,7 +91,9 @@ export default function BulkInspectorFooter({ engine }: { engine: BatchEngine | 
             : !s.selectedTemplateId
               ? "Pick a template"
               : s.insufficient
-                ? `Needs ${s.totalCost.toLocaleString()} cr`
+                ? BILLING_MODE === "usd"
+                  ? "Internal balance low — top up"
+                  : `Needs ${s.totalCost.toLocaleString()} cr`
                 : `Run batch · ${n}`;
 
   return (
@@ -100,20 +103,11 @@ export default function BulkInspectorFooter({ engine }: { engine: BatchEngine | 
           <Banner>GROK_API isn&apos;t configured on the server — captioning can&apos;t run.</Banner>
         </div>
       )}
-      <CostBox
+      <BillingCostBox
         what={what}
-        cost={
-          s.insufficient
-            ? `short ${(s.totalCost - s.balance).toLocaleString()} cr`
-            : `${s.totalCost.toLocaleString()} cr`
-        }
-        balanceLeft={`balance ${s.credits?.toLocaleString() ?? "—"}`}
-        balanceRight={
-          s.credits != null && !s.insufficient
-            ? `→ ${(s.balance - s.totalCost).toLocaleString()}`
-            : ""
-        }
-        short={s.insufficient}
+        count={n}
+        totalCredits={s.totalCost}
+        credits={s.credits}
       />
       {s.error && <Hint bad>{s.error}</Hint>}
       <Button

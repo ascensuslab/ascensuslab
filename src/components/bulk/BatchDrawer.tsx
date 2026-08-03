@@ -18,8 +18,9 @@ import { toast } from "@/components/ui/feedback";
 import { relTime } from "@/components/bulk/bulkDerive";
 import type { BatchParams } from "@/components/bulk/batchEngineCore";
 import type { BulkSeed } from "@/lib/bulk-handoff";
+import { BILLING_MODE, estImageUsd, fmtUsd } from "@/lib/pricing";
 
-type BatchAgg = {
+export type BatchAgg = {
   id: string;
   name: string | null;
   total: number;
@@ -115,11 +116,15 @@ export function BatchRow({
   onOpen: () => void;
   onReuse: () => void;
 }) {
-  const settledCost = (b.done + b.running) * unit; // charged so far, refunds netted
-  const projected =
+  const settledN = b.done + b.running; // charged so far, refunds netted
+  const projectedN =
     b.status === "cancelled" || b.status === "done"
-      ? settledCost
-      : Math.max(0, b.total - b.failed) * unit;
+      ? settledN
+      : Math.max(0, b.total - b.failed);
+  const costCell =
+    BILLING_MODE === "usd"
+      ? `≈ ${fmtUsd(projectedN * estImageUsd())}`
+      : (projectedN * unit).toLocaleString();
   const pct = (n: number) => `${(n / Math.max(1, b.total)) * 100}%`;
   const label =
     `${b.done} of ${b.total}` + (b.failed > 0 ? ` · ${b.failed} failed` : "");
@@ -165,7 +170,7 @@ export function BatchRow({
       <span className="rs-bnum r">
         {b.total} <em>imgs</em>
       </span>
-      <span className="rs-bnum r">{projected.toLocaleString()}</span>
+      <span className="rs-bnum r">{costCell}</span>
       <span className="rs-bnum r mt">{relTime(b.created_at)}</span>
       <span>
         {b.status === "done" && <StatusPill state="done" />}
