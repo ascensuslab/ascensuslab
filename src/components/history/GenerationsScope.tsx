@@ -111,7 +111,20 @@ export function GenGrid({
                 >
                   {url ? (
                     video ? (
-                      <video src={url} muted playsInline preload="metadata" />
+                      <video
+                        src={url}
+                        autoPlay
+                        muted
+                        loop
+                        playsInline
+                        preload="metadata"
+                        onMouseEnter={(e) => {
+                          e.currentTarget.muted = false;
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.muted = true;
+                        }}
+                      />
                     ) : (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" />
@@ -204,7 +217,7 @@ export function GenRail({ row, unit }: { row: GenRow | null; unit: number }) {
         <div className="rs-selstage">
           {url &&
             (video ? (
-              <video src={url} muted playsInline controls preload="metadata" />
+              <video src={url} autoPlay muted loop playsInline controls preload="metadata" />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={thumbUrl(url, 800)} onError={thumbFallback} alt="" />
