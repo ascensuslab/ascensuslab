@@ -232,6 +232,14 @@
 .rs-slider b{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:var(--rs-radius-pill);background:var(--rs-surface);box-shadow:0 0 0 1px var(--rs-solid)}
 
 /* ── structure ── */
+/* process switcher — the three generation processes (Image / Faceswap / Video).
+   Joined segments, more prominent than the .rs-tabs underline strip that holds
+   the Image process's Compose/Engine/Detailer steps. */
+.rs-proc{display:flex;margin:10px 12px 0;border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden;flex:none}
+.rs-proc button{flex:1;background:none;border:none;border-right:1px solid var(--rs-line);font-family:inherit;font-size:var(--rs-t-small);font-weight:500;color:var(--rs-text-dim);padding:7px 0;cursor:pointer}
+.rs-proc button:last-child{border-right:none}
+.rs-proc button:hover{color:var(--rs-text)}
+.rs-proc button.on{background:var(--rs-solid);color:var(--rs-on-solid)}
 .rs-tabs{display:flex;padding:0 12px;border-bottom:1px solid var(--rs-line)}
 .rs-tabs a{font-size:var(--rs-t-small);color:var(--rs-text-dim);padding:14px 8px 11px;border-bottom:2px solid transparent;margin-bottom:-1px;text-decoration:none;cursor:pointer}
 .rs-tabs a:hover{color:var(--rs-text)}
@@ -396,6 +404,16 @@
 .rs-srcprev img,.rs-srcprev video{width:100%;display:block;max-height:190px;object-fit:contain;background:var(--rs-surface-sunk)}
 .rs-srcprev .x{position:absolute;top:4px;right:4px;width:18px;height:18px;display:grid;place-items:center;background:rgba(15,15,17,.72);color:#fff;border-radius:var(--rs-radius-sm);font-size:12px;cursor:pointer;line-height:1}
 .rs-srcprev .tag{position:absolute;left:4px;bottom:4px;font-family:var(--rs-font-mono);font-size:var(--rs-t-micro);color:#fff;background:rgba(15,15,17,.72);border-radius:var(--rs-radius-sm);padding:1px 5px}
+/* video scrubber (VideoScrubber.tsx — studio Video tab + /bulk video-frames).
+   The component keeps its legacy class names; the look is rs-native. */
+.video-scrub{display:flex;align-items:center;gap:var(--rs-s3);padding:var(--rs-s3) var(--rs-s4);background:var(--rs-surface)}
+.video-scrub:first-of-type{border-top:1px solid var(--rs-line-soft)}
+.video-scrub+.video-scrub{padding-top:0}
+.video-scrub .chip{flex:1;background:var(--rs-field);border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);color:var(--rs-text-dim);font-family:var(--rs-font-mono);font-size:var(--rs-t-field-label);line-height:1;padding:5px 0;cursor:pointer}
+.video-scrub .chip:hover:not(:disabled){border-color:var(--rs-text-faint);color:var(--rs-text)}
+.video-scrub input[type=range]{flex:4;min-width:0;accent-color:var(--rs-select);height:3px}
+.video-time{font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);color:var(--rs-text-faint);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rs-vname{font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);color:var(--rs-text-faint);padding:0 var(--rs-s4) var(--rs-s3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rs-cands{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--rs-s2);margin-top:var(--rs-s4)}
 .rs-cands .rs-tile{cursor:pointer}
 .rs-cands .rs-tile.pick{outline:2px solid var(--rs-select);outline-offset:-2px}

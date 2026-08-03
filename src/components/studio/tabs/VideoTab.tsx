@@ -21,6 +21,7 @@ export default function VideoTab() {
   const fileInput = useRef<HTMLInputElement>(null);
   const refInput = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
+  const [refOver, setRefOver] = useState(false);
 
   const candidateJobs = v.candidates
     .map((id) => s.jobs.find((j) => j.dbId === id))
@@ -67,9 +68,9 @@ export default function VideoTab() {
               duration={v.drive.duration}
               onEl={s.setScrubEl}
             />
-            <span className="tag">
+            <div className="rs-vname" title={v.drive.name}>
               {v.uploading ? "uploading…" : v.drive.name}
-            </span>
+            </div>
             <span className="x" title="remove" onClick={() => s.setVideo({ drive: null, candidates: [] })}>
               ×
             </span>
@@ -153,8 +154,29 @@ export default function VideoTab() {
           <div style={{ marginTop: 8 }}>
             {!v.ref ? (
               <>
-                <div className="rs-srcdrop" onClick={() => refInput.current?.click()}>
-                  reference image — click to pick
+                <div
+                  className={`rs-srcdrop ${refOver ? "over" : ""}`}
+                  onClick={() => refInput.current?.click()}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setRefOver(true);
+                  }}
+                  onDragLeave={() => setRefOver(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setRefOver(false);
+                    const f = e.dataTransfer.files?.[0];
+                    if (f && f.type.startsWith("image/")) {
+                      s.onPickRefImage(f);
+                      return;
+                    }
+                    const dropped =
+                      e.dataTransfer.getData("text/uri-list") ||
+                      e.dataTransfer.getData("text/plain");
+                    if (dropped) s.setVideo({ ref: { url: dropped, previewUrl: dropped } });
+                  }}
+                >
+                  reference image — drop or click
                 </div>
                 <input
                   ref={refInput}

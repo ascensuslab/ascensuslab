@@ -1,10 +1,12 @@
 "use client";
 
-// Inspector: the 5 design tabs. Compose/Engine/Detailer configure image
-// generation (t2i/i2i via Compose's Mode segmented); opening Faceswap or
-// Video ENTERS that mode — the footer CTA and submit target follow the tab.
+// Inspector: three generation processes — Image (Compose/Engine/Detailer as
+// steps), Faceswap, and Video. The .rs-proc switcher picks the process;
+// opening Faceswap or Video ENTERS that mode — the footer CTA and submit
+// target follow. Image keeps the Compose/Engine/Detailer step tabs beneath.
 
-import { useStudio, type StudioTab } from "@/components/studio/useStudioState";
+import { useRef } from "react";
+import { useStudio } from "@/components/studio/useStudioState";
 import Tabs from "@/components/ui/Tabs";
 import ComposeTab from "@/components/studio/tabs/ComposeTab";
 import EngineTab from "@/components/studio/tabs/EngineTab";
@@ -13,19 +15,55 @@ import FaceswapTab from "@/components/studio/tabs/FaceswapTab";
 import VideoTab from "@/components/studio/tabs/VideoTab";
 import InspectorFooter from "@/components/studio/InspectorFooter";
 
-const TABS = [
+type ImageTab = "compose" | "engine" | "detailer";
+type Process = "image" | "faceswap" | "video";
+
+const IMAGE_TABS = [
   { id: "compose", label: "Compose" },
   { id: "engine", label: "Engine" },
   { id: "detailer", label: "Detailer" },
+] as const satisfies readonly { id: ImageTab; label: string }[];
+
+const PROCESSES: { id: Process; label: string }[] = [
+  { id: "image", label: "Image" },
   { id: "faceswap", label: "Faceswap" },
   { id: "video", label: "Video" },
-] as const satisfies readonly { id: StudioTab; label: string }[];
+];
 
 export default function Inspector() {
   const s = useStudio();
+  // Where the Image process was left, so Faceswap/Video round-trips restore it.
+  const lastImageTab = useRef<ImageTab>("compose");
+  const process: Process =
+    s.tab === "faceswap" || s.tab === "video" ? s.tab : "image";
+
+  function selectProcess(p: Process) {
+    s.setTab(p === "image" ? lastImageTab.current : p);
+  }
+  function selectImageTab(t: ImageTab) {
+    lastImageTab.current = t;
+    s.setTab(t);
+  }
+
   return (
     <>
-      <Tabs tabs={TABS} active={s.tab} onSelect={s.setTab} />
+      <div className="rs-proc" role="tablist" aria-label="generation process">
+        {PROCESSES.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            role="tab"
+            aria-selected={process === p.id}
+            className={process === p.id ? "on" : ""}
+            onClick={() => selectProcess(p.id)}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      {process === "image" && (
+        <Tabs tabs={IMAGE_TABS} active={s.tab as ImageTab} onSelect={selectImageTab} />
+      )}
       <div className="rs-insp-body">
         {s.tab === "compose" && <ComposeTab />}
         {s.tab === "engine" && <EngineTab />}

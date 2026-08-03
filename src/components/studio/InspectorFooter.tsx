@@ -28,7 +28,7 @@ export default function InspectorFooter() {
   // Why the CTA is disabled, in words (the old 5-way label state machine).
   let blocker: string | null = null;
   if (isVideo && (!s.video.drive?.url || !s.video.ref?.url))
-    blocker = "add a driving video + a reference first (Video tab)";
+    blocker = "add a driving video + a reference first (Video)";
   else if (isVideo && s.video.uploading) blocker = "uploading…";
   else if (!isVideo && isFsw && !s.img?.value) blocker = "add a target image first";
   else if (!isVideo && !isFsw && s.mode === "i2i" && !s.img?.value)
