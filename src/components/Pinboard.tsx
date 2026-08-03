@@ -203,8 +203,14 @@ export default function Pinboard() {
     setQueueing(false);
   }
 
-  // No chrome on auth pages.
-  if (pathname.startsWith("/login") || pathname.startsWith("/auth")) return null;
+  // No chrome on auth pages, nor on the /next redesign preview (it gets the
+  // designed pinboard tray instead).
+  if (
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/auth") ||
+    pathname.startsWith("/next")
+  )
+    return null;
 
   return (
     <>

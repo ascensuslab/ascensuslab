@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Controls — light + dark</title>
+<link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="sheet.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:grid;grid-template-columns:1fr 1fr;min-height:100vh;font-family:var(--rs-font)}
+.pane{background:var(--rs-surface);color:var(--rs-text);padding:22px 26px 30px}
+.pane>h1{font-family:var(--rs-font-mono);font-size:var(--rs-t-cap);letter-spacing:var(--rs-tracking-cap);text-transform:uppercase;color:var(--rs-text-faint);margin:0 0 18px;font-weight:400}
+.grp{margin-bottom:20px}
+.cap{font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);letter-spacing:.1em;text-transform:uppercase;color:var(--rs-text-faint);margin-bottom:8px;display:block}
+.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.col{display:flex;flex-direction:column;gap:9px;max-width:300px}
+a{color:var(--rs-text);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--rs-link-underline)}a:hover{text-decoration-color:var(--rs-text)}
+</style></head>
+<body>
+<template id="t">
+<div class="grp"><span class="cap">.rs-btn · primary, ghost, danger, small</span>
+<div class="row"><button class="rs-btn">Generate 4<span class="hint">⌘⏎</span></button><button class="rs-btn-ghost rs-btn">Queue all pairs as video</button><button class="rs-btn rs-btn-danger rs-btn-sm">Delete</button><button class="rs-btn-ghost rs-btn rs-btn-sm">↻ Randomize</button></div></div>
+<div class="grp"><span class="cap">.rs-chip · filter chips, outline chips, template chip, tags</span>
+<div class="row"><span class="rs-chip on">All</span><span class="rs-chip">Images</span><span class="rs-chip">Video</span><span class="rs-chip">Failed</span><span class="rs-chip rs-chip-outline on">Session</span><span class="rs-chip rs-chip-outline">All history</span></div>
+<div class="row" style="margin-top:9px"><span class="rs-chip-template">Template · aria v2<span class="trg">ar1a</span><span style="color:var(--rs-text-faint)">▾</span></span><span class="rs-tag">on</span><span class="rs-lora-chip">aria-v2 0.85</span><span class="rs-lora-chip">turbo 0.65</span></div></div>
+<div class="grp"><span class="cap">.rs-tabs</span>
+<nav class="rs-tabs" style="padding-left:0"><a class="on">Compose</a><a>Engine</a><a>Detailer</a><a>Faceswap</a><a>Video</a></nav></div>
+<div class="grp"><span class="cap">.rs-input / .rs-select / .rs-textarea · third field shows :focus</span>
+<div class="col"><div><label class="rs-label">Prompt</label><textarea class="rs-textarea">aria at a rooftop bar, golden hour, 85mm, shallow depth of field</textarea><div class="rs-hint rs-mono">prefix ar1a · freckles, auburn hair, green eyes</div></div>
+<div><label class="rs-label">Size</label><select class="rs-select"><option>1288 × 1712 · 3:4</option></select></div>
+<div><label class="rs-label">Custom LoRA (Hugging Face URL)</label><input class="rs-input rs-mono" style="border-color:var(--rs-text);box-shadow:0 0 0 3px var(--rs-focus)" value="huggingface.co/dnl/aria-lora-v2"><div class="rs-hint rs-mono"><b>✓ validated</b> · 2 LoRAs active</div></div>
+<div><label class="rs-label">Seed</label><div class="row" style="gap:7px"><input class="rs-input rs-mono" value="−1"><button class="rs-btn rs-btn-ghost rs-btn-sm" style="white-space:nowrap">↻ Randomize</button></div><div class="rs-hint rs-mono bad"><b>−1 = random each run</b></div></div></div></div>
+<div class="grp"><span class="cap">.rs-seg · mode, model · .rs-check</span>
+<div class="row" style="gap:14px"><span class="rs-seg" style="width:150px"><em class="on">t2i</em><em>i2i</em><em>grid</em></span><span class="rs-seg" style="width:110px"><em class="on">turbo</em><em>raw</em></span><span class="rs-check on"><i></i>Face detailer</span><span class="rs-check"><i></i>Faceswap</span></div></div>
+<div class="grp"><span class="cap">.rs-param · label · .rs-slider · numeric input</span>
+<div style="max-width:300px">
+<div class="rs-param"><span>Steps</span><span class="rs-slider"><i style="width:56%"></i><b style="left:56%"></b></span><input class="rs-input rs-input-num" value="28"></div>
+<div class="rs-param"><span>CFG</span><span class="rs-slider"><i style="width:35%"></i><b style="left:35%"></b></span><input class="rs-input rs-input-num" value="3.5"></div>
+<div class="rs-param"><span>Denoise</span><span class="rs-slider"><i style="width:55%"></i><b style="left:55%"></b></span><input class="rs-input rs-input-num" value="0.55"></div>
+<div class="rs-param"><span>Char LoRA</span><span class="rs-slider"><i style="width:85%"></i><b style="left:85%"></b></span><input class="rs-input rs-input-num" value="0.85"></div>
+</div></div>
+<div class="grp"><span class="cap">.rs-grouphead · .rs-sectionhead · .rs-rail-item · .rs-mark · link</span>
+<div class="rs-grouphead" style="max-width:300px"><h4>Face detailer</h4><span class="rule"></span><span class="rs-tag">on</span></div>
+<div class="row" style="margin-top:10px"><h2 class="rs-sectionhead">Session</h2><span class="rs-mark">RS</span><span class="rs-rail-item on">ST</span><span class="rs-rail-item">BK</span><span class="rs-rail-item">HS</span><a href="#">Buy more</a></div></div>
+<div class="grp"><span class="cap">.rs-rail-item · theme toggle, rail bottom slot — cycles auto → light → dark</span>
+<div class="row"><span class="rs-rail-item" title="follows system">AU</span><span class="rs-rail-item on">LT</span><span class="rs-rail-item on">DK</span><span style="font-size:11.5px;color:var(--rs-text-dim)">faint when following the OS, filled when the user has overridden it · persisted per device</span></div></div>
+</template>
+<div class="pane rs" id="l"><h1>Light — default</h1></div>
+<div class="pane rs" id="d" data-theme="dark"><h1>Dark — [data-theme="dark"]</h1></div>
+<script>const t=document.getElementById('t');document.getElementById('l').appendChild(t.content.cloneNode(true));document.getElementById('d').appendChild(t.content.cloneNode(true));</script>
+</body></html>

@@ -1,0 +1,95 @@
+/* Realstagram — design tokens.
+   Direction 3a "Gallery": pure white + ink, no brand hue. Renders are the only saturated
+   thing on screen; green and red mean job state and nothing else.
+
+   Structure: identity values are static. Everything a theme must flip is a semantic token,
+   overridden wholesale in the [data-theme="dark"] block. Consume ONLY the semantic tokens
+   in components — never a raw hex, never --rs-ink for text.
+   Apply dark with <html data-theme="dark">. */
+
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root{
+/* identity — static, never themed */
+--rs-ink:#0f0f11;
+--rs-paper:#ffffff;
+--rs-font:Archivo,system-ui,sans-serif;
+--rs-font-mono:'JetBrains Mono',ui-monospace,monospace;
+
+/* radii */
+--rs-radius:4px;--rs-radius-sm:3px;--rs-radius-mark:5px;--rs-radius-pill:99px;
+
+/* spacing scale */
+--rs-s1:3px;--rs-s2:4px;--rs-s3:6px;--rs-s4:7px;--rs-s5:9px;--rs-s6:11px;--rs-s7:14px;--rs-s8:16px;
+
+/* type scale */
+--rs-t-micro:8.5px;--rs-t-tag:9px;--rs-t-label:9.5px;--rs-t-cap:10px;--rs-t-meta:10.5px;
+--rs-t-field-label:11px;--rs-t-small:11.5px;--rs-t-chip:12px;--rs-t-input:12.5px;
+--rs-t-body:13px;--rs-t-cta:13.5px;
+--rs-tracking-cap:.14em;--rs-tracking-head:.13em;--rs-tracking-tag:.08em;
+
+/* fixed shell geometry */
+--rs-rail-w:54px;--rs-inspector-w:380px;--rs-topbar-h:48px;--rs-sectionhead-h:34px;
+--rs-drawer-h:214px;--rs-tray-h:98px;--rs-gallery-cols:6/* @kind other */;--rs-gallery-gap:7px;
+--rs-thumb-w:62px;--rs-thumb-h:82px;
+
+/* ── semantic: LIGHT ── */
+--rs-surface:#ffffff;
+--rs-surface-sunk:#f7f7f8;
+--rs-field:#fcfcfd;
+--rs-line:#e4e4e7;
+--rs-line-soft:#f0f0f2;
+--rs-text:#0f0f11;
+--rs-text-dim:#5c5c63;
+--rs-text-faint:#95959d;
+--rs-solid:#0f0f11;          /* primary button / active chip fill */
+--rs-solid-hover:#000000;
+--rs-on-solid:#ffffff;       /* text on --rs-solid */
+--rs-select:#0f0f11;         /* selection outline + selected-row marker */
+--rs-media-empty:#ececee;    /* tile box before an image lands */
+--rs-track:#e2e2e6;          /* progress bar track */
+--rs-focus:#eaeaec;          /* 3px focus ring */
+--rs-scrim:rgba(8,8,10,.8);  /* hover overlay gradient start */
+--rs-chip-glass:rgba(255,255,255,.18);
+--rs-chip-glass-hover:rgba(255,255,255,.32);
+--rs-ok:#15733f;
+--rs-ok-bg:#eef7f1;
+--rs-err:#bb2f26;
+--rs-err-hover:#a5261e;
+--rs-on-err:#ffffff;       /* text on --rs-err */
+--rs-err-bg:#fdf3f2;
+--rs-err-line:#f3dcd9;
+--rs-link-underline:#c9c9cf;
+}
+
+/* ── semantic: DARK ──
+   Same neutral discipline inverted: no hue introduced, the primary button becomes
+   near-white on near-black, and only ok/err lift enough to stay legible. */
+[data-theme="dark"]{
+--rs-surface:#0d0d0f;
+--rs-surface-sunk:#16161a;
+--rs-field:#121215;
+--rs-line:#292930;
+--rs-line-soft:#1e1e23;
+--rs-text:#f2f2f5;
+--rs-text-dim:#9b9ba4;
+--rs-text-faint:#6b6b74;
+--rs-solid:#f2f2f5;
+--rs-solid-hover:#ffffff;
+--rs-on-solid:#0d0d0f;
+--rs-select:#f2f2f5;
+--rs-media-empty:#1a1a1e;
+--rs-track:#2a2a30;
+--rs-focus:#2e2e36;
+--rs-scrim:rgba(0,0,0,.86);
+--rs-chip-glass:rgba(255,255,255,.14);
+--rs-chip-glass-hover:rgba(255,255,255,.26);
+--rs-ok:#4ec27f;
+--rs-ok-bg:#12281c;
+--rs-err:#ff6f5e;
+--rs-err-hover:#f2523e;
+--rs-on-err:#0d0d0f;
+--rs-err-bg:#241413;
+--rs-err-line:#3d1f1c;
+--rs-link-underline:#4a4a52;
+}

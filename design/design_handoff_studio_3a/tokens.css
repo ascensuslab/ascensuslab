@@ -1,0 +1,11 @@
+/* Realstagram — tokens from the winning studio direction (3a · Gallery).
+   Pure white + ink, no brand hue: renders are the only saturated thing on screen.
+   Green/red appear ONLY as job state. Components still to come. */
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+:root{
+--rs-bg:#fff;--rs-sunk:#f7f7f8;--rs-field:#fcfcfd;
+--rs-line:#e4e4e7;--rs-line-soft:#f0f0f2;
+--rs-ink:#0f0f11;--rs-dim:#5c5c63;--rs-faint:#95959d;
+--rs-ok:#15733f;--rs-err:#bb2f26;
+--rs-radius:4px;
+--rs-font:Archivo,system-ui,sans-serif;--rs-font-mono:'JetBrains Mono',ui-monospace,monospace}

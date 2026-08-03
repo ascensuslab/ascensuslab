@@ -1,0 +1,30 @@
+# Paste this to your coding agent
+
+Copy everything below the line into your coder agent (Claude Code or similar), with this folder attached or available in the repo.
+
+---
+
+I'm implementing a redesigned **Studio** screen for Realstagram, an AI image/video generation studio for people who train their own character LoRAs.
+
+Attached is a design handoff folder. Start by reading `README.md` in full — it is the spec, and it is self-sufficient. `studio-3a-gallery.html` is the design itself; open it in a browser at 1440×900 to see what you're building.
+
+Important framing:
+
+- The HTML is a **design reference**, not production code. Recreate it in our existing stack using our established patterns and libraries — do not copy the prototype's markup or its `image-slot.js` (that's a mockup-only drag-and-drop placeholder; in production those boxes are plain images from the results API).
+- It is **high fidelity**: colours, type, spacing, radii and states are final. Match them precisely. `tokens.css` has the palette.
+- Sample data in the mock (ids like `0412`, seeds, timings, prompts) is illustrative — wire it to real data.
+- **Do not invent the other screens.** Bulk, Batch monitor, History, Describe and Login are listed in `reference/functional-inventory.html` for scope context only; they have no design yet. Build Studio.
+
+Three rules the design exists to serve, in priority order — if you hit a tradeoff, resolve it this way:
+
+1. Media is the hero. Renders get the space; chrome recedes.
+2. The user is an expert. Never hide numbers — steps, cfg, sampler, scheduler, denoise, seeds are features. Every parameter reachable in ≤1 click.
+3. No brand hue. Green and red mean job state and nothing else. The primary button is ink black, never coloured.
+
+**Before you write code**, answer the 10 questions in the "What I need back from you before you start" section at the end of `README.md`, plus tell me:
+
+- your implementation plan and how you'd decompose this into components
+- anything in the spec that conflicts with our codebase's conventions, and what you'd do instead
+- anything under-specified that you'd otherwise have to guess at
+
+I'll take your answers back to the designer and confirm before you build.

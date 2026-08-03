@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Studio 3a — 1280×800</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+:root{--bg:#fff;--sunk:#f7f7f8;--field:#fcfcfd;--line:#e4e4e7;--line2:#f0f0f2;--ink:#0f0f11;--dim:#5c5c63;--faint:#95959d;--ok:#15733f;--err:#bb2f26;--run:#0f0f11;--r:4px}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font-family:Archivo,system-ui,sans-serif;font-size:13px;-webkit-font-smoothing:antialiased;display:grid;grid-template-columns:54px 1fr 380px;grid-template-rows:minmax(0,1fr)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+a{color:var(--ink);text-decoration:underline;text-underline-offset:2px;text-decoration-color:#c9c9cf}a:hover{text-decoration-color:var(--ink)}
+.rail{border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:11px 0;gap:3px;min-height:0}
+.mark{width:26px;height:26px;border-radius:5px;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:9.5px;font-weight:600;margin-bottom:13px}
+.rl{width:34px;height:28px;border-radius:var(--r);display:grid;place-items:center;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--faint);cursor:pointer}
+.rl:hover{background:var(--sunk);color:var(--dim)}
+.rl.on{background:var(--ink);color:#fff}
+.rsp{flex:1}
+.av{width:26px;height:26px;border-radius:99px;background:var(--sunk);box-shadow:inset 0 0 0 1px var(--line)}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.top{flex:none;height:48px;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--line)}
+.crumb{font-size:13px;color:var(--faint)}
+.crumb b{color:var(--ink);font-weight:600}
+.tplc{display:flex;align-items:center;gap:7px;background:var(--sunk);border:1px solid var(--line);border-radius:var(--r);padding:4px 8px;font-size:12px;cursor:pointer}
+.tplc .trg{font-size:10.5px;color:var(--dim)}
+.tsp{flex:1}
+.cr{font-size:11.5px;color:var(--dim)}
+.cr b{color:var(--ink);font-weight:600}
+.hd{flex:none;display:flex;align-items:center;gap:9px;padding:0 16px;height:34px}
+.hd h2{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin:0}
+.hd .n{font-size:10.5px;color:var(--faint)}
+.hd .f{margin-left:auto;display:flex;gap:3px}
+.hd .f span{font-size:10.5px;color:var(--dim);border-radius:3px;padding:3px 8px;cursor:pointer}
+.hd .f span:hover{background:var(--sunk)}
+.hd .f span.on{background:var(--ink);color:#fff}
+.gal{flex:1;min-height:0;overflow:hidden;padding:0 16px 12px;display:grid;grid-template-columns:repeat(6,1fr);grid-auto-rows:min-content;gap:7px;align-content:start}
+.c{position:relative;aspect-ratio:3/4;border-radius:var(--r);overflow:hidden;background:#ececee}
+.c.sel{outline:2px solid var(--ink);outline-offset:-2px}
+.ov{position:absolute;inset:0;opacity:0;transition:opacity .12s;background:linear-gradient(0deg,rgba(8,8,10,.8) 0 36%,transparent 66%);pointer-events:none}
+.c:hover .ov,.c.show .ov{opacity:1}
+.ov .m{position:absolute;left:6px;right:6px;bottom:6px;display:flex;flex-direction:column;gap:4px}
+.ov .d{font-family:'JetBrains Mono',monospace;font-size:8.5px;color:rgba(255,255,255,.78);letter-spacing:.01em}
+.acts{display:flex;gap:3px;pointer-events:auto}
+.acts span{font-size:8.5px;letter-spacing:.08em;text-transform:uppercase;color:#fff;background:rgba(255,255,255,.18);backdrop-filter:blur(6px);border-radius:3px;padding:3px 5px;cursor:pointer}
+.acts span:hover{background:rgba(255,255,255,.32)}
+.state{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:var(--sunk);box-shadow:inset 0 0 0 1px var(--line)}
+.state.f{background:#fdf3f2;box-shadow:inset 0 0 0 1px #f3dcd9}
+.state .e{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--dim)}
+.state .l{font-size:8.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint)}
+.pbar{position:absolute;left:6px;right:6px;bottom:6px;height:2px;background:#e2e2e6}
+.pbar i{display:block;height:100%;background:var(--run)}
+.dr{flex:none;height:214px;border-top:1px solid var(--line);display:flex;flex-direction:column;background:var(--bg)}
+.drh{flex:none;display:flex;align-items:center;gap:9px;padding:0 16px;height:32px;border-bottom:1px solid var(--line2)}
+.drh h2{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin:0}
+.drh .n{font-size:10.5px;color:var(--faint)}
+.drh .f{margin-left:auto;display:flex;gap:4px;align-items:center}
+.drh .f span{font-size:10.5px;color:var(--dim);border:1px solid var(--line);border-radius:3px;padding:2px 7px;cursor:pointer}
+.drh .f span.on{background:var(--sunk);border-color:#d5d5da;color:var(--ink)}
+.drh .cl{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--faint);cursor:pointer;border:none;background:none}
+.tw{flex:1;min-height:0;overflow:auto}
+table{width:100%;border-collapse:collapse;font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;font-size:10.5px}
+thead th{position:sticky;top:0;background:var(--bg);text-align:left;font-weight:400;font-size:8.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);padding:6px 9px;border-bottom:1px solid var(--line)}
+thead th:first-child,tbody td:first-child{padding-left:16px}
+thead th.r,tbody td.r{text-align:right}
+thead th:last-child,tbody td:last-child{padding-right:16px}
+tbody td{padding:6px 9px;border-bottom:1px solid var(--line2);color:var(--dim);white-space:nowrap}
+tbody tr:hover{background:var(--sunk)}
+tbody tr.sel{background:var(--sunk);box-shadow:inset 2px 0 0 var(--ink)}
+tbody td.k{color:var(--ink)}
+.pmt{max-width:250px;overflow:hidden;text-overflow:ellipsis}
+.st{display:inline-flex;align-items:center;gap:5px;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase}
+.st.d{color:var(--ok)}.st.g{color:var(--ink)}.st.q{color:var(--faint)}.st.e{color:var(--err)}
+.st i{width:5px;height:5px;border-radius:99px;background:currentColor;display:block}
+.ra{display:flex;gap:7px;justify-content:flex-end;color:var(--faint)}
+.ra span{cursor:pointer}.ra span:hover{color:var(--ink)}
+.tray{flex:none;height:98px;border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 16px;background:var(--sunk)}
+.tl{width:100px;flex:none;display:flex;flex-direction:column;gap:2px}
+.tl h3{font-size:10px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);margin:0}
+.tl span{font-size:10.5px;color:var(--dim)}
+.tstrip{flex:1;display:flex;gap:6px;overflow:hidden;min-width:0}
+.tth{position:relative;width:62px;height:82px;flex:none;border-radius:3px;overflow:hidden;background:var(--bg);box-shadow:0 0 0 1px var(--line)}
+.tth .b{position:absolute;bottom:0;left:0;right:0;font-size:7px;letter-spacing:.08em;text-transform:uppercase;text-align:center;color:#fff;background:rgba(15,15,17,.72);padding:1px 0}
+.tth .b{display:none}.tth image-slot[data-filled]+.b{display:block}
+.up{width:62px;height:82px;flex:none;border:1px dashed #d4d4d9;border-radius:3px;display:grid;place-items:center;font-size:8px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint)}
+.qall{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.qall .s{font-size:10.5px;color:var(--faint)}
+.qall button{background:var(--bg);border:1px solid var(--line);border-radius:var(--r);font-family:inherit;font-size:12px;color:var(--ink);padding:7px 11px;cursor:pointer}
+.qall button:hover{border-color:#b9b9c0}
+aside{border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.tabs{flex:none;display:flex;padding:0 12px;border-bottom:1px solid var(--line)}
+.tabs a{font-size:11.5px;color:var(--dim);padding:14px 8px 11px;border-bottom:2px solid transparent;margin-bottom:-1px;text-decoration:none}
+.tabs a:hover{color:var(--ink)}
+.tabs a.on{color:var(--ink);border-color:var(--ink);font-weight:500}
+.insp{flex:1;min-height:0;overflow:auto;padding:13px 14px}
+.grp{margin-bottom:15px}
+.gh{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.gh h4{font-size:9.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin:0}
+.gh .ln{flex:1;height:1px;background:var(--line2)}
+.gh .tg{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--ok);background:#eef7f1;border-radius:3px;padding:2px 5px}
+label{display:block;font-size:11px;color:var(--dim);margin-bottom:4px}
+textarea,input,select{width:100%;background:var(--field);border:1px solid var(--line);border-radius:var(--r);color:var(--ink);font-family:inherit;font-size:12.5px;padding:6px 8px;min-width:0}
+textarea{resize:none;height:58px;line-height:1.45}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px #eaeaec}
+.hint{font-size:10.5px;color:var(--faint);margin-top:4px}
+.hint b{color:var(--ok);font-weight:400}
+.seg{display:flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.seg em{flex:1;font-style:normal;text-align:center;font-size:11.5px;color:var(--dim);padding:5px 0;cursor:pointer;border-right:1px solid var(--line)}
+.seg em:last-child{border-right:none}
+.seg em.on{background:var(--ink);color:#fff}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.prt{width:100%;border-collapse:collapse}
+.prt td{padding:3px 0;border:none;white-space:normal}
+.prt td:first-child{font-family:Archivo,sans-serif;font-size:11.5px;color:var(--dim);width:78px}
+.prt td:nth-child(2){padding:0 8px}
+.prt td:last-child{width:52px}
+.prt input{padding:3px 5px;font-size:11px;text-align:right}
+.sl{position:relative;height:3px;background:#e6e6ea;display:block}
+.sl i{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
+.sl b{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:99px;background:#fff;box-shadow:0 0 0 1px var(--ink)}
+.sub{border:1px solid var(--line2);border-radius:var(--r);padding:9px;background:var(--field);margin-top:7px}
+.foot{flex:none;padding:11px 14px;border-top:1px solid var(--line)}
+.cost{border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;margin-bottom:9px;font-family:'JetBrains Mono',monospace;font-size:11px;display:flex;flex-direction:column;gap:3px}
+.cost .a{display:flex;justify-content:space-between;color:var(--ink)}
+.cost .b2{display:flex;justify-content:space-between;color:var(--faint)}
+.go{width:100%;background:var(--ink);border:none;border-radius:var(--r);color:#fff;font-family:inherit;font-size:13.5px;font-weight:600;padding:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:9px}
+.go:hover{background:#000}
+.go span{font-size:11px;font-weight:400;opacity:.6}
+</style><style>
+body{grid-template-columns:46px 1fr 340px}
+.mark{width:24px;height:24px}
+.rl{width:30px;height:26px}
+.top,.hd,.drh,.tray{padding-left:12px;padding-right:12px}
+.gal{gap:6px;padding:0 12px 10px}
+thead th:first-child,tbody td:first-child{padding-left:12px}
+thead th:last-child,tbody td:last-child{padding-right:12px}
+.insp{padding:12px}
+.tabs{padding:0 8px}
+.tabs a{padding:13px 7px 10px;font-size:11px}
+.prt td:first-child{width:70px}
+.prt td:last-child{width:50px}
+.foot{padding:11px 12px}
+</style>
+</head><body>
+<nav class="rail">
+<div class="mark">RS</div>
+<div class="rl on">ST</div><div class="rl">BK</div><div class="rl">BT</div><div class="rl">DS</div><div class="rl">HS</div>
+<div class="rsp"></div><div class="av"></div>
+</nav>
+<main>
+<div class="top">
+<span class="crumb">Studio <b>/ aria</b></span>
+<span class="tplc"><span>Template · aria v2</span><span class="trg mono">ar1a</span><span style="color:var(--faint)">▾</span></span>
+<span class="tsp"></span>
+<span class="cr mono">1,240 <b>credits</b></span><a href="#" style="font-size:11.5px">Buy more</a>
+</div>
+<div class="hd"><h2>Session</h2><span class="n mono">14 results · 2 running · 3 queued</span><span class="f"><span class="on">All</span><span>Images</span><span>Video</span><span>Failed</span></span></div>
+<div class="gal">
+<div class="c"><div class="state"><span class="e">00:08</span><span class="l">gen</span><span class="pbar"><i style="width:62%"></i></span></div></div>
+<div class="c"><div class="state"><span class="e">00:02</span><span class="l">gen</span><span class="pbar"><i style="width:14%"></i></span></div></div>
+<div class="c"><div class="state f"><span class="e" style="color:var(--err);font-size:10px">failed</span><span class="l">refunded</span></div></div>
+<div class="c sel show"><image-slot id="nw-r1" shape="rounded" radius="4" placeholder=""></image-slot><div class="ov"><div class="m"><span class="d">0412 · 1288×1712 · 9.4s</span><span class="acts"><span>Open</span><span>Pin</span><span>Reuse</span><span>Del</span></span></div></div></div>
+<div class="c"><image-slot id="nw-r2" shape="rounded" radius="4" placeholder=""></image-slot><div class="ov"><div class="m"><span class="d">0411 · 8.9s</span></div></div></div>
+<div class="c"><image-slot id="nw-r3" shape="rounded" radius="4" placeholder=""></image-slot><div class="ov"><div class="m"><span class="d">0410 · 9.1s</span></div></div></div>
+<div class="c"><image-slot id="nw-r4" shape="rounded" radius="4" placeholder=""></image-slot><div class="ov"><div class="m"><span class="d">0409 · 8.4s</span></div></div></div>
+<div class="c"><image-slot id="nw-r5" shape="rounded" radius="4" placeholder=""></image-slot><div class="ov"><div class="m"><span class="d">0408 · 7.2s</span></div></div></div>
+<div class="c"><image-slot id="nw-r6" shape="rounded" radius="4" placeholder=""></image-slot><div class="ov"><div class="m"><span class="d">0407 · 9.7s</span></div></div></div>
+<div class="c"><image-slot id="nw-r7" shape="rounded" radius="4" placeholder=""></image-slot><div class="ov"><div class="m"><span class="d">0406 · 9.0s</span></div></div></div>
+<div class="c"><image-slot id="nw-r8" shape="rounded" radius="4" placeholder=""></image-slot><div class="ov"><div class="m"><span class="d">0405 · 8.7s</span></div></div></div>
+<div class="c"><image-slot id="nw-r9" shape="rounded" radius="4" placeholder=""></image-slot><div class="ov"><div class="m"><span class="d">0404 · 704p video</span></div></div></div>
+</div>
+<div class="dr">
+<div class="drh"><h2>Run ledger</h2><span class="n mono">selected 0412</span><span class="f"><span class="on">Session</span><span>All history</span><span>Reuse exact inputs</span><button class="cl">collapse ▾</button></span></div>
+<div class="tw">
+<table>
+<thead><tr><th>id</th><th>prompt</th><th>size</th><th>model</th><th>sampler</th><th class="r">steps</th><th class="r">cfg</th><th class="r">denoise</th><th class="r">seed</th><th class="r">time</th><th class="r">cost</th><th>status</th><th class="r">actions</th></tr></thead>
+<tbody>
+<tr class="sel"><td class="k">0412</td><td class="pmt k">ar1a at a rooftop bar, golden hour…</td><td>1288×1712</td><td>turbo</td><td>dpmpp_2m</td><td class="r">28</td><td class="r">3.5</td><td class="r">0.55</td><td class="r">774193028</td><td class="r">9.4s</td><td class="r">4</td><td><span class="st d"><i></i>done</span></td><td class="r"><span class="ra"><span>pin</span><span>reuse</span><span>del</span></span></td></tr>
+<tr><td class="k">0411</td><td class="pmt">ar1a at a rooftop bar, golden hour…</td><td>1288×1712</td><td>turbo</td><td>dpmpp_2m</td><td class="r">28</td><td class="r">3.5</td><td class="r">0.55</td><td class="r">774193027</td><td class="r">8.9s</td><td class="r">4</td><td><span class="st d"><i></i>done</span></td><td class="r"><span class="ra"><span>pin</span><span>reuse</span><span>del</span></span></td></tr>
+<tr><td class="k">0417</td><td class="pmt">ar1a at a rooftop bar, golden hour…</td><td>1288×1712</td><td>turbo</td><td>dpmpp_2m</td><td class="r">28</td><td class="r">3.5</td><td class="r">0.55</td><td class="r">rnd</td><td class="r">00:08</td><td class="r">4</td><td><span class="st g"><i></i>17/28</span></td><td class="r"><span class="ra"><span>cancel</span></span></td></tr>
+<tr><td class="k">0419</td><td class="pmt">ar1a at a rooftop bar, golden hour…</td><td>1288×1712</td><td>turbo</td><td>dpmpp_2m</td><td class="r">28</td><td class="r">3.5</td><td class="r">0.55</td><td class="r">rnd</td><td class="r">—</td><td class="r">4</td><td><span class="st q"><i></i>queued</span></td><td class="r"><span class="ra"><span>cancel</span></span></td></tr>
+<tr><td class="k">0416</td><td class="pmt">ar1a at a rooftop bar, golden hour…</td><td>1288×1712</td><td>turbo</td><td>dpmpp_2m</td><td class="r">28</td><td class="r">3.5</td><td class="r">0.55</td><td class="r">774193025</td><td class="r">2.1s</td><td class="r">+4</td><td><span class="st e"><i></i>filter · refunded</span></td><td class="r"><span class="ra"><span>retry</span><span>del</span></span></td></tr>
+</tbody></table>
+</div>
+</div>
+<div class="tray">
+<div class="tl"><h3>Pinboard</h3><span class="mono">6 · 4 pairs</span></div>
+<div class="tstrip">
+<div class="tth"><image-slot id="nw-p1" shape="rect" placeholder="pin"></image-slot><span class="b mono">i+v</span></div>
+<div class="tth"><image-slot id="nw-p2" shape="rect" placeholder="pin"></image-slot><span class="b mono">i+v</span></div>
+<div class="tth"><image-slot id="nw-p3" shape="rect" placeholder="pin"></image-slot><span class="b mono">i+v</span></div>
+<div class="tth"><image-slot id="nw-p4" shape="rect" placeholder="pin"></image-slot><span class="b mono">i+v</span></div>
+<div class="tth"><image-slot id="nw-p5" shape="rect" placeholder="pin"></image-slot></div>
+<div class="tth"><image-slot id="nw-p6" shape="rect" placeholder="pin"></image-slot></div>
+<div class="up mono">up</div>
+</div>
+<div class="qall"><span class="s mono">4 pairs · 48 cr</span><button>Queue all pairs as video</button></div>
+</div>
+</main>
+<aside>
+<div class="tabs"><a class="on" href="#">Compose</a><a href="#">Engine</a><a href="#">Detailer</a><a href="#">Faceswap</a><a href="#">Video</a></div>
+<div class="insp">
+<div class="grp"><label>Prompt</label><textarea>aria at a rooftop bar, golden hour, 85mm, shallow depth of field</textarea><div class="hint mono">prefix ar1a · freckles, auburn hair, green eyes</div></div>
+<div class="grp two"><div><label>Mode</label><div class="seg"><em class="on">t2i</em><em>i2i</em><em>grid</em></div></div><div><label>Model</label><div class="seg"><em class="on">turbo</em><em>raw</em></div></div></div>
+<div class="grp"><label>Size</label><select><option>1288 × 1712 · 3:4</option></select><div class="two" style="margin-top:7px"><input class="mono" value="1288"><input class="mono" value="1712"></div></div>
+<div class="grp">
+<div class="gh"><h4>Engine</h4><span class="ln"></span></div>
+<table class="prt"><tbody>
+<tr><td>Steps</td><td><span class="sl"><i style="width:56%"></i><b style="left:56%"></b></span></td><td><input class="mono" value="28"></td></tr>
+<tr><td>CFG</td><td><span class="sl"><i style="width:35%"></i><b style="left:35%"></b></span></td><td><input class="mono" value="3.5"></td></tr>
+<tr><td>Denoise</td><td><span class="sl"><i style="width:55%"></i><b style="left:55%"></b></span></td><td><input class="mono" value="0.55"></td></tr>
+<tr><td>Turbo LoRA</td><td><span class="sl"><i style="width:65%"></i><b style="left:65%"></b></span></td><td><input class="mono" value="0.65"></td></tr>
+<tr><td>Char LoRA</td><td><span class="sl"><i style="width:85%"></i><b style="left:85%"></b></span></td><td><input class="mono" value="0.85"></td></tr>
+</tbody></table>
+<div class="two" style="margin-top:8px"><div><label>Sampler</label><select class="mono"><option>dpmpp_2m</option></select></div><div><label>Scheduler</label><select class="mono"><option>karras</option></select></div></div>
+<div style="margin-top:8px"><label>Seed</label><div class="two"><input class="mono" value="−1"><button style="background:var(--field);border:1px solid var(--line);border-radius:var(--r);font-family:inherit;font-size:11.5px;color:var(--dim);cursor:pointer">↻ Randomize</button></div></div>
+</div>
+<div class="grp">
+<div class="gh"><h4>Face detailer</h4><span class="ln"></span><span class="tg mono">on</span></div>
+<div class="sub"><table class="prt"><tbody>
+<tr><td>Denoise</td><td><span class="sl"><i style="width:40%"></i><b style="left:40%"></b></span></td><td><input class="mono" value="0.40"></td></tr>
+<tr><td>Steps</td><td><span class="sl"><i style="width:40%"></i><b style="left:40%"></b></span></td><td><input class="mono" value="20"></td></tr>
+<tr><td>LoRA str</td><td><span class="sl"><i style="width:70%"></i><b style="left:70%"></b></span></td><td><input class="mono" value="0.70"></td></tr>
+</tbody></table><div style="margin-top:6px"><select class="mono"><option>aria-face-v3.safetensors</option></select></div></div>
+</div>
+<div class="grp"><div class="gh"><h4>Custom LoRA</h4><span class="ln"></span></div><input class="mono" value="huggingface.co/dnl/aria-lora-v2"><div class="hint mono"><b>✓ validated</b> · 2 LoRAs active</div></div>
+</div>
+<div class="foot">
+<div class="cost"><span class="a"><span>4 × 1288×1712 · turbo</span><b>16 cr</b></span><span class="b2"><span>balance 1,240</span><span>→ 1,224</span></span></div>
+<button class="go">Generate 4<span class="mono">⌘⏎</span></button>
+</div>
+</aside>
+<script src="../image-slot.js"></script>
+</body></html>

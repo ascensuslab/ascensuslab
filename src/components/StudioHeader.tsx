@@ -34,8 +34,14 @@ export default function StudioHeader() {
   }
 
   // Mounted once from the root layout (Phase 0) — persists across
-  // navigations. Auth pages render without chrome.
-  if (pathname.startsWith("/login") || pathname.startsWith("/auth")) return null;
+  // navigations. Auth pages render without chrome; /next is the redesign
+  // preview, which brings its own nav rail.
+  if (
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/auth") ||
+    pathname.startsWith("/next")
+  )
+    return null;
 
   return (
     <header>
