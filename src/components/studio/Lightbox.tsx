@@ -9,11 +9,13 @@
 
 import { useEffect, useRef } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
+import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd } from "@/lib/pricing";
 import StatusPill from "@/components/ui/StatusPill";
 import Button from "@/components/ui/Button";
 import { LoraChip } from "@/components/ui/chips";
 import { isVideoJob, matchesFilter, type Job } from "@/lib/jobs";
 import { VIDEO_URL_RE } from "@/components/CardMedia";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 function param(j: Job, key: string): string {
   const v = j.params?.[key];
@@ -149,7 +151,10 @@ export default function Lightbox() {
     job.completedAt && job.startedAt
       ? `${((job.completedAt - job.startedAt) / 1000).toFixed(1)}s`
       : "—";
-  const rowCost = video ? (s.video.cost ?? "—") : s.cost;
+  const rowCost =
+    BILLING_MODE === "usd"
+      ? `≈ ${fmtUsd(video ? estVideoUsd() : estImageUsd())}`
+      : `${video ? (s.video.cost ?? "—") : s.cost} cr`;
   const loras: { name: string; strength: number }[] = Array.isArray(job.params?.loras)
     ? (job.params!.loras as { name: string; strength: number }[])
     : [];
@@ -220,7 +225,7 @@ export default function Lightbox() {
                     <video src={u} autoPlay muted loop playsInline preload="metadata" />
                   ) : (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={u} alt="" loading="lazy" />
+                    <img src={thumbUrl(u, 200)} onError={thumbFallback} alt="" loading="lazy" />
                   )
                 ) : (
                   <span className="st">{j.status === "error" ? "failed" : j.status}</span>
@@ -262,7 +267,7 @@ export default function Lightbox() {
               )}
               <tr><td>seed</td><td>{job.seed || "—"}</td></tr>
               <tr><td>elapsed</td><td>{elapsed}</td></tr>
-              <tr><td>cost</td><td>{rowCost} cr</td></tr>
+              <tr><td>cost</td><td>{rowCost}</td></tr>
               <tr><td>created</td><td>{new Date(job.startedAt).toLocaleString()}</td></tr>
             </tbody>
           </table>

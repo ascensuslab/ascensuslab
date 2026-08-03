@@ -36,3 +36,20 @@ export const checkFaceswapValue = checkParamValue;
 export function buildFaceswapParams(overrides: Record<string, unknown>) {
   return buildNestedParams(FACESWAP_SPEC, FACESWAP_BLOCKED, overrides);
 }
+
+// Moved here from the retired FaceswapPanel at the R4 flip — the studio's
+// Faceswap tab state shapes.
+export type FaceswapCharacter = {
+  lora: string; // HF .safetensors URL ("" = no character LoRA)
+  strength: number;
+  trigger: string;
+  charId: string | null; // selected template id, null = manual
+};
+
+// Extra LoRAs chained between turbo and the character (worker supports any
+// count). name = a baked krea/ LoRA or a custom HF URL.
+export type FswExtraLora = {
+  id: string;
+  name: string;
+  strength: number;
+};

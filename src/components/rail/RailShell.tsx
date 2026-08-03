@@ -22,11 +22,11 @@ import { useTheme } from "@/lib/theme";
 export type RailDest = "studio" | "bulk" | "batch" | "describe" | "history" | "costs";
 
 const ITEMS: { dest: RailDest; label: string; title: string; href: string | null }[] = [
-  { dest: "studio", label: "ST", title: "Studio", href: "/next" },
-  { dest: "bulk", label: "BK", title: "Bulk", href: "/next/bulk" },
+  { dest: "studio", label: "ST", title: "Studio", href: "/" },
+  { dest: "bulk", label: "BK", title: "Bulk", href: "/bulk" },
   { dest: "batch", label: "BT", title: "Batch monitor — open a batch from Bulk", href: null },
-  { dest: "describe", label: "DS", title: "Describe", href: "/next/describe" },
-  { dest: "history", label: "HS", title: "History", href: "/next/history" },
+  { dest: "describe", label: "DS", title: "Describe", href: "/describe" },
+  { dest: "history", label: "HS", title: "History", href: "/history" },
 ];
 
 // Only mounted while the popover is open in usd mode — keeps the spend
@@ -60,7 +60,7 @@ export default function RailShell({ active }: { active: RailDest }) {
       try {
         const last = localStorage.getItem("rs.lastBatchId");
         if (last) {
-          if (on) setBatchHref(`/next/bulk/${last}`);
+          if (on) setBatchHref(`/bulk/${last}`);
           return;
         }
       } catch {}
@@ -69,7 +69,7 @@ export default function RailShell({ active }: { active: RailDest }) {
         .select("id")
         .order("created_at", { ascending: false })
         .limit(1);
-      if (on && data?.[0]) setBatchHref(`/next/bulk/${data[0].id}`);
+      if (on && data?.[0]) setBatchHref(`/bulk/${data[0].id}`);
     })();
     return () => {
       on = false;
@@ -136,7 +136,7 @@ export default function RailShell({ active }: { active: RailDest }) {
           <button
             type="button"
             onClick={() =>
-              router.push(BILLING_MODE === "usd" ? "/next/credits" : "/credits")
+              router.push(BILLING_MODE === "usd" ? "/credits" : "/credits")
             }
           >
             {BILLING_MODE === "usd" ? "Costs" : "Buy credits"}

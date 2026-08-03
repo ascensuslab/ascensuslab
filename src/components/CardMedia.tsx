@@ -6,6 +6,8 @@
 // render" is defined once. Layout/placeholder chrome stays with the callers —
 // those are deliberately different per surface.
 
+import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
+
 export const VIDEO_URL_RE = /\.(mp4|webm)(\?|$)/i;
 
 // Custom drag mime: lets the pinboard know which generation a dragged result
@@ -23,6 +25,9 @@ type Props = {
   generationId?: string; // rides along on drag via GEN_DRAG_TYPE
   onClick?: () => void;
   title?: string;
+  // render a Cloudflare-resized variant at this width; drag payload and
+  // linkOut keep the original URL
+  thumbWidth?: ThumbWidth;
 };
 
 export default function CardMedia({
@@ -33,13 +38,15 @@ export default function CardMedia({
   generationId,
   onClick,
   title,
+  thumbWidth,
 }: Props) {
   const media = VIDEO_URL_RE.test(url) ? (
     <video src={url} controls loop playsInline onClick={onClick} title={title} />
   ) : (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={url}
+      src={thumbWidth ? thumbUrl(url, thumbWidth) : url}
+      onError={thumbWidth ? thumbFallback : undefined}
       alt={alt ?? ""}
       loading="lazy"
       draggable={draggable}

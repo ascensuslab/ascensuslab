@@ -16,6 +16,7 @@ import { Group } from "@/components/studio/Inspector";
 import { Hint } from "@/components/ui/fields";
 import { ToastHost } from "@/components/ui/feedback";
 import { createClient } from "@/lib/supabase/client";
+import { pageAll } from "@/lib/pageAll";
 import { useCredits } from "@/lib/useCredits";
 import { rowUsd, useSpend, type SpendRow } from "@/lib/useSpend";
 import {
@@ -61,33 +62,28 @@ function useSpendLedger() {
       const supabase = createClient();
       const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000).toISOString();
       const cols = "id, status, mode, prompt, params, image_urls, created_at";
-      // batch_id fallback, same pattern as history
-      let gens: GenLedgerRow[] = [];
-      const withBatch = await supabase
-        .from("generations")
-        .select(`${cols}, batch_id`)
-        .eq("status", "completed")
-        .gte("created_at", since)
-        .order("created_at", { ascending: false })
-        .limit(2000);
-      if (withBatch.data) {
-        gens = withBatch.data as GenLedgerRow[];
-      } else {
-        const plain = await supabase
+      // paged past the PostgREST 1,000-row clamp (30 busy days exceed it);
+      // batch_id fallback, same pattern as history — probe once, then page
+      const probe = await supabase.from("generations").select(`${cols}, batch_id`).limit(1);
+      const sel = probe.error ? cols : `${cols}, batch_id`;
+      const gens = await pageAll<GenLedgerRow>((from, to) =>
+        supabase
           .from("generations")
-          .select(cols)
+          .select(sel)
           .eq("status", "completed")
           .gte("created_at", since)
           .order("created_at", { ascending: false })
-          .limit(2000);
-        gens = ((plain.data ?? []) as GenLedgerRow[]);
-      }
-      const { data: descs } = await supabase
-        .from("describes")
-        .select("id, created_at")
-        .gte("created_at", since)
-        .order("created_at", { ascending: false })
-        .limit(2000);
+          .range(from, to)
+          .returns<GenLedgerRow[]>(),
+      );
+      const descs = await pageAll<{ created_at: string }>((from, to) =>
+        supabase
+          .from("describes")
+          .select("created_at")
+          .gte("created_at", since)
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      );
 
       // batch names for the involved batches
       const batchIds = [...new Set(gens.map((g) => g.batch_id).filter(Boolean))] as string[];
@@ -129,7 +125,7 @@ function useSpendLedger() {
           d.studioUsd += usd;
         }
       }
-      for (const r of (descs ?? []) as { created_at: string }[]) {
+      for (const r of descs) {
         dayOf(r.created_at).descN++;
       }
 
@@ -142,7 +138,7 @@ function useSpendLedger() {
               label: `Bulk · ${names.get(batchId) || `batch ${batchId.slice(0, 4)}`}`,
               n: b.n,
               usd: b.usd,
-              href: `/next/bulk/${batchId}`,
+              href: `/bulk/${batchId}`,
               linkLabel: "batch",
             });
           }
@@ -151,7 +147,7 @@ function useSpendLedger() {
               label: `Studio · ${d.studioN} generation${d.studioN === 1 ? "" : "s"}`,
               n: d.studioN,
               usd: d.studioUsd,
-              href: "/next/history",
+              href: "/history",
               linkLabel: "history",
             });
           }
@@ -160,7 +156,7 @@ function useSpendLedger() {
               label: `Describe · ${d.descN}`,
               n: null,
               usd: d.descN * EST_DESCRIBE_USD,
-              href: "/next/history?scope=describes",
+              href: "/history?scope=describes",
               linkLabel: "history",
             });
           }

@@ -1,30 +1,26 @@
-import HistoryTabs from "@/components/HistoryTabs";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
-import { reconcileUserGenerations } from "@/lib/generations";
-import { reconcileUserDescribes } from "@/lib/describes";
+"use client";
 
-export const dynamic = "force-dynamic";
+// History — bare route since the R4 flip; /next/history redirects here.
 
-export default async function HistoryPage() {
-  // Rescue stuck rows before first paint, so History never shows a phantom
-  // "processing"/"pending" for work that actually finished (bounded:
-  // non-terminal rows only, usually zero). The sections themselves are live
-  // client components — hydration + Realtime happen there.
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (user) {
-    const admin = createAdminClient();
-    await Promise.all([
-      reconcileUserGenerations(admin, user.id).catch(() => {}),
-      reconcileUserDescribes(admin, user.id).catch(() => {}),
-    ]);
-  }
+import { Suspense, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import HistoryNext from "@/components/history/HistoryNext";
+
+export default function HistoryPage() {
+  const router = useRouter();
+
+  useEffect(() => {
+    createClient()
+      .auth.getUser()
+      .then(({ data }) => {
+        if (!data.user) router.replace("/login");
+      });
+  }, [router]);
 
   return (
-    <div className="wrap">
-      <HistoryTabs />
-    </div>
+    <Suspense>
+      <HistoryNext />
+    </Suspense>
   );
 }

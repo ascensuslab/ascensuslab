@@ -1,4 +1,5 @@
 "use client";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 // The shared source-image slot (i2i source / faceswap target — ONE state, two
 // labels): preview with remove + kind tag, or a dropzone accepting file drops,
@@ -18,7 +19,7 @@ export default function SourceDrop({ label }: { label: string }) {
     return (
       <div className="rs-srcprev">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={s.img.previewUrl} alt={label} />
+        <img src={thumbUrl(s.img.previewUrl, 400)} onError={thumbFallback} alt={label} />
         <span className="tag">
           {s.uploading
             ? "uploading…"

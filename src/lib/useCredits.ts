@@ -42,7 +42,8 @@ export function useCredits() {
   }, []);
 
   useEffect(() => {
-    refresh();
+    // async fetch — setState lands after the awaits, off the effect body
+    queueMicrotask(refresh);
     window.addEventListener("credits-changed", refresh);
 
     // Live balance: profiles is in the realtime publication; RLS scopes events

@@ -18,6 +18,7 @@ import { ToastHost, toast } from "@/components/ui/feedback";
 import { sendPromptToStudio } from "@/lib/handoff";
 import { sendBulkSeed } from "@/lib/bulk-handoff";
 import { relTime } from "@/components/bulk/bulkDerive";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import {
   DESCRIBE_PRESETS,
   useDescribe,
@@ -256,7 +257,7 @@ export default function DescribeNext() {
                 disabled={!text}
                 onClick={() => {
                   sendPromptToStudio(text!);
-                  router.push("/next");
+                  router.push("/");
                 }}
               >
                 Use as prompt in Studio
@@ -279,7 +280,7 @@ export default function DescribeNext() {
                 title="use this description as the caption guidance for a bulk batch"
                 onClick={() => {
                   sendBulkSeed({ features: text!, sources: [] });
-                  router.push("/next/bulk");
+                  router.push("/bulk");
                 }}
               >
                 Send to Bulk
@@ -324,7 +325,7 @@ export default function DescribeNext() {
                   onClick={() => d.selectCard(c)}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={c.imageUrl} alt="" loading="lazy" />
+                  <img src={thumbUrl(c.imageUrl, 64)} onError={thumbFallback} alt="" loading="lazy" />
                   <span className="m">
                     <span className="t">{cardTitle(c)}</span>
                     <span className={`d ${c.status === "error" ? "bad" : ""}`}>
@@ -340,7 +341,7 @@ export default function DescribeNext() {
             </div>
             <Hint>
               Everything here is in{" "}
-              <Link href="/next/history?scope=describes">History · Describes</Link>.
+              <Link href="/history?scope=describes">History · Describes</Link>.
             </Hint>
           </Group>
         </div>

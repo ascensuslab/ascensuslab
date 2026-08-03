@@ -1,8 +1,28 @@
-import AppShell from "@/components/AppShell";
+"use client";
 
-// Direct loads of /bulk mount the same Studio+Bulk shell with Bulk active —
-// no redirect, same component tree as /. The real bulk UI is
-// src/components/BulkWorkspace.tsx.
+// Bulk staging — bare route since the R4 flip; /next/bulk redirects here.
+
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import RailShell from "@/components/rail/RailShell";
+import BulkNext from "@/components/bulk/BulkNext";
+
 export default function BulkPage() {
-  return <AppShell initialTab="bulk" />;
+  const router = useRouter();
+
+  useEffect(() => {
+    createClient()
+      .auth.getUser()
+      .then(({ data }) => {
+        if (!data.user) router.replace("/login");
+      });
+  }, [router]);
+
+  return (
+    <div className="rs-app">
+      <RailShell active="bulk" />
+      <BulkNext />
+    </div>
+  );
 }

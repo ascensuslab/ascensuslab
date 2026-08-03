@@ -1,4 +1,5 @@
 "use client";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 // Pinboard tray (design 3a): horizontal strip of 62×82 thumbs at the bottom of
 // the studio. Same pinboard_items API as the legacy sidebar — drag results in,
@@ -8,6 +9,7 @@
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
+import { BILLING_MODE, estVideoUsd, fmtUsd } from "@/lib/pricing";
 import { DropzoneThumb } from "@/components/ui/Thumb";
 import ConfirmDialog from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
@@ -126,7 +128,13 @@ export default function PinTray() {
 
   const pairs = pins.filter((p) => p.kind === "video" && p.pair_image_url);
   const preset = VIDEO_PRESETS[s.video.presetIdx];
-  const pairsCost = s.video.cost != null ? pairs.length * s.video.cost : null;
+  // usd mode: est $ at video GPU time; credits mode: the classic cr math
+  const pairsCostLabel =
+    BILLING_MODE === "usd"
+      ? `≈ ${fmtUsd(pairs.length * estVideoUsd())}`
+      : s.video.cost != null
+        ? `${pairs.length * s.video.cost} cr`
+        : null;
 
   async function queuePairs() {
     setConfirmOpen(false);
@@ -240,7 +248,7 @@ export default function PinTray() {
                 <video src={pin.url} autoPlay muted loop playsInline preload="metadata" />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={pin.url} alt="" loading="lazy" />
+                <img src={thumbUrl(pin.url, 200)} onError={thumbFallback} alt="" loading="lazy" />
               )}
               {pin.kind === "video" && pin.pair_image_url && <span className="badge">i+v</span>}
               <span
@@ -294,7 +302,7 @@ export default function PinTray() {
       </div>
       <div className="rs-trayqueue">
         <span className="s">
-          {pairs.length} pairs{pairsCost != null ? ` · ${pairsCost} cr` : ""} · {preset.label.split(" ")[0]} · {s.video.fps}→{s.video.fps * 2}fps
+          {pairs.length} pairs{pairsCostLabel != null ? ` · ${pairsCostLabel}` : ""} · {preset.label.split(" ")[0]} · {s.video.fps}→{s.video.fps * 2}fps
         </span>
         <button
           type="button"
@@ -312,7 +320,7 @@ export default function PinTray() {
         onConfirm={queuePairs}
         onCancel={() => setConfirmOpen(false)}
       >
-        {`${preset.w}×${preset.h} · ${s.video.fps}→${s.video.fps * 2} fps · ≤${s.video.seconds}s each${pairsCost != null ? ` · ${pairsCost} cr total` : ""}. Resolution/fps/length come from the Video tab.`}
+        {`${preset.w}×${preset.h} · ${s.video.fps}→${s.video.fps * 2} fps · ≤${s.video.seconds}s each${pairsCostLabel != null ? ` · ${pairsCostLabel} total` : ""}. Resolution/fps/length come from the Video tab.`}
       </ConfirmDialog>
     </div>
   );

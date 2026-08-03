@@ -40,7 +40,7 @@ export default function BatchMonitor({ batchId }: { batchId: string }) {
     return (
       <main className="rs-main">
         <div style={{ padding: 24, color: "var(--rs-text-dim)", fontSize: "var(--rs-t-chip)" }}>
-          Batch not found (or it isn&apos;t yours). <Link href="/next/bulk">Back to Bulk</Link>
+          Batch not found (or it isn&apos;t yours). <Link href="/bulk">Back to Bulk</Link>
         </div>
       </main>
     );

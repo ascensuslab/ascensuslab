@@ -1,4 +1,5 @@
 "use client";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 // Result tile — sheet.css .rs-tile. THE load-bearing component of the gallery:
 // a fixed aspect-ratio 3/4 box that renders all five job states INSIDE the same
@@ -74,7 +75,7 @@ export default function Tile({
       />
     ) : (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={url} alt={meta ?? ""} loading="lazy" />
+      <img src={thumbUrl(url, 800)} onError={thumbFallback} alt={meta ?? ""} loading="lazy" />
     );
   } else if (status === "failed") {
     body = (

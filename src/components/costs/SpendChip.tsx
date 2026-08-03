@@ -16,7 +16,7 @@ function UsdChip() {
       <span className="rs-credits rs-mono" title="real GPU + describe spend, last 7 days">
         <b>{spend.loaded ? fmtUsd(spend.totalUsd) : "$—"}</b> this week
       </span>
-      <Link href="/next/credits" style={{ fontSize: "var(--rs-t-small)" }}>
+      <Link href="/credits" style={{ fontSize: "var(--rs-t-small)" }}>
         Costs
       </Link>
     </>

@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { pageAll } from "@/lib/pageAll";
 import {
   DEFAULT_IMAGE_GPU_SEC,
   DEFAULT_VIDEO_GPU_SEC,
@@ -96,19 +97,24 @@ export function useSpend(days = 7): SpendSummary & { refresh: () => void } {
     (async () => {
       const supabase = createClient();
       const since = new Date(Date.now() - days * 86_400_000).toISOString();
-      const [{ data: gens }, { count: dCount }] = await Promise.all([
-        supabase
-          .from("generations")
-          .select("mode, prompt, params, image_urls")
-          .eq("status", "completed")
-          .gte("created_at", since)
-          .limit(2000),
+      // paged: PostgREST clamps at 1,000 rows and busy weeks exceed that —
+      // an unpaged read silently halved the spend figure
+      const [gens, { count: dCount }] = await Promise.all([
+        pageAll<Row>((from, to) =>
+          supabase
+            .from("generations")
+            .select("mode, prompt, params, image_urls")
+            .eq("status", "completed")
+            .gte("created_at", since)
+            .order("created_at")
+            .range(from, to),
+        ),
         supabase
           .from("describes")
           .select("id", { count: "exact", head: true })
           .gte("created_at", since),
       ]);
-      setSum(summarizeSpend((gens ?? []) as Row[], dCount ?? 0));
+      setSum(summarizeSpend(gens, dCount ?? 0));
     })();
   }, [days]);
 

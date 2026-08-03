@@ -19,6 +19,8 @@ import { relTime } from "@/components/bulk/bulkDerive";
 import type { BatchParams } from "@/components/bulk/batchEngineCore";
 import type { BulkSeed } from "@/lib/bulk-handoff";
 import { BILLING_MODE, estImageUsd, fmtUsd } from "@/lib/pricing";
+import { pageAll } from "@/lib/pageAll";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 export type BatchAgg = {
   id: string;
@@ -51,13 +53,18 @@ function useBatchList(scope: "week" | "all", active: boolean) {
       setRows([]);
       return;
     }
-    const { data: gens } = await supabase
-      .from("generations")
-      .select("batch_id, status, image_urls")
-      .in("batch_id", list.map((b) => b.id))
-      .order("created_at");
+    // paged past the PostgREST 1,000-row clamp — 30 batches can own more
+    const gens = await pageAll<{ batch_id: string; status: string; image_urls: string[] | null }>(
+      (from, to) =>
+        supabase
+          .from("generations")
+          .select("batch_id, status, image_urls")
+          .in("batch_id", list.map((b) => b.id))
+          .order("created_at")
+          .range(from, to),
+    );
     const agg = new Map<string, { done: number; failed: number; running: number; thumbs: string[] }>();
-    for (const g of (gens ?? []) as { batch_id: string; status: string; image_urls: string[] | null }[]) {
+    for (const g of gens) {
       let a = agg.get(g.batch_id);
       if (!a) {
         a = { done: 0, failed: 0, running: 0, thumbs: [] };
@@ -133,7 +140,7 @@ export function BatchRow({
       <span className="rs-bstrip">
         {b.thumbs.map((u) => (
           // eslint-disable-next-line @next/next/no-img-element
-          <img key={u} src={u} alt="" loading="lazy" />
+          <img key={u} src={thumbUrl(u, 64)} onError={thumbFallback} alt="" loading="lazy" />
         ))}
         {Array.from({ length: Math.max(0, 5 - b.thumbs.length) }).map((_, i) => (
           <span key={i} className="ph">
@@ -286,7 +293,7 @@ export default function BatchDrawer() {
               key={b.id}
               b={b}
               unit={cost}
-              onOpen={() => router.push(`/next/bulk/${b.id}`)}
+              onOpen={() => router.push(`/bulk/${b.id}`)}
               onReuse={() => reuse(b)}
             />
           ))}

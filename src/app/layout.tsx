@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Archivo, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import "./rs.css";
-import StudioHeader from "@/components/StudioHeader";
-import Pinboard from "@/components/Pinboard";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -51,12 +49,9 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col">
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
-        {/* Mounted ONCE for the whole app (layouts persist across
-            navigations) — no more header/credits remount per page. */}
-        <StudioHeader />
+        {/* R4 flip: the rail shell owns all chrome — the legacy StudioHeader
+            and floating Pinboard are gone (pins live in the studio PinTray). */}
         {children}
-        {/* Persistent across every page — pins are DB-backed (Phase D). */}
-        <Pinboard />
       </body>
     </html>
   );

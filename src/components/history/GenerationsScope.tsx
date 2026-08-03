@@ -9,6 +9,7 @@ import { Group } from "@/components/studio/Inspector";
 import { pinResult } from "@/components/bulk/pinResult";
 import { BILLING_MODE, fmtUsd, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
 import { isVideoRow, rowUsd } from "@/lib/useSpend";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import {
   dayLabel,
   groupByDay,
@@ -113,7 +114,7 @@ export function GenGrid({
                       <video src={url} muted playsInline preload="metadata" />
                     ) : (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={url} alt="" loading="lazy" />
+                      <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" />
                     )
                   ) : r.status === "failed" ? (
                     <span className="badstate">failed</span>
@@ -206,7 +207,7 @@ export function GenRail({ row, unit }: { row: GenRow | null; unit: number }) {
               <video src={url} muted playsInline controls preload="metadata" />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={url} alt="" />
+              <img src={thumbUrl(url, 800)} onError={thumbFallback} alt="" />
             ))}
         </div>
         <Group title="Prompt">
@@ -241,7 +242,7 @@ export function GenRail({ row, unit }: { row: GenRow | null; unit: number }) {
             fontWeight: 600,
             marginBottom: 8,
           }}
-          onClick={() => router.push(`/next?reuse=${row.id}`)}
+          onClick={() => router.push(`/?reuse=${row.id}`)}
           title="load this generation's exact inputs into the studio"
         >
           Reuse exact inputs

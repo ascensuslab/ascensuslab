@@ -1,6 +1,6 @@
 "use client";
 
-// PREVIEW auth (Addendum 07): the designed signup page, shipped gated. While
+// Signup (Addendum 07): the designed signup page, shipped gated. While
 // NEXT_PUBLIC_SIGNUPS_ENABLED is unset the form is replaced by the invite-only
 // note — the product stays invite-only until Daniel opens signups (and runs the
 // grant trigger SQL). Flipping the env var lights up the real form.
@@ -33,7 +33,7 @@ function SignupForm() {
         options: { data: { display_name: name.trim() } },
       });
       if (error) throw error;
-      router.push("/next");
+      router.push("/");
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -96,7 +96,7 @@ function SignupForm() {
         </button>
       </form>
       <div className="rs-auth-alt">
-        Already have an account? <Link href="/next/login">Log in</Link>
+        Already have an account? <Link href="/login">Log in</Link>
       </div>
       <p className="rs-auth-legal">
         By creating an account you agree to the Terms of Service and Privacy Policy.
@@ -105,7 +105,7 @@ function SignupForm() {
   );
 }
 
-export default function SignupPreview() {
+export default function SignupPage() {
   return (
     <div className="rs-auth">
       <AuthWall />
@@ -128,7 +128,7 @@ export default function SignupPreview() {
               </span>
             </div>
             <div className="rs-auth-alt">
-              Have an account? <Link href="/next/login">Log in</Link>
+              Have an account? <Link href="/login">Log in</Link>
             </div>
           </>
         )}

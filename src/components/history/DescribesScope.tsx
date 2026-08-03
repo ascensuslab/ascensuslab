@@ -10,6 +10,7 @@ import { Chip } from "@/components/ui/chips";
 import { toast } from "@/components/ui/feedback";
 import { sendPromptToStudio } from "@/lib/handoff";
 import { relTime } from "@/components/bulk/bulkDerive";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { DESCRIBE_PRESETS } from "@/components/describe/useDescribe";
 import {
   dayLabel,
@@ -89,7 +90,7 @@ export function DescList({
               onClick={() => onSelect(r)}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={r.image_url} alt="" loading="lazy" />
+              <img src={thumbUrl(r.image_url, 200)} onError={thumbFallback} alt="" loading="lazy" />
               <span className="rs-dm">
                 <span className="pi">{presetName(r.prompt)}</span>
                 <span className="tx">
@@ -153,7 +154,7 @@ export function DescRail({ row }: { row: DescRow | null }) {
         <Group title="Source">
           <div className="rs-selstage" style={{ marginBottom: 0 }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={row.image_url} alt="" />
+            <img src={thumbUrl(row.image_url, 800)} onError={thumbFallback} alt="" />
           </div>
         </Group>
         <Group title="Instruction">
@@ -192,7 +193,7 @@ export function DescRail({ row }: { row: DescRow | null }) {
           disabled={!row.result_text}
           onClick={() => {
             sendPromptToStudio(row.result_text!);
-            router.push("/next");
+            router.push("/");
           }}
         >
           Use as prompt in Studio

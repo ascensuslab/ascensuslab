@@ -80,7 +80,7 @@ export default function HistoryNext() {
 
   function useAsPrompt(text: string) {
     sendPromptToStudio(text);
-    router.push("/next");
+    router.push("/");
   }
 
   const hidden = (s: Scope): React.CSSProperties | undefined =>

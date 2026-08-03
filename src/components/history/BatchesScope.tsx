@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { BatchRow, type BatchAgg } from "@/components/bulk/BatchDrawer";
 import { toast } from "@/components/ui/feedback";
 import { sendBulkSeed, type BulkSeed } from "@/lib/bulk-handoff";
+import { pageAll } from "@/lib/pageAll";
 import {
   dayLabel,
   groupByDay,
@@ -32,13 +33,19 @@ export function useBatchHistory(active: boolean) {
       setRows([]);
       return;
     }
-    const { data: gens } = await supabase
-      .from("generations")
-      .select("batch_id, status, image_urls")
-      .in("batch_id", list.map((b) => b.id))
-      .order("created_at");
+    // paged: 100 batches easily own >1,000 generations, and PostgREST clamps
+    // un-ranged reads there — the clamp is what blanked the newest rows
+    const gens = await pageAll<{ batch_id: string; status: string; image_urls: string[] | null }>(
+      (from, to) =>
+        supabase
+          .from("generations")
+          .select("batch_id, status, image_urls")
+          .in("batch_id", list.map((b) => b.id))
+          .order("created_at")
+          .range(from, to),
+    );
     const agg = new Map<string, { done: number; failed: number; running: number; thumbs: string[] }>();
-    for (const g of (gens ?? []) as { batch_id: string; status: string; image_urls: string[] | null }[]) {
+    for (const g of gens) {
       let a = agg.get(g.batch_id);
       if (!a) {
         a = { done: 0, failed: 0, running: 0, thumbs: [] };
@@ -120,7 +127,7 @@ export function BatchList({
       sources,
     });
     toast({ kind: "ok", title: "Batch inputs loaded", detail: "opening Bulk staging" });
-    router.push("/next/bulk");
+    router.push("/bulk");
   }
 
   if (rows === null) {
@@ -173,7 +180,7 @@ export function BatchList({
               key={b.id}
               b={b}
               unit={unit}
-              onOpen={() => router.push(`/next/bulk/${b.id}`)}
+              onOpen={() => router.push(`/bulk/${b.id}`)}
               onReuse={() => reuse(b)}
             />
           ))}

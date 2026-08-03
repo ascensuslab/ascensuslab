@@ -1,4 +1,5 @@
 "use client";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 // Video (SKY character transfer): driving video + character reference → mp4.
 // Reference comes from "generate 4 frames" (scrub a frame → template i2i × 4,
@@ -6,6 +7,7 @@
 
 import { useRef, useState } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
+import { BILLING_MODE, estImageUsd, fmtUsd } from "@/lib/pricing";
 import { Group } from "@/components/studio/Inspector";
 import { Hint, Label, ParamRow, Seg, Select } from "@/components/ui/fields";
 import Button from "@/components/ui/Button";
@@ -105,7 +107,15 @@ export default function VideoTab() {
                 onClick={s.generateFrameCandidates}
                 title="scrub to a frame above, then generate 4 template i2i candidates from it"
               >
-                {v.busy ? `${v.busy}…` : `Generate 4 frames${s.cost ? ` · ${s.cost * 4} cr` : ""}`}
+                {v.busy
+                  ? `${v.busy}…`
+                  : `Generate 4 frames${
+                      BILLING_MODE === "usd"
+                        ? ` · ≈ ${fmtUsd(4 * estImageUsd())}`
+                        : s.cost
+                          ? ` · ${s.cost * 4} cr`
+                          : ""
+                    }`}
               </Button>
             </div>
             {candidateJobs.length > 0 && (
@@ -124,7 +134,7 @@ export default function VideoTab() {
                     >
                       {url ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={url} alt="candidate" loading="lazy" />
+                        <img src={thumbUrl(url, 200)} onError={thumbFallback} alt="candidate" loading="lazy" />
                       ) : (
                         <div className="rs-tile-state">
                           <span className="lbl">
@@ -161,7 +171,7 @@ export default function VideoTab() {
             ) : (
               <div className="rs-srcprev">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={v.ref.previewUrl} alt="reference" />
+                <img src={thumbUrl(v.ref.previewUrl, 400)} onError={thumbFallback} alt="reference" />
                 <span className="tag">{v.uploading ? "uploading…" : "reference"}</span>
                 <span className="x" title="remove" onClick={() => s.setVideo({ ref: null })}>
                   ×

@@ -1,4 +1,5 @@
 "use client";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 // Lean result preview for a live/settled batch. Stage + filmstrip only — no
 // meta rail; the stage is #08080a in both themes (the design system's one
@@ -108,7 +109,7 @@ function Open({ groups, openId, onOpen, previewByUrl, batchLabel }: Props) {
           break;
         case "r":
         case "R":
-          if (cur?.slot.gen) router.push(`/next?reuse=${cur.slot.gen.id}`);
+          if (cur?.slot.gen) router.push(`/?reuse=${cur.slot.gen.id}`);
           break;
         case "d":
         case "D":
@@ -151,7 +152,7 @@ function Open({ groups, openId, onOpen, previewByUrl, batchLabel }: Props) {
           {cur.slot.gen && (
             <span
               title="load this generation's exact inputs into the studio · R"
-              onClick={() => router.push(`/next?reuse=${cur.slot.gen!.id}`)}
+              onClick={() => router.push(`/?reuse=${cur.slot.gen!.id}`)}
             >
               Reuse
             </span>
@@ -171,7 +172,7 @@ function Open({ groups, openId, onOpen, previewByUrl, batchLabel }: Props) {
         ) : (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="src-dim" src={srcImg} alt="" />
+            <img className="src-dim" src={thumbUrl(srcImg, 800)} onError={thumbFallback} alt="" />
             <span
               className="rs-mono"
               style={{
@@ -223,7 +224,13 @@ function Open({ groups, openId, onOpen, previewByUrl, batchLabel }: Props) {
               onClick={() => onOpen(e.slot.item.id)}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={thumb} alt="" loading="lazy" style={u ? undefined : { opacity: 0.4 }} />
+              <img
+                src={thumbUrl(thumb, 200)}
+                onError={thumbFallback}
+                alt=""
+                loading="lazy"
+                style={u ? undefined : { opacity: 0.4 }}
+              />
               {!u && (
                 <span className="st">
                   {e.slot.state === "failed"

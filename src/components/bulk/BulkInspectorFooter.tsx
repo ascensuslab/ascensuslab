@@ -53,7 +53,7 @@ export default function BulkInspectorFooter({ engine }: { engine: BatchEngine | 
           <span>{batch?.status}</span>
         </div>
         {engine.notice && <div style={{ marginBottom: 9 }}><Banner>{engine.notice}</Banner></div>}
-        <Button block onClick={() => router.push(`/next/bulk/${s.activeBatchId}`)}>
+        <Button block onClick={() => router.push(`/bulk/${s.activeBatchId}`)}>
           Open batch monitor →
         </Button>
         <div style={{ display: "flex", gap: 7, marginTop: 7 }}>

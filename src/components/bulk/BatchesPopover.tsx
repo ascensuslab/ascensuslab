@@ -58,7 +58,7 @@ export default function BatchesPopover({ currentId }: { currentId?: string }) {
             meta={`${b.total} imgs · ${b.status} · ${new Date(b.created_at).toLocaleDateString()}`}
             onClick={() => {
               setOpen(false);
-              router.push(`/next/bulk/${b.id}`);
+              router.push(`/bulk/${b.id}`);
             }}
           />
         ))}

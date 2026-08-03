@@ -9,6 +9,7 @@ import { useStudio } from "@/components/studio/useStudioState";
 import StatusPill from "@/components/ui/StatusPill";
 import { Chip } from "@/components/ui/chips";
 import { isVideoJob, matchesFilter, type Job } from "@/lib/jobs";
+import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd } from "@/lib/pricing";
 
 function p(j: Job, key: string): string {
   const v = j.params?.[key];
@@ -83,7 +84,10 @@ export default function LedgerDrawer() {
                   j.completedAt && j.startedAt
                     ? `${((j.completedAt - j.startedAt) / 1000).toFixed(1)}s`
                     : "—";
-                const rowCost = video ? (s.video.cost ?? "—") : s.cost;
+                const rowCost =
+                  BILLING_MODE === "usd"
+                    ? `≈ ${fmtUsd(video ? estVideoUsd() : estImageUsd())}`
+                    : `${video ? (s.video.cost ?? "—") : s.cost} cr`;
                 return (
                   <tr
                     key={j.id}
@@ -104,7 +108,7 @@ export default function LedgerDrawer() {
                     <td className="r">{video ? "—" : p(j, "denoise")}</td>
                     <td className="r">{j.seed || "—"}</td>
                     <td className="r">{time}</td>
-                    <td className="r">{rowCost} cr</td>
+                    <td className="r">{rowCost}</td>
                     <td>
                       {j.status === "done" && <StatusPill state="done" />}
                       {j.status === "generating" && <StatusPill state="running">running</StatusPill>}

@@ -551,7 +551,10 @@
 .rs-bdrawer-h .r{margin-left:auto;display:flex;align-items:center;gap:4px}
 .rs-bdrawer-h .cl{font-family:var(--rs-font-mono);font-size:var(--rs-t-cap);color:var(--rs-text-faint);border:none;background:none;cursor:pointer;padding:0 2px}
 .rs-bdrawer-b{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;scrollbar-width:thin}
-.rs-brh,.rs-brow{display:grid;grid-template-columns:142px minmax(0,1fr) 140px 74px 74px 78px 92px 96px;gap:12px;align-items:center;padding:0 var(--rs-s8)}
+/* first col fits the 6-cell thumb strip exactly (6×26px + 5×3px = 171px) —
+   narrower and the strip bleeds under the name column */
+.rs-brh,.rs-brow{display:grid;grid-template-columns:176px minmax(0,1fr) 140px 74px 74px 78px 92px 96px;gap:12px;align-items:center;padding:0 var(--rs-s8);min-width:980px}
+.rs-brow>span{min-width:0}
 .rs-brh{position:sticky;top:0;z-index:2;background:var(--rs-surface);padding-top:8px;padding-bottom:7px;border-bottom:1px solid var(--rs-line);font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint)}
 .rs-brh .r,.rs-brow .r{text-align:right}
 .rs-brow{padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--rs-line-soft);cursor:pointer}
@@ -563,7 +566,8 @@
 .rs-bnm{min-width:0;display:flex;flex-direction:column;gap:3px}
 .rs-bnm .t{font-size:var(--rs-t-chip);color:var(--rs-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rs-bnm .t .mt{color:var(--rs-text-faint)}
-.rs-bnm .s{display:flex;gap:5px;align-items:center}
+.rs-bnm .s{display:flex;gap:5px;align-items:center;flex-wrap:nowrap;overflow:hidden}
+.rs-bnm .s span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:1;min-width:0}
 .rs-bnm .s span{font-family:var(--rs-font-mono);font-size:9px;color:var(--rs-text-dim);background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);padding:1px 5px;white-space:nowrap}
 .rs-comp{display:flex;flex-direction:column;gap:4px}
 .rs-comp .tk{height:4px;border-radius:2px;background:var(--rs-track);overflow:hidden;display:flex}
@@ -624,8 +628,32 @@
 .rs-auth a{color:var(--rs-text);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--rs-link-underline)}
 .rs-auth a:hover{text-decoration-color:var(--rs-text)}
 .rs-auth-art{position:relative;overflow:hidden;background:#08080a}
-.rs-auth-art img{width:100%;height:100%;object-fit:cover;object-position:32% 38%;display:block}
-.rs-auth-art:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 55%,rgba(8,8,10,.42) 100%)}
+.rs-auth-art img{width:100%;height:100%;object-fit:cover;object-position:32% 38%;display:block;
+  transform-origin:32% 38%;animation:rs-auth-zoom 60s linear forwards}
+/* color layer: hard-edged square window that follows the cursor (--mx/--my
+   set from mousemove), framed by the brand crop-mark corners; mono + color
+   zoom in lockstep so they stay registered */
+.rs-auth-art{--spot:104px}
+.rs-auth-art .tint{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .35s;
+  -webkit-mask-image:linear-gradient(#000 0 0);mask-image:linear-gradient(#000 0 0);
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+  -webkit-mask-size:var(--spot) var(--spot);mask-size:var(--spot) var(--spot);
+  -webkit-mask-position:calc(var(--mx,-9999px) - var(--spot)/2) calc(var(--my,-9999px) - var(--spot)/2);
+  mask-position:calc(var(--mx,-9999px) - var(--spot)/2) calc(var(--my,-9999px) - var(--spot)/2)}
+.rs-auth-art:hover .tint{opacity:1}
+.rs-auth-art .spot{position:absolute;left:0;top:0;width:var(--spot);height:var(--spot);
+  transform:translate(calc(var(--mx,-9999px) - 50%),calc(var(--my,-9999px) - 50%));
+  opacity:0;transition:opacity .35s;pointer-events:none;z-index:2}
+.rs-auth-art:hover .spot{opacity:1}
+.rs-auth-art .spot i{position:absolute;width:26%;height:26%;border:2px solid #fff;
+  filter:drop-shadow(0 0 1px rgba(8,8,10,.6))}
+.rs-auth-art .spot i:nth-child(1){left:0;top:0;border-right:none;border-bottom:none}
+.rs-auth-art .spot i:nth-child(2){right:0;top:0;border-left:none;border-bottom:none}
+.rs-auth-art .spot i:nth-child(3){left:0;bottom:0;border-right:none;border-top:none}
+.rs-auth-art .spot i:nth-child(4){right:0;bottom:0;border-left:none;border-top:none}
+@keyframes rs-auth-zoom{from{transform:scale(1)}to{transform:scale(1.1)}}
+@media (prefers-reduced-motion:reduce){.rs-auth-art img{animation:none}}
+.rs-auth-art:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 55%,rgba(8,8,10,.42) 100%);pointer-events:none}
 .rs-auth-pane{display:flex;flex-direction:column;justify-content:center;padding:0 88px;min-width:0;overflow-y:auto}
 .rs-auth-mk{position:relative;display:grid;place-items:center;width:34px;height:34px;color:var(--rs-text);margin-bottom:30px}
 .rs-auth-mk i{position:absolute;width:27%;height:27%;border:2px solid currentColor}
@@ -726,7 +754,9 @@
 .rs-dr .when{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10.5px;color:var(--rs-text-faint);text-align:right}
 .rs-dr .acts{display:flex;gap:4px;justify-content:flex-end}
 /* batches scope: the drawer row, taller (mock .hr) */
-.rs-hrows .rs-brh,.rs-hrows .rs-brow{grid-template-columns:170px minmax(0,1fr) 150px 90px 78px 74px 92px 96px;gap:14px}
+/* taller history variant: 29px thumbs → strip needs 6×29 + 5×3 = 189px */
+.rs-hrows{min-width:980px}
+.rs-hrows .rs-brh,.rs-hrows .rs-brow{grid-template-columns:196px minmax(0,1fr) 120px 70px 78px 70px 86px 92px;gap:14px}
 .rs-hrows .rs-brow{padding-top:12px;padding-bottom:12px}
 .rs-hrows .rs-bstrip img,.rs-hrows .rs-bstrip .ph,.rs-hrows .rs-bstrip .more{width:29px;height:39px}
 .rs-hempty{margin:22px var(--rs-s8);border:1px dashed var(--rs-line);border-radius:var(--rs-radius);padding:26px;text-align:center}

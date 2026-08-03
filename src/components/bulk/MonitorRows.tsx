@@ -11,6 +11,7 @@ import { Chip } from "@/components/ui/chips";
 import { pinResult } from "@/components/bulk/pinResult";
 import { fmtClock, fmtDur, type SourceGroup } from "@/components/bulk/bulkDerive";
 import { BILLING_MODE } from "@/lib/pricing";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 
 function RowStatus({ g }: { g: SourceGroup }) {
@@ -77,7 +78,12 @@ export default function MonitorRows({
               onClick={() => onOpenPreview?.(g.slots[0].item.id)}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={g.sourceUrl} alt={`source ${g.firstIdx + 1}`} loading="lazy" />
+              <img
+                src={thumbUrl(g.sourceUrl, 200)}
+                onError={thumbFallback}
+                alt={`source ${g.firstIdx + 1}`}
+                loading="lazy"
+              />
             </span>
             <span className="rs-mmeta">
               <span className="id">s-{String(g.firstIdx + 1).padStart(3, "0")}</span>
@@ -98,6 +104,7 @@ export default function MonitorRows({
                     <CardMedia
                       key={s.item.id}
                       url={url}
+                      thumbWidth={200}
                       alt={`result ${s.item.idx + 1}`}
                       draggable
                       generationId={s.gen!.id}
@@ -152,7 +159,7 @@ export default function MonitorRows({
                   <Chip
                     outline
                     title="load this generation's exact inputs into the studio"
-                    onClick={() => router.push(`/next?reuse=${firstDone.gen!.id}`)}
+                    onClick={() => router.push(`/?reuse=${firstDone.gen!.id}`)}
                   >
                     reuse
                   </Chip>

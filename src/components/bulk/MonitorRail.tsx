@@ -48,7 +48,7 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
       turboLoraStrength: p.turboLoraStrength,
       sources,
     });
-    router.push("/next/bulk");
+    router.push("/bulk");
   }
 
   return (

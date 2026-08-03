@@ -23,7 +23,7 @@ import {
 import { VIDEO_PRESETS } from "@/lib/video-presets";
 import { toast } from "@/components/ui/feedback";
 import { captureFrame } from "@/components/VideoScrubber";
-import type { FaceswapCharacter, FswExtraLora } from "@/components/FaceswapPanel";
+import type { FaceswapCharacter, FswExtraLora } from "@/lib/faceswap";
 import { useJobsFeed } from "@/components/studio/useJobsFeed";
 
 export type StudioTab = "compose" | "engine" | "detailer" | "faceswap" | "video";

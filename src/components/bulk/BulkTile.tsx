@@ -1,4 +1,5 @@
 "use client";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 // One source tile in the bulk grid — fixed 3:4 geometry, all states INSIDE
 // the box (same founder rule as the studio): ready → running (scrim + elapsed
@@ -35,7 +36,7 @@ export default function BulkTile({
     <div className={`rs-btile ${state} ${onClick ? "click" : ""}`} title={title} onClick={onClick}>
       {img && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={img} alt={title ?? ""} loading="lazy" />
+        <img src={thumbUrl(img, 400)} onError={thumbFallback} alt={title ?? ""} loading="lazy" />
       )}
       {state === "running" && (
         <>
