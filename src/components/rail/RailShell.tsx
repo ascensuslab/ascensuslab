@@ -19,12 +19,20 @@ import { useTheme } from "@/lib/theme";
 
 // "costs" has no rail item (reached via the top-bar chip / avatar popover) —
 // passing it just means nothing highlights.
-export type RailDest = "studio" | "bulk" | "batch" | "describe" | "history" | "costs";
+export type RailDest =
+  | "studio"
+  | "bulk"
+  | "batch"
+  | "imports"
+  | "describe"
+  | "history"
+  | "costs";
 
 const ITEMS: { dest: RailDest; label: string; title: string; href: string | null }[] = [
   { dest: "studio", label: "ST", title: "Studio", href: "/" },
   { dest: "bulk", label: "BK", title: "Bulk", href: "/bulk" },
   { dest: "batch", label: "BT", title: "Batch monitor — open a batch from Bulk", href: null },
+  { dest: "imports", label: "IM", title: "Imports — social media library", href: "/imports" },
   { dest: "describe", label: "DS", title: "Describe", href: "/describe" },
   { dest: "history", label: "HS", title: "History", href: "/history" },
 ];

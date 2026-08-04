@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/server";
 import { reconcileUserGenerations } from "@/lib/generations";
 import { reconcileUserDescribes } from "@/lib/describes";
+import { drainPending, finalizeJobs, ingestApifyRun } from "@/lib/imports";
 
 // Server-side reconciliation sweep (the safety-net layer real job systems
 // pair with webhooks). Vercel Cron hits this every 10 minutes — a webhook
@@ -55,5 +56,27 @@ export async function GET(req: NextRequest) {
     ]);
     results.push({ user: uid, generations, describes });
   }
-  return NextResponse.json({ staleRows: stale?.length ?? 0, users: users.length, results });
+
+  // Social imports sweep: ingest finished Apify runs whose webhook got lost,
+  // then mop up pending media. Table may predate the phase-s migration —
+  // treat query errors as "nothing to do".
+  let imports: unknown = null;
+  try {
+    const { data: staleJobs } = await admin
+      .from("import_jobs")
+      .select("id")
+      .in("status", ["running", "fetching"])
+      .lt("created_at", cutoff)
+      .limit(20);
+    if (staleJobs?.length) {
+      for (const j of staleJobs) await ingestApifyRun(admin, j.id).catch(() => null);
+      const drained = await drainPending(admin, { budgetMs: 20_000 });
+      const closed = await finalizeJobs(admin);
+      imports = { jobs: staleJobs.length, drained, closed };
+    }
+  } catch {
+    imports = null;
+  }
+
+  return NextResponse.json({ staleRows: stale?.length ?? 0, users: users.length, results, imports });
 }

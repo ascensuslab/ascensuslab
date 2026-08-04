@@ -21,6 +21,8 @@ export type BulkSeed = {
   scheduler?: string;
   turboLoraStrength?: number;
   sources: { url: string; width?: number; height?: number }[];
+  /** R2-hosted videos → bulk's video-frames mode (Imports "Use in Bulk") */
+  videoSources?: { url: string; name?: string }[];
 };
 
 export function sendBulkSeed(seed: BulkSeed) {

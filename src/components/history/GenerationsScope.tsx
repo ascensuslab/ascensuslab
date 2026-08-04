@@ -11,6 +11,7 @@ import { BILLING_MODE, fmtUsd, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
 import { isVideoRow, rowUsd } from "@/lib/useSpend";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
+import LazyVideo from "@/components/ui/LazyVideo";
 import {
   dayLabel,
   groupByDay,
@@ -112,20 +113,7 @@ export function GenGrid({
                 >
                   {url ? (
                     video ? (
-                      <video
-                        src={url}
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        preload="metadata"
-                        onMouseEnter={(e) => {
-                          e.currentTarget.muted = false;
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.muted = true;
-                        }}
-                      />
+                      <LazyVideo src={url} />
                     ) : (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" />

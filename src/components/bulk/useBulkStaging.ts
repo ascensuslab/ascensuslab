@@ -37,11 +37,13 @@ export type StagedSource =
 
 export type StagedVideo = {
   id: string;
-  file: File;
-  url: string; // object URL — the video itself never uploads
+  file?: File; // absent for remote (R2) videos seeded from Imports
+  name: string;
+  url: string; // object URL (local) or https R2 url (remote) — never uploads
   duration: number;
-  width: number; // 0 = browser can't decode this codec
+  width: number; // 0 = browser can't decode this codec · -1 = metadata loading (remote)
   height: number;
+  remote?: boolean; // https source → player needs crossOrigin for frame capture
 };
 
 export type BulkFilter = "all" | "ready" | "running" | "done" | "failed";
@@ -217,6 +219,32 @@ export function useBulkStagingStore() {
         );
       });
     }
+    // Remote videos (Imports "Use in Bulk") → video-frames mode. Staged
+    // synchronously with width -1 = "metadata loading"; each FrameCard's own
+    // player reports real duration/dims via patchVideoMeta (a detached async
+    // probe here gets eaten by the strict-mode double-mount).
+    const vids = seed.videoSources ?? [];
+    if (vids.length > 0) {
+      setSrcMode("videos");
+      setVideos(
+        vids.slice(0, MAX_VIDEOS).map((v) => ({
+          id: crypto.randomUUID(),
+          name: v.name ?? v.url.split("/").pop() ?? "video",
+          url: v.url,
+          duration: 0,
+          width: -1,
+          height: 0,
+          remote: true,
+        })),
+      );
+    }
+  }
+
+  /** FrameCard reports its player's metadata (remote-seeded videos). */
+  function patchVideoMeta(id: string, dur: number, w: number, h: number) {
+    setVideos((prev) =>
+      prev.map((v) => (v.id === id ? { ...v, duration: dur, width: w, height: h } : v)),
+    );
   }
 
   // Mount: templates, grok probe, and the reuse-in-bulk seed (if one waits).
@@ -231,11 +259,14 @@ export function useBulkStagingStore() {
         const seed = takeBulkSeed();
         if (seed) {
           applySeed(seed, list);
-          if (seed.sources.length > 0) {
+          const n = seed.sources.length + (seed.videoSources?.length ?? 0);
+          if (n > 0) {
             toast({
               kind: "ok",
               title: "Batch inputs loaded",
-              detail: `${seed.sources.length} source${seed.sources.length === 1 ? "" : "s"} + params restored`,
+              detail: seed.videoSources?.length
+                ? `${seed.videoSources.length} video${seed.videoSources.length === 1 ? "" : "s"} staged — scrub each to the frame you want`
+                : `${seed.sources.length} source${seed.sources.length === 1 ? "" : "s"} + params restored`,
             });
           }
         }
@@ -296,6 +327,7 @@ export function useBulkStagingStore() {
         ...takes.map((file, i) => ({
           id: crypto.randomUUID(),
           file,
+          name: file.name,
           url: measured[i].url,
           duration: measured[i].dur,
           width: measured[i].w,
@@ -434,18 +466,18 @@ export function useBulkStagingStore() {
           videosRef.current.map(async (v) => {
             const el = videoEls.current.get(v.id);
             if (!el || el.videoWidth === 0) {
-              throw new Error(`${v.file.name}: video isn't decodable in this browser`);
+              throw new Error(`${v.name}: video isn't decodable in this browser`);
             }
             el.pause();
             const blob = await captureFrame(el);
-            const base = v.file.name.replace(/\.[a-z0-9]+$/i, "");
+            const base = v.name.replace(/\.[a-z0-9]+$/i, "");
             return {
               file: new File([blob], `${base}-${fmtTime(el.currentTime)}.jpg`, {
                 type: "image/jpeg",
               }),
               width: el.videoWidth,
               height: el.videoHeight,
-              name: v.file.name,
+              name: v.name,
             };
           }),
         );
@@ -593,6 +625,7 @@ export function useBulkStagingStore() {
     addFiles,
     removeStaged,
     removeVideo,
+    patchVideoMeta,
     clearAll,
     setVideoEl,
     scrubAll,

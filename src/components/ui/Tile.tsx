@@ -1,5 +1,6 @@
 "use client";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import LazyVideo from "@/components/ui/LazyVideo";
 
 // Result tile — sheet.css .rs-tile. THE load-bearing component of the gallery:
 // a fixed aspect-ratio 3/4 box that renders all five job states INSIDE the same
@@ -58,21 +59,9 @@ export default function Tile({
   let body: ReactNode;
   if (status === "done" && url) {
     // Videos always play muted; hovering a tile brings the audio in.
+    // LazyVideo mounts them only while visible (grids can hold many).
     body = VIDEO_URL_RE.test(url) ? (
-      <video
-        src={url}
-        autoPlay
-        muted
-        loop
-        playsInline
-        preload="metadata"
-        onMouseEnter={(e) => {
-          e.currentTarget.muted = false;
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.muted = true;
-        }}
-      />
+      <LazyVideo src={url} thumbWidth={800} />
     ) : (
       // eslint-disable-next-line @next/next/no-img-element
       <img src={thumbUrl(url, 800)} onError={thumbFallback} alt={meta ?? ""} loading="lazy" />

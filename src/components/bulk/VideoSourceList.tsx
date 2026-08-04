@@ -24,11 +24,14 @@ function FrameCard({
   disabled,
   onRemove,
   onEl,
+  onMeta,
 }: {
   item: StagedVideo;
   disabled: boolean;
   onRemove: () => void;
   onEl: (el: HTMLVideoElement | null) => void;
+  /** remote-seeded videos report their real duration/dims from the player */
+  onMeta: (dur: number, w: number, h: number) => void;
 }) {
   const ref = useRef<HTMLVideoElement | null>(null);
   const trackRef = useRef<HTMLSpanElement | null>(null);
@@ -50,7 +53,7 @@ function FrameCard({
     return (
       <div className="rs-vc">
         <Banner>
-          {item.file.name} — this browser can&apos;t decode it. Convert to H.264 MP4.
+          {item.name} — this browser can&apos;t decode it. Convert to H.264 MP4.
         </Banner>
         {!disabled && (
           <Chip outline onClick={onRemove}>
@@ -74,6 +77,8 @@ function FrameCard({
             onEl(el);
           }}
           src={item.url}
+          // Remote (R2) videos need CORS opt-in or frame capture taints the canvas.
+          crossOrigin={item.remote ? "anonymous" : undefined}
           preload="auto"
           playsInline
           muted
@@ -84,6 +89,15 @@ function FrameCard({
             else el.pause();
           }}
           onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+          onLoadedMetadata={(e) => {
+            if (item.width === -1) {
+              const el = e.currentTarget;
+              onMeta(el.duration || 0, el.videoWidth, el.videoHeight);
+            }
+          }}
+          onError={() => {
+            if (item.width === -1) onMeta(0, 0, 0);
+          }}
         />
         <span className="pin">frame {frame}</span>
         {!disabled && (
@@ -107,8 +121,8 @@ function FrameCard({
         <b style={{ left: `${pct}%` }} />
       </span>
       <span className="rs-vm">
-        <span className="nm" title={item.file.name}>
-          {item.file.name}
+        <span className="nm" title={item.name}>
+          {item.name}
         </span>
         <span className="tm">
           {fmtT(time)} / {frame} of {frames}
@@ -151,6 +165,7 @@ export default function VideoSourceList() {
           disabled={s.phase !== "idle"}
           onRemove={() => s.removeVideo(v.id)}
           onEl={(el) => s.setVideoEl(v.id, el)}
+          onMeta={(dur, w, h) => s.patchVideoMeta(v.id, dur, w, h)}
         />
       ))}
       {s.videos.length === 0 && (

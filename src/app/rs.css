@@ -414,6 +414,14 @@
 .video-scrub input[type=range]{flex:4;min-width:0;accent-color:var(--rs-select);height:3px}
 .video-time{font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);color:var(--rs-text-faint);font-variant-numeric:tabular-nums;white-space:nowrap}
 .rs-vname{font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);color:var(--rs-text-faint);padding:0 var(--rs-s4) var(--rs-s3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* imports progress (Phase S): skeleton tiles while the scrape runs, live dot,
+   thin fetch bar in the account header */
+.rs-hc.skel{cursor:default;animation:rs-skel 1.5s ease-in-out infinite}
+@keyframes rs-skel{0%,100%{opacity:.45}50%{opacity:.9}}
+.rs-livedot{width:6px;height:6px;border-radius:var(--rs-radius-pill);background:var(--rs-ok);animation:rs-skel 1.2s ease-in-out infinite;display:inline-block;flex:none}
+.rs-impbar{width:110px;height:2px;background:var(--rs-track);border-radius:2px;overflow:hidden;flex:none}
+.rs-impbar i{display:block;height:100%;background:var(--rs-solid);transition:width .4s}
+.rs-hc .ck{position:absolute;top:5px;left:5px;width:18px;height:18px;display:grid;place-items:center;background:var(--rs-solid);color:var(--rs-on-solid);border-radius:var(--rs-radius-pill);font-size:11px;line-height:1;z-index:2}
 .rs-cands{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--rs-s2);margin-top:var(--rs-s4)}
 .rs-cands .rs-tile{cursor:pointer}
 .rs-cands .rs-tile.pick{outline:2px solid var(--rs-select);outline-offset:-2px}
