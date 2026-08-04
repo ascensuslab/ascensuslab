@@ -828,11 +828,11 @@
 /* profile picture + platform badge */
 .rs-pfp{position:relative;flex:none;border-radius:var(--rs-radius-pill);background:var(--rs-media-empty);box-shadow:inset 0 0 0 1px var(--rs-line);display:inline-block}
 .rs-pfp img{width:100%;height:100%;border-radius:var(--rs-radius-pill);object-fit:cover;display:block}
-.rs-pfp .pf{position:absolute;display:grid;place-items:center;border-radius:var(--rs-radius-pill);background:var(--rs-surface);color:var(--rs-text-dim);box-shadow:0 0 0 1.5px var(--rs-surface)}
-.rs-pfp.s18{width:18px;height:18px}.rs-pfp.s18 .pf{width:10px;height:10px;right:-3px;bottom:-3px}
-.rs-pfp.s22{width:22px;height:22px}.rs-pfp.s22 .pf{width:12px;height:12px;right:-3px;bottom:-3px}
-.rs-pfp.s28{width:28px;height:28px}.rs-pfp.s28 .pf{width:14px;height:14px;right:-3px;bottom:-3px}
-.rs-pfp.s46{width:46px;height:46px}.rs-pfp.s46 .pf{width:19px;height:19px;right:-3px;bottom:-3px}
+.rs-pfp .pfb{position:absolute;display:grid;place-items:center;border-radius:var(--rs-radius-pill);background:var(--rs-surface);color:var(--rs-text-dim);box-shadow:0 0 0 1.5px var(--rs-surface)}
+.rs-pfp.s18{width:18px;height:18px}.rs-pfp.s18 .pfb{width:10px;height:10px;right:-3px;bottom:-3px}
+.rs-pfp.s22{width:22px;height:22px}.rs-pfp.s22 .pfb{width:12px;height:12px;right:-3px;bottom:-3px}
+.rs-pfp.s28{width:28px;height:28px}.rs-pfp.s28 .pfb{width:14px;height:14px;right:-3px;bottom:-3px}
+.rs-pfp.s46{width:46px;height:46px}.rs-pfp.s46 .pfb{width:19px;height:19px;right:-3px;bottom:-3px}
 .rs-pfp.na{background:var(--rs-surface-sunk);display:grid;place-items:center;color:var(--rs-text-faint)}
 .rs-pfp.stack{box-shadow:inset 0 0 0 1px var(--rs-line),0 0 0 1.5px var(--rs-surface)}
 .rs-faces{display:inline-flex;align-items:center}

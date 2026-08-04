@@ -33,7 +33,9 @@ export default function Pfp({
     <span className={`rs-pfp s${size} ${stack ? "stack" : ""}`} aria-hidden>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt="" loading="lazy" />
-      <span className="pf">
+      {/* "pfb" not "pf" — .rs-popover .pf is the PopoverFooter row and would
+          inflate the badge with its padding when a Pfp renders inside one */}
+      <span className="pfb">
         <PlatformIcon platform={platform} size={GLYPH[size]} />
       </span>
     </span>
