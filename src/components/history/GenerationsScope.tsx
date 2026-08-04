@@ -2,11 +2,10 @@
 
 // History · Generations: 8-across 3:4 day-grouped grid + the Selected rail.
 // Every generation is its own tile (batches get their own scope); Reuse jumps
-// to the studio with exact inputs (?reuse=), Pin shares the pinboard API.
+// to the studio with exact inputs (?reuse=).
 
 import { useRouter } from "next/navigation";
 import { Group } from "@/components/studio/Inspector";
-import { pinResult } from "@/components/bulk/pinResult";
 import { BILLING_MODE, fmtUsd, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
 import { isVideoRow, rowUsd } from "@/lib/useSpend";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -249,25 +248,15 @@ export function GenRail({ row, unit }: { row: GenRow | null; unit: number }) {
         >
           Reuse exact inputs
         </button>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
-          <button
-            type="button"
-            className="rs-btn"
-            disabled={!url}
-            onClick={() => url && pinResult(url, row.id)}
-          >
-            Pin
-          </button>
-          <button
-            type="button"
-            className="rs-btn"
-            disabled={!url}
-            title="download the full-quality original"
-            onClick={() => url && downloadUrl(url)}
-          >
-            Download
-          </button>
-        </div>
+        <button
+          type="button"
+          className="rs-btn rs-btn-block"
+          disabled={!url}
+          title="download the full-quality original"
+          onClick={() => url && downloadUrl(url)}
+        >
+          Download
+        </button>
       </div>
     </>
   );

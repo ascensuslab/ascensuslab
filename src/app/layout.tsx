@@ -50,7 +50,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col">
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         {/* R4 flip: the rail shell owns all chrome — the legacy StudioHeader
-            and floating Pinboard are gone (pins live in the studio PinTray). */}
+            and floating Pinboard are gone. */}
         {children}
       </body>
     </html>

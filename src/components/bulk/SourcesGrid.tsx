@@ -87,7 +87,7 @@ export default function SourcesGrid({
         <div className="rs-bulkgrid-empty">
           <Empty
             title="no sources yet"
-            detail="drop images anywhere here, or import from the pinboard — each source is captioned by Grok, then regenerated with the template's character"
+            detail="drop images anywhere here, or send a selection over from Imports — each source is captioned by Grok, then regenerated with the template's character"
           />
         </div>
       )}

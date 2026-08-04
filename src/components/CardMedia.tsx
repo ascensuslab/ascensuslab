@@ -2,7 +2,7 @@
 
 // The ONE place a result URL becomes a media element — img vs video by
 // extension, lazy images, drag-source payload, optional link-out. Used by the
-// studio grid, history rows, batch rows and the pinboard, so "how outputs
+// studio grid, history rows and batch rows, so "how outputs
 // render" is defined once. Layout/placeholder chrome stays with the callers —
 // those are deliberately different per surface.
 
@@ -10,8 +10,8 @@ import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
 
 export const VIDEO_URL_RE = /\.(mp4|webm)(\?|$)/i;
 
-// Custom drag mime: lets the pinboard know which generation a dragged result
-// came from (URL payload alone can't say), so pins keep a working Reuse.
+// Custom drag mime: carries which generation a dragged result came from
+// (URL payload alone can't say), so drop targets can offer Reuse.
 export const GEN_DRAG_TYPE = "application/x-realstagram-gen";
 
 type Props = {
@@ -20,7 +20,7 @@ type Props = {
   // wrap in a link that opens the asset in a new tab (history/batch surfaces)
   linkOut?: boolean;
   // dragstart carries the URL (text/uri-list + text/plain) — every dropzone
-  // in the app (i2i source, video slots, pinboard) accepts this payload
+  // in the app (i2i source, video slots) accepts this payload
   draggable?: boolean;
   generationId?: string; // rides along on drag via GEN_DRAG_TYPE
   onClick?: () => void;

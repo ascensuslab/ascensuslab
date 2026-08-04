@@ -796,7 +796,7 @@ function SelectedItem({ item }: { item: Item }) {
           Open post
         </button>
       </div>
-      <Hint>drag any tile into Compose, Faceswap, Video or the pinboard</Hint>
+      <Hint>drag any tile into Compose, Faceswap or Video</Hint>
     </Group>
   );
 }

@@ -79,7 +79,6 @@ export default function LedgerDrawer() {
             <tbody>
               {rows.map((j) => {
                 const video = isVideoJob(j);
-                const url = j.images?.[0];
                 const time =
                   j.completedAt && j.startedAt
                     ? `${((j.completedAt - j.startedAt) / 1000).toFixed(1)}s`
@@ -123,9 +122,6 @@ export default function LedgerDrawer() {
                     </td>
                     <td className="r">
                       <span className="rs-rowacts" onClick={(e) => e.stopPropagation()}>
-                        {j.status === "done" && url && (
-                          <span onClick={() => s.pinUrl(url, j.dbId)}>pin</span>
-                        )}
                         {j.status !== "generating" && j.dbId && (
                           <span onClick={() => s.reuseById(j.dbId!)}>reuse</span>
                         )}

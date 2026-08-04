@@ -1,5 +1,4 @@
-// SKY video resolution ladder — the ONE copy (deduped from StudioWorkspace +
-// Pinboard, Phase R2 of the redesign).
+// SKY video resolution ladder — the ONE copy (Phase R2 of the redesign).
 // All dims MUST be /32 — WanSCAILToVideo works in 32px patches; a non-/32
 // width wraps the last patch column to the right edge (the edge-band bug,
 // root-caused 2026-08-02). Ladder chosen by Daniel 2026-08-02. Never add a

@@ -8,7 +8,6 @@ import { useRouter } from "next/navigation";
 import CardMedia from "@/components/CardMedia";
 import StatusPill from "@/components/ui/StatusPill";
 import { Chip } from "@/components/ui/chips";
-import { pinResult } from "@/components/bulk/pinResult";
 import { fmtClock, fmtDur, type SourceGroup } from "@/components/bulk/bulkDerive";
 import { BILLING_MODE } from "@/lib/pricing";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -108,7 +107,7 @@ export default function MonitorRows({
                       alt={`result ${s.item.idx + 1}`}
                       draggable
                       generationId={s.gen!.id}
-                      title="click to preview · drag to the pinboard or any dropzone"
+                      title="click to preview · drag to any dropzone"
                       onClick={() => onOpenPreview?.(s.item.id)}
                     />
                   );
@@ -150,12 +149,6 @@ export default function MonitorRows({
             <span className="rs-macts">
               {firstDone && (
                 <>
-                  <Chip
-                    outline
-                    onClick={() => pinResult(firstDone.gen!.image_urls![0], firstDone.gen!.id)}
-                  >
-                    pin
-                  </Chip>
                   <Chip
                     outline
                     title="load this generation's exact inputs into the studio"

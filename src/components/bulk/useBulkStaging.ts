@@ -3,8 +3,8 @@
 // The Bulk staging store (BulkCtx): sources, template, size, run knobs,
 // per-batch overrides, and the run() flow — legacy BulkWorkspace logic moved
 // verbatim where it was proven (upload loop, video-frame capture, cost gate),
-// extended with url-backed sources (pinboard import / reuse-in-bulk: already
-// on R2, never re-uploaded) and Phase V overrides.
+// extended with url-backed sources (Imports "Use in Bulk" / reuse-in-bulk:
+// already on R2, never re-uploaded) and Phase V overrides.
 //
 // After Run the screen STAYS here (design: staging + running are one grid) —
 // run() just sets activeBatchId; BulkNext mounts useBatchEngine on it and the
@@ -83,15 +83,6 @@ function measureVideo(file: File): Promise<{ url: string; dur: number; w: number
       resolve({ url, dur: v.duration || 0, w: v.videoWidth, h: v.videoHeight });
     v.onerror = () => resolve({ url, dur: 0, w: 0, h: 0 });
     v.src = url;
-  });
-}
-
-function measureUrl(url: string): Promise<{ w: number; h: number }> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
-    img.onerror = () => resolve({ w: 0, h: 0 });
-    img.src = url;
   });
 }
 
@@ -356,46 +347,6 @@ export function useBulkStagingStore() {
     ]);
   }
 
-  async function importFromPinboard() {
-    if (activeBatchId) return;
-    try {
-      const res = await fetch("/api/pinboard", { cache: "no-store" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "pinboard load failed");
-      const pins: { url: string; kind: string }[] = data.pins ?? [];
-      const have = new Set(
-        stagedRef.current.map((s) => (s.kind === "url" ? s.url : "")).filter(Boolean),
-      );
-      const images = pins.filter((p) => p.kind === "image" && !have.has(p.url));
-      const room = MAX_ITEMS - stagedRef.current.length;
-      const takes = images.slice(0, Math.max(0, room));
-      if (takes.length === 0) {
-        toast({ title: "Nothing to import", detail: "no new image pins on the pinboard" });
-        return;
-      }
-      const dims = await Promise.all(takes.map((p) => measureUrl(p.url)));
-      setStaged((prev) => [
-        ...prev,
-        ...takes.map(
-          (p, i): StagedSource => ({
-            id: crypto.randomUUID(),
-            kind: "url",
-            url: p.url,
-            width: dims[i].w,
-            height: dims[i].h,
-          }),
-        ),
-      ]);
-      toast({
-        kind: "ok",
-        title: "Imported from pinboard",
-        detail: `${takes.length} image${takes.length === 1 ? "" : "s"} added — already on R2, nothing re-uploads`,
-      });
-    } catch (e) {
-      toast({ title: "Import failed", detail: e instanceof Error ? e.message : String(e) });
-    }
-  }
-
   function removeStaged(id: string) {
     setStaged((prev) => {
       const gone = prev.find((s) => s.id === id);
@@ -629,7 +580,6 @@ export function useBulkStagingStore() {
     clearAll,
     setVideoEl,
     scrubAll,
-    importFromPinboard,
     // run state
     phase,
     uploadedCount,

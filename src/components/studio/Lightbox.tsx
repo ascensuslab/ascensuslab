@@ -5,7 +5,7 @@
 // CURRENT FILTER's set in gallery order, non-done slots included, so ←/→ never
 // skips and the counter matches the gallery; a filter change while open
 // rebases the position instead of closing. Keyboard-first:
-// ← → prev/next · esc close · space play · P pin · R reuse · D download · ⇧← first.
+// ← → prev/next · esc close · space play · R reuse · D download · ⇧← first.
 
 import { useEffect, useRef } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
@@ -106,10 +106,6 @@ export default function Lightbox() {
             if (videoRef.current.paused) videoRef.current.play();
             else videoRef.current.pause();
           }
-          break;
-        case "p":
-        case "P":
-          if (job?.status === "done" && url) s.pinUrl(url, job.dbId);
           break;
         case "r":
         case "R":
@@ -269,14 +265,11 @@ export default function Lightbox() {
             Reuse exact inputs
           </Button>
           <div className="row">
-            <Button variant="ghost" size="sm" hint="P" disabled={!url || job.status !== "done"} onClick={() => url && s.pinUrl(url, job.dbId)}>
-              Pin
-            </Button>
             <Button variant="ghost" size="sm" hint="D" disabled={!url} onClick={() => url && downloadUrl(url)}>
               Download
             </Button>
           </div>
-          <span className="rs-lb-keys">← → prev/next · esc close · space play · P R D · ⇧← first</span>
+          <span className="rs-lb-keys">← → prev/next · esc close · space play · R D · ⇧← first</span>
         </div>
       </aside>
     </div>

@@ -289,7 +289,7 @@
 .rs-glassacts span{font-size:var(--rs-t-micro);letter-spacing:var(--rs-tracking-tag);text-transform:uppercase;color:#fff;background:var(--rs-chip-glass);backdrop-filter:blur(6px);border-radius:var(--rs-radius-sm);padding:3px 5px;cursor:pointer}
 .rs-glassacts span:hover{background:var(--rs-chip-glass-hover)}
 
-/* ── pinboard ── */
+/* ── thumb strip (ui/Thumb — kept for the /next/sheet design mock) ── */
 .rs-thumb{position:relative;width:var(--rs-thumb-w);height:var(--rs-thumb-h);flex:none;border-radius:var(--rs-radius-sm);overflow:hidden;background:var(--rs-media-empty);box-shadow:0 0 0 1px var(--rs-line)}
 .rs-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .rs-thumb .badge{position:absolute;bottom:0;left:0;right:0;font-family:var(--rs-font-mono);font-size:7px;letter-spacing:var(--rs-tracking-tag);text-transform:uppercase;text-align:center;color:#fff;background:rgba(15,15,17,.72);padding:1px 0}
@@ -374,16 +374,8 @@
 .rs-table thead th:last-child,.rs-table tbody td:last-child{padding-right:var(--rs-s8)}
 .rs-table td.pmt{max-width:250px;overflow:hidden;text-overflow:ellipsis}
 
-.rs-tray{flex:none;height:var(--rs-tray-h);border-top:1px solid var(--rs-line);display:flex;align-items:center;gap:10px;padding:0 var(--rs-s8);background:var(--rs-surface-sunk)}
-.rs-traylabel{width:100px;flex:none;display:flex;flex-direction:column;gap:2px}
-.rs-traylabel h3{font-size:var(--rs-t-cap);font-weight:600;letter-spacing:var(--rs-tracking-head);text-transform:uppercase;color:var(--rs-text-faint);margin:0}
-.rs-traylabel span{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-meta);color:var(--rs-text-dim)}
-.rs-traystrip{flex:1;display:flex;gap:var(--rs-s3);overflow-x:auto;min-width:0;scrollbar-width:thin;align-items:center}
-.rs-trayqueue{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
-.rs-trayqueue .s{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-meta);color:var(--rs-text-faint)}
 .rs-thumb .x{position:absolute;top:1px;right:1px;width:14px;height:14px;display:none;place-items:center;background:rgba(15,15,17,.72);color:#fff;border-radius:var(--rs-radius-sm);font-size:10px;cursor:pointer;line-height:1}
 .rs-thumb:hover .x{display:grid}
-.rs-thumb.pairable.over{box-shadow:0 0 0 2px var(--rs-select)}
 
 .rs-insp-body{flex:1;min-height:0;overflow-y:auto;padding:13px var(--rs-s7);scrollbar-width:thin}
 .rs-group{margin-bottom:15px}

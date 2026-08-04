@@ -1037,7 +1037,7 @@ export function useStudioState() {
     applyReuse(row);
   }
 
-  // ?reuse= param + the pinboard's rs-reuse event + /describe prompt handoff.
+  // ?reuse= param + /describe prompt handoff.
   useEffect(() => {
     const handed = takePromptHandoff();
     if (handed) queueMicrotask(() => setGen({ prompt: handed }));
@@ -1046,35 +1046,9 @@ export function useStudioState() {
       queueMicrotask(() => reuseById(id));
       window.history.replaceState({}, "", window.location.pathname);
     }
-    const onReuse = (e: Event) => {
-      const rid = (e as CustomEvent<string>).detail;
-      if (rid && /^[0-9a-f-]{36}$/i.test(rid)) reuseById(rid);
-    };
-    window.addEventListener("rs-reuse", onReuse);
-    return () => window.removeEventListener("rs-reuse", onReuse);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── pin ──
-  async function pinUrl(url: string, generationId?: string) {
-    try {
-      const res = await fetch("/api/pinboard", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          url,
-          kind: /\.(mp4|webm)(\?|$)/i.test(url) ? "video" : "image",
-          generationId,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "pin failed");
-      window.dispatchEvent(new Event("rs-pins-changed"));
-      toast({ kind: "ok", title: data.existed ? "Already pinned" : "Pinned" });
-    } catch (e) {
-      toast({ title: "Pin failed", detail: e instanceof Error ? e.message : String(e) });
-    }
-  }
 
   const toggleSelected = (id: string) =>
     setSelected((prev) => {
@@ -1154,7 +1128,6 @@ export function useStudioState() {
     queue,
     // reuse + pin
     reuseById,
-    pinUrl,
     // ui
     tab,
     setTab,

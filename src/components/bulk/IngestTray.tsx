@@ -1,12 +1,11 @@
 "use client";
 
-// The ingest row: source-mode toggle, dashed drop target, pinboard import.
+// The ingest row: source-mode toggle + dashed drop target.
 // Hidden once a batch is live — the sources are frozen with it.
 
 import { useRef, useState } from "react";
 import { useBulk, MAX_ITEMS, MAX_VIDEOS } from "@/components/bulk/useBulkStaging";
 import { Seg } from "@/components/ui/fields";
-import Button from "@/components/ui/Button";
 
 export default function IngestTray() {
   const s = useBulk();
@@ -64,11 +63,6 @@ export default function IngestTray() {
           }}
         />
       </span>
-      {!videos && (
-        <Button variant="ghost" size="sm" onClick={s.importFromPinboard}>
-          Import from pinboard
-        </Button>
-      )}
     </div>
   );
 }

@@ -10,7 +10,6 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { pinResult } from "@/components/bulk/pinResult";
 import {
   groupActivityLabel,
   shortId,
@@ -104,9 +103,6 @@ function Open({ groups, openId, onOpen, previewByUrl, batchLabel }: Props) {
           go(-1);
           break;
         case "p":
-        case "P":
-          if (curUrl) pinResult(curUrl, cur?.slot.gen?.id);
-          break;
         case "r":
         case "R":
           if (cur?.slot.gen) router.push(`/?reuse=${cur.slot.gen.id}`);
@@ -144,11 +140,6 @@ function Open({ groups, openId, onOpen, previewByUrl, batchLabel }: Props) {
           {batchLabel ? ` · ${batchLabel}` : ""}
         </span>
         <div className="rs-glassacts">
-          {url && (
-            <span onClick={() => pinResult(url, cur.slot.gen?.id)} title="P">
-              Pin
-            </span>
-          )}
           {cur.slot.gen && (
             <span
               title="load this generation's exact inputs into the studio · R"
@@ -210,7 +201,7 @@ function Open({ groups, openId, onOpen, previewByUrl, batchLabel }: Props) {
         )}
       </div>
       <div className="keys">
-        ← → prev / next · 1–9 jump repeat · P pin · R reuse · D download · esc close
+        ← → prev / next · 1–9 jump repeat · R reuse · D download · esc close
       </div>
       <div className="rs-lb-strip">
         {entries.map((e) => {
