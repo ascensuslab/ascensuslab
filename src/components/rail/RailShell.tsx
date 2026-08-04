@@ -28,11 +28,12 @@ export type RailDest =
   | "history"
   | "costs";
 
+// LB sits between ST and BK (design drop 8): sources come before batches.
 const ITEMS: { dest: RailDest; label: string; title: string; href: string | null }[] = [
   { dest: "studio", label: "ST", title: "Studio", href: "/" },
+  { dest: "imports", label: "LB", title: "Library — imported social media", href: "/imports" },
   { dest: "bulk", label: "BK", title: "Bulk", href: "/bulk" },
   { dest: "batch", label: "BT", title: "Batch monitor — open a batch from Bulk", href: null },
-  { dest: "imports", label: "IM", title: "Imports — social media library", href: "/imports" },
   { dest: "describe", label: "DS", title: "Describe", href: "/describe" },
   { dest: "history", label: "HS", title: "History", href: "/history" },
 ];

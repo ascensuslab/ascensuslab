@@ -1,5 +1,6 @@
-// Mono platform glyphs (currentColor, neutral-only design system) — used in
-// the imports account chip, popover rows, section headers and the add box.
+// Mono platform glyphs — the designer's exact geometry from design drop 8
+// (16px viewBox sprite symbols #g-ig/#g-tt/#g-x, currentColor, no brand fill).
+// Used in the pfp badge, account chip, popover rows, section headers, add box.
 
 import type { Platform } from "@/lib/import-adapters";
 
@@ -13,37 +14,33 @@ export default function PlatformIcon({
   const common = {
     width: size,
     height: size,
-    viewBox: "0 0 24 24",
+    viewBox: "0 0 16 16",
     fill: "none",
     stroke: "currentColor",
-    strokeWidth: 2,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
     style: { display: "block", flex: "none" },
     "aria-hidden": true,
   };
   if (platform === "instagram") {
     return (
-      <svg {...common}>
-        <rect x="3" y="3" width="18" height="18" rx="5" />
-        <circle cx="12" cy="12" r="4.2" />
-        <circle cx="17.2" cy="6.8" r="0.6" fill="currentColor" stroke="none" />
+      <svg {...common} strokeWidth={1.3}>
+        <rect x="2.4" y="2.4" width="11.2" height="11.2" rx="3.4" />
+        <circle cx="8" cy="8" r="2.9" />
+        <circle cx="11.5" cy="4.6" r="0.6" fill="currentColor" stroke="none" />
       </svg>
     );
   }
   if (platform === "tiktok") {
     return (
-      <svg {...common}>
-        <path d="M14.5 3v10.5a4 4 0 1 1-4-4" />
-        <path d="M14.5 5.5c.8 2.2 2.6 3.6 5 3.8" />
+      <svg {...common} strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9.5 2.4v6.9a2.55 2.55 0 1 1-2.2-2.52" />
+        <path d="M9.5 2.4c.35 1.63 1.6 2.73 3.3 2.87" />
       </svg>
     );
   }
   // x
   return (
-    <svg {...common}>
-      <path d="M4 4l16 16" />
-      <path d="M20 4L4 20" />
+    <svg {...common} strokeWidth={1.4} strokeLinecap="round">
+      <path d="M3.6 3.6l8.8 8.8M12.4 3.6l-8.8 8.8" />
     </svg>
   );
 }

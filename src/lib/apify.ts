@@ -60,6 +60,13 @@ export async function startRun(
   return body.data as ApifyRun;
 }
 
+/** Abort a running actor run (the account panel's "Cancel import"). */
+export async function abortRun(runId: string): Promise<void> {
+  const res = await fetch(`${BASE}/actor-runs/${runId}/abort?token=${token()}`, { method: "POST" });
+  // 409 = already terminal — cancelling a finished run is fine.
+  if (!res.ok && res.status !== 409) throw new Error(`apify abort ${res.status}`);
+}
+
 export async function getRun(runId: string): Promise<ApifyRun> {
   const res = await fetch(`${BASE}/actor-runs/${runId}?token=${token()}`);
   const body = await res.json().catch(() => ({}));

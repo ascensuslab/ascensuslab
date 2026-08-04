@@ -80,10 +80,13 @@ export default function Inspector() {
 export function Group({
   title,
   tag,
+  tagBad,
   children,
 }: {
   title: string;
   tag?: string;
+  /** red state tag (e.g. a blocked "mixed" selection) instead of the ok green */
+  tagBad?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -91,7 +94,7 @@ export function Group({
       <div className="rs-grouphead">
         <h4>{title}</h4>
         <span className="rule" />
-        {tag && <span className="rs-tag">{tag}</span>}
+        {tag && <span className={`rs-tag ${tagBad ? "bad" : ""}`}>{tag}</span>}
       </div>
       {children}
     </div>

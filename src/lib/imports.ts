@@ -50,9 +50,17 @@ export async function ingestApifyRun(
   const run = await getRun(job.apify_run_id);
   if (run.status === "RUNNING" || run.status === "READY") return { error: "still running" };
   if (run.status !== "SUCCEEDED") {
+    // ABORTED = the user cancelled (via /api/imports/cancel or the Apify
+    // console) — not a failure. Whoever writes first wins the race; both
+    // paths agree on "cancelled".
+    const cancelled = run.status === "ABORTED";
     await admin
       .from("import_jobs")
-      .update({ status: "failed", error: `apify run ${run.status}`, finished_at: new Date().toISOString() })
+      .update({
+        status: cancelled ? "cancelled" : "failed",
+        error: cancelled ? null : `apify run ${run.status}`,
+        finished_at: new Date().toISOString(),
+      })
       .eq("id", jobId)
       .in("status", ["running", "fetching"]);
     return { error: `run ${run.status}` };
@@ -67,7 +75,21 @@ export async function ingestApifyRun(
 
   const datasetId = job.apify_dataset_id ?? run.defaultDatasetId;
   const raw = await getDatasetItems(datasetId);
-  const posts = ADAPTERS[account.platform].parseItems(raw);
+  const adapter = ADAPTERS[account.platform];
+  const posts = adapter.parseItems(raw);
+
+  // Account avatar (design drop 8: accounts are identified by profile
+  // picture). The scrape CDN URL expires, so copy it to R2 now. Entirely
+  // non-fatal — pre-phase-s3 DBs have no avatar_url column and the UI has a
+  // glyph fallback.
+  try {
+    const avatarSrc = adapter.avatarOf(raw, account.handle);
+    if (avatarSrc) {
+      const key = `imports/${job.user_id}/${account.platform}/${account.handle}/avatar.jpg`;
+      const { url } = await streamUrlToR2(avatarSrc, key);
+      await admin.from("import_accounts").update({ avatar_url: url }).eq("id", account.id);
+    }
+  } catch {}
 
   const rows = posts.flatMap((post) =>
     post.media.map((m, idx) => ({

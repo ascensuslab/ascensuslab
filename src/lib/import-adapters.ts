@@ -29,6 +29,8 @@ export type Adapter = {
   actorId: string;
   buildInput(handle: string, limit: number): Record<string, unknown>;
   parseItems(raw: Record<string, unknown>[]): MediaPost[];
+  /** Profile picture URL from the dataset (transient CDN — ingest copies it to R2). */
+  avatarOf(raw: Record<string, unknown>[], handle: string): string | undefined;
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -99,6 +101,16 @@ const instagram: Adapter = {
     }
     return posts;
   },
+  avatarOf: (raw, handle) => {
+    for (const item of raw as any[]) {
+      const u = item?.user;
+      if (!u) continue;
+      if (s(u?.username) && u.username.toLowerCase() !== handle) continue;
+      const url = s(u?.hd_profile_pic_url_info?.url) ?? s(u?.profile_pic_url);
+      if (url) return url;
+    }
+    return undefined;
+  },
 };
 
 // ── TikTok · clockworks/tiktok-scraper ──
@@ -148,6 +160,16 @@ const tiktok: Adapter = {
       });
     }
     return posts;
+  },
+  avatarOf: (raw, handle) => {
+    for (const item of raw as any[]) {
+      const a = item?.authorMeta;
+      if (!a) continue;
+      if (s(a?.name) && a.name.toLowerCase() !== handle) continue;
+      const url = s(a?.avatar) ?? s(a?.originalAvatarUrl);
+      if (url) return url;
+    }
+    return undefined;
   },
 };
 
@@ -203,6 +225,19 @@ const x: Adapter = {
       });
     }
     return posts;
+  },
+  // Best-effort — unverified until the actor leaves demo mode (paid plan).
+  avatarOf: (raw, handle) => {
+    for (const item of raw as any[]) {
+      const a = item?.author ?? item?.user;
+      if (!a) continue;
+      const nm = s(a?.userName) ?? s(a?.username) ?? s(a?.screen_name);
+      if (nm && nm.toLowerCase() !== handle) continue;
+      const url =
+        s(a?.profilePicture) ?? s(a?.profile_image_url_https) ?? s(a?.profile_image_url) ?? s(a?.avatar);
+      if (url) return url;
+    }
+    return undefined;
   },
 };
 /* eslint-enable @typescript-eslint/no-explicit-any */

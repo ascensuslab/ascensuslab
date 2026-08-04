@@ -206,6 +206,7 @@
 .rs-chip-template{display:inline-flex;align-items:center;gap:7px;background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:4px 8px;font-size:var(--rs-t-chip);cursor:pointer}
 .rs-chip-template .trg{font-family:var(--rs-font-mono);font-size:var(--rs-t-meta);color:var(--rs-text-dim)}
 .rs-tag{font-size:var(--rs-t-tag);letter-spacing:.1em;text-transform:uppercase;color:var(--rs-ok);background:var(--rs-ok-bg);border-radius:var(--rs-radius-sm);padding:2px 5px}
+.rs-tag.bad{color:var(--rs-err);background:var(--rs-err-bg)}
 .rs-lora-chip{font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);color:var(--rs-text-dim);background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);padding:1px 5px}
 
 /* ── fields ── */
@@ -818,6 +819,133 @@
 .rs-pk .pr b{font-size:19px;font-weight:600}
 .rs-pk .pr span{font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint)}
 .rs-pk button{margin-top:12px}
+
+/* ═══ Library /imports (design drop 8, ADDENDUM-08 + screens/imports.css) ═══
+   The account's identity is its profile picture (.rs-pfp, 4 sizes); utility
+   buttons left the chrome (selection enters from tiles → .rs-lib-selbar;
+   check-new/account live on header hover + the inspector panel). Tokens only. */
+
+/* profile picture + platform badge */
+.rs-pfp{position:relative;flex:none;border-radius:var(--rs-radius-pill);background:var(--rs-media-empty);box-shadow:inset 0 0 0 1px var(--rs-line);display:inline-block}
+.rs-pfp img{width:100%;height:100%;border-radius:var(--rs-radius-pill);object-fit:cover;display:block}
+.rs-pfp .pf{position:absolute;display:grid;place-items:center;border-radius:var(--rs-radius-pill);background:var(--rs-surface);color:var(--rs-text-dim);box-shadow:0 0 0 1.5px var(--rs-surface)}
+.rs-pfp.s18{width:18px;height:18px}.rs-pfp.s18 .pf{width:10px;height:10px;right:-3px;bottom:-3px}
+.rs-pfp.s22{width:22px;height:22px}.rs-pfp.s22 .pf{width:12px;height:12px;right:-3px;bottom:-3px}
+.rs-pfp.s28{width:28px;height:28px}.rs-pfp.s28 .pf{width:14px;height:14px;right:-3px;bottom:-3px}
+.rs-pfp.s46{width:46px;height:46px}.rs-pfp.s46 .pf{width:19px;height:19px;right:-3px;bottom:-3px}
+.rs-pfp.na{background:var(--rs-surface-sunk);display:grid;place-items:center;color:var(--rs-text-faint)}
+.rs-pfp.stack{box-shadow:inset 0 0 0 1px var(--rs-line),0 0 0 1.5px var(--rs-surface)}
+.rs-faces{display:inline-flex;align-items:center}
+.rs-faces .rs-pfp+.rs-pfp{margin-left:-7px}
+
+/* topbar account chip (mirrors rs-chip-template, tighter left pad for the pfp) */
+.rs-achip{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:3px 8px 3px 5px;font-size:12px;cursor:pointer;color:var(--rs-text);font-family:inherit}
+.rs-achip:hover{border-color:var(--rs-text-faint)}
+.rs-achip .cnt{font-family:var(--rs-font-mono);font-size:10.5px;color:var(--rs-text-dim)}
+.rs-achip .cv{color:var(--rs-text-faint);font-size:10px}
+/* switcher popover extras: hover check-new + add-account footer row */
+.rs-popover .pi .re{font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-dim);opacity:0;padding:1px 5px;border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);cursor:pointer;background:none}
+.rs-popover .pi:hover .re{opacity:1}
+.rs-popover .pi .re:hover{border-color:var(--rs-text-faint);color:var(--rs-text)}
+.rs-popover .pi.on .mk{width:4px;height:4px;border-radius:var(--rs-radius-pill);background:var(--rs-select)}
+.rs-pop-add{display:flex;align-items:center;gap:7px;padding:9px 12px;border-top:1px solid var(--rs-line-soft);font-size:11.5px;color:var(--rs-text-dim);cursor:pointer}
+.rs-pop-add:hover{color:var(--rs-text)}
+
+/* 36px header line (replaces the scope bar — filters + tip, stats to topbar) */
+.rs-libhd{flex:none;display:flex;align-items:center;gap:9px;padding:0 var(--rs-s8);height:36px}
+.rs-libhd h2{font-size:10px;font-weight:600;letter-spacing:var(--rs-tracking-cap);text-transform:uppercase;color:var(--rs-text-faint);margin:0}
+.rs-libhd .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10.5px;color:var(--rs-text-faint);white-space:nowrap}
+.rs-libhd .f{margin-left:auto;display:flex;gap:3px;align-items:center}
+.rs-libhd .sep{width:1px;height:16px;background:var(--rs-line);margin:0 5px}
+.rs-tip{font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-faint);white-space:nowrap}
+
+/* scroll body: per-account sections with sticky headers */
+.rs-lib{flex:1;min-height:0;overflow:auto;padding:0 var(--rs-s8) 18px}
+.rs-lib .sec{margin-bottom:16px}
+.rs-ash{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:9px;height:34px;background:var(--rs-surface);border-bottom:1px solid var(--rs-line-soft);margin-bottom:7px;cursor:pointer}
+.rs-ash .h{font-size:12.5px;font-weight:500;white-space:nowrap}
+.rs-ash .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10px;color:var(--rs-text-faint);white-space:nowrap}
+.rs-ash .sp{flex:1}
+.rs-ash .ck{font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint);white-space:nowrap}
+.rs-ash .a{display:flex;gap:3px;align-items:center;opacity:0}
+.rs-ash:hover .a,.rs-ash:focus-within .a{opacity:1}
+.rs-ash:hover .ck{color:var(--rs-text-dim)}
+.rs-ash.foc .h{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--rs-line)}
+.rs-ash .err,.rs-ash .run{display:inline-flex;align-items:center;gap:5px;font-family:var(--rs-font-mono);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.rs-ash .err{color:var(--rs-err)}
+.rs-ash .run{color:var(--rs-ok)}
+.rs-ash .err i,.rs-ash .run i{width:5px;height:5px;border-radius:var(--rs-radius-pill);background:currentColor}
+.rs-ash .run i{animation:rs-blink 1.6s ease-in-out infinite}
+@keyframes rs-blink{0%,100%{opacity:1}50%{opacity:.25}}
+/* the sentence under a header: progress bar, reassurance, error + retry */
+.rs-lnote{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--rs-text-faint);padding:2px 0 8px}
+.rs-lnote .bar{width:120px;height:2px;background:var(--rs-track);overflow:hidden;border-radius:2px;flex:none}
+.rs-lnote .bar i{display:block;height:100%;background:var(--rs-select);transition:width .4s}
+.rs-lnote.bad{color:var(--rs-err)}
+.rs-lnote .chip-err{color:var(--rs-err);border-color:var(--rs-err-line)}
+
+/* tile states on top of rs-hc (scoped to the Library so History keeps its look) */
+.rs-lib .rs-hgrid{padding:0 0 10px}
+.rs-lib .rs-hc{border-radius:var(--rs-radius-sm)}
+.rs-lib .rs-hc .vd{position:absolute;left:4px;bottom:4px;font-family:var(--rs-font-mono);font-size:8.5px;color:#fff;background:rgba(8,8,10,.55);backdrop-filter:blur(4px);border-radius:2px;padding:1px 4px}
+.rs-lib .rs-hc .pick{position:absolute;left:5px;top:5px;width:15px;height:15px;border-radius:3px;background:var(--rs-chip-glass);backdrop-filter:blur(6px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.75);opacity:0;display:grid;place-items:center;color:#fff;z-index:2}
+.rs-lib .rs-hc:hover .pick{opacity:1}
+.rs-lib .rs-hc.on{outline:none;box-shadow:0 0 0 2px var(--rs-select)}
+.rs-lib .rs-hc.on img,.rs-lib .rs-hc.on video{opacity:.82}
+.rs-lib .rs-hc.on .pick{opacity:1;background:var(--rs-solid);box-shadow:inset 0 0 0 1px var(--rs-solid);color:var(--rs-on-solid)}
+.rs-lib .rs-hc.cur{outline:none;box-shadow:0 0 0 2px var(--rs-select)}
+.rs-lib .rs-hc .failov{position:absolute;inset:0;background:var(--rs-err-bg);opacity:.95;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;padding:0 6px}
+.rs-lib .rs-hc .failov em{font-style:normal;font-family:var(--rs-font-mono);font-size:9px;color:var(--rs-err)}
+.rs-lib .rs-hc .failov span{font-size:9px;color:var(--rs-text-dim)}
+
+/* select-mode action bar — contextual, at the foot of the main column */
+.rs-lib-selbar{flex:none;min-height:46px;border-top:1px solid var(--rs-line);background:var(--rs-surface-sunk);display:flex;align-items:center;gap:10px;padding:0 var(--rs-s8)}
+.rs-lib-selbar .c{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:11px;color:var(--rs-text)}
+.rs-lib-selbar .k{font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-faint)}
+.rs-lib-selbar .sp{flex:1}
+
+/* empty page */
+.rs-lib-empty{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 40px 40px}
+.rs-lib-empty h1{margin:0 0 9px;font-size:19px;font-weight:600;letter-spacing:-.01em}
+.rs-lib-empty p{margin:0;max-width:392px;text-align:center;font-size:12.5px;line-height:1.55;color:var(--rs-text-dim);text-wrap:pretty}
+.rs-lib-empty .plats{display:flex;gap:6px;margin:20px 0 0}
+.rs-lib-empty .plats span{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:6px 10px;font-size:11.5px;color:var(--rs-text-dim)}
+.rs-lib-empty .plats svg{color:var(--rs-text-faint)}
+.rs-lib-empty .point{display:flex;align-items:center;gap:7px;margin-top:24px;font-family:var(--rs-font-mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--rs-text-faint)}
+.rs-lib-empty .point i{display:block;width:26px;height:1px;background:var(--rs-line)}
+
+/* inspector: add-account url detection + consent */
+.rs-url{position:relative}
+.rs-url input{padding-right:96px;font-family:var(--rs-font-mono);font-size:11.5px}
+.rs-url .det{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;gap:5px;background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);padding:2px 6px;font-size:10px;color:var(--rs-text-dim);pointer-events:none}
+.rs-consent{display:flex;gap:8px;align-items:flex-start;margin-top:9px;font-size:10.5px;line-height:1.5;color:var(--rs-text-faint);cursor:pointer}
+.rs-consent i{flex:none;width:12px;height:12px;border-radius:2px;border:1px solid var(--rs-line);margin-top:1px;display:grid;place-items:center;font-size:9px;font-style:normal;color:var(--rs-text)}
+.rs-consent.on i{background:var(--rs-solid);border-color:var(--rs-solid);color:var(--rs-on-solid)}
+
+/* inspector: account panel */
+.rs-aprof{display:flex;align-items:center;gap:11px;margin-bottom:12px}
+.rs-aprof .m{min-width:0}
+.rs-aprof .h{display:block;font-size:14px;font-weight:600;letter-spacing:-.01em}
+.rs-aprof .p{display:flex;align-items:center;gap:6px;margin-top:3px;font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint)}
+.rs-aprof .p a{font-size:10px;color:var(--rs-text-dim)}
+.rs-astats{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden}
+.rs-astats div{padding:7px 9px;border-right:1px solid var(--rs-line-soft)}
+.rs-astats div:last-child{border-right:none}
+.rs-astats .k{font-size:9px;letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint);margin-bottom:3px}
+.rs-astats .v{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:12px;color:var(--rs-text)}
+.rs-rowact{padding:0 0 8px}
+.rs-rowact .t2{display:block;font-size:12px;color:var(--rs-text)}
+.rs-rowact .s{display:block;font-size:10.5px;color:var(--rs-text-faint);margin-top:2px;line-height:1.45;text-wrap:pretty}
+.rs-conf{border:1px solid var(--rs-err-line);background:var(--rs-err-bg);border-radius:var(--rs-radius);padding:10px}
+.rs-conf h5{margin:0 0 5px;font-size:12px;font-weight:600;color:var(--rs-err)}
+.rs-conf p{margin:0;font-size:10.5px;line-height:1.5;color:var(--rs-text-dim);text-wrap:pretty}
+.rs-conf .r{display:flex;gap:6px;margin-top:9px}
+.rs-conf .r .rs-btn{flex:1}
+
+/* inspector: selection thumb strip (select mode) */
+.rs-selstrip{display:flex;gap:4px;flex-wrap:wrap}
+.rs-selstrip img,.rs-selstrip .more{width:40px;height:53px;object-fit:cover;border-radius:2px;display:block}
+.rs-selstrip .more{display:grid;place-items:center;background:var(--rs-surface-sunk);box-shadow:inset 0 0 0 1px var(--rs-line);font-family:var(--rs-font-mono);font-size:9px;color:var(--rs-text-dim)}
 
 /* ═══ 1280×800 floor (foundations/viewport-1280.html) ═══
    rail 54→46 (items 30×26) · inspector 380→340 (param label 78→70) ·

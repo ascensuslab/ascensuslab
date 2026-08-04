@@ -1,9 +1,13 @@
 "use client";
 
-// Imports — the per-account social media Library (Phase S). Paste a profile
-// URL → Apify scrapes it → media streams to R2 → tiles land here live and
-// are draggable into every generation surface (standard text/uri-list
-// payload). Re-running an account = incremental sync (server dedupes).
+// The Library (/imports) — design drop 8 (ADDENDUM-08). Paste a profile URL →
+// Apify scrapes it → media streams to R2 → per-account sections of tiles,
+// draggable into every generation surface (text/uri-list payload).
+//
+// Drop 8 moves the verbs out of the chrome: selection enters from a tile's
+// hover check (or ⌘A / shift-click), actions live in a contextual bottom bar;
+// per-account check-new/account live on header hover and in the inspector
+// account panel; accounts are identified by profile picture (Pfp).
 //
 // Live updates: Realtime on import_items/import_jobs + a 6 s fallback loop
 // that calls /api/imports/reconcile (THE dev path — no Apify webhook without
@@ -28,12 +32,14 @@ import { classifyUrl, type Platform } from "@/lib/import-adapters";
 import { sendBulkSeed } from "@/lib/bulk-handoff";
 import { Popover, PopoverHeader, PopoverItem } from "@/components/ui/Popover";
 import PlatformIcon from "@/components/imports/PlatformIcon";
+import Pfp from "@/components/imports/Pfp";
 
 type Account = {
   id: string;
   platform: Platform;
   handle: string;
   profile_url: string;
+  avatar_url?: string | null; // null pre-phase-s3 — Pfp falls back to the glyph
   last_synced_at: string | null;
   created_at: string;
 };
@@ -63,16 +69,32 @@ type Item = {
   bytes: number | null;
   width: number | null;
   height: number | null;
+  created_at?: string;
 };
 
-const PLATFORM_TAG: Record<Platform, string> = { instagram: "IG", tiktok: "TT", x: "X" };
+const PLATFORM_NAME: Record<Platform, string> = { instagram: "Instagram", tiktok: "TikTok", x: "X" };
 const LIMITS = [10, 30, 50, 100, 200];
+const CONSENT_KEY = "rs.imports.consent";
 
 type TypeFilter = "all" | "images" | "video";
 
 function fmtElapsed(fromIso: string, now: number): string {
   const s = Math.max(0, Math.floor((now - new Date(fromIso).getTime()) / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function fmtAgo(iso: string | null): string {
+  if (!iso) return "never checked";
+  const s = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 90) return "checked just now";
+  if (s < 3600) return `checked ${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `checked ${Math.floor(s / 3600)}h ago`;
+  if (s < 86400 * 7) return `checked ${Math.floor(s / 86400)}d ago`;
+  return `checked ${new Date(iso).toLocaleDateString()}`;
+}
+
+function fmtGB(bytes: number): string {
+  return `${(bytes / 1e9).toFixed(bytes >= 1e9 ? 1 : 2)} GB`;
 }
 
 export default function ImportsNext() {
@@ -80,27 +102,50 @@ export default function ImportsNext() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [items, setItems] = useState<Item[]>([]);
-  const [filter, setFilter] = useState<string | null>(null); // account id
+  const [filter, setFilter] = useState<string | null>(null); // focused account id
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [now, setNow] = useState(() => Date.now());
-  const [sel, setSel] = useState<Item | null>(null);
+  const [cur, setCur] = useState<Item | null>(null); // the inspector's item
   const [url, setUrl] = useState("");
   const [limit, setLimit] = useState(30);
   const [busy, setBusy] = useState(false);
   const [migrationPending, setMigrationPending] = useState(false);
-  const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [zipBusy, setZipBusy] = useState(false);
   const [acctOpen, setAcctOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const urlRef = useRef<HTMLInputElement>(null);
+  const lastPickRef = useRef<string | null>(null);
+
+  // select mode is not a button — it exists while anything is selected
+  const selectMode = selected.size > 0;
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        if (localStorage.getItem(CONSENT_KEY) === "1") setConsent(true);
+      } catch {}
+    });
+  }, []);
+  const toggleConsent = () => {
+    setConsent((c) => {
+      const next = !c;
+      try {
+        localStorage.setItem(CONSENT_KEY, next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  };
 
   const load = useCallback(async () => {
     const db = createClient();
     const [a, j, i] = await Promise.all([
       db.from("import_accounts").select("*").order("created_at", { ascending: true }),
       db.from("import_jobs").select("id, account_id, status, requested, found, error, created_at").order("created_at", { ascending: false }).limit(50),
-      db.from("import_items").select("id, account_id, platform, post_id, media_idx, media_type, post_url, caption, posted_at, r2_url, poster_url, status, error, bytes, width, height").order("posted_at", { ascending: false, nullsFirst: false }).limit(1000),
+      db.from("import_items").select("id, account_id, platform, post_id, media_idx, media_type, post_url, caption, posted_at, r2_url, poster_url, status, error, bytes, width, height, created_at").order("posted_at", { ascending: false, nullsFirst: false }).limit(1000),
     ]);
     if (a.error?.message.includes("does not exist") || a.error?.code === "PGRST205") {
       setMigrationPending(true);
@@ -144,7 +189,6 @@ export default function ImportsNext() {
   useEffect(() => {
     liveRef.current = live;
   }, [live]);
-  // Elapsed-timer tick, only while something is live.
   useEffect(() => {
     if (!live) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -183,6 +227,10 @@ export default function ImportsNext() {
 
   const parsed = classifyUrl(url);
   const jobOf = (accountId: string) => jobs.find((j) => j.account_id === accountId);
+  const liveJobOf = (accountId: string) => {
+    const j = jobOf(accountId);
+    return j && (j.status === "running" || j.status === "fetching") ? j : undefined;
+  };
   const visibleAccounts = (accounts ?? []).filter((a) => !filter || a.id === filter);
   const matchesType = (i: Item) =>
     typeFilter === "all" ||
@@ -192,22 +240,73 @@ export default function ImportsNext() {
   const visibleItems = items.filter(
     (i) => (!filter || i.account_id === filter) && matchesType(i),
   );
+  // flat visible order — the shift-click range walks this
+  const flatVisible = visibleAccounts.flatMap((a) => itemsOf(a.id));
 
-  // ── selection (Select → Download zip / Use in Bulk) ──
+  const activeAccount = (accounts ?? []).find((a) => a.id === filter) ?? null;
+  const doneItems = items.filter((i) => i.status === "done");
+  const totalBytes = items.reduce((s, i) => s + (i.bytes ?? 0), 0);
+  const runningCount = (accounts ?? []).filter((a) => liveJobOf(a.id)).length;
+
+  // ── selection ──
   const selItems = items.filter((i) => selected.has(i.id) && i.r2_url);
-  const selKinds = new Set(selItems.map((i) => i.media_type));
-  const canBulk = selItems.length > 0 && selKinds.size === 1;
-  const toggleSelected = (id: string) =>
+  const selImages = selItems.filter((i) => i.media_type === "image");
+  const selVideos = selItems.filter((i) => i.media_type === "video");
+  const mixed = selImages.length > 0 && selVideos.length > 0;
+  const canBulk = selItems.length > 0 && !mixed;
+
+  const pick = (item: Item, shift: boolean) => {
+    if (!item.r2_url) return;
+    // range/ref work stays OUTSIDE the updater — strict mode replays updaters,
+    // and a ref mutated inside one turns the replay into a different range.
+    const last = lastPickRef.current;
+    lastPickRef.current = item.id;
+    if (shift && last) {
+      const a = flatVisible.findIndex((i) => i.id === last);
+      const b = flatVisible.findIndex((i) => i.id === item.id);
+      if (a !== -1 && b !== -1) {
+        const range = flatVisible
+          .slice(Math.min(a, b), Math.max(a, b) + 1)
+          .filter((i) => i.r2_url)
+          .map((i) => i.id);
+        setSelected((prev) => {
+          const next = new Set(prev);
+          for (const id of range) next.add(id);
+          return next;
+        });
+        return;
+      }
+    }
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(item.id)) next.delete(item.id);
+      else next.add(item.id);
       return next;
     });
-  const exitSelect = () => {
-    setSelectMode(false);
-    setSelected(new Set());
   };
+  const exitSelect = useCallback(() => {
+    setSelected(new Set());
+    lastPickRef.current = null;
+  }, []);
+
+  // ⌘A selects everything visible; esc leaves select mode / drops the item.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
+        const ids = flatVisible.filter((i) => i.r2_url).map((i) => i.id);
+        if (!ids.length) return;
+        e.preventDefault();
+        setSelected(new Set(ids));
+      } else if (e.key === "Escape") {
+        if (selected.size) exitSelect();
+        else setCur(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   async function downloadSelected() {
     if (!selItems.length || zipBusy) return;
@@ -249,35 +348,6 @@ export default function ImportsNext() {
     }
   }
 
-  const activeAccount = (accounts ?? []).find((a) => a.id === filter) ?? null;
-
-  async function deleteAccount() {
-    if (!activeAccount || deleting) return;
-    setDeleting(true);
-    try {
-      const res = await fetch("/api/imports/account", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accountId: activeAccount.id }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "remove failed");
-      toast({
-        kind: "ok",
-        title: `Removed @${data.handle}`,
-        detail: `${data.files} file${data.files === 1 ? "" : "s"} freed from storage`,
-      });
-      setFilter(null);
-      setConfirmDelete(false);
-      setSel(null);
-      load();
-    } catch (e) {
-      toast({ title: "Remove failed", detail: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setDeleting(false);
-    }
-  }
-
   function useInBulk() {
     if (!canBulk) return;
     if (selItems[0].media_type === "image") {
@@ -300,43 +370,120 @@ export default function ImportsNext() {
     router.push("/bulk");
   }
 
+  async function deleteAccount() {
+    if (!activeAccount || deleting) return;
+    setDeleting(true);
+    try {
+      const res = await fetch("/api/imports/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId: activeAccount.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "remove failed");
+      toast({
+        kind: "ok",
+        title: `Removed @${data.handle}`,
+        detail: `${data.files} file${data.files === 1 ? "" : "s"} freed from storage`,
+      });
+      setFilter(null);
+      setConfirmDelete(false);
+      setCur(null);
+      load();
+    } catch (e) {
+      toast({ title: "Remove failed", detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function cancelImport(jobId: string) {
+    if (cancelling) return;
+    setCancelling(true);
+    try {
+      const res = await fetch("/api/imports/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "cancel failed");
+      toast({ kind: "ok", title: "Import cancelled", detail: "everything already stored stays" });
+      load();
+    } catch (e) {
+      toast({ title: "Cancel failed", detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  const focusAdd = () => {
+    setAcctOpen(false);
+    urlRef.current?.focus();
+  };
+
+  const accountItemCount = (id: string) =>
+    items.filter((i) => i.account_id === id && i.status === "done").length;
+  const accountBytes = (id: string) =>
+    items.filter((i) => i.account_id === id).reduce((s, i) => s + (i.bytes ?? 0), 0);
+
+  const faces = (accounts ?? []).slice(0, 3);
+  const hasAccounts = (accounts ?? []).length > 0;
+
   return (
     <div className="rs-app">
       <RailShell active="imports" />
       <main className="rs-main">
         <div className="rs-topbar">
           <span className="rs-crumb">
-            Imports {activeAccount && <b>/ @{activeAccount.handle}</b>}
+            Library {activeAccount && <b>/ @{activeAccount.handle}</b>}
+            {!activeAccount && hasAccounts && <b>/ All accounts</b>}
           </span>
-          <span style={{ position: "relative" }}>
+          <span style={{ position: "relative", display: "inline-flex" }}>
             <button
               type="button"
-              className="rs-chip-template"
-              onClick={() => setAcctOpen((o) => !o)}
+              className="rs-achip"
+              style={hasAccounts ? undefined : { color: "var(--rs-text-faint)" }}
+              onClick={() => hasAccounts && setAcctOpen((o) => !o)}
             >
               {activeAccount ? (
                 <>
-                  <PlatformIcon platform={activeAccount.platform} />@{activeAccount.handle}
+                  <Pfp platform={activeAccount.platform} src={activeAccount.avatar_url} size={18} />
+                  <span>@{activeAccount.handle}</span>
+                  <span className="cnt">{accountItemCount(activeAccount.id)}</span>
+                </>
+              ) : hasAccounts ? (
+                <>
+                  <span className="rs-faces">
+                    {faces.map((a) => (
+                      <Pfp key={a.id} platform={a.platform} src={a.avatar_url} size={18} stack />
+                    ))}
+                  </span>
+                  <span>All accounts</span>
+                  <span className="cnt">{doneItems.length}</span>
                 </>
               ) : (
-                `All accounts · ${(accounts ?? []).length}`
+                <span>No accounts yet</span>
               )}
-              <span style={{ color: "var(--rs-text-faint)" }}>▾</span>
+              {hasAccounts && <span className="cv">▾</span>}
             </button>
-            <Popover open={acctOpen} onClose={() => setAcctOpen(false)} style={{ width: 300 }}>
+            <Popover open={acctOpen} onClose={() => setAcctOpen(false)} style={{ width: 296 }}>
               <PopoverHeader>
-                <span className="rs-sectionhead">Accounts</span>
-                <span
-                  className="rs-mono"
-                  style={{ marginLeft: "auto", fontSize: "var(--rs-t-tag)", color: "var(--rs-text-faint)" }}
-                >
-                  {(accounts ?? []).length}
-                </span>
+                <span className="rs-sectionhead">Scope</span>
               </PopoverHeader>
               <PopoverItem
                 on={filter === null}
-                name="All accounts"
-                meta={`${items.filter((i) => i.status === "done").length} items`}
+                name={
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 9 }}>
+                    <span className="rs-faces">
+                      {faces.map((a) => (
+                        <Pfp key={a.id} platform={a.platform} src={a.avatar_url} size={18} stack />
+                      ))}
+                    </span>
+                    All accounts
+                  </span>
+                }
+                meta={String(doneItems.length)}
                 onClick={() => {
                   setFilter(null);
                   setConfirmDelete(false);
@@ -348,361 +495,699 @@ export default function ImportsNext() {
                   key={a.id}
                   on={filter === a.id}
                   name={
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
-                      <PlatformIcon platform={a.platform} />@{a.handle}
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 9 }}>
+                      <Pfp platform={a.platform} src={a.avatar_url} size={18} />
+                      @{a.handle}
                     </span>
                   }
-                  meta={`${items.filter((i) => i.account_id === a.id && i.status === "done").length} items`}
+                  meta={String(accountItemCount(a.id))}
                   onClick={() => {
                     setFilter(a.id);
                     setConfirmDelete(false);
                     setAcctOpen(false);
                   }}
-                />
+                >
+                  {!liveJobOf(a.id) && (
+                    <button
+                      type="button"
+                      className="re"
+                      disabled={busy}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setAcctOpen(false);
+                        submit({ accountId: a.id });
+                      }}
+                    >
+                      check new
+                    </button>
+                  )}
+                </PopoverItem>
               ))}
-              {(accounts ?? []).length === 0 && (
-                <div style={{ padding: 12, fontSize: "var(--rs-t-chip)", color: "var(--rs-text-dim)" }}>
-                  No accounts yet — paste a profile URL in the rail.
-                </div>
-              )}
+              <div className="rs-pop-add" onClick={focusAdd}>
+                + Add an account
+              </div>
             </Popover>
           </span>
           <span className="rs-spacer" />
+          {hasAccounts && (
+            <span className="rs-tip" style={{ fontSize: "10.5px" }}>
+              {(accounts ?? []).length} account{(accounts ?? []).length === 1 ? "" : "s"} ·{" "}
+              {doneItems.length} items · {fmtGB(totalBytes)}
+              {runningCount ? ` · ${runningCount} running` : ""}
+            </span>
+          )}
           <SpendChip />
         </div>
-        <div className="rs-scope">
-          {(["images", "video"] as const).map((f) => (
-            <Chip
-              key={f}
-              outline
-              on={typeFilter === f}
-              onClick={() => setTypeFilter((cur) => (cur === f ? "all" : f))}
-            >
-              {f[0].toUpperCase() + f.slice(1)}
-            </Chip>
-          ))}
-          <span className="rs-spacer" />
-          {selectMode ? (
-            <>
-              <span className="life">{selItems.length} selected</span>
-              <button
-                type="button"
-                className="rs-btn"
-                disabled={!selItems.length || zipBusy}
-                onClick={downloadSelected}
-              >
-                {zipBusy ? "Zipping…" : "Download"}
-              </button>
-              <button
-                type="button"
-                className="rs-btn"
-                disabled={!canBulk}
-                title={
-                  canBulk
-                    ? selKinds.has("video")
-                      ? "stage these videos in Bulk's frame-picker"
-                      : "stage these images as Bulk sources"
-                    : "select only images or only videos for bulk"
-                }
-                onClick={useInBulk}
-              >
-                Use in Bulk
-              </button>
-              <button type="button" className="rs-btn" onClick={exitSelect}>
-                Cancel
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="rs-btn"
-                disabled={!items.some((i) => i.r2_url)}
-                onClick={() => setSelectMode(true)}
-                title="pick items to download as a zip or send to Bulk"
-              >
-                Select
-              </button>
-              <span className="life">
-                {visibleItems.filter((i) => i.status === "done").length} items ·{" "}
-                {(visibleItems.reduce((s, i) => s + (i.bytes ?? 0), 0) / 1e9).toFixed(2)} GB
+        {accounts === null ? (
+          <div className="rs-lib-empty">
+            <p>Loading…</p>
+          </div>
+        ) : migrationPending ? (
+          <div className="rs-lib-empty">
+            <h1>Imports needs its database tables</h1>
+            <p>run supabase/phase-s-imports.sql in the Supabase SQL editor</p>
+          </div>
+        ) : !hasAccounts ? (
+          <div className="rs-lib-empty">
+            <h1>Your library is empty</h1>
+            <p>
+              Paste the URL of a public Instagram, TikTok or X profile. We copy its latest posts
+              into your storage, where they stay — ready to drag into Compose, Faceswap, Video or
+              Bulk.
+            </p>
+            <div className="plats">
+              <span>
+                <PlatformIcon platform="instagram" size={13} /> Instagram
               </span>
-            </>
-          )}
-        </div>
-        <div className="rs-hlist">
-          {accounts === null ? (
-            <div className="rs-hempty">
-              <div className="t">Loading…</div>
+              <span>
+                <PlatformIcon platform="tiktok" size={13} /> TikTok
+              </span>
+              <span>
+                <PlatformIcon platform="x" size={13} /> X
+              </span>
             </div>
-          ) : migrationPending ? (
-            <div className="rs-hempty">
-              <div className="t">Imports needs its database tables.</div>
-              <div className="d">run supabase/phase-s-imports.sql in the Supabase SQL editor</div>
+            <div className="point">
+              <span>Start in the panel</span>
+              <i />
+              <span>→</span>
             </div>
-          ) : accounts.length === 0 ? (
-            <div className="rs-hempty">
-              <div className="t">No accounts yet — paste a profile URL in the rail to import its media.</div>
-              <div className="d">instagram · tiktok · x — media lands here, drag it anywhere</div>
+          </div>
+        ) : (
+          <>
+            <div className="rs-libhd">
+              <h2>{activeAccount ? "Account" : "Library"}</h2>
+              <span className="n">
+                {visibleItems.filter((i) => i.status === "done").length} items ·{" "}
+                {fmtGB(visibleItems.reduce((s, i) => s + (i.bytes ?? 0), 0))}
+              </span>
+              <span className="f">
+                <Chip on={typeFilter === "all"} onClick={() => setTypeFilter("all")}>
+                  All
+                </Chip>
+                <Chip on={typeFilter === "images"} onClick={() => setTypeFilter("images")}>
+                  Images
+                </Chip>
+                <Chip on={typeFilter === "video"} onClick={() => setTypeFilter("video")}>
+                  Video
+                </Chip>
+                <span className="sep" />
+                <span className="rs-tip">
+                  {selectMode ? "shift-click for a range" : "hover a tile to select · ⌘A all"}
+                </span>
+              </span>
             </div>
-          ) : (
-            visibleAccounts.map((a) => {
-              const job = jobOf(a.id);
-              const scraping = job?.status === "running";
-              const live = job && (scraping || job.status === "fetching");
-              const rows = itemsOf(a.id);
-              const done = rows.filter((i) => i.status === "done");
-              return (
-                <div key={a.id}>
-                  <div className="rs-dayh">
-                    <h4 style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                      <PlatformIcon platform={a.platform} size={11} />@{a.handle}
-                    </h4>
-                    {live && <span className="rs-livedot" aria-hidden />}
-                    <span className="n">
-                      {live
-                        ? scraping
-                          ? `scraping · ${job ? fmtElapsed(job.created_at, now) : ""} · usually 1–5 min`
-                          : `fetching ${done.length}/${rows.length || job?.found || "?"}`
-                        : `${done.length} item${done.length === 1 ? "" : "s"}${
-                            a.last_synced_at
-                              ? ` · synced ${new Date(a.last_synced_at).toLocaleDateString()}`
-                              : ""
-                          }`}
-                      {job?.status === "failed" && job.error ? ` · failed: ${job.error}` : ""}
-                    </span>
-                    {live && !scraping && rows.length > 0 && (
-                      <span className="rs-impbar" aria-hidden>
-                        <i style={{ width: `${Math.round((done.length / rows.length) * 100)}%` }} />
+            <div className="rs-lib">
+              {visibleAccounts.map((a) => {
+                const job = jobOf(a.id);
+                const liveJob = liveJobOf(a.id);
+                const scraping = liveJob?.status === "running";
+                const failed = job?.status === "failed";
+                const rows = itemsOf(a.id);
+                const done = rows.filter((i) => i.status === "done");
+                const inFlight = rows.filter((i) => i.status === "fetching").length;
+                const eligible = rows.filter((i) => i.r2_url);
+                const focused = filter === a.id;
+                return (
+                  <div key={a.id} className="sec">
+                    <div
+                      className={`rs-ash ${focused ? "foc" : ""}`}
+                      onClick={() => {
+                        setFilter(a.id);
+                        setConfirmDelete(false);
+                      }}
+                    >
+                      <Pfp platform={a.platform} src={a.avatar_url} size={22} />
+                      <span className="h">@{a.handle}</span>
+                      <span className="n">
+                        {scraping
+                          ? `importing ${liveJob?.requested ?? limit} posts`
+                          : liveJob
+                            ? `${done.length} / ${rows.length || liveJob.found || "?"} items`
+                            : `${done.length} item${done.length === 1 ? "" : "s"} · ${fmtGB(accountBytes(a.id))}`}
                       </span>
+                      <span className="sp" />
+                      {scraping ? (
+                        <span className="run">
+                          <i />
+                          scraping · {liveJob ? fmtElapsed(liveJob.created_at, now) : ""}
+                        </span>
+                      ) : liveJob ? (
+                        <span className="run">
+                          <i />
+                          fetching
+                        </span>
+                      ) : failed ? (
+                        <span className="err">
+                          <i />
+                          scrape failed
+                        </span>
+                      ) : (
+                        <span className="ck">{fmtAgo(a.last_synced_at)}</span>
+                      )}
+                      {!liveJob && (
+                        <span className="a" onClick={(e) => e.stopPropagation()}>
+                          {selectMode ? (
+                            <Chip
+                              outline
+                              onClick={() => {
+                                const ids = eligible.map((i) => i.id);
+                                setSelected((prev) => {
+                                  const next = new Set(prev);
+                                  const allIn = ids.every((id) => next.has(id));
+                                  for (const id of ids) {
+                                    if (allIn) next.delete(id);
+                                    else next.add(id);
+                                  }
+                                  return next;
+                                });
+                              }}
+                            >
+                              Select all {eligible.length}
+                            </Chip>
+                          ) : (
+                            !focused && (
+                              <>
+                                <Chip disabled={busy} onClick={() => submit({ accountId: a.id })}>
+                                  Check for new
+                                </Chip>
+                                <Chip
+                                  onClick={() => {
+                                    setFilter(a.id);
+                                    setConfirmDelete(false);
+                                  }}
+                                >
+                                  Account ▸
+                                </Chip>
+                              </>
+                            )
+                          )}
+                        </span>
+                      )}
+                    </div>
+                    {scraping && (
+                      <div className="rs-lnote">
+                        <span>
+                          Reading the profile, then copying each photo and video. Usually 1–5
+                          minutes — you can leave the page.
+                        </span>
+                      </div>
                     )}
-                    <span className="rs-spacer" />
-                    {selectMode ? (
-                      <button
-                        type="button"
-                        className="rs-btn"
-                        onClick={() => {
-                          const ids = rows.filter((i) => i.r2_url).map((i) => i.id);
-                          setSelected((prev) => {
-                            const next = new Set(prev);
-                            const allIn = ids.every((id) => next.has(id));
-                            for (const id of ids) {
-                              if (allIn) next.delete(id);
-                              else next.add(id);
-                            }
-                            return next;
-                          });
-                        }}
-                      >
-                        Select all
-                      </button>
+                    {liveJob && !scraping && rows.length > 0 && (
+                      <div className="rs-lnote">
+                        <span className="bar">
+                          <i style={{ width: `${Math.round((done.length / Math.max(1, rows.length)) * 100)}%` }} />
+                        </span>
+                        <span className="rs-tip" style={{ fontSize: 10 }}>
+                          {done.length} of {rows.length}
+                          {inFlight ? ` · ${inFlight} in flight` : ""}
+                        </span>
+                      </div>
+                    )}
+                    {failed && (
+                      <div className="rs-lnote bad">
+                        <span>
+                          {job?.error
+                            ? `Scrape failed — ${job.error}.`
+                            : "Couldn't reach the profile — it's private now, or the handle changed."}{" "}
+                          Your {done.length} stored item{done.length === 1 ? "" : "s"} are
+                          untouched.
+                        </span>
+                        <Chip outline className="chip-err" disabled={busy} onClick={() => submit({ accountId: a.id })}>
+                          Retry
+                        </Chip>
+                        <Chip
+                          onClick={() => {
+                            setUrl(a.profile_url);
+                            focusAdd();
+                          }}
+                        >
+                          Edit handle
+                        </Chip>
+                      </div>
+                    )}
+                    {rows.length === 0 ? (
+                      scraping ? (
+                        <div className="rs-hgrid">
+                          {Array.from({ length: Math.min(liveJob?.requested ?? 8, 8) }).map((_, i) => (
+                            <span key={i} className="rs-hc skel" aria-hidden />
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="rs-hempty">
+                          <div className="t">
+                            {liveJob
+                              ? "waiting for the scrape…"
+                              : typeFilter !== "all"
+                                ? `no ${typeFilter} in this account`
+                                : "nothing imported yet"}
+                          </div>
+                        </div>
+                      )
                     ) : (
-                      <button
-                        type="button"
-                        className="rs-btn"
-                        disabled={busy || !!live}
-                        onClick={() => submit({ accountId: a.id })}
-                        title={`checks the account's latest ${limit} posts and imports only the ones you don't have yet`}
-                      >
-                        {live ? "Running…" : "Check new"}
-                      </button>
-                    )}
-                  </div>
-                  {rows.length === 0 ? (
-                    scraping ? (
-                      // The scrape is running server-side — show it, don't look stuck.
                       <div className="rs-hgrid">
-                        {Array.from({ length: Math.min(job?.requested ?? 8, 8) }).map((_, i) => (
-                          <span key={i} className="rs-hc skel" aria-hidden />
+                        {rows.map((it) => (
+                          <ImpTile
+                            key={it.id}
+                            item={it}
+                            on={selected.has(it.id)}
+                            cur={!selectMode && cur?.id === it.id}
+                            selectMode={selectMode}
+                            onOpen={() => setCur(it)}
+                            onPick={(shift) => pick(it, shift)}
+                          />
                         ))}
                       </div>
-                    ) : (
-                      <div className="rs-hempty">
-                        <div className="t">
-                          {live
-                            ? "waiting for the scrape…"
-                            : typeFilter !== "all"
-                              ? `no ${typeFilter} in this account`
-                              : "nothing imported yet"}
-                        </div>
-                      </div>
-                    )
-                  ) : (
-                    <div className="rs-hgrid">
-                      {rows.map((it) => (
-                        <ImpTile
-                          key={it.id}
-                          item={it}
-                          sel={selectMode ? selected.has(it.id) : sel?.id === it.id}
-                          checked={selectMode && selected.has(it.id)}
-                          onSelect={() =>
-                            selectMode
-                              ? it.r2_url && toggleSelected(it.id)
-                              : setSel(it)
-                          }
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {selectMode && (
+              <div className="rs-lib-selbar">
+                <span className="c">{selItems.length} selected</span>
+                <span className="k">
+                  {selImages.length} image{selImages.length === 1 ? "" : "s"} · {selVideos.length}{" "}
+                  video{selVideos.length === 1 ? "" : "s"}
+                </span>
+                <span className="sp" />
+                {mixed && <span className="rs-tip">Bulk takes one kind at a time</span>}
+                <Button variant="ghost" disabled={!canBulk} onClick={useInBulk}>
+                  Use in Bulk
+                </Button>
+                <Button variant="ghost" disabled={!selItems.length || zipBusy} onClick={downloadSelected}>
+                  {zipBusy ? "Zipping…" : "Download (zip)"}
+                </Button>
+                <Button variant="ghost" hint="esc" onClick={exitSelect}>
+                  Done
+                </Button>
+              </div>
+            )}
+          </>
+        )}
       </main>
       <aside className="rs-inspector">
         <Tabs
-          tabs={[{ id: "imports", label: "Imports" }] as const}
-          active="imports"
+          tabs={[{ id: "library", label: "Library" }] as const}
+          active="library"
           onSelect={() => {}}
         />
         <div className="rs-insp-body">
-          <Group title="Add account" tag={parsed ? PLATFORM_TAG[parsed.platform] : undefined}>
-            <Label>Profile URL</Label>
-            <Input
-              placeholder="instagram.com/…  tiktok.com/@…  x.com/…"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && parsed && !busy) submit({ url });
+          {selectMode && (
+            <SelectionGroup
+              images={selImages}
+              videos={selVideos}
+              mixed={mixed}
+              accounts={new Set(selItems.map((i) => i.account_id)).size}
+              onKeepImages={() => {
+                setSelected(new Set(selImages.map((i) => i.id)));
               }}
             />
-            <div style={{ marginTop: 8 }}>
-              <Label>Posts to pull (latest)</Label>
+          )}
+          {!selectMode && activeAccount && (
+            <AccountPanel
+              account={activeAccount}
+              liveJob={liveJobOf(activeAccount.id)}
+              itemCount={accountItemCount(activeAccount.id)}
+              bytes={accountBytes(activeAccount.id)}
+              now={now}
+              limit={limit}
+              busy={busy}
+              cancelling={cancelling}
+              confirmDelete={confirmDelete}
+              deleting={deleting}
+              onCheckNew={() => submit({ accountId: activeAccount.id })}
+              onCancel={cancelImport}
+              onAskRemove={() => setConfirmDelete(true)}
+              onKeep={() => setConfirmDelete(false)}
+              onRemove={deleteAccount}
+            />
+          )}
+          {!selectMode && !activeAccount && cur && <SelectedItem item={cur} accounts={accounts ?? []} />}
+          <Group title="Add account" tag={parsed ? PLATFORM_NAME[parsed.platform] : undefined}>
+            <Label>Profile URL</Label>
+            <div className="rs-url">
+              <Input
+                ref={urlRef}
+                placeholder="instagram.com / tiktok.com / x.com …"
+                value={url}
+                spellCheck={false}
+                onChange={(e) => setUrl(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && parsed && !busy && consent) submit({ url });
+                }}
+              />
+              <span className="det" style={parsed ? undefined : { color: "var(--rs-text-faint)" }}>
+                {parsed ? (
+                  <>
+                    <PlatformIcon platform={parsed.platform} size={10} />{" "}
+                    {PLATFORM_NAME[parsed.platform]}
+                  </>
+                ) : (
+                  <>
+                    <PlatformIcon platform="instagram" size={10} />
+                    <PlatformIcon platform="tiktok" size={10} />
+                    <PlatformIcon platform="x" size={10} />
+                  </>
+                )}
+              </span>
+            </div>
+            {parsed ? (
+              <Hint>
+                Detected <b>@{parsed.handle}</b> · public profile
+              </Hint>
+            ) : (
+              <Hint>Paste a profile URL. {limit} latest posts by default.</Hint>
+            )}
+            <div style={{ marginTop: 11 }}>
+              <Label>How many of the latest posts</Label>
               <Select value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
                 {LIMITS.map((n) => (
                   <option key={n} value={n}>
-                    {n}
+                    {n} posts
                   </option>
                 ))}
               </Select>
+              <Hint>
+                Every photo and video is copied to your storage and stays here permanently.
+                Re-running later adds only posts you don&apos;t already have.
+              </Hint>
             </div>
-            <div style={{ marginTop: 8 }}>
-              <Button block disabled={!parsed || busy} onClick={() => submit({ url })}>
-                {busy ? "Starting…" : parsed ? `Import @${parsed.handle}` : "Import"}
+            <div
+              className={`rs-consent ${consent ? "on" : ""}`}
+              onClick={toggleConsent}
+              role="checkbox"
+              aria-checked={consent}
+            >
+              <i>{consent ? "✓" : ""}</i>
+              <span>
+                I have the right to use this content. Imported media counts toward your storage.
+              </span>
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <Button block disabled={!parsed || busy || !consent} hint="⌘⏎" onClick={() => submit({ url })}>
+                {busy ? "Starting…" : `Import ${limit} posts`}
               </Button>
             </div>
-            <Hint>
-              only import accounts you own or have rights to use — media is
-              copied to your private library
-            </Hint>
           </Group>
-          {activeAccount && (
-            <Group title="Account" tag={PLATFORM_TAG[activeAccount.platform]}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                <PlatformIcon platform={activeAccount.platform} size={15} />
-                <a
-                  href={activeAccount.profile_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ fontSize: "13px", fontWeight: 600, color: "var(--rs-text)", textDecoration: "none" }}
-                >
-                  @{activeAccount.handle} ↗
-                </a>
-              </div>
+          {!hasAccounts && !migrationPending && (
+            <Group title="What lands here">
               <table className="rs-kv">
                 <tbody>
                   <tr>
-                    <td>items</td>
-                    <td>
-                      {items.filter((i) => i.account_id === activeAccount.id && i.status === "done").length}
-                      {" · "}
-                      {(
-                        items
-                          .filter((i) => i.account_id === activeAccount.id)
-                          .reduce((s, i) => s + (i.bytes ?? 0), 0) / 1e9
-                      ).toFixed(2)}{" "}
-                      GB
-                    </td>
+                    <td>photos and videos</td>
+                    <td>copied to storage</td>
                   </tr>
                   <tr>
-                    <td>last checked</td>
-                    <td>
-                      {activeAccount.last_synced_at
-                        ? new Date(activeAccount.last_synced_at).toLocaleString()
-                        : "—"}
-                    </td>
+                    <td>captions, post dates</td>
+                    <td>kept</td>
+                  </tr>
+                  <tr>
+                    <td>stories, reel covers</td>
+                    <td>skipped</td>
                   </tr>
                 </tbody>
               </table>
-              <div style={{ marginTop: 8 }}>
-                <Button
-                  block
-                  variant="ghost"
-                  disabled={busy || jobs.some((j) => j.account_id === activeAccount.id && (j.status === "running" || j.status === "fetching"))}
-                  onClick={() => submit({ accountId: activeAccount.id })}
-                >
-                  Check for new posts
-                </Button>
-                <Hint>
-                  re-scrapes the latest {limit} posts — only ones you don&apos;t
-                  already have are added, nothing is duplicated
-                </Hint>
-              </div>
-              <div style={{ marginTop: 8 }}>
-                {confirmDelete ? (
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
-                    <button
-                      type="button"
-                      className="rs-btn rs-btn-danger"
-                      disabled={deleting}
-                      onClick={deleteAccount}
-                    >
-                      {deleting ? "Removing…" : "Yes, remove"}
-                    </button>
-                    <button
-                      type="button"
-                      className="rs-btn"
-                      disabled={deleting}
-                      onClick={() => setConfirmDelete(false)}
-                    >
-                      Keep it
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="rs-btn rs-btn-danger rs-btn-block"
-                    onClick={() => setConfirmDelete(true)}
-                  >
-                    Remove account…
-                  </button>
-                )}
-                {confirmDelete && (
-                  <Hint bad>
-                    deletes @{activeAccount.handle} and its{" "}
-                    {items.filter((i) => i.account_id === activeAccount.id).length} imported files
-                    from storage — the original posts stay on {activeAccount.platform}
-                  </Hint>
-                )}
-              </div>
+              <Hint>
+                A first import of 30 posts usually finishes in 1–5 minutes. You can leave the page.
+              </Hint>
             </Group>
           )}
-          {sel && <SelectedItem item={sel} />}
         </div>
+        {selectMode ? (
+          <div className="rs-insp-foot">
+            <Button block disabled={!canBulk} hint={mixed ? "mixed" : undefined} onClick={useInBulk}>
+              Use {selItems.length} in Bulk
+            </Button>
+          </div>
+        ) : !activeAccount && cur ? (
+          <div className="rs-insp-foot">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
+              <Button variant="ghost" disabled={!cur.r2_url} onClick={() => cur.r2_url && downloadUrl(cur.r2_url)}>
+                Download
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={!cur.post_url}
+                onClick={() => cur.post_url && window.open(cur.post_url, "_blank")}
+              >
+                Open original ↗
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </aside>
       <ToastHost />
     </div>
   );
 }
 
+// ── the account panel (inspector, when an account is focused) ──
+
+function AccountPanel({
+  account,
+  liveJob,
+  itemCount,
+  bytes,
+  now,
+  limit,
+  busy,
+  cancelling,
+  confirmDelete,
+  deleting,
+  onCheckNew,
+  onCancel,
+  onAskRemove,
+  onKeep,
+  onRemove,
+}: {
+  account: Account;
+  liveJob?: Job;
+  itemCount: number;
+  bytes: number;
+  now: number;
+  limit: number;
+  busy: boolean;
+  cancelling: boolean;
+  confirmDelete: boolean;
+  deleting: boolean;
+  onCheckNew: () => void;
+  onCancel: (jobId: string) => void;
+  onAskRemove: () => void;
+  onKeep: () => void;
+  onRemove: () => void;
+}) {
+  const scraping = liveJob?.status === "running";
+  const firstImport = liveJob && itemCount === 0;
+  return (
+    <>
+      <div className="rs-aprof">
+        <Pfp platform={account.platform} src={account.avatar_url} size={46} />
+        <span className="m">
+          <span className="h">@{account.handle}</span>
+          <span className="p">
+            {PLATFORM_NAME[account.platform]} ·{" "}
+            <a href={account.profile_url} target="_blank" rel="noreferrer">
+              {account.profile_url.replace(/^https?:\/\/(www\.)?/, "")} ↗
+            </a>
+          </span>
+        </span>
+      </div>
+      <div className="rs-astats" style={{ marginBottom: 15 }}>
+        <div>
+          <div className="k">Items</div>
+          <div className="v">
+            {firstImport ? `0 / ${liveJob?.requested ?? "?"}` : itemCount}
+          </div>
+        </div>
+        <div>
+          <div className="k">Stored</div>
+          <div className="v">{bytes ? fmtGB(bytes) : "—"}</div>
+        </div>
+        <div>
+          <div className="k">{liveJob ? "Elapsed" : "Checked"}</div>
+          <div className="v">
+            {liveJob
+              ? fmtElapsed(liveJob.created_at, now)
+              : account.last_synced_at
+                ? fmtAgo(account.last_synced_at).replace(/^checked /, "")
+                : "—"}
+          </div>
+        </div>
+      </div>
+      {liveJob && (
+        <Group title="Import" tag="running">
+          <div className="rs-lnote" style={{ padding: "0 0 8px" }}>
+            <span className="bar">
+              <i style={{ width: scraping ? "22%" : "66%" }} />
+            </span>
+            <span className="rs-tip" style={{ fontSize: 10 }}>
+              {scraping ? "reading profile" : "copying media"}
+            </span>
+          </div>
+          <Hint>
+            Posts appear as tiles the moment each file lands. If the profile is large the first
+            pass can take up to 5 minutes; nothing is lost if you navigate away.
+          </Hint>
+          <div style={{ marginTop: 11 }}>
+            <Button block variant="ghost" disabled={cancelling} onClick={() => onCancel(liveJob.id)}>
+              {cancelling ? "Cancelling…" : "Cancel import"}
+            </Button>
+          </div>
+        </Group>
+      )}
+      <Group title="Maintain">
+        <div className="rs-rowact">
+          <span className="t2">Check for new posts</span>
+          <span className="s">
+            {liveJob
+              ? "Available once the running import finishes."
+              : `Fetches the latest ${limit} and adds only posts you don't already have. Nothing is re-downloaded, nothing is replaced.`}
+          </span>
+        </div>
+        <Button block variant="ghost" disabled={busy || !!liveJob} onClick={onCheckNew}>
+          Check for new posts
+        </Button>
+      </Group>
+      <Group title="Remove">
+        {confirmDelete ? (
+          <div className="rs-conf">
+            <h5>Remove @{account.handle}?</h5>
+            <p>
+              Deletes all <b>{itemCount} stored files</b>
+              {bytes ? ` (${fmtGB(bytes)})` : ""} from your library. The original posts on{" "}
+              {PLATFORM_NAME[account.platform]} are untouched. This can&apos;t be undone.
+            </p>
+            <div className="r">
+              <Button variant="ghost" disabled={deleting} onClick={onKeep}>
+                Keep
+              </Button>
+              <Button variant="danger" disabled={deleting} onClick={onRemove}>
+                {deleting ? "Removing…" : "Remove account"}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <Button block variant="ghost" disabled={!!liveJob} onClick={onAskRemove}>
+              Remove account…
+            </Button>
+            <Hint>deletes the stored copies, not the original posts</Hint>
+          </>
+        )}
+      </Group>
+    </>
+  );
+}
+
+// ── selection summary (inspector, select mode) ──
+
+function SelectionGroup({
+  images,
+  videos,
+  mixed,
+  accounts,
+  onKeepImages,
+}: {
+  images: Item[];
+  videos: Item[];
+  mixed: boolean;
+  accounts: number;
+  onKeepImages: () => void;
+}) {
+  const all = [...images, ...videos];
+  const strip = all.slice(0, 6);
+  const imgBytes = images.reduce((s, i) => s + (i.bytes ?? 0), 0);
+  const vidBytes = videos.reduce((s, i) => s + (i.bytes ?? 0), 0);
+  return (
+    <Group title="Selection" tag={mixed ? "mixed" : undefined} tagBad={mixed}>
+      <div className="rs-selstrip">
+        {strip.map((i) => {
+          const still = i.media_type === "video" ? i.poster_url : i.r2_url;
+          return still ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={i.id} src={thumbUrl(still, 200)} onError={thumbFallback} alt="" />
+          ) : (
+            <span key={i.id} className="more">
+              vid
+            </span>
+          );
+        })}
+        {all.length > strip.length && <span className="more">+{all.length - strip.length}</span>}
+      </div>
+      <div style={{ marginTop: 11 }}>
+        <table className="rs-kv">
+          <tbody>
+            <tr>
+              <td>images</td>
+              <td>
+                {images.length}
+                {imgBytes ? ` · ${(imgBytes / 1e6).toFixed(1)} MB` : ""}
+              </td>
+            </tr>
+            <tr>
+              <td>videos</td>
+              <td>
+                {videos.length}
+                {vidBytes ? ` · ${(vidBytes / 1e6).toFixed(1)} MB` : ""}
+              </td>
+            </tr>
+            <tr>
+              <td>accounts</td>
+              <td>{accounts}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {mixed ? (
+        <Hint>
+          A Bulk batch runs one media kind at a time. Drop the {videos.length} video
+          {videos.length === 1 ? "" : "s"}, or the {images.length} image
+          {images.length === 1 ? "" : "s"}, to send this to Bulk —{" "}
+          <a
+            href="#"
+            onClick={(e) => {
+              e.preventDefault();
+              onKeepImages();
+            }}
+          >
+            keep images only
+          </a>
+          .
+        </Hint>
+      ) : (
+        <Hint>Download the selection as a zip, or send it straight to Bulk.</Hint>
+      )}
+    </Group>
+  );
+}
+
+// ── one tile ──
+
 function ImpTile({
   item,
-  sel,
-  checked,
-  onSelect,
+  on,
+  cur,
+  selectMode,
+  onOpen,
+  onPick,
 }: {
   item: Item;
-  sel: boolean;
-  checked?: boolean;
-  onSelect: () => void;
+  on: boolean;
+  cur: boolean;
+  selectMode: boolean;
+  onOpen: () => void;
+  onPick: (shift: boolean) => void;
 }) {
   const url = item.r2_url;
+  const failed = item.status === "failed";
   return (
     <button
       type="button"
-      className={`rs-hc ${sel ? "sel" : ""} ${!url && item.status !== "failed" ? "skel" : ""}`}
-      onClick={onSelect}
+      className={`rs-hc ${on ? "on" : ""} ${cur ? "cur" : ""} ${!url && !failed ? "skel" : ""}`}
+      onClick={(e) => {
+        if (selectMode) onPick(e.shiftKey);
+        else onOpen();
+      }}
       draggable={!!url}
       onDragStart={(e) => {
         if (!url) return;
@@ -717,45 +1202,36 @@ function ImpTile({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" />
         )
-      ) : (
+      ) : failed ? (
+        <span className="failov">
+          <em>failed</em>
+          <span>{item.error?.includes("expired") ? "re-sync to retry" : (item.error ?? "re-sync to retry")}</span>
+        </span>
+      ) : null}
+      {url && (
         <span
-          className="rs-mono"
-          style={{
-            position: "absolute",
-            inset: 0,
-            display: "grid",
-            placeItems: "center",
-            fontSize: 10,
-            color: "var(--rs-text-faint)",
+          className="pick"
+          onClick={(e) => {
+            e.stopPropagation();
+            onPick(e.shiftKey);
           }}
         >
-          {item.status === "failed" ? "failed" : "fetching…"}
+          {on && (
+            <svg viewBox="0 0 12 12" width={9} height={9} fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M2.3 6.2l2.4 2.4 5-5.2" />
+            </svg>
+          )}
         </span>
       )}
-      {checked && (
-        <span className="ck" aria-hidden>
-          ✓
-        </span>
-      )}
-      <span className="ov">
-        <span className="d">
-          {item.media_type}
-          {item.posted_at ? ` · ${new Date(item.posted_at).toLocaleDateString()}` : ""}
-        </span>
-      </span>
     </button>
   );
 }
 
-function SelectedItem({ item }: { item: Item }) {
+// ── selected-item detail (inspector) ──
+
+function SelectedItem({ item, accounts }: { item: Item; accounts: Account[] }) {
   const url = item.r2_url;
-  const kv: [string, string][] = [
-    ["platform", item.platform],
-    ["type", item.media_type],
-  ];
-  if (item.posted_at) kv.push(["posted", new Date(item.posted_at).toLocaleString()]);
-  if (item.width && item.height) kv.push(["size", `${item.width} × ${item.height}`]);
-  if (item.bytes) kv.push(["file", `${(item.bytes / 1e6).toFixed(1)} MB`]);
+  const account = accounts.find((a) => a.id === item.account_id);
   return (
     <Group title="Selected">
       <div className="rs-selstage">
@@ -768,35 +1244,52 @@ function SelectedItem({ item }: { item: Item }) {
           ))}
       </div>
       {item.caption && (
-        <div style={{ fontSize: "12px", lineHeight: 1.45, color: "var(--rs-text-dim)", marginBottom: 8 }}>
+        <div style={{ fontSize: "11.5px", lineHeight: 1.55, color: "var(--rs-text-dim)", marginBottom: 8 }}>
           {item.caption.length > 240 ? `${item.caption.slice(0, 240)}…` : item.caption}
         </div>
       )}
       <table className="rs-kv">
         <tbody>
-          {kv.map(([k, v]) => (
-            <tr key={k}>
-              <td>{k}</td>
-              <td>{v}</td>
+          <tr>
+            <td>account</td>
+            <td>{account ? `@${account.handle}` : item.platform}</td>
+          </tr>
+          <tr>
+            <td>type</td>
+            <td>{item.media_type}</td>
+          </tr>
+          {item.posted_at && (
+            <tr>
+              <td>posted</td>
+              <td>{new Date(item.posted_at).toLocaleDateString()}</td>
             </tr>
-          ))}
+          )}
+          {item.created_at && (
+            <tr>
+              <td>imported</td>
+              <td>{new Date(item.created_at).toLocaleDateString()}</td>
+            </tr>
+          )}
+          {item.width && item.height ? (
+            <tr>
+              <td>dimensions</td>
+              <td>
+                {item.width} × {item.height}
+              </td>
+            </tr>
+          ) : null}
+          {item.bytes ? (
+            <tr>
+              <td>size</td>
+              <td>{(item.bytes / 1e6).toFixed(1)} MB</td>
+            </tr>
+          ) : null}
         </tbody>
       </table>
       {item.status === "failed" && item.error && <Hint bad>{item.error}</Hint>}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7, marginTop: 8 }}>
-        <button type="button" className="rs-btn" disabled={!url} onClick={() => url && downloadUrl(url)}>
-          Download
-        </button>
-        <button
-          type="button"
-          className="rs-btn"
-          disabled={!item.post_url}
-          onClick={() => item.post_url && window.open(item.post_url, "_blank")}
-        >
-          Open post
-        </button>
-      </div>
-      <Hint>drag any tile into Compose, Faceswap or Video</Hint>
+      <Hint>
+        Drag it into Compose, Faceswap or a Video slot — or send it to Bulk from select mode.
+      </Hint>
     </Group>
   );
 }

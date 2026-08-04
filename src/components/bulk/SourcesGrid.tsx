@@ -79,7 +79,7 @@ export default function SourcesGrid({
           key={src.id}
           img={src.kind === "file" ? src.preview : src.url}
           state="ready"
-          title={src.kind === "file" ? src.file.name : "pinned / reused source"}
+          title={src.kind === "file" ? src.file.name : "imported / reused source"}
           onRemove={s.phase === "idle" ? () => s.removeStaged(src.id) : undefined}
         />
       ))}

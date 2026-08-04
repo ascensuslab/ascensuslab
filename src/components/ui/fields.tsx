@@ -21,7 +21,9 @@ export function Label({ children, htmlFor }: { children: ReactNode; htmlFor?: st
   );
 }
 
-export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+export function Input(
+  props: InputHTMLAttributes<HTMLInputElement> & { ref?: React.Ref<HTMLInputElement> },
+) {
   const { className, ...rest } = props;
   return <input className={["rs-input", className].filter(Boolean).join(" ")} {...rest} />;
 }
