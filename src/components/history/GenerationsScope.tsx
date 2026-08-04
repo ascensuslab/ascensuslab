@@ -10,6 +10,7 @@ import { pinResult } from "@/components/bulk/pinResult";
 import { BILLING_MODE, fmtUsd, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
 import { isVideoRow, rowUsd } from "@/lib/useSpend";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { downloadUrl } from "@/lib/download";
 import {
   dayLabel,
   groupByDay,
@@ -271,11 +272,12 @@ export function GenRail({ row, unit }: { row: GenRow | null; unit: number }) {
           </button>
           <button
             type="button"
-            className="rs-btn rs-btn-danger"
-            disabled
-            title="no delete API yet — coming with storage lifecycle work"
+            className="rs-btn"
+            disabled={!url}
+            title="download the full-quality original"
+            onClick={() => url && downloadUrl(url)}
           >
-            Delete
+            Download
           </button>
         </div>
       </div>

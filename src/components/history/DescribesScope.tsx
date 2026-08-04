@@ -113,9 +113,6 @@ export function DescList({
                 >
                   use as prompt
                 </Chip>
-                <Chip outline title="no delete API yet" style={{ opacity: 0.45, cursor: "default" }}>
-                  delete
-                </Chip>
               </span>
             </div>
           ))}
@@ -198,24 +195,14 @@ export function DescRail({ row }: { row: DescRow | null }) {
         >
           Use as prompt in Studio
         </button>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
-          <button
-            type="button"
-            className="rs-btn"
-            disabled={!row.result_text}
-            onClick={() => row.result_text && copyText(row.result_text)}
-          >
-            Copy
-          </button>
-          <button
-            type="button"
-            className="rs-btn rs-btn-danger"
-            disabled
-            title="no delete API yet"
-          >
-            Delete
-          </button>
-        </div>
+        <button
+          type="button"
+          className="rs-btn rs-btn-block"
+          disabled={!row.result_text}
+          onClick={() => row.result_text && copyText(row.result_text)}
+        >
+          Copy
+        </button>
       </div>
     </>
   );

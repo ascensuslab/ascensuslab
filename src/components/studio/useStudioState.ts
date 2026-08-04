@@ -20,7 +20,7 @@ import {
   type Template,
   type TemplateFields,
 } from "@/lib/templates";
-import { VIDEO_PRESETS } from "@/lib/video-presets";
+import { VIDEO_FPS, VIDEO_PRESETS } from "@/lib/video-presets";
 import { toast } from "@/components/ui/feedback";
 import { captureFrame } from "@/components/VideoScrubber";
 import type { FaceswapCharacter, FswExtraLora } from "@/lib/faceswap";
@@ -856,6 +856,59 @@ export function useStudioState() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   function applyReuse(row: any) {
     const p = (row.params ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+    // Video rows restore the Video process — they never touch the image
+    // composer (their sampler_backend "sky" would false-positive the
+    // removed-engine caveat below).
+    if (row.mode === "video") {
+      setTab("video");
+      const presetIdx = VIDEO_PRESETS.findIndex(
+        (pr) => pr.w === p.width && pr.h === p.height,
+      );
+      setVideo({
+        drive: p.videoUrl
+          ? {
+              url: p.videoUrl,
+              previewUrl: p.videoUrl,
+              name: String(p.videoUrl).split("/").pop() || "driving video",
+              duration: 0,
+            }
+          : null,
+        ref: p.imageUrl ? { url: p.imageUrl, previewUrl: p.imageUrl } : null,
+        refSource: "direct",
+        ...(presetIdx >= 0 ? { presetIdx } : {}),
+        ...(VIDEO_FPS.includes(p.fps) ? { fps: p.fps } : {}),
+        ...(p.maxSeconds != null ? { seconds: p.maxSeconds } : {}),
+        candidates: [],
+        error: null,
+      });
+      if (p.videoUrl) {
+        // The scrubber needs the clip length; probe it off-DOM like onPickDriveVideo.
+        const probe = document.createElement("video");
+        probe.preload = "metadata";
+        probe.src = p.videoUrl;
+        probe.onloadedmetadata = () =>
+          setVideoState((s) =>
+            s.drive && s.drive.url === p.videoUrl
+              ? { ...s, drive: { ...s.drive, duration: probe.duration || 0 } }
+              : s,
+          );
+      }
+      if (!p.videoUrl || !p.imageUrl) {
+        toast({
+          title: "Reused with caveats",
+          detail: "this video predates input storage — add the missing piece to re-run",
+        });
+      } else {
+        toast({
+          kind: "ok",
+          title: "Video inputs restored",
+          detail: "driving video + reference loaded",
+        });
+      }
+      return;
+    }
+
     const notices: string[] = [];
     const rowMode: "t2i" | "i2i" | "faceswap" =
       row.mode === "i2i" ? "i2i" : row.mode === "faceswap" ? "faceswap" : "t2i";
