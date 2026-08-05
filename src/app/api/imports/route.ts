@@ -93,6 +93,7 @@ export async function POST(req: NextRequest) {
     }
 
     const adapter = ADAPTERS[account.platform];
+    const baseParams = { url: account.profile_url, limit, actorId: adapter.actorId };
     const { data: job, error: jobErr } = await admin
       .from("import_jobs")
       .insert({
@@ -100,7 +101,7 @@ export async function POST(req: NextRequest) {
         user_id: user.id,
         status: "running",
         requested: limit,
-        params: { url: account.profile_url, limit, actorId: adapter.actorId },
+        params: baseParams,
       })
       .select("id")
       .single();
@@ -119,9 +120,28 @@ export async function POST(req: NextRequest) {
       const run = await startRun(adapter.actorId, adapter.buildInput(account.handle, limit), {
         webhookUrl,
       });
+      // Secondary actors (IG reels) ride the same job: run ids go into
+      // params.extraRuns — ingest waits for all of them and merges datasets.
+      // A failed extra start is non-fatal; the primary scrape still imports.
+      const extraRuns: { actorId: string; runId: string; datasetId: string }[] = [];
+      let extraError: string | undefined;
+      for (const extra of adapter.extraRuns?.(account.handle, limit) ?? []) {
+        try {
+          const r = await startRun(extra.actorId, extra.input, { webhookUrl });
+          extraRuns.push({ actorId: extra.actorId, runId: r.id, datasetId: r.defaultDatasetId });
+        } catch (e) {
+          extraError = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+        }
+      }
       await admin
         .from("import_jobs")
-        .update({ apify_run_id: run.id, apify_dataset_id: run.defaultDatasetId })
+        .update({
+          apify_run_id: run.id,
+          apify_dataset_id: run.defaultDatasetId,
+          ...(extraRuns.length || extraError
+            ? { params: { ...baseParams, ...(extraRuns.length ? { extraRuns } : {}), ...(extraError ? { extraError } : {}) } }
+            : {}),
+        })
         .eq("id", job.id);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

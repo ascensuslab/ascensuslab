@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { abortRun } from "@/lib/apify";
-import { finalizeJobs } from "@/lib/imports";
+import { extraRunsOf, finalizeJobs } from "@/lib/imports";
 
 // Cancel a running import (the account panel's "Cancel import", design drop 8):
 // abort the Apify run, mark the job cancelled. Items already landed on R2
@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
     const admin = createAdminClient();
     const { data: job } = await admin
       .from("import_jobs")
-      .select("id, status, apify_run_id")
+      .select("id, status, apify_run_id, params")
       .eq("id", jobId)
       .eq("user_id", user.id)
       .maybeSingle();
@@ -33,10 +33,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, status: job.status });
     }
 
+    // Abort failures don't block the cancel — the reconcile sweep would
+    // surface the runs' terminal state anyway. Extra runs (IG reels) too.
     if (job.apify_run_id) {
-      // Abort failures don't block the cancel — the reconcile sweep would
-      // surface the run's terminal state anyway.
       await abortRun(job.apify_run_id).catch(() => {});
+    }
+    for (const extra of extraRunsOf(job.params)) {
+      await abortRun(extra.runId).catch(() => {});
     }
     await admin
       .from("import_jobs")

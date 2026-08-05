@@ -23,7 +23,23 @@ export type JobRow = {
   apify_dataset_id: string | null;
   found: number;
   cost_usd: number;
+  params: Record<string, unknown> | null;
 };
+
+/**
+ * Secondary actor runs (adapter.extraRuns — e.g. Instagram reels) live in the
+ * job's params JSON, not in columns: `params.extraRuns = [{actorId, runId,
+ * datasetId}]`. Parse defensively — older jobs have none.
+ */
+export function extraRunsOf(
+  params: Record<string, unknown> | null | undefined,
+): { runId: string; datasetId: string | null }[] {
+  const list = (params as { extraRuns?: unknown } | null)?.extraRuns;
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((r): r is { runId: string; datasetId?: unknown } => typeof (r as { runId?: unknown })?.runId === "string")
+    .map((r) => ({ runId: r.runId, datasetId: typeof r.datasetId === "string" ? r.datasetId : null }));
+}
 
 type AccountRow = { id: string; platform: Platform; handle: string };
 
@@ -38,7 +54,7 @@ export async function ingestApifyRun(
 ): Promise<{ found: number; inserted: number } | { error: string }> {
   const { data: job } = await admin
     .from("import_jobs")
-    .select("id, account_id, user_id, status, apify_run_id, apify_dataset_id, found, cost_usd")
+    .select("id, account_id, user_id, status, apify_run_id, apify_dataset_id, found, cost_usd, params")
     .eq("id", jobId)
     .maybeSingle<JobRow>();
   if (!job) return { error: "unknown job" };
@@ -47,8 +63,12 @@ export async function ingestApifyRun(
     return { found: job.found, inserted: 0 };
   }
 
+  // The primary run governs the job's fate; extras (IG reels) are best-effort
+  // — but ingest waits for ALL of them so one merged pass sees every dataset.
   const run = await getRun(job.apify_run_id);
-  if (run.status === "RUNNING" || run.status === "READY") return { error: "still running" };
+  const extras = await Promise.all(extraRunsOf(job.params).map((x) => getRun(x.runId)));
+  const live = (r: { status: string }) => r.status === "RUNNING" || r.status === "READY";
+  if (live(run) || extras.some(live)) return { error: "still running" };
   if (run.status !== "SUCCEEDED") {
     // ABORTED = the user cancelled (via /api/imports/cancel or the Apify
     // console) — not a failure. Whoever writes first wins the race; both
@@ -75,6 +95,11 @@ export async function ingestApifyRun(
 
   const datasetId = job.apify_dataset_id ?? run.defaultDatasetId;
   const raw = await getDatasetItems(datasetId);
+  // Failed extras are simply skipped — the posts dataset still imports.
+  for (const x of extras) {
+    if (x.status !== "SUCCEEDED" || !x.defaultDatasetId) continue;
+    raw.push(...(await getDatasetItems(x.defaultDatasetId)));
+  }
   const adapter = ADAPTERS[account.platform];
   const posts = adapter.parseItems(raw);
 
@@ -127,7 +152,10 @@ export async function ingestApifyRun(
       status: "fetching",
       found: rows.length,
       apify_dataset_id: datasetId,
-      cost_usd: run.usageTotalUsd ?? job.cost_usd,
+      cost_usd:
+        run.usageTotalUsd == null && !extras.length
+          ? job.cost_usd
+          : (run.usageTotalUsd ?? 0) + extras.reduce((sum, x) => sum + (x.usageTotalUsd ?? 0), 0),
     })
     .eq("id", jobId)
     .in("status", ["running"]);

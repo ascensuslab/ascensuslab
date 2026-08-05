@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/server";
-import { drainPending, finalizeJobs, ingestApifyRun } from "@/lib/imports";
+import { drainPending, extraRunsOf, finalizeJobs, ingestApifyRun } from "@/lib/imports";
 
 // Apify run-finished push (same trust model as the RunPod webhook): the URL
 // carries ?token=APIFY_WEBHOOK_TOKEN + &job=<import_jobs uuid>, both set by us
@@ -47,14 +47,16 @@ export async function POST(req: NextRequest) {
   const admin = createAdminClient();
   const { data: job } = await admin
     .from("import_jobs")
-    .select("id, user_id, apify_run_id")
+    .select("id, user_id, apify_run_id, params")
     .eq("id", jobId)
     .maybeSingle();
   if (!job?.apify_run_id) {
     // Webhook may race the post-start update — 404 makes Apify retry.
     return NextResponse.json({ error: "unknown job" }, { status: 404 });
   }
-  if (job.apify_run_id !== runId) {
+  // Extra runs (IG reels) share the job's webhook — any of its run ids is valid.
+  const known = [job.apify_run_id, ...extraRunsOf(job.params).map((x) => x.runId)];
+  if (!known.includes(runId)) {
     return NextResponse.json({ error: "run mismatch" }, { status: 409 });
   }
 

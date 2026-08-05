@@ -31,11 +31,20 @@ export type Adapter = {
   parseItems(raw: Record<string, unknown>[]): MediaPost[];
   /** Profile picture URL from the dataset (transient CDN — ingest copies it to R2). */
   avatarOf(raw: Record<string, unknown>[], handle: string): string | undefined;
+  /**
+   * Additional actor runs a sync starts alongside the primary one (Instagram:
+   * reels live in a separate actor). Their datasets are concatenated with the
+   * primary's before parseItems — so parseItems must accept both shapes.
+   */
+  extraRuns?(handle: string, limit: number): { actorId: string; input: Record<string, unknown> }[];
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const s = (v: any): string | undefined => (typeof v === "string" && v ? v : undefined);
 const n = (v: any): number | undefined => (typeof v === "number" && v > 0 ? v : undefined);
+// Identifier: some actor builds emit pk/id as a number — stringify those.
+const id = (v: any): string | undefined =>
+  typeof v === "number" && Number.isFinite(v) ? String(v) : s(v);
 
 function isoFromUnix(v: any): string | undefined {
   const t = Number(v);
@@ -46,7 +55,19 @@ function isoFromUnix(v: any): string | undefined {
 // ── Instagram · instagram-scraper/fast-instagram-post-scraper ──
 // Output is IG's internal media shape: image_versions2/images, video_versions,
 // carousel_media, code (shortcode), taken_at, caption.text.
+// Reels come from a SECOND actor (instagram-profile-reels-scraper, via
+// extraRuns) whose items are flatter: video_url + image cover + dimensions.
 function igMediaOf(m: any): MediaFile | null {
+  const reel = s(m?.video_url);
+  if (reel) {
+    return {
+      url: reel,
+      type: "video",
+      posterUrl: s(m?.image) ?? s(m?.display_url),
+      width: n(m?.dimensions?.width),
+      height: n(m?.dimensions?.height),
+    };
+  }
   const vid = m?.video_versions?.[0];
   if (vid?.url) {
     const still =
@@ -70,11 +91,20 @@ const instagram: Adapter = {
     instagramUsernames: [handle],
     postsPerProfile: Math.max(5, limit), // actor minimum is 5
   }),
+  extraRuns: (handle, limit) => [
+    {
+      actorId: "instagram-scraper/instagram-profile-reels-scraper",
+      input: { instagramUsernames: [handle], postsPerProfile: Math.max(5, limit) },
+    },
+  ],
   parseItems: (raw) => {
     const posts: MediaPost[] = [];
     for (const item of raw as any[]) {
-      // pk first — it's the dedupe key in the DB, keep it stable across builds.
-      const postId = s(item?.pk) ?? s(item?.shortcode) ?? s(item?.code) ?? s(item?.id);
+      // pk first — it's the dedupe key in the DB, keep it stable across builds
+      // AND across the two actors (a reel cross-posted to the grid shares its
+      // pk, so the DB on-conflict drops the duplicate). id() also accepts
+      // numeric pks.
+      const postId = id(item?.pk) ?? s(item?.shortcode) ?? s(item?.code) ?? id(item?.id);
       if (!postId) continue;
       const media: MediaFile[] = [];
       if (Array.isArray(item?.carousel_media)) {
@@ -95,7 +125,8 @@ const instagram: Adapter = {
           s(item?.url) ??
           (shortcode ? `https://www.instagram.com/p/${shortcode}/` : undefined),
         caption: s(item?.caption?.text) ?? s(item?.caption),
-        postedAt: s(item?.date) ?? isoFromUnix(item?.taken_at) ?? s(item?.timestamp),
+        // taken_at is unix on the posts actor, ISO on the reels actor.
+        postedAt: s(item?.date) ?? isoFromUnix(item?.taken_at) ?? s(item?.taken_at) ?? s(item?.timestamp),
         media,
       });
     }
@@ -103,7 +134,7 @@ const instagram: Adapter = {
   },
   avatarOf: (raw, handle) => {
     for (const item of raw as any[]) {
-      const u = item?.user;
+      const u = item?.user ?? item?.owner; // reels items carry `owner`
       if (!u) continue;
       if (s(u?.username) && u.username.toLowerCase() !== handle) continue;
       const url = s(u?.hd_profile_pic_url_info?.url) ?? s(u?.profile_pic_url);
