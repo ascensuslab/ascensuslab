@@ -9,7 +9,14 @@ import { useStudio } from "@/components/studio/useStudioState";
 import StatusPill from "@/components/ui/StatusPill";
 import { Chip } from "@/components/ui/chips";
 import { isVideoJob, matchesFilter, type Job } from "@/lib/jobs";
-import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd } from "@/lib/pricing";
+import {
+  BILLING_MODE,
+  estImageUsd,
+  estVideoUsd,
+  fmtUsd,
+  gpuUsd,
+  rowGpuSeconds,
+} from "@/lib/pricing";
 
 function p(j: Job, key: string): string {
   const v = j.params?.[key];
@@ -83,9 +90,14 @@ export default function LedgerDrawer() {
                   j.completedAt && j.startedAt
                     ? `${((j.completedAt - j.startedAt) / 1000).toFixed(1)}s`
                     : "—";
+                // Real measured GPU seconds once the webhook stored them —
+                // the ≈-estimate only for queued/running/legacy rows.
+                const realSec = rowGpuSeconds(j.params);
                 const rowCost =
                   BILLING_MODE === "usd"
-                    ? `≈ ${fmtUsd(video ? estVideoUsd() : estImageUsd())}`
+                    ? realSec != null
+                      ? fmtUsd(gpuUsd(realSec))
+                      : `≈ ${fmtUsd(video ? estVideoUsd() : estImageUsd())}`
                     : `${video ? (s.video.cost ?? "—") : s.cost} cr`;
                 return (
                   <tr
