@@ -43,7 +43,7 @@ export default function Tile({
   /** small second line on failed tiles, e.g. "refunded" */
   subLabel?: string;
   generationId?: string;
-  onClick?: () => void;
+  onClick?: (e: React.MouseEvent) => void;
   /** double-click / Open action (lightbox) */
   onOpen?: () => void;
   /** override the box ratio (default 3/4) so real dims are honoured */

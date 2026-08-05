@@ -3,11 +3,13 @@
 // Session header: SESSION · counts · filter chips (All/Images/Video/Failed)
 // + the select/zip/clear session actions as chips on the same row.
 
+import { useState } from "react";
 import JSZip from "jszip";
 import { useStudio } from "@/components/studio/useStudioState";
 import { Chip } from "@/components/ui/chips";
 import { parallel } from "@/lib/parallel";
 import type { GalleryFilter } from "@/lib/jobs";
+import ModelPicker from "@/components/models/ModelPicker";
 
 const FILTERS: { id: GalleryFilter; label: string }[] = [
   { id: "all", label: "All" },
@@ -18,10 +20,13 @@ const FILTERS: { id: GalleryFilter; label: string }[] = [
 
 export default function SessionHeader() {
   const s = useStudio();
+  // add-to-model picker (drop 9) for the ticked selection
+  const [mpickAt, setMpickAt] = useState<{ left: number; top: number } | null>(null);
   const running = s.jobs.filter((j) => j.status === "generating" || j.status === "submitting").length;
   const queued = s.jobs.filter((j) => j.status === "queued").length;
   const done = s.jobs.filter((j) => j.status === "done").length;
   const doneJobs = s.jobs.filter((j) => j.status === "done" && j.images?.[0]);
+  const selWithDb = doneJobs.filter((j) => s.selected.has(j.id) && j.dbId);
 
   // Client-side zip of the ticked results — same CORS-dodging fetch as bulk.
   async function downloadSelected() {
@@ -90,6 +95,16 @@ export default function SessionHeader() {
           <>
             <Chip onClick={() => s.setSelected(new Set(doneJobs.map((j) => j.id)))}>All</Chip>
             <Chip onClick={() => s.setSelected(new Set())}>None</Chip>
+            <Chip
+              outline
+              disabled={selWithDb.length === 0}
+              onClick={(e) => {
+                const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                setMpickAt({ left: Math.min(rect.left, window.innerWidth - 320), top: rect.bottom + 6 });
+              }}
+            >
+              Add {s.selected.size ? `${selWithDb.length} ` : ""}to model ▸
+            </Chip>
             <Chip on={s.selected.size > 0} onClick={downloadSelected} disabled={!!s.zipLabel}>
               Download {s.selected.size}
             </Chip>
@@ -101,6 +116,21 @@ export default function SessionHeader() {
             >
               Done
             </Chip>
+            {mpickAt && (
+              <ModelPicker
+                payload={{
+                  header: `Add ${selWithDb.length === 1 ? "1 result" : `${selWithDb.length} results`} to`,
+                  generations: selWithDb.map((j) => ({ generationId: j.dbId!, mediaIdx: 0 })),
+                  foot: "The results keep their History rows, prompts and seeds. Adding only bundles them.",
+                }}
+                style={{ position: "fixed", left: mpickAt.left, top: mpickAt.top, zIndex: 40 }}
+                onClose={() => setMpickAt(null)}
+                onAdded={() => {
+                  s.setSelecting(false);
+                  s.setSelected(new Set());
+                }}
+              />
+            )}
           </>
         ) : (
           <>

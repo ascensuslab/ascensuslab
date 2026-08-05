@@ -7,7 +7,7 @@
 // rebases the position instead of closing. Keyboard-first:
 // ← → prev/next · esc close · space play · R reuse · D download · ⇧← first.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
 import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd } from "@/lib/pricing";
 import StatusPill from "@/components/ui/StatusPill";
@@ -17,6 +17,7 @@ import { isVideoJob, matchesFilter, type Job } from "@/lib/jobs";
 import { VIDEO_URL_RE } from "@/components/CardMedia";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
+import ModelPicker from "@/components/models/ModelPicker";
 
 function param(j: Job, key: string): string {
   const v = j.params?.[key];
@@ -29,6 +30,15 @@ export default function Lightbox() {
   const list = s.jobs.filter((j) => matchesFilter(j, s.filter));
   const idx = list.findIndex((j) => j.id === s.lightboxId);
   const job = idx >= 0 ? list[idx] : undefined;
+  // add-to-model picker (drop 9) — anchored inside the meta rail, shortcut M.
+  // Open-state is DERIVED (picker remembers which generation it was opened
+  // for), so navigation/close dismisses it without any effect.
+  const [mpickFor, setMpickFor] = useState<string | null>(null);
+  const mpickOpen = open && !!job?.dbId && mpickFor === job.dbId;
+  const setMpickOpen = (v: boolean | ((o: boolean) => boolean)) => {
+    const next = typeof v === "function" ? v(mpickOpen) : v;
+    setMpickFor(next ? (job?.dbId ?? null) : null);
+  };
   // Rebase on filter change: the current item left the set → clamp to the
   // remembered position in the new set (or close if it emptied). The ref is
   // only ever touched inside the effect (compiler rule: no refs in render);
@@ -82,6 +92,10 @@ export default function Lightbox() {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      // the picker owns the keyboard while open (its own esc stops propagation;
+      // typing in its inputs must not trigger lightbox verbs)
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       const go = (n: number) => {
         const next = list[Math.max(0, Math.min(list.length - 1, idx + n))];
         if (next) s.setLightboxId(next.id);
@@ -89,7 +103,8 @@ export default function Lightbox() {
       switch (e.key) {
         case "Escape":
           e.preventDefault();
-          s.setLightboxId(null);
+          if (mpickOpen) setMpickOpen(false);
+          else s.setLightboxId(null);
           break;
         case "ArrowRight":
           e.preventDefault();
@@ -117,6 +132,13 @@ export default function Lightbox() {
         case "d":
         case "D":
           if (url) downloadUrl(url);
+          break;
+        case "m":
+        case "M":
+          if (job?.dbId && job.status === "done") {
+            e.preventDefault();
+            setMpickOpen((o) => !o);
+          }
           break;
       }
     };
@@ -264,13 +286,33 @@ export default function Lightbox() {
           >
             Reuse exact inputs
           </Button>
+          <Button
+            block
+            variant="ghost"
+            hint="M"
+            disabled={!job.dbId || job.status !== "done"}
+            onClick={() => setMpickOpen((o) => !o)}
+          >
+            Add to model ▸
+          </Button>
           <div className="row">
             <Button variant="ghost" size="sm" hint="D" disabled={!url} onClick={() => url && downloadUrl(url)}>
               Download
             </Button>
           </div>
-          <span className="rs-lb-keys">← → prev/next · esc close · space play · R D · ⇧← first</span>
+          <span className="rs-lb-keys">← → prev/next · esc close · space play · M add to model · R D · ⇧← first</span>
         </div>
+        {mpickOpen && job.dbId && (
+          <ModelPicker
+            payload={{
+              header: "Add this generation to",
+              generations: [{ generationId: job.dbId, mediaIdx: 0 }],
+              foot: "Adds the image as it is. Reuse, pin and download stay where they are.",
+            }}
+            style={{ position: "fixed", right: 12, bottom: 170, width: 296, zIndex: 60 }}
+            onClose={() => setMpickOpen(false)}
+          />
+        )}
       </aside>
     </div>
   );

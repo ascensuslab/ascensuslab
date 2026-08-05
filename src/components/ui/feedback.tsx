@@ -7,7 +7,13 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
-export type ToastInput = { kind?: "ok" | "err"; title: string; detail?: string };
+export type ToastInput = {
+  kind?: "ok" | "err";
+  title: string;
+  detail?: string;
+  /** Optional inline action (drop 9's add-to-model Undo). Runs, then dismisses. */
+  action?: { label: string; run: () => void };
+};
 type ToastItem = ToastInput & { id: number };
 
 export function toast(t: ToastInput) {
@@ -45,6 +51,18 @@ export function ToastHost() {
             <div className="t">{t.title}</div>
             {t.detail && <div className="d">{t.detail}</div>}
           </div>
+          {t.action && (
+            <span
+              className="x"
+              style={{ textDecoration: "underline", textUnderlineOffset: 2 }}
+              onClick={() => {
+                t.action?.run();
+                setItems((prev) => prev.filter((x) => x.id !== t.id));
+              }}
+            >
+              {t.action.label}
+            </span>
+          )}
           <span
             className="x"
             onClick={() => setItems((prev) => prev.filter((x) => x.id !== t.id))}

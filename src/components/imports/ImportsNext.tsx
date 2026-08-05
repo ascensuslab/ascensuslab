@@ -33,6 +33,7 @@ import { sendBulkSeed } from "@/lib/bulk-handoff";
 import { Popover, PopoverHeader, PopoverItem } from "@/components/ui/Popover";
 import PlatformIcon from "@/components/imports/PlatformIcon";
 import Pfp from "@/components/imports/Pfp";
+import ModelPicker, { type PickerPayload } from "@/components/models/ModelPicker";
 
 type Account = {
   id: string;
@@ -117,6 +118,8 @@ export default function ImportsNext() {
   const [deleting, setDeleting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [consent, setConsent] = useState(false);
+  // add-to-model popover (drop 9): one primitive, anchored per launch point
+  const [mpick, setMpick] = useState<{ payload: PickerPayload; style: React.CSSProperties } | null>(null);
   const urlRef = useRef<HTMLInputElement>(null);
   const lastPickRef = useRef<string | null>(null);
 
@@ -754,6 +757,21 @@ export default function ImportsNext() {
                             selectMode={selectMode}
                             onOpen={() => setCur(it)}
                             onPick={(shift) => pick(it, shift)}
+                            onAdd={(rect) =>
+                              setMpick({
+                                payload: {
+                                  header: "Add this item to",
+                                  importItemIds: [it.id],
+                                  foot: `Adding is a reference. The item keeps living in @${a.handle} — and can sit in more than one model.`,
+                                },
+                                style: {
+                                  position: "fixed",
+                                  left: Math.min(rect.left, window.innerWidth - 320),
+                                  top: Math.min(rect.bottom + 6, window.innerHeight - 440),
+                                  zIndex: 40,
+                                },
+                              })
+                            }
                           />
                         ))}
                       </div>
@@ -774,6 +792,30 @@ export default function ImportsNext() {
                 <Button variant="ghost" disabled={!canBulk} onClick={useInBulk}>
                   Use in Bulk
                 </Button>
+                <Button
+                  variant="ghost"
+                  style={{ whiteSpace: "nowrap", borderColor: "var(--rs-text-faint)", background: "var(--rs-surface-sunk)" }}
+                  disabled={!selItems.length}
+                  onClick={(e) => {
+                    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                    // mixed image+video selections are fine — models don't care
+                    setMpick({
+                      payload: {
+                        header: `Add ${selItems.length} item${selItems.length === 1 ? "" : "s"} to`,
+                        importItemIds: selItems.map((i) => i.id),
+                        foot: "Adding is a reference. Items keep living in their accounts — and can sit in more than one model.",
+                      },
+                      style: {
+                        position: "fixed",
+                        right: Math.max(12, window.innerWidth - rect.right),
+                        bottom: window.innerHeight - rect.top + 8,
+                        zIndex: 40,
+                      },
+                    });
+                  }}
+                >
+                  Add to model ▸
+                </Button>
                 <Button variant="ghost" disabled={!selItems.length || zipBusy} onClick={downloadSelected}>
                   {zipBusy ? "Zipping…" : "Download (zip)"}
                 </Button>
@@ -783,6 +825,13 @@ export default function ImportsNext() {
               </div>
             )}
           </>
+        )}
+        {mpick && (
+          <ModelPicker
+            payload={mpick.payload}
+            style={mpick.style}
+            onClose={() => setMpick(null)}
+          />
         )}
       </main>
       <aside className="rs-inspector">
@@ -1170,6 +1219,7 @@ function ImpTile({
   selectMode,
   onOpen,
   onPick,
+  onAdd,
 }: {
   item: Item;
   on: boolean;
@@ -1177,6 +1227,7 @@ function ImpTile({
   selectMode: boolean;
   onOpen: () => void;
   onPick: (shift: boolean) => void;
+  onAdd?: (rect: DOMRect) => void;
 }) {
   const url = item.r2_url;
   const failed = item.status === "failed";
@@ -1185,7 +1236,9 @@ function ImpTile({
       type="button"
       className={`rs-hc ${on ? "on" : ""} ${cur ? "cur" : ""} ${!url && !failed ? "skel" : ""}`}
       onClick={(e) => {
-        if (selectMode) onPick(e.shiftKey);
+        // shift/meta-click starts a selection from zero (Daniel's ask) —
+        // same entry the Models tiles already have
+        if (selectMode || e.shiftKey || e.metaKey || e.ctrlKey) onPick(e.shiftKey);
         else onOpen();
       }}
       draggable={!!url}
@@ -1221,6 +1274,18 @@ function ImpTile({
               <path d="M2.3 6.2l2.4 2.4 5-5.2" />
             </svg>
           )}
+        </span>
+      )}
+      {url && !selectMode && onAdd && (
+        <span
+          className="rs-addb"
+          title="Add to model"
+          onClick={(e) => {
+            e.stopPropagation();
+            onAdd((e.currentTarget as HTMLElement).getBoundingClientRect());
+          }}
+        >
+          +
         </span>
       )}
     </button>

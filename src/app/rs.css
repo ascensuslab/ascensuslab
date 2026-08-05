@@ -947,6 +947,121 @@
 .rs-selstrip img,.rs-selstrip .more{width:40px;height:53px;object-fit:cover;border-radius:2px;display:block}
 .rs-selstrip .more{display:grid;place-items:center;background:var(--rs-surface-sunk);box-shadow:inset 0 0 0 1px var(--rs-line);font-family:var(--rs-font-mono);font-size:9px;color:var(--rs-text-dim)}
 
+/* ═══ Models /models (design drop 9, ADDENDUM-09 + screens/models.css) ═══
+   Extends the Library system: shell, topbar, .rs-libhd, tiles, selbar,
+   inspector groups and toast all come from above. Only the new primitives
+   live here. Tokens only, both themes. */
+
+/* topbar model chip: account-switcher anatomy, cover instead of pfp */
+.rs-mchip{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:3px 8px 3px 4px;font-size:12px;cursor:pointer;color:var(--rs-text);font-family:inherit}
+.rs-mchip:hover{border-color:var(--rs-text-faint)}
+.rs-mchip .cv{color:var(--rs-text-faint);font-size:10px}
+.rs-mchip .cnt{font-family:var(--rs-font-mono);font-size:10.5px;color:var(--rs-text-dim)}
+.rs-cover{flex:none;border-radius:2px;overflow:hidden;background:var(--rs-media-empty);display:block}
+.rs-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.rs-cover.c16{width:16px;height:21px}
+.rs-cover.c22{width:22px;height:29px}
+.rs-cover.c34{width:34px;height:45px}
+
+/* all-models overview */
+.rs-mgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;padding-bottom:16px}
+.rs-mc{border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden;background:var(--rs-surface);cursor:pointer;text-align:left;font-family:inherit;color:var(--rs-text);padding:0}
+.rs-mc:hover{border-color:var(--rs-text-faint)}
+.rs-mc.on{border-color:var(--rs-select);box-shadow:0 0 0 1px var(--rs-select)}
+.rs-mc .strip{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--rs-line-soft)}
+.rs-mc .strip span{position:relative;aspect-ratio:3/4;background:var(--rs-media-empty);overflow:hidden;display:block}
+.rs-mc .strip img{width:100%;height:100%;object-fit:cover;display:block}
+.rs-mc .strip .more{display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-dim);background:var(--rs-surface-sunk)}
+.rs-mc .mb{padding:9px 10px 10px}
+.rs-mc .r1{display:flex;align-items:baseline;gap:8px}
+.rs-mc .nm{font-size:13px;font-weight:600;letter-spacing:-.01em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-mc .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10.5px;color:var(--rs-text-dim)}
+.rs-mc .r3{display:flex;align-items:center;gap:8px;margin-top:8px}
+.rs-mc .gb{margin-left:auto;font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-faint);white-space:nowrap}
+.rs-mc .empty-cov{aspect-ratio:12/4;display:grid;place-items:center;background:var(--rs-surface-sunk);font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint)}
+.rs-mc.new{border-style:dashed;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:180px;color:var(--rs-text-faint);background:none}
+.rs-mc.new .plus{font-size:18px;line-height:1}
+.rs-mc.new .lb{font-size:11.5px;margin-top:7px}
+/* two-segment composition bar: generated / source material */
+.rs-cb{display:flex;height:3px;border-radius:2px;overflow:hidden;background:var(--rs-track);margin-top:8px}
+.rs-cb i{display:block;height:100%}
+.rs-cb .g{background:var(--rs-text)}
+.rs-cb .s{background:var(--rs-text-faint)}
+.rs-lg{margin-top:6px;font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* per-item provenance chip: same glass material as the video-duration badge */
+.rs-prov{position:absolute;right:4px;bottom:4px;width:15px;height:15px;border-radius:var(--rs-radius-pill);display:grid;place-items:center;background:rgba(8,8,10,.55);backdrop-filter:blur(4px);color:#fff;z-index:2}
+
+/* pickable grids OUTSIDE the Library (History selection, drop 9): the same
+   glass-check tile states .rs-lib carries, under a standalone scope */
+.rs-pickable .rs-hc .pick{position:absolute;left:5px;top:5px;width:15px;height:15px;border-radius:3px;background:var(--rs-chip-glass);backdrop-filter:blur(6px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.75);opacity:0;display:grid;place-items:center;color:#fff;z-index:2}
+.rs-pickable .rs-hc:hover .pick{opacity:1}
+.rs-pickable .rs-hc.on{outline:none;box-shadow:0 0 0 2px var(--rs-select)}
+.rs-pickable .rs-hc.on img,.rs-pickable .rs-hc.on video{opacity:.82}
+.rs-pickable .rs-hc.on .pick{opacity:1;background:var(--rs-solid);box-shadow:inset 0 0 0 1px var(--rs-solid);color:var(--rs-on-solid)}
+
+/* hover "add to model" on a tile (Library, History, model grids) */
+.rs-addb{position:absolute;right:5px;top:5px;width:17px;height:17px;border-radius:var(--rs-radius-pill);display:grid;place-items:center;background:rgba(255,255,255,.22);backdrop-filter:blur(6px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.72);color:#fff;font-size:12px;line-height:1;opacity:0;cursor:pointer;z-index:3;border:none;padding:0;font-family:inherit}
+.rs-hc:hover .rs-addb,.rs-addb.on{opacity:1}
+.rs-addb.on{background:var(--rs-solid);box-shadow:inset 0 0 0 1px var(--rs-solid);color:var(--rs-on-solid)}
+
+/* the model picker: one popover, four launch points */
+.rs-mpick{position:absolute;z-index:30;width:304px;background:var(--rs-surface);border:1px solid var(--rs-line);border-radius:var(--rs-radius);box-shadow:0 10px 30px rgba(8,8,10,.15);padding:4px;display:flex;flex-direction:column}
+.rs-mpick .ph{display:flex;align-items:center;gap:8px;padding:6px 8px 5px}
+.rs-mpick .ph h5{margin:0;font-size:9.5px;font-weight:600;letter-spacing:var(--rs-tracking-cap);text-transform:uppercase;color:var(--rs-text-faint)}
+.rs-mpick .ph .ln{flex:1;height:1px;background:var(--rs-line-soft)}
+.rs-mpick .ph .k{font-family:var(--rs-font-mono);font-size:9px;color:var(--rs-text-faint)}
+.rs-mpick .msearch{padding:0 4px 4px}
+.rs-mpick .msearch input{font-size:12px;padding:5px 8px}
+.rs-mrows{display:flex;flex-direction:column;gap:1px;max-height:232px;overflow:auto}
+.rs-mrow{display:flex;align-items:center;gap:9px;padding:4px 8px 4px 4px;border-radius:var(--rs-radius-sm);cursor:pointer;min-width:0;border:none;background:none;font-family:inherit;color:var(--rs-text);text-align:left;width:100%}
+.rs-mrow:hover,.rs-mrow.on{background:var(--rs-surface-sunk)}
+.rs-mrow .nm{font-size:12px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-mrow .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10px;color:var(--rs-text-faint)}
+.rs-mrow .has{font-family:var(--rs-font-mono);font-size:9px;color:var(--rs-text-dim);background:var(--rs-surface-sunk);box-shadow:inset 0 0 0 1px var(--rs-line);border-radius:3px;padding:1px 5px;white-space:nowrap}
+.rs-mrow.on .has{background:var(--rs-surface)}
+.rs-mrow .ent{font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint);opacity:0}
+.rs-mrow.on .ent,.rs-mrow:hover .ent{opacity:1}
+.rs-mnew{display:flex;align-items:center;gap:7px;padding:7px 5px 4px;margin-top:3px;border-top:1px solid var(--rs-line-soft)}
+.rs-mnew .pl{font-size:12px;color:var(--rs-text-faint);padding-left:3px}
+.rs-mnew input{font-size:12px;padding:5px 8px}
+.rs-mnew .rs-chip{flex:none}
+.rs-mpick .foot{padding:6px 8px 3px;font-size:10px;line-height:1.45;color:var(--rs-text-faint);text-wrap:pretty}
+
+/* drop target for direct upload */
+.rs-dropzone{position:absolute;inset:8px 16px 16px;z-index:12;border:1px dashed var(--rs-text-faint);border-radius:var(--rs-radius);background:var(--rs-surface);opacity:.97;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;pointer-events:none}
+.rs-dropzone h3{margin:0;font-size:16px;font-weight:600;letter-spacing:-.01em}
+.rs-dropzone p{margin:0;max-width:340px;font-size:11.5px;line-height:1.55;color:var(--rs-text-dim);text-wrap:pretty}
+.rs-dropzone .gl{display:flex;gap:5px;margin-top:5px}
+.rs-dropzone .gl span{font-family:var(--rs-font-mono);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--rs-text-faint);border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);padding:3px 7px}
+.rs-hasdrop{position:relative}
+/* upload progress rows in the inspector */
+.rs-upl{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--rs-line-soft)}
+.rs-upl .fn{font-family:var(--rs-font-mono);font-size:10.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rs-text-dim)}
+.rs-upl .bar{width:64px;height:2px;background:var(--rs-track);border-radius:2px;overflow:hidden;flex:none}
+.rs-upl .bar i{display:block;height:100%;background:var(--rs-select);transition:width .3s}
+.rs-upl .pc{font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-faint);width:38px;text-align:right;flex:none}
+.rs-upl .dn{color:var(--rs-ok);flex:none;display:grid;place-items:center}
+.rs-upl.bad .fn,.rs-upl.bad .pc{color:var(--rs-err)}
+
+/* model panel (inspector) */
+.rs-mhead{display:flex;align-items:center;gap:11px;margin-bottom:11px}
+.rs-mhead .m{min-width:0;display:block}
+.rs-mhead .h{display:block;font-size:15px;font-weight:600;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-mhead .p{display:block;margin-top:3px;font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint);white-space:nowrap}
+.rs-astats.two{grid-template-columns:repeat(2,1fr);margin-top:7px}
+.rs-srow{display:flex;align-items:center;gap:9px;padding:6px 0;border-bottom:1px solid var(--rs-line-soft)}
+.rs-srow .nm{font-size:11.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-srow .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10px;color:var(--rs-text-faint)}
+.rs-gone{font-family:var(--rs-font-mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--rs-text-dim);background:var(--rs-surface-sunk);border-radius:3px;padding:2px 5px;white-space:nowrap}
+/* bucket section headers reuse .rs-ash; this is the label variant */
+.rs-bh{display:flex;align-items:center;gap:8px}
+.rs-bh .lb{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:12.5px;font-weight:500}
+.rs-bh .lb svg{color:var(--rs-text-dim)}
+.rs-callout{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--rs-text-faint);padding:2px 0 8px;text-wrap:pretty}
+.rs-callout b{font-weight:400;color:var(--rs-text-dim)}
+.rs-callout svg{flex:none;color:var(--rs-text-dim)}
+
 /* ═══ 1280×800 floor (foundations/viewport-1280.html) ═══
    rail 54→46 (items 30×26) · inspector 380→340 (param label 78→70) ·
    gutters 16→12 · gallery gap 7→6 · 6-across held. Below 1280 the window

@@ -4,8 +4,11 @@
 // Every generation is its own tile (batches get their own scope); Reuse jumps
 // to the studio with exact inputs (?reuse=).
 
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Button from "@/components/ui/Button";
 import { Group } from "@/components/studio/Inspector";
+import ModelPicker, { type PickerPayload } from "@/components/models/ModelPicker";
 import { BILLING_MODE, fmtUsd, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
 import { isVideoRow, rowUsd } from "@/lib/useSpend";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -65,6 +68,28 @@ export function GenGrid({
   selId: string | null;
   onSelect: (r: GenRow) => void;
 }) {
+  // add-to-model (drop 9): hover + on a tile opens THE picker, same as Library
+  const [mpick, setMpick] = useState<{ payload: PickerPayload; style: React.CSSProperties } | null>(
+    null,
+  );
+  // shift-click multi-select (Daniel's ask): pick several generations, then
+  // bundle them into a model from the sticky selection bar. Pure-updater +
+  // range-outside-the-updater, the drop-8 pattern.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const lastPickRef = useRef<string | null>(null);
+  const pickMode = picked.size > 0;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      if (e.key === "Escape") {
+        setPicked(new Set());
+        lastPickRef.current = null;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   if (rows === null) {
     return (
       <div className="rs-hempty">
@@ -88,6 +113,34 @@ export function GenGrid({
     );
   }
   const groups = groupByDay(visible, (r) => r.created_at);
+  const eligible = visible.filter((r) => r.status === "completed" && r.image_urls?.[0]);
+  const pickTile = (r: GenRow, shift: boolean) => {
+    const last = lastPickRef.current;
+    lastPickRef.current = r.id;
+    if (shift && last) {
+      const a = eligible.findIndex((x) => x.id === last);
+      const b = eligible.findIndex((x) => x.id === r.id);
+      if (a !== -1 && b !== -1) {
+        const range = eligible.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.id);
+        setPicked((prev) => {
+          const next = new Set(prev);
+          for (const id of range) next.add(id);
+          return next;
+        });
+        return;
+      }
+    }
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(r.id)) next.delete(r.id);
+      else next.add(r.id);
+      return next;
+    });
+  };
+  const clearPicked = () => {
+    setPicked(new Set());
+    lastPickRef.current = null;
+  };
   return (
     <>
       {groups.map((g) => (
@@ -99,16 +152,21 @@ export function GenGrid({
               {dayCost(g.rows, unit)}
             </span>
           </div>
-          <div className="rs-hgrid">
+          <div className="rs-hgrid rs-pickable">
             {g.rows.map((r) => {
               const url = r.image_urls?.[0];
               const video = isVideoRow(r);
+              const pickable = r.status === "completed" && !!url;
               return (
                 <button
                   key={r.id}
                   type="button"
-                  className={`rs-hc ${selId === r.id ? "sel" : ""}`}
-                  onClick={() => onSelect(r)}
+                  className={`rs-hc ${selId === r.id ? "sel" : ""} ${picked.has(r.id) ? "on" : ""}`}
+                  onClick={(e) => {
+                    if (pickMode || e.shiftKey || e.metaKey || e.ctrlKey) {
+                      if (pickable) pickTile(r, e.shiftKey);
+                    } else onSelect(r);
+                  }}
                 >
                   {url ? (
                     video ? (
@@ -139,12 +197,60 @@ export function GenGrid({
                       {r.id.slice(0, 4)} · {tileTime(r.created_at)}
                     </span>
                   </span>
+                  {pickable && (
+                    <span
+                      className="pick"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        pickTile(r, e.shiftKey);
+                      }}
+                    >
+                      {picked.has(r.id) && (
+                        <svg viewBox="0 0 12 12" width={9} height={9} fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                          <path d="M2.3 6.2l2.4 2.4 5-5.2" />
+                        </svg>
+                      )}
+                    </span>
+                  )}
+                  {r.status === "completed" && url && !pickMode && (
+                    <span
+                      className="rs-addb"
+                      title="Add to model — M in the lightbox"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                        setMpick({
+                          payload: {
+                            header: "Add this generation to",
+                            generations: [{ generationId: r.id, mediaIdx: 0 }],
+                            foot: "The generation keeps its History row, prompt and seed. Adding only bundles it.",
+                          },
+                          style: {
+                            position: "fixed",
+                            left: Math.min(rect.left, window.innerWidth - 320),
+                            top: Math.min(rect.bottom + 6, window.innerHeight - 440),
+                            zIndex: 40,
+                          },
+                        });
+                      }}
+                    >
+                      +
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
         </div>
       ))}
+      {mpick && (
+        <ModelPicker
+          payload={mpick.payload}
+          style={mpick.style}
+          onClose={() => setMpick(null)}
+          onAdded={() => clearPicked()}
+        />
+      )}
       {hasMore && (
         <button
           type="button"
@@ -154,6 +260,39 @@ export function GenGrid({
         >
           {loadingMore ? "Loading…" : "Load 100 more"}
         </button>
+      )}
+      {pickMode && (
+        <div className="rs-lib-selbar" style={{ position: "sticky", bottom: 0, zIndex: 5 }}>
+          <span className="c">{picked.size} selected</span>
+          <span className="k">generations</span>
+          <span className="sp" />
+          <span className="rs-tip">adding is a reference — History keeps every row</span>
+          <Button
+            variant="ghost"
+            style={{ whiteSpace: "nowrap", borderColor: "var(--rs-text-faint)", background: "var(--rs-surface-sunk)" }}
+            onClick={(e) => {
+              const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+              setMpick({
+                payload: {
+                  header: `Add ${picked.size === 1 ? "1 generation" : `${picked.size} generations`} to`,
+                  generations: [...picked].map((id) => ({ generationId: id, mediaIdx: 0 })),
+                  foot: "The generations keep their History rows, prompts and seeds. Adding only bundles them.",
+                },
+                style: {
+                  position: "fixed",
+                  right: Math.max(12, window.innerWidth - rect.right),
+                  bottom: window.innerHeight - rect.top + 8,
+                  zIndex: 40,
+                },
+              });
+            }}
+          >
+            Add to model ▸
+          </Button>
+          <Button variant="ghost" hint="esc" onClick={clearPicked}>
+            Done
+          </Button>
+        </div>
       )}
     </>
   );

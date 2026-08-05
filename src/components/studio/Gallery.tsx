@@ -79,9 +79,13 @@ export default function Gallery() {
             error={j.error}
             subLabel={j.status === "error" ? "refunded" : undefined}
             generationId={j.dbId}
-            onClick={() => {
-              if (s.selecting) {
-                if (j.status === "done" && url) s.toggleSelected(j.id);
+            onClick={(e) => {
+              // shift/meta-click starts selecting without the Select chip
+              if (s.selecting || e.shiftKey || e.metaKey || e.ctrlKey) {
+                if (j.status === "done" && url) {
+                  if (!s.selecting) s.setSelecting(true);
+                  s.toggleSelected(j.id);
+                }
               } else {
                 s.setSelectedId(s.selectedId === j.id ? null : j.id);
               }

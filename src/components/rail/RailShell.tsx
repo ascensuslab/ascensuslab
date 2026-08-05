@@ -24,14 +24,17 @@ export type RailDest =
   | "bulk"
   | "batch"
   | "imports"
+  | "models"
   | "describe"
   | "history"
   | "costs";
 
-// LB sits between ST and BK (design drop 8): sources come before batches.
+// LB sits between ST and BK (design drop 8); MD between LB and BK (drop 9):
+// source material comes in (LB), gets bundled (MD), then gets run (BK/BT).
 const ITEMS: { dest: RailDest; label: string; title: string; href: string | null }[] = [
   { dest: "studio", label: "ST", title: "Studio", href: "/" },
   { dest: "imports", label: "LB", title: "Library — imported social media", href: "/imports" },
+  { dest: "models", label: "MD", title: "Models — a character's bundled media", href: "/models" },
   { dest: "bulk", label: "BK", title: "Bulk", href: "/bulk" },
   { dest: "batch", label: "BT", title: "Batch monitor — open a batch from Bulk", href: null },
   { dest: "describe", label: "DS", title: "Describe", href: "/describe" },
