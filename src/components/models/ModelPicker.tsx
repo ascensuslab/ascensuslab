@@ -241,10 +241,10 @@ export default function ModelPicker({
           }}
         />
       </div>
-      <div className="rs-mrows">
-        {models === null && <div className="rs-mrow"><span className="nm" style={{ color: "var(--rs-text-faint)" }}>loading…</span></div>}
+      <div className="rs-mprows">
+        {models === null && <div className="rs-mprow"><span className="nm" style={{ color: "var(--rs-text-faint)" }}>loading…</span></div>}
         {models !== null && filtered.length === 0 && (
-          <div className="rs-mrow">
+          <div className="rs-mprow">
             <span className="nm" style={{ color: "var(--rs-text-faint)" }}>
               {models.length === 0 ? "no models yet — create one below" : "no match"}
             </span>
@@ -254,7 +254,7 @@ export default function ModelPicker({
           <button
             key={m.id}
             type="button"
-            className={`rs-mrow ${i === active ? "on" : ""}`}
+            className={`rs-mprow ${i === active ? "on" : ""}`}
             onMouseEnter={() => setActive(i)}
             onClick={() => addTo(m.id, m.name)}
             disabled={busy}

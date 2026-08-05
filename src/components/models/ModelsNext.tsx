@@ -607,7 +607,7 @@ export default function ModelsNext() {
             </div>
             <div className={`rs-lib ${dragOver ? "rs-hasdrop" : ""}`} data-testid="model-body">
               {dragOver && (
-                <div className="rs-dropzone">
+                <div className="rs-mdrop">
                   <h3>Drop to upload into {focus.name}</h3>
                   <p>
                     Photos and videos land in <b>Source material</b> and are stored in your
