@@ -179,7 +179,7 @@ export default function Lightbox() {
         <div className="rs-lb-stage">
           {job.status === "done" && url ? (
             video ? (
-              <video ref={videoRef} src={url} controls loop playsInline autoPlay />
+              <video ref={videoRef} src={url} controls loop playsInline autoPlay muted />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={url} alt={job.prompt} />

@@ -2,9 +2,10 @@
 
 // Grid video that only exists while visible (Phase S2 perf). Off-screen it
 // renders the poster still (or nothing over the tile's media-empty bg);
-// entering the viewport mounts the real autoplaying <video> with the house
-// hover-unmute; leaving unmounts back to the poster. Detail/stage players
-// should NOT use this — it's for grids with many simultaneous videos.
+// entering the viewport mounts the real autoplaying <video>, always muted —
+// tiles never play sound (Daniel, 2026-08-05; sound lives in the lightbox
+// controls). Detail/stage players should NOT use this — it's for grids with
+// many simultaneous videos.
 
 import { useEffect, useRef, useState } from "react";
 import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
@@ -53,12 +54,6 @@ export default function LazyVideo({
           playsInline
           preload="metadata"
           style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-          onMouseEnter={(e) => {
-            e.currentTarget.muted = false;
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.muted = true;
-          }}
         />
       ) : posterThumb ? (
         // eslint-disable-next-line @next/next/no-img-element

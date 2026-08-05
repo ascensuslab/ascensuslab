@@ -41,7 +41,8 @@ export default function CardMedia({
   thumbWidth,
 }: Props) {
   const media = VIDEO_URL_RE.test(url) ? (
-    <video src={url} controls loop playsInline onClick={onClick} title={title} />
+    // muted like every preview — the controls offer unmute
+    <video src={url} controls loop playsInline muted onClick={onClick} title={title} />
   ) : (
     // eslint-disable-next-line @next/next/no-img-element
     <img
