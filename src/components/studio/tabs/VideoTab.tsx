@@ -9,7 +9,7 @@ import { useRef, useState } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
 import { BILLING_MODE, estImageUsd, fmtUsd } from "@/lib/pricing";
 import { Group } from "@/components/studio/Inspector";
-import { Hint, Label, ParamRow, Seg, Select } from "@/components/ui/fields";
+import { Hint, Input, Label, ParamRow, Seg, Select } from "@/components/ui/fields";
 import Button from "@/components/ui/Button";
 import { Chip } from "@/components/ui/chips";
 import VideoScrubber from "@/components/VideoScrubber";
@@ -92,7 +92,17 @@ export default function VideoTab() {
             <Label>Template</Label>
             <Select
               value={v.templateId}
-              onChange={(e) => s.setVideo({ templateId: e.target.value })}
+              onChange={(e) => {
+                const id = e.target.value;
+                const t = s.templates.find((x) => x.id === id);
+                s.setVideo({
+                  templateId: id,
+                  // the character's WAN LoRA rides along when the template has one
+                  ...(t?.wan_hf_url
+                    ? { wanUrl: t.wan_hf_url, wanStrength: Number(t.wan_strength ?? 1) }
+                    : {}),
+                });
+              }}
             >
               <option value="">pick a template…</option>
               {s.templates.map((t) => (
@@ -202,6 +212,56 @@ export default function VideoTab() {
             )}
           </div>
         )}
+      </Group>
+
+      <Group title="Character WAN LoRA" tag={v.wanUrl.trim() ? "on" : undefined}>
+        <Label>Quick-fill from template</Label>
+        <Select
+          value=""
+          onChange={(e) => {
+            const t = s.templates.find((x) => x.id === e.target.value);
+            if (!t) return;
+            if (t.wan_hf_url) {
+              s.setVideo({ wanUrl: t.wan_hf_url, wanStrength: Number(t.wan_strength ?? 1) });
+            } else {
+              s.setVideo({ wanUrl: "" });
+            }
+          }}
+        >
+          <option value="">pick a template…</option>
+          {s.templates.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+              {t.wan_hf_url ? "" : " (no WAN LoRA saved)"}
+            </option>
+          ))}
+        </Select>
+        <div style={{ marginTop: 8 }}>
+          <Label>WAN LoRA URL</Label>
+          <Input
+            placeholder="https://huggingface.co/…/resolve/main/….safetensors"
+            value={v.wanUrl}
+            spellCheck={false}
+            onChange={(e) => s.setVideo({ wanUrl: e.target.value })}
+          />
+        </div>
+        {v.wanUrl.trim() && (
+          <div style={{ marginTop: 8 }}>
+            <ParamRow
+              label="Strength"
+              value={v.wanStrength}
+              min={0}
+              max={3}
+              step={0.05}
+              onChange={(x) => s.setVideo({ wanStrength: x })}
+            />
+          </div>
+        )}
+        <Hint>
+          optional — a <b>WAN-video</b> LoRA (not the image LoRA) applied to the
+          generation. Public HF URL only. Saving a template while this is set
+          stores it on the template.
+        </Hint>
       </Group>
 
       <Group title="Output">

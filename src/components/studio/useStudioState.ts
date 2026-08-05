@@ -108,6 +108,10 @@ type VideoState = {
   templateId: string;
   candidates: string[];
   busy: null | "capturing" | "describing" | "queueing";
+  // Character WAN LoRA (Phase X): template quick-fill or pasted public-HF URL,
+  // applied worker-side as a LoraLoaderModelOnly in the sky graph.
+  wanUrl: string;
+  wanStrength: number;
 };
 
 const DT_DEFAULTS: DtState = {
@@ -196,6 +200,8 @@ export function useStudioState() {
     templateId: "",
     candidates: [],
     busy: null,
+    wanUrl: "",
+    wanStrength: 1,
   });
   const setVideo = (p: Partial<VideoState>) => setVideoState((s) => ({ ...s, ...p }));
 
@@ -442,6 +448,11 @@ export function useStudioState() {
             megapixels: dt.mp,
           }
         : null,
+      // WAN LoRA rides along only when the Video tab has one — undefined keeps
+      // the template's stored value (an image-side overwrite must not wipe it).
+      ...(video.wanUrl.trim()
+        ? { wanHfUrl: video.wanUrl.trim(), wanStrength: video.wanStrength }
+        : {}),
     };
   }
 
@@ -707,6 +718,8 @@ export function useStudioState() {
         height: preset.h,
         maxSeconds: video.seconds,
         fps: video.fps,
+        wanLoraUrl: video.wanUrl.trim() || undefined,
+        wanLoraStrength: video.wanUrl.trim() ? video.wanStrength : undefined,
       }),
     })
       .then(async (res) => {
@@ -879,6 +892,8 @@ export function useStudioState() {
         ...(presetIdx >= 0 ? { presetIdx } : {}),
         ...(VIDEO_FPS.includes(p.fps) ? { fps: p.fps } : {}),
         ...(p.maxSeconds != null ? { seconds: p.maxSeconds } : {}),
+        wanUrl: typeof p.wanLoraUrl === "string" ? p.wanLoraUrl : "",
+        wanStrength: Number.isFinite(Number(p.wanLoraStrength)) ? Number(p.wanLoraStrength) : 1,
         candidates: [],
         error: null,
       });

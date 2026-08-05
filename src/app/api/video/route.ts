@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { persistAndSubmit } from "@/lib/submit-generation";
 import { getVideoCost } from "@/lib/credits";
+import { checkHfLora } from "@/lib/hf-lora";
 
 // SKY character-transfer video (Phase S). One driving video + one character
 // reference image → the sky-api RunPod endpoint regenerates the subject as the
@@ -27,6 +28,10 @@ type Body = {
   maxSeconds?: number;
   seed?: number;
   fps?: number; // 20 or 30 — output is always fps×2 after interpolation
+  // Phase X: character WAN LoRA — worker downloads it (public HF only) and
+  // injects a LoraLoaderModelOnly after the motion LoRA in the sky graph.
+  wanLoraUrl?: string;
+  wanLoraStrength?: number;
 };
 
 function badUrl(u: unknown): boolean {
@@ -82,11 +87,32 @@ export async function POST(req: NextRequest) {
         ? Math.floor(rawSeed)
         : Math.floor(Math.random() * 0xffffffff);
 
+    const wanLoraUrl = body.wanLoraUrl?.trim() || undefined;
+    let wanLoraStrength: number | undefined;
+    if (wanLoraUrl) {
+      wanLoraStrength = Number(body.wanLoraStrength ?? 1);
+      if (!Number.isFinite(wanLoraStrength) || wanLoraStrength < 0 || wanLoraStrength > 3) {
+        return NextResponse.json(
+          { error: "wanLoraStrength must be between 0 and 3" },
+          { status: 400 },
+        );
+      }
+    }
+
     const supabase = await createClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+
+    // Fail fast, spend nothing: the WAN LoRA must be fetchable (public HF,
+    // ≤2GB) before any credit moves — same rule as faceswap/bulk.
+    if (wanLoraUrl) {
+      const check = await checkHfLora(wanLoraUrl);
+      if (!check.ok) {
+        return NextResponse.json({ error: `WAN LoRA: ${check.error}` }, { status: 400 });
+      }
+    }
 
     const admin = createAdminClient();
     const cost = await getVideoCost(admin);
@@ -99,6 +125,7 @@ export async function POST(req: NextRequest) {
       fps,
       max_duration_seconds: maxSeconds,
       seed,
+      ...(wanLoraUrl ? { wan_lora_url: wanLoraUrl, wan_lora_strength: wanLoraStrength } : {}),
     };
 
     const params = {
@@ -110,6 +137,7 @@ export async function POST(req: NextRequest) {
       maxSeconds,
       seed,
       fps,
+      ...(wanLoraUrl ? { wanLoraUrl, wanLoraStrength } : {}),
     };
 
     const outcome = await persistAndSubmit(admin, user.id, {

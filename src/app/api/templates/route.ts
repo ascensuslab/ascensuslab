@@ -31,10 +31,14 @@ type TemplateInput = {
   turboLoraStrength?: number;
   mp?: number; // Phase R2: generation resolution in megapixels
   detailer?: unknown; // Phase T2: face-detailer block (null/absent = no face pass)
+  // Phase X: character WAN-video LoRA. undefined = leave stored value alone
+  // (image-side overwrite-saves must not wipe it); "" = clear; url = set.
+  wanHfUrl?: string;
+  wanStrength?: number;
 };
 
-const COLUMNS =
-  "id, name, hf_url, strength, trigger, features, steps, cfg, denoise, sampler, scheduler, turbo_lora_strength, mp, detailer, created_at, updated_at";
+// (was a fixed COLUMNS list — replaced by select("*") everywhere so reads and
+// write-returns survive a not-yet-run column migration; see GET comment.)
 
 async function requireUser() {
   const supabase = await createClient();
@@ -58,6 +62,8 @@ type CleanTemplate = {
   turbo_lora_strength: number;
   mp: number;
   detailer: StoredDetailer | null;
+  wan_hf_url?: string | null; // absent key = don't touch the stored value
+  wan_strength?: number;
 };
 
 function cleanFields(body: TemplateInput): CleanTemplate | { error: string } {
@@ -110,10 +116,22 @@ function cleanFields(body: TemplateInput): CleanTemplate | { error: string } {
     if ("error" in d) return { error: d.error };
     detailer = d;
   }
-  return {
+  const out: CleanTemplate = {
     name, hf_url, strength, trigger, features,
     steps, cfg, denoise, sampler, scheduler, turbo_lora_strength, mp, detailer,
   };
+  // Phase X: WAN LoRA fields ride along only when the client sent them.
+  if (body.wanHfUrl !== undefined) {
+    const wan = body.wanHfUrl.trim();
+    if (wan.length > 600) return { error: "wanHfUrl too long" };
+    const ws = Number(body.wanStrength ?? 1);
+    if (!Number.isFinite(ws) || ws < 0 || ws > 3) {
+      return { error: "wanStrength must be between 0 and 3" };
+    }
+    out.wan_hf_url = wan || null;
+    out.wan_strength = ws;
+  }
+  return out;
 }
 
 export async function GET() {
@@ -121,9 +139,12 @@ export async function GET() {
   if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
 
   const admin = createAdminClient();
+  // select("*"), not COLUMNS: reads must keep working when a later column
+  // migration (e.g. phase-x wan_hf_url) hasn't run yet — extra columns are
+  // harmless, a missing named column would 42703 the whole read.
   const { data, error } = await admin
     .from("templates")
-    .select(COLUMNS)
+    .select("*")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });
   if (error) {
@@ -150,19 +171,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `detailer LoRA: ${dCheck.error}` }, { status: 400 });
     }
   }
+  if (fields.wan_hf_url) {
+    const wCheck = await checkHfLora(fields.wan_hf_url);
+    if (!wCheck.ok) {
+      return NextResponse.json({ error: `WAN LoRA: ${wCheck.error}` }, { status: 400 });
+    }
+  }
 
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("templates")
     .insert({ user_id: user.id, ...fields })
-    .select(COLUMNS)
+    .select("*")
     .single();
   if (error) {
     if (MISSING_TABLE.has(error.code)) {
       return NextResponse.json(
         {
           error:
-            "templates migration not applied — run supabase/phase-r-templates.sql, phase-r2-template-mp.sql and phase-t2-template-detailer.sql",
+            "templates migration not applied — run supabase/phase-r-templates.sql, phase-r2-template-mp.sql, phase-t2-template-detailer.sql and phase-x-template-wan-lora.sql",
         },
         { status: 409 },
       );
@@ -186,7 +213,7 @@ export async function PATCH(req: NextRequest) {
   const admin = createAdminClient();
   const { data: existing } = await admin
     .from("templates")
-    .select("id, hf_url, detailer")
+    .select("*")
     .eq("id", body.id)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -207,13 +234,19 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: `detailer LoRA: ${dCheck.error}` }, { status: 400 });
     }
   }
+  if (fields.wan_hf_url && fields.wan_hf_url !== existing.wan_hf_url) {
+    const wCheck = await checkHfLora(fields.wan_hf_url);
+    if (!wCheck.ok) {
+      return NextResponse.json({ error: `WAN LoRA: ${wCheck.error}` }, { status: 400 });
+    }
+  }
 
   const { data, error } = await admin
     .from("templates")
     .update({ ...fields, updated_at: new Date().toISOString() })
     .eq("id", body.id)
     .eq("user_id", user.id)
-    .select(COLUMNS)
+    .select("*")
     .single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ template: data });
