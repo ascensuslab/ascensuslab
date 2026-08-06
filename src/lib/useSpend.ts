@@ -44,8 +44,15 @@ export type SpendRow = {
 };
 type Row = SpendRow;
 
+// Every video generation the app has ever written carries a mode starting with
+// "video" — today's "video", plus the legacy "video-wan" / "video-scail". Match
+// the prefix, not the exact string: a video-wan row that FAILED has no output
+// URL and a prompt that doesn't say [video], so exact-matching lost it (it then
+// priced as an image, and History's Video filter skipped it).
+export const VIDEO_MODE_PREFIX = "video";
+
 export function isVideoRow(r: SpendRow): boolean {
-  if (r.mode === "video") return true;
+  if (r.mode?.startsWith(VIDEO_MODE_PREFIX)) return true;
   if (r.prompt?.startsWith("[video]")) return true;
   const url = r.image_urls?.[0];
   return !!url && /\.(mp4|webm)(\?|$)/i.test(url);

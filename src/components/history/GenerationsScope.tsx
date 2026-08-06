@@ -17,10 +17,13 @@ import LazyVideo from "@/components/ui/LazyVideo";
 import {
   dayLabel,
   groupByDay,
+  type GenFilter,
   type GenRow,
 } from "@/components/history/useHistoryData";
 
-export type GenFilter = "all" | "images" | "video" | "failed";
+// Defined alongside the query that uses it; re-exported here because this is
+// where consumers have always imported it from.
+export type { GenFilter };
 
 export function matchesGenFilter(r: GenRow, f: GenFilter): boolean {
   if (f === "failed") return r.status === "failed";

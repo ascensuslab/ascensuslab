@@ -48,16 +48,19 @@ export default function HistoryNext() {
   );
   const { cost: unit } = useCredits();
 
-  const gens = useGenHistory();
-  const descs = useDescHistory();
-  const batches = useBatchHistory(scope === "batches");
-
   const [search, setSearch] = useState<Record<Scope, string>>({
     generations: "",
     batches: "",
     describes: "",
   });
   const [genFilter, setGenFilter] = useState<GenFilter>("all");
+
+  // The filter/search chips drive the QUERY (see useGenHistory) — filtering
+  // only the loaded page made "Video" look empty behind a big image batch.
+  const gens = useGenHistory(genFilter, search.generations);
+  const descs = useDescHistory(search.describes);
+  const batches = useBatchHistory(scope === "batches");
+
   const [selGen, setSelGen] = useState<GenRow | null>(null);
   const [selDesc, setSelDesc] = useState<DescRow | null>(null);
 

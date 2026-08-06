@@ -7,6 +7,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { VIDEO_MODE_PREFIX } from "@/lib/useSpend";
+
+// Lives here rather than in GenerationsScope so the hook can narrow the query
+// by it without importing its own consumer.
+export type GenFilter = "all" | "images" | "video" | "failed";
 
 // ── day grouping ──
 
@@ -72,45 +77,103 @@ const ROW_COLS =
   "id, status, model, mode, sampler_backend, prompt, params, image_urls, error, created_at";
 
 const GEN_PAGE = 100;
+const SEARCH_DEBOUNCE_MS = 300;
 
-export function useGenHistory() {
+/**
+ * The filter/search chips must narrow the QUERY, not the page already in the
+ * browser. Filtering client-side looks fine on a light account and lies on a
+ * busy one: after a 628-image batch the newest 100 rows are all images, so
+ * "Video" matched nothing and History claimed there were no videos at all —
+ * while 53 sat a few pages down.
+ *
+ * Predicates deliberately mirror isVideoRow()'s mode-prefix test so the server
+ * and the client agree on what a video is (see VIDEO_MODE_PREFIX).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function applyGenFilter(q: any, filter: GenFilter, search: string) {
+  if (filter === "video") q = q.like("mode", `${VIDEO_MODE_PREFIX}%`);
+  else if (filter === "images") q = q.not("mode", "like", `${VIDEO_MODE_PREFIX}%`).neq("status", "failed");
+  else if (filter === "failed") q = q.eq("status", "failed");
+
+  const term = search.trim();
+  if (term) {
+    // or() takes a mini-DSL where , ( ) . are structural, so the value is
+    // double-quoted and any quote/backslash stripped — otherwise a prompt
+    // containing a comma would silently break the whole filter.
+    const safe = term.replace(/["\\]/g, "");
+    q = q.or(`prompt.ilike."%${safe}%",params->>seed.eq."${safe}"`);
+  }
+  return q;
+}
+
+export function useGenHistory(filter: GenFilter = "all", search = "") {
   const [rows, setRows] = useState<GenRow[] | null>(null);
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [total, setTotal] = useState<number | null>(null);
   const offsetRef = useRef(0);
+  const runRef = useRef(0);
 
-  const fetchPage = useCallback(async () => {
-    const supabase = createClient();
-    const from = offsetRef.current;
-    const to = from + GEN_PAGE - 1;
-    // Prefer batch_id (Phase K grouping); fall back for a DB where the bulk
-    // migration hasn't run so history never breaks on the column.
-    let data: GenRow[] | null = null;
-    const withBatch = await supabase
-      .from("generations")
-      .select(`${ROW_COLS}, batch_id`)
-      .order("created_at", { ascending: false })
-      .range(from, to);
-    if (withBatch.data) {
-      data = withBatch.data as GenRow[];
-    } else {
-      const plain = await supabase
-        .from("generations")
-        .select(ROW_COLS)
+  // Typing shouldn't fire a query per keystroke.
+  const [debounced, setDebounced] = useState(search);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(search), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  // `reset` restarts the list for a new filter/search. It lives inside the
+  // fetch (rather than as a setState beside it) so every state write happens
+  // after an await — a synchronous setState in an effect trips react-compiler.
+  // The run token means a page still in flight for the previous filter can
+  // never append onto the new one.
+  const fetchPage = useCallback(
+    async (reset = false) => {
+      const mine = reset ? ++runRef.current : runRef.current;
+      const supabase = createClient();
+      const from = reset ? 0 : offsetRef.current;
+      const to = from + GEN_PAGE - 1;
+      // Prefer batch_id (Phase K grouping); fall back for a DB where the bulk
+      // migration hasn't run so history never breaks on the column.
+      let data: GenRow[] | null = null;
+      const withBatch = await applyGenFilter(
+        supabase.from("generations").select(`${ROW_COLS}, batch_id`),
+        filter,
+        debounced,
+      )
         .order("created_at", { ascending: false })
         .range(from, to);
-      data = (plain.data as GenRow[] | null) ?? null;
-    }
-    const page = data ?? [];
-    offsetRef.current = from + page.length;
-    if (page.length < GEN_PAGE) setHasMore(false);
-    setRows((prev) => {
-      const seen = new Set((prev ?? []).map((r) => r.id));
-      return [...(prev ?? []), ...page.filter((r) => !seen.has(r.id))];
-    });
-  }, []);
+      if (withBatch.data) {
+        data = withBatch.data as GenRow[];
+      } else {
+        const plain = await applyGenFilter(
+          supabase.from("generations").select(ROW_COLS),
+          filter,
+          debounced,
+        )
+          .order("created_at", { ascending: false })
+          .range(from, to);
+        data = (plain.data as GenRow[] | null) ?? null;
+      }
+      if (runRef.current !== mine) return; // superseded by a newer filter
+      const page = data ?? [];
+      offsetRef.current = from + page.length;
+      setHasMore(page.length >= GEN_PAGE);
+      setRows((prev) => {
+        const base = reset ? [] : (prev ?? []);
+        const seen = new Set(base.map((r) => r.id));
+        return [...base, ...page.filter((r) => !seen.has(r.id))];
+      });
+    },
+    [filter, debounced],
+  );
 
+  // Filter/search changed → start the list over.
+  useEffect(() => {
+    void fetchPage(true);
+  }, [fetchPage]);
+
+  // Mount-only: live updates, and the LIFETIME count for the footer — which
+  // stays unfiltered on purpose, since it labels the account, not the view.
   useEffect(() => {
     const supabase = createClient();
     let cancelled = false;
@@ -130,6 +193,9 @@ export function useGenHistory() {
           (payload) => {
             const row = payload.new as GenRow;
             if (!row?.id) return;
+            // Prepended regardless of the active filter; the grid applies the
+            // same predicates client-side, so a row the filter excludes simply
+            // isn't rendered.
             setRows((prev) => {
               const list = prev ?? [];
               const at = list.findIndex((r) => r.id === row.id);
@@ -144,10 +210,9 @@ export function useGenHistory() {
         )
         .subscribe();
 
-      const [, { count }] = await Promise.all([
-        fetchPage(),
-        supabase.from("generations").select("id", { count: "exact", head: true }),
-      ]);
+      const { count } = await supabase
+        .from("generations")
+        .select("id", { count: "exact", head: true });
       if (!cancelled) setTotal(count ?? null);
     })();
 
@@ -155,7 +220,7 @@ export function useGenHistory() {
       cancelled = true;
       if (channel) supabase.removeChannel(channel);
     };
-  }, [fetchPage]);
+  }, []);
 
   const loadMore = useCallback(async () => {
     setLoadingMore(true);
@@ -188,29 +253,52 @@ const DESC_COLS =
 
 const DESC_PAGE = 50;
 
-export function useDescHistory() {
+export function useDescHistory(search = "") {
   const [rows, setRows] = useState<DescRow[] | null>(null);
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [total, setTotal] = useState<number | null>(null);
   const offsetRef = useRef(0);
+  const runRef = useRef(0);
 
-  const fetchPage = useCallback(async () => {
-    const supabase = createClient();
-    const from = offsetRef.current;
-    const { data } = await supabase
-      .from("describes")
-      .select(DESC_COLS)
-      .order("created_at", { ascending: false })
-      .range(from, from + DESC_PAGE - 1);
-    const page = (data ?? []) as DescRow[];
-    offsetRef.current = from + page.length;
-    if (page.length < DESC_PAGE) setHasMore(false);
-    setRows((prev) => {
-      const seen = new Set((prev ?? []).map((r) => r.id));
-      return [...(prev ?? []), ...page.filter((r) => !seen.has(r.id))];
-    });
-  }, []);
+  const [debounced, setDebounced] = useState(search);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(search), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const fetchPage = useCallback(
+    async (reset = false) => {
+      const mine = reset ? ++runRef.current : runRef.current;
+      const supabase = createClient();
+      const from = reset ? 0 : offsetRef.current;
+      // Same reason as generations: searching only the loaded page hides
+      // matches one "Load more" away. Matches description text + prompt.
+      let q = supabase.from("describes").select(DESC_COLS);
+      const term = debounced.trim();
+      if (term) {
+        const safe = term.replace(/["\\]/g, "");
+        q = q.or(`result_text.ilike."%${safe}%",prompt.ilike."%${safe}%"`);
+      }
+      const { data } = await q
+        .order("created_at", { ascending: false })
+        .range(from, from + DESC_PAGE - 1);
+      if (runRef.current !== mine) return;
+      const page = (data ?? []) as DescRow[];
+      offsetRef.current = from + page.length;
+      setHasMore(page.length >= DESC_PAGE);
+      setRows((prev) => {
+        const base = reset ? [] : (prev ?? []);
+        const seen = new Set(base.map((r) => r.id));
+        return [...base, ...page.filter((r) => !seen.has(r.id))];
+      });
+    },
+    [debounced],
+  );
+
+  useEffect(() => {
+    void fetchPage(true);
+  }, [fetchPage]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -245,10 +333,10 @@ export function useDescHistory() {
         )
         .subscribe();
 
-      const [, { count }] = await Promise.all([
-        fetchPage(),
-        supabase.from("describes").select("id", { count: "exact", head: true }),
-      ]);
+      // Lifetime count stays unfiltered — it labels the account, not the view.
+      const { count } = await supabase
+        .from("describes")
+        .select("id", { count: "exact", head: true });
       if (!cancelled) setTotal(count ?? null);
     })();
 
@@ -256,7 +344,7 @@ export function useDescHistory() {
       cancelled = true;
       if (channel) supabase.removeChannel(channel);
     };
-  }, [fetchPage]);
+  }, []);
 
   const loadMore = useCallback(async () => {
     setLoadingMore(true);
