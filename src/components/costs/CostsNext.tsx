@@ -18,6 +18,7 @@ import { ToastHost } from "@/components/ui/feedback";
 import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
 import { useCredits } from "@/lib/useCredits";
+import { useComputePool } from "@/lib/useComputePool";
 import { rowUsd, useSpend, type SpendRow } from "@/lib/useSpend";
 import {
   BILLING_MODE,
@@ -173,9 +174,23 @@ function useSpendLedger() {
   return days;
 }
 
+// Workspaces on their own RunPod account get one quiet line saying so. Accounts
+// on the standard app account — every client — render nothing, which is why
+// this returns null rather than printing a default name.
+function PrivateApiRow({ pool }: { pool: string | null }) {
+  if (!pool) return null;
+  return (
+    <tr>
+      <td>compute</td>
+      <td title={`compute pool · ${pool}`}>Private API</td>
+    </tr>
+  );
+}
+
 function UsdCosts() {
   const spend = useSpend(WINDOW_DAYS);
   const ledger = useSpendLedger();
+  const pool = useComputePool();
 
   return (
     <>
@@ -310,6 +325,7 @@ function UsdCosts() {
                   <td>failed</td>
                   <td>$0</td>
                 </tr>
+                <PrivateApiRow pool={pool} />
               </tbody>
             </table>
             <Hint>
@@ -343,6 +359,7 @@ type Txn = {
 
 function CreditsCosts() {
   const { credits, cost: unit } = useCredits();
+  const pool = useComputePool();
   const [packs, setPacks] = useState<Pack[]>([]);
   const [txns, setTxns] = useState<Txn[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -497,6 +514,13 @@ function CreditsCosts() {
         />
         <div className="rs-insp-body">
           <Group title="Plan">
+            {pool && (
+              <table className="rs-kv">
+                <tbody>
+                  <PrivateApiRow pool={pool} />
+                </tbody>
+              </table>
+            )}
             <Hint>Pay as you go. No subscription, credits never expire.</Hint>
           </Group>
           <Group title="Payment">

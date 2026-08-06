@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { submitJob, type Model } from "@/lib/runpod";
+import { submitJob, assertPoolReady, PoolConfigError, type Model } from "@/lib/runpod";
 import { getGenerationCost } from "@/lib/credits";
 
 // The Phase B/E persistence wrapper, factored out of /api/generate for Phase K
@@ -42,6 +42,36 @@ export async function persistAndSubmit(
   userId: string,
   args: PersistSubmitArgs,
 ): Promise<PersistSubmitOutcome> {
+  // Which RunPod account pays. Resolved BEFORE any credits move: the refund
+  // closure below doesn't exist yet, so a throw between the deduct and it would
+  // destroy the user's credits. A missing profile row (or '') means the owner's
+  // default account — the same behaviour every user has today. A NAMED pool that
+  // isn't configured must never fall back to the default (that would silently
+  // bill the wrong account), so it refuses the submit outright.
+  const { data: prof, error: profErr } = await admin
+    .from("profiles")
+    .select("compute_pool")
+    .eq("id", userId)
+    .maybeSingle();
+  // Deliberately non-fatal: before the phase-y migration the column doesn't
+  // exist, and an unreadable assignment means "no pool", i.e. the owner's own
+  // account — today's behaviour for everyone. It fails toward the safe side, so
+  // the code can ship before the migration; log it so a broken one is visible.
+  if (profErr) console.error("compute pool lookup failed (defaulting to owner):", profErr.message);
+  const pool = (prof?.compute_pool as string | null) || null;
+  try {
+    assertPoolReady(pool, args.model);
+  } catch (e) {
+    if (e instanceof PoolConfigError) {
+      // Surfaced verbatim: the message already names the pool and the missing
+      // variable, and the bulk engine keys its abort off the "compute pool"
+      // phrase every one of them carries.
+      console.error("compute pool refused submit:", e.message);
+      return { ok: false, status: 503, error: e.message };
+    }
+    throw e;
+  }
+
   const cost = args.cost ?? (await getGenerationCost(admin));
   const { data: ok, error: deductErr } = await admin.rpc("deduct_credits", {
     p_user: userId,
@@ -64,6 +94,11 @@ export async function persistAndSubmit(
     // if the tunable cost changes while the job is in flight
     creditCost: cost,
     ...args.params,
+    // AFTER the caller spread so no route can override who pays. Written at
+    // INSERT (never a later update — that would race the gpuSeconds merge) and
+    // omitted for default-pool rows, so every poller can tell "owner account"
+    // from "pooled" without a join.
+    ...(pool ? { pool } : {}),
   };
 
   const { data: row, error: insertErr } = await admin
@@ -126,7 +161,7 @@ export async function persistAndSubmit(
             }
           : {}),
       },
-      { webhook },
+      { webhook, pool },
     );
   } catch (e) {
     await refund();

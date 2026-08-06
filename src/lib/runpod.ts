@@ -14,21 +14,64 @@ export type JobStatus =
   | { status: "done"; images: string[]; seconds?: number }
   | { status: "error"; error: string };
 
-function apiKey(): string {
-  const key = process.env.RUNPOD_API_KEY;
-  if (!key) throw new Error("RUNPOD_API_KEY is not set");
+// A compute pool is one RunPod account: its API key + its endpoint ids, named
+// by env-var suffix (pool "agency" → RUNPOD_API_KEY_AGENCY etc.; null/"" → the
+// unsuffixed defaults, the owner's account). profiles.compute_pool assigns a
+// pool per user; the pool a job was SUBMITTED under rides in params.pool so
+// polls always use the right account even after reassignment. A misconfigured
+// pool must never fall back to the default — that would silently bill the
+// wrong account — so resolution throws PoolConfigError instead.
+export class PoolConfigError extends Error {}
+
+function envSuffix(pool: string): string {
+  if (!/^[a-z][a-z0-9_-]*$/.test(pool)) {
+    throw new PoolConfigError(`invalid compute pool name "${pool}"`);
+  }
+  return "_" + pool.toUpperCase().replace(/-/g, "_");
+}
+
+function poolVar(name: string, pool?: string | null): string | undefined {
+  return process.env[pool ? name + envSuffix(pool) : name];
+}
+
+function apiKey(pool?: string | null): string {
+  const key = poolVar("RUNPOD_API_KEY", pool);
+  if (!key) {
+    // Every message names the exact missing variable and says "compute pool" —
+    // callers surface it verbatim, and the bulk engine matches that phrase to
+    // abort a batch instead of draining it against an unusable account.
+    throw new PoolConfigError(
+      pool
+        ? `compute pool "${pool}" is not configured: RUNPOD_API_KEY${envSuffix(pool)} is not set`
+        : "compute pool is not configured: RUNPOD_API_KEY is not set",
+    );
+  }
   return key;
 }
 
-function endpointFor(model: Model): string {
-  const id =
+function endpointFor(model: Model, pool?: string | null): string {
+  const name =
     model === "raw"
-      ? process.env.RUNPOD_RAW_ENDPOINT
+      ? "RUNPOD_RAW_ENDPOINT"
       : model === "sky"
-        ? process.env.RUNPOD_SKY_ENDPOINT
-        : process.env.RUNPOD_TURBO_ENDPOINT;
-  if (!id) throw new Error(`RunPod endpoint for "${model}" is not set`);
+        ? "RUNPOD_SKY_ENDPOINT"
+        : "RUNPOD_TURBO_ENDPOINT";
+  const id = poolVar(name, pool);
+  if (!id) {
+    throw new PoolConfigError(
+      pool
+        ? `compute pool "${pool}" has no "${model}" endpoint: ${name}${envSuffix(pool)} is not set`
+        : `compute pool has no "${model}" endpoint: ${name} is not set`,
+    );
+  }
   return id;
+}
+
+/** Throws PoolConfigError unless the pool can submit this model. Called before
+ *  any credits move, so a misconfig costs nothing. */
+export function assertPoolReady(pool: string | null | undefined, model: Model): void {
+  apiKey(pool);
+  endpointFor(model, pool);
 }
 
 export type SubmitInput = {
@@ -49,6 +92,10 @@ export type SubmitOpts = {
   // body (sibling to input) per the RunPod contract — the handler stays
   // webhook-agnostic.
   webhook?: string;
+  // Which RunPod account pays for this job (null/absent = the owner default).
+  // Resolved from profiles.compute_pool at submit and then frozen onto the row
+  // as params.pool, so later polls ask the same account.
+  pool?: string | null;
 };
 
 /** POST /run on the model's endpoint. Returns a jobRef of "{endpoint}:{jobId}". */
@@ -57,11 +104,11 @@ export async function submitJob(
   input: SubmitInput,
   opts: SubmitOpts = {},
 ): Promise<string> {
-  const endpoint = endpointFor(model);
+  const endpoint = endpointFor(model, opts.pool);
   const res = await fetch(`${API_BASE}/${endpoint}/run`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${apiKey()}`,
+      Authorization: `Bearer ${apiKey(opts.pool)}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ input, ...(opts.webhook ? { webhook: opts.webhook } : {}) }),
@@ -74,15 +121,20 @@ export async function submitJob(
   return `${endpoint}:${data.id}`;
 }
 
-/** GET /status/{jobId}, mapped onto the app's JobStatus shape. */
-export async function fetchStatus(jobRef: string): Promise<JobStatus> {
+/**
+ * GET /status/{jobId}, mapped onto the app's JobStatus shape. The endpoint id
+ * rides in the jobRef, but the API KEY does not — pass the pool the job was
+ * submitted under (generations.params.pool) or a pooled job is polled with the
+ * wrong account's key and 401s.
+ */
+export async function fetchStatus(jobRef: string, pool?: string | null): Promise<JobStatus> {
   const sep = jobRef.indexOf(":");
   if (sep < 1) return { status: "error", error: `bad jobRef: ${jobRef}` };
   const endpoint = jobRef.slice(0, sep);
   const jobId = jobRef.slice(sep + 1);
 
   const res = await fetch(`${API_BASE}/${endpoint}/status/${jobId}`, {
-    headers: { Authorization: `Bearer ${apiKey()}` },
+    headers: { Authorization: `Bearer ${apiKey(pool)}` },
     // Job status must NEVER be cached — a stale IN_PROGRESS would make
     // reconcile skip a row that actually needs rescuing.
     cache: "no-store",

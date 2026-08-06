@@ -1,10 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fetchStatus, type JobStatus } from "@/lib/runpod";
+import { fetchStatus, PoolConfigError, type JobStatus } from "@/lib/runpod";
 import { DEFAULT_GENERATION_COST } from "@/lib/credits";
 
 // The ONE place a RunPod result becomes a DB update (+ refund on failure).
-// Callers: /api/status (browser poll), /api/webhooks/runpod (RunPod push),
-// reconcile (DB sweep). All three can fire for the same job in any order —
+// Callers: reconcile (the DB sweep behind /api/reconcile + the cron, and what
+// the studio/bulk UIs actually poll), /api/webhooks/runpod (RunPod push), and
+// /api/status (a passthrough with no in-app callers). All can fire for the same
+// job in any order —
 // the conditional `.in("status", ["pending","processing"])` transition makes
 // every path idempotent: only the first caller changes the row, only a real
 // processing→failed transition refunds, and the refund amount/target come
@@ -112,14 +114,17 @@ async function findR2Artifact(r2Prefix: string | null): Promise<string | null> {
 export async function reconcileUserGenerations(
   admin: SupabaseClient,
   userId: string,
-): Promise<{ checked: number; completed: number; failed: number }> {
+): Promise<{ checked: number; completed: number; failed: number; skipped: number }> {
   // OLDEST first: RunPod drains its queue roughly FIFO, so the oldest rows are
   // the ones most likely to be terminal. Newest-first starved big bulk batches
   // (>25 in flight): every sweep re-checked the still-running tail while the
   // finished head sat outside the window and the page looked stuck.
+  // `params` carries the compute pool the job was submitted under — without it
+  // every pooled job would be polled with the owner's key (silently, and on the
+  // wrong account).
   const { data: rows } = await admin
     .from("generations")
-    .select("id, provider_job_id, created_at, r2_prefix")
+    .select("id, provider_job_id, created_at, r2_prefix, params")
     .eq("user_id", userId)
     .in("status", ["pending", "processing"])
     .order("created_at", { ascending: true })
@@ -127,6 +132,7 @@ export async function reconcileUserGenerations(
 
   let completed = 0;
   let failed = 0;
+  let skipped = 0;
   for (const row of rows ?? []) {
     const age = Date.now() - new Date(row.created_at).getTime();
     try {
@@ -138,14 +144,26 @@ export async function reconcileUserGenerations(
         }
         continue;
       }
-      const status = await fetchStatus(row.provider_job_id);
+      const pool = (row.params as { pool?: string } | null)?.pool ?? null;
+      const status = await fetchStatus(row.provider_job_id, pool);
       const r = await applyTerminalStatus(admin, row.provider_job_id, status, {
         userId,
         generationId: row.id,
       });
       if (r === "completed") completed++;
       if (r === "failed") failed++;
-    } catch {
+    } catch (e) {
+      // A pool whose env vars are missing can't be polled at all. That is an
+      // OPS problem, never the job's fault: the job may well be running fine on
+      // the other account. Skipping must come before the expiry branch below —
+      // otherwise a >2h row gets failed + refunded, and when its real result
+      // lands the status gate returns "noop", so the user loses the image AND
+      // keeps a failed row. Resolves itself once the env var is restored.
+      if (e instanceof PoolConfigError) {
+        console.error(`reconcile: pool misconfig, skipping ${row.id}:`, e.message);
+        skipped++;
+        continue;
+      }
       // RunPod no longer knows the job (results expire ~30min after finish).
       // The artifact is ground truth: the worker uploads to r2_prefix before
       // the job completes, so if the output EXISTS the job succeeded and only
@@ -169,7 +187,7 @@ export async function reconcileUserGenerations(
       }
     }
   }
-  return { checked: rows?.length ?? 0, completed, failed };
+  return { checked: rows?.length ?? 0, completed, failed, skipped };
 }
 
 // Same idempotent transition + refund for rows that have no pollable job.

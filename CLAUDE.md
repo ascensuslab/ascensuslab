@@ -56,6 +56,23 @@ This directory is a clean workspace. The website, backend, Supabase, and payment
   `generations/{retention_tier}/{user_id}/{generation_id}`** — the app sets that once Supabase gives you
   `user_id` + `generation_id`. No handler change needed.
 
+## Compute pools (Phase Y) — which RunPod ACCOUNT pays
+- A **pool = one RunPod account**, named by env-var suffix: pool `agency` reads
+  `RUNPOD_API_KEY_AGENCY` / `RUNPOD_RAW_ENDPOINT_AGENCY` / `RUNPOD_SKY_ENDPOINT_AGENCY`. No suffix =
+  the owner's own account. Secrets stay in env; `profiles.compute_pool` holds only the pool NAME
+  (NULL = default). Assignment is a service-role/dashboard update — there is deliberately no user
+  UPDATE policy, since writing it chooses who pays.
+- **A named pool never falls back to the default.** Missing/garbage config throws `PoolConfigError`
+  *before* credits are deducted (`assertPoolReady` at the top of `persistAndSubmit`) and *skips* the
+  row in reconcile — so a misconfig can neither bill the wrong account nor fail+refund a job that is
+  still running on the other one.
+- **Each job remembers its account**: the pool is stamped into `generations.params.pool` at INSERT and
+  every poller resolves the key from the row, so reassigning a user mid-flight is safe. Absent = default.
+- `RUNPOD_WEBHOOK_TOKEN` is **our own** inbound secret, not a RunPod credential — global, never suffixed.
+- Ops: a pool's endpoints must carry the **same worker-side R2 env** (bucket + creds). Different bucket ⇒
+  outputs never reach `storage.realstagram.ai` **and** reconcile's artifact rescue false-fails real jobs.
+  Deploy order: env vars in Vercel → deploy → only then assign anyone's `compute_pool`.
+
 ## Build order (recommended; confirm with Daniel)
 The RunPod+R2 loop is **already proven**, so you're integrating known-good pieces, not discovering.
 1. **Functional loop first** — scaffold a fresh Next.js app, port the workflow-building

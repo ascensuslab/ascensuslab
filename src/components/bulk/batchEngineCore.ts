@@ -267,7 +267,7 @@ export class EngineCore {
         const gen = it.generation_id ? freshGens[it.generation_id] : undefined;
         return !gen || gen.status === "failed";
       });
-      let stop = false;
+      let stop: false | "credits" | "pool" = false;
       await parallel(toSubmit, SUBMIT_PARALLEL, async (it) => {
         if (this.cancelFlag || stop) return;
         this.markTransient(it.id, "submitting");
@@ -297,16 +297,23 @@ export class EngineCore {
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           this.setItemPatch(it.id, { error: `submit: ${msg}` });
-          // Out of credits ends the batch deterministically — every further
-          // submit would fail the same way. (Substring match against the
-          // literal error persistAndSubmit returns — load-bearing.)
-          if (msg.includes("out of credits")) stop = true;
+          // Two failures end the batch deterministically, because every further
+          // submit would fail identically: no credits, and a compute pool whose
+          // RunPod account isn't configured. (Substring matches against the
+          // literal errors persistAndSubmit returns — load-bearing.)
+          if (msg.includes("out of credits")) stop = "credits";
+          else if (msg.includes("compute pool")) stop = "pool";
         } finally {
           this.markTransient(it.id, null);
         }
       });
       if (stop) {
-        this.patch({ notice: "Ran out of credits — remaining images were not submitted." });
+        this.patch({
+          notice:
+            stop === "pool"
+              ? "This account's compute pool isn't configured — remaining images were not submitted."
+              : "Ran out of credits — remaining images were not submitted.",
+        });
       }
     } finally {
       this.patch({ running: false });

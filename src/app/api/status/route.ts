@@ -4,10 +4,15 @@ import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { applyTerminalStatus } from "@/lib/generations";
 
 // Batch poll proxy: GET /api/status?ids=<jobRef>,... → { [jobRef]: JobStatus }.
-// Since Phase E the webhook + reconcile own the write path; this remains as a
-// direct passthrough for anything that still wants live job status. Terminal
-// results are persisted through the same idempotent helper the webhook uses,
-// scoped to the caller's own rows.
+// Since Phase E the webhook + reconcile own the write path (the studio and bulk
+// UIs poll /api/reconcile); this remains as a direct passthrough for anything
+// that still wants live job status. Terminal results are persisted through the
+// same idempotent helper the webhook uses, scoped to the caller's own rows.
+//
+// Every ref is resolved against the caller's OWN generations rows first. That
+// gives us the compute pool each job was submitted under (a pooled job polled
+// with the owner's key just 401s), and it stops a signed-in caller using this
+// route as a proxy for job refs that aren't theirs.
 export async function GET(req: NextRequest) {
   const supabase = await createClient();
   const {
@@ -24,11 +29,37 @@ export async function GET(req: NextRequest) {
 
   const admin = createAdminClient();
 
+  // One batched lookup: ownership + the pool per ref. admin bypasses RLS and
+  // `ids` is caller-supplied, so the user_id filter is what makes this safe.
+  const { data: owned } = ids.length
+    ? await admin
+        .from("generations")
+        .select("id, provider_job_id, params")
+        .eq("user_id", user.id)
+        .in("provider_job_id", ids)
+    : { data: [] };
+  const byRef = new Map(
+    (owned ?? []).map((r) => [
+      r.provider_job_id as string,
+      {
+        generationId: r.id as string,
+        pool: (r.params as { pool?: string } | null)?.pool ?? null,
+      },
+    ]),
+  );
+
   const entries = await Promise.all(
     ids.map(async (id): Promise<[string, JobStatus]> => {
+      const row = byRef.get(id);
+      // Not the caller's job (or not a job at all) — answer without ever
+      // touching RunPod. `return`, not `continue`: this is a .map callback.
+      if (!row) return [id, { status: "error", error: "unknown job" }];
       try {
-        const status = await fetchStatus(id);
-        await applyTerminalStatus(admin, id, status, { userId: user.id });
+        const status = await fetchStatus(id, row.pool);
+        await applyTerminalStatus(admin, id, status, {
+          userId: user.id,
+          generationId: row.generationId,
+        });
         return [id, status];
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
