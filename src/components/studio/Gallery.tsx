@@ -77,7 +77,10 @@ export default function Gallery() {
                 : undefined
             }
             error={j.error}
-            subLabel={j.status === "error" ? "refunded" : undefined}
+            // "refunded" only when something was charged — a job that never
+            // reached the provider (no dbId: validation rejected) deducted
+            // nothing, so claiming a refund on it was simply false.
+            subLabel={j.status === "error" && j.dbId ? "refunded" : undefined}
             generationId={j.dbId}
             onClick={(e) => {
               // shift/meta-click starts selecting without the Select chip

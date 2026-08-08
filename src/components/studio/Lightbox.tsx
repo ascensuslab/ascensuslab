@@ -241,7 +241,9 @@ export default function Lightbox() {
       <aside className="rs-lb-rail">
         <div className="rs-lb-railbody">
           {job.status === "done" && <StatusPill state="done" />}
-          {job.status === "error" && <StatusPill state="failed">failed · refunded</StatusPill>}
+          {job.status === "error" && (
+            <StatusPill state="failed">{job.dbId ? "failed · refunded" : "failed"}</StatusPill>
+          )}
           {job.status === "generating" && <StatusPill state="running">running</StatusPill>}
           {(job.status === "queued" || job.status === "submitting") && <StatusPill state="queued" />}
           <p className="rs-lb-prompt">{job.prompt || "—"}</p>

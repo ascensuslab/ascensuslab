@@ -67,10 +67,14 @@ export default function Tile({
       <img src={thumbUrl(url, 800)} onError={thumbFallback} alt={meta ?? ""} loading="lazy" />
     );
   } else if (status === "failed") {
+    // The reason IS the content — `subLabel ?? error` used to mask every
+    // message behind "refunded", which made real failures undiagnosable from
+    // the gallery (2026-08-08). Reason as label, refund note as second line.
     body = (
-      <div className="rs-tile-state failed">
+      <div className="rs-tile-state failed" title={error}>
         <span className="why">failed</span>
-        {(error || subLabel) && <span className="lbl">{subLabel ?? error}</span>}
+        {error && <span className="lbl err">{error}</span>}
+        {subLabel && <span className="lbl">{subLabel}</span>}
       </div>
     );
   } else {
