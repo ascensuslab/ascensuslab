@@ -8,15 +8,30 @@
 import { useStudio } from "@/components/studio/useStudioState";
 import { Group } from "@/components/studio/Inspector";
 import SourceDrop from "@/components/studio/SourceDrop";
-import RsParamSurface from "@/components/studio/RsParamSurface";
+import RsParamSurface, { type ParamRange } from "@/components/studio/RsParamSurface";
 import { Input, Label, NumInput, ParamRow, Select } from "@/components/ui/fields";
 import { Chip } from "@/components/ui/chips";
 import { FACESWAP_EDITABLE } from "@/lib/faceswap";
+import { MAX_MP } from "@/lib/dims";
 import { LORAS } from "@/lib/options";
 import { prettyLora } from "@/components/studio/useStudioState";
 
 const MAX_EXTRA_LORAS = 6;
 const CUSTOM = "__custom__";
+
+// Slider bounds for the knobs worth dragging (Daniel, 2026-08-08 — typing a
+// decimal into the old text fields was impossible). NOT the spec's min/max:
+// those are the ComfyUI node limits (expand −16384…16384, steps …10000, cfg
+// …100) and make a useless slider. These mirror the Engine and Compose tabs so
+// the faceswap knobs feel like the rest of the studio. Anything not listed
+// keeps its text field.
+const PARAM_RANGES: Record<string, ParamRange> = {
+  "sampler.steps": { min: 1, max: 30, step: 1 },
+  "sampler.cfg": { min: 0, max: 30, step: 0.1 },
+  "sampler.denoise": { min: 0, max: 1, step: 0.01 },
+  "mask.expand": { min: -64, max: 256, step: 1 },
+  "resize.megapixels": { min: 0.25, max: MAX_MP, step: 0.05 },
+};
 
 const GROUP_ORDER = ["", "sampler", "mask", "detect", "resize", "composite"];
 const GROUP_LABELS: Record<string, string> = {
@@ -159,6 +174,7 @@ export default function FaceswapTab() {
         onOverrides={s.setFswOverrides}
         groupOrder={GROUP_ORDER}
         groupLabels={GROUP_LABELS}
+        ranges={PARAM_RANGES}
       />
     </>
   );

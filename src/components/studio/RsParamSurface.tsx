@@ -7,10 +7,16 @@
 // the worker uses its baked tuned value (shown as placeholder); seed is random
 // unless pinned; a footer line counts changes and offers reset.
 
+import { useState } from "react";
 import type { ParamSpec } from "@/lib/param-spec";
 import { Group } from "@/components/studio/Inspector";
-import { Check, Hint, Input, Label, Select, Textarea } from "@/components/ui/fields";
+import { Check, Hint, Input, Label, ParamRow, Select, Textarea } from "@/components/ui/fields";
 import { Chip } from "@/components/ui/chips";
+
+/** UI slider bounds for one param. Deliberately NOT the spec's min/max: those
+ *  are the ComfyUI node's limits (expand −16384…16384, steps …10000) and make
+ *  an unusable slider. The tab supplies human ranges instead. */
+export type ParamRange = { min: number; max: number; step: number };
 
 type Props = {
   spec: ParamSpec[];
@@ -18,12 +24,27 @@ type Props = {
   onOverrides: (next: Record<string, unknown>) => void;
   groupOrder?: string[]; // "" = root group; unlisted groups append alphabetically
   groupLabels?: Record<string, string>;
+  ranges?: Record<string, ParamRange>; // param → slider bounds; absent = text input
 };
 
 const groupOf = (param: string) => (param.includes(".") ? param.split(".", 1)[0] : "");
 const leafOf = (param: string) => (param.includes(".") ? param.slice(param.indexOf(".") + 1) : param);
 
-export default function RsParamSurface({ spec, overrides, onOverrides, groupOrder, groupLabels }: Props) {
+/** Snap to the step grid and drop float noise — a range input happily yields
+ *  2.2000000000000006, which looks wrong AND would never equal the default. */
+function snap(v: number, step: number): number {
+  const decimals = (String(step).split(".")[1] ?? "").length;
+  return Number((Math.round(v / step) * step).toFixed(decimals));
+}
+
+export default function RsParamSurface({
+  spec,
+  overrides,
+  onOverrides,
+  groupOrder,
+  groupLabels,
+  ranges,
+}: Props) {
   const set = (param: string, value: unknown) => {
     const next = { ...overrides };
     if (value === "" || value === undefined) delete next[param];
@@ -49,7 +70,13 @@ export default function RsParamSurface({ spec, overrides, onOverrides, groupOrde
       {ordered.map((g) => (
         <Group key={g || "general"} title={groupLabels?.[g] ?? (g === "" ? "General" : g)}>
           {groups.get(g)!.map((p) => (
-            <Control key={p.param} spec={p} value={overrides[p.param]} onSet={set} />
+            <Control
+              key={p.param}
+              spec={p}
+              value={overrides[p.param]}
+              range={ranges?.[p.param]}
+              onSet={set}
+            />
           ))}
         </Group>
       ))}
@@ -68,10 +95,12 @@ export default function RsParamSurface({ spec, overrides, onOverrides, groupOrde
 function Control({
   spec,
   value,
+  range,
   onSet,
 }: {
   spec: ParamSpec;
   value: unknown;
+  range?: ParamRange;
   onSet: (param: string, value: unknown) => void;
 }) {
   const name = leafOf(spec.param);
@@ -148,15 +177,41 @@ function Control({
   }
 
   if (spec.type === "INT" || spec.type === "FLOAT") {
+    // Slider whenever the tab supplied bounds — the same ParamRow the Compose
+    // and Engine tabs use. Untouched still means "send nothing": the thumb
+    // rests on the tuned default, and dragging back onto it clears the
+    // override again so the footer's change count stays honest.
+    if (range) {
+      const def = Number(spec.default);
+      const cur = typeof value === "number" ? value : def;
+      // The generic hint would show the SCHEMA's min–max (ComfyUI node limits,
+      // e.g. expand −16384…16384) and contradict the control it sits on.
+      const rangeHint = [`${range.min}–${range.max}`, spec.note || null]
+        .filter(Boolean)
+        .join(" · ");
+      return (
+        <div title={rangeHint}>
+          <ParamRow
+            label={name}
+            value={Number.isFinite(cur) ? cur : range.min}
+            min={range.min}
+            max={range.max}
+            step={range.step}
+            onChange={(v) => {
+              const next = snap(v, range.step);
+              onSet(spec.param, next === def ? "" : next);
+            }}
+          />
+        </div>
+      );
+    }
     return (
       <div style={{ marginBottom: 8 }} title={hint}>
         <Label>{name}</Label>
-        <Input
-          className="rs-mono"
-          inputMode="decimal"
+        <NumOverride
+          value={value}
           placeholder={`${spec.default ?? ""} (default)`}
-          value={value === undefined ? "" : String(value)}
-          onChange={(e) => onSet(spec.param, e.target.value === "" ? "" : Number(e.target.value))}
+          onCommit={(v) => onSet(spec.param, v)}
         />
       </div>
     );
@@ -184,5 +239,44 @@ function Control({
         onChange={(e) => onSet(spec.param, e.target.value)}
       />
     </div>
+  );
+}
+
+/** Numeric override field that survives in-progress typing. Parsing on every
+ *  keystroke turned "0." into 0 and re-rendered the field without the dot, so a
+ *  decimal could never be entered, and a lone "." committed NaN and rendered as
+ *  "NaN". The draft holds the raw string while focused and only finite values
+ *  are committed. Empty clears the override — which is why NumInput, whose
+ *  value is a required number, can't be dropped in here. */
+function NumOverride({
+  value,
+  placeholder,
+  onCommit,
+}: {
+  value: unknown;
+  placeholder: string;
+  onCommit: (v: number | "") => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = value === undefined ? "" : String(value);
+  return (
+    <Input
+      className="rs-mono"
+      inputMode="decimal"
+      placeholder={placeholder}
+      value={draft ?? shown}
+      onFocus={() => setDraft(shown)}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        if (raw.trim() === "") {
+          onCommit("");
+          return;
+        }
+        const n = Number(raw);
+        if (Number.isFinite(n)) onCommit(n);
+      }}
+      onBlur={() => setDraft(null)}
+    />
   );
 }
