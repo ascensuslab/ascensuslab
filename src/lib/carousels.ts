@@ -61,16 +61,21 @@ export function partialBody(done: number, failed: number): string {
   return `Retry ${it} in place, or export ${have} — a short carousel posts fine, it just has fewer slides.`;
 }
 
-/** provider error → the tile's two-line failure copy */
+/** provider error → the tile's two-line failure copy.
+ *  Atlas moderation wording varies ("Content violates platform security
+ *  policy and has been blocked…"), so the declined check matches broadly;
+ *  and an unknown long error is TRUNCATED, never relabelled as a timeout —
+ *  that mislabel sent Daniel chasing a timeout that was a safety block. */
+const DECLINED_WORDS = ["safety", "reject", "declined", "moderat", "violat", "block", "polic", "nsfw", "prohibit"];
 export function failureCopy(error: string | null): { em: string; text: string } {
   const e = (error ?? "").toLowerCase();
-  if (e.includes("safety") || e.includes("reject") || e.includes("declined") || e.includes("moderat")) {
+  if (DECLINED_WORDS.some((w) => e.includes(w))) {
     return { em: "declined", text: COPY.declined };
   }
   if (e.includes("time") || e.includes("deadline") || !error) {
     return { em: "failed", text: COPY.plainFailed };
   }
-  return { em: "failed", text: error.length > 90 ? COPY.plainFailed : error };
+  return { em: "failed", text: error.length > 90 ? `${error.slice(0, 88)}…` : error };
 }
 
 // ── naming ─────────────────────────────────────────────────────────────────

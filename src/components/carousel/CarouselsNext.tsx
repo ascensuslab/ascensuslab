@@ -9,11 +9,16 @@ import MediaPanel, { type PickedSource } from "./MediaPanel";
 import { Chip } from "@/components/ui/chips";
 import Button, { BlockWhy } from "@/components/ui/Button";
 import { Hint } from "@/components/ui/fields";
+import { toast, ToastHost } from "@/components/ui/feedback";
+import { Selbar } from "@/components/ui/unified";
+import MediaLightbox, { type LightboxItem } from "@/components/ui/MediaLightbox";
 import SpendChip from "@/components/costs/SpendChip";
+import { useRangeSelect } from "@/lib/useRangeSelect";
+import { exportCarouselsZip } from "@/components/carousel/exportZip";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { BILLING_MODE, CAROUSEL_SLIDE_USD, estCarouselUsd, fmtUsdFlat } from "@/lib/pricing";
 import {
-  autoTitle, doneSlides, isRatio, RATIOS, RECIPES, type CarouselRow, type Ratio,
+  autoTitle, doneSlides, isRatio, RATIOS, RECIPES, recipeLabel, type CarouselRow, type Ratio,
 } from "@/lib/carousels";
 
 type Sort = "Recent" | "Name";
@@ -81,12 +86,71 @@ export default function CarouselsNext() {
     return list;
   }, [rows, sort]);
   const sel = sorted.find((c) => c.id === selId) ?? null;
+
+  // drop-12 selection: shift/⌘-click picks, ⌘A all, esc clears, Selbar zips
+  const { picked, pick, all, none } = useRangeSelect(sorted.map((c) => c.id));
+  const [zipBusy, setZipBusy] = useState(false);
+  const [zipLabel, setZipLabel] = useState("");
+  // THE lightbox preview: source photo first, then the finished slides
+  const [lbCarId, setLbCarId] = useState<string | null>(null);
+  const [lbItemId, setLbItemId] = useState<string | null>(null);
+  const lbCar = sorted.find((c) => c.id === lbCarId) ?? null;
+  const lbItems: LightboxItem[] = lbCar
+    ? [
+        { id: `src-${lbCar.id}`, url: lbCar.source_url, statusWord: "source" },
+        ...doneSlides(lbCar.slides).map((s) => ({
+          id: s.id, url: s.image_url, statusWord: recipeLabel(s.recipe).toLowerCase(),
+        })),
+      ]
+    : [];
+  const openPreview = (c: CarouselRow, itemId?: string) => {
+    const done = doneSlides(c.slides);
+    if (!done.length) return; // nothing rendered yet — the rail still selects
+    setSelId(c.id); setConfirmDel(false); setDraft(null);
+    setLbCarId(c.id);
+    setLbItemId(itemId ?? done[0].id);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (lbItemId) return; // an open lightbox owns the keyboard
+      const t = e.target as HTMLElement | null;
+      if (t && ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && sorted.length) {
+        e.preventDefault();
+        all();
+      } else if (e.key === "Escape" && picked.size) {
+        none();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lbItemId, sorted.length, picked.size, all, none]);
+
+  const pickedSets = sorted.filter((c) => picked.has(c.id));
+  const pickedSlideCount = pickedSets.reduce((n, c) => n + doneSlides(c.slides).length, 0);
+  const zipSelected = async () => {
+    setZipBusy(true);
+    try {
+      const res = await exportCarouselsZip({
+        carousels: pickedSets,
+        onProgress: (at, label) => setZipLabel(`${label} · ${at}%`),
+      });
+      toast({ kind: "ok", title: `Exported ${res.sets} set${res.sets === 1 ? "" : "s"}`, detail: `${res.files} slides in one zip` });
+      none();
+    } catch (e) {
+      toast({ title: "Export failed", detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setZipBusy(false);
+      setZipLabel("");
+    }
+  };
   const totalSlides = (rows ?? []).reduce((n, c) => n + doneSlides(c.slides).length, 0);
   const totalCredits = (rows ?? []).reduce(
     (n, c) => n + c.slides.reduce((m, s) => m + (s.status === "done" ? s.credit_cost : 0), 0), 0);
 
   const startCreate = () => { setDraft(null); setPicking(true); setSelId(null); setConfirmDel(false); };
-  const picked = (src: PickedSource) => {
+  const pickedSource = (src: PickedSource) => {
     setPicking(false);
     setDraft({ src, ratio: "4:5", name: autoTitle({ prompt: src.name, url: src.url }) });
   };
@@ -167,6 +231,17 @@ export default function CarouselsNext() {
             </div>
           ) : (
             <>
+              {picked.size > 0 && (
+                <Selbar
+                  count={picked.size}
+                  breakdown={`${pickedSlideCount} slide${pickedSlideCount === 1 ? "" : "s"}`}
+                  onDone={none}
+                >
+                  <Button size="sm" variant="ghost" disabled={zipBusy || pickedSlideCount === 0} onClick={zipSelected}>
+                    {zipBusy ? zipLabel || "Zipping…" : "Download (zip)"}
+                  </Button>
+                </Selbar>
+              )}
               <div className="rs-clh">
                 <span className="cvs">Set</span>
                 <span className="m">Name</span>
@@ -180,14 +255,26 @@ export default function CarouselsNext() {
                   return (
                     <div
                       key={c.id}
-                      className={`rs-crow ${selId === c.id ? "on" : ""}`}
-                      onClick={() => { setSelId(c.id); setConfirmDel(false); setDraft(null); }}
-                      onDoubleClick={() => router.push(`/carousels/${c.id}`)}
+                      className={`rs-crow ${selId === c.id ? "on" : ""} ${picked.has(c.id) ? "pk" : ""}`}
+                      onClick={(e) => {
+                        if (e.shiftKey || e.metaKey) { pick(c.id, e.shiftKey); return; }
+                        openPreview(c);
+                        if (!doneSlides(c.slides).length) { setSelId(c.id); setConfirmDel(false); setDraft(null); }
+                      }}
                     >
+                      <span
+                        className={`pick ${picked.has(c.id) ? "on" : ""}`}
+                        onClick={(e) => { e.stopPropagation(); pick(c.id, e.shiftKey); }}
+                        title="Select"
+                      >
+                        {picked.has(c.id) ? "✓" : ""}
+                      </span>
                       <span className="cvs">
                         {[0, 1, 2, 3].map((i) => done[i]
-                          // eslint-disable-next-line @next/next/no-img-element
-                          ? <span key={i}><img src={thumbUrl(done[i].image_url as string, 64)} alt="" onError={thumbFallback} /></span>
+                          ? <span key={i} onClick={(e) => { e.stopPropagation(); openPreview(c, done[i].id); }}>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={thumbUrl(done[i].image_url as string, 64)} alt="" onError={thumbFallback} />
+                            </span>
                           : <span key={i} className="gap" />)}
                       </span>
                       <span className="m">
@@ -226,7 +313,8 @@ export default function CarouselsNext() {
             </>
           ) : sel ? (
             <SelectedPane c={sel} confirmDel={confirmDel} busy={busy}
-              onOpen={() => router.push(`/carousels/${sel.id}`)} />
+              onOpen={() => router.push(`/carousels/${sel.id}`)}
+              onPreview={(sid) => openPreview(sel, sid)} />
           ) : (
             <div className="rs-grouphead"><h4>Carousels</h4></div>
           )}
@@ -280,8 +368,25 @@ export default function CarouselsNext() {
       </aside>
 
       {picking && (
-        <MediaPanel onPick={picked} onClose={() => setPicking(false)} />
+        <MediaPanel onPick={pickedSource} onClose={() => setPicking(false)} />
       )}
+
+      <MediaLightbox
+        items={lbItems}
+        openId={lbItemId}
+        onOpen={setLbItemId}
+        topLeft={(it) => it.statusWord ?? ""}
+        topContext={lbCar?.name}
+        extraKeys={(e) => {
+          if (e.key.toLowerCase() === "o" && lbCar) {
+            router.push(`/carousels/${lbCar.id}`);
+            return true;
+          }
+          return false;
+        }}
+        keysLine="← → esc · o open set · d download"
+      />
+      <ToastHost />
     </>
   );
 }
@@ -340,8 +445,9 @@ function CreatePane({ draft, onRatio, onName, onChangeSource }: {
   );
 }
 
-function SelectedPane({ c, onOpen }: {
+function SelectedPane({ c, onOpen, onPreview }: {
   c: CarouselRow; confirmDel: boolean; busy: boolean; onOpen: () => void;
+  onPreview: (slideId?: string) => void;
 }) {
   const done = doneSlides(c.slides);
   const cost = c.slides.reduce((n, s) => n + (s.status === "done" ? s.credit_cost : 0), 0);
@@ -367,7 +473,12 @@ function SelectedPane({ c, onOpen }: {
       <div className={`rs-slides mini ${RATIOS[c.ratio].cls}`}>
         {[...c.slides].sort((a, b) => a.idx - b.idx).map((s) => (
           <div className="rs-slot" key={s.id}>
-            <div className="rs-sl mini">
+            <div
+              className="rs-sl mini"
+              style={s.status === "done" ? { cursor: "zoom-in" } : undefined}
+              title={s.status === "done" ? "Preview" : undefined}
+              onClick={() => { if (s.status === "done") onPreview(s.id); }}
+            >
               <span className="rs-ord mini rs-mono">{s.idx}</span>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {s.image_url && s.status === "done" && <img src={thumbUrl(s.image_url, 200)} alt="" onError={thumbFallback} />}

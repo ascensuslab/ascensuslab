@@ -103,3 +103,42 @@ export async function copyFirstSlide(carousel: CarouselRow): Promise<void> {
       });
   await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
 }
+
+/** Multi-set export (the list page's selection bar): ONE zip, a folder per
+ *  set, native PNG masters passed through untouched — the batch path favors
+ *  fidelity and speed over the single-set pane's size/format knobs. Sets with
+ *  duplicate names get -2/-3 folder suffixes so nothing overwrites. */
+export async function exportCarouselsZip(args: {
+  carousels: CarouselRow[];
+  onProgress: (at: number, label: string) => void;
+}): Promise<{ sets: number; files: number }> {
+  const sets = args.carousels.filter((c) => doneSlides(c.slides).length > 0);
+  if (!sets.length) throw new Error("nothing finished to export");
+  const zip = new JSZip();
+
+  const seen = new Map<string, number>();
+  const jobs: { path: string; url: string }[] = [];
+  for (const c of sets) {
+    const base = slugify(c.name) || "set";
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    const folder = n === 1 ? base : `${base}-${n}`;
+    doneSlides(c.slides).forEach((s, i) =>
+      jobs.push({ path: `${folder}/${exportName(c.name, i + 1, "png")}`, url: s.image_url as string }));
+  }
+
+  for (let i = 0; i < jobs.length; i++) {
+    args.onProgress(Math.round((i / jobs.length) * 80), `fetching ${i + 1}/${jobs.length}`);
+    zip.file(jobs[i].path, await fetchBlob(jobs[i].url));
+  }
+  args.onProgress(85, "zipping");
+  const blob = await zip.generateAsync({ type: "blob" }, (m) =>
+    args.onProgress(85 + Math.round((m.percent / 100) * 15), "zipping"),
+  );
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `carousels-${sets.length}-sets.zip`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+  return { sets: sets.length, files: jobs.length };
+}

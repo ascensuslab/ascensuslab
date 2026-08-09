@@ -1119,6 +1119,12 @@
 .rs-clist{display:flex;flex-direction:column}
 .rs-crow{display:flex;align-items:center;gap:12px;padding:10px 8px;border-bottom:1px solid var(--rs-line-soft);cursor:pointer;border-radius:var(--rs-radius)}
 .rs-crow:hover{background:var(--rs-surface-sunk)}
+/* drop-12 selection, row-shaped: the tile's hover pick check on list rows */
+.rs-crow .pick{width:18px;height:18px;border-radius:var(--rs-radius-sm);border:1px solid var(--rs-line);background:var(--rs-surface);display:grid;place-items:center;font-size:11px;line-height:1;color:var(--rs-on-solid);opacity:0;flex:none;cursor:pointer}
+.rs-crow:hover .pick,.rs-crow .pick.on{opacity:1}
+.rs-crow .pick.on{background:var(--rs-select);border-color:var(--rs-select)}
+.rs-crow.pk{background:var(--rs-surface-sunk);box-shadow:inset 2px 0 0 var(--rs-select)}
+.rs-crow .cvs span:has(img){cursor:zoom-in}
 .rs-crow.on{background:var(--rs-surface-sunk)}
 .rs-crow .cvs{flex:none;display:flex;gap:2px;width:150px}
 .rs-crow .cvs span{width:34px;height:42px;border-radius:2px;overflow:hidden;background:var(--rs-media-empty);display:block}

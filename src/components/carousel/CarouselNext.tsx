@@ -12,6 +12,7 @@ import { copyFirstSlide, exportCarouselZip, exportSizes, type ExportFormat, type
 import Button from "@/components/ui/Button";
 import { Chip } from "@/components/ui/chips";
 import { Hint } from "@/components/ui/fields";
+import { ToastHost } from "@/components/ui/feedback";
 import SpendChip from "@/components/costs/SpendChip";
 import MediaLightbox from "@/components/ui/MediaLightbox";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -255,16 +256,24 @@ export default function CarouselNext({ carouselId }: { carouselId: string }) {
         </div>
       </aside>
       <MediaLightbox
-        items={done.map((d, i) => ({ id: d.id, url: d.image_url }))}
+        items={[
+          { id: "src", url: c.source_url, statusWord: "source" },
+          ...done.map((d) => ({
+            id: d.id, url: d.image_url,
+            statusWord: recipeLabel(d.recipe).toLowerCase(),
+          })),
+        ]}
         openId={lbId}
         onOpen={setLbId}
         topLeft={(it) => {
+          if (it.id === "src") return "source photo";
           const i = done.findIndex((d) => d.id === it.id);
-          return `slide ${i + 1}`;
+          return `slide ${i + 1} · ${recipeLabel(done[i]?.recipe ?? "").toLowerCase()}`;
         }}
         topContext={c.name}
         keysLine="← → prev/next · esc close · i inspector · D download"
       />
+      <ToastHost />
     </>
   );
 }
