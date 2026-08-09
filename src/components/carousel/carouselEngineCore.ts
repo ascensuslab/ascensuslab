@@ -5,7 +5,7 @@
 // All server truth lives in the rows; the only engine-local state is the
 // analyzing flag (the ~30 s Luna window has no DB footprint by design).
 
-import type { CarouselRow, SlideRow } from "@/lib/carousels";
+import { COPY, type CarouselRow, type SlideRow } from "@/lib/carousels";
 
 export type ZipState = { at: number; label: string } | null;
 
@@ -96,7 +96,9 @@ export class CarouselEngine {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (body.analysisFailed) {
+        if (res.status === 428 || body.error === "no_atlas_key") {
+          this.patch({ analyzing: false, notice: COPY.noKey });
+        } else if (body.analysisFailed) {
           this.patch({ analyzing: false, analysisError: String(body.error ?? "analysis failed") });
         } else {
           this.patch({ analyzing: false, notice: String(body.error ?? `analyze failed (${res.status})`) });
@@ -124,6 +126,11 @@ export class CarouselEngine {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ carouselId: this.carouselId }),
       });
+      if (res.status === 428) {
+        // key removed mid-flight — slides stay put; polling resumes once it's back
+        if (!this.snap.notice) this.patch({ notice: COPY.noKey });
+        return;
+      }
       if (!res.ok) return;
       const body = await res.json();
       if (Array.isArray(body.slides)) this.setSlides(body.slides);
@@ -143,7 +150,11 @@ export class CarouselEngine {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        this.patch({ notice: String(body.error ?? `retry failed (${res.status})`) });
+        this.patch({
+          notice: res.status === 428 || body.error === "no_atlas_key"
+            ? COPY.noKey
+            : String(body.error ?? `retry failed (${res.status})`),
+        });
         return;
       }
       if (Array.isArray(body.slides)) this.setSlides(body.slides);

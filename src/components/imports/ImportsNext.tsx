@@ -18,8 +18,12 @@ import { useRouter } from "next/navigation";
 import JSZip from "jszip";
 import RailShell from "@/components/rail/RailShell";
 import SpendChip from "@/components/costs/SpendChip";
-import Tabs from "@/components/ui/Tabs";
-import Button from "@/components/ui/Button";
+import Button, { BlockWhy } from "@/components/ui/Button";
+import GridTile from "@/components/ui/GridTile";
+import MediaLightbox from "@/components/ui/MediaLightbox";
+import { Selbar } from "@/components/ui/unified";
+import { useRangeSelect } from "@/lib/useRangeSelect";
+import { anchorStyle } from "@/lib/anchor";
 import { Hint, Input, Label, Select } from "@/components/ui/fields";
 import { Chip } from "@/components/ui/chips";
 import { ToastHost, toast } from "@/components/ui/feedback";
@@ -111,7 +115,6 @@ export default function ImportsNext() {
   const [limit, setLimit] = useState(30);
   const [busy, setBusy] = useState(false);
   const [migrationPending, setMigrationPending] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [zipBusy, setZipBusy] = useState(false);
   const [acctOpen, setAcctOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -120,11 +123,9 @@ export default function ImportsNext() {
   const [consent, setConsent] = useState(false);
   // add-to-model popover (drop 9): one primitive, anchored per launch point
   const [mpick, setMpick] = useState<{ payload: PickerPayload; style: React.CSSProperties } | null>(null);
+  // drop 12 §7: click opens THE lightbox (window.open on media is dead)
+  const [lbId, setLbId] = useState<string | null>(null);
   const urlRef = useRef<HTMLInputElement>(null);
-  const lastPickRef = useRef<string | null>(null);
-
-  // select mode is not a button — it exists while anything is selected
-  const selectMode = selected.size > 0;
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -245,6 +246,15 @@ export default function ImportsNext() {
   );
   // flat visible order — the shift-click range walks this
   const flatVisible = visibleAccounts.flatMap((a) => itemsOf(a.id));
+  // drop 12 §6: THE range hook — the third copy of this logic died with it
+  const {
+    picked: selected,
+    pick: rangePick,
+    none: clearSelected,
+    setPicked: setSelected,
+  } = useRangeSelect(flatVisible.filter((i) => i.r2_url).map((i) => i.id));
+  // select mode is not a button — it exists while anything is selected
+  const selectMode = selected.size > 0;
 
   const activeAccount = (accounts ?? []).find((a) => a.id === filter) ?? null;
   const doneItems = items.filter((i) => i.status === "done");
@@ -260,37 +270,9 @@ export default function ImportsNext() {
 
   const pick = (item: Item, shift: boolean) => {
     if (!item.r2_url) return;
-    // range/ref work stays OUTSIDE the updater — strict mode replays updaters,
-    // and a ref mutated inside one turns the replay into a different range.
-    const last = lastPickRef.current;
-    lastPickRef.current = item.id;
-    if (shift && last) {
-      const a = flatVisible.findIndex((i) => i.id === last);
-      const b = flatVisible.findIndex((i) => i.id === item.id);
-      if (a !== -1 && b !== -1) {
-        const range = flatVisible
-          .slice(Math.min(a, b), Math.max(a, b) + 1)
-          .filter((i) => i.r2_url)
-          .map((i) => i.id);
-        setSelected((prev) => {
-          const next = new Set(prev);
-          for (const id of range) next.add(id);
-          return next;
-        });
-        return;
-      }
-    }
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(item.id)) next.delete(item.id);
-      else next.add(item.id);
-      return next;
-    });
+    rangePick(item.id, shift);
   };
-  const exitSelect = useCallback(() => {
-    setSelected(new Set());
-    lastPickRef.current = null;
-  }, []);
+  const exitSelect = useCallback(() => clearSelected(), [clearSelected]);
 
   // ⌘A selects everything visible; esc leaves select mode / drops the item.
   useEffect(() => {
@@ -732,7 +714,7 @@ export default function ImportsNext() {
                       scraping ? (
                         <div className="rs-hgrid">
                           {Array.from({ length: Math.min(liveJob?.requested ?? 8, 8) }).map((_, i) => (
-                            <span key={i} className="rs-hc skel" aria-hidden />
+                            <span key={i} className="rs-tile" aria-hidden><span className="rs-skel" /></span>
                           ))}
                         </div>
                       ) : (
@@ -755,7 +737,7 @@ export default function ImportsNext() {
                             on={selected.has(it.id)}
                             cur={!selectMode && cur?.id === it.id}
                             selectMode={selectMode}
-                            onOpen={() => setCur(it)}
+                            onOpen={() => { setCur(it); if (it.r2_url) setLbId(it.id); }}
                             onPick={(shift) => pick(it, shift)}
                             onAdd={(rect) =>
                               setMpick({
@@ -781,20 +763,18 @@ export default function ImportsNext() {
               })}
             </div>
             {selectMode && (
-              <div className="rs-lib-selbar">
-                <span className="c">{selItems.length} selected</span>
-                <span className="k">
-                  {selImages.length} image{selImages.length === 1 ? "" : "s"} · {selVideos.length}{" "}
-                  video{selVideos.length === 1 ? "" : "s"}
-                </span>
-                <span className="sp" />
-                {mixed && <span className="rs-tip">Bulk takes one kind at a time</span>}
-                <Button variant="ghost" disabled={!canBulk} onClick={useInBulk}>
+              <Selbar
+                count={selItems.length}
+                breakdown={`${selImages.length} image${selImages.length === 1 ? "" : "s"} · ${selVideos.length} video${selVideos.length === 1 ? "" : "s"}`}
+                why={mixed ? "Bulk takes one kind at a time" : "references only — nothing is deleted"}
+                onDone={exitSelect}
+              >
+                <Button variant="ghost" size="sm" disabled={!canBulk} onClick={useInBulk}>
                   Use in Bulk
                 </Button>
                 <Button
                   variant="ghost"
-                  style={{ whiteSpace: "nowrap", borderColor: "var(--rs-text-faint)", background: "var(--rs-surface-sunk)" }}
+                  size="sm"
                   disabled={!selItems.length}
                   onClick={(e) => {
                     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -805,27 +785,31 @@ export default function ImportsNext() {
                         importItemIds: selItems.map((i) => i.id),
                         foot: "Adding is a reference. Items keep living in their accounts — and can sit in more than one model.",
                       },
-                      style: {
-                        position: "fixed",
-                        right: Math.max(12, window.innerWidth - rect.right),
-                        bottom: window.innerHeight - rect.top + 8,
-                        zIndex: 40,
-                      },
+                      style: anchorStyle(rect, { width: 320, height: 440, align: "right" }),
                     });
                   }}
                 >
                   Add to model ▸
                 </Button>
-                <Button variant="ghost" disabled={!selItems.length || zipBusy} onClick={downloadSelected}>
+                <Button variant="ghost" size="sm" disabled={!selItems.length || zipBusy} onClick={downloadSelected}>
                   {zipBusy ? "Zipping…" : "Download (zip)"}
                 </Button>
-                <Button variant="ghost" hint="esc" onClick={exitSelect}>
-                  Done
-                </Button>
-              </div>
+              </Selbar>
             )}
           </>
         )}
+        <MediaLightbox
+          items={flatVisible.filter((i) => i.r2_url).map((i) => ({
+            id: i.id,
+            url: i.r2_url as string,
+            video: i.media_type === "video",
+          }))}
+          openId={lbId}
+          onOpen={setLbId}
+          topLeft={(it) => it.id.slice(0, 4)}
+          topContext="library"
+          keysLine="← → prev/next · esc close · space play · i inspector · D download"
+        />
         {mpick && (
           <ModelPicker
             payload={mpick.payload}
@@ -835,11 +819,7 @@ export default function ImportsNext() {
         )}
       </main>
       <aside className="rs-inspector">
-        <Tabs
-          tabs={[{ id: "library", label: "Library" }] as const}
-          active="library"
-          onSelect={() => {}}
-        />
+        <div className="rs-captitle"><span className="rs-cap">Library</span></div>
         <div className="rs-insp-body">
           {selectMode && (
             <SelectionGroup
@@ -936,6 +916,9 @@ export default function ImportsNext() {
               <Button block disabled={!parsed || busy || !consent} hint="⌘⏎" onClick={() => submit({ url })}>
                 {busy ? "Starting…" : `Import ${limit} posts`}
               </Button>
+              {!busy && (!parsed || !consent) && (
+                <BlockWhy>{!parsed ? "paste a public profile URL first" : "tick the rights confirmation first"}</BlockWhy>
+              )}
             </div>
           </Group>
           {!hasAccounts && !migrationPending && (
@@ -1232,63 +1215,28 @@ function ImpTile({
   const url = item.r2_url;
   const failed = item.status === "failed";
   return (
-    <button
-      type="button"
-      className={`rs-hc ${on ? "on" : ""} ${cur ? "cur" : ""} ${!url && !failed ? "skel" : ""}`}
-      onClick={(e) => {
-        // shift/meta-click starts a selection from zero (Daniel's ask) —
-        // same entry the Models tiles already have
-        if (selectMode || e.shiftKey || e.metaKey || e.ctrlKey) onPick(e.shiftKey);
-        else onOpen();
+    <GridTile
+      url={url ?? undefined}
+      selected={on}
+      current={cur}
+      skel={!url && !failed}
+      fail={failed ? {
+        word: "failed",
+        reason: item.error?.includes("expired") ? "re-sync to retry" : (item.error ?? "re-sync to retry"),
+      } : null}
+      dragUrl={url ?? undefined}
+      renderMedia={url && item.media_type === "video"
+        ? () => <LazyVideo src={url} poster={item.poster_url} />
+        : undefined}
+      onOpen={() => {
+        if (selectMode) {
+          if (url) onPick(false);
+        } else onOpen();
       }}
-      draggable={!!url}
-      onDragStart={(e) => {
-        if (!url) return;
-        e.dataTransfer.setData("text/uri-list", url);
-        e.dataTransfer.setData("text/plain", url);
-      }}
-    >
-      {url ? (
-        item.media_type === "video" ? (
-          <LazyVideo src={url} poster={item.poster_url} />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" />
-        )
-      ) : failed ? (
-        <span className="failov">
-          <em>failed</em>
-          <span>{item.error?.includes("expired") ? "re-sync to retry" : (item.error ?? "re-sync to retry")}</span>
-        </span>
-      ) : null}
-      {url && (
-        <span
-          className="pick"
-          onClick={(e) => {
-            e.stopPropagation();
-            onPick(e.shiftKey);
-          }}
-        >
-          {on && (
-            <svg viewBox="0 0 12 12" width={9} height={9} fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M2.3 6.2l2.4 2.4 5-5.2" />
-            </svg>
-          )}
-        </span>
-      )}
-      {url && !selectMode && onAdd && (
-        <span
-          className="rs-addb"
-          title="Add to model"
-          onClick={(e) => {
-            e.stopPropagation();
-            onAdd((e.currentTarget as HTMLElement).getBoundingClientRect());
-          }}
-        >
-          +
-        </span>
-      )}
-    </button>
+      onPick={url ? onPick : undefined}
+      pickVisible={selectMode}
+      onAdd={url && !selectMode && onAdd ? onAdd : undefined}
+    />
   );
 }
 

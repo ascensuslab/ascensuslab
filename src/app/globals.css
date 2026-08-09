@@ -1,27 +1,14 @@
 @import "tailwindcss";
 
-/* ─── Realstagram base (ex-darkroom) ───────────────────────────────────────
-   The old darkroom tokens survive only because VideoScrubber/SigmaChart
-   still consume them — see the R4 note below. The app's design system is
-   rs.css. */
+/* The tailwind import exists for PREFLIGHT ONLY — the element reset every rs
+   class is built on (buttons/chips lose UA chrome, font: inherit on controls,
+   a/img/heading normalization). Zero utility classes are used in src, so the
+   emitted CSS is just that reset. Every visual token lives in rs.css (drop 12
+   killed the last of the darkroom palette; SigmaChart's rules moved to rs.css,
+   hueless). html keeps color-scheme:dark exactly as shipped — the rs shell
+   scopes its own color-scheme per theme on top (the scrollbar fix). */
 
 :root {
-  --bg: #0d0c0a;
-  --bg-raise: #131110;
-  --panel: #161412;
-  --field: #0f0e0c;
-  --line: #292522;
-  --line-soft: #201d1a;
-  --text: #e8e3da;
-  --text-dim: #a09786;
-  --text-faint: #6b6357;
-  --accent: #e8a33d;
-  --accent-hot: #ffb84d;
-  --accent-dim: rgba(232, 163, 61, 0.14);
-  --stage2: #7fb4c9;
-  --err: #e06c5a;
-  --ok: #9dc08b;
-  --radius: 6px;
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
@@ -35,84 +22,14 @@ html {
 }
 
 body {
-  background: var(--bg);
-  color: var(--text);
+  background: var(--rs-surface, #0d0c0a);
+  color: var(--rs-text, #e8e3da);
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.45;
 }
 
 ::selection {
-  background: var(--accent-dim);
-  color: var(--accent-hot);
-}
-
-/* ═══ R4 flip (2026-08-03): the legacy darkroom UI is gone — every screen is
-   the rs.css design system now. What survives here: the base reset + tokens
-   (kept as-is; the rs shell scopes its own color-scheme on top) and SigmaChart
-   (.sig-…, .sigma-…). VideoScrubber's .chip/.video-scrub/.video-time moved to
-   rs.css with the video-tab polish. Everything else was deleted with the
-   monoliths. ═══ */
-
-/* ─── sigma chart ─── */
-
-.sigma-wrap {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--field);
-  padding: 8px 8px 6px;
-}
-
-.sigma-chart {
-  display: block;
-  width: 100%;
-  height: 84px;
-}
-
-.sig-axis {
-  stroke: var(--line);
-  stroke-width: 1;
-}
-
-.sig-line {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 1.4;
-}
-
-.sig-line.s2 {
-  stroke: var(--stage2);
-}
-
-.sig-dot {
-  fill: var(--accent);
-}
-
-.sig-dot.s2 {
-  fill: var(--stage2);
-}
-
-.sig-split {
-  stroke: var(--text-faint);
-  stroke-width: 1;
-  stroke-dasharray: 3 3;
-}
-
-.sigma-foot {
-  display: flex;
-  justify-content: space-between;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-faint);
-  padding-top: 4px;
-}
-
-.sig-splitlbl .s1 {
-  color: var(--accent);
-  font-weight: 500;
-}
-
-.sig-splitlbl .s2 {
-  color: var(--stage2);
-  font-weight: 500;
+  background: var(--rs-select-dim, rgba(127, 127, 140, 0.25));
+  color: inherit;
 }

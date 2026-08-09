@@ -10,15 +10,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import RailShell from "@/components/rail/RailShell";
 import SpendChip from "@/components/costs/SpendChip";
-import Tabs from "@/components/ui/Tabs";
 import { Group } from "@/components/studio/Inspector";
 import { Chip } from "@/components/ui/chips";
-import { Hint, Label, Textarea } from "@/components/ui/fields";
+import Button, { BlockWhy } from "@/components/ui/Button";
+import { X } from "@/components/ui/unified";
+import { Hint, Label, Seg, Textarea } from "@/components/ui/fields";
 import { ToastHost, toast } from "@/components/ui/feedback";
 import { sendPromptToStudio } from "@/lib/handoff";
 import { sendBulkSeed } from "@/lib/bulk-handoff";
 import { relTime } from "@/components/bulk/bulkDerive";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import MediaLightbox from "@/components/ui/MediaLightbox";
 import {
   DESCRIBE_PRESETS,
   useDescribe,
@@ -46,6 +48,7 @@ export default function DescribeNext() {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [lbOpen, setLbOpen] = useState(false);
   const [urlInput, setUrlInput] = useState("");
 
   const active = d.activeCard;
@@ -113,7 +116,15 @@ export default function DescribeNext() {
             <div className="rs-ds-stage">
               {d.preview ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={d.preview} alt="source" />
+                <img
+                  src={d.preview}
+                  alt="source"
+                  style={{ cursor: "zoom-in" }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLbOpen(true);
+                  }}
+                />
               ) : (
                 <div className="rs-ds-empty">
                   <div className="zone" onClick={() => fileRef.current?.click()}>
@@ -137,7 +148,7 @@ export default function DescribeNext() {
                     />
                     <button
                       type="button"
-                      className="rs-btn"
+                      className="rs-btn sm"
                       disabled={!urlInput.trim()}
                       onClick={() => {
                         d.applyUrl(urlInput);
@@ -154,20 +165,12 @@ export default function DescribeNext() {
               <span className="mt">{srcMeta() || "no source staged"}</span>
               <button
                 type="button"
-                className="rs-btn rs-btn-sm"
+                className="rs-btn ghost sm"
                 onClick={() => fileRef.current?.click()}
               >
                 Replace
               </button>
-              {d.preview && (
-                <button
-                  type="button"
-                  className="rs-btn rs-btn-sm"
-                  onClick={d.clearSource}
-                >
-                  Clear
-                </button>
-              )}
+              {d.preview && <X label="Clear source" onClick={d.clearSource} />}
             </div>
           </div>
 
@@ -187,37 +190,28 @@ export default function DescribeNext() {
                     }}
                   />
                 </span>
-                <button
-                  type="button"
-                  className="rs-ds-go"
-                  disabled={!canRun}
-                  onClick={() => void d.runDescribe()}
-                >
-                  {d.preparing
-                    ? "Scaling…"
-                    : d.busy
-                      ? "Describing…"
-                      : "Describe"}
-                  <span className="k">⌘⏎</span>
-                </button>
+                <span>
+                  <Button hint="⌘⏎" disabled={!canRun} onClick={() => void d.runDescribe()}>
+                    {d.preparing ? "Scaling…" : d.busy ? "Describing…" : "Describe"}
+                  </Button>
+                  {!canRun && !d.busy && !d.preparing && <BlockWhy>stage an image first</BlockWhy>}
+                </span>
               </div>
               <div className="rs-ds-presets">
-                {DESCRIBE_PRESETS.map((p) => (
-                  <Chip
-                    key={p.name}
-                    outline
-                    on={d.instruction === p.text}
-                    onClick={() => d.setInstruction(p.text)}
-                  >
-                    {p.name}
-                  </Chip>
-                ))}
+                <Seg
+                  options={DESCRIBE_PRESETS.map((p) => ({ value: p.name, label: p.name }))}
+                  value={DESCRIBE_PRESETS.find((p) => p.text === d.instruction)?.name ?? ""}
+                  onChange={(name) => {
+                    const preset = DESCRIBE_PRESETS.find((p) => p.name === name);
+                    if (preset) d.setInstruction(preset.text);
+                  }}
+                />
               </div>
             </div>
 
             <div className="rs-ds-body">
               <div className="rs-ds-outh">
-                <span className="rs-sectionhead">Description</span>
+                <span className="rs-cap">Description</span>
                 {active && (
                   <span className="mt">
                     {active.status === "done"
@@ -251,20 +245,20 @@ export default function DescribeNext() {
             </div>
 
             <div className="rs-ds-foot">
-              <button
-                type="button"
-                className="rs-ds-go sm"
+              <Button
+                size="sm"
                 disabled={!text}
                 onClick={() => {
                   sendPromptToStudio(text!);
+                  toast({ kind: "ok", title: "Sent to the Studio", detail: "prompt loaded — pick settings and generate" });
                   router.push("/");
                 }}
               >
                 Use as prompt in Studio
-              </button>
-              <button
-                type="button"
-                className="rs-btn"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 disabled={!text}
                 onClick={async () => {
                   await navigator.clipboard.writeText(text!);
@@ -272,19 +266,20 @@ export default function DescribeNext() {
                 }}
               >
                 Copy
-              </button>
-              <button
-                type="button"
-                className="rs-btn"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 disabled={!text}
                 title="use this description as the caption guidance for a bulk batch"
                 onClick={() => {
                   sendBulkSeed({ features: text!, sources: [] });
+                  toast({ kind: "ok", title: "Sent to Bulk", detail: "caption guidance staged — add sources and run" });
                   router.push("/bulk");
                 }}
               >
                 Send to Bulk
-              </button>
+              </Button>
               <span className="sp" />
               <Chip
                 outline
@@ -300,11 +295,7 @@ export default function DescribeNext() {
       </main>
 
       <aside className="rs-inspector">
-        <Tabs
-          tabs={[{ id: "recent", label: "Recent" }] as const}
-          active="recent"
-          onSelect={() => {}}
-        />
+        <div className="rs-captitle"><span className="rs-cap">Recent</span></div>
         <div className="rs-insp-body">
           <Group title="Model">
             <Hint>
@@ -350,6 +341,15 @@ export default function DescribeNext() {
         </div>
       </aside>
       <ToastHost />
+      {lbOpen && d.preview && (
+        <MediaLightbox
+          items={[{ id: "staged", url: d.preview }]}
+          openId="staged"
+          onOpen={(id) => setLbOpen(id !== null)}
+          topLeft={() => "staged source"}
+          keysLine="esc close · D download"
+        />
+      )}
     </div>
   );
 }

@@ -7,12 +7,11 @@
 // those are deliberately different per surface.
 
 import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
+import { GEN_DRAG_TYPE, VIDEO_URL_RE } from "@/lib/media";
 
-export const VIDEO_URL_RE = /\.(mp4|webm)(\?|$)/i;
-
-// Custom drag mime: carries which generation a dragged result came from
-// (URL payload alone can't say), so drop targets can offer Reuse.
-export const GEN_DRAG_TYPE = "application/x-realstagram-gen";
+// Constants live in @/lib/media (drop 12); re-exported here so existing
+// importers keep working until the Phase-E sweep converts them.
+export { GEN_DRAG_TYPE, VIDEO_URL_RE };
 
 type Props = {
   url: string;

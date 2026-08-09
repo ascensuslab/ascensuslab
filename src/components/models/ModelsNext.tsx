@@ -11,7 +11,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import JSZip from "jszip";
 import RailShell from "@/components/rail/RailShell";
 import SpendChip from "@/components/costs/SpendChip";
-import Button from "@/components/ui/Button";
+import Button, { BlockWhy } from "@/components/ui/Button";
+import GridTile from "@/components/ui/GridTile";
+import MediaLightbox from "@/components/ui/MediaLightbox";
+import { Selbar } from "@/components/ui/unified";
+import { useRangeSelect } from "@/lib/useRangeSelect";
+import { anchorStyle } from "@/lib/anchor";
+import { downloadUrl } from "@/lib/download";
 import { Hint, Input, Label } from "@/components/ui/fields";
 import { Chip } from "@/components/ui/chips";
 import { ToastHost, toast } from "@/components/ui/feedback";
@@ -58,7 +64,6 @@ export default function ModelsNext() {
   const [sort, setSort] = useState<SortKey>("updated");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [cur, setCur] = useState<ModelItemRow | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [zipBusy, setZipBusy] = useState(false);
@@ -66,9 +71,10 @@ export default function ModelsNext() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [chipOpen, setChipOpen] = useState(false);
   const [picker, setPicker] = useState<PickerPayload | null>(null);
+  // drop 12 §7: click opens THE lightbox (window.open on media is dead)
+  const [lbId, setLbId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const dragDepth = useRef(0);
-  const lastPickRef = useRef<string | null>(null);
   const newNameRef = useRef<HTMLInputElement>(null);
 
   // ?m= deep link — read once, write on change.
@@ -97,18 +103,6 @@ export default function ModelsNext() {
     }
   }, [doneUploads, refresh]);
 
-  useEffect(() => {
-    // reset the per-model UI when the focused model changes (microtask keeps
-    // the effect body setState-free per the compiler rule)
-    queueMicrotask(() => {
-      setRenameVal(focus?.name ?? "");
-      setConfirmDelete(false);
-      setCur(null);
-      setSelected(new Set());
-      lastPickRef.current = null;
-      setTypeFilter("all");
-    });
-  }, [focusId, focus?.name]);
 
   const modelItems = items.filter((i) => i.model_id === focusId);
   const generatedItems = modelItems.filter((i) => i.source === "generated");
@@ -133,36 +127,28 @@ export default function ModelsNext() {
   }
   const removedHandles = [...removedMap.entries()];
 
-  // ── selection (drop-8 pattern: mode derived, refs mutated outside updaters) ──
+  // ── selection: THE range hook (drop 12 §6 — the last private copy died) ──
+  const {
+    picked: selected,
+    pick: rangePick,
+    none: clearSelected,
+    setPicked: setSelected,
+  } = useRangeSelect(flatVisible.map((i) => i.id));
   const selectMode = selected.size > 0;
   const selItems = modelItems.filter((i) => selected.has(i.id));
-  const pick = (item: ModelItemRow, shift: boolean) => {
-    const last = lastPickRef.current;
-    lastPickRef.current = item.id;
-    if (shift && last) {
-      const a = flatVisible.findIndex((i) => i.id === last);
-      const b = flatVisible.findIndex((i) => i.id === item.id);
-      if (a !== -1 && b !== -1) {
-        const range = flatVisible.slice(Math.min(a, b), Math.max(a, b) + 1).map((i) => i.id);
-        setSelected((prev) => {
-          const next = new Set(prev);
-          for (const id of range) next.add(id);
-          return next;
-        });
-        return;
-      }
-    }
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(item.id)) next.delete(item.id);
-      else next.add(item.id);
-      return next;
+  const pick = (item: ModelItemRow, shift: boolean) => rangePick(item.id, shift);
+  const exitSelect = useCallback(() => clearSelected(), [clearSelected]);
+  useEffect(() => {
+    // reset the per-model UI when the focused model changes (microtask keeps
+    // the effect body setState-free per the compiler rule)
+    queueMicrotask(() => {
+      setRenameVal(focus?.name ?? "");
+      setConfirmDelete(false);
+      setCur(null);
+      clearSelected();
+      setTypeFilter("all");
     });
-  };
-  const exitSelect = useCallback(() => {
-    setSelected(new Set());
-    lastPickRef.current = null;
-  }, []);
+  }, [focusId, focus?.name, clearSelected]);
 
   function openPickerForSelection() {
     const importIds = selItems.filter((i) => i.import_item_id).map((i) => i.import_item_id!);
@@ -679,7 +665,7 @@ export default function ModelsNext() {
                           curr={cur?.id === it.id}
                           selectMode={selectMode}
                           onPick={(shift) => pick(it, shift)}
-                          onOpen={() => setCur(cur?.id === it.id ? null : it)}
+                          onOpen={() => { setCur(it); setLbId(it.id); }}
                         />
                       ))}
                     </div>
@@ -743,7 +729,7 @@ export default function ModelsNext() {
                           curr={cur?.id === it.id}
                           selectMode={selectMode}
                           onPick={(shift) => pick(it, shift)}
-                          onOpen={() => setCur(cur?.id === it.id ? null : it)}
+                          onOpen={() => { setCur(it); setLbId(it.id); }}
                         />
                       ))}
                     </div>
@@ -751,47 +737,50 @@ export default function ModelsNext() {
                 )}
             </div>
             {selectMode && (
-              <div className="rs-lib-selbar" style={{ position: "relative" }}>
-                <span className="c">{selected.size} selected</span>
-                <span className="k">
-                  {selItems.filter((i) => i.source === "generated").length} generated ·{" "}
-                  {selItems.filter((i) => isSourceBucket(i.source)).length} source
-                </span>
-                <span className="sp" />
-                <span className="rs-tip">references only — nothing is deleted</span>
-                <Button
-                  variant="ghost"
-                  style={{ whiteSpace: "nowrap", borderColor: "var(--rs-text-faint)", background: "var(--rs-surface-sunk)" }}
-                  onClick={() => openPickerForSelection()}
-                >
-                  Add to another model ▸
+              <Selbar
+                count={selected.size}
+                breakdown={`${selItems.filter((i) => i.source === "generated").length} generated · ${selItems.filter((i) => isSourceBucket(i.source)).length} source`}
+                why="references only — nothing is deleted"
+                onDone={exitSelect}
+              >
+                <Button variant="ghost" size="sm" onClick={() => openPickerForSelection()}>
+                  Add to model ▸
                 </Button>
-                <Button variant="ghost" style={{ whiteSpace: "nowrap" }} disabled={zipBusy} onClick={() => downloadSelected()}>
+                <Button variant="ghost" size="sm" disabled={zipBusy} onClick={() => downloadSelected()}>
                   {zipBusy ? "Zipping…" : "Download (zip)"}
                 </Button>
                 <Button
                   variant="ghost"
-                  style={{ whiteSpace: "nowrap" }}
+                  size="sm"
                   disabled={busy}
                   onClick={() => removeFromModel(selItems.map((i) => i.id))}
                 >
                   Remove from model
                 </Button>
-                <Button variant="ghost" onClick={exitSelect}>
-                  Done<span className="k" style={{ marginLeft: 6 }}>esc</span>
-                </Button>
                 {picker && (
                   <ModelPicker
                     payload={picker}
-                    style={{ right: 16, bottom: 54 }}
+                    style={{ right: 16, bottom: 54, position: "fixed", zIndex: 40 }}
                     onClose={() => setPicker(null)}
                     onAdded={() => refresh()}
                   />
                 )}
-              </div>
+              </Selbar>
             )}
           </>
         )}
+        <MediaLightbox
+          items={flatVisible.map((i) => ({
+            id: i.id,
+            url: i.media_url,
+            video: i.media_type === "video",
+          }))}
+          openId={lbId}
+          onOpen={setLbId}
+          topLeft={(it) => it.id.slice(0, 4)}
+          topContext={focus ? focus.name : "models"}
+          keysLine="← → prev/next · esc close · space play · i inspector · D download"
+        />
       </main>
 
       <aside className="rs-inspector">
@@ -853,6 +842,7 @@ export default function ModelsNext() {
                     Create
                   </Button>
                 </div>
+                {!newName.trim() && !busy && <BlockWhy>name it first</BlockWhy>}
                 <Hint>
                   {hasModels
                     ? "You can also create one from the picker while adding items — the model doesn't have to exist first."
@@ -1035,7 +1025,7 @@ export default function ModelsNext() {
                       </span>
                     </span>
                     <div style={{ marginTop: 9 }}>
-                      <Button style={{ width: "100%" }} onClick={() => setConfirmDelete(true)}>
+                      <Button block variant="quiet" onClick={() => setConfirmDelete(true)}>
                         Delete model…
                       </Button>
                     </div>
@@ -1067,11 +1057,11 @@ export default function ModelsNext() {
         {focus && cur && (
           <div className="rs-insp-foot">
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
-              <Button onClick={() => window.open(cur.media_url, "_blank")}>Download</Button>
+              <Button onClick={() => downloadUrl(cur.media_url)}>Download</Button>
               {cur.post_url ? (
-                <Button onClick={() => window.open(cur.post_url!, "_blank")}>Open original ↗</Button>
+                <Button variant="ghost" onClick={() => window.open(cur.post_url!, "_blank")}>Open original ↗</Button>
               ) : (
-                <Button disabled={busy} onClick={() => removeFromModel([cur.id])}>
+                <Button variant="ghost" disabled={busy} onClick={() => removeFromModel([cur.id])}>
                   Remove from model
                 </Button>
               )}
@@ -1181,47 +1171,24 @@ function ModelTile({
   onOpen: () => void;
 }) {
   return (
-    <div
-      className={`rs-hc ${on ? "on" : ""} ${curr ? "cur" : ""}`}
-      onClick={(e) => {
-        if (selectMode || e.metaKey || e.ctrlKey || e.shiftKey) onPick(e.shiftKey);
+    <GridTile
+      url={item.media_url}
+      selected={on}
+      current={curr}
+      dragUrl={item.media_type === "image" ? item.media_url : undefined}
+      renderMedia={item.media_type === "video"
+        ? () => <LazyVideo src={item.media_url} poster={item.poster_url ?? undefined} />
+        : undefined}
+      onOpen={() => {
+        if (selectMode) onPick(false);
         else onOpen();
       }}
-      draggable={item.media_type === "image"}
-      onDragStart={(e) => {
-        e.dataTransfer.setData("text/uri-list", item.media_url);
-        e.dataTransfer.setData("text/plain", item.media_url);
-      }}
-      data-testid="model-tile"
-      data-source={item.source}
-    >
-      {item.media_type === "video" ? (
-        <LazyVideo src={item.media_url} poster={item.poster_url ?? undefined} />
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={thumbUrl(item.media_url, 400)}
-          alt=""
-          loading="lazy"
-          onError={thumbFallback}
-          draggable={false}
-        />
-      )}
-      <span className="rs-prov" title={item.source === "generated" ? "generated here" : item.source === "uploaded" ? "uploaded" : `imported · @${item.source_handle ?? ""}`}>
-        <SourceGlyph source={item.source} size={9.5} />
-      </span>
-      <span
-        className="pick"
-        onClick={(e) => {
-          e.stopPropagation();
-          onPick(e.shiftKey);
-        }}
-      >
-        <svg viewBox="0 0 12 12" width={9} height={9} fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-          <path d="M2.3 6.2l2.4 2.4 5-5.2" />
-        </svg>
-      </span>
-    </div>
+      onPick={onPick}
+      pickVisible={selectMode}
+      prov={<SourceGlyph source={item.source} size={9.5} />}
+      title={item.source === "generated" ? "generated here" : item.source === "uploaded" ? "uploaded" : `imported · @${item.source_handle ?? ""}`}
+      testId="model-tile"
+    />
   );
 }
 
@@ -1370,7 +1337,7 @@ function SelectedItemPanel({
         {item.source === "generated" && (
           <Hint>
             Still a History row — it kept its prompt, seed and inputs.{" "}
-            <a href="/history">Open History ↗</a>
+            <a className="rs-btn quiet sm" href="/history">Open History ↗</a>
           </Hint>
         )}
         {item.source === "uploaded" && (

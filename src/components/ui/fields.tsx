@@ -61,15 +61,17 @@ export function Seg<T extends string>({
   return (
     <div className="rs-seg" role="radiogroup" aria-disabled={disabled || undefined}>
       {options.map((o) => (
-        <em
+        <button
           key={o.value}
+          type="button"
           role="radio"
           aria-checked={o.value === value}
-          className={o.value === value ? "on" : ""}
-          onClick={() => !disabled && onChange(o.value)}
+          className={o.value === value ? "it on" : "it"}
+          disabled={disabled}
+          onClick={() => onChange(o.value)}
         >
           {o.label}
-        </em>
+        </button>
       ))}
     </div>
   );

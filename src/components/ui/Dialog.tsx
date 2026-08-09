@@ -1,9 +1,12 @@
 "use client";
 
 // Confirm dialog — sheet.css .rs-dialog, centred over a scrim. Esc cancels.
-// Replaces the old window.confirm() calls in the redesigned surfaces.
+// Drop 12 (§8): tier-2 destructive confirm for actions triggered from bars or
+// menus with no anchoring panel. Also exports a promise-based `confirm()`
+// service (CustomEvent pattern, same as toast) so hooks — not just components
+// — can ask; `window.confirm()` is dead. Mount <ConfirmHost/> once in layout.
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Button from "@/components/ui/Button";
 
 export default function ConfirmDialog({
@@ -57,5 +60,53 @@ export default function ConfirmDialog({
         </div>
       </div>
     </div>
+  );
+}
+
+// ── the promise service ─────────────────────────────────────────────────────
+export type ConfirmOpts = {
+  title: string;
+  body?: string;
+  /** verb + object, never "Yes"/"Confirm" — "Delete 3 results" */
+  confirmLabel: string;
+  cancelLabel?: string;
+  danger?: boolean;
+};
+
+const EVT = "rs-confirm";
+type ConfirmEvent = ConfirmOpts & { resolve: (ok: boolean) => void };
+
+/** Ask from anywhere (components OR hooks): `if (await confirm({...})) ...` */
+export function confirm(opts: ConfirmOpts): Promise<boolean> {
+  return new Promise((resolve) => {
+    window.dispatchEvent(new CustomEvent<ConfirmEvent>(EVT, { detail: { ...opts, resolve } }));
+  });
+}
+
+/** Mounted once in the root layout; renders whatever `confirm()` asks. */
+export function ConfirmHost() {
+  const [req, setReq] = useState<ConfirmEvent | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setReq((e as CustomEvent<ConfirmEvent>).detail);
+    window.addEventListener(EVT, on);
+    return () => window.removeEventListener(EVT, on);
+  }, []);
+  const settle = (ok: boolean) => {
+    req?.resolve(ok);
+    setReq(null);
+  };
+  if (!req) return null;
+  return (
+    <ConfirmDialog
+      open
+      title={req.title}
+      confirmLabel={req.confirmLabel}
+      cancelLabel={req.cancelLabel ?? "Cancel"}
+      danger={req.danger ?? true}
+      onConfirm={() => settle(true)}
+      onCancel={() => settle(false)}
+    >
+      {req.body}
+    </ConfirmDialog>
   );
 }

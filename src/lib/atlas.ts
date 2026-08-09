@@ -4,16 +4,39 @@
 //      writes the scene manifest with six prompts (~30 s, one per carousel).
 //   2. Nano Banana (google/nano-banana-2/edit-developer, async generateImage)
 //      renders one slide per prompt — ALWAYS from the original source image.
-// No webhook exists — the app polls /prediction/{id}. Signed output URLs are
-// never logged; the poll route mirrors them to R2 immediately.
+// Settling: Atlas HAS webhooks (docs/en/webhooks) — submits carry webhook_url
+// when ATLAS_WEBHOOK_BASE_URL is set (prod), and /api/webhooks/atlas settles
+// slides the moment they finish. Polling /prediction/{id} remains the local-dev
+// path (Atlas requires a public https callback) and the documented fallback.
+// Signed output URLs are never logged; settling mirrors them to R2 immediately.
+//
+// BYOK (Phase Z3): every call takes the CALLER's Atlas key explicitly — there
+// is no ambient env key. Routes resolve it per user via atlasKeyStore; keys
+// are never logged.
 
 const CHAT_BASE = "https://api.atlascloud.ai/v1";
 const IMAGE_BASE = "https://api.atlascloud.ai/api/v1";
 const LUNA_MODEL = "openai/gpt-5.6-luna";
 const NANO_MODEL = "google/nano-banana-2/edit-developer";
 
-export function atlasKeySet(): boolean {
-  return Boolean(process.env.ATLASCLOUD_API_KEY);
+/** Save-time key check: hit an authenticated endpoint with a throwaway id.
+ *  ONLY 401/403 mean "bad key" — 404/400/200 all prove the key authenticated.
+ *  Network trouble is its own answer (don't store a key we couldn't test). */
+export async function validateAtlasKey(key: string): Promise<{ valid: boolean; reason?: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`${IMAGE_BASE}/model/prediction/key-check`, {
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    return { valid: false, reason: "could not reach Atlas Cloud to verify the key — try again" };
+  }
+  if (res.status === 401 || res.status === 403) {
+    return { valid: false, reason: "Atlas rejected this key" };
+  }
+  return { valid: true };
 }
 
 // ── the metaprompt (spec: verbatim, deliberately example-free) ─────────────
@@ -156,9 +179,7 @@ export type LunaResult =
   | { ok: false; error: string };
 
 /** One Luna call (+ one corrective retry on unparseable JSON). ~30 s. */
-export async function lunaAnalyze(sourceDataUri: string): Promise<LunaResult> {
-  const key = process.env.ATLASCLOUD_API_KEY;
-  if (!key) return { ok: false, error: "ATLASCLOUD_API_KEY not set" };
+export async function lunaAnalyze(key: string, sourceDataUri: string): Promise<LunaResult> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const text = attempt === 0 ? METAPROMPT : METAPROMPT + CORRECTIVE_SUFFIX;
     let res: Response;
@@ -203,13 +224,13 @@ export type AtlasSubmit =
   | { ok: true; id: string }
   | { ok: false; error: string; status: number };
 
-export async function submitNano(args: {
+export async function submitNano(key: string, args: {
   prompt: string;
   imageDataUri: string;
   aspectRatio: string; // "4:5" | "3:4" | "9:16"
+  /** public https callback — when set, Atlas POSTs the terminal event there */
+  webhookUrl?: string;
 }): Promise<AtlasSubmit> {
-  const key = process.env.ATLASCLOUD_API_KEY;
-  if (!key) return { ok: false, error: "ATLASCLOUD_API_KEY not set", status: 500 };
   let res: Response;
   try {
     res = await fetch(`${IMAGE_BASE}/model/generateImage`, {
@@ -223,6 +244,7 @@ export async function submitNano(args: {
         resolution: "2k",
         enable_sync_mode: false,
         enable_base64_output: false,
+        ...(args.webhookUrl ? { webhook_url: args.webhookUrl } : {}),
       }),
       signal: AbortSignal.timeout(120_000),
     });
@@ -246,9 +268,7 @@ export type AtlasPrediction =
   | { state: "failed"; error: string }
   | { state: "error"; error: string }; // transient — next tick retries
 
-export async function getPrediction(id: string): Promise<AtlasPrediction> {
-  const key = process.env.ATLASCLOUD_API_KEY;
-  if (!key) return { state: "error", error: "ATLASCLOUD_API_KEY not set" };
+export async function getPrediction(key: string, id: string): Promise<AtlasPrediction> {
   let res: Response;
   try {
     res = await fetch(`${IMAGE_BASE}/model/prediction/${encodeURIComponent(id)}`, {

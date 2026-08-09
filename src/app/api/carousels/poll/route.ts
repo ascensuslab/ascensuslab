@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { getPrediction } from "@/lib/atlas";
-import { streamUrlToR2 } from "@/lib/r2";
+import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
+import { applyPredictionToSlide, type SettleSlide } from "@/lib/carouselSettle";
 
-// The only status reader (Atlas has no webhook). For every generating slide:
-//   done   → mirror the signed Atlas URL to OUR R2 FIRST, then flip to done —
-//            a done row never points at an expiring URL.
-//   failed → refund exactly credit_cost; a re-roll restores its stashed
-//            previous image instead of failing the slot.
-//   poll error → leave in flight; the next tick retries (spec: a prediction
-//            already paid for must never be abandoned because a poll blipped).
+// The FALLBACK status reader — in production the Atlas webhook
+// (/api/webhooks/atlas) settles slides the moment they finish; this route
+// serves the open detail page (instant UI) and local dev, where Atlas can't
+// reach a webhook_url. All settle semantics live in lib/carouselSettle —
+// idempotent with the webhook by construction.
+// BYOK: predictions are read with the USER's key. Key removed mid-flight →
+// 428; the engine shows the key notice and keeps the slides untouched.
 
 export async function POST(req: NextRequest) {
   try {
@@ -30,54 +31,15 @@ export async function POST(req: NextRequest) {
     );
     let newFailures = 0;
 
+    const atlasKey = inFlight.length ? await getAtlasKeyForUser(admin, user.id) : null;
+    if (inFlight.length && !atlasKey) {
+      return NextResponse.json({ error: "no_atlas_key" }, { status: 428 });
+    }
+
     await Promise.all(inFlight.map(async (s) => {
-      const pred = await getPrediction(s.provider_job_id as string);
-      if (pred.state === "processing" || pred.state === "error") return;
-
-      if (pred.state === "done") {
-        let mirrored: string;
-        try {
-          const key = `carousels/${user.id}/${carouselId}/${s.id}-${String(s.provider_job_id).slice(0, 12)}.png`;
-          mirrored = (await streamUrlToR2(pred.url, key)).url;
-        } catch (e) {
-          console.error("carousel R2 mirror failed (will retry):", e);
-          return; // stay in flight — next tick tries again
-        }
-        await admin.from("carousel_slides")
-          .update({
-            status: "done",
-            image_url: mirrored,
-            nsfw: pred.nsfw,
-            prev_image_url: null,
-            error: null,
-            completed_at: new Date().toISOString(),
-          })
-          .eq("id", s.id).eq("user_id", user.id).eq("status", "generating");
-        return;
-      }
-
-      // failed — settle the row first, then money
-      if (s.prev_image_url) {
-        // a re-roll that died: the old render comes back, nothing is lost
-        await admin.from("carousel_slides")
-          .update({
-            status: "done",
-            image_url: s.prev_image_url,
-            prev_image_url: null,
-            error: `re-roll failed: ${pred.error}`,
-            completed_at: new Date().toISOString(),
-          })
-          .eq("id", s.id).eq("user_id", user.id).eq("status", "generating");
-      } else {
-        await admin.from("carousel_slides")
-          .update({ status: "failed", error: pred.error, completed_at: new Date().toISOString() })
-          .eq("id", s.id).eq("user_id", user.id).eq("status", "generating");
-      }
-      newFailures++;
-      const { error: re } = await admin.rpc("refund_credits", {
-        p_user: user.id, p_amount: s.credit_cost,
-      });
-      if (re) console.error("carousel refund failed:", re.message);
+      const pred = await getPrediction(atlasKey as string, s.provider_job_id as string);
+      const outcome = await applyPredictionToSlide(admin, s as SettleSlide, pred);
+      if (outcome === "failed") newFailures++;
     }));
 
     const { data: fresh } = await admin

@@ -10,7 +10,6 @@ import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
 import {
-  CAROUSEL_SLIDE_USD,
   DEFAULT_IMAGE_GPU_SEC,
   DEFAULT_VIDEO_GPU_SEC,
   EST_DESCRIBE_USD,
@@ -95,7 +94,8 @@ export function summarizeSpend(
     }
   }
   totalUsd += describeCount * EST_DESCRIBE_USD;
-  totalUsd += carouselCount * CAROUSEL_SLIDE_USD;
+  // carousels are BYOK (Phase Z3): Atlas bills the user's own key directly,
+  // so slides are NOT app spend — carouselCount stays for context only
   return {
     totalUsd,
     imageCount,

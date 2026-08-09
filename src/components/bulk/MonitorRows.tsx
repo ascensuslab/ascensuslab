@@ -124,9 +124,7 @@ export default function MonitorRows({
                 return (
                   <span key={s.item.id} className="slot">
                     {active ? (
-                      <span className="rs-ind">
-                        <i />
-                      </span>
+                      <span className="rs-wire" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }} />
                     ) : null}
                   </span>
                 );
@@ -154,7 +152,7 @@ export default function MonitorRows({
                     title="load this generation's exact inputs into the studio"
                     onClick={() => router.push(`/?reuse=${firstDone.gen!.id}`)}
                   >
-                    reuse
+                    reuse source
                   </Chip>
                 </>
               )}

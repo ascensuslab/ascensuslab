@@ -35,6 +35,8 @@ export type StagedSource =
   | { id: string; kind: "file"; file: File; preview: string; width: number; height: number }
   | { id: string; kind: "url"; url: string; width: number; height: number };
 
+export type BulkInspTab = "compose" | "engine" | "carousel";
+
 export type StagedVideo = {
   id: string;
   file?: File; // absent for remote (R2) videos seeded from Imports
@@ -133,6 +135,9 @@ export function useBulkStagingStore() {
   const [error, setError] = useState<string | null>(null);
   const [grokReady, setGrokReady] = useState<boolean | null>(null);
   const [filter, setFilter] = useState<BulkFilter>("all");
+  // Which inspector tab is showing — lives here (not in BulkInspector) so the
+  // SIBLING footer can swap its CTA for the Carousel tab's.
+  const [inspTab, setInspTab] = useState<BulkInspTab>("compose");
 
   // Set once Run succeeds — the same grid switches to live engine states.
   const [activeBatchId, setActiveBatchId] = useState<string | null>(null);
@@ -593,6 +598,8 @@ export function useBulkStagingStore() {
     // ui
     filter,
     setFilter,
+    inspTab,
+    setInspTab,
     // derived
     sourceCount,
     undecodable,

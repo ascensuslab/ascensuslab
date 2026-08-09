@@ -20,7 +20,7 @@ export default function Tabs<T extends string>({
           key={t.id}
           role="tab"
           aria-selected={t.id === active}
-          className={t.id === active ? "on" : ""}
+          className={t.id === active ? "it on" : "it"}
           onClick={() => onSelect(t.id)}
         >
           {t.label}

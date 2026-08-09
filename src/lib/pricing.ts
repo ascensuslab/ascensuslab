@@ -37,11 +37,16 @@ export function estVideoUsd(): number {
 }
 
 // Carousel slides run on Atlas Cloud (Nano Banana 2k edits + one Luna vision
-// read per set), not RunPod — no gpuSeconds exist. Flat per-slide estimate
-// until Daniel confirms the real billed price from the Atlas console.
-export const CAROUSEL_SLIDE_USD = 0.03;
+// read per set), not RunPod — no gpuSeconds exist. Flat tariff: $0.06/slide,
+// confirmed by Daniel from the Atlas console (2026-08-09).
+export const CAROUSEL_SLIDE_USD = 0.06;
 export function estCarouselUsd(slides: number): number {
   return slides * CAROUSEL_SLIDE_USD;
+}
+
+/** flat tariff prices (carousel): whole cents, never fmtUsd's sub-cent tail */
+export function fmtUsdFlat(n: number): string {
+  return Number.isFinite(n) ? `$${n.toFixed(2)}` : "$—";
 }
 
 /** sub-cent aware: $0.0041 · $0.084 · $1.12 · $24.60 */

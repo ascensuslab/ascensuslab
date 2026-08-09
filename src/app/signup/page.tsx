@@ -49,7 +49,7 @@ function SignupForm() {
         <span className="l">free credits to start — 10 images, no card required.</span>
       </div>
       {error && (
-        <div className="rs-auth-err">
+        <div className="rs-note err">
           <span>⚠</span>
           <span>{error}</span>
         </div>
@@ -91,7 +91,7 @@ function SignupForm() {
           />
           <span className="rs-auth-legal">Minimum 8 characters.</span>
         </div>
-        <button className="rs-auth-go" disabled={busy}>
+        <button className="rs-btn block" disabled={busy}>
           {busy ? "…" : "Create account"}
         </button>
       </form>

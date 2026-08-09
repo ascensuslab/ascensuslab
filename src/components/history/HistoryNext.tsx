@@ -1,16 +1,17 @@
 "use client";
 
-// History (Addendum 07): one screen, three scopes — Generations | Batches |
-// Describes. All three stay mounted (display:none) so Realtime subscriptions
-// survive scope flips, like the legacy HistoryTabs. Day-grouped everywhere;
-// costs follow the billing mode ($ real/estimated, or credits).
+// History (Addendum 07 + carousels): one screen, four scopes — Generations |
+// Batches | Describes | Carousels. All stay mounted (display:none) so Realtime
+// subscriptions survive scope flips, like the legacy HistoryTabs. Day-grouped
+// everywhere; costs follow the billing mode ($ real/estimated, or credits) —
+// carousel $ is what Atlas billed the user's own key (BYOK), never app spend.
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import RailShell from "@/components/rail/RailShell";
 import SpendChip from "@/components/costs/SpendChip";
-import Tabs from "@/components/ui/Tabs";
 import { Chip } from "@/components/ui/chips";
+import { Seg } from "@/components/ui/fields";
 import { ToastHost } from "@/components/ui/feedback";
 import { Group } from "@/components/studio/Inspector";
 import { useCredits } from "@/lib/useCredits";
@@ -30,13 +31,16 @@ import {
 } from "@/components/history/GenerationsScope";
 import { BatchList, useBatchHistory } from "@/components/history/BatchesScope";
 import { DescList, DescRail } from "@/components/history/DescribesScope";
+import { CarList, CarRail, useCarouselHistory } from "@/components/history/CarouselsScope";
+import { doneSlides, type CarouselRow } from "@/lib/carousels";
 
-type Scope = "generations" | "batches" | "describes";
+type Scope = "generations" | "batches" | "describes" | "carousels";
 
 const SEARCH_PLACEHOLDER: Record<Scope, string> = {
   generations: "Search prompt, seed or trigger",
   batches: "Search batches",
   describes: "Search description text",
+  carousels: "Search carousel names",
 };
 
 export default function HistoryNext() {
@@ -44,7 +48,9 @@ export default function HistoryNext() {
   const params = useSearchParams();
   const initial = params.get("scope");
   const [scope, setScope] = useState<Scope>(
-    initial === "batches" || initial === "describes" ? initial : "generations",
+    initial === "batches" || initial === "describes" || initial === "carousels"
+      ? initial
+      : "generations",
   );
   const { cost: unit } = useCredits();
 
@@ -52,6 +58,7 @@ export default function HistoryNext() {
     generations: "",
     batches: "",
     describes: "",
+    carousels: "",
   });
   const [genFilter, setGenFilter] = useState<GenFilter>("all");
 
@@ -60,9 +67,11 @@ export default function HistoryNext() {
   const gens = useGenHistory(genFilter, search.generations);
   const descs = useDescHistory(search.describes);
   const batches = useBatchHistory(scope === "batches");
+  const cars = useCarouselHistory(scope === "carousels");
 
   const [selGen, setSelGen] = useState<GenRow | null>(null);
   const [selDesc, setSelDesc] = useState<DescRow | null>(null);
+  const [selCar, setSelCar] = useState<CarouselRow | null>(null);
 
   function lifetime(): string {
     if (scope === "generations") {
@@ -76,6 +85,11 @@ export default function HistoryNext() {
     if (scope === "batches") {
       if (batches == null) return "…";
       return `${batches.length}${batches.length >= 100 ? "+" : ""} batches`;
+    }
+    if (scope === "carousels") {
+      if (cars == null) return "…";
+      const slides = cars.reduce((n, c) => n + doneSlides(c.slides).length, 0);
+      return `${cars.length} carousel${cars.length === 1 ? "" : "s"} · ${slides} slides`;
     }
     if (descs.total == null) return "…";
     return `${descs.total.toLocaleString()} describes · free`;
@@ -99,39 +113,36 @@ export default function HistoryNext() {
           <SpendChip />
         </div>
         <div className="rs-scope">
-          <span className="sw">
-            {(["generations", "batches", "describes"] as Scope[]).map((s) => (
-              <em
-                key={s}
-                className={scope === s ? "on" : ""}
-                onClick={() => setScope(s)}
-              >
-                {s[0].toUpperCase() + s.slice(1)}
-              </em>
-            ))}
-          </span>
+          <Seg
+            options={(["generations", "batches", "describes", "carousels"] as Scope[]).map((v) => ({
+              value: v,
+              label: v[0].toUpperCase() + v.slice(1),
+            }))}
+            value={scope}
+            onChange={setScope}
+          />
           <input
             className="rs-input"
             placeholder={SEARCH_PLACEHOLDER[scope]}
             value={search[scope]}
             onChange={(e) => setSearch((p) => ({ ...p, [scope]: e.target.value }))}
           />
-          {scope === "generations" &&
-            (["images", "video", "failed"] as GenFilter[]).map((f) => (
-              <Chip
-                key={f}
-                outline
-                on={genFilter === f}
-                onClick={() => setGenFilter((cur) => (cur === f ? "all" : f))}
-              >
-                {f[0].toUpperCase() + f.slice(1)}
-              </Chip>
-            ))}
+          {scope === "generations" && (
+            <Seg
+              options={(["all", "images", "video", "failed"] as GenFilter[]).map((f) => ({
+                value: f,
+                label: f[0].toUpperCase() + f.slice(1),
+              }))}
+              value={genFilter}
+              onChange={setGenFilter}
+            />
+          )}
           <span className="rs-spacer" />
           <span className="life">{lifetime()}</span>
         </div>
         <div className="rs-hlist" style={hidden("generations")}>
           <GenGrid
+            onClearSearch={() => setSearch((p) => ({ ...p, generations: "" }))}
             rows={gens.rows}
             hasMore={gens.hasMore}
             loadingMore={gens.loadingMore}
@@ -145,6 +156,15 @@ export default function HistoryNext() {
         </div>
         <div className="rs-hlist" style={hidden("batches")}>
           <BatchList rows={batches} unit={unit} search={search.batches} />
+        </div>
+        <div className="rs-hlist" style={hidden("carousels")}>
+          <CarList
+            rows={cars}
+            search={search.carousels}
+            selId={selCar?.id ?? null}
+            onSelect={setSelCar}
+            onClearSearch={() => setSearch((p) => ({ ...p, carousels: "" }))}
+          />
         </div>
         <div className="rs-hlist" style={hidden("describes")}>
           <DescList
@@ -160,11 +180,7 @@ export default function HistoryNext() {
         </div>
       </main>
       <aside className="rs-inspector">
-        <Tabs
-          tabs={[{ id: "selected", label: "Selected" }] as const}
-          active="selected"
-          onSelect={() => {}}
-        />
+        <div className="rs-captitle"><span className="rs-cap">Selected</span></div>
         {scope === "generations" && <GenRail row={selGen} unit={unit} />}
         {scope === "batches" && (
           <div className="rs-insp-body">
@@ -177,6 +193,7 @@ export default function HistoryNext() {
           </div>
         )}
         {scope === "describes" && <DescRail row={selDesc} />}
+        {scope === "carousels" && <CarRail row={selCar} />}
       </aside>
       <ToastHost />
     </div>

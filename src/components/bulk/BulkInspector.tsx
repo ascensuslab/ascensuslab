@@ -4,8 +4,8 @@
 // size · run knobs) + Engine (per-batch overrides seeded by the template —
 // untouched fields inherit; Phase V).
 
-import { useState } from "react";
-import { useBulk, MAX_REPEATS } from "@/components/bulk/useBulkStaging";
+import { useBulk, MAX_REPEATS, type BulkInspTab } from "@/components/bulk/useBulkStaging";
+import { BulkCarouselTab } from "@/components/bulk/BulkCarouselTab";
 import { Group } from "@/components/studio/Inspector";
 import Tabs from "@/components/ui/Tabs";
 import { Chip } from "@/components/ui/chips";
@@ -13,8 +13,6 @@ import { Hint, Label, ParamRow, Select, Seg, Textarea } from "@/components/ui/fi
 import { MAX_MP, RATIOS } from "@/lib/dims";
 import { BULK_DEFAULT_DENOISE } from "@/lib/bulk-defaults";
 import { KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS } from "@/lib/options";
-
-type BulkTab = "compose" | "engine";
 
 function ComposeTab() {
   const s = useBulk();
@@ -326,18 +324,21 @@ function EngineTab() {
 }
 
 export default function BulkInspector() {
-  const [tab, setTab] = useState<BulkTab>("compose");
+  const s = useBulk();
+  // A live batch owns the whole footer, so the Carousel tab hides — and if it
+  // was active when the batch started, the view clamps back to Compose.
+  const tab: BulkInspTab = s.activeBatchId && s.inspTab === "carousel" ? "compose" : s.inspTab;
+  const tabs: { id: BulkInspTab; label: string }[] = [
+    { id: "compose", label: "Compose" },
+    { id: "engine", label: "Engine" },
+    ...(s.activeBatchId ? [] : [{ id: "carousel" as const, label: "Carousel" }]),
+  ];
   return (
     <>
-      <Tabs
-        tabs={[
-          { id: "compose" as const, label: "Compose" },
-          { id: "engine" as const, label: "Engine" },
-        ]}
-        active={tab}
-        onSelect={setTab}
-      />
-      <div className="rs-insp-body">{tab === "compose" ? <ComposeTab /> : <EngineTab />}</div>
+      <Tabs tabs={tabs} active={tab} onSelect={s.setInspTab} />
+      <div className="rs-insp-body">
+        {tab === "compose" ? <ComposeTab /> : tab === "engine" ? <EngineTab /> : <BulkCarouselTab />}
+      </div>
     </>
   );
 }

@@ -7,7 +7,7 @@
 import { useEffect } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
 import BillingCostBox from "@/components/costs/BillingCostBox";
-import Button from "@/components/ui/Button";
+import Button, { BlockWhy } from "@/components/ui/Button";
 import { Hint } from "@/components/ui/fields";
 import { VIDEO_PRESETS } from "@/lib/video-presets";
 
@@ -79,7 +79,7 @@ export default function InspectorFooter() {
       <Button block hint="⌘⏎" disabled={!s.canQueue} onClick={() => s.queue()}>
         {label}
       </Button>
-      {blocker && <Hint>{blocker}</Hint>}
+      {blocker && <BlockWhy>{blocker}</BlockWhy>}
     </div>
   );
 }

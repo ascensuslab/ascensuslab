@@ -140,7 +140,7 @@ export default function MediaPanel({ onPick, onClose }: {
               style={{ display: "none" }}
               onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }}
             />
-            <button type="button" className="rs-btn" disabled={uploading}
+            <button type="button" className="rs-btn sm" disabled={uploading}
               onClick={() => fileRef.current?.click()}>
               {uploading ? "Uploading…" : "Choose a file"}
             </button>
@@ -169,7 +169,7 @@ export default function MediaPanel({ onPick, onClose }: {
       <div className="rs-mpanfoot">
         <span className="s">The face, outfit and background of this photo are what every slide preserves.</span>
         <span className="sp" />
-        <button type="button" className="rs-btn rs-btn-ghost" onClick={onClose}>Cancel</button>
+        <button type="button" className="rs-btn ghost sm" onClick={onClose}>Cancel</button>
       </div>
     </div>
   );

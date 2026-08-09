@@ -54,13 +54,13 @@ function LoginForm() {
         <h1>Log in</h1>
         <p className="rs-auth-sub">Welcome back.</p>
         {deactivated && (
-          <div className="rs-auth-err">
+          <div className="rs-note err">
             <span>⚠</span>
-            <span>This account has been deactivated — contact your admin.</span>
+            <span>This account is deactivated — ask your admin to restore it.</span>
           </div>
         )}
         {error && (
-          <div className="rs-auth-err">
+          <div className="rs-note err">
             <span>⚠</span>
             <span>{error}</span>
           </div>
@@ -90,7 +90,7 @@ function LoginForm() {
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
-          <button className="rs-auth-go" disabled={busy}>
+          <button className="rs-btn block" disabled={busy}>
             {busy ? "…" : "Log in"}
           </button>
         </form>

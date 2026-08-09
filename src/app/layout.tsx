@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Archivo, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import "./rs.css";
+import { ConfirmHost } from "@/components/ui/Dialog";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -52,6 +53,8 @@ export default function RootLayout({
         {/* R4 flip: the rail shell owns all chrome — the legacy StudioHeader
             and floating Pinboard are gone. */}
         {children}
+        {/* drop 12: the one confirm surface the promise service renders into */}
+        <ConfirmHost />
       </body>
     </html>
   );

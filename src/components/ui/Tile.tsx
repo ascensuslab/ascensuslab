@@ -1,6 +1,7 @@
 "use client";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import LazyVideo from "@/components/ui/LazyVideo";
+import { TileFail } from "@/components/ui/unified";
 
 // Result tile — sheet.css .rs-tile. THE load-bearing component of the gallery:
 // a fixed aspect-ratio 3/4 box that renders all five job states INSIDE the same
@@ -27,6 +28,9 @@ export default function Tile({
   generationId,
   onClick,
   onOpen,
+  picked,
+  onPick,
+  pickVisible,
   aspect,
 }: {
   status: TileStatus;
@@ -46,6 +50,10 @@ export default function Tile({
   onClick?: (e: React.MouseEvent) => void;
   /** double-click / Open action (lightbox) */
   onOpen?: () => void;
+  /** drop 12 §6 — grid selection: glass check top-left, hover-revealed */
+  picked?: boolean;
+  onPick?: (shift: boolean) => void;
+  pickVisible?: boolean;
   /** override the box ratio (default 3/4) so real dims are honoured */
   aspect?: number;
 }) {
@@ -71,11 +79,11 @@ export default function Tile({
     // message behind "refunded", which made real failures undiagnosable from
     // the gallery (2026-08-08). Reason as label, refund note as second line.
     body = (
-      <div className="rs-tile-state failed" title={error}>
-        <span className="why">failed</span>
-        {error && <span className="lbl err">{error}</span>}
-        {subLabel && <span className="lbl">{subLabel}</span>}
-      </div>
+      <TileFail
+        word="failed"
+        reason={error}
+        money={subLabel === "refunded" ? "REFUNDED" : subLabel?.toUpperCase()}
+      />
     );
   } else {
     body = (
@@ -93,7 +101,7 @@ export default function Tile({
 
   return (
     <figure
-      className={`rs-tile ${selected ? "sel" : ""}`}
+      className={`rs-tile ${selected ? "sel" : ""} ${picked ? "on" : ""}`}
       style={aspect ? { aspectRatio: aspect } : undefined}
       title={status === "failed" ? error : undefined}
       draggable={status === "done" && Boolean(url)}
@@ -102,6 +110,20 @@ export default function Tile({
       onDoubleClick={onOpen}
     >
       {body}
+      {onPick && status === "done" && (
+        <span
+          className="pick"
+          style={pickVisible ? { opacity: 1 } : undefined}
+          role="checkbox"
+          aria-checked={picked ?? false}
+          onClick={(e) => {
+            e.stopPropagation();
+            onPick(e.shiftKey);
+          }}
+        >
+          {picked ? "✓" : ""}
+        </span>
+      )}
       {status === "done" && (meta || actions?.length) && (
         <div className="rs-tile-ov">
           <div className="m">

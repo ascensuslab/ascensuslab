@@ -26,8 +26,7 @@ export default function BulkTopBar() {
           className="rs-chip-template"
           disabled={frozen}
           title={frozen ? "params are frozen with the running batch" : undefined}
-          style={frozen ? { opacity: 0.55, cursor: "default" } : undefined}
-          onClick={() => !frozen && setOpen((o) => !o)}
+          onClick={() => setOpen((o) => !o)}
         >
           {t ? `Template · ${t.name}` : "Template · none"}
           {t?.trigger && <span className="trg rs-mono">{t.trigger}</span>}

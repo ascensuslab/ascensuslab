@@ -7,11 +7,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import MediaPanel, { type PickedSource } from "./MediaPanel";
 import { Chip } from "@/components/ui/chips";
-import Button from "@/components/ui/Button";
+import Button, { BlockWhy } from "@/components/ui/Button";
 import { Hint } from "@/components/ui/fields";
 import SpendChip from "@/components/costs/SpendChip";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { BILLING_MODE, estCarouselUsd, fmtUsd } from "@/lib/pricing";
+import { BILLING_MODE, CAROUSEL_SLIDE_USD, estCarouselUsd, fmtUsdFlat } from "@/lib/pricing";
 import {
   autoTitle, doneSlides, isRatio, RATIOS, RECIPES, type CarouselRow, type Ratio,
 } from "@/lib/carousels";
@@ -39,6 +39,8 @@ export default function CarouselsNext() {
   const [picking, setPicking] = useState(false);
   const [draft, setDraft] = useState<{ src: PickedSource; ratio: Ratio; name: string } | null>(null);
   const [slideCost, setSlideCost] = useState<number | null>(null);
+  // BYOK: null = still loading (don't flash the key form on every visit)
+  const [keyMeta, setKeyMeta] = useState<KeyMeta | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -57,8 +59,21 @@ export default function CarouselsNext() {
         .then((r) => r.json())
         .then((b) => { if (typeof b.cost === "number") setSlideCost(b.cost); })
         .catch(() => {});
+      void fetch("/api/carousels/key")
+        .then((r) => r.json())
+        .then((b) => setKeyMeta({ set: !!b.set, last4: b.last4 ?? null }))
+        .catch(() => setKeyMeta({ set: false, last4: null }));
     });
   }, []);
+
+  // Webhooks settle slides server-side (prod) — the list just refetches while
+  // anything is in flight so bulk-fired sets fill in live without being opened.
+  const anyInFlight = (rows ?? []).some((c) => c.slides.some((sl) => sl.status === "generating"));
+  useEffect(() => {
+    if (!anyInFlight) return;
+    const t = setInterval(() => { void load(); }, 4000);
+    return () => clearInterval(t);
+  }, [anyInFlight, load]);
 
   const sorted = useMemo(() => {
     const list = [...(rows ?? [])];
@@ -110,9 +125,10 @@ export default function CarouselsNext() {
     }
   };
 
-  const costLabel = slideCost != null
-    ? `${slideCost * 4} cr`
-    : BILLING_MODE === "usd" ? `≈ ${fmtUsd(estCarouselUsd(4))}` : "…";
+  // "≈" is honest again: this is what Atlas bills THEIR key, not our charge
+  const costLabel = BILLING_MODE === "usd"
+    ? `≈ ${fmtUsdFlat(estCarouselUsd(4))}`
+    : slideCost != null ? `${slideCost * 4} cr` : "…";
 
   return (
     <>
@@ -121,8 +137,8 @@ export default function CarouselsNext() {
           <span className="rs-crumb">Carousels</span>
           <span className="rs-spacer" />
           <span className="rs-cstat rs-mono">
-            {(rows ?? []).length} carousels · {totalSlides} slides ·{" "}
-            {BILLING_MODE === "credits" ? `${totalCredits} credits` : fmtUsd(estCarouselUsd(totalSlides))}
+            {(rows ?? []).length} carousel{(rows ?? []).length === 1 ? "" : "s"} · {totalSlides} slides ·{" "}
+            {BILLING_MODE === "credits" ? `${totalCredits} credits` : fmtUsdFlat(estCarouselUsd(totalSlides))}
           </span>
           <SpendChip />
         </div>
@@ -182,7 +198,7 @@ export default function CarouselsNext() {
                         </span>
                       </span>
                       <span className="cost rs-mono">
-                        {BILLING_MODE === "credits" ? `${cost} cr` : fmtUsd(estCarouselUsd(done.length))}
+                        {BILLING_MODE === "credits" ? `${cost} cr` : fmtUsdFlat(estCarouselUsd(done.length))}
                       </span>
                       <span className="when rs-mono">{ago(c.created_at)}</span>
                     </div>
@@ -197,12 +213,17 @@ export default function CarouselsNext() {
       <aside className="rs-inspector">
         <div className="rs-insp-body">
           {draft ? (
-            <CreatePane
-              draft={draft}
-              onRatio={(ratio) => setDraft({ ...draft, ratio })}
-              onName={(name) => setDraft({ ...draft, name })}
-              onChangeSource={() => setPicking(true)}
-            />
+            <>
+              <CreatePane
+                draft={draft}
+                onRatio={(ratio) => setDraft({ ...draft, ratio })}
+                onName={(name) => setDraft({ ...draft, name })}
+                onChangeSource={() => setPicking(true)}
+              />
+              {keyMeta !== null && !keyMeta.set && (
+                <AtlasKeyPanel meta={keyMeta} onChange={setKeyMeta} />
+              )}
+            </>
           ) : sel ? (
             <SelectedPane c={sel} confirmDel={confirmDel} busy={busy}
               onOpen={() => router.push(`/carousels/${sel.id}`)} />
@@ -210,7 +231,10 @@ export default function CarouselsNext() {
             <div className="rs-grouphead"><h4>Carousels</h4></div>
           )}
           {!draft && !sel && (
-            <Hint>One photo becomes a four-slide set: a second later, side profile, looking back, different pose. Pick a source to start.</Hint>
+            <>
+              <Hint>One photo becomes a four-slide set: a second later, side profile, looking back, different pose. Pick a source to start.</Hint>
+              <AtlasKeyPanel meta={keyMeta} onChange={setKeyMeta} />
+            </>
           )}
           {err && <div className="rs-hint bad">{err}</div>}
         </div>
@@ -218,13 +242,18 @@ export default function CarouselsNext() {
           {draft ? (
             <>
               <div className="rs-costline">
-                <span className="n">4 slides{slideCost != null ? ` × ${slideCost} cr` : ""}</span>
+                <span className="n">4 slides{BILLING_MODE === "usd"
+                  ? ` × ${fmtUsdFlat(CAROUSEL_SLIDE_USD)} on your Atlas key`
+                  : slideCost != null ? ` × ${slideCost} cr` : ""}</span>
                 <span className="sp" />
                 <span className="v">{costLabel}</span>
               </div>
-              <Button block onClick={create} disabled={busy}>
-                {busy ? "Starting…" : `Generate carousel · ${costLabel}`}
+              <Button block onClick={create} disabled={busy || keyMeta?.set !== true}>
+                {busy ? "Starting…" : "Generate carousel"}
               </Button>
+              {keyMeta !== null && !keyMeta.set && (
+                <BlockWhy>save your Atlas key first (form above)</BlockWhy>
+              )}
             </>
           ) : sel ? (
             confirmDel ? (
@@ -329,7 +358,7 @@ function SelectedPane({ c, onOpen }: {
       <div className="rs-stats3">
         <div><div className="k">Slides</div><div className="v rs-mono">{done.length}</div></div>
         <div><div className="k">Shape</div><div className="v rs-mono">{c.ratio}</div></div>
-        <div><div className="k">Cost</div><div className="v rs-mono">{BILLING_MODE === "credits" ? `${cost} cr` : fmtUsd(estCarouselUsd(done.length))}</div></div>
+        <div><div className="k">Cost</div><div className="v rs-mono">{BILLING_MODE === "credits" ? `${cost} cr` : fmtUsdFlat(estCarouselUsd(done.length))}</div></div>
       </div>
       <div style={{ marginTop: 9 }}>
         <Button block onClick={onOpen}>Open</Button>
@@ -354,6 +383,114 @@ function SelectedPane({ c, onOpen }: {
         <span className="nm">{c.name}</span>
       </div>
       <Hint>Deleting a carousel deletes the four slides, never the source photo — and never anything saved to a Model or the Library.</Hint>
+    </>
+  );
+}
+
+type KeyMeta = { set: boolean; last4: string | null };
+
+/** BYOK (Phase Z3): the user's Atlas Cloud key. The full key is sent exactly
+ *  once (validated server-side against Atlas, stored encrypted) and never
+ *  displayed again — only its last four characters come back. */
+function AtlasKeyPanel({ meta, onChange }: {
+  meta: KeyMeta | null;
+  onChange: (m: KeyMeta) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [val, setVal] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [confirmRm, setConfirmRm] = useState(false);
+  if (meta === null) return null; // still loading — don't flash the form
+
+  const save = async () => {
+    setSaving(true);
+    setErr(null);
+    try {
+      const res = await fetch("/api/carousels/key", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: val.trim() }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(String(body.error ?? `could not save the key (${res.status})`));
+        return;
+      }
+      onChange({ set: true, last4: body.last4 ?? null });
+      setEditing(false);
+      setVal("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const remove = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/carousels/key", { method: "DELETE" });
+      if (res.ok) {
+        onChange({ set: false, last4: null });
+        setConfirmRm(false);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const showForm = !meta.set || editing;
+  return (
+    <>
+      <div className="rs-grouphead"><h4>Atlas key</h4><span className="ln" /></div>
+      {showForm ? (
+        <>
+          <label className="rs-label">{meta.set ? "New key" : "Your Atlas Cloud API key"}</label>
+          <input className="rs-input" type="password" value={val} spellCheck={false}
+            placeholder="paste it here"
+            onChange={(e) => { setVal(e.target.value); setErr(null); }}
+            onKeyDown={(e) => { if (e.key === "Enter" && val.trim().length >= 8 && !saving) void save(); }} />
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <Button size="sm" onClick={save} disabled={saving || val.trim().length < 8}>
+              {saving ? "Checking…" : "Save key"}
+            </Button>
+            {meta.set && (
+              <Button size="sm" variant="ghost"
+                onClick={() => { setEditing(false); setVal(""); setErr(null); }}>
+                Cancel
+              </Button>
+            )}
+          </div>
+          {err && <div className="rs-hint bad">{err}</div>}
+          <Hint>Carousels run on your own Atlas Cloud account — the app charges nothing for them.
+            The key is checked with Atlas, stored encrypted, and shown only as its last four
+            characters from here on.</Hint>
+        </>
+      ) : confirmRm ? (
+        <div className="rs-conf">
+          <b>Remove your Atlas key?</b>
+          <span>Carousels stop working until a key is saved again. Nothing else is affected.</span>
+          <div className="two">
+            <Button variant="ghost" onClick={() => setConfirmRm(false)}>Keep</Button>
+            <Button variant="danger" onClick={remove} disabled={saving}>
+              {saving ? "Removing…" : "Remove key"}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="rs-costline">
+            <span className="n rs-mono">ends in …{meta.last4 ?? "????"}</span>
+            <span className="sp" />
+            <span className="v">active</span>
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>Replace</Button>
+            <Button size="sm" variant="quiet" onClick={() => setConfirmRm(true)}>Remove…</Button>
+          </div>
+          <Hint>Slides are billed by Atlas to this key — the app adds nothing on top.</Hint>
+        </>
+      )}
     </>
   );
 }

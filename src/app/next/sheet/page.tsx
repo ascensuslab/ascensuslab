@@ -5,14 +5,14 @@
 // from anywhere; dies with /next at the R4 flip.
 
 import { useState } from "react";
-import Button from "@/components/ui/Button";
+import Button, { BlockWhy } from "@/components/ui/Button";
+import { Cap, ChipTrigger, KV, Pill, Selbar, StateWord, TileFail, X } from "@/components/ui/unified";
 import { Chip, LoraChip, Tag } from "@/components/ui/chips";
 import StatusPill from "@/components/ui/StatusPill";
 import Tabs from "@/components/ui/Tabs";
 import { Check, Hint, Input, Label, ParamRow, Seg, Select, Textarea } from "@/components/ui/fields";
 import CostBox from "@/components/ui/CostBox";
 import Tile from "@/components/ui/Tile";
-import { DropzoneThumb, Thumb } from "@/components/ui/Thumb";
 import { Banner, Empty, Skeleton, toast, ToastHost } from "@/components/ui/feedback";
 import ConfirmDialog from "@/components/ui/Dialog";
 import { Popover, PopoverFooter, PopoverHeader, PopoverItem } from "@/components/ui/Popover";
@@ -133,11 +133,41 @@ function Pane() {
         </div>
       </Section>
 
-      <Section title="Thumbs + dropzone">
-        <div style={{ display: "flex", gap: 6 }}>
-          <Thumb url="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='62' height='82'%3E%3Crect width='62' height='82' fill='%23789'/%3E%3C/svg%3E" badge="i+v" />
-          <Thumb url="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='62' height='82'%3E%3Crect width='62' height='82' fill='%23987'/%3E%3C/svg%3E" />
-          <DropzoneThumb>drop / upload</DropzoneThumb>
+      <Section title="Drop 12 — unified layer">
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: 380 }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <Button variant="quiet">Costs</Button>
+            <Button variant="quiet" size="sm">collapse</Button>
+            <X label="Remove source" />
+            <StateWord state="ok">done</StateWord>
+            <StateWord state="plain">generating</StateWord>
+            <StateWord state="err">failed</StateWord>
+            <StateWord state="dim">cancelled</StateWord>
+            <Pill>1288×1712</Pill>
+            <Pill>×2</Pill>
+            <ChipTrigger mono={4}>model1</ChipTrigger>
+          </div>
+          <div>
+            <Button disabled>Queue 3 sources</Button>
+            <BlockWhy>pick a template first (top bar)</BlockWhy>
+          </div>
+          <div style={{ position: "relative", aspectRatio: "3/4", maxWidth: 140, borderRadius: 4, overflow: "hidden" }}>
+            <TileFail
+              word="declined"
+              reason="The image provider won't edit this one. Retrying usually clears it."
+              money="REFUNDED"
+              onRetry={() => {}}
+            />
+          </div>
+          <div>
+            <Cap sm>Billing facts</Cap>
+            <KV k="gpu rate" v="$0.00044 / s" />
+            <KV k="failed" v="$0 · never billed" />
+          </div>
+          <Selbar count={3} breakdown="2 images · 1 video" why="references only — nothing is deleted" onDone={() => {}}>
+            <Button variant="ghost" size="sm">Add to model ▸</Button>
+            <Button variant="ghost" size="sm">Download (zip)</Button>
+          </Selbar>
         </div>
       </Section>
 

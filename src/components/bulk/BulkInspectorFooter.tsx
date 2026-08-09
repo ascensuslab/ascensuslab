@@ -9,7 +9,8 @@ import { useRouter } from "next/navigation";
 import { useBulk } from "@/components/bulk/useBulkStaging";
 import BillingCostBox from "@/components/costs/BillingCostBox";
 import { BILLING_MODE } from "@/lib/pricing";
-import Button from "@/components/ui/Button";
+import Button, { BlockWhy } from "@/components/ui/Button";
+import { BulkCarouselFooter } from "@/components/bulk/BulkCarouselTab";
 import { Banner, toast } from "@/components/ui/feedback";
 import { Hint } from "@/components/ui/fields";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
@@ -19,11 +20,13 @@ export default function BulkInspectorFooter({ engine }: { engine: BatchEngine | 
   const router = useRouter();
   const live = engine != null && s.activeBatchId != null;
 
-  // ⌘⏎ / ctrl⏎ queues from anywhere on the screen (matches the studio)
+  // ⌘⏎ / ctrl⏎ queues from anywhere on the screen (matches the studio) — but
+  // never from the Carousel tab, where it would silently queue a BATCH
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
         e.preventDefault();
+        if (s.inspTab === "carousel") return;
         if (s.ready) s.run();
       }
     };
@@ -72,6 +75,8 @@ export default function BulkInspectorFooter({ engine }: { engine: BatchEngine | 
     );
   }
 
+  if (s.inspTab === "carousel") return <BulkCarouselFooter />;
+
   const n = s.sourceCount * s.repeats;
   const what =
     s.aspect === "source"
@@ -88,13 +93,18 @@ export default function BulkInspectorFooter({ engine }: { engine: BatchEngine | 
             : "Add images first"
           : s.undecodable
             ? "Remove undecodable videos"
-            : !s.selectedTemplateId
-              ? "Pick a template"
-              : s.insufficient
-                ? BILLING_MODE === "usd"
-                  ? "Internal balance low — top up"
-                  : `Needs ${s.totalCost.toLocaleString()} cr`
-                : `Run batch · ${n}`;
+            : `Queue ${n} source${n === 1 ? "" : "s"}`;
+  // the CTA keeps its verb — the blocker is a reason line, not a label (§1a)
+  const blockWhy =
+    s.phase !== "idle" || s.sourceCount === 0 || s.undecodable
+      ? null
+      : !s.selectedTemplateId
+        ? "pick a template first (top bar)"
+        : s.insufficient
+          ? BILLING_MODE === "usd"
+            ? "internal balance low — top up first"
+            : `needs ${s.totalCost.toLocaleString()} cr — balance ${s.credits?.toLocaleString?.() ?? "…"}`
+          : null;
 
   return (
     <div className="rs-foot">
@@ -121,6 +131,7 @@ export default function BulkInspectorFooter({ engine }: { engine: BatchEngine | 
       >
         {label}
       </Button>
+      {blockWhy && <BlockWhy>{blockWhy}</BlockWhy>}
     </div>
   );
 }

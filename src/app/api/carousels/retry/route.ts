@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
-import { atlasKeySet, fetchAsDataUri, submitNano } from "@/lib/atlas";
-import { getCarouselSlideCost } from "@/lib/credits";
+import { fetchAsDataUri, submitNano } from "@/lib/atlas";
+import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
+import { carouselWebhookUrl } from "@/lib/atlasWebhook";
 
-// One slide, one credit-priced attempt, SAME stored instruction (never a new
-// Luna read). Two entry points share it:
+// One slide, one attempt, SAME stored instruction (never a new Luna read).
+// Two entry points share it:
 //   retry   — a failed slide runs again
 //   re-roll — a done slide is replaced; its current render is stashed in
 //             prev_image_url and restored by the poll route if the attempt dies
+// BYOK: runs on the user's own Atlas key; the app charges nothing.
 export const maxDuration = 120;
 
 export async function POST(req: NextRequest) {
@@ -15,16 +17,14 @@ export async function POST(req: NextRequest) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    if (!atlasKeySet()) {
-      return NextResponse.json(
-        { error: "carousel engine is not configured: ATLASCLOUD_API_KEY is not set" },
-        { status: 503 },
-      );
-    }
     const { slideId } = (await req.json()) as { slideId?: string };
     if (!slideId) return NextResponse.json({ error: "slideId required" }, { status: 400 });
 
     const admin = createAdminClient();
+    const atlasKey = await getAtlasKeyForUser(admin, user.id);
+    if (!atlasKey) {
+      return NextResponse.json({ error: "no_atlas_key" }, { status: 428 });
+    }
     const { data: slide, error } = await admin
       .from("carousel_slides").select("*")
       .eq("id", slideId).eq("user_id", user.id).maybeSingle();
@@ -41,22 +41,12 @@ export async function POST(req: NextRequest) {
       .eq("id", slide.carousel_id).eq("user_id", user.id).maybeSingle();
     if (ce || !carousel) return NextResponse.json({ error: ce?.message ?? "carousel missing" }, { status: 500 });
 
-    const cost = await getCarouselSlideCost(admin);
-    const { data: ok, error: de } = await admin.rpc("deduct_credits", {
-      p_user: user.id, p_amount: cost,
-    });
-    if (de) return NextResponse.json({ error: `credits: ${de.message}` }, { status: 500 });
-    if (!ok) return NextResponse.json({ error: "out of credits" }, { status: 402 });
-    const refund = () =>
-      admin.rpc("refund_credits", { p_user: user.id, p_amount: cost })
-        .then(({ error: e }) => { if (e) console.error("refund failed:", e.message); });
-
     const wasDone = slide.status === "done";
     const { data: claimed } = await admin
       .from("carousel_slides")
       .update({
         status: "generating",
-        credit_cost: cost,
+        credit_cost: 0,
         error: null,
         provider_job_id: null,
         // a re-roll keeps its escape hatch; a plain retry has nothing to keep
@@ -66,12 +56,10 @@ export async function POST(req: NextRequest) {
       .eq("id", slideId).eq("user_id", user.id).eq("status", slide.status)
       .select("id").maybeSingle();
     if (!claimed) {
-      await refund();
       return NextResponse.json({ error: "slide changed state — try again" }, { status: 409 });
     }
 
     const settleBack = async (errText: string) => {
-      await refund();
       if (wasDone) {
         await admin.from("carousel_slides")
           .update({
@@ -91,10 +79,11 @@ export async function POST(req: NextRequest) {
       await settleBack(src.error);
       return NextResponse.json({ error: src.error }, { status: 502 });
     }
-    const sub = await submitNano({
+    const sub = await submitNano(atlasKey, {
       prompt: slide.instruction,
       imageDataUri: src.dataUri,
       aspectRatio: carousel.ratio,
+      webhookUrl: carouselWebhookUrl(),
     });
     if (!sub.ok) {
       await settleBack(sub.error);

@@ -1,5 +1,7 @@
 "use client";
 
+import Button from "@/components/ui/Button";
+
 // History · Describes: day-grouped rows (thumb · preset/instruction · text
 // excerpt · when · actions) + the Selected rail. Describes are free; delete
 // ships disabled (no API yet).
@@ -121,11 +123,11 @@ export function DescList({
       {hasMore && (
         <button
           type="button"
-          className="rs-btn rs-loadmore"
+          className="rs-btn ghost rs-loadmore"
           disabled={loadingMore}
           onClick={onLoadMore}
         >
-          {loadingMore ? "Loading…" : "Load 50 more"}
+          {loadingMore ? "loading…" : "load 50 more"}
         </button>
       )}
     </>
@@ -177,16 +179,9 @@ export function DescRail({ row }: { row: DescRow | null }) {
         </Group>
       </div>
       <div className="rs-insp-foot">
-        <button
-          type="button"
-          className="rs-btn rs-btn-block"
-          style={{
-            background: "var(--rs-solid)",
-            color: "var(--rs-on-solid)",
-            border: "none",
-            fontWeight: 600,
-            marginBottom: 8,
-          }}
+        <Button
+          block
+          style={{ marginBottom: 8 }}
           disabled={!row.result_text}
           onClick={() => {
             sendPromptToStudio(row.result_text!);
@@ -194,15 +189,15 @@ export function DescRail({ row }: { row: DescRow | null }) {
           }}
         >
           Use as prompt in Studio
-        </button>
-        <button
-          type="button"
-          className="rs-btn rs-btn-block"
+        </Button>
+        <Button
+          block
+          variant="ghost"
           disabled={!row.result_text}
           onClick={() => row.result_text && copyText(row.result_text)}
         >
           Copy
-        </button>
+        </Button>
       </div>
     </>
   );

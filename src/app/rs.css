@@ -27,7 +27,7 @@
 --rs-t-micro:8.5px;--rs-t-tag:9px;--rs-t-label:9.5px;--rs-t-cap:10px;--rs-t-meta:10.5px;
 --rs-t-field-label:11px;--rs-t-small:11.5px;--rs-t-chip:12px;--rs-t-input:12.5px;
 --rs-t-body:13px;--rs-t-cta:13.5px;
---rs-tracking-cap:.14em;--rs-tracking-head:.13em;--rs-tracking-tag:.08em;
+--rs-t-h1:26px;--rs-t-display:52px;--rs-disabled:.45;--rs-tracking-cap:.14em;--rs-tracking-head:.13em;--rs-tracking-tag:.08em;
 
 /* fixed shell geometry */
 --rs-rail-w:54px;--rs-inspector-w:380px;--rs-topbar-h:48px;--rs-sectionhead-h:34px;
@@ -50,7 +50,7 @@
 --rs-media-empty:#ececee;    /* tile box before an image lands */
 --rs-track:#e2e2e6;          /* progress bar track */
 --rs-scan:rgba(255,255,255,.62); /* carousel read sweep (drop 11) */
---rs-on-scrim:#f4f4f6;       /* text on a dark media scrim — theme-invariant */
+--rs-on-scrim:#f4f4f6;--rs-on-scrim-dim:#c5c5cb;       /* text on a dark media scrim — theme-invariant */
 --rs-focus:#eaeaec;          /* 3px focus ring */
 --rs-scrim:rgba(8,8,10,.8);  /* hover overlay gradient start */
 --rs-chip-glass:rgba(255,255,255,.18);
@@ -84,7 +84,7 @@
 --rs-media-empty:#1a1a1e;
 --rs-track:#2a2a30;
 --rs-scan:rgba(255,255,255,.13);
---rs-on-scrim:#f4f4f6;
+--rs-on-scrim:#f4f4f6;--rs-on-scrim-dim:#c5c5cb;
 --rs-focus:#2e2e36;
 --rs-scrim:rgba(0,0,0,.86);
 --rs-chip-glass:rgba(255,255,255,.14);
@@ -120,7 +120,7 @@
 --rs-media-empty:#ececee;
 --rs-track:#e2e2e6;
 --rs-scan:rgba(255,255,255,.62);
---rs-on-scrim:#f4f4f6;
+--rs-on-scrim:#f4f4f6;--rs-on-scrim-dim:#c5c5cb;
 --rs-focus:#eaeaec;
 --rs-scrim:rgba(8,8,10,.8);
 --rs-chip-glass:rgba(255,255,255,.18);
@@ -192,16 +192,7 @@
 .rs{font-family:var(--rs-font);font-size:var(--rs-t-body);color:var(--rs-text);background:var(--rs-surface);-webkit-font-smoothing:antialiased}
 .rs-mono{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums}
 
-/* ── buttons ── */
-.rs-btn{font-family:var(--rs-font);font-size:var(--rs-t-cta);font-weight:600;border:none;border-radius:var(--rs-radius);background:var(--rs-solid);color:var(--rs-on-solid);padding:10px 16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:9px}
-.rs-btn:hover{background:var(--rs-solid-hover)}
-.rs-btn .hint{font-family:var(--rs-font-mono);font-size:var(--rs-t-field-label);font-weight:400;opacity:.6}
-.rs-btn-block{width:100%}
-.rs-btn-ghost{background:var(--rs-surface);color:var(--rs-text);border:1px solid var(--rs-line);font-size:var(--rs-t-chip);font-weight:400;padding:7px 11px}
-.rs-btn-ghost:hover{background:var(--rs-surface-sunk);border-color:var(--rs-text-faint)}
-.rs-btn-danger{background:var(--rs-err);color:var(--rs-on-err)}
-.rs-btn-danger:hover{background:var(--rs-err-hover)}
-.rs-btn-sm{font-size:var(--rs-t-chip);font-weight:400;padding:5px 9px}
+/* ── buttons: THE button lives in the drop-12 unified layer (§2, below) ── */
 
 /* ── chips ── */
 .rs-chip{font-size:var(--rs-t-meta);color:var(--rs-text-dim);border-radius:var(--rs-radius-sm);padding:3px 8px;cursor:pointer;display:inline-block}
@@ -255,7 +246,6 @@
 .rs-grouphead{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .rs-grouphead h4{font-size:var(--rs-t-label);font-weight:600;letter-spacing:var(--rs-tracking-cap);text-transform:uppercase;color:var(--rs-text-faint);margin:0}
 .rs-grouphead .rule{flex:1;height:1px;background:var(--rs-line-soft)}
-.rs-drawerhead{display:flex;align-items:center;gap:var(--rs-s5);height:32px;padding:0 var(--rs-s8);border-bottom:1px solid var(--rs-line-soft)}
 
 /* ── ledger table ── */
 .rs-table{width:100%;border-collapse:collapse;font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-meta)}
@@ -299,11 +289,6 @@
 .rs-glassacts span:hover{background:var(--rs-chip-glass-hover)}
 
 /* ── thumb strip (ui/Thumb — kept for the /next/sheet design mock) ── */
-.rs-thumb{position:relative;width:var(--rs-thumb-w);height:var(--rs-thumb-h);flex:none;border-radius:var(--rs-radius-sm);overflow:hidden;background:var(--rs-media-empty);box-shadow:0 0 0 1px var(--rs-line)}
-.rs-thumb img{width:100%;height:100%;object-fit:cover;display:block}
-.rs-thumb .badge{position:absolute;bottom:0;left:0;right:0;font-family:var(--rs-font-mono);font-size:7px;letter-spacing:var(--rs-tracking-tag);text-transform:uppercase;text-align:center;color:#fff;background:rgba(15,15,17,.72);padding:1px 0}
-.rs-dropzone{width:var(--rs-thumb-w);height:var(--rs-thumb-h);flex:none;border:1px dashed var(--rs-line);border-radius:var(--rs-radius-sm);display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:var(--rs-t-micro);letter-spacing:.09em;text-transform:uppercase;color:var(--rs-text-faint);text-align:center;padding:0 4px}
-.rs-dropzone.over{border-color:var(--rs-select);border-style:solid;color:var(--rs-text)}
 
 /* ── cost preflight ── */
 .rs-cost{border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:8px 10px;font-family:var(--rs-font-mono);font-size:var(--rs-t-field-label);display:flex;flex-direction:column;gap:var(--rs-s1)}
@@ -383,8 +368,6 @@
 .rs-table thead th:last-child,.rs-table tbody td:last-child{padding-right:var(--rs-s8)}
 .rs-table td.pmt{max-width:250px;overflow:hidden;text-overflow:ellipsis}
 
-.rs-thumb .x{position:absolute;top:1px;right:1px;width:14px;height:14px;display:none;place-items:center;background:rgba(15,15,17,.72);color:#fff;border-radius:var(--rs-radius-sm);font-size:10px;cursor:pointer;line-height:1}
-.rs-thumb:hover .x{display:grid}
 
 .rs-insp-body{flex:1;min-height:0;overflow-y:auto;padding:13px var(--rs-s7);scrollbar-width:thin}
 .rs-group{margin-bottom:15px}
@@ -398,7 +381,6 @@
 .rs-count button:disabled{opacity:.4;cursor:default}
 .rs-count .v{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-chip);min-width:18px;text-align:center}
 .rs-count .lbl{font-size:var(--rs-t-field-label);color:var(--rs-text-dim)}
-.rs-btn:disabled{opacity:.45;cursor:not-allowed}
 .rs-srcdrop{border:1px dashed var(--rs-line);border-radius:var(--rs-radius);padding:14px;display:grid;place-items:center;text-align:center;color:var(--rs-text-faint);font-size:var(--rs-t-chip);cursor:pointer;min-height:74px}
 .rs-srcdrop.over{border-color:var(--rs-select);border-style:solid;color:var(--rs-text)}
 .rs-srcprev{position:relative;border-radius:var(--rs-radius);overflow:hidden;border:1px solid var(--rs-line)}
@@ -417,12 +399,7 @@
 .rs-vname{font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);color:var(--rs-text-faint);padding:0 var(--rs-s4) var(--rs-s3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* imports progress (Phase S): skeleton tiles while the scrape runs, live dot,
    thin fetch bar in the account header */
-.rs-hc.skel{cursor:default;animation:rs-skel 1.5s ease-in-out infinite}
 @keyframes rs-skel{0%,100%{opacity:.45}50%{opacity:.9}}
-.rs-livedot{width:6px;height:6px;border-radius:var(--rs-radius-pill);background:var(--rs-ok);animation:rs-skel 1.2s ease-in-out infinite;display:inline-block;flex:none}
-.rs-impbar{width:110px;height:2px;background:var(--rs-track);border-radius:2px;overflow:hidden;flex:none}
-.rs-impbar i{display:block;height:100%;background:var(--rs-solid);transition:width .4s}
-.rs-hc .ck{position:absolute;top:5px;left:5px;width:18px;height:18px;display:grid;place-items:center;background:var(--rs-solid);color:var(--rs-on-solid);border-radius:var(--rs-radius-pill);font-size:11px;line-height:1;z-index:2}
 .rs-cands{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--rs-s2);margin-top:var(--rs-s4)}
 .rs-cands .rs-tile{cursor:pointer}
 .rs-cands .rs-tile.pick{outline:2px solid var(--rs-select);outline-offset:-2px}
@@ -479,8 +456,6 @@
 /* indeterminate sweep — per-item progress is unobservable (RunPod), so items
    get a sliding bar; only the BATCH aggregate is determinate. Keep the split. */
 @keyframes rs-runsweep{0%{left:-42%}100%{left:100%}}
-.rs-ind{position:absolute;left:5px;right:5px;bottom:5px;height:2px;background:var(--rs-track);overflow:hidden}
-.rs-ind i{position:absolute;top:0;bottom:0;width:42%;background:var(--rs-select);animation:rs-runsweep 1.15s linear infinite}
 
 /* staging/running grid: 10-across uniform tiles, state lands IN the tile.
    The whole grid is a drop target while staging. */
@@ -552,20 +527,11 @@
 
 /* video-frames mode: compact 3-up scrubber cells (the bare VideoScrubber
    <video> is unstyled — the cell constrains it) */
-.rs-vidcell{border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:8px;background:var(--rs-field);display:flex;flex-direction:column;gap:6px;min-width:0}
 /* 9:16 card (founder's sources are portrait) — portrait video fills the box,
    anything else letterboxes INSIDE it instead of forcing a 16:9 strip */
-.rs-vidcell video{width:100%;aspect-ratio:9/16;height:auto;object-fit:contain;background:#000;border-radius:var(--rs-radius-sm);cursor:pointer;display:block}
-.rs-vidcell .video-scrub{display:flex;align-items:center;gap:6px}
-.rs-vidcell .video-scrub input[type="range"]{flex:1;min-width:0;accent-color:var(--rs-solid)}
-.rs-vidcell .video-time{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-meta);color:var(--rs-text-dim);white-space:nowrap}
-.rs-vidcell .chip{font-size:var(--rs-t-meta);color:var(--rs-text-dim);border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);background:var(--rs-surface);padding:2px 7px;cursor:pointer}
-.rs-vidcell .chip:hover{color:var(--rs-text);border-color:var(--rs-text-faint)}
 
 /* bulk lightbox: lean result preview (stage + strip, no meta rail). Reuses
    the .rs-lb-* recipes; #08080a in both themes — same deliberate exception. */
-.rs-blb{position:fixed;inset:0;z-index:80;background:#08080a;display:flex;flex-direction:column;min-height:0;color-scheme:dark}
-.rs-blb .rs-lb-stage img.src-dim{opacity:.35}
 
 /* batch drawer (Addendum 06): Studio's ledger-drawer vocabulary applied to
    batches. Collapsed 32px strip is Bulk's default; every row leads with
@@ -623,7 +589,6 @@
 .rs-vm .tm{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:9px;color:var(--rs-text-faint)}
 
 /* lean lightbox extras (Addendum 06): keys line above the strip */
-.rs-blb .keys{flex:none;text-align:center;font-family:var(--rs-font-mono);font-size:var(--rs-t-tag);color:rgba(255,255,255,.45);letter-spacing:.04em;padding:4px 0}
 
 /* engine override marking (Addendum 05): an override is never silent */
 .rs-ovrow .rs-param>span:first-child{color:var(--rs-text);font-weight:500}
@@ -689,17 +654,14 @@
 .rs-auth-mk i:nth-child(3){left:0;bottom:0;border-right:none;border-top:none}
 .rs-auth-mk i:nth-child(4){right:0;bottom:0;border-left:none;border-top:none}
 .rs-auth-mk span{font-family:var(--rs-font-mono);font-size:10px;font-weight:500;letter-spacing:-.02em}
-.rs-auth-pane h1{font-size:26px;font-weight:600;letter-spacing:-.02em;margin:0 0 6px}
-.rs-auth-sub{font-size:13.5px;color:var(--rs-text-dim);margin:0 0 26px;line-height:1.5}
+.rs-auth-pane h1{font-size:var(--rs-t-h1);font-weight:600;letter-spacing:-.02em;margin:0 0 6px}
+.rs-auth-sub{font-size:var(--rs-t-cta);color:var(--rs-text-dim);margin:0 0 26px;line-height:1.5}
 .rs-auth-f{margin-bottom:14px}
 .rs-auth-f label{display:block;font-size:var(--rs-t-field-label);color:var(--rs-text-dim);margin-bottom:5px}
 .rs-auth-f .row{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:5px}
 .rs-auth-f .row a{font-size:var(--rs-t-field-label)}
 .rs-auth-f input{width:100%;background:var(--rs-field);border:1px solid var(--rs-line);border-radius:var(--rs-radius);color:var(--rs-text);font-family:inherit;font-size:13.5px;padding:9px 11px}
 .rs-auth-f input:focus{outline:none;border-color:var(--rs-text);box-shadow:0 0 0 3px var(--rs-focus)}
-.rs-auth-go{width:100%;background:var(--rs-solid);border:none;border-radius:var(--rs-radius);color:var(--rs-on-solid);font-family:inherit;font-size:14px;font-weight:600;padding:11px;cursor:pointer;margin-top:6px}
-.rs-auth-go:hover{background:var(--rs-solid-hover)}
-.rs-auth-go:disabled{opacity:.5;cursor:default}
 .rs-auth-alt{font-size:var(--rs-t-chip);color:var(--rs-text-dim);margin-top:20px;padding-top:18px;border-top:1px solid var(--rs-line-soft)}
 .rs-auth-grant{display:flex;align-items:center;gap:9px;border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:10px 12px;margin-bottom:20px;background:var(--rs-surface-sunk)}
 .rs-auth-grant .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:15px;color:var(--rs-text)}
@@ -725,10 +687,6 @@
 .rs-ds-irow{display:flex;gap:8px;align-items:flex-end}
 .rs-ds-irow .fld{flex:1;min-width:0}
 .rs-ds-irow textarea{height:48px}
-.rs-ds-go{flex:none;background:var(--rs-solid);border:none;border-radius:var(--rs-radius);color:var(--rs-on-solid);font-family:inherit;font-size:var(--rs-t-body);font-weight:600;padding:10px 16px;cursor:pointer;display:inline-flex;align-items:center;gap:9px}
-.rs-ds-go:hover{background:var(--rs-solid-hover)}
-.rs-ds-go:disabled{opacity:.5;cursor:default}
-.rs-ds-go .k{font-family:var(--rs-font-mono);font-size:11px;font-weight:400;opacity:.6}
 .rs-ds-presets{display:flex;gap:5px;margin-top:9px;flex-wrap:wrap}
 .rs-ds-body{flex:1;min-height:0;overflow:auto;padding:20px 20px 24px}
 .rs-ds-outh{display:flex;align-items:center;gap:9px;margin-bottom:11px}
@@ -736,7 +694,6 @@
 .rs-ds-prose{font-size:15px;line-height:1.62;color:var(--rs-text);max-width:640px;text-wrap:pretty;white-space:pre-wrap}
 .rs-ds-foot{flex:none;display:flex;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--rs-line)}
 .rs-ds-foot .sp{flex:1}
-.rs-ds-go.sm{padding:9px 14px;font-size:12.5px}
 /* right-rail session recents */
 .rs-ds-rc{display:flex;gap:9px;align-items:center;width:100%;padding:8px 4px;border:none;border-bottom:1px solid var(--rs-line-soft);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;border-radius:0}
 .rs-ds-rc:hover{background:var(--rs-surface-sunk)}
@@ -761,13 +718,6 @@
 .rs-dayh h4{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint);margin:0}
 .rs-dayh .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10px;color:var(--rs-text-faint)}
 .rs-hgrid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:7px;padding:10px var(--rs-s8) 16px}
-.rs-hc{position:relative;aspect-ratio:3/4;border-radius:var(--rs-radius);overflow:hidden;background:var(--rs-media-empty);cursor:pointer;border:none;padding:0}
-.rs-hc img,.rs-hc video{width:100%;height:100%;object-fit:cover;display:block}
-.rs-hc.sel{outline:2px solid var(--rs-select);outline-offset:-2px}
-.rs-hc .ov{position:absolute;inset:0;opacity:0;transition:opacity .12s;background:linear-gradient(0deg,var(--rs-scrim) 0 36%,transparent 66%);pointer-events:none}
-.rs-hc:hover .ov,.rs-hc.sel .ov{opacity:1}
-.rs-hc .ov .d{position:absolute;left:6px;right:6px;bottom:6px;font-family:var(--rs-font-mono);font-size:8.5px;color:rgba(255,255,255,.78);text-align:left}
-.rs-hc .badstate{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--rs-err);background:var(--rs-err-bg)}
 .rs-selstage{aspect-ratio:3/4;border-radius:var(--rs-radius);overflow:hidden;background:var(--rs-media-empty);margin-bottom:12px}
 .rs-selstage img,.rs-selstage video{width:100%;height:100%;object-fit:cover;display:block}
 .rs-loadmore{display:block;margin:14px auto 20px}
@@ -798,7 +748,7 @@
 .rs-cst h3{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint);margin:24px 0 12px}
 .rs-cst-bal{display:flex;align-items:flex-end;gap:26px;padding-bottom:20px;border-bottom:1px solid var(--rs-line)}
 .rs-cst-bal .u{display:block;font-family:var(--rs-font-mono);font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint);margin-bottom:7px}
-.rs-cst-bal .big{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:52px;font-weight:500;letter-spacing:-.03em;line-height:1}
+.rs-cst-bal .big{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-display);font-weight:500;letter-spacing:-.03em;line-height:1}
 .rs-cst-strip{display:flex;gap:22px;margin-left:auto;margin-bottom:4px}
 .rs-cst-strip div{display:flex;flex-direction:column;gap:3px}
 .rs-cst-strip .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:17px;color:var(--rs-text)}
@@ -894,23 +844,8 @@
 
 /* tile states on top of rs-hc (scoped to the Library so History keeps its look) */
 .rs-lib .rs-hgrid{padding:0 0 10px}
-.rs-lib .rs-hc{border-radius:var(--rs-radius-sm)}
-.rs-lib .rs-hc .vd{position:absolute;left:4px;bottom:4px;font-family:var(--rs-font-mono);font-size:8.5px;color:#fff;background:rgba(8,8,10,.55);backdrop-filter:blur(4px);border-radius:2px;padding:1px 4px}
-.rs-lib .rs-hc .pick{position:absolute;left:5px;top:5px;width:15px;height:15px;border-radius:3px;background:var(--rs-chip-glass);backdrop-filter:blur(6px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.75);opacity:0;display:grid;place-items:center;color:#fff;z-index:2}
-.rs-lib .rs-hc:hover .pick{opacity:1}
-.rs-lib .rs-hc.on{outline:none;box-shadow:0 0 0 2px var(--rs-select)}
-.rs-lib .rs-hc.on img,.rs-lib .rs-hc.on video{opacity:.82}
-.rs-lib .rs-hc.on .pick{opacity:1;background:var(--rs-solid);box-shadow:inset 0 0 0 1px var(--rs-solid);color:var(--rs-on-solid)}
-.rs-lib .rs-hc.cur{outline:none;box-shadow:0 0 0 2px var(--rs-select)}
-.rs-lib .rs-hc .failov{position:absolute;inset:0;background:var(--rs-err-bg);opacity:.95;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;padding:0 6px}
-.rs-lib .rs-hc .failov em{font-style:normal;font-family:var(--rs-font-mono);font-size:9px;color:var(--rs-err)}
-.rs-lib .rs-hc .failov span{font-size:9px;color:var(--rs-text-dim)}
 
 /* select-mode action bar — contextual, at the foot of the main column */
-.rs-lib-selbar{flex:none;min-height:46px;border-top:1px solid var(--rs-line);background:var(--rs-surface-sunk);display:flex;align-items:center;gap:10px;padding:0 var(--rs-s8)}
-.rs-lib-selbar .c{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:11px;color:var(--rs-text)}
-.rs-lib-selbar .k{font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-faint)}
-.rs-lib-selbar .sp{flex:1}
 
 /* empty page */
 .rs-lib-empty{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 40px 40px}
@@ -1002,15 +937,9 @@
 
 /* pickable grids OUTSIDE the Library (History selection, drop 9): the same
    glass-check tile states .rs-lib carries, under a standalone scope */
-.rs-pickable .rs-hc .pick{position:absolute;left:5px;top:5px;width:15px;height:15px;border-radius:3px;background:var(--rs-chip-glass);backdrop-filter:blur(6px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.75);opacity:0;display:grid;place-items:center;color:#fff;z-index:2}
-.rs-pickable .rs-hc:hover .pick{opacity:1}
-.rs-pickable .rs-hc.on{outline:none;box-shadow:0 0 0 2px var(--rs-select)}
-.rs-pickable .rs-hc.on img,.rs-pickable .rs-hc.on video{opacity:.82}
-.rs-pickable .rs-hc.on .pick{opacity:1;background:var(--rs-solid);box-shadow:inset 0 0 0 1px var(--rs-solid);color:var(--rs-on-solid)}
 
 /* hover "add to model" on a tile (Library, History, model grids) */
 .rs-addb{position:absolute;right:5px;top:5px;width:17px;height:17px;border-radius:var(--rs-radius-pill);display:grid;place-items:center;background:rgba(255,255,255,.22);backdrop-filter:blur(6px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.72);color:#fff;font-size:12px;line-height:1;opacity:0;cursor:pointer;z-index:3;border:none;padding:0;font-family:inherit}
-.rs-hc:hover .rs-addb,.rs-addb.on{opacity:1}
 .rs-addb.on{background:var(--rs-solid);box-shadow:inset 0 0 0 1px var(--rs-solid);color:var(--rs-on-solid)}
 
 /* the model picker: one popover, four launch points */
@@ -1264,6 +1193,345 @@
 .rs-mpanfoot{flex:none;display:flex;align-items:center;gap:10px;padding:8px 11px;border-top:1px solid var(--rs-line)}
 .rs-mpanfoot .s{font-size:10.5px;color:var(--rs-text-faint);text-wrap:pretty}
 .rs-mpanfoot .sp{flex:1}
+
+
+
+/* ═══ Drop 12 — the unified component layer (ADDENDUM-12 + unify.css).
+   Canon wins by cascade order: these rules sit AFTER every legacy rule they
+   replace; the legacy classes stay alive until the Phase-E kill sweep so
+   unconverted call sites keep rendering during the migration. Keyframes
+   rs-scan (vertical, carousel read) and rs-scanline (horizontal, generic)
+   are deliberately distinct. ═══ */
+/* §1 · MICRO-LABEL — one concept, two sizes.
+   .rs-cap     10px/600 .14em — section/group/day/rail/library headers
+   .rs-cap.sm   9px/500 .11em — inside components: table th, stat keys, card labels
+   REPLACES all 15: .rs-sectionhead:248 .rs-grouphead h4:250 .rs-dayh h4:755
+   .rs-libhd h2:858 .rs-cst h3:792 .rs-table th:256 .rs-mcolh:525 .rs-brh:579
+   .rs-led th:806 .rs-astats .k:936 .rs-card .l:636 .rs-rates .l:804
+   .rs-cst-strip .l:799 .rs-pk .u:818 .rs-cst-bal .u:794 */
+.rs-cap{font:600 var(--rs-t-cap)/1 var(--rs-font);letter-spacing:var(--rs-tracking-cap);
+  text-transform:uppercase;color:var(--rs-text-faint);margin:0}
+.rs-cap.sm{font-size:var(--rs-t-tag);font-weight:500;letter-spacing:.11em}
+
+
+/* §2 · THE BUTTON — one component, four variants, two sizes.
+   Variant sets fill + weight; SIZE sets type — never both, so a footer pair
+   can no longer be asymmetric. Sentence case, always.
+   REPLACES .rs-auth-go:694 .rs-ds-go(+.sm):722 the bare-class call sites, and
+   every inline background/color/border/fontWeight re-declaration
+   (GenerationsScope:378, DescribesScope:180, the ×3 "Add to model" override). */
+.rs-btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  font:600 var(--rs-t-cta)/1 var(--rs-font);padding:10px 14px;border-radius:var(--rs-radius);
+  border:1px solid transparent;background:var(--rs-solid);color:var(--rs-on-solid);
+  cursor:pointer;white-space:nowrap}
+.rs-btn:hover{background:var(--rs-solid-hover)}
+.rs-btn.sm{font-size:var(--rs-t-chip);padding:6px 10px}
+.rs-btn.ghost{background:var(--rs-surface);color:var(--rs-text);border-color:var(--rs-line);font-weight:500}
+.rs-btn.ghost:hover{background:var(--rs-surface-sunk)}
+.rs-btn.danger{background:var(--rs-err);color:var(--rs-on-err)}
+.rs-btn.danger:hover{background:var(--rs-err-hover)}
+.rs-btn.quiet{background:none;border-color:transparent;color:var(--rs-text-dim);font-weight:500}
+.rs-btn.quiet:hover{color:var(--rs-text);background:var(--rs-surface-sunk)}
+.rs-btn.block{display:flex;width:100%}
+.rs-btn .hint{font:500 var(--rs-t-meta)/1 var(--rs-font-mono);opacity:.6}
+.rs-btn:focus-visible{outline:none;box-shadow:0 0 0 3px var(--rs-focus)}
+
+/* §2a · DISABLED — the one rule, everywhere (buttons, chips, rail items,
+   steppers): keep the variant's own look, drop it to --rs-disabled. The
+   mid-grey filled "disabled primary" dies — it read as a fifth variant.
+   REPLACES .35:169 .4:423,:392 .45:395 .5:696,:724 and the two fakes
+   (BulkTopBar:29 inline .55 on an ENABLED chip, ModelsNext:419 color-only). */
+.rs-btn:disabled,.rs-btn[aria-disabled="true"],.rs-chip:disabled,[data-disabled="true"]{
+  opacity:var(--rs-disabled);cursor:default;pointer-events:none}
+/* Every blocked PRIMARY states its reason in the same group — bless the
+   Studio pattern ("add a source image first (Compose · source)"). */
+.rs-blockwhy{font:400 var(--rs-t-meta)/1.4 var(--rs-font-mono);color:var(--rs-text-faint);margin-top:6px}
+
+
+/* §3 · CLOSE / REMOVE × — one primitive.
+   22×22 <button>, 3px radius. Always visible on persistent objects (staged
+   source, toast, panel); hover-revealed only inside media tiles. .glass on
+   scrims. REPLACES .rs-srcprev .x:400 .rs-btile .x:495 .rs-vp .x:610
+   .rs-toast .x:314 .rs-thumb .x:380(dead) and the EngineTab:106 chip-as-×. */
+.rs-x{appearance:none;width:22px;height:22px;display:inline-grid;place-items:center;
+  border:0;border-radius:var(--rs-radius-sm);background:none;color:var(--rs-text-faint);
+  font:400 14px/1 var(--rs-font);cursor:pointer;padding:0}
+.rs-x:hover{background:var(--rs-surface-sunk);color:var(--rs-text)}
+.rs-x.glass{background:var(--rs-chip-glass);color:var(--rs-on-scrim);backdrop-filter:blur(6px)}
+.rs-x.glass:hover{background:var(--rs-chip-glass-hover)}
+.rs-tile .rs-x{position:absolute;top:5px;right:5px;opacity:0}
+.rs-tile:hover .rs-x,.rs-x:focus-visible{opacity:1}
+
+
+/* §4 · STATE WORD — the status pill, blessed as-is from the ledger.
+   dot of currentColor + lowercase-in-mono word. done→ok · generating→text ·
+   queued→faint · failed→err · cancelled→faint. Counts ("2 of 2") are the
+   only progress numerals; no percentages anywhere (Addendum-11 canon). */
+.rs-state{display:inline-flex;align-items:center;gap:5px;
+  font:500 var(--rs-t-label)/1 var(--rs-font-mono);letter-spacing:.06em;text-transform:uppercase}
+.rs-state::before{content:"";width:5px;height:5px;border-radius:99px;background:currentColor}
+.rs-state.ok{color:var(--rs-ok)}.rs-state.err{color:var(--rs-err)}
+.rs-state.dim{color:var(--rs-text-faint)}
+
+
+/* §5 · IN-TILE FAILURE — one anatomy for "this one failed", any box size.
+   word (mono, err) · reason (verbatim, ≤2 lines) · money fact (mono, faint).
+   .min (boxes under ~90px, e.g. monitor slots): word only.
+   REPLACES .rs-tile-state.failed+.lbl.err:279 .scrim.fail+.el.fail:488
+   .badstate:764 .failov:899 .slot.bad:541 */
+.rs-tilefail{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:5px;text-align:center;padding:10px;
+  background:var(--rs-err-bg);box-shadow:inset 0 0 0 1px var(--rs-err-line)}
+.rs-tilefail em{font:500 var(--rs-t-cap)/1 var(--rs-font-mono);font-style:normal;color:var(--rs-err)}
+.rs-tilefail span{font:400 var(--rs-t-field-label)/1.35 var(--rs-font);color:var(--rs-text-dim);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rs-tilefail .money{font:400 var(--rs-t-tag)/1 var(--rs-font-mono);color:var(--rs-text-faint);
+  letter-spacing:.11em;text-transform:uppercase}
+.rs-tilefail.min span,.rs-tilefail.min .money,.rs-tilefail.min .rs-btn{display:none}
+
+
+/* §6 · EMPTY — one class, three scales. Anatomy: .t plain sentence (what +
+   where it comes from) · .d optional mono sub-line · optional ONE .rs-btn.sm.
+   default = in-region (dashed box) · .page = full-page centered · .mini =
+   popover/drawer one-liner. REPLACES .rs-hempty:783 .rs-lib-empty:910 grid
+   wrappers :366 :483 and the six inline padding divs (MonitorRows:178,
+   BatchDrawer:301, BatchesPopover:49, TopBar:43, BulkTopBar:52, ModelPicker:246). */
+.rs-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  text-align:center;padding:24px 16px;border:1px dashed var(--rs-line);border-radius:var(--rs-radius)}
+.rs-empty .t{font:400 var(--rs-t-body)/1.4 var(--rs-font);color:var(--rs-text-dim)}
+.rs-empty .d{font:400 var(--rs-t-meta)/1.4 var(--rs-font-mono);color:var(--rs-text-faint)}
+.rs-empty.page{border:0;min-height:60%;padding:48px 16px}
+.rs-empty.mini{border:0;padding:12px;gap:2px}
+.rs-empty.mini .t{font-size:var(--rs-t-chip)}
+
+
+/* §7 · LOADING — skeleton sheen for media boxes, hairline wire for regions,
+   scan sweep for "reading". No spinners exist in this app; keep it that way.
+   Skeleton (built, unused) enters service; REPLACES .rs-ind:476, .rs-impbar:417(dead). */
+.rs-skel{position:absolute;inset:0;background:linear-gradient(100deg,
+  var(--rs-media-empty) 38%,var(--rs-surface-sunk) 50%,var(--rs-media-empty) 62%);
+  background-size:220% 100%;animation:rs-sheen 2.2s ease-in-out infinite}
+@keyframes rs-sheen{from{background-position:120% 0}to{background-position:-60% 0}}
+.rs-wire{height:2px;border-radius:99px;background:var(--rs-track);overflow:hidden;position:relative}
+.rs-wire::after{content:"";position:absolute;inset:0;width:28%;border-radius:99px;
+  background:var(--rs-select);animation:rs-wire 1.4s ease-in-out infinite alternate}
+@keyframes rs-wire{from{transform:translateX(-40%)}to{transform:translateX(280%)}}
+.rs-scan{position:absolute;inset:0;overflow:hidden}
+.rs-scan::after{content:"";position:absolute;top:-20%;bottom:-20%;width:34%;
+  background:linear-gradient(100deg,transparent,var(--rs-scan),transparent);
+  animation:rs-scanline 1.8s linear infinite}
+@keyframes rs-scanline{from{left:-40%}to{left:110%}}
+
+
+/* §8 · PROGRESS — one determinate bar. 2px, ink fill; .seg stacks state
+   spans (ok/ink/err) for aggregates — green/red stay job-state-only.
+   REPLACES .rs-progress:285 .rs-aggtrack:521 .rs-comp .tk:594
+   .rs-lnote .bar:884 .rs-upl .bar:1043 */
+.rs-progress{height:2px;border-radius:99px;background:var(--rs-track);overflow:hidden;display:flex}
+.rs-progress i{display:block;height:100%;background:var(--rs-select)}
+.rs-progress i.ok{background:var(--rs-ok)}
+.rs-progress i.err{background:var(--rs-err)}
+
+
+/* §9 · THE MEDIA TILE — one class, one renderer. Always a <button> (Models'
+   <div> gains keyboard + focus), aspect from context, every state a SLOT
+   inside the same box so grids never reflow: .rs-skel · timer · .rs-tilefail ·
+   .ov hover meta · .pick/.on selection · .rs-addb · .rs-prov.
+   REPLACES the .rs-hc triple renderer (GenerationsScope:167 ImportsNext:1237
+   ModelsNext:1184); media element comes from CardMedia — the 9 re-implemented
+   video-vs-img branches die. */
+.rs-tile{appearance:none;position:relative;display:block;width:100%;padding:0;border:0;
+  border-radius:var(--rs-radius);overflow:hidden;background:var(--rs-media-empty);
+  cursor:pointer;text-align:initial}
+.rs-tile>img,.rs-tile>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.rs-tile:focus-visible{outline:none;box-shadow:0 0 0 3px var(--rs-focus)}
+.rs-tile .ov{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;
+  gap:5px;padding:7px;opacity:0;transition:opacity .12s;
+  background:linear-gradient(0deg,var(--rs-scrim) 0 36%,transparent 66%)}
+.rs-tile:hover .ov{opacity:1}
+.rs-tile .ov .meta{font:400 var(--rs-t-micro)/1 var(--rs-font-mono);color:var(--rs-on-scrim-dim)}
+/* selection: glass check, hover-revealed; .on = checked + 2px select outline.
+   ONE selected look — History's extra dark wash dies. */
+.rs-tile .pick{position:absolute;top:5px;left:5px;width:18px;height:18px;border-radius:var(--rs-radius-sm);
+  display:grid;place-items:center;background:var(--rs-chip-glass);backdrop-filter:blur(6px);
+  color:var(--rs-on-scrim);font:600 11px/1 var(--rs-font);opacity:0}
+.rs-tile:hover .pick,.rs-tile.on .pick{opacity:1}
+.rs-tile.on{box-shadow:inset 0 0 0 2px var(--rs-select)}
+.rs-tile.on .pick{background:var(--rs-select);color:var(--rs-surface)}
+.rs-tile .rs-addb{position:absolute;top:5px;right:5px;width:18px;height:18px;border-radius:99px;
+  border:0;display:grid;place-items:center;background:var(--rs-chip-glass);backdrop-filter:blur(6px);
+  color:var(--rs-on-scrim);font:500 12px/1 var(--rs-font);cursor:pointer;opacity:0}
+.rs-tile:hover .rs-addb{opacity:1}
+.rs-tile .rs-addb:hover{background:var(--rs-chip-glass-hover)}
+.rs-prov{position:absolute;right:5px;bottom:5px;width:14px;height:14px;border-radius:99px;
+  display:grid;place-items:center;background:var(--rs-scrim);color:var(--rs-on-scrim-dim);font-size:8px}
+
+
+/* §10 · THE SELECTION BAR — one bar on every multi-select grid (Studio and
+   Bulk staging adopt it; Studio's header-chip select cluster dies).
+   Sticky bottom of the scroll region IN CSS — History's inline position:sticky
+   (GenerationsScope:268) dies. count (mono) · hint · verbs (.rs-btn.sm.ghost)
+   · one .sm primary at most · Done + esc. REPLACES .rs-lib-selbar variants. */
+.rs-selbar{position:sticky;bottom:0;z-index:4;display:flex;align-items:center;gap:7px;
+  padding:9px 16px;background:var(--rs-surface);border-top:1px solid var(--rs-line)}
+.rs-selbar .count{font:500 var(--rs-t-meta)/1 var(--rs-font-mono);color:var(--rs-text)}
+.rs-selbar .count b{font-weight:600}
+.rs-selbar .why{font:400 var(--rs-t-meta)/1 var(--rs-font-mono);color:var(--rs-text-faint);margin-right:auto}
+.rs-selbar kbd{font:500 var(--rs-t-cap)/1 var(--rs-font-mono);color:var(--rs-text-faint);
+  border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);padding:2px 4px}
+
+
+/* §11 · ROW ACTIONS — one container, one element. Actions are .rs-chip,
+   verbs LOWERCASE ("open" "reuse" "retry" "load 100 more"); values/scopes
+   are Title Case and live in .rs-seg, not chips. Hover-revealed in dense
+   tables, always-visible in drawers/cards. The filled Title-Case header
+   chips die. REPLACES .rs-rowacts(spans) .rs-macts .rs-bacts .rs-dr .acts
+   .rs-ash .a */
+.rs-acts{display:flex;align-items:center;gap:7px;justify-content:flex-end}
+tr .rs-acts .rs-chip{opacity:0}
+tr:hover .rs-acts .rs-chip,tr:focus-within .rs-acts .rs-chip{opacity:1}
+
+
+/* §12 · SEGMENTED + TABS — exactly two switch primitives.
+   .rs-seg  = mutually exclusive VALUES (filters, scopes, t2i/i2i, /row n) —
+              bordered row, active cell ink-filled.
+   .rs-tabs = page/panel structure only (inspector tabs, rail tabs) —
+              underline. A tab bar is never a heading: the five static
+              one-tab <Tabs> (CostsNext:292,510 DescribeNext:303
+              HistoryNext:163 ImportsNext:838) become .rs-cap headers.
+   REPLACES .rs-proc button:239 .rs-scope .sw em:747 (both fold into .rs-seg) */
+.rs-seg{display:inline-flex;align-items:center;border:1px solid var(--rs-line);
+  border-radius:var(--rs-radius);overflow:hidden;background:var(--rs-surface)}
+.rs-seg .it{appearance:none;border:0;background:none;cursor:pointer;
+  font:500 var(--rs-t-meta)/1 var(--rs-font);color:var(--rs-text-dim);padding:5px 9px}
+.rs-seg .it+.it{border-left:1px solid var(--rs-line)}
+.rs-seg .it:hover{background:var(--rs-surface-sunk)}
+.rs-seg .it[aria-pressed="true"],.rs-seg .it.on{background:var(--rs-solid);color:var(--rs-on-solid)}
+.rs-tabs{display:flex;gap:2px;border-bottom:1px solid var(--rs-line);padding:0 12px}
+.rs-tabs .it{appearance:none;background:none;border:0;border-bottom:2px solid transparent;
+  margin-bottom:-1px;padding:14px 8px 11px;font:400 var(--rs-t-small)/1 var(--rs-font);
+  color:var(--rs-text-dim);cursor:pointer}
+.rs-tabs .it.on{color:var(--rs-text);font-weight:500;border-color:var(--rs-select)}
+
+
+/* §13 · TRIGGER CHIP + VALUE PILL — the two remaining chip species.
+   .rs-chip-trigger opens a popover (template/account/model/batches chips) —
+   REPLACES .rs-achip:844 .rs-mchip:958. .rs-pill is a passive value badge
+   (1288×1712 · e2e-bulk · ×1 · 0.5) — REPLACES the ~9 ad-hoc pills
+   (:536 :592 :1023 :1058 :1038 :914 :922 :556 :407). Radius 3, no other. */
+.rs-chip-trigger{appearance:none;display:inline-flex;align-items:center;gap:6px;cursor:pointer;
+  background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius);
+  padding:4px 8px;font:400 var(--rs-t-chip)/1 var(--rs-font);color:var(--rs-text)}
+.rs-chip-trigger .mono{font:500 var(--rs-t-meta)/1 var(--rs-font-mono);color:var(--rs-text-dim)}
+.rs-chip-trigger:hover{border-color:var(--rs-text-faint)}
+.rs-pill{display:inline-block;font:400 var(--rs-t-tag)/1 var(--rs-font-mono);color:var(--rs-text-faint);
+  border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);padding:2px 6px;white-space:nowrap}
+
+
+/* §14 · THUMB — three sizes, all 3:4, tokens not literals.
+   s 26×35 dense table rows · m 40×53 list rows/strips · l 62×82 filmstrips,
+   pinboard, batch covers. Map: 50×66:454→l · 26×35/29×39:584/:782→s ·
+   40×53:949→m · 64px:530/:538→l · covers 16/22/34:962→s stack · 44×59:771→m ·
+   30×40:738→s · 34×45:507→m · 62×82:296(dead)→l */
+.rs-th{border-radius:var(--rs-radius-sm);object-fit:cover;background:var(--rs-media-empty);
+  box-shadow:0 0 0 1px var(--rs-line);width:26px;height:35px}
+.rs-th.m{width:40px;height:53px}
+.rs-th.l{width:62px;height:82px}
+
+
+/* §15 · POPOVER — one chrome, rows are <button>s. The model picker keeps its
+   content but sits inside this chrome; positioning comes from ONE anchored
+   util (anchor rect + viewport clamp), not six hand-computed fixed sites.
+   REPLACES .rs-mpick chrome, .rs-railpop chrome (placement stays a variant). */
+.rs-popover{background:var(--rs-surface);border:1px solid var(--rs-line);
+  border-radius:var(--rs-radius);box-shadow:0 8px 24px rgba(8,8,10,.10),0 0 0 1px var(--rs-line-soft);
+  padding:4px;min-width:180px}
+.rs-pop-it{appearance:none;display:flex;width:100%;align-items:center;gap:8px;border:0;
+  background:none;text-align:left;cursor:pointer;border-radius:var(--rs-radius-sm);
+  padding:6px 8px;font:400 var(--rs-t-chip)/1 var(--rs-font);color:var(--rs-text)}
+.rs-pop-it:hover{background:var(--rs-surface-sunk)}
+.rs-pop-it .mono{font:400 var(--rs-t-meta)/1 var(--rs-font-mono);color:var(--rs-text-faint);margin-left:auto}
+
+
+/* §16 · KV — the label/value row used by every inspector, costs rail, stats.
+   Key = .rs-cap.sm, value = mono tabular, right-aligned. Fixes the jammed
+   "Generated3" rows. Numbers are mono EVERYWHERE — .rs-crumb b, .rs-mc .nm,
+   .rs-pk .pr b, .rs-bar .ttl adopt it; .rs-credits b goes mono in CSS and
+   the per-site rs-mono bolt-ons come off. */
+.rs-kv{display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  padding:5px 0;border-bottom:1px solid var(--rs-line-soft)}
+.rs-kv .k{font:500 var(--rs-t-tag)/1 var(--rs-font-mono);letter-spacing:.11em;
+  text-transform:uppercase;color:var(--rs-text-faint)}
+.rs-kv .v{font:400 var(--rs-t-meta)/1.3 var(--rs-font-mono);font-variant-numeric:tabular-nums;
+  color:var(--rs-text);text-align:right}
+
+
+/* §17 · DESTRUCTIVE CONFIRM — two tiers, blessed, nothing else.
+   Tier 1 .rs-conf (exists — Models delete, Imports remove): inline red card
+   anchored where the object lives. Question · consequence (exactly what is
+   and isn't removed, irreversibility) · Keep (ghost) + verb-object danger.
+   Tier 2 .rs-dialog + ConfirmDialog (built, unused — ENTERS SERVICE) for
+   destruction triggered from bars/menus with no anchoring panel.
+   window.confirm() dies (useStudioState:491). Triggers are quiet, never a
+   filled primary; the fill appears only inside the confirm step. */
+.rs-conf{background:var(--rs-err-bg);border:1px solid var(--rs-err-line);
+  border-radius:var(--rs-radius);padding:12px}
+.rs-conf .q{font:600 var(--rs-t-input)/1.3 var(--rs-font);color:var(--rs-err);margin:0 0 4px}
+.rs-conf .c{font:400 var(--rs-t-field-label)/1.5 var(--rs-font);color:var(--rs-text-dim);margin:0 0 10px}
+.rs-conf .rs-acts{justify-content:flex-start}
+
+
+/* §18 · DRAWER + FOOTER — one header behavior: the WHOLE header row toggles,
+   chevron pair is ▸ (closed) / ▾ (open), same 32px bar. .rs-insp-foot dies
+   into .rs-foot (identical padding, two names). .rs-drawerhead(dead) dies. */
+.rs-drawerbar{display:flex;align-items:center;gap:9px;height:32px;padding:0 16px;
+  border-bottom:1px solid var(--rs-line-soft);cursor:pointer;user-select:none}
+.rs-drawerbar .chev{font:400 var(--rs-t-cap)/1 var(--rs-font-mono);color:var(--rs-text-faint)}
+
+
+/* §19 · NOTE — the inline feedback banner (blessed from sheet): verbatim,
+   matter-of-fact, sentence case. .err only; green never explains. */
+.rs-note{border-radius:var(--rs-radius);padding:8px 10px;
+  font:400 var(--rs-t-chip)/1.45 var(--rs-font)}
+.rs-note.err{background:var(--rs-err-bg);color:var(--rs-err);border:1px solid var(--rs-err-line)}
+
+
+/* §20 · DIES WHOLESALE — remove with this drop, no replacements needed:
+   .rs-blb (lightbox merges into .rs-lightbox, see ADDENDUM-12 §7, incl. its
+   private download helper) · .rs-auth-go · .rs-ds-go · .rs-hc · .rs-hempty ·
+   .rs-lib-empty · .rs-ind · .rs-impbar · .rs-achip · .rs-mchip ·
+   .rs-drawerhead · .rs-insp-foot · .rs-livedot · .rs-vidcell family ·
+   .rs-lb-strip .vd · Thumb/DropzoneThumb + .rs-dropzone(dead pair) ·
+   .rs-thumb .x · the darkroom token set in globals.css (port VideoScrubber
+   + SigmaChart to --rs-*) · type literals from the Addendum-07 block on
+   re-map to --rs-t-* (additions: --rs-t-h1, --rs-t-display) · radius
+   literals 6px:315,:319 7px:815 2-3px scattered → 4/3. */
+
+
+/* auth: the note banner slot above the fields (A20) */
+.rs-auth-pane .rs-note{margin:0 0 14px}
+
+/* §10 · a tab bar is never a heading — the row that replaced the five fakes */
+.rs-captitle{display:flex;align-items:center;padding:14px 12px 11px;border-bottom:1px solid var(--rs-line)}
+
+/* §7 · THE lightbox — collapsed-rail mode (`i` toggles; Bulk defaults closed) */
+.rs-lightbox.norail{grid-template-columns:1fr}
+
+/* ── sigma chart (ported off globals.css legacy tokens, drop 12 §14).
+   Hueless per the 3a rule (colour = job state only): stage 1 = ink solid,
+   stage 2 = faint + dashed — distinction by weight and dash, not hue.
+   Flagged in NOTES-12 for the designer to veto. ── */
+.sigma-wrap{border:1px solid var(--rs-line);border-radius:var(--rs-radius);background:var(--rs-field);padding:8px 8px 6px}
+.sigma-chart{display:block;width:100%;height:84px}
+.sig-axis{stroke:var(--rs-line);stroke-width:1}
+.sig-line{fill:none;stroke:var(--rs-text);stroke-width:1.4}
+.sig-line.s2{stroke:var(--rs-text-faint);stroke-dasharray:4 3}
+.sig-dot{fill:var(--rs-text)}
+.sig-dot.s2{fill:var(--rs-text-faint)}
+.sig-split{stroke:var(--rs-text-faint);stroke-width:1;stroke-dasharray:3 3}
+.sigma-foot{display:flex;justify-content:space-between;font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint);padding-top:4px}
+.sig-splitlbl .s1{color:var(--rs-text);font-weight:500}
+.sig-splitlbl .s2{color:var(--rs-text-faint);font-weight:500}
 
 /* ═══ 1280×800 floor (foundations/viewport-1280.html) ═══
    rail 54→46 (items 30×26) · inspector 380→340 (param label 78→70) ·

@@ -22,6 +22,7 @@ import {
 } from "@/lib/templates";
 import { VIDEO_FPS, VIDEO_PRESETS } from "@/lib/video-presets";
 import { toast } from "@/components/ui/feedback";
+import { confirm as confirmDialog } from "@/components/ui/Dialog";
 import { captureFrame } from "@/components/VideoScrubber";
 import type { FaceswapCharacter, FswExtraLora } from "@/lib/faceswap";
 import { useJobsFeed } from "@/components/studio/useJobsFeed";
@@ -470,7 +471,12 @@ export function useStudioState() {
     if (!existing) {
       name = window.prompt("Save template as:", fields.trigger || "Template")?.trim();
       if (!name) return;
-    } else if (!confirm(`Overwrite "${existing.name}" with the current settings?`)) {
+    } else if (!(await confirmDialog({
+      title: `Overwrite “${existing.name}”?`,
+      body: "The template's saved settings are replaced with what's in the studio now. Past batches keep their snapshot.",
+      confirmLabel: "Overwrite template",
+      danger: false,
+    }))) {
       return;
     }
     setSavingTemplate(true);
@@ -488,7 +494,11 @@ export function useStudioState() {
 
   async function deleteTemplate(id: string) {
     const t = templates.find((x) => x.id === id);
-    if (!confirm(`Delete template "${t?.name ?? id}"? Past batches keep their snapshot.`)) return;
+    if (!(await confirmDialog({
+      title: `Delete template “${t?.name ?? id}”?`,
+      body: "This can't be undone. Past batches keep their settings snapshot; only the saved template goes.",
+      confirmLabel: "Delete template",
+    }))) return;
     await deleteTemplateApi(id);
     if (activeTemplateId === id) setActiveTemplateId("");
     await loadTemplates();

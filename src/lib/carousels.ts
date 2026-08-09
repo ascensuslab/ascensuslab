@@ -42,6 +42,7 @@ export const COPY = {
     "The reader stopped before it wrote the four instructions, so no slide was started and nothing was charged. This is usually temporary — try again, or start a new carousel from a different photo.",
   declined: "The image provider won't edit this one. Retrying usually clears it.",
   plainFailed: "The image model didn't return in time.",
+  noKey: "Carousels run on your own Atlas Cloud key — save it in the key panel on the Carousels page first.",
 };
 
 const WORDS = ["zero", "one", "two", "three", "four"];
@@ -53,13 +54,11 @@ export function partialTitle(done: number, failed: number): string {
   const slide = done === 1 ? "slide" : "slides";
   return `${cap(word(done))} ${slide} landed, ${word(failed)} didn't`;
 }
-/** the partial-finish body (§7, count-aware) */
+/** the partial-finish body (§7, count-aware; BYOK — the app charged nothing) */
 export function partialBody(done: number, failed: number): string {
-  const refunded = failed === 1 ? "The failure was refunded" : `Both failures were refunded`;
-  const refundedMany = failed > 2 ? `All ${word(failed)} failures were refunded` : refunded;
   const have = done === 1 ? "the one you have" : `the ${word(done)} you have`;
   const it = failed === 1 ? "it" : "them";
-  return `${refundedMany}. Retry ${it} in place, or export ${have} — a short carousel posts fine, it just has fewer slides.`;
+  return `Retry ${it} in place, or export ${have} — a short carousel posts fine, it just has fewer slides.`;
 }
 
 /** provider error → the tile's two-line failure copy */

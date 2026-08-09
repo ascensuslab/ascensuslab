@@ -13,8 +13,9 @@ import Button from "@/components/ui/Button";
 import { Chip } from "@/components/ui/chips";
 import { Hint } from "@/components/ui/fields";
 import SpendChip from "@/components/costs/SpendChip";
+import MediaLightbox from "@/components/ui/MediaLightbox";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { BILLING_MODE, estCarouselUsd, fmtUsd } from "@/lib/pricing";
+import { BILLING_MODE, estCarouselUsd, fmtUsdFlat } from "@/lib/pricing";
 import {
   COPY, doneSlides, exportName, failureCopy, failedSlides, fmtElapsed, partialBody,
   partialTitle, RATIOS, recipeLabel, type SlideRow,
@@ -27,6 +28,7 @@ export default function CarouselNext({ carouselId }: { carouselId: string }) {
   const [selId, setSelId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(search.get("export") === "1");
   const [dragId, setDragId] = useState<string | null>(null);
+  const [lbId, setLbId] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
   const now = useTick(Boolean(snap.runStartedAt));
 
@@ -203,7 +205,7 @@ export default function CarouselNext({ carouselId }: { carouselId: string }) {
                 showLineBefore={dragId != null && dropAt === i}
                 onSelect={() => { setSelId(s.id); setExporting(false); }}
                 onRetry={() => void engine.retry(s.id)}
-                onOpen={() => s.image_url && window.open(s.image_url, "_blank", "noopener")}
+                onOpen={() => s.image_url && setLbId(s.id)}
                 onDragStart={() => setDragId(s.id)}
                 onDragOverAt={(before) => setDropAt(before ? i : i + 1)}
                 onDrop={commitDrop}
@@ -227,7 +229,7 @@ export default function CarouselNext({ carouselId }: { carouselId: string }) {
           ) : sel ? (
             <SlidePane key={sel.id} s={sel} name={c.name} ratio={c.ratio}
               pos={orderedIds.indexOf(sel.id) + 1}
-              onOpen={() => sel.image_url && window.open(sel.image_url, "_blank", "noopener")}
+              onOpen={() => sel.image_url && setLbId(sel.id)}
               onReroll={() => { setSelId(null); void engine.retry(sel.id); }} />
           ) : (
             <CarouselPane key={`${c.id}:${c.name}`} name={c.name} ratio={c.ratio}
@@ -241,9 +243,9 @@ export default function CarouselNext({ carouselId }: { carouselId: string }) {
             <span className="n">{snap.analyzing ? "Charged · nothing yet" : `${done.length || slides.length} slides · ${c.ratio}`}</span>
             <span className="sp" />
             <span className="v">
-              {BILLING_MODE === "credits" ? `${spent} cr` : fmtUsd(estCarouselUsd(done.length + generating.length))}
+              {BILLING_MODE === "credits" ? `${spent} cr` : fmtUsdFlat(estCarouselUsd(done.length + generating.length))}
             </span>
-            {!snap.analyzing && <span className="d">{active ? "in flight" : "spent"}</span>}
+            {!snap.analyzing && <span className="d">{active ? "in flight" : "on your Atlas key"}</span>}
           </div>
           {exporting ? null : done.length > 0 && !active ? (
             <Button block onClick={() => setExporting(true)} hint="E">
@@ -252,6 +254,17 @@ export default function CarouselNext({ carouselId }: { carouselId: string }) {
           ) : null}
         </div>
       </aside>
+      <MediaLightbox
+        items={done.map((d, i) => ({ id: d.id, url: d.image_url }))}
+        openId={lbId}
+        onOpen={setLbId}
+        topLeft={(it) => {
+          const i = done.findIndex((d) => d.id === it.id);
+          return `slide ${i + 1}`;
+        }}
+        topContext={c.name}
+        keysLine="← → prev/next · esc close · i inspector · D download"
+      />
     </>
   );
 }
@@ -301,7 +314,7 @@ function SlotView({ s, pos, selected, elapsed, orderable, dragging, showLineBefo
             <span className="rs-fx">
               <em>{fail.em}</em>
               <span>{fail.text}</span>
-              <button type="button" className="rs-btn" onClick={onRetry}>Retry</button>
+              <button type="button" className="rs-btn ghost sm" onClick={(e) => { e.stopPropagation(); onRetry(); }}>Retry</button>
             </span>
           )}
           {s.status === "done" && (
@@ -317,7 +330,7 @@ function SlotView({ s, pos, selected, elapsed, orderable, dragging, showLineBefo
           <b>{recipeLabel(s.recipe)}</b>
           <span className="sp" />
           {s.status === "generating" && elapsed && <span className="s run rs-mono">{elapsed}</span>}
-          {s.status === "failed" && <span className="s bad rs-mono">refunded</span>}
+          {s.status === "failed" && <span className="s bad rs-mono">not charged</span>}
         </div>
       </div>
     </>
@@ -411,7 +424,7 @@ function CarouselPane({ name, ratio, doneN, spent, sourceUrl, onRename }: {
       <div className="rs-stats3" style={{ marginTop: 11 }}>
         <div><div className="k">Slides</div><div className="v rs-mono">{doneN}</div></div>
         <div><div className="k">Shape</div><div className="v rs-mono">{ratio}</div></div>
-        <div><div className="k">Cost</div><div className="v rs-mono">{BILLING_MODE === "credits" ? `${spent} cr` : fmtUsd(estCarouselUsd(doneN))}</div></div>
+        <div><div className="k">Cost</div><div className="v rs-mono">{BILLING_MODE === "credits" ? `${spent} cr` : fmtUsdFlat(estCarouselUsd(doneN))}</div></div>
       </div>
       <Hint>Click a finished slide to see the instruction the reader wrote for it.</Hint>
     </>

@@ -39,8 +39,9 @@ export default function BatchMonitor({ batchId }: { batchId: string }) {
   if (e.notFound) {
     return (
       <main className="rs-main">
-        <div style={{ padding: 24, color: "var(--rs-text-dim)", fontSize: "var(--rs-t-chip)" }}>
-          Batch not found (or it isn&apos;t yours). <Link href="/bulk">Back to Bulk</Link>
+        <div className="rs-empty page">
+          <div className="t">No batch with that id — it may have been cleared.</div>
+          <div className="d"><Link href="/bulk">Back to Bulk</Link></div>
         </div>
       </main>
     );

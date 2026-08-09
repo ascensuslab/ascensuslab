@@ -1,12 +1,14 @@
 "use client";
 
-// Primary/ghost/danger button — design 3a sheet.css .rs-btn family.
-// The primary is NEVER coloured (design rule #3): solid ink light, near-white dark.
+// THE button (drop 12, ADDENDUM-12 §1): one component, four variants, two
+// sizes. Variant sets fill + weight; size sets type — never both, so a footer
+// pair can never be asymmetric. The primary is NEVER coloured; danger exists
+// only inside a confirm step; labels are sentence case.
 
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "solid" | "ghost" | "danger";
+  variant?: "solid" | "ghost" | "danger" | "quiet";
   size?: "md" | "sm";
   block?: boolean;
   /** mono keyboard hint rendered at 60% opacity, e.g. "⌘⏎" */
@@ -25,10 +27,9 @@ export default function Button({
 }: Props) {
   const cls = [
     "rs-btn",
-    variant === "ghost" && "rs-btn-ghost",
-    variant === "danger" && "rs-btn-danger",
-    size === "sm" && "rs-btn-sm",
-    block && "rs-btn-block",
+    variant !== "solid" && variant,
+    size === "sm" && "sm",
+    block && "block",
     className,
   ]
     .filter(Boolean)
@@ -39,4 +40,10 @@ export default function Button({
       {hint && <span className="hint">{hint}</span>}
     </button>
   );
+}
+
+/** The reason line under a blocked primary (§1a): required whenever the user
+ *  can do something about the block — "pick a template first (top bar)". */
+export function BlockWhy({ children }: { children: ReactNode }) {
+  return <div className="rs-blockwhy">{children}</div>;
 }

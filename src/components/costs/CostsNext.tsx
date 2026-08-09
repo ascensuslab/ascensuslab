@@ -11,9 +11,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import RailShell from "@/components/rail/RailShell";
 import SpendChip from "@/components/costs/SpendChip";
-import Tabs from "@/components/ui/Tabs";
 import { Group } from "@/components/studio/Inspector";
-import { Hint } from "@/components/ui/fields";
+import { Hint, Seg } from "@/components/ui/fields";
 import { ToastHost } from "@/components/ui/feedback";
 import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
@@ -188,7 +187,10 @@ function PrivateApiRow({ pool }: { pool: string | null }) {
 }
 
 function UsdCosts() {
-  const spend = useSpend(WINDOW_DAYS);
+  // A19: the top-bar chip says "this week" but this page said "30 days" —
+  // same number, two windows, no bridge. The seg is the bridge.
+  const [windowDays, setWindowDays] = useState<7 | 30>(7);
+  const spend = useSpend(windowDays);
   const ledger = useSpendLedger();
   const pool = useComputePool();
 
@@ -204,8 +206,15 @@ function UsdCosts() {
           <div className="wrap">
             <div className="rs-cst-bal">
               <span>
-                <span className="u">Spend · last {WINDOW_DAYS} days</span>
+                <span className="u">Spend · {windowDays === 7 ? "this week" : `last ${windowDays} days`}</span>
                 <span className="big">{spend.loaded ? fmtUsd(spend.totalUsd) : "$—"}</span>
+                <span style={{ display: "block", marginTop: 8 }}>
+                  <Seg
+                    options={[{ value: "7", label: "This week" }, { value: "30", label: "30 days" }]}
+                    value={String(windowDays)}
+                    onChange={(v) => setWindowDays(Number(v) as 7 | 30)}
+                  />
+                </span>
               </span>
               <span className="rs-cst-strip">
                 <div>
@@ -223,7 +232,7 @@ function UsdCosts() {
               </span>
             </div>
 
-            <h3>What things cost</h3>
+            <h3 className="rs-cap" style={{ margin: "24px 0 12px" }}>What things cost</h3>
             <div className="rs-rates">
               <div>
                 <span className="n">$0.00044</span>
@@ -249,7 +258,7 @@ function UsdCosts() {
               </div>
             </div>
 
-            <h3>Spend ledger</h3>
+            <h3 className="rs-cap" style={{ margin: "24px 0 12px" }}>Spend ledger</h3>
             {ledger === null ? (
               <Hint>Loading…</Hint>
             ) : ledger.length === 0 ? (
@@ -277,7 +286,7 @@ function UsdCosts() {
                         <td className="r">{e.n ?? "—"}</td>
                         <td className="r">{fmtUsd(e.usd)}</td>
                         <td className="r">
-                          <Link href={e.href}>{e.linkLabel}</Link>
+                          <Link className="rs-btn quiet sm" href={e.href}>{e.linkLabel}</Link>
                         </td>
                       </tr>
                     )),
@@ -289,11 +298,7 @@ function UsdCosts() {
         </div>
       </main>
       <aside className="rs-inspector">
-        <Tabs
-          tabs={[{ id: "account", label: "Account" }] as const}
-          active="account"
-          onSelect={() => {}}
-        />
+        <div className="rs-captitle"><span className="rs-cap">Account</span></div>
         <div className="rs-insp-body">
           <Group title="Mode">
             <Hint>
@@ -432,7 +437,7 @@ function CreditsCosts() {
               </span>
             </div>
 
-            <h3>Buy credits</h3>
+            <h3 className="rs-cap" style={{ margin: "24px 0 12px" }}>Buy credits</h3>
             <div className="rs-packs">
               {packs.map((p) => (
                 <div key={p.id} className={`rs-pk ${p.id === best ? "best" : ""}`}>
@@ -449,7 +454,7 @@ function CreditsCosts() {
                   </span>
                   <button
                     type="button"
-                    className="rs-btn"
+                    className="rs-btn sm"
                     disabled={busy !== null}
                     onClick={() => buy(p.id)}
                   >
@@ -460,7 +465,7 @@ function CreditsCosts() {
             </div>
             {error && <Hint bad>{error}</Hint>}
 
-            <h3>What things cost</h3>
+            <h3 className="rs-cap" style={{ margin: "24px 0 12px" }}>What things cost</h3>
             <div className="rs-rates">
               <div>
                 <span className="n">{unit} cr</span>
@@ -478,7 +483,7 @@ function CreditsCosts() {
 
             {txns.length > 0 && (
               <>
-                <h3>Purchases</h3>
+                <h3 className="rs-cap" style={{ margin: "24px 0 12px" }}>Purchases</h3>
                 <table className="rs-led">
                   <thead>
                     <tr>
@@ -507,11 +512,7 @@ function CreditsCosts() {
         </div>
       </main>
       <aside className="rs-inspector">
-        <Tabs
-          tabs={[{ id: "account", label: "Account" }] as const}
-          active="account"
-          onSelect={() => {}}
-        />
+        <div className="rs-captitle"><span className="rs-cap">Account</span></div>
         <div className="rs-insp-body">
           <Group title="Plan">
             {pool && (
