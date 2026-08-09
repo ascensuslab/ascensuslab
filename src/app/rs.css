@@ -49,6 +49,8 @@
 --rs-select:#0f0f11;         /* selection outline + selected-row marker */
 --rs-media-empty:#ececee;    /* tile box before an image lands */
 --rs-track:#e2e2e6;          /* progress bar track */
+--rs-scan:rgba(255,255,255,.62); /* carousel read sweep (drop 11) */
+--rs-on-scrim:#f4f4f6;       /* text on a dark media scrim — theme-invariant */
 --rs-focus:#eaeaec;          /* 3px focus ring */
 --rs-scrim:rgba(8,8,10,.8);  /* hover overlay gradient start */
 --rs-chip-glass:rgba(255,255,255,.18);
@@ -81,6 +83,8 @@
 --rs-select:#f2f2f5;
 --rs-media-empty:#1a1a1e;
 --rs-track:#2a2a30;
+--rs-scan:rgba(255,255,255,.13);
+--rs-on-scrim:#f4f4f6;
 --rs-focus:#2e2e36;
 --rs-scrim:rgba(0,0,0,.86);
 --rs-chip-glass:rgba(255,255,255,.14);
@@ -115,6 +119,8 @@
 --rs-select:#0f0f11;
 --rs-media-empty:#ececee;
 --rs-track:#e2e2e6;
+--rs-scan:rgba(255,255,255,.62);
+--rs-on-scrim:#f4f4f6;
 --rs-focus:#eaeaec;
 --rs-scrim:rgba(8,8,10,.8);
 --rs-chip-glass:rgba(255,255,255,.18);
@@ -1063,6 +1069,201 @@
 .rs-callout{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--rs-text-faint);padding:2px 0 8px;text-wrap:pretty}
 .rs-callout b{font-weight:400;color:var(--rs-text-dim)}
 .rs-callout svg{flex:none;color:var(--rs-text-dim)}
+
+/* ═══ Carousels /carousels (design drop 11 · ADDENDUM-11-carousel2, replaces the
+   scrapped drop-10 carousel wholesale). One photo → four predefined slides.
+   The runbar is the only whole-set element; captions live UNDER the tile
+   (.rs-ord on the tile = position, .rs-rcap b = the slide, travels on drag). ═══ */
+.rs-cstat{font-size:10px;color:var(--rs-text-faint);white-space:nowrap;margin-right:10px}
+.rs-ctip{font-size:10px;color:var(--rs-text-faint);white-space:nowrap}
+.rs-cbody{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 16px 14px;overflow-y:auto}
+/* source bar — no "Change source": a different photo is a different carousel */
+.rs-srcbar{flex:none;display:flex;align-items:center;gap:11px;margin:0 16px 11px;padding:9px 11px;border:1px solid var(--rs-line);border-radius:var(--rs-radius);background:var(--rs-surface-sunk)}
+.rs-srcbar .th{flex:none;width:38px;height:48px;border-radius:2px;overflow:hidden;background:var(--rs-media-empty)}
+.rs-srcbar .th img{width:100%;height:100%;object-fit:cover;display:block}
+.rs-srcbar .m{min-width:0;display:block}
+.rs-srcbar .k{display:block;font-size:9px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint)}
+.rs-srcbar .nm{display:block;margin-top:2px;font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-srcbar .promise{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding-left:11px;margin-left:2px;border-left:1px solid var(--rs-line);font-size:11px;line-height:1.45;color:var(--rs-text-dim);text-wrap:pretty}
+.rs-srcbar .promise b{font-weight:500;color:var(--rs-text)}
+/* the run band — one component, four states; absent on a clean 4-of-4 */
+.rs-runbar{flex:none;position:relative;overflow:hidden;display:flex;align-items:center;gap:13px;padding:12px 13px;margin-bottom:14px;border:1px solid var(--rs-line);border-radius:var(--rs-radius);background:var(--rs-surface-sunk)}
+.rs-runbar .th{flex:none;position:relative;width:50px;height:63px;border-radius:3px;overflow:hidden;background:var(--rs-media-empty)}
+.rs-runbar .th img{width:100%;height:100%;object-fit:cover;display:block}
+.rs-runbar .m{min-width:0;flex:1}
+.rs-runbar h3{margin:0;font-size:13.5px;font-weight:500;letter-spacing:-.005em}
+.rs-runbar p{margin:4px 0 0;font-size:11.5px;line-height:1.55;color:var(--rs-text-dim);max-width:62ch;text-wrap:pretty}
+.rs-runbar .r{flex:none;display:flex;align-items:center;gap:10px}
+.rs-runbar .el{font-family:var(--rs-font-mono);font-size:10.5px;color:var(--rs-text-faint);white-space:nowrap}
+.rs-runbar .tally{display:flex;align-items:center;gap:9px;font-family:var(--rs-font-mono);font-size:10.5px;color:var(--rs-text-dim);white-space:nowrap}
+.rs-runbar .tally i{display:inline-block;width:5px;height:5px;border-radius:99px;background:var(--rs-text-faint);margin-right:5px;vertical-align:1px}
+.rs-runbar .tally .on i{background:var(--rs-ok);animation:rs-blink 1.6s ease-in-out infinite}
+.rs-runbar .tally .dn i{background:var(--rs-text)}
+.rs-runbar.read .th::after{content:'';position:absolute;left:0;right:0;height:38%;background:linear-gradient(180deg,transparent,var(--rs-scan),transparent);animation:rs-scan 2.6s ease-in-out infinite}
+.rs-runbar .wire{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--rs-line-soft);overflow:hidden}
+.rs-runbar .wire i{position:absolute;top:0;bottom:0;width:32%;border-radius:2px;background:var(--rs-select);animation:rs-sweep 2.1s ease-in-out infinite}
+.rs-runbar.bad{background:var(--rs-err-bg);border-color:var(--rs-err-line)}
+.rs-runbar.bad h3{color:var(--rs-err)}
+.rs-runbar.bad .th{opacity:.6}
+.rs-runbar.ok{background:var(--rs-surface);border-style:dashed}
+@keyframes rs-scan{0%{top:-38%}100%{top:100%}}
+@keyframes rs-sweep{0%{left:-32%}100%{left:100%}}
+/* the set: always four, one ratio variable, four across in every ratio */
+.rs-slides{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;align-content:center}
+.rs-slides.r45{--sr:4/5}
+.rs-slides.r34{--sr:3/4}
+.rs-slides.r916{--sr:9/16}
+.rs-slides.mini{flex:none;gap:5px;align-content:start}
+.rs-slot{min-width:0;display:flex;flex-direction:column}
+.rs-sl{position:relative;aspect-ratio:var(--sr,4/5);border-radius:var(--rs-radius-sm);overflow:hidden;background:var(--rs-media-empty);cursor:pointer}
+.rs-sl>img{width:100%;height:100%;object-fit:cover;display:block}
+.rs-sl.on{box-shadow:0 0 0 2px var(--rs-select)}
+.rs-sl.mini{cursor:default}
+/* caption under the tile — legible in every state */
+.rs-rcap{display:flex;align-items:baseline;gap:8px;padding:7px 2px 0}
+.rs-rcap b{min-width:0;font-weight:500;font-size:11.5px;color:var(--rs-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-rcap .sp{flex:1}
+.rs-rcap .s{flex:none;font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-faint);white-space:nowrap}
+.rs-rcap .s.run{color:var(--rs-ok)}
+.rs-rcap .s.bad{color:var(--rs-err)}
+.rs-slot.wait .rs-rcap b{color:var(--rs-text-faint)}
+/* ordinal = post order, the primary fact about a position */
+.rs-ord{position:absolute;left:5px;top:5px;z-index:3;min-width:17px;height:17px;padding:0 4px;border-radius:99px;display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:10px;color:#fff;background:rgba(8,8,10,.62);backdrop-filter:blur(4px)}
+.rs-sl.wait .rs-ord,.rs-sl.generating .rs-ord,.rs-sl.failed .rs-ord{background:var(--rs-surface);color:var(--rs-text-dim);box-shadow:inset 0 0 0 1px var(--rs-line);backdrop-filter:none}
+.rs-ord.mini{position:static;min-width:16px;height:16px;font-size:9px;background:var(--rs-surface-sunk);color:var(--rs-text-dim);box-shadow:none;backdrop-filter:none}
+.rs-sl.mini .rs-ord{position:absolute;min-width:14px;height:14px;font-size:9px}
+/* waiting — held by the run band above, no per-slide activity of its own */
+.rs-sl.wait{background:var(--rs-surface-sunk);box-shadow:inset 0 0 0 1px var(--rs-line);cursor:default}
+/* generating — a slow sheen, staggered per slot; a pulse beside a finished
+   photo reads broken, and this pairing is the page's normal look for minutes */
+.rs-sl.generating{cursor:default}
+.rs-sl.generating .sk{position:absolute;inset:0;background:linear-gradient(100deg,var(--rs-media-empty) 30%,var(--rs-surface-sunk) 50%,var(--rs-media-empty) 70%);background-size:300% 100%;animation:rs-shim 2.6s ease-in-out infinite}
+.rs-slot:nth-child(2) .rs-sl.generating .sk{animation-delay:-.7s}
+.rs-slot:nth-child(3) .rs-sl.generating .sk{animation-delay:-1.3s}
+.rs-slot:nth-child(4) .rs-sl.generating .sk{animation-delay:-1.9s}
+@keyframes rs-shim{0%{background-position:130% 0}100%{background-position:-30% 0}}
+/* per-slide state pill; .flag = the quiet badge on a VISIBLE slide, never a gate */
+.rs-st{position:absolute;left:5px;bottom:5px;z-index:3;display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:2px 7px;font-family:var(--rs-font-mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;background:rgba(8,8,10,.62);backdrop-filter:blur(4px);color:var(--rs-on-scrim)}
+.rs-st i{width:5px;height:5px;border-radius:99px;background:currentColor}
+.rs-st.run{background:var(--rs-surface);color:var(--rs-text-dim);box-shadow:inset 0 0 0 1px var(--rs-line);backdrop-filter:none}
+.rs-st.run i{background:var(--rs-ok);animation:rs-blink 1.6s ease-in-out infinite}
+.rs-st.flag{background:var(--rs-surface);color:var(--rs-text);box-shadow:inset 0 0 0 1px var(--rs-line);backdrop-filter:none}
+/* failed slot — in-slot retry reusing that slide's stored instruction */
+.rs-sl.failed{background:var(--rs-err-bg);box-shadow:inset 0 0 0 1px var(--rs-err-line);cursor:default}
+.rs-fx{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;padding:0 12px}
+.rs-fx em{font-style:normal;font-family:var(--rs-font-mono);font-size:9px;letter-spacing:.07em;text-transform:uppercase;color:var(--rs-err)}
+.rs-fx span{font-size:10.5px;line-height:1.5;color:var(--rs-text-dim);text-wrap:pretty}
+.rs-fx .rs-btn{padding:4px 10px;font-size:11.5px}
+/* drag: export follows order, so order is a first-class verb */
+.rs-slides.drg{display:flex;gap:13px;flex:none;align-items:stretch;margin:auto 0}
+.rs-slides.drg .rs-slot{flex:1 1 0;min-width:0}
+.rs-slides.drg .rs-dropline{flex:0 0 2px}
+.rs-sl.drag{opacity:.55;box-shadow:0 0 0 2px var(--rs-select)}
+.rs-dropline{align-self:stretch;width:2px;border-radius:2px;background:var(--rs-select);margin:0 -7px;justify-self:center}
+.rs-slacts{position:absolute;right:5px;top:5px;z-index:3;display:flex;gap:3px;opacity:0}
+.rs-sl:hover .rs-slacts{opacity:1}
+.rs-slacts button{width:20px;height:20px;border-radius:99px;border:none;display:grid;place-items:center;background:rgba(8,8,10,.62);backdrop-filter:blur(4px);color:#fff;cursor:pointer;padding:0;font-size:10px}
+.rs-slacts button:hover{background:rgba(8,8,10,.82)}
+.rs-grab{position:absolute;right:5px;bottom:5px;z-index:3;width:18px;height:18px;border-radius:3px;display:grid;place-items:center;background:rgba(8,8,10,.62);backdrop-filter:blur(4px);color:#fff;opacity:0;cursor:grab;font-size:9px}
+.rs-sl:hover .rs-grab{opacity:1}
+/* inspector: run rows · the stored instruction (a fact, never an input) */
+.rs-csrows{display:flex;flex-direction:column;gap:0;border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden;margin-top:9px}
+.rs-csrow{display:flex;align-items:center;gap:8px;padding:6px 9px;border-bottom:1px solid var(--rs-line-soft)}
+.rs-csrow:last-child{border-bottom:none}
+.rs-csrow .nm{flex:1;min-width:0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-csrow .jst{display:inline-flex;align-items:center;gap:5px;font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint);white-space:nowrap}
+.rs-csrow .jst i{width:5px;height:5px;border-radius:99px;background:currentColor;flex:none}
+.rs-csrow .jst.run{color:var(--rs-ok)}
+.rs-csrow .jst.run i{animation:rs-blink 1.6s ease-in-out infinite}
+.rs-csrow .jst.bad{color:var(--rs-err)}
+.rs-instr{border:1px solid var(--rs-line);border-radius:var(--rs-radius);background:var(--rs-field);padding:9px 10px;font-size:11px;line-height:1.6;color:var(--rs-text-dim);text-wrap:pretty;margin-top:9px}
+.rs-instrbar{display:flex;align-items:center;gap:7px;margin-top:6px;font-family:var(--rs-font-mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--rs-text-faint)}
+.rs-instrbar .sp{flex:1}
+.rs-cprev{border-radius:var(--rs-radius-sm);overflow:hidden;background:var(--rs-media-empty);margin-top:9px}
+.rs-cprev img{width:100%;height:100%;object-fit:cover;display:block}
+/* saved list */
+.rs-clh{display:flex;align-items:center;gap:12px;padding:0 8px 6px;font-size:9px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint);border-bottom:1px solid var(--rs-line)}
+.rs-clh .m{flex:1}
+.rs-clh .cost{width:64px;text-align:right}
+.rs-clh .when{width:76px;text-align:right}
+.rs-clh .cvs{width:150px}
+.rs-clist{display:flex;flex-direction:column}
+.rs-crow{display:flex;align-items:center;gap:12px;padding:10px 8px;border-bottom:1px solid var(--rs-line-soft);cursor:pointer;border-radius:var(--rs-radius)}
+.rs-crow:hover{background:var(--rs-surface-sunk)}
+.rs-crow.on{background:var(--rs-surface-sunk)}
+.rs-crow .cvs{flex:none;display:flex;gap:2px;width:150px}
+.rs-crow .cvs span{width:34px;height:42px;border-radius:2px;overflow:hidden;background:var(--rs-media-empty);display:block}
+.rs-crow .cvs img{width:100%;height:100%;object-fit:cover;display:block}
+/* a 3-of-4 set is a normal outcome: the fourth reads as absent, not an error */
+.rs-crow .cvs .gap{background:none;box-shadow:inset 0 0 0 1px var(--rs-line)}
+.rs-crow .m{flex:1;min-width:0}
+.rs-crow .nm{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-crow .sub{display:flex;align-items:center;gap:7px;margin-top:4px;font-size:9.5px;color:var(--rs-text-faint)}
+.rs-crow .sub .rt{border:1px solid var(--rs-line);border-radius:2px;padding:1px 4px}
+.rs-crow .cost{font-size:10.5px;color:var(--rs-text-dim);text-align:right;white-space:nowrap;width:64px}
+.rs-crow .when{font-size:9.5px;color:var(--rs-text-faint);text-align:right;white-space:nowrap;width:76px}
+/* ratio cards, creation only — three */
+.rs-rats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.rs-rat{border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:9px 6px 7px;text-align:center;cursor:pointer;background:none;font-family:inherit;color:var(--rs-text)}
+.rs-rat:hover{border-color:var(--rs-text-faint)}
+.rs-rat.on{border-color:var(--rs-select);box-shadow:0 0 0 1px var(--rs-select)}
+.rs-rat .bx{width:26px;height:28px;margin:0 auto 6px;display:grid;place-items:center}
+.rs-rat .bx i{display:block;background:var(--rs-text-faint);border-radius:1px}
+.rs-rat.on .bx i{background:var(--rs-text)}
+.rs-rat .lb{display:block;font-family:var(--rs-font-mono);font-size:10.5px}
+.rs-rat .sb{display:block;margin-top:2px;font-size:8.5px;color:var(--rs-text-faint)}
+.rs-rat .tag{display:block;margin-top:3px;font-size:8.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--rs-text-faint)}
+.rs-rat.on .tag{color:var(--rs-text-dim)}
+/* the four-slide recipe, shown once at creation so the spend is legible */
+.rs-recipe{border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden;margin-top:6px}
+.rs-recipe>div{display:flex;align-items:baseline;gap:9px;padding:6px 9px;border-bottom:1px solid var(--rs-line-soft)}
+.rs-recipe>div:last-child{border-bottom:none}
+.rs-recipe .o{flex:none;font-size:9.5px;color:var(--rs-text-faint);width:12px}
+.rs-recipe .n{flex:none;font-size:11px;color:var(--rs-text);width:88px}
+.rs-recipe .d{flex:1;min-width:0;font-size:10px;line-height:1.4;color:var(--rs-text-faint);text-wrap:pretty}
+/* export sheet */
+.rs-fnames{border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden;margin-top:6px}
+.rs-fnames>div{display:flex;align-items:center;gap:8px;padding:5px 9px;border-bottom:1px solid var(--rs-line-soft);font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-dim);white-space:nowrap}
+.rs-fnames>div:last-child{border-bottom:none}
+.rs-fnames .o{color:var(--rs-text-faint);width:16px}
+.rs-fnames .f{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rs-text)}
+.rs-fnames .z{color:var(--rs-text-faint);flex:none}
+.rs-fnames .src{background:var(--rs-surface-sunk)}
+/* cost footer */
+.rs-costline{display:flex;align-items:baseline;gap:8px;margin-bottom:9px}
+.rs-costline .n{font-family:var(--rs-font-mono);font-size:11px;color:var(--rs-text-dim);white-space:nowrap}
+.rs-costline .sp{flex:1}
+.rs-costline .v{font-family:var(--rs-font-mono);font-size:12.5px;color:var(--rs-text)}
+.rs-costline .d{white-space:nowrap;font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-faint)}
+/* inspector bits shared with the create flow */
+.rs-stats3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:9px}
+.rs-stats3>div{border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:7px 8px}
+.rs-stats3 .k{font-size:8.5px;font-weight:600;letter-spacing:.11em;text-transform:uppercase;color:var(--rs-text-faint)}
+.rs-stats3 .v{margin-top:3px;font-size:12px}
+.rs-srcrow{display:flex;align-items:center;gap:8px;margin-top:6px}
+.rs-srcrow .nm{flex:1;min-width:0;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-linkbtn{background:none;border:none;padding:0;font:inherit;color:var(--rs-text);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+/* the wide source drawer (source picking only — the pose library is gone) */
+.rs-mpan{position:absolute;z-index:30;width:660px;max-width:calc(100% - 32px);background:var(--rs-surface);border:1px solid var(--rs-line);border-radius:var(--rs-radius);box-shadow:0 14px 40px rgba(8,8,10,.17);display:flex;flex-direction:column;max-height:calc(100% - 24px)}
+.rs-mpan .ph{display:flex;align-items:center;gap:9px;padding:9px 11px 7px}
+.rs-mpan .ph h5{margin:0;font-size:9.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint)}
+.rs-mpan .ph .ln{flex:1;height:1px;background:var(--rs-line-soft)}
+.rs-mpan .ph .k{font-family:var(--rs-font-mono);font-size:9px;color:var(--rs-text-faint)}
+.rs-mpan .bar{display:flex;align-items:center;gap:6px;padding:0 11px 8px}
+.rs-mpan .bar input{flex:none;width:190px;font-size:12px;padding:5px 8px}
+.rs-mpan .bar .gsp{flex:1}
+.rs-mpanbody{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 11px 4px}
+.rs-pgrid2{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-bottom:11px}
+.rs-pz2{position:relative;aspect-ratio:3/4;border-radius:var(--rs-radius-sm);overflow:hidden;background:var(--rs-media-empty);cursor:pointer;border:none;padding:0}
+.rs-pz2 img{width:100%;height:100%;object-fit:cover;display:block}
+.rs-pz2 .nm{position:absolute;left:0;right:0;bottom:0;padding:9px 4px 3px;font-size:8.5px;line-height:1.2;color:#fff;background:linear-gradient(transparent,rgba(8,8,10,.72));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.rs-pz2:hover{box-shadow:0 0 0 2px var(--rs-select)}
+.rs-mpup{display:flex;flex-direction:column;align-items:center;gap:8px;padding:28px 0 20px}
+.rs-mpup p{margin:0;font-size:10.5px;color:var(--rs-text-faint)}
+.rs-mpempty{padding:24px 0;text-align:center;font-family:var(--rs-font-mono);font-size:10.5px;color:var(--rs-text-faint)}
+.rs-mpanfoot{flex:none;display:flex;align-items:center;gap:10px;padding:8px 11px;border-top:1px solid var(--rs-line)}
+.rs-mpanfoot .s{font-size:10.5px;color:var(--rs-text-faint);text-wrap:pretty}
+.rs-mpanfoot .sp{flex:1}
 
 /* ═══ 1280×800 floor (foundations/viewport-1280.html) ═══
    rail 54→46 (items 30×26) · inspector 380→340 (param label 78→70) ·

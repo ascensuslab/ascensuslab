@@ -36,6 +36,14 @@ export function estVideoUsd(): number {
   return gpuUsd(DEFAULT_VIDEO_GPU_SEC);
 }
 
+// Carousel slides run on Atlas Cloud (Nano Banana 2k edits + one Luna vision
+// read per set), not RunPod — no gpuSeconds exist. Flat per-slide estimate
+// until Daniel confirms the real billed price from the Atlas console.
+export const CAROUSEL_SLIDE_USD = 0.03;
+export function estCarouselUsd(slides: number): number {
+  return slides * CAROUSEL_SLIDE_USD;
+}
+
 /** sub-cent aware: $0.0041 · $0.084 · $1.12 · $24.60 */
 export function fmtUsd(n: number): string {
   if (!Number.isFinite(n)) return "$—";

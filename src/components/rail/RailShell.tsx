@@ -25,6 +25,7 @@ export type RailDest =
   | "batch"
   | "imports"
   | "models"
+  | "carousel"
   | "describe"
   | "history"
   | "costs";
@@ -35,6 +36,7 @@ const ITEMS: { dest: RailDest; label: string; title: string; href: string | null
   { dest: "studio", label: "ST", title: "Studio", href: "/" },
   { dest: "imports", label: "LB", title: "Library — imported social media", href: "/imports" },
   { dest: "models", label: "MD", title: "Models — a character's bundled media", href: "/models" },
+  { dest: "carousel", label: "CR", title: "Carousels — one photo becomes a four-slide set", href: "/carousels" },
   { dest: "bulk", label: "BK", title: "Bulk", href: "/bulk" },
   { dest: "batch", label: "BT", title: "Batch monitor — open a batch from Bulk", href: null },
   { dest: "describe", label: "DS", title: "Describe", href: "/describe" },

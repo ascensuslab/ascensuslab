@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
 import {
+  CAROUSEL_SLIDE_USD,
   DEFAULT_IMAGE_GPU_SEC,
   DEFAULT_VIDEO_GPU_SEC,
   EST_DESCRIBE_USD,
@@ -22,6 +23,8 @@ export type SpendSummary = {
   imageCount: number;
   videoCount: number;
   describeCount: number;
+  /** finished carousel slides (Atlas, flat-priced — not RunPod rows) */
+  carouselCount: number;
   /** avg captured gpu seconds per completed image (null until any captured) */
   avgImageGpuSec: number | null;
   loaded: boolean;
@@ -32,6 +35,7 @@ const EMPTY: SpendSummary = {
   imageCount: 0,
   videoCount: 0,
   describeCount: 0,
+  carouselCount: 0,
   avgImageGpuSec: null,
   loaded: false,
 };
@@ -65,7 +69,11 @@ export function rowUsd(r: SpendRow): number {
   return gpuUsd(isVideoRow(r) ? DEFAULT_VIDEO_GPU_SEC : DEFAULT_IMAGE_GPU_SEC);
 }
 
-export function summarizeSpend(rows: Row[], describeCount: number): SpendSummary {
+export function summarizeSpend(
+  rows: Row[],
+  describeCount: number,
+  carouselCount = 0,
+): SpendSummary {
   let totalUsd = 0;
   let imageCount = 0;
   let videoCount = 0;
@@ -87,11 +95,13 @@ export function summarizeSpend(rows: Row[], describeCount: number): SpendSummary
     }
   }
   totalUsd += describeCount * EST_DESCRIBE_USD;
+  totalUsd += carouselCount * CAROUSEL_SLIDE_USD;
   return {
     totalUsd,
     imageCount,
     videoCount,
     describeCount,
+    carouselCount,
     avgImageGpuSec: capturedN > 0 ? capturedSec / capturedN : null,
     loaded: true,
   };
@@ -106,7 +116,7 @@ export function useSpend(days = 7): SpendSummary & { refresh: () => void } {
       const since = new Date(Date.now() - days * 86_400_000).toISOString();
       // paged: PostgREST clamps at 1,000 rows and busy weeks exceed that —
       // an unpaged read silently halved the spend figure
-      const [gens, { count: dCount }] = await Promise.all([
+      const [gens, { count: dCount }, carouselRes] = await Promise.all([
         pageAll<Row>((from, to) =>
           supabase
             .from("generations")
@@ -120,8 +130,15 @@ export function useSpend(days = 7): SpendSummary & { refresh: () => void } {
           .from("describes")
           .select("id", { count: "exact", head: true })
           .gte("created_at", since),
+        // pre-migration safe: a missing carousel_slides table just counts 0
+        supabase
+          .from("carousel_slides")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "done")
+          .gte("completed_at", since)
+          .then((r) => r, () => ({ count: 0 })),
       ]);
-      setSum(summarizeSpend(gens, dCount ?? 0));
+      setSum(summarizeSpend(gens, dCount ?? 0, (carouselRes as { count: number | null }).count ?? 0));
     })();
   }, [days]);
 

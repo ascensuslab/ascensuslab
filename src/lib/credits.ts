@@ -39,6 +39,16 @@ export async function getCreditValueUsd(db: SupabaseClient): Promise<number> {
   return getSettingNumber(db, "credit_value_usd", DEFAULT_CREDIT_VALUE_USD);
 }
 
+// Carousel v2 (Luna + Nano Banana on Atlas Cloud): flat per-slide cost, the
+// one Luna read per set amortized into it. Retry/re-roll charges one slide.
+// Dashboard key, no deploy needed to tune.
+export const DEFAULT_CAROUSEL_SLIDE_COST = 30;
+export async function getCarouselSlideCost(db: SupabaseClient): Promise<number> {
+  return Math.round(
+    await getSettingNumber(db, "credit_cost_per_carousel_slide", DEFAULT_CAROUSEL_SLIDE_COST),
+  );
+}
+
 // Social imports: soft monthly per-user post cap (Apify spend + egress guard,
 // no credit charge while payments are frozen). Dashboard key, no deploy.
 export const DEFAULT_IMPORT_MONTHLY_POST_CAP = 2000;
