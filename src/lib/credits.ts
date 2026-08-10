@@ -51,7 +51,7 @@ export async function getCarouselSlideCost(db: SupabaseClient): Promise<number> 
 
 // Social imports: soft monthly per-user post cap (Apify spend + egress guard,
 // no credit charge while payments are frozen). Dashboard key, no deploy.
-export const DEFAULT_IMPORT_MONTHLY_POST_CAP = 2000;
+export const DEFAULT_IMPORT_MONTHLY_POST_CAP = 10000;
 export async function getImportMonthlyPostCap(db: SupabaseClient): Promise<number> {
   return Math.round(
     await getSettingNumber(db, "import_monthly_post_cap", DEFAULT_IMPORT_MONTHLY_POST_CAP),

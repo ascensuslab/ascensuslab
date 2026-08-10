@@ -78,7 +78,7 @@ type Item = {
 };
 
 const PLATFORM_NAME: Record<Platform, string> = { instagram: "Instagram", tiktok: "TikTok", x: "X" };
-const LIMITS = [10, 30, 50, 100, 200];
+const LIMITS = [10, 30, 50, 100, 200, 500];
 const CONSENT_KEY = "rs.imports.consent";
 // per-account tile clamp in the all-accounts view (DOM only — selection,
 // zip and the lightbox always work on the full data)

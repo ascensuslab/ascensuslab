@@ -11,7 +11,7 @@ import { getImportMonthlyPostCap } from "@/lib/credits";
 // (account_id, post_id, media_idx) constraint drops everything already seen.
 
 const DEFAULT_LIMIT = 30;
-const MAX_LIMIT = 200;
+const MAX_LIMIT = 500;
 
 export async function POST(req: NextRequest) {
   try {
