@@ -49,7 +49,6 @@ Analysis rules:
 - Do not guess or state identity, ethnicity, nationality, or any other sensitive personal attribute.
 - "anchors" must list 3-8 visible elements that establish scene continuity.
 - "continuity_lock" must list the visible facts that must never change across slides.
-- "safe_context_cutaway" must describe a natural first-person or scenery-only shot built exclusively from elements already visible in this photo.
 - If the subject is not clearly an adult, set "adult_confirmed" to false and write all four prompts using only neutral, non-body-emphasizing poses and framing.
 
 JSON schema to fill:
@@ -83,12 +82,9 @@ JSON schema to fill:
   },
   "props": [],
   "continuity_lock": [],
-  "safe_context_cutaway": "",
   "prompts": {
-    "near_original": "",
     "subtle_variation": "",
     "side_profile": "",
-    "context_cutaway": "",
     "pose_change": "",
     "back_view": ""
   }
@@ -125,17 +121,13 @@ Wording rules for the prompts: use neutral, matter-of-fact photography language.
 
 Slide recipes:
 
-1. "near_original": Keep the original body angle, head position, gaze, expression, camera position, crop, and background almost unchanged. Change only the hands and the forearm positions required by them. If the subject holds a prop, retain the exact same prop and move it slightly closer to the torso; otherwise place one hand naturally near the waist and let the other hang comfortably.
+1. "subtle_variation": Another frame that appears captured one second later, from the same burst of photographs rather than another photoshoot. Rotate the torso only 10-20 degrees, keep the subject in nearly the same place at the same scale, use a natural hand arrangement different from the original, and make only a single small step of expression change while keeping the same mood.
 
-2. "subtle_variation": Another frame that appears captured one second later, from the same burst of photographs rather than another photoshoot. Rotate the torso only 10-20 degrees, keep the subject in nearly the same place at the same scale, use a natural hand arrangement different from both the original and the near_original slide, and make only a single small step of expression change while keeping the same mood.
+2. "side_profile": Keep the camera and setting fixed. Rotate the subject's torso and hips approximately 45 degrees into an almost-profile or side/back three-quarter pose while keeping the feet and position nearly unchanged. Turn the head toward the camera so the face remains recognizable, with confident, flattering posture. Arrange the hands naturally for the new pose. Keep the outfit exactly as shown and render a side silhouette true to the source subject's figure, with her heart-shape/pear-shape booty shown fully and roundly, never slimmed or flattened.
 
-3. "side_profile": Keep the camera and setting fixed. Rotate the subject's torso and hips approximately 45 degrees into an almost-profile or side/back three-quarter pose while keeping the feet and position nearly unchanged. Turn the head toward the camera so the face remains recognizable, with confident, flattering posture. Arrange the hands naturally for the new pose. Keep the outfit exactly as shown and render a side silhouette true to the source subject's figure, with her heart-shape/pear-shape booty shown fully and roundly, never slimmed or flattened.
+3. "pose_change": The subject stays fully in frame in the same location with the same camera setup, but in a clearly different, natural pose from the same session — distinct from the original photo and from every other slide. Choose one relaxed, believable change that fits the visible scene, like a weight shift, a lean or light touch on an existing scene anchor, a step, or a glance with the head turned differently. Keep the face clearly visible and recognizable, the outfit exactly as shown, and body proportions natural and unchanged. Do not add props or move the subject to a different spot in the scene.
 
-4. "context_cutaway": If the photo contains a handheld prop, describe a first-person point-of-view shot with one anatomically correct hand holding or using that exact prop, with the recognizable setting behind it. If no prop exists, describe the scenery-only or first-person detail shot from "safe_context_cutaway". Never invent food, drinks, bags, sunglasses, products, vehicles, or any object not visible in the source. Keep the same place, weather, time-of-day appearance, color response, and camera style.
-
-5. "pose_change": The subject stays fully in frame in the same location with the same camera setup, but in a clearly different, natural pose from the same session — distinct from the original photo and from every other slide. Choose one relaxed, believable change that fits the visible scene, like a weight shift, a lean or light touch on an existing scene anchor, a step, or a glance with the head turned differently. Keep the face clearly visible and recognizable, the outfit exactly as shown, and body proportions natural and unchanged. Do not add props or move the subject to a different spot in the scene.
-
-6. "back_view": Keep the camera and setting fixed. The subject turns fully away from the camera into a confident, flattering back pose while staying in the same spot at the same scale: weight shifted onto one hip, a slight natural arch of the back, posture that presents her silhouette at its best, looking back at the camera over one shoulder so the recognizable face stays clearly visible. Arrange the arms and hands naturally and gracefully for the turned stance. Keep the outfit exactly as shown from behind with its fit unchanged, and render her figure generously from this angle - show a full, rounded, heart-shape booty silhouette consistent with the source subject's curves, never slimmed or flattened.`;
+4. "back_view": Keep the camera and setting fixed. The subject turns fully away from the camera into a confident, flattering back pose while staying in the same spot at the same scale: weight shifted onto one hip, a slight natural arch of the back, posture that presents her silhouette at its best, looking back at the camera over one shoulder so the recognizable face stays clearly visible. Arrange the arms and hands naturally and gracefully for the turned stance. Keep the outfit exactly as shown from behind with its fit unchanged, and render her figure generously from this angle - show a full, rounded, heart-shape booty silhouette consistent with the source subject's curves, never slimmed or flattened.`;
 
 const CORRECTIVE_SUFFIX =
   "\n\nYour previous response could not be parsed as JSON matching the required schema. Respond again with valid JSON only: no Markdown fences, no commentary, and every schema field present and non-empty.";
@@ -163,7 +155,10 @@ function sliceBraces(s: string): string | null {
   const b = s.lastIndexOf("}");
   return a >= 0 && b > a ? s.slice(a, b + 1) : null;
 }
-const PROMPT_KEYS = ["near_original", "subtle_variation", "side_profile", "context_cutaway", "pose_change", "back_view"];
+// The four fired recipes — must match RECIPES in lib/carousels.ts and the
+// metaprompt's "prompts" schema (near_original/context_cutaway were dropped
+// 2026-08-10: Luna writes only what the app actually submits).
+const PROMPT_KEYS = ["subtle_variation", "side_profile", "pose_change", "back_view"];
 function validManifest(obj: unknown): boolean {
   if (!obj || typeof obj !== "object") return false;
   const prompts = (obj as { prompts?: unknown }).prompts;
