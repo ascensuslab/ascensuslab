@@ -80,6 +80,9 @@ type Item = {
 const PLATFORM_NAME: Record<Platform, string> = { instagram: "Instagram", tiktok: "TikTok", x: "X" };
 const LIMITS = [10, 30, 50, 100, 200];
 const CONSENT_KEY = "rs.imports.consent";
+// per-account tile clamp in the all-accounts view (DOM only — selection,
+// zip and the lightbox always work on the full data)
+const SECTION_CAP = 150;
 
 type TypeFilter = "all" | "images" | "video";
 
@@ -146,10 +149,31 @@ export default function ImportsNext() {
 
   const load = useCallback(async () => {
     const db = createClient();
+    // Items are paged: PostgREST caps a single request at 1000 rows, and one
+    // capped fetch silently hid everything older than the newest 1000 across
+    // ALL accounts (a 361-item account rendered 16 tiles). The id tiebreak
+    // keeps pages stable — carousel siblings share posted_at.
+    const fetchAllItems = async () => {
+      const PAGE = 1000;
+      const MAX_PAGES = 10; // 10k-item safety stop
+      const out: Item[] = [];
+      for (let p = 0; p < MAX_PAGES; p++) {
+        const { data, error } = await db
+          .from("import_items")
+          .select("id, account_id, platform, post_id, media_idx, media_type, post_url, caption, posted_at, r2_url, poster_url, status, error, bytes, width, height, created_at")
+          .order("posted_at", { ascending: false, nullsFirst: false })
+          .order("id", { ascending: true })
+          .range(p * PAGE, p * PAGE + PAGE - 1);
+        if (error || !data) break;
+        out.push(...(data as Item[]));
+        if (data.length < PAGE) break;
+      }
+      return out;
+    };
     const [a, j, i] = await Promise.all([
       db.from("import_accounts").select("*").order("created_at", { ascending: true }),
       db.from("import_jobs").select("id, account_id, status, requested, found, error, created_at").order("created_at", { ascending: false }).limit(50),
-      db.from("import_items").select("id, account_id, platform, post_id, media_idx, media_type, post_url, caption, posted_at, r2_url, poster_url, status, error, bytes, width, height, created_at").order("posted_at", { ascending: false, nullsFirst: false }).limit(1000),
+      fetchAllItems(),
     ]);
     if (a.error?.message.includes("does not exist") || a.error?.code === "PGRST205") {
       setMigrationPending(true);
@@ -159,7 +183,7 @@ export default function ImportsNext() {
     setMigrationPending(false);
     setAccounts((a.data as Account[]) ?? []);
     setJobs((j.data as Job[]) ?? []);
-    setItems((i.data as Item[]) ?? []);
+    setItems(i);
   }, []);
 
   useEffect(() => {
@@ -592,6 +616,10 @@ export default function ImportsNext() {
                 const inFlight = rows.filter((i) => i.status === "fetching").length;
                 const eligible = rows.filter((i) => i.r2_url);
                 const focused = filter === a.id;
+                // All-accounts view clamps each grid (the DOM, not the data —
+                // select-all/zip/lightbox still cover every row); focusing the
+                // account shows everything.
+                const shown = focused ? rows : rows.slice(0, SECTION_CAP);
                 return (
                   <div key={a.id} className="sec">
                     <div
@@ -730,7 +758,7 @@ export default function ImportsNext() {
                       )
                     ) : (
                       <div className="rs-hgrid">
-                        {rows.map((it) => (
+                        {shown.map((it) => (
                           <ImpTile
                             key={it.id}
                             item={it}
@@ -756,6 +784,21 @@ export default function ImportsNext() {
                             }
                           />
                         ))}
+                      </div>
+                    )}
+                    {!focused && rows.length > SECTION_CAP && (
+                      <div className="rs-lnote">
+                        <span>
+                          Showing the latest {SECTION_CAP} of {rows.length} items.
+                        </span>
+                        <Chip
+                          onClick={() => {
+                            setFilter(a.id);
+                            setConfirmDelete(false);
+                          }}
+                        >
+                          Show all {rows.length}
+                        </Chip>
                       </div>
                     )}
                   </div>
