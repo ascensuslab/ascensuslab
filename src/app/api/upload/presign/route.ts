@@ -3,10 +3,11 @@ import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createClient } from "@/lib/supabase/server";
 
-// Presigned direct-to-R2 upload (Phase S). Vercel functions cap request bodies
-// at ~4.5 MB, which driving videos blow through — so the browser PUTs straight
-// to R2 with a short-lived signed URL (the bucket CORS already allows PUT).
-// Auth-gated; the key is server-issued so clients can't choose paths.
+// Presigned direct-to-R2 upload — THE upload path for every client file
+// (images and videos; see lib/uploadClient). Vercel functions cap request
+// bodies at ~4.5 MB, so the browser PUTs straight to R2 with a short-lived
+// signed URL (the bucket CORS already allows PUT). Auth-gated; the key is
+// server-issued and user-scoped so clients can't choose paths.
 
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
       );
     }
     const ext = (filename?.match(/\.[a-z0-9]{1,8}$/i)?.[0] ?? (isVideo ? ".mp4" : ".png")).toLowerCase();
-    const key = `uploads/${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
+    const key = `uploads/${user.id}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
 
     const uploadUrl = await getSignedUrl(
       s3(),

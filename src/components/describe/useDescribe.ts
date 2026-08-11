@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "@/components/ui/feedback";
+import { uploadFile } from "@/lib/uploadClient";
 
 export const DEFAULT_DESCRIBE_INSTRUCTION =
   "Describe this image as a detailed text-to-image prompt: subject, pose, clothing, setting, lighting, camera framing and overall style, as comma-separated tags followed by one flowing sentence.";
@@ -236,13 +237,9 @@ export function useDescribe() {
     if (!file.type.startsWith("image/")) return;
     setUploading(true);
     try {
-      const fd = new FormData();
-      fd.append("image", file);
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "upload failed");
-      setPreview(data.url);
-      await prepare(data.url);
+      const url = await uploadFile(file);
+      setPreview(url);
+      await prepare(url);
     } catch (e) {
       toast({ kind: "err", title: "Upload failed", detail: e instanceof Error ? e.message : String(e) });
     } finally {

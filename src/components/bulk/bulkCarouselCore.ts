@@ -8,6 +8,7 @@
 
 import { autoTitle, type Ratio } from "@/lib/carousels";
 import { parallel } from "@/lib/parallel";
+import { uploadFile } from "@/lib/uploadClient";
 import { toast } from "@/components/ui/feedback";
 import type { StagedSource } from "@/components/bulk/useBulkStaging";
 
@@ -89,20 +90,14 @@ class BulkCarouselCore {
       ).replace(/\.[a-z0-9]+$/i, "");
       if (this.snap.noKey) { fail(name, "not started — Atlas key missing"); return; }
 
-      // 1 · a public URL for the source (the bulk-staging upload shape)
+      // 1 · a public URL for the source (presign → PUT direct to R2, retried inside)
       let url: string | null = src.kind === "url" ? src.url : null;
-      if (!url) {
-        for (let attempt = 0; attempt < 2 && !url; attempt++) {
-          try {
-            const fd = new FormData();
-            fd.append("image", src.kind === "file" ? src.file : "");
-            const res = await fetch("/api/upload", { method: "POST", body: fd });
-            const body = await res.json().catch(() => ({}));
-            if (res.ok && body.url) url = body.url as string;
-            else if (attempt === 1) { fail(name, String(body.error ?? `upload failed (${res.status})`)); return; }
-          } catch (e) {
-            if (attempt === 1) { fail(name, e instanceof Error ? e.message : String(e)); return; }
-          }
+      if (!url && src.kind === "file") {
+        try {
+          url = await uploadFile(src.file);
+        } catch (e) {
+          fail(name, e instanceof Error ? e.message : String(e));
+          return;
         }
       }
       if (!url) { fail(name, "upload failed"); return; }

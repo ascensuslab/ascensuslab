@@ -26,6 +26,7 @@ import { confirm as confirmDialog } from "@/components/ui/Dialog";
 import { captureFrame } from "@/components/VideoScrubber";
 import type { FaceswapCharacter, FswExtraLora } from "@/lib/faceswap";
 import { useJobsFeed } from "@/components/studio/useJobsFeed";
+import { uploadFile } from "@/lib/uploadClient";
 
 export type StudioTab = "compose" | "engine" | "detailer" | "faceswap" | "video";
 export type GalleryFilterState = "all" | "images" | "video" | "failed";
@@ -296,12 +297,8 @@ export function useStudioState() {
       const { w, h } = await loadDims(previewUrl);
       setImg({ kind: "upload", value: "", previewUrl, w, h });
       setUploading(true);
-      const fd = new FormData();
-      fd.append("image", file);
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "upload failed");
-      setImg((prev) => (prev ? { ...prev, value: data.url } : prev));
+      const url = await uploadFile(file);
+      setImg((prev) => (prev ? { ...prev, value: url } : prev));
     } catch (e) {
       setImgError(e instanceof Error ? e.message : String(e));
       setImg(null);
@@ -555,23 +552,6 @@ export function useStudioState() {
       .catch(() => {});
   }, []);
 
-  async function presignUpload(file: File): Promise<string> {
-    const pres = await fetch("/api/upload/presign", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ filename: file.name, type: file.type, size: file.size }),
-    });
-    const data = await pres.json();
-    if (!pres.ok) throw new Error(data.error ?? "presign failed");
-    const put = await fetch(data.uploadUrl, {
-      method: "PUT",
-      headers: { "Content-Type": file.type },
-      body: file,
-    });
-    if (!put.ok) throw new Error(`upload failed: HTTP ${put.status}`);
-    return data.publicUrl as string;
-  }
-
   async function onPickDriveVideo(file: File) {
     setVideo({ error: null });
     if (!file.type.startsWith("video/")) {
@@ -588,7 +568,7 @@ export function useStudioState() {
     });
     setVideo({ uploading: true, drive: { url: "", name: file.name, duration, previewUrl } });
     try {
-      const url = await presignUpload(file);
+      const url = await uploadFile(file);
       setVideo({ drive: { url, name: file.name, duration, previewUrl } });
     } catch (e) {
       setVideo({ drive: null, error: e instanceof Error ? e.message : String(e) });
@@ -606,7 +586,7 @@ export function useStudioState() {
     const previewUrl = URL.createObjectURL(file);
     setVideo({ uploading: true, ref: { url: "", previewUrl } });
     try {
-      const url = await presignUpload(file);
+      const url = await uploadFile(file);
       setVideo({ ref: { url, previewUrl } });
     } catch (e) {
       setVideo({ ref: null, error: e instanceof Error ? e.message : String(e) });
@@ -633,12 +613,9 @@ export function useStudioState() {
     try {
       el.pause();
       const blob = await captureFrame(el);
-      const fd = new FormData();
-      fd.append("image", new File([blob], "video-frame.jpg", { type: "image/jpeg" }));
-      const up = await fetch("/api/upload", { method: "POST", body: fd });
-      const upData = await up.json();
-      if (!up.ok) throw new Error(upData.error ?? "frame upload failed");
-      const frameUrl = upData.url as string;
+      const frameUrl = await uploadFile(
+        new File([blob], "video-frame.jpg", { type: "image/jpeg" }),
+      );
 
       setVideo({ busy: "describing" });
       const desc = await fetch("/api/i2i/describe", {

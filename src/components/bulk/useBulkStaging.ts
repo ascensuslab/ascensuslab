@@ -20,6 +20,7 @@ import {
 } from "react";
 import { useCredits } from "@/lib/useCredits";
 import { parallel } from "@/lib/parallel";
+import { uploadFile } from "@/lib/uploadClient";
 import { BULK_DEFAULT_DENOISE, normalizeBulkDenoise } from "@/lib/bulk-defaults";
 import { RATIOS, computeDims } from "@/lib/dims";
 import { fetchTemplates, type Template } from "@/lib/templates";
@@ -472,25 +473,16 @@ export function useBulkStagingStore() {
     }
 
     await parallel(list, 4, async (s, i) => {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          const fd = new FormData();
-          fd.append("image", s.file);
-          const res = await fetch("/api/upload", { method: "POST", body: fd });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
-          uploaded[i] = {
-            sourceUrl: data.url,
-            width: s.width || undefined,
-            height: s.height || undefined,
-          };
-          setUploadedCount((c) => c + 1);
-          return;
-        } catch (e) {
-          if (attempt === 1) {
-            failures.push(`${s.name}: ${e instanceof Error ? e.message : e}`);
-          }
-        }
+      try {
+        const url = await uploadFile(s.file); // presign → PUT direct to R2, 2 attempts inside
+        uploaded[i] = {
+          sourceUrl: url,
+          width: s.width || undefined,
+          height: s.height || undefined,
+        };
+        setUploadedCount((c) => c + 1);
+      } catch (e) {
+        failures.push(`${s.name}: ${e instanceof Error ? e.message : e}`);
       }
     });
 

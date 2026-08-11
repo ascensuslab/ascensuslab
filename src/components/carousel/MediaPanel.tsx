@@ -2,11 +2,14 @@
 // The wide source drawer (drop-11 .mpan — SOURCE picking only, the pose mode
 // is gone with the composer). Scope chips: Upload · Studio · Library · Models
 // · History. Client-side RLS reads; single-select; Esc and outside-mousedown
-// close. Upload goes through /api/upload (field "image") and returns an R2 URL.
+// close. Upload goes presigned direct-to-R2 (uploadClient) and returns an R2
+// URL. The whole panel is a dropzone: image files upload, dragged app tiles
+// (text/uri-list) are picked directly.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Chip } from "@/components/ui/chips";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { uploadFile } from "@/lib/uploadClient";
 
 export type PickedSource = { url: string; name: string; provenance: string };
 
@@ -22,6 +25,7 @@ export default function MediaPanel({ onPick, onClose }: {
   const [q, setQ] = useState("");
   const [uploading, setUploading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -99,16 +103,28 @@ export default function MediaPanel({ onPick, onClose }: {
     setUploading(true);
     setErr(null);
     try {
-      const fd = new FormData();
-      fd.append("image", file);
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
-      const body = await res.json();
-      if (!res.ok || !body.url) throw new Error(body.error ?? `upload failed (${res.status})`);
-      onPick({ url: body.url, name: file.name.replace(/\.[a-z0-9]+$/i, ""), provenance: "Upload" });
+      const url = await uploadFile(file);
+      onPick({ url, name: file.name.replace(/\.[a-z0-9]+$/i, ""), provenance: "Upload" });
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setUploading(false);
+    }
+  };
+
+  // Drop anywhere on the panel, whatever scope is showing: an image FILE
+  // uploads (presigned direct-to-R2), an app tile's text/uri-list URL is
+  // picked as-is — tiles are draggable everywhere, so both arrive here.
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    if (uploading) return;
+    const file = Array.from(e.dataTransfer.files).find((f) => f.type.startsWith("image/"));
+    if (file) { void upload(file); return; }
+    const url = e.dataTransfer.getData("text/uri-list").split("\n")[0]?.trim();
+    if (url?.startsWith("http")) {
+      const stem = decodeURIComponent((url.split("/").pop() ?? "").split("?")[0]).replace(/\.[a-z0-9]+$/i, "");
+      onPick({ url, name: stem || "dropped image", provenance: "Dropped" });
     }
   };
 
@@ -117,7 +133,16 @@ export default function MediaPanel({ onPick, onClose }: {
   );
 
   return (
-    <div className="rs-mpan" ref={panelRef} style={{ left: 16, top: 12 }}>
+    <div
+      className={`rs-mpan ${dragOver ? "over" : ""}`}
+      ref={panelRef}
+      style={{ left: 16, top: 12 }}
+      onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+      onDragLeave={(e) => {
+        if (!panelRef.current?.contains(e.relatedTarget as Node)) setDragOver(false);
+      }}
+      onDrop={onDrop}
+    >
       <div className="ph">
         <h5>Choose a source</h5>
         <span className="ln" />
@@ -140,10 +165,13 @@ export default function MediaPanel({ onPick, onClose }: {
               style={{ display: "none" }}
               onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }}
             />
-            <button type="button" className="rs-btn sm" disabled={uploading}
-              onClick={() => fileRef.current?.click()}>
-              {uploading ? "Uploading…" : "Choose a file"}
-            </button>
+            <div
+              className={`rs-srcdrop ${dragOver ? "over" : ""}`}
+              style={{ width: "80%" }}
+              onClick={() => !uploading && fileRef.current?.click()}
+            >
+              {uploading ? "Uploading…" : "Drop an image here — or click to choose a file"}
+            </div>
             <p>JPG, PNG or WEBP. One photo becomes the whole carousel.</p>
           </div>
         ) : items === null ? (

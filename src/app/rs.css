@@ -1180,6 +1180,7 @@
 .rs-linkbtn{background:none;border:none;padding:0;font:inherit;color:var(--rs-text);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 /* the wide source drawer (source picking only — the pose library is gone) */
 .rs-mpan{position:absolute;z-index:30;width:660px;max-width:calc(100% - 32px);background:var(--rs-surface);border:1px solid var(--rs-line);border-radius:var(--rs-radius);box-shadow:0 14px 40px rgba(8,8,10,.17);display:flex;flex-direction:column;max-height:calc(100% - 24px)}
+.rs-mpan.over:after{content:"";position:absolute;inset:0;border-radius:var(--rs-radius);box-shadow:inset 0 0 0 2px var(--rs-select);pointer-events:none;z-index:1}
 .rs-mpan .ph{display:flex;align-items:center;gap:9px;padding:9px 11px 7px}
 .rs-mpan .ph h5{margin:0;font-size:9.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint)}
 .rs-mpan .ph .ln{flex:1;height:1px;background:var(--rs-line-soft)}
