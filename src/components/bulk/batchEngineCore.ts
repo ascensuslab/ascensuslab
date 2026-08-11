@@ -388,7 +388,9 @@ export class EngineCore {
             res = await fetch(url, { cache: "reload", mode: "cors" }).catch(() => null);
           }
           if (!res?.ok) throw new Error(res ? String(res.status) : "fetch failed");
-          const ext = url.match(/\.(png|jpe?g|webp)(\?|$)/i)?.[1] ?? "png";
+          // videos ride the same zip — never file an .mp4 as .png
+          const ext = raw.match(/\.(png|jpe?g|webp|gif|mp4|webm|mov)(\?|$)/i)?.[1]
+            ?? ((res.headers.get("content-type") ?? "").startsWith("video/") ? "mp4" : "png");
           zip.file(`${String(it.idx + 1).padStart(3, "0")}.${ext}`, await res.blob());
         } catch {
           failures++;
