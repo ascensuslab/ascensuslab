@@ -95,8 +95,7 @@ export function BulkCarouselTab() {
           </div>
           {snap.phase === "done" && snap.fired > 0 && (
             <Hint>
-              Slides finish on their own — webhooks settle them even with every page
-              closed. Watch them land on Carousels.
+              Slides finish on their own — watch them land on Carousels.
             </Hint>
           )}
           {snap.failures.length > 0 && (

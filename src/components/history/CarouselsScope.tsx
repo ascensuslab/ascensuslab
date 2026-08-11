@@ -2,11 +2,12 @@
 
 // History · Carousels: the permanent record of every set — day-grouped rows
 // in the same anatomy as the Carousels page (strip · name/ratio · $ · when)
-// + a Selected rail. Sets are few, so one fetch of the same /api/carousels
-// feed the Carousels page uses; search filters by name client-side.
+// + a Selected rail. Fetches the same /api/carousels feed the Carousels page
+// uses on every scope activation, and runs the settle sweep while anything is
+// still generating — so bulk-fired sets finish here too, unopened.
 // $ figures are what Atlas billed the USER'S key (BYOK) — never app spend.
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import { Group } from "@/components/studio/Inspector";
@@ -15,18 +16,21 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { BILLING_MODE, estCarouselUsd, fmtUsdFlat } from "@/lib/pricing";
 import { doneSlides, RATIOS, type CarouselRow } from "@/lib/carousels";
 import { dayLabel, groupByDay } from "@/components/history/useHistoryData";
+import { useSettleSweep } from "@/components/carousel/useSettleSweep";
 
 export function useCarouselHistory(active: boolean): CarouselRow[] | null {
   const [rows, setRows] = useState<CarouselRow[] | null>(null);
-  const fetched = useRef(false);
-  useEffect(() => {
-    if (!active || fetched.current) return;
-    fetched.current = true;
+  const load = useCallback(() => {
     void fetch("/api/carousels", { cache: "no-store" })
       .then((r) => r.json())
       .then((b) => setRows((b.carousels ?? []) as CarouselRow[]))
-      .catch(() => setRows([]));
-  }, [active]);
+      .catch(() => setRows((r) => r ?? []));
+  }, []);
+  useEffect(() => {
+    if (active) queueMicrotask(load);
+  }, [active, load]);
+  const anyInFlight = (rows ?? []).some((c) => c.slides.some((s) => s.status === "generating"));
+  useSettleSweep(active && anyInFlight, load);
   return rows;
 }
 

@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import MediaPanel, { type PickedSource } from "./MediaPanel";
+import { useSettleSweep } from "./useSettleSweep";
 import { Chip } from "@/components/ui/chips";
 import Button, { BlockWhy } from "@/components/ui/Button";
 import { Hint } from "@/components/ui/fields";
@@ -71,14 +72,12 @@ export default function CarouselsNext() {
     });
   }, []);
 
-  // Webhooks settle slides server-side (prod) — the list just refetches while
-  // anything is in flight so bulk-fired sets fill in live without being opened.
+  // Webhooks settle slides server-side (prod, instant) — the sweep SETTLES
+  // in-flight sets from the list itself (batched /api/carousels/settle +
+  // refetch), so bulk-fired sets fill in without being opened. It's the only
+  // path on local dev, and the rescue for webhook misses whose retries died.
   const anyInFlight = (rows ?? []).some((c) => c.slides.some((sl) => sl.status === "generating"));
-  useEffect(() => {
-    if (!anyInFlight) return;
-    const t = setInterval(() => { void load(); }, 4000);
-    return () => clearInterval(t);
-  }, [anyInFlight, load]);
+  useSettleSweep(anyInFlight, load);
 
   const sorted = useMemo(() => {
     const list = [...(rows ?? [])];
@@ -136,7 +135,14 @@ export default function CarouselsNext() {
         carousels: pickedSets,
         onProgress: (at, label) => setZipLabel(`${label} · ${at}%`),
       });
-      toast({ kind: "ok", title: `Exported ${res.sets} set${res.sets === 1 ? "" : "s"}`, detail: `${res.files} slides in one zip` });
+      const skipped = pickedSets.length - res.sets;
+      toast({
+        kind: "ok",
+        title: `Exported ${res.sets} set${res.sets === 1 ? "" : "s"}`,
+        detail: skipped > 0
+          ? `${res.files} slides in one zip — ${skipped} set${skipped === 1 ? "" : "s"} with nothing finished skipped`
+          : `${res.files} slides in one zip`,
+      });
       none();
     } catch (e) {
       toast({ title: "Export failed", detail: e instanceof Error ? e.message : String(e) });

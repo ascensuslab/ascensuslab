@@ -10,7 +10,10 @@ const REPLAY_WINDOW_S = 300;
 
 /** The webhook_url every carousel submit carries in prod. Unset (or non-https)
  *  ATLAS_WEBHOOK_BASE_URL → undefined → no field sent → polling settles (local
- *  dev; Atlas rejects non-public callbacks at submit time). */
+ *  dev; Atlas rejects non-public callbacks at submit time).
+ *  ⚠ The base MUST be the FINAL host: https://www.realstagram.ai — the apex
+ *  (realstagram.ai) 308-redirects to www and Atlas's delivery does not follow
+ *  redirects, so every webhook silently dies. Found the hard way 2026-08-11. */
 export function carouselWebhookUrl(): string | undefined {
   const base = process.env.ATLAS_WEBHOOK_BASE_URL;
   if (!base || !/^https:\/\//i.test(base)) return undefined;

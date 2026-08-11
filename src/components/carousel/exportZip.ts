@@ -62,7 +62,8 @@ export async function exportCarouselZip(args: {
 
   const jobs: { name: string; url: string }[] = [];
   if (includeSource) jobs.push({ name: exportName(carousel.name, 0, ext), url: carousel.source_url });
-  slides.forEach((s, i) => jobs.push({ name: exportName(carousel.name, i + 1, ext), url: s.image_url as string }));
+  // real 1-based slide position, not array order — partial sets stay truthful
+  slides.forEach((s) => jobs.push({ name: exportName(carousel.name, s.idx, ext), url: s.image_url as string }));
 
   for (let i = 0; i < jobs.length; i++) {
     onProgress(Math.round((i / jobs.length) * 70), `fetching ${i + 1}/${jobs.length}`);
@@ -123,8 +124,10 @@ export async function exportCarouselsZip(args: {
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
     const folder = n === 1 ? base : `${base}-${n}`;
-    doneSlides(c.slides).forEach((s, i) =>
-      jobs.push({ path: `${folder}/${exportName(c.name, i + 1, "png")}`, url: s.image_url as string }));
+    // number by the slide's REAL position (idx is 1-based) — in a partial
+    // set, slide 3 must export as -03 even when 1 and 2 are still generating
+    doneSlides(c.slides).forEach((s) =>
+      jobs.push({ path: `${folder}/${exportName(c.name, s.idx, "png")}`, url: s.image_url as string }));
   }
 
   for (let i = 0; i < jobs.length; i++) {
