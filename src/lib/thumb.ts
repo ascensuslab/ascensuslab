@@ -13,8 +13,9 @@ const STORAGE = "https://storage.realstagram.ai";
 const PREFIX_RE = /\/cdn-cgi\/image\/[^/]+/;
 
 /** Standard widths only — a small set keeps the edge cache hot and the
-    per-month "unique transformation" count (billing unit) low. */
-export type ThumbWidth = 64 | 200 | 400 | 800;
+    per-month "unique transformation" count (billing unit) low.
+    400 is the ceiling (Daniel, 2026-08-12); history surfaces use 200. */
+export type ThumbWidth = 64 | 200 | 400;
 
 /** Resized-variant URL. Non-storage URLs, videos and data: URIs pass through. */
 export function thumbUrl(url: string, width: ThumbWidth): string {

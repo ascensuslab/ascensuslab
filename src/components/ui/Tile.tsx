@@ -69,10 +69,10 @@ export default function Tile({
     // Videos always play muted; hovering a tile brings the audio in.
     // LazyVideo mounts them only while visible (grids can hold many).
     body = VIDEO_URL_RE.test(url) ? (
-      <LazyVideo src={url} thumbWidth={800} />
+      <LazyVideo src={url} thumbWidth={400} />
     ) : (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={thumbUrl(url, 800)} onError={thumbFallback} alt={meta ?? ""} loading="lazy" />
+      <img src={thumbUrl(url, 400)} onError={thumbFallback} alt={meta ?? ""} loading="lazy" />
     );
   } else if (status === "failed") {
     // The reason IS the content — `subLabel ?? error` used to mask every

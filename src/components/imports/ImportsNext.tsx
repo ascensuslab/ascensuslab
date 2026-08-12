@@ -84,6 +84,21 @@ const CONSENT_KEY = "rs.imports.consent";
 // zip and the lightbox always work on the full data)
 const SECTION_CAP = 150;
 
+const ITEM_COLS =
+  "id, account_id, platform, post_id, media_idx, media_type, post_url, caption, posted_at, r2_url, poster_url, status, error, bytes, width, height, created_at";
+const JOB_COLS = "id, account_id, status, requested, found, error, created_at";
+const ITEMS_PAGE = 1000; // PostgREST hard cap per request
+const ITEMS_MAX_PAGES = 10; // 10k-item safety stop
+
+// Client-side mirror of the items ORDER BY (posted_at desc nulls-last, id asc)
+// so Realtime patches keep grid order without a refetch.
+function itemOrder(a: Item, b: Item): number {
+  const pa = a.posted_at ?? "";
+  const pb = b.posted_at ?? "";
+  if (pa !== pb) return pa < pb ? 1 : -1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
 type TypeFilter = "all" | "images" | "video";
 
 function fmtElapsed(fromIso: string, now: number): string {
@@ -147,34 +162,36 @@ export default function ImportsNext() {
     });
   };
 
+  // itemsRef mirrors items so async loaders can decide whether a partial
+  // paint is safe without subscribing to renders.
+  const itemsRef = useRef<Item[]>([]);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+  const loadGen = useRef(0);
+
   const load = useCallback(async () => {
     const db = createClient();
-    // Items are paged: PostgREST caps a single request at 1000 rows, and one
-    // capped fetch silently hid everything older than the newest 1000 across
-    // ALL accounts (a 361-item account rendered 16 tiles). The id tiebreak
-    // keeps pages stable — carousel siblings share posted_at.
-    const fetchAllItems = async () => {
-      const PAGE = 1000;
-      const MAX_PAGES = 10; // 10k-item safety stop
-      const out: Item[] = [];
-      for (let p = 0; p < MAX_PAGES; p++) {
-        const { data, error } = await db
-          .from("import_items")
-          .select("id, account_id, platform, post_id, media_idx, media_type, post_url, caption, posted_at, r2_url, poster_url, status, error, bytes, width, height, created_at")
-          .order("posted_at", { ascending: false, nullsFirst: false })
-          .order("id", { ascending: true })
-          .range(p * PAGE, p * PAGE + PAGE - 1);
-        if (error || !data) break;
-        out.push(...(data as Item[]));
-        if (data.length < PAGE) break;
-      }
-      return out;
-    };
-    const [a, j, i] = await Promise.all([
+    const gen = ++loadGen.current;
+    const fresh = () => gen === loadGen.current;
+    // Items are paged: PostgREST caps a single request at 1000 rows. Page 0
+    // rides with accounts/jobs and carries the exact count, so the remaining
+    // pages fetch in PARALLEL — the old serial 10-page walk kept the grid
+    // empty for its whole run on big libraries. The id tiebreak keeps pages
+    // stable — carousel siblings share posted_at.
+    const pageQ = (from: number, opts?: { count: "exact" }) =>
+      db
+        .from("import_items")
+        .select(ITEM_COLS, opts)
+        .order("posted_at", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: true })
+        .range(from, from + ITEMS_PAGE - 1);
+    const [a, j, first] = await Promise.all([
       db.from("import_accounts").select("*").order("created_at", { ascending: true }),
-      db.from("import_jobs").select("id, account_id, status, requested, found, error, created_at").order("created_at", { ascending: false }).limit(50),
-      fetchAllItems(),
+      db.from("import_jobs").select(JOB_COLS).order("created_at", { ascending: false }).limit(50),
+      pageQ(0, { count: "exact" }),
     ]);
+    if (!fresh()) return;
     if (a.error?.message.includes("does not exist") || a.error?.code === "PGRST205") {
       setMigrationPending(true);
       setAccounts([]);
@@ -183,31 +200,85 @@ export default function ImportsNext() {
     setMigrationPending(false);
     setAccounts((a.data as Account[]) ?? []);
     setJobs((j.data as Job[]) ?? []);
-    setItems(i);
+    const page0 = (first.data as Item[] | null) ?? [];
+    const total = Math.min(first.count ?? page0.length, ITEMS_PAGE * ITEMS_MAX_PAGES);
+    if (total <= page0.length) {
+      setItems(page0);
+      return;
+    }
+    // Cold start paints the first page immediately; a warm reload keeps the
+    // current list on screen until the complete set arrives (no shrink flash).
+    if (itemsRef.current.length === 0) setItems(page0);
+    const rest = await Promise.all(
+      Array.from({ length: Math.ceil(total / ITEMS_PAGE) - 1 }, (_, p) =>
+        pageQ((p + 1) * ITEMS_PAGE).then((r) => (r.data as Item[] | null) ?? []),
+      ),
+    );
+    if (!fresh()) return;
+    setItems([page0, ...rest].flat());
+  }, []);
+
+  // Accounts + jobs are a handful of rows — refetching them whole is cheap.
+  const refreshMeta = useCallback(async () => {
+    const db = createClient();
+    const [a, j] = await Promise.all([
+      db.from("import_accounts").select("*").order("created_at", { ascending: true }),
+      db.from("import_jobs").select(JOB_COLS).order("created_at", { ascending: false }).limit(50),
+    ]);
+    if (a.data) setAccounts(a.data as Account[]);
+    if (j.data) setJobs(j.data as Job[]);
   }, []);
 
   useEffect(() => {
     queueMicrotask(load);
   }, [load]);
 
-  // Realtime: any change to my import rows → debounced refetch.
+  // Realtime: item events PATCH the list in place — the old full refetch per
+  // event re-downloaded the entire library for every status flip during a
+  // drain. Patches batch on a 300 ms window so a burst costs one render.
+  // Job events refetch the tiny accounts/jobs tables instead (accounts aren't
+  // in the realtime publication; their last_synced_at moves with the job).
   useEffect(() => {
     const db = createClient();
-    let t: ReturnType<typeof setTimeout> | null = null;
-    const kick = () => {
-      if (t) clearTimeout(t);
-      t = setTimeout(load, 700);
+    const pending = new Map<string, Item | null>(); // id → row, null = delete
+    let it: ReturnType<typeof setTimeout> | null = null;
+    let mt: ReturnType<typeof setTimeout> | null = null;
+    const flush = () => {
+      it = null;
+      const patch = new Map(pending);
+      pending.clear();
+      setItems((prev) => {
+        const byId = new Map(prev.map((i) => [i.id, i] as const));
+        for (const [id, row] of patch) {
+          if (row) byId.set(id, row);
+          else byId.delete(id);
+        }
+        return [...byId.values()].sort(itemOrder);
+      });
     };
     const ch = db
       .channel("imports-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "import_items" }, kick)
-      .on("postgres_changes", { event: "*", schema: "public", table: "import_jobs" }, kick)
+      .on("postgres_changes", { event: "*", schema: "public", table: "import_items" }, (payload) => {
+        if (payload.eventType === "DELETE") {
+          const id = (payload.old as Partial<Item>).id;
+          if (id) pending.set(id, null);
+        } else {
+          const row = payload.new as Item;
+          if (row?.id) pending.set(row.id, row);
+        }
+        if (!it) it = setTimeout(flush, 300);
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "import_jobs" }, () => {
+        if (mt) clearTimeout(mt);
+        mt = setTimeout(refreshMeta, 700);
+      })
       .subscribe();
     return () => {
-      if (t) clearTimeout(t);
+      if (it) clearTimeout(it);
+      if (mt) clearTimeout(mt);
       db.removeChannel(ch);
     };
-  }, [load]);
+  }, [refreshMeta]);
 
   // Fallback loop (and the only dev path): while anything is live, reconcile+drain.
   const live =
@@ -223,15 +294,19 @@ export default function ImportsNext() {
     return () => clearInterval(id);
   }, [live]);
   useEffect(() => {
+    let ticks = 0;
     const id = setInterval(async () => {
       if (!liveRef.current) return;
       try {
         await fetch("/api/imports/reconcile", { method: "POST" });
       } catch {}
-      load();
+      // Item changes arrive as Realtime patches; every 10th tick still runs a
+      // full load as missed-event insurance (warm reloads don't flicker).
+      if (++ticks % 10 === 0) load();
+      else refreshMeta();
     }, 6000);
     return () => clearInterval(id);
-  }, [load]);
+  }, [load, refreshMeta]);
 
   async function submit(body: { url?: string; accountId?: string }) {
     setBusy(true);
@@ -1268,8 +1343,9 @@ function ImpTile({
         reason: item.error?.includes("expired") ? "re-sync to retry" : (item.error ?? "re-sync to retry"),
       } : null}
       dragUrl={url ?? undefined}
+      thumbWidth={200}
       renderMedia={url && item.media_type === "video"
-        ? () => <LazyVideo src={url} poster={item.poster_url} />
+        ? () => <LazyVideo src={url} poster={item.poster_url} thumbWidth={200} />
         : undefined}
       onOpen={() => {
         if (selectMode) {
@@ -1296,7 +1372,7 @@ function SelectedItem({ item, accounts }: { item: Item; accounts: Account[] }) {
             <video src={url} autoPlay muted loop playsInline controls preload="metadata" />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={thumbUrl(url, 800)} onError={thumbFallback} alt="" />
+            <img src={thumbUrl(url, 200)} onError={thumbFallback} alt="" />
           ))}
       </div>
       {item.caption && (

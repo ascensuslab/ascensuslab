@@ -1272,7 +1272,7 @@ function SelectedItemPanel({
             <video src={item.media_url} poster={item.poster_url ?? undefined} controls muted playsInline style={{ width: "100%", borderRadius: "var(--rs-radius-sm)", display: "block", background: "var(--rs-media-empty)" }} />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={thumbUrl(item.media_url, 800)} alt="" onError={thumbFallback} style={{ width: "100%", borderRadius: "var(--rs-radius-sm)", display: "block" }} />
+            <img src={thumbUrl(item.media_url, 400)} alt="" onError={thumbFallback} style={{ width: "100%", borderRadius: "var(--rs-radius-sm)", display: "block" }} />
           )}
         </div>
         {tag === "imported" && (

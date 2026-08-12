@@ -310,7 +310,7 @@ function SlotView({ s, pos, selected, elapsed, orderable, dragging, showLineBefo
           <span className="rs-ord rs-mono">{pos}</span>
           {s.status === "done" && s.image_url && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={thumbUrl(s.image_url, 800)} alt="" onError={thumbFallback} />
+            <img src={thumbUrl(s.image_url, 400)} alt="" onError={thumbFallback} />
           )}
           {s.status === "generating" && (
             <>
@@ -392,7 +392,7 @@ function SlidePane({ s, name, ratio, pos, onOpen, onReroll }: {
       </div>
       <div className="rs-cprev" style={{ aspectRatio: `${r.w}/${r.h}` }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {s.image_url && <img src={thumbUrl(s.image_url, 800)} alt="" onError={thumbFallback} />}
+        {s.image_url && <img src={thumbUrl(s.image_url, 400)} alt="" onError={thumbFallback} />}
       </div>
       {s.instruction && <div className="rs-instr">{s.instruction}</div>}
       <div className="rs-instrbar"><span>written from the photo</span><span className="sp" /><span>re-roll reuses it</span></div>

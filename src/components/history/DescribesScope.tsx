@@ -153,7 +153,7 @@ export function DescRail({ row }: { row: DescRow | null }) {
         <Group title="Source">
           <div className="rs-selstage" style={{ marginBottom: 0 }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={thumbUrl(row.image_url, 800)} onError={thumbFallback} alt="" />
+            <img src={thumbUrl(row.image_url, 200)} onError={thumbFallback} alt="" />
           </div>
         </Group>
         <Group title="Instruction">
