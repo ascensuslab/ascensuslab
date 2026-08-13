@@ -3,8 +3,8 @@
 // THE media tile (drop 12 §4/§9) — one class, one renderer, always a <button>.
 // Replaces the .rs-hc triple (History <button> / Imports <button> / Models
 // <div>): every grid gets the same slot set — CardMedia media, .rs-skel
-// loading, TileFail failure, .ov hover meta, .pick/.on selection, .rs-addb,
-// .rs-prov — inside one box that never reflows.
+// loading, TileFail failure, .ov hover meta, .pick/.on selection — inside one
+// box that never reflows.
 
 import type { DragEvent, KeyboardEvent, ReactNode } from "react";
 import CardMedia from "@/components/CardMedia";
@@ -29,8 +29,6 @@ export default function GridTile({
   onOpen,
   onPick,
   pickVisible,
-  onAdd,
-  prov,
   renderMedia,
   title,
   testId,
@@ -58,9 +56,6 @@ export default function GridTile({
   onPick?: (shift: boolean) => void;
   /** keep the check visible even unhovered (some picked-adjacent states) */
   pickVisible?: boolean;
-  onAdd?: (anchor: DOMRect) => void;
-  /** provenance badge content (Models) */
-  prov?: ReactNode;
   /** media override (e.g. LazyVideo poster-first grids); default = CardMedia */
   renderMedia?: () => ReactNode;
   title?: string;
@@ -123,20 +118,6 @@ export default function GridTile({
           {selected ? "✓" : ""}
         </span>
       )}
-      {onAdd && !fail && (
-        <span
-          className="rs-addb"
-          role="button"
-          title="Add to model"
-          onClick={(e) => {
-            e.stopPropagation();
-            onAdd((e.currentTarget as HTMLElement).getBoundingClientRect());
-          }}
-        >
-          +
-        </span>
-      )}
-      {prov != null && <span className="rs-prov">{prov}</span>}
       {children}
     </button>
   );

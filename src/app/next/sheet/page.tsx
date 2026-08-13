@@ -165,7 +165,6 @@ function Pane() {
             <KV k="failed" v="$0 · never billed" />
           </div>
           <Selbar count={3} breakdown="2 images · 1 video" why="references only — nothing is deleted" onDone={() => {}}>
-            <Button variant="ghost" size="sm">Add to model ▸</Button>
             <Button variant="ghost" size="sm">Download (zip)</Button>
           </Selbar>
         </div>

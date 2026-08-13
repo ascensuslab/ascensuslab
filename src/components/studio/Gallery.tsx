@@ -13,9 +13,7 @@ import Tile from "@/components/ui/Tile";
 import { Empty } from "@/components/ui/feedback";
 import { Selbar } from "@/components/ui/unified";
 import Button from "@/components/ui/Button";
-import ModelPicker from "@/components/models/ModelPicker";
 import { useRangeSelect } from "@/lib/useRangeSelect";
-import { anchorStyle } from "@/lib/anchor";
 import { parallel } from "@/lib/parallel";
 import { matchesFilter, type Job } from "@/lib/jobs";
 
@@ -37,8 +35,6 @@ export default function Gallery() {
   const doneJobs = shown.filter((j) => j.status === "done" && j.images?.[0]);
   const { picked, pick, all, none } = useRangeSelect(doneJobs.map((j) => j.id));
   const pickMode = picked.size > 0;
-  const [mpickStyle, setMpickStyle] = useState<React.CSSProperties | null>(null);
-  const selWithDb = doneJobs.filter((j) => picked.has(j.id) && j.dbId);
 
   // 1s tick for elapsed timers while anything is active.
   const anyActive = s.jobs.some(
@@ -63,7 +59,6 @@ export default function Gallery() {
         all();
       } else if (e.key === "Escape") {
         none();
-        setMpickStyle(null);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -192,42 +187,11 @@ export default function Gallery() {
       })}
       {pickMode && (
         <div style={{ gridColumn: "1 / -1", position: "sticky", bottom: 0, zIndex: 4 }}>
-          <Selbar
-            count={picked.size}
-            breakdown="results"
-            why="adding is a reference — History keeps every row"
-            onDone={none}
-          >
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={selWithDb.length === 0}
-              onClick={(e) => {
-                const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                setMpickStyle(anchorStyle(rect, { width: 320, height: 440, align: "right" }));
-              }}
-            >
-              Add to model ▸
-            </Button>
+          <Selbar count={picked.size} breakdown="results" onDone={none}>
             <Button variant="ghost" size="sm" disabled={!!s.zipLabel} onClick={downloadSelected}>
               {s.zipLabel ?? "Download (zip)"}
             </Button>
           </Selbar>
-          {mpickStyle && (
-            <ModelPicker
-              payload={{
-                header: `Add ${selWithDb.length === 1 ? "1 result" : `${selWithDb.length} results`} to`,
-                generations: selWithDb.map((j) => ({ generationId: j.dbId!, mediaIdx: 0 })),
-                foot: "The results keep their History rows, prompts and seeds. Adding only bundles them.",
-              }}
-              style={mpickStyle}
-              onClose={() => setMpickStyle(null)}
-              onAdded={() => {
-                setMpickStyle(null);
-                none();
-              }}
-            />
-          )}
         </div>
       )}
     </div>

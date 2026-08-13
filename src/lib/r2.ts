@@ -57,7 +57,7 @@ export async function streamUrlToR2(
 
 /**
  * Server-side same-bucket copy (no download, no egress). Used by the
- * account-delete flow to move model-referenced media to preserved/.
+ * (formerly used by the Models preserve flow, removed 2026-08-13).
  * Idempotent — re-copying overwrites with identical content.
  */
 export async function copyObject(srcKey: string, destKey: string): Promise<void> {

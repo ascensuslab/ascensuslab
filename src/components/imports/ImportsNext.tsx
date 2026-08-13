@@ -23,7 +23,6 @@ import GridTile from "@/components/ui/GridTile";
 import MediaLightbox from "@/components/ui/MediaLightbox";
 import { Selbar } from "@/components/ui/unified";
 import { useRangeSelect } from "@/lib/useRangeSelect";
-import { anchorStyle } from "@/lib/anchor";
 import { Hint, Input, Label, Select } from "@/components/ui/fields";
 import { Chip } from "@/components/ui/chips";
 import { ToastHost, toast } from "@/components/ui/feedback";
@@ -37,7 +36,6 @@ import { sendBulkSeed } from "@/lib/bulk-handoff";
 import { Popover, PopoverHeader, PopoverItem } from "@/components/ui/Popover";
 import PlatformIcon from "@/components/imports/PlatformIcon";
 import Pfp from "@/components/imports/Pfp";
-import ModelPicker, { type PickerPayload } from "@/components/models/ModelPicker";
 
 type Account = {
   id: string;
@@ -139,8 +137,6 @@ export default function ImportsNext() {
   const [deleting, setDeleting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [consent, setConsent] = useState(false);
-  // add-to-model popover (drop 9): one primitive, anchored per launch point
-  const [mpick, setMpick] = useState<{ payload: PickerPayload; style: React.CSSProperties } | null>(null);
   // drop 12 §7: click opens THE lightbox (window.open on media is dead)
   const [lbId, setLbId] = useState<string | null>(null);
   const urlRef = useRef<HTMLInputElement>(null);
@@ -842,21 +838,6 @@ export default function ImportsNext() {
                             selectMode={selectMode}
                             onOpen={() => { setCur(it); if (it.r2_url) setLbId(it.id); }}
                             onPick={(shift) => pick(it, shift)}
-                            onAdd={(rect) =>
-                              setMpick({
-                                payload: {
-                                  header: "Add this item to",
-                                  importItemIds: [it.id],
-                                  foot: `Adding is a reference. The item keeps living in @${a.handle} — and can sit in more than one model.`,
-                                },
-                                style: {
-                                  position: "fixed",
-                                  left: Math.min(rect.left, window.innerWidth - 320),
-                                  top: Math.min(rect.bottom + 6, window.innerHeight - 440),
-                                  zIndex: 40,
-                                },
-                              })
-                            }
                           />
                         ))}
                       </div>
@@ -890,25 +871,6 @@ export default function ImportsNext() {
                 <Button variant="ghost" size="sm" disabled={!canBulk} onClick={useInBulk}>
                   Use in Bulk
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={!selItems.length}
-                  onClick={(e) => {
-                    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                    // mixed image+video selections are fine — models don't care
-                    setMpick({
-                      payload: {
-                        header: `Add ${selItems.length} item${selItems.length === 1 ? "" : "s"} to`,
-                        importItemIds: selItems.map((i) => i.id),
-                        foot: "Adding is a reference. Items keep living in their accounts — and can sit in more than one model.",
-                      },
-                      style: anchorStyle(rect, { width: 320, height: 440, align: "right" }),
-                    });
-                  }}
-                >
-                  Add to model ▸
-                </Button>
                 <Button variant="ghost" size="sm" disabled={!selItems.length || zipBusy} onClick={downloadSelected}>
                   {zipBusy ? "Zipping…" : "Download (zip)"}
                 </Button>
@@ -928,13 +890,6 @@ export default function ImportsNext() {
           topContext="library"
           keysLine="← → prev/next · esc close · space play · i inspector · D download"
         />
-        {mpick && (
-          <ModelPicker
-            payload={mpick.payload}
-            style={mpick.style}
-            onClose={() => setMpick(null)}
-          />
-        )}
       </main>
       <aside className="rs-inspector">
         <div className="rs-captitle"><span className="rs-cap">Library</span></div>
@@ -1320,7 +1275,6 @@ function ImpTile({
   selectMode,
   onOpen,
   onPick,
-  onAdd,
 }: {
   item: Item;
   on: boolean;
@@ -1328,7 +1282,6 @@ function ImpTile({
   selectMode: boolean;
   onOpen: () => void;
   onPick: (shift: boolean) => void;
-  onAdd?: (rect: DOMRect) => void;
 }) {
   const url = item.r2_url;
   const failed = item.status === "failed";
@@ -1354,7 +1307,6 @@ function ImpTile({
       }}
       onPick={url ? onPick : undefined}
       pickVisible={selectMode}
-      onAdd={url && !selectMode && onAdd ? onAdd : undefined}
     />
   );
 }

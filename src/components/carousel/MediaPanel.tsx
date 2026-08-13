@@ -1,7 +1,7 @@
 "use client";
 // The wide source drawer (drop-11 .mpan — SOURCE picking only, the pose mode
-// is gone with the composer). Scope chips: Upload · Studio · Library · Models
-// · History. Client-side RLS reads; single-select; Esc and outside-mousedown
+// is gone with the composer). Scope chips: Upload · Studio · Library ·
+// History. Client-side RLS reads; single-select; Esc and outside-mousedown
 // close. Upload goes presigned direct-to-R2 (uploadClient) and returns an R2
 // URL. The whole panel is a dropzone: image files upload, dragged app tiles
 // (text/uri-list) are picked directly.
@@ -13,7 +13,7 @@ import { uploadFile } from "@/lib/uploadClient";
 
 export type PickedSource = { url: string; name: string; provenance: string };
 
-type Scope = "Upload" | "Studio" | "Library" | "Models" | "History";
+type Scope = "Upload" | "Studio" | "Library" | "History";
 type Item = { id: string; url: string; label: string; provenance: string };
 
 export default function MediaPanel({ onPick, onClose }: {
@@ -79,17 +79,6 @@ export default function MediaPanel({ onPick, onClose }: {
           label: (i.caption ?? "").slice(0, 40) || "imported",
           provenance: "Library",
         })));
-      } else {
-        const { data } = await db
-          .from("model_items")
-          .select("ref_key, media_type, media_url, model_id")
-          .eq("media_type", "image")
-          .order("created_at", { ascending: false })
-          .limit(240);
-        setItems((data ?? []).filter((i) => i.media_url).map((i, n) => ({
-          id: `${i.model_id}-${n}`, url: i.media_url as string,
-          label: "model media", provenance: "Models",
-        })));
       }
     } catch (e) {
       setItems([]);
@@ -149,7 +138,7 @@ export default function MediaPanel({ onPick, onClose }: {
         <span className="k">esc closes</span>
       </div>
       <div className="bar">
-        {(["Upload", "Studio", "Library", "Models", "History"] as Scope[]).map((sc) => (
+        {(["Upload", "Studio", "Library", "History"] as Scope[]).map((sc) => (
           <Chip key={sc} on={scope === sc} onClick={() => setScope(sc)}>{sc}</Chip>
         ))}
         <span className="gsp" />

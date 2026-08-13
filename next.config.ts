@@ -14,6 +14,8 @@ const nextConfig: NextConfig = {
       { source: "/next/credits", destination: "/credits", permanent: false },
       { source: "/next/login", destination: "/login", permanent: false },
       { source: "/next/signup", destination: "/signup", permanent: false },
+      // Models was removed (2026-08-13) — stale links land in the Library.
+      { source: "/models", destination: "/imports", permanent: false },
     ];
   },
 };

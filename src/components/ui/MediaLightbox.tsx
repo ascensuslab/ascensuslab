@@ -5,7 +5,7 @@
 // deliberate non-token surface) · glass top bar · filmstrip · collapsible
 // 320px meta rail (`i` toggles; pages choose the default). Canonical keys:
 //   ← → prev/next · esc close · space play · D download · R reuse ·
-//   M add to model · i inspector · ⇧← first
+//   i inspector · ⇧← first
 // Pages feed items and own their rail/footer content; page-specific keys
 // (bulk's 1–9 repeat jump) come in through extraKeys.
 
@@ -36,7 +36,6 @@ export default function MediaLightbox({
   railFoot,
   railDefaultOpen = true,
   onReuse,
-  onAddToModel,
   extraKeys,
   keysLine,
 }: {
@@ -52,7 +51,6 @@ export default function MediaLightbox({
   railFoot?: (item: LightboxItem) => ReactNode;
   railDefaultOpen?: boolean;
   onReuse?: (item: LightboxItem) => void;
-  onAddToModel?: (item: LightboxItem) => void;
   /** page-specific keys; return true when handled */
   extraKeys?: (e: KeyboardEvent, item: LightboxItem) => boolean;
   keysLine?: string;
@@ -151,13 +149,6 @@ export default function MediaLightbox({
         case "D":
           if (item.url) downloadUrl(item.url);
           break;
-        case "m":
-        case "M":
-          if (onAddToModel) {
-            e.preventDefault();
-            onAddToModel(item);
-          }
-          break;
       }
     };
     // CAPTURE phase: an open overlay owns the keyboard. Registration order on
@@ -167,14 +158,14 @@ export default function MediaLightbox({
     // out of the overlay's business.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, item, idx, items, onOpen, onReuse, onAddToModel, extraKeys]);
+  }, [open, item, idx, items, onOpen, onReuse, extraKeys]);
 
   if (!open || !item) return null;
   const url = item.url ?? undefined;
   const isVideo = item.video ?? (url ? VIDEO_URL_RE.test(url) : false);
   const showRail = railOpen && Boolean(renderRail || railFoot);
   const keys = keysLine ??
-    `← → prev/next · esc close${isVideo ? " · space play" : ""} · i inspector · D download${onReuse ? " · R reuse" : ""}${onAddToModel ? " · M add to model" : ""}`;
+    `← → prev/next · esc close${isVideo ? " · space play" : ""} · i inspector · D download${onReuse ? " · R reuse" : ""}`;
 
   return (
     <div className={`rs-lightbox ${showRail ? "" : "norail"}`}>

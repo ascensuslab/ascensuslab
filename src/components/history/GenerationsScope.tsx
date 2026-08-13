@@ -4,18 +4,14 @@
 // Every generation is its own tile (batches get their own scope); Reuse jumps
 // to the studio with exact inputs (?reuse=).
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import GridTile from "@/components/ui/GridTile";
 import MediaLightbox from "@/components/ui/MediaLightbox";
-import { Selbar } from "@/components/ui/unified";
 import { Group } from "@/components/studio/Inspector";
-import ModelPicker, { type PickerPayload } from "@/components/models/ModelPicker";
 import { BILLING_MODE, fmtUsd, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
 import { isVideoRow, rowUsd } from "@/lib/useSpend";
-import { useRangeSelect } from "@/lib/useRangeSelect";
-import { anchorStyle } from "@/lib/anchor";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import LazyVideo from "@/components/ui/LazyVideo";
@@ -79,28 +75,12 @@ export function GenGrid({
   onClearSearch?: () => void;
 }) {
   const router = useRouter();
-  // add-to-model (drop 9): hover + on a tile opens THE picker, same as Library
-  const [mpick, setMpick] = useState<{ payload: PickerPayload; style: React.CSSProperties } | null>(
-    null,
-  );
   // drop 12 §7: click/Enter opens THE lightbox; the rail stays the inspector
   const [lbId, setLbId] = useState<string | null>(null);
-  // selection is a property of grids (drop 12 §6): THE range hook + THE bar
   const visible = (rows ?? []).filter(
     (r) => matchesGenFilter(r, filter) && matchesGenSearch(r, search),
   );
   const eligible = visible.filter((r) => r.status === "completed" && !!r.image_urls?.[0]);
-  const { picked, pick, none: clearPicked } = useRangeSelect(eligible.map((r) => r.id));
-  const pickMode = picked.size > 0;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      if (e.key === "Escape") clearPicked();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [clearPicked]);
   if (rows === null) {
     return (
       <div className="rs-hempty">
@@ -140,7 +120,7 @@ export function GenGrid({
               {dayCost(g.rows, unit)}
             </span>
           </div>
-          <div className="rs-hgrid rs-pickable">
+          <div className="rs-hgrid">
             {g.rows.map((r) => {
               const url = r.image_urls?.[0];
               const video = isVideoRow(r);
@@ -150,7 +130,6 @@ export function GenGrid({
                   key={r.id}
                   url={url ?? undefined}
                   current={selId === r.id}
-                  selected={picked.has(r.id)}
                   skel={!url && r.status !== "failed"}
                   fail={r.status === "failed"
                     ? { word: "failed", reason: r.error ?? undefined, money: "REFUNDED" }
@@ -159,24 +138,8 @@ export function GenGrid({
                   thumbWidth={200}
                   renderMedia={url && video ? () => <LazyVideo src={url} /> : undefined}
                   onOpen={() => {
-                    if (pickMode && pickable) {
-                      pick(r.id, false);
-                    } else {
-                      onSelect(r);
-                      if (pickable) setLbId(r.id);
-                    }
-                  }}
-                  onPick={pickable ? (shift) => pick(r.id, shift) : undefined}
-                  pickVisible={pickMode}
-                  onAdd={pickMode ? undefined : (rect) => {
-                    setMpick({
-                      payload: {
-                        header: "Add this generation to",
-                        generations: [{ generationId: r.id, mediaIdx: 0 }],
-                        foot: "The generation keeps its History row, prompt and seed. Adding only bundles it.",
-                      },
-                      style: anchorStyle(rect, { width: 320, height: 440 }),
-                    });
+                    onSelect(r);
+                    if (pickable) setLbId(r.id);
                   }}
                   title={r.prompt ?? undefined}
                 />
@@ -185,14 +148,6 @@ export function GenGrid({
           </div>
         </div>
       ))}
-      {mpick && (
-        <ModelPicker
-          payload={mpick.payload}
-          style={mpick.style}
-          onClose={() => setMpick(null)}
-          onAdded={() => clearPicked()}
-        />
-      )}
       <MediaLightbox
         items={eligible.map((r) => ({
           id: r.id,
@@ -204,47 +159,11 @@ export function GenGrid({
         topLeft={(it) => it.id.slice(0, 4)}
         topContext="history"
         onReuse={(it) => router.push(`/?reuse=${it.id}`)}
-        onAddToModel={(it) => {
-          setMpick({
-            payload: {
-              header: "Add this generation to",
-              generations: [{ generationId: it.id, mediaIdx: 0 }],
-              foot: "The generation keeps its History row, prompt and seed. Adding only bundles it.",
-            },
-            style: { position: "fixed", right: 12, bottom: 170, width: 296, zIndex: 60 },
-          });
-        }}
       />
       {hasMore && (
         <Button variant="ghost" className="rs-loadmore" disabled={loadingMore} onClick={onLoadMore}>
           {loadingMore ? "loading…" : "load 100 more"}
         </Button>
-      )}
-      {pickMode && (
-        <Selbar
-          count={picked.size}
-          breakdown="generations"
-          why="adding is a reference — History keeps every row"
-          onDone={clearPicked}
-        >
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={(e) => {
-              const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-              setMpick({
-                payload: {
-                  header: `Add ${picked.size === 1 ? "1 generation" : `${picked.size} generations`} to`,
-                  generations: [...picked].map((id) => ({ generationId: id, mediaIdx: 0 })),
-                  foot: "The generations keep their History rows, prompts and seeds. Adding only bundles them.",
-                },
-                style: anchorStyle(rect, { width: 320, height: 440, align: "right" }),
-              });
-            }}
-          >
-            Add to model ▸
-          </Button>
-        </Selbar>
       )}
     </>
   );

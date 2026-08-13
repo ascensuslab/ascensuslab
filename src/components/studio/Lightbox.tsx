@@ -6,7 +6,6 @@
 // studio-owned and renders through the shell's rail slots. Rail open by
 // default here (drop 12 §7); `i` collapses it.
 
-import { useState } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
 import MediaLightbox, { type LightboxItem } from "@/components/ui/MediaLightbox";
 import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd } from "@/lib/pricing";
@@ -16,7 +15,6 @@ import { LoraChip } from "@/components/ui/chips";
 import { isVideoJob, matchesFilter, type Job } from "@/lib/jobs";
 import { VIDEO_URL_RE } from "@/lib/media";
 import { downloadUrl } from "@/lib/download";
-import ModelPicker from "@/components/models/ModelPicker";
 
 function param(j: Job, key: string): string {
   const v = j.params?.[key];
@@ -27,9 +25,6 @@ export default function Lightbox() {
   const s = useStudio();
   const list = s.jobs.filter((j) => matchesFilter(j, s.filter));
   const byId = new Map(list.map((j) => [j.id, j]));
-  // add-to-model picker (drop 9) — remembers which generation it was opened
-  // for, so navigation/close dismisses it without any effect.
-  const [mpickFor, setMpickFor] = useState<string | null>(null);
 
   const items: LightboxItem[] = list.map((j) => {
     const url = j.images?.[0];
@@ -103,7 +98,6 @@ export default function Lightbox() {
     const job = byId.get(it.id);
     if (!job) return null;
     const url = job.images?.[0];
-    const mpickOpen = !!job.dbId && mpickFor === job.dbId;
     return (
       <>
         <Button
@@ -117,31 +111,11 @@ export default function Lightbox() {
         >
           Reuse exact inputs
         </Button>
-        <Button
-          block
-          variant="ghost"
-          hint="M"
-          disabled={!job.dbId || job.status !== "done"}
-          onClick={() => setMpickFor(mpickOpen ? null : (job.dbId ?? null))}
-        >
-          Add to model ▸
-        </Button>
         <div className="row">
           <Button variant="ghost" size="sm" hint="D" disabled={!url} onClick={() => url && downloadUrl(url)}>
             Download
           </Button>
         </div>
-        {mpickOpen && job.dbId && (
-          <ModelPicker
-            payload={{
-              header: "Add this generation to",
-              generations: [{ generationId: job.dbId, mediaIdx: 0 }],
-              foot: "Adds the image as it is. Reuse, pin and download stay where they are.",
-            }}
-            style={{ position: "fixed", right: 12, bottom: 170, width: 296, zIndex: 60 }}
-            onClose={() => setMpickFor(null)}
-          />
-        )}
       </>
     );
   };
@@ -150,10 +124,7 @@ export default function Lightbox() {
     <MediaLightbox
       items={items}
       openId={s.lightboxId}
-      onOpen={(id) => {
-        s.setLightboxId(id);
-        if (id === null) setMpickFor(null);
-      }}
+      onOpen={(id) => s.setLightboxId(id)}
       topLeft={(it) => {
         const job = byId.get(it.id);
         return job?.dbId ? job.dbId.slice(0, 4) : "····";
@@ -169,13 +140,7 @@ export default function Lightbox() {
           s.setLightboxId(null);
         }
       }}
-      onAddToModel={(it) => {
-        const job = byId.get(it.id);
-        if (job?.dbId && job.status === "done") {
-          setMpickFor(mpickFor === job.dbId ? null : job.dbId);
-        }
-      }}
-      keysLine="← → prev/next · esc close · space play · i inspector · M add to model · R D · ⇧← first"
+      keysLine="← → prev/next · esc close · space play · i inspector · R D · ⇧← first"
     />
   );
 }
