@@ -8,7 +8,6 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import RailShell from "@/components/rail/RailShell";
 import SpendChip from "@/components/costs/SpendChip";
 import { Chip } from "@/components/ui/chips";
 import { Seg } from "@/components/ui/fields";
@@ -104,8 +103,7 @@ export default function HistoryNext() {
     scope === s ? undefined : { display: "none" };
 
   return (
-    <div className="rs-app">
-      <RailShell active="history" />
+    <>
       <main className="rs-main">
         <div className="rs-topbar">
           <span className="rs-crumb">History</span>
@@ -196,6 +194,6 @@ export default function HistoryNext() {
         {scope === "carousels" && <CarRail row={selCar} />}
       </aside>
       <ToastHost />
-    </div>
+    </>
   );
 }

@@ -15,7 +15,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import RailShell from "@/components/rail/RailShell";
 import SpendChip from "@/components/costs/SpendChip";
 import Button, { BlockWhy } from "@/components/ui/Button";
 import GridTile from "@/components/ui/GridTile";
@@ -559,8 +558,7 @@ export default function ImportsNext() {
   const hasAccounts = (accounts ?? []).length > 0;
 
   return (
-    <div className="rs-app">
-      <RailShell active="imports" />
+    <>
       <main className="rs-main">
         <div className="rs-topbar">
           <span className="rs-crumb">
@@ -1133,7 +1131,7 @@ export default function ImportsNext() {
         ) : null}
       </aside>
       <ToastHost />
-    </div>
+    </>
   );
 }
 

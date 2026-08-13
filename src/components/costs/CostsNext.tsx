@@ -9,7 +9,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import RailShell from "@/components/rail/RailShell";
 import SpendChip from "@/components/costs/SpendChip";
 import { Group } from "@/components/studio/Inspector";
 import { Hint, Seg } from "@/components/ui/fields";
@@ -538,10 +537,9 @@ function CreditsCosts() {
 
 export default function CostsNext() {
   return (
-    <div className="rs-app">
-      <RailShell active="costs" />
+    <>
       {BILLING_MODE === "usd" ? <UsdCosts /> : <CreditsCosts />}
       <ToastHost />
-    </div>
+    </>
   );
 }

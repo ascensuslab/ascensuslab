@@ -8,7 +8,6 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import RailShell from "@/components/rail/RailShell";
 import SpendChip from "@/components/costs/SpendChip";
 import { Group } from "@/components/studio/Inspector";
 import { Chip } from "@/components/ui/chips";
@@ -84,8 +83,7 @@ export default function DescribeNext() {
   const canRun = !!d.prepared && !d.preparing && !d.uploading && !d.busy;
 
   return (
-    <div className="rs-app">
-      <RailShell active="describe" />
+    <>
       <main className="rs-main">
         <div className="rs-topbar">
           <span className="rs-crumb">Describe</span>
@@ -350,6 +348,6 @@ export default function DescribeNext() {
           keysLine="esc close · D download"
         />
       )}
-    </div>
+    </>
   );
 }
