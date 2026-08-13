@@ -132,6 +132,10 @@ export default function ImportsNext() {
   const [busy, setBusy] = useState(false);
   const [migrationPending, setMigrationPending] = useState(false);
   const [zipBusy, setZipBusy] = useState(false);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  // two-tier confirm for the selection bar's Remove: armed against ONE
+  // selection identity — any pick creates a new Set, which auto-disarms.
+  const [removeArmedFor, setRemoveArmedFor] = useState<ReadonlySet<string> | null>(null);
   const [acctOpen, setAcctOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -179,6 +183,7 @@ export default function ImportsNext() {
       db
         .from("import_items")
         .select(ITEM_COLS, opts)
+        .neq("status", "removed") // tombstones (Library remove) stay out of the UI
         .order("posted_at", { ascending: false, nullsFirst: false })
         .order("id", { ascending: true })
         .range(from, from + ITEMS_PAGE - 1);
@@ -246,7 +251,7 @@ export default function ImportsNext() {
       setItems((prev) => {
         const byId = new Map(prev.map((i) => [i.id, i] as const));
         for (const [id, row] of patch) {
-          if (row) byId.set(id, row);
+          if (row && row.status !== "removed") byId.set(id, row);
           else byId.delete(id);
         }
         return [...byId.values()].sort(itemOrder);
@@ -368,6 +373,7 @@ export default function ImportsNext() {
     rangePick(item.id, shift);
   };
   const exitSelect = useCallback(() => clearSelected(), [clearSelected]);
+  const confirmRemove = removeArmedFor !== null && removeArmedFor === selected;
 
   // ⌘A selects everything visible; esc leaves select mode / drops the item.
   useEffect(() => {
@@ -448,6 +454,34 @@ export default function ImportsNext() {
       });
     }
     router.push("/bulk");
+  }
+
+  async function removeItems(ids: string[]) {
+    if (!ids.length || removeBusy) return;
+    setRemoveBusy(true);
+    try {
+      const res = await fetch("/api/imports/items/remove", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "remove failed");
+      // Realtime UPDATEs will confirm, but drop locally so the grid reacts now.
+      const gone = new Set(ids);
+      setItems((prev) => prev.filter((i) => !gone.has(i.id)));
+      setCur((c) => (c && gone.has(c.id) ? null : c));
+      clearSelected();
+      toast({
+        kind: "ok",
+        title: `Removed ${data.removed} item${data.removed === 1 ? "" : "s"}`,
+        detail: data.bytes ? `${fmtGB(data.bytes)} freed from storage` : "stored copies deleted",
+      });
+    } catch (e) {
+      toast({ title: "Remove failed", detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setRemoveBusy(false);
+    }
   }
 
   async function deleteAccount() {
@@ -865,7 +899,13 @@ export default function ImportsNext() {
               <Selbar
                 count={selItems.length}
                 breakdown={`${selImages.length} image${selImages.length === 1 ? "" : "s"} · ${selVideos.length} video${selVideos.length === 1 ? "" : "s"}`}
-                why={mixed ? "Bulk takes one kind at a time" : "references only — nothing is deleted"}
+                why={
+                  confirmRemove
+                    ? "removing deletes the stored copies — the original posts stay put"
+                    : mixed
+                      ? "Bulk takes one kind at a time"
+                      : undefined
+                }
                 onDone={exitSelect}
               >
                 <Button variant="ghost" size="sm" disabled={!canBulk} onClick={useInBulk}>
@@ -874,6 +914,25 @@ export default function ImportsNext() {
                 <Button variant="ghost" size="sm" disabled={!selItems.length || zipBusy} onClick={downloadSelected}>
                   {zipBusy ? "Zipping…" : "Download (zip)"}
                 </Button>
+                {confirmRemove ? (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    disabled={removeBusy}
+                    onClick={() => void removeItems(selItems.map((i) => i.id))}
+                  >
+                    {removeBusy ? "Removing…" : `Remove ${selItems.length} item${selItems.length === 1 ? "" : "s"}`}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={!selItems.length || removeBusy}
+                    onClick={() => setRemoveArmedFor(selected)}
+                  >
+                    Remove…
+                  </Button>
+                )}
               </Selbar>
             )}
           </>
@@ -924,7 +983,14 @@ export default function ImportsNext() {
               onRemove={deleteAccount}
             />
           )}
-          {!selectMode && !activeAccount && cur && <SelectedItem item={cur} accounts={accounts ?? []} />}
+          {!selectMode && !activeAccount && cur && (
+            <SelectedItem
+              item={cur}
+              accounts={accounts ?? []}
+              removing={removeBusy}
+              onRemove={() => void removeItems([cur.id])}
+            />
+          )}
           <Group title="Add account" tag={parsed ? PLATFORM_NAME[parsed.platform] : undefined}>
             <Label>Profile URL</Label>
             <div className="rs-url">
@@ -1313,9 +1379,23 @@ function ImpTile({
 
 // ── selected-item detail (inspector) ──
 
-function SelectedItem({ item, accounts }: { item: Item; accounts: Account[] }) {
+function SelectedItem({
+  item,
+  accounts,
+  removing,
+  onRemove,
+}: {
+  item: Item;
+  accounts: Account[];
+  removing: boolean;
+  onRemove: () => void;
+}) {
   const url = item.r2_url;
   const account = accounts.find((a) => a.id === item.account_id);
+  // per-item two-tier confirm — armed against ONE item id, so a different
+  // item renders unarmed without any effect
+  const [confirmFor, setConfirmFor] = useState<string | null>(null);
+  const confirm = confirmFor === item.id;
   return (
     <Group title="Selected">
       <div className="rs-selstage">
@@ -1374,6 +1454,27 @@ function SelectedItem({ item, accounts }: { item: Item; accounts: Account[] }) {
       <Hint>
         Drag it into Compose, Faceswap or a Video slot — or send it to Bulk from select mode.
       </Hint>
+      {confirm ? (
+        <div className="rs-conf">
+          <h5>Remove this item?</h5>
+          <p>
+            Deletes the stored file{item.bytes ? ` (${(item.bytes / 1e6).toFixed(1)} MB)` : ""} from
+            your library. The original post is untouched, and a re-sync won&apos;t bring it back.
+          </p>
+          <div className="r">
+            <Button variant="ghost" disabled={removing} onClick={() => setConfirmFor(null)}>
+              Keep
+            </Button>
+            <Button variant="danger" disabled={removing} onClick={onRemove}>
+              {removing ? "Removing…" : "Remove item"}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button block variant="ghost" onClick={() => setConfirmFor(item.id)}>
+          Remove from library…
+        </Button>
+      )}
     </Group>
   );
 }
