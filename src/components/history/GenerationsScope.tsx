@@ -135,7 +135,7 @@ export function GenGrid({
                     ? { word: "failed", reason: r.error ?? undefined, money: "REFUNDED" }
                     : null}
                   meta={`${r.id.slice(0, 4)} · ${tileTime(r.created_at)}`}
-                  thumbWidth={200}
+                  thumbWidth={400}
                   renderMedia={url && video ? () => <LazyVideo src={url} /> : undefined}
                   onOpen={() => {
                     onSelect(r);
@@ -215,10 +215,10 @@ export function GenRail({ row, unit }: { row: GenRow | null; unit: number }) {
         <div className="rs-selstage">
           {url &&
             (video ? (
-              <video src={url} autoPlay muted loop playsInline controls preload="metadata" />
+              <video src={url} muted loop playsInline controls preload="metadata" />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={thumbUrl(url, 200)} onError={thumbFallback} alt="" />
+              <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" />
             ))}
         </div>
         <Group title="Prompt">

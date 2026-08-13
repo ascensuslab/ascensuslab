@@ -1,11 +1,13 @@
 "use client";
 
-// Grid video that only exists while visible (Phase S2 perf). Off-screen it
+// Grid video that only exists while visible (Phase S2 perf) and only PLAYS
+// while hovered (2026-08-13 — nothing autoplays in grids). Off-screen it
 // renders the poster still (or nothing over the tile's media-empty bg);
-// entering the viewport mounts the real autoplaying <video>, always muted —
-// tiles never play sound (Daniel, 2026-08-05; sound lives in the lightbox
-// controls). Detail/stage players should NOT use this — it's for grids with
-// many simultaneous videos.
+// entering the viewport mounts a PAUSED <video> showing its first frame;
+// mouseenter plays muted, mouseleave pauses and rewinds — tiles never play
+// sound (Daniel, 2026-08-05; sound lives in the lightbox controls).
+// Detail/stage players should NOT use this — it's for grids with many
+// simultaneous videos.
 
 import { useEffect, useRef, useState } from "react";
 import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
@@ -23,6 +25,7 @@ export default function LazyVideo({
   className?: string;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -42,13 +45,29 @@ export default function LazyVideo({
 
   const posterThumb = poster ? thumbUrl(poster, thumbWidth) : undefined;
 
+  const play = () => {
+    void videoRef.current?.play().catch(() => {});
+  };
+  const stop = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.pause();
+    v.currentTime = 0;
+  };
+
   return (
-    <span ref={ref} style={{ position: "absolute", inset: 0, display: "block" }} className={className}>
+    <span
+      ref={ref}
+      style={{ position: "absolute", inset: 0, display: "block" }}
+      className={className}
+      onMouseEnter={play}
+      onMouseLeave={stop}
+    >
       {visible ? (
         <video
+          ref={videoRef}
           src={src}
           poster={posterThumb}
-          autoPlay
           muted
           loop
           playsInline

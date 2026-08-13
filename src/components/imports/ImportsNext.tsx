@@ -79,8 +79,10 @@ const PLATFORM_NAME: Record<Platform, string> = { instagram: "Instagram", tiktok
 const LIMITS = [10, 30, 50, 100, 200, 500];
 const CONSENT_KEY = "rs.imports.consent";
 // per-account tile clamp in the all-accounts view (DOM only — selection,
-// zip and the lightbox always work on the full data)
-const SECTION_CAP = 150;
+// zip and the lightbox always work on the full data). 12 = three 4-up rows.
+const SECTION_CAP = 12;
+// the focused-account view paginates its DOM in steps of this
+const FOCUS_PAGE = 100;
 
 const ITEM_COLS =
   "id, account_id, platform, post_id, media_idx, media_type, post_url, caption, posted_at, r2_url, poster_url, status, error, bytes, width, height, created_at";
@@ -133,6 +135,9 @@ export default function ImportsNext() {
   const [migrationPending, setMigrationPending] = useState(false);
   const [zipBusy, setZipBusy] = useState(false);
   const [removeBusy, setRemoveBusy] = useState(false);
+  // focused-account DOM pagination — keyed to the account so a focus switch
+  // renders the first page without any reset effect
+  const [focusPage, setFocusPage] = useState<{ id: string; n: number } | null>(null);
   // two-tier confirm for the selection bar's Remove: armed against ONE
   // selection identity — any pick creates a new Set, which auto-disarms.
   const [removeArmedFor, setRemoveArmedFor] = useState<ReadonlySet<string> | null>(null);
@@ -724,7 +729,8 @@ export default function ImportsNext() {
                 // All-accounts view clamps each grid (the DOM, not the data —
                 // select-all/zip/lightbox still cover every row); focusing the
                 // account shows everything.
-                const shown = focused ? rows : rows.slice(0, SECTION_CAP);
+                const focusN = focusPage?.id === a.id ? focusPage.n : FOCUS_PAGE;
+                const shown = focused ? rows.slice(0, focusN) : rows.slice(0, SECTION_CAP);
                 return (
                   <div key={a.id} className="sec">
                     <div
@@ -887,7 +893,17 @@ export default function ImportsNext() {
                             setConfirmDelete(false);
                           }}
                         >
-                          Show all {rows.length}
+                          View all {rows.length}
+                        </Chip>
+                      </div>
+                    )}
+                    {focused && rows.length > focusN && (
+                      <div className="rs-lnote">
+                        <span>
+                          Showing {focusN} of {rows.length} items.
+                        </span>
+                        <Chip onClick={() => setFocusPage({ id: a.id, n: focusN + FOCUS_PAGE })}>
+                          Show {Math.min(FOCUS_PAGE, rows.length - focusN)} more
                         </Chip>
                       </div>
                     )}
@@ -1362,9 +1378,9 @@ function ImpTile({
         reason: item.error?.includes("expired") ? "re-sync to retry" : (item.error ?? "re-sync to retry"),
       } : null}
       dragUrl={url ?? undefined}
-      thumbWidth={200}
+      thumbWidth={400}
       renderMedia={url && item.media_type === "video"
-        ? () => <LazyVideo src={url} poster={item.poster_url} thumbWidth={200} />
+        ? () => <LazyVideo src={url} poster={item.poster_url} thumbWidth={400} />
         : undefined}
       onOpen={() => {
         if (selectMode) {
@@ -1401,10 +1417,10 @@ function SelectedItem({
       <div className="rs-selstage">
         {url &&
           (item.media_type === "video" ? (
-            <video src={url} autoPlay muted loop playsInline controls preload="metadata" />
+            <video src={url} muted loop playsInline controls preload="metadata" />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={thumbUrl(url, 200)} onError={thumbFallback} alt="" />
+            <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" />
           ))}
       </div>
       {item.caption && (

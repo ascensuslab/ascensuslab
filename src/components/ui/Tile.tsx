@@ -66,10 +66,13 @@ export default function Tile({
 
   let body: ReactNode;
   if (status === "done" && url) {
-    // Videos always play muted; hovering a tile brings the audio in.
-    // LazyVideo mounts them only while visible (grids can hold many).
+    // Videos play muted and only while hovered (LazyVideo); the ▶ badge is
+    // the video/image tell. LazyVideo also mounts them only while visible.
     body = VIDEO_URL_RE.test(url) ? (
-      <LazyVideo src={url} thumbWidth={400} />
+      <>
+        <LazyVideo src={url} thumbWidth={400} />
+        <span className="rs-vbadge">▶</span>
+      </>
     ) : (
       // eslint-disable-next-line @next/next/no-img-element
       <img src={thumbUrl(url, 400)} onError={thumbFallback} alt={meta ?? ""} loading="lazy" />

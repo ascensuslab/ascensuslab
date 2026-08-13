@@ -7,7 +7,7 @@
 // box that never reflows.
 
 import type { DragEvent, KeyboardEvent, ReactNode } from "react";
-import CardMedia from "@/components/CardMedia";
+import CardMedia, { VIDEO_URL_RE } from "@/components/CardMedia";
 import { TileFail } from "@/components/ui/unified";
 import type { ThumbWidth } from "@/lib/thumb";
 
@@ -98,6 +98,9 @@ export default function GridTile({
         ? renderMedia()
         : url && <CardMedia url={url} alt={alt} thumbWidth={thumbWidth}
             draggable={draggable} generationId={generationId} />)}
+      {!skel && !fail && url && VIDEO_URL_RE.test(url) && (
+        <span className="rs-vbadge">▶</span>
+      )}
       {skel && <span className="rs-skel" />}
       {fail && <TileFail word={fail.word} reason={fail.reason} money={fail.money} />}
       {meta != null && !fail && (

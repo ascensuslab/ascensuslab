@@ -717,7 +717,7 @@
 .rs-dayh{position:sticky;top:0;z-index:2;background:var(--rs-surface);display:flex;align-items:center;gap:9px;padding:11px var(--rs-s8) 7px;border-bottom:1px solid var(--rs-line)}
 .rs-dayh h4{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint);margin:0}
 .rs-dayh .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10px;color:var(--rs-text-faint)}
-.rs-hgrid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:7px;padding:10px var(--rs-s8) 16px}
+.rs-hgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:10px var(--rs-s8) 16px}
 .rs-selstage{aspect-ratio:3/4;border-radius:var(--rs-radius);overflow:hidden;background:var(--rs-media-empty);margin-bottom:12px}
 .rs-selstage img,.rs-selstage video{width:100%;height:100%;object-fit:cover;display:block}
 .rs-loadmore{display:block;margin:14px auto 20px}
@@ -1330,6 +1330,11 @@
 .rs-tile:hover .pick,.rs-tile.on .pick{opacity:1}
 .rs-tile.on{box-shadow:inset 0 0 0 2px var(--rs-select)}
 .rs-tile.on .pick{background:var(--rs-select);color:var(--rs-surface)}
+/* video/image distinction: a small glass ▶ chip, top-right (the pick check
+   owns top-left). Pointer-events off — it's a label, not a control. */
+.rs-vbadge{position:absolute;top:5px;right:5px;width:18px;height:18px;border-radius:99px;
+  display:grid;place-items:center;background:var(--rs-chip-glass);backdrop-filter:blur(6px);
+  color:var(--rs-on-scrim);font-size:8px;line-height:1;pointer-events:none;z-index:2}
 
 
 /* §10 · THE SELECTION BAR — one bar on every multi-select grid (Studio and
