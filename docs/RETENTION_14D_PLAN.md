@@ -4,6 +4,11 @@ Status: designed 2026-08-02, deliberately parked. At ~7.7 GB total (inside
 R2's 10 GB free tier) this saves ~$0.12/month — build it when video volume
 pushes storage into real money. Estimated effort: ~half a day.
 
+Scope decision (Daniel, 2026-08-13, still parked): the Library (`imports/`)
+is PERMANENT — retention covers generations/uploads/describes only. Whether
+carousels (`carousels/`, post-plan feature) join the 14-day clock is
+undecided; settle it when this gets built.
+
 ## The rule
 
 Every generation's FILES live 14 days, then: no view, no download, no Reuse.
