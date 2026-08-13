@@ -20,6 +20,7 @@ const BATCH_LIMIT = 100;
 
 export function useBatchHistory(active: boolean) {
   const [rows, setRows] = useState<BatchAgg[] | null>(null);
+  const anyLiveRef = useRef(false);
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -57,12 +58,13 @@ export function useBatchHistory(active: boolean) {
       } else if (g.status === "failed") a.failed++;
       else a.running++;
     }
-    setRows(
-      list.map((b) => ({
-        ...b,
-        ...(agg.get(b.id) ?? { done: 0, failed: 0, running: 0, thumbs: [] }),
-      })),
-    );
+    const next = list.map((b) => ({
+      ...b,
+      ...(agg.get(b.id) ?? { done: 0, failed: 0, running: 0, thumbs: [] }),
+    }));
+    // the 15s refresh only earns its keep while something is actually moving
+    anyLiveRef.current = next.some((b) => b.status === "running" || b.running > 0);
+    setRows(next);
   }, []);
 
   const loadRef = useRef(load);
@@ -78,7 +80,11 @@ export function useBatchHistory(active: boolean) {
       loadedOnce.current = true;
       queueMicrotask(() => loadRef.current());
     }
-    const t = setInterval(() => loadRef.current(), 15_000);
+    // idle batches don't change — skip the periodic drain (it re-reads every
+    // generation row in 100 batches) unless something was running last load
+    const t = setInterval(() => {
+      if (anyLiveRef.current) loadRef.current();
+    }, 15_000);
     return () => clearInterval(t);
   }, [active]);
 

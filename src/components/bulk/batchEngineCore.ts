@@ -13,7 +13,6 @@
 // item (4 in flight). Phase results flow through values returned by each call,
 // never re-read from UI state mid-run.
 
-import JSZip from "jszip";
 import { createClient } from "@/lib/supabase/client";
 import { parallel } from "@/lib/parallel";
 import { itemState, isSettled } from "@/components/bulk/bulkDerive";
@@ -369,6 +368,7 @@ export class EngineCore {
       zipProgress: { label: `fetching 0/${done.length}`, pct: 0 },
     });
     try {
+      const JSZip = (await import("jszip")).default; // zip code loads on demand
       const zip = new JSZip();
       let failures = 0;
       let fetched = 0;

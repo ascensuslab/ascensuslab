@@ -2,7 +2,6 @@
 // (renaming the carousel renames the files), optional source as -00 so it
 // sorts ahead of the set. JPG re-encodes through a canvas; PNG passes the R2
 // master through untouched at native size.
-import JSZip from "jszip";
 import { doneSlides, exportName, RATIOS, slugify, type CarouselRow } from "@/lib/carousels";
 
 export type ExportFormat = "jpg" | "png";
@@ -58,6 +57,7 @@ export async function exportCarouselZip(args: {
   const slides = doneSlides(carousel.slides);
   if (!slides.length) throw new Error("nothing finished to export");
   const ext = format;
+  const JSZip = (await import("jszip")).default; // zip code loads on demand
   const zip = new JSZip();
 
   const jobs: { name: string; url: string }[] = [];
@@ -115,6 +115,7 @@ export async function exportCarouselsZip(args: {
 }): Promise<{ sets: number; files: number }> {
   const sets = args.carousels.filter((c) => doneSlides(c.slides).length > 0);
   if (!sets.length) throw new Error("nothing finished to export");
+  const JSZip = (await import("jszip")).default; // zip code loads on demand
   const zip = new JSZip();
 
   const seen = new Map<string, number>();

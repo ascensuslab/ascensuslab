@@ -10,6 +10,7 @@
 // account popover (credits · buy · sign out).
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
@@ -105,19 +106,22 @@ export default function RailShell({ active }: { active: RailDest }) {
       </div>
       {ITEMS.map((it) => {
         const href = it.dest === "batch" ? batchHref : it.href;
-        return (
-          <button
-            key={it.dest}
-            type="button"
-            className={`rs-rail-item ${active === it.dest ? "on" : ""}`}
-            title={it.dest === "batch" && href ? "Batch monitor — latest batch" : it.title}
-            disabled={href === null}
-            onClick={() => {
-              if (href && active !== it.dest) router.push(href);
-            }}
-          >
+        const title = it.dest === "batch" && href ? "Batch monitor — latest batch" : it.title;
+        // <Link> so destinations prefetch on hover/viewport — router.push
+        // buttons gave navigation zero prefetch (felt slow on every switch)
+        return href === null ? (
+          <button key={it.dest} type="button" className="rs-rail-item" title={title} disabled>
             {it.label}
           </button>
+        ) : (
+          <Link
+            key={it.dest}
+            href={href}
+            className={`rs-rail-item ${active === it.dest ? "on" : ""}`}
+            title={title}
+          >
+            {it.label}
+          </Link>
         );
       })}
       <div className="rs-rail-spacer" />

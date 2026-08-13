@@ -169,7 +169,7 @@
 .rs-mark i:nth-child(2){right:0;top:0;border-left:none;border-bottom:none}
 .rs-mark i:nth-child(3){left:0;bottom:0;border-right:none;border-top:none}
 .rs-mark i:nth-child(4){right:0;bottom:0;border-left:none;border-top:none}
-.rs-rail-item{width:34px;height:28px;border-radius:var(--rs-radius);display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:var(--rs-t-cap);color:var(--rs-text-faint);cursor:pointer;border:none;background:none;padding:0}
+.rs-rail-item{width:34px;height:28px;border-radius:var(--rs-radius);display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:var(--rs-t-cap);color:var(--rs-text-faint);cursor:pointer;border:none;background:none;padding:0;text-decoration:none}
 .rs-rail-item:hover{background:var(--rs-surface-sunk);color:var(--rs-text-dim)}
 .rs-rail-item.on{background:var(--rs-solid);color:var(--rs-on-solid)}
 .rs-rail-item:disabled{opacity:.35;cursor:default;background:none;color:var(--rs-text-faint)}
@@ -1314,7 +1314,10 @@
    video-vs-img branches die. */
 .rs-tile{appearance:none;position:relative;display:block;width:100%;padding:0;border:0;
   border-radius:var(--rs-radius);overflow:hidden;background:var(--rs-media-empty);
-  cursor:pointer;text-align:initial}
+  cursor:pointer;text-align:initial;
+  /* off-screen tiles skip layout+paint; the box itself keeps its size via
+     aspect-ratio, so no contain-intrinsic-size is needed */
+  content-visibility:auto}
 .rs-tile>img,.rs-tile>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .rs-tile:focus-visible{outline:none;box-shadow:0 0 0 3px var(--rs-focus)}
 .rs-tile .ov{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;

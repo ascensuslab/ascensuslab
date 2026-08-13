@@ -13,9 +13,8 @@
 // that calls /api/imports/reconcile (THE dev path — no Apify webhook without
 // APP_URL) and /drain while anything is pending.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import JSZip from "jszip";
 import RailShell from "@/components/rail/RailShell";
 import SpendChip from "@/components/costs/SpendChip";
 import Button, { BlockWhy } from "@/components/ui/Button";
@@ -341,14 +340,23 @@ export default function ImportsNext() {
     return j && (j.status === "running" || j.status === "fetching") ? j : undefined;
   };
   const visibleAccounts = (accounts ?? []).filter((a) => !filter || a.id === filter);
-  const matchesType = (i: Item) =>
-    typeFilter === "all" ||
-    (typeFilter === "images" ? i.media_type === "image" : i.media_type === "video");
-  const itemsOf = (accountId: string) =>
-    items.filter((i) => i.account_id === accountId && matchesType(i));
-  const visibleItems = items.filter(
-    (i) => (!filter || i.account_id === filter) && matchesType(i),
-  );
+  // One pass per [items, typeFilter]: itemsOf used to rescan the full array
+  // per account per render — O(accounts × items) with up to 10k items.
+  const itemsByAccount = useMemo(() => {
+    const m = new Map<string, Item[]>();
+    for (const i of items) {
+      if (typeFilter === "images" && i.media_type !== "image") continue;
+      if (typeFilter === "video" && i.media_type !== "video") continue;
+      const arr = m.get(i.account_id);
+      if (arr) arr.push(i);
+      else m.set(i.account_id, [i]);
+    }
+    return m;
+  }, [items, typeFilter]);
+  const itemsOf = (accountId: string) => itemsByAccount.get(accountId) ?? [];
+  const visibleItems = filter
+    ? itemsOf(filter)
+    : (accounts ?? []).flatMap((a) => itemsOf(a.id));
   // flat visible order — the shift-click range walks this
   const flatVisible = visibleAccounts.flatMap((a) => itemsOf(a.id));
   // drop 12 §6: THE range hook — the third copy of this logic died with it
@@ -403,6 +411,7 @@ export default function ImportsNext() {
     if (!selItems.length || zipBusy) return;
     setZipBusy(true);
     try {
+      const JSZip = (await import("jszip")).default; // zip code loads on demand
       const zip = new JSZip();
       let failures = 0;
       await Promise.all(

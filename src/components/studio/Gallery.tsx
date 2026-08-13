@@ -7,7 +7,6 @@
 // shift-range, ⌘A, THE bar. The header Select cluster is gone.
 
 import { useEffect, useState } from "react";
-import JSZip from "jszip";
 import { useStudio } from "@/components/studio/useStudioState";
 import Tile from "@/components/ui/Tile";
 import { Empty } from "@/components/ui/feedback";
@@ -71,6 +70,7 @@ export default function Gallery() {
     if (picks.length === 0 || s.zipLabel) return;
     s.setZipLabel(`fetching 0/${picks.length}`);
     try {
+      const JSZip = (await import("jszip")).default; // zip code loads on demand
       const zip = new JSZip();
       let failures = 0;
       let fetched = 0;

@@ -49,6 +49,9 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
+        {/* React hoists this to <head>: media host handshake starts before
+            the first thumb request */}
+        <link rel="preconnect" href="https://storage.realstagram.ai" />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         {/* R4 flip: the rail shell owns all chrome — the legacy StudioHeader
             and floating Pinboard are gone. */}
