@@ -515,6 +515,8 @@
 .rs-mmeta .p{font-size:var(--rs-t-chip);line-height:1.35;color:var(--rs-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rs-mmeta .chips{display:flex;gap:5px}
 .rs-mmeta .chips span{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:9px;color:var(--rs-text-dim);background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);padding:1px 5px}
+.rs-mmeta .chips .cp{font-family:var(--rs-font-mono);font-size:9px;color:var(--rs-text-dim);background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);padding:1px 5px;cursor:pointer}
+.rs-mmeta .chips .cp:hover{color:var(--rs-text)}
 .rs-res{display:flex;gap:5px}
 .rs-res img,.rs-res video,.rs-res .slot{width:64px;aspect-ratio:3/4;border-radius:var(--rs-radius-sm);display:block;flex:none;object-fit:cover}
 .rs-res img,.rs-res video{cursor:pointer}

@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import CardMedia from "@/components/CardMedia";
 import StatusPill from "@/components/ui/StatusPill";
 import { Chip } from "@/components/ui/chips";
+import { toast } from "@/components/ui/feedback";
 import { fmtClock, fmtDur, type SourceGroup } from "@/components/bulk/bulkDerive";
 import { BILLING_MODE } from "@/lib/pricing";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -93,6 +94,19 @@ export default function MonitorRows({
                 <span>{size}</span>
                 {denoise != null && <span>{denoise}</span>}
                 <span>×{g.slots.length}</span>
+                {prompt && (
+                  <button
+                    type="button"
+                    className="cp"
+                    title="copy the exact prompt used (incl. trigger)"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(prompt);
+                      toast({ kind: "ok", title: "Prompt copied" });
+                    }}
+                  >
+                    copy
+                  </button>
+                )}
               </span>
             </span>
             <span className="rs-res">
