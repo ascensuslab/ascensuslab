@@ -4,12 +4,15 @@ import { grokCaption, grokKeySet } from "@/lib/grok";
 
 // Grok captioning (Phase K §2) — happens entirely OUTSIDE ComfyUI, one image
 // per call so a 100-image batch can never hit the serverless time limit; the
-// client drives the loop 4–8 in flight. The result persists onto the
-// bulk_items row as it lands, and a row that already has a prompt returns it
-// without calling xAI — exactly one Grok call per source image, retries never
-// re-bill. The Grok call + system prompt live in src/lib/grok.ts (shared with
-// the studio i2i describe). A failure here costs zero credits and zero GPU:
-// nothing is submitted until every caption settled.
+// client drives the loop, one call per SOURCE image. Captioning is
+// source-atomic: success writes the prompt onto ALL sibling rows sharing the
+// source_url, failure marks them ALL failed — repeats can never split-brain
+// ("1 failed, 2 running"). Every write is scoped `.is("prompt", null)`, so a
+// concurrent caller (second tab) can't be clobbered: zero rows updated means
+// the other tab won — return its persisted prompt instead. The Grok call +
+// system prompt live in src/lib/grok.ts (shared with the studio i2i
+// describe). A failure here costs zero credits and zero GPU: nothing is
+// submitted until every caption settled, and retries never re-bill.
 
 export const maxDuration = 60; // Grok vision runs ~5–10s; default fn limit is tighter
 
@@ -42,29 +45,32 @@ export async function POST(req: NextRequest) {
       .maybeSingle();
     if (!item) return NextResponse.json({ error: "item not found" }, { status: 404 });
 
-    // Cached — this image was already captioned; never call Grok twice for it.
-    if (item.prompt?.trim()) {
-      return NextResponse.json({ prompt: item.prompt, cached: true });
-    }
-
-    // Phase O repeats: sibling rows share a source_url (one image → N item
-    // rows). If any sibling already got its Grok caption, copy it — one
-    // caption per IMAGE stays true no matter how many repeats.
-    const { data: sibling } = await admin
-      .from("bulk_items")
-      .select("prompt")
-      .eq("batch_id", item.batch_id)
-      .eq("source_url", item.source_url)
-      .not("prompt", "is", null)
-      .neq("id", item.id)
-      .limit(1)
-      .maybeSingle();
-    if (sibling?.prompt?.trim()) {
+    // Fast path — this image was already captioned (this row or any sibling
+    // sharing the source_url). Fill every still-uncaptioned sibling from it
+    // and never call Grok twice for one image. This is also the heal for
+    // split-brain rows left by the pre-atomic engine: a failed prompt-null
+    // sibling picks up its luckier sibling's caption here, for free.
+    const existing = item.prompt?.trim()
+      ? item.prompt
+      : (
+          await admin
+            .from("bulk_items")
+            .select("prompt")
+            .eq("batch_id", item.batch_id)
+            .eq("source_url", item.source_url)
+            .not("prompt", "is", null)
+            .limit(1)
+            .maybeSingle()
+        ).data?.prompt;
+    if (existing?.trim()) {
       await admin
         .from("bulk_items")
-        .update({ prompt: sibling.prompt, status: "captioned", error: null })
-        .eq("id", item.id);
-      return NextResponse.json({ prompt: sibling.prompt, cached: true });
+        .update({ prompt: existing, status: "captioned", error: null })
+        .eq("batch_id", item.batch_id)
+        .eq("user_id", user.id)
+        .eq("source_url", item.source_url)
+        .is("prompt", null);
+      return NextResponse.json({ prompt: existing, cached: true });
     }
 
     const { data: batch } = await admin
@@ -84,18 +90,60 @@ export async function POST(req: NextRequest) {
 
     const result = await grokCaption(item.source_url, features);
     if (!result.ok) {
-      // Persist the failure on the item so the batch page can mark + retry it.
-      await admin
+      // Atomic failure: every still-uncaptioned sibling of this image fails
+      // together — a caption failure is a property of the IMAGE, so repeats
+      // must never show "1 failed, 2 running".
+      const { data: marked } = await admin
         .from("bulk_items")
         .update({ status: "failed", error: result.error })
-        .eq("id", item.id);
+        .eq("batch_id", item.batch_id)
+        .eq("user_id", user.id)
+        .eq("source_url", item.source_url)
+        .is("prompt", null)
+        .select("id");
+      if (!marked?.length) {
+        // Zero rows → a concurrent call captioned this source meanwhile;
+        // converge on its success instead of reporting our failure.
+        const { data: won } = await admin
+          .from("bulk_items")
+          .select("prompt")
+          .eq("batch_id", item.batch_id)
+          .eq("source_url", item.source_url)
+          .not("prompt", "is", null)
+          .limit(1)
+          .maybeSingle();
+        if (won?.prompt?.trim()) {
+          return NextResponse.json({ prompt: won.prompt, cached: true });
+        }
+      }
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
 
-    await admin
+    // Atomic success: one Grok call captions the IMAGE — every prompt-null
+    // sibling gets it, including ones previously marked failed.
+    const { data: updated } = await admin
       .from("bulk_items")
       .update({ prompt: result.caption, status: "captioned", error: null })
-      .eq("id", item.id);
+      .eq("batch_id", item.batch_id)
+      .eq("user_id", user.id)
+      .eq("source_url", item.source_url)
+      .is("prompt", null)
+      .select("id");
+    if (!updated?.length) {
+      // A concurrent winner already filled the source — return the persisted
+      // prompt so both tabs converge on one caption per image.
+      const { data: won } = await admin
+        .from("bulk_items")
+        .select("prompt")
+        .eq("batch_id", item.batch_id)
+        .eq("source_url", item.source_url)
+        .not("prompt", "is", null)
+        .limit(1)
+        .maybeSingle();
+      if (won?.prompt?.trim()) {
+        return NextResponse.json({ prompt: won.prompt, cached: true });
+      }
+    }
 
     return NextResponse.json({ prompt: result.caption });
   } catch (err) {

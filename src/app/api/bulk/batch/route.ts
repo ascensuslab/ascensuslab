@@ -314,7 +314,10 @@ export async function POST(req: NextRequest) {
 }
 
 const TRANSITIONS: Record<string, string[]> = {
-  running: ["preparing"],
+  // done → running: the engine re-opens a settled batch when a retry finds
+  // real work (failed captions/gens), so the drawer pill and the second
+  // settle stay truthful.
+  running: ["preparing", "done"],
   done: ["preparing", "running"],
   cancelled: ["preparing", "running"],
 };

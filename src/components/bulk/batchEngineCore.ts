@@ -6,12 +6,12 @@
 // like two legacy Resume clicks; the real fix is a server-side item claim,
 // deliberately out of scope.)
 //
-// The orchestration itself is the legacy monitor's, moved verbatim
-// (src/app/bulk/[batchId]/page.tsx, Phase K §5): two strictly ordered phases —
-// caption everything missing a prompt (6 in flight, two waves so a repeat
-// sibling can never race its original into Grok), then submit every captioned
-// item (4 in flight). Phase results flow through values returned by each call,
-// never re-read from UI state mid-run.
+// The orchestration: two strictly ordered phases — caption everything missing
+// a prompt (grouped by source_url, ONE atomic /api/bulk/caption call per
+// source image, 6 sources in flight; the route writes success or failure onto
+// ALL sibling rows so repeats can never split-brain), then submit every
+// captioned item (4 in flight). Phase results flow through values returned by
+// each call, never re-read from UI state mid-run.
 
 import { createClient } from "@/lib/supabase/client";
 import { parallel } from "@/lib/parallel";
@@ -215,48 +215,71 @@ export class EngineCore {
     this.patch({ running: true, notice: null });
     try {
       // ── phase 1: caption everything that needs it ──
-      const { items: fresh } = await this.fetchAll();
+      const { items: fresh, gens: gens0 } = await this.fetchAll();
       const toCaption = fresh.filter((it) => !it.prompt?.trim());
       const captioned = new Set(fresh.filter((it) => it.prompt?.trim()).map((it) => it.id));
-      const captionOne = async (it: ItemRow) => {
+
+      // Retry-after-settle: maybeMarkDone flipped the batch to done; if the
+      // retry finds real work, re-open it so the drawer pill / auto-resume
+      // see a running batch and the next settle can re-mark done.
+      if (this.snap.batch?.status === "done") {
+        const needsWork = fresh.some((it) => {
+          if (!it.prompt?.trim()) return true;
+          const gen = it.generation_id ? gens0[it.generation_id] : undefined;
+          return !gen || gen.status === "failed";
+        });
+        if (needsWork) {
+          this.doneMarked = false;
+          await fetch("/api/bulk/batch", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ batchId: this.batchId, status: "running" }),
+          }).catch(() => {});
+          if (this.snap.batch) {
+            this.patch({ batch: { ...this.snap.batch, status: "running" } });
+          }
+        }
+      }
+
+      // Phase O repeats: sibling items share a source_url and must get ONE
+      // Grok caption per image. Group by source and make ONE call per group —
+      // the route captions atomically (every prompt-null sibling succeeds or
+      // fails together), so waves, per-source chains, and heal passes are
+      // gone. A 409 means the batch was cancelled elsewhere: stop the loop,
+      // mark nothing.
+      const bySource = new Map<string, ItemRow[]>();
+      for (const it of toCaption) {
+        const g = bySource.get(it.source_url);
+        if (g) g.push(it);
+        else bySource.set(it.source_url, [it]);
+      }
+      const captionSource = async (group: ItemRow[]) => {
         if (this.cancelFlag) return;
-        this.markTransient(it.id, "captioning");
+        for (const it of group) this.markTransient(it.id, "captioning");
         try {
           const res = await fetch("/api/bulk/caption", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ itemId: it.id }),
+            body: JSON.stringify({ itemId: group[0].id }),
           });
           const data = await res.json();
+          if (res.status === 409) {
+            this.cancelFlag = true;
+            return;
+          }
           if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
-          captioned.add(it.id);
-          this.setItemPatch(it.id, { prompt: data.prompt, status: "captioned", error: null });
+          for (const it of group) {
+            captioned.add(it.id);
+            this.setItemPatch(it.id, { prompt: data.prompt, status: "captioned", error: null });
+          }
         } catch (e) {
-          this.setItemPatch(it.id, {
-            status: "failed",
-            error: `caption: ${e instanceof Error ? e.message : e}`,
-          });
+          const msg = `caption: ${e instanceof Error ? e.message : e}`;
+          for (const it of group) this.setItemPatch(it.id, { status: "failed", error: msg });
         } finally {
-          this.markTransient(it.id, null);
+          for (const it of group) this.markTransient(it.id, null);
         }
       };
-      // Phase O repeats: sibling items share a source_url and must get ONE
-      // Grok caption per image. Caption the first of each source in wave 1;
-      // wave 2 (the duplicates) then hits the server's sibling-copy path —
-      // two waves so a duplicate can never race its original into Grok.
-      const seenSource = new Set<string>();
-      const firstOfSource: ItemRow[] = [];
-      const duplicates: ItemRow[] = [];
-      for (const it of toCaption) {
-        if (seenSource.has(it.source_url)) duplicates.push(it);
-        else {
-          seenSource.add(it.source_url);
-          firstOfSource.push(it);
-        }
-      }
-      await parallel(firstOfSource, CAPTION_PARALLEL, captionOne);
-      if (this.cancelFlag) return;
-      await parallel(duplicates, CAPTION_PARALLEL, captionOne);
+      await parallel([...bySource.values()], CAPTION_PARALLEL, captionSource);
       if (this.cancelFlag) return;
 
       // ── phase 2: all captions settled — submit every runnable item ──
@@ -277,6 +300,11 @@ export class EngineCore {
             body: JSON.stringify({ itemId: it.id }),
           });
           const data = await res.json();
+          if (res.status === 409) {
+            // batch cancelled from another tab — stop, don't stamp errors
+            this.cancelFlag = true;
+            return;
+          }
           if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
           this.setItemPatch(it.id, { generation_id: data.generationId, error: null });
           if (!data.skipped) {

@@ -30,6 +30,101 @@ export function grokKeySet(): boolean {
   return Boolean(process.env.GROK_API);
 }
 
+export type GrokCaption =
+  | { ok: true; caption: string }
+  | { ok: false; error: string; status: number };
+
+// xAI downloads the image itself from the URL we pass, and its fetcher
+// sometimes drops mid-transfer (a 400 image_download_interrupted took out half
+// a bulk batch on 2026-08-14). On that class of error we fetch the image
+// ourselves and resend it inline as a data URL — one extra round trip, and
+// their fetcher is out of the loop. Other transient failures (429/5xx/network)
+// get one bounded retry. All callers run behind maxDuration=60 routes, so
+// recovery only starts if <25s have elapsed and the second call is capped at
+// 25s: worst case ≈ 25 + 10 + 25 = 60s.
+const IMAGE_DL_RE = /image_download|image_fetch|failed to download/i;
+const INLINE_MAX_BYTES = 15 * 1024 * 1024; // xAI's own cap is 20MiB
+
+type PostOut =
+  | { ok: true; caption: string }
+  | { ok: false; error: string; status: number; imageDl?: boolean; transient?: boolean };
+
+async function postVision(
+  key: string,
+  messages: unknown[],
+  timeoutMs = 55_000,
+): Promise<PostOut> {
+  let res: Response;
+  try {
+    res = await fetch(XAI_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+      body: JSON.stringify({
+        model: MODEL,
+        max_tokens: 4096,
+        temperature: 0.7,
+        messages,
+      }),
+    });
+  } catch (e) {
+    return {
+      ok: false,
+      error: `xAI unreachable: ${e instanceof Error ? e.message : String(e)}`,
+      status: 502,
+      transient: true,
+    };
+  }
+  if (!res.ok) {
+    const detail = await res.text();
+    return {
+      ok: false,
+      error: `xAI ${res.status}: ${detail.slice(0, 300)}`,
+      status: 502,
+      imageDl: IMAGE_DL_RE.test(detail),
+      transient: res.status === 429 || res.status >= 500,
+    };
+  }
+  const data = await res.json();
+  const caption: string | undefined = data?.choices?.[0]?.message?.content?.trim();
+  if (!caption) return { ok: false, error: "empty response from xAI", status: 502 };
+  return { ok: true, caption };
+}
+
+async function fetchAsDataUrl(imageUrl: string): Promise<string | null> {
+  try {
+    const res = await fetch(imageUrl, { signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.byteLength === 0 || buf.byteLength > INLINE_MAX_BYTES) return null;
+    const mime = res.headers.get("content-type")?.split(";")[0]?.trim() || "image/jpeg";
+    return `data:${mime};base64,${buf.toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
+
+async function visionWithInlineFallback(
+  key: string,
+  imageUrl: string,
+  build: (url: string) => unknown[],
+): Promise<GrokCaption> {
+  const startedAt = Date.now();
+  const budgetLeft = () => Date.now() - startedAt < 25_000;
+  let out = await postVision(key, build(imageUrl));
+  if (!out.ok && out.imageDl && budgetLeft()) {
+    const dataUrl = await fetchAsDataUrl(imageUrl);
+    if (dataUrl) out = await postVision(key, build(dataUrl), 25_000);
+  } else if (!out.ok && out.transient && budgetLeft()) {
+    await new Promise((r) => setTimeout(r, 2000));
+    out = await postVision(key, build(imageUrl), 25_000);
+  }
+  return out.ok ? out : { ok: false, error: out.error, status: out.status };
+}
+
 // General image→text for the /describe tab (Phase A): the user's instruction
 // drives the call directly — unlike grokCaption there is no character-LoRA
 // framing. Same model, same key, no credits.
@@ -42,51 +137,16 @@ export async function grokDescribe(
   if (!/^https:\/\//.test(imageUrl)) {
     return { ok: false, error: "a public https image URL is required", status: 400 };
   }
-
-  let res: Response;
-  try {
-    res = await fetch(XAI_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
-      },
-      signal: AbortSignal.timeout(55_000),
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 4096,
-        temperature: 0.7,
-        messages: [
-          {
-            role: "user",
-            content: [
-              { type: "text", text: instruction.trim() || "Describe this image in detail." },
-              { type: "image_url", image_url: { url: imageUrl, detail: "high" } },
-            ],
-          },
-        ],
-      }),
-    });
-  } catch (e) {
-    return {
-      ok: false,
-      error: `xAI unreachable: ${e instanceof Error ? e.message : String(e)}`,
-      status: 502,
-    };
-  }
-  if (!res.ok) {
-    const detail = await res.text();
-    return { ok: false, error: `xAI ${res.status}: ${detail.slice(0, 300)}`, status: 502 };
-  }
-  const data = await res.json();
-  const caption: string | undefined = data?.choices?.[0]?.message?.content?.trim();
-  if (!caption) return { ok: false, error: "empty response from xAI", status: 502 };
-  return { ok: true, caption };
+  return visionWithInlineFallback(key, imageUrl.trim(), (url) => [
+    {
+      role: "user",
+      content: [
+        { type: "text", text: instruction.trim() || "Describe this image in detail." },
+        { type: "image_url", image_url: { url, detail: "high" } },
+      ],
+    },
+  ]);
 }
-
-export type GrokCaption =
-  | { ok: true; caption: string }
-  | { ok: false; error: string; status: number };
 
 // One Grok vision call: a public image URL + the fixed subject `features` →
 // the scene prompt (no trigger prefix — the caller prepends whatever it wants).
@@ -101,51 +161,21 @@ export async function grokCaption(
   if (!/^https:\/\//.test(imageUrl)) {
     return { ok: false, error: "a public https image URL is required", status: 400 };
   }
-
-  let res: Response;
-  try {
-    res = await fetch(XAI_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
-      },
-      signal: AbortSignal.timeout(55_000),
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 4096,
-        temperature: 0.7,
-        messages: [
-          {
-            role: "system",
-            content: SYSTEM_PROMPT.replace("[INPUT CHARACTER FEATURES]", feats),
-          },
-          {
-            role: "user",
-            content: [
-              {
-                type: "image_url",
-                // Public URL (R2) — no base64 needed.
-                image_url: { url: imageUrl, detail: "high" },
-              },
-            ],
-          },
-        ],
-      }),
-    });
-  } catch (e) {
-    return {
-      ok: false,
-      error: `xAI unreachable: ${e instanceof Error ? e.message : String(e)}`,
-      status: 502,
-    };
-  }
-  if (!res.ok) {
-    const detail = await res.text();
-    return { ok: false, error: `xAI ${res.status}: ${detail.slice(0, 300)}`, status: 502 };
-  }
-  const data = await res.json();
-  const caption: string | undefined = data?.choices?.[0]?.message?.content?.trim();
-  if (!caption) return { ok: false, error: "empty caption from xAI", status: 502 };
-  return { ok: true, caption };
+  return visionWithInlineFallback(key, imageUrl, (url) => [
+    {
+      role: "system",
+      content: SYSTEM_PROMPT.replace("[INPUT CHARACTER FEATURES]", feats),
+    },
+    {
+      role: "user",
+      content: [
+        {
+          type: "image_url",
+          // Public URL (R2) on the first try — no base64 unless xAI's
+          // fetcher fails to pull it.
+          image_url: { url, detail: "high" },
+        },
+      ],
+    },
+  ]);
 }

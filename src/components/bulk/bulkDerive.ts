@@ -109,7 +109,9 @@ export function groupBySource(
       doneCount,
       failedCount,
       firstIdx: list[0].idx,
-      firstPrompt: list[0].prompt,
+      // any sibling's prompt — they're identical by the atomic-caption
+      // contract, and sibling 0 specifically may predate a heal
+      firstPrompt: list.find((it) => it.prompt)?.prompt ?? null,
       error: failedSlot ? (failedSlot.gen?.error ?? failedSlot.item.error) : null,
       avgSec: durations.length
         ? durations.reduce((a, b) => a + b, 0) / durations.length
