@@ -7,7 +7,7 @@ import { grokDescribe } from "@/lib/grok";
 // return the text. No credits (Grok cost is ours), no webhook, no pending
 // state, no reconcile — the WaveSpeed multi-model machinery is gone.
 
-export const maxDuration = 60;
+export const maxDuration = 120; // grok-4.6 vision can think >1min under load
 
 export async function POST(req: NextRequest) {
   try {

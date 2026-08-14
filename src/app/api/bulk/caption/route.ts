@@ -14,7 +14,7 @@ import { grokCaption, grokKeySet } from "@/lib/grok";
 // describe). A failure here costs zero credits and zero GPU: nothing is
 // submitted until every caption settled, and retries never re-bill.
 
-export const maxDuration = 60; // Grok vision runs ~5–10s; default fn limit is tighter
+export const maxDuration = 120; // grok-4.6 vision can think >1min under load
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

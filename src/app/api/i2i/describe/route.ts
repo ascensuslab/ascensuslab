@@ -8,7 +8,7 @@ import { grokCaption, grokKeySet } from "@/lib/grok";
 // prefix client-side. No DB, no credits — captions are free; the generation
 // that follows goes through the normal /api/generate studio flow. Grok only.
 
-export const maxDuration = 60;
+export const maxDuration = 120; // grok-4.6 vision can think >1min under load
 
 export async function GET() {
   return NextResponse.json({ keySet: grokKeySet() });

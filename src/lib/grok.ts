@@ -39,9 +39,11 @@ export type GrokCaption =
 // a bulk batch on 2026-08-14). On that class of error we fetch the image
 // ourselves and resend it inline as a data URL — one extra round trip, and
 // their fetcher is out of the loop. Other transient failures (429/5xx/network)
-// get one bounded retry. All callers run behind maxDuration=60 routes, so
-// recovery only starts if <25s have elapsed and the second call is capped at
-// 25s: worst case ≈ 25 + 10 + 25 = 60s.
+// get one bounded retry. grok-4.6 can think for well over a minute on a
+// vision call under load (Daniel, 2026-08-14: raise it to ~2min), so callers
+// run behind maxDuration=120 routes; recovery only starts if <45s have
+// elapsed and the second call is capped at 60s: worst case ≈ 45 + 10 + 60 =
+// 115s, and a full slow first attempt (110s) still returns inside the budget.
 const IMAGE_DL_RE = /image_download|image_fetch|failed to download/i;
 const INLINE_MAX_BYTES = 15 * 1024 * 1024; // xAI's own cap is 20MiB
 
@@ -52,7 +54,7 @@ type PostOut =
 async function postVision(
   key: string,
   messages: unknown[],
-  timeoutMs = 55_000,
+  timeoutMs = 110_000,
 ): Promise<PostOut> {
   let res: Response;
   try {
@@ -113,14 +115,14 @@ async function visionWithInlineFallback(
   build: (url: string) => unknown[],
 ): Promise<GrokCaption> {
   const startedAt = Date.now();
-  const budgetLeft = () => Date.now() - startedAt < 25_000;
+  const budgetLeft = () => Date.now() - startedAt < 45_000;
   let out = await postVision(key, build(imageUrl));
   if (!out.ok && out.imageDl && budgetLeft()) {
     const dataUrl = await fetchAsDataUrl(imageUrl);
-    if (dataUrl) out = await postVision(key, build(dataUrl), 25_000);
+    if (dataUrl) out = await postVision(key, build(dataUrl), 60_000);
   } else if (!out.ok && out.transient && budgetLeft()) {
     await new Promise((r) => setTimeout(r, 2000));
-    out = await postVision(key, build(imageUrl), 25_000);
+    out = await postVision(key, build(imageUrl), 60_000);
   }
   return out.ok ? out : { ok: false, error: out.error, status: out.status };
 }
