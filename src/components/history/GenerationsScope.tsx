@@ -1,14 +1,20 @@
 "use client";
 
-// History · Generations: 8-across 3:4 day-grouped grid + the Selected rail.
+// History · Generations: 4-across 3:4 day-grouped grid + the Selected rail.
 // Every generation is its own tile (batches get their own scope); Reuse jumps
-// to the studio with exact inputs (?reuse=).
+// to the studio with exact inputs (?reuse=). Shift-range selection (drop 12
+// §6 semantics, same hook as Studio/Library) feeds a zip download of the
+// full-quality originals.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import GridTile from "@/components/ui/GridTile";
 import MediaLightbox from "@/components/ui/MediaLightbox";
+import { Selbar } from "@/components/ui/unified";
+import { toast } from "@/components/ui/feedback";
+import { useRangeSelect } from "@/lib/useRangeSelect";
+import { parallel } from "@/lib/parallel";
 import { Group } from "@/components/studio/Inspector";
 import { BILLING_MODE, fmtUsd, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
 import { isVideoRow, rowUsd } from "@/lib/useSpend";
@@ -77,10 +83,82 @@ export function GenGrid({
   const router = useRouter();
   // drop 12 §7: click/Enter opens THE lightbox; the rail stays the inspector
   const [lbId, setLbId] = useState<string | null>(null);
+  const [zipBusy, setZipBusy] = useState(false);
   const visible = (rows ?? []).filter(
     (r) => matchesGenFilter(r, filter) && matchesGenSearch(r, search),
   );
   const eligible = visible.filter((r) => r.status === "completed" && !!r.image_urls?.[0]);
+  // select mode is not a button — it exists while anything is selected
+  const { picked, pick, none, setPicked } = useRangeSelect(eligible.map((r) => r.id));
+  const selectMode = picked.size > 0;
+  const picks = eligible.filter((r) => picked.has(r.id));
+  const pickedVideos = picks.filter((r) => isVideoRow(r)).length;
+
+  // ⌘A picks everything visible; esc leaves select mode (lightbox owns keys
+  // while open). No-deps re-subscribe, same as ImportsNext.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      if (lbId) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && eligible.length) {
+        e.preventDefault();
+        setPicked(new Set(eligible.map((r) => r.id)));
+      } else if (e.key === "Escape" && picked.size) {
+        none();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // Client-side zip of the picked originals — same CORS-dodging fetch as
+  // Studio/Library, bounded at 4 concurrent for big selections.
+  async function downloadSelected() {
+    if (!picks.length || zipBusy) return;
+    setZipBusy(true);
+    try {
+      const JSZip = (await import("jszip")).default; // zip code loads on demand
+      const zip = new JSZip();
+      let failures = 0;
+      await parallel(picks, 4, async (r, idx) => {
+        try {
+          const raw = r.image_urls![0];
+          // unique param forces an edge MISS so the copy carries CORS headers
+          const u = `${raw}${raw.includes("?") ? "&" : "?"}cors=${Date.now()}-${idx}`;
+          const res = await fetch(u, { cache: "reload", mode: "cors" });
+          if (!res.ok) throw new Error(String(res.status));
+          const ext = raw.match(/\.(png|jpe?g|webp|gif|mp4|webm|mov)(\?|$)/i)?.[1]
+            ?? (isVideoRow(r) ? "mp4" : "png");
+          const seed = r.params?.seed;
+          zip.file(
+            `${String(idx + 1).padStart(3, "0")}-${r.id.slice(0, 8)}${seed != null ? `-seed-${seed}` : ""}.${ext}`,
+            await res.blob(),
+          );
+        } catch {
+          failures++;
+        }
+      });
+      if (Object.keys(zip.files).length === 0) throw new Error("nothing could be fetched");
+      const blob = await zip.generateAsync({ type: "blob" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `history-${new Date().toISOString().slice(0, 10)}.zip`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      const ok = picks.length - failures;
+      toast({
+        kind: "ok",
+        title: "Zip ready",
+        detail: `${ok} file${ok === 1 ? "" : "s"}${failures ? ` · ${failures} failed` : ""}`,
+      });
+    } catch (e) {
+      toast({ title: "Download failed", detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setZipBusy(false);
+    }
+  }
+
   if (rows === null) {
     return (
       <div className="rs-hempty">
@@ -130,6 +208,7 @@ export function GenGrid({
                   key={r.id}
                   url={url ?? undefined}
                   current={selId === r.id}
+                  selected={picked.has(r.id)}
                   skel={!url && r.status !== "failed"}
                   fail={r.status === "failed"
                     ? { word: "failed", reason: r.error ?? undefined, money: "REFUNDED" }
@@ -138,9 +217,15 @@ export function GenGrid({
                   thumbWidth={400}
                   renderMedia={url && video ? () => <LazyVideo src={url} /> : undefined}
                   onOpen={() => {
+                    if (selectMode) {
+                      if (pickable) pick(r.id, false);
+                      return;
+                    }
                     onSelect(r);
                     if (pickable) setLbId(r.id);
                   }}
+                  onPick={pickable ? (shift) => pick(r.id, shift) : undefined}
+                  pickVisible={selectMode}
                   title={r.prompt ?? undefined}
                 />
               );
@@ -148,6 +233,19 @@ export function GenGrid({
           </div>
         </div>
       ))}
+      {selectMode && (
+        <div style={{ position: "sticky", bottom: 0, zIndex: 4 }}>
+          <Selbar
+            count={picks.length}
+            breakdown={`${picks.length - pickedVideos} image${picks.length - pickedVideos === 1 ? "" : "s"} · ${pickedVideos} video${pickedVideos === 1 ? "" : "s"}`}
+            onDone={none}
+          >
+            <Button variant="ghost" size="sm" disabled={!picks.length || zipBusy} onClick={downloadSelected}>
+              {zipBusy ? "Zipping…" : "Download (zip)"}
+            </Button>
+          </Selbar>
+        </div>
+      )}
       <MediaLightbox
         items={eligible.map((r) => ({
           id: r.id,
