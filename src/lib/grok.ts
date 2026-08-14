@@ -5,7 +5,7 @@
 // server-only. Captions cost no credits and touch no GPU.
 
 const XAI_URL = "https://api.x.ai/v1/chat/completions";
-const MODEL = "grok-4.3-latest";
+const MODEL = "grok-4.6";
 
 // Verbatim from PHASE_K_BULK_GENERATION.md §2 — [INPUT CHARACTER FEATURES] is
 // substituted with the run's `features`.
