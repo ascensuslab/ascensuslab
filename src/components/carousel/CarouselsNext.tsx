@@ -276,18 +276,40 @@ export default function CarouselsNext() {
                         {picked.has(c.id) ? "✓" : ""}
                       </span>
                       <span className="cvs">
-                        {[0, 1, 2, 3].map((i) => done[i]
-                          ? <span key={i} onClick={(e) => { e.stopPropagation(); openPreview(c, done[i].id); }}>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={thumbUrl(done[i].image_url as string, 64)} alt="" onError={thumbFallback} />
-                            </span>
-                          : <span key={i} className="gap" />)}
+                        {/* one slot per slide, in idx order — live state, not
+                            just the done ones packed left */}
+                        {[...c.slides].sort((a, b) => a.idx - b.idx).slice(0, 4).map((s) =>
+                          s.status === "done" && s.image_url
+                            ? <span key={s.id} onClick={(e) => { e.stopPropagation(); openPreview(c, s.id); }}>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={thumbUrl(s.image_url, 200)} alt="" onError={thumbFallback} />
+                              </span>
+                            : <span
+                                key={s.id}
+                                className={s.status === "failed" ? "gap bad" : s.status === "generating" ? "gap rend" : "gap"}
+                                title={s.status === "failed" ? (s.error ?? "failed") : s.status === "generating" ? "rendering…" : "queued"}
+                              />,
+                        )}
+                        {Array.from({ length: Math.max(0, 4 - c.slides.length) }).map((_, i) => (
+                          <span key={`pad-${i}`} className="gap" />
+                        ))}
                       </span>
                       <span className="m">
                         <span className="nm">{c.name}</span>
                         <span className="sub rs-mono">
                           <span className="rt">{c.ratio}</span>
-                          <span>{done.length === 4 ? "4 slides" : `${done.length} of 4 slides`}</span>
+                          {(() => {
+                            const failed = c.slides.filter((s) => s.status === "failed").length;
+                            const live = c.slides.some((s) => s.status === "generating" || s.status === "wait");
+                            return (
+                              <span>
+                                {live
+                                  ? `rendering ${done.length} of 4`
+                                  : done.length === 4 ? "4 slides" : `${done.length} of 4 slides`}
+                                {failed > 0 && !live ? ` · ${failed} failed` : ""}
+                              </span>
+                            );
+                          })()}
                         </span>
                       </span>
                       <span className="cost rs-mono">

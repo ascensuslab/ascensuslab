@@ -12,7 +12,7 @@ import { uploadFile } from "@/lib/uploadClient";
 import { toast } from "@/components/ui/feedback";
 import type { StagedSource } from "@/components/bulk/useBulkStaging";
 
-export const BULK_CAROUSEL_CAP = 50;
+export const BULK_CAROUSEL_CAP = 100;
 
 export type KeyMeta = { set: boolean; last4: string | null };
 export type BulkCarouselFailure = { name: string; error: string; carouselId?: string };
