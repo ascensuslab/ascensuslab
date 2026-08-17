@@ -965,6 +965,7 @@ export default function ImportsNext() {
             id: i.id,
             url: i.r2_url as string,
             video: i.media_type === "video",
+            poster: i.poster_url,
           }))}
           openId={lbId}
           onOpen={setLbId}

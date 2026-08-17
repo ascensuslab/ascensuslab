@@ -23,7 +23,39 @@ export type LightboxItem = {
   statusWord?: string;
   /** filmstrip thumb override (defaults to url at width 200) */
   thumb?: string | null;
+  /** video poster — when set, the filmstrip never mounts a <video> for it */
+  poster?: string | null;
 };
+
+// Filmstrip video thumb. NEVER plays (the stage owns motion); with a poster it
+// is a plain 200px image, without one it mounts a paused metadata-preload
+// <video> only while scrolled into view — before this, every video item in the
+// strip was a full-res autoplaying loop (~100 simultaneous decodes on a
+// video-heavy History page, 2026-08-16).
+function ThumbVideo({ url, poster }: { url: string; poster?: string | null }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (poster || !ref.current) return;
+    const io = new IntersectionObserver(
+      ([e]) => setSeen(e.isIntersecting),
+      { rootMargin: "120px" },
+    );
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [poster]);
+  return (
+    <span ref={ref} style={{ position: "absolute", inset: 0 }}>
+      {poster ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={thumbUrl(poster, 200)} onError={thumbFallback} alt="" loading="lazy" />
+      ) : seen ? (
+        <video src={url} muted playsInline preload="metadata" />
+      ) : null}
+      <span className="rs-vbadge">▶</span>
+    </span>
+  );
+}
 
 export default function MediaLightbox({
   items,
@@ -231,7 +263,7 @@ export default function MediaLightbox({
               >
                 {tu ? (
                   (it.video ?? VIDEO_URL_RE.test(tu)) ? (
-                    <video src={tu} autoPlay muted loop playsInline preload="metadata" />
+                    <ThumbVideo url={tu} poster={it.poster} />
                   ) : (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={thumbUrl(tu, 200)} onError={thumbFallback} alt="" loading="lazy" />

@@ -1343,6 +1343,8 @@
 .rs-vbadge{position:absolute;top:5px;right:5px;width:18px;height:18px;border-radius:99px;
   display:grid;place-items:center;background:var(--rs-chip-glass);backdrop-filter:blur(6px);
   color:var(--rs-on-scrim);font-size:8px;line-height:1;pointer-events:none;z-index:2}
+/* filmstrip thumbs are 50×66 — shrink the chip so it doesn't swallow them */
+.rs-lb-strip .rs-vbadge{top:3px;right:3px;width:13px;height:13px;font-size:6px}
 
 
 /* §10 · THE SELECTION BAR — one bar on every multi-select grid (Studio and
