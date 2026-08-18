@@ -21,7 +21,8 @@ export type BulkSeed = {
   scheduler?: string;
   turboLoraStrength?: number;
   sources: { url: string; width?: number; height?: number }[];
-  /** R2-hosted videos → bulk's video-frames mode (Imports "Use in Bulk") */
+  /** R2-hosted videos → bulk's video-frames mode (no producer since the
+   *  Library was removed 2026-08-18; kept for future URL seeds) */
   videoSources?: { url: string; name?: string }[];
 };
 

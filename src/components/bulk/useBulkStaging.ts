@@ -3,8 +3,8 @@
 // The Bulk staging store (BulkCtx): sources, template, size, run knobs,
 // per-batch overrides, and the run() flow — legacy BulkWorkspace logic moved
 // verbatim where it was proven (upload loop, video-frame capture, cost gate),
-// extended with url-backed sources (Imports "Use in Bulk" / reuse-in-bulk:
-// already on R2, never re-uploaded) and Phase V overrides.
+// extended with url-backed sources (reuse-in-bulk: already on R2, never
+// re-uploaded) and Phase V overrides.
 //
 // After Run the screen STAYS here (design: staging + running are one grid) —
 // run() just sets activeBatchId; BulkNext mounts useBatchEngine on it and the

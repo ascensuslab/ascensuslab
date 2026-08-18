@@ -1,5 +1,4 @@
 import {
-  CopyObjectCommand,
   DeleteObjectsCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
@@ -7,8 +6,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 
-// Shared server-side R2 (S3) client — extracted from the upload routes at
-// Phase S so imports can stream media in. Lazy singleton like everywhere else.
+// Shared server-side R2 (S3) client. Lazy singleton like everywhere else.
 
 let _s3: S3Client | null = null;
 export function r2Client(): S3Client {
@@ -55,21 +53,6 @@ export async function streamUrlToR2(
   return { url: `${R2_PUBLIC()}/${key}`, bytes: Number.isFinite(len) && len > 0 ? len : 0 };
 }
 
-/**
- * Server-side same-bucket copy (no download, no egress). Used by the
- * (formerly used by the Models preserve flow, removed 2026-08-13).
- * Idempotent — re-copying overwrites with identical content.
- */
-export async function copyObject(srcKey: string, destKey: string): Promise<void> {
-  await r2Client().send(
-    new CopyObjectCommand({
-      Bucket: R2_BUCKET(),
-      CopySource: encodeURIComponent(`${R2_BUCKET()}/${srcKey}`),
-      Key: destKey,
-    }),
-  );
-}
-
 /** HEAD an object — null if it doesn't exist. */
 export async function headObject(key: string): Promise<{ bytes: number; contentType: string } | null> {
   try {
@@ -80,20 +63,9 @@ export async function headObject(key: string): Promise<{ bytes: number; contentT
   }
 }
 
-/** Delete an explicit list of keys (batched ≤1000). Best-effort callers wrap in try/catch. */
-export async function deleteKeys(keys: string[]): Promise<void> {
-  for (let i = 0; i < keys.length; i += 1000) {
-    const chunk = keys.slice(i, i + 1000).map((Key) => ({ Key }));
-    if (!chunk.length) return;
-    await r2Client().send(
-      new DeleteObjectsCommand({ Bucket: R2_BUCKET(), Delete: { Objects: chunk } }),
-    );
-  }
-}
-
 /**
- * Delete every object under a prefix (account removal). Prefix MUST be a
- * fully-scoped path (imports/{userId}/…) — the caller owns that guarantee.
+ * Delete every object under a prefix (carousel removal). Prefix MUST be a
+ * fully-scoped path (carousels/{userId}/…) — the caller owns that guarantee.
  * Returns how many objects were deleted.
  */
 export async function deletePrefix(prefix: string): Promise<number> {

@@ -780,104 +780,9 @@
 .rs-pk .pr span{font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint)}
 .rs-pk button{margin-top:12px}
 
-/* ═══ Library /imports (design drop 8, ADDENDUM-08 + screens/imports.css) ═══
-   The account's identity is its profile picture (.rs-pfp, 4 sizes); utility
-   buttons left the chrome (selection enters from tiles → .rs-lib-selbar;
-   check-new/account live on header hover + the inspector panel). Tokens only. */
-
-/* profile picture + platform badge */
-.rs-pfp{position:relative;flex:none;border-radius:var(--rs-radius-pill);background:var(--rs-media-empty);box-shadow:inset 0 0 0 1px var(--rs-line);display:inline-block}
-.rs-pfp img{width:100%;height:100%;border-radius:var(--rs-radius-pill);object-fit:cover;display:block}
-.rs-pfp .pfb{position:absolute;display:grid;place-items:center;border-radius:var(--rs-radius-pill);background:var(--rs-surface);color:var(--rs-text-dim);box-shadow:0 0 0 1.5px var(--rs-surface)}
-.rs-pfp.s18{width:18px;height:18px}.rs-pfp.s18 .pfb{width:10px;height:10px;right:-3px;bottom:-3px}
-.rs-pfp.s22{width:22px;height:22px}.rs-pfp.s22 .pfb{width:12px;height:12px;right:-3px;bottom:-3px}
-.rs-pfp.s28{width:28px;height:28px}.rs-pfp.s28 .pfb{width:14px;height:14px;right:-3px;bottom:-3px}
-.rs-pfp.s46{width:46px;height:46px}.rs-pfp.s46 .pfb{width:19px;height:19px;right:-3px;bottom:-3px}
-.rs-pfp.na{background:var(--rs-surface-sunk);display:grid;place-items:center;color:var(--rs-text-faint)}
-.rs-pfp.stack{box-shadow:inset 0 0 0 1px var(--rs-line),0 0 0 1.5px var(--rs-surface)}
-.rs-faces{display:inline-flex;align-items:center}
-.rs-faces .rs-pfp+.rs-pfp{margin-left:-7px}
-
-/* topbar account chip (mirrors rs-chip-template, tighter left pad for the pfp) */
-.rs-achip{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:3px 8px 3px 5px;font-size:12px;cursor:pointer;color:var(--rs-text);font-family:inherit}
-.rs-achip:hover{border-color:var(--rs-text-faint)}
-.rs-achip .cnt{font-family:var(--rs-font-mono);font-size:10.5px;color:var(--rs-text-dim)}
-.rs-achip .cv{color:var(--rs-text-faint);font-size:10px}
-/* switcher popover extras: hover check-new + add-account footer row */
-.rs-popover .pi .re{font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-dim);opacity:0;padding:1px 5px;border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);cursor:pointer;background:none}
-.rs-popover .pi:hover .re{opacity:1}
-.rs-popover .pi .re:hover{border-color:var(--rs-text-faint);color:var(--rs-text)}
-.rs-popover .pi.on .mk{width:4px;height:4px;border-radius:var(--rs-radius-pill);background:var(--rs-select)}
-.rs-pop-add{display:flex;align-items:center;gap:7px;padding:9px 12px;border-top:1px solid var(--rs-line-soft);font-size:11.5px;color:var(--rs-text-dim);cursor:pointer}
-.rs-pop-add:hover{color:var(--rs-text)}
-
-/* 36px header line (replaces the scope bar — filters + tip, stats to topbar) */
-.rs-libhd{flex:none;display:flex;align-items:center;gap:9px;padding:0 var(--rs-s8);height:36px}
-.rs-libhd h2{font-size:10px;font-weight:600;letter-spacing:var(--rs-tracking-cap);text-transform:uppercase;color:var(--rs-text-faint);margin:0}
-.rs-libhd .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10.5px;color:var(--rs-text-faint);white-space:nowrap}
-.rs-libhd .f{margin-left:auto;display:flex;gap:3px;align-items:center}
-.rs-libhd .sep{width:1px;height:16px;background:var(--rs-line);margin:0 5px}
-.rs-tip{font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-faint);white-space:nowrap}
-
-/* scroll body: per-account sections with sticky headers */
-.rs-lib{flex:1;min-height:0;overflow:auto;padding:0 var(--rs-s8) 18px}
-.rs-lib .sec{margin-bottom:16px}
-.rs-ash{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:9px;height:34px;background:var(--rs-surface);border-bottom:1px solid var(--rs-line-soft);margin-bottom:7px;cursor:pointer}
-.rs-ash .h{font-size:12.5px;font-weight:500;white-space:nowrap}
-.rs-ash .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10px;color:var(--rs-text-faint);white-space:nowrap}
-.rs-ash .sp{flex:1}
-.rs-ash .ck{font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint);white-space:nowrap}
-.rs-ash .a{display:flex;gap:3px;align-items:center;opacity:0}
-.rs-ash:hover .a,.rs-ash:focus-within .a{opacity:1}
-.rs-ash:hover .ck{color:var(--rs-text-dim)}
-.rs-ash.foc .h{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--rs-line)}
-.rs-ash .err,.rs-ash .run{display:inline-flex;align-items:center;gap:5px;font-family:var(--rs-font-mono);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
-.rs-ash .err{color:var(--rs-err)}
-.rs-ash .run{color:var(--rs-ok)}
-.rs-ash .err i,.rs-ash .run i{width:5px;height:5px;border-radius:var(--rs-radius-pill);background:currentColor}
-.rs-ash .run i{animation:rs-blink 1.6s ease-in-out infinite}
-@keyframes rs-blink{0%,100%{opacity:1}50%{opacity:.25}}
-/* the sentence under a header: progress bar, reassurance, error + retry */
-.rs-lnote{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--rs-text-faint);padding:2px 0 8px}
-.rs-lnote .bar{width:120px;height:2px;background:var(--rs-track);overflow:hidden;border-radius:2px;flex:none}
-.rs-lnote .bar i{display:block;height:100%;background:var(--rs-select);transition:width .4s}
-.rs-lnote.bad{color:var(--rs-err)}
-.rs-lnote .chip-err{color:var(--rs-err);border-color:var(--rs-err-line)}
-
-/* tile states on top of rs-hc (scoped to the Library so History keeps its look) */
-.rs-lib .rs-hgrid{padding:0 0 10px}
-
-/* select-mode action bar — contextual, at the foot of the main column */
-
-/* empty page */
-.rs-lib-empty{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 40px 40px}
-.rs-lib-empty h1{margin:0 0 9px;font-size:19px;font-weight:600;letter-spacing:-.01em}
-.rs-lib-empty p{margin:0;max-width:392px;text-align:center;font-size:12.5px;line-height:1.55;color:var(--rs-text-dim);text-wrap:pretty}
-.rs-lib-empty .plats{display:flex;gap:6px;margin:20px 0 0}
-.rs-lib-empty .plats span{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:6px 10px;font-size:11.5px;color:var(--rs-text-dim)}
-.rs-lib-empty .plats svg{color:var(--rs-text-faint)}
-.rs-lib-empty .point{display:flex;align-items:center;gap:7px;margin-top:24px;font-family:var(--rs-font-mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--rs-text-faint)}
-.rs-lib-empty .point i{display:block;width:26px;height:1px;background:var(--rs-line)}
-
-/* inspector: add-account url detection + consent */
-.rs-url{position:relative}
-.rs-url input{padding-right:96px;font-family:var(--rs-font-mono);font-size:11.5px}
-.rs-url .det{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;gap:5px;background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);padding:2px 6px;font-size:10px;color:var(--rs-text-dim);pointer-events:none}
-.rs-consent{display:flex;gap:8px;align-items:flex-start;margin-top:9px;font-size:10.5px;line-height:1.5;color:var(--rs-text-faint);cursor:pointer}
-.rs-consent i{flex:none;width:12px;height:12px;border-radius:2px;border:1px solid var(--rs-line);margin-top:1px;display:grid;place-items:center;font-size:9px;font-style:normal;color:var(--rs-text)}
-.rs-consent.on i{background:var(--rs-solid);border-color:var(--rs-solid);color:var(--rs-on-solid)}
-
-/* inspector: account panel */
-.rs-aprof{display:flex;align-items:center;gap:11px;margin-bottom:12px}
-.rs-aprof .m{min-width:0}
-.rs-aprof .h{display:block;font-size:14px;font-weight:600;letter-spacing:-.01em}
-.rs-aprof .p{display:flex;align-items:center;gap:6px;margin-top:3px;font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint)}
-.rs-aprof .p a{font-size:10px;color:var(--rs-text-dim)}
-.rs-astats{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden}
-.rs-astats div{padding:7px 9px;border-right:1px solid var(--rs-line-soft)}
-.rs-astats div:last-child{border-right:none}
-.rs-astats .k{font-size:9px;letter-spacing:.13em;text-transform:uppercase;color:var(--rs-text-faint);margin-bottom:3px}
-.rs-astats .v{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:12px;color:var(--rs-text)}
+/* ═══ shared inspector + media primitives ═══
+   Survivors of the removed Library (2026-08-18) and Models (2026-08-13)
+   blocks — still used by Carousels, Dialog, and the studio ledger. */
 .rs-rowact{padding:0 0 8px}
 .rs-rowact .t2{display:block;font-size:12px;color:var(--rs-text)}
 .rs-rowact .s{display:block;font-size:10.5px;color:var(--rs-text-faint);margin-top:2px;line-height:1.45;text-wrap:pretty}
@@ -886,85 +791,21 @@
 .rs-conf p{margin:0;font-size:10.5px;line-height:1.5;color:var(--rs-text-dim);text-wrap:pretty}
 .rs-conf .r{display:flex;gap:6px;margin-top:9px}
 .rs-conf .r .rs-btn{flex:1}
-
-/* inspector: selection thumb strip (select mode) */
-.rs-selstrip{display:flex;gap:4px;flex-wrap:wrap}
-.rs-selstrip img,.rs-selstrip .more{width:40px;height:53px;object-fit:cover;border-radius:2px;display:block}
-.rs-selstrip .more{display:grid;place-items:center;background:var(--rs-surface-sunk);box-shadow:inset 0 0 0 1px var(--rs-line);font-family:var(--rs-font-mono);font-size:9px;color:var(--rs-text-dim)}
-
-/* ═══ Models /models (design drop 9, ADDENDUM-09 + screens/models.css) ═══
-   Extends the Library system: shell, topbar, .rs-libhd, tiles, selbar,
-   inspector groups and toast all come from above. Only the new primitives
-   live here. Tokens only, both themes. */
-
-/* topbar model chip: account-switcher anatomy, cover instead of pfp */
-.rs-mchip{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;background:var(--rs-surface-sunk);border:1px solid var(--rs-line);border-radius:var(--rs-radius);padding:3px 8px 3px 4px;font-size:12px;cursor:pointer;color:var(--rs-text);font-family:inherit}
-.rs-mchip:hover{border-color:var(--rs-text-faint)}
-.rs-mchip .cv{color:var(--rs-text-faint);font-size:10px}
-.rs-mchip .cnt{font-family:var(--rs-font-mono);font-size:10.5px;color:var(--rs-text-dim)}
 .rs-cover{flex:none;border-radius:2px;overflow:hidden;background:var(--rs-media-empty);display:block}
 .rs-cover img{width:100%;height:100%;object-fit:cover;display:block}
 .rs-cover.c16{width:16px;height:21px}
 .rs-cover.c22{width:22px;height:29px}
 .rs-cover.c34{width:34px;height:45px}
-
-/* all-models overview */
-.rs-mgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;padding-bottom:16px}
-.rs-mc{border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden;background:var(--rs-surface);cursor:pointer;text-align:left;font-family:inherit;color:var(--rs-text);padding:0}
-.rs-mc:hover{border-color:var(--rs-text-faint)}
-.rs-mc.on{border-color:var(--rs-select);box-shadow:0 0 0 1px var(--rs-select)}
-.rs-mc .strip{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--rs-line-soft)}
-.rs-mc .strip span{position:relative;aspect-ratio:3/4;background:var(--rs-media-empty);overflow:hidden;display:block}
-.rs-mc .strip img{width:100%;height:100%;object-fit:cover;display:block}
-.rs-mc .strip .more{display:grid;place-items:center;font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-dim);background:var(--rs-surface-sunk)}
-.rs-mc .mb{padding:9px 10px 10px}
-.rs-mc .r1{display:flex;align-items:baseline;gap:8px}
-.rs-mc .nm{font-size:13px;font-weight:600;letter-spacing:-.01em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rs-mc .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10.5px;color:var(--rs-text-dim)}
-.rs-mc .r3{display:flex;align-items:center;gap:8px;margin-top:8px}
-.rs-mc .gb{margin-left:auto;font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-faint);white-space:nowrap}
-.rs-mc .empty-cov{aspect-ratio:12/4;display:grid;place-items:center;background:var(--rs-surface-sunk);font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint)}
-.rs-mc.new{border-style:dashed;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:180px;color:var(--rs-text-faint);background:none}
-.rs-mc.new .plus{font-size:18px;line-height:1}
-.rs-mc.new .lb{font-size:11.5px;margin-top:7px}
-/* two-segment composition bar: generated / source material */
+/* two-segment composition bar */
 .rs-cb{display:flex;height:3px;border-radius:2px;overflow:hidden;background:var(--rs-track);margin-top:8px}
 .rs-cb i{display:block;height:100%}
 .rs-cb .g{background:var(--rs-text)}
 .rs-cb .s{background:var(--rs-text-faint)}
-.rs-lg{margin-top:6px;font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-
-/* (the Models picker/provenance/add-button chrome died with the Models
-   feature, 2026-08-13) */
-.rs-mdrop .gl{display:flex;gap:5px;margin-top:5px}
-.rs-mdrop .gl span{font-family:var(--rs-font-mono);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--rs-text-faint);border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);padding:3px 7px}
-.rs-hasdrop{position:relative}
-/* upload progress rows in the inspector */
-.rs-upl{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--rs-line-soft)}
-.rs-upl .fn{font-family:var(--rs-font-mono);font-size:10.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rs-text-dim)}
-.rs-upl .bar{width:64px;height:2px;background:var(--rs-track);border-radius:2px;overflow:hidden;flex:none}
-.rs-upl .bar i{display:block;height:100%;background:var(--rs-select);transition:width .3s}
-.rs-upl .pc{font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text-faint);width:38px;text-align:right;flex:none}
-.rs-upl .dn{color:var(--rs-ok);flex:none;display:grid;place-items:center}
-.rs-upl.bad .fn,.rs-upl.bad .pc{color:var(--rs-err)}
-
-/* model panel (inspector) */
+/* inspector media header (carousels) */
 .rs-mhead{display:flex;align-items:center;gap:11px;margin-bottom:11px}
 .rs-mhead .m{min-width:0;display:block}
 .rs-mhead .h{display:block;font-size:15px;font-weight:600;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rs-mhead .p{display:block;margin-top:3px;font-family:var(--rs-font-mono);font-size:10px;color:var(--rs-text-faint);white-space:nowrap}
-.rs-astats.two{grid-template-columns:repeat(2,1fr);margin-top:7px}
-.rs-srow{display:flex;align-items:center;gap:9px;padding:6px 0;border-bottom:1px solid var(--rs-line-soft)}
-.rs-srow .nm{font-size:11.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rs-srow .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10px;color:var(--rs-text-faint)}
-.rs-gone{font-family:var(--rs-font-mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--rs-text-dim);background:var(--rs-surface-sunk);border-radius:3px;padding:2px 5px;white-space:nowrap}
-/* bucket section headers reuse .rs-ash; this is the label variant */
-.rs-bh{display:flex;align-items:center;gap:8px}
-.rs-bh .lb{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:12.5px;font-weight:500}
-.rs-bh .lb svg{color:var(--rs-text-dim)}
-.rs-callout{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--rs-text-faint);padding:2px 0 8px;text-wrap:pretty}
-.rs-callout b{font-weight:400;color:var(--rs-text-dim)}
-.rs-callout svg{flex:none;color:var(--rs-text-dim)}
 
 /* ═══ Carousels /carousels (design drop 11 · ADDENDUM-11-carousel2, replaces the
    scrapped drop-10 carousel wholesale). One photo → four predefined slides.
@@ -1217,7 +1058,7 @@
    steppers): keep the variant's own look, drop it to --rs-disabled. The
    mid-grey filled "disabled primary" dies — it read as a fifth variant.
    REPLACES .35:169 .4:423,:392 .45:395 .5:696,:724 and the two fakes
-   (BulkTopBar:29 inline .55 on an ENABLED chip, ModelsNext:419 color-only). */
+   (BulkTopBar:29 inline .55 on an ENABLED chip, (removed) color-only). */
 .rs-btn:disabled,.rs-btn[aria-disabled="true"],.rs-chip:disabled,[data-disabled="true"]{
   opacity:var(--rs-disabled);cursor:default;pointer-events:none}
 /* Every blocked PRIMARY states its reason in the same group — bless the
@@ -1272,7 +1113,7 @@
    default = in-region (dashed box) · .page = full-page centered · .mini =
    popover/drawer one-liner. REPLACES .rs-hempty:783 .rs-lib-empty:910 grid
    wrappers :366 :483 and the six inline padding divs (MonitorRows:178,
-   BatchDrawer:301, BatchesPopover:49, TopBar:43, BulkTopBar:52, ModelPicker:246). */
+   BatchDrawer:301, BatchesPopover:49, TopBar:43, BulkTopBar:52, (removed)). */
 .rs-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
   text-align:center;padding:24px 16px;border:1px dashed var(--rs-line);border-radius:var(--rs-radius)}
 .rs-empty .t{font:400 var(--rs-t-body)/1.4 var(--rs-font);color:var(--rs-text-dim)}
@@ -1314,8 +1155,8 @@
    <div> gains keyboard + focus), aspect from context, every state a SLOT
    inside the same box so grids never reflow: .rs-skel · timer · .rs-tilefail ·
    .ov hover meta · .pick/.on selection.
-   REPLACES the .rs-hc triple renderer (GenerationsScope:167 ImportsNext:1237
-   ModelsNext:1184); media element comes from CardMedia — the 9 re-implemented
+   REPLACES the .rs-hc triple renderer (GenerationsScope:167 (removed)
+   (removed)); media element comes from CardMedia — the 9 re-implemented
    video-vs-img branches die. */
 .rs-tile{appearance:none;position:relative;display:block;width:100%;padding:0;border:0;
   border-radius:var(--rs-radius);overflow:hidden;background:var(--rs-media-empty);
@@ -1378,7 +1219,7 @@ tr:hover .rs-acts .rs-chip,tr:focus-within .rs-acts .rs-chip{opacity:1}
    .rs-tabs = page/panel structure only (inspector tabs, rail tabs) —
               underline. A tab bar is never a heading: the five static
               one-tab <Tabs> (CostsNext:292,510 DescribeNext:303
-              HistoryNext:163 ImportsNext:838) become .rs-cap headers.
+              HistoryNext:163 (removed)) become .rs-cap headers.
    REPLACES .rs-proc button:239 .rs-scope .sw em:747 (both fold into .rs-seg) */
 .rs-seg{display:inline-flex;align-items:center;border:1px solid var(--rs-line);
   border-radius:var(--rs-radius);overflow:hidden;background:var(--rs-surface)}

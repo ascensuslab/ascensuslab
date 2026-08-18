@@ -521,7 +521,7 @@ function SelectedPane({ c, onOpen, onPreview }: {
         <span className="rs-cover c22"><img src={thumbUrl(c.source_url, 64)} alt="" onError={thumbFallback} /></span>
         <span className="nm">{c.name}</span>
       </div>
-      <Hint>Deleting a carousel deletes the four slides, never the source photo — and never anything saved to a Model or the Library.</Hint>
+      <Hint>Deleting a carousel deletes the four slides, never the source photo.</Hint>
     </>
   );
 }

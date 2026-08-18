@@ -24,17 +24,13 @@ export type RailDest =
   | "studio"
   | "bulk"
   | "batch"
-  | "imports"
   | "carousel"
   | "describe"
   | "history"
   | "costs";
 
-// LB sits between ST and BK (design drop 8): source material comes in (LB),
-// then gets run (BK/BT).
 const ITEMS: { dest: RailDest; label: string; title: string; href: string | null }[] = [
   { dest: "studio", label: "ST", title: "Studio", href: "/" },
-  { dest: "imports", label: "LB", title: "Library — imported social media", href: "/imports" },
   { dest: "carousel", label: "CR", title: "Carousels — one photo becomes a four-slide set", href: "/carousels" },
   { dest: "bulk", label: "BK", title: "Bulk", href: "/bulk" },
   { dest: "batch", label: "BT", title: "Batch monitor — open a batch from Bulk", href: null },

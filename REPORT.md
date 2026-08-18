@@ -15,17 +15,17 @@ landing page — socials/DMs link to /login) and to start "big content" producti
 - **Studio** (`/`): ONE engine — raw Krea2 + always-on turbo-LoRA on the plain KSampler (turbo/grid/
   clown removed Phase P; `/api/generate` 400s anything else pre-deduct). Tabs: Text→Img, Img→Img
   (+optional face-detailer second pass, Phase T), Faceswap (worker-side graph), Video (SKY, 9:16).
-- **Bulk** (`/bulk` + `/bulk/[batchId]`): stage ≤500 images (uploads, Library picks, video frames) →
+- **Bulk** (`/bulk` + `/bulk/[batchId]`): stage ≤500 images (uploads, video frames, reuse seeds) →
   Grok captions → template recipe → batch generations. Template snapshot frozen into the batch.
-- **Library** (`/imports`): Apify scrapes IG/TikTok/X profiles → R2. **Items removable** (R2 files
-  deleted, rows tombstoned `status='removed'` so re-sync can't resurrect). Library is PERMANENT —
-  exempt from any future retention (decision 2026-08-13).
+- **Library REMOVED entirely 2026-08-18** ("generation, simple and clear"): the whole /imports
+  surface, Apify integration, import_* tables (Z5), and the R2 imports/ prefix (wiped — historical
+  bulk/carousel rows referencing those URLs 404 by accepted decision). `/imports` redirects to `/`.
 - **Carousels** (`/carousels`): one photo → Luna (Atlas) writes 4 slide instructions → Nano Banana
   renders → R2 mirror. BYOK Atlas keys (AES-GCM in `atlas_keys`), $0 in-app, Ed25519 webhooks.
 - **Describe** (`/describe`): synchronous Grok, free. **History** (`/history`): Generations/Batches/
   Describes/Carousels scopes. **Costs** (`/credits`): real-dollar display mode.
-- **Models feature REMOVED entirely 2026-08-13** (commit `4d512da`; DB tables dropped by Daniel via
-  `supabase/phase-z4-drop-models.sql`). `/models` redirects to `/imports`. May be rebuilt better later.
+- **Models feature REMOVED entirely 2026-08-13** (commit `4d512da`; DB tables dropped via
+  `supabase/phase-z4-drop-models.sql`). `/models` redirects to `/`.
 
 ## Architecture spine (unchanged, proven)
 `persistAndSubmit` (src/lib/submit-generation.ts): resolve `profiles.compute_pool` → `assertPoolReady`
@@ -38,11 +38,10 @@ House rule: session check via cookie client, ALL writes via service-role client 
 ## App structure (post 2026-08-13 perf pass)
 - **One `(app)/` route group layout** owns the `.rs-app` grid + RailShell + the single client auth
   check; pages are bare feature-component mounts. Rail items are `<Link>` (prefetch on hover).
-- Grids: `.rs-hgrid` (History+Library) is **4 per row**, 400-wide thumbs; videos NEVER autoplay
-  (LazyVideo: paused first frame, muted hover-play, ▶ badge via Tile/GridTile); Library overview 12
-  tiles/account, focused view paginates by 100; `content-visibility:auto` on tiles.
-- jszip is dynamic-imported (5 call sites); Batches history scope skips its 15s drain when idle;
-  ImportsNext streams items (page 0 paints, rest parallel) and PATCHES Realtime events in place.
+- Grids: `.rs-hgrid` (History) is **4 per row**, 400-wide thumbs; videos NEVER autoplay
+  (LazyVideo: paused first frame, muted hover-play, ▶ badge via Tile/GridTile);
+  `content-visibility:auto` on tiles.
+- jszip is dynamic-imported; Batches history scope skips its 15s drain when idle.
 - Thumbs: `thumbUrl()` widths capped at **64|200|400** (type-enforced). Originals NEVER touched —
   downloads/lightbox-stage/drag/generation-inputs always use the raw URL (Daniel's hard requirement).
 
@@ -50,12 +49,13 @@ House rule: session check via cookie client, ALL writes via service-role client 
 - **RunPod**: raw+faceswap unified endpoint `z7bhioeqqkeb37` (`diobrando0/krea-faceswap`); SKY video
   `pqsh8ifjsf22qs`; turbo endpoint DELETED. Compute pools via env suffix (`RUNPOD_API_KEY_AGENCY`…);
   pool frozen into `generations.params.pool` at INSERT.
-- **Supabase** `ufjvirqpzggpmxshkssd`: hand-run phase SQL files (B→Z4) — Daniel applies, agents never
-  do. Tables: profiles, generations, describes, bulk_batches/items, templates, import_accounts/jobs/
-  items, carousels, carousel_slides, atlas_keys, credit_* (+app_settings). models/model_items/uploads
-  DROPPED (Z4, applied 2026-08-13).
-- **R2**: bucket `realstagram` at storage.realstagram.ai. Prefixes: generations/, uploads/, imports/,
-  carousels/, describe-inputs/ (+orphaned preserved/). Carousel slides are ~2.8MB JPEGs named .png.
+- **Supabase** `ufjvirqpzggpmxshkssd`: hand-run phase SQL files (B→Z5) — Daniel applies, agents never
+  do. Tables: profiles, generations, describes, bulk_batches/items, templates, carousels,
+  carousel_slides, atlas_keys, credit_* (+app_settings). models/model_items/uploads DROPPED (Z4,
+  2026-08-13); import_accounts/jobs/items DROPPED (Z5, 2026-08-18).
+- **R2**: bucket `realstagram` at storage.realstagram.ai. Prefixes: generations/, uploads/,
+  carousels/, describe-inputs/. imports/ + preserved/ wiped 2026-08-18. Carousel slides are ~2.8MB
+  JPEGs named .png.
 - **Cloudflare image transforms**: quota blew Aug 2026 (`cf-resized: err=9422` → tiles fell back to
   multi-MB originals = "everything slow"). Daniel bought **Images+Stream Bundle basic 2026-08-13** —
   transforms now paid and working. Hosted-Images/Stream parts of the bundle are unused (media on R2).
@@ -65,8 +65,8 @@ House rule: session check via cookie client, ALL writes via service-role client 
   failure modes: (1) Vercel silently drops push events — remedy: empty commit; (2) Vercel REJECTS
   deploys whose commit author email isn't valid — identity must be
   `DanielBartolic <daniel.bartolic@gmail.com>` (set globally 2026-08-13 after a placeholder email
-  blocked a day of deploys). Verify a deploy landed: `curl -sI https://www.realstagram.ai/models`
-  → 307 to /imports = new code.
+  blocked a day of deploys). Verify a deploy landed: grab the `/login` etag before pushing, watch it
+  change (`curl -sI https://www.realstagram.ai/login`). `/models` and `/imports` both 307 → `/`.
 - **Payments**: frozen (`PAYMENTS_ENABLED=false`); NOWPayments intact; Stripe is the chosen future
   rail. Billing display = real dollars ($0.00044/GPU-s). Describe under-charges ~2.5× on output
   tokens — fix before payments ever turn on.
@@ -82,8 +82,8 @@ House rule: session check via cookie client, ALL writes via service-role client 
   purpose: `design/`, `opus5-changes/`, `.claude/`, `workflows/MODELS.md`, `workflows/krea2_faceswap_raw.json`.
 
 ## Open / parked
-- **14-day retention**: designed (`docs/RETENTION_14D_PLAN.md`), PARKED again 2026-08-13. Scope
-  decided: Library exempt; carousels undecided. Rollout order in the doc is critical.
+- **14-day retention**: designed (`docs/RETENTION_14D_PLAN.md`), PARKED again 2026-08-13. Scope:
+  carousels undecided (Library no longer exists). Rollout order in the doc is critical.
 - **Stripe payments**: future work; invite-only launch doesn't block on it.
 - WAN character LoRAs for SKY video (`docs/TO_IMPLEMENT.md`) — blocked on a public HF URL from Daniel.
 - Drop-12 design round two queued (`design/NOTES-12-FOR-DESIGNER.md`); hueless sigma chart awaits

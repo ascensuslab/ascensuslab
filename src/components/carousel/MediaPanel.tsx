@@ -1,9 +1,9 @@
 "use client";
 // The wide source drawer (drop-11 .mpan — SOURCE picking only, the pose mode
-// is gone with the composer). Scope chips: Upload · Studio · Library ·
-// History. Client-side RLS reads; single-select; Esc and outside-mousedown
-// close. Upload goes presigned direct-to-R2 (uploadClient) and returns an R2
-// URL. The whole panel is a dropzone: image files upload, dragged app tiles
+// is gone with the composer). Scope chips: Upload · Studio · History.
+// Client-side RLS reads; single-select; Esc and outside-mousedown close.
+// Upload goes presigned direct-to-R2 (uploadClient) and returns an R2 URL.
+// The whole panel is a dropzone: image files upload, dragged app tiles
 // (text/uri-list) are picked directly.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -13,7 +13,7 @@ import { uploadFile } from "@/lib/uploadClient";
 
 export type PickedSource = { url: string; name: string; provenance: string };
 
-type Scope = "Upload" | "Studio" | "Library" | "History";
+type Scope = "Upload" | "Studio" | "History";
 type Item = { id: string; url: string; label: string; provenance: string };
 
 export default function MediaPanel({ onPick, onClose }: {
@@ -66,19 +66,6 @@ export default function MediaPanel({ onPick, onClose }: {
               label: (g.prompt ?? "").replace(/\[[^\]]*\]/g, "").trim().slice(0, 40) || "untitled",
               provenance: sc === "Studio" ? "Studio" : "History",
             }))));
-      } else if (sc === "Library") {
-        const { data } = await db
-          .from("import_items")
-          .select("id, r2_url, media_type, status, caption")
-          .eq("status", "done")
-          .eq("media_type", "image")
-          .order("posted_at", { ascending: false, nullsFirst: false })
-          .limit(240);
-        setItems((data ?? []).filter((i) => i.r2_url).map((i) => ({
-          id: i.id, url: i.r2_url as string,
-          label: (i.caption ?? "").slice(0, 40) || "imported",
-          provenance: "Library",
-        })));
       }
     } catch (e) {
       setItems([]);
@@ -138,7 +125,7 @@ export default function MediaPanel({ onPick, onClose }: {
         <span className="k">esc closes</span>
       </div>
       <div className="bar">
-        {(["Upload", "Studio", "Library", "History"] as Scope[]).map((sc) => (
+        {(["Upload", "Studio", "History"] as Scope[]).map((sc) => (
           <Chip key={sc} on={scope === sc} onClick={() => setScope(sc)}>{sc}</Chip>
         ))}
         <span className="gsp" />

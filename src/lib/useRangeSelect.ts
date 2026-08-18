@@ -1,7 +1,7 @@
 "use client";
 
 // THE shift-range selection hook (ADDENDUM-12 §6) — the logic that was
-// copy-pasted three times (GenerationsScope, ImportsNext, ModelsNext), once.
+// copy-pasted three times (History, Studio, Carousels), once.
 // Semantics preserved from the History original: plain pick toggles and moves
 // the anchor; shift-pick ADDS the anchor→target range; ⌘A picks everything.
 
