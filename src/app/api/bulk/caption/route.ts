@@ -83,6 +83,10 @@ export async function POST(req: NextRequest) {
     if (batch.status === "cancelled") {
       return NextResponse.json({ error: "batch cancelled" }, { status: 409 });
     }
+    // Video batches (Phase Z6) have nothing to caption — SKY takes no prompt.
+    if ((batch.params as { kind?: string } | null)?.kind === "video") {
+      return NextResponse.json({ error: "video batches have nothing to caption" }, { status: 400 });
+    }
     const features = (batch.params as { features?: string } | null)?.features?.trim();
     if (!features) {
       return NextResponse.json({ error: "batch has no character features" }, { status: 400 });

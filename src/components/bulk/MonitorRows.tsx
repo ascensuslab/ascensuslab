@@ -37,6 +37,9 @@ export default function MonitorRows({
 }) {
   const router = useRouter();
   const { batch, groups, now } = e;
+  const isVideo = batch?.params?.kind === "video";
+  // Settled batches are for REVIEWING results — media grows (Daniel, drop 13).
+  const big = e.settled || batch?.status === "done" || batch?.status === "cancelled";
   const trigger = batch?.params?.trigger;
   const denoise = batch?.params?.denoise;
   const size =
@@ -47,11 +50,11 @@ export default function MonitorRows({
         : "1288×1712";
 
   return (
-    <div className="rs-mrows">
+    <div className={`rs-mrows${big ? " big" : ""}${isVideo ? " vid" : ""}`}>
       <div className="rs-mcolh">
         <span>source</span>
-        <span>prompt · params</span>
-        <span>results ×{batch?.params?.repeats ?? 1}</span>
+        <span>{isVideo ? "settings" : "prompt · params"}</span>
+        <span>{isVideo ? "result" : `results ×${batch?.params?.repeats ?? 1}`}</span>
         <span style={{ textAlign: "right" }}>time</span>
         <span>status</span>
         <span style={{ textAlign: "right" }}>actions</span>
@@ -62,6 +65,12 @@ export default function MonitorRows({
             ? `${trigger}, ${g.firstPrompt}`
             : g.firstPrompt
           : null;
+        // video rows describe their per-pair output instead of a caption
+        const it0 = g.slots[0]?.item;
+        const videoLine =
+          isVideo && it0
+            ? `${it0.width ?? "?"}×${it0.height ?? "?"} · ${it0.fps ?? 30}→${(it0.fps ?? 30) * 2}fps · ≤${it0.max_seconds ?? 20}s`
+            : null;
         const firstDone = g.slots.find((s) => s.state === "done" && s.gen?.image_urls?.[0]);
         const time =
           g.state === "running" && g.activeSince != null
@@ -70,29 +79,33 @@ export default function MonitorRows({
               ? fmtDur(g.avgSec)
               : "—";
         return (
-          <div key={g.sourceUrl} className={`rs-mrow ${g.state === "failed" ? "bad" : ""}`}>
+          <div key={g.slots[0].item.id} className={`rs-mrow ${g.state === "failed" ? "bad" : ""}`}>
             <span
               className="rs-srcth"
               style={onOpenPreview ? { cursor: "pointer" } : undefined}
               title="click to preview"
               onClick={() => onOpenPreview?.(g.slots[0].item.id)}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={thumbUrl(g.sourceUrl, 200)}
-                onError={thumbFallback}
-                alt={`source ${g.firstIdx + 1}`}
-                loading="lazy"
-              />
+              {isVideo ? (
+                <video src={g.sourceUrl} muted playsInline preload="metadata" />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={thumbUrl(g.sourceUrl, 200)}
+                  onError={thumbFallback}
+                  alt={`source ${g.firstIdx + 1}`}
+                  loading="lazy"
+                />
+              )}
             </span>
             <span className="rs-mmeta">
               <span className="id">s-{String(g.firstIdx + 1).padStart(3, "0")}</span>
-              <span className="p" title={prompt ?? undefined}>
-                {prompt ?? (g.state === "ready" ? "waiting for caption…" : "—")}
+              <span className="p" title={prompt ?? videoLine ?? undefined}>
+                {isVideo ? (videoLine ?? "—") : (prompt ?? (g.state === "ready" ? "waiting for caption…" : "—"))}
               </span>
               <span className="chips">
-                <span>{size}</span>
-                {denoise != null && <span>{denoise}</span>}
+                {isVideo ? <span>sky</span> : <span>{size}</span>}
+                {!isVideo && denoise != null && <span>{denoise}</span>}
                 <span>×{g.slots.length}</span>
                 {prompt && (
                   <button
@@ -159,7 +172,7 @@ export default function MonitorRows({
               )}
             </span>
             <span className="rs-macts">
-              {firstDone && (
+              {firstDone && !isVideo && (
                 <>
                   <Chip
                     outline

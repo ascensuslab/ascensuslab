@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import { Group } from "@/components/studio/Inspector";
 import { sendBulkSeed } from "@/lib/bulk-handoff";
-import { BILLING_MODE, estImageUsd, fmtUsd } from "@/lib/pricing";
+import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd } from "@/lib/pricing";
 import { cancelledBreakdown, fmtClock, fmtDur, fmtEta } from "@/components/bulk/bulkDerive";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 
@@ -16,11 +16,36 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
   const router = useRouter();
   const { batch, counts, timing, costInfo } = e;
   const p = batch?.params ?? {};
+  const isVideo = p.kind === "video";
+  const unitUsd = isVideo ? estVideoUsd() : estImageUsd();
   const cancelled = batch?.status === "cancelled";
   const cb = cancelled ? cancelledBreakdown(e.items, e.gens) : null;
   const submitted = Object.keys(e.gens).length;
 
   function reuseInBulk() {
+    // Video batches rebuild PAIR seeds — every per-pair setting rides along,
+    // and the batch's WAN LoRA restores through videoParams.
+    if (isVideo) {
+      const pairs = e.items
+        .filter((it) => it.pair_url)
+        .map((it) => ({
+          videoUrl: it.source_url,
+          imageUrl: it.pair_url as string,
+          width: it.width ?? 704,
+          height: it.height ?? 1280,
+          fps: it.fps ?? 30,
+          ...(it.max_seconds != null ? { maxSeconds: it.max_seconds } : {}),
+        }));
+      sendBulkSeed({
+        sources: [],
+        pairs,
+        ...(p.wanLoraUrl
+          ? { videoParams: { wanLoraUrl: p.wanLoraUrl, wanLoraStrength: p.wanLoraStrength } }
+          : {}),
+      });
+      router.push("/bulk");
+      return;
+    }
     const seen = new Set<string>();
     const sources: { url: string; width?: number; height?: number }[] = [];
     for (const it of e.items) {
@@ -86,7 +111,7 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
                 <td>{timing.elapsedSec != null ? fmtClock(timing.elapsedSec) : "—"}</td>
               </tr>
               <tr>
-                <td>avg / image</td>
+                <td>avg / {isVideo ? "video" : "image"}</td>
                 <td>{timing.avgSec != null ? fmtDur(timing.avgSec) : "—"}</td>
               </tr>
               <tr>
@@ -103,7 +128,7 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
               <tbody>
                 <tr>
                   <td>completed · {counts.done}</td>
-                  <td>≈ {fmtUsd(counts.done * estImageUsd())}</td>
+                  <td>≈ {fmtUsd(counts.done * unitUsd)}</td>
                 </tr>
                 <tr>
                   <td>failed · {counts.failed}</td>
@@ -118,7 +143,7 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
                   <tr>
                     <td>projected total</td>
                     <td>
-                      ≈ {fmtUsd(Math.max(0, counts.total - counts.failed) * estImageUsd())}
+                      ≈ {fmtUsd(Math.max(0, counts.total - counts.failed) * unitUsd)}
                     </td>
                   </tr>
                 )}
@@ -181,6 +206,28 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
           </p>
         </Group>
         <Group title="Inputs" tag="snapshot">
+          {isVideo ? (
+            <table className="rs-kv">
+              <tbody>
+                <tr>
+                  <td>model</td>
+                  <td>sky · video</td>
+                </tr>
+                <tr>
+                  <td>output</td>
+                  <td>per-pair — see rows</td>
+                </tr>
+                <tr>
+                  <td>WAN LoRA</td>
+                  <td>{p.wanLoraUrl ? `on ×${p.wanLoraStrength ?? 1}` : "—"}</td>
+                </tr>
+                <tr>
+                  <td>videos</td>
+                  <td>{counts.total}</td>
+                </tr>
+              </tbody>
+            </table>
+          ) : (
           <table className="rs-kv">
             <tbody>
               <tr>
@@ -227,6 +274,7 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
               </tr>
             </tbody>
           </table>
+          )}
           <p className="rs-hint">Frozen at submit — editing the template later won&apos;t change this batch.</p>
         </Group>
       </div>

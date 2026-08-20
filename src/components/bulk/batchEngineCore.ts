@@ -36,6 +36,11 @@ export type BatchParams = {
   denoise?: number;
   repeats?: number;
   detailer?: unknown;
+  // Phase Z6 — video (pairs) batches. kind absent = image batch.
+  kind?: string;
+  wanLoraUrl?: string;
+  wanLoraStrength?: number;
+  costPerItem?: number;
 };
 
 export type BatchRow = {
@@ -50,13 +55,17 @@ export type BatchRow = {
 export type ItemRow = {
   id: string;
   idx: number;
-  source_url: string;
-  width: number | null;
+  source_url: string; // image batches: source image · video batches: DRIVING VIDEO
+  width: number | null; // video batches: the pair's OUTPUT preset dims
   height: number | null;
   prompt: string | null;
   status: string; // pending | captioned | failed (failed = caption failed)
   error: string | null;
   generation_id: string | null;
+  // Phase Z6 — video pairs (null on image batches / pre-migration rows)
+  pair_url: string | null; // the character reference image
+  fps: number | null;
+  max_seconds: number | null;
 };
 
 export type GenRow = {
@@ -74,7 +83,7 @@ export type GenRow = {
 export const GEN_COLS =
   "id, batch_id, status, prompt, image_urls, error, created_at, completed_at, params";
 export const ITEM_COLS =
-  "id, idx, source_url, width, height, prompt, status, error, generation_id";
+  "id, idx, source_url, width, height, prompt, status, error, generation_id, pair_url, fps, max_seconds";
 export const FALLBACK_MS = 6000;
 const CAPTION_PARALLEL = 6; // spec: 4–8 in flight
 const SUBMIT_PARALLEL = 4;
@@ -216,7 +225,11 @@ export class EngineCore {
     try {
       // ── phase 1: caption everything that needs it ──
       const { items: fresh, gens: gens0 } = await this.fetchAll();
-      const toCaption = fresh.filter((it) => !it.prompt?.trim());
+      // Video (pairs) batches skip captioning entirely — SKY takes no prompt;
+      // every item is submit-ready from birth. fetchAll just patched the batch
+      // row, so the kind is authoritative here.
+      const isVideo = this.snap.batch?.params?.kind === "video";
+      const toCaption = isVideo ? [] : fresh.filter((it) => !it.prompt?.trim());
       const captioned = new Set(fresh.filter((it) => it.prompt?.trim()).map((it) => it.id));
 
       // Retry-after-settle: maybeMarkDone flipped the batch to done; if the
@@ -224,7 +237,7 @@ export class EngineCore {
       // see a running batch and the next settle can re-mark done.
       if (this.snap.batch?.status === "done") {
         const needsWork = fresh.some((it) => {
-          if (!it.prompt?.trim()) return true;
+          if (!isVideo && !it.prompt?.trim()) return true;
           const gen = it.generation_id ? gens0[it.generation_id] : undefined;
           return !gen || gen.status === "failed";
         });
@@ -285,7 +298,7 @@ export class EngineCore {
       // ── phase 2: all captions settled — submit every runnable item ──
       const { items: fresh2, gens: freshGens } = await this.fetchAll();
       const toSubmit = fresh2.filter((it) => {
-        if (!it.prompt?.trim() || !captioned.has(it.id)) return false;
+        if (!isVideo && (!it.prompt?.trim() || !captioned.has(it.id))) return false;
         const gen = it.generation_id ? freshGens[it.generation_id] : undefined;
         return !gen || gen.status === "failed";
       });
@@ -294,7 +307,7 @@ export class EngineCore {
         if (this.cancelFlag || stop) return;
         this.markTransient(it.id, "submitting");
         try {
-          const res = await fetch("/api/bulk/generate", {
+          const res = await fetch(isVideo ? "/api/bulk/generate-video" : "/api/bulk/generate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ itemId: it.id }),
@@ -338,8 +351,8 @@ export class EngineCore {
         this.patch({
           notice:
             stop === "pool"
-              ? "This account's compute pool isn't configured — remaining images were not submitted."
-              : "Ran out of credits — remaining images were not submitted.",
+              ? "This account's compute pool isn't configured — remaining items were not submitted."
+              : "Ran out of credits — remaining items were not submitted.",
         });
       }
     } finally {

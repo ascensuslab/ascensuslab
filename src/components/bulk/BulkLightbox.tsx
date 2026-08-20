@@ -35,9 +35,11 @@ type Props = {
   onOpen: (id: string | null) => void;
   previewByUrl?: Record<string, string>;
   batchLabel?: string;
+  /** Phase Z6: video batch — results (and source thumbs) are videos */
+  video?: boolean;
 };
 
-export default function BulkLightbox({ groups, openId, onOpen, previewByUrl, batchLabel }: Props) {
+export default function BulkLightbox({ groups, openId, onOpen, previewByUrl, batchLabel, video }: Props) {
   const router = useRouter();
   const entries = flatten(groups);
   const byId = new Map(entries.map((e) => [e.slot.item.id, e]));
@@ -48,8 +50,8 @@ export default function BulkLightbox({ groups, openId, onOpen, previewByUrl, bat
     return {
       id: e.slot.item.id,
       url,
-      video: false,
-      thumb: url ?? thumbUrl(srcImg, 200),
+      video: !!video,
+      thumb: url ?? (video ? srcImg : thumbUrl(srcImg, 200)),
       statusWord:
         e.slot.state === "failed"
           ? `failed${e.group.error ? ` — ${e.group.error}` : ""}`

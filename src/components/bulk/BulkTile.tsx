@@ -10,6 +10,7 @@ export type BulkTileState = "ready" | "running" | "done" | "failed";
 
 export default function BulkTile({
   img,
+  video,
   state,
   elapsed,
   badge,
@@ -23,6 +24,9 @@ export default function BulkTile({
   pickVisible,
 }: {
   img?: string;
+  /** Phase Z6: the source is a driving VIDEO (blob/R2 url — render <video>,
+   *  never thumbUrl an mp4). Flag, not sniffing: blob urls carry no extension. */
+  video?: boolean;
   state: BulkTileState;
   /** mono clock shown while running, e.g. "00:15" */
   elapsed?: string;
@@ -52,10 +56,13 @@ export default function BulkTile({
         onClick?.();
       }}
     >
-      {img && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={thumbUrl(img, 400)} onError={thumbFallback} alt={title ?? ""} loading="lazy" />
-      )}
+      {img &&
+        (video ? (
+          <video src={img} muted playsInline preload="metadata" />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={thumbUrl(img, 400)} onError={thumbFallback} alt={title ?? ""} loading="lazy" />
+        ))}
       {state === "running" && (
         <>
           <span className="scrim" />

@@ -123,8 +123,14 @@ export function useBatchEngine(batchId: string): BatchEngine {
   const now = useTick(active);
 
   const groups = useMemo(
-    () => groupBySource(snap.items, snap.gens, snap.transient),
-    [snap.items, snap.gens, snap.transient],
+    () =>
+      groupBySource(
+        snap.items,
+        snap.gens,
+        snap.transient,
+        snap.batch?.params?.kind === "video", // one row per PAIR, never merged by url
+      ),
+    [snap.items, snap.gens, snap.transient, snap.batch?.params?.kind],
   );
   const counts = useMemo(
     () => batchCounts(snap.items, snap.gens, snap.transient),
@@ -136,8 +142,17 @@ export function useBatchEngine(batchId: string): BatchEngine {
   );
   const costInfo = useMemo(
     () =>
-      batchCost(snap.items, snap.gens, counts, cost, credits, snap.batch?.status === "cancelled"),
-    [snap.items, snap.gens, counts, cost, credits, snap.batch?.status],
+      batchCost(
+        snap.items,
+        snap.gens,
+        counts,
+        // video batches snapshot their unit at create — never project them at
+        // the 100-cr image unit before the first gen row lands
+        snap.batch?.params?.costPerItem ?? cost,
+        credits,
+        snap.batch?.status === "cancelled",
+      ),
+    [snap.items, snap.gens, counts, cost, credits, snap.batch?.status, snap.batch?.params],
   );
 
   return {

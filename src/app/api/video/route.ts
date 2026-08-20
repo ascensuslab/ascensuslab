@@ -3,6 +3,7 @@ import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { persistAndSubmit } from "@/lib/submit-generation";
 import { getVideoCost } from "@/lib/credits";
 import { checkHfLora } from "@/lib/hf-lora";
+import { SKY_MAX_SECONDS, SKY_PRESET_SET, buildSkySubmit } from "@/lib/video-submit";
 
 // SKY character-transfer video (Phase S). One driving video + one character
 // reference image → the sky-api RunPod endpoint regenerates the subject as the
@@ -14,11 +15,8 @@ import { checkHfLora } from "@/lib/hf-lora";
 // three /32-divisible presets. Runtime is minutes-to-an-hour (segments of ~81
 // frames, ~6–9 min each on the 5090 at the high preset, ~2.4× faster at 704p).
 
-// Every preset dim is /32 — WanSCAILToVideo works in 32px patches and a
-// non-/32 width wraps the last patch column to the frame's right edge (the
-// edge-band bug, root-caused 2026-08-02). Never add a non-/32 size here.
-const PRESETS = new Set(["576x1024", "704x1280", "864x1536", "960x1696"]);
-const MAX_SECONDS = 20;
+// Preset whitelist + payload construction live in src/lib/video-submit.ts,
+// shared with /api/bulk/generate-video so studio and bulk can never drift.
 
 type Body = {
   videoUrl?: string; // driving video (its audio carries into the output)
@@ -61,16 +59,16 @@ export async function POST(req: NextRequest) {
     }
     const width = Number(body.width);
     const height = Number(body.height);
-    if (!PRESETS.has(`${width}x${height}`)) {
+    if (!SKY_PRESET_SET.has(`${width}x${height}`)) {
       return NextResponse.json(
         { error: "resolution must be one of 576×1024, 704×1280, 864×1536, 960×1696" },
         { status: 400 },
       );
     }
     const maxSeconds = Number(body.maxSeconds ?? 7);
-    if (!Number.isInteger(maxSeconds) || maxSeconds < 1 || maxSeconds > MAX_SECONDS) {
+    if (!Number.isInteger(maxSeconds) || maxSeconds < 1 || maxSeconds > SKY_MAX_SECONDS) {
       return NextResponse.json(
-        { error: `maxSeconds must be an integer between 1 and ${MAX_SECONDS}` },
+        { error: `maxSeconds must be an integer between 1 and ${SKY_MAX_SECONDS}` },
         { status: 400 },
       );
     }
@@ -117,34 +115,23 @@ export async function POST(req: NextRequest) {
     const admin = createAdminClient();
     const cost = await getVideoCost(admin);
 
-    const sky = {
-      driving_video: body.videoUrl,
-      ref_image: body.imageUrl,
+    const { sky, params, prompt } = buildSkySubmit({
+      videoUrl: body.videoUrl as string,
+      imageUrl: body.imageUrl as string,
       width,
       height,
       fps,
-      max_duration_seconds: maxSeconds,
-      seed,
-      ...(wanLoraUrl ? { wan_lora_url: wanLoraUrl, wan_lora_strength: wanLoraStrength } : {}),
-    };
-
-    const params = {
-      video: true, // media-type flag for the UI (cards/history render <video>)
-      videoUrl: body.videoUrl,
-      imageUrl: body.imageUrl,
-      width,
-      height,
       maxSeconds,
       seed,
-      fps,
-      ...(wanLoraUrl ? { wanLoraUrl, wanLoraStrength } : {}),
-    };
+      wanLoraUrl,
+      wanLoraStrength,
+    });
 
     const outcome = await persistAndSubmit(admin, user.id, {
       model: "sky",
       mode: "video",
       samplerBackend: "sky",
-      prompt: `[video] ${maxSeconds}s ${width}×${height}`,
+      prompt,
       sky,
       params,
       cost,

@@ -3,7 +3,7 @@
 // "SOURCES · 127 of 500 · ×2 repeats → 254 images" + state filter chips.
 // Clear all only exists while staging (once live, sources are the batch).
 
-import { useBulk, MAX_ITEMS, MAX_VIDEOS, type BulkFilter } from "@/components/bulk/useBulkStaging";
+import { useBulk, MAX_ITEMS, MAX_VIDEOS, MAX_PAIRS, type BulkFilter } from "@/components/bulk/useBulkStaging";
 import { Chip } from "@/components/ui/chips";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 
@@ -18,28 +18,44 @@ const FILTERS: { id: BulkFilter; label: string }[] = [
 export default function SourcesHeader({ engine }: { engine: BatchEngine | null }) {
   const s = useBulk();
   const live = engine != null && s.activeBatchId != null;
-  const videos = !live && s.srcMode === "videos";
+  const liveVideo = live && engine.batch?.params?.kind === "video";
+  const frames = !live && s.srcMode === "frames";
+  const pairsMode = !live && s.srcMode === "pairs";
   const count = live
-    ? new Set(engine.items.map((it) => it.source_url)).size
+    ? liveVideo
+      ? engine.items.length // pairs are per-item — duplicate driving urls stay distinct
+      : new Set(engine.items.map((it) => it.source_url)).size
     : s.sourceCount;
-  const max = videos ? MAX_VIDEOS : MAX_ITEMS;
+  const max = frames ? MAX_VIDEOS : pairsMode ? MAX_PAIRS : MAX_ITEMS;
 
   return (
     <div className="rs-secthead">
-      <h2 className="rs-sectionhead">{videos ? "Sources · video frames" : "Sources"}</h2>
+      <h2 className="rs-sectionhead">
+        {frames ? "Sources · video frames" : pairsMode ? "Sources · video pairs" : "Sources"}
+      </h2>
       <span className="n">
         {live
-          ? `${count} · ×${engine.batch?.params?.repeats ?? 1} → ${engine.counts.total} images`
-          : videos
+          ? liveVideo
+            ? `${count} pair${count === 1 ? "" : "s"} → ${engine.counts.total} videos`
+            : `${count} · ×${engine.batch?.params?.repeats ?? 1} → ${engine.counts.total} images`
+          : frames
             ? `${count} video${count === 1 ? "" : "s"} · 1 frame each${
                 s.repeats > 1 ? ` · ×${s.repeats} repeats` : ""
               } → ${count * s.repeats} images`
-            : `${count} of ${max}${
-                s.repeats > 1 ? ` · ×${s.repeats} repeats → ${count * s.repeats} images` : ""
-              }`}
+            : pairsMode
+              ? `${count} of ${max} pairs → ${count} videos`
+              : `${count} of ${max}${
+                  s.repeats > 1 ? ` · ×${s.repeats} repeats → ${count * s.repeats} images` : ""
+                }`}
       </span>
       <span className="f">
-        {videos ? (
+        {pairsMode ? (
+          count > 0 && (
+            <Chip outline onClick={s.clearAll}>
+              Clear all
+            </Chip>
+          )
+        ) : frames ? (
           count > 0 && (
             <>
               <Chip outline onClick={() => s.scrubAll("zero")}>

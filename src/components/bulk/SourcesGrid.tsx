@@ -46,12 +46,14 @@ export default function SourcesGrid({
 
   // live mode: one tile per source group
   if (engine && s.activeBatchId) {
+    const isVideo = engine.batch?.params?.kind === "video";
     const groups = engine.groups.filter((g) => groupMatchesFilter(g, s.filter));
     return (
       <div className="rs-bulkgrid">
         {groups.map((g) => (
           <BulkTile
-            key={g.sourceUrl}
+            key={g.slots[0].item.id}
+            video={isVideo}
             img={s.previewByUrl[g.sourceUrl] ?? g.sourceUrl}
             state={g.state === "ready" ? "ready" : g.state}
             label={g.state === "running" ? groupActivityLabel(g) : undefined}
@@ -128,7 +130,7 @@ export default function SourcesGrid({
       {visible.length === 0 && (
         <div className="rs-bulkgrid-empty">
           <Empty
-            title="No sources yet — drop images anywhere here, or send a selection over from Imports."
+            title="No sources yet — drop images anywhere here."
             detail="each source is captioned by Grok, then regenerated with the template's character"
           />
         </div>

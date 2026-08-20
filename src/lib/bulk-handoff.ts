@@ -5,6 +5,10 @@
 
 export const BULK_SEED_KEY = "realstagram.bulk.seed";
 
+/** Videos-mode staging cap — the seed consumer slices pairs to this, so
+ *  producers (MotionBoard bundle sends) must respect it too. */
+export const MAX_PAIRS = 20;
+
 export type BulkSeed = {
   templateId?: string;
   aspect?: string; // "3:4" (fixed) | "source"
@@ -22,8 +26,24 @@ export type BulkSeed = {
   turboLoraStrength?: number;
   sources: { url: string; width?: number; height?: number }[];
   /** R2-hosted videos → bulk's video-frames mode (no producer since the
-   *  Library was removed 2026-08-18; kept for future URL seeds) */
+   *  Library was removed 2026-08-18; MotionBoard becomes the producer in
+   *  Phase Z7) */
   videoSources?: { url: string; name?: string }[];
+  /** R2-hosted video+image PAIRS → bulk's Videos mode (Phase Z6). Settings
+   *  are PER PAIR (MotionBoard bundles carry their own res/fps). */
+  pairs?: {
+    videoUrl: string;
+    imageUrl: string;
+    width: number;
+    height: number;
+    fps: number;
+    maxSeconds?: number;
+    name?: string;
+  }[];
+  /** Videos-mode batch-globals. MotionBoard NEVER sets wanLora* (LoRA is
+   *  bulk-only, per Daniel) — but bulk's own reuse seeds carry the batch's
+   *  LoRA through here so re-staging restores it. */
+  videoParams?: { wanLoraUrl?: string; wanLoraStrength?: number; capSeconds?: number };
 };
 
 export function sendBulkSeed(seed: BulkSeed) {

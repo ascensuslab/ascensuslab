@@ -35,7 +35,7 @@ export function BulkCarouselTab() {
         Every staged image becomes its own four-slide carousel — the system reads each
         photo once, then generates four edits on your Atlas key.
       </Hint>
-      {s.srcMode === "videos" && (
+      {s.srcMode !== "images" && (
         <div style={{ marginTop: 9 }}>
           <Banner>Carousels run from images. Switch Sources to images to stage photos.</Banner>
         </div>
@@ -153,12 +153,12 @@ export function BulkCarouselFooter() {
   const label = firing
     ? `Creating ${snap.done}/${snap.total}…`
     : n === 0
-      ? s.srcMode === "videos" ? "Switch to images first" : "Add images first"
+      ? s.srcMode !== "images" ? "Switch to images first" : "Add images first"
       : `Create ${n} carousel${n === 1 ? "" : "s"}`;
   // the CTA keeps its verb — the blocker is a reason line, not a label (§1a)
   const blockWhy = firing || n === 0
     ? null
-    : s.srcMode === "videos"
+    : s.srcMode !== "images"
       ? "switch sources to images — carousels run from photos"
       : snap.keyMeta && !snap.keyMeta.set
         ? "save your Atlas key first (Carousels page)"
@@ -167,7 +167,7 @@ export function BulkCarouselFooter() {
           : s.phase !== "idle"
             ? "a batch is being staged — wait for it to finish"
             : null;
-  const disabled = firing || n === 0 || s.srcMode === "videos"
+  const disabled = firing || n === 0 || s.srcMode !== "images"
     || snap.keyMeta?.set !== true || over || s.phase !== "idle";
 
   return (

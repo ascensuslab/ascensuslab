@@ -70,15 +70,21 @@ export function groupBySource(
   items: ItemRow[],
   gens: Record<string, GenRow>,
   transient: Record<string, string>,
+  // Phase Z6: video batches group PER ITEM — a pair's identity is
+  // (video, ref image, settings), so two pairs sharing a driving video must
+  // NOT merge into one row the way image repeats do.
+  perItem = false,
 ): SourceGroup[] {
   const bySource = new Map<string, ItemRow[]>();
   for (const it of items) {
-    const list = bySource.get(it.source_url);
+    const key = perItem ? it.id : it.source_url;
+    const list = bySource.get(key);
     if (list) list.push(it);
-    else bySource.set(it.source_url, [it]);
+    else bySource.set(key, [it]);
   }
   const groups: SourceGroup[] = [];
-  for (const [sourceUrl, list] of bySource) {
+  for (const list of bySource.values()) {
+    const sourceUrl = list[0].source_url;
     const slots: SlotView[] = list.map((it) => ({
       state: itemState(it, gens, transient),
       gen: it.generation_id ? gens[it.generation_id] : undefined,

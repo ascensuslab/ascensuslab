@@ -18,9 +18,10 @@ import { toast } from "@/components/ui/feedback";
 import { relTime } from "@/components/bulk/bulkDerive";
 import type { BatchParams } from "@/components/bulk/batchEngineCore";
 import type { BulkSeed } from "@/lib/bulk-handoff";
-import { BILLING_MODE, estImageUsd, fmtUsd } from "@/lib/pricing";
+import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd } from "@/lib/pricing";
 import { pageAll } from "@/lib/pageAll";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { VIDEO_URL_RE } from "@/lib/media";
 
 export type BatchAgg = {
   id: string;
@@ -108,6 +109,7 @@ function useBatchList(scope: "week" | "all", active: boolean) {
 
 function sizeChip(p: BatchParams | null): string {
   if (!p) return "—";
+  if (p.kind === "video") return "per-pair"; // Z6: dims live on the items
   if (p.aspect === "source") return `source ~${p.mp ?? 2.2}MP`;
   return p.width && p.height ? `${p.width}×${p.height}` : "1288×1712";
 }
@@ -123,25 +125,31 @@ export function BatchRow({
   onOpen: () => void;
   onReuse: () => void;
 }) {
+  const isVideo = b.params?.kind === "video";
   const settledN = b.done + b.running; // charged so far, refunds netted
   const projectedN =
     b.status === "cancelled" || b.status === "done"
       ? settledN
       : Math.max(0, b.total - b.failed);
+  const effUnit = isVideo ? (b.params?.costPerItem ?? unit) : unit;
   const costCell =
     BILLING_MODE === "usd"
-      ? `≈ ${fmtUsd(projectedN * estImageUsd())}`
-      : (projectedN * unit).toLocaleString();
+      ? `≈ ${fmtUsd(projectedN * (isVideo ? estVideoUsd() : estImageUsd()))}`
+      : (projectedN * effUnit).toLocaleString();
   const pct = (n: number) => `${(n / Math.max(1, b.total)) * 100}%`;
   const label =
     `${b.done} of ${b.total}` + (b.failed > 0 ? ` · ${b.failed} failed` : "");
   return (
     <div className="rs-brow" onClick={onOpen} title="open the batch monitor">
       <span className="rs-bstrip">
-        {b.thumbs.map((u) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img key={u} src={thumbUrl(u, 64)} onError={thumbFallback} alt="" loading="lazy" />
-        ))}
+        {b.thumbs.map((u) =>
+          VIDEO_URL_RE.test(u) ? (
+            <video key={u} src={u} muted playsInline preload="metadata" />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={u} src={thumbUrl(u, 64)} onError={thumbFallback} alt="" loading="lazy" />
+          ),
+        )}
         {Array.from({ length: Math.max(0, 5 - b.thumbs.length) }).map((_, i) => (
           <span key={i} className="ph">
             —
@@ -175,7 +183,7 @@ export function BatchRow({
         <span className="lb">{label}</span>
       </span>
       <span className="rs-bnum r">
-        {b.total} <em>imgs</em>
+        {b.total} <em>{isVideo ? "vids" : "imgs"}</em>
       </span>
       <span className="rs-bnum r">{costCell}</span>
       <span className="rs-bnum r mt">{relTime(b.created_at)}</span>
@@ -211,6 +219,49 @@ export default function BatchDrawer() {
   const last = rows?.[0];
 
   async function reuse(b: BatchAgg) {
+    // Video (pairs) batches re-stage as pairs with their per-pair settings.
+    if (b.params?.kind === "video") {
+      const { data: vItems } = await createClient()
+        .from("bulk_items")
+        .select("source_url, pair_url, width, height, fps, max_seconds")
+        .eq("batch_id", b.id)
+        .order("idx");
+      const pairs = ((vItems ?? []) as {
+        source_url: string;
+        pair_url: string | null;
+        width: number | null;
+        height: number | null;
+        fps: number | null;
+        max_seconds: number | null;
+      }[])
+        .filter((it) => it.pair_url)
+        .map((it) => ({
+          videoUrl: it.source_url,
+          imageUrl: it.pair_url as string,
+          width: it.width ?? 704,
+          height: it.height ?? 1280,
+          fps: it.fps ?? 30,
+          ...(it.max_seconds != null ? { maxSeconds: it.max_seconds } : {}),
+        }));
+      s.applySeed({
+        sources: [],
+        pairs,
+        ...(b.params.wanLoraUrl
+          ? {
+              videoParams: {
+                wanLoraUrl: b.params.wanLoraUrl,
+                wanLoraStrength: b.params.wanLoraStrength,
+              },
+            }
+          : {}),
+      });
+      toast({
+        kind: "ok",
+        title: "Batch inputs loaded",
+        detail: `${pairs.length} video pair${pairs.length === 1 ? "" : "s"} + settings restored`,
+      });
+      return;
+    }
     const { data: items } = await createClient()
       .from("bulk_items")
       .select("source_url, width, height")

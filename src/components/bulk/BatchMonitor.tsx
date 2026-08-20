@@ -82,6 +82,7 @@ export default function BatchMonitor({ batchId }: { batchId: string }) {
         groups={e.groups}
         openId={lbId}
         onOpen={setLbId}
+        video={e.batch?.params?.kind === "video"}
         batchLabel={`batch ${e.batch?.name || e.batch?.params?.templateName || shortId(batchId)}`}
       />
       <ToastHost />
