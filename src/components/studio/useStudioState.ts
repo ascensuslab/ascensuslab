@@ -143,7 +143,7 @@ export function useStudio(): StudioStore {
 
 export function useStudioState() {
   const feed = useJobsFeed();
-  const { jobs, setJobs, patch } = feed;
+  const { jobs, setJobs, patch, hydrateFilter } = feed;
   const { credits, cost, email, displayName } = useCredits();
 
   // ── grouped state ──
@@ -215,6 +215,10 @@ export function useStudioState() {
   // ── ui state ──
   const [tab, setTab] = useState<StudioTab>("compose");
   const [filter, setFilter] = useState<GalleryFilterState>("all");
+  // Video/Images tab → backfill the pool with that kind (once per kind)
+  useEffect(() => {
+    hydrateFilter(filter);
+  }, [hydrateFilter, filter]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drawerCollapsed, setDrawerCollapsed] = useState(false);
   const [batchCount, setBatchCount] = useState(1);

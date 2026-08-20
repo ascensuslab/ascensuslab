@@ -41,7 +41,7 @@ export type GenRow = {
 export const ROW_COLUMNS =
   "id, provider_job_id, status, prompt, mode, model, params, image_urls, error, created_at, completed_at";
 
-export const HYDRATE_LIMIT = 40;
+export const HYDRATE_LIMIT = 100;
 // Slow safety net while jobs are active: reconcile (DB↔RunPod) + refetch.
 // Prod updates arrive via webhook→Realtime long before this fires; this covers
 // Realtime hiccups and local dev, where RunPod can't reach a webhook.

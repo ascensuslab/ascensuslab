@@ -5,7 +5,7 @@
 // to src/lib/jobs.ts). One generation = one card, whatever order the
 // optimistic submit, Realtime INSERT and reconcile refetch land in.
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   FALLBACK_MS,
@@ -83,6 +83,30 @@ export function useJobsFeed() {
      
   }, []);
 
+  // Filter-aware backfill: the Video/Images tabs must not depend on the kind
+  // mix of the last HYDRATE_LIMIT rows — the first switch to a kind fetches
+  // the last HYDRATE_LIMIT rows OF THAT KIND and merges them in. mode='video'
+  // is stamped on every video row (studio + bulk); images = everything else,
+  // NULL-safe. matchesFilter still decides what renders, so query slop (e.g.
+  // ancient prefix-era video rows in the images fetch) is harmless.
+  const hydratedKinds = useRef<Set<string>>(new Set());
+  const hydrateFilter = useCallback((f: string) => {
+    if (f !== "video" && f !== "images") return;
+    if (hydratedKinds.current.has(f)) return;
+    hydratedKinds.current.add(f);
+    (async () => {
+      const supabase = createClient();
+      const base = supabase
+        .from("generations")
+        .select(ROW_COLUMNS)
+        .order("created_at", { ascending: false })
+        .limit(HYDRATE_LIMIT);
+      const { data: rows } =
+        f === "video" ? await base.eq("mode", "video") : await base.or("mode.is.null,mode.neq.video");
+      if (rows?.length) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
+    })();
+  }, []);
+
   // Slow fallback while anything is active — covers local dev (no reachable
   // webhook) and dropped Realtime connections.
   useEffect(() => {
@@ -103,5 +127,5 @@ export function useJobsFeed() {
     return () => clearInterval(t);
   }, []);
 
-  return { jobs, setJobs, patch };
+  return { jobs, setJobs, patch, hydrateFilter };
 }

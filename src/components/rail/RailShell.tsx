@@ -12,6 +12,16 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import {
+  Activity,
+  Aperture,
+  GalleryHorizontalEnd,
+  History,
+  LayoutDashboard,
+  LayoutGrid,
+  MessageSquareText,
+  type LucideIcon,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
 import { useSpend } from "@/lib/useSpend";
@@ -30,14 +40,16 @@ export type RailDest =
   | "history"
   | "costs";
 
-const ITEMS: { dest: RailDest; label: string; title: string; href: string | null }[] = [
-  { dest: "studio", label: "ST", title: "Studio", href: "/" },
-  { dest: "carousel", label: "CR", title: "Carousels — one photo becomes a four-slide set", href: "/carousels" },
-  { dest: "board", label: "BD", title: "Board — pair driving videos with character refs", href: "/board" },
-  { dest: "bulk", label: "BK", title: "Bulk", href: "/bulk" },
-  { dest: "batch", label: "BT", title: "Batch monitor — open a batch from Bulk", href: null },
-  { dest: "describe", label: "DS", title: "Describe", href: "/describe" },
-  { dest: "history", label: "HS", title: "History", href: "/history" },
+// Lucide line icons (17px, 1.75 stroke) — currentColor inherits the item's
+// faint/dim/on-solid states, so hover + active + theming need no extra CSS.
+const ITEMS: { dest: RailDest; icon: LucideIcon; title: string; href: string | null }[] = [
+  { dest: "studio", icon: Aperture, title: "Studio", href: "/" },
+  { dest: "carousel", icon: GalleryHorizontalEnd, title: "Carousels — one photo becomes a four-slide set", href: "/carousels" },
+  { dest: "board", icon: LayoutDashboard, title: "Board — pair driving videos with character refs", href: "/board" },
+  { dest: "bulk", icon: LayoutGrid, title: "Bulk", href: "/bulk" },
+  { dest: "batch", icon: Activity, title: "Batch monitor — open a batch from Bulk", href: null },
+  { dest: "describe", icon: MessageSquareText, title: "Describe", href: "/describe" },
+  { dest: "history", icon: History, title: "History", href: "/history" },
 ];
 
 // Only mounted while the popover is open in usd mode — keeps the spend
@@ -109,7 +121,7 @@ export default function RailShell({ active }: { active: RailDest }) {
         // buttons gave navigation zero prefetch (felt slow on every switch)
         return href === null ? (
           <button key={it.dest} type="button" className="rs-rail-item" title={title} disabled>
-            {it.label}
+            <it.icon size={17} strokeWidth={1.75} aria-label={title} />
           </button>
         ) : (
           <Link
@@ -118,7 +130,7 @@ export default function RailShell({ active }: { active: RailDest }) {
             className={`rs-rail-item ${active === it.dest ? "on" : ""}`}
             title={title}
           >
-            {it.label}
+            <it.icon size={17} strokeWidth={1.75} aria-label={title} />
           </Link>
         );
       })}
