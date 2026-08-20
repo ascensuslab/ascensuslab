@@ -18,27 +18,41 @@ landing page — socials/DMs link to /login) and to start "big content" producti
 - **Bulk** (`/bulk` + `/bulk/[batchId]`): three modes (Phase Z6, 2026-08-19). **Images**: stage ≤500
   (uploads, reuse seeds) → Grok captions → template recipe → batch generations (template snapshot
   frozen into the batch). **Video frames**: ≤50 videos, one captured frame each → same image path.
-  **Videos**: ≤20 video+image PAIRS → one SKY generation per pair, NO captions/prompts, PER-PAIR
+  **Videos**: ≤50 video+image PAIRS (raised from 20, 2026-08-20) → one SKY generation per pair, NO captions/prompts, PER-PAIR
   resolution+fps (+auto maxSeconds from clip length) on `bulk_items` (pair_url/fps/max_seconds, Z6
   migration), WAN LoRA batch-global. `/api/bulk/batch-video` + `/api/bulk/generate-video` share
   payload construction with `/api/video` via `src/lib/video-submit.ts`. No repeats for video, ever.
-- **MotionBoard** (`/board`, rail "MB", Phase Z7/Z7b 2026-08-19/20): the local whiteboard ported as a
+- **Board** (`/board`, rail "BD"; de-branded from "MotionBoard" 2026-08-20 — that name now belongs to
+  the open-source LightBoard, other agent's repo; Phase Z7/Z7b 2026-08-19/20): the local whiteboard as a
   framework-free client island (`src/components/board/motionboard.ts` + `motionboard.css`, `.mb`
   scoped, root-local pointer math). Boards = one jsonb doc each in `motion_boards` (Z7) with
   OPTIMISTIC saves via `rev` + denormalized `card_count` (Z7b) — a stale tab 409s and reloads
   instead of clobbering a batch import. Trim = server ffmpeg (`ffmpeg-static`, `/api/board/trim`,
   reads the R2 URL directly via range requests; demuxer forced from extension — no auto-probe SSRF).
   Bridges: selbar sends all-videos→Bulk frames / all-images→Bulk images; bundles expand to per-pair
-  Videos seeds (`BulkSeed.pairs`); batch monitor "Send to MotionBoard" imports results onto a board.
+  Videos seeds (`BulkSeed.pairs`); batch monitor "Send to Board" imports results onto a board — with
+  an "Include inputs" toggle (2026-08-20) laying one ROW per source (frames batches show the ORIGINAL
+  video via `params.frameOrigins`, new batches only) through per-item x/y on `/api/board/import`.
   Export zip = SELECTION exactly (fully-selected bundles as b01_ files + manifest jobs, rest loose).
-  The LOCAL tool at ~/Projects/motionboard stays as offline fallback (its boards don't transfer).
+  Perf pass (2026-08-20, LightBoard contract on the Cloudflare stack): CDN thumbs for image cards,
+  client-captured posters persisted in the board jsonb + 3-worker backfill pump, no `<video>` at
+  rest (click → LIVE_MAX=10 LRU player pool), pan/zoom = one transform + --hs/--ring/--inv CSS vars,
+  delta selection, fragment board open, 6-parallel drops. Inline rename (no browser prompt),
+  two-step delete, B over a multi-bundle selection unbundles them all.
+  The LOCAL tool at ~/Projects/motionboard-legacy stays as offline fallback (boards don't transfer).
 - **Library REMOVED entirely 2026-08-18** ("generation, simple and clear"): the whole /imports
   surface, Apify integration, import_* tables (Z5), and the R2 imports/ prefix (wiped — historical
   bulk/carousel rows referencing those URLs 404 by accepted decision). `/imports` redirects to `/`.
 - **Carousels** (`/carousels`): one photo → Luna (Atlas) writes 4 slide instructions → Nano Banana
   renders → R2 mirror. BYOK Atlas keys (AES-GCM in `atlas_keys`), $0 in-app, Ed25519 webhooks.
 - **Describe** (`/describe`): synchronous Grok, free. **History** (`/history`): Generations/Batches/
-  Describes/Carousels scopes. **Costs** (`/credits`): real-dollar display mode.
+  Describes/Carousels scopes. **Costs** (`/credits`): Summary (real-dollar mode or credit packs) +
+  **Content view** (2026-08-20, Adam's tracking ask — `src/components/costs/ContentCosts.tsx`):
+  cost-oriented content history, Day/Week/Month regroup client-side, per-batch rows with SUMMED real
+  costs (→ `/bulk/{id}`), per-item green cost badges + lightbox with a cost pane, describe lines,
+  60-day load-older windows, both billing modes; carousels excluded (BYOK). Studio gallery holds the
+  last 100 (was 40) and the Video/Images filters fetch their KIND, not just the recent mix. Nav rail
+  uses Lucide icons (letter pairs retired).
 - **Models feature REMOVED entirely 2026-08-13** (commit `4d512da`; DB tables dropped via
   `supabase/phase-z4-drop-models.sql`). `/models` redirects to `/`.
 
