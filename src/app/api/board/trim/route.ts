@@ -79,6 +79,11 @@ export async function POST(req: NextRequest) {
       "-c:v", "libx264",
       "-preset", "veryfast",
       "-crf", "18",
+      // dense keyframes (~1s): x264's default GOP (~250 frames) makes every
+      // later scrub/seek decode seconds of frames — trimmed clips feed the
+      // bulk frame-picker, where seek latency is the whole UX
+      "-g", "30",
+      "-keyint_min", "30",
       "-pix_fmt", "yuv420p",
       "-c:a", "aac",
       "-movflags", "+faststart",

@@ -50,14 +50,43 @@ function FrameCard({
     [item.url, item.remote, item.id],
   );
 
-  const seekAt = (clientX: number) => {
+  // Scrub responsiveness: precise seeks (currentTime=) decode from the last
+  // keyframe forward and take 30-100ms+ each — queueing one per pointermove
+  // makes the preview lag the pointer. So while DRAGGING we (a) coalesce:
+  // never issue a seek while one is in flight, just remember the newest
+  // target and jump there when the decoder frees up, and (b) use fastSeek
+  // (nearest-keyframe, much cheaper) where the browser has it. On RELEASE we
+  // do one precise seek so the captured frame is exactly what was chosen.
+  const seeking = useRef(false);
+  const pending = useRef<number | null>(null);
+  const issueSeek = (t: number, precise: boolean) => {
+    const el = ref.current;
+    if (!el) return;
+    if (seeking.current) {
+      pending.current = t;
+      return;
+    }
+    seeking.current = true;
+    const onSeeked = () => {
+      seeking.current = false;
+      if (pending.current != null) {
+        const next = pending.current;
+        pending.current = null;
+        issueSeek(next, precise);
+      }
+    };
+    el.addEventListener("seeked", onSeeked, { once: true });
+    if (!precise && typeof el.fastSeek === "function") el.fastSeek(t);
+    else el.currentTime = t;
+  };
+  const seekAt = (clientX: number, precise = false) => {
     const el = ref.current;
     const tr = trackRef.current;
     if (!el || !tr || dur === 0) return;
     const r = tr.getBoundingClientRect();
     const t = Math.min(Math.max((clientX - r.left) / r.width, 0), 1) * dur;
     el.pause();
-    el.currentTime = t;
+    issueSeek(t, precise);
     setTime(t);
   };
 
@@ -127,6 +156,10 @@ function FrameCard({
         }}
         onPointerMove={(e) => {
           if (e.buttons & 1) seekAt(e.clientX);
+        }}
+        onPointerUp={(e) => {
+          // land frame-EXACT — the drag may have keyframe-snapped via fastSeek
+          seekAt(e.clientX, true);
         }}
       >
         <i style={{ width: `${pct}%` }} />

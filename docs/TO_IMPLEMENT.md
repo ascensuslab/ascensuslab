@@ -1,6 +1,50 @@
 # To Implement — parked features (designs ready, build on Daniel's go)
 
-## 1. WAN character LoRAs in sky videos (parked 2026-08-02)
+## 0. SKY worker: silent driving videos crash the job (parked 2026-08-20 — NEXT UP)
+
+**Bug:** a driving video with NO audio stream fails the whole SKY job at the
+very END of the run (GPU burned, then refunded): output node
+`VHS_VideoCombine` ("255") statically links `audio = ["274", 2]`; VHS's
+ffmpeg audio-extract dies on a silent source → `workflow failed: VHS failed
+to extract audio…`. Hits the MotionBoard→Videos flow whenever board clips
+are silent. Workaround until deployed: use clips WITH audio.
+
+**Fix (designed + reviewed, ~20 lines, comfyui-test-bench/sky_api):**
+`audio` is an OPTIONAL VideoCombine input (node_schema.json; scail_api's
+combine ships without it) — so:
+- `handler.py`: after staging inputs (~L225-230), ffprobe the staged video
+  (`ffprobe -v error -select_streams a -show_entries stream=codec_type -of
+  csv=p=0 <path>`, 30s timeout, fail-OPEN to today's behavior) →
+  `sky["_has_audio"]`; add the flag to the build log line.
+- `builder.py` `build()`: `has_audio = p.pop("_has_audio", True)` (pop
+  BEFORE unknown-param validation), then when False:
+  `wf[N_OUT]["inputs"].pop("audio", None)`. Silent in ⇒ no audio track out;
+  sources with audio byte-identical to today. Don't touch WAN injection
+  (600 between 292→289) or the derived-node guard.
+- `test_local.py`: flag-False drops the key (rest byte-identical);
+  flag-True/absent keeps `["274", 2]`; flag never leaks into the graph.
+
+**Deploy:** the code-only patch path (deploy/patch_images_20260806.sh as
+template): pull sky-api:latest → docker cp handler.py+builder.py into
+`/sky/` → commit → push; then the rollout dance on BOTH endpoints —
+saveTemplate on `h8k41st8de` (resend env verbatim) + drain `pqsh8ifjsf22qs`
+8→0→8, AND the agency endpoint `5ht3w7dyd03cvy` (template id undocumented —
+read via RUNPOD_API_KEY_AGENCY). **BLOCKER: the old build box
+(159.48.242.1:35139/35486/35075) is dead — Daniel spins a fresh Docker box
+(~130 GB disk, docker login diobrando0) when he has time.**
+
+**Verify:** `python3 sky_api/test_local.py` offline; then the bug IS the
+version probe — a 3s silent lavfi clip on R2 through /api/video fails on
+the old image, completes on the new one with NO audio stream in the output;
+one audio-carrying job to confirm AAC still passes through. Full recipe in
+the 2026-08-20 plan (joyful-nibbling-kahan.md).
+
+## 1. WAN character LoRAs in sky videos — ✅ SHIPPED (Phase X)
+App + worker + rollout all live (`/api/video` wanLoraUrl/wanLoraStrength,
+builder.py node-600 injection, image pushed via patch_images_20260806.sh).
+Historical design kept below for reference.
+
+### (historical design, superseded by the shipped Phase X)
 
 Per-character WAN LoRAs from HF URLs applied to video generations.
 Placement verified against the baked graph; full plan below.
@@ -52,9 +96,9 @@ See `docs/RETENTION_14D_PLAN.md` — parked until storage costs real money
   enforce /32, so this is belt-and-suspenders.
 - **t2i face detailer** — same detailer subgraph merged into the t2i
   template (different node IDs); i2i version is live, t2i was deferred.
-- **Bulk-video mode** — fan the video-tab pipeline (frame select →
-  template candidates → SKY) over many videos; Daniel's stated end goal
-  for the video work.
+- **Bulk-video mode — ✅ SHIPPED 2026-08-19/20 (Phase Z6/Z7)**: the /bulk
+  Videos mode (video+image pairs → SKY, per-pair res/fps) plus MotionBoard
+  at /board with two-way bridges. See REPORT.md.
 - **workflows/krea2_raw_i2i.json stray edit** — uncommitted working-tree
   change `er_sde` → `erw_sde` (invalid sampler name, harmless since the
   app always patches the sampler). Daniel to revert or keep.
