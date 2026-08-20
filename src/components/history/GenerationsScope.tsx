@@ -50,7 +50,13 @@ export function matchesGenSearch(r: GenRow, q: string): boolean {
 function dayCost(rows: GenRow[], unit: number): string {
   const done = rows.filter((r) => r.status === "completed");
   if (BILLING_MODE === "usd") return fmtUsd(done.reduce((s, r) => s + rowUsd(r), 0));
-  return `${(done.length * unit).toLocaleString()} cr`;
+  // sum what each row actually deducted (videos cost more; retuned units stay
+  // frozen) — count×unit here contradicted Costs·Content for the same day
+  const cr = done.reduce((s, r) => {
+    const cc = Number((r.params as { creditCost?: unknown } | null)?.creditCost);
+    return s + (Number.isFinite(cc) && cc > 0 ? cc : unit);
+  }, 0);
+  return `${cr.toLocaleString()} cr`;
 }
 
 function tileTime(iso: string): string {

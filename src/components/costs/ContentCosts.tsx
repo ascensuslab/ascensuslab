@@ -73,6 +73,14 @@ function CvsVideo({ url }: { url: string }) {
 const tileTime = (iso: string) =>
   new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
+// Offset pagination can serve a boundary row twice when a completion lands
+// mid-drain (desc order shifts by one) — dedupe so totals, React keys and the
+// lightbox never see a row twice.
+function dedupeById(rows: ContentGen[]): ContentGen[] {
+  const seen = new Set<string>();
+  return rows.filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)));
+}
+
 // ── data: the Summary ledger's exact query shapes, kept at row resolution ──
 
 function useContentLedger() {
@@ -94,6 +102,8 @@ function useContentLedger() {
       const probe = await supabase.from("generations").select(`${cols}, batch_id`).limit(1);
       selRef.current = probe.error ? cols : `${cols}, batch_id`;
     }
+    // maxPages 60 → 60k rows per chunk: triples pageAll's default headroom so
+    // a heavy 60-day window can't silently truncate (pages only fetch while full)
     const gens = await pageAll<ContentGen>((from, to) => {
       let q = supabase
         .from("generations")
@@ -102,12 +112,12 @@ function useContentLedger() {
         .gte("created_at", gte);
       if (lt) q = q.lt("created_at", lt);
       return q.order("created_at", { ascending: false }).range(from, to).returns<ContentGen[]>();
-    });
+    }, 1000, 60);
     const descs = await pageAll<{ created_at: string }>((from, to) => {
       let q = supabase.from("describes").select("created_at").gte("created_at", gte);
       if (lt) q = q.lt("created_at", lt);
       return q.order("created_at", { ascending: false }).range(from, to);
-    });
+    }, 1000, 60);
     const ids = [...new Set(gens.map((g) => g.batch_id).filter(Boolean))] as string[];
     const names = new Map<string, string | null>();
     if (ids.length > 0) {
@@ -134,7 +144,7 @@ function useContentLedger() {
       windowStartRef.current = since;
       const r = await fetchChunk(since);
       if (!on) return;
-      setGens(r.gens);
+      setGens(dedupeById(r.gens));
       setDescs(r.descs);
       setNames(r.names);
       setHasOlder(r.older);
@@ -154,7 +164,7 @@ function useContentLedger() {
       const r = await fetchChunk(gte, lt);
       windowStartRef.current = gte;
       // chunks are strictly older, so appending preserves global desc order
-      setGens((prev) => [...(prev ?? []), ...r.gens]);
+      setGens((prev) => dedupeById([...(prev ?? []), ...r.gens]));
       setDescs((prev) => [...prev, ...r.descs]);
       setNames((prev) => new Map([...prev, ...r.names]));
       setHasOlder(r.older);
@@ -344,7 +354,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
           {sections != null && sections.length === 0 && (
             <div className="rs-hempty">nothing generated in this window</div>
           )}
-          {sections?.map((s) => (
+          {sections?.map((s, si) => (
             <div key={s.key}>
               <div className="rs-dayh">
                 <h4>{s.label}</h4>
@@ -354,6 +364,16 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                   {s.vid > 0 ? ` · ${s.vid} video` : ""}
                   {s.descN > 0 ? ` · ${s.descN} describe` : ""}
                 </span>
+                {/* the loaded window starts INSIDE the oldest period — its
+                    total is not the whole week/month until older data loads */}
+                {led.hasOlder && si === sections.length - 1 && (
+                  <span
+                    className="n"
+                    title="the loaded window starts inside this period — load older to complete it"
+                  >
+                    · partial
+                  </span>
+                )}
                 <span className="rs-spacer" />
                 <span className="n tot">{fmtCost(s.total)}</span>
               </div>
