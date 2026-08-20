@@ -1083,7 +1083,15 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       };
     }
     if (selection.size < 2) return null;
-    if (inBundles.size > 1) return { reason: "selection spans two bundles" };
+    if (inBundles.size > 1) {
+      // sweep touching several bundles (e.g. select-all) → B unbundles every
+      // touched bundle; loose cards in the selection are unaffected
+      return {
+        type: "dissolveAll",
+        bundles: [...inBundles],
+        label: `Unbundle ${inBundles.size} bundles · B`,
+      };
+    }
     if (inBundles.size === 1) {
       const b = [...inBundles][0]!;
       const v = b.videoIds.length + free.filter((c) => c.kind === "video").length;
@@ -1108,6 +1116,7 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       extendBundleWith(a.bundle, a.cards);
       selection.clear();
     } else if (a.type === "dissolve") dissolveBundle(a.bundle.id);
+    else if (a.type === "dissolveAll") for (const b of a.bundles) dissolveBundle(b.id);
     else if (a.type === "pop") for (const c of a.cards) removeFromBundle(a.bundle.id, c.id);
     refreshSelection();
   }
