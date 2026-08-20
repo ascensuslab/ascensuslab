@@ -742,6 +742,13 @@
 .rs-scope .life{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10.5px;color:var(--rs-text-faint);white-space:nowrap}
 .rs-hlist{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable}
 .rs-dayh{position:sticky;top:0;z-index:2;background:var(--rs-surface);display:flex;align-items:center;gap:9px;padding:11px var(--rs-s8) 7px;border-bottom:1px solid var(--rs-line)}
+.rs-dayh .tot{color:var(--rs-text-dim)}
+/* Costs · Content: persistent per-tile cost (the .ov meta is hover-only).
+   Top-left (these tiles have no .pick), green on a dark scrim — theme-invariant
+   like all on-media chrome, per Daniel ("money = green, visible"). */
+.rs-tile .rs-costbadge{position:absolute;left:5px;top:5px;padding:3px 7px;border-radius:99px;
+  background:rgba(15,15,17,.72);backdrop-filter:blur(6px);color:#4ec27f;
+  font-size:10px;line-height:1;pointer-events:none;z-index:2}
 .rs-dayh h4{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rs-text-faint);margin:0}
 .rs-dayh .n{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:10px;color:var(--rs-text-faint)}
 .rs-hgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:10px var(--rs-s8) 16px}
@@ -965,6 +972,7 @@
 .rs-crow .cvs .rend:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--rs-line-soft),transparent);animation:rs-sheen 1.4s infinite}
 .rs-crow .cvs .bad{background:var(--rs-err-bg);box-shadow:inset 0 0 0 1px var(--rs-err-line)}
 .rs-crow .cvs img{width:100%;height:100%;object-fit:cover;display:block}
+.rs-crow .cvs video{width:100%;height:100%;object-fit:cover;display:block}
 /* a 3-of-4 set is a normal outcome: the fourth reads as absent, not an error */
 .rs-crow .cvs .gap{background:none;box-shadow:inset 0 0 0 1px var(--rs-line)}
 .rs-crow .m{flex:1;min-width:0}

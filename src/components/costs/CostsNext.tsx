@@ -7,9 +7,10 @@
 // packs/balance page wired to the REAL credit_packs rows + the NOWPayments
 // checkout path. One page, one env flip.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import SpendChip from "@/components/costs/SpendChip";
+import ContentCosts from "@/components/costs/ContentCosts";
 import { Group } from "@/components/studio/Inspector";
 import { Hint, Seg } from "@/components/ui/fields";
 import { ToastHost } from "@/components/ui/feedback";
@@ -185,7 +186,7 @@ function PrivateApiRow({ pool }: { pool: string | null }) {
   );
 }
 
-function UsdCosts() {
+function UsdCosts({ viewSeg }: { viewSeg: ReactNode }) {
   // A19: the top-bar chip says "this week" but this page said "30 days" —
   // same number, two windows, no bridge. The seg is the bridge.
   const [windowDays, setWindowDays] = useState<7 | 30>(7);
@@ -200,6 +201,10 @@ function UsdCosts() {
           <span className="rs-crumb">Costs</span>
           <span className="rs-spacer" />
           <SpendChip />
+        </div>
+        <div className="rs-scope">
+          {viewSeg}
+          <span className="rs-spacer" />
         </div>
         <div className="rs-cst">
           <div className="wrap">
@@ -361,7 +366,7 @@ type Txn = {
   created_at: string;
 };
 
-function CreditsCosts() {
+function CreditsCosts({ viewSeg }: { viewSeg: ReactNode }) {
   const { credits, cost: unit } = useCredits();
   const pool = useComputePool();
   const [packs, setPacks] = useState<Pack[]>([]);
@@ -418,6 +423,10 @@ function CreditsCosts() {
           <span className="rs-crumb">Credits</span>
           <span className="rs-spacer" />
           <SpendChip />
+        </div>
+        <div className="rs-scope">
+          {viewSeg}
+          <span className="rs-spacer" />
         </div>
         <div className="rs-cst">
           <div className="wrap">
@@ -536,9 +545,29 @@ function CreditsCosts() {
 }
 
 export default function CostsNext() {
+  // Summary = the existing page (spend/rates/ledger or packs). Content = the
+  // cost-oriented content history (Adam's tracking view). State lives here so
+  // the choice survives billing modes and the Seg renders inside either view.
+  const [view, setView] = useState<"summary" | "content">("summary");
+  const viewSeg = (
+    <Seg
+      options={[
+        { value: "summary", label: "Summary" },
+        { value: "content", label: "Content" },
+      ]}
+      value={view}
+      onChange={setView}
+    />
+  );
   return (
     <>
-      {BILLING_MODE === "usd" ? <UsdCosts /> : <CreditsCosts />}
+      {view === "content" ? (
+        <ContentCosts viewSeg={viewSeg} />
+      ) : BILLING_MODE === "usd" ? (
+        <UsdCosts viewSeg={viewSeg} />
+      ) : (
+        <CreditsCosts viewSeg={viewSeg} />
+      )}
       <ToastHost />
     </>
   );

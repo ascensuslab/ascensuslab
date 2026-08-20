@@ -33,6 +33,35 @@ export function dayLabel(key: string, now = new Date()): string {
   return y === now.getFullYear() ? label : `${label} ${y}`;
 }
 
+// Week/month keys (Costs · Content view) share the day-key property that
+// lexicographic order IS chronological order ("YYYY-MM-DD" for days and
+// week-Mondays, "YYYY-MM" for months) — one descending string sort works at
+// every granularity. Weeks start Monday, matching the app's European labels.
+export function weekKey(iso: string): string {
+  const d = new Date(iso);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function weekLabel(key: string, now = new Date()): string {
+  if (key === weekKey(now.toISOString())) return "This week";
+  if (key === weekKey(new Date(now.getTime() - 7 * 86_400_000).toISOString())) return "Last week";
+  const [y, m, d] = key.split("-").map(Number);
+  const label = `Week of ${d} ${MONTHS[m - 1]}`;
+  return y === now.getFullYear() ? label : `${label} ${y}`;
+}
+
+export function monthKey(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export function monthLabel(key: string, now = new Date()): string {
+  if (key === monthKey(now.toISOString())) return "This month";
+  const [y, m] = key.split("-").map(Number);
+  return y === now.getFullYear() ? MONTHS[m - 1] : `${MONTHS[m - 1]} ${y}`;
+}
+
 export function groupByDay<T>(rows: T[], iso: (r: T) => string): { key: string; rows: T[] }[] {
   const out: { key: string; rows: T[] }[] = [];
   for (const r of rows) {
