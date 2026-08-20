@@ -202,8 +202,9 @@ export default function VideoTab() {
               </>
             ) : (
               <div className="rs-srcprev">
+                {/* the ORIGINAL, not a thumb — right-click → open gives the real file */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={thumbUrl(v.ref.previewUrl, 400)} onError={thumbFallback} alt="reference" />
+                <img src={v.ref.previewUrl} onError={thumbFallback} alt="reference" />
                 <span className="tag">{v.uploading ? "uploading…" : "reference"}</span>
                 <span className="x" title="remove" onClick={() => s.setVideo({ ref: null })}>
                   ×
