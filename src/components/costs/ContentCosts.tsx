@@ -345,7 +345,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
           {sections && (
             <span className="life">
               last {led.windowDays} days · {grand.n.toLocaleString()} item
-              {grand.n === 1 ? "" : "s"} · {fmtCost(grand.total)}
+              {grand.n === 1 ? "" : "s"} · <b className="rs-money">{fmtCost(grand.total)}</b>
             </span>
           )}
         </div>
@@ -416,7 +416,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                               {b.videos > 0 ? ` · ${b.videos} video` : ""}
                             </span>
                           </span>
-                          <span className="cost rs-mono">{fmtCost(b.cost)}</span>
+                          <span className="cost rs-mono rs-money">{fmtCost(b.cost)}</span>
                           <span className="when rs-mono">{relTime(b.latestIso)}</span>
                         </div>
                       );
@@ -459,7 +459,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                       </span>
                       <span className="sub rs-mono">image → text</span>
                     </span>
-                    <span className="cost rs-mono">
+                    <span className="cost rs-mono rs-money">
                       {BILLING_MODE === "usd" ? `~${fmtUsd(s.descN * EST_DESCRIBE_USD)}` : "free"}
                     </span>
                     <span className="when rs-mono" />
