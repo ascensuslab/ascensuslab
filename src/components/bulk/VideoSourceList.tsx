@@ -7,7 +7,7 @@
 // each player is paused on (unchanged capture pipeline). The whole area is a
 // drop target, same as the image grid.
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { FRAME } from "@/components/VideoScrubber";
 import { useBulk, type StagedVideo } from "@/components/bulk/useBulkStaging";
 import { Chip } from "@/components/ui/chips";
@@ -37,6 +37,18 @@ function FrameCard({
   const trackRef = useRef<HTMLSpanElement | null>(null);
   const [time, setTime] = useState(0);
   const dur = item.duration || 0;
+  // Remote videos load in CORS mode (frame capture draws to canvas), but the
+  // edge/browser cache may hold a plain copy WITHOUT CORS headers — e.g. the
+  // MotionBoard card that just played this exact URL. A cache-buster keyed on
+  // the staged id forces a CORS-carrying MISS past that copy; without it the
+  // load errors and the card wrongly claims the codec is undecodable.
+  const src = useMemo(
+    () =>
+      item.remote
+        ? `${item.url}${item.url.includes("?") ? "&" : "?"}cors=${item.id}`
+        : item.url,
+    [item.url, item.remote, item.id],
+  );
 
   const seekAt = (clientX: number) => {
     const el = ref.current;
@@ -76,7 +88,7 @@ function FrameCard({
             ref.current = el;
             onEl(el);
           }}
-          src={item.url}
+          src={src}
           // Remote (R2) videos need CORS opt-in or frame capture taints the canvas.
           crossOrigin={item.remote ? "anonymous" : undefined}
           preload="auto"
