@@ -15,8 +15,23 @@ landing page — socials/DMs link to /login) and to start "big content" producti
 - **Studio** (`/`): ONE engine — raw Krea2 + always-on turbo-LoRA on the plain KSampler (turbo/grid/
   clown removed Phase P; `/api/generate` 400s anything else pre-deduct). Tabs: Text→Img, Img→Img
   (+optional face-detailer second pass, Phase T), Faceswap (worker-side graph), Video (SKY, 9:16).
-- **Bulk** (`/bulk` + `/bulk/[batchId]`): stage ≤500 images (uploads, video frames, reuse seeds) →
-  Grok captions → template recipe → batch generations. Template snapshot frozen into the batch.
+- **Bulk** (`/bulk` + `/bulk/[batchId]`): three modes (Phase Z6, 2026-08-19). **Images**: stage ≤500
+  (uploads, reuse seeds) → Grok captions → template recipe → batch generations (template snapshot
+  frozen into the batch). **Video frames**: ≤50 videos, one captured frame each → same image path.
+  **Videos**: ≤20 video+image PAIRS → one SKY generation per pair, NO captions/prompts, PER-PAIR
+  resolution+fps (+auto maxSeconds from clip length) on `bulk_items` (pair_url/fps/max_seconds, Z6
+  migration), WAN LoRA batch-global. `/api/bulk/batch-video` + `/api/bulk/generate-video` share
+  payload construction with `/api/video` via `src/lib/video-submit.ts`. No repeats for video, ever.
+- **MotionBoard** (`/board`, rail "MB", Phase Z7/Z7b 2026-08-19/20): the local whiteboard ported as a
+  framework-free client island (`src/components/board/motionboard.ts` + `motionboard.css`, `.mb`
+  scoped, root-local pointer math). Boards = one jsonb doc each in `motion_boards` (Z7) with
+  OPTIMISTIC saves via `rev` + denormalized `card_count` (Z7b) — a stale tab 409s and reloads
+  instead of clobbering a batch import. Trim = server ffmpeg (`ffmpeg-static`, `/api/board/trim`,
+  reads the R2 URL directly via range requests; demuxer forced from extension — no auto-probe SSRF).
+  Bridges: selbar sends all-videos→Bulk frames / all-images→Bulk images; bundles expand to per-pair
+  Videos seeds (`BulkSeed.pairs`); batch monitor "Send to MotionBoard" imports results onto a board.
+  Export zip = SELECTION exactly (fully-selected bundles as b01_ files + manifest jobs, rest loose).
+  The LOCAL tool at ~/Projects/motionboard stays as offline fallback (its boards don't transfer).
 - **Library REMOVED entirely 2026-08-18** ("generation, simple and clear"): the whole /imports
   surface, Apify integration, import_* tables (Z5), and the R2 imports/ prefix (wiped — historical
   bulk/carousel rows referencing those URLs 404 by accepted decision). `/imports` redirects to `/`.

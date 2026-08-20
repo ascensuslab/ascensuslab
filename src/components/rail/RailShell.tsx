@@ -22,6 +22,7 @@ import { useTheme } from "@/lib/theme";
 // passing it just means nothing highlights.
 export type RailDest =
   | "studio"
+  | "board"
   | "bulk"
   | "batch"
   | "carousel"
@@ -32,6 +33,7 @@ export type RailDest =
 const ITEMS: { dest: RailDest; label: string; title: string; href: string | null }[] = [
   { dest: "studio", label: "ST", title: "Studio", href: "/" },
   { dest: "carousel", label: "CR", title: "Carousels — one photo becomes a four-slide set", href: "/carousels" },
+  { dest: "board", label: "MB", title: "MotionBoard — pair driving videos with character refs", href: "/board" },
   { dest: "bulk", label: "BK", title: "Bulk", href: "/bulk" },
   { dest: "batch", label: "BT", title: "Batch monitor — open a batch from Bulk", href: null },
   { dest: "describe", label: "DS", title: "Describe", href: "/describe" },

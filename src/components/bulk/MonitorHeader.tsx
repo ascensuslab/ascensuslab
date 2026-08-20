@@ -7,6 +7,7 @@
 
 import { Chip } from "@/components/ui/chips";
 import Button from "@/components/ui/Button";
+import SendToBoardChip from "@/components/board/SendToBoardChip";
 import { cancelledBreakdown, fmtEta } from "@/components/bulk/bulkDerive";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 
@@ -66,6 +67,7 @@ export default function MonitorHeader({ e }: { e: BatchEngine }) {
       <Chip outline disabled={e.zipping || counts.done === 0} onClick={e.downloadZip}>
         {e.zipping ? (e.zipProgress?.label ?? "zipping…") : "Download done · zip"}
       </Chip>
+      <SendToBoardChip e={e} />
       {settled && counts.failed > 0 && batch?.status !== "cancelled" && (
         <Chip outline disabled={e.running} onClick={e.runLoop}>
           Retry {counts.failed} failed

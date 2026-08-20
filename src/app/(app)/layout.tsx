@@ -15,6 +15,7 @@ import RailShell, { type RailDest } from "@/components/rail/RailShell";
 function destOf(path: string): RailDest {
   if (path.startsWith("/bulk/")) return "batch";
   if (path.startsWith("/bulk")) return "bulk";
+  if (path.startsWith("/board")) return "board";
   if (path.startsWith("/carousels")) return "carousel";
   if (path.startsWith("/describe")) return "describe";
   if (path.startsWith("/history")) return "history";

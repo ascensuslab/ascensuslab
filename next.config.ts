@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Phase Z7: the board trim route spawns the ffmpeg-static binary — keep it
+  // out of the bundler but inside the traced function files (Fluid Compute
+  // allows the ~80MB binary).
+  serverExternalPackages: ["ffmpeg-static"],
+  outputFileTracingIncludes: {
+    "/api/board/trim": ["./node_modules/ffmpeg-static/ffmpeg"],
+  },
   // R4 flip: the redesign moved from the /next preview routes to the bare
   // routes. Old bookmarks keep working. (Redirects run before middleware, so
   // the auth gate only ever sees the bare paths.) /next/sheet stays real.
