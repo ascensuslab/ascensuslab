@@ -16,7 +16,7 @@ import { SKY_MAX_SECONDS, SKY_PRESET_SET } from "@/lib/video-submit";
 // validated, LoRA HEAD-probed, balance must cover the WHOLE batch). Status
 // transitions stay in /api/bulk/batch PATCH (batch-generic).
 
-const MAX_PAIRS = 20;
+const MAX_PAIRS = 50;
 
 type PairInput = {
   videoUrl?: string; // driving video (already on R2)

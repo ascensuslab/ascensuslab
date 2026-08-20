@@ -41,6 +41,10 @@ export type BatchParams = {
   wanLoraUrl?: string;
   wanLoraStrength?: number;
   costPerItem?: number;
+  // frames batches: captured-frame url → the ORIGINAL video it was scrubbed
+  // from (remote/board-sent videos only). Cosmetic provenance — lets
+  // Send-to-Board show the video as the row's input instead of the frame.
+  frameOrigins?: Record<string, string>;
 };
 
 export type BatchRow = {

@@ -7,7 +7,7 @@ export const BULK_SEED_KEY = "realstagram.bulk.seed";
 
 /** Videos-mode staging cap — the seed consumer slices pairs to this, so
  *  producers (MotionBoard bundle sends) must respect it too. */
-export const MAX_PAIRS = 20;
+export const MAX_PAIRS = 50;
 
 export type BulkSeed = {
   templateId?: string;

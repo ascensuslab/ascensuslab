@@ -1,15 +1,17 @@
 "use client";
 
-// MotionBoard bridge IN (Phase Z7): "Send batch to MotionBoard" — a board
-// picker in the batch monitor. Builds the item list client-side from the
-// engine's completed generations (ORIGINAL urls, never thumbs — thumb.ts
-// rule) and POSTs /api/board/import; the board grid-arranges them below its
-// existing content. Video-batch outputs ride the same path (mp4 sniffed).
+// Board bridge IN (Phase Z7): "Send to Board" — a board picker in the batch
+// monitor. Builds the item list client-side from the engine's completed
+// generations (ORIGINAL urls, never thumbs — thumb.ts rule) and POSTs
+// /api/board/import. With "Include inputs" on, the send is organized into
+// ROWS via per-item x/y offsets: each source (image, or driving video + ref
+// image on video batches) sits left of the outputs it produced.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Chip } from "@/components/ui/chips";
 import Button from "@/components/ui/Button";
+import { Check } from "@/components/ui/fields";
 import { Popover, PopoverHeader, PopoverItem, PopoverFooter } from "@/components/ui/Popover";
 import { toast } from "@/components/ui/feedback";
 import { listBoards, createBoard, importToBoard } from "@/components/board/boardApi";
@@ -17,30 +19,115 @@ import type { BoardListing } from "@/components/board/motionboard";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 
 const VIDEO_RE = /\.(mp4|webm|mov)(\?|$)/i;
+const PITCH = 270; // board grid pitch (240 card + 30 gap) — matches arrange/import
+const ROW_GAP = 40; // extra space between a row's inputs and its outputs
+
+type SendItem = { url: string; kind: "video" | "image"; name: string; x?: number; y?: number };
+
+// Card names become zip filenames later — keep the extension and never
+// let a "/" in the prompt create folders inside the zip.
+const extOf = (url: string, isVideo: boolean) =>
+  url.split("?")[0].match(/\.[a-z0-9]+$/i)?.[0] ?? (isVideo ? ".mp4" : ".png");
+const safeLabel = (s: string | null | undefined) =>
+  (s ?? "result").slice(0, 32).replace(/[/\\]/g, "-").trim() || "result";
 
 export default function SendToBoardChip({ e }: { e: BatchEngine }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [boards, setBoards] = useState<BoardListing[] | null>(null);
   const [busy, setBusy] = useState(false);
+  // lazy init: reads the persisted choice once; nothing visible depends on it
+  // until the popover opens, so the SSR value (false) can't mismatch anything
+  const [withInputs, setWithInputs] = useState(() => {
+    try {
+      return localStorage.getItem("rs.boardSendInputs") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setInputs = (v: boolean) => {
+    setWithInputs(v);
+    try {
+      localStorage.setItem("rs.boardSendInputs", v ? "1" : "0");
+    } catch {}
+  };
 
-  const items = e.items
+  // one entry per completed output, with its item (for inputs + naming)
+  const done = e.items
     .map((it) => {
       const gen = it.generation_id ? e.gens[it.generation_id] : undefined;
       const url = gen?.status === "completed" ? gen.image_urls?.[0] : undefined;
-      if (!url) return null;
+      return url ? { it, url } : null;
+    })
+    .filter(Boolean) as { it: BatchEngine["items"][number]; url: string }[];
+
+  let items: SendItem[];
+  let inCount = 0;
+  if (!withInputs) {
+    items = done.map(({ it, url }) => {
       const isVideo = VIDEO_RE.test(url);
-      // Card names become zip filenames later — keep the extension and never
-      // let a "/" in the prompt create folders inside the zip.
-      const ext = url.split("?")[0].match(/\.[a-z0-9]+$/i)?.[0] ?? (isVideo ? ".mp4" : ".png");
-      const label = (it.prompt ?? "result").slice(0, 32).replace(/[/\\]/g, "-").trim();
       return {
         url,
-        kind: (isVideo ? "video" : "image") as "video" | "image",
-        name: `${String(it.idx + 1).padStart(3, "0")}-${label}${ext}`,
+        kind: isVideo ? "video" : "image",
+        name: `${String(it.idx + 1).padStart(3, "0")}-${safeLabel(it.prompt)}${extOf(url, isVideo)}`,
       };
-    })
-    .filter(Boolean) as { url: string; kind: "video" | "image"; name: string }[];
+    });
+  } else {
+    // group outputs under their source(s) — one board ROW per source, inputs
+    // first: [source video, ref image?] · gap · [out1, out2, …]. On frames
+    // batches, params.frameOrigins (captured-frame → original video) makes the
+    // row's input the VIDEO the frame was scrubbed from — all frames of one
+    // video share a row. No origin recorded → the frame image stands in.
+    const origins = e.batch?.params?.frameOrigins ?? {};
+    const groups = new Map<
+      string,
+      { inputs: { url: string; kind: "video" | "image" }[]; outs: { url: string; label: string }[] }
+    >();
+    for (const { it, url } of done) {
+      const origin = typeof origins[it.source_url] === "string" ? origins[it.source_url] : undefined;
+      const key = origin ?? `${it.source_url ?? ""} ${it.pair_url ?? ""}`;
+      let g = groups.get(key);
+      if (!g) {
+        const inputs: { url: string; kind: "video" | "image" }[] = [];
+        if (origin) {
+          inputs.push({ url: origin, kind: "video" });
+        } else {
+          for (const src of [it.source_url, it.pair_url]) {
+            if (src) inputs.push({ url: src, kind: VIDEO_RE.test(src) ? "video" : "image" });
+          }
+        }
+        g = { inputs, outs: [] };
+        groups.set(key, g);
+      }
+      g.outs.push({ url, label: safeLabel(it.prompt) });
+    }
+    items = [];
+    let r = 0;
+    for (const g of groups.values()) {
+      const rn = String(r + 1).padStart(2, "0");
+      g.inputs.forEach((inp, i) =>
+        items.push({
+          url: inp.url,
+          kind: inp.kind,
+          name: `r${rn}-in${i + 1}${extOf(inp.url, inp.kind === "video")}`,
+          x: i * PITCH,
+          y: r * PITCH,
+        }),
+      );
+      g.outs.forEach((o, j) => {
+        const isVideo = VIDEO_RE.test(o.url);
+        items.push({
+          url: o.url,
+          kind: isVideo ? "video" : "image",
+          name: `r${rn}-out${j + 1}-${o.label}${extOf(o.url, isVideo)}`,
+          x: g.inputs.length * PITCH + ROW_GAP + j * PITCH,
+          y: r * PITCH,
+        });
+      });
+      inCount += g.inputs.length;
+      r++;
+    }
+  }
 
   async function openPicker() {
     setOpen(true);
@@ -61,8 +148,10 @@ export default function SendToBoardChip({ e }: { e: BatchEngine }) {
       setOpen(false);
       toast({
         kind: "ok",
-        title: `${added} result${added === 1 ? "" : "s"} sent to “${boardName}”`,
-        detail: "open MotionBoard to arrange + bundle them",
+        title: `${added} card${added === 1 ? "" : "s"} sent to “${boardName}”`,
+        detail: withInputs
+          ? "one row per source: inputs → outputs"
+          : "open the board to arrange + bundle them",
         action: { label: "Open board →", run: () => router.push(`/board?b=${boardId}`) },
       });
     } catch (err) {
@@ -90,16 +179,23 @@ export default function SendToBoardChip({ e }: { e: BatchEngine }) {
     <span style={{ position: "relative" }}>
       <Chip
         outline
-        disabled={items.length === 0}
-        title="put the finished results on a MotionBoard to pair them with driving videos"
+        disabled={done.length === 0}
+        title="put the finished results on a board to pair them with driving videos"
         onClick={() => (open ? setOpen(false) : openPicker())}
       >
-        Send to MotionBoard
+        Send to Board
       </Chip>
-      <Popover open={open} onClose={() => setOpen(false)} style={{ left: "auto", right: 0, width: 240 }}>
+      <Popover open={open} onClose={() => setOpen(false)} style={{ left: "auto", right: 0, width: 250 }}>
         <PopoverHeader>
-          {items.length} result{items.length === 1 ? "" : "s"} → which board?
+          {done.length} result{done.length === 1 ? "" : "s"}
+          {withInputs && inCount > 0 ? ` + ${inCount} input${inCount === 1 ? "" : "s"}` : ""} → which
+          board?
         </PopoverHeader>
+        <div style={{ padding: "5px 10px 7px" }}>
+          <Check on={withInputs} onChange={setInputs}>
+            Include inputs — one row per source
+          </Check>
+        </div>
         {boards == null && <PopoverItem name="loading boards…" />}
         {boards?.map((b) => (
           <PopoverItem

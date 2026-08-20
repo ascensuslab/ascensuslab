@@ -74,7 +74,7 @@ export async function deleteBoard(id: string): Promise<void> {
 
 export async function importToBoard(
   id: string,
-  items: { url: string; kind?: "video" | "image"; name?: string }[],
+  items: { url: string; kind?: "video" | "image"; name?: string; x?: number; y?: number }[],
 ): Promise<number> {
   const d = await jfetch<{ added: number }>("/api/board/import", {
     method: "POST",
@@ -98,12 +98,15 @@ export async function trimVideo(
 
 /** Client zip with the app-wide CORS/cache workaround (unique cache-buster
  *  forces an edge MISS so the copy carries CORS headers), 3 attempts each.
- *  Names are deduped; an optional manifest.json rides along. */
+ *  Names are deduped; an optional manifest.json rides along. Unfetchable
+ *  files are SKIPPED (returned as a count) — one dead R2 object that lazy
+ *  loading never flagged must not abort the whole export. Throws only when
+ *  nothing could be fetched. */
 export async function zipFiles(
   items: { url: string; name: string }[],
   zipName: string,
   manifest?: unknown,
-): Promise<void> {
+): Promise<{ skipped: number }> {
   const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   const used = new Set<string>();
@@ -120,6 +123,8 @@ export async function zipFiles(
   };
   const MAX_ZIP_BYTES = 1_200 * 1024 * 1024; // blobs + the zip both live in memory
   let totalBytes = 0;
+  let added = 0;
+  let skipped = 0;
   for (let i = 0; i < items.length; i++) {
     const raw = items[i].url;
     const url = `${raw}${raw.includes("?") ? "&" : "?"}cors=${Date.now()}-${i}`;
@@ -129,17 +134,23 @@ export async function zipFiles(
         const res = await fetch(url, { cache: "reload", mode: "cors" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         blob = await res.blob();
-      } catch (e) {
-        if (attempt === 3) throw new Error(`${items[i].name}: ${e instanceof Error ? e.message : e}`);
+      } catch {
+        if (attempt === 3) break; // dead/missing file — skip, don't abort
         await new Promise((r) => setTimeout(r, 400 * attempt));
       }
     }
-    totalBytes += blob!.size;
+    if (!blob) {
+      skipped++;
+      continue;
+    }
+    totalBytes += blob.size;
     if (totalBytes > MAX_ZIP_BYTES) {
       throw new Error("zip would exceed ~1.2GB — export fewer items at a time");
     }
-    zip.file(dedupe(items[i].name), blob!);
+    zip.file(dedupe(items[i].name), blob);
+    added++;
   }
+  if (added === 0) throw new Error("none of the selected files could be fetched");
   if (manifest !== undefined) zip.file("manifest.json", JSON.stringify(manifest, null, 2));
   const out = await zip.generateAsync({ type: "blob" });
   const a = document.createElement("a");
@@ -147,4 +158,5 @@ export async function zipFiles(
   a.download = `${zipName}-${new Date().toISOString().slice(0, 10)}.zip`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+  return { skipped };
 }

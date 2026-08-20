@@ -46,6 +46,9 @@ type CreateBody = {
   sampler?: string;
   scheduler?: string;
   turboLoraStrength?: number;
+  // frames mode: captured-frame url → original video url (provenance for
+  // Send-to-Board rows). Cosmetic — sanitized, never fails the batch.
+  frameOrigins?: Record<string, string>;
 };
 
 // Fixed-size resolution: explicit body dims, else the §1 3:4 default.
@@ -230,6 +233,22 @@ export async function POST(req: NextRequest) {
     if ("error" in fixed) {
       return NextResponse.json({ error: fixed.error }, { status: 400 });
     }
+    // Frames provenance map — cosmetic metadata, so bad entries drop silently
+    // rather than failing a batch the user is about to pay for.
+    const frameOrigins: Record<string, string> = {};
+    if (body.frameOrigins && typeof body.frameOrigins === "object" && !Array.isArray(body.frameOrigins)) {
+      for (const [k, v] of Object.entries(body.frameOrigins).slice(0, MAX_ITEMS)) {
+        if (
+          typeof v === "string" &&
+          /^https:\/\//.test(k) &&
+          k.length <= 600 &&
+          /^https:\/\//.test(v) &&
+          v.length <= 600
+        ) {
+          frameOrigins[k] = v;
+        }
+      }
+    }
     // Preserve-source MP target — invalid/absent falls back to the §1 2.2 MP.
     const mpNum = Number(body.mp);
     const mp = Number.isFinite(mpNum) && mpNum >= 0.25 && mpNum <= 16 ? mpNum : 2.2;
@@ -279,6 +298,7 @@ export async function POST(req: NextRequest) {
           denoise, // the slider value (seeded by the template, per-run adjustable)
           repeats,
           ...(detailer ? { detailer } : {}), // Phase T2: face pass per image
+          ...(Object.keys(frameOrigins).length ? { frameOrigins } : {}),
         },
       })
       .select("id")

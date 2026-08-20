@@ -884,6 +884,19 @@ export function useBulkStagingStore() {
       return;
     }
 
+    // Frames provenance: captured-frame url → the original video's R2 url
+    // (remote/board-sent videos only — local drops have no server-side url).
+    // Rides bulk_batches.params so Send-to-Board can show the video as input.
+    let frameOrigins: Record<string, string> | undefined;
+    if (srcMode === "frames") {
+      const map: Record<string, string> = {};
+      videosRef.current.forEach((v, i) => {
+        const u = uploaded[i]; // list ↔ videos are index-aligned in frames mode
+        if (u && v.remote && /^https:\/\//.test(v.url)) map[u.sourceUrl] = v.url;
+      });
+      if (Object.keys(map).length > 0) frameOrigins = map;
+    }
+
     setPhase("creating");
     try {
       const items = [
@@ -902,6 +915,7 @@ export function useBulkStagingStore() {
           denoise,
           repeats,
           items,
+          ...(frameOrigins ? { frameOrigins } : {}),
           // Phase V overrides — omit anything inherited
           ...(features.trim() ? { features: features.trim() } : {}),
           ...(ov.steps != null ? { steps: ov.steps } : {}),

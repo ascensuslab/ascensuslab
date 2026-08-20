@@ -52,8 +52,18 @@
 .mb #mbEmpty[hidden]{display:none}
 
 .mb .card{position:absolute;border-radius:var(--mbradius);overflow:hidden;background:var(--rs-media-empty);
-  box-shadow:var(--mbcard-shadow);cursor:grab;user-select:none;-webkit-user-select:none}
+  box-shadow:var(--mbcard-shadow);cursor:grab;user-select:none;-webkit-user-select:none;
+  /* perf: browser skips layout+paint for offscreen cards — free culling */
+  content-visibility:auto;contain-intrinsic-size:240px 240px}
 .mb .card img,.mb .card video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+/* the live <video> OVERLAYS the poster (absolute — an in-flow sibling would
+   displace it and blank the card during the whole load); the poster stays
+   visible beneath until .live lands on loadeddata — no black flash */
+.mb .card video{position:absolute;inset:0;z-index:1}
+.mb .card.live img.poster{display:none}
+/* content-visibility makes each card a stacking context — lift selected
+   cards so their (invisible) resize handles win over overlapping neighbors */
+.mb .card.sel{z-index:5}
 .mb .card.sel{outline:2px solid var(--mbaccent);outline-offset:1px}
 .mb .card .vb{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:99px;display:grid;
   place-items:center;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);color:#fff;font-size:9px;
@@ -79,8 +89,11 @@
 .mb .card.ld{animation:mbpulse 1.2s ease-in-out infinite}
 @keyframes mbpulse{0%,100%{opacity:.85}50%{opacity:.45}}
 
-/* invisible, oversized corner hit areas (Daniel: no white squares) */
-.mb .handle{position:absolute;background:transparent;z-index:4}
+/* invisible, oversized corner hit areas (Daniel: no white squares).
+   Size comes from ONE CSS var set per zoom change on #mbWorld — zooming
+   never rebuilds handles (perf: hot paths do zero per-card work). */
+.mb .handle{position:absolute;background:transparent;z-index:4;
+  width:var(--hs,18px);height:var(--hs,18px)}
 .mb .handle.tl{left:-12px;top:-12px;cursor:nwse-resize}
 .mb .handle.tr{right:-12px;top:-12px;cursor:nesw-resize}
 .mb .handle.bl{left:-12px;bottom:-12px;cursor:nesw-resize}
@@ -96,6 +109,9 @@
   font-size:12px;padding:6px 11px;cursor:pointer;max-width:220px;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap}
 .mb #mbBoardBtn:hover{border-color:var(--mbdim)}
+.mb #mbBoardName{background:var(--mbsunk);border:1px solid var(--mbdim);border-radius:var(--mbradius-sm);
+  color:var(--mbtext);font:inherit;font-size:12px;padding:6px 11px;width:190px;outline:none}
+.mb #mbBoardName:focus{border-color:var(--mbtext)}
 .mb #mbBoardPop{position:absolute;top:52px;left:110px;z-index:45;width:250px;background:var(--mbsurface);
   border:1px solid var(--mbline);border-radius:var(--mbradius);box-shadow:var(--mbpop-shadow);padding:6px}
 .mb #mbBoardPop .row{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:var(--mbradius-sm);
@@ -106,6 +122,7 @@
 .mb #mbBoardPop .row .m{font-family:var(--mbmono);font-size:9.5px;color:var(--mbfaint)}
 .mb #mbBoardPop .row .del{background:none;border:none;color:var(--mbfaint);cursor:pointer;font-size:11px;padding:2px}
 .mb #mbBoardPop .row .del:hover{color:#ff6b6b}
+.mb #mbBoardPop .row .del.arm{color:#ff6b6b;font-family:var(--mbmono);font-size:9.5px;white-space:nowrap}
 .mb #mbBoardPop .foot{display:flex;gap:6px;border-top:1px solid var(--mbline-soft);margin-top:5px;padding-top:7px}
 .mb #mbBoardPop .foot button{flex:1;background:var(--mbsunk);border:1px solid var(--mbline);border-radius:var(--mbradius-sm);
   color:var(--mbdim);font-size:11px;padding:6px 0;cursor:pointer}

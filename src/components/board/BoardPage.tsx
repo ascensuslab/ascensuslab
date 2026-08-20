@@ -62,11 +62,12 @@ export default function BoardPage() {
     <div className="mb" ref={ref}>
       <header id="mbTopbar">
         <span className="logo">
-          Motion<b>Board</b>
+          <b>Board</b>
         </span>
         <button id="mbBoardBtn" type="button" title="boards">
           Board ▾
         </button>
+        <input id="mbBoardName" maxLength={60} spellCheck={false} autoComplete="off" hidden />
         <span id="mbCounts" className="mono" />
         <span className="hint">
           drop media · click video plays · ⌘-click / ⌘-drag select · B bundle · T trim · corners

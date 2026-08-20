@@ -5,13 +5,15 @@ import { BOARD_UUID_RE, boardMigrationHint } from "@/lib/board";
 // MotionBoard (Phase Z7) — the batch→board bridge: append a set of media
 // URLs to a board as grid-arranged cards below its existing content. Cards
 // REFERENCE the generations' R2 URLs (no copying); the client's fitCard
-// auto-sizes them when the media loads (naturalW 0).
+// auto-sizes them when the media loads (naturalW 0). Items may carry x/y
+// offsets (relative to the landing origin) — the send-with-inputs bridge
+// uses them to lay each source and its outputs on one row.
 
 const VIDEO_RE = /\.(mp4|webm|mov)(\?|$)/i;
 const MAX_ITEMS = 500;
 const MAX_CARDS = 2000;
 
-type ItemIn = { url?: string; kind?: string; name?: string };
+type ItemIn = { url?: string; kind?: string; name?: string; x?: number; y?: number };
 type Card = {
   id: string;
   kind: "video" | "image";
@@ -47,7 +49,14 @@ export async function POST(req: NextRequest) {
       if (!/^https:\/\//.test(url) || url.length > 600) {
         return NextResponse.json({ error: "every item needs an https url" }, { status: 400 });
       }
+      for (const v of [it?.x, it?.y]) {
+        if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > 200_000)) {
+          return NextResponse.json({ error: "bad item position" }, { status: 400 });
+        }
+      }
     }
+    // Caller layout is all-or-nothing: every item has x+y or the auto grid runs.
+    const hasLayout = items.every((it) => typeof it.x === "number" && typeof it.y === "number");
 
     const admin = createAdminClient();
     // Optimistic read-modify-write (Z7b): only write over the rev we read;
@@ -95,8 +104,8 @@ export async function POST(req: NextRequest) {
             typeof it.name === "string" && it.name.trim()
               ? it.name.trim().slice(0, 80)
               : (url.split("/").pop() ?? "media"),
-          x: Math.round(baseX + (i % cols) * PITCH),
-          y: Math.round(baseY + Math.floor(i / cols) * PITCH),
+          x: Math.round(baseX + (hasLayout ? (it.x as number) : (i % cols) * PITCH)),
+          y: Math.round(baseY + (hasLayout ? (it.y as number) : Math.floor(i / cols) * PITCH)),
           w: 240,
           h: 240,
           naturalW: 0,

@@ -18,6 +18,8 @@
 import { VIDEO_PRESETS, VIDEO_FPS } from "@/lib/video-presets";
 import { SKY_MAX_SECONDS } from "@/lib/video-submit";
 import { MAX_PAIRS } from "@/lib/bulk-handoff";
+import { thumbUrl } from "@/lib/thumb";
+import { parallel } from "@/lib/parallel";
 
 /** Thrown by deps.saveBoard when another writer (batch import, second tab)
  *  bumped the board's rev — the module reloads instead of clobbering. */
@@ -41,6 +43,9 @@ export type BoardCard = {
   h: number;
   naturalW: number;
   naturalH: number;
+  /** perf (LightBoard adaptation): video cards render this captured frame at
+   *  rest — no <video> element/decoder exists until the user presses play */
+  poster?: string;
 };
 export type BoardBundle = {
   id: string;
@@ -83,12 +88,13 @@ export type BoardDeps = {
   sendVideosToBulk(v: { url: string; name: string }[]): void;
   sendImagesToBulk(s: { url: string; width?: number; height?: number }[]): void;
   sendPairsToBulk(pairs: PairOut[]): void;
-  /** client zip: fetch each url (cors-busted), pack, trigger download */
+  /** client zip: fetch each url (cors-busted), pack, trigger download;
+   *  unfetchable files are skipped and counted, never abort the export */
   zipFiles(
     items: { url: string; name: string }[],
     zipName: string,
     manifest?: unknown,
-  ): Promise<void>;
+  ): Promise<{ skipped: number }>;
 };
 
 const RESOLUTIONS = VIDEO_PRESETS.map((p) => `${p.w}x${p.h}`); // one ladder copy
@@ -149,8 +155,34 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
   let lastCollapse: { id: string; ids: string[]; at: number } | null = null;
   const cardEls = new Map<string, HTMLElement>();
   const uid = () => "c_" + Math.random().toString(36).slice(2, 9);
+  // perf state (LightBoard adaptation): selection renders as a DELTA against
+  // this set; chips are keyed nodes repositioned in place; live video
+  // players are a bounded LRU pool — full rebuilds happen only on mutations.
+  const selRendered = new Set<string>();
+  const chipEls = new Map<string, HTMLDivElement>();
+  const livePool: string[] = []; // video card ids with a live player, oldest first
+  const LIVE_MAX = 10;
+  const posterQueue: { c: BoardCard; local?: File }[] = [];
+  let posterWorkers = 0;
+  // ONE poster per FILE, not per card — copy/paste and stress boards share
+  // media, and the second card must get the poster for free. Session-global
+  // on purpose (file → poster is true across boards).
+  const posterByFile = new Map<string, string>();
+  const posterInFlight = new Set<string>();
+  const SPK_ON =
+    '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>';
+  const SPK_OFF =
+    '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"/><line x1="15" y1="9.5" x2="21" y2="14.5"/><line x1="21" y1="9.5" x2="15" y2="14.5"/></svg>';
 
-  const cardById = (id: string) => state.cards.find((c) => c.id === id);
+  // perf: id → card Map — dragging a big selection used to linear-scan per
+  // card per pointermove (O(n²)). Kept in sync at every mutation site;
+  // reindexCards() rebuilds it when state.cards is replaced wholesale.
+  const cardIndex = new Map<string, BoardCard>();
+  const cardById = (id: string) => cardIndex.get(id);
+  function reindexCards() {
+    cardIndex.clear();
+    for (const c of state.cards) cardIndex.set(c.id, c);
+  }
   const bundleOf = (id: string) =>
     state.bundles.find((b) => b.videoIds.includes(id) || b.imageIds.includes(id));
   const isMissing = (id: string) => cardEls.get(id)?.classList.contains("missing") ?? false;
@@ -170,6 +202,7 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     state.cards = d.cards;
     state.bundles = d.bundles;
     state.nextBundleNum = d.nextBundleNum;
+    reindexCards();
     selection.clear();
     // Diff, don't rebuild: recreating every card reloads all media and looks
     // like a page refresh. Only cards that (re)appear or whose file changed
@@ -187,11 +220,25 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       else {
         el?.remove();
         cardEls.delete(c.id);
+        selRendered.delete(c.id);
         addCardToDom(c);
       }
     }
+    // Snapshots predate async poster landings — reconcile from the session's
+    // per-file truth so undo never strips a landed poster from the doc and
+    // redo never leaves a permanently pulsing card.
+    for (const c of state.cards) {
+      if (c.kind !== "video" || c.poster) continue;
+      const known = posterByFile.get(c.file);
+      if (known) applyPoster(c, known);
+      else queuePoster(c);
+    }
+    // live players whose element was rebuilt/removed are gone — drop them
+    for (let i = livePool.length - 1; i >= 0; i--) {
+      if (!cardEls.get(livePool[i])?.querySelector("video")) livePool.splice(i, 1);
+    }
     updateCounts();
-    refreshSelection();
+    refreshOverlay(); // full: rings + chips must reflect the restored bundles
     scheduleSave();
   }
   function undo() {
@@ -239,11 +286,16 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
   });
 
   // ── view transform ───────────────────────────────────────────────────────
+  // THE hot path: pan/zoom is one transform write + three CSS vars — never
+  // any per-card work. Handles size via var(--hs), bundle rings via
+  // var(--ring), chip inverse-scale via var(--inv); all consumers are CSS.
   function applyView() {
     const { x, y, scale } = state.view;
     world.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+    world.style.setProperty("--hs", `${Math.max(18, 24 / scale)}px`);
+    world.style.setProperty("--ring", `${Math.max(2, 2.5 / scale)}px`);
+    world.style.setProperty("--inv", String(1 / scale));
     $("#mbZoomPct").textContent = Math.round(scale * 100) + "%";
-    refreshOverlay();
   }
   const toWorld = (sx: number, sy: number) => ({
     x: (sx - state.view.x) / state.view.scale,
@@ -394,28 +446,41 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
   // ── cards ────────────────────────────────────────────────────────────────
   function makeCardEl(c: BoardCard): HTMLElement {
     const el = document.createElement("div");
-    // "ld" pulses the empty box until media arrives (fresh drops/imports) —
-    // no more stark blank square while the file streams from R2.
-    el.className = "card" + (c.naturalW ? "" : " ld");
+    // "ld" pulses the empty box until media arrives — for videos that means
+    // "until a poster exists" (pre-poster cards from older boards included).
+    const needsPulse = c.kind === "video" ? !c.poster : !c.naturalW;
+    el.className = "card" + (needsPulse ? " ld" : "");
     el.dataset.id = c.id;
     el.dataset.file = c.file; // restoreSnap diffs on this to skip media reloads
     if (c.kind === "video") {
-      const v = document.createElement("video");
-      v.src = c.file;
-      v.preload = "metadata";
-      v.muted = true;
-      v.playsInline = true;
-      v.loop = true;
-      v.volume = videoVolume;
-      el.appendChild(v);
+      // perf: NO <video> at rest — the card is its poster (or a pulse until
+      // the pump captures one). ensureVideo() creates the player on play.
+      const poster = document.createElement("img");
+      poster.className = "poster";
+      poster.draggable = false;
+      poster.loading = "lazy";
+      poster.decoding = "async";
+      if (c.poster) poster.src = c.poster;
+      poster.addEventListener("load", () => el.classList.remove("ld"));
+      poster.addEventListener("error", () => {
+        // stale/deleted poster — purge it EVERYWHERE (card, doc, share map),
+        // then re-capture; otherwise the dead URL poisons every session
+        if (!poster.getAttribute("src")) return;
+        const cur = cardById(c.id);
+        poster.removeAttribute("src");
+        el.classList.add("ld");
+        if (cur?.poster) {
+          if (posterByFile.get(cur.file) === cur.poster) posterByFile.delete(cur.file);
+          cur.poster = undefined;
+          scheduleSave();
+          queuePoster(cur);
+        }
+      });
+      el.appendChild(poster);
       const badge = document.createElement("span");
       badge.className = "vb";
       badge.textContent = "▶";
       el.appendChild(badge);
-      const SPK_ON =
-        '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>';
-      const SPK_OFF =
-        '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"/><line x1="15" y1="9.5" x2="21" y2="14.5"/><line x1="21" y1="9.5" x2="15" y2="14.5"/></svg>';
       const spk = document.createElement("button");
       spk.className = "spk";
       spk.type = "button";
@@ -424,6 +489,8 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       spk.addEventListener("pointerdown", (e) => e.stopPropagation());
       spk.addEventListener("click", (e) => {
         e.stopPropagation();
+        const v = el.querySelector("video"); // only meaningful once live
+        if (!v) return;
         v.muted = !v.muted;
         spk.innerHTML = v.muted ? SPK_OFF : SPK_ON;
       });
@@ -441,27 +508,32 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
         openTrim(cardById(c.id) ?? c); // el outlives snapshots — resolve fresh
       });
       el.appendChild(trm);
-      v.addEventListener("loadedmetadata", () => {
-        el.classList.remove("missing", "ld");
-        fitCard(c, v.videoWidth, v.videoHeight);
+      // sizing comes from the poster (aspect-true) when one exists; the pump
+      // and ensureVideo() supply real videoWidth/Height otherwise
+      poster.addEventListener("load", () => {
+        const cur = cardById(c.id);
+        if (cur && !cur.naturalW) fitCard(cur, poster.naturalWidth, poster.naturalHeight);
       });
-      v.addEventListener("play", () => {
-        badge.style.display = "none";
-      });
-      v.addEventListener("pause", () => {
-        badge.style.display = "grid";
-      });
-      v.addEventListener("error", () => el.classList.add("missing"));
     } else {
       const img = document.createElement("img");
-      img.src = c.file;
+      // perf: cards render the Cloudflare CDN thumbnail, never the original —
+      // 1000 originals is a gigabyte-scale decode bomb. card.file stays the
+      // ORIGINAL for exports/bridges/drag (thumb.ts rule). One-step fallback
+      // to the original if the transform 404s.
+      img.src = thumbUrl(c.file, 400);
+      img.loading = "lazy";
+      img.decoding = "async";
       img.draggable = false;
       el.appendChild(img);
       img.addEventListener("load", () => {
         el.classList.remove("missing", "ld");
-        fitCard(c, img.naturalWidth, img.naturalHeight);
+        const cur = cardById(c.id);
+        if (cur && !cur.naturalW) fitCard(cur, img.naturalWidth, img.naturalHeight);
       });
-      img.addEventListener("error", () => el.classList.add("missing"));
+      img.addEventListener("error", () => {
+        if (img.src !== c.file) img.src = c.file; // transform miss → original, once
+        else el.classList.add("missing");
+      });
     }
     const miss = document.createElement("span");
     miss.className = "miss";
@@ -529,13 +601,14 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
         selection.add(c.id);
         refreshSelection();
         if (c.kind === "video") {
-          const v = el.querySelector("video")!;
+          const cur = cardById(c.id) ?? c;
+          const v = ensureVideo(cur, el);
           if (v.paused) v.play().catch(() => {});
           else v.pause();
         }
       }
       drag = null;
-      refreshOverlay();
+      refreshSelection();
     });
     el.addEventListener("dblclick", (e) => {
       if ((e.target as HTMLElement).tagName === "BUTTON") return; // spk / trim chips
@@ -567,6 +640,7 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     selection.clear();
     for (const c of cards) selection.add(c.id);
     refreshSelection();
+    throttledOverlay(); // arranged cards moved — chips follow
     scheduleSave();
   }
 
@@ -593,20 +667,182 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     c.x = Math.round(cx - c.w / 2);
     c.y = Math.round(cy - c.h / 2);
     positionCard(c);
-    refreshOverlay();
+    throttledOverlay(); // chips follow; nothing else changed
     scheduleSave();
   }
 
-  function addCardToDom(c: BoardCard) {
+  // ── live video pool (perf: bounded decoders) ─────────────────────────────
+  // A video card only owns a real <video> while someone pressed play on it.
+  // The pool caps live players at LIVE_MAX; overflow tears the oldest PAUSED
+  // one back down to its poster (src removal + load() releases the decoder).
+  function teardownVideo(id: string) {
+    const el = cardEls.get(id);
+    const v = el?.querySelector("video");
+    if (!el || !v) return;
+    el.classList.remove("live");
+    const badge = el.querySelector(".vb") as HTMLElement | null;
+    if (badge) badge.style.display = "grid";
+    // a recreated player starts muted — the icon must not lie
+    const spk = el.querySelector(".spk:not(.trm)") as HTMLElement | null;
+    if (spk) spk.innerHTML = SPK_OFF;
+    v.removeAttribute("src");
+    v.load();
+    v.remove();
+  }
+  function evictIfNeeded() {
+    while (livePool.length > LIVE_MAX) {
+      const idx = livePool.findIndex((id) => {
+        const v = cardEls.get(id)?.querySelector("video");
+        return !v || v.paused; // playing videos are never evicted
+      });
+      if (idx < 0) return; // everything is playing — allow the overflow
+      const [id] = livePool.splice(idx, 1);
+      teardownVideo(id);
+    }
+  }
+  function ensureVideo(c: BoardCard, el: HTMLElement): HTMLVideoElement {
+    // refresh/dedupe the LRU slot up front — a rebuilt element (trim replace,
+    // undo) can leave a stale pool entry behind
+    const i = livePool.indexOf(c.id);
+    if (i >= 0) livePool.splice(i, 1);
+    let v = el.querySelector("video");
+    if (v) {
+      livePool.push(c.id);
+      return v;
+    }
+    v = document.createElement("video");
+    v.src = c.file;
+    v.playsInline = true;
+    v.loop = true;
+    v.muted = true;
+    v.volume = videoVolume;
+    v.preload = "auto";
+    const badge = el.querySelector(".vb") as HTMLElement | null;
+    v.addEventListener("loadeddata", () => {
+      el.classList.add("live"); // hides the poster — no black flash
+      el.classList.remove("ld", "missing");
+      const cur = cardById(c.id);
+      if (cur && !cur.naturalW) fitCard(cur, v!.videoWidth, v!.videoHeight);
+    });
+    v.addEventListener("play", () => {
+      if (badge) badge.style.display = "none";
+    });
+    v.addEventListener("pause", () => {
+      if (badge) badge.style.display = "grid";
+    });
+    v.addEventListener("error", () => el.classList.add("missing"));
+    el.insertBefore(v, el.firstChild);
+    livePool.push(c.id);
+    evictIfNeeded();
+    return v;
+  }
+
+  // ── poster pump (perf: video cards are jpegs at rest) ────────────────────
+  // Captures one frame per posterless video card — from the local File on
+  // fresh drops (no CORS, no refetch), else from R2 in CORS mode with the
+  // cache-buster (the poisoned-cache trap) — scales to ≤640px, uploads the
+  // jpeg via the normal presign path, persists card.poster in the board doc.
+  function applyPoster(cur: BoardCard, url: string, vw?: number, vh?: number) {
+    cur.poster = url;
+    if (!cur.naturalW && vw && vh) fitCard(cur, vw, vh);
+    const el = cardEls.get(cur.id);
+    const p = el?.querySelector("img.poster") as HTMLImageElement | null;
+    if (p) p.src = url; // its load handler clears .ld
+  }
+  function queuePoster(c: BoardCard, local?: File) {
+    if (c.kind !== "video" || c.poster) {
+      if (c.poster) posterByFile.set(c.file, c.poster); // seed the share map
+      return;
+    }
+    const known = posterByFile.get(c.file);
+    if (known) {
+      applyPoster(c, known);
+      scheduleSave();
+      return;
+    }
+    if (posterInFlight.has(c.file) || posterQueue.some((q) => q.c.file === c.file)) return;
+    posterQueue.push({ c, local });
+    pumpPosters();
+  }
+  function pumpPosters() {
+    while (posterWorkers < 3 && posterQueue.length) {
+      const job = posterQueue.shift()!;
+      posterWorkers++;
+      makePoster(job).finally(() => {
+        posterWorkers--;
+        if (alive) pumpPosters();
+      });
+    }
+  }
+  async function makePoster({ c, local }: { c: BoardCard; local?: File }) {
+    if (!alive || c.poster || posterByFile.has(c.file)) return;
+    posterInFlight.add(c.file);
+    const src = local
+      ? URL.createObjectURL(local)
+      : `${c.file}${c.file.includes("?") ? "&" : "?"}cors=p${c.id}`;
+    const v = document.createElement("video");
+    if (!local) v.crossOrigin = "anonymous"; // canvas capture needs CORS
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = "auto";
+    v.src = src;
+    try {
+      await new Promise<void>((res, rej) => {
+        const to = setTimeout(() => rej(new Error("timeout")), 25_000);
+        v.addEventListener("loadeddata", () => {
+          clearTimeout(to);
+          res();
+        }, { once: true });
+        v.addEventListener("error", () => {
+          clearTimeout(to);
+          rej(new Error("load failed"));
+        }, { once: true });
+      });
+      if (!alive) return; // board switches don't abort — posters are per-FILE truth
+      const vw = v.videoWidth, vh = v.videoHeight;
+      if (!vw || !vh) throw new Error("no frame");
+      const k = Math.min(1, 640 / Math.max(vw, vh));
+      const cnv = document.createElement("canvas");
+      cnv.width = Math.round(vw * k);
+      cnv.height = Math.round(vh * k);
+      cnv.getContext("2d")!.drawImage(v, 0, 0, cnv.width, cnv.height);
+      const blob = await new Promise<Blob | null>((res) => cnv.toBlob(res, "image/jpeg", 0.8));
+      if (!blob) throw new Error("encode failed");
+      const up = await deps.upload(new File([blob], `poster-${c.id}.jpg`, { type: "image/jpeg" }));
+      if (!alive) return;
+      posterByFile.set(c.file, up.url);
+      // fan out to EVERY card of the CURRENT board sharing this file — even
+      // when the capture started on another board (per-file truth; a board
+      // switch mid-capture must not strand the new board's cards pulsing)
+      let touched = 0;
+      for (const cur of state.cards) {
+        if (cur.kind === "video" && cur.file === c.file && !cur.poster) {
+          applyPoster(cur, up.url, vw, vh);
+          touched++;
+        }
+      }
+      if (touched) scheduleSave();
+    } catch {
+      // leave the placeholder — the card is still fully playable on click
+      cardEls.get(c.id)?.classList.remove("ld");
+    } finally {
+      posterInFlight.delete(c.file);
+      if (local) URL.revokeObjectURL(src);
+      v.removeAttribute("src");
+      v.load();
+    }
+  }
+
+  function addCardToDom(c: BoardCard, target: ParentNode = world) {
     const el = makeCardEl(c);
     cardEls.set(c.id, el);
-    world.appendChild(el);
+    target.appendChild(el);
     positionCard(c);
   }
 
   function refreshSelection() {
-    for (const [id, el] of cardEls) el.classList.toggle("sel", selection.has(id));
-    refreshOverlay();
+    syncSelection(); // delta — a marquee sweep touches only changed cards
+    refreshSelbar();
   }
 
   function updateCounts() {
@@ -679,12 +915,24 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     if (!files.length) return;
     pushUndo();
     const lp = local(e);
-    let { x, y } = toWorld(lp.x, lp.y);
+    const origin = toWorld(lp.x, lp.y);
     // R2 uploads take seconds-to-minutes — if the user switches boards
     // mid-flight, the remaining cards must NOT land on the new board.
     const bid = boardId;
-    // Ghost placeholder while each file uploads — a drop must show SOMETHING
-    // immediately, and a pulsing "uploading…" beats a blank void.
+    const n = files.length;
+    // Landing positions upfront: small drops cascade like always; big drops
+    // land in a ⌈√n⌉ grid — a +40px diagonal for 1000 files is a 40,000px line.
+    const cols = Math.ceil(Math.sqrt(n));
+    const posOf = (i: number) =>
+      n <= 20
+        ? { x: Math.round(origin.x - 120 + i * 40), y: Math.round(origin.y - 120 + i * 40) }
+        : {
+            x: Math.round(origin.x - 120 + (i % cols) * 270),
+            y: Math.round(origin.y - 120 + Math.floor(i / cols) * 270),
+          };
+    // Per-file "uploading…" ghosts only for small drops — a thousand
+    // CSS-animated ghost divs is its own lag machine. Big drops get ONE toast.
+    const useGhosts = n <= 20;
     const mkGhost = (gx: number, gy: number, nm: string) => {
       const g = document.createElement("div");
       g.className = "card ghost";
@@ -695,42 +943,56 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       const l = document.createElement("span");
       l.className = "gl";
       l.textContent = "uploading…";
-      const n = document.createElement("span");
-      n.className = "gn";
-      n.textContent = nm;
-      g.append(l, n);
+      const nmEl = document.createElement("span");
+      nmEl.className = "gn";
+      nmEl.textContent = nm;
+      g.append(l, nmEl);
       world.appendChild(g);
       return g;
     };
-    for (const f of files) {
-      const ghost = mkGhost(Math.round(x - 120), Math.round(y - 120), f.name);
+    let done = 0;
+    let failed = 0;
+    if (!useGhosts) toast(`uploading 0/${n}…`);
+    await parallel(files, 6, async (f, i) => {
+      const pos = posOf(i);
+      const ghost = useGhosts ? mkGhost(pos.x, pos.y, f.name) : null;
       try {
         const data = await deps.upload(f);
-        ghost.remove();
+        ghost?.remove();
         if (!alive || boardId !== bid) return;
         const c: BoardCard = {
           id: uid(),
           kind: data.kind,
           file: data.url,
           name: data.name,
-          x: Math.round(x - 120),
-          y: Math.round(y - 120),
+          x: pos.x,
+          y: pos.y,
           w: 240,
           h: 240,
           naturalW: 0,
           naturalH: 0,
         };
         state.cards.push(c);
-        addCardToDom(c);
-        x += 40;
-        y += 40;
+        cardIndex.set(c.id, c);
+        addCardToDom(c); // lands as a placeholder instantly — O(1) per file
+        if (c.kind === "video") queuePoster(c, f); // capture from the local File
+        done++;
+        if (!useGhosts) toast(`uploading ${done}/${n}…`);
       } catch (err) {
-        ghost.remove();
+        ghost?.remove();
+        failed++;
         if (!alive || boardId !== bid) return;
-        toast(`${f.name}: ${err instanceof Error ? err.message : "upload failed"}`);
+        if (useGhosts) toast(`${f.name}: ${err instanceof Error ? err.message : "upload failed"}`);
       }
-    }
+    });
     if (!alive || boardId !== bid) return;
+    if (!useGhosts) {
+      toast(
+        `${done} file${done === 1 ? "" : "s"} added${failed ? ` · ${failed} failed` : ""}`,
+        undefined,
+        failed === 0,
+      );
+    }
     updateCounts();
     refreshOverlay();
     scheduleSave();
@@ -779,9 +1041,13 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       const b = bundleOf(id);
       if (b) removeFromBundle(b.id, id);
       state.cards = state.cards.filter((c) => c.id !== id);
+      cardIndex.delete(id);
       cardEls.get(id)?.remove();
       cardEls.delete(id);
       selection.delete(id);
+      selRendered.delete(id);
+      const pi = livePool.indexOf(id);
+      if (pi >= 0) livePool.splice(pi, 1);
     }
     afterMutation();
   }
@@ -935,8 +1201,16 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     deps.sendPairsToBulk(pairs);
   }
 
+  let selbarKey = ""; // rebuilt only when the bar's CONTENT would change
   function refreshSelbar() {
     const a = selAction();
+    const selCards = selectedCards();
+    const vidCount = selCards.filter((c) => c.kind === "video").length;
+    const key = selection.size
+      ? `${selection.size}|${vidCount}|${a?.label ?? a?.reason ?? ""}`
+      : "";
+    if (key === selbarKey) return;
+    selbarKey = key;
     if (!selection.size) {
       selbar.hidden = true;
       return;
@@ -1058,9 +1332,10 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
 
     try {
       toast("zipping…");
-      await deps.zipFiles(files, fullBundles.length ? "bundles" : "selection", manifest);
+      const r = await deps.zipFiles(files, fullBundles.length ? "bundles" : "selection", manifest);
+      const skippedTotal = missing + r.skipped;
       toast(
-        `Exported ${fullBundles.length ? `${fullBundles.length} bundle${fullBundles.length === 1 ? "" : "s"}` : ""}${fullBundles.length && loose.length ? " + " : ""}${loose.length ? `${loose.length} file${loose.length === 1 ? "" : "s"}` : ""}${missing ? ` · ${missing} missing skipped` : ""}`,
+        `Exported ${fullBundles.length ? `${fullBundles.length} bundle${fullBundles.length === 1 ? "" : "s"}` : ""}${fullBundles.length && loose.length ? " + " : ""}${loose.length ? `${loose.length} file${loose.length === 1 ? "" : "s"}` : ""}${skippedTotal ? ` · ${skippedTotal} missing skipped` : ""}`,
         undefined,
         true,
       );
@@ -1069,59 +1344,113 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     }
   }
 
-  // ── overlay rendering (rings, handles, chips, selbar) ────────────────────
+  // ── overlay rendering, split for the no-lag contract ─────────────────────
+  // Full rebuilds happen ONLY on mutations (refreshOverlay). Pan/zoom does
+  // none of this (CSS vars); drags reposition chips in place; marquee moves
+  // touch only cards whose selection state changed.
+
+  /** delta-render .sel + handles: only cards entering/leaving the selection */
+  function syncSelection() {
+    for (const id of [...selRendered]) {
+      if (selection.has(id)) continue;
+      selRendered.delete(id);
+      const el = cardEls.get(id);
+      if (!el) continue;
+      el.classList.remove("sel");
+      el.querySelectorAll(".handle").forEach((h) => h.remove());
+    }
+    for (const id of selection) {
+      if (selRendered.has(id)) continue;
+      selRendered.add(id);
+      const el = cardEls.get(id);
+      if (!el) continue;
+      el.classList.add("sel");
+      for (const corner of CORNERS) {
+        const h = document.createElement("div");
+        h.className = "handle " + corner; // sized by var(--hs) — zoom-proof
+        h.addEventListener("pointerdown", (e) => {
+          const c = cardById(id);
+          if (c) startResize(e as PointerEvent, c, corner);
+        });
+        el.appendChild(h);
+      }
+    }
+  }
+
+  /** bundle rings — width rides var(--ring), so this runs only on mutations */
+  function syncRings() {
+    for (const [id, el] of cardEls) {
+      const b = bundleOf(id);
+      el.style.boxShadow = b
+        ? `0 0 0 var(--ring, 2px) hsl(${b.hue} 70% 55%), 0 1px 8px rgba(0,0,0,.5)`
+        : "";
+    }
+  }
+
+  /** chips: rebuild nodes only when the bundle set changes; drags just move
+   *  the existing nodes (position-only pass) */
+  function layoutChips(rebuild: boolean) {
+    if (rebuild) {
+      const aliveB = new Set(state.bundles.map((b) => b.id));
+      for (const [bid, el] of [...chipEls]) {
+        if (!aliveB.has(bid)) {
+          el.remove();
+          chipEls.delete(bid);
+        }
+      }
+    }
+    for (const b of state.bundles) {
+      const members = [...b.videoIds, ...b.imageIds].map(cardById).filter(Boolean) as BoardCard[];
+      let chip = chipEls.get(b.id);
+      if (!members.length) {
+        chip?.remove();
+        chipEls.delete(b.id);
+        continue;
+      }
+      if (rebuild || !chip) {
+        chip?.remove();
+        chip = document.createElement("div");
+        chip.className = "chip";
+        // inverse scale + gap are pure CSS vars — zooming never touches chips
+        chip.style.transform =
+          "translate(-50%, calc(-100% - (8px * var(--inv, 1)))) scale(var(--inv, 1))";
+        chip.style.transformOrigin = "center bottom";
+        chip.innerHTML =
+          `<span class="dot" style="background:hsl(${b.hue} 70% 55%)"></span>` +
+          `B${b.num} · ${b.videoIds.length}v+${b.imageIds.length}i · ${b.resolution.replace("x", "×")} · ${b.fps}fps`;
+        chip.addEventListener("pointerdown", (e) => e.stopPropagation());
+        chip.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const bb = state.bundles.find((x) => x.id === b.id);
+          if (!bb) return;
+          const lp = local(e as MouseEvent);
+          showPopover(bb, lp.x, lp.y);
+        });
+        chipsHost.appendChild(chip);
+        chipEls.set(b.id, chip);
+      }
+      const top = members.reduce((m, c) => (c.y < m.y ? c : m));
+      const cxs = members.map((c) => c.x + c.w / 2);
+      chip.style.left = (Math.min(...cxs) + Math.max(...cxs)) / 2 + "px";
+      chip.style.top = top.y + "px";
+    }
+  }
+
+  // drag/resize frames: chips follow their members; everything else is free
   let overlayRaf = 0;
   function throttledOverlay() {
     if (overlayRaf) return;
     overlayRaf = requestAnimationFrame(() => {
       overlayRaf = 0;
-      refreshOverlay();
+      layoutChips(false);
     });
   }
+
+  /** mutation-time full refresh */
   function refreshOverlay() {
-    const s = state.view.scale;
-    for (const [id, el] of cardEls) {
-      const b = bundleOf(id);
-      el.style.boxShadow = b
-        ? `0 0 0 ${Math.max(2, 2.5 / s)}px hsl(${b.hue} 70% 55%), 0 1px 8px rgba(0,0,0,.5)`
-        : "";
-      el.querySelectorAll(".handle").forEach((h) => h.remove());
-      if (selection.has(id)) {
-        const c = cardById(id)!;
-        const size = Math.max(18, 24 / s);
-        for (const corner of CORNERS) {
-          const h = document.createElement("div");
-          h.className = "handle " + corner;
-          h.style.width = h.style.height = size + "px";
-          h.addEventListener("pointerdown", (e) => startResize(e as PointerEvent, c, corner));
-          el.appendChild(h);
-        }
-      }
-    }
-    chipsHost.innerHTML = "";
-    const inv = `scale(${1 / s})`;
-    for (const b of state.bundles) {
-      const members = [...b.videoIds, ...b.imageIds].map(cardById).filter(Boolean) as BoardCard[];
-      if (!members.length) continue;
-      const top = members.reduce((m, c) => (c.y < m.y ? c : m));
-      const cxs = members.map((c) => c.x + c.w / 2);
-      const chip = document.createElement("div");
-      chip.className = "chip";
-      chip.style.left = (Math.min(...cxs) + Math.max(...cxs)) / 2 + "px";
-      chip.style.top = top.y + "px";
-      chip.style.transform = `translate(-50%, calc(-100% - ${8 / s}px)) ${inv}`;
-      chip.style.transformOrigin = "center bottom";
-      chip.innerHTML =
-        `<span class="dot" style="background:hsl(${b.hue} 70% 55%)"></span>` +
-        `B${b.num} · ${b.videoIds.length}v+${b.imageIds.length}i · ${b.resolution.replace("x", "×")} · ${b.fps}fps`;
-      chip.addEventListener("pointerdown", (e) => e.stopPropagation());
-      chip.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const lp = local(e as MouseEvent);
-        showPopover(b, lp.x, lp.y);
-      });
-      chipsHost.appendChild(chip);
-    }
+    syncSelection();
+    syncRings();
+    layoutChips(true);
     refreshSelbar();
   }
 
@@ -1268,7 +1597,9 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       const c = { ...src, id: uid(), x: src.x + dx, y: src.y + dy };
       idMap[src.id] = c.id;
       state.cards.push(c);
+      cardIndex.set(c.id, c);
       addCardToDom(c);
+      queuePoster(c); // no-op when the copied card already carries a poster
       selection.add(c.id);
     }
     for (const b of clip.bundles || []) {
@@ -1284,7 +1615,7 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       state.nextBundleNum += 1;
     }
     updateCounts();
-    refreshSelection();
+    refreshOverlay(); // pasted bundles need their rings + chips
     scheduleSave();
   }
 
@@ -1351,6 +1682,13 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     cardEls.clear();
     // stray upload ghosts from an interrupted drop must not haunt a new board
     world.querySelectorAll(".card.ghost").forEach((g) => g.remove());
+    for (const el of chipEls.values()) el.remove();
+    chipEls.clear();
+    selRendered.clear();
+    livePool.length = 0;
+    posterQueue.length = 0;
+    selbarKey = "";
+    selbar.hidden = true;
     selection.clear();
     undoStack.length = 0;
     redoStack.length = 0;
@@ -1380,31 +1718,63 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     state.bundles = (state.bundles || []).filter(bundleValid);
     state.nextBundleNum = state.nextBundleNum || 1;
     state.cards = state.cards || [];
+    reindexCards();
     resetCanvas();
-    for (const c of state.cards) addCardToDom(c);
+    // perf: one reflow instead of n — every card lands in a fragment
+    const frag = document.createDocumentFragment();
+    for (const c of state.cards) addCardToDom(c, frag);
+    world.appendChild(frag);
     applyView();
     updateCounts();
-    refreshSelection();
+    refreshOverlay();
     boardBtn.textContent = state.name + " ▾";
     boardPop.hidden = true;
+    // poster backfill starts AFTER first paint settles, never against it
+    setTimeout(() => {
+      if (!alive || boardId !== id) return;
+      for (const c of state.cards) queuePoster(c);
+    }, 800);
   }
   async function createBoard() {
     const id = await deps.createBoard("Board " + String(Math.floor(Math.random() * 9000) + 1000));
     if (!alive) return;
     await openBoard(id);
-    // Only prompt when the new board actually opened AND we're still mounted —
-    // otherwise the blocking prompt pops on another page and renames the
-    // previously open board.
-    if (alive && boardId === id) renameBoardPrompt();
+    // Only offer the rename when the new board actually opened AND we're
+    // still mounted — never rename some previously open board.
+    if (alive && boardId === id) startRename();
   }
-  function renameBoardPrompt() {
-    const name = prompt("Board name", state.name);
-    if (name?.trim()) {
-      state.name = name.trim().slice(0, 60);
+  // Inline rename (no browser prompt): the topbar board button swaps to an
+  // input; Enter/blur commit, Esc cancels. The global shortcut handler
+  // already ignores INPUT targets, so typing b/t/space here is safe.
+  const nameInput = $("#mbBoardName") as HTMLInputElement;
+  let renameFor: string | null = null;
+  function startRename() {
+    renameFor = boardId;
+    nameInput.value = state.name;
+    boardBtn.hidden = true;
+    nameInput.hidden = false;
+    nameInput.focus();
+    nameInput.select();
+  }
+  function endRename(commit: boolean) {
+    if (renameFor === null) return;
+    const forBoard = renameFor;
+    renameFor = null;
+    nameInput.hidden = true;
+    boardBtn.hidden = false;
+    if (!commit || !alive || boardId !== forBoard) return;
+    const name = nameInput.value.trim().slice(0, 60);
+    if (name && name !== state.name) {
+      state.name = name;
       boardBtn.textContent = state.name + " ▾";
       scheduleSave();
     }
   }
+  on(nameInput, "keydown", (e: KeyboardEvent) => {
+    if (e.key === "Enter") endRename(true);
+    else if (e.key === "Escape") endRename(false);
+  });
+  on(nameInput, "blur", () => endRename(true));
   async function showBoardPop() {
     const boards = await deps.listBoards().catch(() => [] as BoardListing[]);
     if (!alive) return;
@@ -1427,7 +1797,18 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
         del.title = "delete board";
         del.addEventListener("click", async (e) => {
           e.stopPropagation();
-          if (!confirm(`Delete board "${b.name}"? Its media stays on storage.`)) return;
+          // two-step instead of a browser confirm: first click arms
+          if (del.dataset.arm !== "1") {
+            del.dataset.arm = "1";
+            del.textContent = "sure?";
+            del.classList.add("arm");
+            setTimeout(() => {
+              del.dataset.arm = "";
+              del.textContent = "✕";
+              del.classList.remove("arm");
+            }, 2500);
+            return;
+          }
           await deps.deleteBoard(b.id).catch(() => {});
           showBoardPop();
         });
@@ -1450,7 +1831,7 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     rn.textContent = "Rename";
     rn.addEventListener("click", () => {
       boardPop.hidden = true;
-      renameBoardPrompt();
+      startRename();
     });
     foot.append(nb, rn);
     boardPop.appendChild(foot);
@@ -1719,9 +2100,14 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       const c = t.card;
       if (mode === "replace") {
         c.file = data.url; // old file stays on R2 so ⌘Z still shows it
+        c.poster = undefined; // the old frame belongs to the old cut
         cardEls.get(c.id)?.remove();
         cardEls.delete(c.id);
+        selRendered.delete(c.id);
+        const pi = livePool.indexOf(c.id); // its player died with the element
+        if (pi >= 0) livePool.splice(pi, 1);
         addCardToDom(c);
+        queuePoster(c);
       } else {
         const nc: BoardCard = {
           id: uid(),
@@ -1736,11 +2122,12 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
           naturalH: c.naturalH,
         };
         state.cards.push(nc);
+        cardIndex.set(nc.id, nc);
         addCardToDom(nc);
+        queuePoster(nc);
         selection.clear();
         selection.add(nc.id);
       }
-      refreshSelection();
       updateCounts();
       refreshOverlay();
       scheduleSave();
