@@ -317,8 +317,8 @@ function EngineTab() {
           </div>
         </div>
         <Hint>
-          Applies to this batch only — the template itself is untouched. LoRA, trigger and the{" "}
-          <b>face detailer come from the template — not overridable</b>.
+          Applies to this batch only — the template itself is untouched. LoRA and trigger{" "}
+          <b>come from the template — not overridable</b>.
         </Hint>
       </Group>
     </>

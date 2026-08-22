@@ -1,5 +1,12 @@
 # Phase N — Turbo freeze, Faceswap in the studio, /video admin surface
 
+> **Faceswap REMOVED 2026-08-22 (Daniel).** The studio runs three things:
+> text-to-image, image-to-image and video. `/api/faceswap`, `src/lib/faceswap*`,
+> the Faceswap tab and its param surface are all deleted. Historical
+> `mode='faceswap'` rows stay readable everywhere; Reuse restores them onto
+> image-to-image with a caveat toast. The rest of this phase (turbo freeze,
+> /video) is unaffected. This document stays as the historical record.
+
 Follows `PHASE_M_FIXES.md` (infra). This phase is the app side: what clients see.
 Decisions confirmed by Daniel 2026-07-28: faceswap = 4th studio mode tab with the FULL
 parameter surface at 100 cr; the wan/scail test page is admin-only until the client

@@ -1,8 +1,8 @@
 "use client";
 import { thumbFallback } from "@/lib/thumb";
 
-// The shared source-image slot (i2i source / faceswap target — ONE state, two
-// labels): preview with remove + kind tag, or a dropzone accepting file drops,
+// The source-image slot (the i2i source; `label` names it per surface):
+// preview with remove + kind tag, or a dropzone accepting file drops,
 // URL drops (any result card / pin), paste-a-URL and click-to-pick.
 
 import { useRef, useState } from "react";

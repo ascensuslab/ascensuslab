@@ -4,7 +4,6 @@ import { checkHfLora } from "@/lib/hf-lora";
 import { getGenerationCost } from "@/lib/credits";
 import { normalizeBulkDenoise } from "@/lib/bulk-defaults";
 import { KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS } from "@/lib/options";
-import { sanitizeDetailer, type StoredDetailer } from "@/lib/detailer";
 
 // Bulk batch lifecycle (Phase K §4/§5; Phase R: template-driven).
 //
@@ -111,7 +110,7 @@ export async function POST(req: NextRequest) {
     const { data: template, error: tplErr } = await admin
       .from("templates")
       .select(
-        "id, name, hf_url, strength, trigger, features, steps, cfg, denoise, sampler, scheduler, turbo_lora_strength, detailer",
+        "id, name, hf_url, strength, trigger, features, steps, cfg, denoise, sampler, scheduler, turbo_lora_strength",
       )
       .eq("id", body.templateId)
       .eq("user_id", user.id)
@@ -120,7 +119,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "templates migration not applied — run supabase/phase-r-templates.sql, phase-r2-template-mp.sql and phase-t2-template-detailer.sql",
+            "templates migration not applied — run supabase/phase-r-templates.sql and phase-r2-template-mp.sql",
         },
         { status: 400 },
       );
@@ -152,31 +151,6 @@ export async function POST(req: NextRequest) {
         { error: "template has invalid settings — re-save it in the studio" },
         { status: 400 },
       );
-    }
-
-    // Phase T2: the template's face-detailer block. Sanitize + validate here
-    // so the snapshot only ever carries a runnable block; a bad hand-edited
-    // one dies at batch create, not mid-run. Its LoRA gets the same fail-fast
-    // HEAD probe as the character LoRA (skip when it's the same URL).
-    let detailer: StoredDetailer | null = null;
-    if (template.detailer != null) {
-      const d = sanitizeDetailer(template.detailer);
-      if ("error" in d) {
-        return NextResponse.json(
-          { error: `template ${d.error} — re-save it in the studio` },
-          { status: 400 },
-        );
-      }
-      detailer = d;
-      if (d.loraUrl && d.loraUrl !== template.hf_url) {
-        const dCheck = await checkHfLora(d.loraUrl);
-        if (!dCheck.ok) {
-          return NextResponse.json(
-            { error: `template detailer LoRA: ${dCheck.error}` },
-            { status: 400 },
-          );
-        }
-      }
     }
 
     // Phase V: fold per-batch overrides into the effective values. Same
@@ -297,7 +271,6 @@ export async function POST(req: NextRequest) {
           mp,
           denoise, // the slider value (seeded by the template, per-run adjustable)
           repeats,
-          ...(detailer ? { detailer } : {}), // Phase T2: face pass per image
           ...(Object.keys(frameOrigins).length ? { frameOrigins } : {}),
         },
       })

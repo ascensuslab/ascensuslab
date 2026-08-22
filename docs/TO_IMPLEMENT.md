@@ -94,8 +94,9 @@ See `docs/RETENTION_14D_PLAN.md` — parked until storage costs real money
   already written & tested in comfyui-test-bench/sky_api; ships with the
   next sky image push (e.g. the WAN LoRA one above). App presets already
   enforce /32, so this is belt-and-suspenders.
-- **t2i face detailer** — same detailer subgraph merged into the t2i
-  template (different node IDs); i2i version is live, t2i was deferred.
+- ~~**t2i face detailer**~~ — **DROPPED 2026-08-22**: Daniel removed the face
+  detailer (and faceswap) from the product entirely, so there is no i2i version
+  left to port. See the banner on `PHASE_T_FACE_DETAILER.md`.
 - **Bulk-video mode — ✅ SHIPPED 2026-08-19/20 (Phase Z6/Z7)**: the /bulk
   Videos mode (video+image pairs → SKY, per-pair res/fps) plus MotionBoard
   at /board with two-way bridges. See REPORT.md.

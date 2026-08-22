@@ -1,17 +1,22 @@
 "use client";
 
 // The new studio's store: every piece of generation state + the actions that
-// drive it, ported from StudioWorkspace with state GROUPED (gen/dt/source/
-// video/fsw/templates/ui) instead of ~70 useStates. Logic is a faithful port —
-// bodies built for /api/generate, /api/faceswap and /api/video are unchanged.
+// drive it, ported from StudioWorkspace with state GROUPED (gen/source/video/
+// templates/ui) instead of ~70 useStates. Logic is a faithful port — the
+// bodies built for /api/generate and /api/video are unchanged.
 // Regions consume this via StudioCtx (see StudioNext.tsx).
+//
+// Faceswap + face detailer were REMOVED (Daniel, 2026-08-22): the app runs
+// three processes — text-to-image, image-to-image and video. Historical rows
+// keep their mode/params and stay readable everywhere; only Reuse has to say
+// so (see applyReuse's removed-process notice).
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
 import { takePromptHandoff } from "@/lib/handoff";
 import { MAX_MP, RATIOS, computeDims } from "@/lib/dims";
-import { DEFAULTS, KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS, LORAS } from "@/lib/options";
+import { KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS, LORAS } from "@/lib/options";
 import { ROW_COLUMNS, dedupeJobs, rowToJob, type GenRow, type Job } from "@/lib/jobs";
 import {
   deleteTemplateApi,
@@ -24,11 +29,10 @@ import { VIDEO_FPS, VIDEO_PRESETS } from "@/lib/video-presets";
 import { toast } from "@/components/ui/feedback";
 import { confirm as confirmDialog } from "@/components/ui/Dialog";
 import { captureFrame } from "@/components/VideoScrubber";
-import type { FaceswapCharacter, FswExtraLora } from "@/lib/faceswap";
 import { useJobsFeed } from "@/components/studio/useJobsFeed";
 import { uploadFile } from "@/lib/uploadClient";
 
-export type StudioTab = "compose" | "engine" | "detailer" | "faceswap" | "video";
+export type StudioTab = "compose" | "engine" | "video";
 export type GalleryFilterState = "all" | "images" | "video" | "failed";
 
 export type SourceImage = {
@@ -80,23 +84,6 @@ type GenState = {
   imgMode: "t2i" | "i2i";
 };
 
-type DtState = {
-  on: boolean;
-  prompt: string;
-  loraMode: "same" | "custom" | "none";
-  loraUrl: string;
-  loraStrength: number;
-  seed: number;
-  steps: number;
-  cfg: number;
-  denoise: number;
-  sampler: string;
-  scheduler: string;
-  expand: number;
-  blur: number;
-  mp: number;
-};
-
 type VideoState = {
   drive: { url: string; name: string; duration: number; previewUrl: string } | null;
   ref: { url: string; previewUrl: string } | null;
@@ -114,23 +101,6 @@ type VideoState = {
   // applied worker-side as a LoraLoaderModelOnly in the sky graph.
   wanUrl: string;
   wanStrength: number;
-};
-
-const DT_DEFAULTS: DtState = {
-  on: false,
-  prompt: "",
-  loraMode: "same",
-  loraUrl: "",
-  loraStrength: 1,
-  seed: -1,
-  steps: 5,
-  cfg: 1,
-  denoise: 0.32,
-  sampler: "euler",
-  scheduler: "simple",
-  expand: 20,
-  blur: 32,
-  mp: 2.2,
 };
 
 export type StudioStore = ReturnType<typeof useStudioState>;
@@ -151,22 +121,21 @@ export function useStudioState() {
     prompt: "iphone 16 pro max quality, realistic, woman, bedroom selfie",
     negativePrompt: "",
     seed: -1,
+    // Daniel's standard recipe (2026-08-22) — but t2i runs 12 steps, NOT the
+    // templates' 10: res_2s + sgm_uniform · cfg 1.2 · turbo 0.85 · 2 MP
     steps: 12,
-    cfg: 1,
+    cfg: 1.2,
     denoise: 1,
-    sampler: DEFAULTS.basic.sampler,
-    scheduler: DEFAULTS.basic.scheduler,
-    turboLoraStrength: 0.75,
-    mp: 1,
+    sampler: "res_2s",
+    scheduler: "sgm_uniform",
+    turboLoraStrength: 0.85,
+    mp: 2,
     ratioIdx: 1, // 3:4
     portrait: true,
     preserveRatio: true,
     imgMode: "t2i",
   });
   const setGen = (p: Partial<GenState>) => setGenState((s) => ({ ...s, ...p }));
-
-  const [dt, setDtState] = useState<DtState>(DT_DEFAULTS);
-  const setDt = (p: Partial<DtState>) => setDtState((s) => ({ ...s, ...p }));
 
   const [loras, setLoras] = useState<LoraRow[]>([]);
   const [customLora, setCustomLora] = useState("");
@@ -179,15 +148,6 @@ export function useStudioState() {
   const [describePrefix, setDescribePrefix] = useState("");
   const [describeFeatures, setDescribeFeatures] = useState("");
   const [describing, setDescribing] = useState(false);
-
-  const [fswChar, setFswChar] = useState<FaceswapCharacter>({
-    lora: "",
-    strength: 1,
-    trigger: "",
-    charId: null,
-  });
-  const [fswOverrides, setFswOverrides] = useState<Record<string, unknown>>({});
-  const [fswExtras, setFswExtras] = useState<FswExtraLora[]>([]);
 
   const [video, setVideoState] = useState<VideoState>({
     drive: null,
@@ -269,8 +229,7 @@ export function useStudioState() {
   }
 
   // ── derived ──
-  const mode: "t2i" | "i2i" | "faceswap" | "video" =
-    tab === "faceswap" ? "faceswap" : tab === "video" ? "video" : gen.imgMode;
+  const mode: "t2i" | "i2i" | "video" = tab === "video" ? "video" : gen.imgMode;
 
   const ratio = RATIOS[gen.ratioIdx];
   const isSquare = ratio.w === ratio.h;
@@ -289,9 +248,7 @@ export function useStudioState() {
     mode === "video"
       ? !videoOutOfCredits && !!video.drive?.url && !!video.ref?.url && !video.uploading
       : !outOfCredits &&
-        (mode === "t2i" ||
-          (mode === "i2i" && !!img?.value && !uploading) ||
-          (mode === "faceswap" && !!img?.value && !uploading));
+        (mode === "t2i" || (mode === "i2i" && !!img?.value && !uploading));
 
   // ── source image ──
   async function onPickImage(file: File) {
@@ -379,77 +336,50 @@ export function useStudioState() {
     setDescribeFeatures(t.features ?? "");
   }
 
-  // Full load: quick-fill + the sampler recipe + detailer block. Direct state
-  // sets — deliberately not a mode switch (that resets denoise).
+  // Full load: quick-fill + the sampler recipe. Direct state sets —
+  // deliberately not a mode switch (that resets denoise). MODE-AWARE
+  // (Daniel 2026-08-22): a template's steps/denoise are its i2i recipe — in
+  // t2i they'd be wrong, so t2i keeps denoise 1 and its 12-step rule and takes
+  // only the shared fields (cfg/sampler/scheduler/turbo/mp + character).
   function loadTemplate(t: Template) {
     applyTemplateFields(t.id);
     const p: Partial<GenState> = {};
-    if (t.steps != null) p.steps = t.steps;
+    if (gen.imgMode === "t2i") {
+      p.steps = 12;
+      p.denoise = 1;
+    } else {
+      if (t.steps != null) p.steps = t.steps;
+      if (t.denoise != null) p.denoise = Number(t.denoise);
+    }
     if (t.cfg != null) p.cfg = Number(t.cfg);
-    if (t.denoise != null) p.denoise = Number(t.denoise);
     if (t.turbo_lora_strength != null) p.turboLoraStrength = Number(t.turbo_lora_strength);
     if (t.mp != null && Number(t.mp) >= 0.25) p.mp = Math.min(MAX_MP, Number(t.mp));
     if (t.sampler && KSAMPLER_SAMPLERS.includes(t.sampler)) p.sampler = t.sampler;
     if (t.scheduler && KSAMPLER_SCHEDULERS.includes(t.scheduler)) p.scheduler = t.scheduler;
     setGen(p);
-    const d = t.detailer;
-    if (!d) setDtState({ ...DT_DEFAULTS, on: false });
-    else
-      setDtState({
-        ...DT_DEFAULTS,
-        on: true,
-        prompt: d.prompt ?? "",
-        loraMode: d.noLora ? "none" : d.loraUrl ? "custom" : "same",
-        loraUrl: d.loraUrl ?? "",
-        loraStrength: d.loraStrength ?? 1,
-        steps: d.steps ?? DT_DEFAULTS.steps,
-        cfg: d.cfg != null ? Number(d.cfg) : DT_DEFAULTS.cfg,
-        denoise: d.denoise != null ? Number(d.denoise) : DT_DEFAULTS.denoise,
-        sampler:
-          d.sampler && KSAMPLER_SAMPLERS.includes(d.sampler) ? d.sampler : DT_DEFAULTS.sampler,
-        scheduler:
-          d.scheduler && KSAMPLER_SCHEDULERS.includes(d.scheduler)
-            ? d.scheduler
-            : DT_DEFAULTS.scheduler,
-        expand: d.expand ?? DT_DEFAULTS.expand,
-        blur: d.blurRadius ?? DT_DEFAULTS.blur,
-        mp: d.megapixels ?? DT_DEFAULTS.mp,
-      });
     toast({ kind: "ok", title: `Loaded "${t.name}"`, detail: "full recipe applied" });
   }
 
   // What a template captures — Daniel's exact list (see StudioWorkspace).
-  function currentTemplateFields(): TemplateFields {
+  // steps/denoise are the template's I2I recipe, so they mirror loadTemplate's
+  // mode-awareness: in t2i the studio holds 12/1 (the t2i rule), which would
+  // overwrite a 10/0.67 recipe that loadTemplate deliberately refused to load.
+  // Overwriting from t2i therefore keeps the stored pair.
+  function currentTemplateFields(existing?: Template): TemplateFields {
+    const keepRecipe = gen.imgMode === "t2i" && existing != null;
     return {
       hfUrl: customLora.trim(),
       strength: customLoraStrength,
       trigger: describePrefix.trim().replace(/,\s*$/, ""),
       features: describeFeatures.trim(),
-      steps: gen.steps,
+      steps: keepRecipe && existing.steps != null ? existing.steps : gen.steps,
       cfg: gen.cfg,
-      denoise: gen.denoise,
+      denoise:
+        keepRecipe && existing.denoise != null ? Number(existing.denoise) : gen.denoise,
       sampler: gen.sampler,
       scheduler: gen.scheduler,
       turboLoraStrength: gen.turboLoraStrength,
       mp: gen.mp,
-      detailer: dt.on
-        ? {
-            prompt: dt.prompt.trim() || undefined,
-            ...(dt.loraMode === "custom" && dt.loraUrl.trim()
-              ? { loraUrl: dt.loraUrl.trim(), loraStrength: dt.loraStrength }
-              : dt.loraMode === "none"
-                ? { noLora: true }
-                : {}),
-            steps: dt.steps,
-            cfg: dt.cfg,
-            denoise: dt.denoise,
-            sampler: dt.sampler,
-            scheduler: dt.scheduler,
-            expand: dt.expand,
-            blurRadius: dt.blur,
-            megapixels: dt.mp,
-          }
-        : null,
       // WAN LoRA rides along only when the Video tab has one — undefined keeps
       // the template's stored value (an image-side overwrite must not wipe it).
       ...(video.wanUrl.trim()
@@ -459,7 +389,7 @@ export function useStudioState() {
   }
 
   async function saveTemplate(existing?: Template) {
-    const fields = currentTemplateFields();
+    const fields = currentTemplateFields(existing);
     if (!fields.hfUrl) {
       toast({ title: "Set a LoRA URL before saving a template" });
       return;
@@ -474,7 +404,10 @@ export function useStudioState() {
       if (!name) return;
     } else if (!(await confirmDialog({
       title: `Overwrite “${existing.name}”?`,
-      body: "The template's saved settings are replaced with what's in the studio now. Past batches keep their snapshot.",
+      body:
+        gen.imgMode === "t2i"
+          ? "The template's saved settings are replaced with what's in the studio now — except steps and denoise, which stay as saved because you're in text-to-image. Past batches keep their snapshot."
+          : "The template's saved settings are replaced with what's in the studio now. Past batches keep their snapshot.",
       confirmLabel: "Overwrite template",
       danger: false,
     }))) {
@@ -658,7 +591,6 @@ export function useStudioState() {
         ],
         customLoraUrl: tpl.hf_url,
         customLoraStrength: Number(tpl.strength) || 1,
-        detailer: tpl.detailer ? { ...tpl.detailer, seed: -1 } : undefined,
       };
       const results = await Promise.all(
         Array.from({ length: 4 }, () =>
@@ -739,79 +671,42 @@ export function useStudioState() {
       });
   }
 
-  // One image/faceswap submit — the body construction is the verbatim port.
+  // One image submit — the body construction is the verbatim port.
   function queueOne(effPrompt: string) {
     const loraList = loras.map((l) => ({ name: l.name, strength: l.strength }));
-    const params =
-      mode === "faceswap"
-        ? {
-            imageUrl: img?.value,
-            characterLora: fswChar.lora.trim(),
-            characterLoraStrength: fswChar.strength,
-            triggerWord: fswChar.trigger.trim(),
-            extraLoras: fswExtras
-              .filter((l) => l.name.trim())
-              .map((l) => ({ name: l.name.trim(), strength: l.strength })),
-            overrides: fswOverrides,
-          }
-        : {
-            mode: mode === "t2i" ? "t2i" : "i2i",
-            imageUrl: mode === "i2i" ? img?.value : undefined,
-            prompt: effPrompt,
-            negativePrompt: gen.negativePrompt.trim() || undefined,
-            seed: gen.seed,
-            steps: gen.steps,
-            cfg: gen.cfg,
-            denoise: gen.denoise,
-            model: "raw",
-            samplerBackend: "basic",
-            sampler: gen.sampler,
-            scheduler: gen.scheduler,
-            turboLoraStrength: gen.turboLoraStrength,
-            width: dims.width,
-            height: dims.height,
-            loras: loraList,
-            customLoraUrl: customLora.trim() || undefined,
-            customLoraStrength,
-            detailer:
-              mode === "i2i" && dt.on
-                ? {
-                    prompt: dt.prompt.trim() || undefined,
-                    ...(dt.loraMode === "custom" && dt.loraUrl.trim()
-                      ? { loraUrl: dt.loraUrl.trim(), loraStrength: dt.loraStrength }
-                      : dt.loraMode === "none"
-                        ? { noLora: true }
-                        : {}),
-                    seed: dt.seed,
-                    steps: dt.steps,
-                    cfg: dt.cfg,
-                    denoise: dt.denoise,
-                    sampler: dt.sampler,
-                    scheduler: dt.scheduler,
-                    expand: dt.expand,
-                    blurRadius: dt.blur,
-                    megapixels: dt.mp,
-                  }
-                : undefined,
-          };
+    const params = {
+      mode: mode === "t2i" ? "t2i" : "i2i",
+      imageUrl: mode === "i2i" ? img?.value : undefined,
+      prompt: effPrompt,
+      negativePrompt: gen.negativePrompt.trim() || undefined,
+      seed: gen.seed,
+      steps: gen.steps,
+      cfg: gen.cfg,
+      denoise: gen.denoise,
+      model: "raw",
+      samplerBackend: "basic",
+      sampler: gen.sampler,
+      scheduler: gen.scheduler,
+      turboLoraStrength: gen.turboLoraStrength,
+      width: dims.width,
+      height: dims.height,
+      loras: loraList,
+      customLoraUrl: customLora.trim() || undefined,
+      customLoraStrength,
+    };
 
     const job: Job = {
       id: crypto.randomUUID(),
       seed: gen.seed,
-      prompt:
-        mode === "faceswap"
-          ? (typeof fswOverrides.prompt === "string" && fswOverrides.prompt) ||
-            fswChar.trigger.trim() ||
-            "[faceswap]"
-          : effPrompt,
-      width: mode === "faceswap" && img && img.w > 0 ? img.w : dims.width,
-      height: mode === "faceswap" && img && img.h > 0 ? img.h : dims.height,
+      prompt: effPrompt,
+      width: dims.width,
+      height: dims.height,
       status: "submitting",
       startedAt: Date.now(),
     };
     setJobs((prev) => [job, ...prev]);
 
-    fetch(mode === "faceswap" ? "/api/faceswap" : "/api/generate", {
+    fetch("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(params),
@@ -843,8 +738,7 @@ export function useStudioState() {
   }
 
   // The footer CTA. batchCount > 1 = the design's "Generate 4": N independent
-  // submits (each -1 seed resolves fresh server-side). Faceswap/video ignore
-  // the count.
+  // submits (each -1 seed resolves fresh server-side). Video ignores the count.
   function queue(promptOverride?: string) {
     if (!canQueue) return;
     if (mode === "video") {
@@ -852,7 +746,7 @@ export function useStudioState() {
       return;
     }
     const effPrompt = promptOverride ?? gen.prompt;
-    const n = mode === "faceswap" ? 1 : Math.max(1, Math.min(8, batchCount));
+    const n = Math.max(1, Math.min(8, batchCount));
     for (let i = 0; i < n; i++) queueOne(effPrompt);
   }
 
@@ -916,8 +810,18 @@ export function useStudioState() {
     }
 
     const notices: string[] = [];
-    const rowMode: "t2i" | "i2i" | "faceswap" =
-      row.mode === "i2i" ? "i2i" : row.mode === "faceswap" ? "faceswap" : "t2i";
+    // Faceswap is gone (2026-08-22), but its ~240 rows are still in history.
+    // They carry a source image, so they restore as i2i — the notice below is
+    // what stops that from reading as a silent, wrong reproduction.
+    const wasFaceswap = row.mode === "faceswap";
+    const rowMode: "t2i" | "i2i" = row.mode === "i2i" || wasFaceswap ? "i2i" : "t2i";
+    if (wasFaceswap) {
+      notices.push(
+        `Faceswap has been removed — the target image${
+          p.characterLora ? " and character LoRA were" : " was"
+        } restored onto image-to-image, but the swap's own settings are gone. Write a prompt before re-running.`,
+      );
+    }
     if (
       row.mode === "grid" ||
       row.model === "turbo" ||
@@ -927,23 +831,33 @@ export function useStudioState() {
         "This ran on a removed engine (turbo / ClownsharK / grid) — settings restored onto the standard generator.",
       );
     }
-    setTab(rowMode === "faceswap" ? "faceswap" : "compose");
+    setTab("compose");
     const g: Partial<GenState> = {
-      imgMode: rowMode === "i2i" ? "i2i" : "t2i",
-      prompt: row.prompt ?? "",
+      imgMode: rowMode,
+      // Faceswap rows stored their prompt as "[faceswap] <trigger>" — keep the
+      // trigger (a usable i2i starting point), drop the marker.
+      prompt: wasFaceswap
+        ? String(row.prompt ?? "").replace(/^\[faceswap\]\s*/, "")
+        : (row.prompt ?? ""),
       negativePrompt: p.negativePrompt ?? "",
     };
     if (p.seed != null) g.seed = p.seed;
     if (p.steps != null) g.steps = p.steps;
     if (p.cfg != null) g.cfg = p.cfg;
+    // Faceswap rows never stored a top-level denoise (the swap ran its own
+    // graph). Landing on i2i with whatever the studio held — 1 on a fresh load
+    // — would fully re-noise the latent and ignore the image we just restored,
+    // so fall back to the i2i mode-switch value.
     if (p.denoise != null) g.denoise = p.denoise;
+    else if (wasFaceswap) g.denoise = 0.85;
     if (p.sampler && KSAMPLER_SAMPLERS.includes(p.sampler)) g.sampler = p.sampler;
     if (p.scheduler && KSAMPLER_SCHEDULERS.includes(p.scheduler)) g.scheduler = p.scheduler;
     if (p.turboLoraStrength != null) g.turboLoraStrength = p.turboLoraStrength;
 
     // dims: recover the mp + ratio + orientation combination that reproduces
     // the stored dims (exact match for UI-created rows, closest aspect else).
-    if (p.width && p.height) {
+    const ratioRestored = Boolean(p.width && p.height);
+    if (ratioRestored) {
       const targetMp = Math.min(MAX_MP, Math.max(0.25, (p.width * p.height) / 1_000_000));
       g.mp = targetMp;
       let best = { i: 0, portrait: true, score: Infinity };
@@ -961,9 +875,12 @@ export function useStudioState() {
       g.portrait = best.portrait;
     }
 
-    if (rowMode === "i2i" || rowMode === "faceswap") {
+    if (rowMode === "i2i") {
       if (p.imageUrl) {
-        g.preserveRatio = false; // dims come from the restored ratio above
+        // Only hand dims to the restored ratio when there WAS one (faceswap
+        // rows stored no width/height) — otherwise let them follow the source
+        // image rather than whatever ratio the studio happened to be on.
+        g.preserveRatio = !ratioRestored;
         applyUrlSource(p.imageUrl);
       } else {
         setImg(null);
@@ -980,50 +897,21 @@ export function useStudioState() {
         strength: l.strength,
       })),
     );
-    setCustomLora(p.customLoraUrl ?? "");
-    setCustomLoraStrength(p.customLoraStrength ?? 1);
+    // Faceswap rows carried the character LoRA in its own field, not the
+    // generation's — surface it as the custom LoRA so the character survives.
+    setCustomLora(p.customLoraUrl ?? (wasFaceswap ? (p.characterLora ?? "") : ""));
+    setCustomLoraStrength(
+      p.customLoraStrength ?? (wasFaceswap ? (p.characterLoraStrength ?? 1) : 1),
+    );
 
-    const d = rowMode === "i2i" ? p.detailer : undefined;
-    if (!d) setDtState((s) => ({ ...s, on: false }));
-    else
-      setDtState({
-        ...DT_DEFAULTS,
-        on: true,
-        prompt: d.prompt ?? "",
-        loraMode: d.noLora ? "none" : d.loraUrl ? "custom" : "same",
-        loraUrl: d.loraUrl ?? "",
-        loraStrength: d.loraStrength ?? 1,
-        seed: d.seed ?? -1,
-        steps: d.steps ?? DT_DEFAULTS.steps,
-        cfg: d.cfg ?? DT_DEFAULTS.cfg,
-        denoise: d.denoise ?? DT_DEFAULTS.denoise,
-        sampler:
-          d.sampler && KSAMPLER_SAMPLERS.includes(d.sampler) ? d.sampler : DT_DEFAULTS.sampler,
-        scheduler:
-          d.scheduler && KSAMPLER_SCHEDULERS.includes(d.scheduler)
-            ? d.scheduler
-            : DT_DEFAULTS.scheduler,
-        expand: d.expand ?? DT_DEFAULTS.expand,
-        blur: d.blurRadius ?? DT_DEFAULTS.blur,
-        mp: d.megapixels ?? DT_DEFAULTS.mp,
-      });
-
-    if (rowMode === "faceswap") {
-      setFswChar({
-        lora: p.characterLora ?? "",
-        strength: p.characterLoraStrength ?? 1,
-        trigger: p.triggerWord ?? "",
-        charId: null,
-      });
-      setFswOverrides(p.faceswap ?? {});
-      setFswExtras(
-        ((p.extraLoras ?? []) as { name: string; strength: number }[]).map((l) => ({
-          id: crypto.randomUUID(),
-          name: l.name,
-          strength: l.strength,
-        })),
+    // ~217 rows ran a second face pass. Without it the same seed no longer
+    // reproduces the image, so this can't be reported as an exact restore.
+    if (p.detailer) {
+      notices.push(
+        "this ran a face-detailer pass, which has been removed — the same seed will now render without it",
       );
     }
+
     if (notices.length) toast({ title: "Reused with caveats", detail: notices.join("; ") });
     else
       toast({
@@ -1079,8 +967,6 @@ export function useStudioState() {
     // grouped state
     gen,
     setGen,
-    dt,
-    setDt,
     loras,
     addLora,
     updateLora,
@@ -1104,12 +990,6 @@ export function useStudioState() {
     runDescribe,
     describeToPrompt,
     describeAndGenerate,
-    fswChar,
-    setFswChar,
-    fswOverrides,
-    setFswOverrides,
-    fswExtras,
-    setFswExtras,
     video,
     setVideo,
     setScrubEl,

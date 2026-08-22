@@ -27,7 +27,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function Pane() {
-  const [tab, setTab] = useState<"compose" | "engine" | "detailer" | "faceswap" | "video">("compose");
+  const [tab, setTab] = useState<"compose" | "engine" | "video">("compose");
   const [mode, setMode] = useState<"t2i" | "i2i">("i2i");
   const [steps, setSteps] = useState(28);
   const [denoise, setDenoise] = useState(0.55);
@@ -71,8 +71,6 @@ function Pane() {
           tabs={[
             { id: "compose", label: "Compose" },
             { id: "engine", label: "Engine" },
-            { id: "detailer", label: "Detailer" },
-            { id: "faceswap", label: "Faceswap" },
             { id: "video", label: "Video" },
           ] as const}
           active={tab}

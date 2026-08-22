@@ -1,24 +1,6 @@
 // Character templates — client-side type + CRUD against /api/templates.
 // Extracted from StudioWorkspace (Phase R2 of the redesign): the template
-// picker (top bar), detailer LoRA quick-fill, video candidates, faceswap
-// character picker and /bulk all consume this shape.
-
-export type TemplateDetailer = {
-  prompt?: string;
-  loraUrl?: string;
-  loraName?: string;
-  loraStrength?: number;
-  noLora?: boolean;
-  steps?: number;
-  cfg?: number;
-  denoise?: number;
-  sampler?: string;
-  scheduler?: string;
-  expand?: number;
-  blurRadius?: number;
-  threshold?: number;
-  megapixels?: number;
-};
+// picker (top bar), video candidates and /bulk all consume this shape.
 
 export type Template = {
   id: string;
@@ -34,7 +16,6 @@ export type Template = {
   scheduler: string;
   turbo_lora_strength: number;
   mp: number;
-  detailer: TemplateDetailer | null;
   // Phase X: the character's WAN-video LoRA (sky endpoint) — null pre-migration
   // or when the character has no video LoRA yet.
   wan_hf_url?: string | null;
@@ -54,7 +35,6 @@ export type TemplateFields = {
   scheduler: string;
   turboLoraStrength: number;
   mp: number;
-  detailer: TemplateDetailer | null;
   // Optional on purpose: undefined = "leave the stored WAN LoRA untouched"
   // (an overwrite-save from the image side must not wipe a video LoRA).
   wanHfUrl?: string;

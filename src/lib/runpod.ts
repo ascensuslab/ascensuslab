@@ -76,14 +76,12 @@ export function assertPoolReady(pool: string | null | undefined, model: Model): 
 
 export type SubmitInput = {
   // Exactly one of these: a full patched ComfyUI graph (the original
-  // contract), the faceswap parameters object (unified krea image builds the
-  // graph worker-side, Phase M), or the SKY video params (sky-api endpoint).
+  // contract), or the SKY video params (sky-api endpoint).
   workflow?: unknown;
-  faceswap?: Record<string, unknown>;
   sky?: Record<string, unknown>;
   r2_prefix?: string;
   // string = original contract (works on every handler build); string[] = two+
-  // distinct LoRAs in one graph (detailer) — needs the list-aware handler
+  // distinct LoRAs in one graph — needs the list-aware handler
   custom_lora_url?: string | string[];
 };
 

@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
     if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
 
     // Fail fast, spend nothing: the WAN LoRA must be fetchable (public HF,
-    // ≤2GB) before any credit moves — same rule as faceswap/bulk.
+    // ≤2GB) before any credit moves — same rule as bulk.
     if (wanLoraUrl) {
       const check = await checkHfLora(wanLoraUrl);
       if (!check.ok) {

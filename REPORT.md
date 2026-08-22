@@ -13,8 +13,11 @@ landing page — socials/DMs link to /login) and to start "big content" producti
 
 ## Product surfaces (all shipped, all live)
 - **Studio** (`/`): ONE engine — raw Krea2 + always-on turbo-LoRA on the plain KSampler (turbo/grid/
-  clown removed Phase P; `/api/generate` 400s anything else pre-deduct). Tabs: Text→Img, Img→Img
-  (+optional face-detailer second pass, Phase T), Faceswap (worker-side graph), Video (SKY, 9:16).
+  clown removed Phase P; `/api/generate` 400s anything else pre-deduct). Two processes: Image
+  (Text→Img / Img→Img, switched inside Compose) and Video (SKY, 9:16). **Faceswap and the face
+  detailer were removed 2026-08-22** (Daniel) — code, routes and UI all gone; ~240 historical
+  `mode='faceswap'` rows and ~217 `params.detailer` blocks stay readable in History/Costs, and
+  Reuse restores a faceswap row onto Img→Img with an explicit caveat toast.
 - **Bulk** (`/bulk` + `/bulk/[batchId]`): three modes (Phase Z6, 2026-08-19). **Images**: stage ≤500
   (uploads, reuse seeds) → Grok captions → template recipe → batch generations (template snapshot
   frozen into the batch). **Video frames**: ≤50 videos, one captured frame each → same image path.
@@ -75,7 +78,8 @@ House rule: session check via cookie client, ALL writes via service-role client 
   downloads/lightbox-stage/drag/generation-inputs always use the raw URL (Daniel's hard requirement).
 
 ## Key infrastructure facts
-- **RunPod**: raw+faceswap unified endpoint `z7bhioeqqkeb37` (`diobrando0/krea-faceswap`); SKY video
+- **RunPod**: raw endpoint `z7bhioeqqkeb37` (`diobrando0/krea-faceswap` image — the app no longer
+  submits faceswap params to it, only ComfyUI graphs); SKY video
   `pqsh8ifjsf22qs`; turbo endpoint DELETED. Compute pools via env suffix (`RUNPOD_API_KEY_AGENCY`…);
   pool frozen into `generations.params.pool` at INSERT.
 - **Supabase** `ufjvirqpzggpmxshkssd`: hand-run phase SQL files (B→Z5) — Daniel applies, agents never
@@ -116,7 +120,7 @@ House rule: session check via cookie client, ALL writes via service-role client 
 - **Stripe payments**: future work; invite-only launch doesn't block on it.
 - WAN character LoRAs for SKY video (`docs/TO_IMPLEMENT.md`) — blocked on a public HF URL from Daniel.
 - Drop-12 design round two queued (`design/NOTES-12-FOR-DESIGNER.md`); hueless sigma chart awaits
-  designer verdict. t2i face-detailer unbuilt (i2i only). `design/consistency/walker.mjs` has stale
+  designer verdict. `design/consistency/walker.mjs` has stale
   `/Users/danielbartolic/` paths.
 - **NEXT UP (Daniel, 2026-08-13): a "big plan feature" he wants before starting big content
   production — spec arrives in the next session.**

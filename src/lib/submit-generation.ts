@@ -16,16 +16,15 @@ export type PersistSubmitArgs = {
   mode: string;
   samplerBackend: string;
   prompt: string;
-  // Exactly one of these shapes goes to RunPod: a patched graph, the faceswap
-  // params object (unified krea image), or the sky video params (sky-api).
+  // Exactly one of these shapes goes to RunPod: a patched graph, or the sky
+  // video params (sky-api).
   workflow?: unknown;
-  faceswap?: Record<string, unknown>;
   sky?: Record<string, unknown>;
   // Persisted verbatim after creditCost injection — must already contain
   // everything Reuse needs (seed, dims, loras, source imageUrl, …).
   params: Record<string, unknown>;
   // one URL is sent as a plain string (works on every handler build); an
-  // array only when the graph needs 2+ distinct downloads (face detailer)
+  // array only when the graph needs 2+ distinct downloads
   customLoraUrl?: string | string[];
   batchId?: string; // Phase K: stamp bulk rows with their batch
   // Cost override (video jobs cost more than images). Absent = the standard
@@ -144,11 +143,7 @@ export async function persistAndSubmit(
     jobRef = await submitJob(
       args.model,
       {
-        ...(args.sky
-          ? { sky: args.sky }
-          : args.faceswap
-            ? { faceswap: args.faceswap }
-            : { workflow: args.workflow }),
+        ...(args.sky ? { sky: args.sky } : { workflow: args.workflow }),
         r2_prefix,
         // collapse a 1-element array to the plain-string contract so
         // single-LoRA jobs never depend on the list-aware handler build

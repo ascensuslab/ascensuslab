@@ -268,10 +268,6 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
                 <td>repeats</td>
                 <td>{p.repeats ?? 1} · fresh seed</td>
               </tr>
-              <tr>
-                <td>face pass</td>
-                <td>{p.detailer ? "on" : "—"}</td>
-              </tr>
             </tbody>
           </table>
           )}

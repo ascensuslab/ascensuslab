@@ -4,5 +4,5 @@
 /** a result URL that is a video, not an image */
 export const VIDEO_URL_RE = /\.(mp4|webm)(\?|$)/i;
 
-/** drag payload type for generation tiles (tile → compose/faceswap/video/bulk) */
+/** drag payload type for generation tiles (tile → compose/video/bulk) */
 export const GEN_DRAG_TYPE = "application/x-realstagram-gen";

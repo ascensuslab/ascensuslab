@@ -230,9 +230,9 @@
 .rs-slider b{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:var(--rs-radius-pill);background:var(--rs-surface);box-shadow:0 0 0 1px var(--rs-solid)}
 
 /* ── structure ── */
-/* process switcher — the three generation processes (Image / Faceswap / Video).
-   Joined segments, more prominent than the .rs-tabs underline strip that holds
-   the Image process's Compose/Engine/Detailer steps. */
+/* process switcher — the two generation processes (Image / Video). Joined
+   segments, more prominent than the .rs-tabs underline strip that holds the
+   Image process's Compose/Engine steps. */
 .rs-proc{display:flex;margin:10px 12px 0;border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden;flex:none}
 .rs-proc button{flex:1;background:none;border:none;border-right:1px solid var(--rs-line);font-family:inherit;font-size:var(--rs-t-small);font-weight:500;color:var(--rs-text-dim);padding:7px 0;cursor:pointer}
 .rs-proc button:last-child{border-right:none}

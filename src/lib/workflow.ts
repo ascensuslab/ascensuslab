@@ -50,30 +50,6 @@ export type GenBody = {
   // custom LoRA from a public HF URL — the handler downloads it into _custom/
   customLoraUrl?: string;
   customLoraStrength?: number;
-  // optional face-detailer pass (raw + i2i + basic only)
-  detailer?: DetailerBody;
-};
-
-// Face detailer (Phase T): a second masked KSampler pass over the detected
-// face, with its OWN LoRA (that's the point — a different LoRA than the
-// generation), composited back onto the full image. Absent fields keep the
-// template defaults (Daniel's calibrated graph).
-export type DetailerBody = {
-  prompt?: string; // node 290; falls back to the main prompt
-  loraName?: string; // a baked LoRA filename (e.g. krea/realism.safetensors)
-  loraUrl?: string; // OR a public HF URL (downloaded via custom_lora_url)
-  loraStrength?: number;
-  noLora?: boolean; // explicitly run the face pass with NO LoRA (turbo only)
-  seed?: number; // -1/omitted = random (independent of the main seed)
-  steps?: number;
-  cfg?: number;
-  denoise?: number;
-  sampler?: string;
-  scheduler?: string;
-  expand?: number; // mask grow (px)
-  blurRadius?: number; // mask feather
-  threshold?: number; // face detector confidence
-  megapixels?: number; // resolution the face pass runs at
 };
 
 const MAX_LORAS = 10;
@@ -139,10 +115,9 @@ export type BuiltWorkflow = {
   model: "turbo" | "raw";
   backend: Backend;
   customLoraUrl?: string;
-  // every distinct custom HF URL the graph needs downloaded (generation +
-  // detailer) — the handler accepts custom_lora_url as string | string[]
+  // every distinct custom HF URL the graph needs downloaded — the handler
+  // accepts custom_lora_url as string | string[]
   customLoraUrls: string[];
-  detailerSeed?: number;
   preserving: boolean;
   preserveCells: number[];
 };
@@ -168,11 +143,6 @@ export async function buildGenerationWorkflow(
   if (mode === "grid" && !body.cells?.some(Boolean)) {
     return { error: "no grid cells provided", status: 400 };
   }
-  const detailer = body.detailer;
-  if (detailer && !(model === "raw" && mode === "i2i" && backend === "basic")) {
-    return { error: "face detailer is only available for raw i2i (basic sampler)", status: 400 };
-  }
-
   // Grid partial denoise (Phase J): the masked template is used ONLY when
   // the user locked ≥1 cell — the default grid path stays byte-identical.
   const preserveCells = [
@@ -186,9 +156,7 @@ export async function buildGenerationWorkflow(
   const file =
     model === "raw"
       ? mode === "i2i"
-        ? detailer
-          ? "krea2_raw_i2i_detailer.json"
-          : "krea2_raw_i2i.json"
+        ? "krea2_raw_i2i.json"
         : "krea2_raw.json"
       : {
           t2i: "krea2_default.json",
@@ -371,54 +339,10 @@ export async function buildGenerationWorkflow(
   });
   workflow[nm.ksampler].inputs.model = prevModel;
 
-  // --- face detailer pass (only present in the detailer template) ---
+  // The handler's custom_lora_url list. The face-detailer pass used to add a
+  // second, distinct URL here (Daniel removed it 2026-08-22) — the list shape
+  // stays because the handler contract and both callers are written to it.
   const customLoraUrls = customLoraUrl ? [customLoraUrl] : [];
-  let detailerSeed: number | undefined;
-  if (detailer) {
-    detailerSeed =
-      detailer.seed != null && detailer.seed >= 0
-        ? Math.floor(detailer.seed)
-        : Math.floor(Math.random() * 4_294_967_295);
-    workflow["287"].inputs.seed = detailerSeed;
-    workflow["290"].inputs.text = detailer.prompt?.trim() || body.prompt?.trim() || "clean face";
-    const dk = workflow["287"].inputs;
-    if (detailer.steps != null) dk.steps = detailer.steps;
-    if (detailer.cfg != null) dk.cfg = detailer.cfg;
-    if (detailer.denoise != null) dk.denoise = detailer.denoise;
-    if (detailer.sampler) dk.sampler_name = detailer.sampler;
-    if (detailer.scheduler) dk.scheduler = detailer.scheduler;
-    if (detailer.expand != null) workflow["282"].inputs.expand = detailer.expand;
-    if (detailer.blurRadius != null) workflow["282"].inputs.blur_radius = detailer.blurRadius;
-    if (detailer.threshold != null) workflow["281"].inputs.threshold = detailer.threshold;
-    if (detailer.megapixels != null) workflow["278"].inputs.megapixels = detailer.megapixels;
-    // The detailer's own LoRA (node 288, chained off the turbo base): an HF
-    // URL, a baked filename, the generation's custom LoRA as the default, or
-    // none at all (node removed, sampler runs straight off the turbo LoRA).
-    const detailerUrl = detailer.noLora ? undefined : detailer.loraUrl?.trim();
-    let loraName: string | undefined;
-    if (detailer.noLora) {
-      // fall through with no name — node 288 gets removed below
-    } else if (detailerUrl) {
-      if (!HF_LORA_RE.test(detailerUrl)) {
-        return { error: `detailer LoRA: ${HF_LORA_URL_ERROR}`, status: 400 };
-      }
-      loraName = `_custom/${detailerUrl.slice(detailerUrl.lastIndexOf("/") + 1)}`;
-      if (!customLoraUrls.includes(detailerUrl)) customLoraUrls.push(detailerUrl);
-    } else if (detailer.loraName?.trim()) {
-      loraName = detailer.loraName.trim();
-    } else if (customLoraUrl) {
-      loraName = `_custom/${customLoraUrl.slice(customLoraUrl.lastIndexOf("/") + 1)}`;
-    }
-    if (loraName) {
-      workflow["288"].inputs.lora_name = loraName;
-      workflow["288"].inputs.strength_model = Number.isFinite(detailer.loraStrength)
-        ? detailer.loraStrength
-        : 1;
-    } else {
-      delete workflow["288"];
-      workflow["287"].inputs.model = [RAW_LORA_NODE, 0];
-    }
-  }
 
   return {
     workflow,
@@ -428,7 +352,6 @@ export async function buildGenerationWorkflow(
     backend,
     customLoraUrl,
     customLoraUrls,
-    detailerSeed,
     preserving,
     preserveCells,
   };

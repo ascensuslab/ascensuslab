@@ -59,7 +59,7 @@ export default function TopBar() {
           <PopoverFooter>
             {active && (
               <>
-                <Button variant="ghost" size="sm" onClick={() => { s.loadTemplate(active); setOpen(false); }} title="apply the whole recipe incl. sampler + detailer">
+                <Button variant="ghost" size="sm" onClick={() => { s.loadTemplate(active); setOpen(false); }} title="apply the whole recipe incl. sampler settings">
                   Load full
                 </Button>
                 <Button variant="ghost" size="sm" disabled={s.savingTemplate} onClick={() => s.saveTemplate(active)} title="overwrite this template with the current settings">

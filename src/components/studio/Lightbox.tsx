@@ -81,7 +81,6 @@ export default function Lightbox() {
                 <tr><td>sampler</td><td>{param(job, "sampler")} / {param(job, "scheduler")}</td></tr>
                 <tr><td>steps / cfg</td><td>{param(job, "steps")} / {param(job, "cfg")}</td></tr>
                 <tr><td>denoise</td><td>{param(job, "denoise")}</td></tr>
-                <tr><td>detailer</td><td>{job.params?.detailer ? "on" : "off"}</td></tr>
               </>
             )}
             <tr><td>seed</td><td>{job.seed || "—"}</td></tr>

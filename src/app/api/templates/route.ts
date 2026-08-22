@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { checkHfLora } from "@/lib/hf-lora";
 import { KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS } from "@/lib/options";
-import { sanitizeDetailer, type StoredDetailer } from "@/lib/detailer";
 
 // Templates (Phase R): a character + its tuned generation settings, saved from
 // the studio's i2i testing ground and consumed read-only by /bulk. Same shape
@@ -13,7 +12,7 @@ import { sanitizeDetailer, type StoredDetailer } from "@/lib/detailer";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Migration not applied yet: raw Postgres says 42P01, PostgREST's schema cache
 // says PGRST205 — Supabase surfaces the latter. 42703/PGRST204 = the table
-// exists but a later column migration (mp, detailer) hasn't run yet.
+// exists but a later column migration (mp, wan_hf_url) hasn't run yet.
 const MISSING_TABLE = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 
 type TemplateInput = {
@@ -30,7 +29,6 @@ type TemplateInput = {
   scheduler?: string;
   turboLoraStrength?: number;
   mp?: number; // Phase R2: generation resolution in megapixels
-  detailer?: unknown; // Phase T2: face-detailer block (null/absent = no face pass)
   // Phase X: character WAN-video LoRA. undefined = leave stored value alone
   // (image-side overwrite-saves must not wipe it); "" = clear; url = set.
   wanHfUrl?: string;
@@ -61,7 +59,6 @@ type CleanTemplate = {
   scheduler: string;
   turbo_lora_strength: number;
   mp: number;
-  detailer: StoredDetailer | null;
   wan_hf_url?: string | null; // absent key = don't touch the stored value
   wan_strength?: number;
 };
@@ -108,17 +105,9 @@ function cleanFields(body: TemplateInput): CleanTemplate | { error: string } {
   if (!Number.isFinite(mp) || mp < 0.25 || mp > 16) {
     return { error: "mp must be between 0.25 and 16" };
   }
-  // Phase T2: the face-detailer block — absent/null stores null ("no face
-  // pass"); present blocks are stripped to known keys and validated.
-  let detailer: StoredDetailer | null = null;
-  if (body.detailer != null) {
-    const d = sanitizeDetailer(body.detailer);
-    if ("error" in d) return { error: d.error };
-    detailer = d;
-  }
   const out: CleanTemplate = {
     name, hf_url, strength, trigger, features,
-    steps, cfg, denoise, sampler, scheduler, turbo_lora_strength, mp, detailer,
+    steps, cfg, denoise, sampler, scheduler, turbo_lora_strength, mp,
   };
   // Phase X: WAN LoRA fields ride along only when the client sent them.
   if (body.wanHfUrl !== undefined) {
@@ -165,12 +154,6 @@ export async function POST(req: NextRequest) {
 
   const check = await checkHfLora(fields.hf_url);
   if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
-  if (fields.detailer?.loraUrl && fields.detailer.loraUrl !== fields.hf_url) {
-    const dCheck = await checkHfLora(fields.detailer.loraUrl);
-    if (!dCheck.ok) {
-      return NextResponse.json({ error: `detailer LoRA: ${dCheck.error}` }, { status: 400 });
-    }
-  }
   if (fields.wan_hf_url) {
     const wCheck = await checkHfLora(fields.wan_hf_url);
     if (!wCheck.ok) {
@@ -189,7 +172,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "templates migration not applied — run supabase/phase-r-templates.sql, phase-r2-template-mp.sql, phase-t2-template-detailer.sql and phase-x-template-wan-lora.sql",
+            "templates migration not applied — run supabase/phase-r-templates.sql, phase-r2-template-mp.sql and phase-x-template-wan-lora.sql",
         },
         { status: 409 },
       );
@@ -222,17 +205,6 @@ export async function PATCH(req: NextRequest) {
   if (existing.hf_url !== fields.hf_url) {
     const check = await checkHfLora(fields.hf_url);
     if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
-  }
-  const existingDtUrl = (existing.detailer as StoredDetailer | null)?.loraUrl;
-  if (
-    fields.detailer?.loraUrl &&
-    fields.detailer.loraUrl !== fields.hf_url &&
-    fields.detailer.loraUrl !== existingDtUrl
-  ) {
-    const dCheck = await checkHfLora(fields.detailer.loraUrl);
-    if (!dCheck.ok) {
-      return NextResponse.json({ error: `detailer LoRA: ${dCheck.error}` }, { status: 400 });
-    }
   }
   if (fields.wan_hf_url && fields.wan_hf_url !== existing.wan_hf_url) {
     const wCheck = await checkHfLora(fields.wan_hf_url);

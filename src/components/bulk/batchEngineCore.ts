@@ -35,7 +35,6 @@ export type BatchParams = {
   mp?: number;
   denoise?: number;
   repeats?: number;
-  detailer?: unknown;
   // Phase Z6 — video (pairs) batches. kind absent = image batch.
   kind?: string;
   wanLoraUrl?: string;

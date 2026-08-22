@@ -24,7 +24,7 @@ export async function checkHfLora(url: string): Promise<HfLoraCheck> {
   // This probe is a fail-fast OPTIMIZATION, not a security boundary — the
   // regex above and the worker's own public-HF rule are the guards. So an
   // unreachable Hugging Face must never read as "your LoRA is invalid":
-  // during HF's 2026-08-08 CDN degradation this probe 400'd every faceswap
+  // during HF's 2026-08-08 CDN degradation this probe 400'd every
   // submit from Vercel's IPs while home connections worked, and it gates bulk
   // starts, character saves and WAN video too. Definitive answers (private/
   // gated/missing/oversized) reject; transient or ambiguous ones (network

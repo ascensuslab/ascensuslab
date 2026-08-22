@@ -1,5 +1,13 @@
 # Phase T — i2i Face Detailer (generation + face pass in one job)
 
+> **REMOVED 2026-08-22 (Daniel).** The face detailer is gone from the app: no
+> Detailer tab, no `detailer` field on any request, no injection in
+> `src/lib/workflow.ts`, and templates no longer read or write the
+> `templates.detailer` column (the column and its old values are still in the
+> DB, simply unused). `workflows/krea2_raw_i2i_detailer.json` is kept as a
+> pipeline asset but nothing loads it. This document stays as the historical
+> record of how it worked.
+
 Source spec: Daniel's `~/Documents/generation+face_detailer.json` — the proven
 i2i krea generation chained with a face-detailer stage in ONE ComfyUI graph.
 Stage 1 = normal i2i (UNET 70 → turbo LoRA 80 → LoRA chain → KSampler 2).
