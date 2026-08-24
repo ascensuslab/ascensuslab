@@ -290,6 +290,7 @@ export default function BatchDrawer() {
       scheduler: p.scheduler,
       turboLoraStrength: p.turboLoraStrength,
       sources,
+      frameOrigins: p.frameOrigins,
     });
     toast({
       kind: "ok",

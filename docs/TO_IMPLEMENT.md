@@ -39,6 +39,19 @@ the old image, completes on the new one with NO audio stream in the output;
 one audio-carrying job to confirm AAC still passes through. Full recipe in
 the 2026-08-20 plan (joyful-nibbling-kahan.md).
 
+**App-side alternative (discovered 2026-08-23):** the "nothing app-side can
+help" assumption above is WRONG — `/api/board/trim` already runs a real
+`ffmpeg-static` binary in production (Vercel Fluid Compute; see
+`next.config.ts` `outputFileTracingIncludes`), reading straight from an R2
+URL and writing a new object back. So a pre-submit "add silent audio"
+normalize (`anullsrc` + `-c:v copy`, sub-second, +~5 KB) is buildable with
+NO build box: detect a missing audio stream at the video submit paths and
+remux before SKY sees the clip. Daniel parked it for now (manual local
+fixing instead); it becomes redundant once the worker fix ships. Related
+latent flaw: the board trim's `-c:a aac` cannot conjure audio from a silent
+source, so a trimmed silent clip stays silent — and trimming an
+audio-fixed clip DROPS the track (re-encodes from the source).
+
 ## 1. WAN character LoRAs in sky videos — ✅ SHIPPED (Phase X)
 App + worker + rollout all live (`/api/video` wanLoraUrl/wanLoraStrength,
 builder.py node-600 injection, image pushed via patch_images_20260806.sh).

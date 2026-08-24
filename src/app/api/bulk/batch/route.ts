@@ -211,7 +211,11 @@ export async function POST(req: NextRequest) {
     // rather than failing a batch the user is about to pay for.
     const frameOrigins: Record<string, string> = {};
     if (body.frameOrigins && typeof body.frameOrigins === "object" && !Array.isArray(body.frameOrigins)) {
-      for (const [k, v] of Object.entries(body.frameOrigins).slice(0, MAX_ITEMS)) {
+      for (const [rawK, rawV] of Object.entries(body.frameOrigins).slice(0, MAX_ITEMS)) {
+        // trimmed like the items themselves — the board consumer joins keys
+        // against the stored source_url by exact string equality
+        const k = rawK.trim();
+        const v = typeof rawV === "string" ? rawV.trim() : rawV;
         if (
           typeof v === "string" &&
           /^https:\/\//.test(k) &&

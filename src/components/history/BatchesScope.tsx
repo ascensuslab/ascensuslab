@@ -103,6 +103,52 @@ export function BatchList({
   const router = useRouter();
 
   async function reuse(b: BatchAgg) {
+    // Video (pairs) batches re-stage as pairs with their per-pair settings —
+    // mirrors BatchDrawer's reuse; without this branch the driving-video urls
+    // would be staged as image sources.
+    if (b.params?.kind === "video") {
+      const { data: vItems } = await createClient()
+        .from("bulk_items")
+        .select("source_url, pair_url, width, height, fps, max_seconds")
+        .eq("batch_id", b.id)
+        .order("idx");
+      const pairs = ((vItems ?? []) as {
+        source_url: string;
+        pair_url: string | null;
+        width: number | null;
+        height: number | null;
+        fps: number | null;
+        max_seconds: number | null;
+      }[])
+        .filter((it) => it.pair_url)
+        .map((it) => ({
+          videoUrl: it.source_url,
+          imageUrl: it.pair_url as string,
+          width: it.width ?? 704,
+          height: it.height ?? 1280,
+          fps: it.fps ?? 30,
+          ...(it.max_seconds != null ? { maxSeconds: it.max_seconds } : {}),
+        }));
+      sendBulkSeed({
+        sources: [],
+        pairs,
+        ...(b.params.wanLoraUrl
+          ? {
+              videoParams: {
+                wanLoraUrl: b.params.wanLoraUrl,
+                wanLoraStrength: b.params.wanLoraStrength,
+              },
+            }
+          : {}),
+      });
+      toast({
+        kind: "ok",
+        title: "Batch inputs loaded",
+        detail: `${pairs.length} video pair${pairs.length === 1 ? "" : "s"} + settings restored`,
+      });
+      router.push("/bulk");
+      return;
+    }
     const { data: items } = await createClient()
       .from("bulk_items")
       .select("source_url, width, height")
@@ -131,6 +177,7 @@ export function BatchList({
       scheduler: p.scheduler,
       turboLoraStrength: p.turboLoraStrength,
       sources,
+      frameOrigins: p.frameOrigins,
     });
     toast({ kind: "ok", title: "Batch inputs loaded", detail: "opening Bulk staging" });
     router.push("/bulk");

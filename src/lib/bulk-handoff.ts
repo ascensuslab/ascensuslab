@@ -25,6 +25,13 @@ export type BulkSeed = {
   scheduler?: string;
   turboLoraStrength?: number;
   sources: { url: string; width?: number; height?: number }[];
+  /** Frames provenance carried through a REUSE (captured-frame url → the
+   *  original video's url). A reuse re-stages a frames batch as plain image
+   *  sources — the videos aren't part of the batch record — so without this
+   *  passthrough the rerun loses the mapping and Send-to-Board falls back to
+   *  showing frame stills as inputs. Keyed by source url, so it survives the
+   *  frames→images mode change unchanged. */
+  frameOrigins?: Record<string, string>;
   /** R2-hosted videos → bulk's video-frames mode (no producer since the
    *  Library was removed 2026-08-18; MotionBoard becomes the producer in
    *  Phase Z7) */

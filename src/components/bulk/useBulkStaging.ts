@@ -153,6 +153,13 @@ export function useBulkStagingStore() {
   const videosRef = useRef(videos);
   const [pairs, setPairs] = useState<StagedPair[]>([]);
   const pairsRef = useRef(pairs);
+  // Frames provenance inherited from a REUSED batch. A reuse re-stages a frames
+  // batch as plain image sources (the videos were never part of the batch
+  // record), so the live map below can't be rebuilt — without this the rerun
+  // silently loses its video inputs on the board. Keyed by source url, so it
+  // stays valid across the frames→images mode change. Ref, not state: nothing
+  // renders it and the submit closure must see the current value.
+  const seededOriginsRef = useRef<Record<string, string> | null>(null);
   // Videos-mode batch-global settings: WAN LoRA (bulk-only, per Daniel) +
   // cap-seconds + the defaults NEW pairs are created with.
   const [vp, setVpState] = useState({
@@ -205,6 +212,8 @@ export function useBulkStagingStore() {
   // resets to a clean staging state with url-backed sources + frozen params.
   function applySeed(seed: BulkSeed, tplList?: Template[]) {
     const list = tplList ?? templates;
+    seededOriginsRef.current =
+      seed.frameOrigins && Object.keys(seed.frameOrigins).length > 0 ? seed.frameOrigins : null;
     setActiveBatchId(null);
     setPreviewByUrl({});
     setError(null);
@@ -668,6 +677,7 @@ export function useBulkStagingStore() {
   }
 
   function clearAll() {
+    seededOriginsRef.current = null;
     setStaged((prev) => {
       for (const s of prev) if (s.kind === "file") URL.revokeObjectURL(s.preview);
       return [];
@@ -903,6 +913,18 @@ export function useBulkStagingStore() {
         ...preUploaded,
         ...(uploaded.filter(Boolean) as { sourceUrl: string; width?: number; height?: number }[]),
       ];
+      // Reuse fallback: a rerun re-stages frames as image sources, so the live
+      // map above is empty. Inherit the original batch's mapping, narrowed to
+      // the sources actually being submitted — dropping a source must not carry
+      // its stale origin, and an unrelated re-stage contributes nothing.
+      if (!frameOrigins && seededOriginsRef.current) {
+        const inherited: Record<string, string> = {};
+        for (const it of items) {
+          const v = seededOriginsRef.current[it.sourceUrl];
+          if (typeof v === "string") inherited[it.sourceUrl] = v;
+        }
+        if (Object.keys(inherited).length > 0) frameOrigins = inherited;
+      }
       const res = await fetch("/api/bulk/batch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

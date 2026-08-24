@@ -72,6 +72,7 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
       scheduler: p.scheduler,
       turboLoraStrength: p.turboLoraStrength,
       sources,
+      frameOrigins: p.frameOrigins,
     });
     router.push("/bulk");
   }

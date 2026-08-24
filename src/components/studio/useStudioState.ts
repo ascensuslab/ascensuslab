@@ -233,7 +233,11 @@ export function useStudioState() {
 
   const ratio = RATIOS[gen.ratioIdx];
   const isSquare = ratio.w === ratio.h;
-  const usingSourceRatio = mode === "i2i" && gen.preserveRatio && !!img;
+  // The w > 0 guard matters: applyUrlSource stores {w:0,h:0} when the image
+  // fails to load (dead R2 object, hotlink block) — 0/0 through computeDims is
+  // NaN dims. Fall back to the ratio picker instead.
+  const usingSourceRatio =
+    mode === "i2i" && gen.preserveRatio && !!img && img.w > 0 && img.h > 0;
   const dims = usingSourceRatio
     ? computeDims(gen.mp, { w: img!.w, h: img!.h }, true)
     : computeDims(gen.mp, ratio, isSquare ? true : gen.portrait);
@@ -362,20 +366,24 @@ export function useStudioState() {
 
   // What a template captures — Daniel's exact list (see StudioWorkspace).
   // steps/denoise are the template's I2I recipe, so they mirror loadTemplate's
-  // mode-awareness: in t2i the studio holds 12/1 (the t2i rule), which would
-  // overwrite a 10/0.67 recipe that loadTemplate deliberately refused to load.
-  // Overwriting from t2i therefore keeps the stored pair.
+  // mode-awareness: in t2i the studio holds 12/1 (the t2i rule), which must
+  // never become a template's recipe — denoise 1 makes i2i ignore its source.
+  // Saving from t2i therefore keeps the stored pair on overwrite, and falls
+  // back to the standard recipe (10 / 0.67, Daniel 2026-08-23) on a NEW save.
   function currentTemplateFields(existing?: Template): TemplateFields {
-    const keepRecipe = gen.imgMode === "t2i" && existing != null;
+    const keepRecipe = gen.imgMode === "t2i";
     return {
       hfUrl: customLora.trim(),
       strength: customLoraStrength,
       trigger: describePrefix.trim().replace(/,\s*$/, ""),
       features: describeFeatures.trim(),
-      steps: keepRecipe && existing.steps != null ? existing.steps : gen.steps,
+      steps: keepRecipe ? (existing?.steps ?? 10) : gen.steps,
       cfg: gen.cfg,
-      denoise:
-        keepRecipe && existing.denoise != null ? Number(existing.denoise) : gen.denoise,
+      denoise: keepRecipe
+        ? existing?.denoise != null
+          ? Number(existing.denoise)
+          : 0.67
+        : gen.denoise,
       sampler: gen.sampler,
       scheduler: gen.scheduler,
       turboLoraStrength: gen.turboLoraStrength,
@@ -890,11 +898,22 @@ export function useStudioState() {
       setImg(null);
     }
     setGen(g);
+    // Faceswap rows stored their stack under extraLoras, not loras. Baked
+    // names restore 1:1 into the LoRA chain; HF-URL extras have no slot (the
+    // single customLora is taken by the character below), so they get counted
+    // into the caveat instead of vanishing silently.
+    const rowLoras = ((p.loras ?? p.extraLoras ?? []) as { name: string; strength: number }[])
+      .filter((l) => l && typeof l.name === "string");
+    const restorable = wasFaceswap ? rowLoras.filter((l) => LORAS.includes(l.name)) : rowLoras;
+    if (restorable.length < rowLoras.length) {
+      const n = rowLoras.length - restorable.length;
+      notices.push(`${n} extra LoRA${n === 1 ? "" : "s"} couldn't be restored (URL-based)`);
+    }
     setLoras(
-      ((p.loras ?? []) as { name: string; strength: number }[]).map((l) => ({
+      restorable.slice(0, MAX_LORAS).map((l) => ({
         id: crypto.randomUUID(),
         name: l.name,
-        strength: l.strength,
+        strength: Number.isFinite(l.strength) ? l.strength : 1,
       })),
     );
     // Faceswap rows carried the character LoRA in its own field, not the

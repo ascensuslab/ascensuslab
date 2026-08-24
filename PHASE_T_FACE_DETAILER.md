@@ -4,9 +4,9 @@
 > Detailer tab, no `detailer` field on any request, no injection in
 > `src/lib/workflow.ts`, and templates no longer read or write the
 > `templates.detailer` column (the column and its old values are still in the
-> DB, simply unused). `workflows/krea2_raw_i2i_detailer.json` is kept as a
-> pipeline asset but nothing loads it. This document stays as the historical
-> record of how it worked.
+> DB, simply unused). `workflows/krea2_raw_i2i_detailer.json` was deleted in
+> the 2026-08-23 review pass (nothing loaded it; recoverable from git history
+> at `93a83d1`). This document stays as the historical record of how it worked.
 
 Source spec: Daniel's `~/Documents/generation+face_detailer.json` — the proven
 i2i krea generation chained with a face-detailer stage in ONE ComfyUI graph.
