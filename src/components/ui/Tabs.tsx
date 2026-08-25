@@ -2,7 +2,9 @@
 
 // Inspector tab bar — sheet.css .rs-tabs (underline-style, 2px ink border).
 
-export type TabDef<T extends string> = { id: T; label: string };
+import type { ReactNode } from "react";
+
+export type TabDef<T extends string> = { id: T; label: string; icon?: ReactNode };
 
 export default function Tabs<T extends string>({
   tabs,
@@ -23,6 +25,7 @@ export default function Tabs<T extends string>({
           className={t.id === active ? "it on" : "it"}
           onClick={() => onSelect(t.id)}
         >
+          {t.icon}
           {t.label}
         </a>
       ))}

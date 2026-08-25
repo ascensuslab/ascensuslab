@@ -181,7 +181,7 @@
 .rs-railpop .who{color:var(--rs-text-dim);font-size:var(--rs-t-small);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rs-railpop .cr{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:var(--rs-t-small)}
 .rs-railpop .cr b{color:var(--rs-text);font-weight:600}
-.rs-railpop button{background:none;border:1px solid var(--rs-line);border-radius:var(--rs-radius);color:var(--rs-text-dim);font-size:var(--rs-t-small);padding:5px 8px;cursor:pointer;text-align:left}
+.rs-railpop button{display:inline-flex;align-items:center;gap:6px;background:none;border:1px solid var(--rs-line);border-radius:var(--rs-radius);color:var(--rs-text-dim);font-size:var(--rs-t-small);padding:5px 8px;cursor:pointer;text-align:left}
 .rs-railpop button:hover{color:var(--rs-text);border-color:var(--rs-text-faint)}
 
 /* ═══ component primitives — ported verbatim from the designer's components/sheet.css
@@ -234,7 +234,7 @@
    segments, more prominent than the .rs-tabs underline strip that holds the
    Image process's Compose/Engine steps. */
 .rs-proc{display:flex;margin:10px 12px 0;border:1px solid var(--rs-line);border-radius:var(--rs-radius);overflow:hidden;flex:none}
-.rs-proc button{flex:1;background:none;border:none;border-right:1px solid var(--rs-line);font-family:inherit;font-size:var(--rs-t-small);font-weight:500;color:var(--rs-text-dim);padding:7px 0;cursor:pointer}
+.rs-proc button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:none;border:none;border-right:1px solid var(--rs-line);font-family:inherit;font-size:var(--rs-t-small);font-weight:500;color:var(--rs-text-dim);padding:7px 0;cursor:pointer}
 .rs-proc button:last-child{border-right:none}
 .rs-proc button:hover{color:var(--rs-text)}
 .rs-proc button.on{background:var(--rs-solid);color:var(--rs-on-solid)}
@@ -1266,7 +1266,7 @@ tr:hover .rs-acts .rs-chip,tr:focus-within .rs-acts .rs-chip{opacity:1}
 .rs-seg .it:hover{background:var(--rs-surface-sunk)}
 .rs-seg .it[aria-pressed="true"],.rs-seg .it.on{background:var(--rs-solid);color:var(--rs-on-solid)}
 .rs-tabs{display:flex;gap:2px;border-bottom:1px solid var(--rs-line);padding:0 12px}
-.rs-tabs .it{appearance:none;background:none;border:0;border-bottom:2px solid transparent;
+.rs-tabs .it{appearance:none;display:inline-flex;align-items:center;gap:5px;background:none;border:0;border-bottom:2px solid transparent;
   margin-bottom:-1px;padding:14px 8px 11px;font:400 var(--rs-t-small)/1 var(--rs-font);
   color:var(--rs-text-dim);cursor:pointer}
 .rs-tabs .it.on{color:var(--rs-text);font-weight:500;border-color:var(--rs-select)}

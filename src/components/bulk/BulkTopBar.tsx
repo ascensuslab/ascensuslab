@@ -4,6 +4,7 @@
 // the studio) + credits. Frozen once a batch is live — params froze with it.
 
 import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { useBulk } from "@/components/bulk/useBulkStaging";
 import SpendChip from "@/components/costs/SpendChip";
 import { Popover, PopoverHeader, PopoverItem } from "@/components/ui/Popover";
@@ -30,7 +31,7 @@ export default function BulkTopBar() {
         >
           {t ? `Template · ${t.name}` : "Template · none"}
           {t?.trigger && <span className="trg rs-mono">{t.trigger}</span>}
-          <span style={{ color: "var(--rs-text-faint)" }}>▾</span>
+          <ChevronDown size={12} strokeWidth={2} style={{ color: "var(--rs-text-faint)" }} aria-hidden />
         </button>
         <Popover open={open} onClose={() => setOpen(false)} style={{ width: 320 }}>
           <PopoverHeader>

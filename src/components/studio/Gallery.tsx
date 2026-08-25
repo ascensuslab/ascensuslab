@@ -7,6 +7,7 @@
 // shift-range, ⌘A, THE bar. The header Select cluster is gone.
 
 import { useEffect, useState } from "react";
+import { Download } from "lucide-react";
 import { useStudio } from "@/components/studio/useStudioState";
 import Tile from "@/components/ui/Tile";
 import { Empty } from "@/components/ui/feedback";
@@ -188,7 +189,13 @@ export default function Gallery() {
       {pickMode && (
         <div style={{ gridColumn: "1 / -1", position: "sticky", bottom: 0, zIndex: 4 }}>
           <Selbar count={picked.size} breakdown="results" onDone={none}>
-            <Button variant="ghost" size="sm" disabled={!!s.zipLabel} onClick={downloadSelected}>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<Download size={13} strokeWidth={2} />}
+              disabled={!!s.zipLabel}
+              onClick={downloadSelected}
+            >
               {s.zipLabel ?? "Download (zip)"}
             </Button>
           </Selbar>

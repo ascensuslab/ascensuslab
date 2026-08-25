@@ -13,6 +13,9 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   block?: boolean;
   /** mono keyboard hint rendered at 60% opacity, e.g. "⌘⏎" */
   hint?: string;
+  /** leading Lucide icon, e.g. <Sparkles size={13} strokeWidth={2}/> —
+   *  .rs-btn's gap spaces it; currentColor follows variant + disabled */
+  icon?: ReactNode;
 };
 
 export default function Button({
@@ -20,6 +23,7 @@ export default function Button({
   size = "md",
   block,
   hint,
+  icon,
   className,
   children,
   type,
@@ -36,6 +40,7 @@ export default function Button({
     .join(" ");
   return (
     <button type={type ?? "button"} className={cls} {...rest}>
+      {icon}
       {children}
       {hint && <span className="hint">{hint}</span>}
     </button>

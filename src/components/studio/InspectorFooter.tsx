@@ -5,6 +5,7 @@
 // primary button — ink, never coloured. ⌘⏎ / Ctrl+⏎ submits.
 
 import { useEffect } from "react";
+import { Sparkles } from "lucide-react";
 import { useStudio } from "@/components/studio/useStudioState";
 import BillingCostBox from "@/components/costs/BillingCostBox";
 import Button, { BlockWhy } from "@/components/ui/Button";
@@ -66,7 +67,13 @@ export default function InspectorFooter() {
           </button>
         </div>
       )}
-      <Button block hint="⌘⏎" disabled={!s.canQueue} onClick={() => s.queue()}>
+      <Button
+        block
+        hint="⌘⏎"
+        icon={<Sparkles size={13} strokeWidth={2} />}
+        disabled={!s.canQueue}
+        onClick={() => s.queue()}
+      >
         {label}
       </Button>
       {blocker && <BlockWhy>{blocker}</BlockWhy>}

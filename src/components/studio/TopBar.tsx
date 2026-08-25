@@ -5,6 +5,7 @@
 // credits + buy link.
 
 import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { useStudio } from "@/components/studio/useStudioState";
 import SpendChip from "@/components/costs/SpendChip";
 import { Popover, PopoverFooter, PopoverHeader, PopoverItem } from "@/components/ui/Popover";
@@ -25,7 +26,7 @@ export default function TopBar() {
         <button type="button" className="rs-chip-template" onClick={() => setOpen((o) => !o)}>
           {active ? `Template · ${active.name}` : "Template · none"}
           {active?.trigger && <span className="trg rs-mono">{active.trigger}</span>}
-          <span style={{ color: "var(--rs-text-faint)" }}>▾</span>
+          <ChevronDown size={12} strokeWidth={2} style={{ color: "var(--rs-text-faint)" }} aria-hidden />
         </button>
         <Popover open={open} onClose={() => setOpen(false)} style={{ width: 320 }}>
           <PopoverHeader>

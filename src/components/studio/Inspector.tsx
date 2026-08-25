@@ -5,7 +5,8 @@
 // .rs-proc switcher picks the process; opening Video ENTERS that mode — the
 // footer CTA and submit target follow.
 
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
+import { Clapperboard, Image as ImageIcon, PenLine, Settings2 } from "lucide-react";
 import { useStudio } from "@/components/studio/useStudioState";
 import Tabs from "@/components/ui/Tabs";
 import ComposeTab from "@/components/studio/tabs/ComposeTab";
@@ -17,13 +18,13 @@ type ImageTab = "compose" | "engine";
 type Process = "image" | "video";
 
 const IMAGE_TABS = [
-  { id: "compose", label: "Compose" },
-  { id: "engine", label: "Engine" },
-] as const satisfies readonly { id: ImageTab; label: string }[];
+  { id: "compose", label: "Compose", icon: <PenLine size={13} strokeWidth={2} /> },
+  { id: "engine", label: "Engine", icon: <Settings2 size={13} strokeWidth={2} /> },
+] as const satisfies readonly { id: ImageTab; label: string; icon?: ReactNode }[];
 
-const PROCESSES: { id: Process; label: string }[] = [
-  { id: "image", label: "Image" },
-  { id: "video", label: "Video" },
+const PROCESSES: { id: Process; label: string; icon: ReactNode }[] = [
+  { id: "image", label: "Image", icon: <ImageIcon size={14} strokeWidth={2} /> },
+  { id: "video", label: "Video", icon: <Clapperboard size={14} strokeWidth={2} /> },
 ];
 
 export default function Inspector() {
@@ -52,6 +53,7 @@ export default function Inspector() {
             className={process === p.id ? "on" : ""}
             onClick={() => selectProcess(p.id)}
           >
+            {p.icon}
             {p.label}
           </button>
         ))}

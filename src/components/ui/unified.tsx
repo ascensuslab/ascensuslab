@@ -4,6 +4,7 @@
 // Each maps 1:1 onto a unify.css block; nothing here invents styling.
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { ChevronDown, X as XIcon } from "lucide-react";
 
 /** §1 · micro-label — every section/group/day/rail header; sm = inside components */
 export function Cap({ sm, className, children }: { sm?: boolean; className?: string; children: ReactNode }) {
@@ -21,7 +22,7 @@ export function X({ glass, label = "Remove", className, ...rest }: ButtonHTMLAtt
       className={["rs-x", glass && "glass", className].filter(Boolean).join(" ")}
       {...rest}
     >
-      ×
+      <XIcon size={13} strokeWidth={2} />
     </button>
   );
 }
@@ -70,7 +71,7 @@ export function ChipTrigger({ children, mono, className, ...rest }: ButtonHTMLAt
     <button type="button" className={["rs-chip-trigger", className].filter(Boolean).join(" ")} {...rest}>
       {children}
       {mono != null && <span className="mono">{mono}</span>}
-      <span className="mono">▾</span>
+      <ChevronDown size={12} strokeWidth={2} aria-hidden />
     </button>
   );
 }

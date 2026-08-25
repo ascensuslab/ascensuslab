@@ -12,15 +12,19 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type { ComponentType } from "react";
 import {
   Activity,
-  Aperture,
+  Coins,
   GalleryHorizontalEnd,
   History,
   LayoutDashboard,
   LayoutGrid,
+  LogOut,
   MessageSquareText,
-  type LucideIcon,
+  Moon,
+  Sun,
+  SunMoon,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
@@ -40,10 +44,35 @@ export type RailDest =
   | "history"
   | "costs";
 
+// The Realstagram mark — the four square corners, same glyph as the favicon
+// (src/app/icon.svg) and the rail wordmark's brackets. Drawn on Lucide's 24
+// grid with currentColor so it drops into the rail item states like any icon.
+type RailIconProps = { size?: number; strokeWidth?: number; "aria-label"?: string };
+function RealstagramMark({ size = 17, strokeWidth = 1.75, ...rest }: RailIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="butt"
+      role="img"
+      {...rest}
+    >
+      <path d="M2 8.5V2h6.5" />
+      <path d="M15.5 2H22v6.5" />
+      <path d="M22 15.5V22h-6.5" />
+      <path d="M8.5 22H2v-6.5" />
+    </svg>
+  );
+}
+
 // Lucide line icons (17px, 1.75 stroke) — currentColor inherits the item's
 // faint/dim/on-solid states, so hover + active + theming need no extra CSS.
-const ITEMS: { dest: RailDest; icon: LucideIcon; title: string; href: string | null }[] = [
-  { dest: "studio", icon: Aperture, title: "Studio", href: "/" },
+const ITEMS: { dest: RailDest; icon: ComponentType<RailIconProps>; title: string; href: string | null }[] = [
+  { dest: "studio", icon: RealstagramMark, title: "Studio", href: "/" },
   { dest: "carousel", icon: GalleryHorizontalEnd, title: "Carousels — one photo becomes a four-slide set", href: "/carousels" },
   { dest: "board", icon: LayoutDashboard, title: "Board — pair driving videos with character refs", href: "/board" },
   { dest: "bulk", icon: LayoutGrid, title: "Bulk", href: "/bulk" },
@@ -63,7 +92,7 @@ function PopSpendLine() {
   );
 }
 
-const TOGGLE_LABEL = { system: "AU", light: "LT", dark: "DK" } as const;
+const TOGGLE_ICON = { system: SunMoon, light: Sun, dark: Moon } as const;
 const TOGGLE_TITLE = {
   system: "Theme: follows system — click to override",
   light: "Theme: light — click for dark",
@@ -107,7 +136,7 @@ export default function RailShell({ active }: { active: RailDest }) {
 
   return (
     <nav className="rs-rail">
-      <div className="rs-mark">
+      <div className="rs-mark" title="Realstagram">
         <i />
         <i />
         <i />
@@ -141,7 +170,10 @@ export default function RailShell({ active }: { active: RailDest }) {
         title={TOGGLE_TITLE[theme.pref]}
         onClick={theme.cycle}
       >
-        {TOGGLE_LABEL[theme.pref]}
+        {(() => {
+          const ThemeIcon = TOGGLE_ICON[theme.pref];
+          return <ThemeIcon size={17} strokeWidth={1.75} aria-label={TOGGLE_TITLE[theme.pref]} />;
+        })()}
       </button>
       <button
         type="button"
@@ -165,9 +197,11 @@ export default function RailShell({ active }: { active: RailDest }) {
               router.push(BILLING_MODE === "usd" ? "/credits" : "/credits")
             }
           >
+            <Coins size={13} strokeWidth={2} />
             {BILLING_MODE === "usd" ? "Costs" : "Buy credits"}
           </button>
           <button type="button" onClick={signOut}>
+            <LogOut size={13} strokeWidth={2} />
             Sign out
           </button>
         </div>
