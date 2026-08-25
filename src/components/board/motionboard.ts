@@ -253,7 +253,15 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
   }
 
   // ── save ─────────────────────────────────────────────────────────────────
+  // SERIALIZED writer: exactly one save on the wire at a time. Without this,
+  // a second flush (next debounce, or the visibility flush while cmd-tabbing
+  // away) raced the in-flight save with a stale rev and 409'd — the tab
+  // "conflicted" with ITSELF and reloaded, losing the last gesture. Now a
+  // flush during an in-flight save just marks saveAgain; the follow-up pass
+  // sends the LATEST state with the rev the response just returned.
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  let saving = false;
+  let saveAgain = false;
   function scheduleSave() {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(flushSave, 800);
@@ -262,22 +270,46 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
     if (!boardId) return;
+    if (saving) {
+      saveAgain = true;
+      return;
+    }
+    saving = true;
     const id = boardId;
     try {
       boardRev = await deps.saveBoard(id, state, boardRev);
     } catch (e) {
       if (e instanceof BoardConflictError && alive && boardId === id) {
-        // Another writer won (batch import / second tab) — their doc is the
-        // truth. Reload it instead of clobbering; this tab's last un-saved
-        // gesture is lost, which the toast says out loud.
+        // A REAL other writer won (batch import / second tab) — their doc is
+        // the truth. Reload it instead of clobbering; this tab's last
+        // un-saved gesture is lost, which the toast says out loud.
+        saveAgain = false;
         await loadInto(id);
         toast("Board changed elsewhere — reloaded with the latest version");
       }
       // other errors: the next debounce retries; the beacon is the backstop
+    } finally {
+      saving = false;
+      // deliberately NOT gated on `alive`: a save chained during unmount
+      // still flushes the final gesture (it's just a fetch).
+      if (saveAgain && boardId === id) {
+        saveAgain = false;
+        void flushSave();
+      }
     }
   }
   on(window, "pagehide", () => {
-    if (boardId) deps.saveBeacon(boardId, state, boardRev);
+    // Beacon only when something is actually unsaved — an unconditional
+    // beacon bumped the rev on every navigation and left a bfcache-restored
+    // page holding a stale rev (= guaranteed fake conflict on return).
+    if (boardId && (saveTimer !== null || saving || saveAgain)) {
+      deps.saveBeacon(boardId, state, boardRev);
+    }
+  });
+  on(window, "pageshow", (e) => {
+    // Back/forward-cache restore: this JS state (incl. boardRev) is a frozen
+    // snapshot — resync silently instead of conflicting on the next edit.
+    if ((e as PageTransitionEvent).persisted && boardId) void loadInto(boardId);
   });
   // Flush when the tab goes to the background — keeps an idle tab's doc
   // saved (small beacon payloads) and shrinks the conflict window.
@@ -2215,11 +2247,10 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
   return {
     destroy() {
       alive = false;
-      if (saveTimer) {
-        clearTimeout(saveTimer);
-        saveTimer = null;
-        if (boardId) deps.saveBoard(boardId, state, boardRev).catch(() => {});
-      }
+      // Route the final unsaved gesture through the serialized writer — the
+      // old direct saveBoard here could race an in-flight save with a stale
+      // rev and silently lose the write.
+      if (saveTimer || saveAgain) void flushSave();
       if (toastTimer) clearTimeout(toastTimer);
       if (overlayRaf) cancelAnimationFrame(overlayRaf);
       trim = null; // stops trimRaf on its next frame
