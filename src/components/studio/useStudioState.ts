@@ -31,8 +31,9 @@ import { confirm as confirmDialog } from "@/components/ui/Dialog";
 import { captureFrame } from "@/components/VideoScrubber";
 import { useJobsFeed } from "@/components/studio/useJobsFeed";
 import { uploadFile } from "@/lib/uploadClient";
+import type { FaceswapCharacter, FswExtraLora } from "@/lib/faceswap";
 
-export type StudioTab = "compose" | "engine" | "video";
+export type StudioTab = "compose" | "engine" | "faceswap" | "video";
 export type GalleryFilterState = "all" | "images" | "video" | "failed";
 
 export type SourceImage = {
@@ -174,6 +175,16 @@ export function useStudioState() {
 
   // ── ui state ──
   const [tab, setTab] = useState<StudioTab>("compose");
+
+  // ── faceswap (beta) — target image is the SHARED source slot (s.img) ──
+  const [fswChar, setFswChar] = useState<FaceswapCharacter>({
+    lora: "",
+    strength: 1,
+    trigger: "",
+    charId: null,
+  });
+  const [fswOverrides, setFswOverrides] = useState<Record<string, unknown>>({});
+  const [fswExtras, setFswExtras] = useState<FswExtraLora[]>([]);
   const [filter, setFilter] = useState<GalleryFilterState>("all");
   // Video/Images tab → backfill the pool with that kind (once per kind)
   useEffect(() => {
@@ -229,7 +240,8 @@ export function useStudioState() {
   }
 
   // ── derived ──
-  const mode: "t2i" | "i2i" | "video" = tab === "video" ? "video" : gen.imgMode;
+  const mode: "t2i" | "i2i" | "faceswap" | "video" =
+    tab === "faceswap" ? "faceswap" : tab === "video" ? "video" : gen.imgMode;
 
   const ratio = RATIOS[gen.ratioIdx];
   const isSquare = ratio.w === ratio.h;
@@ -252,7 +264,9 @@ export function useStudioState() {
     mode === "video"
       ? !videoOutOfCredits && !!video.drive?.url && !!video.ref?.url && !video.uploading
       : !outOfCredits &&
-        (mode === "t2i" || (mode === "i2i" && !!img?.value && !uploading));
+        (mode === "t2i" ||
+          (mode === "i2i" && !!img?.value && !uploading) ||
+          (mode === "faceswap" && !!img?.value && !uploading));
 
   // ── source image ──
   async function onPickImage(file: File) {
@@ -679,42 +693,59 @@ export function useStudioState() {
       });
   }
 
-  // One image submit — the body construction is the verbatim port.
+  // One image/faceswap submit — the body construction is the verbatim port.
   function queueOne(effPrompt: string) {
     const loraList = loras.map((l) => ({ name: l.name, strength: l.strength }));
-    const params = {
-      mode: mode === "t2i" ? "t2i" : "i2i",
-      imageUrl: mode === "i2i" ? img?.value : undefined,
-      prompt: effPrompt,
-      negativePrompt: gen.negativePrompt.trim() || undefined,
-      seed: gen.seed,
-      steps: gen.steps,
-      cfg: gen.cfg,
-      denoise: gen.denoise,
-      model: "raw",
-      samplerBackend: "basic",
-      sampler: gen.sampler,
-      scheduler: gen.scheduler,
-      turboLoraStrength: gen.turboLoraStrength,
-      width: dims.width,
-      height: dims.height,
-      loras: loraList,
-      customLoraUrl: customLora.trim() || undefined,
-      customLoraStrength,
-    };
+    const params =
+      mode === "faceswap"
+        ? {
+            imageUrl: img?.value,
+            characterLora: fswChar.lora.trim(),
+            characterLoraStrength: fswChar.strength,
+            triggerWord: fswChar.trigger.trim(),
+            extraLoras: fswExtras
+              .filter((l) => l.name.trim())
+              .map((l) => ({ name: l.name.trim(), strength: l.strength })),
+            overrides: fswOverrides,
+          }
+        : {
+            mode: mode === "t2i" ? "t2i" : "i2i",
+            imageUrl: mode === "i2i" ? img?.value : undefined,
+            prompt: effPrompt,
+            negativePrompt: gen.negativePrompt.trim() || undefined,
+            seed: gen.seed,
+            steps: gen.steps,
+            cfg: gen.cfg,
+            denoise: gen.denoise,
+            model: "raw",
+            samplerBackend: "basic",
+            sampler: gen.sampler,
+            scheduler: gen.scheduler,
+            turboLoraStrength: gen.turboLoraStrength,
+            width: dims.width,
+            height: dims.height,
+            loras: loraList,
+            customLoraUrl: customLora.trim() || undefined,
+            customLoraStrength,
+          };
 
     const job: Job = {
       id: crypto.randomUUID(),
       seed: gen.seed,
-      prompt: effPrompt,
-      width: dims.width,
-      height: dims.height,
+      prompt:
+        mode === "faceswap"
+          ? (typeof fswOverrides.prompt === "string" && fswOverrides.prompt) ||
+            fswChar.trigger.trim() ||
+            "[faceswap]"
+          : effPrompt,
+      width: mode === "faceswap" && img && img.w > 0 ? img.w : dims.width,
+      height: mode === "faceswap" && img && img.h > 0 ? img.h : dims.height,
       status: "submitting",
       startedAt: Date.now(),
     };
     setJobs((prev) => [job, ...prev]);
 
-    fetch("/api/generate", {
+    fetch(mode === "faceswap" ? "/api/faceswap" : "/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(params),
@@ -746,7 +777,8 @@ export function useStudioState() {
   }
 
   // The footer CTA. batchCount > 1 = the design's "Generate 4": N independent
-  // submits (each -1 seed resolves fresh server-side). Video ignores the count.
+  // submits (each -1 seed resolves fresh server-side). Faceswap/video ignore
+  // the count.
   function queue(promptOverride?: string) {
     if (!canQueue) return;
     if (mode === "video") {
@@ -754,7 +786,7 @@ export function useStudioState() {
       return;
     }
     const effPrompt = promptOverride ?? gen.prompt;
-    const n = Math.max(1, Math.min(8, batchCount));
+    const n = mode === "faceswap" ? 1 : Math.max(1, Math.min(8, batchCount));
     for (let i = 0; i < n; i++) queueOne(effPrompt);
   }
 
@@ -817,19 +849,46 @@ export function useStudioState() {
       return;
     }
 
-    const notices: string[] = [];
-    // Faceswap is gone (2026-08-22), but its ~240 rows are still in history.
-    // They carry a source image, so they restore as i2i — the notice below is
-    // what stops that from reading as a silent, wrong reproduction.
-    const wasFaceswap = row.mode === "faceswap";
-    const rowMode: "t2i" | "i2i" = row.mode === "i2i" || wasFaceswap ? "i2i" : "t2i";
-    if (wasFaceswap) {
-      notices.push(
-        `Faceswap has been removed — the target image${
-          p.characterLora ? " and character LoRA were" : " was"
-        } restored onto image-to-image, but the swap's own settings are gone. Write a prompt before re-running.`,
+    // Faceswap rows (back as a beta Image tab, 2026-08-26) restore the whole
+    // tab: target image + character + overrides + extras — params.faceswap
+    // carries the resolved seed, so the exact inputs reproduce the swap.
+    if (row.mode === "faceswap") {
+      const fnotices: string[] = [];
+      setTab("faceswap");
+      if (p.imageUrl) {
+        applyUrlSource(p.imageUrl);
+      } else {
+        setImg(null);
+        fnotices.push("this generation predates source-image storage — add a target image to re-run");
+      }
+      setFswChar({
+        lora: p.characterLora ?? "",
+        strength: p.characterLoraStrength ?? 1,
+        trigger: p.triggerWord ?? "",
+        charId: null,
+      });
+      setFswOverrides((p.faceswap ?? {}) as Record<string, unknown>);
+      setFswExtras(
+        ((p.extraLoras ?? []) as { name?: string; strength?: number }[])
+          .filter((l) => l && typeof l.name === "string")
+          .map((l) => ({
+            id: crypto.randomUUID(),
+            name: l.name as string,
+            strength: Number.isFinite(l.strength) ? (l.strength as number) : 1,
+          })),
       );
+      if (fnotices.length) toast({ title: "Reused with caveats", detail: fnotices.join("; ") });
+      else
+        toast({
+          kind: "ok",
+          title: "Faceswap inputs restored",
+          detail: `seed ${p.seed ?? "?"} will reproduce this swap`,
+        });
+      return;
     }
+
+    const notices: string[] = [];
+    const rowMode: "t2i" | "i2i" = row.mode === "i2i" ? "i2i" : "t2i";
     if (
       row.mode === "grid" ||
       row.model === "turbo" ||
@@ -842,22 +901,13 @@ export function useStudioState() {
     setTab("compose");
     const g: Partial<GenState> = {
       imgMode: rowMode,
-      // Faceswap rows stored their prompt as "[faceswap] <trigger>" — keep the
-      // trigger (a usable i2i starting point), drop the marker.
-      prompt: wasFaceswap
-        ? String(row.prompt ?? "").replace(/^\[faceswap\]\s*/, "")
-        : (row.prompt ?? ""),
+      prompt: row.prompt ?? "",
       negativePrompt: p.negativePrompt ?? "",
     };
     if (p.seed != null) g.seed = p.seed;
     if (p.steps != null) g.steps = p.steps;
     if (p.cfg != null) g.cfg = p.cfg;
-    // Faceswap rows never stored a top-level denoise (the swap ran its own
-    // graph). Landing on i2i with whatever the studio held — 1 on a fresh load
-    // — would fully re-noise the latent and ignore the image we just restored,
-    // so fall back to the i2i mode-switch value.
     if (p.denoise != null) g.denoise = p.denoise;
-    else if (wasFaceswap) g.denoise = 0.85;
     if (p.sampler && KSAMPLER_SAMPLERS.includes(p.sampler)) g.sampler = p.sampler;
     if (p.scheduler && KSAMPLER_SCHEDULERS.includes(p.scheduler)) g.scheduler = p.scheduler;
     if (p.turboLoraStrength != null) g.turboLoraStrength = p.turboLoraStrength;
@@ -885,9 +935,9 @@ export function useStudioState() {
 
     if (rowMode === "i2i") {
       if (p.imageUrl) {
-        // Only hand dims to the restored ratio when there WAS one (faceswap
-        // rows stored no width/height) — otherwise let them follow the source
-        // image rather than whatever ratio the studio happened to be on.
+        // Only hand dims to the restored ratio when there WAS one — otherwise
+        // let them follow the source image rather than whatever ratio the
+        // studio happened to be on.
         g.preserveRatio = !ratioRestored;
         applyUrlSource(p.imageUrl);
       } else {
@@ -898,30 +948,18 @@ export function useStudioState() {
       setImg(null);
     }
     setGen(g);
-    // Faceswap rows stored their stack under extraLoras, not loras. Baked
-    // names restore 1:1 into the LoRA chain; HF-URL extras have no slot (the
-    // single customLora is taken by the character below), so they get counted
-    // into the caveat instead of vanishing silently.
-    const rowLoras = ((p.loras ?? p.extraLoras ?? []) as { name: string; strength: number }[])
-      .filter((l) => l && typeof l.name === "string");
-    const restorable = wasFaceswap ? rowLoras.filter((l) => LORAS.includes(l.name)) : rowLoras;
-    if (restorable.length < rowLoras.length) {
-      const n = rowLoras.length - restorable.length;
-      notices.push(`${n} extra LoRA${n === 1 ? "" : "s"} couldn't be restored (URL-based)`);
-    }
+    const rowLoras = ((p.loras ?? []) as { name: string; strength: number }[]).filter(
+      (l) => l && typeof l.name === "string",
+    );
     setLoras(
-      restorable.slice(0, MAX_LORAS).map((l) => ({
+      rowLoras.slice(0, MAX_LORAS).map((l) => ({
         id: crypto.randomUUID(),
         name: l.name,
         strength: Number.isFinite(l.strength) ? l.strength : 1,
       })),
     );
-    // Faceswap rows carried the character LoRA in its own field, not the
-    // generation's — surface it as the custom LoRA so the character survives.
-    setCustomLora(p.customLoraUrl ?? (wasFaceswap ? (p.characterLora ?? "") : ""));
-    setCustomLoraStrength(
-      p.customLoraStrength ?? (wasFaceswap ? (p.characterLoraStrength ?? 1) : 1),
-    );
+    setCustomLora(p.customLoraUrl ?? "");
+    setCustomLoraStrength(p.customLoraStrength ?? 1);
 
     // ~217 rows ran a second face pass. Without it the same seed no longer
     // reproduces the image, so this can't be reported as an exact restore.
@@ -1009,6 +1047,12 @@ export function useStudioState() {
     runDescribe,
     describeToPrompt,
     describeAndGenerate,
+    fswChar,
+    setFswChar,
+    fswOverrides,
+    setFswOverrides,
+    fswExtras,
+    setFswExtras,
     video,
     setVideo,
     setScrubEl,

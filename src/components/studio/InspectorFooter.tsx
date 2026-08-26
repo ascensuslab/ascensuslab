@@ -15,24 +15,34 @@ import { VIDEO_PRESETS } from "@/lib/video-presets";
 export default function InspectorFooter() {
   const s = useStudio();
   const isVideo = s.mode === "video";
-  const n = isVideo ? 1 : s.batchCount;
+  const isFsw = s.mode === "faceswap";
+  const n = isVideo || isFsw ? 1 : s.batchCount;
   const unit = isVideo ? (s.video.cost ?? 0) : s.cost;
   const total = unit * n;
 
   const what = isVideo
     ? `1 × ${VIDEO_PRESETS[s.video.presetIdx].w}×${VIDEO_PRESETS[s.video.presetIdx].h} · video`
-    : `${n} × ${s.dims.width}×${s.dims.height} · raw`;
+    : isFsw
+      ? `1 × faceswap · raw`
+      : `${n} × ${s.dims.width}×${s.dims.height} · raw`;
 
   // Why the CTA is disabled, in words (the old 5-way label state machine).
   let blocker: string | null = null;
   if (isVideo && (!s.video.drive?.url || !s.video.ref?.url))
     blocker = "add a driving video + a reference first (Video)";
   else if (isVideo && s.video.uploading) blocker = "uploading…";
-  else if (!isVideo && s.mode === "i2i" && !s.img?.value)
+  else if (isFsw && !s.img?.value) blocker = "add a target image first (Faceswap · target)";
+  else if (!isVideo && !isFsw && s.mode === "i2i" && !s.img?.value)
     blocker = "add a source image first (Compose · source)";
   else if (!isVideo && s.uploading) blocker = "uploading…";
 
-  const label = isVideo ? `Generate video` : n > 1 ? `Generate ${n}` : "Generate";
+  const label = isVideo
+    ? `Generate video`
+    : isFsw
+      ? "Faceswap"
+      : n > 1
+        ? `Generate ${n}`
+        : "Generate";
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -55,7 +65,7 @@ export default function InspectorFooter() {
         totalCredits={total}
         credits={s.credits}
       />
-      {!isVideo && (
+      {!isVideo && !isFsw && (
         <div className="rs-count">
           <span className="lbl">batch</span>
           <button type="button" disabled={n <= 1} onClick={() => s.setBatchCount(Math.max(1, n - 1))}>

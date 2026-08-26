@@ -6,21 +6,24 @@
 // footer CTA and submit target follow.
 
 import { useRef, type ReactNode } from "react";
-import { Clapperboard, Image as ImageIcon, PenLine, Settings2 } from "lucide-react";
+import { Clapperboard, Image as ImageIcon, PenLine, ScanFace, Settings2 } from "lucide-react";
 import { useStudio } from "@/components/studio/useStudioState";
 import Tabs from "@/components/ui/Tabs";
 import ComposeTab from "@/components/studio/tabs/ComposeTab";
 import EngineTab from "@/components/studio/tabs/EngineTab";
+import FaceswapTab from "@/components/studio/tabs/FaceswapTab";
 import VideoTab from "@/components/studio/tabs/VideoTab";
 import InspectorFooter from "@/components/studio/InspectorFooter";
 
-type ImageTab = "compose" | "engine";
+type ImageTab = "compose" | "engine" | "faceswap";
 type Process = "image" | "video";
 
 const IMAGE_TABS = [
   { id: "compose", label: "Compose", icon: <PenLine size={13} strokeWidth={2} /> },
   { id: "engine", label: "Engine", icon: <Settings2 size={13} strokeWidth={2} /> },
-] as const satisfies readonly { id: ImageTab; label: string; icon?: ReactNode }[];
+  // Deliberately lowkey: this beta tab is faceswap's ONLY surface in the app.
+  { id: "faceswap", label: "Faceswap", icon: <ScanFace size={13} strokeWidth={2} />, badge: "beta" },
+] as const satisfies readonly { id: ImageTab; label: string; icon?: ReactNode; badge?: string }[];
 
 const PROCESSES: { id: Process; label: string; icon: ReactNode }[] = [
   { id: "image", label: "Image", icon: <ImageIcon size={14} strokeWidth={2} /> },
@@ -64,6 +67,7 @@ export default function Inspector() {
       <div className="rs-insp-body">
         {s.tab === "compose" && <ComposeTab />}
         {s.tab === "engine" && <EngineTab />}
+        {s.tab === "faceswap" && <FaceswapTab />}
         {s.tab === "video" && <VideoTab />}
       </div>
       <InspectorFooter />

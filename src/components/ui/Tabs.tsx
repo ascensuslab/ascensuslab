@@ -4,7 +4,13 @@
 
 import type { ReactNode } from "react";
 
-export type TabDef<T extends string> = { id: T; label: string; icon?: ReactNode };
+export type TabDef<T extends string> = {
+  id: T;
+  label: string;
+  icon?: ReactNode;
+  /** small neutral pill after the label, e.g. "beta" */
+  badge?: string;
+};
 
 export default function Tabs<T extends string>({
   tabs,
@@ -27,6 +33,7 @@ export default function Tabs<T extends string>({
         >
           {t.icon}
           {t.label}
+          {t.badge && <span className="rs-pill">{t.badge}</span>}
         </a>
       ))}
     </div>
