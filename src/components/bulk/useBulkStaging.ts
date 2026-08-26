@@ -165,6 +165,8 @@ export function useBulkStagingStore() {
   const [vp, setVpState] = useState({
     wanUrl: "",
     wanStrength: 1,
+    poseStrength: 1,
+    poseEnd: 1,
     capSeconds: SKY_MAX_SECONDS,
     defPresetIdx: 1, // 704×1280
     defFps: 30 as 20 | 30,
@@ -228,6 +230,8 @@ export function useBulkStagingStore() {
       ...prev, // def* defaults are harmless to keep — they only affect new pairs
       wanUrl: "",
       wanStrength: 1,
+      poseStrength: 1,
+      poseEnd: 1,
       capSeconds: SKY_MAX_SECONDS,
     }));
     if (seed.templateId && list.some((t) => t.id === seed.templateId)) {
@@ -358,6 +362,10 @@ export function useBulkStagingStore() {
         ...(seed.videoParams!.capSeconds != null
           ? { capSeconds: seed.videoParams!.capSeconds }
           : {}),
+        ...(seed.videoParams!.poseStrength != null
+          ? { poseStrength: seed.videoParams!.poseStrength }
+          : {}),
+        ...(seed.videoParams!.poseEnd != null ? { poseEnd: seed.videoParams!.poseEnd } : {}),
       }));
     }
   }
@@ -775,6 +783,8 @@ export function useBulkStagingStore() {
           ...(vp.wanUrl.trim()
             ? { wanLoraUrl: vp.wanUrl.trim(), wanLoraStrength: vp.wanStrength }
             : {}),
+          ...(vp.poseStrength !== 1 ? { poseStrength: vp.poseStrength } : {}),
+          ...(vp.poseEnd !== 1 ? { poseEnd: vp.poseEnd } : {}),
           pairs: bodyPairs,
         }),
       });

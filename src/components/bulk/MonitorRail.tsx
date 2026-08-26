@@ -39,8 +39,16 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
       sendBulkSeed({
         sources: [],
         pairs,
-        ...(p.wanLoraUrl
-          ? { videoParams: { wanLoraUrl: p.wanLoraUrl, wanLoraStrength: p.wanLoraStrength } }
+        ...(p.wanLoraUrl || p.poseStrength != null || p.poseEnd != null
+          ? {
+              videoParams: {
+                ...(p.wanLoraUrl
+                  ? { wanLoraUrl: p.wanLoraUrl, wanLoraStrength: p.wanLoraStrength }
+                  : {}),
+                ...(p.poseStrength != null ? { poseStrength: p.poseStrength } : {}),
+                ...(p.poseEnd != null ? { poseEnd: p.poseEnd } : {}),
+              },
+            }
           : {}),
       });
       router.push("/bulk");

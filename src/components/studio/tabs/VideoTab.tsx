@@ -265,6 +265,35 @@ export default function VideoTab() {
         </Hint>
       </Group>
 
+      <Group
+        title="Source identity"
+        tag={v.poseStrength !== 1 || v.poseEnd !== 1 ? "tweaked" : "advanced"}
+      >
+        <ParamRow
+          label="Pose strength"
+          value={v.poseStrength}
+          min={0.2}
+          max={1.5}
+          step={0.05}
+          onChange={(x) => s.setVideo({ poseStrength: x })}
+        />
+        <ParamRow
+          label="Pose end"
+          value={v.poseEnd}
+          min={0.2}
+          max={1}
+          step={0.05}
+          onChange={(x) => s.setVideo({ poseEnd: x })}
+        />
+        <Hint>
+          how much the driving person bleeds into the result — expressions and
+          their identity ride the same signal. <b>Pose end</b> &lt; 1 stops
+          source guidance before the fine-detail steps (try 0.7: motion kept,
+          less source face). <b>Pose strength</b> scales the whole signal.
+          1 / 1 = the tuned default.
+        </Hint>
+      </Group>
+
       <Group title="Output">
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
           {VIDEO_PRESETS.map((p, i) => (

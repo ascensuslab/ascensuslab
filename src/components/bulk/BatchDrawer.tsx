@@ -246,11 +246,17 @@ export default function BatchDrawer() {
       s.applySeed({
         sources: [],
         pairs,
-        ...(b.params.wanLoraUrl
+        ...(b.params.wanLoraUrl || b.params.poseStrength != null || b.params.poseEnd != null
           ? {
               videoParams: {
-                wanLoraUrl: b.params.wanLoraUrl,
-                wanLoraStrength: b.params.wanLoraStrength,
+                ...(b.params.wanLoraUrl
+                  ? {
+                      wanLoraUrl: b.params.wanLoraUrl,
+                      wanLoraStrength: b.params.wanLoraStrength,
+                    }
+                  : {}),
+                ...(b.params.poseStrength != null ? { poseStrength: b.params.poseStrength } : {}),
+                ...(b.params.poseEnd != null ? { poseEnd: b.params.poseEnd } : {}),
               },
             }
           : {}),

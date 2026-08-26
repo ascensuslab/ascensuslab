@@ -3,7 +3,12 @@ import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { persistAndSubmit } from "@/lib/submit-generation";
 import { getVideoCost } from "@/lib/credits";
 import { checkHfLora } from "@/lib/hf-lora";
-import { SKY_MAX_SECONDS, SKY_PRESET_SET, buildSkySubmit } from "@/lib/video-submit";
+import {
+  SKY_MAX_SECONDS,
+  SKY_PRESET_SET,
+  buildSkySubmit,
+  checkPoseOverride,
+} from "@/lib/video-submit";
 
 // SKY character-transfer video (Phase S). One driving video + one character
 // reference image → the sky-api RunPod endpoint regenerates the subject as the
@@ -30,6 +35,10 @@ type Body = {
   // injects a LoraLoaderModelOnly after the motion LoRA in the sky graph.
   wanLoraUrl?: string;
   wanLoraStrength?: number;
+  // Advanced source-identity controls (raw_overrides on the SCAIL samplers);
+  // absent/1 = the tuned graph, byte-identical payload to before.
+  poseStrength?: number;
+  poseEnd?: number;
 };
 
 function badUrl(u: unknown): boolean {
@@ -85,6 +94,15 @@ export async function POST(req: NextRequest) {
         ? Math.floor(rawSeed)
         : Math.floor(Math.random() * 0xffffffff);
 
+    const poseStrengthCheck = checkPoseOverride("poseStrength", body.poseStrength);
+    if (!poseStrengthCheck.ok) {
+      return NextResponse.json({ error: poseStrengthCheck.error }, { status: 400 });
+    }
+    const poseEndCheck = checkPoseOverride("poseEnd", body.poseEnd);
+    if (!poseEndCheck.ok) {
+      return NextResponse.json({ error: poseEndCheck.error }, { status: 400 });
+    }
+
     const wanLoraUrl = body.wanLoraUrl?.trim() || undefined;
     let wanLoraStrength: number | undefined;
     if (wanLoraUrl) {
@@ -125,6 +143,8 @@ export async function POST(req: NextRequest) {
       seed,
       wanLoraUrl,
       wanLoraStrength,
+      poseStrength: poseStrengthCheck.value,
+      poseEnd: poseEndCheck.value,
     });
 
     const outcome = await persistAndSubmit(admin, user.id, {

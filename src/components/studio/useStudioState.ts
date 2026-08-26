@@ -102,6 +102,11 @@ type VideoState = {
   // applied worker-side as a LoraLoaderModelOnly in the sky graph.
   wanUrl: string;
   wanStrength: number;
+  // Advanced source-identity controls: the driving video conditions SCAIL as a
+  // raw half-res latent (expressions AND source identity together). 1/1 = the
+  // tuned graph; lower = less of the driving person's face bleeds through.
+  poseStrength: number;
+  poseEnd: number;
 };
 
 export type StudioStore = ReturnType<typeof useStudioState>;
@@ -165,6 +170,8 @@ export function useStudioState() {
     busy: null,
     wanUrl: "",
     wanStrength: 1,
+    poseStrength: 1,
+    poseEnd: 1,
   });
   const setVideo = (p: Partial<VideoState>) => setVideoState((s) => ({ ...s, ...p }));
 
@@ -665,6 +672,8 @@ export function useStudioState() {
         fps: video.fps,
         wanLoraUrl: video.wanUrl.trim() || undefined,
         wanLoraStrength: video.wanUrl.trim() ? video.wanStrength : undefined,
+        poseStrength: video.poseStrength !== 1 ? video.poseStrength : undefined,
+        poseEnd: video.poseEnd !== 1 ? video.poseEnd : undefined,
       }),
     })
       .then(async (res) => {
@@ -819,6 +828,8 @@ export function useStudioState() {
         ...(p.maxSeconds != null ? { seconds: p.maxSeconds } : {}),
         wanUrl: typeof p.wanLoraUrl === "string" ? p.wanLoraUrl : "",
         wanStrength: Number.isFinite(Number(p.wanLoraStrength)) ? Number(p.wanLoraStrength) : 1,
+        poseStrength: Number.isFinite(Number(p.poseStrength)) ? Number(p.poseStrength) : 1,
+        poseEnd: Number.isFinite(Number(p.poseEnd)) ? Number(p.poseEnd) : 1,
         candidates: [],
         error: null,
       });

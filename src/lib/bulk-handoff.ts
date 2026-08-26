@@ -50,7 +50,13 @@ export type BulkSeed = {
   /** Videos-mode batch-globals. MotionBoard NEVER sets wanLora* (LoRA is
    *  bulk-only, per Daniel) — but bulk's own reuse seeds carry the batch's
    *  LoRA through here so re-staging restores it. */
-  videoParams?: { wanLoraUrl?: string; wanLoraStrength?: number; capSeconds?: number };
+  videoParams?: {
+    wanLoraUrl?: string;
+    wanLoraStrength?: number;
+    capSeconds?: number;
+    poseStrength?: number;
+    poseEnd?: number;
+  };
 };
 
 export function sendBulkSeed(seed: BulkSeed) {

@@ -39,6 +39,8 @@ export type BatchParams = {
   kind?: string;
   wanLoraUrl?: string;
   wanLoraStrength?: number;
+  poseStrength?: number; // advanced source-identity overrides (video batches)
+  poseEnd?: number;
   costPerItem?: number;
   // frames batches: captured-frame url → the ORIGINAL video it was scrubbed
   // from (remote/board-sent videos only). Cosmetic provenance — lets

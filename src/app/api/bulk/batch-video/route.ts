@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { checkHfLora } from "@/lib/hf-lora";
 import { getVideoCost } from "@/lib/credits";
-import { SKY_MAX_SECONDS, SKY_PRESET_SET } from "@/lib/video-submit";
+import { SKY_MAX_SECONDS, SKY_PRESET_SET, checkPoseOverride } from "@/lib/video-submit";
 
 // Bulk VIDEO batch create (Phase Z6 — the Videos mode on /bulk).
 //
@@ -30,6 +30,9 @@ type CreateBody = {
   name?: string;
   wanLoraUrl?: string;
   wanLoraStrength?: number;
+  // Advanced source-identity controls, batch-global like the WAN LoRA.
+  poseStrength?: number;
+  poseEnd?: number;
   pairs?: PairInput[];
 };
 
@@ -109,6 +112,15 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const poseStrengthCheck = checkPoseOverride("poseStrength", body.poseStrength);
+    if (!poseStrengthCheck.ok) {
+      return NextResponse.json({ error: poseStrengthCheck.error }, { status: 400 });
+    }
+    const poseEndCheck = checkPoseOverride("poseEnd", body.poseEnd);
+    if (!poseEndCheck.ok) {
+      return NextResponse.json({ error: poseEndCheck.error }, { status: 400 });
+    }
+
     const admin = createAdminClient();
 
     // Pre-flight: the balance must cover the WHOLE batch.
@@ -141,6 +153,12 @@ export async function POST(req: NextRequest) {
         params: {
           kind: "video",
           ...(wanLoraUrl ? { wanLoraUrl, wanLoraStrength } : {}),
+          ...(poseStrengthCheck.value != null && poseStrengthCheck.value !== 1
+            ? { poseStrength: poseStrengthCheck.value }
+            : {}),
+          ...(poseEndCheck.value != null && poseEndCheck.value !== 1
+            ? { poseEnd: poseEndCheck.value }
+            : {}),
           costPerItem, // snapshot — monitor cost math must not assume the image unit
         },
       })

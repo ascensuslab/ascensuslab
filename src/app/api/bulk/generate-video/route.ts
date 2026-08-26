@@ -3,7 +3,12 @@ import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { persistAndSubmit } from "@/lib/submit-generation";
 import { getVideoCost } from "@/lib/credits";
 import { HF_LORA_RE } from "@/lib/hf-lora";
-import { SKY_MAX_SECONDS, SKY_PRESET_SET, buildSkySubmit } from "@/lib/video-submit";
+import {
+  SKY_MAX_SECONDS,
+  SKY_PRESET_SET,
+  buildSkySubmit,
+  checkPoseOverride,
+} from "@/lib/video-submit";
 
 // Bulk per-PAIR video submit (Phase Z6) — one call = one SKY generation, the
 // client engine drives the loop. Output settings come from the ITEM row
@@ -53,6 +58,8 @@ export async function POST(req: NextRequest) {
       kind?: string;
       wanLoraUrl?: string;
       wanLoraStrength?: number;
+      poseStrength?: number;
+      poseEnd?: number;
     };
     if (p.kind !== "video") {
       return NextResponse.json({ error: "not a video batch" }, { status: 400 });
@@ -104,6 +111,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Re-guard the snapshot like the WAN LoRA above — a hand-edited row
+    // dies here with one 400, not as worker failures at GPU cost.
+    const poseStrengthCheck = checkPoseOverride("poseStrength", p.poseStrength);
+    const poseEndCheck = checkPoseOverride("poseEnd", p.poseEnd);
+    if (!poseStrengthCheck.ok || !poseEndCheck.ok) {
+      return NextResponse.json({ error: "batch has invalid pose overrides" }, { status: 400 });
+    }
+
     const seed = Math.floor(Math.random() * 0xffffffff);
     const { sky, params, prompt } = buildSkySubmit({
       videoUrl: item.source_url,
@@ -115,6 +130,8 @@ export async function POST(req: NextRequest) {
       seed,
       wanLoraUrl,
       wanLoraStrength,
+      poseStrength: poseStrengthCheck.value,
+      poseEnd: poseEndCheck.value,
     });
 
     let outcome;

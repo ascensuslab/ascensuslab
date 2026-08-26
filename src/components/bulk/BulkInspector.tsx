@@ -430,6 +430,34 @@ function VideoComposeTab() {
         <Hint>applies to the WHOLE batch — a WAN-video LoRA, not the image one; empty = off</Hint>
       </Group>
 
+      <Group
+        title="Source identity"
+        tag={s.vp.poseStrength !== 1 || s.vp.poseEnd !== 1 ? "tweaked" : "advanced"}
+      >
+        <ParamRow
+          label="Pose strength"
+          value={s.vp.poseStrength}
+          min={0.2}
+          max={1.5}
+          step={0.05}
+          onChange={(v) => s.setVp({ poseStrength: v })}
+        />
+        <ParamRow
+          label="Pose end"
+          value={s.vp.poseEnd}
+          min={0.2}
+          max={1}
+          step={0.05}
+          onChange={(v) => s.setVp({ poseEnd: v })}
+        />
+        <Hint>
+          batch-global — how much each driving person bleeds into their result.
+          <b> Pose end</b> &lt; 1 stops source guidance before the fine-detail
+          steps (try 0.7); <b>pose strength</b> scales the whole signal. 1 / 1 =
+          the tuned default.
+        </Hint>
+      </Group>
+
       <Group title="This batch">
         <div className="rs-derived">
           → {s.pairs.length} video{s.pairs.length === 1 ? "" : "s"} ×{" "}
