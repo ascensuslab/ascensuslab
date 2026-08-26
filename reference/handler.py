@@ -58,8 +58,12 @@ def fetch_custom_lora(url: str) -> str:
     fname = url.rsplit("/", 1)[-1]
     dest = os.path.join(CUSTOM_LORA_DIR, fname)
     if not os.path.exists(dest):
+        # HF's CDN intermittently resets long HTTP/2 streams (curl exit 92) —
+        # force h1.1, retry transient failures, and resume any partial .part.
         subprocess.run(
-            ["curl", "-fsSL", "--max-filesize", str(MAX_LORA_BYTES), "-o", dest + ".part", url],
+            ["curl", "-fsSL", "--http1.1", "--retry", "5", "--retry-all-errors",
+             "--retry-delay", "2", "-C", "-",
+             "--max-filesize", str(MAX_LORA_BYTES), "-o", dest + ".part", url],
             check=True,
         )
         os.rename(dest + ".part", dest)

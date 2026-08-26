@@ -1,6 +1,19 @@
 # To Implement — parked features (designs ready, build on Daniel's go)
 
-## 0. SKY worker: silent driving videos crash the job (parked 2026-08-20 — NEXT UP)
+## 0. SKY worker: silent driving videos crash the job — ✅ SHIPPED 2026-08-26
+
+**Shipped exactly as designed below** via Daniel's vast.ai box: handler ffprobe
+→ `_has_audio` flag → builder drops the output node's optional `audio` input.
+28/28 offline tests (flag False changes ONLY the audio link; True/absent =
+byte-identical graph). Image patched + pushed (digest 64305d55…); OWNER
+endpoint `pqsh8ifjsf22qs` template `h8k41st8de` re-saved env-verbatim +
+drained 0→8; AGENCY endpoint `5ht3w7dyd03cvy` (template `eungvfejwc` — now
+documented) re-saved, drain deferred past a live batch. Verified live: a 3s
+silent lavfi clip — the guaranteed crash — COMPLETED in 5.3min, output has no
+audio stream, audio path untouched. The app-side ffmpeg alternative (§ below)
+is now moot. sky_api/ on disk is the patched source of truth (no git there).
+
+### (historical design, now shipped)
 
 **Bug:** a driving video with NO audio stream fails the whole SKY job at the
 very END of the run (GPU burned, then refunded): output node
