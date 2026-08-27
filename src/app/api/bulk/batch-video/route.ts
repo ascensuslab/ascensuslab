@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { checkHfLora } from "@/lib/hf-lora";
 import { getVideoCost } from "@/lib/credits";
-import { SKY_MAX_SECONDS, SKY_PRESET_SET, checkPoseOverride } from "@/lib/video-submit";
+import {
+  SKY_MAX_SECONDS,
+  SKY_PRESET_SET,
+  checkPoseOverride,
+  checkVideoPrompt,
+} from "@/lib/video-submit";
 
 // Bulk VIDEO batch create (Phase Z6 — the Videos mode on /bulk).
 //
@@ -25,6 +30,9 @@ type PairInput = {
   height?: number;
   fps?: number; // 20 | 30
   maxSeconds?: number; // int 1–20 (client derives it from the clip's duration)
+  // Optional generation prompt (node 283) — PER PAIR like resolution/fps.
+  // Stored in bulk_items.prompt (the caption column, unused by video batches).
+  prompt?: string;
 };
 type CreateBody = {
   name?: string;
@@ -89,6 +97,10 @@ export async function POST(req: NextRequest) {
           { status: 400 },
         );
       }
+      const promptCheck = checkVideoPrompt(p.prompt);
+      if (!promptCheck.ok) {
+        return NextResponse.json({ error: `pair ${i + 1}: ${promptCheck.error}` }, { status: 400 });
+      }
     }
 
     // Batch-global WAN character LoRA — same rules as /api/video. Type-check
@@ -120,7 +132,6 @@ export async function POST(req: NextRequest) {
     if (!poseEndCheck.ok) {
       return NextResponse.json({ error: poseEndCheck.error }, { status: 400 });
     }
-
     const admin = createAdminClient();
 
     // Pre-flight: the balance must cover the WHOLE batch.
@@ -181,6 +192,7 @@ export async function POST(req: NextRequest) {
         height: Number(p.height),
         fps: Number(p.fps),
         max_seconds: Number(p.maxSeconds),
+        prompt: p.prompt?.trim() || null,
         status: "captioned",
       })),
     );

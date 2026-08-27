@@ -109,7 +109,7 @@ export function BatchList({
     if (b.params?.kind === "video") {
       const { data: vItems } = await createClient()
         .from("bulk_items")
-        .select("source_url, pair_url, width, height, fps, max_seconds")
+        .select("source_url, pair_url, width, height, fps, max_seconds, prompt")
         .eq("batch_id", b.id)
         .order("idx");
       const pairs = ((vItems ?? []) as {
@@ -119,6 +119,7 @@ export function BatchList({
         height: number | null;
         fps: number | null;
         max_seconds: number | null;
+        prompt: string | null;
       }[])
         .filter((it) => it.pair_url)
         .map((it) => ({
@@ -128,6 +129,7 @@ export function BatchList({
           height: it.height ?? 1280,
           fps: it.fps ?? 30,
           ...(it.max_seconds != null ? { maxSeconds: it.max_seconds } : {}),
+          ...(it.prompt ? { prompt: it.prompt } : {}),
         }));
       sendBulkSeed({
         sources: [],

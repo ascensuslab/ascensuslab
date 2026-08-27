@@ -461,7 +461,7 @@ function VideoComposeTab() {
       <Group title="This batch">
         <div className="rs-derived">
           → {s.pairs.length} video{s.pairs.length === 1 ? "" : "s"} ×{" "}
-          {s.videoCost.toLocaleString()} cr · no prompts, no captions
+          {s.videoCost.toLocaleString()} cr · no captions — prompts are per pair, optional
         </div>
       </Group>
     </>

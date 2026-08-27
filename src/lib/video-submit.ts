@@ -30,6 +30,10 @@ export type SkyInput = {
   // detail forms (less source-face bleed, motion kept). 1/1 = the tuned graph.
   poseStrength?: number;
   poseEnd?: number;
+  // Optional generation prompt → node 283 "CR Text" in the sky graph. The
+  // deployed graph ships with an EMPTY prompt, so absent/blank sends nothing
+  // and the payload stays byte-identical to before this field existed.
+  prompt?: string;
 };
 
 // The three WanSCAILToVideo chunk samplers in the deployed sky graph — the
@@ -58,6 +62,24 @@ export function checkPoseOverride(
   return { ok: true, value: n };
 }
 
+// Prompt validation shared by /api/video and /api/bulk/{batch,generate}-video.
+// Blank collapses to undefined (= graph default); the cap only guards against
+// pasting a novel into a text column.
+export const VIDEO_PROMPT_MAX = 1000;
+
+export function checkVideoPrompt(
+  v: unknown,
+): { ok: true; value: string | undefined } | { ok: false; error: string } {
+  if (v == null) return { ok: true, value: undefined };
+  if (typeof v !== "string") return { ok: false, error: "prompt must be a string" };
+  const t = v.trim();
+  if (!t) return { ok: true, value: undefined };
+  if (t.length > VIDEO_PROMPT_MAX) {
+    return { ok: false, error: `prompt must be at most ${VIDEO_PROMPT_MAX} characters` };
+  }
+  return { ok: true, value: t };
+}
+
 export function buildSkySubmit(i: SkyInput): {
   sky: Record<string, unknown>;
   params: Record<string, unknown>;
@@ -69,6 +91,7 @@ export function buildSkySubmit(i: SkyInput): {
   if (i.poseStrength != null && i.poseStrength !== 1) pose.pose_strength = i.poseStrength;
   if (i.poseEnd != null && i.poseEnd !== 1) pose.pose_end = i.poseEnd;
   const hasPose = Object.keys(pose).length > 0;
+  const promptText = i.prompt?.trim() || "";
 
   const sky = {
     driving_video: i.videoUrl,
@@ -84,6 +107,7 @@ export function buildSkySubmit(i: SkyInput): {
     ...(hasPose
       ? { raw_overrides: Object.fromEntries(SCAIL_NODES.map((n) => [n, { ...pose }])) }
       : {}),
+    ...(promptText ? { prompt: promptText } : {}),
   };
   const params = {
     video: true, // media-type flag for the UI (cards/history render <video>)
@@ -99,6 +123,11 @@ export function buildSkySubmit(i: SkyInput): {
       : {}),
     ...(pose.pose_strength != null ? { poseStrength: pose.pose_strength } : {}),
     ...(pose.pose_end != null ? { poseEnd: pose.pose_end } : {}),
+    ...(promptText ? { prompt: promptText } : {}),
   };
-  return { sky, params, prompt: `[video] ${i.maxSeconds}s ${i.width}×${i.height}` };
+  return {
+    sky,
+    params,
+    prompt: `[video] ${i.maxSeconds}s ${i.width}×${i.height}${promptText ? ` — ${promptText}` : ""}`,
+  };
 }

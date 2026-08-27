@@ -15,7 +15,7 @@ import {
 } from "@/components/bulk/useBulkStaging";
 import { VIDEO_PRESETS } from "@/lib/video-presets";
 import { Chip } from "@/components/ui/chips";
-import { Select } from "@/components/ui/fields";
+import { Input, Select } from "@/components/ui/fields";
 import { Empty, toast } from "@/components/ui/feedback";
 
 function droppedUrl(e: DragEvent): string | null {
@@ -200,6 +200,14 @@ function PairRow({ p, idx, disabled }: { p: StagedPair; idx: number; disabled: b
         <span className="nm" style={{ color: "var(--rs-text-dim)" }} title={p.image?.name}>
           {p.image?.name ?? "—"}
         </span>
+        {/* per pair like resolution — blank = the graph's promptless default */}
+        <Input
+          className="pprompt"
+          value={p.prompt ?? ""}
+          placeholder="prompt (optional)"
+          disabled={disabled}
+          onChange={(e) => s.setPairPrompt(p.id, e.target.value)}
+        />
       </span>
 
       <span className="pset">

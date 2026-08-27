@@ -8,6 +8,7 @@ import {
   SKY_PRESET_SET,
   buildSkySubmit,
   checkPoseOverride,
+  checkVideoPrompt,
 } from "@/lib/video-submit";
 
 // SKY character-transfer video (Phase S). One driving video + one character
@@ -39,6 +40,8 @@ type Body = {
   // absent/1 = the tuned graph, byte-identical payload to before.
   poseStrength?: number;
   poseEnd?: number;
+  // Optional generation prompt (node 283); absent/blank = the graph's empty default.
+  prompt?: string;
 };
 
 function badUrl(u: unknown): boolean {
@@ -102,6 +105,10 @@ export async function POST(req: NextRequest) {
     if (!poseEndCheck.ok) {
       return NextResponse.json({ error: poseEndCheck.error }, { status: 400 });
     }
+    const promptCheck = checkVideoPrompt(body.prompt);
+    if (!promptCheck.ok) {
+      return NextResponse.json({ error: promptCheck.error }, { status: 400 });
+    }
 
     const wanLoraUrl = body.wanLoraUrl?.trim() || undefined;
     let wanLoraStrength: number | undefined;
@@ -145,6 +152,7 @@ export async function POST(req: NextRequest) {
       wanLoraStrength,
       poseStrength: poseStrengthCheck.value,
       poseEnd: poseEndCheck.value,
+      prompt: promptCheck.value,
     });
 
     const outcome = await persistAndSubmit(admin, user.id, {

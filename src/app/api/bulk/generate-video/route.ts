@@ -8,6 +8,7 @@ import {
   SKY_PRESET_SET,
   buildSkySubmit,
   checkPoseOverride,
+  checkVideoPrompt,
 } from "@/lib/video-submit";
 
 // Bulk per-PAIR video submit (Phase Z6) — one call = one SKY generation, the
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
     const admin = createAdminClient();
     const { data: item } = await admin
       .from("bulk_items")
-      .select("id, batch_id, idx, source_url, pair_url, width, height, fps, max_seconds, generation_id")
+      .select("id, batch_id, idx, source_url, pair_url, width, height, fps, max_seconds, prompt, generation_id")
       .eq("id", itemId)
       .eq("user_id", user.id)
       .maybeSingle();
@@ -118,6 +119,12 @@ export async function POST(req: NextRequest) {
     if (!poseStrengthCheck.ok || !poseEndCheck.ok) {
       return NextResponse.json({ error: "batch has invalid pose overrides" }, { status: 400 });
     }
+    // Per-pair prompt rides bulk_items.prompt (the caption column — video
+    // batches never caption). Re-guard the snapshot like the pose overrides.
+    const promptCheck = checkVideoPrompt(item.prompt);
+    if (!promptCheck.ok) {
+      return NextResponse.json({ error: "item has an invalid prompt" }, { status: 400 });
+    }
 
     const seed = Math.floor(Math.random() * 0xffffffff);
     const { sky, params, prompt } = buildSkySubmit({
@@ -132,6 +139,7 @@ export async function POST(req: NextRequest) {
       wanLoraStrength,
       poseStrength: poseStrengthCheck.value,
       poseEnd: poseEndCheck.value,
+      prompt: promptCheck.value,
     });
 
     let outcome;

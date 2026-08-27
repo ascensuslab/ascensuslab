@@ -9,7 +9,7 @@ import { useRef, useState } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
 import { BILLING_MODE, estImageUsd, fmtUsd } from "@/lib/pricing";
 import { Group } from "@/components/studio/Inspector";
-import { Hint, Input, Label, ParamRow, Seg, Select } from "@/components/ui/fields";
+import { Hint, Input, Label, ParamRow, Seg, Select, Textarea } from "@/components/ui/fields";
 import Button from "@/components/ui/Button";
 import { Chip } from "@/components/ui/chips";
 import VideoScrubber from "@/components/VideoScrubber";
@@ -262,6 +262,20 @@ export default function VideoTab() {
           optional — a <b>WAN-video</b> LoRA (not the image LoRA) applied to the
           generation. Public HF URL only. Saving a template while this is set
           stores it on the template.
+        </Hint>
+      </Group>
+
+      <Group title="Prompt" tag={v.prompt.trim() ? "tweaked" : "advanced"}>
+        <Textarea
+          value={v.prompt}
+          placeholder="optional — leave empty for the tuned default"
+          onChange={(e) => s.setVideo({ prompt: e.target.value })}
+        />
+        <Hint>
+          steers the video model itself (scene, mood, clothing). The deployed
+          graph runs promptless — the motion comes from the driving video, the
+          face from the reference — so empty is the tuned default; use this to
+          nudge, not to describe the whole shot.
         </Hint>
       </Group>
 

@@ -608,6 +608,7 @@
 .rs-pair .pmeta{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
 .rs-pair .pmeta .nm{font-family:var(--rs-font-mono);font-size:9.5px;color:var(--rs-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rs-pair .pmeta .tm{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:9px;color:var(--rs-text-faint)}
+.rs-pair .pmeta .pprompt{margin-top:3px;font-size:10px;padding:3px 7px;max-width:340px}
 .rs-pair .pset{display:flex;flex-direction:column;gap:6px;flex:none;align-items:flex-end}
 .rs-pair .pset select{font-size:10.5px}
 .rs-pair .ptag{font-family:var(--rs-font-mono);font-variant-numeric:tabular-nums;font-size:9px;color:var(--rs-text-dim);flex:none}

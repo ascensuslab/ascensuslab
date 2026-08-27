@@ -46,6 +46,7 @@ export type BulkSeed = {
     fps: number;
     maxSeconds?: number;
     name?: string;
+    prompt?: string; // per-pair generation prompt (video pairs)
   }[];
   /** Videos-mode batch-globals. MotionBoard NEVER sets wanLora* (LoRA is
    *  bulk-only, per Daniel) — but bulk's own reuse seeds carry the batch's

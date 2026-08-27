@@ -35,6 +35,7 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
           height: it.height ?? 1280,
           fps: it.fps ?? 30,
           ...(it.max_seconds != null ? { maxSeconds: it.max_seconds } : {}),
+          ...(it.prompt ? { prompt: it.prompt } : {}),
         }));
       sendBulkSeed({
         sources: [],

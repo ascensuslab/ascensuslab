@@ -65,6 +65,7 @@ export type StagedPair = {
   presetIdx: number; // index into VIDEO_PRESETS — per pair (bundles carry over)
   fps: 20 | 30; // per pair
   maxSecondsOverride?: number; // seeded pairs only; otherwise derived from duration
+  prompt?: string; // per pair, like resolution — blank/absent = the graph's empty default
 };
 
 /** Effective per-pair maxSeconds: trimmed-clip duration wins, capped by the
@@ -341,6 +342,7 @@ export function useBulkStagingStore() {
           presetIdx: pi >= 0 ? pi : 1,
           fps: (sp.fps === 20 ? 20 : 30) as 20 | 30,
           ...(sp.maxSeconds != null ? { maxSecondsOverride: sp.maxSeconds } : {}),
+          ...(sp.prompt ? { prompt: sp.prompt } : {}),
         };
       });
       pairsRef.current = seeded; // sync mirror — in-flight setPair* must see it
@@ -598,6 +600,9 @@ export function useBulkStagingStore() {
   function setPairFps(id: string, fps: 20 | 30) {
     setPairs((prev) => prev.map((p) => (p.id === id ? { ...p, fps } : p)));
   }
+  function setPairPrompt(id: string, prompt: string) {
+    setPairs((prev) => prev.map((p) => (p.id === id ? { ...p, prompt } : p)));
+  }
   /** the inspector's "Apply to all pairs" escape hatch */
   function applyDefaultsToAllPairs() {
     setPairs((prev) => prev.map((p) => ({ ...p, presetIdx: vp.defPresetIdx, fps: vp.defFps })));
@@ -774,6 +779,7 @@ export function useBulkStagingStore() {
           height: preset.h,
           fps: p.fps,
           maxSeconds: effMaxSeconds(p, vp.capSeconds),
+          ...(p.prompt?.trim() ? { prompt: p.prompt.trim() } : {}),
         };
       });
       const res = await fetch("/api/bulk/batch-video", {
@@ -1021,6 +1027,7 @@ export function useBulkStagingStore() {
     setPairImage,
     setPairPreset,
     setPairFps,
+    setPairPrompt,
     applyDefaultsToAllPairs,
     patchPairVideoMeta,
     vp,

@@ -107,6 +107,9 @@ type VideoState = {
   // tuned graph; lower = less of the driving person's face bleeds through.
   poseStrength: number;
   poseEnd: number;
+  // Optional generation prompt (node 283 in the sky graph); blank = the graph's
+  // empty default — payload byte-identical to before the field existed.
+  prompt: string;
 };
 
 export type StudioStore = ReturnType<typeof useStudioState>;
@@ -172,6 +175,7 @@ export function useStudioState() {
     wanStrength: 1,
     poseStrength: 1,
     poseEnd: 1,
+    prompt: "",
   });
   const setVideo = (p: Partial<VideoState>) => setVideoState((s) => ({ ...s, ...p }));
 
@@ -653,7 +657,7 @@ export function useStudioState() {
     const job: Job = {
       id: crypto.randomUUID(),
       seed: -1,
-      prompt: `[video] ${video.seconds}s ${preset.w}×${preset.h}`,
+      prompt: `[video] ${video.seconds}s ${preset.w}×${preset.h}${video.prompt.trim() ? ` — ${video.prompt.trim()}` : ""}`,
       width: preset.w,
       height: preset.h,
       status: "submitting",
@@ -674,6 +678,7 @@ export function useStudioState() {
         wanLoraStrength: video.wanUrl.trim() ? video.wanStrength : undefined,
         poseStrength: video.poseStrength !== 1 ? video.poseStrength : undefined,
         poseEnd: video.poseEnd !== 1 ? video.poseEnd : undefined,
+        prompt: video.prompt.trim() || undefined,
       }),
     })
       .then(async (res) => {
@@ -830,6 +835,7 @@ export function useStudioState() {
         wanStrength: Number.isFinite(Number(p.wanLoraStrength)) ? Number(p.wanLoraStrength) : 1,
         poseStrength: Number.isFinite(Number(p.poseStrength)) ? Number(p.poseStrength) : 1,
         poseEnd: Number.isFinite(Number(p.poseEnd)) ? Number(p.poseEnd) : 1,
+        prompt: typeof p.prompt === "string" ? p.prompt : "",
         candidates: [],
         error: null,
       });
