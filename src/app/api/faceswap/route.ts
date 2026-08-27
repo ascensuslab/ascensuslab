@@ -121,11 +121,16 @@ export async function POST(req: NextRequest) {
 
     const triggerWord = body.triggerWord?.trim() ?? "";
     const strength = Number(body.characterLoraStrength);
+    const promptOverride = typeof overrides.prompt === "string" ? overrides.prompt.trim() : "";
 
     const faceswap: Record<string, unknown> = {
       ...built.params,
       image: imageUrl,
       ...(triggerWord ? { trigger_word: triggerWord } : {}),
+      // ALWAYS sent, even empty — absent would fall back to the graph's baked
+      // "lillyof, young, neutral expression" leftover (Daniel, 2026-08-27:
+      // no default prompts, ever). Empty + trigger ⇒ the trigger word alone.
+      prompt: promptOverride,
       seed,
       ...(extras.length > 0
         ? {
@@ -145,7 +150,6 @@ export async function POST(req: NextRequest) {
           }),
     };
 
-    const promptOverride = typeof overrides.prompt === "string" ? overrides.prompt.trim() : "";
     const rowPrompt = promptOverride || (triggerWord ? `[faceswap] ${triggerWord}` : "[faceswap]");
 
     const params = {

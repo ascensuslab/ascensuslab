@@ -127,7 +127,7 @@ export function useStudioState() {
 
   // ── grouped state ──
   const [gen, setGenState] = useState<GenState>({
-    prompt: "iphone 16 pro max quality, realistic, woman, bedroom selfie",
+    prompt: "",
     negativePrompt: "",
     seed: -1,
     // Daniel's standard recipe (2026-08-22) — but t2i runs 12 steps, NOT the
