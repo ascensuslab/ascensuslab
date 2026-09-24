@@ -135,9 +135,9 @@ ffmpeg binary for both video routes.
 **Bulk Wan mode = v2** (many clips × one character, Board bundles feeding it) — parked with the other
 v2 items in `docs/TO_IMPLEMENT.md` §4.
 
-Live-run facts (Fable fills these after the Gate 3 live run):
-- Atlas webhook on generateVideo: <pending live run>
-- Direct R2 URLs in refers (WAN_REFERS_DIRECT_R2): <pending live run>
+Live-run facts (first real run, 2026-09-24, Daniel in the local UI):
+- Atlas webhook on generateVideo: not testable locally (no public URL; `ATLAS_WEBHOOK_BASE_URL` unset, reconcile settled the run in ~2 min). Confirm in production after the push: a Wan row should complete via `/api/webhooks/atlas` before the next reconcile tick.
+- Direct R2 URLs in refers (WAN_REFERS_DIRECT_R2): untried; the switch stays `false` (the upload path is the one proven live on 2026-09-24: 480p · 10 s · 5 pictures, row `b8523a0d`, completed in 2 min 10 s, 5.1 MB mp4 mirrored to R2).
 
 ## What Realstagram is
 An AI image-generation web app: studio UI → **Krea2 → RunPod serverless → Cloudflare R2** pipeline;
