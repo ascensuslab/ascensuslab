@@ -6,6 +6,8 @@
 // underneath as the accounting unit; when this ships to paying clients, set
 // NEXT_PUBLIC_BILLING_MODE=credits and every credit display returns.
 
+import type { WanResolution } from "@/lib/wan/types";
+
 export type BillingMode = "usd" | "credits";
 
 export const BILLING_MODE: BillingMode =
@@ -44,11 +46,16 @@ export function estCarouselUsd(slides: number): number {
   return slides * CAROUSEL_SLIDE_USD;
 }
 
-// Wan 3.0 (Atlas Cloud, BYOK): $0.061 per second of output at any resolution, billed on the user's own
+// Wan 3.0 (Atlas Cloud, BYOK): priced per second of output by resolution, billed on the user's own
 // Atlas key. Never enters credits or totalUsd; shown as its own line, like carousel slides.
-export const WAN_USD_PER_SECOND = 0.061;
-export function estWanUsd(seconds: number): number {
-  return Math.max(0, seconds) * WAN_USD_PER_SECOND;
+// Atlas unit price 2026-09-25, per second of output, 10% under Atlas's list price.
+export const WAN_USD_PER_SECOND: Record<WanResolution, number> = {
+  "480p": 0.0612,
+  "720p": 0.126,
+  "1080p": 0.252,
+};
+export function estWanUsd(seconds: number, resolution: WanResolution): number {
+  return Math.max(0, seconds) * WAN_USD_PER_SECOND[resolution];
 }
 
 /** flat tariff prices (carousel, Wan): whole cents, never fmtUsd's sub-cent tail */

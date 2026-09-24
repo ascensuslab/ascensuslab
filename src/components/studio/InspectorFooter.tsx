@@ -9,7 +9,7 @@ import { Sparkles } from "lucide-react";
 import { useStudio } from "@/components/studio/useStudioState";
 import BillingCostBox from "@/components/costs/BillingCostBox";
 import Button, { BlockWhy } from "@/components/ui/Button";
-import { WAN_USD_PER_SECOND, estWanUsd, fmtUsd } from "@/lib/pricing";
+import { estWanUsd, fmtUsd } from "@/lib/pricing";
 
 export default function InspectorFooter() {
   const s = useStudio();
@@ -66,8 +66,9 @@ export default function InspectorFooter() {
         byok={
           isVideo
             ? {
-                usd: estWanUsd(v.duration),
-                note: `${fmtUsd(v.usdPerSecond ?? WAN_USD_PER_SECOND)} per second · app adds $0`,
+                // Atlas prices each resolution differently: `what` above names the one selected
+                usd: estWanUsd(v.duration, v.resolution),
+                note: `${fmtUsd(v.usdPerSecond)} per second · app adds $0`,
               }
             : undefined
         }

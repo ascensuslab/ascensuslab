@@ -7,7 +7,7 @@
 // packs/balance page wired to the REAL credit_packs rows + the NOWPayments
 // checkout path. One page, one env flip.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import SpendChip from "@/components/costs/SpendChip";
 import ContentCosts from "@/components/costs/ContentCosts";
@@ -291,8 +291,16 @@ function UsdCosts({ viewSeg }: { viewSeg: ReactNode }) {
                 <span className="l">describe · tokens</span>
               </div>
               <div>
-                <span className="n">{fmtUsd(WAN_USD_PER_SECOND)}/s</span>
-                <span className="l">wan 3.0 · your atlas key</span>
+                {/* Atlas prices Wan per resolution: a line each (one line of three wraps in a tile) */}
+                <span className="n">
+                  {Object.entries(WAN_USD_PER_SECOND).map(([res, usd], i) => (
+                    <Fragment key={res}>
+                      {i > 0 && <br />}
+                      {res} {fmtUsd(usd)}
+                    </Fragment>
+                  ))}
+                </span>
+                <span className="l">wan 3.0 · per second · your atlas key</span>
               </div>
               <div>
                 <span className="n">$0</span>
@@ -368,10 +376,12 @@ function UsdCosts({ viewSeg }: { viewSeg: ReactNode }) {
                   <td>describe</td>
                   <td>~{fmtUsd(EST_DESCRIBE_USD)} / call</td>
                 </tr>
-                <tr>
-                  <td>wan 3.0</td>
-                  <td>{fmtUsd(WAN_USD_PER_SECOND)}/s · your Atlas key</td>
-                </tr>
+                {Object.entries(WAN_USD_PER_SECOND).map(([res, usd]) => (
+                  <tr key={res}>
+                    <td>wan {res}</td>
+                    <td>{fmtUsd(usd)}/s</td>
+                  </tr>
+                ))}
                 <tr>
                   <td>failed</td>
                   <td>$0</td>

@@ -18,7 +18,7 @@ import AtlasKeyPanel from "@/components/ui/AtlasKeyPanel";
 import Button from "@/components/ui/Button";
 import { confirm as confirmDialog } from "@/components/ui/Dialog";
 import { Check, Hint, Input, Label, Seg, Select, Textarea } from "@/components/ui/fields";
-import { WAN_USD_PER_SECOND, fmtUsd } from "@/lib/pricing";
+import { fmtUsd } from "@/lib/pricing";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { CLIP_MAX_SECONDS, MAX_PROMPT_CHARS, normalizeUser, wanLabel } from "@/lib/wan/compose";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
@@ -267,6 +267,7 @@ export default function VideoTab() {
           value={v.resolution}
           onChange={(resolution) => v.setSettings({ resolution })}
         />
+        <Hint>Per second of video: {WAN_RESOLUTIONS.map((r) => `${r} ${fmtUsd(v.rates[r])}`).join(" · ")}</Hint>
         <div className="rs-wgen">
           <div>
             <Label>Length, s</Label>
@@ -307,8 +308,8 @@ export default function VideoTab() {
         </div>
         <Hint>
           Auto length = the clip&apos;s length, capped so the clip and the video stay within 30 s together. Adaptive
-          ratio follows the clip. Atlas bills {fmtUsd(v.usdPerSecond ?? WAN_USD_PER_SECOND)} per second of video to
-          your own key; the sound always comes from the clip.
+          ratio follows the clip. Atlas bills {fmtUsd(v.usdPerSecond)} per second of {v.resolution} video to your
+          own key; the sound always comes from the clip.
         </Hint>
       </Group>
     </>

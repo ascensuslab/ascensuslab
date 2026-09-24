@@ -49,7 +49,7 @@ src/lib/generations.ts        reconcile: atlas: rows branch to settleWanGenerati
 src/app/api/webhooks/atlas/route.ts   second lookup: generations by "atlas:"+session_id  (slice B)
 src/app/api/video/route.ts    POST generate · GET price                                  (slice B)
 src/app/api/video/analyze/route.ts    POST analyze                                       (slice B)
-src/lib/pricing.ts            WAN_USD_PER_SECOND = 0.061, estWanUsd(seconds)             (slice B)
+src/lib/pricing.ts            WAN_USD_PER_SECOND[res], estWanUsd(seconds, res)           (slice B)
 next.config.ts                outputFileTracingIncludes += /api/video/analyze (ffmpeg)    (slice B)
 src/components/studio/useWanVideo.ts  the Video tab's state hook + draft persistence     (slice C)
 src/components/studio/tabs/VideoTab.tsx  the tab (replaces the stub)                     (slice C)
@@ -241,7 +241,7 @@ else 400); `probeClipSeconds`; a clip > 15.05 s is a 400 with the handoff's mess
 422). Nothing is persisted.
 
 **`src/app/api/video/route.ts`**:
-- `GET` → `{ usdPerSecond: WAN_USD_PER_SECOND }`.
+- `GET` → `{ usdPerSecond: WAN_USD_PER_SECOND }` (the per-resolution table).
 - `POST` (`maxDuration = 300`): auth; body `{ job: WanJob, settings: WanSettingsInput,
   analysisUsd?: number }`; own-storage guard on every URL; BYOK key via
   `getAtlasKeyForUser` else **428 `{error:"no_atlas_key"}`**; `probeClipSeconds`;
@@ -254,7 +254,7 @@ else 400); `probeClipSeconds`; a clip > 15.05 s is a 400 with the handoff's mess
   ${resolution} — ${(job.goal || job.user || "").slice(0,80)}` (the `[video]` prefix is
   what `isVideoJob` and History rely on) and `params` = `{ wan: true, job, prompt,
   uploads, settings, analysis: {people, assignments, keep, notes, changes, problems},
-  atlasUsd: estWanUsd(duration), analysisUsd: analysisUsd ?? 0, creditCost: 0, seed:
+  atlasUsd: estWanUsd(duration, resolution), analysisUsd: analysisUsd ?? 0, creditCost: 0, seed:
   settings.seed ?? null, width/height: from resolution+ratio when known }`; then fetch
   each upload from R2 and `uploadMedia` it (images in token order, then the clip),
   `submitWan(key, {…, webhookUrl: atlasWebhookUrl()})` where `atlasWebhookUrl()` is
@@ -266,7 +266,8 @@ else 400); `probeClipSeconds`; a clip > 15.05 s is a 400 with the handoff's mess
   (`WAN_REFERS_DIRECT_R2 = false`) that would pass the R2 URLs straight into `refers`
   instead — Fable flips it during the live test.
 
-**`src/lib/pricing.ts`**: `WAN_USD_PER_SECOND = 0.061`, `estWanUsd(seconds)`.
+**`src/lib/pricing.ts`**: `WAN_USD_PER_SECOND` = USD per second of output by resolution (480p 0.0612 ·
+720p 0.126 · 1080p 0.252: Atlas's unit price on 2026-09-25), `estWanUsd(seconds, resolution)`.
 
 Gate B (report the outputs): `tsc`/lint green; a message-parity script
 (`scripts/wan-analysis-dryrun.mts`) that builds the who/body message text lines for
@@ -324,7 +325,7 @@ contract; if B is not merged yet, mock the fetches behind a tiny `WAN_API_MOCK` 
   resolution `Seg` (480p default), length (auto = clip length, or 2–30), ratio, seed.
   Keep the copy plain and in the app's voice; no marketing words.
 - `InspectorFooter.tsx`: video branch: `what` = `1 × ${resolution} · ${duration}s ·
-  wan3`; the cost line uses `fmtUsdFlat(estWanUsd(duration))` + "on your Atlas key"
+  wan3`; the cost line uses `fmtUsdFlat(estWanUsd(duration, resolution))` + "on your Atlas key"
   (mirror how carousels show BYOK cost in `BillingCostBox`/`CarouselsNext` — add a
   `byok` prop to `BillingCostBox` if needed); `blocker` = `video.blockers[0]`; label
   "Generate video".

@@ -572,7 +572,7 @@ export function useStudioState() {
       model: "wan3",
       params: {
         wan: true,
-        atlasUsd: estWanUsd(video.duration),
+        atlasUsd: estWanUsd(video.duration, video.resolution),
         settings: { resolution: video.resolution, duration: video.duration },
       },
     };

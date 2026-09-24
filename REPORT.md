@@ -101,8 +101,10 @@ holds every file as an R2 URL, the clip's measured length and Gemini's merged ou
 (`video.loadJob`) restores it and the same inputs compose the same prompt. `width`/`height` are nominal
 (the resolution's short side + the ratio or the clip's shape).
 
-**Pricing:** $0.061 per second of output at any resolution (`WAN_USD_PER_SECOND`, `estWanUsd`), billed
-by Atlas to the user's own key → `params.atlasUsd` (an estimate at list price), shown separately —
+**Pricing:** per second of output, by resolution: 480p $0.0612 · 720p $0.126 · 1080p $0.252
+(`WAN_USD_PER_SECOND`, `estWanUsd(seconds, resolution)`; Atlas's unit price on 2026-09-25, 10% under
+its list price), billed by Atlas to the user's own key → `params.atlasUsd` (the estimate for the row's
+resolution and length: 10 s ≈ $0.61 / $1.26 / $2.52), shown separately —
 "Wan 3.0 videos · on your Atlas key" in Costs (Summary + Content), "≈ $x on your Atlas key" in the
 footer, Lightbox and Ledger — never in `totalUsd` or credits. The Gemini analysis (≈ $0.01,
 `params.analysisUsd`) is app spend and counts in `totalUsd` (a Wan row's `rowUsd` = its `analysisUsd`).

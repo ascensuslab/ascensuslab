@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/feedback";
 import type { KeyMeta } from "@/components/ui/AtlasKeyPanel";
+import { WAN_USD_PER_SECOND } from "@/lib/pricing";
 import { uploadFile } from "@/lib/uploadClient";
 import {
   CLIP_MAX_SECONDS,
@@ -89,13 +90,21 @@ async function readBody(res: Response): Promise<Record<string, unknown>> {
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** GET /api/video → Atlas's price per second of output (null when unknown). */
-async function fetchWanPrice(): Promise<number | null> {
-  if (WAN_API_MOCK) return 0.061;
+/** GET /api/video → Atlas's price per second of output for each resolution
+ *  (null when unknown, or when the answer is not a full table). */
+async function fetchWanPrice(): Promise<Record<WanResolution, number> | null> {
+  if (WAN_API_MOCK) return WAN_USD_PER_SECOND;
   const res = await fetch("/api/video", { cache: "no-store" });
   if (!res.ok) return null;
-  const b = await readBody(res);
-  return typeof b.usdPerSecond === "number" ? b.usdPerSecond : null;
+  const t = (await readBody(res)).usdPerSecond;
+  if (!t || typeof t !== "object") return null;
+  const rates = {} as Record<WanResolution, number>;
+  for (const r of WAN_RESOLUTIONS) {
+    const v = (t as Record<string, unknown>)[r];
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return null;
+    rates[r] = v;
+  }
+  return rates;
 }
 
 /** POST /api/video/analyze — Gemini watches the clip (the app's OpenRouter
@@ -507,7 +516,8 @@ export function useWanVideo() {
   const [keyMeta, setKeyMetaState] = useState<KeyMeta | null>(null); // null = still loading
   const [keyPanelOpen, setKeyPanelOpen] = useState(false);
   const [keyFocus, setKeyFocus] = useState(0); // bumps when something asks to show the key panel
-  const [usdPerSecond, setUsdPerSecond] = useState<number | null>(null);
+  // Atlas's price per second by resolution: pricing.ts's table until GET /api/video answers
+  const [rates, setRates] = useState<Record<WanResolution, number>>(WAN_USD_PER_SECOND);
   const [submitting, setSubmitting] = useState(false);
 
   const patchJob = (fn: (j: WanUiJob) => WanUiJob) => setForm((f) => ({ ...f, job: fn(f.job) }));
@@ -525,7 +535,7 @@ export function useWanVideo() {
         .then((b) => on && setKeyMetaState({ set: !!b.set, last4: b.last4 ?? null }))
         .catch(() => on && setKeyMetaState({ set: false, last4: null }));
       fetchWanPrice()
-        .then((v) => on && v != null && setUsdPerSecond(v))
+        .then((v) => on && v != null && setRates(v))
         .catch(() => {});
     });
     return () => {
@@ -655,6 +665,7 @@ export function useWanVideo() {
   }, [form.settings, clipSeconds]);
   const resolved = "ok" in settingsCheck ? settingsCheck.ok : null;
   const resolution: WanResolution = form.settings.resolution ?? "480p";
+  const usdPerSecond = rates[resolution];
   const ratio: WanRatio = form.settings.ratio ?? "adaptive";
   const autoLength = wanAutoDuration(clipSeconds);
   const duration =
@@ -854,6 +865,8 @@ export function useWanVideo() {
       setKeyPanelOpen(true);
       setKeyFocus((n) => n + 1);
     },
+    /** Atlas's price per second of output: each resolution's, and the selected one's */
+    rates,
     usdPerSecond,
     // the prompt
     preview,

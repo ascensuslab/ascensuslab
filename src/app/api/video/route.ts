@@ -23,7 +23,8 @@ import { WAN_JOB_PREFIX } from "@/lib/wanSettle";
 
 // Wan 3.0 character replacement on Atlas Cloud, on the USER's own Atlas key (BYOK, like
 // carousels: Atlas bills them directly, the app charges no credits — creditCost 0).
-//   GET  → { usdPerSecond } for the Studio's cost line.
+//   GET  → { usdPerSecond: Record<WanResolution, number> } — WAN_USD_PER_SECOND, Atlas's price per
+//          second of output for each resolution, for the Studio's cost line.
 //   POST { id?, job, settings, analysisUsd?, analysis? } → { generationId, jobRef, prompt, settings, usd }
 // The SERVER composes the prompt (compose(): the Studio's copy is a preview, this one ships) and
 // measures the clip itself (ffmpeg). Refused before anything is written: more than 3 people,
@@ -163,7 +164,7 @@ export async function POST(req: NextRequest) {
     if (!UUID_RE.test(user.id)) throw new Error("unexpected non-UUID user id");
     const askedId = body?.id; // the optimistic card's id; anything but a UUID → a fresh one
     const id = typeof askedId === "string" && UUID_RE.test(askedId) ? askedId.toLowerCase() : randomUUID();
-    const usd = estWanUsd(settings.duration);
+    const usd = estWanUsd(settings.duration, settings.resolution);
     const spent = Number(body?.analysisUsd);
     const extras = readAnalysisExtras(body?.analysis);
     const params = {
@@ -181,7 +182,7 @@ export async function POST(req: NextRequest) {
         changes: job.changes ?? [],
         problems: extras.problems,
       },
-      atlasUsd: usd, // an estimate at list price; Atlas bills the user's key
+      atlasUsd: usd, // an estimate at Atlas's unit price for this resolution; Atlas bills the user's key
       analysisUsd: Number.isFinite(spent) && spent >= 0 && spent < 5 ? spent : 0, // app spend (OpenRouter)
       creditCost: 0,
       seed: settings.seed ?? null,
