@@ -4,7 +4,7 @@
 // Hidden once a batch is live — the sources are frozen with it.
 
 import { useRef, useState } from "react";
-import { useBulk, MAX_ITEMS, MAX_VIDEOS, MAX_PAIRS } from "@/components/bulk/useBulkStaging";
+import { useBulk, MAX_ITEMS, MAX_VIDEOS } from "@/components/bulk/useBulkStaging";
 import { Seg } from "@/components/ui/fields";
 
 export default function IngestTray() {
@@ -15,9 +15,8 @@ export default function IngestTray() {
   if (s.activeBatchId) return null;
 
   const frames = s.srcMode === "frames";
-  const pairsMode = s.srcMode === "pairs";
-  const count = frames ? s.videos.length : pairsMode ? s.pairs.length : s.staged.length;
-  const max = frames ? MAX_VIDEOS : pairsMode ? MAX_PAIRS : MAX_ITEMS;
+  const count = frames ? s.videos.length : s.staged.length;
+  const max = frames ? MAX_VIDEOS : MAX_ITEMS;
 
   return (
     <div className="rs-btray">
@@ -25,7 +24,6 @@ export default function IngestTray() {
         options={[
           { value: "images" as const, label: "Images" },
           { value: "frames" as const, label: "Video frames" },
-          { value: "pairs" as const, label: "Videos" },
         ]}
         value={s.srcMode}
         onChange={s.setSrcMode}
@@ -50,21 +48,15 @@ export default function IngestTray() {
         }}
       >
         <span>
-          {frames
-            ? "Drop videos or click to add"
-            : pairsMode
-              ? "Drop videos + reference images — they pair up in order"
-              : "Drop images or click to add"}
+          {frames ? "Drop videos or click to add" : "Drop images or click to add"}
         </span>
         <span className="rs-mono">
-          {count} / {max}
-          {pairsMode ? " pairs" : ""} ·{" "}
-          {frames ? "mp4 webm mov" : pairsMode ? "mp4 webm mov + jpg png webp" : "jpg png webp"}
+          {count} / {max} · {frames ? "mp4 webm mov" : "jpg png webp"}
         </span>
         <input
           ref={fileRef}
           type="file"
-          accept={frames ? "video/*" : pairsMode ? "video/*,image/*" : "image/*"}
+          accept={frames ? "video/*" : "image/*"}
           multiple
           hidden
           onChange={(e) => {

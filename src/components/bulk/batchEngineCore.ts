@@ -35,11 +35,12 @@ export type BatchParams = {
   mp?: number;
   denoise?: number;
   repeats?: number;
-  // Phase Z6 — video (pairs) batches. kind absent = image batch.
+  // Old SKY video (pairs) batches (retired 2026-09-24) — still stored, read
+  // only so the monitor can render them. kind absent = image batch.
   kind?: string;
   wanLoraUrl?: string;
   wanLoraStrength?: number;
-  poseStrength?: number; // advanced source-identity overrides (video batches)
+  poseStrength?: number;
   poseEnd?: number;
   costPerItem?: number;
   // frames batches: captured-frame url → the ORIGINAL video it was scrubbed
@@ -230,10 +231,14 @@ export class EngineCore {
     try {
       // ── phase 1: caption everything that needs it ──
       const { items: fresh, gens: gens0 } = await this.fetchAll();
-      // Video (pairs) batches skip captioning entirely — SKY takes no prompt;
-      // every item is submit-ready from birth. fetchAll just patched the batch
-      // row, so the kind is authoritative here.
+      // Old SKY video (pairs) batches: the generator was removed 2026-09-24,
+      // so there is nothing to resume — the rows stay viewable, the loop stops.
+      // fetchAll just patched the batch row, so the kind is authoritative here.
       const isVideo = this.snap.batch?.params?.kind === "video";
+      if (isVideo) {
+        this.patch({ notice: "This SKY video batch can't be resumed — the generator was removed." });
+        return;
+      }
       const toCaption = isVideo ? [] : fresh.filter((it) => !it.prompt?.trim());
       const captioned = new Set(fresh.filter((it) => it.prompt?.trim()).map((it) => it.id));
 
@@ -260,7 +265,7 @@ export class EngineCore {
       }
 
       // Phase O repeats: sibling items share a source_url and must get ONE
-      // Grok caption per image. Group by source and make ONE call per group —
+      // one caption per image. Group by source and make ONE call per group —
       // the route captions atomically (every prompt-null sibling succeeds or
       // fails together), so waves, per-source chains, and heal passes are
       // gone. A 409 means the batch was cancelled elsewhere: stop the loop,
@@ -312,7 +317,7 @@ export class EngineCore {
         if (this.cancelFlag || stop) return;
         this.markTransient(it.id, "submitting");
         try {
-          const res = await fetch(isVideo ? "/api/bulk/generate-video" : "/api/bulk/generate", {
+          const res = await fetch("/api/bulk/generate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ itemId: it.id }),

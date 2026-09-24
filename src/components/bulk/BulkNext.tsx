@@ -13,7 +13,6 @@ import BulkTopBar from "@/components/bulk/BulkTopBar";
 import SourcesHeader from "@/components/bulk/SourcesHeader";
 import SourcesGrid from "@/components/bulk/SourcesGrid";
 import VideoSourceList from "@/components/bulk/VideoSourceList";
-import PairList from "@/components/bulk/PairList";
 import IngestTray from "@/components/bulk/IngestTray";
 import BatchDrawer from "@/components/bulk/BatchDrawer";
 import BulkInspector from "@/components/bulk/BulkInspector";
@@ -31,8 +30,6 @@ function Regions({ engine }: { engine: BatchEngine | null }) {
         <SourcesHeader engine={engine} />
         {s.srcMode === "frames" && !s.activeBatchId ? (
           <VideoSourceList />
-        ) : s.srcMode === "pairs" && !s.activeBatchId ? (
-          <PairList />
         ) : (
           <SourcesGrid engine={engine} onOpenPreview={engine ? setLbId : undefined} />
         )}

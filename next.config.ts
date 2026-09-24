@@ -3,10 +3,14 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Phase Z7: the board trim route spawns the ffmpeg-static binary — keep it
   // out of the bundler but inside the traced function files (Fluid Compute
-  // allows the ~80MB binary).
+  // allows the ~80MB binary). Wan 3.0 (2026-09-24): both video routes spawn it
+  // too — analyze measures the clip and re-encodes one over 8 MB for Gemini,
+  // generate measures it (the 15 s / 30 s limits and the length default).
   serverExternalPackages: ["ffmpeg-static"],
   outputFileTracingIncludes: {
     "/api/board/trim": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/video/analyze": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/video": ["./node_modules/ffmpeg-static/ffmpeg"],
   },
   // R4 flip: the redesign moved from the /next preview routes to the bare
   // routes. Old bookmarks keep working. (Redirects run before middleware, so

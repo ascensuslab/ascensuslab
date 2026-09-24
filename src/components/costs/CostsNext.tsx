@@ -18,14 +18,16 @@ import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
 import { useCredits } from "@/lib/useCredits";
 import { useComputePool } from "@/lib/useComputePool";
-import { rowUsd, useSpend, type SpendRow } from "@/lib/useSpend";
+import { isWanRow, rowUsd, useSpend, wanAtlasUsd, type SpendRow } from "@/lib/useSpend";
 import {
   BILLING_MODE,
   EST_DESCRIBE_USD,
   USD_PER_GPU_SECOND,
+  WAN_USD_PER_SECOND,
   estImageUsd,
   estVideoUsd,
   fmtUsd,
+  fmtUsdFlat,
 } from "@/lib/pricing";
 import {
   dayKey,
@@ -98,16 +100,24 @@ function useSpendLedger() {
         }
       }
 
-      // group per day → per source (batch / studio / describes)
+      // group per day → per source (batch / studio / Wan 3.0 / describes)
       const byDay = new Map<
         string,
-        { batches: Map<string, { n: number; usd: number }>; studioN: number; studioUsd: number; descN: number }
+        {
+          batches: Map<string, { n: number; usd: number }>;
+          studioN: number;
+          studioUsd: number;
+          wanN: number;
+          wanUsd: number; // app spend: the Gemini analyses
+          wanAtlasUsd: number; // the user's own Atlas key — shown, never summed
+          descN: number;
+        }
       >();
       const dayOf = (iso: string) => {
         const k = dayKey(iso);
         let d = byDay.get(k);
         if (!d) {
-          d = { batches: new Map(), studioN: 0, studioUsd: 0, descN: 0 };
+          d = { batches: new Map(), studioN: 0, studioUsd: 0, wanN: 0, wanUsd: 0, wanAtlasUsd: 0, descN: 0 };
           byDay.set(k, d);
         }
         return d;
@@ -115,7 +125,11 @@ function useSpendLedger() {
       for (const g of gens) {
         const d = dayOf(g.created_at);
         const usd = rowUsd(g);
-        if (g.batch_id) {
+        if (isWanRow(g)) {
+          d.wanN++;
+          d.wanUsd += usd;
+          d.wanAtlasUsd += wanAtlasUsd(g);
+        } else if (g.batch_id) {
           const b = d.batches.get(g.batch_id) ?? { n: 0, usd: 0 };
           b.n++;
           b.usd += usd;
@@ -147,6 +161,16 @@ function useSpendLedger() {
               label: `Studio · ${d.studioN} generation${d.studioN === 1 ? "" : "s"}`,
               n: d.studioN,
               usd: d.studioUsd,
+              href: "/history",
+              linkLabel: "history",
+            });
+          }
+          if (d.wanN > 0) {
+            // cost column = app spend (Gemini); the Atlas bill is in the label
+            entries.push({
+              label: `Wan 3.0 videos · ${fmtUsdFlat(d.wanAtlasUsd)} on your Atlas key`,
+              n: d.wanN,
+              usd: d.wanUsd,
               href: "/history",
               linkLabel: "history",
             });
@@ -235,6 +259,16 @@ function UsdCosts({ viewSeg }: { viewSeg: ReactNode }) {
                 </div>
               </span>
             </div>
+            {/* BYOK: its own line, never inside the spend above */}
+            <div className="rs-cst-byok">
+              <span className="l">Wan 3.0 videos · on your Atlas key</span>
+              <span className="n">
+                {spend.loaded
+                  ? `${spend.wanVideoCount.toLocaleString()} · ${fmtUsdFlat(spend.wanVideoUsd)}`
+                  : "—"}
+              </span>
+              <span className="d">billed by Atlas to your own key, not in the spend above</span>
+            </div>
 
             <h3 className="rs-cap" style={{ margin: "24px 0 12px" }}>What things cost</h3>
             <div className="rs-rates">
@@ -255,6 +289,10 @@ function UsdCosts({ viewSeg }: { viewSeg: ReactNode }) {
               <div>
                 <span className="n">≈ {fmtUsd(EST_DESCRIBE_USD)}</span>
                 <span className="l">describe · tokens</span>
+              </div>
+              <div>
+                <span className="n">{fmtUsd(WAN_USD_PER_SECOND)}/s</span>
+                <span className="l">wan 3.0 · your atlas key</span>
               </div>
               <div>
                 <span className="n">$0</span>
@@ -331,6 +369,10 @@ function UsdCosts({ viewSeg }: { viewSeg: ReactNode }) {
                   <td>~{fmtUsd(EST_DESCRIBE_USD)} / call</td>
                 </tr>
                 <tr>
+                  <td>wan 3.0</td>
+                  <td>{fmtUsd(WAN_USD_PER_SECOND)}/s · your Atlas key</td>
+                </tr>
+                <tr>
                   <td>failed</td>
                   <td>$0</td>
                 </tr>
@@ -338,8 +380,15 @@ function UsdCosts({ viewSeg }: { viewSeg: ReactNode }) {
               </tbody>
             </table>
             <Hint>
-              Grok bills per token; a flat estimate is used until per-describe
-              usage is persisted.
+              The caption model bills per token; a flat estimate is shown here while
+              the real per-call cost is being collected.
+            </Hint>
+          </Group>
+          <Group title="Wan 3.0 videos">
+            <Hint>
+              They run on your own Atlas key, like carousels: Atlas bills them directly, so they
+              never count as app spend. Only Gemini&apos;s analysis before a video (about a cent,
+              on the app&apos;s key) does.
             </Hint>
           </Group>
         </div>

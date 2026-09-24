@@ -297,8 +297,8 @@ export default function DescribeNext() {
         <div className="rs-insp-body">
           <Group title="Model">
             <Hint>
-              One vision model (Grok), no picker. Describes are free, regardless
-              of length.
+              One vision model (Gemini via OpenRouter), no picker. Describes are free,
+              regardless of length.
             </Hint>
           </Group>
           <Group title="This session" tag={String(d.cards.length)}>

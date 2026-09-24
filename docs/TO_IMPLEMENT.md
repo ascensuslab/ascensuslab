@@ -1,6 +1,10 @@
 # To Implement — parked features (designs ready, build on Daniel's go)
 
-## 0. SKY worker: silent driving videos crash the job — ✅ SHIPPED 2026-08-26
+## 0. SKY worker: silent driving videos crash the job — ✅ SHIPPED 2026-08-26 · MOOT 2026-09-24
+
+**SKY was removed from the app 2026-09-24** (the Studio Video tab is now
+Wan 3.0 character replacement on Atlas — see REPORT.md). Everything in
+this section is history; nothing here needs doing.
 
 **Shipped exactly as designed below** via Daniel's vast.ai box: handler ffprobe
 → `_has_audio` flag → builder drops the output node's optional `audio` input.
@@ -65,8 +69,13 @@ latent flaw: the board trim's `-c:a aac` cannot conjure audio from a silent
 source, so a trimmed silent clip stays silent — and trimming an
 audio-fixed clip DROPS the track (re-encodes from the source).
 
-## 1. WAN character LoRAs in sky videos — ✅ SHIPPED (Phase X)
-App + worker + rollout all live (`/api/video` wanLoraUrl/wanLoraStrength,
+## 1. WAN character LoRAs in sky videos — ✅ SHIPPED (Phase X) · RETIRED 2026-09-24
+**Retired with SKY on 2026-09-24:** the SKY `/api/video` is gone (the
+route now serves Wan 3.0), and the template fields `wan_hf_url` /
+`wan_strength` are no longer read or written (the DB columns stay). Wan
+3.0 takes a character as pictures (face, body, expression sheet,
+outfit), not as a LoRA.
+App + worker + rollout all went live (`/api/video` wanLoraUrl/wanLoraStrength,
 builder.py node-600 injection, image pushed via patch_images_20260806.sh).
 Historical design kept below for reference.
 
@@ -116,16 +125,48 @@ See `docs/RETENTION_14D_PLAN.md` — parked until storage costs real money
 
 ## 3. Smaller parked items
 
-- **SKY worker /32 snap baked in** — builder.py + base_workflow.json fix
-  already written & tested in comfyui-test-bench/sky_api; ships with the
-  next sky image push (e.g. the WAN LoRA one above). App presets already
-  enforce /32, so this is belt-and-suspenders.
+- ~~**SKY worker /32 snap baked in**~~ — **MOOT 2026-09-24**: SKY was
+  removed from the app. (The builder.py + base_workflow.json fix was
+  written & tested in comfyui-test-bench/sky_api to ship with the next
+  sky image push, e.g. the WAN LoRA one above; whether it did is not
+  recorded here.)
 - ~~**t2i face detailer**~~ — **DROPPED 2026-08-22**: Daniel removed the face
   detailer (and faceswap) from the product entirely, so there is no i2i version
   left to port. See the banner on `PHASE_T_FACE_DETAILER.md`.
-- **Bulk-video mode — ✅ SHIPPED 2026-08-19/20 (Phase Z6/Z7)**: the /bulk
-  Videos mode (video+image pairs → SKY, per-pair res/fps) plus MotionBoard
-  at /board with two-way bridges. See REPORT.md.
+- **Bulk-video mode — ✅ SHIPPED 2026-08-19/20 (Phase Z6/Z7) · REMOVED
+  2026-09-24 with SKY**: the /bulk Videos mode (video+image pairs → SKY,
+  per-pair res/fps) is gone, with `/api/bulk/batch-video`,
+  `/api/bulk/generate-video` and the Board's "Send bundles → Videos"; old
+  video batches stay viewable but can't be re-staged. MotionBoard stays at
+  /board as "Board" (drop, trim, bundles, Send to Bulk ▸ frames/images).
+  Successor: the v2 Bulk Wan mode (§4). See REPORT.md.
 - **workflows/krea2_raw_i2i.json stray edit** — uncommitted working-tree
   change `er_sde` → `erw_sde` (invalid sampler name, harmless since the
   app always patches the sampler). Daniel to revert or keep.
+
+## 4. Wan 3.0 video — v2 (v1 = the Studio Video tab, shipped 2026-09-24)
+
+v1 is the Studio Video tab only (REPORT.md, "2026-09-24 release"; the
+contract is `docs/WAN30_PORT.md`). Parked for v2, each on Daniel's go:
+
+- **Bulk Wan mode** — many clips × one character in /bulk, with Board
+  bundles feeding it. Gets its own plan. Bulk has two modes today
+  (Images, Video frames); the SKY Videos (pairs) mode left with SKY.
+- **Board bundles → videos** — bundles are a visual grouping only since
+  SKY left (the board hint says "bundles → Bulk videos return with Wan
+  3.0"). Old boards still store each bundle's SKY `resolution` / `fps`,
+  not shown and not editable; v2 decides what they become.
+- **An Analyze-only cost record** — `/api/video/analyze` persists
+  nothing (by contract). Its OpenRouter cost (≈ $0.01) reaches Costs
+  only as `params.analysisUsd` on the row a Generate creates, so an
+  Analyze that is never followed by Generate is recorded nowhere.
+- **Handoff §9, vague changes — prompt tweak pending Daniel's OK.** When
+  the notes leave a change open ("change the wall colour of the
+  stores"), Gemini writes it open too, with no colour named (WAN3.0 run
+  `runs/2026-09-24_17-53-35`). The fix is one line in the analysis
+  prompt ("choose a concrete value when the user doesn't"). The prompts
+  are copied verbatim, so the change is made in the WAN3.0 folder
+  (`analyze.prompt.txt`) and re-synced — the procedure is in the
+  `src/lib/wan/templates.ts` header. After it,
+  `scripts/wan-analysis-dryrun.mts` differs from its recorded run on the
+  prompt lines; that is expected.

@@ -10,6 +10,7 @@ import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "@/components/ui/feedback";
 import { uploadFile } from "@/lib/uploadClient";
+import { MODELS } from "@/lib/llm-models";
 
 export const DEFAULT_DESCRIBE_INSTRUCTION =
   "Describe this image as a detailed text-to-image prompt: subject, pose, clothing, setting, lighting, camera framing and overall style, as comma-separated tags followed by one flowing sentence.";
@@ -72,7 +73,7 @@ function rowToCard(row: DescribeRow): DescribeCard {
     dbId: row.id,
     status:
       row.status === "completed" ? "done" : row.status === "failed" ? "error" : "pending",
-    model: row.model ?? "grok",
+    model: row.model ?? MODELS.describe,
     imageUrl: row.image_url,
     instruction: row.prompt ?? "",
     text: row.result_text ?? undefined,
@@ -259,7 +260,7 @@ export function useDescribe() {
     setPrepared(null);
   }
 
-  // One synchronous Grok call: optimistic card → done (or error) on response.
+  // One synchronous vision call: optimistic card → done (or error) on response.
   // The Realtime INSERT for the same row collapses via dedupeCards.
   async function runDescribe(imageUrl?: string) {
     const url = imageUrl ?? prepared?.url;
@@ -268,7 +269,7 @@ export function useDescribe() {
     const card: DescribeCard = {
       id: crypto.randomUUID(),
       status: "submitting",
-      model: "grok",
+      model: MODELS.describe,
       imageUrl: url,
       instruction: instruction.trim(),
       createdAt: Date.now(),

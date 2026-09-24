@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
-import { grokDescribe } from "@/lib/grok";
+import { describeImage } from "@/lib/openrouter";
 
-// Image → prompt, Grok-only (Phase A of the UX overhaul, 2026-08-02).
-// Synchronous: one Grok call, insert a COMPLETED describes row for history,
-// return the text. No credits (Grok cost is ours), no webhook, no pending
-// state, no reconcile — the WaveSpeed multi-model machinery is gone.
+// Image → prompt (Phase A of the UX overhaul, 2026-08-02; Gemini via
+// OpenRouter since 2026-09-24). Synchronous: one vision call, insert a
+// COMPLETED describes row for history (with the model slug and the real
+// per-call cost in `usage`), return the text. No credits (the LLM cost is
+// ours), no webhook, no pending state, no reconcile.
 
-export const maxDuration = 120; // grok-4.6 vision can think >1min under load
+export const maxDuration = 120; // a vision call can think >1min under load
 
 export async function POST(req: NextRequest) {
   try {
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "not signed in" }, { status: 401 });
     }
 
-    const result = await grokDescribe(imageUrl, prompt ?? "");
+    const result = await describeImage(imageUrl, prompt ?? "");
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
@@ -40,10 +41,11 @@ export async function POST(req: NextRequest) {
         user_id: user.id,
         status: "completed",
         image_url: imageUrl,
-        model: "grok",
+        model: result.model,
         prompt: prompt?.trim() || "",
         result_text: text,
         credits_charged: 0,
+        usage: { usd: result.usd },
       })
       .select("id, created_at")
       .single();

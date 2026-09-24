@@ -1,0 +1,122 @@
+// Wan 3.0 — THE settle path for a generations row that runs on Atlas (provider_job_id
+// "atlas:<prediction id>", params.wan). Shared by reconcile (/api/reconcile and the cron, via
+// reconcileUserGenerations) and the Atlas webhook (/api/webhooks/atlas). RunPod's machinery —
+// fetchStatus, compute pools, the 2 h artifact rescue, applyTerminalStatus/applyOrphanFailure and
+// their refunds — never sees these rows.
+//   done    → mirror the video to OUR R2 FIRST (<r2_prefix>/output_0.mp4), then flip the row: a
+//             completed row never points at Atlas's expiring URL; a failed mirror stays in flight
+//             and the next tick (webhook retry, reconcile, cron) tries again;
+//   failed  → the row fails with Atlas's reason;
+//   still processing 45 min after the row was created → fails (atlas.py's limit).
+// Every write is conditional on status pending/processing, so the webhook, a reconcile and the
+// cron racing each other is a clean no-op. Credits are never touched: Wan is BYOK
+// (params.creditCost 0) — the user's own Atlas key pays Atlas, nothing was deducted, nothing is
+// refunded. Signed output URLs are never logged; keys are never logged.
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { getPrediction, type AtlasPrediction } from "@/lib/atlas";
+import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
+import { streamUrlToR2 } from "@/lib/r2";
+
+export const WAN_JOB_PREFIX = "atlas:";
+
+export type WanSettleRow = {
+  id: string;
+  user_id: string;
+  provider_job_id: string | null;
+  status: string;
+  r2_prefix: string | null;
+  created_at: string;
+  params: unknown;
+};
+export type WanSettleResult = "completed" | "failed" | "inflight";
+
+const TIMEOUT_MS = 45 * 60 * 1000; // atlas.py gives up on a prediction after 45 min
+const ORPHAN_MS = 15 * 60 * 1000; // /api/video lives ≤ 300 s: no prediction id by now means never
+const GIVE_UP_MS = 2 * 60 * 60 * 1000; // Atlas cannot answer / the video cannot be saved for this long
+
+/** A generations row for the Atlas path: a Wan prediction id, or a Wan row whose submit never got
+ *  one (params.wan) — reconcile hands both to settleWanGeneration. */
+export function isWanRow(row: { provider_job_id?: string | null; params?: unknown }): boolean {
+  if ((row.provider_job_id ?? "").startsWith(WAN_JOB_PREFIX)) return true;
+  const p = row.params;
+  return !!p && typeof p === "object" && (p as { wan?: unknown }).wan === true;
+}
+
+async function fail(admin: SupabaseClient, id: string, reason: string): Promise<"failed"> {
+  const { error } = await admin
+    .from("generations")
+    .update({ status: "failed", error: reason.slice(0, 600), completed_at: new Date().toISOString() })
+    .eq("id", id)
+    .in("status", ["pending", "processing"]);
+  if (error) throw new Error(`wan settle update: ${error.message}`);
+  return "failed";
+}
+
+/** Settle one Wan row. `pred` = what the webhook already carries; without it the prediction is
+ *  polled on the user's own Atlas key (no key → stays in flight, never fails the row: a re-saved
+ *  key resumes it). Throws only when the database write fails (the webhook answers 5xx so Atlas
+ *  retries; reconcile counts it as skipped). */
+export async function settleWanGeneration(
+  admin: SupabaseClient,
+  row: WanSettleRow,
+  pred?: AtlasPrediction,
+): Promise<WanSettleResult> {
+  if (row.status === "completed" || row.status === "failed") return row.status;
+  const age = Date.now() - Date.parse(row.created_at);
+  const ref = row.provider_job_id ?? "";
+  if (!ref.startsWith(WAN_JOB_PREFIX)) {
+    // inserted, but the function died before Atlas gave a prediction id (serve.py's words)
+    if (age > ORPHAN_MS) return fail(admin, row.id, "The server stopped before the job reached Atlas. Press Generate again.");
+    return "inflight";
+  }
+  const id = ref.slice(WAN_JOB_PREFIX.length);
+
+  if (!pred) {
+    let key: string | null;
+    try {
+      key = await getAtlasKeyForUser(admin, row.user_id);
+    } catch (e) {
+      console.error(`wan settle ${row.id}: the Atlas key could not be read:`, e instanceof Error ? e.message : e);
+      return "inflight";
+    }
+    if (!key) {
+      console.error(`wan settle ${row.id}: the user has no Atlas key saved; prediction ${id} waits`);
+      return "inflight";
+    }
+    pred = await getPrediction(key, id);
+  }
+
+  switch (pred.state) {
+    case "done": {
+      const prefix = row.r2_prefix || `generations/${row.user_id}/${row.id}`;
+      let mirrored: string;
+      try {
+        mirrored = (await streamUrlToR2(pred.url, `${prefix}/output_0.mp4`, "video/mp4")).url;
+      } catch (e) {
+        const why = e instanceof Error ? e.message : String(e);
+        console.error(`wan settle ${row.id}: R2 mirror failed (will retry): ${why}`);
+        if (age > GIVE_UP_MS) {
+          return fail(admin, row.id, `The video finished at Atlas but could not be saved (${why}); prediction ${id}`);
+        }
+        return "inflight";
+      }
+      const { error } = await admin
+        .from("generations")
+        .update({ status: "completed", image_urls: [mirrored], completed_at: new Date().toISOString(), error: null })
+        .eq("id", row.id)
+        .in("status", ["pending", "processing"]);
+      if (error) throw new Error(`wan settle update: ${error.message}`);
+      return "completed";
+    }
+    case "failed":
+      return fail(admin, row.id, pred.error);
+    case "error":
+      // Atlas could not answer (network, 5xx, an id it does not know): the next tick asks again
+      if (age > GIVE_UP_MS) return fail(admin, row.id, `Atlas could not report on prediction ${id}: ${pred.error}`);
+      return "inflight";
+    case "processing":
+      if (age > TIMEOUT_MS) return fail(admin, row.id, `Atlas took more than 45 minutes; prediction ${id}`);
+      return "inflight";
+  }
+}

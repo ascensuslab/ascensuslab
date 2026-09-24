@@ -14,9 +14,11 @@ import {
   estImageUsd,
   estVideoUsd,
   fmtUsd,
+  fmtUsdFlat,
   gpuUsd,
   rowGpuSeconds,
 } from "@/lib/pricing";
+import { isWanRow, wanAtlasUsd } from "@/lib/useSpend";
 
 function p(j: Job, key: string): string {
   const v = j.params?.[key];
@@ -86,6 +88,16 @@ export default function LedgerDrawer() {
             <tbody>
               {rows.map((j) => {
                 const video = isVideoJob(j);
+                // Wan 3.0 rows run on the user's own Atlas key (BYOK); old
+                // SKY rows keep their stored model ("sky").
+                const wan = isWanRow(j);
+                const pw = j.params?.width;
+                const ph = j.params?.height;
+                const size = !wan
+                  ? `${j.width}×${j.height}`
+                  : typeof pw === "number" && typeof ph === "number"
+                    ? `${pw}×${ph}`
+                    : "—";
                 const time =
                   j.completedAt && j.startedAt
                     ? `${((j.completedAt - j.startedAt) / 1000).toFixed(1)}s`
@@ -93,12 +105,13 @@ export default function LedgerDrawer() {
                 // Real measured GPU seconds once the webhook stored them —
                 // the ≈-estimate only for queued/running/legacy rows.
                 const realSec = rowGpuSeconds(j.params);
-                const rowCost =
-                  BILLING_MODE === "usd"
+                const rowCost = wan
+                  ? `≈ ${fmtUsdFlat(wanAtlasUsd(j))} on your Atlas key`
+                  : BILLING_MODE === "usd"
                     ? realSec != null
                       ? fmtUsd(gpuUsd(realSec))
                       : `≈ ${fmtUsd(video ? estVideoUsd() : estImageUsd())}`
-                    : `${video ? (s.video.cost ?? "—") : s.cost} cr`;
+                    : `${video ? "—" : s.cost} cr`;
                 return (
                   <tr
                     key={j.id}
@@ -109,10 +122,8 @@ export default function LedgerDrawer() {
                     <td className="k pmt" title={j.prompt}>
                       {j.prompt || "—"}
                     </td>
-                    <td>
-                      {j.width}×{j.height}
-                    </td>
-                    <td>{video ? "sky" : (j.model ?? "raw")}</td>
+                    <td>{size}</td>
+                    <td>{wan ? "wan3 · Atlas" : (j.model ?? (video ? "video" : "raw"))}</td>
                     <td>{video ? "—" : p(j, "sampler")}</td>
                     <td className="r">{video ? "—" : p(j, "steps")}</td>
                     <td className="r">{video ? "—" : p(j, "cfg")}</td>
@@ -128,7 +139,7 @@ export default function LedgerDrawer() {
                       )}
                       {j.status === "error" && (
                         <StatusPill state="failed">
-                          <span title={j.error}>failed · refunded</span>
+                          <span title={j.error}>{wan ? "failed" : "failed · refunded"}</span>
                         </StatusPill>
                       )}
                     </td>

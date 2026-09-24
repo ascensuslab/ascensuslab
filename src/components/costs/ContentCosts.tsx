@@ -7,7 +7,9 @@
 // BatchDrawer's count×estimate math, so this reconciles with the Summary
 // ledger); studio one-offs are tiles that open the shared lightbox. Failed
 // rows are invisible by design (completed-only, "failed never billed") and
-// carousels are absent by design (BYOK — the user's own Atlas key).
+// carousels are absent by design (BYOK — the user's own Atlas key). Wan 3.0
+// videos are BYOK too: they show as content, their Atlas bill is labelled as
+// such, and only Gemini's analysis before each counts in the totals.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -22,8 +24,8 @@ import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
 import { useCredits } from "@/lib/useCredits";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { isVideoRow, rowUsd, type SpendRow } from "@/lib/useSpend";
-import { BILLING_MODE, EST_DESCRIBE_USD, fmtUsd, rowGpuSeconds } from "@/lib/pricing";
+import { isVideoRow, isWanRow, rowUsd, wanAtlasUsd, type SpendRow } from "@/lib/useSpend";
+import { BILLING_MODE, EST_DESCRIBE_USD, fmtUsd, fmtUsdFlat, rowGpuSeconds } from "@/lib/pricing";
 import { relTime } from "@/components/bulk/bulkDerive";
 import {
   dayKey,
@@ -223,6 +225,7 @@ function buildSections(
   };
   const rowCost = (g: ContentGen) => {
     if (BILLING_MODE === "usd") return rowUsd(g);
+    if (isWanRow(g)) return 0; // BYOK: no credits move (creditCost 0 is not "unknown")
     const cc = Number((g.params as { creditCost?: unknown } | null)?.creditCost);
     return Number.isFinite(cc) && cc > 0 ? cc : unit;
   };
@@ -321,6 +324,18 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
     }
     return { n, total };
   }, [sections]);
+
+  // Wan 3.0 (BYOK): their Atlas bill, on its own line — never in the totals
+  const wan = useMemo(() => {
+    let n = 0;
+    let usd = 0;
+    for (const g of led.gens ?? []) {
+      if (!isWanRow(g)) continue;
+      n++;
+      usd += wanAtlasUsd(g);
+    }
+    return { n, usd };
+  }, [led.gens]);
 
   return (
     <>
@@ -438,7 +453,11 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                           renderMedia={it.video ? () => <LazyVideo src={u} /> : undefined}
                           onOpen={() => setLbId(it.row.id)}
                         >
-                          <span className="rs-costbadge rs-mono">{fmtCost(it.cost)}</span>
+                          <span className="rs-costbadge rs-mono">
+                            {isWanRow(it.row)
+                              ? `${fmtUsdFlat(wanAtlasUsd(it.row))} Atlas`
+                              : fmtCost(it.cost)}
+                          </span>
                         </GridTile>
                       );
                     })}
@@ -504,6 +523,19 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
               Carousels.
             </Hint>
           </Group>
+          <Group title="Wan 3.0 videos · on your Atlas key">
+            <div className="rs-costline">
+              <span className="n">
+                {led.gens ? `${wan.n.toLocaleString()} video${wan.n === 1 ? "" : "s"}` : "—"}
+              </span>
+              <span className="sp" />
+              <span className="v">{led.gens ? fmtUsdFlat(wan.usd) : "—"}</span>
+            </div>
+            <Hint>
+              In the loaded window. Atlas bills them to your own key (BYOK), so they are not in
+              the totals; only Gemini&apos;s analysis before each video (about a cent) is.
+            </Hint>
+          </Group>
           {BILLING_MODE === "usd" && (
             <Group title="Describes">
               <Hint>Flat ~$0.01 estimate each.</Hint>
@@ -527,14 +559,22 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
             typeof p.width === "number" && typeof p.height === "number"
               ? `${p.width}×${p.height}`
               : "—";
+          const wanRow = isWanRow(d.row);
           return (
             <>
               <Group title="Cost">
-                <Hint>
-                  <b>{fmtCost(d.cost)}</b>
-                  {BILLING_MODE === "usd" &&
-                    (sec != null ? ` · ${sec.toFixed(1)} GPU-seconds` : " · estimated")}
-                </Hint>
+                {wanRow ? (
+                  <Hint>
+                    <b>≈ {fmtUsdFlat(wanAtlasUsd(d.row))}</b> on your Atlas key
+                    {BILLING_MODE === "usd" && ` · Gemini analysis ${fmtUsd(d.cost)} (app spend)`}
+                  </Hint>
+                ) : (
+                  <Hint>
+                    <b>{fmtCost(d.cost)}</b>
+                    {BILLING_MODE === "usd" &&
+                      (sec != null ? ` · ${sec.toFixed(1)} GPU-seconds` : " · estimated")}
+                  </Hint>
+                )}
               </Group>
               <Group title="Item">
                 <table className="rs-kv">

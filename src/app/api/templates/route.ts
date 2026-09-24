@@ -29,10 +29,8 @@ type TemplateInput = {
   scheduler?: string;
   turboLoraStrength?: number;
   mp?: number; // Phase R2: generation resolution in megapixels
-  // Phase X: character WAN-video LoRA. undefined = leave stored value alone
-  // (image-side overwrite-saves must not wipe it); "" = clear; url = set.
-  wanHfUrl?: string;
-  wanStrength?: number;
+  // (wan_hf_url / wan_strength — the SKY video LoRA — are no longer accepted
+  // since 2026-09-24; the columns stay, untouched.)
 };
 
 // (was a fixed COLUMNS list — replaced by select("*") everywhere so reads and
@@ -59,8 +57,6 @@ type CleanTemplate = {
   scheduler: string;
   turbo_lora_strength: number;
   mp: number;
-  wan_hf_url?: string | null; // absent key = don't touch the stored value
-  wan_strength?: number;
 };
 
 function cleanFields(body: TemplateInput): CleanTemplate | { error: string } {
@@ -109,17 +105,6 @@ function cleanFields(body: TemplateInput): CleanTemplate | { error: string } {
     name, hf_url, strength, trigger, features,
     steps, cfg, denoise, sampler, scheduler, turbo_lora_strength, mp,
   };
-  // Phase X: WAN LoRA fields ride along only when the client sent them.
-  if (body.wanHfUrl !== undefined) {
-    const wan = body.wanHfUrl.trim();
-    if (wan.length > 600) return { error: "wanHfUrl too long" };
-    const ws = Number(body.wanStrength ?? 1);
-    if (!Number.isFinite(ws) || ws < 0 || ws > 3) {
-      return { error: "wanStrength must be between 0 and 3" };
-    }
-    out.wan_hf_url = wan || null;
-    out.wan_strength = ws;
-  }
   return out;
 }
 
@@ -154,12 +139,6 @@ export async function POST(req: NextRequest) {
 
   const check = await checkHfLora(fields.hf_url);
   if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
-  if (fields.wan_hf_url) {
-    const wCheck = await checkHfLora(fields.wan_hf_url);
-    if (!wCheck.ok) {
-      return NextResponse.json({ error: `WAN LoRA: ${wCheck.error}` }, { status: 400 });
-    }
-  }
 
   const admin = createAdminClient();
   const { data, error } = await admin
@@ -205,12 +184,6 @@ export async function PATCH(req: NextRequest) {
   if (existing.hf_url !== fields.hf_url) {
     const check = await checkHfLora(fields.hf_url);
     if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
-  }
-  if (fields.wan_hf_url && fields.wan_hf_url !== existing.wan_hf_url) {
-    const wCheck = await checkHfLora(fields.wan_hf_url);
-    if (!wCheck.ok) {
-      return NextResponse.json({ error: `WAN LoRA: ${wCheck.error}` }, { status: 400 });
-    }
   }
 
   const { data, error } = await admin

@@ -6,7 +6,7 @@
 
 const API_BASE = "https://api.runpod.ai/v2";
 
-export type Model = "turbo" | "raw" | "sky";
+export type Model = "turbo" | "raw";
 
 export type JobStatus =
   | { status: "queued" }
@@ -50,12 +50,7 @@ function apiKey(pool?: string | null): string {
 }
 
 function endpointFor(model: Model, pool?: string | null): string {
-  const name =
-    model === "raw"
-      ? "RUNPOD_RAW_ENDPOINT"
-      : model === "sky"
-        ? "RUNPOD_SKY_ENDPOINT"
-        : "RUNPOD_TURBO_ENDPOINT";
+  const name = model === "raw" ? "RUNPOD_RAW_ENDPOINT" : "RUNPOD_TURBO_ENDPOINT";
   const id = poolVar(name, pool);
   if (!id) {
     throw new PoolConfigError(
@@ -76,11 +71,10 @@ export function assertPoolReady(pool: string | null | undefined, model: Model): 
 
 export type SubmitInput = {
   // Exactly one of these: a full patched ComfyUI graph (the original
-  // contract), the faceswap parameters object (unified krea image builds the
-  // graph worker-side, Phase M), or the SKY video params (sky-api endpoint).
+  // contract) or the faceswap parameters object (unified krea image builds
+  // the graph worker-side, Phase M).
   workflow?: unknown;
   faceswap?: Record<string, unknown>;
-  sky?: Record<string, unknown>;
   r2_prefix?: string;
   // string = original contract (works on every handler build); string[] = two+
   // distinct LoRAs in one graph — needs the list-aware handler

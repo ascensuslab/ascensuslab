@@ -26,7 +26,7 @@ export default function BulkInspectorFooter({ engine }: { engine: BatchEngine | 
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
         e.preventDefault();
-        if (s.inspTab === "carousel" && s.srcMode !== "pairs") return;
+        if (s.inspTab === "carousel") return;
         if (s.ready) s.run();
       }
     };
@@ -75,41 +75,30 @@ export default function BulkInspectorFooter({ engine }: { engine: BatchEngine | 
     );
   }
 
-  // pairs mode has no carousel surface — its inspector is the video panel
-  if (s.inspTab === "carousel" && s.srcMode !== "pairs") return <BulkCarouselFooter />;
+  if (s.inspTab === "carousel") return <BulkCarouselFooter />;
 
-  const pairsMode = s.srcMode === "pairs";
-  const n = pairsMode ? s.sourceCount : s.sourceCount * s.repeats;
-  const what = pairsMode
-    ? `${n} video${n === 1 ? "" : "s"} · per-pair output · sky`
-    : s.aspect === "source"
+  const n = s.sourceCount * s.repeats;
+  const what =
+    s.aspect === "source"
       ? `${n} image${n === 1 ? "" : "s"} · source ~${s.mp.toFixed(1)}MP · raw`
       : `${n} image${n === 1 ? "" : "s"} · ${s.fixedDims.width}×${s.fixedDims.height} · raw`;
   const label =
     s.phase === "uploading"
-      ? pairsMode
-        ? `Staging ${s.uploadedCount}…`
-        : `Staging ${s.uploadedCount}/${s.sourceCount}…`
+      ? `Staging ${s.uploadedCount}/${s.sourceCount}…`
       : s.phase === "creating"
         ? "Creating batch…"
         : s.sourceCount === 0
-          ? pairsMode
-            ? "Add video + image pairs first"
-            : s.srcMode === "frames"
-              ? "Add videos first"
-              : "Add images first"
-          : !pairsMode && s.undecodable
+          ? s.srcMode === "frames"
+            ? "Add videos first"
+            : "Add images first"
+          : s.undecodable
             ? "Remove undecodable videos"
-            : pairsMode
-              ? `Queue ${n} video${n === 1 ? "" : "s"}`
-              : `Queue ${n} source${n === 1 ? "" : "s"}`;
+            : `Queue ${n} source${n === 1 ? "" : "s"}`;
   // the CTA keeps its verb — the blocker is a reason line, not a label (§1a)
   const blockWhy =
-    s.phase !== "idle" || s.sourceCount === 0 || (!pairsMode && s.undecodable)
+    s.phase !== "idle" || s.sourceCount === 0 || s.undecodable
       ? null
-      : pairsMode && s.incompletePairs > 0
-        ? `${s.incompletePairs} pair${s.incompletePairs === 1 ? "" : "s"} incomplete — each needs a video and an image`
-        : !pairsMode && !s.selectedTemplateId
+      : !s.selectedTemplateId
           ? "pick a template first (top bar)"
           : s.insufficient
             ? BILLING_MODE === "usd"
@@ -119,15 +108,15 @@ export default function BulkInspectorFooter({ engine }: { engine: BatchEngine | 
 
   return (
     <div className="rs-foot">
-      {s.grokReady === false && !pairsMode && (
+      {s.captionReady === false && (
         <div style={{ marginBottom: 9 }}>
-          <Banner>GROK_API isn&apos;t configured on the server — captioning can&apos;t run.</Banner>
+          <Banner>OPENROUTER_API_KEY isn&apos;t configured on the server — captioning can&apos;t run.</Banner>
         </div>
       )}
       <BillingCostBox
         what={what}
         count={n}
-        video={pairsMode}
+        video={false}
         totalCredits={s.totalCost}
         credits={s.credits}
       />

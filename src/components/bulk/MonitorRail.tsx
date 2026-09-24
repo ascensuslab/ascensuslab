@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import { Group } from "@/components/studio/Inspector";
 import { sendBulkSeed } from "@/lib/bulk-handoff";
+import { toast } from "@/components/ui/feedback";
 import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd } from "@/lib/pricing";
 import { cancelledBreakdown, fmtClock, fmtDur, fmtEta } from "@/components/bulk/bulkDerive";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
@@ -23,36 +24,13 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
   const submitted = Object.keys(e.gens).length;
 
   function reuseInBulk() {
-    // Video batches rebuild PAIR seeds — every per-pair setting rides along,
-    // and the batch's WAN LoRA restores through videoParams.
+    // Old SKY video batches can't be re-staged — their generator is gone
+    // (2026-09-24); the rows stay viewable here.
     if (isVideo) {
-      const pairs = e.items
-        .filter((it) => it.pair_url)
-        .map((it) => ({
-          videoUrl: it.source_url,
-          imageUrl: it.pair_url as string,
-          width: it.width ?? 704,
-          height: it.height ?? 1280,
-          fps: it.fps ?? 30,
-          ...(it.max_seconds != null ? { maxSeconds: it.max_seconds } : {}),
-          ...(it.prompt ? { prompt: it.prompt } : {}),
-        }));
-      sendBulkSeed({
-        sources: [],
-        pairs,
-        ...(p.wanLoraUrl || p.poseStrength != null || p.poseEnd != null
-          ? {
-              videoParams: {
-                ...(p.wanLoraUrl
-                  ? { wanLoraUrl: p.wanLoraUrl, wanLoraStrength: p.wanLoraStrength }
-                  : {}),
-                ...(p.poseStrength != null ? { poseStrength: p.poseStrength } : {}),
-                ...(p.poseEnd != null ? { poseEnd: p.poseEnd } : {}),
-              },
-            }
-          : {}),
+      toast({
+        title: "SKY was removed",
+        detail: "video pairs can't be re-staged — SKY was removed; videos now run on Wan 3.0 in the Studio Video tab",
       });
-      router.push("/bulk");
       return;
     }
     const seen = new Set<string>();
@@ -221,15 +199,11 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
               <tbody>
                 <tr>
                   <td>model</td>
-                  <td>sky · video</td>
+                  <td>sky · video (retired generator)</td>
                 </tr>
                 <tr>
                   <td>output</td>
                   <td>per-pair — see rows</td>
-                </tr>
-                <tr>
-                  <td>WAN LoRA</td>
-                  <td>{p.wanLoraUrl ? `on ×${p.wanLoraStrength ?? 1}` : "—"}</td>
                 </tr>
                 <tr>
                   <td>videos</td>

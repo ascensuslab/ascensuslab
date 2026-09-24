@@ -5,6 +5,10 @@
 // figure. Powers the top-bar "$ this week" chip and the Costs page summary.
 // Refreshes on the same "credits-changed" event the balance uses (fired after
 // every submit/refund), so the chip moves as work lands.
+// Wan 3.0 videos (params.wan) are BYOK like carousels: Atlas bills the user's
+// own key, so their video cost (params.atlasUsd) is counted on its own line
+// (wanVideoUsd) and never in totalUsd. Only Gemini's analysis before them
+// (params.analysisUsd, the app's OpenRouter key) is app spend.
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -20,10 +24,15 @@ import {
 export type SpendSummary = {
   totalUsd: number;
   imageCount: number;
+  /** app-billed (RunPod) videos — Wan 3.0 videos are counted in wanVideoCount */
   videoCount: number;
   describeCount: number;
   /** finished carousel slides (Atlas, flat-priced — not RunPod rows) */
   carouselCount: number;
+  /** finished Wan 3.0 videos (BYOK: billed to the user's own Atlas key) */
+  wanVideoCount: number;
+  /** their Atlas cost (sum of params.atlasUsd) — never part of totalUsd */
+  wanVideoUsd: number;
   /** avg captured gpu seconds per completed image (null until any captured) */
   avgImageGpuSec: number | null;
   loaded: boolean;
@@ -35,6 +44,8 @@ const EMPTY: SpendSummary = {
   videoCount: 0,
   describeCount: 0,
   carouselCount: 0,
+  wanVideoCount: 0,
+  wanVideoUsd: 0,
   avgImageGpuSec: null,
   loaded: false,
 };
@@ -61,8 +72,27 @@ export function isVideoRow(r: SpendRow): boolean {
   return !!url && /\.(mp4|webm)(\?|$)/i.test(url);
 }
 
-/** one row's $: exact when the webhook captured gpuSeconds, estimated otherwise */
+type WithParams = { params?: Record<string, unknown> | null };
+const posUsd = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+/** A Wan 3.0 generation (/api/video stamps params.wan) — BYOK on Atlas. */
+export function isWanRow(r: WithParams): boolean {
+  return !!r.params?.wan;
+}
+/** Atlas's estimate for a Wan row's video: the user's own key, never app spend. */
+export const wanAtlasUsd = (r: WithParams): number => posUsd(r.params?.atlasUsd);
+/** Gemini's analysis before a Wan row (the app's OpenRouter key): app spend. */
+export const wanAnalysisUsd = (r: WithParams): number => posUsd(r.params?.analysisUsd);
+
+/** one row's APP $: exact when the webhook captured gpuSeconds, estimated
+ *  otherwise. A Wan 3.0 row's video is $0 here (BYOK, like carousels) — its
+ *  app spend is only the Gemini analysis that came before it, so History, the
+ *  Costs ledger and totalUsd agree. */
 export function rowUsd(r: SpendRow): number {
+  if (isWanRow(r)) return wanAnalysisUsd(r);
   const sec = rowGpuSeconds(r.params);
   if (sec != null) return gpuUsd(sec);
   return gpuUsd(isVideoRow(r) ? DEFAULT_VIDEO_GPU_SEC : DEFAULT_IMAGE_GPU_SEC);
@@ -76,9 +106,17 @@ export function summarizeSpend(
   let totalUsd = 0;
   let imageCount = 0;
   let videoCount = 0;
+  let wanVideoCount = 0;
+  let wanVideoUsd = 0;
   let capturedSec = 0;
   let capturedN = 0;
   for (const r of rows) {
+    if (isWanRow(r)) {
+      wanVideoCount++;
+      wanVideoUsd += wanAtlasUsd(r); // the user's Atlas key — its own line
+      totalUsd += wanAnalysisUsd(r); // Gemini, on the app's key
+      continue;
+    }
     const video = isVideoRow(r);
     if (video) videoCount++;
     else imageCount++;
@@ -102,6 +140,8 @@ export function summarizeSpend(
     videoCount,
     describeCount,
     carouselCount,
+    wanVideoCount,
+    wanVideoUsd,
     avgImageGpuSec: capturedN > 0 ? capturedSec / capturedN : null,
     loaded: true,
   };

@@ -194,7 +194,7 @@ export async function POST(req: NextRequest) {
       }
       effScheduler = body.scheduler;
     }
-    // Features feed the Grok captioner; an empty/whitespace override inherits.
+    // Features feed the captioner; an empty/whitespace override inherits.
     let effFeatures = template.features.trim();
     if (typeof body.features === "string" && body.features.trim()) {
       if (body.features.length > 2000) {
@@ -285,7 +285,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Phase O repeats: expand each image into N item rows. Repeats of one image
-    // share a source_url, so the caption route Grok-captions the first and
+    // share a source_url, so the caption route captions the first and
     // COPIES onto siblings — one caption per image, N generations, N seeds.
     const expanded = items.flatMap((it) => Array(repeats).fill(it) as ItemInput[]);
     const { error: itemsErr } = await admin.from("bulk_items").insert(

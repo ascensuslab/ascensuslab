@@ -8,7 +8,8 @@
 
 import { useStudio } from "@/components/studio/useStudioState";
 import MediaLightbox, { type LightboxItem } from "@/components/ui/MediaLightbox";
-import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd } from "@/lib/pricing";
+import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd, fmtUsdFlat } from "@/lib/pricing";
+import { isWanRow, wanAtlasUsd } from "@/lib/useSpend";
 import StatusPill from "@/components/ui/StatusPill";
 import Button from "@/components/ui/Button";
 import { LoraChip } from "@/components/ui/chips";
@@ -41,14 +42,26 @@ export default function Lightbox() {
     const job = byId.get(it.id);
     if (!job) return null;
     const video = isVideoJob(job) || (!!job.images?.[0] && VIDEO_URL_RE.test(job.images[0]));
+    // Wan 3.0 (BYOK on the user's Atlas key): its own model/dims/cost words.
+    // Old SKY rows keep their stored model ("sky").
+    const wan = isWanRow(job);
+    const wanSet = (job.params?.settings ?? {}) as { duration?: unknown; resolution?: unknown };
+    const pw = job.params?.width;
+    const ph = job.params?.height;
+    const dims = !wan
+      ? `${job.width}×${job.height}`
+      : typeof pw === "number" && typeof ph === "number"
+        ? `${pw}×${ph}`
+        : "—";
     const elapsed =
       job.completedAt && job.startedAt
         ? `${((job.completedAt - job.startedAt) / 1000).toFixed(1)}s`
         : "—";
-    const rowCost =
-      BILLING_MODE === "usd"
+    const rowCost = wan
+      ? `≈ ${fmtUsdFlat(wanAtlasUsd(job))} on your Atlas key`
+      : BILLING_MODE === "usd"
         ? `≈ ${fmtUsd(video ? estVideoUsd() : estImageUsd())}`
-        : `${video ? (s.video.cost ?? "—") : s.cost} cr`;
+        : `${video ? "—" : s.cost} cr`;
     const loras: { name: string; strength: number }[] = Array.isArray(job.params?.loras)
       ? (job.params!.loras as { name: string; strength: number }[])
       : [];
@@ -57,7 +70,7 @@ export default function Lightbox() {
       <>
         {job.status === "done" && <StatusPill state="done" />}
         {job.status === "error" && (
-          <StatusPill state="failed">{job.dbId ? "failed · refunded" : "failed"}</StatusPill>
+          <StatusPill state="failed">{job.dbId && !wan ? "failed · refunded" : "failed"}</StatusPill>
         )}
         {job.status === "generating" && <StatusPill state="running">running</StatusPill>}
         {(job.status === "queued" || job.status === "submitting") && <StatusPill state="queued" />}
@@ -74,8 +87,11 @@ export default function Lightbox() {
         )}
         <table className="rs-lb-params">
           <tbody>
-            <tr><td>dimensions</td><td>{job.width}×{job.height}</td></tr>
-            <tr><td>model</td><td>{video ? "sky" : (job.model ?? "raw")}</td></tr>
+            <tr><td>dimensions</td><td>{dims}</td></tr>
+            <tr><td>model</td><td>{wan ? "wan3 · Atlas" : (job.model ?? (video ? "video" : "raw"))}</td></tr>
+            {wan && typeof wanSet.duration === "number" && (
+              <tr><td>length</td><td>{wanSet.duration}s · {String(wanSet.resolution ?? "—")}</td></tr>
+            )}
             {!video && (
               <>
                 <tr><td>sampler</td><td>{param(job, "sampler")} / {param(job, "scheduler")}</td></tr>

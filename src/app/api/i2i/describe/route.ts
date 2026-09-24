@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { grokCaption, grokKeySet } from "@/lib/grok";
+import { captionForCharacter, openrouterKeySet } from "@/lib/openrouter";
 
-// Studio i2i describe — the same character-aware Grok caption bulk uses, but
+// Studio i2i describe — the same character-aware caption bulk uses, but
 // stateless and for one image: the studio sends the source image URL + the
 // (per-run editable) features, gets back the scene prompt, and prepends its own
 // prefix client-side. No DB, no credits — captions are free; the generation
-// that follows goes through the normal /api/generate studio flow. Grok only.
+// that follows goes through the normal /api/generate studio flow.
 
-export const maxDuration = 120; // grok-4.6 vision can think >1min under load
+export const maxDuration = 120; // a vision call can think >1min under load
 
 export async function GET() {
-  return NextResponse.json({ keySet: grokKeySet() });
+  return NextResponse.json({ keySet: openrouterKeySet() });
 }
 
 export async function POST(req: NextRequest) {
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "features required" }, { status: 400 });
     }
 
-    const result = await grokCaption(imageUrl.trim(), features);
+    const result = await captionForCharacter(imageUrl.trim(), features);
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }

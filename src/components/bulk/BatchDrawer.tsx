@@ -219,54 +219,12 @@ export default function BatchDrawer() {
   const last = rows?.[0];
 
   async function reuse(b: BatchAgg) {
-    // Video (pairs) batches re-stage as pairs with their per-pair settings.
+    // Old SKY video batches can't be re-staged — the generator is gone
+    // (2026-09-24); the rows stay viewable in the monitor.
     if (b.params?.kind === "video") {
-      const { data: vItems } = await createClient()
-        .from("bulk_items")
-        .select("source_url, pair_url, width, height, fps, max_seconds, prompt")
-        .eq("batch_id", b.id)
-        .order("idx");
-      const pairs = ((vItems ?? []) as {
-        source_url: string;
-        pair_url: string | null;
-        width: number | null;
-        height: number | null;
-        fps: number | null;
-        max_seconds: number | null;
-        prompt: string | null;
-      }[])
-        .filter((it) => it.pair_url)
-        .map((it) => ({
-          videoUrl: it.source_url,
-          imageUrl: it.pair_url as string,
-          width: it.width ?? 704,
-          height: it.height ?? 1280,
-          fps: it.fps ?? 30,
-          ...(it.max_seconds != null ? { maxSeconds: it.max_seconds } : {}),
-          ...(it.prompt ? { prompt: it.prompt } : {}),
-        }));
-      s.applySeed({
-        sources: [],
-        pairs,
-        ...(b.params.wanLoraUrl || b.params.poseStrength != null || b.params.poseEnd != null
-          ? {
-              videoParams: {
-                ...(b.params.wanLoraUrl
-                  ? {
-                      wanLoraUrl: b.params.wanLoraUrl,
-                      wanLoraStrength: b.params.wanLoraStrength,
-                    }
-                  : {}),
-                ...(b.params.poseStrength != null ? { poseStrength: b.params.poseStrength } : {}),
-                ...(b.params.poseEnd != null ? { poseEnd: b.params.poseEnd } : {}),
-              },
-            }
-          : {}),
-      });
       toast({
-        kind: "ok",
-        title: "Batch inputs loaded",
-        detail: `${pairs.length} video pair${pairs.length === 1 ? "" : "s"} + settings restored`,
+        title: "SKY was removed",
+        detail: "video pairs can't be re-staged — SKY was removed; videos now run on Wan 3.0 in the Studio Video tab",
       });
       return;
     }

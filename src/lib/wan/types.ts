@@ -1,0 +1,57 @@
+// Wan 3.0 character replacement — the shared types (docs/WAN30_PORT.md "Types"; slice A owns
+// this file, slices B and C import it). Pure and isomorphic, like everything in src/lib/wan/
+// except analyze.ts / media.ts. The job shape is exactly what fill.compose() takes in Python.
+
+export type WanGender = "woman" | "man";
+export type WanPictureRole = "face" | "body" | "expressions" | "outfit";
+export const WAN_SCALES = ["bust", "waist", "hips", "butt"] as const;
+export type WanScale = (typeof WAN_SCALES)[number];
+export type WanFigure = Record<WanScale, string>;           // a size name per scale (bodyWords keys)
+
+/** A picture slot. The UI stores the R2 public URL (+ display name); the golden
+ *  cases use plain booleans. compose() only needs truthiness; uploads() needs the url. */
+export type WanPic = { url: string; name?: string } | string | boolean | null | undefined;
+export const picUrl = (p: WanPic): string =>
+  typeof p === "string" ? p : p && typeof p === "object" ? p.url : "";
+export const hasPic = (p: WanPic): boolean => Boolean(p);
+
+export type WanCharacter = {
+  name?: string;                 // shown to Gemini as `Subject N: "<name>"`; "" → "Character N"
+  gender: WanGender;
+  face: WanPic;                  // required (checkJob)
+  body?: WanPic;
+  expressions?: WanPic;
+  outfit?: WanPic;
+  target?: string;               // Gemini's assignments[].target (or a user-given one)
+  figure?: WanFigure;            // Gemini's body sizes — only women with a body picture
+};
+
+/** The whole job = exactly the shape fill.compose() takes in Python (golden/cases.json). */
+export type WanJob = {
+  clip?: WanPic;                 // @Video1 (a URL in the app; absent in golden cases)
+  characters: WanCharacter[];    // 1..3
+  background?: WanPic;
+  goal?: string;                 // the user's "Notes for Gemini" (only the analysis reads it)
+  user?: string;                 // the extra instruction — normalizeUser() applied at compose
+  keep?: string[];               // Gemini: who stays
+  notes?: string[];              // Gemini: clip facts (max 6 reach the prompt)
+  changes?: string[];            // Gemini: requested changes (max 8)
+  description?: string;          // Gemini: what happens (max 3 sentences, only when describe)
+  describe?: boolean;
+};
+
+export type WanUpload = { token: string; role: "video" | WanPictureRole | "background"; char: number | null; url: string };
+export type ComposeResult = { uploads: WanUpload[]; prompt: string };   // prompt ends with "\n"
+
+export type WanResolution = "480p" | "720p" | "1080p";
+export type WanRatio = "adaptive" | "9:16" | "16:9" | "1:1" | "4:3" | "3:4";
+export type WanSettingsInput = { resolution?: WanResolution; duration?: number | "auto"; ratio?: WanRatio; seed?: number | null };
+export type WanSettings = { resolution: WanResolution; duration: number; ratio: WanRatio; audio: true; enable_thinking: false; seed?: number };
+
+export type WanPerson = { id: string; description: string; on_screen: string };
+export type WanAssignment = { label: string; person: string; target: string };
+export type WanAnalysis = { people: WanPerson[]; assignments: WanAssignment[]; keep: string[]; notes: string[]; changes: string[]; description: string; problems: string[] };
+export type WanBody = { label: string } & WanFigure;
+export type WanAnalyzeResult = { model: string; usd: number; analysis: WanAnalysis; bodies: WanBody[]; checks: string[] };
+
+export class WanJobError extends Error {}   // "a job Wan cannot take as it stands" — message = what to change

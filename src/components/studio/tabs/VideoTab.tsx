@@ -1,333 +1,677 @@
 "use client";
-import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
-// Video (SKY character transfer): driving video + character reference → mp4.
-// Reference comes from "generate 4 frames" (scrub a frame → template i2i × 4,
-// pick the best) or a direct upload. Preset ladder is /32-locked.
+// Video — Wan 3.0 character replacement (docs/WAN30_PORT.md "Slice C"; the
+// behaviour of the WAN3.0 handoff's page, §8, in Realstagram's own design).
+// Replaces one to three people in a clip with the user's characters: the clip,
+// a face (+ optional body, expression sheet, outfit) per person, an optional
+// background, notes for Gemini, an optional extra instruction — then the live
+// prompt (read-only, tokens highlighted; hovering a slot lights its token), the
+// upload order and the video settings. The Atlas key gates only Generate: the
+// whole job can be prepared, and analysed, before a key is saved.
+// State: useWanVideo (via the studio store); the footer holds the CTA.
 
-import { useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
-import { BILLING_MODE, estImageUsd, fmtUsd } from "@/lib/pricing";
 import { Group } from "@/components/studio/Inspector";
-import { Hint, Input, Label, ParamRow, Seg, Select, Textarea } from "@/components/ui/fields";
+import { personLabel, secs, type WanSlot, type WanVideoState } from "@/components/studio/useWanVideo";
+import AtlasKeyPanel from "@/components/ui/AtlasKeyPanel";
 import Button from "@/components/ui/Button";
-import { Chip } from "@/components/ui/chips";
-import VideoScrubber from "@/components/VideoScrubber";
-import { VIDEO_FPS, VIDEO_PRESETS } from "@/lib/video-presets";
+import { confirm as confirmDialog } from "@/components/ui/Dialog";
+import { Check, Hint, Input, Label, Seg, Select, Textarea } from "@/components/ui/fields";
+import { WAN_USD_PER_SECOND, fmtUsd } from "@/lib/pricing";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { CLIP_MAX_SECONDS, MAX_PROMPT_CHARS, normalizeUser, wanLabel } from "@/lib/wan/compose";
+import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
+import type { WanPictureRole, WanUpload } from "@/lib/wan/types";
+
+const PICS: { role: WanPictureRole; title: string; hint: (woman: boolean) => string; used?: string }[] = [
+  { role: "face", title: "Face", hint: () => "face, hair and complexion · required" },
+  {
+    role: "body",
+    title: "Body",
+    hint: (woman) => `body and proportions${woman ? ", breast size" : ", build"} · optional`,
+  },
+  { role: "expressions", title: "Expression sheet", hint: () => "four panels of expressions · optional" },
+  {
+    role: "outfit",
+    title: "Outfit",
+    hint: () => "optional · without it the clip's clothes stay",
+    used: "replaces the clip's clothes",
+  },
+];
+const ROLE_WORD: Record<WanUpload["role"], string> = {
+  video: "clip",
+  face: "face",
+  body: "body",
+  expressions: "expression sheet",
+  outfit: "outfit",
+  background: "background",
+};
+const NAME_EXAMPLES = ["Anna", "Jake", "Mia"];
+
+const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
+
+/** Split text at its @ImageN / @Video1 tokens; tokens become <mark>s. */
+function marks(text: string, hot: string | null): ReactNode[] {
+  return text.split(/(@(?:Image|Video)\d+)/g).map((part, i) =>
+    i % 2 ? (
+      <mark key={i} className={part === hot ? "hot" : undefined}>
+        {part}
+      </mark>
+    ) : (
+      part
+    ),
+  );
+}
 
 export default function VideoTab() {
   const s = useStudio();
   const v = s.video;
-  const fileInput = useRef<HTMLInputElement>(null);
-  const refInput = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-  const [refOver, setRefOver] = useState(false);
+  // the token of the slot under the pointer — lights up in the prompt
+  const [hot, setHot] = useState<string | null>(null);
+  const tokenOf = (char: number | null, role: WanUpload["role"]) =>
+    v.order.find((u) => u.char === char && u.role === role)?.token ?? null;
+  const heat = (token: string | null) => (on: boolean) => setHot(on && token ? token : null);
+  const people = v.job.characters;
+  const many = people.length > 1;
+  const somethingSet =
+    !!v.job.clip || !!v.job.background || !!v.notes || !!v.extra || !!v.analysis || people.some((c) => c.face || c.name);
 
-  const candidateJobs = v.candidates
-    .map((id) => s.jobs.find((j) => j.dbId === id))
-    .filter((j) => !!j);
+  async function startOver() {
+    const ok = await confirmDialog({
+      title: "Start over?",
+      body: "The clip, the people, the notes, the analysis and the settings are cleared from this form. Files already uploaded stay in storage, and videos you generated stay in the gallery.",
+      confirmLabel: "Clear the form",
+      danger: false,
+    });
+    if (ok) v.reset();
+  }
 
   return (
     <>
-      <Group title="Driving video" tag={v.drive?.url ? "set" : undefined}>
-        {!v.drive ? (
-          <>
-            <div
-              className={`rs-srcdrop ${over ? "over" : ""}`}
-              onClick={() => fileInput.current?.click()}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setOver(true);
-              }}
-              onDragLeave={() => setOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setOver(false);
-                const f = e.dataTransfer.files?.[0];
-                if (f) s.onPickDriveVideo(f);
-              }}
-            >
-              driving video — drop or click (uploads straight to R2)
-            </div>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="video/*"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) s.onPickDriveVideo(f);
-                e.target.value = "";
-              }}
-            />
-          </>
-        ) : (
-          <div className="rs-srcprev">
-            <VideoScrubber
-              src={v.drive.previewUrl}
-              duration={v.drive.duration}
-              onEl={s.setScrubEl}
-            />
-            <div className="rs-vname" title={v.drive.name}>
-              {v.uploading ? "uploading…" : v.drive.name}
-            </div>
-            <span className="x" title="remove" onClick={() => s.setVideo({ drive: null, candidates: [] })}>
-              ×
-            </span>
-          </div>
-        )}
-      </Group>
+      <KeySection v={v} />
 
-      <Group title="Character reference" tag={v.ref?.url ? "set" : undefined}>
-        <Seg
-          options={[
-            { value: "generate", label: "generate from frame" },
-            { value: "direct", label: "use an image" },
-          ] as const}
-          value={v.refSource}
-          onChange={(m) => s.setVideo({ refSource: m })}
-        />
-        {v.refSource === "generate" ? (
-          <div style={{ marginTop: 8 }}>
-            <Label>Template</Label>
-            <Select
-              value={v.templateId}
-              onChange={(e) => {
-                const id = e.target.value;
-                const t = s.templates.find((x) => x.id === id);
-                s.setVideo({
-                  templateId: id,
-                  // the character's WAN LoRA rides along when the template has one
-                  ...(t?.wan_hf_url
-                    ? { wanUrl: t.wan_hf_url, wanStrength: Number(t.wan_strength ?? 1) }
-                    : {}),
-                });
-              }}
-            >
-              <option value="">pick a template…</option>
-              {s.templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </Select>
-            <div style={{ marginTop: 8 }}>
-              <Button
-                variant="ghost"
-                disabled={!v.templateId || !v.drive || !!v.busy}
-                onClick={s.generateFrameCandidates}
-                title="scrub to a frame above, then generate 4 template i2i candidates from it"
-              >
-                {v.busy
-                  ? `${v.busy}…`
-                  : `Generate 4 frames${
-                      BILLING_MODE === "usd"
-                        ? ` · ≈ ${fmtUsd(4 * estImageUsd())}`
-                        : s.cost
-                          ? ` · ${s.cost * 4} cr`
-                          : ""
-                    }`}
-              </Button>
-            </div>
-            {candidateJobs.length > 0 && (
-              <div className="rs-cands">
-                {candidateJobs.map((j) => {
-                  const url = j!.images?.[0];
-                  const picked = !!url && v.ref?.url === url;
-                  return (
-                    <div
-                      key={j!.id}
-                      className={`rs-tile ${picked ? "pick" : ""}`}
-                      title={url ? "use as the character reference" : "generating…"}
-                      onClick={() => {
-                        if (url) s.setVideo({ ref: { url, previewUrl: url } });
-                      }}
-                    >
-                      {url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={thumbUrl(url, 200)} onError={thumbFallback} alt="candidate" loading="lazy" />
-                      ) : (
-                        <div className="rs-tile-state">
-                          <span className="lbl">
-                            {j!.status === "error" ? "failed" : "generating"}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            {v.ref?.url && <Hint><b>reference picked</b> — ready to generate</Hint>}
-          </div>
-        ) : (
-          <div style={{ marginTop: 8 }}>
-            {!v.ref ? (
-              <>
-                <div
-                  className={`rs-srcdrop ${refOver ? "over" : ""}`}
-                  onClick={() => refInput.current?.click()}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setRefOver(true);
-                  }}
-                  onDragLeave={() => setRefOver(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setRefOver(false);
-                    const f = e.dataTransfer.files?.[0];
-                    if (f && f.type.startsWith("image/")) {
-                      s.onPickRefImage(f);
-                      return;
-                    }
-                    const dropped =
-                      e.dataTransfer.getData("text/uri-list") ||
-                      e.dataTransfer.getData("text/plain");
-                    if (dropped) s.setVideo({ ref: { url: dropped, previewUrl: dropped } });
-                  }}
-                >
-                  reference image — drop or click
-                </div>
-                <input
-                  ref={refInput}
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) s.onPickRefImage(f);
-                    e.target.value = "";
-                  }}
-                />
-              </>
-            ) : (
-              <div className="rs-srcprev">
-                {/* the ORIGINAL, not a thumb — right-click → open gives the real file */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={v.ref.previewUrl} onError={thumbFallback} alt="reference" />
-                <span className="tag">{v.uploading ? "uploading…" : "reference"}</span>
-                <span className="x" title="remove" onClick={() => s.setVideo({ ref: null })}>
-                  ×
-                </span>
-              </div>
-            )}
-          </div>
+      <div className="rs-wintro">
+        <Hint>
+          Replace one to three people in a clip with your own characters. Wan 3.0 keeps the clip&apos;s
+          movement, camera and sound.
+        </Hint>
+        {somethingSet && (
+          <Button variant="quiet" size="sm" onClick={startOver}>
+            Start over
+          </Button>
         )}
-      </Group>
+      </div>
 
-      <Group title="Character WAN LoRA" tag={v.wanUrl.trim() ? "on" : undefined}>
-        <Label>Quick-fill from template</Label>
-        <Select
-          value=""
-          onChange={(e) => {
-            const t = s.templates.find((x) => x.id === e.target.value);
-            if (!t) return;
-            if (t.wan_hf_url) {
-              s.setVideo({ wanUrl: t.wan_hf_url, wanStrength: Number(t.wan_strength ?? 1) });
-            } else {
-              s.setVideo({ wanUrl: "" });
+      <Group
+        title="Clip"
+        tag={v.job.clip && v.clipSeconds ? (v.clipTooLong ? `over ${CLIP_MAX_SECONDS} s` : secs(v.clipSeconds)) : undefined}
+        tagBad={v.clipTooLong}
+      >
+        <div className="rs-wslots">
+          <Slot
+            title="Clip"
+            video
+            token="@Video1"
+            slot={v.job.clip}
+            hint={`the video to change · ${CLIP_MAX_SECONDS} s max`}
+            meta={
+              v.job.clip
+                ? [v.job.clip.name, v.clipSeconds ? secs(v.clipSeconds) : "length unknown"].filter(Boolean).join(" · ")
+                : undefined
             }
-          }}
-        >
-          <option value="">pick a template…</option>
-          {s.templates.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-              {t.wan_hf_url ? "" : " (no WAN LoRA saved)"}
-            </option>
-          ))}
-        </Select>
-        <div style={{ marginTop: 8 }}>
-          <Label>WAN LoRA URL</Label>
-          <Input
-            placeholder="https://huggingface.co/…/resolve/main/….safetensors"
-            value={v.wanUrl}
-            spellCheck={false}
-            onChange={(e) => s.setVideo({ wanUrl: e.target.value })}
+            bad={v.clipTooLong}
+            onFile={v.setClip}
+            onUrl={v.setClipUrl}
+            onClear={() => v.setClip(null)}
+            onHot={heat("@Video1")}
           />
         </div>
-        {v.wanUrl.trim() && (
-          <div style={{ marginTop: 8 }}>
-            <ParamRow
-              label="Strength"
-              value={v.wanStrength}
-              min={0}
-              max={3}
-              step={0.05}
-              onChange={(x) => s.setVideo({ wanStrength: x })}
-            />
-          </div>
+        {v.clipTooLong && (
+          <Hint bad>
+            The clip is {secs(v.clipSeconds)}. Wan takes at most {CLIP_MAX_SECONDS} s of reference video, so trim it
+            before uploading.
+          </Hint>
         )}
-        <Hint>
-          optional — a <b>WAN-video</b> LoRA (not the image LoRA) applied to the
-          generation. Public HF URL only. Saving a template while this is set
-          stores it on the template.
-        </Hint>
       </Group>
 
-      <Group title="Prompt" tag={v.prompt.trim() ? "tweaked" : "advanced"}>
-        <Textarea
-          value={v.prompt}
-          placeholder="optional — leave empty for the tuned default"
-          onChange={(e) => s.setVideo({ prompt: e.target.value })}
-        />
-        <Hint>
-          steers the video model itself (scene, mood, clothing). The deployed
-          graph runs promptless — the motion comes from the driving video, the
-          face from the reference — so empty is the tuned default; use this to
-          nudge, not to describe the whole shot.
-        </Hint>
+      {people.map((c, i) => (
+        <Group key={c.key} title={wanLabel(i)}>
+          <div className="rs-wperson">
+            <Seg
+              options={[
+                { value: "woman", label: "Woman" },
+                { value: "man", label: "Man" },
+              ] as const}
+              value={c.gender}
+              onChange={(gender) => v.setPerson(i, { gender })}
+            />
+            <Input
+              value={c.name ?? ""}
+              placeholder={`name, e.g. ${NAME_EXAMPLES[i] ?? "Sam"} (optional)`}
+              aria-label={`${wanLabel(i)} name`}
+              onChange={(e) => v.setPerson(i, { name: e.target.value })}
+            />
+            {many && (
+              <button
+                type="button"
+                className="rs-x"
+                title={`remove ${wanLabel(i)}`}
+                aria-label={`remove ${wanLabel(i)}`}
+                onClick={() => v.removePerson(i)}
+              >
+                ×
+              </button>
+            )}
+          </div>
+          <div className="rs-wslots">
+            {PICS.map((p) => {
+              const token = tokenOf(i, p.role);
+              const slot = c[p.role];
+              return (
+                <Slot
+                  key={p.role}
+                  title={p.title}
+                  token={token}
+                  slot={slot}
+                  hint={p.hint(c.gender === "woman")}
+                  meta={slot ? [slot.name, p.used].filter(Boolean).join(" · ") : undefined}
+                  onFile={(f) => v.setPic(i, p.role, f)}
+                  onUrl={(u) => v.setPicUrl(i, p.role, u)}
+                  onClear={() => v.setPic(i, p.role, null)}
+                  onHot={heat(token)}
+                />
+              );
+            })}
+          </div>
+        </Group>
+      ))}
+      {people.length < v.maxPeople && (
+        <button type="button" className="rs-wadd" onClick={v.addPerson}>
+          + Add a person
+        </button>
+      )}
+      {people.length === 1 && (
+        <Hint>Add a person only when the clip has more than one person to replace; Gemini then works out who is who.</Hint>
+      )}
+
+      <Group title="Background">
+        <div className="rs-wslots">
+          <Slot
+            title="Background"
+            token={tokenOf(null, "background")}
+            slot={v.job.background}
+            hint="optional · without it the clip's background stays"
+            meta={v.job.background ? [v.job.background.name, "replaces the clip's background"].filter(Boolean).join(" · ") : undefined}
+            onFile={v.setBackground}
+            onUrl={v.setBackgroundUrl}
+            onClear={() => v.setBackground(null)}
+            onHot={heat(tokenOf(null, "background"))}
+          />
+        </div>
       </Group>
 
       <Group
-        title="Source identity"
-        tag={v.poseStrength !== 1 || v.poseEnd !== 1 ? "tweaked" : "advanced"}
+        title="Notes for Gemini"
+        tag={v.analysis ? (v.analysisStale ? "out of date" : "analyzed") : undefined}
+        tagBad={v.analysisStale}
       >
-        <ParamRow
-          label="Pose strength"
-          value={v.poseStrength}
-          min={0.2}
-          max={1.5}
-          step={0.05}
-          onChange={(x) => s.setVideo({ poseStrength: x })}
-        />
-        <ParamRow
-          label="Pose end"
-          value={v.poseEnd}
-          min={0.2}
-          max={1}
-          step={0.05}
-          onChange={(x) => s.setVideo({ poseEnd: x })}
+        <Textarea
+          className="rs-wtext"
+          value={v.notes}
+          placeholder="e.g. Replace the woman on the left with Anna and the man at the bar with Jake. Remove her necklace and the poster behind her."
+          onChange={(e) => v.setNotes(e.target.value)}
         />
         <Hint>
-          how much the driving person bleeds into the result — expressions and
-          their identity ride the same signal. <b>Pose end</b> &lt; 1 stops
-          source guidance before the fine-detail steps (try 0.7: motion kept,
-          less source face). <b>Pose strength</b> scales the whole signal.
-          1 / 1 = the tuned default.
+          Who is who, and anything to change, add or remove. Gemini watches the clip, works out who is who and writes
+          your changes into the prompt, pinned to what it sees. It gets the clip, the faces, any outfits and
+          background, and each woman&apos;s body picture for her size words.
+        </Hint>
+        <div className="rs-wbar">
+          <Button variant="ghost" size="sm" disabled={v.analyzing || !!v.analyzeBlocker} onClick={() => void v.analyze()}>
+            {v.analyzing ? "Watching the clip…" : v.analysis ? "Analyze again" : "Analyze with Gemini"}
+          </Button>
+          <span className="rs-wmuted">
+            {v.analyzing ? "this takes up to a minute" : (v.analyzeBlocker ?? "Gemini · about a cent a run")}
+          </span>
+        </div>
+        {v.analyzing && <div className="rs-wire rs-wgap" />}
+        {v.analyzeError && <div className="rs-note err rs-wgap">Gemini failed: {v.analyzeError}</div>}
+        <AnalysisBox v={v} hot={hot} />
+        <div className="rs-wgap">
+          <Check on={v.describe} onChange={v.setDescribe}>
+            Add Gemini&apos;s description of the clip to the prompt
+          </Check>
+        </div>
+      </Group>
+
+      <Group title="Extra instruction">
+        <Textarea
+          className="rs-wtext"
+          value={v.extra}
+          placeholder="e.g. change from day to night"
+          onChange={(e) => v.setExtra(e.target.value)}
+        />
+        <Hint>
+          Optional. Goes at the very end of the prompt word for word, without Gemini, and wins over anything it
+          contradicts. Words inside {"{ }"} are spoken aloud by Wan.
         </Hint>
       </Group>
 
-      <Group title="Output">
-        <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-          {VIDEO_PRESETS.map((p, i) => (
-            <Chip key={p.label} outline on={v.presetIdx === i} onClick={() => s.setVideo({ presetIdx: i })}>
-              {p.label} · {p.w}×{p.h}
-            </Chip>
-          ))}
+      <PromptGroup v={v} hot={hot} />
+
+      <Group title="Video" tag={`${v.duration} s · ${v.resolution}`}>
+        <Label>Resolution</Label>
+        <Seg
+          options={WAN_RESOLUTIONS.map((r) => ({ value: r, label: r }))}
+          value={v.resolution}
+          onChange={(resolution) => v.setSettings({ resolution })}
+        />
+        <div className="rs-wgen">
+          <div>
+            <Label>Length, s</Label>
+            <Input
+              className="rs-mono"
+              inputMode="numeric"
+              value={typeof v.settings.duration === "number" ? String(v.settings.duration) : ""}
+              placeholder={`auto (${v.autoLength})`}
+              onChange={(e) => {
+                const d = e.target.value.replace(/\D/g, "");
+                v.setSettings({ duration: d ? Number(d) : "auto" });
+              }}
+            />
+          </div>
+          <div>
+            <Label>Ratio</Label>
+            <Select value={v.ratio} onChange={(e) => v.setSettings({ ratio: e.target.value as (typeof WAN_RATIOS)[number] })}>
+              {WAN_RATIOS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label>Seed</Label>
+            <Input
+              className="rs-mono"
+              inputMode="numeric"
+              value={v.settings.seed != null ? String(v.settings.seed) : ""}
+              placeholder="random"
+              onChange={(e) => {
+                const d = e.target.value.replace(/\D/g, "");
+                v.setSettings({ seed: d ? Number(d) : null });
+              }}
+            />
+          </div>
         </div>
-        <div style={{ display: "flex", gap: 4, marginTop: 8 }}>
-          {VIDEO_FPS.map((f) => (
-            <Chip key={f} outline on={v.fps === f} onClick={() => s.setVideo({ fps: f })}>
-              {f}→{f * 2} fps
-            </Chip>
-          ))}
-        </div>
-        <div style={{ marginTop: 8 }}>
-          <ParamRow label="Max secs" value={v.seconds} min={1} max={20} onChange={(x) => s.setVideo({ seconds: Math.round(x) })} />
-        </div>
-        {v.error && <Hint bad>{v.error}</Hint>}
+        <Hint>
+          Auto length = the clip&apos;s length, capped so the clip and the video stay within 30 s together. Adaptive
+          ratio follows the clip. Atlas bills {fmtUsd(v.usdPerSecond ?? WAN_USD_PER_SECOND)} per second of video to
+          your own key; the sound always comes from the clip.
+        </Hint>
       </Group>
     </>
+  );
+}
+
+/** The Atlas key: the full form until a key is saved, then one quiet line. */
+function KeySection({ v }: { v: WanVideoState }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // a 428 from Generate (or anything else) asks to show the form: bring it into view
+  useEffect(() => {
+    if (v.keyFocus) ref.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [v.keyFocus]);
+  if (v.keyMeta === null) return <div ref={ref} />;
+  const open = !v.keyMeta.set || v.keyPanelOpen;
+  return (
+    <div ref={ref} className={cls("rs-group", "rs-wkeysec", open && !v.keyMeta.set && "need")}>
+      {open ? (
+        <>
+          <AtlasKeyPanel meta={v.keyMeta} onChange={v.setKeyMeta} product="video" />
+          {v.keyMeta.set ? (
+            <div className="rs-wgap">
+              <Button variant="quiet" size="sm" onClick={() => v.setKeyPanelOpen(false)}>
+                Done
+              </Button>
+            </div>
+          ) : (
+            <Hint>Only Generate needs the key: you can prepare and analyse the whole job first.</Hint>
+          )}
+        </>
+      ) : (
+        <div className="rs-wkey">
+          <span className="rs-cap sm">Atlas key</span>
+          <span className="rs-mono">••••{v.keyMeta.last4 ?? "????"}</span>
+          <span className="rs-spacer" />
+          <Button variant="quiet" size="sm" onClick={() => v.setKeyPanelOpen(true)}>
+            Manage
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One upload slot: thumbnail, what it is, its live @ token (or "skipped"),
+ *  remove. Click to pick; drop a file, or a result dragged from the gallery. */
+function Slot({
+  title,
+  hint,
+  meta,
+  token,
+  slot,
+  video,
+  bad,
+  onFile,
+  onUrl,
+  onClear,
+  onHot,
+}: {
+  title: string;
+  hint: string;
+  /** shown instead of the hint once the slot is filled */
+  meta?: string;
+  token: string | null;
+  slot: WanSlot | null;
+  video?: boolean;
+  bad?: boolean;
+  onFile: (f: File) => void;
+  onUrl: (url: string) => void;
+  onClear: () => void;
+  onHot: (on: boolean) => void;
+}) {
+  const [over, setOver] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const src = slot ? slot.preview || (video ? slot.url : slot.url ? thumbUrl(slot.url, 64) : "") : "";
+  const line = slot ? (slot.uploading ? `${slot.name ?? "file"} · uploading…` : meta || slot.name || "") : hint;
+  return (
+    <>
+      <div
+        className={cls("rs-wslot", slot && "filled", over && "over", bad && "bad")}
+        role="button"
+        tabIndex={0}
+        aria-label={`${title}: ${slot ? "replace" : "add"}`}
+        onClick={() => input.current?.click()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            input.current?.click();
+          }
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          const f = e.dataTransfer.files?.[0];
+          if (f) {
+            onFile(f);
+            return;
+          }
+          const url = e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain");
+          if (url) onUrl(url);
+        }}
+        onMouseEnter={() => onHot(true)}
+        onMouseLeave={() => onHot(false)}
+        onFocus={() => onHot(true)}
+        onBlur={() => onHot(false)}
+      >
+        <span className="th">
+          {src ? (
+            video ? (
+              <video
+                src={src}
+                muted
+                playsInline
+                preload="metadata"
+                onLoadedMetadata={(e) => {
+                  const el = e.currentTarget;
+                  try {
+                    el.currentTime = Math.min(0.1, (el.duration || 0) / 2);
+                  } catch {
+                    /* no frame: the box stays empty */
+                  }
+                }}
+              />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={src} alt="" onError={thumbFallback} />
+            )
+          ) : (
+            <span className="plus">+</span>
+          )}
+        </span>
+        <span className="m">
+          <span className="t">{title}</span>
+          <span className="s" title={line}>
+            {line}
+          </span>
+        </span>
+        <span className={cls("rs-wtok", !token && "skip")}>{token ?? "skipped"}</span>
+        {slot ? (
+          <button
+            type="button"
+            className="rs-x"
+            title={`remove the ${title.toLowerCase()}`}
+            aria-label={`remove the ${title.toLowerCase()}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onClear();
+            }}
+          >
+            ×
+          </button>
+        ) : (
+          <span className="rs-wxgap" />
+        )}
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept={video ? "video/*" : "image/*"}
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onFile(f);
+          e.target.value = "";
+        }}
+      />
+    </>
+  );
+}
+
+/** What Gemini found — who replaces whom, sizes, who stays, changes, notes,
+ *  description, problems, everyone it saw. */
+function AnalysisBox({ v, hot }: { v: WanVideoState; hot: string | null }) {
+  const a = v.analysis;
+  if (!a) return null;
+  const d = a.analysis;
+  const problems = [...(d.problems ?? []), ...(a.checks ?? [])];
+  const nameOf = (label: string) => {
+    const i = Number(label.replace(/\D/g, "")) - 1;
+    return v.job.characters[i]?.name?.trim() || "";
+  };
+  const items = (xs: string[]) => xs.map((x, i) => <li key={i}>{marks(x, hot)}</li>);
+  return (
+    <div className="rs-wbox">
+      <div className="hd">
+        <span className="rs-cap sm">What Gemini found</span>
+        <span className="rs-spacer" />
+        <button type="button" className="rs-x" title="drop the analysis" aria-label="drop the analysis" onClick={v.clearAnalysis}>
+          ×
+        </button>
+      </div>
+      <div className="mt">{a.model ? `${fmtUsd(a.usd)} · ${a.model}` : "rebuilt from the reused video"}</div>
+      {v.analysisStale && (
+        <div className="rs-note err">
+          The analysis is out of date: the inputs changed after Gemini looked. Press Analyze again; until then these
+          results stay in the prompt.
+        </div>
+      )}
+      {(d.assignments ?? []).length > 0 && (
+        <>
+          <div className="sub">Who replaces whom</div>
+          <ul>
+            {d.assignments.map((x) => (
+              <li key={x.label}>
+                <b>
+                  {x.label}
+                  {nameOf(x.label) ? ` (${nameOf(x.label)})` : ""}
+                </b>{" "}
+                replaces {marks(x.target || "", hot)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {(a.bodies ?? []).length > 0 && (
+        <>
+          <div className="sub">Body sizes · their fixed words go into the prompt</div>
+          <ul>
+            {a.bodies.map((b) => (
+              <li key={b.label}>
+                <b>{b.label}</b> {b.bust} bust · {b.waist} waist · {b.hips} hips · {b.butt} butt
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {(d.keep ?? []).length > 0 && (
+        <>
+          <div className="sub">Stays as is</div>
+          <ul>{items(d.keep)}</ul>
+        </>
+      )}
+      {(d.changes ?? []).length > 0 && (
+        <>
+          <div className="sub">Your changes, as written into the prompt</div>
+          <ul>{items(d.changes)}</ul>
+        </>
+      )}
+      {(d.notes ?? []).length > 0 && (
+        <>
+          <div className="sub">Notes it adds to the prompt</div>
+          <ul>{items(d.notes)}</ul>
+        </>
+      )}
+      {d.description && (
+        <>
+          <div className="sub">What happens · {v.describe ? "in the prompt" : "not in the prompt"}</div>
+          <p className="desc">{marks(d.description, hot)}</p>
+        </>
+      )}
+      {problems.length > 0 && (
+        <>
+          <div className="sub">Problems</div>
+          <ul className="bad">
+            {problems.map((x, i) => (
+              <li key={i}>{x}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {(d.people ?? []).length > 0 && (
+        <details>
+          <summary>Everyone Gemini saw ({d.people.length})</summary>
+          <ul>
+            {d.people.map((x) => (
+              <li key={x.id}>
+                <b>{x.id}</b> {x.description} <span className="mt">{x.on_screen}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/** The prompt exactly as it will be sent (read-only), its length against Wan's
+ *  cap, Copy, and the order the files are uploaded in. */
+function PromptGroup({ v, hot }: { v: WanVideoState; hot: string | null }) {
+  const [copyLabel, setCopyLabel] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const prompt = "prompt" in v.preview ? v.preview.prompt : "";
+  const shown = prompt.replace(/\s+$/, "");
+  const over = prompt.length > MAX_PROMPT_CHARS;
+  const user = normalizeUser(v.extra);
+  const at = user && shown ? shown.lastIndexOf(user) : -1;
+  const single = v.job.characters.length === 1 && !v.job.characters[0]?.name?.trim();
+
+  function copy() {
+    const say = (label: string) => {
+      setCopyLabel(label);
+      setTimeout(() => setCopyLabel(null), 1800);
+    };
+    // no clipboard access (permissions, http): select the text for ⌘C instead
+    const select = () => {
+      const el = box.current;
+      const sel = window.getSelection();
+      if (!el || !sel) return;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      say(/Mac|iPhone|iPad/.test(navigator.userAgent) ? "Press ⌘C" : "Press Ctrl+C");
+    };
+    try {
+      navigator.clipboard.writeText(shown).then(() => say("Copied"), select);
+    } catch {
+      select();
+    }
+  }
+
+  const orderWord = (u: WanUpload) => {
+    const who = u.char === null || single ? "" : personLabel(v.job.characters[u.char] ?? {}, u.char);
+    return who ? `${who} ${ROLE_WORD[u.role]}` : ROLE_WORD[u.role];
+  };
+
+  return (
+    <Group title="Prompt" tag={over ? "over the limit" : undefined} tagBad={over}>
+      <div
+        ref={box}
+        className={cls("rs-wprompt", !shown && "empty")}
+        tabIndex={0}
+        aria-label="the prompt Wan 3.0 gets"
+      >
+        {shown
+          ? at < 0
+            ? marks(shown, hot)
+            : [
+                <Fragment key="a">{marks(shown.slice(0, at), hot)}</Fragment>,
+                <span key="b" className="ins" title="your extra instruction, word for word">
+                  {marks(user, hot)}
+                </span>,
+                <Fragment key="c">{marks(shown.slice(at + user.length), hot)}</Fragment>,
+              ]
+          : (v.promptIssue ?? "")}
+      </div>
+      <div className="rs-wbar">
+        <Button variant="ghost" size="sm" disabled={!shown} onClick={copy}>
+          {copyLabel ?? "Copy prompt"}
+        </Button>
+        <span className={cls("rs-wmuted", "rs-mono", over && "bad")}>
+          {prompt.length.toLocaleString("en-US")} / {MAX_PROMPT_CHARS.toLocaleString("en-US")}
+        </span>
+      </div>
+      <div className={cls("rs-cap", "sm", "rs-wgap", v.pictureCount > v.maxPictures && "rs-wover")}>
+        Upload order · {v.pictureCount} of {v.maxPictures} pictures
+      </div>
+      <ol className="rs-worder">
+        {v.order.map((u) => (
+          <li key={u.token}>
+            <code className={u.token === hot ? "hot" : undefined}>{u.token}</code> {orderWord(u)}
+          </li>
+        ))}
+      </ol>
+      <Hint>
+        Generate uploads the files to Atlas in this order and sends the prompt above unchanged; the server builds it
+        again from the same inputs.
+      </Hint>
+    </Group>
   );
 }

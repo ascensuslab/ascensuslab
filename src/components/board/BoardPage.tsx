@@ -46,10 +46,6 @@ export default function BoardPage() {
         sendBulkSeed({ sources: s });
         router.push("/bulk");
       },
-      sendPairsToBulk: (pairs) => {
-        sendBulkSeed({ sources: [], pairs });
-        router.push("/bulk");
-      },
       zipFiles: api.zipFiles,
     };
     const inst = initMotionBoard(ref.current, deps);
@@ -71,7 +67,7 @@ export default function BoardPage() {
         <span id="mbCounts" className="mono" />
         <span className="hint">
           drop media · click video plays · ⌘-click / ⌘-drag select · B bundle · T trim · corners
-          resize · ⌘scroll zoom
+          resize · ⌘scroll zoom · bundles → Bulk videos return with Wan 3.0
         </span>
         <span id="mbVolwrap" title="video volume">
           <svg
@@ -92,9 +88,6 @@ export default function BoardPage() {
         </span>
         <button id="mbExportBtn" type="button">
           Export zip
-        </button>
-        <button id="mbSendBundles" type="button" title="expand every bundle into video+image pairs in Bulk">
-          Send bundles → Videos
         </button>
       </header>
       <div id="mbViewport">

@@ -7,8 +7,10 @@ This directory is a clean workspace. The website, backend, Supabase, and payment
 ## Read these first
 - **ZERO CONTEXT? → `REPORT.md`** — the full map of what's built, live, and in-flight, with pointers into
   every phase doc. Read it first after a compaction.
-- **CURRENT TASK → all core phases (A–J) are shipped and live; no active build task.** Next likely work:
-  a design pass, or turning payments back on. (Historical pointer was `PHASE_I_HISTORY_REUSE.md`.)
+- **CURRENT TASK → the Wan 3.0 / OpenRouter release shipped 2026-09-24** (every LLM call on OpenRouter →
+  Gemini 3.8 Flash; the SKY video generator removed; the Studio Video tab is Wan 3.0 character
+  replacement on Atlas Cloud, on each user's own key). No active build task — `REPORT.md` is the map,
+  `docs/WAN30_PORT.md` the Wan 3.0 contract. (Historical pointer was `PHASE_I_HISTORY_REUSE.md`.)
 - **Older pointer for reference: `PHASE_I_HISTORY_REUSE.md`** — Phase H (describe tab UX) is done. Now: split
   Generations vs Describes in the History tab, and make every generation reproducible via a **"Reuse"**
   action that loads a past generation's exact inputs back into the studio (same seed → same image). Plus a
@@ -58,7 +60,7 @@ This directory is a clean workspace. The website, backend, Supabase, and payment
 
 ## Compute pools (Phase Y) — which RunPod ACCOUNT pays
 - A **pool = one RunPod account**, named by env-var suffix: pool `agency` reads
-  `RUNPOD_API_KEY_AGENCY` / `RUNPOD_RAW_ENDPOINT_AGENCY` / `RUNPOD_SKY_ENDPOINT_AGENCY`. No suffix =
+  `RUNPOD_API_KEY_AGENCY` / `RUNPOD_RAW_ENDPOINT_AGENCY`. No suffix =
   the owner's own account. Secrets stay in env; `profiles.compute_pool` holds only the pool NAME
   (NULL = default). Assignment is a service-role/dashboard update — there is deliberately no user
   UPDATE policy, since writing it chooses who pays.

@@ -1,26 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
-import { grokCaption, grokKeySet } from "@/lib/grok";
+import { captionForCharacter, openrouterKeySet } from "@/lib/openrouter";
 
-// Grok captioning (Phase K §2) — happens entirely OUTSIDE ComfyUI, one image
-// per call so a 100-image batch can never hit the serverless time limit; the
-// client drives the loop, one call per SOURCE image. Captioning is
-// source-atomic: success writes the prompt onto ALL sibling rows sharing the
-// source_url, failure marks them ALL failed — repeats can never split-brain
-// ("1 failed, 2 running"). Every write is scoped `.is("prompt", null)`, so a
-// concurrent caller (second tab) can't be clobbered: zero rows updated means
-// the other tab won — return its persisted prompt instead. The Grok call +
-// system prompt live in src/lib/grok.ts (shared with the studio i2i
-// describe). A failure here costs zero credits and zero GPU: nothing is
-// submitted until every caption settled, and retries never re-bill.
+// Captioning (Phase K §2; Gemini via OpenRouter since 2026-09-24) — happens
+// entirely OUTSIDE ComfyUI, one image per call so a 100-image batch can never
+// hit the serverless time limit; the client drives the loop, one call per
+// SOURCE image. Captioning is source-atomic: success writes the prompt onto
+// ALL sibling rows sharing the source_url, failure marks them ALL failed —
+// repeats can never split-brain ("1 failed, 2 running"). Every write is scoped
+// `.is("prompt", null)`, so a concurrent caller (second tab) can't be
+// clobbered: zero rows updated means the other tab won — return its persisted
+// prompt instead. The call + system prompt live in src/lib/openrouter.ts
+// (shared with the studio i2i describe). A failure here costs zero credits and
+// zero GPU: nothing is submitted until every caption settled, and retries
+// never re-bill. A model REFUSAL is a failure like any other — it is never
+// written as a caption.
 
-export const maxDuration = 120; // grok-4.6 vision can think >1min under load
+export const maxDuration = 120; // a vision call can think >1min under load
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function GET() {
   // Health probe — lets the bulk page fail fast before spending anything.
-  return NextResponse.json({ keySet: grokKeySet() });
+  return NextResponse.json({ keySet: openrouterKeySet() });
 }
 
 export async function POST(req: NextRequest) {
@@ -47,7 +49,7 @@ export async function POST(req: NextRequest) {
 
     // Fast path — this image was already captioned (this row or any sibling
     // sharing the source_url). Fill every still-uncaptioned sibling from it
-    // and never call Grok twice for one image. This is also the heal for
+    // and never call the model twice for one image. This is also the heal for
     // split-brain rows left by the pre-atomic engine: a failed prompt-null
     // sibling picks up its luckier sibling's caption here, for free.
     const existing = item.prompt?.trim()
@@ -83,7 +85,7 @@ export async function POST(req: NextRequest) {
     if (batch.status === "cancelled") {
       return NextResponse.json({ error: "batch cancelled" }, { status: 409 });
     }
-    // Video batches (Phase Z6) have nothing to caption — SKY takes no prompt.
+    // Old video batches (the retired SKY pairs mode) have nothing to caption.
     if ((batch.params as { kind?: string } | null)?.kind === "video") {
       return NextResponse.json({ error: "video batches have nothing to caption" }, { status: 400 });
     }
@@ -92,7 +94,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "batch has no character features" }, { status: 400 });
     }
 
-    const result = await grokCaption(item.source_url, features);
+    const result = await captionForCharacter(item.source_url, features);
     if (!result.ok) {
       // Atomic failure: every still-uncaptioned sibling of this image fails
       // together — a caption failure is a property of the IMAGE, so repeats
@@ -123,7 +125,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
 
-    // Atomic success: one Grok call captions the IMAGE — every prompt-null
+    // Atomic success: one call captions the IMAGE — every prompt-null
     // sibling gets it, including ones previously marked failed.
     const { data: updated } = await admin
       .from("bulk_items")

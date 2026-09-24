@@ -1,0 +1,181 @@
+[
+  {
+    "name": "01-one-woman-face-only",
+    "about": "The smallest job: one woman, only a face picture, nothing else.",
+    "job": {
+      "characters": [
+        {
+          "gender": "woman",
+          "face": true,
+          "body": false,
+          "expressions": false,
+          "outfit": false
+        }
+      ],
+      "background": false,
+      "user": ""
+    }
+  },
+  {
+    "name": "02-one-woman-full-with-sizes",
+    "about": "Face, body, expression sheet and outfit, Gemini's sizes, and an extra instruction.",
+    "job": {
+      "characters": [
+        {
+          "gender": "woman",
+          "face": true,
+          "body": true,
+          "expressions": true,
+          "outfit": true,
+          "figure": {
+            "bust": "massive",
+            "waist": "thin",
+            "hips": "wide",
+            "butt": "huge"
+          }
+        }
+      ],
+      "background": false,
+      "user": "change from day to night."
+    }
+  },
+  {
+    "name": "03-one-man-new-background",
+    "about": "A man with face and body, no outfit (keeps the clip's clothes), and a new background.",
+    "job": {
+      "characters": [
+        {
+          "gender": "man",
+          "face": true,
+          "body": true,
+          "expressions": false,
+          "outfit": false
+        }
+      ],
+      "background": true,
+      "user": ""
+    }
+  },
+  {
+    "name": "04-two-people-full-analysis",
+    "about": "Two people with everything Gemini returns: targets, sizes, keep, notes, changes (one with exact new words) and the description switched on.",
+    "job": {
+      "characters": [
+        {
+          "gender": "woman",
+          "face": true,
+          "body": true,
+          "expressions": true,
+          "outfit": true,
+          "target": "the woman in @Video1 on the left who walks to the bar",
+          "figure": {
+            "bust": "huge",
+            "waist": "thin",
+            "hips": "wide",
+            "butt": "big"
+          }
+        },
+        {
+          "gender": "man",
+          "face": true,
+          "body": true,
+          "expressions": false,
+          "outfit": false,
+          "target": "the man in @Video1 sitting at the bar"
+        }
+      ],
+      "background": true,
+      "user": "",
+      "keep": [
+        "The waiter behind the bar stays exactly as he is."
+      ],
+      "notes": [
+        "Subject 1 hands Subject 2 a glass at about 5 s.",
+        "The mirror behind the bar shows Subject 1 from 3 s to 6 s; it shows her too."
+      ],
+      "changes": [
+        "Remove the silver necklace Subject 1 wears; her neck is bare in every frame.",
+        "At about 7 s Subject 2 says {See you tomorrow.} instead of his original line."
+      ],
+      "description": "Subject 1 walks from the door to the bar and hands Subject 2 a glass. Subject 2 turns on his stool and takes it. The camera follows Subject 1 in one slow move.",
+      "describe": true
+    }
+  },
+  {
+    "name": "05-three-people-mixed",
+    "about": "Three people with different pictures each: shows the upload numbering and the per-person wording.",
+    "job": {
+      "characters": [
+        {
+          "gender": "woman",
+          "face": true,
+          "body": false,
+          "expressions": false,
+          "outfit": true,
+          "target": "the woman in @Video1 on the left"
+        },
+        {
+          "gender": "man",
+          "face": true,
+          "body": false,
+          "expressions": false,
+          "outfit": false,
+          "target": "the man in @Video1 in the middle"
+        },
+        {
+          "gender": "woman",
+          "face": true,
+          "body": true,
+          "expressions": false,
+          "outfit": false,
+          "target": "the woman in @Video1 on the right",
+          "figure": {
+            "bust": "big",
+            "waist": "average",
+            "hips": "average",
+            "butt": "medium"
+          }
+        }
+      ],
+      "background": false,
+      "user": ""
+    }
+  },
+  {
+    "name": "06-real-run-2026-09-24_17-53-35",
+    "about": "Rebuilt from a real run (runs/2026-09-24_17-53-35): one woman, Gemini's real answer, description off.",
+    "job": {
+      "characters": [
+        {
+          "gender": "woman",
+          "face": true,
+          "body": true,
+          "expressions": true,
+          "outfit": true,
+          "target": "the woman in @Video1",
+          "figure": {
+            "bust": "massive",
+            "waist": "thin",
+            "hips": "wide",
+            "butt": "huge"
+          }
+        }
+      ],
+      "background": false,
+      "user": "",
+      "keep": [
+        "The man sitting on the storefront ledge in the background remains unchanged."
+      ],
+      "notes": [
+        "Subject 1 holds a mobile phone in her hand throughout.",
+        "The storefront glass windows reflect Subject 1 as she walks by."
+      ],
+      "changes": [
+        "Subject 1 has no makeup and no visible tattoos across all frames.",
+        "Change the color of the storefront walls and the sidewalk pavement throughout the video."
+      ],
+      "description": "A woman walks down a sunny city sidewalk past luxury storefronts while holding her phone. The camera tracks alongside and behind her as she continues forward.",
+      "describe": false
+    }
+  }
+]

@@ -39,7 +39,7 @@ export default function ComposeTab() {
           {s.img?.value && (
             <>
               <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                <Button variant="ghost" size="sm" disabled={s.describing} onClick={s.describeToPrompt} title="Grok-describe the source into the prompt box for review">
+                <Button variant="ghost" size="sm" disabled={s.describing} onClick={s.describeToPrompt} title="describe the source into the prompt box for review">
                   {s.describing ? "describing…" : "Describe → prompt"}
                 </Button>
                 <Button variant="ghost" size="sm" disabled={s.describing || !s.canQueue} onClick={s.describeAndGenerate} title="describe, then generate immediately">

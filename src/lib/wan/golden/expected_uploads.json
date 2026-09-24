@@ -1,0 +1,164 @@
+{
+  "01-one-woman-face-only": [
+    {
+      "token": "@Video1",
+      "role": "video",
+      "subject": null
+    },
+    {
+      "token": "@Image1",
+      "role": "face",
+      "subject": 1
+    }
+  ],
+  "02-one-woman-full-with-sizes": [
+    {
+      "token": "@Video1",
+      "role": "video",
+      "subject": null
+    },
+    {
+      "token": "@Image1",
+      "role": "face",
+      "subject": 1
+    },
+    {
+      "token": "@Image2",
+      "role": "body",
+      "subject": 1
+    },
+    {
+      "token": "@Image3",
+      "role": "expressions",
+      "subject": 1
+    },
+    {
+      "token": "@Image4",
+      "role": "outfit",
+      "subject": 1
+    }
+  ],
+  "03-one-man-new-background": [
+    {
+      "token": "@Video1",
+      "role": "video",
+      "subject": null
+    },
+    {
+      "token": "@Image1",
+      "role": "face",
+      "subject": 1
+    },
+    {
+      "token": "@Image2",
+      "role": "body",
+      "subject": 1
+    },
+    {
+      "token": "@Image3",
+      "role": "background",
+      "subject": null
+    }
+  ],
+  "04-two-people-full-analysis": [
+    {
+      "token": "@Video1",
+      "role": "video",
+      "subject": null
+    },
+    {
+      "token": "@Image1",
+      "role": "face",
+      "subject": 1
+    },
+    {
+      "token": "@Image2",
+      "role": "body",
+      "subject": 1
+    },
+    {
+      "token": "@Image3",
+      "role": "expressions",
+      "subject": 1
+    },
+    {
+      "token": "@Image4",
+      "role": "outfit",
+      "subject": 1
+    },
+    {
+      "token": "@Image5",
+      "role": "face",
+      "subject": 2
+    },
+    {
+      "token": "@Image6",
+      "role": "body",
+      "subject": 2
+    },
+    {
+      "token": "@Image7",
+      "role": "background",
+      "subject": null
+    }
+  ],
+  "05-three-people-mixed": [
+    {
+      "token": "@Video1",
+      "role": "video",
+      "subject": null
+    },
+    {
+      "token": "@Image1",
+      "role": "face",
+      "subject": 1
+    },
+    {
+      "token": "@Image2",
+      "role": "outfit",
+      "subject": 1
+    },
+    {
+      "token": "@Image3",
+      "role": "face",
+      "subject": 2
+    },
+    {
+      "token": "@Image4",
+      "role": "face",
+      "subject": 3
+    },
+    {
+      "token": "@Image5",
+      "role": "body",
+      "subject": 3
+    }
+  ],
+  "06-real-run-2026-09-24_17-53-35": [
+    {
+      "token": "@Video1",
+      "role": "video",
+      "subject": null
+    },
+    {
+      "token": "@Image1",
+      "role": "face",
+      "subject": 1
+    },
+    {
+      "token": "@Image2",
+      "role": "body",
+      "subject": 1
+    },
+    {
+      "token": "@Image3",
+      "role": "expressions",
+      "subject": 1
+    },
+    {
+      "token": "@Image4",
+      "role": "outfit",
+      "subject": 1
+    }
+  ]
+}

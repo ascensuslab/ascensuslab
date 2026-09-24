@@ -3,15 +3,18 @@
 // The new studio's store: every piece of generation state + the actions that
 // drive it, ported from StudioWorkspace with state GROUPED (gen/source/video/
 // templates/ui) instead of ~70 useStates. Logic is a faithful port — the
-// bodies built for /api/generate and /api/video are unchanged.
+// bodies built for /api/generate are unchanged; /api/video's (Wan 3.0) comes
+// from useWanVideo.queue().
 // Regions consume this via StudioCtx (see StudioNext.tsx).
 //
-// Faceswap + face detailer were REMOVED (Daniel, 2026-08-22): the app runs
-// three processes — text-to-image, image-to-image and video. Historical rows
-// keep their mode/params and stay readable everywhere; only Reuse has to say
-// so (see applyReuse's removed-process notice).
+// Faceswap + face detailer were REMOVED (Daniel, 2026-08-22; faceswap came
+// back as a beta tab 2026-08-26). The SKY video generator was REMOVED
+// 2026-09-24; the Video tab is Wan 3.0 character replacement on the user's
+// own Atlas key (state in useWanVideo, exposed here as `video`). Old SKY rows
+// keep their mode/params and stay readable everywhere; Reuse loads their clip
+// + reference picture into the Wan 3.0 flow (see applyReuse).
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
 import { takePromptHandoff } from "@/lib/handoff";
@@ -25,11 +28,11 @@ import {
   type Template,
   type TemplateFields,
 } from "@/lib/templates";
-import { VIDEO_FPS, VIDEO_PRESETS } from "@/lib/video-presets";
 import { toast } from "@/components/ui/feedback";
 import { confirm as confirmDialog } from "@/components/ui/Dialog";
-import { captureFrame } from "@/components/VideoScrubber";
 import { useJobsFeed } from "@/components/studio/useJobsFeed";
+import { WanApiError, postWanVideo, useWanVideo } from "@/components/studio/useWanVideo";
+import { estWanUsd } from "@/lib/pricing";
 import { uploadFile } from "@/lib/uploadClient";
 import type { FaceswapCharacter, FswExtraLora } from "@/lib/faceswap";
 
@@ -85,33 +88,6 @@ type GenState = {
   imgMode: "t2i" | "i2i";
 };
 
-type VideoState = {
-  drive: { url: string; name: string; duration: number; previewUrl: string } | null;
-  ref: { url: string; previewUrl: string } | null;
-  uploading: boolean;
-  error: string | null;
-  presetIdx: number;
-  fps: 20 | 30;
-  seconds: number;
-  cost: number | null;
-  refSource: "generate" | "direct";
-  templateId: string;
-  candidates: string[];
-  busy: null | "capturing" | "describing" | "queueing";
-  // Character WAN LoRA (Phase X): template quick-fill or pasted public-HF URL,
-  // applied worker-side as a LoraLoaderModelOnly in the sky graph.
-  wanUrl: string;
-  wanStrength: number;
-  // Advanced source-identity controls: the driving video conditions SCAIL as a
-  // raw half-res latent (expressions AND source identity together). 1/1 = the
-  // tuned graph; lower = less of the driving person's face bleeds through.
-  poseStrength: number;
-  poseEnd: number;
-  // Optional generation prompt (node 283 in the sky graph); blank = the graph's
-  // empty default — payload byte-identical to before the field existed.
-  prompt: string;
-};
-
 export type StudioStore = ReturnType<typeof useStudioState>;
 export const StudioCtx = createContext<StudioStore | null>(null);
 export function useStudio(): StudioStore {
@@ -124,6 +100,9 @@ export function useStudioState() {
   const feed = useJobsFeed();
   const { jobs, setJobs, patch, hydrateFilter } = feed;
   const { credits, cost, email, displayName } = useCredits();
+  // The Video tab (Wan 3.0 character replacement): its whole form, the live
+  // prompt and the reasons Generate is blocked.
+  const video = useWanVideo();
 
   // ── grouped state ──
   const [gen, setGenState] = useState<GenState>({
@@ -157,27 +136,6 @@ export function useStudioState() {
   const [describePrefix, setDescribePrefix] = useState("");
   const [describeFeatures, setDescribeFeatures] = useState("");
   const [describing, setDescribing] = useState(false);
-
-  const [video, setVideoState] = useState<VideoState>({
-    drive: null,
-    ref: null,
-    uploading: false,
-    error: null,
-    presetIdx: 1,
-    fps: 30,
-    seconds: 7,
-    cost: null,
-    refSource: "generate",
-    templateId: "",
-    candidates: [],
-    busy: null,
-    wanUrl: "",
-    wanStrength: 1,
-    poseStrength: 1,
-    poseEnd: 1,
-    prompt: "",
-  });
-  const setVideo = (p: Partial<VideoState>) => setVideoState((s) => ({ ...s, ...p }));
 
   const [templates, setTemplates] = useState<Template[]>([]);
   const [templatesMigrationPending, setTemplatesMigrationPending] = useState(false);
@@ -269,11 +227,9 @@ export function useStudioState() {
   const activeTemplate = templates.find((t) => t.id === activeTemplateId) ?? null;
 
   const outOfCredits = credits !== null && credits < cost * batchCount;
-  const videoOutOfCredits =
-    credits !== null && video.cost !== null && credits < video.cost;
   const canQueue =
     mode === "video"
-      ? !videoOutOfCredits && !!video.drive?.url && !!video.ref?.url && !video.uploading
+      ? video.blockers.length === 0 // BYOK: Atlas bills the user's key, no credits move
       : !outOfCredits &&
         (mode === "t2i" ||
           (mode === "i2i" && !!img?.value && !uploading) ||
@@ -413,11 +369,6 @@ export function useStudioState() {
       scheduler: gen.scheduler,
       turboLoraStrength: gen.turboLoraStrength,
       mp: gen.mp,
-      // WAN LoRA rides along only when the Video tab has one — undefined keeps
-      // the template's stored value (an image-side overwrite must not wipe it).
-      ...(video.wanUrl.trim()
-        ? { wanHfUrl: video.wanUrl.trim(), wanStrength: video.wanStrength }
-        : {}),
     };
   }
 
@@ -512,201 +463,7 @@ export function useStudioState() {
     }
   }
 
-  // ── video ──
-  useEffect(() => {
-    fetch("/api/video", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => {
-        if (Number.isFinite(d.cost)) setVideo({ cost: d.cost });
-      })
-      .catch(() => {});
-  }, []);
-
-  async function onPickDriveVideo(file: File) {
-    setVideo({ error: null });
-    if (!file.type.startsWith("video/")) {
-      setVideo({ error: "not a video file" });
-      return;
-    }
-    const previewUrl = URL.createObjectURL(file);
-    const duration = await new Promise<number>((resolve) => {
-      const v = document.createElement("video");
-      v.preload = "metadata";
-      v.onloadedmetadata = () => resolve(v.duration || 0);
-      v.onerror = () => resolve(0);
-      v.src = previewUrl;
-    });
-    setVideo({ uploading: true, drive: { url: "", name: file.name, duration, previewUrl } });
-    try {
-      const url = await uploadFile(file);
-      setVideo({ drive: { url, name: file.name, duration, previewUrl } });
-    } catch (e) {
-      setVideo({ drive: null, error: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setVideo({ uploading: false });
-    }
-  }
-
-  async function onPickRefImage(file: File) {
-    setVideo({ error: null });
-    if (!file.type.startsWith("image/")) {
-      setVideo({ error: "reference must be an image" });
-      return;
-    }
-    const previewUrl = URL.createObjectURL(file);
-    setVideo({ uploading: true, ref: { url: "", previewUrl } });
-    try {
-      const url = await uploadFile(file);
-      setVideo({ ref: { url, previewUrl } });
-    } catch (e) {
-      setVideo({ ref: null, error: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setVideo({ uploading: false });
-    }
-  }
-
-  const vidScrubEl = useRef<HTMLVideoElement | null>(null);
-  const setScrubEl = (el: HTMLVideoElement | null) => {
-    vidScrubEl.current = el;
-  };
-
-  // "Bulk for one frame": capture the paused frame → template i2i × 4 seeds.
-  async function generateFrameCandidates() {
-    const tpl = templates.find((t) => t.id === video.templateId);
-    const el = vidScrubEl.current;
-    if (!tpl || !el || video.busy) return;
-    if (el.videoWidth === 0) {
-      setVideo({ error: "video isn't decodable in this browser" });
-      return;
-    }
-    setVideo({ error: null, busy: "capturing" });
-    try {
-      el.pause();
-      const blob = await captureFrame(el);
-      const frameUrl = await uploadFile(
-        new File([blob], "video-frame.jpg", { type: "image/jpeg" }),
-      );
-
-      setVideo({ busy: "describing" });
-      const desc = await fetch("/api/i2i/describe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageUrl: frameUrl, features: tpl.features }),
-      });
-      const descData = await desc.json();
-      if (!desc.ok) throw new Error(descData.error ?? "describe failed");
-      const fullPrompt = `${tpl.trigger}, ${descData.prompt}`;
-
-      setVideo({ busy: "queueing" });
-      const tplMp =
-        Number.isFinite(Number(tpl.mp)) && Number(tpl.mp) >= 0.25
-          ? Math.min(MAX_MP, Number(tpl.mp))
-          : 2.2;
-      const candDims = computeDims(tplMp, { w: el.videoWidth, h: el.videoHeight }, true);
-      const body = {
-        mode: "i2i",
-        model: "raw",
-        samplerBackend: "basic",
-        imageUrl: frameUrl,
-        prompt: fullPrompt,
-        seed: -1,
-        steps: tpl.steps,
-        cfg: Number(tpl.cfg),
-        denoise: Number(tpl.denoise),
-        sampler: tpl.sampler,
-        scheduler: tpl.scheduler,
-        turboLoraStrength: Number(tpl.turbo_lora_strength),
-        width: candDims.width,
-        height: candDims.height,
-        loras: [
-          { name: "krea/realism.safetensors", strength: 0.25 },
-          { name: "krea/bypass.safetensors", strength: 1.0 },
-        ],
-        customLoraUrl: tpl.hf_url,
-        customLoraStrength: Number(tpl.strength) || 1,
-      };
-      const results = await Promise.all(
-        Array.from({ length: 4 }, () =>
-          fetch("/api/generate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          }).then(async (r) => ({ ok: r.ok, data: await r.json() })),
-        ),
-      );
-      creditsChanged();
-      const ids = results.filter((r) => r.ok).map((r) => r.data.generationId as string);
-      if (ids.length === 0) {
-        throw new Error(results[0]?.data?.error ?? "all candidate generations failed");
-      }
-      if (ids.length < 4) {
-        setVideo({ error: `${4 - ids.length} of 4 candidates failed to queue (refunded)` });
-      }
-      setVideo({ candidates: ids, ref: null });
-    } catch (e) {
-      setVideo({ error: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setVideo({ busy: null });
-    }
-  }
-
   // ── submit ──
-  function queueVideo() {
-    if (!canQueue || !video.drive?.url || !video.ref?.url) return;
-    const preset = VIDEO_PRESETS[video.presetIdx];
-    const job: Job = {
-      id: crypto.randomUUID(),
-      seed: -1,
-      prompt: `[video] ${video.seconds}s ${preset.w}×${preset.h}${video.prompt.trim() ? ` — ${video.prompt.trim()}` : ""}`,
-      width: preset.w,
-      height: preset.h,
-      status: "submitting",
-      startedAt: Date.now(),
-    };
-    setJobs((prev) => [job, ...prev]);
-    fetch("/api/video", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        videoUrl: video.drive.url,
-        imageUrl: video.ref.url,
-        width: preset.w,
-        height: preset.h,
-        maxSeconds: video.seconds,
-        fps: video.fps,
-        wanLoraUrl: video.wanUrl.trim() || undefined,
-        wanLoraStrength: video.wanUrl.trim() ? video.wanStrength : undefined,
-        poseStrength: video.poseStrength !== 1 ? video.poseStrength : undefined,
-        poseEnd: video.poseEnd !== 1 ? video.poseEnd : undefined,
-        prompt: video.prompt.trim() || undefined,
-      }),
-    })
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "submit failed");
-        setJobs((prev) =>
-          dedupeJobs(
-            prev.map((j) =>
-              j.id === job.id
-                ? {
-                    ...j,
-                    dbId: data.generationId,
-                    jobRef: data.jobRef,
-                    seed: data.seed,
-                    status: j.status === "submitting" ? "queued" : j.status,
-                  }
-                : j,
-            ),
-          ),
-        );
-        creditsChanged();
-      })
-      .catch((e) => {
-        patch(job.id, { status: "error", error: e instanceof Error ? e.message : String(e) });
-        creditsChanged();
-      });
-  }
-
   // One image/faceswap submit — the body construction is the verbatim port.
   function queueOne(effPrompt: string) {
     const loraList = loras.map((l) => ({ name: l.name, strength: l.strength }));
@@ -790,9 +547,89 @@ export function useStudioState() {
       });
   }
 
+  // One Wan 3.0 video: the optimistic card (the label /api/video writes as the
+  // row's prompt — "[video]" is what isVideoJob and History key on), then the
+  // POST, patched onto the card like queueOne. A PAID job on the user's own
+  // Atlas key, so one at a time: `video.submitting` blocks Generate until the
+  // POST answers (it uploads the clip and pictures to Atlas first).
+  function queueVideo() {
+    // The card's id is also the row's (sent as `id`): /api/video inserts the
+    // row under it, so the Realtime INSERT heard while the files upload merges
+    // into this card (dbId) instead of showing a second one.
+    const id = crypto.randomUUID();
+    const body = video.queue(id);
+    if (!body) return;
+    const job: Job = {
+      id,
+      dbId: id,
+      seed: body.settings.seed ?? 0,
+      prompt: video.label,
+      width: video.dims.width,
+      height: video.dims.height,
+      status: "submitting",
+      startedAt: Date.now(),
+      mode: "video",
+      model: "wan3",
+      params: {
+        wan: true,
+        atlasUsd: estWanUsd(video.duration),
+        settings: { resolution: video.resolution, duration: video.duration },
+      },
+    };
+    setJobs((prev) => [job, ...prev]);
+    video.setSubmitting(true);
+    postWanVideo(body)
+      .then((data) => {
+        video.markAnalysisBilled();
+        setJobs((prev) =>
+          dedupeJobs(
+            prev.map((j) =>
+              j.id === job.id
+                ? {
+                    ...j,
+                    dbId: data.generationId,
+                    jobRef: data.jobRef,
+                    status: j.status === "submitting" ? "queued" : j.status,
+                  }
+                : j,
+            ),
+          ),
+        );
+        toast({
+          kind: "ok",
+          title: "Video sent to Wan 3.0",
+          detail: "it usually takes 2–4 minutes and keeps running if you close the page",
+        });
+        creditsChanged();
+      })
+      .catch((e) => {
+        // A 400/428 created no row: the card goes. A later failure left a
+        // failed row under this card's id — once the row merged in (the card
+        // is past "submitting") this IS the row's card, so it stays and shows
+        // the failure; a card that never heard the row goes, and the row's
+        // own Realtime events add it back.
+        setJobs((prev) => prev.filter((j) => j.id !== job.id || j.status !== "submitting"));
+        const status = e instanceof WanApiError ? e.status : 0;
+        if (status === 428) {
+          video.setKeyMeta({ set: false, last4: null });
+          video.openKeyPanel();
+          setTab("video");
+          toast({ title: "Save your Atlas key first", detail: "the form is at the top of the Video tab" });
+        } else if (status === 400) {
+          toast({ title: "Wan can't take this job as it stands", detail: e.message });
+        } else {
+          toast({
+            title: "The video could not be started",
+            detail: e instanceof Error ? e.message : String(e),
+          });
+        }
+      })
+      .finally(() => video.setSubmitting(false));
+  }
+
   // The footer CTA. batchCount > 1 = the design's "Generate 4": N independent
-  // submits (each -1 seed resolves fresh server-side). Faceswap/video ignore
-  // the count.
+  // submits (each -1 seed resolves fresh server-side). Faceswap and video
+  // ignore the count.
   function queue(promptOverride?: string) {
     if (!canQueue) return;
     if (mode === "video") {
@@ -809,59 +646,34 @@ export function useStudioState() {
   function applyReuse(row: any) {
     const p = (row.params ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-    // Video rows restore the Video process — they never touch the image
-    // composer (their sampler_backend "sky" would false-positive the
-    // removed-engine caveat below).
+    // Video rows never touch the image composer (their sampler_backend "sky"
+    // would false-positive the removed-engine caveat below). A Wan 3.0 row
+    // restores its whole job — Gemini's outputs included, so the same inputs
+    // compose the same prompt. SKY is gone (2026-09-24): an old SKY row's
+    // driving clip + reference picture become the clip + Subject 1's face.
     if (row.mode === "video") {
       setTab("video");
-      const presetIdx = VIDEO_PRESETS.findIndex(
-        (pr) => pr.w === p.width && pr.h === p.height,
-      );
-      setVideo({
-        drive: p.videoUrl
-          ? {
-              url: p.videoUrl,
-              previewUrl: p.videoUrl,
-              name: String(p.videoUrl).split("/").pop() || "driving video",
-              duration: 0,
-            }
-          : null,
-        ref: p.imageUrl ? { url: p.imageUrl, previewUrl: p.imageUrl } : null,
-        refSource: "direct",
-        ...(presetIdx >= 0 ? { presetIdx } : {}),
-        ...(VIDEO_FPS.includes(p.fps) ? { fps: p.fps } : {}),
-        ...(p.maxSeconds != null ? { seconds: p.maxSeconds } : {}),
-        wanUrl: typeof p.wanLoraUrl === "string" ? p.wanLoraUrl : "",
-        wanStrength: Number.isFinite(Number(p.wanLoraStrength)) ? Number(p.wanLoraStrength) : 1,
-        poseStrength: Number.isFinite(Number(p.poseStrength)) ? Number(p.poseStrength) : 1,
-        poseEnd: Number.isFinite(Number(p.poseEnd)) ? Number(p.poseEnd) : 1,
-        prompt: typeof p.prompt === "string" ? p.prompt : "",
-        candidates: [],
-        error: null,
-      });
-      if (p.videoUrl) {
-        // The scrubber needs the clip length; probe it off-DOM like onPickDriveVideo.
-        const probe = document.createElement("video");
-        probe.preload = "metadata";
-        probe.src = p.videoUrl;
-        probe.onloadedmetadata = () =>
-          setVideoState((s) =>
-            s.drive && s.drive.url === p.videoUrl
-              ? { ...s, drive: { ...s.drive, duration: probe.duration || 0 } }
-              : s,
-          );
-      }
-      if (!p.videoUrl || !p.imageUrl) {
-        toast({
-          title: "Reused with caveats",
-          detail: "this video predates input storage — add the missing piece to re-run",
-        });
-      } else {
+      if (p.wan) {
+        video.loadJob(p.job, p.settings, p.analysis);
         toast({
           kind: "ok",
-          title: "Video inputs restored",
-          detail: "driving video + reference loaded",
+          title: "Wan 3.0 inputs restored",
+          detail:
+            p.seed != null
+              ? `seed ${p.seed} · the same inputs compose the same prompt`
+              : "the same inputs compose the same prompt · the seed was random",
         });
+      } else if (p.videoUrl || p.imageUrl) {
+        video.loadSky(p.videoUrl, p.imageUrl);
+        const missing = [!p.videoUrl && "the clip", !p.imageUrl && "a face picture"].filter(Boolean);
+        toast({
+          title: "SKY was removed — inputs loaded into the Wan 3.0 flow",
+          detail: missing.length
+            ? `add ${missing.join(" and ")}; the reference picture is Subject 1's face`
+            : "the driving clip is the clip and the reference picture is Subject 1's face — check the rest, then Generate",
+        });
+      } else {
+        toast({ title: "Nothing to reuse", detail: "this video predates input storage" });
       }
       return;
     }
@@ -1037,7 +849,6 @@ export function useStudioState() {
     email,
     displayName,
     outOfCredits,
-    videoOutOfCredits,
     // grouped state
     gen,
     setGen,
@@ -1070,12 +881,8 @@ export function useStudioState() {
     setFswOverrides,
     fswExtras,
     setFswExtras,
+    // the Video tab (Wan 3.0)
     video,
-    setVideo,
-    setScrubEl,
-    onPickDriveVideo,
-    onPickRefImage,
-    generateFrameCandidates,
     // templates
     templates,
     templatesMigrationPending,

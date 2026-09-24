@@ -168,7 +168,7 @@ export async function POST(req: NextRequest) {
         ? p.turboLoraStrength!
         : BULK.turboLoraStrength;
 
-    // Final positive prompt — `${trigger}, ${grokOutput}` (§2; style-anchor
+    // Final positive prompt — `${trigger}, ${caption}` (§2; style-anchor
     // text removed 2026-08-02).
     const prompt = BULK.promptPrefix(trigger) + item.prompt.trim();
 

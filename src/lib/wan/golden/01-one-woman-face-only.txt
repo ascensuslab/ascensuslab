@@ -1,0 +1,11 @@
+Task: Reference @Video1. Replace only one person in @Video1, and nobody else. Subject 1 replaces the woman in @Video1: a woman built from @Image1, wearing the same clothes as the woman in @Video1. Everyone else, and the action, movement trajectory, camera, background and sound of @Video1, stay completely unchanged.
+
+References:
+@Video1 — source: everyone's pose and movement, the trajectory, the camera, the timing, the background, the setting, the lighting and the sound; NOT the faces, hair, body shapes, silhouettes or proportions of the person being replaced.
+@Image1 — Subject 1: her face, facial features, hair and complexion; not her clothes.
+
+Subjects: Subject 1 is a young woman who keeps the build of the woman in @Video1; @Video1 gives her pose and movement. The fabric of her clothes fits her body exactly as it is, her shape and contour clearly visible. Her face and facial features are exactly as in @Image1, her hairstyle and hair colour exactly as in @Image1, her complexion exactly as in @Image1. Her face is alive and mobile throughout, following the performance in @Video1, never blank, never frozen. She wears the same clothes as the woman in @Video1, fitted to her body, in every frame.
+
+Sound: The sound comes from @Video1: its original audio is kept exactly as it is — voices, music, ambience and sound effects unchanged and in sync with the picture. Nothing new is added: no new music, no new sound effects, no new dialogue. When a replaced person speaks, sings or lip-syncs in @Video1, the new face's lips move in sync with that same audio.
+
+Constraints: Reference pictures are not shots: the video is one continuous frame — never a grid, never split panels, never duplicates of anyone, and never a reference picture's plain background or flat frontal lighting. The lighting and setting come from @Video1 alone. Subject 1's clothes are the clothes of the woman in @Video1, fitted to her body, and nothing else. Nothing of the face or hair of the woman in @Video1 remains. No tattoos on Subject 1, and no skin markings beyond what @Image1 shows. The background, camera, motion, timing and sound of @Video1 are untouched.

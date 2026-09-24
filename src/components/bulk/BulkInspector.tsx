@@ -9,12 +9,10 @@ import { BulkCarouselTab } from "@/components/bulk/BulkCarouselTab";
 import { Group } from "@/components/studio/Inspector";
 import Tabs from "@/components/ui/Tabs";
 import { Chip } from "@/components/ui/chips";
-import { Hint, Input, Label, ParamRow, Select, Seg, Textarea } from "@/components/ui/fields";
+import { Hint, Label, ParamRow, Select, Seg, Textarea } from "@/components/ui/fields";
 import { MAX_MP, RATIOS } from "@/lib/dims";
 import { BULK_DEFAULT_DENOISE } from "@/lib/bulk-defaults";
 import { KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS } from "@/lib/options";
-import { VIDEO_PRESETS, VIDEO_FPS } from "@/lib/video-presets";
-import { SKY_MAX_SECONDS } from "@/lib/video-submit";
 
 function ComposeTab() {
   const s = useBulk();
@@ -61,8 +59,8 @@ function ComposeTab() {
               prefix <span className="rs-mono">{t.trigger}</span> ·{" "}
             </>
           ) : null}
-          Grok captions each source with this guidance; empty inherits the template&apos;s
-          features.
+          The caption model describes each source with this guidance; empty inherits the
+          template&apos;s features.
         </Hint>
       </Group>
 
@@ -325,163 +323,8 @@ function EngineTab() {
   );
 }
 
-// Videos mode (Phase Z6): SKY pair batches. Resolution/fps are PER PAIR (set
-// on each row; this panel only holds the defaults new pairs start from) — the
-// WAN character LoRA and the seconds cap are the only true batch-globals.
-function VideoComposeTab() {
-  const s = useBulk();
-  const wanTemplates = s.templates.filter((t) => t.wan_hf_url?.trim());
-  return (
-    <>
-      <Group title="Defaults for new pairs">
-        <Label>Resolution</Label>
-        <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-          {VIDEO_PRESETS.map((r, i) => (
-            <Chip
-              key={r.label}
-              outline
-              on={s.vp.defPresetIdx === i}
-              onClick={() => s.setVp({ defPresetIdx: i })}
-            >
-              {r.label}
-            </Chip>
-          ))}
-        </div>
-        <div style={{ marginTop: 8 }}>
-          <Label>Frame rate</Label>
-          <div style={{ display: "flex", gap: 4 }}>
-            {VIDEO_FPS.map((f) => (
-              <Chip key={f} outline on={s.vp.defFps === f} onClick={() => s.setVp({ defFps: f })}>
-                {f}→{f * 2} fps
-              </Chip>
-            ))}
-          </div>
-        </div>
-        <Hint>
-          Each pair carries its own resolution + fps (set them on the rows) — these are just
-          what NEW pairs start with.
-        </Hint>
-        {s.pairs.length > 0 && (
-          <div style={{ marginTop: 8 }}>
-            <Chip outline onClick={s.applyDefaultsToAllPairs}>
-              Apply to all {s.pairs.length} pair{s.pairs.length === 1 ? "" : "s"}
-            </Chip>
-          </div>
-        )}
-      </Group>
-
-      <Group title="Duration">
-        <ParamRow
-          label="Cap seconds"
-          value={s.vp.capSeconds}
-          min={1}
-          max={SKY_MAX_SECONDS}
-          step={1}
-          onChange={(v) => s.setVp({ capSeconds: Math.round(v) })}
-        />
-        <Hint>each video runs to its own clip length, never past this cap</Hint>
-      </Group>
-
-      <Group title="Character WAN LoRA" tag={s.vp.wanUrl.trim() ? "on" : undefined}>
-        {wanTemplates.length > 0 && (
-          <>
-            <Label>Quick-fill from template</Label>
-            <Select
-              value=""
-              onChange={(e) => {
-                const t = s.templates.find((x) => x.id === e.target.value);
-                if (t?.wan_hf_url) {
-                  s.setVp({
-                    wanUrl: t.wan_hf_url,
-                    wanStrength: Number(t.wan_strength) || 1,
-                  });
-                }
-              }}
-            >
-              <option value="">pick a template…</option>
-              {wanTemplates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </Select>
-          </>
-        )}
-        <div style={{ marginTop: wanTemplates.length > 0 ? 8 : 0 }}>
-          <Label>Public HF .safetensors URL</Label>
-          <Input
-            value={s.vp.wanUrl}
-            placeholder="https://huggingface.co/…/resolve/main/….safetensors"
-            onChange={(e) => s.setVp({ wanUrl: e.target.value })}
-          />
-        </div>
-        {s.vp.wanUrl.trim() && (
-          <div style={{ marginTop: 8 }}>
-            <ParamRow
-              label="Strength"
-              value={s.vp.wanStrength}
-              min={0}
-              max={3}
-              step={0.05}
-              onChange={(v) => s.setVp({ wanStrength: v })}
-            />
-          </div>
-        )}
-        <Hint>applies to the WHOLE batch — a WAN-video LoRA, not the image one; empty = off</Hint>
-      </Group>
-
-      <Group
-        title="Source identity"
-        tag={s.vp.poseStrength !== 1 || s.vp.poseEnd !== 1 ? "tweaked" : "advanced"}
-      >
-        <ParamRow
-          label="Pose strength"
-          value={s.vp.poseStrength}
-          min={0.2}
-          max={1.5}
-          step={0.05}
-          onChange={(v) => s.setVp({ poseStrength: v })}
-        />
-        <ParamRow
-          label="Pose end"
-          value={s.vp.poseEnd}
-          min={0.2}
-          max={1}
-          step={0.05}
-          onChange={(v) => s.setVp({ poseEnd: v })}
-        />
-        <Hint>
-          batch-global — how much each driving person bleeds into their result.
-          <b> Pose end</b> &lt; 1 stops source guidance before the fine-detail
-          steps (try 0.7); <b>pose strength</b> scales the whole signal. 1 / 1 =
-          the tuned default.
-        </Hint>
-      </Group>
-
-      <Group title="This batch">
-        <div className="rs-derived">
-          → {s.pairs.length} video{s.pairs.length === 1 ? "" : "s"} ×{" "}
-          {s.videoCost.toLocaleString()} cr · no captions — prompts are per pair, optional
-        </div>
-      </Group>
-    </>
-  );
-}
-
 export default function BulkInspector() {
   const s = useBulk();
-  // Videos (pairs) mode: SKY batches have no template/engine/carousel surface —
-  // the inspector collapses to a single Compose tab with the video settings.
-  if (s.srcMode === "pairs") {
-    return (
-      <>
-        <Tabs tabs={[{ id: "compose", label: "Compose" }]} active="compose" onSelect={() => {}} />
-        <div className="rs-insp-body">
-          <VideoComposeTab />
-        </div>
-      </>
-    );
-  }
   // A live batch owns the whole footer, so the Carousel tab hides — and if it
   // was active when the batch started, the view clamps back to Compose.
   const tab: BulkInspTab = s.activeBatchId && s.inspTab === "carousel" ? "compose" : s.inspTab;

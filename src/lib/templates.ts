@@ -16,10 +16,8 @@ export type Template = {
   scheduler: string;
   turbo_lora_strength: number;
   mp: number;
-  // Phase X: the character's WAN-video LoRA (sky endpoint) — null pre-migration
-  // or when the character has no video LoRA yet.
-  wan_hf_url?: string | null;
-  wan_strength?: number | null;
+  // (wan_hf_url / wan_strength — the SKY character video LoRA — still exist as
+  // DB columns but are no longer read or written since 2026-09-24.)
 };
 
 /** What a template captures (Daniel's exact list) — the save payload shape. */
@@ -35,10 +33,6 @@ export type TemplateFields = {
   scheduler: string;
   turboLoraStrength: number;
   mp: number;
-  // Optional on purpose: undefined = "leave the stored WAN LoRA untouched"
-  // (an overwrite-save from the image side must not wipe a video LoRA).
-  wanHfUrl?: string;
-  wanStrength?: number;
 };
 
 export async function fetchTemplates(): Promise<{

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
-import { fetchAsDataUri, lunaAnalyze, submitNano } from "@/lib/atlas";
+import { fetchAsDataUri, submitNano } from "@/lib/atlas";
+import { planCarousel } from "@/lib/carouselPlan";
 import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
 import { carouselWebhookUrl } from "@/lib/atlasWebhook";
 import type { RecipeKey } from "@/lib/carousels";
@@ -11,9 +12,10 @@ import type { RecipeKey } from "@/lib/carousels";
 // update stays — it's the double-fire guard, not billing) at credit_cost 0
 // and there is no deduct/refund machinery left on this path.
 // Also the RESUME path: if the manifest already exists and slides still sit
-// in `wait` (a previous run died mid-way), it skips Luna and goes straight
-// to claim + submit.
-export const maxDuration = 300; // Luna alone is ~30 s
+// in `wait` (a previous run died mid-way), it skips the planner and goes
+// straight to claim + submit. The planner runs on the app's OpenRouter key
+// (Gemini, src/lib/carouselPlan.ts); only the slide edits bill the user's key.
+export const maxDuration = 300; // the planner alone can take ~30 s
 
 // preflight for the create-flow costline: carousels are free IN-APP (the
 // user's Atlas key pays Atlas directly), so the credit price is always 0.
@@ -63,12 +65,12 @@ export async function POST(req: NextRequest) {
       if (!src.ok) {
         return NextResponse.json({ analysisFailed: true, error: src.error }, { status: 502 });
       }
-      const luna = await lunaAnalyze(atlasKey, src.dataUri);
-      if (!luna.ok) {
+      const plan = await planCarousel(src.dataUri);
+      if (!plan.ok) {
         // nothing stored — the client shows the runbar.bad copy
-        return NextResponse.json({ analysisFailed: true, error: luna.error }, { status: 502 });
+        return NextResponse.json({ analysisFailed: true, error: plan.error }, { status: 502 });
       }
-      manifest = luna.manifest;
+      manifest = plan.manifest;
       const { error: me } = await admin
         .from("carousels")
         .update({ manifest, updated_at: new Date().toISOString() })

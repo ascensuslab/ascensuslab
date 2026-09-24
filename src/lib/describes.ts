@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Describe row lifecycle. Since Phase A of the UX overhaul (2026-08-02)
-// describes are SYNCHRONOUS Grok calls that insert completed rows — no
+// describes are SYNCHRONOUS vision calls that insert completed rows — no
 // provider to poll, no webhook. What remains here:
 //   - applyDescribeTerminal: the idempotent pending→terminal transition
 //     (+ refund), still used by the legacy sweep below.

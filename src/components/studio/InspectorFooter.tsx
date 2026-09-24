@@ -9,28 +9,27 @@ import { Sparkles } from "lucide-react";
 import { useStudio } from "@/components/studio/useStudioState";
 import BillingCostBox from "@/components/costs/BillingCostBox";
 import Button, { BlockWhy } from "@/components/ui/Button";
-import { Hint } from "@/components/ui/fields";
-import { VIDEO_PRESETS } from "@/lib/video-presets";
+import { WAN_USD_PER_SECOND, estWanUsd, fmtUsd } from "@/lib/pricing";
 
 export default function InspectorFooter() {
   const s = useStudio();
   const isVideo = s.mode === "video";
   const isFsw = s.mode === "faceswap";
   const n = isVideo || isFsw ? 1 : s.batchCount;
-  const unit = isVideo ? (s.video.cost ?? 0) : s.cost;
+  const unit = isVideo ? 0 : s.cost;
   const total = unit * n;
+  const v = s.video;
 
   const what = isVideo
-    ? `1 × ${VIDEO_PRESETS[s.video.presetIdx].w}×${VIDEO_PRESETS[s.video.presetIdx].h} · video`
+    ? `1 × ${v.resolution} · ${v.duration}s · wan3`
     : isFsw
       ? `1 × faceswap · raw`
       : `${n} × ${s.dims.width}×${s.dims.height} · raw`;
 
   // Why the CTA is disabled, in words (the old 5-way label state machine).
+  // Video: the first of useWanVideo's blockers, in the contract's order.
   let blocker: string | null = null;
-  if (isVideo && (!s.video.drive?.url || !s.video.ref?.url))
-    blocker = "add a driving video + a reference first (Video)";
-  else if (isVideo && s.video.uploading) blocker = "uploading…";
+  if (isVideo) blocker = v.blockers[0] ?? null;
   else if (isFsw && !s.img?.value) blocker = "add a target image first (Faceswap · target)";
   else if (!isVideo && !isFsw && s.mode === "i2i" && !s.img?.value)
     blocker = "add a source image first (Compose · source)";
@@ -64,6 +63,14 @@ export default function InspectorFooter() {
         video={isVideo}
         totalCredits={total}
         credits={s.credits}
+        byok={
+          isVideo
+            ? {
+                usd: estWanUsd(v.duration),
+                note: `${fmtUsd(v.usdPerSecond ?? WAN_USD_PER_SECOND)} per second · app adds $0`,
+              }
+            : undefined
+        }
       />
       {!isVideo && !isFsw && (
         <div className="rs-count">
@@ -86,7 +93,18 @@ export default function InspectorFooter() {
       >
         {label}
       </Button>
-      {blocker && <BlockWhy>{blocker}</BlockWhy>}
+      {blocker && (
+        <BlockWhy>
+          {isVideo && v.blockers.length > 1 ? (
+            // the first reason, plus how many more — hover lists them all, in order
+            <span title={v.blockers.join("\n")}>
+              {blocker} · +{v.blockers.length - 1} more
+            </span>
+          ) : (
+            blocker
+          )}
+        </BlockWhy>
+      )}
     </div>
   );
 }

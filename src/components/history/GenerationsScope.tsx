@@ -17,7 +17,7 @@ import { useRangeSelect } from "@/lib/useRangeSelect";
 import { parallel } from "@/lib/parallel";
 import { Group } from "@/components/studio/Inspector";
 import { BILLING_MODE, fmtUsd, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
-import { isVideoRow, rowUsd } from "@/lib/useSpend";
+import { isVideoRow, isWanRow, rowUsd } from "@/lib/useSpend";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import LazyVideo from "@/components/ui/LazyVideo";
@@ -54,7 +54,9 @@ function dayCost(rows: GenRow[], unit: number): string {
   // frozen) — count×unit here contradicted Costs·Content for the same day
   const cr = done.reduce((s, r) => {
     const cc = Number((r.params as { creditCost?: unknown } | null)?.creditCost);
-    return s + (Number.isFinite(cc) && cc > 0 ? cc : unit);
+    // a Wan 3.0 row is BYOK (Atlas bills the user's key): its creditCost 0 is
+    // real, never "unknown" — as in Costs·Content
+    return s + (Number.isFinite(cc) && cc > 0 ? cc : isWanRow(r) ? 0 : unit);
   }, 0);
   return `${cr.toLocaleString()} cr`;
 }

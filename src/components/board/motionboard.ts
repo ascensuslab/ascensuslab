@@ -15,9 +15,6 @@
 //  · localStorage keys renamed rs.mb.* (never collide with the local tool)
 //  · init/destroy lifecycle with a disposer list ("alive" guards StrictMode)
 
-import { VIDEO_PRESETS, VIDEO_FPS } from "@/lib/video-presets";
-import { SKY_MAX_SECONDS } from "@/lib/video-submit";
-import { MAX_PAIRS } from "@/lib/bulk-handoff";
 import { thumbUrl } from "@/lib/thumb";
 import { parallel } from "@/lib/parallel";
 
@@ -52,7 +49,9 @@ export type BoardBundle = {
   num: number;
   videoIds: string[];
   imageIds: string[];
-  resolution: string; // "704x1280"
+  /** legacy (SKY pairs, retired 2026-09-24): still stored on old boards,
+   *  no longer shown or editable — a Wan 3.0 Bulk mode will decide their fate */
+  resolution: string;
   fps: number;
   hue: number;
 };
@@ -65,15 +64,6 @@ export type BoardState = {
   nextBundleNum: number;
 };
 export type BoardListing = { id: string; name: string; cardCount: number };
-export type PairOut = {
-  videoUrl: string;
-  imageUrl: string;
-  width: number;
-  height: number;
-  fps: number;
-  maxSeconds?: number;
-  name?: string;
-};
 export type BoardDeps = {
   initialBoardId?: string | null;
   listBoards(): Promise<BoardListing[]>;
@@ -87,7 +77,6 @@ export type BoardDeps = {
   trim(card: BoardCard, start: number, end: number): Promise<{ url: string }>;
   sendVideosToBulk(v: { url: string; name: string }[]): void;
   sendImagesToBulk(s: { url: string; width?: number; height?: number }[]): void;
-  sendPairsToBulk(pairs: PairOut[]): void;
   /** client zip: fetch each url (cors-busted), pack, trigger download;
    *  unfetchable files are skipped and counted, never abort the export */
   zipFiles(
@@ -97,8 +86,6 @@ export type BoardDeps = {
   ): Promise<{ skipped: number }>;
 };
 
-const RESOLUTIONS = VIDEO_PRESETS.map((p) => `${p.w}x${p.h}`); // one ladder copy
-const FPSES = [...VIDEO_FPS];
 const HUES = [210, 30, 130, 280, 0, 60, 170, 320];
 const MIN_DIM = 80,
   MAX_DIM = 1200; // world px, max(w,h) clamp for resize
@@ -1165,13 +1152,6 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     const ok = cards.filter((c) => !isMissing(c.id));
     return { ok, missing: cards.length - ok.length };
   }
-  function clipSeconds(id: string): number | undefined {
-    const v = cardEls.get(id)?.querySelector("video");
-    const d = v?.duration;
-    return Number.isFinite(d) && d! > 0
-      ? Math.min(SKY_MAX_SECONDS, Math.max(1, Math.ceil(d!)))
-      : undefined;
-  }
   async function sendSelectionToBulk() {
     const { ok, missing } = splitMissing(selectedCards());
     if (!ok.length) {
@@ -1193,55 +1173,6 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
         })),
       );
   }
-  function bundleToPairs(b: BoardBundle): { pairs: PairOut[]; missing: number } {
-    const [w, h] = b.resolution.split("x").map(Number);
-    const vids = b.videoIds.map(cardById).filter(Boolean) as BoardCard[];
-    const imgs = b.imageIds.map(cardById).filter(Boolean) as BoardCard[];
-    const okV = vids.filter((c) => !isMissing(c.id));
-    const okI = imgs.filter((c) => !isMissing(c.id));
-    const missing = vids.length - okV.length + (imgs.length - okI.length);
-    const pairs: PairOut[] = [];
-    for (const v of okV)
-      for (const im of okI)
-        pairs.push({
-          videoUrl: v.file,
-          imageUrl: im.file,
-          width: w,
-          height: h,
-          fps: b.fps,
-          maxSeconds: clipSeconds(v.id),
-          name: v.name,
-        });
-    return { pairs, missing };
-  }
-  async function sendBundlesToBulk(bundles: BoardBundle[]) {
-    const valid = bundles.filter(bundleValid);
-    if (!valid.length) {
-      toast("no complete bundles to send");
-      return;
-    }
-    let missing = 0;
-    const pairs: PairOut[] = [];
-    for (const b of [...valid].sort((a, z) => a.num - z.num)) {
-      const r = bundleToPairs(b);
-      pairs.push(...r.pairs);
-      missing += r.missing;
-    }
-    if (!pairs.length) {
-      toast("nothing sendable — bundle members are missing");
-      return;
-    }
-    if (pairs.length > MAX_PAIRS) {
-      toast(
-        `${pairs.length} pairs — Bulk stages at most ${MAX_PAIRS} at a time. Send fewer bundles.`,
-      );
-      return;
-    }
-    await flushSave();
-    if (missing) toast(`${missing} missing file${missing === 1 ? "" : "s"} skipped`);
-    deps.sendPairsToBulk(pairs);
-  }
-
   let selbarKey = ""; // rebuilt only when the bar's CONTENT would change
   function refreshSelbar() {
     const a = selAction();
@@ -1323,17 +1254,12 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       manifest = { exportedAt: new Date().toISOString(), bundles: [], loose: loose.map((c) => c.name) };
       fullBundles.forEach((b, i) => {
         const bid = `b${String(i + 1).padStart(2, "0")}`;
-        const [w, h] = b.resolution.split("x").map(Number);
         const vids = b.videoIds.map(cardById).filter(Boolean) as BoardCard[];
         const imgs = b.imageIds.map(cardById).filter(Boolean) as BoardCard[];
         const entry: any = {
           id: bid,
           shape: `${vids.length}v+${imgs.length}i`,
-          width: w,
-          height: h,
-          fps: b.fps,
           files: [],
-          jobs: [],
         };
         const exported: Record<string, string> = {};
         (
@@ -1353,15 +1279,6 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
             exported[c.id] = ename;
           });
         });
-        for (const v of vids)
-          for (const im of imgs)
-            entry.jobs.push({
-              video: exported[v.id],
-              image: exported[im.id],
-              width: w,
-              height: h,
-              fps: b.fps,
-            });
         manifest.bundles.push(entry);
       });
     }
@@ -1458,7 +1375,7 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
         chip.style.transformOrigin = "center bottom";
         chip.innerHTML =
           `<span class="dot" style="background:hsl(${b.hue} 70% 55%)"></span>` +
-          `B${b.num} · ${b.videoIds.length}v+${b.imageIds.length}i · ${b.resolution.replace("x", "×")} · ${b.fps}fps`;
+          `B${b.num} · ${b.videoIds.length}v+${b.imageIds.length}i`;
         chip.addEventListener("pointerdown", (e) => e.stopPropagation());
         chip.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -1499,56 +1416,6 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
   const popover = $("#mbPopover");
   function showPopover(b: BoardBundle, sx: number, sy: number) {
     popover.innerHTML = "";
-    const h1 = document.createElement("h4");
-    h1.textContent = "Resolution";
-    popover.appendChild(h1);
-    const segR = document.createElement("div");
-    segR.className = "seg";
-    for (const r of RESOLUTIONS) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.textContent = r.replace("x", "×");
-      btn.className = b.resolution === r ? "on" : "";
-      btn.addEventListener("click", () => {
-        pushUndo();
-        b.resolution = r;
-        scheduleSave();
-        refreshOverlay();
-        showPopover(b, sx, sy);
-      });
-      segR.appendChild(btn);
-    }
-    popover.appendChild(segR);
-    const h2 = document.createElement("h4");
-    h2.textContent = "Frame rate";
-    popover.appendChild(h2);
-    const segF = document.createElement("div");
-    segF.className = "seg fps";
-    for (const f of FPSES) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.textContent = f + " fps";
-      btn.className = b.fps === f ? "on" : "";
-      btn.addEventListener("click", () => {
-        pushUndo();
-        b.fps = f;
-        scheduleSave();
-        refreshOverlay();
-        showPopover(b, sx, sy);
-      });
-      segF.appendChild(btn);
-    }
-    popover.appendChild(segF);
-    // bridge: this bundle → Bulk Videos mode as pairs
-    const send = document.createElement("button");
-    send.className = "tobulk";
-    send.type = "button";
-    send.textContent = `Send B${b.num} to Bulk · Videos`;
-    send.addEventListener("click", () => {
-      hidePopover();
-      sendBundlesToBulk([b]);
-    });
-    popover.appendChild(send);
     const h3 = document.createElement("h4");
     h3.textContent = "Members";
     popover.appendChild(h3);
@@ -1889,8 +1756,7 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       boardPop.hidden = true;
   });
 
-  // ── topbar: send bundles / export zip (export = SELECTION, always) ───────
-  on($("#mbSendBundles"), "click", () => sendBundlesToBulk(state.bundles));
+  // ── topbar: export zip (export = SELECTION, always) ──────────────────────
   on($("#mbExportBtn"), "click", exportSelected);
 
   // ── volume ───────────────────────────────────────────────────────────────

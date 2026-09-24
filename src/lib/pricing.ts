@@ -1,7 +1,7 @@
 // Billing display layer (Daniel, 2026-08-03): the app is currently an
 // internal tool, so user-facing costs are REAL DOLLARS computed from actual
 // usage — RunPod GPU time at list price ($0.00044 per second of GENERATION
-// time, not waiting) and a flat per-describe estimate for Grok. The credits
+// time, not waiting) and a flat per-describe estimate for the caption model. The credits
 // machinery (deduct/refund RPCs, packs, NOWPayments) keeps running untouched
 // underneath as the accounting unit; when this ships to paying clients, set
 // NEXT_PUBLIC_BILLING_MODE=credits and every credit display returns.
@@ -17,7 +17,7 @@ export const USD_PER_GPU_SECOND = 0.00044;
 // handler's `seconds` into params.gpuSeconds going forward).
 export const DEFAULT_IMAGE_GPU_SEC = 10;
 export const DEFAULT_VIDEO_GPU_SEC = 300;
-// Grok describe/caption: per-token billing; flat estimate until per-row usage
+// Describe/caption (Gemini via OpenRouter): per-token billing; flat estimate until per-row usage
 // is persisted (needs one SQL column — deferred).
 export const EST_DESCRIBE_USD = 0.01;
 
@@ -44,7 +44,14 @@ export function estCarouselUsd(slides: number): number {
   return slides * CAROUSEL_SLIDE_USD;
 }
 
-/** flat tariff prices (carousel): whole cents, never fmtUsd's sub-cent tail */
+// Wan 3.0 (Atlas Cloud, BYOK): $0.061 per second of output at any resolution, billed on the user's own
+// Atlas key. Never enters credits or totalUsd; shown as its own line, like carousel slides.
+export const WAN_USD_PER_SECOND = 0.061;
+export function estWanUsd(seconds: number): number {
+  return Math.max(0, seconds) * WAN_USD_PER_SECOND;
+}
+
+/** flat tariff prices (carousel, Wan): whole cents, never fmtUsd's sub-cent tail */
 export function fmtUsdFlat(n: number): string {
   return Number.isFinite(n) ? `$${n.toFixed(2)}` : "$—";
 }

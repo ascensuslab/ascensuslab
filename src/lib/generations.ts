@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchStatus, PoolConfigError, type JobStatus } from "@/lib/runpod";
 import { DEFAULT_GENERATION_COST } from "@/lib/credits";
+import { isWanRow, settleWanGeneration } from "@/lib/wanSettle";
 
 // The ONE place a RunPod result becomes a DB update (+ refund on failure).
 // Callers: reconcile (the DB sweep behind /api/reconcile + the cron, and what
@@ -124,7 +125,7 @@ export async function reconcileUserGenerations(
   // wrong account).
   const { data: rows } = await admin
     .from("generations")
-    .select("id, provider_job_id, created_at, r2_prefix, params")
+    .select("id, provider_job_id, status, created_at, r2_prefix, params")
     .eq("user_id", userId)
     .in("status", ["pending", "processing"])
     .order("created_at", { ascending: true })
@@ -134,6 +135,22 @@ export async function reconcileUserGenerations(
   let failed = 0;
   let skipped = 0;
   for (const row of rows ?? []) {
+    // Wan 3.0 rows (Atlas, BYOK: "atlas:<prediction>", or params.wan while the submit is still
+    // uploading) settle on their own path, and FIRST: RunPod's fetchStatus, the pool config, the
+    // orphan/expiry failures and their refunds (which pay DEFAULT_GENERATION_COST when
+    // creditCost is 0) must never touch them. Their own try/catch keeps a throw from falling
+    // into the RunPod catch below.
+    if (isWanRow(row)) {
+      try {
+        const r = await settleWanGeneration(admin, { ...row, user_id: userId });
+        if (r === "completed") completed++;
+        if (r === "failed") failed++;
+      } catch (e) {
+        console.error(`reconcile: wan settle failed for ${row.id}:`, e instanceof Error ? e.message : e);
+        skipped++;
+      }
+      continue;
+    }
     const age = Date.now() - new Date(row.created_at).getTime();
     try {
       if (!row.provider_job_id) {
