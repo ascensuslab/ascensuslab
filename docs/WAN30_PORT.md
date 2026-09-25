@@ -20,8 +20,16 @@ this contract, and the gate result.
 - **No DB migrations, no new tables/columns.** Rows live in `generations`.
 - **Keep the build green.** `npx tsc --noEmit` after each file; `npm run lint` before
   reporting. Never lower a check to make it pass.
-- **Templates and Gemini prompts are copied VERBATIM** from the WAN3.0 folder — no
-  rewording, no "improvements", no translation.
+- **Templates and Gemini prompts are Daniel's words — never reworded, "improved" or
+  translated by an agent.** *(Updated 2026-09-25d.)* They were copied verbatim from the WAN3.0
+  folder and proven byte-identical to the Python; since the props change the **repo is the
+  source of truth**: `src/lib/wan/templates.ts` is edited by hand, only with wording Daniel
+  approved in a plan or a reviewed diff (the plan quotes it; agents copy it verbatim).
+  `scripts/wan-sync.mts` is retired (it prints a note and exits 0 — regenerating from WAN3.0
+  would undo the repo's additions). Golden cases 01–06 stay as regression fixtures that must
+  remain byte-identical; a new case (07-props …) gets its expected prompt from the TS composer
+  once, reviewed by eye; a wording change that moves an existing case regenerates it
+  deliberately, in a reviewed diff, never silently.
 - Don't touch files outside your slice unless this contract says so.
 - Runner for TS scripts: `npx tsx <file>` (tsx is a devDependency; it resolves `@/`).
   Script files in `scripts/` use the `.mts` extension.

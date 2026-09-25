@@ -19,6 +19,7 @@ import {
   rowGpuSeconds,
 } from "@/lib/pricing";
 import { isWanRow, wanAtlasUsd } from "@/lib/useSpend";
+import { useDevMode } from "@/lib/useDevMode";
 
 function p(j: Job, key: string): string {
   const v = j.params?.[key];
@@ -31,6 +32,9 @@ export default function LedgerDrawer() {
   const history = s.ledgerScope === "history";
   const rows = (history ? s.historyRows : s.jobs).filter((j) => matchesFilter(j, s.filter));
   const selected = rows.find((j) => j.id === s.selectedId);
+  // Image rows can't be reused without dev mode — no Reuse control on them.
+  const { images } = useDevMode();
+  const canReuse = (j: Job) => images || isVideoJob(j);
 
   return (
     <div className={`rs-drawer ${s.drawerCollapsed ? "collapsed" : ""}`}>
@@ -50,8 +54,8 @@ export default function LedgerDrawer() {
           </Chip>
           <Chip
             outline
-            disabled={!selected?.dbId}
-            onClick={() => selected?.dbId && s.reuseById(selected.dbId)}
+            disabled={!selected?.dbId || !canReuse(selected)}
+            onClick={() => selected?.dbId && canReuse(selected) && s.reuseById(selected.dbId)}
             title="restore every input of the selected run, incl. seed"
           >
             Reuse exact inputs
@@ -145,7 +149,7 @@ export default function LedgerDrawer() {
                     </td>
                     <td className="r">
                       <span className="rs-rowacts" onClick={(e) => e.stopPropagation()}>
-                        {j.status !== "generating" && j.dbId && (
+                        {j.status !== "generating" && j.dbId && canReuse(j) && (
                           <span onClick={() => s.reuseById(j.dbId!)}>reuse</span>
                         )}
                       </span>

@@ -11,6 +11,7 @@ import { initMotionBoard, type BoardDeps } from "@/components/board/motionboard"
 import * as api from "@/components/board/boardApi";
 import { uploadFile } from "@/lib/uploadClient";
 import { sendBulkSeed } from "@/lib/bulk-handoff";
+import { useDevMode } from "@/lib/useDevMode";
 import "@/components/board/motionboard.css";
 
 export default function BoardPage() {
@@ -18,6 +19,10 @@ export default function BoardPage() {
   const router = useRouter();
   const params = useSearchParams();
   const initialBoardId = params.get("b");
+  // Bulk's frames / images modes are dev-mode only: without it the board gets
+  // no image deps and offers only the Wan clips send. Read once at init (the
+  // layout renders pages after the flag loaded; a toggle applies on reload).
+  const { images } = useDevMode();
 
   useEffect(() => {
     if (!ref.current) return;
@@ -38,12 +43,21 @@ export default function BoardPage() {
         };
       },
       trim: (card, start, end) => api.trimVideo(card.file, start, end),
-      sendVideosToBulk: (v) => {
-        sendBulkSeed({ sources: [], videoSources: v });
-        router.push("/bulk");
-      },
-      sendImagesToBulk: (s) => {
-        sendBulkSeed({ sources: s });
+      ...(images
+        ? {
+            sendVideosToBulk: (v: { url: string; name: string }[]) => {
+              sendBulkSeed({ sources: [], videoSources: v });
+              router.push("/bulk");
+            },
+            sendImagesToBulk: (s: { url: string; width?: number; height?: number }[]) => {
+              sendBulkSeed({ sources: s });
+              router.push("/bulk");
+            },
+          }
+        : {}),
+      // Bulk · Wan 3.0 clips mode (docs/CHARACTERS_BULK_WAN.md §8.5)
+      sendClipsToBulk: (clips) => {
+        sendBulkSeed({ sources: [], wan: { clips } });
         router.push("/bulk");
       },
       zipFiles: api.zipFiles,
@@ -67,7 +81,7 @@ export default function BoardPage() {
         <span id="mbCounts" className="mono" />
         <span className="hint">
           drop media · click video plays · ⌘-click / ⌘-drag select · B bundle · T trim · corners
-          resize · ⌘scroll zoom · bundles → Bulk videos return with Wan 3.0
+          resize · ⌘scroll zoom · selected clips → Bulk · Wan 3.0
         </span>
         <span id="mbVolwrap" title="video volume">
           <svg

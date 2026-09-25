@@ -16,6 +16,8 @@ import MonitorRows from "@/components/bulk/MonitorRows";
 import MonitorRail from "@/components/bulk/MonitorRail";
 import BatchesPopover from "@/components/bulk/BatchesPopover";
 import BulkLightbox from "@/components/bulk/BulkLightbox";
+import { wanBatchView } from "@/components/bulk/BatchDrawer";
+import { isVideoBatch } from "@/lib/bulkKind";
 
 function BatchPill({ status }: { status: string }) {
   switch (status) {
@@ -35,6 +37,7 @@ function BatchPill({ status }: { status: string }) {
 export default function BatchMonitor({ batchId }: { batchId: string }) {
   const e = useBatchEngine(batchId);
   const [lbId, setLbId] = useState<string | null>(null);
+  const wan = wanBatchView(e.batch?.params);
 
   if (e.notFound) {
     return (
@@ -55,6 +58,14 @@ export default function BatchMonitor({ batchId }: { batchId: string }) {
             Batch <b>/ {shortId(batchId)}</b>
           </span>
           {e.batch && <BatchPill status={e.batch.status} />}
+          {wan && (
+            <span className="rs-credits">
+              character · <b>{wan.characterName || "—"}</b>
+              <span className="rs-mono" style={{ marginLeft: 6, color: "var(--rs-text-dim)" }}>
+                wan3
+              </span>
+            </span>
+          )}
           {e.batch?.params?.templateName && (
             <span className="rs-credits">
               template · <b>{e.batch.params.templateName}</b>
@@ -82,7 +93,7 @@ export default function BatchMonitor({ batchId }: { batchId: string }) {
         groups={e.groups}
         openId={lbId}
         onOpen={setLbId}
-        video={e.batch?.params?.kind === "video"}
+        video={isVideoBatch(e.batch?.params)}
         batchLabel={`batch ${e.batch?.name || e.batch?.params?.templateName || shortId(batchId)}`}
       />
       <ToastHost />

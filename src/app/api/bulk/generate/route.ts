@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { requireDevMode } from "@/lib/devModeServer";
 import { buildGenerationWorkflow, type GenBody } from "@/lib/workflow";
 import { persistAndSubmit } from "@/lib/submit-generation";
 import { HF_LORA_RE } from "@/lib/hf-lora";
 import { normalizeBulkDenoise } from "@/lib/bulk-defaults";
 import { KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS } from "@/lib/options";
+import { isWanBatch } from "@/lib/bulkKind";
 
 // Bulk per-image submit (Phase K §1/§5) — one call = one image, the client
 // drives the loop AFTER every caption has settled. Everything about the
@@ -83,6 +85,8 @@ export async function POST(req: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const devGate = await requireDevMode(user);
+    if (devGate) return devGate;
 
     const { itemId } = (await req.json()) as { itemId?: string };
     if (!itemId || !UUID_RE.test(itemId)) {
@@ -98,6 +102,18 @@ export async function POST(req: NextRequest) {
       .maybeSingle();
     if (!item) return NextResponse.json({ error: "item not found" }, { status: 404 });
 
+    // The batch is read up front (its checks below keep their order): a Wan
+    // clips batch submits through /api/bulk/generate-wan, never here.
+    const { data: batch } = await admin
+      .from("bulk_batches")
+      .select("id, status, params")
+      .eq("id", item.batch_id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (batch && isWanBatch(batch.params)) {
+      return NextResponse.json({ error: "not an image batch" }, { status: 400 });
+    }
+
     // Phase ordering, enforced server-side: no caption → no GPU.
     if (!item.prompt?.trim()) {
       return NextResponse.json(
@@ -106,12 +122,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { data: batch } = await admin
-      .from("bulk_batches")
-      .select("id, status, params")
-      .eq("id", item.batch_id)
-      .eq("user_id", user.id)
-      .maybeSingle();
     if (!batch) return NextResponse.json({ error: "batch not found" }, { status: 404 });
     if (batch.status === "cancelled") {
       return NextResponse.json({ error: "batch cancelled" }, { status: 409 });

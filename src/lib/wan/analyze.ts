@@ -1,23 +1,26 @@
 // Wan 3.0 — SERVER ONLY: the Gemini step, analyze.py ported function for function (handoff §5).
 // Two google/gemini-3.8-flash calls through OpenRouter, at the same time:
-//   who's who   ANALYZE_PROMPT + the clip, the user's notes, faces, outfits, the background →
+//   who's who   ANALYZE_PROMPT + the clip, the user's notes, faces, outfits, the background, the
+//               labelled references (props, 2026-09-25d — the repo's addition: one text part +
+//               the picture each, after the background; their tokens are allowed in the answer) →
 //               who replaces whom, who stays, clip notes, the requested changes, a description;
 //   body sizes  ANALYZE_BODY_PROMPT + each woman's body picture → one size per scale of
 //               body_words.json (the schema's enums), never words: the words stay fixed (rule 4).
-// The message TEXT is analyze.py's items() / body_items() byte for byte, and the system prompts
-// are templates.ts's verbatim copies (scripts/wan-analysis-dryrun.mts diffs both against a real
-// run). Rule 2: that model only — a refusal or a failure drops that output and says so; no other
+// The message TEXT is analyze.py's items() / body_items() byte for byte (plus the reference parts,
+// which analyze.py never had), and the system prompts are templates.ts's (scripts/wan-analysis-
+// dryrun.mts diffs both against a real run, with the one reviewed 2026-09-25d sentence applied).
+// Rule 2: that model only — a refusal or a failure drops that output and says so; no other
 // model is ever called. Nothing here writes prompt wording: the answer only fills slots
 // (compose.ts's mergeAnalysis). Body pictures and expression sheets never reach the who's-who call.
 
 import { chatJson, type ChatErr, type ChatMessage, type ContentPart, type JsonOk } from "@/lib/openrouter";
 import { MODELS } from "@/lib/llm-models";
-import { MAX_CHANGES, pyRepr, uploads, wanLabel, wanSizes } from "./compose";
+import { MAX_CHANGES, pyRepr, uploadKey, uploads, wanLabel, wanSizes } from "./compose";
 import { prepClipForLlm, prepImageForLlm } from "./media";
 import { ANALYZE_BODY_PROMPT, ANALYZE_PROMPT } from "./templates";
 import {
   WAN_SCALES, hasPic, picUrl,
-  type WanAnalysis, type WanAnalyzeResult, type WanBody, type WanJob,
+  type WanAnalysis, type WanAnalyzeResult, type WanBody, type WanJob, type WanUpload,
 } from "./types";
 
 const CALL_TIMEOUT_MS = 240_000; // one Gemini call; a 15 s clip with reasoning answers in well under that
@@ -62,9 +65,11 @@ export type WanMediaItem = { kind: "video" | "image"; src: string; what: string 
 export type WanItem = { kind: "text"; text: string } | WanMediaItem;
 
 /** The who's-who user message, in the order Gemini gets it: the notes, the clip, each face (and
- *  outfit), the background. Body pictures and expression sheets are NEVER sent here. */
+ *  outfit), the background, each labelled reference. Body pictures and expression sheets are
+ *  NEVER sent here. */
 export function whoMessageParts(job: WanJob, seconds: number): WanItem[] {
-  const tokens = new Map(uploads(job).map((u) => [`${u.char}:${u.role}`, u.token]));
+  const order = uploads(job);
+  const tokens = new Map(order.map((u) => [uploadKey(u.char, u.role, u.index), u.token]));
   const goal = pyStrip(job.goal || "") || "none; work out who is who from the clip";
   const out: WanItem[] = [
     { kind: "text", text: `The user's notes: ${goal}` },
@@ -88,6 +93,13 @@ export function whoMessageParts(job: WanJob, seconds: number): WanItem[] {
     out.push(
       { kind: "text", text: `The new background, ${tokens.get("null:background")} in the prompt:` },
       { kind: "image", src: picUrl(job.background), what: "The background picture" },
+    );
+  }
+  // the labelled references (2026-09-25d), after the background, each with its label and token
+  for (const u of order.filter((x) => x.role === "prop")) {
+    out.push(
+      { kind: "text", text: `The user's reference "${(u.label ?? "").trim()}", ${u.token} in the prompt:` },
+      { kind: "image", src: u.url, what: `The reference picture "${(u.label ?? "").trim()}"` },
     );
   }
   out.push({ kind: "text", text: "Reply with the JSON object." });
@@ -118,9 +130,11 @@ export function messageText(system: string, items: WanItem[]): string {
   return `==== system ====\n\n${system}\n==== user ====\n\n${messageLines(items).join("\n")}\n`;
 }
 
-/** The @ tokens keep / notes / changes / description may use: @Video1, the outfits, the background. */
+/** The @ tokens keep / notes / changes / description may use: @Video1, the outfits, the
+ *  background, the labelled references. */
 export function allowedTokens(job: WanJob): Set<string> {
-  return new Set(["@Video1", ...uploads(job).filter((u) => u.role === "outfit" || u.role === "background").map((u) => u.token)]);
+  const ok = (r: WanUpload["role"]) => r === "outfit" || r === "background" || r === "prop";
+  return new Set(["@Video1", ...uploads(job).filter((u) => ok(u.role)).map((u) => u.token)]);
 }
 
 // ── schemas (strict; analyze.py's SCHEMA and body_schema()) ──────────────────

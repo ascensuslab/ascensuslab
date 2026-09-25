@@ -2,7 +2,9 @@
 // Builds the who's-who and body-size messages for the inputs of a real run and diffs them against
 // that run's records (who-message.txt, body-message.txt): every line — the system prompts
 // included — byte for byte, except the file lines ("  [image sent as …]"), which name local files
-// and sizes and are compared by kind only.
+// and sizes and are compared by kind only. Since 2026-09-25d the recorded who's-who system prompt
+// gets the one reviewed "You get:" edit (labelled references) applied first — see YOU_GET_* below.
+// The recorded job has no references, so its user message is still analyze.py's byte for byte.
 //   npx tsx scripts/wan-analysis-dryrun.mts          the diff only; sends nothing, costs nothing
 //   npx tsx scripts/wan-analysis-dryrun.mts --live   then ONE real runAnalysis (two Gemini calls,
 //                                                    ≈ $0.01 on the app's OpenRouter key)
@@ -96,8 +98,23 @@ function violations(schema: Record<string, unknown>, value: unknown, path = "$")
 console.log(`run: ${RUN}`);
 const seconds = await probeClipSeconds(job.clip as string);
 console.log(`clip: ${seconds} s (ffmpeg's Duration line)`);
+// The expectation, re-recorded ONCE for 2026-09-25d (props): the run predates the reference
+// sentence of ANALYZE_PROMPT's "You get:", so the recorded system prompt gets exactly that one
+// reviewed edit before the comparison — every other line of the record is compared as it was.
+const YOU_GET_BEFORE = "plus an outfit picture when they have one; and\nthe new background picture when there is one.\n";
+const YOU_GET_AFTER = "plus an outfit picture when they have one; the\nnew background picture when there is one; and any labelled reference pictures the user added (a\n"
+  + "car, an object, a place), each with its label and its @Image token — cite that token in notes or\n"
+  + "changes wherever the user's notes involve it.\n";
+const once = (text: string, part: string) => text.split(part).length === 2;
+const recordedWho = readFileSync(join(RUN, "who-message.txt"), "utf8");
+if (!once(recordedWho, YOU_GET_BEFORE) || !once(ANALYZE_PROMPT, YOU_GET_AFTER)) {
+  console.log("the 2026-09-25d re-recording no longer applies: the record or ANALYZE_PROMPT changed around \"You get:\"");
+  process.exit(1);
+}
+const expectedWho = recordedWho.replace(YOU_GET_BEFORE, YOU_GET_AFTER);
+console.log("who-message.txt: the recorded system prompt with the 2026-09-25d \"You get:\" sentence applied (one edit)");
 const bad = [
-  ...compare("who-message.txt", readFileSync(join(RUN, "who-message.txt"), "utf8"), messageText(ANALYZE_PROMPT, whoMessageParts(job, seconds))),
+  ...compare("who-message.txt", expectedWho, messageText(ANALYZE_PROMPT, whoMessageParts(job, seconds))),
   ...compare("body-message.txt", readFileSync(join(RUN, "body-message.txt"), "utf8"), messageText(bodySystem(), bodyMessageParts(job))),
 ];
 if (bad.length) {

@@ -109,13 +109,24 @@ async function findR2Artifact(r2Prefix: string | null): Promise<string | null> {
   return null;
 }
 
+/** How long one sweep may keep asking providers before it stops (reconcileUserGenerations). */
+export const RECONCILE_BUDGET_MS = 20_000;
+
 // Sweep a user's non-terminal rows: ask RunPod for each and apply the result.
 // Reads jobRefs from the DB — no dependence on any browser remembering them —
 // so it rescues rows stuck from closed tabs and missed webhooks.
+// Time-boxed (opts.budgetMs, default 20 s): a Wan row can take seconds to
+// settle (Atlas, then the video mirrored to R2), so a Bulk Wan batch in flight
+// could otherwise run the sweep past its function's time limit. Once over the
+// budget the sweep stops; the rows it did not reach count as skipped and wait
+// for the next sweep (the UI's poll, the cron).
 export async function reconcileUserGenerations(
   admin: SupabaseClient,
   userId: string,
+  opts: { budgetMs?: number } = {},
 ): Promise<{ checked: number; completed: number; failed: number; skipped: number }> {
+  const sweepStarted = Date.now();
+  const budgetMs = opts.budgetMs ?? RECONCILE_BUDGET_MS;
   // OLDEST first: RunPod drains its queue roughly FIFO, so the oldest rows are
   // the ones most likely to be terminal. Newest-first starved big bulk batches
   // (>25 in flight): every sweep re-checked the still-running tail while the
@@ -134,7 +145,12 @@ export async function reconcileUserGenerations(
   let completed = 0;
   let failed = 0;
   let skipped = 0;
-  for (const row of rows ?? []) {
+  const list = rows ?? [];
+  for (const [i, row] of list.entries()) {
+    if (Date.now() - sweepStarted > budgetMs) {
+      skipped += list.length - i; // out of time: the rest waits for the next sweep
+      break;
+    }
     // Wan 3.0 rows (Atlas, BYOK: "atlas:<prediction>", or params.wan while the submit is still
     // uploading) settle on their own path, and FIRST: RunPod's fetchStatus, the pool config, the
     // orphan/expiry failures and their refunds (which pay DEFAULT_GENERATION_COST when

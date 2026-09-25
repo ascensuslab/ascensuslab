@@ -9,7 +9,10 @@ import { Chip } from "@/components/ui/chips";
 import Button from "@/components/ui/Button";
 import SendToBoardChip from "@/components/board/SendToBoardChip";
 import { cancelledBreakdown, fmtEta } from "@/components/bulk/bulkDerive";
+import { wanBatchView } from "@/components/bulk/BatchDrawer";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
+import { isVideoBatch } from "@/lib/bulkKind";
+import { useDevMode } from "@/lib/useDevMode";
 
 export default function MonitorHeader({ e }: { e: BatchEngine }) {
   const { batch, counts, timing, settled } = e;
@@ -23,6 +26,13 @@ export default function MonitorHeader({ e }: { e: BatchEngine }) {
   const repeats = batch?.params?.repeats ?? 1;
   const cancellable =
     batch != null && (batch.status === "preparing" || batch.status === "running") && !settled;
+  // Wan clips batch: one video per clip (per item — the same clip twice is two videos)
+  const wan = wanBatchView(batch?.params);
+  const clips = e.items.length;
+  // An image batch opens read-only without dev mode: no Retry / Resume (the
+  // server refuses its caption / generate calls anyway).
+  const { images } = useDevMode();
+  const canDrive = images || isVideoBatch(batch?.params);
 
   return (
     <div className="rs-bar">
@@ -30,7 +40,9 @@ export default function MonitorHeader({ e }: { e: BatchEngine }) {
         <span className="ttl">Bulk · {batch?.params?.templateName || batch?.name || "batch"}</span>
         <br />
         <span className="sub">
-          {sources} source{sources === 1 ? "" : "s"} · ×{repeats} · started {startedAt}
+          {wan
+            ? `${clips} clip${clips === 1 ? "" : "s"} · ${wan.characterName || "character"} · wan3 ${wan.resolution} · started ${startedAt}`
+            : `${sources} source${sources === 1 ? "" : "s"} · ×${repeats} · started ${startedAt}`}
         </span>
       </span>
       <span className="rs-agg">
@@ -68,12 +80,13 @@ export default function MonitorHeader({ e }: { e: BatchEngine }) {
         {e.zipping ? (e.zipProgress?.label ?? "zipping…") : "Download done · zip"}
       </Chip>
       <SendToBoardChip e={e} />
-      {settled && counts.failed > 0 && batch?.status !== "cancelled" && (
-        <Chip outline disabled={e.running} onClick={e.runLoop}>
+      {/* Retry = the paid path (re-sends a Wan clip whose generation failed); Resume = the plain loop */}
+      {canDrive && settled && counts.failed > 0 && batch?.status !== "cancelled" && (
+        <Chip outline disabled={e.running} onClick={e.retryLoop}>
           Retry {counts.failed} failed
         </Chip>
       )}
-      {!settled && !e.running && batch?.status !== "cancelled" && counts.total > 0 && (
+      {canDrive && !settled && !e.running && batch?.status !== "cancelled" && counts.total > 0 && (
         <Chip outline onClick={e.runLoop}>
           Resume
         </Chip>

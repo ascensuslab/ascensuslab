@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { buildGenerationWorkflow, type GenBody } from "@/lib/workflow";
 import { persistAndSubmit } from "@/lib/submit-generation";
+import { requireDevMode } from "@/lib/devModeServer";
 
 // The studio generate endpoint. The validated workflow-patching logic lives in
 // src/lib/workflow.ts and the deduct→insert→submit→refund flow in
@@ -11,6 +12,17 @@ import { persistAndSubmit } from "@/lib/submit-generation";
 
 export async function POST(req: NextRequest) {
   try {
+    // ---- auth + the dev-mode gate (2026-09-25c) — before everything, dryRun included ----
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    }
+    const devGate = await requireDevMode(user);
+    if (devGate) return devGate;
+
     const body = (await req.json()) as GenBody;
 
     const built = await buildGenerationWorkflow(body);
@@ -28,8 +40,9 @@ export async function POST(req: NextRequest) {
 
     // The product runs ONE engine (Daniel, 2026-07-28): raw + turbo-LoRA on the
     // basic sampler. Turbo, ClownsharK/dual and grid are removed — reject before
-    // deduct so stale clients fail cleanly. (dryRun above stays open — it costs
-    // nothing and the parity tooling exercises the legacy graphs.)
+    // deduct so stale clients fail cleanly. (dryRun above skips this check — it
+    // costs nothing and the parity tooling exercises the legacy graphs; since
+    // 2026-09-25c it needs a signed-in dev-mode account like the submit.)
     if (model !== "raw" || mode === "grid" || backend !== "basic") {
       return NextResponse.json(
         { error: "this generation type has been removed — the studio runs raw + basic only" },
@@ -37,15 +50,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ---- auth + credits + persistence (the Phase B wrapper) ----
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    }
-
+    // ---- credits + persistence (the Phase B wrapper) ----
     const admin = createAdminClient();
 
     const params = {

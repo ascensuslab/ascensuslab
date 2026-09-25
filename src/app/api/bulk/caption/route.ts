@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { requireDevMode } from "@/lib/devModeServer";
 import { captionForCharacter, openrouterKeySet } from "@/lib/openrouter";
+import { isWanBatch } from "@/lib/bulkKind";
 
 // Captioning (Phase K §2; Gemini via OpenRouter since 2026-09-24) — happens
 // entirely OUTSIDE ComfyUI, one image per call so a 100-image batch can never
@@ -32,6 +34,8 @@ export async function POST(req: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const devGate = await requireDevMode(user);
+    if (devGate) return devGate;
 
     const { itemId } = (await req.json()) as { itemId?: string };
     if (!itemId || !UUID_RE.test(itemId)) {
@@ -46,6 +50,19 @@ export async function POST(req: NextRequest) {
       .eq("user_id", user.id)
       .maybeSingle();
     if (!item) return NextResponse.json({ error: "item not found" }, { status: 404 });
+
+    // The batch is read up front (its checks below keep their order) so a Wan
+    // clips batch is refused before the fast path: its items carry the composed
+    // Wan prompt, which must never be copied onto a sibling as a caption.
+    const { data: batch } = await admin
+      .from("bulk_batches")
+      .select("id, status, params")
+      .eq("id", item.batch_id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (batch && isWanBatch(batch.params)) {
+      return NextResponse.json({ error: "not an image batch" }, { status: 400 });
+    }
 
     // Fast path — this image was already captioned (this row or any sibling
     // sharing the source_url). Fill every still-uncaptioned sibling from it
@@ -75,12 +92,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ prompt: existing, cached: true });
     }
 
-    const { data: batch } = await admin
-      .from("bulk_batches")
-      .select("id, status, params")
-      .eq("id", item.batch_id)
-      .eq("user_id", user.id)
-      .maybeSingle();
     if (!batch) return NextResponse.json({ error: "batch not found" }, { status: 404 });
     if (batch.status === "cancelled") {
       return NextResponse.json({ error: "batch cancelled" }, { status: 409 });

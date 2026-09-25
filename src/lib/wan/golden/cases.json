@@ -177,5 +177,43 @@
       "description": "A woman walks down a sunny city sidewalk past luxury storefronts while holding her phone. The camera tracks alongside and behind her as she continues forward.",
       "describe": false
     }
+  },
+  {
+    "name": "07-props",
+    "about": "The repo's own case (2026-09-25d, made by the TS composer, not the Python): one woman with face and body, no background, and two labelled references that Gemini's notes and changes cite.",
+    "job": {
+      "characters": [
+        {
+          "gender": "woman",
+          "face": true,
+          "body": true,
+          "expressions": false,
+          "outfit": false,
+          "target": "the woman in @Video1 who gets out of the car"
+        }
+      ],
+      "background": false,
+      "props": [
+        {
+          "url": "red-porsche.jpg",
+          "label": "the red Porsche"
+        },
+        {
+          "url": "black-handbag.jpg",
+          "label": "the black handbag"
+        }
+      ],
+      "user": "",
+      "notes": [
+        "Subject 1 opens the door of @Image3 at about 2 s and gets out; the action stays the same.",
+        "Subject 1 holds @Image4 in her left hand from 4 s to the end."
+      ],
+      "changes": [
+        "Replace the car Subject 1 gets out of with @Image3, parked in the same place, in every frame.",
+        "Subject 1 carries @Image4 instead of her own bag in every frame."
+      ],
+      "description": "Subject 1 gets out of a parked car and walks toward the camera. The camera pulls back slowly.",
+      "describe": false
+    }
   }
 ]

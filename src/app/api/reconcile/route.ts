@@ -8,6 +8,10 @@ import { reconcileUserDescribes } from "@/lib/describes";
 // describe/history mounts and by the slow fallbacks while work is active;
 // also the only resolver in local dev, where provider webhooks can't reach
 // us. Safe to spam — every write inside is an idempotent transition.
+// The generations sweep stops after its 20 s budget (reconcileUserGenerations);
+// 60 s leaves room for the budget's last row and the describes sweep beside it.
+export const maxDuration = 60;
+
 export async function POST() {
   const supabase = await createClient();
   const {

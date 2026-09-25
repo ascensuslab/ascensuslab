@@ -11,16 +11,27 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import RailShell, { type RailDest } from "@/components/rail/RailShell";
+import { DevModeProvider, useDevMode } from "@/lib/useDevMode";
 
 function destOf(path: string): RailDest {
   if (path.startsWith("/bulk/")) return "batch";
   if (path.startsWith("/bulk")) return "bulk";
   if (path.startsWith("/board")) return "board";
+  if (path.startsWith("/characters")) return "characters";
   if (path.startsWith("/carousels")) return "carousel";
   if (path.startsWith("/describe")) return "describe";
   if (path.startsWith("/history")) return "history";
   if (path.startsWith("/credits")) return "costs";
   return "studio";
+}
+
+// Pages mount only once the dev-mode flag answered (fail closed): Studio/Bulk
+// mount effects (?reuse=, Board seeds, the templates fetch) must see the real
+// flag, not a transient "off". The rail renders meanwhile.
+function DevModeGate({ children }: { children: React.ReactNode }) {
+  const { loaded } = useDevMode();
+  if (!loaded) return <main aria-busy="true" />;
+  return <>{children}</>;
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -36,9 +47,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   return (
-    <div className="rs-app">
-      <RailShell active={destOf(pathname ?? "/")} />
-      {children}
-    </div>
+    <DevModeProvider>
+      <div className="rs-app">
+        <RailShell active={destOf(pathname ?? "/")} />
+        <DevModeGate>{children}</DevModeGate>
+      </div>
+    </DevModeProvider>
   );
 }

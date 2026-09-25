@@ -1,3 +1,9 @@
+// RETIRED 2026-09-25d (plan joyful-nibbling-kahan, "the repo becomes the source of truth for the
+// wording"): src/lib/wan/templates.ts is now edited by hand with Daniel's approved wording, and the
+// golden folder holds the repo's own cases (07-props …) that the WAN3.0 folder does not have — so
+// regenerating from there would silently undo both. The script only prints this note and exits 0;
+// the code below is kept for history (it is how the six original cases were proven byte-identical).
+//
 // Dev-only (never runs in the app): regenerate src/lib/wan/templates.ts, src/lib/wan/bodyWords.ts
 // and src/lib/wan/golden/ from the WAN3.0 prompt folder — Daniel's source of truth for the Wan 3.0
 // wording — then PROVE the copies are byte-identical (the templates are copied verbatim, never
@@ -11,6 +17,14 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+const RETIRED = true;
+if (RETIRED) {
+  console.log("wan-sync is retired (2026-09-25d): the Wan 3.0 wording now lives in src/lib/wan/templates.ts,");
+  console.log("edited by hand with Daniel's approved wording. After an edit run `npm run wan:golden` (cases 01–06");
+  console.log("must stay byte-identical). Nothing was read or written.");
+  process.exit(0);
+}
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = resolve(process.env.WAN30_DIR ?? join(ROOT, "../WAN3.0/prompts/wan30-replace-template"));

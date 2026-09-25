@@ -1,14 +1,17 @@
 // Wan 3.0 character replacement — THE composer: fill.py ported function for function (handoff §4;
 // camelCase names, same behaviour). One job in → the upload order + the English prompt out.
 // Pure and isomorphic: the Studio's live preview and /api/video's real submit run this same code,
-// so the prompt the user skims IS the prompt that ships (rule 15). `npm run wan:golden` proves it
-// reproduces the six golden prompts of the Python byte for byte.
+// so the prompt the user skims IS the prompt that ships (rule 15) — unless the user edits it by
+// hand (wanStart.ts's promptOverride, 2026-09-25d). `npm run wan:golden` proves it still
+// reproduces the six golden prompts of the Python byte for byte, plus the repo's own cases (07-props).
+// Labelled references (props, 2026-09-25d) are the repo's addition: uploaded after the background,
+// one PROP line each in the References, one sentence in the Constraints.
 // No LLM here: Gemini (analyze.ts) only fills slots — targets, body sizes, keep, notes, changes,
 // description — through mergeAnalysis(); every word of the prompt comes from the templates.
 
 import { BODY_WORDS, type WanBodyWord } from "./bodyWords";
 import { SECTIONS, render, sections, tidy, type WanSection } from "./render";
-import { CHARACTER, JOB } from "./templates";
+import { CHARACTER, JOB, PROP } from "./templates";
 import {
   WAN_SCALES, WanJobError, hasPic, picUrl,
   type ComposeResult, type WanAnalysis, type WanBody, type WanCharacter, type WanFigure,
@@ -23,6 +26,22 @@ export const MAX_PROMPT_CHARS = 20000;  // Wan 3.0 prompt cap
 export const CLIP_MAX_SECONDS = 15;     // reference video cap
 export const TOTAL_MAX_SECONDS = 30;    // clip + output together
 export const MAX_PEOPLE = 3;            // people one job replaces (the UI's cap; checkJob, like fill.py, does not check it)
+export const MAX_PROPS = 6;             // labelled references (props) one job takes; the 10-picture cap still rules
+export const MAX_PROP_LABEL = 120;      // a reference's label, in characters (one line, no @)
+/** checkJob's refusal for a reference whose label is missing, too long, multi-line or holds an @. */
+export const PROP_LABEL_ERROR = "Give the reference a short label, e.g. 'the red Porsche'.";
+
+/** A prop label compose() can use: 1–120 characters after trimming, one line, no @ (so it can
+ *  never read as a token). */
+export function propLabelOk(label: unknown): label is string {
+  return typeof label === "string" && label.trim().length > 0 && label.trim().length <= MAX_PROP_LABEL
+    && !/[@\n\r\v\f\x85\p{Zl}\p{Zp}]/u.test(label);
+}
+
+/** The key of an upload in compose()'s and analyze.ts's token maps: `char:role` — plus `:index`
+ *  for a prop, so every reference has its own entry and the old keys never change. */
+export const uploadKey = (char: number | null, role: WanUpload["role"], index?: number): string =>
+  index === undefined ? `${char}:${role}` : `${char}:${role}:${index}`;
 
 /** What a character is built from (the task's "built from …"); only the face is required. */
 const BUILT_FROM = ["face", "body", "expressions"] as const;
@@ -137,9 +156,12 @@ export function normalizeUser(user: string | null | undefined): string {
 }
 
 /** → [{token, role, char, url}] in upload order: the clip, then each character's pictures (face,
- *  body, expression sheet, outfit), then the background. Wan numbers pictures by upload order.
+ *  body, expression sheet, outfit), then the background, then the labelled references (props,
+ *  each with its label and its index in job.props) — last, so no earlier token ever shifts.
+ *  Wan numbers pictures by upload order.
  *  The face ALWAYS counts, even before it is uploaded, because the prompt always cites it
- *  (handoff §4.4 — fill.py counts it only when present, but its page always sends face: true). */
+ *  (handoff §4.4 — fill.py counts it only when present, but its page always sends face: true).
+ *  A reference counts only once it has a picture (a row still uploading takes no token). */
 export function uploads(job: WanJob): WanUpload[] {
   const out: WanUpload[] = [{ token: "@Video1", role: "video", char: null, url: picUrl(job.clip) }];
   let n = 0;
@@ -149,6 +171,9 @@ export function uploads(job: WanJob): WanUpload[] {
     }
   });
   if (hasPic(job.background)) out.push({ token: `@Image${++n}`, role: "background", char: null, url: picUrl(job.background) });
+  (job.props || []).forEach((p, index) => {
+    if (p && hasPic(p.url)) out.push({ token: `@Image${++n}`, role: "prop", char: null, url: p.url, label: p.label, index });
+  });
   return out;
 }
 
@@ -168,9 +193,15 @@ export function checkJob(job: WanJob): void {
     }
   }
   const pics = uploads(job).filter((u) => u.role !== "video");
+  const refs = pics.filter((u) => u.role === "prop");
+  if (refs.some((u) => !propLabelOk(u.label))) throw new WanJobError(PROP_LABEL_ERROR);
+  if (refs.length > MAX_PROPS) {
+    throw new WanJobError(`A job takes at most ${MAX_PROPS} references; remove ${refs.length - MAX_PROPS}.`);
+  }
   if (pics.length > MAX_IMAGES) {
     const per = chars.map((_, i) => `Subject ${i + 1}: ${pics.filter((u) => u.char === i).length}`);
     if (hasPic(job.background)) per.push("background: 1");
+    if (refs.length) per.push(`references: ${refs.length}`);
     throw new WanJobError(`This job needs ${pics.length} pictures; Wan 3.0 takes at most ${MAX_IMAGES}. Remove ${pics.length - MAX_IMAGES}, `
       + `such as an expression sheet or an outfit. (${per.join(", ")})`);
   }
@@ -196,8 +227,9 @@ function targetOf(c: WanCharacter, label: string): [string, string] {
 export function compose(job: WanJob): ComposeResult {
   checkJob(job);
   const order = uploads(job);
-  const tok = new Map(order.map((u) => [`${u.char}:${u.role}`, u.token]));
-  const token = (char: number | null, role: string) => tok.get(`${char}:${role}`) ?? "";
+  const tok = new Map(order.map((u) => [uploadKey(u.char, u.role, u.index), u.token]));
+  const token = (char: number | null, role: WanUpload["role"]) => tok.get(uploadKey(char, role)) ?? "";
+  const refs = order.filter((u) => u.role === "prop");
   const chars = job.characters;
   const templates = sections(CHARACTER);
   const pieces = Object.fromEntries(SECTIONS.map((s) => [s, [] as string[]])) as Record<WanSection, string[]>;
@@ -225,8 +257,47 @@ export function compose(job: WanJob): ComposeResult {
     notes: sentences((job.notes || []).slice(0, MAX_NOTES).map(noSpeech)),
     task_people: pieces.task.join(" "), char_refs: pieces.refs.join("\n"),
     char_subjects: pieces.subject.join("\n"), char_constraints: pieces.constraints.join(" "),
+    // the labelled references: one PROP line each ("" when none, so [[if props]] drops them)
+    props: refs.map((u) => tidy(render(PROP, { token: u.token, label: (u.label ?? "").trim() }))).join("\n"),
+    props_tokens: refs.map((u) => u.token).join(", "),
   };
   return { uploads: order, prompt: tidy(render(JOB, values)) + "\n" };
+}
+
+// ── a hand-edited prompt (2026-09-25d) ──────────────────────────────────────
+/** Every @ImageN / @VideoN a prompt names (analyze.ts's token shape: \d is any Unicode digit). */
+const PROMPT_TOKEN = /@(?:Image|Video)\p{Nd}+/gu;
+const PICTURE_WORD: Record<WanUpload["role"], string> = {
+  video: "clip", face: "face picture", body: "body picture", expressions: "expression sheet",
+  outfit: "outfit picture", background: "background picture", prop: "reference picture",
+};
+/** "Subject 1's face picture" / "the background picture" / 'the reference "the red Porsche"'. */
+const pictureWhat = (u: WanUpload): string =>
+  u.role === "prop" && u.label ? `the reference "${u.label.trim()}"`
+    : u.char === null ? `the ${PICTURE_WORD[u.role]}` : `Subject ${u.char + 1}'s ${PICTURE_WORD[u.role]}`;
+
+export type PromptOverrideCheck = { ok: true; prompt: string } | { ok: false; error: string };
+
+/** A hand-edited prompt against the job's uploads (compose().uploads) → the text that ships
+ *  (trimmed), or what to fix. Not empty; ≤ MAX_PROMPT_CHARS; every @ImageN / @Video1 it names is
+ *  one of the uploads; every uploaded picture is named at least once. The edit may reword
+ *  anything else — this keeps the uploads and the prompt consistent, nothing more. Pure: the
+ *  Studio runs it live, startWanJob runs it before anything is written (its errors are 400s). */
+export function checkPromptOverride(text: string, order: readonly WanUpload[]): PromptOverrideCheck {
+  const prompt = typeof text === "string" ? text.trim() : "";
+  if (!prompt) return { ok: false, error: "The edited prompt is empty." };
+  if (prompt.length > MAX_PROMPT_CHARS) {
+    return { ok: false, error: `The prompt is ${prompt.length.toLocaleString("en-US")} characters; Wan 3.0 takes at most 20,000 characters.` };
+  }
+  const cited = new Set(prompt.match(PROMPT_TOKEN) ?? []);
+  const known = new Set(order.map((u) => u.token));
+  const unknown = [...cited].find((t) => !known.has(t));
+  if (unknown) return { ok: false, error: `The prompt mentions ${unknown}, which is not one of the uploaded pictures.` };
+  const uncited = order.find((u) => u.role !== "video" && !cited.has(u.token));
+  if (uncited) {
+    return { ok: false, error: `The prompt never mentions ${uncited.token} (${pictureWhat(uncited)}); remove that picture or mention it.` };
+  }
+  return { ok: true, prompt };
 }
 
 /** What mergeAnalysis() reads: a WanAnalyzeResult, or any part of one (a saved draft, a

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { requireDevMode } from "@/lib/devModeServer";
 import { captionForCharacter, openrouterKeySet } from "@/lib/openrouter";
 
 // Studio i2i describe — the same character-aware caption bulk uses, but
@@ -21,6 +22,8 @@ export async function POST(req: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const devGate = await requireDevMode(user);
+    if (devGate) return devGate;
 
     const { imageUrl, features } = (await req.json()) as {
       imageUrl?: string;

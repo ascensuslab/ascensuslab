@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { requireDevMode } from "@/lib/devModeServer";
 import { checkHfLora } from "@/lib/hf-lora";
 import { getGenerationCost } from "@/lib/credits";
 import { normalizeBulkDenoise } from "@/lib/bulk-defaults";
@@ -72,6 +73,8 @@ export async function POST(req: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const devGate = await requireDevMode(user);
+    if (devGate) return devGate;
 
     const body = (await req.json()) as CreateBody;
     const aspect = body.aspect === "source" ? "source" : "3:4";

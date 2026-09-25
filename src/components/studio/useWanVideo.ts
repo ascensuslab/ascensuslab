@@ -12,12 +12,24 @@
 // Every file goes to R2 through uploadFile() like images do; the draft (URLs
 // only) lives in localStorage["rs.wan.draft"], so a refresh loses nothing
 // (rule 16). A job that is running lives in the jobs feed, not here.
+// Saved characters (docs/CHARACTERS_BULK_WAN.md §6): picking one for a person
+// fills that person from it (applyCharacter); the form remembers which
+// character each person came from (characterIds — Subject 1's rides along
+// with the video as its characterId). Editing a slot afterwards is a per-job
+// override and never unsets the character.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/feedback";
 import type { KeyMeta } from "@/components/ui/AtlasKeyPanel";
+import {
+  characterToWan,
+  fetchCharacters,
+  type CharacterPick,
+  type CharacterWithAssets,
+} from "@/lib/characters";
 import { WAN_USD_PER_SECOND } from "@/lib/pricing";
 import { uploadFile } from "@/lib/uploadClient";
+import { wardrobePic, type WardrobeItem } from "@/lib/wardrobe";
 import {
   CLIP_MAX_SECONDS,
   MAX_IMAGES,
@@ -29,6 +41,7 @@ import {
   uploads,
   wanLabel,
 } from "@/lib/wan/compose";
+import { wanRowLabel } from "@/lib/wan/label";
 import { WAN_RATIOS, WAN_RESOLUTIONS, wanAutoDuration, wanSettings } from "@/lib/wan/settings";
 import {
   WAN_SCALES,
@@ -68,13 +81,19 @@ export class WanApiError extends Error {
 /** `id` is the Studio's optimistic card id: the route inserts the row under
  *  it, so the Realtime INSERT merges into that card (never a second one).
  *  `analysis` rides along so the row keeps everyone Gemini saw, who replaces
- *  whom and its problems (params.analysis) — Reuse shows them again. */
+ *  whom and its problems (params.analysis) — Reuse shows them again.
+ *  `characterId` = the saved character Subject 1 was filled from (one of the
+ *  user's own, else the route answers 400): the row keeps it (character_id)
+ *  and the video goes to that character's folder. */
 export type WanPostBody = {
   id: string;
   job: WanJob;
   settings: WanSettingsInput;
   analysisUsd?: number;
   analysis?: WanAnalyzeResult;
+  characterId?: string | null;
+  /** the hand-edited prompt (2026-09-25d); absent = the composed one ships (checkPromptOverride) */
+  promptOverride?: string;
 };
 export type WanPostResult = {
   generationId: string;
@@ -92,7 +111,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** GET /api/video → Atlas's price per second of output for each resolution
  *  (null when unknown, or when the answer is not a full table). */
-async function fetchWanPrice(): Promise<Record<WanResolution, number> | null> {
+export async function fetchWanPrice(): Promise<Record<WanResolution, number> | null> {
   if (WAN_API_MOCK) return WAN_USD_PER_SECOND;
   const res = await fetch("/api/video", { cache: "no-store" });
   if (!res.ok) return null;
@@ -109,7 +128,7 @@ async function fetchWanPrice(): Promise<Record<WanResolution, number> | null> {
 
 /** POST /api/video/analyze — Gemini watches the clip (the app's OpenRouter
  *  key, ≈ a cent; the user's Atlas key is not involved). */
-async function postWanAnalyze(job: WanJob): Promise<WanAnalyzeResult> {
+export async function postWanAnalyze(job: WanJob): Promise<WanAnalyzeResult> {
   if (WAN_API_MOCK) return mockAnalysis(job);
   const res = await fetch("/api/video/analyze", {
     method: "POST",
@@ -197,13 +216,18 @@ type Form = {
   analysisSig: string; // inputSig() of the job the analysis was made for
   analysisBilled: boolean; // its cost already rode along with a generation
   settings: WanSettingsInput;
+  /** the saved character each person was filled from, by index (null = none);
+   *  Subject 1's is the video's characterId */
+  characterIds: (string | null)[];
 };
 
 type SlotPath = { kind: "clip" } | { kind: "background" } | { kind: "pic"; key: string; role: WanPictureRole };
 
 const DRAFT_KEY = "rs.wan.draft";
-/** Bump when the draft's shape changes: an older draft is then discarded. */
-const DRAFT_VERSION = 1;
+/** Bump when the draft's shape changes: an older draft is then discarded.
+ *  2 = + characterIds. A version-1 draft is the same shape without them, so it
+ *  still loads (with no characters) instead of being thrown away. */
+const DRAFT_VERSION = 2;
 const DEFAULT_SETTINGS: WanSettingsInput = { resolution: "480p", duration: "auto", ratio: "adaptive", seed: null };
 /** Only files already in our R2 bucket can be dropped in as URLs (the server
  *  refuses anything else); same origin as src/lib/thumb.ts. */
@@ -225,7 +249,15 @@ const emptyForm = (): Form => ({
   analysisSig: "",
   analysisBilled: false,
   settings: { ...DEFAULT_SETTINGS },
+  characterIds: [null],
 });
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A stored character id → the id (lowercase, as Postgres writes it), or null. */
+const toCharacterId = (v: unknown): string | null => (typeof v === "string" && UUID_RE.test(v) ? v.toLowerCase() : null);
+/** The character ids lined up with `n` people (missing → null, extra dropped). */
+const alignIds = (ids: readonly unknown[] | undefined, n: number): (string | null)[] =>
+  Array.from({ length: n }, (_, i) => toCharacterId(ids?.[i]));
 
 function readSlot(job: WanUiJob, path: SlotPath): WanSlot | null {
   if (path.kind === "clip") return job.clip;
@@ -252,7 +284,7 @@ const allSlots = (job: WanUiJob): (WanSlot | null)[] => [
  *  names, notes — and whether an expression sheet exists, since it shifts the
  *  @ImageK numbers the outfit/background are introduced with). When this
  *  changes after an Analyze, the analysis is out of date. */
-function inputSig(job: WanUiJob): string {
+export function inputSig(job: WanUiJob): string {
   return JSON.stringify([
     job.clip?.url ?? "",
     job.background?.url ?? "",
@@ -374,15 +406,17 @@ function readDraft(): Form | null {
     const raw = localStorage.getItem(DRAFT_KEY);
     if (!raw) return null;
     const d = obj(JSON.parse(raw));
-    if (d.version !== DRAFT_VERSION) return null;
+    if (d.version !== DRAFT_VERSION && d.version !== 1) return null;
     const a = obj(d.analysis);
     const analysis = a.analysis && typeof a.analysis === "object" ? (d.analysis as WanAnalyzeResult) : null;
+    const job = toUiJob(d.job);
     return {
-      job: toUiJob(d.job),
+      job,
       analysis,
       analysisSig: analysis ? str(d.analysisSig) : "",
       analysisBilled: d.analysisBilled === true,
       settings: toSettings(d.settings),
+      characterIds: alignIds(Array.isArray(d.characterIds) ? d.characterIds : [], job.characters.length),
     };
   } catch {
     return null; // unreadable (private window, bad JSON): start clean
@@ -390,7 +424,7 @@ function readDraft(): Form | null {
 }
 
 /** A picture as the server (and the draft) takes it: {url, name}, or null. */
-function cleanPic(p: WanPic): { url: string; name?: string } | null {
+export function cleanPic(p: WanPic): { url: string; name?: string } | null {
   const url = picUrl(p);
   if (!url) return null;
   const name = p && typeof p === "object" ? p.name : undefined;
@@ -400,7 +434,7 @@ function cleanPic(p: WanPic): { url: string; name?: string } | null {
 /** The job as JSON: pictures as {url, name}, the clip with its length, and
  *  whatever Gemini fields the (merged) job carries. Uploads still running are
  *  left out (the blockers keep them from reaching the server). */
-function cleanJob(job: WanJob): WanJob {
+export function cleanJob(job: WanJob): WanJob {
   const clip = cleanPic(job.clip);
   const seconds = (job.clip as WanClip | null | undefined)?.seconds;
   const out: WanJob = {
@@ -441,6 +475,7 @@ function writeDraft(f: Form) {
         analysisSig: f.analysisSig,
         analysisBilled: f.analysisBilled,
         settings: f.settings,
+        characterIds: alignIds(f.characterIds, f.job.characters.length),
       }),
     );
   } catch {
@@ -449,7 +484,7 @@ function writeDraft(f: Form) {
 }
 
 /** Length + frame size of a clip, from its metadata (0s when unreadable). */
-function probeVideo(src: string): Promise<{ seconds: number; width: number; height: number }> {
+export function probeVideo(src: string): Promise<{ seconds: number; width: number; height: number }> {
   return new Promise((resolve) => {
     const v = document.createElement("video");
     v.preload = "metadata";
@@ -502,6 +537,127 @@ function tooManyPictures(job: WanJob, count: number): string {
   return `This job needs ${count} pictures; Wan 3.0 takes at most ${MAX_IMAGES}.`;
 }
 
+// ── the job's issues (pure) ─────────────────────────────────────────────────
+
+/** Everything the Video tab derives from the form alone (no React, no fetch).
+ *  `blockers` = why the job cannot be generated as it stands, in the footer's
+ *  order; the hook puts the Atlas key before them and its busy states
+ *  (Gemini looking, the job being sent) after. */
+export type WanJobIssues = {
+  /** the job with Gemini's outputs merged in — a copy, `job` is untouched */
+  merged: WanJob;
+  /** the live prompt + upload order, or why there is none */
+  preview: WanPreview;
+  order: WanUpload[];
+  pictureCount: number;
+  settingsCheck: { ok: WanSettings } | { error: string };
+  uploading: boolean;
+  analysisStale: boolean;
+  /** the people without a face picture ("Subject 2", "Anna (Subject 1)") */
+  noFace: string[];
+  clipTooLong: boolean;
+  blockers: string[];
+  /** why the prompt box is empty, in the words of the reason that explains it
+   *  (never checkJob's command-line wording); null while there is a prompt */
+  promptIssue: string | null;
+};
+
+/** The job's own blockers and what they are derived from: `job` = the form's
+ *  job (the user's inputs), `analysis` + `analysisSig` = Gemini's answer and
+ *  inputSig() of the job it was made for, `settings` = the video settings as
+ *  entered, `clipSeconds` = the clip's length (0 while unknown). */
+export function wanJobIssues(
+  job: WanUiJob,
+  analysis: WanAnalyzeResult | null,
+  analysisSig: string,
+  settings: WanSettingsInput,
+  clipSeconds: number,
+): WanJobIssues {
+  // the merged job, the live prompt, the upload order
+  const merged: WanJob = { ...job };
+  if (analysis) mergeAnalysis(merged, analysis); // copy-on-write: `job` itself is untouched
+  let preview: WanPreview;
+  try {
+    preview = compose(merged);
+  } catch (e) {
+    preview = {
+      error: e instanceof WanJobError ? e.message : `The prompt could not be built: ${errText(e)}`,
+    };
+  }
+  const order = uploads(merged);
+  const pictureCount = order.length - 1;
+  let settingsCheck: { ok: WanSettings } | { error: string };
+  try {
+    settingsCheck = { ok: wanSettings(settings, clipSeconds) };
+  } catch (e) {
+    settingsCheck = { error: errText(e) };
+  }
+
+  const uploading = allSlots(job).some((s) => s?.uploading);
+  const analysisStale = !!analysis && inputSig(job) !== analysisSig;
+  const chars = job.characters;
+  const many = chars.length > 1;
+
+  // ── why Generate is blocked, in the contract's order ──
+  const noFace = chars.flatMap((c, i) => (c.face ? [] : [personLabel(c, i)]));
+  const noTarget = merged.characters.flatMap((c, i) => (c.target ? [] : [personLabel(chars[i] ?? c, i)]));
+  const manyIssue = !many
+    ? null
+    : !analysis
+      ? "several people: press Analyze so Gemini works out who is who"
+      : analysisStale
+        ? "the analysis is out of date: press Analyze again"
+        : noTarget.length
+          ? `Gemini did not say who ${list(noTarget)} replaces (see Problems): fix the notes or the people, then Analyze again`
+          : null;
+  const pictureIssue = pictureCount > MAX_IMAGES ? tooManyPictures(merged, pictureCount) : null;
+  const clipTooLong = clipSeconds > CLIP_MAX_SECONDS + 0.05;
+  const promptText = "prompt" in preview ? preview.prompt : "";
+  const composeIssue =
+    "error" in preview
+      ? noFace.length || manyIssue || pictureIssue
+        ? null // explained by an earlier reason in its own words
+        : preview.error
+      : promptText.length > MAX_PROMPT_CHARS
+        ? `the prompt is over Wan's ${MAX_PROMPT_CHARS.toLocaleString("en-US")}-character limit: shorten the extra instruction`
+        : null;
+
+  const blockers: string[] = [];
+  if (!job.clip) blockers.push("add the clip first (Video · Clip)");
+  if (noFace.length) blockers.push(`add a face picture for ${list(noFace)} (Video · People)`);
+  if (manyIssue) blockers.push(`${manyIssue} (Video · Notes for Gemini)`);
+  if (pictureIssue) blockers.push(pictureIssue);
+  if (clipTooLong) {
+    blockers.push(`the clip is ${secs(clipSeconds)}; Wan takes at most ${CLIP_MAX_SECONDS} s of reference video, so trim it first`);
+  }
+  if ("error" in settingsCheck) blockers.push(settingsCheck.error);
+  if (composeIssue) blockers.push(composeIssue);
+  if (uploading) blockers.push("uploading…");
+
+  const promptIssue =
+    "error" in preview
+      ? noFace.length
+        ? `Add a face picture for ${list(noFace)}: the prompt cites one for everyone.`
+        : manyIssue
+          ? manyIssue.charAt(0).toUpperCase() + manyIssue.slice(1) + "."
+          : (pictureIssue ?? preview.error)
+      : null;
+
+  return {
+    merged,
+    preview,
+    order,
+    pictureCount,
+    settingsCheck,
+    uploading,
+    analysisStale,
+    noFace,
+    clipTooLong,
+    blockers,
+    promptIssue,
+  };
+}
+
 // ── the hook ────────────────────────────────────────────────────────────────
 
 export type WanVideoState = ReturnType<typeof useWanVideo>;
@@ -519,13 +675,22 @@ export function useWanVideo() {
   // Atlas's price per second by resolution: pricing.ts's table until GET /api/video answers
   const [rates, setRates] = useState<Record<WanResolution, number>>(WAN_USD_PER_SECOND);
   const [submitting, setSubmitting] = useState(false);
+  // the user's saved characters (newest first); stays empty when the list
+  // can't be read — e.g. a 500 "run supabase/phase-ab-characters.sql" before
+  // that migration is applied — and the tab then works exactly as without them
+  const [characters, setCharacters] = useState<CharacterWithAssets[]>([]);
 
   const patchJob = (fn: (j: WanUiJob) => WanUiJob) => setForm((f) => ({ ...f, job: fn(f.job) }));
 
-  // mount: the draft, the key status, the price
+  // mount: the draft, the key status, the price, the characters (read again
+  // whenever the window gets focus back — one may have been made in another tab)
   useEffect(() => {
     const draft = readDraft();
     let on = true;
+    const loadCharacters = () =>
+      fetchCharacters()
+        .then((list) => on && setCharacters(list))
+        .catch(() => {}); // no characters (yet): the picker offers none
     queueMicrotask(() => {
       if (!on) return;
       if (draft && !loadedRef.current) setForm(draft);
@@ -537,11 +702,24 @@ export function useWanVideo() {
       fetchWanPrice()
         .then((v) => on && v != null && setRates(v))
         .catch(() => {});
+      void loadCharacters();
     });
+    window.addEventListener("focus", loadCharacters);
     return () => {
       on = false;
+      window.removeEventListener("focus", loadCharacters);
     };
   }, []);
+
+  /** Read the characters again (after one was made or changed elsewhere); a
+   *  failure keeps the list as it was. */
+  async function refreshCharacters(): Promise<void> {
+    try {
+      setCharacters(await fetchCharacters());
+    } catch {
+      // keep what we have
+    }
+  }
 
   // keep the draft (only once it has been read — never overwrite it with the
   // empty first render)
@@ -616,18 +794,34 @@ export function useWanVideo() {
     return c ? { kind: "pic", key: c.key, role } : null;
   };
 
-  // ── people ──
+  // ── people ── (characterIds stays lined up with the people)
   function addPerson() {
     if (form.job.characters.length >= MAX_PEOPLE) return;
     const key = newKey();
     const gender = form.job.characters[form.job.characters.length - 1]?.gender ?? "woman";
-    patchJob((j) => (j.characters.length >= MAX_PEOPLE ? j : { ...j, characters: [...j.characters, emptyPerson(key, gender)] }));
+    setForm((f) =>
+      f.job.characters.length >= MAX_PEOPLE
+        ? f
+        : {
+            ...f,
+            job: { ...f.job, characters: [...f.job.characters, emptyPerson(key, gender)] },
+            characterIds: [...alignIds(f.characterIds, f.job.characters.length), null],
+          },
+    );
   }
   function removePerson(i: number) {
     const c = form.job.characters[i];
     if (!c || form.job.characters.length <= 1) return;
     for (const s of [c.face, c.body, c.expressions, c.outfit]) if (s?.preview) URL.revokeObjectURL(s.preview);
-    patchJob((j) => ({ ...j, characters: j.characters.filter((x) => x.key !== c.key) }));
+    setForm((f) => {
+      const at = f.job.characters.findIndex((x) => x.key === c.key);
+      if (at < 0) return f;
+      return {
+        ...f,
+        job: { ...f.job, characters: f.job.characters.filter((x) => x.key !== c.key) },
+        characterIds: alignIds(f.characterIds, f.job.characters.length).filter((_, k) => k !== at),
+      };
+    });
   }
   function setPerson(i: number, patch: { name?: string; gender?: WanGender }) {
     const c = form.job.characters[i];
@@ -635,34 +829,119 @@ export function useWanVideo() {
     patchJob((j) => ({ ...j, characters: j.characters.map((x) => (x.key === c.key ? { ...x, ...patch } : x)) }));
   }
 
-  // ── derived: the merged job, the live prompt, the upload order ──
+  // ── saved characters ──
+  /** The character person i was filled from — only while it is in the list
+   *  (what the picker shows is what the video is sent with). */
+  const characterIds = form.job.characters.map((_, i) => {
+    const id = form.characterIds[i] ?? null;
+    return id && characters.some((c) => c.id === id) ? id : null;
+  });
+  const characterOf = (i: number): CharacterWithAssets | null =>
+    characters.find((c) => c.id === characterIds[i]) ?? null;
+
+  /** Fill person i from a saved character (via characterToWan): its gender,
+   *  name and pictures — the default face / body / expression sheet and the
+   *  picked (else the character's default) wardrobe outfit; a picture the
+   *  character lacks leaves the slot empty — plus the job's background when
+   *  `pick.background` is given, and, only where the form still has nothing
+   *  of its own, the character's notes, extra instruction and video settings.
+   *  A character without a face picture is refused with its reason (false). */
+  function applyCharacter(i: number, c: CharacterWithAssets, pick?: CharacterPick): boolean {
+    const person = form.job.characters[i];
+    if (!person) return false;
+    let made: ReturnType<typeof characterToWan>;
+    try {
+      made = characterToWan(c, pick);
+    } catch (e) {
+      toast({ title: errText(e), detail: "Add one on its Characters page, then pick it again." });
+      return false;
+    }
+    const { character, background } = made;
+    for (const s of [person.face, person.body, person.expressions, person.outfit]) if (s?.preview) URL.revokeObjectURL(s.preview);
+    if (background && form.job.background?.preview) URL.revokeObjectURL(form.job.background.preview);
+    const key = person.key;
+    const cs = c.settings ?? {};
+    setForm((f) => {
+      const at = f.job.characters.findIndex((x) => x.key === key);
+      if (at < 0) return f;
+      const filled: WanUiCharacter = {
+        key,
+        name: character.name ?? "",
+        gender: character.gender,
+        face: toSlot(character.face),
+        body: toSlot(character.body),
+        expressions: toSlot(character.expressions),
+        outfit: toSlot(character.outfit),
+      };
+      const ids = alignIds(f.characterIds, f.job.characters.length);
+      ids[at] = c.id;
+      const settings = { ...f.settings };
+      if (cs.resolution && (f.settings.resolution ?? DEFAULT_SETTINGS.resolution) === DEFAULT_SETTINGS.resolution) {
+        settings.resolution = cs.resolution;
+      }
+      if (cs.ratio && (f.settings.ratio ?? DEFAULT_SETTINGS.ratio) === DEFAULT_SETTINGS.ratio) settings.ratio = cs.ratio;
+      return {
+        ...f,
+        job: {
+          ...f.job,
+          characters: f.job.characters.map((x) => (x.key === key ? filled : x)),
+          ...(background ? { background: toSlot(background) } : {}),
+          goal: (f.job.goal ?? "").trim() ? f.job.goal : c.notes || f.job.goal,
+          user: (f.job.user ?? "").trim() ? f.job.user : c.extra || f.job.user,
+          describe: !!f.job.describe || cs.describe === true,
+        },
+        settings,
+        characterIds: ids,
+      };
+    });
+    return true;
+  }
+
+  /** "— none —": person i no longer comes from a character; the pictures stay. */
+  function clearCharacter(i: number) {
+    const key = form.job.characters[i]?.key;
+    if (!key) return;
+    setForm((f) => {
+      const at = f.job.characters.findIndex((x) => x.key === key);
+      if (at < 0) return f;
+      const ids = alignIds(f.characterIds, f.job.characters.length);
+      ids[at] = null;
+      return { ...f, characterIds: ids };
+    });
+  }
+
+  /** Person i's outfit for this job: a wardrobe outfit, or null = none (the
+   *  clip's clothes stay). The character's default outfit is not changed. */
+  function pickOutfit(i: number, item: WardrobeItem | null) {
+    const person = form.job.characters[i];
+    if (!person) return;
+    const slot = item ? toSlot(wardrobePic(item)) : null;
+    if (item && !slot) return;
+    if (person.outfit?.preview) URL.revokeObjectURL(person.outfit.preview);
+    patchJob((j) => writeSlot(j, { kind: "pic", key: person.key, role: "outfit" }, slot));
+  }
+
+  /** The job's background: a wardrobe background, or null = none (the clip's
+   *  background stays). Backgrounds are opt-in per job: picking a character
+   *  never sets one. */
+  function pickBackground(item: WardrobeItem | null) {
+    const slot = item ? toSlot(wardrobePic(item)) : null;
+    if (item && !slot) return;
+    if (form.job.background?.preview) URL.revokeObjectURL(form.job.background.preview);
+    patchJob((j) => ({ ...j, background: slot }));
+  }
+
+  // ── derived: the merged job, the live prompt, the upload order, the job's
+  // blockers — all from the form alone (wanJobIssues) ──
   const job = form.job;
   const analysis = form.analysis;
-  const merged = useMemo(() => {
-    const j: WanJob = { ...job };
-    if (analysis) mergeAnalysis(j, analysis); // copy-on-write: `job` itself is untouched
-    return j;
-  }, [job, analysis]);
-  const preview: WanPreview = useMemo(() => {
-    try {
-      return compose(merged);
-    } catch (e) {
-      return {
-        error: e instanceof WanJobError ? e.message : `The prompt could not be built: ${errText(e)}`,
-      };
-    }
-  }, [merged]);
-  const order = useMemo(() => uploads(merged), [merged]);
-  const pictureCount = order.length - 1;
-
   const clipSeconds = job.clip?.seconds ?? 0;
-  const settingsCheck = useMemo((): { ok: WanSettings } | { error: string } => {
-    try {
-      return { ok: wanSettings(form.settings, clipSeconds) };
-    } catch (e) {
-      return { error: errText(e) };
-    }
-  }, [form.settings, clipSeconds]);
+  const check = useMemo(
+    () => wanJobIssues(job, analysis, form.analysisSig, form.settings, clipSeconds),
+    [job, analysis, form.analysisSig, form.settings, clipSeconds],
+  );
+  const { merged, preview, order, pictureCount, settingsCheck, uploading, analysisStale, noFace, clipTooLong, promptIssue } =
+    check;
   const resolved = "ok" in settingsCheck ? settingsCheck.ok : null;
   const resolution: WanResolution = form.settings.resolution ?? "480p";
   const usdPerSecond = rates[resolution];
@@ -671,61 +950,14 @@ export function useWanVideo() {
   const duration =
     resolved?.duration ?? (typeof form.settings.duration === "number" ? form.settings.duration : autoLength);
 
-  const uploading = allSlots(job).some((s) => s?.uploading);
-  const analysisStale = !!analysis && inputSig(job) !== form.analysisSig;
-  const chars = job.characters;
-  const many = chars.length > 1;
-
-  // ── why Generate is blocked, in the contract's order ──
-  const noFace = chars.flatMap((c, i) => (c.face ? [] : [personLabel(c, i)]));
-  const noTarget = merged.characters.flatMap((c, i) => (c.target ? [] : [personLabel(chars[i] ?? c, i)]));
-  const manyIssue = !many
-    ? null
-    : !analysis
-      ? "several people: press Analyze so Gemini works out who is who"
-      : analysisStale
-        ? "the analysis is out of date: press Analyze again"
-        : noTarget.length
-          ? `Gemini did not say who ${list(noTarget)} replaces (see Problems): fix the notes or the people, then Analyze again`
-          : null;
-  const pictureIssue = pictureCount > MAX_IMAGES ? tooManyPictures(merged, pictureCount) : null;
-  const clipTooLong = clipSeconds > CLIP_MAX_SECONDS + 0.05;
-  const promptText = "prompt" in preview ? preview.prompt : "";
-  const composeIssue =
-    "error" in preview
-      ? noFace.length || manyIssue || pictureIssue
-        ? null // explained by an earlier reason in its own words
-        : preview.error
-      : promptText.length > MAX_PROMPT_CHARS
-        ? `the prompt is over Wan's ${MAX_PROMPT_CHARS.toLocaleString("en-US")}-character limit: shorten the extra instruction`
-        : null;
-
+  // ── why Generate is blocked, in the contract's order: the key, the job's
+  // own blockers, then what is still busy ──
   const blockers: string[] = [];
   if (keyMeta === null) blockers.push("checking your Atlas key…");
   else if (!keyMeta.set) blockers.push("save your Atlas key first (Video · Atlas key)");
-  if (!job.clip) blockers.push("add the clip first (Video · Clip)");
-  if (noFace.length) blockers.push(`add a face picture for ${list(noFace)} (Video · People)`);
-  if (manyIssue) blockers.push(`${manyIssue} (Video · Notes for Gemini)`);
-  if (pictureIssue) blockers.push(pictureIssue);
-  if (clipTooLong) {
-    blockers.push(`the clip is ${secs(clipSeconds)}; Wan takes at most ${CLIP_MAX_SECONDS} s of reference video, so trim it first`);
-  }
-  if ("error" in settingsCheck) blockers.push(settingsCheck.error);
-  if (composeIssue) blockers.push(composeIssue);
-  if (uploading) blockers.push("uploading…");
+  blockers.push(...check.blockers);
   if (analyzing) blockers.push("Gemini is still looking at the clip…");
   if (submitting) blockers.push("sending the video job…");
-
-  /** Why the prompt box is empty, in the words of the reason that explains it
-   *  (never checkJob's command-line wording). null while there is a prompt. */
-  const promptIssue =
-    "error" in preview
-      ? noFace.length
-        ? `Add a face picture for ${list(noFace)}: the prompt cites one for everyone.`
-        : manyIssue
-          ? manyIssue.charAt(0).toUpperCase() + manyIssue.slice(1) + "."
-          : (pictureIssue ?? preview.error)
-      : null;
 
   const analyzeBlocker = analyzing
     ? null
@@ -757,22 +989,29 @@ export function useWanVideo() {
 
   /** The POST /api/video body, or null while anything blocks it. `id` = the
    *  optimistic card's id, which becomes the row's id. Gemini's cost rides
-   *  along once per analysis (app spend), never twice. */
+   *  along once per analysis (app spend), never twice. `characterId` = the
+   *  character Subject 1 was filled from, when there is one. */
   function queue(id: string): WanPostBody | null {
     if (blockers.length) return null;
+    const characterId = characterIds[0];
     return {
       id,
       job: cleanJob(merged),
       settings: { ...form.settings },
       ...(analysis && !form.analysisBilled && analysis.usd > 0 ? { analysisUsd: analysis.usd } : {}),
       ...(analysis ? { analysis } : {}),
+      ...(characterId ? { characterId } : {}),
     };
   }
 
-  /** Reuse: a generation's stored job (Gemini's outputs merged in) + settings. */
-  function loadJob(storedJob: unknown, settings?: unknown, storedAnalysis?: unknown) {
+  /** Reuse: a generation's stored job (Gemini's outputs merged in) + settings;
+   *  `row` (the generations row) gives the character Subject 1 came from
+   *  (its character_id column, else params.characterId). */
+  function loadJob(storedJob: unknown, settings?: unknown, storedAnalysis?: unknown, row?: unknown) {
     const ui = toUiJob(storedJob);
     const rebuilt = rebuildAnalysis(storedJob, storedAnalysis);
+    const r = obj(row);
+    const characterId = toCharacterId(r.character_id) ?? toCharacterId(obj(r.params).characterId);
     loadedRef.current = true;
     for (const s of allSlots(form.job)) if (s?.preview) URL.revokeObjectURL(s.preview);
     setForm({
@@ -781,6 +1020,7 @@ export function useWanVideo() {
       analysisSig: rebuilt ? inputSig(ui) : "",
       analysisBilled: true, // its cost was counted with that generation
       settings: toSettings(settings),
+      characterIds: ui.characters.map((_, i) => (i === 0 ? characterId : null)),
     });
     setAnalyzeError(null);
     const clip = ui.clip;
@@ -816,6 +1056,15 @@ export function useWanVideo() {
     addPerson,
     removePerson,
     setPerson,
+    // saved characters
+    characters,
+    refreshCharacters,
+    characterIds,
+    characterOf,
+    applyCharacter,
+    clearCharacter,
+    pickOutfit,
+    pickBackground,
     setPic: (i: number, role: WanPictureRole, file: File | null) => {
       const p = picPath(i, role);
       if (p) setSlotFile(p, file);
@@ -854,7 +1103,7 @@ export function useWanVideo() {
     clipTooLong,
     dims: wanDims(resolution, ratio, job.clip),
     /** the row label /api/video writes — the optimistic card shows the same */
-    label: `[video] wan3 · ${duration}s · ${resolution} — ${(job.goal || job.user || "").slice(0, 80)}`,
+    label: wanRowLabel({ duration, resolution }, job),
     // Atlas key + price
     keyMeta,
     setKeyMeta,

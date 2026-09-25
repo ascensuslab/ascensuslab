@@ -13,6 +13,7 @@ import { Selbar } from "@/components/ui/unified";
 import Button from "@/components/ui/Button";
 import { useRangeSelect } from "@/lib/useRangeSelect";
 import { fmtClock, groupActivityLabel, type SourceGroup } from "@/components/bulk/bulkDerive";
+import { isVideoBatch } from "@/lib/bulkKind";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 
 function groupMatchesFilter(g: SourceGroup, filter: string): boolean {
@@ -46,7 +47,7 @@ export default function SourcesGrid({
 
   // live mode: one tile per source group
   if (engine && s.activeBatchId) {
-    const isVideo = engine.batch?.params?.kind === "video";
+    const isVideo = isVideoBatch(engine.batch?.params); // SKY pairs or Wan clips: the source is a video
     const groups = engine.groups.filter((g) => groupMatchesFilter(g, s.filter));
     return (
       <div className="rs-bulkgrid">

@@ -25,18 +25,23 @@ import {
   Moon,
   Sun,
   SunMoon,
+  Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
 import { useSpend } from "@/lib/useSpend";
 import { BILLING_MODE, fmtUsd } from "@/lib/pricing";
 import { useTheme } from "@/lib/theme";
+import { useDevMode } from "@/lib/useDevMode";
+import { Check } from "@/components/ui/fields";
+import { toast } from "@/components/ui/feedback";
 
 // "costs" has no rail item (reached via the top-bar chip / avatar popover) —
 // passing it just means nothing highlights.
 export type RailDest =
   | "studio"
   | "board"
+  | "characters"
   | "bulk"
   | "batch"
   | "carousel"
@@ -75,6 +80,7 @@ const ITEMS: { dest: RailDest; icon: ComponentType<RailIconProps>; title: string
   { dest: "studio", icon: RealstagramMark, title: "Studio", href: "/" },
   { dest: "carousel", icon: GalleryHorizontalEnd, title: "Carousels — one photo becomes a four-slide set", href: "/carousels" },
   { dest: "board", icon: LayoutDashboard, title: "Board — pair driving videos with character refs", href: "/board" },
+  { dest: "characters", icon: Users, title: "Characters", href: "/characters" },
   { dest: "bulk", icon: LayoutGrid, title: "Bulk", href: "/bulk" },
   { dest: "batch", icon: Activity, title: "Batch monitor — open a batch from Bulk", href: null },
   { dest: "describe", icon: MessageSquareText, title: "Describe", href: "/describe" },
@@ -103,6 +109,8 @@ export default function RailShell({ active }: { active: RailDest }) {
   const router = useRouter();
   const { credits, displayName, email } = useCredits();
   const theme = useTheme();
+  const dev = useDevMode();
+  const [devBusy, setDevBusy] = useState(false);
   const [popOpen, setPopOpen] = useState(false);
   // BT destination: the last batch this browser opened, else the newest one.
   const [batchHref, setBatchHref] = useState<string | null>(null);
@@ -128,6 +136,21 @@ export default function RailShell({ active }: { active: RailDest }) {
     };
   }, []);
 
+  // Dev mode (2026-09-25c): only allowlisted accounts see the toggle; the
+  // server decides and refuses the image routes on its own.
+  async function toggleDev(on: boolean) {
+    if (devBusy) return;
+    setDevBusy(true);
+    try {
+      await dev.setOn(on);
+      toast({ kind: "ok", title: on ? "Dev mode on — reload other tabs" : "Dev mode off — reload other tabs" });
+    } catch (e) {
+      toast({ title: "Dev mode not changed", detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setDevBusy(false);
+    }
+  }
+
   async function signOut() {
     await createClient().auth.signOut();
     router.push("/login");
@@ -143,7 +166,7 @@ export default function RailShell({ active }: { active: RailDest }) {
         <i />
         RS
       </div>
-      {ITEMS.map((it) => {
+      {ITEMS.filter((it) => dev.images || it.dest !== "carousel").map((it) => {
         const href = it.dest === "batch" ? batchHref : it.href;
         const title = it.dest === "batch" && href ? "Batch monitor — latest batch" : it.title;
         // <Link> so destinations prefetch on hover/viewport — router.push
@@ -200,6 +223,11 @@ export default function RailShell({ active }: { active: RailDest }) {
             <Coins size={13} strokeWidth={2} />
             {BILLING_MODE === "usd" ? "Costs" : "Buy credits"}
           </button>
+          {dev.allowed && (
+            <Check on={dev.on} onChange={(v) => void toggleDev(v)}>
+              Dev mode — images, templates, carousels
+            </Check>
+          )}
           <button type="button" onClick={signOut}>
             <LogOut size={13} strokeWidth={2} />
             Sign out

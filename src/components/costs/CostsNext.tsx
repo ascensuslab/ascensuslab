@@ -100,11 +100,14 @@ function useSpendLedger() {
         }
       }
 
-      // group per day → per source (batch / studio / Wan 3.0 / describes)
+      // group per day → per source (batch / studio / Wan 3.0 / describes).
+      // A row with a batch_id belongs to its batch — a Wan clips batch's rows
+      // too (checked first): the batch line's cost is their app spend (Gemini)
+      // and its Atlas bill rides the label, like the Studio Wan line.
       const byDay = new Map<
         string,
         {
-          batches: Map<string, { n: number; usd: number }>;
+          batches: Map<string, { n: number; usd: number; atlasUsd: number }>;
           studioN: number;
           studioUsd: number;
           wanN: number;
@@ -125,15 +128,16 @@ function useSpendLedger() {
       for (const g of gens) {
         const d = dayOf(g.created_at);
         const usd = rowUsd(g);
-        if (isWanRow(g)) {
+        if (g.batch_id) {
+          const b = d.batches.get(g.batch_id) ?? { n: 0, usd: 0, atlasUsd: 0 };
+          b.n++;
+          b.usd += usd; // a Wan row's rowUsd = its Gemini analysis (app spend)
+          if (isWanRow(g)) b.atlasUsd += wanAtlasUsd(g);
+          d.batches.set(g.batch_id, b);
+        } else if (isWanRow(g)) {
           d.wanN++;
           d.wanUsd += usd;
           d.wanAtlasUsd += wanAtlasUsd(g);
-        } else if (g.batch_id) {
-          const b = d.batches.get(g.batch_id) ?? { n: 0, usd: 0 };
-          b.n++;
-          b.usd += usd;
-          d.batches.set(g.batch_id, b);
         } else {
           d.studioN++;
           d.studioUsd += usd;
@@ -149,7 +153,9 @@ function useSpendLedger() {
           const entries: LedgerEntry[] = [];
           for (const [batchId, b] of d.batches) {
             entries.push({
-              label: `Bulk · ${names.get(batchId) || `batch ${batchId.slice(0, 4)}`}`,
+              label:
+                `Bulk · ${names.get(batchId) || `batch ${batchId.slice(0, 4)}`}` +
+                (b.atlasUsd > 0 ? ` · ≈ ${fmtUsdFlat(b.atlasUsd)} on your Atlas key` : ""),
               n: b.n,
               usd: b.usd,
               href: `/bulk/${batchId}`,

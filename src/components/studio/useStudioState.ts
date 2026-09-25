@@ -17,6 +17,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
+import { useDevMode } from "@/lib/useDevMode";
 import { takePromptHandoff } from "@/lib/handoff";
 import { MAX_MP, RATIOS, computeDims } from "@/lib/dims";
 import { KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS, LORAS } from "@/lib/options";
@@ -38,6 +39,10 @@ import type { FaceswapCharacter, FswExtraLora } from "@/lib/faceswap";
 
 export type StudioTab = "compose" | "engine" | "faceswap" | "video";
 export type GalleryFilterState = "all" | "images" | "video" | "failed";
+
+// Dev mode (2026-09-25c): the image features are off unless the account turned
+// dev mode on — the Studio is Video only, and image/faceswap Reuse stops here.
+export const IMAGES_OFF = "Images are switched off — dev mode only.";
 
 export type SourceImage = {
   kind: "upload" | "url";
@@ -103,6 +108,8 @@ export function useStudioState() {
   // The Video tab (Wan 3.0 character replacement): its whole form, the live
   // prompt and the reasons Generate is blocked.
   const video = useWanVideo();
+  // The layout renders pages only once the flag loaded, so this is settled at mount.
+  const { images } = useDevMode();
 
   // ── grouped state ──
   const [gen, setGenState] = useState<GenState>({
@@ -143,7 +150,14 @@ export function useStudioState() {
   const [savingTemplate, setSavingTemplate] = useState(false);
 
   // ── ui state ──
-  const [tab, setTab] = useState<StudioTab>("compose");
+  // Without dev mode the Studio is Video only: the tab is pinned to "video"
+  // (also if dev mode goes off mid-session) and setTab never lands elsewhere.
+  const [tabState, setTabState] = useState<StudioTab>(images ? "compose" : "video");
+  const tab: StudioTab = images ? tabState : "video";
+  const setTab = (t: StudioTab) => {
+    if (!images && t !== "video") return;
+    setTabState(t);
+  };
 
   // ── faceswap (beta) — target image is the SHARED source slot (s.img) ──
   const [fswChar, setFswChar] = useState<FaceswapCharacter>({
@@ -292,7 +306,10 @@ export function useStudioState() {
       // non-fatal — the picker just stays empty
     }
   };
+  // Templates are an image feature: never fetched without dev mode (the route
+  // answers 403 then); turning dev mode on fetches them.
   useEffect(() => {
+    if (!images) return;
     let on = true;
     (async () => {
       try {
@@ -308,7 +325,7 @@ export function useStudioState() {
     return () => {
       on = false;
     };
-  }, []);
+  }, [images]);
 
   // Quick-fill ONLY the character-ish fields (LoRA + prefix + features).
   function applyTemplateFields(id: string) {
@@ -636,6 +653,7 @@ export function useStudioState() {
       queueVideo();
       return;
     }
+    if (!images) return; // image modes are dev-mode only (the server refuses them too)
     const effPrompt = promptOverride ?? gen.prompt;
     const n = mode === "faceswap" ? 1 : Math.max(1, Math.min(8, batchCount));
     for (let i = 0; i < n; i++) queueOne(effPrompt);
@@ -649,12 +667,13 @@ export function useStudioState() {
     // Video rows never touch the image composer (their sampler_backend "sky"
     // would false-positive the removed-engine caveat below). A Wan 3.0 row
     // restores its whole job — Gemini's outputs included, so the same inputs
-    // compose the same prompt. SKY is gone (2026-09-24): an old SKY row's
+    // compose the same prompt — and the character Subject 1 came from (the
+    // row's character_id). SKY is gone (2026-09-24): an old SKY row's
     // driving clip + reference picture become the clip + Subject 1's face.
     if (row.mode === "video") {
       setTab("video");
       if (p.wan) {
-        video.loadJob(p.job, p.settings, p.analysis);
+        video.loadJob(p.job, p.settings, p.analysis, row);
         toast({
           kind: "ok",
           title: "Wan 3.0 inputs restored",
@@ -675,6 +694,14 @@ export function useStudioState() {
       } else {
         toast({ title: "Nothing to reuse", detail: "this video predates input storage" });
       }
+      return;
+    }
+
+    // Image + faceswap rows restore into the Image tabs — dev mode only. The
+    // one guard every Reuse path goes through (Lightbox, Ledger, History,
+    // Bulk lightbox, monitor rows, ?reuse=): no tab change, just the notice.
+    if (!images) {
+      toast({ title: IMAGES_OFF });
       return;
     }
 

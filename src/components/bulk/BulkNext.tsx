@@ -18,6 +18,7 @@ import BatchDrawer from "@/components/bulk/BatchDrawer";
 import BulkInspector from "@/components/bulk/BulkInspector";
 import BulkInspectorFooter from "@/components/bulk/BulkInspectorFooter";
 import BulkLightbox from "@/components/bulk/BulkLightbox";
+import { isVideoBatch } from "@/lib/bulkKind";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 
 function Regions({ engine }: { engine: BatchEngine | null }) {
@@ -28,7 +29,7 @@ function Regions({ engine }: { engine: BatchEngine | null }) {
       <main className="rs-main">
         <BulkTopBar />
         <SourcesHeader engine={engine} />
-        {s.srcMode === "frames" && !s.activeBatchId ? (
+        {(s.srcMode === "frames" || s.srcMode === "clips") && !s.activeBatchId ? (
           <VideoSourceList />
         ) : (
           <SourcesGrid engine={engine} onOpenPreview={engine ? setLbId : undefined} />
@@ -45,7 +46,7 @@ function Regions({ engine }: { engine: BatchEngine | null }) {
           groups={engine.groups}
           openId={lbId}
           onOpen={setLbId}
-          video={engine.batch?.params?.kind === "video"}
+          video={isVideoBatch(engine.batch?.params)}
           previewByUrl={s.previewByUrl}
           batchLabel={
             engine.batch

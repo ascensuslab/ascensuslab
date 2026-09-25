@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { requireDevMode } from "@/lib/devModeServer";
 import { fetchAsDataUri, submitNano } from "@/lib/atlas";
 import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
 import { carouselWebhookUrl } from "@/lib/atlasWebhook";
@@ -17,6 +18,8 @@ export async function POST(req: NextRequest) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const devGate = await requireDevMode(user);
+    if (devGate) return devGate;
     const { slideId } = (await req.json()) as { slideId?: string };
     if (!slideId) return NextResponse.json({ error: "slideId required" }, { status: 400 });
 

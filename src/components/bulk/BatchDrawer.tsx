@@ -6,22 +6,31 @@
 // one row per batch: thumb strip · name + input chips · composition bar
 // (done/running/failed + hatched remainder) · counts · cost · when · status ·
 // open/reuse. BatchRow is exported for History's Batches scope later.
+// Wan 3.0 clips batches (docs/CHARACTERS_BULK_WAN.md §8.1): their cost cell is
+// Atlas's estimate on the user's own key (Σ params.atlasUsd of the batch's
+// generations), their reuse re-stages the clips in clips mode. The helpers
+// that read a wan batch's params (wanBatchView / wanItemView / wanSeedOf)
+// live here too — the monitor and History's Batches scope share them.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
-import { useBulk } from "@/components/bulk/useBulkStaging";
+import { IMAGES_OFF, useBulk, wanBulkSeed, type WanSeed } from "@/components/bulk/useBulkStaging";
+import { useDevMode } from "@/lib/useDevMode";
 import { Chip } from "@/components/ui/chips";
 import StatusPill from "@/components/ui/StatusPill";
 import { toast } from "@/components/ui/feedback";
 import { relTime } from "@/components/bulk/bulkDerive";
 import type { BatchParams } from "@/components/bulk/batchEngineCore";
 import type { BulkSeed } from "@/lib/bulk-handoff";
-import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd } from "@/lib/pricing";
+import { isVideoBatch, isWanBatch } from "@/lib/bulkKind";
+import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd, fmtUsdFlat } from "@/lib/pricing";
 import { pageAll } from "@/lib/pageAll";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { VIDEO_URL_RE } from "@/lib/media";
+import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
+import type { WanRatio, WanResolution } from "@/lib/wan/types";
 
 export type BatchAgg = {
   id: string;
@@ -34,7 +43,179 @@ export type BatchAgg = {
   failed: number;
   running: number; // gen-backed, non-terminal
   thumbs: string[];
+  /** Wan batches: Σ params.atlasUsd of the non-failed generations (the user's Atlas key) */
+  atlasUsd?: number;
+  /** Wan batches: Σ params.analysisUsd (Gemini, app spend) */
+  analysisUsd?: number;
 };
+
+// ── Wan 3.0 batches: reading bulk_batches.params / bulk_items.params (§8.1) ──
+// Slice I writes them; everything here is defensive (a field may be absent).
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const posNum = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+const lengthOf = (v: unknown): number | "auto" | undefined =>
+  v === "auto" ? "auto" : typeof v === "number" && Number.isInteger(v) && v >= 2 && v <= 30 ? v : undefined;
+/** a picture slot's display name ({url, name} | url) — null when there is none */
+const picName = (v: unknown): string | null => {
+  if (typeof v === "string") return v ? (v.split("/").pop() ?? "picture") : null;
+  const o = obj(v);
+  return typeof o.url === "string" && o.url ? str(o.name) || (o.url.split("/").pop() ?? "picture") : null;
+};
+
+/** A Wan batch's frozen inputs, as the UI shows and reuses them. */
+export type WanBatchView = {
+  characterId: string | null;
+  characterName: string;
+  gender: string | null;
+  /** the wardrobe outfit in the snapshot · null = none · undefined = the batch predates the
+   *  wardrobe library (its legacy outfitAssetId is ignored: a reuse takes the default outfit) */
+  outfitId: string | null | undefined;
+  /** the snapshot's outfit picture name (null = no outfit) */
+  outfitName: string | null;
+  /** the wardrobe background in the snapshot · null = none (or a batch from before the library) */
+  backgroundId: string | null;
+  backgroundName: string | null;
+  notes: string;
+  extra: string;
+  describe: boolean;
+  analyze: boolean;
+  resolution: WanResolution;
+  ratio: WanRatio;
+  duration: number | "auto";
+  clips: number;
+};
+export function wanBatchView(p: unknown): WanBatchView | null {
+  if (!isWanBatch(p)) return null;
+  const o = obj(p);
+  const ch = obj(o.character);
+  const st = obj(o.settings);
+  return {
+    characterId: str(o.characterId) || null,
+    characterName: str(o.characterName) || str(ch.name),
+    gender: str(ch.gender) || null,
+    outfitId: str(o.outfitId) || (o.outfitId === null ? null : undefined),
+    outfitName: picName(ch.outfit),
+    backgroundId: str(o.backgroundId) || null,
+    backgroundName: picName(o.background),
+    notes: str(o.notes),
+    extra: str(o.extra),
+    describe: o.describe === true,
+    analyze: o.analyze !== false,
+    resolution: (WAN_RESOLUTIONS as readonly unknown[]).includes(st.resolution) ? (st.resolution as WanResolution) : "480p",
+    ratio: (WAN_RATIOS as readonly unknown[]).includes(st.ratio) ? (st.ratio as WanRatio) : "adaptive",
+    duration: lengthOf(st.duration) ?? "auto",
+    clips: posNum(o.clips),
+  };
+}
+
+/** One wan item's params (bulk_items.params): the probe, the per-clip overrides, Gemini's cost. */
+export type WanItemView = {
+  name?: string;
+  seconds?: number;
+  notes?: string;
+  extra?: string;
+  duration?: number | "auto";
+  analysisUsd: number;
+  analyzed: boolean;
+};
+export function wanItemView(params: unknown): WanItemView {
+  const o = obj(params);
+  const seconds = posNum(o.seconds);
+  const duration = lengthOf(o.duration);
+  return {
+    ...(str(o.name) ? { name: str(o.name) } : {}),
+    ...(seconds ? { seconds } : {}),
+    ...(typeof o.notes === "string" ? { notes: o.notes } : {}),
+    ...(typeof o.extra === "string" ? { extra: o.extra } : {}),
+    ...(duration !== undefined ? { duration } : {}),
+    analysisUsd: posNum(o.analysisUsd),
+    analyzed: !!o.analysis,
+  };
+}
+
+/** "Reuse these inputs in Bulk" for a wan batch: its clips (per item — the same clip twice
+ *  stays twice) + its frozen inputs + the per-clip overrides, keyed by clip url (§8.2 — whose
+ *  override length is a number: a clip's "auto" override cannot ride along and is dropped). */
+export function wanSeedOf(v: WanBatchView, items: readonly { source_url: string; params?: unknown }[]): WanSeed {
+  const overrides: NonNullable<WanSeed["overrides"]> = {};
+  const clips = items.map((it) => {
+    const ip = wanItemView(it.params);
+    const n = typeof ip.duration === "number" ? ip.duration : undefined;
+    if (ip.notes !== undefined || ip.extra !== undefined || n !== undefined) {
+      overrides[it.source_url] = {
+        ...(ip.notes !== undefined ? { notes: ip.notes } : {}),
+        ...(ip.extra !== undefined ? { extra: ip.extra } : {}),
+        ...(n !== undefined ? { duration: n } : {}),
+      };
+    }
+    return { url: it.source_url, ...(ip.name ? { name: ip.name } : {}), ...(ip.seconds ? { seconds: ip.seconds } : {}) };
+  });
+  return {
+    clips,
+    characterId: v.characterId,
+    ...(v.outfitId !== undefined ? { outfitId: v.outfitId } : {}),
+    backgroundId: v.backgroundId,
+    notes: v.notes,
+    extra: v.extra,
+    describe: v.describe,
+    analyze: v.analyze,
+    settings: { resolution: v.resolution, ratio: v.ratio, duration: v.duration },
+    ...(Object.keys(overrides).length > 0 ? { overrides } : {}),
+  };
+}
+
+/** A wan batch's items for a reuse — with their params when the column exists
+ *  (supabase/phase-ac-bulk-wan.sql), else the clip urls alone. */
+export async function fetchWanItems(batchId: string): Promise<{ source_url: string; params?: unknown }[]> {
+  const supabase = createClient();
+  const q = (cols: string) => supabase.from("bulk_items").select(cols).eq("batch_id", batchId).order("idx");
+  const first = await q("source_url, params");
+  if (!first.error) return (first.data ?? []) as unknown as { source_url: string; params?: unknown }[];
+  const plain = await q("source_url");
+  return (plain.data ?? []) as unknown as { source_url: string }[];
+}
+
+export type AggGen = {
+  batch_id: string;
+  status: string;
+  image_urls: string[] | null;
+  atlasUsd?: unknown;
+  analysisUsd?: unknown;
+};
+/** the generations columns a batch row aggregates (the two Wan costs as JSON paths — the rest
+ *  of params stays on the server) */
+export const AGG_GEN_COLS = "batch_id, status, image_urls, atlasUsd:params->atlasUsd, analysisUsd:params->analysisUsd";
+/** per batch: done / failed / running counts, ≤ 5 thumbs, and the Wan costs */
+export function aggregateGens(
+  gens: readonly AggGen[],
+): Map<string, { done: number; failed: number; running: number; thumbs: string[]; atlasUsd: number; analysisUsd: number }> {
+  const agg = new Map<
+    string,
+    { done: number; failed: number; running: number; thumbs: string[]; atlasUsd: number; analysisUsd: number }
+  >();
+  for (const g of gens) {
+    let a = agg.get(g.batch_id);
+    if (!a) {
+      a = { done: 0, failed: 0, running: 0, thumbs: [], atlasUsd: 0, analysisUsd: 0 };
+      agg.set(g.batch_id, a);
+    }
+    if (g.status === "completed") {
+      a.done++;
+      if (a.thumbs.length < 5 && g.image_urls?.[0]) a.thumbs.push(g.image_urls[0]);
+    } else if (g.status === "failed") a.failed++;
+    else a.running++;
+    if (g.status !== "failed") a.atlasUsd += posNum(g.atlasUsd); // failed runs are never billed
+    a.analysisUsd += posNum(g.analysisUsd);
+  }
+  return agg;
+}
+const EMPTY_AGG = { done: 0, failed: 0, running: 0, thumbs: [] as string[], atlasUsd: 0, analysisUsd: 0 };
 
 function useBatchList(scope: "week" | "all", active: boolean) {
   const [rows, setRows] = useState<BatchAgg[] | null>(null);
@@ -55,32 +236,20 @@ function useBatchList(scope: "week" | "all", active: boolean) {
       return;
     }
     // paged past the PostgREST 1,000-row clamp — 30 batches can own more
-    const gens = await pageAll<{ batch_id: string; status: string; image_urls: string[] | null }>(
-      (from, to) =>
-        supabase
-          .from("generations")
-          .select("batch_id, status, image_urls")
-          .in("batch_id", list.map((b) => b.id))
-          .order("created_at")
-          .range(from, to),
+    const gens = await pageAll<AggGen>((from, to) =>
+      supabase
+        .from("generations")
+        .select(AGG_GEN_COLS)
+        .in("batch_id", list.map((b) => b.id))
+        .order("created_at")
+        .range(from, to)
+        .returns<AggGen[]>(),
     );
-    const agg = new Map<string, { done: number; failed: number; running: number; thumbs: string[] }>();
-    for (const g of gens) {
-      let a = agg.get(g.batch_id);
-      if (!a) {
-        a = { done: 0, failed: 0, running: 0, thumbs: [] };
-        agg.set(g.batch_id, a);
-      }
-      if (g.status === "completed") {
-        a.done++;
-        if (a.thumbs.length < 5 && g.image_urls?.[0]) a.thumbs.push(g.image_urls[0]);
-      } else if (g.status === "failed") a.failed++;
-      else a.running++;
-    }
+    const agg = aggregateGens(gens);
     setRows(
       list.map((b) => ({
         ...b,
-        ...(agg.get(b.id) ?? { done: 0, failed: 0, running: 0, thumbs: [] }),
+        ...(agg.get(b.id) ?? EMPTY_AGG),
       })),
     );
   }, [scope]);
@@ -109,6 +278,8 @@ function useBatchList(scope: "week" | "all", active: boolean) {
 
 function sizeChip(p: BatchParams | null): string {
   if (!p) return "—";
+  const wan = wanBatchView(p);
+  if (wan) return `${wan.resolution} · ${wan.duration === "auto" ? "auto" : `${wan.duration} s`}`;
   if (p.kind === "video") return "per-pair"; // Z6: dims live on the items
   if (p.aspect === "source") return `source ~${p.mp ?? 2.2}MP`;
   return p.width && p.height ? `${p.width}×${p.height}` : "1288×1712";
@@ -125,17 +296,24 @@ export function BatchRow({
   onOpen: () => void;
   onReuse: () => void;
 }) {
-  const isVideo = b.params?.kind === "video";
+  const isVideo = isVideoBatch(b.params);
+  const wan = wanBatchView(b.params);
   const settledN = b.done + b.running; // charged so far, refunds netted
   const projectedN =
     b.status === "cancelled" || b.status === "done"
       ? settledN
       : Math.max(0, b.total - b.failed);
   const effUnit = isVideo ? (b.params?.costPerItem ?? unit) : unit;
-  const costCell =
-    BILLING_MODE === "usd"
+  // a Wan batch costs no credits: its videos are billed by Atlas to the user's own key
+  // (what was sent so far), the app's part is Gemini's analysis
+  const costCell = wan
+    ? `≈ ${fmtUsdFlat(b.atlasUsd ?? 0)} Atlas`
+    : BILLING_MODE === "usd"
       ? `≈ ${fmtUsd(projectedN * (isVideo ? estVideoUsd() : estImageUsd()))}`
       : (projectedN * effUnit).toLocaleString();
+  const costTitle = wan
+    ? `≈ ${fmtUsdFlat(b.atlasUsd ?? 0)} on your Atlas key (videos sent so far) · ${fmtUsd(b.analysisUsd ?? 0)} Gemini (app)`
+    : undefined;
   const pct = (n: number) => `${(n / Math.max(1, b.total)) * 100}%`;
   const label =
     `${b.done} of ${b.total}` + (b.failed > 0 ? ` · ${b.failed} failed` : "");
@@ -169,6 +347,8 @@ export function BatchRow({
         </span>
         <span className="s">
           {b.params?.templateName && <span>{b.params.templateName}</span>}
+          {wan && <span>{wan.characterName || "character"}</span>}
+          {wan && <span>wan3</span>}
           <span>{sizeChip(b.params)}</span>
           {(b.params?.repeats ?? 1) > 1 && <span>×{b.params?.repeats}</span>}
         </span>
@@ -185,7 +365,9 @@ export function BatchRow({
       <span className="rs-bnum r">
         {b.total} <em>{isVideo ? "vids" : "imgs"}</em>
       </span>
-      <span className="rs-bnum r">{costCell}</span>
+      <span className="rs-bnum r" title={costTitle}>
+        {costCell}
+      </span>
       <span className="rs-bnum r mt">{relTime(b.created_at)}</span>
       <span>
         {b.status === "done" && <StatusPill state="done" />}
@@ -209,6 +391,7 @@ export default function BatchDrawer() {
   const router = useRouter();
   const s = useBulk();
   const { cost } = useCredits();
+  const { images } = useDevMode();
   const [open, setOpen] = useState(false); // collapsed is Bulk's default
   const [scope, setScope] = useState<"week" | "all">("week");
   const { rows } = useBatchList(scope, open || s.activeBatchId != null);
@@ -228,6 +411,17 @@ export default function BatchDrawer() {
       });
       return;
     }
+    // A Wan batch re-stages its clips in clips mode with its frozen inputs.
+    const wan = wanBatchView(b.params);
+    if (wan) {
+      s.applySeed(wanBulkSeed(wanSeedOf(wan, await fetchWanItems(b.id))));
+      return;
+    }
+    // Image batches re-stage into the images mode — dev mode only.
+    if (!images) {
+      toast({ title: IMAGES_OFF });
+      return;
+    }
     const { data: items } = await createClient()
       .from("bulk_items")
       .select("source_url, width, height")
@@ -241,7 +435,7 @@ export default function BatchDrawer() {
       sources.push({ url: it.source_url, width: it.width ?? undefined, height: it.height ?? undefined });
     }
     const p = b.params ?? {};
-    s.applySeed({
+    const applied = s.applySeed({
       templateId: p.templateId,
       aspect: p.aspect,
       mp: p.mp,
@@ -258,6 +452,7 @@ export default function BatchDrawer() {
       sources,
       frameOrigins: p.frameOrigins,
     });
+    if (!applied) return;
     toast({
       kind: "ok",
       title: "Batch inputs loaded",

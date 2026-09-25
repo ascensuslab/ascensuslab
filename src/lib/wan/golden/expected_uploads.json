@@ -160,5 +160,32 @@
       "role": "outfit",
       "subject": 1
     }
+  ],
+  "07-props": [
+    {
+      "token": "@Video1",
+      "role": "video",
+      "subject": null
+    },
+    {
+      "token": "@Image1",
+      "role": "face",
+      "subject": 1
+    },
+    {
+      "token": "@Image2",
+      "role": "body",
+      "subject": 1
+    },
+    {
+      "token": "@Image3",
+      "role": "prop",
+      "subject": null
+    },
+    {
+      "token": "@Image4",
+      "role": "prop",
+      "subject": null
+    }
   ]
 }

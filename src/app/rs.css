@@ -1465,3 +1465,156 @@ tr:hover .rs-acts .rs-chip,tr:focus-within .rs-acts .rs-chip{opacity:1}
 .rs-cst-byok .l{font-size:8.5px;letter-spacing:.11em;text-transform:uppercase;color:var(--rs-text-faint)}
 .rs-cst-byok .n{font-size:13px;color:var(--rs-text)}
 .rs-cst-byok .d{margin-left:auto;font-size:10.5px;color:var(--rs-text-faint)}
+
+/* ── characters (Slice H) ── */
+/* Studio › Video: the character picker above each Subject, then its wardrobe / background chips */
+.rs-wchar{margin-bottom:8px}
+.rs-wchips{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px}
+.rs-wchips>.rs-cap{margin-right:3px}
+.rs-wchips .rs-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%}
+.rs-wchips .rs-chip:has(img){padding-left:3px}
+.rs-wchips .rs-chip img{width:14px;height:18px;object-fit:cover;border-radius:2px;flex:none;display:block}
+.rs-wchips .rs-chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}
+.rs-wchips .rs-chip .dflt{font-size:var(--rs-t-tag);letter-spacing:var(--rs-tracking-tag);text-transform:uppercase;opacity:.65}
+.rs-wchips .rs-chip.on{background:var(--rs-solid);border-color:var(--rs-solid);color:var(--rs-on-solid)}
+/* /characters: a face tile, name + gender + counts under it (also the Videos tiles' caption) */
+.rs-chartile{min-width:0;display:flex;flex-direction:column;gap:6px}
+.rs-charnoface{position:absolute;inset:0;display:grid;place-items:center;padding:10px;text-align:center;
+  font-size:var(--rs-t-meta);color:var(--rs-text-faint)}
+.rs-app a.rs-charcap{display:flex;flex-direction:column;gap:3px;min-width:0;text-decoration:none;color:var(--rs-text)}
+.rs-charcap b{font-size:var(--rs-t-chip);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-charcap .lbl{font-size:var(--rs-t-small);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-charcap .rs-mono{font-size:var(--rs-t-meta);color:var(--rs-text-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* /characters/[id]: header, the rows under a reference slot, the wardrobe / background grids */
+.rs-charhead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+.rs-charhead .rs-seg .it{padding:7px 9px}
+.rs-charlist{list-style:none;margin:4px 0 2px;padding:0;display:flex;flex-direction:column;gap:2px}
+.rs-charlist li{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;gap:6px;align-items:center;
+  padding:2px 2px 2px 4px;border-radius:var(--rs-radius-sm)}
+.rs-charlist li.on{background:var(--rs-surface-sunk)}
+.rs-charlist .nm{font-size:var(--rs-t-meta);color:var(--rs-text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-charlist li.on .nm{color:var(--rs-text)}
+.rs-charstar{appearance:none;width:22px;height:22px;display:inline-grid;place-items:center;border:0;
+  border-radius:var(--rs-radius-sm);background:none;color:var(--rs-text-faint);cursor:pointer;padding:0}
+.rs-charstar:hover:not(:disabled){background:var(--rs-surface-sunk);color:var(--rs-text)}
+.rs-charstar.on{color:var(--rs-text);cursor:default}
+.rs-charstar:disabled:not(.on),.rs-charlist .rs-x:disabled,.rs-charpic .rs-x:disabled{opacity:.4;cursor:default}
+.rs-chargrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.rs-charpic{position:relative;aspect-ratio:3/4;border-radius:var(--rs-radius);overflow:hidden;background:var(--rs-media-empty)}
+.rs-charpic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.rs-charpic.on::after{content:"";position:absolute;inset:0;border:2px solid var(--rs-select);border-radius:inherit;pointer-events:none}
+.rs-charpic .rs-charstar,.rs-charpic .rs-x{position:absolute;top:4px;width:20px;height:20px;
+  background:var(--rs-chip-glass);color:var(--rs-on-scrim);backdrop-filter:blur(6px)}
+.rs-charpic .rs-charstar{left:4px}
+.rs-charpic .rs-x{right:4px;opacity:0}
+.rs-charpic .rs-charstar:not(.on){opacity:0}
+.rs-charpic:hover .rs-x,.rs-charpic:hover .rs-charstar,.rs-charpic .rs-x:focus-visible,.rs-charpic .rs-charstar:focus-visible{opacity:1}
+.rs-charpic .rs-charstar:hover:not(:disabled),.rs-charpic .rs-x:hover{background:var(--rs-chip-glass-hover);color:var(--rs-on-scrim)}
+.rs-charpic.up img{opacity:.55}
+.rs-charpic .lb{position:absolute;left:0;right:0;bottom:0;padding:4px 5px;font:400 var(--rs-t-micro)/1.2 var(--rs-font-mono);
+  color:var(--rs-on-scrim);background:linear-gradient(0deg,var(--rs-scrim),transparent)}
+.rs-charadd{appearance:none;aspect-ratio:3/4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  padding:6px;border:1px dashed var(--rs-line);border-radius:var(--rs-radius);background:var(--rs-field);color:var(--rs-text-dim);
+  font:500 var(--rs-t-meta)/1.25 var(--rs-font);text-align:center;cursor:pointer}
+.rs-charadd:hover,.rs-charadd.over{border-color:var(--rs-text-faint);color:var(--rs-text);background:var(--rs-surface-sunk)}
+.rs-charadd:focus-visible{outline:none;box-shadow:0 0 0 3px var(--rs-focus)}
+.rs-charadd .plus{font:300 18px/1 var(--rs-font);color:var(--rs-text-faint)}
+
+/* ── bulk wan (Slice J) ── Bulk's clips mode (Wan 3.0): the Wan tab's character row and
+   wardrobe/background chips, the footer's Gemini line, the clip cards (length, override
+   panel), the monitor's composed prompt (click unfolds) — docs/CHARACTERS_BULK_WAN.md §8.5 */
+.rs-bwchar{display:flex;align-items:center;gap:6px;min-width:0}
+.rs-bwchar .rs-select{flex:1;min-width:0}
+.rs-bwchar .rs-btn{flex:none;white-space:nowrap;text-decoration:none}
+.rs-bwchips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:2px}
+.rs-bwpic{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding-left:3px}
+.rs-bwpic img{width:16px;height:21px;object-fit:cover;border-radius:2px;display:block;flex:none;background:var(--rs-media-empty)}
+.rs-bwpic .nm{min-width:0;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-bwpic .df{font:500 8.5px/1 var(--rs-font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--rs-text-faint)}
+.rs-bwgem{font-size:var(--rs-t-meta);color:var(--rs-text-dim);margin:calc(-1 * var(--rs-s3)) 0 var(--rs-s5)}
+.rs-bwclip.bad .rs-vp{box-shadow:inset 0 0 0 2px var(--rs-err-line)}
+.rs-bwclip .rs-vp .pin.bad{background:var(--rs-err);color:#fff}
+.rs-bwclip .rs-vm .tm.bad{color:var(--rs-err);white-space:normal}
+.rs-bwov{display:flex}
+.rs-bwovp{display:flex;flex-direction:column;gap:3px;padding:6px;border:1px solid var(--rs-line);border-radius:var(--rs-radius);background:var(--rs-surface-sunk)}
+.rs-bwovp .rs-label{margin:2px 0 0}
+.rs-bwovp .rs-textarea{min-height:0;font-size:var(--rs-t-meta);padding:5px 6px;resize:vertical}
+.rs-bwovp .rs-select{font-size:var(--rs-t-meta)}
+.rs-mmeta .p.rs-bwp{cursor:pointer}
+.rs-mmeta .p.rs-bwp.open{white-space:pre-wrap;max-height:260px;overflow-y:auto;scrollbar-width:thin;font-size:var(--rs-t-meta);
+  line-height:1.5;padding:6px 8px;border:1px solid var(--rs-line);border-radius:var(--rs-radius-sm);background:var(--rs-field)}
+.rs-mmeta .chips .rs-bwline{white-space:nowrap}
+.rs-lb-prompt.rs-bwlbp{white-space:pre-wrap;max-height:40vh;overflow-y:auto;font-size:var(--rs-t-meta)}
+.rs-kv.rs-bwcost td:last-child{padding-left:10px;white-space:nowrap;max-width:none}
+
+/* ── wardrobe finder (2026-09-25b) ── src/components/ui/WardrobeFinder.tsx: the one window over the
+   wardrobe library (folders left; the pictures right, as the character page's .rs-chargrid /
+   .rs-charpic / .rs-charadd tiles, 6 across), the pick row that opens it (WardrobePickRow) and the
+   Studio slot's browse control (WanSlot onBrowse). The window is portalled into <body>, outside
+   .rs-app, so it sets its own type, colour and scrollbar scheme; it sits one step under the
+   confirm dialog's scrim (a remove is confirmed on top of it). */
+.rs-modal-ov.rs-wfov{z-index:89}
+.rs-wfinder{position:relative;display:flex;flex-direction:column;width:760px;max-width:calc(100vw - 32px);height:min(560px,80vh);
+  background:var(--rs-surface);color:var(--rs-text);border:1px solid var(--rs-line);border-radius:var(--rs-radius);
+  font-family:var(--rs-font);font-size:var(--rs-t-body);-webkit-font-smoothing:antialiased;
+  color-scheme:light;scrollbar-color:var(--rs-line) transparent;outline:none}
+[data-theme="dark"] .rs-wfinder{color-scheme:dark}
+.rs-wfinder.over::after{content:"";position:absolute;inset:0;border-radius:var(--rs-radius);box-shadow:inset 0 0 0 2px var(--rs-select);
+  pointer-events:none;z-index:2}
+.rs-wfinder .ph{flex:none;display:flex;align-items:center;gap:9px;padding:10px 12px 9px;border-bottom:1px solid var(--rs-line)}
+.rs-wfinder .ph .ln{flex:1;height:1px;background:var(--rs-line-soft)}
+.rs-wfinder .ph .k{font:400 var(--rs-t-tag)/1 var(--rs-font-mono);color:var(--rs-text-faint)}
+.rs-wfbody{flex:1;min-height:0;display:grid;grid-template-columns:180px minmax(0,1fr)}
+.rs-wffolders{min-height:0;overflow-y:auto;scrollbar-width:thin;display:flex;flex-direction:column;gap:1px;padding:6px;
+  border-right:1px solid var(--rs-line)}
+.rs-wffolders .fr{appearance:none;flex:none;display:flex;align-items:center;gap:6px;width:100%;min-height:26px;
+  padding:4px 7px 4px calc(6px + var(--d,0) * 12px);border:0;border-radius:var(--rs-radius-sm);background:none;
+  color:var(--rs-text-dim);font:400 var(--rs-t-small)/1.2 var(--rs-font);text-align:left;cursor:pointer}
+.rs-wffolders .fr:hover{background:var(--rs-surface-sunk);color:var(--rs-text)}
+.rs-wffolders .fr.on{background:var(--rs-surface-sunk);color:var(--rs-text);font-weight:500}
+.rs-wffolders .fr.over{box-shadow:inset 0 0 0 2px var(--rs-select);color:var(--rs-text)}
+.rs-wffolders .fr:focus-visible{outline:none;box-shadow:0 0 0 3px var(--rs-focus)}
+.rs-wffolders .fr svg{flex:none;color:var(--rs-text-faint)}
+.rs-wffolders .fr.on svg{color:var(--rs-text)}
+.rs-wffolders .fr .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-wffolders .fr .n{flex:none;font:400 var(--rs-t-meta)/1 var(--rs-font-mono);color:var(--rs-text-faint)}
+.rs-wffolders .acts{margin-top:auto;padding-top:10px;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.rs-wffolders .acts .rs-input{font-size:var(--rs-t-small);padding:5px 7px}
+.rs-wffolders .acts .kh{font:400 var(--rs-t-tag)/1.3 var(--rs-font-mono);color:var(--rs-text-faint);padding:2px 1px 0}
+.rs-wfgrid{min-height:0;overflow-y:auto;scrollbar-width:thin;padding:10px 12px 12px}
+.rs-wfgrid .here{display:flex;align-items:baseline;gap:8px;min-width:0;margin:0 0 8px}
+.rs-wfgrid .here .rs-cap{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
+.rs-wfgrid .here .n{flex:none;font:400 var(--rs-t-meta)/1 var(--rs-font-mono);color:var(--rs-text-faint)}
+.rs-wfgrid .rs-wfnote{margin:0 0 8px}
+.rs-wfgrid .rs-chargrid+.rs-hint{margin-top:8px}
+.rs-wfgrid .rs-empty.mini{margin-top:18px}
+.rs-wfinder .rs-chargrid{grid-template-columns:repeat(6,minmax(0,1fr))}
+.rs-wfinder .rs-charpic{cursor:pointer}
+.rs-wfinder .rs-charpic:not(.on):hover{box-shadow:0 0 0 1px var(--rs-text-faint)}
+.rs-wfinder .rs-charpic:focus-visible{outline:none;box-shadow:0 0 0 3px var(--rs-focus)}
+.rs-wfinder .rs-charpic .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-wfinder .rs-charpic .fd{position:absolute;left:4px;top:4px;max-width:calc(100% - 30px);padding:2px 4px;border-radius:2px;
+  font:400 var(--rs-t-micro)/1.2 var(--rs-font-mono);color:var(--rs-on-scrim);background:var(--rs-scrim);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+/* the pick row: thumb · label (+ tag) · name, then Choose… / none / default under them */
+.rs-wpickrow{display:grid;grid-template-columns:34px minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;row-gap:6px;
+  align-items:center;padding:5px 6px 6px 5px;border:1px solid var(--rs-line);border-radius:var(--rs-radius);background:var(--rs-field)}
+.rs-wpickrow .th{grid-row:1/3;width:34px;height:45px;border-radius:var(--rs-radius-sm);overflow:hidden;background:var(--rs-media-empty)}
+.rs-wpickrow .th img{width:100%;height:100%;object-fit:cover;display:block}
+.rs-wpickrow .m{min-width:0;display:flex;flex-direction:column;gap:2px}
+.rs-wpickrow .t{display:flex;align-items:center;gap:6px;font-size:var(--rs-t-chip);color:var(--rs-text)}
+.rs-wpickrow .tg{font:500 var(--rs-t-tag)/1 var(--rs-font-mono);letter-spacing:var(--rs-tracking-tag);text-transform:uppercase;
+  color:var(--rs-text-faint)}
+.rs-wpickrow .s{font-size:var(--rs-t-meta);color:var(--rs-text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-wpickrow .s .fd{color:var(--rs-text-faint)}
+.rs-wpickrow .acts{display:flex;flex-wrap:wrap;gap:4px}
+/* Studio › Video: the Outfit / Background slot's browse control, a column before the × */
+.rs-wslot.browse{grid-template-columns:34px minmax(0,1fr) auto 22px 22px}
+.rs-wbrowse{appearance:none;width:22px;height:22px;display:inline-grid;place-items:center;border:0;border-radius:var(--rs-radius-sm);
+  background:none;color:var(--rs-text-faint);cursor:pointer;padding:0}
+.rs-wbrowse:hover{background:var(--rs-surface-sunk);color:var(--rs-text)}
+.rs-wbrowse:focus-visible{outline:none;box-shadow:0 0 0 3px var(--rs-focus)}
+
+/* ── bulk wardrobe rows (2026-09-25b) ── Bulk's Wan tab stacks two WardrobePickRows (Outfit,
+   Background — the row itself is the wardrobe finder block's): a gap between them */
+.rs-bwrows{display:flex;flex-direction:column;gap:6px}

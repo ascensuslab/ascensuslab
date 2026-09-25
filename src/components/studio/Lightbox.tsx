@@ -6,7 +6,9 @@
 // studio-owned and renders through the shell's rail slots. Rail open by
 // default here (drop 12 §7); `i` collapses it.
 
-import { useStudio } from "@/components/studio/useStudioState";
+import { IMAGES_OFF, useStudio } from "@/components/studio/useStudioState";
+import { useDevMode } from "@/lib/useDevMode";
+import { toast } from "@/components/ui/feedback";
 import MediaLightbox, { type LightboxItem } from "@/components/ui/MediaLightbox";
 import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd, fmtUsdFlat } from "@/lib/pricing";
 import { isWanRow, wanAtlasUsd } from "@/lib/useSpend";
@@ -24,6 +26,9 @@ function param(j: Job, key: string): string {
 
 export default function Lightbox() {
   const s = useStudio();
+  // Image rows can't be reused without dev mode — no Reuse control on them.
+  const { images } = useDevMode();
+  const canReuse = (j: Job) => images || isVideoJob(j);
   const list = s.jobs.filter((j) => matchesFilter(j, s.filter));
   const byId = new Map(list.map((j) => [j.id, j]));
 
@@ -115,17 +120,19 @@ export default function Lightbox() {
     const url = job.images?.[0];
     return (
       <>
-        <Button
-          block
-          hint="R"
-          disabled={!job.dbId}
-          onClick={() => {
-            s.reuseById(job.dbId!);
-            s.setLightboxId(null);
-          }}
-        >
-          Reuse exact inputs
-        </Button>
+        {canReuse(job) && (
+          <Button
+            block
+            hint="R"
+            disabled={!job.dbId}
+            onClick={() => {
+              s.reuseById(job.dbId!);
+              s.setLightboxId(null);
+            }}
+          >
+            Reuse exact inputs
+          </Button>
+        )}
         <div className="row">
           <Button variant="ghost" size="sm" hint="D" disabled={!url} onClick={() => url && downloadUrl(url)}>
             Download
@@ -150,6 +157,10 @@ export default function Lightbox() {
       railDefaultOpen
       onReuse={(it) => {
         const job = byId.get(it.id);
+        if (job && !canReuse(job)) {
+          toast({ title: IMAGES_OFF });
+          return;
+        }
         if (job?.dbId) {
           s.reuseById(job.dbId);
           s.setLightboxId(null);

@@ -139,27 +139,54 @@ See `docs/RETENTION_14D_PLAN.md` — parked until storage costs real money
   `/api/bulk/generate-video` and the Board's "Send bundles → Videos"; old
   video batches stay viewable but can't be re-staged. MotionBoard stays at
   /board as "Board" (drop, trim, bundles, Send to Bulk ▸ frames/images).
-  Successor: the v2 Bulk Wan mode (§4). See REPORT.md.
+  Successor: the Bulk Wan clips mode (§4, done 2026-09-25). See
+  REPORT.md.
 - **workflows/krea2_raw_i2i.json stray edit** — uncommitted working-tree
   change `er_sde` → `erw_sde` (invalid sampler name, harmless since the
   app always patches the sampler). Daniel to revert or keep.
 
 ## 4. Wan 3.0 video — v2 (v1 = the Studio Video tab, shipped 2026-09-24)
 
-v1 is the Studio Video tab only (REPORT.md, "2026-09-24 release"; the
-contract is `docs/WAN30_PORT.md`). Parked for v2, each on Daniel's go:
+v1 is the Studio Video tab (REPORT.md, "2026-09-24 release"; the
+contract is `docs/WAN30_PORT.md`). The first v2 round shipped
+2026-09-25: Characters + Bulk Wan 3.0 mode (REPORT.md, "2026-09-25
+release"; the contract is `docs/CHARACTERS_BULK_WAN.md`), followed the
+same day by the account-wide wardrobe (2026-09-25b) and dev mode —
+images off in production (2026-09-25c) — local until Gate 4 runs and
+the push. Each item below on Daniel's go:
 
-- **Bulk Wan mode** — many clips × one character in /bulk, with Board
-  bundles feeding it. Gets its own plan. Bulk has two modes today
-  (Images, Video frames); the SKY Videos (pairs) mode left with SKY.
-- **Board bundles → videos** — bundles are a visual grouping only since
-  SKY left (the board hint says "bundles → Bulk videos return with Wan
-  3.0"). Old boards still store each bundle's SKY `resolution` / `fps`,
-  not shown and not editable; v2 decides what they become.
+- **Bulk Wan mode — ✅ DONE 2026-09-25.** Bulk's third mode, "Clips ·
+  Wan 3.0": one saved character × up to 50 clips (`MAX_WAN_CLIPS`), one
+  Wan 3.0 video per clip on the user's Atlas key (0 credits). Shared
+  notes / extra instruction / settings with per-clip overrides (notes,
+  extra, length); a batch-wide "Analyze every clip with Gemini" toggle
+  (≈ $0.01 a clip, app spend); the batch keeps a snapshot of the
+  character. Routes `/api/bulk/batch-wan`, `/api/bulk/analyze-wan` and
+  `/api/bulk/generate-wan` (the last through `startWanJob`,
+  `src/lib/wanStart.ts`, shared with `/api/video`); the engine's two Wan
+  phases (3 analyses, then 2 submits in flight; a failed generation is
+  re-sent only by "Retry n failed"; a 428 stops the loop); monitor,
+  History › Batches and Costs lines with the "on your Atlas key" note;
+  "Reuse these inputs in Bulk"; time budgets for reconcile and the
+  cron. It came with **Characters** (the `characters` +
+  `character_assets` tables, `/characters` and `/characters/[id]`, the
+  Studio › Video picker). Needs `supabase/phase-ab-characters.sql` and
+  `supabase/phase-ac-bulk-wan.sql` (Daniel applies).
+- **Board bundles → videos — ✅ DONE 2026-09-25.** "Send B# clips →
+  Bulk · Wan" in the bundle popover (the bundle's videos only) and
+  "Send to Bulk · Wan clips" for an all-video selection open Bulk in
+  clips mode; more than 50 clips are refused, never truncated; clips
+  over 15 s go with a warning; a card remembers its length
+  (`card.seconds`). The board hint now ends "selected clips → Bulk ·
+  Wan 3.0". Old boards still store each bundle's SKY `resolution` /
+  `fps`, not shown and not editable.
 - **An Analyze-only cost record** — `/api/video/analyze` persists
   nothing (by contract). Its OpenRouter cost (≈ $0.01) reaches Costs
   only as `params.analysisUsd` on the row a Generate creates, so an
   Analyze that is never followed by Generate is recorded nowhere.
+  (Bulk's analyze-wan keeps its cost on the item,
+  `bulk_items.params.analysisUsd`, shown in the batch monitor; Costs
+  still counts only what reached a completed generations row.)
 - **Handoff §9, vague changes — prompt tweak pending Daniel's OK.** When
   the notes leave a change open ("change the wall colour of the
   stores"), Gemini writes it open too, with no colour named (WAN3.0 run
@@ -170,3 +197,63 @@ contract is `docs/WAN30_PORT.md`). Parked for v2, each on Daniel's go:
   `src/lib/wan/templates.ts` header. After it,
   `scripts/wan-analysis-dryrun.mts` differs from its recorded run on the
   prompt lines; that is expected.
+
+### Follow-ups from the 2026-09-25 release (each on Daniel's go)
+
+- **Characters ↔ templates / LoRA, and Krea images on the character
+  page.** `characters.template_id` (a nullable link to `templates`) is
+  reserved for this and read or written by nothing yet; the character
+  page lists only the Wan videos made with the character.
+- **Atlas upload-URL caching per batch.** Every clip of a Bulk Wan
+  batch uploads the character's pictures to Atlas again (v1's path,
+  proven). Cache the Atlas URLs per batch once their lifetime is known
+  — or try the direct-R2 refers (`WAN_REFERS_DIRECT_R2` in
+  `src/lib/wanStart.ts`, still `false`, untried).
+- **Per-item paid retry.** A failed Wan generation is re-sent only by
+  the monitor header's "Retry n failed", which re-sends every failed
+  clip of the batch; the per-row "retry" chip is hidden on Wan rows (it
+  would be a paid action from a row chip). A one-clip resend needs its
+  own engine path.
+- **A refill button for a picked character.** Studio › Video keeps the
+  pictures it has when the character is edited after it was picked (no
+  automatic refill, so per-job overrides survive), and picking the same
+  option again does nothing — today a refill is "— none —", then the
+  character.
+- **Design pass** (the design agent) over the Characters pages and
+  Bulk's clips mode: this release used the existing components and
+  classes as they are, by decision.
+- **The two-tabs submit race.** Two tabs running one Bulk Wan batch can
+  submit the same clip twice (two paid predictions) and analyze it
+  twice (both Gemini calls paid; the stored analysis is the first). The
+  engine's guard is per tab; a server-side item claim would close it.
+
+### Follow-ups from the wardrobe (2026-09-25b) and dev mode (2026-09-25c) (each on Daniel's go)
+
+- **Images return.** Today the Krea image features (Studio › Image,
+  templates, Bulk Images / Video frames, Carousels) need an allowlisted
+  email AND `profiles.dev_mode` on. To bring them back for everyone,
+  either remove the gate — the `requireDevMode` calls in the 12 routes
+  (listed in REPORT.md "Dev mode (2026-09-25c)"; the gate lives in
+  `src/lib/devModeServer.ts`) and the UI's `useDevMode().images`
+  checks (or make `images` always true) — or flip the default (on
+  unless an account opts out). Flipping `profiles.dev_mode`'s column
+  default alone does nothing: the allowlist is checked first. For one
+  account, no code: put its email on the allowlist and switch dev mode
+  on in the account menu.
+- **A per-user allowlist UI.** The allowlist is env only
+  (`DEV_MODE_ACCOUNTS`, server-only; when set it replaces the built-in
+  two emails, and a change needs a redeploy). Managing it from the app
+  needs a stored list (a table or a profiles column written by the
+  service role) and an admin surface — the plan's "Not doing".
+- **Wardrobe search.** The finder has folders (tree, New folder…,
+  Rename…, drag to move) and no search; a big library needs a name
+  filter (and keyboard moves — today a drag is the only way).
+- **Board re-init on toggle.** The Board module reads its Bulk sends
+  (`sendVideosToBulk` / `sendImagesToBulk`) once at init, so a dev-mode
+  toggle while on the Board applies only after a reload (the toast
+  says "reload other tabs"). Re-init the board, or pass a getter that
+  reads the flag at click time.
+- **The Ledger header chip on image rows.** With dev mode off, the
+  LedgerDrawer's header "Reuse exact inputs" chip stays visible but
+  disabled on an image row (hiding it would shift the bar); hide or
+  replace it in the design pass.

@@ -11,6 +11,7 @@ export type DisplayState =
   | "pending"
   | "captioned"
   | "captioning"
+  | "analyzing" // a Wan clip with Gemini (/api/bulk/analyze-wan) — transient, like captioning
   | "submitting"
   | "queued"
   | "generating"
@@ -23,7 +24,7 @@ export function itemState(
   transient: Record<string, string>,
 ): DisplayState {
   const t = transient[it.id];
-  if (t) return t as DisplayState; // "captioning" | "submitting"
+  if (t) return t as DisplayState; // "captioning" | "analyzing" | "submitting"
   const gen = it.generation_id ? gens[it.generation_id] : undefined;
   if (gen) {
     if (gen.status === "completed") return "done";
@@ -37,7 +38,7 @@ export function itemState(
   return "pending";
 }
 
-const ACTIVE: DisplayState[] = ["captioning", "submitting", "queued", "generating"];
+const ACTIVE: DisplayState[] = ["captioning", "analyzing", "submitting", "queued", "generating"];
 
 export function isSettled(s: DisplayState): boolean {
   return s === "done" || s === "failed";
@@ -72,7 +73,8 @@ export function groupBySource(
   transient: Record<string, string>,
   // Phase Z6: video batches group PER ITEM — a pair's identity is
   // (video, ref image, settings), so two pairs sharing a driving video must
-  // NOT merge into one row the way image repeats do.
+  // NOT merge into one row the way image repeats do. Wan clips batches too:
+  // the same clip twice is two videos (the caller passes isVideoBatch).
   perItem = false,
 ): SourceGroup[] {
   const bySource = new Map<string, ItemRow[]>();
@@ -133,6 +135,7 @@ export function groupBySource(
 export function groupActivityLabel(g: SourceGroup): string | undefined {
   const has = (s: DisplayState) => g.slots.some((x) => x.state === s);
   if (has("captioning")) return "prompting";
+  if (has("analyzing")) return "analyzing";
   if (has("submitting")) return "queueing";
   if (has("generating")) return "rendering";
   if (has("queued")) return "queued";
@@ -153,7 +156,7 @@ export function batchCounts(
     const s = itemState(it, gens, transient);
     if (s === "done") c.done++;
     else if (s === "failed") c.failed++;
-    else if (s === "captioning" || s === "submitting" || s === "generating") c.running++;
+    else if (s === "captioning" || s === "analyzing" || s === "submitting" || s === "generating") c.running++;
     else c.queued++; // pending | captioned | queued
   }
   return c;
@@ -238,6 +241,9 @@ export function batchTiming(
 // unit comes from each gen's params.creditCost where present (frozen at
 // submit), falling back to the current app-wide cost for not-yet-submitted
 // items. `spent` nets refunds out, matching the designer's ask.
+// Wan clips batches charge no credits (BYOK): their cost is two dollar
+// figures instead — atlasUsd (the user's own Atlas key) and analysisUsd
+// (Gemini, the app's OpenRouter key).
 
 export type CostInfo = {
   unit: number;
@@ -245,6 +251,16 @@ export type CostInfo = {
   refunded: number;
   projected: number;
   balanceAfter: number | null;
+  /** Wan batches only: ≈ $ on the user's own Atlas key — Σ params.atlasUsd over the
+   *  batch's generations that have not failed (a retried clip counts once) */
+  atlasUsd?: number;
+  /** Wan batches only: Gemini's analysis of the clips (app spend) — Σ bulk_items.params.analysisUsd */
+  analysisUsd?: number;
+};
+
+const posUsd = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : 0;
 };
 
 export function batchCost(
@@ -254,7 +270,15 @@ export function batchCost(
   unitFallback: number,
   balance: number | null,
   cancelled = false,
+  wan = false,
 ): CostInfo {
+  if (wan) {
+    let atlasUsd = 0;
+    for (const g of Object.values(gens)) if (g.status !== "failed") atlasUsd += posUsd(g.params?.atlasUsd);
+    let analysisUsd = 0;
+    for (const it of items) analysisUsd += posUsd(it.params?.analysisUsd);
+    return { unit: 0, spent: 0, refunded: 0, projected: 0, balanceAfter: balance, atlasUsd, analysisUsd };
+  }
   let charged = 0;
   let refunded = 0;
   let unitSeen: number | null = null;

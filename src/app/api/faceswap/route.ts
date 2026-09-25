@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { requireDevMode } from "@/lib/devModeServer";
 import { persistAndSubmit } from "@/lib/submit-generation";
 import { buildFaceswapParams } from "@/lib/faceswap";
 import { HF_LORA_RE, HF_LORA_URL_ERROR, checkHfLora } from "@/lib/hf-lora";
@@ -93,6 +94,8 @@ export async function POST(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "not signed in" }, { status: 401 });
     }
+    const devGate = await requireDevMode(user);
+    if (devGate) return devGate;
 
     // Fail fast, spend nothing: the LoRA must actually be fetchable (public,
     // ≤2GB) before any credit moves — same rule as bulk batch start.

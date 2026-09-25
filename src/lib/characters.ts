@@ -1,0 +1,190 @@
+// Characters (docs/CHARACTERS_BULK_WAN.md §3 + "Wardrobe (2026-09-25b)") — CLIENT-SAFE: the
+// types, the /api/characters fetchers, characterToWan(), which turns a saved character into the
+// plain WanCharacter a Wan 3.0 job takes (nothing about the prompt changes: the character is just
+// pictures + a name and a gender), and resolveOutfit(). No Node built-ins, no server Supabase
+// here — the service-role reads live in src/lib/charactersServer.ts.
+//
+// A character's own pictures are its three references, by role: face / body / expressions (the
+// "refs"). One asset per role is the default (the partial unique index in
+// supabase/phase-ab-characters.sql) and a job uses the defaults. Outfits and backgrounds live in
+// the account-wide wardrobe library (src/lib/wardrobe.ts): a character points at one outfit as its
+// default (default_outfit_id — the server embeds that item as default_outfit); a job wears it
+// unless it picks another outfit or none, and uses a background only when one is picked
+// (backgrounds are opt-in per job).
+
+import {
+  WanJobError,
+  type WanCharacter,
+  type WanGender,
+  type WanPic,
+  type WanRatio,
+  type WanResolution,
+} from "@/lib/wan/types";
+import { apiCall, type ApiMethod } from "@/lib/apiCall";
+import { wardrobePic, type WardrobeItem } from "@/lib/wardrobe";
+
+export type CharacterRole = "face" | "body" | "expressions";
+export const CHARACTER_ROLES: readonly CharacterRole[] = ["face", "body", "expressions"];
+export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean };
+export type Character = {
+  id: string;
+  user_id: string;
+  name: string;
+  gender: WanGender;
+  template_id: string | null;
+  notes: string;
+  extra: string;
+  settings: CharacterSettings;
+  /** the wardrobe outfit (wardrobe_items.id) a job wears unless it picks another; null = none */
+  default_outfit_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+export type CharacterAsset = {
+  id: string;
+  character_id: string;
+  role: CharacterRole;
+  url: string;
+  name: string | null;
+  width: number | null;
+  height: number | null;
+  is_default: boolean;
+  sort: number;
+  created_at: string;
+};
+/** every role key present, each list sorted by sort (then created_at); `default_outfit` = the
+ *  wardrobe item default_outfit_id names (the server embeds it; null = none) */
+export type CharacterWithAssets = Character & {
+  assets: Record<CharacterRole, CharacterAsset[]>;
+  default_outfit: WardrobeItem | null;
+};
+/** What a job wears, as wardrobe items the CALLER resolved (resolveOutfit, the batch route):
+ *  outfit absent = the character's default outfit, null = none (the clip's clothes stay);
+ *  background absent / null = none (the clip's background stays). */
+export type CharacterPick = { outfit?: WardrobeItem | null; background?: WardrobeItem | null };
+
+/** A name is 1–80 characters (trimmed). */
+export const CHARACTER_NAME_MAX = 80;
+
+/** Asset order everywhere: sort, then the older first. */
+export const byAssetSort = (a: CharacterAsset, b: CharacterAsset): number =>
+  a.sort - b.sort || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
+
+/** An empty list for every role. */
+export function emptyAssets(): Record<CharacterRole, CharacterAsset[]> {
+  return { face: [], body: [], expressions: [] };
+}
+
+/** Asset rows (any order, any character) → per role, sorted; rows with an unknown role are dropped. */
+export function groupAssets(rows: readonly CharacterAsset[]): Record<CharacterRole, CharacterAsset[]> {
+  const out = emptyAssets();
+  for (const a of rows) if (CHARACTER_ROLES.includes(a.role)) out[a.role].push(a);
+  for (const role of CHARACTER_ROLES) out[role].sort(byAssetSort);
+  return out;
+}
+
+/** The default asset of a role, else the first by sort, else null. */
+export function defaultAsset(c: CharacterWithAssets, role: CharacterRole): CharacterAsset | null {
+  const list = [...(c.assets?.[role] ?? [])].sort(byAssetSort);
+  return list.find((a) => a.is_default) ?? list[0] ?? null;
+}
+
+/** An asset as a job's picture slot: {url, name}. */
+const toPic = (a: CharacterAsset): { url: string; name?: string } => (a.name ? { url: a.url, name: a.name } : { url: a.url });
+
+/** The v1 WanCharacter for a job. face = defaultAsset("face") — throws
+ *  WanJobError(`${name} needs a face picture first.`) when there is none; body / expressions =
+ *  their defaults or absent; outfit = pick.outfit === null ? none : (pick.outfit ?? the
+ *  character's default_outfit), absent when there is none; background = pick.background's picture,
+ *  else absent — never a default: backgrounds are opt-in per job. It only consumes the items it
+ *  is given: resolving an id to an item (and checking it is the user's) is the caller's job. */
+export function characterToWan(
+  c: CharacterWithAssets,
+  pick: CharacterPick = {},
+): { character: WanCharacter; background?: WanPic } {
+  const face = defaultAsset(c, "face");
+  if (!face) throw new WanJobError(`${c.name} needs a face picture first.`);
+  const character: WanCharacter = { name: c.name, gender: c.gender, face: toPic(face) };
+  const body = defaultAsset(c, "body");
+  if (body) character.body = toPic(body);
+  const expressions = defaultAsset(c, "expressions");
+  if (expressions) character.expressions = toPic(expressions);
+  const outfit = pick.outfit === null ? null : (pick.outfit ?? c.default_outfit ?? null);
+  if (outfit) character.outfit = wardrobePic(outfit);
+  return pick.background ? { character, background: wardrobePic(pick.background) } : { character };
+}
+
+/** The outfit a job wears, as an item: pickId null = none; an id = that outfit when it is in
+ *  `wardrobe` (kind outfit); absent — or an id that is no longer there — = the character's default
+ *  outfit (null when it has none, or when there is no character). */
+export function resolveOutfit(
+  c: CharacterWithAssets | null,
+  wardrobe: readonly WardrobeItem[],
+  pickId?: string | null,
+): WardrobeItem | null {
+  if (pickId === null) return null;
+  const picked = pickId ? wardrobe.find((i) => i.id === pickId && i.kind === "outfit") : undefined;
+  return picked ?? c?.default_outfit ?? null;
+}
+
+// ── fetchers (client) ────────────────────────────────────────────────────────
+
+export type NewCharacter = {
+  name: string;
+  gender: WanGender;
+  notes?: string;
+  extra?: string;
+  settings?: CharacterSettings;
+};
+/** Only the fields given change; `settings` replaces the stored settings object as a whole;
+ *  `default_outfit_id` must be one of the user's wardrobe OUTFITS (null clears it). */
+export type CharacterPatch = Partial<
+  Pick<Character, "name" | "gender" | "notes" | "extra" | "settings" | "default_outfit_id">
+>;
+export type NewCharacterAsset = {
+  characterId: string;
+  role: CharacterRole;
+  /** the R2 URL uploadFile(file, { scope: { kind: "refs", characterId } }) returned */
+  url: string;
+  name?: string | null;
+  width?: number | null;
+  height?: number | null;
+  /** make it the role's default (the first asset of a role always becomes the default) */
+  makeDefault?: boolean;
+};
+
+/** One call to the characters API → its JSON; a failure throws the route's `error` text. */
+const call = <T>(method: ApiMethod, url: string, body?: unknown) => apiCall<T>(method, url, body, "characters");
+
+/** The user's characters, newest first, assets grouped by role, default outfit embedded. */
+export async function fetchCharacters(): Promise<CharacterWithAssets[]> {
+  return (await call<{ characters?: CharacterWithAssets[] }>("GET", "/api/characters")).characters ?? [];
+}
+
+export async function createCharacter(input: NewCharacter): Promise<CharacterWithAssets> {
+  return (await call<{ character: CharacterWithAssets }>("POST", "/api/characters", input)).character;
+}
+
+export async function updateCharacter(id: string, patch: CharacterPatch): Promise<CharacterWithAssets> {
+  return (await call<{ character: CharacterWithAssets }>("PATCH", "/api/characters", { ...patch, id })).character;
+}
+
+/** Its assets go with it; the videos stay (their character_id becomes null); R2 files stay;
+ *  its default outfit stays in the wardrobe. */
+export async function deleteCharacter(id: string): Promise<void> {
+  await call<{ ok: true }>("DELETE", "/api/characters", { id });
+}
+
+export async function addCharacterAsset(input: NewCharacterAsset): Promise<CharacterAsset> {
+  return (await call<{ asset: CharacterAsset }>("POST", "/api/characters/assets", input)).asset;
+}
+
+/** Make an asset its role's default (the previous default is unset). */
+export async function setDefaultAsset(id: string): Promise<CharacterAsset> {
+  return (await call<{ asset: CharacterAsset }>("PATCH", "/api/characters/assets", { id, isDefault: true })).asset;
+}
+
+/** Remove an asset (the R2 file stays); a removed default passes to the next by sort. */
+export async function removeAsset(id: string): Promise<void> {
+  await call<{ ok: true }>("DELETE", "/api/characters/assets", { id });
+}

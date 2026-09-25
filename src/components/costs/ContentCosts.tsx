@@ -9,7 +9,8 @@
 // rows are invisible by design (completed-only, "failed never billed") and
 // carousels are absent by design (BYOK — the user's own Atlas key). Wan 3.0
 // videos are BYOK too: they show as content, their Atlas bill is labelled as
-// such, and only Gemini's analysis before each counts in the totals.
+// such, and only Gemini's analysis before each counts in the totals (a Bulk
+// Wan clips batch is one batch row; its Atlas bill rides that row's sub line).
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -188,6 +189,8 @@ type BatchItem = {
   n: number;
   videos: number;
   cost: number;
+  /** Wan clips batches: Σ of their videos' Atlas estimates (the user's own key, never in cost) */
+  atlasUsd: number;
   thumbs: { url: string; video: boolean }[];
   latestIso: string;
 };
@@ -249,6 +252,7 @@ function buildSections(
           n: 0,
           videos: 0,
           cost: 0,
+          atlasUsd: 0,
           thumbs: [],
           latestIso: g.created_at, // rows arrive desc — first seen is newest
         };
@@ -256,7 +260,8 @@ function buildSections(
         s.items.push(b);
       }
       b.n++;
-      b.cost += cost;
+      b.cost += cost; // a Wan row: its Gemini analysis only (app spend)
+      if (isWanRow(g)) b.atlasUsd += wanAtlasUsd(g);
       if (video) b.videos++;
       const u = g.image_urls?.[0];
       if (u && b.thumbs.length < 4) b.thumbs.push({ url: u, video });
@@ -429,6 +434,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                             <span className="sub rs-mono">
                               Bulk · {b.n} item{b.n === 1 ? "" : "s"}
                               {b.videos > 0 ? ` · ${b.videos} video` : ""}
+                              {b.atlasUsd > 0 ? ` · ≈ ${fmtUsdFlat(b.atlasUsd)} on your Atlas key` : ""}
                             </span>
                           </span>
                           <span className="cost rs-mono rs-money">{fmtCost(b.cost)}</span>

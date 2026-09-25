@@ -3,7 +3,14 @@
 // with the batch's frozen params plus its unique source URLs, so nothing
 // re-uploads.
 
+import type { WanRatio, WanResolution } from "@/lib/wan/types";
+
 export const BULK_SEED_KEY = "realstagram.bulk.seed";
+
+/** A Bulk · Wan 3.0 batch takes at most this many clips (docs/CHARACTERS_BULK_WAN.md §8.2): the
+ *  Board refuses more (never truncates), Bulk cuts to it with a toast, /api/bulk/batch-wan
+ *  answers 400. */
+export const MAX_WAN_CLIPS = 50;
 
 export type BulkSeed = {
   templateId?: string;
@@ -32,7 +39,30 @@ export type BulkSeed = {
    *  Library was removed 2026-08-18; MotionBoard becomes the producer in
    *  Phase Z7) */
   videoSources?: { url: string; name?: string }[];
+  /** Bulk · Wan 3.0 clips mode (§8.2; producers: the Board's "Send to Bulk · Wan clips" and a
+   *  Wan batch's "Reuse these inputs in Bulk"). A seed with `wan` opens Bulk in clips mode and
+   *  everything else in it is ignored. */
+  wan?: {
+    clips: { url: string; name?: string; seconds?: number }[];
+    characterId?: string | null;
+    /** a wardrobe outfit id · null = no outfit · absent = the character's default outfit.
+     *  (Seeds written before the wardrobe library carried outfitAssetId / backgroundAssetId —
+     *  legacy, ignored: such a seed opens with the default outfit and no background.) */
+    outfitId?: string | null;
+    /** a wardrobe background id · null / absent = none (the clips' own backgrounds) */
+    backgroundId?: string | null;
+    notes?: string;
+    extra?: string;
+    describe?: boolean;
+    analyze?: boolean;
+    settings?: { resolution?: WanResolution; ratio?: WanRatio; duration?: number | "auto" };
+    /** per-clip overrides, keyed by the clip's url ("auto" = the clip's own auto length) */
+    overrides?: Record<string, { notes?: string; extra?: string; duration?: number | "auto" }>;
+  };
 };
+
+/** The `wan` part of a seed. */
+export type BulkWanSeed = NonNullable<BulkSeed["wan"]>;
 
 export function sendBulkSeed(seed: BulkSeed) {
   try {

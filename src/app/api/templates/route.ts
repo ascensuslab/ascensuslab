@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { requireDevMode } from "@/lib/devModeServer";
 import { checkHfLora } from "@/lib/hf-lora";
 import { KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS } from "@/lib/options";
 
@@ -111,6 +112,8 @@ function cleanFields(body: TemplateInput): CleanTemplate | { error: string } {
 export async function GET() {
   const user = await requireUser();
   if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  const devGate = await requireDevMode(user);
+  if (devGate) return devGate;
 
   const admin = createAdminClient();
   // select("*"), not COLUMNS: reads must keep working when a later column
@@ -133,6 +136,8 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const user = await requireUser();
   if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  const devGate = await requireDevMode(user);
+  if (devGate) return devGate;
 
   const fields = cleanFields((await req.json()) as TemplateInput);
   if ("error" in fields) return NextResponse.json({ error: fields.error }, { status: 400 });
@@ -164,6 +169,8 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const user = await requireUser();
   if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  const devGate = await requireDevMode(user);
+  if (devGate) return devGate;
 
   const body = (await req.json()) as TemplateInput;
   if (!body.id || !UUID_RE.test(body.id)) {
@@ -200,6 +207,8 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const user = await requireUser();
   if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  const devGate = await requireDevMode(user);
+  if (devGate) return devGate;
 
   const { id } = (await req.json()) as { id?: string };
   if (!id || !UUID_RE.test(id)) {

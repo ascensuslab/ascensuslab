@@ -14,6 +14,7 @@ import { Empty } from "@/components/ui/feedback";
 import { Selbar } from "@/components/ui/unified";
 import Button from "@/components/ui/Button";
 import { useRangeSelect } from "@/lib/useRangeSelect";
+import { useDevMode } from "@/lib/useDevMode";
 import { parallel } from "@/lib/parallel";
 import { matchesFilter, type Job } from "@/lib/jobs";
 
@@ -31,6 +32,7 @@ function tileMeta(j: Job): string {
 
 export default function Gallery() {
   const s = useStudio();
+  const { images } = useDevMode();
   const shown = s.jobs.filter((j) => matchesFilter(j, s.filter));
   const doneJobs = shown.filter((j) => j.status === "done" && j.images?.[0]);
   const { picked, pick, all, none } = useRangeSelect(doneJobs.map((j) => j.id));
@@ -129,7 +131,7 @@ export default function Gallery() {
         <div className="rs-gallery-empty">
           <Empty
             title={s.filter === "all" ? "No results yet" : `Nothing ${s.filter === "failed" ? "failed" : `matching ${s.filter}`} this session`}
-            detail={s.filter === "all" ? "pick a template and generate" : "switch the filter to see the rest"}
+            detail={s.filter === "all" ? (images ? "pick a template and generate" : "drop a clip in Video") : "switch the filter to see the rest"}
           />
         </div>
       </div>

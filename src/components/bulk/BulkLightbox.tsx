@@ -81,6 +81,11 @@ export default function BulkLightbox({ groups, openId, onOpen, previewByUrl, bat
             {e.slot.gen?.id && <KV k="generation" v={e.slot.gen.id.slice(0, 8)} />}
             {e.group.error && <p className="rs-lb-prompt">{e.group.error}</p>}
             {e.slot.gen?.prompt && <p className="rs-lb-prompt">{e.slot.gen.prompt}</p>}
+            {/* a Wan clip's composed prompt (bulk_items.prompt, after Gemini) — the row's own
+                prompt column only holds its "[video] wan3 …" label */}
+            {video && e.slot.item.prompt && e.slot.item.prompt !== e.slot.gen?.prompt && (
+              <p className="rs-lb-prompt rs-bwlbp">{e.slot.item.prompt}</p>
+            )}
           </>
         );
       }}

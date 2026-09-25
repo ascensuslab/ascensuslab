@@ -2,6 +2,8 @@
 
 // Bulk top bar: crumb + pick-only template chip (editing templates lives in
 // the studio) + credits. Frozen once a batch is live — params froze with it.
+// Clips mode (Wan 3.0): no template chip — a Wan batch has no template (its
+// character is picked in the Wan tab).
 
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
@@ -9,12 +11,25 @@ import { useBulk } from "@/components/bulk/useBulkStaging";
 import SpendChip from "@/components/costs/SpendChip";
 import { Popover, PopoverHeader, PopoverItem } from "@/components/ui/Popover";
 import { Banner } from "@/components/ui/feedback";
+import { useDevMode } from "@/lib/useDevMode";
 
 export default function BulkTopBar() {
   const s = useBulk();
   const [open, setOpen] = useState(false);
   const t = s.selectedTemplate;
   const frozen = s.activeBatchId != null;
+  // Templates are an image feature — no chip without dev mode.
+  const { images } = useDevMode();
+
+  if (s.srcMode === "clips" || !images) {
+    return (
+      <div className="rs-topbar">
+        <span className="rs-crumb">Bulk</span>
+        <span className="rs-spacer" />
+        <SpendChip />
+      </div>
+    );
+  }
 
   return (
     <div className="rs-topbar">

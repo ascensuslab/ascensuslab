@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { requireDevMode } from "@/lib/devModeServer";
 import { deletePrefix } from "@/lib/r2";
 import { isRatio, RECIPES } from "@/lib/carousels";
 
@@ -21,6 +22,8 @@ export async function GET() {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const devGate = await requireDevMode(user);
+    if (devGate) return devGate;
     const admin = createAdminClient();
     const { data: carousels, error } = await admin
       .from("carousels")
@@ -63,6 +66,8 @@ export async function POST(req: NextRequest) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const devGate = await requireDevMode(user);
+    if (devGate) return devGate;
 
     const { sourceUrl, ratio, name } = (await req.json()) as {
       sourceUrl?: string; ratio?: string; name?: string;
@@ -114,6 +119,8 @@ export async function PATCH(req: NextRequest) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const devGate = await requireDevMode(user);
+    if (devGate) return devGate;
 
     const { id, name, orderedIds } = (await req.json()) as {
       id?: string; name?: string; orderedIds?: string[];
@@ -168,6 +175,8 @@ export async function DELETE(req: NextRequest) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const devGate = await requireDevMode(user);
+    if (devGate) return devGate;
     const { id } = (await req.json()) as { id?: string };
     if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
     const admin = createAdminClient();

@@ -9,7 +9,13 @@
 //  · media src = card.file directly (absolute R2 URL, was "/media/…")
 //  · pointer coords are ROOT-local — the board lives in a grid cell, not at
 //    the window origin (local() / vw() / vh() replace client coords)
-//  · bridges to Bulk: selbar send-videos/-images, bundle → Videos pairs
+//  · bridges to Bulk: selbar send-videos/-images, bundle → Videos pairs;
+//    Wan clips (docs/CHARACTERS_BULK_WAN.md §8.5): "Send to Bulk · Wan clips"
+//    for an all-video selection and "Send B# clips → Bulk · Wan" in a bundle's
+//    popover — more than MAX_WAN_CLIPS is refused, never truncated; clips over
+//    15 s are sent with a warning (Bulk refuses them until trimmed). A video
+//    card remembers its length (card.seconds) from the trim route and from any
+//    player that loads its metadata.
 //  · exports are client-side zips via deps.zipFiles (no python file-copy)
 //  · theme button dropped (the app shell's <html data-theme> drives the CSS)
 //  · localStorage keys renamed rs.mb.* (never collide with the local tool)
@@ -17,6 +23,8 @@
 
 import { thumbUrl } from "@/lib/thumb";
 import { parallel } from "@/lib/parallel";
+import { MAX_WAN_CLIPS } from "@/lib/bulk-handoff";
+import { CLIP_MAX_SECONDS } from "@/lib/wan/compose";
 
 /** Thrown by deps.saveBoard when another writer (batch import, second tab)
  *  bumped the board's rev — the module reloads instead of clobbering. */
@@ -43,6 +51,9 @@ export type BoardCard = {
   /** perf (LightBoard adaptation): video cards render this captured frame at
    *  rest — no <video> element/decoder exists until the user presses play */
   poster?: string;
+  /** video cards: the clip's length in seconds — from the trim route, or from
+   *  a player / the poster capture once its metadata loads (absent = unknown) */
+  seconds?: number;
 };
 export type BoardBundle = {
   id: string;
@@ -74,9 +85,14 @@ export type BoardDeps = {
   createBoard(name: string): Promise<string>;
   deleteBoard(id: string): Promise<void>;
   upload(file: File): Promise<{ url: string; kind: "video" | "image"; name: string }>;
-  trim(card: BoardCard, start: number, end: number): Promise<{ url: string }>;
-  sendVideosToBulk(v: { url: string; name: string }[]): void;
-  sendImagesToBulk(s: { url: string; width?: number; height?: number }[]): void;
+  /** `seconds` = the trimmed clip's length (the trim route answers it) */
+  trim(card: BoardCard, start: number, end: number): Promise<{ url: string; seconds?: number }>;
+  /** Bulk's video-frames / images modes — image features, passed only with dev mode on
+   *  (2026-09-25c); without them the "Send N to Bulk ▸ frames/images" button isn't built */
+  sendVideosToBulk?(v: { url: string; name: string }[]): void;
+  sendImagesToBulk?(s: { url: string; width?: number; height?: number }[]): void;
+  /** Bulk's clips mode (Wan 3.0): one Wan video per clip — at most MAX_WAN_CLIPS */
+  sendClipsToBulk(clips: { url: string; name: string; seconds?: number }[]): void;
   /** client zip: fetch each url (cors-busted), pack, trigger download;
    *  unfetchable files are skipped and counted, never abort the export */
   zipFiles(
@@ -737,6 +753,11 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     v.volume = videoVolume;
     v.preload = "auto";
     const badge = el.querySelector(".vb") as HTMLElement | null;
+    // the clip's length rides the card (Bulk · Wan clips warns about > 15 s before sending)
+    v.addEventListener("loadedmetadata", () => {
+      const cur = cardById(c.id);
+      if (cur && cur.file === c.file) noteSeconds(cur, v!.duration);
+    });
     v.addEventListener("loadeddata", () => {
       el.classList.add("live"); // hides the poster — no black flash
       el.classList.remove("ld", "missing");
@@ -754,6 +775,16 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     livePool.push(c.id);
     evictIfNeeded();
     return v;
+  }
+
+  /** Store a video card's length (a player's or the poster capture's metadata) — only a real,
+   *  changed value, so a replayed card doesn't re-save the board. */
+  function noteSeconds(cur: BoardCard, dur: number) {
+    if (cur.kind !== "video" || !Number.isFinite(dur) || dur <= 0) return;
+    const s = Math.round(dur * 1000) / 1000;
+    if (cur.seconds !== undefined && Math.abs(cur.seconds - s) < 0.01) return;
+    cur.seconds = s;
+    scheduleSave();
   }
 
   // ── poster pump (perf: video cards are jpegs at rest) ────────────────────
@@ -819,6 +850,8 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       });
       if (!alive) return; // board switches don't abort — posters are per-FILE truth
       const vw = v.videoWidth, vh = v.videoHeight;
+      // the length is per-FILE truth too: every card of this board sharing the file learns it
+      for (const cur of state.cards) if (cur.kind === "video" && cur.file === c.file) noteSeconds(cur, v.duration);
       if (!vw || !vh) throw new Error("no frame");
       const k = Math.min(1, 640 / Math.max(vw, vh));
       const cnv = document.createElement("canvas");
@@ -1161,17 +1194,55 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     const videos = ok.filter((c) => c.kind === "video");
     const images = ok.filter((c) => c.kind === "image");
     if (videos.length && images.length) return; // mixed — button never shows
+    const sendVideos = deps.sendVideosToBulk;
+    const sendImages = deps.sendImagesToBulk;
+    if (!sendVideos || !sendImages) return; // dev mode off — button never shows
     await flushSave();
     if (missing) toast(`${missing} missing file${missing === 1 ? "" : "s"} skipped`);
-    if (videos.length) deps.sendVideosToBulk(videos.map((c) => ({ url: c.file, name: c.name })));
+    if (videos.length) sendVideos(videos.map((c) => ({ url: c.file, name: c.name })));
     else
-      deps.sendImagesToBulk(
+      sendImages(
         images.map((c) => ({
           url: c.file,
           width: c.naturalW || undefined,
           height: c.naturalH || undefined,
         })),
       );
+  }
+  /** a video card's known length (seconds), else undefined */
+  const clipSeconds = (c: BoardCard) =>
+    typeof c.seconds === "number" && Number.isFinite(c.seconds) && c.seconds > 0 ? c.seconds : undefined;
+  /** Wan clips → Bulk's clips mode (§8.5). More than MAX_WAN_CLIPS is refused, never
+   *  truncated; clips over 15 s still go (with a warning) — Bulk shows them and refuses to
+   *  queue until they are trimmed. .missing cards are skipped, as everywhere. */
+  async function sendClipsToBulk(cards: BoardCard[], what: string) {
+    const { ok, missing } = splitMissing(cards.filter((c) => c.kind === "video"));
+    if (!ok.length) {
+      toast(missing ? "all the clips are missing — nothing to send" : "no clips to send");
+      return;
+    }
+    if (ok.length > MAX_WAN_CLIPS) {
+      toast(
+        `${what} has ${ok.length} clips — Wan batches take at most ${MAX_WAN_CLIPS}`,
+        "nothing was sent · select fewer and send again",
+      );
+      return;
+    }
+    await flushSave();
+    const long = ok.filter((c) => (clipSeconds(c) ?? 0) > CLIP_MAX_SECONDS + 0.05).length;
+    const notes = [
+      long
+        ? `${long} clip${long === 1 ? " is" : "s are"} over ${CLIP_MAX_SECONDS} s — Bulk will refuse ${long === 1 ? "it" : "them"}`
+        : "",
+      missing ? `${missing} missing file${missing === 1 ? "" : "s"} skipped` : "",
+    ].filter(Boolean);
+    if (notes.length) toast(notes.join(" · "));
+    deps.sendClipsToBulk(
+      ok.map((c) => {
+        const s = clipSeconds(c);
+        return s ? { url: c.file, name: c.name, seconds: s } : { url: c.file, name: c.name };
+      }),
+    );
   }
   let selbarKey = ""; // rebuilt only when the bar's CONTENT would change
   function refreshSelbar() {
@@ -1200,11 +1271,12 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       span.textContent = `${selection.size} selected — ${a.reason}`;
       selbar.appendChild(span);
     }
-    // bridge: homogeneous selections travel to Bulk
+    // bridge: homogeneous selections travel to Bulk (frames / images: only
+    // when the image deps were passed — dev mode on)
     const cards = selectedCards();
     const vids = cards.filter((c) => c.kind === "video").length;
     const imgs = cards.length - vids;
-    if (cards.length && (vids === 0 || imgs === 0)) {
+    if (cards.length && (vids === 0 || imgs === 0) && deps.sendVideosToBulk && deps.sendImagesToBulk) {
       const send = document.createElement("button");
       send.type = "button";
       send.className = "sec";
@@ -1213,6 +1285,16 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
         : `Send ${imgs} to Bulk ▸ images`;
       send.addEventListener("click", sendSelectionToBulk);
       selbar.appendChild(send);
+    }
+    // an all-video selection can also go as Wan 3.0 clips (one video each)
+    if (vids > 0 && imgs === 0) {
+      const wan = document.createElement("button");
+      wan.type = "button";
+      wan.className = "sec";
+      wan.textContent = "Send to Bulk · Wan clips";
+      wan.title = `each clip becomes a Wan 3.0 video of one character · at most ${MAX_WAN_CLIPS} clips, ${CLIP_MAX_SECONDS} s each`;
+      wan.addEventListener("click", () => void sendClipsToBulk(selectedCards(), "the selection"));
+      selbar.appendChild(wan);
     }
     const ex = document.createElement("button");
     ex.type = "button";
@@ -1436,6 +1518,20 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       });
       row.append(nm, x);
       popover.appendChild(row);
+    }
+    // its videos (only) → Bulk · Wan 3.0 clips
+    const clips = b.videoIds.map(cardById).filter(Boolean) as BoardCard[];
+    if (clips.length) {
+      const send = document.createElement("button");
+      send.className = "tobulk";
+      send.type = "button";
+      send.textContent = `Send B${b.num} clips → Bulk · Wan`;
+      send.title = `${clips.length} clip${clips.length === 1 ? "" : "s"} → one Wan 3.0 video each (the bundle's images stay)`;
+      send.addEventListener("click", () => {
+        hidePopover();
+        void sendClipsToBulk(clips, `B${b.num}`);
+      });
+      popover.appendChild(send);
     }
     const un = document.createElement("button");
     un.className = "unbundle";
@@ -2005,9 +2101,15 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
       if (!alive) return;
       pushUndo();
       const c = t.card;
+      // the cut's length, as the trim route measured it (its range) — else the range asked for
+      const cutSeconds =
+        typeof data.seconds === "number" && Number.isFinite(data.seconds) && data.seconds > 0
+          ? Math.round(data.seconds * 1000) / 1000
+          : Math.round((t.tout - t.tin) * 1000) / 1000;
       if (mode === "replace") {
         c.file = data.url; // old file stays on R2 so ⌘Z still shows it
         c.poster = undefined; // the old frame belongs to the old cut
+        c.seconds = cutSeconds;
         cardEls.get(c.id)?.remove();
         cardEls.delete(c.id);
         selRendered.delete(c.id);
@@ -2027,6 +2129,7 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
           h: c.h,
           naturalW: c.naturalW,
           naturalH: c.naturalH,
+          seconds: cutSeconds,
         };
         state.cards.push(nc);
         cardIndex.set(nc.id, nc);

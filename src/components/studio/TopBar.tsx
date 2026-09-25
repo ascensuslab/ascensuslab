@@ -11,17 +11,21 @@ import SpendChip from "@/components/costs/SpendChip";
 import { Popover, PopoverFooter, PopoverHeader, PopoverItem } from "@/components/ui/Popover";
 import Button from "@/components/ui/Button";
 import { Banner } from "@/components/ui/feedback";
+import { useDevMode } from "@/lib/useDevMode";
 
 export default function TopBar() {
   const s = useStudio();
   const [open, setOpen] = useState(false);
-  const active = s.activeTemplate;
+  // Templates are an image feature — no chip (and no crumb) without dev mode.
+  const { images } = useDevMode();
+  const active = images ? s.activeTemplate : null;
 
   return (
     <div className="rs-topbar">
       <span className="rs-crumb">
         Studio {active && <b>/ {active.trigger || active.name}</b>}
       </span>
+      {images && (
       <span style={{ position: "relative" }}>
         <button type="button" className="rs-chip-template" onClick={() => setOpen((o) => !o)}>
           {active ? `Template · ${active.name}` : "Template · none"}
@@ -77,6 +81,7 @@ export default function TopBar() {
           </PopoverFooter>
         </Popover>
       </span>
+      )}
       <span className="rs-spacer" />
       <SpendChip />
     </div>

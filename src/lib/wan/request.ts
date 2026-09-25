@@ -6,10 +6,10 @@
 // messages here only cover what they cannot see (a file that is not ours, a malformed field).
 
 import { isOwnStorageUrl } from "@/lib/media";
-import { CLIP_MAX_SECONDS, MAX_PEOPLE, pyRepr } from "./compose";
+import { CLIP_MAX_SECONDS, MAX_PEOPLE, MAX_PROPS, PROP_LABEL_ERROR, propLabelOk, pyRepr } from "./compose";
 import {
   WAN_SCALES,
-  type WanAnalysis, type WanAssignment, type WanCharacter, type WanFigure, type WanJob, type WanPerson,
+  type WanAnalysis, type WanAssignment, type WanCharacter, type WanFigure, type WanJob, type WanPerson, type WanProp,
 } from "./types";
 
 export const MAX_PEOPLE_ERROR = `Wan replaces at most ${MAX_PEOPLE} people per video.`;
@@ -88,6 +88,33 @@ function readCharacter(v: unknown, i: number): WanCharacter {
   return c;
 }
 
+/** The labelled references (props): at most MAX_PROPS, each one of OUR files with a label of
+ *  1–120 characters on one line and no @ (stored trimmed); the file's display name ≤ 200. */
+function readProps(v: unknown): WanProp[] | undefined {
+  if (v === undefined || v === null) return undefined;
+  if (!Array.isArray(v)) throw new Bad("The references must be a list of pictures.");
+  if (v.length > MAX_PROPS) throw new Bad(`A job takes at most ${MAX_PROPS} references.`);
+  return v.map((p, i): WanProp => {
+    const what = `Reference ${i + 1}`;
+    if (!isObj(p)) throw new Bad(`${what} must be an uploaded file.`);
+    const file = readFile(p, what);
+    if (!file) throw new Bad(`${what} has no picture.`);
+    if (!propLabelOk(p.label)) throw new Bad(PROP_LABEL_ERROR);
+    return { ...file, label: p.label.trim() };
+  });
+}
+
+/** `props` of a request body (Bulk's batch-wan) → the references, or the 400 message — the same
+ *  rules as readWanJob's `job.props`. Absent / null → none. */
+export function readWanProps(raw: unknown): { ok: true; props: WanProp[] } | { ok: false; error: string } {
+  try {
+    return { ok: true, props: readProps(raw) ?? [] };
+  } catch (e) {
+    if (e instanceof Bad) return { ok: false, error: e.message };
+    throw e;
+  }
+}
+
 /** The request's `job` → a clean WanJob, or the 400 message. More than MAX_PEOPLE people is the
  *  first refusal; every file must be ours. Does not require a clip or faces (the routes do). */
 export function readWanJob(raw: unknown): ReadJob {
@@ -100,6 +127,8 @@ export function readWanJob(raw: unknown): ReadJob {
     if (clip) job.clip = clip;
     const background = readFile(raw.background, "The background picture");
     if (background) job.background = background;
+    const props = readProps(raw.props);
+    if (props?.length) job.props = props;
     const goal = readText(raw.goal, "The notes for Gemini", MAX_TEXT);
     if (goal !== undefined) job.goal = goal;
     const user = readText(raw.user, "The extra instruction", MAX_TEXT);

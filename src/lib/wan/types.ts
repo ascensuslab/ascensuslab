@@ -26,12 +26,20 @@ export type WanCharacter = {
   figure?: WanFigure;            // Gemini's body sizes — only women with a body picture
 };
 
-/** The whole job = exactly the shape fill.compose() takes in Python (golden/cases.json). */
+/** An extra reference picture ("prop", 2026-09-25d): any picture Wan should keep exactly as
+ *  pictured — a car, a handbag, a place — with the user's short label ("the red Porsche"). It
+ *  becomes `@ImageN — <label>: …` in the prompt, after the background; Gemini sees it with its
+ *  label and token and may cite that token in its notes and changes. */
+export type WanProp = { url: string; name?: string; label: string };
+
+/** The whole job = the shape fill.compose() took in Python (golden/cases.json), plus `props`
+ *  (2026-09-25d: the repo's own addition — the Python never had it). */
 export type WanJob = {
   clip?: WanPic;                 // @Video1 (a URL in the app; absent in golden cases)
   characters: WanCharacter[];    // 1..3
   background?: WanPic;
-  goal?: string;                 // the user's "Notes for Gemini" (only the analysis reads it)
+  props?: WanProp[];             // 0..MAX_PROPS labelled references, uploaded after the background
+  goal?: string;                // the user's "Notes for Gemini" (only the analysis reads it)
   user?: string;                 // the extra instruction — normalizeUser() applied at compose
   keep?: string[];               // Gemini: who stays
   notes?: string[];              // Gemini: clip facts (max 6 reach the prompt)
@@ -40,7 +48,16 @@ export type WanJob = {
   describe?: boolean;
 };
 
-export type WanUpload = { token: string; role: "video" | WanPictureRole | "background"; char: number | null; url: string };
+/** One upload in @ order. A prop (role "prop", char null) also carries its `label` and its
+ *  `index` in job.props; no other role has either. */
+export type WanUpload = {
+  token: string;
+  role: "video" | WanPictureRole | "background" | "prop";
+  char: number | null;
+  url: string;
+  label?: string;
+  index?: number;
+};
 export type ComposeResult = { uploads: WanUpload[]; prompt: string };   // prompt ends with "\n"
 
 export type WanResolution = "480p" | "720p" | "1080p";

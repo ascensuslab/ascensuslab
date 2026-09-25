@@ -3,34 +3,79 @@
 // The batch's own summary rail: state count cards, timing with ETA, cost with
 // refunds netted out, and the frozen input snapshot — stated in the UI because
 // "will editing the template change this batch?" is a real user question. No.
+// Wan 3.0 clips batches: the cost is Atlas's estimate on the user's own key +
+// Gemini's analysis (app spend); the snapshot is the character, outfit, notes,
+// settings and analysis on/off; reuse re-stages the clips in clips mode.
 
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import { Group } from "@/components/studio/Inspector";
 import { sendBulkSeed } from "@/lib/bulk-handoff";
 import { toast } from "@/components/ui/feedback";
-import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd } from "@/lib/pricing";
+import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd, fmtUsdFlat } from "@/lib/pricing";
+import { isVideoBatch } from "@/lib/bulkKind";
 import { cancelledBreakdown, fmtClock, fmtDur, fmtEta } from "@/components/bulk/bulkDerive";
+import { wanBatchView, wanSeedOf } from "@/components/bulk/BatchDrawer";
+import { IMAGES_OFF, wanBulkSeed } from "@/components/bulk/useBulkStaging";
+import { useDevMode } from "@/lib/useDevMode";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
+
+const posNum = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+const short = (s: string, n = 80) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** A wan batch's two costs: the engine's (Slice I's costInfo.atlasUsd / analysisUsd) when it
+ *  has them, else summed here from the batch's generations (failed videos are never billed). */
+function wanCosts(e: BatchEngine): { atlasUsd: number; analysisUsd: number } {
+  const ci = e.costInfo as BatchEngine["costInfo"] & { atlasUsd?: number; analysisUsd?: number };
+  if (typeof ci.atlasUsd === "number" && typeof ci.analysisUsd === "number") {
+    return { atlasUsd: ci.atlasUsd, analysisUsd: ci.analysisUsd };
+  }
+  let atlasUsd = 0;
+  let analysisUsd = 0;
+  for (const g of Object.values(e.gens)) {
+    const gp = g.params as { atlasUsd?: unknown; analysisUsd?: unknown } | null;
+    if (g.status !== "failed") atlasUsd += posNum(gp?.atlasUsd);
+    analysisUsd += posNum(gp?.analysisUsd);
+  }
+  return { atlasUsd, analysisUsd };
+}
 
 export default function MonitorRail({ e }: { e: BatchEngine }) {
   const router = useRouter();
+  const { images } = useDevMode();
   const { batch, counts, timing, costInfo } = e;
   const p = batch?.params ?? {};
-  const isVideo = p.kind === "video";
+  const isVideo = isVideoBatch(p);
+  const wan = wanBatchView(p);
   const unitUsd = isVideo ? estVideoUsd() : estImageUsd();
   const cancelled = batch?.status === "cancelled";
   const cb = cancelled ? cancelledBreakdown(e.items, e.gens) : null;
   const submitted = Object.keys(e.gens).length;
+  const wc = wan ? wanCosts(e) : null;
 
   function reuseInBulk() {
+    // A Wan batch: its clips + frozen inputs → Bulk's clips mode.
+    if (wan) {
+      sendBulkSeed(wanBulkSeed(wanSeedOf(wan, e.items)));
+      router.push("/bulk");
+      return;
+    }
     // Old SKY video batches can't be re-staged — their generator is gone
     // (2026-09-24); the rows stay viewable here.
-    if (isVideo) {
+    if (p.kind === "video") {
       toast({
         title: "SKY was removed",
         detail: "video pairs can't be re-staged — SKY was removed; videos now run on Wan 3.0 in the Studio Video tab",
       });
+      return;
+    }
+    // Image batches re-stage into Bulk's images mode — dev mode only (the
+    // batch itself stays viewable here, read-only).
+    if (!images) {
+      toast({ title: IMAGES_OFF });
       return;
     }
     const seen = new Set<string>();
@@ -110,7 +155,32 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
           </table>
         </Group>
         <Group title="Cost">
-          {BILLING_MODE === "usd" ? (
+          {wan && wc ? (
+            // BYOK: the videos are billed by Atlas to the user's own key; the app's
+            // spend is only Gemini's analysis — never credits
+            <table className="rs-kv rs-bwcost">
+              <tbody>
+                <tr>
+                  <td>videos · {counts.done} done</td>
+                  <td>≈ {fmtUsdFlat(wc.atlasUsd)} on your Atlas key</td>
+                </tr>
+                <tr>
+                  <td>Gemini analysis</td>
+                  <td>{fmtUsdFlat(wc.analysisUsd)} Gemini (app)</td>
+                </tr>
+                <tr>
+                  <td>failed · {counts.failed}</td>
+                  <td>$0</td>
+                </tr>
+                {cb && (
+                  <tr>
+                    <td>never submitted · {cb.neverSubmitted}</td>
+                    <td>$0</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          ) : BILLING_MODE === "usd" ? (
             // $-transparency mode: real GPU list price, estimated per image
             <table className="rs-kv">
               <tbody>
@@ -186,7 +256,9 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
             </table>
           )}
           <p className="rs-hint">
-            {BILLING_MODE === "usd"
+            {wan
+              ? "Atlas bills each video sent (at its resolution and length) to your own key; the app adds nothing on top. Only Gemini's analysis of the clips is app spend."
+              : BILLING_MODE === "usd"
               ? "RunPod list price for generation time only — failed and never-submitted images cost nothing."
               : cb
                 ? "Never-submitted images were never charged; failed ones refunded automatically."
@@ -194,7 +266,50 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
           </p>
         </Group>
         <Group title="Inputs" tag="snapshot">
-          {isVideo ? (
+          {wan ? (
+            <table className="rs-kv">
+              <tbody>
+                <tr>
+                  <td>character</td>
+                  <td title={wan.characterName}>{wan.characterName || "—"}</td>
+                </tr>
+                <tr>
+                  <td>outfit</td>
+                  <td title={wan.outfitName ?? undefined}>{wan.outfitName ?? "none · the clip's clothes"}</td>
+                </tr>
+                <tr>
+                  <td>background</td>
+                  <td title={wan.backgroundName ?? undefined}>{wan.backgroundName ?? "the clip's"}</td>
+                </tr>
+                <tr>
+                  <td>notes</td>
+                  <td title={wan.notes || undefined}>{wan.notes ? short(wan.notes, 40) : "—"}</td>
+                </tr>
+                <tr>
+                  <td>extra</td>
+                  <td title={wan.extra || undefined}>{wan.extra ? short(wan.extra, 40) : "—"}</td>
+                </tr>
+                <tr>
+                  <td>settings</td>
+                  <td>
+                    {wan.resolution} · {wan.duration === "auto" ? "auto" : `${wan.duration} s`} · {wan.ratio}
+                  </td>
+                </tr>
+                <tr>
+                  <td>analysis</td>
+                  <td>{wan.analyze ? "on · Gemini" : "off"}</td>
+                </tr>
+                <tr>
+                  <td>describe</td>
+                  <td>{wan.describe ? "on" : "off"}</td>
+                </tr>
+                <tr>
+                  <td>clips</td>
+                  <td>{counts.total}</td>
+                </tr>
+              </tbody>
+            </table>
+          ) : isVideo ? (
             <table className="rs-kv">
               <tbody>
                 <tr>
@@ -255,7 +370,11 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
             </tbody>
           </table>
           )}
-          <p className="rs-hint">Frozen at submit — editing the template later won&apos;t change this batch.</p>
+          <p className="rs-hint">
+            {wan
+              ? "Frozen at submit — editing the character later won't change this batch."
+              : "Frozen at submit — editing the template later won't change this batch."}
+          </p>
         </Group>
       </div>
       <div className="rs-foot">

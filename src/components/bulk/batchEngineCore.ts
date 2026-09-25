@@ -12,10 +12,18 @@
 // ALL sibling rows so repeats can never split-brain), then submit every
 // captioned item (4 in flight). Phase results flow through values returned by
 // each call, never re-read from UI state mid-run.
+// Wan 3.0 clips batches (kind "wan", docs/CHARACTERS_BULK_WAN.md §8.4) run
+// their own two phases in runWan: Gemini's analysis per clip (3 in flight,
+// only when the batch asked for it), then one Wan submit per clip (2 in
+// flight) on the user's own Atlas key.
 
 import { createClient } from "@/lib/supabase/client";
 import { parallel } from "@/lib/parallel";
+import { isWanBatch } from "@/lib/bulkKind";
+import type { WanBatchParams, WanItemParams } from "@/lib/bulkWan";
 import { itemState, isSettled } from "@/components/bulk/bulkDerive";
+
+export type { WanBatchParams, WanItemParams };
 
 export type BatchParams = {
   templateId?: string;
@@ -47,7 +55,7 @@ export type BatchParams = {
   // from (remote/board-sent videos only). Cosmetic provenance — lets
   // Send-to-Board show the video as the row's input instead of the frame.
   frameOrigins?: Record<string, string>;
-};
+} & Partial<Omit<WanBatchParams, "kind" | "costPerItem">>; // Wan clips batches (kind "wan")
 
 export type BatchRow = {
   id: string;
@@ -72,6 +80,9 @@ export type ItemRow = {
   pair_url: string | null; // the character reference image
   fps: number | null;
   max_seconds: number | null;
+  // Bulk Wan (phase-ac) — a clip's own data; read for Wan batches only
+  // (WAN_ITEM_COLS), absent on every other batch
+  params?: WanItemParams | null;
 };
 
 export type GenRow = {
@@ -90,9 +101,18 @@ export const GEN_COLS =
   "id, batch_id, status, prompt, image_urls, error, created_at, completed_at, params";
 export const ITEM_COLS =
   "id, idx, source_url, width, height, prompt, status, error, generation_id, pair_url, fps, max_seconds";
+/** a Wan batch's items also carry bulk_items.params (phase-ac — a Wan batch cannot exist
+ *  without that column, so image batches keep reading ITEM_COLS on any database) */
+export const WAN_ITEM_COLS = `${ITEM_COLS}, params`;
 export const FALLBACK_MS = 6000;
 const CAPTION_PARALLEL = 6; // spec: 4–8 in flight
 const SUBMIT_PARALLEL = 4;
+export const WAN_ANALYZE_PARALLEL = 3; // Gemini calls in flight (each ≈ 10–20 s, app spend)
+export const WAN_SUBMIT_PARALLEL = 2; // Wan submits in flight (each downloads the clip and uploads to Atlas)
+export const WAN_NO_KEY_NOTICE = "Save your Atlas key first — Studio › Video";
+/** Image batches since 2026-09-25c: /api/bulk/caption and /api/bulk/generate answer 403 unless
+ *  the account has dev mode on — the loop stops (like a 409) and says so. */
+export const DEV_MODE_OFF_NOTICE = "Images are switched off — dev mode only.";
 
 const GEN_RANK: Record<string, number> = { pending: 0, processing: 1, completed: 2, failed: 2 };
 
@@ -181,12 +201,19 @@ export class EngineCore {
   // Authoritative refetch — also what the run loop uses between phases.
   fetchAll = async (): Promise<{ items: ItemRow[]; gens: Record<string, GenRow> }> => {
     const supabase = createClient();
+    const itemsQuery = (cols: string) =>
+      supabase.from("bulk_items").select(cols).eq("batch_id", this.batchId).order("idx");
+    const wanCols = isWanBatch(this.snap.batch?.params); // known after hydrate
     const [{ data: b }, { data: its }, { data: gs }] = await Promise.all([
       supabase.from("bulk_batches").select("*").eq("id", this.batchId).maybeSingle(),
-      supabase.from("bulk_items").select(ITEM_COLS).eq("batch_id", this.batchId).order("idx"),
+      itemsQuery(wanCols ? WAN_ITEM_COLS : ITEM_COLS),
       supabase.from("generations").select(GEN_COLS).eq("batch_id", this.batchId),
     ]);
-    const itemList = (its ?? []) as ItemRow[];
+    let itemList = (its ?? []) as unknown as ItemRow[];
+    // a Wan batch seen for the first time by this read: its items again, with their params
+    if (!wanCols && b && isWanBatch(b.params)) {
+      itemList = ((await itemsQuery(WAN_ITEM_COLS)).data ?? []) as unknown as ItemRow[];
+    }
     const genMap: Record<string, GenRow> = {};
     for (const g of (gs ?? []) as GenRow[]) genMap[g.id] = g;
     const merged = { ...this.snap.gens };
@@ -224,7 +251,10 @@ export class EngineCore {
     await this.fetchAll();
   };
 
-  runLoop = async () => {
+  /** Plain (auto-resume, Resume): runs whatever is missing. `retry` (the user's "Retry n failed"):
+   *  also re-sends the Wan clips whose latest generation failed — each one a new paid prediction on
+   *  the user's Atlas key, so a plain run never does. (Image batches: the same either way.) */
+  runLoop = async (opts?: { retry?: boolean }) => {
     if (this.snap.running) return;
     this.cancelFlag = false;
     this.patch({ running: true, notice: null });
@@ -237,6 +267,11 @@ export class EngineCore {
       const isVideo = this.snap.batch?.params?.kind === "video";
       if (isVideo) {
         this.patch({ notice: "This SKY video batch can't be resumed — the generator was removed." });
+        return;
+      }
+      // Wan 3.0 clips batches have phases of their own
+      if (isWanBatch(this.snap.batch?.params)) {
+        await this.runWan(fresh, gens0, opts?.retry === true);
         return;
       }
       const toCaption = isVideo ? [] : fresh.filter((it) => !it.prompt?.trim());
@@ -276,8 +311,11 @@ export class EngineCore {
         if (g) g.push(it);
         else bySource.set(it.source_url, [it]);
       }
+      // A 403 = images are switched off for this account (dev mode, 2026-09-25c):
+      // stop like a 409, mark nothing, and say why.
+      let devOff = false;
       const captionSource = async (group: ItemRow[]) => {
-        if (this.cancelFlag) return;
+        if (this.cancelFlag || devOff) return;
         for (const it of group) this.markTransient(it.id, "captioning");
         try {
           const res = await fetch("/api/bulk/caption", {
@@ -288,6 +326,10 @@ export class EngineCore {
           const data = await res.json();
           if (res.status === 409) {
             this.cancelFlag = true;
+            return;
+          }
+          if (res.status === 403) {
+            devOff = true;
             return;
           }
           if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
@@ -304,6 +346,10 @@ export class EngineCore {
       };
       await parallel([...bySource.values()], CAPTION_PARALLEL, captionSource);
       if (this.cancelFlag) return;
+      if (devOff) {
+        this.patch({ notice: DEV_MODE_OFF_NOTICE });
+        return;
+      }
 
       // ── phase 2: all captions settled — submit every runnable item ──
       const { items: fresh2, gens: freshGens } = await this.fetchAll();
@@ -312,7 +358,7 @@ export class EngineCore {
         const gen = it.generation_id ? freshGens[it.generation_id] : undefined;
         return !gen || gen.status === "failed";
       });
-      let stop: false | "credits" | "pool" = false;
+      let stop: false | "credits" | "pool" | "dev" = false;
       await parallel(toSubmit, SUBMIT_PARALLEL, async (it) => {
         if (this.cancelFlag || stop) return;
         this.markTransient(it.id, "submitting");
@@ -326,6 +372,11 @@ export class EngineCore {
           if (res.status === 409) {
             // batch cancelled from another tab — stop, don't stamp errors
             this.cancelFlag = true;
+            return;
+          }
+          if (res.status === 403) {
+            // images switched off (dev mode) — stop, don't stamp errors
+            stop = "dev";
             return;
           }
           if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
@@ -360,14 +411,132 @@ export class EngineCore {
       if (stop) {
         this.patch({
           notice:
-            stop === "pool"
-              ? "This account's compute pool isn't configured — remaining items were not submitted."
-              : "Ran out of credits — remaining items were not submitted.",
+            stop === "dev"
+              ? DEV_MODE_OFF_NOTICE
+              : stop === "pool"
+                ? "This account's compute pool isn't configured — remaining items were not submitted."
+                : "Ran out of credits — remaining items were not submitted.",
         });
       }
     } finally {
       this.patch({ running: false });
     }
+  };
+
+  /** A Wan 3.0 clips batch (§8.4), inside runLoop (which owns `running`):
+   *  phase 1 — only when the batch asked for Gemini: every clip without an analysis — never
+   *    analyzed, or its analysis failed ("analysis: …": re-run by any run, app spend of ≈ $0.01)
+   *    → /api/bulk/analyze-wan, WAN_ANALYZE_PARALLEL at a time, shown as "analyzing";
+   *  phase 2 — refetch; every clip that is ready (analyzed when the batch asked for it) and has no
+   *    generation yet → /api/bulk/generate-wan, WAN_SUBMIT_PARALLEL at a time. A clip whose latest
+   *    generation failed is sent again only by a `retry` run (the user's "Retry n failed"): every
+   *    resend is a new paid prediction on the user's Atlas key, so auto-resume, Resume and the poll
+   *    never make one (the clip shows failed, with the Retry chip). Image batches keep "or a failed
+   *    one" on any run.
+   *  A 409 (cancelled elsewhere) stops quietly; a 428 (no Atlas key) stops with a notice and blames
+   *  no clip. Nothing here moves credits: Wan is BYOK. */
+  private runWan = async (fresh: ItemRow[], gens0: Record<string, GenRow>, retry: boolean) => {
+    const analyze = this.snap.batch?.params?.analyze === true;
+    const analysisDue = (it: ItemRow) =>
+      analyze && !it.params?.analysis && (it.status !== "failed" || (it.error ?? "").startsWith("analysis:"));
+    // DB truth: a clip whose analysis failed (status failed) or never landed is never sent
+    const submitDue = (it: ItemRow, gens: Record<string, GenRow>) => {
+      if (it.status === "failed" || (analyze && !it.params?.analysis)) return false;
+      if (!it.generation_id) return true; // never produced a generation row
+      if (!retry) return false; // a resend = a new paid prediction: the user's Retry only
+      const gen = gens[it.generation_id];
+      return !gen || gen.status === "failed"; // generate-wan itself skips a live one
+    };
+
+    // Retry-after-settle, as the image loop does: a done batch with real work is running again
+    if (this.snap.batch?.status === "done" && fresh.some((it) => analysisDue(it) || submitDue(it, gens0))) {
+      this.doneMarked = false;
+      await fetch("/api/bulk/batch", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ batchId: this.batchId, status: "running" }),
+      }).catch(() => {});
+      if (this.snap.batch) this.patch({ batch: { ...this.snap.batch, status: "running" } });
+    }
+
+    // ── phase 1: Gemini's analysis, one call per clip ──
+    await parallel(fresh.filter(analysisDue), WAN_ANALYZE_PARALLEL, async (it) => {
+      if (this.cancelFlag) return;
+      this.markTransient(it.id, "analyzing");
+      try {
+        const res = await fetch("/api/bulk/analyze-wan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ itemId: it.id }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 409) {
+          this.cancelFlag = true;
+          return;
+        }
+        if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+        this.setItemPatch(it.id, {
+          status: "captioned",
+          error: null,
+          prompt: typeof data.prompt === "string" ? data.prompt : it.prompt,
+          params: { ...it.params, analysis: data.analysis, analysisUsd: data.usd },
+        });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        this.setItemPatch(it.id, { status: "failed", error: msg.startsWith("analysis:") ? msg : `analysis: ${msg}` });
+      } finally {
+        this.markTransient(it.id, null);
+      }
+    });
+    if (this.cancelFlag) return;
+
+    // ── phase 2: every analysis settled — submit each ready clip ──
+    const { items: fresh2, gens: freshGens } = await this.fetchAll();
+    let noKey = false;
+    await parallel(fresh2.filter((it) => submitDue(it, freshGens)), WAN_SUBMIT_PARALLEL, async (it) => {
+      if (this.cancelFlag || noKey) return;
+      this.markTransient(it.id, "submitting");
+      try {
+        const res = await fetch("/api/bulk/generate-wan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ itemId: it.id }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 409) {
+          // batch cancelled from another tab — stop, don't stamp errors
+          this.cancelFlag = true;
+          return;
+        }
+        if (res.status === 428 || data.error === "no_atlas_key") {
+          // every further submit would fail the same way: stop, blame no clip
+          noKey = true;
+          return;
+        }
+        if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+        this.setItemPatch(it.id, { generation_id: data.generationId, error: null });
+        if (!data.skipped) {
+          this.mergeGen({
+            id: data.generationId,
+            batch_id: this.batchId,
+            status: "pending",
+            prompt: null,
+            image_urls: null,
+            error: null,
+            created_at: new Date().toISOString(),
+            completed_at: null,
+            // the Atlas estimate rides along until the real row lands (the cost card reads it)
+            params: typeof data.usd === "number" ? { wan: true, atlasUsd: data.usd } : null,
+          });
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        this.setItemPatch(it.id, { error: msg.startsWith("submit:") ? msg : `submit: ${msg}` });
+      } finally {
+        this.markTransient(it.id, null);
+      }
+    });
+    if (noKey) this.patch({ notice: WAN_NO_KEY_NOTICE });
   };
 
   cancel = async () => {

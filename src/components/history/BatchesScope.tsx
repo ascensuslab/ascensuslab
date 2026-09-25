@@ -3,11 +3,24 @@
 // History · Batches: the drawer's BatchRow, unbounded and day-grouped (one
 // row component, two mounts — Addendum 06/07). Open → monitor; reuse → seeds
 // Bulk staging via the localStorage hand-off (we're not on the bulk page).
+// Wan 3.0 clips batches: the row's cost is Atlas's (the user's own key); reuse
+// re-stages the clips in Bulk's clips mode (docs/CHARACTERS_BULK_WAN.md §8.5).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { BatchRow, type BatchAgg } from "@/components/bulk/BatchDrawer";
+import {
+  AGG_GEN_COLS,
+  BatchRow,
+  aggregateGens,
+  fetchWanItems,
+  wanBatchView,
+  wanSeedOf,
+  type AggGen,
+  type BatchAgg,
+} from "@/components/bulk/BatchDrawer";
+import { IMAGES_OFF, wanBulkSeed } from "@/components/bulk/useBulkStaging";
+import { useDevMode } from "@/lib/useDevMode";
 import { toast } from "@/components/ui/feedback";
 import { sendBulkSeed, type BulkSeed } from "@/lib/bulk-handoff";
 import { pageAll } from "@/lib/pageAll";
@@ -36,31 +49,19 @@ export function useBatchHistory(active: boolean) {
     }
     // paged: 100 batches easily own >1,000 generations, and PostgREST clamps
     // un-ranged reads there — the clamp is what blanked the newest rows
-    const gens = await pageAll<{ batch_id: string; status: string; image_urls: string[] | null }>(
-      (from, to) =>
-        supabase
-          .from("generations")
-          .select("batch_id, status, image_urls")
-          .in("batch_id", list.map((b) => b.id))
-          .order("created_at")
-          .range(from, to),
+    const gens = await pageAll<AggGen>((from, to) =>
+      supabase
+        .from("generations")
+        .select(AGG_GEN_COLS)
+        .in("batch_id", list.map((b) => b.id))
+        .order("created_at")
+        .range(from, to)
+        .returns<AggGen[]>(),
     );
-    const agg = new Map<string, { done: number; failed: number; running: number; thumbs: string[] }>();
-    for (const g of gens) {
-      let a = agg.get(g.batch_id);
-      if (!a) {
-        a = { done: 0, failed: 0, running: 0, thumbs: [] };
-        agg.set(g.batch_id, a);
-      }
-      if (g.status === "completed") {
-        a.done++;
-        if (a.thumbs.length < 5 && g.image_urls?.[0]) a.thumbs.push(g.image_urls[0]);
-      } else if (g.status === "failed") a.failed++;
-      else a.running++;
-    }
+    const agg = aggregateGens(gens);
     const next = list.map((b) => ({
       ...b,
-      ...(agg.get(b.id) ?? { done: 0, failed: 0, running: 0, thumbs: [] }),
+      ...(agg.get(b.id) ?? { done: 0, failed: 0, running: 0, thumbs: [], atlasUsd: 0, analysisUsd: 0 }),
     }));
     // the 15s refresh only earns its keep while something is actually moving
     anyLiveRef.current = next.some((b) => b.status === "running" || b.running > 0);
@@ -101,6 +102,7 @@ export function BatchList({
   search: string;
 }) {
   const router = useRouter();
+  const { images } = useDevMode();
 
   async function reuse(b: BatchAgg) {
     // Old SKY video batches can't be re-staged — the generator is gone
@@ -110,6 +112,18 @@ export function BatchList({
         title: "SKY was removed",
         detail: "video pairs can't be re-staged — SKY was removed; videos now run on Wan 3.0 in the Studio Video tab",
       });
+      return;
+    }
+    // A Wan batch: its clips + frozen inputs → Bulk's clips mode.
+    const wan = wanBatchView(b.params);
+    if (wan) {
+      sendBulkSeed(wanBulkSeed(wanSeedOf(wan, await fetchWanItems(b.id))));
+      router.push("/bulk");
+      return;
+    }
+    // Image batches re-stage into Bulk's images mode — dev mode only.
+    if (!images) {
+      toast({ title: IMAGES_OFF });
       return;
     }
     const { data: items } = await createClient()

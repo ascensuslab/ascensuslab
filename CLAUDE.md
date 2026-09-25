@@ -7,10 +7,9 @@ This directory is a clean workspace. The website, backend, Supabase, and payment
 ## Read these first
 - **ZERO CONTEXT? → `REPORT.md`** — the full map of what's built, live, and in-flight, with pointers into
   every phase doc. Read it first after a compaction.
-- **CURRENT TASK → the Wan 3.0 / OpenRouter release shipped 2026-09-24** (every LLM call on OpenRouter →
-  Gemini 3.8 Flash; the SKY video generator removed; the Studio Video tab is Wan 3.0 character
-  replacement on Atlas Cloud, on each user's own key). No active build task — `REPORT.md` is the map,
-  `docs/WAN30_PORT.md` the Wan 3.0 contract. (Historical pointer was `PHASE_I_HISTORY_REUSE.md`.)
+- **CURRENT TASK → Characters + wardrobe + Bulk Wan 3.0 + dev mode (images off in prod) shipped 2026-09-25
+  (local, pending push)**; read `REPORT.md`, `docs/CHARACTERS_BULK_WAN.md`. (Historical pointer was
+  `PHASE_I_HISTORY_REUSE.md`.)
 - **Older pointer for reference: `PHASE_I_HISTORY_REUSE.md`** — Phase H (describe tab UX) is done. Now: split
   Generations vs Describes in the History tab, and make every generation reproducible via a **"Reuse"**
   action that loads a past generation's exact inputs back into the studio (same seed → same image). Plus a

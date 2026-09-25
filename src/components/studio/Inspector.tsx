@@ -8,6 +8,7 @@
 import { useRef, type ReactNode } from "react";
 import { Clapperboard, Image as ImageIcon, PenLine, ScanFace, Settings2 } from "lucide-react";
 import { useStudio } from "@/components/studio/useStudioState";
+import { useDevMode } from "@/lib/useDevMode";
 import Tabs from "@/components/ui/Tabs";
 import ComposeTab from "@/components/studio/tabs/ComposeTab";
 import EngineTab from "@/components/studio/tabs/EngineTab";
@@ -32,6 +33,8 @@ const PROCESSES: { id: Process; label: string; icon: ReactNode }[] = [
 
 export default function Inspector() {
   const s = useStudio();
+  // Without dev mode the Studio is Video only — no process switch at all.
+  const { images } = useDevMode();
   // Where the Image process was left, so Video round-trips restore it.
   const lastImageTab = useRef<ImageTab>("compose");
   const process: Process = s.tab === "video" ? "video" : "image";
@@ -46,6 +49,7 @@ export default function Inspector() {
 
   return (
     <>
+      {images && (
       <div className="rs-proc" role="tablist" aria-label="generation process">
         {PROCESSES.map((p) => (
           <button
@@ -61,7 +65,8 @@ export default function Inspector() {
           </button>
         ))}
       </div>
-      {process === "image" && (
+      )}
+      {images && process === "image" && (
         <Tabs tabs={IMAGE_TABS} active={s.tab as ImageTab} onSelect={selectImageTab} />
       )}
       <div className="rs-insp-body">

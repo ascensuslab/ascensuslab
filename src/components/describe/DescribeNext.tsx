@@ -17,6 +17,7 @@ import { Hint, Label, Seg, Textarea } from "@/components/ui/fields";
 import { ToastHost, toast } from "@/components/ui/feedback";
 import { sendPromptToStudio } from "@/lib/handoff";
 import { sendBulkSeed } from "@/lib/bulk-handoff";
+import { useDevMode } from "@/lib/useDevMode";
 import { relTime } from "@/components/bulk/bulkDerive";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import MediaLightbox from "@/components/ui/MediaLightbox";
@@ -45,6 +46,9 @@ function cardTitle(c: DescribeCard): string {
 export default function DescribeNext() {
   const d = useDescribe();
   const router = useRouter();
+  // Dev mode (2026-09-25c): the Studio prompt and Bulk's caption guidance are
+  // image paths — without dev mode neither hand-off is offered.
+  const { images } = useDevMode();
   const fileRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [lbOpen, setLbOpen] = useState(false);
@@ -243,17 +247,19 @@ export default function DescribeNext() {
             </div>
 
             <div className="rs-ds-foot">
-              <Button
-                size="sm"
-                disabled={!text}
-                onClick={() => {
-                  sendPromptToStudio(text!);
-                  toast({ kind: "ok", title: "Sent to the Studio", detail: "prompt loaded — pick settings and generate" });
-                  router.push("/");
-                }}
-              >
-                Use as prompt in Studio
-              </Button>
+              {images && (
+                <Button
+                  size="sm"
+                  disabled={!text}
+                  onClick={() => {
+                    sendPromptToStudio(text!);
+                    toast({ kind: "ok", title: "Sent to the Studio", detail: "prompt loaded — pick settings and generate" });
+                    router.push("/");
+                  }}
+                >
+                  Use as prompt in Studio
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="sm"
@@ -265,19 +271,21 @@ export default function DescribeNext() {
               >
                 Copy
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={!text}
-                title="use this description as the caption guidance for a bulk batch"
-                onClick={() => {
-                  sendBulkSeed({ features: text!, sources: [] });
-                  toast({ kind: "ok", title: "Sent to Bulk", detail: "caption guidance staged — add sources and run" });
-                  router.push("/bulk");
-                }}
-              >
-                Send to Bulk
-              </Button>
+              {images && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={!text}
+                  title="use this description as the caption guidance for a bulk batch"
+                  onClick={() => {
+                    sendBulkSeed({ features: text!, sources: [] });
+                    toast({ kind: "ok", title: "Sent to Bulk", detail: "caption guidance staged — add sources and run" });
+                    router.push("/bulk");
+                  }}
+                >
+                  Send to Bulk
+                </Button>
+              )}
               <span className="sp" />
               <Chip
                 outline

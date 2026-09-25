@@ -11,6 +11,7 @@ import { Group } from "@/components/studio/Inspector";
 import { Chip } from "@/components/ui/chips";
 import { toast } from "@/components/ui/feedback";
 import { sendPromptToStudio } from "@/lib/handoff";
+import { useDevMode } from "@/lib/useDevMode";
 import { relTime } from "@/components/bulk/bulkDerive";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { DESCRIBE_PRESETS } from "@/components/describe/useDescribe";
@@ -48,7 +49,8 @@ export function DescList({
   search: string;
   selId: string | null;
   onSelect: (r: DescRow) => void;
-  onUseAsPrompt: (text: string) => void;
+  /** absent = no "use as prompt" chip (dev mode off: the Studio prompt is an image feature) */
+  onUseAsPrompt?: (text: string) => void;
 }) {
   if (rows === null) {
     return (
@@ -109,12 +111,14 @@ export function DescList({
                 >
                   copy
                 </Chip>
-                <Chip
-                  outline
-                  onClick={() => r.result_text && onUseAsPrompt(r.result_text)}
-                >
-                  use as prompt
-                </Chip>
+                {onUseAsPrompt && (
+                  <Chip
+                    outline
+                    onClick={() => r.result_text && onUseAsPrompt(r.result_text)}
+                  >
+                    use as prompt
+                  </Chip>
+                )}
               </span>
             </div>
           ))}
@@ -136,6 +140,8 @@ export function DescList({
 
 export function DescRail({ row }: { row: DescRow | null }) {
   const router = useRouter();
+  // The Studio prompt is an image feature — no hand-off without dev mode.
+  const { images } = useDevMode();
   if (!row) {
     return (
       <div className="rs-insp-body">
@@ -179,17 +185,19 @@ export function DescRail({ row }: { row: DescRow | null }) {
         </Group>
       </div>
       <div className="rs-insp-foot">
-        <Button
-          block
-          style={{ marginBottom: 8 }}
-          disabled={!row.result_text}
-          onClick={() => {
-            sendPromptToStudio(row.result_text!);
-            router.push("/");
-          }}
-        >
-          Use as prompt in Studio
-        </Button>
+        {images && (
+          <Button
+            block
+            style={{ marginBottom: 8 }}
+            disabled={!row.result_text}
+            onClick={() => {
+              sendPromptToStudio(row.result_text!);
+              router.push("/");
+            }}
+          >
+            Use as prompt in Studio
+          </Button>
+        )}
         <Button
           block
           variant="ghost"

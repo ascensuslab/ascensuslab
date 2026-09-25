@@ -9,20 +9,30 @@
 // upload order and the video settings. The Atlas key gates only Generate: the
 // whole job can be prepared, and analysed, before a key is saved.
 // State: useWanVideo (via the studio store); the footer holds the CTA.
+// Shared with other pages: the upload slot is WanSlot (its own file);
+// AnalysisBox and PromptGroup are exported here and take plain props.
+// Above each Subject: the saved character it is filled from (the Characters
+// pages, docs/CHARACTERS_BULK_WAN.md §6); the slots below stay editable for
+// this job. Outfits and backgrounds come from the wardrobe library ("Wardrobe
+// (2026-09-25b)"): the Outfit and Background slots carry a browse control that
+// opens the one WardrobeFinder of this tab — the Studio's only way in.
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { useStudio } from "@/components/studio/useStudioState";
 import { Group } from "@/components/studio/Inspector";
-import { personLabel, secs, type WanSlot, type WanVideoState } from "@/components/studio/useWanVideo";
+import { personLabel, secs, type WanPreview, type WanVideoState } from "@/components/studio/useWanVideo";
+import { WanSlot } from "@/components/studio/WanSlot";
 import AtlasKeyPanel from "@/components/ui/AtlasKeyPanel";
 import Button from "@/components/ui/Button";
 import { confirm as confirmDialog } from "@/components/ui/Dialog";
+import { WardrobeFinder } from "@/components/ui/WardrobeFinder";
 import { Check, Hint, Input, Label, Seg, Select, Textarea } from "@/components/ui/fields";
 import { fmtUsd } from "@/lib/pricing";
-import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { CLIP_MAX_SECONDS, MAX_PROMPT_CHARS, normalizeUser, wanLabel } from "@/lib/wan/compose";
+import { CLIP_MAX_SECONDS, MAX_IMAGES, MAX_PROMPT_CHARS, normalizeUser, wanLabel } from "@/lib/wan/compose";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
-import type { WanPictureRole, WanUpload } from "@/lib/wan/types";
+import type { WanAnalyzeResult, WanPictureRole, WanUpload } from "@/lib/wan/types";
+import type { WardrobeKind } from "@/lib/wardrobe";
 
 const PICS: { role: WanPictureRole; title: string; hint: (woman: boolean) => string; used?: string }[] = [
   { role: "face", title: "Face", hint: () => "face, hair and complexion · required" },
@@ -46,6 +56,7 @@ const ROLE_WORD: Record<WanUpload["role"], string> = {
   expressions: "expression sheet",
   outfit: "outfit",
   background: "background",
+  prop: "reference",
 };
 const NAME_EXAMPLES = ["Anna", "Jake", "Mia"];
 
@@ -72,8 +83,13 @@ export default function VideoTab() {
   const tokenOf = (char: number | null, role: WanUpload["role"]) =>
     v.order.find((u) => u.char === char && u.role === role)?.token ?? null;
   const heat = (token: string | null) => (on: boolean) => setHot(on && token ? token : null);
+  // the wardrobe finder: which slot it fills (an outfit: person i; the background: i = -1)
+  const [finder, setFinder] = useState<{ kind: WardrobeKind; i: number } | null>(null);
   const people = v.job.characters;
   const many = people.length > 1;
+  const finderUrl = finder
+    ? ((finder.kind === "outfit" ? people[finder.i]?.outfit : v.job.background)?.url ?? null)
+    : null;
   const somethingSet =
     !!v.job.clip || !!v.job.background || !!v.notes || !!v.extra || !!v.analysis || people.some((c) => c.face || c.name);
 
@@ -109,7 +125,7 @@ export default function VideoTab() {
         tagBad={v.clipTooLong}
       >
         <div className="rs-wslots">
-          <Slot
+          <WanSlot
             title="Clip"
             video
             token="@Video1"
@@ -137,6 +153,7 @@ export default function VideoTab() {
 
       {people.map((c, i) => (
         <Group key={c.key} title={wanLabel(i)}>
+          <CharacterPicker v={v} i={i} />
           <div className="rs-wperson">
             <Seg
               options={[
@@ -169,7 +186,7 @@ export default function VideoTab() {
               const token = tokenOf(i, p.role);
               const slot = c[p.role];
               return (
-                <Slot
+                <WanSlot
                   key={p.role}
                   title={p.title}
                   token={token}
@@ -180,6 +197,7 @@ export default function VideoTab() {
                   onUrl={(u) => v.setPicUrl(i, p.role, u)}
                   onClear={() => v.setPic(i, p.role, null)}
                   onHot={heat(token)}
+                  onBrowse={p.role === "outfit" ? () => setFinder({ kind: "outfit", i }) : undefined}
                 />
               );
             })}
@@ -197,7 +215,7 @@ export default function VideoTab() {
 
       <Group title="Background">
         <div className="rs-wslots">
-          <Slot
+          <WanSlot
             title="Background"
             token={tokenOf(null, "background")}
             slot={v.job.background}
@@ -207,9 +225,24 @@ export default function VideoTab() {
             onUrl={v.setBackgroundUrl}
             onClear={() => v.setBackground(null)}
             onHot={heat(tokenOf(null, "background"))}
+            onBrowse={() => setFinder({ kind: "background", i: -1 })}
           />
         </div>
       </Group>
+      <WardrobeFinder
+        kind={finder?.kind ?? "outfit"}
+        open={!!finder}
+        selectedUrl={finderUrl}
+        noneLabel={finder?.kind === "background" ? "Clip's background" : "No outfit"}
+        onPick={(item) => {
+          if (!finder) return;
+          if (finder.kind === "outfit") v.pickOutfit(finder.i, item);
+          else v.pickBackground(item);
+        }}
+        // a removed picture may have been a character's default outfit: read the characters again
+        onChange={() => void v.refreshCharacters()}
+        onClose={() => setFinder(null)}
+      />
 
       <Group
         title="Notes for Gemini"
@@ -237,7 +270,14 @@ export default function VideoTab() {
         </div>
         {v.analyzing && <div className="rs-wire rs-wgap" />}
         {v.analyzeError && <div className="rs-note err rs-wgap">Gemini failed: {v.analyzeError}</div>}
-        <AnalysisBox v={v} hot={hot} />
+        <AnalysisBox
+          analysis={v.analysis}
+          characters={v.job.characters}
+          stale={v.analysisStale}
+          describe={v.describe}
+          hot={hot}
+          onClear={v.clearAnalysis}
+        />
         <div className="rs-wgap">
           <Check on={v.describe} onChange={v.setDescribe}>
             Add Gemini&apos;s description of the clip to the prompt
@@ -258,7 +298,16 @@ export default function VideoTab() {
         </Hint>
       </Group>
 
-      <PromptGroup v={v} hot={hot} />
+      <PromptGroup
+        preview={v.preview}
+        promptIssue={v.promptIssue}
+        extra={v.extra}
+        characters={v.job.characters}
+        order={v.order}
+        pictureCount={v.pictureCount}
+        maxPictures={v.maxPictures}
+        hot={hot}
+      />
 
       <Group title="Video" tag={`${v.duration} s · ${v.resolution}`}>
         <Label>Resolution</Label>
@@ -354,147 +403,71 @@ function KeySection({ v }: { v: WanVideoState }) {
   );
 }
 
-/** One upload slot: thumbnail, what it is, its live @ token (or "skipped"),
- *  remove. Click to pick; drop a file, or a result dragged from the gallery. */
-function Slot({
-  title,
-  hint,
-  meta,
-  token,
-  slot,
-  video,
-  bad,
-  onFile,
-  onUrl,
-  onClear,
-  onHot,
-}: {
-  title: string;
-  hint: string;
-  /** shown instead of the hint once the slot is filled */
-  meta?: string;
-  token: string | null;
-  slot: WanSlot | null;
-  video?: boolean;
-  bad?: boolean;
-  onFile: (f: File) => void;
-  onUrl: (url: string) => void;
-  onClear: () => void;
-  onHot: (on: boolean) => void;
-}) {
-  const [over, setOver] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const src = slot ? slot.preview || (video ? slot.url : slot.url ? thumbUrl(slot.url, 64) : "") : "";
-  const line = slot ? (slot.uploading ? `${slot.name ?? "file"} · uploading…` : meta || slot.name || "") : hint;
+/** The select's "Manage characters…" entry (never a character id). */
+const MANAGE = "manage";
+
+/** Above a Subject: the saved character it is filled from. "— none —" keeps
+ *  the pictures and forgets the character. */
+function CharacterPicker({ v, i }: { v: WanVideoState; i: number }) {
+  const router = useRouter();
+  const id = v.characterIds[i] ?? null;
   return (
-    <>
-      <div
-        className={cls("rs-wslot", slot && "filled", over && "over", bad && "bad")}
-        role="button"
-        tabIndex={0}
-        aria-label={`${title}: ${slot ? "replace" : "add"}`}
-        onClick={() => input.current?.click()}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            input.current?.click();
-          }
-        }}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          const f = e.dataTransfer.files?.[0];
-          if (f) {
-            onFile(f);
-            return;
-          }
-          const url = e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain");
-          if (url) onUrl(url);
-        }}
-        onMouseEnter={() => onHot(true)}
-        onMouseLeave={() => onHot(false)}
-        onFocus={() => onHot(true)}
-        onBlur={() => onHot(false)}
-      >
-        <span className="th">
-          {src ? (
-            video ? (
-              <video
-                src={src}
-                muted
-                playsInline
-                preload="metadata"
-                onLoadedMetadata={(e) => {
-                  const el = e.currentTarget;
-                  try {
-                    el.currentTime = Math.min(0.1, (el.duration || 0) / 2);
-                  } catch {
-                    /* no frame: the box stays empty */
-                  }
-                }}
-              />
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={src} alt="" onError={thumbFallback} />
-            )
-          ) : (
-            <span className="plus">+</span>
-          )}
-        </span>
-        <span className="m">
-          <span className="t">{title}</span>
-          <span className="s" title={line}>
-            {line}
-          </span>
-        </span>
-        <span className={cls("rs-wtok", !token && "skip")}>{token ?? "skipped"}</span>
-        {slot ? (
-          <button
-            type="button"
-            className="rs-x"
-            title={`remove the ${title.toLowerCase()}`}
-            aria-label={`remove the ${title.toLowerCase()}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onClear();
-            }}
-          >
-            ×
-          </button>
-        ) : (
-          <span className="rs-wxgap" />
-        )}
-      </div>
-      <input
-        ref={input}
-        type="file"
-        accept={video ? "video/*" : "image/*"}
-        hidden
+    <div className="rs-wchar">
+      <Label>Character</Label>
+      <Select
+        value={id ?? ""}
+        aria-label={`${wanLabel(i)} character`}
         onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) onFile(f);
-          e.target.value = "";
+          const next = e.target.value;
+          if (next === MANAGE) router.push("/characters");
+          else if (!next) v.clearCharacter(i);
+          else {
+            const c = v.characters.find((x) => x.id === next);
+            if (c) v.applyCharacter(i, c);
+          }
         }}
-      />
-    </>
+      >
+        <option value="">— none —</option>
+        {v.characters.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+        <option value={MANAGE}>Manage characters…</option>
+      </Select>
+    </div>
   );
 }
 
 /** What Gemini found — who replaces whom, sizes, who stays, changes, notes,
- *  description, problems, everyone it saw. */
-function AnalysisBox({ v, hot }: { v: WanVideoState; hot: string | null }) {
-  const a = v.analysis;
+ *  description, problems, everyone it saw. `characters` gives the people's
+ *  names (Subject N = characters[N - 1]); without `onClear` there is no ×. */
+export function AnalysisBox({
+  analysis,
+  characters,
+  stale,
+  describe,
+  hot = null,
+  onClear,
+}: {
+  analysis: WanAnalyzeResult | null;
+  characters: readonly { name?: string }[];
+  /** the inputs changed after Gemini looked */
+  stale?: boolean;
+  /** the description goes into the prompt */
+  describe: boolean;
+  /** the token under the pointer, lit in the text */
+  hot?: string | null;
+  /** drop the analysis */
+  onClear?: () => void;
+}) {
+  const a = analysis;
   if (!a) return null;
   const d = a.analysis;
   const problems = [...(d.problems ?? []), ...(a.checks ?? [])];
   const nameOf = (label: string) => {
     const i = Number(label.replace(/\D/g, "")) - 1;
-    return v.job.characters[i]?.name?.trim() || "";
+    return characters[i]?.name?.trim() || "";
   };
   const items = (xs: string[]) => xs.map((x, i) => <li key={i}>{marks(x, hot)}</li>);
   return (
@@ -502,12 +475,14 @@ function AnalysisBox({ v, hot }: { v: WanVideoState; hot: string | null }) {
       <div className="hd">
         <span className="rs-cap sm">What Gemini found</span>
         <span className="rs-spacer" />
-        <button type="button" className="rs-x" title="drop the analysis" aria-label="drop the analysis" onClick={v.clearAnalysis}>
-          ×
-        </button>
+        {onClear && (
+          <button type="button" className="rs-x" title="drop the analysis" aria-label="drop the analysis" onClick={onClear}>
+            ×
+          </button>
+        )}
       </div>
       <div className="mt">{a.model ? `${fmtUsd(a.usd)} · ${a.model}` : "rebuilt from the reused video"}</div>
-      {v.analysisStale && (
+      {stale && (
         <div className="rs-note err">
           The analysis is out of date: the inputs changed after Gemini looked. Press Analyze again; until then these
           results stay in the prompt.
@@ -561,7 +536,7 @@ function AnalysisBox({ v, hot }: { v: WanVideoState; hot: string | null }) {
       )}
       {d.description && (
         <>
-          <div className="sub">What happens · {v.describe ? "in the prompt" : "not in the prompt"}</div>
+          <div className="sub">What happens · {describe ? "in the prompt" : "not in the prompt"}</div>
           <p className="desc">{marks(d.description, hot)}</p>
         </>
       )}
@@ -592,16 +567,39 @@ function AnalysisBox({ v, hot }: { v: WanVideoState; hot: string | null }) {
 }
 
 /** The prompt exactly as it will be sent (read-only), its length against Wan's
- *  cap, Copy, and the order the files are uploaded in. */
-function PromptGroup({ v, hot }: { v: WanVideoState; hot: string | null }) {
+ *  cap, Copy, and the order the files are uploaded in. `characters` gives the
+ *  people's names for the upload order; `extra` (the extra instruction) is
+ *  marked where it lands in the prompt. */
+export function PromptGroup({
+  preview,
+  promptIssue = null,
+  extra,
+  characters,
+  order,
+  pictureCount = order.length - 1,
+  maxPictures = MAX_IMAGES,
+  hot = null,
+}: {
+  preview: WanPreview;
+  /** shown in the box while there is no prompt */
+  promptIssue?: string | null;
+  extra: string;
+  characters: readonly { name?: string }[];
+  order: WanUpload[];
+  /** the pictures in the upload order (default: all but the clip) */
+  pictureCount?: number;
+  maxPictures?: number;
+  /** the token under the pointer, lit in the text */
+  hot?: string | null;
+}) {
   const [copyLabel, setCopyLabel] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const prompt = "prompt" in v.preview ? v.preview.prompt : "";
+  const prompt = "prompt" in preview ? preview.prompt : "";
   const shown = prompt.replace(/\s+$/, "");
   const over = prompt.length > MAX_PROMPT_CHARS;
-  const user = normalizeUser(v.extra);
+  const user = normalizeUser(extra);
   const at = user && shown ? shown.lastIndexOf(user) : -1;
-  const single = v.job.characters.length === 1 && !v.job.characters[0]?.name?.trim();
+  const single = characters.length === 1 && !characters[0]?.name?.trim();
 
   function copy() {
     const say = (label: string) => {
@@ -627,7 +625,7 @@ function PromptGroup({ v, hot }: { v: WanVideoState; hot: string | null }) {
   }
 
   const orderWord = (u: WanUpload) => {
-    const who = u.char === null || single ? "" : personLabel(v.job.characters[u.char] ?? {}, u.char);
+    const who = u.char === null || single ? "" : personLabel(characters[u.char] ?? {}, u.char);
     return who ? `${who} ${ROLE_WORD[u.role]}` : ROLE_WORD[u.role];
   };
 
@@ -649,7 +647,7 @@ function PromptGroup({ v, hot }: { v: WanVideoState; hot: string | null }) {
                 </span>,
                 <Fragment key="c">{marks(shown.slice(at + user.length), hot)}</Fragment>,
               ]
-          : (v.promptIssue ?? "")}
+          : (promptIssue ?? "")}
       </div>
       <div className="rs-wbar">
         <Button variant="ghost" size="sm" disabled={!shown} onClick={copy}>
@@ -659,11 +657,11 @@ function PromptGroup({ v, hot }: { v: WanVideoState; hot: string | null }) {
           {prompt.length.toLocaleString("en-US")} / {MAX_PROMPT_CHARS.toLocaleString("en-US")}
         </span>
       </div>
-      <div className={cls("rs-cap", "sm", "rs-wgap", v.pictureCount > v.maxPictures && "rs-wover")}>
-        Upload order · {v.pictureCount} of {v.maxPictures} pictures
+      <div className={cls("rs-cap", "sm", "rs-wgap", pictureCount > maxPictures && "rs-wover")}>
+        Upload order · {pictureCount} of {maxPictures} pictures
       </div>
       <ol className="rs-worder">
-        {v.order.map((u) => (
+        {order.map((u) => (
           <li key={u.token}>
             <code className={u.token === hot ? "hot" : undefined}>{u.token}</code> {orderWord(u)}
           </li>

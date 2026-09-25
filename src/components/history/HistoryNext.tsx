@@ -14,6 +14,7 @@ import { Seg } from "@/components/ui/fields";
 import { ToastHost } from "@/components/ui/feedback";
 import { Group } from "@/components/studio/Inspector";
 import { useCredits } from "@/lib/useCredits";
+import { useDevMode } from "@/lib/useDevMode";
 import { sendPromptToStudio } from "@/lib/handoff";
 import { BILLING_MODE, fmtUsd } from "@/lib/pricing";
 import { rowUsd } from "@/lib/useSpend";
@@ -46,11 +47,18 @@ export default function HistoryNext() {
   const router = useRouter();
   const params = useSearchParams();
   const initial = params.get("scope");
-  const [scope, setScope] = useState<Scope>(
-    initial === "batches" || initial === "describes" || initial === "carousels"
+  // Dev mode (2026-09-25c): Carousels are an image feature — without dev mode
+  // there is no Carousels scope (?scope=carousels opens Generations).
+  const { images } = useDevMode();
+  const [scopeState, setScope] = useState<Scope>(
+    initial === "batches" || initial === "describes" || (initial === "carousels" && images)
       ? initial
       : "generations",
   );
+  const scope: Scope = !images && scopeState === "carousels" ? "generations" : scopeState;
+  const scopes: Scope[] = images
+    ? ["generations", "batches", "describes", "carousels"]
+    : ["generations", "batches", "describes"];
   const { cost: unit } = useCredits();
 
   const [search, setSearch] = useState<Record<Scope, string>>({
@@ -112,7 +120,7 @@ export default function HistoryNext() {
         </div>
         <div className="rs-scope">
           <Seg
-            options={(["generations", "batches", "describes", "carousels"] as Scope[]).map((v) => ({
+            options={scopes.map((v) => ({
               value: v,
               label: v[0].toUpperCase() + v.slice(1),
             }))}
@@ -155,15 +163,17 @@ export default function HistoryNext() {
         <div className="rs-hlist" style={hidden("batches")}>
           <BatchList rows={batches} unit={unit} search={search.batches} />
         </div>
-        <div className="rs-hlist" style={hidden("carousels")}>
-          <CarList
-            rows={cars}
-            search={search.carousels}
-            selId={selCar?.id ?? null}
-            onSelect={setSelCar}
-            onClearSearch={() => setSearch((p) => ({ ...p, carousels: "" }))}
-          />
-        </div>
+        {images && (
+          <div className="rs-hlist" style={hidden("carousels")}>
+            <CarList
+              rows={cars}
+              search={search.carousels}
+              selId={selCar?.id ?? null}
+              onSelect={setSelCar}
+              onClearSearch={() => setSearch((p) => ({ ...p, carousels: "" }))}
+            />
+          </div>
+        )}
         <div className="rs-hlist" style={hidden("describes")}>
           <DescList
             rows={descs.rows}
@@ -173,7 +183,7 @@ export default function HistoryNext() {
             search={search.describes}
             selId={selDesc?.id ?? null}
             onSelect={setSelDesc}
-            onUseAsPrompt={useAsPrompt}
+            onUseAsPrompt={images ? useAsPrompt : undefined}
           />
         </div>
       </main>
@@ -191,7 +201,7 @@ export default function HistoryNext() {
           </div>
         )}
         {scope === "describes" && <DescRail row={selDesc} />}
-        {scope === "carousels" && <CarRail row={selCar} />}
+        {images && scope === "carousels" && <CarRail row={selCar} />}
       </aside>
       <ToastHost />
     </>

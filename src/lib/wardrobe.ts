@@ -1,0 +1,168 @@
+// The wardrobe library (2026-09-25b; docs/CHARACTERS_BULK_WAN.md "Wardrobe (2026-09-25b)") —
+// CLIENT-SAFE: the types, the folder helpers and the /api/wardrobe fetchers. The service-role
+// reads live in src/lib/wardrobeServer.ts.
+//
+// One library per account, two kinds: outfits and backgrounds. Every picture sits in a folder —
+// a path such as "anna/dresses", "" = the top of the library. A folder exists only as the path of
+// the pictures in it (a column of the row; the R2 file never moves): moving a picture is a row
+// update, renaming a folder rewrites the path of every picture in it and under it. A character
+// points at one outfit as its default (characters.default_outfit_id); a job may pick another
+// outfit or none, and uses a background only when one is picked.
+
+import { apiCall, type ApiMethod } from "@/lib/apiCall";
+import type { PresignScope } from "@/lib/uploadClient";
+
+export type WardrobeKind = "outfit" | "background";
+export const WARDROBE_KINDS: readonly WardrobeKind[] = ["outfit", "background"];
+export const isWardrobeKind = (v: unknown): v is WardrobeKind => v === "outfit" || v === "background";
+
+export type WardrobeItem = {
+  id: string;
+  user_id: string;
+  kind: WardrobeKind;
+  /** "" = the top of the library, else a path such as "anna/dresses" */
+  folder: string;
+  /** our R2 URL: wardrobe/{user}/{outfit|background}/… (pictures moved in from a character keep
+   *  their characters/{user}/{character}/… URL) */
+  url: string;
+  name: string | null;
+  width: number | null;
+  height: number | null;
+  /** the order inside its folder (a new picture goes last: max + 1) */
+  sort: number;
+  created_at: string;
+};
+
+// ── folders ──────────────────────────────────────────────────────────────────
+
+/** A folder path is at most this many characters. */
+export const WARDROBE_FOLDER_MAX = 200;
+/** Why normalizeFolder said null, in the app's words (/api/wardrobe answers it as a 400). */
+export const WARDROBE_FOLDER_ERROR = `A folder is one or more names separated by "/", without "..", control characters or empty names, at most ${WARDROBE_FOLDER_MAX} characters.`;
+
+const CONTROL = /\p{Cc}/u;
+
+/** A folder path as typed → the stored form, or null when it can't be one. Trimmed, "//"
+ *  collapsed, the outer slashes stripped, every name trimmed; null when it holds "..", a control
+ *  character or an empty name, or is over 200 characters. "" (or only spaces / slashes) = the
+ *  top of the library. Not a string → null. */
+export function normalizeFolder(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const s = raw.trim().replace(/\/{2,}/g, "/").replace(/^\/+|\/+$/g, "");
+  if (!s) return "";
+  const parts = s.split("/").map((p) => p.trim());
+  if (parts.some((p) => !p)) return null;
+  const path = parts.join("/");
+  if (path.includes("..") || CONTROL.test(path) || path.length > WARDROBE_FOLDER_MAX) return null;
+  return path;
+}
+
+/** "anna/dresses" → "anna" · "anna" → "" · "" → "" (the top has no parent). */
+export const parentFolder = (path: string): string => {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? "" : path.slice(0, i);
+};
+/** "anna/dresses" → "dresses" · "anna" → "anna" · "" → "". */
+export const folderLeaf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
+
+const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+const byName = (a: string, b: string): number => collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
+/** Tree order: name by name (case aside, numbers in order), a folder right before its subfolders. */
+export function compareFolders(a: string, b: string): number {
+  const pa = a.split("/");
+  const pb = b.split("/");
+  for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
+    const c = byName(pa[i], pb[i]);
+    if (c) return c;
+  }
+  return pa.length - pb.length;
+}
+
+/** Every folder the items sit in plus all their ancestors — and the `extra` folders (one made in
+ *  the finder that holds nothing yet) — each once, in tree order ("anna", "anna/dresses",
+ *  "beach"). The top of the library ("") is not in the list; invalid paths are skipped. */
+export function folderTree(items: readonly Pick<WardrobeItem, "folder">[], extra: readonly string[] = []): string[] {
+  const out = new Set<string>();
+  for (const raw of [...items.map((i) => i.folder), ...extra]) {
+    const f = normalizeFolder(raw);
+    if (!f) continue;
+    const parts = f.split("/");
+    for (let k = 1; k <= parts.length; k++) out.add(parts.slice(0, k).join("/"));
+  }
+  return [...out].sort(compareFolders);
+}
+
+type Ordered = Pick<WardrobeItem, "folder" | "sort" | "created_at">;
+/** The library's order: by folder (tree order), then sort, then the older first. */
+export const byWardrobeOrder = (a: Ordered, b: Ordered): number =>
+  compareFolders(a.folder, b.folder) || a.sort - b.sort || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
+
+/** The items directly in `folder` ("" = the top), in order (sort, then the older first).
+ *  `deep`: every item under it as well, grouped by folder in tree order — so ("", true) is the
+ *  whole library. An invalid folder holds nothing. (An item's folder is compared in its
+ *  normalized form, the one folderTree lists.) */
+export function itemsIn<T extends Ordered>(items: readonly T[], folder: string, deep = false): T[] {
+  const f = normalizeFolder(folder);
+  if (f === null) return [];
+  const inside = (raw: string) => {
+    const x = normalizeFolder(raw) ?? raw;
+    return x === f || (deep && (f === "" || x.startsWith(`${f}/`)));
+  };
+  return items.filter((i) => inside(i.folder)).sort(byWardrobeOrder);
+}
+
+// ── pictures ─────────────────────────────────────────────────────────────────
+
+/** An item as a job's picture slot: {url, name} (no name key when it has none). */
+export const wardrobePic = (item: Pick<WardrobeItem, "url" | "name">): { url: string; name?: string } =>
+  item.name ? { url: item.url, name: item.name } : { url: item.url };
+
+/** The upload scope for a kind: uploadFile(file, { scope: wardrobeScope(kind) }) files the picture
+ *  under wardrobe/{user}/outfit/ or wardrobe/{user}/background/. */
+export const wardrobeScope = (kind: WardrobeKind): PresignScope =>
+  kind === "outfit" ? { kind: "wardrobe" } : { kind: "backgrounds" };
+
+// ── fetchers (client) ────────────────────────────────────────────────────────
+
+const call = <T>(method: ApiMethod, url: string, body?: unknown) => apiCall<T>(method, url, body, "wardrobe");
+
+export type NewWardrobeItem = {
+  kind: WardrobeKind;
+  /** absent / "" = the top of the library */
+  folder?: string;
+  /** the R2 URL uploadFile(file, { scope: wardrobeScope(kind) }) returned */
+  url: string;
+  name?: string | null;
+  width?: number | null;
+  height?: number | null;
+};
+/** Only the fields given change. A new folder without a sort puts the picture last in that
+ *  folder; name null clears it. */
+export type WardrobeItemPatch = { folder?: string; sort?: number; name?: string | null };
+
+/** The user's library — one kind, or both — as stored (order it with itemsIn / folderTree). */
+export async function fetchWardrobe(kind?: WardrobeKind): Promise<WardrobeItem[]> {
+  return (await call<{ items?: WardrobeItem[] }>("GET", kind ? `/api/wardrobe?kind=${kind}` : "/api/wardrobe")).items ?? [];
+}
+
+/** Record a picture that is already on R2 (last in its folder). */
+export async function addWardrobeItem(input: NewWardrobeItem): Promise<WardrobeItem> {
+  return (await call<{ item: WardrobeItem }>("POST", "/api/wardrobe", input)).item;
+}
+
+/** Move a picture to another folder, reorder it or rename it. */
+export async function moveWardrobeItem(id: string, patch: WardrobeItemPatch): Promise<WardrobeItem> {
+  return (await call<{ item: WardrobeItem }>("PATCH", "/api/wardrobe", { ...patch, id })).item;
+}
+
+/** Rename (or move) a folder of one kind: its pictures and its subfolders follow. `to` may not
+ *  be inside `from`. → how many pictures moved. */
+export async function renameWardrobeFolder(kind: WardrobeKind, from: string, to: string): Promise<number> {
+  return (await call<{ moved: number }>("PATCH", "/api/wardrobe", { renameFolder: { kind, from, to } })).moved;
+}
+
+/** Remove a picture from the library (the row only — the R2 file stays: old batches and videos
+ *  point at it). A character whose default outfit it was has none afterwards. */
+export async function removeWardrobeItem(id: string): Promise<void> {
+  await call<{ ok: true }>("DELETE", "/api/wardrobe", { id });
+}
