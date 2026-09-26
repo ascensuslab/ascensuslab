@@ -1,6 +1,7 @@
 // Wan 3.0 video settings — serve.py's _settings() in TypeScript, with the port contract's
 // defaults (docs/WAN30_PORT.md): 480p (the proven runs; serve.py fell back to 1080p), length
-// "auto" = the page's autoDuration(), ratio adaptive, audio on (rule 6: the sound is the clip's),
+// "auto" = the page's autoDuration(), ratio adaptive, audio on (rule 6: the sound is the clip's;
+// since 2026-09-26 the user may switch it off — only an explicit `false` does),
 // thinking off (Atlas: off without a file/link), and a seed only when the user set one.
 // Pure and isomorphic: the Studio shows the same refusal /api/video would return.
 
@@ -41,7 +42,7 @@ export function wanSettings(input: WanSettingsInput, clipSeconds: number): WanSe
     resolution: pick(WAN_RESOLUTIONS, input.resolution, "480p"),
     duration,
     ratio: pick(WAN_RATIOS, input.ratio, "adaptive"),
-    audio: true,
+    audio: input.audio !== false,
     enable_thinking: false,
   };
   // only when given: -1 / "" / null mean random, as in the page; a numeric string still counts

@@ -29,7 +29,8 @@ export type BulkSeed = {
     extra?: string;
     describe?: boolean;
     analyze?: boolean;
-    settings?: { resolution?: WanResolution; ratio?: WanRatio; duration?: number | "auto" };
+    /** audio: false = Sound off; absent = on */
+    settings?: { resolution?: WanResolution; ratio?: WanRatio; duration?: number | "auto"; audio?: boolean };
     /** per-clip overrides, keyed by the clip's url ("auto" = the clip's own auto length) */
     overrides?: Record<
       string,

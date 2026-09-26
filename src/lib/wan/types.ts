@@ -62,8 +62,9 @@ export type ComposeResult = { uploads: WanUpload[]; prompt: string };   // promp
 
 export type WanResolution = "480p" | "720p" | "1080p";
 export type WanRatio = "adaptive" | "9:16" | "16:9" | "1:1" | "4:3" | "3:4";
-export type WanSettingsInput = { resolution?: WanResolution; duration?: number | "auto"; ratio?: WanRatio; seed?: number | null };
-export type WanSettings = { resolution: WanResolution; duration: number; ratio: WanRatio; audio: true; enable_thinking: false; seed?: number };
+/** `audio` (2026-09-26): false = a silent video; absent / true = the clip's sound (the default). */
+export type WanSettingsInput = { resolution?: WanResolution; duration?: number | "auto"; ratio?: WanRatio; audio?: boolean; seed?: number | null };
+export type WanSettings = { resolution: WanResolution; duration: number; ratio: WanRatio; audio: boolean; enable_thinking: false; seed?: number };
 
 export type WanPerson = { id: string; description: string; on_screen: string };
 export type WanAssignment = { label: string; person: string; target: string };

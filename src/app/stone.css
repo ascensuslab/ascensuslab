@@ -177,7 +177,12 @@
 .st-bar-tabs>.off{background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:none;color:var(--text-3);font-weight:400}
 .st-bar-sep{width:1px;flex:none;background:var(--line)}
 .st-bar-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
-.st-run{width:196px;flex:none;display:flex;flex-direction:column;gap:8px;min-height:0}
+/* gap 4 px (was 8) since the Sound cell (2026-09-26): the column must hold resolution · length (+ the
+   Custom slider) · ratio · sound · cost · gear + Generate · the blocked reason in the 300 px bar; the
+   cost sits at the bottom by margin-top:auto (no spacer child — it cost a second gap); nothing shrinks */
+.st-run{width:196px;flex:none;display:flex;flex-direction:column;gap:4px;min-height:0}
+.st-run>*{flex-shrink:0}
+.st-run>.st-cost{margin-top:auto}
 .st-run.wide{width:210px}
 
 /* ── large sheet above the bar (Prompting) ── */
@@ -341,6 +346,8 @@
 .st-ratio1 .sh{display:block;box-sizing:border-box;border:1.5px solid currentColor;border-radius:2px;flex:none}
 .st-ratio1 .sh.auto{border-style:dashed}
 .st-ratio1 .num{font:500 11px/1 var(--font-num);min-width:30px;text-align:right}
+/* Sound: the same cell under the ratio, a speaker glyph instead of the shape; a click toggles */
+.st-sound1 svg{display:block;flex:none}
 .st-cost{display:flex;flex-direction:column;gap:1px}
 .st-cost b{font:500 14px/1.3 var(--font-num)}
 .st-cost span{font-size:10.5px;color:var(--text-2);line-height:1.35}
@@ -355,6 +362,7 @@
 .st-primary[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
 .st-primary:focus-visible,.st-gear:focus-visible,.st-cell:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
 .st-why{font-size:11px;color:var(--text-2);line-height:1.3;margin-top:-3px}
+.st-run>.st-why{margin-top:-1px} /* 3 px under the pill with the column's 4 px gap (was 8 − 3) */
 
 /* shared section head inside the bar */
 .st-sect{display:flex;align-items:baseline;gap:6px;white-space:nowrap;min-width:0}
@@ -1060,10 +1068,10 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-clipsheet .ft .st-link{font-size:var(--t-xs)}
 .st-clipsheet .ft .st-link:disabled{opacity:.45;cursor:default;text-decoration:none}
 .st-why.bad{color:var(--bad)}
-.st-clipsheet .st-ta,.st-bbar .st-ta{appearance:none;box-sizing:border-box;width:100%;border:0;outline:none;resize:none;margin:0;padding:9px 12px;
+.st-clipsheet .st-ta,.st-bbar .st-ta,.st-notespane .st-ta{appearance:none;box-sizing:border-box;width:100%;border:0;outline:none;resize:none;margin:0;padding:9px 12px;
   border-radius:12px;background:var(--surface-3);color:var(--text);font:400 var(--t-sm)/1.45 var(--font-ui)}
-.st-clipsheet .st-ta::placeholder,.st-bbar .st-ta::placeholder{color:var(--text-3)}
-.st-clipsheet .st-ta:focus,.st-bbar .st-ta:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
+.st-clipsheet .st-ta::placeholder,.st-bbar .st-ta::placeholder,.st-notespane .st-ta::placeholder{color:var(--text-3)}
+.st-clipsheet .st-ta:focus,.st-bbar .st-ta:focus,.st-notespane .st-ta:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
 
 /* the Bulk bar: the batch stack (250) · outfit · background · props · Gemini + notes · run (210) */
 .st-bstack{position:relative;width:250px;flex:none;align-self:stretch}
@@ -1239,6 +1247,13 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
 .st-viewseg{display:flex;justify-content:flex-end;margin-bottom:-4px}
 .st-wardrobe{flex:1;min-height:0;display:flex;gap:16px}
 .st-promptpane{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px}
+/* 2026-09-26: the bar's Prompt view = the describe checkbox + the Notes (NotesPane) */
+.st-notespane{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px}
+.st-notespane .st-check{align-self:flex-start}
+.st-notespane .st-check:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:4px}
+.st-notespane .st-label{font-size:11px;margin-top:2px}
+.st-notespane .st-ta.grow{flex:1;min-height:44px}
+.st-notespane .st-hint{font-size:11px;color:var(--text-3);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st-pnote{font-size:11px;color:var(--text-2);line-height:1.35}
 .st-pnote.bad{color:var(--bad)}
 /* R6: a hand edit's token notes — information only, never a blocker */

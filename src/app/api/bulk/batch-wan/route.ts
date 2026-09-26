@@ -27,7 +27,7 @@ import { getWardrobeItemForUser, listWardrobeItemsByIds } from "@/lib/wardrobeSe
 // none, an id = that wardrobe background (400 "That background is not in your wardrobe.") · the
 // character has a face (400, characterToWan's words) · 1–50 clips · every clip one of our storage
 // files · a clip the client measured over 14 s refused by name · the settings (resolution, ratio,
-// length auto or 2–30) · a clip's own length (the same rule) · a known clip length plus the
+// length auto or 2–30; `audio` = Sound, an optional boolean, absent = on) · a clip's own length (the same rule) · a known clip length plus the
 // video's length within Wan's 30 s · notes / extra ≤ 10 000 · `props` (the labelled references,
 // 2026-09-25d: [{url, name?, label}], readWanProps — ≤ 6, our files, a label of 1–120 characters
 // on one line with no @; absent / null = none) · a clip's own outfit / background (R8:
@@ -117,6 +117,9 @@ export async function POST(req: NextRequest) {
     if (!(WAN_RATIOS as readonly unknown[]).includes(settings.ratio)) return bad(`The ratio must be one of ${WAN_RATIOS.join(", ")}.`);
     const duration = readWanLength(settings.duration);
     if (duration === null) return bad(WAN_LENGTH_ERROR);
+    // Sound (2026-09-26): batch-wide, absent = on, anything but a boolean refused
+    if (settings.audio !== undefined && typeof settings.audio !== "boolean") return bad("Sound must be on or off.");
+    const audio = settings.audio !== false;
     const lengths: (number | "auto" | undefined)[] = [];
     for (const [i, c] of clips.entries()) {
       if (c.duration === undefined || c.duration === null) {
@@ -188,7 +191,7 @@ export async function POST(req: NextRequest) {
       extra: extra.value ?? "",
       describe: body.describe === true,
       analyze: body.analyze === true,
-      settings: { resolution: settings.resolution as WanResolution, ratio: settings.ratio as WanRatio, duration },
+      settings: { resolution: settings.resolution as WanResolution, ratio: settings.ratio as WanRatio, duration, audio },
       costPerItem: 0,
       clips: n,
     };

@@ -70,6 +70,8 @@ export type WanBatchView = {
   resolution: WanResolution;
   ratio: WanRatio;
   duration: number | "auto";
+  /** Sound: false only when the snapshot says so (batches before 2026-09-26 = on) */
+  audio: boolean;
   clips: number;
   /** the snapshot's face picture (the monitor's avatar), null when absent */
   faceUrl: string | null;
@@ -102,6 +104,7 @@ export function wanBatchView(p: unknown): WanBatchView | null {
     resolution: (WAN_RESOLUTIONS as readonly unknown[]).includes(st.resolution) ? (st.resolution as WanResolution) : "480p",
     ratio: (WAN_RATIOS as readonly unknown[]).includes(st.ratio) ? (st.ratio as WanRatio) : "adaptive",
     duration: lengthOf(st.duration) ?? "auto",
+    audio: st.audio !== false,
     clips: posNum(o.clips),
     faceUrl: picUrlOf(ch.face),
     props: (Array.isArray(o.props) ? o.props : [])
@@ -183,7 +186,7 @@ export function wanSeedOf(v: WanBatchView, items: readonly { source_url: string;
     extra: v.extra,
     describe: v.describe,
     analyze: v.analyze,
-    settings: { resolution: v.resolution, ratio: v.ratio, duration: v.duration },
+    settings: { resolution: v.resolution, ratio: v.ratio, duration: v.duration, audio: v.audio },
     ...(Object.keys(overrides).length > 0 ? { overrides } : {}),
     ...(v.props.length > 0 ? { props: v.props.map((p) => ({ ...p })) } : {}),
   };

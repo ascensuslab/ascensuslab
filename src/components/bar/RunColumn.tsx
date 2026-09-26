@@ -8,8 +8,10 @@
 //      cell such as Bulk's "Each clip’s own";
 //   3. Ratio — ONE cell: the current ratio's tiny outlined shape + its label; a click cycles to
 //      the next ratio (adaptive → 9:16 → 16:9 → 1:1 → 4:3 → 3:4 → adaptive);
-//   4. the cost (14 px mono) + its note;
-//   5. the gear disc + the primary pill ("Generate ⌘⏎" / "Queue 12 clips ⌘⏎"), 46 px; blocked =
+//   4. Sound — ONE cell under the ratio (2026-09-26): a tiny speaker + "on" / "off"; a click
+//      toggles (Wan's `audio`; default on = the clip's sound);
+//   5. the cost (14 px mono) + its note;
+//   6. the gear disc + the primary pill ("Generate ⌘⏎" / "Queue 12 clips ⌘⏎"), 46 px; blocked =
 //      the verb stays, the reason sits under it, the pill dims (no `disabled`, so the title and the
 //      click — onBlockedClick, e.g. the Atlas key dialog — work).
 // No "Advanced" any more (the seed lives in Studio's Prompting sheet). Pure and props-driven.
@@ -45,6 +47,12 @@ type RunRatio = {
   onChange: (r: string) => void;
 };
 
+type RunSound = {
+  /** true = the video keeps sound (Wan's `audio`) */
+  value: boolean;
+  onChange: (v: boolean) => void;
+};
+
 export type RunColumnProps = {
   resolution: string;
   onResolution: (r: string) => void;
@@ -53,6 +61,7 @@ export type RunColumnProps = {
   /** a fixed length cell instead of Auto/Custom (Bulk: "Each clip’s own") */
   lengthLabel?: string;
   ratio?: RunRatio;
+  sound?: RunSound;
   cost: string;
   costNote: ReactNode;
   gearOn?: boolean;
@@ -90,6 +99,23 @@ function RatioShape({ r }: { r: string }) {
   return <i className={`sh${m ? "" : " auto"}`} style={{ width: sw, height: sh }} aria-hidden />;
 }
 
+/** A 14 px speaker, stroked like the ratio shape: waves when on, a cross when off. */
+function SoundGlyph({ on }: { on: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M1.75 5.25h2.1L7 2.6v8.8L3.85 8.75h-2.1z" />
+      {on ? (
+        <>
+          <path d="M9.1 5.2a2.4 2.4 0 0 1 0 3.6" />
+          <path d="M10.9 3.5a4.8 4.8 0 0 1 0 7" />
+        </>
+      ) : (
+        <path d="M9.3 5.4l3 3.2M12.3 5.4l-3 3.2" />
+      )}
+    </svg>
+  );
+}
+
 export default function RunColumn({
   resolution,
   onResolution,
@@ -97,6 +123,7 @@ export default function RunColumn({
   length,
   lengthLabel,
   ratio,
+  sound,
   cost,
   costNote,
   gearOn,
@@ -182,7 +209,20 @@ export default function RunColumn({
         </button>
       )}
 
-      <div className="st-spacer" />
+      {sound && (
+        <button
+          type="button"
+          className="st-cell st-ratio1 st-sound1"
+          title="Sound · click to change"
+          aria-label={`Sound: ${sound.value ? "on" : "off"} · click to change`}
+          onClick={() => sound.onChange(!sound.value)}
+        >
+          <span className="k">Sound</span>
+          <SoundGlyph on={sound.value} />
+          <span className="num">{sound.value ? "on" : "off"}</span>
+        </button>
+      )}
+
       <div className="st-cost">
         <b>{cost}</b>
         <span>{costNote}</span>

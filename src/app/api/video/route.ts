@@ -14,6 +14,7 @@ import { startWanJob } from "@/lib/wanStart";
 //          second of output for each resolution, for the Studio's cost line.
 //   POST { id?, job, settings, analysisUsd?, analysis?, characterId?, characterIds?, promptOverride? }
 //        (characterIds, R15: every person's character in order — kept in params for "Videos with X")
+//        (settings.audio: optional boolean, false = no sound; anything else → 400)
 //          → { generationId, jobRef, prompt, settings, usd } — `prompt` is what shipped (the hand edit
 //          when `promptOverride` passed startWanJob's token checks, else the composed prompt)
 // POST: auth (401) → the job (readWanJob: more than 3 people, a file that is not ours → 400) → a
@@ -46,6 +47,11 @@ export async function POST(req: NextRequest) {
     if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
     const job = read.job;
     if (!hasPic(job.clip)) return NextResponse.json({ error: CLIP_MISSING }, { status: 400 });
+    // Sound (settings.audio, 2026-09-26): absent = on; anything but a boolean is refused
+    const audio = isObj(body?.settings) ? body.settings.audio : undefined;
+    if (audio !== undefined && typeof audio !== "boolean") {
+      return NextResponse.json({ error: "Sound must be on or off." }, { status: 400 });
+    }
 
     const admin = createAdminClient();
     // the ACTIVE key (several per account since 2026-09-26) — none → 428 as before

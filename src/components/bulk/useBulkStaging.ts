@@ -82,7 +82,8 @@ const TRIM_PARALLEL = 3;
 
 // ── clips mode (Wan 3.0) ─────────────────────────────────────────────────────
 
-export type WanStageSettings = { resolution: WanResolution; ratio: WanRatio; duration: number | "auto" };
+/** `audio` (Sound, 2026-09-26): batch-wide only, no per-clip override; false = silent videos. */
+export type WanStageSettings = { resolution: WanResolution; ratio: WanRatio; duration: number | "auto"; audio: boolean };
 export type WanStageForm = {
   characterId: string | null;
   /** undefined = the character's default outfit · null = no outfit · a wardrobe outfit id */
@@ -152,7 +153,7 @@ const WAN_FORM0: WanStageForm = {
   extra: "",
   describe: false,
   analyze: true,
-  settings: { resolution: "480p", ratio: "adaptive", duration: "auto" },
+  settings: { resolution: "480p", ratio: "adaptive", duration: "auto", audio: true },
   props: [],
 };
 export const WAN_OVERRIDE0: WanClipOverride = { on: false, notes: "", extra: "", duration: null };
@@ -213,6 +214,7 @@ function wanFormOfSeed(w: WanSeed): WanStageForm {
         s.duration === "auto" || (typeof s.duration === "number" && Number.isInteger(s.duration))
           ? s.duration
           : WAN_FORM0.settings.duration,
+      audio: s.audio !== false, // absent (older batches / seeds) = on
     },
     props: (Array.isArray(w.props) ? w.props : [])
       .filter((p) => p && typeof p.url === "string" && p.url && propLabelOk(p.label))

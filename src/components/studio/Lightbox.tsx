@@ -7,7 +7,7 @@
 // A Wan 3.0 row's rail: the character (face + name) and whom it replaced (Gemini's target,
 // "@Video1" dropped), the exact inputs with their tokens (uploads(params.job); each a link to its
 // full-res original in a new tab — R13), resolution ·
-// length / model / ratio / time / cost on the Atlas key, the prompt that shipped (R13), then
+// length / model / ratio / sound (only "off") / time / cost on the Atlas key, the prompt that shipped (R13), then
 // Reuse + Send to Board. Other rows (old SKY videos) keep the parameter table; the Studio shows
 // no image rows since the image pipeline was removed (2026-09-26), and an image row never gets a
 // Reuse control here.
@@ -102,7 +102,7 @@ export default function Lightbox() {
   const wanRail = (job: Job) => {
     const who = subjectOf(job, s.video.characters);
     const replaced = replacedOf(job);
-    const set = (job.params?.settings ?? {}) as { resolution?: unknown; ratio?: unknown };
+    const set = (job.params?.settings ?? {}) as { resolution?: unknown; ratio?: unknown; audio?: unknown };
     const pw = job.params?.width;
     const ph = job.params?.height;
     const len = lengthOf(job);
@@ -152,6 +152,7 @@ export default function Lightbox() {
                 {typeof pw === "number" && typeof ph === "number" && pw > 0 && ph > 0 ? ` · ${aspect(pw, ph)}` : ""}
               </td>
             </tr>
+            {set.audio === false && <tr><td>sound</td><td>off</td></tr>}
             <tr><td>time</td><td>{elapsed}</td></tr>
             <tr><td>cost</td><td>{job.status === "error" ? "$0 · nothing charged" : `${fmtUsdFlat(wanAtlasUsd(job))} · Atlas key`}</td></tr>
           </tbody>

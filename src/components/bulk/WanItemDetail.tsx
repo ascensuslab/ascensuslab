@@ -110,6 +110,8 @@ export type ItemFacts = {
   resolution: string;
   length: string;
   ratio: string;
+  /** Sound off: the shipped settings.audio === false, else (no generation yet) the batch's */
+  silent: boolean;
   /** the @ pictures, the clip last (History's row order) */
   pics: { url: string; token: string; what: string; video: boolean }[];
   prompt: { text: string; edited: boolean; preview: boolean } | null;
@@ -190,6 +192,7 @@ export function itemFacts(g: SourceGroup, e: BatchEngine, wan: WanBatchView): It
   const set = obj(gp.settings);
   const resolution = str(set.resolution) || wan.resolution;
   const ratio = str(set.ratio) || wan.ratio;
+  const silent = "audio" in set ? set.audio === false : !wan.audio;
   let length: string;
   if (posNum(set.duration)) length = `${posNum(set.duration)} s`;
   else {
@@ -242,6 +245,7 @@ export function itemFacts(g: SourceGroup, e: BatchEngine, wan: WanBatchView): It
     resolution,
     length,
     ratio,
+    silent,
     pics,
     prompt,
     outUrl: slot.state === "done" ? (gen?.image_urls?.[0] ?? null) : null,
@@ -315,6 +319,7 @@ export default function WanItemDetail({
   if (f.props.length > 0) meta.push(["props", f.props.join(" · ")]);
   meta.push(["resolution · length", `${f.resolution} · ${f.length}`]);
   meta.push(["ratio", f.ratio]);
+  if (f.silent) meta.push(["sound", "off"]);
 
   const copy = () => {
     if (!f.prompt) return;

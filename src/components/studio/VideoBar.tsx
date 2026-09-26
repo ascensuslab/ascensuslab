@@ -8,9 +8,10 @@
 //   (hover → RefsPanel, click → pinned; the name ▾ → CharacterPicker; ✕ removes a person but
 //   the last) and "+ person n/3".
 //   Middle: the Wardrobe | Prompt seg → WardrobeView (outfit · background · props) or
-//   PromptPane (the prompt, editable in place). Hovering an input lights its tokens.
+//   NotesPane (2026-09-26: the describe checkbox + the Notes prompt enhance reads; the full prompt
+//   is edited in the Prompting sheet only). Hovering an input lights its tokens (in the sheet).
 //   RunColumn (R7): resolution, length (Auto = the clip's, Custom = a slider 2 … the clip's
-//   whole seconds), one ratio cell that cycles (the seed lives in the Prompting sheet),
+//   whole seconds), one ratio cell that cycles, one Sound cell that toggles (the seed lives in the Prompting sheet),
 //   the cost on the Atlas key (+ Gemini's cent when it will run), the gear (PromptingSheet) and
 //   Generate (⌘⏎) = useStudioState.generate(). Blocked: the verb stays, the first reason under it;
 //   a missing Atlas key opens the Account menu's key dialog.
@@ -25,7 +26,7 @@ import ClipPanel from "@/components/studio/ClipPanel";
 import RefsPanel from "@/components/studio/RefsPanel";
 import CharacterPicker from "@/components/studio/CharacterPicker";
 import WardrobeView, { type PeekAsk } from "@/components/studio/WardrobeView";
-import PromptPane from "@/components/studio/PromptPane";
+import NotesPane from "@/components/studio/NotesPane";
 import PromptingSheet from "@/components/studio/PromptingSheet";
 import BarTabs from "@/components/studio/BarTabs";
 import { estWanUsd, fmtUsdFlat } from "@/lib/pricing";
@@ -188,7 +189,8 @@ export default function VideoBar() {
     if (!blocked) return;
     if (v.keyMissing && blocked.startsWith("save your Atlas key")) v.openKeyPanel();
     else if (blocked.startsWith("Turn prompt enhance on")) setGear(true);
-    else if (blocked.startsWith("the edited prompt") || blocked.startsWith("the prompt is")) setView("prompt");
+    // the prompt itself is edited in the Prompting sheet (the bar's Prompt view shows the notes since 2026-09-26)
+    else if (blocked.startsWith("the edited prompt") || blocked.startsWith("the prompt is")) setGear(true);
     else if (blocked.startsWith("add the clip")) clipInput.current?.click();
     else if (blocked.startsWith("pick a character")) setPicker(0);
   };
@@ -275,7 +277,7 @@ export default function VideoBar() {
             {view === "wardrobe" ? (
               <WardrobeView v={v} who={Math.min(who, people.length - 1)} onWho={setWho} onPeek={onPeek} />
             ) : (
-              <PromptPane v={v} lit={lit} />
+              <NotesPane v={v} />
             )}
           </div>
           <div className="st-bar-sep" />
@@ -302,6 +304,7 @@ export default function VideoBar() {
               </>
             }
             ratio={{ value: v.ratio, options: WAN_RATIOS, onChange: (r) => v.setSettings({ ratio: r as typeof v.ratio }) }}
+            sound={{ value: v.audio, onChange: (on) => v.setSettings({ audio: on }) }}
             gearOn={gear}
             onGear={() => setGear((g) => !g)}
             primary={{

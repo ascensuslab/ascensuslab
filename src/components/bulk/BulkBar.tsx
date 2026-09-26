@@ -445,6 +445,7 @@ export default function BulkBar({
           onResolution={(r) => w.setSettings({ resolution: r as WanResolution })}
           lengthLabel="Each clip’s own"
           ratio={{ value: f.settings.ratio, options: WAN_RATIOS, onChange: (r) => w.setSettings({ ratio: r as WanRatio }) }}
+          sound={{ value: f.settings.audio !== false, onChange: (on) => w.setSettings({ audio: on }) }}
           cost={`≈ ${fmtUsdFlat(w.cost.atlasUsd)}`}
           costNote={
             <>

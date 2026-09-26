@@ -281,7 +281,7 @@ const DRAFT_KEY = "rs.wan.draft";
 const DRAFT_VERSION = 3;
 /** the shortest video Wan makes (wanSettings' 2–30 s) */
 const LENGTH_FLOOR = 2;
-const DEFAULT_SETTINGS: WanSettingsInput = { resolution: "480p", duration: "auto", ratio: "adaptive", seed: null };
+const DEFAULT_SETTINGS: WanSettingsInput = { resolution: "480p", duration: "auto", ratio: "adaptive", audio: true, seed: null };
 /** Only files already in our R2 bucket can be dropped in as URLs (the server
  *  refuses anything else); same origin as src/lib/thumb.ts. */
 const STORAGE_ORIGIN = "https://storage.realstagram.ai/";
@@ -460,6 +460,7 @@ function toSettings(v: unknown): WanSettingsInput {
     resolution: (WAN_RESOLUTIONS as readonly unknown[]).includes(o.resolution) ? (o.resolution as WanResolution) : "480p",
     duration: typeof d === "number" && Number.isFinite(d) ? Math.trunc(d) : "auto",
     ratio: (WAN_RATIOS as readonly unknown[]).includes(o.ratio) ? (o.ratio as WanRatio) : "adaptive",
+    audio: o.audio !== false, // absent (old rows, old drafts) = on
     seed: typeof seed === "number" && Number.isFinite(seed) && seed >= 0 ? Math.trunc(seed) : null,
   };
 }
@@ -1607,6 +1608,8 @@ export function useWanVideo() {
     setSettings: (patch: Partial<WanSettingsInput>) => setForm((f) => ({ ...f, settings: { ...f.settings, ...patch } })),
     resolution,
     ratio,
+    /** Sound (Wan's `audio`): on unless switched off */
+    audio: form.settings.audio !== false,
     duration,
     autoLength,
     clipSeconds,

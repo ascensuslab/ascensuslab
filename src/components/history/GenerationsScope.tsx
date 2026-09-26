@@ -77,6 +77,8 @@ export type RowFacts = {
   resolution: string | null;
   seconds: number | null;
   ratio: string | null;
+  /** Sound switched off (params.settings.audio === false); absent / true = on, said nowhere */
+  silent: boolean;
   character: string | null;
   face: string | null;
   target: string | null;
@@ -141,6 +143,7 @@ function rowFacts(r: GenRow): RowFacts {
     resolution,
     seconds,
     ratio: str(set.ratio) || null,
+    silent: set.audio === false,
     character: str(ch0.name) || null,
     face: faceUrl || null,
     target: str(ch0.target) || null,
@@ -563,6 +566,7 @@ function LightboxRail({ row }: { row: GenRow }) {
       const dims = typeof p.width === "number" && typeof p.height === "number" ? `${p.width} × ${p.height}` : null;
       meta.push(["ratio", [f.ratio, dims].filter(Boolean).join(" · ")]);
     }
+    if (f.silent) meta.push(["sound", "off"]);
     if (p.seed != null) meta.push(["seed", String(p.seed)]);
   } else {
     if (typeof p.width === "number" && typeof p.height === "number") meta.push(["size", `${p.width} × ${p.height}`]);

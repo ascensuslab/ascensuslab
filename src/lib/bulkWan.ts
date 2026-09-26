@@ -39,7 +39,9 @@ export type WanBatchParams = {
   describe: boolean;
   /** the batch-wide Gemini toggle: analyze every clip before it is submitted */
   analyze: boolean;
-  settings: { resolution: WanResolution; ratio: WanRatio; duration: number | "auto" };
+  /** `audio` (Sound, 2026-09-26): batch-wide, false = silent videos; batches before it have
+   *  none = on (wanSettings: only an explicit false turns it off) */
+  settings: { resolution: WanResolution; ratio: WanRatio; duration: number | "auto"; audio?: boolean };
   costPerItem: 0;
   clips: number;
 };
