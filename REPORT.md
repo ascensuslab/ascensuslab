@@ -4,7 +4,7 @@
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
 `docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
-_Last updated: 2026-09-26 (cleanup + optimise day — Phase 1 `a00d17e`, slices 1–6 through `5e33eb3`)._
+_Last updated: 2026-09-26 (cleanup + optimise day — Phase 1 `a00d17e`, slices 1–6, image pipeline removed `e6f8a99`)._
 
 ## Current state — 2026-09-26
 **The app is video-first**: Studio › Video (the floating generation bar over a video gallery), Bulk ›
@@ -16,7 +16,7 @@ popover for allow-listed accounts). Video = **Wan 3.0 on Atlas Cloud** on the us
 prompt built from Daniel's templates (`src/lib/wan/templates.ts`, byte-identical: `npm run wan:golden`
 7/7), "Prompt enhance" (Gemini 3.8 Flash via OpenRouter, ≈ $0.01, app spend) runs on Generate when on.
 
-**Tree** (this machine, `main`): **15 local commits ahead of `origin/main`, NOT pushed** (the five below + `27fa2c7` + `a2da20a` + the 2026-09-26 cleanup/optimise commits `a00d17e` `79d1f6d` `da0ff1a` `8819b04` `57ad2b0` `e5c6de9` `397686c` `d0ec6d8` `5e33eb3` + this REPORT commit; see "Cleanup 2026-09-26" and "Optimise 2026-09-26" below) — `1b7e1e2` (Wan 3.0
+**Tree** (this machine, `main`): **18 local commits ahead of `origin/main`, NOT pushed** (the five below + `27fa2c7` + `a2da20a` + the 2026-09-26 cleanup/optimise commits `a00d17e` `79d1f6d` `da0ff1a` `8819b04` `57ad2b0` `e5c6de9` `397686c` `d0ec6d8` `5e33eb3` + this REPORT commit; see "Cleanup 2026-09-26" and "Optimise 2026-09-26" below) — `1b7e1e2` (Wan 3.0
 + OpenRouter, SKY removed), `0ca5d6b` (per-resolution pricing), `9dc414c` (REPORT), `a9a4703`
 (characters · wardrobe · Bulk Wan · dev mode · props + editable-prompt infra) and **`27fa2c7`
 "Redesign 2026-09 · Stone · video-first" (2026-09-26, 121 files)** = the whole redesign — slices R0 (Stone foundation) · R0b (14 s limit + `/api/video/trim`)
@@ -71,6 +71,13 @@ commit `27fa2c7`. **Pending, in this order**
      client-side: a batch stays "running" in the DB until its monitor is opened once — known, see
      TO_IMPLEMENT §5); History side panel shows the exact inputs; Costs "$4.10 this week on the Atlas
      key". One bug found: the gallery's character chip was missing on one of the two batch tiles → R14.
+
+**IMAGE PIPELINE REMOVED — commit `e6f8a99` (2026-09-26, Daniel's decision):** Krea2/RunPod images, templates,
+Bulk images + video frames, Carousels and dev mode are gone from the code; every reader of old rows stays
+(History, Costs, read-only image-batch monitor). Reference: tag **`image-pipeline-final`** (`8b00a9e`) and
+`archive/image-pipeline/README.md`. Bring it back = `git revert e6f8a99` while it applies. The Atlas key route
+is `/api/account/atlas-key` now. RunPod / `DEV_MODE_ACCOUNTS` env vars in Vercel are read by nothing —
+delete after the deploy is confirmed (Daniel's word). Images get their own day later; priority is video.
 
 **Cleanup 2026-09-26, Phase 1 (reorganise, no behaviour change)**: the repo layout is now `CLAUDE.md` →
 `REPORT.md` → `docs/` (live) and `archive/` (frozen: `archive/docs/` = the 21 `PHASE_*.md` + the two `FABLE_*.md`
@@ -146,7 +153,7 @@ landing page — socials/DMs link to /login) and to start "big content" producti
 ## Product surfaces (all shipped; live except the 2026-09-24, 2026-09-25 and 2026-09-26 work — not pushed yet)
 **Stone redesign (2026-09-26):** the UI below is the video-first Stone UI (dock, one panel per page,
 the floating generation bar); the dev-mode screens keep their old layout inside it. Detail: `docs/CHANGELOG.md` (2026-09-26) and `docs/REDESIGN_2026-09.md`.
-**Image pipeline REMOVED 2026-09-26** (commit named in "Current state"): Studio › Image (Text→Img /
+**Image pipeline REMOVED 2026-09-26** (commit `e6f8a99`): Studio › Image (Text→Img /
 Img→Img / Faceswap·beta), templates, Bulk's Images and Video frames modes, Carousels and the dev-mode
 switch that gated them are gone from the code. Old image rows, image batches and carousels still render
 in History and Costs (readers kept; an old image batch's monitor opens read-only). The working code is at
