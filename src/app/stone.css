@@ -1212,12 +1212,9 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
 
 /* gallery: 7-up, 9:16, radius 10, gap 6 */
 .st-vgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
-.st-vtile{border-radius:10px}
+.st-vtile{border-radius:10px;background:#161412}
 .st-vtile.done{cursor:pointer}
 .st-vtile.done:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-vstate{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;
-  color:rgba(255,255,255,.72);font-size:11px;pointer-events:none}
-.st-vstate b{font:500 12px/1.2 var(--font-num);color:#fff}
 .st-vwho{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);box-sizing:border-box;display:flex;align-items:center;gap:5px;
   padding:2px 8px 2px 2px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;font-size:10px;line-height:16px;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;pointer-events:none}
@@ -1227,6 +1224,41 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
 .st-vtile .rs-tilefail{border-radius:inherit}
 .st-vtile .st-x{opacity:0;transition:opacity var(--m-fade)}
 .st-vtile:hover .st-x,.st-vtile .st-x:focus-visible{opacity:1}
+/* card 5a · the quiet tint (design/handoff-2026-09-26 2/CARD.md, docs/REDESIGN_2026-09.md "Round 2 —
+   the generation card"): the tile (#161412, the design's literal) and the tint are the same in both
+   themes. GenTint writes each circle's translate / scale / opacity from one rAF loop. */
+.st-vtint{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none}
+.st-vtint .blur{position:absolute;inset:-60px;filter:blur(48px) saturate(.64)}
+.st-vtint .w{position:absolute;inset:0}
+.st-vtint .w i{position:absolute;left:0;top:0;border-radius:50%;transition:background-color .4s ease-out}
+.st-vtint .grain{position:absolute;inset:0;width:100%;height:100%;opacity:.18;mix-blend-mode:overlay}
+.st-vtint.out{animation:st-vout .9s cubic-bezier(.215,.61,.355,1) both}
+@keyframes st-vout{to{opacity:0}}
+/* done: the frame comes into focus out of the tint (a card that finished during the session) */
+.st-vtile.live>canvas.st-vstill{opacity:0}
+.st-vtile.live>canvas.st-vstill.reveal{opacity:1;animation:st-vreveal .9s cubic-bezier(.215,.61,.355,1) both}
+@keyframes st-vreveal{from{opacity:0;filter:blur(12px);transform:scale(1.06)}to{opacity:1;filter:blur(0);transform:scale(1)}}
+.st-vtile .st-badge.st-vin{animation:st-vin .4s ease-out both}
+@keyframes st-vin{from{opacity:0}}
+.st-vnew{width:6px;height:6px;border-radius:50%;background:var(--id-green-dark);flex:none}
+/* keep this tab open (enhancing / sending): the dot, fading at queued */
+.st-vkeep{position:absolute;left:9px;top:9px;width:6px;height:6px;border-radius:50%;background:#a19b91}
+.st-vkeep.out{animation:st-vout 1.2s ease-out both}
+/* failed: TileFail's content, restyled over the red tint */
+.st-vtile .rs-tilefail{background:color-mix(in oklch,var(--bad) 34%,rgba(20,19,17,.5));box-shadow:none;align-items:flex-start;
+  justify-content:center;text-align:left;gap:7px;padding:0 14px}
+.st-vtile.live .rs-tilefail{animation:st-vin .4s ease-out both}
+.st-vtile .rs-tilefail em{font:700 14px/1.2 var(--font-ui);color:#fff}
+.st-vtile .rs-tilefail span{font:400 11px/1.4 var(--font-ui);color:#fff;-webkit-line-clamp:6;overflow-wrap:anywhere}
+.st-vtile .rs-tilefail .money{font:400 9.5px/1 var(--font-num);letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.85);margin-top:4px}
+/* the Studio header's "n sending · keep this tab open" */
+.st-sendpill{flex:none;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:var(--r-pill);background:var(--surface-3);
+  font-size:12px;line-height:1.3;color:var(--text-2);white-space:nowrap}
+.st-sendpill i{width:5px;height:5px;border-radius:50%;background:var(--text-2);flex:none}
+.st-sendpill b{font-family:var(--font-num);font-weight:700}
+.st-sendpill.out{animation:st-vout 1.2s ease-out both}
+.st-vtile.live>video.st-vprobe{opacity:0}
+@media (prefers-reduced-motion:reduce){.st-vtile.live>canvas.st-vstill.reveal{animation-name:st-vin}}
 .st-vempty{margin-top:8px;height:220px;border-radius:16px;border:1.5px dashed var(--line-strong);display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:4px;color:var(--text-2);font-size:var(--t-sm);text-align:center}
 .st-vempty b{color:var(--text);font-weight:600;font-size:var(--t-md)}

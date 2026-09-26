@@ -3,36 +3,40 @@
 // Studio › Video's gallery (docs/REDESIGN_2026-09.md §5 R1 · Studio Photo Stack): 7 tiles a row,
 // 9:16, radius 10, gap 6; the first frame (the video's own #t=0.5 metadata frame — never an
 // autoplaying grid), "▶ 0:09" top-left, the character chip (16 px face + name) bottom-left.
-// Every state renders inside the same box (the grid never reflows): enhancing the prompt ·
-// sending · queued · generating + elapsed (1.8 s shimmer) · done · failed + the verbatim reason +
-// "nothing charged" (a failed Wan job is never billed on the Atlas key). The first two are the
-// optimistic card's stages (instant feedback, 2026-09-26: the card appears on the Generate
-// click); a card that failed before the server took it has a ✕ on hover (no row to clear).
+// Every state renders inside the same box (the grid never reflows). The working card (card 5a,
+// "quiet palette", 2026-09-26 — design/handoff-2026-09-26 2/CARD.md) is only colour: the source
+// clip's own palette, blurred and drifting (GenTint), from the Generate click (instant feedback:
+// enhancing → sending, the optimistic card's stages) through queued · generating · loading (row
+// done, frame not drawn yet) — no stage words, no clock (Daniel). A 6 px dot while the tab still
+// matters (enhancing / sending), fading at queued. Done: the frame comes into focus out of the
+// tint (0.9 s), the ▶ badge carries a green "new" dot until the first hover. Failed: the tint
+// goes red, "failed" · the verbatim reason · "nothing charged" (a failed Wan job is never billed
+// on the Atlas key); a card that failed before the server took it has a ✕ on hover (no row to
+// clear). Rows already finished when the page loaded render as before (no tint, no fade).
 // Hover plays muted; sound only in the lightbox.
 // Click a finished tile → the lightbox. The body keeps 360 px at the bottom for the bar.
 
 import { useEffect, useRef, useState } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
 import {
+  clipOf,
   isActive,
   isUnsent,
   lengthOf,
   matchesVideoFilter,
+  paletteOf,
   stageOf,
   subjectsLabel,
   subjectsOf,
   videosOf,
-  type JobStage,
 } from "@/components/studio/studioJobs";
+import GenTint from "@/components/studio/GenTint";
+import { NEUTRAL_PALETTE, clipPalette, type TintStage } from "@/components/studio/cardTint";
 import { TileFail } from "@/components/ui/unified";
 import { fmtClock } from "@/components/bar/RunColumn";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { Job } from "@/lib/jobs";
 import type { CharacterWithAssets } from "@/lib/characters";
-
-function fmtElapsed(ms: number): string {
-  return fmtClock(Math.max(0, Math.floor(ms / 1000)));
-}
 
 // ── media load (R15): ~26 tiles each opening a <video preload="metadata"> at once made the CDN
 // drop connections (bursts of net::ERR_CONNECTION_RESET). A tile now mounts its video only when
@@ -60,23 +64,44 @@ function releaseSlot() {
   else inFlight = Math.max(0, inFlight - 1);
 }
 
-/** The active tile's words: the optimistic card's stage while it has one, else the row's status. */
-const STAGE_WORD: Record<JobStage, string> = { enhancing: "enhancing the prompt", sending: "sending" };
-function activeWord(j: Job): string {
+/** The tint's stage: the optimistic card's while it has one, else the row's status; a done row
+ *  whose frame is not drawn yet is "loading". */
+function tintStageOf(j: Job): TintStage {
   const stage = stageOf(j);
-  if (stage) return STAGE_WORD[stage];
-  return j.status === "generating" ? "generating" : "queued";
+  if (stage === "enhancing") return 0;
+  if (stage === "sending" || j.status === "submitting") return 1;
+  if (j.status === "queued") return 2;
+  if (j.status === "generating") return 3;
+  return 4;
+}
+
+/** The card's 4 tint colours: the ones read at the Generate click (the card carries them), else —
+ *  a row heard without them, e.g. a reload mid-generation — read now from the row's clip, else
+ *  the neutral stone tones. `want` = this tile shows a live tint (never for old rows). */
+function useCardPalette(j: Job, want: boolean): readonly string[] {
+  const own = paletteOf(j);
+  const src = !own && want ? clipOf(j) : "";
+  const [read, setRead] = useState<{ src: string; palette: string[] | null }>({ src: "", palette: null });
+  useEffect(() => {
+    if (!src) return;
+    let alive = true;
+    void clipPalette(src).then((palette) => {
+      if (alive) setRead({ src, palette });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [src]);
+  return own ?? ((read.src === src && read.palette) || NEUTRAL_PALETTE);
 }
 
 function VideoTile({
   j,
-  now,
   characters,
   onOpen,
   onDismiss,
 }: {
   j: Job;
-  now: number;
   characters: readonly CharacterWithAssets[];
   onOpen: () => void;
   onDismiss: () => void;
@@ -153,14 +178,33 @@ function VideoTile({
       // nothing drawn: the tile stays black
     }
   };
-  const play = () => setHovering(true);
-  const stop = () => setHovering(false);
   const failed = j.status === "error";
   const active = isActive(j);
+  const stage = stageOf(j);
+  // `live`: this tile saw the job working during this session — the tint, the reveal and the
+  // "new" mark are for these only; a row that was already done at load renders as before
+  const [live, setLive] = useState(active);
+  if (active && !live) setLive(true);
+  // the "keep this tab open" dot: while enhancing / sending, then a 1.2 s fade (not on failure)
+  const [hadStage, setHadStage] = useState(!!stage);
+  if (stage && !hadStage) setHadStage(true);
+  const [keepGone, setKeepGone] = useState(false);
+  const [tintGone, setTintGone] = useState(false);
+  // "new" (session, this tile): a video that finished here, until its first hover
+  const [hovered, setHovered] = useState(false);
+  const isNew = live && j.status === "done" && !hovered;
+  const revealing = live && j.status === "done" && (!url || still);
+  const showTint = !tintGone && (failed || (live && (active || j.status === "done")));
+  const palette = useCardPalette(j, live);
+  const play = () => {
+    setHovering(true);
+    setHovered(true);
+  };
+  const stop = () => setHovering(false);
   return (
     <div
       ref={tileRef}
-      className={`st-tile st-vtile${url ? " done" : ""}`}
+      className={`st-tile st-vtile${url ? " done" : ""}${live ? " live" : ""}`}
       data-id={j.dbId ?? j.id}
       role={url ? "button" : undefined}
       tabIndex={url ? 0 : undefined}
@@ -175,10 +219,11 @@ function VideoTile({
       onMouseEnter={url ? play : undefined}
       onMouseLeave={url ? stop : undefined}
     >
-      {url && <canvas ref={canvasRef} className="st-vstill" aria-hidden />}
+      {url && <canvas ref={canvasRef} className={`st-vstill${revealing ? " reveal" : ""}`} aria-hidden />}
       {url && granted && !still && (
         <video
           key="first-frame"
+          className="st-vprobe"
           src={`${url}#t=0.5`}
           preload="auto"
           muted
@@ -215,14 +260,22 @@ function VideoTile({
           loop
         />
       )}
-      {active && (
-        <>
-          <span className="st-shimmer" />
-          <span className="st-vstate">
-            {activeWord(j)}
-            <b>{fmtElapsed(now - j.startedAt)}</b>
-          </span>
-        </>
+      {showTint && (
+        <GenTint
+          palette={palette}
+          stage={tintStageOf(j)}
+          failed={failed}
+          leaving={revealing}
+          seed={j.id}
+          onGone={() => setTintGone(true)}
+        />
+      )}
+      {hadStage && !failed && !keepGone && (
+        <span
+          className={`st-vkeep${stage ? "" : " out"}`}
+          title="Keep this tab open until the video is queued"
+          onAnimationEnd={() => setKeepGone(true)}
+        />
       )}
       {failed && <TileFail word="failed" reason={j.error || "the video could not be made"} money="nothing charged" />}
       {failed && isUnsent(j) && (
@@ -239,9 +292,9 @@ function VideoTile({
           ✕
         </button>
       )}
-      {len > 0 && !failed && (
-        <span className="st-badge num" style={{ left: 8, top: 8 }}>
-          ▶ {fmtClock(len)}
+      {len > 0 && !failed && !active && (
+        <span className={`st-badge num${live ? " st-vin" : ""}`} style={{ left: 8, top: 8 }}>
+          {isNew && <i className="st-vnew" />}▶ {fmtClock(len)}
         </span>
       )}
       {label && (
@@ -263,13 +316,6 @@ export default function VideoGallery() {
   const s = useStudio();
   const characters = s.video.characters;
   const shown = videosOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, characters));
-  const anyActive = shown.some(isActive);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!anyActive) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [anyActive]);
 
   return (
     <div className="st-body bar">
@@ -288,7 +334,6 @@ export default function VideoGallery() {
             <VideoTile
               key={j.id}
               j={j}
-              now={now}
               characters={characters}
               onOpen={() => s.setLightboxId(j.id)}
               onDismiss={() => s.dismissCard(j.id)}

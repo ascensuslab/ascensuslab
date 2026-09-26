@@ -66,9 +66,20 @@ export type JobStage = "enhancing" | "sending";
  *  `unsent` = a card that failed before the server took it (the enhance failed, or
  *  /api/video refused it): no row exists, so the ✕ on its tile (or
  *  "Clear failed") only drops it from the feed. */
-export type StudioJob = Job & { stage?: JobStage; unsent?: boolean };
+export type StudioJob = Job & {
+  stage?: JobStage;
+  unsent?: boolean;
+  /** the card's tint (card 5a, 2026-09-26): 4 colours read off the source clip's first frame at
+   *  the Generate click (cardTint.ts clipPalette); kept through a Realtime merge like the rest */
+  palette?: string[];
+};
 export const stageOf = (j: Job): JobStage | undefined => (j as StudioJob).stage;
 export const isUnsent = (j: Job): boolean => !!(j as StudioJob).unsent;
+export const paletteOf = (j: Job): string[] | undefined => (j as StudioJob).palette;
+
+/** The row's source clip URL (params.job.clip), "" when the row has none (the optimistic card,
+ *  old rows) — a row heard without the card's palette (a reload mid-generation) reads it from here. */
+export const clipOf = (j: Job): string => urlOf(obj(j.params?.job).clip);
 
 /** Running: a submitting card whatever its stage, a queued or generating row. */
 export const isActive = (j: Job) => j.status === "submitting" || j.status === "queued" || j.status === "generating";

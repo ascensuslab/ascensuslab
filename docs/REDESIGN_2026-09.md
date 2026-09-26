@@ -455,3 +455,42 @@ no token chip (44 px tiles; the token is in the tooltip and the Peek) · the cli
 only (the file name is the ClipPanel's title) · a third person's position (not drawn) is ours · RefsPanel
 keeps its per-picture widths at 210 tall (the designer's 150×210) · Bulk's run column stays 210 (the
 "Queue 12 clips" / "Uploading 3 of 12…" pills need it) · the old ≤ 1500 px stack zoom .93 is gone.
+
+## Round 2 — the generation card (5a, 2026-09-26), as built
+Source: `design/handoff-2026-09-26 2/CARD.md` ("5a · quiet palette", render `5a-generation-card.png`) +
+Daniel's calls. Notes: `opus5-changes/2026-09-26-card-5a/NOTES.md`; walk `design/showcase/card-5a-walk.mjs`.
+Code: `studio/VideoGallery.tsx` (the tile), `studio/GenTint.tsx` (the tint), `studio/cardTint.ts` (palette +
+motion maths + the shared loop), `studio/StudioHeader.tsx` (the pill), `stone.css` (`.st-vtint`, `.st-vkeep`,
+`.st-vnew`, `.st-sendpill`, the failed restyle).
+- **No stage words, no elapsed clock on the card** (Daniel: "I want them gone"); the stage order and meaning
+  are unchanged in code (`GENERATION_STAGES.md`). `.st-vstate` is gone; `.st-shimmer` stays in the kit.
+- **Tile** 9:16 r10 on `#161412` (the design's literal, both themes); chip bottom-left as before.
+- **The tint** (enhancing → sending → queued → generating → loading = row done, frame not drawn): 4 circles
+  `(120 + 24·i)·scale` px in a layer inset −60 px, `blur(48px) saturate(.64)`, drifting
+  `x = 50 + 28·amp·sin(t·(.27 + .06i)·1.4 + 1.7i)`, `y = 48 + 30·amp·cos(t·(.21 + .05i)·1.4 + 2.3i)` (% of the
+  layer); per stage amp `.5/.9/.2/1/.6`, scale `.8/.95/.7/1.1/1`, opacity `.30/.32/.22/.38/.32 × 1.05`, a
+  stage change blends over 0.4 s (ease-out cubic); static `feTurbulence` grain .18 overlay. One rAF loop for
+  every working card, paused on a hidden tab, stopped when none works; reduced motion = frozen circles.
+- **Palette** = the source clip's first frame: 8×14 canvas, 112 pixels sorted by luminance (Rec. 601), 4
+  equal groups averaged, HSL `s = min(1, s·1.5 + .08)`, `l` 30–76 %. Read once at the Generate click from the
+  snapshot's clip (the blob preview, else our R2 URL with `crossOrigin` + the cache-buster) and stored on the
+  card (`StudioJob.palette`); a row heard without it (reload mid-generation) reads `params.job.clip`;
+  unreadable → four stone tones (the dark `--surface-3 · --raised · --text-3 · --text-2`, boosted). Until the
+  frame is read (≈ 1 s) the neutral tones show, then the colours cross-fade (0.4 s).
+- **Keep this tab open**: a 6 px `#a19b91` dot at 9/9 while enhancing / sending (title "Keep this tab open
+  until the video is queued"), fading 1.2 s at queued; in the existing header, after "videos · running", the
+  pill "**n** sending · keep this tab open" (`--surface-3`, 12 px `--text-2`, 5 px dot, n bold mono) while any
+  card is enhancing / sending, fading 1.2 s when the last one is queued (or failed).
+- **Loading → done**: the tint keeps drifting; the ▶ badge fades in (0.4 s); when the frame is drawn it comes
+  into focus over 0.9 s (opacity 0→1, blur 12→0, scale 1.06→1, ease-out cubic) as the tint fades out, then
+  the tint unmounts. A 6 px `--id-green-dark` "new" dot sits in the badge until the tile's first hover.
+- **Failed**: the circles freeze and go 85 % toward `--bad` (0.4 s), the overlay
+  `color-mix(in oklch, var(--bad) 34%, rgba(20,19,17,.5))` with `TileFail`'s content restyled: "failed" 14/700
+  white · the reason verbatim 11 px · "NOTHING CHARGED" mono 9.5 px .1em; ✕ on hover for unsent cards.
+
+**Departures from CARD.md**: the tint, the reveal and the "new" dot are for cards seen working in this
+session — rows already finished at page load render exactly as before (no tint, no fade); failed rows from
+before the session get the red tile over the neutral tones (no clip is read for them) · the badge no longer
+shows while a card works (the design shows it from "loading" on) · the "new" dot is per tile (a filter switch
+that remounts the tile forgets it) · under reduced motion the reveal is a plain fade (no blur / scale) ·
+"luminance" = Rec. 601 luma (the prototype sorted by r+g+b). Bulk tile and monitor row: not designed yet.

@@ -7,18 +7,45 @@
 // rows) plus names only old rows carry (characterNames) — then the Failed pill (a status, not a
 // character), then "Clear failed (N)": the failed rows leave this feed and the character pages,
 // History keeps them (phase-ah, POST /api/video/clear-failed).
+// Card 5a (2026-09-26): after the "videos · running" line, while any card is still enhancing or
+// sending, the pill "n sending · keep this tab open" (the tab matters until Atlas has the job);
+// it fades out over 1.2 s once the last one is queued (or failed).
 
 import { useRef, useState } from "react";
 import SpendChip from "@/components/costs/SpendChip";
 import { Popover } from "@/components/ui/Popover";
 import { toast } from "@/components/ui/feedback";
 import { useStudio } from "@/components/studio/useStudioState";
-import { characterNames, isActive, videosOf } from "@/components/studio/studioJobs";
+import { characterNames, isActive, stageOf, videosOf } from "@/components/studio/studioJobs";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { clearedTitle } from "@/lib/clearFailed";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 type NameRow = { name: string; character: CharacterWithAssets | null };
+
+/** "n sending · keep this tab open" while n > 0; at 0 it keeps the last n and fades out (1.2 s). */
+function SendingPill({ n }: { n: number }) {
+  const [last, setLast] = useState(n);
+  const [gone, setGone] = useState(n === 0);
+  if (n > 0 && (n !== last || gone)) {
+    setLast(n);
+    setGone(false);
+  }
+  if (gone) return null;
+  return (
+    <span
+      className={`st-sendpill${n === 0 ? " out" : ""}`}
+      title="Keep this tab open until the video is queued"
+      data-testid="studio-sending-pill"
+      onAnimationEnd={() => {
+        if (n === 0) setGone(true);
+      }}
+    >
+      <i />
+      <b>{last}</b> sending · keep this tab open
+    </span>
+  );
+}
 
 export default function StudioHeader() {
   const s = useStudio();
@@ -27,6 +54,7 @@ export default function StudioHeader() {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const videos = videosOf(s.jobs);
   const running = videos.filter(isActive).length;
+  const sending = videos.filter((j) => stageOf(j) && j.status !== "error").length;
   const failedN = videos.filter((j) => j.status === "error").length;
   const f = s.videoFilter;
 
@@ -66,6 +94,7 @@ export default function StudioHeader() {
       <span className="st-sub">
         <span className="num">{videos.length}</span> {videos.length === 1 ? "video" : "videos"} · <span className="num">{running}</span> running
       </span>
+      <SendingPill n={sending} />
       <span className="st-spacer" />
       <div className="st-filters" role="group" aria-label="Filter the gallery">
         <span

@@ -32,6 +32,7 @@ import {
 import type { WanAnalyzeResult } from "@/lib/wan/types";
 import { estWanUsd } from "@/lib/pricing";
 import { isUnsent, type JobStage, type StudioJob } from "@/components/studio/studioJobs";
+import { clipPalette } from "@/components/studio/cardTint";
 
 /** Studio › Video's filter pills: every video, one character's (by name), the failed ones. */
 export type VideoFilter = { kind: "all" } | { kind: "failed" } | { kind: "character"; name: string };
@@ -112,6 +113,14 @@ export function useStudioState() {
       stage,
     };
     setJobs((prev) => [job, ...prev]);
+    // the card's tint (card 5a): the snapshot's clip — this browser's preview when it still has
+    // one (not for a clip cut on the server: the preview is the uncut file), else our storage
+    // URL — read once; unreadable → the tile's neutral stone tones
+    const clip = snap.ui.clip;
+    const src = (!clip?.originalUrl && clip?.preview) || clip?.url || "";
+    void clipPalette(src).then((palette) => {
+      if (palette) patchCard(id, { palette });
+    });
   }
 
   /** Send the snapshot with `analysis` (its own on the no-enhance path, the fresh one after
