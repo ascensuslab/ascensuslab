@@ -4,7 +4,7 @@
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
 `docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
-_Last updated: 2026-09-26 (cleanup + optimise day — Phase 1 `a00d17e`, slices 1–4 through `e5c6de9`)._
+_Last updated: 2026-09-26 (cleanup + optimise day — Phase 1 `a00d17e`, slices 1–6 through `5e33eb3`)._
 
 ## Current state — 2026-09-26
 **The app is video-first**: Studio › Video (the floating generation bar over a video gallery), Bulk ›
@@ -16,7 +16,7 @@ popover for allow-listed accounts). Video = **Wan 3.0 on Atlas Cloud** on the us
 prompt built from Daniel's templates (`src/lib/wan/templates.ts`, byte-identical: `npm run wan:golden`
 7/7), "Prompt enhance" (Gemini 3.8 Flash via OpenRouter, ≈ $0.01, app spend) runs on Generate when on.
 
-**Tree** (this machine, `main`): **12 local commits ahead of `origin/main`, NOT pushed** (the five below + `27fa2c7` + `a2da20a` + the 2026-09-26 cleanup/optimise commits `a00d17e` `79d1f6d` `da0ff1a` `8819b04` `57ad2b0` `e5c6de9`; see "Cleanup 2026-09-26" and "Optimise 2026-09-26" below) — `1b7e1e2` (Wan 3.0
+**Tree** (this machine, `main`): **15 local commits ahead of `origin/main`, NOT pushed** (the five below + `27fa2c7` + `a2da20a` + the 2026-09-26 cleanup/optimise commits `a00d17e` `79d1f6d` `da0ff1a` `8819b04` `57ad2b0` `e5c6de9` `397686c` `d0ec6d8` `5e33eb3` + this REPORT commit; see "Cleanup 2026-09-26" and "Optimise 2026-09-26" below) — `1b7e1e2` (Wan 3.0
 + OpenRouter, SKY removed), `0ca5d6b` (per-resolution pricing), `9dc414c` (REPORT), `a9a4703`
 (characters · wardrobe · Bulk Wan · dev mode · props + editable-prompt infra) and **`27fa2c7`
 "Redesign 2026-09 · Stone · video-first" (2026-09-26, 121 files)** = the whole redesign — slices R0 (Stone foundation) · R0b (14 s limit + `/api/video/trim`)
@@ -108,10 +108,20 @@ session scratchpad — see the `realstagram-current-state` memory). Slices, one 
   only they used), the WardrobeFinder duplicate default export gone; kept exported on purpose: analyze.ts's
   Gate B pieces, `resolveOutfit` (written contract), `paymentsEnabledClient` (Phase F), options.ts's verbatim
   lists. Lint is 0 problems now (the two old carousel warnings fixed). Per-symbol table in the slice notes.
-- Not done today (ranked 5–7, each on Daniel's go): one realtime-subscription hook (the same 17–24-line
-  channel pattern ×6), one batch-row component (drawer / History / monitor rail), retiring `rs.css` on the
-  Stone surfaces (58 files still on `rs-` classes; dev-mode screens stay). Follow-up idea from slice 1: the
-  layout's `getUser` duplicates the middleware's — a request header could save one auth round trip per page.
+- **Slice 5 `d0ec6d8`** — `src/lib/useUserRowsChannel.ts`: the realtime channel plumbing five hooks copied
+  (Studio feed, batch engine, Describe, both History scopes) lives once; merge logic and the slice-2 mount
+  order stay per caller; channel names/filters unchanged. Gated in an isolated worktree.
+- **Slice 6 `5e33eb3`** — the ranked "one batch-row component" was a wrong premise: the drawer's `rs-brow` and
+  History's `st-brow` differ in every cell and the monitor rail has no row. What was copied was logic →
+  `src/components/bulk/batchRowCore.ts` (cost math, reuse guards, image sources/seed) + one `fetchBatchAggs`;
+  zero markup lines changed, screenshots identical, −161 lines.
+- **Slice 7 dropped** ("retire rs.css on the Stone surfaces"): 59 files / 201 `rs-` classes incl. the shared
+  primitives; rs.css must stay for the dev-mode screens anyway; and the `--rs-*` tokens are already a remap
+  onto Stone's, so the designer's light theme lands once in `stone.css` and flows through both. Dead CSS is
+  3 + 4 classes. A markup rewrite for no payoff — not done, not planned.
+- Follow-up ideas (not done): the (app) layout's `getUser` duplicates the middleware's — a request header
+  could save one auth round trip per page (≈ 50–100 ms of the +125 ms TTFB); `useCredits`' profiles channel
+  could join the realtime hook if it ever grows options.
 - Each slice: Opus 5.5 agent, Fable review, tsc 0 · lint 0 errors · golden 7/7 · build clean · read-only
   walk of all 10 pages; notes + patch under `opus5-changes/2026-09-26-cleanup/<slice>/`.
 
