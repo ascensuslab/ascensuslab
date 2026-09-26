@@ -19,6 +19,29 @@ a prod row — the `settledBy` stamp answers it after the next generation; image
 day later (priority video); design-agent loop setup tomorrow (regenerate `design/showcase/tour.mjs` for the
 current app, publish as an artifact, tokens + components as the contract).
 
+**Design loop, round 2 — DONE 2026-09-26 (later that day):** the folder Daniel attaches to the design agent is
+**`design/loop/`** (untracked, like all of `design/`): `README.md` (what changed since the Stone handoff, how the
+loop works, the open questions), `TOKENS_COMPONENTS.md` (tokens as built, shell geometry, every component with its
+file, screens → components, the decided departures from the prototypes), `tokens-as-built.css` (the exact `:root`
++ light blocks of `stone.css`), `PROMPT_CONTEXT.md`, the reference media (`characters/`, `wardrobe/`,
+`media-manifest.json`), and `screens/` = 28 screens × dark/light at 1440×900 2× with `manifest.json` (captions +
+areas). Shot by `design/showcase/loop-shoot.mjs` (read-only walk: every non-GET /api answered 418; 0 console
+errors, 0 page scroll); page built by `design/showcase/build-loop.mjs` → `design/loop/index.html`, published as
+the artifact https://claude.ai/artifact/9yKJR9sFADGDonCFksruKX (screens as files under `web/`). Re-shoot after
+every implemented round: `WAN_PASS=… node loop-shoot.mjs && node build-loop.mjs`, then republish.
+
+**Bulk parallelism → 8 (Daniel, 2026-09-26, Fable's 2-line edit, uncommitted):** `WAN_ANALYZE_PARALLEL` 3 → 8 and
+`WAN_SUBMIT_PARALLEL` 2 → 8 in `src/components/bulk/batchEngineCore.ts`; the monitor's ETA reads the constant, so it
+follows. Gates: tsc 0 · lint 0 · golden 7/7. Watch the first big batch for Atlas 429s (they show as failed clips,
+nothing charged, "Retry n failed").
+
+**Butt sizing toned down (Daniel, 2026-09-26, uncommitted):** the videos over-did the butt; the bust stays. Two wording
+edits in `src/lib/wan/`: `bodyWords.ts` butt big "a big round butt" → "a full, round butt", huge "a huge, massive butt" →
+"a big, round butt" (lists follow: "full round butt" / "big round butt"); `templates.ts` ANALYZE_BODY_PROMPT no longer
+rounds the butt up between two sizes ("For the waist and the butt, choose the closer size" — bust and hips still err
+large). Goldens 02 / 04 / 06 regenerated with the new `npm run wan:golden -- --update` flag (writes a golden only
+when it differs); `wan:golden` 7/7 · tsc 0 · lint 0. Fable's edits, no agent.
+
 ### Earlier today (morning state, kept for the record)
 **The app is video-first**: Studio › Video (the floating generation bar over a video gallery), Bulk ›
 Clips (one saved character × many clips), Characters (references + wardrobe library), Batch monitor,

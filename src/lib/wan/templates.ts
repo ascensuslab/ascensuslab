@@ -189,9 +189,9 @@ photo, choose the size on each scale that best matches what the photo shows:
 A photo may show her from the front, the side and the back; use every view, the side view above all
 for the bust and the butt. Judge each part against a typical adult woman: big is clearly above
 average, huge is far above it, and massive is the extreme end. Judge from the photo alone. When the
-bust, hips or butt falls between two sizes, choose the larger one: the video model tends to make
-bodies smaller than the reference, so erring large keeps her true to the photo. For the waist,
-choose the closer size.
+bust or hips fall between two sizes, choose the larger one: the video model tends to make
+bodies smaller than the reference, so erring large keeps her true to the photo. For the waist and
+the butt, choose the closer size.
 
 Reply with one JSON object that follows the schema: one entry per photo, in the order given, with
 the label given for that photo.

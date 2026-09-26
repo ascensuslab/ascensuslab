@@ -1,5 +1,6 @@
-// GENERATED 2026-09-24 by scripts/wan-sync.mts (script deleted 2026-09-26) from WAN3.0/prompts/wan30-replace-template/body_words.json — do not
-// edit by hand (see templates.ts). Rule 4 of the handoff: strong body wording, but only FIXED words —
+// GENERATED 2026-09-24 by scripts/wan-sync.mts (script deleted 2026-09-26) from WAN3.0/prompts/wan30-replace-template/body_words.json.
+// HAND-EDITED 2026-09-26 (Daniel): the butt scale's big / huge words toned down ("a full, round butt" /
+// "a big, round butt") — the videos over-did the butt; the bust stays as it was. The SHA below is the 09-24 source. Rule 4 of the handoff: strong body wording, but only FIXED words —
 // Gemini only picks a size per scale (the body-size schema's enum); these words reach the prompt.
 // SHA-256 dc908dc0fe5356a6a1f61be4d2bf487388fc6d944b2bb6996502e0bbb6d24f4a  body_words.json
 // _about:
@@ -89,12 +90,12 @@ export const BODY_WORDS: Readonly<Record<WanScale, Readonly<Record<string, WanBo
       "list": "round butt"
     },
     "big": {
-      "text": "a big round butt",
-      "list": "big round butt"
+      "text": "a full, round butt",
+      "list": "full round butt"
     },
     "huge": {
-      "text": "a huge, massive butt",
-      "list": "huge massive butt"
+      "text": "a big, round butt",
+      "list": "big round butt"
     }
   }
 };

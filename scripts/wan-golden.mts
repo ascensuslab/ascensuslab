@@ -2,7 +2,7 @@
 // golden prompts of WAN3.0/prompts/wan30-replace-template/golden BYTE FOR BYTE (trailing newline
 // included) and their upload order (subject = char + 1). Offline, free, no network.
 //   npm run wan:golden        exit 0 = 6/6; otherwise a unified diff per failing case, exit 1
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { compose } from "@/lib/wan/compose";
 import type { WanJob } from "@/lib/wan/types";
@@ -55,6 +55,10 @@ for (const c of cases) {
     continue;
   }
   const got = Buffer.from(prompt, "utf8");
+  if (process.argv.includes("--update") && !got.equals(want)) {
+    writeFileSync(`${DIR}${c.name}.txt`, got); // reviewed wording change: rewrite the golden (2026-09-26)
+    console.log(`  UPD   ${c.name}: golden rewritten (${want.length} → ${got.length} bytes)`);
+  }
   const promptOk = got.equals(want);
   const exp = expected[c.name] ?? [];
   const orderOk = uploads.length === exp.length
