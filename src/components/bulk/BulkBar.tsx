@@ -457,13 +457,29 @@ export default function BulkBar({
               )}
             </>
           }
-          primary={{
-            label: n > 0 ? `Queue ${n} ${n === 1 ? "clip" : "clips"}` : "Queue clips",
-            shortcut: "⌘⏎",
-            onClick: onQueue,
-            blocked: first,
-            onBlockedClick: onBlocked,
-          }}
+          primary={
+            // the Queue run (instant feedback, 2026-09-26): the pill says what runs
+            s.phase === "uploading" && s.uploadTotal > 0
+              ? {
+                  label: (
+                    <span>
+                      Uploading <span className="num">{Math.min(s.uploadTotal, s.uploadedCount + 1)}</span> of{" "}
+                      <span className="num">{s.uploadTotal}</span>…
+                    </span>
+                  ),
+                  onClick: onQueue,
+                  busy: true,
+                }
+              : s.phase !== "idle"
+                ? { label: "Creating the batch…", onClick: onQueue, busy: true }
+                : {
+                    label: n > 0 ? `Queue ${n} ${n === 1 ? "clip" : "clips"}` : "Queue clips",
+                    shortcut: "⌘⏎",
+                    onClick: onQueue,
+                    blocked: first,
+                    onBlockedClick: onBlocked,
+                  }
+          }
         />
       </div>
       <WardrobeFinder

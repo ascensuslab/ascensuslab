@@ -157,6 +157,8 @@ function ClipsScreen() {
           looks={w.clipLooks}
           problems={problems}
           locked={busy}
+          uploads={s.uploadState}
+          uploadErrors={s.uploadErrors}
           selected={picked}
           onOpen={onTile}
           onRemove={(id) => {

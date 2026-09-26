@@ -1041,6 +1041,7 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
   text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .st-clipflag.mid{top:50%;bottom:auto;left:50%;right:auto;transform:translate(-50%,-50%);padding:2px 9px;border-radius:var(--r-pill)}
 .st-clipflag.err{color:var(--bad);pointer-events:auto;cursor:pointer}
+.st-clipflag.ok{color:var(--ok)}
 .st-clipown{position:absolute;left:6px;bottom:6px;z-index:1;padding:1px 7px;border-radius:var(--r-pill);background:var(--glass);
   backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:var(--text);font-size:10px;line-height:1.5;pointer-events:none;white-space:nowrap}
 .st-clipflag:not(.mid)~.st-clipown{bottom:30px}
@@ -1239,6 +1240,8 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
 .st-vwho .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .st-vtile>canvas.st-vstill{position:absolute;inset:0;width:100%;height:100%;display:block}
 .st-vtile .rs-tilefail{border-radius:inherit}
+.st-vtile .st-x{opacity:0;transition:opacity var(--m-fade)}
+.st-vtile:hover .st-x,.st-vtile .st-x:focus-visible{opacity:1}
 .st-vempty{margin-top:8px;height:220px;border-radius:16px;border:1.5px dashed var(--line-strong);display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:4px;color:var(--text-2);font-size:var(--t-sm);text-align:center}
 .st-vempty b{color:var(--text);font-weight:600;font-size:var(--t-md)}

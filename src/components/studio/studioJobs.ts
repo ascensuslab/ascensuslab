@@ -55,6 +55,22 @@ export function lengthOf(j: Job): number {
 /** The videos of the feed, newest first as the feed keeps them. */
 export const videosOf = (jobs: readonly Job[]): Job[] => jobs.filter(isVideoJob);
 
+/** Instant feedback (2026-09-26): the optimistic card exists from the Generate click on. Its
+ *  stage while nothing is on Atlas yet: "enhancing" = the prompt enhance runs, "sending" = the
+ *  POST /api/video is in flight (the route inserts the row, then uploads the files to Atlas —
+ *  the row's Realtime INSERT can land meanwhile; the card keeps "sending" until the POST
+ *  answers). undefined = the row's own status speaks. */
+export type JobStage = "enhancing" | "sending";
+/** The Studio's card: a feed Job plus the optimistic card's extras (never on a DB row, and a
+ *  row merged onto the card keeps them — mergeOnto / dedupeJobs spread the card first).
+ *  `unsent` = a card that failed before the server took it (the enhance failed, /api/video
+ *  refused it, or the inputs changed meanwhile): no row exists, so the ✕ on its tile (or
+ *  "Clear failed") only drops it from the feed. */
+export type StudioJob = Job & { stage?: JobStage; unsent?: boolean };
+export const stageOf = (j: Job): JobStage | undefined => (j as StudioJob).stage;
+export const isUnsent = (j: Job): boolean => !!(j as StudioJob).unsent;
+
+/** Running: a submitting card whatever its stage, a queued or generating row. */
 export const isActive = (j: Job) => j.status === "submitting" || j.status === "queued" || j.status === "generating";
 
 /** Every character name the feed's videos were made with — in ANY subject position — most recent

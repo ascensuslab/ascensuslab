@@ -1438,10 +1438,12 @@ export function useWanVideo() {
             ? `The clip is ${secs(clipSeconds)}: trim it to ${CLIP_MAX_SECONDS} s first.`
             : null;
 
-  /** Gemini watches the clip (≈ a cent, the app's key). → true when an
-   *  analysis landed; a failure is kept in analyzeError. */
-  async function analyze(): Promise<boolean> {
-    if (analyzing || analyzeBlocker) return false;
+  /** Gemini watches the clip (≈ a cent, the app's key). → { ok: true } when an
+   *  analysis landed; a failure → { ok: false, error } (the route's verbatim text, also
+   *  kept in analyzeError for the gear sheet; the Studio card shows it — 2026-09-26). */
+  async function analyze(): Promise<{ ok: true } | { ok: false; error: string }> {
+    if (analyzing) return { ok: false, error: "the prompt is being enhanced already" };
+    if (analyzeBlocker) return { ok: false, error: analyzeBlocker };
     const sig = inputSig(job);
     const payload = cleanJob(uiToJob(job)); // the user's inputs only — Gemini writes the rest
     setAnalyzing(true);
@@ -1449,10 +1451,11 @@ export function useWanVideo() {
     try {
       const result = await postWanAnalyze(payload);
       setForm((f) => ({ ...f, analysis: result, analysisSig: sig, analysisBilled: false, analyzedAt: Date.now() }));
-      return true;
+      return { ok: true };
     } catch (e) {
-      setAnalyzeError(errText(e));
-      return false;
+      const error = errText(e);
+      setAnalyzeError(error);
+      return { ok: false, error };
     } finally {
       setAnalyzing(false);
     }

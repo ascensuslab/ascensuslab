@@ -3,14 +3,27 @@
 // Studio › Video's gallery (docs/REDESIGN_2026-09.md §5 R1 · Studio Photo Stack): 7 tiles a row,
 // 9:16, radius 10, gap 6; the first frame (the video's own #t=0.5 metadata frame — never an
 // autoplaying grid), "▶ 0:09" top-left, the character chip (16 px face + name) bottom-left.
-// Every state renders inside the same box (the grid never reflows): queued · generating +
-// elapsed (1.8 s shimmer) · done · failed + the verbatim reason + "nothing charged" (a failed
-// Wan job is never billed on the Atlas key). Hover plays muted; sound only in the lightbox.
+// Every state renders inside the same box (the grid never reflows): enhancing the prompt ·
+// sending · queued · generating + elapsed (1.8 s shimmer) · done · failed + the verbatim reason +
+// "nothing charged" (a failed Wan job is never billed on the Atlas key). The first two are the
+// optimistic card's stages (instant feedback, 2026-09-26: the card appears on the Generate
+// click); a card that failed before the server took it has a ✕ on hover (no row to clear).
+// Hover plays muted; sound only in the lightbox.
 // Click a finished tile → the lightbox. The body keeps 360 px at the bottom for the bar.
 
 import { useEffect, useRef, useState } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
-import { isActive, lengthOf, matchesVideoFilter, subjectsLabel, subjectsOf, videosOf } from "@/components/studio/studioJobs";
+import {
+  isActive,
+  isUnsent,
+  lengthOf,
+  matchesVideoFilter,
+  stageOf,
+  subjectsLabel,
+  subjectsOf,
+  videosOf,
+  type JobStage,
+} from "@/components/studio/studioJobs";
 import { TileFail } from "@/components/ui/unified";
 import { fmtClock } from "@/components/bar/RunColumn";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -47,7 +60,27 @@ function releaseSlot() {
   else inFlight = Math.max(0, inFlight - 1);
 }
 
-function VideoTile({ j, now, characters, onOpen }: { j: Job; now: number; characters: readonly CharacterWithAssets[]; onOpen: () => void }) {
+/** The active tile's words: the optimistic card's stage while it has one, else the row's status. */
+const STAGE_WORD: Record<JobStage, string> = { enhancing: "enhancing the prompt", sending: "sending" };
+function activeWord(j: Job): string {
+  const stage = stageOf(j);
+  if (stage) return STAGE_WORD[stage];
+  return j.status === "generating" ? "generating" : "queued";
+}
+
+function VideoTile({
+  j,
+  now,
+  characters,
+  onOpen,
+  onDismiss,
+}: {
+  j: Job;
+  now: number;
+  characters: readonly CharacterWithAssets[];
+  onOpen: () => void;
+  onDismiss: () => void;
+}) {
   const ref = useRef<HTMLVideoElement | null>(null);
   // older rows (SKY, early Wan) carry no settings: the file's own length then
   const [metaLen, setMetaLen] = useState(0);
@@ -186,12 +219,26 @@ function VideoTile({ j, now, characters, onOpen }: { j: Job; now: number; charac
         <>
           <span className="st-shimmer" />
           <span className="st-vstate">
-            {j.status === "generating" ? "generating" : "queued"}
+            {activeWord(j)}
             <b>{fmtElapsed(now - j.startedAt)}</b>
           </span>
         </>
       )}
       {failed && <TileFail word="failed" reason={j.error || "the video could not be made"} money="nothing charged" />}
+      {failed && isUnsent(j) && (
+        <button
+          type="button"
+          className="st-x"
+          title="Dismiss"
+          aria-label="Dismiss"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDismiss();
+          }}
+        >
+          ✕
+        </button>
+      )}
       {len > 0 && !failed && (
         <span className="st-badge num" style={{ left: 8, top: 8 }}>
           ▶ {fmtClock(len)}
@@ -238,7 +285,14 @@ export default function VideoGallery() {
       ) : (
         <div className="st-vgrid">
           {shown.map((j) => (
-            <VideoTile key={j.id} j={j} now={now} characters={characters} onOpen={() => s.setLightboxId(j.id)} />
+            <VideoTile
+              key={j.id}
+              j={j}
+              now={now}
+              characters={characters}
+              onOpen={() => s.setLightboxId(j.id)}
+              onDismiss={() => s.dismissCard(j.id)}
+            />
           ))}
         </div>
       )}

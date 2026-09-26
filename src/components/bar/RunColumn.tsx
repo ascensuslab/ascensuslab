@@ -13,7 +13,8 @@
 //   5. the cost (14 px mono) + its note;
 //   6. the gear disc + the primary pill ("Generate ⌘⏎" / "Queue 12 clips ⌘⏎"), 46 px; blocked =
 //      the verb stays, the reason sits under it, the pill dims (no `disabled`, so the title and the
-//      click — onBlockedClick, e.g. the Atlas key dialog — work).
+//      click — onBlockedClick, e.g. the Atlas key dialog — work). `busy` (2026-09-26, Bulk's
+//      "Uploading 3 of 12…") dims the pill the same way, its label says what runs, no reason line.
 // No "Advanced" any more (the seed lives in Studio's Prompting sheet). Pure and props-driven.
 
 import type { ReactNode } from "react";
@@ -30,7 +31,7 @@ type RunLength = {
 };
 
 type RunPrimary = {
-  label: string;
+  label: ReactNode;
   /** keyboard hint, e.g. "⌘⏎" */
   shortcut?: string;
   onClick: () => void;
@@ -38,6 +39,9 @@ type RunPrimary = {
   blocked?: string;
   /** what a click on the blocked pill does (else nothing) */
   onBlockedClick?: () => void;
+  /** set = a run is under way: the pill dims (a click does nothing) and the label says what
+   *  runs; the reason line under it is not shown */
+  busy?: boolean;
 };
 
 type RunRatio = {
@@ -131,7 +135,8 @@ export default function RunColumn({
   primary,
   wide,
 }: RunColumnProps) {
-  const blocked = !!primary.blocked;
+  const busy = !!primary.busy;
+  const blocked = busy || !!primary.blocked;
   const max = Math.max(LENGTH_MIN, Math.min(LENGTH_MAX, length?.max ?? LENGTH_MAX));
   const clamp = (v: number) => Math.min(max, Math.max(LENGTH_MIN, Math.round(v)));
   const ratioIdx = ratio ? Math.max(0, ratio.options.indexOf(ratio.value)) : 0;
@@ -245,13 +250,13 @@ export default function RunColumn({
           className="st-primary"
           aria-disabled={blocked || undefined}
           title={primary.blocked}
-          onClick={() => (blocked ? primary.onBlockedClick?.() : primary.onClick())}
+          onClick={() => (busy ? undefined : blocked ? primary.onBlockedClick?.() : primary.onClick())}
         >
           {primary.label}
           {primary.shortcut && <span className="k">{primary.shortcut}</span>}
         </button>
       </div>
-      {blocked && <span className="st-why">{primary.blocked}</span>}
+      {blocked && !busy && <span className="st-why">{primary.blocked}</span>}
     </div>
   );
 }

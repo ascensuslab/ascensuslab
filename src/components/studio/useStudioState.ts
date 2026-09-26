@@ -18,11 +18,12 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
-import { dedupeJobs, type Job } from "@/lib/jobs";
+import { dedupeJobs } from "@/lib/jobs";
 import { toast } from "@/components/ui/feedback";
 import { useJobsFeed } from "@/components/studio/useJobsFeed";
 import { WanApiError, postWanVideo, useWanVideo } from "@/components/studio/useWanVideo";
 import { estWanUsd } from "@/lib/pricing";
+import { isUnsent, type JobStage, type StudioJob } from "@/components/studio/studioJobs";
 
 /** Studio › Video's filter pills: every video, one character's (by name), the failed ones. */
 export type VideoFilter = { kind: "all" } | { kind: "failed" } | { kind: "character"; name: string };
@@ -39,7 +40,7 @@ export function useStudio(): StudioStore {
 
 export function useStudioState() {
   const feed = useJobsFeed();
-  const { jobs, setJobs, hydrateFilter, clearFailed } = feed;
+  const { jobs, setJobs, hydrateFilter } = feed;
   // the credit unit — the lightbox prices an old non-Wan row with it (BILLING_MODE "credits")
   const { cost } = useCredits();
   // The Video tab (Wan 3.0 character replacement): its whole form, the live
@@ -55,22 +56,28 @@ export function useStudioState() {
   // Lightbox: the open job's REACT key (works for optimistic cards too).
   const [lightboxId, setLightboxId] = useState<string | null>(null);
 
-  // One Wan 3.0 video: the optimistic card (the label /api/video writes as the
-  // row's prompt — "[video]" is what isVideoJob and History key on), then the
-  // POST, patched onto the card. A PAID job on the user's own Atlas key, so
-  // one at a time: `video.submitting` blocks Generate until the POST answers
-  // (it uploads the clip and pictures to Atlas first).
-  function queueVideo() {
+  // One Wan 3.0 video (instant feedback, 2026-09-26): the optimistic card appears on the
+  // Generate click — stage "enhancing" while the prompt enhance runs, "sending" while the POST
+  // is in flight — then the POST's answer is patched onto it. The card's label is the one
+  // /api/video writes as the row's prompt ("[video]" is what isVideoJob and History key on).
+  // A PAID job on the user's own Atlas key, so one at a time: the enhance (`video.analyzing`)
+  // and then `video.submitting` block Generate until the POST answers (it uploads the clip and
+  // pictures to Atlas first). A card that fails before the server took it turns into the failed
+  // tile with the reason (`unsent`: no row exists; ✕ or "Clear failed" drops it).
+  const patchCard = (id: string, next: Partial<StudioJob>) =>
+    setJobs((prev) => prev.map((j) => (j.id === id ? ({ ...j, ...next } as StudioJob) : j)));
+  /** The card could not be sent: the failed tile with the verbatim reason (nothing charged). */
+  const failCard = (id: string, reason: string) =>
+    patchCard(id, { status: "error", error: reason, stage: undefined, unsent: true });
+
+  function addCard(id: string, stage: JobStage) {
     // The card's id is also the row's (sent as `id`): /api/video inserts the
     // row under it, so the Realtime INSERT heard while the files upload merges
     // into this card (dbId) instead of showing a second one.
-    const id = crypto.randomUUID();
-    const body = video.queue(id);
-    if (!body) return;
-    const job: Job = {
+    const job: StudioJob = {
       id,
       dbId: id,
-      seed: body.settings.seed ?? 0,
+      seed: video.settings.seed ?? 0,
       prompt: video.label,
       width: video.dims.width,
       height: video.dims.height,
@@ -78,13 +85,39 @@ export function useStudioState() {
       startedAt: Date.now(),
       mode: "video",
       model: "wan3",
+      // the chip names the character(s) at once (the row brings the same ids)
+      characterId: video.characterIds[0] ?? null,
       params: {
         wan: true,
         atlasUsd: estWanUsd(video.duration, video.resolution),
         settings: { resolution: video.resolution, duration: video.duration },
+        ...(video.characterIds.some(Boolean) ? { characterIds: [...video.characterIds] } : {}),
       },
+      stage,
     };
     setJobs((prev) => [job, ...prev]);
+  }
+
+  function queueVideo(id: string) {
+    const body = video.queue(id);
+    if (!body) {
+      failCard(id, `not sent: ${video.blockers[0] ?? "the job is not ready"}`);
+      return;
+    }
+    // the form this render holds (the analysis may have changed the label / length)
+    patchCard(id, {
+      stage: "sending",
+      seed: body.settings.seed ?? 0,
+      prompt: video.label,
+      width: video.dims.width,
+      height: video.dims.height,
+      params: {
+        wan: true,
+        atlasUsd: estWanUsd(video.duration, video.resolution),
+        settings: { resolution: video.resolution, duration: video.duration },
+        ...(video.characterIds.some(Boolean) ? { characterIds: [...video.characterIds] } : {}),
+      },
+    });
     video.setSubmitting(true);
     postWanVideo(body)
       .then((data) => {
@@ -92,13 +125,14 @@ export function useStudioState() {
         setJobs((prev) =>
           dedupeJobs(
             prev.map((j) =>
-              j.id === job.id
-                ? {
+              j.id === id
+                ? ({
                     ...j,
                     dbId: data.generationId,
                     jobRef: data.jobRef,
                     status: j.status === "submitting" ? "queued" : j.status,
-                  }
+                    stage: undefined,
+                  } as StudioJob)
                 : j,
             ),
           ),
@@ -111,65 +145,100 @@ export function useStudioState() {
         creditsChanged();
       })
       .catch((e) => {
-        // A 400/428 created no row: the card goes. A later failure left a
-        // failed row under this card's id — once the row merged in (the card
-        // is past "submitting") this IS the row's card, so it stays and shows
-        // the failure; a card that never heard the row goes, and the row's
-        // own Realtime events add it back.
-        setJobs((prev) => prev.filter((j) => j.id !== job.id || j.status !== "submitting"));
         const status = e instanceof WanApiError ? e.status : 0;
+        const reason = e instanceof Error ? e.message : String(e);
+        // Before the row was heard (the card still "submitting"): 400 / 409 / 428 / most 5xx
+        // created no row — the card turns into the failed tile (`unsent`, ✕ drops it). A 502
+        // failed the row it had inserted under this card's id, so that card IS the row's card:
+        // failed, without `unsent`. Once the row merged in (Realtime, the card past
+        // "submitting") the row speaks: a 502 / 4xx shows the failure now; any other error
+        // (e.g. the 500 "submitted to Atlas but could not be recorded" — that job RUNS) only
+        // drops the stage, and the row's own events carry on.
+        setJobs((prev) =>
+          prev.map((j) => {
+            if (j.id !== id) return j;
+            const settled = j.status === "done" || j.status === "error";
+            const heard = j.status !== "submitting";
+            const fails = !settled && (!heard || status === 502 || (status >= 400 && status < 500));
+            return {
+              ...j,
+              stage: undefined,
+              ...(fails
+                ? {
+                    status: "error",
+                    error: status === 428 ? "save your Atlas key first" : reason,
+                    ...(!heard && status !== 502 ? { unsent: true } : {}),
+                  }
+                : {}),
+            } as StudioJob;
+          }),
+        );
         if (status === 428) {
           video.setKeyMeta({ set: false, last4: null });
           video.openKeyPanel();
           toast({ title: "Save your Atlas key first", detail: "open the Account menu · Atlas key" });
         } else if (status === 400) {
-          toast({ title: "Wan can't take this job as it stands", detail: e.message });
+          toast({ title: "Wan can't take this job as it stands", detail: reason });
         } else {
-          toast({
-            title: "The video could not be started",
-            detail: e instanceof Error ? e.message : String(e),
-          });
+          toast({ title: "The video could not be started", detail: reason });
         }
       })
       .finally(() => video.setSubmitting(false));
   }
 
-  // Studio › Video's Generate (the bar's one click, ⌘⏎): when Gemini has to look
-  // first (on, the prompt not hand-edited, the analysis missing or out of date)
-  // it runs, then the video is queued from the NEXT render — the one that holds
-  // the analysis (queueVideo reads the form of the render it belongs to). A failed
-  // analysis stops here: its error shows in the gear sheet, no video is sent.
-  const queueAfterAnalysis = useRef(false);
+  // Studio › Video's Generate (the bar's one click, ⌘⏎): the card appears now. When the
+  // prompt has to be enhanced first (on, the prompt not hand-edited, the analysis missing or
+  // out of date) that runs, then the video is queued from the NEXT render — the one that holds
+  // the analysis (queueVideo reads the form of the render it belongs to). A failed enhance
+  // stops here: the card shows the reason (also in the gear sheet), no video is sent.
+  const queueAfterAnalysis = useRef<string | null>(null);
   const [analysisTick, setAnalysisTick] = useState(0);
   async function generate() {
     if (video.blockers.length || video.analyzing) return;
+    const id = crypto.randomUUID();
     if (!video.needsGemini) {
-      queueVideo();
+      addCard(id, "sending");
+      queueVideo(id);
       return;
     }
-    const ok = await video.analyze();
-    if (!ok) {
+    addCard(id, "enhancing");
+    const res = await video.analyze();
+    if (!res.ok) {
+      failCard(id, `prompt enhance failed: ${res.error}`);
       toast({ title: "Prompt enhance failed", detail: "nothing was generated · the reason is in the gear sheet" });
       return;
     }
-    queueAfterAnalysis.current = true;
+    queueAfterAnalysis.current = id;
     setAnalysisTick((n) => n + 1);
   }
   useEffect(() => {
-    if (!queueAfterAnalysis.current) return;
-    queueAfterAnalysis.current = false;
+    const id = queueAfterAnalysis.current;
+    if (!id) return;
+    queueAfterAnalysis.current = null;
     if (video.needsGemini) {
-      // the inputs changed while Gemini looked: its answer is already out of date
+      // the inputs changed while the prompt was enhanced: its answer is already out of date
+      failCard(id, "not sent: the inputs changed while the prompt was being enhanced · press Generate again");
       toast({ title: "The inputs changed while the prompt was being enhanced", detail: "press Generate again" });
       return;
     }
     if (video.blockers.length) {
+      failCard(id, `not sent: ${video.blockers[0]}`);
       toast({ title: "Not generated", detail: video.blockers[0] });
       return;
     }
-    queueVideo();
+    queueVideo(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [analysisTick]);
+
+  /** ✕ on a card that never reached the server (no row to clear). */
+  const dismissCard = (id: string) => setJobs((prev) => prev.filter((j) => j.id !== id || !isUnsent(j)));
+  /** "Clear failed": the route clears the failed rows; the unsent cards (no row) go with them. */
+  async function clearFailed(): Promise<number> {
+    const local = jobs.filter((j) => j.status === "error" && isUnsent(j)).length;
+    const n = await feed.clearFailed();
+    if (local) setJobs((prev) => prev.filter((j) => !(j.status === "error" && isUnsent(j))));
+    return n + local;
+  }
 
   // ── reuse ──
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -234,8 +303,11 @@ export function useStudioState() {
   return {
     // feed
     jobs,
-    // "Clear failed" (phase-ah, 2026-09-26): dismiss every failed row; resolves to the count
+    // "Clear failed" (phase-ah, 2026-09-26): dismiss every failed row (and every unsent card);
+    // resolves to the count
     clearFailed,
+    // ✕ on an unsent failed card (instant feedback, 2026-09-26)
+    dismissCard,
     // the credit unit (old non-Wan rows in the lightbox)
     cost,
     // the Video tab (Wan 3.0)

@@ -77,6 +77,12 @@ export type StagedVideo = {
   trimError?: string;
 };
 
+/** One clip's upload in a Queue run (instant feedback, 2026-09-26): "waiting" for a lane,
+ *  "uploading" (its file is in flight to OUR R2), "done" (its R2 URL is back — a url-backed clip
+ *  is done at once), "failed" (the run stopped; the tile says "upload failed" until the next
+ *  Queue). Keyed by staged clip id; empty outside a run. */
+export type ClipUploadState = "waiting" | "uploading" | "done" | "failed";
+
 /** Server trims in flight at once (Bulk ingest, §5 R2). */
 const TRIM_PARALLEL = 3;
 
@@ -529,6 +535,10 @@ export function useBulkStagingStore() {
 
   const [phase, setPhase] = useState<"idle" | "uploading" | "creating">("idle");
   const [uploadedCount, setUploadedCount] = useState(0);
+  // the Queue run's per-clip upload state + each failure's text, and how many files it uploads
+  const [uploadState, setUploadState] = useState<Record<string, ClipUploadState>>({});
+  const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
+  const [uploadTotal, setUploadTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   // Is Prompt enhance set up on the server (OPENROUTER_API_KEY)? — GET /api/bulk/caption
   const [captionReady, setCaptionReady] = useState<boolean | null>(null);
@@ -988,17 +998,26 @@ export function useBulkStagingStore() {
       setError("WAN_BULK_MOCK is on: nothing was uploaded or sent — the body is in the console.");
       return null;
     }
-    setPhase("uploading");
-    setUploadedCount(0);
     const urls: (string | null)[] = clips.map((v) => (v.file ? null : v.url));
     const failures: string[] = [];
     const local = clips.map((v, i) => ({ v, i })).filter((x) => x.v.file);
+    const markUpload = (id: string, st: ClipUploadState) => setUploadState((prev) => ({ ...prev, [id]: st }));
+    setUploadState(Object.fromEntries(clips.map((v) => [v.id, v.file ? "waiting" : "done"])));
+    setUploadErrors({});
+    setUploadTotal(local.length);
+    setPhase("uploading");
+    setUploadedCount(0);
     await parallel(local, 4, async ({ v, i }) => {
+      markUpload(v.id, "uploading");
       try {
         urls[i] = await uploadFile(v.file!); // presign → PUT direct to R2, 2 attempts inside
         setUploadedCount((c) => c + 1);
+        markUpload(v.id, "done");
       } catch (e) {
-        failures.push(`${v.name}: ${e instanceof Error ? e.message : e}`);
+        const msg = e instanceof Error ? e.message : String(e);
+        failures.push(`${v.name}: ${msg}`);
+        markUpload(v.id, "failed");
+        setUploadErrors((prev) => ({ ...prev, [v.id]: msg }));
       }
     });
     if (failures.length > 0) {
@@ -1096,6 +1115,11 @@ export function useBulkStagingStore() {
     // run state
     phase,
     uploadedCount,
+    /** the Queue run's upload per clip ({} before the first run) + each failure's text */
+    uploadState,
+    uploadErrors,
+    /** how many files the run uploads (the local clips; url-backed ones need none) */
+    uploadTotal,
     error,
     captionReady,
     ready,

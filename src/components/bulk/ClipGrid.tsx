@@ -5,7 +5,10 @@
 // muted), its length top-right (a trimmed clip simply reads 0:14), an "own notes" glass badge when
 // the clip has its own notes / extra instruction / length, bottom-right the outfit and background
 // it will use (1:1 thumbs: its own at full opacity, the batch's at 55 %), a shimmer while it is
-// read or trimmed, ✕ on hover; caption "c-001 · IMG_3649.mp4".
+// read or trimmed, ✕ on hover; caption "c-001 · IMG_3649.mp4". While Queue runs (instant
+// feedback, 2026-09-26) each tile shows its upload: the shimmer + "uploading" while its file is
+// in flight, "✓ sent" once its R2 URL is back (a url-backed clip at once), nothing while it
+// waits for a lane; a failed upload flags "upload failed" (red) until the next Queue.
 // Selection (R8): click = that clip alone (+ its sheet), ⌘/ctrl-click toggles, shift-click = a
 // range — the parent owns the set. The last cell is the dashed "Add clips · n / 50" tile.
 
@@ -13,6 +16,7 @@ import { useRef, type KeyboardEvent } from "react";
 import {
   MAX_WAN_CLIPS,
   wanTrimPending,
+  type ClipUploadState,
   type StagedVideo,
   type WanClipLook,
   type WanClipOverride,
@@ -90,6 +94,8 @@ function ClipTile({
   look,
   problem,
   locked,
+  upload,
+  uploadError,
   onOpen,
   onRemove,
   onMeta,
@@ -101,6 +107,9 @@ function ClipTile({
   look: WanClipLook | undefined;
   problem: string | null;
   locked: boolean;
+  /** this clip's upload in the Queue run (undefined outside one) */
+  upload: ClipUploadState | undefined;
+  uploadError: string | undefined;
   onOpen: (el: HTMLElement, mods: ClickMods) => void;
   onRemove: () => void;
   onMeta: (dur: number, w: number, h: number) => void;
@@ -111,13 +120,18 @@ function ClipTile({
   const unreadable = v.width === 0;
   const trimming = wanTrimPending(v) || v.trim === "trimming";
   const failed = v.trim === "failed";
+  // the Queue run (locked = mid-run): in flight / back; a failure stays after the run stopped
+  const upUploading = locked && upload === "uploading";
+  const upSent = locked && upload === "done";
+  const upFailed = upload === "failed";
+  const upFlag = upUploading || upSent || upFailed;
   const open = (el: HTMLElement, mods: ClickMods) => {
     if (!unreadable) onOpen(el, mods);
   };
   return (
     <div className="st-clipcell">
       <div
-        className={`st-tile st-cliptile${unreadable || failed || problem ? " bad" : ""}`}
+        className={`st-tile st-cliptile${unreadable || failed || problem || upFailed ? " bad" : ""}`}
         role="button"
         tabIndex={0}
         aria-label={`${clipId(index)} · ${v.name}`}
@@ -162,7 +176,7 @@ function ClipTile({
           </span>
         )}
         {!reading && !unreadable && v.duration > 0 && <span className="st-cliplen">{fmtClock(v.duration)}</span>}
-        {(reading || trimming) && (
+        {(reading || trimming) && !upFlag && (
           <>
             <span className="st-shimmer" />
             <span className="st-clipflag mid">{trimming ? "trimming" : "reading"}</span>
@@ -180,6 +194,22 @@ function ClipTile({
           >
             trim failed · retry
           </button>
+        )}
+        {upUploading && (
+          <>
+            <span className="st-shimmer" />
+            <span className="st-clipflag mid">uploading</span>
+          </>
+        )}
+        {upSent && (
+          <span className="st-clipflag mid ok">
+            <span aria-hidden>✓ </span>sent
+          </span>
+        )}
+        {upFailed && (
+          <span className="st-clipflag err" title={uploadError}>
+            upload failed
+          </span>
         )}
         {own && <span className="st-clipown">own notes</span>}
         {look && !unreadable && (
@@ -216,6 +246,8 @@ export default function ClipGrid({
   looks,
   problems,
   locked,
+  uploads,
+  uploadErrors,
   selected,
   onOpen,
   onRemove,
@@ -231,6 +263,9 @@ export default function ClipGrid({
   problems: Readonly<Record<string, string | null>>;
   /** mid-queue: nothing is added or removed */
   locked: boolean;
+  /** the Queue run's upload per clip + each failure's text (useBulkStaging) */
+  uploads: Readonly<Record<string, ClipUploadState>>;
+  uploadErrors: Readonly<Record<string, string>>;
   /** the selected clips (ringed) */
   selected: ReadonlySet<string>;
   onOpen: (id: string, el: HTMLElement, mods: ClickMods) => void;
@@ -251,6 +286,8 @@ export default function ClipGrid({
             look={looks[v.id]}
             problem={problems[v.id] ?? null}
             locked={locked}
+            upload={uploads[v.id]}
+            uploadError={uploadErrors[v.id]}
             onOpen={(el, mods) => onOpen(v.id, el, mods)}
             onRemove={() => onRemove(v.id)}
             onMeta={(d, w, h) => onMeta(v.id, d, w, h)}
