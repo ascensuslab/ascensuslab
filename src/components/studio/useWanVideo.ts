@@ -930,11 +930,11 @@ export function useWanVideo() {
   const trimRef = useRef(new Set<string>()); // clips a cut was started for (never twice)
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
-  // the Atlas key: the app shell's shared meta (AccountPopover's KeyMetaProvider);
-  // this hook's own read stays as the fallback (redesign §3)
+  // the Atlas key: the app shell's shared meta (AccountPopover's KeyMetaProvider). Since
+  // 2026-09-26 the (app) layout reads it on the server and the provider re-reads it on window
+  // focus, so this hook no longer fetches its own copy (null only outside the app shell).
   const shared = useKeyMeta();
-  const [ownKeyMeta, setOwnKeyMeta] = useState<KeyMeta | null>(null); // null = still loading
-  const keyMeta = shared.meta ?? ownKeyMeta;
+  const keyMeta = shared.meta;
   // Atlas's price per second by resolution: pricing.ts's table until GET /api/video answers
   const [rates, setRates] = useState<Record<WanResolution, number>>(WAN_USD_PER_SECOND);
   const [submitting, setSubmitting] = useState(false);
@@ -945,9 +945,8 @@ export function useWanVideo() {
 
   const patchJob = (fn: (j: WanUiJob) => WanUiJob) => setForm((f) => ({ ...f, job: fn(f.job) }));
 
-  // mount: the draft, the Describe hand-off (Notes for Gemini), the key status,
-  // the price, the characters (read again whenever the window gets focus back —
-  // one may have been made in another tab)
+  // mount: the draft, the Describe hand-off (Notes for Gemini), the price, the characters
+  // (read again whenever the window gets focus back — one may have been made in another tab)
   useEffect(() => {
     const draft = readDraft();
     let on = true;
@@ -973,10 +972,6 @@ export function useWanVideo() {
       }
       if (handed?.trim()) toast({ kind: "ok", title: "Notes filled from Describe" });
       setRestored(true);
-      fetch("/api/carousels/key", { cache: "no-store" })
-        .then((r) => r.json())
-        .then((b) => on && setOwnKeyMeta({ set: !!b.set, last4: b.last4 ?? null }))
-        .catch(() => on && setOwnKeyMeta({ set: false, last4: null }));
       fetchWanPrice()
         .then((v) => on && v != null && setRates(v))
         .catch(() => {});
@@ -1532,7 +1527,6 @@ export function useWanVideo() {
   }
 
   function setKeyMeta(m: KeyMeta) {
-    setOwnKeyMeta(m);
     shared.setMeta(m);
   }
 

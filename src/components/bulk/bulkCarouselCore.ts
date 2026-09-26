@@ -51,18 +51,17 @@ class BulkCarouselCore {
     if (this.snap.phase !== "firing") this.patch({ ratio });
   };
 
-  /** cheap; called on every tab activation so a key saved elsewhere is seen */
-  ensureKeyMeta = async () => {
-    try {
-      const res = await fetch("/api/carousels/key");
-      const body = await res.json();
-      this.patch({
-        keyMeta: { set: !!body.set, last4: body.last4 ?? null },
-        ...(body.set ? { noKey: false } : {}),
-      });
-    } catch {
-      if (!this.snap.keyMeta) this.patch({ keyMeta: { set: false, last4: null } });
-    }
+  /** The Atlas key status, handed in by BulkCarouselTab from the app shell's shared meta
+   *  (useKeyMeta — read on the server, re-read on window focus). The core used to fetch its
+   *  own copy on every tab activation; since 2026-09-26 it only mirrors the shell's. A saved
+   *  key also clears a 428 left over from the last run. */
+  syncKeyMeta = (meta: KeyMeta | null) => {
+    const prev = this.snap.keyMeta;
+    if (!meta || (prev && prev.set === meta.set && prev.last4 === meta.last4)) return;
+    this.patch({
+      keyMeta: { set: meta.set, last4: meta.last4 },
+      ...(meta.set ? { noKey: false } : {}),
+    });
   };
 
   reset = () => {

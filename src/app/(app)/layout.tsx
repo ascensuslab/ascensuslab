@@ -1,62 +1,58 @@
-"use client";
+// The (app) group's layout — a SERVER component since 2026-09-26. One server pass per page
+// load: who the user is (no user → /login; middleware.ts gates every request already, this is
+// the belt-and-braces that used to be a client-side getUser effect), then — in parallel — the
+// dev-mode flag and the Atlas key meta, handed to the client <AppShell> as its providers'
+// starting state. Before, the client fetched /api/account/dev-mode (holding the page unmounted
+// until it answered) and the Atlas key route up to five times per load.
+//
+// Reading cookies makes every (app) route dynamic (ƒ) — expected and accepted.
+// Login/signup/auth live outside this group and keep their own chrome.
 
-// ONE shell for every app route (2026-08-13; Stone since 2026-09-26): the dock mounts once
-// and stops remounting per navigation, the client auth check runs once instead of per page,
-// and each page renders into the main panel (<main class="st-panel">) — its body directly,
-// its right-hand panel through <SidePanel>. (Server-side gating is middleware.ts — this is
-// the same belt-and-braces client check the pages used to duplicate.) Login/signup/auth live
-// outside this group and keep their own chrome.
+import { redirect } from "next/navigation";
+import AppShell from "@/components/rail/AppShell";
+import type { KeyMeta } from "@/components/ui/AtlasKeyPanel";
+import { getAtlasKeyMeta } from "@/lib/atlasKeyStore";
+import { devAllowed, readDevMode } from "@/lib/devModeServer";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
+import type { DevModeFlag } from "@/lib/useDevMode";
 
-import { useEffect } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
-import Dock, { type RailDest } from "@/components/rail/Dock";
-import { KeyMetaProvider } from "@/components/rail/AccountPopover";
-import { DevModeProvider, useDevMode } from "@/lib/useDevMode";
-
-function destOf(path: string): RailDest {
-  if (path.startsWith("/bulk/")) return "batch";
-  if (path.startsWith("/bulk")) return "bulk";
-  if (path.startsWith("/board")) return "board";
-  if (path.startsWith("/characters")) return "characters";
-  if (path.startsWith("/carousels")) return "carousel";
-  if (path.startsWith("/describe")) return "describe";
-  if (path.startsWith("/history")) return "history";
-  if (path.startsWith("/credits")) return "costs";
-  return "studio";
+/** Fails CLOSED: any error (DevModeDbError before the migration included) reads as off, so the
+ *  app renders with images hidden — never an error page. A missing profile row = off. */
+async function readDevFlag(user: { id: string; email?: string | null }): Promise<DevModeFlag> {
+  const allowed = devAllowed(user.email);
+  if (!allowed) return { allowed: false, on: false };
+  try {
+    return { allowed, on: await readDevMode(createAdminClient(), user.id) };
+  } catch (e) {
+    console.error("(app) layout: dev mode read failed (reading as off):", e instanceof Error ? e.message : e);
+    return { allowed, on: false };
+  }
 }
 
-// Pages mount only once the dev-mode flag answered (fail closed): Studio/Bulk
-// mount effects (?reuse=, Board seeds, the templates fetch) must see the real
-// flag, not a transient "off". The dock renders meanwhile.
-function DevModeGate({ children }: { children: React.ReactNode }) {
-  const { loaded } = useDevMode();
-  if (!loaded) return <div aria-busy="true" />;
-  return <>{children}</>;
+/** {set, last4} only — savedAt stays on the server. Any error reads as "not set" (the bar then
+ *  asks for the key; the provider's focus re-read corrects it once the store answers). */
+async function readKeyMeta(userId: string): Promise<KeyMeta> {
+  try {
+    const m = await getAtlasKeyMeta(createAdminClient(), userId);
+    return { set: m.set, last4: m.last4 };
+  } catch (e) {
+    console.error("(app) layout: atlas key meta read failed (reading as not set):", e instanceof Error ? e.message : e);
+    return { set: false, last4: null };
+  }
 }
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
-  const pathname = usePathname();
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
 
-  useEffect(() => {
-    createClient()
-      .auth.getUser()
-      .then(({ data }) => {
-        if (!data.user) router.replace("/login");
-      });
-  }, [router]);
+  const [devMode, keyMeta] = await Promise.all([readDevFlag(user), readKeyMeta(user.id)]);
 
   return (
-    <DevModeProvider>
-      <KeyMetaProvider>
-        <div className="st-app">
-          <Dock active={destOf(pathname ?? "/")} />
-          <main className="st-panel">
-            <DevModeGate>{children}</DevModeGate>
-          </main>
-        </div>
-      </KeyMetaProvider>
-    </DevModeProvider>
+    <AppShell initialDevMode={devMode} initialKeyMeta={keyMeta}>
+      {children}
+    </AppShell>
   );
 }

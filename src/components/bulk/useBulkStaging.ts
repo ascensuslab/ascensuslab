@@ -59,7 +59,7 @@ import { wanAutoDuration, wanSettings } from "@/lib/wan/settings";
 import type { WanFile } from "@/lib/wan/request";
 import type { WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
 import type { KeyMeta } from "@/components/ui/AtlasKeyPanel";
-import { KEY_CHANGED_EVT, useKeyMeta } from "@/components/rail/AccountPopover";
+import { useKeyMeta } from "@/components/rail/AccountPopover";
 import { captureFrame, fmtTime } from "@/components/VideoScrubber";
 import { WAN_NO_KEY_NOTICE } from "@/components/bulk/batchEngineCore";
 import { toast } from "@/components/ui/feedback";
@@ -632,19 +632,11 @@ export function useBulkStagingStore() {
   const [characters, setCharacters] = useState<CharacterWithAssets[]>([]);
   const [charactersLoaded, setCharactersLoaded] = useState(false);
   const [charactersError, setCharactersError] = useState<string | null>(null);
-  // The Atlas key: the shell's shared meta (AccountPopover's KeyMetaProvider) when it has one,
-  // else this store's own read (the fallback). A save in the key dialog fires KEY_CHANGED_EVT.
-  const sharedKey = useKeyMeta();
-  const [ownKeyMeta, setOwnKeyMeta] = useState<KeyMeta | null>(null); // null = not checked yet
-  const keyMeta = sharedKey.meta ?? ownKeyMeta;
-  const { setMeta: setSharedKeyMeta, refresh: refreshSharedKey } = sharedKey;
-  const setKeyMeta = useCallback(
-    (m: KeyMeta) => {
-      setOwnKeyMeta(m);
-      setSharedKeyMeta(m);
-    },
-    [setSharedKeyMeta],
-  );
+  // The Atlas key: the shell's shared meta (AccountPopover's KeyMetaProvider). Since 2026-09-26
+  // the (app) layout reads it on the server and the provider re-reads it on window focus (a key
+  // saved in another tab); a save/remove anywhere in this tab goes through its setMeta — so this
+  // store keeps no copy and no fetch of its own (null only outside the app shell).
+  const { meta: keyMeta, setMeta: setKeyMeta } = useKeyMeta();
   const [overrides, setOverrides] = useState<Record<string, WanClipOverride>>({});
   // a seeded character not checked against the list yet (toast once if it's gone)
   const seededCharRef = useRef<string | null>(null);
@@ -671,28 +663,6 @@ export function useBulkStagingStore() {
   // it already has instead of re-fetching 500 sources from R2.
   const [previewByUrl, setPreviewByUrl] = useState<Record<string, string>>({});
 
-  /** the Atlas key status (the bulkCarouselCore ensureKeyMeta pattern) — cheap; re-read
-   *  whenever clips mode opens or the window regains focus, so a key saved elsewhere is seen */
-  const ensureKeyMeta = useCallback(async () => {
-    try {
-      const res = await fetch("/api/carousels/key", { cache: "no-store" });
-      const body = await res.json();
-      setOwnKeyMeta({ set: !!body.set, last4: body.last4 ?? null });
-    } catch {
-      setOwnKeyMeta((m) => m ?? { set: false, last4: null });
-    }
-    refreshSharedKey();
-  }, [refreshSharedKey]);
-  // a key saved / removed in the Account menu's dialog
-  useEffect(() => {
-    const on = (e: Event) => {
-      const m = (e as CustomEvent<KeyMeta>).detail;
-      if (m && typeof m.set === "boolean") setOwnKeyMeta(m);
-    };
-    window.addEventListener(KEY_CHANGED_EVT, on);
-    return () => window.removeEventListener(KEY_CHANGED_EVT, on);
-  }, []);
-
   /** the user's characters. Before supabase/phase-ab-characters.sql is applied the route
    *  answers 500 — that is caught: clips mode stays usable and says "no characters yet". */
   const refreshCharacters = useCallback(async () => {
@@ -718,12 +688,12 @@ export function useBulkStagingStore() {
     }
   }, []);
 
-  // Clips mode: the key status + the characters, now and on every focus.
+  // Clips mode: the characters, now and on every focus (the key status is the shell's — see
+  // useKeyMeta above; 2026-09-26).
   useEffect(() => {
     if (srcMode !== "clips") return;
     let on = true;
     const load = () => {
-      void ensureKeyMeta();
       void refreshCharacters();
     };
     queueMicrotask(() => {
@@ -734,7 +704,7 @@ export function useBulkStagingStore() {
       on = false;
       window.removeEventListener("focus", load);
     };
-  }, [srcMode, ensureKeyMeta, refreshCharacters]);
+  }, [srcMode, refreshCharacters]);
 
   /** A Wan seed (the Board's clips, a reuse): clips mode with remote clips, width -1 =
    *  metadata loading (each ClipCard's player reports it via patchVideoMeta). */

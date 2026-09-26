@@ -15,6 +15,7 @@ import { Hint } from "@/components/ui/fields";
 import { CAROUSEL_SLIDE_USD, estCarouselUsd, fmtUsdFlat } from "@/lib/pricing";
 import { RATIOS as CAROUSEL_RATIOS, RECIPES, type Ratio } from "@/lib/carousels";
 import { BULK_CAROUSEL_CAP, bulkCarouselCore as core } from "@/components/bulk/bulkCarouselCore";
+import { useKeyMeta } from "@/components/rail/AccountPopover";
 
 function useCoreSnap() {
   return useSyncExternalStore(core.subscribe, core.getSnapshot, core.getSnapshot);
@@ -24,9 +25,11 @@ export function BulkCarouselTab() {
   const s = useBulk();
   const snap = useCoreSnap();
   const router = useRouter();
-  // re-check on every tab activation — a key saved on the Carousels page
-  // mid-session should unlock the CTA without a reload
-  useEffect(() => { void core.ensureKeyMeta(); }, []);
+  // the key status is the app shell's (useKeyMeta: server-read, re-read on focus, updated
+  // by every save/remove) — mirror it into the core so a key saved mid-session unlocks the
+  // CTA without a reload (2026-09-26: replaces the core's own fetch)
+  const { meta: keyMeta } = useKeyMeta();
+  useEffect(() => { core.syncKeyMeta(keyMeta); }, [keyMeta]);
 
   const firing = snap.phase === "firing";
   return (

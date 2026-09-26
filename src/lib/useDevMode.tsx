@@ -7,9 +7,12 @@
 // its own — this flag only hides UI. One provider in the (app) layout; every
 // consumer reads the same state via useDevMode().
 //
-// Fails closed: until the first answer lands `loaded` is false (the layout
-// holds the page until then), and any fetch failure reads as allowed:false,
-// on:false — images stay hidden.
+// Fails closed: any fetch failure reads as allowed:false, on:false — images
+// stay hidden. Since 2026-09-26 the (app) layout is a server component that
+// computes the flag itself (devModeServer.ts, same fail-closed rules) and hands
+// it in as `initial`: the first render already has the real answer, so there
+// is no mount fetch and nothing to hold the page for. `refresh()` still re-reads
+// on window focus (dev mode switched in another tab).
 
 import {
   createContext,
@@ -21,7 +24,8 @@ import {
 } from "react";
 
 export interface DevModeState {
-  /** The first GET answered (or failed). */
+  /** The flag has an answer. Always true inside the provider since 2026-09-26 (the server
+   *  hands in the first one); false only in the default context outside the app shell. */
   loaded: boolean;
   /** This account may toggle dev mode (server allowlist). */
   allowed: boolean;
@@ -48,6 +52,8 @@ const DevModeContext = createContext<DevModeState>({
 });
 
 type Flag = { allowed: boolean; on: boolean };
+/** What the (app) layout computes on the server and hands to <DevModeProvider initial>. */
+export type DevModeFlag = Flag;
 
 function parseFlag(body: unknown): Flag {
   const b = (body ?? {}) as { allowed?: unknown; on?: unknown };
@@ -55,9 +61,14 @@ function parseFlag(body: unknown): Flag {
   return { allowed, on: allowed && b.on === true };
 }
 
-export function DevModeProvider({ children }: { children: React.ReactNode }) {
-  const [loaded, setLoaded] = useState(false);
-  const [flag, setFlag] = useState<Flag>(OFF);
+export function DevModeProvider({ initial, children }: {
+  /** The flag as the (app) layout read it on the server (fail closed: {false,false}). */
+  initial: Flag;
+  children: React.ReactNode;
+}) {
+  const [loaded, setLoaded] = useState(true);
+  // normalise once: `on` never outlives `allowed`
+  const [flag, setFlag] = useState<Flag>(() => parseFlag(initial));
 
   const refresh = useCallback(async () => {
     let next: Flag = OFF;
@@ -87,8 +98,7 @@ export function DevModeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    // async fetch — setState lands after the await, off the effect body
-    queueMicrotask(refresh);
+    // no mount fetch (the server answered already) — only the focus re-read
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);

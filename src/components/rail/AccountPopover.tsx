@@ -5,8 +5,11 @@
 // an allow-listed account), the Atlas key row, Costs, Sign out.
 //
 // Also home of the Atlas key plumbing the bar needs (§0.5):
-// - <KeyMetaProvider> fetches GET /api/carousels/key ONCE for the whole app shell and shares
-//   {set, last4} through useKeyMeta() — Studio/Bulk read it (their own fetch stays as fallback).
+// - <KeyMetaProvider> holds {set, last4} for the whole app shell and shares it through
+//   useKeyMeta(). Since 2026-09-26 the (app) layout reads it on the server and hands it in as
+//   `initial` (no mount fetch); the provider re-reads GET /api/carousels/key on window focus so
+//   a key saved in another tab is still seen. Studio, Bulk (clips + the carousel tab) and the
+//   Carousels page read it here — none of them fetches its own copy any more.
 // - openAtlasKeyDialog() is a tiny event bus (the shell-tabs.ts pattern): anything — e.g. a
 //   blocked Generate whose reason is "Save your Atlas key first" — can open the key dialog,
 //   which the provider always has mounted. A save/remove there updates the shared meta and
@@ -45,7 +48,7 @@ export function openAtlasKeyDialog() {
 }
 
 type KeyMetaCtx = {
-  /** null until the first answer landed */
+  /** the key status; null only outside the app shell (the default context) */
   meta: KeyMeta | null;
   /** replace the shared meta (after a save/remove elsewhere) */
   setMeta: (m: KeyMeta) => void;
@@ -55,21 +58,27 @@ type KeyMetaCtx = {
 
 const KeyMetaContext = createContext<KeyMetaCtx>({ meta: null, setMeta: () => {}, refresh: () => {} });
 
-/** The shared Atlas key meta. `meta` is null while loading (or outside the app shell). */
+/** The shared Atlas key meta. `meta` is null only outside the app shell. */
 export function useKeyMeta(): KeyMetaCtx {
   return useContext(KeyMetaContext);
 }
 
-export function KeyMetaProvider({ children }: { children: ReactNode }) {
-  const [meta, setMetaState] = useState<KeyMeta | null>(null);
+export function KeyMetaProvider({ initial, children }: {
+  /** The key status as the (app) layout read it on the server (on error: not set). */
+  initial: KeyMeta;
+  children: ReactNode;
+}) {
+  const [meta, setMetaState] = useState<KeyMeta | null>(initial);
   const [open, setOpen] = useState(false);
 
   const refresh = useCallback(() => {
     fetch("/api/carousels/key", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((b: { set?: unknown; last4?: unknown }) =>
-        setMetaState({ set: b.set === true, last4: typeof b.last4 === "string" ? b.last4 : null }),
-      )
+      .then((b: { set?: unknown; last4?: unknown }) => {
+        const next = { set: b.set === true, last4: typeof b.last4 === "string" ? b.last4 : null };
+        // same answer → keep the same object (a focus re-read re-renders nothing)
+        setMetaState((m) => (m && m.set === next.set && m.last4 === next.last4 ? m : next));
+      })
       .catch(() => setMetaState((m) => m ?? { set: false, last4: null }));
   }, []);
 
@@ -79,10 +88,16 @@ export function KeyMetaProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    queueMicrotask(refresh); // async fetch — the setState lands after the await
+    // no mount fetch (the server answered already) — a focus re-read catches a key saved or
+    // removed in another tab (what the per-page fetchers used to be for; 2026-09-26)
+    const onFocus = () => refresh();
     const onOpen = () => setOpen(true);
+    window.addEventListener("focus", onFocus);
     window.addEventListener(OPEN_EVT, onOpen);
-    return () => window.removeEventListener(OPEN_EVT, onOpen);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener(OPEN_EVT, onOpen);
+    };
   }, [refresh]);
 
   const value = useMemo(() => ({ meta, setMeta, refresh }), [meta, setMeta, refresh]);

@@ -14,7 +14,8 @@ import { Hint } from "@/components/ui/fields";
 import { toast, ToastHost } from "@/components/ui/feedback";
 import { Selbar } from "@/components/ui/unified";
 import MediaLightbox, { type LightboxItem } from "@/components/ui/MediaLightbox";
-import AtlasKeyPanel, { type KeyMeta } from "@/components/ui/AtlasKeyPanel";
+import AtlasKeyPanel from "@/components/ui/AtlasKeyPanel";
+import { useKeyMeta } from "@/components/rail/AccountPopover";
 import SpendChip from "@/components/costs/SpendChip";
 import { useRangeSelect } from "@/lib/useRangeSelect";
 import { exportCarouselsZip } from "@/components/carousel/exportZip";
@@ -47,8 +48,10 @@ export default function CarouselsNext() {
   const [picking, setPicking] = useState(false);
   const [draft, setDraft] = useState<{ src: PickedSource; ratio: Ratio; name: string } | null>(null);
   const [slideCost, setSlideCost] = useState<number | null>(null);
-  // BYOK: null = still loading (don't flash the key form on every visit)
-  const [keyMeta, setKeyMeta] = useState<KeyMeta | null>(null);
+  // BYOK: the app shell's shared key meta (2026-09-26: read on the server by the (app) layout,
+  // re-read on window focus; a save/remove here updates Studio/Bulk too). null only outside
+  // the shell — then the key form stays hidden rather than flashing.
+  const { meta: keyMeta, setMeta: setKeyMeta } = useKeyMeta();
 
   const load = useCallback(async () => {
     try {
@@ -67,10 +70,6 @@ export default function CarouselsNext() {
         .then((r) => r.json())
         .then((b) => { if (typeof b.cost === "number") setSlideCost(b.cost); })
         .catch(() => {});
-      void fetch("/api/carousels/key")
-        .then((r) => r.json())
-        .then((b) => setKeyMeta({ set: !!b.set, last4: b.last4 ?? null }))
-        .catch(() => setKeyMeta({ set: false, last4: null }));
     });
   }, []);
 
