@@ -105,8 +105,8 @@ const ITEM_COLS =
  *  without that column, so image batches keep reading ITEM_COLS on any database) */
 const WAN_ITEM_COLS = `${ITEM_COLS}, params`;
 export const FALLBACK_MS = 6000;
-const WAN_ANALYZE_PARALLEL = 3; // Gemini calls in flight (each ≈ 10–20 s, app spend)
-export const WAN_SUBMIT_PARALLEL = 2; // Wan submits in flight (each downloads the clip and uploads to Atlas)
+const WAN_ANALYZE_PARALLEL = 8; // Gemini calls in flight (each ≈ 10–20 s, app spend) — 8 since 2026-09-26 (Daniel)
+export const WAN_SUBMIT_PARALLEL = 8; // Wan submits in flight (each downloads the clip and uploads to Atlas) — 8 since 2026-09-26 (Daniel)
 export const WAN_NO_KEY_NOTICE = "Save your Atlas key first — Account menu";
 /** An old image batch can't be resumed (its monitor offers no Resume / Retry anyway). */
 const IMAGES_REMOVED_NOTICE = "This image batch can't be resumed — the image pipeline was removed on 2026-09-26.";
