@@ -63,7 +63,16 @@ function SidebarIcon({ open }: { open?: boolean }) {
   );
 }
 
-type Item = { dest: Exclude<RailDest, "costs">; label: string; title: string; href: string | null };
+type Item = {
+  dest: Exclude<RailDest, "costs">;
+  label: string;
+  title: string;
+  href: string | null;
+  /** BETA tag (Daniel, 2026-09-26): Board and Describe are not useful yet — they come into their own
+   *  with the next big update, once images are relevant again. Shown next to the label in the open
+   *  dock, in the title when collapsed. */
+  beta?: true;
+};
 
 const DOCK_KEY = "rs.dock";
 
@@ -119,8 +128,8 @@ export default function Dock({ active }: { active: RailDest }) {
       title: batchHref ? "Batch monitor — latest batch" : "Batch monitor — open a batch from Bulk",
       href: batchHref,
     },
-    { dest: "board", label: "Board", title: "Board — pair driving videos with character refs", href: "/board" },
-    { dest: "describe", label: "Describe", title: "Describe", href: "/describe" },
+    { dest: "board", label: "Board", title: "Board (beta) — pair driving videos with character refs", href: "/board", beta: true },
+    { dest: "describe", label: "Describe", title: "Describe (beta)", href: "/describe", beta: true },
     { dest: "history", label: "History", title: "History", href: "/history" },
   ];
 
@@ -168,6 +177,7 @@ export default function Dock({ active }: { active: RailDest }) {
           >
             <Icon d={ICON[it.dest]} />
             <span className="lbl">{it.label}</span>
+            {it.beta && <span className="beta">BETA</span>}
           </Link>
         ),
       )}

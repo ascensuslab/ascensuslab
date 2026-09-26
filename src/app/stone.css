@@ -119,6 +119,10 @@
 .st-dock-item .lbl{display:none;font-size:var(--t-sm);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st-dock.open .st-dock-item{width:100%;justify-content:flex-start;padding:0 10px}
 .st-dock.open .st-dock-item .lbl{display:inline}
+/* BETA tag on Board and Describe (Daniel, 2026-09-26) — open dock only; the collapsed title says "(beta)" */
+.st-dock-item .beta{display:none;flex:none;margin-left:auto;padding:1px 6px;border-radius:var(--r-pill);background:var(--surface-3);color:var(--text-3);font-size:9px;font-weight:700;letter-spacing:.06em;line-height:14px}
+.st-dock.open .st-dock-item .beta{display:inline-flex}
+.st-dock .st-dock-item.on .beta{background:var(--surface);color:var(--text-2)}
 .st-dock-spacer{flex:1}
 .st-dock .st-dock-item:focus-visible,.st-dock .st-logo:focus-visible,.st-dock-me:focus-visible,.st-dock .st-dock-collapse:focus-visible,
 .st-pill:focus-visible,.st-seg>*:focus-visible,.st-chip:focus-visible,.st-link:focus-visible,.st-dash:focus-visible,.st-alt:focus-visible,
