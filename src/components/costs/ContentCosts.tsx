@@ -26,6 +26,8 @@ import { pageAll } from "@/lib/pageAll";
 import { useCredits } from "@/lib/useCredits";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { isVideoRow, isWanRow, rowUsd, wanAtlasUsd, type SpendRow } from "@/lib/useSpend";
+import { useKeyMeta } from "@/components/rail/AccountPopover";
+import { keyRefText, rowAtlasKey } from "@/lib/atlasKeys";
 import { BILLING_MODE, EST_DESCRIBE_USD, fmtUsd, fmtUsdFlat, rowGpuSeconds } from "@/lib/pricing";
 import { relTime } from "@/components/bulk/bulkDerive";
 import {
@@ -300,6 +302,8 @@ function runsOf(items: SectionItem[]): { batch: boolean; items: SectionItem[] }[
 export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
   const router = useRouter();
   const { cost: unit } = useCredits();
+  // a Wan tile's badge names the key it ran on in its tooltip (2026-09-26; params.atlasKey)
+  const { meta: keys } = useKeyMeta();
   const led = useContentLedger();
   const [gran, setGran] = useState<Granularity>("day");
   const [lbId, setLbId] = useState<string | null>(null);
@@ -453,7 +457,10 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                           renderMedia={it.video ? () => <LazyVideo src={u} /> : undefined}
                           onOpen={() => setLbId(it.row.id)}
                         >
-                          <span className="rs-costbadge rs-mono">
+                          <span
+                            className="rs-costbadge rs-mono"
+                            title={isWanRow(it.row) ? `Key: ${keyRefText(rowAtlasKey(it.row, keys))}` : undefined}
+                          >
                             {isWanRow(it.row)
                               ? `${fmtUsdFlat(wanAtlasUsd(it.row))} Atlas`
                               : fmtCost(it.cost)}

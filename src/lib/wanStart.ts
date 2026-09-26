@@ -21,7 +21,8 @@
 //   4. generateVideo is submitted (webhook_url in prod) → the row becomes "atlas:<id>", processing.
 // Any failure after 2. marks the row failed and answers 502 — except when the submit went through
 // and only the stamp failed: the prediction is running (and billed), so the row is left alone
-// and the answer is a 500 that names the prediction. Settling (webhook, reconcile, cron) is
+// and the answer is a 500 that names the prediction. Since 2026-09-26 the row also names the key it runs on
+// (atlas_key_id + params.atlasKey {id, name, last4} — settling polls that same key). Settling (webhook, reconcile, cron) is
 // src/lib/wanSettle.ts. The key is never logged.
 
 import { randomUUID } from "node:crypto";
@@ -64,8 +65,11 @@ export type StartWanInput = {
   characterIds?: (string | null)[];
   /** → row.batch_id + params.bulk */
   batch?: { batchId: string; itemId: string; idx: number };
-  /** the user's Atlas key — the CALLER answers 428 when there is none */
+  /** the user's ACTIVE Atlas key (getActiveAtlasKey) — the CALLER answers 428 when there is none */
   key: string;
+  /** which key that is (2026-09-26, several keys per account): → row.atlas_key_id +
+   *  params.atlasKey {id, name, last4}, the attribution snapshot (never the key itself) */
+  keyInfo: { id: string; name: string; last4: string };
   /** an absolute time (ms since the epoch) the work must be done by; default Date.now() + 280 000 */
   deadlineMs?: number;
   /** the Studio's hand-edited prompt (2026-09-25d); absent = the composed prompt ships. Checked
@@ -235,6 +239,8 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
         problems: extras.problems,
       },
       atlasUsd: usd, // an estimate at Atlas's unit price for this resolution; Atlas bills the user's key
+      // which key it ran on, snapshotted (2026-09-26): attribution survives a rename or delete
+      atlasKey: { id: input.keyInfo.id, name: input.keyInfo.name, last4: input.keyInfo.last4 },
       analysisUsd: Number.isFinite(spent) && spent >= 0 && spent < 5 ? spent : 0, // app spend (OpenRouter)
       creditCost: 0,
       seed: settings.seed ?? null,
@@ -254,6 +260,7 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
       prompt: wanRowLabel(settings, job),
       params,
       r2_prefix: characterId ? `${characterPrefix(userId, characterId)}/videos/${id}` : `generations/${userId}/${id}`,
+      atlas_key_id: input.keyInfo.id,
       ...(characterId ? { character_id: characterId } : {}),
       ...(batch ? { batch_id: batch.batchId } : {}),
     });

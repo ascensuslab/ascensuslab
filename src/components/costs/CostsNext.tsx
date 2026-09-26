@@ -9,11 +9,15 @@
 // describe estimate; a Wan video is billed to the user's own Atlas key (wanAtlasUsd) and is
 // never part of the app total. Credits billing mode keeps the packs page (dev-mode-only screen,
 // not redesigned beyond the header).
+// 2026-09-26 (several Atlas keys per account, docs/ATLAS_KEYS.md): the right column adds "This
+// week" — app · each Atlas key (name ····last4, "(deleted)") · total, the header chip's combined
+// figure broken down — and Keys (KeysBox: switch, rename, delete, add) under Rates.
 
 import SidePanel from "@/components/ui/SidePanel";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import SpendChip from "@/components/costs/SpendChip";
 import ContentCosts from "@/components/costs/ContentCosts";
+import KeysBox from "@/components/costs/KeysBox";
 import { Group } from "@/components/ui/Group";
 import { Hint } from "@/components/ui/fields";
 import { ToastHost } from "@/components/ui/feedback";
@@ -22,6 +26,7 @@ import { pageAll } from "@/lib/pageAll";
 import { useCredits } from "@/lib/useCredits";
 import { useKeyMeta } from "@/components/rail/AccountPopover";
 import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd, type SpendRow } from "@/lib/useSpend";
+import { keyRefText, rowAtlasKey, type KeyState } from "@/lib/atlasKeys";
 import {
   BILLING_MODE,
   EST_DESCRIBE_USD,
@@ -35,7 +40,7 @@ const WEEK_DAYS = 7;
 
 // ── the 30-day ledger: one read, every Summary figure derives from it ──
 
-type LedgerRow = SpendRow & { id: string; created_at: string };
+type LedgerRow = SpendRow & { id: string; created_at: string; atlas_key_id?: string | null };
 
 type LedgerDay = {
   key: string;
@@ -54,6 +59,8 @@ type Ledger = {
   weekWanVideos: number;
   weekGemini: number;
   weekAnalyses: number;
+  /** this week's Wan videos (what the per-key breakdown attributes; 2026-09-26) */
+  weekWan: { params: SpendRow["params"]; atlas_key_id?: string | null; usd: number }[];
 };
 
 function useSpendLedger(): Ledger | null {
@@ -73,7 +80,7 @@ function useSpendLedger(): Ledger | null {
         pageAll<LedgerRow>((from, to) =>
           supabase
             .from("generations")
-            .select("id, mode, prompt, params, image_urls, created_at")
+            .select("id, mode, prompt, params, image_urls, created_at, atlas_key_id")
             .eq("status", "completed")
             .is("archived_at", null)
             .gte("created_at", since)
@@ -107,6 +114,7 @@ function useSpendLedger(): Ledger | null {
       let weekWanVideos = 0;
       let weekGemini = 0;
       let weekAnalyses = 0;
+      const weekWan: Ledger["weekWan"] = [];
       for (const g of gens) {
         const d = dayOf(g.created_at);
         const usd = rowUsd(g); // a Wan row: its Gemini analysis only
@@ -120,6 +128,7 @@ function useSpendLedger(): Ledger | null {
           if (inWeek) {
             weekAtlas += atlas;
             weekWanVideos++;
+            weekWan.push({ params: g.params, atlas_key_id: g.atlas_key_id, usd: atlas });
             const gem = wanAnalysisUsd(g); // Studio and Bulk rows alike (a batch's items are rows)
             weekGemini += gem;
             if (gem > 0) weekAnalyses++;
@@ -132,7 +141,7 @@ function useSpendLedger(): Ledger | null {
         if (new Date(r.created_at).getTime() >= weekSince) weekApp += EST_DESCRIBE_USD;
       }
       const days = [...byDay.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
-      if (on) setLedger({ days, weekApp, monthApp, weekAtlas, weekWanVideos, weekGemini, weekAnalyses });
+      if (on) setLedger({ days, weekApp, monthApp, weekAtlas, weekWanVideos, weekGemini, weekAnalyses, weekWan });
     };
     void load();
     // the chip's cadence: work that lands (submit / refund) refreshes the page too
@@ -175,11 +184,62 @@ const rate3 = (usd: number) => `$${usd.toFixed(3)} / s`;
 
 // 2026-09-26: the old "Compute · Private API" line named a RunPod compute pool; RunPod went with
 // the image pipeline, so the one account fact that matters here now is the user's own Atlas key
-// (Wan is billed to it). Read from the shell's shared meta — no fetch of our own; null (outside
-// the shell) renders nothing. Changing the key stays in the Account popover.
-const ATLAS_KEY_TITLE = "your own Atlas Cloud key — Wan videos are billed to it";
-const atlasKeyValue = (m: { set: boolean; last4: string | null }) =>
-  m.set ? `····${m.last4 ?? "????"}` : "not saved";
+// (Wan is billed to it) — since the same day the ACTIVE one of several, by name. Read from the
+// shell's shared state — no fetch of our own; null (outside the shell) renders nothing.
+const ATLAS_KEY_TITLE = "your active Atlas Cloud key — new Wan videos are billed to it";
+const atlasKeyValue = (m: KeyState) => (m.active ? `${m.active.name} ····${m.active.last4}` : "not saved");
+
+/** This week, broken down (2026-09-26, Daniel: "'this week' should show the total combined:
+ *  in-app + all atlas keys"): app · each key the week's videos ran on (attributed by
+ *  params.atlasKey.id, else atlas_key_id — rowAtlasKey; unrecorded → "key not recorded") · total.
+ *  The total is the header chip's figure. */
+function WeekBreakdown({ ledger, keys }: { ledger: Ledger | null; keys: KeyState | null }) {
+  const perKey = useMemo(() => {
+    const m = new Map<string, { label: string; usd: number; n: number; active: boolean }>();
+    for (const r of ledger?.weekWan ?? []) {
+      const ref = rowAtlasKey(r, keys);
+      const k = ref ? (ref.id ?? `${ref.name}|${ref.last4}`) : "none";
+      let e = m.get(k);
+      if (!e) {
+        e = { label: keyRefText(ref), usd: 0, n: 0, active: !!ref?.id && ref.id === keys?.active?.id };
+        m.set(k, e);
+      }
+      e.usd += r.usd;
+      e.n++;
+    }
+    return [...m.entries()].sort((a, b) => b[1].usd - a[1].usd);
+  }, [ledger, keys]);
+  const total = ledger ? ledger.weekApp + ledger.weekAtlas : null;
+  return (
+    <div className="st-cbox st-rates" data-costs-week>
+      <span className="st-ch">This week</span>
+      <div className="rt" data-week-part="app">
+        <span>App · GPU + prompt enhance</span>
+        <b className="num">{ledger ? fmtUsdFlat(ledger.weekApp) : "$—"}</b>
+      </div>
+      {perKey.map(([k, e]) => (
+        <div key={k} className="rt" data-week-part="key" data-key-id={k} data-usd={e.usd}>
+          <span title={`${e.n} video${e.n === 1 ? "" : "s"}${e.active ? " · the active key" : ""}`}
+            style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {e.label}
+          </span>
+          <b className="num">{fmtUsdFlat(e.usd)}</b>
+        </div>
+      ))}
+      {ledger && perKey.length === 0 && (
+        <div className="rt">
+          <span>Atlas keys · no videos this week</span>
+          <b className="num">{fmtUsdFlat(0)}</b>
+        </div>
+      )}
+      <div className="rt" data-week-part="total" data-usd={total ?? undefined}
+        style={{ borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+        <span style={{ color: "var(--text)" }}>Total</span>
+        <b className="num" style={{ fontWeight: 500 }}>{total !== null ? fmtUsdFlat(total) : "$—"}</b>
+      </div>
+    </div>
+  );
+}
 
 function UsdSummary({ pills }: { pills: ReactNode }) {
   const ledger = useSpendLedger();
@@ -204,7 +264,7 @@ function UsdSummary({ pills }: { pills: ReactNode }) {
     {
       id: "week-atlas",
       usd: ledger?.weekAtlas ?? null,
-      k: "This week · Atlas key",
+      k: "This week · Atlas keys",
       v: ledger ? fmtUsdFlat(ledger.weekAtlas) : "$—",
       n: ledger
         ? `${ledger.weekWanVideos} video${ledger.weekWanVideos === 1 ? "" : "s"} · not in app total`
@@ -253,30 +313,35 @@ function UsdSummary({ pills }: { pills: ReactNode }) {
             <span />
             <span />
             <span className="r">app</span>
-            <span className="r">Atlas key</span>
+            <span className="r">Atlas keys</span>
           </div>
         </div>
-        <div className="st-cbox st-rates">
-          <span className="st-ch">Rates</span>
-          {Object.entries(WAN_USD_PER_SECOND).map(([res, usd]) => (
-            <div key={res} className="rt">
-              <span>Wan 3.0 · {res}</span>
-              <b className="num">{rate3(usd)}</b>
+        {/* the right column: the week broken down, Rates, then Keys (2026-09-26) */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+          <WeekBreakdown ledger={ledger} keys={keyMeta} />
+          <div className="st-cbox st-rates">
+            <span className="st-ch">Rates</span>
+            {Object.entries(WAN_USD_PER_SECOND).map(([res, usd]) => (
+              <div key={res} className="rt">
+                <span>Wan 3.0 · {res}</span>
+                <b className="num">{rate3(usd)}</b>
+              </div>
+            ))}
+            <div className="rt">
+              <span>Prompt enhance</span>
+              <b className="num">≈ {fmtUsdFlat(EST_DESCRIBE_USD)}</b>
             </div>
-          ))}
-          <div className="rt">
-            <span>Prompt enhance</span>
-            <b className="num">≈ {fmtUsdFlat(EST_DESCRIBE_USD)}</b>
+            {keyMeta && (
+              <div className="rt" title={ATLAS_KEY_TITLE} data-rates-key>
+                <span>Active key</span>
+                <b className="num">{atlasKeyValue(keyMeta)}</b>
+              </div>
+            )}
+            <span className="note">
+              Wan is billed to your own Atlas key and never counted in the app total. Failed videos cost nothing.
+            </span>
           </div>
-          {keyMeta && (
-            <div className="rt" title={ATLAS_KEY_TITLE}>
-              <span>Atlas key</span>
-              <b className="num">{atlasKeyValue(keyMeta)}</b>
-            </div>
-          )}
-          <span className="note">
-            Wan is billed to your own Atlas key and never counted in the app total. Failed videos cost nothing.
-          </span>
+          <KeysBox />
         </div>
       </div>
     </div>

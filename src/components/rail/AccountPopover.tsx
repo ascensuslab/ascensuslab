@@ -5,15 +5,17 @@
 // out. (The Dev mode switch went with the image pipeline, 2026-09-26.)
 //
 // Also home of the Atlas key plumbing the bar needs (§0.5):
-// - <KeyMetaProvider> holds {set, last4} for the whole app shell and shares it through
-//   useKeyMeta(). Since 2026-09-26 the (app) layout reads it on the server and hands it in as
-//   `initial` (no mount fetch); the provider re-reads GET /api/account/atlas-key on window focus
-//   so a key saved in another tab is still seen. Studio and Bulk read it here — neither fetches
-//   its own copy.
+// - <KeyMetaProvider> holds the key state for the whole app shell and shares it through
+//   useKeyMeta(). Since 2026-09-26 an account holds several named keys, one active
+//   (docs/ATLAS_KEYS.md): `meta` = { active, keys, deleted, set, last4 } — `set` / `last4` are
+//   derived from `active`, so the Studio / Bulk gating reads them unchanged. The (app) layout
+//   reads it on the server and hands it in as `initial` (no mount fetch); the provider re-reads
+//   GET /api/account/atlas-key on window focus so a key added / switched in another tab is seen.
 // - openAtlasKeyDialog() is a tiny event bus (the shell-tabs.ts pattern): anything — e.g. a
 //   blocked Generate whose reason is "Save your Atlas key first" — can open the key dialog,
-//   which the provider always has mounted. A save/remove there updates the shared meta and
-//   fires the "rs-atlas-key" window event with the new {set, last4}.
+//   which the provider always has mounted (openAddAtlasKeyDialog() opens it on the add form, for
+//   Costs › Keys). A change there updates the shared state and fires the "rs-atlas-key" window
+//   event with the new KeyState.
 
 import {
   createContext,
@@ -28,6 +30,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AtlasKeyPanel, { type KeyMeta } from "@/components/ui/AtlasKeyPanel";
+import { NO_KEYS, readKeyState, sameKeyState, type KeyState } from "@/lib/atlasKeys";
 import { createClient } from "@/lib/supabase/client";
 import { BILLING_MODE, fmtUsd } from "@/lib/pricing";
 import { useTheme, type ThemePref } from "@/lib/theme";
@@ -37,18 +40,28 @@ import { useSpend } from "@/lib/useSpend";
 // ── the Atlas key: shared meta + the dialog bus ─────────────────────────────
 
 const OPEN_EVT = "rs-atlas-key-dialog";
-/** Fired on window after the key was saved or removed; detail = the new KeyMeta. */
+/** Fired on window after a key was added, switched, renamed or deleted; detail = the new KeyState. */
 const KEY_CHANGED_EVT = "rs-atlas-key";
 
-/** Open the Atlas key dialog from anywhere (the provider hosts it). */
+type OpenDetail = { add: boolean; activate: boolean };
+
+/** Open the Atlas key dialog from anywhere (the provider hosts it): the active key + "Add a key";
+ *  a key added from here becomes the active one unless its box is unticked. */
 export function openAtlasKeyDialog() {
-  window.dispatchEvent(new Event(OPEN_EVT));
+  window.dispatchEvent(new CustomEvent<OpenDetail>(OPEN_EVT, { detail: { add: false, activate: true } }));
+}
+
+/** Open the dialog straight on the add form, the new key NOT made active by default (Costs ›
+ *  Keys "+ Add key", 2026-09-26: the list's toggle is where switching happens). */
+export function openAddAtlasKeyDialog() {
+  window.dispatchEvent(new CustomEvent<OpenDetail>(OPEN_EVT, { detail: { add: true, activate: false } }));
 }
 
 type KeyMetaCtx = {
-  /** the key status; null only outside the app shell (the default context) */
-  meta: KeyMeta | null;
-  /** replace the shared meta (after a save/remove elsewhere) */
+  /** the key state; null only outside the app shell (the default context) */
+  meta: KeyState | null;
+  /** replace the shared state (after a change elsewhere); a bare {set: false} (a 428) clears the
+   *  active key locally and re-reads the truth from the server */
   setMeta: (m: KeyMeta) => void;
   /** read it again from the server */
   refresh: () => void;
@@ -56,40 +69,64 @@ type KeyMetaCtx = {
 
 const KeyMetaContext = createContext<KeyMetaCtx>({ meta: null, setMeta: () => {}, refresh: () => {} });
 
-/** The shared Atlas key meta. `meta` is null only outside the app shell. */
+/** The shared Atlas key state. `meta` is null only outside the app shell. */
 export function useKeyMeta(): KeyMetaCtx {
   return useContext(KeyMetaContext);
 }
 
 export function KeyMetaProvider({ initial, children }: {
-  /** The key status as the (app) layout read it on the server (on error: not set). */
-  initial: KeyMeta;
+  /** The key state as the (app) layout read it on the server (on error: no keys). */
+  initial: KeyState;
   children: ReactNode;
 }) {
-  const [meta, setMetaState] = useState<KeyMeta | null>(initial);
-  const [open, setOpen] = useState(false);
+  const [meta, setMetaState] = useState<KeyState | null>(initial);
+  const [open, setOpen] = useState<OpenDetail | null>(null);
 
   const refresh = useCallback(() => {
     fetch("/api/account/atlas-key", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((b: { set?: unknown; last4?: unknown }) => {
-        const next = { set: b.set === true, last4: typeof b.last4 === "string" ? b.last4 : null };
+      .then((b: unknown) => {
+        const next = readKeyState(b);
+        if (!next) return;
         // same answer → keep the same object (a focus re-read re-renders nothing)
-        setMetaState((m) => (m && m.set === next.set && m.last4 === next.last4 ? m : next));
+        setMetaState((m) => (m && sameKeyState(m, next) ? m : next));
       })
-      .catch(() => setMetaState((m) => m ?? { set: false, last4: null }));
+      .catch(() => setMetaState((m) => m ?? NO_KEYS));
   }, []);
 
   const setMeta = useCallback((m: KeyMeta) => {
-    setMetaState(m);
-    window.dispatchEvent(new CustomEvent<KeyMeta>(KEY_CHANGED_EVT, { detail: m }));
-  }, []);
+    let next: KeyState;
+    if (Array.isArray(m.keys) && m.active !== undefined) {
+      // the full state (a route answer): set / last4 re-derived from active
+      next = {
+        active: m.active,
+        keys: m.keys,
+        deleted: m.deleted ?? [],
+        set: m.active !== null,
+        last4: m.active?.last4 ?? null,
+      };
+      setMetaState(next);
+    } else {
+      // the legacy {set, last4}: only "no key" is reported this way (a submit's 428) — nothing is
+      // active as far as the server knows; the list itself is re-read (2026-09-26)
+      setMetaState((prev) => {
+        const base = prev ?? NO_KEYS;
+        return m.set ? base : { ...base, active: null, keys: base.keys.map((k) => ({ ...k, active: false })), set: false, last4: null };
+      });
+      refresh();
+      return;
+    }
+    window.dispatchEvent(new CustomEvent<KeyState>(KEY_CHANGED_EVT, { detail: next }));
+  }, [refresh]);
 
   useEffect(() => {
-    // no mount fetch (the server answered already) — a focus re-read catches a key saved or
-    // removed in another tab (what the per-page fetchers used to be for; 2026-09-26)
+    // no mount fetch (the server answered already) — a focus re-read catches a key added or
+    // switched in another tab (what the per-page fetchers used to be for; 2026-09-26)
     const onFocus = () => refresh();
-    const onOpen = () => setOpen(true);
+    const onOpen = (e: Event) => {
+      const d = (e as CustomEvent<OpenDetail | undefined>).detail;
+      setOpen({ add: d?.add === true, activate: d?.activate !== false });
+    };
     window.addEventListener("focus", onFocus);
     window.addEventListener(OPEN_EVT, onOpen);
     return () => {
@@ -102,14 +139,17 @@ export function KeyMetaProvider({ initial, children }: {
   return (
     <KeyMetaContext.Provider value={value}>
       {children}
-      {open && <AtlasKeyDialog meta={meta} onChange={setMeta} onClose={() => setOpen(false)} />}
+      {open && (
+        <AtlasKeyDialog meta={meta} mode={open} onChange={setMeta} onClose={() => setOpen(null)} />
+      )}
     </KeyMetaContext.Provider>
   );
 }
 
-function AtlasKeyDialog({ meta, onChange, onClose }: {
-  meta: KeyMeta | null;
-  onChange: (m: KeyMeta) => void;
+function AtlasKeyDialog({ meta, mode, onChange, onClose }: {
+  meta: KeyState | null;
+  mode: OpenDetail;
+  onChange: (s: KeyState) => void;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -133,7 +173,13 @@ function AtlasKeyDialog({ meta, onChange, onClose }: {
         {meta === null ? (
           <p>Reading your key…</p>
         ) : (
-          <AtlasKeyPanel meta={meta} onChange={onChange} />
+          <AtlasKeyPanel
+            meta={meta}
+            onChange={onChange}
+            adding={mode.add}
+            activateDefault={mode.activate}
+            onDone={onClose}
+          />
         )}
       </div>
     </div>
@@ -169,7 +215,8 @@ function WeekLine() {
   return (
     <div className="wk">
       <span>This week</span>
-      <b>{spend.loaded ? fmtUsd(spend.totalUsd) : "$—"}</b>
+      {/* app + every Atlas key, as the header chip (2026-09-26) */}
+      <b>{spend.loaded ? fmtUsd(spend.combinedUsd) : "$—"}</b>
     </div>
   );
 }
@@ -229,10 +276,20 @@ export default function AccountPopover({ onClose }: { onClose: () => void }) {
           </button>
         ))}
       </div>
-      <div className="row">
-        <span>
-          Atlas key ·{" "}
-          {meta === null ? "…" : meta.set ? <>saved <span className="num">····{meta.last4 ?? "????"}</span></> : "not saved"}
+      {/* the ACTIVE key (several per account since 2026-09-26): Change opens the dialog (add a
+          key, made active by default); Keys → Costs, where keys are switched, renamed, deleted */}
+      <div className="row" data-acct-key={meta?.active?.id ?? ""}>
+        <span title={meta?.active ? `${meta.active.name} ····${meta.active.last4} — new videos use this key` : undefined}
+          style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {meta === null ? (
+            "Atlas key · …"
+          ) : meta.active ? (
+            <>
+              {meta.active.name} <span className="num">····{meta.active.last4}</span>
+            </>
+          ) : (
+            "Atlas key · not saved"
+          )}
         </span>
         <button
           type="button"
@@ -242,8 +299,21 @@ export default function AccountPopover({ onClose }: { onClose: () => void }) {
             onClose();
           }}
         >
-          {meta?.set ? "Change" : "Add"}
+          {meta?.active ? "Change" : "Add"}
         </button>
+        {meta && meta.keys.length > 0 && (
+          <button
+            type="button"
+            className="st-link"
+            title="Costs → Keys: switch, rename or delete keys"
+            onClick={() => {
+              router.push("/credits");
+              onClose();
+            }}
+          >
+            Keys
+          </button>
+        )}
       </div>
       <div className="rule" />
       <Link href="/credits" className="act" onClick={onClose}>

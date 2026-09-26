@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
-import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
+import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
 import { MAX_WAN_CLIPS } from "@/lib/bulk-handoff";
 import {
   BULK_WAN_MIGRATION, WAN_LENGTH_ERROR, WAN_TEXT_MAX, clipLookIds, isMissingColumn, readClipLooks, readWanLength,
@@ -63,8 +63,9 @@ export async function POST(req: NextRequest) {
     const body: Obj = isObj(raw) ? raw : {};
 
     const admin = createAdminClient();
-    const key = await getAtlasKeyForUser(admin, user.id);
-    if (!key) return NextResponse.json({ error: "no_atlas_key" }, { status: 428 });
+    // the ACTIVE key (several per account since 2026-09-26) — none → 428 as before
+    const active = await getActiveAtlasKey(admin, user.id);
+    if (!active) return NextResponse.json({ error: "no_atlas_key" }, { status: 428 });
 
     // ── the character: the user's own, turned into the batch's snapshot ─────
     const character = await getCharacterForUser(admin, user.id, typeof body.characterId === "string" ? body.characterId : "");

@@ -9,6 +9,9 @@
 // own key, so their video cost (params.atlasUsd) is counted on its own line
 // (wanVideoUsd) and never in totalUsd. Only Gemini's analysis before them
 // (params.analysisUsd, the app's OpenRouter key) is app spend.
+// 2026-09-26 (Daniel: "'this week' should show the total combined: in-app + all atlas keys"):
+// combinedUsd = totalUsd + wanVideoUsd — every key the account has had, deleted ones included
+// (the chip shows it; Costs breaks it down per key).
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -31,8 +34,10 @@ export type SpendSummary = {
   carouselCount: number;
   /** finished Wan 3.0 videos (BYOK: billed to the user's own Atlas key) */
   wanVideoCount: number;
-  /** their Atlas cost (sum of params.atlasUsd) — never part of totalUsd */
+  /** their Atlas cost (sum of params.atlasUsd, over ALL the account's keys) — never part of totalUsd */
   wanVideoUsd: number;
+  /** app spend + every Atlas key: totalUsd + wanVideoUsd (the "this week" chip, 2026-09-26) */
+  combinedUsd: number;
   /** avg captured gpu seconds per completed image (null until any captured) */
   avgImageGpuSec: number | null;
   loaded: boolean;
@@ -46,6 +51,7 @@ const EMPTY: SpendSummary = {
   carouselCount: 0,
   wanVideoCount: 0,
   wanVideoUsd: 0,
+  combinedUsd: 0,
   avgImageGpuSec: null,
   loaded: false,
 };
@@ -142,6 +148,7 @@ function summarizeSpend(
     carouselCount,
     wanVideoCount,
     wanVideoUsd,
+    combinedUsd: totalUsd + wanVideoUsd,
     avgImageGpuSec: capturedN > 0 ? capturedSec / capturedN : null,
     loaded: true,
   };

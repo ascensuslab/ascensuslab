@@ -13,7 +13,7 @@
 import { usePathname } from "next/navigation";
 import Dock, { type RailDest } from "@/components/rail/Dock";
 import { KeyMetaProvider } from "@/components/rail/AccountPopover";
-import type { KeyMeta } from "@/components/ui/AtlasKeyPanel";
+import type { KeyState } from "@/lib/atlasKeys";
 
 function destOf(path: string): RailDest {
   if (path.startsWith("/bulk/")) return "batch";
@@ -27,8 +27,8 @@ function destOf(path: string): RailDest {
 }
 
 export default function AppShell({ initialKeyMeta, children }: {
-  /** The Atlas key status as the server read it (on error: not set). */
-  initialKeyMeta: KeyMeta;
+  /** The Atlas key state as the server read it (on error: no keys). */
+  initialKeyMeta: KeyState;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();

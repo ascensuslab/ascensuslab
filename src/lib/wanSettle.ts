@@ -15,7 +15,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPrediction, type AtlasPrediction } from "@/lib/atlas";
-import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
+import { getActiveAtlasKey, getAtlasKeyById } from "@/lib/atlasKeyStore";
 import { streamUrlToR2 } from "@/lib/r2";
 
 export const WAN_JOB_PREFIX = "atlas:";
@@ -53,9 +53,23 @@ async function fail(admin: SupabaseClient, id: string, reason: string): Promise<
   return "failed";
 }
 
+/** The key to poll a row's prediction on (2026-09-26, several keys per account): the key it was
+ *  SUBMITTED on (params.atlasKey.id) while that key still exists — another key cannot see the
+ *  prediction; else (an older row, or that key deleted) the user's active key, as before. */
+async function settleKey(admin: SupabaseClient, row: WanSettleRow): Promise<string | null> {
+  const p = row.params;
+  const snap = p && typeof p === "object" ? (p as { atlasKey?: unknown }).atlasKey : undefined;
+  const keyId = snap && typeof snap === "object" ? (snap as { id?: unknown }).id : undefined;
+  if (typeof keyId === "string") {
+    const own = await getAtlasKeyById(admin, row.user_id, keyId);
+    if (own) return own;
+  }
+  return (await getActiveAtlasKey(admin, row.user_id))?.key ?? null;
+}
+
 /** Settle one Wan row. `pred` = what the webhook already carries; without it the prediction is
- *  polled on the user's own Atlas key (no key → stays in flight, never fails the row: a re-saved
- *  key resumes it). Throws only when the database write fails (the webhook answers 5xx so Atlas
+ *  polled on the key it ran on, else the user's active Atlas key (settleKey; no key → stays in
+ *  flight, never fails the row: a re-saved key resumes it). Throws only when the database write fails (the webhook answers 5xx so Atlas
  *  retries; reconcile counts it as skipped). */
 export async function settleWanGeneration(
   admin: SupabaseClient,
@@ -75,7 +89,7 @@ export async function settleWanGeneration(
   if (!pred) {
     let key: string | null;
     try {
-      key = await getAtlasKeyForUser(admin, row.user_id);
+      key = await settleKey(admin, row);
     } catch (e) {
       console.error(`wan settle ${row.id}: the Atlas key could not be read:`, e instanceof Error ? e.message : e);
       return "inflight";

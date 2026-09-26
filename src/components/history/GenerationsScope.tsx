@@ -11,6 +11,9 @@
 // Old image rows (the image pipeline was removed 2026-09-26) stay fully readable here — tile,
 // lightbox, side panel, download — but have no Reuse: the button is disabled with a title
 // (REMOVED_TITLE), and the lightbox's R key does nothing on them.
+// 2026-09-26 (several Atlas keys per account): a Wan video's rail and lightbox name the key it ran
+// on — "Key: Work key ····99ee", "(deleted)" for a deleted key, "key not recorded" for videos
+// from before (rowAtlasKey over the shell's key lists; never guessed from today's key).
 
 import { InputLink, ShippedPrompt, inputWhat } from "@/components/studio/RailBits";
 import { useEffect, useState } from "react";
@@ -29,6 +32,8 @@ import { VIDEO_URL_RE } from "@/lib/media";
 import { uploads } from "@/lib/wan/compose";
 import type { WanJob } from "@/lib/wan/types";
 import LazyVideo from "@/components/ui/LazyVideo";
+import { useKeyMeta } from "@/components/rail/AccountPopover";
+import { keyRefText, rowAtlasKey } from "@/lib/atlasKeys";
 import {
   dayLabel,
   groupByDay,
@@ -546,6 +551,7 @@ export function GenGrid({
 // ── the lightbox's glass rail ──
 
 function LightboxRail({ row }: { row: GenRow }) {
+  const { meta: keys } = useKeyMeta();
   const f = rowFacts(row);
   const money = rowMoney(row);
   const p = obj(row.params);
@@ -565,6 +571,7 @@ function LightboxRail({ row }: { row: GenRow }) {
   }
   if (f.elapsed != null) meta.push(["time", `${f.elapsed.toFixed(1)} s`]);
   if (money) meta.push(["cost", f.wan ? `${money.short} · Atlas key` : money.long]);
+  if (f.wan) meta.push(["key", keyRefText(rowAtlasKey(row, keys))]);
   return (
     <>
       {(f.character || f.face) && (
@@ -616,6 +623,7 @@ export function GenRail({
   onOpen: (id: string) => void;
 }) {
   const router = useRouter();
+  const { meta: keys } = useKeyMeta();
   if (!row) {
     return (
       <div className="st-hsel-none">
@@ -660,6 +668,7 @@ export function GenRail({
           {f.elapsed != null && <span className="num dim">{f.elapsed.toFixed(1)} s</span>}
           {money && <span className="num">{money.long}</span>}
           {failed && <span className="dim">nothing charged</span>}
+          {f.wan && <span className="dim" data-gen-key>Key: {keyRefText(rowAtlasKey(row, keys))}</span>}
           <span className="dim">{new Date(row.created_at).toLocaleDateString([], { day: "numeric", month: "short" })} · {hhmm(row.created_at)}</span>
         </div>
       </div>

@@ -1,6 +1,6 @@
 // The (app) group's layout — a SERVER component since 2026-09-26. One server pass per page
 // load: who the user is (no user → /login; middleware.ts gates every request already, this is
-// the belt-and-braces that used to be a client-side getUser effect), then the Atlas key meta,
+// the belt-and-braces that used to be a client-side getUser effect), then the Atlas key state,
 // handed to the client <AppShell> as its provider's starting state. Before, the client fetched
 // the Atlas key route up to five times per load. (The dev-mode flag rode along here until the
 // image pipeline was removed, 2026-09-26.)
@@ -10,19 +10,19 @@
 
 import { redirect } from "next/navigation";
 import AppShell from "@/components/rail/AppShell";
-import type { KeyMeta } from "@/components/ui/AtlasKeyPanel";
-import { getAtlasKeyMeta } from "@/lib/atlasKeyStore";
+import { NO_KEYS, type KeyState } from "@/lib/atlasKeys";
+import { getAtlasKeyState } from "@/lib/atlasKeyStore";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
-/** {set, last4} only — savedAt stays on the server. Any error reads as "not set" (the bar then
- *  asks for the key; the provider's focus re-read corrects it once the store answers). */
-async function readKeyMeta(userId: string): Promise<KeyMeta> {
+/** The key state (names + last four only — never a key; since 2026-09-26 every key of the account
+ *  and which one is active). Any error reads as "no keys" (the bar then asks for a key; the
+ *  provider's focus re-read corrects it once the store answers). */
+async function readKeyState(userId: string): Promise<KeyState> {
   try {
-    const m = await getAtlasKeyMeta(createAdminClient(), userId);
-    return { set: m.set, last4: m.last4 };
+    return await getAtlasKeyState(createAdminClient(), userId);
   } catch (e) {
-    console.error("(app) layout: atlas key meta read failed (reading as not set):", e instanceof Error ? e.message : e);
-    return { set: false, last4: null };
+    console.error("(app) layout: atlas key state read failed (reading as no keys):", e instanceof Error ? e.message : e);
+    return NO_KEYS;
   }
 }
 
@@ -33,7 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const keyMeta = await readKeyMeta(user.id);
+  const keyMeta = await readKeyState(user.id);
 
   return <AppShell initialKeyMeta={keyMeta}>{children}</AppShell>;
 }

@@ -148,6 +148,8 @@ export type GenRow = {
   /** stamped when the row settles (done or failed) — History's elapsed time */
   completed_at?: string | null;
   batch_id?: string | null;
+  /** the Atlas key a Wan video ran on (phase-ai, 2026-09-26; params.atlasKey snapshots it too) */
+  atlas_key_id?: string | null;
   /** phase-ag soft hide (2026-09-26) — only Realtime payloads carry it; undefined = live */
   archived_at?: string | null;
 };
@@ -226,9 +228,11 @@ export function useGenHistory(filter: GenFilter = "all", search = "") {
       let data: GenRow[] | null = null;
       // Rich search first; each fallback drops one thing an older DB / PostgREST may refuse
       // (the JSON-path search terms, then batch_id).
+      // atlas_key_id rides with batch_id (phase-ai, applied 2026-09-26; attribution falls back to
+      // params.atlasKey without it).
       const tries: { cols: string; rich: boolean }[] = [
-        { cols: `${ROW_COLS}, batch_id`, rich: true },
-        { cols: `${ROW_COLS}, batch_id`, rich: false },
+        { cols: `${ROW_COLS}, batch_id, atlas_key_id`, rich: true },
+        { cols: `${ROW_COLS}, batch_id, atlas_key_id`, rich: false },
         { cols: ROW_COLS, rich: false },
       ];
       for (const t of debounced.trim() ? tries : [tries[0], tries[2]]) {

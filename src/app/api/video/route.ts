@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { errorMessage, failed, requireUser, unauthorized } from "@/lib/apiRoute";
-import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
+import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
 import { WAN_USD_PER_SECOND } from "@/lib/pricing";
 import { WanMediaError } from "@/lib/wan/media";
 import { CLIP_MISSING, readWanJob } from "@/lib/wan/request";
@@ -48,8 +48,10 @@ export async function POST(req: NextRequest) {
     if (!hasPic(job.clip)) return NextResponse.json({ error: CLIP_MISSING }, { status: 400 });
 
     const admin = createAdminClient();
-    const key = await getAtlasKeyForUser(admin, user.id);
-    if (!key) return NextResponse.json({ error: "no_atlas_key" }, { status: 428 });
+    // the ACTIVE key (several per account since 2026-09-26) — none → 428 as before
+    const active = await getActiveAtlasKey(admin, user.id);
+    if (!active) return NextResponse.json({ error: "no_atlas_key" }, { status: 428 });
+    const { key, ...keyInfo } = active;
 
     const characterId = body?.characterId; // anything but null / absent / "" must name an own character
     // the Studio's hand-edited prompt: absent / null = the composed one ships; startWanJob checks it
@@ -66,6 +68,7 @@ export async function POST(req: NextRequest) {
       characterId: characterId === undefined || characterId === null ? null : String(characterId),
       ...(Array.isArray(body?.characterIds) ? { characterIds: (body.characterIds as unknown[]).slice(0, 3).map((x) => (typeof x === "string" ? x : null)) } : {}),
       key,
+      keyInfo,
       deadlineMs: deadline,
       ...(typeof promptOverride === "string" ? { promptOverride } : {}),
     });

@@ -1,34 +1,54 @@
 "use client";
 
-// The user's Atlas Cloud key (BYOK, Phase Z3) — lifted out of the Carousels
-// page (2026-09-24) so the studio's Wan 3.0 Video tab could use the same
-// panel; Carousels were removed 2026-09-26, so Wan 3.0 is its only product.
-// POST/DELETE /api/account/atlas-key (was /api/carousels/key until
-// 2026-09-26); the full key is sent exactly once (validated server-side
-// against Atlas, stored encrypted) and never displayed again — only its last
-// four characters come back.
+// The Atlas Cloud key dialog's body (BYOK, Phase Z3) — lifted out of the Carousels page
+// (2026-09-24) for the Studio's Wan 3.0 tab; Wan 3.0 is its only product since 2026-09-26.
+// Since 2026-09-26 an account holds several named keys, one active (docs/ATLAS_KEYS.md): this
+// panel shows the ACTIVE key (name + ····last4) and ADDS keys — a name (default "Atlas key N")
+// + the key, optionally made the active one. Renaming, switching and deleting keys live in
+// Costs › Keys (KeysBox). POST /api/account/atlas-key; the full key is sent exactly once
+// (validated server-side against Atlas, stored encrypted) and never displayed again — only its
+// last four characters come back.
 
 import { useState } from "react";
+import Link from "next/link";
 import Button from "@/components/ui/Button";
-import { Hint } from "@/components/ui/fields";
+import { Check, Hint } from "@/components/ui/fields";
+import { readKeyState, type KeyState } from "@/lib/atlasKeys";
 
-export type KeyMeta = { set: boolean; last4: string | null };
+/** What the shell's setter takes: the full KeyState, or the pre-2026-09-26 {set, last4} a
+ *  blocked submit (428) still reports — `set: false` there = "the server has no active key". */
+export type KeyMeta = { set: boolean; last4: string | null } & Partial<Omit<KeyState, "set" | "last4">>;
+
+const NAME_MAX = 40; // = atlasKeyStore's ATLAS_KEY_NAME_MAX
 
 const COPY = {
   form: "Wan 3.0 videos run on your own Atlas Cloud account — the app charges nothing for them.",
-  active: "Wan 3.0 videos are billed by Atlas to this key — the app adds nothing on top.",
+  active: "Wan 3.0 videos are billed by Atlas to the active key — the app adds nothing on top.",
 } as const;
 
-export default function AtlasKeyPanel({ meta, onChange }: {
-  meta: KeyMeta | null;
-  onChange: (m: KeyMeta) => void;
+/** "Atlas key" for an account's first key, "Atlas key N" after. */
+export const defaultKeyName = (s: KeyState) => (s.keys.length === 0 ? "Atlas key" : `Atlas key ${s.keys.length + 1}`);
+
+export default function AtlasKeyPanel({ meta, onChange, adding = false, activateDefault = true, onDone }: {
+  meta: KeyState | null;
+  onChange: (s: KeyState) => void;
+  /** open straight on the add form (Costs › Keys "+ Add key") */
+  adding?: boolean;
+  /** the "Make it the active key" box's first state (the popover's Change: on; Costs' Add: off) */
+  activateDefault?: boolean;
+  /** after a key was added (the dialog closes), or the Costs link was followed */
+  onDone?: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState(adding);
+  const [name, setName] = useState<string | null>(null); // null = the default, untouched
   const [val, setVal] = useState("");
+  const [activate, setActivate] = useState(activateDefault);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [confirmRm, setConfirmRm] = useState(false);
   if (meta === null) return null; // still loading — don't flash the form
+
+  const shownName = name ?? defaultKeyName(meta);
+  const canSave = val.trim().length >= 8 && shownName.trim().length > 0 && !saving;
 
   const save = async () => {
     setSaving(true);
@@ -37,84 +57,78 @@ export default function AtlasKeyPanel({ meta, onChange }: {
       const res = await fetch("/api/account/atlas-key", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key: val.trim() }),
+        body: JSON.stringify({ key: val.trim(), name: shownName.trim(), activate: meta.active ? activate : true }),
       });
-      const body = await res.json().catch(() => ({}));
+      const body: unknown = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setErr(String(body.error ?? `could not save the key (${res.status})`));
+        const e = (body as { error?: unknown }).error;
+        setErr(String(e ?? `could not save the key (${res.status})`));
         return;
       }
-      onChange({ set: true, last4: body.last4 ?? null });
-      setEditing(false);
+      const next = readKeyState(body);
+      if (next) onChange(next);
       setVal("");
+      setName(null);
+      setForm(false);
+      onDone?.();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
     }
   };
-  const remove = async () => {
-    setSaving(true);
-    try {
-      const res = await fetch("/api/account/atlas-key", { method: "DELETE" });
-      if (res.ok) {
-        onChange({ set: false, last4: null });
-        setConfirmRm(false);
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
 
-  const showForm = !meta.set || editing;
+  const showForm = !meta.active || form;
+  const others = meta.keys.filter((k) => !k.active).length;
   return (
     <>
-      <div className="rs-grouphead"><h4>Atlas key</h4><span className="ln" /></div>
+      <div className="rs-grouphead"><h4>{showForm && meta.active ? "Add an Atlas key" : "Atlas key"}</h4><span className="ln" /></div>
       {showForm ? (
         <>
-          <label className="rs-label">{meta.set ? "New key" : "Your Atlas Cloud API key"}</label>
-          <input className="rs-input" type="password" value={val} spellCheck={false}
-            placeholder="paste it here"
+          <label className="rs-label" htmlFor="atlas-key-name">Name</label>
+          <input id="atlas-key-name" className="rs-input" data-atlas-key-name value={shownName} maxLength={NAME_MAX}
+            spellCheck={false} placeholder="Atlas key"
+            onChange={(e) => { setName(e.target.value); setErr(null); }} />
+          <label className="rs-label" htmlFor="atlas-key-value" style={{ marginTop: 10 }}>
+            Your Atlas Cloud API key
+          </label>
+          <input id="atlas-key-value" className="rs-input" data-atlas-key-value type="password" value={val} spellCheck={false}
+            placeholder="paste it here" autoComplete="off"
             onChange={(e) => { setVal(e.target.value); setErr(null); }}
-            onKeyDown={(e) => { if (e.key === "Enter" && val.trim().length >= 8 && !saving) void save(); }} />
-          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-            <Button size="sm" onClick={save} disabled={saving || val.trim().length < 8}>
+            onKeyDown={(e) => { if (e.key === "Enter" && canSave) void save(); }} />
+          {meta.active && (
+            <div style={{ marginTop: 10 }}>
+              <Check on={activate} onChange={setActivate}>Make it the active key (new videos use it)</Check>
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+            <Button size="sm" onClick={save} disabled={!canSave} data-atlas-key-save>
               {saving ? "Checking…" : "Save key"}
             </Button>
-            {meta.set && (
+            {meta.active && (
               <Button size="sm" variant="ghost"
-                onClick={() => { setEditing(false); setVal(""); setErr(null); }}>
+                onClick={() => { if (adding && onDone) onDone(); else { setForm(false); setVal(""); setName(null); setErr(null); } }}>
                 Cancel
               </Button>
             )}
           </div>
           {err && <div className="rs-hint bad">{err}</div>}
           <Hint>
-            {`${COPY.form} The key is checked with Atlas, stored encrypted, and shown only as its last four characters from here on.`}
+            {`${COPY.form} The key is checked with Atlas, stored encrypted, and shown only as its name and last four characters from here on.`}
           </Hint>
         </>
-      ) : confirmRm ? (
-        <div className="rs-conf">
-          <b>Remove your Atlas key?</b>
-          {/* Wan 3.0 is the key's only user since Carousels were removed (2026-09-26) */}
-          <span>Wan 3.0 videos stop working until a key is saved again. Nothing else is affected.</span>
-          <div className="two">
-            <Button variant="ghost" onClick={() => setConfirmRm(false)}>Keep</Button>
-            <Button variant="danger" onClick={remove} disabled={saving}>
-              {saving ? "Removing…" : "Remove key"}
-            </Button>
-          </div>
-        </div>
       ) : (
         <>
-          <div className="rs-costline">
-            <span className="n rs-mono">ends in …{meta.last4 ?? "????"}</span>
+          <div className="rs-costline" data-atlas-key-active={meta.active?.id}>
+            <span className="n rs-mono">{meta.active?.name} ····{meta.active?.last4}</span>
             <span className="sp" />
             <span className="v">active</span>
           </div>
-          <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>Replace</Button>
-            <Button size="sm" variant="quiet" onClick={() => setConfirmRm(true)}>Remove…</Button>
+          <div style={{ display: "flex", gap: 8, marginTop: 6, alignItems: "center" }}>
+            <Button size="sm" variant="ghost" onClick={() => setForm(true)} data-atlas-key-add>Add a key</Button>
+            <Link href="/credits" className="st-link" onClick={() => onDone?.()}>
+              {others > 0 ? `Switch or manage (${others + 1} keys) in Costs` : "Manage keys in Costs"}
+            </Link>
           </div>
           <Hint>{COPY.active}</Hint>
         </>

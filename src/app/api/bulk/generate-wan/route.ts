@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
-import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
+import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
 import { loadWanItem, wanItemJob, type WanItemParams } from "@/lib/bulkWan";
 import { ownsCharacter } from "@/lib/charactersServer";
 import { readWanJob } from "@/lib/wan/request";
@@ -76,8 +76,10 @@ export async function POST(req: NextRequest) {
       // failed → fall through and submit again
     }
 
-    const key = await getAtlasKeyForUser(admin, user.id);
-    if (!key) return NextResponse.json({ error: "no_atlas_key" }, { status: 428 });
+    // the ACTIVE key (several per account since 2026-09-26) — none → 428 as before
+    const active = await getActiveAtlasKey(admin, user.id);
+    if (!active) return NextResponse.json({ error: "no_atlas_key" }, { status: 428 });
+    const { key, ...keyInfo } = active;
 
     // phase order, enforced here too: a batch that asked for the analysis never sends a clip without it
     if (bp.analyze && !p.analysis) {
@@ -152,6 +154,7 @@ export async function POST(req: NextRequest) {
         characterId,
         batch: { batchId: batch.id, itemId: item.id, idx: item.idx },
         key,
+        keyInfo,
         deadlineMs: deadline,
       });
     } catch (err) {
