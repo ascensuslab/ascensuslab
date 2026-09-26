@@ -4,9 +4,27 @@
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
 `docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
-_Last updated: 2026-09-26 (cleanup + optimise day — Phase 1 `a00d17e`, slices 1–6, image pipeline removed `e6f8a99`)._
+_Last updated: 2026-09-27 morning (wrap-up of the 2026-09-26 → 27 session: design loop round 2, Sound, instant feedback, bar 4b, card 5a, mobile)._
 
-## Current state — 2026-09-26 (end of the cleanup + optimise + fixes day)
+## Current state — 2026-09-27 (after the design-loop day)
+**Live on realstagram.ai** (everything pushed; last = `159f599` the mobile layout, morning of 09-27, then this wrap-up commit).
+The day, in order (each paragraph below has the detail): the **design-agent loop** set up (`design/loop/` is the folder Daniel
+attaches to the design agent; the designer answers with per-component change lists — it works) · Bulk parallel workers 8 ·
+butt sizing toned down · **Sound on/off** per generation · the bar's Prompt view = Notes · **instant feedback** (the card lands
+on the click) · **a sent job is sent** (inputs frozen at the click) · Bulk **tab note** · **bar round 2** (designer's 4b, 236 px,
+one slot each, Notes | Prompt, Ratio | Sound) · **card 5a** (the clip's colours as a tint, no words) · lightbox download icon ·
+**mobile phone layout** (≤ 700 px, same components, bottom tab bar, sheets; Bulk / Board / Describe / wardrobe manager
+desktop-only). Gates at the wrap-up: tsc 0 · lint 0 · golden 7/7 · build clean. Artifacts: desktop loop
+https://claude.ai/artifact/9yKJR9sFADGDonCFksruKX (screens from BEFORE the bar round 2 — re-shoot only on Daniel's word),
+phone https://claude.ai/artifact/EVXU44xA7seofk4mXn2S6Z (current).
+**Open / next:** (1) the done-state card reveal + green "new" dot are unverified until Daniel's next real generation;
+(2) "click and leave the tab" = server-side enhance + upload + submit via Next `after()` (Studio) and a server-run Bulk loop —
+parked, Daniel's call; (3) the prompt's "Sound:" paragraph when sound is off (Daniel's wording, untouched); (4) Bulk tile +
+monitor row card treatment (designer: not designed yet); (5) `params->>'settledBy'` check after a generation (webhook vs poll);
+(6) images / Carousels rebuild on their own day. Daniel's rules added today: after a push verify and STOP (no unasked re-shoots);
+"always use Gemini unless told not to" (prompt enhance runs on every Generate unless off in the sheet / hand-edited).
+
+### 2026-09-26 (end of the cleanup + optimise + fixes day) — kept for the record
 **Live on realstagram.ai tonight** (every commit is pushed and deployed; last = `fee66d9`, the dock BETA tags, ≈16:40 UTC; the wrap-up docs commit follows it):
 the video-first Stone app on Wan 3.0 with Characters + wardrobe; today's cleanup (`archive/`, dead code gone,
 Phase 1) and optimisation slices 1–6; the **image pipeline removed** (tag `image-pipeline-final`); the
@@ -41,6 +59,81 @@ edits in `src/lib/wan/`: `bodyWords.ts` butt big "a big round butt" → "a full,
 rounds the butt up between two sizes ("For the waist and the butt, choose the closer size" — bust and hips still err
 large). Goldens 02 / 04 / 06 regenerated with the new `npm run wan:golden -- --update` flag (writes a golden only
 when it differs); `wan:golden` 7/7 · tsc 0 · lint 0. Fable's edits, no agent.
+
+**Pushed 2026-09-26 evening — `f38b941` LIVE** (with `1bf1a5e` parallel 8 and `030e720` butt sizing; etag flipped in ~65 s;
+prod check: `GET /api/video` 200, `POST /api/video/trim` 200). The commit = two Opus slices (`opus5-changes/2026-09-26-sound/`,
+`opus5-changes/2026-09-26-notes-view/`): **Sound on/off** per generation — `WanSettings.audio: boolean` (absent = on),
+a "Sound" cell under Ratio in the Studio and Bulk run columns (the column's gap 8 → 4 px to fit; Generate stays at the
+bottom), validated as a boolean by `/api/video` and `/api/bulk/batch-wan`, stored in `params.settings.audio`, restored by
+Reuse and by "Reuse in Bulk", "sound · off" fact row in History / lightbox / monitor detail only when off; the prompt's
+"Sound:" paragraph is unchanged (Daniel to decide). **Notes view**: the bar's Prompt view = the "Add a short description"
+checkbox + the Notes field (`NotesPane.tsx`; same state as the sheet's Notes); the full prompt is edited only in the
+Prompting sheet; a blocked Generate for a bad edited prompt now opens the sheet. Behaviour unchanged: prompt enhance runs on
+every Generate unless turned off in the sheet or the prompt is hand-edited (Daniel: "always use gemini unless told not to").
+
+**Pushed 2026-09-26 late — `412b769` LIVE** (etag flipped ~65 s; prod check 200/200): **instant feedback** (Opus slice
+`opus5-changes/2026-09-26-instant-feedback/`): the Studio's optimistic card is created on the Generate click, before prompt
+enhance (`studioJobs.ts` stage "enhancing" | "sending"; tile words "enhancing the prompt" · "sending" · "queued" ·
+"generating"); a failed enhance / refused submit paints the card failed with the verbatim reason + "nothing charged", ✕ on
+hover, "Clear failed" clears it (a 500 after Atlas took the job only drops "sending" — the row's real status arrives);
+Bulk: per-clip "uploading" / "✓ sent" / "upload failed" on the tiles, the Queue pill "Uploading N of M…" → "Creating the
+batch…" (`RunColumn` `busy`). Walk `design/showcase/instant-feedback-walk.mjs` clicks Generate/Queue with EVERY write
+intercepted (418 / mocks) — the only walk allowed to. Next: the designer's round-2 output → `design/handoff-2026-09-26/`
+(INBOX.md = Daniel's words per change) → Fable's plan → Opus slices.
+
+**Bar round 2 ("4b") — BUILT 2026-09-26 late, uncommitted, awaiting Daniel's look:** the designer's round-2 handoff lives at
+`design/design_handoff_realstagram_2026-25sep/handoff-2026-09-26/` (CHANGES.md per component + sizes, `Studio Bar 4b.dc.html`,
+`4b-studio-bar.png`) — the loop worked: he named the components from `design/loop/TOKENS_COMPONENTS.md`. Opus slice
+`opus5-changes/2026-09-26-bar-round2/`: bar 300 → 236 (body reserve 296, panels at bottom 306), stack 262 with bigger
+cards, Outfit / Background = one slot each + a folder button (rows, folder chip, search, "All", "+ Upload" left the bar;
+`WardrobeRow` trimmed, `WardrobeView` + `NotesPane` deleted, new `BarSlots.tsx` + `BarPane.tsx`), Props 94 px 2×3, the pane
+= "Notes | Prompt" seg (Notes default, remembered in `rs.bar.pane`; Prompt = click-to-edit + count + Reset + Copy), run
+column 28 px cells with Ratio | Sound side by side and the blocked reason replacing the cost note, 2+ people: click a card =
+select (3 px ring) + pin refs, the avatar pill on the outfit slot cycles; Bulk matched (Daniel's call; the designer had it
+"not changed"). Docs: "Round 2 — the bar" section in `docs/REDESIGN_2026-09.md`; `design/loop/TOKENS_COMPONENTS.md` updated.
+Gates tsc 0 · lint 0 · golden 7/7 · build clean · walk 42/42 (50 shots, both sizes, both themes, 0 console errors, no
+overflow). After the commit: re-shoot `design/loop/` (`loop-shoot.mjs` + `build-loop.mjs`) and republish the artifact.
+**PUSHED 2026-09-26 night: `7a0910e` (bar round 2) → `d4cc9a7` (sent is sent: `WanSnapshot` frozen at the click,
+`buildPostBody`, the analysisTick effect + "inputs changed" refusal removed; an analysis that no longer matches the live
+form still ships with its job and stays out of the sheet) → `5ec3378` (Bulk tab note: `TabNote.tsx`, monitor header
+"Keep this tab open · N of M clips still to send" / "✓ You can close this tab · the videos finish on their own" / "Paused ·
+press Resume to send the remaining N clips"; staging "Keep this tab open" while busy; the counts line drops "· you can
+leave" while a note shows; `useBatchEngine` exposes `hydrated`). Each push: etag flipped ~60 s, prod check 200/200.
+Slices: `opus5-changes/2026-09-26-sent-is-sent/`, `opus5-changes/2026-09-26-tab-note/`. `design/loop/GENERATION_STAGES.md`
+written for the designer (every card / tile / row stage with timings and who drives it) — Daniel designs the card
+animation next. Parked idea (Daniel's question "when can I leave the tab"): move enhance + upload + submit server-side
+with Next `after()` so the card appears and the tab can close at once; Bulk's loop likewise — a later slice.
+**PUSHED 2026-09-26 ≈23:00: `fe6a721` (card 5a) + `268fbe7` (lightbox download icon).** The designer's card round (his folder
+`design/handoff-2026-09-26 2/`, `CARD.md` + `Generation Card.dc.html`; Daniel: the "Header" tab-hint variant, the pill in the
+REAL Studio header): `cardTint.ts` (palette = the clip's first frame → 4 HSL-boosted tones; one shared rAF loop, paused when
+hidden, stops when idle) + `GenTint.tsx` (4 blurred circles + feTurbulence grain, per-stage amp/scale/opacity, 0.4 s blends,
+red mix on failure, 0.9 s fade at done); `VideoGallery.tsx` (no `.st-vstate` / clock / shimmer on the card; keep-tab dot;
+▶ badge fade-in; reveal blur→focus; green "new" dot until first hover); `StudioHeader` `SendingPill` "n sending · keep this
+tab open" (1.2 s fade-out at queued); `StudioJob.palette`. Rows finished before page load render as before; the tint starts
+neutral for ~0.5 s until the palette is read (could be read when the clip lands in the bar — parked). The done reveal is
+unverified without a paid run (Daniel's next generation shows it). Slice `opus5-changes/2026-09-26-card-5a/`; docs
+"Round 2 — the generation card (5a)" in `docs/REDESIGN_2026-09.md`; `design/loop/GENERATION_STAGES.md` + TOKENS_COMPONENTS
+updated by the agent. Lightbox: `MediaLightbox.tsx` "Download original" → a 30 px round download icon (Fable's edit).
+RULE (Daniel, tonight): after a push, verify and STOP — no loop re-shoot / republish unless he asks.
+
+**MOBILE (phone layout) — BUILT 2026-09-27 overnight; PUSHED `159f599` in the morning on Daniel's word ("looks amazing"), one commit incl. the Seed-row fix.** Daniel: "we have the
+design system, just compact it for mobile" → the designer answered with `design/handoff-mobile-2026-09-27/MOBILE_CHANGES.md`
+(M1–M12, per component) and Fable's brief `design/loop/MOBILE.md`; Opus slice `opus5-changes/2026-09-27-mobile/` (NOTES, patch,
+the desktop layout-dump diff, 32 shots). One breakpoint `@media (max-width:700px)` in `stone.css` §8 + `src/lib/useIsPhone.ts`
+(SSR false); new `ui/DesktopOnly.tsx`. Phone: bottom tab bar Studio · Characters · History · Costs · Account (the designer's
+receipt icon), the document scrolls, panel edge to edge, every popover / side panel / sheet = a bottom sheet (visual grabber,
+tap-outside / ✕ / esc), Studio gallery 3 per row, the bar collapsed above the tab bar (M1) → expanded sheet (M2) with cost + gear
++ Generate pinned, clip / person tap → sheet (Replace clip = camera roll via the file input), finder = full sheet in pick mode
+(folder chips; manage = desktop only), lightbox = one column (video first, ✕ · Download · Reuse pinned, swipe ← → ↓),
+History / Costs / monitor (rows as cards, rail inline, buttons pinned) / Account / Characters 2 per row (page read-only) /
+Login (300 px band, 16 px fields) per M6–M12; `/bulk` `/board` `/describe` + the wardrobe manager show "Open this on a desktop".
+Desktop above 700 px: 38/56 shots identical, the 18 gallery shots differ only by which tiles had drawn their frame (layout dumps
+identical) — Fable eyeballed Studio + History after: unchanged. Phone walk 390×844 (33 screens × 2 themes) + 360×780: 0 horizontal
+scroll, 0 overflow, 0 tap targets under 40 px (36 for pills), 0 console errors. `viewport-fit=cover` viewport export added in
+`src/app/layout.tsx`. Fable's extra: the desktop Prompting-sheet Seed row bug (input 17 px tall — `.st-seed` lost to
+`.st-sheet-grp{column}`) fixed with a specificity bump. Phone screens: `design/loop/screens-mobile/` (+ `narrow-360/`),
+review page `design/loop/mobile.html` (artifact "Realstagram Phone"). Gates at the end: tsc 0 · lint 0 · golden 7/7 · build clean.
+Open for Daniel: "Images" filter on desktop History (kept; old image rows still exist); props in the phone bar (kept).
 
 ### Earlier today (morning state, kept for the record)
 **The app is video-first**: Studio › Video (the floating generation bar over a video gallery), Bulk ›
