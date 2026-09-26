@@ -34,6 +34,10 @@ export function useJobsFeed() {
   // generations, and status flips arrive without polling: the RunPod webhook
   // writes the row server-side and Realtime pushes it here. A reconcile pass
   // on mount rescues anything stuck from missed webhooks.
+  // Hydrate first, reconcile after (2026-09-26): the gallery renders from the
+  // first select instead of waiting on the sweep (225 ms median, up to 1.2 s);
+  // the sweep runs beside it and, once it answers, the same select runs again
+  // and merges — so stuck rows still land with their real status.
   useEffect(() => {
     const supabase = createClient();
     let cancelled = false;
@@ -66,14 +70,25 @@ export function useJobsFeed() {
         )
         .subscribe();
 
-      // reconcile first so stuck rows hydrate with their real status
-      await fetch("/api/reconcile", { method: "POST" }).catch(() => {});
-      const { data: rows } = await supabase
-        .from("generations")
-        .select(ROW_COLUMNS)
-        .order("created_at", { ascending: false })
-        .limit(HYDRATE_LIMIT);
-      if (!cancelled && rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
+      const hydrate = async () => {
+        const { data: rows } = await supabase
+          .from("generations")
+          .select(ROW_COLUMNS)
+          .order("created_at", { ascending: false })
+          .limit(HYDRATE_LIMIT);
+        if (!cancelled && rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
+      };
+      // The sweep starts now but nothing waits on it for the first render.
+      const swept = fetch("/api/reconcile", { method: "POST" }).catch(() => {});
+      await hydrate();
+      await swept;
+      if (cancelled) return;
+      // Always re-select, even when the sweep reports nothing changed
+      // (2026-09-26): this read stands where the old single select stood —
+      // after the sweep, by which time the Realtime channel has usually joined —
+      // so a webhook write landing before the join still shows. It runs after
+      // the first select resolved, so an older snapshot never lands last.
+      await hydrate();
     })();
 
     return () => {

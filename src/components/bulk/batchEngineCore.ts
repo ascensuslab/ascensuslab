@@ -229,7 +229,11 @@ export class EngineCore {
     return { items: itemList, gens: genMap };
   };
 
-  /** batch-row lookup on mount; flags notFound for the screen to handle */
+  /** batch-row lookup on mount; flags notFound for the screen to handle.
+   *  Hydrate first, reconcile after (2026-09-26): the rows render from a first fetchAll while the
+   *  sweep runs beside it; once both are done fetchAll runs again (after the first resolved, so an
+   *  older read never lands last). The promise still resolves only after that post-sweep read, so
+   *  the caller's auto-resume decides on exactly the state it saw before. */
   hydrate = async (): Promise<boolean> => {
     const { data: b } = await createClient()
       .from("bulk_batches")
@@ -241,7 +245,9 @@ export class EngineCore {
       return false;
     }
     this.patch({ batch: b as BatchRow, notFound: false });
-    await fetch("/api/reconcile", { method: "POST" }).catch(() => {});
+    const swept = fetch("/api/reconcile", { method: "POST" }).catch(() => {});
+    await this.fetchAll();
+    await swept;
     await this.fetchAll();
     return true;
   };

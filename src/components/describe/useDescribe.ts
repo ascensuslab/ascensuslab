@@ -199,14 +199,26 @@ export function useDescribe() {
         )
         .subscribe();
 
-      // Expires any legacy WaveSpeed-era pending rows (refund), then hydrate.
-      await fetch("/api/reconcile", { method: "POST" }).catch(() => {});
-      const { data: rows } = await supabase
-        .from("describes")
-        .select(ROW_COLUMNS)
-        .order("created_at", { ascending: false })
-        .limit(HYDRATE_LIMIT);
-      if (!cancelled && rows) setCards((prev) => mergeRows(prev, rows as DescribeRow[]));
+      const hydrate = async () => {
+        const { data: rows } = await supabase
+          .from("describes")
+          .select(ROW_COLUMNS)
+          .order("created_at", { ascending: false })
+          .limit(HYDRATE_LIMIT);
+        if (!cancelled && rows) setCards((prev) => mergeRows(prev, rows as DescribeRow[]));
+      };
+      // Hydrate first, reconcile after (2026-09-26): the reconcile expires any
+      // legacy WaveSpeed-era pending rows (refund); the cards render from the
+      // first select without waiting on it.
+      const swept = fetch("/api/reconcile", { method: "POST" }).catch(() => {});
+      await hydrate();
+      await swept;
+      if (cancelled) return;
+      // Always re-select (2026-09-26): this read stands where the old single
+      // select stood — after the sweep, by which time the Realtime channel has
+      // usually joined, so a write landing before the join still shows. It runs after the first select resolved, so an older snapshot never
+      // lands last (mergeRows overwrites a known card in place).
+      await hydrate();
     })();
 
     return () => {

@@ -126,6 +126,14 @@ async function wardrobeRead<T>(read: () => Promise<T>): Promise<T> {
   }
 }
 
+/** A read started ahead of when its result is needed (2026-09-26): marked handled now, so when an
+ *  earlier step throws first — or the result goes unused — its own failure never becomes an
+ *  unhandled rejection. Awaiting the returned promise still throws that failure. */
+function handled<T>(p: Promise<T>): Promise<T> {
+  p.catch(() => {});
+  return p;
+}
+
 /** The user's character with its assets (grouped by role, sorted) and its default outfit, or null
  *  when the id is not a UUID or not one of the user's characters. */
 export async function getCharacterForUser(
@@ -135,6 +143,22 @@ export async function getCharacterForUser(
 ): Promise<CharacterWithAssets | null> {
   const cid = readUuid(id);
   if (!cid) return null;
+  // The assets read needs only the id and the user (character_assets carries user_id), so it runs
+  // beside the character read (2026-09-26); its outcome is awaited after the character's, so the
+  // errors surface in the same order as before, and it is simply dropped when the character is not
+  // the user's.
+  const assetsRead = handled(
+    drain<CharacterAsset>((from, to) =>
+      admin
+        .from("character_assets")
+        .select(ASSET_COLS)
+        .eq("character_id", cid)
+        .eq("user_id", userId)
+        .order("sort", { ascending: true })
+        .order("created_at", { ascending: true })
+        .range(from, to),
+    ),
+  );
   const read = async (cols: string) => {
     const { data, error } = await admin.from("characters").select(cols).eq("id", cid).eq("user_id", userId).maybeSingle();
     if (error) throw charactersDbError(error);
@@ -149,18 +173,12 @@ export async function getCharacterForUser(
   }
   if (!data) return null;
   const row = data as Record<string, unknown>;
-  const assets = await drain<CharacterAsset>((from, to) =>
-    admin
-      .from("character_assets")
-      .select(ASSET_COLS)
-      .eq("character_id", cid)
-      .eq("user_id", userId)
-      .order("sort", { ascending: true })
-      .order("created_at", { ascending: true })
-      .range(from, to),
-  );
   const outfitId = toCharacter(row).default_outfit_id;
-  const outfit = outfitId ? await wardrobeRead(() => getWardrobeItemForUser(admin, userId, outfitId, "outfit")) : null;
+  const outfitRead = handled(
+    outfitId ? wardrobeRead(() => getWardrobeItemForUser(admin, userId, outfitId, "outfit")) : Promise.resolve(null),
+  );
+  const assets = await assetsRead;
+  const outfit = await outfitRead;
   return withAssets(row, assets, outfit);
 }
 
@@ -181,6 +199,20 @@ export async function ownsCharacter(admin: SupabaseClient, userId: string, id: s
 /** The user's characters, newest first, each with its assets grouped by role and its default
  *  outfit (the outfits read in one batch). */
 export async function listCharactersForUser(admin: SupabaseClient, userId: string): Promise<CharacterWithAssets[]> {
+  // The assets read is scoped by user_id alone (character_assets carries it), so it runs beside the
+  // characters read instead of after it (2026-09-26). Awaited after the characters, so the errors
+  // surface in the same order as before; with no characters its result is dropped, as before.
+  const assetsRead = handled(
+    drain<CharacterAsset>((from, to) =>
+      admin
+        .from("character_assets")
+        .select(ASSET_COLS)
+        .eq("user_id", userId)
+        .order("sort", { ascending: true })
+        .order("created_at", { ascending: true })
+        .range(from, to),
+    ),
+  );
   const readAll = (cols: string) =>
     drain<Record<string, unknown>>((from, to) =>
       admin
@@ -198,27 +230,21 @@ export async function listCharactersForUser(admin: SupabaseClient, userId: strin
     rows = await readAll(CHARACTER_COLS); // before phase-af: no thumbnails
   }
   if (!rows.length) return [];
-  const assets = await drain<CharacterAsset>((from, to) =>
-    admin
-      .from("character_assets")
-      .select(ASSET_COLS)
-      .eq("user_id", userId)
-      .order("sort", { ascending: true })
-      .order("created_at", { ascending: true })
-      .range(from, to),
+  // the outfits batch needs the rows; it starts now, beside the assets read still in flight
+  const outfitIds = rows.map((r) => toCharacter(r).default_outfit_id).filter((x): x is string => !!x);
+  const outfitsRead = handled(
+    outfitIds.length ? wardrobeRead(() => listWardrobeItemsByIds(admin, userId, outfitIds)) : Promise.resolve([]),
   );
+  const assets = await assetsRead;
   const byCharacter = new Map<string, CharacterAsset[]>();
   for (const a of assets) {
     const list = byCharacter.get(a.character_id);
     if (list) list.push(a);
     else byCharacter.set(a.character_id, [a]);
   }
-  const outfitIds = rows.map((r) => toCharacter(r).default_outfit_id).filter((x): x is string => !!x);
   const outfits = new Map<string, WardrobeItem>();
-  if (outfitIds.length) {
-    for (const item of await wardrobeRead(() => listWardrobeItemsByIds(admin, userId, outfitIds))) {
-      if (item.kind === "outfit") outfits.set(item.id, item);
-    }
+  for (const item of await outfitsRead) {
+    if (item.kind === "outfit") outfits.set(item.id, item);
   }
   return rows.map((row) => {
     const outfitId = toCharacter(row).default_outfit_id;
