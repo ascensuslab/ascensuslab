@@ -82,7 +82,12 @@ export function groupByDay<T>(rows: T[], iso: (r: T) => string): { key: string; 
 // one is prepended — regardless of the active filter/search: the grid applies
 // the same predicates client-side, so a row the view excludes simply isn't
 // rendered. The count stays unfiltered — it labels the account, not the view.
-function useHistoryLive<T extends { id: string }>(
+// Archived rows (phase-ag, 2026-09-26) are the one exception, everywhere here:
+// the pages never select them, a Realtime payload for one is dropped (a change
+// on an archived row must not pop it back in; a payload without the column
+// counts as live), and the count skips them — it counts what the list can
+// show, so an archived account reads 0, not a number with nothing under it.
+function useHistoryLive<T extends { id: string; archived_at?: string | null }>(
   table: "generations" | "describes",
   name: string,
   setRows: (update: (prev: T[] | null) => T[]) => void,
@@ -91,7 +96,8 @@ function useHistoryLive<T extends { id: string }>(
   useUserRowsChannel<T>(
     table,
     name,
-    (row) =>
+    (row) => {
+      if (row.archived_at) return;
       setRows((prev) => {
         const list = prev ?? [];
         const at = list.findIndex((r) => r.id === row.id);
@@ -101,9 +107,13 @@ function useHistoryLive<T extends { id: string }>(
           return next;
         }
         return [row, ...list];
-      }),
+      });
+    },
     async ({ supabase, cancelled }) => {
-      const { count } = await supabase.from(table).select("id", { count: "exact", head: true });
+      const { count } = await supabase
+        .from(table)
+        .select("id", { count: "exact", head: true })
+        .is("archived_at", null);
       if (!cancelled()) setTotal(count ?? null);
     },
   );
@@ -138,6 +148,8 @@ export type GenRow = {
   /** stamped when the row settles (done or failed) — History's elapsed time */
   completed_at?: string | null;
   batch_id?: string | null;
+  /** phase-ag soft hide (2026-09-26) — only Realtime payloads carry it; undefined = live */
+  archived_at?: string | null;
 };
 
 const ROW_COLS =
@@ -220,7 +232,12 @@ export function useGenHistory(filter: GenFilter = "all", search = "") {
         { cols: ROW_COLS, rich: false },
       ];
       for (const t of debounced.trim() ? tries : [tries[0], tries[2]]) {
-        const res = await applyGenFilter(supabase.from("generations").select(t.cols), filter, debounced, t.rich)
+        const res = await applyGenFilter(
+          supabase.from("generations").select(t.cols).is("archived_at", null),
+          filter,
+          debounced,
+          t.rich,
+        )
           .order("created_at", { ascending: false })
           .range(from, to);
         if (res.data) {
@@ -247,7 +264,8 @@ export function useGenHistory(filter: GenFilter = "all", search = "") {
   }, [fetchPage]);
 
   // Mount-only: live updates, and the LIFETIME count for the footer — which
-  // stays unfiltered on purpose, since it labels the account, not the view.
+  // stays unfiltered on purpose, since it labels the account, not the view
+  // (archived rows excepted, see useHistoryLive).
   useHistoryLive("generations", "history-gens", setRows, setTotal);
 
   const loadMore = useCallback(async () => {
@@ -274,6 +292,8 @@ export type DescRow = {
   error: string | null;
   created_at: string;
   completed_at: string | null;
+  /** phase-ag soft hide (2026-09-26) — only Realtime payloads carry it; undefined = live */
+  archived_at?: string | null;
 };
 
 const DESC_COLS =
@@ -302,7 +322,7 @@ export function useDescHistory(search = "") {
       const from = reset ? 0 : offsetRef.current;
       // Same reason as generations: searching only the loaded page hides
       // matches one "Load more" away. Matches description text + prompt.
-      let q = supabase.from("describes").select(DESC_COLS);
+      let q = supabase.from("describes").select(DESC_COLS).is("archived_at", null);
       const term = debounced.trim();
       if (term) {
         const safe = term.replace(/["\\]/g, "");

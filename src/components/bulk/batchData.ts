@@ -240,9 +240,12 @@ const EMPTY_AGG = { done: 0, failed: 0, running: 0, thumbs: [] as string[], atla
  *  History's Batches scope reads through here. */
 export async function fetchBatchAggs(limit: number, sinceIso?: string): Promise<BatchAgg[]> {
   const supabase = createClient();
+  // Archived batches stay off the list (phase-ag, 2026-09-26); the monitor still opens one by
+  // direct link, and the generations aggregate below is per listed batch, so it needs no filter.
   let q = supabase
     .from("bulk_batches")
     .select("id, name, total, status, params, created_at")
+    .is("archived_at", null)
     .order("created_at", { ascending: false })
     .limit(limit);
   if (sinceIso) q = q.gte("created_at", sinceIso);

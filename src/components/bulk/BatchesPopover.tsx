@@ -24,6 +24,7 @@ export default function BatchesPopover({ currentId }: { currentId?: string }) {
       const { data } = await createClient()
         .from("bulk_batches")
         .select("id, name, total, status, created_at, kind:params->>kind")
+        .is("archived_at", null) // archived batches stay off the list (phase-ag, 2026-09-26)
         .order("created_at", { ascending: false })
         .limit(20);
       setRows((data ?? []) as Row[]);

@@ -16,7 +16,7 @@ popover for allow-listed accounts). Video = **Wan 3.0 on Atlas Cloud** on the us
 prompt built from Daniel's templates (`src/lib/wan/templates.ts`, byte-identical: `npm run wan:golden`
 7/7), "Prompt enhance" (Gemini 3.8 Flash via OpenRouter, ≈ $0.01, app spend) runs on Generate when on.
 
-**Tree** (this machine, `main`): **18 local commits ahead of `origin/main`, NOT pushed** (the five below + `27fa2c7` + `a2da20a` + the 2026-09-26 cleanup/optimise commits `a00d17e` `79d1f6d` `da0ff1a` `8819b04` `57ad2b0` `e5c6de9` `397686c` `d0ec6d8` `5e33eb3` + this REPORT commit; see "Cleanup 2026-09-26" and "Optimise 2026-09-26" below) — `1b7e1e2` (Wan 3.0
+**Tree** (this machine, `main`): **PUSHED 2026-09-26 11:52 UTC — `22cb45b` is on `origin/main` and LIVE on realstagram.ai** (Vercel production READY 11:53 UTC, `/login` etag flipped; the tag `image-pipeline-final` is pushed too). The 18 commits of the release: (the five below + `27fa2c7` + `a2da20a` + the 2026-09-26 cleanup/optimise commits `a00d17e` `79d1f6d` `da0ff1a` `8819b04` `57ad2b0` `e5c6de9` `397686c` `d0ec6d8` `5e33eb3` + this REPORT commit; see "Cleanup 2026-09-26" and "Optimise 2026-09-26" below) — `1b7e1e2` (Wan 3.0
 + OpenRouter, SKY removed), `0ca5d6b` (per-resolution pricing), `9dc414c` (REPORT), `a9a4703`
 (characters · wardrobe · Bulk Wan · dev mode · props + editable-prompt infra) and **`27fa2c7`
 "Redesign 2026-09 · Stone · video-first" (2026-09-26, 121 files)** = the whole redesign — slices R0 (Stone foundation) · R0b (14 s limit + `/api/video/trim`)
@@ -52,9 +52,11 @@ walked logged-in with Playwright (`design/showcase/r*-walk.mjs`, `stone-final.mj
 
 **Done 2026-09-26**: the phase-af migration (Daniel, column verified); **Gate 5 passed** (below); the
 commit `27fa2c7`. **Pending, in this order**
-1. **Push** — `OPENROUTER_API_KEY` is IN Vercel (production + preview) since 2026-09-26 (set by Fable
-   through the Vercel API on Daniel's word; `DEV_MODE_ACCOUNTS` left unset = built-in allow-list); waiting only for Daniel to say
-   push (all 5 commits go together); verify the deploy by the `/login` etag; confirm a prod Wan row settles
+1. **Push — DONE 2026-09-26 11:52 UTC** (`22cb45b`, deploy READY 11:53, etag flipped). `OPENROUTER_API_KEY` was
+   set in Vercel (production + preview) beforehand. Next: Daniel runs ONE paid Wan generation in production
+   and Fable confirms the row settles via `/api/webhooks/atlas` (DB check with the service key); then the
+   RunPod sky endpoints and the RunPod / `DEV_MODE_ACCOUNTS` Vercel env vars go, on Daniel's word. (Original
+   plan was: push (all 5 commits go together); verify the deploy by the `/login` etag; confirm a prod Wan row settles
    via `/api/webhooks/atlas`; then the RunPod sky endpoints `pqsh8ifjsf22qs` / `5ht3w7dyd03cvy` can be
    deleted.
 2. Gate 5 as run:
@@ -78,6 +80,14 @@ Bulk images + video frames, Carousels and dev mode are gone from the code; every
 `archive/image-pipeline/README.md`. Bring it back = `git revert e6f8a99` while it applies. The Atlas key route
 is `/api/account/atlas-key` now. RunPod / `DEV_MODE_ACCOUNTS` env vars in Vercel are read by nothing —
 delete after the deploy is confirmed (Daniel's word). Images get their own day later; priority is video.
+
+**Archived rows (2026-09-26, after the push):** `supabase/phase-ag-archive.sql` — `archived_at` on
+`generations` / `bulk_batches` / `describes` + partial live indexes — **applied by Fable through the
+Management API on Daniel's word** (the first Fable-applied migration), and the stamp: everything on
+`admin@clients.realstagram.ai` created before 2026-09-26 12:05 UTC (10,238 generations, 196 batches, 86
+describes; 0 rows on any other account). Dev-only soft hide: SQL sets/clears it, no UI ever; the readers
+(History's three tabs, the Studio feed, the batch list) skip archived rows — see the commit after `22cb45b`;
+the batch monitor, Costs and the reconcile sweep do NOT filter. Reversible with one `set archived_at = null`.
 
 **Cleanup 2026-09-26, Phase 1 (reorganise, no behaviour change)**: the repo layout is now `CLAUDE.md` →
 `REPORT.md` → `docs/` (live) and `archive/` (frozen: `archive/docs/` = the 21 `PHASE_*.md` + the two `FABLE_*.md`

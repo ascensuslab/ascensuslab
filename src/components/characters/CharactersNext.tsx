@@ -65,7 +65,8 @@ export default function CharactersNext() {
         const { count, error } = await supabase
           .from("generations")
           .select("id", { count: "exact", head: true })
-          .eq("character_id", c.id);
+          .eq("character_id", c.id)
+          .is("archived_at", null); // counts what the character page lists (phase-ag, 2026-09-26)
         if (!error && count != null) counts[c.id] = count;
       });
       if (on) setVideos(counts);

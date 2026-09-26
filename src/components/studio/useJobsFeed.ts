@@ -41,10 +41,15 @@ export function useJobsFeed() {
   // and merges — so stuck rows still land with their real status.
   // The channel plumbing lives in useUserRowsChannel (2026-09-26); the merge
   // and the mount reads below are this feed's own.
+  // Archived rows stay out (phase-ag, 2026-09-26): every select below filters
+  // archived_at is null, and a Realtime payload for an archived row is dropped
+  // so a settle or edit on one never pops it back in. A payload without the
+  // column counts as live.
   useUserRowsChannel<GenRow>(
     "generations",
     "generations-feed",
     (row) => {
+      if (row.archived_at) return;
       setJobs((prev) => mergeRows(prev, [row]));
       if (row.status === "failed") creditsChanged(); // refund landed server-side
     },
@@ -53,6 +58,7 @@ export function useJobsFeed() {
         const { data: rows } = await supabase
           .from("generations")
           .select(ROW_COLUMNS)
+          .is("archived_at", null)
           .order("created_at", { ascending: false })
           .limit(HYDRATE_LIMIT);
         if (!cancelled() && rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
@@ -87,6 +93,7 @@ export function useJobsFeed() {
       const base = supabase
         .from("generations")
         .select(ROW_COLUMNS)
+        .is("archived_at", null)
         .order("created_at", { ascending: false })
         .limit(HYDRATE_LIMIT);
       const { data: rows } =
@@ -108,6 +115,7 @@ export function useJobsFeed() {
       const { data: rows } = await supabase
         .from("generations")
         .select(ROW_COLUMNS)
+        .is("archived_at", null)
         .order("created_at", { ascending: false })
         .limit(HYDRATE_LIMIT);
       if (rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));

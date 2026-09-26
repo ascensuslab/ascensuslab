@@ -193,6 +193,7 @@ export default function CharacterPage({ id }: { id: string }) {
     const { data, error } = await createClient()
       .from("generations")
       .select(VIDEO_COLS)
+      .is("archived_at", null) // archived videos stay off the character's list (phase-ag, 2026-09-26)
       // R15: X as ANY subject — Subject 1's column, or params.characterIds (jsonb array) containing X
       .or(UUID_RE.test(cid) ? `character_id.eq.${cid},params->characterIds.cs.["${cid}"]` : `character_id.eq.${cid}`)
       .order("created_at", { ascending: false })

@@ -39,6 +39,9 @@ export type GenRow = {
   created_at: string;
   completed_at?: string | null;
   character_id?: string | null;
+  /** phase-ag soft hide (2026-09-26): set = not shown in the feed. Only Realtime payloads carry it
+   *  (the selects filter on it instead of selecting it); undefined = live. */
+  archived_at?: string | null;
 };
 
 export const ROW_COLUMNS =

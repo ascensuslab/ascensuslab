@@ -92,6 +92,7 @@ export default function Dock({ active }: { active: RailDest }) {
       const { data } = await createClient()
         .from("bulk_batches")
         .select("id")
+        .is("archived_at", null) // the newest LIVE batch (phase-ag, 2026-09-26)
         .order("created_at", { ascending: false })
         .limit(1);
       if (on && data?.[0]) setBatchHref(`/bulk/${data[0].id}`);

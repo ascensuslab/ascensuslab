@@ -63,6 +63,8 @@ type DescribeRow = {
   error: string | null;
   created_at: string;
   completed_at: string | null;
+  /** phase-ag soft hide (2026-09-26) — only Realtime payloads carry it; undefined = live */
+  archived_at?: string | null;
 };
 
 const ROW_COLUMNS =
@@ -176,15 +178,21 @@ export function useDescribe() {
 
   // Hydrate the card list from the DB + live-update via Realtime (the channel
   // plumbing lives in useUserRowsChannel, 2026-09-26; merge + reads are ours).
+  // Archived rows stay out (phase-ag, 2026-09-26): the select filters them and
+  // a Realtime payload for one is dropped (no column in it = live).
   useUserRowsChannel<DescribeRow>(
     "describes",
     "describes-live",
-    (row) => setCards((prev) => mergeRows(prev, [row])),
+    (row) => {
+      if (row.archived_at) return;
+      setCards((prev) => mergeRows(prev, [row]));
+    },
     async ({ supabase, cancelled }) => {
       const hydrate = async () => {
         const { data: rows } = await supabase
           .from("describes")
           .select(ROW_COLUMNS)
+          .is("archived_at", null)
           .order("created_at", { ascending: false })
           .limit(HYDRATE_LIMIT);
         if (!cancelled() && rows) setCards((prev) => mergeRows(prev, rows as DescribeRow[]));
