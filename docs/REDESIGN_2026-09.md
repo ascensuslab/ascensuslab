@@ -418,3 +418,40 @@ outside the dev-mode screens (R5's grep).
 
 **Per-slice notes** (decisions, flags, gates, walks): `opus5-changes/2026-09-26-redesign/{R0,R0b,R1,R2,R3,R4,R5,R6,R7,R8}/NOTES.md`
 + a patch each (+ R6, R7). Drivers: `design/showcase/{r0-shots,r1-walk,r2-walk,r3-walk,r4-walk,r5-devmode,stone-final}.mjs`.
+
+## Round 2 — the bar (2026-09-26), as built
+Source: `design/design_handoff_realstagram_2026-25sep/handoff-2026-09-26/CHANGES.md` ("4b") + Daniel's overrides.
+Notes: `opus5-changes/2026-09-26-bar-round2/NOTES.md`; walk `design/showcase/bar-round2-walk.mjs`.
+- **Bar** 236 px (was 300), padding 14 14 14 18, gap 18 — Studio AND Bulk. Body reserve 296; `.st-sheet`,
+  `.above-bar` panels, the Peek and Studio's toasts at bottom 306; Bulk's clip sheet stops at 306.
+- **Stack** 262 × 208: clip 118×206 r16 −2°; one person 120×166 `{104,40,3°}` + "+ person 1/3" 48×60
+  `{210,0}`; two 100×134 `{104,0,4°}` `{152,76,−3°}` + "+ 2/3" 44×54 `{214,0}`; three adds `{46,72,2°}`.
+- **Selection** (2+ people): hover a card = the transient RefsPanel; click = select (3 px `--select` border,
+  on top) + pin; Esc / ✕ unpins, the selection stays; default person 1 (an added person is selected).
+  One person: no ring, no pill — the slot shows the `@ImageN` badge.
+- **Middle** = Outfit 102 · Background 102 · Props 94 · 1 px line · the pane (fills; 400 px at 1440,
+  283 at 1280). `WardrobeRow` is slot-only: heading + 22 px folder button ("Open finder") → the finder;
+  the slot (click → finder, drop a picture → upload + pick, ✕); the Outfit slot = the selected person's,
+  its avatar pill cycles the selection (the ring and a pinned RefsPanel follow).
+- **Pane**: seg "Notes | Prompt" (default Notes, `localStorage["rs.bar.pane"]`). Notes = the describe
+  checkbox on the heading line + the Notes textarea. Prompt = "click to edit" · count · Reset · Copy +
+  `PromptText` 12/1.7 on `--surface-2`; a blocked Generate for a bad edit switches to Prompt.
+- **Props** 94 px, 2 cols × 3 rows, gap 5, r8, "0/6"; the "+" tooltip "Add a prop. Mention it in your notes to use it."
+- **Run column** 196 (Bulk 210): 28 px cells, gap 6, no labels — Resolution · Length "Auto · 0:09" | "Custom"
+  (Custom = a narrow "Auto" + the slider inside the on cell, same row) · **Ratio | Sound** half cells · cost
+  16 px + note (2 lines max) · gear 44 + pill 44. Blocked: the reason REPLACES the note; pill title = reason.
+- **Bulk matched**: the same bar, stack (2×2 minis 57×101 = the clip card, "N clips · 0:00 total" top-right,
+  character 120×166 `{104,40,3°}`), the same slot-only groups + the scope line / "Batch’s" / "Mixed" /
+  inherited 55 %, Props 94, line, Prompt-enhance card + notes + extra instruction.
+- **Peeks**: clip player 220×390 (190×338 under 860 px tall); outfit / background 200×356 "Outfit" · "for
+  Aria · dress-03" + token (the clip's frame when the clip's own is kept); prop 240×240 "Prop" · label.
+- **1280 floor**: same structure; the pane gives first, then the stack zooms .86; run column and slots fixed.
+
+**Departures from CHANGES.md** (and why): Notes is the pane's default, Prompt a seg away (Daniel A) ·
+Ratio + Sound as two half cells, not one labelled Ratio row (Daniel B) · the blocked reason sits in the cost
+note (no room under the pill) · "read by prompt enhance" sits in the Notes box's bottom-right corner, not
+on the heading line (≈ 400 px holds only the seg + the checkbox) · Bulk re-laid (Daniel C) · prop tiles show
+no token chip (44 px tiles; the token is in the tooltip and the Peek) · the clip card's label is the length
+only (the file name is the ClipPanel's title) · a third person's position (not drawn) is ours · RefsPanel
+keeps its per-picture widths at 210 tall (the designer's 150×210) · Bulk's run column stays 210 (the
+"Queue 12 clips" / "Uploading 3 of 12…" pills need it) · the old ≤ 1500 px stack zoom .93 is gone.

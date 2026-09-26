@@ -1,20 +1,23 @@
 "use client";
 
 // Studio › Video's generation bar and everything that opens above it (docs/REDESIGN_2026-09.md
-// §5 R1 · Studio Photo Stack, wardrobe layout d). Rendered straight into the main panel
-// (position:relative), so the bar, the panels (bottom 348), the peeks and the gear sheet share
+// §5 R1 · round 2 "4b", 2026-09-26: the 236 px bar). Rendered straight into the main panel
+// (position:relative), so the bar, the panels (bottom 306), the peeks and the gear sheet share
 // one coordinate space.
-//   Stack: the clip card (hover → ClipPanel, click → pinned) with the person cards fanned on top
-//   (hover → RefsPanel, click → pinned; the name ▾ → CharacterPicker; ✕ removes a person but
-//   the last) and "+ person n/3".
-//   Middle: the Wardrobe | Prompt seg → WardrobeView (outfit · background · props) or
-//   NotesPane (2026-09-26: the describe checkbox + the Notes prompt enhance reads; the full prompt
-//   is edited in the Prompting sheet only). Hovering an input lights its tokens (in the sheet).
-//   RunColumn (R7): resolution, length (Auto = the clip's, Custom = a slider 2 … the clip's
-//   whole seconds), one ratio cell that cycles, one Sound cell that toggles (the seed lives in the Prompting sheet),
-//   the cost on the Atlas key (+ Gemini's cent when it will run), the gear (PromptingSheet) and
-//   Generate (⌘⏎) = useStudioState.generate(). Blocked: the verb stays, the first reason under it;
-//   a missing Atlas key opens the Account menu's key dialog.
+//   Stack (262): the clip card (hover → ClipPanel, click → pinned) with the person cards fanned on
+//   top (hover → RefsPanel; click → SELECT that person + pin the RefsPanel; Esc / ✕ unpins, the
+//   selection stays; the name ▾ → CharacterPicker; ✕ removes a person but the last) and
+//   "+ person n/3". With 2+ people the selected card has the --select border and sits on top;
+//   selection defaults to person 1.
+//   Middle: BarSlots (Outfit 102 — the SELECTED person's, its avatar pill cycles the selection —
+//   · Background 102 · Props 94) · 1 px line · BarPane (Notes | Prompt, default Notes, kept in
+//   localStorage rs.bar.pane). Hovering an input lights its tokens (in the pane and the sheet).
+//   RunColumn: resolution, length (Auto = the clip's, Custom = a slider 2 … the clip's whole
+//   seconds, in the same row), ratio | sound side by side, the cost on the Atlas key (+ prompt
+//   enhance's cent when it will run), the gear (PromptingSheet) and Generate (⌘⏎) =
+//   useStudioState.generate(). Blocked: the verb stays, the first reason replaces the cost note;
+//   a missing Atlas key opens the Account menu's key dialog; a bad edited prompt opens the pane's
+//   Prompt mode.
 // Esc closes the topmost layer (picker › sheet › pinned panel).
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
@@ -25,8 +28,8 @@ import Peek, { peekX, type PeekProps } from "@/components/bar/Peek";
 import ClipPanel from "@/components/studio/ClipPanel";
 import RefsPanel from "@/components/studio/RefsPanel";
 import CharacterPicker from "@/components/studio/CharacterPicker";
-import WardrobeView, { type PeekAsk } from "@/components/studio/WardrobeView";
-import NotesPane from "@/components/studio/NotesPane";
+import BarSlots, { type PeekAsk } from "@/components/studio/BarSlots";
+import BarPane, { PANE_KEY, type PaneMode } from "@/components/studio/BarPane";
 import PromptingSheet from "@/components/studio/PromptingSheet";
 import BarTabs from "@/components/studio/BarTabs";
 import { estWanUsd, fmtUsdFlat } from "@/lib/pricing";
@@ -35,12 +38,9 @@ import { WAN_RATIOS } from "@/lib/wan/settings";
 import { CLIP_MAX_SECONDS } from "@/lib/wan/compose";
 import { thumbUrl } from "@/lib/thumb";
 
-type View = "wardrobe" | "prompt";
-const VIEW_KEY = "rs.studio.view";
 const HIDE_MS = 180; // a panel waits this long after the pointer leaves (room to reach it)
 
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
-const stem = (name: string) => name.replace(/\.[a-z0-9]{2,4}$/i, "");
 
 export default function VideoBar() {
   const s = useStudio();
@@ -70,21 +70,21 @@ export default function VideoBar() {
   const [picker, setPicker] = useState<number | null>(null);
   const [gear, setGear] = useState(false);
   const [who, setWho] = useState(0);
-  const [view, setViewState] = useState<View>("wardrobe");
+  const [pane, setPaneState] = useState<PaneMode>("notes");
   const [clipOver, setClipOver] = useState(false);
   const clipInput = useRef<HTMLInputElement>(null);
 
-  // the Wardrobe | Prompt choice outlives a reload (per device)
+  // the Notes | Prompt choice outlives a reload (per device)
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(VIEW_KEY);
-      if (saved === "prompt") queueMicrotask(() => setViewState("prompt"));
+      const saved = localStorage.getItem(PANE_KEY);
+      if (saved === "prompt") queueMicrotask(() => setPaneState("prompt"));
     } catch {}
   }, []);
-  const setView = (x: View) => {
-    setViewState(x);
+  const setPane = (x: PaneMode) => {
+    setPaneState(x);
     try {
-      localStorage.setItem(VIEW_KEY, x);
+      localStorage.setItem(PANE_KEY, x);
     } catch {}
   };
 
@@ -92,6 +92,8 @@ export default function VideoBar() {
   const pinnedPerson = pin?.startsWith("p:") ? Number(pin.slice(2)) : null;
   const validPin = pinnedPerson === null || pinnedPerson < people.length ? pin : null;
   const validPicker = picker !== null && picker < people.length ? picker : null;
+  // the selected person (whose outfit the slot shows) — person 1 unless picked
+  const sel = Math.max(0, Math.min(who, people.length - 1));
 
   // the panel above the bar: the hovered card's, else the pinned one's
   const hovCard = hover === "clip" || hover?.startsWith("p:") ? hover : null;
@@ -106,10 +108,7 @@ export default function VideoBar() {
       const i = Number(k.slice(2));
       return v.order.filter((u) => u.char === i && u.role !== "outfit").map((u) => u.token);
     }
-    if (k.startsWith("o:")) {
-      const i = Math.min(who, people.length - 1);
-      return v.order.filter((u) => u.char === i && u.role === "outfit").map((u) => u.token);
-    }
+    if (k.startsWith("o:")) return v.order.filter((u) => u.char === sel && u.role === "outfit").map((u) => u.token);
     if (k === "bg") return v.order.filter((u) => u.role === "background").map((u) => u.token);
     if (k.startsWith("r:")) {
       const i = Number(k.slice(2));
@@ -125,7 +124,17 @@ export default function VideoBar() {
       return;
     }
     const panel = p.el.closest(".st-panel") as HTMLElement | null;
-    setPeek({ key: p.key, x: peekX(p.el, panel, p.w), title: p.title, sub: p.sub, src: thumbUrl(p.src, 400), w: p.w, h: p.h });
+    setPeek({
+      key: p.key,
+      x: peekX(p.el, panel, p.w),
+      title: p.title,
+      sub: p.sub,
+      src: p.frame ? p.src : thumbUrl(p.src, 400),
+      w: p.w,
+      h: p.h,
+      token: p.token,
+      frame: p.frame,
+    });
   };
 
   // ── keys: ⌘⏎ generates; Esc closes the topmost layer ──
@@ -162,17 +171,23 @@ export default function VideoBar() {
       avatar,
       role: many ? `Person ${i + 1}` : "Replaces",
       lifted: hover === `p:${i}` || validPin === `p:${i}`,
-      onClick: () => togglePin(`p:${i}`),
+      selected: many && i === sel,
+      // a click selects the person (the Outfit slot follows) and pins their references
+      onClick: () => {
+        setWho(i);
+        togglePin(`p:${i}`);
+      },
       onMouseEnter: () => hoverIn(`p:${i}`),
       onMouseLeave: hoverOut,
       onName: () => setPicker((p) => (p === i ? null : i)),
       onRemove: many ? () => v.removePerson(i) : undefined,
     };
   });
+  // round 2: the 118 px card shows the length only (the name is the ClipPanel's title and the tooltip)
   const clipLabel = clip
     ? clip.originalUrl
       ? `▶ ${fmtClock(clip.seconds ?? 0)} · trimmed`
-      : `▶ ${clip.seconds ? fmtClock(clip.seconds) : "—"} · ${stem(clip.name ?? "clip")}`
+      : `▶ ${clip.seconds ? fmtClock(clip.seconds) : "—"}`
     : undefined;
   const dropClip = (e: DragEvent) => {
     e.preventDefault();
@@ -189,8 +204,8 @@ export default function VideoBar() {
     if (!blocked) return;
     if (v.keyMissing && blocked.startsWith("save your Atlas key")) v.openKeyPanel();
     else if (blocked.startsWith("Turn prompt enhance on")) setGear(true);
-    // the prompt itself is edited in the Prompting sheet (the bar's Prompt view shows the notes since 2026-09-26)
-    else if (blocked.startsWith("the edited prompt") || blocked.startsWith("the prompt is")) setGear(true);
+    // a bad hand edit: the pane's Prompt mode shows it (the sheet stays one click away on the gear)
+    else if (blocked.startsWith("the edited prompt") || blocked.startsWith("the prompt is")) setPane("prompt");
     else if (blocked.startsWith("add the clip")) clipInput.current?.click();
     else if (blocked.startsWith("pick a character")) setPicker(0);
   };
@@ -229,7 +244,7 @@ export default function VideoBar() {
         />
       )}
       {validPicker !== null && <CharacterPicker v={v} i={validPicker} onClose={() => setPicker(null)} />}
-      {peek && <Peek x={peek.x} title={peek.title} sub={peek.sub} src={peek.src} w={peek.w} h={peek.h} />}
+      {peek && <Peek x={peek.x} title={peek.title} sub={peek.sub} src={peek.src} w={peek.w} h={peek.h} token={peek.token} frame={peek.frame} />}
       {gear && <PromptingSheet v={v} lit={lit} onClose={() => setGear(false)} />}
 
       <div className="st-bar-wrap">
@@ -264,21 +279,19 @@ export default function VideoBar() {
             }
           />
           <div className="st-bar-mid">
-            <div className="st-viewseg">
-              <span className="st-seg" role="tablist" aria-label="Wardrobe or prompt">
-                <button type="button" role="tab" aria-selected={view === "wardrobe"} className={view === "wardrobe" ? "on" : undefined} onClick={() => setView("wardrobe")}>
-                  Wardrobe
-                </button>
-                <button type="button" role="tab" aria-selected={view === "prompt"} className={view === "prompt" ? "on" : undefined} onClick={() => setView("prompt")}>
-                  Prompt
-                </button>
-              </span>
-            </div>
-            {view === "wardrobe" ? (
-              <WardrobeView v={v} who={Math.min(who, people.length - 1)} onWho={setWho} onPeek={onPeek} />
-            ) : (
-              <NotesPane v={v} />
-            )}
+            <BarSlots
+              v={v}
+              who={sel}
+              onNextWho={() => {
+                const next = (sel + 1) % people.length;
+                setWho(next);
+                // a pinned person's references follow the selection
+                if (pinnedPerson !== null) setPin(`p:${next}`);
+              }}
+              onPeek={onPeek}
+            />
+            <div className="st-bar-sep" />
+            <BarPane v={v} lit={lit} mode={pane} onMode={setPane} />
           </div>
           <div className="st-bar-sep" />
           <RunColumn

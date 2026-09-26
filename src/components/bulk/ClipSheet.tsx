@@ -24,7 +24,7 @@ export function sheetPos(tile: DOMRect, panel: DOMRect): { left: number; top: nu
   const x = tile.left - panel.left;
   const room = panel.width - 16;
   const left = x + tile.width + 10 + SHEET_W <= room ? x + tile.width + 10 : Math.max(16, x - 10 - SHEET_W);
-  const floor = panel.height - 348; // the bar's top edge
+  const floor = panel.height - 306; // above the bar (round 2: the 236 px bar, panels at bottom 306)
   const top = Math.max(16, Math.min(tile.top - panel.top, floor - SHEET_H));
   return { left, top, maxHeight: Math.max(200, floor - top) };
 }

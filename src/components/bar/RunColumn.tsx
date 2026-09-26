@@ -1,21 +1,22 @@
 "use client";
 
-// The generation bar's run column (REDESIGN_2026-09 §4; Studio 196 px, Bulk 210 px) — R7
-// (Daniel 2026-09-26). Top → bottom:
+// The generation bar's run column (REDESIGN_2026-09 §4; Studio 196 px, Bulk 210 px). Round 2
+// ("4b", 2026-09-26 — CHANGES.md §8 + Daniel's overrides): labels dropped, 28 px cells, gap 6,
+// everything inside the 236 px bar. Top → bottom:
 //   1. Resolution — 3 cells;
-//   2. Length — "Auto · 0:09" | "Custom"; Custom shows a slider (2 … `length.max` — the source
-//      clip's whole seconds: a custom length never runs past the clip) with its value; or a fixed
-//      cell such as Bulk's "Each clip’s own";
-//   3. Ratio — ONE cell: the current ratio's tiny outlined shape + its label; a click cycles to
-//      the next ratio (adaptive → 9:16 → 16:9 → 1:1 → 4:3 → 3:4 → adaptive);
-//   4. Sound — ONE cell under the ratio (2026-09-26): a tiny speaker + "on" / "off"; a click
-//      toggles (Wan's `audio`; default on = the clip's sound);
-//   5. the cost (14 px mono) + its note;
-//   6. the gear disc + the primary pill ("Generate ⌘⏎" / "Queue 12 clips ⌘⏎"), 46 px; blocked =
-//      the verb stays, the reason sits under it, the pill dims (no `disabled`, so the title and the
-//      click — onBlockedClick, e.g. the Atlas key dialog — work). `busy` (2026-09-26, Bulk's
-//      "Uploading 3 of 12…") dims the pill the same way, its label says what runs, no reason line.
-// No "Advanced" any more (the seed lives in Studio's Prompting sheet). Pure and props-driven.
+//   2. Length — "Auto · 0:09" | "Custom". Custom picked = the same row turns into a narrow "Auto"
+//      cell + the Custom cell holding the slider (2 … `length.max` — the source clip's whole
+//      seconds) and its value; or a fixed cell such as Bulk's "Each clip’s own";
+//   3. Ratio and Sound side by side, two half-width cells: the ratio's tiny outlined shape + its
+//      label (a click cycles adaptive → 9:16 → 16:9 → 1:1 → 4:3 → 3:4) · a speaker + "on" / "off"
+//      (a click toggles Wan's `audio`);
+//   4. the cost (16 px mono) + its 10.5 px note — while the primary is blocked, the REASON takes the
+//      note's place (same line, --text-2; nothing is added under the pill);
+//   5. the gear disc + the primary pill ("Generate ⌘⏎" / "Queue 12 clips ⌘⏎"), 44 px; blocked =
+//      the verb stays, the pill dims (no `disabled`, so the title = the reason and the click —
+//      onBlockedClick, e.g. the Atlas key dialog — work). `busy` (Bulk's "Uploading 3 of 12…")
+//      dims the pill the same way and its label says what runs.
+// Pure and props-driven.
 
 import type { ReactNode } from "react";
 
@@ -35,12 +36,12 @@ type RunPrimary = {
   /** keyboard hint, e.g. "⌘⏎" */
   shortcut?: string;
   onClick: () => void;
-  /** set = blocked: the reason shown under the pill */
+  /** set = blocked: the reason shown in the cost note's place (and the pill's title) */
   blocked?: string;
   /** what a click on the blocked pill does (else nothing) */
   onBlockedClick?: () => void;
   /** set = a run is under way: the pill dims (a click does nothing) and the label says what
-   *  runs; the reason line under it is not shown */
+   *  runs; no reason is shown */
   busy?: boolean;
 };
 
@@ -159,12 +160,36 @@ export default function RunColumn({
       </div>
 
       {length ? (
-        <div className="st-lengrp" role="group" aria-label="Length" title="Length">
-          <div className="st-len">
+        length.mode === "custom" ? (
+          <div className="st-len custom-on" role="group" aria-label="Length" title="Length">
             <button
               type="button"
-              className={`st-cell${length.mode === "auto" ? " on" : ""}`}
-              aria-pressed={length.mode === "auto"}
+              className="st-cell"
+              aria-pressed={false}
+              title={`Auto: as long as the clip (${fmtClock(length.auto)})`}
+              onClick={() => length.onChange({ mode: "auto", value: length.value })}
+            >
+              Auto
+            </button>
+            <div className="st-cell on st-slide" title="Custom length">
+              <input
+                type="range"
+                min={LENGTH_MIN}
+                max={max}
+                step={1}
+                value={clamp(length.value)}
+                aria-label="Custom length in seconds"
+                onChange={(e) => length.onChange({ mode: "custom", value: clamp(Number(e.target.value)) })}
+              />
+              <span className="num">{fmtClock(clamp(length.value))}</span>
+            </div>
+          </div>
+        ) : (
+          <div className="st-len" role="group" aria-label="Length" title="Length">
+            <button
+              type="button"
+              className="st-cell on"
+              aria-pressed
               title="Auto: as long as the clip"
               onClick={() => length.onChange({ mode: "auto", value: length.value })}
             >
@@ -172,65 +197,53 @@ export default function RunColumn({
             </button>
             <button
               type="button"
-              className={`st-cell custom${length.mode === "custom" ? " on" : ""}`}
-              aria-pressed={length.mode === "custom"}
+              className="st-cell custom"
+              aria-pressed={false}
               onClick={() => length.onChange({ mode: "custom", value: clamp(length.value || length.auto || 5) })}
             >
               Custom
             </button>
           </div>
-          {length.mode === "custom" && (
-            <div className="st-slide">
-              <input
-                type="range"
-                min={LENGTH_MIN}
-                max={max}
-                step={1}
-                value={clamp(length.value)}
-                aria-label="Length in seconds"
-                onChange={(e) => length.onChange({ mode: "custom", value: clamp(Number(e.target.value)) })}
-              />
-              <span className="num">{fmtClock(clamp(length.value))}</span>
-            </div>
-          )}
-        </div>
+        )
       ) : (
         <span className="st-cell on" style={{ cursor: "default" }} title="Length">
           {lengthLabel ?? "Auto"}
         </span>
       )}
 
-      {ratio && (
-        <button
-          type="button"
-          className="st-cell st-ratio1"
-          title="Aspect ratio · click to change"
-          aria-label={`Aspect ratio: ${ratioNow === "adaptive" ? "adaptive" : ratioNow} · click to change`}
-          onClick={() => ratio.onChange(ratio.options[(ratioIdx + 1) % ratio.options.length])}
-        >
-          <span className="k">Ratio</span>
-          <RatioShape r={ratioNow} />
-          <span className="num">{ratioNow === "adaptive" ? "auto" : ratioNow}</span>
-        </button>
-      )}
-
-      {sound && (
-        <button
-          type="button"
-          className="st-cell st-ratio1 st-sound1"
-          title="Sound · click to change"
-          aria-label={`Sound: ${sound.value ? "on" : "off"} · click to change`}
-          onClick={() => sound.onChange(!sound.value)}
-        >
-          <span className="k">Sound</span>
-          <SoundGlyph on={sound.value} />
-          <span className="num">{sound.value ? "on" : "off"}</span>
-        </button>
+      {(ratio || sound) && (
+        <div className="st-rs">
+          {ratio && (
+            <button
+              type="button"
+              className="st-cell st-ratio1"
+              title="Ratio · click to change"
+              aria-label={`Aspect ratio: ${ratioNow === "adaptive" ? "adaptive" : ratioNow} · click to change`}
+              onClick={() => ratio.onChange(ratio.options[(ratioIdx + 1) % ratio.options.length])}
+            >
+              <RatioShape r={ratioNow} />
+              <span className="num">{ratioNow === "adaptive" ? "auto" : ratioNow}</span>
+            </button>
+          )}
+          {sound && (
+            <button
+              type="button"
+              className="st-cell st-ratio1 st-sound1"
+              title="Sound · click to change"
+              aria-label={`Sound: ${sound.value ? "on" : "off"} · click to change`}
+              onClick={() => sound.onChange(!sound.value)}
+            >
+              <SoundGlyph on={sound.value} />
+              <span className="num">{sound.value ? "on" : "off"}</span>
+            </button>
+          )}
+        </div>
       )}
 
       <div className="st-cost">
         <b>{cost}</b>
-        <span>{costNote}</span>
+        {/* blocked: the reason replaces the note (the 236 px bar has no room for another row) */}
+        {blocked && !busy && primary.blocked ? <span className="why">{primary.blocked}</span> : <span>{costNote}</span>}
       </div>
       <div className="st-go">
         {onGear && (
@@ -256,7 +269,6 @@ export default function RunColumn({
           {primary.shortcut && <span className="k">{primary.shortcut}</span>}
         </button>
       </div>
-      {blocked && !busy && <span className="st-why">{primary.blocked}</span>}
     </div>
   );
 }

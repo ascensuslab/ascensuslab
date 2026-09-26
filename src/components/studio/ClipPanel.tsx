@@ -1,7 +1,7 @@
 "use client";
 
 // The clip, large, above the bar (docs/REDESIGN_2026-09.md §5 R1 · Studio Photo Stack): hover the
-// clip card → a 250×444 player plays it muted on loop; click → pinned, with native controls and
+// clip card → a 220×390 player (round 2) plays it muted on loop; click → pinned, with native controls and
 // ✕. "Replace clip" (a file) and "Trim": a clip over 14 s was already cut to its first 14 s on
 // the server; Trim re-cuts CLIP_MAX_SECONDS from a start picked on the ORIGINAL file
 // (VideoScrubber) → /api/video/trim with that start (useWanVideo.retrimClip).

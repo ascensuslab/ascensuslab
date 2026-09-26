@@ -1,19 +1,24 @@
 "use client";
 
-// The Bulk bar (redesign 2026-09 §5 R2; README "Screen: Bulk › Clips"; App Screens screen=bulk):
-// the same floating .st-bar as Studio, gap 20 —
-//   · the batch stack (250 px): the first four clips as 2×2 minis rotated −2°, "12 clips · 1:58
-//     total", and the character card on top ("Replaces · every clip", name ▾ → the character
-//     picker); no character → a dashed "Pick a character" card;
-//   · Outfit (96 px slot; "★ Aria’s default"; click → the wardrobe finder as a picker; ✕ → none =
-//     "Use each clip’s outfit"), Background (96 px; "Keep each clip’s" / the picked one with ✕),
-//     Props (PropsGrid: batch-wide, tokens after the background), then the Gemini card, "Notes for
-//     Gemini · every clip", "Extra instruction · every clip" and the per-clip hint;
-//   · the run column (210 px): Resolution, Length "Each clip’s own", the cost on the user's Atlas
-//     key + Gemini on the app, "Queue 12 clips ⌘⏎" — blocked = the verb + the first reason.
+// The Bulk bar (redesign 2026-09 §5 R2; round 2 "4b", 2026-09-26: matched to Studio's 236 px bar,
+// Daniel): the same floating .st-bar —
+//   · the batch stack (262 px): the first four clips as 2×2 minis (118×206 like Studio's clip card,
+//     rotated −2°), "12 clips · 1:58 total" beside them, and the character card on top (120×166
+//     at {104, 40, 3°}, "Replaces · every clip", name ▾ → the character picker); no character → a
+//     dashed "Pick a character" card;
+//   · Outfit and Background — Studio's slot-only WardrobeRow (102 px; heading + the folder button →
+//     the wardrobe finder as a picker; the slot = the pick with ✕ / "★ Aria’s default", or the
+//     dashed "Use each clip’s outfit" / "Keep each clip’s background" card) with Bulk's scope line
+//     under the heading; Props (PropsGrid 94 px: batch-wide, tokens after the background); 1 px
+//     line; then the Prompt-enhance card, "Notes · every clip", "Extra instruction · every clip"
+//     and the per-clip hint, taking the freed width;
+//   · the run column (210 px): Resolution, Length "Each clip’s own", Ratio | Sound, the cost on the
+//     user's Atlas key + prompt enhance on the app, "Queue 12 clips ⌘⏎" — blocked = the verb, the
+//     first reason in the cost note's place.
 // R8: with clips selected in the grid, Outfit and Background edit THE SELECTION ("for 4 selected
 // clips" / "for c-002"): a pick = their own, ✕ / the none card = none for them, "Batch’s" = back to
-// the batch's; with nothing selected they edit the batch defaults ("every clip").
+// the batch's (inherited pictures at 55 % with a "batch’s" badge; a disagreeing selection reads
+// "Mixed · pick to set all"); with nothing selected they edit the batch defaults ("every clip").
 // State is the staging store (useBulk); this file only lays it out.
 
 import { useEffect, useRef, useState } from "react";
@@ -27,6 +32,7 @@ import {
 import RunColumn, { fmtClock } from "@/components/bar/RunColumn";
 import PropsGrid from "@/components/bar/PropsGrid";
 import GeminiToggle from "@/components/bar/GeminiToggle";
+import WardrobeRow from "@/components/bar/WardrobeRow";
 import { peekX, type PeekProps } from "@/components/bar/Peek";
 import { firstFrame } from "@/components/bulk/ClipGrid";
 import { WardrobeFinder } from "@/components/ui/WardrobeFinder";
@@ -182,9 +188,9 @@ function BatchStack({ pickerOpen, setPickerOpen }: { pickerOpen: boolean; setPic
   );
 }
 
-/** Outfit / Background: a 96 px slot — the picture (ring + ✕), or the dashed "keep" card. */
+/** Outfit / Background: Studio's slot-only WardrobeRow + Bulk's scope line and foot (R8). */
 function PickSlot({
-  title,
+  kind,
   item,
   badge,
   noneLabel,
@@ -198,6 +204,7 @@ function PickSlot({
   mixed,
   onBatch,
 }: {
+  kind: "outfit" | "background";
   /** R8: "3 clips use their own" under the slot (nothing selected) */
   note?: string;
   /** R8: what the slot edits — "every clip" / "for 4 selected clips" / "for c-002" */
@@ -208,7 +215,6 @@ function PickSlot({
   mixed?: boolean;
   /** R8: given → a "Batch’s" link under the slot (back to the batch's for the selection) */
   onBatch?: () => void;
-  title: string;
   item: WardrobeItem | null;
   badge?: string;
   noneLabel: string;
@@ -217,68 +223,32 @@ function PickSlot({
   onPeek: PeekFn;
   peekSub: string;
 }) {
+  const title = kind === "outfit" ? "Outfit" : "Background";
   return (
-    <div className={`st-bslot${scope === "every clip" ? "" : " sel"}`}>
-      <span className="st-h">{title}</span>
-      <span className="st-bslot-scope" title={scope}>
-        {scope}
-      </span>
-      {item ? (
-        <div
-          className={`st-slot${inherited ? " inh" : " st-ring"}`}
-          role="button"
-          tabIndex={0}
-          title={`${item.name ?? "picture"} — click to change`}
-          onClick={onOpen}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onOpen();
-            }
-          }}
-          onMouseEnter={(e) =>
-            onPeek(peekOf(e.currentTarget, { title: item.name ?? "picture", sub: peekSub, src: item.url, w: 160, h: 284 }))
-          }
-          onMouseLeave={() => onPeek(null)}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={thumbUrl(item.url, 200)} onError={thumbFallback} alt="" />
-          {badge && <span className="dflt">{badge}</span>}
-          <button
-            type="button"
-            className="st-x sm"
-            title="Remove"
-            aria-label={`Remove the ${title.toLowerCase()}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onPeek(null);
-              onClear();
-            }}
-          >
-            ✕
+    <WardrobeRow
+      kind={kind}
+      slot={item}
+      badge={badge}
+      inherited={inherited}
+      noneLabel={mixed ? "Mixed" : noneLabel}
+      noneSub={mixed ? "pick to set all" : undefined}
+      scope={scope}
+      scopeSel={scope !== "every clip"}
+      onOpen={onOpen}
+      onClear={onClear}
+      onHover={(on, el) =>
+        onPeek(on && el && item ? peekOf(el, { title, sub: `${item.name ? item.name.replace(/\.(jpe?g|png|webp|avif|heic|gif)$/i, "") : "picture"} · ${peekSub}`, src: item.url, w: 200, h: 356 }) : null)
+      }
+      foot={
+        onBatch ? (
+          <button type="button" className="st-link st-bslot-note" onClick={onBatch}>
+            Batch’s
           </button>
-        </div>
-      ) : (
-        <button type="button" className="st-dash" onClick={onOpen}>
-          {mixed ? (
-            <>
-              Mixed
-              <br />
-              pick to set all
-            </>
-          ) : (
-            noneLabel
-          )}
-        </button>
-      )}
-      {onBatch ? (
-        <button type="button" className="st-link st-bslot-note" onClick={onBatch}>
-          Batch’s
-        </button>
-      ) : (
-        note && <span className="st-bslot-note">{note}</span>
-      )}
-    </div>
+        ) : (
+          note && <span className="st-bslot-note">{note}</span>
+        )
+      }
+    />
   );
 }
 
@@ -343,7 +313,7 @@ export default function BulkBar({
         <BatchStack pickerOpen={pickerOpen} setPickerOpen={setPickerOpen} />
         <div className="st-bbar-mid">
           <PickSlot
-            title="Outfit"
+            kind="outfit"
             scope={scope}
             item={outfitShown}
             inherited={so?.mode === "batch"}
@@ -358,13 +328,13 @@ export default function BulkBar({
             onBatch={so && so.mode !== "batch" ? () => pickLook("outfit", undefined) : undefined}
           />
           <PickSlot
-            title="Background"
+            kind="background"
             scope={scope}
             item={backgroundShown}
             inherited={sb?.mode === "batch"}
             mixed={sb?.mode === "mixed"}
             badge={sb?.mode === "batch" && backgroundShown ? "batch’s" : undefined}
-            noneLabel={one ? "Keep the clip’s" : "Keep each clip’s"}
+            noneLabel={one ? "Keep the clip’s background" : "Keep each clip’s background"}
             onOpen={() => setFinder("background")}
             onClear={() => pickLook("background", null)}
             onPeek={onPeek}
@@ -389,9 +359,10 @@ export default function BulkBar({
               const p = i === null ? null : f.props[i];
               if (!p || !el) return onPeek(null);
               const tok = w.propTokens[p.uid];
-              onPeek(peekOf(el, { title: p.label, sub: tok ? `prop · ${tok}` : "prop", src: p.url || p.preview || "", w: 220, h: 220 }));
+              onPeek(peekOf(el, { title: "Prop", sub: p.label, src: p.url || p.preview || "", w: 240, h: 240, token: tok }));
             }}
           />
+          <div className="st-bar-sep" />
           <div className="st-bbar-notes">
             <GeminiToggle
               variant="card"
@@ -495,7 +466,7 @@ export default function BulkBar({
         kind="background"
         open={finder === "background"}
         selectedUrl={backgroundShown?.url ?? null}
-        noneLabel="Keep each clip’s"
+        noneLabel="Keep each clip’s background"
         onPick={(item) => pickLook("background", item)}
         onChange={() => void w.refreshWardrobe()}
         onClose={() => setFinder(null)}

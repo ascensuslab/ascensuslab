@@ -1,14 +1,14 @@
 "use client";
 
-// The photo stack (REDESIGN_2026-09 §4 · Studio Photo Stack): the clip card (150×266,
-// radius 18, −2°) with the character card(s) fanned on top and a dashed "+ person" card
-// beside them (max 3 people). Positions come from the prototype:
-//   solo  {x:128, y:40, r:3}  150×200
-//   duo   {134, 6, 4} and {200, 112, −3}  112×150
-//   three = duo + {60, 118, 2}  112×150 (y 150 in the contract overflowed the bar)
-//   add card at {286, 44} (solo) / {258, 10} (duo, three)
-// A hovered or pinned card lifts (translateY(−8px) scale(1.04), rotation 0).
-// Pure and props-driven: the parent owns hover / pin / drop behaviour.
+// The photo stack (REDESIGN_2026-09 §4 · Studio Photo Stack; round 2 "4b", 2026-09-26): the clip
+// card (118×206, radius 16, −2°) with the character card(s) fanned on top and a dashed "+ person"
+// card beside them (max 3 people). Positions from the 4b prototype (stack 262 wide, 208 tall):
+//   solo  {x:104, y:40, r:3}  120×166 · add card 48×60 at {210, 0}
+//   duo   {104, 0, 4} and {152, 76, −3}  100×134 · add card 44×54 at {214, 0}
+//   three = duo + {46, 72, 2}  100×134 (not drawn by the designer; ends inside the 208 px)
+// A hovered or pinned card lifts (translateY(−8px) scale(1.04), rotation 0). With 2+ people the
+// SELECTED card (whose outfit the bar's Outfit slot shows) has a 3 px --select border and sits on
+// top of the fan. Pure and props-driven: the parent owns hover / pin / selection / drop behaviour.
 
 import type { DragEventHandler, MouseEventHandler, ReactNode } from "react";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -16,16 +16,15 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 export type StackPos = { x: number; y: number; r: number; w: number; h: number };
 
 /** The prototype's positions for 1–3 people, the add card and the stack's width. */
-function stackLayout(people: number): { cards: StackPos[]; add: { x: number; y: number }; width: number } {
-  if (people <= 1) return { cards: [{ x: 128, y: 40, r: 3, w: 150, h: 200 }], add: { x: 286, y: 44 }, width: 336 };
+function stackLayout(people: number): { cards: StackPos[]; add: { x: number; y: number; w: number; h: number }; width: number } {
+  if (people <= 1) return { cards: [{ x: 104, y: 40, r: 3, w: 120, h: 166 }], add: { x: 210, y: 0, w: 48, h: 60 }, width: 262 };
   const duo: StackPos[] = [
-    { x: 134, y: 6, r: 4, w: 112, h: 150 },
-    { x: 200, y: 112, r: -3, w: 112, h: 150 },
+    { x: 104, y: 0, r: 4, w: 100, h: 134 },
+    { x: 152, y: 76, r: -3, w: 100, h: 134 },
   ];
-  if (people === 2) return { cards: duo, add: { x: 258, y: 10 }, width: 318 };
-  // the third card: the contract's y 150 pushed it 32 px below the bar (R0 flag) — y 118 ends at
-  // the stack's 268 px (R1)
-  return { cards: [...duo, { x: 60, y: 118, r: 2, w: 112, h: 150 }], add: { x: 258, y: 10 }, width: 318 };
+  const add = { x: 214, y: 0, w: 44, h: 54 };
+  if (people === 2) return { cards: duo, add, width: 262 };
+  return { cards: [...duo, { x: 46, y: 72, r: 2, w: 100, h: 134 }], add, width: 262 };
 }
 
 type Hover = {
@@ -109,16 +108,19 @@ type PersonCardProps = Hover & {
   z?: number;
   /** hovered or pinned: the card lifts */
   lifted?: boolean;
+  /** (round 2) 2+ people: the person the Outfit slot shows — 3 px --select border, on top */
+  selected?: boolean;
   /** (additive, R1) a click on the name ▾ (e.g. the character picker) — the card's own click is not fired */
   onName?: () => void;
   /** (additive, R1) an ✕ shown on hover that removes the person */
   onRemove?: () => void;
 };
 
-function PersonCard({ name, avatar, role, pos, z = 2, lifted, onName, onRemove, ...hover }: PersonCardProps) {
+function PersonCard({ name, avatar, role, pos, z = 2, lifted, selected, onName, onRemove, ...hover }: PersonCardProps) {
   return (
     <div
-      className={`st-person${avatar ? "" : " noface"}`}
+      className={`st-person${avatar ? "" : " noface"}${selected ? " sel" : ""}`}
+      aria-pressed={selected}
       role="button"
       tabIndex={0}
       style={{
@@ -126,7 +128,7 @@ function PersonCard({ name, avatar, role, pos, z = 2, lifted, onName, onRemove, 
         top: pos.y,
         width: pos.w,
         height: pos.h,
-        zIndex: lifted ? 4 : z,
+        zIndex: lifted ? 6 : selected ? 5 : z,
         transform: lifted ? "rotate(0deg) translateY(-8px) scale(1.04)" : `rotate(${pos.r}deg)`,
       }}
       {...hover}
@@ -188,11 +190,11 @@ export function StackLayout({ clip, people, max = 3, onAddPerson }: {
         <button
           type="button"
           className="st-dash st-addp"
-          style={{ left: L.add.x, top: L.add.y }}
+          style={{ left: L.add.x, top: L.add.y, width: L.add.w, height: L.add.h }}
           title="Add person"
           onClick={onAddPerson}
         >
-          + person
+          {people.length <= 1 ? "+ person" : "+"}
           <span className="num">
             {Math.max(1, people.length)}/{max}
           </span>

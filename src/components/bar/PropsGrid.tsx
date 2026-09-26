@@ -1,16 +1,16 @@
 "use client";
 
-// Props — labelled extra references (REDESIGN_2026-09 §4; max 6): "Props" + "n of 6", a 3×2
-// grid of picture tiles (each with its token bottom-left, ✕ top-right, the label as its
-// tooltip), a dashed "+" tile while there is room, and the hint "Mention it in your notes to
-// use it." Adding files (click + or drop onto the grid) calls onAdd(files); the parent asks
-// for each label with <PropLabelDialog> (one dialog per file) and uploads. A tile's token
-// shows only once its upload finished. Pure and props-driven.
+// Props — labelled extra references (REDESIGN_2026-09 §4; max 6). Round 2 ("4b", 2026-09-26 —
+// CHANGES.md §6): 94 px wide, "Props" + mono "1/6", a 2 × 3 grid (gap 5, radius 8) of picture
+// tiles (✕ top-right on hover; the label + token as the tooltip — the tile is too small for the
+// token chip, the hover Peek shows it) and a dashed "+" tile while there is room; the old hint is
+// the "+" tile's tooltip: "Add a prop. Mention it in your notes to use it." Adding files (click +
+// or drop onto the grid) calls onAdd(files); the parent asks for each label with
+// <PropLabelDialog> (one dialog per file) and uploads. Pure and props-driven.
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { MAX_PROP_LABEL, PROP_LABEL_ERROR, propLabelOk } from "@/lib/wan/compose";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import TokenChip from "./TokenChip";
 
 type PropTile = {
   url: string;
@@ -49,7 +49,9 @@ export default function PropsGrid({ props, max = 6, onAdd, onRemove, onHover }: 
     <div className="st-props">
       <div className="st-sect">
         <span className="h">Props</span>
-        <span className="st-count">{props.length} of {max}</span>
+        <span className="st-count">
+          {props.length}/{max}
+        </span>
       </div>
       <div
         className={`st-props-grid${over ? " over" : ""}`}
@@ -66,14 +68,13 @@ export default function PropsGrid({ props, max = 6, onAdd, onRemove, onHover }: 
           <div
             key={`${p.url}-${i}`}
             className={`st-prop${p.uploading ? " up" : ""}`}
-            title={p.label}
+            title={p.token && !p.uploading ? `${p.label} · ${p.token}` : p.label}
             onMouseEnter={(e) => onHover?.(i, e.currentTarget)}
             onMouseLeave={() => onHover?.(null)}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={thumbUrl(p.url, 200)} alt={p.label} onError={thumbFallback} draggable={false} />
             {p.uploading && <span className="st-shimmer" aria-label="uploading" />}
-            {!p.uploading && p.token && <TokenChip token={p.token} media />}
             <button
               type="button"
               className="st-x sm"
@@ -89,12 +90,11 @@ export default function PropsGrid({ props, max = 6, onAdd, onRemove, onHover }: 
           </div>
         ))}
         {room > 0 && (
-          <button type="button" className="st-dash" title="Add a prop · car, bag, phone…" aria-label="Add a prop" onClick={() => input.current?.click()}>
+          <button type="button" className="st-dash" title="Add a prop. Mention it in your notes to use it." aria-label="Add a prop" onClick={() => input.current?.click()}>
             +
           </button>
         )}
       </div>
-      <span className="hint">Mention it in your notes to use it.</span>
       <input
         ref={input}
         type="file"

@@ -125,8 +125,8 @@
 .st-dock .st-dock-item.on .beta{background:var(--surface);color:var(--text-2)}
 .st-dock-spacer{flex:1}
 .st-dock .st-dock-item:focus-visible,.st-dock .st-logo:focus-visible,.st-dock-me:focus-visible,.st-dock .st-dock-collapse:focus-visible,
-.st-pill:focus-visible,.st-seg>*:focus-visible,.st-chip:focus-visible,.st-link:focus-visible,.st-dash:focus-visible,.st-alt:focus-visible,
-.st-folder:focus-visible,.st-disc:focus-visible,.st-btn:focus-visible,.st-acct .theme button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-pill:focus-visible,.st-seg>*:focus-visible,.st-chip:focus-visible,.st-link:focus-visible,.st-dash:focus-visible,
+.st-btn:focus-visible,.st-acct .theme button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
 .st-dock .st-avatar{appearance:none;flex:none;width:32px;height:32px;border-radius:50%;border:0;padding:0;display:flex;align-items:center;
   justify-content:center;background:var(--surface-3);color:var(--text);font:600 13px/1 var(--font-ui);cursor:pointer}
 .st-dock .st-avatar:hover{box-shadow:0 0 0 2px var(--line-strong)}
@@ -155,7 +155,7 @@
 .st-app .st-spend a{color:var(--text-2);text-decoration-color:currentColor}
 .st-app .st-spend a:hover{color:var(--text)}
 .st-body{flex:1;min-height:0;overflow:auto;padding:0 24px 24px}
-.st-body.bar{padding-bottom:360px}
+.st-body.bar{padding-bottom:296px} /* round 2: the 236 px bar + its tabs (was 360) */
 .st-body.side{padding-right:404px}
 
 /* ── floating right panel (Character, Monitor, History…) ── */
@@ -167,8 +167,9 @@
 
 /* ── the generation bar (Studio / Bulk) ── */
 .st-bar-wrap{position:absolute;left:24px;right:24px;bottom:20px;z-index:4;display:flex;flex-direction:column;gap:8px}
-.st-bar{position:absolute;left:24px;right:24px;bottom:20px;height:300px;box-sizing:border-box;z-index:4;border-radius:26px;
-  background:var(--raised);box-shadow:var(--shadow-pop);padding:16px 16px 16px 22px;display:flex;gap:20px}
+/* round 2 ("4b", 2026-09-26): 236 px (was 300), padding 14 14 14 18, gap 18 — Studio and Bulk alike */
+.st-bar{position:absolute;left:24px;right:24px;bottom:20px;height:236px;box-sizing:border-box;z-index:4;border-radius:26px;
+  background:var(--raised);box-shadow:var(--shadow-pop);padding:14px 14px 14px 18px;display:flex;gap:18px}
 .st-bar-wrap>.st-bar{position:relative;left:auto;right:auto;bottom:auto}
 .st-bar-tabs{display:flex;gap:4px;padding-left:12px;font-size:var(--t-sm);white-space:nowrap}
 .st-bar-tabs>*{appearance:none;border:0;font:inherit;color:var(--text);padding:6px 14px;border-radius:var(--r-pill);background:var(--raised);
@@ -176,26 +177,28 @@
 .st-bar-tabs>* .k{font-size:11px;color:var(--text-3);font-weight:400}
 .st-bar-tabs>.off{background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:none;color:var(--text-3);font-weight:400}
 .st-bar-sep{width:1px;flex:none;background:var(--line)}
-.st-bar-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
-/* gap 4 px (was 8) since the Sound cell (2026-09-26): the column must hold resolution · length (+ the
-   Custom slider) · ratio · sound · cost · gear + Generate · the blocked reason in the 300 px bar; the
-   cost sits at the bottom by margin-top:auto (no spacer child — it cost a second gap); nothing shrinks */
-.st-run{width:196px;flex:none;display:flex;flex-direction:column;gap:4px;min-height:0}
+/* round 2: the middle is one row — Outfit 102 · Background 102 · Props 94 · 1 px line · the pane (fills) */
+.st-bar-mid{flex:1;min-width:0;min-height:0;display:flex;gap:16px}
+/* round 2: 28 px cells, gap 6 — resolution · length (Custom's slider in the same row) · ratio | sound ·
+   the cost (margin-top:auto: it sits above the pills) · gear + Generate 44; the blocked reason takes
+   the cost note's place, so nothing can run past the 236 px bar */
+.st-run{width:196px;flex:none;display:flex;flex-direction:column;gap:6px;min-height:0}
 .st-run>*{flex-shrink:0}
 .st-run>.st-cost{margin-top:auto}
+.st-run>.st-go{margin-top:-2px}
 .st-run.wide{width:210px}
 
 /* ── large sheet above the bar (Prompting) ── */
-.st-sheet{position:absolute;left:24px;right:24px;top:16px;bottom:348px;z-index:7;border-radius:24px;background:var(--raised);
+.st-sheet{position:absolute;left:24px;right:24px;top:16px;bottom:306px;z-index:7;border-radius:24px;background:var(--raised);
   box-shadow:var(--shadow-pop);display:flex;flex-direction:column;overflow:hidden}
 .st-sheet-head{height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 18px;border-bottom:1px solid var(--line);white-space:nowrap}
 .st-sheet-head .t{font-weight:700;font-size:var(--t-lg)}
 .st-sheet-head .s{font-size:var(--t-xs);color:var(--text-2)}
 
-/* ── raised popover (radius 20; above the bar the panels sit at bottom:348px) ── */
+/* ── raised popover (radius 20; above the bar the panels sit at bottom:306px — round 2, was 348) ── */
 .st-pop{position:absolute;z-index:6;padding:12px;border-radius:20px;background:var(--raised);box-shadow:var(--shadow-pop);
   display:flex;flex-direction:column;gap:10px;color:var(--text);font:var(--t-md)/var(--lh-body) var(--font-ui)}
-.st-pop.above-bar{bottom:348px}
+.st-pop.above-bar{bottom:306px}
 .st-glass{background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 
 /* ═══ 4 · small primitives ═══ */
@@ -315,7 +318,7 @@
 
 /* ═══ 7 · bar kit (src/components/bar/**) — sizes from Studio Photo Stack layout d ═══ */
 
-/* RunColumn (R7): resolution, length (+ slider), the ratio cell, cost, then gear + Generate (46 px) */
+/* RunColumn (R7; round 2): resolution, length (+ slider in the row), ratio | sound, cost, then gear + Generate (44 px) */
 .st-cells{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 .st-cell{appearance:none;box-sizing:border-box;border:0;font:inherit;font-size:var(--t-xs);line-height:1;height:28px;padding:0 6px;text-align:center;border-radius:9px;
   background:var(--surface-3);color:var(--text);cursor:pointer;white-space:nowrap;min-width:0;display:flex;align-items:center;justify-content:center;gap:3px}
@@ -323,7 +326,6 @@
 .st-cell.on{background:var(--select);color:var(--on-primary);font-weight:700}
 .st-cell.dim{color:var(--text-2)}
 .st-cell .num{font-family:var(--font-num)}
-.st-lengrp{display:flex;flex-direction:column;gap:5px}
 .st-len{display:flex;gap:4px;white-space:nowrap}
 .st-len .st-cell:first-child{flex:1}
 .st-len .st-cell.custom{padding:0 10px}
@@ -340,100 +342,91 @@
 .st-slide input[type="range"]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--primary);border:0}
 .st-slide input[type="range"]:focus-visible{outline:none}
 .st-slide input[type="range"]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--focus)}
-/* the ratio: one cell, a click cycles (R7 amendment) */
-.st-ratio1{justify-content:flex-start;gap:7px;padding:0 10px}
-.st-ratio1 .k{color:var(--text-2);margin-right:auto}
+/* round 2: Custom picked = the same row: a narrow "Auto" cell + the Custom cell holding the slider */
+.st-len.custom-on>.st-cell:first-child{flex:none;padding:0 10px}
+.st-len.custom-on>.st-slide{flex:1;height:28px;gap:6px;padding:0 8px 0 10px;cursor:default;filter:none}
+.st-len.custom-on>.st-slide .num{color:var(--on-primary);min-width:28px;text-align:right}
+.st-len.custom-on>.st-slide input[type="range"]::-webkit-slider-runnable-track{background:color-mix(in oklch,var(--on-primary) 30%,transparent)}
+.st-len.custom-on>.st-slide input[type="range"]::-moz-range-track{background:color-mix(in oklch,var(--on-primary) 30%,transparent)}
+.st-len.custom-on>.st-slide input[type="range"]::-webkit-slider-thumb{background:var(--on-primary)}
+.st-len.custom-on>.st-slide input[type="range"]::-moz-range-thumb{background:var(--on-primary)}
+/* the ratio (a click cycles) and Sound (a click toggles): two half-width cells side by side (round 2) */
+.st-rs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.st-ratio1{justify-content:center;gap:7px;padding:0 8px}
 .st-ratio1 .sh{display:block;box-sizing:border-box;border:1.5px solid currentColor;border-radius:2px;flex:none}
 .st-ratio1 .sh.auto{border-style:dashed}
-.st-ratio1 .num{font:500 11px/1 var(--font-num);min-width:30px;text-align:right}
-/* Sound: the same cell under the ratio, a speaker glyph instead of the shape; a click toggles */
+.st-ratio1 .num{font:500 11px/1 var(--font-num)}
 .st-sound1 svg{display:block;flex:none}
-.st-cost{display:flex;flex-direction:column;gap:1px}
-.st-cost b{font:500 14px/1.3 var(--font-num)}
-.st-cost span{font-size:10.5px;color:var(--text-2);line-height:1.35}
+.st-cost{display:flex;flex-direction:column;gap:1px;min-width:0}
+.st-cost b{font:500 16px/1.25 var(--font-num)}
+/* two lines at most: the note, or — while blocked — the reason in its place */
+.st-cost>span{font-size:10.5px;color:var(--text-2);line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 .st-go{display:flex;gap:6px}
-.st-gear{appearance:none;flex:none;width:46px;height:46px;border:0;padding:0;border-radius:50%;background:var(--surface-3);color:var(--text);
+.st-gear{appearance:none;flex:none;width:44px;height:44px;border:0;padding:0;border-radius:50%;background:var(--surface-3);color:var(--text);
   display:flex;align-items:center;justify-content:center;cursor:pointer}
 .st-gear:hover{background:var(--raised);box-shadow:inset 0 0 0 1px var(--line-strong)}
 .st-gear.on{background:var(--select);color:var(--on-primary)}
-.st-primary{appearance:none;flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:8px;height:46px;border:0;padding:0 14px;
+.st-primary{appearance:none;flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border:0;padding:0 14px;
   border-radius:var(--r-pill);background:var(--primary);color:var(--on-primary);font:700 var(--t-md)/1 var(--font-ui);white-space:nowrap;cursor:pointer}
 .st-primary .k{font:400 10px/1 var(--font-num);opacity:.6}
 .st-primary[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
 .st-primary:focus-visible,.st-gear:focus-visible,.st-cell:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
 .st-why{font-size:11px;color:var(--text-2);line-height:1.3;margin-top:-3px}
-.st-run>.st-why{margin-top:-1px} /* 3 px under the pill with the column's 4 px gap (was 8 − 3) */
 
 /* shared section head inside the bar */
 .st-sect{display:flex;align-items:baseline;gap:6px;white-space:nowrap;min-width:0}
 .st-sect .h{font-weight:700;font-size:var(--t-sm)}
 .st-sect .s{font-size:11px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis}
 
-/* PropsGrid */
-.st-props{width:176px;flex:none;display:flex;flex-direction:column;gap:6px;min-height:0}
-.st-props-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:5px}
-.st-props-grid.over{outline:1.5px dashed var(--text-3);outline-offset:3px;border-radius:12px}
-.st-prop{position:relative;border-radius:10px;overflow:hidden;background:#fff;cursor:pointer;min-height:0}
+/* PropsGrid (round 2): 94 px, 2 × 3, gap 5, radius 8; the ✕ shows on hover; the hint is the "+" tooltip */
+.st-props{width:94px;flex:none;display:flex;flex-direction:column;gap:6px;min-height:0}
+.st-props>.st-sect{flex:none;height:22px;align-items:center}
+.st-props>.st-sect .h{line-height:22px}
+.st-props-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:5px}
+.st-props-grid.over{outline:1.5px dashed var(--text-3);outline-offset:3px;border-radius:10px}
+.st-prop{position:relative;border-radius:8px;overflow:hidden;background:#fff;box-shadow:inset 0 0 0 1px var(--line);cursor:pointer;min-height:0}
 .st-prop>img{width:100%;height:100%;object-fit:cover;display:block}
-.st-prop .st-tok{position:absolute;left:4px;bottom:4px}
+.st-prop .st-x{opacity:0;transition:opacity var(--m-fade)}
+.st-prop:hover .st-x,.st-prop .st-x:focus-visible{opacity:1}
 .st-prop.up>img{opacity:.55}
-.st-props .st-dash{font-size:18px;border-radius:10px;padding:0}
-.st-props .hint{font-size:10px;color:var(--text-3);line-height:1.35}
+.st-props .st-dash{font-size:14px;border-radius:8px;padding:0}
 .st-plabel{display:flex;gap:14px;align-items:flex-start}
 .st-plabel .th{flex:none;width:72px;height:96px;border-radius:12px;overflow:hidden;background:#fff}
 .st-plabel .th img{width:100%;height:100%;object-fit:cover;display:block}
 .st-plabel .f{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
 
-/* WardrobeRow (+ FolderChip) — Outfit and Background, one UX (R6): head line (title + tools),
-   body = the picked slot + one row of that kind's pictures ending in "+ Upload"; slot and tiles
-   share the body's full height at 9:16 (slot radius 14, tiles 10, gap 5, no visible scrollbar). */
-.st-wrow{flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px}
-.st-wrow-head{flex:none;height:24px;display:flex;align-items:center;gap:8px;white-space:nowrap;min-width:0}
-.st-wrow-head>.st-h{flex:none;line-height:24px}
-.st-wrow-tools{position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:11px}
-.st-wrow-tools>.st-link{margin-left:auto;font-size:11px;flex:none}
-.st-wrow-body{flex:1;min-height:0;display:flex;gap:8px}
-.st-wrow-slot{position:relative;flex:none;height:100%;aspect-ratio:9/16}
-.st-wrow-slot .st-slot{width:100%;height:100%;border-radius:14px;cursor:default}
-.st-wrow-slot .none{box-sizing:border-box;height:100%;border-radius:14px;border:1.5px dashed var(--line-strong);background:var(--surface-2);display:flex;
-  flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;padding:8px;color:var(--text-2);font-size:11px;line-height:1.35}
-.st-wrow-slot .none b{color:var(--text);font-weight:600}
-.st-wrow-who{position:absolute;left:6px;bottom:6px;z-index:2;display:flex;gap:3px;padding:2px;border-radius:var(--r-pill);background:var(--scrim)}
-.st-wrow-who button{appearance:none;width:20px;height:20px;border:0;padding:0;border-radius:50%;overflow:hidden;background:var(--surface-3);color:#fff;
-  font:600 10px/20px var(--font-ui);cursor:pointer;opacity:.55}
-.st-wrow-who button.on{opacity:1;box-shadow:0 0 0 1.5px #fff}
-.st-wrow-who button img{width:100%;height:100%;object-fit:cover;display:block}
-.st-wrow-tiles{flex:1 1 0;min-width:0;height:100%;display:flex;gap:5px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;
-  scrollbar-width:none;overscroll-behavior-x:contain}
-.st-wrow-tiles::-webkit-scrollbar{display:none}
-.st-wrow-tiles .empty{flex:none;align-self:center;font-size:11px;color:var(--text-3);padding:0 8px}
-.st-wrow-up.st-dash{flex:none;height:100%;aspect-ratio:9/16;border-radius:10px;padding:0;font-size:11px;scroll-snap-align:start}
-.st-folder{appearance:none;display:flex;align-items:center;gap:6px;height:24px;padding:0 10px;border:0;border-radius:var(--r-pill);background:var(--surface-3);
-  color:var(--text);font:inherit;font-size:11px;cursor:pointer;min-width:0;max-width:100%}
-.st-folder b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.st-folder .v{color:var(--text-3)}
-.st-disc{appearance:none;flex:none;width:24px;height:24px;border:0;padding:0;border-radius:50%;background:var(--surface-3);color:var(--text);
+/* WardrobeRow (round 2, CHANGES.md §4/§5) — Outfit and Background, one UX: a 22 px heading (title 13/700
+   + the round folder button "Open finder") and ONE slot, 102 wide, filling the height (≈ 102×180),
+   radius 12: the pick (cover) + ✕ + a scrim badge, or the dashed "Use the clip’s outfit" / "Keep the
+   clip’s background" + "+ pick"; with 2+ people the avatar pill (whose outfit) sits bottom-left. */
+.st-wrow{width:102px;flex:none;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
+.st-wrow-head{flex:none;height:22px;display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
+.st-wrow-head>.st-h{line-height:22px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.st-fold{appearance:none;flex:none;width:22px;height:22px;border:0;padding:0;border-radius:50%;background:var(--surface-3);color:var(--text-2);
   display:flex;align-items:center;justify-content:center;cursor:pointer}
-.st-disc.on{background:var(--select);color:var(--on-primary)}
-.st-search{flex:1;min-width:0;height:24px;box-sizing:border-box;border:0;outline:none;border-radius:var(--r-pill);background:var(--surface-3);color:var(--text);
-  font:inherit;font-size:11px;padding:0 10px}
-.st-search:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
-.st-folders{left:0;bottom:calc(100% + 8px);width:260px;box-sizing:border-box;padding:10px;gap:6px;z-index:8}
-.st-folders input{height:30px;box-sizing:border-box;border:0;outline:none;border-radius:10px;background:var(--surface-3);color:var(--text);font:inherit;font-size:var(--t-xs);padding:0 10px}
-.st-folders input:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
-.st-folders .list{max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin}
-.st-folders .cap{font-size:11px;color:var(--text-3);padding:6px 8px 2px}
-.st-folders .fr{appearance:none;display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;padding:6px 8px;border-radius:10px;
-  color:var(--text-2);font:inherit;font-size:var(--t-xs);cursor:pointer}
-.st-folders .fr:hover{background:var(--surface-3);color:var(--text)}
-.st-folders .fr.on{color:var(--text);font-weight:600}
-.st-folders .fr .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-folders .fr .n{font-family:var(--font-num);font-size:11px;color:var(--text-3);font-weight:400}
-.st-folders .empty{font-size:var(--t-xs);color:var(--text-3);padding:8px}
-.st-alt{appearance:none;position:relative;flex:none;height:100%;aspect-ratio:9/16;border:0;padding:0;border-radius:10px;overflow:hidden;background:#eee;cursor:pointer;scroll-snap-align:start}
-.st-alt>img{width:100%;height:100%;object-fit:cover;display:block}
-.st-alt .dflt{position:absolute;left:4px;bottom:4px;max-width:calc(100% - 8px);padding:0 5px;border-radius:6px;background:var(--scrim);color:#fff;font-size:9px;line-height:1.5;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-fold:hover{color:var(--text)}
+.st-fold:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-wrow-slot{position:relative;flex:1;min-height:0;border-radius:12px;overflow:hidden;cursor:pointer;outline:none}
+.st-wrow-slot.on{background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
+.st-wrow-slot>img{width:100%;height:100%;object-fit:cover;display:block}
+.st-wrow-slot.inh>img{opacity:.55}
+.st-wrow-slot:focus-visible{box-shadow:0 0 0 2px var(--focus)}
+.st-wrow-slot.over::after{content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;box-shadow:inset 0 0 0 2.5px var(--select);pointer-events:none}
+.st-wrow-slot .st-x{right:5px;top:5px;width:20px;height:20px;font-size:9px}
+.st-wrow-slot .none{position:absolute;inset:0;box-sizing:border-box;border:1.5px dashed var(--line-strong);border-radius:12px;background:var(--surface-2);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:8px;font-size:11px;line-height:1.3}
+.st-wrow-slot .none b{font-weight:600;color:var(--text)}
+.st-wrow-slot .none span{color:var(--text-2)}
+.st-wrow-slot:hover .none{border-color:var(--text-3)}
+.st-wrow-badge{position:absolute;left:5px;bottom:5px;max-width:calc(100% - 10px);box-sizing:border-box;padding:1px 6px;border-radius:6px;background:var(--scrim);
+  color:#fff;font-size:9px;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.st-wrow-badge.num{font-family:var(--font-num)}
+.st-wrow-who{appearance:none;border:0;position:absolute;left:5px;bottom:5px;z-index:2;max-width:calc(100% - 10px);box-sizing:border-box;display:flex;align-items:center;
+  gap:4px;padding:2px 7px 2px 2px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;font:600 10px/1 var(--font-ui);white-space:nowrap;cursor:pointer}
+.st-wrow-who img,.st-wrow-who i{flex:none;width:20px;height:20px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 1.5px #fff;background:var(--surface-3);
+  font-style:normal;display:flex;align-items:center;justify-content:center;color:var(--text)}
+.st-wrow-who span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.st-wrow-who:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
 
 /* GeminiToggle */
 .st-gem-card{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--surface-3)}
@@ -449,13 +442,16 @@
 .st-gem-sheet p{margin:0;font-size:var(--t-xs);color:var(--text-2);text-wrap:pretty}
 
 /* Peek (hover preview above the bar) */
-.st-peek{bottom:348px;z-index:5;pointer-events:none}
+.st-peek{bottom:306px;z-index:5;pointer-events:none}
 .st-peek{padding:10px;gap:8px}
 .st-peek .hd{contain:inline-size;display:flex;flex-direction:column;gap:1px;white-space:nowrap;min-width:0}
 .st-peek .hd b{font-weight:700;font-size:var(--t-sm);overflow:hidden;text-overflow:ellipsis}
 .st-peek .hd span{font-size:11px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis}
-.st-peek .pic{border-radius:12px;overflow:hidden;background:#fff}
+.st-peek .pic{position:relative;border-radius:12px;overflow:hidden;background:#fff}
 .st-peek .pic img,.st-peek .pic video{width:100%;height:100%;object-fit:contain;display:block}
+.st-peek .pic.frame{background:#000}
+.st-peek .pic.frame video{object-fit:cover}
+.st-peek .pic .at{position:absolute;left:6px;top:6px;font-size:10px;padding:1px 6px;border-radius:6px}
 
 /* PromptText */
 .st-prompt{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px}
@@ -477,8 +473,9 @@ textarea.st-prompt-text{color:var(--text)}
 .st-prompt.lg .st-prompt-text .st-tok{font-size:11px}
 
 /* stack cards: clip + people + the add card */
-.st-stack{position:relative;flex:none;height:268px}
-.st-clip{position:absolute;left:0;top:0;width:150px;height:266px;border-radius:18px;overflow:hidden;background:#000;
+/* round 2: the stack is 262 × 208 (the bar's inner height); clip 118×206 radius 16 */
+.st-stack{position:relative;flex:none;height:208px}
+.st-clip{position:absolute;left:0;top:2px;width:118px;height:206px;border-radius:16px;overflow:hidden;background:#000;
   box-shadow:0 10px 28px rgba(0,0,0,.4);transform:rotate(-2deg);cursor:pointer}
 .st-clip>img,.st-clip>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 .st-clip .grad{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,0) 25%,rgba(0,0,0,0) 72%,rgba(0,0,0,.55));pointer-events:none}
@@ -495,19 +492,17 @@ textarea.st-prompt-text{color:var(--text)}
 .st-person .role{position:absolute;left:8px;top:6px;padding:1px 7px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;font-size:10px;white-space:nowrap}
 .st-person .nm{position:absolute;left:8px;right:8px;bottom:6px;color:#fff;font-size:var(--t-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st-person .nm i{font-style:normal;font-weight:400;opacity:.7;font-size:10px}
+.st-person.sel{border-color:var(--select)}
 .st-person.noface{background:var(--surface-3)}
 .st-person.noface .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text-3);font-size:28px;font-weight:700}
-.st-addp{position:absolute;width:48px;height:64px;border-radius:12px;font-size:10px;line-height:1.3;padding:0}
+.st-addp{position:absolute;border-radius:12px;font-size:10px;line-height:1.3;padding:0;gap:0}
 .st-addp .num{font-family:var(--font-num)}
 
-/* 1280×800 floor: the design is drawn at 1440 — below ~1360 the bar's middle would squeeze
-   the outfit row to nothing, so the stack scales down and the fixed columns tighten. */
+/* 1280×800 floor (round 2): the same structure as 1440 — the pane (Studio's prompt / Bulk's notes)
+   gives first, then the stack scales down; the run column and the slots never shrink. */
 @media (max-width:1360px){
   .st-bar{gap:16px}
   .st-bar .st-stack{zoom:.86}
-  .st-props{width:150px}
-  .st-wrow-body{gap:6px}
-  .st-wrow-head{gap:6px}
 }
 
 /* ═══ R3 · Characters + wardrobe ═══
@@ -1069,20 +1064,21 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-clipsheet .ft .st-link{font-size:var(--t-xs)}
 .st-clipsheet .ft .st-link:disabled{opacity:.45;cursor:default;text-decoration:none}
 .st-why.bad{color:var(--bad)}
-.st-clipsheet .st-ta,.st-bbar .st-ta,.st-notespane .st-ta{appearance:none;box-sizing:border-box;width:100%;border:0;outline:none;resize:none;margin:0;padding:9px 12px;
+.st-clipsheet .st-ta,.st-bbar .st-ta,.st-barpane .st-ta{appearance:none;box-sizing:border-box;width:100%;border:0;outline:none;resize:none;margin:0;padding:9px 12px;
   border-radius:12px;background:var(--surface-3);color:var(--text);font:400 var(--t-sm)/1.45 var(--font-ui)}
-.st-clipsheet .st-ta::placeholder,.st-bbar .st-ta::placeholder,.st-notespane .st-ta::placeholder{color:var(--text-3)}
-.st-clipsheet .st-ta:focus,.st-bbar .st-ta:focus,.st-notespane .st-ta:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
+.st-clipsheet .st-ta::placeholder,.st-bbar .st-ta::placeholder,.st-barpane .st-ta::placeholder{color:var(--text-3)}
+.st-clipsheet .st-ta:focus,.st-bbar .st-ta:focus,.st-barpane .st-ta:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
 
-/* the Bulk bar: the batch stack (250) · outfit · background · props · Gemini + notes · run (210) */
-.st-bstack{position:relative;width:250px;flex:none;align-self:stretch}
-.st-bstack .minis{position:absolute;left:0;top:6px;display:grid;grid-template-columns:repeat(2,60px);gap:4px;transform:rotate(-2deg)}
-.st-bstack .mini{width:60px;height:106px;border-radius:10px;overflow:hidden;background:#000;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+/* the Bulk bar (round 2, matched to Studio's 236 px bar): the batch stack (262) · outfit 102 · background 102 ·
+   props 94 · line · Prompt enhance + notes (fills) · run (210) */
+.st-bstack{position:relative;width:262px;height:208px;flex:none;align-self:flex-start}
+.st-bstack .minis{position:absolute;left:0;top:2px;display:grid;grid-template-columns:repeat(2,57px);grid-template-rows:repeat(2,101px);gap:4px;transform:rotate(-2deg)}
+.st-bstack .mini{border-radius:10px;overflow:hidden;background:#000;box-shadow:0 6px 16px rgba(0,0,0,.35)}
 .st-bstack .mini video{width:100%;height:100%;object-fit:cover;object-position:50% 15%;display:block}
 .st-bstack .mini.empty{background:var(--surface-3);box-shadow:none}
-.st-bstack .sum{position:absolute;left:0;top:232px;font-size:var(--t-xs);color:var(--text-2);white-space:nowrap}
+.st-bstack .sum{position:absolute;left:130px;top:10px;font-size:11px;color:var(--text-2);white-space:nowrap}
 .st-bstack .sum .num.on{color:var(--text)}
-.st-bchar{appearance:none;position:absolute;left:104px;top:34px;width:140px;height:190px;box-sizing:border-box;padding:0;border-radius:14px;overflow:hidden;
+.st-bchar{appearance:none;position:absolute;left:104px;top:40px;width:120px;height:166px;box-sizing:border-box;padding:0;border-radius:14px;overflow:hidden;
   border:3px solid var(--raised);box-shadow:0 10px 26px rgba(0,0,0,.45);transform:rotate(3deg);background:#fff;cursor:pointer;
   transition:transform var(--m-fade);font:inherit;text-align:left}
 .st-bchar:hover,.st-bchar[aria-expanded="true"]{transform:translateY(-8px) scale(1.04)}
@@ -1108,25 +1104,15 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-charpick .empty{font-size:var(--t-xs);color:var(--text-3);padding:6px 8px}
 .st-charpick>.st-link{font-size:var(--t-xs);align-self:flex-start}
 .st-bbar-mid{flex:1;min-width:0;min-height:0;display:flex;gap:16px}
-.st-bslot{width:96px;flex:none;display:flex;flex-direction:column;gap:6px;min-height:0}
-.st-bslot .st-slot{flex:1;min-height:0;cursor:pointer;outline:none}
-.st-bslot .st-slot:focus-visible{box-shadow:0 0 0 2px var(--focus)}
-.st-bslot .st-slot .dflt{position:absolute;left:6px;bottom:6px;max-width:calc(100% - 12px);padding:0 6px;border-radius:6px;background:var(--scrim);color:#fff;
-  font-size:9px;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-bslot .st-dash{flex:1;min-height:0;border-radius:14px;font-size:11px;padding:6px}
-.st-bbar .st-props{width:176px}
 .st-bbar-notes{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:5px}
-.st-bbar-notes .st-gem-card{margin-bottom:5px}
+.st-bbar-notes .st-gem-card{padding:8px 12px}
 .st-bbar-notes .st-label{font-size:11px}
-.st-bbar .st-ta.grow{flex:1;min-height:44px}
+.st-bbar .st-ta.grow{flex:1;min-height:40px}
 .st-bbar .st-ta.one{flex:none;height:34px;padding:7px 12px;white-space:nowrap;overflow:hidden}
 .st-bbar-notes .st-hint{font-size:11px;color:var(--text-3);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st-bbar-notes .st-hint.bad{color:var(--bad)}
 @media (max-width:1360px){
   .st-bstack{zoom:.86}
-  .st-bbar-mid{gap:12px}
-  .st-bslot{width:84px}
-  .st-bbar .st-props{width:150px}
 }
 
 /* the Wan batch monitor: aggregate · rows · the rail */
@@ -1212,11 +1198,10 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-mrow .st-looks.col{position:static;flex-direction:column;gap:4px}
 .st-mrow .st-looks.col img{width:22px;height:22px}
 .st-clipsheet.pass{pointer-events:none;opacity:.35;transition:opacity var(--m-fade)}
-.st-bslot-note{flex:none;font-size:11px;line-height:1.25;color:var(--text-2);margin-top:-2px}
+.st-bslot-note{flex:none;font-size:11px;line-height:1.25;color:var(--text-2);margin-top:-2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st-clipown:has(~ .st-looks){bottom:38px}
-.st-bslot-scope{flex:none;margin-top:-5px;font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-bslot.sel .st-bslot-scope{color:var(--text)}
-.st-bslot .st-slot.inh>img{opacity:.55}
+.st-bslot-scope{flex:none;margin-top:-4px;font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-bslot-scope.on{color:var(--text)}
 button.st-bslot-note{align-self:flex-start;font-size:11px}
 /* ═══ /R2 ═══ */
 
@@ -1246,17 +1231,27 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
   align-items:center;justify-content:center;gap:4px;color:var(--text-2);font-size:var(--t-sm);text-align:center}
 .st-vempty b{color:var(--text);font-weight:600;font-size:var(--t-md)}
 
-/* the bar's middle: the Wardrobe | Prompt seg sits top-right, then the view */
-.st-viewseg{display:flex;justify-content:flex-end;margin-bottom:-4px}
-.st-wardrobe{flex:1;min-height:0;display:flex;gap:16px}
+/* round 2 ("4b"): the bar's middle = BarSlots (Outfit · Background · Props) · line · BarPane */
+.st-slots{flex:none;min-height:0;display:flex;gap:16px}
 .st-promptpane{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px}
-/* 2026-09-26: the bar's Prompt view = the describe checkbox + the Notes (NotesPane) */
-.st-notespane{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px}
-.st-notespane .st-check{align-self:flex-start}
-.st-notespane .st-check:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:4px}
-.st-notespane .st-label{font-size:11px;margin-top:2px}
-.st-notespane .st-ta.grow{flex:1;min-height:44px}
-.st-notespane .st-hint{font-size:11px;color:var(--text-3);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the pane: heading line (the Notes | Prompt seg + that mode's tools, 22 px) and its body. The pane gives
+   first when the bar narrows: its heading's words ellipsize. */
+.st-barpane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
+.st-barpane-head{flex:none;height:22px;display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:11px;min-width:0}
+.st-barpane-head .st-seg{padding:2px}
+.st-barpane-head .st-seg>*{padding:2px 10px}
+.st-barpane-head .s{color:var(--text-3);min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 3 auto}
+.st-barpane-head .ed{color:var(--text-2);min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.st-barpane-head .st-count{flex:none}
+.st-barpane-head .st-link{font-size:11px;flex:none}
+.st-barpane-head .st-link:disabled{opacity:.45;cursor:default;text-decoration:none}
+.st-barpane-head .st-check{font-size:11px;min-width:0;flex:0 1 auto;gap:6px}
+.st-barpane-head .st-check .t{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.st-barpane-head .st-check:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:4px}
+.st-barpane-notes{position:relative;flex:1;min-height:0;display:flex}
+.st-barpane-notes .st-ta.grow{flex:1;min-height:0;padding-bottom:24px}
+.st-barpane-notes .cap{position:absolute;right:12px;bottom:7px;font-size:10.5px;color:var(--text-3);pointer-events:none;white-space:nowrap}
+.st-barpane .st-prompt-text{font-size:12px;line-height:1.7}
 .st-pnote{font-size:11px;color:var(--text-2);line-height:1.35}
 .st-pnote.bad{color:var(--bad)}
 /* R6: a hand edit's token notes — information only, never a blocker */
@@ -1312,7 +1307,7 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
 .st-reflbl .st-link{font-size:11px}
 .st-reflbl .st-link.u{color:var(--text-3)}
 
-/* the clip panel (250×444 player) + the Trim picker beside it */
+/* the clip panel (220×390 player, round 2) + the Trim picker beside it */
 .st-clippop{left:40px;padding:10px;gap:6px}
 /* R7: the panel hugs the player — the header and the rows below never widen it */
 .st-clippop .hd,.st-clippop .acts,.st-clippop .cap{contain:inline-size;min-width:0}
@@ -1323,7 +1318,7 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
 .st-clippop .hd .st-x{flex:none}
 .st-clippop .cap{font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st-clippop .acts .m{color:var(--text-3)}
-.st-clippop .player{position:relative;width:250px;height:444px;border-radius:14px;overflow:hidden;background:#000}
+.st-clippop .player{position:relative;width:220px;height:390px;border-radius:14px;overflow:hidden;background:#000}
 .st-clippop .player video{width:100%;height:100%;object-fit:cover;display:block}
 .st-clippop .acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:var(--t-xs);color:var(--text-2)}
 .st-clippop .acts .st-link{font-size:var(--t-xs)}
@@ -1409,14 +1404,9 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
 .st-sheet-legend .ed{color:var(--text-2)}
 
 .st-nowrap{white-space:nowrap}
-/* the folder chip keeps its name readable when the 1280 floor squeezes the outfit column */
-.st-wardrobe .st-folder{min-width:56px}
-.st-wardrobe .st-props{gap:8px}
-.st-wardrobe .st-props>.st-sect{flex:none;height:24px;align-items:center}
-.st-wardrobe .st-props>.st-sect .h{line-height:24px}
 
 /* toasts float above the bar in Studio (bottom-right would cover Generate) */
-.st-panel:has(.st-vbar) .rs-toasthost{bottom:348px;right:40px}
+.st-panel:has(.st-vbar) .rs-toasthost{bottom:306px;right:40px}
 
 /* dev mode's Image tab: the old gallery, the tabs bottom-left, the inspector in the side panel */
 .st-imgbody{padding-bottom:72px}
@@ -1433,20 +1423,6 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
 .st-lbins .in .st-tok{position:absolute;left:3px;bottom:3px;font-size:8px}
 .st-lbfoot{display:flex;gap:8px;align-items:center;width:100%}
 .st-lbfoot>.rs-btn:first-child{flex:1}
-
-/* R6 proportions: the wardrobe groups' tiles are as tall as the bar allows (9:16, ≈114 px wide), so
-   each group needs room for its slot + one whole tile. Up to 1500 px (1440 included) the stack is a
-   touch smaller and the gaps tighter; the 1280 floor keeps R0's rule (stack .86, Props 150). */
-@media (max-width:1500px){
-  .st-vbar{gap:16px}
-  .st-vbar .st-stack{zoom:.93}
-  .st-wardrobe{gap:12px}
-  .st-wrow-body{gap:6px}
-}
-@media (max-width:1360px){
-  .st-vbar .st-stack{zoom:.86}
-  .st-wardrobe .st-folder{min-width:44px}
-}
 
 /* short viewports (1280×800): the clip player shrinks so the panel stays inside the main panel */
 @media (max-height:860px){

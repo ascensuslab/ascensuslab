@@ -1,7 +1,7 @@
 "use client";
 
 // A person's references for THIS video (docs/REDESIGN_2026-09.md §5 R1 · Studio Photo Stack):
-// the panel above the bar (left 40 / bottom 348) that a person card opens — on hover a peek
+// the panel above the bar (left 40 / bottom 306) that a person card opens — on hover a peek
 // ("click the card to edit"), on click pinned with ✕. Face · Body · Expressions, each 210 px tall
 // (contain on white, width from the picture's own shape) with its @ImageN token. A picture
 // dropped on a slot ("Drop to replace") — or picked with a click while pinned — replaces it for
