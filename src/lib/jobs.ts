@@ -42,6 +42,10 @@ export type GenRow = {
   /** phase-ag soft hide (2026-09-26): set = not shown in the feed. Only Realtime payloads carry it
    *  (the selects filter on it instead of selecting it); undefined = live. */
   archived_at?: string | null;
+  /** phase-ah "Clear failed" (2026-09-26): set = the user cleared this failed row from the Studio
+   *  feed and the character pages (History still shows it). Same shape as archived_at: only
+   *  Realtime payloads carry it; the selects filter on it. */
+  dismissed_at?: string | null;
 };
 
 export const ROW_COLUMNS =

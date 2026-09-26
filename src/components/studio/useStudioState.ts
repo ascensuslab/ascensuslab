@@ -39,7 +39,7 @@ export function useStudio(): StudioStore {
 
 export function useStudioState() {
   const feed = useJobsFeed();
-  const { jobs, setJobs, hydrateFilter } = feed;
+  const { jobs, setJobs, hydrateFilter, clearFailed } = feed;
   // the credit unit — the lightbox prices an old non-Wan row with it (BILLING_MODE "credits")
   const { cost } = useCredits();
   // The Video tab (Wan 3.0 character replacement): its whole form, the live
@@ -234,6 +234,8 @@ export function useStudioState() {
   return {
     // feed
     jobs,
+    // "Clear failed" (phase-ah, 2026-09-26): dismiss every failed row; resolves to the count
+    clearFailed,
     // the credit unit (old non-Wan rows in the lightbox)
     cost,
     // the Video tab (Wan 3.0)

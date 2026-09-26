@@ -43,6 +43,7 @@ import {
   type CharacterRole,
   type CharacterWithAssets,
 } from "@/lib/characters";
+import { clearedTitle, postClearFailed } from "@/lib/clearFailed";
 import { parallel } from "@/lib/parallel";
 import { fmtUsd } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/client";
@@ -194,6 +195,7 @@ export default function CharacterPage({ id }: { id: string }) {
       .from("generations")
       .select(VIDEO_COLS)
       .is("archived_at", null) // archived videos stay off the character's list (phase-ag, 2026-09-26)
+      .is("dismissed_at", null) // so do cleared failed ones — History keeps them (phase-ah, 2026-09-26)
       // R15: X as ANY subject — Subject 1's column, or params.characterIds (jsonb array) containing X
       .or(UUID_RE.test(cid) ? `character_id.eq.${cid},params->characterIds.cs.["${cid}"]` : `character_id.eq.${cid}`)
       .order("created_at", { ascending: false })
@@ -219,6 +221,25 @@ export default function CharacterPage({ id }: { id: string }) {
     const t = setInterval(() => void loadVideos(), 15_000);
     return () => clearInterval(t);
   }, [live, loadVideos]);
+
+  // "Clear failed" (phase-ah, 2026-09-26): only this character's failed rows (the same "as any
+  // subject" match as the select above, done by the route); they leave the grid now, History
+  // keeps them. Nothing is deleted, so no confirm.
+  const [clearing, setClearing] = useState(false);
+  async function clearFailed() {
+    if (clearing) return;
+    setClearing(true);
+    try {
+      const { cleared, ids } = await postClearFailed(cid);
+      const gone = new Set(ids);
+      setRows((r) => (r ? r.filter((x) => !gone.has(x.id)) : r));
+      toast({ kind: "ok", title: clearedTitle(cleared), detail: "still in History" });
+    } catch (e) {
+      toast({ title: "Couldn't clear the failed videos", detail: errText(e) });
+    } finally {
+      setClearing(false);
+    }
+  }
 
   // ── saving ──
   /** One PATCH of the character; the footer shows "Saving…" while any is under way, then
@@ -493,6 +514,7 @@ export default function CharacterPage({ id }: { id: string }) {
   const p = pron(c.gender);
   const shown = draft ?? toDefaults(c);
   const done = (rows ?? []).filter((r) => r.status === "completed");
+  const failedN = (rows ?? []).filter((r) => r.status === "failed").length;
   const atlasTotal = done.reduce((s, r) => s + wanAtlasUsd(r), 0);
   const have = REFS.filter((r) => c.assets[r.role].length > 0).map((r) => r.title.toLowerCase());
   const sub = have.length
@@ -674,6 +696,19 @@ export default function CharacterPage({ id }: { id: string }) {
                 </>
               )}
             </span>
+            {failedN > 0 && (
+              <button
+                type="button"
+                className="st-link"
+                style={{ fontSize: "var(--t-xs)", marginLeft: "auto", flex: "none", opacity: clearing ? 0.45 : undefined }}
+                disabled={clearing}
+                title={`Hide ${c.name}'s failed videos here and in Studio — History keeps them`}
+                data-testid="character-clear-failed"
+                onClick={() => void clearFailed()}
+              >
+                {clearing ? "Clearing…" : `Clear failed (${failedN})`}
+              </button>
+            )}
           </div>
           {rows === null ? (
             <div className="st-cp-vids" aria-busy="true">

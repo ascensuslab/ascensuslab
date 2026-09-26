@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
+import { postClearFailed } from "@/lib/clearFailed";
 import {
   FALLBACK_MS,
   HYDRATE_LIMIT,
@@ -45,11 +46,19 @@ export function useJobsFeed() {
   // archived_at is null, and a Realtime payload for an archived row is dropped
   // so a settle or edit on one never pops it back in. A payload without the
   // column counts as live.
+  // Cleared failed rows stay out too (phase-ah "Clear failed", 2026-09-26): the same filter on
+  // dismissed_at in every select, and a Realtime payload for a dismissed row takes the card OUT
+  // (a clear from another tab or the character page lands here without a reload). History,
+  // Costs and the batch monitor keep showing them — this feed is "recent work", not the record.
   useUserRowsChannel<GenRow>(
     "generations",
     "generations-feed",
     (row) => {
       if (row.archived_at) return;
+      if (row.dismissed_at) {
+        setJobs((prev) => (prev.some((j) => j.dbId === row.id) ? prev.filter((j) => j.dbId !== row.id) : prev));
+        return;
+      }
       setJobs((prev) => mergeRows(prev, [row]));
       if (row.status === "failed") creditsChanged(); // refund landed server-side
     },
@@ -59,6 +68,7 @@ export function useJobsFeed() {
           .from("generations")
           .select(ROW_COLUMNS)
           .is("archived_at", null)
+          .is("dismissed_at", null)
           .order("created_at", { ascending: false })
           .limit(HYDRATE_LIMIT);
         if (!cancelled() && rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
@@ -94,6 +104,7 @@ export function useJobsFeed() {
         .from("generations")
         .select(ROW_COLUMNS)
         .is("archived_at", null)
+        .is("dismissed_at", null)
         .order("created_at", { ascending: false })
         .limit(HYDRATE_LIMIT);
       const { data: rows } =
@@ -116,6 +127,7 @@ export function useJobsFeed() {
         .from("generations")
         .select(ROW_COLUMNS)
         .is("archived_at", null)
+        .is("dismissed_at", null)
         .order("created_at", { ascending: false })
         .limit(HYDRATE_LIMIT);
       if (rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
@@ -123,5 +135,14 @@ export function useJobsFeed() {
     return () => clearInterval(t);
   }, []);
 
-  return { jobs, setJobs, patch, hydrateFilter };
+  // "Clear failed" (phase-ah, 2026-09-26): the route stamps dismissed_at on every failed row of
+  // the user and answers their ids; those cards leave the feed now, without a reload.
+  const clearFailed = useCallback(async (): Promise<number> => {
+    const { cleared, ids } = await postClearFailed();
+    const gone = new Set(ids);
+    setJobs((prev) => prev.filter((j) => !(j.dbId && gone.has(j.dbId))));
+    return cleared;
+  }, []);
+
+  return { jobs, setJobs, patch, hydrateFilter, clearFailed };
 }
