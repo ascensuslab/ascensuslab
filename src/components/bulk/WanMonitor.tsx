@@ -5,7 +5,7 @@
 // is the module core's, it keeps running across screens) + the batch-level actions:
 //   · header: "Aria · 12 clips" + "batch 7af6 · running · started 21:03", Batches ▾, spend;
 //   · the aggregate bar (done --ok · running --text · failed --bad), the counts line and
-//     "about N min left · you can leave" (ETA = mean elapsed of the done items ×
+//     "about N min left" (+ "· you can leave" only when no tab note shows) (ETA = mean elapsed of the done items ×
 //     ⌈remaining ÷ WAN_SUBMIT_PARALLEL⌉; "—" until one is done);
 //   · one row per clip: source → result (▶; failed = the red wash), id · file · length · time,
 //     Gemini's match (or the verbatim failure), the status, Reuse source / Retry;
@@ -17,6 +17,9 @@
 // that clip's detail (WanItemDetail: status, inputs used, the prompt that shipped); the same row,
 // Escape or "← Batch" brings the batch rail back. The rail's avatar is the live character's
 // thumbnail (useBatchCharacter), not the snapshot's default face.
+// 2026-09-26 (Daniel): the header's right side says whether the tab still matters (TabNote) —
+// "Keep this tab open" while the loop still has clips to enhance / send, "You can close this tab"
+// once every clip is on Atlas, "Paused · press Resume…" when the loop stopped with clips unsent.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -28,10 +31,11 @@ import SendToBoardChip from "@/components/board/SendToBoardChip";
 import BatchesPopover from "@/components/bulk/BatchesPopover";
 import BulkLightbox from "@/components/bulk/BulkLightbox";
 import WanItemDetail from "@/components/bulk/WanItemDetail";
+import TabNote, { type TabNoteState } from "@/components/bulk/TabNote";
 import { batchAvatarUrl, useBatchCharacter } from "@/components/bulk/useBatchCharacter";
 import { LookThumbs, clipId, firstFrame, hoverPlay } from "@/components/bulk/ClipGrid";
 import { wanItemView, wanSeedOf, type WanBatchView } from "@/components/bulk/batchData";
-import { cancelledBreakdown, genElapsedSec, shortId, wanEtaSec, wanMatchLine, type SourceGroup } from "@/components/bulk/bulkDerive";
+import { cancelledBreakdown, genElapsedSec, itemState, shortId, wanEtaSec, wanMatchLine, type SourceGroup } from "@/components/bulk/bulkDerive";
 import { WAN_NO_KEY_NOTICE, WAN_SUBMIT_PARALLEL } from "@/components/bulk/batchEngineCore";
 import { wanBulkSeed } from "@/components/bulk/useBulkStaging";
 import { openAtlasKeyDialog } from "@/components/rail/AccountPopover";
@@ -76,6 +80,24 @@ function clipUsd(it: BatchEngine["items"][number], e: BatchEngine, wan: WanBatch
   const d = ip.duration ?? wan.duration;
   const secs = d === "auto" ? (ip.seconds ? wanAutoDuration(ip.seconds) : 0) : d;
   return estWanUsd(secs, wan.resolution);
+}
+
+/** Whether this tab still matters (TabNote). A clip is still to send while it has no generation
+ *  row (DB state pending / captioned — not failed) or the loop holds it (analyzing / submitting,
+ *  a Retry's resend included). Every other clip is on Atlas or finished: the webhook + reconcile
+ *  land it with no tab open. Cancelled or finished batches: no line. "Paused" only where the rail
+ *  shows Resume (its exact condition) and only after the mount's auto-resume has made its call. */
+function tabNoteOf(e: BatchEngine, settled: boolean, cancelled: boolean): { state: TabNoteState; left: number } | null {
+  if (cancelled || settled || e.items.length === 0) return null;
+  let left = 0;
+  for (const it of e.items) {
+    const s = itemState(it, e.gens, {});
+    if (e.transient[it.id] || s === "pending" || s === "captioned") left++;
+  }
+  if (left === 0) return { state: "close", left };
+  if (e.running) return { state: "keep", left };
+  const resumable = e.counts.failed === 0 && e.counts.queued > 0; // the rail's Resume (not settled / running / cancelled: above)
+  return e.hydrated && resumable ? { state: "paused", left } : null;
 }
 
 /** a click / key that landed on one of the row's own controls (the output thumb, Reuse source,
@@ -410,6 +432,10 @@ export default function WanMonitor({ e, wan }: { e: BatchEngine; wan: WanBatchVi
   const state = cancelled ? "cancelled" : settled ? "done" : batch?.status === "preparing" ? "preparing" : "running";
   const eta = wanEtaSec(e.items, e.gens, counts, WAN_SUBMIT_PARALLEL);
   const total = Math.max(1, counts.total);
+  const tab = tabNoteOf(e, settled, cancelled);
+  // the header's tab note owns "may I leave?" — the counts line drops its "· you can leave" whenever
+  // the note shows (keep / close / paused), so the two never contradict or repeat (Fable, 2026-09-26)
+  const leave = tab ? null : " · you can leave";
   const pct = (k: number) => `${(k / total) * 100}%`;
 
   // Escape closes the detail — not while the lightbox (it stops its own Esc in capture) or a
@@ -438,6 +464,7 @@ export default function WanMonitor({ e, wan }: { e: BatchEngine; wan: WanBatchVi
         </span>
         <BatchesPopover currentId={e.batchId} />
         <span className="st-spacer" />
+        {tab && <TabNote state={tab.state} left={tab.left} total={counts.total} />}
         <SpendChip />
       </div>
       <div className="st-magg">
@@ -475,10 +502,10 @@ export default function WanMonitor({ e, wan }: { e: BatchEngine; wan: WanBatchVi
               "finished"
             ) : eta != null ? (
               <>
-                about <span className="num">{Math.max(1, Math.ceil(eta / 60))} min</span> left · you can leave
+                about <span className="num">{Math.max(1, Math.ceil(eta / 60))} min</span> left{leave}
               </>
             ) : (
-              <>about — left · you can leave</>
+              <>about — left{leave}</>
             )}
           </span>
         </div>

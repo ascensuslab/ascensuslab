@@ -1473,3 +1473,12 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
 .st-mdet .st-lbr-meta b{flex:1;min-width:0;font-family:var(--font-ui);color:var(--text);overflow-wrap:anywhere}
 .st-mdet-acts{flex:none;padding:12px 18px 18px;border-top:1px solid var(--line);display:flex;flex-direction:column}
 .st-mdet-acts .st-mbtn{width:100%}
+
+/* "Keep this tab open" / "You can close this tab" (Bulk staging + monitor header, 2026-09-26) */
+.st-tabnote{display:inline-flex;align-items:center;gap:8px;font-size:var(--t-sm);color:var(--text-2);white-space:nowrap;min-width:0}
+.st-tabnote .t{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.st-tabnote.keep{color:var(--text)}
+.st-tabnote .num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.st-tabnote i{flex:none;width:6px;height:6px;border-radius:50%;background:var(--text);animation:st-tabnote 1.8s ease-in-out infinite}
+@keyframes st-tabnote{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.st-tabnote i{animation:none}}

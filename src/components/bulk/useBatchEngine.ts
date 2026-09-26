@@ -39,6 +39,9 @@ export type BatchEngine = EngineSnap & {
   settled: boolean;
   /** ticks once per second while the batch is active — drives elapsed clocks */
   now: number;
+  /** the mount's hydrate has landed and auto-resume has made its call (started the loop or not) —
+   *  before that an idle loop is not yet "paused" (WanMonitor's tab note, 2026-09-26) */
+  hydrated: boolean;
   /** Resume (what auto-resume runs too): whatever is missing — a Wan batch's failed analyses
    *  included, never a Wan clip whose latest generation failed */
   runLoop: () => Promise<void>;
@@ -54,6 +57,9 @@ export function useBatchEngine(batchId: string): BatchEngine {
   const snap = useSyncExternalStore(core.subscribe, core.getSnapshot, core.getSnapshot);
   const { credits, cost } = useCredits();
   const autoStarted = useRef(false);
+  // the batch whose hydrate + auto-resume decision has run in this mount (keyed: a new batchId is
+  // not hydrated yet)
+  const [hydratedId, setHydratedId] = useState<string | null>(null);
 
   // Hydrate + Realtime mirror (legacy shape: unique channel name, user filter,
   // batch guard, failed→credits-changed so the header balance follows refunds).
@@ -92,6 +98,7 @@ export function useBatchEngine(batchId: string): BatchEngine {
         autoStarted.current = true;
         core.runLoop();
       }
+      setHydratedId(batchId);
     },
   );
 
@@ -159,6 +166,7 @@ export function useBatchEngine(batchId: string): BatchEngine {
     costInfo,
     settled: counts.total > 0 && counts.done + counts.failed === counts.total,
     now,
+    hydrated: hydratedId === batchId,
     runLoop,
     retryLoop,
     cancel: core.cancel,

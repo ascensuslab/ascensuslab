@@ -16,6 +16,7 @@ import SpendChip from "@/components/costs/SpendChip";
 import ClipGrid, { clipId, type ClickMods } from "@/components/bulk/ClipGrid";
 import ClipSheet, { sheetPos } from "@/components/bulk/ClipSheet";
 import BulkBar from "@/components/bulk/BulkBar";
+import TabNote from "@/components/bulk/TabNote";
 import Peek, { type PeekProps } from "@/components/bar/Peek";
 import { PropLabelDialog } from "@/components/bar/PropsGrid";
 import { useRangeSelect } from "@/lib/useRangeSelect";
@@ -108,6 +109,9 @@ function ClipsScreen() {
           Clips · Wan 3.0 · <span className="num">{n}</span> of <span className="num">{MAX_WAN_CLIPS}</span>
         </span>
         <span className="st-spacer" />
+        {/* the Queue run (uploading → creating the batch) needs this tab — where Clear all sits,
+            which is hidden meanwhile (2026-09-26); bare — the Queue pill already counts the uploads */}
+        {busy && <TabNote state="keep" />}
         {n > 0 && !busy && (
           <button
             type="button"
