@@ -19,6 +19,14 @@ the RunPod contract, the docs and Krea2 workflow JSONs). Old image rows still re
   agent diff, runs the gates and the walks. **Opus 5.5 agents code** (`Agent` tool, `model: "opus"`,
   `general-purpose`); they may spawn ≤ 2 **Sonnet** subagents for bounded mechanical work (walks, rename
   sweeps, harnesses) and stay responsible for the result. Fable may make 2–3-line glue edits and says so.
+- **Sonnet 5 directly** (Daniel's ask, trialled 2026-09-26: Phase 1 reorg in 13.5 min, 0 wrong edits) for
+  large, mechanical, gate-verifiable jobs: inventories and searches, file moves + link sweeps (gate: a
+  grep of every old path = 0), walks and screenshots, measurement runs, pattern repeats after Opus fixed
+  one file (gate: old-token grep = 0 + build + screenshot pairs). Never for judgment calls, "simple" type
+  errors, deciding what is dead, or anything in wan / RunPod-R2 / migrations / auth / credits / jobs
+  state. Every Sonnet brief carries a bounded file list, forbidden zones, a step recipe and the
+  acceptance check it must paste; it stops and reports on any decision. Inside an Opus code slice the
+  hand-off rarely pays — the Opus agents kept their mechanical parts themselves.
 - Every agent logs to `opus5-changes/<date-slug>/<slice>/NOTES.md` + a patch (untracked, **never
   staged**; no `.mts` files there — lint scans it).
 - **Daniel's decisions are final and instant**; record them in the docs, don't relitigate. He is terse;
@@ -36,7 +44,9 @@ the RunPod contract, the docs and Krea2 workflow JSONs). Old image rows still re
   `archive/image-pipeline/workflows/`).
 - **Commit and push only on Daniel's explicit word.** Author `DanielBartolic <daniel.bartolic@gmail.com>`
   (Vercel silently rejects other author emails). Deploy verify: take the `/login` etag before the push,
-  watch `curl -sI https://www.realstagram.ai/login` flip.
+  watch `curl -sI https://www.realstagram.ai/login` flip, **then hit one sharp route (`GET /api/video`) and
+  one ffmpeg route (`POST /api/video/trim`) logged in** — Vercel-only failures (native modules, npm 11's
+  blocked install scripts) show only in prod (2026-09-26 lesson; `design/showcase/prod-api-check.mjs`).
 - **No paid generation by agents or by Fable** (the auto-mode classifier blocks Fable too): Daniel runs
   paid gates in the UI; Fable verifies via the DB (service key), R2 HEAD and ffmpeg. One ≈ $0.01
   Prompt-enhance call is allowed in a walk when the brief says so.

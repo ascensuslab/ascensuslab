@@ -6,7 +6,20 @@ what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 2
 
 _Last updated: 2026-09-26 (cleanup + optimise day — Phase 1 `a00d17e`, slices 1–6, image pipeline removed `e6f8a99`)._
 
-## Current state — 2026-09-26
+## Current state — 2026-09-26 (end of the cleanup + optimise + fixes day)
+**Live on realstagram.ai tonight** (every commit is pushed and deployed; last = `fee66d9`, the dock BETA tags, ≈16:40 UTC; the wrap-up docs commit follows it):
+the video-first Stone app on Wan 3.0 with Characters + wardrobe; today's cleanup (`archive/`, dead code gone,
+Phase 1) and optimisation slices 1–6; the **image pipeline removed** (tag `image-pipeline-final`); the
+production fixes (sharp + ffmpeg in the Vercel functions, Trim sheet, lens mark, Costs); the Bulk
+double-submit guard; archived rows (admin account) + `Clear failed`; the Studio character dropdown; the batch
+monitor's clip detail; **several named Atlas keys per account** with balances, combined "this week" and key
+attribution on content; `params.settledBy` on settled rows. Daniel's live checks: Studio + Bulk Wan runs in
+prod OK, a second key added / activated / renamed in prod OK. Open: whether the webhook or the poll settled
+a prod row — the `settledBy` stamp answers it after the next generation; images + Carousels get their own
+day later (priority video); design-agent loop setup tomorrow (regenerate `design/showcase/tour.mjs` for the
+current app, publish as an artifact, tokens + components as the contract).
+
+### Earlier today (morning state, kept for the record)
 **The app is video-first**: Studio › Video (the floating generation bar over a video gallery), Bulk ›
 Clips (one saved character × many clips), Characters (references + wardrobe library), Batch monitor,
 Board, Describe, History, Costs — the designer's "Stone" UI (`design/design_handoff_realstagram_2026-25sep/`,
@@ -16,7 +29,9 @@ popover for allow-listed accounts). Video = **Wan 3.0 on Atlas Cloud** on the us
 prompt built from Daniel's templates (`src/lib/wan/templates.ts`, byte-identical: `npm run wan:golden`
 7/7), "Prompt enhance" (Gemini 3.8 Flash via OpenRouter, ≈ $0.01, app spend) runs on Generate when on.
 
-**Tree** (this machine, `main`): **PUSHED 2026-09-26 11:52 UTC — `22cb45b` is on `origin/main` and LIVE on realstagram.ai** (Vercel production READY 11:53 UTC, `/login` etag flipped; the tag `image-pipeline-final` is pushed too). The 18 commits of the release: (the five below + `27fa2c7` + `a2da20a` + the 2026-09-26 cleanup/optimise commits `a00d17e` `79d1f6d` `da0ff1a` `8819b04` `57ad2b0` `e5c6de9` `397686c` `d0ec6d8` `5e33eb3` + this REPORT commit; see "Cleanup 2026-09-26" and "Optimise 2026-09-26" below) — `1b7e1e2` (Wan 3.0
+**Tree** (this machine, `main`): **PUSHED 2026-09-26 — `22cb45b` (11:52 UTC), then the archive commit `66aa440` the prod fixes `5a3aa58` (13:08 UTC), the double-submit fix `c92c537` (≈13:55 UTC), the archive-readers `66aa440`,
+the Studio dropdown + Clear failed `8eff44d`, the monitor item detail `c360767`, the Atlas keys `43d3223`, the key-line + settledBy follow-up `d615b13`,
+the key balances `e356d4a` and the dock BETA tags `fee66d9` (≈16:40 UTC) are on `origin/main` and LIVE on realstagram.ai** (Vercel production READY 11:53 UTC, `/login` etag flipped; the tag `image-pipeline-final` is pushed too). The 18 commits of the release: (the five below + `27fa2c7` + `a2da20a` + the 2026-09-26 cleanup/optimise commits `a00d17e` `79d1f6d` `da0ff1a` `8819b04` `57ad2b0` `e5c6de9` `397686c` `d0ec6d8` `5e33eb3` + this REPORT commit; see "Cleanup 2026-09-26" and "Optimise 2026-09-26" below) — `1b7e1e2` (Wan 3.0
 + OpenRouter, SKY removed), `0ca5d6b` (per-resolution pricing), `9dc414c` (REPORT), `a9a4703`
 (characters · wardrobe · Bulk Wan · dev mode · props + editable-prompt infra) and **`27fa2c7`
 "Redesign 2026-09 · Stone · video-first" (2026-09-26, 121 files)** = the whole redesign — slices R0 (Stone foundation) · R0b (14 s limit + `/api/video/trim`)
@@ -78,8 +93,58 @@ commit `27fa2c7`. **Pending, in this order**
 Bulk images + video frames, Carousels and dev mode are gone from the code; every reader of old rows stays
 (History, Costs, read-only image-batch monitor). Reference: tag **`image-pipeline-final`** (`8b00a9e`) and
 `archive/image-pipeline/README.md`. Bring it back = `git revert e6f8a99` while it applies. The Atlas key route
-is `/api/account/atlas-key` now. RunPod / `DEV_MODE_ACCOUNTS` env vars in Vercel are read by nothing —
-delete after the deploy is confirmed (Daniel's word). Images get their own day later; priority is video.
+is `/api/account/atlas-key` now. Vercel env CLEANED 2026-09-26 ≈14:05 UTC on Daniel's word: the 10 `RUNPOD_*` vars, `GROK_API`,
+`WAVESPEED_KEY`, `APIFY_TOKEN`, `APIFY_WEBHOOK_TOKEN`, `DESCRIBE_WEBHOOK_TOKEN`, `ADMIN_EMAILS` deleted (16); the 18 that
+remain are all read by code (`CLOUDFLARE_ACCOUNT_ID` kept, harmless). Images get their own day later; priority is video.
+
+**Prod fixes after the first push (2026-09-26, `5a3aa58`, live 13:09 UTC):** the first production deploy of the
+Wan routes answered 500 on every route importing sharp (`/api/video` price, video analyze, video trim, bulk
+analyze-wan — 400+ failed requests in Daniel's log export): Vercel's function bundle lacked
+`libvips-cpp.so` (the addon was traced, the .so it dlopens was not) → `next.config.ts` ships both `@img`
+Linux packages with those routes and lists sharp in `serverExternalPackages`. Second latent failure: npm 11
+on Vercel blocks dependency install scripts by default, so ffmpeg-static never downloaded its binary →
+`package.json` `allowScripts` (ffmpeg-static, sharp). Verified live: price route 200, a real 3 s trim 200.
+Same commit: the Trim sheet no longer inherits the clip popover's 444 px black box; the dock lens mark
+renders again (rs.css's generic `.rs` had painted an opaque surface over it since the redesign); Costs
+shows "Atlas key ····last4" instead of the RunPod "Compute · Private API" line and no longer counts archived
+rows (their spend: `archive/image-pipeline/ARCHIVED_SPEND_2026-09-26.md`). Lesson for the log: every
+Vercel-only failure mode (native modules, install scripts) only shows on the first real deploy — after a
+push that touches native deps, hit one sharp route and one ffmpeg route in prod before calling it done.
+
+**Prod incident 2 + fix (2026-09-26, `c92c537`):** the admin account's first Bulk run failed on its Atlas key
+(`uploadMedia 401` — the key from August, `····99ee`, was dead; Daniel re-saved it); the retry then paid TWICE
+for clips 2 and 3 of batch `b85b73d2`: a Retry from a second page load re-sent them while the first run's
+submits were in flight (the item still linked the old failed generation for the ~10 s `startWanJob` takes).
+Fix: `generate-wan` claims the item with one conditional UPDATE (`bulk_items.params.submitClaim`, TTL =
+maxDuration) right before `startWanJob`, refuses when an unlinked live generation exists for the item, and
+releases the claim on every exit; the engine skips clips with a live generation and treats `claimed` as a
+no-op. No migration. All six predictions of that batch completed (≈ $1.41 extra). Whether the Atlas
+webhook or the monitor's poll settled them is not stamped — Daniel to check the Vercel logs for
+`/api/webhooks/atlas` 200s around 11:22 UTC.
+
+**Clear failed + character dropdown (2026-09-26, `8eff44d`, live):** `supabase/phase-ah-dismissed.sql` — `generations.dismissed_at`
+(user-facing, unlike `archived_at`) — **applied by Fable ≈14:15 UTC**. `POST /api/video/clear-failed` stamps
+the caller's own failed rows; the Studio feed and a character's videos skip them, History / Costs / the
+monitor do not. Same commit: the Studio header's character pills are one dropdown with avatars (Failed stays a pill).
+The route clears VIDEO rows only, so the link's count and the toast agree.
+
+**Multiple Atlas keys (2026-09-26, `43d3223` + balances `e356d4a`, live):** contract `docs/ATLAS_KEYS.md`;
+`supabase/phase-ai-atlas-keys-multi.sql` **applied by Fable ≈14:25 UTC** (atlas_keys: id pk · name · active ·
+deleted_at, one active per user; generations.atlas_key_id; the three existing keys became each account's
+active "Atlas key"). As built: `docs/ATLAS_KEYS.md` "As built" — store + route (GET/POST/PATCH/DELETE by id),
+submits on the ACTIVE key with `atlas_key_id` + `params.atlasKey` on the row, settling polls on the key a row was
+submitted with, Costs › Keys box (activate · rename · delete · add), popover shows the active key, the "this week"
+chip = app + all keys, History rail / lightbox / Costs content tiles name the key ("key not recorded" for rows
+before today; "(deleted)" after a soft delete). Daniel's live test with a real second key is still open.
+
+**Batch monitor item detail (2026-09-26, `c360767`):** click a Wan monitor row → the rail shows that clip's status
+(state, times, error verbatim, its Atlas + Prompt-enhance cost), the inputs used (character, clip + "trimmed",
+outfit / background actually used, props, settings, every @ picture opening its original), the prompt that
+shipped (hand-edited marker, Copy; the item's preview before a generation), Open the video / Retry (retryLoop).
+"← Batch" / Escape / the row again go back. The rail's character picture is `characterAvatar()` of the live
+character. Follow-up DONE `d615b13`: the detail's Status shows "Key: …"; and `wanSettle` stamps `params.settledBy`
+("webhook" | "reconcile") + `settledAt` on the terminal write — from now on `select params->>'settledBy', count(*)
+from generations where params ? 'settledBy' group by 1` answers whether the Atlas webhook works in prod.
 
 **Archived rows (2026-09-26, after the push):** `supabase/phase-ag-archive.sql` — `archived_at` on
 `generations` / `bulk_batches` / `describes` + partial live indexes — **applied by Fable through the
