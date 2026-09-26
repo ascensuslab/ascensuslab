@@ -3,8 +3,8 @@ import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
 import { MAX_WAN_CLIPS } from "@/lib/bulk-handoff";
 import {
-  BULK_WAN_MIGRATION, WAN_LENGTH_ERROR, WAN_TEXT_MAX, isMissingColumn, readWanLength, wanItemJob,
-  type WanBatchParams, type WanItemParams,
+  BULK_WAN_MIGRATION, WAN_LENGTH_ERROR, WAN_TEXT_MAX, clipLookIds, isMissingColumn, readClipLooks, readWanLength,
+  resolveClipLooks, wanItemJob, type WanBatchParams, type WanItemParams,
 } from "@/lib/bulkWan";
 import { characterToWan } from "@/lib/characters";
 import { getCharacterForUser } from "@/lib/charactersServer";
@@ -14,7 +14,7 @@ import { clipIsTooLong, clipTooLong, readWanProps, type WanFile } from "@/lib/wa
 import { WAN_RATIOS, WAN_RESOLUTIONS, wanSettings } from "@/lib/wan/settings";
 import { WanJobError, type WanRatio, type WanResolution } from "@/lib/wan/types";
 import type { WardrobeItem } from "@/lib/wardrobe";
-import { getWardrobeItemForUser } from "@/lib/wardrobeServer";
+import { getWardrobeItemForUser, listWardrobeItemsByIds } from "@/lib/wardrobeServer";
 
 // Bulk · Wan 3.0 — POST /api/bulk/batch-wan creates a clips batch: every clip becomes one Wan 3.0
 // video of ONE character, on the user's own Atlas key (docs/CHARACTERS_BULK_WAN.md §8.3 +
@@ -25,11 +25,14 @@ import { getWardrobeItemForUser } from "@/lib/wardrobeServer";
 // outfit is not in your wardrobe." otherwise) · the background: `backgroundId` absent / null =
 // none, an id = that wardrobe background (400 "That background is not in your wardrobe.") · the
 // character has a face (400, characterToWan's words) · 1–50 clips · every clip one of our storage
-// files · a clip the client measured over 15 s refused by name · the settings (resolution, ratio,
+// files · a clip the client measured over 14 s refused by name · the settings (resolution, ratio,
 // length auto or 2–30) · a clip's own length (the same rule) · a known clip length plus the
 // video's length within Wan's 30 s · notes / extra ≤ 10 000 · `props` (the labelled references,
 // 2026-09-25d: [{url, name?, label}], readWanProps — ≤ 6, our files, a label of 1–120 characters
-// on one line with no @; absent / null = none) · the clip job as a whole (checkJob: ≤ 10 pictures).
+// on one line with no @; absent / null = none) · a clip's own outfit / background (R8:
+// `clips[i].overrides = {outfitId?, backgroundId?}` — absent = the batch's, null = none, an id =
+// the user's wardrobe item of that kind, all ids read in ONE query; else 400 "Clip n: That outfit
+// is not in your wardrobe.") · every clip's job as a whole (checkJob: ≤ 10 pictures).
 // Then the batch row (status "preparing", params = WanBatchParams: the character is turned into
 // its WanCharacter NOW — a snapshot, so editing or deleting the character or the wardrobe
 // pictures later never changes this batch; outfitId / backgroundId = the items in it) and one
@@ -140,17 +143,25 @@ export async function POST(req: NextRequest) {
 
     // ── the texts ──────────────────────────────────────────────────────────
     const notes = readText(body.notes);
-    if (!notes.ok) return bad(`The notes for Gemini must be text of at most ${WAN_TEXT_MAX.toLocaleString("en-US")} characters.`);
+    if (!notes.ok) return bad(`The notes must be text of at most ${WAN_TEXT_MAX.toLocaleString("en-US")} characters.`);
     const extra = readText(body.extra);
     if (!extra.ok) return bad(`The extra instruction must be text of at most ${WAN_TEXT_MAX.toLocaleString("en-US")} characters.`);
     // ── the labelled references (props): readWanJob's rules, a snapshot like the background ─
     const props = readWanProps(body.props);
     if (!props.ok) return bad(props.error);
 
+    // ── a clip's own outfit / background: one read of every id named, snapshotted per item ──
+    const looksRead = readClipLooks(clips, label);
+    if (!looksRead.ok) return bad(looksRead.error);
+    const lookIds = clipLookIds(looksRead.looks);
+    const lookItems = lookIds.length ? await listWardrobeItemsByIds(admin, user.id, lookIds) : [];
+    const looks = resolveClipLooks(looksRead.looks, lookItems, label);
+    if (!looks.ok) return bad(looks.error);
+
     const itemParams: WanItemParams[] = [];
     for (const [i, c] of clips.entries()) {
       const ownNotes = readText(c.notes);
-      if (!ownNotes.ok) return bad(`${label(i)}: the notes for Gemini must be text of at most ${WAN_TEXT_MAX.toLocaleString("en-US")} characters.`);
+      if (!ownNotes.ok) return bad(`${label(i)}: the notes must be text of at most ${WAN_TEXT_MAX.toLocaleString("en-US")} characters.`);
       const ownExtra = readText(c.extra);
       if (!ownExtra.ok) return bad(`${label(i)}: the extra instruction must be text of at most ${WAN_TEXT_MAX.toLocaleString("en-US")} characters.`);
       const p: WanItemParams = {};
@@ -159,6 +170,7 @@ export async function POST(req: NextRequest) {
       if (ownNotes.value !== undefined) p.notes = ownNotes.value;
       if (ownExtra.value !== undefined) p.extra = ownExtra.value;
       if (lengths[i] !== undefined) p.duration = lengths[i];
+      Object.assign(p, looks.params[i]);
       itemParams.push(p);
     }
 
@@ -181,13 +193,15 @@ export async function POST(req: NextRequest) {
       costPerItem: 0,
       clips: n,
     };
-    // every clip's job has the same pictures (the snapshot + the references): one that Wan cannot
-    // take (more than 10 pictures …) would fail every item at submit, after its analysis was paid for
-    try {
-      checkJob(wanItemJob({ source_url: clips[0].url as string }, params));
-    } catch (e) {
-      if (e instanceof WanJobError) return bad(e.message);
-      throw e;
+    // every clip's job (the snapshot + its own outfit / background + the references): one that Wan
+    // cannot take (more than 10 pictures …) would fail at submit, after its analysis was paid for
+    for (const [i, c] of clips.entries()) {
+      try {
+        checkJob(wanItemJob({ source_url: c.url as string, params: itemParams[i] }, params));
+      } catch (e) {
+        if (e instanceof WanJobError) return bad(clips.length > 1 ? `${label(i)}: ${e.message}` : e.message);
+        throw e;
+      }
     }
     const { data: batch, error: batchErr } = await admin
       .from("bulk_batches")

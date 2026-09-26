@@ -13,7 +13,7 @@
 //    Wan clips (docs/CHARACTERS_BULK_WAN.md §8.5): "Send to Bulk · Wan clips"
 //    for an all-video selection and "Send B# clips → Bulk · Wan" in a bundle's
 //    popover — more than MAX_WAN_CLIPS is refused, never truncated; clips over
-//    15 s are sent with a warning (Bulk refuses them until trimmed). A video
+//    14 s are sent with a warning (Bulk refuses them until trimmed). A video
 //    card remembers its length (card.seconds) from the trim route and from any
 //    player that loads its metadata.
 //  · exports are client-side zips via deps.zipFiles (no python file-copy)
@@ -753,7 +753,7 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
     v.volume = videoVolume;
     v.preload = "auto";
     const badge = el.querySelector(".vb") as HTMLElement | null;
-    // the clip's length rides the card (Bulk · Wan clips warns about > 15 s before sending)
+    // the clip's length rides the card (Bulk · Wan clips warns about > 14 s before sending)
     v.addEventListener("loadedmetadata", () => {
       const cur = cardById(c.id);
       if (cur && cur.file === c.file) noteSeconds(cur, v!.duration);
@@ -1213,7 +1213,7 @@ export function initMotionBoard(root: HTMLElement, deps: BoardDeps): { destroy()
   const clipSeconds = (c: BoardCard) =>
     typeof c.seconds === "number" && Number.isFinite(c.seconds) && c.seconds > 0 ? c.seconds : undefined;
   /** Wan clips → Bulk's clips mode (§8.5). More than MAX_WAN_CLIPS is refused, never
-   *  truncated; clips over 15 s still go (with a warning) — Bulk shows them and refuses to
+   *  truncated; clips over 14 s still go (with a warning) — Bulk shows them and refuses to
    *  queue until they are trimmed. .missing cards are skipped, as everywhere. */
   async function sendClipsToBulk(cards: BoardCard[], what: string) {
     const { ok, missing } = splitMissing(cards.filter((c) => c.kind === "video"));

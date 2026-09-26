@@ -489,14 +489,14 @@ now lives in the repo (`src/lib/wan/templates.ts`; `scripts/wan-sync.mts` retire
   `PROP_LABEL_ERROR`.
 - **The override contract** (Studio only): `POST /api/video` takes `promptOverride?: string`
   (`WanPostBody.promptOverride`; null = absent; not text → 400 "The edited prompt must be text.").
-  `startWanJob` (`StartWanInput.promptOverride`) runs `checkPromptOverride(text, composed.uploads)`
-  right after `compose()` — pure, exported from `compose.ts` so the Studio can run the same check
-  live: trimmed; not empty ("The edited prompt is empty."); ≤ 20 000 ("The prompt is N
-  characters; Wan 3.0 takes at most 20,000 characters."); every `@ImageN` / `@VideoN` in it is an
-  upload ("The prompt mentions @ImageN, which is not one of the uploaded pictures."); every
-  uploaded picture is cited ("The prompt never mentions @ImageN (<what>); remove that picture or
-  mention it." — what = "Subject 1's face picture", "the background picture", 'the reference "the
-  red Porsche"'). All 400s, before anything is written. Then Atlas gets the override;
+  `startWanJob` (`StartWanInput.promptOverride`) runs `checkPromptOverride(text)` right after
+  `compose()` — pure, exported from `compose.ts` so the Studio can run the same check live: trimmed;
+  not empty ("The edited prompt is empty."); ≤ 20 000 ("The prompt is N characters; Wan 3.0 takes
+  at most 20,000 characters."). Both 400s, before anything is written. **Nothing else is checked
+  (2026-09-26, Daniel: "if i decide to edit the prompt completely i will edit it")**: the edit may
+  name tokens that are no upload and skip uploaded pictures — the Studio shows that as a non-blocking
+  hint under the text ("Not mentioned: @Image4 (Subject 1’s outfit)", "@Image9 isn’t an uploaded
+  picture"; `promptTokenHint` in `useWanVideo.ts`). Then Atlas gets the override;
   `params.prompt` = what shipped, `params.composedPrompt` = the composed prompt,
   `params.promptEdited: true`; the response `prompt` = what shipped; the row label and
   `params.job` (pure, compose-able) are as without an override. Absent → exactly the old
@@ -519,3 +519,71 @@ now lives in the repo (`src/lib/wan/templates.ts`; `scripts/wan-sync.mts` retire
   References rows after Background, `MonitorRail` lists the snapshot's props.
 - **Slices:** P1 core + server → P2 Studio UI ∥ P3 Bulk UI. Notes:
   `opus5-changes/2026-09-25d-props-prompt/NOTES.md`.
+
+## Character thumbnail (2026-09-26)
+Daniel: the cards should not have to show the reference face. A character may now carry a
+**thumbnail** of its own — for display only.
+- **Data**: `characters.avatar_url text` (null = none) — `supabase/phase-af-character-avatar.sql`
+  (Daniel runs it by hand). `Character.avatar_url: string | null`.
+- **Never a reference**: Wan never sees it. `characterToWan` is unchanged — a job's face is always
+  `defaultAsset(c, "face")`.
+- **Showing a character**: `characterAvatar(c)` in `src/lib/characters.ts` = `c.avatar_url ??
+  defaultAsset(c, "face")?.url ?? null`. Every place that shows a character's picture uses it:
+  the Characters cards (done). Still to switch, in Studio and Bulk: `CharacterPicker`, the
+  bar's person card / who chips, and the `BulkBar` picker + stack.
+  Job snapshots (History, the lightbox, the batch drawer) keep showing the job's own face.
+- **API**: `PATCH /api/characters { id, avatar_url }`. The URL must be our R2 and sit under
+  `characters/{user}/{character}/`, like the assets route; `null` clears it. The browser uploads with the
+  existing refs presign scope (`{kind:"refs", characterId}` → `…/refs/`) — no new scope.
+- **Before phase-af**: the reads select `avatar_url` and, on a missing-column error (42703 /
+  PGRST204), read again without it (every `avatar_url` is null). So GET, the page and jobs keep working.
+  A PATCH of `avatar_url` answers 500 `run supabase/phase-af-character-avatar.sql`
+  (`charactersDbError` names phase-af when the error mentions `avatar_url`).
+- **UI**: the character page's side panel, above the name — "Thumbnail": a 3:4 slot 78 px (cover,
+  `object-position: 50% 15%`, no crop). It shows a "★ face picture" badge while it falls back to the face.
+  Click or drop a picture → upload → PATCH, and the autosave footer says "Saved · hh:mm" (or the error).
+  Hover ✕ (only when one is set) → null. Hint: "Shown on cards and in the bar. Not a reference —
+  Wan never sees it."
+
+## Per-clip outfit / background in Bulk (R8, 2026-09-26)
+Daniel: "i input 16 videos but 4 of them with one outfit and other 4 with the other outfit and maybe a
+different background … character is always the same for bulk so we can only change outfit backgrounds".
+The batch's Outfit / Background stay the defaults; any clip may carry its own. No migration.
+- **Client** (`useBulkStaging.ts`): `WanClipOverride.outfitId?` / `backgroundId?` — undefined = the batch's,
+  null = none (the clip's own clothes / background), a wardrobe id. Independent of `on` (notes / extra /
+  length). `setClipLook(ids, kind, item | null | undefined)` sets it for every selected clip;
+  `wanOwnLookId` drops an id that is no longer in the wardrobe (→ the batch's); `wanClipLook` = what a
+  clip will use (`clipLooks[id]`: outfit / background + own flags). The 10-picture check runs per clip
+  with its own look (`jobProblems` → `perClip[id].problem` + a blocker "<clip>: …"); the batch-level
+  check is used only while there are no clips.
+- **Body** (`wanBatchBody`): `clips[i].overrides = { outfitId?, backgroundId? }` — only the keys the clip
+  sets; absent when it has none.
+- **Route** (`/api/bulk/batch-wan`): `readClipLooks` (absent / null overrides = none; each key absent,
+  null, or a non-empty string — else 400 "Clip n: that outfit must be a wardrobe id or null.") → ONE read
+  of every id named (`listWardrobeItemsByIds`) → `resolveClipLooks`: an id that is not the user's item of
+  that kind → 400 `"<clip>": That outfit is not in your wardrobe.` / `… That background …`, before
+  anything is written. Then every clip's job is `checkJob`ed (prefixed with the clip when there are
+  several).
+- **Item snapshot** (`WanItemParams`): `outfit?: WanFile | null`, `background?: WanFile | null` (the
+  `wardrobePic` of the item; null = explicitly none; absent = the batch's) + `outfitId?` / `backgroundId?`
+  for Reuse. Editing or deleting the wardrobe picture later never changes the batch.
+- **`wanItemJob`**: a copy of the batch character with the item's outfit (a picture replaces it, null
+  deletes it, absent keeps the snapshot's); the background likewise. `analyze-wan` and `generate-wan`
+  build their jobs through it (and `generate-wan`'s `params.job` is analyze-wan's merge of that job), so
+  both pick it up unchanged. Tokens renumber per clip (a clip with no outfit has one picture less).
+- **Reuse**: `BulkWanSeed.overrides[url].outfitId / backgroundId`; `wanSeedOf` reads them from the items
+  (`wanItemView`), `applyWanSeed` restores them (an id not read yet keeps the "Loading your wardrobe…"
+  blocker until the library confirms it).
+- **UI** (Daniel: "dont add more UI boxes … use the existing generation bar"): the clip grid selects
+  (click = that clip, ⌘/ctrl-click toggles, shift-click = a range, ⌘A = all, esc or a click on the empty
+  grid = none). With a selection, the **Bulk bar's own Outfit / Background slots edit the selection** —
+  the line under each heading reads "for c-002" / "for 4 selected clips" ("every clip" with none
+  selected): a pick in the finder = their own, the slot's ✕ or the finder's None = none, "Batch’s" under
+  the slot = back to the batch's; the slot shows the selection's picture (the batch's at 55 % with a
+  "batch’s" badge; "Mixed · pick to set all" when they differ). With nothing selected the slots edit the
+  batch defaults and note "N clips use their own". ONE selected clip also gets the pre-R8 sheet beside
+  the tile (its Notes / Extra instruction / Length — no outfit / background there); holding ⇧ or ⌘ fades
+  it so a tile under it still takes a range / toggle click; a click outside only hides it. Each tile shows
+  the outfit and background it will use as two 26 px 1:1 thumbs bottom-right (own = full opacity, the
+  batch's = 55 %, none = nothing). Monitor rows show the item's own outfit / background in a fixed column
+  beside the source. A trimmed clip shows only its 0:14 length (no "trimmed" badge).

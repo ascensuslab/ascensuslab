@@ -7,9 +7,9 @@
 //   1. composes the prompt SERVER-side (compose(): the Studio's copy is a preview, this one ships;
 //      a job Wan cannot take → its WanJobError words, 400; over 20 000 characters → 400) — or,
 //      with `promptOverride` (the Studio's hand edit, 2026-09-25d), ships that text instead once
-//      checkPromptOverride() passes it against the composed uploads (else 400): params.prompt =
+//      checkPromptOverride() passes it (not empty, ≤ 20 000 characters; else 400): params.prompt =
 //      what shipped, params.composedPrompt + params.promptEdited: true; params.job stays the job — and
-//      measures the clip itself (ffmpeg; over 15 s → 400; clip + video over 30 s → 400);
+//      measures the clip itself (ffmpeg; over 14 s → 400; clip + video over 30 s → 400);
 // Then, in this order (rule 16 — nothing is lost if the page closes):
 //   2. the generations row is inserted: pending, the [video] label, everything Reuse needs —
 //      under the caller's id when it is a UUID (the Studio's optimistic card, so the Realtime
@@ -59,6 +59,9 @@ export type StartWanInput = {
   analysis?: unknown;
   /** verified the user's own via getCharacterForUser → 400 "character not found" if not; "" / null = none */
   characterId?: string | null;
+  /** every person's character in order (R15; the Studio's characterIds): kept as params.characterIds
+   *  for "Videos with X" (X as ANY subject). Only the user's own survive; others become null. */
+  characterIds?: (string | null)[];
   /** → row.batch_id + params.bulk */
   batch?: { batchId: string; itemId: string; idx: number };
   /** the user's Atlas key — the CALLER answers 428 when there is none */
@@ -156,19 +159,39 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
       if (!character) return { ok: false, status: 400, error: "character not found" };
       characterId = character.id;
     }
+    // every person's character (R15): the user's own only (anything else → null), Subject 1 = characterId
+    let characterIds: (string | null)[] = [];
+    if (Array.isArray(input.characterIds) && input.characterIds.some(Boolean)) {
+      characterIds = await Promise.all(
+        input.characterIds.slice(0, 3).map(async (cid, k) => {
+          if (k === 0 && characterId) return characterId;
+          if (typeof cid !== "string" || !/^[0-9a-f-]{36}$/i.test(cid)) return null;
+          const c = await getCharacterForUser(admin, userId, cid);
+          return c ? c.id : null;
+        }),
+      );
+    }
 
     let composed: ComposeResult;
     try {
-      composed = compose(job);
+      // a hand-edited prompt ships verbatim whatever the people count (Daniel, 2026-09-26): without
+      // Gemini's who-is-who, the composed text kept beside it (and the upload order) use the plain
+      // default target instead of refusing; params.job stays the job as sent
+      const many = job.characters.length > 1 && input.promptOverride !== undefined && input.promptOverride !== null;
+      composed = compose(
+        many
+          ? { ...job, characters: job.characters.map((c) => (c.target ? c : { ...c, target: `the ${c.gender} in @Video1` })) }
+          : job,
+      );
     } catch (e) {
       if (e instanceof WanJobError) return { ok: false, status: 400, error: e.message };
       throw e;
     }
-    // a hand-edited prompt (the Studio's "Edit prompt"): checked against the composed uploads, then
+    // a hand-edited prompt (the Studio's "Edit prompt"): checked (not empty, ≤ 20 000), then
     // it ships instead of the composed one; the composed one is kept beside it (params.composedPrompt)
     let override: string | null = null;
     if (input.promptOverride !== undefined) {
-      const checked = checkPromptOverride(input.promptOverride, composed.uploads);
+      const checked = checkPromptOverride(input.promptOverride);
       if (!checked.ok) return { ok: false, status: 400, error: checked.error };
       override = checked.prompt;
     } else if (composed.prompt.length > MAX_PROMPT_CHARS) {
@@ -217,6 +240,7 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
       seed: settings.seed ?? null,
       ...nominalSize(settings.resolution, settings.ratio, probe),
       ...(characterId ? { characterId } : {}),
+      ...(characterIds.some(Boolean) ? { characterIds } : {}),
       ...(batch ? { bulk: { batchId: batch.batchId, itemId: batch.itemId, idx: batch.idx } } : {}),
     };
     const { error: insertErr } = await admin.from("generations").insert({

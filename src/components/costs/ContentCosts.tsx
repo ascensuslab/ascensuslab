@@ -12,11 +12,11 @@
 // such, and only Gemini's analysis before each counts in the totals (a Bulk
 // Wan clips batch is one batch row; its Atlas bill rides that row's sub line).
 
+import SidePanel from "@/components/ui/SidePanel";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import SpendChip from "@/components/costs/SpendChip";
 import { Group } from "@/components/studio/Inspector";
-import { Hint, Seg } from "@/components/ui/fields";
+import { Hint } from "@/components/ui/fields";
 import Button from "@/components/ui/Button";
 import GridTile from "@/components/ui/GridTile";
 import LazyVideo from "@/components/ui/LazyVideo";
@@ -344,41 +344,33 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
 
   return (
     <>
-      <main className="rs-main">
-        <div className="rs-topbar">
-          <span className="rs-crumb">{BILLING_MODE === "usd" ? "Costs" : "Credits"}</span>
-          <span className="rs-spacer" />
-          <SpendChip />
-        </div>
-        <div className="rs-scope">
-          {viewSeg}
-          <Seg
-            options={[
-              { value: "day", label: "Day" },
-              { value: "week", label: "Week" },
-              { value: "month", label: "Month" },
-            ]}
-            value={gran}
-            onChange={(v) => setGran(v as Granularity)}
-          />
-          <span className="rs-spacer" />
-          {sections && (
-            <span className="life">
-              last {led.windowDays} days · {grand.n.toLocaleString()} item
-              {grand.n === 1 ? "" : "s"} · <b className="rs-money">{fmtCost(grand.total)}</b>
-            </span>
-          )}
-        </div>
-        <div className="rs-hlist">
-          {sections == null && <div className="rs-hempty">loading spend…</div>}
+      <div className="st-cbar">
+        {viewSeg}
+        <span className="st-seg" role="group" aria-label="Group by">
+          {(["day", "week", "month"] as const).map((g) => (
+            <button key={g} type="button" className={gran === g ? "on" : ""} aria-pressed={gran === g} onClick={() => setGran(g)}>
+              {g === "day" ? "Day" : g === "week" ? "Week" : "Month"}
+            </button>
+          ))}
+        </span>
+        <span className="st-spacer" />
+        {sections && (
+          <span className="st-count st-clife">
+            last {led.windowDays} days · {grand.n.toLocaleString()} item
+            {grand.n === 1 ? "" : "s"} · {fmtCost(grand.total)}
+          </span>
+        )}
+      </div>
+        <div className="st-hbody st-content">
+          {sections == null && <div className="st-hempty"><b>Loading spend…</b></div>}
           {sections != null && sections.length === 0 && (
-            <div className="rs-hempty">nothing generated in this window</div>
+            <div className="st-hempty"><b>Nothing generated in this window.</b></div>
           )}
           {sections?.map((s, si) => (
-            <div key={s.key}>
-              <div className="rs-dayh">
-                <h4>{s.label}</h4>
-                <span className="n">
+            <section key={s.key} className="st-day">
+              <div className="st-dayh">
+                <b>{s.label}</b>
+                <span>
                   {s.n + s.descN} item{s.n + s.descN === 1 ? "" : "s"}
                   {s.img > 0 ? ` · ${s.img} img` : ""}
                   {s.vid > 0 ? ` · ${s.vid} video` : ""}
@@ -387,15 +379,12 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                 {/* the loaded window starts INSIDE the oldest period — its
                     total is not the whole week/month until older data loads */}
                 {led.hasOlder && si === sections.length - 1 && (
-                  <span
-                    className="n"
-                    title="the loaded window starts inside this period — load older to complete it"
-                  >
+                  <span title="the loaded window starts inside this period — load older to complete it">
                     · partial
                   </span>
                 )}
-                <span className="rs-spacer" />
-                <span className="n tot">{fmtCost(s.total)}</span>
+                <span className="st-spacer" />
+                <b className="num tot">{fmtCost(s.total)}</b>
               </div>
               {runsOf(s.items).map((run, i) =>
                 run.batch ? (
@@ -444,7 +433,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                     })}
                   </div>
                 ) : (
-                  <div key={i} className="rs-hgrid">
+                  <div key={i} className="st-grid7">
                     {run.items.map((it) => {
                       if (it.kind !== "gen") return null;
                       const u = it.row.image_urls?.[0];
@@ -453,6 +442,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                         <GridTile
                           key={it.row.id}
                           url={u}
+                          aspect={9 / 16}
                           thumbWidth={400}
                           title={it.row.prompt ?? undefined}
                           meta={`${it.row.id.slice(0, 4)} · ${tileTime(it.row.created_at)}`}
@@ -491,64 +481,59 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                   </div>
                 </div>
               )}
-            </div>
+            </section>
           ))}
           {sections != null && led.hasOlder && (
             <div style={{ display: "flex", justifyContent: "center" }}>
               <Button
                 variant="ghost"
-                className="rs-loadmore"
+                className="st-loadmore"
                 disabled={led.loadingOlder}
                 onClick={led.loadOlder}
               >
-                {led.loadingOlder ? "loading…" : `load older · ${CHUNK_DAYS} days`}
+                {led.loadingOlder ? "Loading…" : `Load older · ${CHUNK_DAYS} days`}
               </Button>
             </div>
           )}
         </div>
-      </main>
-      <aside className="rs-inspector">
-        <div className="rs-captitle">Content costs</div>
-        <div className="rs-insp-body">
-          <Group title="How costs are counted">
-            <Hint>
-              {BILLING_MODE === "usd"
-                ? "Real GPU seconds at list price where captured; conservative estimates otherwise. Failed runs are never billed and never shown here."
-                : "Each item shows the credits deducted when it ran. Failed runs are refunded and never shown here."}
-            </Hint>
-          </Group>
-          <Group title="Batches">
-            <Hint>
-              A batch is one row — the sum of its items that finished in that period. Click it to
-              open the batch monitor.
-            </Hint>
-          </Group>
-          <Group title="Carousels">
-            <Hint>
-              Carousel slides bill your own Atlas key (BYOK), never app spend — see History →
-              Carousels.
-            </Hint>
-          </Group>
-          <Group title="Wan 3.0 videos · on your Atlas key">
-            <div className="rs-costline">
-              <span className="n">
-                {led.gens ? `${wan.n.toLocaleString()} video${wan.n === 1 ? "" : "s"}` : "—"}
-              </span>
-              <span className="sp" />
-              <span className="v">{led.gens ? fmtUsdFlat(wan.usd) : "—"}</span>
-            </div>
-            <Hint>
-              In the loaded window. Atlas bills them to your own key (BYOK), so they are not in
-              the totals; only Gemini&apos;s analysis before each video (about a cent) is.
-            </Hint>
-          </Group>
-          {BILLING_MODE === "usd" && (
-            <Group title="Describes">
-              <Hint>Flat ~$0.01 estimate each.</Hint>
-            </Group>
-          )}
+      <SidePanel className="st-hside">
+        <div className="st-dsec">
+          <span className="st-h">How costs are counted</span>
+          <span className="dim">
+            {BILLING_MODE === "usd"
+              ? "Real GPU seconds at list price where captured; conservative estimates otherwise. Failed runs are never billed and never shown here."
+              : "Each item shows the credits deducted when it ran. Failed runs are refunded and never shown here."}
+          </span>
         </div>
-      </aside>
+        <div className="st-dsec">
+          <span className="st-h">Batches</span>
+          <span className="dim">
+            A batch is one row — the sum of its items that finished in that period. Click it to open
+            the batch monitor.
+          </span>
+        </div>
+        <div className="st-dsec">
+          <span className="st-h">Wan 3.0 videos · on your Atlas key</span>
+          <div className="st-cline">
+            <span>{led.gens ? `${wan.n.toLocaleString()} video${wan.n === 1 ? "" : "s"}` : "—"}</span>
+            <b className="num">{led.gens ? fmtUsdFlat(wan.usd) : "—"}</b>
+          </div>
+          <span className="dim">
+            In the loaded window. Atlas bills them to your own key, so they are not in the totals;
+            only the prompt enhance before each video (about a cent) is.
+          </span>
+        </div>
+        <div className="st-dsec">
+          <span className="st-h">Carousels</span>
+          <span className="dim">Carousel slides bill your own Atlas key, never app spend.</span>
+        </div>
+        {BILLING_MODE === "usd" && (
+          <div className="st-dsec">
+            <span className="st-h">Describes</span>
+            <span className="dim">Flat ~$0.01 estimate each.</span>
+          </div>
+        )}
+      </SidePanel>
       <MediaLightbox
         items={lb.items}
         openId={lbId}
@@ -572,7 +557,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                 {wanRow ? (
                   <Hint>
                     <b>≈ {fmtUsdFlat(wanAtlasUsd(d.row))}</b> on your Atlas key
-                    {BILLING_MODE === "usd" && ` · Gemini analysis ${fmtUsd(d.cost)} (app spend)`}
+                    {BILLING_MODE === "usd" && ` · prompt enhance ${fmtUsd(d.cost)} (app spend)`}
                   </Hint>
                 ) : (
                   <Hint>

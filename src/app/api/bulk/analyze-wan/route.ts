@@ -20,7 +20,7 @@ import { WanJobError, hasPic, picUrl, type WanAnalyzeResult, type WanJob } from 
 // nothing is called again). The job = the clip + the batch's character snapshot and background +
 // the clip's own notes / extra instruction (else the batch's) + describe, read like a Studio
 // job (readWanJob). The clip is downloaded once into a temp folder (always removed), measured
-// (over 15 s → refused) and inlined from there. The answer is merged into a copy of the job
+// (over 14 s → refused) and inlined from there. The answer is merged into a copy of the job
 // (mergeAnalysis) and composed; the item then stores params {…, analysis, analysisUsd,
 // analyzedAt, seconds, job: the merged job with its clip {url, name, seconds}} — what
 // /api/bulk/generate-wan submits as it is — and prompt = the composed prompt (display only).

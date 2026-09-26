@@ -3,12 +3,15 @@ import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { CHARACTER_NAME_MAX, emptyAssets, type CharacterSettings } from "@/lib/characters";
 import {
   CHARACTER_COLS,
+  characterPrefix,
   charactersDbError,
   getCharacterForUser,
   listCharactersForUser,
   readUuid,
   toCharacter,
 } from "@/lib/charactersServer";
+import { isOwnStorageUrl } from "@/lib/media";
+import { R2_PUBLIC } from "@/lib/r2";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import type { WanGender } from "@/lib/wan/types";
 import { getWardrobeItemForUser } from "@/lib/wardrobeServer";
@@ -19,8 +22,12 @@ import { getWardrobeItemForUser } from "@/lib/wardrobeServer";
 //   GET                                               → { characters: CharacterWithAssets[] } (own, newest
 //                                                        first; each with its default_outfit embedded)
 //   POST   { name, gender, notes?, extra?, settings? } → { character }
-//   PATCH  { id, name?, gender?, notes?, extra?, settings?, default_outfit_id? } → { character }
-//          (updated_at = now(); default_outfit_id: one of the user's wardrobe OUTFITS, null clears it)
+//   PATCH  { id, name?, gender?, notes?, extra?, settings?, default_outfit_id?, avatar_url? } → { character }
+//          (updated_at = now(); default_outfit_id: one of the user's wardrobe OUTFITS, null clears it;
+//          avatar_url — the display thumbnail, never a reference — our R2 URL under
+//          characters/{user}/{character}/ (uploaded with the refs scope), null clears it; 500
+//          {error:"run supabase/phase-af-character-avatar.sql"} while that column is missing — the
+//          reads work without it)
 //   DELETE { id }                                     → { ok: true } (assets cascade; videos keep their
 //                                                        row with character_id null; R2 files stay)
 // Reads and writes run on the service role, always scoped by user_id (the table has only a
@@ -32,6 +39,8 @@ import { getWardrobeItemForUser } from "@/lib/wardrobeServer";
 
 const NOT_FOUND = { error: "character not found" };
 const NOT_AN_OUTFIT = "That outfit is not in your wardrobe.";
+const NOT_HERS = "The thumbnail must be uploaded for this character first (its file belongs under the character's folder).";
+const MAX_URL = 2_000;
 const MAX_TEXT = 10_000; // the notes for Gemini, the extra instruction (= /api/video's limit)
 
 type Obj = Record<string, unknown>;
@@ -64,7 +73,7 @@ function readFields(body: Obj, creating: boolean): Fields | { error: string } {
     out.gender = body.gender;
   }
   for (const [key, what] of [
-    ["notes", "The notes for Gemini"],
+    ["notes", "The notes"],
     ["extra", "The extra instruction"],
   ] as const) {
     const v = body[key];
@@ -139,6 +148,18 @@ export async function PATCH(req: NextRequest) {
     const admin = createAdminClient();
     // the default outfit: absent = unchanged, null = none, else one of the user's wardrobe
     // outfits (a background, a stranger's item, a removed one or a malformed id → 400)
+    // the thumbnail: absent = unchanged, null = none (the face is shown), else a picture already
+    // on our R2 under THIS character's folder (the refs presign scope puts it there)
+    const avatar: { avatar_url?: string | null } = {};
+    if (body.avatar_url === null) avatar.avatar_url = null;
+    else if (body.avatar_url !== undefined) {
+      const url = body.avatar_url;
+      const folder = `${R2_PUBLIC()}/${characterPrefix(user.id, id)}/`;
+      if (typeof url !== "string" || url.length > MAX_URL || !isOwnStorageUrl(url) || !url.startsWith(folder) || url.includes("..")) {
+        return bad(NOT_HERS);
+      }
+      avatar.avatar_url = url;
+    }
     const outfit: { default_outfit_id?: string | null } = {};
     if (body.default_outfit_id === null) outfit.default_outfit_id = null;
     else if (body.default_outfit_id !== undefined) {
@@ -148,7 +169,7 @@ export async function PATCH(req: NextRequest) {
     }
     const { data, error } = await admin
       .from("characters")
-      .update({ ...fields, ...outfit, updated_at: new Date().toISOString() })
+      .update({ ...fields, ...outfit, ...avatar, updated_at: new Date().toISOString() })
       .eq("id", id)
       .eq("user_id", user.id)
       .select("id")

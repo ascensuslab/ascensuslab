@@ -2,80 +2,19 @@
 
 // Footer: whole-batch cost pre-flight + Run (⌘⏎). Once a batch is live it
 // becomes the mini aggregate + monitor link + cancel; when it settles,
-// "Start new batch" resets the grid. Clips mode (Wan 3.0): "Queue n clips"
-// with the Atlas estimate (BYOK) + the Gemini line, and the blockers in the
-// contract's order — first reason shown, hover lists them all.
+// "Start new batch" resets the grid. (Dev mode's images / video frames only — Clips · Wan 3.0
+// queues from the Bulk bar.)
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useBulk } from "@/components/bulk/useBulkStaging";
 import BillingCostBox from "@/components/costs/BillingCostBox";
-import { BILLING_MODE, WAN_USD_PER_SECOND, fmtUsd, fmtUsdFlat } from "@/lib/pricing";
+import { BILLING_MODE } from "@/lib/pricing";
 import Button, { BlockWhy } from "@/components/ui/Button";
 import { BulkCarouselFooter } from "@/components/bulk/BulkCarouselTab";
 import { Banner, toast } from "@/components/ui/feedback";
 import { Hint } from "@/components/ui/fields";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
-
-/** Clips mode's footer: cost (Atlas on the user's key + Gemini on the app) and Queue. */
-function ClipsFooter() {
-  const s = useBulk();
-  const w = s.wan;
-  const n = s.videos.length;
-  const res = w.form.settings.resolution;
-  const label =
-    s.phase === "uploading"
-      ? `Uploading ${s.uploadedCount}/${s.videos.filter((v) => v.file).length}…`
-      : s.phase === "creating"
-        ? "Creating batch…"
-        : `Queue ${n} clip${n === 1 ? "" : "s"}`;
-  const first = w.blockers[0];
-  return (
-    <div className="rs-foot">
-      {w.form.analyze && s.captionReady === false && (
-        <div style={{ marginBottom: 9 }}>
-          <Banner>OPENROUTER_API_KEY isn&apos;t configured on the server — Gemini can&apos;t analyze the clips.</Banner>
-        </div>
-      )}
-      <BillingCostBox
-        what={`${n} clip${n === 1 ? "" : "s"} · ${res} · wan3`}
-        count={n}
-        video
-        totalCredits={0}
-        credits={s.credits}
-        // the box already says "on your Atlas key" on the left; the right says the rate
-        byok={{ usd: w.cost.atlasUsd, note: `${fmtUsd(WAN_USD_PER_SECOND[res])} per second · app adds $0` }}
-      />
-      {w.form.analyze && (
-        <div className="rs-bwgem rs-mono">
-          + ≈ {fmtUsdFlat(w.cost.analysisUsd)} Gemini analysis (app)
-        </div>
-      )}
-      {s.error && <Hint bad>{s.error}</Hint>}
-      <Button
-        block
-        disabled={!s.ready}
-        onClick={() => {
-          if (s.ready) void s.runClips();
-        }}
-      >
-        {label}
-      </Button>
-      {first && (
-        <BlockWhy>
-          {w.blockers.length > 1 ? (
-            // the first reason, plus how many more — hover lists them all, in order
-            <span title={w.blockers.join("\n")}>
-              {first} · +{w.blockers.length - 1} more
-            </span>
-          ) : (
-            first
-          )}
-        </BlockWhy>
-      )}
-    </div>
-  );
-}
 
 export default function BulkInspectorFooter({ engine }: { engine: BatchEngine | null }) {
   const s = useBulk();
@@ -139,7 +78,6 @@ export default function BulkInspectorFooter({ engine }: { engine: BatchEngine | 
     );
   }
 
-  if (s.srcMode === "clips") return <ClipsFooter />;
   if (s.inspTab === "carousel") return <BulkCarouselFooter />;
 
   const n = s.sourceCount * s.repeats;
@@ -181,7 +119,6 @@ export default function BulkInspectorFooter({ engine }: { engine: BatchEngine | 
       <BillingCostBox
         what={what}
         count={n}
-        video={false}
         totalCredits={s.totalCost}
         credits={s.credits}
       />

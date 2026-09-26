@@ -1,211 +1,278 @@
 "use client";
 
-// Costs (Addendum 07 + Daniel's 2026-08-03 pivot): in usd mode this is a
-// $-transparency page — real spend at RunPod list price ($0.00044/GPU-s,
-// generation time not waiting), a rates panel, and a day-aggregated spend
-// ledger that reconciles with History. In credits mode it's the designed
-// packs/balance page wired to the REAL credit_packs rows + the NOWPayments
-// checkout path. One page, one env flip.
+// Costs (Stone redesign 2026-09 "Screen: Costs"): real dollars, this week and 30 days.
+// Summary = four cards (this week · app, 30 days · app, this week · Atlas key, Gemini this
+// week), a By-day ledger (bar ∝ the busiest day's app $, app $ and Atlas $ columns) and the
+// Rates card. Content = the per-item ledger (ContentCosts). Every figure comes from ONE read of
+// the last 30 days of completed generations + describes (useSpendLedger), with the same rules
+// as useSpend/SpendChip: rowUsd = app spend (GPU time, or a Wan row's Gemini analysis) + a flat
+// describe estimate; a Wan video is billed to the user's own Atlas key (wanAtlasUsd) and is
+// never part of the app total. Credits billing mode keeps the packs page (dev-mode-only screen,
+// not redesigned beyond the header).
 
-import { Fragment, useEffect, useState, type ReactNode } from "react";
-import Link from "next/link";
+import SidePanel from "@/components/ui/SidePanel";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import SpendChip from "@/components/costs/SpendChip";
 import ContentCosts from "@/components/costs/ContentCosts";
 import { Group } from "@/components/studio/Inspector";
-import { Hint, Seg } from "@/components/ui/fields";
+import { Hint } from "@/components/ui/fields";
 import { ToastHost } from "@/components/ui/feedback";
 import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
 import { useCredits } from "@/lib/useCredits";
 import { useComputePool } from "@/lib/useComputePool";
-import { isWanRow, rowUsd, useSpend, wanAtlasUsd, type SpendRow } from "@/lib/useSpend";
+import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd, type SpendRow } from "@/lib/useSpend";
 import {
   BILLING_MODE,
   EST_DESCRIBE_USD,
-  USD_PER_GPU_SECOND,
   WAN_USD_PER_SECOND,
-  estImageUsd,
-  estVideoUsd,
-  fmtUsd,
   fmtUsdFlat,
 } from "@/lib/pricing";
-import {
-  dayKey,
-  dayLabel,
-} from "@/components/history/useHistoryData";
+import { dayKey } from "@/components/history/useHistoryData";
 
 const WINDOW_DAYS = 30;
+const WEEK_DAYS = 7;
 
-// ── usd-mode ledger: day-aggregated spend derived from own rows ──
+// ── the 30-day ledger: one read, every Summary figure derives from it ──
 
-type LedgerEntry = {
-  label: string;
-  n: number | null; // item count (images / describes)
-  usd: number;
-  href: string;
-  linkLabel: string;
+type LedgerRow = SpendRow & { id: string; created_at: string };
+
+export type LedgerDay = {
+  key: string;
+  /** app spend: rowUsd of the day's completed rows + the day's describes × the flat estimate */
+  app: number;
+  /** the user's own Atlas key: Σ wanAtlasUsd of the day's Wan videos (never in `app`) */
+  atlas: number;
 };
 
-type LedgerDay = { key: string; entries: LedgerEntry[] };
-
-type GenLedgerRow = SpendRow & {
-  id: string;
-  status: string;
-  batch_id?: string | null;
-  created_at: string;
+export type Ledger = {
+  days: LedgerDay[];
+  /** the four cards */
+  weekApp: number;
+  monthApp: number;
+  weekAtlas: number;
+  weekWanVideos: number;
+  weekGemini: number;
+  weekAnalyses: number;
 };
 
-function useSpendLedger() {
-  const [days, setDays] = useState<LedgerDay[] | null>(null);
+export function useSpendLedger(): Ledger | null {
+  const [ledger, setLedger] = useState<Ledger | null>(null);
 
   useEffect(() => {
     let on = true;
-    (async () => {
+    const load = async () => {
       const supabase = createClient();
-      const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000).toISOString();
-      const cols = "id, status, mode, prompt, params, image_urls, created_at";
-      // paged past the PostgREST 1,000-row clamp (30 busy days exceed it);
-      // batch_id fallback, same pattern as history — probe once, then page
-      const probe = await supabase.from("generations").select(`${cols}, batch_id`).limit(1);
-      const sel = probe.error ? cols : `${cols}, batch_id`;
-      const gens = await pageAll<GenLedgerRow>((from, to) =>
-        supabase
-          .from("generations")
-          .select(sel)
-          .eq("status", "completed")
-          .gte("created_at", since)
-          .order("created_at", { ascending: false })
-          .range(from, to)
-          .returns<GenLedgerRow[]>(),
-      );
-      const descs = await pageAll<{ created_at: string }>((from, to) =>
-        supabase
-          .from("describes")
-          .select("created_at")
-          .gte("created_at", since)
-          .order("created_at", { ascending: false })
-          .range(from, to),
-      );
-
-      // batch names for the involved batches
-      const batchIds = [...new Set(gens.map((g) => g.batch_id).filter(Boolean))] as string[];
-      const names = new Map<string, string | null>();
-      if (batchIds.length > 0) {
-        const { data: batches } = await supabase
-          .from("bulk_batches")
-          .select("id, name")
-          .in("id", batchIds);
-        for (const b of (batches ?? []) as { id: string; name: string | null }[]) {
-          names.set(b.id, b.name);
-        }
-      }
-
-      // group per day → per source (batch / studio / Wan 3.0 / describes).
-      // A row with a batch_id belongs to its batch — a Wan clips batch's rows
-      // too (checked first): the batch line's cost is their app spend (Gemini)
-      // and its Atlas bill rides the label, like the Studio Wan line.
-      const byDay = new Map<
-        string,
-        {
-          batches: Map<string, { n: number; usd: number; atlasUsd: number }>;
-          studioN: number;
-          studioUsd: number;
-          wanN: number;
-          wanUsd: number; // app spend: the Gemini analyses
-          wanAtlasUsd: number; // the user's own Atlas key — shown, never summed
-          descN: number;
-        }
-      >();
+      const now = Date.now();
+      const since = new Date(now - WINDOW_DAYS * 86_400_000).toISOString();
+      const weekSince = now - WEEK_DAYS * 86_400_000;
+      // paged past the PostgREST 1,000-row clamp (30 busy days exceed it)
+      const [gens, descs] = await Promise.all([
+        pageAll<LedgerRow>((from, to) =>
+          supabase
+            .from("generations")
+            .select("id, mode, prompt, params, image_urls, created_at")
+            .eq("status", "completed")
+            .gte("created_at", since)
+            .order("created_at", { ascending: false })
+            .range(from, to)
+            .returns<LedgerRow[]>(),
+        ),
+        pageAll<{ created_at: string }>((from, to) =>
+          supabase
+            .from("describes")
+            .select("created_at")
+            .gte("created_at", since)
+            .order("created_at", { ascending: false })
+            .range(from, to),
+        ),
+      ]);
+      const byDay = new Map<string, LedgerDay>();
       const dayOf = (iso: string) => {
         const k = dayKey(iso);
         let d = byDay.get(k);
         if (!d) {
-          d = { batches: new Map(), studioN: 0, studioUsd: 0, wanN: 0, wanUsd: 0, wanAtlasUsd: 0, descN: 0 };
+          d = { key: k, app: 0, atlas: 0 };
           byDay.set(k, d);
         }
         return d;
       };
+      let weekApp = 0;
+      let monthApp = 0;
+      let weekAtlas = 0;
+      let weekWanVideos = 0;
+      let weekGemini = 0;
+      let weekAnalyses = 0;
       for (const g of gens) {
         const d = dayOf(g.created_at);
-        const usd = rowUsd(g);
-        if (g.batch_id) {
-          const b = d.batches.get(g.batch_id) ?? { n: 0, usd: 0, atlasUsd: 0 };
-          b.n++;
-          b.usd += usd; // a Wan row's rowUsd = its Gemini analysis (app spend)
-          if (isWanRow(g)) b.atlasUsd += wanAtlasUsd(g);
-          d.batches.set(g.batch_id, b);
-        } else if (isWanRow(g)) {
-          d.wanN++;
-          d.wanUsd += usd;
-          d.wanAtlasUsd += wanAtlasUsd(g);
-        } else {
-          d.studioN++;
-          d.studioUsd += usd;
+        const usd = rowUsd(g); // a Wan row: its Gemini analysis only
+        const inWeek = new Date(g.created_at).getTime() >= weekSince;
+        d.app += usd;
+        monthApp += usd;
+        if (inWeek) weekApp += usd;
+        if (isWanRow(g)) {
+          const atlas = wanAtlasUsd(g);
+          d.atlas += atlas;
+          if (inWeek) {
+            weekAtlas += atlas;
+            weekWanVideos++;
+            const gem = wanAnalysisUsd(g); // Studio and Bulk rows alike (a batch's items are rows)
+            weekGemini += gem;
+            if (gem > 0) weekAnalyses++;
+          }
         }
       }
       for (const r of descs) {
-        dayOf(r.created_at).descN++;
+        dayOf(r.created_at).app += EST_DESCRIBE_USD;
+        monthApp += EST_DESCRIBE_USD;
+        if (new Date(r.created_at).getTime() >= weekSince) weekApp += EST_DESCRIBE_USD;
       }
-
-      const out: LedgerDay[] = [...byDay.entries()]
-        .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-        .map(([key, d]) => {
-          const entries: LedgerEntry[] = [];
-          for (const [batchId, b] of d.batches) {
-            entries.push({
-              label:
-                `Bulk · ${names.get(batchId) || `batch ${batchId.slice(0, 4)}`}` +
-                (b.atlasUsd > 0 ? ` · ≈ ${fmtUsdFlat(b.atlasUsd)} on your Atlas key` : ""),
-              n: b.n,
-              usd: b.usd,
-              href: `/bulk/${batchId}`,
-              linkLabel: "batch",
-            });
-          }
-          if (d.studioN > 0) {
-            entries.push({
-              label: `Studio · ${d.studioN} generation${d.studioN === 1 ? "" : "s"}`,
-              n: d.studioN,
-              usd: d.studioUsd,
-              href: "/history",
-              linkLabel: "history",
-            });
-          }
-          if (d.wanN > 0) {
-            // cost column = app spend (Gemini); the Atlas bill is in the label
-            entries.push({
-              label: `Wan 3.0 videos · ${fmtUsdFlat(d.wanAtlasUsd)} on your Atlas key`,
-              n: d.wanN,
-              usd: d.wanUsd,
-              href: "/history",
-              linkLabel: "history",
-            });
-          }
-          if (d.descN > 0) {
-            entries.push({
-              label: `Describe · ${d.descN}`,
-              n: null,
-              usd: d.descN * EST_DESCRIBE_USD,
-              href: "/history?scope=describes",
-              linkLabel: "history",
-            });
-          }
-          return { key, entries };
-        })
-        .filter((d) => d.entries.length > 0);
-      if (on) setDays(out);
-    })();
+      const days = [...byDay.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
+      if (on) setLedger({ days, weekApp, monthApp, weekAtlas, weekWanVideos, weekGemini, weekAnalyses });
+    };
+    void load();
+    // the chip's cadence: work that lands (submit / refund) refreshes the page too
+    const onChange = () => void load();
+    window.addEventListener("credits-changed", onChange);
     return () => {
       on = false;
+      window.removeEventListener("credits-changed", onChange);
     };
   }, []);
 
-  return days;
+  return ledger;
 }
 
-// Workspaces on their own RunPod account get one quiet line saying so. Accounts
-// on the standard app account — every client — render nothing, which is why
-// this returns null rather than printing a default name.
+// ── shared chrome ──
+
+export function CostsHead({ title = "Costs", sub = "real dollars · this week and 30 days" }: { title?: string; sub?: string }) {
+  return (
+    <div className="st-head">
+      <span className="st-title">{title}</span>
+      <span className="st-sub">{sub}</span>
+      <span className="st-spacer" />
+      <SpendChip />
+    </div>
+  );
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Thu 25 Sep" */
+function ledgerDay(key: string): string {
+  const [y, m, d] = key.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return `${WEEKDAYS[dt.getDay()]} ${d} ${MONTHS3[m - 1]}`;
+}
+
+/** Atlas's per-second rate as the design prints it: three decimals ($0.061 / s) */
+const rate3 = (usd: number) => `$${usd.toFixed(3)} / s`;
+
+function UsdSummary({ pills }: { pills: ReactNode }) {
+  const ledger = useSpendLedger();
+  const pool = useComputePool();
+  const max = useMemo(() => Math.max(0, ...(ledger?.days ?? []).map((d) => d.app)), [ledger]);
+  // data-usd carries the unrounded figure (the Playwright walk checks the cards against the rows)
+  const cards: { k: string; v: string; n: string; id: string; usd: number | null }[] = [
+    {
+      id: "week-app",
+      usd: ledger?.weekApp ?? null,
+      k: "This week · app",
+      v: ledger ? fmtUsdFlat(ledger.weekApp) : "$—",
+      n: "GPU + prompt enhance",
+    },
+    {
+      id: "month-app",
+      usd: ledger?.monthApp ?? null,
+      k: "30 days · app",
+      v: ledger ? fmtUsdFlat(ledger.monthApp) : "$—",
+      n: "GPU + prompt enhance",
+    },
+    {
+      id: "week-atlas",
+      usd: ledger?.weekAtlas ?? null,
+      k: "This week · Atlas key",
+      v: ledger ? fmtUsdFlat(ledger.weekAtlas) : "$—",
+      n: ledger
+        ? `${ledger.weekWanVideos} video${ledger.weekWanVideos === 1 ? "" : "s"} · not in app total`
+        : "not in app total",
+    },
+    {
+      id: "week-gemini",
+      usd: ledger?.weekGemini ?? null,
+      k: "Prompt enhance this week",
+      v: ledger ? fmtUsdFlat(ledger.weekGemini) : "$—",
+      n: ledger ? `${ledger.weekAnalyses} analys${ledger.weekAnalyses === 1 ? "is" : "es"}` : "analyses",
+    },
+  ];
+  return (
+    <div className="st-body st-costs">
+      <div className="st-cpills">{pills}</div>
+      <div className="st-ccards">
+        {cards.map((c) => (
+          <div key={c.id} className="st-ccard" data-card={c.id} data-usd={c.usd ?? undefined}>
+            <span className="k">{c.k}</span>
+            <b className="v">{c.v}</b>
+            <span className="n">{c.n}</span>
+          </div>
+        ))}
+      </div>
+      <div className="st-crow2">
+        <div className="st-cbox st-byday">
+          <span className="st-ch">By day</span>
+          {ledger === null ? (
+            <span className="st-cempty">Loading…</span>
+          ) : ledger.days.length === 0 ? (
+            <span className="st-cempty">Nothing in the last 30 days — make a video and it lands here.</span>
+          ) : (
+            ledger.days.map((d) => (
+              <div key={d.key} className="st-cday" data-day={d.key} data-app={d.app} data-atlas={d.atlas}>
+                <span>{ledgerDay(d.key)}</span>
+                <span className="bar">
+                  <i style={{ width: `${max > 0 ? Math.max(1, (d.app / max) * 100) : 0}%` }} />
+                </span>
+                <span className="num r app">{fmtUsdFlat(d.app)}</span>
+                <span className="num r atlas">{d.atlas > 0 ? fmtUsdFlat(d.atlas) : "—"}</span>
+              </div>
+            ))
+          )}
+          <div className="st-cday foot">
+            <span />
+            <span />
+            <span className="r">app</span>
+            <span className="r">Atlas key</span>
+          </div>
+        </div>
+        <div className="st-cbox st-rates">
+          <span className="st-ch">Rates</span>
+          {Object.entries(WAN_USD_PER_SECOND).map(([res, usd]) => (
+            <div key={res} className="rt">
+              <span>Wan 3.0 · {res}</span>
+              <b className="num">{rate3(usd)}</b>
+            </div>
+          ))}
+          <div className="rt">
+            <span>Prompt enhance</span>
+            <b className="num">≈ {fmtUsdFlat(EST_DESCRIBE_USD)}</b>
+          </div>
+          {pool && (
+            <div className="rt" title={`compute pool · ${pool}`}>
+              <span>Compute</span>
+              <b>Private API</b>
+            </div>
+          )}
+          <span className="note">
+            Wan is billed to your own Atlas key and never counted in the app total. Failed videos cost nothing.
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Workspaces on their own RunPod account get one quiet line saying so; the standard app
+// account renders nothing.
 function PrivateApiRow({ pool }: { pool: string | null }) {
   if (!pool) return null;
   return (
@@ -213,209 +280,6 @@ function PrivateApiRow({ pool }: { pool: string | null }) {
       <td>compute</td>
       <td title={`compute pool · ${pool}`}>Private API</td>
     </tr>
-  );
-}
-
-function UsdCosts({ viewSeg }: { viewSeg: ReactNode }) {
-  // A19: the top-bar chip says "this week" but this page said "30 days" —
-  // same number, two windows, no bridge. The seg is the bridge.
-  const [windowDays, setWindowDays] = useState<7 | 30>(7);
-  const spend = useSpend(windowDays);
-  const ledger = useSpendLedger();
-  const pool = useComputePool();
-
-  return (
-    <>
-      <main className="rs-main">
-        <div className="rs-topbar">
-          <span className="rs-crumb">Costs</span>
-          <span className="rs-spacer" />
-          <SpendChip />
-        </div>
-        <div className="rs-scope">
-          {viewSeg}
-          <span className="rs-spacer" />
-        </div>
-        <div className="rs-cst">
-          <div className="wrap">
-            <div className="rs-cst-bal">
-              <span>
-                <span className="u">Spend · {windowDays === 7 ? "this week" : `last ${windowDays} days`}</span>
-                <span className="big">{spend.loaded ? fmtUsd(spend.totalUsd) : "$—"}</span>
-                <span style={{ display: "block", marginTop: 8 }}>
-                  <Seg
-                    options={[{ value: "7", label: "This week" }, { value: "30", label: "30 days" }]}
-                    value={String(windowDays)}
-                    onChange={(v) => setWindowDays(Number(v) as 7 | 30)}
-                  />
-                </span>
-              </span>
-              <span className="rs-cst-strip">
-                <div>
-                  <span className="n">{spend.imageCount.toLocaleString()}</span>
-                  <span className="l">images</span>
-                </div>
-                <div>
-                  <span className="n">{spend.videoCount.toLocaleString()}</span>
-                  <span className="l">videos</span>
-                </div>
-                <div>
-                  <span className="n">{spend.describeCount.toLocaleString()}</span>
-                  <span className="l">describes</span>
-                </div>
-              </span>
-            </div>
-            {/* BYOK: its own line, never inside the spend above */}
-            <div className="rs-cst-byok">
-              <span className="l">Wan 3.0 videos · on your Atlas key</span>
-              <span className="n">
-                {spend.loaded
-                  ? `${spend.wanVideoCount.toLocaleString()} · ${fmtUsdFlat(spend.wanVideoUsd)}`
-                  : "—"}
-              </span>
-              <span className="d">billed by Atlas to your own key, not in the spend above</span>
-            </div>
-
-            <h3 className="rs-cap" style={{ margin: "24px 0 12px" }}>What things cost</h3>
-            <div className="rs-rates">
-              <div>
-                <span className="n">$0.00044</span>
-                <span className="l">per GPU-second</span>
-              </div>
-              <div>
-                <span className="n">≈ {fmtUsd(estImageUsd(spend.avgImageGpuSec))}</span>
-                <span className="l">
-                  image · {spend.avgImageGpuSec != null ? "your recent avg" : "est 10 gpu-s"}
-                </span>
-              </div>
-              <div>
-                <span className="n">≈ {fmtUsd(estVideoUsd())}</span>
-                <span className="l">video · est</span>
-              </div>
-              <div>
-                <span className="n">≈ {fmtUsd(EST_DESCRIBE_USD)}</span>
-                <span className="l">describe · tokens</span>
-              </div>
-              <div>
-                {/* Atlas prices Wan per resolution: a line each (one line of three wraps in a tile) */}
-                <span className="n">
-                  {Object.entries(WAN_USD_PER_SECOND).map(([res, usd], i) => (
-                    <Fragment key={res}>
-                      {i > 0 && <br />}
-                      {res} {fmtUsd(usd)}
-                    </Fragment>
-                  ))}
-                </span>
-                <span className="l">wan 3.0 · per second · your atlas key</span>
-              </div>
-              <div>
-                <span className="n">$0</span>
-                <span className="l">failed · never billed</span>
-              </div>
-            </div>
-
-            <h3 className="rs-cap" style={{ margin: "24px 0 12px" }}>Spend ledger</h3>
-            {ledger === null ? (
-              <Hint>Loading…</Hint>
-            ) : ledger.length === 0 ? (
-              <div className="rs-hempty">
-                <div className="t">Nothing yet — generate something and it lands here.</div>
-                <div className="d">reconciles with History, day by day</div>
-              </div>
-            ) : (
-              <table className="rs-led">
-                <thead>
-                  <tr>
-                    <th>when</th>
-                    <th>what</th>
-                    <th className="r">items</th>
-                    <th className="r">cost</th>
-                    <th className="r">detail</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ledger.flatMap((d) =>
-                    d.entries.map((e, i) => (
-                      <tr key={`${d.key}-${i}`}>
-                        <td className="k">{i === 0 ? dayLabel(d.key) : ""}</td>
-                        <td>{e.label}</td>
-                        <td className="r">{e.n ?? "—"}</td>
-                        <td className="r">{fmtUsd(e.usd)}</td>
-                        <td className="r">
-                          <Link className="rs-btn quiet sm" href={e.href}>{e.linkLabel}</Link>
-                        </td>
-                      </tr>
-                    )),
-                  )}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </div>
-      </main>
-      <aside className="rs-inspector">
-        <div className="rs-captitle"><span className="rs-cap">Account</span></div>
-        <div className="rs-insp-body">
-          <Group title="Mode">
-            <Hint>
-              Internal tool — costs shown at RunPod list price, real GPU seconds
-              where captured, estimates elsewhere. No billing, no cards. The
-              credit system returns when this ships to clients.
-            </Hint>
-          </Group>
-          <Group title="Billing facts">
-            <table className="rs-kv">
-              <tbody>
-                <tr>
-                  <td>gpu rate</td>
-                  <td>${USD_PER_GPU_SECOND}/s</td>
-                </tr>
-                <tr>
-                  <td>image avg</td>
-                  <td>{fmtUsd(estImageUsd(undefined))} est</td>
-                </tr>
-                <tr>
-                  <td>video est</td>
-                  <td>{fmtUsd(estVideoUsd())}</td>
-                </tr>
-                <tr>
-                  <td>describe</td>
-                  <td>~{fmtUsd(EST_DESCRIBE_USD)} / call</td>
-                </tr>
-                {Object.entries(WAN_USD_PER_SECOND).map(([res, usd]) => (
-                  <tr key={res}>
-                    <td>wan {res}</td>
-                    <td>{fmtUsd(usd)}/s</td>
-                  </tr>
-                ))}
-                <tr>
-                  <td>failed</td>
-                  <td>$0</td>
-                </tr>
-                <PrivateApiRow pool={pool} />
-              </tbody>
-            </table>
-            <Hint>
-              The caption model bills per token; a flat estimate is shown here while
-              the real per-call cost is being collected.
-            </Hint>
-          </Group>
-          <Group title="Wan 3.0 videos">
-            <Hint>
-              They run on your own Atlas key, like carousels: Atlas bills them directly, so they
-              never count as app spend. Only Gemini&apos;s analysis before a video (about a cent,
-              on the app&apos;s key) does.
-            </Hint>
-          </Group>
-        </div>
-        <div className="rs-insp-foot">
-          <Hint>
-            Billed GPU time is generation time only — queue and cold-start
-            waiting are free.
-          </Hint>
-        </div>
-      </aside>
-    </>
   );
 }
 
@@ -431,7 +295,7 @@ type Txn = {
   created_at: string;
 };
 
-function CreditsCosts({ viewSeg }: { viewSeg: ReactNode }) {
+function CreditsCosts({ pills }: { pills: ReactNode }) {
   const { credits, cost: unit } = useCredits();
   const pool = useComputePool();
   const [packs, setPacks] = useState<Pack[]>([]);
@@ -483,16 +347,9 @@ function CreditsCosts({ viewSeg }: { viewSeg: ReactNode }) {
 
   return (
     <>
-      <main className="rs-main">
-        <div className="rs-topbar">
-          <span className="rs-crumb">Credits</span>
-          <span className="rs-spacer" />
-          <SpendChip />
-        </div>
-        <div className="rs-scope">
-          {viewSeg}
-          <span className="rs-spacer" />
-        </div>
+      <div className="rs-main">
+        <CostsHead title="Credits" sub="packs, balance and what things cost" />
+        <div className="st-cpills st-cpills-pad">{pills}</div>
         <div className="rs-cst">
           <div className="wrap">
             <div className="rs-cst-bal">
@@ -583,8 +440,8 @@ function CreditsCosts({ viewSeg }: { viewSeg: ReactNode }) {
             )}
           </div>
         </div>
-      </main>
-      <aside className="rs-inspector">
+      </div>
+      <SidePanel bare>
         <div className="rs-captitle"><span className="rs-cap">Account</span></div>
         <div className="rs-insp-body">
           <Group title="Plan">
@@ -604,34 +461,44 @@ function CreditsCosts({ viewSeg }: { viewSeg: ReactNode }) {
             </Hint>
           </Group>
         </div>
-      </aside>
+      </SidePanel>
     </>
   );
 }
 
 export default function CostsNext() {
-  // Summary = the existing page (spend/rates/ledger or packs). Content = the
-  // cost-oriented content history (Adam's tracking view). State lives here so
-  // the choice survives billing modes and the Seg renders inside either view.
+  // Summary = the cards + by-day + rates (usd) or the packs page (credits). Content = the
+  // per-item ledger. State lives here so the choice survives billing modes.
   const [view, setView] = useState<"summary" | "content">("summary");
-  const viewSeg = (
-    <Seg
-      options={[
-        { value: "summary", label: "Summary" },
-        { value: "content", label: "Content" },
-      ]}
-      value={view}
-      onChange={setView}
-    />
+  const pills = (
+    <>
+      {(["summary", "content"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          className={`st-pill ${view === v ? "on" : ""}`}
+          aria-pressed={view === v}
+          onClick={() => setView(v)}
+        >
+          {v === "summary" ? "Summary" : "Content"}
+        </button>
+      ))}
+    </>
   );
   return (
     <>
       {view === "content" ? (
-        <ContentCosts viewSeg={viewSeg} />
+        <>
+          <CostsHead title={BILLING_MODE === "usd" ? "Costs" : "Credits"} />
+          <ContentCosts viewSeg={pills} />
+        </>
       ) : BILLING_MODE === "usd" ? (
-        <UsdCosts viewSeg={viewSeg} />
+        <>
+          <CostsHead />
+          <UsdSummary pills={pills} />
+        </>
       ) : (
-        <CreditsCosts viewSeg={viewSeg} />
+        <CreditsCosts pills={pills} />
       )}
       <ToastHost />
     </>

@@ -219,7 +219,7 @@ the push. Each item below on Daniel's go:
   automatic refill, so per-job overrides survive), and picking the same
   option again does nothing — today a refill is "— none —", then the
   character.
-- **Design pass** (the design agent) over the Characters pages and
+- **Design pass — ✅ DONE 2026-09-26 (the Stone redesign, §5 below).** (the design agent) over the Characters pages and
   Bulk's clips mode: this release used the existing components and
   classes as they are, by decision.
 - **The two-tabs submit race.** Two tabs running one Bulk Wan batch can
@@ -245,7 +245,8 @@ the push. Each item below on Daniel's go:
   two emails, and a change needs a redeploy). Managing it from the app
   needs a stored list (a table or a profiles column written by the
   service role) and an admin surface — the plan's "Not doing".
-- **Wardrobe search.** The finder has folders (tree, New folder…,
+- **Wardrobe search — ✅ DONE 2026-09-26** (the Stone wardrobe window searches every folder by name
+  or folder; "Move to…" is the keyboard-free move). Was: the finder has folders (tree, New folder…,
   Rename…, drag to move) and no search; a big library needs a name
   filter (and keyboard moves — today a drag is the only way).
 - **Board re-init on toggle.** The Board module reads its Bulk sends
@@ -253,7 +254,41 @@ the push. Each item below on Daniel's go:
   toggle while on the Board applies only after a reload (the toast
   says "reload other tabs"). Re-init the board, or pass a getter that
   reads the flag at click time.
-- **The Ledger header chip on image rows.** With dev mode off, the
+- **The Ledger header chip on image rows — MOOT 2026-09-26** (the LedgerDrawer is gone with the
+  Stone redesign). Was: with dev mode off, the
   LedgerDrawer's header "Reuse exact inputs" chip stays visible but
   disabled on an image row (hiding it would shift the bar); hide or
   replace it in the design pass.
+
+## 5. After the redesign (Stone, 2026-09-26) — each on Daniel's go
+
+The Stone redesign (`docs/REDESIGN_2026-09.md`, "As built (2026-09-26)") left these open:
+
+- **Folder chip at 100+ folders.** The Outfit row's folder list is a plain scrolled list with a
+  search input (the contract said "no virtualization"); virtualize it once a library passes a few
+  hundred folders.
+- **ETA refinement.** The monitor's "about N min left" = mean elapsed of the done items × ⌈remaining
+  ÷ `WAN_SUBMIT_PARALLEL`⌉, "—" until one is done. Weight by each clip's length / resolution, and
+  count the Gemini step separately.
+- **Per-clip prompt editing in Bulk.** Studio edits the composed prompt per job (`promptOverride`);
+  Bulk's per-clip sheet has notes / extra instruction / length only. The server path exists
+  (`checkPromptOverride`); the item would need to carry the override.
+- **Props in the wardrobe finder.** Props are per job / per batch uploads today; a saved prop library
+  (a `wardrobe_items` kind "prop", or its own table) **needs a migration**.
+- **Per-item retry.** "Retry" re-sends every failed clip (`retryLoop`); a single-clip retry needs an
+  engine entry point (and stays paid on the Atlas key — confirm before sending).
+- **"Send to Board" for a single History video.** The lightbox rail in the design has it;
+  `SendToBoardChip` is built on a batch engine, and there is no single-item board import from History
+  yet (Studio's lightbox has `SendToBoard`).
+- **Character filter pills for old rows.** The Studio's pills read `params.job.characters[0].name`
+  (or `params.characterId`); older Wan rows have neither. Backfill from `generations.character_id`
+  (a one-off service-role update of `params`), or read the character by `character_id` in the feed.
+- **The designer's light theme.** The light values are provisional; the designer's final set replaces
+  ONE block — `[data-theme="light"]` in `src/app/stone.css` — no component changes.
+- **`/next/stone` before a public launch.** The dev page of the kit is public to any signed-in user:
+  put it behind dev mode or remove it.
+- **A Wan batch is marked done only by its monitor.** Seen in Gate 5 (2026-09-26): both items had
+  completed, but `bulk_batches.status` stayed "running" until the monitor page ran its settle → done
+  PATCH. Move that flip server-side (the reconcile sweep or `/api/webhooks/atlas` can mark a batch done
+  when its last generation settles), so History › Batches and the dock's "Batch monitor" link are right
+  without a visit.

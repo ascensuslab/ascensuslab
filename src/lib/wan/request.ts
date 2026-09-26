@@ -15,7 +15,7 @@ import {
 export const MAX_PEOPLE_ERROR = `Wan replaces at most ${MAX_PEOPLE} people per video.`;
 /** serve.py's generate(): no clip, nothing to replace people in. */
 export const CLIP_MISSING = "The source clip is missing.";
-/** The page's clip warning (wan30-replace.html), used as the refusal: Wan takes ≤ 15 s of reference video. */
+/** The page's clip warning (wan30-replace.html), used as the refusal: Wan takes ≤ 14 s of reference video. */
 export const clipTooLong = (seconds: number) =>
   `The clip is ${seconds.toFixed(1)} s. Wan takes at most ${CLIP_MAX_SECONDS} s of reference video, so trim it before uploading.`;
 /** Same 0.05 s grace as the page and analyze.py. */

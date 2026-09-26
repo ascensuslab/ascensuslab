@@ -11,7 +11,8 @@ import { startWanJob } from "@/lib/wanStart";
 // carousels: Atlas bills them directly, the app charges no credits — creditCost 0).
 //   GET  → { usdPerSecond: Record<WanResolution, number> } — WAN_USD_PER_SECOND, Atlas's price per
 //          second of output for each resolution, for the Studio's cost line.
-//   POST { id?, job, settings, analysisUsd?, analysis?, characterId?, promptOverride? }
+//   POST { id?, job, settings, analysisUsd?, analysis?, characterId?, characterIds?, promptOverride? }
+//        (characterIds, R15: every person's character in order — kept in params for "Videos with X")
 //          → { generationId, jobRef, prompt, settings, usd } — `prompt` is what shipped (the hand edit
 //          when `promptOverride` passed startWanJob's token checks, else the composed prompt)
 // POST: auth (401) → the job (readWanJob: more than 3 people, a file that is not ours → 400) → a
@@ -68,6 +69,7 @@ export async function POST(req: NextRequest) {
       analysisUsd: Number(body?.analysisUsd),
       analysis: body?.analysis,
       characterId: characterId === undefined || characterId === null ? null : String(characterId),
+      ...(Array.isArray(body?.characterIds) ? { characterIds: (body.characterIds as unknown[]).slice(0, 3).map((x) => (typeof x === "string" ? x : null)) } : {}),
       key,
       deadlineMs: deadline,
       ...(typeof promptOverride === "string" ? { promptOverride } : {}),

@@ -30,7 +30,7 @@ export class WanMediaError extends Error {}
 
 export const CLIP_INLINE_MAX = 8 * 1024 * 1024; // analyze.py: a bigger clip is re-encoded to 720p before sending
 export const IMAGE_EDGE = 1024; // analyze.py: pictures go at most this big on the long edge
-export const MAX_CLIP_BYTES = 200 * 1024 * 1024; // a clip of at most 15 s; more is refused mid-download
+export const MAX_CLIP_BYTES = 200 * 1024 * 1024; // a clip of at most 14 s; more is refused mid-download
 export const MAX_PICTURE_BYTES = 32 * 1024 * 1024; // = /api/upload/presign's image cap
 const MAX_INLINE_CLIP_BYTES = 48 * 1024 * 1024; // never inline more than this into one Gemini request
 
@@ -174,7 +174,7 @@ export type ClipProbe = { seconds: number; width: number | null; height: number 
 /** `ffmpeg -i clip` with no output: ffmpeg describes the input on stderr (then exits 1 for want
  *  of an output), and that description is all we read — `Duration: HH:MM:SS.ss` and the first
  *  video stream's size (turned when the clip carries a ±90° rotation). A clip whose length
- *  cannot be read is refused: every limit (15 s, 30 s in and out) depends on it. */
+ *  cannot be read is refused: every limit (14 s, 30 s in and out) depends on it. */
 export async function probeClip(path: string): Promise<ClipProbe> {
   const kind = await clipKind(path);
   const r = await runFfmpeg(

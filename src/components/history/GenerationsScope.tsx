@@ -1,25 +1,30 @@
 "use client";
 
-// History · Generations: 4-across 3:4 day-grouped grid + the Selected rail.
-// Every generation is its own tile (batches get their own scope); Reuse jumps
-// to the studio with exact inputs (?reuse=). Shift-range selection (drop 12
-// §6 semantics, same hook as Studio/Library) feeds a zip download of the
-// full-quality originals.
+// History · Videos (Stone redesign 2026-09 "Screen: History"): day groups of 7-up 9:16 tiles
+// (cost badge bottom-left, "▶ 0:09" top-right, the selected tile ringed; queued / generating /
+// failed render inside the same box) + the floating side panel (result, status, specs, cost,
+// the EXACT inputs with their @ tokens, a prompt excerpt, Reuse exact inputs, Download).
+// Click selects; clicking the selected tile again (or double-click / Enter / the panel's result)
+// opens THE lightbox, whose glass rail repeats the facts. ⌘/shift-click picks tiles for a zip of
+// the full-quality originals (⌘A all, esc none). Money: a Wan row is billed to the user's own
+// Atlas key (wanAtlasUsd) and never counted as app spend; other rows show the app's $.
 
+import { InputLink, ShippedPrompt, inputWhat } from "@/components/studio/RailBits";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
-import GridTile from "@/components/ui/GridTile";
 import MediaLightbox from "@/components/ui/MediaLightbox";
 import { Selbar } from "@/components/ui/unified";
 import { toast } from "@/components/ui/feedback";
 import { useRangeSelect } from "@/lib/useRangeSelect";
 import { parallel } from "@/lib/parallel";
-import { Group } from "@/components/studio/Inspector";
-import { BILLING_MODE, fmtUsd, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
-import { isVideoRow, isWanRow, rowUsd } from "@/lib/useSpend";
+import { BILLING_MODE, fmtUsd, fmtUsdFlat, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
+import { isVideoRow, isWanRow, rowUsd, wanAtlasUsd } from "@/lib/useSpend";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
+import { VIDEO_URL_RE } from "@/lib/media";
+import { uploads } from "@/lib/wan/compose";
+import type { WanJob } from "@/lib/wan/types";
 import LazyVideo from "@/components/ui/LazyVideo";
 import {
   dayLabel,
@@ -31,6 +36,136 @@ import {
 // Defined alongside the query that uses it; re-exported here because this is
 // where consumers have always imported it from.
 export type { GenFilter };
+
+// ── reading a row ──
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/** "IMG_3649.mp4" → "IMG_3649"; a URL → its last path segment */
+function baseName(nameOrUrl: string): string {
+  const last = nameOrUrl.split("?")[0].split("/").pop() || nameOrUrl;
+  try {
+    return decodeURIComponent(last).replace(/\.[a-z0-9]{2,4}$/i, "");
+  } catch {
+    return last.replace(/\.[a-z0-9]{2,4}$/i, "");
+  }
+}
+
+/** m:ss for a length in seconds ("0:09") */
+export function fmtClock(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+export type RowFacts = {
+  wan: boolean;
+  video: boolean;
+  url: string | undefined;
+  resolution: string | null;
+  seconds: number | null;
+  ratio: string | null;
+  character: string | null;
+  face: string | null;
+  target: string | null;
+  clipName: string | null;
+  /** completed_at − created_at, seconds */
+  elapsed: number | null;
+  /** the job's pictures in @ order, the clip last (the design's row) */
+  inputs: { url: string; token: string; video: boolean; label?: string; what?: string }[];
+  /** what shipped (Wan: params.prompt, the composed/edited prompt) */
+  promptText: string | null;
+};
+
+export function rowFacts(r: GenRow): RowFacts {
+  const p = obj(r.params);
+  const wan = isWanRow(r);
+  const url = r.image_urls?.[0] ?? undefined;
+  const video = isVideoRow(r);
+  const set = obj(p.settings);
+  const job = obj(p.job);
+  const ch0 = obj(Array.isArray(job.characters) ? job.characters[0] : null);
+  const clip = job.clip;
+  const clipUrl = typeof clip === "string" ? clip : str(obj(clip).url);
+  const clipName = str(obj(clip).name) || (clipUrl ? baseName(clipUrl) : "");
+  const face = ch0.face;
+  const faceUrl = typeof face === "string" ? face : str(obj(face).url);
+  const done = r.completed_at ? new Date(r.completed_at).getTime() : NaN;
+  const elapsed = Number.isFinite(done) ? (done - new Date(r.created_at).getTime()) / 1000 : null;
+
+  let inputs: RowFacts["inputs"] = [];
+  if (wan && Array.isArray(job.characters)) {
+    try {
+      const ups = uploads(job as unknown as WanJob).filter((u) => u.url);
+      const pics = ups.filter((u) => u.role !== "video");
+      const vid = ups.filter((u) => u.role === "video");
+      inputs = [...pics, ...vid].map((u) => ({
+        url: u.url,
+        token: u.token,
+        video: u.role === "video" || VIDEO_URL_RE.test(u.url),
+        ...(u.label ? { label: u.label } : {}),
+        what: inputWhat(u),
+      }));
+    } catch {
+      inputs = [];
+    }
+  } else if (typeof p.imageUrl === "string" && p.imageUrl) {
+    // image rows (dev mode): the i2i / faceswap source
+    inputs = [{ url: p.imageUrl, token: "source", video: false }];
+  } else if (typeof p.videoUrl === "string" && p.videoUrl) {
+    // old SKY rows: the driving clip + the reference picture
+    inputs = [
+      ...(typeof p.imageUrl === "string" && p.imageUrl ? [{ url: p.imageUrl, token: "picture", video: false }] : []),
+      { url: p.videoUrl, token: "clip", video: true },
+    ];
+  }
+
+  const resolution = str(set.resolution) || null;
+  const seconds = typeof set.duration === "number" && set.duration > 0 ? set.duration : null;
+  return {
+    wan,
+    video,
+    url,
+    resolution,
+    seconds,
+    ratio: str(set.ratio) || null,
+    character: str(ch0.name) || null,
+    face: faceUrl || null,
+    target: str(ch0.target) || null,
+    clipName: clipName || null,
+    elapsed: elapsed != null && elapsed > 0 ? elapsed : null,
+    inputs,
+    promptText: str(p.prompt) || r.prompt || null,
+  };
+}
+
+/** "Aria in IMG_3649 · 480p · 10 s" (the lightbox title); image rows: "image · 1288 × 1712" */
+export function rowTitle(r: GenRow, f: RowFacts = rowFacts(r)): string {
+  if (f.wan) {
+    const who = f.character && f.clipName ? `${f.character} in ${f.clipName}` : f.character || f.clipName || "video";
+    return [who, f.resolution, f.seconds != null ? `${f.seconds} s` : null].filter(Boolean).join(" · ");
+  }
+  const p = obj(r.params);
+  const dims = typeof p.width === "number" && typeof p.height === "number" ? `${p.width} × ${p.height}` : null;
+  return [f.video ? "video" : "image", dims, r.model].filter(Boolean).join(" · ");
+}
+
+/** the row's money, as the tile badge and the panel print it */
+function rowMoney(r: GenRow): { short: string; long: string } | null {
+  if (r.status !== "completed") return null;
+  if (isWanRow(r)) {
+    const usd = wanAtlasUsd(r);
+    return { short: fmtUsdFlat(usd), long: `${fmtUsdFlat(usd)} on your Atlas key` };
+  }
+  if (BILLING_MODE !== "usd") {
+    const cc = Number(obj(r.params).creditCost);
+    return Number.isFinite(cc) && cc > 0 ? { short: `${cc} cr`, long: `${cc} credits` } : null;
+  }
+  const sec = rowGpuSeconds(r.params);
+  const usd = sec != null ? gpuUsd(sec) : rowUsd(r);
+  return { short: fmtUsd(usd), long: `${sec != null ? "" : "≈ "}${fmtUsd(usd)} · app` };
+}
 
 export function matchesGenFilter(r: GenRow, f: GenFilter): boolean {
   if (f === "failed") return r.status === "failed";
@@ -44,26 +179,124 @@ export function matchesGenSearch(r: GenRow, q: string): boolean {
   const needle = q.toLowerCase();
   if (r.prompt?.toLowerCase().includes(needle)) return true;
   if (r.params?.seed != null && String(r.params.seed).includes(needle)) return true;
+  // the server also matches the first character's name and the clip's name (params.job)
+  const job = obj(obj(r.params).job);
+  const ch0 = obj(Array.isArray(job.characters) ? job.characters[0] : null);
+  if (str(ch0.name).toLowerCase().includes(needle)) return true;
+  if (str(obj(job.clip).name).toLowerCase().includes(needle)) return true;
   return false;
 }
 
-function dayCost(rows: GenRow[], unit: number): string {
+/** "9 videos · $5.49 on your Atlas key" — Atlas for Wan rows, the app's $ for the rest */
+function dayMeta(rows: GenRow[], unit: number): string {
+  const vids = rows.filter((r) => isVideoRow(r)).length;
+  const imgs = rows.length - vids;
+  const count = [
+    vids > 0 || imgs === 0 ? `${vids} video${vids === 1 ? "" : "s"}` : null,
+    imgs > 0 ? `${imgs} image${imgs === 1 ? "" : "s"}` : null,
+  ].filter(Boolean);
   const done = rows.filter((r) => r.status === "completed");
-  if (BILLING_MODE === "usd") return fmtUsd(done.reduce((s, r) => s + rowUsd(r), 0));
-  // sum what each row actually deducted (videos cost more; retuned units stay
-  // frozen) — count×unit here contradicted Costs·Content for the same day
-  const cr = done.reduce((s, r) => {
-    const cc = Number((r.params as { creditCost?: unknown } | null)?.creditCost);
-    // a Wan 3.0 row is BYOK (Atlas bills the user's key): its creditCost 0 is
-    // real, never "unknown" — as in Costs·Content
-    return s + (Number.isFinite(cc) && cc > 0 ? cc : isWanRow(r) ? 0 : unit);
-  }, 0);
-  return `${cr.toLocaleString()} cr`;
+  const atlas = done.filter((r) => isWanRow(r)).reduce((s, r) => s + wanAtlasUsd(r), 0);
+  const rest = done.filter((r) => !isWanRow(r));
+  const money: string[] = [];
+  if (atlas > 0) money.push(`${fmtUsdFlat(atlas)} on your Atlas key`);
+  if (rest.length > 0) {
+    if (BILLING_MODE === "usd") money.push(fmtUsd(rest.reduce((s, r) => s + rowUsd(r), 0)));
+    else {
+      // what each row actually deducted (retuned units stay frozen), as in Costs · Content
+      const cr = rest.reduce((s, r) => {
+        const cc = Number(obj(r.params).creditCost);
+        return s + (Number.isFinite(cc) && cc > 0 ? cc : unit);
+      }, 0);
+      money.push(`${cr.toLocaleString()} cr`);
+    }
+  }
+  return [...count, ...money].join(" · ");
 }
 
-function tileTime(iso: string): string {
+function hhmm(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
+
+/** one input picture/clip as a still (clips: the first frame, paused, no sound) */
+function InputPic({ url, video }: { url: string; video: boolean }) {
+  return video ? (
+    <video src={`${url}#t=0.5`} muted playsInline preload="metadata" />
+  ) : (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={thumbUrl(url, 200)} onError={thumbFallback} alt="" loading="lazy" />
+  );
+}
+
+// ── the tile ──
+
+function HistTile({
+  r,
+  cur,
+  picked,
+  now,
+  onClick,
+  onOpen,
+}: {
+  r: GenRow;
+  cur: boolean;
+  picked: boolean;
+  now: number;
+  onClick: (e: React.MouseEvent) => void;
+  onOpen: () => void;
+}) {
+  const f = rowFacts(r);
+  const money = rowMoney(r);
+  const failed = r.status === "failed";
+  const done = r.status === "completed" && !!f.url;
+  const working = !failed && !done;
+  const since = Math.max(0, (now - new Date(r.created_at).getTime()) / 1000);
+  return (
+    <button
+      type="button"
+      className={["st-htile", cur && "cur", picked && "pk", failed && "fail"].filter(Boolean).join(" ")}
+      title={f.wan ? rowTitle(r, f) : (r.prompt ?? undefined)}
+      data-id={r.id}
+      onClick={onClick}
+      onDoubleClick={done ? onOpen : undefined}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && done) {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+    >
+      {done &&
+        (f.video ? (
+          <LazyVideo src={f.url!} thumbWidth={400} />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={thumbUrl(f.url!, 400)} onError={thumbFallback} alt="" loading="lazy" />
+        ))}
+      {working && (
+        <>
+          <span className="st-shimmer" />
+          <span className="state">
+            <b>{r.status === "pending" || r.status === "queued" ? "queued" : "generating"}</b>
+            <span className="num">{fmtClock(since)}</span>
+          </span>
+        </>
+      )}
+      {failed && (
+        <span className="state">
+          <b>failed</b>
+          {r.error && <span className="why">{r.error}</span>}
+          <span className="money">nothing charged</span>
+        </span>
+      )}
+      {money && <span className="st-badge num cost">{money.short}</span>}
+      {f.video && !failed && <span className="st-badge num len">▶{f.seconds != null ? ` ${fmtClock(f.seconds)}` : ""}</span>}
+      {picked && <span className="st-okdisc pkd">✓</span>}
+    </button>
+  );
+}
+
+// ── the grid ──
 
 export function GenGrid({
   rows,
@@ -76,6 +309,8 @@ export function GenGrid({
   selId,
   onSelect,
   onClearSearch,
+  lbId,
+  setLbId,
 }: {
   rows: GenRow[] | null;
   hasMore: boolean;
@@ -87,23 +322,33 @@ export function GenGrid({
   selId: string | null;
   onSelect: (r: GenRow) => void;
   onClearSearch?: () => void;
+  /** the lightbox's open item — owned by the page so the side panel can open it too */
+  lbId: string | null;
+  setLbId: (id: string | null) => void;
 }) {
   const router = useRouter();
-  // drop 12 §7: click/Enter opens THE lightbox; the rail stays the inspector
-  const [lbId, setLbId] = useState<string | null>(null);
   const [zipBusy, setZipBusy] = useState(false);
   const visible = (rows ?? []).filter(
     (r) => matchesGenFilter(r, filter) && matchesGenSearch(r, search),
   );
   const eligible = visible.filter((r) => r.status === "completed" && !!r.image_urls?.[0]);
-  // select mode is not a button — it exists while anything is selected
+  const byId = new Map(eligible.map((r) => [r.id, r]));
+  // select mode is not a button — it exists while anything is picked
   const { picked, pick, none, setPicked } = useRangeSelect(eligible.map((r) => r.id));
   const selectMode = picked.size > 0;
   const picks = eligible.filter((r) => picked.has(r.id));
   const pickedVideos = picks.filter((r) => isVideoRow(r)).length;
 
-  // ⌘A picks everything visible; esc leaves select mode (lightbox owns keys
-  // while open). No-deps re-subscribe, same as ImportsNext.
+  // queued / generating tiles count their elapsed time; the clock only runs while one is visible
+  const anyWorking = visible.some((r) => r.status !== "completed" && r.status !== "failed");
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!anyWorking) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [anyWorking]);
+
+  // ⌘A picks everything visible; esc leaves select mode (the lightbox owns keys while open).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -120,8 +365,8 @@ export function GenGrid({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // Client-side zip of the picked originals — same CORS-dodging fetch as
-  // Studio/Library, bounded at 4 concurrent for big selections.
+  // Client-side zip of the picked originals — same CORS-dodging fetch as Studio, bounded at 4
+  // concurrent for big selections.
   async function downloadSelected() {
     if (!picks.length || zipBusy) return;
     setZipBusy(true);
@@ -168,27 +413,23 @@ export function GenGrid({
   }
 
   if (rows === null) {
-    return (
-      <div className="rs-hempty">
-        <div className="t">Loading…</div>
-      </div>
-    );
+    return <div className="st-hempty"><b>Loading…</b></div>;
   }
   if (visible.length === 0) {
-    // §5: a failed search is NOT first-run — say what didn't match, offer the exit
+    // a failed search is NOT first-run — say what didn't match, offer the exit
     return (
-      <div className="rs-empty page">
-        <div className="t">
+      <div className="st-hempty">
+        <b>
           {rows.length === 0
-            ? "No generations yet — head to the Studio and make one."
+            ? "No videos yet — head to the Studio and make one."
             : search
               ? `No matches for “${search}”.`
               : "Nothing matches the current filter."}
-        </div>
-        <div className="d">every generation lands here, live</div>
+        </b>
+        <span>every video lands here, live</span>
         {search && onClearSearch && (
-          <button type="button" className="rs-btn ghost sm" onClick={onClearSearch}>
-            clear search
+          <button type="button" className="st-btn" onClick={onClearSearch}>
+            Clear search
           </button>
         )}
       </div>
@@ -198,54 +439,49 @@ export function GenGrid({
   return (
     <>
       {groups.map((g) => (
-        <div key={g.key}>
-          <div className="rs-dayh">
-            <h4>{dayLabel(g.key)}</h4>
-            <span className="n">
-              {g.rows.length} generation{g.rows.length === 1 ? "" : "s"} ·{" "}
-              {dayCost(g.rows, unit)}
-            </span>
+        <section key={g.key} className="st-day">
+          <div className="st-dayh">
+            <b>{dayLabel(g.key)}</b>
+            <span>{dayMeta(g.rows, unit)}</span>
           </div>
-          <div className="rs-hgrid">
+          <div className="st-grid7">
             {g.rows.map((r) => {
-              const url = r.image_urls?.[0];
-              const video = isVideoRow(r);
-              const pickable = r.status === "completed" && !!url;
+              const pickable = r.status === "completed" && !!r.image_urls?.[0];
               return (
-                <GridTile
+                <HistTile
                   key={r.id}
-                  url={url ?? undefined}
-                  current={selId === r.id}
-                  selected={picked.has(r.id)}
-                  skel={!url && r.status !== "failed"}
-                  fail={r.status === "failed"
-                    ? { word: "failed", reason: r.error ?? undefined, money: "REFUNDED" }
-                    : null}
-                  meta={`${r.id.slice(0, 4)} · ${tileTime(r.created_at)}`}
-                  thumbWidth={400}
-                  renderMedia={url && video ? () => <LazyVideo src={url} /> : undefined}
+                  r={r}
+                  cur={selId === r.id}
+                  picked={picked.has(r.id)}
+                  now={now}
                   onOpen={() => {
+                    onSelect(r);
+                    if (pickable) setLbId(r.id);
+                  }}
+                  onClick={(e) => {
+                    if (pickable && (e.shiftKey || e.metaKey || e.ctrlKey)) {
+                      pick(r.id, e.shiftKey);
+                      return;
+                    }
                     if (selectMode) {
                       if (pickable) pick(r.id, false);
                       return;
                     }
-                    onSelect(r);
-                    if (pickable) setLbId(r.id);
+                    // first click selects (the side panel); a click on the selected tile opens
+                    if (selId === r.id && pickable) setLbId(r.id);
+                    else onSelect(r);
                   }}
-                  onPick={pickable ? (shift) => pick(r.id, shift) : undefined}
-                  pickVisible={selectMode}
-                  title={r.prompt ?? undefined}
                 />
               );
             })}
           </div>
-        </div>
+        </section>
       ))}
       {selectMode && (
-        <div style={{ position: "sticky", bottom: 0, zIndex: 4 }}>
+        <div className="st-hselbar">
           <Selbar
             count={picks.length}
-            breakdown={`${picks.length - pickedVideos} image${picks.length - pickedVideos === 1 ? "" : "s"} · ${pickedVideos} video${pickedVideos === 1 ? "" : "s"}`}
+            breakdown={`${pickedVideos} video${pickedVideos === 1 ? "" : "s"}${picks.length - pickedVideos ? ` · ${picks.length - pickedVideos} image${picks.length - pickedVideos === 1 ? "" : "s"}` : ""}`}
             onDone={none}
           >
             <Button variant="ghost" size="sm" disabled={!picks.length || zipBusy} onClick={downloadSelected}>
@@ -261,111 +497,193 @@ export function GenGrid({
           video: isVideoRow(r),
         }))}
         openId={lbId}
-        onOpen={setLbId}
+        onOpen={(id) => {
+          setLbId(id);
+          const row = id ? byId.get(id) : undefined;
+          if (row) onSelect(row); // the panel follows ← →
+        }}
         topLeft={(it) => it.id.slice(0, 4)}
-        topContext="history"
+        title={(it) => {
+          const r = byId.get(it.id);
+          return r ? rowTitle(r) : "";
+        }}
         onReuse={(it) => router.push(`/?reuse=${it.id}`)}
+        renderRail={(it) => {
+          const r = byId.get(it.id);
+          return r ? <LightboxRail row={r} /> : null;
+        }}
+        railFoot={(it) => (
+          <button type="button" className="st-lbr-reuse" onClick={() => router.push(`/?reuse=${it.id}`)} title="load this video’s exact inputs into the Studio · R">
+            Reuse
+          </button>
+        )}
       />
       {hasMore && (
-        <Button variant="ghost" className="rs-loadmore" disabled={loadingMore} onClick={onLoadMore}>
-          {loadingMore ? "loading…" : "load 100 more"}
-        </Button>
+        <button type="button" className="st-btn st-loadmore" disabled={loadingMore} onClick={onLoadMore}>
+          {loadingMore ? "Loading…" : "Load 100 more"}
+        </button>
       )}
     </>
   );
 }
 
-export function GenRail({ row, unit }: { row: GenRow | null; unit: number }) {
+// ── the lightbox's glass rail ──
+
+function LightboxRail({ row }: { row: GenRow }) {
+  const f = rowFacts(row);
+  const money = rowMoney(row);
+  const p = obj(row.params);
+  const meta: [string, string][] = [];
+  if (f.wan) {
+    meta.push(["resolution · length", [f.resolution, f.seconds != null ? `${f.seconds} s` : null].filter(Boolean).join(" · ") || "—"]);
+    meta.push(["model", row.model ?? "wan3"]);
+    if (f.ratio) {
+      const dims = typeof p.width === "number" && typeof p.height === "number" ? `${p.width} × ${p.height}` : null;
+      meta.push(["ratio", [f.ratio, dims].filter(Boolean).join(" · ")]);
+    }
+    if (p.seed != null) meta.push(["seed", String(p.seed)]);
+  } else {
+    if (typeof p.width === "number" && typeof p.height === "number") meta.push(["size", `${p.width} × ${p.height}`]);
+    if (row.model) meta.push(["model", row.model]);
+    if (p.seed != null) meta.push(["seed", String(p.seed)]);
+  }
+  if (f.elapsed != null) meta.push(["time", `${f.elapsed.toFixed(1)} s`]);
+  if (money) meta.push(["cost", f.wan ? `${money.short} · Atlas key` : money.long]);
+  return (
+    <>
+      {(f.character || f.face) && (
+        <div className="st-lbr-who">
+          {f.face ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={thumbUrl(f.face, 64)} onError={thumbFallback} alt="" />
+          ) : (
+            <span className="av" />
+          )}
+          <div>
+            <b>{f.character || "Subject 1"}</b>
+            {f.target && <span>replaced {f.target}</span>}
+          </div>
+        </div>
+      )}
+      {f.inputs.length > 0 && (
+        <div className="st-lbr-ins">
+          {f.inputs.map((i) => (
+            <InputLink key={`${i.token}-${i.url}`} url={i.url} token={i.token} what={i.what} className="pic">
+              <InputPic url={i.url} video={i.video} />
+            </InputLink>
+          ))}
+        </div>
+      )}
+      {!f.wan && f.promptText && <p className="rs-lb-prompt">{f.promptText}</p>}
+      <div className="st-lbr-meta">
+        {meta.map(([k, v]) => (
+          <div key={k}>
+            <span>{k}</span>
+            <b>{v}</b>
+          </div>
+        ))}
+      </div>
+      {/* R13: the prompt that shipped (the hand edit when there was one), full text + Copy */}
+      {f.wan && <ShippedPrompt params={p} />}
+    </>
+  );
+}
+
+// ── the side panel ──
+
+export function GenRail({
+  row,
+  onOpen,
+}: {
+  row: GenRow | null;
+  /** open the lightbox on this row */
+  onOpen: (id: string) => void;
+}) {
   const router = useRouter();
   if (!row) {
     return (
-      <div className="rs-insp-body">
-        <Group title="Selected">
-          <div className="rs-hint">
-            Click a generation to see its exact inputs — and reuse them (same
-            seed → same image).
-          </div>
-        </Group>
+      <div className="st-hsel-none">
+        <b>Nothing selected</b>
+        <span>Click a video to see its exact inputs — and reuse them.</span>
       </div>
     );
   }
-  const url = row.image_urls?.[0];
-  const video = url ? isVideoRow(row) : false;
-  const p = row.params;
-  const sec = rowGpuSeconds(p);
-  const timeCost =
-    BILLING_MODE === "usd"
-      ? sec != null
-        ? `${sec.toFixed(1)}s · ${fmtUsd(gpuUsd(sec))}`
-        : `~${fmtUsd(rowUsd(row))}`
-      : `${unit} cr`;
-  const kv: [string, string][] = [];
-  if (p?.width && p?.height) kv.push(["size", `${p.width} × ${p.height}`]);
-  if (row.model) kv.push(["model", row.model]);
-  if (row.mode) kv.push(["mode", row.mode]);
-  if (p?.sampler || row.sampler_backend)
-    kv.push([
-      "sampler",
-      [p?.sampler, p?.scheduler].filter(Boolean).join(" · ") || row.sampler_backend || "—",
-    ]);
-  if (p?.steps != null || p?.cfg != null)
-    kv.push(["steps / cfg", `${p?.steps ?? "—"} · ${p?.cfg ?? "—"}`]);
-  if (p?.denoise != null) kv.push(["denoise", String(p.denoise)]);
-  if (p?.seed != null) kv.push(["seed", String(p.seed)]);
-  kv.push(["time / cost", row.status === "completed" ? timeCost : row.status]);
-  kv.push(["when", new Date(row.created_at).toLocaleString()]);
-
+  const f = rowFacts(row);
+  const money = rowMoney(row);
+  const p = obj(row.params);
+  const failed = row.status === "failed";
+  const done = row.status === "completed";
+  const specs = f.wan
+    ? [f.resolution, f.seconds != null ? `${f.seconds} s` : null, row.model ?? "wan3"].filter(Boolean).join(" · ")
+    : [
+        typeof p.width === "number" && typeof p.height === "number" ? `${p.width} × ${p.height}` : null,
+        row.model,
+        p.seed != null ? `seed ${p.seed}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
   return (
     <>
-      <div className="rs-insp-body">
-        <div className="rs-selstage">
-          {url &&
-            (video ? (
-              <video src={url} muted loop playsInline controls preload="metadata" />
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" />
-            ))}
+      <div className="st-hsel">
+        <button
+          type="button"
+          className="res"
+          disabled={!done || !f.url}
+          onClick={() => onOpen(row.id)}
+          title={done ? "open full size · sound on" : undefined}
+        >
+          {done && f.url && <InputPic url={f.url} video={f.video} />}
+          {!done && !failed && <span className="st-shimmer" />}
+        </button>
+        <div className="facts">
+          <b className="id">{row.id.slice(0, 4)}</b>
+          <span className={failed ? "bad" : done ? "ok" : "run"}>
+            ● {failed ? "failed" : done ? "done" : row.status === "pending" || row.status === "queued" ? "queued" : "generating"}
+          </span>
+          {specs && <span className="num dim">{specs}</span>}
+          {f.elapsed != null && <span className="num dim">{f.elapsed.toFixed(1)} s</span>}
+          {money && <span className="num">{money.long}</span>}
+          {failed && <span className="dim">nothing charged</span>}
+          <span className="dim">{new Date(row.created_at).toLocaleDateString([], { day: "numeric", month: "short" })} · {hhmm(row.created_at)}</span>
         </div>
-        <Group title="Prompt">
-          <div style={{ fontSize: "12.5px", lineHeight: 1.45 }}>
-            {row.prompt || <em>(no prompt)</em>}
-          </div>
-        </Group>
-        <Group title="Inputs" tag="exact">
-          <table className="rs-kv">
-            <tbody>
-              {kv.map(([k, v]) => (
-                <tr key={k}>
-                  <td>{k}</td>
-                  <td>{v}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {row.status === "failed" && row.error && (
-            <div className="rs-hint bad">{row.error}</div>
-          )}
-        </Group>
       </div>
-      <div className="rs-foot">
-        <Button
-          block
-          style={{ marginBottom: 8 }}
+      {failed && row.error && <div className="st-hsel-err">{row.error}</div>}
+      <span className="st-h">Exact inputs</span>
+      {f.inputs.length > 0 ? (
+        <div className="st-hin">
+          {f.inputs.map((i) => (
+            <InputLink key={`${i.token}-${i.url}`} url={i.url} token={i.token} what={i.what ?? i.label} className="i">
+              <span className="pic">
+                <InputPic url={i.url} video={i.video} />
+              </span>
+              <span className="tok">{i.token}</span>
+            </InputLink>
+          ))}
+        </div>
+      ) : (
+        <span className="st-hsel-dim">
+          {f.wan ? "This video predates input storage." : "No input pictures — the prompt and settings are the inputs."}
+        </span>
+      )}
+      <div className="st-hprompt">{f.promptText || "(no prompt)"}</div>
+      <div className="st-hsel-acts">
+        <button
+          type="button"
+          className="st-btn primary"
           onClick={() => router.push(`/?reuse=${row.id}`)}
-          title="load this generation's exact inputs into the studio"
+          title="load this generation’s exact inputs into the Studio"
         >
           Reuse exact inputs
-        </Button>
-        <Button
-          block
-          variant="ghost"
-          disabled={!url}
+        </button>
+        <button
+          type="button"
+          className="st-btn"
+          disabled={!f.url}
           title="download the full-quality original"
-          onClick={() => url && downloadUrl(url)}
+          onClick={() => f.url && downloadUrl(f.url)}
         >
           Download
-        </Button>
+        </button>
       </div>
     </>
   );

@@ -1,85 +1,84 @@
 /* MotionBoard (Phase Z7) — the local tool's app.css ported into the app.
-   Scoping: everything lives under .mb (grid-column 2/4 of .rs-app, full bleed
-   minus the rail); every position:fixed became absolute so overlays anchor to
-   the board, not the window. The local tool's own tokens are mapped onto the
-   rs design tokens, so light/dark theme switching comes from the app shell
-   (<html data-theme>) for free — the theme button was dropped. */
+   Scoping: everything lives under .mb; every position:fixed became absolute so overlays anchor
+   to the board, not the window. The local tool's own tokens map onto the Stone tokens
+   (redesign 2026-09, "Screen: Board" — chrome only), so light/dark come from <html data-theme>.
+   The module works in ROOT-local coordinates, so #mbViewport fills the root and the 64 px
+   header is laid OVER it (solid --surface, like every page's .st-head). */
 
 .mb{
-  --mbbg:var(--rs-surface-sunk); --mbsurface:var(--rs-surface); --mbsunk:var(--rs-surface-sunk);
-  --mbline:var(--rs-line); --mbline-soft:var(--rs-line-soft);
-  --mbtext:var(--rs-text); --mbdim:var(--rs-text-dim); --mbfaint:var(--rs-text-faint);
-  --mbaccent:var(--rs-select);
-  --mbglass:color-mix(in srgb, var(--rs-surface) 86%, transparent);
-  --mbdot:var(--rs-line); --mbcard-shadow:0 1px 8px rgba(0,0,0,.22);
-  --mbpop-shadow:0 8px 30px rgba(0,0,0,.28);
-  --mbradius:var(--rs-radius); --mbradius-sm:var(--rs-radius-sm);
-  --mbmono:var(--rs-font-mono);
+  --mbbg:var(--surface); --mbsurface:var(--raised); --mbsunk:var(--surface-3);
+  --mbline:var(--line); --mbline-soft:var(--line);
+  --mbtext:var(--text); --mbdim:var(--text-2); --mbfaint:var(--text-3);
+  --mbaccent:var(--select);
+  --mbglass:var(--raised);
+  --mbdot:var(--line-strong); --mbcard-shadow:var(--shadow-pop);
+  --mbpop-shadow:var(--shadow-pop);
+  --mbradius:16px; --mbradius-sm:10px;
+  --mbmono:var(--font-num);
   --mbtrim:#ffd60a;
-  grid-column:2/4; position:relative; overflow:hidden; min-width:0; min-height:0;
+  position:relative; overflow:hidden; min-width:0; min-height:0;
   background:var(--mbbg); color:var(--mbtext);
-}
-/* Dark theme: rs inverts elevation (surface #0d0d0f is DARKER than sunk
-   #16161a) — remap so the canvas stays the darkest layer and panels lift. */
-[data-theme="dark"] .mb{
-  --mbbg:var(--rs-surface); --mbsurface:var(--rs-surface-sunk); --mbsunk:var(--rs-media-empty);
 }
 .mb .mono{font-family:var(--mbmono)}
 
-.mb #mbTopbar{position:absolute;inset:0 0 auto 0;height:46px;z-index:20;display:flex;align-items:center;gap:14px;
-  padding:0 14px;background:var(--mbglass);backdrop-filter:blur(10px);border-bottom:1px solid var(--mbline-soft)}
-.mb #mbTopbar .logo{font-size:14px;letter-spacing:.02em;color:var(--mbdim)}
-.mb #mbTopbar .logo b{color:var(--mbtext);font-weight:600}
-.mb #mbCounts{font-size:10.5px;color:var(--mbfaint)}
-.mb #mbTopbar .hint{flex:1;text-align:center;font-size:10.5px;color:var(--mbfaint);font-family:var(--mbmono)}
-.mb #mbSendBundles{background:var(--rs-solid);color:var(--rs-on-solid);border:none;border-radius:var(--mbradius-sm);
+.mb #mbTopbar{position:absolute;inset:0 0 auto 0;z-index:20;background:var(--surface)}
+.mb #mbCounts{font-size:11px;color:var(--mbfaint);overflow:hidden;text-overflow:ellipsis}
+.mb #mbSendBundles{background:var(--primary);color:var(--on-primary);border:none;border-radius:999px;
   padding:7px 14px;font-size:12px;font-weight:600;cursor:pointer}
 .mb #mbSendBundles:hover{opacity:.88}
-.mb #mbExportBtn{background:none;border:1px solid var(--mbline);border-radius:var(--mbradius-sm);color:var(--mbdim);
-  padding:6px 12px;font-size:12px;cursor:pointer}
-.mb #mbExportBtn:hover{color:var(--mbtext);border-color:var(--mbdim)}
+.mb #mbExportBtn{flex:none;height:30px;background:var(--surface-2);border:0;border-radius:999px;color:var(--text);
+  padding:0 14px;font:inherit;font-size:var(--t-sm);cursor:pointer}
+.mb #mbExportBtn:hover{background:var(--surface-3)}
 .mb #mbExportBtn:disabled{opacity:.4;cursor:default}
+/* the canvas hint, top-right under the header; the module's full key list is its tooltip */
+.mb .mb-hint{position:absolute;right:20px;top:78px;z-index:19;font-family:var(--font-num);font-size:11px;color:var(--text-3);cursor:help;user-select:none}
+/* ONE floating pill toolbar, centred at the bottom: + Add media · Fit · zoom % · the selection's buttons */
+.mb .mb-toolbar{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:25;display:flex;align-items:center;gap:6px;
+  padding:6px;border-radius:999px;background:var(--raised);box-shadow:var(--shadow-pop);font-size:var(--t-sm);white-space:nowrap;max-width:calc(100% - 40px)}
+.mb .mb-toolbar button{appearance:none;border:0;font:inherit;cursor:pointer;white-space:nowrap}
+.mb .mb-toolbar .add{padding:7px 14px;border-radius:999px;background:var(--surface-3);color:var(--text)}
+.mb .mb-toolbar .add:hover{filter:brightness(1.08)}
 
 .mb #mbViewport{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:default;
-  background:radial-gradient(circle at 1px 1px,var(--mbdot) 1px,transparent 1px) 0 0/26px 26px var(--mbbg)}
+  background:radial-gradient(var(--mbdot) 1px,transparent 1px) 0 0/22px 22px var(--mbbg)}
 .mb #mbViewport.panning{cursor:grabbing}
 .mb #mbWorld{position:absolute;left:0;top:0;transform-origin:0 0}
 .mb #mbChips{position:absolute;left:0;top:0}
 
 .mb #mbEmpty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:6px;pointer-events:none}
-.mb #mbEmpty .t{font-size:15px;color:var(--mbdim)}
+.mb #mbEmpty .t{font-size:var(--t-lg);color:var(--mbdim)}
 .mb #mbEmpty .d{font-size:11px;color:var(--mbfaint);font-family:var(--mbmono)}
 .mb #mbEmpty[hidden]{display:none}
 
-.mb .card{position:absolute;border-radius:var(--mbradius);overflow:hidden;background:var(--rs-media-empty);
+/* Stone card: --raised, radius 16, padding 6 + the label (11 px --text-2) under the media.
+   border-box, so the module's card box (c.w × c.h) stays exactly what is drawn. */
+.mb .card{position:absolute;box-sizing:border-box;padding:6px 6px 22px;border-radius:var(--mbradius);overflow:hidden;background:var(--raised);
   box-shadow:var(--mbcard-shadow);cursor:grab;user-select:none;-webkit-user-select:none;
   /* perf: browser skips layout+paint for offscreen cards — free culling */
   content-visibility:auto;contain-intrinsic-size:240px 240px}
-.mb .card img,.mb .card video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.mb .card img,.mb .card video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;border-radius:11px;background:var(--surface-3)}
 /* the live <video> OVERLAYS the poster (absolute — an in-flow sibling would
    displace it and blank the card during the whole load); the poster stays
    visible beneath until .live lands on loadeddata — no black flash */
-.mb .card video{position:absolute;inset:0;z-index:1}
+.mb .card video{position:absolute;inset:6px 6px 22px;width:calc(100% - 12px);height:calc(100% - 28px);z-index:1}
 .mb .card.live img.poster{display:none}
 /* content-visibility makes each card a stacking context — lift selected
    cards so their (invisible) resize handles win over overlapping neighbors */
 .mb .card.sel{z-index:5}
 .mb .card.sel{outline:2px solid var(--mbaccent);outline-offset:1px}
-.mb .card .vb{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:99px;display:grid;
+.mb .card .vb{position:absolute;top:12px;right:12px;width:20px;height:20px;border-radius:99px;display:grid;
   place-items:center;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);color:#fff;font-size:9px;
   pointer-events:none;z-index:2}
-.mb .card .spk{position:absolute;bottom:6px;right:6px;width:22px;height:22px;border-radius:99px;border:none;
+.mb .card .spk{position:absolute;bottom:28px;right:12px;width:22px;height:22px;border-radius:99px;border:none;
   display:grid;place-items:center;background:rgba(0,0,0,.55);color:#fff;font-size:10px;cursor:pointer;
   z-index:3;opacity:0;transition:opacity .12s;padding:0}
 .mb .card:hover .spk{opacity:1}
-.mb .card .trm{right:32px}
-.mb .card .nm{position:absolute;left:0;right:0;bottom:0;padding:10px 8px 5px;font-family:var(--mbmono);
-  font-size:8.5px;color:rgba(255,255,255,.75);background:linear-gradient(transparent,rgba(0,0,0,.65));
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:0;transition:opacity .12s}
-.mb .card:hover .nm{opacity:1}
+.mb .card .trm{right:38px}
+.mb .card .nm{position:absolute;left:10px;right:8px;bottom:4px;font-family:var(--font-ui);
+  font-size:11px;line-height:14px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 
 /* upload ghost: shown from the instant of the drop until R2 has the file */
-.mb .card.ghost{background:var(--rs-media-empty);box-shadow:none;outline:1px dashed var(--mbline);
+.mb .card.ghost{background:var(--surface-3);box-shadow:none;outline:1px dashed var(--mbline);
   outline-offset:-6px;display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:5px;cursor:default;animation:mbpulse 1.2s ease-in-out infinite;padding:12px;text-align:center}
 .mb .card.ghost .gl{font-family:var(--mbmono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--mbdim)}
@@ -105,14 +104,14 @@
 .mb #mbVolwrap{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--mbdim)}
 .mb #mbVol{width:86px;accent-color:var(--mbtext);cursor:pointer}
 
-.mb #mbBoardBtn{background:none;border:1px solid var(--mbline);border-radius:var(--mbradius-sm);color:var(--mbtext);
-  font-size:12px;padding:6px 11px;cursor:pointer;max-width:220px;overflow:hidden;
+.mb #mbBoardBtn{flex:none;height:30px;background:var(--surface-2);border:0;border-radius:999px;color:var(--mbtext);
+  font:inherit;font-size:var(--t-sm);padding:0 14px;cursor:pointer;max-width:220px;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap}
-.mb #mbBoardBtn:hover{border-color:var(--mbdim)}
-.mb #mbBoardName{background:var(--mbsunk);border:1px solid var(--mbdim);border-radius:var(--mbradius-sm);
-  color:var(--mbtext);font:inherit;font-size:12px;padding:6px 11px;width:190px;outline:none}
-.mb #mbBoardName:focus{border-color:var(--mbtext)}
-.mb #mbBoardPop{position:absolute;top:52px;left:110px;z-index:45;width:250px;background:var(--mbsurface);
+.mb #mbBoardBtn:hover{background:var(--surface-3)}
+.mb #mbBoardName{height:30px;box-sizing:border-box;background:var(--surface-3);border:0;border-radius:999px;
+  color:var(--mbtext);font:inherit;font-size:var(--t-sm);padding:0 14px;width:190px;outline:none}
+.mb #mbBoardName:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
+.mb #mbBoardPop{position:absolute;top:58px;left:110px;z-index:45;width:250px;background:var(--mbsurface);
   border:1px solid var(--mbline);border-radius:var(--mbradius);box-shadow:var(--mbpop-shadow);padding:6px}
 .mb #mbBoardPop .row{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:var(--mbradius-sm);
   cursor:pointer;font-size:12px;color:var(--mbtext)}
@@ -129,7 +128,7 @@
 .mb #mbBoardPop .foot button:hover{color:var(--mbtext);border-color:var(--mbdim)}
 
 /* missing media: file no longer resolvable — clear state, still selectable */
-.mb .card.missing{background:var(--rs-media-empty);box-shadow:inset 0 0 0 1px var(--mbline);outline:1px dashed var(--mbfaint);outline-offset:-6px}
+.mb .card.missing{background:var(--surface-3);box-shadow:inset 0 0 0 1px var(--mbline);outline:1px dashed var(--mbfaint);outline-offset:-6px}
 .mb .card.missing img,.mb .card.missing video{display:none}
 .mb .card .miss{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;
   justify-content:center;gap:6px;text-align:center;padding:12px;pointer-events:none}
@@ -139,28 +138,28 @@
 .mb .card .miss .f{font-family:var(--mbmono);font-size:9.5px;color:var(--mbdim);max-width:100%;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-.mb #mbZoomctl{position:absolute;left:14px;bottom:14px;z-index:20;display:flex;gap:1px;border:1px solid var(--mbline);
-  border-radius:var(--mbradius);overflow:hidden;background:var(--mbglass);backdrop-filter:blur(8px)}
-.mb #mbZoomctl button{background:none;border:none;color:var(--mbdim);font-family:var(--mbmono);font-size:11px;
-  padding:7px 11px;cursor:pointer}
-.mb #mbZoomctl button:hover{color:var(--mbtext);background:var(--mbsunk)}
-.mb #mbZoomctl #mbZoomPct{min-width:52px}
+/* the zoom cluster inside the toolbar: Fit + the zoom % (click = 100 %); − / + stay in the DOM
+   for the module (⌘ scroll and pinch zoom) but are not drawn */
+.mb #mbZoomctl{display:flex;align-items:center;gap:6px}
+.mb #mbZoomctl button{background:none;border:none;color:var(--text-2);padding:7px 14px;border-radius:999px;cursor:pointer}
+.mb #mbZoomctl #mbZoomFit{background:var(--surface-3);color:var(--text)}
+.mb #mbZoomctl #mbZoomPct{font-family:var(--font-num);min-width:52px}
+.mb #mbZoomctl button:hover{color:var(--text)}
+.mb #mbZoomctl #mbZoomOut,.mb #mbZoomctl #mbZoomIn{display:none}
 
-.mb #mbSelbar{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:25;
-  display:flex;align-items:center;gap:6px;
-  background:var(--mbglass);backdrop-filter:blur(10px);border:1px solid var(--mbline);
-  border-radius:99px;padding:6px 8px;box-shadow:var(--mbpop-shadow)}
+/* the module's selection buttons, flattened into the toolbar pill: its main action (and the
+   "Send to Bulk · Wan clips" send, the only titled .sec) is the primary pill, the rest --surface-3 */
+.mb #mbSelbar{display:flex;align-items:center;gap:6px}
 .mb #mbSelbar[hidden]{display:none}
-.mb #mbSelbar button{background:var(--rs-solid);color:var(--rs-on-solid);border:none;border-radius:99px;
-  padding:7px 16px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
-.mb #mbSelbar button:hover{opacity:.88}
-.mb #mbSelbar button.sec{background:none;border:1px solid var(--mbline);color:var(--mbtext);font-weight:500}
-.mb #mbSelbar button.sec:hover{opacity:1;border-color:var(--mbdim)}
-.mb #mbSelbar span{display:inline-block;padding:6px 12px;font-size:11px;color:var(--mbdim);font-family:var(--mbmono)}
+.mb #mbSelbar button{background:var(--surface-3);color:var(--text);border:none;border-radius:999px;
+  padding:7px 14px;font-weight:500;cursor:pointer;white-space:nowrap}
+.mb #mbSelbar button:not(.sec),.mb #mbSelbar button.sec[title]{background:var(--primary);color:var(--on-primary);font-weight:700;padding:7px 16px}
+.mb #mbSelbar button:hover{filter:brightness(1.08)}
+.mb #mbSelbar span{display:inline-block;padding:7px 10px;font-size:11px;color:var(--text-2);font-family:var(--font-num)}
 
 .mb .chip{position:absolute;display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:99px;
   font-family:var(--mbmono);font-size:10px;cursor:pointer;white-space:nowrap;z-index:6;
-  background:var(--mbglass);border:1px solid var(--mbline);color:var(--mbtext)}
+  background:var(--raised);border:1px solid var(--mbline);color:var(--mbtext);box-shadow:var(--shadow-pop)}
 .mb .chip .dot{width:7px;height:7px;border-radius:99px}
 .mb .chip:hover{border-color:var(--mbdim)}
 
@@ -172,8 +171,8 @@
 .mb #mbPopover .seg.fps{grid-template-columns:1fr 1fr}
 .mb #mbPopover .seg button{background:var(--mbsunk);border:1px solid var(--mbline);border-radius:var(--mbradius-sm);
   color:var(--mbdim);font-family:var(--mbmono);font-size:10px;padding:5px 0;cursor:pointer}
-.mb #mbPopover .seg button.on{background:var(--rs-solid);color:var(--rs-on-solid);border-color:var(--rs-solid)}
-.mb #mbPopover .tobulk{margin-top:10px;width:100%;background:var(--rs-solid);border:none;color:var(--rs-on-solid);
+.mb #mbPopover .seg button.on{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.mb #mbPopover .tobulk{margin-top:10px;width:100%;background:var(--primary);border:none;color:var(--on-primary);
   border-radius:var(--mbradius-sm);font-size:11px;font-weight:600;padding:7px 0;cursor:pointer}
 .mb #mbPopover .tobulk:hover{opacity:.88}
 .mb #mbPopover .member{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;
@@ -184,7 +183,7 @@
   border-radius:var(--mbradius-sm);color:var(--mbdim);font-size:11px;padding:6px 0;cursor:pointer}
 .mb #mbPopover .unbundle:hover{border-color:#ff6b6b;color:#ff6b6b}
 
-.mb #mbToast{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:70;background:var(--mbsurface);
+.mb #mbToast{position:absolute;bottom:80px;left:50%;transform:translateX(-50%);z-index:70;background:var(--mbsurface);
   border:1px solid var(--mbline);border-radius:var(--mbradius);padding:9px 16px;font-size:12px;max-width:70%;
   box-shadow:var(--mbpop-shadow)}
 .mb #mbToast.ok{border-color:#3d6b4a}
@@ -226,6 +225,6 @@
 .mb #mbTcancel:hover{color:var(--mbtext);border-color:var(--mbdim)}
 .mb #mbTnew{background:var(--mbsunk);border:1px solid var(--mbline);color:var(--mbtext);font-weight:600}
 .mb #mbTnew:hover{border-color:var(--mbdim)}
-.mb #mbTreplace{background:var(--rs-solid);border:1px solid var(--rs-solid);color:var(--rs-on-solid);font-weight:600}
+.mb #mbTreplace{background:var(--primary);border:1px solid var(--primary);color:var(--on-primary);font-weight:600}
 .mb #mbTreplace:hover{opacity:.88}
 .mb .tacts button:disabled{opacity:.45;cursor:default}

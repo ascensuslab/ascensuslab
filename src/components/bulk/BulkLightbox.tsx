@@ -67,7 +67,9 @@ export default function BulkLightbox({ groups, openId, onOpen, previewByUrl, bat
       railDefaultOpen={false}
       topLeft={(it) => {
         const e = byId.get(it.id);
-        return e ? `s-${String(e.group.firstIdx + 1).padStart(3, "0")} · r${e.repeatIdx}/${e.repeatOf}` : it.id.slice(0, 4);
+        if (!e) return it.id.slice(0, 4);
+        const id = `${video ? "c" : "s"}-${String(e.group.firstIdx + 1).padStart(3, "0")}`;
+        return video ? id : `${id} · r${e.repeatIdx}/${e.repeatOf}`;
       }}
       topContext={batchLabel}
       renderRail={(it) => {

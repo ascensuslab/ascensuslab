@@ -109,7 +109,7 @@ const CAPTION_PARALLEL = 6; // spec: 4–8 in flight
 const SUBMIT_PARALLEL = 4;
 export const WAN_ANALYZE_PARALLEL = 3; // Gemini calls in flight (each ≈ 10–20 s, app spend)
 export const WAN_SUBMIT_PARALLEL = 2; // Wan submits in flight (each downloads the clip and uploads to Atlas)
-export const WAN_NO_KEY_NOTICE = "Save your Atlas key first — Studio › Video";
+export const WAN_NO_KEY_NOTICE = "Save your Atlas key first — Account menu";
 /** Image batches since 2026-09-25c: /api/bulk/caption and /api/bulk/generate answer 403 unless
  *  the account has dev mode on — the loop stops (like a 409) and says so. */
 export const DEV_MODE_OFF_NOTICE = "Images are switched off — dev mode only.";

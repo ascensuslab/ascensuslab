@@ -1,8 +1,9 @@
 "use client";
 
-// History · Batches: the drawer's BatchRow, unbounded and day-grouped (one
-// row component, two mounts — Addendum 06/07). Open → monitor; reuse → seeds
-// Bulk staging via the localStorage hand-off (we're not on the bulk page).
+// History · Batches (Stone redesign 2026-09): day-grouped rows (--surface-2, radius 16):
+// result thumbs · name + character/template · counts + composition bar · cost · when · state.
+// Click → the batch monitor; Reuse → seeds Bulk staging via the localStorage hand-off (we're
+// not on the bulk page). The data helpers are the drawer's (bulk/BatchDrawer).
 // Wan 3.0 clips batches: the row's cost is Atlas's (the user's own key); reuse
 // re-stages the clips in Bulk's clips mode (docs/CHARACTERS_BULK_WAN.md §8.5).
 
@@ -11,7 +12,6 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
   AGG_GEN_COLS,
-  BatchRow,
   aggregateGens,
   fetchWanItems,
   wanBatchView,
@@ -24,6 +24,11 @@ import { useDevMode } from "@/lib/useDevMode";
 import { toast } from "@/components/ui/feedback";
 import { sendBulkSeed, type BulkSeed } from "@/lib/bulk-handoff";
 import { pageAll } from "@/lib/pageAll";
+import { relTime } from "@/components/bulk/bulkDerive";
+import { isVideoBatch } from "@/lib/bulkKind";
+import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd, fmtUsdFlat } from "@/lib/pricing";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { VIDEO_URL_RE } from "@/lib/media";
 import {
   dayLabel,
   groupByDay,
@@ -92,6 +97,96 @@ export function useBatchHistory(active: boolean) {
   return rows;
 }
 
+const STATE_WORD: Record<string, string> = {
+  done: "done",
+  running: "running",
+  preparing: "preparing",
+  cancelled: "cancelled",
+};
+
+/** One batch as a Stone row. Money: a Wan batch's videos are billed to the user's own Atlas
+ *  key (Σ atlasUsd of what was sent) — never app spend; its app part is Gemini's analysis. */
+function BatchRowStone({
+  b,
+  unit,
+  onOpen,
+  onReuse,
+}: {
+  b: BatchAgg;
+  unit: number;
+  onOpen: () => void;
+  onReuse: () => void;
+}) {
+  const isVideo = isVideoBatch(b.params);
+  const wan = wanBatchView(b.params);
+  const settledN = b.done + b.running;
+  const projectedN =
+    b.status === "cancelled" || b.status === "done" ? settledN : Math.max(0, b.total - b.failed);
+  const effUnit = isVideo ? (b.params?.costPerItem ?? unit) : unit;
+  const cost = wan
+    ? `${fmtUsdFlat(b.atlasUsd ?? 0)} on your Atlas key`
+    : BILLING_MODE === "usd"
+      ? `≈ ${fmtUsd(projectedN * (isVideo ? estVideoUsd() : estImageUsd()))}`
+      : `${(projectedN * effUnit).toLocaleString()} cr`;
+  const costNote = wan && (b.analysisUsd ?? 0) > 0 ? `+ ${fmtUsd(b.analysisUsd ?? 0)} prompt enhance (app)` : null;
+  const pct = (n: number) => `${(n / Math.max(1, b.total)) * 100}%`;
+  const who = wan
+    ? [wan.characterName || "character", `${wan.resolution} · ${wan.duration === "auto" ? "auto length" : `${wan.duration} s`}`]
+    : [b.params?.templateName, (b.params?.repeats ?? 1) > 1 ? `×${b.params?.repeats}` : null];
+  const noun = wan || isVideo ? (b.total === 1 ? "clip" : "clips") : b.total === 1 ? "image" : "images";
+  return (
+    <div
+      className="st-brow"
+      role="button"
+      tabIndex={0}
+      title="open monitor"
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") onOpen();
+      }}
+    >
+      <span className="thumbs">
+        {Array.from({ length: 5 }).map((_, i) => {
+          const u = b.thumbs[i];
+          if (!u) return <span key={i} className="ph" />;
+          return VIDEO_URL_RE.test(u) ? (
+            <video key={u} src={`${u}#t=0.5`} muted playsInline preload="metadata" />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={u} src={thumbUrl(u, 64)} onError={thumbFallback} alt="" loading="lazy" />
+          );
+        })}
+      </span>
+      <span className="nm">
+        <b>{b.name || `batch ${b.id.slice(0, 4)}`}</b>
+        <span>{who.filter(Boolean).join(" · ") || (wan ? "wan3" : "bulk")}</span>
+      </span>
+      <span className="prog">
+        <span className="bar">
+          <i style={{ width: pct(b.done), background: "var(--ok)" }} />
+          <i style={{ width: pct(b.running), background: "var(--text)" }} />
+          <i style={{ width: pct(b.failed), background: "var(--bad)" }} />
+        </span>
+        <span className="num">
+          {b.done} of {b.total} {noun}
+          {b.failed > 0 ? ` · ${b.failed} failed` : ""}
+        </span>
+      </span>
+      <span className="cost">
+        <b className="num">{cost}</b>
+        {costNote && <span className="num">{costNote}</span>}
+      </span>
+      <span className="when num">{relTime(b.created_at)}</span>
+      <span className={`state ${b.status}`}>{STATE_WORD[b.status] ?? b.status}</span>
+      <span className="acts" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="st-link" title="load this batch’s clips and inputs into Bulk" onClick={onReuse}>
+          Reuse
+        </button>
+      </span>
+    </div>
+  );
+}
+
 export function BatchList({
   rows,
   unit,
@@ -110,7 +205,7 @@ export function BatchList({
     if (b.params?.kind === "video") {
       toast({
         title: "SKY was removed",
-        detail: "video pairs can't be re-staged — SKY was removed; videos now run on Wan 3.0 in the Studio Video tab",
+        detail: "video pairs can't be re-staged — SKY was removed; videos now run on Wan 3.0 in the Studio or in Bulk · Clips",
       });
       return;
     }
@@ -161,61 +256,47 @@ export function BatchList({
   }
 
   if (rows === null) {
-    return (
-      <div className="rs-hempty">
-        <div className="t">Loading…</div>
-      </div>
-    );
+    return <div className="st-hempty"><b>Loading…</b></div>;
   }
   const visible = search
     ? rows.filter((b) =>
-        `${b.name ?? ""} ${b.params?.templateName ?? ""} ${b.id.slice(0, 8)}`
+        `${b.name ?? ""} ${b.params?.templateName ?? ""} ${wanBatchView(b.params)?.characterName ?? ""} ${b.id.slice(0, 8)}`
           .toLowerCase()
           .includes(search.toLowerCase()),
       )
     : rows;
   if (visible.length === 0) {
     return (
-      <div className="rs-hempty">
-        <div className="t">
-          {rows.length === 0 ? "No batches yet — run one from Bulk." : "Nothing matches."}
-        </div>
-        <div className="d">⌘⏎ from Bulk staging starts one</div>
+      <div className="st-hempty">
+        <b>{rows.length === 0 ? "No batches yet — run one from Bulk." : "Nothing matches."}</b>
+        <span>⌘⏎ in Bulk queues one</span>
       </div>
     );
   }
   const groups = groupByDay(visible, (b) => b.created_at);
   return (
-    <div className="rs-hrows">
-      <div className="rs-brh" style={{ position: "static" }}>
-        <span>results</span>
-        <span>batch · inputs</span>
-        <span>progress</span>
-        <span className="r">size</span>
-        <span className="r">cost</span>
-        <span className="r">when</span>
-        <span>status</span>
-        <span className="r">actions</span>
-      </div>
+    <>
       {groups.map((g) => (
-        <div key={g.key}>
-          <div className="rs-dayh">
-            <h4>{dayLabel(g.key)}</h4>
-            <span className="n">
+        <section key={g.key} className="st-day">
+          <div className="st-dayh">
+            <b>{dayLabel(g.key)}</b>
+            <span>
               {g.rows.length} batch{g.rows.length === 1 ? "" : "es"}
             </span>
           </div>
-          {g.rows.map((b) => (
-            <BatchRow
-              key={b.id}
-              b={b}
-              unit={unit}
-              onOpen={() => router.push(`/bulk/${b.id}`)}
-              onReuse={() => reuse(b)}
-            />
-          ))}
-        </div>
+          <div className="st-brows">
+            {g.rows.map((b) => (
+              <BatchRowStone
+                key={b.id}
+                b={b}
+                unit={unit}
+                onOpen={() => router.push(`/bulk/${b.id}`)}
+                onReuse={() => reuse(b)}
+              />
+            ))}
+          </div>
+        </section>
       ))}
-    </div>
+    </>
   );
 }

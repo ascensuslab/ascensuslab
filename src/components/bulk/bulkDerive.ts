@@ -324,3 +324,52 @@ export function fmtEta(sec: number): string {
   if (sec < 90) return `~${Math.max(5, Math.round(sec / 5) * 5)} s left`;
   return `~${Math.round(sec / 60)} min left`;
 }
+
+// ── Wan batch monitor (redesign 2026-09 §5 R2) ──
+
+/** "about N min left": the mean elapsed (created → completed) of the batch's DONE items ×
+ *  ⌈remaining ÷ lanes⌉ (lanes = WAN_SUBMIT_PARALLEL), in seconds — null until one is done or
+ *  when nothing remains. Pure. */
+export function wanEtaSec(
+  items: ItemRow[],
+  gens: Record<string, GenRow>,
+  counts: Counts,
+  lanes: number,
+): number | null {
+  const durations: number[] = [];
+  for (const it of items) {
+    const d = genDurationSec(it.generation_id ? gens[it.generation_id] : undefined);
+    if (d != null) durations.push(d);
+  }
+  const remaining = counts.total - counts.done - counts.failed;
+  if (!durations.length || remaining <= 0) return null;
+  const mean = durations.reduce((a, b) => a + b, 0) / durations.length;
+  return mean * Math.ceil(remaining / Math.max(1, lanes));
+}
+
+/** A completed generation's elapsed seconds (created → completed), else null. */
+export function genElapsedSec(gen?: GenRow): number | null {
+  return genDurationSec(gen);
+}
+
+/** Gemini's match for a Wan clip, as one line: "Aria → the woman walking past the storefront ·
+ *  keeps the man on the ledge" (the item's params.analysis — assignments[].target, keep[]);
+ *  null when the clip was not analyzed. Pure and defensive (a field may be absent). */
+export function wanMatchLine(itemParams: unknown, characterName: string): string | null {
+  const o = itemParams && typeof itemParams === "object" ? (itemParams as Record<string, unknown>) : {};
+  const res = o.analysis && typeof o.analysis === "object" ? (o.analysis as Record<string, unknown>) : null;
+  const an = res?.analysis && typeof res.analysis === "object" ? (res.analysis as Record<string, unknown>) : null;
+  if (!an) return null;
+  const strs = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim()) : [];
+  const targets = (Array.isArray(an.assignments) ? an.assignments : [])
+    .map((a) => (a && typeof a === "object" ? (a as Record<string, unknown>).target : null))
+    .filter((t): t is string => typeof t === "string" && t.trim() !== "")
+    .map((t) => t.trim());
+  const keep = strs(an.keep);
+  const who = characterName || "The character";
+  const parts: string[] = [];
+  if (targets.length) parts.push(`${who} → ${targets.join(" · ")}`);
+  if (keep.length) parts.push(`keeps ${keep.join(", ")}`);
+  return parts.length ? parts.join(" · ") : `${who} → the person in the clip`;
+}

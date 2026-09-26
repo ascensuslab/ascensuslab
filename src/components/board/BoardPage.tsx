@@ -4,6 +4,12 @@
 // module. This component renders the DOM skeleton ONCE and never re-renders
 // (no state); initMotionBoard owns the DOM from there. StrictMode double-
 // mount is handled by the module's init/destroy lifecycle.
+// Stone redesign 2026-09 ("Screen: Board", chrome only): the header is the app's 64 px
+// .st-head (title, sub, board picker, counts, volume, export, spend chip) laid over the canvas
+// (the module's coordinates are root-local, so the viewport keeps filling the root); the zoom
+// cluster and the selection bar live in ONE floating pill toolbar at the bottom ("+ Add media",
+// Fit, zoom %, then the module's selection buttons). "+ Add media" hands the picked files to the
+// module's own drop handler (a synthetic drop at the canvas centre) — motionboard.ts unchanged.
 
 import { useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -12,7 +18,12 @@ import * as api from "@/components/board/boardApi";
 import { uploadFile } from "@/lib/uploadClient";
 import { sendBulkSeed } from "@/lib/bulk-handoff";
 import { useDevMode } from "@/lib/useDevMode";
+import SpendChip from "@/components/costs/SpendChip";
 import "@/components/board/motionboard.css";
+
+/** the module's key/gesture list, kept as the hint's tooltip */
+const HINT_LONG =
+  "drop media · click video plays · ⌘-click / ⌘-drag select · B bundle · T trim · corners resize · ⌘ scroll zoom · selected clips → Bulk · Wan 3.0";
 
 export default function BoardPage() {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -23,6 +34,26 @@ export default function BoardPage() {
   // no image deps and offers only the Wan clips send. Read once at init (the
   // layout renders pages after the flag loaded; a toggle applies on reload).
   const { images } = useDevMode();
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  // "+ Add media": the same path as a drop — a synthetic drop event at the canvas centre, so
+  // the module's upload/ghost/placement logic runs untouched.
+  const addFiles = (files: FileList | null) => {
+    const vp = ref.current?.querySelector<HTMLElement>("#mbViewport");
+    if (!vp || !files || files.length === 0) return;
+    const dt = new DataTransfer();
+    for (const f of Array.from(files)) dt.items.add(f);
+    const r = vp.getBoundingClientRect();
+    vp.dispatchEvent(
+      new DragEvent("drop", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt,
+        clientX: r.left + r.width / 2,
+        clientY: r.top + r.height / 2,
+      }),
+    );
+  };
 
   useEffect(() => {
     if (!ref.current) return;
@@ -70,19 +101,24 @@ export default function BoardPage() {
 
   return (
     <div className="mb" ref={ref}>
-      <header id="mbTopbar">
-        <span className="logo">
-          <b>Board</b>
-        </span>
+      <div id="mbViewport">
+        <div id="mbWorld">
+          <div id="mbChips" />
+        </div>
+        <div id="mbEmpty">
+          <div className="t">Drop driving videos and reference images anywhere</div>
+          <div className="d">⌘-click to select a set · B to bundle it</div>
+        </div>
+      </div>
+      <header id="mbTopbar" className="st-head">
+        <span className="st-title">Board</span>
+        <span className="st-sub">pair clips with characters, send bundles to Bulk</span>
         <button id="mbBoardBtn" type="button" title="boards">
           Board ▾
         </button>
         <input id="mbBoardName" maxLength={60} spellCheck={false} autoComplete="off" hidden />
+        <span className="st-spacer" />
         <span id="mbCounts" className="mono" />
-        <span className="hint">
-          drop media · click video plays · ⌘-click / ⌘-drag select · B bundle · T trim · corners
-          resize · ⌘scroll zoom · selected clips → Bulk · Wan 3.0
-        </span>
         <span id="mbVolwrap" title="video volume">
           <svg
             width="13"
@@ -103,29 +139,41 @@ export default function BoardPage() {
         <button id="mbExportBtn" type="button">
           Export zip
         </button>
+        <SpendChip />
       </header>
-      <div id="mbViewport">
-        <div id="mbWorld">
-          <div id="mbChips" />
+      <span className="mb-hint" title={HINT_LONG}>
+        drag to pan · ⌘ scroll to zoom
+      </span>
+      <div className="mb-toolbar">
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*,video/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            addFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        <button type="button" className="add" onClick={() => fileRef.current?.click()}>
+          + Add media
+        </button>
+        <div id="mbZoomctl">
+          <button id="mbZoomOut" type="button" title="zoom out">
+            −
+          </button>
+          <button id="mbZoomFit" type="button" title="⌘1">
+            Fit
+          </button>
+          <button id="mbZoomPct" type="button" title="reset to 100%">
+            100%
+          </button>
+          <button id="mbZoomIn" type="button" title="zoom in">
+            +
+          </button>
         </div>
-        <div id="mbEmpty">
-          <div className="t">Drop driving videos and reference images anywhere</div>
-          <div className="d">⌘-click to select a set · B to bundle it</div>
-        </div>
-      </div>
-      <div id="mbZoomctl">
-        <button id="mbZoomOut" type="button">
-          −
-        </button>
-        <button id="mbZoomPct" type="button" title="reset to 100%">
-          100%
-        </button>
-        <button id="mbZoomIn" type="button">
-          +
-        </button>
-        <button id="mbZoomFit" type="button" title="⌘1">
-          Fit
-        </button>
+        <div id="mbSelbar" hidden />
       </div>
       <div id="mbTrim" hidden>
         <div className="tpanel">
@@ -158,7 +206,6 @@ export default function BoardPage() {
           </div>
         </div>
       </div>
-      <div id="mbSelbar" hidden />
       <div id="mbMarquee" hidden />
       <div id="mbBoardPop" hidden />
       <div id="mbPopover" hidden />

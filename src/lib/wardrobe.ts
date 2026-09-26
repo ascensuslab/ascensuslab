@@ -111,6 +111,34 @@ export function itemsIn<T extends Ordered>(items: readonly T[], folder: string, 
   return items.filter((i) => inside(i.folder)).sort(byWardrobeOrder);
 }
 
+/** The folders directly inside `folder` ("" = the top) among a tree (folderTree's list). */
+export function childFolders(tree: readonly string[], folder: string): string[] {
+  const depth = folder === "" ? 1 : folder.split("/").length + 1;
+  return tree.filter((f) => f.split("/").length === depth && (folder === "" || f.startsWith(`${folder}/`)));
+}
+
+/** Where a folder lands when it is dropped INTO another ("" = the top): `into/leaf`. null when
+ *  that is no move at all — onto itself, into its own subtree, or into the folder it is already
+ *  in — or when the new path would be invalid (too long). */
+export function nestedPath(from: string, into: string): string | null {
+  if (!from || into === from || into.startsWith(`${from}/`) || parentFolder(from) === into) return null;
+  return normalizeFolder(into ? `${into}/${folderLeaf(from)}` : folderLeaf(from)) || null;
+}
+
+/** A folder path after `from` was renamed / moved to `to` (its subfolders follow); other paths
+ *  are returned as they are. */
+export const followFolder = (path: string, from: string, to: string): string =>
+  path === from || path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
+
+/** A folder's pictures after dragging `id` onto `targetId` (before it, or after it): the ids in
+ *  their new order, or null when nothing moves (unknown ids, or dropped onto itself). */
+export function reorderedIds(ids: readonly string[], id: string, targetId: string, after: boolean): string[] | null {
+  if (id === targetId || !ids.includes(id) || !ids.includes(targetId)) return null;
+  const out = ids.filter((x) => x !== id);
+  out.splice(out.indexOf(targetId) + (after ? 1 : 0), 0, id);
+  return out.every((x, i) => x === ids[i]) ? null : out;
+}
+
 // ── pictures ─────────────────────────────────────────────────────────────────
 
 /** An item as a job's picture slot: {url, name} (no name key when it has none). */

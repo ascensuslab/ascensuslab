@@ -3,7 +3,7 @@
 // with the batch's frozen params plus its unique source URLs, so nothing
 // re-uploads.
 
-import type { WanRatio, WanResolution } from "@/lib/wan/types";
+import type { WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
 
 export const BULK_SEED_KEY = "realstagram.bulk.seed";
 
@@ -57,7 +57,19 @@ export type BulkSeed = {
     analyze?: boolean;
     settings?: { resolution?: WanResolution; ratio?: WanRatio; duration?: number | "auto" };
     /** per-clip overrides, keyed by the clip's url ("auto" = the clip's own auto length) */
-    overrides?: Record<string, { notes?: string; extra?: string; duration?: number | "auto" }>;
+    overrides?: Record<
+      string,
+      {
+        notes?: string;
+        extra?: string;
+        duration?: number | "auto";
+        /** R8: the clip's own outfit / background — a wardrobe id, null = none, absent = the batch's */
+        outfitId?: string | null;
+        backgroundId?: string | null;
+      }
+    >;
+    /** the batch-wide labelled references (props, 2026-09-25d): {url, name?, label} — our files */
+    props?: WanProp[];
   };
 };
 
@@ -70,6 +82,12 @@ export function sendBulkSeed(seed: BulkSeed) {
   } catch {
     // storage unavailable — the button just navigates
   }
+}
+
+/** Describe › "Send to Bulk" (redesign 2026-09 §0.3): the text becomes the batch's shared
+ *  "Notes for Gemini · every clip". A notes-only Wan seed: Bulk keeps whatever else it has. */
+export function sendBulkNotes(notes: string) {
+  sendBulkSeed({ sources: [], wan: { clips: [], notes } });
 }
 
 export function takeBulkSeed(): BulkSeed | null {

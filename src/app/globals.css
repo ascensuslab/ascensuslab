@@ -5,12 +5,13 @@
    a/img/heading normalization). Zero utility classes are used in src, so the
    emitted CSS is just that reset. Every visual token lives in rs.css (drop 12
    killed the last of the darkroom palette; SigmaChart's rules moved to rs.css,
-   hueless). html keeps color-scheme:dark exactly as shipped — the rs shell
-   scopes its own color-scheme per theme on top (the scrollbar fix). */
+   hueless). html keeps color-scheme:dark exactly as shipped — the Stone shell
+   (.st-app) scopes its own color-scheme per theme on top (the scrollbar fix).
+   Type is Stone's: Figtree + JetBrains Mono (stone.css --font-ui / --font-num). */
 
 :root {
-  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-num);
 }
 
 * {
@@ -22,9 +23,9 @@ html {
 }
 
 body {
-  background: var(--rs-surface, #0d0c0a);
-  color: var(--rs-text, #e8e3da);
-  font-family: var(--font-sans);
+  background: var(--ground, #121110);
+  color: var(--text, #efece6);
+  font-family: var(--font-ui);
   font-size: 14px;
   line-height: 1.45;
 }

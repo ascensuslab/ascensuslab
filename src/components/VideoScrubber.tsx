@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 // The video-frame selector (Phase Q, extracted for reuse): the player IS the
 // selector — scrub/step to the frame you want and leave it paused there; the
 // caller captures the displayed frame with captureFrame(). Used by /bulk's
-// video-frames mode and the studio Video tab.
+// video-frames mode and the Studio clip panel's Trim.
 
 export const FRAME = 1 / 30; // scrub step — assume 30 fps, close enough for picking
 

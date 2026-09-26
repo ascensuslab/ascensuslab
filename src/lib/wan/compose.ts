@@ -23,7 +23,7 @@ export const MAX_CHANGES = 8;           // changes from the user's notes that re
 export const MAX_NOTES = 6;             // Gemini's clip facts that reach the prompt
 export const MAX_DESCRIPTION = 3;       // sentences of Gemini's clip description that reach the prompt
 export const MAX_PROMPT_CHARS = 20000;  // Wan 3.0 prompt cap
-export const CLIP_MAX_SECONDS = 15;     // reference video cap
+export const CLIP_MAX_SECONDS = 14;     // reference video cap (a longer clip is trimmed to it: /api/video/trim)
 export const TOTAL_MAX_SECONDS = 30;    // clip + output together
 export const MAX_PEOPLE = 3;            // people one job replaces (the UI's cap; checkJob, like fill.py, does not check it)
 export const MAX_PROPS = 6;             // labelled references (props) one job takes; the 10-picture cap still rules
@@ -264,38 +264,20 @@ export function compose(job: WanJob): ComposeResult {
   return { uploads: order, prompt: tidy(render(JOB, values)) + "\n" };
 }
 
-// ── a hand-edited prompt (2026-09-25d) ──────────────────────────────────────
-/** Every @ImageN / @VideoN a prompt names (analyze.ts's token shape: \d is any Unicode digit). */
-const PROMPT_TOKEN = /@(?:Image|Video)\p{Nd}+/gu;
-const PICTURE_WORD: Record<WanUpload["role"], string> = {
-  video: "clip", face: "face picture", body: "body picture", expressions: "expression sheet",
-  outfit: "outfit picture", background: "background picture", prop: "reference picture",
-};
-/** "Subject 1's face picture" / "the background picture" / 'the reference "the red Porsche"'. */
-const pictureWhat = (u: WanUpload): string =>
-  u.role === "prop" && u.label ? `the reference "${u.label.trim()}"`
-    : u.char === null ? `the ${PICTURE_WORD[u.role]}` : `Subject ${u.char + 1}'s ${PICTURE_WORD[u.role]}`;
-
+// ── a hand-edited prompt (2026-09-25d; loosened 2026-09-26, Daniel: "if i decide to edit the
+// prompt completely i will edit it") ─────────────────────────────────────────
 export type PromptOverrideCheck = { ok: true; prompt: string } | { ok: false; error: string };
 
-/** A hand-edited prompt against the job's uploads (compose().uploads) → the text that ships
- *  (trimmed), or what to fix. Not empty; ≤ MAX_PROMPT_CHARS; every @ImageN / @Video1 it names is
- *  one of the uploads; every uploaded picture is named at least once. The edit may reword
- *  anything else — this keeps the uploads and the prompt consistent, nothing more. Pure: the
- *  Studio runs it live, startWanJob runs it before anything is written (its errors are 400s). */
-export function checkPromptOverride(text: string, order: readonly WanUpload[]): PromptOverrideCheck {
+/** A hand-edited prompt → the text that ships (trimmed), or what to fix. Only two rules: not
+ *  empty, and ≤ MAX_PROMPT_CHARS. The edit may say anything else — which @ tokens it names (or
+ *  doesn't) is the user's call; the Studio shows unmentioned / unknown tokens as a hint only.
+ *  Pure: the Studio runs it live, startWanJob runs it before anything is written (its errors are
+ *  400s). */
+export function checkPromptOverride(text: string): PromptOverrideCheck {
   const prompt = typeof text === "string" ? text.trim() : "";
   if (!prompt) return { ok: false, error: "The edited prompt is empty." };
   if (prompt.length > MAX_PROMPT_CHARS) {
     return { ok: false, error: `The prompt is ${prompt.length.toLocaleString("en-US")} characters; Wan 3.0 takes at most 20,000 characters.` };
-  }
-  const cited = new Set(prompt.match(PROMPT_TOKEN) ?? []);
-  const known = new Set(order.map((u) => u.token));
-  const unknown = [...cited].find((t) => !known.has(t));
-  if (unknown) return { ok: false, error: `The prompt mentions ${unknown}, which is not one of the uploaded pictures.` };
-  const uncited = order.find((u) => u.role !== "video" && !cited.has(u.token));
-  if (uncited) {
-    return { ok: false, error: `The prompt never mentions ${uncited.token} (${pictureWhat(uncited)}); remove that picture or mention it.` };
   }
   return { ok: true, prompt };
 }

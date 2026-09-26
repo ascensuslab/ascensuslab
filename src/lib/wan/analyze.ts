@@ -23,7 +23,7 @@ import {
   type WanAnalysis, type WanAnalyzeResult, type WanBody, type WanJob, type WanUpload,
 } from "./types";
 
-const CALL_TIMEOUT_MS = 240_000; // one Gemini call; a 15 s clip with reasoning answers in well under that
+const CALL_TIMEOUT_MS = 240_000; // one Gemini call; a 14 s clip with reasoning answers in well under that
 const MAX_NOTES = 6; // analyze.check(): "the prompt keeps the first 6"
 
 /** The who's-who call failed (the route's status: 502 upstream, 422 refusal, 500 config). */

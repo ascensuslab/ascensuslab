@@ -99,11 +99,13 @@ export type GenRow = {
   image_urls: string[] | null;
   error: string | null;
   created_at: string;
+  /** stamped when the row settles (done or failed) — History's elapsed time */
+  completed_at?: string | null;
   batch_id?: string | null;
 };
 
 const ROW_COLS =
-  "id, status, model, mode, sampler_backend, prompt, params, image_urls, error, created_at";
+  "id, status, model, mode, sampler_backend, prompt, params, image_urls, error, created_at, completed_at";
 
 const GEN_PAGE = 100;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -119,7 +121,7 @@ const SEARCH_DEBOUNCE_MS = 300;
  * and the client agree on what a video is (see VIDEO_MODE_PREFIX).
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function applyGenFilter(q: any, filter: GenFilter, search: string) {
+function applyGenFilter(q: any, filter: GenFilter, search: string, rich = true) {
   if (filter === "video") q = q.like("mode", `${VIDEO_MODE_PREFIX}%`);
   else if (filter === "images") q = q.not("mode", "like", `${VIDEO_MODE_PREFIX}%`).neq("status", "failed");
   else if (filter === "failed") q = q.eq("status", "failed");
@@ -130,7 +132,17 @@ function applyGenFilter(q: any, filter: GenFilter, search: string) {
     // double-quoted and any quote/backslash stripped — otherwise a prompt
     // containing a comma would silently break the whole filter.
     const safe = term.replace(/["\\]/g, "");
-    q = q.or(`prompt.ilike."%${safe}%",params->>seed.eq."${safe}"`);
+    // "Search by character, clip or seed" (redesign 2026-09): a Wan row's first character's
+    // name and its clip's file name live in params.job. `rich` = false retries without the
+    // JSON paths (a PostgREST that refuses them must not blank the search).
+    const parts = [`prompt.ilike."%${safe}%"`, `params->>seed.eq."${safe}"`];
+    if (rich) {
+      parts.push(
+        `params->job->characters->0->>name.ilike."%${safe}%"`,
+        `params->job->clip->>name.ilike."%${safe}%"`,
+      );
+    }
+    q = q.or(parts.join(","));
   }
   return q;
 }
@@ -164,24 +176,21 @@ export function useGenHistory(filter: GenFilter = "all", search = "") {
       // Prefer batch_id (Phase K grouping); fall back for a DB where the bulk
       // migration hasn't run so history never breaks on the column.
       let data: GenRow[] | null = null;
-      const withBatch = await applyGenFilter(
-        supabase.from("generations").select(`${ROW_COLS}, batch_id`),
-        filter,
-        debounced,
-      )
-        .order("created_at", { ascending: false })
-        .range(from, to);
-      if (withBatch.data) {
-        data = withBatch.data as GenRow[];
-      } else {
-        const plain = await applyGenFilter(
-          supabase.from("generations").select(ROW_COLS),
-          filter,
-          debounced,
-        )
+      // Rich search first; each fallback drops one thing an older DB / PostgREST may refuse
+      // (the JSON-path search terms, then batch_id).
+      const tries: { cols: string; rich: boolean }[] = [
+        { cols: `${ROW_COLS}, batch_id`, rich: true },
+        { cols: `${ROW_COLS}, batch_id`, rich: false },
+        { cols: ROW_COLS, rich: false },
+      ];
+      for (const t of debounced.trim() ? tries : [tries[0], tries[2]]) {
+        const res = await applyGenFilter(supabase.from("generations").select(t.cols), filter, debounced, t.rich)
           .order("created_at", { ascending: false })
           .range(from, to);
-        data = (plain.data as GenRow[] | null) ?? null;
+        if (res.data) {
+          data = res.data as GenRow[];
+          break;
+        }
       }
       if (runRef.current !== mine) return; // superseded by a newer filter
       const page = data ?? [];

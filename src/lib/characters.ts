@@ -37,6 +37,10 @@ export type Character = {
   settings: CharacterSettings;
   /** the wardrobe outfit (wardrobe_items.id) a job wears unless it picks another; null = none */
   default_outfit_id: string | null;
+  /** the thumbnail (phase-af, "Character thumbnail (2026-09-26)"): a picture for DISPLAY only —
+   *  cards, chips, the bar — never a reference, never sent to Wan. Our R2 URL under
+   *  characters/{user}/{character}/. null = the default face picture is shown (characterAvatar). */
+  avatar_url: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -89,6 +93,13 @@ export function defaultAsset(c: CharacterWithAssets, role: CharacterRole): Chara
   return list.find((a) => a.is_default) ?? list[0] ?? null;
 }
 
+/** The picture that SHOWS a character (cards, chips, the bar): its thumbnail when one is set,
+ *  else its default face picture, else null. Display only — a job's face is always
+ *  defaultAsset(c, "face") (characterToWan). */
+export function characterAvatar(c: CharacterWithAssets): string | null {
+  return c.avatar_url ?? defaultAsset(c, "face")?.url ?? null;
+}
+
 /** An asset as a job's picture slot: {url, name}. */
 const toPic = (a: CharacterAsset): { url: string; name?: string } => (a.name ? { url: a.url, name: a.name } : { url: a.url });
 
@@ -137,9 +148,11 @@ export type NewCharacter = {
   settings?: CharacterSettings;
 };
 /** Only the fields given change; `settings` replaces the stored settings object as a whole;
- *  `default_outfit_id` must be one of the user's wardrobe OUTFITS (null clears it). */
+ *  `default_outfit_id` must be one of the user's wardrobe OUTFITS (null clears it);
+ *  `avatar_url` must be our R2 URL under the character's folder — upload it with the refs scope —
+ *  (null clears it; needs supabase/phase-af-character-avatar.sql). */
 export type CharacterPatch = Partial<
-  Pick<Character, "name" | "gender" | "notes" | "extra" | "settings" | "default_outfit_id">
+  Pick<Character, "name" | "gender" | "notes" | "extra" | "settings" | "default_outfit_id" | "avatar_url">
 >;
 export type NewCharacterAsset = {
   characterId: string;

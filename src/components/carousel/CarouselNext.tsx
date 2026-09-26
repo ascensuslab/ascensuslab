@@ -4,6 +4,7 @@
 // .rs-runbar is the only whole-set element and disappears on a clean 4-of-4.
 // Ordinal = position (renumbers on drag); the caption under the tile is the
 // slide and travels with it. No percentages anywhere, by design.
+import SidePanel from "@/components/ui/SidePanel";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -64,16 +65,16 @@ export default function CarouselNext({ carouselId }: { carouselId: string }) {
   }, [carouselId, router]);
 
   if (!snap.loaded) {
-    return <><main className="rs-main"><div className="rs-hempty"><div className="t">Loading…</div></div></main></>;
+    return <><div className="rs-main"><div className="rs-hempty"><div className="t">Loading…</div></div></div></>;
   }
   if (snap.notFound || !c) {
     return (
-      <><main className="rs-main">
+      <><div className="rs-main">
         <div className="rs-hempty">
           <div className="t">Carousel not found (or it isn&apos;t yours).</div>
           <div className="d"><Link href="/carousels">Back to Carousels</Link></div>
         </div>
-      </main></>
+      </div></>
     );
   }
 
@@ -104,7 +105,7 @@ export default function CarouselNext({ carouselId }: { carouselId: string }) {
 
   return (
     <>
-      <main className="rs-main">
+      <div className="rs-main">
         <div className="rs-topbar">
           <span className="rs-crumb"><Link href="/carousels">Carousels</Link> <b>/ {c.name}</b></span>
           <span className="rs-spacer" />
@@ -216,9 +217,9 @@ export default function CarouselNext({ carouselId }: { carouselId: string }) {
             {dragId != null && dropAt === slides.length && <div className="rs-dropline" />}
           </div>
         </div>
-      </main>
+      </div>
 
-      <aside className="rs-inspector">
+      <SidePanel bare>
         <div className="rs-insp-body">
           {exporting ? (
             <ExportPanel c={{ ...c, slides }} onDone={() => setExporting(false)} engineSetZip={engine.setZip} zip={snap.zip} />
@@ -254,7 +255,7 @@ export default function CarouselNext({ carouselId }: { carouselId: string }) {
             </Button>
           ) : null}
         </div>
-      </aside>
+      </SidePanel>
       <MediaLightbox
         items={[
           { id: "src", url: c.source_url, statusWord: "source" },

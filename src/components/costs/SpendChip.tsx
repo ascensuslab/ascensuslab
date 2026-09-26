@@ -1,8 +1,8 @@
 "use client";
 
-// Top-bar money chip, billing-mode aware (Daniel's 2026-08-03 pivot): usd
-// mode shows real spend this week + a Costs link; credits mode restores the
-// legacy balance + Buy more. Shared by every rs top bar.
+// The header's money chip (Stone .st-spend, REDESIGN_2026-09 §2), billing-mode aware: usd
+// mode shows "$2.05 this week · Costs" (real app spend, last 7 days — Wan videos on the
+// user's Atlas key are never in it); credits mode keeps the balance + Buy more.
 
 import Link from "next/link";
 import { BILLING_MODE, fmtUsd } from "@/lib/pricing";
@@ -12,28 +12,19 @@ import { useCredits } from "@/lib/useCredits";
 function UsdChip() {
   const spend = useSpend();
   return (
-    <>
-      <span className="rs-credits rs-mono" title="real GPU + describe spend, last 7 days">
-        <b>{spend.loaded ? fmtUsd(spend.totalUsd) : "$—"}</b> this week
-      </span>
-      <Link href="/credits" style={{ fontSize: "var(--rs-t-small)" }}>
-        Costs
-      </Link>
-    </>
+    <span className="st-spend" title="app spend, last 7 days — Wan videos on your Atlas key are not in it">
+      <b>{spend.loaded ? fmtUsd(spend.totalUsd) : "$—"}</b> <span className="d">this week ·</span>{" "}
+      <Link href="/credits">Costs</Link>
+    </span>
   );
 }
 
 function CreditsChip() {
   const { credits } = useCredits();
   return (
-    <>
-      <span className="rs-credits rs-mono">
-        <b>{credits ?? "—"}</b> credits
-      </span>
-      <Link href="/credits" style={{ fontSize: "var(--rs-t-small)" }}>
-        Buy more
-      </Link>
-    </>
+    <span className="st-spend">
+      <b>{credits ?? "—"}</b> <span className="d">credits ·</span> <Link href="/credits">Buy more</Link>
+    </span>
   );
 }
 

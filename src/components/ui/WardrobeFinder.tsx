@@ -1,24 +1,34 @@
 "use client";
 
-// The wardrobe finder (plan 2026-09-25b §4; docs/CHARACTERS_BULK_WAN.md "Wardrobe (2026-09-25b)") —
-// ONE window over the account-wide wardrobe library, for one kind (outfits or backgrounds).
-// Folders on the left: the whole library first ("All outfits"), then every folder in tree order.
-// Pictures on the right: the top row shows the whole library (a tag names the folder of a picture
-// filed in one), a folder shows its own pictures. Upload into the current folder (the "Upload here"
-// tile, or files dropped anywhere on the window — R2 first, then the row), "New folder…" (it lives
-// in this window until a picture lands in it), "Rename…" the current folder (its subfolders
-// follow), drag a picture onto a folder to move it, × removes one (the row only: the file stays in
-// storage for the videos and batches that used it).
-//   With `onPick` it is a picker: a click on a picture picks it and closes; the footer's none
-//   button picks null and closes. Without it (manage mode — the Characters page's "Wardrobe" /
-//   "Backgrounds") a click only selects.
-//   Esc closes — a capture-phase window listener (the MediaLightbox pattern); while a confirm is
-//   up the confirm owns Esc, and while a folder name is being typed Esc cancels the typing first.
-//   ⌘⏎ is swallowed while open (no Generate / Queue behind the window). A click on the scrim
-//   closes. Rendered into <body> through a portal, so no page layout can clip it.
-// WardrobePickRow — one pick shown as a row (thumb, name, tag) with "Choose…" (it owns its finder),
-// the none button and, with `onDefault`, "default". The character page's default outfit and Bulk's
-// Wan tab use it; the Studio opens the finder from its slots instead (WanSlot's `onBrowse`).
+// The wardrobe window (REDESIGN_2026-09 §5 R3 + R11 · App Screens `screen=wardrobe`; the library is
+// docs/CHARACTERS_BULK_WAN.md "Wardrobe (2026-09-25b)") — ONE window over the account-wide
+// wardrobe library: 1040×680, radius 24, --raised over a .55 scrim, rendered into <body> through
+// a portal so no page layout can clip it.
+//   Header: "Wardrobe" + an Outfits | Backgrounds seg (manage mode switches the kind inside the
+//   window; a picker is fixed to the kind it was given and says "Choose an outfit" / "Choose a
+//   background"), a search pill ("Search 13 outfits": empty = the current folder, typed = every
+//   folder, by name or folder) and ✕.
+//   Left (220 px): "All outfits" (the whole library, flat), then the folders as a TREE — children
+//   indented 14 px under their parent, ▸/▾ collapses a subtree, the count is the whole subtree's.
+//   Hover ✕ on a folder deletes it (confirm → every picture in it and under it leaves the wardrobe;
+//   rows only, the files stay in storage). Drag a folder onto another folder → it moves inside it
+//   (onto "All …" = to the top). "+ New folder" makes one INSIDE the selected folder (at the top
+//   from "All …"; a typed "a/b" goes deeper) — it lives in this window until a picture lands in it.
+//   Folders have no order of their own: they are sorted by name.
+//   Right: a 52 px bar — the folder's path as a breadcrumb ("anna / dresses"), "7 outfits · Rename ·
+//   Delete folder" (Rename edits the last name only) and "Upload to dresses". Then the grid: a
+//   folder's subfolders as folder tiles first (click opens, drop onto moves in), then its OWN
+//   pictures — drag one onto another's place to reorder (a line shows where it lands; saved as
+//   sort 0..n, optimistic, put back on an error), or onto a folder (left or a folder tile) to move
+//   it. "All …" and search show pictures flat and don't reorder. The last cell is the drop zone for
+//   files ("+ Drop pictures here"; files dropped anywhere on the window upload too — R2 first,
+//   then the row). Hover a picture → ✕ removes it (confirmed).
+//   With `onPick` it is a picker: a "None" first cell (`noneLabel`) picks null, a click on a
+//   picture picks it, and the window closes after either; `selectedUrl` is ringed. Without it
+//   (manage mode — the Characters page's "Wardrobe" / "Backgrounds") a click only selects.
+//   Esc closes — a capture-phase window listener (the MediaLightbox pattern): while a confirm is up
+//   the confirm owns Esc; a name being typed takes Esc first. ⌘⏎ is swallowed while open (no
+//   Generate / Queue behind the window). A click on the scrim closes.
 
 import {
   useEffect,
@@ -29,25 +39,27 @@ import {
   type DragEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { Folder, FolderOpen } from "lucide-react";
 import { errText, imageSize, isMigrationError, plural } from "@/components/characters/characterUi";
-import Button from "@/components/ui/Button";
 import { confirm } from "@/components/ui/Dialog";
-import { Empty } from "@/components/ui/feedback";
 import { parallel } from "@/lib/parallel";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
-import { useWardrobe, type WardrobeState } from "@/lib/useWardrobe";
+import { useWardrobe } from "@/lib/useWardrobe";
 import {
   WARDROBE_FOLDER_ERROR,
   addWardrobeItem,
+  childFolders,
   folderLeaf,
   folderTree,
+  followFolder,
   itemsIn,
   moveWardrobeItem,
+  nestedPath,
   normalizeFolder,
+  parentFolder,
   removeWardrobeItem,
   renameWardrobeFolder,
+  reorderedIds,
   wardrobeScope,
   type WardrobeItem,
   type WardrobeKind,
@@ -60,51 +72,32 @@ export type WardrobeFinderProps = {
   initialFolder?: string;
   /** the picture in use now: its tile is marked */
   selectedUrl?: string | null;
-  /** pick mode: the picked picture, or null (the footer's none button); the finder closes after.
+  /** pick mode: the picked picture, or null (the "None" cell); the finder closes after.
    *  Absent = manage mode (a click only selects). */
   onPick?: (item: WardrobeItem | null) => void;
-  /** the none button's label in pick mode (default "None") */
+  /** the none cell's label in pick mode (default "None") */
   noneLabel?: string;
-  /** after the library changed here (an upload, a move, a rename, a removal) */
+  /** after the library changed here (an upload, a move, a rename, a removal, a reorder) */
   onChange?: () => void;
   onClose: () => void;
 };
 
-export type WardrobePickRowProps = {
-  /** what the row picks, e.g. "Outfit" */
-  label: string;
-  kind: WardrobeKind;
-  /** the picture picked now; null = none */
-  item: WardrobeItem | null;
-  /** a small word beside the label, e.g. "default" / "picked" */
-  tag?: string;
-  /** the none button's label (and the row's line while nothing is picked) */
-  noneLabel: string;
-  onPick: (item: WardrobeItem | null) => void;
-  /** given → a "default" button (back to the character's default) */
-  onDefault?: () => void;
-  /** after the library changed in the finder */
-  onChange?: () => void;
-};
+/** What a drag carries: a picture (its id) or a folder (its path). Files from the desktop carry "Files". */
+const DRAG_ITEM = "application/x-rs-wardrobe-item";
+const DRAG_FOLDER = "application/x-rs-wardrobe-folder";
+type Drag = { type: "item"; id: string } | { type: "folder"; path: string };
 
-/** What a tile drag carries (the item id); files dragged in from the desktop carry "Files". */
-const DRAG_TYPE = "application/x-rs-wardrobe-item";
-
-const WORDS: Record<WardrobeKind, { all: string; pick: string; manage: string; one: string; many: string }> = {
-  outfit: { all: "All outfits", pick: "Choose an outfit", manage: "Wardrobe", one: "outfit", many: "outfits" },
-  background: {
-    all: "All backgrounds",
-    pick: "Choose a background",
-    manage: "Backgrounds",
-    one: "background",
-    many: "backgrounds",
-  },
+const WORDS: Record<WardrobeKind, { all: string; pick: string; one: string; many: string; tab: string }> = {
+  outfit: { all: "All outfits", pick: "Choose an outfit", one: "outfit", many: "outfits", tab: "Outfits" },
+  background: { all: "All backgrounds", pick: "Choose a background", one: "background", many: "backgrounds", tab: "Backgrounds" },
 };
 
 const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
 
 /** The name a picture is shown by. */
 const nameOf = (it: Pick<WardrobeItem, "name">) => it.name?.trim() || "picture";
+/** …without its picture extension ("dress-01.jpg" → "dress-01"), for captions. */
+export const shortName = (it: Pick<WardrobeItem, "name">) => nameOf(it).replace(/\.(jpe?g|png|webp|avif|heic|gif)$/i, "");
 /** A picture's folder as the tree lists it. */
 const folderOf = (it: Pick<WardrobeItem, "folder">) => normalizeFolder(it.folder) ?? it.folder;
 
@@ -115,14 +108,29 @@ const noSubscribe = () => () => {};
 const onClient = () => true;
 const onServer = () => false;
 
+function FolderIcon({ size = 15 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
+      <path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+    </svg>
+  );
+}
+function SearchIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4.5 4.5" />
+    </svg>
+  );
+}
+
 /** The finder window (see the file header). Renders nothing while closed; reads the library
- *  (useWardrobe) only while open. */
+ *  only while open. */
 export function WardrobeFinder(props: WardrobeFinderProps) {
-  const lib = useWardrobe(props.kind, props.open);
   const client = useSyncExternalStore(noSubscribe, onClient, onServer);
   if (!props.open || !client) return null;
   // mounted per open: every open starts at initialFolder with no leftovers from the last one
-  return createPortal(<FinderWindow key={props.kind} {...props} lib={lib} />, document.body);
+  return createPortal(<FinderWindow key={props.kind} {...props} />, document.body);
 }
 
 export default WardrobeFinder;
@@ -130,34 +138,33 @@ export default WardrobeFinder;
 type Upload = { uid: number; folder: string; name: string; preview: string };
 type Edit = { mode: "new" | "rename"; text: string };
 type Note = { bad: boolean; text: string };
+/** where a dragged picture would land among the folder's pictures */
+type Ins = { id: string; after: boolean };
 
-function FinderWindow({
-  kind,
-  initialFolder,
-  selectedUrl,
-  onPick,
-  noneLabel,
-  onChange,
-  onClose,
-  lib,
-}: WardrobeFinderProps & { lib: WardrobeState }) {
-  const { items, loaded, error, refresh } = lib;
-  const words = WORDS[kind];
+function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, noneLabel, onChange, onClose }: WardrobeFinderProps) {
   const picking = !!onPick;
+  // manage mode switches the kind inside the window; a picker keeps the one it was given
+  const [kind, setKind] = useState<WardrobeKind>(givenKind);
+  const { items, loaded, error, refresh, setLocal } = useWardrobe(kind, true);
+  const words = WORDS[kind];
   const [folder, setFolder] = useState(() => normalizeFolder(initialFolder ?? "") ?? "");
   // folders made here that hold nothing yet (a folder exists only as its pictures' path)
   const [made, setMade] = useState<string[]>([]);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [sel, setSel] = useState<string | null>(null); // manage mode: the clicked picture
-  const [edit, setEdit] = useState<Edit | null>(null); // the inline "New folder…" / "Rename…" input
+  const [edit, setEdit] = useState<Edit | null>(null); // "+ New folder" (left) / "Rename" (the bar)
   const [saving, setSaving] = useState(false);
+  const [q, setQ] = useState("");
   const [ups, setUps] = useState<Upload[]>([]);
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   const [note, setNote] = useState<Note | null>(null);
   const [fileOver, setFileOver] = useState(false);
-  const [dropAt, setDropAt] = useState<string | null>(null); // the folder row under a dragged tile
+  const [drag, setDrag] = useState<Drag | null>(null); // what is being dragged inside the window
+  const [dropAt, setDropAt] = useState<string | null>(null); // the folder a drag would land in
+  const [ins, setIns] = useState<Ins | null>(null); // the reorder line
   const panel = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const dragId = useRef<string | null>(null);
+  const dragRef = useRef<Drag | null>(null); // the same, readable in the drop handlers
   const confirming = useRef(false);
   const scrimDown = useRef(false);
   const uid = useRef(0);
@@ -191,17 +198,32 @@ function FinderWindow({
 
   const top = folder === "";
   const tree = folderTree(items, [...made, folder]);
-  const counts = new Map<string, number>();
-  for (const it of items) counts.set(folderOf(it), (counts.get(folderOf(it)) ?? 0) + 1);
-  const shown = itemsIn(items, folder, top);
-  const upsHere = ups.filter((u) => top || u.folder === folder);
-  const emptyNew = !top && made.includes(folder) && itemsIn(items, folder, true).length === 0;
+  const deepCount = (f: string) => (f === "" ? items.length : itemsIn(items, f, true).length);
+  const needle = q.trim().toLowerCase();
+  const searching = needle !== "";
+  const shown = searching
+    ? itemsIn(items, "", true).filter((it) => nameOf(it).toLowerCase().includes(needle) || folderOf(it).toLowerCase().includes(needle))
+    : itemsIn(items, folder, top);
+  const subs = searching || top ? [] : childFolders(tree, folder);
+  const canReorder = !searching && !top; // a folder's own pictures (All … and search are flat)
+  const upsHere = searching ? [] : ups.filter((u) => top || u.folder === folder);
+  const emptyNew = !top && made.includes(folder) && deepCount(folder) === 0;
+  const readFailed = !!error && items.length === 0;
+  const migration = !!error && isMigrationError(error);
+  // a subtree is hidden while one of its ancestors is collapsed
+  const hidden = (f: string) => {
+    for (let p = parentFolder(f); p; p = parentFolder(p)) if (collapsed.has(p)) return true;
+    return false;
+  };
+  const hasKids = (f: string) => tree.some((x) => x.startsWith(`${f}/`));
 
-  const mark = (id: string, on: boolean) =>
+  const mark = (ids: string[], on: boolean) =>
     setBusy((b) => {
       const next = new Set(b);
-      if (on) next.add(id);
-      else next.delete(id);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
       return next;
     });
 
@@ -210,7 +232,36 @@ function FinderWindow({
     setSel(null);
     setEdit(null);
     setNote(null);
+    setQ("");
+    // its ancestors open up, so the selected row is visible
+    setCollapsed((c) => {
+      let next: Set<string> | null = null;
+      for (let p = parentFolder(f); p; p = parentFolder(p)) {
+        if (c.has(p)) (next ??= new Set(c)).delete(p);
+      }
+      return next ?? c;
+    });
   }
+
+  function switchKind(k: WardrobeKind) {
+    if (k === kind) return;
+    setKind(k);
+    setFolder("");
+    setMade([]);
+    setCollapsed(new Set());
+    setSel(null);
+    setEdit(null);
+    setNote(null);
+    setQ("");
+  }
+
+  const toggle = (f: string) =>
+    setCollapsed((c) => {
+      const next = new Set(c);
+      if (next.has(f)) next.delete(f);
+      else next.add(f);
+      return next;
+    });
 
   /** Pick mode: use it and close. Manage mode: select it. */
   function choose(it: WardrobeItem) {
@@ -231,14 +282,16 @@ function FinderWindow({
     );
     if (!pics.length) return;
     const into = folder;
+    const k = kind;
+    if (searching) setQ(""); // the new pictures land in the folder: show it
     const batch = pics.map((file) => ({ file, uid: ++uid.current, preview: URL.createObjectURL(file) }));
     setUps((u) => [...u, ...batch.map((b) => ({ uid: b.uid, folder: into, name: b.file.name, preview: b.preview }))]);
     const failed: string[] = [];
     await parallel(batch, 3, async ({ file, preview }) => {
       try {
         const size = await imageSize(preview);
-        const url = await uploadFile(file, { scope: wardrobeScope(kind) });
-        await addWardrobeItem({ kind, folder: into, url, name: file.name, width: size?.w ?? null, height: size?.h ?? null });
+        const url = await uploadFile(file, { scope: wardrobeScope(k) });
+        await addWardrobeItem({ kind: k, folder: into, url, name: file.name, width: size?.w ?? null, height: size?.h ?? null });
       } catch (e) {
         failed.push(`${file.name}: ${errText(e)}`);
       }
@@ -250,11 +303,11 @@ function FinderWindow({
     if (failed.length < batch.length) onChange?.();
   }
 
-  /** A tile dropped on a folder row: the picture moves there (a row update; the file stays). */
+  /** A picture dropped on a folder: it moves there, last (a row update; the file stays). */
   async function move(id: string, to: string) {
     const it = items.find((x) => x.id === id);
     if (!it || busy.has(id) || folderOf(it) === to) return;
-    mark(id, true);
+    mark([id], true);
     setNote(null);
     try {
       await moveWardrobeItem(id, { folder: to });
@@ -263,11 +316,80 @@ function FinderWindow({
     } catch (e) {
       setNote({ bad: true, text: `${nameOf(it)} could not be moved: ${errText(e)}` });
     } finally {
-      mark(id, false);
+      mark([id], false);
     }
   }
 
-  /** × on a tile: confirm, then the row goes (the R2 file stays). */
+  /** A picture dropped on another's place: the folder's pictures are renumbered 0..n (only the
+   *  rows whose sort changes are written), shown at once, and read again from the server when a
+   *  write fails (the old order comes back). */
+  async function reorder(id: string, targetId: string, after: boolean) {
+    const own = itemsIn(items, folder);
+    const ids = reorderedIds(
+      own.map((x) => x.id),
+      id,
+      targetId,
+      after,
+    );
+    if (!ids) return;
+    const sortOf = new Map(own.map((x) => [x.id, x.sort]));
+    const changes = ids.map((x, i) => ({ id: x, sort: i })).filter((c) => sortOf.get(c.id) !== c.sort);
+    if (!changes.length) return;
+    const next = new Map(changes.map((c) => [c.id, c.sort]));
+    setLocal((all) => all.map((x) => (next.has(x.id) ? { ...x, sort: next.get(x.id)! } : x)));
+    setNote(null);
+    const failed: string[] = [];
+    await parallel(changes, 4, async (c) => {
+      try {
+        await moveWardrobeItem(c.id, { sort: c.sort });
+      } catch (e) {
+        failed.push(errText(e));
+      }
+    });
+    if (failed.length) {
+      setNote({ bad: true, text: `The new order could not be saved: ${failed[0]}` });
+      await refresh();
+    } else onChange?.();
+  }
+
+  /** A folder dropped on another folder ("" = the top): it moves inside it, with everything in it. */
+  async function nest(from: string, into: string) {
+    const to = nestedPath(from, into);
+    if (!to) {
+      if (from && into !== from && parentFolder(from) !== into && !into.startsWith(`${from}/`)) {
+        setNote({ bad: true, text: WARDROBE_FOLDER_ERROR });
+      }
+      return;
+    }
+    await relocate(from, to);
+  }
+
+  /** Rename / move a folder `from` → `to`: the rows of it and under it move on the server (always
+   *  asked — the list shown may be a read behind), then the folders made here follow. Nothing
+   *  else can be dragged or renamed until the new list is read. */
+  async function relocate(from: string, to: string) {
+    setNote(null);
+    setSaving(true);
+    let moved = 0;
+    try {
+      moved = await renameWardrobeFolder(kind, from, to);
+    } catch (e) {
+      setNote({ bad: true, text: errText(e) });
+      setSaving(false);
+      return;
+    }
+    setMade((m) => [...new Set(m.map((f) => followFolder(f, from, to)))]);
+    setCollapsed((c) => new Set([...c].map((f) => followFolder(f, from, to))));
+    setEdit(null);
+    setFolder((f) => followFolder(f, from, to));
+    if (moved > 0) {
+      await refresh();
+      onChange?.();
+    }
+    setSaving(false);
+  }
+
+  /** ✕ on a tile: confirm, then the row goes (the R2 file stays). */
   async function remove(it: WardrobeItem) {
     if (busy.has(it.id)) return;
     confirming.current = true;
@@ -280,12 +402,13 @@ function FinderWindow({
             ? "It leaves the wardrobe, and a character that wears it by default then has no default outfit. The file stays in storage: videos and batches made with it are not touched."
             : "It leaves the wardrobe. The file stays in storage: videos and batches made with it are not touched.",
         confirmLabel: "Remove picture",
+        cancelLabel: "Keep",
       });
     } finally {
       confirming.current = false;
     }
     if (!ok) return;
-    mark(it.id, true);
+    mark([it.id], true);
     setNote(null);
     try {
       await removeWardrobeItem(it.id);
@@ -295,12 +418,60 @@ function FinderWindow({
     } catch (e) {
       setNote({ bad: true, text: `${nameOf(it)} could not be removed: ${errText(e)}` });
     } finally {
-      mark(it.id, false);
+      mark([it.id], false);
     }
   }
 
-  /** Enter in the inline input: make the folder (under the current one), or rename the current
-   *  folder — the input holds its whole path, so "test/gowns" renames and "gowns" moves it up. */
+  /** "Delete folder" (the bar) or ✕ on a folder row: confirm, then every picture in it and under
+   *  it leaves the wardrobe (rows only — the files stay). A folder made here that holds nothing
+   *  just goes. */
+  async function deleteFolder(path: string) {
+    if (!path) return;
+    const gone = itemsIn(items, path, true);
+    if (gone.length) {
+      confirming.current = true;
+      let ok = false;
+      try {
+        ok = await confirm({
+          title: `Delete ${folderLeaf(path)}?`,
+          body: `Its ${plural(gone.length, words.one, words.many)} leave the wardrobe${
+            tree.some((f) => f.startsWith(`${path}/`)) ? ", with its subfolders" : ""
+          }. The files stay in storage: videos and batches made with them are not touched.`,
+          confirmLabel: "Delete folder",
+          cancelLabel: "Keep",
+        });
+      } finally {
+        confirming.current = false;
+      }
+      if (!ok) return;
+      const ids = gone.map((x) => x.id);
+      mark(ids, true);
+      setNote(null);
+      const failed: string[] = [];
+      await parallel(gone, 3, async (it) => {
+        try {
+          await removeWardrobeItem(it.id);
+        } catch (e) {
+          failed.push(`${nameOf(it)}: ${errText(e)}`);
+        }
+      });
+      mark(ids, false);
+      await refresh();
+      onChange?.();
+      if (failed.length) {
+        setNote({ bad: true, text: `Not everything could be removed — ${failed.join(" · ")}` });
+        return;
+      }
+    }
+    setMade((m) => m.filter((f) => f !== path && !f.startsWith(`${path}/`)));
+    if (folder === path || folder.startsWith(`${path}/`)) {
+      const up = parentFolder(path);
+      openFolder(up && tree.includes(up) ? up : "");
+    }
+  }
+
+  /** Enter (or leaving the input): make a folder inside the selected one (a name, or "a/b" for
+   *  deeper), or rename the selected folder — its last name only. */
   async function commitEdit() {
     if (!edit || saving) return;
     const text = edit.text.trim();
@@ -319,89 +490,205 @@ function FinderWindow({
       return;
     }
     const from = folder;
-    const to = normalizeFolder(text);
+    if (!text) {
+      setNote({ bad: true, text: "The folder needs a new name." });
+      return;
+    }
+    if (text.includes("/")) {
+      setNote({ bad: true, text: "A folder name can't hold “/” — drag the folder onto another one to put it inside." });
+      return;
+    }
+    const parent = parentFolder(from);
+    const to = normalizeFolder(parent ? `${parent}/${text}` : text);
     if (!to) {
-      setNote({ bad: true, text: to === "" ? "The folder needs a new name." : WARDROBE_FOLDER_ERROR });
+      setNote({ bad: true, text: WARDROBE_FOLDER_ERROR });
       return;
     }
     if (to === from) {
       setEdit(null);
       return;
     }
-    if (to.startsWith(`${from}/`)) {
-      setNote({ bad: true, text: "A folder can't move inside itself." });
-      return;
-    }
-    // a folder made here that holds nothing has no rows to rename
-    const real = itemsIn(items, from, true).length > 0;
-    if (real) {
-      setSaving(true);
-      try {
-        await renameWardrobeFolder(kind, from, to);
-      } catch (e) {
-        setNote({ bad: true, text: errText(e) });
-        setSaving(false);
-        return;
-      }
-      setSaving(false);
-    }
-    const follow = (f: string) => (f === from || f.startsWith(`${from}/`) ? to + f.slice(from.length) : f);
-    setMade((m) => [...new Set(m.map(follow))]);
-    openFolder(to);
-    if (real) {
-      await refresh();
-      onChange?.();
-    }
+    await relocate(from, to);
   }
 
+  // ── drag and drop ──
+  const startDrag = (e: DragEvent, d: Drag) => {
+    dragRef.current = d;
+    setDrag(d);
+    e.dataTransfer.effectAllowed = "move";
+    if (d.type === "item") e.dataTransfer.setData(DRAG_ITEM, d.id);
+    else e.dataTransfer.setData(DRAG_FOLDER, d.path);
+  };
+  const endDrag = () => {
+    dragRef.current = null;
+    setDrag(null);
+    setDropAt(null);
+    setIns(null);
+  };
+  /** Can what is dragged land in folder `f`? A picture: when it is not there already. A folder:
+   *  when that nests it somewhere new. */
+  const accepts = (d: Drag | null, f: string) => {
+    if (!d) return false;
+    if (d.type === "folder") return nestedPath(d.path, f) !== null;
+    const it = items.find((x) => x.id === d.id);
+    return !!it && folderOf(it) !== f;
+  };
+  /** A folder row, or a folder tile: a drop target for pictures and folders. */
+  const folderDrop = (f: string) => ({
+    onDragOver: (e: DragEvent) => {
+      if (!hasType(e, DRAG_ITEM) && !hasType(e, DRAG_FOLDER)) return; // files fall through: they upload
+      e.preventDefault();
+      e.stopPropagation();
+      const ok = accepts(dragRef.current, f);
+      e.dataTransfer.dropEffect = ok ? "move" : "none";
+      setIns(null);
+      setDropAt((d) => (ok ? f : d === f ? null : d));
+    },
+    onDragLeave: (e: DragEvent) => {
+      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+      setDropAt((d) => (d === f ? null : d));
+    },
+    onDrop: (e: DragEvent) => {
+      if (!hasType(e, DRAG_ITEM) && !hasType(e, DRAG_FOLDER)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const d = dragRef.current;
+      endDrag();
+      if (!d || !accepts(d, f)) return;
+      if (d.type === "item") void move(d.id, f);
+      else void nest(d.path, f);
+    },
+  });
+  /** A picture of the folder: a drop target for reordering (left half = before it). */
+  const tileDrop = (it: WardrobeItem) => ({
+    onDragOver: (e: DragEvent) => {
+      const d = dragRef.current;
+      if (!canReorder || d?.type !== "item" || !hasType(e, DRAG_ITEM)) return;
+      if (!shown.some((x) => x.id === d.id)) return; // from another folder: drop it on a folder
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = "move";
+      const r = e.currentTarget.getBoundingClientRect();
+      const after = e.clientX > r.left + r.width / 2;
+      setDropAt(null);
+      setIns((x) => (x && x.id === it.id && x.after === after ? x : d.id === it.id ? null : { id: it.id, after }));
+    },
+    onDrop: (e: DragEvent) => {
+      const d = dragRef.current;
+      if (!canReorder || d?.type !== "item" || !hasType(e, DRAG_ITEM)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const r = e.currentTarget.getBoundingClientRect();
+      const after = e.clientX > r.left + r.width / 2;
+      endDrag();
+      void reorder(d.id, it.id, after);
+    },
+  });
+
   const folderRow = (f: string, label: string, depth: number) => {
-    const n = f === "" ? items.length : (counts.get(f) ?? 0);
-    const Icon = folder === f ? FolderOpen : Folder;
+    const n = deepCount(f);
+    const on = !searching && folder === f;
+    const kids = f !== "" && hasKids(f);
+    const shut = collapsed.has(f);
     return (
-      <button
+      <div
         key={f || "(top)"}
-        type="button"
-        className={cls("fr", folder === f && "on", dropAt === f && "over")}
+        role="treeitem"
+        tabIndex={0}
+        aria-selected={on}
+        aria-expanded={kids ? !shut : undefined}
+        className={cls("st-wf-fr", on && "on", dropAt === f && "over", drag?.type === "folder" && drag.path === f && "dragging")}
         style={{ "--d": depth } as CSSProperties}
         title={f || label}
-        aria-current={folder === f ? "true" : undefined}
         data-folder={f}
+        draggable={f !== "" && !saving}
+        onDragStart={(e) => {
+          if (f === "") return;
+          e.stopPropagation();
+          startDrag(e, { type: "folder", path: f });
+        }}
+        onDragEnd={endDrag}
         onClick={() => openFolder(f)}
-        onDragOver={(e) => {
-          if (!hasType(e, DRAG_TYPE)) return; // files fall through to the window: they upload
-          e.preventDefault();
-          e.stopPropagation();
-          e.dataTransfer.dropEffect = "move";
-          if (dropAt !== f) setDropAt(f);
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openFolder(f);
+          } else if (kids && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+            e.preventDefault();
+            if (shut === (e.key === "ArrowRight")) toggle(f);
+          }
         }}
-        onDragLeave={(e) => {
-          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-          setDropAt((d) => (d === f ? null : d));
-        }}
-        onDrop={(e) => {
-          if (!hasType(e, DRAG_TYPE)) return;
-          e.preventDefault();
-          e.stopPropagation();
-          setDropAt(null);
-          const id = e.dataTransfer.getData(DRAG_TYPE) || dragId.current;
-          dragId.current = null;
-          if (id) void move(id, f);
-        }}
+        {...folderDrop(f)}
       >
-        <Icon size={13} strokeWidth={1.75} aria-hidden />
+        {f !== "" && (
+          <button
+            type="button"
+            className={cls("tg", !kids && "none")}
+            tabIndex={-1}
+            aria-label={shut ? `open ${label}` : `close ${label}`}
+            disabled={!kids}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggle(f);
+            }}
+          >
+            {kids && (
+              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden className={shut ? undefined : "open"}>
+                <path d="M3.5 2l3.5 3-3.5 3z" fill="currentColor" />
+              </svg>
+            )}
+          </button>
+        )}
+        <FolderIcon />
         <span className="nm">{label}</span>
         {n > 0 && <span className="n">{n}</span>}
-      </button>
+        {f !== "" && (
+          <button
+            type="button"
+            className="del"
+            title="Delete folder"
+            aria-label={`delete ${f}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              void deleteFolder(f);
+            }}
+          >
+            ✕
+          </button>
+        )}
+      </div>
     );
   };
 
-  const title = picking ? words.pick : words.manage;
-  const readFailed = !!error && items.length === 0;
-  const migration = !!error && isMigrationError(error);
+  const editInput = (placeholder: string, label: string) => (
+    <input
+      className="st-wf-edit"
+      autoFocus
+      value={edit?.text ?? ""}
+      disabled={saving}
+      placeholder={placeholder}
+      aria-label={label}
+      onChange={(e) => {
+        const text = e.target.value;
+        setEdit((x) => (x ? { ...x, text } : x));
+      }}
+      onBlur={() => void commitEdit()}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || e.metaKey || e.ctrlKey) return;
+        e.preventDefault();
+        void commitEdit();
+      }}
+    />
+  );
+
+  const title = picking ? words.pick : "Wardrobe";
+  const crumbs = top ? [] : folder.split("/").map((name, i, all) => ({ name, path: all.slice(0, i + 1).join("/") }));
+  const tiles = subs.length + shown.length + upsHere.length;
 
   return (
     <div
-      className="rs-modal-ov rs-wfov"
+      className="st-wf-ov"
       onMouseDown={(e) => {
         scrimDown.current = e.target === e.currentTarget;
       }}
@@ -423,7 +710,7 @@ function FinderWindow({
     >
       <div
         ref={panel}
-        className={cls("rs-wfinder", fileOver && "over")}
+        className={cls("st-wf", fileOver && "over", drag && "dragging")}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -439,181 +726,325 @@ function FinderWindow({
           } else e.dataTransfer.dropEffect = "none";
         }}
         onDragLeave={(e) => {
-          if (!panel.current?.contains(e.relatedTarget as Node | null)) setFileOver(false);
+          if (!panel.current?.contains(e.relatedTarget as Node | null)) {
+            setFileOver(false);
+            setDropAt(null);
+            setIns(null);
+          }
         }}
         onDrop={(e) => {
           e.preventDefault();
           e.stopPropagation();
           setFileOver(false);
-          setDropAt(null);
+          endDrag();
           if (!hasType(e, "Files") || readFailed) return;
           const files = Array.from(e.dataTransfer.files ?? []);
           if (files.length) void addFiles(files);
         }}
       >
-        <div className="ph">
-          <h5 className="rs-cap">{title}</h5>
-          <span className="ln" />
-          <span className="k">esc closes</span>
+        <div className="st-wf-head">
+          <span className="t">{title}</span>
+          {!picking && (
+            <div className="st-wf-tabs" role="tablist" aria-label="kind">
+              {(["outfit", "background"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={kind === k}
+                  className={kind === k ? "on" : undefined}
+                  onClick={() => switchKind(k)}
+                >
+                  {WORDS[k].tab}
+                </button>
+              ))}
+            </div>
+          )}
+          <span className="st-spacer" />
+          <label className="st-wf-search">
+            <SearchIcon />
+            <input
+              type="search"
+              value={q}
+              placeholder={`Search ${loaded ? `${items.length} ` : ""}${words.many}`}
+              aria-label={`search the ${words.many}`}
+              disabled={readFailed}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setSel(null);
+              }}
+            />
+          </label>
+          <button type="button" className="st-x plain st-wf-close" aria-label="close" title="Close · esc" onClick={onClose}>
+            ✕
+          </button>
         </div>
 
-        <div className="rs-wfbody">
-          <div className="rs-wffolders">
-            {folderRow("", words.all, 0)}
-            {tree.map((f) => folderRow(f, folderLeaf(f), f.split("/").length))}
-            <div className="acts">
-              {edit ? (
+        <div className="st-wf-body">
+          <nav className="st-wf-folders" aria-label="folders">
+            <div role="tree" aria-label="folders" className="st-wf-tree">
+              {folderRow("", words.all, 0)}
+              {tree.filter((f) => !hidden(f)).map((f) => folderRow(f, folderLeaf(f), f.split("/").length - 1))}
+            </div>
+            {edit?.mode === "new" ? (
+              <div className="st-wf-new">{editInput(top ? "folder name" : `inside ${folderLeaf(folder)}`, "new folder name")}</div>
+            ) : (
+              <button
+                type="button"
+                className="st-wf-add"
+                disabled={readFailed}
+                title={top ? "A folder at the top" : `A folder inside ${folder}`}
+                onClick={() => {
+                  setNote(null);
+                  setEdit({ mode: "new", text: "" });
+                }}
+              >
+                + New folder
+              </button>
+            )}
+          </nav>
+
+          <div className="st-wf-main">
+            <div className="st-wf-bar">
+              {edit?.mode === "rename" ? (
                 <>
-                  <input
-                    className="rs-input"
-                    autoFocus
-                    value={edit.text}
-                    disabled={saving}
-                    placeholder={edit.mode === "new" ? (top ? "folder name" : `inside ${folderLeaf(folder)}`) : "the folder's new path"}
-                    aria-label={edit.mode === "new" ? "new folder name" : `rename ${folder}`}
-                    onChange={(e) => {
-                      const text = e.target.value;
-                      setEdit((x) => (x ? { ...x, text } : x));
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key !== "Enter" || e.metaKey || e.ctrlKey) return;
-                      e.preventDefault();
-                      void commitEdit();
-                    }}
-                  />
-                  <span className="kh">{saving ? "renaming…" : "↵ saves · esc cancels"}</span>
+                  {crumbs.length > 1 && <span className="st-wf-crumbs dim">{parentFolder(folder).split("/").join(" / ")} /</span>}
+                  {editInput("the folder's new name", `rename ${folder}`)}
+                  <span className="s">{saving ? "renaming…" : "↵ saves · esc cancels"}</span>
+                </>
+              ) : searching ? (
+                <>
+                  <span className="t">Search</span>
+                  <span className="s">
+                    <span className="st-num">{shown.length}</span> of <span className="st-num">{items.length}</span> {words.many} · every folder
+                  </span>
                 </>
               ) : (
                 <>
-                  <Button
-                    size="sm"
-                    variant="quiet"
-                    disabled={readFailed}
-                    onClick={() => {
-                      setNote(null);
-                      setEdit({ mode: "new", text: "" });
-                    }}
-                  >
-                    New folder…
-                  </Button>
-                  {!top && (
-                    <Button
-                      size="sm"
-                      variant="quiet"
-                      onClick={() => {
-                        setNote(null);
-                        setEdit({ mode: "rename", text: folder });
-                      }}
-                    >
-                      Rename…
-                    </Button>
+                  <span className="st-wf-crumbs" title={folder || words.all}>
+                    {top ? (
+                      <b>{words.all}</b>
+                    ) : (
+                      crumbs.map((c, i) =>
+                        i === crumbs.length - 1 ? (
+                          <b key={c.path}>{c.name}</b>
+                        ) : (
+                          <span key={c.path}>
+                            <button type="button" className="st-wf-lk" onClick={() => openFolder(c.path)}>
+                              {c.name}
+                            </button>
+                            <span className="sep"> / </span>
+                          </span>
+                        ),
+                      )
+                    )}
+                  </span>
+                  <span className="s">
+                    {loaded && !readFailed && (
+                      <>
+                        <span className="st-num">{shown.length}</span> {shown.length === 1 ? words.one : words.many}
+                      </>
+                    )}
+                    {!top && (
+                      <>
+                        {" · "}
+                        <button
+                          type="button"
+                          className="st-wf-lk"
+                          onClick={() => {
+                            setNote(null);
+                            setEdit({ mode: "rename", text: folderLeaf(folder) });
+                          }}
+                        >
+                          Rename
+                        </button>
+                        {" · "}
+                        <button type="button" className="st-wf-lk" onClick={() => void deleteFolder(folder)}>
+                          Delete folder
+                        </button>
+                      </>
+                    )}
+                  </span>
+                </>
+              )}
+              <span className="st-spacer" />
+              <button
+                type="button"
+                className="st-btn primary"
+                disabled={readFailed}
+                onClick={() => fileInput.current?.click()}
+              >
+                {top || searching ? "Upload" : `Upload to ${folderLeaf(folder)}`}
+              </button>
+            </div>
+            {note && <p className={cls("st-wf-note", note.bad && "bad")}>{note.text}</p>}
+            {error && !readFailed && <p className="st-wf-note bad">The wardrobe could not be read again: {error}</p>}
+
+            <div
+              className="st-wf-scroll"
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIns(null);
+              }}
+            >
+              {readFailed ? (
+                <div className="st-wf-empty">
+                  <b>{migration ? "The wardrobe needs its database table" : "The wardrobe could not be read"}</b>
+                  <span>{migration ? `${error} in the Supabase SQL editor` : error}</span>
+                </div>
+              ) : !loaded ? (
+                <div className="st-wf-grid" aria-busy="true">
+                  {Array.from({ length: 6 }, (_, i) => (
+                    <div key={i} className="st-wf-cell">
+                      <div className="st-wf-pic ghost">
+                        <span className="st-shimmer" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  <div className="st-wf-grid">
+                    {picking && !searching && (
+                      <div className="st-wf-cell">
+                        <button
+                          type="button"
+                          className={cls("st-wf-none", !selectedUrl && "st-ring")}
+                          onClick={() => {
+                            onPick?.(null);
+                            onClose();
+                          }}
+                        >
+                          {noneLabel ?? "None"}
+                        </button>
+                        <span className="cap"> </span>
+                      </div>
+                    )}
+                    {subs.map((f) => (
+                      <div key={`f:${f}`} className="st-wf-cell">
+                        <button
+                          type="button"
+                          className={cls("st-wf-sub", dropAt === f && "over", drag?.type === "folder" && drag.path === f && "dragging")}
+                          title={f}
+                          data-folder={f}
+                          draggable={!saving}
+                          onDragStart={(e) => startDrag(e, { type: "folder", path: f })}
+                          onDragEnd={endDrag}
+                          onClick={() => openFolder(f)}
+                          {...folderDrop(f)}
+                        >
+                          <FolderIcon size={28} />
+                          <b>{folderLeaf(f)}</b>
+                          <span className="st-num">{deepCount(f)}</span>
+                        </button>
+                        <span className="cap">folder</span>
+                      </div>
+                    ))}
+                    {shown.map((it) => {
+                      const name = nameOf(it);
+                      const f = folderOf(it);
+                      const on = picking ? !!selectedUrl && it.url === selectedUrl : sel === it.id;
+                      const working = busy.has(it.id);
+                      const line = ins?.id === it.id ? (ins.after ? "ins-after" : "ins-before") : null;
+                      return (
+                        <div key={it.id} className={cls("st-wf-cell", line)} {...tileDrop(it)}>
+                          <div
+                            className={cls(
+                              "st-wf-pic",
+                              on && "st-ring",
+                              working && "up",
+                              drag?.type === "item" && drag.id === it.id && "dragging",
+                            )}
+                            role="button"
+                            tabIndex={0}
+                            title={f ? `${name} · ${f}` : name}
+                            aria-label={picking ? `use ${name}` : name}
+                            aria-pressed={on}
+                            data-id={it.id}
+                            draggable={!working}
+                            onDragStart={(e) => {
+                              const img = e.currentTarget.querySelector("img");
+                              if (img) e.dataTransfer.setDragImage(img, img.clientWidth / 2, img.clientHeight / 2);
+                              startDrag(e, { type: "item", id: it.id });
+                            }}
+                            onDragEnd={endDrag}
+                            onClick={() => choose(it)}
+                            onKeyDown={(e) => {
+                              if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+                              e.preventDefault();
+                              choose(it);
+                            }}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={thumbUrl(it.url, 200)} alt="" loading="lazy" draggable={false} onError={thumbFallback} />
+                            {working && <span className="st-shimmer" />}
+                            <span className="dim" />
+                            <button
+                              type="button"
+                              className="st-x"
+                              title="remove from the wardrobe"
+                              aria-label={`remove ${name}`}
+                              disabled={working}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void remove(it);
+                              }}
+                            >
+                              ✕
+                            </button>
+                          </div>
+                          <span className="cap" title={name}>
+                            {searching && f ? `${f}/` : ""}
+                            {shortName(it)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                    {upsHere.map((u) => (
+                      <div key={u.uid} className="st-wf-cell" title={`${u.name} · uploading…`}>
+                        <div className="st-wf-pic up">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={u.preview} alt="" />
+                          <span className="st-shimmer" />
+                        </div>
+                        <span className="cap">uploading…</span>
+                      </div>
+                    ))}
+                    {!searching && (
+                      <div className="st-wf-cell">
+                        <button
+                          type="button"
+                          className={cls("st-dash st-wf-drop", fileOver && "over")}
+                          onClick={() => fileInput.current?.click()}
+                        >
+                          <span className="plus">+</span>
+                          <span>Drop pictures here</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  {tiles === 0 ? (
+                    <p className="st-wf-hint">
+                      {searching
+                        ? `No ${words.many} match “${q.trim()}”.`
+                        : top
+                          ? `No ${words.many} yet: upload pictures here, or drop them anywhere on this window.`
+                          : emptyNew
+                            ? "A new folder: it is kept once a picture is uploaded into it or dragged onto it."
+                            : "Nothing in this folder."}
+                    </p>
+                  ) : (
+                    !picking &&
+                    shown.length > 0 && (
+                      <p className="st-wf-hint">
+                        {canReorder
+                          ? "Drag a picture onto another’s place to reorder, or onto a folder to move it."
+                          : "Drag a picture onto a folder to move it."}
+                      </p>
+                    )
                   )}
                 </>
               )}
             </div>
-          </div>
-
-          <div className="rs-wfgrid">
-            <div className="here">
-              <span className="rs-cap sm" title={folder || words.all}>
-                {top ? words.all : folder}
-              </span>
-              {loaded && !readFailed && <span className="n">{plural(shown.length, words.one, words.many)}</span>}
-            </div>
-            {note && <p className={cls("rs-hint", note.bad && "bad", "rs-wfnote")}>{note.text}</p>}
-            {error && !readFailed && (
-              <p className="rs-hint bad rs-wfnote">The wardrobe could not be read again: {error}</p>
-            )}
-            {readFailed ? (
-              <Empty
-                variant="mini"
-                title={migration ? "The wardrobe needs its database table" : "The wardrobe could not be read"}
-                detail={migration ? `${error} in the Supabase SQL editor` : error}
-              />
-            ) : !loaded ? (
-              <div className="rs-mpempty">loading…</div>
-            ) : (
-              <>
-                <div className="rs-chargrid">
-                  {shown.map((it) => {
-                    const name = nameOf(it);
-                    const f = folderOf(it);
-                    const on = picking ? !!selectedUrl && it.url === selectedUrl : sel === it.id;
-                    const working = busy.has(it.id);
-                    return (
-                      <div
-                        key={it.id}
-                        className={cls("rs-charpic", on && "on", working && "up")}
-                        role="button"
-                        tabIndex={0}
-                        title={f ? `${name} · ${f}` : name}
-                        aria-label={picking ? `use ${name}` : name}
-                        aria-pressed={on}
-                        data-id={it.id}
-                        draggable={!working}
-                        onDragStart={(e) => {
-                          dragId.current = it.id;
-                          e.dataTransfer.effectAllowed = "move";
-                          e.dataTransfer.setData(DRAG_TYPE, it.id);
-                        }}
-                        onDragEnd={() => {
-                          dragId.current = null;
-                          setDropAt(null);
-                        }}
-                        onClick={() => choose(it)}
-                        onKeyDown={(e) => {
-                          if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-                          e.preventDefault();
-                          choose(it);
-                        }}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={thumbUrl(it.url, 200)} alt="" loading="lazy" draggable={false} onError={thumbFallback} />
-                        {top && f && <span className="fd">{f}</span>}
-                        <span className="lb">{name}</span>
-                        <button
-                          type="button"
-                          className="rs-x"
-                          title="remove from the wardrobe"
-                          aria-label={`remove ${name}`}
-                          disabled={working}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void remove(it);
-                          }}
-                        >
-                          ×
-                        </button>
-                      </div>
-                    );
-                  })}
-                  {upsHere.map((u) => (
-                    <div key={u.uid} className="rs-charpic up" title={`${u.name} · uploading…`}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={u.preview} alt="" />
-                      <span className="lb">uploading…</span>
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    className={cls("rs-charadd", fileOver && "over")}
-                    onClick={() => fileInput.current?.click()}
-                  >
-                    <span className="plus">+</span>
-                    <span>Upload here</span>
-                  </button>
-                </div>
-                {shown.length === 0 && upsHere.length === 0 && (
-                  <p className="rs-hint">
-                    {top
-                      ? `No ${words.many} yet: upload pictures here, or drop them anywhere on this window.`
-                      : emptyNew
-                        ? "A new folder: it is kept once a picture is uploaded into it or dragged onto it."
-                        : "Nothing directly in this folder."}
-                  </p>
-                )}
-              </>
-            )}
           </div>
         </div>
 
@@ -629,83 +1060,7 @@ function FinderWindow({
             if (files.length) void addFiles(files);
           }}
         />
-
-        <div className="rs-mpanfoot">
-          <span className="s">
-            {picking ? "Click a picture to use it. " : ""}
-            Pictures dropped here go into {top ? "the top of the library" : `“${folder}”`}; drag a picture onto a folder
-            to move it.
-          </span>
-          <span className="sp" />
-          {picking && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                onPick?.(null);
-                onClose();
-              }}
-            >
-              {noneLabel ?? "None"}
-            </Button>
-          )}
-          <Button size="sm" variant="quiet" onClick={onClose}>
-            Close
-          </Button>
-        </div>
       </div>
-    </div>
-  );
-}
-
-/** One pick as a row: thumb · label (+ tag) · name, then "Choose…" (opens this row's own finder
- *  at the picture's folder), the none button (disabled while nothing is picked) and, with
- *  `onDefault`, "default". */
-export function WardrobePickRow({ label, kind, item, tag, noneLabel, onPick, onDefault, onChange }: WardrobePickRowProps) {
-  const [open, setOpen] = useState(false);
-  const name = item ? nameOf(item) : noneLabel;
-  const where = item ? folderOf(item) : "";
-  return (
-    <div className="rs-wpickrow" data-kind={kind}>
-      <span className="th">
-        {item && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={thumbUrl(item.url, 64)} alt="" onError={thumbFallback} />
-        )}
-      </span>
-      <span className="m">
-        <span className="t">
-          {label}
-          {tag && <span className="tg">{tag}</span>}
-        </span>
-        <span className="s" title={where ? `${name} · ${where}` : name}>
-          {name}
-          {where && <span className="fd"> · {where}</span>}
-        </span>
-      </span>
-      <span className="acts">
-        <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
-          Choose…
-        </Button>
-        <Button size="sm" variant="quiet" disabled={!item} onClick={() => onPick(null)}>
-          {noneLabel}
-        </Button>
-        {onDefault && (
-          <Button size="sm" variant="quiet" onClick={onDefault}>
-            default
-          </Button>
-        )}
-      </span>
-      <WardrobeFinder
-        kind={kind}
-        open={open}
-        initialFolder={where}
-        selectedUrl={item?.url ?? null}
-        onPick={onPick}
-        noneLabel={noneLabel}
-        onChange={onChange}
-        onClose={() => setOpen(false)}
-      />
     </div>
   );
 }

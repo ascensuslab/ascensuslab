@@ -1,53 +1,24 @@
 "use client";
 
-// Shared chrome for the auth pages: the render wall (founder-picked banner)
-// and the 34px crop-mark. Outside the app shell — no rail, no credits.
-//
-// The wall is a mono/color pair of the SAME render: the color layer sits on
-// top, masked to a soft circle that follows the cursor (CSS vars, no React
-// state — mousemove writes straight to the DOM). Both layers share one slow
-// 60s push-in zoom (scale 1 → 1.1, runs once) so the mask stays registered.
-
-import { useRef } from "react";
+// Shared chrome for the auth pages (Stone, REDESIGN_2026-09 §3): the grayscale render wall
+// (≈62 % of the width) and the 44 px lens mark. Outside the app shell — no dock, no money.
 
 export function AuthWall() {
-  const ref = useRef<HTMLDivElement>(null);
   return (
-    <div
-      ref={ref}
-      className="rs-auth-art"
-      onMouseMove={(e) => {
-        const el = ref.current;
-        if (!el) return;
-        const r = el.getBoundingClientRect();
-        el.style.setProperty("--mx", `${e.clientX - r.left}px`);
-        el.style.setProperty("--my", `${e.clientY - r.top}px`);
-      }}
-    >
+    <div className="rs-auth-art" aria-hidden>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/brand/auth-wall.webp" alt="" />
-      <div className="tint" aria-hidden>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/auth-wall-color.webp" alt="" />
-      </div>
-      {/* the crop-mark viewfinder framing the color window (brand mark corners) */}
-      <span className="spot" aria-hidden>
-        <i />
-        <i />
-        <i />
-        <i />
-      </span>
     </div>
   );
 }
 
+/** The lens mark: four rounded corner brackets with "RS" inside (the dock's logo, 44 px). */
 export function AuthMark() {
   return (
-    <span className="rs-auth-mk">
-      <i />
-      <i />
-      <i />
-      <i />
+    <span className="rs-auth-mk" aria-hidden>
+      <svg width="44" height="44" viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M2 9V6a4 4 0 0 1 4-4h3 M19 2h3a4 4 0 0 1 4 4v3 M26 19v3a4 4 0 0 1-4 4h-3 M9 26H6a4 4 0 0 1-4-4v-3" />
+      </svg>
       <span>RS</span>
     </span>
   );

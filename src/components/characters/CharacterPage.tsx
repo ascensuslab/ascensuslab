@@ -1,31 +1,37 @@
 "use client";
 
-// /characters/[id] — one character (docs/CHARACTERS_BULK_WAN.md §7). The inspector holds the
-// character itself: its name and gender (and Delete), References (face / body / expression sheet
-// — the default of each is what a job uses), Default outfit (one picture of the wardrobe library,
-// "Wardrobe (2026-09-25b)" — chosen in the WardrobeFinder, saved as default_outfit_id) and Defaults
-// (notes for Gemini, extra instruction, video settings — Studio › Video fills them in when its own
-// fields are still empty). The main column shows the videos made with it, newest first; a click
-// reuses one in the Studio. Every file goes to our R2 first (uploadFile with the refs scope), then
-// the asset is recorded (/api/characters/assets); the list is then read again, so the defaults
-// shown are the server's.
+// /characters/[id] — one character (REDESIGN_2026-09 §5 R3 · App Screens `screen=character`; the
+// mechanism is docs/CHARACTERS_BULK_WAN.md §7).
+//   Main: "References" — three role cards (Face · Body · Expression sheet, 300 px tall, the
+//   default picture contained on white with "★ default"); a role's other pictures sit under it as
+//   52 px thumbs (click = make it the default, ✕ = remove); each card is a drop zone and the dashed
+//   "+" beside the role's name adds pictures (R2 first under the character's folder — uploadFile
+//   with the refs scope — then /api/characters/assets; the first picture of a role becomes its
+//   default). Then "Videos with Aria": the videos made with the character, newest first, 8-up
+//   9:16 (a click reuses one in the Studio), or the empty state.
+//   Right (SidePanel): "Thumbnail" (a display-only picture for the cards and the bar — never a
+//   reference, never sent to Wan; null = the default face is shown: characterAvatar; drop or click
+//   → uploadFile with the refs scope → PATCH avatar_url; ✕ → null), the name (saved on blur) and
+//   Woman / Man (saved on click); "Default outfit"
+//   (a wardrobe outfit, chosen in the WardrobeFinder or among the alternates beside it; ✕ = none);
+//   "Defaults for her videos" (notes for Gemini, extra instruction, resolution, ratio, the describe
+//   check — Studio › Video fills them in when its own fields are still empty). Everything saves
+//   by itself: the defaults 600 ms after the last change (updateCharacter), the rest at once; the
+//   footer says "Saving…", "Saved · 21:40" or why it could not. "Delete character…" confirms.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Star } from "lucide-react";
-import { Group } from "@/components/studio/Inspector";
-import { WanSlot } from "@/components/studio/WanSlot";
-import Button from "@/components/ui/Button";
+import SpendChip from "@/components/costs/SpendChip";
 import { confirm as confirmDialog } from "@/components/ui/Dialog";
-import { WardrobePickRow } from "@/components/ui/WardrobeFinder";
-import GridTile from "@/components/ui/GridTile";
 import LazyVideo from "@/components/ui/LazyVideo";
-import { Check, Hint, Input, Label, Seg, Select, Textarea } from "@/components/ui/fields";
+import SidePanel from "@/components/ui/SidePanel";
+import { WardrobeFinder, shortName } from "@/components/ui/WardrobeFinder";
 import { toast, ToastHost } from "@/components/ui/feedback";
 import {
   CHARACTER_NAME_MAX,
   addCharacterAsset,
+  characterAvatar,
   defaultAsset,
   deleteCharacter,
   fetchCharacters,
@@ -43,19 +49,25 @@ import { createClient } from "@/lib/supabase/client";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
 import { isVideoRow, wanAtlasUsd } from "@/lib/useSpend";
+import { useWardrobe } from "@/lib/useWardrobe";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
-import type { WanRatio, WanResolution } from "@/lib/wan/types";
-import type { WardrobeItem } from "@/lib/wardrobe";
-import { GENDERS, errText, imageSize, isMigrationError, plural } from "./characterUi";
+import type { WanGender, WanRatio, WanResolution } from "@/lib/wan/types";
+import { itemsIn, normalizeFolder, type WardrobeItem } from "@/lib/wardrobe";
+import GenderSeg from "./GenderSeg";
+import { errText, imageSize, isMigrationError, plural } from "./characterUi";
 
 const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
 
 type RefRole = "face" | "body" | "expressions";
-const REFS: { role: RefRole; title: string; hint: string }[] = [
-  { role: "face", title: "Face", hint: "face, hair and complexion · needed for a video" },
-  { role: "body", title: "Body", hint: "body and proportions · optional" },
-  { role: "expressions", title: "Expression sheet", hint: "four panels of expressions · optional" },
+const REFS: { role: RefRole; title: string; note: string; drop: string; w: number }[] = [
+  { role: "face", title: "Face", note: "required", drop: "a face picture", w: 184 },
+  { role: "body", title: "Body", note: "optional", drop: "a body picture", w: 286 },
+  { role: "expressions", title: "Expression sheet", note: "optional", drop: "an expression sheet", w: 226 },
 ];
+
+/** Her / his, for the copy that speaks about the character. */
+const pron = (g: WanGender) =>
+  g === "man" ? { she: "he", her: "him", Her: "His", pos: "his" } : { she: "she", her: "her", Her: "Her", pos: "her" };
 
 /** A file on its way to R2 (shown with its local preview until the asset is recorded). */
 type Pending = { uid: number; role: CharacterRole; name: string; preview: string };
@@ -71,6 +83,18 @@ const toDefaults = (c: CharacterWithAssets): Defaults => ({
 });
 const sameDefaults = (a: Defaults, b: Defaults) =>
   a.notes === b.notes && a.extra === b.extra && a.resolution === b.resolution && a.ratio === b.ratio && a.describe === b.describe;
+/** The defaults' autosave waits this long after the last change. */
+const SAVE_DELAY_MS = 600;
+
+/** "21:40" */
+const hhmm = (iso: string | null | undefined) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime())
+    ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })
+    : "";
+};
+/** 9.4 → "0:09" */
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
 /** The generations columns the Videos grid reads (the user's own rows, RLS). */
 type VideoRow = {
@@ -84,17 +108,25 @@ type VideoRow = {
   created_at: string;
 };
 const VIDEO_COLS = "id, status, prompt, mode, params, image_urls, error, created_at";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VIDEO_LIMIT = 200;
 const isLive = (r: VideoRow) => r.status !== "completed" && r.status !== "failed";
 /** "[video] wan3 · 10s · 480p — notes…" → "wan3 · 10s · 480p — notes…" */
 const rowLabel = (r: VideoRow) => (r.prompt ?? "").replace(/^\[video\]\s*/, "") || "video";
+/** The job's length in seconds (params.settings.duration), when there is one. */
+const rowSeconds = (r: VideoRow): number | null => {
+  const s = (r.params?.settings as { duration?: unknown } | undefined)?.duration;
+  return typeof s === "number" && Number.isFinite(s) && s > 0 ? s : null;
+};
 
 type Load = "loading" | "ok" | "missing" | "notfound" | "error";
+type SaveState = { saving: number; error: string | null; at: string | null };
 
 export default function CharacterPage({ id }: { id: string }) {
   const router = useRouter();
   const cid = id.toLowerCase();
-  const [c, setC] = useState<CharacterWithAssets | null>(null);
+  const [c, setCState] = useState<CharacterWithAssets | null>(null);
+  const cRef = useRef<CharacterWithAssets | null>(null);
   const [load, setLoad] = useState<Load>("loading");
   const [loadError, setLoadError] = useState("");
   const seq = useRef(0); // the newest read wins; a write's answer beats any read still under way
@@ -102,10 +134,26 @@ export default function CharacterPage({ id }: { id: string }) {
   const [pending, setPending] = useState<Pending[]>([]);
   const [working, setWorking] = useState<ReadonlySet<string>>(new Set()); // asset ids being changed
   const [nameDraft, setNameDraft] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Defaults | null>(null); // null = the saved values, untouched
-  const [saving, setSaving] = useState(false);
+  const [draft, setDraftState] = useState<Defaults | null>(null); // null = the saved values, untouched
+  const draftRef = useRef<Defaults | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chain = useRef<Promise<void>>(Promise.resolve()); // saves run one after the other
+  const [save, setSave] = useState<SaveState>({ saving: 0, error: null, at: null });
   const [rows, setRows] = useState<VideoRow[] | null>(null);
   const [rowsError, setRowsError] = useState<string | null>(null);
+  const [outfitOpen, setOutfitOpen] = useState(false);
+  const [over, setOver] = useState<RefRole | "avatar" | null>(null); // the card a file is dragged over
+  const [avatarUp, setAvatarUp] = useState<string | null>(null); // the thumbnail on its way (local preview)
+  const wardrobe = useWardrobe("outfit", load === "ok");
+
+  const putC = (next: CharacterWithAssets | null) => {
+    cRef.current = next;
+    setCState(next);
+  };
+  const putDraft = (next: Defaults | null) => {
+    draftRef.current = next;
+    setDraftState(next);
+  };
 
   /** Read the character again (the list route; there is no one-character GET). `quiet`: a
    *  failure after the first load only toasts and keeps what is shown. */
@@ -115,7 +163,8 @@ export default function CharacterPage({ id }: { id: string }) {
       try {
         const found = (await fetchCharacters()).find((x) => x.id === cid) ?? null;
         if (my !== seq.current) return;
-        setC(found);
+        cRef.current = found;
+        setCState(found);
         setLoad(found ? "ok" : "notfound");
       } catch (e) {
         if (my !== seq.current) return;
@@ -133,7 +182,7 @@ export default function CharacterPage({ id }: { id: string }) {
   /** A write answered with the whole character: show it (and drop older reads in flight). */
   const settle = (next: CharacterWithAssets) => {
     seq.current++;
-    setC(next);
+    putC(next);
   };
 
   useEffect(() => {
@@ -144,7 +193,8 @@ export default function CharacterPage({ id }: { id: string }) {
     const { data, error } = await createClient()
       .from("generations")
       .select(VIDEO_COLS)
-      .eq("character_id", cid)
+      // R15: X as ANY subject — Subject 1's column, or params.characterIds (jsonb array) containing X
+      .or(UUID_RE.test(cid) ? `character_id.eq.${cid},params->characterIds.cs.["${cid}"]` : `character_id.eq.${cid}`)
       .order("created_at", { ascending: false })
       .limit(VIDEO_LIMIT);
     if (error) {
@@ -169,61 +219,105 @@ export default function CharacterPage({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [live, loadVideos]);
 
-  // ── the character's fields ──
-  async function patch(p: CharacterPatch, what: string): Promise<boolean> {
-    if (!c) return false;
+  // ── saving ──
+  /** One PATCH of the character; the footer shows "Saving…" while any is under way, then
+   *  "Saved · hh:mm" or the error. */
+  async function patch(p: CharacterPatch): Promise<boolean> {
+    const cur = cRef.current;
+    if (!cur) return false;
+    setSave((s) => ({ ...s, saving: s.saving + 1 }));
     try {
-      settle(await updateCharacter(c.id, p));
+      settle(await updateCharacter(cur.id, p));
+      setSave((s) => ({ saving: s.saving - 1, error: null, at: new Date().toISOString() }));
       return true;
     } catch (e) {
-      toast({ title: `The ${what} could not be saved`, detail: errText(e) });
+      const error = errText(e);
+      setSave((s) => ({ ...s, saving: s.saving - 1, error }));
       return false;
     }
   }
 
-  /** The default outfit: a wardrobe outfit, or none (null). The answer is the whole character;
-   *  it is then read again (the finder may have changed the library meanwhile). */
-  async function pickDefaultOutfit(item: WardrobeItem | null) {
-    if (!c || (c.default_outfit?.id ?? null) === (item?.id ?? null)) return;
-    if (await patch({ default_outfit_id: item?.id ?? null }, "default outfit")) await reload(true);
+  /** Save the defaults as they are now (queued behind any save under way). Nothing to save when
+   *  they equal the saved ones; after a save the draft goes unless it changed meanwhile. */
+  const saveDefaults = () => {
+    chain.current = chain.current.then(async () => {
+      const d = draftRef.current;
+      const cur = cRef.current;
+      if (!d || !cur) return;
+      if (sameDefaults(d, toDefaults(cur))) {
+        if (draftRef.current === d) putDraft(null);
+        return;
+      }
+      const ok = await patch({
+        notes: d.notes,
+        extra: d.extra,
+        settings: { resolution: d.resolution, ratio: d.ratio, describe: d.describe },
+      });
+      if (ok && draftRef.current === d) putDraft(null);
+    });
+  };
+  const saveDefaultsRef = useRef(saveDefaults);
+  useEffect(() => {
+    saveDefaultsRef.current = saveDefaults;
+  });
+
+  /** A change to the defaults: shown at once, saved 600 ms after the last one. */
+  function edit(p: Partial<Defaults>) {
+    const cur = cRef.current;
+    if (!cur) return;
+    putDraft({ ...(draftRef.current ?? toDefaults(cur)), ...p });
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      saveDefaultsRef.current();
+    }, SAVE_DELAY_MS);
   }
+
+  // leaving the page with a change still waiting: save it now
+  useEffect(
+    () => () => {
+      if (!timer.current) return;
+      clearTimeout(timer.current);
+      timer.current = null;
+      saveDefaultsRef.current();
+    },
+    [],
+  );
 
   async function saveName() {
-    if (!c || nameDraft === null) return;
+    const cur = cRef.current;
+    if (!cur || nameDraft === null) return;
     const name = nameDraft.trim();
     setNameDraft(null);
-    if (!name || name === c.name) return; // empty → back to the saved name
-    await patch({ name }, "name");
+    if (!name || name === cur.name) return; // empty → back to the saved name
+    await patch({ name });
   }
 
-  async function saveDefaults() {
-    if (!c || !draft || saving) return;
-    setSaving(true);
-    const ok = await patch(
-      {
-        notes: draft.notes,
-        extra: draft.extra,
-        settings: { resolution: draft.resolution, ratio: draft.ratio, describe: draft.describe },
-      },
-      "defaults",
-    );
-    setSaving(false);
-    if (ok) {
-      setDraft(null);
-      toast({ kind: "ok", title: "Defaults saved" });
-    }
+  /** The default outfit: a wardrobe outfit, or none (null). */
+  async function pickDefaultOutfit(item: WardrobeItem | null) {
+    const cur = cRef.current;
+    if (!cur || (cur.default_outfit?.id ?? null) === (item?.id ?? null)) return;
+    await patch({ default_outfit_id: item?.id ?? null });
   }
 
   async function remove() {
-    if (!c) return;
+    const cur = cRef.current;
+    if (!cur) return;
+    const p = pron(cur.gender);
     const ok = await confirmDialog({
-      title: `Delete ${c.name}?`,
-      body: "Its pictures leave this list (the files stay in storage) and its videos stay in History, no longer linked to it. This can't be undone.",
-      confirmLabel: "Delete character",
+      title: `Delete ${cur.name}?`,
+      body: `${p.Her} references go with ${p.her}. ${p.Her} videos stay, without a character. Files stay in storage.`,
+      confirmLabel: "Delete",
+      cancelLabel: "Keep",
+      danger: true,
     });
     if (!ok) return;
+    if (timer.current) {
+      clearTimeout(timer.current); // nothing left to save
+      timer.current = null;
+    }
     try {
-      await deleteCharacter(c.id);
+      await deleteCharacter(cur.id);
       router.push("/characters");
     } catch (e) {
       toast({ title: "The character could not be deleted", detail: errText(e) });
@@ -232,16 +326,17 @@ export default function CharacterPage({ id }: { id: string }) {
 
   // ── pictures ──
   /** Upload files for a role (R2 first, under the character's folder), record each as an
-   *  asset, then read the character again. `makeDefault`: the new picture becomes the role's
-   *  default (the references); otherwise only a role's first picture does (server rule). */
-  async function addFiles(role: CharacterRole, files: File[], makeDefault = false) {
-    if (!c) return;
+   *  asset, then read the character again. A role's first picture becomes its default (the
+   *  server's rule); later ones are listed under it. */
+  async function addFiles(role: CharacterRole, files: File[]) {
+    const cur = cRef.current;
+    if (!cur) return;
     const pics = files.filter((f) => f.type.startsWith("image/"));
     if (pics.length < files.length) {
       toast({ title: "Pictures only", detail: `${plural(files.length - pics.length, "file")} skipped` });
     }
     if (!pics.length) return;
-    const characterId = c.id;
+    const characterId = cur.id;
     const items = pics.map((file) => ({ file, uid: ++uidRef.current, preview: URL.createObjectURL(file) }));
     setPending((p) => [...p, ...items.map(({ file, uid, preview }) => ({ uid, role, name: file.name, preview }))]);
     await parallel(items, 3, async ({ file, preview }) => {
@@ -255,7 +350,6 @@ export default function CharacterPage({ id }: { id: string }) {
           name: file.name,
           width: size?.w ?? null,
           height: size?.h ?? null,
-          makeDefault,
         });
       } catch (e) {
         toast({ title: "Upload failed", detail: `${file.name}: ${errText(e)}` });
@@ -266,16 +360,34 @@ export default function CharacterPage({ id }: { id: string }) {
     for (const it of items) URL.revokeObjectURL(it.preview);
   }
 
-  /** Make an asset its role's default, or remove it (a removed default passes to the next). */
+  /** Make an asset its role's default, or remove it (a removed default passes to the next; the
+   *  default is removed only after a confirm). */
   async function changeAsset(a: CharacterAsset, how: "default" | "remove") {
     if (working.has(a.id)) return;
+    if (how === "remove" && a.is_default) {
+      const role = REFS.find((r) => r.role === a.role)?.title.toLowerCase() ?? a.role;
+      const next = (cRef.current?.assets[a.role].length ?? 0) > 1;
+      const ok = await confirmDialog({
+        title: `Remove the default ${role}?`,
+        body: next
+          ? "The next picture of this role becomes the default. The file stays in storage."
+          : "A job then has no picture for this role. The file stays in storage.",
+        confirmLabel: "Remove picture",
+        cancelLabel: "Keep",
+        danger: true,
+      });
+      if (!ok) return;
+    }
     setWorking((w) => new Set(w).add(a.id));
     try {
       if (how === "default") await setDefaultAsset(a.id);
       else await removeAsset(a.id);
       await reload(true);
     } catch (e) {
-      toast({ title: how === "default" ? "The default could not be changed" : "The picture could not be removed", detail: errText(e) });
+      toast({
+        title: how === "default" ? "The default could not be changed" : "The picture could not be removed",
+        detail: errText(e),
+      });
     } finally {
       setWorking((w) => {
         const next = new Set(w);
@@ -284,308 +396,579 @@ export default function CharacterPage({ id }: { id: string }) {
       });
     }
   }
-  const makeDefault = (a: CharacterAsset) => void changeAsset(a, "default");
-  const dropAsset = (a: CharacterAsset) => void changeAsset(a, "remove");
+
+  /** The thumbnail: upload (the refs scope — it lands under the character's folder), then PATCH
+   *  avatar_url; the footer says "Saved" or why not (before phase-af: "run supabase/…"). */
+  async function setAvatarFile(files: File[]) {
+    const cur = cRef.current;
+    const file = files.find((f) => f.type.startsWith("image/"));
+    if (!cur || avatarUp) return;
+    if (!file) {
+      toast({ title: "Pictures only", detail: "The thumbnail is a picture." });
+      return;
+    }
+    const preview = URL.createObjectURL(file);
+    setAvatarUp(preview);
+    try {
+      const url = await uploadFile(file, { scope: { kind: "refs", characterId: cur.id } });
+      await patch({ avatar_url: url });
+    } catch (e) {
+      toast({ title: "Upload failed", detail: `${file.name}: ${errText(e)}` });
+    } finally {
+      setAvatarUp(null);
+      URL.revokeObjectURL(preview);
+    }
+  }
+
+  const fileDrag = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+  // file drops on a role card or on the thumbnail: the target says which (data-drop)
+  type DropAt = RefRole | "avatar";
+  const dropAt = (e: DragEvent) => (e.currentTarget as HTMLElement).dataset.drop as DropAt;
+  const dropProps = {
+    onDragOver: (e: DragEvent) => {
+      if (!fileDrag(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      const at = dropAt(e);
+      setOver((o) => (o === at ? o : at));
+    },
+    onDragLeave: (e: DragEvent) => {
+      if ((e.currentTarget as Node).contains(e.relatedTarget as Node | null)) return;
+      const at = dropAt(e);
+      setOver((o) => (o === at ? null : o));
+    },
+    onDrop: (e: DragEvent) => {
+      if (!fileDrag(e)) return;
+      e.preventDefault();
+      setOver(null);
+      const at = dropAt(e);
+      const files = Array.from(e.dataTransfer.files ?? []);
+      if (!files.length) return;
+      if (at === "avatar") void setAvatarFile(files);
+      else void addFiles(at, files);
+    },
+  };
 
   // ── render ──
-  const done = (rows ?? []).filter((r) => r.status === "completed");
-  const atlasTotal = done.reduce((s, r) => s + wanAtlasUsd(r), 0);
-  const shown = c ? (draft ?? toDefaults(c)) : null;
-  const dirty = !!c && !!draft && !sameDefaults(draft, toDefaults(c));
-  const edit = (p: Partial<Defaults>) => c && setDraft((d) => ({ ...(d ?? toDefaults(c)), ...p }));
-
-  let body: React.ReactNode;
   if (load !== "ok" || !c) {
-    body = (
-      <div className="rs-hempty">
-        {load === "loading" ? (
-          <div className="t">Loading…</div>
-        ) : load === "missing" ? (
-          <>
-            <div className="t">Characters needs its database tables</div>
-            <div className="d">{loadError} in the Supabase SQL editor</div>
-          </>
-        ) : load === "notfound" ? (
-          <>
-            <div className="t">Character not found (or it isn&apos;t yours).</div>
-            <div className="d">
-              <Link href="/characters">Back to Characters</Link>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="t">The character could not be loaded</div>
-            <div className="d">{loadError}</div>
-          </>
-        )}
-      </div>
-    );
-  } else if (rows === null) {
-    body = (
-      <div className="rs-hempty">
-        <div className="t">Loading the videos…</div>
-      </div>
-    );
-  } else if (rows.length === 0) {
-    body = (
-      <div className="rs-hempty">
-        <div className="t">{rowsError ? "The videos could not be loaded" : `No videos with ${c.name} yet`}</div>
-        <div className="d">
-          {rowsError ?? `pick ${c.name} as Subject 1 in Studio › Video and generate — the video lands here`}
+    return (
+      <>
+        <div className="st-head">
+          <Link href="/characters" className="st-crumb">
+            Characters
+          </Link>
+          <span className="st-spacer" />
+          <SpendChip />
         </div>
-      </div>
-    );
-  } else {
-    body = (
-      <div className="rs-hgrid">
-        {rows.map((r) => {
-          const url = r.image_urls?.[0];
-          const label = rowLabel(r);
-          const reuse = `/?reuse=${r.id}`;
-          return (
-            <div key={r.id} className="rs-chartile">
-              <GridTile
-                url={url}
-                skel={!url && r.status !== "failed"}
-                fail={r.status === "failed" ? { word: "failed", reason: r.error ?? undefined } : null}
-                renderMedia={url && isVideoRow(r) ? () => <LazyVideo src={url} /> : undefined}
-                meta={isLive(r) ? "rendering…" : new Date(r.created_at).toLocaleString()}
-                title="Reuse these inputs in the Studio"
-                onOpen={() => router.push(reuse)}
-              />
-              <Link href={reuse} className="rs-charcap" title={label}>
-                <span className="lbl">{label}</span>
-                <span className="rs-mono">≈ {fmtUsd(wanAtlasUsd(r))} on your Atlas key</span>
-              </Link>
-            </div>
-          );
-        })}
-      </div>
+        <div className="st-body">
+          <div className="st-ch-msg">
+            {load === "loading" ? (
+              <b>Loading…</b>
+            ) : load === "missing" ? (
+              <>
+                <b>Characters needs its database tables</b>
+                <span>{loadError} in the Supabase SQL editor</span>
+              </>
+            ) : load === "notfound" ? (
+              <>
+                <b>Character not found (or it isn’t yours).</b>
+                <span>
+                  <Link href="/characters">Back to Characters</Link>
+                </span>
+              </>
+            ) : (
+              <>
+                <b>The character could not be loaded</b>
+                <span>{loadError}</span>
+              </>
+            )}
+          </div>
+        </div>
+        <ToastHost />
+      </>
     );
   }
 
+  const p = pron(c.gender);
+  const shown = draft ?? toDefaults(c);
+  const done = (rows ?? []).filter((r) => r.status === "completed");
+  const atlasTotal = done.reduce((s, r) => s + wanAtlasUsd(r), 0);
+  const have = REFS.filter((r) => c.assets[r.role].length > 0).map((r) => r.title.toLowerCase());
+  const sub = have.length
+    ? have.length === 1
+      ? `${have[0]} only`
+      : `${have.slice(0, -1).join(", ")} and ${have[have.length - 1]}`
+    : "no pictures yet";
+
+  // the default outfit and up to three alternates: the others in its folder, else the newest
+  const outfit = c.default_outfit;
+  const others = outfit
+    ? itemsIn(wardrobe.items, normalizeFolder(outfit.folder) ?? outfit.folder).filter((x) => x.id !== outfit.id)
+    : [];
+  const alts = (
+    others.length
+      ? others
+      : [...wardrobe.items].filter((x) => x.id !== outfit?.id).sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+  ).slice(0, 3);
+
+  // the empty Videos state's ghosted tiles: the character's own pictures
+  const avatar = characterAvatar(c); // the thumbnail, else the default face (display only)
+  const ghostPics = REFS.map((r) => defaultAsset(c, r.role)?.url).filter((u): u is string => !!u);
+
+  const saveLine = save.saving > 0 ? (
+    <span className="st-cp-save">Saving…</span>
+  ) : save.error ? (
+    <span className="st-cp-save bad" title={save.error}>
+      {save.error}
+    </span>
+  ) : (
+    <span className="st-cp-save">
+      Saved · <span className="st-num">{hhmm(save.at ?? c.updated_at)}</span>
+    </span>
+  );
+
   return (
     <>
-      <main className="rs-main">
-        <div className="rs-topbar">
-          <span className="rs-crumb">
-            <Link href="/characters">Characters</Link>
-            {c && (
-              <>
-                {" / "}
-                <b>{c.name}</b>
-              </>
-            )}
-          </span>
-          <span className="rs-spacer" />
-        </div>
-        {c && load === "ok" && (
-          <div className="rs-secthead">
-            <h2 className="rs-sectionhead">Videos</h2>
-            <span className="n rs-mono">
-              {rows === null
-                ? "…"
-                : `${plural(rows.length, "video")}${rows.length >= VIDEO_LIMIT ? " (the newest)" : ""} · ≈ ${fmtUsd(atlasTotal)} on your Atlas key`}
-            </span>
+      <div className="st-head">
+        <Link href="/characters" className="st-crumb">
+          Characters
+        </Link>
+        <span className="st-crumb-sep">/</span>
+        <span className="st-title st-cp-title">{c.name}</span>
+        <span className="st-sub">
+          {c.gender} · {sub}
+        </span>
+        <span className="st-spacer" />
+        <SpendChip />
+      </div>
+
+      <div className="st-body side st-cp-body">
+        <section className="st-cp-sec">
+          <div className="st-cp-h">
+            <b>References</b>
+            <span>★ is what a job uses · drop a picture on a role to add it</span>
           </div>
-        )}
-        <div className="rs-hlist">{body}</div>
-      </main>
-
-      <aside className="rs-inspector">
-        {c && load === "ok" && shown ? (
-          <>
-            <div className="rs-insp-body">
-              <Group title="Character">
-                <div className="rs-charhead">
-                  <Input
-                    aria-label="name"
-                    value={nameDraft ?? c.name}
-                    maxLength={CHARACTER_NAME_MAX}
-                    onChange={(e) => setNameDraft(e.target.value)}
-                    onBlur={() => void saveName()}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
-                      if (e.key === "Escape") setNameDraft(null);
-                    }}
-                  />
-                  <Seg options={GENDERS} value={c.gender} onChange={(gender) => void patch({ gender }, "gender")} />
-                </div>
-                <Hint>Pick {c.name} for a person in Studio › Video (or in Bulk) to fill that person from here.</Hint>
-              </Group>
-
-              <Group title="References">
-                <div className="rs-wslots">
-                  {REFS.map((r) => {
-                    const def = defaultAsset(c, r.role);
-                    const all = c.assets[r.role];
-                    const up = pending.filter((p) => p.role === r.role).pop();
-                    return (
-                      <div key={r.role} className="rs-charref" data-role={r.role}>
-                        <WanSlot
-                          title={r.title}
-                          hint={r.hint}
-                          slot={
-                            up
-                              ? { url: "", name: up.name, preview: up.preview, uploading: true }
-                              : def
-                                ? { url: def.url, name: def.name ?? undefined }
-                                : null
-                          }
-                          meta={def ? `${def.name ?? "picture"} · ${all.length > 1 ? `default of ${all.length}` : "default"}` : undefined}
-                          onFile={(f) => void addFiles(r.role, [f], true)}
-                          onClear={def && !up ? () => dropAsset(def) : undefined}
-                        />
-                        {all.length > 1 && (
-                          <AssetList assets={all} working={working} onDefault={makeDefault} onRemove={dropAsset} />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-                <Hint>
-                  A job uses the default of each (★). A new picture becomes the default; the earlier ones stay listed
-                  under it. Drop a file on a slot or click it.
-                </Hint>
-              </Group>
-
-              <Group title="Default outfit">
-                <WardrobePickRow
-                  label="Outfit"
-                  kind="outfit"
-                  item={c.default_outfit ?? null}
-                  noneLabel="none"
-                  onPick={(item) => void pickDefaultOutfit(item)}
-                  onChange={() => void reload(true)}
-                />
-                <Hint>
-                  Worn when {c.name} is picked in Studio › Video or Bulk; a job can choose another outfit from the
-                  wardrobe, or none.
-                </Hint>
-              </Group>
-
-              <Group title="Defaults" tag={dirty ? "not saved" : undefined} tagBad={dirty}>
-                <Label>Notes for Gemini</Label>
-                <Textarea
-                  className="rs-wtext"
-                  value={shown.notes}
-                  placeholder="e.g. She has no tattoos and wears no jewellery."
-                  onChange={(e) => edit({ notes: e.target.value })}
-                />
-                <div className="rs-wgap">
-                  <Label>Extra instruction</Label>
-                </div>
-                <Textarea
-                  className="rs-wtext"
-                  value={shown.extra}
-                  placeholder="e.g. change from day to night"
-                  onChange={(e) => edit({ extra: e.target.value })}
-                />
-                <div className="rs-wgap">
-                  <Label>Resolution</Label>
-                </div>
-                <Seg
-                  options={WAN_RESOLUTIONS.map((r) => ({ value: r, label: r }))}
-                  value={shown.resolution}
-                  onChange={(resolution) => edit({ resolution })}
-                />
-                <div className="rs-wgen">
-                  <div>
-                    <Label>Ratio</Label>
-                    <Select value={shown.ratio} onChange={(e) => edit({ ratio: e.target.value as WanRatio })}>
-                      {WAN_RATIOS.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </Select>
+          <div className="st-cp-refs">
+            {REFS.map((r) => {
+              const def = defaultAsset(c, r.role);
+              const rest = c.assets[r.role].filter((a) => a.id !== def?.id);
+              const ups = pending.filter((x) => x.role === r.role);
+              const lead = !def ? ups[0] : undefined; // the first upload of an empty role fills the card
+              const input = `st-cp-file-${r.role}`;
+              return (
+                <div key={r.role} className="st-cp-role" data-role={r.role} style={{ width: r.w }}>
+                  <div
+                    className={cls("st-cp-card", !def && !lead && "empty", over === r.role && "over")}
+                    data-drop={r.role}
+                    {...dropProps}
+                  >
+                    {def ? (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={thumbUrl(def.url, 400)} alt={def.name ?? r.title} onError={thumbFallback} />
+                        <span className="st-cp-star">★ default</span>
+                        {working.has(def.id) && <span className="st-shimmer" />}
+                        <button
+                          type="button"
+                          className="st-x"
+                          title="remove this picture"
+                          aria-label={`remove the default ${r.title.toLowerCase()}`}
+                          disabled={working.has(def.id)}
+                          onClick={() => void changeAsset(def, "remove")}
+                        >
+                          ✕
+                        </button>
+                      </>
+                    ) : lead ? (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={lead.preview} alt="" className="up" />
+                        <span className="st-shimmer" />
+                      </>
+                    ) : (
+                      <label htmlFor={input} className="st-cp-drop">
+                        <span className="plus">+</span>
+                        <b>Drop {r.drop}</b>
+                        <span>or click to pick one</span>
+                      </label>
+                    )}
                   </div>
-                </div>
-                <div className="rs-wgap">
-                  <Check on={shown.describe} onChange={(describe) => edit({ describe })}>
-                    Add Gemini&apos;s description of the clip to the prompt
-                  </Check>
-                </div>
-                <Hint>
-                  Studio › Video fills these in when you pick {c.name} and its own fields are still empty (or at their
-                  defaults).
-                </Hint>
-                <div className="rs-wbar">
-                  <Button size="sm" disabled={!dirty || saving} onClick={() => void saveDefaults()}>
-                    {saving ? "Saving…" : dirty ? "Save defaults" : "Saved"}
-                  </Button>
-                  {dirty && (
-                    <Button size="sm" variant="quiet" disabled={saving} onClick={() => setDraft(null)}>
-                      Undo changes
-                    </Button>
+                  <div className="st-cp-rolefoot">
+                    <b>{r.title}</b>
+                    <span>{r.note}</span>
+                    <span className="st-spacer" />
+                    <label htmlFor={input} className="st-cp-add" title={`add ${r.drop}`}>
+                      +
+                    </label>
+                    <input
+                      id={input}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      hidden
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files ?? []);
+                        e.target.value = "";
+                        if (files.length) void addFiles(r.role, files);
+                      }}
+                    />
+                  </div>
+                  {(rest.length > 0 || ups.length > (lead ? 1 : 0)) && (
+                    <div className="st-cp-more">
+                      {rest.map((a) => (
+                        <div key={a.id} className={cls("st-cp-mini", working.has(a.id) && "up")}>
+                          <button
+                            type="button"
+                            className="pic"
+                            title={`${a.name ?? "picture"} · make it the default`}
+                            aria-label={`make ${a.name ?? "this picture"} the default`}
+                            disabled={working.has(a.id)}
+                            onClick={() => void changeAsset(a, "default")}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={thumbUrl(a.url, 64)} alt="" loading="lazy" onError={thumbFallback} />
+                          </button>
+                          <button
+                            type="button"
+                            className="st-x sm"
+                            title="remove this picture"
+                            aria-label={`remove ${a.name ?? "this picture"}`}
+                            disabled={working.has(a.id)}
+                            onClick={() => void changeAsset(a, "remove")}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                      {ups
+                        .filter((u) => u !== lead)
+                        .map((u) => (
+                          <div key={u.uid} className="st-cp-mini up" title={`${u.name} · uploading…`}>
+                            <span className="pic">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={u.preview} alt="" />
+                              <span className="st-shimmer" />
+                            </span>
+                          </div>
+                        ))}
+                    </div>
                   )}
                 </div>
-              </Group>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="st-cp-sec">
+          <div className="st-cp-h">
+            <b>Videos with {c.name}</b>
+            <span>
+              {rows === null ? (
+                "…"
+              ) : (
+                <>
+                  <span className="st-num">{rows.length}</span> {rows.length === 1 ? "video" : "videos"}
+                  {rows.length >= VIDEO_LIMIT ? " (the newest)" : ""} · <span className="st-num">{fmtUsd(atlasTotal)}</span>{" "}
+                  on your Atlas key
+                </>
+              )}
+            </span>
+          </div>
+          {rows === null ? (
+            <div className="st-cp-vids" aria-busy="true">
+              {Array.from({ length: 8 }, (_, i) => (
+                <div key={i} className="st-tile st-cp-vid ghost">
+                  <span className="st-shimmer" />
+                </div>
+              ))}
             </div>
-            <div className="rs-insp-foot">
-              <Button block variant="ghost" onClick={() => void remove()}>
-                Delete character…
-              </Button>
+          ) : rows.length === 0 ? (
+            <div className="st-cp-empty">
+              <div className="ghosts" aria-hidden>
+                {Array.from({ length: 8 }, (_, i) =>
+                  ghostPics.length ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={i} src={thumbUrl(ghostPics[i % ghostPics.length], 200)} alt="" onError={thumbFallback} />
+                  ) : (
+                    <span key={i} />
+                  ),
+                )}
+              </div>
+              <div className="m">
+                {rowsError ? (
+                  <>
+                    <b>The videos could not be loaded</b>
+                    <span>{rowsError}</span>
+                  </>
+                ) : (
+                  <>
+                    <b>No videos with {c.name} yet</b>
+                    <span>
+                      Pick {p.her} in Studio and generate. {p.Her} videos land here.
+                    </span>
+                    <Link href="/" className="st-btn primary">
+                      Use {c.name} in Studio
+                    </Link>
+                  </>
+                )}
+              </div>
             </div>
+          ) : (
+            <div className="st-cp-vids">
+              {rows.map((r) => (
+                <VideoTile key={r.id} r={r} onOpen={() => router.push(`/?reuse=${r.id}`)} />
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      <SidePanel
+        className="st-cp-side"
+        foot={
+          <>
+            {saveLine}
+            <span className="st-spacer" />
+            <button type="button" className="st-cp-del" onClick={() => void remove()}>
+              Delete character…
+            </button>
           </>
-        ) : (
-          <div className="rs-insp-body" />
-        )}
-      </aside>
+        }
+      >
+        <div className="st-cp-thumb">
+          <div className={cls("st-cp-tslot", over === "avatar" && "over")} data-drop="avatar" {...dropProps}>
+            <label htmlFor="st-cp-file-avatar" className="pic" title="Choose a thumbnail">
+              {avatarUp ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={avatarUp} alt="" className="up" />
+              ) : avatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={thumbUrl(avatar, 200)} alt="" onError={thumbFallback} />
+              ) : (
+                <span className="none">{c.name.slice(0, 1).toUpperCase()}</span>
+              )}
+            </label>
+            {avatarUp && <span className="st-shimmer" />}
+            {!avatarUp && !c.avatar_url && avatar && <span className="st-cp-tbadge">★ face picture</span>}
+            {!avatarUp && c.avatar_url && (
+              <button
+                type="button"
+                className="st-x"
+                title="back to the face picture"
+                aria-label="clear the thumbnail"
+                onClick={() => void patch({ avatar_url: null })}
+              >
+                ✕
+              </button>
+            )}
+            <input
+              id="st-cp-file-avatar"
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                e.target.value = "";
+                if (files.length) void setAvatarFile(files);
+              }}
+            />
+          </div>
+          <div className="m">
+            <span className="st-h">Thumbnail</span>
+            <span className="st-cp-hint">Shown on cards and in the bar. Not a reference — Wan never sees it.</span>
+          </div>
+        </div>
+
+        <div className="st-cp-who">
+          <input
+            className="st-cp-name"
+            aria-label="name"
+            value={nameDraft ?? c.name}
+            maxLength={CHARACTER_NAME_MAX}
+            onChange={(e) => setNameDraft(e.target.value)}
+            onBlur={() => void saveName()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") setNameDraft(null);
+            }}
+          />
+          <GenderSeg value={c.gender} onChange={(gender) => void patch({ gender })} />
+        </div>
+
+        <div className="st-cp-grp outfit">
+          <span className="st-h">Default outfit</span>
+          <div className="st-cp-outfit">
+            {outfit ? (
+              <div className="st-slot on st-cp-oslot">
+                <button
+                  type="button"
+                  className="pic"
+                  title={`${shortName(outfit)} · choose another`}
+                  aria-label="choose the default outfit"
+                  onClick={() => setOutfitOpen(true)}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={thumbUrl(outfit.url, 200)} alt="" onError={thumbFallback} />
+                </button>
+                <button
+                  type="button"
+                  className="st-x"
+                  title="no default outfit"
+                  aria-label="clear the default outfit"
+                  onClick={() => void pickDefaultOutfit(null)}
+                >
+                  ✕
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="st-dash st-cp-oslot" onClick={() => setOutfitOpen(true)}>
+                <span className="plus">+</span>
+                <span>Pick an outfit</span>
+              </button>
+            )}
+            {alts.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className="st-cp-alt"
+                title={`${shortName(a)} · make it the default`}
+                aria-label={`make ${shortName(a)} the default outfit`}
+                onClick={() => void pickDefaultOutfit(a)}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={thumbUrl(a.url, 64)} alt="" loading="lazy" onError={thumbFallback} />
+              </button>
+            ))}
+          </div>
+          <span className="st-cp-hint">Worn when {c.name} is picked. A job can choose another, or the clip’s own.</span>
+        </div>
+
+        <div className="st-cp-grp">
+          <span className="st-h">Defaults for {p.pos} videos</span>
+          <label className="st-cp-field">
+            <span>Notes <span className="st-capsub">read by prompt enhance</span></span>
+            <textarea
+              className="rs-textarea st-cp-notes"
+              value={shown.notes}
+              placeholder="e.g. She has no tattoos and wears no jewellery."
+              onChange={(e) => edit({ notes: e.target.value })}
+            />
+          </label>
+          <label className="st-cp-field">
+            <span>Extra instruction</span>
+            <textarea
+              className="rs-textarea st-cp-extra"
+              value={shown.extra}
+              placeholder="e.g. change from day to night"
+              onChange={(e) => edit({ extra: e.target.value })}
+            />
+          </label>
+          <div className="st-cp-pair">
+            <div className="st-cp-field">
+              <span>Resolution</span>
+              <div className="st-cp-res" role="radiogroup" aria-label="resolution">
+                {WAN_RESOLUTIONS.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    role="radio"
+                    aria-checked={shown.resolution === r}
+                    className={shown.resolution === r ? "on" : undefined}
+                    onClick={() => edit({ resolution: r })}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="st-cp-field">
+              <span>Ratio</span>
+              <select
+                className="st-cp-ratio"
+                value={shown.ratio}
+                onChange={(e) => edit({ ratio: e.target.value as WanRatio })}
+              >
+                {WAN_RATIOS.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <span
+            className={cls("st-check", shown.describe && "on")}
+            role="checkbox"
+            aria-checked={shown.describe}
+            tabIndex={0}
+            onClick={() => edit({ describe: !shown.describe })}
+            onKeyDown={(e) => {
+              if (e.key !== " " && e.key !== "Enter") return;
+              e.preventDefault();
+              edit({ describe: !shown.describe });
+            }}
+          >
+            <i />
+            Add a short description of what happens
+          </span>
+        </div>
+      </SidePanel>
+
+      <WardrobeFinder
+        kind="outfit"
+        open={outfitOpen}
+        initialFolder={outfit?.folder}
+        selectedUrl={outfit?.url ?? null}
+        noneLabel="No default outfit"
+        onPick={(item) => void pickDefaultOutfit(item)}
+        onChange={() => {
+          void wardrobe.refresh();
+          void reload(true); // a removed picture may have been the default outfit
+        }}
+        onClose={() => setOutfitOpen(false)}
+      />
       <ToastHost />
     </>
   );
 }
 
-/** A role's pictures as rows (thumb · name · ★ default · × remove) — under a reference slot
- *  when the role has more than one. */
-function AssetList({
-  assets,
-  working,
-  onDefault,
-  onRemove,
-}: {
-  assets: readonly CharacterAsset[];
-  working: ReadonlySet<string>;
-  onDefault: (a: CharacterAsset) => void;
-  onRemove: (a: CharacterAsset) => void;
-}) {
+/** One video made with the character, 9:16: the first frame (hover plays muted), its length, and
+ *  what it cost on the Atlas key — or "generating", or the failure word and reason. */
+function VideoTile({ r, onOpen }: { r: VideoRow; onOpen: () => void }) {
+  const url = r.image_urls?.[0];
+  const secs = rowSeconds(r);
+  const failed = r.status === "failed";
+  const label = rowLabel(r);
   return (
-    <ul className="rs-charlist">
-      {assets.map((a) => {
-        const name = a.name ?? "picture";
-        return (
-          <li key={a.id} className={a.is_default ? "on" : undefined}>
-            <span className="rs-cover c22">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={thumbUrl(a.url, 64)} alt="" loading="lazy" onError={thumbFallback} />
-            </span>
-            <span className="nm" title={name}>
-              {name}
-            </span>
-            <button
-              type="button"
-              className={cls("rs-charstar", a.is_default && "on")}
-              title={a.is_default ? "the default" : "make it the default"}
-              aria-label={a.is_default ? `${name} is the default` : `make ${name} the default`}
-              disabled={a.is_default || working.has(a.id)}
-              onClick={() => onDefault(a)}
-            >
-              <Star size={12} strokeWidth={2} fill={a.is_default ? "currentColor" : "none"} />
-            </button>
-            <button
-              type="button"
-              className="rs-x"
-              title="remove"
-              aria-label={`remove ${name}`}
-              disabled={working.has(a.id)}
-              onClick={() => onRemove(a)}
-            >
-              ×
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <button
+      type="button"
+      className={cls("st-tile st-cp-vid", failed && "fail", isLive(r) && "live")}
+      data-id={r.id}
+      title={`${label} · reuse these inputs in the Studio`}
+      onClick={onOpen}
+    >
+      {url && !failed ? (
+        isVideoRow(r) ? (
+          <LazyVideo src={url} thumbWidth={200} />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={thumbUrl(url, 200)} alt="" loading="lazy" onError={thumbFallback} />
+        )
+      ) : failed ? (
+        <span className="why">
+          <b>failed</b>
+          {r.error && <span>{r.error}</span>}
+          <span className="n">nothing charged</span>
+        </span>
+      ) : (
+        <span className="st-shimmer" />
+      )}
+      {secs != null && <span className="st-badge num tl">▶ {clock(secs)}</span>}
+      {isLive(r) ? (
+        <span className="st-badge bl">generating</span>
+      ) : (
+        !failed && wanAtlasUsd(r) > 0 && <span className="st-badge num br">{fmtUsd(wanAtlasUsd(r))}</span>
+      )}
+    </button>
   );
 }

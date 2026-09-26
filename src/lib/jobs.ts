@@ -21,6 +21,8 @@ export type Job = {
   model?: string | null;
   completedAt?: number;
   params?: Record<string, unknown> | null;
+  /** generations.character_id — the saved character the video was made with (R14) */
+  characterId?: string | null;
 };
 
 // A generations row (hydration / Realtime payload) → the UI's Job shape.
@@ -36,10 +38,11 @@ export type GenRow = {
   error: string | null;
   created_at: string;
   completed_at?: string | null;
+  character_id?: string | null;
 };
 
 export const ROW_COLUMNS =
-  "id, provider_job_id, status, prompt, mode, model, params, image_urls, error, created_at, completed_at";
+  "id, provider_job_id, status, prompt, mode, model, params, image_urls, error, created_at, completed_at, character_id";
 
 export const HYDRATE_LIMIT = 100;
 // Slow safety net while jobs are active: reconcile (DB↔RunPod) + refetch.
@@ -73,7 +76,24 @@ export function rowToJob(row: GenRow): Job {
     model: row.model,
     completedAt: row.completed_at ? new Date(row.completed_at).getTime() : undefined,
     params: row.params,
+    ...(row.character_id !== undefined ? { characterId: row.character_id } : {}),
   };
+}
+
+/** A Realtime UPDATE carries NO `params` when only small columns changed (status, image_urls):
+ *  the big jsonb is TOASTed and logical replication sends it as "unchanged" — so the payload has
+ *  params missing / null (R14: a Bulk video lost its character chip, length badge, … when its
+ *  completion UPDATE arrived). Merge a row onto a known job keeping the params-derived fields. */
+function mergeOnto(cur: Job, incoming: Job, row: GenRow): Job {
+  const next: Job = { ...cur, ...incoming, id: cur.id };
+  if (row.params == null && cur.params) {
+    next.params = cur.params;
+    next.seed = cur.seed;
+    next.width = cur.width;
+    next.height = cur.height;
+  }
+  if (row.character_id === undefined && cur.characterId !== undefined) next.characterId = cur.characterId;
+  return next;
 }
 
 export const STATUS_RANK: Record<JobState, number> = {
@@ -107,6 +127,10 @@ export function dedupeJobs(list: Job[]): Job[] {
       ...other,
       ...adv,
       id: cur.id,
+      // a row heard without its params (a Realtime UPDATE, see mergeOnto) keeps the other's
+      params: adv.params ?? other.params,
+      ...(adv.params ? {} : { width: other.width, height: other.height }),
+      characterId: adv.characterId ?? other.characterId,
       jobRef: adv.jobRef ?? other.jobRef,
       images: adv.images ?? other.images,
       error: adv.error ?? other.error,
@@ -130,7 +154,7 @@ export function mergeRows(prev: Job[], rows: GenRow[]): Job[] {
     );
     if (at >= 0) {
       next = next.slice();
-      next[at] = { ...next[at], ...incoming, id: next[at].id };
+      next[at] = mergeOnto(next[at], incoming, row);
     } else {
       fresh.push(incoming);
     }

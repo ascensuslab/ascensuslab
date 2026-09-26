@@ -1,16 +1,17 @@
 "use client";
 
-// ONE shell for every app route (2026-08-13): the rail mounts once and stops
-// remounting per navigation, the client auth check runs once instead of per
-// page, and each page renders only its own columns into the .rs-app grid.
-// (Server-side gating is middleware.ts — this is the same belt-and-braces
-// client check the pages used to duplicate.) Login/signup/auth live outside
-// this group and keep their own chrome.
+// ONE shell for every app route (2026-08-13; Stone since 2026-09-26): the dock mounts once
+// and stops remounting per navigation, the client auth check runs once instead of per page,
+// and each page renders into the main panel (<main class="st-panel">) — its body directly,
+// its right-hand panel through <SidePanel>. (Server-side gating is middleware.ts — this is
+// the same belt-and-braces client check the pages used to duplicate.) Login/signup/auth live
+// outside this group and keep their own chrome.
 
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import RailShell, { type RailDest } from "@/components/rail/RailShell";
+import Dock, { type RailDest } from "@/components/rail/Dock";
+import { KeyMetaProvider } from "@/components/rail/AccountPopover";
 import { DevModeProvider, useDevMode } from "@/lib/useDevMode";
 
 function destOf(path: string): RailDest {
@@ -27,10 +28,10 @@ function destOf(path: string): RailDest {
 
 // Pages mount only once the dev-mode flag answered (fail closed): Studio/Bulk
 // mount effects (?reuse=, Board seeds, the templates fetch) must see the real
-// flag, not a transient "off". The rail renders meanwhile.
+// flag, not a transient "off". The dock renders meanwhile.
 function DevModeGate({ children }: { children: React.ReactNode }) {
   const { loaded } = useDevMode();
-  if (!loaded) return <main aria-busy="true" />;
+  if (!loaded) return <div aria-busy="true" />;
   return <>{children}</>;
 }
 
@@ -48,10 +49,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <DevModeProvider>
-      <div className="rs-app">
-        <RailShell active={destOf(pathname ?? "/")} />
-        <DevModeGate>{children}</DevModeGate>
-      </div>
+      <KeyMetaProvider>
+        <div className="st-app">
+          <Dock active={destOf(pathname ?? "/")} />
+          <main className="st-panel">
+            <DevModeGate>{children}</DevModeGate>
+          </main>
+        </div>
+      </KeyMetaProvider>
     </DevModeProvider>
   );
 }

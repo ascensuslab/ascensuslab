@@ -17,6 +17,9 @@ export type WardrobeState = {
   error: string | null;
   /** read again now; resolves when done (a failure lands in `error`, it never throws) */
   refresh: () => Promise<void>;
+  /** an optimistic local change (a reorder): the shown items become update(items) until the next
+   *  read; a read under way is dropped, so it can't bring the old order back */
+  setLocal: (update: (items: WardrobeItem[]) => WardrobeItem[]) => void;
 };
 
 const NONE: WardrobeItem[] = [];
@@ -52,6 +55,14 @@ export function useWardrobe(kind?: WardrobeKind, enabled = true): WardrobeState 
     };
   }, [enabled, refresh]);
 
+  const setLocal = useCallback(
+    (update: (items: WardrobeItem[]) => WardrobeItem[]) => {
+      seq.current++;
+      setGot((g) => (g && g.kind === kind ? { ...g, items: update(g.items) } : g));
+    },
+    [kind],
+  );
+
   const mine = got && got.kind === kind ? got : null;
-  return { items: mine?.items ?? NONE, loaded: !!mine, error: mine?.error ?? null, refresh };
+  return { items: mine?.items ?? NONE, loaded: !!mine, error: mine?.error ?? null, refresh, setLocal };
 }

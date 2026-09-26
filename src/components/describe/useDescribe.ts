@@ -15,24 +15,25 @@ import { MODELS } from "@/lib/llm-models";
 export const DEFAULT_DESCRIBE_INSTRUCTION =
   "Describe this image as a detailed text-to-image prompt: subject, pose, clothing, setting, lighting, camera framing and overall style, as comma-separated tags followed by one flowing sentence.";
 
-// The designed preset chips — canned instructions; "For i2i reuse" is the
-// legacy default instruction verbatim.
+// The designed preset chips (Stone redesign: "Character features", "Outfit", "Scene", "Pose",
+// "Full caption") — canned instructions, the texts unchanged (History's describe rows and the
+// recents find a preset by its text); "Character features" is the legacy default instruction.
 export const DESCRIBE_PRESETS: { name: string; text: string }[] = [
-  { name: "For i2i reuse", text: DEFAULT_DESCRIBE_INSTRUCTION },
+  { name: "Character features", text: DEFAULT_DESCRIBE_INSTRUCTION },
   {
-    name: "Clothing & styling",
+    name: "Outfit",
     text: "Describe only the clothing, styling and accessories in this image — garments, fabrics, colors, fit, hair and makeup — as comma-separated tags followed by one flowing sentence. Omit identity and background.",
   },
   {
-    name: "Scene & lighting",
+    name: "Scene",
     text: "Describe the scene and lighting in this image — location, background elements, time of day, light direction and quality, color temperature and mood — as comma-separated tags followed by one flowing sentence. Omit the subject's identity.",
   },
   {
-    name: "Pose & framing",
+    name: "Pose",
     text: "Describe the subject's pose and the camera framing in this image — body position, gesture, gaze direction, camera angle, shot distance and lens feel — as comma-separated tags followed by one flowing sentence. Omit identity and clothing.",
   },
   {
-    name: "Plain caption",
+    name: "Full caption",
     text: "Write one plain, factual sentence describing what is in this image.",
   },
 ];

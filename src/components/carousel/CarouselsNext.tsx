@@ -3,6 +3,7 @@
 // carousel2-create). Create = generate: pick a photo, pick a shape, one
 // confirm. The composer auto-starts the run on arrival; nothing is charged
 // until the four slides actually start (Addendum-11 §6).
+import SidePanel from "@/components/ui/SidePanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import MediaPanel, { type PickedSource } from "./MediaPanel";
@@ -203,7 +204,7 @@ export default function CarouselsNext() {
 
   return (
     <>
-      <main className="rs-main">
+      <div className="rs-main">
         <div className="rs-topbar">
           <span className="rs-crumb">Carousels</span>
           <span className="rs-spacer" />
@@ -324,9 +325,9 @@ export default function CarouselsNext() {
             </>
           )}
         </div>
-      </main>
+      </div>
 
-      <aside className="rs-inspector">
+      <SidePanel bare>
         <div className="rs-insp-body">
           {draft ? (
             <>
@@ -394,7 +395,7 @@ export default function CarouselsNext() {
             <Button block onClick={startCreate}>New carousel</Button>
           )}
         </div>
-      </aside>
+      </SidePanel>
 
       {picking && (
         <MediaPanel onPick={pickedSource} onClose={() => setPicking(false)} />

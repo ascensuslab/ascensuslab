@@ -1,47 +1,31 @@
 "use client";
 
-// Always-visible footer: cost preflight (with the .short 402 state + disabled
-// CTA), the batch-count stepper (the design's "Generate 4"), and the one
-// primary button — ink, never coloured. ⌘⏎ / Ctrl+⏎ submits.
+// Always-visible footer of the Image panel (dev mode; Video's controls are the bar since the
+// Stone redesign): cost preflight (with the .short 402 state + disabled CTA), the batch-count
+// stepper (the design's "Generate 4"), and the one primary button. ⌘⏎ / Ctrl+⏎ submits.
 
 import { useEffect } from "react";
 import { Sparkles } from "lucide-react";
 import { useStudio } from "@/components/studio/useStudioState";
 import BillingCostBox from "@/components/costs/BillingCostBox";
 import Button, { BlockWhy } from "@/components/ui/Button";
-import { estWanUsd, fmtUsd } from "@/lib/pricing";
 
 export default function InspectorFooter() {
   const s = useStudio();
-  const isVideo = s.mode === "video";
   const isFsw = s.mode === "faceswap";
-  const n = isVideo || isFsw ? 1 : s.batchCount;
-  const unit = isVideo ? 0 : s.cost;
-  const total = unit * n;
-  const v = s.video;
+  const n = isFsw ? 1 : s.batchCount;
+  const total = s.cost * n;
 
-  const what = isVideo
-    ? `1 × ${v.resolution} · ${v.duration}s · wan3`
-    : isFsw
-      ? `1 × faceswap · raw`
-      : `${n} × ${s.dims.width}×${s.dims.height} · raw`;
+  const what = isFsw ? `1 × faceswap · raw` : `${n} × ${s.dims.width}×${s.dims.height} · raw`;
 
   // Why the CTA is disabled, in words (the old 5-way label state machine).
-  // Video: the first of useWanVideo's blockers, in the contract's order.
   let blocker: string | null = null;
-  if (isVideo) blocker = v.blockers[0] ?? null;
-  else if (isFsw && !s.img?.value) blocker = "add a target image first (Faceswap · target)";
-  else if (!isVideo && !isFsw && s.mode === "i2i" && !s.img?.value)
+  if (isFsw && !s.img?.value) blocker = "add a target image first (Faceswap · target)";
+  else if (!isFsw && s.mode === "i2i" && !s.img?.value)
     blocker = "add a source image first (Compose · source)";
-  else if (!isVideo && s.uploading) blocker = "uploading…";
+  else if (s.uploading) blocker = "uploading…";
 
-  const label = isVideo
-    ? `Generate video`
-    : isFsw
-      ? "Faceswap"
-      : n > 1
-        ? `Generate ${n}`
-        : "Generate";
+  const label = isFsw ? "Faceswap" : n > 1 ? `Generate ${n}` : "Generate";
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -60,20 +44,10 @@ export default function InspectorFooter() {
       <BillingCostBox
         what={what}
         count={n}
-        video={isVideo}
         totalCredits={total}
         credits={s.credits}
-        byok={
-          isVideo
-            ? {
-                // Atlas prices each resolution differently: `what` above names the one selected
-                usd: estWanUsd(v.duration, v.resolution),
-                note: `${fmtUsd(v.usdPerSecond)} per second · app adds $0`,
-              }
-            : undefined
-        }
       />
-      {!isVideo && !isFsw && (
+      {!isFsw && (
         <div className="rs-count">
           <span className="lbl">batch</span>
           <button type="button" disabled={n <= 1} onClick={() => s.setBatchCount(Math.max(1, n - 1))}>
@@ -94,18 +68,7 @@ export default function InspectorFooter() {
       >
         {label}
       </Button>
-      {blocker && (
-        <BlockWhy>
-          {isVideo && v.blockers.length > 1 ? (
-            // the first reason, plus how many more — hover lists them all, in order
-            <span title={v.blockers.join("\n")}>
-              {blocker} · +{v.blockers.length - 1} more
-            </span>
-          ) : (
-            blocker
-          )}
-        </BlockWhy>
-      )}
+      {blocker && <BlockWhy>{blocker}</BlockWhy>}
     </div>
   );
 }

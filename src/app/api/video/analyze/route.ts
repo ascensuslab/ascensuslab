@@ -17,7 +17,7 @@ import { hasPic, picUrl } from "@/lib/wan/types";
 // Nothing is persisted: the Studio merges the answer into the job (mergeAnalysis) and sends its
 // cost back with the generate call (params.analysisUsd).
 // Every file must be one of OUR storage URLs (400 otherwise). The clip is downloaded once into a
-// temp folder — measured there (a clip over 15 s is refused before any Gemini call) and inlined
+// temp folder — measured there (a clip over 14 s is refused before any Gemini call) and inlined
 // from there — and the folder is always removed.
 
 export const maxDuration = 300;

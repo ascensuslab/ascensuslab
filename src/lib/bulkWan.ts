@@ -8,6 +8,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isWanBatch } from "@/lib/bulkKind";
 import type { WanFile } from "@/lib/wan/request";
+import { wardrobePic, type WardrobeItem, type WardrobeKind } from "@/lib/wardrobe";
 import type { WanAnalyzeResult, WanCharacter, WanJob, WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
 
 /** bulk_batches.params of a Wan batch (kind "wan"). Written once by /api/bulk/batch-wan and
@@ -52,6 +53,13 @@ export type WanItemParams = {
   notes?: string;
   extra?: string;
   duration?: number | "auto";
+  /** the clip's own outfit / background (R8, 2026-09-26) — a SNAPSHOT like the batch's: absent =
+   *  the batch's, null = none (the clip keeps its own clothes / background), a picture = that
+   *  wardrobe item's; `outfitId` / `backgroundId` = the wardrobe ids (null = none) for Reuse */
+  outfit?: WanFile | null;
+  background?: WanFile | null;
+  outfitId?: string | null;
+  backgroundId?: string | null;
   /** written by /api/bulk/analyze-wan */
   analysis?: WanAnalyzeResult;
   analysisUsd?: number;
@@ -79,22 +87,99 @@ export function readWanLength(v: unknown): number | "auto" | null {
 
 /** The job a clip item makes before any analysis (§8.3): the clip, the batch's character
  *  snapshot, background and labelled references, the clip's own notes / extra instruction when
- *  it has them (else the batch's), and describe. */
+ *  it has them (else the batch's), and describe. The clip's own outfit / background (R8) replace
+ *  the batch's: a picture = that one, null = none, absent = the batch snapshot's. */
 export function wanItemJob(
   item: { source_url: string; params?: WanItemParams | null },
   batch: Pick<WanBatchParams, "character" | "background" | "notes" | "extra" | "describe"> & { props?: WanProp[] | null },
 ): WanJob {
   const p = item.params ?? {};
+  const character = { ...batch.character };
+  if (p.outfit === null) delete character.outfit;
+  else if (p.outfit) character.outfit = { ...p.outfit };
+  const background = p.background === undefined ? batch.background : p.background;
   const job: WanJob = {
     clip: p.name ? { url: item.source_url, name: p.name } : { url: item.source_url },
-    characters: [batch.character],
+    characters: [character],
     goal: p.notes ?? batch.notes,
     user: p.extra ?? batch.extra,
     describe: batch.describe,
   };
-  if (batch.background) job.background = batch.background;
+  if (background) job.background = background;
   if (batch.props?.length) job.props = batch.props.map((p) => ({ ...p }));
   return job;
+}
+
+// ── a clip's own outfit / background (R8): the body's clips[i].overrides ─────
+/** One clip's look as the body gives it: absent = the batch's, null = none, a wardrobe id. */
+export type WanClipLook = { outfitId?: string | null; backgroundId?: string | null };
+const LOOK_KIND: Record<"outfitId" | "backgroundId", WardrobeKind> = { outfitId: "outfit", backgroundId: "background" };
+const LOOK_WORD: Record<WardrobeKind, string> = { outfit: "That outfit", background: "That background" };
+
+/** `clips[i].overrides` of /api/bulk/batch-wan → each clip's look, or the 400 message. An absent /
+ *  null `overrides` = none; `outfitId` / `backgroundId` absent = the batch's, null = none, else a
+ *  string (checked against the wardrobe by resolveClipLooks). Pure. */
+export function readClipLooks(
+  clips: readonly Record<string, unknown>[],
+  label: (i: number) => string,
+): { ok: true; looks: WanClipLook[] } | { ok: false; error: string } {
+  const looks: WanClipLook[] = [];
+  for (const [i, c] of clips.entries()) {
+    const o = c.overrides;
+    if (o === undefined || o === null) {
+      looks.push({});
+      continue;
+    }
+    if (typeof o !== "object" || Array.isArray(o)) return { ok: false, error: `${label(i)}: the overrides must be an object.` };
+    const look: WanClipLook = {};
+    for (const k of ["outfitId", "backgroundId"] as const) {
+      const v = (o as Record<string, unknown>)[k];
+      if (v === undefined) continue;
+      if (v !== null && (typeof v !== "string" || !v)) {
+        return { ok: false, error: `${label(i)}: ${LOOK_WORD[LOOK_KIND[k]].toLowerCase()} must be a wardrobe id or null.` };
+      }
+      look[k] = v as string | null;
+    }
+    looks.push(look);
+  }
+  return { ok: true, looks };
+}
+
+/** The wardrobe ids the looks name (for ONE read of the user's items). */
+export const clipLookIds = (looks: readonly WanClipLook[]): string[] => [
+  ...new Set(looks.flatMap((l) => [l.outfitId, l.backgroundId]).filter((x): x is string => typeof x === "string")),
+];
+
+/** The looks → each item's params snapshot, against the user's items of that read (`items` = the
+ *  user's own only): an id that is not the user's item of that kind → 400 "That outfit is not in
+ *  your wardrobe." / "That background is not in your wardrobe." (prefixed with the clip). Pure. */
+export function resolveClipLooks(
+  looks: readonly WanClipLook[],
+  items: readonly WardrobeItem[],
+  label: (i: number) => string,
+): { ok: true; params: Pick<WanItemParams, "outfit" | "background" | "outfitId" | "backgroundId">[] } | { ok: false; error: string } {
+  const byId = new Map(items.map((it) => [it.id.toLowerCase(), it]));
+  const out: Pick<WanItemParams, "outfit" | "background" | "outfitId" | "backgroundId">[] = [];
+  for (const [i, look] of looks.entries()) {
+    const p: Pick<WanItemParams, "outfit" | "background" | "outfitId" | "backgroundId"> = {};
+    for (const k of ["outfitId", "backgroundId"] as const) {
+      const v = look[k];
+      if (v === undefined) continue;
+      const kind = LOOK_KIND[k];
+      const pic = kind === "outfit" ? "outfit" : "background";
+      if (v === null) {
+        p[pic] = null;
+        p[k] = null;
+        continue;
+      }
+      const it = byId.get(v.toLowerCase());
+      if (!it || it.kind !== kind) return { ok: false, error: `${label(i)}: ${LOOK_WORD[kind]} is not in your wardrobe.` };
+      p[pic] = wardrobePic(it);
+      p[k] = it.id;
+    }
+    out.push(p);
+  }
+  return { ok: true, params: out };
 }
 
 // ── the per-item routes' lookup ─────────────────────────────────────────────

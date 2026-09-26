@@ -30,7 +30,8 @@ import { pageAll } from "@/lib/pageAll";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { VIDEO_URL_RE } from "@/lib/media";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
-import type { WanRatio, WanResolution } from "@/lib/wan/types";
+import type { WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
+import { propLabelOk } from "@/lib/wan/compose";
 
 export type BatchAgg = {
   id: string;
@@ -89,6 +90,16 @@ export type WanBatchView = {
   ratio: WanRatio;
   duration: number | "auto";
   clips: number;
+  /** the snapshot's face picture (the monitor's avatar), null when absent */
+  faceUrl: string | null;
+  /** the snapshot's labelled references (batches before 2026-09-25d: []) */
+  props: WanProp[];
+};
+/** a picture slot's url ({url, name} | url), else null */
+const picUrlOf = (v: unknown): string | null => {
+  if (typeof v === "string") return v || null;
+  const o = obj(v);
+  return typeof o.url === "string" && o.url ? o.url : null;
 };
 export function wanBatchView(p: unknown): WanBatchView | null {
   if (!isWanBatch(p)) return null;
@@ -111,6 +122,11 @@ export function wanBatchView(p: unknown): WanBatchView | null {
     ratio: (WAN_RATIOS as readonly unknown[]).includes(st.ratio) ? (st.ratio as WanRatio) : "adaptive",
     duration: lengthOf(st.duration) ?? "auto",
     clips: posNum(o.clips),
+    faceUrl: picUrlOf(ch.face),
+    props: (Array.isArray(o.props) ? o.props : [])
+      .map(obj)
+      .filter((x) => typeof x.url === "string" && x.url && propLabelOk(x.label))
+      .map((x) => ({ url: x.url as string, ...(str(x.name) ? { name: str(x.name) } : {}), label: (x.label as string).trim() })),
   };
 }
 
@@ -123,6 +139,19 @@ export type WanItemView = {
   duration?: number | "auto";
   analysisUsd: number;
   analyzed: boolean;
+  /** R8: the clip's own outfit / background — absent = the batch's, null = none */
+  outfitId?: string | null;
+  backgroundId?: string | null;
+  outfit?: { url: string; name?: string } | null;
+  background?: { url: string; name?: string } | null;
+};
+/** an item's own picture snapshot ({url, name?} | null), undefined when absent */
+const ownPic = (o: Obj, k: string): { url: string; name?: string } | null | undefined => {
+  if (!(k in o)) return undefined;
+  const v = o[k];
+  if (v === null) return null;
+  const x = obj(v);
+  return typeof x.url === "string" && x.url ? { url: x.url, ...(str(x.name) ? { name: str(x.name) } : {}) } : undefined;
 };
 export function wanItemView(params: unknown): WanItemView {
   const o = obj(params);
@@ -136,6 +165,12 @@ export function wanItemView(params: unknown): WanItemView {
     ...(duration !== undefined ? { duration } : {}),
     analysisUsd: posNum(o.analysisUsd),
     analyzed: !!o.analysis,
+    ...(o.outfitId === null || (typeof o.outfitId === "string" && o.outfitId) ? { outfitId: o.outfitId as string | null } : {}),
+    ...(o.backgroundId === null || (typeof o.backgroundId === "string" && o.backgroundId)
+      ? { backgroundId: o.backgroundId as string | null }
+      : {}),
+    ...(ownPic(o, "outfit") !== undefined ? { outfit: ownPic(o, "outfit") } : {}),
+    ...(ownPic(o, "background") !== undefined ? { background: ownPic(o, "background") } : {}),
   };
 }
 
@@ -147,11 +182,13 @@ export function wanSeedOf(v: WanBatchView, items: readonly { source_url: string;
   const clips = items.map((it) => {
     const ip = wanItemView(it.params);
     const n = typeof ip.duration === "number" ? ip.duration : undefined;
-    if (ip.notes !== undefined || ip.extra !== undefined || n !== undefined) {
+    if (ip.notes !== undefined || ip.extra !== undefined || n !== undefined || ip.outfitId !== undefined || ip.backgroundId !== undefined) {
       overrides[it.source_url] = {
         ...(ip.notes !== undefined ? { notes: ip.notes } : {}),
         ...(ip.extra !== undefined ? { extra: ip.extra } : {}),
         ...(n !== undefined ? { duration: n } : {}),
+        ...(ip.outfitId !== undefined ? { outfitId: ip.outfitId } : {}),
+        ...(ip.backgroundId !== undefined ? { backgroundId: ip.backgroundId } : {}),
       };
     }
     return { url: it.source_url, ...(ip.name ? { name: ip.name } : {}), ...(ip.seconds ? { seconds: ip.seconds } : {}) };
@@ -167,6 +204,7 @@ export function wanSeedOf(v: WanBatchView, items: readonly { source_url: string;
     analyze: v.analyze,
     settings: { resolution: v.resolution, ratio: v.ratio, duration: v.duration },
     ...(Object.keys(overrides).length > 0 ? { overrides } : {}),
+    ...(v.props.length > 0 ? { props: v.props.map((p) => ({ ...p })) } : {}),
   };
 }
 
@@ -312,7 +350,7 @@ export function BatchRow({
       ? `≈ ${fmtUsd(projectedN * (isVideo ? estVideoUsd() : estImageUsd()))}`
       : (projectedN * effUnit).toLocaleString();
   const costTitle = wan
-    ? `≈ ${fmtUsdFlat(b.atlasUsd ?? 0)} on your Atlas key (videos sent so far) · ${fmtUsd(b.analysisUsd ?? 0)} Gemini (app)`
+    ? `≈ ${fmtUsdFlat(b.atlasUsd ?? 0)} on your Atlas key (videos sent so far) · ${fmtUsd(b.analysisUsd ?? 0)} prompt enhance (app)`
     : undefined;
   const pct = (n: number) => `${(n / Math.max(1, b.total)) * 100}%`;
   const label =
@@ -407,7 +445,7 @@ export default function BatchDrawer() {
     if (b.params?.kind === "video") {
       toast({
         title: "SKY was removed",
-        detail: "video pairs can't be re-staged — SKY was removed; videos now run on Wan 3.0 in the Studio Video tab",
+        detail: "video pairs can't be re-staged — SKY was removed; videos now run on Wan 3.0 in the Studio or in Bulk · Clips",
       });
       return;
     }

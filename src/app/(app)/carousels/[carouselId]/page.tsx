@@ -16,14 +16,14 @@ export default function CarouselPage() {
   const { images } = useDevMode();
   if (!images) {
     return (
-      <main className="rs-main">
+      <div className="rs-main">
         <div className="rs-empty page">
           <div className="t">Carousels are switched off</div>
           <div className="d">
             dev mode only · <Link href="/">Back to Studio</Link>
           </div>
         </div>
-      </main>
+      </div>
     );
   }
   return (

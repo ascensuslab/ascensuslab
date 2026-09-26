@@ -6,6 +6,11 @@
 // bodies built for /api/generate are unchanged; /api/video's (Wan 3.0) comes
 // from useWanVideo.queue().
 // Regions consume this via StudioCtx (see StudioNext.tsx).
+// Redesign 2026-09 (docs/REDESIGN_2026-09.md §5 R1): the Studio opens on Video;
+// `generate()` is the bar's one click — Gemini first when it has to look
+// (useWanVideo.needsGemini), then the video; the gallery's filter is one of All ·
+// a character's name · Failed (`videoFilter`). The run ledger and its "All
+// history" paging are gone (History has them).
 //
 // Faceswap + face detailer were REMOVED (Daniel, 2026-08-22; faceswap came
 // back as a beta tab 2026-08-26). The SKY video generator was REMOVED
@@ -14,14 +19,14 @@
 // keep their mode/params and stay readable everywhere; Reuse loads their clip
 // + reference picture into the Wan 3.0 flow (see applyReuse).
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
 import { useDevMode } from "@/lib/useDevMode";
 import { takePromptHandoff } from "@/lib/handoff";
 import { MAX_MP, RATIOS, computeDims } from "@/lib/dims";
 import { KSAMPLER_SAMPLERS, KSAMPLER_SCHEDULERS, LORAS } from "@/lib/options";
-import { ROW_COLUMNS, dedupeJobs, rowToJob, type GenRow, type Job } from "@/lib/jobs";
+import { dedupeJobs, type Job } from "@/lib/jobs";
 import {
   deleteTemplateApi,
   fetchTemplates,
@@ -39,6 +44,8 @@ import type { FaceswapCharacter, FswExtraLora } from "@/lib/faceswap";
 
 export type StudioTab = "compose" | "engine" | "faceswap" | "video";
 export type GalleryFilterState = "all" | "images" | "video" | "failed";
+/** Studio › Video's filter pills: every video, one character's (by name), the failed ones. */
+export type VideoFilter = { kind: "all" } | { kind: "failed" } | { kind: "character"; name: string };
 
 // Dev mode (2026-09-25c): the image features are off unless the account turned
 // dev mode on — the Studio is Video only, and image/faceswap Reuse stops here.
@@ -150,12 +157,16 @@ export function useStudioState() {
   const [savingTemplate, setSavingTemplate] = useState(false);
 
   // ── ui state ──
-  // Without dev mode the Studio is Video only: the tab is pinned to "video"
-  // (also if dev mode goes off mid-session) and setTab never lands elsewhere.
-  const [tabState, setTabState] = useState<StudioTab>(images ? "compose" : "video");
+  // The Studio opens on Video (redesign 2026-09: video-first). Without dev mode
+  // it is Video only: the tab is pinned to "video" (also if dev mode goes off
+  // mid-session) and setTab never lands elsewhere.
+  const [tabState, setTabState] = useState<StudioTab>("video");
   const tab: StudioTab = images ? tabState : "video";
+  // where the Image tabs were left, so Video round-trips restore it (dev mode)
+  const [lastImageTab, setLastImageTab] = useState<Exclude<StudioTab, "video">>("compose");
   const setTab = (t: StudioTab) => {
     if (!images && t !== "video") return;
+    if (t !== "video") setLastImageTab(t);
     setTabState(t);
   };
 
@@ -169,15 +180,15 @@ export function useStudioState() {
   const [fswOverrides, setFswOverrides] = useState<Record<string, unknown>>({});
   const [fswExtras, setFswExtras] = useState<FswExtraLora[]>([]);
   const [filter, setFilter] = useState<GalleryFilterState>("all");
-  // Video/Images tab → backfill the pool with that kind (once per kind)
+  // Video/Images tab → backfill the pool with that kind (once per kind); the
+  // Video gallery always wants the user's last videos, whatever the mix
   useEffect(() => {
+    hydrateFilter("video");
     hydrateFilter(filter);
   }, [hydrateFilter, filter]);
+  const [videoFilter, setVideoFilter] = useState<VideoFilter>({ kind: "all" });
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [drawerCollapsed, setDrawerCollapsed] = useState(false);
   const [batchCount, setBatchCount] = useState(1);
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [zipLabel, setZipLabel] = useState<string | null>(null);
   // Gallery density (Daniel: 4/row preferred) — per-device.
   const [galleryCols, setGalleryColsState] = useState(6);
@@ -191,36 +202,6 @@ export function useStudioState() {
   };
   // Lightbox: the open job's REACT key (works for optimistic cards too).
   const [lightboxId, setLightboxId] = useState<string | null>(null);
-
-  // Ledger "All history": paged read-only rows beyond the live session (RLS
-  // scopes the query to the signed-in user; no Realtime — history is settled).
-  const HISTORY_PAGE = 100;
-  const [ledgerScope, setLedgerScope] = useState<"session" | "history">("session");
-  const [historyRows, setHistoryRows] = useState<Job[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyEnd, setHistoryEnd] = useState(false);
-  async function loadMoreHistory(reset = false) {
-    if (historyLoading || (historyEnd && !reset)) return;
-    setHistoryLoading(true);
-    try {
-      const supabase = createClient();
-      const from = reset ? 0 : historyRows.length;
-      const { data } = await supabase
-        .from("generations")
-        .select(ROW_COLUMNS)
-        .order("created_at", { ascending: false })
-        .range(from, from + HISTORY_PAGE - 1);
-      const rows = ((data ?? []) as GenRow[]).map(rowToJob);
-      setHistoryRows((prev) => (reset ? rows : [...prev, ...rows]));
-      setHistoryEnd(rows.length < HISTORY_PAGE);
-    } finally {
-      setHistoryLoading(false);
-    }
-  }
-  function switchLedgerScope(next: "session" | "history") {
-    setLedgerScope(next);
-    if (next === "history") loadMoreHistory(true);
-  }
 
   // ── derived ──
   const mode: "t2i" | "i2i" | "faceswap" | "video" =
@@ -629,9 +610,9 @@ export function useStudioState() {
         const status = e instanceof WanApiError ? e.status : 0;
         if (status === 428) {
           video.setKeyMeta({ set: false, last4: null });
-          video.openKeyPanel();
           setTab("video");
-          toast({ title: "Save your Atlas key first", detail: "the form is at the top of the Video tab" });
+          video.openKeyPanel();
+          toast({ title: "Save your Atlas key first", detail: "open the Account menu · Atlas key" });
         } else if (status === 400) {
           toast({ title: "Wan can't take this job as it stands", detail: e.message });
         } else {
@@ -643,6 +624,43 @@ export function useStudioState() {
       })
       .finally(() => video.setSubmitting(false));
   }
+
+  // Studio › Video's Generate (the bar's one click, ⌘⏎): when Gemini has to look
+  // first (on, the prompt not hand-edited, the analysis missing or out of date)
+  // it runs, then the video is queued from the NEXT render — the one that holds
+  // the analysis (queueVideo reads the form of the render it belongs to). A failed
+  // analysis stops here: its error shows in the gear sheet, no video is sent.
+  const queueAfterAnalysis = useRef(false);
+  const [analysisTick, setAnalysisTick] = useState(0);
+  async function generate() {
+    if (video.blockers.length || video.analyzing) return;
+    if (!video.needsGemini) {
+      queueVideo();
+      return;
+    }
+    const ok = await video.analyze();
+    if (!ok) {
+      toast({ title: "Prompt enhance failed", detail: "nothing was generated · the reason is in the gear sheet" });
+      return;
+    }
+    queueAfterAnalysis.current = true;
+    setAnalysisTick((n) => n + 1);
+  }
+  useEffect(() => {
+    if (!queueAfterAnalysis.current) return;
+    queueAfterAnalysis.current = false;
+    if (video.needsGemini) {
+      // the inputs changed while Gemini looked: its answer is already out of date
+      toast({ title: "The inputs changed while the prompt was being enhanced", detail: "press Generate again" });
+      return;
+    }
+    if (video.blockers.length) {
+      toast({ title: "Not generated", detail: video.blockers[0] });
+      return;
+    }
+    queueVideo();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analysisTick]);
 
   // The footer CTA. batchCount > 1 = the design's "Generate 4": N independent
   // submits (each -1 seed resolves fresh server-side). Faceswap and video
@@ -844,7 +862,7 @@ export function useStudioState() {
     applyReuse(row);
   }
 
-  // ?reuse= param + /describe prompt handoff.
+  // ?reuse= param + /describe prompt handoff (the Notes hand-off is useWanVideo's).
   useEffect(() => {
     const handed = takePromptHandoff();
     if (handed) queueMicrotask(() => setGen({ prompt: handed }));
@@ -856,14 +874,6 @@ export function useStudioState() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-
-  const toggleSelected = (id: string) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
 
   return {
     // feed
@@ -926,35 +936,26 @@ export function useStudioState() {
     actualMp,
     canQueue,
     queue,
+    generate,
     // reuse + pin
     reuseById,
     // ui
     tab,
     setTab,
+    lastImageTab,
     filter,
     setFilter,
+    videoFilter,
+    setVideoFilter,
     selectedId,
     setSelectedId,
-    drawerCollapsed,
-    setDrawerCollapsed,
     batchCount,
     setBatchCount,
-    selecting,
-    setSelecting,
-    selected,
-    setSelected,
-    toggleSelected,
     zipLabel,
     setZipLabel,
     galleryCols,
     setGalleryCols,
     lightboxId,
     setLightboxId,
-    ledgerScope,
-    switchLedgerScope,
-    historyRows,
-    historyLoading,
-    historyEnd,
-    loadMoreHistory,
   };
 }

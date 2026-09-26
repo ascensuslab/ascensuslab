@@ -3,6 +3,8 @@
 // Batch monitor (Addendum 04): source vs result, one row per source. The
 // engine (module core) keeps orchestrating across screen switches; this
 // screen is just a live view + the batch-level actions.
+// A Wan 3.0 clips batch gets the Stone monitor (WanMonitor, redesign 2026-09 §5 R2); image
+// batches and old SKY pairs batches keep the old pieces (dev mode / view-only).
 
 import { useState } from "react";
 import Link from "next/link";
@@ -17,6 +19,7 @@ import MonitorRail from "@/components/bulk/MonitorRail";
 import BatchesPopover from "@/components/bulk/BatchesPopover";
 import BulkLightbox from "@/components/bulk/BulkLightbox";
 import { wanBatchView } from "@/components/bulk/BatchDrawer";
+import WanMonitor from "@/components/bulk/WanMonitor";
 import { isVideoBatch } from "@/lib/bulkKind";
 
 function BatchPill({ status }: { status: string }) {
@@ -41,31 +44,39 @@ export default function BatchMonitor({ batchId }: { batchId: string }) {
 
   if (e.notFound) {
     return (
-      <main className="rs-main">
+      <div className="rs-main">
         <div className="rs-empty page">
           <div className="t">No batch with that id — it may have been cleared.</div>
           <div className="d"><Link href="/bulk">Back to Bulk</Link></div>
         </div>
-      </main>
+      </div>
+    );
+  }
+
+  if (wan) return <WanMonitor e={e} wan={wan} />;
+
+  // still reading the batch: the header only (no flash of the old monitor)
+  if (!e.batch) {
+    return (
+      <div className="st-head">
+        <span className="st-title">Batch monitor</span>
+        <span className="st-sub">
+          batch <span className="num">{shortId(batchId)}</span> · loading…
+        </span>
+        <span className="st-spacer" />
+        <SpendChip />
+      </div>
     );
   }
 
   return (
     <>
-      <main className="rs-main">
+      <div className="rs-main">
         <div className="rs-topbar">
           <span className="rs-crumb">
             Batch <b>/ {shortId(batchId)}</b>
           </span>
           {e.batch && <BatchPill status={e.batch.status} />}
-          {wan && (
-            <span className="rs-credits">
-              character · <b>{wan.characterName || "—"}</b>
-              <span className="rs-mono" style={{ marginLeft: 6, color: "var(--rs-text-dim)" }}>
-                wan3
-              </span>
-            </span>
-          )}
           {e.batch?.params?.templateName && (
             <span className="rs-credits">
               template · <b>{e.batch.params.templateName}</b>
@@ -87,7 +98,7 @@ export default function BatchMonitor({ batchId }: { batchId: string }) {
           </div>
         )}
         <MonitorRows e={e} onOpenPreview={setLbId} />
-      </main>
+      </div>
       <MonitorRail e={e} />
       <BulkLightbox
         groups={e.groups}

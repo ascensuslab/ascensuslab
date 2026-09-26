@@ -8,8 +8,11 @@
 // Every read fails LOUD with a CharactersDbError: a missing table or column (Postgres 42P01 /
 // 42703, PostgREST PGRST205 / PGRST204) says which migration is missing — "run
 // supabase/phase-ad-wardrobe.sql" when the missing thing is wardrobe_items or
-// characters.default_outfit_id, else "run supabase/phase-ab-characters.sql" — and the routes
-// answer it as a 500. Any other database error carries its own message. "Not the user's" is
+// characters.default_outfit_id, "run supabase/phase-af-character-avatar.sql" when it is
+// characters.avatar_url, else "run supabase/phase-ab-characters.sql" — and the routes answer it as
+// a 500. The one exception: the READS of a character still work before phase-af (the avatar column
+// is selected, and on "no such column" read again without it — avatar_url null); only a write of
+// avatar_url fails with the phase-af text. Any other database error carries its own message. "Not the user's" is
 // never an error: it is null.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -29,11 +32,14 @@ import {
 } from "@/lib/wardrobeServer";
 
 export const CHARACTERS_MIGRATION = "run supabase/phase-ab-characters.sql";
+export const AVATAR_MIGRATION = "run supabase/phase-af-character-avatar.sql";
 /** relation missing (Postgres / PostgREST), column missing (Postgres / PostgREST) */
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 export const isMissingRelation = (code: string | null | undefined): boolean => MISSING.has(code ?? "");
 /** what phase-ad adds: the error names the table or the column */
 const WARDROBE_PART = /wardrobe_items|default_outfit_id/;
+/** what phase-af adds */
+const AVATAR_PART = /avatar_url/;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A character or asset id as the routes take it: a UUID (lowercased, as Postgres stores it), else null. */
@@ -42,6 +48,8 @@ export const readUuid = (v: unknown): string | null => (typeof v === "string" &&
 /** The columns of the contract's types, nothing more (asset rows also hold user_id). */
 export const CHARACTER_COLS =
   "id, user_id, name, gender, template_id, notes, extra, settings, default_outfit_id, created_at, updated_at";
+/** …with the display thumbnail (phase-af); the reads fall back to CHARACTER_COLS without it. */
+export const CHARACTER_COLS_AVATAR = `${CHARACTER_COLS}, avatar_url`;
 export const ASSET_COLS = "id, character_id, role, url, name, width, height, is_default, sort, created_at";
 
 /** A database error the routes answer with a 500 (its message is what the user sees). */
@@ -54,8 +62,11 @@ export function charactersDbError(error: {
 }): CharactersDbError {
   if (!isMissingRelation(error.code)) return new CharactersDbError(error.message);
   const said = `${error.message} ${error.details ?? ""} ${error.hint ?? ""}`;
+  if (AVATAR_PART.test(said)) return new CharactersDbError(AVATAR_MIGRATION);
   return new CharactersDbError(WARDROBE_PART.test(said) ? WARDROBE_MIGRATION : CHARACTERS_MIGRATION);
 }
+/** The characters.avatar_url column is not there yet (phase-af not run). */
+const avatarMissing = (e: unknown): boolean => e instanceof CharactersDbError && e.message === AVATAR_MIGRATION;
 
 /** characters/{userId}/{characterId} — refs/ and videos/ live under it (and the wardrobe/ and
  *  backgrounds/ files of characters made before the wardrobe library). */
@@ -72,12 +83,14 @@ function readSettings(v: unknown): CharacterSettings {
   return out;
 }
 
-/** A characters row → the Character type (settings always an object, default_outfit_id a string or null). */
+/** A characters row → the Character type (settings always an object, default_outfit_id and
+ *  avatar_url a string or null — a row read without the avatar column has none). */
 export function toCharacter(row: Record<string, unknown>): Character {
   return {
     ...(row as unknown as Character),
     settings: readSettings(row.settings),
     default_outfit_id: typeof row.default_outfit_id === "string" ? row.default_outfit_id : null,
+    avatar_url: typeof row.avatar_url === "string" && row.avatar_url ? row.avatar_url : null,
   };
 }
 
@@ -122,13 +135,18 @@ export async function getCharacterForUser(
 ): Promise<CharacterWithAssets | null> {
   const cid = readUuid(id);
   if (!cid) return null;
-  const { data, error } = await admin
-    .from("characters")
-    .select(CHARACTER_COLS)
-    .eq("id", cid)
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error) throw charactersDbError(error);
+  const read = async (cols: string) => {
+    const { data, error } = await admin.from("characters").select(cols).eq("id", cid).eq("user_id", userId).maybeSingle();
+    if (error) throw charactersDbError(error);
+    return data as Record<string, unknown> | null;
+  };
+  let data: Record<string, unknown> | null;
+  try {
+    data = await read(CHARACTER_COLS_AVATAR);
+  } catch (e) {
+    if (!avatarMissing(e)) throw e;
+    data = await read(CHARACTER_COLS); // before phase-af: no thumbnail
+  }
   if (!data) return null;
   const row = data as Record<string, unknown>;
   const assets = await drain<CharacterAsset>((from, to) =>
@@ -163,14 +181,22 @@ export async function ownsCharacter(admin: SupabaseClient, userId: string, id: s
 /** The user's characters, newest first, each with its assets grouped by role and its default
  *  outfit (the outfits read in one batch). */
 export async function listCharactersForUser(admin: SupabaseClient, userId: string): Promise<CharacterWithAssets[]> {
-  const rows = await drain<Record<string, unknown>>((from, to) =>
-    admin
-      .from("characters")
-      .select(CHARACTER_COLS)
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .range(from, to),
-  );
+  const readAll = (cols: string) =>
+    drain<Record<string, unknown>>((from, to) =>
+      admin
+        .from("characters")
+        .select(cols)
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .range(from, to) as unknown as Page<Record<string, unknown>>,
+    );
+  let rows: Record<string, unknown>[];
+  try {
+    rows = await readAll(CHARACTER_COLS_AVATAR);
+  } catch (e) {
+    if (!avatarMissing(e)) throw e;
+    rows = await readAll(CHARACTER_COLS); // before phase-af: no thumbnails
+  }
   if (!rows.length) return [];
   const assets = await drain<CharacterAsset>((from, to) =>
     admin

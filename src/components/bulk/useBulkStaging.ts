@@ -25,6 +25,12 @@
 // an outfit that isn't in it means the character's default outfit (what the
 // server does with an absent outfitId), a background that isn't in it means
 // none.
+// Redesign 2026-09 (R2): clips over CLIP_MAX_SECONDS are trimmed to their first 14 s on the
+// server at ingest (a local clip is uploaded first, then POST /api/video/trim; 3 in flight) —
+// the staged clip becomes the cut ({url, originalUrl, seconds 14, trimmed}); the old "over 14 s"
+// refusal is only the safety net for a trim that failed. The batch-wide labelled references
+// (props) ride in the form (`props`, uploaded on add) and in the body. Queue navigates to the
+// batch monitor (the caller pushes the id runClips returns).
 
 import {
   createContext,
@@ -43,15 +49,19 @@ import { BULK_DEFAULT_DENOISE, normalizeBulkDenoise } from "@/lib/bulk-defaults"
 import { RATIOS, computeDims } from "@/lib/dims";
 import { fetchTemplates, type Template } from "@/lib/templates";
 import { MAX_WAN_CLIPS, takeBulkSeed, type BulkSeed, type BulkWanSeed } from "@/lib/bulk-handoff";
-import { defaultAsset, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
+import { wanItemJob } from "@/lib/bulkWan";
+import { characterToWan, defaultAsset, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import type { WardrobeItem } from "@/lib/wardrobe";
 import { useWardrobe } from "@/lib/useWardrobe";
 import { estWanUsd } from "@/lib/pricing";
-import { CLIP_MAX_SECONDS } from "@/lib/wan/compose";
+import { CLIP_MAX_SECONDS, MAX_PROPS, checkJob, propLabelOk, uploads } from "@/lib/wan/compose";
 import { wanAutoDuration, wanSettings } from "@/lib/wan/settings";
-import type { WanRatio, WanResolution } from "@/lib/wan/types";
+import type { WanFile } from "@/lib/wan/request";
+import type { WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
 import type { KeyMeta } from "@/components/ui/AtlasKeyPanel";
+import { KEY_CHANGED_EVT, useKeyMeta } from "@/components/rail/AccountPopover";
 import { captureFrame, fmtTime } from "@/components/VideoScrubber";
+import { WAN_NO_KEY_NOTICE } from "@/components/bulk/batchEngineCore";
 import { toast } from "@/components/ui/feedback";
 
 export const MAX_ITEMS = 500;
@@ -94,7 +104,17 @@ export type StagedVideo = {
   width: number; // 0 = browser can't decode this codec · -1 = metadata loading (remote)
   height: number;
   remote?: boolean; // https source → player needs crossOrigin for frame capture
+  /** clips mode: the clip was over CLIP_MAX_SECONDS and `url` is now its first 14 s (the cut) */
+  trimmed?: boolean;
+  /** clips mode: the untrimmed clip on our storage (a trimmed clip's source) */
+  originalUrl?: string;
+  /** clips mode: the server trim of an over-long clip — running, or failed (trimError) */
+  trim?: "trimming" | "failed";
+  trimError?: string;
 };
+
+/** Server trims in flight at once (Bulk ingest, §5 R2). */
+export const TRIM_PARALLEL = 3;
 
 export type BulkFilter = "all" | "ready" | "running" | "done" | "failed";
 
@@ -117,10 +137,54 @@ export type WanStageForm = {
   /** the batch-wide "Analyze every clip with Gemini" toggle */
   analyze: boolean;
   settings: WanStageSettings;
+  /** the batch-wide labelled references (props): `url` is "" while the picture uploads
+   *  (such a row takes no token and is not sent); `preview` = the local picture meanwhile */
+  props: WanStageProp[];
 };
+export type WanStageProp = { uid: string; url: string; name?: string; label: string; preview?: string };
 /** One clip's override: `on` = the override panel is open and counts; a blank notes / extra
  *  field and duration null inherit the batch's value. */
-export type WanClipOverride = { on: boolean; notes: string; extra: string; duration: number | "auto" | null };
+export type WanClipOverride = {
+  on: boolean;
+  notes: string;
+  extra: string;
+  duration: number | "auto" | null;
+  /** R8: this clip's own outfit / background — undefined = the batch's, null = none (the clip's
+   *  own clothes / background), a wardrobe id. Independent of `on` (set from the selection sheet). */
+  outfitId?: string | null;
+  backgroundId?: string | null;
+};
+
+/** A clip's own outfit / background id as it will be sent: undefined (the batch's) when absent or
+ *  when the id is no longer in the wardrobe (of that kind); null = none; else the id. Pure. */
+export function wanOwnLookId(
+  id: string | null | undefined,
+  kind: "outfit" | "background",
+  wardrobe: readonly WardrobeItem[],
+): string | null | undefined {
+  if (id === null) return null;
+  if (typeof id !== "string" || !id) return undefined;
+  return wardrobe.some((i) => i.id === id && i.kind === kind) ? id : undefined;
+}
+
+/** What a clip will wear / stand in (R8): the effective outfit and background — the clip's own
+ *  when it has one (`own`), else the batch's; null = none. `batch.outfit` is the batch's RESOLVED
+ *  outfit (the pick, or the character's default). Pure. */
+export type WanClipLook = { outfit: WardrobeItem | null; outfitOwn: boolean; background: WardrobeItem | null; backgroundOwn: boolean };
+export function wanClipLook(
+  ov: Pick<WanClipOverride, "outfitId" | "backgroundId"> | undefined,
+  batch: { outfit: WardrobeItem | null; background: WardrobeItem | null },
+  wardrobe: readonly WardrobeItem[],
+): WanClipLook {
+  const pick = (kind: "outfit" | "background", id: string | null | undefined, inherited: WardrobeItem | null) => {
+    const own = wanOwnLookId(id, kind, wardrobe);
+    if (own === undefined) return { item: inherited, own: false };
+    return { item: own === null ? null : (wardrobe.find((i) => i.id === own) ?? null), own: true };
+  };
+  const o = pick("outfit", ov?.outfitId, batch.outfit);
+  const b = pick("background", ov?.backgroundId, batch.background);
+  return { outfit: o.item, outfitOwn: o.own, background: b.item, backgroundOwn: b.own };
+}
 
 const WAN_FORM0: WanStageForm = {
   characterId: null,
@@ -131,6 +195,7 @@ const WAN_FORM0: WanStageForm = {
   describe: false,
   analyze: true,
   settings: { resolution: "480p", ratio: "adaptive", duration: "auto" },
+  props: [],
 };
 export const WAN_OVERRIDE0: WanClipOverride = { on: false, notes: "", extra: "", duration: null };
 /** Gemini's analysis of one clip on the app's OpenRouter key (the contract's flat estimate). */
@@ -139,8 +204,11 @@ export const WAN_ANALYSIS_EST_USD = 0.01;
 export const WAN_MAX_CLIP_MB = 200;
 const OVER_LONG = CLIP_MAX_SECONDS + 0.05; // the same 0.05 s grace as the server
 
-/** A clip's length is over Wan's 15 s of reference video. */
+/** A clip's length is over Wan's 14 s of reference video. */
 export const wanClipTooLong = (seconds: number) => seconds > OVER_LONG;
+/** An over-long clip whose server trim is still to come or running (not failed, not done). */
+export const wanTrimPending = (v: Pick<StagedVideo, "width" | "duration" | "trimmed" | "trim">): boolean =>
+  v.width > 0 && wanClipTooLong(v.duration) && !v.trimmed && v.trim !== "failed";
 
 /** The outfit pick a batch is sent with, checked against the wardrobe: null → null (no outfit);
  *  an outfit that is in `items` → its id; anything else (undefined, or an id no longer there) →
@@ -188,6 +256,15 @@ export function wanFormOfSeed(w: WanSeed): WanStageForm {
           ? s.duration
           : WAN_FORM0.settings.duration,
     },
+    props: (Array.isArray(w.props) ? w.props : [])
+      .filter((p) => p && typeof p.url === "string" && p.url && propLabelOk(p.label))
+      .slice(0, MAX_PROPS)
+      .map((p, i) => ({
+        uid: `seed-${i}-${p.url}`,
+        url: p.url,
+        ...(typeof p.name === "string" && p.name ? { name: p.name } : {}),
+        label: p.label.trim(),
+      })),
   };
 }
 
@@ -217,9 +294,10 @@ export type WanStagingIssues = {
   perClip: Record<string, WanClipView>;
 };
 
-/** Everything clips mode derives — pure, so the footer, the cards and a test agree. Blockers
- *  in the contract's order: key · character · (wardrobe) · clips · over 15 s · undecodable ·
- *  (length) · uploading. */
+/** Everything clips mode derives — pure, so the bar, the tiles and a test agree. Blockers in
+ *  the contract's order, in the bar's words (each stands alone under the Queue pill): key ·
+ *  character · (wardrobe) · clips · reading · trimming · over 14 s (a failed trim) · undecodable ·
+ *  (length) · (props) · (the job: ≤ 10 pictures) · uploading. */
 export function wanStagingIssues(a: {
   keyMeta: KeyMeta | null;
   characterId: string | null;
@@ -237,45 +315,54 @@ export function wanStagingIssues(a: {
   phase: "idle" | "uploading" | "creating";
   uploadedCount: number;
   activeBatchId: string | null;
+  /** the props (url "" = still uploading) */
+  props?: readonly { url: string }[];
+  /** checkJob's refusal of the clip job (e.g. more than 10 pictures), else null */
+  jobProblem?: string | null;
+  /** R8: each clip's own checkJob refusal (its own outfit / background count), by clip id */
+  jobProblems?: Readonly<Record<string, string | null>>;
 }): WanStagingIssues {
   const b: string[] = [];
+  const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
   // 1 · the key
-  if (a.keyMeta === null) b.push("checking your Atlas key…");
-  else if (!a.keyMeta.set) b.push("save your Atlas key first (Wan tab · Atlas key)");
+  if (a.keyMeta === null) b.push("Checking your Atlas key…");
+  else if (!a.keyMeta.set) b.push(WAN_KEY_BLOCKER);
   // 2 · the character
   if (!a.character) {
     if (a.charactersError || (a.charactersLoaded && a.characterCount === 0)) {
-      b.push("no characters yet — create one in Characters");
-    } else if (a.characterId && !a.charactersLoaded) b.push("loading your characters…");
-    else b.push("pick a character (Wan tab)");
+      b.push("Create a character first — Characters");
+    } else if (a.characterId && !a.charactersLoaded) b.push("Loading your characters…");
+    else b.push(WAN_CHARACTER_BLOCKER);
   } else if (!defaultAsset(a.character, "face")) {
-    b.push(`${a.character.name} needs a face picture first — add one in Characters`);
+    b.push(`${a.character.name} needs a face picture — add one in Characters`);
   }
   // (the wardrobe: a picked outfit / background can't be checked until the library is read)
-  if (a.wardrobeLoading) b.push("loading your wardrobe…");
+  if (a.wardrobeLoading) b.push("Loading your wardrobe…");
   // 3 · the clips
   const n = a.clips.length;
-  if (n === 0) b.push("add clips first");
+  if (n === 0) b.push(WAN_CLIPS_BLOCKER);
   const loading = a.clips.filter((v) => v.width === -1).length;
-  if (loading > 0) b.push(`reading ${loading} clip${loading === 1 ? "" : "s"}…`);
-  // 4 · over 15 s
-  const long = a.clips.filter((v) => v.width !== 0 && wanClipTooLong(v.duration));
+  if (loading > 0) b.push(`Reading ${loading} ${s(loading, "clip", "clips")}…`);
+  // 4 · over 14 s: trimmed to their first 14 s on the server; refused only when that failed
+  const trimming = a.clips.filter(wanTrimPending).length;
+  if (trimming > 0) b.push(`Trimming ${trimming} ${s(trimming, "clip", "clips")} to ${CLIP_MAX_SECONDS} s…`);
+  const long = a.clips.filter((v) => v.width > 0 && wanClipTooLong(v.duration) && !wanTrimPending(v));
   if (long.length > 0) {
     b.push(
-      `${long.length} clip${long.length === 1 ? " is" : "s are"} over ${CLIP_MAX_SECONDS} s — Wan takes at most ${CLIP_MAX_SECONDS} s; trim or remove ${long.length === 1 ? "it" : "them"}`,
+      `${long.length} ${s(long.length, "clip is", "clips are")} over ${CLIP_MAX_SECONDS} s and could not be trimmed — remove ${s(long.length, "it", "them")}`,
     );
   }
   // 5 · undecodable / too big
   const bad = a.clips.filter((v) => v.width === 0).length;
   if (bad > 0) {
-    b.push(`${bad} clip${bad === 1 ? "" : "s"} this browser can't read — remove ${bad === 1 ? "it" : "them"}`);
+    b.push(`${bad} ${s(bad, "clip", "clips")} this browser can’t read — remove ${s(bad, "it", "them")}`);
   }
   const big = a.clips.filter((v) => (v.file?.size ?? 0) > WAN_MAX_CLIP_MB * 1024 * 1024).length;
-  if (big > 0) b.push(`${big} clip${big === 1 ? " is" : "s are"} over ${WAN_MAX_CLIP_MB} MB`);
+  if (big > 0) b.push(`${big} ${s(big, "clip is", "clips are")} over ${WAN_MAX_CLIP_MB} MB`);
   // (the length: the batch's, then each clip against Wan's 30 s in + out)
   const d = a.settings.duration;
   const batchLengthOk = d === "auto" || (Number.isInteger(d) && d >= 2 && d <= 30);
-  if (!batchLengthOk) b.push("the length must be 2–30 s (or empty for auto)");
+  if (!batchLengthOk) b.push("The length must be 2–30 s (or auto)");
   const perClip: Record<string, WanClipView> = {};
   let atlasUsd = 0;
   for (const v of a.clips) {
@@ -292,19 +379,73 @@ export function wanStagingIssues(a: {
         b.push(`${v.name}: ${problem}`);
       }
     }
+    if (!problem && a.jobProblems?.[v.id]) {
+      problem = a.jobProblems[v.id];
+      b.push(`${v.name}: ${problem}`);
+    }
     const usd = estWanUsd(len.seconds, a.settings.resolution);
     atlasUsd += usd;
     perClip[v.id] = { seconds: len.seconds, usd, tooLong, problem };
   }
+  // (the props: a picture still uploading has no url yet)
+  const propsUp = (a.props ?? []).filter((p) => !p.url).length;
+  if (propsUp > 0) b.push(`Uploading ${s(propsUp, "a prop", `${propsUp} props`)}…`);
+  // (the clip job as Wan takes it — the server's checkJob, e.g. at most 10 pictures)
+  if (a.jobProblem) b.push(a.jobProblem);
   // 6 · busy
-  if (a.phase === "uploading") b.push(`uploading the clips… ${a.uploadedCount} of ${a.clips.filter((v) => v.file).length}`);
-  else if (a.phase === "creating") b.push("creating the batch…");
+  if (a.phase === "uploading") b.push(`Uploading the clips… ${a.uploadedCount} of ${a.clips.filter((v) => v.file).length}`);
+  else if (a.phase === "creating") b.push("Creating the batch…");
   return {
     blockers: b,
     ready: b.length === 0 && a.phase === "idle" && !a.activeBatchId,
     cost: { atlasUsd, analysisUsd: a.analyze ? n * WAN_ANALYSIS_EST_USD : 0 },
     perClip,
   };
+}
+
+/** The blockers the bar acts on (a click on the blocked Queue pill): the key opens the Atlas key
+ *  dialog, the character opens the picker, the clips open the file picker. */
+export const WAN_KEY_BLOCKER = "Save your Atlas key first";
+export const WAN_CHARACTER_BLOCKER = "Pick a character first";
+export const WAN_CLIPS_BLOCKER = "Add clips first";
+
+/** The props' tokens as Wan will number them (compose.ts uploads(): the clip, the character's
+ *  face → body → expression sheet → outfit, the background, then the props that have a url) —
+ *  keyed by the prop's uid; {} without a character (the count depends on its pictures). Pure. */
+export function wanPropTokens(a: {
+  character: CharacterWithAssets | null;
+  outfit: WardrobeItem | null | undefined;
+  background: WardrobeItem | null;
+  props: readonly WanStageProp[];
+}): { tokens: Record<string, string>; problem: string | null } {
+  if (!a.character || !defaultAsset(a.character, "face")) return { tokens: {}, problem: null };
+  const ready = a.props.filter((p) => p.url);
+  let job;
+  try {
+    const snap = characterToWan(a.character, { outfit: a.outfit, background: a.background });
+    job = wanItemJob(
+      { source_url: "clip" },
+      {
+        character: snap.character,
+        background: (snap.background ?? null) as WanFile | null,
+        notes: "",
+        extra: "",
+        describe: false,
+        props: ready.map((p) => ({ url: p.url, label: p.label })),
+      },
+    );
+  } catch (e) {
+    return { tokens: {}, problem: e instanceof Error ? e.message : String(e) };
+  }
+  const tokens: Record<string, string> = {};
+  for (const u of uploads(job)) if (u.role === "prop" && u.index != null) tokens[ready[u.index].uid] = u.token;
+  let problem: string | null = null;
+  try {
+    checkJob(job);
+  } catch (e) {
+    problem = e instanceof Error ? e.message : String(e);
+  }
+  return { tokens, problem };
 }
 
 /** POST /api/bulk/batch-wan's body (§8.3) — pure. `clips[i].url` is the clip's R2 URL.
@@ -318,6 +459,8 @@ export type WanBatchBody = {
   describe: boolean;
   analyze: boolean;
   settings: WanStageSettings;
+  /** the labelled references every clip gets (readWanProps on the server) */
+  props: WanProp[];
   clips: {
     url: string;
     name?: string;
@@ -327,6 +470,8 @@ export type WanBatchBody = {
     notes?: string;
     extra?: string;
     duration?: number | "auto";
+    /** R8: this clip's own outfit / background (absent = the batch's, null = none) */
+    overrides?: { outfitId?: string | null; backgroundId?: string | null };
   }[];
 };
 export function wanBatchBody(a: {
@@ -339,6 +484,12 @@ export function wanBatchBody(a: {
 }): WanBatchBody {
   const f = a.form;
   const outfitId = wanOutfitId(a.wardrobe, f.outfitId);
+  const lookOf = (ov: WanClipOverride | undefined) => {
+    const o = wanOwnLookId(ov?.outfitId, "outfit", a.wardrobe);
+    const b = wanOwnLookId(ov?.backgroundId, "background", a.wardrobe);
+    if (o === undefined && b === undefined) return {};
+    return { overrides: { ...(o !== undefined ? { outfitId: o } : {}), ...(b !== undefined ? { backgroundId: b } : {}) } };
+  };
   return {
     characterId: a.character.id,
     ...(outfitId !== undefined ? { outfitId } : {}),
@@ -348,6 +499,9 @@ export function wanBatchBody(a: {
     describe: f.describe,
     analyze: f.analyze,
     settings: { ...f.settings },
+    props: (f.props ?? [])
+      .filter((p) => p.url)
+      .map((p) => ({ url: p.url, ...(p.name ? { name: p.name } : {}), label: p.label })),
     clips: a.clips.map((v) => {
       const ov = a.overrides[v.id];
       return {
@@ -359,6 +513,7 @@ export function wanBatchBody(a: {
         ...(ov?.on && ov.notes.trim() ? { notes: ov.notes } : {}),
         ...(ov?.on && ov.extra.trim() ? { extra: ov.extra } : {}),
         ...(ov?.on && ov.duration != null ? { duration: ov.duration } : {}),
+        ...lookOf(ov),
       };
     }),
   };
@@ -477,7 +632,19 @@ export function useBulkStagingStore() {
   const [characters, setCharacters] = useState<CharacterWithAssets[]>([]);
   const [charactersLoaded, setCharactersLoaded] = useState(false);
   const [charactersError, setCharactersError] = useState<string | null>(null);
-  const [keyMeta, setKeyMeta] = useState<KeyMeta | null>(null); // null = not checked yet
+  // The Atlas key: the shell's shared meta (AccountPopover's KeyMetaProvider) when it has one,
+  // else this store's own read (the fallback). A save in the key dialog fires KEY_CHANGED_EVT.
+  const sharedKey = useKeyMeta();
+  const [ownKeyMeta, setOwnKeyMeta] = useState<KeyMeta | null>(null); // null = not checked yet
+  const keyMeta = sharedKey.meta ?? ownKeyMeta;
+  const { setMeta: setSharedKeyMeta, refresh: refreshSharedKey } = sharedKey;
+  const setKeyMeta = useCallback(
+    (m: KeyMeta) => {
+      setOwnKeyMeta(m);
+      setSharedKeyMeta(m);
+    },
+    [setSharedKeyMeta],
+  );
   const [overrides, setOverrides] = useState<Record<string, WanClipOverride>>({});
   // a seeded character not checked against the list yet (toast once if it's gone)
   const seededCharRef = useRef<string | null>(null);
@@ -510,10 +677,20 @@ export function useBulkStagingStore() {
     try {
       const res = await fetch("/api/carousels/key", { cache: "no-store" });
       const body = await res.json();
-      setKeyMeta({ set: !!body.set, last4: body.last4 ?? null });
+      setOwnKeyMeta({ set: !!body.set, last4: body.last4 ?? null });
     } catch {
-      setKeyMeta((m) => m ?? { set: false, last4: null });
+      setOwnKeyMeta((m) => m ?? { set: false, last4: null });
     }
+    refreshSharedKey();
+  }, [refreshSharedKey]);
+  // a key saved / removed in the Account menu's dialog
+  useEffect(() => {
+    const on = (e: Event) => {
+      const m = (e as CustomEvent<KeyMeta>).detail;
+      if (m && typeof m.set === "boolean") setOwnKeyMeta(m);
+    };
+    window.addEventListener(KEY_CHANGED_EVT, on);
+    return () => window.removeEventListener(KEY_CHANGED_EVT, on);
   }, []);
 
   /** the user's characters. Before supabase/phase-ab-characters.sql is applied the route
@@ -563,6 +740,14 @@ export function useBulkStagingStore() {
    *  metadata loading (each ClipCard's player reports it via patchVideoMeta). */
   function applyWanSeed(w: WanSeed) {
     const all = Array.isArray(w.clips) ? w.clips.filter((c) => c && typeof c.url === "string" && c.url) : [];
+    // A notes-only seed (Describe › Send to Bulk): the text becomes the batch's shared notes;
+    // the clips and everything else staged stay as they are.
+    if (all.length === 0) {
+      setSrcMode("clips");
+      if (typeof w.notes === "string") setWanForm((f) => ({ ...f, notes: w.notes! }));
+      toast({ kind: "ok", title: "Notes loaded", detail: "they apply to every clip — click a clip for its own" });
+      return;
+    }
     if (all.length > MAX_WAN_CLIPS) {
       toast({
         title: `Only the first ${MAX_WAN_CLIPS} clips were staged`,
@@ -589,15 +774,29 @@ export function useBulkStagingStore() {
       const o = w.overrides?.[c.url];
       if (!o) continue;
       const od: unknown = o.duration; // the seed says a number; a hand-written one may say "auto"
+      const lookId = (v: unknown) => (v === null ? null : typeof v === "string" && v ? v : undefined);
       ovs[c.id] = {
         on: true,
         notes: typeof o.notes === "string" ? o.notes : "",
         extra: typeof o.extra === "string" ? o.extra : "",
         duration: od === "auto" ? "auto" : typeof od === "number" && Number.isInteger(od) && od >= 2 && od <= 30 ? od : null,
+        ...(lookId(o.outfitId) !== undefined ? { outfitId: lookId(o.outfitId) } : {}),
+        ...(lookId(o.backgroundId) !== undefined ? { backgroundId: lookId(o.backgroundId) } : {}),
       };
     }
-    setOverrides(ovs);
     const form = wanFormOfSeed(w);
+    // The bar offers no batch-wide custom length ("Each clip’s own"): a seed's fixed batch length
+    // (a batch made before) moves onto every clip that has no length of its own.
+    const bd = form.settings.duration;
+    if (typeof bd === "number") {
+      for (const c of clips) {
+        const o = ovs[c.id];
+        if (o?.duration != null) continue;
+        ovs[c.id] = { ...(o ?? WAN_OVERRIDE0), on: true, notes: o?.notes ?? "", extra: o?.extra ?? "", duration: bd };
+      }
+      form.settings = { ...form.settings, duration: "auto" };
+    }
+    setOverrides(ovs);
     const characterId = form.characterId;
     if (characterId && charactersLoaded && !charactersError && !characters.some((c) => c.id === characterId)) {
       toast({ title: "Character gone", detail: "the batch's character no longer exists — pick another" });
@@ -610,11 +809,11 @@ export function useBulkStagingStore() {
     });
     const long = clips.filter((c) => wanClipTooLong(c.duration)).length;
     toast({
-      kind: long ? undefined : "ok",
+      kind: "ok",
       title: "Clips loaded for Wan 3.0",
       detail:
         `${clips.length} clip${clips.length === 1 ? "" : "s"} staged` +
-        (long ? ` — ${long} ${long === 1 ? "is" : "are"} over ${CLIP_MAX_SECONDS} s; Bulk refuses ${long === 1 ? "it" : "them"} until trimmed` : ""),
+        (long ? ` — ${long} ${long === 1 ? "is" : "are"} over ${CLIP_MAX_SECONDS} s; trimmed to the first ${CLIP_MAX_SECONDS} s` : ""),
     });
   }
 
@@ -732,6 +931,91 @@ export function useBulkStagingStore() {
     );
   }
 
+  // ── clips mode: the server trim of an over-long clip (§0.1 / §5 R2) ──
+  // Every staged clip over CLIP_MAX_SECONDS (its length known, readable, not trimmed, not failed)
+  // is cut to its first 14 s: a local clip is uploaded first (presign → R2), a remote one is
+  // already ours; then POST /api/video/trim {url}. TRIM_PARALLEL at once; the tile shimmers
+  // "trimming". The staged clip then IS the cut — {url, originalUrl, duration 14, trimmed}; the
+  // batch sends that URL. A failure leaves the clip flagged (retryTrim) and blocked.
+  const trimBusy = useRef(new Set<string>());
+  const [trimTick, setTrimTick] = useState(0);
+  const patchVideo = (id: string, p: (v: StagedVideo) => Partial<StagedVideo>) =>
+    setVideos((prev) => prev.map((v) => (v.id === id ? { ...v, ...p(v) } : v)));
+  async function trimOne(v: StagedVideo) {
+    patchVideo(v.id, () => ({ trim: "trimming", trimError: undefined }));
+    try {
+      const src = v.file ? await uploadFile(v.file) : v.url;
+      const res = await fetch("/api/video/trim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: src }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { url?: unknown; seconds?: unknown; error?: unknown };
+      if (!res.ok || typeof body.url !== "string") {
+        throw new Error(typeof body.error === "string" ? body.error : `the trim failed (HTTP ${res.status})`);
+      }
+      const url = body.url;
+      const seconds = typeof body.seconds === "number" && body.seconds > 0 ? body.seconds : CLIP_MAX_SECONDS;
+      setVideos((prev) =>
+        prev.map((x) => {
+          if (x.id !== v.id) return x;
+          if (x.file) URL.revokeObjectURL(x.url);
+          return { ...x, file: undefined, url, originalUrl: src, duration: seconds, remote: true, trimmed: true, trim: undefined };
+        }),
+      );
+    } catch (e) {
+      patchVideo(v.id, () => ({ trim: "failed", trimError: e instanceof Error ? e.message : String(e) }));
+    }
+  }
+  useEffect(() => {
+    if (srcMode !== "clips" || activeBatchId) return;
+    const room = TRIM_PARALLEL - trimBusy.current.size;
+    if (room <= 0) return;
+    const due = videos.filter((v) => wanTrimPending(v) && v.trim !== "trimming" && !trimBusy.current.has(v.id)).slice(0, room);
+    for (const v of due) trimBusy.current.add(v.id);
+    if (due.length === 0) return;
+    queueMicrotask(() => {
+      for (const v of due) {
+        void trimOne(v).finally(() => {
+          trimBusy.current.delete(v.id);
+          setTrimTick((t) => t + 1); // the next ones
+        });
+      }
+    });
+    // trimOne is stable in behaviour, not identity
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videos, srcMode, activeBatchId, trimTick]);
+  /** a failed trim, again */
+  const retryTrim = (id: string) => patchVideo(id, () => ({ trim: undefined, trimError: undefined }));
+
+  // ── clips mode: the props (labelled references), uploaded on add ──
+  const propPreviews = useRef(new Set<string>());
+  /** `preview`: the local picture the label dialog showed (made by the caller; revoked here) */
+  function addProp(file: File, label: string, preview = URL.createObjectURL(file)) {
+    const uid = crypto.randomUUID();
+    propPreviews.current.add(preview);
+    setWanForm((f) =>
+      f.props.length >= MAX_PROPS ? f : { ...f, props: [...f.props, { uid, url: "", name: file.name, label, preview }] },
+    );
+    uploadFile(file).then(
+      (url) => setWanForm((f) => ({ ...f, props: f.props.map((p) => (p.uid === uid ? { ...p, url } : p)) })),
+      (e) => {
+        setWanForm((f) => ({ ...f, props: f.props.filter((p) => p.uid !== uid) }));
+        toast({ title: "The prop didn’t upload", detail: e instanceof Error ? e.message : String(e) });
+      },
+    );
+  }
+  function removeProp(uid: string) {
+    setWanForm((f) => {
+      const gone = f.props.find((p) => p.uid === uid);
+      if (gone?.preview) {
+        URL.revokeObjectURL(gone.preview);
+        propPreviews.current.delete(gone.preview);
+      }
+      return { ...f, props: f.props.filter((p) => p.uid !== uid) };
+    });
+  }
+
   // Templates are an image feature: read only with dev mode on (the route
   // answers 403 without it); turning dev mode on reads them. The request is
   // kept so a waiting image seed can use its answer (null = the read failed).
@@ -804,9 +1088,11 @@ export function useBulkStagingStore() {
   // per-source revocation only happens on explicit remove/clear). The refs are
   // read at CLEANUP time on purpose — the mount-time lists are empty.
   useEffect(() => {
+    const previews = propPreviews.current;
     return () => {
       for (const s of stagedRef.current) if (s.kind === "file") URL.revokeObjectURL(s.preview);
       for (const v of videosRef.current) URL.revokeObjectURL(v.url);
+      for (const u of previews) URL.revokeObjectURL(u);
     };
   }, []);
 
@@ -986,12 +1272,53 @@ export function useBulkStagingStore() {
     if (item) noteFreshPick(item);
     patchWan({ backgroundId: item ? item.id : null });
   };
+  /** R8: the selected clips' own outfit / background — item = that one, null = none, undefined =
+   *  back to the batch's */
+  const setClipLook = (ids: readonly string[], kind: "outfit" | "background", item: WardrobeItem | null | undefined) => {
+    if (item) noteFreshPick(item);
+    const key = kind === "outfit" ? "outfitId" : "backgroundId";
+    const value = item === undefined ? undefined : item === null ? null : item.id;
+    setOverrides((prev) => {
+      const next = { ...prev };
+      for (const id of ids) next[id] = { ...(prev[id] ?? WAN_OVERRIDE0), [key]: value };
+      return next;
+    });
+  };
   // an id picked (a seed's) that the library, not read yet, can't confirm
   const unconfirmed = (id: string | null | undefined) =>
     typeof id === "string" && id !== "" && !wardrobeItems.some((i) => i.id === id);
-  const wardrobeLoading = !wardrobe.loaded && (unconfirmed(wanForm.outfitId) || unconfirmed(wanForm.backgroundId));
+  const wardrobeLoading =
+    !wardrobe.loaded &&
+    (unconfirmed(wanForm.outfitId) ||
+      unconfirmed(wanForm.backgroundId) ||
+      Object.values(overrides).some((o) => unconfirmed(o.outfitId) || unconfirmed(o.backgroundId)));
+  // the batch's resolved look (the pick, else the character's default outfit) and each clip's
+  const batchLook = {
+    outfit: outfitItem === undefined ? (wanCharacter?.default_outfit ?? null) : outfitItem,
+    background: backgroundItem,
+  };
+  const clipLooks: Record<string, WanClipLook> = {};
+  for (const v of videos) clipLooks[v.id] = wanClipLook(overrides[v.id], batchLook, wardrobeItems);
 
   const clipsMode = srcMode === "clips";
+  const propTokens = wanPropTokens({ character: wanCharacter, outfit: outfitItem, background: backgroundItem, props: wanForm.props });
+  // R8: each clip's job with its own outfit / background (the 10-picture cap) — one check per
+  // distinct look
+  const jobProblems: Record<string, string | null> = {};
+  const lookCheck = new Map<string, string | null>();
+  if (clipsMode) {
+    for (const v of videos) {
+      const l = clipLooks[v.id];
+      const k = `${l.outfit?.id ?? "-"}|${l.background?.id ?? "-"}`;
+      if (!lookCheck.has(k)) {
+        lookCheck.set(
+          k,
+          wanPropTokens({ character: wanCharacter, outfit: l.outfit, background: l.background, props: wanForm.props }).problem,
+        );
+      }
+      jobProblems[v.id] = lookCheck.get(k) ?? null;
+    }
+  }
   const wanIssues = wanStagingIssues({
     keyMeta,
     characterId: wanForm.characterId,
@@ -1007,6 +1334,10 @@ export function useBulkStagingStore() {
     phase,
     uploadedCount,
     activeBatchId,
+    props: wanForm.props,
+    // with clips, each one is checked with its own look (jobProblems)
+    jobProblem: clipsMode && videos.length > 0 ? null : propTokens.problem,
+    jobProblems,
   });
 
   const sourceCount = srcMode === "images" ? staged.length : videos.length;
@@ -1028,8 +1359,8 @@ export function useBulkStagingStore() {
   /** Queue the clips as ONE Wan batch: upload the local clips to OUR R2 (url-backed clips
    *  are already there), create the batch, hand it to the engine. Nothing is billed here —
    *  the engine's per-clip submits are. */
-  async function runClips() {
-    if (srcMode !== "clips" || !wanIssues.ready || !wanCharacter) return;
+  async function runClips(): Promise<string | null> {
+    if (srcMode !== "clips" || !wanIssues.ready || !wanCharacter) return null;
     const character = wanCharacter;
     const form = wanForm;
     const ovs = overrides;
@@ -1048,7 +1379,7 @@ export function useBulkStagingStore() {
       });
       console.info("WAN_BULK_MOCK — POST /api/bulk/batch-wan would send:", body);
       setError("WAN_BULK_MOCK is on: nothing was uploaded or sent — the body is in the console.");
-      return;
+      return null;
     }
     setPhase("uploading");
     setUploadedCount(0);
@@ -1068,7 +1399,7 @@ export function useBulkStagingStore() {
       setError(
         `${failures.length} upload${failures.length === 1 ? "" : "s"} failed — nothing was started. First error: ${failures[0]}`,
       );
-      return;
+      return null;
     }
 
     setPhase("creating");
@@ -1088,28 +1419,28 @@ export function useBulkStagingStore() {
       const data = (await res.json().catch(() => ({}))) as { batchId?: string; error?: string };
       if (res.status === 428 || data.error === "no_atlas_key") {
         setKeyMeta({ set: false, last4: null });
-        throw new Error("Save your Atlas key first — the Wan tab's Atlas key.");
+        throw new Error(WAN_NO_KEY_NOTICE);
       }
       if (!res.ok || !data.batchId) throw new Error(data.error ?? `batch create failed (HTTP ${res.status})`);
-      // The running grid reuses local previews: uploaded R2 url → object URL.
-      const map: Record<string, string> = {};
-      clips.forEach((v, i) => {
-        if (v.file && urls[i]) map[urls[i]!] = v.url;
-      });
-      setPreviewByUrl(map);
-      setActiveBatchId(data.batchId);
+      // The batch runs on its monitor (/bulk/{id}, the caller navigates): its engine
+      // auto-resumes there — nothing stays staged here.
       try {
         localStorage.setItem("rs.lastBatchId", data.batchId);
       } catch {}
       setPhase("idle");
+      return data.batchId;
     } catch (e) {
       setPhase("idle");
       setError(e instanceof Error ? e.message : String(e));
+      return null;
     }
   }
 
   async function run() {
-    if (srcMode === "clips") return runClips();
+    if (srcMode === "clips") {
+      await runClips();
+      return;
+    }
     if (!ready) return;
     if (!selectedTemplateId) return;
     setError(null);
@@ -1304,6 +1635,7 @@ export function useBulkStagingStore() {
     removeStaged,
     removeVideo,
     patchVideoMeta,
+    retryTrim,
     clearAll,
     setVideoEl,
     scrubAll,
@@ -1331,6 +1663,10 @@ export function useBulkStagingStore() {
       setDescribe: (describe: boolean) => patchWan({ describe }),
       setAnalyze: (analyze: boolean) => patchWan({ analyze }),
       setSettings: setWanSettings,
+      /** the props: add (label asked first, then uploaded), remove; their tokens by uid */
+      addProp,
+      removeProp,
+      propTokens: propTokens.tokens,
       characters,
       charactersLoaded,
       charactersError,
@@ -1339,6 +1675,9 @@ export function useBulkStagingStore() {
       setKeyMeta,
       overrides,
       setOverride,
+      /** R8: the selected clips' own outfit / background, and what each clip will use */
+      setClipLook,
+      clipLooks,
       ...wanIssues,
     },
     runClips,

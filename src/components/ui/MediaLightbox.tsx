@@ -1,13 +1,16 @@
 "use client";
 
-// THE lightbox (drop 12 §7) — one component for every full-size view in the
-// app. Studio's anatomy blessed: dark stage (#08080a both themes, the one
-// deliberate non-token surface) · glass top bar · filmstrip · collapsible
-// 320px meta rail (`i` toggles; pages choose the default). Canonical keys:
-//   ← → prev/next · esc close · space play · D download · R reuse ·
-//   i inspector · ⇧← first
-// Pages feed items and own their rail/footer content; page-specific keys
-// (bulk's 1–9 repeat jump) come in through extraKeys.
+// THE lightbox (drop 12 §7; Stone redesign 2026-09 "Screen: Lightbox") — one component for every
+// full-size view in the app. Stage #0a0908 in BOTH themes (the one deliberate non-token
+// surface) · glass top bar (short id, title, keys, Download original, ✕) · the media centred
+// (videos 9:16-high, 680 px max; images keep their ratio) · filmstrip · a 340 px glass rail
+// (`i` toggles; pages choose the default). This is the only place in the app with sound: the
+// stage video has native controls and is never muted. Canonical keys:
+//   ← → prev/next · esc close · space play · D download · R reuse · i rail · ⇧← first
+// Pages feed items and own their rail/footer content; page-specific keys (bulk's 1–9 repeat
+// jump) come in through extraKeys. The whole overlay carries data-theme="dark" + the Stone dark
+// tokens (rs.css lightbox section), so rail content written with tokens reads light-on-glass in
+// either theme.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { VIDEO_URL_RE } from "@/lib/media";
@@ -70,6 +73,7 @@ export default function MediaLightbox({
   onReuse,
   extraKeys,
   keysLine,
+  title,
 }: {
   items: LightboxItem[];
   openId: string | null;
@@ -85,7 +89,10 @@ export default function MediaLightbox({
   onReuse?: (item: LightboxItem) => void;
   /** page-specific keys; return true when handled */
   extraKeys?: (e: KeyboardEvent, item: LightboxItem) => boolean;
+  /** the keys hint in the top bar (default "← → · i · esc") */
   keysLine?: string;
+  /** top-bar title ("Aria in IMG_3649 · 480p · 10 s"); default = kindLabel · n / m · topContext */
+  title?: (item: LightboxItem) => ReactNode;
 }) {
   const open = openId !== null;
   const idx = items.findIndex((it) => it.id === openId);
@@ -196,48 +203,58 @@ export default function MediaLightbox({
   const url = item.url ?? undefined;
   const isVideo = item.video ?? (url ? VIDEO_URL_RE.test(url) : false);
   const showRail = railOpen && Boolean(renderRail || railFoot);
-  const keys = keysLine ??
-    `← → prev/next · esc close${isVideo ? " · space play" : ""} · i inspector · D download${onReuse ? " · R reuse" : ""}`;
+  const keys = keysLine ?? "← → · i · esc";
+  const heading =
+    title?.(item) ??
+    [kindLabel ? kindLabel(item) : isVideo ? "video" : "image", `${idx + 1} / ${items.length}`, topContext]
+      .filter(Boolean)
+      .join(" · ");
 
   return (
-    <div className={`rs-lightbox ${showRail ? "" : "norail"}`}>
+    <div className={`rs-lightbox ${showRail ? "" : "norail"}`} data-theme="dark" role="dialog" aria-modal="true">
       <div className="rs-lb-stagewrap">
         <div className="rs-lb-top">
-          <span>{topLeft ? topLeft(item) : item.id.slice(0, 4)}</span>
-          <span className="rs-lb-kind">{kindLabel ? kindLabel(item) : isVideo ? "video" : "image"}</span>
-          <span>
-            {idx + 1} / {items.length}
-            {topContext ? ` · ${topContext}` : ""}
-          </span>
-          <div className="rs-glassacts">
-            {url && <span onClick={() => downloadUrl(url)}>Download</span>}
-            <span onClick={() => setRailOpen((o) => !o)}>Info · i</span>
-            <span onClick={() => onOpen(null)}>Close · esc</span>
-          </div>
+          <span className="id">{topLeft ? topLeft(item) : item.id.slice(0, 4)}</span>
+          <span className="ttl">{heading}</span>
+          <span className="sp" />
+          <span className="keys">{keys}</span>
+          {url && (
+            <button type="button" className="dl" onClick={() => downloadUrl(url)} title="the full-quality original · D">
+              Download original
+            </button>
+          )}
+          <button type="button" className="x" aria-label="Close" title="Close · esc" onClick={() => onOpen(null)}>
+            ✕
+          </button>
         </div>
         <div className="rs-lb-stage">
           {url ? (
             isVideo ? (
-              <video ref={videoRef} src={url} controls loop playsInline autoPlay muted />
+              // sound + native controls: the only player in the app that is not muted
+              <video
+                key={url}
+                ref={videoRef}
+                className="rs-lb-media vid"
+                src={url}
+                controls
+                loop
+                playsInline
+                autoPlay
+              />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={url} alt="" />
+              <img className="rs-lb-media" src={url} alt="" />
             )
           ) : (
-            <span
-              className="rs-mono"
-              style={{ color: "rgba(255,255,255,.5)", fontSize: "var(--rs-t-chip)", textTransform: "uppercase", letterSpacing: ".1em" }}
-            >
-              {item.statusWord ?? "…"}
-            </span>
+            <span className="rs-lb-status">{item.statusWord ?? "…"}</span>
           )}
           {idx > 0 && (
-            <button type="button" className="rs-lb-nav prev" onClick={() => onOpen(items[idx - 1].id)}>
+            <button type="button" className="rs-lb-nav prev" aria-label="Previous" onClick={() => onOpen(items[idx - 1].id)}>
               ‹
             </button>
           )}
           {idx < items.length - 1 && (
-            <button type="button" className="rs-lb-nav next" onClick={() => onOpen(items[idx + 1].id)}>
+            <button type="button" className="rs-lb-nav next" aria-label="Next" onClick={() => onOpen(items[idx + 1].id)}>
               ›
             </button>
           )}
@@ -280,10 +297,7 @@ export default function MediaLightbox({
       {showRail && (
         <aside className="rs-lb-rail">
           <div className="rs-lb-railbody">{renderRail?.(item)}</div>
-          <div className="rs-lb-foot">
-            {railFoot?.(item)}
-            <span className="rs-lb-keys">{keys}</span>
-          </div>
+          {railFoot && <div className="rs-lb-foot">{railFoot(item)}</div>}
         </aside>
       )}
     </div>

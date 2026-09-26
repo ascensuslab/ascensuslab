@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Not app code: the designer's handoffs (prototype runtimes) and the agents' change logs.
+    "design/**",
+    "opus5-changes/**",
   ]),
 ]);
 

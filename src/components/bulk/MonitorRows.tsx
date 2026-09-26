@@ -3,51 +3,22 @@
 // One row per SOURCE — repeats mean one source maps to n results, and a flat
 // grid loses that relationship (designer's call, Addendum 04). Result slots:
 // filled media · indeterminate sweep · failed tint · empty (queued).
-// Wan 3.0 clips batches (one row per clip): the settings line comes from the
-// generation row's params once it exists (`480p · 10 s · wan3 · ≈ $0.61 on
-// your Atlas key`), before that from the batch + the clip's override; the
-// clip's composed prompt (Gemini's, or the one sent) shows, click expands.
+// Image and old SKY batches only: a Wan 3.0 clips batch has its own monitor (WanMonitor, the Stone
+// redesign 2026-09), so BatchMonitor never mounts these rows for one.
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
 import CardMedia from "@/components/CardMedia";
 import StatusPill from "@/components/ui/StatusPill";
 import { Chip } from "@/components/ui/chips";
 import { toast } from "@/components/ui/feedback";
-import { fmtClock, fmtDur, type SourceGroup, type SlotView } from "@/components/bulk/bulkDerive";
-import { wanBatchView, wanItemView, type WanBatchView } from "@/components/bulk/BatchDrawer";
-import { BILLING_MODE, estWanUsd, fmtUsdFlat } from "@/lib/pricing";
+import { fmtClock, fmtDur, type SourceGroup } from "@/components/bulk/bulkDerive";
+import { BILLING_MODE } from "@/lib/pricing";
 import { isVideoBatch } from "@/lib/bulkKind";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { wanAutoDuration } from "@/lib/wan/settings";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 
 // the per-slot activity states (bulkDerive's "analyzing" is Slice I's)
 const ACTIVE_STATES = new Set(["captioning", "analyzing", "submitting", "generating"]);
-
-/** A wan clip's settings line + its composed prompt, from the generation row's params when it
- *  was sent, else from the batch's settings and the clip's own override. */
-function wanRowInfo(v: WanBatchView, slot: SlotView | undefined): { line: string; prompt: string | null } {
-  const gp = (slot?.gen?.params ?? null) as { settings?: { resolution?: string; duration?: number }; atlasUsd?: number; prompt?: string } | null;
-  const it = slot?.item as (SlotView["item"] & { params?: unknown }) | undefined;
-  const ip = wanItemView(it?.params);
-  const composed = it?.prompt?.trim() ? it.prompt : typeof gp?.prompt === "string" && gp.prompt.trim() ? gp.prompt : null;
-  if (gp?.settings && typeof gp.settings.duration === "number" && gp.settings.resolution) {
-    const usd = Number(gp.atlasUsd);
-    return {
-      line: `${gp.settings.resolution} · ${gp.settings.duration} s · wan3 · ≈ ${fmtUsdFlat(Number.isFinite(usd) ? usd : 0)} on your Atlas key`,
-      prompt: composed,
-    };
-  }
-  const d = ip.duration ?? v.duration;
-  const seconds = d === "auto" ? (ip.seconds ? wanAutoDuration(ip.seconds) : null) : d;
-  return {
-    line:
-      `${v.resolution} · ${seconds != null ? `${seconds} s` : "auto"} · wan3` +
-      (seconds != null ? ` · ≈ ${fmtUsdFlat(estWanUsd(seconds, v.resolution))} on your Atlas key` : ""),
-    prompt: composed,
-  };
-}
 
 function RowStatus({ g }: { g: SourceGroup }) {
   switch (g.state) {
@@ -71,10 +42,8 @@ export default function MonitorRows({
   onOpenPreview?: (itemId: string) => void;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState<string | null>(null); // the row whose prompt is expanded
   const { batch, groups, now } = e;
   const isVideo = isVideoBatch(batch?.params);
-  const wan = wanBatchView(batch?.params);
   // Settled batches are for REVIEWING results — media grows (Daniel, drop 13).
   const big = e.settled || batch?.status === "done" || batch?.status === "cancelled";
   const trigger = batch?.params?.trigger;
@@ -90,7 +59,7 @@ export default function MonitorRows({
     <div className={`rs-mrows${big ? " big" : ""}${isVideo ? " vid" : ""}`}>
       <div className="rs-mcolh">
         <span>source</span>
-        <span>{wan ? "prompt · settings" : isVideo ? "settings" : "prompt · params"}</span>
+        <span>{isVideo ? "settings" : "prompt · params"}</span>
         <span>{isVideo ? "result" : `results ×${batch?.params?.repeats ?? 1}`}</span>
         <span style={{ textAlign: "right" }}>time</span>
         <span>status</span>
@@ -105,12 +74,9 @@ export default function MonitorRows({
         // video rows describe their per-pair output instead of a caption
         const it0 = g.slots[0]?.item;
         const videoLine =
-          isVideo && !wan && it0
+          isVideo && it0
             ? `${it0.width ?? "?"}×${it0.height ?? "?"} · ${it0.fps ?? 30}→${(it0.fps ?? 30) * 2}fps · ≤${it0.max_seconds ?? 20}s`
             : null;
-        const wanInfo = wan ? wanRowInfo(wan, g.slots[0]) : null;
-        const clipName = wan ? wanItemView((it0 as { params?: unknown } | undefined)?.params).name : undefined;
-        const rowKey = g.slots[0].item.id;
         const firstDone = g.slots.find((s) => s.state === "done" && s.gen?.image_urls?.[0]);
         const time =
           g.state === "running" && g.activeSince != null
@@ -138,49 +104,6 @@ export default function MonitorRows({
                 />
               )}
             </span>
-            {wan && wanInfo ? (
-              <span className="rs-mmeta">
-                <span className="id">
-                  s-{String(g.firstIdx + 1).padStart(3, "0")}
-                  {clipName ? ` · ${clipName}` : ""}
-                </span>
-                {wanInfo.prompt ? (
-                  <span
-                    className={`p rs-bwp${open === rowKey ? " open" : ""}`}
-                    title={open === rowKey ? "click to fold" : `${wanInfo.prompt}\n\n(click to unfold)`}
-                    onClick={() => setOpen((o) => (o === rowKey ? null : rowKey))}
-                  >
-                    {wanInfo.prompt}
-                  </span>
-                ) : (
-                  <span className="p" style={{ color: "var(--rs-text-faint)" }}>
-                    {g.slots[0].state === "analyzing"
-                      ? "Gemini is watching the clip…"
-                      : wan.analyze && g.state !== "failed"
-                        ? "waiting for Gemini…"
-                        : g.state === "failed"
-                          ? "—"
-                          : "the prompt is composed when the clip is sent"}
-                  </span>
-                )}
-                <span className="chips">
-                  <span className="rs-bwline">{wanInfo.line}</span>
-                  {wanInfo.prompt && (
-                    <button
-                      type="button"
-                      className="cp"
-                      title="copy the clip's composed prompt"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(wanInfo.prompt ?? "");
-                        toast({ kind: "ok", title: "Prompt copied" });
-                      }}
-                    >
-                      copy
-                    </button>
-                  )}
-                </span>
-              </span>
-            ) : (
             <span className="rs-mmeta">
               <span className="id">s-{String(g.firstIdx + 1).padStart(3, "0")}</span>
               <span className="p" title={prompt ?? videoLine ?? undefined}>
@@ -205,7 +128,6 @@ export default function MonitorRows({
                 )}
               </span>
             </span>
-            )}
             <span className="rs-res">
               {g.slots.map((s) => {
                 const url = s.gen?.image_urls?.[0];
@@ -255,8 +177,8 @@ export default function MonitorRows({
               )}
             </span>
             <span className="rs-macts">
-              {/* old SKY rows have no generator to reuse; a Wan row reloads its job in Studio › Video */}
-              {firstDone && (!isVideo || wan) && (
+              {/* old SKY rows have no generator to reuse */}
+              {firstDone && !isVideo && (
                 <>
                   <Chip
                     outline
@@ -267,9 +189,7 @@ export default function MonitorRows({
                   </Chip>
                 </>
               )}
-              {/* not on Wan rows (isWanBatch): re-sending a failed Wan clip is paid — the header's
-                  "Retry n failed" is its only path */}
-              {g.state === "failed" && batch?.status !== "cancelled" && !wan && (
+              {g.state === "failed" && batch?.status !== "cancelled" && (
                 <Chip outline disabled={e.running} title="re-runs the batch loop — settled items are skipped" onClick={e.runLoop}>
                   retry
                 </Chip>
