@@ -26,8 +26,21 @@ import { startWanJob } from "@/lib/wanStart";
 // status startWanJob gave (400 / 502 / 500); a generations row it had already written stays
 // linked (a 502 row is failed; a stamp-failure row is a running prediction and must not be sent
 // twice). Success → the item links the generation, the batch goes preparing → running.
+// One submitter per clip (2026-09-26, batch b85b73d2 paid twice for clips 2 and 3): the link to a
+// new generation lands only after startWanJob returns (~10 s: probe, upload, submit), so a second
+// request in that window — another tab, or the same tab after a reload, whose run the per-tab
+// `running` guard cannot see — still read the OLD failed link and submitted again. Now, after the
+// cheap checks and right before startWanJob: (1) a live generation for this item it is not linked
+// to yet (created in the last CLAIM_TTL) → { generationId, skipped: true }; (2) ONE conditional
+// UPDATE claims the item (params.submitClaim = now) only while its generation_id is the one read
+// and no fresh claim exists — Postgres' row lock gives exactly one winner; the loser answers
+// { skipped: true, claimed: true } (200, never 409: 409 = "batch cancelled" to the engine). Every
+// exit after the claim drops params.submitClaim (the link, the failure write, a throw); a claim
+// older than CLAIM_TTL is a dead function's and may be taken over.
 
 export const maxDuration = 300;
+/** a claim (and an unlinked live generation) older than one function lifetime is a dead request's */
+const CLAIM_TTL_MS = maxDuration * 1000;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -44,6 +57,10 @@ export async function POST(req: NextRequest) {
     if (!found.ok) return NextResponse.json({ error: found.error }, { status: found.status });
     const { item, batch } = found;
     const p: WanItemParams = item.params ?? {};
+    // what every write after the claim stores: the params as read, minus any claim (ours, or a
+    // dead request's stale one)
+    const base: WanItemParams = { ...p };
+    delete base.submitClaim;
     const bp = batch.params;
 
     // idempotent re-run: a live or finished generation is never sent again
@@ -70,10 +87,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let claimed = false;
     const failed = async (status: number, error: string, generationId?: string) => {
       const { error: writeErr } = await admin
         .from("bulk_items")
-        .update({ error: `submit: ${error}`, ...(generationId ? { generation_id: generationId } : {}) })
+        .update({
+          error: `submit: ${error}`,
+          ...(generationId ? { generation_id: generationId } : {}),
+          // the claim goes with the failure, so an immediate Retry can take the clip again
+          ...(claimed ? { params: base } : {}),
+        })
         .eq("id", item.id);
       if (writeErr) console.error(`generate-wan: item ${item.id} could not record its failure: ${writeErr.message}`);
       return NextResponse.json({ error }, { status });
@@ -85,31 +108,75 @@ export async function POST(req: NextRequest) {
     // a character deleted since the batch started: the video is still made, without the link
     const characterId = bp.characterId && (await ownsCharacter(admin, user.id, bp.characterId)) ? bp.characterId : null;
 
-    const started = await startWanJob(admin, user.id, {
-      job: read.job,
-      settings,
-      analysisUsd: p.analysisBilled ? 0 : p.analysisUsd,
-      analysis: p.analysis,
-      characterId,
-      batch: { batchId: batch.id, itemId: item.id, idx: item.idx },
-      key,
-      deadlineMs: deadline,
-    });
-    if (!started.ok) return failed(started.status, started.error, started.generationId);
+    const now = Date.now();
+    const claimIso = new Date(now).toISOString();
+    const staleIso = new Date(now - CLAIM_TTL_MS).toISOString();
 
+    // second belt: a live generation for this clip the item does not link yet = another request
+    // is submitting it, or submitted it and died before the link (that prediction runs, billed)
+    const { data: live, error: liveErr } = await admin
+      .from("generations")
+      .select("id")
+      .eq("batch_id", batch.id)
+      .eq("params->bulk->>itemId", item.id)
+      .in("status", ["pending", "processing"])
+      .gte("created_at", staleIso)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (liveErr) return NextResponse.json({ error: `generations read: ${liveErr.message}` }, { status: 500 });
+    if (live) return NextResponse.json({ generationId: live.id, skipped: true });
+
+    // the claim: one conditional UPDATE — the link unchanged since the read and no fresh claim.
+    // ISO strings from toISOString compare correctly as text.
+    const claim = admin
+      .from("bulk_items")
+      .update({ params: { ...base, submitClaim: claimIso } })
+      .eq("id", item.id)
+      .or(`params->>submitClaim.is.null,params->>submitClaim.lt."${staleIso}"`);
+    const { data: won, error: claimErr } = await (item.generation_id
+      ? claim.eq("generation_id", item.generation_id)
+      : claim.is("generation_id", null)
+    ).select("id");
+    if (claimErr) return NextResponse.json({ error: `bulk_items claim: ${claimErr.message}` }, { status: 500 });
+    if (!won || won.length === 0) return NextResponse.json({ skipped: true, claimed: true });
+    claimed = true;
+
+    let started: Awaited<ReturnType<typeof startWanJob>>;
+    try {
+      started = await startWanJob(admin, user.id, {
+        job: read.job,
+        settings,
+        analysisUsd: p.analysisBilled ? 0 : p.analysisUsd,
+        analysis: p.analysis,
+        characterId,
+        batch: { batchId: batch.id, itemId: item.id, idx: item.idx },
+        key,
+        deadlineMs: deadline,
+      });
+    } catch (err) {
+      // a throw past startWanJob's own handling: release the clip, then answer as before
+      const { error: releaseErr } = await admin.from("bulk_items").update({ params: base }).eq("id", item.id);
+      if (releaseErr) console.error(`generate-wan: item ${item.id} could not release its claim: ${releaseErr.message}`);
+      throw err;
+    }
+    if (!started.ok) return failed(started.status, started.error, started.generationId);
+    const generationId = started.generationId;
+
+    // the link drops the claim: base, never p
     const link = () =>
       admin
         .from("bulk_items")
-        .update({ generation_id: started.generationId, error: null, params: { ...p, analysisBilled: true } })
+        .update({ generation_id: generationId, error: null, params: { ...base, analysisBilled: true } })
         .eq("id", item.id);
     let { error: linkErr } = await link();
     if (linkErr) ({ error: linkErr } = await link());
-    if (linkErr) console.error(`generate-wan: item ${item.id} could not link generation ${started.generationId}: ${linkErr.message}`);
+    if (linkErr) console.error(`generate-wan: item ${item.id} could not link generation ${generationId}: ${linkErr.message}`);
 
     // the first submit flips the batch out of "preparing" (idempotent)
     await admin.from("bulk_batches").update({ status: "running" }).eq("id", batch.id).eq("status", "preparing");
 
-    return NextResponse.json({ generationId: started.generationId, jobRef: started.jobRef, usd: started.usd });
+    return NextResponse.json({ generationId, jobRef: started.jobRef, usd: started.usd });
   } catch (err) {
     // a CharactersDbError (ownsCharacter) lands here: "run supabase/phase-ab-characters.sql"
     // when the characters tables are missing

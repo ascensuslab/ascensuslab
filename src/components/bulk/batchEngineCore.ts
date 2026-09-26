@@ -2,9 +2,11 @@
 // module-level registry, so the run loop belongs to the browser realm, not to
 // a screen: navigating Bulk ⇄ Batch monitor mid-run never interrupts or
 // restarts it, and the `running` guard is realm-wide — at most one loop per
-// batch per tab, by construction. (Two TABS still race exactly like two legacy
-// Resume clicks; the real fix is a server-side item claim, deliberately out of
-// scope.)
+// batch per tab, by construction. Two TABS (or one tab reloaded mid-run — the
+// old realm's sent requests still finish on the server) are not covered by it:
+// since 2026-09-26 generate-wan claims each clip server-side (one submitter per
+// item; the loser answers { skipped, claimed }), and submitDue below skips a clip
+// that already has a live generation, linked or not.
 //
 // Only Wan 3.0 clips batches run (kind "wan", docs/CHARACTERS_BULK_WAN.md
 // §8.4): two phases in runWan — Gemini's analysis per clip (3 in flight, only
@@ -110,6 +112,18 @@ export const WAN_NO_KEY_NOTICE = "Save your Atlas key first — Account menu";
 const IMAGES_REMOVED_NOTICE = "This image batch can't be resumed — the image pipeline was removed on 2026-09-26.";
 
 const GEN_RANK: Record<string, number> = { pending: 0, processing: 1, completed: 2, failed: 2 };
+
+/** The item ids with a pending / processing generation (params.bulk.itemId, written by
+ *  startWanJob) — the same rule as generate-wan's second belt (2026-09-26). */
+function liveItemIds(gens: Record<string, GenRow>): Set<string> {
+  const out = new Set<string>();
+  for (const g of Object.values(gens)) {
+    if (g.status !== "pending" && g.status !== "processing") continue;
+    const bulk = g.params?.bulk;
+    if (bulk && typeof bulk === "object" && "itemId" in bulk && typeof bulk.itemId === "string") out.add(bulk.itemId);
+  }
+  return out;
+}
 
 export type EngineSnap = {
   batch: BatchRow | null;
@@ -293,8 +307,11 @@ export class EngineCore {
     const analysisDue = (it: ItemRow) =>
       analyze && !it.params?.analysis && (it.status !== "failed" || (it.error ?? "").startsWith("analysis:"));
     // DB truth: a clip whose analysis failed (status failed) or never landed is never sent
-    const submitDue = (it: ItemRow, gens: Record<string, GenRow>) => {
+    const submitDue = (it: ItemRow, gens: Record<string, GenRow>, live: Set<string>) => {
       if (it.status === "failed" || (analyze && !it.params?.analysis)) return false;
+      // a live generation for this clip, linked or not yet (2026-09-26: a submit in flight writes
+      // the link only when it returns, ~10 s — a run in that window re-sent the clip, paid twice)
+      if (live.has(it.id)) return false;
       if (!it.generation_id) return true; // never produced a generation row
       if (!retry) return false; // a resend = a new paid prediction: the user's Retry only
       const gen = gens[it.generation_id];
@@ -302,7 +319,8 @@ export class EngineCore {
     };
 
     // Retry-after-settle: a done batch with real work is running again (the next settle re-marks it)
-    if (this.snap.batch?.status === "done" && fresh.some((it) => analysisDue(it) || submitDue(it, gens0))) {
+    const live0 = liveItemIds(gens0);
+    if (this.snap.batch?.status === "done" && fresh.some((it) => analysisDue(it) || submitDue(it, gens0, live0))) {
       this.doneMarked = false;
       await fetch("/api/bulk/batch", {
         method: "PATCH",
@@ -345,8 +363,9 @@ export class EngineCore {
 
     // ── phase 2: every analysis settled — submit each ready clip ──
     const { items: fresh2, gens: freshGens } = await this.fetchAll();
+    const live2 = liveItemIds(freshGens);
     let noKey = false;
-    await parallel(fresh2.filter((it) => submitDue(it, freshGens)), WAN_SUBMIT_PARALLEL, async (it) => {
+    await parallel(fresh2.filter((it) => submitDue(it, freshGens, live2)), WAN_SUBMIT_PARALLEL, async (it) => {
       if (this.cancelFlag || noKey) return;
       this.markTransient(it.id, "submitting");
       try {
@@ -367,6 +386,9 @@ export class EngineCore {
           return;
         }
         if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+        // another request holds this clip's claim (another tab, a run before a reload): its own
+        // link lands with the next refetch — leave the row as it is (2026-09-26)
+        if (data.claimed) return;
         this.setItemPatch(it.id, { generation_id: data.generationId, error: null });
         if (!data.skipped) {
           this.mergeGen({

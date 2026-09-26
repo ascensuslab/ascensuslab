@@ -301,6 +301,9 @@ function Rail({ e, wan }: { e: BatchEngine; wan: WanBatchView }) {
         <button type="button" className="st-mbtn" disabled={e.zipping || counts.done === 0} onClick={() => void e.downloadZip()}>
           {e.zipping ? (e.zipProgress?.label ?? "zipping…") : `Download ${counts.done} · zip`}
         </button>
+        {/* Resume / Retry are off while e.running — but that is THIS tab's loop only: a second tab,
+            or this one reloaded mid-run, shows them live while a submit is still in flight. The
+            server's per-clip claim (generate-wan, 2026-09-26) is what stops a double payment. */}
         {resumable ? (
           <button type="button" className="st-mbtn" onClick={() => void e.runLoop()}>
             Resume

@@ -68,6 +68,9 @@ export type WanItemParams = {
   analysisBilled?: boolean;
   /** the merged job (after analysis: clip {url, name, seconds} + the snapshot) generate-wan submits */
   job?: WanJob;
+  /** generate-wan's submit claim (2026-09-26): an ISO time while one request is submitting this
+   *  clip; dropped by the link / the failure write; older than the route's maxDuration = stale */
+  submitClaim?: string;
 };
 
 export const BULK_WAN_MIGRATION = "run supabase/phase-ac-bulk-wan.sql";
