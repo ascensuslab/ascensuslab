@@ -5,11 +5,11 @@ import { reconcileUserGenerations } from "@/lib/generations";
 import { reconcileUserDescribes } from "@/lib/describes";
 
 // Server-side reconciliation sweep (the safety-net layer real job systems
-// pair with webhooks). Vercel Cron hits this every 10 minutes — a webhook
-// lost in production self-heals within minutes, no client tab required, and
-// usually inside RunPod's ~30-min result-retention window so the R2-artifact
-// fallback rarely even fires. All writes inside are idempotent transitions,
-// so racing the webhook or a user's own reconcile is harmless.
+// pair with webhooks). Vercel Cron runs it (vercel.json) — a Wan row whose
+// Atlas webhook was lost self-heals with no client tab required (Atlas-only
+// since the image pipeline's removal, 2026-09-26). All writes inside are
+// idempotent transitions, so racing the webhook or a user's own reconcile is
+// harmless.
 // Time-boxed: each user's generations sweep gets an even share of the time
 // left (reconcileUserGenerations' budget — a Bulk Wan batch in flight can
 // take seconds per row), so the first users never starve the rest and 20

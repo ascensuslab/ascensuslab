@@ -10,7 +10,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
-import { useDevMode } from "@/lib/useDevMode";
 import AccountPopover, { initialOf } from "@/components/rail/AccountPopover";
 
 // "costs" has no dock item (reached via the spend chip / Account popover) — passing it just
@@ -21,7 +20,6 @@ export type RailDest =
   | "characters"
   | "bulk"
   | "batch"
-  | "carousel"
   | "describe"
   | "history"
   | "costs";
@@ -34,7 +32,6 @@ const ICON: Record<Exclude<RailDest, "costs">, string> = {
   batch: "M3 12h4l3-7.5 4 15 3-7.5h4",
   board:
     "M6 3.5h12A2.5 2.5 0 0 1 20.5 6v12a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V6A2.5 2.5 0 0 1 6 3.5z M8.5 8.5h.01 M12 8.5h.01 M15.5 8.5h.01 M8.5 12h.01 M12 12h.01 M15.5 12h.01 M8.5 15.5h.01 M12 15.5h.01 M15.5 15.5h.01",
-  carousel: "M4 7a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z M18 7.5v9 M21 9.5v5",
   describe: "M5 6h14 M5 11h14 M5 16h8",
   history: "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z M12 7.5V12l3 2",
 };
@@ -72,7 +69,6 @@ const DOCK_KEY = "rs.dock";
 
 export default function Dock({ active }: { active: RailDest }) {
   const { displayName, email } = useCredits();
-  const dev = useDevMode();
   const [open, setOpen] = useState(false);
   const [popOpen, setPopOpen] = useState(false);
   // Batch monitor destination: the last batch this browser opened, else the newest one.
@@ -123,9 +119,6 @@ export default function Dock({ active }: { active: RailDest }) {
       href: batchHref,
     },
     { dest: "board", label: "Board", title: "Board — pair driving videos with character refs", href: "/board" },
-    ...(dev.images
-      ? [{ dest: "carousel" as const, label: "Carousels", title: "Carousels — one photo becomes a four-slide set", href: "/carousels" }]
-      : []),
     { dest: "describe", label: "Describe", title: "Describe", href: "/describe" },
     { dest: "history", label: "History", title: "History", href: "/history" },
   ];

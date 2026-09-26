@@ -30,10 +30,12 @@ const nextConfig: NextConfig = {
       { source: "/next/credits", destination: "/credits", permanent: false },
       { source: "/next/login", destination: "/login", permanent: false },
       { source: "/next/signup", destination: "/signup", permanent: false },
-      // Models (2026-08-13) and the Library (2026-08-18) were removed —
-      // stale links land on the Studio.
+      // Models (2026-08-13), the Library (2026-08-18) and Carousels (2026-09-26,
+      // with the image pipeline) were removed — stale links land on the Studio.
       { source: "/models", destination: "/", permanent: false },
       { source: "/imports", destination: "/", permanent: false },
+      { source: "/carousels", destination: "/", permanent: false },
+      { source: "/carousels/:carouselId", destination: "/", permanent: false },
     ];
   },
 };

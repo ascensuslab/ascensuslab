@@ -32,7 +32,7 @@ export function useJobsFeed() {
     setJobs((prev) => prev.map((j) => (j.id === id ? { ...j, ...next } : j)));
 
   // Hydrate from the DB + live-update via Realtime. A reload doesn't lose
-  // generations, and status flips arrive without polling: the RunPod webhook
+  // generations, and status flips arrive without polling: the Atlas webhook
   // writes the row server-side and Realtime pushes it here. A reconcile pass
   // on mount rescues anything stuck from missed webhooks.
   // Hydrate first, reconcile after (2026-09-26): the gallery renders from the
@@ -71,12 +71,12 @@ export function useJobsFeed() {
     },
   );
 
-  // Filter-aware backfill: the Video/Images tabs must not depend on the kind
-  // mix of the last HYDRATE_LIMIT rows — the first switch to a kind fetches
-  // the last HYDRATE_LIMIT rows OF THAT KIND and merges them in. mode='video'
-  // is stamped on every video row (studio + bulk); images = everything else,
-  // NULL-safe. matchesFilter still decides what renders, so query slop (e.g.
-  // ancient prefix-era video rows in the images fetch) is harmless.
+  // Kind-aware backfill: the Video gallery must not depend on the kind mix of
+  // the last HYDRATE_LIMIT rows — the first ask for a kind fetches the last
+  // HYDRATE_LIMIT rows OF THAT KIND and merges them in. mode='video' is stamped
+  // on every video row (studio + bulk); images = everything else, NULL-safe.
+  // The Studio asks for "video" only since the image tabs went (2026-09-26);
+  // the "images" kind stays harmless.
   const hydratedKinds = useRef<Set<string>>(new Set());
   const hydrateFilter = useCallback((f: string) => {
     if (f !== "video" && f !== "images") return;

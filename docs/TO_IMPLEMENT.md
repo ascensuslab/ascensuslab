@@ -141,7 +141,8 @@ See `docs/RETENTION_14D_PLAN.md` — parked until storage costs real money
   /board as "Board" (drop, trim, bundles, Send to Bulk ▸ frames/images).
   Successor: the Bulk Wan clips mode (§4, done 2026-09-25). See
   REPORT.md.
-- **workflows/krea2_raw_i2i.json stray edit** — uncommitted working-tree
+- **Moot — image pipeline removed 2026-09-26** (archive/image-pipeline/README.md, tag `image-pipeline-final`). (The file moved to `archive/image-pipeline/workflows/` with the edit still uncommitted.)
+  **workflows/krea2_raw_i2i.json stray edit** — uncommitted working-tree
   change `er_sde` → `erw_sde` (invalid sampler name, harmless since the
   app always patches the sampler). Daniel to revert or keep.
 
@@ -200,7 +201,8 @@ the push. Each item below on Daniel's go:
 
 ### Follow-ups from the 2026-09-25 release (each on Daniel's go)
 
-- **Characters ↔ templates / LoRA, and Krea images on the character
+- **Moot — image pipeline removed 2026-09-26** (archive/image-pipeline/README.md, tag `image-pipeline-final`).
+  **Characters ↔ templates / LoRA, and Krea images on the character
   page.** `characters.template_id` (a nullable link to `templates`) is
   reserved for this and read or written by nothing yet; the character
   page lists only the Wan videos made with the character.
@@ -229,7 +231,8 @@ the push. Each item below on Daniel's go:
 
 ### Follow-ups from the wardrobe (2026-09-25b) and dev mode (2026-09-25c) (each on Daniel's go)
 
-- **Images return.** Today the Krea image features (Studio › Image,
+- **Moot — image pipeline removed 2026-09-26** (archive/image-pipeline/README.md, tag `image-pipeline-final`). Images come back only as a new pipeline (new model, to be researched).
+  **Images return.** Today the Krea image features (Studio › Image,
   templates, Bulk Images / Video frames, Carousels) need an allowlisted
   email AND `profiles.dev_mode` on. To bring them back for everyone,
   either remove the gate — the `requireDevMode` calls in the 12 routes
@@ -240,7 +243,8 @@ the push. Each item below on Daniel's go:
   default alone does nothing: the allowlist is checked first. For one
   account, no code: put its email on the allowlist and switch dev mode
   on in the account menu.
-- **A per-user allowlist UI.** The allowlist is env only
+- **Moot — image pipeline removed 2026-09-26** (archive/image-pipeline/README.md, tag `image-pipeline-final`). (Dev mode and its allowlist are gone.)
+  **A per-user allowlist UI.** The allowlist is env only
   (`DEV_MODE_ACCOUNTS`, server-only; when set it replaces the built-in
   two emails, and a change needs a redeploy). Managing it from the app
   needs a stored list (a table or a profiles column written by the
@@ -249,7 +253,8 @@ the push. Each item below on Daniel's go:
   or folder; "Move to…" is the keyboard-free move). Was: the finder has folders (tree, New folder…,
   Rename…, drag to move) and no search; a big library needs a name
   filter (and keyboard moves — today a drag is the only way).
-- **Board re-init on toggle.** The Board module reads its Bulk sends
+- **Moot — image pipeline removed 2026-09-26** (archive/image-pipeline/README.md, tag `image-pipeline-final`). (The Board's image sends and the toggle are gone.)
+  **Board re-init on toggle.** The Board module reads its Bulk sends
   (`sendVideosToBulk` / `sendImagesToBulk`) once at init, so a dev-mode
   toggle while on the Board applies only after a reload (the toast
   says "reload other tabs"). Re-init the board, or pass a getter that

@@ -1,7 +1,7 @@
-// The ONE LLM transport (2026-09-24): every vision/text call — bulk captions,
-// the studio "Describe → prompt", the Describe tab, the carousel planner and
-// the Wan 3.0 analysis — goes through OpenRouter's OpenAI-compatible chat
-// endpoint. It replaced two providers: xAI (grok.ts, gone) and Atlas chat
+// The ONE LLM transport (2026-09-24): every vision/text call — the Describe tab
+// and the Wan 3.0 analysis (the image pipeline's bulk captions, studio
+// "Describe → prompt" and carousel planner went with it on 2026-09-26) — goes
+// through OpenRouter's OpenAI-compatible chat endpoint. It replaced two providers: xAI (grok.ts, gone) and Atlas chat
 // (Luna, gone). Model ids live in llm-models.ts; this file does not care which
 // model a caller picks. The key (OPENROUTER_API_KEY) is server-only, never
 // logged, and never reaches the browser.
@@ -258,26 +258,10 @@ async function visionWithInlineFallback(
   return out;
 }
 
-// ── the two caption products ──────────────────────────────────────────────────
-
-// Verbatim from archive/docs/PHASE_K_BULK_GENERATION.md §2 (unchanged since the Grok days) —
-// [INPUT CHARACTER FEATURES] is substituted with the run's `features`.
-const CAPTION_SYSTEM_PROMPT = `You are a prompt generator for image-to-image generation using a trained character LoRA. Given a reference image, your job is to write a text-to-image prompt that recreates the SCENE — pose, setting, lighting, clothing, composition, camera style — while describing the subject only with a fixed set of core traits, since the character LoRA supplies the actual likeness.
-
-Core Principles
-
-Scene Is the Priority
-Describe in detail: body pose and position, camera angle/distance and framing, environment/background, lighting, clothing (or lack of it), any props or objects, composition, and overall mood/style. This is where your effort goes — be precise and vivid.
-
-Minimal Fixed Subject Description
-For the subject, use ONLY this fixed description — do not expand on it or add anything else about her appearance:
-[INPUT CHARACTER FEATURES], That's it. No further physical detail is needed — the LoRA handles everything else about how she looks.
-
-Ignore the Actual Subject's Features
-Do not describe or reference anything specific to the person in the reference image: her face, tattoos, piercings, scars, hairstyle, hair color/length/texture, ethnicity, age, or any other distinguishing feature. None of this should appear in your output — it would only fight against the LoRA.
-
-Output Format
-Output a single continuous prompt: a short block of comma-separated tags (pose, setting, lighting, clothing, camera/style, mood) followed by one flowing natural-language sentence describing the full scene, with the fixed subject description worked in naturally. No labels, no headers — just the prompt, ready to paste into generation.`;
+// ── the caption product: the Describe tab ──────────────────────────────────────
+// (captionForCharacter — the character-LoRA scene caption behind bulk captions and the studio
+// "Describe → prompt", with its verbatim system prompt — went with the image pipeline on
+// 2026-09-26; tag image-pipeline-final.)
 
 export type CaptionResult =
   | { ok: true; caption: string; usd: number; model: string }
@@ -287,29 +271,6 @@ function toCaption(r: ChatResult): CaptionResult {
   return r.ok
     ? { ok: true, caption: r.content, usd: r.usage.usd, model: r.usage.model }
     : { ok: false, error: r.error, status: r.status, refused: r.refused };
-}
-
-/** One vision call: a public image URL + the fixed subject `features` → the
- *  scene prompt (no trigger prefix — the caller prepends whatever it wants).
- *  Used by bulk captioning and the studio "Describe → prompt". */
-export async function captionForCharacter(imageUrl: string, features: string): Promise<CaptionResult> {
-  if (!openrouterKeySet()) return { ok: false, error: "OPENROUTER_API_KEY not set", status: 500 };
-  const feats = features.trim();
-  if (!feats) return { ok: false, error: "features required", status: 400 };
-  if (!/^https:\/\//.test(imageUrl)) {
-    return { ok: false, error: "a public https image URL is required", status: 400 };
-  }
-  return toCaption(
-    await visionWithInlineFallback(imageUrl, (url) => ({
-      model: MODELS.caption,
-      temperature: 0.7,
-      maxTokens: 4096,
-      messages: [
-        { role: "system", content: CAPTION_SYSTEM_PROMPT.replace("[INPUT CHARACTER FEATURES]", feats) },
-        { role: "user", content: [{ type: "image_url", image_url: { url, detail: "high" } }] },
-      ],
-    })),
-  );
 }
 
 /** General image → text for the Describe tab: the user's instruction drives

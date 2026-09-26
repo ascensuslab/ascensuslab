@@ -17,7 +17,6 @@ import { initMotionBoard, type BoardDeps } from "@/components/board/motionboard"
 import * as api from "@/components/board/boardApi";
 import { uploadFile } from "@/lib/uploadClient";
 import { sendBulkSeed } from "@/lib/bulk-handoff";
-import { useDevMode } from "@/lib/useDevMode";
 import SpendChip from "@/components/costs/SpendChip";
 import "@/components/board/motionboard.css";
 
@@ -30,10 +29,8 @@ export default function BoardPage() {
   const router = useRouter();
   const params = useSearchParams();
   const initialBoardId = params.get("b");
-  // Bulk's frames / images modes are dev-mode only: without it the board gets
-  // no image deps and offers only the Wan clips send. Read once at init (the
-  // layout renders pages after the flag loaded; a toggle applies on reload).
-  const { images } = useDevMode();
+  // The board offers only the Wan clips send to Bulk: its optional image deps (sendVideosToBulk /
+  // sendImagesToBulk → Bulk's frames / images modes) went with the image pipeline, 2026-09-26.
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   // "+ Add media": the same path as a drop — a synthetic drop event at the canvas centre, so
@@ -74,21 +71,9 @@ export default function BoardPage() {
         };
       },
       trim: (card, start, end) => api.trimVideo(card.file, start, end),
-      ...(images
-        ? {
-            sendVideosToBulk: (v: { url: string; name: string }[]) => {
-              sendBulkSeed({ sources: [], videoSources: v });
-              router.push("/bulk");
-            },
-            sendImagesToBulk: (s: { url: string; width?: number; height?: number }[]) => {
-              sendBulkSeed({ sources: s });
-              router.push("/bulk");
-            },
-          }
-        : {}),
       // Bulk · Wan 3.0 clips mode (docs/CHARACTERS_BULK_WAN.md §8.5)
       sendClipsToBulk: (clips) => {
-        sendBulkSeed({ sources: [], wan: { clips } });
+        sendBulkSeed({ wan: { clips } });
         router.push("/bulk");
       },
       zipFiles: api.zipFiles,

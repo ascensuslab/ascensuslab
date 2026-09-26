@@ -1,15 +1,15 @@
 "use client";
 
 // The Account popover (Stone, REDESIGN_2026-09 §3): opens from the dock's avatar — name,
-// email, this week's $, the theme seg (System · Light · Dark), the Dev mode switch (only for
-// an allow-listed account), the Atlas key row, Costs, Sign out.
+// email, this week's $, the theme seg (System · Light · Dark), the Atlas key row, Costs, Sign
+// out. (The Dev mode switch went with the image pipeline, 2026-09-26.)
 //
 // Also home of the Atlas key plumbing the bar needs (§0.5):
 // - <KeyMetaProvider> holds {set, last4} for the whole app shell and shares it through
 //   useKeyMeta(). Since 2026-09-26 the (app) layout reads it on the server and hands it in as
-//   `initial` (no mount fetch); the provider re-reads GET /api/carousels/key on window focus so
-//   a key saved in another tab is still seen. Studio, Bulk (clips + the carousel tab) and the
-//   Carousels page read it here — none of them fetches its own copy any more.
+//   `initial` (no mount fetch); the provider re-reads GET /api/account/atlas-key on window focus
+//   so a key saved in another tab is still seen. Studio and Bulk read it here — neither fetches
+//   its own copy.
 // - openAtlasKeyDialog() is a tiny event bus (the shell-tabs.ts pattern): anything — e.g. a
 //   blocked Generate whose reason is "Save your Atlas key first" — can open the key dialog,
 //   which the provider always has mounted. A save/remove there updates the shared meta and
@@ -28,12 +28,10 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AtlasKeyPanel, { type KeyMeta } from "@/components/ui/AtlasKeyPanel";
-import { toast } from "@/components/ui/feedback";
 import { createClient } from "@/lib/supabase/client";
 import { BILLING_MODE, fmtUsd } from "@/lib/pricing";
 import { useTheme, type ThemePref } from "@/lib/theme";
 import { useCredits } from "@/lib/useCredits";
-import { useDevMode } from "@/lib/useDevMode";
 import { useSpend } from "@/lib/useSpend";
 
 // ── the Atlas key: shared meta + the dialog bus ─────────────────────────────
@@ -72,7 +70,7 @@ export function KeyMetaProvider({ initial, children }: {
   const [open, setOpen] = useState(false);
 
   const refresh = useCallback(() => {
-    fetch("/api/carousels/key", { cache: "no-store" })
+    fetch("/api/account/atlas-key", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((b: { set?: unknown; last4?: unknown }) => {
         const next = { set: b.set === true, last4: typeof b.last4 === "string" ? b.last4 : null };
@@ -135,7 +133,7 @@ function AtlasKeyDialog({ meta, onChange, onClose }: {
         {meta === null ? (
           <p>Reading your key…</p>
         ) : (
-          <AtlasKeyPanel meta={meta} onChange={onChange} product="video" />
+          <AtlasKeyPanel meta={meta} onChange={onChange} />
         )}
       </div>
     </div>
@@ -180,9 +178,7 @@ export default function AccountPopover({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const { displayName, email } = useCredits();
   const theme = useTheme();
-  const dev = useDevMode();
   const { meta } = useKeyMeta();
-  const [devBusy, setDevBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -201,22 +197,6 @@ export default function AccountPopover({ onClose }: { onClose: () => void }) {
       window.removeEventListener("keydown", onKey);
     };
   }, [onClose]);
-
-  // Dev mode (2026-09-25c): only allow-listed accounts see the switch; the server decides and
-  // refuses the image routes on its own.
-  async function toggleDev() {
-    if (devBusy) return;
-    const on = !dev.on;
-    setDevBusy(true);
-    try {
-      await dev.setOn(on);
-      toast({ kind: "ok", title: on ? "Dev mode on — reload other tabs" : "Dev mode off — reload other tabs" });
-    } catch (e) {
-      toast({ title: "Dev mode not changed", detail: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setDevBusy(false);
-    }
-  }
 
   async function signOut() {
     await createClient().auth.signOut();
@@ -249,21 +229,6 @@ export default function AccountPopover({ onClose }: { onClose: () => void }) {
           </button>
         ))}
       </div>
-      {dev.allowed && (
-        <div className="row">
-          <span>Dev mode</span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={dev.on}
-            aria-label="Dev mode — images, templates, carousels"
-            title="Dev mode — images, templates, carousels"
-            className={`st-toggle sm${dev.on ? " on" : ""}`}
-            disabled={devBusy}
-            onClick={() => void toggleDev()}
-          />
-        </div>
-      )}
       <div className="row">
         <span>
           Atlas key ·{" "}

@@ -7,7 +7,7 @@ type JobState = "submitting" | "queued" | "generating" | "done" | "error";
 export type Job = {
   id: string; // React key: the DB row id once known, else a local uuid
   dbId?: string; // generations.id
-  jobRef?: string; // RunPod "{endpoint}:{jobId}"
+  jobRef?: string; // the provider job ref: "atlas:{prediction}" (old image rows: RunPod "{endpoint}:{jobId}")
   seed: number;
   prompt: string;
   width: number;
@@ -45,9 +45,9 @@ export const ROW_COLUMNS =
   "id, provider_job_id, status, prompt, mode, model, params, image_urls, error, created_at, completed_at, character_id";
 
 export const HYDRATE_LIMIT = 100;
-// Slow safety net while jobs are active: reconcile (DB↔RunPod) + refetch.
+// Slow safety net while jobs are active: reconcile (DB↔Atlas) + refetch.
 // Prod updates arrive via webhook→Realtime long before this fires; this covers
-// Realtime hiccups and local dev, where RunPod can't reach a webhook.
+// Realtime hiccups and local dev, where Atlas can't reach a webhook.
 export const FALLBACK_MS = 12_000;
 
 function num(v: unknown): number | undefined {
@@ -169,19 +169,4 @@ export function isVideoJob(j: Job): boolean {
   if (j.prompt.startsWith("[video]")) return true;
   const url = j.images?.[0];
   return !!url && /\.(mp4|webm)(\?|$)/i.test(url);
-}
-
-export type GalleryFilter = "all" | "images" | "video" | "failed";
-
-export function matchesFilter(j: Job, f: GalleryFilter): boolean {
-  switch (f) {
-    case "all":
-      return true;
-    case "failed":
-      return j.status === "error";
-    case "video":
-      return j.status !== "error" && isVideoJob(j);
-    case "images":
-      return j.status !== "error" && !isVideoJob(j);
-  }
 }

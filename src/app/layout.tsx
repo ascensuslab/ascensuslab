@@ -28,7 +28,7 @@ const THEME_BOOT = `(function(){var p=null;try{p=localStorage.getItem("rs.theme"
 
 export const metadata: Metadata = {
   title: "Realstagram Studio",
-  description: "Krea2 image generation — RunPod serverless + R2",
+  description: "AI character videos — Wan 3.0 on Atlas Cloud + R2",
 };
 
 export default function RootLayout({

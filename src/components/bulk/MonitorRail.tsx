@@ -5,23 +5,17 @@
 // "will editing the template change this batch?" is a real user question. No.
 // Image and old SKY batches only: a Wan 3.0 clips batch has its own monitor (WanMonitor, the Stone
 // redesign 2026-09), so BatchMonitor never mounts this rail for one.
-// Reuse shares its guards and image seed with the drawer and History via batchRowCore (2026-09-26).
+// Read-only since the image pipeline was removed (2026-09-26): its "Reuse these inputs in Bulk"
+// foot went with Bulk's images mode.
 
 import SidePanel from "@/components/ui/SidePanel";
-import { useRouter } from "next/navigation";
-import Button from "@/components/ui/Button";
-import { Group } from "@/components/studio/Inspector";
-import { sendBulkSeed } from "@/lib/bulk-handoff";
+import { Group } from "@/components/ui/Group";
 import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd } from "@/lib/pricing";
 import { isVideoBatch } from "@/lib/bulkKind";
 import { cancelledBreakdown, fmtClock, fmtDur, fmtEta } from "@/components/bulk/bulkDerive";
-import { imageSeedOf, imageSourcesOf, reuseBlocked } from "@/components/bulk/batchRowCore";
-import { useDevMode } from "@/lib/useDevMode";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 
 export default function MonitorRail({ e }: { e: BatchEngine }) {
-  const router = useRouter();
-  const { images } = useDevMode();
   const { batch, counts, timing, costInfo } = e;
   const p = batch?.params ?? {};
   const isVideo = isVideoBatch(p);
@@ -29,14 +23,6 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
   const cancelled = batch?.status === "cancelled";
   const cb = cancelled ? cancelledBreakdown(e.items, e.gens) : null;
   const submitted = Object.keys(e.gens).length;
-
-  function reuseInBulk() {
-    // Old SKY batches can't be re-staged; image batches only with dev mode (the batch itself
-    // stays viewable here, read-only) — batchRowCore's guards.
-    if (reuseBlocked(p, images)) return;
-    sendBulkSeed(imageSeedOf(p, imageSourcesOf(e.items)));
-    router.push("/bulk");
-  }
 
   return (
     <SidePanel bare>
@@ -233,11 +219,6 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
             Frozen at submit — editing the template later won&apos;t change this batch.
           </p>
         </Group>
-      </div>
-      <div className="rs-foot">
-        <Button variant="ghost" block onClick={reuseInBulk}>
-          Reuse these inputs in Bulk
-        </Button>
       </div>
     </SidePanel>
   );

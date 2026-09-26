@@ -1,27 +1,8 @@
 // Cross-page hand-offs via localStorage (survive navigation, cleared on read).
-
-const DESCRIBE_PROMPT_KEY = "realstagram.describe.prompt";
-
-export function sendPromptToStudio(text: string) {
-  try {
-    localStorage.setItem(DESCRIBE_PROMPT_KEY, text);
-  } catch {
-    // storage unavailable — the copy button still works
-  }
-}
-
-export function takePromptHandoff(): string | null {
-  try {
-    const v = localStorage.getItem(DESCRIBE_PROMPT_KEY);
-    if (v) localStorage.removeItem(DESCRIBE_PROMPT_KEY);
-    return v;
-  } catch {
-    return null;
-  }
-}
+// (The Describe → Studio image-prompt hand-off went with the image pipeline, 2026-09-26.)
 
 // Describe › Send to Studio (redesign 2026-09 §0.3): the description lands in Studio › Video's
-// "Notes for Gemini" — same pattern as the prompt hand-off above (which stays for dev mode).
+// "Notes for Gemini".
 const NOTES_KEY = "realstagram.describe.notes";
 
 export function sendNotesToStudio(text: string) {

@@ -78,20 +78,3 @@ export function ToastHost() {
 export function Banner({ children }: { children: ReactNode }) {
   return <div className="rs-banner">{children}</div>;
 }
-
-export function Empty({ title, detail, action, variant }: {
-  title: ReactNode;
-  detail?: ReactNode;
-  /** at most ONE ghost sm action (§5) */
-  action?: ReactNode;
-  /** default = in-region dashed box · page = full-page · mini = popover/drawer */
-  variant?: "page" | "mini";
-}) {
-  return (
-    <div className={["rs-empty", variant].filter(Boolean).join(" ")}>
-      <div className="t">{title}</div>
-      {detail && <div className="d">{detail}</div>}
-      {action}
-    </div>
-  );
-}

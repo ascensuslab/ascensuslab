@@ -1,7 +1,8 @@
 // Batch → Bulk staging hand-off via localStorage (survives navigation,
-// cleared on read) — "Reuse these inputs in Bulk" seeds the staging screen
-// with the batch's frozen params plus its unique source URLs, so nothing
-// re-uploads.
+// cleared on read) — "Reuse these inputs in Bulk" seeds Bulk › Clips with a Wan
+// batch's frozen inputs and its clip URLs, so nothing re-uploads. The image /
+// video-frames seed (sources, template, sampler overrides) went with the image
+// pipeline on 2026-09-26: a stored seed without `wan` is dropped on read.
 
 import type { WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
 
@@ -13,36 +14,9 @@ const BULK_SEED_KEY = "realstagram.bulk.seed";
 export const MAX_WAN_CLIPS = 50;
 
 export type BulkSeed = {
-  templateId?: string;
-  aspect?: string; // "3:4" (fixed) | "source"
-  mp?: number;
-  width?: number;
-  height?: number;
-  denoise?: number;
-  repeats?: number;
-  // per-batch overrides (Phase V)
-  features?: string;
-  steps?: number;
-  cfg?: number;
-  sampler?: string;
-  scheduler?: string;
-  turboLoraStrength?: number;
-  sources: { url: string; width?: number; height?: number }[];
-  /** Frames provenance carried through a REUSE (captured-frame url → the
-   *  original video's url). A reuse re-stages a frames batch as plain image
-   *  sources — the videos aren't part of the batch record — so without this
-   *  passthrough the rerun loses the mapping and Send-to-Board falls back to
-   *  showing frame stills as inputs. Keyed by source url, so it survives the
-   *  frames→images mode change unchanged. */
-  frameOrigins?: Record<string, string>;
-  /** R2-hosted videos → bulk's video-frames mode (no producer since the
-   *  Library was removed 2026-08-18; MotionBoard becomes the producer in
-   *  Phase Z7) */
-  videoSources?: { url: string; name?: string }[];
-  /** Bulk · Wan 3.0 clips mode (§8.2; producers: the Board's "Send to Bulk · Wan clips" and a
-   *  Wan batch's "Reuse these inputs in Bulk"). A seed with `wan` opens Bulk in clips mode and
-   *  everything else in it is ignored. */
-  wan?: {
+  /** Bulk · Wan 3.0 clips mode (§8.2; producers: the Board's "Send to Bulk · Wan clips", a Wan
+   *  batch's "Reuse these inputs in Bulk", Describe's notes-only "Send to Bulk"). */
+  wan: {
     clips: { url: string; name?: string; seconds?: number }[];
     characterId?: string | null;
     /** a wardrobe outfit id · null = no outfit · absent = the character's default outfit.
@@ -74,7 +48,7 @@ export type BulkSeed = {
 };
 
 /** The `wan` part of a seed. */
-export type BulkWanSeed = NonNullable<BulkSeed["wan"]>;
+export type BulkWanSeed = BulkSeed["wan"];
 
 export function sendBulkSeed(seed: BulkSeed) {
   try {
@@ -87,14 +61,16 @@ export function sendBulkSeed(seed: BulkSeed) {
 /** Describe › "Send to Bulk" (redesign 2026-09 §0.3): the text becomes the batch's shared
  *  "Notes for Gemini · every clip". A notes-only Wan seed: Bulk keeps whatever else it has. */
 export function sendBulkNotes(notes: string) {
-  sendBulkSeed({ sources: [], wan: { clips: [], notes } });
+  sendBulkSeed({ wan: { clips: [], notes } });
 }
 
 export function takeBulkSeed(): BulkSeed | null {
   try {
     const v = localStorage.getItem(BULK_SEED_KEY);
     if (v) localStorage.removeItem(BULK_SEED_KEY);
-    return v ? (JSON.parse(v) as BulkSeed) : null;
+    const seed = v ? (JSON.parse(v) as Partial<BulkSeed> | null) : null;
+    // only a Wan seed applies (an image seed left over from before 2026-09-26 is dropped)
+    return seed && seed.wan && typeof seed.wan === "object" ? (seed as BulkSeed) : null;
   } catch {
     return null;
   }

@@ -1,11 +1,9 @@
-// Atlas Cloud transport (Carousel v2, and from 2026-09-24 the Wan 3.0 video
-// generator). Async model calls, all on the CALLER's own Atlas key:
-//   · Nano Banana (google/nano-banana-2/edit-developer, generateImage) renders
-//     one carousel slide per prompt — ALWAYS from the original source image;
-//   · Wan 3.0 Prime (alibaba/wan-3.0-prime/reference-to-video, generateVideo)
-//     replaces people in a clip — see src/lib/wan/.
-// The carousel PLANNER used to be Atlas chat (GPT-5.6 Luna) — it moved to
-// OpenRouter / Gemini (src/lib/carouselPlan.ts); no chat calls remain here.
+// Atlas Cloud transport — the Wan 3.0 video generator (from 2026-09-24). Async
+// model calls, all on the CALLER's own Atlas key: Wan 3.0 Prime
+// (alibaba/wan-3.0-prime/reference-to-video, generateVideo) replaces people in
+// a clip — see src/lib/wan/. (Carousel v2's Nano Banana slide edits —
+// submitNano, fetchAsDataUri — went with the image pipeline on 2026-09-26; tag
+// image-pipeline-final.)
 // Settling: Atlas HAS webhooks (docs/en/webhooks) — submits carry webhook_url
 // when ATLAS_WEBHOOK_BASE_URL is set (prod), and /api/webhooks/atlas settles
 // the row the moment it finishes. Polling /prediction/{id} remains the
@@ -20,7 +18,6 @@
 import type { WanSettings } from "@/lib/wan/types";
 
 const IMAGE_BASE = "https://api.atlascloud.ai/api/v1";
-const NANO_MODEL = "google/nano-banana-2/edit-developer";
 
 /** Cloudflare in front of Atlas refuses some default client signatures (HTTP 403, error code
  *  1010 — the WAN3.0 handoff §6.2 hit it with Python's urllib), so EVERY Atlas request says it
@@ -48,48 +45,10 @@ export async function validateAtlasKey(key: string): Promise<{ valid: boolean; r
   return { valid: true };
 }
 
-// ── Nano Banana: submit + poll ─────────────────────────────────────────────
+// ── a submit's answer + the poll ───────────────────────────────────────────
 export type AtlasSubmit =
   | { ok: true; id: string }
   | { ok: false; error: string; status: number };
-
-export async function submitNano(key: string, args: {
-  prompt: string;
-  imageDataUri: string;
-  aspectRatio: string; // "4:5" | "3:4" | "9:16"
-  /** public https callback — when set, Atlas POSTs the terminal event there */
-  webhookUrl?: string;
-}): Promise<AtlasSubmit> {
-  let res: Response;
-  try {
-    res = await fetch(`${IMAGE_BASE}/model/generateImage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, "User-Agent": ATLAS_UA },
-      body: JSON.stringify({
-        model: NANO_MODEL,
-        prompt: args.prompt,
-        images: [args.imageDataUri],
-        aspect_ratio: args.aspectRatio,
-        resolution: "2k",
-        enable_sync_mode: false,
-        enable_base64_output: false,
-        ...(args.webhookUrl ? { webhook_url: args.webhookUrl } : {}),
-      }),
-      signal: AbortSignal.timeout(120_000),
-    });
-  } catch (e) {
-    return { ok: false, error: `atlas submit failed: ${e instanceof Error ? e.message : String(e)}`, status: 502 };
-  }
-  const body = await res.text();
-  if (!res.ok) return { ok: false, error: `atlas ${res.status}: ${body.slice(0, 300)}`, status: 502 };
-  try {
-    const id = JSON.parse(body)?.data?.id;
-    if (typeof id === "string" && id) return { ok: true, id };
-    return { ok: false, error: `atlas returned no prediction id: ${body.slice(0, 200)}`, status: 502 };
-  } catch {
-    return { ok: false, error: `atlas returned non-JSON: ${body.slice(0, 200)}`, status: 502 };
-  }
-}
 
 export type AtlasPrediction =
   | { state: "processing" }
@@ -158,21 +117,6 @@ export function atlasFailureReason(
   }
   if (err) return String(err).slice(0, 300);
   return fallback;
-}
-
-/** Server-side: fetch our R2 source and inline it as a data URI (the spec's
- *  input form for both Luna and Nano). ~2 MB images → ~2.7 MB base64. */
-export async function fetchAsDataUri(url: string): Promise<{ ok: true; dataUri: string } | { ok: false; error: string }> {
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-    if (!res.ok) return { ok: false, error: `source fetch ${res.status}` };
-    const mime = res.headers.get("content-type")?.split(";")[0] || "image/png";
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.byteLength > 15_000_000) return { ok: false, error: "source image too large (15 MB cap)" };
-    return { ok: true, dataUri: `data:${mime};base64,${buf.toString("base64")}` };
-  } catch (e) {
-    return { ok: false, error: `source fetch failed: ${e instanceof Error ? e.message : String(e)}` };
-  }
 }
 
 // ── Wan 3.0 Prime: upload + submit (WAN3.0 atlas.py, handoff §6.1) ──────────

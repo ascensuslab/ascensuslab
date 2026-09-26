@@ -4,12 +4,12 @@
 // grid loses that relationship (designer's call, Addendum 04). Result slots:
 // filled media · indeterminate sweep · failed tint · empty (queued).
 // Image and old SKY batches only: a Wan 3.0 clips batch has its own monitor (WanMonitor, the Stone
-// redesign 2026-09), so BatchMonitor never mounts these rows for one.
+// redesign 2026-09), so BatchMonitor never mounts these rows for one. Read-only since the image
+// pipeline was removed (2026-09-26): the per-row reuse / retry / cancel chips are gone (the
+// actions cell stays, empty, so the grid keeps its columns); preview, copy prompt and drag stay.
 
-import { useRouter } from "next/navigation";
 import CardMedia from "@/components/CardMedia";
 import StatusPill from "@/components/ui/StatusPill";
-import { Chip } from "@/components/ui/chips";
 import { toast } from "@/components/ui/feedback";
 import { fmtClock, fmtDur, type SourceGroup } from "@/components/bulk/bulkDerive";
 import { BILLING_MODE } from "@/lib/pricing";
@@ -41,7 +41,6 @@ export default function MonitorRows({
   /** opens the result preview at a specific slot (item id) */
   onOpenPreview?: (itemId: string) => void;
 }) {
-  const router = useRouter();
   const { batch, groups, now } = e;
   const isVideo = isVideoBatch(batch?.params);
   // Settled batches are for REVIEWING results — media grows (Daniel, drop 13).
@@ -77,7 +76,6 @@ export default function MonitorRows({
           isVideo && it0
             ? `${it0.width ?? "?"}×${it0.height ?? "?"} · ${it0.fps ?? 30}→${(it0.fps ?? 30) * 2}fps · ≤${it0.max_seconds ?? 20}s`
             : null;
-        const firstDone = g.slots.find((s) => s.state === "done" && s.gen?.image_urls?.[0]);
         const time =
           g.state === "running" && g.activeSince != null
             ? fmtClock((now - g.activeSince) / 1000)
@@ -176,32 +174,7 @@ export default function MonitorRows({
                 </span>
               )}
             </span>
-            <span className="rs-macts">
-              {/* old SKY rows have no generator to reuse */}
-              {firstDone && !isVideo && (
-                <>
-                  <Chip
-                    outline
-                    title="load this generation's exact inputs into the studio"
-                    onClick={() => router.push(`/?reuse=${firstDone.gen!.id}`)}
-                  >
-                    reuse source
-                  </Chip>
-                </>
-              )}
-              {g.state === "failed" && batch?.status !== "cancelled" && (
-                <Chip outline disabled={e.running} title="re-runs the batch loop — settled items are skipped" onClick={e.runLoop}>
-                  retry
-                </Chip>
-              )}
-              {(g.state === "running" || g.state === "ready") &&
-                batch?.status !== "cancelled" &&
-                batch?.status !== "done" && (
-                  <Chip outline disabled title="per-item cancel needs a server API — not available yet">
-                    cancel
-                  </Chip>
-                )}
-            </span>
+            <span className="rs-macts" />
           </div>
         );
       })}

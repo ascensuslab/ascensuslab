@@ -12,6 +12,8 @@ import {
 // The user's Atlas key (Phase Z3 BYOK). The full key goes IN here exactly
 // once and never comes back out — GET returns only {set, last4, savedAt}.
 // POST validates the key against Atlas before storing it encrypted.
+// Moved from /api/carousels/key on 2026-09-26 (the image pipeline and Carousels were removed;
+// Wan 3.0 is the key's only user). Bodies and status codes unchanged.
 
 export async function GET() {
   try {

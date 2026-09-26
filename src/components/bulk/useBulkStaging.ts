@@ -1,36 +1,25 @@
 "use client";
 
-// The Bulk staging store (BulkCtx): sources, template, size, run knobs,
-// per-batch overrides, and the run() flow — legacy BulkWorkspace logic moved
-// verbatim where it was proven (upload loop, video-frame capture, cost gate),
-// extended with url-backed sources (reuse-in-bulk: already on R2, never
-// re-uploaded) and Phase V overrides.
-//
-// After Run the screen STAYS here (design: staging + running are one grid) —
-// run() just sets activeBatchId; BulkNext mounts useBatchEngine on it and the
-// engine's auto-resume starts the caption→submit loop.
-//
-// Clips mode (docs/CHARACTERS_BULK_WAN.md §8.5): "Clips · Wan 3.0" — every
-// staged clip becomes one Wan 3.0 video of ONE saved character. The clips
-// reuse `videos` + measureVideo; the `wan` state is the seed's `wan` shape
-// (character, outfit, background, notes, extra, describe, analyze, settings)
-// plus the user's characters, the Atlas key status and per-clip overrides
-// keyed by staged clip id. runClips() uploads the local clips to OUR R2,
-// POSTs /api/bulk/batch-wan and hands the batch to the engine exactly like
-// run(). The videos are billed by Atlas to the user's own key (BYOK); the
-// app's only spend is Gemini's analysis (≈ $0.01 a clip) when it is on.
-// The outfit and the background come from the account's wardrobe library
-// ("Wardrobe (2026-09-25b)"), read here while clips mode is open: the form
-// keeps ids (the seed's shape) and every pick is checked against that list —
-// an outfit that isn't in it means the character's default outfit (what the
-// server does with an absent outfitId), a background that isn't in it means
-// none.
+// The Bulk staging store (BulkCtx) — Bulk › Clips · Wan 3.0 (docs/CHARACTERS_BULK_WAN.md §8.5):
+// every staged clip becomes one Wan 3.0 video of ONE saved character. The clips reuse
+// `videos` + measureVideo; the `wan` state is the seed's `wan` shape (character, outfit,
+// background, notes, extra, describe, analyze, settings) plus the user's characters, the Atlas
+// key status and per-clip overrides keyed by staged clip id. runClips() uploads the local clips
+// to OUR R2 and POSTs /api/bulk/batch-wan; the caller navigates to the batch monitor, where the
+// engine runs it. The videos are billed by Atlas to the user's own key (BYOK); the app's only
+// spend is Gemini's analysis (≈ $0.01 a clip) when it is on.
+// The outfit and the background come from the account's wardrobe library ("Wardrobe
+// (2026-09-25b)"): the form keeps ids (the seed's shape) and every pick is checked against that
+// list — an outfit that isn't in it means the character's default outfit (what the server does
+// with an absent outfitId), a background that isn't in it means none.
 // Redesign 2026-09 (R2): clips over CLIP_MAX_SECONDS are trimmed to their first 14 s on the
 // server at ingest (a local clip is uploaded first, then POST /api/video/trim; 3 in flight) —
 // the staged clip becomes the cut ({url, originalUrl, seconds 14, trimmed}); the old "over 14 s"
 // refusal is only the safety net for a trim that failed. The batch-wide labelled references
-// (props) ride in the form (`props`, uploaded on add) and in the body. Queue navigates to the
-// batch monitor (the caller pushes the id runClips returns).
+// (props) ride in the form (`props`, uploaded on add) and in the body.
+// Bulk's images and video-frames modes (templates, the caption → submit image run, the frame
+// capture) were REMOVED with the image pipeline on 2026-09-26 — archive/image-pipeline/README.md,
+// tag image-pipeline-final.
 
 import {
   createContext,
@@ -40,13 +29,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { useCredits } from "@/lib/useCredits";
-import { useDevMode } from "@/lib/useDevMode";
 import { parallel } from "@/lib/parallel";
 import { uploadFile } from "@/lib/uploadClient";
-import { BULK_DEFAULT_DENOISE, normalizeBulkDenoise } from "@/lib/bulk-defaults";
-import { RATIOS, computeDims } from "@/lib/dims";
-import { fetchTemplates, type Template } from "@/lib/templates";
 import { MAX_WAN_CLIPS, takeBulkSeed, type BulkSeed, type BulkWanSeed } from "@/lib/bulk-handoff";
 import { wanItemJob } from "@/lib/bulkWan";
 import { characterToWan, defaultAsset, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
@@ -59,50 +43,31 @@ import type { WanFile } from "@/lib/wan/request";
 import type { WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
 import type { KeyMeta } from "@/components/ui/AtlasKeyPanel";
 import { useKeyMeta } from "@/components/rail/AccountPopover";
-import { captureFrame, fmtTime } from "@/components/VideoScrubber";
 import { WAN_NO_KEY_NOTICE } from "@/components/bulk/batchEngineCore";
 import { toast } from "@/components/ui/feedback";
 
-export const MAX_ITEMS = 500;
-export const MAX_VIDEOS = 50;
-export const MAX_REPEATS = 6; // server cap — the mock's 1–8 was corrected
-
-export { MAX_WAN_CLIPS }; // bulk-handoff.ts (§8.2) — re-exported beside MAX_ITEMS / MAX_VIDEOS
+export { MAX_WAN_CLIPS }; // bulk-handoff.ts (§8.2)
 
 /** §8.2's BulkSeed.wan (Slice I owns the type in bulk-handoff.ts). */
 export type WanSeed = BulkWanSeed;
 /** A seed that opens Bulk in clips mode (the reuse chips; the Board sends its own). */
 export function wanBulkSeed(wan: WanSeed): BulkSeed {
-  return { sources: [], wan };
+  return { wan };
 }
 
 /** WAN_BULK_MOCK — a dry run for testing without Slice I's route: nothing is uploaded and
  *  nothing is POSTed; the would-be body goes to the console. Keep it false. */
 const WAN_BULK_MOCK: boolean = false;
 
-export type StagedSource =
-  | { id: string; kind: "file"; file: File; preview: string; width: number; height: number }
-  | { id: string; kind: "url"; url: string; width: number; height: number };
-
-export type BulkInspTab = "compose" | "engine" | "carousel";
-
-// Dev mode (2026-09-25c): Bulk's images + video-frames modes, templates and the
-// Carousel tab are image features — without dev mode Bulk is Clips · Wan 3.0 only.
-export const IMAGES_OFF = "Images are switched off — dev mode only.";
-/** A seed Bulk may apply: a Wan seed always; an image / frames seed only with dev mode. */
-function seedAllowed(seed: BulkSeed, images: boolean): boolean {
-  return images || !!seed.wan;
-}
-
 export type StagedVideo = {
   id: string;
-  file?: File; // absent for remote (R2) videos seeded from Imports
+  file?: File; // absent for remote (R2) clips (a seed's, or a trimmed clip's cut)
   name: string;
   url: string; // object URL (local) or https R2 url (remote) — never uploads
   duration: number;
   width: number; // 0 = browser can't decode this codec · -1 = metadata loading (remote)
   height: number;
-  remote?: boolean; // https source → player needs crossOrigin for frame capture
+  remote?: boolean; // https source (our storage)
   /** clips mode: the clip was over CLIP_MAX_SECONDS and `url` is now its first 14 s (the cut) */
   trimmed?: boolean;
   /** clips mode: the untrimmed clip on our storage (a trimmed clip's source) */
@@ -114,12 +79,6 @@ export type StagedVideo = {
 
 /** Server trims in flight at once (Bulk ingest, §5 R2). */
 const TRIM_PARALLEL = 3;
-
-export type BulkFilter = "all" | "ready" | "running" | "done" | "failed";
-
-/** "images" = classic i2i · "frames" = one captured frame per video (image batch) ·
- *  "clips" = one Wan 3.0 video per clip (a wan batch). */
-export type BulkSrcMode = "images" | "frames" | "clips";
 
 // ── clips mode (Wan 3.0) ─────────────────────────────────────────────────────
 
@@ -313,7 +272,6 @@ function wanStagingIssues(a: {
   analyze: boolean;
   phase: "idle" | "uploading" | "creating";
   uploadedCount: number;
-  activeBatchId: string | null;
   /** the props (url "" = still uploading) */
   props?: readonly { url: string }[];
   /** checkJob's refusal of the clip job (e.g. more than 10 pictures), else null */
@@ -396,7 +354,7 @@ function wanStagingIssues(a: {
   else if (a.phase === "creating") b.push("Creating the batch…");
   return {
     blockers: b,
-    ready: b.length === 0 && a.phase === "idle" && !a.activeBatchId,
+    ready: b.length === 0 && a.phase === "idle",
     cost: { atlasUsd, analysisUsd: a.analyze ? n * WAN_ANALYSIS_EST_USD : 0 },
     perClip,
   };
@@ -518,32 +476,6 @@ function wanBatchBody(a: {
   };
 }
 
-type EngineOverrides = {
-  steps: number | null;
-  cfg: number | null;
-  sampler: string | null;
-  scheduler: string | null;
-  turbo: number | null;
-};
-
-const NO_OVERRIDES: EngineOverrides = {
-  steps: null,
-  cfg: null,
-  sampler: null,
-  scheduler: null,
-  turbo: null,
-};
-
-function measure(file: File): Promise<{ url: string; w: number; h: number }> {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => resolve({ url, w: img.naturalWidth, h: img.naturalHeight });
-    img.onerror = () => resolve({ url, w: 0, h: 0 });
-    img.src = url;
-  });
-}
-
 function measureVideo(file: File): Promise<{ url: string; dur: number; w: number; h: number }> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
@@ -566,66 +498,13 @@ const clipName = (url: string) => {
 };
 
 export function useBulkStagingStore() {
-  const { credits, cost } = useCredits();
-  // The layout renders pages only once the flag loaded, so this is settled at mount.
-  const { images } = useDevMode();
 
-  const [templates, setTemplates] = useState<Template[]>([]);
-  const [migrationPending, setMigrationPending] = useState(false);
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
-  const [aspect, setAspect] = useState<"3:4" | "source">("3:4");
-  const [ratioIdx, setRatioIdx] = useState(1); // 3:4 — reproduces §1's 1288×1712
-  const [portrait, setPortrait] = useState(true);
-  const [mp, setMp] = useState(2.2);
-  const [denoise, setDenoise] = useState(BULK_DEFAULT_DENOISE);
-  const [repeats, setRepeats] = useState(1);
-  // Phase V per-batch overrides — null/"" = inherit the template
-  const [features, setFeatures] = useState("");
-  const [ov, setOv] = useState<EngineOverrides>(NO_OVERRIDES);
-
-  const [staged, setStaged] = useState<StagedSource[]>([]);
-  const stagedRef = useRef(staged);
-  // "images" = classic i2i · "frames" = capture one frame per video (image
-  // batch) · "clips" = one Wan 3.0 video per clip. (The SKY "pairs" Videos
-  // mode was removed 2026-09-24.)
-  // Without dev mode the mode is pinned to "clips" (also if dev mode goes off
-  // mid-session) and setSrcMode never lands on an image mode.
-  const [srcModeState, setSrcModeState] = useState<BulkSrcMode>(images ? "images" : "clips");
-  const srcMode: BulkSrcMode = images ? srcModeState : "clips";
-  const setSrcMode = (m: BulkSrcMode) => {
-    if (!images && m !== "clips") return;
-    setSrcModeState(m);
-  };
   const [videos, setVideos] = useState<StagedVideo[]>([]);
   const videosRef = useRef(videos);
-  // Frames provenance inherited from a REUSED batch. A reuse re-stages a frames
-  // batch as plain image sources (the videos were never part of the batch
-  // record), so the live map below can't be rebuilt — without this the rerun
-  // silently loses its video inputs on the board. Keyed by source url, so it
-  // stays valid across the frames→images mode change. Ref, not state: nothing
-  // renders it and the submit closure must see the current value.
-  const seededOriginsRef = useRef<Record<string, string> | null>(null);
-  // Latest lists, readable from run()'s async flow without stale closures.
+  // Latest list, readable from runClips()'s async flow without stale closures.
   useEffect(() => {
-    stagedRef.current = staged;
     videosRef.current = videos;
-  }, [staged, videos]);
-  // The mounted players — Run captures the frame each one is paused on.
-  const videoEls = useRef(new Map<string, HTMLVideoElement>());
-  const setVideoEl = (id: string, el: HTMLVideoElement | null) => {
-    if (el) videoEls.current.set(id, el);
-    else videoEls.current.delete(id);
-  };
-  // Batch-level frame affordances (Addendum 05): eight videos scrub by hand,
-  // eighty don't.
-  const scrubAll = (mode: "zero" | "middle") => {
-    for (const el of videoEls.current.values()) {
-      el.pause();
-      const dur = Number.isFinite(el.duration) ? el.duration : 0;
-      el.currentTime = mode === "zero" ? 0 : dur / 2;
-    }
-  };
-
+  }, [videos]);
   // ── clips mode: the Wan form, the characters, the key, per-clip overrides ──
   const [wanForm, setWanForm] = useState<WanStageForm>(WAN_FORM0);
   const [characters, setCharacters] = useState<CharacterWithAssets[]>([]);
@@ -642,25 +521,15 @@ export function useBulkStagingStore() {
   // The wardrobe library (both kinds), read while clips mode is open and on every focus; the
   // finder's changes call refresh(). A picture picked in the finder that this read doesn't have
   // yet (uploaded there a moment ago) counts until the next read lands (wanKnownWardrobe).
-  const wardrobe = useWardrobe(undefined, srcMode === "clips");
+  const wardrobe = useWardrobe(undefined, true);
   const [freshPicks, setFreshPicks] = useState<WanFreshPicks | null>(null);
   const wardrobeItems = wanKnownWardrobe(wardrobe.items, freshPicks);
 
   const [phase, setPhase] = useState<"idle" | "uploading" | "creating">("idle");
   const [uploadedCount, setUploadedCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  // Is Prompt enhance set up on the server (OPENROUTER_API_KEY)? — GET /api/bulk/caption
   const [captionReady, setCaptionReady] = useState<boolean | null>(null);
-  const [filter, setFilter] = useState<BulkFilter>("all");
-  // Which inspector tab is showing — lives here (not in BulkInspector) so the
-  // SIBLING footer can swap its CTA for the Carousel tab's.
-  const [inspTabState, setInspTab] = useState<BulkInspTab>("compose");
-  const inspTab: BulkInspTab = !images && inspTabState === "carousel" ? "compose" : inspTabState;
-
-  // Set once Run succeeds — the same grid switches to live engine states.
-  const [activeBatchId, setActiveBatchId] = useState<string | null>(null);
-  // R2 url → local object URL, so the running grid keeps serving the previews
-  // it already has instead of re-fetching 500 sources from R2.
-  const [previewByUrl, setPreviewByUrl] = useState<Record<string, string>>({});
 
   /** the user's characters. Before supabase/phase-ab-characters.sql is applied the route
    *  answers 500 — that is caught: clips mode stays usable and says "no characters yet". */
@@ -687,10 +556,9 @@ export function useBulkStagingStore() {
     }
   }, []);
 
-  // Clips mode: the characters, now and on every focus (the key status is the shell's — see
-  // useKeyMeta above; 2026-09-26).
+  // The characters, now and on every focus (the key status is the shell's — see useKeyMeta
+  // above; 2026-09-26).
   useEffect(() => {
-    if (srcMode !== "clips") return;
     let on = true;
     const load = () => {
       void refreshCharacters();
@@ -703,7 +571,7 @@ export function useBulkStagingStore() {
       on = false;
       window.removeEventListener("focus", load);
     };
-  }, [srcMode, refreshCharacters]);
+  }, [refreshCharacters]);
 
   /** A Wan seed (the Board's clips, a reuse): clips mode with remote clips, width -1 =
    *  metadata loading (each ClipCard's player reports it via patchVideoMeta). */
@@ -712,7 +580,6 @@ export function useBulkStagingStore() {
     // A notes-only seed (Describe › Send to Bulk): the text becomes the batch's shared notes;
     // the clips and everything else staged stay as they are.
     if (all.length === 0) {
-      setSrcMode("clips");
       if (typeof w.notes === "string") setWanForm((f) => ({ ...f, notes: w.notes! }));
       toast({ kind: "ok", title: "Notes loaded", detail: "they apply to every clip — click a clip for its own" });
       return;
@@ -732,12 +599,10 @@ export function useBulkStagingStore() {
       height: 0,
       remote: true,
     }));
-    setSrcMode("clips");
     setVideos((prev) => {
       for (const v of prev) if (v.file) URL.revokeObjectURL(v.url);
       return clips;
     });
-    videoEls.current.clear();
     const ovs: Record<string, WanClipOverride> = {};
     for (const c of clips) {
       const o = w.overrides?.[c.url];
@@ -786,114 +651,14 @@ export function useBulkStagingStore() {
     });
   }
 
-  // Apply a batch seed (reuse-in-bulk hand-off OR the drawer's reuse chip):
-  // resets to a clean staging state with url-backed sources + frozen params.
-  // An image / frames seed without dev mode is refused (toast, nothing staged)
-  // — returns whether the seed was applied. `tplList` null = the templates
-  // could not be read: the template pick is skipped (no false "gone" notice).
-  function applySeed(seed: BulkSeed, tplList?: Template[] | null): boolean {
-    if (!seedAllowed(seed, images)) {
-      toast({ title: IMAGES_OFF, detail: "only Wan clips can be sent to Bulk" });
-      return false;
-    }
-    const list = tplList === undefined ? templates : tplList;
-    seededOriginsRef.current =
-      seed.frameOrigins && Object.keys(seed.frameOrigins).length > 0 ? seed.frameOrigins : null;
-    setActiveBatchId(null);
-    setPreviewByUrl({});
+  // Apply a batch seed (the reuse-in-bulk hand-off): a clean run state, then the Wan seed.
+  function applySeed(seed: BulkSeed) {
     setError(null);
     setPhase("idle");
-    setFilter("all");
-    // A seed with `wan` opens clips mode; everything else about it is ignored (§8.2).
-    const wan = seed.wan;
-    if (wan) {
-      applyWanSeed(wan);
-      return true;
-    }
-    setSrcMode("images");
-    if (seed.templateId && list && list.some((t) => t.id === seed.templateId)) {
-      setSelectedTemplateId(seed.templateId);
-    } else if (seed.templateId && list) {
-      toast({
-        title: "Template gone",
-        detail: "the batch's template no longer exists — pick another",
-      });
-    }
-    setAspect(seed.aspect === "source" ? "source" : "3:4");
-    if (seed.mp != null && Number.isFinite(seed.mp)) setMp(seed.mp);
-    if (seed.denoise != null) setDenoise(normalizeBulkDenoise(seed.denoise));
-    if (seed.repeats != null && Number.isInteger(seed.repeats)) {
-      setRepeats(Math.min(MAX_REPEATS, Math.max(1, seed.repeats)));
-    }
-    setFeatures(seed.features ?? "");
-    setOv({
-      steps: seed.steps ?? null,
-      cfg: seed.cfg ?? null,
-      sampler: seed.sampler ?? null,
-      scheduler: seed.scheduler ?? null,
-      turbo: seed.turboLoraStrength ?? null,
-    });
-    if (seed.width && seed.height) {
-      // reverse-match the ratio chips; fall back to leaving defaults
-      const r = seed.width / seed.height;
-      let best = -1;
-      let bestDiff = Infinity;
-      let bestPortrait = true;
-      RATIOS.forEach((rt, i) => {
-        for (const p of [true, false]) {
-          const rr = p ? rt.w / rt.h : rt.h / rt.w;
-          const diff = Math.abs(rr - r);
-          if (diff < bestDiff) {
-            bestDiff = diff;
-            best = i;
-            bestPortrait = p;
-          }
-        }
-      });
-      if (best >= 0) {
-        setRatioIdx(best);
-        setPortrait(bestPortrait);
-      }
-    }
-    // Seeds without sources (Describe's "Send to Bulk" carries only the
-    // caption guidance) leave whatever is already staged alone.
-    if (seed.sources.length > 0) {
-      setStaged((prev) => {
-        for (const sc of prev) if (sc.kind === "file") URL.revokeObjectURL(sc.preview);
-        return seed.sources.slice(0, MAX_ITEMS).map(
-          (sc): StagedSource => ({
-            id: crypto.randomUUID(),
-            kind: "url",
-            url: sc.url,
-            width: sc.width ?? 0,
-            height: sc.height ?? 0,
-          }),
-        );
-      });
-    }
-    // Remote videos ("Use in Bulk" seeds) → video-frames mode. Staged
-    // synchronously with width -1 = "metadata loading"; each FrameCard's own
-    // player reports real duration/dims via patchVideoMeta (a detached async
-    // probe here gets eaten by the strict-mode double-mount).
-    const vids = seed.videoSources ?? [];
-    if (vids.length > 0) {
-      setSrcMode("frames");
-      setVideos(
-        vids.slice(0, MAX_VIDEOS).map((v) => ({
-          id: crypto.randomUUID(),
-          name: v.name ?? v.url.split("/").pop() ?? "video",
-          url: v.url,
-          duration: 0,
-          width: -1,
-          height: 0,
-          remote: true,
-        })),
-      );
-    }
-    return true;
+    applyWanSeed(seed.wan);
   }
 
-  /** FrameCard reports its player's metadata (remote-seeded videos). */
+  /** A clip tile reports its player's metadata (remote-seeded clips). */
   function patchVideoMeta(id: string, dur: number, w: number, h: number) {
     setVideos((prev) =>
       prev.map((v) => (v.id === id ? { ...v, duration: dur, width: w, height: h } : v)),
@@ -937,7 +702,6 @@ export function useBulkStagingStore() {
     }
   }
   useEffect(() => {
-    if (srcMode !== "clips" || activeBatchId) return;
     const room = TRIM_PARALLEL - trimBusy.current.size;
     if (room <= 0) return;
     const due = videos.filter((v) => wanTrimPending(v) && v.trim !== "trimming" && !trimBusy.current.has(v.id)).slice(0, room);
@@ -953,7 +717,7 @@ export function useBulkStagingStore() {
     });
     // trimOne is stable in behaviour, not identity
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videos, srcMode, activeBatchId, trimTick]);
+  }, [videos, trimTick]);
   /** a failed trim, again */
   const retryTrim = (id: string) => patchVideo(id, () => ({ trim: undefined, trimError: undefined }));
 
@@ -985,59 +749,13 @@ export function useBulkStagingStore() {
     });
   }
 
-  // Templates are an image feature: read only with dev mode on (the route
-  // answers 403 without it); turning dev mode on reads them. The request is
-  // kept so a waiting image seed can use its answer (null = the read failed).
-  const templatesReq = useRef<Promise<Template[] | null> | null>(null);
-  useEffect(() => {
-    if (!images) return;
-    let on = true;
-    templatesReq.current = fetchTemplates().then(
-      ({ templates: got, migrationPending: mig }) => {
-        if (on) {
-          setTemplates(got);
-          setMigrationPending(mig);
-        }
-        return got;
-      },
-      // header still renders; the empty state explains itself
-      () => null,
-    );
-    return () => {
-      on = false;
-    };
-  }, [images]);
-
-  // Mount: the reuse-in-bulk seed (if one waits) and the caption-model probe.
-  // The seed is taken FIRST and independently of the templates read (dev mode,
-  // 2026-09-25c): a Wan seed (the Board's clips, a clips reuse) needs no
-  // templates and applies at once — before, a failed or refused templates read
-  // silently dropped it. An image seed without dev mode is refused (toast); with
-  // it, it waits for the templates (its template pick is checked against them).
-  // The seed is applied even if a strict-mode re-run cleaned this effect up in
-  // between: it was already taken, and the state it writes survives the re-run.
+  // Mount: the reuse-in-bulk seed (if one waits) and the Prompt-enhance key probe. The seed is
+  // applied even if a strict-mode re-run cleaned this effect up in between: it was already
+  // taken, and the state it writes survives the re-run.
   useEffect(() => {
     let on = true;
     const seed = takeBulkSeed();
-    if (seed) {
-      if (seed.wan || !images) {
-        queueMicrotask(() => void applySeed(seed, null));
-      } else {
-        void (templatesReq.current ?? Promise.resolve(null)).then((list) => {
-          if (!applySeed(seed, list)) return;
-          const n = seed.sources.length + (seed.videoSources?.length ?? 0);
-          if (n > 0) {
-            toast({
-              kind: "ok",
-              title: "Batch inputs loaded",
-              detail: seed.videoSources?.length
-                  ? `${seed.videoSources.length} video${seed.videoSources.length === 1 ? "" : "s"} staged — scrub each to the frame you want`
-                  : `${seed.sources.length} source${seed.sources.length === 1 ? "" : "s"} + params restored`,
-            });
-          }
-        });
-      }
-    }
+    if (seed) queueMicrotask(() => applySeed(seed));
     fetch("/api/bulk/caption", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
@@ -1053,91 +771,43 @@ export function useBulkStagingStore() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Revoke every object URL on unmount (previews must survive the run, so
-  // per-source revocation only happens on explicit remove/clear). The refs are
-  // read at CLEANUP time on purpose — the mount-time lists are empty.
+  // Revoke every object URL on unmount (per-clip revocation only happens on explicit
+  // remove/clear). The refs are read at CLEANUP time on purpose — the mount-time lists are empty.
   useEffect(() => {
     const previews = propPreviews.current;
     return () => {
-      for (const s of stagedRef.current) if (s.kind === "file") URL.revokeObjectURL(s.preview);
       for (const v of videosRef.current) URL.revokeObjectURL(v.url);
       for (const u of previews) URL.revokeObjectURL(u);
     };
   }, []);
 
-  const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null;
-
-  function selectTemplate(id: string | null) {
-    setSelectedTemplateId(id);
-    const t = templates.find((x) => x.id === id);
-    if (t) {
-      // The template's tuned denoise seeds the slider (still per-run
-      // adjustable); switching templates resets the per-batch overrides —
-      // they were relative to the previous template.
-      setDenoise(normalizeBulkDenoise(t.denoise));
-      setFeatures("");
-      setOv(NO_OVERRIDES);
-    }
-  }
-
   async function addFiles(list: FileList | File[]) {
-    // No staging while a batch is live OR mid-run: run() snapshots its lists
-    // at call time, so a drop during "uploading"/"creating" would render a
-    // row that silently never joins the created batch.
-    if (activeBatchId || phase !== "idle") return;
-    if (srcMode === "frames" || srcMode === "clips") {
-      const cap = srcMode === "clips" ? MAX_WAN_CLIPS : MAX_VIDEOS;
-      const files = [...list].filter((f) => f.type.startsWith("video/"));
-      const room = cap - videosRef.current.length;
-      if (srcMode === "clips" && files.length > Math.max(0, room)) {
-        toast({
-          title: `Wan batches take at most ${MAX_WAN_CLIPS} clips`,
-          detail: `${files.length - Math.max(0, room)} clip${files.length - Math.max(0, room) === 1 ? " was" : "s were"} not added`,
-        });
-      }
-      if (room <= 0) return;
-      const takes = files.slice(0, room);
-      const measured = await Promise.all(takes.map(measureVideo));
-      setVideos((prev) => [
-        ...prev,
-        ...takes.map((file, i) => ({
-          id: crypto.randomUUID(),
-          file,
-          name: file.name,
-          url: measured[i].url,
-          duration: measured[i].dur,
-          width: measured[i].w,
-          height: measured[i].h,
-        })),
-      ]);
-      return;
+    // No staging mid-run: runClips() snapshots the list at call time, so a drop during
+    // "uploading"/"creating" would render a clip that silently never joins the created batch.
+    if (phase !== "idle") return;
+    const files = [...list].filter((f) => f.type.startsWith("video/"));
+    const room = MAX_WAN_CLIPS - videosRef.current.length;
+    if (files.length > Math.max(0, room)) {
+      toast({
+        title: `Wan batches take at most ${MAX_WAN_CLIPS} clips`,
+        detail: `${files.length - Math.max(0, room)} clip${files.length - Math.max(0, room) === 1 ? " was" : "s were"} not added`,
+      });
     }
-    const files = [...list].filter((f) => f.type.startsWith("image/"));
-    const room = MAX_ITEMS - stagedRef.current.length;
     if (room <= 0) return;
     const takes = files.slice(0, room);
-    const measured = await Promise.all(takes.map(measure));
-    setStaged((prev) => [
+    const measured = await Promise.all(takes.map(measureVideo));
+    setVideos((prev) => [
       ...prev,
-      ...takes.map(
-        (file, i): StagedSource => ({
-          id: crypto.randomUUID(),
-          kind: "file",
-          file,
-          preview: measured[i].url,
-          width: measured[i].w,
-          height: measured[i].h,
-        }),
-      ),
+      ...takes.map((file, i) => ({
+        id: crypto.randomUUID(),
+        file,
+        name: file.name,
+        url: measured[i].url,
+        duration: measured[i].dur,
+        width: measured[i].w,
+        height: measured[i].h,
+      })),
     ]);
-  }
-
-  function removeStaged(id: string) {
-    setStaged((prev) => {
-      const gone = prev.find((s) => s.id === id);
-      if (gone?.kind === "file") URL.revokeObjectURL(gone.preview);
-      return prev.filter((s) => s.id !== id);
-    });
   }
 
   function removeVideo(id: string) {
@@ -1152,30 +822,14 @@ export function useBulkStagingStore() {
       delete next[id];
       return next;
     });
-    videoEls.current.delete(id);
   }
 
   function clearAll() {
-    seededOriginsRef.current = null;
-    setStaged((prev) => {
-      for (const s of prev) if (s.kind === "file") URL.revokeObjectURL(s.preview);
-      return [];
-    });
     setVideos((prev) => {
       for (const v of prev) URL.revokeObjectURL(v.url);
       return [];
     });
     setOverrides({});
-    videoEls.current.clear();
-  }
-
-  /** back to a clean staging grid after a batch settles */
-  function startNewBatch() {
-    setActiveBatchId(null);
-    setPreviewByUrl({});
-    setError(null);
-    setPhase("idle");
-    clearAll();
   }
 
   // ── clips mode: the form's setters ──
@@ -1269,24 +923,21 @@ export function useBulkStagingStore() {
   const clipLooks: Record<string, WanClipLook> = {};
   for (const v of videos) clipLooks[v.id] = wanClipLook(overrides[v.id], batchLook, wardrobeItems);
 
-  const clipsMode = srcMode === "clips";
   const propTokens = wanPropTokens({ character: wanCharacter, outfit: outfitItem, background: backgroundItem, props: wanForm.props });
   // R8: each clip's job with its own outfit / background (the 10-picture cap) — one check per
   // distinct look
   const jobProblems: Record<string, string | null> = {};
   const lookCheck = new Map<string, string | null>();
-  if (clipsMode) {
-    for (const v of videos) {
-      const l = clipLooks[v.id];
-      const k = `${l.outfit?.id ?? "-"}|${l.background?.id ?? "-"}`;
-      if (!lookCheck.has(k)) {
-        lookCheck.set(
-          k,
-          wanPropTokens({ character: wanCharacter, outfit: l.outfit, background: l.background, props: wanForm.props }).problem,
-        );
-      }
-      jobProblems[v.id] = lookCheck.get(k) ?? null;
+  for (const v of videos) {
+    const l = clipLooks[v.id];
+    const k = `${l.outfit?.id ?? "-"}|${l.background?.id ?? "-"}`;
+    if (!lookCheck.has(k)) {
+      lookCheck.set(
+        k,
+        wanPropTokens({ character: wanCharacter, outfit: l.outfit, background: l.background, props: wanForm.props }).problem,
+      );
     }
+    jobProblems[v.id] = lookCheck.get(k) ?? null;
   }
   const wanIssues = wanStagingIssues({
     keyMeta,
@@ -1296,40 +947,25 @@ export function useBulkStagingStore() {
     charactersError,
     characterCount: characters.length,
     wardrobeLoading,
-    clips: clipsMode ? videos : [],
+    clips: videos,
     overrides,
     settings: wanForm.settings,
     analyze: wanForm.analyze,
     phase,
     uploadedCount,
-    activeBatchId,
     props: wanForm.props,
     // with clips, each one is checked with its own look (jobProblems)
-    jobProblem: clipsMode && videos.length > 0 ? null : propTokens.problem,
+    jobProblem: videos.length > 0 ? null : propTokens.problem,
     jobProblems,
   });
 
-  const sourceCount = srcMode === "images" ? staged.length : videos.length;
-  const undecodable = srcMode !== "images" && videos.some((v) => v.width === 0);
-  const totalCost = clipsMode ? 0 : sourceCount * repeats * cost;
-  const fixedDims = computeDims(mp, RATIOS[ratioIdx], portrait);
-  const balance = credits ?? 0;
-  const insufficient = credits != null && totalCost > balance;
-  const ready = clipsMode
-    ? wanIssues.ready
-    : phase === "idle" &&
-      !activeBatchId &&
-      sourceCount > 0 &&
-      !insufficient &&
-      !undecodable &&
-      !!selectedTemplateId &&
-      captionReady !== false;
+  const ready = wanIssues.ready;
 
   /** Queue the clips as ONE Wan batch: upload the local clips to OUR R2 (url-backed clips
    *  are already there), create the batch, hand it to the engine. Nothing is billed here —
    *  the engine's per-clip submits are. */
   async function runClips(): Promise<string | null> {
-    if (srcMode !== "clips" || !wanIssues.ready || !wanCharacter) return null;
+    if (!wanIssues.ready || !wanCharacter) return null;
     const character = wanCharacter;
     const form = wanForm;
     const ovs = overrides;
@@ -1405,210 +1041,15 @@ export function useBulkStagingStore() {
     }
   }
 
-  async function run() {
-    if (srcMode === "clips") {
-      await runClips();
-      return;
-    }
-    if (!ready) return;
-    if (!selectedTemplateId) return;
-    setError(null);
-    setPhase("uploading");
-    setUploadedCount(0);
-
-    // The upload list: staged FILES (url-backed entries skip upload — they're
-    // already on R2); in frames mode, each player's currently-paused frame is
-    // captured right here — the videos themselves never leave the browser.
-    let list: { file: File; width?: number; height?: number; name: string }[] = [];
-    const preUploaded: { sourceUrl: string; width?: number; height?: number }[] = [];
-    if (srcMode === "frames") {
-      try {
-        list = await Promise.all(
-          videosRef.current.map(async (v) => {
-            const el = videoEls.current.get(v.id);
-            if (!el || el.videoWidth === 0) {
-              throw new Error(`${v.name}: video isn't decodable in this browser`);
-            }
-            el.pause();
-            const blob = await captureFrame(el);
-            const base = v.name.replace(/\.[a-z0-9]+$/i, "");
-            return {
-              file: new File([blob], `${base}-${fmtTime(el.currentTime)}.jpg`, {
-                type: "image/jpeg",
-              }),
-              width: el.videoWidth,
-              height: el.videoHeight,
-              name: v.name,
-            };
-          }),
-        );
-      } catch (e) {
-        setPhase("idle");
-        setError(e instanceof Error ? e.message : String(e));
-        return;
-      }
-    } else {
-      for (const s of stagedRef.current) {
-        if (s.kind === "url") {
-          preUploaded.push({
-            sourceUrl: s.url,
-            width: s.width || undefined,
-            height: s.height || undefined,
-          });
-        } else {
-          list.push({
-            file: s.file,
-            width: s.width || undefined,
-            height: s.height || undefined,
-            name: s.file.name,
-          });
-        }
-      }
-    }
-
-    const uploaded: ({ sourceUrl: string; width?: number; height?: number } | null)[] =
-      new Array(list.length).fill(null);
-    const failures: string[] = [];
-    const previewOf = new Map<File, string>();
-    if (srcMode === "images") {
-      for (const s of stagedRef.current) {
-        if (s.kind === "file") previewOf.set(s.file, s.preview);
-      }
-    }
-
-    await parallel(list, 4, async (s, i) => {
-      try {
-        const url = await uploadFile(s.file); // presign → PUT direct to R2, 2 attempts inside
-        uploaded[i] = {
-          sourceUrl: url,
-          width: s.width || undefined,
-          height: s.height || undefined,
-        };
-        setUploadedCount((c) => c + 1);
-      } catch (e) {
-        failures.push(`${s.name}: ${e instanceof Error ? e.message : e}`);
-      }
-    });
-
-    if (failures.length > 0) {
-      setPhase("idle");
-      setError(
-        `${failures.length} upload${failures.length === 1 ? "" : "s"} failed — nothing was started, no credits spent. First error: ${failures[0]}`,
-      );
-      return;
-    }
-
-    // Frames provenance: captured-frame url → the original video's R2 url
-    // (remote/board-sent videos only — local drops have no server-side url).
-    // Rides bulk_batches.params so Send-to-Board can show the video as input.
-    let frameOrigins: Record<string, string> | undefined;
-    if (srcMode === "frames") {
-      const map: Record<string, string> = {};
-      videosRef.current.forEach((v, i) => {
-        const u = uploaded[i]; // list ↔ videos are index-aligned in frames mode
-        if (u && v.remote && /^https:\/\//.test(v.url)) map[u.sourceUrl] = v.url;
-      });
-      if (Object.keys(map).length > 0) frameOrigins = map;
-    }
-
-    setPhase("creating");
-    try {
-      const items = [
-        ...preUploaded,
-        ...(uploaded.filter(Boolean) as { sourceUrl: string; width?: number; height?: number }[]),
-      ];
-      // Reuse fallback: a rerun re-stages frames as image sources, so the live
-      // map above is empty. Inherit the original batch's mapping, narrowed to
-      // the sources actually being submitted — dropping a source must not carry
-      // its stale origin, and an unrelated re-stage contributes nothing.
-      if (!frameOrigins && seededOriginsRef.current) {
-        const inherited: Record<string, string> = {};
-        for (const it of items) {
-          const v = seededOriginsRef.current[it.sourceUrl];
-          if (typeof v === "string") inherited[it.sourceUrl] = v;
-        }
-        if (Object.keys(inherited).length > 0) frameOrigins = inherited;
-      }
-      const res = await fetch("/api/bulk/batch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          templateId: selectedTemplateId,
-          aspect,
-          width: fixedDims.width,
-          height: fixedDims.height,
-          mp,
-          denoise,
-          repeats,
-          items,
-          ...(frameOrigins ? { frameOrigins } : {}),
-          // Phase V overrides — omit anything inherited
-          ...(features.trim() ? { features: features.trim() } : {}),
-          ...(ov.steps != null ? { steps: ov.steps } : {}),
-          ...(ov.cfg != null ? { cfg: ov.cfg } : {}),
-          ...(ov.sampler != null ? { sampler: ov.sampler } : {}),
-          ...(ov.scheduler != null ? { scheduler: ov.scheduler } : {}),
-          ...(ov.turbo != null ? { turboLoraStrength: ov.turbo } : {}),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "batch create failed");
-      // The running grid reuses local previews: uploaded R2 url → object URL.
-      const map: Record<string, string> = {};
-      list.forEach((s, i) => {
-        const u = uploaded[i];
-        const preview = previewOf.get(s.file);
-        if (u && preview) map[u.sourceUrl] = preview;
-      });
-      setPreviewByUrl(map);
-      setActiveBatchId(data.batchId as string);
-      try {
-        localStorage.setItem("rs.lastBatchId", data.batchId as string);
-      } catch {}
-      setPhase("idle");
-    } catch (e) {
-      setPhase("idle");
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
   return {
-    // data
-    templates,
-    migrationPending,
-    selectedTemplateId,
-    selectedTemplate,
-    selectTemplate,
-    aspect,
-    setAspect,
-    ratioIdx,
-    setRatioIdx,
-    portrait,
-    setPortrait,
-    mp,
-    setMp,
-    denoise,
-    setDenoise,
-    repeats,
-    setRepeats,
-    features,
-    setFeatures,
-    ov,
-    setOv,
-    // sources
-    staged,
+    // clips
     videos,
-    srcMode,
-    setSrcMode,
     addFiles,
-    removeStaged,
     removeVideo,
     patchVideoMeta,
     retryTrim,
     clearAll,
-    setVideoEl,
-    scrubAll,
-    // clips mode (Wan 3.0)
+    // the Wan form
     wan: {
       form: wanForm,
       character: wanCharacter,
@@ -1655,25 +1096,6 @@ export function useBulkStagingStore() {
     uploadedCount,
     error,
     captionReady,
-    activeBatchId,
-    previewByUrl,
-    startNewBatch,
-    applySeed,
-    run,
-    // ui
-    filter,
-    setFilter,
-    inspTab,
-    setInspTab,
-    // derived
-    sourceCount,
-    undecodable,
-    totalCost,
-    fixedDims,
-    balance,
-    credits,
-    cost,
-    insufficient,
     ready,
   };
 }

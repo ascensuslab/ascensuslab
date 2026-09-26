@@ -4,6 +4,9 @@
 // entries: clicking repeat #2 opens repeat #2). Drop 12 §7: the lean look
 // survives as the COLLAPSED rail (default here); `i` opens batch + slot facts.
 // 1–9 jumps to repeat N of the current source (page-specific key).
+// Reuse only on a video batch (a Wan clip's row, or an old SKY pair's — the Studio loads it into
+// Wan 3.0): an old image batch's results have no Reuse since the image pipeline was removed
+// (2026-09-26), and R does nothing on them.
 
 import { useRouter } from "next/navigation";
 import MediaLightbox, { type LightboxItem } from "@/components/ui/MediaLightbox";
@@ -33,20 +36,20 @@ type Props = {
   groups: SourceGroup[];
   openId: string | null;
   onOpen: (id: string | null) => void;
-  previewByUrl?: Record<string, string>;
   batchLabel?: string;
-  /** Phase Z6: video batch — results (and source thumbs) are videos */
+  /** a video batch (Wan clips, old SKY pairs) — results (and source thumbs) are videos, and
+   *  only these can be reused */
   video?: boolean;
 };
 
-export default function BulkLightbox({ groups, openId, onOpen, previewByUrl, batchLabel, video }: Props) {
+export default function BulkLightbox({ groups, openId, onOpen, batchLabel, video }: Props) {
   const router = useRouter();
   const entries = flatten(groups);
   const byId = new Map(entries.map((e) => [e.slot.item.id, e]));
 
   const items: LightboxItem[] = entries.map((e) => {
     const url = e.slot.state === "done" ? e.slot.gen?.image_urls?.[0] : undefined;
-    const srcImg = previewByUrl?.[e.group.sourceUrl] ?? e.group.sourceUrl;
+    const srcImg = e.group.sourceUrl;
     return {
       id: e.slot.item.id,
       url,
@@ -93,6 +96,7 @@ export default function BulkLightbox({ groups, openId, onOpen, previewByUrl, bat
       }}
       railFoot={(it) => {
         const e = byId.get(it.id);
+        if (!video) return null; // an image batch: no Reuse
         return (
           <Button
             block
@@ -107,7 +111,7 @@ export default function BulkLightbox({ groups, openId, onOpen, previewByUrl, bat
       }}
       onReuse={(it) => {
         const e = byId.get(it.id);
-        if (e?.slot.gen) router.push(`/?reuse=${e.slot.gen.id}`);
+        if (video && e?.slot.gen) router.push(`/?reuse=${e.slot.gen.id}`);
       }}
       extraKeys={(e, it) => {
         if (/^[1-9]$/.test(e.key)) {
@@ -120,7 +124,7 @@ export default function BulkLightbox({ groups, openId, onOpen, previewByUrl, bat
         }
         return false;
       }}
-      keysLine="← → prev/next · 1–9 jump repeat · esc close · i info · R reuse · D download"
+      keysLine={`← → prev/next · 1–9 jump repeat · esc close · i info${video ? " · R reuse" : ""} · D download`}
     />
   );
 }

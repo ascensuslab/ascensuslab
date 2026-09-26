@@ -3,8 +3,10 @@
 // Batch monitor (Addendum 04): source vs result, one row per source. The
 // engine (module core) keeps orchestrating across screen switches; this
 // screen is just a live view + the batch-level actions.
-// A Wan 3.0 clips batch gets the Stone monitor (WanMonitor, redesign 2026-09 §5 R2); image
-// batches and old SKY pairs batches keep the old pieces (dev mode / view-only).
+// A Wan 3.0 clips batch gets the Stone monitor (WanMonitor, redesign 2026-09 §5 R2); old image
+// batches and old SKY pairs batches keep the old pieces, READ-ONLY since the image pipeline was
+// removed (2026-09-26): rows, results, the lightbox, the zip, Send to Board — no run, retry,
+// reuse or cancel. History's image-batch rows open here.
 
 import { useState } from "react";
 import Link from "next/link";
@@ -18,7 +20,7 @@ import MonitorRows from "@/components/bulk/MonitorRows";
 import MonitorRail from "@/components/bulk/MonitorRail";
 import BatchesPopover from "@/components/bulk/BatchesPopover";
 import BulkLightbox from "@/components/bulk/BulkLightbox";
-import { wanBatchView } from "@/components/bulk/BatchDrawer";
+import { wanBatchView } from "@/components/bulk/batchData";
 import WanMonitor from "@/components/bulk/WanMonitor";
 import { isVideoBatch } from "@/lib/bulkKind";
 

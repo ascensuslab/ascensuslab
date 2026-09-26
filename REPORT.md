@@ -146,20 +146,22 @@ landing page — socials/DMs link to /login) and to start "big content" producti
 ## Product surfaces (all shipped; live except the 2026-09-24, 2026-09-25 and 2026-09-26 work — not pushed yet)
 **Stone redesign (2026-09-26):** the UI below is the video-first Stone UI (dock, one panel per page,
 the floating generation bar); the dev-mode screens keep their old layout inside it. Detail: `docs/CHANGELOG.md` (2026-09-26) and `docs/REDESIGN_2026-09.md`.
-**Dev mode (2026-09-25c):** Studio › Image (Text→Img / Img→Img / Faceswap·beta), templates, Bulk's
-Images and Video frames modes and Carousels are hidden and refused by the server for everyone except
-an allowlisted account with dev mode on (`docs/CHANGELOG.md`, "Dev mode (2026-09-25c)"). What
-follows describes them as they work with dev mode on.
+**Image pipeline REMOVED 2026-09-26** (commit named in "Current state"): Studio › Image (Text→Img /
+Img→Img / Faceswap·beta), templates, Bulk's Images and Video frames modes, Carousels and the dev-mode
+switch that gated them are gone from the code. Old image rows, image batches and carousels still render
+in History and Costs (readers kept; an old image batch's monitor opens read-only). The working code is at
+the git tag `image-pipeline-final`; how it worked: `archive/image-pipeline/README.md`. The image
+paragraphs below are kept as HISTORY (they describe the tag, not the tree).
 - **Studio** (`/`): the "Video · Wan 3.0" pill above the generation bar = the bar (character
   replacement, 2026-09-24; it was SKY 9:16 before); with dev mode on a second pill **Image** appears
   (Compose | Engine | **Faceswap·beta** in the side panel) — without dev mode there is no Image pill at
   all (R7).
-  - Text→Img / Img→Img (switched inside Compose): ONE engine — raw Krea2 + always-on turbo-LoRA on the
+  - _(history — removed 2026-09-26)_ Text→Img / Img→Img (switched inside Compose): ONE engine — raw Krea2 + always-on turbo-LoRA on the
     plain KSampler (turbo/grid/clown removed Phase P; `/api/generate` 400s anything else pre-deduct).
     Studio defaults = Daniel's standard recipe (2026-08-22): res_2s + sgm_uniform · cfg 1.2 · turbo
     0.85 · 2 MP; t2i runs 12 steps, templates/i2i 10 steps · denoise 0.67. **No default prompts
     anywhere** (2026-08-27): Compose starts empty, empty prompts submit.
-  - **Faceswap·beta** — removed 2026-08-22, **back 2026-08-26** (`4fa50be`) as a lowkey third Image
+  - _(history — removed 2026-09-26)_ **Faceswap·beta** — removed 2026-08-22, **back 2026-08-26** (`4fa50be`) as a lowkey third Image
     tab, its only surface. `/api/faceswap` → `persistAndSubmit` with `mode='faceswap'` on the SAME raw
     endpoint; the worker builds the swap graph from a `faceswap` params object (schema-validated:
     `src/lib/faceswap-schema.json` + `param-spec.ts`; curated client surface = prompt, seed,
@@ -180,8 +182,8 @@ follows describes them as they work with dev mode on.
     chunk samplers 215/216/217 (sent only when off default), **Prompt** = node 283 (≤1000 chars, blank =
     graph default), WAN character LoRA (Phase X); all persisted in params, so old rows still carry
     them._
-- **Bulk** (`/bulk` + `/bulk/[batchId]`): three modes since 2026-09-25 — Images, Video frames (both
-  dev mode only since 2026-09-25c; the old inspector in the side panel since 2026-09-26) and
+- **Bulk** (`/bulk` + `/bulk/[batchId]`): ONE mode since 2026-09-26 — **Clips · Wan 3.0** (Images and Video
+  frames were removed with the image pipeline; until then three modes since 2026-09-25) —
   **Clips · Wan 3.0** (one saved character × ≤ 50 clips → one Wan 3.0 video per clip on the user's Atlas
   key; `docs/CHANGELOG.md` 2026-09-25); two on 2026-09-24, three from Phase Z6 (2026-08-19) until SKY left.
   **Images**: stage ≤500 (uploads, reuse seeds) → Gemini captions (Grok until 2026-09-24) → template
@@ -225,8 +227,8 @@ follows describes them as they work with dev mode on.
 - **Library REMOVED entirely 2026-08-18** ("generation, simple and clear"): the whole /imports
   surface, Apify integration, import_* tables (Z5), and the R2 imports/ prefix (wiped — historical
   bulk/carousel rows referencing those URLs 404 by accepted decision). `/imports` redirects to `/`.
-- **Carousels** (`/carousels`; dev mode only since 2026-09-25c — otherwise the page says "Carousels
-  are switched off", and `/api/carousels/key`, the Atlas key panel Wan uses, stays open): one photo →
+- **Carousels** _(history — REMOVED 2026-09-26 with the image pipeline; the Atlas key route moved to
+  `/api/account/atlas-key`)_ (`/carousels`; dev mode only since 2026-09-25c): one photo →
   the planner writes 4 slide instructions (Gemini 3.8 Flash
   via OpenRouter on the app's key since 2026-09-24; Luna on Atlas before) → Nano Banana renders on the
   user's Atlas key → R2 mirror. BYOK Atlas keys (AES-GCM in `atlas_keys`, shared with Wan 3.0 video),
@@ -248,6 +250,8 @@ follows describes them as they work with dev mode on.
   `supabase/phase-z4-drop-models.sql`). `/models` redirects to `/`.
 
 ## Architecture spine (unchanged, proven)
+_The RunPod half below is HISTORY since 2026-09-26 (image pipeline removed); the Wan/Atlas half and the
+idempotent terminal-status rule stand._
 `persistAndSubmit` (src/lib/submit-generation.ts): resolve `profiles.compute_pool` → `assertPoolReady`
 (named pool NEVER falls back) → `deduct_credits` → INSERT `generations` (pool+creditCost frozen into
 params) → RunPod `/run` + webhook URL. Exactly one payload shape per job: `workflow` (patched ComfyUI

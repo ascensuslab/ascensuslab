@@ -2,18 +2,17 @@
 
 // Studio's lightbox — THE MediaLightbox shell (R4 owns it) fed by the studio store; this file
 // owns the rail's content (docs/REDESIGN_2026-09.md §5 R1 · App Screens "lightbox").
-// Navigation walks the gallery's current set in gallery order (Video: the videos under the
-// character / Failed filter; dev mode's Image tab: the old filter), non-done slots included.
+// Navigation walks the gallery's current set in gallery order (the videos under the character /
+// Failed filter), non-done slots included.
 // A Wan 3.0 row's rail: the character (face + name) and whom it replaced (Gemini's target,
 // "@Video1" dropped), the exact inputs with their tokens (uploads(params.job); each a link to its
 // full-res original in a new tab — R13), resolution ·
 // length / model / ratio / time / cost on the Atlas key, the prompt that shipped (R13), then
-// Reuse + Send to Board. Other rows
-// (dev mode images, old SKY videos) keep the parameter table.
+// Reuse + Send to Board. Other rows (old SKY videos) keep the parameter table; the Studio shows
+// no image rows since the image pipeline was removed (2026-09-26), and an image row never gets a
+// Reuse control here.
 
-import { IMAGES_OFF, useStudio } from "@/components/studio/useStudioState";
-import { useDevMode } from "@/lib/useDevMode";
-import { toast } from "@/components/ui/feedback";
+import { useStudio } from "@/components/studio/useStudioState";
 import MediaLightbox, { type LightboxItem } from "@/components/ui/MediaLightbox";
 import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd, fmtUsdFlat } from "@/lib/pricing";
 import { isWanRow, wanAtlasUsd } from "@/lib/useSpend";
@@ -24,7 +23,7 @@ import TokenChip from "@/components/bar/TokenChip";
 import SendToBoard from "@/components/studio/SendToBoard";
 import { InputLink, ShippedPrompt, inputWhat } from "@/components/studio/RailBits";
 import { lengthOf, matchesVideoFilter, replacedOf, subjectOf, subjectsLabel, subjectsOf, videosOf } from "@/components/studio/studioJobs";
-import { isVideoJob, matchesFilter, type Job } from "@/lib/jobs";
+import { isVideoJob, type Job } from "@/lib/jobs";
 import { VIDEO_URL_RE } from "@/lib/media";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploads } from "@/lib/wan/compose";
@@ -69,11 +68,9 @@ function clipName(j: Job): string {
 
 export default function Lightbox() {
   const s = useStudio();
-  // Image rows can't be reused without dev mode — no Reuse control on them.
-  const { images } = useDevMode();
-  const canReuse = (j: Job) => images || isVideoJob(j);
-  const list =
-    s.tab === "video" ? videosOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, s.video.characters)) : s.jobs.filter((j) => matchesFilter(j, s.filter));
+  // Only video rows can be reused (the image pipeline was removed 2026-09-26).
+  const canReuse = (j: Job) => isVideoJob(j);
+  const list = videosOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, s.video.characters));
   const byId = new Map(list.map((j) => [j.id, j]));
 
   const items: LightboxItem[] = list.map((j) => {
@@ -256,10 +253,7 @@ export default function Lightbox() {
       railDefaultOpen
       onReuse={(it) => {
         const job = byId.get(it.id);
-        if (job && !canReuse(job)) {
-          toast({ title: IMAGES_OFF });
-          return;
-        }
+        if (job && !canReuse(job)) return; // an image row: no Reuse (and no notice)
         if (job?.dbId) {
           s.reuseById(job.dbId);
           s.setLightboxId(null);

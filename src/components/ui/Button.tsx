@@ -46,9 +46,3 @@ export default function Button({
     </button>
   );
 }
-
-/** The reason line under a blocked primary (§1a): required whenever the user
- *  can do something about the block — "pick a template first (top bar)". */
-export function BlockWhy({ children }: { children: ReactNode }) {
-  return <div className="rs-blockwhy">{children}</div>;
-}

@@ -2,24 +2,25 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { atlasFailureReason, type AtlasPrediction } from "@/lib/atlas";
 import { verifyAtlasSignature } from "@/lib/atlasWebhook";
-import { applyPredictionToSlide, type SettleSlide } from "@/lib/carouselSettle";
 import { settleWanGeneration, WAN_JOB_PREFIX, type WanSettleRow } from "@/lib/wanSettle";
 
 // Atlas Cloud webhook receiver (docs/en/webhooks) — the PRIMARY settle path in
-// production: every carousel slide submit and every Wan 3.0 video submit
-// carries webhook_url pointing here, and Atlas POSTs a signed terminal event
-// the moment the prediction reaches a terminal state. Signature: Ed25519 over
-// "<timestamp>.<raw_body>", public keys from Atlas's JWKS (no secret on our
-// side); ~5 min replay window. Delivery is at-least-once — settles are
-// idempotent because every write in lib/carouselSettle is conditional on
-// status="generating" and every write in lib/wanSettle on pending/processing,
-// so a retry after settle (or a race with the polling fallback) is a clean no-op.
+// production: every Wan 3.0 video submit carries webhook_url pointing here, and
+// Atlas POSTs a signed terminal event the moment the prediction reaches a
+// terminal state. Signature: Ed25519 over "<timestamp>.<raw_body>", public keys
+// from Atlas's JWKS (no secret on our side); ~5 min replay window. Delivery is
+// at-least-once — settles are idempotent because every write in lib/wanSettle is
+// conditional on pending/processing, so a retry after settle (or a race with the
+// polling fallback) is a clean no-op.
 // SECURITY per their docs: the signature proves ORIGIN, not ownership — we act
-// only when session_id matches a slide WE created, or a generations row WE
-// created ("atlas:" + session_id) — the provider_job_id lookups.
+// only when session_id matches a generations row WE created ("atlas:" +
+// session_id) — the provider_job_id lookup.
+// Carousel slides also settled here until the image pipeline was removed
+// (2026-09-26; archive/image-pipeline/README.md): a late slide event is now an
+// unknown session → 200 no-op.
 // House rule: signed output URLs are never logged.
 
-export const maxDuration = 120; // the R2 mirror rides inside: a ~2 MB slide, or a Wan video of tens of MB
+export const maxDuration = 120; // the R2 mirror rides inside: a Wan video of tens of MB
 
 type AtlasWebhookEvent = {
   session_id?: string;
@@ -36,7 +37,7 @@ type AtlasWebhookEvent = {
   error?: string;
 };
 
-/** The event → the prediction result, exactly as the slide path always read it. */
+/** The event → the prediction result. */
 function predictionFrom(event: AtlasWebhookEvent): AtlasPrediction {
   const p = event.payload;
   return event.status === "OK" && p?.status === "completed" && p.outputs?.[0]
@@ -70,21 +71,9 @@ export async function POST(req: NextRequest) {
   if (!sessionId) return NextResponse.json({ error: "no session_id" }, { status: 400 });
 
   try {
-    // Correlate to a slide WE created — this is the ownership check. An
-    // already-settled slide → 200 no-op (at-least-once retries).
+    // A Wan 3.0 video: the ownership check — only a generations row WE created
+    // carries "atlas:" + this id. Unknown or settled → 200 no-op.
     const admin = createAdminClient();
-    const { data: slide, error } = await admin
-      .from("carousel_slides").select("*")
-      .eq("provider_job_id", sessionId).maybeSingle();
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 }); // retry, please
-    if (slide) {
-      if (slide.status !== "generating") return NextResponse.json({ ok: true, unknown: false });
-      const outcome = await applyPredictionToSlide(admin, slide as SettleSlide, predictionFrom(event));
-      return NextResponse.json({ ok: true, outcome });
-    }
-
-    // Not a slide: a Wan 3.0 video? Same ownership rule — only a generations row
-    // WE created carries "atlas:" + this id. Unknown or settled → 200 no-op.
     const { data: gen, error: genErr } = await admin
       .from("generations")
       .select("id, user_id, provider_job_id, status, r2_prefix, created_at, params")

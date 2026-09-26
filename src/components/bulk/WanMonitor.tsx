@@ -24,7 +24,7 @@ import SendToBoardChip from "@/components/board/SendToBoardChip";
 import BatchesPopover from "@/components/bulk/BatchesPopover";
 import BulkLightbox from "@/components/bulk/BulkLightbox";
 import { LookThumbs, clipId, firstFrame, hoverPlay } from "@/components/bulk/ClipGrid";
-import { wanItemView, wanSeedOf, type WanBatchView } from "@/components/bulk/BatchDrawer";
+import { wanItemView, wanSeedOf, type WanBatchView } from "@/components/bulk/batchData";
 import { cancelledBreakdown, genElapsedSec, shortId, wanEtaSec, wanMatchLine, type SourceGroup } from "@/components/bulk/bulkDerive";
 import { WAN_NO_KEY_NOTICE, WAN_SUBMIT_PARALLEL } from "@/components/bulk/batchEngineCore";
 import { wanBulkSeed } from "@/components/bulk/useBulkStaging";

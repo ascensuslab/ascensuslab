@@ -9,8 +9,10 @@ current task points at. Don't re-derive or ask what those already record.
 videos of saved AI characters: **Wan 3.0 on Atlas Cloud** on each user's own key (BYOK), prompts composed
 from Daniel's templates with an optional "Prompt enhance" step (Gemini 3.8 Flash via OpenRouter, app
 spend ≈ $0.01). Stack: Next 16 / React 19, Supabase (RLS select-own, service-role writes), Cloudflare R2
-(`storage.realstagram.ai`). The older **image** pipeline (Krea2 → RunPod serverless → R2) still exists but
-is **dev mode only** (hidden + 403 unless `profiles.dev_mode` on an allow-listed account).
+(`storage.realstagram.ai`). The older **image** pipeline (Krea2 → RunPod serverless → R2, "dev mode") was
+**REMOVED 2026-09-26** on Daniel's decision (Krea2 needs an overhaul; a new model is to be researched). It
+stays visible at the git tag `image-pipeline-final` and in `archive/image-pipeline/` (README = how it worked,
+the RunPod contract, the docs and Krea2 workflow JSONs). Old image rows still render in History and Costs.
 
 ## Working model (Daniel's rule since 2026-09-24)
 - **Fable orchestrates**: understands Daniel, writes the plan / contract / slice briefs, reviews every
@@ -28,10 +30,10 @@ is **dev mode only** (hidden + 403 unless `profiles.dev_mode` on an allow-listed
 - Never commit `.env*`; never print env **values** (names are fine); server-only keys never `NEXT_PUBLIC_`.
 - **Migrations** = SQL files under `supabase/` that **Daniel applies by hand** in the Supabase editor;
   agents never touch the schema. Write them idempotent, with the "FOR DANIEL TO REVIEW AND RUN" header.
-- **Never stage**: `.claude/`, `design/`, `opus5-changes/`, `workflows/MODELS.md`,
-  `workflows/krea2_faceswap_raw.json`, `workflows/krea2_raw_i2i_simple.json`. `next-env.d.ts` and
-  `workflows/krea2_raw_i2i.json` stay modified-uncommitted on purpose; `archive/local/` is gitignored
-  (local zips, payload samples, old agent logs live there).
+- **Never stage**: `.claude/`, `design/`, `opus5-changes/`. `next-env.d.ts` stays modified-uncommitted on
+  purpose (the build rewrites it); `archive/local/` is gitignored (local zips, payload samples, old agent
+  logs live there). The `workflows/` folder is gone since 2026-09-26 (its files are in
+  `archive/image-pipeline/workflows/`).
 - **Commit and push only on Daniel's explicit word.** Author `DanielBartolic <daniel.bartolic@gmail.com>`
   (Vercel silently rejects other author emails). Deploy verify: take the `/login` etag before the push,
   watch `curl -sI https://www.realstagram.ai/login` flip.
@@ -46,13 +48,10 @@ is **dev mode only** (hidden + 403 unless `profiles.dev_mode` on an allow-listed
 - Video: `docs/WAN30_PORT.md` (the Wan 3.0 port), `docs/CHARACTERS_BULK_WAN.md` (characters, wardrobe,
   Bulk clips, props + editable prompt, per-clip looks, thumbnail), `docs/REDESIGN_2026-09.md` (the Stone
   UI + "As built"), `design/redesign-refs/PROMPT_CONTEXT.md` (how the prompt is built, for the designer).
-- Images (dev mode): `docs/PIPELINE.md`, `docs/WORKFLOWS_EXPLAINED.md`, `docs/PRODUCTION_ROADMAP.md` (config
-  reference). RunPod contract: `POST https://api.runpod.ai/v2/{endpoint}/run` with
-  `{ input: { workflow, r2_prefix?, custom_lora_url? } }`, poll `/status/{id}`; outputs land under
-  `generations/{retention_tier}/{user_id}/{generation_id}` on R2. **Compute pools** = one RunPod account
-  per pool, named by env-var suffix (`RUNPOD_API_KEY_AGENCY` …); `profiles.compute_pool` holds only the
-  name (service-role update, no user policy on purpose); a named pool never falls back to the default;
-  each job remembers its pool in `generations.params.pool`; `RUNPOD_WEBHOOK_TOKEN` is ours, never suffixed.
+- Images — **removed 2026-09-26**: `archive/image-pipeline/README.md` (what it was, the RunPod contract,
+  compute pools, the docs `PIPELINE.md` / `WORKFLOWS_EXPLAINED.md` / `PRODUCTION_ROADMAP.md` and the Krea2
+  workflow JSONs), working code at `git checkout image-pipeline-final`. Bringing it back = revert that
+  removal commit (named in REPORT) while it still applies cleanly.
 - Follow-ups and parked items: `docs/TO_IMPLEMENT.md`; retention design: `docs/RETENTION_14D_PLAN.md`.
 - History: `archive/` — frozen PHASE_*/FABLE_* specs, old reference code, Aug 2026 design handoffs (moved
   2026-09-26; never edit; links inside refer to the old layout); credit economics: `docs/CREDITS.md`.

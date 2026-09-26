@@ -2,13 +2,12 @@
 
 // History · Describes (Stone redesign 2026-09): day-grouped rows (thumb · preset or
 // instruction · text excerpt · when · Copy) + the side panel (source, instruction, full text,
-// Send to Studio → Notes for Gemini, Copy; "Use as prompt" only with dev mode). Describes are
-// free. Delete ships nowhere (no API).
+// Send to Studio → Notes for Gemini, Copy). Describes are free. Delete ships nowhere (no API).
+// (The image-era "Use as prompt" went with the image pipeline, 2026-09-26.)
 
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/ui/feedback";
-import { sendNotesToStudio, sendPromptToStudio } from "@/lib/handoff";
-import { useDevMode } from "@/lib/useDevMode";
+import { sendNotesToStudio } from "@/lib/handoff";
 import { relTime } from "@/components/bulk/bulkDerive";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { DESCRIBE_PRESETS } from "@/components/describe/useDescribe";
@@ -37,7 +36,6 @@ export function DescList({
   search,
   selId,
   onSelect,
-  onUseAsPrompt,
 }: {
   rows: DescRow[] | null;
   hasMore: boolean;
@@ -46,8 +44,6 @@ export function DescList({
   search: string;
   selId: string | null;
   onSelect: (r: DescRow) => void;
-  /** absent = no "use as prompt" chip (dev mode off: the Studio prompt is an image feature) */
-  onUseAsPrompt?: (text: string) => void;
 }) {
   if (rows === null) {
     return <div className="st-hempty"><b>Loading…</b></div>;
@@ -110,16 +106,6 @@ export function DescList({
                   >
                     Copy
                   </button>
-                  {onUseAsPrompt && (
-                    <button
-                      type="button"
-                      className="st-link"
-                      disabled={!r.result_text}
-                      onClick={() => r.result_text && onUseAsPrompt(r.result_text)}
-                    >
-                      Use as prompt
-                    </button>
-                  )}
                 </span>
               </div>
             ))}
@@ -137,8 +123,6 @@ export function DescList({
 
 export function DescRail({ row }: { row: DescRow | null }) {
   const router = useRouter();
-  // The Studio prompt is an image feature — no prompt hand-off without dev mode.
-  const { images } = useDevMode();
   if (!row) {
     return (
       <div className="st-hsel-none">
@@ -187,20 +171,6 @@ export function DescRail({ row }: { row: DescRow | null }) {
           Copy
         </button>
       </div>
-      {images && (
-        <button
-          type="button"
-          className="st-link st-dprompt"
-          disabled={!text}
-          onClick={() => {
-            if (!text) return;
-            sendPromptToStudio(text);
-            router.push("/");
-          }}
-        >
-          Use as prompt in Studio (image)
-        </button>
-      )}
     </>
   );
 }

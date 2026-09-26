@@ -9,7 +9,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { useCredits } from "@/lib/useCredits";
-import { useDevMode } from "@/lib/useDevMode";
 import { isVideoBatch, isWanBatch } from "@/lib/bulkKind";
 import {
   FALLBACK_MS,
@@ -44,7 +43,7 @@ export type BatchEngine = EngineSnap & {
    *  included, never a Wan clip whose latest generation failed */
   runLoop: () => Promise<void>;
   /** "Retry n failed": runLoop + re-sends the Wan clips whose latest generation failed (each a new
-   *  paid prediction on the user's Atlas key); for image batches the same as runLoop */
+   *  paid prediction on the user's Atlas key) */
   retryLoop: () => Promise<void>;
   cancel: () => Promise<void>;
   downloadZip: () => Promise<void>;
@@ -55,14 +54,6 @@ export function useBatchEngine(batchId: string): BatchEngine {
   const snap = useSyncExternalStore(core.subscribe, core.getSnapshot, core.getSnapshot);
   const { credits, cost } = useCredits();
   const autoStarted = useRef(false);
-  // Dev mode (2026-09-25c): an image batch never auto-resumes without it — it
-  // opens read-only (the server refuses its caption / generate calls). A ref,
-  // so the flag doesn't re-run the Realtime effect below.
-  const { images } = useDevMode();
-  const imagesRef = useRef(images);
-  useEffect(() => {
-    imagesRef.current = images;
-  }, [images]);
 
   // Hydrate + Realtime mirror (legacy shape: unique channel name, user filter,
   // batch guard, failed→credits-changed so the header balance follows refunds).
@@ -85,12 +76,14 @@ export function useBatchEngine(batchId: string): BatchEngine {
       } catch {}
 
       // Auto-resume: reopening a mid-flight batch continues it without a
-      // click. Guards mirror the legacy Resume conditions exactly.
+      // click. Guards mirror the legacy Resume conditions exactly. An image
+      // batch never auto-resumes — it opens read-only (the image pipeline was
+      // removed 2026-09-26; an old SKY batch's run only posts its notice).
       const s = core.getSnapshot();
       if (
         !autoStarted.current &&
         s.batch &&
-        (imagesRef.current || isVideoBatch(s.batch.params)) &&
+        isVideoBatch(s.batch.params) &&
         (s.batch.status === "preparing" || s.batch.status === "running") &&
         s.items.length > 0 &&
         s.items.some((it) => !isSettled(itemState(it, s.gens, {}))) &&

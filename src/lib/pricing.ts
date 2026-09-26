@@ -38,13 +38,8 @@ export function estVideoUsd(): number {
   return gpuUsd(DEFAULT_VIDEO_GPU_SEC);
 }
 
-// Carousel slides run on Atlas Cloud (Nano Banana 2k edits + one Luna vision
-// read per set), not RunPod — no gpuSeconds exist. Flat tariff: $0.06/slide,
-// confirmed by Daniel from the Atlas console (2026-08-09).
-export const CAROUSEL_SLIDE_USD = 0.06;
-export function estCarouselUsd(slides: number): number {
-  return slides * CAROUSEL_SLIDE_USD;
-}
+// (Carousel slides — Atlas Nano Banana, a flat $0.06/slide on the user's own key — went with the
+// image pipeline on 2026-09-26; nothing prices them any more.)
 
 // Wan 3.0 (Atlas Cloud, BYOK): priced per second of output by resolution, billed on the user's own
 // Atlas key. Never enters credits or totalUsd; shown as its own line, like carousel slides.

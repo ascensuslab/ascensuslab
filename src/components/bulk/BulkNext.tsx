@@ -1,41 +1,25 @@
 "use client";
 
 // Bulk. Composition only — state lives in useBulkStaging (BulkCtx).
-// Clips · Wan 3.0 (the product; redesign 2026-09 §5 R2): the Stone screen — header, the 8-up
-// clip grid, the floating Bulk bar, a clip's own sheet, the props' label dialog. Queue creates
-// the batch and navigates to its monitor (/bulk/{id}), where the engine runs it.
-// Images / video frames (dev mode only, not redesigned): the old regions — top bar, sources,
-// drawer, ingest tray — with the old inspector + footer inside <SidePanel>; once Run creates an
-// image batch, BulkLive mounts the engine (module core — the loop survives navigation) and the
-// same regions render live states. A live batch that is a Wan batch goes to its monitor.
+// Clips · Wan 3.0 (redesign 2026-09 §5 R2): the Stone screen — header, the 8-up clip grid, the
+// floating Bulk bar, a clip's own sheet, the props' label dialog. Queue creates the batch and
+// navigates to its monitor (/bulk/{id}), where the engine runs it.
+// (Dev mode's Images / video-frames modes — the old top bar, sources, drawer, ingest tray and
+// inspector — went with the image pipeline on 2026-09-26.)
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import SidePanel from "@/components/ui/SidePanel";
 import { useBulkStagingStore, BulkCtx, useBulk, WAN_OVERRIDE0, MAX_WAN_CLIPS } from "@/components/bulk/useBulkStaging";
-import { useBatchEngine } from "@/components/bulk/useBatchEngine";
 import { ToastHost, toast } from "@/components/ui/feedback";
 import { confirm } from "@/components/ui/Dialog";
 import SpendChip from "@/components/costs/SpendChip";
-import BulkTopBar, { ModeSeg } from "@/components/bulk/BulkTopBar";
-import SourcesHeader from "@/components/bulk/SourcesHeader";
-import SourcesGrid from "@/components/bulk/SourcesGrid";
-import VideoSourceList from "@/components/bulk/VideoSourceList";
-import IngestTray from "@/components/bulk/IngestTray";
-import BatchDrawer from "@/components/bulk/BatchDrawer";
-import BulkInspector from "@/components/bulk/BulkInspector";
-import BulkInspectorFooter from "@/components/bulk/BulkInspectorFooter";
-import BulkLightbox from "@/components/bulk/BulkLightbox";
 import ClipGrid, { clipId, type ClickMods } from "@/components/bulk/ClipGrid";
 import ClipSheet, { sheetPos } from "@/components/bulk/ClipSheet";
 import BulkBar from "@/components/bulk/BulkBar";
 import Peek, { type PeekProps } from "@/components/bar/Peek";
 import { PropLabelDialog } from "@/components/bar/PropsGrid";
-import { isVideoBatch, isWanBatch } from "@/lib/bulkKind";
-import { useDevMode } from "@/lib/useDevMode";
 import { useRangeSelect } from "@/lib/useRangeSelect";
 import { MAX_PROPS } from "@/lib/wan/compose";
-import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 
 // ── Clips · Wan 3.0 ─────────────────────────────────────────────────────────
 
@@ -43,7 +27,6 @@ function ClipsScreen() {
   const s = useBulk();
   const w = s.wan;
   const router = useRouter();
-  const { images } = useDevMode();
   const fileRef = useRef<HTMLInputElement>(null);
   // R8: the selected clips (click = that one, ⌘/ctrl toggles, shift = a range, ⌘A = all, esc =
   // none). The Bulk bar's Outfit / Background edit the selection; ONE selected clip also gets its
@@ -124,7 +107,6 @@ function ClipsScreen() {
         <span className="st-sub">
           Clips · Wan 3.0 · <span className="num">{n}</span> of <span className="num">{MAX_WAN_CLIPS}</span>
         </span>
-        {images && <ModeSeg />}
         <span className="st-spacer" />
         {n > 0 && !busy && (
           <button
@@ -255,72 +237,11 @@ function ClipsScreen() {
   );
 }
 
-// ── Images / video frames (dev mode) ────────────────────────────────────────
-
-function Regions({ engine }: { engine: BatchEngine | null }) {
-  const s = useBulk();
-  const [lbId, setLbId] = useState<string | null>(null);
-  return (
-    <>
-      <div className="rs-main">
-        <BulkTopBar />
-        <SourcesHeader engine={engine} />
-        {s.srcMode === "frames" && !s.activeBatchId ? (
-          <VideoSourceList />
-        ) : (
-          <SourcesGrid engine={engine} onOpenPreview={engine ? setLbId : undefined} />
-        )}
-        <BatchDrawer />
-        <IngestTray />
-      </div>
-      <SidePanel bare>
-        <BulkInspector />
-        <BulkInspectorFooter engine={engine} />
-      </SidePanel>
-      {engine && (
-        <BulkLightbox
-          groups={engine.groups}
-          openId={lbId}
-          onOpen={setLbId}
-          video={isVideoBatch(engine.batch?.params)}
-          previewByUrl={s.previewByUrl}
-          batchLabel={
-            engine.batch
-              ? `batch ${engine.batch.name || engine.batch.params?.templateName || ""}`.trim()
-              : undefined
-          }
-        />
-      )}
-      <ToastHost />
-    </>
-  );
-}
-
-// Hook rules: the engine hook mounts only while a batch is live, so it lives
-// in its own component instead of a conditional call. A Wan batch runs on its
-// monitor: /bulk with a live Wan batch goes there.
-function BulkLive({ batchId }: { batchId: string }) {
-  const engine = useBatchEngine(batchId);
-  const router = useRouter();
-  const wan = isWanBatch(engine.batch?.params);
-  useEffect(() => {
-    if (wan) router.replace(`/bulk/${batchId}`);
-  }, [wan, batchId, router]);
-  if (wan) return null;
-  return <Regions engine={engine} />;
-}
-
 export default function BulkNext() {
   const store = useBulkStagingStore();
   return (
     <BulkCtx.Provider value={store}>
-      {store.activeBatchId ? (
-        <BulkLive batchId={store.activeBatchId} />
-      ) : store.srcMode === "clips" ? (
-        <ClipsScreen />
-      ) : (
-        <Regions engine={null} />
-      )}
+      <ClipsScreen />
     </BulkCtx.Provider>
   );
 }

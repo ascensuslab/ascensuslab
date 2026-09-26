@@ -1,16 +1,12 @@
 import { NextResponse } from "next/server";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { requireDevMode } from "@/lib/devModeServer";
 
 // The session routes' shared scaffolding (2026-09-26 cleanup, slice 3). Small,
 // explicit pieces — every route still spells out its own order of checks:
 //
 //   const user = await requireUser();
 //   if (!user) return unauthorized();
-//
-//   const { user, response } = await requireDevModeUser();   // the image routes
-//   if (response) return response;
 //
 //   } catch (err) {
 //     return failed(err);
@@ -43,19 +39,4 @@ export function errorMessage(err: unknown): string {
  */
 export function failed(err: unknown, status = 500): NextResponse {
   return NextResponse.json({ error: errorMessage(err) }, { status });
-}
-
-/**
- * requireUser + the dev-mode gate (src/lib/devModeServer.ts stays its source),
- * in the order the image routes use: 401 no user, then requireDevMode's 403
- * (dev mode off) or 500 (migration missing).
- */
-export async function requireDevModeUser(): Promise<
-  { user: User; response: null } | { user: null; response: NextResponse }
-> {
-  const user = await requireUser();
-  if (!user) return { user: null, response: unauthorized() };
-  const gate = await requireDevMode(user);
-  if (gate) return { user: null, response: gate };
-  return { user, response: null };
 }

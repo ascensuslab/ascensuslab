@@ -10,7 +10,6 @@ import { TrimError, readVideoTrimBody, trimClip } from "@/lib/trimServer";
 //       the new clip's measured length (shorter than asked when the clip ends first)
 // 401 not signed in · 400 a url that is not one of the user's storage files, a bad range, a
 // start past the clip's end, a file that is not mp4 / mov / webm · 500 ffmpeg or upload failure.
-// Not dev-mode gated, like /api/video.
 
 export const maxDuration = 120;
 

@@ -298,7 +298,7 @@ contract; if B is not merged yet, mock the fetches behind a tiny `WAN_API_MOCK` 
   `analysis: WanAnalyzeResult | null`, `analysisStale: boolean` (inputs changed after
   the last Analyze: clip, faces, outfits, background, gender, names, notes), `analyze()`
   (POST `/api/video/analyze`), `settings: WanSettingsInput`, `keyMeta` (GET
-  `/api/carousels/key`), `usdPerSecond` (GET `/api/video`), `preview: {prompt, uploads} |
+  `/api/carousels/key`, `/api/account/atlas-key` since 2026-09-26), `usdPerSecond` (GET `/api/video`), `preview: {prompt, uploads} |
   {error}` = `compose(mergedJob)` on every change (`WanJobError` → the error text shown
   under the prompt), `blockers: string[]` in this order: no Atlas key · no clip · a
   person without a face · several people and no (fresh) analysis · more than 10

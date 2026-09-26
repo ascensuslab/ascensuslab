@@ -14,7 +14,7 @@ import SidePanel from "@/components/ui/SidePanel";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import SpendChip from "@/components/costs/SpendChip";
 import ContentCosts from "@/components/costs/ContentCosts";
-import { Group } from "@/components/studio/Inspector";
+import { Group } from "@/components/ui/Group";
 import { Hint } from "@/components/ui/fields";
 import { ToastHost } from "@/components/ui/feedback";
 import { createClient } from "@/lib/supabase/client";

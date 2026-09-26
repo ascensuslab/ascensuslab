@@ -352,7 +352,7 @@ stop the loop once over budget (Wan rows first, as today; count the rest as skip
 ### 8.5 Staging + UI (Slice J)
 - `useBulkStaging.ts`: `srcMode: "images" | "frames" | "clips"`; clips reuse `videos` +
   `measureVideo`; new `wan` state exactly the seed's `wan` shape plus `characters`
-  (`fetchCharacters`), `keyMeta` (GET `/api/carousels/key`, the `ensureKeyMeta` pattern of
+  (`fetchCharacters`), `keyMeta` (GET `/api/carousels/key` — `/api/account/atlas-key` since 2026-09-26, the `ensureKeyMeta` pattern of
   `bulkCarouselCore.ts`), `overrides` keyed by staged clip id; `ready` in clips mode = key
   saved · character with a default face · ≥ 1 clip · no clip > 15.05 s, undecodable (width 0)
   or > 200 MB · phase idle; `cost = { atlasUsd: Σ estWanUsd(duration === "auto" ?

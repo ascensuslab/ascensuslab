@@ -6,15 +6,14 @@
 // instruction box, the prose output, then Send to Studio (→ Studio › Video's Notes for Gemini,
 // decision §0.3) · Send to Bulk (→ the batch's shared notes: a Wan seed with no clips) · Copy ·
 // "free", and the recent describes (the hook's hydrated list + this session's) as a compact
-// row. The image-era "Use as prompt" (Studio's image prompt) is offered only with dev mode.
+// row. (The image-era "Use as prompt" went with the image pipeline, 2026-09-26.)
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import SpendChip from "@/components/costs/SpendChip";
 import { ToastHost, toast } from "@/components/ui/feedback";
-import { sendNotesToStudio, sendPromptToStudio } from "@/lib/handoff";
+import { sendNotesToStudio } from "@/lib/handoff";
 import { sendBulkNotes } from "@/lib/bulk-handoff";
-import { useDevMode } from "@/lib/useDevMode";
 import { relTime } from "@/components/bulk/bulkDerive";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import MediaLightbox from "@/components/ui/MediaLightbox";
@@ -43,8 +42,6 @@ function cardTitle(c: DescribeCard): string {
 export default function DescribeNext() {
   const d = useDescribe();
   const router = useRouter();
-  // Dev mode: the Studio's image prompt is an image path — "Use as prompt" only with it.
-  const { images } = useDevMode();
   const fileRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [lbOpen, setLbOpen] = useState(false);
@@ -284,22 +281,6 @@ export default function DescribeNext() {
             >
               Copy
             </button>
-            {images && (
-              <button
-                type="button"
-                className="st-link st-dprompt"
-                disabled={!text}
-                title="dev mode: the Studio’s image prompt"
-                onClick={() => {
-                  if (!text) return;
-                  sendPromptToStudio(text);
-                  toast({ kind: "ok", title: "Sent to the Studio", detail: "prompt loaded — pick settings and generate" });
-                  router.push("/");
-                }}
-              >
-                Use as prompt
-              </button>
-            )}
             <span className="st-spacer" />
             <span className="free">
               {active?.status === "done" && active.ms != null ? (

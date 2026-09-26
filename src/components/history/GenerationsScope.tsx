@@ -8,6 +8,9 @@
 // opens THE lightbox, whose glass rail repeats the facts. ⌘/shift-click picks tiles for a zip of
 // the full-quality originals (⌘A all, esc none). Money: a Wan row is billed to the user's own
 // Atlas key (wanAtlasUsd) and never counted as app spend; other rows show the app's $.
+// Old image rows (the image pipeline was removed 2026-09-26) stay fully readable here — tile,
+// lightbox, side panel, download — but have no Reuse: the button is disabled with a title
+// (REMOVED_TITLE), and the lightbox's R key does nothing on them.
 
 import { InputLink, ShippedPrompt, inputWhat } from "@/components/studio/RailBits";
 import { useEffect, useState } from "react";
@@ -32,6 +35,9 @@ import {
   type GenFilter,
   type GenRow,
 } from "@/components/history/useHistoryData";
+
+/** Why an image row can't be reused (the Studio has no image tabs since 2026-09-26). */
+const REMOVED_TITLE = "images were removed 2026-09-26 — this row stays viewable, not reusable";
 
 // Defined alongside the query that uses it; re-exported here because this is
 // where consumers have always imported it from.
@@ -111,7 +117,7 @@ function rowFacts(r: GenRow): RowFacts {
       inputs = [];
     }
   } else if (typeof p.imageUrl === "string" && p.imageUrl) {
-    // image rows (dev mode): the i2i / faceswap source
+    // old image rows (the image pipeline was removed 2026-09-26): the i2i / faceswap source
     inputs = [{ url: p.imageUrl, token: "source", video: false }];
   } else if (typeof p.videoUrl === "string" && p.videoUrl) {
     // old SKY rows: the driving clip + the reference picture
@@ -507,16 +513,26 @@ export function GenGrid({
           const r = byId.get(it.id);
           return r ? rowTitle(r) : "";
         }}
-        onReuse={(it) => router.push(`/?reuse=${it.id}`)}
+        onReuse={(it) => {
+          const r = byId.get(it.id);
+          if (r && isVideoRow(r)) router.push(`/?reuse=${it.id}`);
+        }}
         renderRail={(it) => {
           const r = byId.get(it.id);
           return r ? <LightboxRail row={r} /> : null;
         }}
-        railFoot={(it) => (
-          <button type="button" className="st-lbr-reuse" onClick={() => router.push(`/?reuse=${it.id}`)} title="load this video’s exact inputs into the Studio · R">
-            Reuse
-          </button>
-        )}
+        railFoot={(it) => {
+          const r = byId.get(it.id);
+          return r && !isVideoRow(r) ? (
+            <button type="button" className="st-lbr-reuse" disabled title={REMOVED_TITLE}>
+              Reuse
+            </button>
+          ) : (
+            <button type="button" className="st-lbr-reuse" onClick={() => router.push(`/?reuse=${it.id}`)} title="load this video’s exact inputs into the Studio · R">
+              Reuse
+            </button>
+          );
+        }}
       />
       {hasMore && (
         <button type="button" className="st-btn st-loadmore" disabled={loadingMore} onClick={onLoadMore}>
@@ -670,8 +686,9 @@ export function GenRail({
         <button
           type="button"
           className="st-btn primary"
+          disabled={!isVideoRow(row)}
           onClick={() => router.push(`/?reuse=${row.id}`)}
-          title="load this generation’s exact inputs into the Studio"
+          title={isVideoRow(row) ? "load this generation’s exact inputs into the Studio" : REMOVED_TITLE}
         >
           Reuse exact inputs
         </button>

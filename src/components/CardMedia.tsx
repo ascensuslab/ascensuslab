@@ -11,7 +11,7 @@ import { GEN_DRAG_TYPE, VIDEO_URL_RE } from "@/lib/media";
 
 // Constants live in @/lib/media (drop 12); re-exported here so existing
 // importers keep working until the Phase-E sweep converts them.
-export { GEN_DRAG_TYPE, VIDEO_URL_RE };
+export { VIDEO_URL_RE };
 
 type Props = {
   url: string;

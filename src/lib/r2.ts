@@ -1,8 +1,4 @@
-import {
-  DeleteObjectsCommand,
-  ListObjectsV2Command,
-  S3Client,
-} from "@aws-sdk/client-s3";
+import { S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 
 // Shared server-side R2 (S3) client. Lazy singleton like everywhere else.
@@ -50,35 +46,4 @@ export async function streamUrlToR2(
   await upload.done();
   const len = Number(res.headers.get("content-length"));
   return { url: `${R2_PUBLIC()}/${key}`, bytes: Number.isFinite(len) && len > 0 ? len : 0 };
-}
-
-/**
- * Delete every object under a prefix (carousel removal). Prefix MUST be a
- * fully-scoped path (carousels/{userId}/…) — the caller owns that guarantee.
- * Returns how many objects were deleted.
- */
-export async function deletePrefix(prefix: string): Promise<number> {
-  if (!prefix || prefix.includes("..") || !prefix.endsWith("/")) {
-    throw new Error("bad prefix");
-  }
-  let deleted = 0;
-  let token: string | undefined;
-  do {
-    const page = await r2Client().send(
-      new ListObjectsV2Command({
-        Bucket: R2_BUCKET(),
-        Prefix: prefix,
-        ContinuationToken: token,
-      }),
-    );
-    const keys = (page.Contents ?? []).map((o) => ({ Key: o.Key! })).filter((k) => k.Key);
-    if (keys.length) {
-      await r2Client().send(
-        new DeleteObjectsCommand({ Bucket: R2_BUCKET(), Delete: { Objects: keys } }),
-      );
-      deleted += keys.length;
-    }
-    token = page.IsTruncated ? page.NextContinuationToken : undefined;
-  } while (token);
-  return deleted;
 }

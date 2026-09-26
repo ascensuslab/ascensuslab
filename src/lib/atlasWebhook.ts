@@ -9,11 +9,10 @@ import { ATLAS_UA } from "@/lib/atlas";
 const JWKS_URL = "https://api.atlascloud.ai/api/v1/webhooks/jwks.json";
 const REPLAY_WINDOW_S = 300;
 
-/** The webhook_url every Atlas submit carries in prod — carousel slides (Nano
- *  Banana) and Wan 3.0 videos alike; /api/webhooks/atlas tells them apart by
- *  session_id. Unset (or non-https) ATLAS_WEBHOOK_BASE_URL → undefined → no
- *  field sent → polling settles (local dev; Atlas rejects non-public callbacks
- *  at submit time).
+/** The webhook_url every Atlas submit carries in prod — Wan 3.0 videos (carousel slides
+ *  did too until 2026-09-26); /api/webhooks/atlas finds the row by session_id. Unset (or
+ *  non-https) ATLAS_WEBHOOK_BASE_URL → undefined → no field sent → polling settles (local
+ *  dev; Atlas rejects non-public callbacks at submit time).
  *  ⚠ The base MUST be the FINAL host: https://www.realstagram.ai — the apex
  *  (realstagram.ai) 308-redirects to www and Atlas's delivery does not follow
  *  redirects, so every webhook silently dies. Found the hard way 2026-08-11. */
@@ -21,11 +20,6 @@ export function atlasWebhookUrl(): string | undefined {
   const base = process.env.ATLAS_WEBHOOK_BASE_URL;
   if (!base || !/^https:\/\//i.test(base)) return undefined;
   return `${base.replace(/\/+$/, "")}/api/webhooks/atlas`;
-}
-
-/** The carousel routes' name for atlasWebhookUrl() — the same URL. */
-export function carouselWebhookUrl(): string | undefined {
-  return atlasWebhookUrl();
 }
 
 export type AtlasJwk = { kty: string; crv?: string; x?: string; kid?: string };

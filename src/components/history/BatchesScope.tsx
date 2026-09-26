@@ -2,12 +2,13 @@
 
 // History · Batches (Stone redesign 2026-09): day-grouped rows (--surface-2, radius 16):
 // result thumbs · name + character/template · counts + composition bar · cost · when · state.
-// Click → the batch monitor; Reuse → seeds Bulk staging via the localStorage hand-off (we're
-// not on the bulk page). The data helpers are the drawer's (bulk/BatchDrawer); the row's cost
-// math and reuse are shared with the drawer via bulk/batchRowCore — the row's own JSX stays here,
-// it's a different DOM from the drawer's rs-brow in every cell (2026-09-26, optimisation slice 6).
-// Wan 3.0 clips batches: the row's cost is Atlas's (the user's own key); reuse
-// re-stages the clips in Bulk's clips mode (docs/CHARACTERS_BULK_WAN.md §8.5).
+// Click → the batch monitor (an old image or SKY batch opens it read-only); Reuse → seeds Bulk
+// staging via the localStorage hand-off (we're not on the bulk page). The data helpers are
+// bulk/batchData's; the row's cost math is bulk/batchRowCore's.
+// Wan 3.0 clips batches: the row's cost is Atlas's (the user's own key); reuse re-stages the clips
+// in Bulk's clips mode (docs/CHARACTERS_BULK_WAN.md §8.5). Only a Wan batch can be reused: an
+// image batch's Reuse is disabled since the image pipeline was removed (2026-09-26), an old SKY
+// batch's since SKY was (2026-09-24) — each with a title saying so, no toast.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -17,17 +18,9 @@ import {
   wanBatchView,
   wanSeedOf,
   type BatchAgg,
-} from "@/components/bulk/BatchDrawer";
-import {
-  batchRowMath,
-  fetchImageSources,
-  imageSeedOf,
-  reuseBlocked,
-  type BatchRowProps,
-} from "@/components/bulk/batchRowCore";
+} from "@/components/bulk/batchData";
+import { batchRowMath, type BatchRowProps } from "@/components/bulk/batchRowCore";
 import { wanBulkSeed } from "@/components/bulk/useBulkStaging";
-import { useDevMode } from "@/lib/useDevMode";
-import { toast } from "@/components/ui/feedback";
 import { sendBulkSeed } from "@/lib/bulk-handoff";
 import { relTime } from "@/components/bulk/bulkDerive";
 import { BILLING_MODE, fmtUsd, fmtUsdFlat } from "@/lib/pricing";
@@ -85,7 +78,7 @@ const STATE_WORD: Record<string, string> = {
 
 /** One batch as a Stone row. Money: a Wan batch's videos are billed to the user's own Atlas
  *  key (Σ atlasUsd of what was sent) — never app spend; its app part is Gemini's analysis. */
-function BatchRowStone({ b, unit, onOpen, onReuse }: BatchRowProps) {
+function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) {
   const { isVideo, usd, credits, pct } = batchRowMath(b, unit);
   const wan = wanBatchView(b.params);
   const cost = wan
@@ -143,12 +136,19 @@ function BatchRowStone({ b, unit, onOpen, onReuse }: BatchRowProps) {
       <span className="when num">{relTime(b.created_at)}</span>
       <span className={`state ${b.status}`}>{STATE_WORD[b.status] ?? b.status}</span>
       <span className="acts" onClick={(e) => e.stopPropagation()}>
-        <button type="button" className="st-link" title="load this batch’s clips and inputs into Bulk" onClick={onReuse}>
+        <button type="button" className="st-link" title={reuseTitle} disabled={!onReuse} onClick={onReuse ?? undefined}>
           Reuse
         </button>
       </span>
     </div>
   );
+}
+
+/** The Reuse link's title: what it does, or why it can't. */
+function reuseTitleOf(b: BatchAgg): string {
+  if (wanBatchView(b.params)) return "load this batch’s clips and inputs into Bulk";
+  if (b.params?.kind === "video") return "SKY was removed 2026-09-24 — this batch stays viewable, not reusable";
+  return "images were removed 2026-09-26 — this batch stays viewable, not reusable";
 }
 
 export function BatchList({
@@ -161,21 +161,12 @@ export function BatchList({
   search: string;
 }) {
   const router = useRouter();
-  const { images } = useDevMode();
 
-  async function reuse(b: BatchAgg) {
-    // old SKY batches never; image batches with dev mode only (batchRowCore)
-    if (reuseBlocked(b.params, images)) return;
-    // A Wan batch: its clips + frozen inputs → Bulk's clips mode.
+  // A Wan batch: its clips + frozen inputs → Bulk's clips mode.
+  async function reuseWan(b: BatchAgg) {
     const wan = wanBatchView(b.params);
-    if (wan) {
-      sendBulkSeed(wanBulkSeed(wanSeedOf(wan, await fetchWanItems(b.id))));
-      router.push("/bulk");
-      return;
-    }
-    // An image batch re-stages into Bulk's images mode.
-    sendBulkSeed(imageSeedOf(b.params ?? {}, await fetchImageSources(b.id)));
-    toast({ kind: "ok", title: "Batch inputs loaded", detail: "opening Bulk staging" });
+    if (!wan) return;
+    sendBulkSeed(wanBulkSeed(wanSeedOf(wan, await fetchWanItems(b.id))));
     router.push("/bulk");
   }
 
@@ -215,7 +206,8 @@ export function BatchList({
                 b={b}
                 unit={unit}
                 onOpen={() => router.push(`/bulk/${b.id}`)}
-                onReuse={() => reuse(b)}
+                onReuse={wanBatchView(b.params) ? () => void reuseWan(b) : null}
+                reuseTitle={reuseTitleOf(b)}
               />
             ))}
           </div>

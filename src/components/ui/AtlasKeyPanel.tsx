@@ -1,11 +1,12 @@
 "use client";
 
-// The user's Atlas Cloud key (BYOK, Phase Z3) — lifted out of
-// carousel/CarouselsNext.tsx (2026-09-24) so the studio's Wan 3.0 Video tab
-// can use the same panel. Behaviour unchanged: GET/POST/DELETE
-// /api/carousels/key; the full key is sent exactly once (validated
-// server-side against Atlas, stored encrypted) and never displayed again —
-// only its last four characters come back. `product` only picks the copy.
+// The user's Atlas Cloud key (BYOK, Phase Z3) — lifted out of the Carousels
+// page (2026-09-24) so the studio's Wan 3.0 Video tab could use the same
+// panel; Carousels were removed 2026-09-26, so Wan 3.0 is its only product.
+// POST/DELETE /api/account/atlas-key (was /api/carousels/key until
+// 2026-09-26); the full key is sent exactly once (validated server-side
+// against Atlas, stored encrypted) and never displayed again — only its last
+// four characters come back.
 
 import { useState } from "react";
 import Button from "@/components/ui/Button";
@@ -14,21 +15,13 @@ import { Hint } from "@/components/ui/fields";
 export type KeyMeta = { set: boolean; last4: string | null };
 
 const COPY = {
-  carousels: {
-    form: "Carousels run on your own Atlas Cloud account — the app charges nothing for them.",
-    active: "Slides are billed by Atlas to this key — the app adds nothing on top.",
-  },
-  video: {
-    form: "Wan 3.0 videos run on your own Atlas Cloud account — the app charges nothing for them.",
-    active: "Wan 3.0 videos are billed by Atlas to this key — the app adds nothing on top.",
-  },
+  form: "Wan 3.0 videos run on your own Atlas Cloud account — the app charges nothing for them.",
+  active: "Wan 3.0 videos are billed by Atlas to this key — the app adds nothing on top.",
 } as const;
 
-export default function AtlasKeyPanel({ meta, onChange, product = "carousels" }: {
+export default function AtlasKeyPanel({ meta, onChange }: {
   meta: KeyMeta | null;
   onChange: (m: KeyMeta) => void;
-  /** which feature the copy talks about — the key itself is shared */
-  product?: keyof typeof COPY;
 }) {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState("");
@@ -41,7 +34,7 @@ export default function AtlasKeyPanel({ meta, onChange, product = "carousels" }:
     setSaving(true);
     setErr(null);
     try {
-      const res = await fetch("/api/carousels/key", {
+      const res = await fetch("/api/account/atlas-key", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ key: val.trim() }),
@@ -63,7 +56,7 @@ export default function AtlasKeyPanel({ meta, onChange, product = "carousels" }:
   const remove = async () => {
     setSaving(true);
     try {
-      const res = await fetch("/api/carousels/key", { method: "DELETE" });
+      const res = await fetch("/api/account/atlas-key", { method: "DELETE" });
       if (res.ok) {
         onChange({ set: false, last4: null });
         setConfirmRm(false);
@@ -97,14 +90,14 @@ export default function AtlasKeyPanel({ meta, onChange, product = "carousels" }:
           </div>
           {err && <div className="rs-hint bad">{err}</div>}
           <Hint>
-            {`${COPY[product].form} The key is checked with Atlas, stored encrypted, and shown only as its last four characters from here on.`}
+            {`${COPY.form} The key is checked with Atlas, stored encrypted, and shown only as its last four characters from here on.`}
           </Hint>
         </>
       ) : confirmRm ? (
         <div className="rs-conf">
           <b>Remove your Atlas key?</b>
-          {/* the key is shared: carousels AND Wan 3.0 videos use it (2026-09-24) */}
-          <span>Carousels and Wan 3.0 videos stop working until a key is saved again. Nothing else is affected.</span>
+          {/* Wan 3.0 is the key's only user since Carousels were removed (2026-09-26) */}
+          <span>Wan 3.0 videos stop working until a key is saved again. Nothing else is affected.</span>
           <div className="two">
             <Button variant="ghost" onClick={() => setConfirmRm(false)}>Keep</Button>
             <Button variant="danger" onClick={remove} disabled={saving}>
@@ -123,7 +116,7 @@ export default function AtlasKeyPanel({ meta, onChange, product = "carousels" }:
             <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>Replace</Button>
             <Button size="sm" variant="quiet" onClick={() => setConfirmRm(true)}>Remove…</Button>
           </div>
-          <Hint>{COPY[product].active}</Hint>
+          <Hint>{COPY.active}</Hint>
         </>
       )}
     </>

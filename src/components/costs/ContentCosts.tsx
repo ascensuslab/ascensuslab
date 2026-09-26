@@ -15,7 +15,7 @@
 import SidePanel from "@/components/ui/SidePanel";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Group } from "@/components/studio/Inspector";
+import { Group } from "@/components/ui/Group";
 import { Hint } from "@/components/ui/fields";
 import Button from "@/components/ui/Button";
 import GridTile from "@/components/ui/GridTile";
