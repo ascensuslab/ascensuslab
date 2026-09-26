@@ -4,7 +4,7 @@
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
 `docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
-_Last updated: 2026-09-26 (end of the Stone redesign day — R0–R15, commit `27fa2c7`)._
+_Last updated: 2026-09-26 (cleanup + optimise day — Phase 1 `a00d17e`, slices 1–4 through `e5c6de9`)._
 
 ## Current state — 2026-09-26
 **The app is video-first**: Studio › Video (the floating generation bar over a video gallery), Bulk ›
@@ -16,7 +16,7 @@ popover for allow-listed accounts). Video = **Wan 3.0 on Atlas Cloud** on the us
 prompt built from Daniel's templates (`src/lib/wan/templates.ts`, byte-identical: `npm run wan:golden`
 7/7), "Prompt enhance" (Gemini 3.8 Flash via OpenRouter, ≈ $0.01, app spend) runs on Generate when on.
 
-**Tree** (this machine, `main`): **5 local commits ahead of `origin/main`, NOT pushed** — `1b7e1e2` (Wan 3.0
+**Tree** (this machine, `main`): **12 local commits ahead of `origin/main`, NOT pushed** (the five below + `27fa2c7` + `a2da20a` + the 2026-09-26 cleanup/optimise commits `a00d17e` `79d1f6d` `da0ff1a` `8819b04` `57ad2b0` `e5c6de9`; see "Cleanup 2026-09-26" and "Optimise 2026-09-26" below) — `1b7e1e2` (Wan 3.0
 + OpenRouter, SKY removed), `0ca5d6b` (per-resolution pricing), `9dc414c` (REPORT), `a9a4703`
 (characters · wardrobe · Bulk Wan · dev mode · props + editable-prompt infra) and **`27fa2c7`
 "Redesign 2026-09 · Stone · video-first" (2026-09-26, 121 files)** = the whole redesign — slices R0 (Stone foundation) · R0b (14 s limit + `/api/video/trim`)
@@ -84,6 +84,36 @@ links inside `archive/` refer to the old layout on purpose. Gates after: tsc 0 �
 build clean · read-only walk of all 10 pages 0 console errors, 0 page scroll. Done by a **Sonnet 5** agent
 (the first mechanical-work trial, brief + review by Fable; log `opus5-changes/2026-09-26-cleanup/phase1-reorg/`).
 Phase 2 (measure, then optimise in Opus slices) follows.
+
+**Optimise 2026-09-26, Phase 2** (baseline measured on `a00d17e`: build 53 s cold, 510 KB compressed JS
+first load, Studio 7 API calls / 2.7 s summed per mount, 52 exact clones = 1.8 % of lines, 47 unused exports;
+scripts: `design/showcase/perf-timings.mjs` against `npx next start -p 3006`, the shell recipe lives in the
+session scratchpad — see the `realstagram-current-state` memory). Slices, one commit each:
+- **Slice 1 `79d1f6d`** — the (app) layout is a server component: user check, dev-mode flag and Atlas key
+  meta in one server pass, seeded into the client providers via `src/components/rail/AppShell.tsx`; no
+  `DevModeGate`, no mount fetches of `/api/account/dev-mode` and `/api/carousels/key` (the four per-page
+  fetchers are gone, the provider re-reads on focus). (app) routes are dynamic (ƒ) now. Measured: API work
+  per mount Studio 2.7→1.2 s (7→4 calls), Characters 1.2→0.3 s, History/Costs 0.5→0; TTFB +≈125 ms.
+- **Slice 2 `8819b04`** — Studio's jobs feed, Describe and the batch engine hydrate from their first select
+  and only THEN run the `/api/reconcile` sweep (225 ms median, up to 1.2 s), re-selecting once it answers
+  (stuck rows still land with their real status; the batch engine's hydrate still resolves after the
+  post-sweep read). `listCharactersForUser` / `getCharacterForUser` run the assets read beside the
+  characters read. Gated in an isolated worktree.
+- **Slice 3 `57ad2b0`** — `src/lib/apiRoute.ts` (requireUser · unauthorized · errorMessage · failed ·
+  requireDevModeUser); 34 session routes use it, the private requireUser/failed copies are gone,
+  describe/prepare + upload/presign use `r2Client()`; −217 lines net; before/after harnesses identical
+  (195-row unauthenticated sweep, 220-line direct-handler run). describe/prepare gained its own session
+  check; its any-https-URL fetch is noted in `docs/TO_IMPLEMENT.md` §4b.
+- **Slice 4 `e5c6de9`** — knip's list decided symbol by symbol: 144 un-exported, 18 deleted (+ the imports
+  only they used), the WardrobeFinder duplicate default export gone; kept exported on purpose: analyze.ts's
+  Gate B pieces, `resolveOutfit` (written contract), `paymentsEnabledClient` (Phase F), options.ts's verbatim
+  lists. Lint is 0 problems now (the two old carousel warnings fixed). Per-symbol table in the slice notes.
+- Not done today (ranked 5–7, each on Daniel's go): one realtime-subscription hook (the same 17–24-line
+  channel pattern ×6), one batch-row component (drawer / History / monitor rail), retiring `rs.css` on the
+  Stone surfaces (58 files still on `rs-` classes; dev-mode screens stay). Follow-up idea from slice 1: the
+  layout's `getUser` duplicates the middleware's — a request header could save one auth round trip per page.
+- Each slice: Opus 5.5 agent, Fable review, tsc 0 · lint 0 errors · golden 7/7 · build clean · read-only
+  walk of all 10 pages; notes + patch under `opus5-changes/2026-09-26-cleanup/<slice>/`.
 
 **Open, small**: 22 walk-era test objects under `uploads/<daniel>/` and Aria's `refs/` on R2 (listed in
 R5's `r2-cleanup-out.txt`; the walks after R5 left a few more) — delete on Daniel's word; the Describe
