@@ -5,7 +5,9 @@
 // generation, the inputs used, the full prompt generated; going back shows the batch status
 // again"). Read-only over the engine snapshot (items + gens), so realtime changes flow in:
 //   1. Status — clip id + name, the state, sent / finished / elapsed, the failure verbatim, this
-//      clip's Atlas cost (generation params.atlasUsd) and Prompt-enhance cost (params.analysisUsd);
+//      clip's Atlas cost (generation params.atlasUsd) and Prompt-enhance cost (params.analysisUsd),
+//      and the key it ran on once a generation exists (`Key: <name> ····last4`, History's words via
+//      rowAtlasKey + keyRefText over the shell's key state — useKeyMeta);
 //   2. Inputs used — the character, the clip (length, trimmed), the outfit and background that
 //      were actually used, props, the settings, and every @ picture as a thumb that opens the
 //      ORIGINAL in a new tab (the R13 pattern of History's rail, copied — not imported);
@@ -16,6 +18,7 @@
 
 import type { ReactNode } from "react";
 import { toast } from "@/components/ui/feedback";
+import { useKeyMeta } from "@/components/rail/AccountPopover";
 import StatusPill, { type PillState } from "@/components/ui/StatusPill";
 import SidePanel from "@/components/ui/SidePanel";
 import { clipId, firstFrame } from "@/components/bulk/ClipGrid";
@@ -23,6 +26,7 @@ import { wanItemView, type WanBatchView } from "@/components/bulk/batchData";
 import { genElapsedSec, type DisplayState, type SourceGroup } from "@/components/bulk/bulkDerive";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 import { fmtClock } from "@/components/bar/RunColumn";
+import { keyRefText, rowAtlasKey } from "@/lib/atlasKeys";
 import { wanItemJob } from "@/lib/bulkWan";
 import { VIDEO_URL_RE } from "@/lib/media";
 import { fmtUsd, fmtUsdFlat } from "@/lib/pricing";
@@ -288,8 +292,10 @@ export default function WanItemDetail({
   /** open the output in the monitor's lightbox */
   onOpen: (itemId: string) => void;
 }) {
+  const { meta: keys } = useKeyMeta();
   const f = itemFacts(g, e, wan);
   const itemId = g.slots[0].item.id;
+  const gen = g.slots[0].gen;
   const failed = f.state.pill === "failed";
   const running = f.state.pill === "running";
   const cancelled = e.batch?.status === "cancelled";
@@ -380,6 +386,7 @@ export default function WanItemDetail({
                   <span className="num">{fmtUsd(f.analysisUsd)}</span> <span className="dim">· Prompt enhance (app)</span>
                 </span>
               )}
+              {gen && <span className="dim" data-gen-key>Key: {keyRefText(rowAtlasKey(gen, keys))}</span>}
             </div>
           </div>
           {f.error && <div className="st-hsel-err">{f.error}</div>}

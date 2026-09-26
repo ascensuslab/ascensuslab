@@ -48,7 +48,7 @@ export async function reconcileUserGenerations(
     // uploading). Anything else has no provider left to ask.
     if (!isWanRow(row)) continue;
     try {
-      const r = await settleWanGeneration(admin, { ...row, user_id: userId });
+      const r = await settleWanGeneration(admin, { ...row, user_id: userId }, undefined, { source: "reconcile" });
       if (r === "completed") completed++;
       if (r === "failed") failed++;
     } catch (e) {

@@ -88,7 +88,9 @@ export async function POST(req: NextRequest) {
     // is never failed on an event shape not yet seen for generateVideo (it may
     // say "succeeded", or carry no outputs yet).
     const pred = predictionFrom(event);
-    const outcome = await settleWanGeneration(admin, gen as WanSettleRow, pred.state === "done" ? pred : undefined);
+    const outcome = await settleWanGeneration(admin, gen as WanSettleRow, pred.state === "done" ? pred : undefined, {
+      source: "webhook",
+    });
     return NextResponse.json({ ok: true, outcome });
   } catch (err) {
     // 5xx so Atlas retries — settles are idempotent

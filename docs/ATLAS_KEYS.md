@@ -71,9 +71,9 @@ Per-key spend caps, sharing keys between accounts, rotating keys automatically.
   remaining clips to the new key (each row records its own).
 - **Attribution** prefers the live key's CURRENT name (a rename shows everywhere), then the
   deleted list ("(deleted)"), then the snapshot's name + last4; no id and no snapshot → "key not
-  recorded". Shown in History's rail (`Key: …`), the lightbox rail (`key` line), the Costs
-  › Content tile badge's tooltip, and Costs › Summary "This week". The batch monitor's item
-  detail is a follow-up (another slice owns `WanMonitor`); `rowAtlasKey` + `keyRefText` are ready.
+  recorded". Shown in History's rail (`Key: …`), the lightbox rail (`key` line), the batch
+  monitor's clip detail (`WanItemDetail`, Status section, `Key: …`), the Costs › Content tile
+  badge's tooltip, and Costs › Summary "This week".
 - **Costs › Summary** right column = "This week" (app · per key · total — the chip's figure) →
   Rates ("Active key" line) → Keys (`KeysBox.tsx`, `.st-cbox.st-rates`: `.st-toggle` as the
   active radio, ✎ inline rename, ✕ delete through the global `confirm()`, "+ Add key" opens the

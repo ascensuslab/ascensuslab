@@ -9,8 +9,12 @@
 //   failed  → the row fails with Atlas's reason;
 //   still processing 45 min after the row was created → fails (atlas.py's limit).
 // Every write is conditional on status pending/processing, so the webhook, a reconcile and the
-// cron racing each other is a clean no-op. Credits are never touched: Wan is BYOK
-// (params.creditCost 0) — the user's own Atlas key pays Atlas, nothing was deducted, nothing is
+// cron racing each other is a clean no-op. The terminal write also stamps params.settledBy
+// ("webhook" | "reconcile") + params.settledAt (2026-09-26): only the one write that wins the
+// pending/processing → completed/failed transition carries it, so a later retry (0 rows matched)
+// never overwrites the first stamp. params is written once at the insert (wanStart) and never
+// updated while the row is in flight, so merging onto the row's params loses nothing.
+// Credits are never touched: Wan is BYOK (params.creditCost 0) — the user's own Atlas key pays Atlas, nothing was deducted, nothing is
 // refunded. Signed output URLs are never logged; keys are never logged.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -30,6 +34,8 @@ export type WanSettleRow = {
   params: unknown;
 };
 export type WanSettleResult = "completed" | "failed" | "inflight";
+/** Who settled a row — stamped as params.settledBy on the terminal write. */
+export type WanSettleSource = "webhook" | "reconcile";
 
 const TIMEOUT_MS = 45 * 60 * 1000; // atlas.py gives up on a prediction after 45 min
 const ORPHAN_MS = 15 * 60 * 1000; // /api/video lives ≤ 300 s: no prediction id by now means never
@@ -43,11 +49,18 @@ export function isWanRow(row: { provider_job_id?: string | null; params?: unknow
   return !!p && typeof p === "object" && (p as { wan?: unknown }).wan === true;
 }
 
-async function fail(admin: SupabaseClient, id: string, reason: string): Promise<"failed"> {
+/** row.params + the settle stamp (a non-object params → just the stamp) */
+function stamped(row: WanSettleRow, source: WanSettleSource, at: string): Record<string, unknown> {
+  const p = row.params && typeof row.params === "object" && !Array.isArray(row.params) ? (row.params as Record<string, unknown>) : {};
+  return { ...p, settledBy: source, settledAt: at };
+}
+
+async function fail(admin: SupabaseClient, row: WanSettleRow, source: WanSettleSource, reason: string): Promise<"failed"> {
+  const at = new Date().toISOString();
   const { error } = await admin
     .from("generations")
-    .update({ status: "failed", error: reason.slice(0, 600), completed_at: new Date().toISOString() })
-    .eq("id", id)
+    .update({ status: "failed", error: reason.slice(0, 600), completed_at: at, params: stamped(row, source, at) })
+    .eq("id", row.id)
     .in("status", ["pending", "processing"]);
   if (error) throw new Error(`wan settle update: ${error.message}`);
   return "failed";
@@ -69,19 +82,22 @@ async function settleKey(admin: SupabaseClient, row: WanSettleRow): Promise<stri
 
 /** Settle one Wan row. `pred` = what the webhook already carries; without it the prediction is
  *  polled on the key it ran on, else the user's active Atlas key (settleKey; no key → stays in
- *  flight, never fails the row: a re-saved key resumes it). Throws only when the database write fails (the webhook answers 5xx so Atlas
+ *  flight, never fails the row: a re-saved key resumes it). `opts.source` = who is settling
+ *  (params.settledBy on the terminal write). Throws only when the database write fails (the webhook answers 5xx so Atlas
  *  retries; reconcile counts it as skipped). */
 export async function settleWanGeneration(
   admin: SupabaseClient,
   row: WanSettleRow,
-  pred?: AtlasPrediction,
+  pred: AtlasPrediction | undefined,
+  opts: { source: WanSettleSource },
 ): Promise<WanSettleResult> {
+  const { source } = opts;
   if (row.status === "completed" || row.status === "failed") return row.status;
   const age = Date.now() - Date.parse(row.created_at);
   const ref = row.provider_job_id ?? "";
   if (!ref.startsWith(WAN_JOB_PREFIX)) {
     // inserted, but the function died before Atlas gave a prediction id (serve.py's words)
-    if (age > ORPHAN_MS) return fail(admin, row.id, "The server stopped before the job reached Atlas. Press Generate again.");
+    if (age > ORPHAN_MS) return fail(admin, row, source, "The server stopped before the job reached Atlas. Press Generate again.");
     return "inflight";
   }
   const id = ref.slice(WAN_JOB_PREFIX.length);
@@ -111,26 +127,27 @@ export async function settleWanGeneration(
         const why = e instanceof Error ? e.message : String(e);
         console.error(`wan settle ${row.id}: R2 mirror failed (will retry): ${why}`);
         if (age > GIVE_UP_MS) {
-          return fail(admin, row.id, `The video finished at Atlas but could not be saved (${why}); prediction ${id}`);
+          return fail(admin, row, source, `The video finished at Atlas but could not be saved (${why}); prediction ${id}`);
         }
         return "inflight";
       }
+      const at = new Date().toISOString();
       const { error } = await admin
         .from("generations")
-        .update({ status: "completed", image_urls: [mirrored], completed_at: new Date().toISOString(), error: null })
+        .update({ status: "completed", image_urls: [mirrored], completed_at: at, error: null, params: stamped(row, source, at) })
         .eq("id", row.id)
         .in("status", ["pending", "processing"]);
       if (error) throw new Error(`wan settle update: ${error.message}`);
       return "completed";
     }
     case "failed":
-      return fail(admin, row.id, pred.error);
+      return fail(admin, row, source, pred.error);
     case "error":
       // Atlas could not answer (network, 5xx, an id it does not know): the next tick asks again
-      if (age > GIVE_UP_MS) return fail(admin, row.id, `Atlas could not report on prediction ${id}: ${pred.error}`);
+      if (age > GIVE_UP_MS) return fail(admin, row, source, `Atlas could not report on prediction ${id}: ${pred.error}`);
       return "inflight";
     case "processing":
-      if (age > TIMEOUT_MS) return fail(admin, row.id, `Atlas took more than 45 minutes; prediction ${id}`);
+      if (age > TIMEOUT_MS) return fail(admin, row, source, `Atlas took more than 45 minutes; prediction ${id}`);
       return "inflight";
   }
 }
