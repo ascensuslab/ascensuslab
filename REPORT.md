@@ -52,7 +52,8 @@ walked logged-in with Playwright (`design/showcase/r*-walk.mjs`, `stone-final.mj
 
 **Done 2026-09-26**: the phase-af migration (Daniel, column verified); **Gate 5 passed** (below); the
 commit `27fa2c7`. **Pending, in this order**
-1. **Push** only after `OPENROUTER_API_KEY` (+ optional `DEV_MODE_ACCOUNTS`) is in Vercel and Daniel says
+1. **Push** — `OPENROUTER_API_KEY` is IN Vercel (production + preview) since 2026-09-26 (set by Fable
+   through the Vercel API on Daniel's word; `DEV_MODE_ACCOUNTS` left unset = built-in allow-list); waiting only for Daniel to say
    push (all 5 commits go together); verify the deploy by the `/login` etag; confirm a prod Wan row settles
    via `/api/webhooks/atlas`; then the RunPod sky endpoints `pqsh8ifjsf22qs` / `5ht3w7dyd03cvy` can be
    deleted.

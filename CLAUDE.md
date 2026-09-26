@@ -57,6 +57,17 @@ is **dev mode only** (hidden + 403 unless `profiles.dev_mode` on an allow-listed
 - History: `archive/` — frozen PHASE_*/FABLE_* specs, old reference code, Aug 2026 design handoffs (moved
   2026-09-26; never edit; links inside refer to the old layout); credit economics: `docs/CREDITS.md`.
 
+## Fable's direct access (since 2026-09-26)
+Tokens live in the gitignored **`.env.fable`** (mode 600; Next never loads it): `SUPABASE_ACCESS_TOKEN`
+(Management API — `POST /v1/projects/{ref}/database/query` runs SQL incl. DDL), `CLOUDFLARE_API_TOKEN` +
+`CLOUDFLARE_ACCOUNT_ID` (R2 buckets `realstagram`, `realstagram-internal`), `VERCEL_TOKEN` (project
+`realstagram`: env vars, deployments, logs). **Only Fable uses them, from the shell (`set -a; source
+.env.fable; set +a`), never an agent, never printed.** Reads are free. Writes only on Daniel's word, each
+time: a migration is still a reviewed SQL file under `supabase/` and Fable applies it on "apply" (PITR is
+OFF on the project — confirm a backup in the dashboard before the first DDL); R2 deletes are dry-run first
+and listed by key (originals are sacred); Vercel env changes and any redeploy on Daniel's word. Verify a
+token with a read-only call before relying on it.
+
 ## Gates (every slice, before Fable accepts it)
 `npx tsc --noEmit` 0 · `npm run lint` 0 errors · `npm run wan:golden` 7/7 · `npm run build` with no
 "Turbopack build encountered … warnings" block · a logged-in Playwright walk (`design/showcase/`,
