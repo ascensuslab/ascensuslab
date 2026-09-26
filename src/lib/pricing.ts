@@ -13,7 +13,7 @@ export type BillingMode = "usd" | "credits";
 export const BILLING_MODE: BillingMode =
   process.env.NEXT_PUBLIC_BILLING_MODE === "credits" ? "credits" : "usd";
 
-export const USD_PER_GPU_SECOND = 0.00044;
+const USD_PER_GPU_SECOND = 0.00044;
 
 // Fallbacks for rows that predate gpuSeconds capture (webhook stashes the
 // handler's `seconds` into params.gpuSeconds going forward).

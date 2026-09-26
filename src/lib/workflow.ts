@@ -8,10 +8,10 @@ import { HF_LORA_RE, HF_LORA_URL_ERROR } from "@/lib/hf-lora";
 // is validated — do not change its behavior. Callers: the studio generate
 // route (full parameter surface) and /api/bulk/generate (fixed §1 settings).
 
-export type Lora = { name: string; strength: number };
-export type GridCellSrc = { kind: "file" | "url"; value: string };
-export type Mode = "t2i" | "i2i" | "grid";
-export type Backend = "basic" | "clown" | "dual";
+type Lora = { name: string; strength: number };
+type GridCellSrc = { kind: "file" | "url"; value: string };
+type Mode = "t2i" | "i2i" | "grid";
+type Backend = "basic" | "clown" | "dual";
 
 export type GenBody = {
   mode?: Mode;

@@ -11,7 +11,7 @@ export const HF_LORA_RE =
 export const HF_LORA_URL_ERROR =
   "custom LoRA must be a public huggingface.co /resolve/ .safetensors URL";
 
-export const MAX_LORA_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
+const MAX_LORA_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
 
 export type HfLoraCheck =
   | { ok: true; bytes: number | null }

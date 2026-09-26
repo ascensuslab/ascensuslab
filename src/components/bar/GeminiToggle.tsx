@@ -7,7 +7,7 @@
 
 import type { ReactNode } from "react";
 
-export const GEMINI_EXPLAINER =
+const GEMINI_EXPLAINER =
   "Watches the clip when you generate and fills the slots marked with a dotted line: who is replaced, who stays, facts to respect, your changes, body sizes.";
 
 type Common = { on: boolean; onChange: (on: boolean) => void; disabled?: boolean };

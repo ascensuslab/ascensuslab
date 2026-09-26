@@ -26,11 +26,6 @@ export function Chip({ on, outline, className, children, ...rest }: ChipProps) {
   );
 }
 
-/** Green state tag on group headers, e.g. "ON" / "2 LORAS" */
-export function Tag({ children }: { children: ReactNode }) {
-  return <span className="rs-tag">{children}</span>;
-}
-
 /** Mono LoRA name chip, e.g. inside prompts/meta rails */
 export function LoraChip({ children }: { children: ReactNode }) {
   return <span className="rs-lora-chip">{children}</span>;

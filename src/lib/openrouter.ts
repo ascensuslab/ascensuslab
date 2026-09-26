@@ -49,7 +49,7 @@ export type ChatArgs = {
   timeoutMs?: number;
 };
 
-export type ChatUsage = {
+type ChatUsage = {
   /** real dollars for this call, from OpenRouter's usage.cost (0 when absent) */
   usd: number;
   promptTokens: number;
@@ -58,7 +58,7 @@ export type ChatUsage = {
   model: string;
 };
 
-export type ChatOk = { ok: true; content: string; finishReason: string | null; usage: ChatUsage };
+type ChatOk = { ok: true; content: string; finishReason: string | null; usage: ChatUsage };
 export type ChatErr = {
   ok: false;
   error: string;
@@ -71,7 +71,7 @@ export type ChatErr = {
   /** the model declined this input — never retry, never store */
   refused?: boolean;
 };
-export type ChatResult = ChatOk | ChatErr;
+type ChatResult = ChatOk | ChatErr;
 
 type OpenRouterResponse = {
   model?: string;
@@ -106,7 +106,7 @@ function extractText(content: unknown): string {
 }
 
 /** One chat completion. Never throws; every failure is a typed ChatErr. */
-export async function chat(args: ChatArgs): Promise<ChatResult> {
+async function chat(args: ChatArgs): Promise<ChatResult> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) return { ok: false, error: "OPENROUTER_API_KEY not set", status: 500 };
 
@@ -240,7 +240,7 @@ async function fetchAsDataUrl(imageUrl: string): Promise<string | null> {
 /** Run a vision call on a public image URL with the earned recovery rules:
  *  inline the image ourselves when the provider can't fetch it, one delayed
  *  retry on transient trouble, never past the 120 s route budget. */
-export async function visionWithInlineFallback(
+async function visionWithInlineFallback(
   imageUrl: string,
   build: (url: string) => ChatArgs,
 ): Promise<ChatResult> {

@@ -323,7 +323,7 @@ function sizeChip(p: BatchParams | null): string {
   return p.width && p.height ? `${p.width}×${p.height}` : "1288×1712";
 }
 
-export function BatchRow({
+function BatchRow({
   b,
   unit,
   onOpen,

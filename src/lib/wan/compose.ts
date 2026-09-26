@@ -20,8 +20,8 @@ import {
 
 export const MAX_IMAGES = 10;           // Wan 3.0 takes at most 10 reference pictures (rule 13: refuse, never drop)
 export const MAX_CHANGES = 8;           // changes from the user's notes that reach the prompt
-export const MAX_NOTES = 6;             // Gemini's clip facts that reach the prompt
-export const MAX_DESCRIPTION = 3;       // sentences of Gemini's clip description that reach the prompt
+const MAX_NOTES = 6;             // Gemini's clip facts that reach the prompt
+const MAX_DESCRIPTION = 3;       // sentences of Gemini's clip description that reach the prompt
 export const MAX_PROMPT_CHARS = 20000;  // Wan 3.0 prompt cap
 export const CLIP_MAX_SECONDS = 14;     // reference video cap (a longer clip is trimmed to it: /api/video/trim)
 export const TOTAL_MAX_SECONDS = 30;    // clip + output together
@@ -46,7 +46,7 @@ export const uploadKey = (char: number | null, role: WanUpload["role"], index?: 
 /** What a character is built from (the task's "built from …"); only the face is required. */
 const BUILT_FROM = ["face", "body", "expressions"] as const;
 /** A character's pictures, in upload order. */
-export const PICS: readonly WanPictureRole[] = [...BUILT_FROM, "outfit"];
+const PICS: readonly WanPictureRole[] = [...BUILT_FROM, "outfit"];
 const GENDER: Record<WanGender, Record<"sub" | "Sub" | "pos" | "Pos" | "person", string>> = {
   woman: { sub: "she", Sub: "She", pos: "her", Pos: "Her", person: "woman" },
   man: { sub: "he", Sub: "He", pos: "his", Pos: "His", person: "man" },

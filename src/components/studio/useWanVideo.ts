@@ -131,7 +131,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** GET /api/video → Atlas's price per second of output for each resolution
  *  (null when unknown, or when the answer is not a full table). */
-export async function fetchWanPrice(): Promise<Record<WanResolution, number> | null> {
+async function fetchWanPrice(): Promise<Record<WanResolution, number> | null> {
   if (WAN_API_MOCK) return WAN_USD_PER_SECOND;
   const res = await fetch("/api/video", { cache: "no-store" });
   if (!res.ok) return null;
@@ -148,7 +148,7 @@ export async function fetchWanPrice(): Promise<Record<WanResolution, number> | n
 
 /** POST /api/video/analyze — Gemini watches the clip (the app's OpenRouter
  *  key, ≈ a cent; the user's Atlas key is not involved). */
-export async function postWanAnalyze(job: WanJob): Promise<WanAnalyzeResult> {
+async function postWanAnalyze(job: WanJob): Promise<WanAnalyzeResult> {
   if (WAN_API_MOCK) return mockAnalysis(job);
   const res = await fetch("/api/video/analyze", {
     method: "POST",
@@ -236,14 +236,14 @@ export type WanClip = WanSlot & {
 export type WanUiCharacter = Omit<WanCharacter, WanPictureRole> &
   Record<WanPictureRole, WanSlot | null> & { key: string };
 /** A labelled reference ("prop", 2026-09-25d) as the form holds it. */
-export type WanUiProp = { key: string; slot: WanSlot; label: string };
+type WanUiProp = { key: string; slot: WanSlot; label: string };
 export type WanUiJob = Omit<WanJob, "clip" | "background" | "characters" | "props"> & {
   clip: WanClip | null;
   background: WanSlot | null;
   characters: WanUiCharacter[];
   props: WanUiProp[];
 };
-export type WanPreview = { prompt: string; uploads: WanUpload[] } | { error: string };
+type WanPreview = { prompt: string; uploads: WanUpload[] } | { error: string };
 
 type Form = {
   job: WanUiJob; // the user's inputs only: Gemini's outputs live in `analysis`
@@ -350,7 +350,7 @@ const allSlots = (job: WanUiJob): (WanSlot | null)[] => [
 
 /** The form's job as a WanJob (the shape compose() takes): the props become
  *  {url, name?, label} — a prop still uploading has url "" and so no token yet. */
-export function uiToJob(job: WanUiJob): WanJob {
+function uiToJob(job: WanUiJob): WanJob {
   return {
     ...job,
     props: job.props.map((p) => ({
@@ -367,7 +367,7 @@ export function uiToJob(job: WanUiJob): WanJob {
  *  with). When this changes after an analysis, the analysis is out of date.
  *  (The props join the signature only when there are some, so a job without
  *  them keeps the signature it had before props existed.) */
-export function inputSig(job: WanUiJob): string {
+function inputSig(job: WanUiJob): string {
   return JSON.stringify([
     job.clip?.url ?? "",
     job.background?.url ?? "",
@@ -427,7 +427,7 @@ function toProps(v: unknown): WanUiProp[] {
   }).slice(0, MAX_PROPS);
 }
 
-export function toUiJob(v: unknown): WanUiJob {
+function toUiJob(v: unknown): WanUiJob {
   const o = obj(v);
   const chars = Array.isArray(o.characters) ? o.characters.slice(0, MAX_PEOPLE) : [];
   return {
@@ -469,7 +469,7 @@ const isFigure = (f: unknown): f is WanFigure => WAN_SCALES.every((s) => typeof 
 /** A reused generation's job carries Gemini's outputs merged in (targets,
  *  sizes, keep, notes, changes, description): rebuild the analysis they came
  *  from, so the same inputs compose the same prompt. null when there were none. */
-export function rebuildAnalysis(v: unknown, stored: unknown): WanAnalyzeResult | null {
+function rebuildAnalysis(v: unknown, stored: unknown): WanAnalyzeResult | null {
   const o = obj(v);
   const chars = Array.isArray(o.characters) ? o.characters.slice(0, MAX_PEOPLE).map(obj) : [];
   const targets = chars.map((c) => str(c.target).trim());
@@ -533,7 +533,7 @@ function readDraft(): Form | null {
 }
 
 /** A picture as the server (and the draft) takes it: {url, name}, or null. */
-export function cleanPic(p: WanPic): { url: string; name?: string } | null {
+function cleanPic(p: WanPic): { url: string; name?: string } | null {
   const url = picUrl(p);
   if (!url) return null;
   const name = p && typeof p === "object" ? p.name : undefined;
@@ -545,7 +545,7 @@ export function cleanPic(p: WanPic): { url: string; name?: string } | null {
  *  label} (only when there are some), and whatever Gemini fields the (merged)
  *  job carries. Uploads still running are left out (the blockers keep them
  *  from reaching the server). */
-export function cleanJob(job: WanJob): WanJob {
+function cleanJob(job: WanJob): WanJob {
   const clip = cleanPic(job.clip);
   const seconds = (job.clip as WanClip | null | undefined)?.seconds;
   const out: WanJob = {
@@ -626,7 +626,7 @@ export function probeVideo(src: string): Promise<{ seconds: number; width: numbe
 
 /** POST /api/video/trim — cut `seconds` (default CLIP_MAX_SECONDS) of one of the
  *  user's own clips from `start`; → the new file + its measured length. */
-export async function postVideoTrim(url: string, start = 0): Promise<{ url: string; seconds: number }> {
+async function postVideoTrim(url: string, start = 0): Promise<{ url: string; seconds: number }> {
   const res = await fetch("/api/video/trim", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -642,10 +642,10 @@ export async function postVideoTrim(url: string, start = 0): Promise<{ url: stri
 
 // ── display helpers ─────────────────────────────────────────────────────────
 
-export const secs = (n: number) => `${n.toFixed(1)} s`;
+const secs = (n: number) => `${n.toFixed(1)} s`;
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 /** "Subject 2", or "Anna (Subject 2)" once the person has a name. */
-export const personLabel = (c: { name?: string }, i: number) =>
+const personLabel = (c: { name?: string }, i: number) =>
   c.name?.trim() ? `${c.name.trim()} (${wanLabel(i)})` : wanLabel(i);
 
 const RATIO_WH: Record<Exclude<WanRatio, "adaptive">, [number, number]> = {
@@ -658,7 +658,7 @@ const RATIO_WH: Record<Exclude<WanRatio, "adaptive">, [number, number]> = {
 
 /** The output frame for the optimistic card: the resolution is the short side;
  *  "adaptive" follows the clip (portrait 9:16 until its size is known). */
-export function wanDims(res: WanResolution, ratio: WanRatio, clip?: { width?: number; height?: number } | null) {
+function wanDims(res: WanResolution, ratio: WanRatio, clip?: { width?: number; height?: number } | null) {
   const short = parseInt(res, 10);
   const [w, h] =
     ratio !== "adaptive" ? RATIO_WH[ratio] : clip?.width && clip?.height ? [clip.width, clip.height] : [9, 16];
@@ -684,7 +684,7 @@ function tooManyPictures(job: WanJob, count: number): string {
 /** The strings Gemini put into the merged job — targets, the body words, keep,
  *  notes, changes and (when it reaches the prompt) the description — for the
  *  prompt's dotted marks (cosmetic: a substring search on the composed text). */
-export function geminiStrings(merged: WanJob): string[] {
+function geminiStrings(merged: WanJob): string[] {
   const out: string[] = [];
   for (const c of merged.characters) {
     if (c.target) out.push(c.target);
@@ -708,7 +708,7 @@ const ROLE_HINT: Record<WanUpload["role"], string> = {
 };
 /** A hand-edited prompt's @ tokens against the upload order — the hint under the text (never a
  *  blocker): the uploaded pictures it never names, and the tokens it names that are no upload. */
-export function promptTokenHint(text: string, order: readonly WanUpload[]): string[] {
+function promptTokenHint(text: string, order: readonly WanUpload[]): string[] {
   const cited = new Set(text.match(/@(?:Image|Video)\p{Nd}+/gu) ?? []);
   const known = new Set(order.map((u) => u.token));
   const what = (u: WanUpload) =>
@@ -767,7 +767,7 @@ export type WanJobIssues = {
   promptHint: string[];
 };
 
-export type WanIssueOptions = {
+type WanIssueOptions = {
   /** Gemini runs on Generate (default true) */
   geminiEnabled?: boolean;
   /** the hand-edited prompt (null / absent = the composed one) */
@@ -779,7 +779,7 @@ export type WanIssueOptions = {
  *  inputSig() of the job it was made for, `settings` = the video settings as
  *  entered, `clipSeconds` = the clip's length (0 while unknown), `opts` = the
  *  Gemini switch and the hand-edited prompt. */
-export function wanJobIssues(
+function wanJobIssues(
   job: WanUiJob,
   analysis: WanAnalyzeResult | null,
   analysisSig: string,

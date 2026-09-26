@@ -12,7 +12,7 @@ import {
   type WanAnalysis, type WanAssignment, type WanCharacter, type WanFigure, type WanJob, type WanPerson, type WanProp,
 } from "./types";
 
-export const MAX_PEOPLE_ERROR = `Wan replaces at most ${MAX_PEOPLE} people per video.`;
+const MAX_PEOPLE_ERROR = `Wan replaces at most ${MAX_PEOPLE} people per video.`;
 /** serve.py's generate(): no clip, nothing to replace people in. */
 export const CLIP_MISSING = "The source clip is missing.";
 /** The page's clip warning (wan30-replace.html), used as the refusal: Wan takes ≤ 14 s of reference video. */

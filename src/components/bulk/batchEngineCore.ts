@@ -23,8 +23,6 @@ import { isWanBatch } from "@/lib/bulkKind";
 import type { WanBatchParams, WanItemParams } from "@/lib/bulkWan";
 import { itemState, isSettled } from "@/components/bulk/bulkDerive";
 
-export type { WanBatchParams, WanItemParams };
-
 export type BatchParams = {
   templateId?: string;
   templateName?: string;
@@ -97,22 +95,22 @@ export type GenRow = {
   params: Record<string, unknown> | null;
 };
 
-export const GEN_COLS =
+const GEN_COLS =
   "id, batch_id, status, prompt, image_urls, error, created_at, completed_at, params";
-export const ITEM_COLS =
+const ITEM_COLS =
   "id, idx, source_url, width, height, prompt, status, error, generation_id, pair_url, fps, max_seconds";
 /** a Wan batch's items also carry bulk_items.params (phase-ac — a Wan batch cannot exist
  *  without that column, so image batches keep reading ITEM_COLS on any database) */
-export const WAN_ITEM_COLS = `${ITEM_COLS}, params`;
+const WAN_ITEM_COLS = `${ITEM_COLS}, params`;
 export const FALLBACK_MS = 6000;
 const CAPTION_PARALLEL = 6; // spec: 4–8 in flight
 const SUBMIT_PARALLEL = 4;
-export const WAN_ANALYZE_PARALLEL = 3; // Gemini calls in flight (each ≈ 10–20 s, app spend)
+const WAN_ANALYZE_PARALLEL = 3; // Gemini calls in flight (each ≈ 10–20 s, app spend)
 export const WAN_SUBMIT_PARALLEL = 2; // Wan submits in flight (each downloads the clip and uploads to Atlas)
 export const WAN_NO_KEY_NOTICE = "Save your Atlas key first — Account menu";
 /** Image batches since 2026-09-25c: /api/bulk/caption and /api/bulk/generate answer 403 unless
  *  the account has dev mode on — the loop stops (like a 409) and says so. */
-export const DEV_MODE_OFF_NOTICE = "Images are switched off — dev mode only.";
+const DEV_MODE_OFF_NOTICE = "Images are switched off — dev mode only.";
 
 const GEN_RANK: Record<string, number> = { pending: 0, processing: 1, completed: 2, failed: 2 };
 

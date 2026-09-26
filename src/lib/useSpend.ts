@@ -98,7 +98,7 @@ export function rowUsd(r: SpendRow): number {
   return gpuUsd(isVideoRow(r) ? DEFAULT_VIDEO_GPU_SEC : DEFAULT_IMAGE_GPU_SEC);
 }
 
-export function summarizeSpend(
+function summarizeSpend(
   rows: Row[],
   describeCount: number,
   carouselCount = 0,

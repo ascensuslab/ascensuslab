@@ -110,7 +110,7 @@ async function findR2Artifact(r2Prefix: string | null): Promise<string | null> {
 }
 
 /** How long one sweep may keep asking providers before it stops (reconcileUserGenerations). */
-export const RECONCILE_BUDGET_MS = 20_000;
+const RECONCILE_BUDGET_MS = 20_000;
 
 // Sweep a user's non-terminal rows: ask RunPod for each and apply the result.
 // Reads jobRefs from the DB — no dependence on any browser remembering them —

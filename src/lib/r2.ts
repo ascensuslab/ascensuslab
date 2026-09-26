@@ -1,6 +1,5 @@
 import {
   DeleteObjectsCommand,
-  HeadObjectCommand,
   ListObjectsV2Command,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -51,16 +50,6 @@ export async function streamUrlToR2(
   await upload.done();
   const len = Number(res.headers.get("content-length"));
   return { url: `${R2_PUBLIC()}/${key}`, bytes: Number.isFinite(len) && len > 0 ? len : 0 };
-}
-
-/** HEAD an object — null if it doesn't exist. */
-export async function headObject(key: string): Promise<{ bytes: number; contentType: string } | null> {
-  try {
-    const res = await r2Client().send(new HeadObjectCommand({ Bucket: R2_BUCKET(), Key: key }));
-    return { bytes: res.ContentLength ?? 0, contentType: res.ContentType ?? "" };
-  } catch {
-    return null;
-  }
 }
 
 /**

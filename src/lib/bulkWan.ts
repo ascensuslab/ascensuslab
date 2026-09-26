@@ -187,7 +187,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** What the per-item routes read — never the SKY columns (max_seconds / fps / pair_url). */
 const WAN_ITEM_COLS = "id, batch_id, idx, source_url, status, error, prompt, generation_id, params";
 
-export type WanItemRow = {
+type WanItemRow = {
   id: string;
   batch_id: string;
   idx: number;
@@ -198,7 +198,7 @@ export type WanItemRow = {
   generation_id: string | null;
   params: WanItemParams | null;
 };
-export type WanBatchRow = { id: string; status: string; params: WanBatchParams };
+type WanBatchRow = { id: string; status: string; params: WanBatchParams };
 export type WanItemLookup =
   | { ok: true; item: WanItemRow; batch: WanBatchRow }
   | { ok: false; status: 400 | 404 | 409 | 500; error: string };

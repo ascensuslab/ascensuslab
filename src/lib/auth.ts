@@ -2,7 +2,7 @@
 // <username>@clients.realstagram.ai — a synthetic address on a domain we own;
 // accounts are auto-confirmed at creation so nothing is ever emailed to it.
 
-export const CLIENT_EMAIL_DOMAIN = "clients.realstagram.ai";
+const CLIENT_EMAIL_DOMAIN = "clients.realstagram.ai";
 
 // Must be a valid email localpart — mirrors the CHECK on profiles.username
 // and the validation in the create_client SQL helper.

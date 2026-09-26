@@ -32,7 +32,7 @@ import {
 } from "@/lib/wardrobeServer";
 
 export const CHARACTERS_MIGRATION = "run supabase/phase-ab-characters.sql";
-export const AVATAR_MIGRATION = "run supabase/phase-af-character-avatar.sql";
+const AVATAR_MIGRATION = "run supabase/phase-af-character-avatar.sql";
 /** relation missing (Postgres / PostgREST), column missing (Postgres / PostgREST) */
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 export const isMissingRelation = (code: string | null | undefined): boolean => MISSING.has(code ?? "");
@@ -49,7 +49,7 @@ export const readUuid = (v: unknown): string | null => (typeof v === "string" &&
 export const CHARACTER_COLS =
   "id, user_id, name, gender, template_id, notes, extra, settings, default_outfit_id, created_at, updated_at";
 /** …with the display thumbnail (phase-af); the reads fall back to CHARACTER_COLS without it. */
-export const CHARACTER_COLS_AVATAR = `${CHARACTER_COLS}, avatar_url`;
+const CHARACTER_COLS_AVATAR = `${CHARACTER_COLS}, avatar_url`;
 export const ASSET_COLS = "id, character_id, role, url, name, width, height, is_default, sort, created_at";
 
 /** A database error the routes answer with a 500 (its message is what the user sees). */
@@ -94,7 +94,7 @@ export function toCharacter(row: Record<string, unknown>): Character {
   };
 }
 
-export function withAssets(
+function withAssets(
   row: Record<string, unknown>,
   assets: readonly CharacterAsset[],
   defaultOutfit: WardrobeItem | null = null,

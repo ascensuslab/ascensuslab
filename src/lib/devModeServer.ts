@@ -10,13 +10,13 @@ import { createAdminClient } from "@/lib/supabase/server";
 //   2. its profiles.dev_mode column is true (phase-ae-dev-mode.sql).
 // The image routes call requireDevMode(user) right after their 401 check.
 
-export const DEV_MODE_DEFAULT_ACCOUNTS = [
+const DEV_MODE_DEFAULT_ACCOUNTS = [
   "admin@clients.realstagram.ai",
   "daniel@clients.realstagram.ai",
 ];
 
-export const DEV_MODE_OFF_MESSAGE = "Images are switched off — dev mode only.";
-export const DEV_MODE_MIGRATION = "run supabase/phase-ae-dev-mode.sql";
+const DEV_MODE_OFF_MESSAGE = "Images are switched off — dev mode only.";
+const DEV_MODE_MIGRATION = "run supabase/phase-ae-dev-mode.sql";
 
 // 42703 = raw Postgres "column does not exist" (what a select naming it gets);
 // PGRST204 = PostgREST's schema cache has no such column (what a write gets).
@@ -30,7 +30,7 @@ export class DevModeDbError extends Error {
 }
 
 /** The allowlist: DEV_MODE_ACCOUNTS (comma-separated) when set, else the built-in two. */
-export function devModeAccounts(): string[] {
+function devModeAccounts(): string[] {
   const raw = process.env.DEV_MODE_ACCOUNTS;
   const list = raw && raw.trim() ? raw.split(",") : DEV_MODE_DEFAULT_ACCOUNTS;
   return list.map((e) => e.trim().toLowerCase()).filter(Boolean);
@@ -65,7 +65,7 @@ export async function readDevMode(admin: SupabaseClient, userId: string): Promis
 }
 
 /** Allowlisted AND the column is on. Throws DevModeDbError before the migration. */
-export async function devModeOn(user: { id: string; email?: string | null }): Promise<boolean> {
+async function devModeOn(user: { id: string; email?: string | null }): Promise<boolean> {
   if (!devAllowed(user.email)) return false;
   return readDevMode(createAdminClient(), user.id);
 }

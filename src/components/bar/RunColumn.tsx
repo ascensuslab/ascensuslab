@@ -16,7 +16,7 @@
 
 import type { ReactNode } from "react";
 
-export type RunLength = {
+type RunLength = {
   mode: "auto" | "custom";
   /** seconds "auto" means (the clip's length, capped) */
   auto: number;
@@ -27,7 +27,7 @@ export type RunLength = {
   onChange: (next: { mode: "auto" | "custom"; value: number }) => void;
 };
 
-export type RunPrimary = {
+type RunPrimary = {
   label: string;
   /** keyboard hint, e.g. "⌘⏎" */
   shortcut?: string;
@@ -38,7 +38,7 @@ export type RunPrimary = {
   onBlockedClick?: () => void;
 };
 
-export type RunRatio = {
+type RunRatio = {
   value: string;
   /** e.g. WAN_RATIOS: "adaptive", "9:16", "16:9", "1:1", "4:3", "3:4" — the order a click cycles */
   options: readonly string[];

@@ -14,9 +14,9 @@ import type { StagedSource } from "@/components/bulk/useBulkStaging";
 
 export const BULK_CAROUSEL_CAP = 100;
 
-export type KeyMeta = { set: boolean; last4: string | null };
-export type BulkCarouselFailure = { name: string; error: string; carouselId?: string };
-export type BulkCarouselSnap = {
+type KeyMeta = { set: boolean; last4: string | null };
+type BulkCarouselFailure = { name: string; error: string; carouselId?: string };
+type BulkCarouselSnap = {
   phase: "idle" | "firing" | "done";
   ratio: Ratio;
   keyMeta: KeyMeta | null; // null = not checked yet

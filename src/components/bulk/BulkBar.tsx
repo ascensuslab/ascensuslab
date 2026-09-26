@@ -29,7 +29,7 @@ import PropsGrid from "@/components/bar/PropsGrid";
 import GeminiToggle from "@/components/bar/GeminiToggle";
 import { peekX, type PeekProps } from "@/components/bar/Peek";
 import { firstFrame } from "@/components/bulk/ClipGrid";
-import WardrobeFinder from "@/components/ui/WardrobeFinder";
+import { WardrobeFinder } from "@/components/ui/WardrobeFinder";
 import { openAtlasKeyDialog } from "@/components/rail/AccountPopover";
 import { characterAvatar, defaultAsset } from "@/lib/characters";
 import { fmtUsdFlat } from "@/lib/pricing";

@@ -17,5 +17,3 @@ export const MODELS = {
   /** Wan 3.0 replacement: body sizes from a body picture */
   wanBody: "google/gemini-3.8-flash",
 } as const;
-
-export type ModelSlug = (typeof MODELS)[keyof typeof MODELS];

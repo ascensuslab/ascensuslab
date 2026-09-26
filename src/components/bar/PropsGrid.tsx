@@ -12,7 +12,7 @@ import { MAX_PROP_LABEL, PROP_LABEL_ERROR, propLabelOk } from "@/lib/wan/compose
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import TokenChip from "./TokenChip";
 
-export type PropTile = {
+type PropTile = {
   url: string;
   label: string;
   /** "@Image6"… — shown once the upload finished */

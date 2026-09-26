@@ -179,7 +179,7 @@ export async function fetchAsDataUri(url: string): Promise<{ ok: true; dataUri: 
 // Settling (poll / webhook → R2 mirror) is src/lib/wanSettle.ts; getPrediction
 // above serves both models.
 
-export const WAN_MODEL = "alibaba/wan-3.0-prime/reference-to-video";
+const WAN_MODEL = "alibaba/wan-3.0-prime/reference-to-video";
 
 /** One reference for generateVideo: pictures in @Image1…N order, then the clip. */
 export type WanRefer = { url: string; type: "image" | "video" };

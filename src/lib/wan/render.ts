@@ -24,7 +24,7 @@ const SLOT = /\[\[(\w+)\]\]/g;
 const has = (o: object, key: string) => Object.prototype.hasOwnProperty.call(o, key);
 
 /** Python's str.splitlines(): no empty last line after a trailing break. */
-export function splitLines(text: string): string[] {
+function splitLines(text: string): string[] {
   const lines = text.split(LINE_BREAK);
   if (lines[lines.length - 1] === "") lines.pop();
   return lines;

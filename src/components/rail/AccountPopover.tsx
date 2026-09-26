@@ -40,7 +40,7 @@ import { useSpend } from "@/lib/useSpend";
 
 const OPEN_EVT = "rs-atlas-key-dialog";
 /** Fired on window after the key was saved or removed; detail = the new KeyMeta. */
-export const KEY_CHANGED_EVT = "rs-atlas-key";
+const KEY_CHANGED_EVT = "rs-atlas-key";
 
 /** Open the Atlas key dialog from anywhere (the provider hosts it). */
 export function openAtlasKeyDialog() {

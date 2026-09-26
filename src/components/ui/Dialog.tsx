@@ -9,7 +9,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Button from "@/components/ui/Button";
 
-export default function ConfirmDialog({
+function ConfirmDialog({
   open,
   title,
   children,

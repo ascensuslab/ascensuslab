@@ -16,7 +16,7 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 export type StackPos = { x: number; y: number; r: number; w: number; h: number };
 
 /** The prototype's positions for 1–3 people, the add card and the stack's width. */
-export function stackLayout(people: number): { cards: StackPos[]; add: { x: number; y: number }; width: number } {
+function stackLayout(people: number): { cards: StackPos[]; add: { x: number; y: number }; width: number } {
   if (people <= 1) return { cards: [{ x: 128, y: 40, r: 3, w: 150, h: 200 }], add: { x: 286, y: 44 }, width: 336 };
   const duo: StackPos[] = [
     { x: 134, y: 6, r: 4, w: 112, h: 150 },
@@ -100,7 +100,7 @@ export function ClipCard({ url, poster, label, onRemove, over, onDragOver, onDra
   );
 }
 
-export type PersonCardProps = Hover & {
+type PersonCardProps = Hover & {
   name: string;
   avatar?: string | null;
   /** "Replaces" (solo) / "Person 1"… / "Replaces · every clip" (Bulk) */
@@ -115,7 +115,7 @@ export type PersonCardProps = Hover & {
   onRemove?: () => void;
 };
 
-export function PersonCard({ name, avatar, role, pos, z = 2, lifted, onName, onRemove, ...hover }: PersonCardProps) {
+function PersonCard({ name, avatar, role, pos, z = 2, lifted, onName, onRemove, ...hover }: PersonCardProps) {
   return (
     <div
       className={`st-person${avatar ? "" : " noface"}`}

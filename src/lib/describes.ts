@@ -9,7 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 //     (fail + refund after a grace period). The provider is gone, so there
 //     is nothing to ask — any pending row can never resolve on its own.
 
-export type DescribeOutcome =
+type DescribeOutcome =
   | { status: "completed"; text: string; usage?: unknown }
   | { status: "failed"; error: string };
 
@@ -18,9 +18,9 @@ type TerminalFilters = {
   taskId?: string; // require a provider_task_id match
 };
 
-export type TerminalResult = "completed" | "failed" | "noop";
+type TerminalResult = "completed" | "failed" | "noop";
 
-export async function applyDescribeTerminal(
+async function applyDescribeTerminal(
   admin: SupabaseClient,
   describeId: string,
   outcome: DescribeOutcome,

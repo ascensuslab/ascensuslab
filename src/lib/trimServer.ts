@@ -17,7 +17,7 @@ import { r2Client, R2_BUCKET, R2_PUBLIC } from "@/lib/r2";
 import { CLIP_MAX_SECONDS } from "@/lib/wan/compose";
 import { probeClip } from "@/lib/wan/media";
 
-export const MAX_TRIM_SECONDS = 60; // driving clips are ≤20s; must finish well inside maxDuration
+const MAX_TRIM_SECONDS = 60; // driving clips are ≤20s; must finish well inside maxDuration
 const MAX_OUT_BYTES = 200 * 1024 * 1024; // sanity cap on the re-encoded clip
 // the callers' maxDuration is 120 s: ffmpeg is killed 15 s before it, leaving room for the upload
 const FFMPEG_TIMEOUT_MS = (120 - 15) * 1000;
@@ -43,7 +43,7 @@ export class TrimError extends Error {
 }
 
 /** The Board's own-storage check (null = fine): never let a trim fetch arbitrary hosts. */
-export function trimUrlError(url: string): string | null {
+function trimUrlError(url: string): string | null {
   if (!url.startsWith(R2_PUBLIC() + "/") || url.length > 600 || url.includes("..")) {
     return "url must be one of your storage files";
   }
@@ -173,7 +173,7 @@ export async function trimClip(opts: {
 }
 
 // ── /api/video/trim's body (pure; here so the route file only exports route fields) ──
-export const VIDEO_TRIM_MAX_SECONDS = 30; // = TOTAL_MAX_SECONDS: no Wan job can use more of a clip than this
+const VIDEO_TRIM_MAX_SECONDS = 30; // = TOTAL_MAX_SECONDS: no Wan job can use more of a clip than this
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);

@@ -61,8 +61,8 @@ const pyStr = (v: unknown): string => (typeof v === "string" ? v : pyRepr(v));
 const pyLen = (v: unknown): number => (Array.isArray(v) || typeof v === "string" ? v.length : 0);
 
 // ── the message items (analyze.py's items() / body_items()) ──────────────────
-export type WanMediaItem = { kind: "video" | "image"; src: string; what: string };
-export type WanItem = { kind: "text"; text: string } | WanMediaItem;
+type WanMediaItem = { kind: "video" | "image"; src: string; what: string };
+type WanItem = { kind: "text"; text: string } | WanMediaItem;
 
 /** The who's-who user message, in the order Gemini gets it: the notes, the clip, each face (and
  *  outfit), the background, each labelled reference. Body pictures and expression sheets are
@@ -121,7 +121,7 @@ export function bodyMessageParts(job: WanJob): WanItem[] {
 
 /** The lines analyze.py prints for a message: the text parts, and one "  [kind: file]" line per
  *  file (the run records say "  [kind sent as …]" there instead). */
-export function messageLines(items: WanItem[]): string[] {
+function messageLines(items: WanItem[]): string[] {
   return items.map((it) => (it.kind === "text" ? it.text : `  [${it.kind}: ${it.src.split(/[\\/]/).pop()}]`));
 }
 
@@ -132,7 +132,7 @@ export function messageText(system: string, items: WanItem[]): string {
 
 /** The @ tokens keep / notes / changes / description may use: @Video1, the outfits, the
  *  background, the labelled references. */
-export function allowedTokens(job: WanJob): Set<string> {
+function allowedTokens(job: WanJob): Set<string> {
   const ok = (r: WanUpload["role"]) => r === "outfit" || r === "background" || r === "prop";
   return new Set(["@Video1", ...uploads(job).filter((u) => ok(u.role)).map((u) => u.token)]);
 }
@@ -173,7 +173,7 @@ export function bodySchema(): Record<string, unknown> {
 
 // ── the answer checks (analyze.check(), word for word) ────────────────────────
 /** → the problems with Gemini's who's-who answer; empty means the prompt can use it. Never throws. */
-export function check(data: Obj, job: WanJob): string[] {
+function check(data: Obj, job: WanJob): string[] {
   const found: string[] = [];
   const labels = job.characters.map((_, i) => wanLabel(i));
   const assignments = (Array.isArray(data.assignments) ? data.assignments : []).map((a) => (isObj(a) ? a : {}));
@@ -257,7 +257,7 @@ function toAnalysis(d: Obj): WanAnalysis {
 /** A clip or picture → the data: URL Gemini gets. The default takes own-storage URLs (the SSRF
  *  guard is inside media.ts); the routes and the dry-run script pass their own. */
 export type WanMediaLoader = (item: WanMediaItem) => Promise<string>;
-export const ownStorageMedia: WanMediaLoader = (it) =>
+const ownStorageMedia: WanMediaLoader = (it) =>
   it.kind === "video" ? prepClipForLlm(it.src) : prepImageForLlm(it.src, it.what);
 
 /** Every settled before the first error is thrown: a failed picture must not leave the clip's

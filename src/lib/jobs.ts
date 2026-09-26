@@ -2,7 +2,7 @@
 // redesign) so the new studio and the old one share one implementation.
 // Pure data + merge logic, no React.
 
-export type JobState = "submitting" | "queued" | "generating" | "done" | "error";
+type JobState = "submitting" | "queued" | "generating" | "done" | "error";
 
 export type Job = {
   id: string; // React key: the DB row id once known, else a local uuid
@@ -54,7 +54,7 @@ function num(v: unknown): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
 
-export function rowToJob(row: GenRow): Job {
+function rowToJob(row: GenRow): Job {
   return {
     id: row.id,
     dbId: row.id,
@@ -96,7 +96,7 @@ function mergeOnto(cur: Job, incoming: Job, row: GenRow): Job {
   return next;
 }
 
-export const STATUS_RANK: Record<JobState, number> = {
+const STATUS_RANK: Record<JobState, number> = {
   submitting: 0,
   queued: 1,
   generating: 2,

@@ -25,11 +25,6 @@ export const RATIOS: Record<Ratio, {
 export const isRatio = (v: unknown): v is Ratio =>
   v === "4:5" || v === "3:4" || v === "9:16";
 
-// ── copy that ships verbatim (Addendum-11 §7 + screens) ────────────────────
-export const PROMISE_HTML = {
-  bold: "Same person, same place, same moment.",
-  rest: " All four slides are built from this one photo, with the face, the outfit and the background held fixed.",
-};
 export const COPY = {
   readingTitle: "Reading the photo",
   readingBody:
@@ -105,7 +100,7 @@ export function fmtElapsed(ms: number): string {
 }
 
 // ── row types (phase-z2 schema) ────────────────────────────────────────────
-export type SlideStatus = "wait" | "generating" | "done" | "failed";
+type SlideStatus = "wait" | "generating" | "done" | "failed";
 export type SlideRow = {
   id: string;
   carousel_id: string;

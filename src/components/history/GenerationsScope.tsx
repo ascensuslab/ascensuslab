@@ -54,7 +54,7 @@ function baseName(nameOrUrl: string): string {
 }
 
 /** m:ss for a length in seconds ("0:09") */
-export function fmtClock(sec: number): string {
+function fmtClock(sec: number): string {
   const s = Math.max(0, Math.round(sec));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
@@ -78,7 +78,7 @@ export type RowFacts = {
   promptText: string | null;
 };
 
-export function rowFacts(r: GenRow): RowFacts {
+function rowFacts(r: GenRow): RowFacts {
   const p = obj(r.params);
   const wan = isWanRow(r);
   const url = r.image_urls?.[0] ?? undefined;
@@ -141,7 +141,7 @@ export function rowFacts(r: GenRow): RowFacts {
 }
 
 /** "Aria in IMG_3649 · 480p · 10 s" (the lightbox title); image rows: "image · 1288 × 1712" */
-export function rowTitle(r: GenRow, f: RowFacts = rowFacts(r)): string {
+function rowTitle(r: GenRow, f: RowFacts = rowFacts(r)): string {
   if (f.wan) {
     const who = f.character && f.clipName ? `${f.character} in ${f.clipName}` : f.character || f.clipName || "video";
     return [who, f.resolution, f.seconds != null ? `${f.seconds} s` : null].filter(Boolean).join(" · ");
@@ -167,14 +167,14 @@ function rowMoney(r: GenRow): { short: string; long: string } | null {
   return { short: fmtUsd(usd), long: `${sec != null ? "" : "≈ "}${fmtUsd(usd)} · app` };
 }
 
-export function matchesGenFilter(r: GenRow, f: GenFilter): boolean {
+function matchesGenFilter(r: GenRow, f: GenFilter): boolean {
   if (f === "failed") return r.status === "failed";
   if (f === "video") return isVideoRow(r);
   if (f === "images") return !isVideoRow(r) && r.status !== "failed";
   return true;
 }
 
-export function matchesGenSearch(r: GenRow, q: string): boolean {
+function matchesGenSearch(r: GenRow, q: string): boolean {
   if (!q) return true;
   const needle = q.toLowerCase();
   if (r.prompt?.toLowerCase().includes(needle)) return true;

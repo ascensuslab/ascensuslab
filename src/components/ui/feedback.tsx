@@ -5,7 +5,7 @@
 // errors persist until dismissed, success auto-dismisses at 6s.
 // Fire from anywhere: toast({ kind, title, detail }) — <ToastHost/> renders.
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 export type ToastInput = {
   kind?: "ok" | "err";
@@ -94,14 +94,4 @@ export function Empty({ title, detail, action, variant }: {
       {action}
     </div>
   );
-}
-
-export function Skeleton({
-  className,
-  style,
-}: {
-  className?: string;
-  style?: CSSProperties;
-}) {
-  return <div className={["rs-skeleton", className].filter(Boolean).join(" ")} style={style} />;
 }

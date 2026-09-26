@@ -133,8 +133,6 @@ export function WardrobeFinder(props: WardrobeFinderProps) {
   return createPortal(<FinderWindow key={props.kind} {...props} />, document.body);
 }
 
-export default WardrobeFinder;
-
 type Upload = { uid: number; folder: string; name: string; preview: string };
 type Edit = { mode: "new" | "rename"; text: string };
 type Note = { bad: boolean; text: string };

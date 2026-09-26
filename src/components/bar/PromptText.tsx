@@ -15,7 +15,7 @@ import TokenChip from "./TokenChip";
 
 export const PROMPT_MAX = 20_000;
 
-export type PromptMarks = {
+type PromptMarks = {
   /** strings Gemini filled in (Replaces / Keeps / Notes / Changes / Body…) */
   gemini: string[];
   /** the user's extra instruction, verbatim */

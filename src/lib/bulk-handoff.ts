@@ -5,7 +5,7 @@
 
 import type { WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
 
-export const BULK_SEED_KEY = "realstagram.bulk.seed";
+const BULK_SEED_KEY = "realstagram.bulk.seed";
 
 /** A Bulk · Wan 3.0 batch takes at most this many clips (docs/CHARACTERS_BULK_WAN.md §8.2): the
  *  Board refuses more (never truncates), Bulk cuts to it with a toast, /api/bulk/batch-wan

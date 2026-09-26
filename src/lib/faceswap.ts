@@ -1,19 +1,19 @@
 import spec from "@/lib/faceswap-schema.json";
-import { buildNestedParams, checkParamValue, type ParamSpec } from "@/lib/param-spec";
+import { buildNestedParams, type ParamSpec } from "@/lib/param-spec";
 
 // The faceswap parameter surface (Phase N). The spec is GENERATED from the
 // worker's node_schema.json (comfyui-test-bench: `list_params krea_faceswap
 // --json`, slimmed). Validation runs through the shared param-spec engine.
 // Regenerate src/lib/faceswap-schema.json whenever the worker graph changes.
 
-export type FaceswapParamSpec = ParamSpec;
+type FaceswapParamSpec = ParamSpec;
 
-export const FACESWAP_SPEC = spec as FaceswapParamSpec[];
+const FACESWAP_SPEC = spec as FaceswapParamSpec[];
 
 // Curated surface (Daniel, 2026-07-28): prompt, seed, the full sampler, mask
 // expand, resize megapixels. Everything else stays at the graph's tuned value
 // and is rejected server-side — nothing unvetted reaches a worker.
-export const FACESWAP_ALLOWED = new Set([
+const FACESWAP_ALLOWED = new Set([
   "prompt",
   "seed",
   "sampler.steps",
@@ -25,13 +25,11 @@ export const FACESWAP_ALLOWED = new Set([
   "resize.megapixels",
 ]);
 
-export const FACESWAP_BLOCKED = new Set(
+const FACESWAP_BLOCKED = new Set(
   FACESWAP_SPEC.filter((p) => !FACESWAP_ALLOWED.has(p.param)).map((p) => p.param),
 );
 
 export const FACESWAP_EDITABLE = FACESWAP_SPEC.filter((p) => FACESWAP_ALLOWED.has(p.param));
-
-export const checkFaceswapValue = checkParamValue;
 
 export function buildFaceswapParams(overrides: Record<string, unknown>) {
   return buildNestedParams(FACESWAP_SPEC, FACESWAP_BLOCKED, overrides);

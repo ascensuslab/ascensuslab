@@ -37,7 +37,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -91,7 +90,7 @@ export type BulkInspTab = "compose" | "engine" | "carousel";
 // Carousel tab are image features — without dev mode Bulk is Clips · Wan 3.0 only.
 export const IMAGES_OFF = "Images are switched off — dev mode only.";
 /** A seed Bulk may apply: a Wan seed always; an image / frames seed only with dev mode. */
-export function seedAllowed(seed: BulkSeed, images: boolean): boolean {
+function seedAllowed(seed: BulkSeed, images: boolean): boolean {
   return images || !!seed.wan;
 }
 
@@ -114,7 +113,7 @@ export type StagedVideo = {
 };
 
 /** Server trims in flight at once (Bulk ingest, §5 R2). */
-export const TRIM_PARALLEL = 3;
+const TRIM_PARALLEL = 3;
 
 export type BulkFilter = "all" | "ready" | "running" | "done" | "failed";
 
@@ -141,7 +140,7 @@ export type WanStageForm = {
    *  (such a row takes no token and is not sent); `preview` = the local picture meanwhile */
   props: WanStageProp[];
 };
-export type WanStageProp = { uid: string; url: string; name?: string; label: string; preview?: string };
+type WanStageProp = { uid: string; url: string; name?: string; label: string; preview?: string };
 /** One clip's override: `on` = the override panel is open and counts; a blank notes / extra
  *  field and duration null inherit the batch's value. */
 export type WanClipOverride = {
@@ -157,7 +156,7 @@ export type WanClipOverride = {
 
 /** A clip's own outfit / background id as it will be sent: undefined (the batch's) when absent or
  *  when the id is no longer in the wardrobe (of that kind); null = none; else the id. Pure. */
-export function wanOwnLookId(
+function wanOwnLookId(
   id: string | null | undefined,
   kind: "outfit" | "background",
   wardrobe: readonly WardrobeItem[],
@@ -171,7 +170,7 @@ export function wanOwnLookId(
  *  when it has one (`own`), else the batch's; null = none. `batch.outfit` is the batch's RESOLVED
  *  outfit (the pick, or the character's default). Pure. */
 export type WanClipLook = { outfit: WardrobeItem | null; outfitOwn: boolean; background: WardrobeItem | null; backgroundOwn: boolean };
-export function wanClipLook(
+function wanClipLook(
   ov: Pick<WanClipOverride, "outfitId" | "backgroundId"> | undefined,
   batch: { outfit: WardrobeItem | null; background: WardrobeItem | null },
   wardrobe: readonly WardrobeItem[],
@@ -199,13 +198,13 @@ const WAN_FORM0: WanStageForm = {
 };
 export const WAN_OVERRIDE0: WanClipOverride = { on: false, notes: "", extra: "", duration: null };
 /** Gemini's analysis of one clip on the app's OpenRouter key (the contract's flat estimate). */
-export const WAN_ANALYSIS_EST_USD = 0.01;
+const WAN_ANALYSIS_EST_USD = 0.01;
 /** The server refuses a clip over this (src/lib/wan/media.ts MAX_CLIP_BYTES — server-only module). */
-export const WAN_MAX_CLIP_MB = 200;
+const WAN_MAX_CLIP_MB = 200;
 const OVER_LONG = CLIP_MAX_SECONDS + 0.05; // the same 0.05 s grace as the server
 
 /** A clip's length is over Wan's 14 s of reference video. */
-export const wanClipTooLong = (seconds: number) => seconds > OVER_LONG;
+const wanClipTooLong = (seconds: number) => seconds > OVER_LONG;
 /** An over-long clip whose server trim is still to come or running (not failed, not done). */
 export const wanTrimPending = (v: Pick<StagedVideo, "width" | "duration" | "trimmed" | "trim">): boolean =>
   v.width > 0 && wanClipTooLong(v.duration) && !v.trimmed && v.trim !== "failed";
@@ -213,12 +212,12 @@ export const wanTrimPending = (v: Pick<StagedVideo, "width" | "duration" | "trim
 /** The outfit pick a batch is sent with, checked against the wardrobe: null → null (no outfit);
  *  an outfit that is in `items` → its id; anything else (undefined, or an id no longer there) →
  *  undefined = the character's default outfit (the server's rule for an absent outfitId). */
-export function wanOutfitId(items: readonly WardrobeItem[], pick: string | null | undefined): string | null | undefined {
+function wanOutfitId(items: readonly WardrobeItem[], pick: string | null | undefined): string | null | undefined {
   if (pick === null) return null;
   return pick && items.some((i) => i.id === pick && i.kind === "outfit") ? pick : undefined;
 }
 /** The background a batch uses: a background that is in `items`, else null (none). */
-export function wanBackgroundId(items: readonly WardrobeItem[], pick: string | null | undefined): string | null {
+function wanBackgroundId(items: readonly WardrobeItem[], pick: string | null | undefined): string | null {
   return pick && items.some((i) => i.id === pick && i.kind === "background") ? pick : null;
 }
 
@@ -228,7 +227,7 @@ export type WanFreshPicks = { basis: readonly WardrobeItem[]; items: readonly Wa
 /** The wardrobe the Wan tab's picks are checked against: the last read, plus the fresh picks
  *  while that read is still the one they were made against. The next read replaces them — from
  *  then on a pick counts only when the server still has it. */
-export function wanKnownWardrobe(read: readonly WardrobeItem[], fresh: WanFreshPicks | null): readonly WardrobeItem[] {
+function wanKnownWardrobe(read: readonly WardrobeItem[], fresh: WanFreshPicks | null): readonly WardrobeItem[] {
   if (!fresh || fresh.basis !== read) return read;
   const extra = fresh.items.filter((p) => !read.some((i) => i.id === p.id));
   return extra.length > 0 ? [...read, ...extra] : read;
@@ -238,7 +237,7 @@ export function wanKnownWardrobe(read: readonly WardrobeItem[], fresh: WanFreshP
  *  against the characters); outfitId absent = the character's default outfit, null = none;
  *  backgroundId absent / null = none. The picks are checked against the wardrobe later, when a
  *  batch is built — a seed may arrive before the library is read. */
-export function wanFormOfSeed(w: WanSeed): WanStageForm {
+function wanFormOfSeed(w: WanSeed): WanStageForm {
   const s = w.settings ?? {};
   return {
     characterId: typeof w.characterId === "string" && w.characterId ? w.characterId : null,
@@ -269,7 +268,7 @@ export function wanFormOfSeed(w: WanSeed): WanStageForm {
 }
 
 /** The length a clip's video gets: its override, else the batch's; "auto" = wanAutoDuration. */
-export function wanClipDuration(
+function wanClipDuration(
   v: { duration: number },
   batch: number | "auto",
   ov?: WanClipOverride | null,
@@ -298,7 +297,7 @@ export type WanStagingIssues = {
  *  the contract's order, in the bar's words (each stands alone under the Queue pill): key ·
  *  character · (wardrobe) · clips · reading · trimming · over 14 s (a failed trim) · undecodable ·
  *  (length) · (props) · (the job: ≤ 10 pictures) · uploading. */
-export function wanStagingIssues(a: {
+function wanStagingIssues(a: {
   keyMeta: KeyMeta | null;
   characterId: string | null;
   character: CharacterWithAssets | null;
@@ -412,7 +411,7 @@ export const WAN_CLIPS_BLOCKER = "Add clips first";
 /** The props' tokens as Wan will number them (compose.ts uploads(): the clip, the character's
  *  face → body → expression sheet → outfit, the background, then the props that have a url) —
  *  keyed by the prop's uid; {} without a character (the count depends on its pictures). Pure. */
-export function wanPropTokens(a: {
+function wanPropTokens(a: {
   character: CharacterWithAssets | null;
   outfit: WardrobeItem | null | undefined;
   background: WardrobeItem | null;
@@ -474,7 +473,7 @@ export type WanBatchBody = {
     overrides?: { outfitId?: string | null; backgroundId?: string | null };
   }[];
 };
-export function wanBatchBody(a: {
+function wanBatchBody(a: {
   form: WanStageForm;
   character: CharacterWithAssets;
   clips: readonly { id: string; url: string; name: string; duration: number; width: number; height: number }[];
@@ -1687,9 +1686,4 @@ export function useBulk(): BulkStore {
   const s = useContext(BulkCtx);
   if (!s) throw new Error("useBulk outside BulkCtx");
   return s;
-}
-
-/** the memoized ratio label list for chips */
-export function useRatioLabels() {
-  return useMemo(() => RATIOS.map((r) => r.label), []);
 }

@@ -75,7 +75,7 @@ export function groupByDay<T>(rows: T[], iso: (r: T) => string): { key: string; 
 
 // ── generations ──
 
-export type GenParams = {
+type GenParams = {
   seed?: number;
   steps?: number;
   cfg?: number;

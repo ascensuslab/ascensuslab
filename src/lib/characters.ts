@@ -71,7 +71,7 @@ export type CharacterPick = { outfit?: WardrobeItem | null; background?: Wardrob
 export const CHARACTER_NAME_MAX = 80;
 
 /** Asset order everywhere: sort, then the older first. */
-export const byAssetSort = (a: CharacterAsset, b: CharacterAsset): number =>
+const byAssetSort = (a: CharacterAsset, b: CharacterAsset): number =>
   a.sort - b.sort || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
 
 /** An empty list for every role. */

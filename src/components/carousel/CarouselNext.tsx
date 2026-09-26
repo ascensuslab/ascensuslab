@@ -348,7 +348,7 @@ function SlotView({ s, pos, selected, elapsed, orderable, dragging, showLineBefo
 }
 
 // ── inspector panes ─────────────────────────────────────────────────────────
-function RunPane({ analyzing, doneN, genN, failedN, elapsed, spent, slides }: {
+function RunPane({ analyzing, doneN, genN, elapsed, spent, slides }: {
   analyzing: boolean; doneN: number; genN: number; failedN: number;
   elapsed: string; spent: number; slides: SlideRow[];
 }) {

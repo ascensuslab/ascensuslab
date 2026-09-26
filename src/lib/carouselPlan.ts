@@ -10,7 +10,7 @@ import { chatJson } from "@/lib/openrouter";
 import { MODELS } from "@/lib/llm-models";
 
 // ── the metaprompt (spec: verbatim, deliberately example-free) ─────────────
-export const METAPROMPT = `You are planning a controlled four-slide social-media carousel edit from the attached reference photo of an AI influencer.
+const METAPROMPT = `You are planning a controlled four-slide social-media carousel edit from the attached reference photo of an AI influencer.
 
 Return valid JSON only. No Markdown fences, no commentary, no keys beyond the schema below.
 
@@ -99,7 +99,7 @@ Slide recipes:
 
 4. "back_view": Keep the camera and setting fixed. The subject turns fully away from the camera into a confident, flattering back pose while staying in the same spot at the same scale: weight shifted onto one hip, a slight natural arch of the back, posture that presents her silhouette at its best, looking back at the camera over one shoulder so the recognizable face stays clearly visible. Arrange the arms and hands naturally and gracefully for the turned stance. Keep the outfit exactly as shown from behind with its fit unchanged, and render her figure generously from this angle - show a full, rounded, heart-shape booty silhouette consistent with the source subject's curves, never slimmed or flattened.`;
 
-export type CarouselManifest = {
+type CarouselManifest = {
   adult_confirmed: boolean;
   prompts: Record<string, string>;
   [k: string]: unknown;
@@ -108,7 +108,7 @@ export type CarouselManifest = {
 // The four fired recipes — must match RECIPES in lib/carousels.ts and the
 // metaprompt's "prompts" block (near_original/context_cutaway were dropped
 // 2026-08-10: the planner writes only what the app actually submits).
-export const PROMPT_KEYS = ["subtle_variation", "side_profile", "pose_change", "back_view"] as const;
+const PROMPT_KEYS = ["subtle_variation", "side_profile", "pose_change", "back_view"] as const;
 
 const S = { type: "string" } as const;
 const A = { type: "array", items: { type: "string" } } as const;
@@ -129,7 +129,7 @@ const MANIFEST_SCHEMA = obj({
   prompts: obj(Object.fromEntries(PROMPT_KEYS.map((k) => [k, S]))),
 });
 
-export function validManifest(obj: unknown): obj is CarouselManifest {
+function validManifest(obj: unknown): obj is CarouselManifest {
   if (!obj || typeof obj !== "object") return false;
   const prompts = (obj as { prompts?: unknown }).prompts;
   if (!prompts || typeof prompts !== "object") return false;

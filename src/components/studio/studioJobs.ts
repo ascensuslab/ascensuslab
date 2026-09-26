@@ -80,7 +80,7 @@ export function matchesVideoFilter(j: Job, f: VideoFilter, characters?: readonly
 }
 
 /** "the woman in @Video1 walking past the storefront" → "the woman walking past the storefront". */
-export function targetWords(target: string): string {
+function targetWords(target: string): string {
   return target
     .replace(/\s+in\s+@Video1\b/g, "")
     .replace(/@Video1/g, "the clip")

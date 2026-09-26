@@ -6,7 +6,7 @@
 // loading, TileFail failure, .ov hover meta, .pick/.on selection — inside one
 // box that never reflows.
 
-import type { DragEvent, KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import CardMedia, { VIDEO_URL_RE } from "@/components/CardMedia";
 import { TileFail } from "@/components/ui/unified";
 import type { ThumbWidth } from "@/lib/thumb";
@@ -124,15 +124,4 @@ export default function GridTile({
       {children}
     </button>
   );
-}
-
-/** drag payload helper for grids whose items aren't generations */
-export function urlDragProps(url: string) {
-  return {
-    draggable: true,
-    onDragStart: (e: DragEvent) => {
-      e.dataTransfer.setData("text/uri-list", url);
-      e.dataTransfer.setData("text/plain", url);
-    },
-  };
 }

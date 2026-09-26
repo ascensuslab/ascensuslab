@@ -17,8 +17,8 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import type { WardrobeItem } from "@/lib/wardrobe";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
-export type WardrobeRowKind = "outfit" | "background";
-export type WhoChip = { id: string; name: string; avatar?: string | null };
+type WardrobeRowKind = "outfit" | "background";
+type WhoChip = { id: string; name: string; avatar?: string | null };
 export type FolderCount = { path: string; n: number; label?: string };
 /** The picture fields the bar needs (a WardrobeItem fits). */
 export type WardrobePic = Pick<WardrobeItem, "id" | "url" | "name" | "folder">;
@@ -52,7 +52,7 @@ export type WardrobeRowProps = {
 const NONE: Record<WardrobeRowKind, string> = { outfit: "Use the clip’s outfit", background: "Keep the clip’s background" };
 const TITLE: Record<WardrobeRowKind, string> = { outfit: "Outfit", background: "Background" };
 
-export const RECENT_KEY = "rs.wardrobe.recent";
+const RECENT_KEY = "rs.wardrobe.recent";
 const RECENT_MAX = 5;
 
 function readRecent(): string[] {
@@ -91,7 +91,7 @@ function SearchIcon() {
   );
 }
 /** "Use the clip’s outfit": a play triangle in a frame. */
-export function ClipFrameIcon() {
+function ClipFrameIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden>
       <rect x="5" y="4" width="14" height="16" rx="2.5" />
@@ -102,7 +102,7 @@ export function ClipFrameIcon() {
 
 /** The folder picker chip + its searchable list (scales to 100+ folders: a plain scrolled
  *  list with a search input, "Recent" first — localStorage rs.wardrobe.recent, last 5). */
-export function FolderChip({ folders, folder, onFolder }: {
+function FolderChip({ folders, folder, onFolder }: {
   folders: FolderCount[];
   folder: string;
   onFolder: (path: string) => void;

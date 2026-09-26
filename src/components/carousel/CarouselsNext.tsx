@@ -22,7 +22,7 @@ import { exportCarouselsZip } from "@/components/carousel/exportZip";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { BILLING_MODE, CAROUSEL_SLIDE_USD, estCarouselUsd, fmtUsdFlat } from "@/lib/pricing";
 import {
-  autoTitle, doneSlides, isRatio, RATIOS, RECIPES, recipeLabel, type CarouselRow, type Ratio,
+  autoTitle, doneSlides, RATIOS, RECIPES, recipeLabel, type CarouselRow, type Ratio,
 } from "@/lib/carousels";
 
 type Sort = "Recent" | "Name";

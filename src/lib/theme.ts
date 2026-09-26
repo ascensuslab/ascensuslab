@@ -14,10 +14,10 @@
 import { useEffect, useState } from "react";
 
 export type ThemePref = "system" | "light" | "dark";
-export const THEME_KEY = "rs.theme";
+const THEME_KEY = "rs.theme";
 const ORDER: ThemePref[] = ["system", "light", "dark"];
 
-export function getThemePref(): ThemePref {
+function getThemePref(): ThemePref {
   if (typeof window === "undefined") return "system";
   let v: string | null = null;
   try {
@@ -26,13 +26,13 @@ export function getThemePref(): ThemePref {
   return v === "light" || v === "dark" ? v : "system";
 }
 
-export function resolveTheme(pref: ThemePref): "light" | "dark" {
+function resolveTheme(pref: ThemePref): "light" | "dark" {
   if (pref !== "system") return pref;
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return "dark";
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-export function applyThemePref(pref: ThemePref) {
+function applyThemePref(pref: ThemePref) {
   try {
     if (pref === "system") localStorage.removeItem(THEME_KEY);
     else localStorage.setItem(THEME_KEY, pref);

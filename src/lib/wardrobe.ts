@@ -13,7 +13,6 @@ import { apiCall, type ApiMethod } from "@/lib/apiCall";
 import type { PresignScope } from "@/lib/uploadClient";
 
 export type WardrobeKind = "outfit" | "background";
-export const WARDROBE_KINDS: readonly WardrobeKind[] = ["outfit", "background"];
 export const isWardrobeKind = (v: unknown): v is WardrobeKind => v === "outfit" || v === "background";
 
 export type WardrobeItem = {
@@ -68,7 +67,7 @@ export const folderLeaf = (path: string): string => path.slice(path.lastIndexOf(
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 const byName = (a: string, b: string): number => collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 /** Tree order: name by name (case aside, numbers in order), a folder right before its subfolders. */
-export function compareFolders(a: string, b: string): number {
+function compareFolders(a: string, b: string): number {
   const pa = a.split("/");
   const pb = b.split("/");
   for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
@@ -94,7 +93,7 @@ export function folderTree(items: readonly Pick<WardrobeItem, "folder">[], extra
 
 type Ordered = Pick<WardrobeItem, "folder" | "sort" | "created_at">;
 /** The library's order: by folder (tree order), then sort, then the older first. */
-export const byWardrobeOrder = (a: Ordered, b: Ordered): number =>
+const byWardrobeOrder = (a: Ordered, b: Ordered): number =>
   compareFolders(a.folder, b.folder) || a.sort - b.sort || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
 
 /** The items directly in `folder` ("" = the top), in order (sort, then the older first).

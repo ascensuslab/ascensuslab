@@ -28,8 +28,8 @@ import { isOwnStorageUrl } from "@/lib/media";
 /** A file the user has to change (not ours, unreadable, too big, not a video) — a 400. */
 export class WanMediaError extends Error {}
 
-export const CLIP_INLINE_MAX = 8 * 1024 * 1024; // analyze.py: a bigger clip is re-encoded to 720p before sending
-export const IMAGE_EDGE = 1024; // analyze.py: pictures go at most this big on the long edge
+const CLIP_INLINE_MAX = 8 * 1024 * 1024; // analyze.py: a bigger clip is re-encoded to 720p before sending
+const IMAGE_EDGE = 1024; // analyze.py: pictures go at most this big on the long edge
 export const MAX_CLIP_BYTES = 200 * 1024 * 1024; // a clip of at most 14 s; more is refused mid-download
 export const MAX_PICTURE_BYTES = 32 * 1024 * 1024; // = /api/upload/presign's image cap
 const MAX_INLINE_CLIP_BYTES = 48 * 1024 * 1024; // never inline more than this into one Gemini request

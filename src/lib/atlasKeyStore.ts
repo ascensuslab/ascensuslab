@@ -23,14 +23,14 @@ function secretKey(): Buffer {
 }
 
 // v1:base64(iv | authTag | ciphertext)
-export function encryptAtlasKey(plain: string): string {
+function encryptAtlasKey(plain: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", secretKey(), iv);
   const ct = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
   return `v1:${Buffer.concat([iv, cipher.getAuthTag(), ct]).toString("base64")}`;
 }
 
-export function decryptAtlasKey(stored: string): string {
+function decryptAtlasKey(stored: string): string {
   if (!stored.startsWith("v1:")) throw new AtlasKeyConfigError("unknown atlas key ciphertext version");
   const raw = Buffer.from(stored.slice(3), "base64");
   const iv = raw.subarray(0, 12);

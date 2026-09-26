@@ -37,7 +37,7 @@ const WEEK_DAYS = 7;
 
 type LedgerRow = SpendRow & { id: string; created_at: string };
 
-export type LedgerDay = {
+type LedgerDay = {
   key: string;
   /** app spend: rowUsd of the day's completed rows + the day's describes × the flat estimate */
   app: number;
@@ -45,7 +45,7 @@ export type LedgerDay = {
   atlas: number;
 };
 
-export type Ledger = {
+type Ledger = {
   days: LedgerDay[];
   /** the four cards */
   weekApp: number;
@@ -56,7 +56,7 @@ export type Ledger = {
   weekAnalyses: number;
 };
 
-export function useSpendLedger(): Ledger | null {
+function useSpendLedger(): Ledger | null {
   const [ledger, setLedger] = useState<Ledger | null>(null);
 
   useEffect(() => {
@@ -145,7 +145,7 @@ export function useSpendLedger(): Ledger | null {
 
 // ── shared chrome ──
 
-export function CostsHead({ title = "Costs", sub = "real dollars · this week and 30 days" }: { title?: string; sub?: string }) {
+function CostsHead({ title = "Costs", sub = "real dollars · this week and 30 days" }: { title?: string; sub?: string }) {
   return (
     <div className="st-head">
       <span className="st-title">{title}</span>

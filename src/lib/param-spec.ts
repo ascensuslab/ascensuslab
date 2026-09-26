@@ -16,7 +16,7 @@ export type ParamSpec = {
 };
 
 /** Validate one override against its spec entry. Returns an error string or null. */
-export function checkParamValue(p: ParamSpec, value: unknown): string | null {
+function checkParamValue(p: ParamSpec, value: unknown): string | null {
   switch (p.type) {
     case "BOOLEAN":
       return typeof value === "boolean" ? null : `${p.param}: expected true/false`;

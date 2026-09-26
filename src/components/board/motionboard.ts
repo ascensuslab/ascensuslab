@@ -37,7 +37,7 @@ export class BoardConflictError extends Error {
   }
 }
 
-export type BoardCard = {
+type BoardCard = {
   id: string;
   kind: "video" | "image";
   file: string; // absolute R2 URL (dataset.file is the undo-diff key)
@@ -55,7 +55,7 @@ export type BoardCard = {
    *  a player / the poster capture once its metadata loads (absent = unknown) */
   seconds?: number;
 };
-export type BoardBundle = {
+type BoardBundle = {
   id: string;
   num: number;
   videoIds: string[];

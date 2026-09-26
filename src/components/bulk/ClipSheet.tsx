@@ -16,7 +16,7 @@ import { clipId, firstFrame, hasOwnSettings } from "@/components/bulk/ClipGrid";
 import { fmtUsdFlat } from "@/lib/pricing";
 import { wanAutoDuration } from "@/lib/wan/settings";
 
-export const SHEET_W = 340;
+const SHEET_W = 340;
 const SHEET_H = 440;
 
 /** Where the sheet opens: beside the tile (right, else left), inside the panel, above the bar. */

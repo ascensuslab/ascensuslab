@@ -12,7 +12,7 @@ import { toast } from "@/components/ui/feedback";
 import { uploadFile } from "@/lib/uploadClient";
 import { MODELS } from "@/lib/llm-models";
 
-export const DEFAULT_DESCRIBE_INSTRUCTION =
+const DEFAULT_DESCRIBE_INSTRUCTION =
   "Describe this image as a detailed text-to-image prompt: subject, pose, clothing, setting, lighting, camera framing and overall style, as comma-separated tags followed by one flowing sentence.";
 
 // The designed preset chips (Stone redesign: "Character features", "Outfit", "Scene", "Pose",
@@ -38,7 +38,7 @@ export const DESCRIBE_PRESETS: { name: string; text: string }[] = [
   },
 ];
 
-export type CardState = "submitting" | "pending" | "done" | "error";
+type CardState = "submitting" | "pending" | "done" | "error";
 
 export type DescribeCard = {
   id: string; // React key: the DB row id once known, else a local uuid
