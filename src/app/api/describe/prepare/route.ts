@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { r2Client } from "@/lib/r2";
 
 // Downscale a describe input to ≤1MP before it ever reaches the model —
 // vision token cost scales with resolution, so this caps the input price.
@@ -10,23 +12,11 @@ import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 const MAX_PIXELS = 1_000_000;
 const MAX_FETCH_BYTES = 32 * 1024 * 1024;
 
-let _s3: S3Client | null = null;
-function s3(): S3Client {
-  if (!_s3) {
-    _s3 = new S3Client({
-      region: "auto",
-      endpoint: process.env.R2_ENDPOINT,
-      credentials: {
-        accessKeyId: process.env.CLOUDFLARE_R2_ACCESS_KEY_ID ?? "",
-        secretAccessKey: process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY ?? "",
-      },
-    });
-  }
-  return _s3;
-}
-
 export async function POST(req: NextRequest) {
   try {
+    // Session check of its own since 2026-09-26 (the middleware answers 401 first anyway —
+    // belt and braces like every other session route).
+    if (!(await requireUser())) return unauthorized();
     const { imageUrl } = (await req.json()) as { imageUrl?: string };
     if (!imageUrl || !/^https:\/\//.test(imageUrl)) {
       return NextResponse.json({ error: "imageUrl (https) required" }, { status: 400 });
@@ -69,7 +59,7 @@ export async function POST(req: NextRequest) {
       .toBuffer();
 
     const key = `describe-inputs/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.jpg`;
-    await s3().send(
+    await r2Client().send(
       new PutObjectCommand({
         Bucket: process.env.R2_BUCKET ?? "realstagram",
         Key: key,
@@ -88,7 +78,6 @@ export async function POST(req: NextRequest) {
       originalHeight: h,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }

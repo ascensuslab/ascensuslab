@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { join } from "node:path";
-import { createClient } from "@/lib/supabase/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { runAnalysis, WanAnalysisError, type WanMediaLoader } from "@/lib/wan/analyze";
 import {
   downloadOwnMedia, dropTempDir, makeTempDir, MAX_CLIP_BYTES,
@@ -26,11 +26,8 @@ export async function POST(req: NextRequest) {
   const started = Date.now();
   let tmp: string | null = null;
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const body = (await req.json().catch(() => null)) as { job?: unknown } | null;
     const read = readWanJob(body?.job);
@@ -58,7 +55,7 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     if (err instanceof WanMediaError) return NextResponse.json({ error: err.message }, { status: 400 });
     if (err instanceof WanAnalysisError) return NextResponse.json({ error: err.message }, { status: err.status });
-    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
+    return failed(err);
   } finally {
     await dropTempDir(tmp);
   }

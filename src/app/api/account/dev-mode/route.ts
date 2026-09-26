@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import {
   DevModeDbError,
   devAllowed,
@@ -16,34 +17,23 @@ import {
 //                             purpose) → { allowed, on }.
 // Before phase-ae-dev-mode.sql runs, both answer 500 with the migration's name.
 
-async function requireUser() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user;
-}
-
 export async function GET() {
   try {
     const user = await requireUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    if (!user) return unauthorized();
     if (!devAllowed(user.email)) return NextResponse.json({ allowed: false, on: false });
     const on = await readDevMode(createAdminClient(), user.id);
     return NextResponse.json({ allowed: true, on });
   } catch (err) {
     // DevModeDbError's message is the migration's name — surfaced verbatim.
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : String(err) },
-      { status: 500 },
-    );
+    return failed(err);
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
     const user = await requireUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    if (!user) return unauthorized();
     if (!devAllowed(user.email)) return NextResponse.json({ error: "not allowed" }, { status: 403 });
 
     const body = (await req.json().catch(() => null)) as { on?: unknown } | null;
@@ -66,9 +56,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ allowed: true, on: (data as { dev_mode?: unknown }).dev_mode === true });
   } catch (err) {
     // DevModeDbError's message is the migration's name — surfaced verbatim.
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : String(err) },
-      { status: 500 },
-    );
+    return failed(err);
   }
 }

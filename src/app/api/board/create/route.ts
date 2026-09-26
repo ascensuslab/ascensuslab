@@ -1,16 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { DEFAULT_BOARD_DATA, boardMigrationHint } from "@/lib/board";
 
 // MotionBoard (Phase Z7) — create a fresh board with the default doc.
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const body = (await req.json().catch(() => ({}))) as { name?: unknown };
     const name =
@@ -28,7 +26,6 @@ export async function POST(req: NextRequest) {
     if (error || !row) throw new Error(error?.message ?? "insert failed");
     return NextResponse.json({ id: row.id });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }

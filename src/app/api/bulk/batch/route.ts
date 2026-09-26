@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
-import { requireDevMode } from "@/lib/devModeServer";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireDevModeUser, requireUser, unauthorized } from "@/lib/apiRoute";
 import { checkHfLora } from "@/lib/hf-lora";
 import { getGenerationCost } from "@/lib/credits";
 import { normalizeBulkDenoise } from "@/lib/bulk-defaults";
@@ -68,13 +68,8 @@ function resolveFixedDims(
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    const devGate = await requireDevMode(user);
-    if (devGate) return devGate;
+    const { user, response } = await requireDevModeUser();
+    if (response) return response;
 
     const body = (await req.json()) as CreateBody;
     const aspect = body.aspect === "source" ? "source" : "3:4";
@@ -308,8 +303,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ batchId: batch.id, total: items.length * repeats, cost, balance });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }
 
@@ -324,11 +318,8 @@ const TRANSITIONS: Record<string, string[]> = {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const { batchId, status } = (await req.json()) as { batchId?: string; status?: string };
     if (!batchId || !UUID_RE.test(batchId)) {
@@ -354,7 +345,6 @@ export async function PATCH(req: NextRequest) {
     if (!row) return NextResponse.json({ error: "batch not found" }, { status: 404 });
     return NextResponse.json({ batchId: row.id, status: row.status });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
 import { MAX_WAN_CLIPS } from "@/lib/bulk-handoff";
 import {
@@ -55,11 +56,8 @@ function readText(v: unknown): { ok: true; value?: string } | { ok: false } {
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const raw = await req.json().catch(() => null);
     const body: Obj = isObj(raw) ? raw : {};
@@ -241,6 +239,6 @@ export async function POST(req: NextRequest) {
     // a CharactersDbError / WardrobeDbError lands here too: its message is "run
     // supabase/phase-ab-characters.sql" when the characters tables are missing, "run
     // supabase/phase-ad-wardrobe.sql" when the wardrobe is
-    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
+    return failed(err);
   }
 }

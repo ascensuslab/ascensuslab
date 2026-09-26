@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { BOARD_UUID_RE, boardMigrationHint } from "@/lib/board";
 
 // MotionBoard (Phase Z7/Z7b) — load + save one board. The whole board is one
@@ -13,11 +14,8 @@ const MAX_DATA_BYTES = 2 * 1024 * 1024; // a board is coordinates, not media
 
 export async function GET(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const id = req.nextUrl.searchParams.get("id") ?? "";
     if (!BOARD_UUID_RE.test(id)) return NextResponse.json({ error: "bad board id" }, { status: 400 });
@@ -36,18 +34,14 @@ export async function GET(req: NextRequest) {
     data.name = row.name;
     return NextResponse.json({ id: row.id, name: row.name, data, rev: row.rev ?? 0 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const body = (await req.json()) as {
       id?: string;
@@ -107,7 +101,6 @@ export async function POST(req: NextRequest) {
       { status: 409 },
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }

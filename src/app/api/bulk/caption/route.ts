@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
-import { requireDevMode } from "@/lib/devModeServer";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireDevModeUser } from "@/lib/apiRoute";
 import { captionForCharacter, openrouterKeySet } from "@/lib/openrouter";
 import { isWanBatch } from "@/lib/bulkKind";
 
@@ -29,13 +29,8 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    const devGate = await requireDevMode(user);
-    if (devGate) return devGate;
+    const { user, response } = await requireDevModeUser();
+    if (response) return response;
 
     const { itemId } = (await req.json()) as { itemId?: string };
     if (!itemId || !UUID_RE.test(itemId)) {
@@ -164,7 +159,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ prompt: result.caption });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { paymentsEnabled } from "@/lib/flags";
 
 // Start a credit-pack purchase: pending txn → NOWPayments hosted invoice.
@@ -12,13 +13,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "payments disabled" }, { status: 403 });
   }
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    }
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const { packId } = (await req.json()) as { packId?: string };
     if (!packId) {
@@ -84,7 +80,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ invoiceUrl: invoice.invoice_url, txnId: txn.id });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }

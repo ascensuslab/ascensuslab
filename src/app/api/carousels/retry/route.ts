@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
-import { requireDevMode } from "@/lib/devModeServer";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireDevModeUser } from "@/lib/apiRoute";
 import { fetchAsDataUri, submitNano } from "@/lib/atlas";
 import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
 import { carouselWebhookUrl } from "@/lib/atlasWebhook";
@@ -15,11 +15,8 @@ export const maxDuration = 120;
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    const devGate = await requireDevMode(user);
-    if (devGate) return devGate;
+    const { user, response } = await requireDevModeUser();
+    if (response) return response;
     const { slideId } = (await req.json()) as { slideId?: string };
     if (!slideId) return NextResponse.json({ error: "slideId required" }, { status: 400 });
 
@@ -101,6 +98,6 @@ export async function POST(req: NextRequest) {
       .eq("carousel_id", slide.carousel_id).eq("user_id", user.id).order("idx");
     return NextResponse.json({ ok: true, slides: fresh ?? [] });
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
+    return failed(err);
   }
 }

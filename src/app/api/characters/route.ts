@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { CHARACTER_NAME_MAX, emptyAssets, type CharacterSettings } from "@/lib/characters";
 import {
   CHARACTER_COLS,
@@ -46,16 +47,6 @@ const MAX_TEXT = 10_000; // the notes for Gemini, the extra instruction (= /api/
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
-const failed = (e: unknown) =>
-  NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
-
-async function requireUser() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user;
-}
 
 type Fields = { name?: string; gender?: WanGender; notes?: string; extra?: string; settings?: CharacterSettings };
 
@@ -107,7 +98,7 @@ function readFields(body: Obj, creating: boolean): Fields | { error: string } {
 
 export async function GET() {
   const user = await requireUser();
-  if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (!user) return unauthorized();
   try {
     return NextResponse.json({ characters: await listCharactersForUser(createAdminClient(), user.id) });
   } catch (e) {
@@ -117,7 +108,7 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const user = await requireUser();
-  if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (!user) return unauthorized();
   const body = await req.json().catch(() => null);
   if (!isObj(body)) return bad("The request has no character.");
   const fields = readFields(body, true);
@@ -137,7 +128,7 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   const user = await requireUser();
-  if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (!user) return unauthorized();
   const body = await req.json().catch(() => null);
   if (!isObj(body)) return bad("The request has no character.");
   const id = readUuid(body.id);
@@ -188,7 +179,7 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const user = await requireUser();
-  if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (!user) return unauthorized();
   const body = await req.json().catch(() => null);
   const id = readUuid(isObj(body) ? body.id : undefined);
   if (!id) return NextResponse.json(NOT_FOUND, { status: 404 });

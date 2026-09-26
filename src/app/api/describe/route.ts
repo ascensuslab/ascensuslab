@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { describeImage } from "@/lib/openrouter";
 
 // Image → prompt (Phase A of the UX overhaul, 2026-08-02; Gemini via
@@ -20,13 +21,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "imageUrl (https) required" }, { status: 400 });
     }
 
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    }
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const result = await describeImage(imageUrl, prompt ?? "");
     if (!result.ok) {
@@ -56,7 +52,6 @@ export async function POST(req: NextRequest) {
       creditsCharged: 0,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }

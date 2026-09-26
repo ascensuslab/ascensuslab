@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { errorMessage, failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { validateAtlasKey } from "@/lib/atlas";
 import {
   AtlasKeyConfigError,
@@ -12,27 +13,21 @@ import {
 // once and never comes back out — GET returns only {set, last4, savedAt}.
 // POST validates the key against Atlas before storing it encrypted.
 
-async function requireUser() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  return user;
-}
-
 export async function GET() {
   try {
     const user = await requireUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    if (!user) return unauthorized();
     const meta = await getAtlasKeyMeta(createAdminClient(), user.id);
     return NextResponse.json(meta);
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
+    return failed(err);
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
     const user = await requireUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    if (!user) return unauthorized();
     const { key } = (await req.json()) as { key?: string };
     const trimmed = typeof key === "string" ? key.trim() : "";
     if (trimmed.length < 8) {
@@ -46,24 +41,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ set: true, last4: trimmed.slice(-4) });
   } catch (err) {
     if (err instanceof AtlasKeyConfigError) {
-      return NextResponse.json({ error: err.message }, { status: 503 });
+      return failed(err, 503);
     }
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = errorMessage(err);
     // table not migrated yet reads as a store failure — say which SQL to run
     const hint = /atlas_keys/.test(msg) || /relation .* does not exist/i.test(msg)
       ? " — run supabase/phase-z3-atlas-keys.sql first"
       : "";
-    return NextResponse.json({ error: msg + hint }, { status: 500 });
+    return failed(msg + hint);
   }
 }
 
 export async function DELETE() {
   try {
     const user = await requireUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    if (!user) return unauthorized();
     await deleteAtlasKeyForUser(createAdminClient(), user.id);
     return NextResponse.json({ set: false });
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
+    return failed(err);
   }
 }

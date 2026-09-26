@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { errorMessage, requireUser, unauthorized } from "@/lib/apiRoute";
 import { TrimError, trimClip } from "@/lib/trimServer";
 
 // MotionBoard (Phase Z7) — frame-accurate video trim on the server, the same
@@ -14,11 +14,8 @@ export const maxDuration = 120;
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const body = (await req.json()) as { url?: string; start?: number; end?: number };
     const url = typeof body.url === "string" ? body.url.trim() : "";
@@ -28,7 +25,7 @@ export async function POST(req: NextRequest) {
     const out = await trimClip({ userId: user.id, url, start, seconds: dur });
     return NextResponse.json({ url: out.url, seconds: dur });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     const status = err instanceof TrimError ? err.status : 500;
     return NextResponse.json({ error: message }, { status });
   }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { BOARD_UUID_RE, boardMigrationHint } from "@/lib/board";
 
 // MotionBoard (Phase Z7) — delete a board. Media is untouched (cards only
@@ -7,11 +8,8 @@ import { BOARD_UUID_RE, boardMigrationHint } from "@/lib/board";
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const { id } = (await req.json()) as { id?: string };
     if (!id || !BOARD_UUID_RE.test(id)) {
@@ -29,7 +27,6 @@ export async function POST(req: NextRequest) {
     if (!row) return NextResponse.json({ error: "board not found" }, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }

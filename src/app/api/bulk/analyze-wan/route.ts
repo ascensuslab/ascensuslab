@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { join } from "node:path";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { errorMessage, requireUser, unauthorized } from "@/lib/apiRoute";
 import { BULK_WAN_MIGRATION, isMissingColumn, loadWanItem, wanItemJob, type WanItemParams } from "@/lib/bulkWan";
 import { runAnalysis, WanAnalysisError, type WanMediaLoader } from "@/lib/wan/analyze";
 import { compose, mergeAnalysis, MAX_PROMPT_CHARS } from "@/lib/wan/compose";
@@ -56,11 +57,8 @@ export async function POST(req: NextRequest) {
   let tmp: string | null = null;
   let failItem: ((message: string) => Promise<void>) | null = null;
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const body = await req.json().catch(() => null);
     const admin = createAdminClient();
@@ -134,7 +132,7 @@ export async function POST(req: NextRequest) {
     }
     return NextResponse.json({ analysis: result, usd: result.usd, checks, prompt: composed.prompt });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     const status =
       err instanceof ItemFailure
         ? err.status

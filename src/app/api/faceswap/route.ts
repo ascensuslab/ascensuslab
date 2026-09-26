@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
-import { requireDevMode } from "@/lib/devModeServer";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireDevModeUser } from "@/lib/apiRoute";
 import { persistAndSubmit } from "@/lib/submit-generation";
 import { buildFaceswapParams } from "@/lib/faceswap";
 import { HF_LORA_RE, HF_LORA_URL_ERROR, checkHfLora } from "@/lib/hf-lora";
@@ -87,15 +87,8 @@ export async function POST(req: NextRequest) {
     }
     const extras = parsedExtras.extras;
 
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    }
-    const devGate = await requireDevMode(user);
-    if (devGate) return devGate;
+    const { user, response } = await requireDevModeUser();
+    if (response) return response;
 
     // Fail fast, spend nothing: the LoRA must actually be fetchable (public,
     // ≤2GB) before any credit moves — same rule as bulk batch start.
@@ -184,7 +177,6 @@ export async function POST(req: NextRequest) {
       seed,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireDevModeUser } from "@/lib/apiRoute";
 import { buildGenerationWorkflow, type GenBody } from "@/lib/workflow";
 import { persistAndSubmit } from "@/lib/submit-generation";
-import { requireDevMode } from "@/lib/devModeServer";
 
 // The studio generate endpoint. The validated workflow-patching logic lives in
 // src/lib/workflow.ts and the deduct→insert→submit→refund flow in
@@ -13,15 +13,8 @@ import { requireDevMode } from "@/lib/devModeServer";
 export async function POST(req: NextRequest) {
   try {
     // ---- auth + the dev-mode gate (2026-09-25c) — before everything, dryRun included ----
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    }
-    const devGate = await requireDevMode(user);
-    if (devGate) return devGate;
+    const { user, response } = await requireDevModeUser();
+    if (response) return response;
 
     const body = (await req.json()) as GenBody;
 
@@ -94,7 +87,6 @@ export async function POST(req: NextRequest) {
       seed,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }

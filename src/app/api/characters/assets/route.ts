@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { CHARACTER_ROLES, type CharacterAsset, type CharacterRole } from "@/lib/characters";
 import { ASSET_COLS, characterPrefix, charactersDbError, ownsCharacter, readUuid } from "@/lib/charactersServer";
 import { isOwnStorageUrl } from "@/lib/media";
@@ -31,16 +32,6 @@ const MAX_SORT = 2_147_483_647; // int
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
-const failed = (e: unknown) =>
-  NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
-
-async function requireUser() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user;
-}
 
 /** A pixel size: absent / null → null, else a whole number 1…100 000. */
 function readPx(v: unknown): number | null | undefined {
@@ -62,7 +53,7 @@ async function unsetDefault(admin: SupabaseClient, characterId: string, role: Ch
 
 export async function POST(req: NextRequest) {
   const user = await requireUser();
-  if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (!user) return unauthorized();
   const body = await req.json().catch(() => null);
   if (!isObj(body)) return bad("The request has no picture.");
   const characterId = readUuid(body.characterId);
@@ -123,7 +114,7 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   const user = await requireUser();
-  if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (!user) return unauthorized();
   const body = await req.json().catch(() => null);
   if (!isObj(body)) return bad("The request has no picture.");
   const id = readUuid(body.id);
@@ -170,7 +161,7 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const user = await requireUser();
-  if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  if (!user) return unauthorized();
   const body = await req.json().catch(() => null);
   const id = readUuid(isObj(body) ? body.id : undefined);
   if (!id) return NextResponse.json(NO_ASSET, { status: 404 });

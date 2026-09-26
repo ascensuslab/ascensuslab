@@ -260,6 +260,11 @@ the push. Each item below on Daniel's go:
   disabled on an image row (hiding it would shift the bar); hide or
   replace it in the design pass.
 
+## 4b. Hardening noted in the 2026-09-26 cleanup (slice 3)
+- **`/api/describe/prepare` fetches any https `imageUrl` a signed-in user sends** (then re-hosts it on
+  R2 for Describe). Restrict it to our own storage host (`storage.realstagram.ai` / the R2 public URL) or
+  to a presigned upload, like the video routes ("own-storage URLs only reach ffmpeg"). Small, on Daniel's go.
+
 ## 5. After the redesign (Stone, 2026-09-26) — each on Daniel's go
 
 The Stone redesign (`docs/REDESIGN_2026-09.md`, "As built (2026-09-26)") left these open:

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { requireUser, unauthorized } from "@/lib/apiRoute";
 import { reconcileUserGenerations } from "@/lib/generations";
 import { reconcileUserDescribes } from "@/lib/describes";
 
@@ -13,13 +14,8 @@ import { reconcileUserDescribes } from "@/lib/describes";
 export const maxDuration = 60;
 
 export async function POST() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: "not signed in" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if (!user) return unauthorized();
 
   const admin = createAdminClient();
   const [generations, describes] = await Promise.all([

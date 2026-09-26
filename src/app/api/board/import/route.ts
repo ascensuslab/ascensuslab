@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { BOARD_UUID_RE, boardMigrationHint } from "@/lib/board";
 
 // MotionBoard (Phase Z7) — the batch→board bridge: append a set of media
@@ -29,11 +30,8 @@ type Card = {
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const body = (await req.json()) as { id?: string; items?: ItemIn[] };
     if (!body.id || !BOARD_UUID_RE.test(body.id)) {
@@ -139,7 +137,6 @@ export async function POST(req: NextRequest) {
       { status: 409 },
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }

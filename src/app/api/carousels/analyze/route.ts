@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
-import { requireDevMode } from "@/lib/devModeServer";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireDevModeUser } from "@/lib/apiRoute";
 import { fetchAsDataUri, submitNano } from "@/lib/atlas";
 import { planCarousel } from "@/lib/carouselPlan";
 import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
@@ -22,24 +22,18 @@ export const maxDuration = 300; // the planner alone can take ~30 s
 // user's Atlas key pays Atlas directly), so the credit price is always 0.
 export async function GET() {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    const devGate = await requireDevMode(user);
-    if (devGate) return devGate;
+    const { response } = await requireDevModeUser();
+    if (response) return response;
     return NextResponse.json({ cost: 0 });
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
+    return failed(err);
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    const devGate = await requireDevMode(user);
-    if (devGate) return devGate;
+    const { user, response } = await requireDevModeUser();
+    if (response) return response;
     const { carouselId } = (await req.json()) as { carouselId?: string };
     if (!carouselId) return NextResponse.json({ error: "carouselId required" }, { status: 400 });
 
@@ -134,6 +128,6 @@ export async function POST(req: NextRequest) {
       .eq("carousel_id", carouselId).eq("user_id", user.id).order("idx");
     return NextResponse.json({ ok: true, slides: fresh ?? [] });
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
+    return failed(err);
   }
 }

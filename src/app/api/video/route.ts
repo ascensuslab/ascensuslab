@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { errorMessage, failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
 import { WAN_USD_PER_SECOND } from "@/lib/pricing";
 import { WanMediaError } from "@/lib/wan/media";
@@ -29,22 +30,16 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 export async function GET() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+  const user = await requireUser();
+  if (!user) return unauthorized();
   return NextResponse.json({ usdPerSecond: WAN_USD_PER_SECOND });
 }
 
 export async function POST(req: NextRequest) {
   const deadline = Date.now() + (maxDuration - 20) * 1000;
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const body = (await req.json().catch(() => null)) as Obj | null;
     const read = readWanJob(isObj(body) ? body.job : undefined);
@@ -78,10 +73,10 @@ export async function POST(req: NextRequest) {
     const { generationId, jobRef, prompt, settings, usd } = started;
     return NextResponse.json({ generationId, jobRef, prompt, settings, usd });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     if (err instanceof WanMediaError || err instanceof WanJobError) {
       return NextResponse.json({ error: message }, { status: 400 });
     }
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(message);
   }
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { getAtlasKeyForUser } from "@/lib/atlasKeyStore";
 import { loadWanItem, wanItemJob, type WanItemParams } from "@/lib/bulkWan";
 import { ownsCharacter } from "@/lib/charactersServer";
@@ -34,11 +35,8 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 export async function POST(req: NextRequest) {
   const deadline = Date.now() + (maxDuration - 20) * 1000;
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const body = await req.json().catch(() => null);
     const admin = createAdminClient();
@@ -115,6 +113,6 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     // a CharactersDbError (ownsCharacter) lands here: "run supabase/phase-ab-characters.sql"
     // when the characters tables are missing
-    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
+    return failed(err);
   }
 }

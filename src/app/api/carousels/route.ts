@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
-import { requireDevMode } from "@/lib/devModeServer";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireDevModeUser } from "@/lib/apiRoute";
 import { deletePrefix } from "@/lib/r2";
 import { isRatio, RECIPES } from "@/lib/carousels";
 
@@ -19,11 +19,8 @@ function isMissingTable(err: { code?: string; message?: string } | null): boolea
 
 export async function GET() {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    const devGate = await requireDevMode(user);
-    if (devGate) return devGate;
+    const { user, response } = await requireDevModeUser();
+    if (response) return response;
     const admin = createAdminClient();
     const { data: carousels, error } = await admin
       .from("carousels")
@@ -57,17 +54,14 @@ export async function GET() {
       carousels: (carousels ?? []).map((c) => ({ ...c, slides: byCar.get(c.id) ?? [] })),
     });
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
+    return failed(err);
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    const devGate = await requireDevMode(user);
-    if (devGate) return devGate;
+    const { user, response } = await requireDevModeUser();
+    if (response) return response;
 
     const { sourceUrl, ratio, name } = (await req.json()) as {
       sourceUrl?: string; ratio?: string; name?: string;
@@ -110,17 +104,14 @@ export async function POST(req: NextRequest) {
       carousel: { ...carousel, slides: (slides ?? []).sort((a, b) => a.idx - b.idx) },
     });
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
+    return failed(err);
   }
 }
 
 export async function PATCH(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    const devGate = await requireDevMode(user);
-    if (devGate) return devGate;
+    const { user, response } = await requireDevModeUser();
+    if (response) return response;
 
     const { id, name, orderedIds } = (await req.json()) as {
       id?: string; name?: string; orderedIds?: string[];
@@ -166,17 +157,14 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ error: "nothing to update" }, { status: 400 });
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
+    return failed(err);
   }
 }
 
 export async function DELETE(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
-    const devGate = await requireDevMode(user);
-    if (devGate) return devGate;
+    const { user, response } = await requireDevModeUser();
+    if (response) return response;
     const { id } = (await req.json()) as { id?: string };
     if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
     const admin = createAdminClient();
@@ -193,6 +181,6 @@ export async function DELETE(req: NextRequest) {
     );
     return NextResponse.json({ ok: true });
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
+    return failed(err);
   }
 }

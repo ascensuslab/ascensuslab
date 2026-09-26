@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { r2Client } from "@/lib/r2";
 import { characterPrefix, ownsCharacter, readUuid } from "@/lib/charactersServer";
 import { PRESIGN_SCOPE_KINDS, type PresignScope } from "@/lib/uploadClient";
 import { wardrobePrefix } from "@/lib/wardrobeServer";
@@ -21,28 +23,10 @@ import { wardrobePrefix } from "@/lib/wardrobeServer";
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
 
-let _s3: S3Client | null = null;
-function s3(): S3Client {
-  if (!_s3) {
-    _s3 = new S3Client({
-      region: "auto",
-      endpoint: process.env.R2_ENDPOINT,
-      credentials: {
-        accessKeyId: process.env.CLOUDFLARE_R2_ACCESS_KEY_ID ?? "",
-        secretAccessKey: process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY ?? "",
-      },
-    });
-  }
-  return _s3;
-}
-
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const { filename, type, size, scope } = (await req.json()) as {
       filename?: string;
@@ -91,7 +75,7 @@ export async function POST(req: NextRequest) {
     const key = `${folder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
 
     const uploadUrl = await getSignedUrl(
-      s3(),
+      r2Client(),
       new PutObjectCommand({
         Bucket: process.env.R2_BUCKET ?? "realstagram",
         Key: key,
@@ -103,7 +87,6 @@ export async function POST(req: NextRequest) {
     const base = process.env.CLOUDFLARE_R2_PUBLIC_URL ?? "https://storage.realstagram.ai";
     return NextResponse.json({ uploadUrl, publicUrl: `${base.replace(/\/$/, "")}/${key}` });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }

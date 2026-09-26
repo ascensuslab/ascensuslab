@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { errorMessage, requireUser, unauthorized } from "@/lib/apiRoute";
 import { TrimError, readVideoTrimBody, trimClip } from "@/lib/trimServer";
 
 // Clip trim for Wan (redesign 2026-09 §0.1 / §6): a clip over CLIP_MAX_SECONDS is cut on the
@@ -16,11 +16,8 @@ export const maxDuration = 120;
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const read = readVideoTrimBody(await req.json().catch(() => null));
     if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
@@ -33,7 +30,7 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ url: out.url, seconds: out.seconds });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     const status = err instanceof TrimError ? err.status : 500;
     return NextResponse.json({ error: message }, { status });
   }

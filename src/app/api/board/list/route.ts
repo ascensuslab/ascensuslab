@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { boardMigrationHint } from "@/lib/board";
 
 // MotionBoard (Phase Z7) — list the user's boards for the switcher popover
@@ -8,11 +9,8 @@ import { boardMigrationHint } from "@/lib/board";
 
 export async function GET() {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
+    const user = await requireUser();
+    if (!user) return unauthorized();
 
     const { data: rows, error } = await createAdminClient()
       .from("motion_boards")
@@ -32,7 +30,6 @@ export async function GET() {
       })),
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return failed(err);
   }
 }
