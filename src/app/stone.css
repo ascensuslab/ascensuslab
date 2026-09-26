@@ -1444,3 +1444,34 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
   font-size:11.5px;line-height:1.5;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:thin}
 .st-lbprompt .txt:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px var(--focus)}
 /* ═══ /R1 ═══ */
+
+/* ═══ Monitor · a clip's detail in the rail (2026-09-26, Daniel: click a row → that clip's
+   status, inputs and prompt; "← Batch" / Esc / the row again → the batch rail) ═══ */
+.st-mrow[role="button"]{cursor:pointer;outline:none}
+/* hover: between surface-2 and -3, so the empty result tile (surface-3) stays visible */
+.st-mrow[role="button"]:hover{background:color-mix(in oklch,var(--surface-2) 55%,var(--surface-3))}
+.st-mrow[role="button"]:focus-visible{box-shadow:0 0 0 2px var(--focus)}
+.st-mrow.on{box-shadow:inset 0 0 0 2px var(--select)}
+.st-mrow.on:focus-visible{box-shadow:inset 0 0 0 2px var(--select),0 0 0 2px var(--focus)}
+.st-mdet-head{flex:none;display:flex;align-items:center;gap:10px;padding:16px 18px 0}
+.st-mdet-head .back{font-size:var(--t-sm);font-weight:600;color:var(--text);text-decoration:none}
+.st-mdet-head .back:hover{text-decoration:underline}
+.st-mdet-head .num{font-family:var(--font-num);font-size:var(--t-xs);color:var(--text-3)}
+.st-mdet-body{flex:1;min-height:0;overflow:auto;padding:14px 18px 18px;display:flex;flex-direction:column;gap:18px;scrollbar-width:thin}
+.st-mdet-sec{flex:none;display:flex;flex-direction:column;gap:10px;min-width:0}
+.st-mdet .st-hsel .res{width:96px}
+.st-mdet .st-hsel .res .wash{position:absolute;inset:0;background:var(--bad-tint)}
+.st-mdet .st-lbr-who>.av{display:flex;align-items:center;justify-content:center;font-weight:700;opacity:1}
+.st-mdet .st-hsel .facts .nm{color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* StatusPill (rs-status) in Stone's voice here: sentence case, the UI font, the state colours */
+.st-mdet .rs-status{align-self:flex-start;gap:6px;font-family:var(--font-ui);font-size:var(--t-xs);letter-spacing:0;text-transform:none}
+.st-mdet .rs-status i{width:6px;height:6px;border-radius:50%}
+.st-mdet .rs-status.done{color:var(--ok)}
+.st-mdet .rs-status.running{color:var(--text)}
+.st-mdet .rs-status.queued{color:var(--text-3)}
+.st-mdet .rs-status.failed{color:var(--bad)}
+/* the inputs' facts: words, not figures — the key on the left, the value right, wrapping */
+.st-mdet .st-lbr-meta>div>span{flex:none;opacity:1;color:var(--text-2)}
+.st-mdet .st-lbr-meta b{flex:1;min-width:0;font-family:var(--font-ui);color:var(--text);overflow-wrap:anywhere}
+.st-mdet-acts{flex:none;padding:12px 18px 18px;border-top:1px solid var(--line);display:flex;flex-direction:column}
+.st-mdet-acts .st-mbtn{width:100%}

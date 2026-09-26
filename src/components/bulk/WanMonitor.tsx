@@ -13,8 +13,12 @@
 //     the app; failed = nothing charged; projected on the key), Download · zip, Retry failed, Send
 //     to Board, Cancel batch, Reuse these inputs.
 // A settled batch grows the result tiles for review (drop 13).
+// 2026-09-26 (Daniel): a click on a clip row (anywhere but its thumb / links) swaps the rail for
+// that clip's detail (WanItemDetail: status, inputs used, the prompt that shipped); the same row,
+// Escape or "← Batch" brings the batch rail back. The rail's avatar is the live character's
+// thumbnail (useBatchCharacter), not the snapshot's default face.
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import SidePanel from "@/components/ui/SidePanel";
 import SpendChip from "@/components/costs/SpendChip";
@@ -23,6 +27,8 @@ import { confirm } from "@/components/ui/Dialog";
 import SendToBoardChip from "@/components/board/SendToBoardChip";
 import BatchesPopover from "@/components/bulk/BatchesPopover";
 import BulkLightbox from "@/components/bulk/BulkLightbox";
+import WanItemDetail from "@/components/bulk/WanItemDetail";
+import { batchAvatarUrl, useBatchCharacter } from "@/components/bulk/useBatchCharacter";
 import { LookThumbs, clipId, firstFrame, hoverPlay } from "@/components/bulk/ClipGrid";
 import { wanItemView, wanSeedOf, type WanBatchView } from "@/components/bulk/batchData";
 import { cancelledBreakdown, genElapsedSec, shortId, wanEtaSec, wanMatchLine, type SourceGroup } from "@/components/bulk/bulkDerive";
@@ -72,16 +78,28 @@ function clipUsd(it: BatchEngine["items"][number], e: BatchEngine, wan: WanBatch
   return estWanUsd(secs, wan.resolution);
 }
 
+/** a click / key that landed on one of the row's own controls (the output thumb, Reuse source,
+ *  Retry, a link) — those keep their job and never select the row (2026-09-26) */
+const onControl = (ev: MouseEvent | KeyboardEvent): boolean => {
+  const hit = (ev.target as Element).closest("button, a, input, [data-row-stop]");
+  return hit != null && hit !== ev.currentTarget;
+};
+
 function Row({
   g,
   e,
   wan,
   onOpen,
+  selected,
+  onSelect,
 }: {
   g: SourceGroup;
   e: BatchEngine;
   wan: WanBatchView;
   onOpen: (itemId: string) => void;
+  selected: boolean;
+  /** toggle this clip's detail in the rail */
+  onSelect: (itemId: string) => void;
 }) {
   const router = useRouter();
   const res = useRef<HTMLVideoElement>(null);
@@ -113,7 +131,23 @@ function Row({
             : "waiting for prompt enhance"
           : "Prompt enhance is off for this batch — the prompt is built from your notes"));
   return (
-    <div className={`st-mrow${failed ? " bad" : ""}`}>
+    <div
+      className={`st-mrow${failed ? " bad" : ""}${selected ? " on" : ""}`}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      aria-label={`${clipId(g.firstIdx)} · ${name} · ${st.word} — ${selected ? "back to the batch" : "show this clip’s details"}`}
+      data-item-id={it.id}
+      onClick={(ev) => {
+        if (!onControl(ev)) onSelect(it.id);
+      }}
+      onKeyDown={(ev) => {
+        if (ev.key === "Enter" && !onControl(ev)) {
+          ev.preventDefault();
+          onSelect(it.id);
+        }
+      }}
+    >
       <div className="src" title={name}>
         <video src={firstFrame(g.sourceUrl)} preload="metadata" muted playsInline />
       </div>
@@ -132,6 +166,7 @@ function Row({
         className={`out${out ? " done" : ""}`}
         role={out ? "button" : undefined}
         tabIndex={out ? 0 : undefined}
+        data-row-stop={out ? "" : undefined}
         title={out ? "Open · ← → · i · esc" : undefined}
         onClick={() => out && onOpen(it.id)}
         onKeyDown={(ev) => {
@@ -194,7 +229,18 @@ function Row({
   );
 }
 
-function Rail({ e, wan }: { e: BatchEngine; wan: WanBatchView }) {
+function Rail({
+  e,
+  wan,
+  avatar,
+  avatarLoaded,
+}: {
+  e: BatchEngine;
+  wan: WanBatchView;
+  /** the character's thumbnail (else default face, else the snapshot's face) — useBatchCharacter */
+  avatar: string | null;
+  avatarLoaded: boolean;
+}) {
   const router = useRouter();
   const { counts, batch } = e;
   const cancelled = batch?.status === "cancelled";
@@ -230,11 +276,11 @@ function Rail({ e, wan }: { e: BatchEngine; wan: WanBatchView }) {
   return (
     <SidePanel bare className="st-mrail">
       <div className="who">
-        {wan.faceUrl ? (
+        {avatar ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={thumbUrl(wan.faceUrl, 64)} onError={thumbFallback} alt="" />
+          <img src={thumbUrl(avatar, 64)} onError={thumbFallback} alt="" />
         ) : (
-          <span className="av">{(wan.characterName || "?").charAt(0).toUpperCase()}</span>
+          <span className="av">{avatarLoaded ? (wan.characterName || "?").charAt(0).toUpperCase() : ""}</span>
         )}
         <div>
           <b>
@@ -349,6 +395,11 @@ function Rail({ e, wan }: { e: BatchEngine; wan: WanBatchView }) {
 
 export default function WanMonitor({ e, wan }: { e: BatchEngine; wan: WanBatchView }) {
   const [lbId, setLbId] = useState<string | null>(null);
+  // the clip whose detail fills the rail — by item id, so re-fetches and realtime keep it; no URL
+  const [selId, setSelId] = useState<string | null>(null);
+  const bc = useBatchCharacter(wan.characterId);
+  const avatar = batchAvatarUrl(bc, wan.faceUrl);
+  const sel = selId ? (e.groups.find((g) => g.slots[0]?.item.id === selId) ?? null) : null;
   const { batch, counts } = e;
   const cancelled = batch?.status === "cancelled";
   const settled = e.settled || batch?.status === "done";
@@ -360,6 +411,21 @@ export default function WanMonitor({ e, wan }: { e: BatchEngine; wan: WanBatchVi
   const eta = wanEtaSec(e.items, e.gens, counts, WAN_SUBMIT_PARALLEL);
   const total = Math.max(1, counts.total);
   const pct = (k: number) => `${(k / total) * 100}%`;
+
+  // Escape closes the detail — not while the lightbox (it stops its own Esc in capture) or a
+  // confirm dialog is up, nor from a text field
+  useEffect(() => {
+    if (!selId) return;
+    const onKey = (ev: globalThis.KeyboardEvent) => {
+      if (ev.key !== "Escape" || ev.defaultPrevented || lbId) return;
+      if (document.querySelector(".rs-dialog")) return;
+      const t = ev.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      setSelId(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selId, lbId]);
 
   return (
     <>
@@ -432,11 +498,32 @@ export default function WanMonitor({ e, wan }: { e: BatchEngine; wan: WanBatchVi
       </div>
       <div className={`st-mrows${big ? " big" : ""}`}>
         {e.groups.map((g) => (
-          <Row key={g.slots[0].item.id} g={g} e={e} wan={wan} onOpen={setLbId} />
+          <Row
+            key={g.slots[0].item.id}
+            g={g}
+            e={e}
+            wan={wan}
+            onOpen={setLbId}
+            selected={g.slots[0].item.id === selId}
+            onSelect={(id) => setSelId((cur) => (cur === id ? null : id))}
+          />
         ))}
         {e.groups.length === 0 && <div className="st-mempty">Loading the clips…</div>}
       </div>
-      <Rail e={e} wan={wan} />
+      {sel ? (
+        <WanItemDetail
+          key={sel.slots[0].item.id}
+          g={sel}
+          e={e}
+          wan={wan}
+          avatar={avatar}
+          avatarLoaded={bc.loaded}
+          onBack={() => setSelId(null)}
+          onOpen={setLbId}
+        />
+      ) : (
+        <Rail e={e} wan={wan} avatar={avatar} avatarLoaded={bc.loaded} />
+      )}
       <BulkLightbox
         groups={e.groups}
         openId={lbId}
