@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
   },
   // R4 flip: the redesign moved from the /next preview routes to the bare
   // routes. Old bookmarks keep working. (Redirects run before middleware, so
-  // the auth gate only ever sees the bare paths.) /next/sheet stays real.
+  // the auth gate only ever sees the bare paths.) /next/stone was removed 2026-09-26.
   async redirects() {
     return [
       { source: "/next", destination: "/", permanent: false },

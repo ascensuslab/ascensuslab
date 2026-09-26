@@ -1,4 +1,4 @@
--- Phase B schema (see PHASE_B_SUPABASE.md). Applied 2026-07-06.
+-- Phase B schema (see archive/docs/PHASE_B_SUPABASE.md). Applied 2026-07-06.
 -- profiles: one row per user; holds credits + plan
 
 create table public.profiles (

@@ -2,7 +2,7 @@
 
 A "workflow" is a ComfyUI **API-format graph**: a flat dict `{ "<nodeId>": { inputs, class_type } }`
 where an input like `["6", 0]` means "output slot 0 of node 6." The bench keeps 5 base template JSONs
-(`reference/workflows/`) and the route **patches + rewrites nodes** to produce the final graph, then
+(`archive/reference/workflows/`) and the route **patches + rewrites nodes** to produce the final graph, then
 submits it. This doc shows the graph shape of each axis: **mode** (t2i/i2i/grid), **model** (turbo/raw),
 **sampler backend** (basic/clown/dual). They compose — e.g. "raw + i2i + dual" is all three deltas at once.
 
@@ -126,6 +126,6 @@ base_model ──► LoRA(100) ──► LoRA(101) ──► … ──► [samp
 5. Inject the **LoRA chain** (base → user/custom LoRAs → sampler.model).
 6. Submit `{ input: { workflow, r2_prefix, custom_lora_url? } }` to the raw/turbo RunPod endpoint.
 
-All of this is in `reference/bench-generate-route.ts` — this doc is the map; that file is the territory.
-Exact option values: `reference/comfy-options-GROUNDTRUTH.md`. To verify anything, hit the live box's
-`/object_info` or `/prompt` (see `FABLE_READ_THIS.md §5`).
+All of this is in `archive/reference/bench-generate-route.ts` — this doc is the map; that file is the territory.
+Exact option values: `archive/reference/comfy-options-GROUNDTRUTH.md`. To verify anything, hit the live box's
+`/object_info` or `/prompt` (see `archive/docs/FABLE_READ_THIS.md §5`).

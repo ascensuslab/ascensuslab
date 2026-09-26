@@ -30,8 +30,8 @@ is **dev mode only** (hidden + 403 unless `profiles.dev_mode` on an allow-listed
   agents never touch the schema. Write them idempotent, with the "FOR DANIEL TO REVIEW AND RUN" header.
 - **Never stage**: `.claude/`, `design/`, `opus5-changes/`, `workflows/MODELS.md`,
   `workflows/krea2_faceswap_raw.json`, `workflows/krea2_raw_i2i_simple.json`. `next-env.d.ts` and
-  `workflows/krea2_raw_i2i.json` stay modified-uncommitted on purpose; the root junk
-  (`UPDATED_KREA_WORKFLOW_API.json`, `aria-i2i-runpod-payload.json`, `grok-*-aria.*`) stays untracked.
+  `workflows/krea2_raw_i2i.json` stay modified-uncommitted on purpose; `archive/local/` is gitignored
+  (local zips, payload samples, old agent logs live there).
 - **Commit and push only on Daniel's explicit word.** Author `DanielBartolic <daniel.bartolic@gmail.com>`
   (Vercel silently rejects other author emails). Deploy verify: take the `/login` etag before the push,
   watch `curl -sI https://www.realstagram.ai/login` flip.
@@ -46,7 +46,7 @@ is **dev mode only** (hidden + 403 unless `profiles.dev_mode` on an allow-listed
 - Video: `docs/WAN30_PORT.md` (the Wan 3.0 port), `docs/CHARACTERS_BULK_WAN.md` (characters, wardrobe,
   Bulk clips, props + editable prompt, per-clip looks, thumbnail), `docs/REDESIGN_2026-09.md` (the Stone
   UI + "As built"), `design/redesign-refs/PROMPT_CONTEXT.md` (how the prompt is built, for the designer).
-- Images (dev mode): `docs/PIPELINE.md`, `WORKFLOWS_EXPLAINED.md`, `docs/PRODUCTION_ROADMAP.md` (config
+- Images (dev mode): `docs/PIPELINE.md`, `docs/WORKFLOWS_EXPLAINED.md`, `docs/PRODUCTION_ROADMAP.md` (config
   reference). RunPod contract: `POST https://api.runpod.ai/v2/{endpoint}/run` with
   `{ input: { workflow, r2_prefix?, custom_lora_url? } }`, poll `/status/{id}`; outputs land under
   `generations/{retention_tier}/{user_id}/{generation_id}` on R2. **Compute pools** = one RunPod account
@@ -54,6 +54,8 @@ is **dev mode only** (hidden + 403 unless `profiles.dev_mode` on an allow-listed
   name (service-role update, no user policy on purpose); a named pool never falls back to the default;
   each job remembers its pool in `generations.params.pool`; `RUNPOD_WEBHOOK_TOKEN` is ours, never suffixed.
 - Follow-ups and parked items: `docs/TO_IMPLEMENT.md`; retention design: `docs/RETENTION_14D_PLAN.md`.
+- History: `archive/` — frozen PHASE_*/FABLE_* specs, old reference code, Aug 2026 design handoffs (moved
+  2026-09-26; never edit; links inside refer to the old layout); credit economics: `docs/CREDITS.md`.
 
 ## Gates (every slice, before Fable accepts it)
 `npx tsc --noEmit` 0 · `npm run lint` 0 errors · `npm run wan:golden` 7/7 · `npm run build` with no

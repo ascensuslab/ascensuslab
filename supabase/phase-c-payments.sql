@@ -1,4 +1,4 @@
--- Phase C schema (see PHASE_C_PAYMENTS.md). Applied 2026-07-06.
+-- Phase C schema (see archive/docs/PHASE_C_PAYMENTS.md). Applied 2026-07-06.
 
 -- editable packs — change prices/credits here anytime (dashboard), no deploy
 create table public.credit_packs (

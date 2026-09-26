@@ -132,7 +132,7 @@ See `docs/RETENTION_14D_PLAN.md` — parked until storage costs real money
   recorded here.)
 - ~~**t2i face detailer**~~ — **DROPPED 2026-08-22**: Daniel removed the face
   detailer (and faceswap) from the product entirely, so there is no i2i version
-  left to port. See the banner on `PHASE_T_FACE_DETAILER.md`.
+  left to port. See the banner on `archive/docs/PHASE_T_FACE_DETAILER.md`.
 - **Bulk-video mode — ✅ SHIPPED 2026-08-19/20 (Phase Z6/Z7) · REMOVED
   2026-09-24 with SKY**: the /bulk Videos mode (video+image pairs → SKY,
   per-pair res/fps) is gone, with `/api/bulk/batch-video`,
@@ -285,7 +285,7 @@ The Stone redesign (`docs/REDESIGN_2026-09.md`, "As built (2026-09-26)") left th
   (a one-off service-role update of `params`), or read the character by `character_id` in the feed.
 - **The designer's light theme.** The light values are provisional; the designer's final set replaces
   ONE block — `[data-theme="light"]` in `src/app/stone.css` — no component changes.
-- **`/next/stone` before a public launch.** The dev page of the kit is public to any signed-in user:
+- **DONE 2026-09-26 (route deleted in the cleanup) — `/next/stone` before a public launch.** The dev page of the kit is public to any signed-in user:
   put it behind dev mode or remove it.
 - **A Wan batch is marked done only by its monitor.** Seen in Gate 5 (2026-09-26): both items had
   completed, but `bulk_batches.status` stayed "running" until the monitor page ran its settle → done

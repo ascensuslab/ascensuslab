@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Not app code: the designer's handoffs (prototype runtimes) and the agents' change logs.
     "design/**",
     "opus5-changes/**",
+    // Frozen history (old docs, reference code, design handoffs).
+    "archive/**",
   ]),
 ]);
 

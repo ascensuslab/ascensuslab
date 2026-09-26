@@ -260,7 +260,7 @@ export async function visionWithInlineFallback(
 
 // ── the two caption products ──────────────────────────────────────────────────
 
-// Verbatim from PHASE_K_BULK_GENERATION.md §2 (unchanged since the Grok days) —
+// Verbatim from archive/docs/PHASE_K_BULK_GENERATION.md §2 (unchanged since the Grok days) —
 // [INPUT CHARACTER FEATURES] is substituted with the run's `features`.
 const CAPTION_SYSTEM_PROMPT = `You are a prompt generator for image-to-image generation using a trained character LoRA. Given a reference image, your job is to write a text-to-image prompt that recreates the SCENE — pose, setting, lighting, clothing, composition, camera style — while describing the subject only with a fixed set of core traits, since the character LoRA supplies the actual likeness.
 

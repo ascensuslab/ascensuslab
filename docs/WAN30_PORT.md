@@ -25,7 +25,7 @@ this contract, and the gate result.
   folder and proven byte-identical to the Python; since the props change the **repo is the
   source of truth**: `src/lib/wan/templates.ts` is edited by hand, only with wording Daniel
   approved in a plan or a reviewed diff (the plan quotes it; agents copy it verbatim).
-  `scripts/wan-sync.mts` is retired (it prints a note and exits 0 — regenerating from WAN3.0
+  `scripts/wan-sync.mts` (script deleted 2026-09-26) is retired (it prints a note and exits 0 — regenerating from WAN3.0
   would undo the repo's additions). Golden cases 01–06 stay as regression fixtures that must
   remain byte-identical; a new case (07-props …) gets its expected prompt from the TS composer
   once, reviewed by eye; a wording change that moves an existing case regenerates it
@@ -143,7 +143,7 @@ Port `fill.py` function for function: `render`, `_sections`, `_tidy`, `_join`, `
 
 - `templates.ts`: the four files as template literals. Verified: they contain no
   backticks, `${` or backslashes. Add a comment header with each source file's SHA-256
-  (`shasum -a 256`) so drift can be checked; also write `scripts/wan-sync.mts` that
+  (`shasum -a 256`) so drift can be checked; also write `scripts/wan-sync.mts` (script deleted 2026-09-26) that
   regenerates `templates.ts`, `bodyWords.ts` and `golden/` from the WAN3.0 folder when it
   exists (dev-only convenience; never runs in the app).
 - `render.ts`: `#` comment lines dropped; a marker alone on its line takes its newline;

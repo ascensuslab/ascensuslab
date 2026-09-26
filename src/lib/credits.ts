@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-// Credit economics (see CREDITS.md). The anchor: 1 credit ≈ $0.000264 of GPU
+// Credit economics (see docs/CREDITS.md). The anchor: 1 credit ≈ $0.000264 of GPU
 // cost (60s worst-case generation = $0.0264 = 100 credits). All knobs live in
 // app_settings — tunable from the Supabase dashboard, no deploy.
 export const DEFAULT_GENERATION_COST = 100;

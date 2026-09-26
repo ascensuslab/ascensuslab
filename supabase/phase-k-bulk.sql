@@ -1,4 +1,4 @@
--- Phase K: bulk generation (see PHASE_K_BULK_GENERATION.md).
+-- Phase K: bulk generation (see archive/docs/PHASE_K_BULK_GENERATION.md).
 -- ⚠️ FOR DANIEL TO REVIEW AND RUN in the Supabase SQL editor — not applied by the agent.
 --
 -- Three pieces: characters (saved HF-URL LoRAs), bulk_batches + bulk_items

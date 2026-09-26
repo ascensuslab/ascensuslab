@@ -1,7 +1,7 @@
 // Static option lists for RunPod mode — there is no live ComfyUI to query
 // (the serverless endpoint only exists mid-job). Every list below was pulled
 // verbatim from the RTX 6000 box's /object_info (identical nodes to the
-// deployed images) — see reference/comfy-options-GROUNDTRUTH.md. Do not trim
+// deployed images) — see archive/reference/comfy-options-GROUNDTRUTH.md. Do not trim
 // or hand-edit; regenerate from object_info if the images change.
 
 // The 7 production LoRAs baked into the images.

@@ -324,7 +324,7 @@ i2i·grid). Up to 10 user LoRAs, each `{lora_name, strength_model}`.
 `denoise` · `sampler` · `scheduler` · `stage1Steps` · `sampler2` · `scheduler2` · `cfg2` ·
 `turboLoraStrength` · `width` · `height` · `image` · `imageUrl` · `cells[]` · `gridRows` ·
 `gridCols` · `gridMode` · `gridRatio` · `megapixels` · `loras[]`.
-Response: `{ promptId, seed }`. UI then polls `GET /api/status?id=<promptId>`.
+Response: `{ promptId, seed }`. UI then polls through `/api/reconcile` (the `/api/status` passthrough was removed 2026-09-26).
 
 ---
 

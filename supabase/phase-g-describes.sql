@@ -1,4 +1,4 @@
--- Phase G: durable describes (see PHASE_G_DESCRIBE_DURABLE.md + PHASE_G_FINDINGS.md).
+-- Phase G: durable describes (see archive/docs/PHASE_G_DESCRIBE_DURABLE.md + archive/docs/PHASE_G_FINDINGS.md).
 -- ⚠️ FOR DANIEL TO REVIEW AND RUN in the Supabase SQL editor — not applied by the agent.
 
 -- describes: one row per image→prompt call, mirroring generations.

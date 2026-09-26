@@ -1,4 +1,4 @@
--- Phase F schema (see PHASE_F_INVITE_ONLY.md). Applied 2026-07-07.
+-- Phase F schema (see archive/docs/PHASE_F_INVITE_ONLY.md). Applied 2026-07-07.
 -- Invite-only POC: usernames on profiles, per-client kill switch, manual
 -- credit granting, one-step client provisioning.
 

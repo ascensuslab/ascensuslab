@@ -496,11 +496,6 @@ textarea.st-prompt-text{color:var(--text)}
   .st-wrow-head{gap:6px}
 }
 
-/* ═══ 8 · /next/stone dev page ═══ */
-.st-demo-sec{display:flex;flex-direction:column;gap:10px;padding:18px 0;border-bottom:1px solid var(--line)}
-.st-demo-sec>h3{margin:0;font-size:var(--t-lg);font-weight:700}
-.st-demo-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-
 /* ═══ R3 · Characters + wardrobe ═══
    src/components/characters/** (list, page, GenderSeg) and src/components/ui/WardrobeFinder.tsx
    (the wardrobe window). Sizes from App Screens `screen=characters|character|wardrobe`. */

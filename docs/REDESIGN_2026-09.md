@@ -160,7 +160,8 @@ Numbers, ids, seeds, sizes, times and money are always `--font-num`.
   12 px `--text-3` centred. Signup gets the same chrome.
 - `/next/stone` (`src/app/next/stone/page.tsx`, dev page, replaces `/next/sheet`): the bar kit and
   every primitive with sample data (the handoff's `media/` files may be referenced by absolute
-  `file://`? no — copy nothing into `public/`; use solid placeholders).
+  `file://`? no — copy nothing into `public/`; use solid placeholders) — **removed 2026-09-26**
+  (cleanup); the kit's components stay under src/components.
 
 ## 4. Shared bar kit (`src/components/bar/`, R0; used by R1 Studio and R2 Bulk)
 Pure, props-driven, no fetches, no store imports. Sizes from `Studio Photo Stack.dc.html` layout d.

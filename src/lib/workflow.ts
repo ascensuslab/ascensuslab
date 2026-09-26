@@ -3,7 +3,7 @@ import path from "node:path";
 import { HF_LORA_RE, HF_LORA_URL_ERROR } from "@/lib/hf-lora";
 
 // The validated ComfyUI workflow builder — ported from the proven bench route
-// (reference/bench-generate-route.ts, 15/15 matrix) and factored out of
+// (archive/reference/bench-generate-route.ts, 15/15 matrix) and factored out of
 // /api/generate for Phase K so bulk reuses the exact same patching. The logic
 // is validated — do not change its behavior. Callers: the studio generate
 // route (full parameter surface) and /api/bulk/generate (fixed §1 settings).

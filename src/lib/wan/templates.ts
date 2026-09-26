@@ -2,7 +2,7 @@
 // was copied verbatim from WAN3.0/prompts/wan30-replace-template (proven byte-identical to the
 // Python oracle), and from now on it is edited HERE, by hand, only with wording Daniel approved in
 // a plan or a reviewed diff — never reworded, "improved" or translated on an agent's own initiative.
-// scripts/wan-sync.mts is retired (it would overwrite this file from the WAN3.0 folder).
+// scripts/wan-sync.mts was retired, then deleted 2026-09-26 (it would overwrite this file from the WAN3.0 folder).
 // After any edit: `npm run wan:golden`. The six Python-made golden cases (01–06) are regression
 // fixtures and must stay byte-identical; a wording change that moves them regenerates their
 // expected files deliberately, in a reviewed diff — never silently. New cases (07-props …) get

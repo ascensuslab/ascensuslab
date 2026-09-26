@@ -5,8 +5,8 @@ import { isWanRow, settleWanGeneration } from "@/lib/wanSettle";
 
 // The ONE place a RunPod result becomes a DB update (+ refund on failure).
 // Callers: reconcile (the DB sweep behind /api/reconcile + the cron, and what
-// the studio/bulk UIs actually poll), /api/webhooks/runpod (RunPod push), and
-// /api/status (a passthrough with no in-app callers). All can fire for the same
+// the studio/bulk UIs actually poll), and /api/webhooks/runpod (RunPod push)
+// (the /api/status passthrough was removed 2026-09-26). All can fire for the same
 // job in any order —
 // the conditional `.in("status", ["pending","processing"])` transition makes
 // every path idempotent: only the first caller changes the row, only a real

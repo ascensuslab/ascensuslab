@@ -2,7 +2,7 @@
 
 **If you're a fresh Fable with no context, read this first.** It's the map: what exists, what's live,
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
-`docs/CHANGELOG.md` on 2026-09-26; `PHASE_*.md` docs are historical specs; this file is current.
+`docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
 _Last updated: 2026-09-26 (end of the Stone redesign day — R0–R15, commit `27fa2c7`)._
 
@@ -71,13 +71,26 @@ commit `27fa2c7`. **Pending, in this order**
      TO_IMPLEMENT §5); History side panel shows the exact inputs; Costs "$4.10 this week on the Atlas
      key". One bug found: the gallery's character chip was missing on one of the two batch tiles → R14.
 
+**Cleanup 2026-09-26, Phase 1 (reorganise, no behaviour change)**: the repo layout is now `CLAUDE.md` →
+`REPORT.md` → `docs/` (live) and `archive/` (frozen: `archive/docs/` = the 21 `PHASE_*.md` + the two `FABLE_*.md`
+specs, `archive/reference/` = the old ComfyUI/RunPod bench code, `archive/design/` = the Aug 2026 handoffs,
+notes and banner sources; `archive/local/` is gitignored and holds the design zips, the root payload
+samples and the August `opus5-changes/` entries). `WORKFLOWS_EXPLAINED.md` and `CREDITS.md` moved into
+`docs/`. Deleted (git keeps them): `src/lib/anchor.ts`, `src/lib/shell-tabs.ts`, the `/api/status`
+passthrough, the `/next/stone` dev page (+ its 3 CSS rules), 5 Next boilerplate SVGs in `public/`,
+`scripts/wan-sync.mts`, `scripts/caption-ab.mts`. Every git move used `git mv`; every live link was updated;
+links inside `archive/` refer to the old layout on purpose. Gates after: tsc 0 · lint 0 errors · golden 7/7 ·
+build clean · read-only walk of all 10 pages 0 console errors, 0 page scroll. Done by a **Sonnet 5** agent
+(the first mechanical-work trial, brief + review by Fable; log `opus5-changes/2026-09-26-cleanup/phase1-reorg/`).
+Phase 2 (measure, then optimise in Opus slices) follows.
+
 **Open, small**: 22 walk-era test objects under `uploads/<daniel>/` and Aria's `refs/` on R2 (listed in
 R5's `r2-cleanup-out.txt`; the walks after R5 left a few more) — delete on Daniel's word; the Describe
 presets carry the design's NAMES but the old instruction texts; the designer is producing the **light
 theme** — it drops into the one `[data-theme="light"]` block of `src/app/stone.css`; `docs/TO_IMPLEMENT.md`
 §5 lists the follow-ups (folder-chip virtualization, ETA refinement, per-clip prompt editing in Bulk,
 props in the wardrobe finder, per-item retry, single-video Send to Board, character filter pills for old
-rows, `/next/stone` before a public launch).
+rows).
 
 ## What Realstagram is
 A video-first web app (since 2026-09-26): saved AI characters replace the person in a clip with
@@ -231,7 +244,7 @@ cron, and Realtime pushes it like any row.
   intermittent exit 92) on top of `64305d55…` (2026-08-26: silent driving videos no longer crash —
   ffprobe → `_has_audio` → optional audio input dropped); both endpoints can be deleted after the
   release push. SKY worker source = `comfyui-test-bench/sky_api/` on disk (no git);
-  `reference/handler.py` mirrors the krea handler.
+  `archive/reference/handler.py` mirrors the krea handler.
   **Rollout dance** (drain alone does NOT move the fleet): GraphQL `saveTemplate` re-saving the
   endpoint template with env verbatim → drain workersMax N→0→N → version probe. Build box = a vast.ai
   Docker box Daniel spins up when needed (the old 159.48.242.1 box is dead).
@@ -290,7 +303,7 @@ cron, and Realtime pushes it like any row.
 - Dev server: `npm run dev -- -p 3005` (port 3005 is the convention). If Turbopack panics with
   "Next.js package not found": `rm -rf .next node_modules && npm ci` fixes it.
 - `.env.local`: its `SUPABASE_SERVICE_ROLE_KEY` read the DB fine on 2026-09-24 (`scripts/caption-ab.mts`
-  pulled `bulk_items` with it; on 2026-08-29 the API had rejected it as stale); R2 S3 creds work. It holds
+  (deleted 2026-09-26, cleanup) pulled `bulk_items` with it; on 2026-08-29 the API had rejected it as stale); R2 S3 creds work. It holds
   `OPENROUTER_API_KEY` and no `ATLAS_WEBHOOK_BASE_URL` (local Atlas jobs settle by polling); its
   `GROK_API` / `RUNPOD_SKY_ENDPOINT` lines are dead.
 - Git (local refs, 2026-09-25): `origin/main` = `d484950` (2026-08-29); `main` is 3 commits ahead —
@@ -309,14 +322,15 @@ cron, and Realtime pushes it like any row.
   dev mode's `supabase/phase-ae-dev-mode.sql`, `src/app/api/account/` (the dev-mode route),
   `src/lib/devModeServer.ts`, `src/lib/useDevMode.tsx`. Last gates: the slices' (NOTES.md) and a re-run for this refresh — `npx tsc --noEmit` clean,
   `npm run lint` 0 errors (40 old warnings), `npm run wan:golden` 6/6,
-  `npx tsx scripts/wan-sync.mts --check` in sync.
+  `npx tsx scripts/wan-sync.mts --check` (script deleted 2026-09-26, cleanup) in sync.
 - Uncommitted on purpose: `workflows/krea2_raw_i2i.json` (`er_sde`→`erw_sde`, an invalid sampler
   name; dormant since callers always send a sampler; Daniel's to revert or keep) + `next-env.d.ts`.
-  Untracked on purpose: `design/`, `opus5-changes/`, `.claude/`, `workflows/MODELS.md`,
-  `workflows/krea2_faceswap_raw.json`. Untracked scratch of unknown purpose (Aug 22–28, Daniel's):
+  Untracked on purpose: `opus5-changes/`, `.claude/`, `workflows/MODELS.md`,
+  `workflows/krea2_faceswap_raw.json`; `design/` stays untracked. Untracked scratch of unknown purpose
+  (Aug 22–28, Daniel's):
   `workflows/krea2_raw_i2i_simple.json` (10-step recipe template, nothing loads it),
   `UPDATED_KREA_WORKFLOW_API.json` + `aria-i2i-runpod-payload.json` (an "aria" LoRA i2i test at
-  denoise 0.67), `grok-metaprompt-aria.txt` + `grok-request-aria.json` (a scene-recreation captioner
+  denoise 0.67) — moved to `archive/local/root/` 2026-09-26, `grok-metaprompt-aria.txt` + `grok-request-aria.json` (a scene-recreation captioner
   prompt for a character LoRA).
 - `opus5-changes/`: STANDING RULE — every Opus change gets an entry + patch for Fable's review
   before it ships. All entries before the Wan 3.0 release are reviewed and shipped (`8419a98`,

@@ -460,7 +460,7 @@ character. Full spec: the approved plan `/Users/daniel/.claude/plans/joyful-nibb
 Any reference picture (a car, a handbag, a place) can join a Wan 3.0 job with a short label, and
 the Studio's prompt can be edited by hand. Full spec: the approved plan
 `/Users/daniel/.claude/plans/joyful-nibbling-kahan.md` (2026-09-25d). No migration. The wording
-now lives in the repo (`src/lib/wan/templates.ts`; `scripts/wan-sync.mts` retired — see
+now lives in the repo (`src/lib/wan/templates.ts`; `scripts/wan-sync.mts` (script deleted 2026-09-26) retired — see
 `docs/WAN30_PORT.md` ground rules).
 - **Types** (`src/lib/wan/types.ts`): `WanProp = { url: string; name?: string; label: string }`;
   `WanJob.props?: WanProp[]`; `WanUpload.role` gains `"prop"`, and a prop upload carries
