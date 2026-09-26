@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import {
   FALLBACK_MS,
   HYDRATE_LIMIT,
@@ -38,65 +39,37 @@ export function useJobsFeed() {
   // first select instead of waiting on the sweep (225 ms median, up to 1.2 s);
   // the sweep runs beside it and, once it answers, the same select runs again
   // and merges — so stuck rows still land with their real status.
-  useEffect(() => {
-    const supabase = createClient();
-    let cancelled = false;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-
-    (async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user || cancelled) return;
-
-      // Unique per mount — the singleton client would otherwise reuse a
-      // subscribed channel across StrictMode remounts and throw.
-      channel = supabase
-        .channel(`generations-feed-${crypto.randomUUID()}`)
-        .on(
-          "postgres_changes",
-          {
-            event: "*",
-            schema: "public",
-            table: "generations",
-            filter: `user_id=eq.${user.id}`,
-          },
-          (payload) => {
-            const row = payload.new as GenRow;
-            if (!row?.id) return;
-            setJobs((prev) => mergeRows(prev, [row]));
-            if (row.status === "failed") creditsChanged(); // refund landed server-side
-          },
-        )
-        .subscribe();
-
+  // The channel plumbing lives in useUserRowsChannel (2026-09-26); the merge
+  // and the mount reads below are this feed's own.
+  useUserRowsChannel<GenRow>(
+    "generations",
+    "generations-feed",
+    (row) => {
+      setJobs((prev) => mergeRows(prev, [row]));
+      if (row.status === "failed") creditsChanged(); // refund landed server-side
+    },
+    async ({ supabase, cancelled }) => {
       const hydrate = async () => {
         const { data: rows } = await supabase
           .from("generations")
           .select(ROW_COLUMNS)
           .order("created_at", { ascending: false })
           .limit(HYDRATE_LIMIT);
-        if (!cancelled && rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
+        if (!cancelled() && rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
       };
       // The sweep starts now but nothing waits on it for the first render.
       const swept = fetch("/api/reconcile", { method: "POST" }).catch(() => {});
       await hydrate();
       await swept;
-      if (cancelled) return;
+      if (cancelled()) return;
       // Always re-select, even when the sweep reports nothing changed
       // (2026-09-26): this read stands where the old single select stood —
       // after the sweep, by which time the Realtime channel has usually joined —
       // so a webhook write landing before the join still shows. It runs after
       // the first select resolved, so an older snapshot never lands last.
       await hydrate();
-    })();
-
-    return () => {
-      cancelled = true;
-      if (channel) supabase.removeChannel(channel);
-    };
-     
-  }, []);
+    },
+  );
 
   // Filter-aware backfill: the Video/Images tabs must not depend on the kind
   // mix of the last HYDRATE_LIMIT rows — the first switch to a kind fetches

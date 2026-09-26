@@ -7,7 +7,7 @@
 // never on cancelled/done — after that, retries are the explicit chip).
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { useCredits } from "@/lib/useCredits";
 import { useDevMode } from "@/lib/useDevMode";
 import { isVideoBatch, isWanBatch } from "@/lib/bulkKind";
@@ -66,33 +66,20 @@ export function useBatchEngine(batchId: string): BatchEngine {
 
   // Hydrate + Realtime mirror (legacy shape: unique channel name, user filter,
   // batch guard, failed→credits-changed so the header balance follows refunds).
-  useEffect(() => {
-    const supabase = createClient();
-    let cancelled = false;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-
-    (async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user || cancelled) return;
-
-      channel = supabase
-        .channel(`bulk-batch-${batchId}-${crypto.randomUUID()}`)
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "generations", filter: `user_id=eq.${user.id}` },
-          (payload) => {
-            const row = payload.new as GenRow;
-            if (!row?.id || row.batch_id !== batchId) return;
-            core.mergeGen(row);
-            if (row.status === "failed") window.dispatchEvent(new Event("credits-changed"));
-          },
-        )
-        .subscribe();
-
+  // The channel plumbing lives in useUserRowsChannel (2026-09-26); batchId in
+  // the name re-subscribes on a new batch, as the old [batchId, core] deps did
+  // (core is memoised on batchId).
+  useUserRowsChannel<GenRow>(
+    "generations",
+    `bulk-batch-${batchId}`,
+    (row) => {
+      if (row.batch_id !== batchId) return;
+      core.mergeGen(row);
+      if (row.status === "failed") window.dispatchEvent(new Event("credits-changed"));
+    },
+    async ({ cancelled }) => {
       const ok = await core.hydrate();
-      if (cancelled || !ok) return;
+      if (cancelled() || !ok) return;
       try {
         localStorage.setItem("rs.lastBatchId", batchId);
       } catch {}
@@ -112,13 +99,8 @@ export function useBatchEngine(batchId: string): BatchEngine {
         autoStarted.current = true;
         core.runLoop();
       }
-    })();
-
-    return () => {
-      cancelled = true;
-      if (channel) supabase.removeChannel(channel);
-    };
-  }, [batchId, core]);
+    },
+  );
 
   // Slow fallback while anything is non-terminal — the only resolver in local
   // dev (no reachable webhook) and the safety net for dropped Realtime.

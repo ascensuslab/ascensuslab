@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { toast } from "@/components/ui/feedback";
 import { uploadFile } from "@/lib/uploadClient";
 import { MODELS } from "@/lib/llm-models";
@@ -174,38 +174,20 @@ export function useDescribe() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Hydrate the card list from the DB + live-update via Realtime.
-  useEffect(() => {
-    const supabase = createClient();
-    let cancelled = false;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-
-    (async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user || cancelled) return;
-
-      channel = supabase
-        .channel(`describes-live-${crypto.randomUUID()}`)
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "describes", filter: `user_id=eq.${user.id}` },
-          (payload) => {
-            const row = payload.new as DescribeRow;
-            if (!row?.id) return;
-            setCards((prev) => mergeRows(prev, [row]));
-          },
-        )
-        .subscribe();
-
+  // Hydrate the card list from the DB + live-update via Realtime (the channel
+  // plumbing lives in useUserRowsChannel, 2026-09-26; merge + reads are ours).
+  useUserRowsChannel<DescribeRow>(
+    "describes",
+    "describes-live",
+    (row) => setCards((prev) => mergeRows(prev, [row])),
+    async ({ supabase, cancelled }) => {
       const hydrate = async () => {
         const { data: rows } = await supabase
           .from("describes")
           .select(ROW_COLUMNS)
           .order("created_at", { ascending: false })
           .limit(HYDRATE_LIMIT);
-        if (!cancelled && rows) setCards((prev) => mergeRows(prev, rows as DescribeRow[]));
+        if (!cancelled() && rows) setCards((prev) => mergeRows(prev, rows as DescribeRow[]));
       };
       // Hydrate first, reconcile after (2026-09-26): the reconcile expires any
       // legacy WaveSpeed-era pending rows (refund); the cards render from the
@@ -213,19 +195,15 @@ export function useDescribe() {
       const swept = fetch("/api/reconcile", { method: "POST" }).catch(() => {});
       await hydrate();
       await swept;
-      if (cancelled) return;
+      if (cancelled()) return;
       // Always re-select (2026-09-26): this read stands where the old single
       // select stood — after the sweep, by which time the Realtime channel has
-      // usually joined, so a write landing before the join still shows. It runs after the first select resolved, so an older snapshot never
-      // lands last (mergeRows overwrites a known card in place).
+      // usually joined, so a write landing before the join still shows. It runs
+      // after the first select resolved, so an older snapshot never lands last
+      // (mergeRows overwrites a known card in place).
       await hydrate();
-    })();
-
-    return () => {
-      cancelled = true;
-      if (channel) supabase.removeChannel(channel);
-    };
-  }, []);
+    },
+  );
 
   async function prepare(url: string) {
     setPreparing(true);

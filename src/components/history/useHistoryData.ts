@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { VIDEO_MODE_PREFIX } from "@/lib/useSpend";
 
 // Lives here rather than in GenerationsScope so the hook can narrow the query
@@ -71,6 +72,41 @@ export function groupByDay<T>(rows: T[], iso: (r: T) => string): { key: string; 
     else out.push({ key: k, rows: [r] });
   }
   return out;
+}
+
+// ── live rows (both scopes) ──
+
+// The Realtime prepend + lifetime count, once for both scopes (2026-09-26:
+// generations and describes carried this block verbatim; the channel
+// plumbing itself is useUserRowsChannel). A known id merges in place, a new
+// one is prepended — regardless of the active filter/search: the grid applies
+// the same predicates client-side, so a row the view excludes simply isn't
+// rendered. The count stays unfiltered — it labels the account, not the view.
+function useHistoryLive<T extends { id: string }>(
+  table: "generations" | "describes",
+  name: string,
+  setRows: (update: (prev: T[] | null) => T[]) => void,
+  setTotal: (n: number | null) => void,
+) {
+  useUserRowsChannel<T>(
+    table,
+    name,
+    (row) =>
+      setRows((prev) => {
+        const list = prev ?? [];
+        const at = list.findIndex((r) => r.id === row.id);
+        if (at >= 0) {
+          const next = list.slice();
+          next[at] = { ...next[at], ...row };
+          return next;
+        }
+        return [row, ...list];
+      }),
+    async ({ supabase, cancelled }) => {
+      const { count } = await supabase.from(table).select("id", { count: "exact", head: true });
+      if (!cancelled()) setTotal(count ?? null);
+    },
+  );
 }
 
 // ── generations ──
@@ -212,53 +248,7 @@ export function useGenHistory(filter: GenFilter = "all", search = "") {
 
   // Mount-only: live updates, and the LIFETIME count for the footer — which
   // stays unfiltered on purpose, since it labels the account, not the view.
-  useEffect(() => {
-    const supabase = createClient();
-    let cancelled = false;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-
-    (async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user || cancelled) return;
-
-      channel = supabase
-        .channel(`history-gens-${crypto.randomUUID()}`)
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "generations", filter: `user_id=eq.${user.id}` },
-          (payload) => {
-            const row = payload.new as GenRow;
-            if (!row?.id) return;
-            // Prepended regardless of the active filter; the grid applies the
-            // same predicates client-side, so a row the filter excludes simply
-            // isn't rendered.
-            setRows((prev) => {
-              const list = prev ?? [];
-              const at = list.findIndex((r) => r.id === row.id);
-              if (at >= 0) {
-                const next = list.slice();
-                next[at] = { ...next[at], ...row };
-                return next;
-              }
-              return [row, ...list];
-            });
-          },
-        )
-        .subscribe();
-
-      const { count } = await supabase
-        .from("generations")
-        .select("id", { count: "exact", head: true });
-      if (!cancelled) setTotal(count ?? null);
-    })();
-
-    return () => {
-      cancelled = true;
-      if (channel) supabase.removeChannel(channel);
-    };
-  }, []);
+  useHistoryLive("generations", "history-gens", setRows, setTotal);
 
   const loadMore = useCallback(async () => {
     setLoadingMore(true);
@@ -338,51 +328,8 @@ export function useDescHistory(search = "") {
     void fetchPage(true);
   }, [fetchPage]);
 
-  useEffect(() => {
-    const supabase = createClient();
-    let cancelled = false;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-
-    (async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user || cancelled) return;
-
-      channel = supabase
-        .channel(`history-descs-${crypto.randomUUID()}`)
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "describes", filter: `user_id=eq.${user.id}` },
-          (payload) => {
-            const row = payload.new as DescRow;
-            if (!row?.id) return;
-            setRows((prev) => {
-              const list = prev ?? [];
-              const at = list.findIndex((r) => r.id === row.id);
-              if (at >= 0) {
-                const next = list.slice();
-                next[at] = { ...next[at], ...row };
-                return next;
-              }
-              return [row, ...list];
-            });
-          },
-        )
-        .subscribe();
-
-      // Lifetime count stays unfiltered — it labels the account, not the view.
-      const { count } = await supabase
-        .from("describes")
-        .select("id", { count: "exact", head: true });
-      if (!cancelled) setTotal(count ?? null);
-    })();
-
-    return () => {
-      cancelled = true;
-      if (channel) supabase.removeChannel(channel);
-    };
-  }, []);
+  // Mount-only: live updates + the lifetime count (unfiltered, as above).
+  useHistoryLive("describes", "history-descs", setRows, setTotal);
 
   const loadMore = useCallback(async () => {
     setLoadingMore(true);
