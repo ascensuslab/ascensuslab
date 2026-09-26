@@ -4,7 +4,7 @@
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
 `docs/CHANGELOG.md` on 2026-09-26; `PHASE_*.md` docs are historical specs; this file is current.
 
-_Last updated: 2026-09-26 (end of the Stone redesign day — R0–R12)._
+_Last updated: 2026-09-26 (end of the Stone redesign day — R0–R15, commit `27fa2c7`)._
 
 ## Current state — 2026-09-26
 **The app is video-first**: Studio › Video (the floating generation bar over a video gallery), Bulk ›
@@ -16,10 +16,10 @@ popover for allow-listed accounts). Video = **Wan 3.0 on Atlas Cloud** on the us
 prompt built from Daniel's templates (`src/lib/wan/templates.ts`, byte-identical: `npm run wan:golden`
 7/7), "Prompt enhance" (Gemini 3.8 Flash via OpenRouter, ≈ $0.01, app spend) runs on Generate when on.
 
-**Tree** (this machine, `main`): 4 local commits ahead of `origin/main`, NOT pushed — `1b7e1e2` (Wan 3.0
+**Tree** (this machine, `main`): **5 local commits ahead of `origin/main`, NOT pushed** — `1b7e1e2` (Wan 3.0
 + OpenRouter, SKY removed), `0ca5d6b` (per-resolution pricing), `9dc414c` (REPORT), `a9a4703`
-(characters · wardrobe · Bulk Wan · dev mode · props + editable-prompt infra). On top of them,
-**UNCOMMITTED**: the whole redesign — slices R0 (Stone foundation) · R0b (14 s limit + `/api/video/trim`)
+(characters · wardrobe · Bulk Wan · dev mode · props + editable-prompt infra) and **`27fa2c7`
+"Redesign 2026-09 · Stone · video-first" (2026-09-26, 121 files)** = the whole redesign — slices R0 (Stone foundation) · R0b (14 s limit + `/api/video/trim`)
 · R1 Studio · R2 Bulk + monitor · R3 Characters + wardrobe window · R4 History/Costs/Describe/Board/
 Lightbox · R5 sweep + docs, then Daniel's fix rounds from trying it: **R6** (prompt editing with no token
 rules — only non-empty and ≤ 20,000; skipped/unknown tokens are a hint line; the empty-prompt trap fixed;
@@ -33,22 +33,30 @@ selected clips", "Batch's" link); 1:1 mini-thumb overlays on tiles; item snapsho
 `outfit` / `background`; `wanItemJob` honours them; seed / Reuse carry the ids; no "trimmed" badge after a
 trim), **R9** (a stale analysis is never merged into the prompt; a hand-edited prompt ships for any people
 count — `wanStart` fills a default target then), **R10** (character **thumbnail** `characters.avatar_url`,
-display only, `characterAvatar()`; migration `supabase/phase-af-character-avatar.sql` — **Daniel has NOT
-run it yet**; reads work without it, setting a thumbnail answers "run …" until then), **R11** (wardrobe
+display only, `characterAvatar()`; migration `supabase/phase-af-character-avatar.sql` — **applied by Daniel
+2026-09-26**), **R11** (wardrobe
 window: nested folder tree, drag to reorder / move / nest, hover ✕ delete, no "Move to…"), **R12** (the
-avatar at the Studio / Bulk call sites; nested folder names in the bar's folder chip). Per-slice notes +
+avatar at the Studio / Bulk call sites; nested folder names in the bar's folder chip), **R13** (the lightbox
+rail and History's side panel show the prompt that shipped, with a "hand-edited" marker; every `@ImageN` /
+`@Video1` thumb opens the full-size original in a new tab), **R14** (a realtime UPDATE without `params`
+used to wipe the feed's stored params — fixed in `src/lib/jobs.ts`; the gallery chip / pills / lightbox
+title read `character_id` → the characters list, then the job snapshot), **R15** (the person popover has
+"This person": a name field + Woman | Man for unlinked people; the chip lists every subject ("Aria ·
+Elena", nameless = "Person N"); pills match any subject position; "Videos with X" finds X as any subject
+via `params.characterIds`; gallery tiles draw the first frame to a canvas and drop the `<video>` — the
+CDN reset bursts came from stalled idle downloads; tiles are black until the frame draws). Per-slice notes +
 patches: `opus5-changes/2026-09-26-redesign/<slice>/` (untracked). Gates on the tree at the last run:
 `tsc` 0 · `lint` 0 errors (2 old carousel warnings) · `wan:golden` 7/7 · `build` clean. Every slice was
 walked logged-in with Playwright (`design/showcase/r*-walk.mjs`, `stone-final.mjs`, `proto-shots.mjs`),
 0 console errors, no page scroll, no paid action except one ≈ $0.01 analysis.
 
-**Pending, in this order**
-1. Daniel runs `supabase/phase-af-character-avatar.sql` (one column; idempotent).
-2. **Gate 5 (Daniel, paid, in the UI on :3005)**: one Studio video from the bar (prompt enhance on, a prop,
-   a hand-edited prompt) ≈ $0.61 + $0.01; one Bulk batch of 2 clips, one over 14 s (auto-trimmed) ≈ $1.27
-   + $0.02. Fable then checks the rows (`promptEdited` / `composedPrompt`, `character_id`, `batch_id`,
-   item `outfit` / `background` snapshots, `r2_prefix` under the character), R2, the monitor (ETA, cost
-   split), History, Costs, Reuse, and fills these two lines:
+**Done 2026-09-26**: the phase-af migration (Daniel, column verified); **Gate 5 passed** (below); the
+commit `27fa2c7`. **Pending, in this order**
+1. **Push** only after `OPENROUTER_API_KEY` (+ optional `DEV_MODE_ACCOUNTS`) is in Vercel and Daniel says
+   push (all 5 commits go together); verify the deploy by the `/login` etag; confirm a prod Wan row settles
+   via `/api/webhooks/atlas`; then the RunPod sky endpoints `pqsh8ifjsf22qs` / `5ht3w7dyd03cvy` can be
+   deleted.
+2. Gate 5 as run:
    - Live: Studio video from the new bar (a prop, a hand-edited prompt): **PASSED 2026-09-26 06:13 UTC** —
      row `a0b98c5e`, completed in 3 min 15 s, `params.promptEdited = true` (prompt 5,140 chars beside the
      5,053-char composed one; prompt enhance does not run over a hand edit, so `analysisUsd 0`), 1 prop,
@@ -62,11 +70,6 @@ walked logged-in with Playwright (`design/showcase/r*-walk.mjs`, `stone-final.mj
      client-side: a batch stays "running" in the DB until its monitor is opened once — known, see
      TO_IMPLEMENT §5); History side panel shows the exact inputs; Costs "$4.10 this week on the Atlas
      key". One bug found: the gallery's character chip was missing on one of the two batch tiles → R14.
-3. ONE commit of the whole stack on Daniel's word ("Redesign 2026-09 · Stone · video-first"), author
-   DanielBartolic; never-stage list respected (see `CLAUDE.md`).
-4. Push only after `OPENROUTER_API_KEY` (+ optional `DEV_MODE_ACCOUNTS`) is in Vercel and Daniel says
-   push; verify the deploy by the `/login` etag; confirm a prod Wan row settles via `/api/webhooks/atlas`;
-   then the RunPod sky endpoints `pqsh8ifjsf22qs` / `5ht3w7dyd03cvy` can be deleted.
 
 **Open, small**: 22 walk-era test objects under `uploads/<daniel>/` and Aria's `refs/` on R2 (listed in
 R5's `r2-cleanup-out.txt`; the walks after R5 left a few more) — delete on Daniel's word; the Describe
