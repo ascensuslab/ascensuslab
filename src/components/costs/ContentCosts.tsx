@@ -105,6 +105,8 @@ function useContentLedger() {
       const probe = await supabase.from("generations").select(`${cols}, batch_id`).limit(1);
       selRef.current = probe.error ? cols : `${cols}, batch_id`;
     }
+    // archived rows are not counted anywhere below, the "older" probes included (phase-ag,
+    // 2026-09-26: their spend lives in archive/image-pipeline/ARCHIVED_SPEND_2026-09-26.md)
     // maxPages 60 → 60k rows per chunk: triples pageAll's default headroom so
     // a heavy 60-day window can't silently truncate (pages only fetch while full)
     const gens = await pageAll<ContentGen>((from, to) => {
@@ -112,12 +114,13 @@ function useContentLedger() {
         .from("generations")
         .select(selRef.current!)
         .eq("status", "completed")
+        .is("archived_at", null)
         .gte("created_at", gte);
       if (lt) q = q.lt("created_at", lt);
       return q.order("created_at", { ascending: false }).range(from, to).returns<ContentGen[]>();
     }, 1000, 60);
     const descs = await pageAll<{ created_at: string }>((from, to) => {
-      let q = supabase.from("describes").select("created_at").gte("created_at", gte);
+      let q = supabase.from("describes").select("created_at").is("archived_at", null).gte("created_at", gte);
       if (lt) q = q.lt("created_at", lt);
       return q.order("created_at", { ascending: false }).range(from, to);
     }, 1000, 60);
@@ -132,9 +135,10 @@ function useContentLedger() {
         .from("generations")
         .select("created_at")
         .eq("status", "completed")
+        .is("archived_at", null)
         .lt("created_at", gte)
         .limit(1),
-      supabase.from("describes").select("created_at").lt("created_at", gte).limit(1),
+      supabase.from("describes").select("created_at").is("archived_at", null).lt("created_at", gte).limit(1),
     ]);
     const older = (pg.data?.length ?? 0) > 0 || (pd.data?.length ?? 0) > 0;
     return { gens, descs, names, older };

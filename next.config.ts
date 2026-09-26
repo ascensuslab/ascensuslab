@@ -1,5 +1,11 @@
 import type { NextConfig } from "next";
 
+// sharp's prebuilt Linux binaries: the addon and the libvips shared library it loads at runtime.
+const SHARP_LINUX = [
+  "./node_modules/@img/sharp-linux-x64/**",
+  "./node_modules/@img/sharp-libvips-linux-x64/**",
+];
+
 const nextConfig: NextConfig = {
   // Phase Z7: the board trim route spawns the ffmpeg-static binary — keep it
   // out of the bundler but inside the traced function files (Fluid Compute
@@ -8,14 +14,20 @@ const nextConfig: NextConfig = {
   // generate measures it (the 14 s / 30 s limits and the length default).
   // Bulk Wan (2026-09-25): its per-clip analyze and generate routes do the same.
   // Redesign (2026-09 §6): /api/video/trim cuts an over-long clip (src/lib/trimServer.ts).
-  serverExternalPackages: ["ffmpeg-static"],
+  // 2026-09-26, first production deploy of the Wan routes: every route that imports sharp
+  // (src/lib/wan/media.ts, describe/prepare) answered 500 on Vercel — "Could not load the sharp
+  // module using the linux-x64 runtime … libvips-cpp.so.8.18.3: cannot open shared object file".
+  // The .node addon was traced, the libvips .so it dlopens (a linker dependency the tracer cannot
+  // see) was not. So: sharp stays external and BOTH Linux packages ship with those functions.
+  serverExternalPackages: ["ffmpeg-static", "sharp"],
   outputFileTracingIncludes: {
     "/api/board/trim": ["./node_modules/ffmpeg-static/ffmpeg"],
-    "/api/video/trim": ["./node_modules/ffmpeg-static/ffmpeg"],
-    "/api/video/analyze": ["./node_modules/ffmpeg-static/ffmpeg"],
-    "/api/video": ["./node_modules/ffmpeg-static/ffmpeg"],
-    "/api/bulk/analyze-wan": ["./node_modules/ffmpeg-static/ffmpeg"],
-    "/api/bulk/generate-wan": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/video/trim": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/video/analyze": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/video": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/bulk/analyze-wan": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/bulk/generate-wan": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/describe/prepare": SHARP_LINUX,
   },
   // R4 flip: the redesign moved from the /next preview routes to the bare
   // routes. Old bookmarks keep working. (Redirects run before middleware, so

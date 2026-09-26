@@ -20,7 +20,7 @@ import { ToastHost } from "@/components/ui/feedback";
 import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
 import { useCredits } from "@/lib/useCredits";
-import { useComputePool } from "@/lib/useComputePool";
+import { useKeyMeta } from "@/components/rail/AccountPopover";
 import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd, type SpendRow } from "@/lib/useSpend";
 import {
   BILLING_MODE,
@@ -66,13 +66,16 @@ function useSpendLedger(): Ledger | null {
       const now = Date.now();
       const since = new Date(now - WINDOW_DAYS * 86_400_000).toISOString();
       const weekSince = now - WEEK_DAYS * 86_400_000;
-      // paged past the PostgREST 1,000-row clamp (30 busy days exceed it)
+      // paged past the PostgREST 1,000-row clamp (30 busy days exceed it). Archived rows are
+      // not counted (phase-ag, 2026-09-26): their spend lives in
+      // archive/image-pipeline/ARCHIVED_SPEND_2026-09-26.md, not on this page.
       const [gens, descs] = await Promise.all([
         pageAll<LedgerRow>((from, to) =>
           supabase
             .from("generations")
             .select("id, mode, prompt, params, image_urls, created_at")
             .eq("status", "completed")
+            .is("archived_at", null)
             .gte("created_at", since)
             .order("created_at", { ascending: false })
             .range(from, to)
@@ -82,6 +85,7 @@ function useSpendLedger(): Ledger | null {
           supabase
             .from("describes")
             .select("created_at")
+            .is("archived_at", null)
             .gte("created_at", since)
             .order("created_at", { ascending: false })
             .range(from, to),
@@ -169,9 +173,17 @@ function ledgerDay(key: string): string {
 /** Atlas's per-second rate as the design prints it: three decimals ($0.061 / s) */
 const rate3 = (usd: number) => `$${usd.toFixed(3)} / s`;
 
+// 2026-09-26: the old "Compute · Private API" line named a RunPod compute pool; RunPod went with
+// the image pipeline, so the one account fact that matters here now is the user's own Atlas key
+// (Wan is billed to it). Read from the shell's shared meta — no fetch of our own; null (outside
+// the shell) renders nothing. Changing the key stays in the Account popover.
+const ATLAS_KEY_TITLE = "your own Atlas Cloud key — Wan videos are billed to it";
+const atlasKeyValue = (m: { set: boolean; last4: string | null }) =>
+  m.set ? `····${m.last4 ?? "????"}` : "not saved";
+
 function UsdSummary({ pills }: { pills: ReactNode }) {
   const ledger = useSpendLedger();
-  const pool = useComputePool();
+  const { meta: keyMeta } = useKeyMeta();
   const max = useMemo(() => Math.max(0, ...(ledger?.days ?? []).map((d) => d.app)), [ledger]);
   // data-usd carries the unrounded figure (the Playwright walk checks the cards against the rows)
   const cards: { k: string; v: string; n: string; id: string; usd: number | null }[] = [
@@ -256,10 +268,10 @@ function UsdSummary({ pills }: { pills: ReactNode }) {
             <span>Prompt enhance</span>
             <b className="num">≈ {fmtUsdFlat(EST_DESCRIBE_USD)}</b>
           </div>
-          {pool && (
-            <div className="rt" title={`compute pool · ${pool}`}>
-              <span>Compute</span>
-              <b>Private API</b>
+          {keyMeta && (
+            <div className="rt" title={ATLAS_KEY_TITLE}>
+              <span>Atlas key</span>
+              <b className="num">{atlasKeyValue(keyMeta)}</b>
             </div>
           )}
           <span className="note">
@@ -268,18 +280,6 @@ function UsdSummary({ pills }: { pills: ReactNode }) {
         </div>
       </div>
     </div>
-  );
-}
-
-// Workspaces on their own RunPod account get one quiet line saying so; the standard app
-// account renders nothing.
-function PrivateApiRow({ pool }: { pool: string | null }) {
-  if (!pool) return null;
-  return (
-    <tr>
-      <td>compute</td>
-      <td title={`compute pool · ${pool}`}>Private API</td>
-    </tr>
   );
 }
 
@@ -297,7 +297,9 @@ type Txn = {
 
 function CreditsCosts({ pills }: { pills: ReactNode }) {
   const { credits, cost: unit } = useCredits();
-  const pool = useComputePool();
+  // the Account panel's Plan table: the same Atlas key line as the $ view (2026-09-26, replacing
+  // the RunPod "Private API" row)
+  const { meta: keyMeta } = useKeyMeta();
   const [packs, setPacks] = useState<Pack[]>([]);
   const [txns, setTxns] = useState<Txn[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -445,10 +447,13 @@ function CreditsCosts({ pills }: { pills: ReactNode }) {
         <div className="rs-captitle"><span className="rs-cap">Account</span></div>
         <div className="rs-insp-body">
           <Group title="Plan">
-            {pool && (
+            {keyMeta && (
               <table className="rs-kv">
                 <tbody>
-                  <PrivateApiRow pool={pool} />
+                  <tr>
+                    <td>atlas key</td>
+                    <td title={ATLAS_KEY_TITLE}>{atlasKeyValue(keyMeta)}</td>
+                  </tr>
                 </tbody>
               </table>
             )}

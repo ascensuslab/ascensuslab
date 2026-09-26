@@ -155,13 +155,16 @@ export function useSpend(days = 7): SpendSummary & { refresh: () => void } {
       const supabase = createClient();
       const since = new Date(Date.now() - days * 86_400_000).toISOString();
       // paged: PostgREST clamps at 1,000 rows and busy weeks exceed that —
-      // an unpaged read silently halved the spend figure
+      // an unpaged read silently halved the spend figure. Archived rows are not
+      // counted (phase-ag, 2026-09-26): their spend is recorded once in
+      // archive/image-pipeline/ARCHIVED_SPEND_2026-09-26.md, not in the app.
       const [gens, { count: dCount }, carouselRes] = await Promise.all([
         pageAll<Row>((from, to) =>
           supabase
             .from("generations")
             .select("mode, prompt, params, image_urls")
             .eq("status", "completed")
+            .is("archived_at", null)
             .gte("created_at", since)
             .order("created_at")
             .range(from, to),
@@ -169,6 +172,7 @@ export function useSpend(days = 7): SpendSummary & { refresh: () => void } {
         supabase
           .from("describes")
           .select("id", { count: "exact", head: true })
+          .is("archived_at", null)
           .gte("created_at", since),
         // pre-migration safe: a missing carousel_slides table just counts 0
         supabase

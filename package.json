@@ -2,6 +2,10 @@
   "name": "realstagram-scaffold",
   "version": "0.1.0",
   "private": true,
+  "allowScripts": {
+    "ffmpeg-static": true,
+    "sharp": true
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
