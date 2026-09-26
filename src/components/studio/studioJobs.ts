@@ -63,8 +63,8 @@ export const videosOf = (jobs: readonly Job[]): Job[] => jobs.filter(isVideoJob)
 export type JobStage = "enhancing" | "sending";
 /** The Studio's card: a feed Job plus the optimistic card's extras (never on a DB row, and a
  *  row merged onto the card keeps them — mergeOnto / dedupeJobs spread the card first).
- *  `unsent` = a card that failed before the server took it (the enhance failed, /api/video
- *  refused it, or the inputs changed meanwhile): no row exists, so the ✕ on its tile (or
+ *  `unsent` = a card that failed before the server took it (the enhance failed, or
+ *  /api/video refused it): no row exists, so the ✕ on its tile (or
  *  "Clear failed") only drops it from the feed. */
 export type StudioJob = Job & { stage?: JobStage; unsent?: boolean };
 export const stageOf = (j: Job): JobStage | undefined => (j as StudioJob).stage;

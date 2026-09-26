@@ -913,6 +913,76 @@ function wanJobIssues(
   };
 }
 
+// ── a sent job is sent (Daniel, 2026-09-26) ────────────────────────────────
+
+/** Everything the POST /api/video needs, frozen by the Generate click (`snapshot()` in the hook,
+ *  from the render the click belongs to). Prompt enhance runs on it and the body is built from it
+ *  (buildPostBody): edits made after the click — Notes typed while the prompt is enhanced, a
+ *  picture swapped, a hand edit — belong to the next job and never reach this one. */
+export type WanSnapshot = {
+  /** inputSig() of `ui` — the analysis made for this snapshot is stored under it */
+  sig: string;
+  /** the form's job at the click (the user's inputs; state is immutable, so this is a frozen
+   *  reference) — uiToJob(ui) is what prompt enhance and the body are built from */
+  ui: WanUiJob;
+  /** the settings as the bar showed them (a custom length already capped at the clip) */
+  settings: WanSettingsInput;
+  clipSeconds: number;
+  /** the saved character of each person (only those still in the list), Subject 1's first */
+  characterIds: (string | null)[];
+  promptOverride: string | null;
+  geminiEnabled: boolean;
+  /** the analysis the form held at the click, what it was made for, and whether its cost rode
+   *  along already (the no-enhance path sends it; a stale one is not merged — R9) */
+  analysis: WanAnalyzeResult | null;
+  analysisSig: string;
+  analysisBilled: boolean;
+  /** prompt enhance runs before the video is sent */
+  needsGemini: boolean;
+  /** why Generate is blocked at the click (key, job, busy) — [] = it may go */
+  blockers: string[];
+  /** the optimistic card's words and frame (the row's label, the length, the output size) */
+  label: string;
+  duration: number;
+  resolution: WanResolution;
+  dims: { width: number; height: number };
+};
+
+/** The POST /api/video body for a snapshot and the analysis it goes with — the snapshot's own
+ *  analysis on the no-enhance path, the fresh one (made for `snap.sig`, never billed) after
+ *  prompt enhance. Pure. The snapshot's job is derived again with that analysis merged in
+ *  (wanJobIssues on the FROZEN inputs, never the live form): what only the analysis can
+ *  reveal — prompt enhance did not say who a person replaces, the merged prompt is over Wan's
+ *  limit — comes back as `error` in the bar's own words instead of a doomed POST. Gemini's cost
+ *  rides along once (`billed` = it already did); the analysis itself only when it is the one
+ *  the prompt was composed with. */
+export function buildPostBody(
+  id: string,
+  snap: WanSnapshot,
+  analysis: WanAnalyzeResult | null,
+  analysisSig: string,
+  billed: boolean,
+): { body: WanPostBody } | { error: string } {
+  const issues = wanJobIssues(snap.ui, analysis, analysisSig, snap.settings, snap.clipSeconds, {
+    geminiEnabled: snap.geminiEnabled,
+    promptOverride: snap.promptOverride,
+  });
+  if (issues.blockers.length) return { error: issues.blockers[0] };
+  const characterId = snap.characterIds[0];
+  return {
+    body: {
+      id,
+      job: cleanJob(issues.merged),
+      settings: { ...snap.settings },
+      ...(analysis && !billed && analysis.usd > 0 ? { analysisUsd: analysis.usd } : {}),
+      ...(analysis && !issues.analysisStale ? { analysis } : {}),
+      ...(characterId ? { characterId } : {}),
+      ...(snap.characterIds.some(Boolean) ? { characterIds: [...snap.characterIds] } : {}),
+      ...(snap.promptOverride !== null ? { promptOverride: snap.promptOverride } : {}),
+    },
+  };
+}
+
 // ── the hook ────────────────────────────────────────────────────────────────
 
 export type WanVideoState = ReturnType<typeof useWanVideo>;
@@ -1438,20 +1508,52 @@ export function useWanVideo() {
             ? `The clip is ${secs(clipSeconds)}: trim it to ${CLIP_MAX_SECONDS} s first.`
             : null;
 
-  /** Gemini watches the clip (≈ a cent, the app's key). → { ok: true } when an
-   *  analysis landed; a failure → { ok: false, error } (the route's verbatim text, also
-   *  kept in analyzeError for the gear sheet; the Studio card shows it — 2026-09-26). */
-  async function analyze(): Promise<{ ok: true } | { ok: false; error: string }> {
+  /** The Generate click's snapshot (sent is sent, 2026-09-26): everything the job needs, from
+   *  THIS render — nothing read after the click changes what is sent. */
+  function snapshot(): WanSnapshot {
+    return {
+      sig: inputSig(job),
+      ui: job,
+      settings: { ...settings },
+      clipSeconds,
+      characterIds: [...characterIds],
+      promptOverride: form.promptOverride,
+      geminiEnabled: form.geminiEnabled,
+      analysis,
+      analysisSig: form.analysisSig,
+      analysisBilled: form.analysisBilled,
+      needsGemini,
+      blockers: [...blockers, ...(needsGemini && analyzeBlocker ? [analyzeBlocker] : [])],
+      label: wanRowLabel({ duration, resolution }, job),
+      duration,
+      resolution,
+      dims: wanDims(resolution, ratio, job.clip),
+    };
+  }
+
+  /** Prompt enhance on a Generate click's snapshot: Gemini watches the clip (≈ a cent, the app's
+   *  key) of the job AS IT WAS AT THE CLICK. → { ok, analysis } when it landed; a failure →
+   *  { ok: false, error } (the route's verbatim text, also kept in analyzeError for the gear
+   *  sheet; the Studio card shows it). The answer is stored in the form (the sheet's "Last
+   *  analysis") only while the live inputs are still the snapshot's; once they differ the live
+   *  form is another job, which gets its own analysis on its own Generate. Either way the
+   *  caller sends the snapshot with this answer (buildPostBody). */
+  async function analyze(
+    snap: WanSnapshot,
+  ): Promise<{ ok: true; analysis: WanAnalyzeResult } | { ok: false; error: string }> {
     if (analyzing) return { ok: false, error: "the prompt is being enhanced already" };
-    if (analyzeBlocker) return { ok: false, error: analyzeBlocker };
-    const sig = inputSig(job);
-    const payload = cleanJob(uiToJob(job)); // the user's inputs only — Gemini writes the rest
+    const payload = cleanJob(uiToJob(snap.ui)); // the user's inputs only — Gemini writes the rest
     setAnalyzing(true);
     setAnalyzeError(null);
     try {
       const result = await postWanAnalyze(payload);
-      setForm((f) => ({ ...f, analysis: result, analysisSig: sig, analysisBilled: false, analyzedAt: Date.now() }));
-      return { ok: true };
+      const at = Date.now();
+      setForm((f) =>
+        inputSig(f.job) === snap.sig
+          ? { ...f, analysis: result, analysisSig: snap.sig, analysisBilled: false, analyzedAt: at }
+          : f,
+      );
+      return { ok: true, analysis: result };
     } catch (e) {
       const error = errText(e);
       setAnalyzeError(error);
@@ -1459,28 +1561,6 @@ export function useWanVideo() {
     } finally {
       setAnalyzing(false);
     }
-  }
-
-  /** The POST /api/video body, or null while anything blocks it. `id` = the
-   *  optimistic card's id, which becomes the row's id. Gemini's cost rides
-   *  along once per analysis (app spend), never twice. `characterId` = the
-   *  character Subject 1 was filled from, when there is one; `promptOverride`
-   *  = the hand-edited prompt, when there is one (it ships instead). */
-  function queue(id: string): WanPostBody | null {
-    if (blockers.length) return null;
-    const characterId = characterIds[0];
-    return {
-      id,
-      job: cleanJob(merged),
-      settings: { ...settings },
-      // its cost rides along once, even when it went stale unused (it was spent); the analysis
-      // itself only when it is the one the prompt was composed with
-      ...(analysis && !form.analysisBilled && analysis.usd > 0 ? { analysisUsd: analysis.usd } : {}),
-      ...(analysis && !analysisStale ? { analysis } : {}),
-      ...(characterId ? { characterId } : {}),
-      ...(characterIds.some(Boolean) ? { characterIds: [...characterIds] } : {}),
-      ...(form.promptOverride !== null ? { promptOverride: form.promptOverride } : {}),
-    };
   }
 
   /** Reuse: a generation's stored job (Gemini's outputs merged in) + settings;
@@ -1654,8 +1734,11 @@ export function useWanVideo() {
     uploading,
     submitting,
     setSubmitting,
-    queue,
-    markAnalysisBilled: () => setForm((f) => ({ ...f, analysisBilled: true })),
+    snapshot,
+    /** the video was sent with this analysis's cost: the form's analysis — if it is that one —
+     *  is not billed again (one the live form never took leaves the form as it is) */
+    markAnalysisBilled: (a: WanAnalyzeResult | null) =>
+      setForm((f) => (a && f.analysis === a && !f.analysisBilled ? { ...f, analysisBilled: true } : f)),
     loadJob,
     loadSky,
     reset,
