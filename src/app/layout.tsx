@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Figtree, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import "./rs.css";
@@ -29,6 +29,14 @@ const THEME_BOOT = `(function(){var p=null;try{p=localStorage.getItem("rs.theme"
 export const metadata: Metadata = {
   title: "Realstagram Studio",
   description: "AI character videos — Wan 3.0 on Atlas Cloud + R2",
+};
+
+// the phone layout (2026-09-27): the page may run under the notch / home indicator — stone.css pads
+// with env(safe-area-inset-*) where it matters. Next's default was width=device-width, initial-scale=1.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

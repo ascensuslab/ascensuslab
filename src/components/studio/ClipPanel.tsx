@@ -11,6 +11,7 @@ import VideoScrubber from "@/components/VideoScrubber";
 import { fmtClock } from "@/components/bar/RunColumn";
 import { CLIP_MAX_SECONDS } from "@/lib/wan/compose";
 import { probeVideo, type WanVideoState } from "@/components/studio/useWanVideo";
+import { useIsPhone } from "@/lib/useIsPhone";
 
 function TrimPop({ src, start, onCut, onClose }: {
   src: string;
@@ -83,6 +84,7 @@ export default function ClipPanel({ v, pinned, onPin, onClose, onKeep, onLeave, 
   onReplace: () => void;
 }) {
   const [trimOpen, setTrimOpen] = useState(false);
+  const phone = useIsPhone();
   const clip = v.job.clip;
   if (!clip) return null;
   const src = clip.preview || clip.url;
@@ -93,12 +95,22 @@ export default function ClipPanel({ v, pinned, onPin, onClose, onKeep, onLeave, 
       {/* the panel hugs the player (R7): the header never widens it — the name truncates and the
           length goes on a second line */}
       <div className="hd">
-        <div className="t">
-          <b title={name}>{name}</b>
-          <span className="num">
-            {secs ? fmtClock(secs) : "—"} · ≤ {CLIP_MAX_SECONDS} s
-          </span>
-        </div>
+        {phone ? (
+          // phone (M3): "Clip" over the length and the file name
+          <div className="t">
+            <b>Clip</b>
+            <span className="num" title={name}>
+              {secs ? fmtClock(secs) : "—"} · {name}
+            </span>
+          </div>
+        ) : (
+          <div className="t">
+            <b title={name}>{name}</b>
+            <span className="num">
+              {secs ? fmtClock(secs) : "—"} · ≤ {CLIP_MAX_SECONDS} s
+            </span>
+          </div>
+        )}
         {pinned && (
           <button type="button" className="st-x plain" title="Close" aria-label="Close" onClick={onClose}>
             ✕

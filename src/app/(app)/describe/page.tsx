@@ -5,11 +5,15 @@
 
 import { Suspense } from "react";
 import DescribeNext from "@/components/describe/DescribeNext";
+import { PhoneGate } from "@/components/ui/DesktopOnly";
 
 export default function DescribePage() {
   return (
-    <Suspense>
-      <DescribeNext />
-    </Suspense>
+    // desktop only at phone width (2026-09-27): the title + "Open this on a desktop"
+    <PhoneGate title="Describe">
+      <Suspense>
+        <DescribeNext />
+      </Suspense>
+    </PhoneGate>
   );
 }

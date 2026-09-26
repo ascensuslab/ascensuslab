@@ -332,7 +332,8 @@ export default function WanItemDetail({
   };
 
   return (
-    <SidePanel bare className="st-mdet">
+    // phone (2026-09-27, design M8): a bottom sheet over the rows; its ✕ is the back
+    <SidePanel bare className="st-mdet" phone={{ open: true, onClose: onBack }}>
       <div className="st-mdet-head">
         <button type="button" className="st-link back" onClick={onBack} title="back to the batch · esc">
           ← Batch

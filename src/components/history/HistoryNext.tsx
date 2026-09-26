@@ -28,6 +28,7 @@ import {
 } from "@/components/history/GenerationsScope";
 import { BatchList, useBatchHistory } from "@/components/history/BatchesScope";
 import { DescList, DescRail } from "@/components/history/DescribesScope";
+import { useIsPhone } from "@/lib/useIsPhone";
 
 type Scope = "generations" | "batches" | "describes";
 
@@ -90,6 +91,11 @@ export default function HistoryNext() {
   // the panel shows the live row (Realtime updates a generating row in place)
   const selGen = selGenState ? ((gens.rows ?? []).find((r) => r.id === selGenState.id) ?? selGenState) : null;
 
+  // phone (2026-09-27, design M6): the side panel is a bottom sheet while something is selected;
+  // "Images" leaves the filter seg (the image pipeline is gone — desktop keeps it until Daniel says)
+  const phone = useIsPhone();
+  const filters = phone ? FILTERS.filter((f) => f.value !== "images") : FILTERS;
+
   const hidden = (s: Scope): React.CSSProperties | undefined =>
     scope === s ? undefined : { display: "none" };
 
@@ -115,7 +121,7 @@ export default function HistoryNext() {
         ))}
         {scope === "generations" && (
           <span className="st-seg st-hfilter" role="group" aria-label="Filter">
-            {FILTERS.map((f) => (
+            {filters.map((f) => (
               <button
                 key={f.value}
                 type="button"
@@ -170,12 +176,12 @@ export default function HistoryNext() {
         />
       </div>
       {scope === "generations" && (
-        <SidePanel className="st-hside">
+        <SidePanel className="st-hside" phone={{ open: !!selGen && !lbId, onClose: () => setSelGen(null) }}>
           <GenRail row={selGen} onOpen={setLbId} />
         </SidePanel>
       )}
       {scope === "batches" && (
-        <SidePanel className="st-hside">
+        <SidePanel className="st-hside" phone="hide">
           <div className="st-hsel-none">
             <b>Batches</b>
             <span>
@@ -186,7 +192,7 @@ export default function HistoryNext() {
         </SidePanel>
       )}
       {scope === "describes" && (
-        <SidePanel className="st-hside">
+        <SidePanel className="st-hside" phone={{ open: !!selDesc, onClose: () => setSelDesc(null) }}>
           <DescRail row={selDesc} />
         </SidePanel>
       )}

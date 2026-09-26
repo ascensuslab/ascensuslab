@@ -19,8 +19,15 @@
 //   a missing Atlas key opens the Account menu's key dialog; a bad edited prompt opens the pane's
 //   Prompt mode.
 // Esc closes the topmost layer (picker › sheet › pinned panel).
+// Phone (≤ 700 px, 2026-09-27 — design/handoff-mobile-2026-09-27 M1–M3): the same bar, re-laid by
+// stone.css as a bottom sheet above the tab bar. Collapsed = the phone-only summary (grabber, "Video
+// · Wan 3.0 … Outfit · Background · Notes ⌃", the mini stack, the name, the cost, Generate); a tap
+// anywhere but Generate expands it into the full bar as one scrolling column (the cost + gear +
+// Generate pinned at its foot). No hover on phone: a tap on the clip / a person pins its panel as a
+// sheet; the Peek is off (a slot tap opens the finder). A click-catcher behind the sheets closes the
+// topmost layer, then the sheet.
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
 import RunColumn, { fmtClock } from "@/components/bar/RunColumn";
 import { ClipCard, StackLayout, type StackPerson } from "@/components/bar/Stack";
@@ -37,6 +44,7 @@ import { characterAvatar } from "@/lib/characters";
 import { WAN_RATIOS } from "@/lib/wan/settings";
 import { CLIP_MAX_SECONDS } from "@/lib/wan/compose";
 import { thumbUrl } from "@/lib/thumb";
+import { useIsPhone } from "@/lib/useIsPhone";
 
 const HIDE_MS = 180; // a panel waits this long after the pointer leaves (room to reach it)
 
@@ -73,6 +81,9 @@ export default function VideoBar() {
   const [pane, setPaneState] = useState<PaneMode>("notes");
   const [clipOver, setClipOver] = useState(false);
   const clipInput = useRef<HTMLInputElement>(null);
+  const phone = useIsPhone();
+  // phone: the bar sheet expanded (collapsed = the summary row above the tab bar)
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   // the Notes | Prompt choice outlives a reload (per device)
   useEffect(() => {
@@ -151,10 +162,11 @@ export default function VideoBar() {
       if (validPicker !== null) setPicker(null);
       else if (gear) setGear(false);
       else if (validPin) setPin(null);
+      else if (sheetOpen) setSheetOpen(false); // phone only (never open on desktop)
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [s, validPicker, gear, validPin]);
+  }, [s, validPicker, gear, validPin, sheetOpen]);
 
   // ── the stack ──
   // a person without a character: its typed name (R15, "This person"), else "Person N" — or nothing yet
@@ -177,8 +189,9 @@ export default function VideoBar() {
         setWho(i);
         togglePin(`p:${i}`);
       },
-      onMouseEnter: () => hoverIn(`p:${i}`),
-      onMouseLeave: hoverOut,
+      // phone: no hover — the tap (onClick) pins the references sheet
+      onMouseEnter: phone ? undefined : () => hoverIn(`p:${i}`),
+      onMouseLeave: phone ? undefined : hoverOut,
       onName: () => setPicker((p) => (p === i ? null : i)),
       onRemove: many ? () => v.removePerson(i) : undefined,
     };
@@ -211,6 +224,32 @@ export default function VideoBar() {
   };
   const usd = estWanUsd(v.duration, v.resolution);
   const lengthMode = typeof v.settings.duration === "number" ? "custom" : "auto";
+  const costNote = (
+    <>
+      {v.resolution} · <span className="num">{v.duration} s</span> · on your Atlas key
+      {v.needsGemini && (
+        <>
+          {" "}· <span className="st-nowrap">Prompt enhance <span className="num">≈ $0.01</span></span>
+        </>
+      )}
+    </>
+  );
+
+  // ── phone: the layers above the bar sheet, and what a tap on the click-catcher closes ──
+  const layerOpen = validPicker !== null || gear || validPin !== null;
+  const closeTop = () => {
+    if (validPicker !== null) setPicker(null);
+    else if (gear) setGear(false);
+    else if (validPin) {
+      setPin(null);
+      setHoverState(null);
+    } else setSheetOpen(false);
+  };
+  const generateOrExplain = () => {
+    if (!blocked) return void s.generate();
+    setSheetOpen(true); // the reason sits in the sheet's footer
+    onBlockedClick();
+  };
 
   return (
     <>
@@ -247,8 +286,33 @@ export default function VideoBar() {
       {peek && <Peek x={peek.x} title={peek.title} sub={peek.sub} src={peek.src} w={peek.w} h={peek.h} token={peek.token} frame={peek.frame} />}
       {gear && <PromptingSheet v={v} lit={lit} onClose={() => setGear(false)} />}
 
-      <div className="st-bar-wrap">
-        <BarTabs />
+      {phone && (sheetOpen || layerOpen) && <div className={`st-pscrim${layerOpen ? " top" : ""}`} onClick={closeTop} aria-hidden />}
+      <div className={phone ? `st-bar-wrap st-pbar${sheetOpen ? " open" : ""}` : "st-bar-wrap"}>
+        {!phone ? (
+          <BarTabs />
+        ) : sheetOpen ? (
+          <div className="st-pbar-head">
+            <span className="st-pbar-grab" aria-hidden />
+            <span className="t">Video</span>
+            <span className="k">Wan 3.0</span>
+            <span className="st-spacer" />
+            <button type="button" className="st-pbar-chev" title="Close" aria-label="Close the generation bar" onClick={() => setSheetOpen(false)}>
+              <Chevron down />
+            </button>
+          </div>
+        ) : (
+          <PhoneBarSummary
+            clipUrl={clip ? clip.preview || clip.url || null : null}
+            clipLen={clip?.seconds ? fmtClock(clip.seconds) : null}
+            person={persons[0] ?? null}
+            names={people.map((_, i) => nameOf(i)).join(" + ")}
+            cost={`≈ ${fmtUsdFlat(usd)}`}
+            note={blocked ? cap(blocked) : costNote}
+            blocked={!!blocked}
+            onOpen={() => setSheetOpen(true)}
+            onGenerate={generateOrExplain}
+          />
+        )}
         <div className="st-bar st-vbar">
           <StackLayout
             people={persons}
@@ -271,8 +335,8 @@ export default function VideoBar() {
                 onDragLeave={() => setClipOver(false)}
                 onDrop={dropClip}
                 onClick={() => (clip ? togglePin("clip") : clipInput.current?.click())}
-                onMouseEnter={clip ? () => hoverIn("clip") : undefined}
-                onMouseLeave={clip ? hoverOut : undefined}
+                onMouseEnter={clip && !phone ? () => hoverIn("clip") : undefined}
+                onMouseLeave={clip && !phone ? hoverOut : undefined}
                 emptyTitle="+ Add the clip"
                 emptySub="drop a video here"
               />
@@ -306,16 +370,7 @@ export default function VideoBar() {
               onChange: ({ mode, value }) => v.setSettings({ duration: mode === "auto" ? "auto" : value }),
             }}
             cost={`≈ ${fmtUsdFlat(usd)}`}
-            costNote={
-              <>
-                {v.resolution} · <span className="num">{v.duration} s</span> · on your Atlas key
-                {v.needsGemini && (
-                  <>
-                    {" "}· <span className="st-nowrap">Prompt enhance <span className="num">≈ $0.01</span></span>
-                  </>
-                )}
-              </>
-            }
+            costNote={costNote}
             ratio={{ value: v.ratio, options: WAN_RATIOS, onChange: (r) => v.setSettings({ ratio: r as typeof v.ratio }) }}
             sound={{ value: v.audio, onChange: (on) => v.setSettings({ audio: on }) }}
             gearOn={gear}
@@ -342,5 +397,85 @@ export default function VideoBar() {
         }}
       />
     </>
+  );
+}
+
+/** The chevron of the phone bar's header (up = open, down = close). */
+function Chevron({ down }: { down?: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={down ? "M6 9l6 6 6-6" : "M6 15l6-6 6 6"} />
+    </svg>
+  );
+}
+
+/** Phone only (M1): the collapsed bar — grabber, the header row, the mini stack (clip 64×114 −2°,
+ *  person 62×86 3°), the name, the cost + note, Generate. A tap anywhere but Generate opens the sheet. */
+function PhoneBarSummary({ clipUrl, clipLen, person, names, cost, note, blocked, onOpen, onGenerate }: {
+  clipUrl: string | null;
+  clipLen: string | null;
+  person: StackPerson | null;
+  names: string;
+  cost: string;
+  note: ReactNode;
+  blocked: boolean;
+  onOpen: () => void;
+  onGenerate: () => void;
+}) {
+  return (
+    <div className="st-pbar-mini" onClick={onOpen}>
+      <span className="st-pbar-grab" aria-hidden />
+      <div className="st-pbar-hd">
+        <span className="t">Video</span>
+        <span className="k">Wan 3.0</span>
+        <span className="st-spacer" />
+        <span className="s">Outfit · Background · Notes</span>
+        <button type="button" className="st-pbar-chev" title="Open" aria-label="Open the generation bar" aria-expanded={false}>
+          <Chevron />
+        </button>
+      </div>
+      <div className="st-pbar-body">
+        <div className="st-pbar-stack" aria-hidden>
+          <div className={`clip${clipUrl ? "" : " none"}`}>
+            {clipUrl ? (
+              <>
+                <video src={clipUrl.startsWith("blob:") ? clipUrl : `${clipUrl}#t=0.5`} preload="metadata" muted playsInline />
+                {clipLen && <span className="len num">▶ {clipLen}</span>}
+              </>
+            ) : (
+              <span>+ clip</span>
+            )}
+          </div>
+          {person?.avatar ? (
+            <div className="person">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={thumbUrl(person.avatar, 200)} alt="" />
+            </div>
+          ) : (
+            <div className="person none">
+              <span>+ person</span>
+            </div>
+          )}
+        </div>
+        <div className="st-pbar-info">
+          <div className="m">
+            <b title={names}>{names}</b>
+            <span className="cost num">{cost}</span>
+            <span className={`note${blocked ? " why" : ""}`}>{note}</span>
+          </div>
+          <button
+            type="button"
+            className="st-primary"
+            aria-disabled={blocked || undefined}
+            onClick={(e) => {
+              e.stopPropagation();
+              onGenerate();
+            }}
+          >
+            Generate
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }

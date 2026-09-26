@@ -761,6 +761,8 @@ export default function CharacterPage({ id }: { id: string }) {
 
       <SidePanel
         className="st-cp-side"
+        // phone (2026-09-27, design M10): editing is desktop only — the "Open this on a desktop" line
+        phone="desktop"
         foot={
           <>
             {saveLine}

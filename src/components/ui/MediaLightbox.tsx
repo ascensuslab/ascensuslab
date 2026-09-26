@@ -11,11 +11,17 @@
 // jump) come in through extraKeys. The whole overlay carries data-theme="dark" + the Stone dark
 // tokens (rs.css lightbox section), so rail content written with tokens reads light-on-glass in
 // either theme.
+// Phone (≤ 700 px, 2026-09-27 — design/handoff-mobile-2026-09-27 M4/M5): one scrolling column on
+// black — the video full width first (native controls, sound), the id and "n / m" as scrim chips
+// on it, the rail below; the glass top bar and the filmstrip are hidden; a pinned footer carries ✕ ·
+// Download · Reuse (the rail's own footer is hidden: Send to Board is desktop only). Swipe left /
+// right = → / ←, swipe down on the video = esc.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type TouchEvent as ReactTouchEvent } from "react";
 import { VIDEO_URL_RE } from "@/lib/media";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
+import { useIsPhone } from "@/lib/useIsPhone";
 
 export type LightboxItem = {
   id: string;
@@ -98,6 +104,9 @@ export default function MediaLightbox({
   const idx = items.findIndex((it) => it.id === openId);
   const item = idx >= 0 ? items[idx] : undefined;
   const [railOpen, setRailOpen] = useState(railDefaultOpen);
+  const phone = useIsPhone();
+  // phone: a swipe on the stage (≥ 60 px, mostly one way) = ← → / esc
+  const swipe = useRef<{ x: number; y: number } | null>(null);
 
   // Rebase when the current item leaves the set (filter change, list refresh):
   // clamp to the remembered position instead of closing.
@@ -201,6 +210,22 @@ export default function MediaLightbox({
 
   if (!open || !item) return null;
   const url = item.url ?? undefined;
+  const onTouchStart = (e: ReactTouchEvent) => {
+    const t = e.touches[0];
+    swipe.current = t ? { x: t.clientX, y: t.clientY } : null;
+  };
+  const onTouchEnd = (e: ReactTouchEvent) => {
+    const from = swipe.current;
+    const t = e.changedTouches[0];
+    swipe.current = null;
+    if (!from || !t) return;
+    const dx = t.clientX - from.x;
+    const dy = t.clientY - from.y;
+    if (Math.abs(dx) >= 60 && Math.abs(dx) > 2 * Math.abs(dy)) {
+      const next = items[Math.max(0, Math.min(items.length - 1, idx + (dx < 0 ? 1 : -1)))];
+      if (next && next.id !== item.id) onOpen(next.id);
+    } else if (dy >= 90 && dy > 2 * Math.abs(dx)) onOpen(null);
+  };
   const isVideo = item.video ?? (url ? VIDEO_URL_RE.test(url) : false);
   const showRail = railOpen && Boolean(renderRail || railFoot);
   const keys = keysLine ?? "← → · i · esc";
@@ -212,7 +237,7 @@ export default function MediaLightbox({
 
   return (
     <div className={`rs-lightbox ${showRail ? "" : "norail"}`} data-theme="dark" role="dialog" aria-modal="true">
-      <div className="rs-lb-stagewrap">
+      <div className="rs-lb-stagewrap" onTouchStart={phone ? onTouchStart : undefined} onTouchEnd={phone ? onTouchEnd : undefined}>
         <div className="rs-lb-top">
           <span className="id">{topLeft ? topLeft(item) : item.id.slice(0, 4)}</span>
           <span className="ttl">{heading}</span>
@@ -231,6 +256,14 @@ export default function MediaLightbox({
           </button>
         </div>
         <div className="rs-lb-stage">
+          {phone && (
+            <span className="rs-lb-chips">
+              <span className="st-badge num">{topLeft ? topLeft(item) : item.id.slice(0, 4)}</span>
+              <span className="st-badge num">
+                {idx + 1} / {items.length}
+              </span>
+            </span>
+          )}
           {url ? (
             isVideo ? (
               // sound + native controls: the only player in the app that is not muted
@@ -302,6 +335,26 @@ export default function MediaLightbox({
           <div className="rs-lb-railbody">{renderRail?.(item)}</div>
           {railFoot && <div className="rs-lb-foot">{railFoot(item)}</div>}
         </aside>
+      )}
+      {phone && (
+        <div className="rs-lb-pfoot">
+          <button type="button" className="x" aria-label="Close" title="Close" onClick={() => onOpen(null)}>
+            ✕
+          </button>
+          {url && (
+            <button type="button" className="dl" onClick={() => downloadUrl(url)} title="Download the original">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" />
+              </svg>
+              Download
+            </button>
+          )}
+          {onReuse && (
+            <button type="button" className="reuse" onClick={() => onReuse(item)}>
+              Reuse
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

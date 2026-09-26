@@ -37,6 +37,7 @@ import { fmtClock } from "@/components/bar/RunColumn";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { Job } from "@/lib/jobs";
 import type { CharacterWithAssets } from "@/lib/characters";
+import { useIsPhone } from "@/lib/useIsPhone";
 
 // ── media load (R15): ~26 tiles each opening a <video preload="metadata"> at once made the CDN
 // drop connections (bursts of net::ERR_CONNECTION_RESET). A tile now mounts its video only when
@@ -201,6 +202,12 @@ function VideoTile({
     setHovered(true);
   };
   const stop = () => setHovering(false);
+  // phone (2026-09-27): no hover play — a tap opens the lightbox and counts as the "first hover"
+  const phone = useIsPhone();
+  const openPhone = () => {
+    setHovered(true);
+    onOpen();
+  };
   return (
     <div
       ref={tileRef}
@@ -209,15 +216,15 @@ function VideoTile({
       role={url ? "button" : undefined}
       tabIndex={url ? 0 : undefined}
       aria-label={url ? "Open" : undefined}
-      onClick={url ? onOpen : undefined}
+      onClick={url ? (phone ? openPhone : onOpen) : undefined}
       onKeyDown={(e) => {
         if (url && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           onOpen();
         }
       }}
-      onMouseEnter={url ? play : undefined}
-      onMouseLeave={url ? stop : undefined}
+      onMouseEnter={url && !phone ? play : undefined}
+      onMouseLeave={url && !phone ? stop : undefined}
     >
       {url && <canvas ref={canvasRef} className={`st-vstill${revealing ? " reveal" : ""}`} aria-hidden />}
       {url && granted && !still && (

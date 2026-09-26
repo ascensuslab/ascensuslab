@@ -64,6 +64,8 @@ import {
   type WardrobeItem,
   type WardrobeKind,
 } from "@/lib/wardrobe";
+import { useIsPhone } from "@/lib/useIsPhone";
+import { DesktopOnlySheet } from "@/components/ui/DesktopOnly";
 
 export type WardrobeFinderProps = {
   kind: WardrobeKind;
@@ -128,7 +130,12 @@ function SearchIcon() {
  *  only while open. */
 export function WardrobeFinder(props: WardrobeFinderProps) {
   const client = useSyncExternalStore(noSubscribe, onClient, onServer);
+  // phone (2026-09-27, design/handoff-mobile-2026-09-27): PICK mode is a full-height sheet (stone.css
+  // re-lays the window; the folder tree gives way to the crumbs + folder tiles); the MANAGER (drag,
+  // rename, delete) is desktop only
+  const phone = useIsPhone();
   if (!props.open || !client) return null;
+  if (phone && !props.onPick) return <DesktopOnlySheet title="Wardrobe" onClose={props.onClose} />;
   // mounted per open: every open starts at initialFolder with no leftovers from the last one
   return createPortal(<FinderWindow key={props.kind} {...props} />, document.body);
 }
@@ -141,6 +148,8 @@ type Ins = { id: string; after: boolean };
 
 function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, noneLabel, onChange, onClose }: WardrobeFinderProps) {
   const picking = !!onPick;
+  // phone (2026-09-27): pick mode only — no folder rename / delete (the manager is desktop only)
+  const phone = useIsPhone();
   // manage mode switches the kind inside the window; a picker keeps the one it was given
   const [kind, setKind] = useState<WardrobeKind>(givenKind);
   const { items, loaded, error, refresh, setLocal } = useWardrobe(kind, true);
@@ -843,7 +852,7 @@ function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, non
                         <span className="st-num">{shown.length}</span> {shown.length === 1 ? words.one : words.many}
                       </>
                     )}
-                    {!top && (
+                    {!top && !phone && (
                       <>
                         {" · "}
                         <button

@@ -21,6 +21,7 @@ import { useWardrobe } from "@/lib/useWardrobe";
 import { characterAvatar } from "@/lib/characters";
 import type { WardrobeItem, WardrobeKind } from "@/lib/wardrobe";
 import type { WanSlot, WanVideoState } from "@/components/studio/useWanVideo";
+import { useIsPhone } from "@/lib/useIsPhone";
 
 export type PeekAsk = {
   key: string;
@@ -61,6 +62,8 @@ export default function BarSlots({ v, who, onNextWho, onPeek }: {
   const [finder, setFinder] = useState<{ kind: WardrobeKind; i: number } | null>(null);
   const [labelQueue, setLabelQueue] = useState<File[]>([]);
   const [labelTotal, setLabelTotal] = useState(0);
+  // phone (2026-09-27): no hover, so no Peek — a slot tap opens the finder as it does on desktop
+  const phone = useIsPhone();
 
   const people = v.job.characters;
   const many = people.length > 1;
@@ -126,7 +129,7 @@ export default function BarSlots({ v, who, onNextWho, onPeek }: {
         onWho={onNextWho}
         onOpen={() => setFinder({ kind: "outfit", i })}
         onClear={() => v.pickOutfit(i, null)}
-        onHover={(h, el) => peekSlot("outfit", h, el)}
+        onHover={phone ? undefined : (h, el) => peekSlot("outfit", h, el)}
         onDropFile={(f) => v.uploadOutfit(i, f, () => void lib.refresh(), outfit.item?.folder ?? "")}
       />
       <WardrobeRow
@@ -135,7 +138,7 @@ export default function BarSlots({ v, who, onNextWho, onPeek }: {
         badge={bgToken}
         onOpen={() => setFinder({ kind: "background", i: -1 })}
         onClear={() => v.pickBackground(null)}
-        onHover={(h, el) => peekSlot("background", h, el)}
+        onHover={phone ? undefined : (h, el) => peekSlot("background", h, el)}
         onDropFile={(f) => v.uploadBackground(f, () => void lib.refresh(), bg.item?.folder ?? "")}
       />
       <PropsGrid
@@ -152,7 +155,7 @@ export default function BarSlots({ v, who, onNextWho, onPeek }: {
           onPeek(null);
           v.removeProp(k);
         }}
-        onHover={(k, el) => {
+        onHover={phone ? undefined : (k, el) => {
           const p = k === null ? null : propTiles[k];
           onPeek(
             p && el && k !== null

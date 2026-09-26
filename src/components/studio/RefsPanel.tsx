@@ -14,6 +14,7 @@ import type { CharacterRole } from "@/lib/characters";
 import type { WanVideoState } from "@/components/studio/useWanVideo";
 import TokenChip from "@/components/bar/TokenChip";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { useIsPhone } from "@/lib/useIsPhone";
 
 const ROLES: { role: CharacterRole; label: string }[] = [
   { role: "face", label: "Face · required" },
@@ -146,6 +147,8 @@ export default function RefsPanel({ v, i, pinned, onClose, onKeep, onLeave, onPi
   onLeave: () => void;
   onPinned: () => void;
 }) {
+  // phone (2026-09-27): no drag and drop — a tap on a picture opens the file picker
+  const phone = useIsPhone();
   const person = v.job.characters[i];
   if (!person) return null;
   const c = v.characterOf(i);
@@ -178,7 +181,8 @@ export default function RefsPanel({ v, i, pinned, onClose, onKeep, onLeave, onPi
       </div>
       {pinned && (
         <span className="ft">
-          Drag a picture onto a slot to replace it for this video.{c ? ` Make default saves it to ${c.name}.` : ""}
+          {phone ? "Tap a picture to replace it for this video." : "Drag a picture onto a slot to replace it for this video."}
+          {c ? ` Make default saves it to ${c.name}.` : ""}
         </span>
       )}
     </div>

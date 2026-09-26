@@ -44,6 +44,7 @@ import { sendBulkSeed } from "@/lib/bulk-handoff";
 import { estWanUsd, fmtUsdFlat } from "@/lib/pricing";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { wanAutoDuration } from "@/lib/wan/settings";
+import { useIsPhone } from "@/lib/useIsPhone";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 
 const posNum = (v: unknown) => {
@@ -295,6 +296,66 @@ function Rail({
     router.push("/bulk");
   }
 
+  // phone (2026-09-27, design M8): the rail flows after the rows; Download | Retry and Reuse pin above
+  // the tab bar, Cancel batch stays in the scroll, Send to Board is desktop only
+  const phone = useIsPhone();
+  const cancelBtn = (
+    <button
+      type="button"
+      className="st-mbtn bad"
+      disabled={!cancellable}
+      onClick={async () => {
+        const ok = await confirm({
+          title: "Cancel this batch?",
+          body: "Nothing more is sent. Clips already on Atlas still finish — and are billed to your key.",
+          confirmLabel: "Cancel batch",
+          cancelLabel: "Keep it running",
+          danger: true,
+        });
+        if (ok) void e.cancel();
+      }}
+    >
+      Cancel batch
+    </button>
+  );
+
+  const actions = (
+    <>
+      <div className="btns">
+        <button type="button" className="st-mbtn" disabled={e.zipping || counts.done === 0} onClick={() => void e.downloadZip()}>
+          {e.zipping ? (e.zipProgress?.label ?? "zipping…") : `Download ${counts.done} · zip`}
+        </button>
+        {/* Resume / Retry are off while e.running — but that is THIS tab's loop only: a second tab,
+            or this one reloaded mid-run, shows them live while a submit is still in flight. The
+            server's per-clip claim (generate-wan, 2026-09-26) is what stops a double payment. */}
+        {resumable ? (
+          <button type="button" className="st-mbtn" onClick={() => void e.runLoop()}>
+            Resume
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="st-mbtn"
+            disabled={counts.failed === 0 || e.running || cancelled}
+            title={counts.failed > 0 ? "Sends every failed clip again — a new video on your Atlas key each" : undefined}
+            onClick={() => void e.retryLoop()}
+          >
+            Retry {counts.failed} failed
+          </button>
+        )}
+        {!phone && (
+          <span className="st-mboard">
+            <SendToBoardChip e={e} />
+          </span>
+        )}
+        {!phone && cancelBtn}
+      </div>
+      <button type="button" className="st-mbtn primary" onClick={reuse}>
+        Reuse these inputs
+      </button>
+    </>
+  );
+
   return (
     <SidePanel bare className="st-mrail">
       <div className="who">
@@ -365,52 +426,8 @@ function Rail({
         </div>
       </div>
       <div className="st-spacer" />
-      <div className="btns">
-        <button type="button" className="st-mbtn" disabled={e.zipping || counts.done === 0} onClick={() => void e.downloadZip()}>
-          {e.zipping ? (e.zipProgress?.label ?? "zipping…") : `Download ${counts.done} · zip`}
-        </button>
-        {/* Resume / Retry are off while e.running — but that is THIS tab's loop only: a second tab,
-            or this one reloaded mid-run, shows them live while a submit is still in flight. The
-            server's per-clip claim (generate-wan, 2026-09-26) is what stops a double payment. */}
-        {resumable ? (
-          <button type="button" className="st-mbtn" onClick={() => void e.runLoop()}>
-            Resume
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="st-mbtn"
-            disabled={counts.failed === 0 || e.running || cancelled}
-            title={counts.failed > 0 ? "Sends every failed clip again — a new video on your Atlas key each" : undefined}
-            onClick={() => void e.retryLoop()}
-          >
-            Retry {counts.failed} failed
-          </button>
-        )}
-        <span className="st-mboard">
-          <SendToBoardChip e={e} />
-        </span>
-        <button
-          type="button"
-          className="st-mbtn bad"
-          disabled={!cancellable}
-          onClick={async () => {
-            const ok = await confirm({
-              title: "Cancel this batch?",
-              body: "Nothing more is sent. Clips already on Atlas still finish — and are billed to your key.",
-              confirmLabel: "Cancel batch",
-              cancelLabel: "Keep it running",
-              danger: true,
-            });
-            if (ok) void e.cancel();
-          }}
-        >
-          Cancel batch
-        </button>
-      </div>
-      <button type="button" className="st-mbtn primary" onClick={reuse}>
-        Reuse these inputs
-      </button>
+      {phone && cancelBtn}
+      {phone ? <div className="st-mpin">{actions}</div> : actions}
     </SidePanel>
   );
 }

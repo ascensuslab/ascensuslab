@@ -11,6 +11,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
 import AccountPopover, { initialOf } from "@/components/rail/AccountPopover";
+import { useIsPhone } from "@/lib/useIsPhone";
 
 // "costs" has no dock item (reached via the spend chip / Account popover) — passing it just
 // means nothing highlights.
@@ -24,8 +25,9 @@ export type RailDest =
   | "history"
   | "costs";
 
-// The README's icon paths (24 grid, drawn at 19 px, stroke 1.7).
-const ICON: Record<Exclude<RailDest, "costs">, string> = {
+// The README's icon paths (24 grid, drawn at 19 px, stroke 1.7). `costs` (the receipt) is the
+// phone tab bar's (2026-09-27, design/handoff-mobile-2026-09-27 "Shell" — the only new icon).
+const ICON: Record<RailDest, string> = {
   studio: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z",
   characters: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4.5 20.5c1.2-3.8 4.2-5.5 7.5-5.5s6.3 1.7 7.5 5.5",
   bulk: "M4 4h6.5v6.5H4z M13.5 4H20v6.5h-6.5z M4 13.5h6.5V20H4z M13.5 13.5H20V20h-6.5z",
@@ -34,6 +36,7 @@ const ICON: Record<Exclude<RailDest, "costs">, string> = {
     "M6 3.5h12A2.5 2.5 0 0 1 20.5 6v12a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V6A2.5 2.5 0 0 1 6 3.5z M8.5 8.5h.01 M12 8.5h.01 M15.5 8.5h.01 M8.5 12h.01 M12 12h.01 M15.5 12h.01 M8.5 15.5h.01 M12 15.5h.01 M15.5 15.5h.01",
   describe: "M5 6h14 M5 11h14 M5 16h8",
   history: "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z M12 7.5V12l3 2",
+  costs: "M6.5 3.5h11v17l-2.75-1.8-2.75 1.8-2.75-1.8-2.75 1.8z M9.5 8.5h5 M9.5 12h5 M9.5 15.5h2.5",
 };
 
 function Icon({ d, size = 19 }: { d: string; size?: number }) {
@@ -76,7 +79,65 @@ type Item = {
 
 const DOCK_KEY = "rs.dock";
 
+/** The phone's bottom tab bar (≤ 700 px, design/handoff-mobile-2026-09-27 "Shell"): Studio ·
+ *  Characters · History · Costs · Account — an icon in a 52×28 pill (active --surface-3) over a
+ *  12 px label; Account is the avatar and opens the Account popover as a sheet above the bar.
+ *  Bulk, the batch monitor, Board and Describe are not in it (the monitor is reached from History ›
+ *  Batches). */
+function TabBar({ active, name }: { active: RailDest; name: string }) {
+  const [popOpen, setPopOpen] = useState(false);
+  const tabs: { dest: "studio" | "characters" | "history" | "costs"; label: string; href: string }[] = [
+    { dest: "studio", label: "Studio", href: "/" },
+    { dest: "characters", label: "Characters", href: "/characters" },
+    { dest: "history", label: "History", href: "/history" },
+    { dest: "costs", label: "Costs", href: "/credits" },
+  ];
+  return (
+    <nav className="st-tabbar" aria-label="Realstagram">
+      {tabs.map((t) => (
+        <Link
+          key={t.dest}
+          href={t.href}
+          className={`st-tab${active === t.dest ? " on" : ""}`}
+          aria-current={active === t.dest ? "page" : undefined}
+        >
+          <span className="pill">
+            <Icon d={ICON[t.dest]} size={20} />
+          </span>
+          <span className="lbl">{t.label}</span>
+        </Link>
+      ))}
+      <button
+        type="button"
+        className={`st-tab${popOpen ? " on" : ""}`}
+        data-account-trigger
+        title={name || "Account"}
+        aria-label="Account"
+        aria-expanded={popOpen}
+        onClick={() => setPopOpen((o) => !o)}
+      >
+        <span className="pill">
+          <span className="st-avatar">{initialOf(name)}</span>
+        </span>
+        <span className="lbl">Account</span>
+      </button>
+      {popOpen && <AccountPopover onClose={() => setPopOpen(false)} />}
+    </nav>
+  );
+}
+
 export default function Dock({ active }: { active: RailDest }) {
+  const phone = useIsPhone();
+  if (phone) return <PhoneTabBar active={active} />;
+  return <DeskDock active={active} />;
+}
+
+function PhoneTabBar({ active }: { active: RailDest }) {
+  const { displayName, email } = useCredits();
+  return <TabBar active={active} name={displayName || email || ""} />;
+}
+
+function DeskDock({ active }: { active: RailDest }) {
   const { displayName, email } = useCredits();
   const [open, setOpen] = useState(false);
   const [popOpen, setPopOpen] = useState(false);

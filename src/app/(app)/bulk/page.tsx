@@ -4,7 +4,13 @@
 // Shell + auth live in (app)/layout.tsx.
 
 import BulkNext from "@/components/bulk/BulkNext";
+import { PhoneGate } from "@/components/ui/DesktopOnly";
 
 export default function BulkPage() {
-  return <BulkNext />;
+  // desktop only at phone width (2026-09-27): the title + "Open this on a desktop"
+  return (
+    <PhoneGate title="Bulk">
+      <BulkNext />
+    </PhoneGate>
+  );
 }

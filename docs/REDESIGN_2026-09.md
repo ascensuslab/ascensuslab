@@ -494,3 +494,30 @@ before the session get the red tile over the neutral tones (no clip is read for 
 shows while a card works (the design shows it from "loading" on) · the "new" dot is per tile (a filter switch
 that remounts the tile forgets it) · under reduced motion the reveal is a plain fade (no blur / scale) ·
 "luminance" = Rec. 601 luma (the prototype sorted by r+g+b). Bulk tile and monitor row: not designed yet.
+
+## Mobile (phone layout, 2026-09-27) — as built
+
+Designer's handoff: `design/handoff-mobile-2026-09-27/` (MOBILE_CHANGES.md, frames M1–M12). **One breakpoint,
+`@media (max-width: 700px)`** — `stone.css` §8, the same components re-laid; above 700 px nothing changes
+(before / after 1440 × 900 layout dumps identical). Markup that must differ renders only while
+`useIsPhone()` (`src/lib/useIsPhone.ts`, matchMedia, SSR / hydration = false) is true.
+- **Shell**: the document scrolls (the fixed no-scroll shell is desktop only); the dock → a bottom tab bar
+  (`Dock.tsx` `TabBar`, 50 px + safe area: Studio · Characters · History · Costs · Account, 52×28 icon pills,
+  12 px labels, the receipt icon for Costs); the panel edge to edge; headers wrap (sub under the title),
+  SpendChip hidden; viewport `viewport-fit=cover` + `env(safe-area-inset-*)` padding.
+- **Sheets**: `.st-pop`, `.st-side` (`SidePanel phone={{open,onClose}}` → `.ph-sheet`, 62 vh, ✕ + a tap-out
+  scrim), `.st-sheet`, `.rs-popover`, `.rs-dialog` = one bottom-sheet treatment (radius 24, grabber visual
+  only, scroll inside). `SidePanel phone` is otherwise "inline" (flows under the body), "hide" or "desktop".
+- **Studio**: gallery 3 per row, no hover play (a tap opens the lightbox); the bar = collapsed summary (M1)
+  above the tab bar → a tap expands it (M2, from top 40, one scrolling column, cost + gear + Generate pinned);
+  clip / person tap → their panel as a sheet (Replace clip = the file input, a refs slot tap = the file
+  picker); Peek off; the Prompting sheet full height; the Wardrobe finder in pick mode = a full sheet, folder
+  chips instead of the tree. **Lightbox**: one column on black, chips on the video, rail below, pinned
+  ✕ · Download · Reuse, swipe ← → / down.
+- **History**: 3 per row, the side panel as a sheet on selection, "Images" off the seg (phone only).
+  **Costs**: cards 2 per row, one column. **Monitor**: rows as cards, the rail after them, Download | Retry
+  and Reuse pinned; a row's detail = a sheet. **Characters**: 2 per row, header buttons hidden; the character
+  page read-only, its panel = the desktop-only line. **Login**: a 300 px band, 48 px / 16 px fields.
+- **Desktop only** (`ui/DesktopOnly.tsx`): `/bulk`, `/board`, `/describe` (`PhoneGate`: title + "Open this on
+  a desktop"), the wardrobe manager (`DesktopOnlySheet`), the character editing panel, multi-select,
+  drag-and-drop, Send to Board.
