@@ -5,17 +5,17 @@
 // "will editing the template change this batch?" is a real user question. No.
 // Image and old SKY batches only: a Wan 3.0 clips batch has its own monitor (WanMonitor, the Stone
 // redesign 2026-09), so BatchMonitor never mounts this rail for one.
+// Reuse shares its guards and image seed with the drawer and History via batchRowCore (2026-09-26).
 
 import SidePanel from "@/components/ui/SidePanel";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import { Group } from "@/components/studio/Inspector";
 import { sendBulkSeed } from "@/lib/bulk-handoff";
-import { toast } from "@/components/ui/feedback";
 import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd } from "@/lib/pricing";
 import { isVideoBatch } from "@/lib/bulkKind";
 import { cancelledBreakdown, fmtClock, fmtDur, fmtEta } from "@/components/bulk/bulkDerive";
-import { IMAGES_OFF } from "@/components/bulk/useBulkStaging";
+import { imageSeedOf, imageSourcesOf, reuseBlocked } from "@/components/bulk/batchRowCore";
 import { useDevMode } from "@/lib/useDevMode";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
 
@@ -31,49 +31,10 @@ export default function MonitorRail({ e }: { e: BatchEngine }) {
   const submitted = Object.keys(e.gens).length;
 
   function reuseInBulk() {
-    // Old SKY video batches can't be re-staged — their generator is gone
-    // (2026-09-24); the rows stay viewable here.
-    if (p.kind === "video") {
-      toast({
-        title: "SKY was removed",
-        detail: "video pairs can't be re-staged — SKY was removed; videos now run on Wan 3.0 in the Studio or in Bulk · Clips",
-      });
-      return;
-    }
-    // Image batches re-stage into Bulk's images mode — dev mode only (the
-    // batch itself stays viewable here, read-only).
-    if (!images) {
-      toast({ title: IMAGES_OFF });
-      return;
-    }
-    const seen = new Set<string>();
-    const sources: { url: string; width?: number; height?: number }[] = [];
-    for (const it of e.items) {
-      if (seen.has(it.source_url)) continue;
-      seen.add(it.source_url);
-      sources.push({
-        url: it.source_url,
-        width: it.width ?? undefined,
-        height: it.height ?? undefined,
-      });
-    }
-    sendBulkSeed({
-      templateId: p.templateId,
-      aspect: p.aspect,
-      mp: p.mp,
-      width: p.width,
-      height: p.height,
-      denoise: p.denoise,
-      repeats: p.repeats,
-      features: p.features,
-      steps: p.steps,
-      cfg: p.cfg,
-      sampler: p.sampler,
-      scheduler: p.scheduler,
-      turboLoraStrength: p.turboLoraStrength,
-      sources,
-      frameOrigins: p.frameOrigins,
-    });
+    // Old SKY batches can't be re-staged; image batches only with dev mode (the batch itself
+    // stays viewable here, read-only) — batchRowCore's guards.
+    if (reuseBlocked(p, images)) return;
+    sendBulkSeed(imageSeedOf(p, imageSourcesOf(e.items)));
     router.push("/bulk");
   }
 

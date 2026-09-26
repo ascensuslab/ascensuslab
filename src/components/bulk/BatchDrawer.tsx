@@ -5,7 +5,9 @@
 // DEFAULT ("Batches · 14 · 1 running · last run 12 min ago"); expanded it's
 // one row per batch: thumb strip · name + input chips · composition bar
 // (done/running/failed + hatched remainder) · counts · cost · when · status ·
-// open/reuse. BatchRow is exported for History's Batches scope later.
+// open/reuse. History's Batches scope draws its own Stone row (different DOM in
+// every cell); what the two rows share — the cost math, reuse — is batchRowCore's,
+// the batch-list read is fetchBatchAggs below (2026-09-26, optimisation slice 6).
 // Wan 3.0 clips batches (docs/CHARACTERS_BULK_WAN.md §8.1): their cost cell is
 // Atlas's estimate on the user's own key (Σ params.atlasUsd of the batch's
 // generations), their reuse re-stages the clips in clips mode. The helpers
@@ -16,16 +18,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
-import { IMAGES_OFF, useBulk, wanBulkSeed, type WanSeed } from "@/components/bulk/useBulkStaging";
+import { useBulk, wanBulkSeed, type WanSeed } from "@/components/bulk/useBulkStaging";
 import { useDevMode } from "@/lib/useDevMode";
 import { Chip } from "@/components/ui/chips";
 import StatusPill from "@/components/ui/StatusPill";
 import { toast } from "@/components/ui/feedback";
 import { relTime } from "@/components/bulk/bulkDerive";
 import type { BatchParams } from "@/components/bulk/batchEngineCore";
-import type { BulkSeed } from "@/lib/bulk-handoff";
-import { isVideoBatch, isWanBatch } from "@/lib/bulkKind";
-import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd, fmtUsdFlat } from "@/lib/pricing";
+import {
+  batchRowMath,
+  fetchImageSources,
+  imageSeedOf,
+  reuseBlocked,
+  type BatchRowProps,
+} from "@/components/bulk/batchRowCore";
+import { isWanBatch } from "@/lib/bulkKind";
+import { BILLING_MODE, fmtUsd, fmtUsdFlat } from "@/lib/pricing";
 import { pageAll } from "@/lib/pageAll";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { VIDEO_URL_RE } from "@/lib/media";
@@ -219,7 +227,7 @@ export async function fetchWanItems(batchId: string): Promise<{ source_url: stri
   return (plain.data ?? []) as unknown as { source_url: string }[];
 }
 
-export type AggGen = {
+type AggGen = {
   batch_id: string;
   status: string;
   image_urls: string[] | null;
@@ -228,9 +236,9 @@ export type AggGen = {
 };
 /** the generations columns a batch row aggregates (the two Wan costs as JSON paths — the rest
  *  of params stays on the server) */
-export const AGG_GEN_COLS = "batch_id, status, image_urls, atlasUsd:params->atlasUsd, analysisUsd:params->analysisUsd";
+const AGG_GEN_COLS = "batch_id, status, image_urls, atlasUsd:params->atlasUsd, analysisUsd:params->analysisUsd";
 /** per batch: done / failed / running counts, ≤ 5 thumbs, and the Wan costs */
-export function aggregateGens(
+function aggregateGens(
   gens: readonly AggGen[],
 ): Map<string, { done: number; failed: number; running: number; thumbs: string[]; atlasUsd: number; analysisUsd: number }> {
   const agg = new Map<
@@ -255,40 +263,42 @@ export function aggregateGens(
 }
 const EMPTY_AGG = { done: 0, failed: 0, running: 0, thumbs: [] as string[], atlasUsd: 0, analysisUsd: 0 };
 
+/** The newest `limit` batches (optionally only those since `sinceIso`) with their aggregates —
+ *  the drawer's list and History's Batches scope both read through here (2026-09-26). */
+export async function fetchBatchAggs(limit: number, sinceIso?: string): Promise<BatchAgg[]> {
+  const supabase = createClient();
+  let q = supabase
+    .from("bulk_batches")
+    .select("id, name, total, status, params, created_at")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (sinceIso) q = q.gte("created_at", sinceIso);
+  const { data: batches } = await q;
+  const list = (batches ?? []) as Omit<BatchAgg, "done" | "failed" | "running" | "thumbs">[];
+  if (list.length === 0) return [];
+  // paged past the PostgREST 1,000-row clamp — 30 batches can own more (History reads 100);
+  // the clamp is what once blanked History's newest rows
+  const gens = await pageAll<AggGen>((from, to) =>
+    supabase
+      .from("generations")
+      .select(AGG_GEN_COLS)
+      .in("batch_id", list.map((b) => b.id))
+      .order("created_at")
+      .range(from, to)
+      .returns<AggGen[]>(),
+  );
+  const agg = aggregateGens(gens);
+  return list.map((b) => ({
+    ...b,
+    ...(agg.get(b.id) ?? EMPTY_AGG),
+  }));
+}
+
 function useBatchList(scope: "week" | "all", active: boolean) {
   const [rows, setRows] = useState<BatchAgg[] | null>(null);
   const load = useCallback(async () => {
-    const supabase = createClient();
-    let q = supabase
-      .from("bulk_batches")
-      .select("id, name, total, status, params, created_at")
-      .order("created_at", { ascending: false })
-      .limit(30);
-    if (scope === "week") {
-      q = q.gte("created_at", new Date(Date.now() - 7 * 86_400_000).toISOString());
-    }
-    const { data: batches } = await q;
-    const list = (batches ?? []) as Omit<BatchAgg, "done" | "failed" | "running" | "thumbs">[];
-    if (list.length === 0) {
-      setRows([]);
-      return;
-    }
-    // paged past the PostgREST 1,000-row clamp — 30 batches can own more
-    const gens = await pageAll<AggGen>((from, to) =>
-      supabase
-        .from("generations")
-        .select(AGG_GEN_COLS)
-        .in("batch_id", list.map((b) => b.id))
-        .order("created_at")
-        .range(from, to)
-        .returns<AggGen[]>(),
-    );
-    const agg = aggregateGens(gens);
     setRows(
-      list.map((b) => ({
-        ...b,
-        ...(agg.get(b.id) ?? EMPTY_AGG),
-      })),
+      await fetchBatchAggs(30, scope === "week" ? new Date(Date.now() - 7 * 86_400_000).toISOString() : undefined),
     );
   }, [scope]);
 
@@ -323,36 +333,19 @@ function sizeChip(p: BatchParams | null): string {
   return p.width && p.height ? `${p.width}×${p.height}` : "1288×1712";
 }
 
-function BatchRow({
-  b,
-  unit,
-  onOpen,
-  onReuse,
-}: {
-  b: BatchAgg;
-  unit: number;
-  onOpen: () => void;
-  onReuse: () => void;
-}) {
-  const isVideo = isVideoBatch(b.params);
+function BatchRow({ b, unit, onOpen, onReuse }: BatchRowProps) {
+  const { isVideo, usd, credits, pct } = batchRowMath(b, unit);
   const wan = wanBatchView(b.params);
-  const settledN = b.done + b.running; // charged so far, refunds netted
-  const projectedN =
-    b.status === "cancelled" || b.status === "done"
-      ? settledN
-      : Math.max(0, b.total - b.failed);
-  const effUnit = isVideo ? (b.params?.costPerItem ?? unit) : unit;
   // a Wan batch costs no credits: its videos are billed by Atlas to the user's own key
   // (what was sent so far), the app's part is Gemini's analysis
   const costCell = wan
     ? `≈ ${fmtUsdFlat(b.atlasUsd ?? 0)} Atlas`
     : BILLING_MODE === "usd"
-      ? `≈ ${fmtUsd(projectedN * (isVideo ? estVideoUsd() : estImageUsd()))}`
-      : (projectedN * effUnit).toLocaleString();
+      ? `≈ ${fmtUsd(usd)}`
+      : credits.toLocaleString();
   const costTitle = wan
     ? `≈ ${fmtUsdFlat(b.atlasUsd ?? 0)} on your Atlas key (videos sent so far) · ${fmtUsd(b.analysisUsd ?? 0)} prompt enhance (app)`
     : undefined;
-  const pct = (n: number) => `${(n / Math.max(1, b.total)) * 100}%`;
   const label =
     `${b.done} of ${b.total}` + (b.failed > 0 ? ` · ${b.failed} failed` : "");
   return (
@@ -440,56 +433,17 @@ export default function BatchDrawer() {
   const last = rows?.[0];
 
   async function reuse(b: BatchAgg) {
-    // Old SKY video batches can't be re-staged — the generator is gone
-    // (2026-09-24); the rows stay viewable in the monitor.
-    if (b.params?.kind === "video") {
-      toast({
-        title: "SKY was removed",
-        detail: "video pairs can't be re-staged — SKY was removed; videos now run on Wan 3.0 in the Studio or in Bulk · Clips",
-      });
-      return;
-    }
+    // old SKY batches never; image batches with dev mode only (batchRowCore)
+    if (reuseBlocked(b.params, images)) return;
     // A Wan batch re-stages its clips in clips mode with its frozen inputs.
     const wan = wanBatchView(b.params);
     if (wan) {
       s.applySeed(wanBulkSeed(wanSeedOf(wan, await fetchWanItems(b.id))));
       return;
     }
-    // Image batches re-stage into the images mode — dev mode only.
-    if (!images) {
-      toast({ title: IMAGES_OFF });
-      return;
-    }
-    const { data: items } = await createClient()
-      .from("bulk_items")
-      .select("source_url, width, height")
-      .eq("batch_id", b.id)
-      .order("idx");
-    const seen = new Set<string>();
-    const sources: BulkSeed["sources"] = [];
-    for (const it of (items ?? []) as { source_url: string; width: number | null; height: number | null }[]) {
-      if (seen.has(it.source_url)) continue;
-      seen.add(it.source_url);
-      sources.push({ url: it.source_url, width: it.width ?? undefined, height: it.height ?? undefined });
-    }
-    const p = b.params ?? {};
-    const applied = s.applySeed({
-      templateId: p.templateId,
-      aspect: p.aspect,
-      mp: p.mp,
-      width: p.width,
-      height: p.height,
-      denoise: p.denoise,
-      repeats: p.repeats,
-      features: p.features,
-      steps: p.steps,
-      cfg: p.cfg,
-      sampler: p.sampler,
-      scheduler: p.scheduler,
-      turboLoraStrength: p.turboLoraStrength,
-      sources,
-      frameOrigins: p.frameOrigins,
-    });
+    // An image batch re-stages into the images mode.
+    const sources = await fetchImageSources(b.id);
+    const applied = s.applySeed(imageSeedOf(b.params ?? {}, sources));
     if (!applied) return;
     toast({
       kind: "ok",
