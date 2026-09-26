@@ -219,8 +219,11 @@ export default function MediaLightbox({
           <span className="sp" />
           <span className="keys">{keys}</span>
           {url && (
-            <button type="button" className="dl" onClick={() => downloadUrl(url)} title="the full-quality original · D">
-              Download original
+            <button type="button" className="dl" onClick={() => downloadUrl(url)} title="Download the original · D" aria-label="Download the original">
+              {/* a download icon instead of the words (Daniel, 2026-09-26) */}
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" />
+              </svg>
             </button>
           )}
           <button type="button" className="x" aria-label="Close" title="Close · esc" onClick={() => onOpen(null)}>
