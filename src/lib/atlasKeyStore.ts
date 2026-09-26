@@ -168,6 +168,21 @@ export async function getAtlasKeyById(db: SupabaseClient, userId: string, id: st
   return readCiphertext(data.key_ciphertext);
 }
 
+/** Every live key of the user's, decrypted: `{ id, key }` — `key` null when the row does not
+ *  decrypt under this deploy's secret. SERVER ONLY (2026-09-26, Costs › Keys balances): the
+ *  balance route calls Atlas with these and answers ids + numbers; a key never leaves the server. */
+export async function listAtlasKeySecrets(
+  db: SupabaseClient,
+  userId: string,
+): Promise<{ id: string; key: string | null }[]> {
+  const { data, error } = await db
+    .from("atlas_keys").select("id, key_ciphertext")
+    .eq("user_id", userId).is("deleted_at", null)
+    .returns<{ id: string; key_ciphertext: string | null }[]>();
+  if (error) throw new Error(`could not read the keys: ${error.message}`);
+  return (data ?? []).map((r) => ({ id: r.id, key: readCiphertext(r.key_ciphertext) }));
+}
+
 // ── writes ─────────────────────────────────────────────────────────────────
 
 /** Make `id` the user's one active key: clear the others, set this one. A concurrent activation

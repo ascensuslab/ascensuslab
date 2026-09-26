@@ -88,3 +88,35 @@ export function readKeyState(b: unknown): KeyState | null {
 export function sameKeyState(a: KeyState, b: KeyState): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
+
+// ── a key's remaining balance (Costs › Keys, 2026-09-26 — Daniel: "just convenient") ──
+// GET /api/account/atlas-balance answers one of these per live key (Atlas's /public/v1/balance
+// read on the server). Money is USD on Atlas today; `currency` is kept so a non-USD answer is not
+// mislabelled with a "$".
+
+/** One key's balance: `balance` = Atlas's `available` (what it can still spend); `bonus` =
+ *  promotional money (bonus + subscription_bonus); `frozen` = held for running jobs. */
+export type KeyBalance =
+  | { id: string; ok: true; balance: number; cash?: number; bonus?: number; frozen?: number; currency?: string }
+  | { id: string; ok: false; error: string };
+
+const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+
+/** The balance route's answer → its rows; junk rows are dropped. */
+export function readKeyBalances(b: unknown): KeyBalance[] {
+  const list = obj(b).balances;
+  if (!Array.isArray(list)) return [];
+  const out: KeyBalance[] = [];
+  for (const v of list as unknown[]) {
+    const x = obj(v);
+    const id = str(x.id);
+    if (!id) continue;
+    const balance = num(x.balance);
+    if (x.ok === true && balance !== undefined) {
+      out.push({ id, ok: true, balance, cash: num(x.cash), bonus: num(x.bonus), frozen: num(x.frozen), currency: str(x.currency) || undefined });
+    } else {
+      out.push({ id, ok: false, error: str(x.error) || "balance unavailable" });
+    }
+  }
+  return out;
+}

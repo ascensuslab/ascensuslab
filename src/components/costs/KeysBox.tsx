@@ -8,12 +8,17 @@
 // videos made with it keep its name and say "(deleted)"). "+ Add key" opens the shell's key
 // dialog on its add form. Every write answers with the whole key state, which replaces the
 // shell's copy (useKeyMeta) — the popover, the Studio / Bulk gating and History follow at once.
+// 2026-09-26 (Daniel: "just convenient"): each row also shows the key's remaining Atlas balance,
+// right of ····last4 — read once on mount, again on the header's ↻ and when a key appears that
+// has no figure yet (useAtlasBalances; the popover shares the same read). "—" while it loads,
+// "balance unavailable" (title = why) when Atlas or the server could not say.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { openAddAtlasKeyDialog, useKeyMeta } from "@/components/rail/AccountPopover";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { readKeyState, type KeyInfo } from "@/lib/atlasKeys";
+import { balanceText, balanceTitle, loadAtlasBalances, useAtlasBalances, type BalancesSnap } from "@/lib/useAtlasBalances";
 
 const NAME_MAX = 40; // = atlasKeyStore's ATLAS_KEY_NAME_MAX
 
@@ -22,6 +27,24 @@ export default function KeysBox() {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const bal = useAtlasBalances();
+  const ids = meta?.keys.map((k) => k.id).join(",") ?? "";
+  const askedFor = useRef<string | null>(null);
+
+  // the balances: once on mount (the ↻ re-reads) …
+  useEffect(() => {
+    void loadAtlasBalances();
+  }, []);
+  // … and again when the key list gained a key the last read did not cover (an add) — once per
+  // key list, so a key the server does not return cannot loop the read
+  useEffect(() => {
+    if (!ids || bal.loading || bal.at === 0 || bal.error || askedFor.current === ids) return;
+    if (ids.split(",").some((id) => !(id in bal.byId))) {
+      askedFor.current = ids;
+      void loadAtlasBalances();
+    }
+  }, [ids, bal]);
+
   if (!meta) return null; // outside the app shell
 
   async function send(method: "PATCH" | "DELETE", body: Record<string, unknown>, what: string): Promise<boolean> {
@@ -85,7 +108,24 @@ export default function KeysBox() {
 
   return (
     <div className="st-cbox st-rates" data-costs-keys>
-      <span className="st-ch">Keys</span>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <span className="st-ch" style={{ flex: 1 }}>Keys</span>
+        {meta.keys.length > 0 && (
+          <button
+            type="button"
+            className="st-link"
+            data-key-balance-refresh
+            aria-label="Refresh the balances"
+            title={bal.loading ? "reading the balances from Atlas…" : "read the balances from Atlas again"}
+            aria-busy={bal.loading}
+            disabled={bal.loading}
+            style={{ textDecoration: "none", opacity: bal.loading ? 0.5 : undefined }}
+            onClick={() => void loadAtlasBalances()}
+          >
+            ↻
+          </button>
+        )}
+      </div>
       {meta.keys.length === 0 ? (
         <span className="st-cempty">No Atlas key yet — add yours to make Wan videos.</span>
       ) : (
@@ -133,12 +173,13 @@ export default function KeysBox() {
                 <span
                   data-key-name
                   title={k.active ? `${k.name} — active` : k.name}
-                  style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: k.active ? "var(--text)" : undefined }}
+                  style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: k.active ? "var(--text)" : undefined }}
                 >
                   {k.name}
                 </span>
               )}
               <b className="num" data-key-last4>····{k.last4}</b>
+              <KeyBalanceCell id={k.id} bal={bal} />
               {editing !== k.id && (
                 <button
                   type="button"
@@ -177,5 +218,33 @@ export default function KeysBox() {
         keep its name.
       </span>
     </div>
+  );
+}
+
+/** A row's balance, right-aligned: the figure (title = the breakdown), a dim "—" before the first
+ *  answer, a dim "balance unavailable" (title = why) when it failed. A <b>, not a <span>: the
+ *  .rt vocabulary gives every span flex: 1. `data-key-balance` = ok | loading | unavailable. */
+function KeyBalanceCell({ id, bal }: { id: string; bal: BalancesSnap }) {
+  const b = bal.byId[id];
+  const dim = { color: "var(--text-3)", fontFamily: "inherit", flex: "none", whiteSpace: "nowrap" } as const;
+  if (b?.ok) {
+    return (
+      <b className="num" data-key-balance="ok" title={balanceTitle(b, bal.at)} style={{ flex: "none", textAlign: "right", minWidth: 48 }}>
+        {balanceText(b)}
+      </b>
+    );
+  }
+  if (!b && (bal.loading || bal.at === 0)) {
+    return (
+      <b data-key-balance="loading" title="reading the balance from Atlas…" style={{ ...dim, textAlign: "right", minWidth: 48 }}>
+        —
+      </b>
+    );
+  }
+  const why = b && !b.ok ? b.error : bal.error ?? "no answer for this key";
+  return (
+    <b data-key-balance="unavailable" title={why} style={dim}>
+      balance unavailable
+    </b>
   );
 }

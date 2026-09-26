@@ -45,6 +45,66 @@ export async function validateAtlasKey(key: string): Promise<{ valid: boolean; r
   return { valid: true };
 }
 
+// ── the key's balance (Costs › Keys, 2026-09-26 — Daniel: "just convenient") ──
+// Atlas's Billing Public API lives on its own prefix, NOT under /api/v1: GET
+// https://api.atlascloud.ai/public/v1/balance (verified 2026-09-26 — every /api/v1 variant 404s).
+// The answer is money objects, value as a STRING: { object: "balance", available: { value:
+// "29.695968", currency: "usd" }, cash, bonus, subscription_bonus, frozen, credit_grant: {…} }.
+// `available` is what the key can still spend; bonus = bonus + subscription_bonus (Atlas's
+// promotional money, also USD — there is no separate "credits" unit). A free read: no charge.
+
+const BILLING_BASE = "https://api.atlascloud.ai/public/v1";
+
+export type AtlasBalance =
+  | { ok: true; balance: number; cash?: number; bonus?: number; frozen?: number; currency?: string }
+  | { ok: false; error: string; status: number }; // status 0 = no answer (network / timeout)
+
+/** A money field → a number: { value: "1.23" } or a bare "1.23" / 1.23; else undefined. */
+function money(v: unknown): number | undefined {
+  const raw = v && typeof v === "object" ? (v as { value?: unknown }).value : v;
+  if (typeof raw !== "number" && typeof raw !== "string") return undefined;
+  if (typeof raw === "string" && raw.trim() === "") return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/** GET /public/v1/balance on this key. 10 s budget; the key is never logged or echoed. */
+export async function getAtlasBalance(key: string): Promise<AtlasBalance> {
+  let res: Response;
+  try {
+    res = await fetch(`${BILLING_BASE}/balance`, {
+      headers: { Authorization: `Bearer ${key}`, "User-Agent": ATLAS_UA, Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (e) {
+    return { ok: false, error: isTimeout(e) ? "Atlas did not answer in 10 s" : "could not reach Atlas", status: 0 };
+  }
+  if (res.status === 401 || res.status === 403) return { ok: false, error: "Atlas rejected this key", status: res.status };
+  if (!res.ok) return { ok: false, error: `atlas /balance ${res.status}`, status: res.status };
+  let data: Record<string, unknown>;
+  try {
+    const body: unknown = await res.json();
+    data = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  } catch {
+    return { ok: false, error: "Atlas returned a non-JSON balance", status: res.status };
+  }
+  const balance = money(data.available) ?? money(data.balance);
+  if (balance === undefined) return { ok: false, error: "no balance in Atlas's answer", status: res.status };
+  const bonus = money(data.bonus);
+  const subBonus = money(data.subscription_bonus);
+  const avail = data.available && typeof data.available === "object" ? (data.available as { currency?: unknown }) : {};
+  const currency = typeof avail.currency === "string" ? avail.currency.toLowerCase() : undefined;
+  return {
+    ok: true,
+    balance,
+    cash: money(data.cash),
+    bonus: bonus === undefined && subBonus === undefined ? undefined : (bonus ?? 0) + (subBonus ?? 0),
+    frozen: money(data.frozen),
+    currency,
+  };
+}
+
 // ── a submit's answer + the poll ───────────────────────────────────────────
 export type AtlasSubmit =
   | { ok: true; id: string }

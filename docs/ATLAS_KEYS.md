@@ -81,3 +81,18 @@ Per-key spend caps, sharing keys between accounts, rotating keys automatically.
   opens it with that box ticked. No new CSS (stone.css untouched; a few inline layout styles).
 - **Chip** (`SpendChip`, the popover's week line): `combinedUsd` = app + Σ `params.atlasUsd` of
   the week's completed Wan videos over all keys; its tooltip splits the two.
+- **Balances** (2026-09-26, Daniel: "just convenient" — `opus5-changes/2026-09-26-cleanup/atlas-balance/`):
+  Atlas's Billing Public API `GET https://api.atlascloud.ai/public/v1/balance` (Bearer + `ATLAS_UA`;
+  its own `/public/v1` prefix — the `/api/v1` variants 404; free). Answer: money objects with the
+  value as a string — `available`, `cash`, `bonus`, `subscription_bonus`, `frozen`
+  (`{ value: "29.695968", currency: "usd" }`), plus `credit_grant` / `account` (not used).
+  `getAtlasBalance(key)` (`atlas.ts`, 10 s) → `balance` = `available`, `cash`, `bonus` = bonus +
+  subscription_bonus, `frozen`, `currency`; there is no separate "credits" unit (bonus is USD too).
+  `GET /api/account/atlas-balance` decrypts every live key of the caller (`listAtlasKeySecrets`,
+  server-only), asks Atlas in parallel, answers `{ balances: [{ id, ok, balance?, cash?, bonus?,
+  frozen?, currency?, error? }] }` — ids and numbers, never a key; no server cache. Client:
+  `useAtlasBalances` (one module-level read shared by both places). **Costs › Keys** shows each
+  row's `available` right of ····last4 (`fmtUsd`; tooltip: available · cash · bonus / frozen when
+  non-zero · read time), "—" while loading, "balance unavailable" (title = why) on failure; read
+  on mount, on the header's ↻, and when a key appears without a figure. The **Account popover**'s
+  key row shows the active key's balance (the same read; re-read on open only when older than 60 s).

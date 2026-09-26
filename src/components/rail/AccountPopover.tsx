@@ -36,6 +36,7 @@ import { BILLING_MODE, fmtUsd } from "@/lib/pricing";
 import { useTheme, type ThemePref } from "@/lib/theme";
 import { useCredits } from "@/lib/useCredits";
 import { useSpend } from "@/lib/useSpend";
+import { balanceText, balanceTitle, loadAtlasBalancesIfStale, useAtlasBalances } from "@/lib/useAtlasBalances";
 
 // ── the Atlas key: shared meta + the dialog bus ─────────────────────────────
 
@@ -227,6 +228,14 @@ export default function AccountPopover({ onClose }: { onClose: () => void }) {
   const theme = useTheme();
   const { meta } = useKeyMeta();
   const ref = useRef<HTMLDivElement>(null);
+  // the active key's balance (2026-09-26): the same read as Costs › Keys — re-read on open only
+  // when there is none yet or it is older than a minute (free, but no need to ask on every open)
+  const bal = useAtlasBalances();
+  const activeBal = meta?.active ? bal.byId[meta.active.id] : undefined;
+  const hasKeys = (meta?.keys.length ?? 0) > 0;
+  useEffect(() => {
+    if (hasKeys) loadAtlasBalancesIfStale();
+  }, [hasKeys]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -291,6 +300,11 @@ export default function AccountPopover({ onClose }: { onClose: () => void }) {
             "Atlas key · not saved"
           )}
         </span>
+        {activeBal?.ok && (
+          <b className="num" data-acct-key-balance title={balanceTitle(activeBal, bal.at)} style={{ flex: "none", fontWeight: 400 }}>
+            {balanceText(activeBal)}
+          </b>
+        )}
         <button
           type="button"
           className="st-link"
