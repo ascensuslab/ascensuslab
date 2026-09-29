@@ -7,7 +7,8 @@
 // "writing prompt" of the one-click path (src/lib/swapProgress.ts). The optimistic card carries
 // the same two. Its Subject 1 is character_id (params.swap.characterName once it is deleted), so
 // characterNames / matchesVideoFilter see swap rows too; swapOf / swapProgressOf / tickState /
-// swapEtaSeconds / swapTooltip are what the Image card and the lightbox read.
+// swapEtaSeconds / swapTooltip are what the Image card and the lightbox read. swapAtDone / swapHealDue
+// are the feed's self-heal (stuck-done, 2026-09-29: a card at the worker's "done" re-reads its row).
 
 import { isSwapJob, isVideoJob, type Job } from "@/lib/jobs";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
@@ -393,4 +394,50 @@ export function mergeSwapStatus(jobs: readonly Job[], rows: readonly SwapStatusR
     return { ...card, params, stage: undefined, ...(lastPhase ? { lastPhase } : {}) } as StudioJob;
   });
   return { jobs: changed ? next : (jobs as Job[]), settled };
+}
+
+/** stuck-done (2026-09-29) — the self-heal's wait: a swap card at the worker's "done" for longer than
+ *  this reads its row again, then again every SWAP_HEAL_MS until the row settles. */
+export const SWAP_HEAL_MS = 6_000;
+/** ≤ this many row ids a heal read (the poll's cap too) */
+const SWAP_HEAL_IDS = 20;
+export type SwapHealState = {
+  /** row id → when the card was first seen at "done" */
+  since: Record<string, number>;
+  /** row id → when its row was last read by the heal */
+  asked: Record<string, number>;
+};
+
+/** A running swap card at the worker's last phase — "done", or pct 100: its files are written, only
+ *  the row's settle is left (the webhook, the poll, reconcile). */
+export function swapAtDone(j: Job): boolean {
+  if (!isSwapJob(j) || !isActive(j)) return false;
+  const p = swapProgressOf(j);
+  return !!p && (p.phase === "done" || p.pct >= 100);
+}
+
+/** The self-heal (useJobsFeed): the row ids to read again NOW — the swap cards (with a row id) at
+ *  "done" for ≥ SWAP_HEAL_MS, each at most once every SWAP_HEAL_MS, ≤ 20 a read in feed order. `state`
+ *  carries when each was first seen there and last asked; a card that left "done" (settled, gone) is
+ *  forgotten. Pure: the caller keeps the returned state. */
+export function swapHealDue(
+  jobs: readonly Job[],
+  state: SwapHealState,
+  now: number,
+): { due: string[]; state: SwapHealState } {
+  const since: Record<string, number> = {};
+  const asked: Record<string, number> = {};
+  const due: string[] = [];
+  for (const j of jobs) {
+    const id = j.dbId;
+    if (!id || id in since || !swapAtDone(j)) continue;
+    since[id] = state.since[id] ?? now;
+    const last = state.asked[id];
+    if (last !== undefined) asked[id] = last;
+    if (due.length < SWAP_HEAL_IDS && now - since[id] >= SWAP_HEAL_MS && (last === undefined || now - last >= SWAP_HEAL_MS)) {
+      due.push(id);
+      asked[id] = now;
+    }
+  }
+  return { due, state: { since, asked } };
 }

@@ -152,6 +152,12 @@ function mergeOnto(cur: Job, incoming: Job, row: GenRow): Job {
       next.images = gradedSwapImages(row.image_urls, cur.params);
       next.rawImages = rawSwapImages(row.image_urls, cur.params);
     }
+    // a completed row has no live progress (the settle drops params.progress): the kept ones lose it
+    if (incoming.status === "done" && "progress" in cur.params) {
+      const { progress: _progress, ...rest } = cur.params;
+      void _progress;
+      next.params = rest;
+    }
   }
   if (row.character_id === undefined && cur.characterId !== undefined) next.characterId = cur.characterId;
   return next;
@@ -165,11 +171,48 @@ const STATUS_RANK: Record<JobState, number> = {
   error: 3,
 };
 
+/** A card whose final status came from its ROW: done (only a row brings it), or failed with the
+ *  row's completed_at (every settle stamps it). A card that failed HERE — the POST lost, an unsent
+ *  card, the swap poll's "failed" before its row is read — is not: its row may still run, and lands. */
+function settledByRow(j: Job): boolean {
+  return j.status === "done" || (j.status === "error" && j.completedAt !== undefined);
+}
+
+/** stuck-done (2026-09-29): true = `incoming` (a row read or pushed) is OLDER news than the card `cur`
+ *  and must not land on it — a row still in flight onto a card its row already settled (a select read
+ *  before the webhook's write that lands after Realtime brought the completion; a Realtime UPDATE
+ *  delivered late), or an earlier settle than the one shown. A row settles once (every settle write is
+ *  conditional on pending / processing), so two final states of it are the same settle unless their
+ *  completed_at say otherwise. Rank: submitting < queued < generating < done = error. */
+export function isStaleRow(cur: Job, incoming: Job): boolean {
+  if (!settledByRow(cur)) return false;
+  if (STATUS_RANK[incoming.status] < STATUS_RANK[cur.status]) return true;
+  return incoming.completedAt !== undefined && cur.completedAt !== undefined && incoming.completedAt < cur.completedAt;
+}
+
+/** Of two cards of one generation, is `a` the one further along? The higher status; of two final
+ *  ones, the row's settle over a card's own error, then the later completed_at; else `a` (the later
+ *  card in the list, as before). */
+function outranks(a: Job, b: Job): boolean {
+  const ra = STATUS_RANK[a.status];
+  const rb = STATUS_RANK[b.status];
+  if (ra !== rb) return ra > rb;
+  if (ra === STATUS_RANK.done) {
+    const sa = settledByRow(a);
+    const sb = settledByRow(b);
+    if (sa !== sb) return sa;
+    if (a.completedAt !== undefined && b.completedAt !== undefined && a.completedAt !== b.completedAt) {
+      return a.completedAt > b.completedAt;
+    }
+  }
+  return true;
+}
+
 // INVARIANT: one generation = exactly one card. An optimistic submit card and
 // its DB counterpart (Realtime INSERT, hydration, reconcile refetch) can race
 // in any order — the DB insert precedes the /api/generate response, so
 // Realtime regularly wins. Collapse cards sharing a dbId into one: the
-// further-along status wins, missing fields fill in from the other, and the
+// further-along status wins (outranks), missing fields fill in from the other, and the
 // first-rendered card keeps its React key so nothing remounts.
 export function dedupeJobs(list: Job[]): Job[] {
   const byDb = new Map<string, number>();
@@ -182,7 +225,7 @@ export function dedupeJobs(list: Job[]): Job[] {
       continue;
     }
     const cur = out[at];
-    const adv = STATUS_RANK[j.status] >= STATUS_RANK[cur.status] ? j : cur;
+    const adv = outranks(j, cur) ? j : cur;
     const other = adv === j ? cur : j;
     out[at] = {
       ...other,
@@ -206,7 +249,9 @@ export function dedupeJobs(list: Job[]): Job[] {
 
 // Merge DB rows into the job list: update matching jobs in place (by dbId, or
 // by jobRef for optimistic entries whose insert we haven't heard back for),
-// prepend rows we've never seen, then collapse any duplicates.
+// prepend rows we've never seen, then collapse any duplicates. A row that is
+// older news than its card (isStaleRow — a card its row settled never goes back
+// into flight, stuck-done 2026-09-29) is dropped.
 export function mergeRows(prev: Job[], rows: GenRow[]): Job[] {
   let next = prev;
   const fresh: Job[] = [];
@@ -216,6 +261,7 @@ export function mergeRows(prev: Job[], rows: GenRow[]): Job[] {
       (j) => j.dbId === row.id || (!!j.jobRef && j.jobRef === row.provider_job_id),
     );
     if (at >= 0) {
+      if (isStaleRow(next[at], incoming)) continue;
       next = next.slice();
       next[at] = mergeOnto(next[at], incoming, row);
     } else {

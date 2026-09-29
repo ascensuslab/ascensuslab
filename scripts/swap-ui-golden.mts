@@ -27,6 +27,11 @@
 //   passes that check; the client clamps — SWAP_BATCHES ×1 ×2 ×3, toSwapBatch (4 → 3, junk → 1), a stored
 //   draft with batch 4 loads as 3; the failed card's "try a smaller batch" (swapFailHint); the pages'
 //   group count (pageBatchCount: a failed ×n row stays one tile) in the row flow; swapFrameOf.
+//   Stuck-done (2026-09-29, prod — a ×2 group stayed "done · ≈ 0:00 left"): the events that reach one card
+//   (the Realtime INSERT / UPDATE with and without params, the poll, its refetch, a stale select) in named
+//   orders and in all 5040 orders of seven — a card its row settled never goes back into flight and ends done
+//   with its 2 pictures and no progress; a card's own error is no settle (its row still lands); the dedupe;
+//   the self-heal's schedule (swapHealDue: due after 6 s at "done" / pct 100, then every 6 s, ≤ 20 ids).
 //   npm run swap:ui-golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SWAP_LIMITS, SwapGraphError, buildSwapGraph, swapBatchRefusal } from "@/lib/swapGraph";
@@ -42,6 +47,7 @@ import {
   fmtEta,
   galleryOf,
   imagesOf,
+  isActive,
   matchesVideoFilter,
   mergeSwapStatus,
   subjectsOf,
@@ -56,6 +62,9 @@ import {
 } from "@/components/studio/studioJobs";
 import type { CharacterAsset, CharacterRole, CharacterWithAssets } from "@/lib/characters";
 import { buildSwapBody, type SwapLaunch } from "@/components/studio/useStudioState";
+// the self-heal helper is read off the module (stuck-done): this file then also runs — and fails those
+// checks — against a tree without it (the failing run before the fix, opus5-changes/…/stuck-done)
+import * as studioJobsModule from "@/components/studio/studioJobs";
 import { batchCount } from "@/components/studio/SwapTile";
 import { batchPieces } from "@/components/studio/VideoGallery";
 import { genTintStage, tintSourceOf } from "@/components/studio/GenCard";
@@ -550,6 +559,192 @@ check("swapFrameOf: a done ×2 row → 2 graded, 2 raw, its canvas", swapFrameOf
   original: swapParams.swap.canvasUrl,
 });
 check("swapFrameOf: a row in flight → no pictures yet", swapFrameOf(x2Sampling).results, []);
+
+// ── stuck-done (2026-09-29, prod): a ×2 group stayed pending — "done · ≈ 0:00 left", no pictures ──────
+// The events that reach one Studio card, as the real merges see them: the Realtime INSERT (a Bulk ›
+// Photos row, or the Studio's optimistic card), the 3 s poll (mergeSwapStatus), the poll's refetch of a
+// settled id, a Realtime UPDATE (a progress write, the completion — with or without params), and a
+// STALE select (the 12 s fallback / hydrate: read before the webhook settled the row, landing after
+// Realtime delivered the completion). Rule: once the ROW said final, nothing older moves the card back.
+const DONE_P = { phase: "done", stage: null, stages: 3, step: null, stage_steps: null, steps_done: 80, steps_total: 80, pct: 100, elapsed: 273.6 };
+const inFlightParams = (progress?: unknown) => ({
+  swap: swapParams.swap,
+  promptMeta: swapParams.promptMeta,
+  creditCost: 0,
+  ...(progress ? { progress } : {}),
+});
+const inFlightRow = (progress?: unknown): GenRow => ({
+  ...row,
+  status: "processing",
+  image_urls: null,
+  completed_at: null,
+  params: inFlightParams(progress),
+});
+const insertRow: GenRow = { ...inFlightRow(swapWritingProgress(80)), status: "pending", provider_job_id: null };
+const failedRow: GenRow = {
+  ...inFlightRow(),
+  status: "failed",
+  error: "RunPod job FAILED",
+  completed_at: "2026-09-29T10:03:00.000Z",
+  params: { ...inFlightParams(), settledBy: "webhook", settledAt: "2026-09-29T10:03:00.000Z" },
+};
+type Ev = { name: string; apply: (l: Job[]) => Job[] };
+const onRow = (name: string, r: GenRow): Ev => ({ name, apply: (l) => mergeRows(l, [r]) });
+const poll = (status: string, progress?: typeof sampling | typeof DONE_P): Ev => ({
+  name: `poll(${status}${progress ? `, ${progress.phase}` : ""})`,
+  apply: (l) => mergeSwapStatus(l, [{ id: ID, status, ...(progress ? { progress } : {}) }]).jobs,
+});
+const E = {
+  insert: onRow("Realtime INSERT", insertRow),
+  pollSampling: poll("processing", sampling),
+  pollDone: poll("processing", DONE_P), // the worker's last phase, the row not settled yet
+  rtProgDone: onRow("Realtime UPDATE(processing, done)", inFlightRow(DONE_P)),
+  rtDone: onRow("Realtime UPDATE(completed)", row),
+  rtDoneNoParams: onRow("Realtime UPDATE(completed, no params)", { ...row, params: null }),
+  rtFailed: onRow("Realtime UPDATE(failed)", failedRow),
+  stale: onRow("stale select(processing, done)", inFlightRow(DONE_P)),
+  staleSampling: onRow("stale select(processing, sampling)", inFlightRow(sampling)),
+  // the poll tick when the route answers completed: mergeSwapStatus, then the settled id read whole
+  tick: {
+    name: "poll(completed) + refetch",
+    apply: (l: Job[]) => {
+      const m = mergeSwapStatus(l, [{ id: ID, status: "completed" }]);
+      return m.settled.length ? mergeRows(m.jobs, [row]) : m.jobs;
+    },
+  } as Ev,
+};
+const card0 = (l: Job[]) => l.find((j) => j.dbId === ID) as StudioJob;
+/** The card after each event, and the first event that moved a card the ROW had settled back into flight. */
+function play(start: Job[], evs: Ev[]): { card: StudioJob; broke: string | null; n: number } {
+  let l = start;
+  let settled = false;
+  let broke: string | null = null;
+  for (const ev of evs) {
+    l = ev.apply(l);
+    const c = card0(l);
+    if (settled && c && isActive(c) && !broke) broke = ev.name;
+    if (c && (c.status === "done" || (c.status === "error" && c.completedAt !== undefined))) settled = true;
+  }
+  return { card: card0(l), broke, n: l.filter((j) => j.dbId === ID).length };
+}
+const view = (c: Job) => ({
+  status: c.status,
+  images: c.images?.length ?? 0,
+  progress: c.params?.progress === undefined ? null : ((c.params.progress as { phase?: string }).phase ?? "?"),
+  title: swapTooltip(c, T0),
+});
+const DONE_VIEW = { status: "done", images: 2, progress: null, title: "" };
+const seqs: [string, Ev[], unknown][] = [
+  ["S1 stale select after the Realtime completion", [E.insert, E.pollSampling, E.rtProgDone, E.rtDone, E.stale], DONE_VIEW],
+  ["S2 Realtime progress delivered after the completion", [E.insert, E.pollSampling, E.rtDone, E.rtProgDone], DONE_VIEW],
+  ["S3 completion without params, then a stale select", [E.insert, E.rtProgDone, E.rtDoneNoParams, E.stale], DONE_VIEW],
+  ["S4 late poll answer (processing, done) after the completion", [E.insert, E.rtProgDone, E.rtDone, E.pollDone], DONE_VIEW],
+  ["S5 poll path only (Realtime silent)", [E.insert, E.pollSampling, E.pollDone, E.tick], DONE_VIEW],
+  ["S6 the refetch lands, then the stale fallback select, then a late poll", [E.insert, E.pollDone, E.tick, E.stale, E.pollDone], DONE_VIEW],
+  ["S7 completion without params onto a card at 'done' (progress goes with the settle)", [E.insert, E.rtProgDone, E.rtDoneNoParams], DONE_VIEW],
+  [
+    "S8 failed, then a stale select",
+    [E.insert, E.pollSampling, E.rtFailed, E.staleSampling],
+    { status: "error", images: 0, progress: null, title: "" },
+  ],
+];
+for (const [name, evs, want] of seqs) {
+  const r = play([], evs);
+  check(`stuck-done ${name}: ${evs.map((e) => e.name).join(" → ")}`, { ...view(r.card), broke: r.broke, cards: r.n }, { ...(want as object), broke: null, cards: 1 });
+}
+// the Studio's own card (the click): optimistic, then the same stale order
+const clickCard: StudioJob = {
+  ...rowToJob(insertRow),
+  status: "submitting",
+  stage: "sending",
+  images: undefined,
+  completedAt: undefined,
+  palette: ["#111111", "#222222", "#333333", "#444444"],
+};
+{
+  const r = play([clickCard], [E.pollSampling, E.insert, E.rtProgDone, E.rtDone, E.stale]);
+  check("stuck-done S9 the Studio's click card: INSERT late, completion, stale select", { ...view(r.card), broke: r.broke, cards: r.n, palette: r.card.palette?.length ?? 0 }, { ...DONE_VIEW, broke: null, cards: 1, palette: 4 });
+}
+// a card that failed HERE (the POST lost — no row said so): the row still runs and completes → it lands
+{
+  const lost: StudioJob = { ...clickCard, status: "error", error: "Failed to fetch", unsent: true, stage: undefined };
+  const r1 = play([lost], [E.staleSampling]);
+  check("stuck-done S10 a local error is no settle: the running row revives the card", [r1.card.status, r1.card.params?.progress !== undefined], ["generating", true]);
+  const r2 = play([lost], [E.staleSampling, E.rtDone]);
+  check("stuck-done S10 … then its completion shows the pictures", view(r2.card), DONE_VIEW);
+}
+// every order of the events that can reach one card after its INSERT (5040): once the row said
+// completed, the card never goes back into flight, and it ends done with its 2 pictures, no progress
+{
+  const pool = [E.pollSampling, E.rtProgDone, E.pollDone, E.rtDone, E.rtDoneNoParams, E.stale, E.tick];
+  let orders = 0;
+  let back = 0;
+  let notDone = 0;
+  const firstBad: string[] = [];
+  const perm = (rest: Ev[], acc: Ev[]) => {
+    if (!rest.length) {
+      orders++;
+      const r = play([], [E.insert, ...acc]);
+      const v = view(r.card);
+      const ended = JSON.stringify(v) === JSON.stringify(DONE_VIEW) && r.n === 1;
+      if (r.broke) back++;
+      if (!ended) notDone++;
+      if (!ended && firstBad.length < 1) firstBad.push(`${acc.map((e) => e.name).join(" → ")} ⇒ ${JSON.stringify(v)}`);
+      return;
+    }
+    rest.forEach((e, i) => perm([...rest.slice(0, i), ...rest.slice(i + 1)], [...acc, e]));
+  };
+  perm(pool, []);
+  check("stuck-done: every order of 7 events (5040) — none moves a settled card back into flight", { orders, back }, { orders: 5040, back: 0 });
+  check("stuck-done: every order ends done, 2 pictures, no progress, one card", { orders, notDone, example: firstBad[0] ?? null }, { orders: 5040, notDone: 0, example: null });
+}
+// the dedupe (one generation = one card): the row's settle beats a card's own error, whatever the order
+{
+  const rowDone = rowToJob(row);
+  const localErr: StudioJob = { ...clickCard, id: "local", status: "error", error: "Failed to fetch", unsent: true };
+  check(
+    "stuck-done dedupe: the row's done beats a local error, either order",
+    [dedupeJobs([rowDone, localErr])[0].status, dedupeJobs([localErr, rowDone])[0].status],
+    ["done", "done"],
+  );
+  const stale = rowToJob(inFlightRow(DONE_P));
+  check("stuck-done dedupe: a stale in-flight copy never wins", [dedupeJobs([rowDone, stale])[0].status, dedupeJobs([stale, rowDone])[0].status], ["done", "done"]);
+}
+// the self-heal: a card at the worker's "done" (or pct 100) for more than 6 s reads its row again every 6 s
+{
+  const swapHealDue = (studioJobsModule as Partial<typeof studioJobsModule>).swapHealDue;
+  const atDone = rowToJob(inFlightRow(DONE_P));
+  const saving100 = rowToJob(inFlightRow({ ...DONE_P, phase: "saving" }));
+  const samplingCard = { ...rowToJob(inFlightRow(sampling)), id: "s", dbId: "5d0f5c2a-aaaa-4bbb-8ccc-dddd00002222" };
+  if (!swapHealDue) {
+    check("stuck-done heal: swapHealDue exists", "missing", "a function");
+  } else {
+    let st = { since: {}, asked: {} } as Parameters<typeof swapHealDue>[1];
+    const at = (jobs: Job[], t: number) => {
+      const r = swapHealDue(jobs, st, T0 + t);
+      st = r.state;
+      return r.due;
+    };
+    check(
+      "stuck-done heal: at 'done' → due after 6 s, then every 6 s (0 · 5.9 · 6 · 7 · 11.9 · 12 s)",
+      [at([atDone], 0), at([atDone], 5_900), at([atDone], 6_000), at([atDone], 7_000), at([atDone], 11_900), at([atDone], 12_000)],
+      [[], [], [ID], [], [], [ID]],
+    );
+    check("stuck-done heal: settled → never again, forgotten", [at([rowToJob(row)], 18_000), Object.keys(st.since).length, Object.keys(st.asked).length], [[], 0, 0]);
+    st = { since: {}, asked: {} };
+    check("stuck-done heal: pct 100 (saving) counts as done", [at([saving100], 0), at([saving100], 6_000)], [[], [ID]]);
+    st = { since: {}, asked: {} };
+    check("stuck-done heal: a card still sampling is never due", [at([samplingCard], 0), at([samplingCard], 60_000)], [[], []]);
+    st = { since: {}, asked: {} };
+    const noDb = { ...atDone, dbId: undefined, id: "local-x" };
+    check("stuck-done heal: a card without a row id is never due", [at([noDb], 0), at([noDb], 60_000)], [[], []]);
+    st = { since: {}, asked: {} };
+    const many = Array.from({ length: 25 }, (_, k) => ({ ...atDone, id: `m${k}`, dbId: `5d0f5c2a-aaaa-4bbb-8ccc-${String(k).padStart(12, "0")}` }));
+    at(many, 0);
+    check("stuck-done heal: ≤ 20 ids a read", at(many, 6_000).length, 20);
+    check("stuck-done heal: a video / no progress is never due", at([video, rowToJob(inFlightRow())], 90_000), []);
+  }
+}
 
 const total = pass + fail;
 console.log(fail ? `${pass}/${total} OK — ${fail} failed` : `${pass}/${total} OK`);

@@ -15,6 +15,10 @@
 //   BEFORE anything is read (a database that throws on any read is never touched), "4" as text with its own
 //   400, ×3 goes on; the staging clamps — a batch made at ×4 before the cap comes back into the staging as
 //   ×3 (swapSeedOf → toSwapBatch), and the body sends the clamped batch.
+//   Settle from R2 (2026-09-29, src/lib/swapSettle.ts): the pure halves of the rescue — the expected files
+//   (swapR2Files: only under the row's own …/swaps/<id>, a whole-number batch, graded 0…n−1 then raw) and
+//   what a rescue stores (swapR2Plan: every graded file required, raw all-or-none, the worker's outputs
+//   shape and order); SWAP_SAVE_NODES = the template's save nodes by filename_prefix.
 //   npm run swap:bulk-golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSwapBatch } from "@/lib/bulkSwapServer";
@@ -31,6 +35,8 @@ import { estSwapSeconds, estSwapUsd, gpuUsd } from "@/lib/pricing";
 import { batchCost, batchCounts, groupBySource, swapEtaSec } from "@/components/bulk/bulkDerive";
 import { aggregateGens, swapBatchView, swapSeedOf, wanBatchView, type AggGen } from "@/components/bulk/batchData";
 import type { GenRow, ItemRow } from "@/components/bulk/batchEngineCore";
+import { SWAP_SAVE_NODES, swapR2Files, swapR2Plan, type SwapHead } from "@/lib/swapSettle";
+import swapTemplate from "@/lib/swap/qwen21_bfs.json";
 
 let pass = 0;
 let fail = 0;
@@ -321,6 +327,50 @@ check(
   }).batch,
   3,
 );
+
+// ── Settle from R2: the pure halves ─────────────────────────────────────────────────────────────
+{
+  const RID = "aaaaaaaa-0000-4000-8000-000000000042";
+  const pre = `characters/u/c/swaps/${RID}`;
+  const base = `https://storage.realstagram.ai/${pre}`;
+  const rowOf = (o: { prefix?: string | null; batch?: unknown }) => ({
+    id: RID,
+    r2_prefix: o.prefix === undefined ? pre : o.prefix,
+    params: { swap: { batch: o.batch === undefined ? 2 : o.batch } },
+  });
+  check("r2 files: ×2 → graded 0,1 + raw 0,1 under the row's folder", swapR2Files(rowOf({})), {
+    graded: [`${base}/output_0.png`, `${base}/output_1.png`],
+    raw: [`${base}/raw_0.png`, `${base}/raw_1.png`],
+  });
+  check("r2 files: ×3 → 3 + 3", swapR2Files(rowOf({ batch: 3 }))?.graded.length, 3);
+  check("r2 files: another row's folder → null", swapR2Files(rowOf({ prefix: "characters/u/c/swaps/bbbbbbbb-0000-4000-8000-000000000001" })), null);
+  check("r2 files: a folder not ending in the id → null", swapR2Files(rowOf({ prefix: `${pre}/x` })), null);
+  check("r2 files: '..' in the folder → null", swapR2Files(rowOf({ prefix: `characters/../swaps/${RID}` })), null);
+  check("r2 files: no folder → null", swapR2Files(rowOf({ prefix: null })), null);
+  check("r2 files: batch '2' / 0 / 1.5 / missing → null", [swapR2Files(rowOf({ batch: "2" })), swapR2Files(rowOf({ batch: 0 })), swapR2Files(rowOf({ batch: 1.5 })), swapR2Files({ id: RID, r2_prefix: pre, params: {} })], [null, null, null, null]);
+  const h = (url: string, ok = true): SwapHead => ({ url, status: ok ? 200 : 404, bytes: ok ? 2_000_000 : 0, type: ok ? "image/png" : "text/plain", ok });
+  const G = [`${base}/output_0.png`, `${base}/output_1.png`];
+  const R = [`${base}/raw_0.png`, `${base}/raw_1.png`];
+  check("r2 plan: all four → graded then raw, the worker's outputs", swapR2Plan(G.map((u) => h(u)), R.map((u) => h(u))), {
+    images: [...G, ...R],
+    outputs: [
+      { node: "683", prefix: "output", url: G[0] },
+      { node: "683", prefix: "output", url: G[1] },
+      { node: "461", prefix: "raw", url: R[0] },
+      { node: "461", prefix: "raw", url: R[1] },
+    ],
+  });
+  check("r2 plan: a raw missing → the graded only", swapR2Plan(G.map((u) => h(u)), [h(R[0]), h(R[1], false)])?.images, G);
+  check("r2 plan: no raw at all → the graded only", swapR2Plan(G.map((u) => h(u)), [])?.images, G);
+  check("r2 plan: a graded missing → null", swapR2Plan([h(G[0]), h(G[1], false)], R.map((u) => h(u))), null);
+  check("r2 plan: nothing → null", swapR2Plan([], []), null);
+  const saves = Object.fromEntries(
+    Object.entries(swapTemplate as Record<string, { inputs?: { filename_prefix?: unknown } }>).flatMap(([nid, node]) =>
+      typeof node.inputs?.filename_prefix === "string" ? [[node.inputs.filename_prefix, nid]] : [],
+    ),
+  );
+  check("r2 plan: SWAP_SAVE_NODES = the template's save nodes by filename_prefix", [SWAP_SAVE_NODES.output, SWAP_SAVE_NODES.raw, Object.keys(saves).length], [saves.output, saves.raw, 2]);
+}
 
 const total = pass + fail;
 console.log(fail ? `${pass}/${total} OK — ${fail} failed` : `${pass}/${total} OK`);

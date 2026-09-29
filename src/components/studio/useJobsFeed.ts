@@ -9,6 +9,9 @@
 // status + live progress, merged onto the card (mergeSwapStatus); a row that reached a final
 // status is then read again whole (images, params) and merged like a Realtime event — so the card
 // is right even when Realtime is late or down. The poll stops when no swap is running.
+// stuck-done (2026-09-29): whatever order the Realtime push, the poll, its refetch and the slow
+// selects land in, a card its row settled never goes back into flight (mergeRows / isStaleRow), and a
+// swap card stuck at the worker's "done" re-reads its row every 6 s (the self-heal, swapHealDue).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -24,9 +27,31 @@ import {
   type GenRow,
   type Job,
 } from "@/lib/jobs";
-import { mergeSwapStatus, type SwapStatusRow } from "@/components/studio/studioJobs";
+import {
+  mergeSwapStatus,
+  swapAtDone,
+  swapHealDue,
+  type SwapHealState,
+  type SwapStatusRow,
+} from "@/components/studio/studioJobs";
 
 const creditsChanged = () => window.dispatchEvent(new Event("credits-changed"));
+
+/** The swap poll's call gives up after this (the route's maxDuration is 30 s: by then the platform
+ *  has answered anyway) — a wait that never ends must not hold every later tick (stuck-done). */
+const SWAP_STATUS_TIMEOUT_MS = 35_000;
+/** A read of rows by id (the poll's refetch, the self-heal) gives up after this. */
+const READ_ROWS_TIMEOUT_MS = 15_000;
+/** How often the self-heal looks for cards due (swapHealDue decides; SWAP_HEAL_MS apart per card). */
+const SWAP_HEAL_TICK_MS = 1_000;
+
+/** Rows by id, whole (ROW_COLUMNS) — what the swap poll's refetch and the self-heal merge. */
+const readRows = (ids: string[]) =>
+  createClient()
+    .from("generations")
+    .select(ROW_COLUMNS)
+    .in("id", ids)
+    .abortSignal(AbortSignal.timeout(READ_ROWS_TIMEOUT_MS));
 
 export function useJobsFeed() {
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -147,13 +172,15 @@ export function useJobsFeed() {
   // it has a row id (the optimistic card has one from the click: the row goes in under it within
   // a second, and an id the server does not know yet is simply left out of the answer). ≤ 20 ids a
   // call (the route's cap), the newest first. One call at a time; a failed call waits for the next.
+  // stuck-done (2026-09-29): an answer that landed always merges, even after this effect was torn
+  // down — a card already final ignores the poll (mergeSwapStatus) and a row read never moves a
+  // settled card back (mergeRows / isStaleRow) — and neither wait can hold the next tick forever.
   const swapRunning = jobs.some(
     (j) => isSwapJob(j) && !!j.dbId && (j.status === "submitting" || j.status === "queued" || j.status === "generating"),
   );
   useEffect(() => {
     if (!swapRunning) return;
     let busy = false;
-    let alive = true;
     const tick = async () => {
       if (busy) return;
       const ids = jobsRef.current
@@ -163,28 +190,56 @@ export function useJobsFeed() {
       if (!ids.length) return;
       busy = true;
       try {
-        const res = await fetch(`/api/swap/status?ids=${ids.join(",")}`, { cache: "no-store" });
-        if (!res.ok || !alive) return;
+        const res = await fetch(`/api/swap/status?ids=${ids.join(",")}`, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(SWAP_STATUS_TIMEOUT_MS),
+        });
+        if (!res.ok) return;
         const body = (await res.json().catch(() => null)) as { rows?: SwapStatusRow[] } | null;
         const rows = Array.isArray(body?.rows) ? body.rows : [];
-        if (!rows.length || !alive) return;
+        if (!rows.length) return;
         setJobs((prev) => mergeSwapStatus(prev, rows).jobs);
         const settled = rows.filter((r) => r.status === "completed" || r.status === "failed").map((r) => r.id);
         if (!settled.length) return;
-        const { data } = await createClient().from("generations").select(ROW_COLUMNS).in("id", settled);
-        if (alive && data?.length) setJobs((prev) => mergeRows(prev, data as GenRow[]));
+        const { data } = await readRows(settled);
+        if (data?.length) setJobs((prev) => mergeRows(prev, data as GenRow[]));
       } catch {
-        // offline / a platform error page: the next tick asks again
+        // offline / a platform error page / a wait that ran out: the next tick asks again
       } finally {
         busy = false;
       }
     };
     const t = setInterval(tick, SWAP_POLL_MS);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
+    return () => clearInterval(t);
   }, [swapRunning]);
+
+  // The self-heal (stuck-done, 2026-09-29): a swap card at the worker's "done" (or pct 100) for more
+  // than 6 s reads its row again by id, every 6 s until the row settles (swapHealDue). The settle
+  // normally comes within a second of "done" — Realtime, or the poll's refetch; this read needs
+  // neither of them alive. A row still in flight simply lands as it is (the card stays), so a job
+  // RunPod never finishes keeps its pending card, as its row says.
+  const swapAtDoneSeen = jobs.some((j) => !!j.dbId && swapAtDone(j));
+  useEffect(() => {
+    if (!swapAtDoneSeen) return;
+    let state: SwapHealState = { since: {}, asked: {} };
+    let busy = false;
+    const t = setInterval(async () => {
+      if (busy) return;
+      const r = swapHealDue(jobsRef.current, state, Date.now());
+      state = r.state;
+      if (!r.due.length) return;
+      busy = true;
+      try {
+        const { data } = await readRows(r.due);
+        if (data?.length) setJobs((prev) => mergeRows(prev, data as GenRow[]));
+      } catch {
+        // the next due read asks again
+      } finally {
+        busy = false;
+      }
+    }, SWAP_HEAL_TICK_MS);
+    return () => clearInterval(t);
+  }, [swapAtDoneSeen]);
 
   // "Clear failed" (phase-ah, 2026-09-26): the route stamps dismissed_at on every failed row of
   // the user and answers their ids; those cards leave the feed now, without a reload.

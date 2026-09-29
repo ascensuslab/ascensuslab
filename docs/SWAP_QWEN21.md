@@ -219,7 +219,8 @@ params = {
   "swapOutputs": [ { "node": "683", "prefix": "output", "url": "…/output_0.png" },
                    { "node": "461", "prefix": "raw",    "url": "…/raw_0.png" } ],
   "gpuSeconds": 149.9,                        // the worker's ComfyUI seconds (RunPod bills ≈ this × $0.00044)
-  "settledBy": "webhook" | "poll" | "reconcile", "settledAt": "…"
+  "settledBy": "webhook" | "poll" | "reconcile", "settledAt": "…",
+  "settledFrom": "r2"                         // ONLY when completed from the files on R2 (see "Settle from R2")
 }
 ```
 `isSwapRow(row)` = `params.swap` is an object.
@@ -243,6 +244,33 @@ routes swap rows here beside the Wan rows, same 20 s budget).
   answer about the job for 2 h → failed.
 - Every write is conditional on status `pending`/`processing`: racing callers are a no-op, and a
   progress write can never land on a settled row.
+
+### Settle from R2 (2026-09-29)
+
+**Why.** The worker ends a job with `deliver()` (the PNGs to R2), then `relay.finish()` → the runpod
+SDK's `progress_update(job, {phase: "done", pct: 100, …})`, then `return result`. That progress POST
+is fire-and-forget on its own thread, to the same endpoint as the result: when it lands LAST, RunPod
+keeps the job `IN_PROGRESS` for good (later `404 job not found`) with the "done" progress as its
+output — no webhook, and the row stayed `processing` at "done · ≈ 0:00 left" with its files already on
+R2 (8 of 70 rows on 2026-09-29; `opus5-changes/2026-09-29-swap/stuck-done/NOTES.md`). The worker fix
+(no threaded final "done") needs a new image; this net stays either way.
+
+**The rule** (`rescueFromR2` in `settleSwapGeneration`). A row in flight is checked against its files
+when RunPod's progress or the row's own stored `params.progress` is at phase `"done"` (only the
+phase: `pct` is already 100 from the last sampler step, through decoding / grading / saving), when
+RunPod cannot report (404, network, 5xx), and right before the 15 min orphan / 90 min timeout rules
+would fail it. It HEADs `${R2_PUBLIC}/<r2_prefix>/output_<k>.png` and `raw_<k>.png` for
+k < `params.swap.batch` (all at once, a browser User-Agent, 10 s each). Every graded file present
+(200, `image/png`, > 100 000 bytes) → the SAME `completed` write as `done` (one shared function):
+`image_urls` = graded 0…n−1 then raw 0…n−1; `swapOutputs` in the worker's shape (`{node: "683",
+prefix: "output"}` / `{node: "461", prefix: "raw"}` — the template's save nodes); `gpuSeconds` = the
+"done" progress's `elapsed` (the worker's clock; omitted otherwise); `params.settledFrom: "r2"`; the
+usual `settledBy` / `settledAt`, progress dropped, conditional on `pending`/`processing`. The raw
+files count only all together (else graded only, so the LUT switch stays paired). Otherwise today's
+rules, unchanged. Guards: never on a row younger than 60 s; never over a FAILED / CANCELLED /
+TIMED_OUT job or a handler `{error}` (those fail first, no HEAD); only files under the row's own
+`…/swaps/<row id>` folder; a late webhook after a rescue is the usual no-op. A normal running job
+(sampling etc., under 90 min) is never HEADed.
 
 ## Env vars (server only; names in `.env.local.example`)
 
