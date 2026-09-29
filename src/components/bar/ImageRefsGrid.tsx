@@ -183,6 +183,7 @@ export default function ImageRefsGrid({
               aria-label="Remove the clothing"
               onClick={(e) => {
                 e.stopPropagation();
+                onHover?.(null); // the tile unmounts with the pick: no mouseleave would ever close the peek
                 onClothingClear();
               }}
             >
@@ -217,6 +218,7 @@ export default function ImageRefsGrid({
               aria-label={`Remove ${x.name}`}
               onClick={(e) => {
                 e.stopPropagation();
+                onHover?.(null); // same: the removed tile can't fire mouseleave
                 onRemoveExtra(x.key);
               }}
             >
