@@ -7,7 +7,8 @@
 // mouseenter plays muted, mouseleave pauses and rewinds — tiles never play
 // sound (Daniel, 2026-08-05; sound lives in the lightbox controls).
 // Detail/stage players should NOT use this — it's for grids with many
-// simultaneous videos.
+// simultaneous videos. `onReady` (tint-everywhere, 2026-09-29): the first frame
+// is there (loadeddata) or never will be (error) — GenCard's reveal waits on it.
 
 import { useEffect, useRef, useState } from "react";
 import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
@@ -17,12 +18,15 @@ export default function LazyVideo({
   poster,
   thumbWidth = 400,
   className,
+  onReady,
 }: {
   src: string;
   /** R2 poster still — shown before the video mounts (and as <video poster>) */
   poster?: string | null;
   thumbWidth?: ThumbWidth;
   className?: string;
+  /** the mounted video's first frame is drawn (or it failed to load) */
+  onReady?: () => void;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -72,6 +76,8 @@ export default function LazyVideo({
           loop
           playsInline
           preload="metadata"
+          onLoadedData={onReady}
+          onError={onReady}
           style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
         />
       ) : posterThumb ? (

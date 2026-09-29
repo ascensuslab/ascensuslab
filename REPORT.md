@@ -4,7 +4,97 @@
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
 `docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
-_Last updated: 2026-09-27 morning (wrap-up of the 2026-09-26 → 27 session: design loop round 2, Sound, instant feedback, bar 4b, card 5a, mobile)._
+_Last updated: 2026-09-29 early morning (the Swap night; worker live on RunPod, app server side written, NOT pushed)._
+
+## Current state — 2026-09-29 (the Swap night: Qwen 2.1 BFS on RunPod + the app's server side)
+**Not pushed yet (tree = `2849b58` + this work, uncommitted, gates green: tsc 0 · lint 0 · wan:golden 7/7 · swap:golden 2/2 ·
+swap:prompt-golden 5/5 · build — see the wrap-up).** Daniel's decision 2026-09-28: images come back as **"Swap"** — the ComfyUI
+specialist's Qwen Image 2.1 BFS full-body swap (a saved character's face/body/expressions pictures + an optional outfit + a canvas
+photo → the character in that photo; BFS head LoRA, no per-character LoRA; a LUT stage grades the result towards the canvas).
+**Worker DONE (slice 1 + v2):** repo `github.com/workordie/qwen21-bfs-worker` (private; `~/Projects/qwen21-bfs-worker`), image
+`docker.io/diobrando0/qwen21-bfs:v2` (58.8 GB, everything baked), RunPod serverless template `5zckiyq977` + endpoint
+`epbh9h3nygqkwb` on the RTX 5090 pool (`ADA_32_PRO`), 16 max workers, exec timeout 1200 s — on Daniel's PRIVATE RunPod account
+(the unsuffixed `RUNPOD_API_KEY`); the old `krea-raw` + `sky` endpoints were deleted on his word. Contract = the krea2 one (the
+caller posts the whole ComfyUI graph + `r2_prefix`; LoadImage URLs on our storage only; outputs to R2), plus live progress
+(`progress_update` → `/status` carries `{phase, stage/stages, step/stage_steps, steps_done/steps_total, pct, elapsed}`) and two
+16-bit PNGs per image (`output_N` graded first, `raw_N`). Measured on the 5090: 80 steps ≈ 150 s warm ≈ $0.064/image, 40 steps
+≈ 100 s ≈ $0.043; v2 reproduces the specialist's golden to 0.52/255. Handoff: `~/Projects/instances/qwen21/HANDOFF/`.
+**App server side DONE tonight (two Opus slices, `opus5-changes/2026-09-29-swap/{plumbing,prompt}`):** `docs/SWAP_QWEN21.md` +
+`docs/SWAP_PROMPT.md` are the contracts. Plumbing: `src/lib/runpod.ts` (revived, one account), `swapGraph.ts` (the worker's
+template `src/lib/swap/qwen21_bfs.json` patched like the worker's client; `npm run swap:golden` = deep-equal with the worker's own
+requests), `swapStart.ts` (row first, mode `swap`, `params.swap`, r2_prefix `characters/{user}/{character}/swaps/{id}`, then
+RunPod submit with the webhook), `swapSettle.ts` (idempotent; `params.progress` while running; orphan 15 min / timeout 90 min +
+cancel / give-up 2 h), routes `POST|GET /api/swap`, `GET /api/swap/status?ids=` (the UI's 3 s poll → Realtime), `POST
+/api/webhooks/runpod` (token + job-id match), reconcile + cron settle swap rows beside Wan rows, `pricing.ts`
+`SWAP_USD_PER_IMAGE {40: .043, 60: .054, 80: .064}`. Prompt writer: `src/lib/swapPrompt.ts` = the specialist's OpenRouter node
+ported byte-exactly (template `src/lib/swap/bfsFullbodyTemplate.ts`, appends `swapAppends.ts`; `npm run swap:prompt-golden` 5/5
+against fixtures generated from the node's own Python), `POST /api/swap/prompt` (Gemini 3.8 Flash, ≈ $0.01, the user edits the
+result before `POST /api/swap`); one live call verified the seven-sentence structure. Characters need NO schema change: the swap
+uses the character's default face / body / expressions assets and a wardrobe outfit as the clothing ref.
+**Before the first prod swap:** Vercel has NO RunPod vars any more → add `RUNPOD_API_KEY`, `RUNPOD_WEBHOOK_TOKEN`,
+`RUNPOD_SWAP_ENDPOINT` (on Daniel's word; local `.env.local` has them). RunPod balance ≈ $15.4 (Daniel tops up).
+**Studio › Image UI DONE (2026-09-29 day, two Opus slices `opus5-changes/2026-09-29-swap/{studio-a,studio-b}`, gates green: tsc 0 ·
+lint 0 · wan:golden 7/7 · swap:golden 2/2 · swap:prompt-golden 5/5 · swap:ui-golden 68/68 · build clean · walk 108/108 asserts):**
+the designer's handoff `design/design_handoff_realstagram_2026-25sep/handoff-image/IMAGE.md` with Daniel's overrides (ONE click —
+no review step, Notes only, extras per run never on the character, graded image only, no LUT control). Slice A (store + server):
+`useSwapImage.ts` (the Image form: canvas drop/click/paste → `uploads/`, character, clothing = a wardrobe outfit, extras ≤ 5, task,
+steps 20–80 by 5, batch 1–4, seed random/rolled, draft `rs.image.draft`), `useStudioState` `mode` (`rs.bar.mode`) + `generateImage()`
+(the card lands on the click, POST /api/swap with `task`; the row is inserted FIRST with a "writing prompt" phase, Gemini writes the
+prompt server-side, then RunPod) + `retrySwap` / `reuseSwap` / `reuseAsCanvas`, `useJobsFeed` 3 s `GET /api/swap/status` poll
+while a swap runs, `studioJobs` swap helpers incl. `tickState`, `swapSlots.ts` (one slot resolver for prompt + graph), pricing
+`estSwapSeconds`. Slice B (components): `BarTabs` Video | Image, `ImageBar.tsx` (+ `ImagePanels.tsx`, `bar/ImageRunColumn.tsx`,
+`bar/ImageRefsGrid.tsx`, `PhotoCard` in `bar/Stack.tsx`; phone summary + sheet), `SwapTile.tsx` (the 40-tick pending card, tooltip,
+done reveal + PNG badge with the green dot, failed at <stage> + Retry), gallery/header/lightbox on `galleryOf` (mixed videos +
+images; the swap rail: task · canvas · references · settings · cost · file, prompt folded; Download original 16-bit PNG · Reuse as
+canvas · Run again), `stone.css` additions. **Open after the UI:** `mergeRows` puts unseen rows first regardless of date (display
+fix only in gallery/lightbox — the store fix is in `jobs.ts`); "Clear failed" clears video rows only server-side; 16-bit PNG
+thumbnails via the Cloudflare transform are unverified until the first real run; Costs and History still treat swap rows as the
+old image rows (Costs prices them by gpuSeconds correctly; the Gemini cent isn't counted). **Daniel's first real Image run is the
+remaining gate** (the ticks live, the reveal, the 16-bit thumb, close-the-tab behaviour).
+**Daniel's first real runs happened (admin account, 2026-09-29 ≈ 11:00 UTC): two ×2 swaps at 80 steps, completed, settled by the
+poll, ≈ 295 GPU s each = $0.129 per pair; 16-bit thumbnails render.** Same-day rounds on top (all gated; walks on those real
+rows): `copy-sweep` (tall Notes textarea, no helper text; every visible "Gemini" → "Prompt enhance"), `ref-pick` (pick a
+reference VERSION per role in the Image peek — thumbs under each picture, ring = in use, ★ = the character's default that Video
+keeps; remembered per character; sent as `refAssets`, stored on the row, restored by Run again/Retry; foot line "Image uses this
+pick · Video keeps her ★ default"), `cards-2` (batch tile badge `1/n` that flips the tile in place, ← → too; single image = only
+the green dot; video tiles get a hover ↓ Download; no "PNG" text), `lightbox-4a` (the designer's `design/handoff-image 2/
+LIGHTBOX-BATCH.md` "Stacked strip": one full-size picture, a 96 px stack to its left — orig + outputs 1…n, 78×104 cards ±3°,
+hover spreads, click / 0–n / ↑↓ pick, ← → still change rows; **Compare (C)** = the original under the picked output with a
+draggable clip line; rail kept as built (who · inputs with tokens · notes · canvas · settings `80 steps · ×n` · seed · cost ·
+file `2/2 · output_1.png` / `canvas · original` · Written prompt) + `Download 2` / `Download original` + `Download all n · zip`;
+swap tile hover = ↓ Download only, Reuse lives in the lightbox). Fable's glue edits: the phone lightbox image width rule, the
+rail note wording. Designer's folder for context: `design/loop/image-as-built/`.
+**Later rounds 2026-09-29 (all gated):** `grid-groups` — done image batches render as JOINED GROUPS in the Studio grid
+(`design/handoff-image 3/GALLERY-BATCH.md`: 3 px inside, 4 px inner / 14 px outer corners, span n columns, break across rows
+newest-first, one name chip, no counters; the whole desktop gallery moved to gap 10 / corners 14, videos included — Daniel OK'd
+it); the lightbox strip is PLAIN now (no tilt/spread; outputs 1…n then the original last; Compare kept); hovering a reference
+thumb in the lightbox rail lights its tag in the prompt (videos `@ImageN`, images `<imageN>`). Older walks `cards-2-walk.mjs` /
+`lightbox-4a-walk.mjs` check superseded UI and fail by design. `docs/SWAP_QWEN21.md` "as built" lags these rounds.
+**Bulk › Photos DONE (2026-09-29 afternoon, three Opus slices `bulk-i` server+engine · `bulk-j` staging · `bulk-k` monitor; contract
+`docs/BULK_SWAP.md`):** Bulk gets "Clips · Wan 3.0 | Photos · Qwen 2.1" tabs; photos upload to `uploads/`, the photos bar = the
+Studio Image bar's parts ("Queue n photos"); `POST /api/bulk/batch-swap` (batch kind "swap", one item per photo, the refs
+SNAPSHOT at create) + `POST /api/bulk/generate-swap` per item (the generate-wan claim, the one-click swap with Gemini inside,
+random seed per photo stored on the item, `batch_id` + `params.bulk` on the row); the engine's `runSwap` (8 in flight) + a 3 s
+status poll; `SwapMonitor` (ticks cards per row, joined groups when done, item detail with lit tags, the swap rail: recipe, refs,
+counts, RunPod vs Prompt-enhance cost, zip, Retry, Send to Board, Cancel, Reuse these inputs; History Reuse enabled).
+**REAL RUN VERIFIED (Daniel-authorised, ≈ $0.17): batch `0a15f410`, 3 photos × 1 at 40 steps on the admin account — all three
+submitted in seconds (and finished even though the first test tab closed 10 s in), settled by the monitor's poll in ≈ 2:30,
+334 GPU s = $0.147 + $0.022 prompts; the ticks moved live per row; zip / cost lines correct.** Fable's glue: the photos bar's last
+visible "Gemini" → "Prompt enhance"; `docs/BULK_SWAP.md` etc. added to CLAUDE.md's Contracts. Follow-ups: per-photo notes /
+outfit (like R8), the Board → Bulk photos hand-off, History's photos row truncation at 1440.
+**Afternoon rounds 2026-09-29 (all gated; walks green):** `bulk-l` per-photo overrides in Bulk › Photos (click a photo → the bar
+edits it: own clothing / own notes, "for p-002", "Batch’s", inherited at 55 %, "Mixed · pick to set all"; stored as
+`bulk_items.params.overrides`, snapshot URL; the monitor shows what ran; "Notes" → "Notes for the prompt" in both bars) ·
+`uniform` (Daniel's uniformity rule: the Image bar = the Video bar's shell to the pixel, measured before/after + an overlay;
+`ImageRunColumn` folded into `RunColumn` (`image` cells); Bulk › Photos bar now = the Clips bar's shell; the canvas hover peek
+shows the original photo; pending ×n batches are joined ticks groups from the first moment, 120 ms staggered reveal) ·
+`tint-everywhere` (`GenCard.tsx`: the character page's row and History's tiles show the Studio tint blobs for running rows —
+no ticks — the reveal + green dot, the red wash on failed). Stale walks that check superseded UI: `image-b-walk`,
+`bulk-photos-walk` (partly), `cards-2-walk`, `lightbox-4a-walk`.
+**Open / next:** commit + push on Daniel's word (+ the Vercel RunPod env vars); Bulk images later; the character page keeps no image-only slots (Daniel). Before this: the UI (Daniel was designing it with the designer: generation bar, prompt step, pending states with the live
+bar, result card graded/raw, character ref slots) — the plumbing agent's notes list what the UI must handle (Studio gallery shows
+video rows only; `rowToJob` reads `params.seed`; `image_urls` = graded then raw; Reuse / Clear failed / Costs are video- or
+image-shaped); Bulk swaps later; a torch 2.14 + cu130 v3 of the worker may be faster (needs driver ≥ 580 on the hosts).
 
 ## Current state — 2026-09-27 (after the design-loop day)
 **Live on realstagram.ai** (everything pushed; last = `159f599` the mobile layout, morning of 09-27, then this wrap-up commit).
@@ -17,6 +107,15 @@ one slot each, Notes | Prompt, Ratio | Sound) · **card 5a** (the clip's colours
 desktop-only). Gates at the wrap-up: tsc 0 · lint 0 · golden 7/7 · build clean. Artifacts: desktop loop
 https://claude.ai/artifact/9yKJR9sFADGDonCFksruKX (screens from BEFORE the bar round 2 — re-shoot only on Daniel's word),
 phone https://claude.ai/artifact/EVXU44xA7seofk4mXn2S6Z (current).
+**2026-09-27 night — design collage without real media (Daniel's ask):** `design/showcase/collage-shoot.mjs` shoots 9 screens
+on the dev server with every `<img>` / `<video>` / `<canvas>` rendered as a flat grey block with diagonal lines (a CSS filter + mask
+injected at shot time — layout untouched, media never touched) and lays 6 of them out as `design/showcase/collage/collage-{dark,light}.png`
+(3000 px wide; the six = Studio, Lightbox, Prompting sheet, a character page, Batch monitor, History; `node collage-shoot.mjs build`
+re-lays without re-shooting). It mints the walk session itself: service key → `auth.admin.generateLink(magiclink)` → `verifyOtp`
+→ the `@supabase/ssr` cookie (`base64-` + base64url JSON, 3180-char chunks) — **walks no longer need `WAN_PASS`**; read-only (every
+non-GET `/api` → 418). Known gap: the Wardrobe finder step's selector (`.st-fold[aria-label^="Open finder"]`) did not match — not
+in the six. No app code changed; nothing to commit besides this paragraph. Gates re-run at the wrap-up: tsc 0 · lint 0 · golden 7/7
+(build skipped — tracked tree identical to `2849b58`).
 **Open / next:** (1) the done-state card reveal + green "new" dot are unverified until Daniel's next real generation;
 (2) "click and leave the tab" = server-side enhance + upload + submit via Next `after()` (Studio) and a server-run Bulk loop —
 parked, Daniel's call; (3) the prompt's "Sound:" paragraph when sound is off (Daniel's wording, untouched); (4) Bulk tile +

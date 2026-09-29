@@ -7,9 +7,11 @@ import type { ReactNode } from "react";
 
 /** §5 · in-tile failure — word · verbatim reason · money fact (+ optional retry);
  *  min = boxes under ~90px show the word only */
-export function TileFail({ word, reason, money, min, onRetry, retryLabel }: {
+export function TileFail({ word, reason, hint, money, min, onRetry, retryLabel }: {
   word: string;
   reason?: string;
+  /** a second line under the reason (a swap past the worker's 900 s: "try a smaller batch") */
+  hint?: string;
   money?: string;
   min?: boolean;
   onRetry?: () => void;
@@ -19,6 +21,7 @@ export function TileFail({ word, reason, money, min, onRetry, retryLabel }: {
     <span className={["rs-tilefail", min && "min"].filter(Boolean).join(" ")}>
       <em>{word}</em>
       {reason && <span>{reason}</span>}
+      {hint && <span className="hint">{hint}</span>}
       {money && <span className="money">{money}</span>}
       {onRetry && (
         <button type="button" className="rs-btn ghost sm"

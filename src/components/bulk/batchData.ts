@@ -1,14 +1,17 @@
 // What the batch surfaces read (2026-09-26): the batch list with its aggregates
 // (fetchBatchAggs — History › Batches) and the helpers that read a Wan 3.0 clips batch's params
 // (wanBatchView / wanItemView / wanSeedOf / fetchWanItems — the monitor and History share them;
-// docs/CHARACTERS_BULK_WAN.md §8.1). They lived in Bulk's batch drawer (BatchDrawer.tsx) until the
+// docs/CHARACTERS_BULK_WAN.md §8.1), and the same for a Bulk › Photos (swap) batch (swapBatchView /
+// swapSeedOf / fetchSwapItems, docs/BULK_SWAP.md). They lived in Bulk's batch drawer (BatchDrawer.tsx) until the
 // drawer went with Bulk's image modes and the image pipeline on 2026-09-26; the drawer's own UI
 // is in the tag image-pipeline-final.
 
 import { createClient } from "@/lib/supabase/client";
 import type { BatchParams } from "@/components/bulk/batchEngineCore";
 import type { BulkWanSeed as WanSeed } from "@/lib/bulk-handoff";
-import { isWanBatch } from "@/lib/bulkKind";
+import { isSwapBatch, isWanBatch } from "@/lib/bulkKind";
+import { swapItemOverrides, type BulkSwapSeed, type SwapBatchRefAssets, type SwapBatchRefs, type SwapSeedOverrides } from "@/lib/bulkSwap";
+import { gpuUsd } from "@/lib/pricing";
 import { pageAll } from "@/lib/pageAll";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import type { WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
@@ -29,6 +32,11 @@ export type BatchAgg = {
   atlasUsd?: number;
   /** Wan batches: Σ params.analysisUsd (Gemini, app spend) */
   analysisUsd?: number;
+  /** Photos (swap) batches: the graded images of the completed generations (a photo gives 1–3; 4 on a batch from before the cap, 2026-09-29) */
+  images?: number;
+  /** Photos (swap) batches, app spend so far: Σ gpuSeconds × $0.00044 of the completed
+   *  generations + Σ promptMeta.usd of every generation (Gemini) — no estimate for what still runs */
+  swapUsd?: number;
 };
 
 // ── Wan 3.0 batches: reading bulk_batches.params / bulk_items.params (§8.1) ──
@@ -192,6 +200,108 @@ export function wanSeedOf(v: WanBatchView, items: readonly { source_url: string;
   };
 }
 
+// ── Bulk › Photos (swap) batches: reading bulk_batches.params (docs/BULK_SWAP.md) ──
+
+/** A photos batch's frozen inputs, as the UI shows and reuses them. */
+export type SwapBatchView = {
+  characterId: string | null;
+  characterName: string;
+  /** the Notes Gemini wrote each prompt from ("" = none) */
+  task: string;
+  steps: number;
+  /** images per photo */
+  batch: number;
+  /** one seed for every photo; null = a random one per photo */
+  seed: number | null;
+  photos: number;
+  /** the snapshot's pictures by URL (head = the monitor's avatar) */
+  refs: SwapBatchRefs;
+  /** the asset ids they came from (a role may be absent on a malformed row) */
+  refAssets: Partial<SwapBatchRefAssets>;
+  /** the wardrobe outfit whose picture is refs.clothing; null = none */
+  outfitId: string | null;
+  lutStrength: number;
+  megapixels: number;
+};
+const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : []);
+export function swapBatchView(p: unknown): SwapBatchView | null {
+  if (!isSwapBatch(p)) return null;
+  const o = obj(p);
+  const r = obj(o.refs);
+  const ra = obj(o.refAssets);
+  const extras = strList(r.extras);
+  const refAssets: Partial<SwapBatchRefAssets> = {};
+  for (const k of ["face", "body", "expressions"] as const) if (str(ra[k])) refAssets[k] = str(ra[k]);
+  const whole = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+  return {
+    characterId: str(o.characterId) || null,
+    characterName: str(o.characterName),
+    task: str(o.task),
+    steps: whole(o.steps) || 80,
+    batch: whole(o.batch) || 1,
+    seed: whole(o.seed),
+    photos: posNum(o.photos),
+    refs: {
+      head: str(r.head),
+      body: str(r.body),
+      expressions: str(r.expressions),
+      ...(str(r.clothing) ? { clothing: str(r.clothing) } : {}),
+      ...(extras.length ? { extras } : {}),
+    },
+    refAssets,
+    outfitId: str(o.outfitId) || null,
+    lutStrength: typeof o.lutStrength === "number" && Number.isFinite(o.lutStrength) ? o.lutStrength : 0.3,
+    megapixels: posNum(o.megapixels) || 1.4,
+  };
+}
+
+/** "Reuse these inputs in Bulk" for a photos batch: its photos (per item, in order — the same photo
+ *  twice stays twice) + its frozen inputs, as the staging's seed `{ swap }` (BulkSwapSeed — the
+ *  staging slice adds `swap` to bulk-handoff's BulkSeed). The photo's size: the item's columns,
+ *  else its params. A photo's own clothing / notes (params.overrides, bulk-l) ride along as
+ *  `overrides` { outfitId (null = none), outfitUrl (the picture it ran), task } — only the keys it
+ *  had. */
+export function swapSeedOf(
+  v: SwapBatchView,
+  items: readonly { source_url: string; width?: number | null; height?: number | null; params?: unknown }[],
+): { swap: BulkSwapSeed } {
+  const photos = items.map((it) => {
+    const ip = obj(it.params);
+    const name = str(ip.name);
+    const width = posNum(it.width) || posNum(ip.width);
+    const height = posNum(it.height) || posNum(ip.height);
+    const o = swapItemOverrides(ip);
+    const overrides: SwapSeedOverrides | null = o
+      ? {
+          ...(o.outfitId !== undefined ? { outfitId: o.outfitId } : {}),
+          ...(o.outfitId && o.clothingUrl ? { outfitUrl: o.clothingUrl } : {}),
+          ...(o.task !== undefined ? { task: o.task } : {}),
+        }
+      : null;
+    return {
+      url: it.source_url,
+      ...(name ? { name } : {}),
+      ...(width ? { width } : {}),
+      ...(height ? { height } : {}),
+      ...(overrides ? { overrides } : {}),
+    };
+  });
+  return {
+    swap: {
+      characterId: v.characterId,
+      photos,
+      task: v.task,
+      steps: v.steps,
+      batch: v.batch,
+      seed: v.seed,
+      outfitId: v.outfitId,
+      outfitUrl: v.refs.clothing ?? null,
+      extraUrls: [...(v.refs.extras ?? [])],
+      refAssets: { ...v.refAssets },
+    },
+  };
+}
+
 /** A wan batch's items for a reuse — with their params when the column exists
  *  (supabase/phase-ac-bulk-wan.sql), else the clip urls alone. */
 export async function fetchWanItems(batchId: string): Promise<{ source_url: string; params?: unknown }[]> {
@@ -203,41 +313,86 @@ export async function fetchWanItems(batchId: string): Promise<{ source_url: stri
   return (plain.data ?? []) as unknown as { source_url: string }[];
 }
 
-type AggGen = {
+/** A photos batch's items for a reuse (History's Reuse — swapSeedOf): the photo, its size columns and
+ *  its params (name, the client's measure). Every swap batch has bulk_items.params (phase-ac). */
+export async function fetchSwapItems(
+  batchId: string,
+): Promise<{ source_url: string; width: number | null; height: number | null; params?: unknown }[]> {
+  const { data } = await createClient()
+    .from("bulk_items")
+    .select("source_url, width, height, params")
+    .eq("batch_id", batchId)
+    .order("idx");
+  return (data ?? []) as unknown as { source_url: string; width: number | null; height: number | null; params?: unknown }[];
+}
+
+export type AggGen = {
   batch_id: string;
   status: string;
   image_urls: string[] | null;
   atlasUsd?: unknown;
   analysisUsd?: unknown;
+  /** swap rows (Bulk › Photos): images per photo, the worker's outputs, RunPod seconds, Gemini's cost */
+  swapBatch?: unknown;
+  swapOutputs?: unknown;
+  gpuSeconds?: unknown;
+  promptUsd?: unknown;
 };
-/** the generations columns a batch row aggregates (the two Wan costs as JSON paths — the rest
- *  of params stays on the server) */
-const AGG_GEN_COLS = "batch_id, status, image_urls, atlasUsd:params->atlasUsd, analysisUsd:params->analysisUsd";
-/** per batch: done / failed / running counts, ≤ 5 thumbs, and the Wan costs */
-function aggregateGens(
-  gens: readonly AggGen[],
-): Map<string, { done: number; failed: number; running: number; thumbs: string[]; atlasUsd: number; analysisUsd: number }> {
-  const agg = new Map<
-    string,
-    { done: number; failed: number; running: number; thumbs: string[]; atlasUsd: number; analysisUsd: number }
-  >();
+/** the generations columns a batch row aggregates (the Wan costs and the swap figures as JSON
+ *  paths — the rest of params stays on the server) */
+const AGG_GEN_COLS =
+  "batch_id, status, image_urls, atlasUsd:params->atlasUsd, analysisUsd:params->analysisUsd, " +
+  "swapBatch:params->swap->batch, swapOutputs:params->swapOutputs, gpuSeconds:params->gpuSeconds, promptUsd:params->promptMeta->usd";
+export type Agg = {
+  done: number;
+  failed: number;
+  running: number;
+  thumbs: string[];
+  atlasUsd: number;
+  analysisUsd: number;
+  images: number;
+  swapUsd: number;
+};
+/** A completed swap row's graded images: the worker's "output" outputs, else params.swap.batch,
+ *  else half its image_urls (graded first, then raw) — swapGradedUrls' rule, on the JSON paths. */
+function gradedCount(g: AggGen): number {
+  const outs = Array.isArray(g.swapOutputs)
+    ? g.swapOutputs.filter((o) => obj(o).prefix === "output" && typeof obj(o).url === "string").length
+    : 0;
+  if (outs) return outs;
+  const n = Number(g.swapBatch);
+  if (Number.isInteger(n) && n > 0) return Math.min(n, g.image_urls?.length ?? n);
+  return Math.ceil((g.image_urls?.length ?? 0) / 2);
+}
+/** per batch: done / failed / running counts, ≤ 5 thumbs, the Wan costs, and the swap figures
+ *  (exported for scripts/swap-bulk-golden.mts) */
+export function aggregateGens(gens: readonly AggGen[]): Map<string, Agg> {
+  const agg = new Map<string, Agg>();
   for (const g of gens) {
     let a = agg.get(g.batch_id);
     if (!a) {
-      a = { done: 0, failed: 0, running: 0, thumbs: [], atlasUsd: 0, analysisUsd: 0 };
+      a = { ...EMPTY_AGG, thumbs: [] };
       agg.set(g.batch_id, a);
     }
+    // a swap row: params.swap.batch is a number (the JSON path is null on every other row)
+    const swap = g.swapBatch !== null && g.swapBatch !== undefined;
     if (g.status === "completed") {
       a.done++;
+      // a swap row's image_urls[0] is its first GRADED image (the worker orders them graded first)
       if (a.thumbs.length < 5 && g.image_urls?.[0]) a.thumbs.push(g.image_urls[0]);
+      if (swap) {
+        a.images += gradedCount(g);
+        a.swapUsd += gpuUsd(posNum(g.gpuSeconds));
+      }
     } else if (g.status === "failed") a.failed++;
     else a.running++;
     if (g.status !== "failed") a.atlasUsd += posNum(g.atlasUsd); // failed runs are never billed
     a.analysisUsd += posNum(g.analysisUsd);
+    if (swap) a.swapUsd += posNum(g.promptUsd); // Gemini wrote (and billed) every attempt's prompt
   }
   return agg;
 }
-const EMPTY_AGG = { done: 0, failed: 0, running: 0, thumbs: [] as string[], atlasUsd: 0, analysisUsd: 0 };
+const EMPTY_AGG: Agg = { done: 0, failed: 0, running: 0, thumbs: [], atlasUsd: 0, analysisUsd: 0, images: 0, swapUsd: 0 };
 
 /** The newest `limit` batches (optionally only those since `sinceIso`) with their aggregates —
  *  History's Batches scope reads through here. */

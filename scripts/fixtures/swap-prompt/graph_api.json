@@ -1,0 +1,513 @@
+{
+ "461": {
+  "inputs": {
+   "filename_prefix": "Qwen_image_2.1",
+   "format": "png",
+   "format.bit_depth": "16-bit",
+   "format.input_color_space": "sRGB",
+   "images": [
+    "487",
+    0
+   ]
+  },
+  "class_type": "SaveImageAdvanced",
+  "_meta": {
+   "title": "Save Image (Advanced)"
+  }
+ },
+ "470": {
+  "inputs": {
+   "image": "paris-scorts-vlada-812064-2.webp"
+  },
+  "class_type": "LoadImage",
+  "_meta": {
+   "title": "Body Reference"
+  }
+ },
+ "472": {
+  "inputs": {
+   "compare_view": {
+    "beforeImages": [],
+    "afterImages": []
+   }
+  },
+  "class_type": "ImageCompare",
+  "_meta": {
+   "title": "Compare Images"
+  }
+ },
+ "475": {
+  "inputs": {
+   "image": "ChatGPT Image 23. sep. 2026, 17_58_31 1-Photoroom 1.png"
+  },
+  "class_type": "LoadImage",
+  "_meta": {
+   "title": "Head Reference"
+  }
+ },
+ "484": {
+  "inputs": {
+   "clip_name": "qwen3vl_8b_bf16.safetensors",
+   "type": "qwen_image",
+   "device": "default"
+  },
+  "class_type": "CLIPLoader",
+  "_meta": {
+   "title": "Load CLIP"
+  }
+ },
+ "485": {
+  "inputs": {
+   "vae_name": "texture_fix_vae_for_qwen_image_2.1_bf16.safetensors"
+  },
+  "class_type": "VAELoader",
+  "_meta": {
+   "title": "Load VAE"
+  }
+ },
+ "487": {
+  "inputs": {
+   "samples": [
+    "663",
+    0
+   ],
+   "vae": [
+    "485",
+    0
+   ]
+  },
+  "class_type": "VAEDecode",
+  "_meta": {
+   "title": "VAE Decode"
+  }
+ },
+ "491": {
+  "inputs": {
+   "unet_name": "qwen_image_2.1_bf16.safetensors",
+   "weight_dtype": "default"
+  },
+  "class_type": "UNETLoader",
+  "_meta": {
+   "title": "Load Diffusion Model"
+  }
+ },
+ "493": {
+  "inputs": {
+   "lora_name": "bfs_head_v1.1_qwen_2.1.safetensors",
+   "strength_model": 1.0,
+   "model": [
+    "491",
+    0
+   ]
+  },
+  "class_type": "LoraLoaderModelOnly",
+  "_meta": {
+   "title": "Load LoRA"
+  }
+ },
+ "495": {
+  "inputs": {
+   "device": "auto",
+   "dtype": "default",
+   "model": [
+    "623",
+    0
+   ]
+  },
+  "class_type": "QwenImage21Cache",
+  "_meta": {
+   "title": "Qwen Image 2.1 Cache"
+  }
+ },
+ "496": {
+  "inputs": {
+   "prompt": [
+    "666",
+    0
+   ],
+   "negative_prompt": "plastic skin, waxy skin, airbrushed skin, overly smooth skin, beauty filter, doll-like face, CGI, 3d render, illustration, oversaturated colors, overprocessed HDR, oversharpened, blurry, low resolution, jpeg artifacts, deformed hands, extra fingers, distorted face, tattoos, watermark, text\n",
+   "resolution": 0,
+   "clip": [
+    "484",
+    0
+   ],
+   "images.image_1": [
+    "619",
+    0
+   ],
+   "vae": [
+    "485",
+    0
+   ],
+   "images.image_2": [
+    "620",
+    0
+   ],
+   "images.image_3": [
+    "621",
+    0
+   ],
+   "images.image_4": [
+    "622",
+    0
+   ]
+  },
+  "class_type": "TextEncodeQwenImage21",
+  "_meta": {
+   "title": "Encode (prompt comes from the OpenRouter node)"
+  }
+ },
+ "601": {
+  "inputs": {
+   "image": "Frame 45 (1).png"
+  },
+  "class_type": "LoadImage",
+  "_meta": {
+   "title": "image_3 \u00b7 BODY ref"
+  }
+ },
+ "609": {
+  "inputs": {
+   "prompt": "body swap, her skin is pale white, remove all tattoos if any if none then dont mention them, soft smile, she is looking down",
+   "template": "bfs_fullbody",
+   "system_prompt": "",
+   "model": "google/gemini-3.8-flash",
+   "model_override": "",
+   "temperature": 0.4,
+   "max_tokens": 8192,
+   "seed": 0,
+   "image_max_side": 1536,
+   "image_1": [
+    "619",
+    0
+   ],
+   "image_2": [
+    "620",
+    0
+   ],
+   "image_3": [
+    "621",
+    0
+   ],
+   "image_4": [
+    "622",
+    0
+   ]
+  },
+  "class_type": "OpenRouterChat",
+  "_meta": {
+   "title": "Prompt writer \u00b7 bfs_fullbody (BFS trigger + full-body continuation)"
+  }
+ },
+ "610": {
+  "inputs": {
+   "eta": 0.5,
+   "sampler_name": "linear/euler",
+   "scheduler": "simple",
+   "steps": 80,
+   "steps_to_run": 28,
+   "denoise": 1.0,
+   "cfg": 1.6,
+   "seed": [
+    "665",
+    0
+   ],
+   "sampler_mode": "standard",
+   "bongmath": true,
+   "model": [
+    "495",
+    0
+   ],
+   "positive": [
+    "496",
+    0
+   ],
+   "negative": [
+    "496",
+    1
+   ],
+   "latent_image": [
+    "613",
+    0
+   ]
+  },
+  "class_type": "ClownsharKSampler_Beta",
+  "_meta": {
+   "title": "ClownsharKSampler"
+  }
+ },
+ "611": {
+  "inputs": {
+   "source": [
+    "666",
+    0
+   ]
+  },
+  "class_type": "PreviewAny",
+  "_meta": {
+   "title": "Preview as Text"
+  }
+ },
+ "613": {
+  "inputs": {
+   "aspect_ratio": "from image",
+   "megapixels": 1.4,
+   "batch_size": 1,
+   "grid": "1x1",
+   "image": [
+    "619",
+    0
+   ]
+  },
+  "class_type": "Qwen21ResolutionMP",
+  "_meta": {
+   "title": "Qwen 2.1 Resolution (MP)"
+  }
+ },
+ "615": {
+  "inputs": {
+   "image": "ChatGPT Image 28. sep. 2026, 21_59_14.png"
+  },
+  "class_type": "LoadImage",
+  "_meta": {
+   "title": "image_4 expressions"
+  }
+ },
+ "619": {
+  "inputs": {
+   "resize_type": "scale total pixels",
+   "resize_type.megapixels": 1.4,
+   "scale_method": "lanczos",
+   "input": [
+    "470",
+    0
+   ]
+  },
+  "class_type": "ResizeImageMaskNode",
+  "_meta": {
+   "title": "Resize Image/Mask"
+  }
+ },
+ "620": {
+  "inputs": {
+   "resize_type": "scale total pixels",
+   "resize_type.megapixels": 1.0,
+   "scale_method": "lanczos",
+   "input": [
+    "475",
+    0
+   ]
+  },
+  "class_type": "ResizeImageMaskNode",
+  "_meta": {
+   "title": "Resize Image/Mask"
+  }
+ },
+ "621": {
+  "inputs": {
+   "resize_type": "scale total pixels",
+   "resize_type.megapixels": 1.0,
+   "scale_method": "lanczos",
+   "input": [
+    "601",
+    0
+   ]
+  },
+  "class_type": "ResizeImageMaskNode",
+  "_meta": {
+   "title": "Resize Image/Mask"
+  }
+ },
+ "622": {
+  "inputs": {
+   "resize_type": "scale total pixels",
+   "resize_type.megapixels": 1.0,
+   "scale_method": "lanczos",
+   "input": [
+    "615",
+    0
+   ]
+  },
+  "class_type": "ResizeImageMaskNode",
+  "_meta": {
+   "title": "Resize Image/Mask"
+  }
+ },
+ "623": {
+  "inputs": {
+   "lora_name": "Qwen-Image-2.1-Natural-Exposure-LoRA-4000.safetensors",
+   "strength_model": 0.25,
+   "model": [
+    "493",
+    0
+   ]
+  },
+  "class_type": "LoraLoaderModelOnly",
+  "_meta": {
+   "title": "Load LoRA"
+  }
+ },
+ "663": {
+  "inputs": {
+   "eta": 0.5,
+   "sampler_name": "exponential/res_2s",
+   "scheduler": "beta57",
+   "steps": 80,
+   "steps_to_run": -1,
+   "denoise": 1.0,
+   "cfg": 1.0,
+   "seed": [
+    "665",
+    0
+   ],
+   "sampler_mode": "resample",
+   "bongmath": true,
+   "latent_image": [
+    "664",
+    0
+   ]
+  },
+  "class_type": "ClownsharKSampler_Beta",
+  "_meta": {
+   "title": "ClownsharKSampler"
+  }
+ },
+ "664": {
+  "inputs": {
+   "eta": 0.5,
+   "sampler_name": "linear/euler",
+   "scheduler": "simple",
+   "steps": 80,
+   "steps_to_run": 42,
+   "denoise": 1.0,
+   "cfg": 1.0,
+   "seed": [
+    "665",
+    0
+   ],
+   "sampler_mode": "resample",
+   "bongmath": true,
+   "latent_image": [
+    "610",
+    0
+   ]
+  },
+  "class_type": "ClownsharKSampler_Beta",
+  "_meta": {
+   "title": "ClownsharKSampler"
+  }
+ },
+ "665": {
+  "inputs": {
+   "seed": 23
+  },
+  "class_type": "SeedNode",
+  "_meta": {
+   "title": "Seed"
+  }
+ },
+ "666": {
+  "inputs": {
+   "string_a": "maintain the realism of a candid iPhone 15 Pro photo: Smart HDR with natural highlights and shadows, sharp true-to-life detail, real skin texture with visible pores, fine vellus hair, subtle redness and small natural imperfections, unretouched, no beauty filter, no airbrushed or plastic-looking skin, natural color, slight sensor noise in the shadows\n\nthe camera does not move: same camera distance, same framing and the same crop at every edge of the frame as <image1>, no zoom-in and no zoom-out, her head the same size and in the same position in the frame as the head in <image1>, the same amount of background visible around her\n\n",
+   "string_b": [
+    "609",
+    0
+   ],
+   "delimiter": ""
+  },
+  "class_type": "StringConcatenate",
+  "_meta": {
+   "title": "Concatenate Text"
+  }
+ },
+ "679": {
+  "inputs": {
+   "rgthree_comparer": {
+    "images": [
+     {
+      "name": "A",
+      "selected": true,
+      "url": "/api/view?filename=rgthree.compare._temp_zizsa_00025_.png&type=temp&subfolder=&rand=0.8567222570173839"
+     },
+     {
+      "name": "B",
+      "selected": true,
+      "url": "/api/view?filename=rgthree.compare._temp_zizsa_00026_.png&type=temp&subfolder=&rand=0.9150599939498745"
+     }
+    ]
+   },
+   "image_a": [
+    "470",
+    0
+   ],
+   "image_b": [
+    "682",
+    0
+   ]
+  },
+  "class_type": "Image Comparer (rgthree)",
+  "_meta": {
+   "title": "Image Comparer (rgthree)"
+  }
+ },
+ "681": {
+  "inputs": {
+   "level": "8",
+   "filename": "tone_match.cube",
+   "title": "Tone Match LUT",
+   "reference": [
+    "470",
+    0
+   ]
+  },
+  "class_type": "JHPixelProToneMatchLUT",
+  "_meta": {
+   "title": "Tone Match LUT (auto-gen .cube)"
+  }
+ },
+ "682": {
+  "inputs": {
+   "filename": [
+    "681",
+    0
+   ],
+   "strength": 0.3,
+   "image": [
+    "684",
+    0
+   ]
+  },
+  "class_type": "JHPixelProLUTImport",
+  "_meta": {
+   "title": "LUT Import (.cube)"
+  }
+ },
+ "683": {
+  "inputs": {
+   "filename_prefix": "Qwen_image_2.1",
+   "format": "png",
+   "format.bit_depth": "16-bit",
+   "format.input_color_space": "sRGB",
+   "images": [
+    "682",
+    0
+   ]
+  },
+  "class_type": "SaveImageAdvanced",
+  "_meta": {
+   "title": "Save Image (Advanced)"
+  }
+ },
+ "684": {
+  "inputs": {
+   "image": [
+    "487",
+    0
+   ]
+  },
+  "class_type": "SplitImageWithAlpha",
+  "_meta": {
+   "title": "Split Image with Alpha"
+  }
+ }
+}

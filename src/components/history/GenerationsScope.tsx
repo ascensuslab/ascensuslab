@@ -1,8 +1,10 @@
 "use client";
 
 // History · Videos (Stone redesign 2026-09 "Screen: History"): day groups of 7-up 9:16 tiles
-// (cost badge bottom-left, "▶ 0:09" top-right, the selected tile ringed; queued / generating /
-// failed render inside the same box) + the floating side panel (result, status, specs, cost,
+// (cost badge bottom-left, "▶ 0:09" top-right, the selected tile ringed; every state inside the
+// same box — the Studio's generation card without its words, GenCard (tint-everywhere 2026-09-29):
+// the drifting tint while a row works, no stage word, no clock; the reveal + green "new" dot when
+// it finishes here; the red tile when it failed) + the floating side panel (result, status, specs, cost,
 // the EXACT inputs with their @ tokens, a prompt excerpt, Reuse exact inputs, Download).
 // Click selects; clicking the selected tile again (or double-click / Enter / the panel's result)
 // opens THE lightbox, whose glass rail repeats the facts. ⌘/shift-click picks tiles for a zip of
@@ -14,10 +16,28 @@
 // 2026-09-26 (several Atlas keys per account): a Wan video's rail and lightbox name the key it ran
 // on — "Key: Work key ····99ee", "(deleted)" for a deleted key, "key not recorded" for videos
 // from before (rowAtlasKey over the shell's key lists; never guessed from today's key).
+// cap3-history (2026-09-29, Daniel: "history tab doesn't show all variations from a batch"): a ×n swap
+// row is the Studio's joined group (studio/BatchGroup — n cards spanning n columns, 3 px joins, 4 px
+// inner corners, the grid's 12 px outside, a group cut at a row's end carries on at the next row's start),
+// each card the generation card on picture k; the cost badge and the pick disc on picture 1; the "cur"
+// / "pk" ring around the whole group. A group is ONE row for the selection: a click on any picture
+// selects the row (⌘ / shift pick it), a click on the selected row, a double-click or Enter opens the
+// lightbox on THAT picture. A failed ×n row stays one red tile. The lightbox of a swap row is the
+// Studio's swap stage (studio/useSwapStage: the picture, the strip 1…n then "orig", Compare, the LUT |
+// no LUT pill, the keys), its rail SwapRail and its foot SwapFoot's Download / Download all n · zip, then
+// History's own Reuse (→ Studio › Image with the row's inputs — the Studio's Run again; images from the
+// removed pipeline stay without Reuse). The selection's zip holds every graded picture of a swap row.
 
 import { InputLink, ShippedPrompt, inputWhat } from "@/components/studio/RailBits";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import GenCard from "@/components/studio/GenCard";
+import { GroupPieces, batchPieces, pageBatchCount, useGridCols } from "@/components/studio/BatchGroup";
+import { swapLightboxId } from "@/components/studio/SwapCompare";
+import { SwapFoot, SwapRail, slug } from "@/components/studio/SwapRailParts";
+import { subjectOf } from "@/components/studio/studioJobs";
+import { swapFrameOf, useSwapStage } from "@/components/studio/useSwapStage";
+import { useIsPhone } from "@/lib/useIsPhone";
 import Button from "@/components/ui/Button";
 import MediaLightbox from "@/components/ui/MediaLightbox";
 import { Selbar } from "@/components/ui/unified";
@@ -28,10 +48,10 @@ import { BILLING_MODE, fmtUsd, fmtUsdFlat, gpuUsd, rowGpuSeconds } from "@/lib/p
 import { isVideoRow, isWanRow, rowUsd, wanAtlasUsd } from "@/lib/useSpend";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
+import { gradedSwapImages, rowToJob, type Job } from "@/lib/jobs";
 import { VIDEO_URL_RE } from "@/lib/media";
 import { uploads } from "@/lib/wan/compose";
 import type { WanJob } from "@/lib/wan/types";
-import LazyVideo from "@/components/ui/LazyVideo";
 import { useKeyMeta } from "@/components/rail/AccountPopover";
 import { keyRefText, rowAtlasKey } from "@/lib/atlasKeys";
 import {
@@ -43,6 +63,15 @@ import {
 
 /** Why an image row can't be reused (the Studio has no image tabs since 2026-09-26). */
 const REMOVED_TITLE = "images were removed 2026-09-26 — this row stays viewable, not reusable";
+
+/** The row as the Studio's feed reads it (GenCard's states, a swap's graded images) — this select has
+ *  no provider_job_id. */
+const rowJob = (r: GenRow): Job => rowToJob({ ...r, provider_job_id: null });
+/** A swap row (Studio › Image, Bulk › Photos) — mode "swap". */
+const isSwapRow = (r: GenRow): boolean => r.mode === "swap";
+/** Reuse sends the row to the Studio (/?reuse=): videos, and swap images (the Studio's Run again —
+ *  Studio › Image with the row's inputs); rows of the removed image pipeline cannot. */
+const canReuse = (r: GenRow): boolean => isVideoRow(r) || isSwapRow(r);
 
 // Defined alongside the query that uses it; re-exported here because this is
 // where consumers have always imported it from.
@@ -244,69 +273,85 @@ function InputPic({ url, video }: { url: string; video: boolean }) {
 
 // ── the tile ──
 
+/** One row as the generation card (GenCard): the media once done (▶ length top-right, the cost
+ *  bottom-left), the tint while it works, the red tile when it failed. A ×n swap row (pageBatchCount):
+ *  the joined group (see the header) — `pieces` its cut in the day's row flow; `k` in the callbacks is
+ *  the picture clicked (0 for a single tile). */
 function HistTile({
   r,
+  pieces,
   cur,
   picked,
-  now,
   onClick,
   onOpen,
 }: {
   r: GenRow;
+  pieces?: readonly number[];
   cur: boolean;
   picked: boolean;
-  now: number;
-  onClick: (e: React.MouseEvent) => void;
-  onOpen: () => void;
+  onClick: (e: React.MouseEvent, k: number) => void;
+  onOpen: (k: number) => void;
 }) {
   const f = rowFacts(r);
   const money = rowMoney(r);
-  const failed = r.status === "failed";
   const done = r.status === "completed" && !!f.url;
-  const working = !failed && !done;
-  const since = Math.max(0, (now - new Date(r.created_at).getTime()) / 1000);
-  return (
-    <button
-      type="button"
-      className={["st-htile", cur && "cur", picked && "pk", failed && "fail"].filter(Boolean).join(" ")}
+  const j = rowJob(r);
+  const n = pageBatchCount(j);
+  const card = (k: number, box: string, extra?: { pic: number; seed: string; style: React.CSSProperties; label: string }) => (
+    <GenCard
+      j={j}
+      className={box}
+      video={f.video}
+      thumbWidth={400}
+      play={f.video ? { text: f.seconds != null ? fmtClock(f.seconds) : "", className: "len" } : null}
       title={f.wan ? rowTitle(r, f) : (r.prompt ?? undefined)}
-      data-id={r.id}
-      onClick={onClick}
-      onDoubleClick={done ? onOpen : undefined}
+      {...(extra ? { pic: extra.pic, seed: extra.seed, style: extra.style, ariaLabel: extra.label } : {})}
+      onClick={(e) => onClick(e, k)}
+      onDoubleClick={done ? () => onOpen(k) : undefined}
       onKeyDown={(e) => {
         if (e.key === "Enter" && done) {
           e.preventDefault();
-          onOpen();
+          onOpen(k);
         }
       }}
     >
-      {done &&
-        (f.video ? (
-          <LazyVideo src={f.url!} thumbWidth={400} />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={thumbUrl(f.url!, 400)} onError={thumbFallback} alt="" loading="lazy" />
-        ))}
-      {working && (
-        <>
-          <span className="st-shimmer" />
-          <span className="state">
-            <b>{r.status === "pending" || r.status === "queued" ? "queued" : "generating"}</b>
-            <span className="num">{fmtClock(since)}</span>
-          </span>
-        </>
-      )}
-      {failed && (
-        <span className="state">
-          <b>failed</b>
-          {r.error && <span className="why">{r.error}</span>}
-          <span className="money">nothing charged</span>
-        </span>
-      )}
-      {money && <span className="st-badge num cost">{money.short}</span>}
-      {f.video && !failed && <span className="st-badge num len">▶{f.seconds != null ? ` ${fmtClock(f.seconds)}` : ""}</span>}
-      {picked && <span className="st-okdisc pkd">✓</span>}
-    </button>
+      {k === 0 && money && <span className="st-badge num cost">{money.short}</span>}
+      {k === 0 && picked && <span className="st-okdisc pkd">✓</span>}
+    </GenCard>
+  );
+  if (n) {
+    return (
+      <GroupPieces
+        id={r.id}
+        count={n}
+        pieces={pieces}
+        className={[cur && "cur", picked && "pk"].filter(Boolean).join(" ") || undefined}
+        cell={(k, at) =>
+          card(k, ["st-htile st-gpic", at.edgeL && "l", at.edgeR && "r"].filter(Boolean).join(" "), {
+            pic: k,
+            seed: `${j.id}:${k}`,
+            style: { gridColumn: at.col },
+            label: `image ${k + 1} of ${n}`,
+          })
+        }
+      />
+    );
+  }
+  return card(0, ["st-htile", cur && "cur", picked && "pk"].filter(Boolean).join(" "));
+}
+
+/** One day's grid (7-up; 3 on phone), its rows newest first — a ×n swap row takes n columns and is cut
+ *  where a row ends (batchPieces over the grid's own column count). */
+function DayGrid({ rows, tile }: { rows: GenRow[]; tile: (r: GenRow, pieces: number[] | undefined) => ReactNode }) {
+  const phone = useIsPhone();
+  const [ref, cols] = useGridCols(phone ? 3 : 7);
+  const pieces = batchPieces(rows.map(rowJob), cols, pageBatchCount);
+  return (
+    <div className="st-grid7" ref={ref}>
+      {rows.map((r) => (
+        <Fragment key={r.id}>{tile(r, pieces.get(r.id))}</Fragment>
+      ))}
+    </div>
   );
 }
 
@@ -342,25 +387,27 @@ export function GenGrid({
 }) {
   const router = useRouter();
   const [zipBusy, setZipBusy] = useState(false);
+  // a swap row's lightbox: the Studio's swap stage (the pick, Compare, the LUT switch)
+  const stage = useSwapStage(lbId);
   const visible = (rows ?? []).filter(
     (r) => matchesGenFilter(r, filter) && matchesGenSearch(r, search),
   );
   const eligible = visible.filter((r) => r.status === "completed" && !!r.image_urls?.[0]);
   const byId = new Map(eligible.map((r) => [r.id, r]));
+  // the swap rows the lightbox can show, as the feed reads them (the graded images, the raw decodes)
+  const swapJobs = new Map(eligible.filter(isSwapRow).map((r) => [r.id, rowJob(r)]));
+  /** a swap row's frame and its pick in the lightbox (null = not a swap row) */
+  const swapAt = (id: string) => {
+    const job = swapJobs.get(id);
+    if (!job) return null;
+    const frame = swapFrameOf(job);
+    return { job, frame, pick: stage.pickOf(id, frame) };
+  };
   // select mode is not a button — it exists while anything is picked
   const { picked, pick, none, setPicked } = useRangeSelect(eligible.map((r) => r.id));
   const selectMode = picked.size > 0;
   const picks = eligible.filter((r) => picked.has(r.id));
   const pickedVideos = picks.filter((r) => isVideoRow(r)).length;
-
-  // queued / generating tiles count their elapsed time; the clock only runs while one is visible
-  const anyWorking = visible.some((r) => r.status !== "completed" && r.status !== "failed");
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!anyWorking) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [anyWorking]);
 
   // ⌘A picks everything visible; esc leaves select mode (the lightbox owns keys while open).
   useEffect(() => {
@@ -388,9 +435,13 @@ export function GenGrid({
       const JSZip = (await import("jszip")).default; // zip code loads on demand
       const zip = new JSZip();
       let failures = 0;
-      await parallel(picks, 4, async (r, idx) => {
+      // one file per row — every graded picture of a swap row (a ×n group is one pick), "-k" after it
+      const files = picks.flatMap((r, row) => {
+        const urls = isSwapRow(r) ? gradedSwapImages(r.image_urls, r.params) : [r.image_urls![0]];
+        return urls.map((raw, k) => ({ r, raw, row, part: urls.length > 1 ? `-${k + 1}` : "" }));
+      });
+      await parallel(files, 4, async ({ r, raw, row, part }, idx) => {
         try {
-          const raw = r.image_urls![0];
           // unique param forces an edge MISS so the copy carries CORS headers
           const u = `${raw}${raw.includes("?") ? "&" : "?"}cors=${Date.now()}-${idx}`;
           const res = await fetch(u, { cache: "reload", mode: "cors" });
@@ -399,7 +450,7 @@ export function GenGrid({
             ?? (isVideoRow(r) ? "mp4" : "png");
           const seed = r.params?.seed;
           zip.file(
-            `${String(idx + 1).padStart(3, "0")}-${r.id.slice(0, 8)}${seed != null ? `-seed-${seed}` : ""}.${ext}`,
+            `${String(row + 1).padStart(3, "0")}-${r.id.slice(0, 8)}${seed != null ? `-seed-${seed}` : ""}${part}.${ext}`,
             await res.blob(),
           );
         } catch {
@@ -413,7 +464,7 @@ export function GenGrid({
       a.download = `history-${new Date().toISOString().slice(0, 10)}.zip`;
       a.click();
       URL.revokeObjectURL(a.href);
-      const ok = picks.length - failures;
+      const ok = files.length - failures;
       toast({
         kind: "ok",
         title: "Zip ready",
@@ -458,21 +509,22 @@ export function GenGrid({
             <b>{dayLabel(g.key)}</b>
             <span>{dayMeta(g.rows, unit)}</span>
           </div>
-          <div className="st-grid7">
-            {g.rows.map((r) => {
+          <DayGrid
+            rows={g.rows}
+            tile={(r, pieces) => {
               const pickable = r.status === "completed" && !!r.image_urls?.[0];
               return (
                 <HistTile
-                  key={r.id}
                   r={r}
+                  pieces={pieces}
                   cur={selId === r.id}
                   picked={picked.has(r.id)}
-                  now={now}
-                  onOpen={() => {
+                  // k = the picture clicked in a group (0 = a single tile): the lightbox opens on it
+                  onOpen={(k) => {
                     onSelect(r);
-                    if (pickable) setLbId(r.id);
+                    if (pickable) setLbId(swapLightboxId(r.id, k));
                   }}
-                  onClick={(e) => {
+                  onClick={(e, k) => {
                     if (pickable && (e.shiftKey || e.metaKey || e.ctrlKey)) {
                       pick(r.id, e.shiftKey);
                       return;
@@ -482,13 +534,13 @@ export function GenGrid({
                       return;
                     }
                     // first click selects (the side panel); a click on the selected tile opens
-                    if (selId === r.id && pickable) setLbId(r.id);
+                    if (selId === r.id && pickable) setLbId(swapLightboxId(r.id, k));
                     else onSelect(r);
                   }}
                 />
               );
-            })}
-          </div>
+            }}
+          />
         </section>
       ))}
       {selectMode && (
@@ -505,12 +557,14 @@ export function GenGrid({
         </div>
       )}
       <MediaLightbox
-        items={eligible.map((r) => ({
-          id: r.id,
-          url: r.image_urls?.[0],
-          video: isVideoRow(r),
-        }))}
-        openId={lbId}
+        items={eligible.map((r) => {
+          const sw = swapAt(r.id);
+          // a swap row: the picked picture as shown (graded / raw / the canvas); the strip keeps output 1
+          return sw
+            ? { id: r.id, url: stage.urlOf(sw.frame, sw.pick), thumb: sw.frame.results[0], video: false }
+            : { id: r.id, url: r.image_urls?.[0], video: isVideoRow(r) };
+        })}
+        openId={stage.shellId((id) => byId.has(id))}
         onOpen={(id) => {
           setLbId(id);
           const row = id ? byId.get(id) : undefined;
@@ -521,24 +575,65 @@ export function GenGrid({
           const r = byId.get(it.id);
           return r ? rowTitle(r) : "";
         }}
+        renderMedia={(it) => {
+          const sw = swapAt(it.id);
+          return sw ? stage.media(sw.frame, sw.pick) : null;
+        }}
+        topExtra={(it) => {
+          const sw = swapAt(it.id);
+          return sw ? stage.top(sw.frame, sw.pick) : null;
+        }}
+        extraKeys={(e, it) => {
+          const sw = swapAt(it.id);
+          return sw ? stage.keys(e, sw.frame, sw.pick) : false;
+        }}
+        keysLine={(() => {
+          const open = stage.shellId((id) => byId.has(id));
+          const sw = open ? swapAt(open) : null;
+          return sw ? stage.keysLine(sw.frame) : undefined;
+        })()}
         onReuse={(it) => {
           const r = byId.get(it.id);
-          if (r && isVideoRow(r)) router.push(`/?reuse=${it.id}`);
+          if (r && canReuse(r)) router.push(`/?reuse=${it.id}`);
         }}
         renderRail={(it) => {
+          const sw = swapAt(it.id);
+          if (sw) {
+            const who = subjectOf(sw.job);
+            return <SwapRail job={sw.job} pick={sw.pick} lut={stage.lut} name={who.name} face={who.face} />;
+          }
           const r = byId.get(it.id);
           return r ? <LightboxRail row={r} /> : null;
         }}
         railFoot={(it) => {
           const r = byId.get(it.id);
-          return r && !isVideoRow(r) ? (
-            <button type="button" className="st-lbr-reuse" disabled title={REMOVED_TITLE}>
+          const sw = swapAt(it.id);
+          const reuse = r && canReuse(r) ? (
+            <button
+              type="button"
+              className="st-lbr-reuse"
+              onClick={() => router.push(`/?reuse=${it.id}`)}
+              title={sw ? "load this image’s exact inputs into Studio › Image · R" : "load this video’s exact inputs into the Studio · R"}
+            >
               Reuse
             </button>
           ) : (
-            <button type="button" className="st-lbr-reuse" onClick={() => router.push(`/?reuse=${it.id}`)} title="load this video’s exact inputs into the Studio · R">
+            <button type="button" className="st-lbr-reuse" disabled title={REMOVED_TITLE}>
               Reuse
             </button>
+          );
+          if (!sw) return reuse;
+          // a swap row: Download (the picked picture) · Download all n · zip, then History's Reuse
+          return (
+            <>
+              <SwapFoot
+                job={sw.job}
+                pick={sw.pick}
+                lut={stage.lut}
+                zipName={`${slug(subjectOf(sw.job).name) || "image"}-${it.id.slice(0, 4)}`}
+              />
+              {reuse}
+            </>
           );
         }}
       />
@@ -699,9 +794,9 @@ export function GenRail({
         <button
           type="button"
           className="st-btn primary"
-          disabled={!isVideoRow(row)}
+          disabled={!canReuse(row)}
           onClick={() => router.push(`/?reuse=${row.id}`)}
-          title={isVideoRow(row) ? "load this generation’s exact inputs into the Studio" : REMOVED_TITLE}
+          title={canReuse(row) ? "load this generation’s exact inputs into the Studio" : REMOVED_TITLE}
         >
           Reuse exact inputs
         </button>

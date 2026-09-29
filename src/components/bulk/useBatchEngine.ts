@@ -2,16 +2,18 @@
 
 // React face of the batch engine: subscribes a screen to its EngineCore and
 // owns everything with component lifecycle — the Realtime channel, the 6s
-// reconcile fallback poll, the 1s elapsed tick, the settle→done PATCH, and
-// auto-resume (the legacy "Resume" button made automatic: once per mount,
-// never on cancelled/done — after that, retries are the explicit chip).
+// reconcile fallback poll, the 3s swap status poll (photos batches, while a row
+// runs), the 1s elapsed tick, the settle→done PATCH, and auto-resume (the legacy
+// "Resume" button made automatic: once per mount, never on cancelled/done —
+// after that, retries are the explicit chip).
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { useCredits } from "@/lib/useCredits";
-import { isVideoBatch, isWanBatch } from "@/lib/bulkKind";
+import { isSwapBatch, isVideoBatch, isWanBatch } from "@/lib/bulkKind";
 import {
   FALLBACK_MS,
+  SWAP_POLL_MS,
   getEngine,
   type EngineSnap,
   type GenRow,
@@ -34,7 +36,8 @@ export type BatchEngine = EngineSnap & {
   groups: SourceGroup[];
   counts: Counts;
   timing: Timing;
-  /** Wan batches: 0 credits, plus atlasUsd (the user's Atlas key) and analysisUsd (Gemini, app) */
+  /** Wan batches: 0 credits, plus atlasUsd (the user's Atlas key) and analysisUsd (Gemini, app);
+   *  photos batches: 0 credits, plus swapUsd = swapGpuUsd (RunPod) + swapPromptUsd (Gemini), app */
   costInfo: CostInfo;
   settled: boolean;
   /** ticks once per second while the batch is active — drives elapsed clocks */
@@ -84,12 +87,13 @@ export function useBatchEngine(batchId: string): BatchEngine {
       // Auto-resume: reopening a mid-flight batch continues it without a
       // click. Guards mirror the legacy Resume conditions exactly. An image
       // batch never auto-resumes — it opens read-only (the image pipeline was
-      // removed 2026-09-26; an old SKY batch's run only posts its notice).
+      // removed 2026-09-26; an old SKY batch's run only posts its notice). A
+      // photos (swap) batch does, like a Wan one.
       const s = core.getSnapshot();
       if (
         !autoStarted.current &&
         s.batch &&
-        isVideoBatch(s.batch.params) &&
+        (isVideoBatch(s.batch.params) || isSwapBatch(s.batch.params)) &&
         (s.batch.status === "preparing" || s.batch.status === "running") &&
         s.items.length > 0 &&
         s.items.some((it) => !isSettled(itemState(it, s.gens, {}))) &&
@@ -112,6 +116,18 @@ export function useBatchEngine(batchId: string): BatchEngine {
     return () => clearInterval(t);
   }, [core]);
 
+  // Photos batches: GET /api/swap/status every 3 s while any of the batch's swap rows runs — it
+  // settles them against RunPod and carries the worker's live progress (core.pollSwap).
+  const swapBatch = isSwapBatch(snap.batch?.params);
+  useEffect(() => {
+    if (!swapBatch) return;
+    const t = setInterval(() => {
+      if (!core.hasLiveSwap()) return;
+      core.pollSwap();
+    }, SWAP_POLL_MS);
+    return () => clearInterval(t);
+  }, [core, swapBatch]);
+
   // Settle → flip the batch to done (core holds the once-guard).
   useEffect(() => {
     core.maybeMarkDone();
@@ -121,9 +137,12 @@ export function useBatchEngine(batchId: string): BatchEngine {
   const active = snap.items.length > 0 && core.hasActive();
   const now = useTick(active);
 
-  // video batches (old SKY pairs, Wan clips): one row per ITEM, never merged by url
-  const perItem = isVideoBatch(snap.batch?.params);
+  // video batches (old SKY pairs, Wan clips) and photos batches: one row per ITEM, never merged by
+  // url (the same photo staged twice is two swaps)
+  const perItem = isVideoBatch(snap.batch?.params) || swapBatch;
   const wan = isWanBatch(snap.batch?.params);
+  const swapSteps = snap.batch?.params?.steps;
+  const swapImages = snap.batch?.params?.batch;
   const groups = useMemo(
     () => groupBySource(snap.items, snap.gens, snap.transient, perItem),
     [snap.items, snap.gens, snap.transient, perItem],
@@ -148,8 +167,10 @@ export function useBatchEngine(batchId: string): BatchEngine {
         credits,
         snap.batch?.status === "cancelled",
         wan, // no credits: the Atlas estimate and Gemini's analysis in dollars
+        // photos: no credits — RunPod's GPU seconds (else the estimate) and Gemini's prompts
+        swapBatch ? { steps: swapSteps ?? 80, batch: swapImages ?? 1 } : null,
       ),
-    [snap.items, snap.gens, counts, cost, credits, snap.batch?.status, snap.batch?.params, wan],
+    [snap.items, snap.gens, counts, cost, credits, snap.batch?.status, snap.batch?.params, wan, swapBatch, swapSteps, swapImages],
   );
 
   // The user's intent, explicit: Resume = the plain run (what auto-resume above runs), Retry = the

@@ -16,6 +16,11 @@
 // on it, the rail below; the glass top bar and the filmstrip are hidden; a pinned footer carries ✕ ·
 // Download · Reuse (the rail's own footer is hidden: Send to Board is desktop only). Swipe left /
 // right = → / ←, swipe down on the video = esc.
+// renderMedia (2026-09-29): a page may draw an item's stage media itself (Studio's swap rows: the
+// stacked strip — studio/SwapCompare); null / undefined = the <img> / <video> above. Nothing else
+// changes: the top bar, the keys, the strip, the rail and the phone footer act on `item.url`.
+// topExtra (2026-09-29, lightbox-4a): the page's own top-bar bits after the keys line (the swap's
+// "2 / 4" and its Compare pill); desktop only, like the whole top bar.
 
 import { useEffect, useRef, useState, type ReactNode, type TouchEvent as ReactTouchEvent } from "react";
 import { VIDEO_URL_RE } from "@/lib/media";
@@ -74,6 +79,8 @@ export default function MediaLightbox({
   kindLabel,
   topContext,
   renderRail,
+  renderMedia,
+  topExtra,
   railFoot,
   railDefaultOpen = true,
   onReuse,
@@ -90,6 +97,10 @@ export default function MediaLightbox({
   /** "filter: all" · "batch e2e-bulk" — after the n/m counter */
   topContext?: string;
   renderRail?: (item: LightboxItem) => ReactNode;
+  /** the stage's media for an item in place of the default <img> / <video>; null = the default */
+  renderMedia?: (item: LightboxItem) => ReactNode;
+  /** top-bar content after the keys line (before ↓ and ✕) */
+  topExtra?: (item: LightboxItem) => ReactNode;
   railFoot?: (item: LightboxItem) => ReactNode;
   railDefaultOpen?: boolean;
   onReuse?: (item: LightboxItem) => void;
@@ -228,6 +239,7 @@ export default function MediaLightbox({
   };
   const isVideo = item.video ?? (url ? VIDEO_URL_RE.test(url) : false);
   const showRail = railOpen && Boolean(renderRail || railFoot);
+  const media = renderMedia?.(item);
   const keys = keysLine ?? "← → · i · esc";
   const heading =
     title?.(item) ??
@@ -243,6 +255,7 @@ export default function MediaLightbox({
           <span className="ttl">{heading}</span>
           <span className="sp" />
           <span className="keys">{keys}</span>
+          {topExtra?.(item)}
           {url && (
             <button type="button" className="dl" onClick={() => downloadUrl(url)} title="Download the original · D" aria-label="Download the original">
               {/* a download icon instead of the words (Daniel, 2026-09-26) */}
@@ -264,7 +277,9 @@ export default function MediaLightbox({
               </span>
             </span>
           )}
-          {url ? (
+          {media != null ? (
+            media
+          ) : url ? (
             isVideo ? (
               // sound + native controls: the only player in the app that is not muted
               <video

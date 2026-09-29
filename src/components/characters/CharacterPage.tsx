@@ -8,7 +8,17 @@
 //   "+" beside the role's name adds pictures (R2 first under the character's folder — uploadFile
 //   with the refs scope — then /api/characters/assets; the first picture of a role becomes its
 //   default). Then "Videos with Aria": the videos made with the character, newest first, 8-up
-//   9:16 (a click reuses one in the Studio), or the empty state.
+//   9:16 (a click reuses one in the Studio), or the empty state. Each is the Studio's generation
+//   card without its words (GenCard, tint-everywhere 2026-09-29): the drifting tint while it works,
+//   the reveal + green "new" dot when it finishes here, the red tile when it failed.
+//   cap3-history (2026-09-29, Daniel: "history tab doesn't show all variations from a batch" — the same here):
+//   a ×n swap row is the Studio's joined group (studio/BatchGroup: n cards spanning n columns, 3 px joins,
+//   4 px inner corners, 12 px outside, cut at a row's end), each card a GenCard on picture k. A swap image
+//   (×1 or a group's picture k) opens THE lightbox on that picture — the Studio's swap stage
+//   (studio/useSwapStage: the strip 1…n then "orig", Compare, the LUT | no LUT pill, the keys), SwapRail,
+//   and SwapFoot: Download, Download all n · zip, Reuse as canvas (→ Studio › Image's canvas) and Run again
+//   (= the old click: /?reuse=, the row's inputs in Studio › Image; R). The lightbox walks the finished
+//   swap images only; a video's click still reuses it in the Studio. A failed ×n row stays one red tile.
 //   Right (SidePanel): "Thumbnail" (a display-only picture for the cards and the bar — never a
 //   reference, never sent to Wan; null = the default face is shown: characterAvatar; drop or click
 //   → uploadFile with the refs scope → PATCH avatar_url; ✕ → null), the name (saved on blur) and
@@ -19,12 +29,18 @@
 //   by itself: the defaults 600 ms after the last change (updateCharacter), the rest at once; the
 //   footer says "Saving…", "Saved · 21:40" or why it could not. "Delete character…" confirms.
 
-import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SpendChip from "@/components/costs/SpendChip";
+import GenCard from "@/components/studio/GenCard";
+import { GroupPieces, batchPieces, pageBatchCount, useGridCols } from "@/components/studio/BatchGroup";
+import { swapLightboxId } from "@/components/studio/SwapCompare";
+import { SwapFoot, SwapRail, slug } from "@/components/studio/SwapRailParts";
+import { swapOf } from "@/components/studio/studioJobs";
+import { swapFrameOf, useSwapStage } from "@/components/studio/useSwapStage";
+import MediaLightbox from "@/components/ui/MediaLightbox";
 import { confirm as confirmDialog } from "@/components/ui/Dialog";
-import LazyVideo from "@/components/ui/LazyVideo";
 import SidePanel from "@/components/ui/SidePanel";
 import { WardrobeFinder, shortName } from "@/components/ui/WardrobeFinder";
 import { toast, ToastHost } from "@/components/ui/feedback";
@@ -44,11 +60,14 @@ import {
   type CharacterWithAssets,
 } from "@/lib/characters";
 import { clearedTitle, postClearFailed } from "@/lib/clearFailed";
+import { isSwapJob, rowToJob } from "@/lib/jobs";
 import { parallel } from "@/lib/parallel";
 import { fmtUsd } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/client";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { sendStudioCanvas } from "@/lib/studio-handoff";
 import { uploadFile } from "@/lib/uploadClient";
+import { useIsPhone } from "@/lib/useIsPhone";
 import { isVideoRow, wanAtlasUsd } from "@/lib/useSpend";
 import { useWardrobe } from "@/lib/useWardrobe";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
@@ -112,6 +131,14 @@ const VIDEO_COLS = "id, status, prompt, mode, params, image_urls, error, created
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VIDEO_LIMIT = 200;
 const isLive = (r: VideoRow) => r.status !== "completed" && r.status !== "failed";
+/** The row as the Studio's feed reads it (the card's states, its tint's source) — this select has no
+ *  provider_job_id. */
+const rowJob = (r: VideoRow) => rowToJob({ ...r, provider_job_id: null });
+/** A finished swap image (its pictures delivered): a click opens the page's lightbox on it. */
+const lightboxable = (r: VideoRow): boolean => {
+  const j = rowJob(r);
+  return r.status === "completed" && isSwapJob(j) && !!j.images?.length;
+};
 /** "[video] wan3 · 10s · 480p — notes…" → "wan3 · 10s · 480p — notes…" */
 const rowLabel = (r: VideoRow) => (r.prompt ?? "").replace(/^\[video\]\s*/, "") || "video";
 /** The job's length in seconds (params.settings.duration), when there is one. */
@@ -142,6 +169,9 @@ export default function CharacterPage({ id }: { id: string }) {
   const [save, setSave] = useState<SaveState>({ saving: 0, error: null, at: null });
   const [rows, setRows] = useState<VideoRow[] | null>(null);
   const [rowsError, setRowsError] = useState<string | null>(null);
+  // the swap images' lightbox: the open row ("<id>" or "<id>#k"), the Studio's swap stage on it
+  const [lbId, setLbId] = useState<string | null>(null);
+  const stage = useSwapStage(lbId);
   const [outfitOpen, setOutfitOpen] = useState(false);
   const [over, setOver] = useState<RefRole | "avatar" | null>(null); // the card a file is dragged over
   const [avatarUp, setAvatarUp] = useState<string | null>(null); // the thumbnail on its way (local preview)
@@ -550,6 +580,19 @@ export default function CharacterPage({ id }: { id: string }) {
     </span>
   );
 
+  // ── the swap images' lightbox ──
+  // the finished swap images, in the row's order: the lightbox walks these (← →)
+  const swaps = new Map((rows ?? []).filter(lightboxable).map((r) => [r.id, rowJob(r)]));
+  const at = (id: string) => {
+    const job = swaps.get(id);
+    if (!job) return null;
+    const frame = swapFrameOf(job);
+    return { job, frame, pick: stage.pickOf(id, frame) };
+  };
+  const runAgain = (id: string) => router.push(`/?reuse=${id}`);
+  const shellId = stage.shellId((id) => swaps.has(id));
+  const openSwap = shellId ? at(shellId) : null;
+
   return (
     <>
       <div className="st-head">
@@ -750,11 +793,18 @@ export default function CharacterPage({ id }: { id: string }) {
               </div>
             </div>
           ) : (
-            <div className="st-cp-vids">
-              {rows.map((r) => (
-                <VideoTile key={r.id} r={r} onOpen={() => router.push(`/?reuse=${r.id}`)} />
-              ))}
-            </div>
+            <VidGrid
+              rows={rows}
+              tile={(r, pieces) => (
+                <VideoTile
+                  r={r}
+                  pieces={pieces}
+                  // a finished swap image opens the lightbox on the picture clicked; anything else reuses its
+                  // inputs in the Studio (as before)
+                  onOpen={(k) => (lightboxable(r) ? setLbId(swapLightboxId(r.id, k)) : router.push(`/?reuse=${r.id}`))}
+                />
+              )}
+            />
           )}
         </section>
       </div>
@@ -952,6 +1002,60 @@ export default function CharacterPage({ id }: { id: string }) {
         </div>
       </SidePanel>
 
+      <MediaLightbox
+        items={[...swaps.entries()].map(([id, job]) => {
+          const frame = swapFrameOf(job);
+          return { id, url: stage.urlOf(frame, stage.pickOf(id, frame)), thumb: frame.results[0], video: false };
+        })}
+        openId={shellId}
+        onOpen={setLbId}
+        topLeft={(it) => it.id.slice(0, 4)}
+        title={(it) => {
+          const sw = swapOf(swaps.get(it.id) ?? { params: null });
+          return [c.name, "image", sw ? `${sw.steps} steps` : null].filter(Boolean).join(" · ");
+        }}
+        renderMedia={(it) => {
+          const sw = at(it.id);
+          return sw ? stage.media(sw.frame, sw.pick) : null;
+        }}
+        topExtra={(it) => {
+          const sw = at(it.id);
+          return sw ? stage.top(sw.frame, sw.pick) : null;
+        }}
+        extraKeys={(e, it) => {
+          const sw = at(it.id);
+          return sw ? stage.keys(e, sw.frame, sw.pick) : false;
+        }}
+        keysLine={openSwap ? stage.keysLine(openSwap.frame) : undefined}
+        renderRail={(it) => {
+          const sw = at(it.id);
+          return sw ? <SwapRail job={sw.job} pick={sw.pick} lut={stage.lut} name={c.name} face={avatar ?? ""} /> : null;
+        }}
+        railFoot={(it) => {
+          const sw = at(it.id);
+          if (!sw) return null;
+          return (
+            <SwapFoot
+              job={sw.job}
+              pick={sw.pick}
+              lut={stage.lut}
+              zipName={`${slug(c.name) || "image"}-${it.id.slice(0, 4)}`}
+              onReuseCanvas={() => {
+                const url = sw.pick > 0 ? sw.frame.results[sw.pick - 1] : undefined;
+                if (!url) return;
+                sendStudioCanvas({ url });
+                router.push("/");
+              }}
+              onRunAgain={() => runAgain(it.id)}
+            />
+          );
+        }}
+        railDefaultOpen
+        onReuse={(it) => {
+          setLbId(null);
+          runAgain(it.id);
+        }}
+      />
       <WardrobeFinder
         kind="outfit"
         open={outfitOpen}
@@ -970,43 +1074,67 @@ export default function CharacterPage({ id }: { id: string }) {
   );
 }
 
-/** One video made with the character, 9:16: the first frame (hover plays muted), its length, and
- *  what it cost on the Atlas key — or "generating", or the failure word and reason. */
-function VideoTile({ r, onOpen }: { r: VideoRow; onOpen: () => void }) {
-  const url = r.image_urls?.[0];
-  const secs = rowSeconds(r);
-  const failed = r.status === "failed";
-  const label = rowLabel(r);
+/** The Videos grid (8-up; 3 on phone), newest first — a ×n swap row takes n columns and is cut where a
+ *  row ends (batchPieces over the grid's own column count). */
+function VidGrid({ rows, tile }: { rows: VideoRow[]; tile: (r: VideoRow, pieces: number[] | undefined) => ReactNode }) {
+  const phone = useIsPhone();
+  const [ref, cols] = useGridCols(phone ? 3 : 8);
+  const pieces = batchPieces(rows.map(rowJob), cols, pageBatchCount);
   return (
-    <button
-      type="button"
-      className={cls("st-tile st-cp-vid", failed && "fail", isLive(r) && "live")}
-      data-id={r.id}
-      title={`${label} · reuse these inputs in the Studio`}
-      onClick={onOpen}
+    <div className="st-cp-vids" ref={ref}>
+      {rows.map((r) => (
+        <Fragment key={r.id}>{tile(r, pieces.get(r.id))}</Fragment>
+      ))}
+    </div>
+  );
+}
+
+/** One video (or swap image) made with the character, 9:16 — the generation card (GenCard): the first
+ *  frame (hover plays muted), its length and what it cost on the Atlas key once done; the tint while
+ *  it works; the red tile with the reason when it failed. A click on a video reuses it in the Studio; on
+ *  a swap image it opens the lightbox on that picture (`k`). A ×n swap row (pageBatchCount): the joined
+ *  group, one card per picture (`pieces` = its cut in the row flow). */
+function VideoTile({ r, pieces, onOpen }: { r: VideoRow; pieces?: readonly number[]; onOpen: (k: number) => void }) {
+  const secs = rowSeconds(r);
+  const usd = r.status === "completed" ? wanAtlasUsd(r) : 0;
+  const j = rowJob(r);
+  const n = pageBatchCount(j);
+  const title = lightboxable(r) ? "open full size" : `${rowLabel(r)} · reuse these inputs in the Studio`;
+  if (n) {
+    return (
+      <GroupPieces
+        id={r.id}
+        count={n}
+        pieces={pieces}
+        cell={(k, at) => (
+          <GenCard
+            j={j}
+            className={["st-tile st-cp-vid st-gpic", at.edgeL && "l", at.edgeR && "r"].filter(Boolean).join(" ")}
+            video={false}
+            thumbWidth={200}
+            play={null}
+            title={title}
+            pic={k}
+            seed={`${j.id}:${k}`}
+            style={{ gridColumn: at.col }}
+            ariaLabel={`image ${k + 1} of ${n}`}
+            onClick={() => onOpen(k)}
+          />
+        )}
+      />
+    );
+  }
+  return (
+    <GenCard
+      j={j}
+      className="st-tile st-cp-vid"
+      video={isVideoRow(r)}
+      thumbWidth={200}
+      play={secs != null ? { text: clock(secs), className: "tl" } : null}
+      title={title}
+      onClick={() => onOpen(0)}
     >
-      {url && !failed ? (
-        isVideoRow(r) ? (
-          <LazyVideo src={url} thumbWidth={200} />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={thumbUrl(url, 200)} alt="" loading="lazy" onError={thumbFallback} />
-        )
-      ) : failed ? (
-        <span className="why">
-          <b>failed</b>
-          {r.error && <span>{r.error}</span>}
-          <span className="n">nothing charged</span>
-        </span>
-      ) : (
-        <span className="st-shimmer" />
-      )}
-      {secs != null && <span className="st-badge num tl">▶ {clock(secs)}</span>}
-      {isLive(r) ? (
-        <span className="st-badge bl">generating</span>
-      ) : (
-        !failed && wanAtlasUsd(r) > 0 && <span className="st-badge num br">{fmtUsd(wanAtlasUsd(r))}</span>
-      )}
-    </button>
+      {usd > 0 && <span className="st-badge num br">{fmtUsd(usd)}</span>}
+    </GenCard>
   );
 }

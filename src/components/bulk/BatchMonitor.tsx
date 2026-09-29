@@ -7,6 +7,8 @@
 // batches and old SKY pairs batches keep the old pieces, READ-ONLY since the image pipeline was
 // removed (2026-09-26): rows, results, the lightbox, the zip, Send to Board — no run, retry,
 // reuse or cancel. History's image-batch rows open here.
+// A Bulk › Photos batch (kind "swap", docs/BULK_SWAP.md) gets its own monitor (SwapMonitor, bulk-k
+// 2026-09-29) — desktop only: at phone width PhoneGate's "Open this on a desktop", like Bulk staging.
 
 import { useState } from "react";
 import Link from "next/link";
@@ -20,8 +22,10 @@ import MonitorRows from "@/components/bulk/MonitorRows";
 import MonitorRail from "@/components/bulk/MonitorRail";
 import BatchesPopover from "@/components/bulk/BatchesPopover";
 import BulkLightbox from "@/components/bulk/BulkLightbox";
-import { wanBatchView } from "@/components/bulk/batchData";
+import { swapBatchView, wanBatchView } from "@/components/bulk/batchData";
 import WanMonitor from "@/components/bulk/WanMonitor";
+import SwapMonitor from "@/components/bulk/SwapMonitor";
+import { PhoneGate } from "@/components/ui/DesktopOnly";
 import { isVideoBatch } from "@/lib/bulkKind";
 
 function BatchPill({ status }: { status: string }) {
@@ -43,6 +47,7 @@ export default function BatchMonitor({ batchId }: { batchId: string }) {
   const e = useBatchEngine(batchId);
   const [lbId, setLbId] = useState<string | null>(null);
   const wan = wanBatchView(e.batch?.params);
+  const swap = swapBatchView(e.batch?.params);
 
   if (e.notFound) {
     return (
@@ -56,6 +61,12 @@ export default function BatchMonitor({ batchId }: { batchId: string }) {
   }
 
   if (wan) return <WanMonitor e={e} wan={wan} />;
+  if (swap)
+    return (
+      <PhoneGate title="Batch monitor">
+        <SwapMonitor e={e} v={swap} />
+      </PhoneGate>
+    );
 
   // still reading the batch: the header only (no flash of the old monitor)
   if (!e.batch) {

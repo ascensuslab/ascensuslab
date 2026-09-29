@@ -56,7 +56,7 @@ export default function BatchesPopover({ currentId }: { currentId?: string }) {
             key={b.id}
             on={b.id === currentId}
             name={b.name || `batch ${b.id.slice(0, 8)}`}
-            meta={`${b.total} ${b.kind === "wan" ? "clips" : b.kind === "video" ? "pairs" : "imgs"} · ${b.status} · ${new Date(b.created_at).toLocaleDateString()}`}
+            meta={`${b.total} ${b.kind === "wan" ? "clips" : b.kind === "swap" ? "photos" : b.kind === "video" ? "pairs" : "imgs"} · ${b.status} · ${new Date(b.created_at).toLocaleDateString()}`}
             onClick={() => {
               setOpen(false);
               router.push(`/bulk/${b.id}`);

@@ -20,6 +20,10 @@
 // Bulk's images and video-frames modes (templates, the caption → submit image run, the frame
 // capture) were REMOVED with the image pipeline on 2026-09-26 — archive/image-pipeline/README.md,
 // tag image-pipeline-final.
+// Bulk › Photos · Qwen 2.1 (2026-09-29, docs/BULK_SWAP.md): a second mode beside clips — `mode`
+// ("clips" | "photos", localStorage["rs.bulk.mode"], default clips; a seed switches it), the
+// photos + the Image form's fields in `photos` (useBulkPhotos), runPhotos() → POST
+// /api/bulk/batch-swap. The characters and the wardrobe read here serve both modes.
 
 import {
   createContext,
@@ -31,7 +35,7 @@ import {
 } from "react";
 import { parallel } from "@/lib/parallel";
 import { uploadFile } from "@/lib/uploadClient";
-import { MAX_WAN_CLIPS, takeBulkSeed, type BulkSeed, type BulkWanSeed } from "@/lib/bulk-handoff";
+import { MAX_WAN_CLIPS, takeBulkSeed, type BulkSeed, type BulkSwapSeedBody, type BulkWanSeed } from "@/lib/bulk-handoff";
 import { wanItemJob } from "@/lib/bulkWan";
 import { characterToWan, defaultAsset, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import type { WardrobeItem } from "@/lib/wardrobe";
@@ -45,8 +49,20 @@ import type { KeyMeta } from "@/components/ui/AtlasKeyPanel";
 import { useKeyMeta } from "@/components/rail/AccountPopover";
 import { WAN_NO_KEY_NOTICE } from "@/components/bulk/batchEngineCore";
 import { toast } from "@/components/ui/feedback";
+import { useBulkPhotos } from "@/components/bulk/useBulkPhotos";
 
 export { MAX_WAN_CLIPS }; // bulk-handoff.ts (§8.2)
+/** Bulk › Photos (useBulkPhotos): the photo cap (src/lib/bulkSwap.ts), the staged photo, the seed. */
+export { MAX_SWAP_PHOTOS, type StagedPhoto } from "@/components/bulk/useBulkPhotos";
+export type { BulkSwapSeedBody };
+
+/** The two tabs above the Bulk bar: "Clips · Wan 3.0" | "Photos · Qwen 2.1". */
+export type BulkMode = "clips" | "photos";
+const MODE_KEY = "rs.bulk.mode";
+/** A seed that opens Bulk in photos mode, pre-filled (a swap batch's "Reuse these inputs in Bulk"). */
+export function swapBulkSeed(swap: BulkSwapSeedBody): BulkSeed {
+  return { swap };
+}
 
 /** §8.2's BulkSeed.wan (Slice I owns the type in bulk-handoff.ts). */
 export type WanSeed = BulkWanSeed;
@@ -506,6 +522,17 @@ const clipName = (url: string) => {
 };
 
 export function useBulkStagingStore() {
+  // The mode (the tab above the bar): clips until the stored one is read (after mount — the server
+  // render has no localStorage), then kept on every change; a seed switches it.
+  const [mode, setModeState] = useState<BulkMode>("clips");
+  const setMode = (m: BulkMode) => {
+    setModeState(m);
+    try {
+      localStorage.setItem(MODE_KEY, m);
+    } catch {
+      // private window: not kept
+    }
+  };
 
   const [videos, setVideos] = useState<StagedVideo[]>([]);
   const videosRef = useRef(videos);
@@ -663,8 +690,15 @@ export function useBulkStagingStore() {
     });
   }
 
-  // Apply a batch seed (the reuse-in-bulk hand-off): a clean run state, then the Wan seed.
+  // Apply a batch seed (the reuse-in-bulk hand-off): the swap seed → photos mode; the Wan seed →
+  // clips mode, with a clean run state.
   function applySeed(seed: BulkSeed) {
+    if (seed.swap) {
+      setMode("photos");
+      photos.applySeed(seed.swap);
+      return;
+    }
+    setMode("clips");
     setError(null);
     setPhase("idle");
     applyWanSeed(seed.wan);
@@ -766,6 +800,14 @@ export function useBulkStagingStore() {
   // taken, and the state it writes survives the re-run.
   useEffect(() => {
     let on = true;
+    // the stored mode first; a seed (applied after it, in the same order) switches it
+    queueMicrotask(() => {
+      try {
+        if (localStorage.getItem(MODE_KEY) === "photos") setModeState("photos");
+      } catch {
+        // private window: clips
+      }
+    });
     const seed = takeBulkSeed();
     if (seed) queueMicrotask(() => applySeed(seed));
     fetch("/api/bulk/caption", { cache: "no-store" })
@@ -973,6 +1015,15 @@ export function useBulkStagingStore() {
 
   const ready = wanIssues.ready;
 
+  // ── photos mode (Qwen 2.1 swap): the photos and the Image form's fields ──
+  const photos = useBulkPhotos({
+    characters,
+    charactersLoaded,
+    charactersError,
+    clipsCharacterId: wanForm.characterId,
+    wardrobe: wardrobeItems,
+  });
+
   /** Queue the clips as ONE Wan batch: upload the local clips to OUR R2 (url-backed clips
    *  are already there), create the batch, hand it to the engine. Nothing is billed here —
    *  the engine's per-clip submits are. */
@@ -1063,6 +1114,9 @@ export function useBulkStagingStore() {
   }
 
   return {
+    // the mode (the tab above the bar)
+    mode,
+    setMode,
     // clips
     videos,
     addFiles,
@@ -1112,7 +1166,11 @@ export function useBulkStagingStore() {
       ...wanIssues,
     },
     runClips,
-    // run state
+    // photos (Qwen 2.1 swap): the staged photos, the form, its blockers / cost / ETA
+    photos,
+    /** Queue the photos as one swap batch → its id (the caller opens /bulk/{id}); null = not sent */
+    runPhotos: photos.run,
+    // run state (clips mode's)
     phase,
     uploadedCount,
     /** the Queue run's upload per clip ({} before the first run) + each failure's text */

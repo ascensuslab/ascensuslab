@@ -15,11 +15,23 @@
 // The image tabs (Compose / Engine / Faceswap, templates, LoRAs, the image submit) were REMOVED
 // with the image pipeline on 2026-09-26 — archive/image-pipeline/README.md, tag
 // image-pipeline-final. Old image rows stay readable in History; they have no Reuse.
+//
+// Studio › Image (2026-09-29, Daniel): the bar has a Video | Image tab row (`mode`, kept in
+// localStorage["rs.bar.mode"]); the Image tab is the ONE-CLICK swap of a saved character into a
+// canvas photo (Qwen 2.1 BFS on RunPod, app spend — docs/SWAP_QWEN21.md), its form `image`
+// (useSwapImage). `generateImage()`: the card lands at once (mode "swap", the "writing prompt"
+// phase, the canvas's colours), POST /api/swap with the Notes (`task`) — the server inserts the
+// row under the card's id, has Gemini write the prompt, submits; the tab may close. The results
+// share the Studio gallery with the videos (galleryOf); the feed polls their progress every 3 s
+// (useJobsFeed). Reuse of a swap row = "Run again" (reuseSwap); a result can become the next
+// canvas (reuseAsCanvas); a failed one is sent again as it was, its written prompt included
+// (retrySwap — the failed card's Retry).
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
-import { dedupeJobs } from "@/lib/jobs";
+import { dedupeJobs, type Job } from "@/lib/jobs";
+import { swapWritingProgress } from "@/lib/swapProgress";
 import { toast } from "@/components/ui/feedback";
 import { useJobsFeed } from "@/components/studio/useJobsFeed";
 import {
@@ -31,11 +43,114 @@ import {
 } from "@/components/studio/useWanVideo";
 import type { WanAnalyzeResult } from "@/lib/wan/types";
 import { estWanUsd } from "@/lib/pricing";
-import { isUnsent, type JobStage, type StudioJob } from "@/components/studio/studioJobs";
-import { clipPalette } from "@/components/studio/cardTint";
+import { isUnsent, swapOf, type JobStage, type StudioJob } from "@/components/studio/studioJobs";
+import { clipPalette, imagePalette } from "@/components/studio/cardTint";
+import {
+  SWAP_REF_ROLES,
+  gradedUrlsOf,
+  refAssetsOf,
+  useSwapImage,
+  type SwapRefAssets,
+  type SwapSnapshot,
+} from "@/components/studio/useSwapImage";
 
 /** Studio › Video's filter pills: every video, one character's (by name), the failed ones. */
 export type VideoFilter = { kind: "all" } | { kind: "failed" } | { kind: "character"; name: string };
+
+/** The bar's tab (2026-09-29): Video (Wan 3.0) | Image (the one-click swap). */
+export type BarMode = "video" | "image";
+const MODE_KEY = "rs.bar.mode";
+
+/** The POST /api/swap body (docs/SWAP_QWEN21.md): the one-click path sends the Notes (`task`);
+ *  Retry also sends the failed row's written `prompt` (the prompt path — no Gemini again; the task
+ *  rides along for Reuse). */
+export type SwapPostBody = {
+  id: string;
+  characterId: string;
+  canvasUrl: string;
+  task: string;
+  prompt?: string;
+  outfitId?: string;
+  extraUrls?: string[];
+  /** a picked version (character_assets id) per role instead of the ★ default — only the roles
+   *  picked away from it (the server falls back for the others) */
+  refAssets?: SwapRefAssets;
+  seed?: number;
+  batch: number;
+  steps: number;
+};
+/** A failed POST /api/swap: the route's `error`, its HTTP status (0 = no answer), the row it had
+ *  inserted when it got that far, and whether Gemini refused. */
+export class SwapApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly generationId?: string,
+    readonly refused?: boolean,
+  ) {
+    super(message);
+  }
+}
+/** POST /api/swap → { generationId, jobRef, seed, usd }; a failure throws SwapApiError. */
+export async function postSwap(body: SwapPostBody): Promise<{ generationId: string; jobRef: string; seed: number; usd: number }> {
+  let res: Response;
+  try {
+    res = await fetch("/api/swap", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch (e) {
+    throw new SwapApiError(e instanceof Error ? e.message : String(e), 0);
+  }
+  const data = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  if (!res.ok || typeof data.generationId !== "string") {
+    throw new SwapApiError(
+      typeof data.error === "string" && data.error ? data.error : `the image could not be started (HTTP ${res.status})`,
+      res.ok ? 500 : res.status,
+      typeof data.generationId === "string" ? data.generationId : undefined,
+      data.refused === true,
+    );
+  }
+  return {
+    generationId: data.generationId,
+    jobRef: typeof data.jobRef === "string" ? data.jobRef : "",
+    seed: typeof data.seed === "number" ? data.seed : 0,
+    usd: typeof data.usd === "number" ? data.usd : 0,
+  };
+}
+/** What one swap is sent with: the Generate click's snapshot, or a failed job's inputs (Retry). */
+export type SwapLaunch = Pick<
+  SwapSnapshot,
+  | "characterId"
+  | "characterName"
+  | "canvasUrl"
+  | "canvasPreview"
+  | "task"
+  | "outfitId"
+  | "extraUrls"
+  | "seed"
+  | "refs"
+  | "refAssets"
+  | "refAssetIds"
+> & {
+  batch: number;
+  steps: number;
+  /** a finished prompt (Retry of a row Gemini had written one for); absent = Gemini writes it */
+  prompt?: string;
+};
+/** The body for a launch (pure). */
+export function buildSwapBody(id: string, snap: SwapLaunch): SwapPostBody {
+  return {
+    id,
+    characterId: snap.characterId,
+    canvasUrl: snap.canvasUrl,
+    task: snap.task,
+    ...(snap.prompt ? { prompt: snap.prompt } : {}),
+    ...(snap.outfitId ? { outfitId: snap.outfitId } : {}),
+    ...(snap.extraUrls.length ? { extraUrls: [...snap.extraUrls] } : {}),
+    ...(Object.keys(snap.refAssets).length ? { refAssets: { ...snap.refAssets } } : {}),
+    ...(snap.seed !== null ? { seed: snap.seed } : {}),
+    batch: snap.batch,
+    steps: snap.steps,
+  };
+}
 
 const creditsChanged = () => window.dispatchEvent(new Event("credits-changed"));
 
@@ -56,11 +171,36 @@ export function useStudioState() {
   // prompt and the reasons Generate is blocked.
   const video = useWanVideo();
 
+  // The Image tab (the one-click swap): its form. The characters are the Video tab's list (one
+  // read); its default character is the Video tab's Subject 1.
+  const image = useSwapImage({ characters: video.characters, subjectId: video.characterIds[0] ?? null });
+
   // ── ui state ──
-  // The Video gallery always wants the user's last videos, whatever the mix.
+  // The gallery always wants the user's last videos and swap images, whatever the mix.
   useEffect(() => {
     hydrateFilter("video");
+    hydrateFilter("swap");
   }, [hydrateFilter]);
+  // The bar's tab: "video" until the stored one is read (after mount — the server render has no
+  // localStorage), then kept on every change.
+  const [mode, setModeState] = useState<BarMode>("video");
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        if (localStorage.getItem(MODE_KEY) === "image") setModeState("image");
+      } catch {
+        // private window: the Video tab
+      }
+    });
+  }, []);
+  const setMode = (m: BarMode) => {
+    setModeState(m);
+    try {
+      localStorage.setItem(MODE_KEY, m);
+    } catch {
+      // private window: not kept
+    }
+  };
   const [videoFilter, setVideoFilter] = useState<VideoFilter>({ kind: "all" });
   // Lightbox: the open job's REACT key (works for optimistic cards too).
   const [lightboxId, setLightboxId] = useState<string | null>(null);
@@ -235,6 +375,198 @@ export function useStudioState() {
     queueVideo(id, snap, res.analysis, snap.sig, false);
   }
 
+  // ── Studio › Image: one swap (the one-click path, 2026-09-29) ──
+  // Generate = the card lands NOW (instant feedback): mode "swap", the row-level "writing prompt"
+  // phase (the fast sweep), params.swap from the snapshot (what swapOf reads, the row brings the
+  // same), the canvas's colours as its tint. Its id is also the row's: POST /api/swap inserts the
+  // row under it within a second, so the Realtime INSERT and the 3 s status poll merge into this
+  // card. The POST answers after Gemini wrote the prompt and RunPod took the job (≈ 20–30 s); the
+  // tab may close before that — the server carries on. No success toast: the card is the answer.
+  // Not paid on the user's key (app spend) and nothing waits on the answer, so several may run;
+  // only a double click within 600 ms is folded into one job.
+  const lastImageClick = useRef(0);
+  /** false = a second click within 600 ms (the same job) */
+  function firstClick(): boolean {
+    const now = Date.now();
+    if (now - lastImageClick.current < 600) return false;
+    lastImageClick.current = now;
+    return true;
+  }
+  /** The Image tab's Generate. → the reasons it is blocked ([] = the card was added and sent). */
+  function generateImage(): string[] {
+    const snap = image.snapshot();
+    if (snap.blockers.length) return snap.blockers;
+    if (firstClick()) launchSwap(snap);
+    return [];
+  }
+
+  /** Retry on a failed swap card (IMAGE.md §3: the same prompt, canvas and seed): a NEW card and
+   *  row with the failed job's inputs — its written prompt when it has one (no Gemini again),
+   *  else its Notes (Gemini writes it) — and the seed that ran (or the one asked for). The bar is
+   *  left as it is. The character pictures that ran (params.swap.refAssets) are sent again while
+   *  they still exist; a role whose picture is gone (or a row without ids) takes the character's
+   *  CURRENT ★ default (the server resolves it).
+   *  → false (with a notice) when the job is no swap or its character is gone. */
+  function retrySwap(j: Job): boolean {
+    const info = swapOf(j);
+    if (!info) return false;
+    if (!j.characterId) {
+      toast({ title: "Can't retry this image", detail: "its character was deleted" });
+      return false;
+    }
+    if (!firstClick()) return false;
+    const extras = info.refs.extras ?? [];
+    const c = video.characters.find((x) => x.id === j.characterId) ?? null;
+    const ran = refAssetsOf(j.params);
+    const refAssets: SwapRefAssets = {};
+    if (c) {
+      for (const role of SWAP_REF_ROLES) {
+        const id = ran[role];
+        if (id && c.assets[role].some((a) => a.id.toLowerCase() === id)) refAssets[role] = id;
+      }
+    }
+    launchSwap({
+      characterId: j.characterId,
+      characterName: info.characterName,
+      canvasUrl: info.canvasUrl,
+      task: info.task,
+      outfitId: info.outfitId,
+      extraUrls: extras,
+      seed: info.seed,
+      batch: info.batch,
+      steps: info.steps,
+      refs: info.refs,
+      refAssets,
+      refAssetIds: refAssets,
+      ...(j.prompt.trim() ? { prompt: j.prompt.trim() } : {}),
+    });
+    return true;
+  }
+
+  /** One swap on its way: the card now, then POST /api/swap (see above). */
+  function launchSwap(snap: SwapLaunch) {
+    const now = Date.now();
+    const id = crypto.randomUUID();
+    const job: StudioJob = {
+      id,
+      dbId: id,
+      seed: snap.seed ?? 0,
+      prompt: "",
+      width: 0,
+      height: 0,
+      status: "submitting",
+      startedAt: now,
+      mode: "swap",
+      model: "qwen21-bfs",
+      characterId: snap.characterId,
+      params: {
+        swap: {
+          canvasUrl: snap.canvasUrl,
+          refs: snap.refs,
+          // the asset each character slot uses (as the server stores it) — Retry / Reuse read it
+          ...(Object.keys(snap.refAssetIds).length ? { refAssets: snap.refAssetIds } : {}),
+          seed: snap.seed,
+          ...(snap.seed === null ? { seedRandom: true } : {}),
+          batch: snap.batch,
+          steps: snap.steps,
+          ...(snap.outfitId ? { outfitId: snap.outfitId } : {}),
+          task: snap.task,
+          characterName: snap.characterName,
+        },
+        // Gemini writes the prompt first (the fast sweep) — unless a written one is sent along
+        ...(snap.prompt ? {} : { progress: swapWritingProgress(snap.steps) }),
+        creditCost: 0,
+      },
+      ...(snap.prompt ? { prompt: snap.prompt } : {}),
+      stage: "sending",
+    };
+    setJobs((prev) => [job, ...prev]);
+    // the tint: the canvas's own colours — this browser's preview while it has one, else storage
+    void imagePalette(snap.canvasPreview || snap.canvasUrl).then((palette) => {
+      if (palette) patchCard(id, { palette });
+    });
+    postSwap(buildSwapBody(id, snap))
+      .then((data) => {
+        setJobs((prev) =>
+          dedupeJobs(
+            prev.map((j) =>
+              j.id === id
+                ? ({
+                    ...j,
+                    dbId: data.generationId,
+                    jobRef: data.jobRef || j.jobRef,
+                    seed: data.seed || j.seed,
+                    status: j.status === "submitting" ? "queued" : j.status,
+                    stage: undefined,
+                  } as StudioJob)
+                : j,
+            ),
+          ),
+        );
+      })
+      .catch((e) => {
+        const err = e instanceof SwapApiError ? e : new SwapApiError(e instanceof Error ? e.message : String(e), 0);
+        // No generationId: nothing was written (a 400 on the inputs, RunPod or the prompt writer
+        // not configured, no answer at all) — the card turns into the failed tile (`unsent`, ✕
+        // drops it). With one, the row exists under this card's id: a 4xx / 502 failed it (the
+        // prompt refused or not written, the submit refused) — this card IS the row's, failed,
+        // without `unsent`; a 500 means RunPod took the job but the row could not record it —
+        // that job RUNS, so only the stage goes and the row's own events carry on. A card already
+        // settled by the row (Realtime, the poll) keeps what the row said.
+        setJobs((prev) =>
+          prev.map((j) => {
+            if (j.id !== id) return j;
+            const settled = j.status === "done" || j.status === "error";
+            const runs = !!err.generationId && err.status === 500;
+            if (settled || runs) return { ...j, stage: undefined } as StudioJob;
+            return {
+              ...j,
+              stage: undefined,
+              status: "error",
+              error: err.message,
+              ...(err.generationId ? {} : { unsent: true }),
+            } as StudioJob;
+          }),
+        );
+        if (err.refused) toast({ title: "Prompt enhance refused to write this prompt", detail: err.message });
+        else if (err.status === 400) toast({ title: "This image can't be made as it stands", detail: err.message });
+        else toast({ title: "The image could not be started", detail: err.message });
+      });
+  }
+
+  /** "Run again" (and Reuse of a swap row): its inputs back in the Image tab, which opens. The
+   *  seed comes back only when it was picked (a rolled one rolls again); `keepSeed` = Retry. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function reuseSwap(row: any, opts: { keepSeed?: boolean } = {}): boolean {
+    if (!image.applyReuseSwap(row, opts)) return false;
+    setMode("image");
+    const info = swapOf({ params: row?.params ?? null });
+    toast({
+      kind: "ok",
+      title: "Image inputs restored",
+      detail:
+        info && info.seed !== null && (opts.keepSeed || !info.seedRandom)
+          ? `seed ${info.seed} · Prompt enhance writes the prompt again on Generate`
+          : "a new seed · Prompt enhance writes the prompt again on Generate",
+    });
+    return true;
+  }
+
+  /** "Reuse as canvas": a swap result (the graded image `index`, default the first) becomes the
+   *  Image tab's canvas, which opens. `row` = a feed Job or a generations row. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function reuseAsCanvas(row: any, index = 0): boolean {
+    const urls = gradedUrlsOf(row);
+    const url = urls[index] ?? urls[0];
+    if (!url) {
+      toast({ title: "Nothing to reuse", detail: "this image has no finished picture yet" });
+      return false;
+    }
+    if (!image.reuseAsCanvas(url)) return false;
+    setMode("image");
+    return true;
+  }
+
   /** ✕ on a card that never reached the server (no row to clear). */
   const dismissCard = (id: string) => setJobs((prev) => prev.filter((j) => j.id !== id || !isUnsent(j)));
   /** "Clear failed": the route clears the failed rows; the unsent cards (no row) go with them. */
@@ -249,6 +581,12 @@ export function useStudioState() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   function applyReuse(row: any) {
     const p = (row.params ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+    // A swap row (Studio › Image, 2026-09-29): "Run again" — its inputs in the Image tab.
+    if (row.mode === "swap" || (p.swap && typeof p.swap === "object")) {
+      reuseSwap(row);
+      return;
+    }
 
     // A Wan 3.0 row restores its whole job — Gemini's outputs included, so the
     // same inputs compose the same prompt — and the character Subject 1 came
@@ -317,9 +655,17 @@ export function useStudioState() {
     cost,
     // the Video tab (Wan 3.0)
     video,
+    // the bar's tab (Video | Image) and the Image tab (the one-click swap)
+    mode,
+    setMode,
+    image,
     // Generate + Reuse
     generate,
+    generateImage,
+    retrySwap,
     reuseById,
+    reuseSwap,
+    reuseAsCanvas,
     // ui
     videoFilter,
     setVideoFilter,

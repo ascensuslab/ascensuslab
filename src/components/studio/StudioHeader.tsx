@@ -10,13 +10,19 @@
 // Card 5a (2026-09-26): after the "videos · running" line, while any card is still enhancing or
 // sending, the pill "n sending · keep this tab open" (the tab matters until Atlas has the job);
 // it fades out over 1.2 s once the last one is queued (or failed).
+// Studio › Image (2026-09-29): the gallery holds videos and swap images (galleryOf) — "N items · M
+// running" once an image is in the feed, the "videos" wording otherwise; the sending pill counts
+// videos only (a swap needs no open tab once its row exists); the character list sees swap rows.
+// "Clear failed" clears failed VIDEO rows on the server (and every unsent card) — a failed swap
+// row stays (the route knows mode "video" only), so its count leaves those out.
 
 import { useRef, useState } from "react";
 import SpendChip from "@/components/costs/SpendChip";
 import { Popover } from "@/components/ui/Popover";
 import { toast } from "@/components/ui/feedback";
 import { useStudio } from "@/components/studio/useStudioState";
-import { characterNames, isActive, stageOf, videosOf } from "@/components/studio/studioJobs";
+import { characterNames, galleryOf, isActive, isUnsent, stageOf } from "@/components/studio/studioJobs";
+import { isSwapJob } from "@/lib/jobs";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { clearedTitle } from "@/lib/clearFailed";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -52,10 +58,13 @@ export default function StudioHeader() {
   const [open, setOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const videos = videosOf(s.jobs);
-  const running = videos.filter(isActive).length;
-  const sending = videos.filter((j) => stageOf(j) && j.status !== "error").length;
-  const failedN = videos.filter((j) => j.status === "error").length;
+  const items = galleryOf(s.jobs);
+  const anyImage = items.some(isSwapJob);
+  const running = items.filter(isActive).length;
+  const sending = items.filter((j) => !isSwapJob(j) && stageOf(j) && j.status !== "error").length;
+  // what "Clear failed" clears: failed videos, and cards that never reached the server
+  const failedN = items.filter((j) => j.status === "error" && (!isSwapJob(j) || isUnsent(j))).length;
+  const noun = anyImage ? (items.length === 1 ? "item" : "items") : items.length === 1 ? "video" : "videos";
   const f = s.videoFilter;
 
   // The list (2026-09-26): every saved character, then the names only older rows carry (a
@@ -64,7 +73,7 @@ export default function StudioHeader() {
   const known = new Set(chars.map((c) => c.name.toLowerCase()));
   const rows: NameRow[] = [
     ...chars.map((c) => ({ name: c.name, character: c })),
-    ...characterNames(videos, chars)
+    ...characterNames(items, chars)
       .filter((n) => !known.has(n.toLowerCase()))
       .map((n) => ({ name: n, character: null })),
   ];
@@ -92,7 +101,7 @@ export default function StudioHeader() {
     <div className="st-head">
       <span className="st-title">Studio</span>
       <span className="st-sub">
-        <span className="num">{videos.length}</span> {videos.length === 1 ? "video" : "videos"} · <span className="num">{running}</span> running
+        <span className="num">{items.length}</span> {noun} · <span className="num">{running}</span> running
       </span>
       <SendingPill n={sending} />
       <span className="st-spacer" />

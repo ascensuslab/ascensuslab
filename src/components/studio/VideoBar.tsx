@@ -26,6 +26,9 @@
 // Generate pinned at its foot). No hover on phone: a tap on the clip / a person pins its panel as a
 // sheet; the Peek is off (a slot tap opens the finder). A click-catcher behind the sheets closes the
 // topmost layer, then the sheet.
+// Studio › Image (2026-09-29): BarTabs is the Video | Image row (StudioNext mounts this bar or
+// ImageBar); on phone the sheet's header carries the Video | Image seg (PhoneModeSeg) where it said
+// "Video". ⌘⏎ is this bar's only while the Video tab is shown.
 
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
@@ -38,7 +41,7 @@ import CharacterPicker from "@/components/studio/CharacterPicker";
 import BarSlots, { type PeekAsk } from "@/components/studio/BarSlots";
 import BarPane, { PANE_KEY, type PaneMode } from "@/components/studio/BarPane";
 import PromptingSheet from "@/components/studio/PromptingSheet";
-import BarTabs from "@/components/studio/BarTabs";
+import BarTabs, { PhoneModeSeg, takeSheetCarry } from "@/components/studio/BarTabs";
 import { estWanUsd, fmtUsdFlat } from "@/lib/pricing";
 import { characterAvatar } from "@/lib/characters";
 import { WAN_RATIOS } from "@/lib/wan/settings";
@@ -84,6 +87,10 @@ export default function VideoBar() {
   const phone = useIsPhone();
   // phone: the bar sheet expanded (collapsed = the summary row above the tab bar)
   const [sheetOpen, setSheetOpen] = useState(false);
+  // phone: switched here from the Image tab's open sheet — this sheet opens too
+  useEffect(() => {
+    if (takeSheetCarry()) queueMicrotask(() => setSheetOpen(true));
+  }, []);
 
   // the Notes | Prompt choice outlives a reload (per device)
   useEffect(() => {
@@ -153,6 +160,7 @@ export default function VideoBar() {
     const onKey = (e: KeyboardEvent) => {
       if (s.lightboxId) return; // the lightbox owns the keys while open
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        if (s.mode !== "video") return; // the Image tab's bar owns ⌘⏎ then
         e.preventDefault();
         void s.generate();
         return;
@@ -293,7 +301,7 @@ export default function VideoBar() {
         ) : sheetOpen ? (
           <div className="st-pbar-head">
             <span className="st-pbar-grab" aria-hidden />
-            <span className="t">Video</span>
+            <PhoneModeSeg open />
             <span className="k">Wan 3.0</span>
             <span className="st-spacer" />
             <button type="button" className="st-pbar-chev" title="Close" aria-label="Close the generation bar" onClick={() => setSheetOpen(false)}>
@@ -426,7 +434,7 @@ function PhoneBarSummary({ clipUrl, clipLen, person, names, cost, note, blocked,
     <div className="st-pbar-mini" onClick={onOpen}>
       <span className="st-pbar-grab" aria-hidden />
       <div className="st-pbar-hd">
-        <span className="t">Video</span>
+        <PhoneModeSeg />
         <span className="k">Wan 3.0</span>
         <span className="st-spacer" />
         <span className="s">Outfit · Background · Notes</span>

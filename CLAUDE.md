@@ -55,6 +55,9 @@ the RunPod contract, the docs and Krea2 workflow JSONs). Old image rows still re
 - Sanitize `user_id` / `generation_id` / names in storage paths; own-storage URLs only reach ffmpeg.
 
 ## Contracts (where the detail lives)
+- Image (Qwen 2.1 BFS swap on RunPod, 2026-09-29): `docs/SWAP_QWEN21.md` (worker contract, routes, the one-click flow, the
+  Studio UI as built), `docs/SWAP_PROMPT.md` (the prompt writer), `docs/BULK_SWAP.md` (Bulk › Photos); the worker repo is
+  `~/Projects/qwen21-bfs-worker` (`github.com/workordie/qwen21-bfs-worker`).
 - Video: `docs/WAN30_PORT.md` (the Wan 3.0 port), `docs/CHARACTERS_BULK_WAN.md` (characters, wardrobe,
   Bulk clips, props + editable prompt, per-clip looks, thumbnail), `docs/REDESIGN_2026-09.md` (the Stone
   UI + "As built"), `design/redesign-refs/PROMPT_CONTEXT.md` (how the prompt is built, for the designer).

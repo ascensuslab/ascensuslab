@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isSwapRow, settleSwapGeneration } from "@/lib/swapSettle";
 import { isWanRow, settleWanGeneration } from "@/lib/wanSettle";
 
 // The generations sweep behind /api/reconcile (the UIs' mount + fallback poll) and
@@ -9,6 +10,9 @@ import { isWanRow, settleWanGeneration } from "@/lib/wanSettle";
 // artifact rescue, the orphan failure) went with the image pipeline — see
 // archive/image-pipeline/README.md, and the tag image-pipeline-final for the code. A non-Wan row
 // still pending (an image job in flight at the removal — none were) is left as it is.
+// Since 2026-09-29 swap rows (params.swap: Qwen 2.1 BFS on RunPod, docs/SWAP_QWEN21.md) settle
+// here too, through swapSettle (the same path the RunPod webhook and /api/swap/status take;
+// conditional writes, no credits) — which also refreshes a running swap's params.progress.
 
 /** How long one sweep may keep asking providers before it stops (reconcileUserGenerations). */
 const RECONCILE_BUDGET_MS = 20_000;
@@ -44,15 +48,19 @@ export async function reconcileUserGenerations(
       skipped += list.length - i; // out of time: the rest waits for the next sweep
       break;
     }
-    // Wan 3.0 rows (Atlas, BYOK: "atlas:<prediction>", or params.wan while the submit is still
-    // uploading). Anything else has no provider left to ask.
-    if (!isWanRow(row)) continue;
+    // Swap rows (RunPod, params.swap) and Wan 3.0 rows (Atlas, BYOK: "atlas:<prediction>", or
+    // params.wan while the submit is still uploading). Anything else has no provider left to ask.
+    const swap = isSwapRow(row);
+    if (!swap && !isWanRow(row)) continue;
     try {
-      const r = await settleWanGeneration(admin, { ...row, user_id: userId }, undefined, { source: "reconcile" });
+      const own = { ...row, user_id: userId };
+      const r = swap
+        ? await settleSwapGeneration(admin, own, undefined, { source: "reconcile" })
+        : await settleWanGeneration(admin, own, undefined, { source: "reconcile" });
       if (r === "completed") completed++;
       if (r === "failed") failed++;
     } catch (e) {
-      console.error(`reconcile: wan settle failed for ${row.id}:`, e instanceof Error ? e.message : e);
+      console.error(`reconcile: ${swap ? "swap" : "wan"} settle failed for ${row.id}:`, e instanceof Error ? e.message : e);
       skipped++;
     }
   }

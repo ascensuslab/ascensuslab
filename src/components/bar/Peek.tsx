@@ -21,6 +21,20 @@ export type PeekProps = {
   token?: string;
 };
 
+/** The clip player's box above the bar (ClipPanel .player): 220×390, 190×338 on a window under 860 px tall
+ *  (stone.css `@media (max-height:860px)`). Studio › Image's canvas peek (uniform, 2026-09-29) uses it. */
+export function playerBox(): { w: number; h: number } {
+  const short = typeof window !== "undefined" && window.matchMedia("(max-height: 860px)").matches;
+  return short ? { w: 190, h: 338 } : { w: 220, h: 390 };
+}
+
+/** A picture of `w`×`h` fitted inside `box`, keeping its own aspect (whole px); unknown size = the box. */
+export function fitIn(box: { w: number; h: number }, w?: number, h?: number): { w: number; h: number } {
+  if (!w || !h) return box;
+  const k = Math.min(box.w / w, box.h / h);
+  return { w: Math.round(w * k), h: Math.round(h * k) };
+}
+
 /** x for a Peek from the hovered element, relative to the panel it sits in, kept on screen. */
 export function peekX(el: HTMLElement, panel: HTMLElement | null, w: number): number {
   const r = el.getBoundingClientRect();

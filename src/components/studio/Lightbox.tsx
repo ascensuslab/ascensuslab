@@ -11,7 +11,45 @@
 // Reuse + Send to Board. Other rows (old SKY videos) keep the parameter table; the Studio shows
 // no image rows since the image pipeline was removed (2026-09-26), and an image row never gets a
 // Reuse control here.
+// Studio › Image (2026-09-29 — IMAGE.md §4): the set is galleryOf (videos + swap images). A swap
+// row is one item (Cards-2 below; until then one item per graded image). Its rail (SwapRail): the
+// character, the exact inputs with their tokens (canvas @Image1, head / body / expressions
+// @Image2–4, clothing and extras after), task · canvas · settings · cost · file, and the written
+// prompt folded away;
+// the foot (SwapFoot): Download (the original 16-bit PNG + its size), Reuse as canvas, Run again.
+// R / the phone's Reuse = Run again.
+// Cards-2 (2026-09-29, Daniel): a swap row is ONE item (← → move between rows). The gallery tile
+// opens the row on the image it shows ("<id>#k", parseSwapLightboxId). The title drops "image k of
+// n" ("elena/valentine · image · 80 steps") — the stage shows the count.
+// Lightbox-4a (2026-09-29, Daniel — design/handoff-image 2/LIGHTBOX-BATCH.md): the stage is the
+// Stacked strip (SwapCompare: the picked picture, the stack of "orig" + outputs 1…n left of it).
+// Click a card, 0–n or ↑ ↓ pick (0 = the original); the top bar reads "↑ ↓ · 0–n · esc", then
+// "2 / 4" (or "original") and the Compare pill (C; off on open, disabled on the original; its X
+// stays while the lightbox is open). EVERYTHING follows the pick: the item's url (so the top bar's
+// ↓, D and the phone footer), the rail's seed ("—" on the original) and file ("2/4 · output_1.png",
+// "canvas · original"), the rail's Download ("Download 2" / "Download original"); Reuse as canvas
+// takes the picked output (off on the original — the canvas already). Under Download, "Download
+// all n · zip" (n > 1: the graded originals, stored as they are, output_0.png…). The rail's rows
+// (Daniel: only the display comes from the designer) keep the inputs; "task" reads "notes" (what
+// the user typed) and the seed has its own row ("80 steps · ×n" in settings).
+// Grid-groups (2026-09-29, Daniel: "just display them regularly, and put the original LAST"): the
+// strip is a plain column — outputs 1…n, then "orig"; 1–n pick an output, 0 the original, ↑ ↓ walk
+// the column in its visual order (top = 1, the original last; clamped). The gallery opens a batch on
+// the picture clicked in its group ("<id>#k"). Hovering an input thumb in the rail lights its tag in
+// the prompt, as the bar does (PromptText litTokens): a Wan row's @ImageN / @Video1 in the prompt that
+// shipped; a swap row's @ImageN thumb lights <imageN> in the written prompt, opening the fold when it
+// is closed (it stays open). Not on phone (no hover).
+// bulk-k (2026-09-29): SwapRail / SwapFoot live in SwapRailParts.tsx (unchanged), shared with the Bulk ›
+// Photos monitor's lightbox.
+// lut-toggle (2026-09-29, Daniel: "add a lut and no lut version in lightbox to display too"): a row with
+// its raw decodes (job.rawImages) gets the LUT | no LUT pill (L) before Compare — LUT on each open; off, the
+// picked output shows its raw file (the picture, Compare, "2 / 4 · raw", the rail's file, Download n, the
+// top bar's ↓ / D, the phone's Download) and the zip holds the raw files. It lasts across outputs and rows
+// while the lightbox stays open; disabled on the original; hidden on a row without raws.
 
+import { useState } from "react";
+import type { CharacterWithAssets } from "@/lib/characters";
+import { useIsPhone } from "@/lib/useIsPhone";
 import { useStudio } from "@/components/studio/useStudioState";
 import MediaLightbox, { type LightboxItem } from "@/components/ui/MediaLightbox";
 import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd, fmtUsdFlat } from "@/lib/pricing";
@@ -21,9 +59,22 @@ import Button from "@/components/ui/Button";
 import { LoraChip } from "@/components/ui/chips";
 import TokenChip from "@/components/bar/TokenChip";
 import SendToBoard from "@/components/studio/SendToBoard";
+import SwapCompare, { LutPill, parseSwapLightboxId, rawShown } from "@/components/studio/SwapCompare";
+import { byNewest } from "@/components/studio/VideoGallery";
 import { InputLink, ShippedPrompt, inputWhat } from "@/components/studio/RailBits";
-import { lengthOf, matchesVideoFilter, replacedOf, subjectOf, subjectsLabel, subjectsOf, videosOf } from "@/components/studio/studioJobs";
-import { isVideoJob, type Job } from "@/lib/jobs";
+import { SwapFoot, SwapRail, slug } from "@/components/studio/SwapRailParts";
+import {
+  galleryOf,
+  lengthOf,
+  matchesVideoFilter,
+  replacedOf,
+  subjectOf,
+  subjectsLabel,
+  subjectsOf,
+  swapOf,
+  swapTooltip,
+} from "@/components/studio/studioJobs";
+import { isSwapJob, isVideoJob, type Job } from "@/lib/jobs";
 import { VIDEO_URL_RE } from "@/lib/media";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploads } from "@/lib/wan/compose";
@@ -66,25 +117,163 @@ function clipName(j: Job): string {
   return stem(raw);
 }
 
+/** A Wan 3.0 row's rail (see the header): the subject and whom it replaced, the exact inputs, the
+ *  settings table, the prompt that shipped — the hovered input's @ImageN / @Video1 lit in it. */
+function WanRail({ job, characters }: { job: Job; characters: readonly CharacterWithAssets[] }) {
+  const phone = useIsPhone();
+  const [lit, setLit] = useState<string | null>(null);
+  const who = subjectOf(job, characters);
+  const replaced = replacedOf(job);
+  const set = (job.params?.settings ?? {}) as { resolution?: unknown; ratio?: unknown; audio?: unknown };
+  const pw = job.params?.width;
+  const ph = job.params?.height;
+  const len = lengthOf(job);
+  const elapsed = job.completedAt && job.startedAt ? `${((job.completedAt - job.startedAt) / 1000).toFixed(1)} s` : "—";
+  const ins = inputsOf(job);
+  return (
+    <>
+      {job.status === "error" && <StatusPill state="failed">failed · nothing charged</StatusPill>}
+      {job.status === "generating" && <StatusPill state="running">running</StatusPill>}
+      {(job.status === "queued" || job.status === "submitting") && <StatusPill state="queued" />}
+      {job.status === "error" && job.error && <p className="rs-lb-prompt">{job.error}</p>}
+      <div className="st-lbwho">
+        {who.face ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={thumbUrl(who.face, 64)} alt="" onError={thumbFallback} />
+        ) : (
+          <i />
+        )}
+        <span>
+          <b>{who.name || "Subject 1"}</b>
+          {replaced && <span>replaced {replaced}</span>}
+        </span>
+      </div>
+      {ins.length > 0 && (
+        <div className="st-lbins">
+          {ins.map((u) => (
+            <InputLink
+              key={u.token}
+              url={u.url}
+              token={u.token}
+              what={inputWhat(u)}
+              className="in"
+              onHover={phone ? undefined : (on) => setLit(on ? u.token : null)}
+            >
+              {u.role === "video" ? (
+                <video src={`${u.url}#t=0.5`} preload="metadata" muted playsInline />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={thumbUrl(u.url, 200)} alt="" onError={thumbFallback} loading="lazy" />
+              )}
+              <TokenChip token={u.token} media />
+            </InputLink>
+          ))}
+        </div>
+      )}
+      <table className="rs-lb-params">
+        <tbody>
+          <tr><td>resolution · length</td><td>{String(set.resolution ?? "—")} · {len ? `${len} s` : "—"}</td></tr>
+          <tr><td>model</td><td>wan3</td></tr>
+          <tr>
+            <td>ratio</td>
+            <td>
+              {String(set.ratio ?? "adaptive")}
+              {typeof pw === "number" && typeof ph === "number" && pw > 0 && ph > 0 ? ` · ${aspect(pw, ph)}` : ""}
+            </td>
+          </tr>
+          {set.audio === false && <tr><td>sound</td><td>off</td></tr>}
+          <tr><td>time</td><td>{elapsed}</td></tr>
+          <tr><td>cost</td><td>{job.status === "error" ? "$0 · nothing charged" : `${fmtUsdFlat(wanAtlasUsd(job))} · Atlas key`}</td></tr>
+        </tbody>
+      </table>
+      <ShippedPrompt params={job.params} tags="wan" lit={lit} />
+    </>
+  );
+}
+
 export default function Lightbox() {
   const s = useStudio();
-  // Only video rows can be reused (the image pipeline was removed 2026-09-26).
-  const canReuse = (j: Job) => isVideoJob(j);
-  const list = videosOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, s.video.characters));
-  const byId = new Map(list.map((j) => [j.id, j]));
-
-  const items: LightboxItem[] = list.map((j) => {
+  // Video rows and swap images can be reused (the image pipeline's old rows cannot).
+  const canReuse = (j: Job) => isVideoJob(j) || isSwapJob(j);
+  // the gallery's order (newest first — VideoGallery byNewest)
+  const list = byNewest(galleryOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, s.video.characters)));
+  // The open swap row's pick (see the header): 0 = the original, k = output k. The tile's "<id>#k"
+  // opens on output k; a pick lasts until the lightbox moves to another item or closes. Compare
+  // and its line (X, % from the left) last while the lightbox stays open: off / 50 % on open.
+  const want = parseSwapLightboxId(s.lightboxId);
+  const [seen, setSeen] = useState(s.lightboxId);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [compare, setCompare] = useState(false);
+  const [split, setSplit] = useState(50);
+  // the LUT switch (true = the graded files): LUT on each open, kept across outputs and rows
+  const [lut, setLut] = useState(true);
+  if (seen !== s.lightboxId) {
+    setSeen(s.lightboxId);
+    setPicked(null);
+    if (s.lightboxId === null) {
+      setCompare(false);
+      setSplit(50);
+      setLut(true);
+    }
+  }
+  const clampTo = (n: number, v: number) => Math.min(Math.max(1, n), Math.max(1, v));
+  /** A swap row's finished outputs, their raw decodes ([] = none) and its original ("" when it has none). */
+  const frameOf = (job: Job) => ({
+    results: job.status === "done" ? (job.images ?? []) : [],
+    raws: job.status === "done" ? (job.rawImages ?? []) : [],
+    original: swapOf(job)?.canvasUrl ?? "",
+  });
+  // one item per video; one per swap row (its url = the picked picture as shown — graded or raw; the
+  // strip keeps output 1)
+  const byId = new Map<string, { job: Job; pick: number }>();
+  const items: LightboxItem[] = list.flatMap((j): LightboxItem[] => {
+    if (isSwapJob(j)) {
+      const { results, raws, original } = frameOf(j);
+      const want1 = want?.id === j.id ? (picked ?? want.result) : 1;
+      const pick = want1 === 0 && original && results.length ? 0 : clampTo(results.length, want1);
+      byId.set(j.id, { job: j, pick });
+      return [
+        {
+          id: j.id,
+          url: pick === 0 ? original : rawShown(raws, pick, lut) || results[pick - 1],
+          thumb: results[0],
+          video: false,
+          statusWord: j.status === "error" ? `failed — ${j.error ?? ""}` : swapTooltip(j) || j.status,
+        },
+      ];
+    }
+    byId.set(j.id, { job: j, pick: 0 });
     const url = j.images?.[0];
     const video = isVideoJob(j) || (!!url && VIDEO_URL_RE.test(url));
-    return {
-      id: j.id,
-      url: j.status === "done" ? url : undefined,
-      video,
-      statusWord: j.status === "error" ? `failed — ${j.error ?? ""}` : j.status,
-    };
+    return [
+      {
+        id: j.id,
+        url: j.status === "done" ? url : undefined,
+        video,
+        statusWord: j.status === "error" ? `failed — ${j.error ?? ""}` : j.status,
+      },
+    ];
   });
+  const close = () => s.setLightboxId(null);
+  // the open row id as the shell knows it ("<id>#2" → "<id>")
+  const openId = want && byId.has(want.id) ? want.id : s.lightboxId;
+  const openEntry = openId ? byId.get(openId) : undefined;
+  /** Pick a picture of the open swap row (0 = the original). → false when it has no such picture. */
+  const select = (job: Job, k: number): boolean => {
+    const { results, original } = frameOf(job);
+    if (!results.length || k < 0 || k > results.length || (k === 0 && !original)) return false;
+    setPicked(k);
+    return true;
+  };
+  const openFrame = openEntry && isSwapJob(openEntry.job) ? frameOf(openEntry.job) : null;
 
   const title = (j: Job): string => {
+    if (isSwapJob(j)) {
+      // "Aria · image · 80 steps" — a batch too (the frame shows the count)
+      const who = subjectsLabel(subjectsOf(j, s.video.characters));
+      const sw = swapOf(j);
+      return [who || null, "image", sw ? `${sw.steps} steps` : null].filter(Boolean).join(" · ");
+    }
     if (!isWanRow(j)) return isVideoJob(j) ? "video" : "image";
     const who = subjectsLabel(subjectsOf(j, s.video.characters)).replace(/ · /g, " and ");
     const clip = clipName(j);
@@ -99,73 +288,15 @@ export default function Lightbox() {
       .join(" · ");
   };
 
-  const wanRail = (job: Job) => {
-    const who = subjectOf(job, s.video.characters);
-    const replaced = replacedOf(job);
-    const set = (job.params?.settings ?? {}) as { resolution?: unknown; ratio?: unknown; audio?: unknown };
-    const pw = job.params?.width;
-    const ph = job.params?.height;
-    const len = lengthOf(job);
-    const elapsed = job.completedAt && job.startedAt ? `${((job.completedAt - job.startedAt) / 1000).toFixed(1)} s` : "—";
-    const ins = inputsOf(job);
-    return (
-      <>
-        {job.status === "error" && <StatusPill state="failed">failed · nothing charged</StatusPill>}
-        {job.status === "generating" && <StatusPill state="running">running</StatusPill>}
-        {(job.status === "queued" || job.status === "submitting") && <StatusPill state="queued" />}
-        {job.status === "error" && job.error && <p className="rs-lb-prompt">{job.error}</p>}
-        <div className="st-lbwho">
-          {who.face ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={thumbUrl(who.face, 64)} alt="" onError={thumbFallback} />
-          ) : (
-            <i />
-          )}
-          <span>
-            <b>{who.name || "Subject 1"}</b>
-            {replaced && <span>replaced {replaced}</span>}
-          </span>
-        </div>
-        {ins.length > 0 && (
-          <div className="st-lbins">
-            {ins.map((u) => (
-              <InputLink key={u.token} url={u.url} token={u.token} what={inputWhat(u)} className="in">
-                {u.role === "video" ? (
-                  <video src={`${u.url}#t=0.5`} preload="metadata" muted playsInline />
-                ) : (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={thumbUrl(u.url, 200)} alt="" onError={thumbFallback} loading="lazy" />
-                )}
-                <TokenChip token={u.token} media />
-              </InputLink>
-            ))}
-          </div>
-        )}
-        <table className="rs-lb-params">
-          <tbody>
-            <tr><td>resolution · length</td><td>{String(set.resolution ?? "—")} · {len ? `${len} s` : "—"}</td></tr>
-            <tr><td>model</td><td>wan3</td></tr>
-            <tr>
-              <td>ratio</td>
-              <td>
-                {String(set.ratio ?? "adaptive")}
-                {typeof pw === "number" && typeof ph === "number" && pw > 0 && ph > 0 ? ` · ${aspect(pw, ph)}` : ""}
-              </td>
-            </tr>
-            {set.audio === false && <tr><td>sound</td><td>off</td></tr>}
-            <tr><td>time</td><td>{elapsed}</td></tr>
-            <tr><td>cost</td><td>{job.status === "error" ? "$0 · nothing charged" : `${fmtUsdFlat(wanAtlasUsd(job))} · Atlas key`}</td></tr>
-          </tbody>
-        </table>
-        <ShippedPrompt params={job.params} />
-      </>
-    );
-  };
-
   const railBody = (it: LightboxItem) => {
-    const job = byId.get(it.id);
-    if (!job) return null;
-    if (isWanRow(job)) return wanRail(job);
+    const entry = byId.get(it.id);
+    if (!entry) return null;
+    const job = entry.job;
+    if (isSwapJob(job)) {
+      const who = subjectOf(job, s.video.characters);
+      return <SwapRail job={job} pick={entry.pick} lut={lut} name={who.name} face={who.face} />;
+    }
+    if (isWanRow(job)) return <WanRail job={job} characters={s.video.characters} />;
     const video = isVideoJob(job) || (!!job.images?.[0] && VIDEO_URL_RE.test(job.images[0]));
     const elapsed =
       job.completedAt && job.startedAt ? `${((job.completedAt - job.startedAt) / 1000).toFixed(1)}s` : "—";
@@ -214,8 +345,25 @@ export default function Lightbox() {
   };
 
   const railFoot = (it: LightboxItem) => {
-    const job = byId.get(it.id);
-    if (!job) return null;
+    const entry = byId.get(it.id);
+    if (!entry) return null;
+    const job = entry.job;
+    if (isSwapJob(job)) {
+      return (
+        <SwapFoot
+          job={job}
+          pick={entry.pick}
+          lut={lut}
+          zipName={`${slug(subjectOf(job, s.video.characters).name) || "image"}-${(job.dbId ?? job.id).slice(0, 4)}`}
+          onReuseCanvas={() => {
+            if (entry.pick > 0 && s.reuseAsCanvas(job, entry.pick - 1)) close();
+          }}
+          onRunAgain={() => {
+            if (s.reuseSwap(job)) close();
+          }}
+        />
+      );
+    }
     const url = job.status === "done" ? job.images?.[0] : undefined;
     return (
       <div className="st-lbfoot">
@@ -225,7 +373,7 @@ export default function Lightbox() {
             disabled={!job.dbId}
             onClick={() => {
               s.reuseById(job.dbId!);
-              s.setLightboxId(null);
+              close();
             }}
           >
             Reuse
@@ -239,28 +387,113 @@ export default function Lightbox() {
   return (
     <MediaLightbox
       items={items}
-      openId={s.lightboxId}
+      openId={openId}
       onOpen={(id) => s.setLightboxId(id)}
       topLeft={(it) => {
-        const job = byId.get(it.id);
+        const job = byId.get(it.id)?.job;
         return job?.dbId ? job.dbId.slice(0, 4) : "····";
       }}
       kindLabel={(it) => {
-        const job = byId.get(it.id);
-        return job ? title(job) : "video";
+        const entry = byId.get(it.id);
+        return entry ? title(entry.job) : "video";
       }}
       renderRail={railBody}
+      renderMedia={(it) => {
+        const entry = byId.get(it.id);
+        if (!entry || !isSwapJob(entry.job)) return null;
+        const { results, raws, original } = frameOf(entry.job);
+        if (!results.length) return null; // working / failed: the status word, as before
+        return (
+          <SwapCompare
+            original={original}
+            results={results}
+            raws={raws}
+            pick={entry.pick}
+            onPick={(k) => select(entry.job, k)}
+            lut={lut}
+            onLut={() => setLut((v) => !v)}
+            compare={compare}
+            onCompare={() => setCompare((c) => !c)}
+            split={split}
+            onSplit={setSplit}
+          />
+        );
+      }}
+      topExtra={(it) => {
+        // "2 / 4" ("2 / 4 · raw", or "original"), then LUT | no LUT (L) and Compare (C) — both disabled on
+        // the original (Compare off-looking there)
+        const entry = byId.get(it.id);
+        if (!entry || !isSwapJob(entry.job)) return null;
+        const { results, raws, original } = frameOf(entry.job);
+        if (!results.length) return null;
+        const on = compare && entry.pick > 0;
+        const raw = rawShown(raws, entry.pick, lut);
+        return (
+          <>
+            <span className="st-lbpos">{entry.pick === 0 ? "original" : `${entry.pick} / ${results.length}${raw ? " · raw" : ""}`}</span>
+            {raws.length > 0 && <LutPill lut={lut} disabled={entry.pick === 0} onToggle={() => setLut((v) => !v)} />}
+            {original && (
+              <button
+                type="button"
+                className={`st-lbcmp${on ? " on" : ""}`}
+                aria-pressed={on}
+                disabled={entry.pick === 0}
+                title="Compare with the original · C"
+                onClick={() => setCompare((c) => !c)}
+              >
+                Compare<span className="k">C</span>
+              </button>
+            )}
+          </>
+        );
+      }}
+      extraKeys={(e, it) => {
+        // a swap row: 1–n pick an output, 0 the original, ↑ ↓ walk the strip, C = Compare, L = LUT | no LUT
+        if (e.metaKey || e.ctrlKey || e.altKey) return false;
+        const entry = byId.get(it.id);
+        if (!entry || !isSwapJob(entry.job)) return false;
+        const { results, raws, original } = frameOf(entry.job);
+        if (!results.length) return false;
+        if (e.key === "c" || e.key === "C") {
+          e.preventDefault();
+          if (entry.pick > 0 && original) setCompare((c) => !c);
+          return true;
+        }
+        if ((e.key === "l" || e.key === "L") && raws.length) {
+          e.preventDefault();
+          if (entry.pick > 0) setLut((v) => !v);
+          return true;
+        }
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          // the strip's visual order: outputs 1…n, the original last; clamped at both ends
+          e.preventDefault();
+          const order = [...results.map((_, i) => i + 1), ...(original ? [0] : [])];
+          const at = Math.max(0, order.indexOf(entry.pick));
+          select(entry.job, order[Math.min(order.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))]);
+          return true;
+        }
+        if (!/^[0-9]$/.test(e.key) || !select(entry.job, Number(e.key))) return false;
+        e.preventDefault();
+        return true;
+      }}
       railFoot={railFoot}
       railDefaultOpen
       onReuse={(it) => {
-        const job = byId.get(it.id);
-        if (job && !canReuse(job)) return; // an image row: no Reuse (and no notice)
+        const job = byId.get(it.id)?.job;
+        if (job && !canReuse(job)) return; // an old image row: no Reuse (and no notice)
+        // a swap: Run again (its inputs back in the Image tab)
+        if (job && isSwapJob(job)) {
+          if (s.reuseSwap(job)) close();
+          return;
+        }
         if (job?.dbId) {
           s.reuseById(job.dbId);
           s.setLightboxId(null);
         }
       }}
-      keysLine="← → · i · esc"
+      keysLine={
+        openFrame?.results.length ? `↑ ↓ · ${openFrame.original ? 0 : 1}–${openFrame.results.length} · esc` : "← → · i · esc"
+      }
     />
   );
 }

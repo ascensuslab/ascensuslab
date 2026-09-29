@@ -14,6 +14,8 @@ export type Job = {
   height: number;
   status: JobState;
   images?: string[];
+  /** a swap row: its RAW decodes (no LUT), paired 1:1 with `images` (rawSwapImages); absent or [] = none */
+  rawImages?: string[];
   error?: string;
   startedAt: number;
   // Redesign extras (ledger columns) — carried through from the row when known.
@@ -56,27 +58,74 @@ export const HYDRATE_LIMIT = 100;
 // Prod updates arrive via webhook→Realtime long before this fires; this covers
 // Realtime hiccups and local dev, where Atlas can't reach a webhook.
 export const FALLBACK_MS = 12_000;
+// The swap card's live poll (GET /api/swap/status) while a swap runs: its progress (the ticks)
+// moves every 3 s even where no webhook reaches (local dev) and between Realtime pushes.
+export const SWAP_POLL_MS = 3_000;
 
 function num(v: unknown): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
 
-function rowToJob(row: GenRow): Job {
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** A swap row's GRADED images (Qwen 2.1 BFS, docs/SWAP_QWEN21.md) — the ones the UI shows (the raw
+ *  decodes only in the lightbox with its LUT switch off — rawSwapImages, lut-toggle). The worker delivers
+ *  output_0…output_{b-1} (graded) then raw_0…raw_{b-1}: params.swapOutputs with prefix "output"
+ *  when the row has them; else the files named output_<i>.png; else the first params.swap.batch
+ *  URLs (graded come first); else them all. */
+export function gradedSwapImages(urls: readonly string[] | null | undefined, params: unknown): string[] {
+  const list = (urls ?? []).filter((u): u is string => typeof u === "string" && !!u);
+  const p = isObj(params) ? params : {};
+  const outs = Array.isArray(p.swapOutputs) ? p.swapOutputs : [];
+  const graded = outs.flatMap((o) => (isObj(o) && o.prefix === "output" && typeof o.url === "string" ? [o.url] : []));
+  if (graded.length) return graded;
+  const named = list.filter((u) => /\/output_\d+\.png(\?|$)/i.test(u));
+  if (named.length) return named;
+  const batch = isObj(p.swap) ? num(p.swap.batch) : undefined;
+  return batch && batch > 0 ? list.slice(0, batch) : list;
+}
+
+/** A swap row's RAW decodes (the LUT off — lut-toggle, Daniel 2026-09-29: "a lut and no lut version in
+ *  lightbox"), paired 1:1 with gradedSwapImages (raw k = output k before the grade), in the worker's order:
+ *  params.swapOutputs with prefix "raw" when the row has them; else the files named raw_<i>.png; else the
+ *  URLs after the first params.swap.batch (graded first, then raw). [] when there are none, or when they
+ *  don't pair up with the graded ones (another count) — the lightbox's LUT switch is hidden then. */
+export function rawSwapImages(urls: readonly string[] | null | undefined, params: unknown): string[] {
+  const list = (urls ?? []).filter((u): u is string => typeof u === "string" && !!u);
+  const p = isObj(params) ? params : {};
+  const outs = Array.isArray(p.swapOutputs) ? p.swapOutputs : [];
+  let raw = outs.flatMap((o) => (isObj(o) && o.prefix === "raw" && typeof o.url === "string" ? [o.url] : []));
+  if (!raw.length) raw = list.filter((u) => /\/raw_\d+\.png(\?|$)/i.test(u));
+  if (!raw.length) {
+    const batch = isObj(p.swap) ? num(p.swap.batch) : undefined;
+    if (batch && batch > 0) raw = list.slice(batch, 2 * batch);
+  }
+  return raw.length && raw.length === gradedSwapImages(urls, params).length ? raw : [];
+}
+
+/** A generations row → the feed's Job. A swap row (mode "swap"): its seed is params.swap.seed,
+ *  its size 0×0 (the tile is 9:16 whatever the canvas), its images the GRADED ones only (the raw
+ *  decodes apart, in rawImages — the lightbox's no-LUT view). */
+export function rowToJob(row: GenRow): Job {
+  const swap = row.mode === "swap";
+  const sw = swap && isObj(row.params?.swap) ? (row.params!.swap as Obj) : null;
   return {
     id: row.id,
     dbId: row.id,
     jobRef: row.provider_job_id ?? undefined,
-    seed: num(row.params?.seed) ?? 0,
+    seed: (sw ? num(sw.seed) : num(row.params?.seed)) ?? 0,
     prompt: row.prompt ?? "",
-    width: num(row.params?.width) ?? 1024,
-    height: num(row.params?.height) ?? 1024,
+    width: swap ? 0 : (num(row.params?.width) ?? 1024),
+    height: swap ? 0 : (num(row.params?.height) ?? 1024),
     status:
       row.status === "completed"
         ? "done"
         : row.status === "failed"
           ? "error"
           : "generating",
-    images: row.image_urls ?? undefined,
+    images: swap ? (row.image_urls ? gradedSwapImages(row.image_urls, row.params) : undefined) : (row.image_urls ?? undefined),
+    ...(swap && row.image_urls ? { rawImages: rawSwapImages(row.image_urls, row.params) } : {}),
     error: row.error ?? undefined,
     startedAt: new Date(row.created_at).getTime(),
     mode: row.mode,
@@ -98,6 +147,11 @@ function mergeOnto(cur: Job, incoming: Job, row: GenRow): Job {
     next.seed = cur.seed;
     next.width = cur.width;
     next.height = cur.height;
+    // a swap row's graded images (and the raw ones) are picked with its params (the known ones)
+    if (row.mode === "swap" && row.image_urls) {
+      next.images = gradedSwapImages(row.image_urls, cur.params);
+      next.rawImages = rawSwapImages(row.image_urls, cur.params);
+    }
   }
   if (row.character_id === undefined && cur.characterId !== undefined) next.characterId = cur.characterId;
   return next;
@@ -140,6 +194,8 @@ export function dedupeJobs(list: Job[]): Job[] {
       characterId: adv.characterId ?? other.characterId,
       jobRef: adv.jobRef ?? other.jobRef,
       images: adv.images ?? other.images,
+      // the raw decodes go with the images they pair with
+      rawImages: adv.images ? adv.rawImages : other.rawImages,
       error: adv.error ?? other.error,
       seed: adv.seed || other.seed,
       prompt: adv.prompt || other.prompt,
@@ -168,6 +224,12 @@ export function mergeRows(prev: Job[], rows: GenRow[]): Job[] {
   }
   fresh.sort((a, b) => b.startedAt - a.startedAt);
   return dedupeJobs(fresh.length ? [...fresh, ...next] : next);
+}
+
+/** Swap results (Qwen 2.1 BFS on RunPod, the Studio's Image tab): mode "swap", or params.swap
+ *  (a card or row heard without its mode). */
+export function isSwapJob(j: Job): boolean {
+  return j.mode === "swap" || isObj(j.params?.swap);
 }
 
 /** Video results: mode "video" rows, or any mp4/webm output. */

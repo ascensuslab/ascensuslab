@@ -53,6 +53,40 @@ export function estWanUsd(seconds: number, resolution: WanResolution): number {
   return Math.max(0, seconds) * WAN_USD_PER_SECOND[resolution];
 }
 
+// Swap (Qwen 2.1 BFS on RunPod serverless, docs/SWAP_QWEN21.md): APP spend — RunPod bills the
+// app's own account per GPU second, so the settled row's params.gpuSeconds is the exact figure;
+// these are the per-image estimates for the cost line before a run. Measured 2026-09-29 on the
+// RTX 5090 pool, warm, batch 1 (qwen21-bfs-worker README "Results v2": 40 steps ≈ 100 s → $0.043,
+// 80 steps ≈ 150 s → $0.064); 60 interpolated. Batch 2+ buys no per-image saving (sampling is
+// compute-bound), so a batch costs batch × this. A cold worker adds ≈ $0.013 of weight loading.
+export const SWAP_USD_PER_IMAGE: Record<40 | 60 | 80, number> = { 40: 0.043, 60: 0.054, 80: 0.064 };
+const SWAP_PRICE_POINTS = ([40, 60, 80] as const).map((s) => [s, SWAP_USD_PER_IMAGE[s]] as const);
+/** the step range the estimates cover — the Image tab's slider (20–80 in steps of 5) */
+export const SWAP_EST_STEPS = { min: 20, max: 80 } as const;
+const clampSwapSteps = (steps: number) => Math.min(SWAP_EST_STEPS.max, Math.max(SWAP_EST_STEPS.min, steps));
+/** The estimate for one swap: per image at `steps` — clamped to 20–80, linear between the measured
+ *  points (20–40 on the 40–60 slope: $0.032 at 20) — times the batch. */
+export function estSwapUsd(steps: number, batch: number): number {
+  if (!Number.isFinite(steps) || !Number.isFinite(batch) || batch <= 0) return 0;
+  const s = clampSwapSteps(steps);
+  const pts = SWAP_PRICE_POINTS;
+  const seg = s <= pts[1][0] ? 0 : 1; // the segment s falls in (20–40 extends the first)
+  const [s0, u0] = pts[seg];
+  const [s1, u1] = pts[seg + 1];
+  const perImage = Math.max(0, u0 + ((s - s0) * (u1 - u0)) / (s1 - s0));
+  return perImage * batch;
+}
+/** The time one swap takes on a WARM worker, in seconds: 10 s + 1.25 s a step per image (80 steps
+ *  ≈ 110 s — the design's assumption, IMAGE.md "Open"), times the batch (sampling is
+ *  compute-bound: ×2 ≈ 3:40). Steps clamped like estSwapUsd. A cold worker adds its weight
+ *  loading on top; the one-click path adds Gemini's ≈ 20 s before it. */
+export function estSwapSeconds(steps: number, batch: number): number {
+  if (!Number.isFinite(steps) || !Number.isFinite(batch) || batch <= 0) return 0;
+  return (SWAP_SECONDS.base + SWAP_SECONDS.perStep * clampSwapSteps(steps)) * batch;
+}
+/** estSwapSeconds' terms, per image: the fixed part (encode, LUT, decode, grade, save) and a step */
+export const SWAP_SECONDS = { base: 10, perStep: 1.25 } as const;
+
 /** flat tariff prices (carousel, Wan): whole cents, never fmtUsd's sub-cent tail */
 export function fmtUsdFlat(n: number): string {
   return Number.isFinite(n) ? `$${n.toFixed(2)}` : "$—";

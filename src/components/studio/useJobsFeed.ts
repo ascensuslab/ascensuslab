@@ -4,6 +4,11 @@
 // from StudioWorkspace (the wiring is battle-tested; only the Job model moved
 // to src/lib/jobs.ts). One generation = one card, whatever order the
 // optimistic submit, Realtime INSERT and reconcile refetch land in.
+// Swap cards (Studio › Image, 2026-09-29) also get a 3 s poll of GET /api/swap/status while one
+// runs (SWAP_POLL_MS): the route settles / refreshes each row against RunPod and answers its
+// status + live progress, merged onto the card (mergeSwapStatus); a row that reached a final
+// status is then read again whole (images, params) and merged like a Realtime event — so the card
+// is right even when Realtime is late or down. The poll stops when no swap is running.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -13,10 +18,13 @@ import {
   FALLBACK_MS,
   HYDRATE_LIMIT,
   ROW_COLUMNS,
+  SWAP_POLL_MS,
+  isSwapJob,
   mergeRows,
   type GenRow,
   type Job,
 } from "@/lib/jobs";
+import { mergeSwapStatus, type SwapStatusRow } from "@/components/studio/studioJobs";
 
 const creditsChanged = () => window.dispatchEvent(new Event("credits-changed"));
 
@@ -91,11 +99,11 @@ export function useJobsFeed() {
   // the last HYDRATE_LIMIT rows — the first ask for a kind fetches the last
   // HYDRATE_LIMIT rows OF THAT KIND and merges them in. mode='video' is stamped
   // on every video row (studio + bulk); images = everything else, NULL-safe.
-  // The Studio asks for "video" only since the image tabs went (2026-09-26);
-  // the "images" kind stays harmless.
+  // The Studio asks for "video" and "swap" (the Image tab's results, mode='swap',
+  // 2026-09-29); the "images" kind stays harmless.
   const hydratedKinds = useRef<Set<string>>(new Set());
   const hydrateFilter = useCallback((f: string) => {
-    if (f !== "video" && f !== "images") return;
+    if (f !== "video" && f !== "images" && f !== "swap") return;
     if (hydratedKinds.current.has(f)) return;
     hydratedKinds.current.add(f);
     (async () => {
@@ -108,7 +116,7 @@ export function useJobsFeed() {
         .order("created_at", { ascending: false })
         .limit(HYDRATE_LIMIT);
       const { data: rows } =
-        f === "video" ? await base.eq("mode", "video") : await base.or("mode.is.null,mode.neq.video");
+        f === "video" || f === "swap" ? await base.eq("mode", f) : await base.or("mode.is.null,mode.neq.video");
       if (rows?.length) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
     })();
   }, []);
@@ -134,6 +142,49 @@ export function useJobsFeed() {
     }, FALLBACK_MS);
     return () => clearInterval(t);
   }, []);
+
+  // Swap cards: GET /api/swap/status every 3 s while one runs (see the header). A card counts once
+  // it has a row id (the optimistic card has one from the click: the row goes in under it within
+  // a second, and an id the server does not know yet is simply left out of the answer). ≤ 20 ids a
+  // call (the route's cap), the newest first. One call at a time; a failed call waits for the next.
+  const swapRunning = jobs.some(
+    (j) => isSwapJob(j) && !!j.dbId && (j.status === "submitting" || j.status === "queued" || j.status === "generating"),
+  );
+  useEffect(() => {
+    if (!swapRunning) return;
+    let busy = false;
+    let alive = true;
+    const tick = async () => {
+      if (busy) return;
+      const ids = jobsRef.current
+        .filter((j) => isSwapJob(j) && !!j.dbId && (j.status === "submitting" || j.status === "queued" || j.status === "generating"))
+        .map((j) => j.dbId as string)
+        .slice(0, 20);
+      if (!ids.length) return;
+      busy = true;
+      try {
+        const res = await fetch(`/api/swap/status?ids=${ids.join(",")}`, { cache: "no-store" });
+        if (!res.ok || !alive) return;
+        const body = (await res.json().catch(() => null)) as { rows?: SwapStatusRow[] } | null;
+        const rows = Array.isArray(body?.rows) ? body.rows : [];
+        if (!rows.length || !alive) return;
+        setJobs((prev) => mergeSwapStatus(prev, rows).jobs);
+        const settled = rows.filter((r) => r.status === "completed" || r.status === "failed").map((r) => r.id);
+        if (!settled.length) return;
+        const { data } = await createClient().from("generations").select(ROW_COLUMNS).in("id", settled);
+        if (alive && data?.length) setJobs((prev) => mergeRows(prev, data as GenRow[]));
+      } catch {
+        // offline / a platform error page: the next tick asks again
+      } finally {
+        busy = false;
+      }
+    };
+    const t = setInterval(tick, SWAP_POLL_MS);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [swapRunning]);
 
   // "Clear failed" (phase-ah, 2026-09-26): the route stamps dismissed_at on every failed row of
   // the user and answers their ids; those cards leave the feed now, without a reload.

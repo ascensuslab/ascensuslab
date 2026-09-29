@@ -1,5 +1,6 @@
 // The generation card's tint (design handoff 2026-09-26 "5a · quiet palette", CARD.md §2): the
-// palette read off the source clip's first frame, the per-stage motion table, and ONE
+// palette read off the source clip's first frame (a swap card's: off its canvas photo —
+// imagePalette, 2026-09-29, the same recipe), the per-stage motion table, and ONE
 // requestAnimationFrame loop shared by every card that is still working. Browser-only; no React.
 
 // ── the palette ──────────────────────────────────────────────────────────────
@@ -57,11 +58,38 @@ export const NEUTRAL_PALETTE: readonly string[] = [
 const OWN = /^https:\/\/storage\.realstagram\.ai\//;
 const cache = new Map<string, Promise<string[] | null>>();
 
+/** A source we may read pixels from: our own storage or this browser's blob: preview. */
+const readable = (src: string) => typeof document !== "undefined" && !!src && (OWN.test(src) || src.startsWith("blob:"));
+/** Our storage is fetched with crossOrigin + a cache-buster (the app-wide R2 CORS workaround —
+ *  see board/motionboard.ts buildStrip); a blob: preview as it is. */
+function loadSrc(el: HTMLImageElement | HTMLVideoElement, src: string) {
+  if (OWN.test(src)) {
+    el.crossOrigin = "anonymous";
+    el.src = `${src}${src.includes("?") ? "&" : "?"}cors=${Date.now()}`;
+  } else {
+    el.src = src;
+  }
+}
+/** A drawn frame / picture → its palette: drawn at 8×14 (the whole frame squeezed, as the tile
+ *  sees it), then paletteFromPixels. null = a tainted canvas (no CORS on the response). */
+function sample(el: HTMLImageElement | HTMLVideoElement): string[] | null {
+  try {
+    const c = document.createElement("canvas");
+    c.width = 8;
+    c.height = 14;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    if (!x) return null;
+    x.drawImage(el, 0, 0, 8, 14);
+    return paletteFromPixels(x.getImageData(0, 0, 8, 14).data);
+  } catch {
+    return null;
+  }
+}
+
 /** The clip's first frame → its palette (once per source; null = unreadable → the caller falls
- *  back to NEUTRAL_PALETTE). Only our own storage (with crossOrigin + a cache-buster, the app-wide
- *  R2 CORS workaround — see board/motionboard.ts buildStrip) or this browser's blob: preview. */
+ *  back to NEUTRAL_PALETTE). Only our own storage or this browser's blob: preview. */
 export function clipPalette(src: string): Promise<string[] | null> {
-  if (typeof document === "undefined" || !src || !(OWN.test(src) || src.startsWith("blob:"))) return Promise.resolve(null);
+  if (!readable(src)) return Promise.resolve(null);
   const hit = cache.get(src);
   if (hit) return hit;
   const p = new Promise<string[] | null>((resolve) => {
@@ -79,30 +107,36 @@ export function clipPalette(src: string): Promise<string[] | null> {
     v.muted = true;
     v.playsInline = true;
     v.preload = "auto";
-    v.addEventListener(
-      "loadeddata",
-      () => {
-        try {
-          const c = document.createElement("canvas");
-          c.width = 8;
-          c.height = 14;
-          const x = c.getContext("2d", { willReadFrequently: true });
-          if (!x) return finish(null);
-          x.drawImage(v, 0, 0, 8, 14);
-          finish(paletteFromPixels(x.getImageData(0, 0, 8, 14).data));
-        } catch {
-          finish(null); // a tainted canvas (no CORS on the response)
-        }
-      },
-      { once: true },
-    );
+    v.addEventListener("loadeddata", () => finish(sample(v)), { once: true });
     v.addEventListener("error", () => finish(null), { once: true });
-    if (OWN.test(src)) {
-      v.crossOrigin = "anonymous";
-      v.src = `${src}${src.includes("?") ? "&" : "?"}cors=${Date.now()}`;
-    } else {
-      v.src = src;
-    }
+    loadSrc(v, src);
+  });
+  cache.set(src, p);
+  return p;
+}
+
+/** A still picture (a swap card's canvas photo) → its palette: the same 8×14 sampling and output
+ *  as clipPalette, on an <img>. Once per source; null = unreadable. Our storage or blob: only. */
+export function imagePalette(src: string): Promise<string[] | null> {
+  if (!readable(src)) return Promise.resolve(null);
+  const hit = cache.get(src);
+  if (hit) return hit;
+  const p = new Promise<string[] | null>((resolve) => {
+    const img = new Image();
+    let settled = false;
+    const finish = (r: string[] | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      img.onload = null;
+      img.onerror = null;
+      resolve(r);
+    };
+    const timer = setTimeout(() => finish(null), 10000);
+    img.decoding = "async";
+    img.onload = () => finish(sample(img));
+    img.onerror = () => finish(null);
+    loadSrc(img, src);
   });
   cache.set(src, p);
   return p;

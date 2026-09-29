@@ -16,9 +16,20 @@
 //      the verb stays, the pill dims (no `disabled`, so the title = the reason and the click —
 //      onBlockedClick, e.g. the Atlas key dialog — work). `busy` (Bulk's "Uploading 3 of 12…")
 //      dims the pill the same way and its label says what runs.
+// Studio › Image and Bulk › Photos (uniform, 2026-09-29 — Daniel: "The two bars share one shell and one run
+// column. Only the cells that differ in function may differ in content. Nothing may differ in geometry."):
+// `image` = Steps · Batch · Seed in the rows of 1–3 (the same 28 px cells, gap 6), the rest as above:
+//   1. Steps — one cell: "Steps", the slider (20–80 in steps of 5; the filled part --text), the value mono;
+//   2. Batch — ×1 ×2 ×3, one cell each, the Resolution row's cells (the picked one --select; cap3
+//      2026-09-29: ×4 is gone — it ran past the worker's 900 s);
+//   3. Seed  — one cell: "Seed", a mono field (empty = "random", a new seed each run; digits only, at most
+//      10), ✕ back to random when set, the dice (picks one and keeps it);
+//   (phone only: `more` — rows before the cost, Studio › Image's Clothing switch)
+//   the cost carries `costUnit` ("/ image") small after it; no gear (no prompt sheet), so the pill fills
+//   the row — its bottom and right edges are the video pill's.
 // Pure and props-driven.
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 type RunLength = {
   mode: "auto" | "custom";
@@ -58,7 +69,16 @@ type RunSound = {
   onChange: (v: boolean) => void;
 };
 
-export type RunColumnProps = {
+/** Studio › Image / Bulk › Photos: the three rows in place of resolution · length · ratio | sound. */
+export type RunImageCells = {
+  steps: { value: number; min: number; max: number; step: number; onChange: (n: number) => void };
+  /** `per`: what one batch is per — "run" (Studio, the default) · "photo" (Bulk › Photos) */
+  batch: { value: number; options: readonly number[]; onChange: (n: number) => void; per?: string };
+  /** `onChange` gets the field's digits ("" = random again) */
+  seed: { value: number | null; onChange: (digits: string) => void; onRoll: () => void; onClear: () => void };
+};
+
+type VideoCells = {
   resolution: string;
   onResolution: (r: string) => void;
   resolutions?: readonly string[];
@@ -67,13 +87,32 @@ export type RunColumnProps = {
   lengthLabel?: string;
   ratio?: RunRatio;
   sound?: RunSound;
+  image?: undefined;
+};
+
+type ImageCells = {
+  image: RunImageCells;
+  resolution?: undefined;
+  onResolution?: undefined;
+  resolutions?: undefined;
+  length?: undefined;
+  lengthLabel?: undefined;
+  ratio?: undefined;
+  sound?: undefined;
+};
+
+export type RunColumnProps = (VideoCells | ImageCells) & {
   cost: string;
+  /** small after the cost, e.g. "/ image" */
+  costUnit?: string;
   costNote: ReactNode;
   gearOn?: boolean;
   onGear?: () => void;
   primary: RunPrimary;
   /** Bulk's 210 px column */
   wide?: boolean;
+  /** phone: rows between the cells and the cost (Studio › Image's Clothing switch) */
+  more?: ReactNode;
 };
 
 export const LENGTH_MIN = 2;
@@ -121,21 +160,90 @@ function SoundGlyph({ on }: { on: boolean }) {
   );
 }
 
-export default function RunColumn({
-  resolution,
-  onResolution,
-  resolutions = ["480p", "720p", "1080p"],
-  length,
-  lengthLabel,
-  ratio,
-  sound,
-  cost,
-  costNote,
-  gearOn,
-  onGear,
-  primary,
-  wide,
-}: RunColumnProps) {
+/** The Image rows (see the header): Steps · Batch · Seed, each 28 px. */
+function ImageRows({ steps, batch, seed }: RunImageCells) {
+  // the filled part of the track, 0–100 %
+  const p = ((steps.value - steps.min) / Math.max(1, steps.max - steps.min)) * 100;
+  return (
+    <>
+      <div className="st-cell st-steps" title="Sampling steps: more is slower, finer" style={{ "--p": `${p}%` } as CSSProperties}>
+        <span className="l">Steps</span>
+        <input
+          type="range"
+          min={steps.min}
+          max={steps.max}
+          step={steps.step}
+          value={steps.value}
+          aria-label="Steps"
+          onChange={(e) => steps.onChange(Number(e.target.value))}
+        />
+        <span className="num">{steps.value}</span>
+      </div>
+      <div
+        className="st-cells st-batch"
+        role="radiogroup"
+        aria-label={`Batch: images per ${batch.per ?? "run"}`}
+        title={`Batch: images per ${batch.per ?? "run"}`}
+      >
+        {batch.options.map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={n === batch.value}
+            className={`st-cell${n === batch.value ? " on" : ""}`}
+            onClick={() => batch.onChange(n)}
+          >
+            <span className="num">×{n}</span>
+          </button>
+        ))}
+      </div>
+      <div className="st-cell st-seed" title="Seed: empty = a new random seed each run">
+        <span className="l">Seed</span>
+        <input
+          className="num"
+          inputMode="numeric"
+          autoComplete="off"
+          spellCheck={false}
+          value={seed.value ?? ""}
+          placeholder="random"
+          aria-label="Seed (empty = random each run)"
+          onChange={(e) => seed.onChange(e.target.value.replace(/\D/g, "").slice(0, 10))}
+        />
+        {seed.value !== null && (
+          <button type="button" className="b" title="Random each run" aria-label="Clear the seed (random each run)" onClick={seed.onClear}>
+            ✕
+          </button>
+        )}
+        <button type="button" className="b" title="Pick a seed and keep it" aria-label="Pick a random seed and keep it" onClick={seed.onRoll}>
+          <Dice />
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** A die (the seed's dice button). */
+function Dice() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+      <rect x="2" y="2" width="12" height="12" rx="3" />
+      <circle cx="5.6" cy="5.6" r=".9" fill="currentColor" stroke="none" />
+      <circle cx="8" cy="8" r=".9" fill="currentColor" stroke="none" />
+      <circle cx="10.4" cy="10.4" r=".9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export default function RunColumn(props: RunColumnProps) {
+  const { cost, costUnit, costNote, gearOn, onGear, primary, wide, more } = props;
+  // the Video rows' inputs (none on the Image column)
+  const vid = props.image ? null : props;
+  const resolutions = vid?.resolutions ?? ["480p", "720p", "1080p"];
+  const length = vid?.length;
+  const lengthLabel = vid?.lengthLabel;
+  const ratio = vid?.ratio;
+  const sound = vid?.sound;
   const busy = !!primary.busy;
   const blocked = busy || !!primary.blocked;
   const max = Math.max(LENGTH_MIN, Math.min(LENGTH_MAX, length?.max ?? LENGTH_MAX));
@@ -144,104 +252,114 @@ export default function RunColumn({
   const ratioNow = ratio ? (ratio.options[ratioIdx] ?? ratio.value) : "";
   return (
     <div className={`st-run${wide ? " wide" : ""}`}>
-      <div className="st-cells" role="radiogroup" aria-label="Resolution" title="Resolution">
-        {resolutions.map((r) => (
-          <button
-            key={r}
-            type="button"
-            role="radio"
-            aria-checked={r === resolution}
-            className={`st-cell${r === resolution ? " on" : ""}`}
-            onClick={() => onResolution(r)}
-          >
-            {r}
-          </button>
-        ))}
-      </div>
-
-      {length ? (
-        length.mode === "custom" ? (
-          <div className="st-len custom-on" role="group" aria-label="Length" title="Length">
-            <button
-              type="button"
-              className="st-cell"
-              aria-pressed={false}
-              title={`Auto: as long as the clip (${fmtClock(length.auto)})`}
-              onClick={() => length.onChange({ mode: "auto", value: length.value })}
-            >
-              Auto
-            </button>
-            <div className="st-cell on st-slide" title="Custom length">
-              <input
-                type="range"
-                min={LENGTH_MIN}
-                max={max}
-                step={1}
-                value={clamp(length.value)}
-                aria-label="Custom length in seconds"
-                onChange={(e) => length.onChange({ mode: "custom", value: clamp(Number(e.target.value)) })}
-              />
-              <span className="num">{fmtClock(clamp(length.value))}</span>
-            </div>
-          </div>
-        ) : (
-          <div className="st-len" role="group" aria-label="Length" title="Length">
-            <button
-              type="button"
-              className="st-cell on"
-              aria-pressed
-              title="Auto: as long as the clip"
-              onClick={() => length.onChange({ mode: "auto", value: length.value })}
-            >
-              Auto · <span className="num">{fmtClock(length.auto)}</span>
-            </button>
-            <button
-              type="button"
-              className="st-cell custom"
-              aria-pressed={false}
-              onClick={() => length.onChange({ mode: "custom", value: clamp(length.value || length.auto || 5) })}
-            >
-              Custom
-            </button>
-          </div>
-        )
+      {!vid ? (
+        props.image && <ImageRows {...props.image} />
       ) : (
-        <span className="st-cell on" style={{ cursor: "default" }} title="Length">
-          {lengthLabel ?? "Auto"}
-        </span>
-      )}
+        <>
+          <div className="st-cells" role="radiogroup" aria-label="Resolution" title="Resolution">
+            {resolutions.map((r) => (
+              <button
+                key={r}
+                type="button"
+                role="radio"
+                aria-checked={r === vid.resolution}
+                className={`st-cell${r === vid.resolution ? " on" : ""}`}
+                onClick={() => vid.onResolution(r)}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
 
-      {(ratio || sound) && (
-        <div className="st-rs">
-          {ratio && (
-            <button
-              type="button"
-              className="st-cell st-ratio1"
-              title="Ratio · click to change"
-              aria-label={`Aspect ratio: ${ratioNow === "adaptive" ? "adaptive" : ratioNow} · click to change`}
-              onClick={() => ratio.onChange(ratio.options[(ratioIdx + 1) % ratio.options.length])}
-            >
-              <RatioShape r={ratioNow} />
-              <span className="num">{ratioNow === "adaptive" ? "auto" : ratioNow}</span>
-            </button>
+          {length ? (
+            length.mode === "custom" ? (
+              <div className="st-len custom-on" role="group" aria-label="Length" title="Length">
+                <button
+                  type="button"
+                  className="st-cell"
+                  aria-pressed={false}
+                  title={`Auto: as long as the clip (${fmtClock(length.auto)})`}
+                  onClick={() => length.onChange({ mode: "auto", value: length.value })}
+                >
+                  Auto
+                </button>
+                <div className="st-cell on st-slide" title="Custom length">
+                  <input
+                    type="range"
+                    min={LENGTH_MIN}
+                    max={max}
+                    step={1}
+                    value={clamp(length.value)}
+                    aria-label="Custom length in seconds"
+                    onChange={(e) => length.onChange({ mode: "custom", value: clamp(Number(e.target.value)) })}
+                  />
+                  <span className="num">{fmtClock(clamp(length.value))}</span>
+                </div>
+              </div>
+            ) : (
+              <div className="st-len" role="group" aria-label="Length" title="Length">
+                <button
+                  type="button"
+                  className="st-cell on"
+                  aria-pressed
+                  title="Auto: as long as the clip"
+                  onClick={() => length.onChange({ mode: "auto", value: length.value })}
+                >
+                  Auto · <span className="num">{fmtClock(length.auto)}</span>
+                </button>
+                <button
+                  type="button"
+                  className="st-cell custom"
+                  aria-pressed={false}
+                  onClick={() => length.onChange({ mode: "custom", value: clamp(length.value || length.auto || 5) })}
+                >
+                  Custom
+                </button>
+              </div>
+            )
+          ) : (
+            <span className="st-cell on" style={{ cursor: "default" }} title="Length">
+              {lengthLabel ?? "Auto"}
+            </span>
           )}
-          {sound && (
-            <button
-              type="button"
-              className="st-cell st-ratio1 st-sound1"
-              title="Sound · click to change"
-              aria-label={`Sound: ${sound.value ? "on" : "off"} · click to change`}
-              onClick={() => sound.onChange(!sound.value)}
-            >
-              <SoundGlyph on={sound.value} />
-              <span className="num">{sound.value ? "on" : "off"}</span>
-            </button>
+
+          {(ratio || sound) && (
+            <div className="st-rs">
+              {ratio && (
+                <button
+                  type="button"
+                  className="st-cell st-ratio1"
+                  title="Ratio · click to change"
+                  aria-label={`Aspect ratio: ${ratioNow === "adaptive" ? "adaptive" : ratioNow} · click to change`}
+                  onClick={() => ratio.onChange(ratio.options[(ratioIdx + 1) % ratio.options.length])}
+                >
+                  <RatioShape r={ratioNow} />
+                  <span className="num">{ratioNow === "adaptive" ? "auto" : ratioNow}</span>
+                </button>
+              )}
+              {sound && (
+                <button
+                  type="button"
+                  className="st-cell st-ratio1 st-sound1"
+                  title="Sound · click to change"
+                  aria-label={`Sound: ${sound.value ? "on" : "off"} · click to change`}
+                  onClick={() => sound.onChange(!sound.value)}
+                >
+                  <SoundGlyph on={sound.value} />
+                  <span className="num">{sound.value ? "on" : "off"}</span>
+                </button>
+              )}
+            </div>
           )}
-        </div>
+        </>
       )}
+      {more}
 
       <div className="st-cost">
-        <b>{cost}</b>
+        <b>
+          {cost}
+          {costUnit && <small> {costUnit}</small>}
+        </b>
         {/* blocked: the reason replaces the note (the 236 px bar has no room for another row) */}
         {blocked && !busy && primary.blocked ? <span className="why">{primary.blocked}</span> : <span>{costNote}</span>}
       </div>

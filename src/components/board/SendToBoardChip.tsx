@@ -6,6 +6,8 @@
 // /api/board/import. With "Include inputs" on, the send is organized into
 // ROWS via per-item x/y offsets: each source (image, or driving video + ref
 // image on video batches) sits left of the outputs it produced.
+// Bulk › Photos (bulk-k, 2026-09-29): a photos batch sends every GRADED image of each finished photo
+// (swapGradedUrls — the zip's rule; the raw decodes stay out), named <idx>-<n> like the zip.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -17,6 +19,8 @@ import { toast } from "@/components/ui/feedback";
 import { listBoards, createBoard, importToBoard } from "@/components/board/boardApi";
 import type { BoardListing } from "@/components/board/motionboard";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
+import { isSwapBatch } from "@/lib/bulkKind";
+import { swapGradedUrls } from "@/lib/bulkSwap";
 
 const VIDEO_RE = /\.(mp4|webm|mov)(\?|$)/i;
 const PITCH = 270; // board grid pitch (240 card + 30 gap) — matches arrange/import
@@ -52,24 +56,29 @@ export default function SendToBoardChip({ e }: { e: BatchEngine }) {
     } catch {}
   };
 
-  // one entry per completed output, with its item (for inputs + naming)
-  const done = e.items
-    .map((it) => {
-      const gen = it.generation_id ? e.gens[it.generation_id] : undefined;
-      const url = gen?.status === "completed" ? gen.image_urls?.[0] : undefined;
-      return url ? { it, url } : null;
-    })
-    .filter(Boolean) as { it: BatchEngine["items"][number]; url: string }[];
+  // one entry per completed output, with its item (for inputs + naming); a photos batch: one per
+  // graded image of the photo (n = 1…), every other batch its first output (n = 0)
+  const swap = isSwapBatch(e.batch?.params);
+  const done: { it: BatchEngine["items"][number]; url: string; n: number }[] = e.items.flatMap((it) => {
+    const gen = it.generation_id ? e.gens[it.generation_id] : undefined;
+    if (gen?.status !== "completed") return [];
+    if (swap) return swapGradedUrls(gen).map((url, k) => ({ it, url, n: k + 1 }));
+    const url = gen.image_urls?.[0];
+    return url ? [{ it, url, n: 0 }] : [];
+  });
+  /** a card's name stem: "001-<the prompt>" · a photos batch's "001-2" (its zip name) */
+  const stemOf = (it: BatchEngine["items"][number], n: number) =>
+    `${String(it.idx + 1).padStart(3, "0")}-${n ? String(n) : safeLabel(it.prompt)}`;
 
   let items: SendItem[];
   let inCount = 0;
   if (!withInputs) {
-    items = done.map(({ it, url }) => {
+    items = done.map(({ it, url, n }) => {
       const isVideo = VIDEO_RE.test(url);
       return {
         url,
         kind: isVideo ? "video" : "image",
-        name: `${String(it.idx + 1).padStart(3, "0")}-${safeLabel(it.prompt)}${extOf(url, isVideo)}`,
+        name: `${stemOf(it, n)}${extOf(url, isVideo)}`,
       };
     });
   } else {
@@ -83,7 +92,7 @@ export default function SendToBoardChip({ e }: { e: BatchEngine }) {
       string,
       { inputs: { url: string; kind: "video" | "image" }[]; outs: { url: string; label: string }[] }
     >();
-    for (const { it, url } of done) {
+    for (const { it, url, n } of done) {
       const origin = typeof origins[it.source_url] === "string" ? origins[it.source_url] : undefined;
       const key = origin ?? `${it.source_url ?? ""} ${it.pair_url ?? ""}`;
       let g = groups.get(key);
@@ -99,7 +108,7 @@ export default function SendToBoardChip({ e }: { e: BatchEngine }) {
         g = { inputs, outs: [] };
         groups.set(key, g);
       }
-      g.outs.push({ url, label: safeLabel(it.prompt) });
+      g.outs.push({ url, label: n ? String(n) : safeLabel(it.prompt) });
     }
     items = [];
     let r = 0;

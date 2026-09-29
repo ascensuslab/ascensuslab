@@ -6,6 +6,8 @@
 // (caption lifecycle).
 
 import type { BatchRow, GenRow, ItemRow } from "@/components/bulk/batchEngineCore";
+import { SWAP_PROMPT_SEC } from "@/lib/bulkSwap";
+import { estSwapSeconds, estSwapUsd, gpuUsd } from "@/lib/pricing";
 
 export type DisplayState =
   | "pending"
@@ -244,6 +246,8 @@ export function batchTiming(
 // Wan clips batches charge no credits (BYOK): their cost is two dollar
 // figures instead — atlasUsd (the user's own Atlas key) and analysisUsd
 // (Gemini, the app's OpenRouter key).
+// Photos (swap) batches charge no credits either: app spend, in dollars — RunPod's GPU seconds
+// and Gemini's prompts (docs/BULK_SWAP.md).
 
 export type CostInfo = {
   unit: number;
@@ -256,7 +260,21 @@ export type CostInfo = {
   atlasUsd?: number;
   /** Wan batches only: Gemini's analysis of the clips (app spend) — Σ bulk_items.params.analysisUsd */
   analysisUsd?: number;
+  /** Photos (swap) batches only, app spend in dollars: swapGpuUsd + swapPromptUsd */
+  swapUsd?: number;
+  /** RunPod, per photo: its linked generation's params.gpuSeconds × $0.00044 once completed with
+   *  them (exact); estSwapUsd(steps, batch) while it is still to run or has no seconds; 0 for a
+   *  failed photo and, on a cancelled batch, for one never submitted */
+  swapGpuUsd?: number;
+  /** Gemini's prompts: Σ params.promptMeta.usd over every generation of the batch (a retried
+   *  photo's earlier attempts included — each one was written and paid) */
+  swapPromptUsd?: number;
+  /** how many photos swapGpuUsd prices by the estimate (0 = every figure is exact) */
+  swapEstimated?: number;
 };
+
+/** What a photos batch's estimates need: its steps and images per photo (SwapBatchParams). */
+export type SwapCostBasis = { steps: number; batch: number };
 
 const posUsd = (v: unknown): number => {
   const n = Number(v);
@@ -271,7 +289,42 @@ export function batchCost(
   balance: number | null,
   cancelled = false,
   wan = false,
+  /** a photos (swap) batch: its steps / batch (see CostInfo.swapUsd) */
+  swap?: SwapCostBasis | null,
 ): CostInfo {
+  if (swap) {
+    let gpu = 0;
+    let estimated = 0;
+    const est = estSwapUsd(swap.steps, swap.batch);
+    for (const it of items) {
+      const gen = it.generation_id ? gens[it.generation_id] : undefined;
+      const s = itemState(it, gens, {});
+      if (s === "failed") continue; // nothing we can price: a refusal, a failed job
+      if (!gen && cancelled) continue; // never submitted, never will be
+      const secs = gen?.status === "completed" ? posUsd(gen.params?.gpuSeconds) : 0;
+      if (secs > 0) gpu += gpuUsd(secs);
+      else {
+        gpu += est;
+        estimated++;
+      }
+    }
+    let prompt = 0;
+    for (const g of Object.values(gens)) {
+      const meta = g.params?.promptMeta;
+      if (meta && typeof meta === "object") prompt += posUsd((meta as { usd?: unknown }).usd);
+    }
+    return {
+      unit: 0,
+      spent: 0,
+      refunded: 0,
+      projected: 0,
+      balanceAfter: balance,
+      swapUsd: gpu + prompt,
+      swapGpuUsd: gpu,
+      swapPromptUsd: prompt,
+      swapEstimated: estimated,
+    };
+  }
   if (wan) {
     let atlasUsd = 0;
     for (const g of Object.values(gens)) if (g.status !== "failed") atlasUsd += posUsd(g.params?.atlasUsd);
@@ -345,6 +398,30 @@ export function wanEtaSec(
   if (!durations.length || remaining <= 0) return null;
   const mean = durations.reduce((a, b) => a + b, 0) / durations.length;
   return mean * Math.ceil(remaining / Math.max(1, lanes));
+}
+
+/** Photos (swap) batches: "about N min left" — the mean elapsed (created → completed: Gemini's
+ *  prompt + RunPod) of the batch's DONE photos, else the warm-worker estimate (estSwapSeconds +
+ *  Gemini's ≈ 20 s), × ⌈remaining ÷ lanes⌉ (lanes = SWAP_SUBMIT_PARALLEL), in seconds — null when
+ *  nothing remains. A cold worker's first minutes are not in the estimate. Pure. */
+export function swapEtaSec(
+  items: ItemRow[],
+  gens: Record<string, GenRow>,
+  counts: Counts,
+  basis: SwapCostBasis,
+  lanes: number,
+): number | null {
+  const remaining = counts.total - counts.done - counts.failed;
+  if (remaining <= 0) return null;
+  const durations: number[] = [];
+  for (const it of items) {
+    const d = genDurationSec(it.generation_id ? gens[it.generation_id] : undefined);
+    if (d != null) durations.push(d);
+  }
+  const per = durations.length
+    ? durations.reduce((a, b) => a + b, 0) / durations.length
+    : estSwapSeconds(basis.steps, basis.batch) + SWAP_PROMPT_SEC;
+  return per * Math.ceil(remaining / Math.max(1, lanes));
 }
 
 /** A completed generation's elapsed seconds (created → completed), else null. */

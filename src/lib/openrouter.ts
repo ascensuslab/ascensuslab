@@ -1,4 +1,5 @@
-// The ONE LLM transport (2026-09-24): every vision/text call — the Describe tab
+// The ONE LLM transport (2026-09-24): every vision/text call — the Describe tab,
+// the swap prompt writer (chatText, 2026-09-29)
 // and the Wan 3.0 analysis (the image pipeline's bulk captions, studio
 // "Describe → prompt" and carousel planner went with it on 2026-09-26) — goes
 // through OpenRouter's OpenAI-compatible chat endpoint. It replaced two providers: xAI (grok.ts, gone) and Atlas chat
@@ -46,6 +47,8 @@ export type ChatArgs = {
   responseFormat?: JsonSchemaFormat;
   /** let the model think first (OpenRouter `reasoning: {enabled}`) */
   reasoning?: boolean;
+  /** sent as `seed` when given (the swap prompt writer sends 0, as its ComfyUI node did) */
+  seed?: number;
   timeoutMs?: number;
 };
 
@@ -58,7 +61,7 @@ type ChatUsage = {
   model: string;
 };
 
-type ChatOk = { ok: true; content: string; finishReason: string | null; usage: ChatUsage };
+export type ChatOk = { ok: true; content: string; finishReason: string | null; usage: ChatUsage };
 export type ChatErr = {
   ok: false;
   error: string;
@@ -124,6 +127,7 @@ async function chat(args: ChatArgs): Promise<ChatResult> {
     };
   }
   if (args.reasoning) body.reasoning = { enabled: true };
+  if (args.seed !== undefined) body.seed = args.seed;
 
   let res: Response;
   try {
@@ -197,6 +201,15 @@ async function chat(args: ChatArgs): Promise<ChatResult> {
     return { ok: false, error: `${args.model} declined this input`, status: 422, refused: true };
   }
   return { ok: true, content, finishReason, usage };
+}
+
+/** One plain-text chat completion for a caller that builds its own messages and owns its retry
+ *  policy (the swap prompt writer, src/lib/swapPrompt.ts): no inline fallback, no retry here.
+ *  Content with a missing usage block or an odd finish_reason (the swap golden run's reply came
+ *  back "finish=error, 0 tokens" with its full text) is still a success; only no text, a
+ *  content_filter / refusal, or an error envelope fails. */
+export function chatText(args: Omit<ChatArgs, "responseFormat">): Promise<ChatOk | ChatErr> {
+  return chat(args);
 }
 
 export type JsonOk<T> = { ok: true; data: T; usage: ChatUsage };

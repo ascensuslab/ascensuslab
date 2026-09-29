@@ -13,4 +13,7 @@ export const MODELS = {
   wanAnalyze: "google/gemini-3.8-flash",
   /** Wan 3.0 replacement: body sizes from a body picture */
   wanBody: "google/gemini-3.8-flash",
+  /** the swap prompt writer (src/lib/swapPrompt.ts): the model the bfs_fullbody template was
+   *  tuned on and the qwen21 golden run used — its ComfyUI node's default */
+  swapPrompt: "google/gemini-3.8-flash",
 } as const;

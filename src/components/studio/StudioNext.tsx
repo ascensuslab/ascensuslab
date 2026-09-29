@@ -6,11 +6,15 @@
 // panel, peek and sheet that opens above it). All state lives in useStudioState (StudioCtx).
 // (Dev mode's Image tab — the old image gallery + the Compose / Engine / Faceswap inspector —
 // went with the image pipeline on 2026-09-26.)
+// Studio › Image (2026-09-29): the bar's Video | Image tabs (BarTabs, the store's `mode`) pick
+// which bar is mounted — VideoBar or ImageBar (the one-click swap), same shell, same place. Only
+// the mounted bar listens for ⌘⏎ / Esc / paste. The gallery and the lightbox show both kinds.
 
 import { StudioCtx, useStudioState } from "@/components/studio/useStudioState";
 import StudioHeader from "@/components/studio/StudioHeader";
 import VideoGallery from "@/components/studio/VideoGallery";
 import VideoBar from "@/components/studio/VideoBar";
+import ImageBar from "@/components/studio/ImageBar";
 import Lightbox from "@/components/studio/Lightbox";
 import { ToastHost } from "@/components/ui/feedback";
 
@@ -20,7 +24,7 @@ export default function StudioNext() {
     <StudioCtx.Provider value={store}>
       <StudioHeader />
       <VideoGallery />
-      <VideoBar />
+      {store.mode === "image" ? <ImageBar /> : <VideoBar />}
       <Lightbox />
       <ToastHost />
     </StudioCtx.Provider>

@@ -13,6 +13,12 @@
 // when the batch asked for it), then one Wan submit per clip (2 in flight) on
 // the user's own Atlas key. Phase results flow through values returned by each
 // call, never re-read from UI state mid-run.
+// Bulk › Photos batches (kind "swap", docs/BULK_SWAP.md) run too: ONE phase in
+// runSwap — one /api/bulk/generate-swap per photo (8 in flight; each ≈ 25 s:
+// Gemini writes the prompt on the server, then RunPod), claimed server-side like
+// generate-wan. Their rows settle through the 6 s reconcile fallback AND a 3 s
+// poll of /api/swap/status (pollSwap — the useBatchEngine hook drives both), which
+// also carries the worker's live progress into gens[*].params.progress.
 // Every other batch is READ here, never run: old image batches (the caption →
 // submit loop went with the image pipeline, 2026-09-26 — tag
 // image-pipeline-final) and old SKY pairs batches (2026-09-24). Their monitor
@@ -21,8 +27,9 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { parallel } from "@/lib/parallel";
-import { isWanBatch } from "@/lib/bulkKind";
+import { isSwapBatch, isWanBatch } from "@/lib/bulkKind";
 import type { WanBatchParams, WanItemParams } from "@/lib/bulkWan";
+import { swapGradedUrls, type SwapBatchParams, type SwapItemParams } from "@/lib/bulkSwap";
 import { itemState, isSettled } from "@/components/bulk/bulkDerive";
 
 export type BatchParams = {
@@ -55,7 +62,8 @@ export type BatchParams = {
   // from (remote/board-sent videos only). Cosmetic provenance — lets
   // Send-to-Board show the video as the row's input instead of the frame.
   frameOrigins?: Record<string, string>;
-} & Partial<Omit<WanBatchParams, "kind" | "costPerItem">>; // Wan clips batches (kind "wan")
+} & Partial<Omit<WanBatchParams, "kind" | "costPerItem">> // Wan clips batches (kind "wan")
+  & Partial<Omit<SwapBatchParams, "kind" | "costPerItem">>; // Photos batches (kind "swap", docs/BULK_SWAP.md)
 
 export type BatchRow = {
   id: string;
@@ -80,9 +88,9 @@ export type ItemRow = {
   pair_url: string | null; // the character reference image
   fps: number | null;
   max_seconds: number | null;
-  // Bulk Wan (phase-ac) — a clip's own data; read for Wan batches only
-  // (WAN_ITEM_COLS), absent on every other batch
-  params?: WanItemParams | null;
+  // Bulk Wan (phase-ac) — a clip's own data; read for Wan and swap batches only
+  // (WAN_ITEM_COLS), absent on every other batch. A swap item's: SwapItemParams.
+  params?: (WanItemParams & SwapItemParams) | null;
 };
 
 export type GenRow = {
@@ -101,20 +109,37 @@ const GEN_COLS =
   "id, batch_id, status, prompt, image_urls, error, created_at, completed_at, params";
 const ITEM_COLS =
   "id, idx, source_url, width, height, prompt, status, error, generation_id, pair_url, fps, max_seconds";
-/** a Wan batch's items also carry bulk_items.params (phase-ac — a Wan batch cannot exist
+/** a Wan (or swap) batch's items also carry bulk_items.params (phase-ac — neither can exist
  *  without that column, so image batches keep reading ITEM_COLS on any database) */
 const WAN_ITEM_COLS = `${ITEM_COLS}, params`;
+/** batches whose items carry bulk_items.params */
+const hasItemParams = (p: unknown): boolean => isWanBatch(p) || isSwapBatch(p);
 export const FALLBACK_MS = 6000;
 const WAN_ANALYZE_PARALLEL = 8; // Gemini calls in flight (each ≈ 10–20 s, app spend) — 8 since 2026-09-26 (Daniel)
 export const WAN_SUBMIT_PARALLEL = 8; // Wan submits in flight (each downloads the clip and uploads to Atlas) — 8 since 2026-09-26 (Daniel)
 export const WAN_NO_KEY_NOTICE = "Save your Atlas key first — Account menu";
+/** Photos: generate-swap calls in flight (each ≈ 25 s — Gemini writes the prompt, then the RunPod
+ *  submit); RunPod's own queue takes it from there */
+export const SWAP_SUBMIT_PARALLEL = 8;
+/** Photos: the /api/swap/status poll while any swap row of the batch runs (the Studio's
+ *  SWAP_POLL_MS), ≤ SWAP_STATUS_IDS ids a call (the route's cap) */
+export const SWAP_POLL_MS = 3000;
+const SWAP_STATUS_IDS = 20;
 /** An old image batch can't be resumed (its monitor offers no Resume / Retry anyway). */
 const IMAGES_REMOVED_NOTICE = "This image batch can't be resumed — the image pipeline was removed on 2026-09-26.";
 
 const GEN_RANK: Record<string, number> = { pending: 0, processing: 1, completed: 2, failed: 2 };
 
+/** A swap generations row (params.swap is an object) — swapSettle's isSwapRow, client-side. */
+const isSwapGen = (g: GenRow): boolean => {
+  const sw = g.params?.swap;
+  return !!sw && typeof sw === "object" && !Array.isArray(sw);
+};
+const inFlight = (g: GenRow): boolean => g.status === "pending" || g.status === "processing";
+
 /** The item ids with a pending / processing generation (params.bulk.itemId, written by
- *  startWanJob) — the same rule as generate-wan's second belt (2026-09-26). */
+ *  startWanJob / startSwapJob) — the same rule as generate-wan's and generate-swap's second belt
+ *  (2026-09-26). */
 function liveItemIds(gens: Record<string, GenRow>): Set<string> {
   const out = new Set<string>();
   for (const g of Object.values(gens)) {
@@ -156,6 +181,9 @@ export class EngineCore {
   private cancelFlag = false;
   /** survives navigation: the settle→PATCH-done write fires once per batch */
   private doneMarked = false;
+  /** pollSwap: one call at a time; where the next call starts when more than 20 rows run */
+  private polling = false;
+  private pollCursor = 0;
 
   constructor(batchId: string) {
     this.batchId = batchId;
@@ -212,15 +240,15 @@ export class EngineCore {
     const supabase = createClient();
     const itemsQuery = (cols: string) =>
       supabase.from("bulk_items").select(cols).eq("batch_id", this.batchId).order("idx");
-    const wanCols = isWanBatch(this.snap.batch?.params); // known after hydrate
+    const wanCols = hasItemParams(this.snap.batch?.params); // known after hydrate
     const [{ data: b }, { data: its }, { data: gs }] = await Promise.all([
       supabase.from("bulk_batches").select("*").eq("id", this.batchId).maybeSingle(),
       itemsQuery(wanCols ? WAN_ITEM_COLS : ITEM_COLS),
       supabase.from("generations").select(GEN_COLS).eq("batch_id", this.batchId),
     ]);
     let itemList = (its ?? []) as unknown as ItemRow[];
-    // a Wan batch seen for the first time by this read: its items again, with their params
-    if (!wanCols && b && isWanBatch(b.params)) {
+    // a Wan / swap batch seen for the first time by this read: its items again, with their params
+    if (!wanCols && b && hasItemParams(b.params)) {
       itemList = ((await itemsQuery(WAN_ITEM_COLS)).data ?? []) as unknown as ItemRow[];
     }
     const genMap: Record<string, GenRow> = {};
@@ -267,9 +295,10 @@ export class EngineCore {
   };
 
   /** Plain (auto-resume, Resume): runs whatever is missing. `retry` (the user's "Retry n failed"):
-   *  also re-sends the Wan clips whose latest generation failed — each one a new paid prediction on
-   *  the user's Atlas key, so a plain run never does. Only Wan batches run: an old SKY or image
-   *  batch stops with a notice (its rows stay viewable). */
+   *  also re-sends the Wan clips / photos whose latest generation failed — each one a new paid
+   *  prediction (the user's Atlas key; for a photo, Gemini + RunPod on the app's), so a plain run
+   *  never does. Only Wan and photos batches run: an old SKY or image batch stops with a notice
+   *  (its rows stay viewable). */
   runLoop = async (opts?: { retry?: boolean }) => {
     if (this.snap.running) return;
     this.cancelFlag = false;
@@ -279,6 +308,10 @@ export class EngineCore {
       // fetchAll just patched the batch row, so the kind is authoritative here.
       if (this.snap.batch?.params?.kind === "video") {
         this.patch({ notice: "This SKY video batch can't be resumed — the generator was removed." });
+        return;
+      }
+      if (isSwapBatch(this.snap.batch?.params)) {
+        await this.runSwap(fresh, gens0, opts?.retry === true);
         return;
       }
       if (!isWanBatch(this.snap.batch?.params)) {
@@ -414,6 +447,172 @@ export class EngineCore {
     if (noKey) this.patch({ notice: WAN_NO_KEY_NOTICE });
   };
 
+  /** A Bulk › Photos batch (docs/BULK_SWAP.md), inside runLoop (which owns `running`): ONE phase —
+   *  every photo with no generation yet → /api/bulk/generate-swap, SWAP_SUBMIT_PARALLEL at a time,
+   *  shown as "submitting" (≈ 25 s each: the server has Gemini write the prompt, then submits to
+   *  RunPod). A photo whose latest generation failed is sent again only by a `retry` run (the
+   *  user's "Retry n failed": each resend is a new Gemini prompt + RunPod job); one with a live
+   *  generation, linked or not (liveItemIds — the server's belt), never. `claimed` (another
+   *  request holds the photo) → left alone; `skipped` (a live / finished generation) → linked, and
+   *  the batch is read again once the phase ends. A 409 (cancelled elsewhere) stops quietly;
+   *  `notConfigured` (RunPod / OpenRouter missing on the server) stops with the server's words and
+   *  blames no photo. Nothing here moves credits: swap is the app's spend. */
+  private runSwap = async (fresh: ItemRow[], gens0: Record<string, GenRow>, retry: boolean) => {
+    const submitDue = (it: ItemRow, gens: Record<string, GenRow>, live: Set<string>) => {
+      if (it.status === "failed") return false;
+      if (live.has(it.id)) return false; // a submit in flight writes the link only when it returns
+      if (!it.generation_id) return true; // never produced a generation row
+      if (!retry) return false; // a resend = a new Gemini prompt + RunPod job: the user's Retry only
+      const gen = gens[it.generation_id];
+      return !gen || gen.status === "failed"; // generate-swap itself skips a live one
+    };
+
+    // Retry-after-settle: a done batch with real work is running again (the next settle re-marks it)
+    const live0 = liveItemIds(gens0);
+    const due = fresh.filter((it) => submitDue(it, gens0, live0));
+    if (this.snap.batch?.status === "done" && due.length) {
+      this.doneMarked = false;
+      await fetch("/api/bulk/batch", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ batchId: this.batchId, status: "running" }),
+      }).catch(() => {});
+      if (this.snap.batch) this.patch({ batch: { ...this.snap.batch, status: "running" } });
+    }
+
+    const bp = this.snap.batch?.params;
+    let stop: string | null = null;
+    let refetch = false;
+    await parallel(due, SWAP_SUBMIT_PARALLEL, async (it) => {
+      if (this.cancelFlag || stop) return;
+      this.markTransient(it.id, "submitting");
+      try {
+        const res = await fetch("/api/bulk/generate-swap", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ itemId: it.id }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 409) {
+          // batch cancelled from another tab — stop, don't stamp errors
+          this.cancelFlag = true;
+          return;
+        }
+        if (data.notConfigured) {
+          // every further submit would fail the same way: stop, blame no photo
+          stop = typeof data.error === "string" && data.error ? data.error : "Swap isn't set up on the server.";
+          return;
+        }
+        if (!res.ok) {
+          // a failed attempt's row (Gemini refused, the submit failed) is linked server-side
+          if (typeof data.generationId === "string") refetch = true;
+          throw new Error(data.error ?? `HTTP ${res.status}`);
+        }
+        // another request holds this photo's claim: its own link lands with the next read
+        if (data.claimed) return;
+        if (data.skipped) {
+          this.setItemPatch(it.id, { generation_id: data.generationId, error: null });
+          refetch = true;
+          return;
+        }
+        this.setItemPatch(it.id, {
+          generation_id: data.generationId,
+          error: null,
+          params: { ...it.params, ...(typeof data.seed === "number" ? { seed: data.seed } : {}) },
+        });
+        // the row until Realtime / the next read brings the real one (never over one already here)
+        if (!this.snap.gens[data.generationId]) {
+          this.mergeGen({
+            id: data.generationId,
+            batch_id: this.batchId,
+            status: "processing", // startSwapJob answers after the stamp
+            prompt: null,
+            image_urls: null,
+            error: null,
+            created_at: new Date().toISOString(),
+            completed_at: null,
+            params: {
+              swap: { seed: data.seed, batch: bp?.batch, steps: bp?.steps },
+              bulk: { batchId: this.batchId, itemId: it.id, idx: it.idx },
+            },
+          });
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        this.setItemPatch(it.id, { error: msg.startsWith("submit:") ? msg : `submit: ${msg}` });
+      } finally {
+        this.markTransient(it.id, null);
+      }
+    });
+    if (stop) this.patch({ notice: stop });
+    if (refetch && !this.cancelFlag) await this.fetchAll();
+  };
+
+  /** Photos batches: GET /api/swap/status for the batch's swap rows still in flight (the hook calls
+   *  this every SWAP_POLL_MS). The route settles / refreshes each against RunPod; the answer's
+   *  status and live progress land in gens[*].params.progress (a row without progress yet — queued,
+   *  a cold worker — drops it), and a row that reached a final status is read again whole (images,
+   *  params) and merged like a Realtime event. ≤ 20 ids a call: the submitted rows first, rotating
+   *  through them when more than 20 run; the rest are rows still writing their prompt. One call at
+   *  a time; a failed call waits for the next tick. A no-op while nothing runs. */
+  pollSwap = async () => {
+    if (this.polling || !isSwapBatch(this.snap.batch?.params)) return;
+    const live = Object.values(this.snap.gens).filter((g) => isSwapGen(g) && inFlight(g));
+    if (!live.length) return;
+    const submitted = live.filter((g) => g.status === "processing").map((g) => g.id);
+    const writing = live.filter((g) => g.status === "pending").map((g) => g.id);
+    let ids: string[];
+    if (submitted.length > SWAP_STATUS_IDS) {
+      const start = this.pollCursor % submitted.length;
+      ids = [...submitted.slice(start), ...submitted.slice(0, start)].slice(0, SWAP_STATUS_IDS);
+      this.pollCursor = start + SWAP_STATUS_IDS;
+    } else {
+      ids = [...submitted, ...writing].slice(0, SWAP_STATUS_IDS);
+    }
+    this.polling = true;
+    try {
+      const res = await fetch(`/api/swap/status?ids=${ids.join(",")}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const body = (await res.json().catch(() => null)) as { rows?: unknown } | null;
+      const rows = (Array.isArray(body?.rows) ? body.rows : []) as { id?: unknown; status?: unknown; progress?: unknown }[];
+      const settled: string[] = [];
+      const next = { ...this.snap.gens };
+      let changed = false;
+      for (const r of rows) {
+        if (typeof r.id !== "string" || typeof r.status !== "string") continue;
+        const cur = next[r.id];
+        if (!cur) continue;
+        if (r.status === "completed" || r.status === "failed") {
+          settled.push(r.id);
+          continue;
+        }
+        if (!inFlight(cur) || (r.status !== "pending" && r.status !== "processing")) continue;
+        const params: Record<string, unknown> = { ...(cur.params ?? {}) };
+        const progress = r.progress && typeof r.progress === "object" ? r.progress : undefined;
+        if (progress) params.progress = progress;
+        else delete params.progress;
+        const status = GEN_RANK[r.status] > GEN_RANK[cur.status] ? r.status : cur.status;
+        if (status === cur.status && JSON.stringify(cur.params?.progress ?? null) === JSON.stringify(progress ?? null)) continue;
+        next[r.id] = { ...cur, status, params };
+        changed = true;
+      }
+      if (changed) this.patch({ gens: next });
+      if (settled.length) {
+        const { data } = await createClient().from("generations").select(GEN_COLS).in("id", settled);
+        for (const g of (data ?? []) as GenRow[]) this.mergeGen(g);
+      }
+    } catch {
+      // offline / a platform error page: the next tick asks again
+    } finally {
+      this.polling = false;
+    }
+  };
+
+  /** true while any of the batch's swap rows is pending / processing (drives pollSwap's timer) */
+  hasLiveSwap(): boolean {
+    return Object.values(this.snap.gens).some((g) => isSwapGen(g) && inFlight(g));
+  }
+
   cancel = async () => {
     this.cancelFlag = true;
     await fetch("/api/bulk/batch", {
@@ -453,9 +652,17 @@ export class EngineCore {
 
   downloadZip = async () => {
     const { items, gens, batch } = this.snap;
+    const swap = isSwapBatch(batch?.params);
+    // one file per result: a video / image batch's first output as <idx>.<ext>; a photos batch's
+    // GRADED images only (the raw decodes stay out), as <idx>-<n>.png
     const done = items
       .map((it) => ({ it, gen: it.generation_id ? gens[it.generation_id] : undefined }))
-      .filter((x) => x.gen?.status === "completed" && x.gen.image_urls?.[0]);
+      .filter((x) => x.gen?.status === "completed" && x.gen.image_urls?.[0])
+      .flatMap(({ it, gen }) => {
+        const idx = String(it.idx + 1).padStart(3, "0");
+        if (!swap) return [{ raw: gen!.image_urls![0], name: idx }];
+        return swapGradedUrls(gen!).map((raw, n) => ({ raw, name: `${idx}-${n + 1}` }));
+      });
     if (done.length === 0 || this.snap.zipping) return;
     this.patch({
       zipping: true,
@@ -467,16 +674,15 @@ export class EngineCore {
       const zip = new JSZip();
       let failures = 0;
       let fetched = 0;
-      await parallel(done, 4, async ({ it, gen }) => {
+      await parallel(done, 4, async ({ raw, name }, i) => {
         try {
-          const raw = gen!.image_urls![0];
           // A unique query param dodges BOTH caches that serve CORS-less copies:
           // the browser's opaque <img> entry AND — the real culprit —
           // Cloudflare's edge, which HITs on objects cached before the bucket
           // CORS rule (or from no-Origin <img> loads) and returns them with no
           // access-control-allow-origin. A fresh key forces a MISS → R2 →
           // proper CORS headers. cache: "reload" alone can't reach past the edge.
-          const url = `${raw}${raw.includes("?") ? "&" : "?"}cors=${Date.now()}-${it.idx}`;
+          const url = `${raw}${raw.includes("?") ? "&" : "?"}cors=${Date.now()}-${i}`;
           let res: Response | null = null;
           for (let attempt = 0; attempt < 3 && !res?.ok; attempt++) {
             if (attempt) await new Promise((r) => setTimeout(r, 400 * attempt));
@@ -486,7 +692,7 @@ export class EngineCore {
           // videos ride the same zip — never file an .mp4 as .png
           const ext = raw.match(/\.(png|jpe?g|webp|gif|mp4|webm|mov)(\?|$)/i)?.[1]
             ?? ((res.headers.get("content-type") ?? "").startsWith("video/") ? "mp4" : "png");
-          zip.file(`${String(it.idx + 1).padStart(3, "0")}.${ext}`, await res.blob());
+          zip.file(`${name}.${ext}`, await res.blob());
         } catch {
           failures++;
         } finally {

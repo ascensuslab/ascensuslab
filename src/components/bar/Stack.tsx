@@ -9,6 +9,8 @@
 // A hovered or pinned card lifts (translateY(−8px) scale(1.04), rotation 0). With 2+ people the
 // SELECTED card (whose outfit the bar's Outfit slot shows) has a 3 px --select border and sits on
 // top of the fan. Pure and props-driven: the parent owns hover / pin / selection / drop behaviour.
+// Studio › Image (2026-09-29): PhotoCard = the same card for a still picture (the canvas photo —
+// "Canvas", an <img>, never a video probe); StackLayout takes a `width` (Image's left column is 250).
 
 import type { DragEventHandler, MouseEventHandler, ReactNode } from "react";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -99,6 +101,73 @@ export function ClipCard({ url, poster, label, onRemove, over, onDragOver, onDra
   );
 }
 
+export type PhotoCardProps = Hover & {
+  /** the picture (a blob: preview or our storage URL) — null = the empty drop card */
+  src: string | null;
+  /** the tag top-left (default "Canvas") */
+  tag?: string;
+  /** "PNG · 1080×1920" — bottom, mono */
+  label?: string;
+  /** the card's tooltip (e.g. the file name) */
+  title?: string;
+  onRemove?: () => void;
+  removeTitle?: string;
+  /** a file dragged over the card */
+  over?: boolean;
+  onDragOver?: DragEventHandler<HTMLElement>;
+  onDragLeave?: DragEventHandler<HTMLElement>;
+  onDrop?: DragEventHandler<HTMLElement>;
+  /** the empty card's words */
+  emptyTitle?: ReactNode;
+  emptySub?: ReactNode;
+  /** the card is working — shimmers with this word ("uploading") */
+  busy?: ReactNode;
+};
+
+/** The clip card's twin for a still picture (118×206, radius 16, −2° — `.st-clip`). */
+export function PhotoCard({ src, tag = "Canvas", label, title, onRemove, removeTitle, over, onDragOver, onDragLeave, onDrop, emptyTitle, emptySub, busy, ...hover }: PhotoCardProps) {
+  const drop = { onDragOver, onDragLeave, onDrop };
+  if (!src) {
+    return (
+      <div className={`st-clip empty st-photo${over ? " over" : ""}`} role="button" tabIndex={0} title={title} {...hover} {...drop}>
+        {emptyTitle}
+        {emptySub}
+      </div>
+    );
+  }
+  return (
+    <div className={`st-clip st-photo${over ? " over" : ""}`} role="button" tabIndex={0} title={title} {...hover} {...drop}>
+      {/* a blob: preview passes thumbUrl untouched; our storage gets the 400 px preview */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={thumbUrl(src, 400)} alt="" onError={thumbFallback} draggable={false} />
+      <div className="grad" />
+      {busy != null && (
+        <>
+          <span className="st-shimmer" />
+          <span className="st-badge" style={{ left: 10, top: 34 }}>{busy}</span>
+        </>
+      )}
+      <span className="k">{tag}</span>
+      {onRemove && (
+        <button
+          type="button"
+          className="st-x"
+          style={{ right: 8, top: 8 }}
+          title={removeTitle ?? "Remove"}
+          aria-label={removeTitle ?? "Remove"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+        >
+          ✕
+        </button>
+      )}
+      {label && <span className="lb">{label}</span>}
+    </div>
+  );
+}
+
 type PersonCardProps = Hover & {
   name: string;
   avatar?: string | null;
@@ -176,16 +245,18 @@ function PersonCard({ name, avatar, role, pos, z = 2, lifted, selected, onName, 
 
 export type StackPerson = Omit<PersonCardProps, "pos" | "z">;
 
-/** Clip + people + the add card, positioned for 1–3 people. */
-export function StackLayout({ clip, people, max = 3, onAddPerson }: {
+/** Clip + people + the add card, positioned for 1–3 people. `width` overrides the stack's own
+ *  (Image: 250 — one person, no add card). */
+export function StackLayout({ clip, people, max = 3, onAddPerson, width }: {
   clip: ReactNode;
   people: StackPerson[];
   max?: number;
   onAddPerson?: () => void;
+  width?: number;
 }) {
   const L = stackLayout(Math.max(1, people.length));
   return (
-    <div className="st-stack" style={{ width: L.width }}>
+    <div className="st-stack" style={{ width: width ?? L.width }}>
       {onAddPerson && people.length < max && (
         <button
           type="button"

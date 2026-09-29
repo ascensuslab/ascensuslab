@@ -13,8 +13,22 @@
 // goes red, "failed" · the verbatim reason · "nothing charged" (a failed Wan job is never billed
 // on the Atlas key); a card that failed before the server took it has a ✕ on hover (no row to
 // clear). Rows already finished when the page loaded render as before (no tint, no fade).
-// Hover plays muted; sound only in the lightbox.
+// Hover plays muted; sound only in the lightbox. Hover also shows ↓ top-right (cards-2, 2026-09-29):
+// the original mp4, the swap tile's button and place (no Reuse here — it stays in the lightbox).
 // Click a finished tile → the lightbox. The body keeps 360 px at the bottom for the bar.
+// Studio › Image (2026-09-29): the gallery is galleryOf — the videos AND the swap images, newest
+// first (byNewest); a swap row is a SwapTile (the ticks card, IMAGE.md §3), everything else a
+// VideoTile. The empty state speaks for the tab that is open.
+// Grid groups (2026-09-29 — design/handoff-image 3/GALLERY-BATCH.md, turn 6 "Joined, no bars"): a ×n
+// swap row is ONE joined group of n cards spanning n columns (SwapTile) — from the moment its card
+// exists (uniform, 2026-09-29: pending = n ticks cards moving together, done = its n pictures, so the
+// grid never reflows when a batch finishes; batchCount). The grid flows
+// strictly newest first, so a batch may break at a row's end and carry on at the next row's start:
+// batchPieces walks the list with the column cursor and hands each batch its pieces; the column count
+// is read off the grid's computed template (7 on desktop, 3 on phone) and read again on every resize.
+// The gallery's gap and the tiles' outside corners are --vgap / --vrad on .st-vgrid (stone.css).
+// cap3-history (2026-09-29): batchPieces and useGridCols moved to BatchGroup.tsx unchanged (History and the
+// character page flow their grids the same way); batchPieces is re-exported here.
 
 import { useEffect, useRef, useState } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
@@ -26,16 +40,21 @@ import {
   matchesVideoFilter,
   paletteOf,
   stageOf,
+  galleryOf,
   subjectsLabel,
   subjectsOf,
-  videosOf,
+  tintStageOf,
 } from "@/components/studio/studioJobs";
 import GenTint from "@/components/studio/GenTint";
-import { NEUTRAL_PALETTE, clipPalette, type TintStage } from "@/components/studio/cardTint";
+import SwapTile, { DownloadGlyph } from "@/components/studio/SwapTile";
+import { batchPieces, useGridCols } from "@/components/studio/BatchGroup";
+import { swapLightboxId } from "@/components/studio/SwapCompare";
+import { NEUTRAL_PALETTE, clipPalette } from "@/components/studio/cardTint";
 import { TileFail } from "@/components/ui/unified";
 import { fmtClock } from "@/components/bar/RunColumn";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import type { Job } from "@/lib/jobs";
+import { downloadUrl } from "@/lib/download";
+import { isSwapJob, type Job } from "@/lib/jobs";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { useIsPhone } from "@/lib/useIsPhone";
 
@@ -65,16 +84,14 @@ function releaseSlot() {
   else inFlight = Math.max(0, inFlight - 1);
 }
 
-/** The tint's stage: the optimistic card's while it has one, else the row's status; a done row
- *  whose frame is not drawn yet is "loading". */
-function tintStageOf(j: Job): TintStage {
-  const stage = stageOf(j);
-  if (stage === "enhancing") return 0;
-  if (stage === "sending" || j.status === "submitting") return 1;
-  if (j.status === "queued") return 2;
-  if (j.status === "generating") return 3;
-  return 4;
-}
+/** Newest first, whatever order the feed merged the rows in (2026-09-29): the feed prepends rows it
+ *  had not seen (mergeRows), so the video and the swap backfills — two separate reads racing at
+ *  mount — could put every video before every image (or the other way round). An optimistic card
+ *  is the newest (its click time); a row, its created_at. */
+export const byNewest = (list: readonly Job[]): Job[] => [...list].sort((a, b) => b.startedAt - a.startedAt);
+
+/** The gallery's row flow (BatchGroup.tsx — re-exported here, where it was first defined). */
+export { batchPieces };
 
 /** The card's 4 tint colours: the ones read at the Generate click (the card carries them), else —
  *  a row heard without them, e.g. a reload mid-generation — read now from the row's clip, else
@@ -218,7 +235,8 @@ function VideoTile({
       aria-label={url ? "Open" : undefined}
       onClick={url ? (phone ? openPhone : onOpen) : undefined}
       onKeyDown={(e) => {
-        if (url && (e.key === "Enter" || e.key === " ")) {
+        // Enter / Space on the ↓ belong to it
+        if (url && e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           onOpen();
         }
@@ -304,6 +322,23 @@ function VideoTile({
           {isNew && <i className="st-vnew" />}▶ {fmtClock(len)}
         </span>
       )}
+      {url && !failed && !active && !phone && (
+        <span className="st-sacts">
+          <a
+            href={url}
+            download
+            title="Download the original"
+            aria-label="Download the original"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              void downloadUrl(url);
+            }}
+          >
+            <DownloadGlyph />
+          </a>
+        </span>
+      )}
       {label && (
         <span className="st-vwho" title={label}>
           {firstFace ? (
@@ -322,30 +357,48 @@ function VideoTile({
 export default function VideoGallery() {
   const s = useStudio();
   const characters = s.video.characters;
-  const shown = videosOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, characters));
+  const shown = byNewest(galleryOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, characters)));
+  const image = s.mode === "image";
+  const phone = useIsPhone();
+  const [gridRef, cols] = useGridCols(phone ? 3 : 7);
+  const pieces = batchPieces(shown, cols);
 
   return (
     <div className="st-body bar">
       {shown.length === 0 ? (
         <div className="st-vempty">
-          <b>{s.videoFilter.kind === "all" ? "No videos yet" : "Nothing here"}</b>
+          <b>{s.videoFilter.kind !== "all" ? "Nothing here" : image ? "No images yet" : "No videos yet"}</b>
           <span>
-            {s.videoFilter.kind === "all"
-              ? "Add a clip and a character below, then Generate."
-              : "Switch the filter to All to see the rest."}
+            {s.videoFilter.kind !== "all"
+              ? "Switch the filter to All to see the rest."
+              : image
+                ? "Drop a photo and pick a character below, then Generate."
+                : "Add a clip and a character below, then Generate."}
           </span>
         </div>
       ) : (
-        <div className="st-vgrid">
-          {shown.map((j) => (
-            <VideoTile
-              key={j.id}
-              j={j}
-              characters={characters}
-              onOpen={() => s.setLightboxId(j.id)}
-              onDismiss={() => s.dismissCard(j.id)}
-            />
-          ))}
+        <div className="st-vgrid" ref={gridRef}>
+          {shown.map((j) =>
+            isSwapJob(j) ? (
+              <SwapTile
+                key={j.id}
+                j={j}
+                characters={characters}
+                pieces={pieces.get(j.id)}
+                onOpen={(i) => s.setLightboxId(swapLightboxId(j.id, i))}
+                onDismiss={() => s.dismissCard(j.id)}
+                onRetry={() => s.retrySwap(j)}
+              />
+            ) : (
+              <VideoTile
+                key={j.id}
+                j={j}
+                characters={characters}
+                onOpen={() => s.setLightboxId(j.id)}
+                onDismiss={() => s.dismissCard(j.id)}
+              />
+            ),
+          )}
         </div>
       )}
     </div>

@@ -38,10 +38,13 @@ export function LookThumbs({
   outfit,
   background,
   className,
+  unit = "this clip",
 }: {
   outfit: { item: WardrobeItem | { url: string; name?: string | null }; own: boolean } | null;
   background: { item: WardrobeItem | { url: string; name?: string | null }; own: boolean } | null;
   className?: string;
+  /** the tooltip's word for its own ("this clip"; Bulk › Photos: "this photo") */
+  unit?: string;
 }) {
   if (!outfit && !background) return null;
   const one = (kind: string, x: NonNullable<typeof outfit>) => (
@@ -52,7 +55,7 @@ export function LookThumbs({
       src={thumbUrl(x.item.url, 64)}
       onError={thumbFallback}
       alt=""
-      title={`${kind} · ${x.item.name || "picture"} · ${x.own ? "this clip" : "batch"}`}
+      title={`${kind} · ${x.item.name || "picture"} · ${x.own ? unit : "batch"}`}
     />
   );
   return (

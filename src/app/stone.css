@@ -231,6 +231,10 @@
 .st-toggle.sm{width:32px;height:18px;border-radius:9px}
 .st-toggle.sm::after{width:14px;height:14px}
 .st-toggle.sm.on::after{left:16px}
+/* Studio › Image: the 26×16 switch on the Clothing thumb */
+.st-toggle.xs{width:26px;height:16px;border-radius:8px}
+.st-toggle.xs::after{width:12px;height:12px}
+.st-toggle.xs.on::after{left:12px}
 .st-toggle:disabled{opacity:.45;cursor:default}
 .st-toggle:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
 .st-check{display:inline-flex;align-items:center;gap:8px;font-size:var(--t-xs);color:var(--text-2);cursor:pointer;user-select:none}
@@ -357,6 +361,36 @@
 .st-ratio1 .sh.auto{border-style:dashed}
 .st-ratio1 .num{font:500 11px/1 var(--font-num)}
 .st-sound1 svg{display:block;flex:none}
+/* uniform (2026-09-29, Daniel: "one shell and one run column"): Studio › Image and Bulk › Photos run this column too —
+   Steps · Batch · Seed in the rows of resolution · length · ratio | sound (the same 28 px cells, gap 6): Steps = one
+   cell ("Steps", the slider — 2 px track, the filled part --text, the 14 px --primary thumb of the length slider —
+   the value mono); Batch = three cells ×1 ×2 ×3, the resolution row's own grid (.st-cells; cap3 2026-09-29 — ×4
+   is gone); Seed = one cell ("Seed", a mono field, ✕, the
+   dice). The cost's unit ("/ image") small after it. */
+.st-steps,.st-seed{justify-content:flex-start;cursor:default}
+.st-steps:hover,.st-seed:hover{filter:none}
+.st-steps{gap:8px;padding:0 10px}
+.st-steps .l,.st-seed .l{flex:none;color:var(--text-2)}
+.st-steps .num{flex:none;min-width:16px;text-align:right;font:500 11px/1 var(--font-num);color:var(--text)}
+.st-steps input[type="range"]{flex:1;min-width:0;margin:0;height:28px;background:none;-webkit-appearance:none;appearance:none;cursor:pointer}
+.st-steps input[type="range"]::-webkit-slider-runnable-track{height:2px;border-radius:2px;
+  background:linear-gradient(90deg,var(--text) var(--p,100%),color-mix(in oklch,var(--text) 22%,transparent) var(--p,100%))}
+.st-steps input[type="range"]::-moz-range-track{height:2px;border-radius:2px;background:color-mix(in oklch,var(--text) 22%,transparent)}
+.st-steps input[type="range"]::-moz-range-progress{height:2px;border-radius:2px;background:var(--text)}
+.st-steps input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-6px;border:0;border-radius:50%;background:var(--primary)}
+.st-steps input[type="range"]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--primary)}
+.st-steps input[type="range"]:focus-visible{outline:none}
+.st-steps input[type="range"]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--focus)}
+.st-seed{gap:2px;padding:0 3px 0 10px;cursor:text}
+.st-seed .l{margin-right:6px}
+.st-seed input{flex:1;min-width:0;border:0;outline:none;background:none;padding:0;color:var(--text);font:400 11px/1 var(--font-num)}
+.st-seed input::placeholder{color:var(--text-3)}
+.st-seed:focus-within{box-shadow:inset 0 0 0 1.5px var(--focus)}
+.st-seed .b{appearance:none;flex:none;width:22px;height:22px;border:0;padding:0;border-radius:6px;background:none;color:var(--text-2);font-size:10px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+.st-seed .b:hover{color:var(--text);background:var(--raised)}
+.st-seed .b:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-cost b small{font:400 11px/1 var(--font-ui);color:var(--text-2)}
 .st-cost{display:flex;flex-direction:column;gap:1px;min-width:0}
 .st-cost b{font:500 16px/1.25 var(--font-num)}
 /* two lines at most: the note, or — while blocked — the reason in its place */
@@ -598,14 +632,9 @@ textarea.st-prompt-text{color:var(--text)}
 .st-cp-vids{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
 button.st-cp-vid{appearance:none;border:0;padding:0;font:inherit;color:#fff;cursor:pointer;text-align:left}
 .st-cp-vid:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-cp-vid.ghost,.st-cp-vid.live,.st-cp-vid.fail{background:var(--surface-2)}
+.st-cp-vid.ghost{background:var(--surface-2)}
 .st-cp-vid .st-badge.tl{left:6px;top:6px}
-.st-cp-vid .st-badge.bl{left:6px;bottom:6px}
 .st-cp-vid .st-badge.br{right:6px;bottom:6px}
-.st-cp-vid .why{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:10px;font-size:11px;line-height:1.35;color:var(--text-2)}
-.st-cp-vid .why b{color:var(--bad);font-weight:600;font-size:var(--t-xs)}
-.st-cp-vid .why span{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.st-cp-vid .why .n{color:var(--text-3)}
 .st-cp-empty{position:relative;height:190px;border-radius:18px;overflow:hidden;background:var(--surface-2);display:flex;align-items:center;justify-content:center}
 .st-cp-empty .ghosts{position:absolute;inset:14px;display:grid;grid-template-columns:repeat(8,1fr);gap:8px;opacity:.13;filter:grayscale(1);pointer-events:none}
 .st-cp-empty .ghosts>*{width:100%;height:100%;min-height:0;object-fit:cover;border-radius:10px;background:var(--text-3);display:block}
@@ -826,16 +855,7 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-htile .cost{left:6px;bottom:6px;z-index:2}
 .st-htile .len{right:6px;top:6px;z-index:2}
 .st-htile .pkd{left:6px;right:auto;top:6px;z-index:4}
-.st-htile:has(.st-shimmer){background:var(--surface-2);cursor:default}
-.st-htile .state{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px;
-  text-align:center;font-size:11px;line-height:1.35;color:var(--text-2)}
-.st-htile .state b{font-size:var(--t-xs);font-weight:600;color:var(--text)}
-.st-htile .state .num{font-family:var(--font-num)}
-.st-htile.fail{background:var(--bad-tint)}
-.st-htile.fail .state{color:rgba(255,255,255,.78)}
-.st-htile.fail .state b{color:#fff}
-.st-htile.fail .state .why{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.st-htile.fail .state .money{color:rgba(255,255,255,.6);font-size:10px}
+.st-htile.work{cursor:default} /* the working / failed states: the generation card (GenCard, .st-gcard below) */
 
 /* ── History · the side panel (Videos) ── */
 .st-hsel{display:flex;gap:12px}
@@ -865,7 +885,7 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 
 /* ── History · Batches + Describes rows (--surface-2, radius 16) ── */
 .st-brows{display:flex;flex-direction:column;gap:6px}
-.st-brow{display:grid;grid-template-columns:auto minmax(120px,1fr) 150px 150px 56px 64px 44px;gap:14px;align-items:center;padding:8px 14px 8px 8px;
+.st-brow{display:grid;grid-template-columns:auto minmax(120px,1fr) minmax(150px,1fr) max-content 56px 64px 44px;gap:14px;align-items:center;padding:8px 14px 8px 8px;
   border-radius:16px;background:var(--surface-2);font-size:var(--t-sm);cursor:pointer;min-width:0}
 .st-brow:hover{background:var(--surface-3)}
 .st-brow:focus-visible,.st-drow:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
@@ -1064,10 +1084,11 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-clipsheet .ft .st-link{font-size:var(--t-xs)}
 .st-clipsheet .ft .st-link:disabled{opacity:.45;cursor:default;text-decoration:none}
 .st-why.bad{color:var(--bad)}
-.st-clipsheet .st-ta,.st-bbar .st-ta,.st-barpane .st-ta{appearance:none;box-sizing:border-box;width:100%;border:0;outline:none;resize:none;margin:0;padding:9px 12px;
+.st-clipsheet .st-ta,.st-bbar .st-ta,.st-barpane .st-ta,.st-iprompt .st-ta{appearance:none;box-sizing:border-box;width:100%;border:0;outline:none;resize:none;margin:0;padding:9px 12px;
   border-radius:12px;background:var(--surface-3);color:var(--text);font:400 var(--t-sm)/1.45 var(--font-ui)}
-.st-clipsheet .st-ta::placeholder,.st-bbar .st-ta::placeholder,.st-barpane .st-ta::placeholder{color:var(--text-3)}
-.st-clipsheet .st-ta:focus,.st-bbar .st-ta:focus,.st-barpane .st-ta:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
+.st-clipsheet .st-ta::placeholder,.st-bbar .st-ta::placeholder,.st-barpane .st-ta::placeholder,.st-iprompt .st-ta::placeholder{color:var(--text-3)}
+.st-clipsheet .st-ta:focus,.st-bbar .st-ta:focus,.st-barpane .st-ta:focus,.st-iprompt .st-ta:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
+.st-iprompt .st-ta.grow{flex:1;min-height:0}
 
 /* the Bulk bar (round 2, matched to Studio's 236 px bar): the batch stack (262) · outfit 102 · background 102 ·
    props 94 · line · Prompt enhance + notes (fills) · run (210) */
@@ -1114,6 +1135,50 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 @media (max-width:1360px){
   .st-bstack{zoom:.86}
 }
+
+/* Bulk › Photos · Qwen 2.1 (2026-09-29; BulkNext PhotosScreen · PhotoGrid · BulkPhotoBar · BulkTabs): the
+   Clips | Photos tabs sit over the Bulk bar in both modes (.st-bar-wrap); the photo grid is the clip grid
+   with a picture in each tile; the photos bar is Studio › Image's .st-ibar with the batch stack on the left
+   (uniform, 2026-09-29: the same shell as the clips bar — stack 262 · More references 330 · line · Notes · line ·
+   RunColumn wide 210 with Steps / Batch / Seed, the batch's line under the price, "Queue 12 photos ⌘⏎"). */
+.st-phototile{cursor:pointer}
+.st-phototile>img{object-position:50% 20%}
+.st-phototile .st-x:focus-visible{opacity:1}
+.st-phototile.bad::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--bad);pointer-events:none;z-index:1}
+.st-clipcap.bad{color:var(--bad)}
+.st-clipflag.err:disabled{cursor:default;opacity:.6}
+/* the batch stack: the first four photos as the clips' 2×2 minis (57×101, −2°; a click adds photos) + "12 photos" */
+.st-pminis{position:absolute;left:0;top:2px;display:grid;grid-template-columns:repeat(2,57px);grid-template-rows:repeat(2,101px);gap:4px;
+  transform:rotate(-2deg);cursor:pointer;outline:none;border-radius:10px}
+.st-pminis:focus-visible{box-shadow:0 0 0 2px var(--focus)}
+.st-pminis .mini{border-radius:10px;overflow:hidden;background:#000;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.st-pminis .mini img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block}
+.st-pminis .mini.up img{opacity:.55}
+.st-pminis .mini.empty{background:var(--surface-3);box-shadow:none}
+.st-psum{position:absolute;left:130px;top:10px;font-size:11px;color:var(--text-2);white-space:nowrap;pointer-events:none}
+.st-psum .num.on{color:var(--text)}
+/* Notes · every photo (uniform, 2026-09-29): Studio's Notes box — "read by prompt enhance" in its bottom-right corner
+   (.st-barpane-notes .cap); a failed Queue's error takes the corner, red, across the box (the whole text in its title) */
+.st-barpane-notes .cap.bad{left:12px;color:var(--bad);overflow:hidden;text-overflow:ellipsis;pointer-events:auto}
+/* per photo (bulk-l): the selection's scope line under "More references" (+ "Batch’s"), the Clothing tile's
+   inherited (55 %) and none / mixed states, the Notes' scope and its per-photo links, the stack's selection */
+.st-irefs-scope{flex:none;display:flex;align-items:center;gap:6px;min-width:0;margin-top:-3px}
+.st-irefs-scope .st-bslot-scope{flex:0 1 auto;margin-top:0;min-width:0}
+.st-irefs-scope .st-bslot-scope .n{color:var(--text-3)}
+.st-irefs-scope .st-link{flex:none;font-size:11px}
+.st-iref.inh>img{opacity:.55}
+.st-irefs-grid .st-dash.st-iref-none{gap:2px;padding:0 4px;text-align:center}
+.st-iref-none b{font-size:11px;font-weight:600;color:var(--text);line-height:1.2}
+.st-iref-none span{font-size:10px;color:var(--text-3);line-height:1.2}
+.st-bpnotes .st-iprompt-head .st-h{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.st-bpnotes .st-iprompt-head .sc{font-weight:400;color:var(--text-3)}
+.st-bpnotes .st-iprompt-head .sc.on{color:var(--text)}
+.st-bpnotes-own{flex:none;font-size:11px;color:var(--text-3)}
+.st-bpnotes-batch{flex:none;font-size:11px}
+.st-bpnotes .st-ta:disabled{opacity:.55;cursor:not-allowed}
+.st-psel{pointer-events:auto}
+.st-psel .st-link{font-size:11px}
+.st-pminis.sel{cursor:default}
 
 /* the Wan batch monitor: aggregate · rows · the rail */
 .st-magg{flex:none;padding:0 404px 14px 24px;display:flex;flex-direction:column;gap:8px}
@@ -1210,9 +1275,10 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
    Studio Photo Stack.dc.html. Scoped to the Studio's own classes (st-v*, st-ref*, st-clip*,
    st-char*, st-sheet-*, st-lb*): nothing here restyles the shared kit elsewhere. */
 
-/* gallery: 7-up, 9:16, radius 10, gap 6 */
-.st-vgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
-.st-vtile{border-radius:10px;background:#161412}
+/* gallery: 7-up, 9:16 — gap 10, the tiles' corners 14 (grid-groups 2026-09-29: GALLERY-BATCH.md's "normal 10 px"
+   gap and "normal 14 px" corners, turn 6; were 6 / 10). --vgap / --vrad are also what the batch groups read */
+.st-vgrid{--vgap:10px;--vrad:14px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--vgap)}
+.st-vtile{border-radius:var(--vrad,10px);background:#161412}
 .st-vtile.done{cursor:pointer}
 .st-vtile.done:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
 .st-vwho{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);box-sizing:border-box;display:flex;align-items:center;gap:5px;
@@ -1221,7 +1287,7 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
 .st-vwho img,.st-vwho i{width:16px;height:16px;border-radius:50%;object-fit:cover;flex:none;background:rgba(255,255,255,.2)}
 .st-vwho .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .st-vtile>canvas.st-vstill{position:absolute;inset:0;width:100%;height:100%;display:block}
-.st-vtile .rs-tilefail{border-radius:inherit}
+.st-vtile .rs-tilefail,.st-gcard .rs-tilefail{border-radius:inherit}
 .st-vtile .st-x{opacity:0;transition:opacity var(--m-fade)}
 .st-vtile:hover .st-x,.st-vtile .st-x:focus-visible{opacity:1}
 /* card 5a · the quiet tint (design/handoff-2026-09-26 2/CARD.md, docs/REDESIGN_2026-09.md "Round 2 —
@@ -1244,13 +1310,16 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
 /* keep this tab open (enhancing / sending): the dot, fading at queued */
 .st-vkeep{position:absolute;left:9px;top:9px;width:6px;height:6px;border-radius:50%;background:#a19b91}
 .st-vkeep.out{animation:st-vout 1.2s ease-out both}
-/* failed: TileFail's content, restyled over the red tint */
-.st-vtile .rs-tilefail{background:color-mix(in oklch,var(--bad) 34%,rgba(20,19,17,.5));box-shadow:none;align-items:flex-start;
+/* failed: TileFail's content, restyled over the red tint (the Studio's tile and GenCard alike) */
+.st-vtile .rs-tilefail,.st-gcard .rs-tilefail{background:color-mix(in oklch,var(--bad) 34%,rgba(20,19,17,.5));box-shadow:none;align-items:flex-start;
   justify-content:center;text-align:left;gap:7px;padding:0 14px}
-.st-vtile.live .rs-tilefail{animation:st-vin .4s ease-out both}
-.st-vtile .rs-tilefail em{font:700 14px/1.2 var(--font-ui);color:#fff}
-.st-vtile .rs-tilefail span{font:400 11px/1.4 var(--font-ui);color:#fff;-webkit-line-clamp:6;overflow-wrap:anywhere}
-.st-vtile .rs-tilefail .money{font:400 9.5px/1 var(--font-num);letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.85);margin-top:4px}
+.st-vtile.live .rs-tilefail,.st-gcard.live .rs-tilefail{animation:st-vin .4s ease-out both}
+.st-vtile .rs-tilefail em,.st-gcard .rs-tilefail em{font:700 14px/1.2 var(--font-ui);color:#fff}
+.st-vtile .rs-tilefail span,.st-gcard .rs-tilefail span{font:400 11px/1.4 var(--font-ui);color:#fff;-webkit-line-clamp:6;overflow-wrap:anywhere}
+/* cap3 (2026-09-29): a swap past the worker's 900 s — the reason verbatim, then "try a smaller batch" */
+.st-vtile .rs-tilefail .hint,.st-gcard .rs-tilefail .hint{font-weight:700}
+.st-vtile .rs-tilefail .money,.st-gcard .rs-tilefail .money{font:400 9.5px/1 var(--font-num);letter-spacing:.1em;text-transform:uppercase;
+  color:rgba(255,255,255,.85);margin-top:4px}
 /* the Studio header's "n sending · keep this tab open" */
 .st-sendpill{flex:none;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:var(--r-pill);background:var(--surface-3);
   font-size:12px;line-height:1.3;color:var(--text-2);white-space:nowrap}
@@ -1259,6 +1328,17 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
 .st-sendpill.out{animation:st-vout 1.2s ease-out both}
 .st-vtile.live>video.st-vprobe{opacity:0}
 @media (prefers-reduced-motion:reduce){.st-vtile.live>canvas.st-vstill.reveal{animation-name:st-vin}}
+/* tint-everywhere (2026-09-29): the character page's and History's generation tiles are this card without its words
+   (GenCard.tsx) — each page keeps its own box (.st-cp-vid / .st-htile) and chips. Working and failed on the card's
+   #161412; a card that finished here: its media (LazyVideo's span, or the <img>) comes into focus out of the tint —
+   the video's reveal, an image's the swap tile's — its badges fade in, the lone "new" dot top-left when there is no ▶ */
+.st-gcard.work,.st-gcard.fail{background:#161412}
+.st-gcard.live>.st-gmedia{opacity:0}
+.st-gcard.live>.st-gmedia.reveal{opacity:1;animation:st-vreveal .9s cubic-bezier(.215,.61,.355,1) both}
+.st-gcard.live>img.st-gmedia.reveal{animation-name:st-sreveal}
+.st-gcard.live .st-badge{animation:st-vin .4s ease-out both}
+.st-gcard>.st-vnew.solo{position:absolute;left:10px;top:10px;z-index:2;width:7px;height:7px;animation:st-vin .4s ease-out both}
+@media (prefers-reduced-motion:reduce){.st-gcard.live>.st-gmedia.reveal,.st-gcard.live>img.st-gmedia.reveal{animation-name:st-vin}}
 .st-vempty{margin-top:8px;height:220px;border-radius:16px;border:1.5px dashed var(--line-strong);display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:4px;color:var(--text-2);font-size:var(--t-sm);text-align:center}
 .st-vempty b{color:var(--text);font-weight:600;font-size:var(--t-md)}
@@ -1438,7 +1518,7 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
 .st-nowrap{white-space:nowrap}
 
 /* toasts float above the bar in Studio (bottom-right would cover Generate) */
-.st-panel:has(.st-vbar) .rs-toasthost{bottom:306px;right:40px}
+.st-panel:has(.st-vbar) .rs-toasthost,.st-panel:has(.st-ibar) .rs-toasthost{bottom:306px;right:40px}
 
 /* dev mode's Image tab: the old gallery, the tabs bottom-left, the inspector in the side panel */
 .st-imgbody{padding-bottom:72px}
@@ -1473,6 +1553,230 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
 .st-lbprompt .txt{max-height:40vh;overflow:auto;padding:10px 12px;border-radius:12px;background:color-mix(in oklch,var(--surface-3) 70%,transparent);
   font-size:11.5px;line-height:1.5;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:thin}
 .st-lbprompt .txt:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px var(--focus)}
+/* Studio's rail: the prompt's input tags as the bar's chips, the hovered input's lit (.st-tok.lit — grid-groups) */
+.st-lbprompt .txt .st-tok:not(.lit){background:var(--raised)}
+
+/* ═══ Studio › Image (2026-09-29 — design/…/handoff-image/IMAGE.md, with Daniel's overrides: one
+   click, no review step, no LUT). ImageBar · bar/ImageRefsGrid · bar/ImageRunColumn · ImagePanels ·
+   SwapTile · the Lightbox's swap rail. Uniform (2026-09-29, Daniel: "The two bars share one shell and one run
+   column. Only the cells that differ in function may differ in content. Nothing may differ in geometry."): the
+   video bar's shell — stack 262 (the canvas card in the clip's place, the character in the person's) · the
+   middle (.st-bar-mid: More references 330 = Outfit · Background · Props · line · Notes, the video pane's box) ·
+   line · RunColumn 196 (Steps · Batch · Seed).
+   Tile, tint and ticks are the same in both themes (the design's literals, like card 5a). ═══ */
+.st-ibar>.st-stack{flex:none}
+.st-photo .lb{font-size:10px} /* "PNG · 1362×1425" fits the 118 px card */
+/* More references: the Outfit / Background heading (13/700 on a 22 px line + the 22 px folder button) + a grid of
+   102 px slots, 3 a row (radius 12, the wardrobe slots') across the 330 px the video bar's three inputs take; ≤ 3
+   tiles = one row of full-height slots, more = two rows */
+.st-irefs{width:330px;flex:none;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
+.st-irefs-head{flex:none;height:22px;display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
+.st-irefs-head .st-h{line-height:22px}
+.st-irefs-head .o{font-size:11px;color:var(--text-3)}
+.st-irefs-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,102px);justify-content:space-between;
+  grid-template-rows:repeat(2,minmax(0,1fr));gap:12px}
+.st-irefs-grid.one{grid-template-rows:minmax(0,1fr)} /* ≤ 3 tiles: one row, 102 × 180 like the Outfit slot */
+.st-irefs-grid.over{outline:1.5px dashed var(--text-3);outline-offset:3px;border-radius:14px}
+.st-iref{position:relative;min-height:0;border-radius:12px;overflow:hidden;background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
+.st-iref.cloth{cursor:pointer}
+.st-iref.cloth:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-iref>img{width:100%;height:100%;object-fit:cover;display:block}
+.st-iref.off>img,.st-iref.up>img{opacity:.45}
+.st-iref .bd{position:absolute;left:4px;bottom:4px;max-width:calc(100% - 8px);box-sizing:border-box;padding:1px 5px;border-radius:5px;background:var(--scrim);
+  color:#fff;font-size:9px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.st-iref .bd.num{font-family:var(--font-num)}
+.st-iref .st-toggle{position:absolute;right:4px;top:4px;z-index:2}
+.st-iref .st-x{opacity:0;transition:opacity var(--m-fade)}
+.st-iref .st-x.l{left:4px;right:auto}
+.st-iref:hover .st-x,.st-iref .st-x:focus-visible{opacity:1}
+.st-irefs-grid .st-dash{border-radius:12px;padding:0;min-height:0}
+.st-irefs-grid .st-dash.add{font-size:16px}
+/* the references peek (hover the character card): Head · Body · Expressions 140×196 */
+.st-irefpop .hd .st-link{flex:none;font-size:11px}
+.st-irefpop .hd .st-x{flex:none}
+/* under each picture, every version of the role (ref-pick 2026-09-29): 44 px thumbs in the character
+   page's order, the one Image uses ringed (--select), ★ = the character's default; "Use her ★ default" */
+.st-irefpop .roles{align-items:flex-start}
+.st-irefvers{display:flex;flex-wrap:wrap;gap:4px;max-width:140px}
+.st-irefver{appearance:none;position:relative;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:10px;overflow:hidden;background:#fff;cursor:pointer}
+.st-irefver>img{width:100%;height:100%;object-fit:cover;display:block;transition:opacity var(--m-fade)}
+.st-irefver.on::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2.5px var(--select);pointer-events:none}
+/* the versions not in use are dimmed, so the ringed one reads in dark too (white-backed pictures) */
+.st-irefver:not(.on)>img{opacity:.45}
+.st-irefver:not(.on):hover>img,.st-irefver:not(.on):focus-visible>img{opacity:.85}
+.st-irefver:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-irefver .st{position:absolute;left:3px;top:3px;min-width:14px;height:14px;padding:0 3px;box-sizing:border-box;border-radius:7px;background:var(--scrim);
+  color:#fff;font-size:9px;line-height:14px;text-align:center;pointer-events:none}
+.st-irefdef{align-self:flex-start;font-size:11px}
+/* Notes: the video pane's box (.st-barpane-notes: the textarea + "read by prompt enhance" in its corner) under a 22 px
+   heading line ("Notes for the prompt") */
+.st-iprompt{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
+.st-iprompt-head{flex:none;height:22px;display:flex;align-items:center;gap:10px;white-space:nowrap;min-width:0}
+.st-iprompt-head .st-h{flex:none;line-height:22px}
+/* phone only: the Clothing switch row */
+.st-irun-sw{display:flex;align-items:center;gap:12px;min-height:44px;font-size:var(--t-md);cursor:pointer}
+.st-irun-sw .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.st-irun-sw .s{font-size:var(--t-xs);color:var(--text-3)}
+.st-irun-sw.dim{cursor:default}
+.st-irun-sw.dim .t{color:var(--text-2)}
+
+/* the swap card (SwapTile, IMAGE.md §3): 40 ticks along the bottom under the chip (12 px up) */
+.st-stile.live .st-vwho{bottom:12px}
+.st-ticks{position:absolute;left:5px;right:5px;bottom:3px;height:5px;display:flex;gap:1.5px;pointer-events:none}
+.st-ticks>i{flex:1;min-width:0;border-radius:1px;background:#fff}
+/* queued: all dim, breathing .12–.24 (1.8 s) · decoding / grading / saving: all lit, breathing .6–.9 */
+.st-ticks.dim>i{animation:st-tk-dim .9s ease-in-out infinite alternate}
+.st-ticks.all-breathing>i{animation:st-tk-breath .9s ease-in-out infinite alternate}
+@keyframes st-tk-dim{from{opacity:.12}to{opacity:.24}}
+@keyframes st-tk-breath{from{opacity:.6}to{opacity:.9}}
+/* warming up (2.89 s a pass) / writing prompt (1.08 s): a soft light ≈ 1/7 of the row wide sweeps left →
+   right — the prototype's .14 + .72·max(0, 1 − 7·|x − s|), s = 1.3·t/P − .15: one keyframe track (the
+   tick at x = 0) shifted per tick by x/1.3 of the pass (--x = j/40, set inline) */
+.st-ticks.sweep-slow{--P:2.89s}
+.st-ticks.sweep-fast{--P:1.08s}
+.st-ticks.sweep-slow>i,.st-ticks.sweep-fast>i{animation:st-tk-sweep var(--P) linear infinite;animation-delay:calc((var(--x) / 1.3 - 1) * var(--P))}
+@keyframes st-tk-sweep{0%,.55%{opacity:.14}11.54%{opacity:.86}22.53%,100%{opacity:.14}}
+/* sampling: the lit ticks .9, the rest .14 (inline, no motion) · done: the row fades out with the reveal */
+.st-ticks.done{animation:st-vout .9s cubic-bezier(.215,.61,.355,1) both}
+/* done: the graded image comes into focus (blur 10 → 0) out of the tint — cards seen working only */
+.st-stile.live>img.st-sstill{opacity:0}
+.st-stile.live>img.st-sstill.reveal{opacity:1;animation:st-sreveal .9s cubic-bezier(.215,.61,.355,1) both}
+@keyframes st-sreveal{from{opacity:0;filter:blur(10px);transform:scale(1.06)}to{opacity:1;filter:blur(0);transform:scale(1)}}
+.st-stile .st-vnew,.st-gpic .st-vnew{width:7px;height:7px}
+/* a single image: a small picture icon in the top-left chip, where a video shows "▶ 0:09" (no count) — the chip
+   as tall as the video's (its 1.5 line + 2 + 2) */
+.st-stile>img.st-sstill{transition:transform .35s}
+@media (hover:hover){.st-stile.done:hover>img.st-sstill{transform:scale(1.03)}} /* the same zoom as a group picture */
+.st-stile>.st-vnew.solo{position:absolute;left:16px;top:14px;animation:st-vin .4s ease-out both}
+/* grid groups (2026-09-29 — design/handoff-image 3/GALLERY-BATCH.md, turn 6 "Joined, no bars"): a done batch is
+   ONE joined group spanning k grid columns (inline `span k`, --k = k): its pictures 3 px apart in the inner 1fr
+   tracks, so each is (k·col + (k−1)·gap − (k−1)·3) / k wide; the row is one normal card tall (.sz = the parent
+   grid's column at 9:16 — also when a row holds nothing but groups). Outside corners --vrad on the ends of each
+   piece (.l / .r — a side where a batch breaks over a row end too), 4 px where two pictures touch. Hover: the
+   picture scales 1.03 in its frame (0.35 s). No chip but the name, on picture 1; the lone "new" dot there (where
+   the chip's dot sits) until the group is hovered */
+.st-vgroup{display:grid;grid-template-columns:repeat(var(--k),minmax(0,1fr));column-gap:3px;min-width:0}
+.st-vgroup>.sz{grid-area:1/1/2/-1;width:calc((100% - (var(--k) - 1) * var(--vgap)) / var(--k));aspect-ratio:9/16;visibility:hidden;
+  pointer-events:none}
+.st-gpic{grid-row:1;position:relative;min-width:0;overflow:hidden;border-radius:4px}
+.st-gpic.l{border-top-left-radius:var(--vrad);border-bottom-left-radius:var(--vrad)}
+.st-gpic.r{border-top-right-radius:var(--vrad);border-bottom-right-radius:var(--vrad)}
+.st-gpic>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:transform .35s}
+@media (hover:hover){.st-gpic:hover>img{transform:scale(1.03)}} /* no sticky zoom after a tap */
+.st-gpic.live>img{opacity:0}
+.st-gpic.live>img.reveal{opacity:1;animation:st-sreveal .9s cubic-bezier(.215,.61,.355,1) backwards}
+/* a batch that finished here (uniform, 2026-09-29): picture k comes into focus k × 120 ms after picture 1 — its tint
+   and ticks leave with it (--stagger on the card; unset = 0, the Bulk monitor's pictures) */
+.st-gpic.live>img.reveal,.st-gpic>.st-vtint.out,.st-gpic>.st-ticks.done{animation-delay:var(--stagger,0s)}
+/* a failed batch's other cards: the ticks frozen where they stopped (the inline opacities) */
+.st-ticks.frozen>i:not(#_){animation:none}
+.st-gpic>.st-vnew.solo{position:absolute;left:16px;top:14px;animation:st-vin .4s ease-out both}
+/* cap3-history (2026-09-29, Daniel: "history tab doesn't show all variations from a batch"): History › Videos and
+   the character page draw a ×n swap row as the same joined group (BatchGroup.tsx; each card a GenCard) — --vgap =
+   the grid's own gap, --vrad = their tiles' 12 px outside corners; the cards drop their tile's 9:16 (the row sizer
+   sets the height, the 1fr track the width); History's "cur" / "pk" ring goes round the whole group */
+.st-grid7{--vgap:6px;--vrad:12px}
+.st-cp-vids{--vgap:8px;--vrad:12px}
+.st-vgroup>.st-gpic.st-htile,.st-vgroup>.st-gpic.st-tile{aspect-ratio:auto;width:auto}
+.st-grid7>.st-vgroup{position:relative}
+.st-grid7>.st-vgroup.cur::after,.st-grid7>.st-vgroup.pk::after{content:"";position:absolute;inset:0;border-radius:var(--vrad);
+  box-shadow:inset 0 0 0 3px var(--select);pointer-events:none;z-index:3}
+/* hover on a done card: ↓ Download (the original — the image shown / the mp4), the swap tile and the video tile
+   alike (cards-2; the swap tile's ↺ Reuse as canvas moved to the lightbox rail, lightbox-4a 2026-09-29) */
+.st-sacts{position:absolute;right:6px;top:6px;z-index:2;display:flex;opacity:0;transition:opacity var(--m-fade)}
+.st-vtile:hover .st-sacts,.st-sacts:focus-within{opacity:1}
+.st-sacts>*{appearance:none;box-sizing:border-box;width:26px;height:26px;border:0;padding:0;border-radius:50%;background:var(--scrim);color:#fff;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none}
+.st-sacts>*:hover{filter:brightness(1.25)}
+.st-sacts>*:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+/* failed: the red overlay (IMAGE.md: 34 % --bad over .85), "failed at <stage>", the reason, Retry */
+.st-vtile.st-stile .rs-tilefail{background:color-mix(in oklch,var(--bad) 34%,rgba(20,19,17,.85))}
+.st-vtile.st-stile .rs-tilefail em{font-size:13px}
+.st-vtile.st-stile .rs-tilefail .rs-btn{align-self:flex-start;margin-top:6px;height:28px;padding:0 13px;border:0;border-radius:var(--r-pill);background:#fff;
+  color:#1d1b18;font:700 12px/1 var(--font-ui);opacity:1}
+@media (prefers-reduced-motion:reduce){
+  .st-ticks>i:not(#_){animation:none} /* the inline opacities: the prototype's frozen frames */
+  .st-stile.live>img.st-sstill.reveal,.st-gpic.live>img.reveal{animation-name:st-vin}
+  .st-gpic.live>img.reveal,.st-gpic>.st-vtint.out,.st-gpic>.st-ticks.done{animation-delay:0s} /* no stagger */
+  .st-gpic>img,.st-stile>img.st-sstill{transition:none}
+}
+/* the lightbox rail of a swap: task · canvas · settings · cost · file, the written prompt folded */
+.st-lbrows{display:grid;grid-template-columns:64px minmax(0,1fr);gap:5px 10px;margin:0;font-size:var(--t-xs);line-height:1.45}
+.st-lbrows dt{opacity:.65}
+.st-lbrows dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.st-lbrows dd.num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.st-lbwritten{font-size:var(--t-xs)}
+.st-lbwritten>summary{display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;list-style:none}
+.st-lbwritten>summary::-webkit-details-marker{display:none}
+.st-lbwritten>summary::before{content:"▸";font-size:10px;transition:transform var(--m-fade)}
+.st-lbwritten[open]>summary::before{transform:rotate(90deg)}
+.st-lbwritten>summary:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:4px}
+.st-lbwritten>.st-lbprompt{margin-top:8px}
+.st-lbsfoot{flex-direction:column;align-items:stretch;gap:6px}
+.st-lbsfoot .n{font-size:11px;line-height:1.4;color:var(--text-3)}
+.st-lbsfoot .row{display:flex;gap:6px}
+.st-lbsfoot .row>*{flex:1}
+/* the swap's strip (SwapCompare, lightbox-4a 2026-09-29 — design/handoff-image 2/LIGHTBOX-BATCH.md 4a/4b; the
+   strip plain since grid-groups): [strip 96] 28 [the picture] 28 [96 spacer], centred in the stage, 40 px in from
+   its sides so the ‹ › hotspots (64 px) never sit on the strip. The picture: the outputs' ratio (--ar), the
+   lightbox media's height, never wider than the row allows; nothing covers it. Compare: the original under the
+   output, the output clipped (inline), the line + ↔ handle + the two labels on the picture */
+.st-lbstrip{--h:min(680px,calc(100vh - 220px));display:flex;align-items:center;justify-content:center;gap:28px;width:100%;
+  padding:0 40px;box-sizing:border-box}
+.st-lbstrip>.sp{flex:none;width:96px}
+.st-lbpic{position:relative;flex:none;box-sizing:border-box;width:min(calc(100% - 248px),calc(var(--h) * var(--ar)));aspect-ratio:var(--ar);
+  border-radius:14px;overflow:hidden;background:#161412;border:3px solid #efece6;box-shadow:0 24px 60px rgba(0,0,0,.55);
+  user-select:none;-webkit-user-select:none}
+.st-lbpic>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.st-lbpic.cmp{cursor:ew-resize;touch-action:none}
+.st-lbpic>.ln{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#efece6;pointer-events:none}
+.st-lbpic>.hd{position:absolute;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#efece6;color:#121110;
+  display:flex;align-items:center;justify-content:center;font:400 13px/1 var(--font-ui);font-style:normal;pointer-events:none}
+.st-lbpic>.tg{position:absolute;left:10px;bottom:10px;padding:2px 9px;border-radius:var(--r-pill);background:rgba(10,9,8,.7);color:#efece6;
+  font:400 12px/1.45 var(--font-ui);pointer-events:none}
+.st-lbpic>.tg.r{left:auto;right:10px;font-family:var(--font-num)}
+/* the strip (Daniel 2026-09-29: "just display them regularly, and put the original LAST"): outputs 1…n, then
+   "orig" — plain 78×104 cards in one column 10 px apart, flush right against the 28 px gap, centred on the
+   picture; no tilt, no overlap, no spread, nothing moves on the picked card, only its frame turns #efece6. A short
+   window shrinks the cards (3:4) so the column (--c cards) never outgrows the picture's height */
+.st-lbstack{flex:none;width:96px;display:flex;flex-direction:column;align-items:flex-end;gap:10px;
+  --ch:min(104px,calc((var(--h) - (var(--c) - 1) * 10px) / var(--c)))}
+.st-lbcard{position:relative;flex:none;width:calc(var(--ch) * .75);height:var(--ch);box-sizing:border-box;margin:0;padding:0;appearance:none;
+  border:3px solid #2a2826;border-radius:10px;overflow:hidden;background:#161412;box-shadow:0 8px 20px rgba(0,0,0,.5);color:#efece6;
+  cursor:pointer;transition:border-color var(--m-fade)}
+.st-lbcard>img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.st-lbcard>.lb{position:absolute;left:4px;bottom:4px;padding:0 6px;border-radius:var(--r-pill);background:rgba(10,9,8,.7);font:400 10px/16px var(--font-num)}
+.st-lbcard:not(.on):hover{border-color:#4a4640}
+.st-lbcard.on{border-color:#efece6}
+.st-lbcard:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus),0 8px 20px rgba(0,0,0,.5)}
+/* the top bar: "2 / 4" (or "original"), then the Compare pill (C) — on #efece6 / #121110, off #1f1d1b / #aba59b,
+   40 % while the original is picked; the phone's pill (the top bar is hidden there) ends the strip's row */
+.rs-lb-top .st-lbpos{flex:none;font:400 12px/1 var(--font-num);font-variant-numeric:tabular-nums;color:#aba59b}
+.rs-lb-top .st-lbcmp,.st-lbprow .st-lbcmp{appearance:none;border:0;margin:0;flex:none;height:32px;padding:0 12px;border-radius:var(--r-pill);
+  background:#1f1d1b;color:#aba59b;display:inline-flex;align-items:center;gap:8px;font:400 13px/1 var(--font-ui);cursor:pointer;
+  user-select:none;-webkit-user-select:none;transition:background-color var(--m-fade),color var(--m-fade)}
+.st-lbcmp>.k{font:400 11px/1 var(--font-num);opacity:.6}
+.rs-lb-top .st-lbcmp:hover{background:#2a2826;color:#efece6}
+.rs-lb-top .st-lbcmp.on,.st-lbprow .st-lbcmp.on{background:#efece6;color:#121110}
+.rs-lb-top .st-lbcmp.on:hover{background:#fff}
+.rs-lb-top .st-lbcmp:disabled,.st-lbprow .st-lbcmp:disabled{opacity:.4;background:#1f1d1b;color:#aba59b;cursor:default}
+.st-lbcmp:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+/* LUT | no LUT (lut-toggle, 2026-09-29): Compare's pill before it — on = "LUT" (the graded file), off = "no LUT"
+   (the raw decode); both words share one cell so the pill keeps its width when it flips. The picked card wears a
+   "raw" chip (the label chip's style, bottom-right) while its raw decode shows */
+.st-lblut>.w{display:inline-grid}
+.st-lblut>.w>span{grid-area:1/1;text-align:center}
+.st-lblut>.w>.alt{visibility:hidden}
+.st-lbcard>.rw{position:absolute;right:4px;bottom:4px;padding:0 6px;border-radius:var(--r-pill);background:rgba(10,9,8,.7);font:400 10px/16px var(--font-num)}
+/* phone: the picture full width (as the phone lightbox shows a video), the same cards under it as a plain row
+   (10 px apart, 78×104, sideways scroll when they don't fit beside the Compare pill), a tap picks */
+.st-lbstrip.phone{display:block;padding:0}
+.st-lbstrip.phone .st-lbpic{width:100%;border:0;border-radius:0;box-shadow:none}
+.st-lbprow{display:flex;align-items:center;gap:12px;padding:12px 16px 4px}
+.st-lbstrip.phone .st-lbstack{flex:1;min-width:0;width:auto;flex-direction:row;align-items:center;overflow-x:auto;scrollbar-width:none;
+  --ch:104px}
+.st-lbstrip.phone .st-lbcard{box-shadow:none}
+.st-lbstrip.phone .st-lbstack::-webkit-scrollbar{display:none}
 /* ═══ /R1 ═══ */
 
 /* ═══ Monitor · a clip's detail in the rail (2026-09-26, Daniel: click a row → that clip's
@@ -1505,6 +1809,46 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
 .st-mdet .st-lbr-meta b{flex:1;min-width:0;font-family:var(--font-ui);color:var(--text);overflow-wrap:anywhere}
 .st-mdet-acts{flex:none;padding:12px 18px 18px;border-top:1px solid var(--line);display:flex;flex-direction:column}
 .st-mdet-acts .st-mbtn{width:100%}
+
+/* ═══ Monitor · Bulk › Photos (bulk-k, 2026-09-29 — SwapMonitor): a photo's row = the photo → its result —
+   the Studio's ticks card while it runs (#161412 in both themes, the neutral tint; 12 ticks in the 54 px tile,
+   40 once the rows grow), its graded images as ONE joined group once done (SwapTile's BatchPic: 3 px joins,
+   4 px inner corners, the outer ones the row tiles' — 12 px, 14 px grown), the red card when it failed. A
+   settled batch grows its pictures: 140 px (×1–2), 112 (×3), 92 (×4) — --pwb, set inline ═══ */
+.st-smrow .src{background:var(--surface-3)}
+.st-smrow .src img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.st-smres{flex:none;display:flex;--vgap:3px;--vrad:12px}
+.st-mrows.big .st-smres{--vrad:14px}
+.st-smres .out.st-stile{background:#161412}
+.st-smres .st-vgroup{--pw:54px;width:calc(var(--k) * var(--pw) + (var(--k) - 1) * 3px)}
+.st-mrows.big .st-smres .st-vgroup{--pw:var(--pwb,140px)}
+.st-smres .st-gpic:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-smres .st-gpic>.st-vnew.solo{left:7px;top:7px}
+.st-smres .out .rs-tilefail.min{padding:0 4px;align-items:center;text-align:center}
+.st-smres .out .rs-tilefail.min em{font-size:11px}
+.st-smrow .l2.bad{color:var(--bad)}
+.st-smrow .st{min-width:112px}
+.st-smrow .act{width:auto;min-width:74px;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+/* per photo (bulk-l): its own clothing beside the source ("own"; a dashed box = none for it), its notes leading line 2 */
+.st-smlook{flex:none;width:26px;margin:0 -6px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.st-smlook img,.st-smlook i.none{width:24px;height:24px;box-sizing:border-box;border-radius:6px;display:block}
+.st-smlook img{border:1.5px solid var(--raised);object-fit:cover;background:#fff}
+.st-smlook i.none{border:1.5px dashed var(--line-strong)}
+.st-smlook b{font-size:9px;font-weight:600;line-height:1;color:var(--text-2)}
+.st-smnotes{color:var(--text-2)}
+.st-smnotes.own{color:var(--text)}
+.st-smrail .notes .own{font-size:11px;color:var(--text-3)}
+.st-smdet .st-lbr-meta b .own{font-family:var(--font-ui)}
+/* the rail: its facts scroll when the window is short, the actions stay at the foot */
+.st-smrail-body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:16px;margin:0 -18px;padding:0 18px;scrollbar-width:thin}
+.st-smrail .refs,.st-smrail .notes{display:flex;flex-direction:column;gap:6px;min-width:0}
+.st-smrail .refs .st-lbins .in{width:44px;height:59px}
+.st-smrail .notes p{margin:0;font-size:var(--t-xs);line-height:1.45;color:var(--text);white-space:pre-line;overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
+/* the detail: a running photo's tile on the card's dark ground; ×n on a batch's first picture */
+.st-smdet .st-hsel .res.run{background:#161412}
+.st-smdet .st-hsel .res .cnt{position:absolute;left:6px;top:6px;padding:0 5px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;
+  font-size:10px;line-height:1.6}
 
 /* "Keep this tab open" / "You can close this tab" (Bulk staging + monitor header, 2026-09-26) */
 .st-tabnote{display:inline-flex;align-items:center;gap:8px;font-size:var(--t-sm);color:var(--text-2);white-space:nowrap;min-width:0}
@@ -1601,7 +1945,7 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
 
   /* toasts sit above the tab bar and the collapsed bar */
   .rs-toasthost:not(#_){left:8px;right:8px;bottom:calc(var(--ph-tab, 50px) + 16px);align-items:stretch}
-  .st-panel:has(.st-vbar) .rs-toasthost:not(#_){bottom:calc(var(--ph-tab, 50px) + 204px)}
+  .st-panel:has(.st-vbar) .rs-toasthost:not(#_),.st-panel:has(.st-ibar) .rs-toasthost:not(#_){bottom:calc(var(--ph-tab, 50px) + 204px)}
   .rs-toast{max-width:none}
 
   /* ── touch targets ── */
@@ -1623,6 +1967,8 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
 
   /* ═══ Studio (M1–M3) ═══ */
   .st-vgrid,.st-grid7,.st-cp-vids{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .st-vgrid{--vgap:6px;--vrad:10px} /* the phone gallery's own gap and corners (M1); the groups read them */
+  .st-cp-vids{--vgap:6px} /* the character page's phone gap (cap3-history: its groups read it) */
   .st-vtile .st-badge,.st-vwho{font-size:11px}
   .st-vwho{max-width:calc(100% - 12px);left:6px;bottom:6px}
 
@@ -1693,6 +2039,26 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
   .st-pbar .st-gear{width:44px;height:44px}
   .st-pbar .st-primary{height:44px;font-size:15px}
   .st-pbar .st-primary .k{display:none}
+  /* Studio › Image (ImageBar): the Video | Image seg in the sheet's header (28 px; the hit area is
+     the seg's ::before); the canvas mini is an <img>; expanded = one column — stack, More
+     references (3 per row, 110 px), Prompt, Steps / Batch / Seed as 40–44 px rows, the Clothing
+     switch, the price + Generate pinned at the foot */
+  .st-pmode{flex:none;padding:2px}
+  .st-pbar-hd .st-pmode>*,.st-pbar-head .st-pmode>*{min-height:24px;padding:0 12px;font-size:var(--t-sm)}
+  .st-pbar-stack .clip img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+  .st-pbar .st-irefs{width:auto;flex:none}
+  .st-pbar .st-irefs-grid{flex:none;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:110px;gap:6px}
+  .st-pbar .st-iref .st-x,.st-pbar .st-iref .st-toggle{opacity:1}
+  .st-pbar .st-iprompt{flex:none;gap:10px}
+  /* the run column's Image rows (uniform): the video rows' 40 px pills, 6 apart */
+  .st-pbar .st-cells.st-batch,.st-pbar .st-seed{margin-top:-12px}
+  .st-pbar .st-steps input[type="range"]{height:40px}
+  .st-pbar .st-steps,.st-pbar .st-seed{font-size:var(--t-sm)}
+  .st-pbar .st-steps .num{font-size:var(--t-sm)}
+  .st-pbar .st-seed input{font-size:16px}
+  .st-pbar .st-seed .b{width:34px;height:34px;border-radius:50%}
+  .st-pbar .st-irun-sw{flex:none}
+  .st-sacts{display:none}
   /* the click-catcher behind the sheets (VideoBar): closes the topmost layer, then the bar */
   .st-pscrim{position:fixed;inset:0;z-index:44;background:transparent}
   .st-pscrim.top{z-index:48}
@@ -1714,6 +2080,7 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
   .st-refs .hd b{max-width:none}
   .st-refs .roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:start}
   .st-refs .st-refpic{width:100%!important;height:180px!important}
+  .st-irefvers{max-width:none}
   .st-reflbl{flex-wrap:wrap;white-space:normal;row-gap:0}
   .st-charpick{width:auto}
   .st-charpick .list{max-height:none}
@@ -1753,7 +2120,7 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
   .rs-lb-stagewrap{background:#000}
   .rs-lb-top,.rs-lb-strip,.rs-lb-nav,.rs-lb-foot{display:none}
   .rs-lb-stage{position:relative;inset:auto;display:block;padding:0}
-  .rs-lb-media,.rs-lb-media.vid{width:100%;height:auto;max-width:none;max-height:none;border-radius:0}
+  .rs-lb-media,.rs-lb-media.vid,img.rs-lb-media{width:100%;height:auto;max-width:none;max-height:none;border-radius:0}
   .rs-lb-media.vid{aspect-ratio:9/16;object-fit:contain}
   .rs-lb-status{display:block;padding:160px 16px}
   .rs-lb-chips{position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top));z-index:2;display:flex;gap:6px;pointer-events:none}

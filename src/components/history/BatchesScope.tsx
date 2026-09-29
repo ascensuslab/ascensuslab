@@ -9,12 +9,19 @@
 // in Bulk's clips mode (docs/CHARACTERS_BULK_WAN.md §8.5). Only a Wan batch can be reused: an
 // image batch's Reuse is disabled since the image pipeline was removed (2026-09-26), an old SKY
 // batch's since SKY was (2026-09-24) — each with a title saying so, no toast.
+// Bulk › Photos (swap) batches (docs/BULK_SWAP.md, 2026-09-29): the row reads "n of m photos · k
+// images", its cost is the app's spend so far (RunPod + Gemini); it opens the monitor like any
+// batch. Its Reuse (bulk-k): the photos + the frozen inputs → Bulk's photos mode (fetchSwapItems →
+// swapSeedOf → the staging's `swap` seed), as the monitor's "Reuse these inputs".
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   fetchBatchAggs,
+  fetchSwapItems,
   fetchWanItems,
+  swapBatchView,
+  swapSeedOf,
   wanBatchView,
   wanSeedOf,
   type BatchAgg,
@@ -81,16 +88,23 @@ const STATE_WORD: Record<string, string> = {
 function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) {
   const { isVideo, usd, credits, pct } = batchRowMath(b, unit);
   const wan = wanBatchView(b.params);
+  const swap = swapBatchView(b.params);
   const cost = wan
-    ? `${fmtUsdFlat(b.atlasUsd ?? 0)} on your Atlas key`
-    : BILLING_MODE === "usd"
-      ? `≈ ${fmtUsd(usd)}`
-      : `${credits.toLocaleString()} cr`;
-  const costNote = wan && (b.analysisUsd ?? 0) > 0 ? `+ ${fmtUsd(b.analysisUsd ?? 0)} prompt enhance (app)` : null;
+    ? `${fmtUsdFlat(b.atlasUsd ?? 0)} · Atlas key`
+    : swap
+      ? fmtUsd(b.swapUsd ?? 0) // the app's spend so far: RunPod seconds + Gemini's prompts
+      : BILLING_MODE === "usd"
+        ? `≈ ${fmtUsd(usd)}`
+        : `${credits.toLocaleString()} cr`;
+  const costNote = wan && (b.analysisUsd ?? 0) > 0 ? `+ ${fmtUsd(b.analysisUsd ?? 0)} prompt enhance` : null;
   const who = wan
     ? [wan.characterName || "character", `${wan.resolution} · ${wan.duration === "auto" ? "auto length" : `${wan.duration} s`}`]
-    : [b.params?.templateName, (b.params?.repeats ?? 1) > 1 ? `×${b.params?.repeats}` : null];
-  const noun = wan || isVideo ? (b.total === 1 ? "clip" : "clips") : b.total === 1 ? "image" : "images";
+    : swap
+      ? [swap.characterName || "character", `${swap.steps} steps · ×${swap.batch}`]
+      : [b.params?.templateName, (b.params?.repeats ?? 1) > 1 ? `×${b.params?.repeats}` : null];
+  const noun = swap
+    ? b.total === 1 ? "photo" : "photos"
+    : wan || isVideo ? (b.total === 1 ? "clip" : "clips") : b.total === 1 ? "image" : "images";
   return (
     <div
       className="st-brow"
@@ -116,7 +130,7 @@ function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) 
       </span>
       <span className="nm">
         <b>{b.name || `batch ${b.id.slice(0, 4)}`}</b>
-        <span>{who.filter(Boolean).join(" · ") || (wan ? "wan3" : "bulk")}</span>
+        <span>{who.filter(Boolean).join(" · ") || (wan ? "wan3" : swap ? "qwen 2.1" : "bulk")}</span>
       </span>
       <span className="prog">
         <span className="bar">
@@ -125,7 +139,8 @@ function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) 
           <i style={{ width: pct(b.failed), background: "var(--bad)" }} />
         </span>
         <span className="num">
-          {b.done} of {b.total} {noun}
+          {Math.min(b.done, b.total)} of {b.total} {noun}
+          {swap && (b.images ?? 0) > 0 ? ` · ${b.images} image${b.images === 1 ? "" : "s"}` : ""}
           {b.failed > 0 ? ` · ${b.failed} failed` : ""}
         </span>
       </span>
@@ -147,6 +162,7 @@ function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) 
 /** The Reuse link's title: what it does, or why it can't. */
 function reuseTitleOf(b: BatchAgg): string {
   if (wanBatchView(b.params)) return "load this batch’s clips and inputs into Bulk";
+  if (swapBatchView(b.params)) return "load this batch’s photos and inputs into Bulk";
   if (b.params?.kind === "video") return "SKY was removed 2026-09-24 — this batch stays viewable, not reusable";
   return "images were removed 2026-09-26 — this batch stays viewable, not reusable";
 }
@@ -169,13 +185,20 @@ export function BatchList({
     sendBulkSeed(wanBulkSeed(wanSeedOf(wan, await fetchWanItems(b.id))));
     router.push("/bulk");
   }
+  // A photos batch: its photos + frozen inputs → Bulk's photos mode.
+  async function reuseSwap(b: BatchAgg) {
+    const swap = swapBatchView(b.params);
+    if (!swap) return;
+    sendBulkSeed(swapSeedOf(swap, await fetchSwapItems(b.id)));
+    router.push("/bulk");
+  }
 
   if (rows === null) {
     return <div className="st-hempty"><b>Loading…</b></div>;
   }
   const visible = search
     ? rows.filter((b) =>
-        `${b.name ?? ""} ${b.params?.templateName ?? ""} ${wanBatchView(b.params)?.characterName ?? ""} ${b.id.slice(0, 8)}`
+        `${b.name ?? ""} ${b.params?.templateName ?? ""} ${wanBatchView(b.params)?.characterName ?? swapBatchView(b.params)?.characterName ?? ""} ${b.id.slice(0, 8)}`
           .toLowerCase()
           .includes(search.toLowerCase()),
       )
@@ -206,7 +229,9 @@ export function BatchList({
                 b={b}
                 unit={unit}
                 onOpen={() => router.push(`/bulk/${b.id}`)}
-                onReuse={wanBatchView(b.params) ? () => void reuseWan(b) : null}
+                onReuse={
+                  wanBatchView(b.params) ? () => void reuseWan(b) : swapBatchView(b.params) ? () => void reuseSwap(b) : null
+                }
                 reuseTitle={reuseTitleOf(b)}
               />
             ))}
