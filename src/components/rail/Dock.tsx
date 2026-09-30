@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
 import AccountPopover, { initialOf } from "@/components/rail/AccountPopover";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { AscensusGlyph } from "@/components/trending/icons";
 
 // "costs" has no dock item (reached via the spend chip / Account popover) — passing it just
 // means nothing highlights.
@@ -77,6 +78,8 @@ type Item = {
    *  with the next big update, once images are relevant again. Shown next to the label in the open
    *  dock, in the title when collapsed. */
   beta?: true;
+  /** Trending (2026-09-30): the Ascensus mark in the BETA tag's place — "this page is the agency's feed" */
+  ascensus?: true;
 };
 
 const DOCK_KEY = "rs.dock";
@@ -193,7 +196,7 @@ function DeskDock({ active }: { active: RailDest }) {
     },
     { dest: "board", label: "Board", title: "Board (beta) — pair driving videos with character refs", href: "/board", beta: true },
     { dest: "describe", label: "Describe", title: "Describe (beta)", href: "/describe", beta: true },
-    { dest: "trending", label: "Trending", title: "Trending — the agency feed", href: "/trending" },
+    { dest: "trending", label: "Trending", title: "Trending — connected to Ascensus", href: "/trending", ascensus: true },
     { dest: "history", label: "History", title: "History", href: "/history" },
   ];
 
@@ -242,6 +245,11 @@ function DeskDock({ active }: { active: RailDest }) {
             <Icon d={ICON[it.dest]} />
             <span className="lbl">{it.label}</span>
             {it.beta && <span className="beta">BETA</span>}
+            {it.ascensus && (
+              <span className="beta" title="Connected to Ascensus" style={{ justifyContent: "center", alignItems: "center", width: 24, height: 16, marginRight: 6, padding: 0, boxSizing: "border-box" }} /* a smaller pill whose centre = the BETA pill's (36 wide, right-aligned) */>
+                <AscensusGlyph size={8} />
+              </span>
+            )}
           </Link>
         ),
       )}

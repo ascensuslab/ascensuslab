@@ -37,7 +37,7 @@ import { TrendingGrid } from "@/components/trending/TrendingGrid";
 import { TrendingFilterChips } from "@/components/trending/TrendingFilters";
 import TrendingRail from "@/components/trending/TrendingRail";
 import TrendingSelbar, { takePicked } from "@/components/trending/TrendingSelbar";
-import { SearchGlyph } from "@/components/trending/icons";
+import { SearchGlyph, AscensusGlyph } from "@/components/trending/icons";
 import { useNow } from "@/components/trending/useNow";
 import "@/components/trending/trending.css";
 
@@ -66,18 +66,27 @@ function filtersOf(search: string): TrendingFilters {
   return { type, status: status === "todo" ? undefined : status, country, network, tag, model, added_by };
 }
 
-type View = { scope: Scope; filters: TrendingFilters; profile: { handle: string; network?: string } | null };
+type View = {
+  scope: Scope;
+  filters: TrendingFilters;
+  profile: { handle: string; network?: string } | null;
+  /** Profiles scope (Daniel 2026-09-30): the market the cards are filtered to — a country code from the
+   *  profiles themselves (US, FR, whatever the agency follows next), "" = every market */
+  market: string;
+};
 
 /** what the URL shows: the Trending query, the Profiles cards, or one profile's library */
 function viewOf(search: string): View {
   const sp = new URLSearchParams(search);
-  if (sp.get("scope") !== "profiles") return { scope: "trending", filters: filtersOf(search), profile: null };
+  if (sp.get("scope") !== "profiles") return { scope: "trending", filters: filtersOf(search), profile: null, market: "" };
   const handle = (sp.get("profile") ?? "").trim().replace(/^@/, "");
   const network = (sp.get("network") ?? "").toLowerCase();
+  const market = (sp.get("country") ?? "").trim().toUpperCase();
   return {
     scope: "profiles",
     filters: {},
     profile: HANDLE_RE.test(handle) ? { handle, ...(NETWORK_RE.test(network) ? { network } : {}) } : null,
+    market: /^[A-Z]{2}$/.test(market) ? market : "",
   };
 }
 
@@ -104,6 +113,15 @@ export default function TrendingPage() {
   const now = useNow(30_000);
   const phone = useIsPhone();
   const cards = view.scope === "profiles" && !profile;
+  // the markets = the distinct countries of the followed profiles (a new market appears by itself)
+  const markets = useMemo(
+    () => [...new Set((prof.profiles ?? []).map((p) => p.country.toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)))].sort(),
+    [prof.profiles],
+  );
+  const shownProfiles = useMemo(
+    () => (prof.profiles && view.market ? prof.profiles.filter((p) => p.country.toUpperCase() === view.market) : prof.profiles),
+    [prof.profiles, view.market],
+  );
 
   // the multi-select: over what the grid shows (the search applied), in its order
   const visible = useMemo(() => (cards ? [] : (feed.items ?? []).filter((i) => matchesSearch(i, search))), [cards, feed.items, search]);
@@ -184,11 +202,21 @@ export default function TrendingPage() {
         <span className="st-sub">{view.scope === "trending" ? "reels and carousels from the agency feed" : "the profiles the agency follows"}</span>
         <span className="st-spacer" />
         <span className="st-tr-upd">
-          {mock && (
-            <span className="st-tr-mock" title="TRENDING_API_URL / TRENDING_API_KEY aren't set — a stand-in feed built from your own storage">
-              mock feed
-            </span>
-          )}
+          <span
+            className={`st-tr-src ${mock ? "mock" : (cards ? prof.error : feed.error) ? "off" : "on"}`}
+            title={
+              mock
+                ? "TRENDING_API_URL / TRENDING_API_KEY aren't set — a stand-in feed built from your own storage"
+                : (cards ? prof.error : feed.error)
+                  ? "Ascensus didn't answer the last read — Retry below"
+                  : "Connected to Ascensus — the agency's trending feed and followed profiles"
+            }
+          >
+            <AscensusGlyph size={11} />
+            Ascensus
+            <i className="dot" />
+            {mock ? "stand-in" : (cards ? prof.error : feed.error) ? "offline" : "connected"}
+          </span>
           <button type="button" className="st-link" disabled={busy} title="refresh now" onClick={cards ? prof.reload : feed.reload}>
             {upd}
           </button>
@@ -243,6 +271,24 @@ export default function TrendingPage() {
             </label>
           </>
         )}
+        {cards && markets.length > 0 && (
+          <span className="st-seg st-hfilter" role="group" aria-label="Market" data-seg="market">
+            <button type="button" className={view.market ? "" : "on"} aria-pressed={!view.market} onClick={() => go("scope=profiles")}>
+              All markets
+            </button>
+            {markets.map((m) => (
+              <button
+                key={m}
+                type="button"
+                className={view.market === m ? "on" : ""}
+                aria-pressed={view.market === m}
+                onClick={() => go(`scope=profiles&country=${m}`)}
+              >
+                {m}
+              </button>
+            ))}
+          </span>
+        )}
         {profile && (
           <span className="st-tr-crumb">
             <button type="button" className="st-link" onClick={() => setScope("profiles")} title="back to the profiles">
@@ -256,7 +302,7 @@ export default function TrendingPage() {
       </div>
       <div className="st-hbody">
         {cards ? (
-          <ProfileCards profiles={prof.profiles} error={prof.error} now={now} onOpen={openProfile} onRetry={prof.reload} />
+          <ProfileCards profiles={shownProfiles} error={prof.error} now={now} onOpen={openProfile} onRetry={prof.reload} />
         ) : (
           <TrendingGrid
             items={feed.items}

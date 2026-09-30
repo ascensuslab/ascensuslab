@@ -7,6 +7,16 @@ import { KNOWN_NETWORKS } from "@/lib/trending/types";
 
 const svg = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
+/** The Ascensus mark (the agency the feed comes from, Daniel's screenshot 2026-09-30): a heavy "Λ"
+ *  chevron with flat cuts — filled, currentColor, so it sits in a tag like BETA or beside a dot. */
+export function AscensusGlyph({ size = 10 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M10.2 2.5h3.6L22 21.5h-4.6L12 7.6 6.6 21.5H2z" />
+    </svg>
+  );
+}
+
 /** a glyph exists for this network */
 export const hasNetworkGlyph = (n: string): boolean => KNOWN_NETWORKS.includes(n);
 

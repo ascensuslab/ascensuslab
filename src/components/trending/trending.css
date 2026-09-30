@@ -10,7 +10,13 @@
 .st-tr-upd .st-link{font-size:var(--t-xs);color:var(--text-3);text-decoration:none}
 .st-tr-upd .st-link:hover{color:var(--text)}
 .st-tr-upd .st-link:disabled{cursor:default}
-.st-tr-mock{padding:1px 8px;border-radius:var(--r-pill);background:var(--surface-2);color:var(--text-2);font-size:11px;line-height:18px}
+/* the source chip "Λ Ascensus · ● connected" (Daniel 2026-09-30): the dot is live — connected when the
+   agency answered, offline after a failed read, stand-in on the mock */
+.st-tr-src{display:inline-flex;align-items:center;gap:6px;padding:1px 9px 1px 7px;border-radius:var(--r-pill);background:var(--surface-2);color:var(--text-2);font-size:11px;line-height:18px}
+.st-tr-src>svg{flex:none;color:var(--text)}
+.st-tr-src .dot{width:6px;height:6px;border-radius:50%;background:var(--text-3);flex:none}
+.st-tr-src.on .dot{background:#3ecf6e;box-shadow:0 0 0 2px rgba(62,207,110,.22)}
+.st-tr-src.off .dot{background:#e5534b}
 
 /* ── the bar: History's .st-hbar + the filter chips; the search gives way first ── */
 .st-tr-bar .st-hsearch{flex:0 1 220px;width:auto;min-width:130px}
