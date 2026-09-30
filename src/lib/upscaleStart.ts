@@ -37,6 +37,10 @@
 // the row is left alone and the answer is a 500 that names the prediction (the Wan rule). Settling
 // (webhook, reconcile, cron) is wanSettle.ts — the mirror lands at <r2_prefix>/upscaled_<res>_60fps.mp4.
 // Keys and Atlas's output URLs are never logged.
+// Bulk › Upscale (docs/BULK_UPSCALE.md, 2026-09-30) starts each clip here too (/api/bulk/generate-upscale,
+// src/lib/bulkUpscaleServer.ts): `bulk` links the row to its batch — the batch_id column + params.bulk
+// { batchId, itemId, idx }, exactly as startWanJob / startSwapJob do. Nothing else changes: the same
+// checks, the same per-source claim, the same folder. POST /api/upscale never passes it.
 
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -226,7 +230,12 @@ export function upscaleSize(resolution: UpscaleResolution, w: number | null, h: 
 export async function startUpscaleJob(
   admin: SupabaseClient,
   userId: string,
-  input: { body: UpscaleBody; deadlineMs?: number },
+  input: {
+    body: UpscaleBody;
+    deadlineMs?: number;
+    /** Bulk › Upscale: the batch link → the row's batch_id + params.bulk { batchId, itemId, idx } */
+    bulk?: { batchId: string; itemId: string; idx: number };
+  },
 ): Promise<StartUpscaleResult> {
   const deadline = input.deadlineMs ?? Date.now() + 280_000;
   const left = () => deadline - Date.now();
@@ -283,6 +292,7 @@ export async function startUpscaleJob(
       creditCost: 0,
       ...upscaleSize(resolution, probe.width, probe.height),
       ...(characterId ? { characterId } : {}),
+      ...(input.bulk ? { bulk: { batchId: input.bulk.batchId, itemId: input.bulk.itemId, idx: input.bulk.idx } } : {}),
     };
     const { data: inserted, error: insertErr } = await admin
       .from("generations")
@@ -299,6 +309,7 @@ export async function startUpscaleJob(
         r2_prefix: characterId ? `${characterPrefix(userId, characterId)}/videos/${id}` : `generations/${userId}/${id}`,
         atlas_key_id: keyInfo.id,
         ...(characterId ? { character_id: characterId } : {}),
+        ...(input.bulk ? { batch_id: input.bulk.batchId } : {}),
       })
       .select(ROW_COLUMNS)
       .single();

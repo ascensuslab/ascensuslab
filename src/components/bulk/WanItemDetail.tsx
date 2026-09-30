@@ -9,7 +9,8 @@
 //      and the key it ran on once a generation exists (`Key: <name> ····last4`, History's words via
 //      rowAtlasKey + keyRefText over the shell's key state — useKeyMeta);
 //   2. Inputs used — the character, the clip (length, trimmed), the outfit and background that
-//      were actually used, props, the settings, and every @ picture as a thumb that opens the
+//      were actually used, its Misc references (the clip's own — "this clip" — else the batch's,
+//      per-clip Misc 2026-09-30), the settings, and every @ picture as a thumb that opens the
 //      ORIGINAL in a new tab (the R13 pattern of History's rail, copied — not imported);
 //   3. The prompt — what shipped (params.prompt, "hand-edited" when params.promptEdited); before a
 //      generation exists, the item's composed preview (bulk_items.prompt), labelled as a preview;
@@ -106,7 +107,10 @@ export type ItemFacts = {
   outfitOwn: boolean;
   background: string;
   backgroundOwn: boolean;
+  /** the Misc references' labels the clip used (its own, else the batch's) */
   props: string[];
+  /** per-clip Misc: the clip had its own list (possibly empty) instead of the batch's */
+  propsOwn: boolean;
   resolution: string;
   length: string;
   ratio: string;
@@ -186,7 +190,10 @@ export function itemFacts(g: SourceGroup, e: BatchEngine, wan: WanBatchView): It
     : ip.background !== undefined
       ? picLabel(ip.background)
       : wan.backgroundName && wan.backgroundName.replace(/\.[a-z0-9]{2,5}$/i, "");
-  const props = job?.props?.length ? job.props.map((p) => p.label) : wan.props.map((p) => p.label);
+  // the references: the job's (it carries the clip's own list when it has one — wanItemJob), else
+  // the clip's own snapshot (an own EMPTY list = none, never the batch's), else the batch's
+  const propsOwn = ip.props !== undefined;
+  const props = (job?.props?.length ? job.props : propsOwn ? (ip.props ?? []) : wan.props).map((p) => p.label);
 
   // settings: the shipped settings, else the batch's with the clip's own length
   const set = obj(gp.settings);
@@ -242,6 +249,7 @@ export function itemFacts(g: SourceGroup, e: BatchEngine, wan: WanBatchView): It
     background: background || CLIPS_OWN,
     backgroundOwn: ip.background !== undefined,
     props,
+    propsOwn,
     resolution,
     length,
     ratio,
@@ -316,7 +324,10 @@ export default function WanItemDetail({
     ["outfit", `${f.outfit}${f.outfitOwn ? " · this clip" : ""}`],
     ["background", `${f.background}${f.backgroundOwn ? " · this clip" : ""}`],
   ];
-  if (f.props.length > 0) meta.push(["props", f.props.join(" · ")]);
+  // Misc (the bar's name since 2026-09-30): the clip's own references ("this clip"; none = its own
+  // empty list), else the batch's ("batch’s") — no row when neither has any
+  if (f.propsOwn) meta.push(["misc", `${f.props.length > 0 ? f.props.join(" · ") : "none"} · this clip`]);
+  else if (f.props.length > 0) meta.push(["misc", `${f.props.join(" · ")} · batch’s`]);
   meta.push(["resolution · length", `${f.resolution} · ${f.length}`]);
   meta.push(["ratio", f.ratio]);
   if (f.silent) meta.push(["sound", "off"]);

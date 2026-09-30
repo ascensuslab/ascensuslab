@@ -5,12 +5,15 @@
 // reconcile fallback poll, the 3s swap status poll (photos batches, while a row
 // runs), the 1s elapsed tick, the settle→done PATCH, and auto-resume (the legacy
 // "Resume" button made automatic: once per mount, never on cancelled/done —
-// after that, retries are the explicit chip).
+// after that, retries are the explicit chip). Upscale batches (docs/BULK_UPSCALE.md)
+// settle through the same Realtime channel + 6s reconcile as Wan (their rows are
+// Atlas rows) — no extra poll.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { useCredits } from "@/lib/useCredits";
-import { isSwapBatch, isVideoBatch, isWanBatch } from "@/lib/bulkKind";
+import { isSwapBatch, isUpscaleBatch, isVideoBatch, isWanBatch } from "@/lib/bulkKind";
+import { UPSCALE_USD_PER_SECOND } from "@/lib/pricing";
 import {
   FALLBACK_MS,
   SWAP_POLL_MS,
@@ -37,7 +40,8 @@ export type BatchEngine = EngineSnap & {
   counts: Counts;
   timing: Timing;
   /** Wan batches: 0 credits, plus atlasUsd (the user's Atlas key) and analysisUsd (Gemini, app);
-   *  photos batches: 0 credits, plus swapUsd = swapGpuUsd (RunPod) + swapPromptUsd (Gemini), app */
+   *  photos batches: 0 credits, plus swapUsd = swapGpuUsd (RunPod) + swapPromptUsd (Gemini), app;
+   *  upscale batches: 0 credits, plus upscaleUsd (Σ seconds × $0.003, the user's Atlas key) */
   costInfo: CostInfo;
   settled: boolean;
   /** ticks once per second while the batch is active — drives elapsed clocks */
@@ -48,8 +52,8 @@ export type BatchEngine = EngineSnap & {
   /** Resume (what auto-resume runs too): whatever is missing — a Wan batch's failed analyses
    *  included, never a Wan clip whose latest generation failed */
   runLoop: () => Promise<void>;
-  /** "Retry n failed": runLoop + re-sends the Wan clips whose latest generation failed (each a new
-   *  paid prediction on the user's Atlas key) */
+  /** "Retry n failed": runLoop + re-sends the Wan clips / photos / upscale clips whose latest
+   *  generation failed (each a new paid job — for Wan and upscale on the user's Atlas key) */
   retryLoop: () => Promise<void>;
   cancel: () => Promise<void>;
   downloadZip: () => Promise<void>;
@@ -88,12 +92,12 @@ export function useBatchEngine(batchId: string): BatchEngine {
       // click. Guards mirror the legacy Resume conditions exactly. An image
       // batch never auto-resumes — it opens read-only (the image pipeline was
       // removed 2026-09-26; an old SKY batch's run only posts its notice). A
-      // photos (swap) batch does, like a Wan one.
+      // photos (swap) batch does, like a Wan one, and so does an upscale batch.
       const s = core.getSnapshot();
       if (
         !autoStarted.current &&
         s.batch &&
-        (isVideoBatch(s.batch.params) || isSwapBatch(s.batch.params)) &&
+        (isVideoBatch(s.batch.params) || isSwapBatch(s.batch.params) || isUpscaleBatch(s.batch.params)) &&
         (s.batch.status === "preparing" || s.batch.status === "running") &&
         s.items.length > 0 &&
         s.items.some((it) => !isSettled(itemState(it, s.gens, {}))) &&
@@ -137,12 +141,14 @@ export function useBatchEngine(batchId: string): BatchEngine {
   const active = snap.items.length > 0 && core.hasActive();
   const now = useTick(active);
 
-  // video batches (old SKY pairs, Wan clips) and photos batches: one row per ITEM, never merged by
-  // url (the same photo staged twice is two swaps)
-  const perItem = isVideoBatch(snap.batch?.params) || swapBatch;
+  // video batches (old SKY pairs, Wan clips), photos batches and upscale batches: one row per ITEM,
+  // never merged by url (the same photo staged twice is two swaps)
+  const upscaleBatch = isUpscaleBatch(snap.batch?.params);
+  const perItem = isVideoBatch(snap.batch?.params) || swapBatch || upscaleBatch;
   const wan = isWanBatch(snap.batch?.params);
   const swapSteps = snap.batch?.params?.steps;
   const swapImages = snap.batch?.params?.batch;
+  const upscaleRate = snap.batch?.params?.usdPerSecond;
   const groups = useMemo(
     () => groupBySource(snap.items, snap.gens, snap.transient, perItem),
     [snap.items, snap.gens, snap.transient, perItem],
@@ -169,8 +175,10 @@ export function useBatchEngine(batchId: string): BatchEngine {
         wan, // no credits: the Atlas estimate and Gemini's analysis in dollars
         // photos: no credits — RunPod's GPU seconds (else the estimate) and Gemini's prompts
         swapBatch ? { steps: swapSteps ?? 80, batch: swapImages ?? 1 } : null,
+        // upscale: no credits — seconds × the batch's rate on the user's Atlas key
+        upscaleBatch ? { usdPerSecond: upscaleRate ?? UPSCALE_USD_PER_SECOND } : null,
       ),
-    [snap.items, snap.gens, counts, cost, credits, snap.batch?.status, snap.batch?.params, wan, swapBatch, swapSteps, swapImages],
+    [snap.items, snap.gens, counts, cost, credits, snap.batch?.status, snap.batch?.params, wan, swapBatch, swapSteps, swapImages, upscaleBatch, upscaleRate],
   );
 
   // The user's intent, explicit: Resume = the plain run (what auto-resume above runs), Retry = the

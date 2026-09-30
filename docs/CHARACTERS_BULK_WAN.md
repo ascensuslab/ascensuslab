@@ -611,3 +611,42 @@ The batch's Outfit / Background stay the defaults; any clip may carry its own. N
   the outfit and background it will use as two 26 px 1:1 thumbs bottom-right (own = full opacity, the
   batch's = 55 %, none = nothing). Monitor rows show the item's own outfit / background in a fixed column
   beside the source. A trimmed clip shows only its 0:14 length (no "trimmed" badge).
+
+## Per-clip Misc (2026-09-30)
+Daniel: "make misc also be per clip in bulk". R8's override design, extended to the Misc references: the batch's
+Misc (`props`) stays the default; any clip may carry its OWN list instead. No migration. Notes:
+`opus5-changes/2026-09-30-bulk-clip-misc/NOTES.md`.
+- **Semantics**: `clips[i].overrides.props` absent = the batch's Misc; a list (possibly empty) = THIS clip's references
+  INSTEAD of the batch's — replace, not append: one list per clip, and what the clip's sheet shows is what runs. Each
+  entry `{url, name?, label}` exactly as `readWanProps` reads it (our files, ≤ `MAX_PROPS` = 6, `propLabelOk`).
+- **Route** (`/api/bulk/batch-wan`): `readClipLooks` reads `overrides.props` beside the outfit / background — not a list
+  (null too) → 400 "<clip>: the references must be a list of pictures (an empty list = none)."; readWanProps' own words
+  prefixed with the clip ("Clip 2: a job takes at most 6 references.", "Clip 1: reference 1 must be one of your uploaded
+  files.", "Clip 1: give the reference a short label, …"). No wardrobe read for them (like the batch's, the pictures are
+  our files). `resolveClipLooks` puts the list into the item snapshot; every clip's job is then `checkJob`ed with its
+  own list (the 10-picture cap per clip, named by the clip when there are several).
+- **Item snapshot**: `WanItemParams.props?: WanProp[]` — written at create; absent = the batch's. `wanItemJob`: a list
+  replaces `job.props` (an empty one = no references), absent keeps the batch's; `analyze-wan` / `generate-wan` build
+  their jobs through it, unchanged. Tokens renumber per clip, like the outfit case (a clip with no outfit and its own
+  two references: `@Image5`, `@Image6` …). Removing the Misc row from the wardrobe later leaves the snapshot URL working.
+- **Client** (`useBulkStaging.ts`): `WanClipOverride.props?` (undefined = the batch's, `[]` = none; independent of `on`);
+  `setClipProps(ids, list | undefined)` (every id the same list — a selection, like `setClipLook`), `addClipPropUrl(ids,
+  url, label, name)` / `removeClipProp(ids, index)` — copy-on-write: a clip on the batch's list starts from the batch's
+  ready references (refused with a toast while a batch picture is still uploading; the pure steps are `withClipProps` /
+  `withClipPropAdded` / `withClipPropRemoved`); `clipMisc[id] = {own, props: [{url,
+  label, token?…}]}` — the tokens as THIS clip's job numbers them; `clipLooks[id].miscOwn`. The per-clip check
+  (`jobProblems` → `perClip[id].problem` + the blocker "<clip>: This job needs 11 pictures …") keys on the look AND the
+  list. `wanBatchBody` sends `overrides.props` only for a clip that has its own; `wanOverrideOfSeed` restores it.
+- **Reuse**: `BulkWanSeed.overrides[url].props`; `wanItemView` / `wanSeedOf` read it from the items (an item without the
+  key — every batch before this — is the batch's); `wanOverrideOfSeed` cleans it (`wanCleanProps`).
+- **UI**: the clip's sheet (one clip selected) gains, under Length, the Studio's Misc grid (`PropsGrid` with `onAddUrl`:
+  "+" → the finder over the whole wardrobe → the label; a picture dropped on it goes into Misc first) beside a list of
+  the references with this clip's tokens, "The batch’s" / "This clip’s own", and "Use the batch’s Misc" (back to the batch's).
+  The finder and the label dialog belong to the sheet: a click or Esc there never closes it; everything is in the store
+  at once, so closing the sheet keeps it. The item detail in the monitor lists the clip's references — "misc: … · this
+  clip" (its own; "none · this clip" for an own empty list), else "… · batch’s". Not built in this slice (files outside
+  it — NOTES "Glue"): the clip tile's "own misc" badge (ClipGrid.tsx, from `clipLooks[id].miscOwn`), the bar's Misc grid
+  editing a multi-clip selection (BulkBar.tsx; the store's setters already take `ids`), the monitor rail's "Misc" label.
+- **Gate**: `npm run wan:golden` also runs "bulk per-clip checks" (readClipLooks / resolveClipLooks / the snapshot /
+  wanItemJob tokens / the per-clip cap / Reuse round trip / wanBatchBody / the select-many setters) after the 7 prompt
+  cases, which are unchanged: "7/7 prompts byte for byte · 7/7 upload orders" then "41/41 bulk per-clip checks".

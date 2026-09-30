@@ -376,7 +376,7 @@ function Rail({
       </div>
       {wan.props.length > 0 && (
         <div className="props" title={wan.props.map((p) => p.label).join(" · ")}>
-          <span className="st-label">Props</span>
+          <span className="st-label">Misc</span>
           {wan.props.map((p) => (
             // eslint-disable-next-line @next/next/no-img-element
             <img key={p.url} src={thumbUrl(p.url, 64)} onError={thumbFallback} alt={p.label} title={p.label} />

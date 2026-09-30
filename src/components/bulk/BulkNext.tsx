@@ -12,10 +12,16 @@
 // Queue creates the swap batch and navigates to its monitor the same way. Per photo (bulk-l): the
 // grid selects like the clips grid (click = that photo, ⌘/ctrl toggles, shift = a range, ⌘A = all,
 // esc or a click on the empty grid = none) and the bar edits the selection's clothing / notes.
+// Upscale · BytePlus (2026-09-30, opus5-changes/2026-09-30-bulk-upscale/): the third mode of the drop-up
+// above the bar — UpscaleScreen: header, Bulk › Clips' OWN grid (ClipGrid, as it is: the same tiles, the
+// same per-clip upload flags while Queue runs, the same selection — its clips are the clips mode's
+// StagedVideo with `whole`, so no tile says "trimming"; a clip over 60 s / 200 MB is the red tile with the
+// reason), the upscale bar (BulkUpscaleBar). Queue uploads the local clips (the clips mode's path),
+// creates the upscale batch and opens its monitor. A link from our storage dropped on the grid is a clip.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useBulkStagingStore, BulkCtx, useBulk, WAN_OVERRIDE0, MAX_WAN_CLIPS, MAX_SWAP_PHOTOS } from "@/components/bulk/useBulkStaging";
+import { useBulkStagingStore, BulkCtx, useBulk, WAN_OVERRIDE0, MAX_WAN_CLIPS, MAX_SWAP_PHOTOS, MAX_UPSCALE_CLIPS } from "@/components/bulk/useBulkStaging";
 import { ToastHost, toast } from "@/components/ui/feedback";
 import { confirm } from "@/components/ui/Dialog";
 import SpendChip from "@/components/costs/SpendChip";
@@ -23,6 +29,7 @@ import ClipGrid, { clipId, type ClickMods } from "@/components/bulk/ClipGrid";
 import ClipSheet, { sheetPos } from "@/components/bulk/ClipSheet";
 import BulkBar from "@/components/bulk/BulkBar";
 import BulkPhotoBar from "@/components/bulk/BulkPhotoBar";
+import BulkUpscaleBar from "@/components/bulk/BulkUpscaleBar";
 import { BULK_MODE_MODEL } from "@/components/bulk/BulkTabs";
 import PhotoGrid, { photoId } from "@/components/bulk/PhotoGrid";
 import TabNote from "@/components/bulk/TabNote";
@@ -88,8 +95,9 @@ function ClipsScreen() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector(".rs-modal-ov, .st-wf-ov, .st-wf")) return;
-      // a pinned references panel takes Esc first (BulkBar unpins it); the selection stays
-      if (e.key === "Escape" && document.querySelector(".st-bwrefs .hd .st-x")) return;
+      // a pinned references panel takes Esc first (BulkBar unpins it); the selection stays; so does
+      // the mode drop-up's open menu (it preventDefaults its Esc)
+      if (e.key === "Escape" && (e.defaultPrevented || document.querySelector(".st-bwrefs .hd .st-x"))) return;
       if (e.key === "Escape") {
         selectNone(); // also from a field (the sheet's notes): esc always drops the selection
         return;
@@ -385,11 +393,179 @@ function PhotosScreen() {
   );
 }
 
+// ── Upscale · BytePlus ──────────────────────────────────────────────────────
+
+const NO_LOOKS = {};
+const noop = () => {};
+
+function UpscaleScreen() {
+  const s = useBulk();
+  const up = s.upscale;
+  const router = useRouter();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const busy = up.phase !== "idle";
+  const n = up.clips.length;
+  const ready = up.ready;
+  const queueUpscale = s.queueUpscale;
+  const addFiles = up.addFiles;
+  // the selected clips — the bar's facts describe them (ClipsScreen's selection rules)
+  const ids = useMemo(() => up.clips.map((v) => v.id), [up.clips]);
+  const { none: selectNone, all: selectAll, pick: selectPick, picked } = useRangeSelect(ids);
+  const selIdx = up.clips.map((v, i) => (picked.has(v.id) ? i : -1)).filter((i) => i >= 0);
+  const onTile = (id: string, _el: HTMLElement, mods: ClickMods) => {
+    if (mods.range) selectPick(id, true);
+    else if (mods.toggle) selectPick(id, false);
+    else if (picked.size === 1 && picked.has(id)) selectNone();
+    else {
+      selectNone();
+      selectPick(id, false);
+    }
+  };
+  // ⌘A selects every clip (not while typing, not under a dialog); Esc is the bar's
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector(".rs-modal-ov")) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "a" || !ids.length) return;
+      e.preventDefault();
+      selectAll();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ids, selectAll]);
+
+  const queue = useCallback(async () => {
+    if (!ready) return;
+    const id = await queueUpscale();
+    if (id) router.push(`/bulk/${id}`);
+  }, [ready, queueUpscale, router]);
+
+  // a pasted video joins the clips (not under a dialog; text pastes as usual)
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (busy || document.querySelector(".rs-modal-ov")) return;
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("video/"));
+      if (files.length === 0) return;
+      e.preventDefault();
+      void addFiles(files);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [busy, addFiles]);
+
+  return (
+    <>
+      <div className="st-head">
+        <span className="st-title">Bulk</span>
+        <span className="st-sub">
+          Upscale · {BULK_MODE_MODEL.upscale} · <span className="num">{n}</span> of <span className="num">{MAX_UPSCALE_CLIPS}</span>{" "}
+          {n === 1 ? "clip" : "clips"}
+        </span>
+        <span className="st-spacer" />
+        {/* the Queue run (uploading → creating the batch) needs this tab — Clear all is hidden meanwhile */}
+        {busy && <TabNote state="keep" />}
+        {n > 0 && !busy && (
+          <button
+            type="button"
+            className="st-pill"
+            onClick={async () => {
+              const ok = await confirm({
+                title: `Remove all ${n} clips?`,
+                body: "The resolution stays.",
+                confirmLabel: `Remove ${n} clip${n === 1 ? "" : "s"}`,
+                cancelLabel: "Keep them",
+              });
+              if (ok) {
+                selectNone();
+                up.clearClips();
+              }
+            }}
+          >
+            Clear all
+          </button>
+        )}
+        <SpendChip />
+      </div>
+      <div
+        className={`st-body bar st-bbody st-bubody${over ? " over" : ""}`}
+        onMouseDown={(e) => {
+          // a click on the empty body (not a tile) clears the selection
+          const t = e.target as HTMLElement;
+          if (t === e.currentTarget || t.classList.contains("st-clipgrid")) selectNone();
+        }}
+        onDragOver={(e) => {
+          const t = e.dataTransfer.types;
+          if (busy || !(t.includes("Files") || t.includes("text/uri-list"))) return;
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) setOver(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          if (e.dataTransfer.files?.length) return void up.addFiles(e.dataTransfer.files);
+          // a video dragged in by link (our storage — the file itself, never a thumbnail)
+          const url = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain")).trim().split(/\s+/)[0];
+          if (url) up.addUrls([{ url: url.replace(/\/cdn-cgi\/image\/[^/]+/, "") }]);
+        }}
+      >
+        <ClipGrid
+          addHint="mp4 · webm · mov — the whole clip, up to 60 s"
+          clips={up.clips}
+          overrides={NO_LOOKS}
+          looks={NO_LOOKS}
+          problems={up.problems}
+          locked={busy}
+          uploads={up.uploadState}
+          uploadErrors={up.uploadErrors}
+          selected={picked}
+          onOpen={onTile}
+          onRemove={(id) => {
+            if (picked.has(id)) selectPick(id, false); // leaves the selection
+            up.removeClip(id);
+          }}
+          onMeta={up.patchClipMeta}
+          onRetryTrim={noop}
+          onAdd={() => fileRef.current?.click()}
+        />
+      </div>
+      <BulkUpscaleBar
+        selection={
+          selIdx.length > 0
+            ? { ids: selIdx.map((i) => up.clips[i].id), label: selIdx.length === 1 ? clipId(selIdx[0]) : `${selIdx.length} selected clips` }
+            : null
+        }
+        onClearSelection={selectNone}
+        onPickClips={() => fileRef.current?.click()}
+        onQueue={() => void queue()}
+      />
+      <input
+        ref={fileRef}
+        type="file"
+        accept="video/*"
+        multiple
+        hidden
+        data-testid="bulk-upscale-input"
+        onChange={(e) => {
+          const files = e.target.files;
+          if (files?.length) void up.addFiles([...files]);
+          e.target.value = "";
+        }}
+      />
+      <ToastHost />
+    </>
+  );
+}
+
 export default function BulkNext() {
   const store = useBulkStagingStore();
   return (
     <BulkCtx.Provider value={store}>
-      {store.mode === "photos" ? <PhotosScreen /> : <ClipsScreen />}
+      {store.mode === "photos" ? <PhotosScreen /> : store.mode === "upscale" ? <UpscaleScreen /> : <ClipsScreen />}
     </BulkCtx.Provider>
   );
 }

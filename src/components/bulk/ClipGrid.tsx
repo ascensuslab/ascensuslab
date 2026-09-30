@@ -214,7 +214,7 @@ function ClipTile({
             upload failed
           </span>
         )}
-        {own && <span className="st-clipown">own notes</span>}
+        {(own || look?.miscOwn) && <span className="st-clipown">{own && look?.miscOwn ? "own notes · misc" : own ? "own notes" : "own misc"}</span>}
         {look && !unreadable && (
           <LookThumbs
             outfit={look.outfit ? { item: look.outfit, own: look.outfitOwn } : null}
@@ -257,7 +257,10 @@ export default function ClipGrid({
   onMeta,
   onRetryTrim,
   onAdd,
+  addHint,
 }: {
+  /** the add tile's tooltip (Upscale: the whole clip, up to 60 s); default = the Clips wording */
+  addHint?: string;
   clips: readonly StagedVideo[];
   overrides: Readonly<Record<string, WanClipOverride>>;
   /** what each clip will wear / stand in (the store's clipLooks) */
@@ -302,7 +305,7 @@ export default function ClipGrid({
         type="button"
         className="st-dash st-clipadd"
         disabled={full || locked}
-        title={full ? `A batch takes at most ${MAX_WAN_CLIPS} clips` : "mp4 · webm · mov — over 14 s is trimmed to the first 14 s"}
+        title={full ? `A batch takes at most ${MAX_WAN_CLIPS} clips` : (addHint ?? "mp4 · webm · mov — over 14 s is trimmed to the first 14 s")}
         onClick={onAdd}
       >
         <span className="plus">+</span>

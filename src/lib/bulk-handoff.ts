@@ -2,10 +2,13 @@
 // cleared on read) — "Reuse these inputs in Bulk" seeds Bulk › Clips with a Wan
 // batch's frozen inputs and its clip URLs, so nothing re-uploads. The image /
 // video-frames seed (sources, template, sampler overrides) went with the image
-// pipeline on 2026-09-26: a stored seed without `wan` or `swap` is dropped on read.
+// pipeline on 2026-09-26: a stored seed without `wan`, `swap` or `upscale` is dropped on read.
 // Bulk › Photos (2026-09-29, docs/BULK_SWAP.md): a `swap` seed opens Bulk in photos mode with
 // its photos (our storage URLs) and the Image form's fields pre-filled.
+// Bulk › Upscale (2026-09-30, docs/BULK_UPSCALE.md): an `upscale` seed opens Bulk in upscale mode with
+// its clips (our storage URLs) and the resolution.
 
+import type { UpscaleResolution } from "@/lib/pricing";
 import type { WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
 
 const BULK_SEED_KEY = "realstagram.bulk.seed";
@@ -42,6 +45,9 @@ export type BulkWanSeed = {
       /** R8: the clip's own outfit / background — a wardrobe id, null = none, absent = the batch's */
       outfitId?: string | null;
       backgroundId?: string | null;
+      /** per-clip Misc (2026-09-30): the clip's own references INSTEAD of the batch's `props` — a list
+       *  (possibly empty) = those, absent = the batch's (seeds from before: always absent) */
+      props?: WanProp[];
     }
   >;
   /** the batch-wide labelled references (props, 2026-09-25d): {url, name?, label} — our files */
@@ -82,8 +88,21 @@ export type BulkSwapSeedBody = {
   seed?: number | null;
 };
 
-/** What a seed carries: clips mode (`wan`) or photos mode (`swap`) — never both. */
-export type BulkSeed = { wan: BulkWanSeed; swap?: never } | { swap: BulkSwapSeedBody; wan?: never };
+/** Bulk › Upscale · BytePlus (2026-09-30, docs/BULK_UPSCALE.md): every clip one upscale at ONE
+ *  resolution — an upscale batch's "Reuse" (upscaleSeedOf, batchData.ts). Every URL is a file on our
+ *  storage (the staging drops anything else, and a clip that no longer exists, on apply). `seconds` /
+ *  `width` / `height` = the clip's measure (the server's, once a clip was sent; else the client's). */
+export type BulkUpscaleSeed = {
+  clips: { url: string; name?: string; seconds?: number; width?: number; height?: number }[];
+  /** absent = the staging's own choice */
+  resolution?: UpscaleResolution;
+};
+
+/** What a seed carries: clips mode (`wan`), photos mode (`swap`) or upscale mode (`upscale`) — one only. */
+export type BulkSeed =
+  | { wan: BulkWanSeed; swap?: never; upscale?: never }
+  | { swap: BulkSwapSeedBody; wan?: never; upscale?: never }
+  | { upscale: BulkUpscaleSeed; wan?: never; swap?: never };
 
 export function sendBulkSeed(seed: BulkSeed) {
   try {
@@ -103,11 +122,15 @@ export function takeBulkSeed(): BulkSeed | null {
   try {
     const v = localStorage.getItem(BULK_SEED_KEY);
     if (v) localStorage.removeItem(BULK_SEED_KEY);
-    const seed = v ? (JSON.parse(v) as { wan?: unknown; swap?: unknown } | null) : null;
-    // a Wan seed (clips) or a swap seed (photos) applies; an image seed left over from before
-    // 2026-09-26 is dropped
+    const seed = v ? (JSON.parse(v) as { wan?: unknown; swap?: unknown; upscale?: unknown } | null) : null;
+    // a Wan seed (clips), a swap seed (photos) or an upscale seed (clips + a resolution) applies; an
+    // image seed left over from before 2026-09-26 is dropped
     if (seed && seed.wan && typeof seed.wan === "object") return { wan: seed.wan as BulkWanSeed };
     if (seed && seed.swap && typeof seed.swap === "object" && !Array.isArray(seed.swap)) return { swap: seed.swap as BulkSwapSeedBody };
+    if (seed && seed.upscale && typeof seed.upscale === "object" && !Array.isArray(seed.upscale)) {
+      const up = seed.upscale as { clips?: unknown };
+      if (Array.isArray(up.clips)) return { upscale: seed.upscale as BulkUpscaleSeed };
+    }
     return null;
   } catch {
     return null;

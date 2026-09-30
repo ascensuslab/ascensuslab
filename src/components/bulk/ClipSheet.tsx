@@ -8,16 +8,30 @@
 // R8: it shows while exactly ONE clip is selected (a clip's outfit / background are edited in the
 // Bulk bar). Holding ⇧ or ⌘/ctrl fades it and lets clicks through, so a tile under it can still
 // join a shift / ⌘ selection.
+// Per-clip Misc (2026-09-30, Daniel: "make misc also be per clip in bulk"): under the Length, the
+// clip's Misc — the Studio's grid (PropsGrid: "+" → the finder over the whole wardrobe → the label;
+// a picture dropped on it goes into Misc first), each reference with the token it takes in THIS
+// clip's job. Until the clip has its own list it shows the batch's; any add / remove makes the list
+// the clip's own (a copy of the batch's, changed) — what the sheet shows is what runs. "Use the
+// batch’s Misc" drops it. Straight to the store (useBulk().wan: clipMisc, addClipPropUrl,
+// removeClipProp, setClipProps) — nothing to save; closing the sheet keeps it. The finder and the
+// label dialog are portalled to <body>: a click or Esc there is theirs, never the sheet's close.
 
 import { useEffect, useRef, useState } from "react";
-import type { StagedVideo, WanClipOverride, WanClipView } from "@/components/bulk/useBulkStaging";
+import { useBulk, type StagedVideo, type WanClipOverride, type WanClipView } from "@/components/bulk/useBulkStaging";
+import PropsGrid from "@/components/bar/PropsGrid";
+import TokenChip from "@/components/bar/TokenChip";
 import { LENGTH_MAX, LENGTH_MIN, fmtClock } from "@/components/bar/RunColumn";
 import { clipId, firstFrame, hasOwnSettings } from "@/components/bulk/ClipGrid";
 import { fmtUsdFlat } from "@/lib/pricing";
 import { wanAutoDuration } from "@/lib/wan/settings";
 
 const SHEET_W = 340;
-const SHEET_H = 440;
+const SHEET_H = 590; // with the Misc section (per-clip Misc, 2026-09-30); taller than the room → it scrolls inside
+/** the Misc section: PropsGrid's "Misc n/6" + its 2 × 3 grid (94 px wide) beside the token list */
+const MISC_H = 150;
+/** the finder and the label dialog (portalled to <body>) while they are open over the sheet */
+const MISC_LAYERS = ".st-wf-ov, .rs-modal-ov";
 
 /** Where the sheet opens: beside the tile (right, else left), inside the panel, above the bar. */
 export function sheetPos(tile: DOMRect, panel: DOMRect): { left: number; top: number; maxHeight: number } {
@@ -100,10 +114,13 @@ export default function ClipSheet({
       if (ref.current?.contains(t)) return;
       // a click on another tile re-opens the sheet there (the grid handles it)
       if (t.closest?.(".st-cliptile")) return;
+      // the Misc finder / label dialog are the sheet's own (portalled): a click there keeps it
+      if (t.closest?.(MISC_LAYERS)) return;
       onClose();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      // Esc closes the finder / the label dialog first (their own handlers), not the sheet
+      if (e.key === "Escape" && !document.querySelector(MISC_LAYERS)) onClose();
     };
     document.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
@@ -117,6 +134,10 @@ export default function ClipSheet({
   const custom = typeof ov.duration === "number" ? ov.duration : null;
   const own = hasOwnSettings(ov);
   const set = (p: Partial<WanClipOverride>) => onChange({ ...p, on: true });
+  // per-clip Misc: the clip's own references, else the batch's (with this clip's tokens)
+  const w = useBulk().wan;
+  const misc = w.clipMisc[clip.id] ?? { own: false, props: [] };
+  const ids = [clip.id];
 
   return (
     <div
@@ -191,6 +212,53 @@ export default function ClipSheet({
             Custom
           </button>
         )}
+      </div>
+      <div className="st-cs-misc" style={{ display: "flex", gap: 10, height: MISC_H, flex: "none", minHeight: 0 }}>
+        <PropsGrid
+          props={misc.props.map((p) => ({ url: p.url || p.preview || "", label: p.label, token: p.token, uploading: !p.url }))}
+          onAddUrl={(url, label, name) => void w.addClipPropUrl(ids, url, label, name)}
+          onRemove={(i) => w.removeClipProp(ids, i)}
+        />
+        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, height: 22, flex: "none" }}>
+            <span className="st-label" style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} data-misc-scope>
+              {misc.own ? "This clip’s own" : "The batch’s"}
+            </span>
+            {misc.own && (
+              <button
+                type="button"
+                className="st-link"
+                style={{ fontSize: 11, flex: "none" }}
+                title="Drop this clip’s own references — it uses the batch’s Misc again"
+                onClick={() => w.setClipProps(ids, undefined)}
+              >
+                Use the batch’s Misc
+              </button>
+            )}
+          </div>
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
+            {misc.props.length === 0 ? (
+              <span className="st-label" style={{ fontSize: 11, color: "var(--text-3)" }}>
+                {misc.own ? "No references for this clip." : "None — + adds one for this clip only."}
+              </span>
+            ) : (
+              misc.props.map((p, i) => (
+                <span
+                  key={`${p.url}-${i}`}
+                  data-misc-row
+                  style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: 11, lineHeight: 1.4, color: "var(--text-2)" }}
+                  title={p.name ? `${p.label} · ${p.name}` : p.label}
+                >
+                  {p.token ? <TokenChip token={p.token} /> : <span className="st-tok">…</span>}
+                  <span style={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.label}</span>
+                </span>
+              ))
+            )}
+          </div>
+          <span className="st-label" style={{ fontSize: 11, color: "var(--text-3)", flex: "none", lineHeight: 1.35 }}>
+            {misc.own ? "Used instead of the batch’s Misc." : "Add or remove one to give this clip its own."}
+          </span>
+        </div>
       </div>
       {view?.problem && <span className="st-why bad">{view.problem}</span>}
       <div className="ft">

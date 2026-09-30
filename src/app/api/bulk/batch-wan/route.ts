@@ -33,7 +33,10 @@ import { getWardrobeItemForUser, listWardrobeItemsByIds } from "@/lib/wardrobeSe
 // on one line with no @; absent / null = none) · a clip's own outfit / background (R8:
 // `clips[i].overrides = {outfitId?, backgroundId?}` — absent = the batch's, null = none, an id =
 // the user's wardrobe item of that kind, all ids read in ONE query; else 400 "Clip n: That outfit
-// is not in your wardrobe.") · every clip's job as a whole (checkJob: ≤ 10 pictures).
+// is not in your wardrobe.") · a clip's own Misc (2026-09-30: `clips[i].overrides.props` — absent =
+// the batch's `props`, a list, possibly empty, = THIS clip's references instead; readWanProps' rules,
+// its words prefixed with the clip; not a list → 400) · every clip's job as a whole (checkJob: ≤ 10
+// pictures, with its own outfit / background / Misc).
 // `refAssets` (refpick 2026-09-30): {face?, body?, expressions?: asset id} — a version of the
 // character's role picked in Bulk instead of its ★ default; absent / null (a role, or the field) =
 // the ★ default. Each id must be one of THIS character's pictures of that role (400 otherwise); its
@@ -169,7 +172,8 @@ export async function POST(req: NextRequest) {
     const props = readWanProps(body.props);
     if (!props.ok) return bad(props.error);
 
-    // ── a clip's own outfit / background: one read of every id named, snapshotted per item ──
+    // ── a clip's own outfit / background: one read of every id named, snapshotted per item; its own
+    // Misc (`overrides.props`) is read here too and snapshotted as is (our files, no wardrobe read) ──
     const looksRead = readClipLooks(clips, label);
     if (!looksRead.ok) return bad(looksRead.error);
     const lookIds = clipLookIds(looksRead.looks);
@@ -212,8 +216,9 @@ export async function POST(req: NextRequest) {
       costPerItem: 0,
       clips: n,
     };
-    // every clip's job (the snapshot + its own outfit / background + the references): one that Wan
-    // cannot take (more than 10 pictures …) would fail at submit, after its analysis was paid for
+    // every clip's job (the snapshot + its own outfit / background + its references — its own Misc or
+    // the batch's): one that Wan cannot take (more than 10 pictures …) would fail at submit, after its
+    // analysis was paid for
     for (const [i, c] of clips.entries()) {
       try {
         checkJob(wanItemJob({ source_url: c.url as string, params: itemParams[i] }, params));

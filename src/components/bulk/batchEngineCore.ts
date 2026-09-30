@@ -19,6 +19,13 @@
 // generate-wan. Their rows settle through the 6 s reconcile fallback AND a 3 s
 // poll of /api/swap/status (pollSwap — the useBatchEngine hook drives both), which
 // also carries the worker's live progress into gens[*].params.progress.
+// Bulk › Upscale batches (kind "upscale", docs/BULK_UPSCALE.md) run too: ONE phase
+// in runUpscale — one /api/bulk/generate-upscale per clip (8 in flight; each
+// downloads and measures the clip, then Atlas's submit on the user's own key),
+// claimed server-side like generate-wan. Their rows are Atlas rows ("atlas:" —
+// wanSettle): they settle through the 6 s reconcile fallback (reconcile's isWanRow
+// takes params.upscale rows) and Realtime, like a Wan clip — no extra poll (no
+// live progress to carry; docs/BULK_UPSCALE.md "Settling").
 // Every other batch is READ here, never run: old image batches (the caption →
 // submit loop went with the image pipeline, 2026-09-26 — tag
 // image-pipeline-final) and old SKY pairs batches (2026-09-24). Their monitor
@@ -27,9 +34,11 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { parallel } from "@/lib/parallel";
-import { isSwapBatch, isWanBatch } from "@/lib/bulkKind";
+import { isSwapBatch, isUpscaleBatch, isWanBatch } from "@/lib/bulkKind";
 import type { WanBatchParams, WanItemParams } from "@/lib/bulkWan";
 import { swapGradedUrls, type SwapBatchParams, type SwapItemParams } from "@/lib/bulkSwap";
+import type { UpscaleBatchParams, UpscaleItemParams } from "@/lib/bulkUpscale";
+import { UPSCALE_USD_PER_SECOND } from "@/lib/pricing";
 import { itemState, isSettled } from "@/components/bulk/bulkDerive";
 
 export type BatchParams = {
@@ -63,7 +72,8 @@ export type BatchParams = {
   // Send-to-Board show the video as the row's input instead of the frame.
   frameOrigins?: Record<string, string>;
 } & Partial<Omit<WanBatchParams, "kind" | "costPerItem">> // Wan clips batches (kind "wan")
-  & Partial<Omit<SwapBatchParams, "kind" | "costPerItem">>; // Photos batches (kind "swap", docs/BULK_SWAP.md)
+  & Partial<Omit<SwapBatchParams, "kind" | "costPerItem">> // Photos batches (kind "swap", docs/BULK_SWAP.md)
+  & Partial<Omit<UpscaleBatchParams, "kind" | "costPerItem">>; // Upscale batches (kind "upscale", docs/BULK_UPSCALE.md)
 
 export type BatchRow = {
   id: string;
@@ -88,9 +98,10 @@ export type ItemRow = {
   pair_url: string | null; // the character reference image
   fps: number | null;
   max_seconds: number | null;
-  // Bulk Wan (phase-ac) — a clip's own data; read for Wan and swap batches only
-  // (WAN_ITEM_COLS), absent on every other batch. A swap item's: SwapItemParams.
-  params?: (WanItemParams & SwapItemParams) | null;
+  // Bulk Wan (phase-ac) — a clip's own data; read for Wan, swap and upscale batches only
+  // (WAN_ITEM_COLS), absent on every other batch. A swap item's: SwapItemParams; an upscale
+  // clip's: UpscaleItemParams.
+  params?: (WanItemParams & SwapItemParams & UpscaleItemParams) | null;
 };
 
 export type GenRow = {
@@ -109,11 +120,11 @@ const GEN_COLS =
   "id, batch_id, status, prompt, image_urls, error, created_at, completed_at, params";
 const ITEM_COLS =
   "id, idx, source_url, width, height, prompt, status, error, generation_id, pair_url, fps, max_seconds";
-/** a Wan (or swap) batch's items also carry bulk_items.params (phase-ac — neither can exist
- *  without that column, so image batches keep reading ITEM_COLS on any database) */
+/** a Wan (or swap, or upscale) batch's items also carry bulk_items.params (phase-ac — none can
+ *  exist without that column, so image batches keep reading ITEM_COLS on any database) */
 const WAN_ITEM_COLS = `${ITEM_COLS}, params`;
 /** batches whose items carry bulk_items.params */
-const hasItemParams = (p: unknown): boolean => isWanBatch(p) || isSwapBatch(p);
+const hasItemParams = (p: unknown): boolean => isWanBatch(p) || isSwapBatch(p) || isUpscaleBatch(p);
 export const FALLBACK_MS = 6000;
 const WAN_ANALYZE_PARALLEL = 8; // Gemini calls in flight (each ≈ 10–20 s, app spend) — 8 since 2026-09-26 (Daniel)
 export const WAN_SUBMIT_PARALLEL = 8; // Wan submits in flight (each downloads the clip and uploads to Atlas) — 8 since 2026-09-26 (Daniel)
@@ -125,6 +136,9 @@ export const SWAP_SUBMIT_PARALLEL = 8;
  *  SWAP_POLL_MS), ≤ SWAP_STATUS_IDS ids a call (the route's cap) */
 export const SWAP_POLL_MS = 3000;
 const SWAP_STATUS_IDS = 20;
+/** Upscale: generate-upscale calls in flight (each downloads + measures the clip, then the Atlas
+ *  submit — seconds, not minutes); Atlas's own queue takes it from there */
+export const UPSCALE_SUBMIT_PARALLEL = 8;
 /** An old image batch can't be resumed (its monitor offers no Resume / Retry anyway). */
 const IMAGES_REMOVED_NOTICE = "This image batch can't be resumed — the image pipeline was removed on 2026-09-26.";
 
@@ -138,8 +152,8 @@ const isSwapGen = (g: GenRow): boolean => {
 const inFlight = (g: GenRow): boolean => g.status === "pending" || g.status === "processing";
 
 /** The item ids with a pending / processing generation (params.bulk.itemId, written by
- *  startWanJob / startSwapJob) — the same rule as generate-wan's and generate-swap's second belt
- *  (2026-09-26). */
+ *  startWanJob / startSwapJob / startUpscaleJob) — the same rule as generate-wan's, generate-swap's
+ *  and generate-upscale's second belt (2026-09-26). */
 function liveItemIds(gens: Record<string, GenRow>): Set<string> {
   const out = new Set<string>();
   for (const g of Object.values(gens)) {
@@ -295,10 +309,10 @@ export class EngineCore {
   };
 
   /** Plain (auto-resume, Resume): runs whatever is missing. `retry` (the user's "Retry n failed"):
-   *  also re-sends the Wan clips / photos whose latest generation failed — each one a new paid
-   *  prediction (the user's Atlas key; for a photo, Gemini + RunPod on the app's), so a plain run
-   *  never does. Only Wan and photos batches run: an old SKY or image batch stops with a notice
-   *  (its rows stay viewable). */
+   *  also re-sends the Wan clips / photos / upscale clips whose latest generation failed — each one a
+   *  new paid prediction (the user's Atlas key; for a photo, Gemini + RunPod on the app's), so a plain
+   *  run never does. Only Wan, photos and upscale batches run: an old SKY or image batch stops with a
+   *  notice (its rows stay viewable). */
   runLoop = async (opts?: { retry?: boolean }) => {
     if (this.snap.running) return;
     this.cancelFlag = false;
@@ -312,6 +326,10 @@ export class EngineCore {
       }
       if (isSwapBatch(this.snap.batch?.params)) {
         await this.runSwap(fresh, gens0, opts?.retry === true);
+        return;
+      }
+      if (isUpscaleBatch(this.snap.batch?.params)) {
+        await this.runUpscale(fresh, gens0, opts?.retry === true);
         return;
       }
       if (!isWanBatch(this.snap.batch?.params)) {
@@ -533,6 +551,126 @@ export class EngineCore {
             completed_at: null,
             params: {
               swap: { seed: data.seed, batch: bp?.batch, steps: bp?.steps },
+              bulk: { batchId: this.batchId, itemId: it.id, idx: it.idx },
+            },
+          });
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        this.setItemPatch(it.id, { error: msg.startsWith("submit:") ? msg : `submit: ${msg}` });
+      } finally {
+        this.markTransient(it.id, null);
+      }
+    });
+    if (stop) this.patch({ notice: stop });
+    if (refetch && !this.cancelFlag) await this.fetchAll();
+  };
+
+  /** A Bulk › Upscale batch (docs/BULK_UPSCALE.md), inside runLoop (which owns `running`): ONE phase —
+   *  every clip with no generation yet → /api/bulk/generate-upscale, UPSCALE_SUBMIT_PARALLEL at a
+   *  time, shown as "submitting" (the server downloads + measures the clip, then submits to Atlas on
+   *  the user's own key). A clip whose latest generation failed is sent again only by a `retry` run
+   *  (the user's "Retry n failed": each resend is a new paid upscale); one with a live generation,
+   *  linked or not (liveItemIds — the server's belt), never. `claimed` (another request holds the
+   *  clip) → left alone; `skipped` (a live / finished generation) → linked, and the batch is read
+   *  again once the phase ends. A 409 (cancelled elsewhere) stops quietly; a 428 (no active Atlas key)
+   *  or `keyRefused` (Atlas refused the key) stops with a notice and blames no clip — the clips not
+   *  yet sent wait (Resume after a new key). Nothing here moves credits: upscale is BYOK. */
+  private runUpscale = async (fresh: ItemRow[], gens0: Record<string, GenRow>, retry: boolean) => {
+    const submitDue = (it: ItemRow, gens: Record<string, GenRow>, live: Set<string>) => {
+      if (it.status === "failed") return false;
+      if (live.has(it.id)) return false; // a submit in flight writes the link only when it returns
+      if (!it.generation_id) return true; // never produced a generation row
+      if (!retry) return false; // a resend = a new paid upscale: the user's Retry only
+      const gen = gens[it.generation_id];
+      return !gen || gen.status === "failed"; // generate-upscale itself skips a live one
+    };
+
+    // Retry-after-settle: a done batch with real work is running again (the next settle re-marks it)
+    const live0 = liveItemIds(gens0);
+    const due = fresh.filter((it) => submitDue(it, gens0, live0));
+    if (this.snap.batch?.status === "done" && due.length) {
+      this.doneMarked = false;
+      await fetch("/api/bulk/batch", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ batchId: this.batchId, status: "running" }),
+      }).catch(() => {});
+      if (this.snap.batch) this.patch({ batch: { ...this.snap.batch, status: "running" } });
+    }
+
+    const bp = this.snap.batch?.params;
+    let stop: string | null = null;
+    let refetch = false;
+    await parallel(due, UPSCALE_SUBMIT_PARALLEL, async (it) => {
+      if (this.cancelFlag || stop) return;
+      this.markTransient(it.id, "submitting");
+      try {
+        const res = await fetch("/api/bulk/generate-upscale", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ batchId: this.batchId, itemId: it.id }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 409) {
+          // batch cancelled from another tab — stop, don't stamp errors
+          this.cancelFlag = true;
+          return;
+        }
+        if (res.status === 428 || data.error === "no_atlas_key") {
+          // every further submit would fail the same way: stop, blame no clip
+          stop = WAN_NO_KEY_NOTICE;
+          return;
+        }
+        if (data.keyRefused) {
+          // Atlas refused the key: the same for every clip — stop with its words, blame no clip (the
+          // failed row it left is not linked: the clip waits for Resume)
+          stop = typeof data.error === "string" && data.error ? data.error : WAN_NO_KEY_NOTICE;
+          refetch = true;
+          return;
+        }
+        if (!res.ok) {
+          // a failed attempt's row (the submit refused, a stamp that failed) is linked server-side
+          if (typeof data.generationId === "string") refetch = true;
+          throw new Error(data.error ?? `HTTP ${res.status}`);
+        }
+        // another request holds this clip's claim: its own link lands with the next read
+        if (data.claimed) return;
+        if (data.skipped) {
+          this.setItemPatch(it.id, { generation_id: data.generationId, error: null });
+          refetch = true;
+          return;
+        }
+        const seconds = typeof data.seconds === "number" && data.seconds > 0 ? data.seconds : undefined;
+        this.setItemPatch(it.id, {
+          generation_id: data.generationId,
+          error: null,
+          params: { ...it.params, ...(seconds ? { seconds } : {}) },
+        });
+        // the row until Realtime / the next read brings the real one (never over one already here —
+        // a row that settled before this answer landed stays as it is)
+        if (!this.snap.gens[data.generationId]) {
+          this.mergeGen({
+            id: data.generationId,
+            batch_id: this.batchId,
+            status: "processing", // startUpscaleJob answers after the stamp
+            prompt: null,
+            image_urls: null,
+            error: null,
+            created_at: new Date().toISOString(),
+            completed_at: null,
+            params: {
+              upscale: {
+                engine: bp?.engine ?? "byteplus",
+                resolution: bp?.resolution,
+                fps: bp?.fps ?? 60,
+                sourceId: null,
+                sourceUrl: it.source_url,
+                sourceSeconds: seconds ?? null,
+                usdPerSecond: bp?.usdPerSecond ?? UPSCALE_USD_PER_SECOND,
+              },
+              ...(typeof data.usd === "number" ? { atlasUsd: data.usd } : {}),
+              creditCost: 0,
               bulk: { batchId: this.batchId, itemId: it.id, idx: it.idx },
             },
           });

@@ -30,6 +30,19 @@
 // back), checked on every characters read (a deleted version = the ★ default again), and sent as
 // `refAssets` (only the roles picked away from ★) — the route puts those versions in the snapshot.
 // A Reuse-in-Bulk seed carries the snapshot's picture URLs (`refUrls`), matched to versions.
+// Per-clip Misc (2026-09-30, docs/CHARACTERS_BULK_WAN.md "Per-clip Misc"): a clip may carry its OWN
+// references instead of the batch's Misc — `WanClipOverride.props` (absent = the batch's, a list,
+// possibly empty = its own), edited in the clip's sheet (addClipPropUrl / removeClipProp /
+// setClipProps, copy-on-write from the batch's), checked per clip (the 10-picture cap), sent as
+// `clips[i].overrides.props`, restored by a Reuse seed.
+// Bulk › Upscale · BytePlus (2026-09-30, docs/BULK_UPSCALE.md — opus5-changes/2026-09-30-bulk-upscale/):
+// the third mode — `upscale` (useBulkUpscale below): clips, each upscaled WHOLE to one resolution
+// (720p | 1080p, 60 fps) on the user's own Atlas key. The clips are Bulk › Clips' own kind
+// (StagedVideo, measureVideo, the grid) with `whole` set — never trimmed; they upload at Queue
+// like the clips (uploadStagedClips, shared with runClips), then POST /api/bulk/batch-upscale; the
+// caller opens /bulk/{id}, where the engine runs it. Each mode keeps its own form across a switch
+// (one store above the three screens); the upscale form's URLs + resolution also survive a reload
+// (localStorage["rs.bulk.upscale.draft"]).
 
 import {
   createContext,
@@ -41,7 +54,16 @@ import {
 } from "react";
 import { parallel } from "@/lib/parallel";
 import { uploadFile } from "@/lib/uploadClient";
-import { MAX_WAN_CLIPS, takeBulkSeed, type BulkSeed, type BulkSwapSeedBody, type BulkWanSeed } from "@/lib/bulk-handoff";
+import {
+  MAX_WAN_CLIPS,
+  takeBulkSeed,
+  type BulkSeed,
+  type BulkSwapSeedBody,
+  type BulkUpscaleSeed,
+  type BulkWanSeed,
+} from "@/lib/bulk-handoff";
+import { MAX_UPSCALE_CLIPS, estUpscaleBatch } from "@/lib/bulkUpscale";
+import { isOwnStorageUrl } from "@/lib/media";
 import { wanItemJob } from "@/lib/bulkWan";
 import {
   characterToWan,
@@ -55,8 +77,8 @@ import { refPickOf, refPickedOf, restoreRefPicks, type SwapRefAssets, type SwapR
 import { readVideoRefPicks, setRolePick } from "@/components/studio/useWanVideo";
 import type { WardrobeItem } from "@/lib/wardrobe";
 import { useWardrobe } from "@/lib/useWardrobe";
-import { estWanUsd } from "@/lib/pricing";
-import { CLIP_MAX_SECONDS, MAX_PROPS, checkJob, propLabelOk, uploads } from "@/lib/wan/compose";
+import { UPSCALE_USD_PER_SECOND, estWanUsd, isUpscaleResolution, type UpscaleResolution } from "@/lib/pricing";
+import { CLIP_MAX_SECONDS, MAX_PROPS, PROP_LABEL_ERROR, checkJob, propLabelOk, uploads } from "@/lib/wan/compose";
 import { wanAutoDuration, wanSettings } from "@/lib/wan/settings";
 import type { WanFile } from "@/lib/wan/request";
 import type { WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
@@ -67,12 +89,14 @@ import { toast } from "@/components/ui/feedback";
 import { useBulkPhotos } from "@/components/bulk/useBulkPhotos";
 
 export { MAX_WAN_CLIPS }; // bulk-handoff.ts (§8.2)
+/** Bulk › Upscale: the clip cap (src/lib/bulkUpscale.ts — /api/bulk/batch-upscale answers 400 over it). */
+export { MAX_UPSCALE_CLIPS };
 /** Bulk › Photos (useBulkPhotos): the photo cap (src/lib/bulkSwap.ts), the staged photo, the seed. */
 export { MAX_SWAP_PHOTOS, type StagedPhoto } from "@/components/bulk/useBulkPhotos";
 export type { BulkSwapSeedBody };
 
-/** The two tabs above the Bulk bar: "Clips · Wan 3.0" | "Photos · Qwen 2.1". */
-export type BulkMode = "clips" | "photos";
+/** The modes of the drop-up above the Bulk bar: "Clips · Wan 3.0" | "Photos · Qwen 2.1" | "Upscale · BytePlus". */
+export type BulkMode = "clips" | "photos" | "upscale";
 const MODE_KEY = "rs.bulk.mode";
 /** A seed that opens Bulk in photos mode, pre-filled (a swap batch's "Reuse these inputs in Bulk"). */
 export function swapBulkSeed(swap: BulkSwapSeedBody): BulkSeed {
@@ -106,6 +130,8 @@ export type StagedVideo = {
   /** clips mode: the server trim of an over-long clip — running, or failed (trimError) */
   trim?: "trimming" | "failed";
   trimError?: string;
+  /** upscale mode: the WHOLE clip goes (≤ 60 s) — never trimmed to Wan's 14 s (wanTrimPending) */
+  whole?: boolean;
 };
 
 /** One clip's upload in a Queue run (instant feedback, 2026-09-26): "waiting" for a lane,
@@ -154,6 +180,88 @@ export type WanClipOverride = {
    *  own clothes / background), a wardrobe id. Independent of `on` (set from the selection sheet). */
   outfitId?: string | null;
   backgroundId?: string | null;
+  /** Per-clip Misc (2026-09-30): this clip's own labelled references INSTEAD of the batch's
+   *  (replace, not append) — undefined = the batch's, [] = none for this clip. Our files only (every
+   *  entry has its url). Independent of `on` (set from the clip's sheet). */
+  props?: WanProp[];
+};
+
+/** The references as they are sent (a list of {url, name?, label}): only the ones with a url — a
+ *  batch picture still uploading has none yet. Pure. */
+const wanReadyProps = (list: readonly { url: string; name?: string; label: string }[]): WanProp[] =>
+  list.filter((p) => p.url).map((p) => ({ url: p.url, ...(p.name ? { name: p.name } : {}), label: p.label }));
+
+/** A list of labelled references as a seed / a caller gives it → the clean list (our storage, a
+ *  valid label — trimmed, the display name ≤ 200, ≤ MAX_PROPS); not a list → undefined (= the
+ *  batch's). Pure. */
+export function wanCleanProps(raw: unknown): WanProp[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: WanProp[] = [];
+  for (const x of raw) {
+    const p = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
+    if (!isOwnStorageUrl(p.url) || !propLabelOk(p.label)) continue;
+    const name = typeof p.name === "string" ? p.name.trim().slice(0, 200) : "";
+    out.push({ url: p.url, ...(name ? { name } : {}), label: p.label.trim() });
+  }
+  return out.slice(0, MAX_PROPS);
+}
+
+/** Per-clip Misc (2026-09-30), the store's setters as pure steps over the overrides (every id of a
+ *  selection; a clip still on the batch's list starts from `base` = the batch's ready references —
+ *  copy-on-write). `list` undefined = back to the batch's; a list = that list for every id. */
+export function withClipProps(
+  prev: Readonly<Record<string, WanClipOverride>>,
+  ids: readonly string[],
+  list: readonly WanProp[] | undefined,
+): Record<string, WanClipOverride> {
+  const next = { ...prev };
+  for (const id of ids) {
+    const o: WanClipOverride = { ...(prev[id] ?? WAN_OVERRIDE0) };
+    if (list === undefined) delete o.props;
+    else o.props = list.map((p) => ({ ...p }));
+    next[id] = o;
+  }
+  return next;
+}
+/** `add` appended to each clip's list (its own, else a copy of `base`); a clip already at MAX_PROPS
+ *  is left as it is. */
+export function withClipPropAdded(
+  prev: Readonly<Record<string, WanClipOverride>>,
+  ids: readonly string[],
+  base: readonly WanProp[],
+  add: WanProp,
+): Record<string, WanClipOverride> {
+  const next = { ...prev };
+  for (const id of ids) {
+    const cur = prev[id]?.props ?? base;
+    if (cur.length >= MAX_PROPS) continue;
+    next[id] = { ...(prev[id] ?? WAN_OVERRIDE0), props: [...cur.map((p) => ({ ...p })), { ...add }] };
+  }
+  return next;
+}
+/** The reference at `index` of each clip's list (its own, else a copy of `base`) removed — the rest
+ *  is its own list (possibly empty = no references). An index past a clip's list leaves it. */
+export function withClipPropRemoved(
+  prev: Readonly<Record<string, WanClipOverride>>,
+  ids: readonly string[],
+  base: readonly WanProp[],
+  index: number,
+): Record<string, WanClipOverride> {
+  const next = { ...prev };
+  for (const id of ids) {
+    const cur = prev[id]?.props ?? base;
+    if (index < 0 || index >= cur.length) continue;
+    next[id] = { ...(prev[id] ?? WAN_OVERRIDE0), props: cur.filter((_, i) => i !== index).map((p) => ({ ...p })) };
+  }
+  return next;
+}
+
+/** Per-clip Misc (2026-09-30): what a clip's sheet shows — its own references (`own`) or the
+ *  batch's, each with the token it takes in THIS clip's job (its own outfit / background shift the
+ *  numbers). A batch reference still uploading has url "" and its local `preview`, and no token. */
+export type WanClipMisc = {
+  own: boolean;
+  props: { url: string; name?: string; label: string; preview?: string; token?: string }[];
 };
 
 /** A clip's own outfit / background id as it will be sent: undefined (the batch's) when absent or
@@ -171,9 +279,16 @@ function wanOwnLookId(
 /** What a clip will wear / stand in (R8): the effective outfit and background — the clip's own
  *  when it has one (`own`), else the batch's; null = none. `batch.outfit` is the batch's RESOLVED
  *  outfit (the pick, or the character's default). Pure. */
-export type WanClipLook = { outfit: WardrobeItem | null; outfitOwn: boolean; background: WardrobeItem | null; backgroundOwn: boolean };
+export type WanClipLook = {
+  outfit: WardrobeItem | null;
+  outfitOwn: boolean;
+  background: WardrobeItem | null;
+  backgroundOwn: boolean;
+  /** per-clip Misc (2026-09-30): the clip has its own references (possibly none) instead of the batch's */
+  miscOwn: boolean;
+};
 function wanClipLook(
-  ov: Pick<WanClipOverride, "outfitId" | "backgroundId"> | undefined,
+  ov: Pick<WanClipOverride, "outfitId" | "backgroundId" | "props"> | undefined,
   batch: { outfit: WardrobeItem | null; background: WardrobeItem | null },
   wardrobe: readonly WardrobeItem[],
 ): WanClipLook {
@@ -184,7 +299,7 @@ function wanClipLook(
   };
   const o = pick("outfit", ov?.outfitId, batch.outfit);
   const b = pick("background", ov?.backgroundId, batch.background);
-  return { outfit: o.item, outfitOwn: o.own, background: b.item, backgroundOwn: b.own };
+  return { outfit: o.item, outfitOwn: o.own, background: b.item, backgroundOwn: b.own, miscOwn: Array.isArray(ov?.props) };
 }
 
 const WAN_FORM0: WanStageForm = {
@@ -208,9 +323,10 @@ const OVER_LONG = CLIP_MAX_SECONDS + 0.05; // the same 0.05 s grace as the serve
 
 /** A clip's length is over Wan's 14 s of reference video. */
 const wanClipTooLong = (seconds: number) => seconds > OVER_LONG;
-/** An over-long clip whose server trim is still to come or running (not failed, not done). */
-export const wanTrimPending = (v: Pick<StagedVideo, "width" | "duration" | "trimmed" | "trim">): boolean =>
-  v.width > 0 && wanClipTooLong(v.duration) && !v.trimmed && v.trim !== "failed";
+/** An over-long clip whose server trim is still to come or running (not failed, not done). An
+ *  upscale clip (`whole`) never is — ClipGrid shows "trimming" by this rule. */
+export const wanTrimPending = (v: Pick<StagedVideo, "width" | "duration" | "trimmed" | "trim" | "whole">): boolean =>
+  !v.whole && v.width > 0 && wanClipTooLong(v.duration) && !v.trimmed && v.trim !== "failed";
 
 /** The outfit pick a batch is sent with, checked against the wardrobe: null → null (no outfit);
  *  an outfit that is in `items` → its id; anything else (undefined, or an id no longer there) →
@@ -309,6 +425,26 @@ function withSeedPicks(picks: SwapRefPicks, c: CharacterWithAssets, urls: Partia
   if (Object.keys(p).length) out[c.id] = p;
   else delete out[c.id];
   return out;
+}
+
+/** A seed's per-clip override (`BulkWanSeed.overrides[url]`) → the clip's WanClipOverride (`on`: the
+ *  seed's notes / extra / length count), or null when there is none. The outfit / background: an id,
+ *  null = none, anything else = the batch's; the Misc (2026-09-30): a list = its own (cleaned —
+ *  wanCleanProps), absent = the batch's (every seed from before). Pure. */
+export function wanOverrideOfSeed(o: NonNullable<WanSeed["overrides"]>[string] | undefined | null): WanClipOverride | null {
+  if (!o || typeof o !== "object") return null;
+  const od: unknown = o.duration; // the seed says a number; a hand-written one may say "auto"
+  const lookId = (v: unknown) => (v === null ? null : typeof v === "string" && v ? v : undefined);
+  const props = wanCleanProps(o.props);
+  return {
+    on: true,
+    notes: typeof o.notes === "string" ? o.notes : "",
+    extra: typeof o.extra === "string" ? o.extra : "",
+    duration: od === "auto" ? "auto" : typeof od === "number" && Number.isInteger(od) && od >= 2 && od <= 30 ? od : null,
+    ...(lookId(o.outfitId) !== undefined ? { outfitId: lookId(o.outfitId) } : {}),
+    ...(lookId(o.backgroundId) !== undefined ? { backgroundId: lookId(o.backgroundId) } : {}),
+    ...(props !== undefined ? { props } : {}),
+  };
 }
 
 /** The length a clip's video gets: its override, else the batch's; "auto" = wanAutoDuration. */
@@ -520,11 +656,12 @@ export type WanBatchBody = {
     notes?: string;
     extra?: string;
     duration?: number | "auto";
-    /** R8: this clip's own outfit / background (absent = the batch's, null = none) */
-    overrides?: { outfitId?: string | null; backgroundId?: string | null };
+    /** R8: this clip's own outfit / background (absent = the batch's, null = none); per-clip Misc
+     *  (2026-09-30): `props` = its own references instead of the batch's (absent = the batch's) */
+    overrides?: { outfitId?: string | null; backgroundId?: string | null; props?: WanProp[] };
   }[];
 };
-function wanBatchBody(a: {
+export function wanBatchBody(a: {
   form: WanStageForm;
   character: CharacterWithAssets;
   clips: readonly { id: string; url: string; name: string; duration: number; width: number; height: number }[];
@@ -537,8 +674,15 @@ function wanBatchBody(a: {
   const lookOf = (ov: WanClipOverride | undefined) => {
     const o = wanOwnLookId(ov?.outfitId, "outfit", a.wardrobe);
     const b = wanOwnLookId(ov?.backgroundId, "background", a.wardrobe);
-    if (o === undefined && b === undefined) return {};
-    return { overrides: { ...(o !== undefined ? { outfitId: o } : {}), ...(b !== undefined ? { backgroundId: b } : {}) } };
+    const props = Array.isArray(ov?.props) ? wanReadyProps(ov.props) : undefined;
+    if (o === undefined && b === undefined && props === undefined) return {};
+    return {
+      overrides: {
+        ...(o !== undefined ? { outfitId: o } : {}),
+        ...(b !== undefined ? { backgroundId: b } : {}),
+        ...(props !== undefined ? { props } : {}),
+      },
+    };
   };
   const refAssets = refPickedOf(a.character, f.refPicks ?? {});
   return {
@@ -551,9 +695,7 @@ function wanBatchBody(a: {
     describe: f.describe,
     analyze: f.analyze,
     settings: { ...f.settings },
-    props: (f.props ?? [])
-      .filter((p) => p.url)
-      .map((p) => ({ url: p.url, ...(p.name ? { name: p.name } : {}), label: p.label })),
+    props: wanReadyProps(f.props ?? []),
     clips: a.clips.map((v) => {
       const ov = a.overrides[v.id];
       return {
@@ -592,6 +734,481 @@ const clipName = (url: string) => {
   }
 };
 
+/** Clip uploads in flight at once in a Queue run. */
+const CLIP_UPLOAD_PARALLEL = 4;
+/** The Queue run's uploads — Bulk › Clips' path, shared with Bulk › Upscale (2026-09-30): every clip
+ *  with a local file goes to OUR R2 (uploadFile: presign → PUT direct, 2 attempts inside),
+ *  CLIP_UPLOAD_PARALLEL at a time; a url-backed clip is already there. `on` hears each clip's state,
+ *  each upload's URL and each failure's words. → the URL per clip (null = its upload failed) and
+ *  the failures ("name: why"). */
+async function uploadStagedClips(
+  clips: readonly StagedVideo[],
+  on: {
+    state: (id: string, st: ClipUploadState) => void;
+    done: (id: string, url: string) => void;
+    failed: (id: string, message: string) => void;
+  },
+): Promise<{ urls: (string | null)[]; failures: string[] }> {
+  const urls: (string | null)[] = clips.map((v) => (v.file ? null : v.url));
+  const failures: string[] = [];
+  const local = clips.map((v, i) => ({ v, i })).filter((x) => x.v.file);
+  await parallel(local, CLIP_UPLOAD_PARALLEL, async ({ v, i }) => {
+    on.state(v.id, "uploading");
+    try {
+      const url = await uploadFile(v.file!); // presign → PUT direct to R2, 2 attempts inside
+      urls[i] = url;
+      on.done(v.id, url);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      failures.push(`${v.name}: ${msg}`);
+      on.failed(v.id, msg);
+    }
+  });
+  return { urls, failures };
+}
+
+// ── upscale mode (BytePlus, 2026-09-30) ──────────────────────────────────────
+
+/** The route's limits (src/lib/upscaleStart.ts UPSCALE_MAX_SECONDS / UPSCALE_MAX_BYTES — a server
+ *  module): a clip over 60 s (+ the server's 0.05 s grace) or 200 MB is refused at create, so the
+ *  staging names it first. */
+const UPSCALE_MAX_SECONDS = 60;
+const UPSCALE_MAX_MB = 200;
+const UPSCALE_OVER = UPSCALE_MAX_SECONDS + 0.05;
+/** every upscale is 60 fps (the upscaler interpolates) */
+const UPSCALE_FPS = 60;
+/** The blocker the bar acts on (the file picker) — the clips mode's words. */
+export const UPSCALE_CLIPS_BLOCKER = "Add clips first";
+const UPSCALE_DRAFT_KEY = "rs.bulk.upscale.draft";
+const UPSCALE_DRAFT_VERSION = 1;
+/** a video file (what the route takes as a clip, by its URL) */
+const VIDEO_FILE_RE = /\.(mp4|webm|mov|m4v)(\?|$)/i;
+const isOwnVideo = (u: unknown): u is string => isOwnStorageUrl(u) && VIDEO_FILE_RE.test(u);
+/** a Reuse seed's existence check: HEADs in flight at once */
+const SEED_CHECK_PARALLEL = 6;
+/** "c-003" — the grid's name for a clip (ClipGrid's clipId; that module imports this one) */
+const clipTag = (i: number) => `c-${String(i + 1).padStart(3, "0")}`;
+
+/** One clip as POST /api/bulk/batch-upscale takes it (also the draft's and a seed's shape): our
+ *  storage URL + the client's measure when known (the server measures again). */
+export type UpscaleClipBody = { url: string; name?: string; seconds?: number; width?: number; height?: number };
+/** POST /api/bulk/batch-upscale's body (PLAN.md "Contract"). */
+export type UpscaleBatchBody = { clips: UpscaleClipBody[]; resolution: UpscaleResolution };
+
+/** A staged clip as the route takes it. Pure. */
+export function upscaleClipBody(v: Pick<StagedVideo, "name" | "duration" | "width" | "height">, url: string): UpscaleClipBody {
+  return {
+    url,
+    ...(v.name ? { name: v.name } : {}),
+    ...(v.duration > 0 ? { seconds: Math.round(v.duration * 1000) / 1000 } : {}),
+    ...(v.width > 0 && v.height > 0 ? { width: v.width, height: v.height } : {}),
+  };
+}
+
+/** Clips on our storage → staged remote clips (`whole`; width -1 = the grid's player reads them;
+ *  a known length stands until it does). Pure. */
+function remoteUpscaleClips(list: readonly UpscaleClipBody[]): StagedVideo[] {
+  return list.map((c) => ({
+    id: crypto.randomUUID(),
+    name: c.name || clipName(c.url),
+    url: c.url,
+    duration: typeof c.seconds === "number" && c.seconds > 0 ? c.seconds : 0,
+    width: -1,
+    height: 0,
+    remote: true,
+    whole: true,
+  }));
+}
+
+export type UpscaleStagingIssues = {
+  blockers: string[];
+  ready: boolean;
+  /** a clip's refusal by staged id (over 60 s / over 200 MB) — the grid's red tile + its title */
+  problems: Record<string, string | null>;
+  /** ≈ Atlas's price (estUpscaleBatch): Σ seconds × $0.003 over the measured clips; `unknown` =
+   *  clips whose length is not known yet */
+  cost: { usd: number; seconds: number; unknown: number };
+};
+
+/** Everything upscale mode derives — pure, so the bar, the tiles and a test agree. Blockers in the
+ *  bar's words (the first is the pill's reason): the key · the clips · reading · unreadable · each
+ *  clip over 60 s / 200 MB, named ("c-003 · IMG_1.mov is 72.4 s — …") · the Queue run. */
+export function upscaleStagingIssues(a: {
+  keyMeta: KeyMeta | null;
+  clips: readonly StagedVideo[];
+  phase: "idle" | "uploading" | "creating";
+  uploadedCount: number;
+  uploadTotal: number;
+}): UpscaleStagingIssues {
+  const b: string[] = [];
+  const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
+  if (a.keyMeta === null) b.push("Checking your Atlas key…");
+  else if (!a.keyMeta.set) b.push(WAN_KEY_BLOCKER);
+  if (a.clips.length === 0) b.push(UPSCALE_CLIPS_BLOCKER);
+  const reading = a.clips.filter((v) => v.width === -1).length;
+  if (reading > 0) b.push(`Reading ${reading} ${s(reading, "clip", "clips")}…`);
+  const unreadable = a.clips.filter((v) => v.width === 0).length;
+  if (unreadable > 0) b.push(`${unreadable} ${s(unreadable, "clip", "clips")} this browser can’t read — remove ${s(unreadable, "it", "them")}`);
+  const problems: Record<string, string | null> = {};
+  a.clips.forEach((v, i) => {
+    let p: string | null = null;
+    if (v.width > 0 && v.duration > UPSCALE_OVER) p = `${v.duration.toFixed(1)} s — Upscale takes at most ${UPSCALE_MAX_SECONDS} s. Trim it first.`;
+    else if ((v.file?.size ?? 0) > UPSCALE_MAX_MB * 1024 * 1024) p = `over ${UPSCALE_MAX_MB} MB — Upscale takes at most ${UPSCALE_MAX_MB} MB.`;
+    problems[v.id] = p;
+    if (p) b.push(`${clipTag(i)} · ${v.name} is ${p}`);
+  });
+  if (a.phase === "uploading") b.push(`Uploading the clips… ${a.uploadedCount} of ${a.uploadTotal}`);
+  else if (a.phase === "creating") b.push("Creating the batch…");
+  const est = estUpscaleBatch(a.clips.map((v) => ({ seconds: v.width !== 0 && v.duration > 0 ? v.duration : null })));
+  return { blockers: b, ready: b.length === 0 && a.phase === "idle", problems, cost: est };
+}
+
+function readUpscaleDraft(): { resolution: UpscaleResolution; clips: UpscaleClipBody[] } | null {
+  try {
+    const raw = localStorage.getItem(UPSCALE_DRAFT_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as { version?: unknown; resolution?: unknown; clips?: unknown } | null;
+    if (!d || d.version !== UPSCALE_DRAFT_VERSION) return null;
+    const pos = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined);
+    const clips = (Array.isArray(d.clips) ? d.clips : [])
+      .filter((c): c is Record<string, unknown> => !!c && typeof c === "object" && isOwnVideo((c as { url?: unknown }).url))
+      .slice(0, MAX_UPSCALE_CLIPS)
+      .map((c) => {
+        const w = pos(c.width);
+        const h = pos(c.height);
+        const secs = pos(c.seconds);
+        return {
+          url: c.url as string,
+          ...(typeof c.name === "string" && c.name ? { name: c.name } : {}),
+          ...(secs ? { seconds: secs } : {}),
+          ...(w && h ? { width: w, height: h } : {}),
+        };
+      });
+    return { resolution: isUpscaleResolution(d.resolution) ? d.resolution : "720p", clips };
+  } catch {
+    return null; // unreadable (private window, bad JSON): start clean
+  }
+}
+function writeUpscaleDraft(resolution: UpscaleResolution, clips: readonly UpscaleClipBody[]) {
+  try {
+    localStorage.setItem(UPSCALE_DRAFT_KEY, JSON.stringify({ version: UPSCALE_DRAFT_VERSION, resolution, clips }));
+  } catch {
+    // private window / storage full: the form still works, it just isn't kept
+  }
+}
+
+/** Which clips still exist on our storage: a HEAD each (with the cache-buster, so the edge copy
+ *  carries the CORS headers — useFileSize's way; R2 answers a missing key 404 WITH them); 404 / 410 /
+ *  403 = gone; no answer = kept (the grid's player then says whether it can be read). */
+async function upscaleClipsExist(list: readonly { url: string }[]): Promise<boolean[]> {
+  const out = list.map(() => true);
+  await parallel(list, SEED_CHECK_PARALLEL, async (c, i) => {
+    try {
+      const r = await fetch(`${c.url}${c.url.includes("?") ? "&" : "?"}cors=${Date.now()}`, { method: "HEAD", cache: "no-store", mode: "cors" });
+      if (r.status === 404 || r.status === 410 || r.status === 403) out[i] = false;
+    } catch {
+      // unknown: kept
+    }
+  });
+  return out;
+}
+
+/** Bulk › Upscale's form (see the file's header): the clips (Bulk › Clips' StagedVideo, `whole`),
+ *  the resolution, the Queue run. Composed into the Bulk store like useBulkPhotos. */
+function useBulkUpscale(o: { keyMeta: KeyMeta | null; setKeyMeta: (m: KeyMeta) => void }) {
+  const [clips, setClips] = useState<StagedVideo[]>([]);
+  const clipsRef = useRef(clips);
+  useEffect(() => {
+    clipsRef.current = clips;
+  }, [clips]);
+  const [resolution, setResolutionState] = useState<UpscaleResolution>("720p");
+  const [phase, setPhase] = useState<"idle" | "uploading" | "creating">("idle");
+  const [uploadState, setUploadState] = useState<Record<string, ClipUploadState>>({});
+  const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
+  const [uploadTotal, setUploadTotal] = useState(0);
+  const [uploadedCount, setUploadedCount] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [restored, setRestored] = useState(false);
+  // a seed / Clear all replaces the clips: a pending seed check from before it is stale
+  const epoch = useRef(0);
+  // the batch was created: the draft keeps no clips until the form changes again (the store goes
+  // with the navigation to the monitor; coming back must not offer the same batch again)
+  const sent = useRef(false);
+  const touch = () => {
+    sent.current = false;
+  };
+
+  // mount: the draft (the URLs and the resolution; a clip still local was never kept) — before a
+  // seed, which the store applies after this (its mount effect is declared later) and replaces it
+  useEffect(() => {
+    let on = true;
+    queueMicrotask(() => {
+      if (!on) return;
+      const d = readUpscaleDraft();
+      if (d) {
+        setResolutionState(d.resolution);
+        if (d.clips.length) {
+          const staged = remoteUpscaleClips(d.clips);
+          clipsRef.current = staged;
+          setClips(staged);
+        }
+      }
+      setRestored(true);
+    });
+    return () => {
+      on = false;
+    };
+  }, []);
+  // keep the draft (only once read — never overwrite it with the empty first render)
+  useEffect(() => {
+    if (!restored) return;
+    const t = setTimeout(() => {
+      if (sent.current) return;
+      writeUpscaleDraft(
+        resolution,
+        clips.filter((v) => !v.file && v.width !== 0).map((v) => upscaleClipBody(v, v.url)),
+      );
+    }, 250);
+    return () => clearTimeout(t);
+  }, [clips, resolution, restored]);
+  // the local clips' object URLs, at unmount (read at cleanup time on purpose)
+  useEffect(
+    () => () => {
+      for (const v of clipsRef.current) if (v.file) URL.revokeObjectURL(v.url);
+    },
+    [],
+  );
+
+  const room = (count: number): number => {
+    const left = Math.max(0, MAX_UPSCALE_CLIPS - clipsRef.current.length);
+    if (count > left) {
+      toast({
+        title: `Upscale batches take at most ${MAX_UPSCALE_CLIPS} clips`,
+        detail: `${count - left} clip${count - left === 1 ? " was" : "s were"} not added`,
+      });
+    }
+    return left;
+  };
+  const stage = (staged: StagedVideo[]) => {
+    touch();
+    clipsRef.current = [...clipsRef.current, ...staged];
+    setClips((prev) => [...prev, ...staged].slice(0, MAX_UPSCALE_CLIPS));
+    setError(null);
+  };
+
+  /** Dropped / picked / pasted files — videos only, measured like Bulk › Clips' (measureVideo);
+   *  they upload at Queue. Not during a Queue run (it snapshots the list). */
+  async function addFiles(list: FileList | File[]) {
+    if (phase !== "idle") return;
+    const all = [...list];
+    const files = all.filter((f) => f.type.startsWith("video/"));
+    if (files.length === 0) {
+      if (all.length > 0) toast({ title: "Those aren’t clips", detail: "mp4 · webm · mov" });
+      return;
+    }
+    const take = files.slice(0, room(files.length));
+    if (take.length === 0) return;
+    const measured = await Promise.all(take.map(measureVideo));
+    stage(
+      take.map((file, i) => ({
+        id: crypto.randomUUID(),
+        file,
+        name: file.name,
+        url: measured[i].url,
+        duration: measured[i].dur,
+        width: measured[i].w,
+        height: measured[i].h,
+        whole: true,
+      })),
+    );
+  }
+  /** The clips of `list` not staged yet, each URL once — the route refuses the same clip twice in a batch
+   *  (each clip is upscaled once), so the grid never holds it twice. */
+  const unstaged = (list: readonly UpscaleClipBody[]): UpscaleClipBody[] => {
+    const seen = new Set(clipsRef.current.map((v) => v.url));
+    return list.filter((c) => !seen.has(c.url) && (seen.add(c.url), true));
+  };
+  /** Videos already on our storage (a link dropped on the grid); anything else is refused, and a clip
+   *  already in the grid is not added again. */
+  function addUrls(list: readonly UpscaleClipBody[]): number {
+    if (phase !== "idle") return 0;
+    const own = list.filter((c) => isOwnVideo(c.url));
+    if (own.length < list.length) toast({ title: "Drop the file itself", detail: "only videos stored in Realstagram can be added by link" });
+    const fresh = unstaged(own);
+    if (fresh.length < own.length) toast({ title: "Already in the batch", detail: "each clip is upscaled once" });
+    const take = fresh.slice(0, room(fresh.length));
+    if (take.length) stage(remoteUpscaleClips(take));
+    return take.length;
+  }
+  function removeClip(id: string) {
+    touch();
+    const gone = clipsRef.current.find((v) => v.id === id);
+    if (gone?.file) URL.revokeObjectURL(gone.url);
+    clipsRef.current = clipsRef.current.filter((v) => v.id !== id);
+    setClips((prev) => prev.filter((v) => v.id !== id));
+  }
+  function clearClips() {
+    touch();
+    epoch.current++;
+    for (const v of clipsRef.current) if (v.file) URL.revokeObjectURL(v.url);
+    clipsRef.current = [];
+    setClips([]);
+    setUploadState({});
+    setUploadErrors({});
+    setError(null);
+  }
+  /** A remote clip's player reports its length / frame (0 × 0 = it can't be read). */
+  function patchClipMeta(id: string, dur: number, w: number, h: number) {
+    setClips((prev) => prev.map((v) => (v.id === id ? { ...v, duration: dur || v.duration, width: w, height: h } : v)));
+  }
+  const setResolution = (r: UpscaleResolution) => {
+    touch();
+    setResolutionState(isUpscaleResolution(r) ? r : "720p");
+  };
+
+  /** An upscale batch's Reuse (BulkUpscaleSeed): its clips replace the staged ones, its resolution
+   *  comes back. A clip that is not a video of ours, or no longer exists on our storage (an upload
+   *  past its retention), is skipped — and the toast says which. */
+  async function applySeed(u: BulkUpscaleSeed) {
+    const ep = ++epoch.current;
+    touch();
+    setError(null);
+    setPhase("idle");
+    if (isUpscaleResolution(u.resolution)) setResolutionState(u.resolution);
+    const all = (Array.isArray(u.clips) ? u.clips : []).filter((c) => c && typeof c.url === "string" && c.url);
+    const own = all.filter((c) => isOwnVideo(c.url));
+    for (const v of clipsRef.current) if (v.file) URL.revokeObjectURL(v.url);
+    clipsRef.current = [];
+    setClips([]);
+    setUploadState({});
+    setUploadErrors({});
+    const alive = await upscaleClipsExist(own);
+    if (ep !== epoch.current) return; // replaced (another seed, Clear all) while it checked
+    const kept = own.filter((_, i) => alive[i]);
+    const gone = own.filter((_, i) => !alive[i]);
+    const foreign = all.length - own.length;
+    const once = unstaged(kept); // the staged clips were cleared above: this drops a URL the seed repeats
+    const take = once.slice(0, room(once.length));
+    if (take.length) stage(remoteUpscaleClips(take));
+    const names = (l: readonly UpscaleClipBody[]) => l.map((c) => c.name || clipName(c.url)).join(", ");
+    const skipped = [
+      gone.length ? `${gone.length} no longer ${gone.length === 1 ? "exists" : "exist"} (${names(gone)})` : "",
+      foreign ? `${foreign} not ${foreign === 1 ? "a video" : "videos"} of ours` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const res = isUpscaleResolution(u.resolution) ? u.resolution : resolution;
+    if (take.length === 0) {
+      toast({ title: "No clips to upscale", detail: skipped ? `skipped: ${skipped}` : "the batch had no clips" });
+      return;
+    }
+    toast({
+      kind: skipped ? undefined : "ok",
+      title: "Clips loaded for upscale",
+      detail: `${take.length} clip${take.length === 1 ? "" : "s"} staged · ${res}${skipped ? ` — skipped: ${skipped}` : ""}`,
+    });
+  }
+
+  const issues = upscaleStagingIssues({ keyMeta: o.keyMeta, clips, phase, uploadedCount, uploadTotal });
+
+  /** Queue the clips as ONE upscale batch: the local clips upload first (Bulk › Clips' path — each
+   *  one becomes its upload, so a refused POST never uploads it again), then POST
+   *  /api/bulk/batch-upscale → the batch id (the caller opens /bulk/{id}, where the engine sends
+   *  every clip). Nothing is billed here; a refusal keeps everything staged and says why. */
+  async function queue(): Promise<string | null> {
+    if (!issues.ready) return null;
+    const list = clipsRef.current;
+    const res = resolution;
+    setError(null);
+    const markUpload = (id: string, st: ClipUploadState) => setUploadState((prev) => ({ ...prev, [id]: st }));
+    setUploadState(Object.fromEntries(list.map((v) => [v.id, v.file ? "waiting" : "done"])));
+    setUploadErrors({});
+    setUploadTotal(list.filter((v) => v.file).length);
+    setUploadedCount(0);
+    setPhase("uploading");
+    const { urls, failures } = await uploadStagedClips(list, {
+      state: markUpload,
+      done: (id, url) => {
+        setUploadedCount((c) => c + 1);
+        markUpload(id, "done");
+        // the staged clip IS its upload from now on (trimOne's way)
+        setClips((prev) =>
+          prev.map((v) => {
+            if (v.id !== id || !v.file) return v;
+            URL.revokeObjectURL(v.url);
+            return { ...v, file: undefined, url, remote: true };
+          }),
+        );
+      },
+      failed: (id, msg) => {
+        markUpload(id, "failed");
+        setUploadErrors((prev) => ({ ...prev, [id]: msg }));
+      },
+    });
+    if (failures.length > 0) {
+      setPhase("idle");
+      setError(`${failures.length} upload${failures.length === 1 ? "" : "s"} failed — nothing was started. First error: ${failures[0]}`);
+      return null;
+    }
+    setPhase("creating");
+    try {
+      const body: UpscaleBatchBody = { clips: list.map((v, i) => upscaleClipBody(v, urls[i]!)), resolution: res };
+      const r = await fetch("/api/bulk/batch-upscale", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await r.json().catch(() => ({}))) as { batchId?: unknown; error?: unknown };
+      if (r.status === 428 || data.error === "no_atlas_key") {
+        o.setKeyMeta({ set: false, last4: null });
+        throw new Error(WAN_NO_KEY_NOTICE);
+      }
+      if (!r.ok || typeof data.batchId !== "string" || !data.batchId) {
+        throw new Error(typeof data.error === "string" && data.error ? data.error : `batch create failed (HTTP ${r.status})`);
+      }
+      try {
+        localStorage.setItem("rs.lastBatchId", data.batchId);
+      } catch {}
+      // sent: the draft forgets the clips (the resolution stays)
+      sent.current = true;
+      writeUpscaleDraft(res, []);
+      setPhase("idle");
+      return data.batchId;
+    } catch (e) {
+      setPhase("idle");
+      setError(e instanceof Error ? e.message : String(e));
+      return null;
+    }
+  }
+
+  return {
+    clips,
+    addFiles,
+    addUrls,
+    removeClip,
+    clearClips,
+    patchClipMeta,
+    resolution,
+    setResolution,
+    /** the Resolution cell's click: 720p → 1080p → 720p */
+    cycleResolution: () => setResolution(resolution === "720p" ? "1080p" : "720p"),
+    fps: UPSCALE_FPS,
+    usdPerSecond: UPSCALE_USD_PER_SECOND,
+    max: MAX_UPSCALE_CLIPS,
+    ...issues,
+    // the Queue run
+    phase,
+    /** the Queue run's upload per clip ({} before the first run) + each failure's text */
+    uploadState,
+    uploadErrors,
+    uploadTotal,
+    uploadedCount,
+    error,
+    applySeed,
+    queue,
+  };
+}
+
 export function useBulkStagingStore() {
   // The mode (the tab above the bar): clips until the stored one is read (after mount — the server
   // render has no localStorage), then kept on every change; a seed switches it.
@@ -621,6 +1238,9 @@ export function useBulkStagingStore() {
   // saved in another tab); a save/remove anywhere in this tab goes through its setMeta — so this
   // store keeps no copy and no fetch of its own (null only outside the app shell).
   const { meta: keyMeta, setMeta: setKeyMeta } = useKeyMeta();
+  // ── upscale mode (BytePlus): its clips, resolution and Queue run — its own form (useBulkUpscale;
+  // called before the mount effect below, so its draft is read before a seed replaces it)
+  const upscale = useBulkUpscale({ keyMeta, setKeyMeta });
   const [overrides, setOverrides] = useState<Record<string, WanClipOverride>>({});
   // a seeded character not checked against the list yet (toast once if it's gone)
   const seededCharRef = useRef<string | null>(null);
@@ -727,18 +1347,9 @@ export function useBulkStagingStore() {
     });
     const ovs: Record<string, WanClipOverride> = {};
     for (const c of clips) {
-      const o = w.overrides?.[c.url];
-      if (!o) continue;
-      const od: unknown = o.duration; // the seed says a number; a hand-written one may say "auto"
-      const lookId = (v: unknown) => (v === null ? null : typeof v === "string" && v ? v : undefined);
-      ovs[c.id] = {
-        on: true,
-        notes: typeof o.notes === "string" ? o.notes : "",
-        extra: typeof o.extra === "string" ? o.extra : "",
-        duration: od === "auto" ? "auto" : typeof od === "number" && Number.isInteger(od) && od >= 2 && od <= 30 ? od : null,
-        ...(lookId(o.outfitId) !== undefined ? { outfitId: lookId(o.outfitId) } : {}),
-        ...(lookId(o.backgroundId) !== undefined ? { backgroundId: lookId(o.backgroundId) } : {}),
-      };
+      // notes / extra / length, the outfit / background (R8) and the clip's own Misc (2026-09-30)
+      const o = wanOverrideOfSeed(w.overrides?.[c.url]);
+      if (o) ovs[c.id] = o;
     }
     const form = wanFormOfSeed(w);
     // The bar offers no batch-wide custom length ("Each clip’s own"): a seed's fixed batch length
@@ -779,14 +1390,20 @@ export function useBulkStagingStore() {
     });
   }
 
-  // Apply a batch seed (the reuse-in-bulk hand-off): the swap seed → photos mode; the Wan seed →
-  // clips mode, with a clean run state.
+  // Apply a batch seed (the reuse-in-bulk hand-off): the upscale seed → upscale mode; the swap seed
+  // → photos mode; the Wan seed → clips mode, with a clean run state.
   function applySeed(seed: BulkSeed) {
+    if (seed.upscale) {
+      setMode("upscale");
+      void upscale.applySeed(seed.upscale);
+      return;
+    }
     if (seed.swap) {
       setMode("photos");
       photos.applySeed(seed.swap);
       return;
     }
+    if (!seed.wan) return;
     setMode("clips");
     setError(null);
     setPhase("idle");
@@ -913,7 +1530,8 @@ export function useBulkStagingStore() {
     // the stored mode first; a seed (applied after it, in the same order) switches it
     queueMicrotask(() => {
       try {
-        if (localStorage.getItem(MODE_KEY) === "photos") setModeState("photos");
+        const stored = localStorage.getItem(MODE_KEY);
+        if (stored === "photos" || stored === "upscale") setModeState(stored);
       } catch {
         // private window: clips
       }
@@ -1088,6 +1706,53 @@ export function useBulkStagingStore() {
       return next;
     });
   };
+  // ── per-clip Misc (2026-09-30): a clip's own references INSTEAD of the batch's ──
+  /** the selected clips' own references — a list (possibly empty) = theirs instead of the batch's,
+   *  undefined = back to the batch's; every id gets the same list (a selection, like setClipLook).
+   *  The list is cleaned first (wanCleanProps: our storage, a valid label, ≤ MAX_PROPS). */
+  const setClipProps = (ids: readonly string[], props: readonly WanProp[] | undefined) => {
+    const list = props === undefined ? undefined : (wanCleanProps(props) ?? []);
+    setOverrides((prev) => withClipProps(prev, ids, list));
+  };
+  /** the batch's Misc still uploading a picture: a clip on the batch's list can't copy it yet */
+  const batchPropsUploading = wanForm.props.some((p) => !p.url);
+  const inheritBlocked = (ids: readonly string[]) => {
+    if (!batchPropsUploading || !ids.some((id) => !Array.isArray(overrides[id]?.props))) return false;
+    toast({ title: "The batch’s Misc is still uploading", detail: "try again in a moment" });
+    return true;
+  };
+  /** One reference (a library picture, by its URL) added to the clips' own lists. A clip still on
+   *  the batch's list starts from the batch's references (copy-on-write: what its sheet showed is
+   *  what runs). false = refused, a toast says why: not our storage, a bad label, the batch's Misc
+   *  still uploading, or no room (MAX_PROPS) in any of them. */
+  function addClipPropUrl(ids: readonly string[], url: string, label: string, name?: string | null): boolean {
+    const u = url.trim();
+    if (!isOwnStorageUrl(u)) {
+      toast({ title: "That reference can’t be added", detail: "only pictures stored in Realstagram" });
+      return false;
+    }
+    if (!propLabelOk(label)) {
+      toast({ title: "That reference can’t be added", detail: PROP_LABEL_ERROR });
+      return false;
+    }
+    if (inheritBlocked(ids)) return false;
+    const base = wanReadyProps(wanForm.props);
+    if (ids.every((id) => (overrides[id]?.props ?? base).length >= MAX_PROPS)) {
+      toast({ title: "No room for another reference", detail: `at most ${MAX_PROPS}` });
+      return false;
+    }
+    const nm = name?.trim().slice(0, 200);
+    const add: WanProp = { url: u, ...(nm ? { name: nm } : {}), label: label.trim() };
+    setOverrides((prev) => withClipPropAdded(prev, ids, base, add));
+    return true;
+  }
+  /** The reference at `index` of what each clip shows (its own list, else the batch's) removed —
+   *  the rest becomes its own list (possibly empty = no references for it). */
+  function removeClipProp(ids: readonly string[], index: number) {
+    if (inheritBlocked(ids)) return;
+    const base = wanReadyProps(wanForm.props);
+    setOverrides((prev) => withClipPropRemoved(prev, ids, base, index));
+  }
   // an id picked (a seed's) that the library, not read yet, can't confirm
   const unconfirmed = (id: string | null | undefined) =>
     typeof id === "string" && id !== "" && !wardrobeItems.some((i) => i.id === id);
@@ -1105,20 +1770,35 @@ export function useBulkStagingStore() {
   for (const v of videos) clipLooks[v.id] = wanClipLook(overrides[v.id], batchLook, wardrobeItems);
 
   const propTokens = wanPropTokens({ character: wanCharacter, outfit: outfitItem, background: backgroundItem, props: wanForm.props });
-  // R8: each clip's job with its own outfit / background (the 10-picture cap) — one check per
-  // distinct look
+  // R8 + per-clip Misc: each clip's job with its own outfit / background / references (the
+  // 10-picture cap, the tokens its sheet shows) — one check per distinct look
   const jobProblems: Record<string, string | null> = {};
-  const lookCheck = new Map<string, string | null>();
+  const clipMisc: Record<string, WanClipMisc> = {};
+  const lookCheck = new Map<string, ReturnType<typeof wanPropTokens>>();
   for (const v of videos) {
     const l = clipLooks[v.id];
-    const k = `${l.outfit?.id ?? "-"}|${l.background?.id ?? "-"}`;
-    if (!lookCheck.has(k)) {
-      lookCheck.set(
-        k,
-        wanPropTokens({ character: wanCharacter, outfit: l.outfit, background: l.background, props: wanForm.props }).problem,
-      );
+    const own = overrides[v.id]?.props;
+    const list: readonly WanStageProp[] = Array.isArray(own)
+      ? own.map((p, i) => ({ uid: `own-${i}`, url: p.url, ...(p.name ? { name: p.name } : {}), label: p.label }))
+      : wanForm.props;
+    const k = `${l.outfit?.id ?? "-"}|${l.background?.id ?? "-"}|${Array.isArray(own) ? JSON.stringify(own.map((p) => [p.url, p.label])) : "batch"}`;
+    let r = lookCheck.get(k);
+    if (!r) {
+      r = wanPropTokens({ character: wanCharacter, outfit: l.outfit, background: l.background, props: list });
+      lookCheck.set(k, r);
     }
-    jobProblems[v.id] = lookCheck.get(k) ?? null;
+    jobProblems[v.id] = r.problem;
+    const tokens = r.tokens;
+    clipMisc[v.id] = {
+      own: Array.isArray(own),
+      props: list.map((p) => ({
+        url: p.url,
+        ...(p.name ? { name: p.name } : {}),
+        label: p.label,
+        ...(p.preview ? { preview: p.preview } : {}),
+        ...(tokens[p.uid] ? { token: tokens[p.uid] } : {}),
+      })),
+    };
   }
   const wanIssues = wanStagingIssues({
     keyMeta,
@@ -1176,27 +1856,22 @@ export function useBulkStagingStore() {
       setError("WAN_BULK_MOCK is on: nothing was uploaded or sent — the body is in the console.");
       return null;
     }
-    const urls: (string | null)[] = clips.map((v) => (v.file ? null : v.url));
-    const failures: string[] = [];
-    const local = clips.map((v, i) => ({ v, i })).filter((x) => x.v.file);
     const markUpload = (id: string, st: ClipUploadState) => setUploadState((prev) => ({ ...prev, [id]: st }));
     setUploadState(Object.fromEntries(clips.map((v) => [v.id, v.file ? "waiting" : "done"])));
     setUploadErrors({});
-    setUploadTotal(local.length);
+    setUploadTotal(clips.filter((v) => v.file).length);
     setPhase("uploading");
     setUploadedCount(0);
-    await parallel(local, 4, async ({ v, i }) => {
-      markUpload(v.id, "uploading");
-      try {
-        urls[i] = await uploadFile(v.file!); // presign → PUT direct to R2, 2 attempts inside
+    const { urls, failures } = await uploadStagedClips(clips, {
+      state: markUpload,
+      done: (id) => {
         setUploadedCount((c) => c + 1);
-        markUpload(v.id, "done");
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        failures.push(`${v.name}: ${msg}`);
-        markUpload(v.id, "failed");
-        setUploadErrors((prev) => ({ ...prev, [v.id]: msg }));
-      }
+        markUpload(id, "done");
+      },
+      failed: (id, msg) => {
+        markUpload(id, "failed");
+        setUploadErrors((prev) => ({ ...prev, [id]: msg }));
+      },
     });
     if (failures.length > 0) {
       setPhase("idle");
@@ -1296,6 +1971,12 @@ export function useBulkStagingStore() {
       /** R8: the selected clips' own outfit / background, and what each clip will use */
       setClipLook,
       clipLooks,
+      /** per-clip Misc (2026-09-30): the clips' own references (set / add one / remove one — a clip
+       *  on the batch's list starts from a copy of it), and what each clip's sheet shows */
+      setClipProps,
+      addClipPropUrl,
+      removeClipProp,
+      clipMisc,
       ...wanIssues,
     },
     runClips,
@@ -1303,6 +1984,10 @@ export function useBulkStagingStore() {
     photos,
     /** Queue the photos as one swap batch → its id (the caller opens /bulk/{id}); null = not sent */
     runPhotos: photos.run,
+    // upscale (BytePlus): the staged clips, the resolution, the blockers / cost, the Queue run
+    upscale,
+    /** Queue the clips as one upscale batch → its id (the caller opens /bulk/{id}); null = not sent */
+    queueUpscale: upscale.queue,
     // run state (clips mode's)
     phase,
     uploadedCount,

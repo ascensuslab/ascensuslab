@@ -6,6 +6,31 @@ what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 2
 
 _Last updated: 2026-09-30 evening — Trending LIVE (`4aa2e75` → `aff1140` → `c41b973`: the Ascensus feed, Profiles, done by model, one-zip downloads); Upscale LIVE (`c83d9f7`); refpick + Misc LIVE (`b72dea7`)._
 
+## Current state — 2026-09-30 evening (Bulk › Upscale + per-clip Misc)
+**Bulk › Upscale (two Opus slices `opus5-changes/2026-09-30-bulk-upscale/{server,ui}/`, contract `docs/BULK_UPSCALE.md`):**
+batch kind `upscale` on the Bulk › Photos pattern — `POST /api/bulk/batch-upscale {clips[], resolution}` (own-storage clips ≤ 50,
+each ≤ 60 s / 200 MB, HEAD-checked at create; the same clip twice is refused; a double Queue within 60 s returns the existing
+batch via `params.fingerprint`) + `POST /api/bulk/generate-upscale {batchId, itemId}` (key → belt → claim → `startUpscaleJob`
+with `bulk`; a refused key stops the engine with Atlas's words, no clip blamed); engine `runUpscale` 8 in flight, settle via
+Realtime + the 6 s reconcile + the webhook (no 3 s poll — an upscale has no live progress); `upscaleBatchView` / `upscaleSeedOf`;
+golden `npm run upscale:bulk-golden` 112/112. UI: Bulk's tab row is the SAME drop-up as Studio's (Clips · Wan 3.0 | Photos ·
+Qwen 2.1 | Upscale · BytePlus; other modes locked while a Queue run is on), the Upscale screen = ClipGrid (whole clip, no trim)
++ `BulkUpscaleBar` (Output card, facts, one Resolution cell, "≈ $x · n clips · on your Atlas key", "Queue n clips ⌘⏎"; uploads
+happen at Queue; draft `rs.bulk.upscale.draft`), `UpscaleMonitor` (badge per row, Retry, Cancel, zip, Reuse) + `UpscaleItemDetail`,
+History › Batches "n of m clips upscaled · $x" + Reuse. Walk 121/121, 0 console errors. Fable's glue: package.json script,
+next.config tracing for both routes, ClipGrid `addHint`, the `.st-cliptile.bad::before` ring fix (Clips too).
+**Per-clip Misc (one Opus slice `opus5-changes/2026-09-30-bulk-clip-misc/`; docs/CHARACTERS_BULK_WAN.md "Per-clip Misc"):**
+`clips[i].overrides.props` — absent = the batch's Misc, a list = THIS clip's instead (empty = none; `null` → 400); read by
+`readClipLooks` through `readWanProps` (errors prefixed with the clip), snapshotted on the item (`WanItemParams.props`),
+applied by `wanItemJob` (tokens renumber per clip), Reuse carries it; the clip sheet gains a Misc section (PropsGrid + the
+finder over the whole wardrobe, "Use the batch's Misc"), the clip tile badge reads "own misc" / "own notes · misc" (Fable's glue),
+WanItemDetail shows "… · this clip" / "… · batch's", the Wan monitor rail says "Misc". 41 new pure checks in `scripts/wan-golden.mts`
+(the 7 prompt cases untouched). **UNWALKED:** the sheet's Misc section UI — the agent's walk login was blocked by the classifier
+and Fable's re-run of it too; `design/showcase/bulk-clip-misc-walk.mjs` runs with `WAN_PASS` (Daniel). Not built: editing several
+selected clips' Misc from the bar at once (the store setters take `ids`; NOTES §6 has the exact BulkBar edit).
+Gates at the push: tsc 0 · lint 0 · wan:golden 7/7 + 41/41 · upscale:golden 108/108 · upscale:bulk-golden 112/112 ·
+swap:bulk-golden 77/77 · build clean. **Still unproven: any real upscale on Atlas (Studio or Bulk) — Daniel's first run.**
+
 ## Current state — 2026-09-30 afternoon (Upscale + Trending)
 **Upscale (Studio's third mode; two Opus slices `opus5-changes/2026-09-30-upscale/{server,ui}/`, PLAN.md = the contract;
 contract as built: `docs/UPSCALE.md`).** BytePlus video upscaler on Atlas (`byteplus/video/upscaler`, $0.003 per output

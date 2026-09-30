@@ -2,16 +2,17 @@
 // (fetchBatchAggs — History › Batches) and the helpers that read a Wan 3.0 clips batch's params
 // (wanBatchView / wanItemView / wanSeedOf / fetchWanItems — the monitor and History share them;
 // docs/CHARACTERS_BULK_WAN.md §8.1), and the same for a Bulk › Photos (swap) batch (swapBatchView /
-// swapSeedOf / fetchSwapItems, docs/BULK_SWAP.md). They lived in Bulk's batch drawer (BatchDrawer.tsx) until the
+// swapSeedOf / fetchSwapItems, docs/BULK_SWAP.md), and a Bulk › Upscale batch (upscaleBatchView /
+// upscaleSeedOf / fetchUpscaleItems, docs/BULK_UPSCALE.md). They lived in Bulk's batch drawer (BatchDrawer.tsx) until the
 // drawer went with Bulk's image modes and the image pipeline on 2026-09-26; the drawer's own UI
 // is in the tag image-pipeline-final.
 
 import { createClient } from "@/lib/supabase/client";
 import type { BatchParams } from "@/components/bulk/batchEngineCore";
-import type { BulkWanSeed as WanSeed } from "@/lib/bulk-handoff";
-import { isSwapBatch, isWanBatch } from "@/lib/bulkKind";
+import type { BulkUpscaleSeed, BulkWanSeed as WanSeed } from "@/lib/bulk-handoff";
+import { isSwapBatch, isUpscaleBatch, isWanBatch } from "@/lib/bulkKind";
 import { swapItemOverrides, type BulkSwapSeed, type SwapBatchRefAssets, type SwapBatchRefs, type SwapSeedOverrides } from "@/lib/bulkSwap";
-import { gpuUsd } from "@/lib/pricing";
+import { UPSCALE_USD_PER_SECOND, gpuUsd, type UpscaleResolution } from "@/lib/pricing";
 import { pageAll } from "@/lib/pageAll";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import type { WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
@@ -28,7 +29,8 @@ export type BatchAgg = {
   failed: number;
   running: number; // gen-backed, non-terminal
   thumbs: string[];
-  /** Wan batches: Σ params.atlasUsd of the non-failed generations (the user's Atlas key) */
+  /** Wan and upscale batches: Σ params.atlasUsd of the non-failed generations (the user's Atlas key)
+   *  — an upscale batch's "$x on the Atlas key" (sent clips only; no estimate for what is not sent) */
   atlasUsd?: number;
   /** Wan batches: Σ params.analysisUsd (Gemini, app spend) */
   analysisUsd?: number;
@@ -124,10 +126,7 @@ export function wanBatchView(p: unknown): WanBatchView | null {
         return u ? [[r, u]] : [];
       }),
     ),
-    props: (Array.isArray(o.props) ? o.props : [])
-      .map(obj)
-      .filter((x) => typeof x.url === "string" && x.url && propLabelOk(x.label))
-      .map((x) => ({ url: x.url as string, ...(str(x.name) ? { name: str(x.name) } : {}), label: (x.label as string).trim() })),
+    props: propsOf(o.props) ?? [],
   };
 }
 
@@ -145,7 +144,19 @@ export type WanItemView = {
   backgroundId?: string | null;
   outfit?: { url: string; name?: string } | null;
   background?: { url: string; name?: string } | null;
+  /** per-clip Misc (2026-09-30): the clip's own references — absent = the batch's, a list (possibly
+   *  empty) = its own instead (items from before: absent) */
+  props?: WanProp[];
 };
+/** a list of labelled references as stored (a batch's `props`, an item's own) — the malformed
+ *  entries dropped; not a list → undefined */
+const propsOf = (v: unknown): WanProp[] | undefined =>
+  Array.isArray(v)
+    ? v
+        .map(obj)
+        .filter((x) => typeof x.url === "string" && x.url && propLabelOk(x.label))
+        .map((x) => ({ url: x.url as string, ...(str(x.name) ? { name: str(x.name) } : {}), label: (x.label as string).trim() }))
+    : undefined;
 /** an item's own picture snapshot ({url, name?} | null), undefined when absent */
 const ownPic = (o: Obj, k: string): { url: string; name?: string } | null | undefined => {
   if (!(k in o)) return undefined;
@@ -172,6 +183,7 @@ export function wanItemView(params: unknown): WanItemView {
       : {}),
     ...(ownPic(o, "outfit") !== undefined ? { outfit: ownPic(o, "outfit") } : {}),
     ...(ownPic(o, "background") !== undefined ? { background: ownPic(o, "background") } : {}),
+    ...(propsOf(o.props) !== undefined ? { props: propsOf(o.props) } : {}),
   };
 }
 
@@ -183,13 +195,21 @@ export function wanSeedOf(v: WanBatchView, items: readonly { source_url: string;
   const clips = items.map((it) => {
     const ip = wanItemView(it.params);
     const n = typeof ip.duration === "number" ? ip.duration : undefined;
-    if (ip.notes !== undefined || ip.extra !== undefined || n !== undefined || ip.outfitId !== undefined || ip.backgroundId !== undefined) {
+    if (
+      ip.notes !== undefined ||
+      ip.extra !== undefined ||
+      n !== undefined ||
+      ip.outfitId !== undefined ||
+      ip.backgroundId !== undefined ||
+      ip.props !== undefined
+    ) {
       overrides[it.source_url] = {
         ...(ip.notes !== undefined ? { notes: ip.notes } : {}),
         ...(ip.extra !== undefined ? { extra: ip.extra } : {}),
         ...(n !== undefined ? { duration: n } : {}),
         ...(ip.outfitId !== undefined ? { outfitId: ip.outfitId } : {}),
         ...(ip.backgroundId !== undefined ? { backgroundId: ip.backgroundId } : {}),
+        ...(ip.props !== undefined ? { props: ip.props.map((p) => ({ ...p })) } : {}),
       };
     }
     return { url: it.source_url, ...(ip.name ? { name: ip.name } : {}), ...(ip.seconds ? { seconds: ip.seconds } : {}) };
@@ -312,6 +332,61 @@ export function swapSeedOf(
   };
 }
 
+// ── Bulk › Upscale batches: reading bulk_batches.params (docs/BULK_UPSCALE.md) ──
+
+/** An upscale batch's frozen inputs, as the UI shows and reuses them. */
+export type UpscaleBatchView = {
+  /** the output's short side ("720p" when the row says anything else) */
+  resolution: UpscaleResolution;
+  fps: number;
+  /** "byteplus" — engineName() (useUpscale.ts) says "BytePlus" */
+  engine: string;
+  toolVersion: string;
+  bitrate: string;
+  scene: string;
+  /** Atlas's price per output second at create */
+  usdPerSecond: number;
+  clips: number;
+};
+export function upscaleBatchView(p: unknown): UpscaleBatchView | null {
+  if (!isUpscaleBatch(p)) return null;
+  const o = obj(p);
+  return {
+    resolution: o.resolution === "1080p" ? "1080p" : "720p",
+    fps: posNum(o.fps) || 60,
+    engine: str(o.engine) || "byteplus",
+    toolVersion: str(o.toolVersion) || "standard",
+    bitrate: str(o.bitrate) || "high",
+    scene: str(o.scene) || "common",
+    usdPerSecond: posNum(o.usdPerSecond) || UPSCALE_USD_PER_SECOND,
+    clips: posNum(o.clips),
+  };
+}
+
+/** "Reuse these inputs in Bulk" for an upscale batch: its clips (per item, in order) + its resolution,
+ *  as the staging's seed `{ upscale }` (bulk-handoff's BulkUpscaleSeed). A clip's length / size: the
+ *  item's params (the server's measure once it was sent, else the client's), its size columns first. */
+export function upscaleSeedOf(
+  v: UpscaleBatchView,
+  items: readonly { source_url: string; width?: number | null; height?: number | null; params?: unknown }[],
+): { upscale: BulkUpscaleSeed } {
+  const clips = items.map((it) => {
+    const ip = obj(it.params);
+    const name = str(ip.name);
+    const seconds = posNum(ip.seconds);
+    const width = posNum(it.width) || posNum(ip.width);
+    const height = posNum(it.height) || posNum(ip.height);
+    return {
+      url: it.source_url,
+      ...(name ? { name } : {}),
+      ...(seconds ? { seconds } : {}),
+      ...(width ? { width } : {}),
+      ...(height ? { height } : {}),
+    };
+  });
+  return { upscale: { clips, resolution: v.resolution } };
+}
+
 /** A wan batch's items for a reuse — with their params when the column exists
  *  (supabase/phase-ac-bulk-wan.sql), else the clip urls alone. */
 export async function fetchWanItems(batchId: string): Promise<{ source_url: string; params?: unknown }[]> {
@@ -335,6 +410,10 @@ export async function fetchSwapItems(
     .order("idx");
   return (data ?? []) as unknown as { source_url: string; width: number | null; height: number | null; params?: unknown }[];
 }
+
+/** An upscale batch's items for a reuse (History's Reuse — upscaleSeedOf): the same read as a photos
+ *  batch's (the clip, its size columns, its params: name, seconds). */
+export const fetchUpscaleItems = (batchId: string) => fetchSwapItems(batchId);
 
 export type AggGen = {
   batch_id: string;

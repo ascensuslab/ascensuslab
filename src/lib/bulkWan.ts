@@ -7,7 +7,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isWanBatch } from "@/lib/bulkKind";
-import type { WanFile } from "@/lib/wan/request";
+import { readWanProps, type WanFile } from "@/lib/wan/request";
 import { wardrobePic, type WardrobeItem, type WardrobeKind } from "@/lib/wardrobe";
 import type { WanAnalyzeResult, WanCharacter, WanJob, WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
 
@@ -62,6 +62,10 @@ export type WanItemParams = {
   background?: WanFile | null;
   outfitId?: string | null;
   backgroundId?: string | null;
+  /** the clip's own Misc (per-clip Misc, 2026-09-30) — a SNAPSHOT like the batch's `props`: absent =
+   *  the batch's, a list (possibly empty) = THIS clip's references INSTEAD of the batch's (readWanProps'
+   *  rules). The URLs are our files: removing the wardrobe row later never changes the batch. */
+  props?: WanProp[];
   /** written by /api/bulk/analyze-wan */
   analysis?: WanAnalyzeResult;
   analysisUsd?: number;
@@ -93,7 +97,9 @@ export function readWanLength(v: unknown): number | "auto" | null {
 /** The job a clip item makes before any analysis (§8.3): the clip, the batch's character
  *  snapshot, background and labelled references, the clip's own notes / extra instruction when
  *  it has them (else the batch's), and describe. The clip's own outfit / background (R8) replace
- *  the batch's: a picture = that one, null = none, absent = the batch snapshot's. */
+ *  the batch's: a picture = that one, null = none, absent = the batch snapshot's. The clip's own
+ *  Misc (`props`, 2026-09-30) replaces the batch's the same way: a list (possibly empty) = those
+ *  references, absent = the batch's — the tokens after the background renumber per clip. */
 export function wanItemJob(
   item: { source_url: string; params?: WanItemParams | null },
   batch: Pick<WanBatchParams, "character" | "background" | "notes" | "extra" | "describe"> & { props?: WanProp[] | null },
@@ -111,19 +117,24 @@ export function wanItemJob(
     describe: batch.describe,
   };
   if (background) job.background = background;
-  if (batch.props?.length) job.props = batch.props.map((p) => ({ ...p }));
+  const props = Array.isArray(p.props) ? p.props : batch.props;
+  if (props?.length) job.props = props.map((x) => ({ ...x }));
   return job;
 }
 
-// ── a clip's own outfit / background (R8): the body's clips[i].overrides ─────
-/** One clip's look as the body gives it: absent = the batch's, null = none, a wardrobe id. */
-export type WanClipLook = { outfitId?: string | null; backgroundId?: string | null };
+// ── a clip's own outfit / background (R8) and Misc (2026-09-30): the body's clips[i].overrides ──
+/** One clip's look as the body gives it: absent = the batch's, null = none, a wardrobe id; `props`
+ *  absent = the batch's Misc, a list (possibly empty) = the clip's own references instead. */
+export type WanClipLook = { outfitId?: string | null; backgroundId?: string | null; props?: WanProp[] };
 const LOOK_KIND: Record<"outfitId" | "backgroundId", Exclude<WardrobeKind, "misc">> = { outfitId: "outfit", backgroundId: "background" };
 const LOOK_WORD: Record<Exclude<WardrobeKind, "misc">, string> = { outfit: "That outfit", background: "That background" };
 
 /** `clips[i].overrides` of /api/bulk/batch-wan → each clip's look, or the 400 message. An absent /
  *  null `overrides` = none; `outfitId` / `backgroundId` absent = the batch's, null = none, else a
- *  string (checked against the wardrobe by resolveClipLooks). Pure. */
+ *  string (checked against the wardrobe by resolveClipLooks); `props` absent = the batch's Misc, a
+ *  list = the clip's own (readWanProps: ≤ MAX_PROPS, our files, a label of 1–120 characters on one
+ *  line with no @ — its words prefixed with the clip), anything else — null too — → 400 "<clip>: the
+ *  references must be a list of pictures (an empty list = none)." Pure. */
 export function readClipLooks(
   clips: readonly Record<string, unknown>[],
   label: (i: number) => string,
@@ -145,6 +156,13 @@ export function readClipLooks(
       }
       look[k] = v as string | null;
     }
+    const props = (o as Record<string, unknown>).props;
+    if (props !== undefined) {
+      if (!Array.isArray(props)) return { ok: false, error: `${label(i)}: the references must be a list of pictures (an empty list = none).` };
+      const read = readWanProps(props);
+      if (!read.ok) return { ok: false, error: `${label(i)}: ${read.error.charAt(0).toLowerCase()}${read.error.slice(1)}` };
+      look.props = read.props;
+    }
     looks.push(look);
   }
   return { ok: true, looks };
@@ -157,16 +175,19 @@ export const clipLookIds = (looks: readonly WanClipLook[]): string[] => [
 
 /** The looks → each item's params snapshot, against the user's items of that read (`items` = the
  *  user's own only): an id that is not the user's item of that kind → 400 "That outfit is not in
- *  your wardrobe." / "That background is not in your wardrobe." (prefixed with the clip). Pure. */
+ *  your wardrobe." / "That background is not in your wardrobe." (prefixed with the clip). A clip's
+ *  own Misc goes into the snapshot as read (`props`; no wardrobe check — like the batch's, the
+ *  pictures are our files, and a Misc row removed later leaves them working). Pure. */
+type ClipLookParams = Pick<WanItemParams, "outfit" | "background" | "outfitId" | "backgroundId" | "props">;
 export function resolveClipLooks(
   looks: readonly WanClipLook[],
   items: readonly WardrobeItem[],
   label: (i: number) => string,
-): { ok: true; params: Pick<WanItemParams, "outfit" | "background" | "outfitId" | "backgroundId">[] } | { ok: false; error: string } {
+): { ok: true; params: ClipLookParams[] } | { ok: false; error: string } {
   const byId = new Map(items.map((it) => [it.id.toLowerCase(), it]));
-  const out: Pick<WanItemParams, "outfit" | "background" | "outfitId" | "backgroundId">[] = [];
+  const out: ClipLookParams[] = [];
   for (const [i, look] of looks.entries()) {
-    const p: Pick<WanItemParams, "outfit" | "background" | "outfitId" | "backgroundId"> = {};
+    const p: ClipLookParams = {};
     for (const k of ["outfitId", "backgroundId"] as const) {
       const v = look[k];
       if (v === undefined) continue;
@@ -182,6 +203,7 @@ export function resolveClipLooks(
       p[pic] = wardrobePic(it);
       p[k] = it.id;
     }
+    if (look.props) p.props = look.props.map((x) => ({ ...x }));
     out.push(p);
   }
   return { ok: true, params: out };

@@ -7,6 +7,7 @@
 
 import type { BatchRow, GenRow, ItemRow } from "@/components/bulk/batchEngineCore";
 import { SWAP_PROMPT_SEC } from "@/lib/bulkSwap";
+import { readUpscaleParams } from "@/lib/jobs";
 import { estSwapSeconds, estSwapUsd, gpuUsd } from "@/lib/pricing";
 
 export type DisplayState =
@@ -248,6 +249,8 @@ export function batchTiming(
 // (Gemini, the app's OpenRouter key).
 // Photos (swap) batches charge no credits either: app spend, in dollars — RunPod's GPU seconds
 // and Gemini's prompts (docs/BULK_SWAP.md).
+// Upscale batches charge no credits (BYOK): Σ seconds × $0.003 on the user's own Atlas key
+// (docs/BULK_UPSCALE.md).
 
 export type CostInfo = {
   unit: number;
@@ -271,10 +274,22 @@ export type CostInfo = {
   swapPromptUsd?: number;
   /** how many photos swapGpuUsd prices by the estimate (0 = every figure is exact) */
   swapEstimated?: number;
+  /** Upscale batches only: ≈ $ on the user's own Atlas key — per clip, its linked row's
+   *  params.atlasUsd (the server's: ffmpeg's length × the rate), else the row's sourceSeconds ×
+   *  the rate, else (not sent yet) the clip's own measure × the batch's rate; 0 for a failed clip
+   *  (Atlas bills no failed task) and, on a cancelled batch, for one never sent */
+  upscaleUsd?: number;
+  /** the seconds upscaleUsd prices (Σ over the same clips) — "n clips · total length" */
+  upscaleSeconds?: number;
+  /** how many clips upscaleUsd prices from the client's measure or not at all (not sent yet;
+   *  0 = every figure is the server's) — the cost line says "≈" while > 0 */
+  upscaleEstimated?: number;
 };
 
 /** What a photos batch's estimates need: its steps and images per photo (SwapBatchParams). */
 export type SwapCostBasis = { steps: number; batch: number };
+/** What an upscale batch's estimate needs: its rate per output second (UpscaleBatchParams). */
+export type UpscaleCostBasis = { usdPerSecond: number };
 
 const posUsd = (v: unknown): number => {
   const n = Number(v);
@@ -291,7 +306,41 @@ export function batchCost(
   wan = false,
   /** a photos (swap) batch: its steps / batch (see CostInfo.swapUsd) */
   swap?: SwapCostBasis | null,
+  /** an upscale batch: its rate (see CostInfo.upscaleUsd) */
+  upscale?: UpscaleCostBasis | null,
 ): CostInfo {
+  if (upscale) {
+    let usd = 0;
+    let seconds = 0;
+    let estimated = 0;
+    for (const it of items) {
+      const gen = it.generation_id ? gens[it.generation_id] : undefined;
+      if (itemState(it, gens, {}) === "failed") continue; // a refusal, a failed task: nothing billed
+      if (!gen && cancelled) continue; // never submitted, never will be
+      const up = gen ? readUpscaleParams(gen.params) : null;
+      const rowSecs = up?.sourceSeconds ?? 0;
+      const stamped = gen ? posUsd(gen.params?.atlasUsd) : 0;
+      if (stamped > 0 || rowSecs > 0) {
+        usd += stamped > 0 ? stamped : rowSecs * (up?.usdPerSecond || upscale.usdPerSecond);
+        seconds += rowSecs;
+        continue;
+      }
+      const own = posUsd(it.params?.seconds);
+      usd += own * upscale.usdPerSecond;
+      seconds += own;
+      estimated++;
+    }
+    return {
+      unit: 0,
+      spent: 0,
+      refunded: 0,
+      projected: 0,
+      balanceAfter: balance,
+      upscaleUsd: usd,
+      upscaleSeconds: seconds,
+      upscaleEstimated: estimated,
+    };
+  }
   if (swap) {
     let gpu = 0;
     let estimated = 0;

@@ -9,6 +9,7 @@
 // reuse or cancel. History's image-batch rows open here.
 // A Bulk › Photos batch (kind "swap", docs/BULK_SWAP.md) gets its own monitor (SwapMonitor, bulk-k
 // 2026-09-29) — desktop only: at phone width PhoneGate's "Open this on a desktop", like Bulk staging.
+// A Bulk › Upscale batch (kind "upscale", docs/BULK_UPSCALE.md) gets UpscaleMonitor (2026-09-30), the same way.
 
 import { useState } from "react";
 import Link from "next/link";
@@ -22,9 +23,10 @@ import MonitorRows from "@/components/bulk/MonitorRows";
 import MonitorRail from "@/components/bulk/MonitorRail";
 import BatchesPopover from "@/components/bulk/BatchesPopover";
 import BulkLightbox from "@/components/bulk/BulkLightbox";
-import { swapBatchView, wanBatchView } from "@/components/bulk/batchData";
+import { swapBatchView, upscaleBatchView, wanBatchView } from "@/components/bulk/batchData";
 import WanMonitor from "@/components/bulk/WanMonitor";
 import SwapMonitor from "@/components/bulk/SwapMonitor";
+import UpscaleMonitor from "@/components/bulk/UpscaleMonitor";
 import { PhoneGate } from "@/components/ui/DesktopOnly";
 import { isVideoBatch } from "@/lib/bulkKind";
 
@@ -48,6 +50,7 @@ export default function BatchMonitor({ batchId }: { batchId: string }) {
   const [lbId, setLbId] = useState<string | null>(null);
   const wan = wanBatchView(e.batch?.params);
   const swap = swapBatchView(e.batch?.params);
+  const upscale = upscaleBatchView(e.batch?.params);
 
   if (e.notFound) {
     return (
@@ -65,6 +68,12 @@ export default function BatchMonitor({ batchId }: { batchId: string }) {
     return (
       <PhoneGate title="Batch monitor">
         <SwapMonitor e={e} v={swap} />
+      </PhoneGate>
+    );
+  if (upscale)
+    return (
+      <PhoneGate title="Batch monitor">
+        <UpscaleMonitor e={e} v={upscale} />
       </PhoneGate>
     );
 

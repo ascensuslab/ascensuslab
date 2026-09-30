@@ -2319,3 +2319,28 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
   .st-pbar .st-ures{font-size:var(--t-md)}
   .st-pbar .st-ures .num{font-size:var(--t-sm)}
 }
+
+/* bulk-upscale 2026-09-30 — Bulk › Upscale · BytePlus (BulkTabs drop-up, BulkUpscaleBar, UpscaleMonitor, UpscaleItemDetail;
+   opus5-changes/2026-09-30-bulk-upscale/PLAN.md). The drop-up is Studio's (.st-bar-mode / .st-modetrig / .st-modepick above);
+   Bulk adds only its disabled rows (a Queue run keeps its screen). The bar = Bulk › Clips' stack (.st-bstack) with Studio's
+   Output card (.st-uout at the character's {104, 40}), Studio's facts (.st-upane) and run column (.st-urun, Bulk's 210). The
+   monitor = the Wan monitor's rows / rail (.st-mrow, .st-mrail) + the "720p · 60fps" badge; the item detail = the Wan detail's
+   status block + Studio's UpscaleRail / UpscaleFoot (the lightbox's .st-lbrows / .st-lbsfoot). Desktop only (PhoneGate). */
+.st-modepick .st-charrow:disabled{opacity:.45;cursor:default;background:none}
+.st-bustack .sum .st-link{font-size:11px}
+.st-bubar .st-upane-note{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+.st-bubar .st-upane-note.bad{color:var(--bad)}
+.st-bubar .st-ures:disabled{opacity:.45;cursor:default;filter:none}
+/* a refused clip (over 60 s / 200 MB): ClipGrid's .bad ring is an inset shadow the playing <video> covers — here it is
+   drawn over the video (the selection ring's way) */
+.st-cliptile.bad::before{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2.5px var(--bad);pointer-events:none;z-index:1}
+/* the monitor: the badge inline in a row's first line (a 54 px tile has no room for it); a failed row's line 2 red; a
+   row may carry Reuse source + Retry; the rail's disc says the resolution; the detail hides UpscaleRail's own pill */
+.st-umrow .l1 .st-umbadge{position:static;flex:none;line-height:1.6;padding:0 7px}
+.st-umrow .l2.bad{color:var(--bad)}
+.st-umrow .act{width:auto;min-width:74px;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.st-umrail .who .av{font:600 12px/1 var(--font-num);color:var(--text)}
+.st-umdet-rail>.rs-status{display:none}
+/* UpscaleRail's failure line is the lightbox's (light text on the dark rail): here it is the detail's red box (.st-hsel-err) */
+.st-umdet-rail>.rs-lb-prompt{color:var(--bad);background:var(--bad-soft);border-radius:12px;padding:8px 10px;max-height:120px;overflow:auto;overflow-wrap:anywhere}
+.st-umdet-rail .st-lbrows{font-size:var(--t-xs)}
