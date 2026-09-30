@@ -22,6 +22,7 @@ function destOf(path: string): RailDest {
   if (path.startsWith("/characters")) return "characters";
   if (path.startsWith("/describe")) return "describe";
   if (path.startsWith("/history")) return "history";
+  if (path.startsWith("/trending")) return "trending";
   if (path.startsWith("/credits")) return "costs";
   return "studio";
 }

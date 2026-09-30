@@ -1,0 +1,309 @@
+"use client";
+
+// Trending (2026-09-30, Daniel: "build the trending page, make sure the design matches what we have";
+// opus5-changes/2026-09-30-trending/PLAN.md) — the agency's feed of reels and carousels, as a Stone
+// page like History: header "Trending · reels and carousels from the agency feed" + a quiet "updated
+// 2 min ago · ↻"; the bar — pills All · Reels · Carousels, the Todo · Done · All seg (default Todo),
+// the filter chips (TrendingFilters), the search (client-side); the day-grouped grid (TrendingGrid);
+// the floating side panel (TrendingRail; the phone's bottom sheet while something is selected).
+// Type, status and the chips live in the URL (?type=reel&status=done&country=US) so a reload keeps
+// them; the search does not. Data: useTrending (the query, Load more, the live merge, the marks).
+// Until the agency's API is set (TRENDING_API_URL) the feed is the mock built from your own storage —
+// the header says "mock feed". trending.css is this page's (stone.css is shared and locked; the
+// Board's motionboard.css is the precedent).
+// Multi-select (2026-09-30): useRangeSelect over the visible tiles (after the search, in grid order) — the
+// tile's check, ⌘-click, ⇧-range, ⌘A all, esc none — and TrendingSelbar at the grid's foot. A filter change
+// clears it; what a Send leaves selected comes back from Bulk (takePicked). Desktop only: no pick, no bar
+// at phone width.
+// Profiles (2026-09-30, Daniel: mirror the agency's two tabs): the pills are now the SCOPE — Trending ·
+// Profiles, like History's (?scope=profiles); the type moved into a seg beside the status seg; the chips, the
+// status and the search stay on Trending. Profiles = the followed profiles' cards (TrendingProfiles); a card
+// opens its library (?scope=profiles&profile=handle[&network=…], pushed so Back returns to the cards): the
+// crumb "Profiles › @handle · 315 reels", then the SAME grid, panel, multi-select and Sends over that
+// profile's reels (useTrending's profile source — no poll, no status filter). Leaving Trending keeps its
+// query for the way back (sessionStorage TRENDING_QS_KEY).
+
+import { useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ToastHost } from "@/components/ui/feedback";
+import { HANDLE_RE, NETWORK_RE, querySearch, readQuery } from "@/lib/trending/shape";
+import { matchesSearch, relTime } from "@/lib/trending/format";
+import { useRangeSelect } from "@/lib/useRangeSelect";
+import { useIsPhone } from "@/lib/useIsPhone";
+import type { TrendingItem, TrendingProfile, TrendingStatusFilter, TrendingType } from "@/lib/trending/types";
+import { useTrending, useTrendingMeta, type FeedSource, type TrendingFilters } from "@/components/trending/useTrending";
+import { ProfileCards, useProfiles } from "@/components/trending/TrendingProfiles";
+import { TrendingGrid } from "@/components/trending/TrendingGrid";
+import { TrendingFilterChips } from "@/components/trending/TrendingFilters";
+import TrendingRail from "@/components/trending/TrendingRail";
+import TrendingSelbar, { takePicked } from "@/components/trending/TrendingSelbar";
+import { SearchGlyph } from "@/components/trending/icons";
+import { useNow } from "@/components/trending/useNow";
+import "@/components/trending/trending.css";
+
+const TYPES: { value: TrendingType | undefined; label: string }[] = [
+  { value: undefined, label: "All" },
+  { value: "reel", label: "Reels" },
+  { value: "carousel", label: "Carousels" },
+];
+const STATUSES: { value: TrendingStatusFilter; label: string }[] = [
+  { value: "todo", label: "Todo" },
+  { value: "done", label: "Done" },
+  { value: "all", label: "All" },
+];
+const SCOPES = [
+  { value: "trending", label: "Trending" },
+  { value: "profiles", label: "Profiles" },
+] as const;
+type Scope = (typeof SCOPES)[number]["value"];
+
+/** the Trending query kept while the Profiles scope is open */
+const TRENDING_QS_KEY = "rs.trending.qs";
+
+/** the URL's filters (status "todo" is the default and stays out of the URL) */
+function filtersOf(search: string): TrendingFilters {
+  const { type, status, country, network, tag, model, added_by } = readQuery(new URLSearchParams(search));
+  return { type, status: status === "todo" ? undefined : status, country, network, tag, model, added_by };
+}
+
+type View = { scope: Scope; filters: TrendingFilters; profile: { handle: string; network?: string } | null };
+
+/** what the URL shows: the Trending query, the Profiles cards, or one profile's library */
+function viewOf(search: string): View {
+  const sp = new URLSearchParams(search);
+  if (sp.get("scope") !== "profiles") return { scope: "trending", filters: filtersOf(search), profile: null };
+  const handle = (sp.get("profile") ?? "").trim().replace(/^@/, "");
+  const network = (sp.get("network") ?? "").toLowerCase();
+  return {
+    scope: "profiles",
+    filters: {},
+    profile: HANDLE_RE.test(handle) ? { handle, ...(NETWORK_RE.test(network) ? { network } : {}) } : null,
+  };
+}
+
+const PROFILES_NONE = {
+  title: "Profiles",
+  text: "The accounts the agency follows. Click one for its reels — the same grid, panel, multi-select and Send to Bulk as Trending.",
+};
+
+export default function TrendingPage() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const search0 = params.toString();
+  const view = useMemo(() => viewOf(search0), [search0]);
+  const { filters, profile } = view;
+  const src: FeedSource =
+    view.scope === "trending" ? { kind: "trending", filters } : profile ? { kind: "profile", ...profile } : { kind: "none" };
+  const feed = useTrending(src);
+  const prof = useProfiles(view.scope === "profiles");
+  const { meta, error: metaError, retry: retryMeta } = useTrendingMeta();
+  const [searchText, setSearch] = useState("");
+  const search = view.scope === "trending" ? searchText : "";
+  const [sel, setSel] = useState<TrendingItem | null>(null);
+  const now = useNow(30_000);
+  const phone = useIsPhone();
+  const cards = view.scope === "profiles" && !profile;
+
+  // the multi-select: over what the grid shows (the search applied), in its order
+  const visible = useMemo(() => (cards ? [] : (feed.items ?? []).filter((i) => matchesSearch(i, search))), [cards, feed.items, search]);
+  const visibleIds = useMemo(() => visible.map((i) => i.id), [visible]);
+  const { picked, pick, none, setPicked } = useRangeSelect(visibleIds);
+  const picks = visible.filter((i) => picked.has(i.id));
+
+  // back from Bulk: what the last Send left selected
+  useEffect(() => {
+    queueMicrotask(() => {
+      const ids = takePicked();
+      if (ids.length) setPicked(new Set(ids));
+    });
+  }, [setPicked]);
+
+  // esc: none · ⌘A: every visible tile (not while typing; the lists' own esc closes them first)
+  useEffect(() => {
+    if (phone) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+      if (e.key === "Escape" && picked.size && !document.querySelector(".rs-popover")) {
+        none();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && visibleIds.length) {
+        e.preventDefault();
+        setPicked(new Set(visibleIds));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [phone, picked, none, setPicked, visibleIds]);
+
+  // the panel shows the live item (a mark, a poll) — or the one clicked, if a filter took it away
+  const live = cards ? null : sel ? (feed.items?.find((i) => i.id === sel.id) ?? sel) : null;
+  const status = filters.status ?? "todo";
+  const filtered = !!(filters.type || filters.status || filters.country || filters.network || filters.tag || filters.model || filters.added_by);
+
+  /** another view: another set of tiles (the selection and the panel clear) */
+  const go = (qs: string, push = false) => {
+    none();
+    setSel(null);
+    const url = `${pathname}${qs ? `?${qs}` : ""}`;
+    if (push) router.push(url, { scroll: false });
+    else router.replace(url, { scroll: false });
+  };
+  const setFilters = (patch: Partial<TrendingFilters>) => go(querySearch(filtersOf(querySearch({ ...filters, ...patch }))));
+  const setScope = (s: Scope) => {
+    if (s === view.scope && !profile) return;
+    if (s === "profiles") {
+      try {
+        if (view.scope === "trending") sessionStorage.setItem(TRENDING_QS_KEY, search0);
+      } catch {}
+      go("scope=profiles", true);
+    } else {
+      let qs = "";
+      try {
+        qs = sessionStorage.getItem(TRENDING_QS_KEY) ?? "";
+      } catch {}
+      go(querySearch(filtersOf(qs)), true);
+    }
+  };
+  const openProfile = (p: TrendingProfile) => {
+    // the network only when the same handle is followed on two networks
+    const twice = (prof.profiles ?? []).filter((x) => x.handle === p.handle).length > 1;
+    go(`scope=profiles&profile=${encodeURIComponent(p.handle)}${twice ? `&network=${encodeURIComponent(p.network)}` : ""}`, true);
+  };
+  const shown = profile ? (prof.profiles ?? []).find((p) => p.handle === profile.handle && (!profile.network || p.network === profile.network)) : null;
+
+  const at = cards ? prof.at : feed.updatedAt;
+  const busy = cards ? false : feed.reloading;
+  const upd = busy ? "updating…" : at ? `updated ${relTime(new Date(at).toISOString(), Math.max(now, at))} · ↻` : "↻";
+  const mock = feed.source === "mock" || prof.source === "mock";
+
+  return (
+    <>
+      <div className="st-head">
+        <span className="st-title">Trending</span>
+        <span className="st-sub">{view.scope === "trending" ? "reels and carousels from the agency feed" : "the profiles the agency follows"}</span>
+        <span className="st-spacer" />
+        <span className="st-tr-upd">
+          {mock && (
+            <span className="st-tr-mock" title="TRENDING_API_URL / TRENDING_API_KEY aren't set — a stand-in feed built from your own storage">
+              mock feed
+            </span>
+          )}
+          <button type="button" className="st-link" disabled={busy} title="refresh now" onClick={cards ? prof.reload : feed.reload}>
+            {upd}
+          </button>
+        </span>
+      </div>
+      <div className="st-hbar st-tr-bar">
+        {SCOPES.map((sc) => (
+          <button
+            key={sc.value}
+            type="button"
+            className={`st-pill ${view.scope === sc.value ? "on" : ""}`}
+            aria-pressed={view.scope === sc.value}
+            data-scope={sc.value}
+            onClick={() => setScope(sc.value)}
+          >
+            {sc.label}
+          </button>
+        ))}
+        {view.scope === "trending" && (
+          <>
+            <span className="st-seg st-hfilter" role="group" aria-label="Type" data-seg="type">
+              {TYPES.map((t) => (
+                <button
+                  key={t.label}
+                  type="button"
+                  className={filters.type === t.value ? "on" : ""}
+                  aria-pressed={filters.type === t.value}
+                  onClick={() => setFilters({ type: t.value })}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </span>
+            <span className="st-seg" role="group" aria-label="Status" data-seg="status">
+              {STATUSES.map((s) => (
+                <button
+                  key={s.value}
+                  type="button"
+                  className={status === s.value ? "on" : ""}
+                  aria-pressed={status === s.value}
+                  onClick={() => setFilters({ status: s.value === "todo" ? undefined : s.value })}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </span>
+            <TrendingFilterChips filters={filters} meta={meta} metaError={metaError} onRetryMeta={retryMeta} onChange={setFilters} />
+            <span className="st-spacer" />
+            <label className="st-hsearch">
+              <SearchGlyph />
+              <input type="search" placeholder="Handle, caption or tag" value={searchText} onChange={(e) => setSearch(e.target.value)} />
+            </label>
+          </>
+        )}
+        {profile && (
+          <span className="st-tr-crumb">
+            <button type="button" className="st-link" onClick={() => setScope("profiles")} title="back to the profiles">
+              Profiles
+            </button>
+            <span className="sep">›</span>
+            <b>@{profile.handle}</b>
+            {(feed.items || shown) && <span className="n">· {(shown?.reel_count ?? feed.total).toLocaleString()} reels</span>}
+          </span>
+        )}
+      </div>
+      <div className="st-hbody">
+        {cards ? (
+          <ProfileCards profiles={prof.profiles} error={prof.error} now={now} onOpen={openProfile} onRetry={prof.reload} />
+        ) : (
+          <TrendingGrid
+            items={feed.items}
+            total={feed.total}
+            search={search}
+            selId={live?.id ?? null}
+            onSelect={setSel}
+            hasMore={feed.hasMore}
+            loadingMore={feed.loadingMore}
+            onLoadMore={feed.loadMore}
+            error={feed.error}
+            onRetry={feed.reload}
+            filtered={filtered}
+            {...(profile ? { emptyText: `No reels from @${profile.handle} yet.` } : {})}
+            onClearSearch={() => setSearch("")}
+            onClearFilters={() => go("")}
+            picked={picked}
+            onPick={phone ? undefined : pick}
+          />
+        )}
+        {!phone && picks.length > 0 && (
+          <TrendingSelbar
+            picks={picks}
+            onDone={none}
+            onGone={(id) => {
+              feed.drop(id);
+              if (sel?.id === id) setSel(null);
+            }}
+            setStatusMany={feed.setStatusMany}
+            markSent={feed.markSent}
+          />
+        )}
+      </div>
+      <TrendingRail
+        key={live?.id ?? "none"}
+        item={live}
+        meta={meta}
+        {...(view.scope === "profiles" ? { none: PROFILES_NONE } : {})}
+        onClose={() => setSel(null)}
+        onStatus={feed.setStatus}
+        onGone={(id) => {
+          feed.drop(id);
+          setSel(null);
+        }}
+        onTag={(slug) => (view.scope === "trending" ? setFilters({ tag: slug }) : go(`tag=${encodeURIComponent(slug)}`, true))}
+      />
+      <ToastHost />
+    </>
+  );
+}

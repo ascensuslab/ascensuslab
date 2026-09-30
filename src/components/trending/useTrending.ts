@@ -1,0 +1,393 @@
+"use client";
+
+// Trending (2026-09-30, opus5-changes/2026-09-30-trending/PLAN.md §5) — the page's data: the feed's
+// pages for the current filters (the URL's), Load more by next_cursor, and the live merge.
+//   · the filters drive the QUERY (like History): a filter change replaces the list; Load more appends
+//     the next page (never one big fetch — 1 000 items = 20 clicks of 50, deduped by id);
+//   · the poll (window focus, tab visible again, every 3 min; ≥ 20 s apart) asks the same filters with
+//     status=all and `since` = the newest updated_at loaded, and merges by id: a known item is replaced
+//     in place (a done one dims — nothing jumps), a new one is added when it matches the status filter;
+//     more than a page of changes → a plain reload. An item marked done in another tab arrives this way.
+//   · a failed fetch keeps what is shown (the same filters' last page) and says why, with Retry.
+//   · marks: Mark done / todo (and the silent "done" after a Send or Copy caption) apply at once and
+//     are kept in this browser (localStorage "rs.trending.marks", 30 days, ≤ 500) — so they hold while
+//     the agency's PATCH (v1.1) isn't live — until the feed shows a newer change of its own. An item
+//     marked in THIS visit stays on screen (dimmed) under the Todo filter; older marks filter it away.
+// Profiles (2026-09-30): the hook reads a FeedSource — the Trending query, or one followed profile's reels
+// (GET /api/trending/profiles/[handle]/reels): same list, Load more, marks, Sends; no poll there and no
+// status filter (every reel shows; Mark done still PATCHes the agency per item).
+
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { toast } from "@/components/ui/feedback";
+import { parallel } from "@/lib/parallel";
+import { querySearch, readQuery } from "@/lib/trending/shape";
+import {
+  TRENDING_MAX_LIMIT,
+  TRENDING_PAGE_SIZE,
+  type TrendingItem,
+  type TrendingListAnswer,
+  type TrendingMeta,
+  type TrendingQuery,
+  type TrendingSourceKind,
+  type TrendingStatus,
+  type TrendingStatusAnswer,
+} from "@/lib/trending/types";
+
+/** the filters the page puts in its URL — the query without since / cursor / limit */
+export type TrendingFilters = Omit<TrendingQuery, "since" | "cursor" | "limit">;
+
+/** what the list shows: the Trending feed (its filters), or one followed profile's library */
+export type FeedSource =
+  | { kind: "trending"; filters: TrendingFilters }
+  | { kind: "profile"; handle: string; network?: string }
+  /** nothing to list (the Profiles cards) */
+  | { kind: "none" };
+
+/** a FeedSource as one string ("t|<query>" · "p|<handle>|<network>") — the list's identity */
+const keyOf = (src: FeedSource): string =>
+  src.kind === "trending" ? `t|${querySearch(src.filters)}` : src.kind === "profile" ? `p|${src.handle}|${src.network ?? ""}` : "none";
+
+const POLL_MS = 3 * 60_000;
+const POLL_GAP_MS = 20_000;
+const MARKS_KEY = "rs.trending.marks";
+const MARKS_MAX = 500;
+const MARKS_DAYS = 30;
+
+type Loaded = {
+  /** the filters these items answer (querySearch of them) */
+  key: string;
+  items: TrendingItem[];
+  next: string | null;
+  total: number;
+  source: TrendingSourceKind | null;
+  /** the last successful fetch, ms */
+  at: number;
+};
+
+type Mark = { status: TrendingStatus; at: string; session?: true };
+
+function readMarks(): Record<string, Mark> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(MARKS_KEY) ?? "{}");
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const cut = new Date(Date.now() - MARKS_DAYS * 86_400_000).toISOString();
+    const out: Record<string, Mark> = {};
+    for (const [id, m] of Object.entries(raw as Record<string, unknown>)) {
+      const v = m as Partial<Mark> | null;
+      if (v && (v.status === "todo" || v.status === "done") && typeof v.at === "string" && v.at > cut) out[id] = { status: v.status, at: v.at };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeMarks(marks: Record<string, Mark>) {
+  try {
+    const keep = Object.entries(marks)
+      .sort((a, b) => b[1].at.localeCompare(a[1].at))
+      .slice(0, MARKS_MAX)
+      .map(([id, m]) => [id, { status: m.status, at: m.at }]);
+    localStorage.setItem(MARKS_KEY, JSON.stringify(Object.fromEntries(keep)));
+  } catch {
+    // private window: the marks live for this visit only
+  }
+}
+
+const byNewest = (a: TrendingItem, b: TrendingItem) => Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id);
+
+async function fetchList(q: TrendingQuery): Promise<TrendingListAnswer> {
+  const res = await fetch(`/api/trending?${querySearch(q)}`, { cache: "no-store" });
+  const data = (await res.json().catch(() => null)) as (TrendingListAnswer & { error?: unknown }) | null;
+  if (!res.ok || !data || !Array.isArray(data.items)) {
+    throw new Error(typeof data?.error === "string" ? data.error : `The feed didn't load (HTTP ${res.status}).`);
+  }
+  return data;
+}
+
+/** One page of the list a key names: the Trending query, or a profile's reels (from `cursor`). */
+async function fetchPage(k: string, cursor?: string, limit = TRENDING_PAGE_SIZE): Promise<TrendingListAnswer> {
+  if (k.startsWith("t|")) return fetchList({ ...readQuery(new URLSearchParams(k.slice(2))), limit, ...(cursor ? { cursor } : {}) });
+  const [, handle, network] = k.split("|");
+  const sp = new URLSearchParams();
+  if (network) sp.set("network", network);
+  if (cursor) sp.set("cursor", cursor);
+  sp.set("limit", String(limit));
+  const res = await fetch(`/api/trending/profiles/${encodeURIComponent(handle)}/reels?${sp}`, { cache: "no-store" });
+  const data = (await res.json().catch(() => null)) as (TrendingListAnswer & { error?: unknown }) | null;
+  if (!res.ok || !data || !Array.isArray(data.items)) {
+    throw new Error(typeof data?.error === "string" ? data.error : `The profile's reels didn't load (HTTP ${res.status}).`);
+  }
+  return data;
+}
+
+/** PATCH the status through our route. `keepalive`: the page is navigating away (a Send). */
+export async function patchStatus(id: string, status: TrendingStatus, keepalive = false): Promise<TrendingStatusAnswer> {
+  const res = await fetch(`/api/trending/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status }),
+    keepalive,
+  });
+  const data = (await res.json().catch(() => null)) as (TrendingStatusAnswer & { error?: unknown }) | null;
+  if (!res.ok || !data || (data.result !== "ok" && data.result !== "unsupported")) {
+    throw new Error(typeof data?.error === "string" ? data.error : `the status update failed (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export function useTrending(src: FeedSource) {
+  const key = keyOf(src);
+  const filters: TrendingFilters = src.kind === "trending" ? src.filters : {};
+  const [data, setData] = useState<Loaded | null>(null);
+  const [error, setError] = useState<{ key: string; message: string } | null>(null);
+  const [busy, setBusy] = useState<"reload" | "more" | null>(null);
+  const [marks, setMarks] = useState<Record<string, Mark>>(readMarks);
+  /** bumps on every reload: an older answer (a slow page, a poll) is dropped */
+  const gen = useRef(0);
+  const lastFetch = useRef(0);
+
+  const reload = useCallback(async (k: string) => {
+    const my = ++gen.current;
+    setBusy("reload");
+    lastFetch.current = Date.now();
+    try {
+      const res = await fetchPage(k);
+      if (gen.current !== my) return;
+      setData({ key: k, items: [...res.items].sort(byNewest), next: res.next_cursor, total: res.total, source: res.source, at: Date.now() });
+      setError(null);
+    } catch (e) {
+      if (gen.current !== my) return;
+      setError({ key: k, message: e instanceof Error ? e.message : String(e) });
+    } finally {
+      if (gen.current === my) setBusy(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    // a microtask, like the neighbours: reload sets its busy flag at once (no setState in the effect body)
+    if (key !== "none") queueMicrotask(() => void reload(key));
+  }, [key, reload]);
+
+  const loadMore = useCallback(async () => {
+    if (!data || data.key !== key || !data.next || busy) return;
+    const my = gen.current;
+    setBusy("more");
+    try {
+      const res = await fetchPage(key, data.next);
+      if (gen.current !== my) return;
+      setData((d) => {
+        if (!d || d.key !== key) return d;
+        const have = new Set(d.items.map((i) => i.id));
+        const add = res.items.filter((i) => !have.has(i.id));
+        return { ...d, items: [...d.items, ...add].sort(byNewest), next: res.next_cursor, total: res.total, source: res.source, at: Date.now() };
+      });
+      setError(null);
+    } catch (e) {
+      if (gen.current !== my) return;
+      setError({ key, message: e instanceof Error ? e.message : String(e) });
+    } finally {
+      if (gen.current === my) setBusy(null);
+    }
+  }, [busy, data, key]);
+
+  // the live merge (see the header) — an effect event, so the timers always see the current list
+  const poll = useEffectEvent(async () => {
+    if (src.kind !== "trending") return; // a profile's library: no poll, a plain Load more
+    if (busy || Date.now() - lastFetch.current < POLL_GAP_MS) return;
+    if (!data || data.key !== key || data.items.length === 0) {
+      void reload(key);
+      return;
+    }
+    const newest = data.items.reduce((m, i) => (Date.parse(i.updated_at) > Date.parse(m) ? i.updated_at : m), data.items[0].updated_at);
+    const my = gen.current;
+    lastFetch.current = Date.now();
+    try {
+      const res = await fetchList({ ...filters, status: "all", since: newest, limit: TRENDING_MAX_LIMIT });
+      if (gen.current !== my) return;
+      if (res.next_cursor) {
+        void reload(key); // more changed than one page holds
+        return;
+      }
+      const want = filters.status ?? "todo";
+      setData((d) => {
+        if (!d || d.key !== key) return d;
+        const fresh = new Map(res.items.map((i) => [i.id, i]));
+        const have = new Set(d.items.map((i) => i.id));
+        const add = res.items.filter((i) => !have.has(i.id) && (want === "all" || i.status === want));
+        const items = [...add, ...d.items.map((i) => fresh.get(i.id) ?? i)].sort(byNewest);
+        return { ...d, items, total: d.total + add.length, source: res.source, at: Date.now() };
+      });
+      setError(null);
+    } catch (e) {
+      if (gen.current !== my) return;
+      setError({ key, message: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
+  useEffect(() => {
+    const t = setInterval(() => void poll(), POLL_MS);
+    const onFocus = () => void poll();
+    const onVis = () => {
+      if (document.visibilityState === "visible") void poll();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
+
+  /** Set (or, with null, restore / drop) marks: into state, AND into localStorage right away — outside the
+   *  state updater, because a Send navigates away and an unmounting page never runs it. */
+  const applyMarks = useCallback((patch: Record<string, Mark | null>) => {
+    const put = (m: Record<string, Mark>) => {
+      const next = { ...m };
+      for (const [id, v] of Object.entries(patch)) {
+        if (v) next[id] = v;
+        else delete next[id];
+      }
+      return next;
+    };
+    setMarks(put);
+    writeMarks(put(readMarks()));
+  }, []);
+  const mark = useCallback(
+    (id: string, status: TrendingStatus) => applyMarks({ [id]: { status, at: new Date().toISOString(), session: true } }),
+    [applyMarks],
+  );
+  const unmark = useCallback((id: string, prev: Mark | undefined) => applyMarks({ [id]: prev ?? null }), [applyMarks]);
+
+  /** Mark done / todo. `silent`: after a Send or Copy caption — best effort, no toast either way. */
+  const setStatus = useCallback(
+    async (it: TrendingItem, status: TrendingStatus, opts: { silent?: boolean; keepalive?: boolean } = {}) => {
+      const prev = marks[it.id];
+      mark(it.id, status);
+      try {
+        const r = await patchStatus(it.id, status, opts.keepalive);
+        if (r.result === "unsupported" && !opts.silent) {
+          toast({ kind: "ok", title: "Status sync isn't live yet on the agency side", detail: `marked ${status} here, in this browser` });
+        }
+      } catch (e) {
+        if (opts.silent) return; // the local mark stays
+        unmark(it.id, prev);
+        toast({ title: `Couldn't mark it ${status}`, detail: e instanceof Error ? e.message : String(e) });
+      }
+    },
+    [mark, marks, unmark],
+  );
+
+  /** Multi-select "Mark n done / todo": one PATCH per item, 4 at a time; each item's local state flips as
+   *  ITS answer lands; `onEach(done)` counts them for the Selbar. One toast at the end: "unsupported"
+   *  (kept here) and / or the ones that failed. */
+  const setStatusMany = useCallback(
+    async (list: TrendingItem[], status: TrendingStatus, onEach?: (done: number) => void) => {
+      let n = 0;
+      let unsupported = 0;
+      const failed: string[] = [];
+      await parallel(list, 4, async (it) => {
+        try {
+          const r = await patchStatus(it.id, status);
+          if (r.result === "unsupported") unsupported++;
+          mark(it.id, status);
+        } catch {
+          failed.push(it.author_handle);
+        }
+        onEach?.(++n);
+      });
+      if (failed.length) {
+        toast({ title: `Couldn't mark ${failed.length} of ${list.length} ${status}`, detail: [...new Set(failed)].slice(0, 6).join(", ") });
+      } else if (unsupported) {
+        toast({ kind: "ok", title: "Status sync isn't live yet on the agency side", detail: `marked ${list.length} ${status} here, in this browser` });
+      }
+    },
+    [mark],
+  );
+
+  /** After a multi-select Send (the page is leaving): every sent item is done here at once (kept in this
+   *  browser), and one keepalive PATCH per item goes out — fire and forget; `onFail(n)` once if any fail. */
+  const markSent = useCallback(
+    (list: TrendingItem[], onFail?: (n: number, of: number) => void) => {
+      const todo = list.filter((i) => i.status !== "done");
+      const at = new Date().toISOString();
+      applyMarks(Object.fromEntries(todo.map((i) => [i.id, { status: "done" as const, at, session: true as const }])));
+      let bad = 0;
+      let left = todo.length;
+      for (const it of todo) {
+        patchStatus(it.id, "done", true)
+          .catch(() => void bad++)
+          .finally(() => {
+            if (--left === 0 && bad) onFail?.(bad, todo.length);
+          });
+      }
+    },
+    [applyMarks],
+  );
+
+  /** an item the source no longer has (the copy route's 404): off the list */
+  const drop = useCallback((id: string) => {
+    setData((d) => (d ? { ...d, items: d.items.filter((i) => i.id !== id), total: Math.max(0, d.total - 1) } : d));
+  }, []);
+
+  // what the page shows: this filter's items with the marks applied (a mark wins until the feed shows
+  // a newer change of its own); an item marked away from the status filter in an EARLIER visit is hidden
+  const current = data && data.key === key ? data : null;
+  const want = src.kind === "trending" ? (filters.status ?? "todo") : "all";
+  const items = current
+    ? current.items
+        .map((i) => {
+          const m = marks[i.id];
+          return m && Date.parse(m.at) > Date.parse(i.updated_at) && m.status !== i.status ? { ...i, status: m.status } : i;
+        })
+        .filter((i) => want === "all" || i.status === want || marks[i.id]?.session)
+    : null;
+  const err = error && error.key === key ? error.message : null;
+
+  return {
+    /** null = the first page of these filters hasn't arrived (or failed — see `error`) */
+    items,
+    total: current?.total ?? 0,
+    hasMore: !!current?.next,
+    loadingMore: busy === "more",
+    reloading: busy === "reload",
+    error: err,
+    /** the last successful fetch of these filters (ms) */
+    updatedAt: current?.at ?? null,
+    source: current?.source ?? data?.source ?? null,
+    reload: () => void reload(key),
+    loadMore: () => void loadMore(),
+    setStatus,
+    setStatusMany,
+    markSent,
+    drop,
+  };
+}
+
+/** The filter lists (GET /api/trending/meta), once; `retry` after a failure. */
+export function useTrendingMeta() {
+  const [meta, setMeta] = useState<TrendingMeta | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let on = true;
+    fetch("/api/trending/meta", { cache: "no-store" })
+      .then(async (res) => {
+        const d = (await res.json().catch(() => null)) as (TrendingMeta & { error?: unknown }) | null;
+        if (!res.ok || !d || !Array.isArray(d.countries)) throw new Error(typeof d?.error === "string" ? d.error : `HTTP ${res.status}`);
+        if (on) {
+          setMeta(d);
+          setError(null);
+        }
+      })
+      .catch((e: unknown) => {
+        if (on) setError(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      on = false;
+    };
+  }, [tick]);
+  return { meta, error, retry: () => setTick((t) => t + 1) };
+}

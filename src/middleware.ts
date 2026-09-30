@@ -39,6 +39,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/signup") || // built but gated (NEXT_PUBLIC_SIGNUPS_ENABLED)
     pathname.startsWith("/auth") ||
     pathname.startsWith("/api/webhooks") || // provider callbacks authenticate by signature, not session
+    pathname === "/api/trending/webhook" || // the agency's trending push (2026-09-30): TRENDING_WEBHOOK_SECRET bearer
     pathname.startsWith("/api/cron"); // Vercel Cron authenticates by CRON_SECRET bearer, not session
 
   if (!user && !isPublic) {

@@ -1,0 +1,154 @@
+/* Trending (2026-09-30, opus5-changes/2026-09-30-trending/PLAN.md) — the page's own rules, imported by
+   TrendingPage.tsx (stone.css is shared and locked; motionboard.css is the precedent). Everything else
+   is History's: .st-head, .st-hbar, .st-pill, .st-seg, .st-hsearch, .st-hbody, .st-day, .st-dayh,
+   .st-grid7, .st-hempty, .st-loadmore, .st-side / .st-hside, .st-hsel-none, .st-badge, .st-x, .st-btn.
+   Tokens only (the on-media white / black are the design's own literals), so dark and light both read
+   right. Prefix st-tr-. */
+
+/* ── header: "mock feed · updated 2 min ago · ↻" ── */
+.st-tr-upd{display:inline-flex;align-items:center;gap:8px;font-size:var(--t-xs);color:var(--text-3);white-space:nowrap;min-width:0}
+.st-tr-upd .st-link{font-size:var(--t-xs);color:var(--text-3);text-decoration:none}
+.st-tr-upd .st-link:hover{color:var(--text)}
+.st-tr-upd .st-link:disabled{cursor:default}
+.st-tr-mock{padding:1px 8px;border-radius:var(--r-pill);background:var(--surface-2);color:var(--text-2);font-size:11px;line-height:18px}
+
+/* ── the bar: History's .st-hbar + the filter chips; the search gives way first ── */
+.st-tr-bar .st-hsearch{flex:0 1 220px;width:auto;min-width:130px}
+.st-tr-bar .st-seg+.st-seg{margin-left:2px} /* type · status side by side */
+.st-tr-chips{display:flex;align-items:center;gap:4px;flex:none;margin-left:6px}
+.st-tr-fwrap{position:relative;display:inline-flex;flex:none}
+.st-tr-fchip{display:inline-flex;align-items:center;max-width:150px;border-radius:var(--r-pill);background:var(--surface-2);color:var(--text-2);
+  font-size:var(--t-xs);line-height:1.35}
+.st-tr-fchip:hover{color:var(--text)}
+.st-tr-fchip.on{background:var(--text);color:var(--ground);font-weight:600}
+.st-tr-fchip>button{appearance:none;border:0;background:none;color:inherit;font:inherit;padding:5px 11px;white-space:nowrap;cursor:pointer}
+.st-tr-fchip>.lbl{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.st-tr-fchip.on>.lbl{padding-right:3px}
+.st-tr-fchip>.x{flex:none;padding:5px 10px 5px 3px;font-size:9px;opacity:.7}
+.st-tr-fchip>.x:hover{opacity:1}
+.st-tr-fchip>button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:var(--r-pill)}
+.st-tr-popnote{padding:8px 12px;font-size:var(--t-xs);color:var(--text-2);white-space:normal}
+
+/* ── the feed didn't load: one line over the grid, Retry; what is shown stays ── */
+.st-tr-err{flex:none;display:flex;align-items:baseline;gap:10px;padding:8px 12px;border-radius:12px;background:var(--bad-soft);color:var(--bad);
+  font-size:var(--t-xs);line-height:1.45;overflow-wrap:anywhere}
+.st-tr-err>span{flex:1;min-width:0}
+.st-tr-err .st-link{flex:none;color:var(--bad)}
+
+/* ── tiles: GridTile, 4 per row (Daniel, 2026-09-30: bigger reels — not the 7-up .st-grid7), the Studio
+   gallery's 10 px gap and 14 px corners on black, History's selection ring; phone: 3 per row, 6 / 10 ── */
+.st-tr-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.st-tr-cell{min-width:0;transition:opacity var(--m-fade)}
+.st-tr-cell.done{opacity:.45}
+.st-tr-cell.done:hover{opacity:.8}
+.st-tr-grid .rs-tile{border-radius:14px;background:#000;color:#fff}
+.st-tr-grid .rs-tile:focus-visible{box-shadow:0 0 0 2px var(--focus)}
+.st-tr-grid .rs-tile.cur::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px var(--select);pointer-events:none;z-index:3}
+/* the hover meta must not swallow the hover that plays a reel (LazyVideo listens under it) */
+.st-tr-grid .rs-tile .ov{pointer-events:none}
+/* the hover meta: the handle, then "US · instagram", each cut with … (mono, History's size) */
+.st-tr-grid .rs-tile .ov .meta{display:flex;flex-direction:column;gap:3px;min-width:0;line-height:1.25}
+.st-tr-grid .rs-tile .ov .meta>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-tr-grid .rs-tile .ov .meta>.sep{display:none}
+.st-tr-len{right:6px;top:6px;z-index:2}
+.st-tr-net{left:6px;bottom:6px;z-index:2;padding:4px;transition:opacity var(--m-fade)}
+.st-tr-grid .rs-tile:hover .st-tr-net{opacity:0}
+
+/* ── the side panel: the file first, then who, the caption, the tags, the facts; actions in the foot ── */
+.st-tr-stage{position:relative;flex:none;height:min(360px,40vh);border-radius:14px;overflow:hidden;background:#000}
+.st-tr-stage>img,.st-tr-stage>video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.st-tr-stage>video{cursor:pointer}
+.st-tr-at{left:8px;top:8px;z-index:2}
+.st-tr-stage .st-x.st-tr-mute{top:auto;right:8px;bottom:8px;width:28px;height:28px}
+.st-tr-strip{flex:none;display:flex;gap:4px;overflow-x:auto;padding:2px;margin:-2px;scrollbar-width:thin}
+.st-tr-strip>button{appearance:none;position:relative;flex:none;width:40px;height:52px;border:0;padding:0;border-radius:8px;overflow:hidden;
+  background:var(--surface-3);opacity:.55;cursor:pointer;transition:opacity var(--m-fade)}
+.st-tr-strip>button:hover{opacity:.85}
+.st-tr-strip>button.on{opacity:1}
+.st-tr-strip>button.on::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--select);pointer-events:none}
+.st-tr-strip>button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-tr-strip img,.st-tr-strip video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.st-tr-who{display:flex;align-items:center;gap:10px;min-width:0}
+.st-tr-who>b{min-width:0;font-size:var(--t-md);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-tr-side .rs-status{flex:none;gap:6px;font-family:var(--font-ui);font-size:var(--t-xs);letter-spacing:0;text-transform:none}
+.st-tr-side .rs-status i{width:6px;height:6px;border-radius:50%}
+.st-tr-side .rs-status.done{color:var(--ok)}
+.st-tr-side .rs-status.queued{color:var(--text-2)}
+.st-tr-open{align-self:flex-start;margin-top:-6px;font-size:var(--t-xs)}
+.st-app a.st-tr-open{color:var(--text-2)}
+.st-app a.st-tr-open:hover{color:var(--text)}
+.st-tr-cap{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.st-tr-cap>p{margin:0;font-size:var(--t-sm);line-height:1.5;color:var(--text);white-space:pre-line;overflow-wrap:anywhere}
+.st-tr-cap>p.fold{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;line-clamp:6;overflow:hidden}
+.st-tr-cap>.st-link{font-size:var(--t-xs)}
+.st-tr-tags{display:flex;flex-wrap:wrap;gap:4px}
+.st-tr-tag{appearance:none;border:0;padding:2px 9px;border-radius:var(--r-pill);background:var(--surface-3);color:var(--text-2);font:inherit;
+  font-size:var(--t-xs);line-height:1.5;cursor:pointer}
+.st-tr-tag:hover{color:var(--text)}
+.st-tr-tag:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-tr-kv{display:flex;flex-direction:column}
+.st-tr-kv>.rs-kv:last-child{border-bottom:0}
+/* the foot: the send (full width), Use as Studio canvas (a carousel's), then three small ones */
+.st-tr-side .st-side-foot{display:block;padding:12px 16px}
+.st-tr-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.st-tr-acts .st-btn{min-width:0;padding:0 8px;overflow:hidden;text-overflow:ellipsis}
+.st-tr-acts .wide{grid-column:1/-1}
+.st-tr-acts .st-btn.primary{height:40px}
+
+/* ── phone (≤ 700 px): History's bar wrap (stone.css), the chips on their own row, a shorter stage ── */
+@media (max-width:700px){
+  .st-tr-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .st-tr-grid .rs-tile{border-radius:10px}
+  .st-tr-bar .st-hsearch{flex:1 1 0;min-width:0}
+  .st-tr-chips{order:4;flex:1 0 100%;flex-wrap:wrap;row-gap:5px;margin-left:0}
+  .st-tr-fchip>button{min-height:32px}
+  .st-tr-stage{height:min(300px,34vh);margin-right:44px} /* the sheet's ✕ sits in the gutter beside it */
+  .st-tr-side.ph-sheet .st-side-foot{padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+  .st-tr-acts .st-btn{min-height:40px}
+}
+
+/* ── multi-select (2026-09-30): the picked ring (GridTile's inset shadow sits under the media), the bar ── */
+.st-tr-grid .rs-tile.on::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px var(--select);pointer-events:none;z-index:3}
+.st-tr-grid .rs-tile .pick{z-index:4}
+/* one row at 1440 with four counted verbs: the count in the UI face (its number mono), tighter verbs; a
+   longer set ("Send 50 of 63 …") wraps instead of clipping */
+.st-tr-selbar .rs-selbar{flex-wrap:wrap;row-gap:6px;border-radius:14px 14px 0 0}
+.st-tr-selbar .rs-selbar .count{font:500 var(--t-xs)/1 var(--font-ui);white-space:nowrap}
+.st-tr-selbar .rs-selbar .count b{font-family:var(--font-num)}
+.st-tr-selbar .rs-selbar .why{font-family:var(--font-num);white-space:nowrap}
+.st-tr-selbar .rs-selbar .rs-btn.sm{padding-left:10px;padding-right:10px}
+@media (max-width:700px){
+  .st-tr-grid .rs-tile .pick{display:none} /* no multi-select on phone (Bulk is desktop-only) */
+}
+
+/* ── Profiles (2026-09-30): the followed profiles as cards (Adam's), and a library's crumb ── */
+.st-tr-profiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.st-tr-profile{appearance:none;border:0;font:inherit;color:var(--text);text-align:left;display:flex;align-items:center;gap:14px;min-width:0;
+  padding:14px 16px;border-radius:18px;background:var(--surface-2);cursor:pointer;transition:background var(--m-fade)}
+.st-tr-profile:hover{background:var(--surface-3)}
+.st-tr-profile:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-tr-profile .av{flex:none;width:56px;height:56px;border-radius:50%;overflow:hidden;background:var(--surface-3);display:grid;place-items:center}
+.st-tr-profile .av img{width:100%;height:100%;object-fit:cover;display:block}
+.st-tr-profile .av i{font-style:normal;font-weight:700;font-size:var(--t-lg);color:var(--text-2)}
+.st-tr-profile .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.st-tr-profile .hd{display:flex;align-items:center;gap:6px;min-width:0}
+.st-tr-profile .hd b{min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-tr-profile .net{flex:none;display:inline-flex;color:var(--text-2)}
+.st-tr-profile .net.word{font-size:var(--t-xs)}
+.st-tr-profile .cc{flex:none;padding:0 5px;border-radius:5px;background:var(--surface-3);color:var(--text-2);font:500 10px/1.6 var(--font-num)}
+.st-tr-profile .nm{font-size:var(--t-sm);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-tr-profile .mt{font-size:var(--t-xs);color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* still downloading its history: the app's working look (the tab note's pulsing dot, --text) — Stone has no accent */
+.st-tr-profile .mt.dl{display:flex;align-items:baseline;gap:6px;color:var(--text);white-space:normal;line-height:1.35} /* may take two lines */
+.st-tr-profile .mt.dl i{flex:none;width:6px;height:6px;border-radius:50%;background:var(--text);transform:translateY(-1px);animation:st-tr-pulse 1.8s ease-in-out infinite}
+@keyframes st-tr-pulse{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.st-tr-profile .mt.dl i{animation:none}}
+.st-tr-crumb{display:inline-flex;align-items:baseline;gap:8px;min-width:0;margin-left:10px;font-size:var(--t-sm);white-space:nowrap}
+.st-tr-crumb .st-link{font-size:var(--t-sm)}
+.st-tr-crumb .sep{color:var(--text-3)}
+.st-tr-crumb b{min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis}
+.st-tr-crumb .n{color:var(--text-2);font-size:var(--t-xs)}
+@media (max-width:700px){
+  .st-tr-profiles{grid-template-columns:minmax(0,1fr)}
+  .st-tr-crumb{order:4;flex:1 0 100%;margin-left:0}
+}

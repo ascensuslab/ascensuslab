@@ -1,0 +1,306 @@
+// Trending (2026-09-30) — the stand-in feed while the agency's API is being built (TRENDING_API_URL
+// unset). SERVER-ONLY. Deterministic, and built from the signed-in user's OWN storage so every file is
+// real and on our bucket (a Send to Bulk passes it through — nothing copied, nothing paid):
+//   the R2 objects under uploads/{user}/ and characters/{user}/ (≤ LIST_PAGES × 1000 keys each; our own
+//   uploads/{user}/trending/ copies left out), newest first → every .mp4 / .webm / .mov a reel (≤ 20),
+//   the .jpg / .png / .webp pictures chunked into carousels of 3, 2, 5, 4 slides — ≈ 40 items spread
+//   over the last 10 days; handles, countries, networks, tags, models and "added by" from the small
+//   fixed lists below, the status by index (every fourth is done). No dimensions / lengths / posters
+//   (the files aren't opened: width / height 0, duration null, poster null — the page measures).
+//   Empty storage → 12 items whose media `url` is "" (the page shows skeleton tiles, nothing breaks).
+// Profiles (2026-09-30): two followed profiles out of the same items — PROFILES below, one "ready", one
+// still "downloading" — whose reels are that handle's items (source "profile", profile { handle }).
+// Mark done / todo works here (setStatus), in this server process's memory — the state lives on
+// globalThis because each route is its own bundle. The built list is cached per user for TTL_MS.
+
+import { ListObjectsV2Command } from "@aws-sdk/client-s3";
+import { createHash } from "node:crypto";
+import { R2_BUCKET, R2_PUBLIC, r2Client } from "@/lib/r2";
+import type { TrendingSource } from "@/lib/trending/source";
+import { TrendingSourceError } from "@/lib/trending/errors";
+import {
+  TRENDING_PAGE_SIZE,
+  type TrendingProfile,
+  type TrendingItem,
+  type TrendingMedia,
+  type TrendingMeta,
+  type TrendingQuery,
+  type TrendingStatus,
+  type TrendingType,
+} from "@/lib/trending/types";
+
+const LIST_PAGES = 3;
+const TTL_MS = 60_000;
+const MAX_REELS = 20;
+const MAX_ITEMS = 40;
+const SPAN_MS = 10 * 86_400_000;
+const SLIDES = [3, 2, 5, 4];
+const EMPTY_ITEMS = 12;
+
+const HANDLES = ["@lina.moves", "@ootd.paris", "@kai.daily", "@mara.fit", "@noor.style", "@jules.cam", "@tess.on.tour", "@rio.loops"];
+const COUNTRIES = ["US", "FR", "US", "GB", "FR", "DE"];
+const TAGS = [
+  { slug: "dance", name: "Dance" },
+  { slug: "ootd", name: "OOTD" },
+  { slug: "grwm", name: "GRWM" },
+  { slug: "travel", name: "Travel" },
+  { slug: "fitness", name: "Fitness" },
+  { slug: "beauty", name: "Beauty" },
+  { slug: "street-style", name: "Street style" },
+];
+const MODELS = [
+  { id: "mdl-aria", name: "Aria" },
+  { id: "mdl-mila", name: "Mila" },
+  { id: "mdl-zoe", name: "Zoé" },
+];
+const ADDED_BY = [
+  { id: "u-adam", name: "Adam" },
+  { id: "u-daniel", name: "Daniel" },
+  { id: "u-sofia", name: "Sofia" },
+];
+const CAPTIONS: (string | null)[] = [
+  "golden hour on the quai, no filter needed ✨ #paris #ootd",
+  "3 ways to style the same blazer — which one is yours? 1, 2 or 3 👇",
+  null,
+  "POV: the playlist hits right on the transition 🎧",
+  "Mon week-end en 5 photos. Swipe jusqu'au bout pour la dernière 😅",
+  "Long one today. We shot this in one take at 6 am because the light on that street only lasts about ten minutes, and honestly it was worth every missed hour of sleep.\n\nGear: phone, a cheap gimbal, and a friend who knows when to stop talking.\n\nSong in the comments. Outfit linked in bio. Tell me which frame you'd print — I keep going back and forth between the second and the last one.\n\n#streetstyle #grwm #morningroutine #film #travel",
+  "trying the trend everyone's doing this week — did I nail it?",
+  "fit check before the show 🖤",
+];
+
+const VIDEO_EXT: Record<string, string> = { mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime" };
+const IMAGE_EXT: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
+
+type Obj = { key: string; at: number; bytes: number; kind: "video" | "image"; type: string };
+type Mark = { status: TrendingStatus; updated_at: string };
+type MockState = {
+  cache: Map<string, { at: number; items: TrendingItem[] }>;
+  marks: Map<string, Map<string, Mark>>;
+};
+const G = globalThis as typeof globalThis & { __rsTrendingMock?: MockState };
+const state: MockState = (G.__rsTrendingMock ??= { cache: new Map(), marks: new Map() });
+
+const hash = (s: string): string => createHash("sha1").update(s).digest("hex");
+const hashNum = (s: string): number => parseInt(hash(s).slice(0, 8), 16);
+const publicUrl = (key: string): string => `${R2_PUBLIC()}/${key.split("/").map(encodeURIComponent).join("/")}`;
+
+async function listPrefix(prefix: string, skip: string): Promise<Obj[]> {
+  const out: Obj[] = [];
+  let token: string | undefined;
+  for (let p = 0; p < LIST_PAGES; p++) {
+    const res = await r2Client().send(
+      new ListObjectsV2Command({ Bucket: R2_BUCKET(), Prefix: prefix, MaxKeys: 1000, ContinuationToken: token }),
+    );
+    for (const o of res.Contents ?? []) {
+      const key = o.Key ?? "";
+      if (!key || key.startsWith(skip) || !o.Size) continue;
+      const ext = key.split(".").pop()?.toLowerCase() ?? "";
+      const type = VIDEO_EXT[ext] ?? IMAGE_EXT[ext];
+      if (!type) continue;
+      out.push({ key, at: o.LastModified?.getTime() ?? 0, bytes: o.Size, kind: VIDEO_EXT[ext] ? "video" : "image", type });
+    }
+    if (!res.IsTruncated || !res.NextContinuationToken) break;
+    token = res.NextContinuationToken;
+  }
+  return out;
+}
+
+const mediaOf = (o: Obj): TrendingMedia => ({
+  kind: o.kind,
+  url: publicUrl(o.key),
+  poster_url: null,
+  width: 0,
+  height: 0,
+  duration_seconds: null,
+  bytes: o.bytes,
+  content_type: o.type,
+});
+
+const emptyMedia = (kind: "video" | "image"): TrendingMedia => ({
+  kind,
+  url: "",
+  poster_url: null,
+  width: 0,
+  height: 0,
+  duration_seconds: null,
+  bytes: null,
+  content_type: kind === "video" ? "video/mp4" : "image/jpeg",
+});
+
+/** item i of n: the fixed-list picks by index, spread over the last 10 days from `anchor` */
+function itemOf(id: string, type: TrendingType, media: TrendingMedia[], i: number, n: number, anchor: number): TrendingItem {
+  const handle = HANDLES[(i * 3) % HANDLES.length];
+  const network = i % 3 === 2 ? "tiktok" : "instagram";
+  const h = hashNum(id);
+  const created = new Date(anchor - Math.floor((i * SPAN_MS) / Math.max(n, 1)) - (h % 180) * 60_000).toISOString();
+  const code = hash(`${id}:code`).slice(0, 11);
+  return {
+    id,
+    type,
+    network,
+    country: COUNTRIES[i % COUNTRIES.length],
+    status: i % 4 === 1 ? "done" : "todo", // not i % 3: the countries cycle by 6 and FR would be all done
+    author_handle: handle,
+    original_url:
+      network === "tiktok"
+        ? `https://www.tiktok.com/${handle}/video/${String(h).padStart(10, "7")}`
+        : `https://www.instagram.com/${type === "reel" ? "reel" : "p"}/${code}/`,
+    caption: CAPTIONS[i % CAPTIONS.length],
+    tags: [TAGS[i % TAGS.length].slug, ...(i % 2 ? [TAGS[(i + 3) % TAGS.length].slug] : [])],
+    model: i % 4 === 3 ? null : MODELS[i % MODELS.length],
+    added_by: ADDED_BY[i % ADDED_BY.length],
+    created_at: created,
+    updated_at: created,
+    media,
+  };
+}
+
+async function build(userId: string): Promise<TrendingItem[]> {
+  let objs: Obj[];
+  try {
+    const skip = `uploads/${userId}/trending/`;
+    const [ups, chars] = await Promise.all([listPrefix(`uploads/${userId}/`, skip), listPrefix(`characters/${userId}/`, skip)]);
+    objs = [...ups, ...chars].sort((a, b) => b.at - a.at || a.key.localeCompare(b.key));
+  } catch (e) {
+    throw new TrendingSourceError(`The mock feed couldn't list your storage (${e instanceof Error ? e.message : String(e)}).`, 502);
+  }
+  const anchor = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  const videos = objs.filter((o) => o.kind === "video").slice(0, MAX_REELS);
+  const images = objs.filter((o) => o.kind === "image");
+
+  if (videos.length === 0 && images.length === 0) {
+    return Array.from({ length: EMPTY_ITEMS }, (_, i) => {
+      const reel = i % 2 === 0;
+      const media = reel ? [emptyMedia("video")] : Array.from({ length: 3 }, () => emptyMedia("image"));
+      return itemOf(`m-empty-${i}`, reel ? "reel" : "carousel", media, i, EMPTY_ITEMS, anchor);
+    });
+  }
+
+  const reels = videos.map((v) => ({ id: `m-${hash(v.key).slice(0, 12)}`, type: "reel" as const, media: [mediaOf(v)] }));
+  const carousels: { id: string; type: "carousel"; media: TrendingMedia[] }[] = [];
+  for (let at = 0, k = 0; at < images.length && reels.length + carousels.length < MAX_ITEMS; k++) {
+    const take = images.slice(at, at + SLIDES[k % SLIDES.length]);
+    at += take.length;
+    // a lone last picture still makes a (one-slide) carousel
+    carousels.push({ id: `m-${hash(take[0].key).slice(0, 12)}`, type: "carousel", media: take.map(mediaOf) });
+  }
+  // interleave (reel, carousel, reel, …) so both kinds show on every day
+  const mixed: { id: string; type: TrendingType; media: TrendingMedia[] }[] = [];
+  for (let i = 0; i < Math.max(reels.length, carousels.length); i++) {
+    if (reels[i]) mixed.push(reels[i]);
+    if (carousels[i]) mixed.push(carousels[i]);
+  }
+  const all = mixed.slice(0, MAX_ITEMS);
+  return all.map((m, i) => itemOf(m.id, m.type, m.media, i, all.length, anchor));
+}
+
+async function items(userId: string): Promise<TrendingItem[]> {
+  const hit = state.cache.get(userId);
+  const built = hit && Date.now() - hit.at < TTL_MS ? hit.items : await build(userId);
+  if (built !== hit?.items) state.cache.set(userId, { at: Date.now(), items: built });
+  const marks = state.marks.get(userId);
+  const out = marks ? built.map((it) => (marks.has(it.id) ? { ...it, ...marks.get(it.id)! } : it)) : [...built];
+  return out.sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
+}
+
+const cursorOf = (offset: number) => Buffer.from(`o:${offset}`).toString("base64url");
+function offsetOf(cursor: string | undefined): number {
+  if (!cursor) return 0;
+  const m = /^o:(\d{1,6})$/.exec(Buffer.from(cursor, "base64url").toString());
+  return m ? Number(m[1]) : 0;
+}
+
+function matches(it: TrendingItem, q: TrendingQuery): boolean {
+  const status = q.status ?? "todo";
+  if (status !== "all" && it.status !== status) return false;
+  if (q.type && it.type !== q.type) return false;
+  if (q.country && it.country !== q.country) return false;
+  if (q.network && it.network !== q.network) return false;
+  if (q.tag && !it.tags.includes(q.tag)) return false;
+  if (q.model && it.model?.id !== q.model) return false;
+  if (q.added_by && it.added_by.id !== q.added_by) return false;
+  // inclusive: a poll never misses a change stamped in the same millisecond (the page merges by id)
+  if (q.since && it.updated_at < q.since) return false;
+  return true;
+}
+
+/** the mock's followed profiles: a handle of HANDLES, a name, whether its history is still coming */
+const PROFILES: { handle: string; name: string; status: "ready" | "downloading" }[] = [
+  { handle: "lina.moves", name: "Lina ✨", status: "ready" },
+  { handle: "mara.fit", name: "Mara 🏋️", status: "downloading" },
+];
+
+const META: TrendingMeta = {
+  countries: [...new Set(COUNTRIES)].sort(),
+  networks: ["instagram", "tiktok"],
+  tags: TAGS,
+  models: MODELS,
+  added_by: ADDED_BY,
+};
+
+export function mockSource(userId: string): TrendingSource {
+  return {
+    kind: "mock",
+    async list(q) {
+      const all = (await items(userId)).filter((it) => matches(it, q));
+      const offset = offsetOf(q.cursor);
+      const limit = q.limit ?? TRENDING_PAGE_SIZE;
+      const page = all.slice(offset, offset + limit);
+      return { items: page, next_cursor: offset + limit < all.length ? cursorOf(offset + limit) : null, total: all.length };
+    },
+    async meta() {
+      return META;
+    },
+    async get(id) {
+      return (await items(userId)).find((it) => it.id === id) ?? null;
+    },
+    async getMany(ids) {
+      const want = new Set(ids);
+      return new Map((await items(userId)).filter((it) => want.has(it.id)).map((it) => [it.id, it]));
+    },
+    async profiles() {
+      const all = await items(userId);
+      const now = Date.now();
+      return PROFILES.map((p, k): TrendingProfile => {
+        const mine = all.filter((it) => it.author_handle === `@${p.handle}`);
+        const pic = mine.flatMap((it) => it.media).find((m) => m.kind === "image" && m.url);
+        return {
+          handle: p.handle,
+          name: p.name,
+          avatar_url: pic?.url ?? null,
+          network: "instagram",
+          country: k === 0 ? "FR" : "US",
+          reel_count: mine.length,
+          last_check_at: p.status === "ready" ? new Date(now - 45 * 60_000).toISOString() : null,
+          status: p.status,
+          expected_count: p.status === "downloading" ? mine.length * 3 : null,
+        };
+      });
+    },
+    async profileReels(handle, q) {
+      const p = PROFILES.find((x) => x.handle === handle);
+      if (!p || (q.network && q.network !== "instagram")) return null;
+      const mine = (await items(userId))
+        .filter((it) => it.author_handle === `@${handle}`)
+        .map((it) => ({ ...it, source: "profile", profile: { handle } }));
+      const offset = offsetOf(q.cursor);
+      const limit = q.limit ?? TRENDING_PAGE_SIZE;
+      return {
+        profile: { handle, network: "instagram", country: PROFILES[0].handle === handle ? "FR" : "US" },
+        items: mine.slice(offset, offset + limit),
+        next_cursor: offset + limit < mine.length ? cursorOf(offset + limit) : null,
+        total: mine.length,
+      };
+    },
+    async setStatus(id, status) {
+      if (!(await items(userId)).some((it) => it.id === id)) {
+        throw new TrendingSourceError("This item is gone from the feed.", 404);
+      }
+      const marks = state.marks.get(userId) ?? new Map<string, Mark>();
+      marks.set(id, { status, updated_at: new Date().toISOString() });
+      state.marks.set(userId, marks);
+      return "ok";
+    },
+  };
+}

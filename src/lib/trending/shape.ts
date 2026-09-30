@@ -1,0 +1,202 @@
+// Trending (2026-09-30) — reading the feed's shapes defensively, and the list query both ways.
+// CLIENT-SAFE (no server imports): the page reads its filters from the URL with readQuery and asks
+// /api/trending with querySearch; the routes read the same whitelist (anything else is dropped, an
+// invalid value is dropped — never a 400, so a stale bookmark still opens); agency.ts runs every
+// answer through readItem / readMeta, so a malformed item is skipped, never rendered half-read.
+// The live feed (2026-09-30 11:00) — see types.ts: ids may start with "-" and hold ":"; any lowercase
+// network slug; `added_by` / models / tags as plain strings or refs; `models[0]` when `model` is absent;
+// `media: []` (+ `unavailable_reason`) = no file → skipped quietly (agency.ts logs one summary per list).
+
+import {
+  TRENDING_MAX_LIMIT,
+  TRENDING_TYPES,
+  type TrendingItem,
+  type TrendingMedia,
+  type TrendingMeta,
+  type TrendingProfile,
+  type TrendingQuery,
+  type TrendingRef,
+  type TrendingStatusFilter,
+  type TrendingType,
+} from "@/lib/trending/types";
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** a filter value (a tag slug, a model / "added by" id — the live feed's ids are names like "Adam - VA
+ *  WORK", "mr. bombastic"): letters, digits, spaces and . _ : @ -, trimmed, 1–80 */
+const VALUE_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._:@-]{0,79}$/u;
+/** a network: a lowercase slug, ≤ 24 ("instagram", "tiktok", "telegram", whatever comes next) */
+export const NETWORK_RE = /^[a-z][a-z0-9_-]{0,23}$/;
+/** an item id (the live feed: "-1004285810078:3095"): letters, digits and . _ : -, 1–200, at least one
+ *  letter or digit (so never "." / ".." — a dot segment in the agency's PATCH URL) — the PATCH and copy
+ *  routes check the same */
+export const ITEM_ID_RE = /^(?=.*[A-Za-z0-9])[A-Za-z0-9._:-]{1,200}$/;
+/** a followed profile's handle (no @): letters, digits and . _ -, 1–64 */
+export const HANDLE_RE = /^[A-Za-z0-9._-]{1,64}$/;
+/** an opaque cursor: printable ASCII, no spaces */
+const CURSOR_RE = /^[\x21-\x7e]{1,512}$/;
+
+const isType = (v: string): v is TrendingType => (TRENDING_TYPES as readonly string[]).includes(v);
+
+/** The whitelisted list query out of URL params (the page's URL, or the route's request). */
+export function readQuery(sp: URLSearchParams): TrendingQuery {
+  const q: TrendingQuery = {};
+  const type = sp.get("type") ?? "";
+  if (isType(type)) q.type = type;
+  const status = sp.get("status") ?? "";
+  if (status === "todo" || status === "done" || status === "all") q.status = status as TrendingStatusFilter;
+  const country = (sp.get("country") ?? "").toUpperCase();
+  if (/^[A-Z]{2}$/.test(country)) q.country = country;
+  const network = (sp.get("network") ?? "").toLowerCase();
+  if (NETWORK_RE.test(network)) q.network = network;
+  for (const k of ["tag", "model", "added_by"] as const) {
+    const v = (sp.get(k) ?? "").trim();
+    if (VALUE_RE.test(v)) q[k] = v;
+  }
+  const since = sp.get("since") ?? "";
+  if (since && Number.isFinite(Date.parse(since))) q.since = new Date(since).toISOString();
+  const cursor = sp.get("cursor") ?? "";
+  if (CURSOR_RE.test(cursor)) q.cursor = cursor;
+  const limit = Number(sp.get("limit"));
+  if (Number.isInteger(limit) && limit >= 1 && limit <= TRENDING_MAX_LIMIT) q.limit = limit;
+  return q;
+}
+
+/** The query as a search string in a fixed order ("" when empty) — no leading "?". */
+export function querySearch(q: TrendingQuery): string {
+  const sp = new URLSearchParams();
+  const order: (keyof TrendingQuery)[] = ["type", "status", "country", "network", "tag", "model", "added_by", "since", "cursor", "limit"];
+  for (const k of order) {
+    const v = q[k];
+    if (v !== undefined && v !== "") sp.set(k, String(v));
+  }
+  return sp.toString();
+}
+
+/** a ref: { id, name }, or the live feed's plain string / number (→ id = name) */
+function readRef(v: unknown): TrendingRef | null {
+  if (typeof v === "string") return v.trim() ? { id: v.trim(), name: v.trim() } : null;
+  if (typeof v === "number" && Number.isFinite(v)) return { id: String(v), name: String(v) };
+  const o = obj(v);
+  const id = str(o.id).trim() || (typeof o.id === "number" ? String(o.id) : "");
+  if (!id) return null;
+  return { id, name: str(o.name).trim() || id };
+}
+
+/** a tag: a slug string, or { slug, name } → { slug, name } */
+function readTag(v: unknown): { slug: string; name: string } | null {
+  if (typeof v === "string") return v.trim() ? { slug: v.trim(), name: v.trim() } : null;
+  const o = obj(v);
+  const slug = str(o.slug).trim() || str(o.id).trim();
+  return slug ? { slug, name: str(o.name).trim() || slug } : null;
+}
+
+const isHttp = (u: string): boolean => /^https?:\/\//i.test(u);
+
+function readMedia(v: unknown): TrendingMedia | null {
+  const o = obj(v);
+  const kind = o.kind === "video" || o.kind === "image" ? o.kind : null;
+  const url = str(o.url);
+  // "" is the mock's empty-storage tile (a skeleton); anything else must be http(s)
+  if (!kind || (url !== "" && !isHttp(url))) return null;
+  const poster = str(o.poster_url);
+  const dim = (x: unknown) => Math.max(0, Math.round(num(x) ?? 0));
+  const dur = num(o.duration_seconds);
+  const bytes = num(o.bytes);
+  return {
+    kind,
+    url,
+    poster_url: poster && isHttp(poster) ? poster : null,
+    width: dim(o.width),
+    height: dim(o.height),
+    duration_seconds: dur != null && dur > 0 ? dur : null,
+    bytes: bytes != null && bytes > 0 ? Math.round(bytes) : null,
+    content_type: str(o.content_type) || (kind === "video" ? "video/mp4" : "image/jpeg"),
+  };
+}
+
+/** Why readItem left an item out: "no media" (the live feed's `media: []` + `unavailable_reason`, or no
+ *  readable file), else what was unreadable. `id` for a log line; agency.ts only counts them. */
+export type SkipReason = { id: string; reason: string };
+
+/** One item, or null (with the reason to `skip`) when it can't be shown: no usable id, an unknown type,
+ *  a network that isn't a slug, or no readable file. */
+export function readItem(v: unknown, skip?: (s: SkipReason) => void): TrendingItem | null {
+  const o = obj(v);
+  const id = str(o.id) || (typeof o.id === "number" ? String(o.id) : "");
+  const no = (reason: string) => {
+    skip?.({ id: id || "(no id)", reason });
+    return null;
+  };
+  if (!ITEM_ID_RE.test(id)) return no("no usable id");
+  const type = str(o.type);
+  if (!isType(type)) return no("unknown type");
+  const network = str(o.network).trim().toLowerCase();
+  if (!NETWORK_RE.test(network)) return no("no network");
+  const media = (Array.isArray(o.media) ? o.media : []).map(readMedia).filter((m): m is TrendingMedia => m !== null);
+  if (media.length === 0) return no("no media");
+  const created = str(o.created_at);
+  if (!Number.isFinite(Date.parse(created))) return no("no created_at");
+  const updated = str(o.updated_at);
+  const handle = str(o.author_handle).trim();
+  const orig = str(o.original_url);
+  return {
+    id,
+    type,
+    network,
+    country: str(o.country).toUpperCase(),
+    status: o.status === "done" ? "done" : "todo",
+    author_handle: handle ? (handle.startsWith("@") ? handle : `@${handle}`) : "@unknown",
+    original_url: isHttp(orig) ? orig : "",
+    caption: typeof o.caption === "string" && o.caption.trim() ? o.caption : null,
+    tags: [...new Set((Array.isArray(o.tags) ? o.tags : []).map(readTag).filter((t): t is { slug: string; name: string } => t !== null).map((t) => t.slug))],
+    model: readRef(o.model) ?? (Array.isArray(o.models) ? (o.models.map(readRef).find((r): r is TrendingRef => r !== null) ?? null) : null),
+    added_by: readRef(o.added_by) ?? { id: "", name: "—" },
+    created_at: created,
+    updated_at: Number.isFinite(Date.parse(updated)) ? updated : created,
+    // a reel is exactly one video; extra files the feed might send are ignored
+    media: type === "reel" ? media.slice(0, 1) : media,
+    ...(NETWORK_RE.test(str(o.source).toLowerCase()) ? { source: str(o.source).toLowerCase() } : {}),
+    ...(HANDLE_RE.test(str(obj(o.profile).handle).replace(/^@/, "")) ? { profile: { handle: str(obj(o.profile).handle).replace(/^@/, "") } } : {}),
+  };
+}
+
+/** One followed profile, or null (no usable handle). */
+export function readProfile(v: unknown): TrendingProfile | null {
+  const o = obj(v);
+  const handle = str(o.handle).trim().replace(/^@/, "");
+  if (!HANDLE_RE.test(handle)) return null;
+  const network = str(o.network).trim().toLowerCase();
+  const count = num(o.reel_count);
+  const checked = str(o.last_check_at);
+  const expected = num(o.expected_count) ?? num(o.expected_reels) ?? num(o.total_reels);
+  const avatar = str(o.avatar_url);
+  return {
+    handle,
+    name: str(o.name).trim(),
+    avatar_url: isHttp(avatar) ? avatar : null,
+    network: NETWORK_RE.test(network) ? network : "instagram",
+    country: str(o.country).toUpperCase(),
+    reel_count: count != null && count > 0 ? Math.round(count) : 0,
+    last_check_at: Number.isFinite(Date.parse(checked)) ? checked : null,
+    status: str(o.status).trim().toLowerCase() || "ready",
+    expected_count: expected != null && expected > 0 ? Math.round(expected) : null,
+  };
+}
+
+export function readMeta(v: unknown): TrendingMeta {
+  const o = obj(v);
+  const strs = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string" && s.length > 0) : []);
+  const refs = (x: unknown) => (Array.isArray(x) ? x.map(readRef).filter((r): r is TrendingRef => r !== null) : []);
+  const tags = (Array.isArray(o.tags) ? o.tags : []).map(readTag).filter((t): t is { slug: string; name: string } => t !== null);
+  return {
+    countries: strs(o.countries).map((c) => c.toUpperCase()),
+    networks: strs(o.networks).map((n) => n.toLowerCase()).filter((n) => NETWORK_RE.test(n)),
+    tags,
+    models: refs(o.models),
+    added_by: refs(o.added_by),
+  };
+}

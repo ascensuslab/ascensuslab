@@ -23,6 +23,7 @@ export type RailDest =
   | "batch"
   | "describe"
   | "history"
+  | "trending"
   | "costs";
 
 // The README's icon paths (24 grid, drawn at 19 px, stroke 1.7). `costs` (the receipt) is the
@@ -36,6 +37,7 @@ const ICON: Record<RailDest, string> = {
     "M6 3.5h12A2.5 2.5 0 0 1 20.5 6v12a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V6A2.5 2.5 0 0 1 6 3.5z M8.5 8.5h.01 M12 8.5h.01 M15.5 8.5h.01 M8.5 12h.01 M12 12h.01 M15.5 12h.01 M8.5 15.5h.01 M12 15.5h.01 M15.5 15.5h.01",
   describe: "M5 6h14 M5 11h14 M5 16h8",
   history: "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z M12 7.5V12l3 2",
+  trending: "M3.5 16.5l5.5-5.5 4 4 7.5-7.5 M15 7.5h5.5V13", // the agency feed (2026-09-30)
   costs: "M6.5 3.5h11v17l-2.75-1.8-2.75 1.8-2.75-1.8-2.75 1.8z M9.5 8.5h5 M9.5 12h5 M9.5 15.5h2.5",
 };
 
@@ -191,6 +193,7 @@ function DeskDock({ active }: { active: RailDest }) {
     },
     { dest: "board", label: "Board", title: "Board (beta) — pair driving videos with character refs", href: "/board", beta: true },
     { dest: "describe", label: "Describe", title: "Describe (beta)", href: "/describe", beta: true },
+    { dest: "trending", label: "Trending", title: "Trending — the agency feed", href: "/trending" },
     { dest: "history", label: "History", title: "History", href: "/history" },
   ];
 
