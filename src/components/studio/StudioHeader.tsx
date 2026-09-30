@@ -163,10 +163,7 @@ export default function StudioHeader() {
             </div>
           </Popover>
         </span>
-        <button type="button" className={`st-pill${f.kind === "failed" ? " on" : ""}`} aria-pressed={f.kind === "failed"} data-testid="studio-failed-pill" onClick={() => s.setVideoFilter(f.kind === "failed" ? { kind: "all" } : { kind: "failed" })}>
-          Failed
-        </button>
-        {(failedN > 0 || f.kind === "failed") && (
+        {failedN > 0 && (
           <button
             type="button"
             className="st-link"

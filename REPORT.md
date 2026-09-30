@@ -4,7 +4,7 @@
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
 `docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
-_Last updated: 2026-09-29 night — Image + Bulk › Photos LIVE (`d5c8d16`), then the "stuck at done" fix LIVE (`95ff62c`, 19:37 UTC) and worker v3 on every RunPod worker (19:41 UTC); the first real v3 job is still to be seen._
+_Last updated: 2026-09-30 evening — Trending LIVE (`4aa2e75` → `aff1140` → `c41b973`: the Ascensus feed, Profiles, done by model, one-zip downloads); Upscale LIVE (`c83d9f7`); refpick + Misc LIVE (`b72dea7`)._
 
 ## Current state — 2026-09-30 afternoon (Upscale + Trending)
 **Upscale (Studio's third mode; two Opus slices `opus5-changes/2026-09-30-upscale/{server,ui}/`, PLAN.md = the contract;
@@ -28,17 +28,32 @@ useSpend (video row + Atlas pricing), clear-failed (both modes), useJobsFeed (vi
 filter), StudioNext mount (agent-applied, kept), package.json script. **UNPROVEN until Daniel's first real run:** BytePlus
 fetching our storage URL, the webhook for this model, Atlas CDN speed on the mirror. Follow-ups: client-side blocker for the
 60 s / 200 MB limits; collapse `useUpscale`'s duplicate helpers onto `jobs.ts`'s.
-**Trending (a SEPARATE Fable session, 2026-09-30; its files are the `trending` folders + Dock/AppShell/middleware; its plan
-`opus5-changes/2026-09-30-trending/PLAN.md`).** `/trending` = the agency app's "trending reels / carousels" feed inside
-Realstagram (Stone design): grid + filters (type, status, country, network, tags, models, added by) + rail; our routes
-`/api/trending` (list, meta, [id], copy, profiles, webhook) proxy the agency's read API (`TRENDING_API_URL` + `TRENDING_API_KEY`;
-Adam's feed was live with 202 items by 11:00 and differs from the spec in places — the reader accepts both shapes and skips items
-with no media) or, with the URL unset, a deterministic MOCK built from the user's own storage. "Send" copies an item's files
-byte for byte to `uploads/{user}/trending/{item}/` (own-storage rule; content-length cap + private-address DNS check added after
-Fable's review) → Bulk › Clips / Photos / Studio canvas. Webhook `POST /api/trending/webhook` (bearer `TRENDING_WEBHOOK_SECRET`,
-constant-time; middleware lets it through). **Vercel needs `TRENDING_API_URL`, `TRENDING_API_KEY`, `TRENDING_WEBHOOK_SECRET`
-(names only here) before it leaves mock mode in prod.** That session's own NOTES/walks are the record; this paragraph is
-Fable-1's summary from its files.
+**Trending — LIVE (the Trending Fable session, 2026-09-30; pushed `4aa2e75` → `aff1140` → `c41b973`, all verified on
+prod: etag flip, `GET /api/video` 200, `POST /api/video/trim` 200, the page on the live feed, 0 console errors).** Contract
+as built: `docs/TRENDING.md`; plan + every slice's NOTES/patch/shots: `opus5-changes/2026-09-30-trending/`. `/trending` =
+the Ascensus agency app's feed inside Realstagram, Stone look (History's head / bar / day-grouped grid at 4 per row, the
+side panel), two scopes: **Trending** (the Telegram picks) and **Profiles** (the accounts the agency follows → cards with a
+market seg built from their countries → a profile's library: same grid, panel, multi-select, sends). The **Model chip is the
+primary control** ("All models" default, mirrors Adam's UI): with a model X the list = reels assigned to X, split in the
+page into Todo (X ∉ `models_done`) / Done (X ∈ `models_done` or retired), foot + bar say "Done for X"; with All models
+Todo / Done = the agency's status, reels done for some models stay in Todo un-dimmed with an "Elena · Aria" pill, foot has
+Retire (done for every model) + "Done by…" (picker). Panel: media, Assigned (Adam's suggestion, read-only) + Done by
+(toggles), caption, tags, KV rows. Actions: Send to Bulk › Clips / Photos, Use as Studio canvas (the files are copied byte
+for byte to `uploads/{user}/trending/{item}/` first, HEAD-and-reuse; a Send marks the item done for the chosen model only),
+Download (one file) / Download n (ONE zip via copy-then-`zipFiles`, Adam's media host has no CORS), Copy caption. Multi-select
+= ⌘/⇧ + the Selbar (Send n reels / n carousels as one Bulk batch ≤ 50, Download n, Done for X (n) / Retire n / Done by n…).
+Server `src/lib/trending/` (agency source behind `TrendingSource`, mock from the user's own storage when the key is unset,
+defensive reader for Adam's real shape, copy with a 512 MB cap + DNS private-range check + manual redirects); routes
+`/api/trending` list · meta · [id] PATCH {status | models_done} · copy (single + `{items}`) · profiles · profiles/[handle]/reels ·
+webhook (bearer `TRENDING_WEBHOOK_SECRET`, ack-only, middleware lets it through). Env in `.env.local` AND Vercel prod+preview
+(set by Fable via the token): `TRENDING_API_URL`, `TRENDING_API_KEY`, `TRENDING_WEBHOOK_SECRET`. Dock item with the Ascensus Λ
+tag; head chip "Λ Ascensus · ● connected" (live). Gates at the last push: tsc 0 · lint 0 · wan:golden 7/7 · harness 105/105 ·
+build clean · logged-in walk `design/showcase/trending-walk.mjs` 138/138 on the live feed, 0 console errors (walks need
+`WAN_USER=admin WAN_PASS=…`, PATCHes to the agency are intercepted, copies only with `TRENDING_WALK_COPY=1`). **Open with
+Adam:** confirm `PATCH { models_done: [...] }` replaces the list (Daniel's first real "Done for Elena" click is the test; his
+error text surfaces verbatim); `not_done_by=` filter (ours is wired, off — `NOT_DONE_BY_FILTER`); CORS on the media host
+(then zips go direct); who/when a mark was made (his UI has it, his API doesn't); the profiles' "mark as posted" per model
+when he builds it. The webhook stores nothing (the `since` poll is the source of truth) — storing pushes needs a table.
 
 ## Current state — 2026-09-30 (reference pick + Misc; uncommitted, gates green)
 **Two Opus slices, `opus5-changes/2026-09-30-refpick-misc/{refpick,misc}/` (PLAN.md at the folder root); tsc 0 · lint 0 ·

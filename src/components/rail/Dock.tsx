@@ -194,9 +194,9 @@ function DeskDock({ active }: { active: RailDest }) {
       title: batchHref ? "Batch monitor — latest batch" : "Batch monitor — open a batch from Bulk",
       href: batchHref,
     },
+    { dest: "trending", label: "Trending", title: "Trending — connected to Ascensus", href: "/trending", ascensus: true },
     { dest: "board", label: "Board", title: "Board (beta) — pair driving videos with character refs", href: "/board", beta: true },
     { dest: "describe", label: "Describe", title: "Describe (beta)", href: "/describe", beta: true },
-    { dest: "trending", label: "Trending", title: "Trending — connected to Ascensus", href: "/trending", ascensus: true },
     { dest: "history", label: "History", title: "History", href: "/history" },
   ];
 
