@@ -6,15 +6,23 @@
 //
 // Every read fails LOUD: a missing table or column (supabase/phase-ad-wardrobe.sql not run yet:
 // Postgres 42P01 / 42703, PostgREST PGRST205 / PGRST204) throws WardrobeDbError whose message is
-// "run supabase/phase-ad-wardrobe.sql" — the routes answer it as a 500. Any other database error
-// throws with its own message. "Not the user's" is never an error: it is null (or left out).
+// "run supabase/phase-ad-wardrobe.sql" — the routes answer it as a 500. A 'misc' row the old kind
+// check refuses (supabase/phase-aj-wardrobe-misc.sql not run yet: Postgres 23514 on
+// wardrobe_items_kind_check) says "run supabase/phase-aj-wardrobe-misc.sql" the same way. Any other
+// database error throws with its own message. "Not the user's" is never an error: it is null (or
+// left out).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WardrobeItem, WardrobeKind } from "@/lib/wardrobe";
 
 export const WARDROBE_MIGRATION = "run supabase/phase-ad-wardrobe.sql";
+/** the kind check before phase-aj still takes only outfit / background */
+export const WARDROBE_MISC_MIGRATION = "run supabase/phase-aj-wardrobe-misc.sql";
 /** relation missing (Postgres / PostgREST), column missing (Postgres / PostgREST) */
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
+/** check_violation — on the kind check (phase-ad named it inline: <table>_<column>_check) */
+const CHECK_VIOLATION = "23514";
+const KIND_CHECK = "wardrobe_items_kind_check";
 
 /** The columns of the WardrobeItem type. */
 export const WARDROBE_COLS = "id, user_id, kind, folder, url, name, width, height, sort, created_at";
@@ -22,10 +30,12 @@ export const WARDROBE_COLS = "id, user_id, kind, folder, url, name, width, heigh
 /** A database error the routes answer with a 500 (its message is what the user sees). */
 export class WardrobeDbError extends Error {}
 export function wardrobeDbError(error: { code?: string | null; message: string }): WardrobeDbError {
-  return new WardrobeDbError(MISSING.has(error.code ?? "") ? WARDROBE_MIGRATION : error.message);
+  if (MISSING.has(error.code ?? "")) return new WardrobeDbError(WARDROBE_MIGRATION);
+  if (error.code === CHECK_VIOLATION && error.message.includes(KIND_CHECK)) return new WardrobeDbError(WARDROBE_MISC_MIGRATION);
+  return new WardrobeDbError(error.message);
 }
 
-/** wardrobe/{userId} — the library's uploads live under it, in outfit/ and background/. */
+/** wardrobe/{userId} — the library's uploads live under it, in outfit/, background/ and misc/. */
 export const wardrobePrefix = (userId: string): string => `wardrobe/${userId}`;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,7 +75,7 @@ async function drain<T>(page: (from: number, to: number) => Page<T>, size = 1000
   return out;
 }
 
-/** The user's library — one kind, or both — ordered by kind, folder, sort, then the older first. */
+/** The user's library — one kind, or all of them — ordered by kind, folder, sort, then the older first. */
 export async function listWardrobeForUser(
   admin: SupabaseClient,
   userId: string,

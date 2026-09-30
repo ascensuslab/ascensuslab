@@ -2,8 +2,9 @@
 
 // Bulk. Composition only — state lives in useBulkStaging (BulkCtx).
 // Clips · Wan 3.0 (redesign 2026-09 §5 R2): the Stone screen — header, the 8-up clip grid, the
-// floating Bulk bar, a clip's own sheet, the props' label dialog. Queue creates the batch and
-// navigates to its monitor (/bulk/{id}), where the engine runs it.
+// floating Bulk bar (with its Clips | Photos tabs), a clip's own sheet. Queue creates the batch and
+// navigates to its monitor (/bulk/{id}), where the engine runs it. (The Misc references' label
+// dialog lives in PropsGrid since 2026-09-30 — the bar hands it wan.addPropUrl.)
 // (Dev mode's Images / video-frames modes — the old top bar, sources, drawer, ingest tray and
 // inspector — went with the image pipeline on 2026-09-26.)
 // Photos · Qwen 2.1 (2026-09-29, docs/BULK_SWAP.md): the second tab above the bar (BulkTabs, the
@@ -22,13 +23,11 @@ import ClipGrid, { clipId, type ClickMods } from "@/components/bulk/ClipGrid";
 import ClipSheet, { sheetPos } from "@/components/bulk/ClipSheet";
 import BulkBar from "@/components/bulk/BulkBar";
 import BulkPhotoBar from "@/components/bulk/BulkPhotoBar";
-import BulkTabs, { BULK_MODE_MODEL } from "@/components/bulk/BulkTabs";
+import { BULK_MODE_MODEL } from "@/components/bulk/BulkTabs";
 import PhotoGrid, { photoId } from "@/components/bulk/PhotoGrid";
 import TabNote from "@/components/bulk/TabNote";
 import Peek, { type PeekProps } from "@/components/bar/Peek";
-import { PropLabelDialog } from "@/components/bar/PropsGrid";
 import { useRangeSelect } from "@/lib/useRangeSelect";
-import { MAX_PROPS } from "@/lib/wan/compose";
 
 // ── Clips · Wan 3.0 ─────────────────────────────────────────────────────────
 
@@ -44,9 +43,6 @@ function ClipsScreen() {
   const sel = useRangeSelect(ids);
   const [sheetAt, setSheetAt] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
   const [peek, setPeek] = useState<PeekProps | null>(null);
-  // files waiting for their label, each with its local preview (made here and handed on to the
-  // prop row, so the dialog's thumbnail never depends on its own mount / unmount)
-  const [propQueue, setPropQueue] = useState<{ file: File; preview: string }[]>([]);
   const [over, setOver] = useState(false);
   const busy = s.phase !== "idle";
   const n = s.videos.length;
@@ -92,6 +88,8 @@ function ClipsScreen() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector(".rs-modal-ov, .st-wf-ov, .st-wf")) return;
+      // a pinned references panel takes Esc first (BulkBar unpins it); the selection stays
+      if (e.key === "Escape" && document.querySelector(".st-bwrefs .hd .st-x")) return;
       if (e.key === "Escape") {
         selectNone(); // also from a field (the sheet's notes): esc always drops the selection
         return;
@@ -183,26 +181,17 @@ function ClipsScreen() {
         />
       </div>
       {peek && <Peek {...peek} />}
-      {/* the Clips | Photos tabs above the bar (2026-09-29) */}
-      <div className="st-bar-wrap">
-        <BulkTabs />
-        <BulkBar
-          selection={
-            selClips.length > 0
-              ? { ids: selClips.map((v) => v.id), label: selClips.length === 1 ? clipId(selIdx[0]) : `${selClips.length} selected clips` }
-              : null
-          }
-          onPeek={setPeek}
-          onAddProps={(files) => {
-            const room = MAX_PROPS - w.form.props.length - propQueue.length;
-            if (room <= 0) return;
-            const take = files.slice(0, room).map((file) => ({ file, preview: URL.createObjectURL(file) }));
-            setPropQueue((q) => [...q, ...take]);
-          }}
-          onPickClips={() => fileRef.current?.click()}
-          onQueue={() => void queue()}
-        />
-      </div>
+      {/* the bar brings its .st-bar-wrap with the Clips | Photos tabs (as BulkPhotoBar does) */}
+      <BulkBar
+        selection={
+          selClips.length > 0
+            ? { ids: selClips.map((v) => v.id), label: selClips.length === 1 ? clipId(selIdx[0]) : `${selClips.length} selected clips` }
+            : null
+        }
+        onPeek={setPeek}
+        onPickClips={() => fileRef.current?.click()}
+        onQueue={() => void queue()}
+      />
       {selClips.length === 1 && sheetAt && (
         <ClipSheet
           key={selClips[0].id}
@@ -215,23 +204,6 @@ function ClipsScreen() {
           onChange={(p) => w.setOverride(selClips[0].id, p)}
           onReset={() => w.setOverride(selClips[0].id, { on: false, notes: "", extra: "", duration: null })}
           onClose={closeSheet}
-        />
-      )}
-      {propQueue.length > 0 && (
-        <PropLabelDialog
-          key={propQueue[0].preview}
-          url={propQueue[0].preview}
-          index={1}
-          total={propQueue.length}
-          onCancel={() => {
-            URL.revokeObjectURL(propQueue[0].preview);
-            setPropQueue((q) => q.slice(1));
-          }}
-          onAdd={(label) => {
-            const head = propQueue[0];
-            setPropQueue((q) => q.slice(1));
-            w.addProp(head.file, label, head.preview);
-          }}
         />
       )}
       <input

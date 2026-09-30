@@ -22,6 +22,12 @@
 // with the video as its characterId). Editing a slot afterwards is a per-job
 // override and never unsets the character; a picture dropped on a reference
 // slot is filed in the character's folder so "Make default" can save it back.
+// Versions (refpick 2026-09-30): the references panel lists every saved version of a role; a
+// click puts that version in the slot for this video (pickVersion) and the form remembers it per
+// character (`refPicks`, characterId → role → asset id, Image's shape, kept in the draft):
+// applyCharacter fills a person with the picked versions (else the ★ defaults), and a pick whose
+// version was deleted on the character page falls back to the ★ default silently when the
+// characters are read (resolveVideoPicks). The character's ★ defaults change only by Make default.
 // A clip over CLIP_MAX_SECONDS is cut on the server to its first 14 s
 // (/api/video/trim, redesign §0.1); "Trim" re-cuts from a chosen start.
 
@@ -30,6 +36,7 @@ import { toast } from "@/components/ui/feedback";
 import type { KeyMeta } from "@/components/ui/AtlasKeyPanel";
 import { openAtlasKeyDialog, useKeyMeta } from "@/components/rail/AccountPopover";
 import {
+  CHARACTER_ROLES,
   addCharacterAsset,
   characterToWan,
   defaultAsset,
@@ -41,6 +48,7 @@ import {
   type CharacterWithAssets,
 } from "@/lib/characters";
 import { takeNotesHandoff } from "@/lib/handoff";
+import { refPickOf, restoreRefPicks, toRefAssets, type SwapRefPicks } from "@/components/studio/useSwapImage";
 import { WAN_USD_PER_SECOND } from "@/lib/pricing";
 import { uploadFile, type PresignScope } from "@/lib/uploadClient";
 import { addWardrobeItem, wardrobePic, wardrobeScope, type WardrobeItem } from "@/lib/wardrobe";
@@ -256,6 +264,9 @@ type Form = {
   /** the saved character each person was filled from, by index (null = none);
    *  Subject 1's is the video's characterId */
   characterIds: (string | null)[];
+  /** the versions picked in the references panel, per character (characterId → role → asset
+   *  id; a role left out = the ★ default) — Video's own: the character's defaults stay as they are */
+  refPicks: VideoRefPicks;
   /** Gemini runs on Generate when its analysis is missing or out of date */
   geminiEnabled: boolean;
   /** the hand-edited prompt (redesign §0.2): null = the composed prompt ships */
@@ -277,7 +288,9 @@ const DRAFT_KEY = "rs.wan.draft";
 /** Bump when the draft's shape changes: an older draft is then discarded.
  *  2 = + characterIds. 3 = + props, promptOverride/promptBase, geminiEnabled,
  *  analyzedAt, the clip's originalUrl/trimStart (redesign 2026-09). Versions 1
- *  and 2 are the same shape without the newer fields, so they still load. */
+ *  and 2 are the same shape without the newer fields, so they still load.
+ *  `refPicks` (refpick 2026-09-30) rides in version 3 as an optional field: a draft
+ *  without it has no picks, and a build without it ignores it — so no bump. */
 const DRAFT_VERSION = 3;
 /** the shortest video Wan makes (wanSettings' 2–30 s) */
 const LENGTH_FLOOR = 2;
@@ -304,6 +317,7 @@ const emptyForm = (): Form => ({
   analyzedAt: null,
   settings: { ...DEFAULT_SETTINGS },
   characterIds: [null],
+  refPicks: {},
   geminiEnabled: true,
   promptOverride: null,
   promptBase: null,
@@ -315,6 +329,108 @@ const toCharacterId = (v: unknown): string | null => (typeof v === "string" && U
 /** The character ids lined up with `n` people (missing → null, extra dropped). */
 const alignIds = (ids: readonly unknown[] | undefined, n: number): (string | null)[] =>
   Array.from({ length: n }, (_, i) => toCharacterId(ids?.[i]));
+
+// ── the picked versions (refpick 2026-09-30) ──
+/** characterId → role → the asset id picked for Video (Image's SwapRefPicks shape). */
+export type VideoRefPicks = SwapRefPicks;
+/** Stored picks (the draft) → only character UUIDs with at least one role → asset UUID. */
+function toRefPicks(v: unknown): VideoRefPicks {
+  const out: VideoRefPicks = {};
+  for (const [cid, picks] of Object.entries(v && typeof v === "object" ? (v as Record<string, unknown>) : {})) {
+    const id = toCharacterId(cid);
+    const p = toRefAssets(picks);
+    if (id && Object.keys(p).length) out[id] = p;
+  }
+  return out;
+}
+/** `all` with character `cid`'s `role` picked as `id` (null = the ★ default: the role's entry
+ *  goes, an empty character entry too). The same object when nothing changes. */
+export function setRolePick(all: VideoRefPicks, cid: string, role: CharacterRole, id: string | null): VideoRefPicks {
+  if ((all[cid]?.[role] ?? null) === id) return all;
+  const cur = { ...(all[cid] ?? {}) };
+  if (id) cur[role] = id;
+  else delete cur[role];
+  const out = { ...all };
+  if (Object.keys(cur).length) out[cid] = cur;
+  else delete out[cid];
+  return out;
+}
+/** A character's picture as a slot (what characterToWan's {url, name} becomes). */
+const assetSlot = (a: CharacterAsset): WanSlot => ({ url: a.url, name: a.name || basename(a.url) });
+/** The slot of `role` for `c` when a LIVE version other than the ★ default is picked, else null. */
+function pickedSlot(c: CharacterWithAssets, picks: VideoRefPicks, role: CharacterRole): WanSlot | null {
+  const a = refPickOf(c, picks, role);
+  return a && a.id !== defaultAsset(c, role)?.id ? assetSlot(a) : null;
+}
+
+/** The picks checked against the characters as read (mount, focus, after Make default) — pure,
+ *  exported for a test. A pick of a character in `list` whose version is gone (deleted on the
+ *  character page; its R2 file stays) is dropped, and every person filled from that character
+ *  whose slot of the role is no live version of it (the gone one) goes back to the ★ default —
+ *  silently. A pick that IS the ★ default now (Make default here or on the character page) is
+ *  dropped too (the slot already shows it). A character not in `list` (not read yet, deleted)
+ *  keeps its picks. → null when nothing changes. */
+export function resolveVideoPicks(
+  job: WanUiJob,
+  characterIds: readonly (string | null)[],
+  picks: VideoRefPicks,
+  list: readonly CharacterWithAssets[],
+): { job: WanUiJob; refPicks: VideoRefPicks } | null {
+  let outJob = job;
+  let outPicks = picks;
+  for (const [cid, rp] of Object.entries(picks)) {
+    const c = list.find((x) => x.id === cid);
+    if (!c) continue;
+    for (const role of CHARACTER_ROLES) {
+      const id = rp[role];
+      if (!id) continue;
+      const versions = c.assets?.[role] ?? [];
+      const a = versions.find((x) => x.id.toLowerCase() === id.toLowerCase());
+      const def = defaultAsset(c, role);
+      if (a && a.id !== def?.id) continue; // a live pick
+      outPicks = setRolePick(outPicks, cid, role, null);
+      if (a) continue; // it is the ★ default now: the slot shows it already
+      const live = new Set(versions.map((x) => x.url));
+      outJob = {
+        ...outJob,
+        characters: outJob.characters.map((p, k) => {
+          const slot = p[role];
+          if (characterIds[k] !== cid || (slot && (slot.uploading || slot.preview || live.has(slot.url)))) return p;
+          return { ...p, [role]: def ? assetSlot(def) : null };
+        }),
+      };
+    }
+  }
+  return outPicks === picks ? null : { job: outJob, refPicks: outPicks };
+}
+
+/** The form once the characters are read: its picks checked against them (a picked version
+ *  deleted on the character page → the ★ default, silently — resolveVideoPicks). */
+function withCharacters(f: Form, list: readonly CharacterWithAssets[]): Form {
+  const r = resolveVideoPicks(f.job, alignIds(f.characterIds, f.job.characters.length), f.refPicks, list);
+  return r ? { ...f, job: r.job, refPicks: r.refPicks } : f;
+}
+
+/** A Reuse's picks (pure, exported for a test; Image's reusedRefPicks for Video): Subject 1's
+ *  character's entry becomes the versions the row's pictures ARE (matched by URL, the ★ default
+ *  = no pick); a picture that is no version of it any more (deleted, or dropped for that video)
+ *  gives no pick — the slot keeps the row's picture ("this video only", Undo → ★). Without the
+ *  character in `list`, `all` stays as it is. */
+export function reusedVideoPicks(
+  all: VideoRefPicks,
+  list: readonly CharacterWithAssets[],
+  characterId: string | null,
+  job: WanUiJob,
+): VideoRefPicks {
+  const c = characterId ? list.find((x) => x.id === characterId) : undefined;
+  const p = job.characters[0];
+  if (!c || !p) return all;
+  const picks = restoreRefPicks(c, {}, { face: p.face?.url, body: p.body?.url, expressions: p.expressions?.url });
+  const out = { ...all };
+  if (Object.keys(picks).length) out[c.id] = picks;
+  else delete out[c.id];
+  return out;
+}
 
 function readSlot(job: WanUiJob, path: SlotPath): WanSlot | null {
   if (path.kind === "clip") return job.clip;
@@ -506,6 +622,17 @@ function rebuildAnalysis(v: unknown, stored: unknown): WanAnalyzeResult | null {
   };
 }
 
+/** The Video form's picks as stored in its draft ({} when none / unreadable) — Bulk › Clips seeds
+ *  its own picks from them (it never writes them back). */
+export function readVideoRefPicks(): VideoRefPicks {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null");
+    return toRefPicks(d && typeof d === "object" ? (d as Record<string, unknown>).refPicks : null);
+  } catch {
+    return {};
+  }
+}
+
 function readDraft(): Form | null {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
@@ -524,6 +651,7 @@ function readDraft(): Form | null {
       analyzedAt: analysis && typeof d.analyzedAt === "number" && Number.isFinite(d.analyzedAt) ? d.analyzedAt : null,
       settings: toSettings(d.settings),
       characterIds: alignIds(Array.isArray(d.characterIds) ? d.characterIds : [], job.characters.length),
+      refPicks: toRefPicks(d.refPicks),
       geminiEnabled: d.geminiEnabled !== false,
       promptOverride: override,
       promptBase: override !== null && typeof d.promptBase === "string" ? d.promptBase : null,
@@ -602,6 +730,7 @@ function writeDraft(f: Form) {
         analyzedAt: f.analyzedAt,
         settings: f.settings,
         characterIds: alignIds(f.characterIds, f.job.characters.length),
+        refPicks: f.refPicks,
         geminiEnabled: f.geminiEnabled,
         promptOverride: f.promptOverride,
         promptBase: f.promptBase,
@@ -1023,7 +1152,11 @@ export function useWanVideo() {
     let on = true;
     const loadCharacters = () =>
       fetchCharacters()
-        .then((list) => on && setCharacters(list))
+        .then((list) => {
+          if (!on) return;
+          setCharacters(list);
+          setForm((f) => withCharacters(f, list));
+        })
         .catch(() => {}); // no characters (yet): the picker offers none
     queueMicrotask(() => {
       if (!on) return;
@@ -1059,7 +1192,9 @@ export function useWanVideo() {
    *  failure keeps the list as it was. */
   async function refreshCharacters(): Promise<void> {
     try {
-      setCharacters(await fetchCharacters());
+      const list = await fetchCharacters();
+      setCharacters(list);
+      setForm((f) => withCharacters(f, list));
     } catch {
       // keep what we have
     }
@@ -1147,32 +1282,34 @@ export function useWanVideo() {
     );
   }
 
-  function setSlotFile(path: SlotPath, file: File | null, scope?: PresignScope) {
+  /** → false when the file was refused (wrong kind) */
+  function setSlotFile(path: SlotPath, file: File | null, scope?: PresignScope): boolean {
     if (!file) {
       const prev = readSlot(form.job, path);
       if (prev?.preview) URL.revokeObjectURL(prev.preview);
       patchJob((j) => writeSlot(j, path, null));
-      return;
+      return true;
     }
     const wantVideo = path.kind === "clip";
     if (!file.type.startsWith(wantVideo ? "video/" : "image/")) {
       toast({ title: wantVideo ? "That slot takes a video file" : "That slot takes a picture", detail: file.name });
-      return;
+      return false;
     }
     startUpload(path, file, { scope });
+    return true;
   }
 
-  /** A file that is already in our storage (a result dragged from the gallery). */
-  function setSlotUrl(path: SlotPath, raw: string) {
+  /** A file that is already in our storage (a result dragged from the gallery). → false when refused. */
+  function setSlotUrl(path: SlotPath, raw: string): boolean {
     const url = raw.trim().split(/\s+/)[0] ?? "";
     if (!url.startsWith(STORAGE_ORIGIN)) {
       toast({ title: "Drop the file itself", detail: "only files stored in Realstagram can be dropped in by link" });
-      return;
+      return false;
     }
     const isVideo = /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url);
     if ((path.kind === "clip") !== isVideo) {
       toast({ title: path.kind === "clip" ? "That slot takes a video file" : "That slot takes a picture", detail: basename(url) });
-      return;
+      return false;
     }
     const uid = ++uidRef.current;
     const prev = readSlot(form.job, path);
@@ -1183,6 +1320,7 @@ export function useWanVideo() {
         patchJob((j) => (readSlot(j, path)?.uid === uid ? writeSlot(j, path, { ...readSlot(j, path)!, ...m }) : j)),
       );
     }
+    return true;
   }
 
   const picPath = (i: number, role: WanPictureRole): SlotPath | null => {
@@ -1260,13 +1398,14 @@ export function useWanVideo() {
     setForm((f) => {
       const at = f.job.characters.findIndex((x) => x.key === key);
       if (at < 0) return f;
+      // the versions picked for this character in Video (refPicks), else its ★ defaults
       const filled: WanUiCharacter = {
         key,
         name: character.name ?? "",
         gender: character.gender,
-        face: toSlot(character.face),
-        body: toSlot(character.body),
-        expressions: toSlot(character.expressions),
+        face: pickedSlot(c, f.refPicks, "face") ?? toSlot(character.face),
+        body: pickedSlot(c, f.refPicks, "body") ?? toSlot(character.body),
+        expressions: pickedSlot(c, f.refPicks, "expressions") ?? toSlot(character.expressions),
         outfit: toSlot(character.outfit),
       };
       const ids = alignIds(f.characterIds, f.job.characters.length);
@@ -1318,6 +1457,16 @@ export function useWanVideo() {
     const d = defaultRef(i, role);
     return !!slot && !!d && slot.url === d.url;
   };
+  /** Person i's slot of `role` is no longer a picked version (a drop, Undo, Make default): the
+   *  character's pick of that role goes (Video's refPicks). */
+  const unpick = (i: number, role: WanPictureRole) => {
+    const cid = characterIds[i];
+    if (!cid || role === "outfit") return;
+    setForm((f) => {
+      const refPicks = setRolePick(f.refPicks, cid, role, null);
+      return refPicks === f.refPicks ? f : { ...f, refPicks };
+    });
+  };
   /** A picture dropped on a reference slot: this video only. When the person
    *  came from a character it is filed in that character's folder, so "Make
    *  default" can record it (the assets route only takes those). */
@@ -1325,7 +1474,29 @@ export function useWanVideo() {
     const p = picPath(i, role);
     if (!p) return;
     const characterId = characterIds[i];
-    setSlotFile(p, file, characterId ? { kind: "refs", characterId } : undefined);
+    if (setSlotFile(p, file, characterId ? { kind: "refs", characterId } : undefined)) unpick(i, role);
+  }
+  /** The saved version person i's slot of `role` shows, matched by URL (a pick, the ★ default, a
+   *  Reuse's picture); null = a dropped picture, none, or no character. The strip rings it. */
+  const refInUse = (i: number, role: CharacterRole): CharacterAsset | null => {
+    const c = characterOf(i);
+    const url = form.job.characters[i]?.[role]?.url;
+    if (!c || !url) return null;
+    return (c.assets?.[role] ?? []).find((a) => a.url === url) ?? null;
+  };
+  /** A version from the strip: person i's slot of `role` shows it for this video, and the form
+   *  remembers it for the character (refPicks, the draft) — the character's ★ default is not
+   *  touched. null (or the ★ default itself) = back to the default (revertRef). */
+  function pickVersion(i: number, role: CharacterRole, assetId: string | null) {
+    const c = characterOf(i);
+    const p = picPath(i, role);
+    if (!c || !p) return;
+    if (assetId === null || assetId === defaultAsset(c, role)?.id) return revertRef(i, role);
+    const a = (c.assets?.[role] ?? []).find((x) => x.id === assetId);
+    if (!a) return; // gone meanwhile: the strip is re-read with the characters
+    const prev = readSlot(form.job, p);
+    if (prev?.preview) URL.revokeObjectURL(prev.preview);
+    setForm((f) => ({ ...f, job: writeSlot(f.job, p, assetSlot(a)), refPicks: setRolePick(f.refPicks, c.id, role, a.id) }));
   }
   /** "Make default" is possible: a character, and a picture in its folder that is not its default yet. */
   const canMakeDefault = (i: number, role: CharacterRole): boolean => {
@@ -1342,6 +1513,7 @@ export function useWanVideo() {
       const known = (c.assets?.[role] ?? []).find((a) => a.url === slot.url);
       if (known) await setDefaultAsset(known.id);
       else await addCharacterAsset({ characterId: c.id, role, url: slot.url, name: slot.name ?? null, makeDefault: true });
+      unpick(i, role); // the slot IS the ★ default now
       await refreshCharacters();
       toast({ kind: "ok", title: `Saved to ${c.name}`, detail: `the default ${ROLE_WORD[role]} from now on` });
       return true;
@@ -1358,6 +1530,7 @@ export function useWanVideo() {
     const prev = readSlot(form.job, p);
     if (prev?.preview) URL.revokeObjectURL(prev.preview);
     patchJob((j) => writeSlot(j, p, d ? toSlot(d.name ? { url: d.url, name: d.name } : d.url) : null));
+    unpick(i, role);
   }
 
   /** Person i's outfit for this job: a wardrobe outfit, or null = none (the
@@ -1427,6 +1600,24 @@ export function useWanVideo() {
       return;
     }
     startUpload({ kind: "prop", key: newKey(), label: label.trim() }, file);
+  }
+  /** A prop from a picture already in our storage (2026-09-30 — e.g. the wardrobe's Misc library):
+   *  it lands as a finished upload does ({url, name, label}; its token comes from uploads() like
+   *  any prop with a url). false = refused (a toast says why): not our storage, a ".." in it, or
+   *  MAX_PROPS reached. */
+  function addPropUrl(url: string, label: string, name?: string | null): boolean {
+    const u = url.trim();
+    if (!u.startsWith(STORAGE_ORIGIN) || u.includes("..")) {
+      toast({ title: "That reference can’t be added", detail: "only pictures stored in Realstagram" });
+      return false;
+    }
+    if (form.job.props.length >= MAX_PROPS) {
+      toast({ title: "No room for another reference", detail: `at most ${MAX_PROPS}` });
+      return false;
+    }
+    const slot: WanSlot = { url: u, name: name?.trim() || basename(u) };
+    patchJob((j) => writeSlot(j, { kind: "prop", key: newKey(), label: label.trim() }, slot));
+    return true;
   }
   function removeProp(i: number) {
     const p = form.job.props[i];
@@ -1584,6 +1775,7 @@ export function useWanVideo() {
       analyzedAt: null,
       settings: toSettings(settings),
       characterIds: ui.characters.map((_, i) => (i === 0 ? characterId : null)),
+      refPicks: reusedVideoPicks(f.refPicks, characters, characterId, ui),
       geminiEnabled: f.geminiEnabled,
       promptOverride: edited ? (p.prompt as string) : null,
       promptBase: edited && typeof p.composedPrompt === "string" ? p.composedPrompt : null,
@@ -1606,7 +1798,7 @@ export function useWanVideo() {
   function reset() {
     for (const s of allSlots(form.job)) if (s?.preview) URL.revokeObjectURL(s.preview);
     loadedRef.current = true;
-    setForm((f) => ({ ...emptyForm(), geminiEnabled: f.geminiEnabled }));
+    setForm((f) => ({ ...emptyForm(), geminiEnabled: f.geminiEnabled, refPicks: f.refPicks }));
     setAnalyzeError(null);
   }
 
@@ -1641,19 +1833,21 @@ export function useWanVideo() {
     pickBackground,
     uploadBackground,
     uploadOutfit,
-    // the references panel (this video only · Make default · Undo)
+    // the references panel (this video only · Make default · Undo) + the version strip
     replaceRef,
+    refInUse,
+    pickVersion,
     isDefaultRef,
     canMakeDefault,
     makeDefault,
     revertRef,
     setPic: (i: number, role: WanPictureRole, file: File | null) => {
       const p = picPath(i, role);
-      if (p) setSlotFile(p, file);
+      if (p && setSlotFile(p, file)) unpick(i, role);
     },
     setPicUrl: (i: number, role: WanPictureRole, url: string) => {
       const p = picPath(i, role);
-      if (p) setSlotUrl(p, url);
+      if (p && setSlotUrl(p, url)) unpick(i, role);
     },
     setClip: (file: File | null) => setSlotFile({ kind: "clip" }, file),
     setClipUrl: (url: string) => setSlotUrl({ kind: "clip" }, url),
@@ -1664,6 +1858,7 @@ export function useWanVideo() {
     props: job.props,
     maxProps: MAX_PROPS,
     addProp,
+    addPropUrl,
     removeProp,
     // notes (= job.goal), extra instruction (= job.user), describe
     notes: job.goal ?? "",

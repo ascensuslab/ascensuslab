@@ -2,7 +2,9 @@
 // CLIENT-SAFE: the types, the folder helpers and the /api/wardrobe fetchers. The service-role
 // reads live in src/lib/wardrobeServer.ts.
 //
-// One library per account, two kinds: outfits and backgrounds. Every picture sits in a folder —
+// One library per account, three kinds: outfits, backgrounds and misc (2026-09-30 — any other
+// reference a video can use: more clothes, another person, a car; the bar's "Misc" grid, once
+// "Props"; supabase/phase-aj-wardrobe-misc.sql widens the kind check). Every picture sits in a folder —
 // a path such as "anna/dresses", "" = the top of the library. A folder exists only as the path of
 // the pictures in it (a column of the row; the R2 file never moves): moving a picture is a row
 // update, renaming a folder rewrites the path of every picture in it and under it. A character
@@ -12,8 +14,10 @@
 import { apiCall, type ApiMethod } from "@/lib/apiCall";
 import type { PresignScope } from "@/lib/uploadClient";
 
-export type WardrobeKind = "outfit" | "background";
-export const isWardrobeKind = (v: unknown): v is WardrobeKind => v === "outfit" || v === "background";
+export type WardrobeKind = "outfit" | "background" | "misc";
+/** Every kind, in the finder's tab order. */
+export const WARDROBE_KINDS: readonly WardrobeKind[] = ["outfit", "background", "misc"];
+export const isWardrobeKind = (v: unknown): v is WardrobeKind => WARDROBE_KINDS.includes(v as WardrobeKind);
 
 export type WardrobeItem = {
   id: string;
@@ -21,7 +25,7 @@ export type WardrobeItem = {
   kind: WardrobeKind;
   /** "" = the top of the library, else a path such as "anna/dresses" */
   folder: string;
-  /** our R2 URL: wardrobe/{user}/{outfit|background}/… (pictures moved in from a character keep
+  /** our R2 URL: wardrobe/{user}/{outfit|background|misc}/… (pictures moved in from a character keep
    *  their characters/{user}/{character}/… URL) */
   url: string;
   name: string | null;
@@ -144,10 +148,14 @@ export function reorderedIds(ids: readonly string[], id: string, targetId: strin
 export const wardrobePic = (item: Pick<WardrobeItem, "url" | "name">): { url: string; name?: string } =>
   item.name ? { url: item.url, name: item.name } : { url: item.url };
 
+const SCOPE: Record<WardrobeKind, PresignScope> = {
+  outfit: { kind: "wardrobe" },
+  background: { kind: "backgrounds" },
+  misc: { kind: "misc" },
+};
 /** The upload scope for a kind: uploadFile(file, { scope: wardrobeScope(kind) }) files the picture
- *  under wardrobe/{user}/outfit/ or wardrobe/{user}/background/. */
-export const wardrobeScope = (kind: WardrobeKind): PresignScope =>
-  kind === "outfit" ? { kind: "wardrobe" } : { kind: "backgrounds" };
+ *  under wardrobe/{user}/outfit/, …/background/ or …/misc/. */
+export const wardrobeScope = (kind: WardrobeKind): PresignScope => SCOPE[kind];
 
 // ── fetchers (client) ────────────────────────────────────────────────────────
 
@@ -167,7 +175,7 @@ export type NewWardrobeItem = {
  *  folder; name null clears it. */
 export type WardrobeItemPatch = { folder?: string; sort?: number; name?: string | null };
 
-/** The user's library — one kind, or both — as stored (order it with itemsIn / folderTree). */
+/** The user's library — one kind, or all of them — as stored (order it with itemsIn / folderTree). */
 export async function fetchWardrobe(kind?: WardrobeKind): Promise<WardrobeItem[]> {
   return (await call<{ items?: WardrobeItem[] }>("GET", kind ? `/api/wardrobe?kind=${kind}` : "/api/wardrobe")).items ?? [];
 }

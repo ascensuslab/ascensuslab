@@ -19,6 +19,14 @@
 // clips" / "for c-002"): a pick = their own, ✕ / the none card = none for them, "Batch’s" = back to
 // the batch's (inherited pictures at 55 % with a "batch’s" badge; a disagreeing selection reads
 // "Mixed · pick to set all"); with nothing selected they edit the batch defaults ("every clip").
+// The character card (refpick 2026-09-30, like Studio's and Bulk › Photos'): hover = the references
+// peek (BulkRefsPanel — Face / Body / Expressions with their Wan tokens, every saved version of each
+// under it via RefVersions: a click uses that version for the batch — useBulk().wan.pickRef — and
+// pins the panel; "Use her ★ default" goes back), click = pinned (✕ / Esc), the name ▾ = the
+// character picker. No drop-to-replace here: versions only. Misc (2026-09-30): PropsGrid runs the
+// wardrobe-Misc flow itself (finder / upload → label) and hands the result to wan.addPropUrl.
+// The bar brings its own .st-bar-wrap with the Clips | Photos tabs (as BulkPhotoBar does), so the
+// panels above it sit where Studio's do (left 40 / bottom 306 of the page panel).
 // State is the staging store (useBulk); this file only lays it out.
 
 import { useEffect, useRef, useState } from "react";
@@ -31,13 +39,16 @@ import {
 } from "@/components/bulk/useBulkStaging";
 import RunColumn, { fmtClock } from "@/components/bar/RunColumn";
 import PropsGrid from "@/components/bar/PropsGrid";
+import RefVersions from "@/components/bar/RefVersions";
+import TokenChip from "@/components/bar/TokenChip";
+import BulkTabs from "@/components/bulk/BulkTabs";
 import GeminiToggle from "@/components/bar/GeminiToggle";
 import WardrobeRow from "@/components/bar/WardrobeRow";
 import { peekX, type PeekProps } from "@/components/bar/Peek";
 import { firstFrame } from "@/components/bulk/ClipGrid";
 import { WardrobeFinder } from "@/components/ui/WardrobeFinder";
 import { openAtlasKeyDialog } from "@/components/rail/AccountPopover";
-import { characterAvatar, defaultAsset } from "@/lib/characters";
+import { characterAvatar, defaultAsset, type CharacterRole } from "@/lib/characters";
 import { fmtUsdFlat } from "@/lib/pricing";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
@@ -130,7 +141,16 @@ function CharacterPicker({ onClose }: { onClose: () => void }) {
   );
 }
 
-function BatchStack({ pickerOpen, setPickerOpen }: { pickerOpen: boolean; setPickerOpen: (v: boolean) => void }) {
+function BatchStack({ pickerOpen, setPickerOpen, refsOpen, onCard, onHoverIn, onHoverOut }: {
+  pickerOpen: boolean;
+  setPickerOpen: (v: boolean) => void;
+  /** the references panel is shown (hovered or pinned): the card stays lifted */
+  refsOpen: boolean;
+  /** a click on the card: pin / unpin the references */
+  onCard: () => void;
+  onHoverIn: () => void;
+  onHoverOut: () => void;
+}) {
   const s = useBulk();
   const w = s.wan;
   const c = w.character;
@@ -155,12 +175,21 @@ function BatchStack({ pickerOpen, setPickerOpen }: { pickerOpen: boolean; setPic
         <span className="num on">{n}</span> {n === 1 ? "clip" : "clips"} · <span className="num">{fmtClock(total)}</span> total
       </span>
       {c ? (
-        <button
-          type="button"
+        // hover = the references peek, click = pinned; the name ▾ = the character picker
+        <div
           className="st-bchar"
-          aria-expanded={pickerOpen}
-          title="Change the character"
-          onClick={() => setPickerOpen(!pickerOpen)}
+          role="button"
+          tabIndex={0}
+          aria-expanded={pickerOpen || refsOpen}
+          title={`${c.name}’s references for every clip`}
+          onClick={onCard}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" && e.key !== " ") return;
+            e.preventDefault();
+            onCard();
+          }}
+          onMouseEnter={onHoverIn}
+          onMouseLeave={onHoverOut}
         >
           {avatar ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -170,8 +199,18 @@ function BatchStack({ pickerOpen, setPickerOpen }: { pickerOpen: boolean; setPic
           )}
           <span className="grad" />
           <span className="role">Replaces · every clip</span>
-          <span className="nm">{c.name} ▾</span>
-        </button>
+          <span
+            className="nm"
+            role="button"
+            title="Change the character"
+            onClick={(e) => {
+              e.stopPropagation();
+              setPickerOpen(!pickerOpen);
+            }}
+          >
+            {c.name} ▾
+          </span>
+        </div>
       ) : (
         <button
           type="button"
@@ -184,6 +223,105 @@ function BatchStack({ pickerOpen, setPickerOpen }: { pickerOpen: boolean; setPic
         </button>
       )}
       {pickerOpen && <CharacterPicker onClose={() => setPickerOpen(false)} />}
+    </div>
+  );
+}
+
+/** The character's pictures as Wan numbers them in every clip's job (the panel's labels). */
+const REF_ROLES: { role: CharacterRole; label: string; miss: string }[] = [
+  { role: "face", label: "Face", miss: "No face picture" },
+  { role: "body", label: "Body", miss: "No body picture" },
+  { role: "expressions", label: "Expressions", miss: "No expression sheet" },
+];
+const HIDE_MS = 180; // the peek waits this long after the pointer leaves (room to reach it)
+
+/** The references peek above the bar (refpick 2026-09-30): Studio › Image's peek shape (140×196
+ *  pictures, contain on white) for Wan — the batch's face / body / expressions with their tokens,
+ *  every saved version under each (RefVersions). Built here rather than from ImageRefsPanel: that
+ *  one is the swap's (its @Image2–4 tokens, "Head", and "needs all three pictures"), while Wan
+ *  numbers from @Image1 by what the character has and needs only a face. */
+function BulkRefsPanel({ pinned, onClose, onKeep, onLeave, onPinned }: {
+  pinned: boolean;
+  onClose: () => void;
+  onKeep: () => void;
+  onLeave: () => void;
+  onPinned: () => void;
+}) {
+  const w = useBulk().wan;
+  const c = w.character;
+  if (!c) return null;
+  const her = c.gender === "man" ? "his" : "her";
+  const avatar = characterAvatar(c);
+  const noFace = !defaultAsset(c, "face");
+  const anyPicked = REF_ROLES.some((r) => {
+    const a = w.refPick(r.role);
+    return !!a && a.id !== defaultAsset(c, r.role)?.id;
+  });
+  return (
+    <div className="st-pop above-bar st-refs st-irefpop st-bwrefs" role="dialog" aria-label={`${c.name} · references`} onMouseEnter={onKeep} onMouseLeave={onLeave}>
+      <div className="hd">
+        {avatar ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={thumbUrl(avatar, 64)} alt="" onError={thumbFallback} />
+        ) : (
+          <i />
+        )}
+        <b>{c.name}</b>
+        <span className="s">references for every clip</span>
+        {/* a new tab: the staged clips live only in this page */}
+        <a className="st-link" href={`/characters/${c.id}`} target="_blank" rel="noopener">
+          Edit on {her} page
+        </a>
+        {pinned && (
+          <button type="button" className="st-x plain" title="Close" aria-label="Close" onClick={onClose}>
+            ✕
+          </button>
+        )}
+      </div>
+      <div className="roles">
+        {REF_ROLES.map((r) => {
+          const a = w.refPick(r.role);
+          const def = defaultAsset(c, r.role);
+          const picked = !!a && a.id !== def?.id;
+          const token = w.refTokens[r.role];
+          return (
+            <div key={r.role} className="st-refcol" data-role={r.role}>
+              <div className={`st-refpic${a ? "" : " empty"}`} style={{ width: 140, height: 196 }}>
+                {a ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img key={a.id} src={thumbUrl(a.url, 400)} alt="" draggable={false} onError={thumbFallback} />
+                ) : (
+                  <span className="none">{r.miss}</span>
+                )}
+                {token && <TokenChip token={token} media className="at" />}
+              </div>
+              <div className="st-reflbl">
+                <b>{r.label}</b>
+                {a && (picked ? <span className="o">picked</span> : <span className="d">★ default</span>)}
+              </div>
+              <RefVersions
+                versions={c.assets?.[r.role] ?? []}
+                inUse={a?.id ?? null}
+                defaultId={def?.id ?? null}
+                label={r.label}
+                target="this batch"
+                her={her}
+                onPick={(v) => w.pickRef(r.role, v?.id ?? null)}
+                onPinned={onPinned}
+              />
+            </div>
+          );
+        })}
+      </div>
+      {(pinned || noFace || anyPicked) && (
+        <span className="ft">
+          {noFace
+            ? `${c.name} needs a face picture before a batch can run — add one on ${her} page.`
+            : anyPicked
+              ? `This batch uses this pick · ${her} ★ default stays as it is`
+              : `${c.name}’s default pictures — change them on ${her} page.`}
+        </span>
+      )}
     </div>
   );
 }
@@ -255,15 +393,12 @@ function PickSlot({
 export default function BulkBar({
   selection,
   onPeek,
-  onAddProps,
   onPickClips,
   onQueue,
 }: {
   /** R8: the clips selected in the grid (ids + "c-002" / "4 selected clips"); null = none */
   selection: { ids: string[]; label: string } | null;
   onPeek: PeekFn;
-  /** files picked / dropped on the props grid — the parent asks each one's label */
-  onAddProps: (files: File[]) => void;
   /** opens the clip file picker */
   onPickClips: () => void;
   onQueue: () => void;
@@ -274,6 +409,38 @@ export default function BulkBar({
   const c = w.character;
   const [finder, setFinder] = useState<"outfit" | "background" | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // ── the references peek: hover the character card (or the panel), click = pinned ──
+  const [pin, setPin] = useState(false);
+  const [hover, setHoverState] = useState(false);
+  const hideT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoverIn = () => {
+    if (hideT.current) clearTimeout(hideT.current);
+    hideT.current = null;
+    setHoverState(true);
+  };
+  const hoverOut = () => {
+    if (hideT.current) clearTimeout(hideT.current);
+    hideT.current = setTimeout(() => setHoverState(false), HIDE_MS);
+  };
+  useEffect(() => () => {
+    if (hideT.current) clearTimeout(hideT.current);
+  }, []);
+  const refsOpen = !!c && !pickerOpen && (pin || hover);
+  const unpin = () => {
+    setPin(false);
+    setHoverState(false);
+  };
+  // Esc unpins the references (the page's own Esc — the selection — waits while they are pinned)
+  useEffect(() => {
+    if (!pin) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector(".rs-modal-ov, .st-wf-ov")) return;
+      setPin(false);
+      setHoverState(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pin]);
 
   // the outfit every clip wears: the pick, else the character's default (w.outfit undefined)
   const outfit = w.outfit === undefined ? (c?.default_outfit ?? null) : w.outfit;
@@ -304,154 +471,173 @@ export default function BulkBar({
   const onBlocked = () => {
     if (first === WAN_KEY_BLOCKER) openAtlasKeyDialog();
     else if (first === WAN_CHARACTER_BLOCKER) setPickerOpen(true);
+    else if (first?.includes(" needs a face picture")) setPin(true); // the references show what is missing
     else if (first === WAN_CLIPS_BLOCKER) onPickClips();
   };
 
   return (
     <>
-      <div className="st-bar st-bbar">
-        <BatchStack pickerOpen={pickerOpen} setPickerOpen={setPickerOpen} />
-        <div className="st-bbar-mid">
-          <PickSlot
-            kind="outfit"
-            scope={scope}
-            item={outfitShown}
-            inherited={so?.mode === "batch"}
-            mixed={so?.mode === "mixed"}
-            badge={so ? (so.mode === "batch" && outfitShown ? "batch’s" : undefined) : isDefault && c ? `★ ${c.name}’s default` : undefined}
-            noneLabel={one ? "Use the clip’s outfit" : "Use each clip’s outfit"}
-            onOpen={() => setFinder("outfit")}
-            onClear={() => pickLook("outfit", null)}
-            onPeek={onPeek}
-            peekSub={so ? `outfit · ${scope}` : isDefault ? "outfit · default" : "outfit"}
-            note={sel ? undefined : ownNote(ownCount("outfitOwn"))}
-            onBatch={so && so.mode !== "batch" ? () => pickLook("outfit", undefined) : undefined}
-          />
-          <PickSlot
-            kind="background"
-            scope={scope}
-            item={backgroundShown}
-            inherited={sb?.mode === "batch"}
-            mixed={sb?.mode === "mixed"}
-            badge={sb?.mode === "batch" && backgroundShown ? "batch’s" : undefined}
-            noneLabel={one ? "Keep the clip’s background" : "Keep each clip’s background"}
-            onOpen={() => setFinder("background")}
-            onClear={() => pickLook("background", null)}
-            onPeek={onPeek}
-            peekSub={sb ? `background · ${scope}` : "background"}
-            note={sel ? undefined : ownNote(ownCount("backgroundOwn"))}
-            onBatch={sb && sb.mode !== "batch" ? () => pickLook("background", undefined) : undefined}
-          />
-          <PropsGrid
-            props={f.props.map((p) => ({
-              url: p.url || p.preview || "",
-              label: p.label,
-              token: w.propTokens[p.uid],
-              uploading: !p.url,
-            }))}
-            onAdd={onAddProps}
-            onRemove={(i) => {
-              onPeek(null);
-              const p = f.props[i];
-              if (p) w.removeProp(p.uid);
+      {refsOpen && <BulkRefsPanel pinned={pin} onClose={unpin} onKeep={hoverIn} onLeave={hoverOut} onPinned={() => setPin(true)} />}
+      <div className="st-bar-wrap">
+        {/* the Clips | Photos tabs above the bar (2026-09-29) */}
+        <BulkTabs />
+        <div className="st-bar st-bbar">
+          <BatchStack
+            pickerOpen={pickerOpen}
+            setPickerOpen={(o) => {
+              setPickerOpen(o);
+              if (o) unpin();
             }}
-            onHover={(i, el) => {
-              const p = i === null ? null : f.props[i];
-              if (!p || !el) return onPeek(null);
-              const tok = w.propTokens[p.uid];
-              onPeek(peekOf(el, { title: "Prop", sub: p.label, src: p.url || p.preview || "", w: 240, h: 240, token: tok }));
+            refsOpen={refsOpen}
+            onCard={() => {
+              setPickerOpen(false);
+              setPin((p) => !p);
             }}
+            onHoverIn={hoverIn}
+            onHoverOut={hoverOut}
           />
-          <div className="st-bar-sep" />
-          <div className="st-bbar-notes">
-            <GeminiToggle
-              variant="card"
-              on={f.analyze}
-              onChange={w.setAnalyze}
-              sub={
-                s.captionReady === false && f.analyze ? (
-                  <>Prompt enhance isn’t set up on the server (OPENROUTER_API_KEY) — it will fail</>
-                ) : (
-                  <>
-                    Matches {who} to the right person, uses your notes · <span className="num">≈ $0.01</span> a clip
-                  </>
-                )
-              }
+          <div className="st-bbar-mid">
+            <PickSlot
+              kind="outfit"
+              scope={scope}
+              item={outfitShown}
+              inherited={so?.mode === "batch"}
+              mixed={so?.mode === "mixed"}
+              badge={so ? (so.mode === "batch" && outfitShown ? "batch’s" : undefined) : isDefault && c ? `★ ${c.name}’s default` : undefined}
+              noneLabel={one ? "Use the clip’s outfit" : "Use each clip’s outfit"}
+              onOpen={() => setFinder("outfit")}
+              onClear={() => pickLook("outfit", null)}
+              onPeek={onPeek}
+              peekSub={so ? `outfit · ${scope}` : isDefault ? "outfit · default" : "outfit"}
+              note={sel ? undefined : ownNote(ownCount("outfitOwn"))}
+              onBatch={so && so.mode !== "batch" ? () => pickLook("outfit", undefined) : undefined}
             />
-            <label className="st-label" htmlFor="st-bb-notes">
-              Notes · every clip
-            </label>
-            <textarea
-              id="st-bb-notes"
-              className="st-ta grow"
-              value={f.notes}
-              placeholder="e.g. She has no tattoos and wears no jewellery."
-              onChange={(e) => w.setNotes(e.target.value)}
+            <PickSlot
+              kind="background"
+              scope={scope}
+              item={backgroundShown}
+              inherited={sb?.mode === "batch"}
+              mixed={sb?.mode === "mixed"}
+              badge={sb?.mode === "batch" && backgroundShown ? "batch’s" : undefined}
+              noneLabel={one ? "Keep the clip’s background" : "Keep each clip’s background"}
+              onOpen={() => setFinder("background")}
+              onClear={() => pickLook("background", null)}
+              onPeek={onPeek}
+              peekSub={sb ? `background · ${scope}` : "background"}
+              note={sel ? undefined : ownNote(ownCount("backgroundOwn"))}
+              onBatch={sb && sb.mode !== "batch" ? () => pickLook("background", undefined) : undefined}
             />
-            <label className="st-label" htmlFor="st-bb-extra">
-              Extra instruction · every clip
-            </label>
-            <textarea
-              id="st-bb-extra"
-              className="st-ta one"
-              rows={1}
-              value={f.extra}
-              placeholder="Word for word at the end of every prompt"
-              onChange={(e) => w.setExtra(e.target.value)}
+            <PropsGrid
+              props={f.props.map((p) => ({
+                url: p.url || p.preview || "",
+                label: p.label,
+                token: w.propTokens[p.uid],
+                uploading: !p.url,
+              }))}
+              onAddUrl={(url, label, name) => w.addPropUrl(url, label, name)}
+              onRemove={(i) => {
+                onPeek(null);
+                const p = f.props[i];
+                if (p) w.removeProp(p.uid);
+              }}
+              onHover={(i, el) => {
+                const p = i === null ? null : f.props[i];
+                if (!p || !el) return onPeek(null);
+                const tok = w.propTokens[p.uid];
+                onPeek(peekOf(el, { title: "Misc", sub: p.label, src: p.url || p.preview || "", w: 240, h: 240, token: tok }));
+              }}
             />
-            {s.error ? (
-              <span className="st-hint bad" title={s.error}>
-                {s.error}
-              </span>
-            ) : (
-              <span className="st-hint">Per clip: click a clip to give it its own notes, extra instruction or length.</span>
-            )}
-          </div>
-        </div>
-        <div className="st-bar-sep" />
-        <RunColumn
-          wide
-          resolution={res}
-          resolutions={WAN_RESOLUTIONS}
-          onResolution={(r) => w.setSettings({ resolution: r as WanResolution })}
-          lengthLabel="Each clip’s own"
-          ratio={{ value: f.settings.ratio, options: WAN_RATIOS, onChange: (r) => w.setSettings({ ratio: r as WanRatio }) }}
-          sound={{ value: f.settings.audio !== false, onChange: (on) => w.setSettings({ audio: on }) }}
-          cost={`≈ ${fmtUsdFlat(w.cost.atlasUsd)}`}
-          costNote={
-            <>
-              <span className="num">{Math.round(seconds)} s</span> · {res} · on your Atlas key
-              {f.analyze && (
-                <>
-                  <br />+ <span className="num">{fmtUsdFlat(w.cost.analysisUsd)}</span> prompt enhance (app)
-                </>
-              )}
-            </>
-          }
-          primary={
-            // the Queue run (instant feedback, 2026-09-26): the pill says what runs
-            s.phase === "uploading" && s.uploadTotal > 0
-              ? {
-                  label: (
-                    <span>
-                      Uploading <span className="num">{Math.min(s.uploadTotal, s.uploadedCount + 1)}</span> of{" "}
-                      <span className="num">{s.uploadTotal}</span>…
-                    </span>
-                  ),
-                  onClick: onQueue,
-                  busy: true,
+            <div className="st-bar-sep" />
+            <div className="st-bbar-notes">
+              <GeminiToggle
+                variant="card"
+                on={f.analyze}
+                onChange={w.setAnalyze}
+                sub={
+                  s.captionReady === false && f.analyze ? (
+                    <>Prompt enhance isn’t set up on the server (OPENROUTER_API_KEY) — it will fail</>
+                  ) : (
+                    <>
+                      Matches {who} to the right person, uses your notes · <span className="num">≈ $0.01</span> a clip
+                    </>
+                  )
                 }
-              : s.phase !== "idle"
-                ? { label: "Creating the batch…", onClick: onQueue, busy: true }
-                : {
-                    label: n > 0 ? `Queue ${n} ${n === 1 ? "clip" : "clips"}` : "Queue clips",
-                    shortcut: "⌘⏎",
+              />
+              <label className="st-label" htmlFor="st-bb-notes">
+                Notes · every clip
+              </label>
+              <textarea
+                id="st-bb-notes"
+                className="st-ta grow"
+                value={f.notes}
+                placeholder="e.g. She has no tattoos and wears no jewellery."
+                onChange={(e) => w.setNotes(e.target.value)}
+              />
+              <label className="st-label" htmlFor="st-bb-extra">
+                Extra instruction · every clip
+              </label>
+              <textarea
+                id="st-bb-extra"
+                className="st-ta one"
+                rows={1}
+                value={f.extra}
+                placeholder="Word for word at the end of every prompt"
+                onChange={(e) => w.setExtra(e.target.value)}
+              />
+              {s.error ? (
+                <span className="st-hint bad" title={s.error}>
+                  {s.error}
+                </span>
+              ) : (
+                <span className="st-hint">Per clip: click a clip to give it its own notes, extra instruction or length.</span>
+              )}
+            </div>
+          </div>
+          <div className="st-bar-sep" />
+          <RunColumn
+            wide
+            resolution={res}
+            resolutions={WAN_RESOLUTIONS}
+            onResolution={(r) => w.setSettings({ resolution: r as WanResolution })}
+            lengthLabel="Each clip’s own"
+            ratio={{ value: f.settings.ratio, options: WAN_RATIOS, onChange: (r) => w.setSettings({ ratio: r as WanRatio }) }}
+            sound={{ value: f.settings.audio !== false, onChange: (on) => w.setSettings({ audio: on }) }}
+            cost={`≈ ${fmtUsdFlat(w.cost.atlasUsd)}`}
+            costNote={
+              <>
+                <span className="num">{Math.round(seconds)} s</span> · {res} · on your Atlas key
+                {f.analyze && (
+                  <>
+                    <br />+ <span className="num">{fmtUsdFlat(w.cost.analysisUsd)}</span> prompt enhance (app)
+                  </>
+                )}
+              </>
+            }
+            primary={
+              // the Queue run (instant feedback, 2026-09-26): the pill says what runs
+              s.phase === "uploading" && s.uploadTotal > 0
+                ? {
+                    label: (
+                      <span>
+                        Uploading <span className="num">{Math.min(s.uploadTotal, s.uploadedCount + 1)}</span> of{" "}
+                        <span className="num">{s.uploadTotal}</span>…
+                      </span>
+                    ),
                     onClick: onQueue,
-                    blocked: first,
-                    onBlockedClick: onBlocked,
+                    busy: true,
                   }
-          }
-        />
+                : s.phase !== "idle"
+                  ? { label: "Creating the batch…", onClick: onQueue, busy: true }
+                  : {
+                      label: n > 0 ? `Queue ${n} ${n === 1 ? "clip" : "clips"}` : "Queue clips",
+                      shortcut: "⌘⏎",
+                      onClick: onQueue,
+                      blocked: first,
+                      onBlockedClick: onBlocked,
+                    }
+            }
+          />
+        </div>
       </div>
       <WardrobeFinder
         kind="outfit"

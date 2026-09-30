@@ -7,7 +7,7 @@ import {
   BULK_WAN_MIGRATION, WAN_LENGTH_ERROR, WAN_TEXT_MAX, clipLookIds, isMissingColumn, readClipLooks, readWanLength,
   resolveClipLooks, wanItemJob, type WanBatchParams, type WanItemParams,
 } from "@/lib/bulkWan";
-import { characterToWan } from "@/lib/characters";
+import { CHARACTER_ROLES, characterToWan } from "@/lib/characters";
 import { getCharacterForUser } from "@/lib/charactersServer";
 import { isOwnStorageUrl } from "@/lib/media";
 import { checkJob } from "@/lib/wan/compose";
@@ -34,6 +34,11 @@ import { getWardrobeItemForUser, listWardrobeItemsByIds } from "@/lib/wardrobeSe
 // `clips[i].overrides = {outfitId?, backgroundId?}` — absent = the batch's, null = none, an id =
 // the user's wardrobe item of that kind, all ids read in ONE query; else 400 "Clip n: That outfit
 // is not in your wardrobe.") · every clip's job as a whole (checkJob: ≤ 10 pictures).
+// `refAssets` (refpick 2026-09-30): {face?, body?, expressions?: asset id} — a version of the
+// character's role picked in Bulk instead of its ★ default; absent / null (a role, or the field) =
+// the ★ default. Each id must be one of THIS character's pictures of that role (400 otherwise); its
+// {url, name} replaces that role in the snapshot — the only place the pick lives (older batches and
+// every reader of params.character are unchanged).
 // Then the batch row (status "preparing", params = WanBatchParams: the character is turned into
 // its WanCharacter NOW — a snapshot, so editing or deleting the character or the wardrobe
 // pictures later never changes this batch; outfitId / backgroundId = the items in it) and one
@@ -92,6 +97,18 @@ export async function POST(req: NextRequest) {
     } catch (e) {
       if (e instanceof WanJobError) return bad(e.message);
       throw e;
+    }
+    // the versions picked in Bulk (refpick): each must be this character's picture of that role
+    if (body.refAssets !== undefined && body.refAssets !== null && !isObj(body.refAssets)) {
+      return bad("refAssets must be {face?, body?, expressions?} picture ids.");
+    }
+    const refAssets: Obj = isObj(body.refAssets) ? body.refAssets : {};
+    for (const role of CHARACTER_ROLES) {
+      const id = refAssets[role];
+      if (id === undefined || id === null) continue;
+      const a = typeof id === "string" ? (character.assets?.[role] ?? []).find((x) => x.id === id.toLowerCase()) : undefined;
+      if (!a) return bad(`That ${role === "expressions" ? "expression sheet" : `${role} picture`} is not one of ${character.name}’s — pick it again.`);
+      snapshot.character[role] = a.name ? { url: a.url, name: a.name } : { url: a.url };
     }
 
     // ── the clips ──────────────────────────────────────────────────────────

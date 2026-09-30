@@ -20,13 +20,13 @@ import {
   wardrobePrefix,
 } from "@/lib/wardrobeServer";
 
-// The wardrobe library (2026-09-25b; docs/CHARACTERS_BULK_WAN.md "Wardrobe (2026-09-25b)"): the
-// account-wide outfits and backgrounds, in folders. The file itself is already on R2 — the browser
-// uploads it with uploadFile(file, { scope: wardrobeScope(kind) }), which files it under
-// wardrobe/{user}/{outfit|background}/ — and this route records it. Folders exist only here (the
+// The wardrobe library (2026-09-25b; docs/CHARACTERS_BULK_WAN.md "Wardrobe (2026-09-25b)" + "Misc
+// (2026-09-30)"): the account-wide outfits, backgrounds and misc references, in folders. The file
+// itself is already on R2 — the browser uploads it with uploadFile(file, { scope: wardrobeScope(kind) }),
+// which files it under wardrobe/{user}/{outfit|background|misc}/ — and this route records it. Folders exist only here (the
 // folder column: "" = the top, else a path like "anna/dresses"); moving a picture is a row
 // update, R2 files never move.
-//   GET    ?kind=outfit|background (absent = both)        → { items: WardrobeItem[] }
+//   GET    ?kind=outfit|background|misc (absent = all)    → { items: WardrobeItem[] }
 //   POST   { kind, folder?, url, name?, width?, height? } → { item }   last in its folder (sort = max + 1);
 //          url must be ours (isOwnStorageUrl) AND under ${R2_PUBLIC}/wardrobe/{user}/
 //   PATCH  { id, folder?, sort?, name? }                  → { item }   a new folder without a sort puts it
@@ -40,11 +40,12 @@ import {
 // Service role, always scoped by user_id (wardrobe_items has only a select-own RLS policy).
 // 401 not signed in · 404 {error:"wardrobe item not found"} for any id that is not one of the
 // user's items · 400 with a plain message · 500 {error:"run supabase/phase-ad-wardrobe.sql"} while
-// the table is missing.
+// the table is missing · 500 {error:"run supabase/phase-aj-wardrobe-misc.sql"} for a 'misc' row
+// while the kind check still takes only outfit / background.
 
 const NOT_FOUND = { error: "wardrobe item not found" };
 const NO_BODY = "The request has no picture.";
-const BAD_KIND = "The kind must be outfit or background.";
+const BAD_KIND = "The kind must be outfit, background or misc.";
 const BAD_URL = "The picture must be uploaded to your wardrobe first (its file belongs under your wardrobe folder).";
 const BAD_NAME = "The name must be text.";
 const BAD_SIZE = "The width and height must be whole pixels.";

@@ -5,8 +5,8 @@
 // cards: the default face (cover, on white) with small body / expression sheet / default outfit
 // thumbs at its bottom-left (only those that exist), then the name and "woman · 3 videos · default
 // outfit dress-01". The last cell is "+ New character" — a small dialog (a name, Woman / Man) →
-// created and opened. The header's "Wardrobe" / "Backgrounds" open the wardrobe window in its
-// manage mode (WardrobeFinder). Until the characters' migrations are applied the page says which
+// created and opened. The header's "Wardrobe" / "Backgrounds" / "Misc" open the wardrobe window in
+// its manage mode (WardrobeFinder) on that kind. Until the characters' migrations are applied the page says which
 // one to run instead (the route's own "run supabase/…" text).
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -128,6 +128,9 @@ export default function CharactersNext() {
         </button>
         <button type="button" className="st-btn" onClick={() => setLibrary("background")}>
           Backgrounds
+        </button>
+        <button type="button" className="st-btn" onClick={() => setLibrary("misc")}>
+          Misc
         </button>
         <button type="button" className="st-btn primary st-ch-newbtn" disabled={missing} onClick={() => setCreating(true)}>
           + New character

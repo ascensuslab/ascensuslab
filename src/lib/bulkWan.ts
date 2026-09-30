@@ -118,8 +118,8 @@ export function wanItemJob(
 // ── a clip's own outfit / background (R8): the body's clips[i].overrides ─────
 /** One clip's look as the body gives it: absent = the batch's, null = none, a wardrobe id. */
 export type WanClipLook = { outfitId?: string | null; backgroundId?: string | null };
-const LOOK_KIND: Record<"outfitId" | "backgroundId", WardrobeKind> = { outfitId: "outfit", backgroundId: "background" };
-const LOOK_WORD: Record<WardrobeKind, string> = { outfit: "That outfit", background: "That background" };
+const LOOK_KIND: Record<"outfitId" | "backgroundId", Exclude<WardrobeKind, "misc">> = { outfitId: "outfit", backgroundId: "background" };
+const LOOK_WORD: Record<Exclude<WardrobeKind, "misc">, string> = { outfit: "That outfit", background: "That background" };
 
 /** `clips[i].overrides` of /api/bulk/batch-wan → each clip's look, or the 400 message. An absent /
  *  null `overrides` = none; `outfitId` / `backgroundId` absent = the batch's, null = none, else a

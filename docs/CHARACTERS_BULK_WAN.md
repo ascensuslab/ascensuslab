@@ -520,6 +520,30 @@ now lives in the repo (`src/lib/wan/templates.ts`; `scripts/wan-sync.mts` (scrip
 - **Slices:** P1 core + server → P2 Studio UI ∥ P3 Bulk UI. Notes:
   `opus5-changes/2026-09-25d-props-prompt/NOTES.md`.
 
+### Misc (2026-09-30)
+Daniel: "props can be anything — more clothes, another person … give props a folder in the wardrobe
+like outfits and backgrounds, and rename Props to Misc." The bar's **Props** grid is now **Misc**
+(title "Misc", count `n/6`, "+" tooltip "Add a reference. Mention it in your notes to use it."), and
+its pictures have a library: the wardrobe's third kind.
+- **Kind** `misc` (`WardrobeKind = "outfit" | "background" | "misc"`, `WARDROBE_KINDS`,
+  `isWardrobeKind`); presign scope `{ kind: "misc" }` (`wardrobeScope("misc")`) → R2
+  **`wardrobe/{user}/misc/`** (pictures only, the wardrobe's limits). Same table, folders, routes.
+- **Migration** `supabase/phase-aj-wardrobe-misc.sql`: drops + re-adds `wardrobe_items_kind_check`
+  with `'misc'`. Before it runs, a Misc row is refused (Postgres 23514) and `/api/wardrobe` answers
+  500 "run supabase/phase-aj-wardrobe-misc.sql" (`wardrobeServer.ts`) — the finder shows "Upload
+  failed — <file>: run supabase/phase-aj-wardrobe-misc.sql"; nothing crashes.
+- **Finder**: a third tab **Misc** ("All misc", "Choose a reference", reference / references); the
+  Characters page header opens it beside "Wardrobe" / "Backgrounds"; pick mode can hide its "None"
+  cell (`hideNone`).
+- **The grid** (`PropsGrid`, with `onAddUrl`): "+" → the finder on Misc (pick, or upload into the
+  library there) → the label (`PropLabelDialog`) → the prop, by the library picture's URL. Pictures
+  dropped on the grid are uploaded into Misc first (scope misc + the wardrobe row), then labelled.
+  A duplicate reference is allowed (its own token, as before); removing a library picture leaves
+  the R2 file, so a draft's prop keeps working. Without `onAddUrl` the old file flow stays.
+- **"Misc is all"** (Daniel, same day): the grid's finder is `allKinds` — All | Outfits | Backgrounds | Misc, opens on All (every picture, newest first; search spans every kind); an upload on All lands in misc, on a kind tab in that kind.
+- **Prompt**: unchanged — `src/lib/wan/**` still says "reference" (`npm run wan:golden` 7/7).
+  Notes: `opus5-changes/2026-09-30-refpick-misc/misc/NOTES.md`.
+
 ## Character thumbnail (2026-09-26)
 Daniel: the cards should not have to show the reference face. A character may now carry a
 **thumbnail** of its own — for display only.

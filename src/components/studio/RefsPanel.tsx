@@ -8,18 +8,24 @@
 // this video only: "this video only · Make default · Undo". Make default saves it back to the
 // character (useWanVideo.makeDefault → /api/characters/assets); Undo puts the character's
 // default back. The character's own default shows "★ default".
+// Versions (refpick 2026-09-30): under each picture, every saved version of the role (RefVersions —
+// the same strip as Studio › Image's peek): the one the slot shows ringed (matched by URL), ★ = the
+// character's default; a click uses that version for this video (useWanVideo.pickVersion — the same
+// "this video only · Make default · Undo" state as a drop; remembered per character in the draft), a
+// click while peeking pins the panel; "Use her ★ default" = Undo. Phone: a tap, in the person sheet.
 
 import { useRef, useState, type DragEvent } from "react";
-import type { CharacterRole } from "@/lib/characters";
+import { defaultAsset, type CharacterRole } from "@/lib/characters";
 import type { WanVideoState } from "@/components/studio/useWanVideo";
+import RefVersions from "@/components/bar/RefVersions";
 import TokenChip from "@/components/bar/TokenChip";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 
-const ROLES: { role: CharacterRole; label: string }[] = [
-  { role: "face", label: "Face · required" },
-  { role: "body", label: "Body" },
-  { role: "expressions", label: "Expressions" },
+const ROLES: { role: CharacterRole; label: string; name: string }[] = [
+  { role: "face", label: "Face · required", name: "Face" },
+  { role: "body", label: "Body", name: "Body" },
+  { role: "expressions", label: "Expressions", name: "Expressions" },
 ];
 const H = 210;
 const clampW = (w: number) => Math.max(100, Math.min(300, Math.round(w)));
@@ -27,12 +33,15 @@ const clampW = (w: number) => Math.max(100, Math.min(300, Math.round(w)));
 const firstImage = (e: DragEvent): File | null =>
   Array.from(e.dataTransfer?.files ?? []).find((f) => f.type.startsWith("image/")) ?? null;
 
-function RefSlot({ v, i, role, label, pinned, onPinned }: {
+function RefSlot({ v, i, role, label, name, pinned, phone, onPinned }: {
   v: WanVideoState;
   i: number;
   role: CharacterRole;
   label: string;
+  /** the role's name on the version thumbs ("Face 2 · ★ default") */
+  name: string;
   pinned: boolean;
+  phone: boolean;
   onPinned: () => void;
 }) {
   const [hot, setHot] = useState(false);
@@ -41,7 +50,8 @@ function RefSlot({ v, i, role, label, pinned, onPinned }: {
   const slot = v.job.characters[i]?.[role] ?? null;
   const src = slot ? slot.preview || (slot.url ? thumbUrl(slot.url, 400) : "") : "";
   const token = v.order.find((u) => u.char === i && u.role === role)?.token;
-  const hasCharacter = !!v.characterOf(i);
+  const c = v.characterOf(i);
+  const hasCharacter = !!c;
   const isDefault = hasCharacter && v.isDefaultRef(i, role);
   const custom = hasCharacter && !!slot && !isDefault;
   const width = src ? (w[src] ?? 150) : 128;
@@ -123,6 +133,19 @@ function RefSlot({ v, i, role, label, pinned, onPinned }: {
           </>
         )}
       </div>
+      {c && (
+        <RefVersions
+          versions={c.assets?.[role] ?? []}
+          inUse={v.refInUse(i, role)?.id ?? null}
+          defaultId={defaultAsset(c, role)?.id ?? null}
+          label={name}
+          target="this video"
+          her={c.gender === "man" ? "his" : "her"}
+          onPick={(a) => v.pickVersion(i, role, a?.id ?? null)}
+          onPinned={onPinned}
+          style={phone ? undefined : { maxWidth: Math.max(width, 92) }}
+        />
+      )}
       <input
         ref={input}
         type="file"
@@ -155,7 +178,7 @@ export default function RefsPanel({ v, i, pinned, onClose, onKeep, onLeave, onPi
   const name = c?.name || person.name?.trim() || `Person ${i + 1}`;
   const avatar = person.face ? person.face.preview || person.face.url : "";
   return (
-    <div className="st-pop above-bar st-refs" role="dialog" aria-label={`${name} · references`} onMouseEnter={onKeep} onMouseLeave={onLeave}>
+    <div className="st-pop above-bar st-refs st-vrefs" role="dialog" aria-label={`${name} · references`} onMouseEnter={onKeep} onMouseLeave={onLeave}>
       <div className="hd">
         {avatar ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -176,12 +199,18 @@ export default function RefsPanel({ v, i, pinned, onClose, onKeep, onLeave, onPi
       </div>
       <div className="roles">
         {ROLES.map((r) => (
-          <RefSlot key={r.role} v={v} i={i} role={r.role} label={r.label} pinned={pinned} onPinned={onPinned} />
+          <RefSlot key={r.role} v={v} i={i} role={r.role} label={r.label} name={r.name} pinned={pinned} phone={phone} onPinned={onPinned} />
         ))}
       </div>
       {pinned && (
         <span className="ft">
-          {phone ? "Tap a picture to replace it for this video." : "Drag a picture onto a slot to replace it for this video."}
+          {c
+            ? phone
+              ? "Tap a version, or a picture to replace it, for this video."
+              : "Pick a version, or drag a picture onto a slot, for this video."
+            : phone
+              ? "Tap a picture to replace it for this video."
+              : "Drag a picture onto a slot to replace it for this video."}
           {c ? ` Make default saves it to ${c.name}.` : ""}
         </span>
       )}

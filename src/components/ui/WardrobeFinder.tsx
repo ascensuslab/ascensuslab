@@ -4,10 +4,11 @@
 // docs/CHARACTERS_BULK_WAN.md "Wardrobe (2026-09-25b)") — ONE window over the account-wide
 // wardrobe library: 1040×680, radius 24, --raised over a .55 scrim, rendered into <body> through
 // a portal so no page layout can clip it.
-//   Header: "Wardrobe" + an Outfits | Backgrounds seg (manage mode switches the kind inside the
-//   window; a picker is fixed to the kind it was given and says "Choose an outfit" / "Choose a
-//   background"), a search pill ("Search 13 outfits": empty = the current folder, typed = every
-//   folder, by name or folder) and ✕.
+//   Header: "Wardrobe" + an Outfits | Backgrounds | Misc seg (manage mode switches the kind inside
+//   the window; a picker is fixed to the kind it was given and says "Choose an outfit" / "Choose a
+//   background" / "Choose a reference"), a search pill ("Search 13 outfits": empty = the current
+//   folder, typed = every folder, by name or folder) and ✕. Misc (2026-09-30) = any other reference
+//   (more clothes, another person, a car): the bar's Misc grid picks from it.
 //   Left (220 px): "All outfits" (the whole library, flat), then the folders as a TREE — children
 //   indented 14 px under their parent, ▸/▾ collapses a subtree, the count is the whole subtree's.
 //   Hover ✕ on a folder deletes it (confirm → every picture in it and under it leaves the wardrobe;
@@ -23,9 +24,11 @@
 //   it. "All …" and search show pictures flat and don't reorder. The last cell is the drop zone for
 //   files ("+ Drop pictures here"; files dropped anywhere on the window upload too — R2 first,
 //   then the row). Hover a picture → ✕ removes it (confirmed).
-//   With `onPick` it is a picker: a "None" first cell (`noneLabel`) picks null, a click on a
-//   picture picks it, and the window closes after either; `selectedUrl` is ringed. Without it
-//   (manage mode — the Characters page's "Wardrobe" / "Backgrounds") a click only selects.
+//   With `onPick` it is a picker: a "None" first cell (`noneLabel`; left out with `hideNone` — the
+//   Misc grid adds a reference, it never picks "none") picks null, a click on a picture picks it,
+//   and the window closes after either; `selectedUrl` is ringed. Without it (manage mode — the
+//   Characters page's "Wardrobe" / "Backgrounds" / "Misc") a click only selects.
+//   `allKinds` (the Misc grid, "Misc is all"): All | Outfits | Backgrounds | Misc, opens on All; upload on All → misc.
 //   Esc closes — a capture-phase window listener (the MediaLightbox pattern): while a confirm is up
 //   the confirm owns Esc; a name being typed takes Esc first. ⌘⏎ is swallowed while open (no
 //   Generate / Queue behind the window). A click on the scrim closes.
@@ -47,6 +50,7 @@ import { uploadFile } from "@/lib/uploadClient";
 import { useWardrobe } from "@/lib/useWardrobe";
 import {
   WARDROBE_FOLDER_ERROR,
+  WARDROBE_KINDS,
   addWardrobeItem,
   childFolders,
   folderLeaf,
@@ -79,6 +83,11 @@ export type WardrobeFinderProps = {
   onPick?: (item: WardrobeItem | null) => void;
   /** the none cell's label in pick mode (default "None") */
   noneLabel?: string;
+  /** pick mode without the none cell (the Misc grid: a pick adds a reference) */
+  hideNone?: boolean;
+  /** pick mode over every kind: the seg All | Outfits | Backgrounds | Misc, opened on All (every
+   *  picture flat, newest first); an upload on All lands in misc, on a kind tab in that kind */
+  allKinds?: boolean;
   /** after the library changed here (an upload, a move, a rename, a removal, a reorder) */
   onChange?: () => void;
   onClose: () => void;
@@ -92,7 +101,14 @@ type Drag = { type: "item"; id: string } | { type: "folder"; path: string };
 const WORDS: Record<WardrobeKind, { all: string; pick: string; one: string; many: string; tab: string }> = {
   outfit: { all: "All outfits", pick: "Choose an outfit", one: "outfit", many: "outfits", tab: "Outfits" },
   background: { all: "All backgrounds", pick: "Choose a background", one: "background", many: "backgrounds", tab: "Backgrounds" },
+  misc: { all: "All misc", pick: "Choose a reference", one: "reference", many: "references", tab: "Misc" },
 };
+/** `allKinds`: the All tab — every kind at once */
+const WORDS_ALL = { all: "All", pick: "Choose a reference", one: "reference", many: "references", tab: "All" };
+type View = WardrobeKind | "all";
+/** the All tab's order: the newest first */
+const newestFirst = (a: Pick<WardrobeItem, "created_at">, b: Pick<WardrobeItem, "created_at">) =>
+  a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0;
 
 const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
 
@@ -146,15 +162,20 @@ type Note = { bad: boolean; text: string };
 /** where a dragged picture would land among the folder's pictures */
 type Ins = { id: string; after: boolean };
 
-function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, noneLabel, onChange, onClose }: WardrobeFinderProps) {
+function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, noneLabel, hideNone, allKinds, onChange, onClose }: WardrobeFinderProps) {
   const picking = !!onPick;
   // phone (2026-09-27): pick mode only — no folder rename / delete (the manager is desktop only)
   const phone = useIsPhone();
   // manage mode switches the kind inside the window; a picker keeps the one it was given
-  const [kind, setKind] = useState<WardrobeKind>(givenKind);
-  const { items, loaded, error, refresh, setLocal } = useWardrobe(kind, true);
-  const words = WORDS[kind];
-  const [folder, setFolder] = useState(() => normalizeFolder(initialFolder ?? "") ?? "");
+  // … and an `allKinds` picker switches it too, starting on All (every kind)
+  const mixed = picking && !!allKinds;
+  const [view, setView] = useState<View>(mixed ? "all" : givenKind);
+  const all = view === "all";
+  // the kind an upload / a folder action is for: All uploads into misc
+  const kind: WardrobeKind = all ? "misc" : view;
+  const { items, loaded, error, refresh, setLocal } = useWardrobe(all ? undefined : view, true);
+  const words = all ? WORDS_ALL : WORDS[kind];
+  const [folder, setFolder] = useState(() => (mixed ? "" : (normalizeFolder(initialFolder ?? "") ?? "")));
   // folders made here that hold nothing yet (a folder exists only as its pictures' path)
   const [made, setMade] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
@@ -208,9 +229,11 @@ function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, non
   const deepCount = (f: string) => (f === "" ? items.length : itemsIn(items, f, true).length);
   const needle = q.trim().toLowerCase();
   const searching = needle !== "";
+  // All: every kind flat, the newest first (search looks through the same list)
+  const pool = all ? [...items].sort(newestFirst) : null;
   const shown = searching
-    ? itemsIn(items, "", true).filter((it) => nameOf(it).toLowerCase().includes(needle) || folderOf(it).toLowerCase().includes(needle))
-    : itemsIn(items, folder, top);
+    ? (pool ?? itemsIn(items, "", true)).filter((it) => nameOf(it).toLowerCase().includes(needle) || folderOf(it).toLowerCase().includes(needle))
+    : (pool ?? itemsIn(items, folder, top));
   const subs = searching || top ? [] : childFolders(tree, folder);
   const canReorder = !searching && !top; // a folder's own pictures (All … and search are flat)
   const upsHere = searching ? [] : ups.filter((u) => top || u.folder === folder);
@@ -250,9 +273,9 @@ function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, non
     });
   }
 
-  function switchKind(k: WardrobeKind) {
-    if (k === kind) return;
-    setKind(k);
+  function switchKind(k: View) {
+    if (k === view) return;
+    setView(k);
     setFolder("");
     setMade([]);
     setCollapsed(new Set());
@@ -405,7 +428,7 @@ function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, non
       ok = await confirm({
         title: `Remove ${nameOf(it)}?`,
         body:
-          kind === "outfit"
+          it.kind === "outfit"
             ? "It leaves the wardrobe, and a character that wears it by default then has no default outfit. The file stays in storage: videos and batches made with it are not touched."
             : "It leaves the wardrobe. The file stays in storage: videos and batches made with it are not touched.",
         confirmLabel: "Remove picture",
@@ -668,6 +691,33 @@ function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, non
     );
   };
 
+  /** All (allKinds): a kind's root under "All" — opens that kind's tab (its own folder tree) */
+  const kindRow = (k: WardrobeKind) => {
+    const n = items.filter((x) => x.kind === k).length;
+    return (
+      <div
+        key={`kind:${k}`}
+        role="treeitem"
+        tabIndex={0}
+        aria-selected={false}
+        className="st-wf-fr"
+        style={{ "--d": 0 } as CSSProperties}
+        title={WORDS[k].all}
+        data-folder=""
+        onClick={() => switchKind(k)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+          e.preventDefault();
+          switchKind(k);
+        }}
+      >
+        <FolderIcon />
+        <span className="nm">{WORDS[k].tab}</span>
+        {n > 0 && <span className="n">{n}</span>}
+      </div>
+    );
+  };
+
   const editInput = (placeholder: string, label: string) => (
     <input
       className="st-wf-edit"
@@ -689,7 +739,8 @@ function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, non
     />
   );
 
-  const title = picking ? words.pick : "Wardrobe";
+  const title = mixed ? WORDS_ALL.pick : picking ? words.pick : "Wardrobe";
+  const tabs: readonly View[] = mixed ? ["all", ...WARDROBE_KINDS] : WARDROBE_KINDS;
   const crumbs = top ? [] : folder.split("/").map((name, i, all) => ({ name, path: all.slice(0, i + 1).join("/") }));
   const tiles = subs.length + shown.length + upsHere.length;
 
@@ -722,7 +773,7 @@ function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, non
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        data-kind={kind}
+        data-kind={view}
         data-mode={picking ? "pick" : "manage"}
         onDragOver={(e) => {
           e.preventDefault();
@@ -751,18 +802,18 @@ function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, non
       >
         <div className="st-wf-head">
           <span className="t">{title}</span>
-          {!picking && (
+          {(!picking || mixed) && (
             <div className="st-wf-tabs" role="tablist" aria-label="kind">
-              {(["outfit", "background"] as const).map((k) => (
+              {tabs.map((k) => (
                 <button
                   key={k}
                   type="button"
                   role="tab"
-                  aria-selected={kind === k}
-                  className={kind === k ? "on" : undefined}
+                  aria-selected={view === k}
+                  className={view === k ? "on" : undefined}
                   onClick={() => switchKind(k)}
                 >
-                  {WORDS[k].tab}
+                  {k === "all" ? WORDS_ALL.tab : WORDS[k].tab}
                 </button>
               ))}
             </div>
@@ -791,9 +842,11 @@ function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, non
           <nav className="st-wf-folders" aria-label="folders">
             <div role="tree" aria-label="folders" className="st-wf-tree">
               {folderRow("", words.all, 0)}
-              {tree.filter((f) => !hidden(f)).map((f) => folderRow(f, folderLeaf(f), f.split("/").length - 1))}
+              {all
+                ? WARDROBE_KINDS.map((k) => kindRow(k))
+                : tree.filter((f) => !hidden(f)).map((f) => folderRow(f, folderLeaf(f), f.split("/").length - 1))}
             </div>
-            {edit?.mode === "new" ? (
+            {all ? null : edit?.mode === "new" ? (
               <div className="st-wf-new">{editInput(top ? "folder name" : `inside ${folderLeaf(folder)}`, "new folder name")}</div>
             ) : (
               <button
@@ -881,7 +934,7 @@ function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, non
                 disabled={readFailed}
                 onClick={() => fileInput.current?.click()}
               >
-                {top || searching ? "Upload" : `Upload to ${folderLeaf(folder)}`}
+                {all ? `Upload to ${WORDS.misc.tab}` : top || searching ? "Upload" : `Upload to ${folderLeaf(folder)}`}
               </button>
             </div>
             {note && <p className={cls("st-wf-note", note.bad && "bad")}>{note.text}</p>}
@@ -911,7 +964,7 @@ function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, non
               ) : (
                 <>
                   <div className="st-wf-grid">
-                    {picking && !searching && (
+                    {picking && !hideNone && !searching && (
                       <div className="st-wf-cell">
                         <button
                           type="button"
@@ -949,6 +1002,7 @@ function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, non
                     {shown.map((it) => {
                       const name = nameOf(it);
                       const f = folderOf(it);
+                      const where = [all && WORDS[it.kind]?.one, f].filter(Boolean).join(" · ");
                       const on = picking ? !!selectedUrl && it.url === selectedUrl : sel === it.id;
                       const working = busy.has(it.id);
                       const line = ins?.id === it.id ? (ins.after ? "ins-after" : "ins-before") : null;
@@ -963,11 +1017,11 @@ function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, non
                             )}
                             role="button"
                             tabIndex={0}
-                            title={f ? `${name} · ${f}` : name}
+                            title={where ? `${name} · ${where}` : name}
                             aria-label={picking ? `use ${name}` : name}
                             aria-pressed={on}
                             data-id={it.id}
-                            draggable={!working}
+                            draggable={!working && !all}
                             onDragStart={(e) => {
                               const img = e.currentTarget.querySelector("img");
                               if (img) e.dataTransfer.setDragImage(img, img.clientWidth / 2, img.clientHeight / 2);

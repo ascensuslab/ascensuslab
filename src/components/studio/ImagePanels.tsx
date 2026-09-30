@@ -19,6 +19,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import RefVersions from "@/components/bar/RefVersions";
 import TokenChip from "@/components/bar/TokenChip";
 import { characterAvatar, defaultAsset, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -103,7 +104,6 @@ export function ImageRefsPanel({ c, pinned, pick, onPick, onClose, onKeep, onLea
           const a = pick(r.role);
           const def = defaultAsset(c, r.role);
           const picked = !!a && a.id !== def?.id;
-          const versions = c.assets?.[r.role] ?? [];
           return (
             <div key={r.role} className="st-refcol" data-role={r.role}>
               <div className={`st-refpic${a ? "" : " empty"}`} style={phone ? undefined : { width: 140, height: 196 }}>
@@ -119,38 +119,16 @@ export function ImageRefsPanel({ c, pinned, pick, onPick, onClose, onKeep, onLea
                 <b>{r.label}</b>
                 {a && (picked ? <span className="o">picked</span> : <span className="d">★ default</span>)}
               </div>
-              {versions.length > 0 && (
-                <div className="st-irefvers" role="group" aria-label={`${r.label} versions`}>
-                  {versions.map((v, i) => {
-                    const on = v.id === a?.id;
-                    const star = v.id === def?.id;
-                    const what = `${r.label} ${i + 1}${star ? " · ★ default" : ""}`;
-                    return (
-                      <button
-                        key={v.id}
-                        type="button"
-                        className={`st-irefver${on ? " on" : ""}`}
-                        aria-pressed={on}
-                        title={on ? `${what} · in use for Image` : `${what} · use it for Image`}
-                        aria-label={on ? `${what}, in use` : `use ${what} for Image`}
-                        onClick={() => {
-                          if (!on) onPick(r.role, v.id);
-                          onPinned();
-                        }}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={thumbUrl(v.url, 64)} alt="" draggable={false} loading="lazy" onError={thumbFallback} />
-                        {star && <span className="st">★</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              {picked && (
-                <button type="button" className="st-link st-irefdef" onClick={() => onPick(r.role, null)}>
-                  Use {her} ★ default
-                </button>
-              )}
+              <RefVersions
+                versions={c.assets?.[r.role] ?? []}
+                inUse={a?.id ?? null}
+                defaultId={def?.id ?? null}
+                label={r.label}
+                target="Image"
+                her={her}
+                onPick={(v) => onPick(r.role, v?.id ?? null)}
+                onPinned={onPinned}
+              />
             </div>
           );
         })}

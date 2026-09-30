@@ -85,6 +85,9 @@ export type WanBatchView = {
   faceUrl: string | null;
   /** the snapshot's labelled references (batches before 2026-09-25d: []) */
   props: WanProp[];
+  /** refpick (2026-09-30): the snapshot's face / body / expressions URLs — a Reuse in Bulk matches
+   *  them to the character's versions (useBulkStaging seedRefUrls); a batch picked nothing = its ★s */
+  refUrls: { face?: string; body?: string; expressions?: string };
 };
 /** a picture slot's url ({url, name} | url), else null */
 const picUrlOf = (v: unknown): string | null => {
@@ -115,6 +118,12 @@ export function wanBatchView(p: unknown): WanBatchView | null {
     audio: st.audio !== false,
     clips: posNum(o.clips),
     faceUrl: picUrlOf(ch.face),
+    refUrls: Object.fromEntries(
+      (["face", "body", "expressions"] as const).flatMap((r) => {
+        const u = picUrlOf(ch[r]);
+        return u ? [[r, u]] : [];
+      }),
+    ),
     props: (Array.isArray(o.props) ? o.props : [])
       .map(obj)
       .filter((x) => typeof x.url === "string" && x.url && propLabelOk(x.label))
@@ -197,6 +206,7 @@ export function wanSeedOf(v: WanBatchView, items: readonly { source_url: string;
     settings: { resolution: v.resolution, ratio: v.ratio, duration: v.duration, audio: v.audio },
     ...(Object.keys(overrides).length > 0 ? { overrides } : {}),
     ...(v.props.length > 0 ? { props: v.props.map((p) => ({ ...p })) } : {}),
+    ...(Object.keys(v.refUrls).length > 0 ? { refUrls: { ...v.refUrls } } : {}),
   };
 }
 

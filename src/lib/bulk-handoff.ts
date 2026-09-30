@@ -46,6 +46,9 @@ export type BulkWanSeed = {
   >;
   /** the batch-wide labelled references (props, 2026-09-25d): {url, name?, label} — our files */
   props?: WanProp[];
+  /** refpick (2026-09-30): the batch snapshot's character pictures (Reuse in Bulk) — Bulk matches
+   *  them to the character's versions on apply; absent (older seeds) = its picks stay as they are */
+  refUrls?: { face?: string; body?: string; expressions?: string };
 };
 
 /** Bulk › Photos · Qwen 2.1 (2026-09-29): every photo becomes a swap of ONE saved character —

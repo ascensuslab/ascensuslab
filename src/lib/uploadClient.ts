@@ -4,14 +4,14 @@
 // which large images and every video blow through). The signature pins the
 // exact Content-Type and byte size, so the File must be sent unmodified.
 
-/** Where a picture is filed (docs/CHARACTERS_BULK_WAN.md §2 + "Wardrobe (2026-09-25b)"),
- *  pictures only: { kind: "refs", characterId } → characters/{user}/{characterId}/refs/ (a
- *  character's face / body / expression sheet — the route checks the character is the
- *  caller's); { kind: "wardrobe" } → wardrobe/{user}/outfit/ and { kind: "backgrounds" } →
- *  wardrobe/{user}/background/ (the account-wide library; no character). Without a scope a file
- *  goes to uploads/{user}/ as always. */
-export type PresignScope = { kind: "refs"; characterId: string } | { kind: "wardrobe" | "backgrounds" };
-export const PRESIGN_SCOPE_KINDS: readonly PresignScope["kind"][] = ["refs", "wardrobe", "backgrounds"];
+/** Where a picture is filed (docs/CHARACTERS_BULK_WAN.md §2 + "Wardrobe (2026-09-25b)" + "Misc
+ *  (2026-09-30)"), pictures only: { kind: "refs", characterId } → characters/{user}/{characterId}/refs/
+ *  (a character's face / body / expression sheet — the route checks the character is the
+ *  caller's); { kind: "wardrobe" } → wardrobe/{user}/outfit/, { kind: "backgrounds" } →
+ *  wardrobe/{user}/background/ and { kind: "misc" } → wardrobe/{user}/misc/ (the account-wide
+ *  library; no character). Without a scope a file goes to uploads/{user}/ as always. */
+export type PresignScope = { kind: "refs"; characterId: string } | { kind: "wardrobe" | "backgrounds" | "misc" };
+export const PRESIGN_SCOPE_KINDS: readonly PresignScope["kind"][] = ["refs", "wardrobe", "backgrounds", "misc"];
 
 export async function uploadFile(file: File, opts?: { scope?: PresignScope }): Promise<string> {
   let lastError = "upload failed";

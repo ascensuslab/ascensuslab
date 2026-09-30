@@ -24,6 +24,12 @@
 // ("clips" | "photos", localStorage["rs.bulk.mode"], default clips; a seed switches it), the
 // photos + the Image form's fields in `photos` (useBulkPhotos), runPhotos() → POST
 // /api/bulk/batch-swap. The characters and the wardrobe read here serve both modes.
+// Versions (refpick 2026-09-30): the character's face / body / expressions picture is its ★ default
+// unless another saved version was picked in the bar's references panel — `refPicks` (characterId
+// → role → asset id, Studio's shape), seeded at mount from the Video draft's picks (never written
+// back), checked on every characters read (a deleted version = the ★ default again), and sent as
+// `refAssets` (only the roles picked away from ★) — the route puts those versions in the snapshot.
+// A Reuse-in-Bulk seed carries the snapshot's picture URLs (`refUrls`), matched to versions.
 
 import {
   createContext,
@@ -37,7 +43,16 @@ import { parallel } from "@/lib/parallel";
 import { uploadFile } from "@/lib/uploadClient";
 import { MAX_WAN_CLIPS, takeBulkSeed, type BulkSeed, type BulkSwapSeedBody, type BulkWanSeed } from "@/lib/bulk-handoff";
 import { wanItemJob } from "@/lib/bulkWan";
-import { characterToWan, defaultAsset, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
+import {
+  characterToWan,
+  defaultAsset,
+  fetchCharacters,
+  type CharacterAsset,
+  type CharacterRole,
+  type CharacterWithAssets,
+} from "@/lib/characters";
+import { refPickOf, refPickedOf, restoreRefPicks, type SwapRefAssets, type SwapRefPicks } from "@/components/studio/useSwapImage";
+import { readVideoRefPicks, setRolePick } from "@/components/studio/useWanVideo";
 import type { WardrobeItem } from "@/lib/wardrobe";
 import { useWardrobe } from "@/lib/useWardrobe";
 import { estWanUsd } from "@/lib/pricing";
@@ -101,6 +116,8 @@ export type ClipUploadState = "waiting" | "uploading" | "done" | "failed";
 
 /** Server trims in flight at once (Bulk ingest, §5 R2). */
 const TRIM_PARALLEL = 3;
+/** Only pictures already in our R2 bucket can be added by URL (the server refuses anything else). */
+const STORAGE_ORIGIN = "https://storage.realstagram.ai/";
 
 // ── clips mode (Wan 3.0) ─────────────────────────────────────────────────────
 
@@ -121,6 +138,9 @@ export type WanStageForm = {
   /** the batch-wide labelled references (props): `url` is "" while the picture uploads
    *  (such a row takes no token and is not sent); `preview` = the local picture meanwhile */
   props: WanStageProp[];
+  /** the versions picked per character (characterId → role → asset id; a role left out = the ★
+   *  default) — the character's own defaults are not touched */
+  refPicks: SwapRefPicks;
 };
 type WanStageProp = { uid: string; url: string; name?: string; label: string; preview?: string };
 /** One clip's override: `on` = the override panel is open and counts; a blank notes / extra
@@ -177,6 +197,7 @@ const WAN_FORM0: WanStageForm = {
   analyze: true,
   settings: { resolution: "480p", ratio: "adaptive", duration: "auto", audio: true },
   props: [],
+  refPicks: {},
 };
 export const WAN_OVERRIDE0: WanClipOverride = { on: false, notes: "", extra: "", duration: null };
 /** Gemini's analysis of one clip on the app's OpenRouter key (the contract's flat estimate). */
@@ -247,7 +268,47 @@ function wanFormOfSeed(w: WanSeed): WanStageForm {
         ...(typeof p.name === "string" && p.name ? { name: p.name } : {}),
         label: p.label.trim(),
       })),
+    refPicks: {}, // the caller keeps its own; the seed's picture URLs are matched separately (seedRefUrls)
   };
+}
+
+/** A seed's snapshot picture URLs (`refUrls`: {face?, body?, expressions?}; Reuse in Bulk) — only
+ *  our storage's; null when it has none (an older seed: the picks stay as they are). */
+function seedRefUrls(w: WanSeed): Partial<Record<CharacterRole, string>> | null {
+  const raw = (w as WanSeed & { refUrls?: unknown }).refUrls;
+  if (!raw || typeof raw !== "object") return null;
+  const out: Partial<Record<CharacterRole, string>> = {};
+  for (const role of ["face", "body", "expressions"] as const) {
+    const u = (raw as Record<string, unknown>)[role];
+    if (typeof u === "string" && u.startsWith(STORAGE_ORIGIN)) out[role] = u;
+  }
+  return out;
+}
+
+/** `picks` checked against the characters as read (Studio's rule): a character in `list` keeps only
+ *  the versions that still exist and are not its ★ default (a deleted one = the default again); a
+ *  character not in the list keeps its picks. The same object when nothing changes. Pure. */
+function pruneRefPicks(picks: SwapRefPicks, list: readonly CharacterWithAssets[]): SwapRefPicks {
+  let out = picks;
+  for (const [cid, p] of Object.entries(picks)) {
+    const c = list.find((x) => x.id === cid);
+    if (!c) continue;
+    const live = refPickedOf(c, picks);
+    if ((["face", "body", "expressions"] as const).every((r) => (live[r] ?? null) === (p[r] ?? null))) continue;
+    out = { ...out };
+    if (Object.keys(live).length) out[cid] = live;
+    else delete out[cid];
+  }
+  return out;
+}
+/** `picks` with character `c`'s entry = the versions `urls` are (restoreRefPicks: the ★ default =
+ *  no pick; a URL that is no version of it any more = no pick). Pure. */
+function withSeedPicks(picks: SwapRefPicks, c: CharacterWithAssets, urls: Partial<Record<CharacterRole, string>>): SwapRefPicks {
+  const p = restoreRefPicks(c, {}, urls);
+  const out = { ...picks };
+  if (Object.keys(p).length) out[c.id] = p;
+  else delete out[c.id];
+  return out;
 }
 
 /** The length a clip's video gets: its override, else the batch's; "auto" = wanAutoDuration. */
@@ -398,8 +459,8 @@ function wanPropTokens(a: {
   outfit: WardrobeItem | null | undefined;
   background: WardrobeItem | null;
   props: readonly WanStageProp[];
-}): { tokens: Record<string, string>; problem: string | null } {
-  if (!a.character || !defaultAsset(a.character, "face")) return { tokens: {}, problem: null };
+}): { tokens: Record<string, string>; refTokens: Partial<Record<CharacterRole, string>>; problem: string | null } {
+  if (!a.character || !defaultAsset(a.character, "face")) return { tokens: {}, refTokens: {}, problem: null };
   const ready = a.props.filter((p) => p.url);
   let job;
   try {
@@ -416,17 +477,23 @@ function wanPropTokens(a: {
       },
     );
   } catch (e) {
-    return { tokens: {}, problem: e instanceof Error ? e.message : String(e) };
+    return { tokens: {}, refTokens: {}, problem: e instanceof Error ? e.message : String(e) };
   }
   const tokens: Record<string, string> = {};
-  for (const u of uploads(job)) if (u.role === "prop" && u.index != null) tokens[ready[u.index].uid] = u.token;
+  // the character's pictures' tokens too (the references panel: face @Image1 …) — a picked version
+  // takes its role's place, so the numbers are the ★ defaults' numbers
+  const refTokens: Partial<Record<CharacterRole, string>> = {};
+  for (const u of uploads(job)) {
+    if (u.role === "prop" && u.index != null) tokens[ready[u.index].uid] = u.token;
+    else if (u.char === 0 && (u.role === "face" || u.role === "body" || u.role === "expressions")) refTokens[u.role] = u.token;
+  }
   let problem: string | null = null;
   try {
     checkJob(job);
   } catch (e) {
     problem = e instanceof Error ? e.message : String(e);
   }
-  return { tokens, problem };
+  return { tokens, refTokens, problem };
 }
 
 /** POST /api/bulk/batch-wan's body (§8.3) — pure. `clips[i].url` is the clip's R2 URL.
@@ -442,6 +509,8 @@ export type WanBatchBody = {
   settings: WanStageSettings;
   /** the labelled references every clip gets (readWanProps on the server) */
   props: WanProp[];
+  /** the character's versions picked away from its ★ default (role → asset id); absent = all ★ */
+  refAssets?: SwapRefAssets;
   clips: {
     url: string;
     name?: string;
@@ -471,8 +540,10 @@ function wanBatchBody(a: {
     if (o === undefined && b === undefined) return {};
     return { overrides: { ...(o !== undefined ? { outfitId: o } : {}), ...(b !== undefined ? { backgroundId: b } : {}) } };
   };
+  const refAssets = refPickedOf(a.character, f.refPicks ?? {});
   return {
     characterId: a.character.id,
+    ...(Object.keys(refAssets).length ? { refAssets } : {}),
     ...(outfitId !== undefined ? { outfitId } : {}),
     backgroundId: wanBackgroundId(a.wardrobe, f.backgroundId),
     notes: f.notes,
@@ -553,6 +624,8 @@ export function useBulkStagingStore() {
   const [overrides, setOverrides] = useState<Record<string, WanClipOverride>>({});
   // a seeded character not checked against the list yet (toast once if it's gone)
   const seededCharRef = useRef<string | null>(null);
+  // a seed's snapshot picture URLs waiting for the characters read (matched to versions then)
+  const seedRefsRef = useRef<{ characterId: string; urls: Partial<Record<CharacterRole, string>> } | null>(null);
   // The wardrobe library (both kinds), read while clips mode is open and on every focus; the
   // finder's changes call refresh(). A picture picked in the finder that this read doesn't have
   // yet (uploaded there a moment ago) counts until the next read lands (wanKnownWardrobe).
@@ -583,6 +656,16 @@ export function useBulkStagingStore() {
           ? { ...f, characterId: null, outfitId: undefined }
           : f,
       );
+      // the versions: a seed's picture URLs waiting for this read, then Studio's check (a deleted
+      // version → the ★ default)
+      const pending = seedRefsRef.current;
+      seedRefsRef.current = null;
+      const pc = pending ? list.find((c) => c.id === pending.characterId) : undefined;
+      setWanForm((f) => {
+        const seeded = pc && pending ? withSeedPicks(f.refPicks, pc, pending.urls) : f.refPicks;
+        const refPicks = pruneRefPicks(seeded, list);
+        return refPicks === f.refPicks ? f : { ...f, refPicks };
+      });
       const seeded = seededCharRef.current;
       seededCharRef.current = null;
       if (seeded && !list.some((c) => c.id === seeded)) {
@@ -676,10 +759,16 @@ export function useBulkStagingStore() {
       seededCharRef.current = null;
     } else seededCharRef.current = characterId;
     setFreshPicks(null);
-    setWanForm({
+    // the versions the batch ran (its snapshot's URLs): matched now when the characters are read,
+    // else on the read (seedRefsRef); a seed without them leaves the picks as they are
+    const refUrls = seedRefUrls(w);
+    const seedChar = characterId && refUrls ? (characters.find((c) => c.id === characterId) ?? null) : null;
+    if (characterId && refUrls && !seedChar && !charactersLoaded) seedRefsRef.current = { characterId, urls: refUrls };
+    setWanForm((f) => ({
       ...form,
       characterId: characterId && (!charactersLoaded || charactersError || characters.some((c) => c.id === characterId)) ? characterId : null,
-    });
+      refPicks: seedChar && refUrls ? withSeedPicks(f.refPicks, seedChar, refUrls) : f.refPicks,
+    }));
     const long = clips.filter((c) => wanClipTooLong(c.duration)).length;
     toast({
       kind: "ok",
@@ -784,6 +873,27 @@ export function useBulkStagingStore() {
       },
     );
   }
+  /** A prop from a picture already in our storage (2026-09-30 — e.g. the wardrobe's Misc library):
+   *  appended as a finished upload lands ({uid, url, name?, label}; its token comes from uploads()
+   *  like any prop with a url). false = refused (a toast says why): not our storage, a ".." in it,
+   *  or MAX_PROPS reached. */
+  function addPropUrl(url: string, label: string, name?: string | null): boolean {
+    const u = url.trim();
+    if (!u.startsWith(STORAGE_ORIGIN) || u.includes("..")) {
+      toast({ title: "That reference can’t be added", detail: "only pictures stored in Realstagram" });
+      return false;
+    }
+    if (wanForm.props.length >= MAX_PROPS) {
+      toast({ title: "No room for another reference", detail: `at most ${MAX_PROPS}` });
+      return false;
+    }
+    const uid = crypto.randomUUID();
+    const nm = name?.trim();
+    setWanForm((f) =>
+      f.props.length >= MAX_PROPS ? f : { ...f, props: [...f.props, { uid, url: u, ...(nm ? { name: nm } : {}), label: label.trim() }] },
+    );
+    return true;
+  }
   function removeProp(uid: string) {
     setWanForm((f) => {
       const gone = f.props.find((p) => p.uid === uid);
@@ -807,6 +917,10 @@ export function useBulkStagingStore() {
       } catch {
         // private window: clips
       }
+      // the versions picked in Studio › Video seed Bulk's (never written back); a seed after this
+      // replaces its own character's entry
+      const vp = readVideoRefPicks();
+      if (Object.keys(vp).length) setWanForm((f) => ({ ...f, refPicks: { ...vp, ...f.refPicks } }));
     });
     const seed = takeBulkSeed();
     if (seed) queueMicrotask(() => applySeed(seed));
@@ -888,6 +1002,19 @@ export function useBulkStagingStore() {
 
   // ── clips mode: the form's setters ──
   const wanCharacter = characters.find((c) => c.id === wanForm.characterId) ?? null;
+  /** the version of `role` the batch uses: the picked one when it still exists, else the ★ default */
+  const refPick = (role: CharacterRole): CharacterAsset | null => refPickOf(wanCharacter, wanForm.refPicks, role);
+  /** Use this version of `role` for the batch (null / the ★ default = back to the default); the
+   *  character's ★ defaults are not touched. */
+  function pickRef(role: CharacterRole, assetId: string | null) {
+    const c = wanCharacter;
+    if (!c) return;
+    const keep = !!assetId && assetId !== defaultAsset(c, role)?.id && (c.assets?.[role] ?? []).some((a) => a.id === assetId);
+    setWanForm((f) => {
+      const refPicks = setRolePick(f.refPicks, c.id, role, keep ? assetId : null);
+      return refPicks === f.refPicks ? f : { ...f, refPicks };
+    });
+  }
 
   /** Pick a character: its default outfit (an outfit pick is per character: it resets); the
    *  background stays (it is the batch's, not the character's); its notes / extra / settings fill
@@ -1148,10 +1275,16 @@ export function useBulkStagingStore() {
       setDescribe: (describe: boolean) => patchWan({ describe }),
       setAnalyze: (analyze: boolean) => patchWan({ analyze }),
       setSettings: setWanSettings,
-      /** the props: add (label asked first, then uploaded), remove; their tokens by uid */
+      /** the props: add (label asked first, then uploaded) or add one already in our storage
+       *  (addPropUrl → false = refused), remove; their tokens by uid */
       addProp,
+      addPropUrl,
       removeProp,
       propTokens: propTokens.tokens,
+      /** the character's versions (the references panel): in use per role, pick one, the tokens */
+      refPick,
+      pickRef,
+      refTokens: propTokens.refTokens,
       characters,
       charactersLoaded,
       charactersError,

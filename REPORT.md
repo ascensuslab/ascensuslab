@@ -4,7 +4,27 @@
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
 `docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
-_Last updated: 2026-09-29 early morning (the Swap night; worker live on RunPod, app server side written, NOT pushed)._
+_Last updated: 2026-09-29 night — Image + Bulk › Photos LIVE (`d5c8d16`), then the "stuck at done" fix LIVE (`95ff62c`, 19:37 UTC) and worker v3 on every RunPod worker (19:41 UTC); the first real v3 job is still to be seen._
+
+## Current state — 2026-09-30 (reference pick + Misc; uncommitted, gates green)
+**Two Opus slices, `opus5-changes/2026-09-30-refpick-misc/{refpick,misc}/` (PLAN.md at the folder root); tsc 0 · lint 0 ·
+wan:golden 7/7 · swap:bulk-golden 77/77 · swap:ui-golden 169/169 · build clean · walks refpick 134/134 + misc 26/26, 0 console
+errors.** (1) **Wan reference pick** (Daniel: "no forcing default for Wan, same as Image, and Bulk too"): the Video RefsPanel and
+Bulk's new person panel (`BulkRefsPanel` in `BulkBar.tsx`) show every saved version under Face / Body / Expressions — ring = in
+use, ★ = the character's default, click = use it (Studio: "this video only", kept per character in the video draft `refPicks`;
+Bulk: seeded from that draft, sent as `refAssets` on `POST /api/bulk/batch-wan`, which validates each id against the caller's
+character + role and overwrites the snapshot's picture — old batches unaffected). The strip is one shared component
+`src/components/bar/RefVersions.tsx`, extracted from the Image peek (byte-identical HTML before/after). A deleted version falls
+back to ★; Reuse rings by URL; Make default / Undo clear the pick. Bulk Reuse carries `refUrls` (batchData + bulk-handoff).
+(2) **Misc** (props → "Misc", a wardrobe folder): `WardrobeKind` gains `misc` (prefix `wardrobe/{user}/misc/`, presign scope
+`misc`), the finder has an Outfits | Backgrounds | Misc seg + a Characters-page "Misc" opener, the bar's grid is titled "Misc
+n/6": "+" opens the finder (pick or upload into the library), a drop uploads into Misc first, then the label dialog; both hooks
+gained `addPropUrl`. **Migration `supabase/phase-aj-wardrobe-misc.sql` NOT applied yet** (constraint name verified live:
+`wardrobe_items_kind_check`); until then a Misc upload shows "Upload failed — <file>: run supabase/phase-aj-wardrobe-misc.sql"
+and nothing crashes. Prompt wording untouched. Fable's glue: `bulkWan.ts` `Exclude<WardrobeKind,"misc">` ×2, the seed patch.
+Left as is: the file-based `addProp` in both hooks has no callers (delete on a later pass). Also today: the Trending connector
+spec sent to the agency dev (API: list/meta/optional PATCH, direct media file URLs); a second Fable session scaffolds the page in
+new folders only (`src/app/api/trending/`, `src/lib/trending/` seen untracked).
 
 ## Current state — 2026-09-29 (the Swap night: Qwen 2.1 BFS on RunPod + the app's server side)
 **Not pushed yet (tree = `2849b58` + this work, uncommitted, gates green: tsc 0 · lint 0 · wan:golden 7/7 · swap:golden 2/2 ·
@@ -91,7 +111,41 @@ shows the original photo; pending ×n batches are joined ticks groups from the f
 `tint-everywhere` (`GenCard.tsx`: the character page's row and History's tiles show the Studio tint blobs for running rows —
 no ticks — the reveal + green dot, the red wash on failed). Stale walks that check superseded UI: `image-b-walk`,
 `bulk-photos-walk` (partly), `cards-2-walk`, `lightbox-4a-walk`.
-**Open / next:** commit + push on Daniel's word (+ the Vercel RunPod env vars); Bulk images later; the character page keeps no image-only slots (Daniel). Before this: the UI (Daniel was designing it with the designer: generation bar, prompt step, pending states with the live
+**PUSHED + LIVE 2026-09-29 ≈ 19:30 UTC: commit `d5c8d16` (100 files, 17 511 insertions) on `origin/main`; Vercel deployed it, then a
+second deploy of the same commit once `RUNPOD_API_KEY` / `RUNPOD_WEBHOOK_TOKEN` / `RUNPOD_SWAP_ENDPOINT` were added to production +
+preview (the first build had none). Etag flipped twice; prod checks logged in as `daniel`: GET /api/video 200 · POST /api/video/trim 200
+(ffmpeg) · GET /api/swap 200 (limits batch 1–3) · GET /api/swap/status 200 · GET /api/characters 200 —
+`design/showcase/prod-api-check-swap.mjs` (passwordless, prod domain). Also late: the LUT | no LUT switch in every image lightbox,
+batch capped at ×3 (server refuses ×4: it exceeded the worker's 900 s), History + character page image batches as joined groups with
+the swap lightbox stage, the History › Batches row layout fix. Left uncommitted on purpose: `next-env.d.ts`, the old stray
+`archive/image-pipeline/workflows/krea2_raw_i2i.json` edit.
+**Night 2026-09-29 — the "stuck at done" bug (Daniel's report: cards at "done · ≈ 0:00 left" that never display), FIXED + LIVE:**
+root cause verified in prod (8 of 70 Bulk rows): the worker's final `progress_update("done")` is fire-and-forget in the runpod SDK
+(1.12.0 in the v2 image; a daemon thread POSTs `{"status":"IN_PROGRESS"}` to the SAME job-done URL as the result) and could land
+AFTER the result → RunPod kept the job IN_PROGRESS for good (later 404), no webhook, the row stayed `processing` at phase "done" with
+its files already on R2. Two fixes: (1) **app `95ff62c` (pushed + live 19:37 UTC, etag flipped, prod check 5/5 routes 200 incl. the
+ffmpeg trim)** — `swapSettle.ts` "settle from R2": when RunPod keeps a delivered job in flight (progress at phase "done"), cannot
+report (404), or a timeout rule is about to fire, HEAD `<r2_prefix>/output_k.png` + `raw_k.png` (own folder only, ≥ 100 kB PNGs,
+row ≥ 60 s old, never over a FAILED / CANCELLED / TIMED_OUT job) and, with every graded file present, the same "completed" write
+as the normal path with `params.settledFrom: "r2"` (docs/SWAP_QWEN21.md § "Settle from R2"; offline harness 44/44;
+`swap:bulk-golden` 77/77); plus the client fix (`jobs.ts` rank guard in `mergeRows`/`dedupeJobs` — a stale row never overwrites a
+settled one; `useJobsFeed` keeps landed answers, bounded waits, self-heal; `swap:ui-golden` 169/169). Result: 7 of the 8 stuck rows
+completed from R2 at 19:37:31 (`settledBy` poll/reconcile, 4 images each); `adad1b67` was failed by the OLD 2 h rule at 19:34:53,
+2.5 min before the deploy — its 4 files are still on R2 (restore = a one-off DB update on Daniel's word; he said failed is fine).
+(2) **worker v3** (`~/Projects/qwen21-bfs-worker` commit `9f960ad`, image `docker.io/diobrando0/qwen21-bfs:v3`): no "done"
+update at all (the result is the done signal), the relay stops before delivery, the last send is DRAINED through the SDK's
+`rp_progress._thread_target` on our own thread + a 2 s quiet period before the return (≤ $0.0009/job), tail phases throttled to
+one update / 2 s, `runpod==1.12.0` pinned in a late layer (every v2 layer cached), endpoint env kill switch `PROGRESS_RELAY=0`
+(no rebuild). Local test: 400 jobs, 0 late POSTs (the v2 handler: 30/30 stuck). Built on a vast.ai VM (GTX 1660 S, $0.07/h,
+4 Gbit line: the v2 pull took 7 min, the build < 1 min with 27 cached layers; VM destroyed, vast credit $4.14). Template
+`5zckiyq977` → v3 and all 16 workers rolled (max 0 until the pod list was empty, then 16; 0 v2 left) on Daniel's explicit word
+(the classifier had blocked it twice as a production deploy). **Unproven: no real job has run on v3 yet** — Daniel's next
+generation is the first; rollback = the template back to `:v2`. Logs: `opus5-changes/2026-09-29-swap/{stuck-done,settle-from-r2}/`.
+RunPod balance $5.15 (≈ 80 images at 80 steps). Latent, not done: an unconditional submit stamp in `swapStart`/`wanStart`.
+**Open / next:** the first real v3 job (watch the worker log line `progress: relay stopped … drained=True` and that the row settles by webhook);
+restore `adad1b67` from R2 if Daniel wants it; RunPod balance $5.15 (top up); Board → Bulk photos hand-off; Costs cosmetics (the prompt-writer cent); `mergeRows` order fix;
+stale walks (`image-b`, `cards-2`, `lightbox-4a`, `uniform` partly) to prune or refresh; rotate the vast.ai key + instance key shown
+in tool output on 2026-09-28. (+ the Vercel RunPod env vars); Bulk images later; the character page keeps no image-only slots (Daniel). Before this: the UI (Daniel was designing it with the designer: generation bar, prompt step, pending states with the live
 bar, result card graded/raw, character ref slots) — the plumbing agent's notes list what the UI must handle (Studio gallery shows
 video rows only; `rowToJob` reads `params.seed`; `image_urls` = graded then raw; Reuse / Clear failed / Costs are video- or
 image-shaped); Bulk swaps later; a torch 2.14 + cu130 v3 of the worker may be faster (needs driver ≥ 580 on the hosts).

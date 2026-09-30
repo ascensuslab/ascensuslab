@@ -2241,3 +2241,10 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
   .rs-auth-f .row a{position:relative}
   .rs-auth-f .row a::before{content:"";position:absolute;inset:-12px -6px}
 }
+
+
+/* refpick 2026-09-30 — Studio › Video's references panel (RefsPanel, .st-vrefs): under each picture every
+   saved version of the role (RefVersions — Studio › Image's .st-irefvers / .st-irefver / .st-irefdef as
+   they are; on desktop the strip is as wide as its picture, inline). The pictures stay top-aligned when
+   the strips differ in length. */
+.st-vrefs .roles{align-items:flex-start}

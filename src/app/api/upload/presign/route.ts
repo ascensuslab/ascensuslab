@@ -18,7 +18,15 @@ import { wardrobePrefix } from "@/lib/wardrobeServer";
 //   { kind: "refs", characterId } → characters/{user}/{character}/refs/, only for
 //     one of the caller's own characters (service role; 404 "character not found");
 //   { kind: "wardrobe" } → wardrobe/{user}/outfit/, { kind: "backgrounds" } →
-//     wardrobe/{user}/background/ (the account-wide library; no character).
+//     wardrobe/{user}/background/, { kind: "misc" } → wardrobe/{user}/misc/ (the
+//     account-wide library; no character).
+
+/** A wardrobe scope → its folder under wardrobe/{user}/ (one per wardrobe kind). */
+const WARDROBE_FOLDER: Record<Exclude<PresignScope["kind"], "refs">, string> = {
+  wardrobe: "outfit",
+  backgrounds: "background",
+  misc: "misc",
+};
 
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
@@ -68,7 +76,7 @@ export async function POST(req: NextRequest) {
         if (!isImage) {
           return NextResponse.json({ error: "the wardrobe takes pictures" }, { status: 400 });
         }
-        folder = `${wardrobePrefix(user.id)}/${s.kind === "wardrobe" ? "outfit" : "background"}`;
+        folder = `${wardrobePrefix(user.id)}/${WARDROBE_FOLDER[s.kind as keyof typeof WARDROBE_FOLDER]}`;
       }
     }
     const ext = (filename?.match(/\.[a-z0-9]{1,8}$/i)?.[0] ?? (isVideo ? ".mp4" : ".png")).toLowerCase();

@@ -1,21 +1,21 @@
 "use client";
 
 // The Studio bar's inputs (round 2 "4b", 2026-09-26 — design handoff-2026-09-26 CHANGES.md §3–§6;
-// replaces the Wardrobe view): Outfit 102 · Background 102 · Props 94, side by side, always shown
+// replaces the Wardrobe view): Outfit 102 · Background 102 · Misc 94, side by side, always shown
 // (no Wardrobe | Prompt toggle any more — the prompt pane sits right of them). Outfit and
 // Background are the slot-only `WardrobeRow`: the pick (or the clip's own), the folder button /
 // a slot click → the Wardrobe finder on that kind, a picture dropped on the slot → uploaded into
 // the wardrobe and picked (the upload that lived on the old row's "+ Upload" tile). Outfits are per
 // person: the slot shows the SELECTED person's (VideoBar owns the selection; with 2+ people the
-// avatar pill on the slot moves it to the next person). Props keep the labelled-reference flow
-// (a label per file BEFORE its upload). Hovering an input peeks it above the bar (the parent owns
-// the Peek): outfit / background 200×356 (the clip's frame when the clip's own is kept), prop
-// 240×240. Everything writes through useWanVideo.
+// avatar pill on the slot moves it to the next person). Misc (the labelled references, "Props"
+// until 2026-09-30): PropsGrid runs the wardrobe-Misc flow itself — "+" = the finder on Misc, a drop
+// = uploaded into Misc, then the label — and hands each one to v.addPropUrl. Hovering an input peeks
+// it above the bar (the parent owns the Peek): outfit / background 200×356 (the clip's frame when the
+// clip's own is kept), a reference 240×240. Everything writes through useWanVideo.
 
 import { useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import WardrobeRow, { type WardrobePic } from "@/components/bar/WardrobeRow";
-import PropsGrid, { PropLabelDialog } from "@/components/bar/PropsGrid";
+import PropsGrid from "@/components/bar/PropsGrid";
 import { WardrobeFinder } from "@/components/ui/WardrobeFinder";
 import { useWardrobe } from "@/lib/useWardrobe";
 import { characterAvatar } from "@/lib/characters";
@@ -60,8 +60,6 @@ export default function BarSlots({ v, who, onNextWho, onPeek }: {
   const outfits = useMemo(() => lib.items.filter((x) => x.kind === "outfit"), [lib.items]);
   const backgrounds = useMemo(() => lib.items.filter((x) => x.kind === "background"), [lib.items]);
   const [finder, setFinder] = useState<{ kind: WardrobeKind; i: number } | null>(null);
-  const [labelQueue, setLabelQueue] = useState<File[]>([]);
-  const [labelTotal, setLabelTotal] = useState(0);
   // phone (2026-09-27): no hover, so no Peek — a slot tap opens the finder as it does on desktop
   const phone = useIsPhone();
 
@@ -144,13 +142,7 @@ export default function BarSlots({ v, who, onNextWho, onPeek }: {
       <PropsGrid
         props={propTiles}
         max={v.maxProps}
-        onAdd={(files) => {
-          const room = v.maxProps - v.props.length - labelQueue.length;
-          const take = files.slice(0, Math.max(0, room));
-          if (!take.length) return;
-          setLabelQueue((qq) => [...qq, ...take]);
-          setLabelTotal((n) => (labelQueue.length ? n : 0) + take.length);
-        }}
+        onAddUrl={(url, label, name) => v.addPropUrl(url, label, name)}
         onRemove={(k) => {
           onPeek(null);
           v.removeProp(k);
@@ -159,27 +151,11 @@ export default function BarSlots({ v, who, onNextWho, onPeek }: {
           const p = k === null ? null : propTiles[k];
           onPeek(
             p && el && k !== null
-              ? { key: `r:${k}`, el, title: "Prop", sub: p.label, src: p.url, w: 240, h: 240, token: p.uploading ? undefined : p.token }
+              ? { key: `r:${k}`, el, title: "Misc", sub: p.label, src: p.url, w: 240, h: 240, token: p.uploading ? undefined : p.token }
               : null,
           );
         }}
       />
-      {labelQueue.length > 0 &&
-        createPortal(
-          <PropLabelDialog
-            key={`${labelQueue[0].name}-${labelQueue.length}`}
-            file={labelQueue[0]}
-            index={labelTotal - labelQueue.length + 1}
-            total={labelTotal}
-            onCancel={() => setLabelQueue((qq) => qq.slice(1))}
-            onAdd={(label) => {
-              const f = labelQueue[0];
-              setLabelQueue((qq) => qq.slice(1));
-              v.addProp(f, label);
-            }}
-          />,
-          document.body,
-        )}
       <WardrobeFinder
         kind={finder?.kind ?? "outfit"}
         open={!!finder}
