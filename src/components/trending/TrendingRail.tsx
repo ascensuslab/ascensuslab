@@ -15,8 +15,13 @@
 //             its signed link can't take the cache-busting query) · Copy caption · Mark done / todo
 // The copy route re-reads the item by id and copies originals to our storage (own files pass through);
 // nothing is staged unless every file landed (a refused / expired link → a toast with the reason; an
-// item gone from the feed → a toast, and it leaves the list). A successful Send or Copy caption also
-// marks the item done — silently, best effort (PLAN.md §3).
+// item gone from the feed → a toast, and it leaves the list). A Send no longer retires the item (Fable,
+// 2026-09-30): with a model chosen it marks it done for that model, with All models nothing; Copy caption
+// marks nothing.
+// Done by (2026-09-30, Adam's model selector): under the handle, DoneByRows — Assigned (read-only) and Done
+// by (toggles, "+ model"); no "model" KV any more. The foot's last row follows the Model chip: a model X
+// chosen → one wide "Done for X" / "Undo for X" (models_done ± X); All models → "Retire" (status done =
+// done for every model, Adam's Done-for-all) and "Done by…" (the picker: tick several → one PATCH).
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -32,8 +37,11 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { fmtBytes, fmtClock, networkLabel, openOnLabel, relTime } from "@/lib/trending/format";
 import type { TrendingCopiedFile, TrendingItem, TrendingMedia, TrendingMeta, TrendingStatus } from "@/lib/trending/types";
 import { SpeakerGlyph } from "@/components/trending/icons";
+import { DoneByRows, ModelPicker, modelNames } from "@/components/trending/TrendingDoneBy";
+import { doneFor } from "@/lib/trending/format";
 
 type SetStatus = (it: TrendingItem, s: TrendingStatus, opts?: { silent?: boolean; keepalive?: boolean }) => Promise<void>;
+type SetModelsDone = (it: TrendingItem, names: string[]) => Promise<void>;
 type Busy = "clips" | "photos" | "canvas" | null;
 type Measured = { w: number; h: number; d: number | null };
 
@@ -65,8 +73,11 @@ export default function TrendingRail({
   item,
   meta,
   none,
+  modelX,
   onClose,
   onStatus,
+  onModelsDone,
+  onSent,
   onGone,
   onTag,
 }: {
@@ -74,8 +85,13 @@ export default function TrendingRail({
   meta: TrendingMeta | null;
   /** the "nothing selected" blurb (default: Trending's) */
   none?: { title: string; text: string };
+  /** the Model chip's model (undefined = All models) */
+  modelX?: string;
   onClose: () => void;
   onStatus: SetStatus;
+  onModelsDone: SetModelsDone;
+  /** a Send went out (useTrending.markSent: done for the chosen model, or nothing) */
+  onSent: (list: TrendingItem[]) => void;
   onGone: (id: string) => void;
   onTag: (slug: string) => void;
 }) {
@@ -89,24 +105,31 @@ export default function TrendingRail({
       </SidePanel>
     );
   }
-  return <RailItem item={item} meta={meta} onClose={onClose} onStatus={onStatus} onGone={onGone} onTag={onTag} />;
+  return <RailItem item={item} meta={meta} modelX={modelX} onClose={onClose} onStatus={onStatus} onModelsDone={onModelsDone} onSent={onSent} onGone={onGone} onTag={onTag} />;
 }
 
 function RailItem({
   item,
   meta,
+  modelX,
   onClose,
   onStatus,
+  onModelsDone,
+  onSent,
   onGone,
   onTag,
 }: {
   item: TrendingItem;
   meta: TrendingMeta | null;
+  modelX?: string;
   onClose: () => void;
   onStatus: SetStatus;
+  onModelsDone: SetModelsDone;
+  onSent: (list: TrendingItem[]) => void;
   onGone: (id: string) => void;
   onTag: (slug: string) => void;
 }) {
+  const [picking, setPicking] = useState(false);
   const router = useRouter();
   const [k, setK] = useState(0);
   const [muted, setMuted] = useState(true);
@@ -123,6 +146,12 @@ function RailItem({
   const shown: TrendingMedia = item.media[at];
   const reel = item.type === "reel";
   const done = item.status === "done";
+  const doneX = modelX ? doneFor(item, modelX) : false;
+  const allModels = modelNames(
+    (meta?.models ?? []).map((m) => m.id),
+    item.models,
+    item.models_done,
+  );
   const pics = item.media.map((m, i) => (m.kind === "image" && m.url ? i : -1)).filter((i) => i >= 0);
 
   // ← → through a carousel (not while typing)
@@ -199,10 +228,9 @@ function RailItem({
     }
   }
 
-  /** a Send happened: done, silently (the page is leaving — keepalive) */
-  const used = () => {
-    if (!done) void onStatus(item, "done", { silent: true, keepalive: true });
-  };
+  /** a Send happened (the page is leaving): with a model X, done for X — silently, keepalive; with All
+   *  models nothing (a Send never retires — Fable's rule, 2026-09-30) */
+  const used = () => onSent([item]);
 
   async function sendClips() {
     const files = await copy([0], "clips");
@@ -249,7 +277,6 @@ function RailItem({
       return;
     }
     toast({ kind: "ok", title: "Caption copied", detail: `${item.caption.length.toLocaleString()} characters` });
-    if (!done) void onStatus(item, "done", { silent: true });
   }
 
   // size: reel "1080×1920 · 0:14 · 12 MB"; carousel "5 slides · 1080×1350 · 8.4 MB" (the shown slide's
@@ -307,9 +334,38 @@ function RailItem({
       <button type="button" className="st-btn" disabled={!item.caption} title={item.caption ? "copy the full caption" : "no caption"} onClick={copyCaption}>
         Copy caption
       </button>
-      <button type="button" className="st-btn" onClick={() => void onStatus(item, done ? "todo" : "done")}>
-        {done ? "Mark todo" : "Mark done"}
-      </button>
+      {modelX ? (
+        <button
+          type="button"
+          className="st-btn wide"
+          title={doneX ? `take ${modelX} off the done-by list` : `add ${modelX} to the done-by list`}
+          onClick={() => void onModelsDone(item, doneX ? item.models_done.filter((m) => m !== modelX) : [...item.models_done, modelX])}
+        >
+          {doneX ? `Undo for ${modelX}` : `Done for ${modelX}`}
+        </button>
+      ) : (
+        <>
+          <button type="button" className="st-btn" title={done ? "back to todo" : "done for every model"} onClick={() => void onStatus(item, done ? "todo" : "done")}>
+            {done ? "Unretire" : "Retire"}
+          </button>
+          <span className="st-tr-fwrap">
+            <button type="button" className="st-btn" aria-haspopup="listbox" aria-expanded={picking} title="tick the models that have done it" onMouseDown={(e) => e.stopPropagation()} onClick={() => setPicking((o) => !o)}>
+              Done by…
+            </button>
+            <ModelPicker
+              key={picking ? "open" : "shut"}
+              open={picking}
+              onClose={() => setPicking(false)}
+              mode="pick"
+              names={allModels}
+              initial={item.models_done}
+              title="Done by"
+              style={{ top: "auto", bottom: "calc(100% + 6px)", left: "auto", right: 0 }}
+              onSave={(names) => void onModelsDone(item, names)}
+            />
+          </span>
+        </>
+      )}
     </div>
   );
 
@@ -363,13 +419,18 @@ function RailItem({
       )}
       <div className="st-tr-who">
         <b title={item.author_handle}>{item.author_handle}</b>
-        <StatusPill state={done ? "done" : "queued"}>{done ? "done" : "todo"}</StatusPill>
+        {modelX ? (
+          <StatusPill state={doneX ? "done" : "queued"}>{doneX ? `done for ${modelX}` : `todo for ${modelX}`}</StatusPill>
+        ) : (
+          <StatusPill state={done ? "done" : "queued"}>{done ? "done" : "todo"}</StatusPill>
+        )}
       </div>
       {item.original_url && (
         <a className="st-tr-open" href={item.original_url} target="_blank" rel="noreferrer noopener">
           {openOnLabel(item)}
         </a>
       )}
+      <DoneByRows item={item} allModels={allModels} onSave={(names) => void onModelsDone(item, names)} />
       {item.caption ? (
         <div className="st-tr-cap">
           <p ref={capRef} className={capOpen ? undefined : "fold"}>
@@ -395,7 +456,6 @@ function RailItem({
       )}
       <div className="st-tr-kv">
         <KV k="network" v={networkLabel(item.network)} />
-        <KV k="model" v={item.model?.name ?? "—"} />
         <KV k="added by" v={item.added_by.name} />
         <KV k="added" v={<span title={new Date(item.created_at).toLocaleString()}>{relTime(item.created_at, now)}</span>} />
         <KV k="size" v={size || "—"} />

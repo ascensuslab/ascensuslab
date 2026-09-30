@@ -33,6 +33,8 @@ export interface TrendingSource {
   profileReels(handle: string, q: { network?: string; cursor?: string; limit?: number }): Promise<TrendingProfileReels | null>;
   /** "unsupported" = the agency has no status sync yet (its PATCH answered 404 / 405 / 501) */
   setStatus(id: string, status: TrendingStatus): Promise<"ok" | "unsupported">;
+  /** Done by (2026-09-30): replace the item's models_done — "unsupported" = no such write on the agency yet */
+  setModelsDone(id: string, names: string[]): Promise<"ok" | "unsupported">;
 }
 
 /** The source for this user's request: the agency when TRENDING_API_URL AND TRENDING_API_KEY are set

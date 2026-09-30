@@ -14,12 +14,16 @@
 // Multi-select (2026-09-30): GridTile's pick — the check (hover; always shown while anything is picked),
 // ⌘ / ctrl-click toggles, ⇧-click adds the range (TrendingPage's useRangeSelect); a picked tile has the
 // .on look (History's ring). A plain click still opens the panel. No pick on phone (`onPick` undefined).
+// Done by (2026-09-30): the models that have done it as ONE small mono pill bottom-left beside the network
+// glyph ("Elena · Aria", 3 at most then "+n"), gone on hover with the glyph (the hover meta takes the corner).
+// Such an item is NOT dimmed — only a retired one (status done) is; with a model chosen (`doneFor`), an
+// item done for that model is.
 
 import GridTile from "@/components/ui/GridTile";
 import LazyVideo from "@/components/ui/LazyVideo";
 import { dayLabel, groupByDay } from "@/components/history/useHistoryData";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { fmtClock, matchesSearch } from "@/lib/trending/format";
+import { doneByText, fmtClock, matchesSearch } from "@/lib/trending/format";
 import { TRENDING_PAGE_SIZE, type TrendingItem, type TrendingMedia } from "@/lib/trending/types";
 import { NetworkGlyph, StackGlyph, hasNetworkGlyph } from "@/components/trending/icons";
 
@@ -40,6 +44,7 @@ function Tile({
   picked,
   pickVisible,
   onPick,
+  dim,
 }: {
   it: TrendingItem;
   cur: boolean;
@@ -47,12 +52,14 @@ function Tile({
   picked: boolean;
   pickVisible: boolean;
   onPick?: (shift: boolean) => void;
+  /** retired, or done for the chosen model */
+  dim: boolean;
 }) {
   const m0 = it.media[0];
   const empty = !m0?.url;
   const reel = it.type === "reel";
   return (
-    <div className={`st-tr-cell${it.status === "done" ? " done" : ""}`} data-trending-id={it.id} data-type={it.type} data-status={it.status}>
+    <div className={`st-tr-cell${dim ? " done" : ""}`} data-trending-id={it.id} data-type={it.type} data-status={it.status} data-models={it.models.join(",")} data-done-by={it.models_done.join(",")}>
       <GridTile
         aspect={TILE_ASPECT}
         current={cur}
@@ -89,6 +96,11 @@ function Tile({
             <NetworkGlyph network={it.network} />
           </span>
         )}
+        {it.models_done.length > 0 && (
+          <span className={`st-badge num st-tr-doneby${hasNetworkGlyph(it.network) ? "" : " first"}`} title={`done by ${it.models_done.join(", ")}`}>
+            {doneByText(it.models_done)}
+          </span>
+        )}
       </GridTile>
     </div>
   );
@@ -122,6 +134,7 @@ export function TrendingGrid({
   picked,
   onPick,
   emptyText,
+  doneFor,
 }: {
   items: TrendingItem[] | null;
   total: number;
@@ -143,6 +156,8 @@ export function TrendingGrid({
   onPick?: (id: string, shift: boolean) => void;
   /** the empty box's line when nothing is filtered (a profile's library says whose) */
   emptyText?: string;
+  /** the Model chip's model: an item done for it is dimmed (undefined = All models: retired only) */
+  doneFor?: string;
 }) {
   const errLine = error && (
     <div className="st-tr-err" role="alert">
@@ -218,6 +233,7 @@ export function TrendingGrid({
                 picked={picked.has(it.id)}
                 pickVisible={picked.size > 0}
                 onPick={onPick ? (shift) => onPick(it.id, shift) : undefined}
+                dim={it.status === "done" || (!!doneFor && it.models_done.includes(doneFor))}
               />
             ))}
           </div>

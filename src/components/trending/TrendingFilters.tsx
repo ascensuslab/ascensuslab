@@ -1,5 +1,7 @@
 "use client";
 
+// Done by (2026-09-30, Adam's UI): the Model chip is the page's primary control — "All models" unset (its
+// list's first row too), the model's name when set; with a model the list is that model's (TrendingPage).
 // Trending · the filter chips (2026-09-30, PLAN.md §1): Country · Network · Tag · Model · Added by, each
 // a Popover list from /api/trending/meta ("Any …" first). Unset = the chip's name; set = the value as
 // the chip's text, filled like an on pill, with a ✕ that clears it. The lists come once per visit;
@@ -16,12 +18,12 @@ import type { TrendingFilters } from "@/components/trending/useTrending";
 type Key = "country" | "network" | "tag" | "model" | "added_by";
 type Option = { value: string; name: string };
 
-const LABEL: Record<Key, string> = { country: "Country", network: "Network", tag: "Tag", model: "Model", added_by: "Added by" };
+const LABEL: Record<Key, string> = { country: "Country", network: "Network", tag: "Tag", model: "All models", added_by: "Added by" };
 const ANY: Record<Key, string> = {
   country: "Any country",
   network: "Any network",
   tag: "Any tag",
-  model: "Any model",
+  model: "All models",
   added_by: "Anyone",
 };
 
@@ -71,7 +73,7 @@ function Chip({
           className="lbl"
           aria-haspopup="listbox"
           aria-expanded={open}
-          title={value ? `${LABEL[k]}: ${display} · change` : `Filter by ${LABEL[k].toLowerCase()}`}
+          title={value ? `${k === "model" ? "Model" : LABEL[k]}: ${display} · change` : k === "model" ? "Pick a model: its assignments, split by what it has done" : `Filter by ${LABEL[k].toLowerCase()}`}
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => {
             if (!open && metaError) onRetry();

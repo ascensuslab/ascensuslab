@@ -19,7 +19,9 @@
 .st-tr-src.off .dot{background:#e5534b}
 
 /* ── the bar: History's .st-hbar + the filter chips; the search gives way first ── */
-.st-tr-bar .st-hsearch{flex:0 1 220px;width:auto;min-width:130px}
+.st-tr-bar .st-hsearch{flex:0 1 220px;width:auto;min-width:110px}
+/* two segs + five chips + the search in 928 px at 1440 ("All models" is the long one): a little tighter */
+.st-tr-bar .st-seg>*{padding-left:8px;padding-right:8px}
 .st-tr-bar .st-seg+.st-seg{margin-left:2px} /* type · status side by side */
 .st-tr-chips{display:flex;align-items:center;gap:4px;flex:none;margin-left:6px}
 .st-tr-fwrap{position:relative;display:inline-flex;flex:none}
@@ -27,7 +29,7 @@
   font-size:var(--t-xs);line-height:1.35}
 .st-tr-fchip:hover{color:var(--text)}
 .st-tr-fchip.on{background:var(--text);color:var(--ground);font-weight:600}
-.st-tr-fchip>button{appearance:none;border:0;background:none;color:inherit;font:inherit;padding:5px 11px;white-space:nowrap;cursor:pointer}
+.st-tr-fchip>button{appearance:none;border:0;background:none;color:inherit;font:inherit;padding:5px 9px;white-space:nowrap;cursor:pointer}
 .st-tr-fchip>.lbl{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .st-tr-fchip.on>.lbl{padding-right:3px}
 .st-tr-fchip>.x{flex:none;padding:5px 10px 5px 3px;font-size:9px;opacity:.7}
@@ -58,7 +60,10 @@
 .st-tr-grid .rs-tile .ov .meta>.sep{display:none}
 .st-tr-len{right:6px;top:6px;z-index:2}
 .st-tr-net{left:6px;bottom:6px;z-index:2;padding:4px;transition:opacity var(--m-fade)}
-.st-tr-grid .rs-tile:hover .st-tr-net{opacity:0}
+.st-tr-grid .rs-tile:hover .st-tr-net,.st-tr-grid .rs-tile:hover .st-tr-doneby{opacity:0}
+/* Done by (2026-09-30): the models that did it, one mono pill beside the glyph (10 px like the hover meta) */
+.st-tr-doneby{left:32px;bottom:6px;z-index:2;max-width:calc(100% - 40px);overflow:hidden;text-overflow:ellipsis;font-size:10px;transition:opacity var(--m-fade)}
+.st-tr-doneby.first{left:6px;max-width:calc(100% - 12px)}
 
 /* ── the side panel: the file first, then who, the caption, the tags, the facts; actions in the foot ── */
 .st-tr-stage{position:relative;flex:none;height:min(360px,40vh);border-radius:14px;overflow:hidden;background:#000}
@@ -94,9 +99,12 @@
 .st-tr-tag:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
 .st-tr-kv{display:flex;flex-direction:column}
 .st-tr-kv>.rs-kv:last-child{border-bottom:0}
-/* the foot: the send (full width), Use as Studio canvas (a carousel's), then three small ones */
+/* the foot: the send (full width), Use as Studio canvas (a carousel's), then two per row — Download · Copy
+   caption, then Retire · Done by… (All models) or one wide "Done for X" (a model chosen) */
 .st-tr-side .st-side-foot{display:block;padding:12px 16px}
-.st-tr-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.st-tr-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.st-tr-acts>.st-tr-fwrap{display:flex;min-width:0}
+.st-tr-acts>.st-tr-fwrap>.st-btn{flex:1;min-width:0}
 .st-tr-acts .st-btn{min-width:0;padding:0 8px;overflow:hidden;text-overflow:ellipsis}
 .st-tr-acts .wide{grid-column:1/-1}
 .st-tr-acts .st-btn.primary{height:40px}
@@ -158,3 +166,28 @@
   .st-tr-profiles{grid-template-columns:minmax(0,1fr)}
   .st-tr-crumb{order:4;flex:1 0 100%;margin-left:0}
 }
+
+/* ── Done by (2026-09-30): the panel's Assigned / Done by rows, their chips, the model picker ── */
+.st-tr-models{display:flex;flex-direction:column;gap:6px}
+.st-tr-models .row{display:flex;align-items:baseline;gap:10px;min-width:0}
+.st-tr-models .k{flex:none;width:62px;font-size:var(--t-xs);color:var(--text-3)}
+.st-tr-models .v{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.st-tr-models .any{font-size:var(--t-xs);color:var(--text-3)}
+.st-tr-mchip{appearance:none;border:0;display:inline-flex;align-items:center;padding:2px 9px;border-radius:var(--r-pill);font:inherit;font-size:var(--t-xs);
+  line-height:1.5;white-space:nowrap}
+.st-tr-mchip.out{background:none;box-shadow:inset 0 0 0 1px var(--line-strong);color:var(--text-2)}
+.st-tr-mchip.out.did{color:var(--text)}
+.st-tr-mchip.on{background:var(--text);color:var(--ground);font-weight:600;cursor:pointer}
+.st-tr-mchip.on:hover{opacity:.8}
+.st-tr-mchip.add{background:var(--surface-3);color:var(--text-2);cursor:pointer}
+.st-tr-mchip.add:hover{color:var(--text)}
+.st-tr-mchip:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-tr-mpick{display:flex;flex-direction:column}
+.st-tr-mpick .ph .t{font-weight:700;font-size:var(--t-sm)}
+.st-tr-mpick .row{appearance:none;border:0;background:none;display:flex;align-items:center;gap:8px;width:100%;padding:8px 12px;border-radius:10px;
+  font:inherit;font-size:var(--t-sm);color:var(--text);text-align:left;cursor:pointer}
+.st-tr-mpick .row:hover{background:var(--surface-3)}
+.st-tr-mpick .row.st-check{color:var(--text)}
+.st-tr-mpick .ft{display:flex;align-items:center;gap:10px;padding:8px 6px 4px 12px;border-top:1px solid var(--line);margin-top:4px}
+.st-tr-mpick .ft .n{flex:1;font-size:var(--t-xs);color:var(--text-3)}
+.st-tr-mpick .ft .st-btn{height:30px;padding:0 14px}

@@ -56,6 +56,11 @@ export type TrendingItem = {
   tags: string[];
   /** `model`, else the first of the live feed's `models` */
   model: TrendingRef | null;
+  /** Done by (2026-09-30): the models this trend is ASSIGNED to (Adam assigns; names = /meta models' ids) */
+  models: string[];
+  /** the models it has been done for — "done by". Not `status`: an item done for some models stays todo
+   *  (status "done" = retired, done for every model — Adam's side decides it) */
+  models_done: string[];
   /** a string in the live feed → { id: s, name: s } */
   added_by: TrendingRef;
   created_at: string;
@@ -111,6 +116,8 @@ export type TrendingQuery = {
   tag?: string;
   model?: string;
   added_by?: string;
+  /** the items a model hasn't done yet — Adam's side doesn't filter by it yet (NOT_DONE_BY_FILTER) */
+  not_done_by?: string;
   since?: string;
   cursor?: string;
   limit?: number;
@@ -142,6 +149,17 @@ export const MAX_COPY_TOTAL = 60;
 
 /** PATCH /api/trending/[id] → "unsupported" = the agency has no status sync yet (404/405/501) */
 export type TrendingStatusAnswer = { result: "ok" | "unsupported"; status: TrendingStatus };
+/** PATCH /api/trending/[id] { models_done } → the list as saved */
+export type TrendingModelsAnswer = { result: "ok" | "unsupported"; models_done: string[] };
+
+/** a models_done list as the PATCH takes it: ≤ 20 names, each 1–40 characters */
+export const MAX_MODELS_DONE = 20;
+export const MAX_MODEL_NAME = 40;
+
+/** Adam's list filter `not_done_by=<model>` doesn't filter yet (2026-09-30: it answers everything) — while
+ *  false the page splits a model's list itself (model=X, status=all, Todo / Done from models_done); flip it
+ *  once the agency filters, and a model's Todo asks `not_done_by=X` instead. */
+export const NOT_DONE_BY_FILTER = false;
 
 export const TRENDING_PAGE_SIZE = 50;
 export const TRENDING_MAX_LIMIT = 100;

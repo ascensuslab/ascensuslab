@@ -10,6 +10,8 @@
 //   Empty storage → 12 items whose media `url` is "" (the page shows skeleton tiles, nothing breaks).
 // Profiles (2026-09-30): two followed profiles out of the same items — PROFILES below, one "ready", one
 // still "downloading" — whose reels are that handle's items (source "profile", profile { handle }).
+// Done by (2026-09-30): every item is assigned 0–3 of the six model names and done for 0–2 of those, by
+// index; setModelsDone replaces the list in memory like setStatus.
 // Mark done / todo works here (setStatus), in this server process's memory — the state lives on
 // globalThis because each route is its own bundle. The built list is cached per user for TTL_MS.
 
@@ -48,11 +50,9 @@ const TAGS = [
   { slug: "beauty", name: "Beauty" },
   { slug: "street-style", name: "Street style" },
 ];
-const MODELS = [
-  { id: "mdl-aria", name: "Aria" },
-  { id: "mdl-mila", name: "Mila" },
-  { id: "mdl-zoe", name: "Zoé" },
-];
+/** the agency's model names (its /meta models: id = name) */
+const MODEL_NAMES = ["Anna", "Aria", "Elena", "Elsa", "Katzu", "Valentine"];
+const MODELS = MODEL_NAMES.map((n) => ({ id: n, name: n }));
 const ADDED_BY = [
   { id: "u-adam", name: "Adam" },
   { id: "u-daniel", name: "Daniel" },
@@ -73,7 +73,7 @@ const VIDEO_EXT: Record<string, string> = { mp4: "video/mp4", webm: "video/webm"
 const IMAGE_EXT: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
 
 type Obj = { key: string; at: number; bytes: number; kind: "video" | "image"; type: string };
-type Mark = { status: TrendingStatus; updated_at: string };
+type Mark = { status?: TrendingStatus; models_done?: string[]; updated_at: string };
 type MockState = {
   cache: Map<string, { at: number; items: TrendingItem[] }>;
   marks: Map<string, Map<string, Mark>>;
@@ -148,7 +148,12 @@ function itemOf(id: string, type: TrendingType, media: TrendingMedia[], i: numbe
         : `https://www.instagram.com/${type === "reel" ? "reel" : "p"}/${code}/`,
     caption: CAPTIONS[i % CAPTIONS.length],
     tags: [TAGS[i % TAGS.length].slug, ...(i % 2 ? [TAGS[(i + 3) % TAGS.length].slug] : [])],
-    model: i % 4 === 3 ? null : MODELS[i % MODELS.length],
+    ...(() => {
+      // assigned: 0–3 names from a rotating start; done for: the first 0–2 of them
+      const n = i % 4;
+      const models = Array.from({ length: n }, (_, k) => MODEL_NAMES[(i * 2 + k) % MODEL_NAMES.length]);
+      return { model: models[0] ? { id: models[0], name: models[0] } : null, models, models_done: models.slice(0, Math.min(n, i % 3)) };
+    })(),
     added_by: ADDED_BY[i % ADDED_BY.length],
     created_at: created,
     updated_at: created,
@@ -218,7 +223,8 @@ function matches(it: TrendingItem, q: TrendingQuery): boolean {
   if (q.country && it.country !== q.country) return false;
   if (q.network && it.network !== q.network) return false;
   if (q.tag && !it.tags.includes(q.tag)) return false;
-  if (q.model && it.model?.id !== q.model) return false;
+  if (q.model && !it.models.includes(q.model)) return false;
+  if (q.not_done_by && it.models_done.includes(q.not_done_by)) return false;
   if (q.added_by && it.added_by.id !== q.added_by) return false;
   // inclusive: a poll never misses a change stamped in the same millisecond (the page merges by id)
   if (q.since && it.updated_at < q.since) return false;
@@ -298,7 +304,16 @@ export function mockSource(userId: string): TrendingSource {
         throw new TrendingSourceError("This item is gone from the feed.", 404);
       }
       const marks = state.marks.get(userId) ?? new Map<string, Mark>();
-      marks.set(id, { status, updated_at: new Date().toISOString() });
+      marks.set(id, { ...marks.get(id), status, updated_at: new Date().toISOString() });
+      state.marks.set(userId, marks);
+      return "ok";
+    },
+    async setModelsDone(id, names) {
+      if (!(await items(userId)).some((it) => it.id === id)) {
+        throw new TrendingSourceError("This item is gone from the feed.", 404);
+      }
+      const marks = state.marks.get(userId) ?? new Map<string, Mark>();
+      marks.set(id, { ...marks.get(id), models_done: names, updated_at: new Date().toISOString() });
       state.marks.set(userId, marks);
       return "ok";
     },

@@ -8,6 +8,8 @@
 // `media: []` (+ `unavailable_reason`) = no file → skipped quietly (agency.ts logs one summary per list).
 
 import {
+  MAX_MODEL_NAME,
+  MAX_MODELS_DONE,
   TRENDING_MAX_LIMIT,
   TRENDING_TYPES,
   type TrendingItem,
@@ -52,7 +54,7 @@ export function readQuery(sp: URLSearchParams): TrendingQuery {
   if (/^[A-Z]{2}$/.test(country)) q.country = country;
   const network = (sp.get("network") ?? "").toLowerCase();
   if (NETWORK_RE.test(network)) q.network = network;
-  for (const k of ["tag", "model", "added_by"] as const) {
+  for (const k of ["tag", "model", "added_by", "not_done_by"] as const) {
     const v = (sp.get(k) ?? "").trim();
     if (VALUE_RE.test(v)) q[k] = v;
   }
@@ -68,7 +70,7 @@ export function readQuery(sp: URLSearchParams): TrendingQuery {
 /** The query as a search string in a fixed order ("" when empty) — no leading "?". */
 export function querySearch(q: TrendingQuery): string {
   const sp = new URLSearchParams();
-  const order: (keyof TrendingQuery)[] = ["type", "status", "country", "network", "tag", "model", "added_by", "since", "cursor", "limit"];
+  const order: (keyof TrendingQuery)[] = ["type", "status", "country", "network", "tag", "model", "added_by", "not_done_by", "since", "cursor", "limit"];
   for (const k of order) {
     const v = q[k];
     if (v !== undefined && v !== "") sp.set(k, String(v));
@@ -84,6 +86,19 @@ function readRef(v: unknown): TrendingRef | null {
   const id = str(o.id).trim() || (typeof o.id === "number" ? String(o.id) : "");
   if (!id) return null;
   return { id, name: str(o.name).trim() || id };
+}
+
+/** model names (Done by, 2026-09-30): strings — or refs, their id — trimmed, 1–MAX_MODEL_NAME, deduped, ≤ MAX_MODELS_DONE */
+export function readNames(v: unknown): string[] {
+  const out: string[] = [];
+  for (const x of Array.isArray(v) ? v : []) {
+    if (typeof x !== "string" && (!x || typeof x !== "object")) continue; // a name, or a ref — not a number
+    const r = readRef(x);
+    const n = r?.id.trim() ?? "";
+    if (n && n.length <= MAX_MODEL_NAME && !out.includes(n)) out.push(n);
+    if (out.length >= MAX_MODELS_DONE) break;
+  }
+  return out;
 }
 
 /** a tag: a slug string, or { slug, name } → { slug, name } */
@@ -154,6 +169,13 @@ export function readItem(v: unknown, skip?: (s: SkipReason) => void): TrendingIt
     caption: typeof o.caption === "string" && o.caption.trim() ? o.caption : null,
     tags: [...new Set((Array.isArray(o.tags) ? o.tags : []).map(readTag).filter((t): t is { slug: string; name: string } => t !== null).map((t) => t.slug))],
     model: readRef(o.model) ?? (Array.isArray(o.models) ? (o.models.map(readRef).find((r): r is TrendingRef => r !== null) ?? null) : null),
+    // Done by: `models` = assigned (an old single `model` counts as the one), `models_done` = done for
+    models: (() => {
+      const names = readNames(o.models);
+      const one = readRef(o.model);
+      return names.length === 0 && one ? [one.id] : names;
+    })(),
+    models_done: readNames(o.models_done),
     added_by: readRef(o.added_by) ?? { id: "", name: "—" },
     created_at: created,
     updated_at: Number.isFinite(Date.parse(updated)) ? updated : created,

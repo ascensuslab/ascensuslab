@@ -22,6 +22,11 @@
 // crumb "Profiles › @handle · 315 reels", then the SAME grid, panel, multi-select and Sends over that
 // profile's reels (useTrending's profile source — no poll, no status filter). Leaving Trending keeps its
 // query for the way back (sessionStorage TRENDING_QS_KEY).
+// Done by (2026-09-30, Adam's UI): the Model chip is the primary control ("All models" when unset,
+// `model=X` in the URL). With X, the list is X's assignments split by X's done-by (useTrending) — Todo = not
+// done for X — and a page that splits to nothing loads the next by itself; the panel / foot / bar mark
+// "Done for X". With All models, Todo / Done is the agency's status; items done for some models stay in Todo,
+// un-dimmed, with their done-by pill.
 
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -113,6 +118,9 @@ export default function TrendingPage() {
   const now = useNow(30_000);
   const phone = useIsPhone();
   const cards = view.scope === "profiles" && !profile;
+  // Done by: the Model chip's model (Trending only), and every model the pickers offer
+  const modelX = view.scope === "trending" ? filters.model : undefined;
+  const allModels = useMemo(() => (meta?.models ?? []).map((m) => m.id), [meta]);
   // the markets = the distinct countries of the followed profiles (a new market appears by itself)
   const markets = useMemo(
     () => [...new Set((prof.profiles ?? []).map((p) => p.country.toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)))].sort(),
@@ -128,6 +136,13 @@ export default function TrendingPage() {
   const visibleIds = useMemo(() => visible.map((i) => i.id), [visible]);
   const { picked, pick, none, setPicked } = useRangeSelect(visibleIds);
   const picks = visible.filter((i) => picked.has(i.id));
+
+  // a model's list is split here: a loaded page that shows nothing → the next one, by itself
+  const autoMore = !!modelX && !!feed.items && visible.length === 0 && feed.hasMore && !feed.loadingMore && !feed.reloading && !feed.error;
+  const { loadMore } = feed;
+  useEffect(() => {
+    if (autoMore) queueMicrotask(loadMore);
+  }, [autoMore, loadMore, feed.items]);
 
   // back from Bulk: what the last Send left selected
   useEffect(() => {
@@ -321,6 +336,7 @@ export default function TrendingPage() {
             onClearFilters={() => go("")}
             picked={picked}
             onPick={phone ? undefined : pick}
+            {...(modelX ? { doneFor: modelX } : {})}
           />
         )}
         {!phone && picks.length > 0 && (
@@ -333,6 +349,10 @@ export default function TrendingPage() {
             }}
             setStatusMany={feed.setStatusMany}
             markSent={feed.markSent}
+            {...(modelX ? { modelX } : {})}
+            allModels={allModels}
+            setModelsDoneMany={feed.setModelsDoneMany}
+            {...(profile ? { zipName: profile.handle } : {})}
           />
         )}
       </div>
@@ -343,6 +363,9 @@ export default function TrendingPage() {
         {...(view.scope === "profiles" ? { none: PROFILES_NONE } : {})}
         onClose={() => setSel(null)}
         onStatus={feed.setStatus}
+        onModelsDone={feed.setModelsDone}
+        onSent={(list) => feed.markSent(list)}
+        {...(modelX ? { modelX } : {})}
         onGone={(id) => {
           feed.drop(id);
           setSel(null);

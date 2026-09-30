@@ -48,3 +48,11 @@ export function matchesSearch(it: TrendingItem, q: string): boolean {
     it.tags.some((t) => t.toLowerCase().includes(n))
   );
 }
+
+/** Done by (2026-09-30): is the item done for model `x` — done by it, or retired (done for every model) */
+export const doneFor = (it: TrendingItem, x: string): boolean => it.status === "done" || it.models_done.includes(x);
+
+/** "Elena · Aria" — at most `max` names, then "+n" */
+export function doneByText(names: string[], max = 3): string {
+  return names.length > max ? `${names.slice(0, max).join(" · ")} +${names.length - max}` : names.join(" · ");
+}
