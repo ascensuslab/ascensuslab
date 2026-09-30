@@ -26,6 +26,14 @@
 // (useJobsFeed). Reuse of a swap row = "Run again" (reuseSwap); a result can become the next
 // canvas (reuseAsCanvas); a failed one is sent again as it was, its written prompt included
 // (retrySwap — the failed card's Retry).
+//
+// Studio › Upscale (2026-09-30, Daniel — opus5-changes/2026-09-30-upscale/PLAN.md): the third tab, BytePlus's
+// video upscaler on the user's own Atlas key; its form `upscale` (useUpscale — the whole clip + 720p | 1080p).
+// `generateUpscale()`: the card lands at once (mode "upscale", params.upscale, the clip's colours), then
+// POST /api/upscale — the route inserts the row first (under the card's id), then submits. A refused POST
+// turns the card into the failed tile with the reason (`unsent` when no row was written), like the Video
+// bar's. The lightbox's "Upscale" on a finished video = upscaleRow (that video in the Upscale tab); Reuse of
+// an upscale row = "Run again" (reuseUpscale: its source and resolution back in the tab).
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -53,12 +61,22 @@ import {
   type SwapRefAssets,
   type SwapSnapshot,
 } from "@/components/studio/useSwapImage";
+import {
+  UPSCALE_FPS,
+  UPSCALE_MODEL,
+  UPSCALE_USD_PER_SECOND,
+  UpscaleApiError,
+  postUpscale,
+  upscaleOf,
+  useUpscale,
+  type UpscaleSnapshot,
+} from "@/components/studio/useUpscale";
 
 /** Studio › Video's filter pills: every video, one character's (by name), the failed ones. */
 export type VideoFilter = { kind: "all" } | { kind: "failed" } | { kind: "character"; name: string };
 
-/** The bar's tab (2026-09-29): Video (Wan 3.0) | Image (the one-click swap). */
-export type BarMode = "video" | "image";
+/** The bar's tab (2026-09-29): Video (Wan 3.0) | Image (the one-click swap) | Upscale (BytePlus, 2026-09-30). */
+export type BarMode = "video" | "image" | "upscale";
 const MODE_KEY = "rs.bar.mode";
 
 /** The POST /api/swap body (docs/SWAP_QWEN21.md): the one-click path sends the Notes (`task`);
@@ -175,11 +193,16 @@ export function useStudioState() {
   // read); its default character is the Video tab's Subject 1.
   const image = useSwapImage({ characters: video.characters, subjectId: video.characterIds[0] ?? null });
 
+  // The Upscale tab (BytePlus on the user's Atlas key): its form. The key's state is the Video tab's read.
+  const upscale = useUpscale({ keyMissing: video.keyMissing });
+
   // ── ui state ──
   // The gallery always wants the user's last videos and swap images, whatever the mix.
   useEffect(() => {
     hydrateFilter("video");
     hydrateFilter("swap");
+    // the upscales (mode "upscale") — a no-op until the feed's kind-aware backfill knows the kind (glue)
+    hydrateFilter("upscale");
   }, [hydrateFilter]);
   // The bar's tab: "video" until the stored one is read (after mount — the server render has no
   // localStorage), then kept on every change.
@@ -187,7 +210,8 @@ export function useStudioState() {
   useEffect(() => {
     queueMicrotask(() => {
       try {
-        if (localStorage.getItem(MODE_KEY) === "image") setModeState("image");
+        const kept = localStorage.getItem(MODE_KEY);
+        if (kept === "image" || kept === "upscale") setModeState(kept);
       } catch {
         // private window: the Video tab
       }
@@ -567,6 +591,140 @@ export function useStudioState() {
     return true;
   }
 
+  // ── Studio › Upscale: one upscale (2026-09-30) ──
+  // Generate ("Upscale", ⌘⏎) = the card lands NOW: mode "upscale", params.upscale from the snapshot (what
+  // upscaleOf reads; the row brings the same), the clip's colours as its tint. Its id rides along as `id`:
+  // the route inserts the row under it (row first, then the Atlas submit — PLAN.md "Contract"), so the
+  // Realtime INSERT merges into this card; a route that ignores `id` answers the row, and the card takes
+  // its id then (dedupeJobs folds the two). Paid on the user's Atlas key: a double click within 600 ms is
+  // one job, and the route refuses a second identical submit in flight (the card then fails with its words).
+  const lastUpscaleClick = useRef(0);
+  /** false = a second click within 600 ms (the same job) */
+  function firstUpscaleClick(): boolean {
+    const now = Date.now();
+    if (now - lastUpscaleClick.current < 600) return false;
+    lastUpscaleClick.current = now;
+    return true;
+  }
+  /** The Upscale tab's Generate. → the reasons it is blocked ([] = the card was added and sent). */
+  function generateUpscale(): string[] {
+    const snap = upscale.snapshot();
+    if (snap.blockers.length) return snap.blockers;
+    if (firstUpscaleClick()) launchUpscale(snap);
+    return [];
+  }
+
+  /** One upscale on its way: the card now, then POST /api/upscale. */
+  function launchUpscale(snap: UpscaleSnapshot) {
+    const id = crypto.randomUUID();
+    const job: StudioJob = {
+      id,
+      dbId: id,
+      seed: 0,
+      prompt: "",
+      width: snap.width ?? 0,
+      height: snap.height ?? 0,
+      status: "submitting",
+      startedAt: Date.now(),
+      mode: "upscale",
+      model: UPSCALE_MODEL,
+      characterId: snap.characterId,
+      params: {
+        upscale: {
+          engine: "byteplus",
+          toolVersion: "standard",
+          resolution: snap.resolution,
+          fps: UPSCALE_FPS,
+          bitrate: "high",
+          scene: "common",
+          sourceId: snap.sourceId,
+          sourceUrl: snap.url,
+          sourceSeconds: snap.seconds,
+          usdPerSecond: UPSCALE_USD_PER_SECOND,
+        },
+      },
+      stage: "sending",
+    };
+    setJobs((prev) => [job, ...prev]);
+    // the tint: the clip's own colours — this browser's preview while it has one, else our storage
+    void clipPalette(snap.preview || snap.url).then((palette) => {
+      if (palette) patchCard(id, { palette });
+    });
+    postUpscale({ id, resolution: snap.resolution, ...(snap.sourceId ? { sourceId: snap.sourceId } : { url: snap.url }) })
+      .then((data) => {
+        setJobs((prev) =>
+          dedupeJobs(
+            prev.map((j) =>
+              j.id === id
+                ? ({
+                    ...j,
+                    dbId: data.generationId,
+                    jobRef: data.jobRef || j.jobRef,
+                    status: j.status === "submitting" ? "queued" : j.status,
+                    stage: undefined,
+                  } as StudioJob)
+                : j,
+            ),
+          ),
+        );
+        toast({ kind: "ok", title: `Upscale sent to BytePlus · ${snap.resolution}`, detail: "it keeps running if you close the page" });
+        creditsChanged();
+      })
+      .catch((e) => {
+        const err = e instanceof UpscaleApiError ? e : new UpscaleApiError(e instanceof Error ? e.message : String(e), 0);
+        // Before the row was heard (the card still "submitting") nothing is known to exist: the failed tile
+        // with the reason, `unsent` (✕ drops it) — a 502 (the route failed the row it had written under this
+        // card's id) keeps the row's card without `unsent`. Once the row merged in (Realtime), the row
+        // speaks: a 4xx / 502 shows the failure now; any other error (a 500 after the submit) only drops the
+        // stage and the row's own events carry on. A 409 (the same upscale in flight, the id taken, a later
+        // identical click whose row the claim removed) never leaves a row: always `unsent`. A card the row
+        // already settled keeps what the row said.
+        setJobs((prev) =>
+          prev.map((j) => {
+            if (j.id !== id) return j;
+            const settled = j.status === "done" || j.status === "error";
+            const heard = j.status !== "submitting";
+            const fails = !settled && (!heard || err.status === 502 || (err.status >= 400 && err.status < 500));
+            return {
+              ...j,
+              stage: undefined,
+              ...(fails
+                ? { status: "error", error: err.message, ...((!heard && err.status !== 502) || err.status === 409 ? { unsent: true } : {}) }
+                : {}),
+            } as StudioJob;
+          }),
+        );
+        if (err.status === 428) {
+          video.setKeyMeta({ set: false, last4: null });
+          video.openKeyPanel();
+          toast({ title: "Save your Atlas key first", detail: "open the Account menu · Atlas key" });
+        } else if (err.status === 400 || err.status === 409) {
+          toast({ title: "This clip can't be upscaled as it stands", detail: err.message });
+        } else {
+          toast({ title: "The upscale could not be started", detail: err.message });
+        }
+      });
+  }
+
+  /** The lightbox's "Upscale" on a finished video (a Wan video, an old one, an upscale): that video in the
+   *  Upscale tab, which opens. `title` = the lightbox's name for it. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function upscaleRow(row: any, title?: string): boolean {
+    if (!upscale.loadRow(row, title)) return false;
+    setMode("upscale");
+    return true;
+  }
+
+  /** "Run again" (and Reuse of an upscale row): its source and resolution back in the Upscale tab. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function reuseUpscale(row: any): boolean {
+    if (!upscale.applyReuse(row)) return false;
+    setMode("upscale");
+    const u = upscaleOf({ mode: row?.mode ?? null, params: row?.params ?? null });
+    toast({ kind: "ok", title: "Upscale inputs restored", detail: `${u?.resolution ?? "720p"} · the same clip · Upscale sends it again` });
+    return true;
+  }
+
   /** ✕ on a card that never reached the server (no row to clear). */
   const dismissCard = (id: string) => setJobs((prev) => prev.filter((j) => j.id !== id || !isUnsent(j)));
   /** "Clear failed": the route clears the failed rows; the unsent cards (no row) go with them. */
@@ -585,6 +743,12 @@ export function useStudioState() {
     // A swap row (Studio › Image, 2026-09-29): "Run again" — its inputs in the Image tab.
     if (row.mode === "swap" || (p.swap && typeof p.swap === "object")) {
       reuseSwap(row);
+      return;
+    }
+
+    // An upscale row (Studio › Upscale, 2026-09-30): "Run again" — its source + resolution in the Upscale tab.
+    if (row.mode === "upscale" || (p.upscale && typeof p.upscale === "object")) {
+      reuseUpscale(row);
       return;
     }
 
@@ -655,10 +819,11 @@ export function useStudioState() {
     cost,
     // the Video tab (Wan 3.0)
     video,
-    // the bar's tab (Video | Image) and the Image tab (the one-click swap)
+    // the bar's tab (Video | Image | Upscale), the Image tab (the one-click swap), the Upscale tab
     mode,
     setMode,
     image,
+    upscale,
     // Generate + Reuse
     generate,
     generateImage,
@@ -666,6 +831,9 @@ export function useStudioState() {
     reuseById,
     reuseSwap,
     reuseAsCanvas,
+    generateUpscale,
+    upscaleRow,
+    reuseUpscale,
     // ui
     videoFilter,
     setVideoFilter,

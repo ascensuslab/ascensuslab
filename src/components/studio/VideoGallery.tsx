@@ -29,6 +29,9 @@
 // The gallery's gap and the tiles' outside corners are --vgap / --vrad on .st-vgrid (stone.css).
 // cap3-history (2026-09-29): batchPieces and useGridCols moved to BatchGroup.tsx unchanged (History and the
 // character page flow their grids the same way); batchPieces is re-exported here.
+// Studio › Upscale (2026-09-30): the gallery is studioGalleryOf — galleryOf plus the upscales (mode "upscale":
+// a pending one has no mp4 yet, so the video test alone would miss it). An upscale is a VideoTile: the video
+// card's pending treatment (the source clip's tint), and once done a small "720p · 60fps" badge under the ▶.
 
 import { useEffect, useRef, useState } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
@@ -55,6 +58,7 @@ import { fmtClock } from "@/components/bar/RunColumn";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { isSwapJob, type Job } from "@/lib/jobs";
+import { isUpscaleJob, upscaleBadge, upscaleOf } from "@/components/studio/useUpscale";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { useIsPhone } from "@/lib/useIsPhone";
 
@@ -90,6 +94,13 @@ function releaseSlot() {
  *  is the newest (its click time); a row, its created_at. */
 export const byNewest = (list: readonly Job[]): Job[] => [...list].sort((a, b) => b.startedAt - a.startedAt);
 
+/** The Studio's set (the gallery and the lightbox walk it): the videos and the swap images (galleryOf) plus
+ *  the upscales — rows and cards alike, a pending one included — in feed order. */
+export const studioGalleryOf = (jobs: readonly Job[]): Job[] => {
+  const base = new Set(galleryOf(jobs));
+  return jobs.filter((j) => base.has(j) || isUpscaleJob(j));
+};
+
 /** The gallery's row flow (BatchGroup.tsx — re-exported here, where it was first defined). */
 export { batchPieces };
 
@@ -98,7 +109,8 @@ export { batchPieces };
  *  the neutral stone tones. `want` = this tile shows a live tint (never for old rows). */
 function useCardPalette(j: Job, want: boolean): readonly string[] {
   const own = paletteOf(j);
-  const src = !own && want ? clipOf(j) : "";
+  // an upscale's source is params.upscale.sourceUrl (its row has no params.job)
+  const src = !own && want ? clipOf(j) || (upscaleOf(j)?.sourceUrl ?? "") : "";
   const [read, setRead] = useState<{ src: string; palette: string[] | null }>({ src: "", palette: null });
   useEffect(() => {
     if (!src) return;
@@ -170,7 +182,8 @@ function VideoTile({
       releaseSlot();
     }
   };
-  const len = lengthOf(j) || metaLen;
+  const up = upscaleOf(j);
+  const len = lengthOf(j) || metaLen || (up?.sourceSeconds ?? 0);
   // R15: once the first frame is drawn into the tile's canvas the <video> goes away — a stalled
   // media download left open per tile is what the CDN reset in bursts (net::ERR_CONNECTION_RESET).
   // Hover mounts a playing (muted) video again; leaving removes it.
@@ -322,6 +335,11 @@ function VideoTile({
           {isNew && <i className="st-vnew" />}▶ {fmtClock(len)}
         </span>
       )}
+      {up && !failed && !active && (
+        <span className={`st-badge num st-ubadge${live ? " st-vin" : ""}`} style={{ left: 8, top: len > 0 ? 30 : 8 }}>
+          {upscaleBadge(up)}
+        </span>
+      )}
       {url && !failed && !active && !phone && (
         <span className="st-sacts">
           <a
@@ -357,8 +375,9 @@ function VideoTile({
 export default function VideoGallery() {
   const s = useStudio();
   const characters = s.video.characters;
-  const shown = byNewest(galleryOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, characters)));
+  const shown = byNewest(studioGalleryOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, characters)));
   const image = s.mode === "image";
+  const upscale = s.mode === "upscale";
   const phone = useIsPhone();
   const [gridRef, cols] = useGridCols(phone ? 3 : 7);
   const pieces = batchPieces(shown, cols);
@@ -373,7 +392,9 @@ export default function VideoGallery() {
               ? "Switch the filter to All to see the rest."
               : image
                 ? "Drop a photo and pick a character below, then Generate."
-                : "Add a clip and a character below, then Generate."}
+                : upscale
+                  ? "Drop a clip below, then Upscale."
+                  : "Add a clip and a character below, then Generate."}
           </span>
         </div>
       ) : (

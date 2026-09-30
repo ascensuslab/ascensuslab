@@ -9,8 +9,11 @@
 // characterNames / matchesVideoFilter see swap rows too; swapOf / swapProgressOf / tickState /
 // swapEtaSeconds / swapTooltip are what the Image card and the lightbox read. swapAtDone / swapHealDue
 // are the feed's self-heal (stuck-done, 2026-09-29: a card at the worker's "done" re-reads its row).
+// Upscale rows (2026-09-30, mode "upscale", params.upscale — docs/UPSCALE.md): lengthOf reads the
+// source's measured length (the output is as long) and clipOf the source video, so the length badge
+// and a reloaded card's tint work for them through the video path as it is.
 
-import { isSwapJob, isVideoJob, type Job } from "@/lib/jobs";
+import { isSwapJob, isVideoJob, readUpscaleParams, type Job } from "@/lib/jobs";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { SWAP_SECONDS, estSwapSeconds } from "@/lib/pricing";
 import { SWAP_WRITING_PHASE, type SwapProgress } from "@/lib/swapProgress";
@@ -59,10 +62,12 @@ export function subjectsLabel(subjects: readonly Subject[]): string {
   return subjects.some((s) => s.named) ? subjects.map((s) => s.name).join(" · ") : "";
 }
 
-/** The video's length in seconds (the settings it was made with), or 0. */
+/** The video's length in seconds (the settings it was made with; an upscale: its source's measured
+ *  length — the output is as long), or 0. */
 export function lengthOf(j: Job): number {
   const d = obj(j.params?.settings).duration;
-  return typeof d === "number" && Number.isFinite(d) && d > 0 ? d : 0;
+  if (typeof d === "number" && Number.isFinite(d) && d > 0) return d;
+  return readUpscaleParams(j.params)?.sourceSeconds ?? 0;
 }
 
 /** The videos of the feed, newest first as the feed keeps them. */
@@ -94,9 +99,10 @@ export const stageOf = (j: Job): JobStage | undefined => (j as StudioJob).stage;
 export const isUnsent = (j: Job): boolean => !!(j as StudioJob).unsent;
 export const paletteOf = (j: Job): string[] | undefined => (j as StudioJob).palette;
 
-/** The row's source clip URL (params.job.clip), "" when the row has none (the optimistic card,
- *  old rows) — a row heard without the card's palette (a reload mid-generation) reads it from here. */
-export const clipOf = (j: Job): string => urlOf(obj(j.params?.job).clip);
+/** The row's source clip URL (params.job.clip; an upscale: params.upscale.sourceUrl), "" when the
+ *  row has none (the optimistic card, old rows) — a row heard without the card's palette (a reload
+ *  mid-generation) reads it from here. */
+export const clipOf = (j: Job): string => urlOf(obj(j.params?.job).clip) || (readUpscaleParams(j.params)?.sourceUrl ?? "");
 
 /** Running: a submitting card whatever its stage, a queued or generating row. */
 export const isActive = (j: Job) => j.status === "submitting" || j.status === "queued" || j.status === "generating";

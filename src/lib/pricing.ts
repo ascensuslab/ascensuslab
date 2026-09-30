@@ -87,6 +87,23 @@ export function estSwapSeconds(steps: number, batch: number): number {
 /** estSwapSeconds' terms, per image: the fixed part (encode, LUT, decode, grade, save) and a step */
 export const SWAP_SECONDS = { base: 10, perStep: 1.25 } as const;
 
+// Upscale (BytePlus's video upscaler on Atlas Cloud, BYOK like Wan — docs/UPSCALE.md, 2026-09-30):
+// $0.003 per second of OUTPUT video (Atlas model page, 2026-09-30), whatever the resolution; the
+// output is as long as the source (60 fps is frame interpolation, not a longer clip), so the
+// estimate is the source's seconds × the rate. Billed on the user's own key, like Wan.
+export const UPSCALE_USD_PER_SECOND = 0.003;
+/** the two resolutions the Studio offers (Daniel, 2026-09-30: "BytePlus with 720p and 1080p, 60 fps") */
+export const UPSCALE_RESOLUTIONS = ["720p", "1080p"] as const;
+export type UpscaleResolution = (typeof UPSCALE_RESOLUTIONS)[number];
+export const isUpscaleResolution = (v: unknown): v is UpscaleResolution =>
+  typeof v === "string" && (UPSCALE_RESOLUTIONS as readonly string[]).includes(v);
+/** The estimate for one upscale: seconds × $0.003 — resolution-independent today (the parameter
+ *  stays for when Atlas prices them apart). A bad length → 0. */
+export function estUpscaleUsd(seconds: number, resolution: UpscaleResolution): number {
+  void resolution;
+  return Number.isFinite(seconds) ? Math.max(0, seconds) * UPSCALE_USD_PER_SECOND : 0;
+}
+
 /** flat tariff prices (carousel, Wan): whole cents, never fmtUsd's sub-cent tail */
 export function fmtUsdFlat(n: number): string {
   return Number.isFinite(n) ? `$${n.toFixed(2)}` : "$—";

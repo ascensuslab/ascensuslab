@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { VIDEO_MODE_PREFIX } from "@/lib/useSpend";
+import { UPSCALE_MODE } from "@/components/studio/useUpscale";
 
 // Lives here rather than in GenerationsScope so the hook can narrow the query
 // by it without importing its own consumer.
@@ -169,11 +170,14 @@ const SEARCH_DEBOUNCE_MS = 300;
  *
  * Predicates deliberately mirror isVideoRow()'s mode-prefix test so the server
  * and the client agree on what a video is (see VIDEO_MODE_PREFIX).
+ * Upscale (2026-09-30): an upscale row (mode "upscale") is a video too — a pending or failed one has
+ * no mp4 to tell it by, so the Videos pill asks for the mode, and Images leaves it out. (Two or()
+ * filters AND together in PostgREST: the search's or() still narrows it.)
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function applyGenFilter(q: any, filter: GenFilter, search: string, rich = true) {
-  if (filter === "video") q = q.like("mode", `${VIDEO_MODE_PREFIX}%`);
-  else if (filter === "images") q = q.not("mode", "like", `${VIDEO_MODE_PREFIX}%`).neq("status", "failed");
+  if (filter === "video") q = q.or(`mode.like.${VIDEO_MODE_PREFIX}%,mode.eq.${UPSCALE_MODE}`);
+  else if (filter === "images") q = q.not("mode", "like", `${VIDEO_MODE_PREFIX}%`).neq("mode", UPSCALE_MODE).neq("status", "failed");
   else if (filter === "failed") q = q.eq("status", "failed");
 
   const term = search.trim();

@@ -27,6 +27,10 @@
 // no LUT pill, the keys), its rail SwapRail and its foot SwapFoot's Download / Download all n · zip, then
 // History's own Reuse (→ Studio › Image with the row's inputs — the Studio's Run again; images from the
 // removed pipeline stay without Reuse). The selection's zip holds every graded picture of a swap row.
+// Upscale (2026-09-30): an upscale row (mode "upscale", params.upscale — BytePlus on the user's Atlas key) is a
+// video here: "upscale · 720p · 60 fps" as its title and specs, its source video as the exact input, its cost
+// (params.atlasUsd, else sourceSeconds × the rate) on the Atlas key like a Wan row's; Reuse = the Studio's Run
+// again (Studio › Upscale with its source and resolution).
 
 import { InputLink, ShippedPrompt, inputWhat } from "@/components/studio/RailBits";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
@@ -49,6 +53,7 @@ import { isVideoRow, isWanRow, rowUsd, wanAtlasUsd } from "@/lib/useSpend";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { gradedSwapImages, rowToJob, type Job } from "@/lib/jobs";
+import { engineName, upscaleOf, upscaleTitle, upscaleUsdOf } from "@/components/studio/useUpscale";
 import { VIDEO_URL_RE } from "@/lib/media";
 import { uploads } from "@/lib/wan/compose";
 import type { WanJob } from "@/lib/wan/types";
@@ -71,7 +76,7 @@ const rowJob = (r: GenRow): Job => rowToJob({ ...r, provider_job_id: null });
 const isSwapRow = (r: GenRow): boolean => r.mode === "swap";
 /** Reuse sends the row to the Studio (/?reuse=): videos, and swap images (the Studio's Run again —
  *  Studio › Image with the row's inputs); rows of the removed image pipeline cannot. */
-const canReuse = (r: GenRow): boolean => isVideoRow(r) || isSwapRow(r);
+const canReuse = (r: GenRow): boolean => isVideoRow(r) || isSwapRow(r) || !!upscaleOf(r);
 
 // Defined alongside the query that uses it; re-exported here because this is
 // where consumers have always imported it from.
@@ -163,8 +168,11 @@ function rowFacts(r: GenRow): RowFacts {
     ];
   }
 
-  const resolution = str(set.resolution) || null;
-  const seconds = typeof set.duration === "number" && set.duration > 0 ? set.duration : null;
+  // an upscale: its source video is the one input; its length is the source's
+  const up = upscaleOf(r);
+  if (up?.sourceUrl) inputs = [{ url: up.sourceUrl, token: "source", video: true, what: "the source video" }];
+  const resolution = up?.resolution ?? (str(set.resolution) || null);
+  const seconds = up ? up.sourceSeconds : typeof set.duration === "number" && set.duration > 0 ? set.duration : null;
   return {
     wan,
     video,
@@ -185,6 +193,8 @@ function rowFacts(r: GenRow): RowFacts {
 
 /** "Aria in IMG_3649 · 480p · 10 s" (the lightbox title); image rows: "image · 1288 × 1712" */
 function rowTitle(r: GenRow, f: RowFacts = rowFacts(r)): string {
+  const up = upscaleOf(r);
+  if (up) return [upscaleTitle(up), f.seconds != null ? `${fmtClock(f.seconds)}` : null].filter(Boolean).join(" · ");
   if (f.wan) {
     const who = f.character && f.clipName ? `${f.character} in ${f.clipName}` : f.character || f.clipName || "video";
     return [who, f.resolution, f.seconds != null ? `${f.seconds} s` : null].filter(Boolean).join(" · ");
@@ -197,6 +207,10 @@ function rowTitle(r: GenRow, f: RowFacts = rowFacts(r)): string {
 /** the row's money, as the tile badge and the panel print it */
 function rowMoney(r: GenRow): { short: string; long: string } | null {
   if (r.status !== "completed") return null;
+  if (upscaleOf(r)) {
+    const usd = upscaleUsdOf(r);
+    return usd !== null ? { short: fmtUsdFlat(usd), long: `≈ ${fmtUsdFlat(usd)} on your Atlas key` } : null;
+  }
   if (isWanRow(r)) {
     const usd = wanAtlasUsd(r);
     return { short: fmtUsdFlat(usd), long: `${fmtUsdFlat(usd)} on your Atlas key` };
@@ -210,10 +224,13 @@ function rowMoney(r: GenRow): { short: string; long: string } | null {
   return { short: fmtUsd(usd), long: `${sec != null ? "" : "≈ "}${fmtUsd(usd)} · app` };
 }
 
+/** a video for History's pills and counts: isVideoRow, or an upscale (a pending one has no mp4 yet) */
+const isVid = (r: GenRow): boolean => isVideoRow(r) || !!upscaleOf(r);
+
 function matchesGenFilter(r: GenRow, f: GenFilter): boolean {
   if (f === "failed") return r.status === "failed";
-  if (f === "video") return isVideoRow(r);
-  if (f === "images") return !isVideoRow(r) && r.status !== "failed";
+  if (f === "video") return isVid(r);
+  if (f === "images") return !isVid(r) && r.status !== "failed";
   return true;
 }
 
@@ -232,15 +249,17 @@ function matchesGenSearch(r: GenRow, q: string): boolean {
 
 /** "9 videos · $5.49 on your Atlas key" — Atlas for Wan rows, the app's $ for the rest */
 function dayMeta(rows: GenRow[], unit: number): string {
-  const vids = rows.filter((r) => isVideoRow(r)).length;
+  const vids = rows.filter((r) => isVid(r)).length;
   const imgs = rows.length - vids;
   const count = [
     vids > 0 || imgs === 0 ? `${vids} video${vids === 1 ? "" : "s"}` : null,
     imgs > 0 ? `${imgs} image${imgs === 1 ? "" : "s"}` : null,
   ].filter(Boolean);
   const done = rows.filter((r) => r.status === "completed");
-  const atlas = done.filter((r) => isWanRow(r)).reduce((s, r) => s + wanAtlasUsd(r), 0);
-  const rest = done.filter((r) => !isWanRow(r));
+  // Atlas: Wan videos and upscales (the user's own key); the rest is app spend
+  const onAtlas = (r: GenRow) => isWanRow(r) || !!upscaleOf(r);
+  const atlas = done.filter(onAtlas).reduce((s, r) => s + (upscaleOf(r) ? (upscaleUsdOf(r) ?? 0) : wanAtlasUsd(r)), 0);
+  const rest = done.filter((r) => !onAtlas(r));
   const money: string[] = [];
   if (atlas > 0) money.push(`${fmtUsdFlat(atlas)} on your Atlas key`);
   if (rest.length > 0) {
@@ -654,7 +673,13 @@ function LightboxRail({ row }: { row: GenRow }) {
   const money = rowMoney(row);
   const p = obj(row.params);
   const meta: [string, string][] = [];
-  if (f.wan) {
+  const up = upscaleOf(row);
+  if (up) {
+    meta.push(["output", `${up.resolution} · ${up.fps} fps`]);
+    meta.push(["engine", `${engineName(up.engine)} · ${up.toolVersion}`]);
+    if (f.seconds != null) meta.push(["length", fmtClock(f.seconds)]);
+    if (up.sourceId) meta.push(["source", up.sourceId.slice(0, 4)]);
+  } else if (f.wan) {
     meta.push(["resolution · length", [f.resolution, f.seconds != null ? `${f.seconds} s` : null].filter(Boolean).join(" · ") || "—"]);
     meta.push(["model", row.model ?? "wan3"]);
     if (f.ratio) {
@@ -669,8 +694,8 @@ function LightboxRail({ row }: { row: GenRow }) {
     if (p.seed != null) meta.push(["seed", String(p.seed)]);
   }
   if (f.elapsed != null) meta.push(["time", `${f.elapsed.toFixed(1)} s`]);
-  if (money) meta.push(["cost", f.wan ? `${money.short} · Atlas key` : money.long]);
-  if (f.wan) meta.push(["key", keyRefText(rowAtlasKey(row, keys))]);
+  if (money) meta.push(["cost", f.wan || up ? `${money.short} · Atlas key` : money.long]);
+  if (f.wan || up) meta.push(["key", keyRefText(rowAtlasKey(row, keys))]);
   return (
     <>
       {(f.character || f.face) && (
@@ -736,7 +761,10 @@ export function GenRail({
   const p = obj(row.params);
   const failed = row.status === "failed";
   const done = row.status === "completed";
-  const specs = f.wan
+  const up = upscaleOf(row);
+  const specs = up
+    ? [upscaleTitle(up), f.seconds != null ? fmtClock(f.seconds) : null, engineName(up.engine)].filter(Boolean).join(" · ")
+    : f.wan
     ? [f.resolution, f.seconds != null ? `${f.seconds} s` : null, row.model ?? "wan3"].filter(Boolean).join(" · ")
     : [
         typeof p.width === "number" && typeof p.height === "number" ? `${p.width} × ${p.height}` : null,
@@ -767,7 +795,7 @@ export function GenRail({
           {f.elapsed != null && <span className="num dim">{f.elapsed.toFixed(1)} s</span>}
           {money && <span className="num">{money.long}</span>}
           {failed && <span className="dim">nothing charged</span>}
-          {f.wan && <span className="dim" data-gen-key>Key: {keyRefText(rowAtlasKey(row, keys))}</span>}
+          {(f.wan || up) && <span className="dim" data-gen-key>Key: {keyRefText(rowAtlasKey(row, keys))}</span>}
           <span className="dim">{new Date(row.created_at).toLocaleDateString([], { day: "numeric", month: "short" })} · {hhmm(row.created_at)}</span>
         </div>
       </div>
@@ -789,7 +817,7 @@ export function GenRail({
           {f.wan ? "This video predates input storage." : "No input pictures — the prompt and settings are the inputs."}
         </span>
       )}
-      <div className="st-hprompt">{f.promptText || "(no prompt)"}</div>
+      <div className="st-hprompt">{up ? "An upscale has no prompt." : f.promptText || "(no prompt)"}</div>
       <div className="st-hsel-acts">
         <button
           type="button"

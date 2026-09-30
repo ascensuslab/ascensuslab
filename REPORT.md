@@ -6,6 +6,40 @@ what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 2
 
 _Last updated: 2026-09-29 night — Image + Bulk › Photos LIVE (`d5c8d16`), then the "stuck at done" fix LIVE (`95ff62c`, 19:37 UTC) and worker v3 on every RunPod worker (19:41 UTC); the first real v3 job is still to be seen._
 
+## Current state — 2026-09-30 afternoon (Upscale + Trending)
+**Upscale (Studio's third mode; two Opus slices `opus5-changes/2026-09-30-upscale/{server,ui}/`, PLAN.md = the contract;
+contract as built: `docs/UPSCALE.md`).** BytePlus video upscaler on Atlas (`byteplus/video/upscaler`, $0.003 per output
+second, the user's own Atlas key), v1 fixed to standard · high bitrate · common scene · 60 fps; the only choice is 720p |
+1080p (Daniel: "our winner was BytePlus 720p/60fps"). Row `mode = "upscale"`, `provider_job_id = "atlas:<id>"` (Wan's
+prefix, so the webhook / reconcile / cron settle it unchanged), `params.upscale {engine, toolVersion, resolution, fps, bitrate,
+scene, sourceId, sourceUrl, sourceSeconds, usdPerSecond}`, mirror at `<row prefix>/upscaled_<res>_60fps.mp4` (byte for byte,
+never re-encoded). `POST /api/upscale {id, resolution, sourceId | url}` — row first, duplicate claim (same source + resolution
+in flight → 409), own-storage only, source ≤ 60 s / ≤ 200 MB (agent's limits, one constant each in `upscaleStart.ts`).
+`UPSCALE_VIA_ATLAS_UPLOAD` switch (off) uploads to Atlas first if BytePlus can't fetch our URL. Golden `npm run upscale:golden`
+108/108 (request body deep-equal with `~/Projects/SCRIPTS/video_upscale.sh`'s jq output + settle/start end to end, mocked).
+**Side fix in `atlas.ts` getPrediction:** Atlas answers a FAILED task with HTTP 400/500 and the task in the body — the poll
+treated that as transient, so a failed Wan job showed "generating" until the 2 h give-up; now it fails with the reason.
+UI: the mode row is a DROP-UP (Daniel; the header's `Popover` menu, opens above the bar, ✓ on the current mode; phone keeps
+the seg), `UpscaleBar.tsx` (clip card as the Video bar's, no trim · Output card · facts pane · one Resolution cell · cost ·
+"Upscale ⌘⏎"; draft `rs.upscale.draft`), `useUpscale.ts`, `UpscaleRailParts.tsx` (source · engine · output · length · cost ·
+file · Download original · Upscale · Run again), tile badge "720p · 60fps", lightbox "Upscale" on any done video, History
+(Videos pill includes upscales, Reuse = Run again), Costs kind "upscale". Fable's glue: next.config tracing for /api/upscale,
+useSpend (video row + Atlas pricing), clear-failed (both modes), useJobsFeed (video hydrate includes upscale + an "upscale"
+filter), StudioNext mount (agent-applied, kept), package.json script. **UNPROVEN until Daniel's first real run:** BytePlus
+fetching our storage URL, the webhook for this model, Atlas CDN speed on the mirror. Follow-ups: client-side blocker for the
+60 s / 200 MB limits; collapse `useUpscale`'s duplicate helpers onto `jobs.ts`'s.
+**Trending (a SEPARATE Fable session, 2026-09-30; its files are the `trending` folders + Dock/AppShell/middleware; its plan
+`opus5-changes/2026-09-30-trending/PLAN.md`).** `/trending` = the agency app's "trending reels / carousels" feed inside
+Realstagram (Stone design): grid + filters (type, status, country, network, tags, models, added by) + rail; our routes
+`/api/trending` (list, meta, [id], copy, profiles, webhook) proxy the agency's read API (`TRENDING_API_URL` + `TRENDING_API_KEY`;
+Adam's feed was live with 202 items by 11:00 and differs from the spec in places — the reader accepts both shapes and skips items
+with no media) or, with the URL unset, a deterministic MOCK built from the user's own storage. "Send" copies an item's files
+byte for byte to `uploads/{user}/trending/{item}/` (own-storage rule; content-length cap + private-address DNS check added after
+Fable's review) → Bulk › Clips / Photos / Studio canvas. Webhook `POST /api/trending/webhook` (bearer `TRENDING_WEBHOOK_SECRET`,
+constant-time; middleware lets it through). **Vercel needs `TRENDING_API_URL`, `TRENDING_API_KEY`, `TRENDING_WEBHOOK_SECRET`
+(names only here) before it leaves mock mode in prod.** That session's own NOTES/walks are the record; this paragraph is
+Fable-1's summary from its files.
+
 ## Current state — 2026-09-30 (reference pick + Misc; uncommitted, gates green)
 **Two Opus slices, `opus5-changes/2026-09-30-refpick-misc/{refpick,misc}/` (PLAN.md at the folder root); tsc 0 · lint 0 ·
 wan:golden 7/7 · swap:bulk-golden 77/77 · swap:ui-golden 169/169 · build clean · walks refpick 134/134 + misc 26/26, 0 console

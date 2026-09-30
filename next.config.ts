@@ -25,6 +25,7 @@ const nextConfig: NextConfig = {
     "/api/video/trim": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/video/analyze": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/video": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/upscale": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/bulk/analyze-wan": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/bulk/generate-wan": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/describe/prepare": SHARP_LINUX,

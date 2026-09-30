@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
       .eq("status", "failed")
       // videos only: the Studio feed and the character pages list videos, so the link's count
       // and the toast agree; old image rows were never shown there (Fable, 2026-09-26)
-      .eq("mode", "video")
+      .in("mode", ["video", "upscale"])
       .is("dismissed_at", null);
     if (characterId) q = q.or(`character_id.eq.${characterId},params->characterIds.cs.["${characterId}"]`);
     const { data, error } = await q.select("id");

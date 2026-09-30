@@ -13,6 +13,7 @@
     "lint": "eslint",
     "wan:golden": "tsx scripts/wan-golden.mts",
     "swap:golden": "tsx scripts/swap-golden.mts",
+    "upscale:golden": "tsx scripts/upscale-golden.mts",
     "swap:prompt-golden": "tsx scripts/swap-prompt-golden.mts",
     "swap:ui-golden": "tsx scripts/swap-ui-golden.mts",
     "swap:bulk-golden": "tsx scripts/swap-bulk-golden.mts"

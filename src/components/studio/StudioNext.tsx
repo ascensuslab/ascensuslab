@@ -15,6 +15,7 @@ import StudioHeader from "@/components/studio/StudioHeader";
 import VideoGallery from "@/components/studio/VideoGallery";
 import VideoBar from "@/components/studio/VideoBar";
 import ImageBar from "@/components/studio/ImageBar";
+import UpscaleBar from "@/components/studio/UpscaleBar";
 import Lightbox from "@/components/studio/Lightbox";
 import { ToastHost } from "@/components/ui/feedback";
 
@@ -24,7 +25,7 @@ export default function StudioNext() {
     <StudioCtx.Provider value={store}>
       <StudioHeader />
       <VideoGallery />
-      {store.mode === "image" ? <ImageBar /> : <VideoBar />}
+      {store.mode === "image" ? <ImageBar /> : store.mode === "upscale" ? <UpscaleBar /> : <VideoBar />}
       <Lightbox />
       <ToastHost />
     </StudioCtx.Provider>

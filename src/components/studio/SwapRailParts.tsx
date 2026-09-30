@@ -18,6 +18,7 @@
 // the foot), and the row of them is left out.
 //   swapInputs  — a swap's pictures in <imageN> order (the canvas, head / body / expressions, the
 //                 clothing, the extras) · swapTag — "@Image2" → "<image2>"
+// upscale 2026-09-30: useFileSize / mb are exported for the upscale rail's Download (UpscaleRailParts).
 
 import { useEffect, useState } from "react";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -41,11 +42,11 @@ export const fileName = (url: string) => decodeURIComponent(url.split("?")[0].sp
 const extOf = (url: string) => /\.([a-z0-9]{2,4})$/i.exec(fileName(url))?.[1]?.toUpperCase() ?? "";
 /** "elena/valentine" → "elena-valentine" (a zip's name). */
 export const slug = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
+export const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
 
 /** The original's size in bytes (a HEAD with the cache-buster — the edge copy must carry the CORS
  *  headers, as downloadUrl does); null until known or when it can't be read. */
-function useFileSize(url: string | undefined): number | null {
+export function useFileSize(url: string | undefined): number | null {
   const [size, setSize] = useState<{ url: string; bytes: number } | null>(null);
   useEffect(() => {
     if (!url) return;

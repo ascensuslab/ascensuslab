@@ -1,6 +1,10 @@
 // Job-feed model — extracted VERBATIM from StudioWorkspace (Phase R2 of the
 // redesign) so the new studio and the old one share one implementation.
 // Pure data + merge logic, no React.
+// Upscale rows (2026-09-30, docs/UPSCALE.md): mode "upscale", params.upscale — a video like any
+// other here (isVideoJob), plus `upscale` (readUpscaleParams), `kind` "video" and `videoUrl` (the
+// R2 mirror, = images[0]) on the Job. Pure and client-safe: the server reads params.upscale with
+// the same readUpscaleParams (upscaleStart, wanSettle).
 
 type JobState = "submitting" | "queued" | "generating" | "done" | "error";
 
@@ -25,6 +29,13 @@ export type Job = {
   params?: Record<string, unknown> | null;
   /** generations.character_id — the saved character the video was made with (R14) */
   characterId?: string | null;
+  /** an upscale row (mode "upscale"): what it was made with — params.upscale, read defensively
+   *  (readUpscaleParams). Absent on every other row, and on a row heard without its params. */
+  upscale?: UpscaleParams;
+  /** an upscale row: "video" (isVideoJob says the same for every video row) */
+  kind?: "video";
+  /** an upscale row, done: the upscaled video — our R2 mirror (= images[0]) */
+  videoUrl?: string;
 };
 
 // A generations row (hydration / Realtime payload) → the UI's Job shape.
@@ -69,6 +80,52 @@ function num(v: unknown): number | undefined {
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
+// ── Upscale (BytePlus's video upscaler on Atlas, 2026-09-30) ──────────────────
+export const UPSCALE_MODE = "upscale";
+/** params.upscale as the server writes it (upscaleStart) — PLAN 2026-09-30 "Contract". */
+export type UpscaleParams = {
+  engine: string; // "byteplus"
+  toolVersion: string; // "standard"
+  resolution: string; // "720p" | "1080p" (a string here: an older / newer row may say another)
+  fps: number; // 60
+  bitrate: string; // "high"
+  scene: string; // "common"
+  /** the generations row the source video came from; null = an uploaded clip */
+  sourceId: string | null;
+  /** the source video, on our storage */
+  sourceUrl: string;
+  /** the source's length in seconds (ffmpeg's, at the submit) — the output is as long; null = unknown */
+  sourceSeconds: number | null;
+  /** Atlas's price per output second at the submit */
+  usdPerSecond: number;
+};
+
+/** params.upscale → UpscaleParams, or null when the params carry none (not an upscale, or a row
+ *  heard without its params). Defensive: every field typed, a missing one defaulted. */
+export function readUpscaleParams(params: unknown): UpscaleParams | null {
+  const u = isObj(params) && isObj(params.upscale) ? params.upscale : null;
+  if (!u) return null;
+  const secs = num(u.sourceSeconds);
+  const txt = (v: unknown, dflt: string) => (typeof v === "string" && v ? v : dflt);
+  return {
+    engine: txt(u.engine, "byteplus"),
+    toolVersion: txt(u.toolVersion, "standard"),
+    resolution: txt(u.resolution, ""),
+    fps: num(u.fps) ?? 60,
+    bitrate: txt(u.bitrate, "high"),
+    scene: txt(u.scene, "common"),
+    sourceId: typeof u.sourceId === "string" && u.sourceId ? u.sourceId : null,
+    sourceUrl: txt(u.sourceUrl, ""),
+    sourceSeconds: secs !== undefined && secs > 0 ? secs : null,
+    usdPerSecond: num(u.usdPerSecond) ?? 0,
+  };
+}
+
+/** An upscale row or card: mode "upscale", or params.upscale (one heard without its mode). */
+export function isUpscaleRow(r: { mode?: string | null; params?: unknown }): boolean {
+  return r.mode === UPSCALE_MODE || readUpscaleParams(r.params) !== null;
+}
+
 /** A swap row's GRADED images (Qwen 2.1 BFS, docs/SWAP_QWEN21.md) — the ones the UI shows (the raw
  *  decodes only in the lightbox with its LUT switch off — rawSwapImages, lut-toggle). The worker delivers
  *  output_0…output_{b-1} (graded) then raw_0…raw_{b-1}: params.swapOutputs with prefix "output"
@@ -106,10 +163,14 @@ export function rawSwapImages(urls: readonly string[] | null | undefined, params
 
 /** A generations row → the feed's Job. A swap row (mode "swap"): its seed is params.swap.seed,
  *  its size 0×0 (the tile is 9:16 whatever the canvas), its images the GRADED ones only (the raw
- *  decodes apart, in rawImages — the lightbox's no-LUT view). */
+ *  decodes apart, in rawImages — the lightbox's no-LUT view). An upscale row (mode "upscale"):
+ *  + upscale (params.upscale, only when the row carries its params), kind "video", videoUrl (done). */
 export function rowToJob(row: GenRow): Job {
   const swap = row.mode === "swap";
   const sw = swap && isObj(row.params?.swap) ? (row.params!.swap as Obj) : null;
+  const up = readUpscaleParams(row.params);
+  const upscaled = row.mode === UPSCALE_MODE || up !== null;
+  const video0 = row.image_urls?.find((u) => typeof u === "string" && !!u);
   return {
     id: row.id,
     dbId: row.id,
@@ -133,6 +194,10 @@ export function rowToJob(row: GenRow): Job {
     completedAt: row.completed_at ? new Date(row.completed_at).getTime() : undefined,
     params: row.params,
     ...(row.character_id !== undefined ? { characterId: row.character_id } : {}),
+    // conditional keys: a row heard without its params never wipes a known card's `upscale` (mergeOnto)
+    ...(up ? { upscale: up } : {}),
+    ...(upscaled ? { kind: "video" as const } : {}),
+    ...(upscaled && video0 ? { videoUrl: video0 } : {}),
   };
 }
 
@@ -278,9 +343,11 @@ export function isSwapJob(j: Job): boolean {
   return j.mode === "swap" || isObj(j.params?.swap);
 }
 
-/** Video results: mode "video" rows, or any mp4/webm output. */
+/** Video results: mode "video" rows, upscale rows (mode "upscale" / params.upscale — a pending one
+ *  has no output yet), or any mp4/webm output. */
 export function isVideoJob(j: Job): boolean {
   if (j.mode === "video") return true;
+  if (j.kind === "video" || isUpscaleRow(j)) return true;
   if (j.prompt.startsWith("[video]")) return true;
   const url = j.images?.[0];
   return !!url && /\.(mp4|webm)(\?|$)/i.test(url);

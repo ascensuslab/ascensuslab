@@ -21,6 +21,8 @@
 // GroupPieces): one GenCard per picture — `pic` = which graded image it shows (k), `seed` its tint's own
 // drift ("<id>:k"), `style` its track in the piece; working, the n cards drift together in the same tint.
 // A failed swap whose reason says it ran past the worker's 900 s gets "try a smaller batch" under it.
+// Upscale (2026-09-30): an upscale row's tint reads its source video (params.upscale.sourceUrl); done, it
+// carries a small "720p · 60fps" badge (top-left — under the ▶ on the character page, .st-ubadge).
 
 import { useEffect, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import GenTint from "@/components/studio/GenTint";
@@ -30,6 +32,7 @@ import { clipOf, isActive, paletteOf, swapFailHint, swapOf, tintStageOf } from "
 import LazyVideo from "@/components/ui/LazyVideo";
 import { TileFail } from "@/components/ui/unified";
 import { isSwapJob, type Job } from "@/lib/jobs";
+import { upscaleBadge, upscaleOf } from "@/components/studio/useUpscale";
 import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
 
 /** A card that finished here but whose media never reports in (a video that won't preload, e.g. iOS)
@@ -45,7 +48,7 @@ export const genTintStage = (j: Job): TintStage => (isSwapJob(j) ? swapTintStage
  *  (its first frame); "" = nothing to read (old rows) → the neutral tones. */
 export function tintSourceOf(j: Job): { src: string; still: boolean } {
   if (isSwapJob(j)) return { src: swapOf(j)?.canvasUrl ?? "", still: true };
-  return { src: clipOf(j), still: false };
+  return { src: clipOf(j) || (upscaleOf(j)?.sourceUrl ?? ""), still: false };
 }
 
 /** The card's 4 tint colours: the Studio card's own (paletteOf — never on a database row), else read
@@ -114,6 +117,7 @@ export default function GenCard({
   const done = j.status === "done";
   const url = done ? j.images?.[pic] : undefined;
   const swap = isSwapJob(j);
+  const up = upscaleOf(j);
   // `live`: this card saw the job working during this session — the tint, the reveal and the "new"
   // dot are for these only; a row already done at load renders plain
   const [live, setLive] = useState(active);
@@ -194,6 +198,7 @@ export default function GenCard({
         </span>
       )}
       {isNew && !play && <i className="st-vnew solo" aria-hidden />}
+      {up && !active && !failed && <span className="st-badge num st-ubadge">{upscaleBadge(up)}</span>}
       {children}
     </button>
   );

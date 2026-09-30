@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
+import { readUpscaleParams } from "@/lib/jobs";
 import {
   DEFAULT_IMAGE_GPU_SEC,
   DEFAULT_VIDEO_GPU_SEC,
@@ -72,7 +73,7 @@ type Row = SpendRow;
 export const VIDEO_MODE_PREFIX = "video";
 
 export function isVideoRow(r: SpendRow): boolean {
-  if (r.mode?.startsWith(VIDEO_MODE_PREFIX)) return true;
+  if (r.mode?.startsWith(VIDEO_MODE_PREFIX) || r.mode === "upscale") return true;
   if (r.prompt?.startsWith("[video]")) return true;
   const url = r.image_urls?.[0];
   return !!url && /\.(mp4|webm)(\?|$)/i.test(url);
@@ -86,7 +87,7 @@ const posUsd = (v: unknown) => {
 
 /** A Wan 3.0 generation (/api/video stamps params.wan) — BYOK on Atlas. */
 export function isWanRow(r: WithParams): boolean {
-  return !!r.params?.wan;
+  return !!r.params?.wan || readUpscaleParams(r.params) !== null;
 }
 /** Atlas's estimate for a Wan row's video: the user's own key, never app spend. */
 export const wanAtlasUsd = (r: WithParams): number => posUsd(r.params?.atlasUsd);

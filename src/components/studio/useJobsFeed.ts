@@ -128,7 +128,7 @@ export function useJobsFeed() {
   // 2026-09-29); the "images" kind stays harmless.
   const hydratedKinds = useRef<Set<string>>(new Set());
   const hydrateFilter = useCallback((f: string) => {
-    if (f !== "video" && f !== "images" && f !== "swap") return;
+    if (f !== "video" && f !== "images" && f !== "swap" && f !== "upscale") return;
     if (hydratedKinds.current.has(f)) return;
     hydratedKinds.current.add(f);
     (async () => {
@@ -141,7 +141,7 @@ export function useJobsFeed() {
         .order("created_at", { ascending: false })
         .limit(HYDRATE_LIMIT);
       const { data: rows } =
-        f === "video" || f === "swap" ? await base.eq("mode", f) : await base.or("mode.is.null,mode.neq.video");
+        f === "video" ? await base.in("mode", ["video", "upscale"]) : f === "swap" || f === "upscale" ? await base.eq("mode", f) : await base.or("mode.is.null,mode.neq.video");
       if (rows?.length) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
     })();
   }, []);

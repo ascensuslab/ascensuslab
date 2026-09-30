@@ -16,10 +16,18 @@
 // updated while the row is in flight, so merging onto the row's params loses nothing.
 // Credits are never touched: Wan is BYOK (params.creditCost 0) — the user's own Atlas key pays Atlas, nothing was deducted, nothing is
 // refunded. Signed output URLs are never logged; keys are never logged.
+// Upscale rows (2026-09-30, docs/UPSCALE.md — BytePlus's upscaler, mode "upscale", params.upscale)
+// settle HERE, the same way: the same "atlas:" prefix (so the webhook's provider_job_id lookup and
+// reconcile's isWanRow find them with no change there), the same key rule, stamps, timeouts and
+// orphan rule. Two differences only: isWanRow also takes a params.upscale row still uploading (no
+// prediction yet — the orphan rule needs to see it), and the mirror's name (atlasMirrorKey):
+// <r2_prefix>/upscaled_<res>_<fps>fps.mp4 — Atlas's file byte for byte (streamUrlToR2 copies, never
+// re-encodes), under the UPSCALE row's own folder: the source video is never touched.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPrediction, type AtlasPrediction } from "@/lib/atlas";
 import { getActiveAtlasKey, getAtlasKeyById } from "@/lib/atlasKeyStore";
+import { readUpscaleParams } from "@/lib/jobs";
 import { streamUrlToR2 } from "@/lib/r2";
 
 export const WAN_JOB_PREFIX = "atlas:";
@@ -37,16 +45,33 @@ export type WanSettleResult = "completed" | "failed" | "inflight";
 /** Who settled a row — stamped as params.settledBy on the terminal write. */
 export type WanSettleSource = "webhook" | "reconcile";
 
-const TIMEOUT_MS = 45 * 60 * 1000; // atlas.py gives up on a prediction after 45 min
-const ORPHAN_MS = 15 * 60 * 1000; // /api/video lives ≤ 300 s: no prediction id by now means never
+/** atlas.py gives up on a prediction after 45 min (upscale rows: the same — the 60 s source cap keeps them well inside) */
+export const ATLAS_TIMEOUT_MS = 45 * 60 * 1000;
+/** /api/video and /api/upscale live ≤ 300 s: no prediction id by now means never */
+export const ATLAS_ORPHAN_MS = 15 * 60 * 1000;
 const GIVE_UP_MS = 2 * 60 * 60 * 1000; // Atlas cannot answer / the video cannot be saved for this long
 
-/** A generations row for the Atlas path: a Wan prediction id, or a Wan row whose submit never got
- *  one (params.wan) — reconcile hands both to settleWanGeneration. */
+/** A generations row for the Atlas path: a prediction id ("atlas:…" — Wan or upscale), or a row
+ *  whose submit never got one (params.wan / params.upscale) — reconcile hands them all to
+ *  settleWanGeneration. */
 export function isWanRow(row: { provider_job_id?: string | null; params?: unknown }): boolean {
   if ((row.provider_job_id ?? "").startsWith(WAN_JOB_PREFIX)) return true;
   const p = row.params;
-  return !!p && typeof p === "object" && (p as { wan?: unknown }).wan === true;
+  if (!!p && typeof p === "object" && (p as { wan?: unknown }).wan === true) return true;
+  return readUpscaleParams(p) !== null;
+}
+
+/** Where a finished Atlas row's video goes on OUR R2: <r2_prefix>/output_0.mp4 (Wan), or for an
+ *  upscale row <r2_prefix>/upscaled_<res>_<fps>fps.mp4 ("upscaled_720p_60fps.mp4", the recipe's
+ *  name). The resolution / fps come from params.upscale (written by upscaleStart) and are only
+ *  taken when they look right (720p|1080p, 15–120) — a key is never built from anything else. */
+export function atlasMirrorKey(row: Pick<WanSettleRow, "id" | "user_id" | "r2_prefix" | "params">): string {
+  const prefix = row.r2_prefix || `generations/${row.user_id}/${row.id}`;
+  const up = readUpscaleParams(row.params);
+  if (!up) return `${prefix}/output_0.mp4`;
+  const res = up.resolution === "720p" || up.resolution === "1080p" ? up.resolution : "";
+  const fps = Number.isInteger(up.fps) && up.fps >= 15 && up.fps <= 120 ? up.fps : 60;
+  return res ? `${prefix}/upscaled_${res}_${fps}fps.mp4` : `${prefix}/upscaled_${fps}fps.mp4`;
 }
 
 /** row.params + the settle stamp (a non-object params → just the stamp) */
@@ -97,7 +122,7 @@ export async function settleWanGeneration(
   const ref = row.provider_job_id ?? "";
   if (!ref.startsWith(WAN_JOB_PREFIX)) {
     // inserted, but the function died before Atlas gave a prediction id (serve.py's words)
-    if (age > ORPHAN_MS) return fail(admin, row, source, "The server stopped before the job reached Atlas. Press Generate again.");
+    if (age > ATLAS_ORPHAN_MS) return fail(admin, row, source, "The server stopped before the job reached Atlas. Press Generate again.");
     return "inflight";
   }
   const id = ref.slice(WAN_JOB_PREFIX.length);
@@ -119,10 +144,9 @@ export async function settleWanGeneration(
 
   switch (pred.state) {
     case "done": {
-      const prefix = row.r2_prefix || `generations/${row.user_id}/${row.id}`;
       let mirrored: string;
       try {
-        mirrored = (await streamUrlToR2(pred.url, `${prefix}/output_0.mp4`, "video/mp4")).url;
+        mirrored = (await streamUrlToR2(pred.url, atlasMirrorKey(row), "video/mp4")).url;
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
         console.error(`wan settle ${row.id}: R2 mirror failed (will retry): ${why}`);
@@ -147,7 +171,7 @@ export async function settleWanGeneration(
       if (age > GIVE_UP_MS) return fail(admin, row, source, `Atlas could not report on prediction ${id}: ${pred.error}`);
       return "inflight";
     case "processing":
-      if (age > TIMEOUT_MS) return fail(admin, row, source, `Atlas took more than 45 minutes; prediction ${id}`);
+      if (age > ATLAS_TIMEOUT_MS) return fail(admin, row, source, `Atlas took more than 45 minutes; prediction ${id}`);
       return "inflight";
   }
 }

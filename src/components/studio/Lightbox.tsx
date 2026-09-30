@@ -46,6 +46,11 @@
 // picked output shows its raw file (the picture, Compare, "2 / 4 · raw", the rail's file, Download n, the
 // top bar's ↓ / D, the phone's Download) and the zip holds the raw files. It lasts across outputs and rows
 // while the lightbox stays open; disabled on the original; hidden on a row without raws.
+// Upscale (2026-09-30 — opus5-changes/2026-09-30-upscale/PLAN.md): the set is studioGalleryOf (the upscales
+// too, pending ones included). A finished video (Wan, old, or an upscale) has an "Upscale" action in its
+// foot → Studio › Upscale with that video as the clip (upscaleRow). An upscale row's rail is UpscaleRail
+// (the source — a click opens that row here when the set has it —, BytePlus, 720p / 1080p, 60 fps, cost,
+// file), its foot UpscaleFoot (Download original, Upscale, Run again); R / the phone's Reuse = Run again.
 
 import { useState } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
@@ -60,11 +65,12 @@ import { LoraChip } from "@/components/ui/chips";
 import TokenChip from "@/components/bar/TokenChip";
 import SendToBoard from "@/components/studio/SendToBoard";
 import SwapCompare, { LutPill, parseSwapLightboxId, rawShown } from "@/components/studio/SwapCompare";
-import { byNewest } from "@/components/studio/VideoGallery";
+import { byNewest, studioGalleryOf } from "@/components/studio/VideoGallery";
+import { UpscaleFoot, UpscaleRail } from "@/components/studio/UpscaleRailParts";
+import { isUpscaleJob, upscaleOf } from "@/components/studio/useUpscale";
 import { InputLink, ShippedPrompt, inputWhat } from "@/components/studio/RailBits";
 import { SwapFoot, SwapRail, slug } from "@/components/studio/SwapRailParts";
 import {
-  galleryOf,
   lengthOf,
   matchesVideoFilter,
   replacedOf,
@@ -193,10 +199,10 @@ function WanRail({ job, characters }: { job: Job; characters: readonly Character
 
 export default function Lightbox() {
   const s = useStudio();
-  // Video rows and swap images can be reused (the image pipeline's old rows cannot).
-  const canReuse = (j: Job) => isVideoJob(j) || isSwapJob(j);
-  // the gallery's order (newest first — VideoGallery byNewest)
-  const list = byNewest(galleryOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, s.video.characters)));
+  // Video rows, swap images and upscales can be reused (the image pipeline's old rows cannot).
+  const canReuse = (j: Job) => isVideoJob(j) || isSwapJob(j) || isUpscaleJob(j);
+  // the gallery's order (newest first — VideoGallery byNewest), the upscales included
+  const list = byNewest(studioGalleryOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, s.video.characters)));
   // The open swap row's pick (see the header): 0 = the original, k = output k. The tile's "<id>#k"
   // opens on output k; a pick lasts until the lightbox moves to another item or closes. Compare
   // and its line (X, % from the left) last while the lightbox stays open: off / 50 % on open.
@@ -244,7 +250,7 @@ export default function Lightbox() {
     }
     byId.set(j.id, { job: j, pick: 0 });
     const url = j.images?.[0];
-    const video = isVideoJob(j) || (!!url && VIDEO_URL_RE.test(url));
+    const video = isVideoJob(j) || isUpscaleJob(j) || (!!url && VIDEO_URL_RE.test(url));
     return [
       {
         id: j.id,
@@ -268,6 +274,12 @@ export default function Lightbox() {
   const openFrame = openEntry && isSwapJob(openEntry.job) ? frameOf(openEntry.job) : null;
 
   const title = (j: Job): string => {
+    const up = upscaleOf(j);
+    if (up) {
+      // "Aria · upscale · 720p · 60 fps"
+      const who = subjectsLabel(subjectsOf(j, s.video.characters));
+      return [who || null, "upscale", up.resolution, `${up.fps} fps`].filter(Boolean).join(" · ");
+    }
     if (isSwapJob(j)) {
       // "Aria · image · 80 steps" — a batch too (the frame shows the count)
       const who = subjectsLabel(subjectsOf(j, s.video.characters));
@@ -292,6 +304,13 @@ export default function Lightbox() {
     const entry = byId.get(it.id);
     if (!entry) return null;
     const job = entry.job;
+    const up = upscaleOf(job);
+    if (up) {
+      // the source row: named as this lightbox names it; a click opens it here when the set has it
+      const src = up.sourceId ? s.jobs.find((x) => (x.dbId ?? x.id).toLowerCase() === up.sourceId) : undefined;
+      const inSet = src && byId.has(src.id) ? src : undefined;
+      return <UpscaleRail job={job} sourceTitle={src ? title(src) : undefined} onSource={inSet ? () => s.setLightboxId(inSet.id) : undefined} />;
+    }
     if (isSwapJob(job)) {
       const who = subjectOf(job, s.video.characters);
       return <SwapRail job={job} pick={entry.pick} lut={lut} name={who.name} face={who.face} />;
@@ -364,7 +383,23 @@ export default function Lightbox() {
         />
       );
     }
+    // a finished video → "Upscale": that video in Studio › Upscale (an upscale: this result again)
+    const upscaleIt = () => {
+      if (s.upscaleRow(job, title(job))) close();
+    };
+    if (isUpscaleJob(job)) {
+      return (
+        <UpscaleFoot
+          job={job}
+          onUpscale={upscaleIt}
+          onRunAgain={() => {
+            if (s.reuseUpscale(job)) close();
+          }}
+        />
+      );
+    }
     const url = job.status === "done" ? job.images?.[0] : undefined;
+    const doneVideo = !!url && VIDEO_URL_RE.test(url);
     return (
       <div className="st-lbfoot">
         {canReuse(job) && (
@@ -380,6 +415,11 @@ export default function Lightbox() {
           </Button>
         )}
         <SendToBoard url={url} name={title(job)} />
+        {doneVideo && (
+          <Button variant="ghost" title="Upscale this video · BytePlus 720p / 1080p, 60 fps" onClick={upscaleIt}>
+            Upscale
+          </Button>
+        )}
       </div>
     );
   };
@@ -484,6 +524,11 @@ export default function Lightbox() {
         // a swap: Run again (its inputs back in the Image tab)
         if (job && isSwapJob(job)) {
           if (s.reuseSwap(job)) close();
+          return;
+        }
+        // an upscale: Run again (its source + resolution back in the Upscale tab)
+        if (job && isUpscaleJob(job)) {
+          if (s.reuseUpscale(job)) close();
           return;
         }
         if (job?.dbId) {

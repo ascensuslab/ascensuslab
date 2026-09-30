@@ -14,7 +14,12 @@
 // BYOK (Phase Z3): every call takes the CALLER's Atlas key explicitly — there
 // is no ambient env key. Routes resolve it per user via atlasKeyStore; keys
 // are never logged.
+// Upscale (2026-09-30, docs/UPSCALE.md): BytePlus's video upscaler
+// (byteplus/video/upscaler) goes through the same generateVideo + /prediction
+// (submitUpscale beside submitWan; one transport, postGenerateVideo) and settles
+// through the same path (wanSettle).
 
+import type { UpscaleResolution } from "@/lib/pricing";
 import type { WanSettings } from "@/lib/wan/types";
 
 const IMAGE_BASE = "https://api.atlascloud.ai/api/v1";
@@ -108,13 +113,17 @@ export async function getAtlasBalance(key: string): Promise<AtlasBalance> {
 // ── a submit's answer + the poll ───────────────────────────────────────────
 export type AtlasSubmit =
   | { ok: true; id: string }
-  | { ok: false; error: string; status: number };
+  /** `httpStatus` = Atlas's own answer when it answered (401/403 = the key was refused); absent = no answer */
+  | { ok: false; error: string; status: number; httpStatus?: number };
 
 export type AtlasPrediction =
   | { state: "processing" }
   | { state: "done"; url: string; nsfw: boolean }
   | { state: "failed"; error: string }
   | { state: "error"; error: string }; // transient — next tick retries
+
+/** The statuses a prediction ends on without an output (read from a non-2xx answer too). */
+const ENDED_WITHOUT_OUTPUT = new Set(["failed", "canceled", "cancelled", "expired", "timeout"]);
 
 export async function getPrediction(key: string, id: string): Promise<AtlasPrediction> {
   let res: Response;
@@ -127,23 +136,32 @@ export async function getPrediction(key: string, id: string): Promise<AtlasPredi
   } catch (e) {
     return { state: "error", error: e instanceof Error ? e.message : String(e) };
   }
-  if (!res.ok) return { state: "error", error: `atlas /prediction ${res.status}` };
+  // Atlas answers a FAILED task with an HTTP error status — 400, then 500 on later reads — and the
+  // task itself in the body: data.status "failed", data.error the reason (seen 2026-09-30 on the
+  // upscalers, SCRIPTS/video_upscale.sh reads the body for that reason). So the body is read
+  // whatever the status: a non-2xx carrying a task that ENDED is that ending; any other non-2xx
+  // (a 401, a 404, a 5xx without a task) stays transient — the next tick asks again.
   let data: {
     status?: string;
-    outputs?: string[];
+    outputs?: unknown[];
     has_nsfw_contents?: boolean[];
     error?: unknown;
     error_message?: string;
   };
   try {
-    data = (await res.json())?.data ?? {};
+    const body = (await res.json()) as { data?: unknown } | null;
+    data = body?.data && typeof body.data === "object" ? (body.data as typeof data) : {};
   } catch {
-    return { state: "error", error: "atlas returned non-JSON prediction" };
+    return { state: "error", error: res.ok ? "atlas returned non-JSON prediction" : `atlas /prediction ${res.status}` };
   }
+  if (!res.ok && !ENDED_WITHOUT_OUTPUT.has(data.status ?? "")) return { state: "error", error: `atlas /prediction ${res.status}` };
   switch (data.status) {
     case "completed":
     case "succeeded": {
-      const url = data.outputs?.[0];
+      // a URL string (Wan, the upscalers); an { url } object is read too, as the shell recipe does
+      const first = data.outputs?.[0];
+      const url = typeof first === "string" ? first
+        : first && typeof first === "object" && typeof (first as { url?: unknown }).url === "string" ? (first as { url: string }).url : "";
       if (!url) return { state: "failed", error: "completed with no output" };
       return { state: "done", url, nsfw: data.has_nsfw_contents?.[0] === true };
     }
@@ -248,8 +266,7 @@ export async function uploadMedia(
 /** POST /model/generateVideo → the prediction id. The body is atlas.py's request: model, prompt,
  *  refers (pictures in @Image order, then the clip), then the settings as they are (resolution,
  *  duration, ratio, audio, enable_thinking, seed only when set), plus webhook_url when given.
- *  Only a 429 is retried: a 5xx or a timeout may already have started a PAID prediction on the
- *  user's key, and a second submit would bill twice. */
+ *  (postGenerateVideo: only a 429 is retried.) */
 export async function submitWan(key: string, args: {
   prompt: string;
   refers: WanRefer[];
@@ -265,6 +282,13 @@ export async function submitWan(key: string, args: {
     ...args.settings,
     ...(args.webhookUrl ? { webhook_url: args.webhookUrl } : {}),
   });
+  return postGenerateVideo(key, body, args.timeoutMs);
+}
+
+/** THE generateVideo transport (Wan and the upscaler): the JSON body as given → the prediction id.
+ *  Only a 429 is retried: a 5xx or a timeout may already have started a PAID prediction on the
+ *  user's key, and a second submit would bill twice. */
+async function postGenerateVideo(key: string, body: string, timeoutMs = 60_000): Promise<AtlasSubmit> {
   for (let attempt = 0; ; attempt++) {
     let res: Response;
     try {
@@ -277,7 +301,7 @@ export async function submitWan(key: string, args: {
           "Content-Type": "application/json",
         },
         body,
-        signal: AbortSignal.timeout(args.timeoutMs ?? 60_000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (e) {
       return { ok: false, error: `atlas submit failed: ${e instanceof Error ? e.message : String(e)}`, status: 502 };
@@ -287,14 +311,55 @@ export async function submitWan(key: string, args: {
       await pause(3000 * (attempt + 1));
       continue;
     }
-    if (!res.ok) return { ok: false, error: `atlas ${res.status}: ${text.slice(0, 300)}`, status: 502 };
+    if (!res.ok) return { ok: false, error: `atlas ${res.status}: ${text.slice(0, 300)}`, status: 502, httpStatus: res.status };
     try {
       const data = JSON.parse(text) as { id?: unknown; data?: { id?: unknown } } | null;
       const id = data?.data?.id ?? data?.id;
       if ((typeof id === "string" && id) || typeof id === "number") return { ok: true, id: String(id) };
-      return { ok: false, error: `atlas returned no prediction id: ${text.slice(0, 200)}`, status: 502 };
+      return { ok: false, error: `atlas returned no prediction id: ${text.slice(0, 200)}`, status: 502, httpStatus: res.status };
     } catch {
-      return { ok: false, error: `atlas returned non-JSON: ${text.slice(0, 200)}`, status: 502 };
+      return { ok: false, error: `atlas returned non-JSON: ${text.slice(0, 200)}`, status: 502, httpStatus: res.status };
     }
   }
+}
+
+// ── BytePlus video upscaler (2026-09-30, docs/UPSCALE.md) ────────────────────
+// Daniel: "Our winner was BytePlus 720p/60fps. Just add BytePlus with 720p and 1080p, 60 fps."
+// The body is the shell recipe's (SCRIPTS/video_upscale.sh, the byteplus branch of upscale_one)
+// with v1's fixed choices — only the resolution varies; `npm run upscale:golden` holds it to the
+// recipe's own jq output, key order included. `video_url` is our own storage URL as it is (Atlas's
+// model page: "Must be a publicly accessible HTTP(S) URL … BytePlus fetches the video before
+// processing"; the recipe passes URLs through the same way). Output: data.outputs[0], an mp4 URL.
+
+export const UPSCALE_MODEL = "byteplus/video/upscaler";
+/** v1's fixed settings (not in the UI): standard engine (professional is ~10× the price), high
+ *  bitrate, the "common" scene, 60 fps frame interpolation */
+export const UPSCALE_FIXED = { engine: "byteplus", toolVersion: "standard", bitrate: "high", scene: "common", fps: 60 } as const;
+
+/** generateVideo's body for one upscale — the recipe's jq object: model, video_url, tool_version,
+ *  resolution, bitrate_level, then scene (the standard engine only), then fps — plus webhook_url
+ *  (prod) last, as submitWan adds it. */
+export function upscaleRequestBody(videoUrl: string, resolution: UpscaleResolution, webhookUrl?: string): Record<string, unknown> {
+  return {
+    model: UPSCALE_MODEL,
+    video_url: videoUrl,
+    tool_version: UPSCALE_FIXED.toolVersion,
+    resolution,
+    bitrate_level: UPSCALE_FIXED.bitrate,
+    scene: UPSCALE_FIXED.scene,
+    fps: UPSCALE_FIXED.fps,
+    ...(webhookUrl ? { webhook_url: webhookUrl } : {}),
+  };
+}
+
+/** Submit one upscale on the user's key → the prediction id (postGenerateVideo: a 429 retried, nothing else). */
+export async function submitUpscale(key: string, args: {
+  /** our own storage URL (the caller checked it) */
+  videoUrl: string;
+  resolution: UpscaleResolution;
+  /** public https callback — when set, Atlas POSTs the terminal event there */
+  webhookUrl?: string;
+  timeoutMs?: number;
+}): Promise<AtlasSubmit> {
+  return postGenerateVideo(key, JSON.stringify(upscaleRequestBody(args.videoUrl, args.resolution, args.webhookUrl)), args.timeoutMs);
 }

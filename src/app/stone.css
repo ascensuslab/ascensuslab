@@ -2248,3 +2248,74 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
    they are; on desktop the strip is as wide as its picture, inline). The pictures stay top-aligned when
    the strips differ in length. */
 .st-vrefs .roles{align-items:flex-start}
+
+/* upscale 2026-09-30 — Studio › Upscale (UpscaleBar, useUpscale, UpscaleRailParts; opus5-changes/2026-09-30-upscale/
+   PLAN.md). The Video bar's shell (uniform): stack 262 = the clip card (the Video bar's, no trim) + the Output card in
+   the person's place (display only: the resolution, 60 fps, BytePlus) · the middle = the facts (a 22 px heading line and
+   the Notes box's surface: source · length · frame) · line · the run column 196 = ONE Resolution cell (a click cycles
+   720p → 1080p; the ratio cell's kind: label left, value mono right), the cost, the "Upscale" pill (no gear — it fills the
+   row, like Image's). Tiles: the "720p · 60fps" badge under the ▶ (Studio and the character page: top-left; History:
+   top-right). The
+   rail's source thumb is a button when the lightbox can open that row. Phone: the Image sheet's path. The mode
+   drop-up above every Studio bar (BarTabs) lives here too. */
+.st-ubar>.st-stack{flex:none}
+.st-uout{position:absolute;left:104px;top:40px;width:120px;height:166px;box-sizing:border-box;border-radius:14px;border:3px solid var(--raised);
+  background:var(--surface-3);box-shadow:0 10px 26px rgba(0,0,0,.45);transform:rotate(3deg);display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:4px;color:var(--text);z-index:2}
+.st-uout .role{position:absolute;left:8px;top:6px;padding:1px 7px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;font-size:10px;white-space:nowrap}
+.st-uout b.num{font:700 24px/1 var(--font-num);letter-spacing:-.01em}
+.st-uout span.num{font:500 12px/1 var(--font-num);color:var(--text-2)}
+.st-uout .en{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:11px;color:var(--text-3)}
+.st-uout.none{opacity:.55;box-shadow:none}
+.st-upane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
+.st-upane-head{flex:none;height:22px;display:flex;align-items:center;gap:10px;white-space:nowrap;min-width:0}
+.st-upane-head .st-h{flex:none;line-height:22px}
+.st-upane-head .s{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:var(--text-3)}
+.st-upane-box{flex:1;min-height:0;box-sizing:border-box;border-radius:12px;background:var(--surface-2);padding:12px 14px;display:flex;flex-direction:column;
+  gap:10px;overflow:hidden}
+.st-uprows{display:grid;grid-template-columns:56px minmax(0,1fr);gap:7px 12px;margin:0;font-size:var(--t-sm);line-height:1.4}
+.st-uprows dt{color:var(--text-3)}
+.st-uprows dd{margin:0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.st-uprows dd.num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.st-uprows .id{color:var(--text-3)}
+.st-upane-empty{margin:0;max-width:520px;font-size:var(--t-sm);line-height:1.5;color:var(--text-2)}
+.st-upane-empty b{color:var(--text);font-weight:600}
+.st-upane-note{margin-top:auto;font-size:11px;color:var(--text-3)}
+.st-ures{justify-content:space-between;padding:0 10px}
+.st-ures .l{color:var(--text-2)}
+.st-ures .num{font:500 11px/1 var(--font-num)}
+.st-urun>.st-cost .why{color:var(--text-2)}
+.st-gcard>.st-ubadge{left:6px;top:6px;z-index:2}
+.st-cp-vid>.st-ubadge{top:28px}
+.st-htile>.st-ubadge{left:auto;right:6px;top:28px} /* History: under the ▶ (top-right) — a 7-up tile has no room beside it */
+.st-lbins button.in{appearance:none;border:0;padding:0;font:inherit;cursor:pointer}
+.st-lbins button.in:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-lbrows .st-usrc-l{padding:0;font:inherit;color:inherit;text-align:left;text-decoration:underline;text-underline-offset:2px;text-decoration-color:currentColor}
+.st-panel:has(.st-ubar) .rs-toasthost{bottom:306px;right:40px}
+/* the mode DROP-UP (BarTabs — Daniel, 2026-09-30: one trigger in the tab row's place, the menu above it): the trigger
+   is the selected tab pill (.st-bar-tabs>*'s look) + ▾; the menu is the Studio header's "All characters ▾" list
+   (Popover .rs-popover + .st-charpick / .st-charrow), as wide as the trigger or a little wider */
+.st-bar-mode{display:flex;padding-left:12px;font-size:var(--t-sm);white-space:nowrap}
+.st-modedrop{position:relative;display:flex}
+.st-modetrig{appearance:none;border:0;font:inherit;color:var(--text);padding:6px 12px 6px 14px;border-radius:var(--r-pill);background:var(--raised);
+  box-shadow:var(--shadow-pop);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.st-modetrig .k{font-size:11px;color:var(--text-3);font-weight:400}
+.st-modetrig i{font-style:normal;font-size:10px;color:var(--text-2);margin-left:2px;transition:transform var(--m-fade)}
+.st-modetrig.open i{transform:rotate(180deg)}
+.st-modetrig:focus-visible{outline:none;box-shadow:var(--shadow-pop),0 0 0 2px var(--focus)}
+.st-charpick.st-modepick{width:auto;padding:6px}
+.st-modepick .st-charrow{gap:10px;padding:7px 10px}
+.st-modepick .st-charrow .g{flex:none}
+.st-modepick .st-charrow .ok{flex:none;width:12px;text-align:right}
+@media (max-width:700px){
+  .st-panel:has(.st-ubar) .rs-toasthost:not(#_){bottom:calc(var(--ph-tab, 50px) + 204px)}
+  .st-pbar-stack .person.out{background:var(--surface-3);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+  .st-pbar-stack .person.out b{font:700 15px/1 var(--font-num)}
+  .st-pbar-stack .person.out span{font:500 10px/1 var(--font-num);color:var(--text-2)}
+  .st-pbar-info .cost small{font:400 11px/1 var(--font-ui);color:var(--text-2)}
+  .st-pbar .st-upane{flex:none;gap:10px}
+  .st-pbar .st-upane-box{flex:none}
+  .st-pbar .st-uprows dd{white-space:normal}
+  .st-pbar .st-ures{font-size:var(--t-md)}
+  .st-pbar .st-ures .num{font-size:var(--t-sm)}
+}

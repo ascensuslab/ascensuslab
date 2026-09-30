@@ -11,6 +11,7 @@
 // videos are BYOK too: they show as content, their Atlas bill is labelled as
 // such, and only Gemini's analysis before each counts in the totals (a Bulk
 // Wan clips batch is one batch row; its Atlas bill rides that row's sub line).
+// Upscale (2026-09-30): an upscale row's kind reads "upscale" (its money comes through the row like a Wan one's).
 
 import SidePanel from "@/components/ui/SidePanel";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -583,7 +584,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                   <tbody>
                     <tr>
                       <td>kind</td>
-                      <td>{d.video ? "video" : "image"}</td>
+                      <td>{d.row.mode === "upscale" ? "upscale" : d.video ? "video" : "image"}</td>
                     </tr>
                     <tr>
                       <td>size</td>
