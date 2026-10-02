@@ -186,13 +186,14 @@ export function readItem(v: unknown, skip?: (s: SkipReason) => void): TrendingIt
   };
 }
 
-/** One followed profile, or null (no usable handle). */
+/** One followed profile, or null (no usable handle). `post_count` (2026-10-02): 0 when absent. */
 export function readProfile(v: unknown): TrendingProfile | null {
   const o = obj(v);
   const handle = str(o.handle).trim().replace(/^@/, "");
   if (!HANDLE_RE.test(handle)) return null;
   const network = str(o.network).trim().toLowerCase();
   const count = num(o.reel_count);
+  const posts = num(o.post_count);
   const checked = str(o.last_check_at);
   const expected = num(o.expected_count) ?? num(o.expected_reels) ?? num(o.total_reels);
   const avatar = str(o.avatar_url);
@@ -203,6 +204,7 @@ export function readProfile(v: unknown): TrendingProfile | null {
     network: NETWORK_RE.test(network) ? network : "instagram",
     country: str(o.country).toUpperCase(),
     reel_count: count != null && count > 0 ? Math.round(count) : 0,
+    post_count: posts != null && posts > 0 ? Math.round(posts) : 0,
     last_check_at: Number.isFinite(Date.parse(checked)) ? checked : null,
     status: str(o.status).trim().toLowerCase() || "ready",
     expected_count: expected != null && expected > 0 ? Math.round(expected) : null,

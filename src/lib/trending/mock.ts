@@ -10,6 +10,9 @@
 //   Empty storage → 12 items whose media `url` is "" (the page shows skeleton tiles, nothing breaks).
 // Profiles (2026-09-30): two followed profiles out of the same items — PROFILES below, one "ready", one
 // still "downloading" — whose reels are that handle's items (source "profile", profile { handle }).
+// Profile posts (2026-10-02): a handle's library is two — its reels (type "reel") and its posts (its
+// carousels, the pictures above); never mixed. The handles go by PAIRS of items (reel, carousel side by side
+// in the interleave) so every mock profile has both; reel_count / post_count count them.
 // Done by (2026-09-30): every item is assigned 0–3 of the six model names and done for 0–2 of those, by
 // index; setModelsDone replaces the list in memory like setStatus.
 // Mark done / todo works here (setStatus), in this server process's memory — the state lives on
@@ -26,6 +29,8 @@ import {
   type TrendingItem,
   type TrendingMedia,
   type TrendingMeta,
+  type TrendingProfileLibrary,
+  type TrendingProfileReels,
   type TrendingQuery,
   type TrendingStatus,
   type TrendingType,
@@ -130,7 +135,8 @@ const emptyMedia = (kind: "video" | "image"): TrendingMedia => ({
 
 /** item i of n: the fixed-list picks by index, spread over the last 10 days from `anchor` */
 function itemOf(id: string, type: TrendingType, media: TrendingMedia[], i: number, n: number, anchor: number): TrendingItem {
-  const handle = HANDLES[(i * 3) % HANDLES.length];
+  // by pairs: the interleave's reel and carousel share a handle (a mock profile has reels AND posts)
+  const handle = HANDLES[(Math.floor(i / 2) * 3) % HANDLES.length];
   const network = i % 3 === 2 ? "tiktok" : "instagram";
   const h = hashNum(id);
   const created = new Date(anchor - Math.floor((i * SPAN_MS) / Math.max(n, 1)) - (h % 180) * 60_000).toISOString();
@@ -246,6 +252,23 @@ const META: TrendingMeta = {
 };
 
 export function mockSource(userId: string): TrendingSource {
+  /** one mock profile's library: its reels, or its posts (carousels) — null = not followed */
+  async function library(lib: TrendingProfileLibrary, handle: string, q: { network?: string; cursor?: string; limit?: number }): Promise<TrendingProfileReels | null> {
+    const p = PROFILES.find((x) => x.handle === handle);
+    if (!p || (q.network && q.network !== "instagram")) return null;
+    const type: TrendingType = lib === "posts" ? "carousel" : "reel";
+    const mine = (await items(userId))
+      .filter((it) => it.author_handle === `@${handle}` && it.type === type)
+      .map((it) => ({ ...it, source: "profile", profile: { handle } }));
+    const offset = offsetOf(q.cursor);
+    const limit = q.limit ?? TRENDING_PAGE_SIZE;
+    return {
+      profile: { handle, network: "instagram", country: PROFILES[0].handle === handle ? "FR" : "US" },
+      items: mine.slice(offset, offset + limit),
+      next_cursor: offset + limit < mine.length ? cursorOf(offset + limit) : null,
+      total: mine.length,
+    };
+  }
   return {
     kind: "mock",
     async list(q) {
@@ -271,34 +294,23 @@ export function mockSource(userId: string): TrendingSource {
       return PROFILES.map((p, k): TrendingProfile => {
         const mine = all.filter((it) => it.author_handle === `@${p.handle}`);
         const pic = mine.flatMap((it) => it.media).find((m) => m.kind === "image" && m.url);
+        const reels = mine.filter((it) => it.type === "reel").length;
         return {
           handle: p.handle,
           name: p.name,
           avatar_url: pic?.url ?? null,
           network: "instagram",
           country: k === 0 ? "FR" : "US",
-          reel_count: mine.length,
+          reel_count: reels,
+          post_count: mine.length - reels,
           last_check_at: p.status === "ready" ? new Date(now - 45 * 60_000).toISOString() : null,
           status: p.status,
-          expected_count: p.status === "downloading" ? mine.length * 3 : null,
+          expected_count: p.status === "downloading" ? reels * 3 : null,
         };
       });
     },
-    async profileReels(handle, q) {
-      const p = PROFILES.find((x) => x.handle === handle);
-      if (!p || (q.network && q.network !== "instagram")) return null;
-      const mine = (await items(userId))
-        .filter((it) => it.author_handle === `@${handle}`)
-        .map((it) => ({ ...it, source: "profile", profile: { handle } }));
-      const offset = offsetOf(q.cursor);
-      const limit = q.limit ?? TRENDING_PAGE_SIZE;
-      return {
-        profile: { handle, network: "instagram", country: PROFILES[0].handle === handle ? "FR" : "US" },
-        items: mine.slice(offset, offset + limit),
-        next_cursor: offset + limit < mine.length ? cursorOf(offset + limit) : null,
-        total: mine.length,
-      };
-    },
+    profileReels: (handle, q) => library("reels", handle, q),
+    profilePosts: (handle, q) => library("posts", handle, q),
     async setStatus(id, status) {
       if (!(await items(userId)).some((it) => it.id === id)) {
         throw new TrendingSourceError("This item is gone from the feed.", 404);

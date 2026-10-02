@@ -11,6 +11,8 @@
 //   reel      Send to Bulk › Clips  — POST /api/trending/copy [0] → sendBulkSeed({ wan: { clips } }) → /bulk
 //   carousel  Send to Bulk › Photos — copy every picture slide → sendBulkSeed({ swap: { photos } }) → /bulk
 //             Use as Studio canvas  — copy the shown slide → sendStudioCanvas → /
+//             (a VIDEO slide shown — a carousel can hold videos, 2026-10-02: "Send slide to Bulk › Clips"
+//             in its place — the reel's Send, for that slide)
 //   both      Download (the shown file: ours through downloadUrl, the agency's opened in a new tab —
 //             its signed link can't take the cache-busting query) · Copy caption · Mark done / todo
 // The copy route re-reads the item by id and copies originals to our storage (own files pass through);
@@ -232,8 +234,9 @@ function RailItem({
    *  models nothing (a Send never retires — Fable's rule, 2026-09-30) */
   const used = () => onSent([item]);
 
+  /** a reel's file — or a carousel's shown video slide (`at` is 0 for a reel) */
   async function sendClips() {
-    const files = await copy([0], "clips");
+    const files = await copy([at], "clips");
     if (!files) return;
     const f = files[0];
     sendBulkSeed({ wan: { clips: [{ url: f.url, name: f.name, ...(f.seconds ? { seconds: f.seconds } : {}) }] } });
@@ -312,20 +315,36 @@ function RailItem({
             type="button"
             className="st-btn primary wide"
             disabled={!!busy || pics.length === 0}
-            title={pics.length ? `copy ${pics.length === 1 ? "the picture" : `the ${pics.length} pictures`} to your storage, then stage them in Bulk › Photos` : "no picture slides"}
+            title={
+              pics.length
+                ? `copy ${pics.length === 1 ? "the picture" : `the ${pics.length} pictures`} to your storage, then stage them in Bulk › Photos${pics.length < n ? " (a video slide: show it, then Send slide to Bulk › Clips)" : ""}`
+                : "no picture slides"
+            }
             onClick={sendPhotos}
           >
             {busy === "photos" ? "Copying…" : "Send to Bulk › Photos"}
           </button>
-          <button
-            type="button"
-            className="st-btn wide"
-            disabled={!!busy || shown.kind !== "image" || !shown.url}
-            title={shown.kind === "image" ? `slide ${at + 1} as the Studio › Image canvas` : "this slide is a video — pick a picture slide"}
-            onClick={useAsCanvas}
-          >
-            {busy === "canvas" ? "Copying…" : "Use as Studio canvas"}
-          </button>
+          {shown.kind === "video" ? (
+            <button
+              type="button"
+              className="st-btn wide"
+              disabled={!!busy || !shown.url}
+              title={`copy slide ${at + 1} (a video) to your storage (original, untouched), then stage it in Bulk › Clips`}
+              onClick={sendClips}
+            >
+              {busy === "clips" ? "Copying…" : "Send slide to Bulk › Clips"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="st-btn wide"
+              disabled={!!busy || !shown.url}
+              title={`slide ${at + 1} as the Studio › Image canvas`}
+              onClick={useAsCanvas}
+            >
+              {busy === "canvas" ? "Copying…" : "Use as Studio canvas"}
+            </button>
+          )}
         </>
       )}
       <button type="button" className="st-btn" disabled={!shown.url} title={reel ? "download the file" : `download slide ${at + 1}`} onClick={download}>

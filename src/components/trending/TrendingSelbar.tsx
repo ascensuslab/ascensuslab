@@ -4,7 +4,9 @@
 // The app's selection bar (ui/unified Selbar — "n selected · 2 reels · 1 carousel · verbs · Done esc"),
 // sticky at the foot of the grid like History's; the tiles pick with GridTile's check / ⌘-click / ⇧-range
 // (TrendingPage owns the selection). Verbs, each counted and disabled at 0:
-//   Send n reels to Bulk › Clips      — every selected reel's file → ONE Bulk › Clips batch
+//   Send n reels to Bulk › Clips      — every selected reel's file → ONE Bulk › Clips batch (2026-10-02: plus
+//                                       every VIDEO slide of the selected carousels — "Send n clips …" then; a
+//                                       carousel counts as sent when all its video slides went, like Photos' rule)
 //   Send n carousels to Bulk › Photos — every picture slide of every selected carousel, in order → ONE photos batch
 //   Download n                        — ONE zip (Daniel, 2026-09-30 — no tabs): the files are copied to our storage
 //                                       first (the same { items } copy — HEAD-and-reuse, so a later Send copies
@@ -153,7 +155,16 @@ export default function TrendingSelbar({
 
   // ── what each verb would take ──
   const reels = picks.filter((i) => i.type === "reel" && !!i.media[0]?.url);
-  const sendReels = reels.slice(0, MAX_WAN_CLIPS);
+  // the clips: each reel's file, and each video slide of a carousel (a carousel can hold videos), in grid order
+  const clips = picks.flatMap((item) =>
+    item.type === "reel"
+      ? item.media[0]?.url
+        ? [{ item, n: 0 }]
+        : []
+      : item.media.flatMap((m, n) => (m.kind === "video" && m.url ? [{ item, n }] : [])),
+  );
+  const sendClipList = clips.slice(0, MAX_WAN_CLIPS);
+  const clipWord = clips.length > reels.length ? "clip" : "reel";
   const cars = picks.filter((i) => i.type === "carousel" && i.media.some((m) => m.kind === "image" && m.url));
   const slides = cars.flatMap((item) => item.media.flatMap((m, n) => (m.kind === "image" && m.url ? [{ item, n }] : [])));
   const sendSlides = slides.slice(0, MAX_WAN_CLIPS);
@@ -166,7 +177,9 @@ export default function TrendingSelbar({
   const toMark = allDone ? picks : picks.filter((i) => i.status !== "done");
 
   const reelVerb =
-    reels.length > MAX_WAN_CLIPS ? `Send ${MAX_WAN_CLIPS} of ${reels.length} reels to Bulk › Clips` : `Send ${plural(reels.length, "reel")} to Bulk › Clips`;
+    clips.length > MAX_WAN_CLIPS
+      ? `Send ${MAX_WAN_CLIPS} of ${clips.length} ${clipWord}s to Bulk › Clips`
+      : `Send ${plural(clips.length, clipWord)} to Bulk › Clips`;
   const carVerb =
     slides.length > MAX_WAN_CLIPS
       ? `Send ${MAX_WAN_CLIPS} of ${slides.length} photos to Bulk › Photos`
@@ -202,14 +215,22 @@ export default function TrendingSelbar({
   }
 
   function sendClips() {
+    // grouped per item, in order (a carousel's video slides in one entry); an item is "sent" when every clip of it went
+    const entries: { item: TrendingItem; media: number[] }[] = [];
+    for (const c of sendClipList) {
+      const last = entries[entries.length - 1];
+      if (last && last.item.id === c.item.id) last.media.push(c.n);
+      else entries.push({ item: c.item, media: [c.n] });
+    }
+    const whole = entries.filter((e) => e.media.length === clips.filter((c) => c.item.id === e.item.id).length).map((e) => e.item);
     const capNote =
-      reels.length > MAX_WAN_CLIPS
-        ? { kind: "ok" as const, title: `Bulk takes ${MAX_WAN_CLIPS} clips per batch`, detail: `sent the first ${MAX_WAN_CLIPS} of ${reels.length} reels — the other ${reels.length - MAX_WAN_CLIPS} stay selected in Trending` }
+      clips.length > MAX_WAN_CLIPS
+        ? { kind: "ok" as const, title: `Bulk takes ${MAX_WAN_CLIPS} clips per batch`, detail: `sent the first ${MAX_WAN_CLIPS} of ${clips.length} ${clipWord}s — the rest stay selected in Trending` }
         : null;
     void copyAndGo(
-      sendReels.map((item) => ({ item, media: [0] })),
+      entries,
       (got) => sendBulkSeed({ wan: { clips: got.map((f) => ({ url: f.url, name: f.name, ...(f.seconds ? { seconds: f.seconds } : {}) })) } }),
-      sendReels,
+      whole,
       capNote,
     );
   }
@@ -309,8 +330,8 @@ export default function TrendingSelbar({
         <Button
           variant="ghost"
           size="sm"
-          disabled={busy || reels.length === 0}
-          title={reels.length ? "copy the clips to your storage (originals, untouched), then stage them in Bulk › Clips as one batch" : "no reels selected"}
+          disabled={busy || clips.length === 0}
+          title={clips.length ? "copy the clips to your storage (originals, untouched), then stage them in Bulk › Clips as one batch" : "no reels or video slides selected"}
           onClick={sendClips}
         >
           {reelVerb}

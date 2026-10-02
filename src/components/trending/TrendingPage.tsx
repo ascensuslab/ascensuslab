@@ -27,6 +27,16 @@
 // done for X — and a page that splits to nothing loads the next by itself; the panel / foot / bar mark
 // "Done for X". With All models, Todo / Done is the agency's status; items done for some models stay in Todo,
 // un-dimmed, with their done-by pill.
+// Profile posts (2026-10-02, Adam: a followed profile's photos and carousels, never mixed with its reels): the
+// crumb reads "Profiles › @handle · 257 reels · 225 posts" (the posts left out at 0); under it, Adam's order,
+// the library seg "Reels 257 | Posts 225" with its hint ("Videos only." / "Photos and carousels."), then the
+// grid. The library is in the URL (&kind=posts; reels is the default and stays out; anything else = reels);
+// switching it is a new list (selection and panel clear). Posts are carousels: the same tiles, panel,
+// multi-select, marks and Sends as Trending's carousels. A library groups by MONTH (a back catalogue has one item a
+// day — Fable); Trending keeps its day groups. Status (Daniel, 2026-10-02): the library row ends with Trending's
+// Todo · Done · All seg (StatusSeg — one component for both), default Todo, `&status=done|all` in the URL like
+// Trending's; the split is useTrending's (client-side — the agency ignores status on these routes), All-models
+// semantics (no model picker here). Switching it keeps the library; switching the library keeps it.
 
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -35,7 +45,7 @@ import { HANDLE_RE, NETWORK_RE, querySearch, readQuery } from "@/lib/trending/sh
 import { matchesSearch, relTime } from "@/lib/trending/format";
 import { useRangeSelect } from "@/lib/useRangeSelect";
 import { useIsPhone } from "@/lib/useIsPhone";
-import type { TrendingItem, TrendingProfile, TrendingStatusFilter, TrendingType } from "@/lib/trending/types";
+import type { TrendingItem, TrendingProfile, TrendingProfileLibrary, TrendingStatusFilter, TrendingType } from "@/lib/trending/types";
 import { useTrending, useTrendingMeta, type FeedSource, type TrendingFilters } from "@/components/trending/useTrending";
 import { ProfileCards, useProfiles } from "@/components/trending/TrendingProfiles";
 import { TrendingGrid } from "@/components/trending/TrendingGrid";
@@ -61,6 +71,24 @@ const SCOPES = [
   { value: "profiles", label: "Profiles" },
 ] as const;
 type Scope = (typeof SCOPES)[number]["value"];
+/** a profile's two libraries (Adam's seg and hints, 2026-10-02) */
+const LIBRARIES: { value: TrendingProfileLibrary; label: string; hint: string }[] = [
+  { value: "reels", label: "Reels", hint: "Videos only." },
+  { value: "posts", label: "Posts", hint: "Photos and carousels." },
+];
+
+/** the Todo · Done · All seg — Trending's bar and a profile library's row share it (same look, same keys) */
+function StatusSeg({ value, onChange }: { value: TrendingStatusFilter; onChange: (s: TrendingStatusFilter) => void }) {
+  return (
+    <span className="st-seg" role="group" aria-label="Status" data-seg="status">
+      {STATUSES.map((s) => (
+        <button key={s.value} type="button" className={value === s.value ? "on" : ""} aria-pressed={value === s.value} onClick={() => onChange(s.value)}>
+          {s.label}
+        </button>
+      ))}
+    </span>
+  );
+}
 
 /** the Trending query kept while the Profiles scope is open */
 const TRENDING_QS_KEY = "rs.trending.qs";
@@ -75,6 +103,8 @@ type View = {
   scope: Scope;
   filters: TrendingFilters;
   profile: { handle: string; network?: string } | null;
+  /** a profile's library (?kind=posts; reels by default — an unknown kind too) */
+  library: TrendingProfileLibrary;
   /** Profiles scope (Daniel 2026-09-30): the market the cards are filtered to — a country code from the
    *  profiles themselves (US, FR, whatever the agency follows next), "" = every market */
   market: string;
@@ -83,22 +113,29 @@ type View = {
 /** what the URL shows: the Trending query, the Profiles cards, or one profile's library */
 function viewOf(search: string): View {
   const sp = new URLSearchParams(search);
-  if (sp.get("scope") !== "profiles") return { scope: "trending", filters: filtersOf(search), profile: null, market: "" };
+  if (sp.get("scope") !== "profiles") return { scope: "trending", filters: filtersOf(search), profile: null, library: "reels", market: "" };
   const handle = (sp.get("profile") ?? "").trim().replace(/^@/, "");
   const network = (sp.get("network") ?? "").toLowerCase();
   const market = (sp.get("country") ?? "").trim().toUpperCase();
+  const status = sp.get("status");
   return {
     scope: "profiles",
-    filters: {},
+    // a library's status seg (todo = the default, out of the URL — Trending's rule)
+    filters: status === "done" || status === "all" ? { status } : {},
     profile: HANDLE_RE.test(handle) ? { handle, ...(NETWORK_RE.test(network) ? { network } : {}) } : null,
+    library: sp.get("kind") === "posts" ? "posts" : "reels",
     market: /^[A-Z]{2}$/.test(market) ? market : "",
   };
 }
 
 const PROFILES_NONE = {
   title: "Profiles",
-  text: "The accounts the agency follows. Click one for its reels — the same grid, panel, multi-select and Send to Bulk as Trending.",
+  text: "The accounts the agency follows. Click one for its reels and posts — the same grid, panel, multi-select and Send to Bulk as Trending.",
 };
+
+/** a profile library's URL: the network only when given, the library and the status only when not the default */
+const libraryQs = (handle: string, network: string | undefined, library: TrendingProfileLibrary, status?: TrendingStatusFilter): string =>
+  `scope=profiles&profile=${encodeURIComponent(handle)}${network ? `&network=${encodeURIComponent(network)}` : ""}${library === "posts" ? "&kind=posts" : ""}${status && status !== "todo" ? `&status=${status}` : ""}`;
 
 export default function TrendingPage() {
   const router = useRouter();
@@ -108,7 +145,7 @@ export default function TrendingPage() {
   const view = useMemo(() => viewOf(search0), [search0]);
   const { filters, profile } = view;
   const src: FeedSource =
-    view.scope === "trending" ? { kind: "trending", filters } : profile ? { kind: "profile", ...profile } : { kind: "none" };
+    view.scope === "trending" ? { kind: "trending", filters } : profile ? { kind: "profile", ...profile, library: view.library, status: filters.status } : { kind: "none" };
   const feed = useTrending(src);
   const prof = useProfiles(view.scope === "profiles");
   const { meta, error: metaError, retry: retryMeta } = useTrendingMeta();
@@ -137,8 +174,10 @@ export default function TrendingPage() {
   const { picked, pick, none, setPicked } = useRangeSelect(visibleIds);
   const picks = visible.filter((i) => picked.has(i.id));
 
-  // a model's list is split here: a loaded page that shows nothing → the next one, by itself
-  const autoMore = !!modelX && !!feed.items && visible.length === 0 && feed.hasMore && !feed.loadingMore && !feed.reloading && !feed.error;
+  // a model's list — and a profile library under Todo / Done — is split here: a loaded page that shows nothing →
+  // the next one, by itself
+  const split = !!modelX || (!!profile && (filters.status ?? "todo") !== "all");
+  const autoMore = split && !!feed.items && visible.length === 0 && feed.hasMore && !feed.loadingMore && !feed.reloading && !feed.error;
   const { loadMore } = feed;
   useEffect(() => {
     if (autoMore) queueMicrotask(loadMore);
@@ -172,7 +211,7 @@ export default function TrendingPage() {
   // the panel shows the live item (a mark, a poll) — or the one clicked, if a filter took it away
   const live = cards ? null : sel ? (feed.items?.find((i) => i.id === sel.id) ?? sel) : null;
   const status = filters.status ?? "todo";
-  const filtered = !!(filters.type || filters.status || filters.country || filters.network || filters.tag || filters.model || filters.added_by);
+  const filtered = view.scope === "trending" && !!(filters.type || filters.status || filters.country || filters.network || filters.tag || filters.model || filters.added_by);
 
   /** another view: another set of tiles (the selection and the panel clear) */
   const go = (qs: string, push = false) => {
@@ -201,9 +240,28 @@ export default function TrendingPage() {
   const openProfile = (p: TrendingProfile) => {
     // the network only when the same handle is followed on two networks
     const twice = (prof.profiles ?? []).filter((x) => x.handle === p.handle).length > 1;
-    go(`scope=profiles&profile=${encodeURIComponent(p.handle)}${twice ? `&network=${encodeURIComponent(p.network)}` : ""}`, true);
+    go(libraryQs(p.handle, twice ? p.network : undefined, "reels"), true);
   };
   const shown = profile ? (prof.profiles ?? []).find((p) => p.handle === profile.handle && (!profile.network || p.network === profile.network)) : null;
+  // the library's counts: the profile's (the cards' list), else the open library's total once it loaded
+  const libCount = (l: TrendingProfileLibrary): number | null =>
+    shown ? (l === "posts" ? shown.post_count : shown.reel_count) : view.library === l && feed.items ? feed.total : null;
+  const setLibrary = (l: TrendingProfileLibrary) => {
+    if (profile && l !== view.library) go(libraryQs(profile.handle, profile.network, l, filters.status));
+  };
+  const setLibraryStatus = (st: TrendingStatusFilter) => {
+    if (profile && st !== status) go(libraryQs(profile.handle, profile.network, view.library, st));
+  };
+  // a library's empty box: nothing at all yet, still looking further back (the split), or none in this tab
+  const libEmpty = !profile
+    ? undefined
+    : feed.total === 0
+      ? `No ${view.library} from @${profile.handle} yet.`
+      : split && (feed.hasMore || feed.loadingMore)
+        ? "Looking further back…"
+        : status === "done"
+          ? `None of @${profile.handle}'s ${view.library} is done yet.`
+          : `Nothing to do — every one of @${profile.handle}'s ${view.library} is done.`;
 
   const at = cards ? prof.at : feed.updatedAt;
   const busy = cards ? false : feed.reloading;
@@ -265,19 +323,7 @@ export default function TrendingPage() {
                 </button>
               ))}
             </span>
-            <span className="st-seg" role="group" aria-label="Status" data-seg="status">
-              {STATUSES.map((s) => (
-                <button
-                  key={s.value}
-                  type="button"
-                  className={status === s.value ? "on" : ""}
-                  aria-pressed={status === s.value}
-                  onClick={() => setFilters({ status: s.value === "todo" ? undefined : s.value })}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </span>
+            <StatusSeg value={status} onChange={(st) => setFilters({ status: st === "todo" ? undefined : st })} />
             <TrendingFilterChips filters={filters} meta={meta} metaError={metaError} onRetryMeta={retryMeta} onChange={setFilters} />
             <span className="st-spacer" />
             <label className="st-hsearch">
@@ -311,17 +357,43 @@ export default function TrendingPage() {
             </button>
             <span className="sep">›</span>
             <b>@{profile.handle}</b>
-            {(feed.items || shown) && <span className="n">· {(shown?.reel_count ?? feed.total).toLocaleString()} reels</span>}
+            {LIBRARIES.map(({ value }) => {
+              const c = libCount(value);
+              // "· 257 reels · 225 posts" — the posts left out at 0 (the cards' rule)
+              return c === null || (value === "posts" && c === 0) ? null : (
+                <span key={value} className="n">
+                  · <span className="num">{c.toLocaleString()}</span> {value === "posts" ? (c === 1 ? "post" : "posts") : c === 1 ? "reel" : "reels"}
+                </span>
+              );
+            })}
           </span>
         )}
       </div>
+      {profile && (
+        <div className="st-hbar st-tr-libbar">
+          <span className="st-seg" role="group" aria-label="Library" data-seg="library">
+            {LIBRARIES.map((l) => {
+              const c = libCount(l.value);
+              return (
+                <button key={l.value} type="button" className={view.library === l.value ? "on" : ""} aria-pressed={view.library === l.value} data-library={l.value} onClick={() => setLibrary(l.value)}>
+                  {l.label}
+                  {c !== null && <span className="num">{c.toLocaleString()}</span>}
+                </button>
+              );
+            })}
+          </span>
+          <span className="st-tr-hint">{LIBRARIES.find((l) => l.value === view.library)?.hint}</span>
+          <StatusSeg value={status} onChange={setLibraryStatus} />
+        </div>
+      )}
       <div className="st-hbody">
         {cards ? (
           <ProfileCards profiles={shownProfiles} error={prof.error} now={now} onOpen={openProfile} onRetry={prof.reload} />
         ) : (
           <TrendingGrid
             items={feed.items}
-            total={feed.total}
+            // a split library can't know how many matches are left: plain "Load more"
+            total={profile && split ? (feed.items?.length ?? 0) : feed.total}
             search={search}
             selId={live?.id ?? null}
             onSelect={setSel}
@@ -331,7 +403,7 @@ export default function TrendingPage() {
             error={feed.error}
             onRetry={feed.reload}
             filtered={filtered}
-            {...(profile ? { emptyText: `No reels from @${profile.handle} yet.` } : {})}
+            {...(profile ? { emptyText: libEmpty, groupBy: "month" as const } : {})}
             onClearSearch={() => setSearch("")}
             onClearFilters={() => go("")}
             picked={picked}

@@ -6,6 +6,7 @@
 // "Downloading its history… 179 / ~540" (the "~540" only when the agency says it) in the app's working look
 // (the pulsing dot, --text; Stone has no accent). A card opens that profile's library (TrendingPage:
 // ?scope=profiles&profile=handle). Data: useProfiles (GET /api/trending/profiles, again on window focus).
+// Profile posts (2026-10-02): "257 reels · 225 posts · checked 45 min ago" — the posts left out at 0.
 // Phone: the same cards, one per row.
 
 import { useEffect, useState } from "react";
@@ -50,7 +51,7 @@ export function useProfiles(on: boolean) {
 function Card({ p, now, onOpen }: { p: TrendingProfile; now: number; onOpen: () => void }) {
   const downloading = p.status === "downloading";
   return (
-    <button type="button" className="st-tr-profile" data-handle={p.handle} data-status={p.status} onClick={onOpen} title={`@${p.handle} — open its reels`}>
+    <button type="button" className="st-tr-profile" data-handle={p.handle} data-status={p.status} onClick={onOpen} title={`@${p.handle} — open its ${p.post_count ? "reels and posts" : "reels"}`}>
       <span className="av">
         {p.avatar_url ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -80,7 +81,9 @@ function Card({ p, now, onOpen }: { p: TrendingProfile; now: number; onOpen: () 
           </span>
         ) : (
           <span className="mt">
-            {p.reel_count.toLocaleString()} reel{p.reel_count === 1 ? "" : "s"} · {p.last_check_at ? `checked ${relTime(p.last_check_at, now)}` : "not checked yet"}
+            {p.reel_count.toLocaleString()} reel{p.reel_count === 1 ? "" : "s"}
+            {p.post_count > 0 && ` · ${p.post_count.toLocaleString()} post${p.post_count === 1 ? "" : "s"}`} ·{" "}
+            {p.last_check_at ? `checked ${relTime(p.last_check_at, now)}` : "not checked yet"}
           </span>
         )}
       </span>

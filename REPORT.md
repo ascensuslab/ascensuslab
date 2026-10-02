@@ -6,6 +6,22 @@ what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 2
 
 _Last updated: 2026-09-30 evening — Trending LIVE (`4aa2e75` → `aff1140` → `c41b973`: the Ascensus feed, Profiles, done by model, one-zip downloads); Upscale LIVE (`c83d9f7`); refpick + Misc LIVE (`b72dea7`)._
 
+## Current state — 2026-10-02 (Trending: profile posts + status seg)
+**One Opus slice `opus5-changes/2026-10-02-profile-posts/`; docs/TRENDING.md "Profile posts (2026-10-02)".** Adam's new feed:
+`GET /api/v1/profiles/{handle}/posts` (carousels; a single photo = a carousel of 1; a carousel may hold video slides),
+`post_count` on `/profiles`, `/trending/{id}` resolves post ids, webhook `item.created` for posts (our handler is ack-only, no
+change). Ours: `profilePosts` beside `profileReels` in the source (agency + mock; each library keeps only its own type — never
+mix), route `GET /api/trending/profiles/[handle]/posts`, a profile's header "Profiles › @h · 257 reels · 225 posts", a **Reels |
+Posts** seg with mono counts + hint ("Videos only." / "Photos and carousels."), then the **Todo | Done | All** status seg
+(Adam's order; `&kind=posts`, `&status=done|all` in the URL), the grid grouped by MONTH inside a profile (`TrendingGrid
+groupBy`; the Trending tab keeps day groups), carousel tiles with slide badges, the rail plays video slides, "Send slide to
+Bulk › Clips" for a video slide (new path, shared with the Trending tab), the selection bar counts carousel video slides.
+**Adam's profile endpoints IGNORE `status=`** (probed read-only: same page + total for todo/done/all) → the status split is
+CLIENT-SIDE over loaded pages; Load more in a filtered library scans up to 8 pages of 100 per click until 50 matches or the end.
+Ask Adam for server-side `status=` + `model=` on both profile endpoints (same semantics as /trending) and we switch. Not built:
+the model picker inside a profile (Daniel: just the status seg). Unverified: a Send of a carousel video slide end to end
+(copies to R2); phone width. Gates: tsc 0 · lint 0 · wan:golden 7/7 + 41/41 · build clean · walk 55/55, 0 console errors.
+
 ## Current state — 2026-09-30 evening (Bulk › Upscale + per-clip Misc)
 **Bulk › Upscale (two Opus slices `opus5-changes/2026-09-30-bulk-upscale/{server,ui}/`, contract `docs/BULK_UPSCALE.md`):**
 batch kind `upscale` on the Bulk › Photos pattern — `POST /api/bulk/batch-upscale {clips[], resolution}` (own-storage clips ≤ 50,

@@ -162,6 +162,13 @@
 .st-tr-crumb .sep{color:var(--text-3)}
 .st-tr-crumb b{min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis}
 .st-tr-crumb .n{color:var(--text-2);font-size:var(--t-xs)}
+/* a profile's library row (2026-10-02, Adam's order): the seg "Reels 257 | Posts 225" (mono counts), its hint */
+.st-tr-libbar .st-seg .num{margin-left:6px;font-weight:400;opacity:.8}
+.st-tr-libbar .st-seg>.on .num{opacity:1}
+.st-tr-hint{font-size:var(--t-xs);color:var(--text-3);overflow:hidden;text-overflow:ellipsis}
+/* … then Trending's Todo · Done · All seg (2026-10-02), its tighter buttons like the Trending bar's */
+.st-tr-libbar .st-seg>*{padding-left:8px;padding-right:8px}
+.st-tr-libbar .st-tr-hint+.st-seg{margin-left:4px}
 @media (max-width:700px){
   .st-tr-profiles{grid-template-columns:minmax(0,1fr)}
   .st-tr-crumb{order:4;flex:1 0 100%;margin-left:0}

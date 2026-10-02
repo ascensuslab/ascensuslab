@@ -9,6 +9,7 @@ import type {
   TrendingMeta,
   TrendingPage,
   TrendingProfile,
+  TrendingProfilePosts,
   TrendingProfileReels,
   TrendingQuery,
   TrendingSourceKind,
@@ -31,6 +32,8 @@ export interface TrendingSource {
   profiles(): Promise<TrendingProfile[]>;
   /** one followed profile's reels, newest first — null = not followed (the agency's 404) */
   profileReels(handle: string, q: { network?: string; cursor?: string; limit?: number }): Promise<TrendingProfileReels | null>;
+  /** its feed posts (2026-10-02): carousels only (a photo = a carousel of 1), newest first — null = not followed */
+  profilePosts(handle: string, q: { network?: string; cursor?: string; limit?: number }): Promise<TrendingProfilePosts | null>;
   /** "unsupported" = the agency has no status sync yet (its PATCH answered 404 / 405 / 501) */
   setStatus(id: string, status: TrendingStatus): Promise<"ok" | "unsupported">;
   /** Done by (2026-09-30): replace the item's models_done — "unsupported" = no such write on the agency yet */

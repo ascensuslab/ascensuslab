@@ -82,6 +82,8 @@ export type TrendingProfile = {
   network: TrendingNetwork;
   country: string;
   reel_count: number;
+  /** its feed posts — photos and carousels (2026-10-02, Adam's /profiles/{handle}/posts); 0 when the agency doesn't say */
+  post_count: number;
   last_check_at: string | null;
   /** "ready" | "downloading" (its history is still being fetched) — or whatever comes next */
   status: string;
@@ -91,10 +93,14 @@ export type TrendingProfile = {
 
 /** GET /api/v1/profiles/{handle}/reels → one profile's page */
 export type TrendingProfileReels = TrendingPage & { profile: { handle: string; network: string; country: string } };
+/** GET /api/v1/profiles/{handle}/posts (2026-10-02) → the same page, carousels only (a single photo = a carousel of 1) */
+export type TrendingProfilePosts = TrendingProfileReels;
+/** a followed profile's two libraries — never mixed (Adam, 2026-10-02) */
+export type TrendingProfileLibrary = "reels" | "posts";
 
 /** GET /api/trending/profiles */
 export type TrendingProfilesAnswer = { profiles: TrendingProfile[]; source: TrendingSourceKind };
-/** GET /api/trending/profiles/[handle]/reels */
+/** GET /api/trending/profiles/[handle]/reels — and /posts (the same shape) */
 export type TrendingProfileReelsAnswer = TrendingProfileReels & { source: TrendingSourceKind };
 
 export type TrendingPage = { items: TrendingItem[]; next_cursor: string | null; total: number };

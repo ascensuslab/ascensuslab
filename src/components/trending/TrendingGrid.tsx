@@ -18,10 +18,12 @@
 // glyph ("Elena · Aria", 3 at most then "+n"), gone on hover with the glyph (the hover meta takes the corner).
 // Such an item is NOT dimmed — only a retired one (status done) is; with a model chosen (`doneFor`), an
 // item done for that model is.
+// Month groups (2026-10-02, Fable): a profile's library (reels and posts) is a back catalogue — one item per
+// day — so it groups by MONTH ("September 2026 · 12 carousels", `groupBy="month"`); Trending keeps its days.
 
 import GridTile from "@/components/ui/GridTile";
 import LazyVideo from "@/components/ui/LazyVideo";
-import { dayLabel, groupByDay } from "@/components/history/useHistoryData";
+import { dayLabel, groupByDay, monthKey } from "@/components/history/useHistoryData";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { doneByText, fmtClock, matchesSearch } from "@/lib/trending/format";
 import { TRENDING_PAGE_SIZE, type TrendingItem, type TrendingMedia } from "@/lib/trending/types";
@@ -106,6 +108,19 @@ function Tile({
   );
 }
 
+/** the grid's groups: History's day groups, or calendar months (the rows are newest first, so a run of one key is one group) */
+function groupsOf(items: TrendingItem[], by: "day" | "month"): { key: string; label: string; rows: TrendingItem[] }[] {
+  if (by === "day") return groupByDay(items, (i) => i.created_at).map((g) => ({ ...g, label: dayLabel(g.key) }));
+  const out: { key: string; label: string; rows: TrendingItem[] }[] = [];
+  for (const it of items) {
+    const k = monthKey(it.created_at);
+    const last = out[out.length - 1];
+    if (last && last.key === k) last.rows.push(it);
+    else out.push({ key: k, label: new Date(it.created_at).toLocaleDateString("en-GB", { month: "long", year: "numeric" }), rows: [it] });
+  }
+  return out;
+}
+
 function dayMeta(items: TrendingItem[]): string {
   const reels = items.filter((i) => i.type === "reel").length;
   const cars = items.length - reels;
@@ -135,6 +150,7 @@ export function TrendingGrid({
   onPick,
   emptyText,
   doneFor,
+  groupBy = "day",
 }: {
   items: TrendingItem[] | null;
   total: number;
@@ -158,6 +174,8 @@ export function TrendingGrid({
   emptyText?: string;
   /** the Model chip's model: an item done for it is dimmed (undefined = All models: retired only) */
   doneFor?: string;
+  /** "day" (Trending, the default) or "month" (a profile's library — a back catalogue) */
+  groupBy?: "day" | "month";
 }) {
   const errLine = error && (
     <div className="st-tr-err" role="alert">
@@ -217,10 +235,10 @@ export function TrendingGrid({
   return (
     <>
       {errLine}
-      {groupByDay(visible, (i) => i.created_at).map((g) => (
-        <section key={g.key} className="st-day">
+      {groupsOf(visible, groupBy).map((g) => (
+        <section key={g.key} className="st-day" data-group={groupBy}>
           <div className="st-dayh">
-            <b>{dayLabel(g.key)}</b>
+            <b>{g.label}</b>
             <span>{dayMeta(g.rows)}</span>
           </div>
           <div className="st-tr-grid">

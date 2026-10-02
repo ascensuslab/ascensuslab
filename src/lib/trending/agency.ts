@@ -13,6 +13,9 @@
 // GET /api/v1/profiles/{handle}/reels?network&cursor&limit (404 = not followed → null). GET
 // /api/v1/trending/{id} now answers for every id, telegram and profile ("profile:instagram:CODE") alike:
 // get() takes its 404 as "gone"; only a 405 / 501 (the route missing) falls back to the scan.
+// Profile posts (2026-10-02): profilePosts(handle) = GET /api/v1/profiles/{handle}/posts — the same reader and
+// page as the reels (library()); each library keeps only its own type (posts = "carousel", reels = "reel"),
+// anything else is skipped into the one summary line ("not a carousel") — posts and reels never mix.
 // Multi-select (2026-09-30): getMany(ids) — the remembered items, then get() for the rest (4 at a time). The items every list call
 // read are kept for SEEN_TTL_MS (this server instance's memory, globalThis — each route is its own bundle),
 // so the copy that follows a page's Send finds them without asking again. (The live feed answers
@@ -22,7 +25,7 @@ import type { TrendingSource } from "@/lib/trending/source";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { querySearch, readItem, readMeta, readProfile, type SkipReason } from "@/lib/trending/shape";
 import { parallel } from "@/lib/parallel";
-import type { TrendingItem, TrendingPage, TrendingProfile, TrendingQuery } from "@/lib/trending/types";
+import type { TrendingItem, TrendingPage, TrendingProfile, TrendingProfileLibrary, TrendingProfileReels, TrendingQuery, TrendingType } from "@/lib/trending/types";
 
 const TIMEOUT_MS = 15_000;
 /** get(id)'s fallback: how many newest pages (100 items each, both states) it scans */
@@ -64,10 +67,16 @@ const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v
 
 const base = (): string => (process.env.TRENDING_API_URL ?? "").replace(/\/+$/, "");
 
-/** Read a page's items; the ones left out are counted by reason into ONE log line (none → no line). */
-function readItems(raw: unknown[]): TrendingItem[] {
+/** Read a page's items; the ones left out are counted by reason into ONE log line (none → no line).
+ *  `only` (a profile's library): an item of another type is left out too ("not a carousel"). */
+function readItems(raw: unknown[], only?: TrendingType): TrendingItem[] {
   const skips: SkipReason[] = [];
-  const items = raw.map((v) => readItem(v, (s) => skips.push(s))).filter((i): i is TrendingItem => i !== null);
+  const items = raw
+    .map((v) => readItem(v, (s) => skips.push(s)))
+    .filter((i): i is TrendingItem => {
+      if (i && only && i.type !== only) skips.push({ id: i.id, reason: `not a ${only}` });
+      return i !== null && (!only || i.type === only);
+    });
   if (skips.length) {
     const by = new Map<string, number>();
     for (const s of skips) by.set(s.reason, (by.get(s.reason) ?? 0) + 1);
@@ -150,6 +159,29 @@ async function get(id: string): Promise<TrendingItem | null> {
   fail(a, "item");
 }
 
+/** One followed profile's library — GET /api/v1/profiles/{handle}/reels | /posts?network&cursor&limit (404 = not
+ *  followed → null); only that library's type is kept (reels "reel", posts "carousel"). */
+async function library(lib: TrendingProfileLibrary, handle: string, q: { network?: string; cursor?: string; limit?: number }): Promise<TrendingProfileReels | null> {
+  const sp = new URLSearchParams();
+  if (q.network) sp.set("network", q.network);
+  if (q.cursor) sp.set("cursor", q.cursor);
+  if (q.limit) sp.set("limit", String(q.limit));
+  const qs = sp.toString();
+  const a = await call("GET", `/api/v1/profiles/${encodeURIComponent(handle)}/${lib}${qs ? `?${qs}` : ""}`);
+  if (a.status === 404) return null;
+  if (a.status !== 200 || !a.data) fail(a, `profile ${lib}`);
+  const d = obj(a.data);
+  const items = readItems(Array.isArray(d.items) ? d.items : [], lib === "posts" ? "carousel" : "reel");
+  remember(items);
+  const p = obj(d.profile);
+  return {
+    profile: { handle: typeof p.handle === "string" && p.handle ? p.handle : handle, network: typeof p.network === "string" ? p.network.toLowerCase() : (q.network ?? ""), country: typeof p.country === "string" ? p.country.toUpperCase() : "" },
+    items,
+    next_cursor: typeof d.next_cursor === "string" && d.next_cursor ? d.next_cursor : null,
+    total: typeof d.total === "number" && Number.isFinite(d.total) ? d.total : items.length,
+  };
+}
+
 export function agencySource(): TrendingSource {
   return {
     kind: "agency",
@@ -187,26 +219,8 @@ export function agencySource(): TrendingSource {
       const raw = obj(a.data).profiles;
       return (Array.isArray(raw) ? raw : []).map(readProfile).filter((p): p is TrendingProfile => p !== null);
     },
-    async profileReels(handle, q) {
-      const sp = new URLSearchParams();
-      if (q.network) sp.set("network", q.network);
-      if (q.cursor) sp.set("cursor", q.cursor);
-      if (q.limit) sp.set("limit", String(q.limit));
-      const qs = sp.toString();
-      const a = await call("GET", `/api/v1/profiles/${encodeURIComponent(handle)}/reels${qs ? `?${qs}` : ""}`);
-      if (a.status === 404) return null;
-      if (a.status !== 200 || !a.data) fail(a, "profile reels");
-      const d = obj(a.data);
-      const items = readItems(Array.isArray(d.items) ? d.items : []);
-      remember(items);
-      const p = obj(d.profile);
-      return {
-        profile: { handle: typeof p.handle === "string" && p.handle ? p.handle : handle, network: typeof p.network === "string" ? p.network.toLowerCase() : (q.network ?? ""), country: typeof p.country === "string" ? p.country.toUpperCase() : "" },
-        items,
-        next_cursor: typeof d.next_cursor === "string" && d.next_cursor ? d.next_cursor : null,
-        total: typeof d.total === "number" && Number.isFinite(d.total) ? d.total : items.length,
-      };
-    },
+    profileReels: (handle, q) => library("reels", handle, q),
+    profilePosts: (handle, q) => library("posts", handle, q),
     async setModelsDone(id, names) {
       // Fable's contract, pending Adam's word (2026-09-30): PATCH { models_done } replaces the list. A 400 /
       // 422 is his validation — its text goes to the page verbatim.

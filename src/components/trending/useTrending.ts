@@ -16,6 +16,13 @@
 // Profiles (2026-09-30): the hook reads a FeedSource — the Trending query, or one followed profile's reels
 // (GET /api/trending/profiles/[handle]/reels): same list, Load more, marks, Sends; no poll there and no
 // status filter (every reel shows; Mark done still PATCHes the agency per item).
+// Profile posts (2026-10-02): a profile's FeedSource names its library — "reels" (the default) or "posts"
+// (GET /api/trending/profiles/[handle]/posts — carousels); it is part of the list's key, so the two never mix.
+// Profile status (2026-10-02, Daniel): a library has the Todo / Done / All seg too (src.status, default todo).
+// Adam's /reels and /posts IGNORE `status` (probed: status=done answers the same todo items), so the split is
+// here, over the loaded pages, with Trending's All-models semantics (the agency's status + this browser's marks);
+// it is NOT in the key — switching it re-filters what is loaded, no refetch. Load more then keeps reading pages
+// (50, then up to SCAN_PAGES − 1 more of 100, per click) until it found a page's worth (50) of matches or the cursor ends.
 // Done by (2026-09-30, Adam's model selector): with a model X chosen (the Model chip, `model=X`) the list is
 // X's assignments, fetched WHOLE (status=all upstream) and split here — Todo = not done for X, Done = done
 // for X (in models_done, or retired); a page that splits to nothing loads the next (TrendingPage). With All
@@ -38,8 +45,10 @@ import {
   type TrendingQuery,
   type TrendingSourceKind,
   type TrendingModelsAnswer,
+  type TrendingProfileLibrary,
   type TrendingStatus,
   type TrendingStatusAnswer,
+  type TrendingStatusFilter,
 } from "@/lib/trending/types";
 
 /** the filters the page puts in its URL — the query without since / cursor / limit */
@@ -48,7 +57,7 @@ export type TrendingFilters = Omit<TrendingQuery, "since" | "cursor" | "limit">;
 /** what the list shows: the Trending feed (its filters), or one followed profile's library */
 export type FeedSource =
   | { kind: "trending"; filters: TrendingFilters }
-  | { kind: "profile"; handle: string; network?: string }
+  | { kind: "profile"; handle: string; network?: string; library?: TrendingProfileLibrary; status?: TrendingStatusFilter }
   /** nothing to list (the Profiles cards) */
   | { kind: "none" };
 
@@ -59,9 +68,16 @@ function upstreamOf(f: TrendingFilters): TrendingFilters {
   return { ...f, status: "all", ...(NOT_DONE_BY_FILTER && todo ? { not_done_by: f.model } : {}) };
 }
 
-/** a FeedSource as one string ("t|<query>" · "p|<handle>|<network>") — the list's identity */
+/** a FeedSource as one string ("t|<query>" · "p|<handle>|<network>|reels|posts") — the list's identity */
 const keyOf = (src: FeedSource): string =>
-  src.kind === "trending" ? `t|${querySearch(upstreamOf(src.filters))}` : src.kind === "profile" ? `p|${src.handle}|${src.network ?? ""}` : "none";
+  src.kind === "trending"
+    ? `t|${querySearch(upstreamOf(src.filters))}`
+    : src.kind === "profile"
+      ? `p|${src.handle}|${src.network ?? ""}|${src.library === "posts" ? "posts" : "reels"}`
+      : "none";
+
+/** a profile library's Load more under Todo / Done: at most this many pages per click (50, then 100 each) */
+const SCAN_PAGES = 8;
 
 const POLL_MS = 3 * 60_000;
 const POLL_GAP_MS = 20_000;
@@ -123,18 +139,19 @@ async function fetchList(q: TrendingQuery): Promise<TrendingListAnswer> {
   return data;
 }
 
-/** One page of the list a key names: the Trending query, or a profile's reels (from `cursor`). */
+/** One page of the list a key names: the Trending query, or a profile's reels / posts (from `cursor`). */
 async function fetchPage(k: string, cursor?: string, limit = TRENDING_PAGE_SIZE): Promise<TrendingListAnswer> {
   if (k.startsWith("t|")) return fetchList({ ...readQuery(new URLSearchParams(k.slice(2))), limit, ...(cursor ? { cursor } : {}) });
-  const [, handle, network] = k.split("|");
+  const [, handle, network, lib] = k.split("|");
   const sp = new URLSearchParams();
   if (network) sp.set("network", network);
   if (cursor) sp.set("cursor", cursor);
   sp.set("limit", String(limit));
-  const res = await fetch(`/api/trending/profiles/${encodeURIComponent(handle)}/reels?${sp}`, { cache: "no-store" });
+  const what = lib === "posts" ? "posts" : "reels";
+  const res = await fetch(`/api/trending/profiles/${encodeURIComponent(handle)}/${what}?${sp}`, { cache: "no-store" });
   const data = (await res.json().catch(() => null)) as (TrendingListAnswer & { error?: unknown }) | null;
   if (!res.ok || !data || !Array.isArray(data.items)) {
-    throw new Error(typeof data?.error === "string" ? data.error : `The profile's reels didn't load (HTTP ${res.status}).`);
+    throw new Error(typeof data?.error === "string" ? data.error : `The profile's ${what} didn't load (HTTP ${res.status}).`);
   }
   return data;
 }
@@ -179,8 +196,10 @@ export function useTrending(src: FeedSource) {
   /** this visit's models_done changes, until the feed shows a newer change of its own */
   const [doneBy, setDoneBy] = useState<Record<string, { names: string[]; at: string; view: string }>>({});
   const modelX = src.kind === "trending" ? filters.model : undefined;
+  /** the status tab: Trending's filter, a profile library's seg (split here — see the header) */
+  const want: TrendingStatusFilter = src.kind === "trending" ? (filters.status ?? "todo") : src.kind === "profile" ? (src.status ?? "todo") : "all";
   /** the list AND its tab: a change made here keeps its item on screen here (not in another tab) */
-  const viewKey = `${key}|${src.kind === "trending" ? (filters.status ?? "todo") : "all"}`;
+  const viewKey = `${key}|${want}`;
   /** bumps on every reload: an older answer (a slow page, a poll) is dropped */
   const gen = useRef(0);
   const lastFetch = useRef(0);
@@ -207,27 +226,41 @@ export function useTrending(src: FeedSource) {
     if (key !== "none") queueMicrotask(() => void reload(key));
   }, [key, reload]);
 
+  // a profile library split by status (see the header): Load more reads on until a page's worth matches
+  const scan = src.kind === "profile" && want !== "all";
   const loadMore = useCallback(async () => {
     if (!data || data.key !== key || !data.next || busy) return;
     const my = gen.current;
     setBusy("more");
     try {
-      const res = await fetchPage(key, data.next);
-      if (gen.current !== my) return;
-      setData((d) => {
-        if (!d || d.key !== key) return d;
-        const have = new Set(d.items.map((i) => i.id));
-        const add = res.items.filter((i) => !have.has(i.id));
-        return { ...d, items: [...d.items, ...add].sort(byNewest), next: res.next_cursor, total: res.total, source: res.source, at: Date.now() };
-      });
-      setError(null);
+      let next: string | null = data.next;
+      let found = 0;
+      for (let p = 0; next && p < (scan ? SCAN_PAGES : 1); p++) {
+        // the first page as ever (50); the scan's further pages 100 at a time
+        const res = await fetchPage(key, next, p > 0 ? TRENDING_MAX_LIMIT : TRENDING_PAGE_SIZE);
+        if (gen.current !== my) return;
+        setData((d) => {
+          if (!d || d.key !== key) return d;
+          const have = new Set(d.items.map((i) => i.id));
+          const add = res.items.filter((i) => !have.has(i.id));
+          return { ...d, items: [...d.items, ...add].sort(byNewest), next: res.next_cursor, total: res.total, source: res.source, at: Date.now() };
+        });
+        setError(null);
+        next = res.next_cursor;
+        // a match: the agency's status, or this browser's newer mark (the list's own rule, below)
+        found += res.items.filter((i) => {
+          const m = marks[i.id];
+          return (m && Date.parse(m.at) > Date.parse(i.updated_at) ? m.status : i.status) === want;
+        }).length;
+        if (found >= TRENDING_PAGE_SIZE) break;
+      }
     } catch (e) {
       if (gen.current !== my) return;
       setError({ key, message: e instanceof Error ? e.message : String(e) });
     } finally {
       if (gen.current === my) setBusy(null);
     }
-  }, [busy, data, key]);
+  }, [busy, data, key, scan, marks, want]);
 
   // the live merge (see the header) — an effect event, so the timers always see the current list
   const poll = useEffectEvent(async () => {
@@ -430,7 +463,6 @@ export function useTrending(src: FeedSource) {
   // what the page shows: this filter's items with the marks applied (a mark wins until the feed shows
   // a newer change of its own); an item marked away from the status filter in an EARLIER visit is hidden
   const current = data && data.key === key ? data : null;
-  const want = src.kind === "trending" ? (filters.status ?? "todo") : "all";
   const items = current
     ? current.items
         .map((i) => {
