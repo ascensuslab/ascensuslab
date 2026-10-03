@@ -1,0 +1,75 @@
+import { NextResponse, after, type NextRequest } from "next/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { errorMessage } from "@/lib/apiRoute";
+import { API_TOKENS_MIGRATION, checkToken, touch, type TokenCheck, type TokenRefusal } from "@/lib/mcp/auth";
+import { createGuard } from "@/lib/mcp/guard";
+import { mcpMethodNotAllowed, serveMcpPost } from "@/lib/mcp/http";
+import { buildServer } from "@/lib/mcp/server";
+import type { McpCtx } from "@/lib/mcp/types";
+
+// The MCP endpoint (opus5-changes/2026-10-02-mcp/PLAN.md): https://www.realstagram.ai/api/mcp/<token>, the URL a
+// claude.ai connector (no auth) or a Claude Code routine is given. The token in the path IS the credential
+// (src/lib/mcp/auth.ts): it is hashed and looked up on every request; this file never logs or echoes it.
+// The middleware lets /api/mcp through without a session cookie.
+//   malformed / unknown / revoked token → 401 {error}   (one answer: no oracle)
+//   the owner's account deactivated     → 403 {error}   (the middleware's words)
+//   the table missing                   → 503 {error: run supabase/phase-ak-api-tokens.sql}
+//   GET / DELETE (valid token)          → 405: stateless — no SSE stream, no session to end
+//   POST                                → a fresh McpServer + transport (stateless, JSON answers; src/lib/mcp/http.ts)
+// maxDuration 300 (not the plan's 60, Fable's yes 2026-10-02): the cores the tools call run in 300 s routes
+// (/api/video uploads every file to Atlas, /api/video/analyze waits on Gemini); ctx.deadlineMs = start + 280 s.
+
+export const maxDuration = 300;
+export const dynamic = "force-dynamic";
+
+const DEADLINE_MARGIN_S = 20;
+/** last_used_at is stamped at most once a minute */
+const TOUCH_EVERY_MS = 60_000;
+
+const REFUSED: Record<TokenRefusal, { status: number; error: string }> = {
+  malformed: { status: 401, error: "unknown or revoked token" },
+  unknown: { status: 401, error: "unknown or revoked token" },
+  revoked: { status: 401, error: "unknown or revoked token" },
+  inactive: { status: 403, error: "account deactivated" },
+  "not-set-up": { status: 503, error: API_TOKENS_MIGRATION },
+};
+
+async function handle(req: NextRequest, { params }: { params: Promise<{ token: string }> }): Promise<Response> {
+  const started = Date.now();
+  const { token: raw } = await params;
+  const db = createAdminClient();
+
+  let check: TokenCheck;
+  try {
+    check = await checkToken(raw, db);
+  } catch (err) {
+    console.error(`mcp: the token could not be checked: ${errorMessage(err)}`);
+    return NextResponse.json({ error: "the token could not be checked — try again" }, { status: 500 });
+  }
+  if (!check.ok) {
+    const r = REFUSED[check.reason];
+    return NextResponse.json({ error: r.error }, { status: r.status });
+  }
+  const t = check.token;
+  if (!t.lastUsedAt || !(started - Date.parse(t.lastUsedAt) < TOUCH_EVERY_MS)) {
+    after(() => touch(t.tokenId, db));
+  }
+
+  if (req.method !== "POST") return mcpMethodNotAllowed();
+
+  const ctx: McpCtx = {
+    userId: t.userId,
+    tokenId: t.tokenId,
+    tokenName: t.tokenName,
+    admin: db,
+    guard: createGuard(db, t),
+    deadlineMs: started + (maxDuration - DEADLINE_MARGIN_S) * 1000,
+  };
+  return serveMcpPost(req, buildServer(ctx), (err) =>
+    console.error(`mcp: request failed (token ${t.tokenId}): ${errorMessage(err)}`),
+  );
+}
+
+export const POST = handle;
+export const GET = handle;
+export const DELETE = handle;

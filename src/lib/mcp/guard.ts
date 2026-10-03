@@ -1,0 +1,194 @@
+// The MCP guard (opus5-changes/2026-10-02-mcp/PLAN.md "Build contract"): every act tool calls
+// assertSlot() + assertCanSpend(estimate, what) BEFORE anything is written, and stamps the rows it
+// creates with stamp() (params.via = { token, tokenName, at }).
+//
+// Spent today = Σ over this user's generations rows created since 00:00 UTC whose params.via.token is
+// this token, of what the row costs or has committed — the Costs page's rules (src/lib/useSpend.ts,
+// "use client", so re-stated here on src/lib/pricing.ts):
+//   Wan video   params.atlasUsd (the user's Atlas key; 0 once failed — Atlas bills no failed video)
+//               + params.analysisUsd (Gemini, the app's key — spent even when the video failed)
+//   upscale     params.atlasUsd (0 once failed)
+//   swap        gpuUsd(params.gpuSeconds) once the settle captured it (RunPod bills a failed run's GPU
+//               time too), else estSwapUsd(steps, batch) while in flight (0 once failed without one)
+//               + params.promptMeta.usd (the one-click Gemini prompt)
+// In flight = this user's rows (ANY origin: the Studio's count too) with status pending / processing,
+// created in the last 24 h (a ghost row never blocks forever; no Atlas or RunPod job lives that long).
+// BEST-EFFORT: a read, then the act — two calls racing can both pass at max − 1 slots or just under the
+// cap. Fine for one agent calling tools one at a time; a hard limit needs a locking DB function.
+// Not counted: write_video_prompt's ≈ $0.01 when no video follows (no row carries it) — accepted gap.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { estSwapUsd, fmtUsd, gpuUsd } from "@/lib/pricing";
+import { McpRefusal, type Guard } from "@/lib/mcp/types";
+
+export const IN_FLIGHT_STATUSES = ["pending", "processing"] as const;
+export const IN_FLIGHT_WINDOW_MS = 24 * 3600 * 1000;
+const PAGE = 1000; // PostgREST's max-rows clamp
+
+/** Only the JSON paths the sum reads — never the whole params (a Wan row's job + prompt run to KBs). */
+export const SPEND_SELECT =
+  "status, mode, wan:params->wan, upscale:params->upscale, atlasUsd:params->atlasUsd, analysisUsd:params->analysisUsd, " +
+  "gpuSeconds:params->gpuSeconds, swapSteps:params->swap->steps, swapBatch:params->swap->batch, " +
+  "promptUsd:params->promptMeta->usd, token:params->via->>token";
+
+/** One generations row as SPEND_SELECT reads it. */
+export type SpendRow = {
+  status: string | null;
+  mode: string | null;
+  wan?: unknown;
+  upscale?: unknown;
+  atlasUsd?: unknown;
+  analysisUsd?: unknown;
+  gpuSeconds?: unknown;
+  swapSteps?: unknown;
+  swapBatch?: unknown;
+  promptUsd?: unknown;
+  token?: string | null;
+};
+
+const pos = (v: unknown): number => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/** 00:00 UTC of `now`'s UTC day, ISO. */
+export function utcDayStart(now: Date): string {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+}
+
+/** What one row costs or has committed, in USD (the header's rules). */
+export function rowSpendUsd(r: SpendRow): number {
+  const failed = r.status === "failed";
+  if (r.mode === "swap" || (r.swapSteps !== undefined && r.swapSteps !== null)) {
+    const sec = pos(r.gpuSeconds);
+    const steps = r.swapSteps === undefined || r.swapSteps === null ? 80 : Number(r.swapSteps);
+    const batch = r.swapBatch === undefined || r.swapBatch === null ? 1 : Number(r.swapBatch);
+    const run = sec > 0 ? gpuUsd(sec) : failed ? 0 : estSwapUsd(steps, batch);
+    return run + pos(r.promptUsd);
+  }
+  if (r.mode === "upscale" || (r.upscale !== undefined && r.upscale !== null)) {
+    return failed ? 0 : pos(r.atlasUsd);
+  }
+  // a Wan video (params.wan) — and anything else a token made: the same fields, read the same way
+  return (failed ? 0 : pos(r.atlasUsd)) + pos(r.analysisUsd) + (pos(r.gpuSeconds) > 0 ? gpuUsd(pos(r.gpuSeconds)) : 0);
+}
+
+export function sumSpend(rows: readonly SpendRow[]): number {
+  return round6(rows.reduce((s, r) => s + rowSpendUsd(r), 0));
+}
+
+const PAUSED = "The agent is switched off (Agent page › Safety) — nothing is started until it is on again. Nothing was sent.";
+
+/** The words refusing a spend of `estUsd`, or null = allowed. Paused refuses; no cap allows; spending
+ *  exactly up to the cap is allowed. */
+export function spendRefusal(
+  s: { capUsd: number | null; spentTodayUsd: number; paused: boolean },
+  estUsd: number,
+  what: string,
+): string | null {
+  if (s.paused) return PAUSED;
+  if (typeof estUsd !== "number" || !Number.isFinite(estUsd) || estUsd < 0) {
+    return `Could not price this ${what}, so nothing was sent.`;
+  }
+  if (s.capUsd === null) return null;
+  if (s.spentTodayUsd + estUsd <= s.capUsd + 1e-9) return null;
+  const left = Math.max(0, s.capUsd - s.spentTodayUsd);
+  return (
+    `Today's cap for this token is ${fmtUsd(s.capUsd)}; ${fmtUsd(s.spentTodayUsd)} is spent or committed since ` +
+    `00:00 UTC (${fmtUsd(left)} left) and this ${what} would add ≈ ${fmtUsd(estUsd)}. Nothing was sent.`
+  );
+}
+
+/** The words refusing one more job in flight, or null = allowed. Paused refuses; no limit allows. */
+export function slotRefusal(s: { maxInFlight: number | null; inFlight: number; paused: boolean }): string | null {
+  if (s.paused) return PAUSED;
+  if (s.maxInFlight === null || s.inFlight < s.maxInFlight) return null;
+  if (s.maxInFlight === 0) return "This token allows no jobs in flight (max in flight 0). Nothing was sent.";
+  return (
+    `${s.inFlight} job${s.inFlight === 1 ? " is" : "s are"} in flight and this token allows ${s.maxInFlight} at a time. ` +
+    `Wait for one to finish (reconcile, then get_job) before starting another. Nothing was sent.`
+  );
+}
+
+/** Today's rows (since dayStart) of this user, every page; `tokenId` = only that token's, else every
+ *  row any token made. A read error throws. */
+export async function readSpendRows(
+  db: SupabaseClient,
+  userId: string,
+  dayStart: string,
+  tokenId: string | null,
+): Promise<SpendRow[]> {
+  const out: SpendRow[] = [];
+  for (let page = 0; page < 50; page++) {
+    let q = db.from("generations").select(SPEND_SELECT).eq("user_id", userId).gte("created_at", dayStart);
+    q = tokenId === null ? q.not("params->via->>token", "is", null) : q.eq("params->via->>token", tokenId);
+    const { data, error } = await q.order("created_at").range(out.length, out.length + PAGE - 1);
+    if (error) throw new McpRefusal(`Today's spend could not be read (${error.message}), so nothing was sent.`);
+    const rows = (data ?? []) as unknown as SpendRow[];
+    out.push(...rows);
+    if (rows.length < PAGE) break;
+  }
+  return out;
+}
+
+/** Spent today per token id (the Agent page's figure). */
+export async function spendTodayByToken(db: SupabaseClient, userId: string, now = new Date()): Promise<Map<string, number>> {
+  const by = new Map<string, number>();
+  for (const r of await readSpendRows(db, userId, utcDayStart(now), null)) {
+    if (!r.token) continue;
+    by.set(r.token, round6((by.get(r.token) ?? 0) + rowSpendUsd(r)));
+  }
+  return by;
+}
+
+/** This user's jobs in flight: rows of ANY origin with status pending / processing, created in the last
+ *  24 h (head count). A read error throws (as a refusal: nothing is sent). */
+export async function countInFlight(db: SupabaseClient, userId: string, now = new Date()): Promise<number> {
+  const since = new Date(now.getTime() - IN_FLIGHT_WINDOW_MS).toISOString();
+  const { count, error } = await db
+    .from("generations")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .in("status", [...IN_FLIGHT_STATUSES])
+    .gte("created_at", since);
+  if (error) throw new McpRefusal(`The jobs in flight could not be counted (${error.message}), so nothing was sent.`);
+  return count ?? 0;
+}
+
+export type GuardToken = {
+  userId: string;
+  tokenId: string;
+  tokenName: string;
+  capUsd: number | null;
+  maxInFlight: number | null;
+  paused: boolean;
+};
+
+/** The Guard over one resolved token (its caps as read at the start of this request). */
+export function createGuard(db: SupabaseClient, t: GuardToken, now: () => Date = () => new Date()): Guard {
+  const spentToday = async () => sumSpend(await readSpendRows(db, t.userId, utcDayStart(now()), t.tokenId));
+  const inFlight = () => countInFlight(db, t.userId, now());
+  return {
+    async assertCanSpend(estUsd, what) {
+      // paused, a bad estimate or no cap: decided without a read
+      const early = spendRefusal({ capUsd: null, spentTodayUsd: 0, paused: t.paused }, estUsd, what);
+      if (early) throw new McpRefusal(early);
+      if (t.capUsd === null) return;
+      const no = spendRefusal({ capUsd: t.capUsd, spentTodayUsd: await spentToday(), paused: false }, estUsd, what);
+      if (no) throw new McpRefusal(no);
+    },
+    async assertSlot() {
+      if (t.paused) throw new McpRefusal(PAUSED);
+      if (t.maxInFlight === null) return;
+      const no = slotRefusal({ maxInFlight: t.maxInFlight, inFlight: await inFlight(), paused: false });
+      if (no) throw new McpRefusal(no);
+    },
+    stamp() {
+      return { via: { token: t.tokenId, tokenName: t.tokenName, at: now().toISOString() } };
+    },
+    async budget() {
+      const [spentTodayUsd, flying] = await Promise.all([spentToday(), inFlight()]);
+      return { capUsd: t.capUsd, spentTodayUsd, inFlight: flying, maxInFlight: t.maxInFlight, paused: t.paused };
+    },
+  };
+}

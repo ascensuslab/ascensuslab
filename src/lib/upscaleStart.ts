@@ -235,6 +235,8 @@ export async function startUpscaleJob(
     deadlineMs?: number;
     /** Bulk › Upscale: the batch link → the row's batch_id + params.bulk { batchId, itemId, idx } */
     bulk?: { batchId: string; itemId: string; idx: number };
+    /** extra keys merged into params first (the MCP server's `via` stamp); the core's own keys win */
+    extraParams?: Record<string, unknown>;
   },
 ): Promise<StartUpscaleResult> {
   const deadline = input.deadlineMs ?? Date.now() + 280_000;
@@ -286,6 +288,7 @@ export async function startUpscaleJob(
       usdPerSecond: UPSCALE_USD_PER_SECOND,
     };
     const params = {
+      ...(input.extraParams ?? {}),
       upscale,
       atlasUsd: usd, // Atlas's price × the output's length; Atlas bills the user's key (Costs reads it like a Wan row's)
       atlasKey: { id: keyInfo.id, name: keyInfo.name, last4: keyInfo.last4 }, // attribution snapshot (never the key)

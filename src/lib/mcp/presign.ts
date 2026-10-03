@@ -1,0 +1,74 @@
+// MCP (slice read) — a presigned direct-to-R2 upload for presign_upload, SERVER ONLY. The core of
+// POST /api/upload/presign (src/app/api/upload/presign/route.ts:34-96) is inline in that route, so it is built
+// here with the SAME rules, never relaxed: image/* or video/* only; 1 byte – 32 MB for a picture, 500 MB for a
+// video; a server-issued, user-scoped key (the caller never chooses a path); the scope files a PICTURE elsewhere
+// than uploads/{user}/ — refs → characters/{user}/{character}/refs/ (one of the user's own characters, else
+// "character not found"), wardrobe / backgrounds / misc → wardrobe/{user}/outfit|background|misc/; the URL is
+// signed for exactly this Content-Type and Content-Length, valid 600 s. Its refusals use the route's words.
+// (Glue candidate: the route could call presignUpload — one core, as with trimServer.)
+
+import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { characterPrefix, ownsCharacter, readUuid } from "@/lib/charactersServer";
+import { McpRefusal } from "@/lib/mcp/types";
+import { R2_BUCKET, R2_PUBLIC, r2Client } from "@/lib/r2";
+import type { PresignScope } from "@/lib/uploadClient";
+import { wardrobePrefix } from "@/lib/wardrobeServer";
+
+/** the route's caps */
+export const PRESIGN_MAX_VIDEO_BYTES = 500 * 1024 * 1024;
+export const PRESIGN_MAX_IMAGE_BYTES = 32 * 1024 * 1024;
+export const PRESIGN_EXPIRES_S = 600;
+
+/** A wardrobe scope → its folder under wardrobe/{user}/ (the route's WARDROBE_FOLDER). */
+const WARDROBE_FOLDER: Record<Exclude<PresignScope["kind"], "refs">, string> = {
+  wardrobe: "outfit",
+  backgrounds: "background",
+  misc: "misc",
+};
+
+export type PresignInput = {
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+  /** absent / "uploads" = uploads/{user}/ */
+  scope?: "uploads" | PresignScope;
+};
+export type Presigned = { uploadUrl: string; publicUrl: string; key: string; contentType: string; sizeBytes: number };
+
+/** The route's checks and key, then the signed PUT. Throws McpRefusal (the route's words) for a request to fix. */
+export async function presignUpload(admin: SupabaseClient, userId: string, input: PresignInput): Promise<Presigned> {
+  const contentType = input.contentType.trim();
+  const bytes = Number(input.sizeBytes);
+  const isVideo = contentType.startsWith("video/");
+  const isImage = contentType.startsWith("image/");
+  if (!isVideo && !isImage) throw new McpRefusal("only image/* or video/* uploads");
+  const cap = isVideo ? PRESIGN_MAX_VIDEO_BYTES : PRESIGN_MAX_IMAGE_BYTES;
+  if (!Number.isFinite(bytes) || bytes <= 0 || bytes > cap) {
+    throw new McpRefusal(`file must be 1 byte – ${Math.round(cap / 1024 / 1024)} MB`);
+  }
+  let folder = `uploads/${userId}`;
+  const scope = input.scope;
+  if (scope !== undefined && scope !== "uploads") {
+    if (scope.kind === "refs") {
+      if (!isImage) throw new McpRefusal("a character's files are pictures");
+      const characterId = readUuid(scope.characterId);
+      if (!characterId || !(await ownsCharacter(admin, userId, characterId))) throw new McpRefusal("character not found");
+      folder = `${characterPrefix(userId, characterId)}/refs`;
+    } else {
+      if (!isImage) throw new McpRefusal("the wardrobe takes pictures");
+      const sub = WARDROBE_FOLDER[scope.kind];
+      if (!sub) throw new McpRefusal("bad upload scope");
+      folder = `${wardrobePrefix(userId)}/${sub}`;
+    }
+  }
+  const ext = (input.filename.match(/\.[a-z0-9]{1,8}$/i)?.[0] ?? (isVideo ? ".mp4" : ".png")).toLowerCase();
+  const key = `${folder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
+  const uploadUrl = await getSignedUrl(
+    r2Client(),
+    new PutObjectCommand({ Bucket: R2_BUCKET(), Key: key, ContentType: contentType, ContentLength: bytes }),
+    { expiresIn: PRESIGN_EXPIRES_S },
+  );
+  return { uploadUrl, publicUrl: `${R2_PUBLIC()}/${key}`, key, contentType, sizeBytes: bytes };
+}

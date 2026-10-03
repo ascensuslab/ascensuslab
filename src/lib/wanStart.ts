@@ -75,6 +75,8 @@ export type StartWanInput = {
   /** the Studio's hand-edited prompt (2026-09-25d); absent = the composed prompt ships. Checked
    *  against compose()'s uploads (checkOverride); Bulk never sends one. */
   promptOverride?: string;
+  /** extra keys merged into params first (the MCP server's `via` stamp); the core's own keys win */
+  extraParams?: Record<string, unknown>;
 };
 export type StartWanResult =
   | { ok: true; generationId: string; jobRef: string; prompt: string; settings: WanSettings; usd: number }
@@ -222,6 +224,7 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
     const extras = readAnalysisExtras(input.analysis);
     const batch = input.batch;
     const params = {
+      ...(input.extraParams ?? {}),
       wan: true,
       // the job as composed (every file an R2 URL) + the clip's measured length: Reuse reloads it
       job: { ...job, clip: { ...(job.clip as object), seconds: probe.seconds } },

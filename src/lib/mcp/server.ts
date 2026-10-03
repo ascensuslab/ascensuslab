@@ -1,0 +1,27 @@
+// The Realstagram MCP server (opus5-changes/2026-10-02-mcp/PLAN.md): one McpServer per request (stateless,
+// src/app/api/mcp/[token]/route.ts), its instructions = MCP_INSTRUCTIONS (two fixed sentences), and every
+// tool group registered against the request's McpCtx. Each group lives in its own file and exports
+// register<Group>(server, ctx) — budget (auth slice), read / trending / prompt (read slice), act (act slice).
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerBudget } from "@/lib/mcp/tools/budget";
+import { registerRead } from "@/lib/mcp/tools/read";
+import { registerTrending } from "@/lib/mcp/tools/trending";
+import { registerPrompt } from "@/lib/mcp/tools/prompt";
+import { registerAct } from "@/lib/mcp/tools/act";
+import { MCP_INSTRUCTIONS, type McpCtx } from "@/lib/mcp/types";
+
+export const MCP_SERVER_NAME = "realstagram";
+export const MCP_SERVER_VERSION = "1.0.0";
+
+export function buildServer(ctx: McpCtx): McpServer {
+  const server = new McpServer(
+    { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
+    { instructions: MCP_INSTRUCTIONS },
+  );
+  registerBudget(server, ctx);
+  registerRead(server, ctx);
+  registerTrending(server, ctx);
+  registerPrompt(server, ctx);
+  registerAct(server, ctx);
+  return server;
+}

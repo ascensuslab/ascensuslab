@@ -110,6 +110,8 @@ export type StartSwapInput = {
    *  when writing the prompt leaves too little for the submit, nothing is submitted and the row
    *  fails. Absent = no limit. */
   deadlineMs?: number;
+  /** extra keys merged into params first (the MCP server's `via` stamp); the core's own keys win */
+  extraParams?: Record<string, unknown>;
 };
 export type StartSwapResult =
   | { ok: true; generationId: string; jobRef: string; seed: number; usd: number }
@@ -229,6 +231,7 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
     const r2Prefix = `${characterPrefix(userId, s.character.id)}/swaps/${id}`;
     const usd = estSwapUsd(steps, batch);
     const base = {
+      ...(input.extraParams ?? {}),
       swap: {
         canvasUrl: s.canvasUrl,
         refs: s.refs,
