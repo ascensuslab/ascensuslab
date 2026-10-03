@@ -1,0 +1,520 @@
+// MCP tools · manage (2026-10-03, opus5-changes/2026-10-03-mcp-manage) — the agent EDITS the owner's library:
+// the wardrobe (wardrobe_update, wardrobe_rename_folder, wardrobe_move, wardrobe_delete) and the characters
+// (character_create, character_update, character_delete, character_asset_add, character_asset_update,
+// character_asset_delete). Daniel: "we need to be able to edit all of these, and in characters make sure we can
+// edit everything."
+//
+// Every tool runs the SAME cores as the session routes (never our own HTTP), on the service-role client scoped to
+// ctx.userId: wardrobeServer.ts (updateWardrobeItem / renameWardrobeFolder / deleteWardrobeItem — /api/wardrobe's
+// PATCH and DELETE) and charactersServer.ts (readCharacterFields / createCharacter / updateCharacter /
+// deleteCharacter — /api/characters; addCharacterAsset / updateCharacterAsset / deleteCharacterAsset —
+// /api/characters/assets). Two rules differ from the routes, on purpose:
+//   • URLs: the routes take a picture only from the character's own folder (the browser uploads it there first);
+//     here any of the user's OWN pictures on our storage is taken (isUserFile — the server's own-file rule, as
+//     save_to_wardrobe since 2026-10-02): a generated image, a wardrobe picture, a presign_upload into refs.
+//   • Deletes: `confirm: true` is required (only after the owner asked in the chat), and a paused token refuses
+//     them (the guard's budget().paused; nothing is spent, so no cap applies). Like the routes, a delete removes
+//     the ROW only: every R2 file stays.
+// Answers = the resulting rows in the shapes list_characters / list_wardrobe use (characterView; the wardrobe view
+// below mirrors read.ts's), so the agent can confirm what changed.
+
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { CHARACTER_ROLES, type CharacterAsset, type CharacterRole } from "@/lib/characters";
+import {
+  addCharacterAsset,
+  createCharacter,
+  deleteCharacter,
+  deleteCharacterAsset,
+  getCharacterForUser,
+  readCharacterFields,
+  readUuid,
+  updateCharacter,
+  updateCharacterAsset,
+} from "@/lib/charactersServer";
+import { answer, characterView } from "@/lib/mcp/tools/read";
+import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
+import { isUserFile } from "@/lib/mcp/wanJobBuild";
+import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
+import type { WanRatio, WanResolution } from "@/lib/wan/types";
+import { WARDROBE_FOLDER_ERROR, folderTree, itemsIn, type WardrobeItem } from "@/lib/wardrobe";
+import {
+  deleteWardrobeItem,
+  listWardrobeForUser,
+  listWardrobeItemsByIds,
+  readRenameFolder,
+  readWardrobeFolder,
+  readWardrobeName,
+  renameWardrobeFolder,
+  updateWardrobeItem,
+} from "@/lib/wardrobeServer";
+
+type Obj = Record<string, unknown>;
+
+// ── views (the read tools' shapes) ───────────────────────────────────────────────────────────────────
+/** list_wardrobe's item shape (read.ts keeps its own copy unexported). */
+export const wardrobeView = (i: WardrobeItem): Obj => ({
+  id: i.id,
+  kind: i.kind,
+  folder: i.folder,
+  name: i.name,
+  url: i.url,
+  width: i.width,
+  height: i.height,
+});
+
+/** One picture as list_characters lists it, plus its role and character. */
+export const assetView = (a: CharacterAsset): Obj => ({
+  id: a.id,
+  character_id: a.character_id,
+  role: a.role,
+  url: a.url,
+  name: a.name,
+  is_default: a.is_default,
+  sort: a.sort,
+  width: a.width,
+  height: a.height,
+});
+
+// ── words ────────────────────────────────────────────────────────────────────────────────────────────
+export const PAUSED_DELETE =
+  "The agent is switched off (Agent page › Safety) — nothing was deleted. The owner switches it on again there.";
+export const CONFIRM_WORDS =
+  "confirm must be true — set it only after the owner asked for this deletion in the chat. Nothing was deleted.";
+const NO_CHARACTER = "No character with that id in your account (list_characters has the ids).";
+const NO_ASSET = "No character picture with that id in your account (list_characters → assets has the ids).";
+const PICTURE_RE = /\.(jpe?g|png|webp|avif|gif|heic)$/i;
+const FILES_STAY = "The file stays on storage (old jobs may point at it); only the library entry is gone.";
+
+/** One of the user's own PICTURES on our storage (the server's own-file rule + a picture extension), else words. */
+function ownPictureError(url: unknown, userId: string, what: string): string | null {
+  if (typeof url !== "string" || url.length > 2000 || !isUserFile(url.trim(), userId)) {
+    return `${what} must be one of your own pictures on our storage (https://storage.realstagram.ai/…: a url from list_wardrobe, list_characters, a generate_image output, or presign_upload's public_url).`;
+  }
+  if (!PICTURE_RE.test(new URL(url.trim()).pathname)) return `${what} must be a picture (jpg, png, webp, avif, gif, heic).`;
+  return null;
+}
+
+/** Deletes stop while the token is paused (nothing is spent, so the cap does not apply). */
+async function assertNotPaused(ctx: McpCtx): Promise<void> {
+  if ((await ctx.guard.budget()).paused) throw new McpRefusal(PAUSED_DELETE);
+}
+
+/** The ids, deduplicated, all the user's wardrobe items — else a refusal naming the missing ones (nothing done). */
+async function ownWardrobeItems(ctx: McpCtx, ids: readonly string[], verb: string): Promise<WardrobeItem[]> {
+  const wanted = [...new Set(ids.map((i) => i.toLowerCase()))];
+  const found = await listWardrobeItemsByIds(ctx.admin, ctx.userId, wanted);
+  const byId = new Map(found.map((i) => [i.id, i]));
+  const missing = wanted.filter((i) => !byId.has(i));
+  if (missing.length) {
+    throw new McpRefusal(`Nothing ${verb}: ${missing.length === 1 ? "this id is" : "these ids are"} not in your wardrobe: ${missing.join(", ")} (list_wardrobe has the ids).`);
+  }
+  return wanted.map((i) => byId.get(i)!);
+}
+
+async function characterOrRefuse(ctx: McpCtx, id: string): Promise<Obj> {
+  const c = await getCharacterForUser(ctx.admin, ctx.userId, id);
+  if (!c) throw new McpRefusal(NO_CHARACTER);
+  return characterView(c);
+}
+
+// ── inputs ───────────────────────────────────────────────────────────────────────────────────────────
+const uuid = (what: string) =>
+  z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, `${what} must be a UUID`);
+const confirm = z
+  .literal(true, { errorMap: () => ({ message: CONFIRM_WORDS }) })
+  .describe("Must be true: set it only after the owner asked for this deletion in the chat.");
+const KIND = z.enum(["outfit", "background", "misc"]);
+const RES = WAN_RESOLUTIONS as unknown as [WanResolution, ...WanResolution[]];
+const RAT = WAN_RATIOS as unknown as [WanRatio, ...WanRatio[]];
+const settings = z
+  .object({
+    resolution: z.enum(RES).nullable().optional().describe("The character's default video resolution: 480p, 720p or 1080p."),
+    ratio: z.enum(RAT).nullable().optional().describe("The default frame: adaptive, 9:16, 16:9, 1:1, 4:3 or 3:4."),
+    describe: z.boolean().nullable().optional().describe("Prompt enhance (Gemini) on by default for this character."),
+  })
+  .strict();
+const NAME = z.string().max(80);
+const TEXT = z.string().max(10_000);
+
+export const MANAGE_SHAPES = {
+  wardrobe_update: {
+    id: uuid("id").describe("The wardrobe item (an `id` from list_wardrobe)."),
+    name: z.string().max(200).nullable().optional().describe("Its new name; null or \"\" clears it."),
+    folder: z
+      .string()
+      .max(200)
+      .nullable()
+      .optional()
+      .describe('Move it to this folder of its tab, e.g. "gym" or "anna/dresses"; "" or null = the top. Moved without a sort, it goes last there.'),
+    sort: z.number().int().min(-2_147_483_647).max(2_147_483_647).optional().describe("Its place in its folder (lower first)."),
+  },
+  wardrobe_rename_folder: {
+    kind: KIND.describe("The tab the folder is in: outfit, background or misc (folders are per tab)."),
+    from: z.string().min(1).max(200).describe('The folder to rename, e.g. "gym" (its subfolders follow).'),
+    to: z.string().min(1).max(200).describe('Its new path, e.g. "fitness" or "2026/gym" (not inside itself).'),
+  },
+  wardrobe_move: {
+    ids: z.array(uuid("ids[]")).min(1).max(100).describe("The wardrobe items to move (ids from list_wardrobe), 1–100."),
+    folder: z.string().max(200).describe('The folder they go to, in each item\'s own tab; "" = the top. They go last there, in this order.'),
+  },
+  wardrobe_delete: {
+    ids: z.array(uuid("ids[]")).min(1).max(100).describe("The wardrobe items to remove (ids from list_wardrobe), 1–100."),
+    confirm,
+  },
+  character_create: {
+    name: NAME.min(1).describe("The character's name (1–80 characters)."),
+    gender: z.enum(["woman", "man"]).describe("woman or man (the prompt's words for her / him)."),
+    notes: TEXT.optional().describe("Default notes for Prompt enhance (a job's blank notes take these)."),
+    extra: TEXT.optional().describe("Default extra instruction (a job's blank extra takes this)."),
+    settings: settings.optional().describe("Default video settings {resolution?, ratio?, describe?}."),
+  },
+  character_update: {
+    id: uuid("id").describe("The character (an `id` from list_characters)."),
+    name: NAME.min(1).optional().describe("A new name (1–80 characters)."),
+    gender: z.enum(["woman", "man"]).optional().describe("woman or man."),
+    notes: TEXT.nullable().optional().describe("New default notes; null or \"\" clears them."),
+    extra: TEXT.nullable().optional().describe("New default extra instruction; null or \"\" clears it."),
+    settings: settings
+      .nullable()
+      .optional()
+      .describe("REPLACES the whole settings object {resolution?, ratio?, describe?}: send every key to keep; null or {} clears them."),
+    default_outfit_id: uuid("default_outfit_id")
+      .nullable()
+      .optional()
+      .describe("The outfit worn by default (a list_wardrobe item of kind outfit); null = none."),
+    avatar_url: z
+      .string()
+      .max(2000)
+      .nullable()
+      .optional()
+      .describe("The display thumbnail only (never a reference): one of your own pictures on our storage; null = show the face."),
+  },
+  character_delete: {
+    id: uuid("id").describe("The character to delete (an `id` from list_characters)."),
+    confirm,
+  },
+  character_asset_add: {
+    character_id: uuid("character_id").describe("The character (an `id` from list_characters)."),
+    role: z.enum(CHARACTER_ROLES as unknown as [CharacterRole, ...CharacterRole[]]).describe("face, body or expressions (the sheet)."),
+    url: z
+      .string()
+      .min(1)
+      .max(2000)
+      .describe(
+        "A picture ALREADY on your storage (https://storage.realstagram.ai/…): a list_wardrobe / list_characters url, a generate_image output, " +
+          "or a local file put there first with presign_upload (scope {kind: \"refs\", character_id}). This tool records it; it uploads nothing.",
+      ),
+    name: z.string().max(200).optional().describe('A label for this version, e.g. "v2 short hair".'),
+    make_default: z.boolean().optional().describe("Make it the role's ★ default (the first picture of a role always is)."),
+  },
+  character_asset_update: {
+    id: uuid("id").describe("The picture (an asset `id` from list_characters → assets)."),
+    is_default: z.literal(true).optional().describe("true = make it its role's ★ default (to change the default, set it on another picture)."),
+    sort: z.number().int().min(-2_147_483_647).max(2_147_483_647).optional().describe("Its place among the role's versions (lower first)."),
+  },
+  character_asset_delete: {
+    id: uuid("id").describe("The picture to remove (an asset `id` from list_characters → assets)."),
+    confirm,
+  },
+} as const;
+
+const DELETE_WORDS = "Only after the owner asked for this deletion in the chat (confirm: true). Free; refused while the agent is switched off.";
+
+// ── registration ─────────────────────────────────────────────────────────────────────────────────────
+export function registerManage(server: McpServer, ctx: McpCtx): void {
+  // ── wardrobe ──
+  server.registerTool(
+    "wardrobe_update",
+    {
+      title: "Edit a wardrobe item",
+      description:
+        "Rename one wardrobe item, move it to another folder of its tab, and/or reorder it. Free. Answers the item as list_wardrobe shows it.",
+      inputSchema: MANAGE_SHAPES.wardrobe_update,
+      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (args) =>
+      answer("wardrobe_update", async () => {
+        const folder = readWardrobeFolder(args.folder);
+        if (!folder.ok) throw new McpRefusal(`Not changed: ${WARDROBE_FOLDER_ERROR}`);
+        const name = readWardrobeName(args.name);
+        if (!name.ok) throw new McpRefusal("Not changed: the name must be text.");
+        if (folder.folder === undefined && name.name === undefined && args.sort === undefined) {
+          throw new McpRefusal("Nothing to change: give name, folder or sort.");
+        }
+        const item = await updateWardrobeItem(ctx.admin, ctx.userId, args.id.toLowerCase(), {
+          folder: folder.folder,
+          sort: args.sort,
+          name: name.name,
+        });
+        if (!item) throw new McpRefusal("No wardrobe item with that id in your account (list_wardrobe has the ids).");
+        return { item: wardrobeView(item) };
+      }),
+  );
+
+  server.registerTool(
+    "wardrobe_rename_folder",
+    {
+      title: "Rename a wardrobe folder",
+      description:
+        "Rename or move a folder within one wardrobe tab: every item in it and in its subfolders moves along (subfolders keep their names). " +
+        "Free. Answers how many items moved, the tab's folders now, and the items in the renamed folder.",
+      inputSchema: MANAGE_SHAPES.wardrobe_rename_folder,
+      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (args) =>
+      answer("wardrobe_rename_folder", async () => {
+        const read = readRenameFolder({ kind: args.kind, from: args.from, to: args.to });
+        if ("error" in read) throw new McpRefusal(`Not renamed: ${read.error}`);
+        const out = await renameWardrobeFolder(ctx.admin, ctx.userId, read);
+        if ("error" in out) throw new McpRefusal(`Not renamed: ${out.error}`);
+        if (out.moved === 0 && read.to !== read.from) {
+          throw new McpRefusal(`Nothing moved: the ${read.kind} tab has no folder "${read.from}" (list_wardrobe → folders).`);
+        }
+        const all = await listWardrobeForUser(ctx.admin, ctx.userId, read.kind);
+        return {
+          moved: out.moved,
+          kind: read.kind,
+          from: read.from,
+          to: read.to,
+          folders: folderTree(all),
+          items: itemsIn(all, read.to, true).map(wardrobeView),
+        };
+      }),
+  );
+
+  server.registerTool(
+    "wardrobe_move",
+    {
+      title: "Move wardrobe items",
+      description:
+        "Move several wardrobe items into one folder (each stays in its own tab: outfit / background / misc); they go last there, in the " +
+        "order given. Every id must be yours, else nothing moves. Free. Answers the items as list_wardrobe shows them.",
+      inputSchema: MANAGE_SHAPES.wardrobe_move,
+      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (args) =>
+      answer("wardrobe_move", async () => {
+        const folder = readWardrobeFolder(args.folder);
+        if (!folder.ok) throw new McpRefusal(`Nothing moved: ${WARDROBE_FOLDER_ERROR}`);
+        const items = await ownWardrobeItems(ctx, args.ids, "moved");
+        const out: Obj[] = [];
+        let moved = 0;
+        for (const it of items) {
+          const now = await updateWardrobeItem(ctx.admin, ctx.userId, it.id, { folder: folder.folder });
+          if (!now) continue; // removed in between
+          if (now.folder !== it.folder) moved++;
+          out.push(wardrobeView(now));
+        }
+        return { moved, folder: folder.folder ?? "", items: out };
+      }),
+  );
+
+  server.registerTool(
+    "wardrobe_delete",
+    {
+      title: "Delete wardrobe items",
+      description:
+        `Remove wardrobe items from the library. ${DELETE_WORDS} Deleting is permanent for the row; the picture FILE stays on storage ` +
+        "(old jobs point at it). A character whose default outfit it was has none afterwards. Every id must be yours, else nothing is deleted. " +
+        "Answers the removed items and the characters that lost their default outfit.",
+      inputSchema: MANAGE_SHAPES.wardrobe_delete,
+      annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async (args) =>
+      answer("wardrobe_delete", async () => {
+        await assertNotPaused(ctx);
+        const items = await ownWardrobeItems(ctx, args.ids, "deleted");
+        const outfitIds = items.filter((i) => i.kind === "outfit").map((i) => i.id);
+        let lost: { id: string; name: string }[] = [];
+        if (outfitIds.length) {
+          const { data, error } = await ctx.admin
+            .from("characters")
+            .select("id, name")
+            .eq("user_id", ctx.userId)
+            .in("default_outfit_id", outfitIds);
+          if (error) throw new Error(`characters read: ${error.message}`);
+          lost = (data ?? []) as { id: string; name: string }[];
+        }
+        const deleted: Obj[] = [];
+        for (const it of items) if (await deleteWardrobeItem(ctx.admin, ctx.userId, it.id)) deleted.push(wardrobeView(it));
+        return { deleted, count: deleted.length, characters_lost_default_outfit: lost, files: FILES_STAY };
+      }),
+  );
+
+  // ── characters ──
+  server.registerTool(
+    "character_create",
+    {
+      title: "Create a character",
+      description:
+        "A new character with a name, a gender and optional default notes / extra / video settings. It has no pictures yet (has_face false): " +
+        "add a face with character_asset_add before using it. Free. Answers the character as list_characters shows it.",
+      inputSchema: MANAGE_SHAPES.character_create,
+      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async (args) =>
+      answer("character_create", async () => {
+        const fields = readCharacterFields({ ...args }, true);
+        if ("error" in fields) throw new McpRefusal(`Not created: ${fields.error}`);
+        return { character: characterView(await createCharacter(ctx.admin, ctx.userId, fields)) };
+      }),
+  );
+
+  server.registerTool(
+    "character_update",
+    {
+      title: "Edit a character",
+      description:
+        "Change a character's name, gender, default notes, extra instruction, video settings (replaced as a whole), default outfit or display " +
+        "thumbnail. Only the fields you give change. Its pictures have their own tools (character_asset_*). Free. Answers the character as " +
+        "list_characters shows it.",
+      inputSchema: MANAGE_SHAPES.character_update,
+      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (args) =>
+      answer("character_update", async () => {
+        const { id, default_outfit_id, avatar_url, ...rest } = args;
+        const body: Obj = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
+        if (!Object.keys(body).length && default_outfit_id === undefined && avatar_url === undefined) {
+          throw new McpRefusal("Nothing to change: give at least one field.");
+        }
+        const fields = readCharacterFields(body, false);
+        if ("error" in fields) throw new McpRefusal(`Not changed: ${fields.error}`);
+        let avatarUrl: string | null | undefined;
+        if (avatar_url === null) avatarUrl = null;
+        else if (avatar_url !== undefined) {
+          const bad = ownPictureError(avatar_url, ctx.userId, "avatar_url");
+          if (bad) throw new McpRefusal(`Not changed: ${bad}`);
+          avatarUrl = avatar_url.trim();
+        }
+        const out = await updateCharacter(ctx.admin, ctx.userId, id.toLowerCase(), fields, {
+          avatarUrl,
+          defaultOutfitId: default_outfit_id,
+        });
+        if (!out.ok) {
+          throw new McpRefusal(
+            out.status === 404 ? NO_CHARACTER : `Not changed: ${out.error} (default_outfit_id takes a list_wardrobe item of kind outfit).`,
+          );
+        }
+        return { character: characterView(out.character) };
+      }),
+  );
+
+  server.registerTool(
+    "character_delete",
+    {
+      title: "Delete a character",
+      description:
+        `Delete a character and all its picture entries. ${DELETE_WORDS} Deleting is permanent for the rows; every FILE stays on storage, ` +
+        "and its videos stay in the Studio (no longer linked to it). Answers what was deleted.",
+      inputSchema: MANAGE_SHAPES.character_delete,
+      annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async (args) =>
+      answer("character_delete", async () => {
+        await assertNotPaused(ctx);
+        const id = args.id.toLowerCase();
+        const before = await getCharacterForUser(ctx.admin, ctx.userId, id);
+        if (!before) throw new McpRefusal(NO_CHARACTER);
+        if (!(await deleteCharacter(ctx.admin, ctx.userId, id))) throw new McpRefusal(NO_CHARACTER); // gone in between
+        const pictures = CHARACTER_ROLES.reduce((n, r) => n + (before.assets?.[r]?.length ?? 0), 0);
+        return {
+          deleted: characterView(before),
+          pictures_removed: pictures,
+          files: "Every file stays on storage; the character's videos stay in the Studio (no longer linked to it).",
+        };
+      }),
+  );
+
+  server.registerTool(
+    "character_asset_add",
+    {
+      title: "Add a character picture",
+      description:
+        "Record a picture as a new version of a character's face, body or expressions sheet. The picture must ALREADY be on your storage — " +
+        "this tool uploads nothing: use a url you have (list_wardrobe, list_characters, a generate_image output, copy_trending_media), or put a " +
+        "local file there first with presign_upload (scope {kind: \"refs\", character_id}). The first picture of a role, or make_default, becomes " +
+        "the ★ default. Free. Answers the picture and the character as list_characters shows it.",
+      inputSchema: MANAGE_SHAPES.character_asset_add,
+      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async (args) =>
+      answer("character_asset_add", async () => {
+        const characterId = args.character_id.toLowerCase();
+        const out = await addCharacterAsset(
+          ctx.admin,
+          ctx.userId,
+          {
+            characterId,
+            role: args.role,
+            url: args.url.trim(),
+            name: (args.name ?? "").trim().slice(0, 200) || null,
+            width: null,
+            height: null,
+            makeDefault: args.make_default === true,
+          },
+          (url) => ownPictureError(url, ctx.userId, "url"),
+        );
+        if (!out.ok) throw new McpRefusal(out.status === 404 ? NO_CHARACTER : `Not added: ${out.error}`);
+        return { asset: assetView(out.asset), character: await characterOrRefuse(ctx, characterId) };
+      }),
+  );
+
+  server.registerTool(
+    "character_asset_update",
+    {
+      title: "Edit a character picture",
+      description:
+        "Make a picture its role's ★ default (is_default: true — the previous default stops being one) and/or reorder it among the role's " +
+        "versions (sort). Free. Answers the picture and the character as list_characters shows it.",
+      inputSchema: MANAGE_SHAPES.character_asset_update,
+      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (args) =>
+      answer("character_asset_update", async () => {
+        if (args.is_default === undefined && args.sort === undefined) throw new McpRefusal("Nothing to change: give is_default: true or sort.");
+        const id = readUuid(args.id);
+        const asset = id
+          ? await updateCharacterAsset(ctx.admin, ctx.userId, id, {
+              ...(args.is_default === true ? { isDefault: true as const } : {}),
+              ...(args.sort !== undefined ? { sort: args.sort } : {}),
+            })
+          : null;
+        if (!asset) throw new McpRefusal(NO_ASSET);
+        return { asset: assetView(asset), character: await characterOrRefuse(ctx, asset.character_id) };
+      }),
+  );
+
+  server.registerTool(
+    "character_asset_delete",
+    {
+      title: "Delete a character picture",
+      description:
+        `Remove one picture version from a character. ${DELETE_WORDS} Deleting is permanent for the row; the FILE stays on storage. ` +
+        "A removed ★ default passes to the next version of that role (promoted). Removing the last face leaves the character unusable " +
+        "(has_face false) until a face is added. Answers the removed picture and the character as list_characters shows it.",
+      inputSchema: MANAGE_SHAPES.character_asset_delete,
+      annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async (args) =>
+      answer("character_asset_delete", async () => {
+        await assertNotPaused(ctx);
+        const id = readUuid(args.id);
+        const out = id ? await deleteCharacterAsset(ctx.admin, ctx.userId, id) : null;
+        if (!out) throw new McpRefusal(NO_ASSET);
+        const character = await getCharacterForUser(ctx.admin, ctx.userId, out.gone.character_id);
+        const view = character ? characterView(character) : null;
+        return {
+          deleted: assetView(out.gone),
+          was_default: out.gone.is_default,
+          promoted: out.promoted,
+          character: view,
+          files: "The file stays on storage.",
+          ...(view && view.has_face === false && out.gone.role === "face"
+            ? { warning: "This character has no face picture left: it cannot be used for videos or images until one is added (character_asset_add role face)." }
+            : {}),
+        };
+      }),
+  );
+}

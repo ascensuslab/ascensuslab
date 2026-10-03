@@ -6,6 +6,18 @@ what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 2
 
 _Last updated: 2026-09-30 evening — Trending LIVE (`4aa2e75` → `aff1140` → `c41b973`: the Ascensus feed, Profiles, done by model, one-zip downloads); Upscale LIVE (`c83d9f7`); refpick + Misc LIVE (`b72dea7`)._
 
+## Current state — 2026-10-03 later (MCP manage tools — 31 tools)
+Daniel's agent, connected live, reported it could add wardrobe items but not rename / move / delete, and Daniel asked for full
+editing of the wardrobe and of characters. One Opus slice `opus5-changes/2026-10-03-mcp-manage/` added `src/lib/mcp/tools/manage.ts`
+(10 tools: `wardrobe_update` / `wardrobe_rename_folder` / `wardrobe_move` / `wardrobe_delete`, `character_create` / `character_update`
+/ `character_delete`, `character_asset_add` / `character_asset_update` / `character_asset_delete`; every delete needs `confirm: true`
+and is refused on a paused token; deletes remove ROWS only, files stay — exactly what the app's own deletes do) and moved the
+wardrobe / characters / assets route logic into `wardrobeServer.ts` + `charactersServer.ts` (routes byte-identical in behaviour).
+docs/MCP.md "Manage tools (2026-10-03)". Gates: tsc 0 · lint 0 · wan:golden 7/7 + 41/41 · mcp goldens 119 / 212 / 88 / 84 ·
+swap + upscale goldens unchanged · build clean · live walk 38/38 on the daniel account (created, edited, deleted its own test
+rows; Daniel's rows byte-identical before/after). Decision noted: `character_asset_add.url` / `avatar_url` accept any own picture
+(not only the character's folder) — fine until retention ever deletes `uploads/`.
+
 ## Current state — 2026-10-03 (Trending: the source rule + Highlights; uncommitted, gates green)
 **Adam's two changes of 2026-10-03 (one Opus slice `opus5-changes/2026-10-03-highlights/`; docs/TRENDING.md "Highlights
 (2026-10-03)" + the source-rule note).** (1) **Source rule:** `source` is the ONLY discriminator between the Trending tab and a

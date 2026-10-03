@@ -14,16 +14,28 @@
 // is selected, and on "no such column" read again without it — avatar_url null); only a write of
 // avatar_url fails with the phase-af text. Any other database error carries its own message. "Not the user's" is
 // never an error: it is null.
+//
+// The WRITES (2026-10-03, extracted from /api/characters and /api/characters/assets so the MCP manage tools —
+// src/lib/mcp/tools/manage.ts — run the same code): readCharacterFields, createCharacter, updateCharacter,
+// deleteCharacter, addCharacterAsset, updateCharacterAsset, deleteCharacterAsset. The routes' answers are
+// unchanged. Deleting is ROWS only: R2 files stay (a character's assets cascade, its videos keep their row with
+// character_id null; a removed default picture passes the ★ to the next by sort).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  CHARACTER_NAME_MAX,
   emptyAssets,
   groupAssets,
   type Character,
   type CharacterAsset,
+  type CharacterRole,
   type CharacterSettings,
   type CharacterWithAssets,
 } from "@/lib/characters";
+import { isOwnStorageUrl } from "@/lib/media";
+import { R2_PUBLIC } from "@/lib/r2";
+import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
+import type { WanGender } from "@/lib/wan/types";
 import type { WardrobeItem } from "@/lib/wardrobe";
 import {
   WARDROBE_MIGRATION,
@@ -250,4 +262,268 @@ export async function listCharactersForUser(admin: SupabaseClient, userId: strin
     const outfitId = toCharacter(row).default_outfit_id;
     return withAssets(row, byCharacter.get(String(row.id)) ?? [], (outfitId && outfits.get(outfitId)) || null);
   });
+}
+
+// ── character writes (the /api/characters POST / PATCH / DELETE cores; 2026-10-03) ─────────────────
+const MAX_TEXT = 10_000; // the notes for Gemini, the extra instruction (= /api/video's limit)
+export const NOT_AN_OUTFIT = "That outfit is not in your wardrobe.";
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+
+export type CharacterFields = { name?: string; gender?: WanGender; notes?: string; extra?: string; settings?: CharacterSettings };
+
+/** The body's character fields, checked; creating requires a name. Absent = unchanged (PATCH) or
+ *  the column default (POST); a null notes / extra clears it; settings replaces the whole object. */
+export function readCharacterFields(body: Obj, creating: boolean): CharacterFields | { error: string } {
+  const out: CharacterFields = {};
+  if (body.name !== undefined || creating) {
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    if (!name || name.length > CHARACTER_NAME_MAX) return { error: `The name must be 1 to ${CHARACTER_NAME_MAX} characters.` };
+    out.name = name;
+  }
+  if (body.gender !== undefined) {
+    if (body.gender !== "woman" && body.gender !== "man") return { error: "The gender must be woman or man." };
+    out.gender = body.gender;
+  }
+  for (const [key, what] of [
+    ["notes", "The notes"],
+    ["extra", "The extra instruction"],
+  ] as const) {
+    const v = body[key];
+    if (v === undefined) continue;
+    if (v !== null && typeof v !== "string") return { error: `${what} must be text.` };
+    if (typeof v === "string" && v.length > MAX_TEXT) return { error: `${what} is too long (at most ${MAX_TEXT} characters).` };
+    out[key] = v ?? "";
+  }
+  if (body.settings !== undefined) {
+    const s = body.settings ?? {};
+    if (!isObj(s)) return { error: "The settings must be an object." };
+    const settings: CharacterSettings = {};
+    if (s.resolution !== undefined && s.resolution !== null) {
+      if (!(WAN_RESOLUTIONS as readonly unknown[]).includes(s.resolution)) {
+        return { error: `The resolution must be one of ${WAN_RESOLUTIONS.join(", ")}.` };
+      }
+      settings.resolution = s.resolution as CharacterSettings["resolution"];
+    }
+    if (s.ratio !== undefined && s.ratio !== null) {
+      if (!(WAN_RATIOS as readonly unknown[]).includes(s.ratio)) return { error: `The ratio must be one of ${WAN_RATIOS.join(", ")}.` };
+      settings.ratio = s.ratio as CharacterSettings["ratio"];
+    }
+    if (s.describe !== undefined && s.describe !== null) {
+      if (typeof s.describe !== "boolean") return { error: "describe must be true or false." };
+      settings.describe = s.describe;
+    }
+    out.settings = settings;
+  }
+  return out;
+}
+
+/** A new character for the user (fields already read, a name included) → it, with no pictures and no outfit. */
+export async function createCharacter(admin: SupabaseClient, userId: string, fields: CharacterFields): Promise<CharacterWithAssets> {
+  const { data, error } = await admin
+    .from("characters")
+    .insert({ user_id: userId, ...fields })
+    .select(CHARACTER_COLS)
+    .single();
+  if (error) throw charactersDbError(error);
+  return { ...toCharacter(data as Obj), assets: emptyAssets(), default_outfit: null };
+}
+
+type Refused = { ok: false; status: 400 | 404; error: string };
+
+/** Change one of the user's characters (updated_at = now()). `fields` already read; `avatarUrl` already
+ *  checked by the caller (absent = unchanged, null = none); `defaultOutfitId`: absent = unchanged, null =
+ *  none, else it must be one of the user's wardrobe OUTFITS (anything else → 400 NOT_AN_OUTFIT).
+ *  → the character as it is now, or 404 when it is not the user's (or was deleted in between). */
+export async function updateCharacter(
+  admin: SupabaseClient,
+  userId: string,
+  id: string,
+  fields: CharacterFields,
+  more: { avatarUrl?: string | null; defaultOutfitId?: unknown } = {},
+): Promise<{ ok: true; character: CharacterWithAssets } | Refused> {
+  const avatar: { avatar_url?: string | null } = more.avatarUrl !== undefined ? { avatar_url: more.avatarUrl } : {};
+  const outfit: { default_outfit_id?: string | null } = {};
+  if (more.defaultOutfitId === null) outfit.default_outfit_id = null;
+  else if (more.defaultOutfitId !== undefined) {
+    const item = await getWardrobeItemForUser(admin, userId, more.defaultOutfitId, "outfit");
+    if (!item) return { ok: false, status: 400, error: NOT_AN_OUTFIT };
+    outfit.default_outfit_id = item.id;
+  }
+  const { data, error } = await admin
+    .from("characters")
+    .update({ ...fields, ...outfit, ...avatar, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("user_id", userId)
+    .select("id")
+    .maybeSingle();
+  // 23503: the outfit was removed between the check and the write
+  if (error?.code === "23503" && outfit.default_outfit_id) return { ok: false, status: 400, error: NOT_AN_OUTFIT };
+  if (error) throw charactersDbError(error);
+  if (!data) return { ok: false, status: 404, error: "character not found" };
+  const character = await getCharacterForUser(admin, userId, id);
+  if (!character) return { ok: false, status: 404, error: "character not found" }; // deleted in between
+  return { ok: true, character };
+}
+
+/** Delete one of the user's characters: ROWS only — its assets cascade, its videos keep their row with
+ *  character_id null, every R2 file stays. → true when it went, false when it is not the user's. */
+export async function deleteCharacter(admin: SupabaseClient, userId: string, id: string): Promise<boolean> {
+  const { data, error } = await admin.from("characters").delete().eq("id", id).eq("user_id", userId).select("id");
+  if (error) throw charactersDbError(error);
+  return !!data?.length;
+}
+
+// ── asset writes (the /api/characters/assets POST / PATCH / DELETE cores; 2026-10-03) ──────────────
+// One default per (character, role): the others are unset FIRST — the partial unique index
+// character_assets_one_default refuses a second one (23505), which is also how two uploads racing for an
+// empty role are settled (the loser is stored as a plain asset).
+export const ASSET_NOT_IN_FOLDER =
+  "The picture must be uploaded for this character first (its file belongs under the character's folder).";
+
+/** Unset the role's current default (every one, to be safe) so another can take its place. */
+async function unsetDefault(admin: SupabaseClient, characterId: string, role: CharacterRole, userId: string) {
+  const { error } = await admin
+    .from("character_assets")
+    .update({ is_default: false })
+    .eq("character_id", characterId)
+    .eq("role", role)
+    .eq("user_id", userId)
+    .eq("is_default", true);
+  if (error) throw charactersDbError(error);
+}
+
+/** The route's URL rule for a picture: ours AND under ${R2_PUBLIC}/characters/{user}/{character}/. */
+export const characterFolderUrlError = (userId: string, characterId: string) => (url: unknown): string | null =>
+  isOwnStorageUrl(url) && url.startsWith(`${R2_PUBLIC()}/${characterPrefix(userId, characterId)}/`) ? null : ASSET_NOT_IN_FOLDER;
+
+/** Record a picture already on R2 as one of the character's assets (input already read). Not the user's
+ *  character → 404 whatever the url says; then `urlError` (default: the character-folder rule) decides the
+ *  url. The first asset of a role, or makeDefault, becomes the role's default. */
+export async function addCharacterAsset(
+  admin: SupabaseClient,
+  userId: string,
+  input: {
+    characterId: string;
+    role: CharacterRole;
+    url: unknown;
+    name: string | null;
+    width: number | null;
+    height: number | null;
+    makeDefault: boolean;
+  },
+  urlError: (url: unknown) => string | null = characterFolderUrlError(userId, input.characterId),
+): Promise<{ ok: true; asset: CharacterAsset } | Refused> {
+  const { characterId, role, name, width, height, makeDefault } = input;
+  if (!(await ownsCharacter(admin, userId, characterId))) return { ok: false, status: 404, error: "character not found" };
+  const url = input.url;
+  const urlBad = urlError(url);
+  if (urlBad) return { ok: false, status: 400, error: urlBad };
+  const { data: others, error: othersErr } = await admin
+    .from("character_assets")
+    .select("id, is_default, sort")
+    .eq("character_id", characterId)
+    .eq("role", role)
+    .eq("user_id", userId);
+  if (othersErr) throw charactersDbError(othersErr);
+  const list = (others ?? []) as { id: string; is_default: boolean; sort: number }[];
+  const hasDefault = list.some((a) => a.is_default);
+  const sort = list.length ? Math.max(...list.map((a) => Number(a.sort) || 0)) + 1 : 0;
+  const insert = (isDefault: boolean) =>
+    admin
+      .from("character_assets")
+      .insert({ character_id: characterId, user_id: userId, role, url, name, width, height, is_default: isDefault, sort })
+      .select(ASSET_COLS)
+      .single();
+
+  // the first asset of a role, or makeDefault, becomes the default — the old one unset first
+  let isDefault = makeDefault || !hasDefault;
+  if (isDefault && hasDefault) await unsetDefault(admin, characterId, role, userId);
+  let { data, error } = await insert(isDefault);
+  if (error?.code === "23505" && isDefault) {
+    // another default landed in between (two uploads into an empty role): makeDefault takes
+    // its place; otherwise this one is stored as a plain asset
+    if (makeDefault) await unsetDefault(admin, characterId, role, userId);
+    else isDefault = false;
+    ({ data, error } = await insert(isDefault));
+  }
+  if (error) throw charactersDbError(error);
+  return { ok: true, asset: data as unknown as CharacterAsset };
+}
+
+/** One of the user's assets by id, or null. */
+export async function getCharacterAssetForUser(admin: SupabaseClient, userId: string, id: string): Promise<CharacterAsset | null> {
+  const { data, error } = await admin.from("character_assets").select(ASSET_COLS).eq("id", id).eq("user_id", userId).maybeSingle();
+  if (error) throw charactersDbError(error);
+  return (data as unknown as CharacterAsset | null) ?? null;
+}
+
+/** Make one of the user's assets its role's default (true only: another picture takes the ★ instead of
+ *  clearing it) and/or give it a sort. → the asset as it is now, or null when it is not the user's. */
+export async function updateCharacterAsset(
+  admin: SupabaseClient,
+  userId: string,
+  id: string,
+  change: { isDefault?: true; sort?: number },
+): Promise<CharacterAsset | null> {
+  const a = await getCharacterAssetForUser(admin, userId, id);
+  if (!a) return null;
+  const patch: { is_default?: true; sort?: number } = {};
+  if (change.isDefault === true && !a.is_default) patch.is_default = true;
+  if (typeof change.sort === "number") patch.sort = change.sort;
+  if (!Object.keys(patch).length) return a;
+
+  const update = () =>
+    admin.from("character_assets").update(patch).eq("id", id).eq("user_id", userId).select(ASSET_COLS).maybeSingle();
+  if (patch.is_default) await unsetDefault(admin, a.character_id, a.role, userId);
+  let res = await update();
+  if (res.error?.code === "23505" && patch.is_default) {
+    // a default was set in between: unset it again, once
+    await unsetDefault(admin, a.character_id, a.role, userId);
+    res = await update();
+  }
+  if (res.error) throw charactersDbError(res.error);
+  return (res.data as unknown as CharacterAsset | null) ?? null; // null: removed in between
+}
+
+/** Delete one of the user's assets: the ROW only — the R2 file stays. A removed default passes to the next
+ *  by sort (`promoted` = its id; null when none is left or another default was set meanwhile). → null when
+ *  it is not the user's. */
+export async function deleteCharacterAsset(
+  admin: SupabaseClient,
+  userId: string,
+  id: string,
+): Promise<{ gone: CharacterAsset; promoted: string | null } | null> {
+  const { data, error } = await admin.from("character_assets").delete().eq("id", id).eq("user_id", userId).select(ASSET_COLS);
+  if (error) throw charactersDbError(error);
+  const gone = (data?.[0] ?? null) as unknown as CharacterAsset | null;
+  if (!gone) return null;
+  let promoted: string | null = null;
+  if (gone.is_default) {
+    // the next by sort becomes the role's default
+    const { data: next, error: nextErr } = await admin
+      .from("character_assets")
+      .select("id")
+      .eq("character_id", gone.character_id)
+      .eq("role", gone.role)
+      .eq("user_id", userId)
+      .order("sort", { ascending: true })
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (nextErr) throw charactersDbError(nextErr);
+    if (next) {
+      const nextId = (next as { id: string }).id;
+      const { error: promoteErr } = await admin
+        .from("character_assets")
+        .update({ is_default: true })
+        .eq("id", nextId)
+        .eq("user_id", userId);
+      // 23505: another default was set meanwhile — that one stands
+      if (promoteErr && promoteErr.code !== "23505") throw charactersDbError(promoteErr);
+      if (!promoteErr) promoted = nextId;
+    }
+  }
+  return { gone, promoted };
 }

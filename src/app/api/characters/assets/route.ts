@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
-import { CHARACTER_ROLES, type CharacterAsset, type CharacterRole } from "@/lib/characters";
-import { ASSET_COLS, characterPrefix, charactersDbError, ownsCharacter, readUuid } from "@/lib/charactersServer";
-import { isOwnStorageUrl } from "@/lib/media";
-import { R2_PUBLIC } from "@/lib/r2";
+import { CHARACTER_ROLES, type CharacterRole } from "@/lib/characters";
+import { addCharacterAsset, deleteCharacterAsset, readUuid, updateCharacterAsset } from "@/lib/charactersServer";
 
 // A character's pictures (docs/CHARACTERS_BULK_WAN.md §4 + "Wardrobe (2026-09-25b)"): its three
 // references — role face / body / expressions (CHARACTER_ROLES; outfits and backgrounds live in
@@ -22,6 +19,9 @@ import { R2_PUBLIC } from "@/lib/r2";
 // racing for an empty role are settled (the loser is stored as a plain asset).
 // 401 · 404 {error:"character not found"} / {error:"asset not found"} · 400 plain message ·
 // 500 {error:"run supabase/phase-ab-characters.sql"} while the tables are missing.
+// The cores (addCharacterAsset, updateCharacterAsset, deleteCharacterAsset) live in
+// src/lib/charactersServer.ts (2026-10-03 — the MCP manage tools run the same code); this route keeps
+// the body checks and the HTTP answers.
 
 const NO_CHARACTER = { error: "character not found" };
 const NO_ASSET = { error: "asset not found" };
@@ -37,18 +37,6 @@ const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 function readPx(v: unknown): number | null | undefined {
   if (v === undefined || v === null) return null;
   return typeof v === "number" && Number.isInteger(v) && v > 0 && v <= MAX_PX ? v : undefined;
-}
-
-/** Unset the role's current default (every one, to be safe) so another can take its place. */
-async function unsetDefault(admin: SupabaseClient, characterId: string, role: CharacterRole, userId: string) {
-  const { error } = await admin
-    .from("character_assets")
-    .update({ is_default: false })
-    .eq("character_id", characterId)
-    .eq("role", role)
-    .eq("user_id", userId)
-    .eq("is_default", true);
-  if (error) throw charactersDbError(error);
 }
 
 export async function POST(req: NextRequest) {
@@ -69,44 +57,12 @@ export async function POST(req: NextRequest) {
   const makeDefault = body.makeDefault === true;
 
   try {
-    const admin = createAdminClient();
     // not the user's character → 404 whatever the url says; then the file must be in its folder
-    if (!(await ownsCharacter(admin, user.id, characterId))) return NextResponse.json(NO_CHARACTER, { status: 404 });
-    const url = body.url;
-    const folder = `${R2_PUBLIC()}/${characterPrefix(user.id, characterId)}/`;
-    if (!isOwnStorageUrl(url) || !url.startsWith(folder)) {
-      return bad("The picture must be uploaded for this character first (its file belongs under the character's folder).");
-    }
-    const { data: others, error: othersErr } = await admin
-      .from("character_assets")
-      .select("id, is_default, sort")
-      .eq("character_id", characterId)
-      .eq("role", role)
-      .eq("user_id", user.id);
-    if (othersErr) throw charactersDbError(othersErr);
-    const list = (others ?? []) as { id: string; is_default: boolean; sort: number }[];
-    const hasDefault = list.some((a) => a.is_default);
-    const sort = list.length ? Math.max(...list.map((a) => Number(a.sort) || 0)) + 1 : 0;
-    const insert = (isDefault: boolean) =>
-      admin
-        .from("character_assets")
-        .insert({ character_id: characterId, user_id: user.id, role, url, name, width, height, is_default: isDefault, sort })
-        .select(ASSET_COLS)
-        .single();
-
-    // the first asset of a role, or makeDefault, becomes the default — the old one unset first
-    let isDefault = makeDefault || !hasDefault;
-    if (isDefault && hasDefault) await unsetDefault(admin, characterId, role, user.id);
-    let { data, error } = await insert(isDefault);
-    if (error?.code === "23505" && isDefault) {
-      // another default landed in between (two uploads into an empty role): makeDefault takes
-      // its place; otherwise this one is stored as a plain asset
-      if (makeDefault) await unsetDefault(admin, characterId, role, user.id);
-      else isDefault = false;
-      ({ data, error } = await insert(isDefault));
-    }
-    if (error) throw charactersDbError(error);
-    return NextResponse.json({ asset: data as unknown as CharacterAsset });
+    const out = await addCharacterAsset(createAdminClient(), user.id, {
+      characterId, role, url: body.url, name, width, height, makeDefault,
+    });
+    if (!out.ok) return out.status === 404 ? NextResponse.json(NO_CHARACTER, { status: 404 }) : bad(out.error);
+    return NextResponse.json({ asset: out.asset });
   } catch (e) {
     return failed(e);
   }
@@ -127,33 +83,12 @@ export async function PATCH(req: NextRequest) {
     return bad("The sort must be a whole number.");
   }
   try {
-    const admin = createAdminClient();
-    const { data: asset, error } = await admin
-      .from("character_assets")
-      .select(ASSET_COLS)
-      .eq("id", id)
-      .eq("user_id", user.id)
-      .maybeSingle();
-    if (error) throw charactersDbError(error);
-    if (!asset) return NextResponse.json(NO_ASSET, { status: 404 });
-    const a = asset as unknown as CharacterAsset;
-    const patch: { is_default?: true; sort?: number } = {};
-    if (body.isDefault === true && !a.is_default) patch.is_default = true;
-    if (typeof sort === "number") patch.sort = sort;
-    if (!Object.keys(patch).length) return NextResponse.json({ asset: a });
-
-    const update = () =>
-      admin.from("character_assets").update(patch).eq("id", id).eq("user_id", user.id).select(ASSET_COLS).maybeSingle();
-    if (patch.is_default) await unsetDefault(admin, a.character_id, a.role, user.id);
-    let res = await update();
-    if (res.error?.code === "23505" && patch.is_default) {
-      // a default was set in between: unset it again, once
-      await unsetDefault(admin, a.character_id, a.role, user.id);
-      res = await update();
-    }
-    if (res.error) throw charactersDbError(res.error);
-    if (!res.data) return NextResponse.json(NO_ASSET, { status: 404 }); // removed in between
-    return NextResponse.json({ asset: res.data as unknown as CharacterAsset });
+    const asset = await updateCharacterAsset(createAdminClient(), user.id, id, {
+      ...(body.isDefault === true ? { isDefault: true as const } : {}),
+      ...(typeof sort === "number" ? { sort } : {}),
+    });
+    if (!asset) return NextResponse.json(NO_ASSET, { status: 404 }); // not the user's, or removed in between
+    return NextResponse.json({ asset });
   } catch (e) {
     return failed(e);
   }
@@ -166,39 +101,8 @@ export async function DELETE(req: NextRequest) {
   const id = readUuid(isObj(body) ? body.id : undefined);
   if (!id) return NextResponse.json(NO_ASSET, { status: 404 });
   try {
-    const admin = createAdminClient();
-    const { data, error } = await admin
-      .from("character_assets")
-      .delete()
-      .eq("id", id)
-      .eq("user_id", user.id)
-      .select(ASSET_COLS);
-    if (error) throw charactersDbError(error);
-    const gone = (data?.[0] ?? null) as unknown as CharacterAsset | null;
-    if (!gone) return NextResponse.json(NO_ASSET, { status: 404 });
-    if (gone.is_default) {
-      // the next by sort becomes the role's default
-      const { data: next, error: nextErr } = await admin
-        .from("character_assets")
-        .select("id")
-        .eq("character_id", gone.character_id)
-        .eq("role", gone.role)
-        .eq("user_id", user.id)
-        .order("sort", { ascending: true })
-        .order("created_at", { ascending: true })
-        .limit(1)
-        .maybeSingle();
-      if (nextErr) throw charactersDbError(nextErr);
-      if (next) {
-        const { error: promoteErr } = await admin
-          .from("character_assets")
-          .update({ is_default: true })
-          .eq("id", (next as { id: string }).id)
-          .eq("user_id", user.id);
-        // 23505: another default was set meanwhile — that one stands
-        if (promoteErr && promoteErr.code !== "23505") throw charactersDbError(promoteErr);
-      }
-    }
+    // a removed default passes to the next by sort; the R2 file stays
+    if (!(await deleteCharacterAsset(createAdminClient(), user.id, id))) return NextResponse.json(NO_ASSET, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch (e) {
     return failed(e);
