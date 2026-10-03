@@ -37,6 +37,12 @@
 // Todo · Done · All seg (StatusSeg — one component for both), default Todo, `&status=done|all` in the URL like
 // Trending's; the split is useTrending's (client-side — the agency ignores status on these routes), All-models
 // semantics (no model picker here). Switching it keeps the library; switching the library keeps it.
+// Highlights (2026-10-03, Adam: "a Highlights tab in the profile view, next to Reels and Posts"): the seg's third item
+// "Highlights 3" (`&kind=highlights`; the count = the answer's total once it landed — asked as soon as a profile opens,
+// Adam's rule, so the count shows from any tab). Its body is TrendingHighlights (blocks per highlight, the 9:16 grid,
+// per-file download, Download all, MediaLightbox) — no status seg, no multi-select, no panel item there (the panel
+// says how it works). A TikTok profile (its network from the URL, else from the profiles list — nothing is asked
+// before that is known) has the item disabled, "Instagram only", and never asks.
 
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -45,9 +51,10 @@ import { HANDLE_RE, NETWORK_RE, querySearch, readQuery } from "@/lib/trending/sh
 import { matchesSearch, relTime } from "@/lib/trending/format";
 import { useRangeSelect } from "@/lib/useRangeSelect";
 import { useIsPhone } from "@/lib/useIsPhone";
-import type { TrendingItem, TrendingProfile, TrendingProfileLibrary, TrendingStatusFilter, TrendingType } from "@/lib/trending/types";
+import type { TrendingItem, TrendingProfile, TrendingProfileTab, TrendingStatusFilter, TrendingType } from "@/lib/trending/types";
 import { useTrending, useTrendingMeta, type FeedSource, type TrendingFilters } from "@/components/trending/useTrending";
 import { ProfileCards, useProfiles } from "@/components/trending/TrendingProfiles";
+import { TrendingHighlights, useHighlights } from "@/components/trending/TrendingHighlights";
 import { TrendingGrid } from "@/components/trending/TrendingGrid";
 import { TrendingFilterChips } from "@/components/trending/TrendingFilters";
 import TrendingRail from "@/components/trending/TrendingRail";
@@ -71,10 +78,11 @@ const SCOPES = [
   { value: "profiles", label: "Profiles" },
 ] as const;
 type Scope = (typeof SCOPES)[number]["value"];
-/** a profile's two libraries (Adam's seg and hints, 2026-10-02) */
-const LIBRARIES: { value: TrendingProfileLibrary; label: string; hint: string }[] = [
-  { value: "reels", label: "Reels", hint: "Videos only." },
-  { value: "posts", label: "Posts", hint: "Photos and carousels." },
+/** a profile's tabs: its two libraries (Adam's seg and hints, 2026-10-02) and its highlights (2026-10-03) */
+const LIBRARIES: { value: TrendingProfileTab; label: string; hint: string; one: string; many: string }[] = [
+  { value: "reels", label: "Reels", hint: "Videos only.", one: "reel", many: "reels" },
+  { value: "posts", label: "Posts", hint: "Photos and carousels.", one: "post", many: "posts" },
+  { value: "highlights", label: "Highlights", hint: "Stories kept on the profile, in story order.", one: "highlight", many: "highlights" },
 ];
 
 /** the Todo · Done · All seg — Trending's bar and a profile library's row share it (same look, same keys) */
@@ -103,8 +111,8 @@ type View = {
   scope: Scope;
   filters: TrendingFilters;
   profile: { handle: string; network?: string } | null;
-  /** a profile's library (?kind=posts; reels by default — an unknown kind too) */
-  library: TrendingProfileLibrary;
+  /** a profile's tab (?kind=posts | highlights; reels by default — an unknown kind too) */
+  library: TrendingProfileTab;
   /** Profiles scope (Daniel 2026-09-30): the market the cards are filtered to — a country code from the
    *  profiles themselves (US, FR, whatever the agency follows next), "" = every market */
   market: string;
@@ -123,19 +131,23 @@ function viewOf(search: string): View {
     // a library's status seg (todo = the default, out of the URL — Trending's rule)
     filters: status === "done" || status === "all" ? { status } : {},
     profile: HANDLE_RE.test(handle) ? { handle, ...(NETWORK_RE.test(network) ? { network } : {}) } : null,
-    library: sp.get("kind") === "posts" ? "posts" : "reels",
+    library: sp.get("kind") === "posts" ? "posts" : sp.get("kind") === "highlights" ? "highlights" : "reels",
     market: /^[A-Z]{2}$/.test(market) ? market : "",
   };
 }
 
 const PROFILES_NONE = {
   title: "Profiles",
-  text: "The accounts the agency follows. Click one for its reels and posts — the same grid, panel, multi-select and Send to Bulk as Trending.",
+  text: "The accounts the agency follows. Click one for its reels, posts and highlights — the same grid, panel, multi-select and Send to Bulk as Trending.",
+};
+const HIGHLIGHTS_NONE = {
+  title: "Highlights",
+  text: "Click a story to view it full size (← → through the highlight, with sound). ↓ on a tile downloads that one file; Download all saves the highlight as one zip — copied to your storage first, originals untouched.",
 };
 
-/** a profile library's URL: the network only when given, the library and the status only when not the default */
-const libraryQs = (handle: string, network: string | undefined, library: TrendingProfileLibrary, status?: TrendingStatusFilter): string =>
-  `scope=profiles&profile=${encodeURIComponent(handle)}${network ? `&network=${encodeURIComponent(network)}` : ""}${library === "posts" ? "&kind=posts" : ""}${status && status !== "todo" ? `&status=${status}` : ""}`;
+/** a profile library's URL: the network only when given, the tab and the status only when not the default */
+const libraryQs = (handle: string, network: string | undefined, library: TrendingProfileTab, status?: TrendingStatusFilter): string =>
+  `scope=profiles&profile=${encodeURIComponent(handle)}${network ? `&network=${encodeURIComponent(network)}` : ""}${library !== "reels" ? `&kind=${library}` : ""}${status && status !== "todo" ? `&status=${status}` : ""}`;
 
 export default function TrendingPage() {
   const router = useRouter();
@@ -144,8 +156,13 @@ export default function TrendingPage() {
   const search0 = params.toString();
   const view = useMemo(() => viewOf(search0), [search0]);
   const { filters, profile } = view;
+  const lib = view.library;
   const src: FeedSource =
-    view.scope === "trending" ? { kind: "trending", filters } : profile ? { kind: "profile", ...profile, library: view.library, status: filters.status } : { kind: "none" };
+    view.scope === "trending"
+      ? { kind: "trending", filters }
+      : profile && lib !== "highlights"
+        ? { kind: "profile", ...profile, library: lib, status: filters.status }
+        : { kind: "none" };
   const feed = useTrending(src);
   const prof = useProfiles(view.scope === "profiles");
   const { meta, error: metaError, retry: retryMeta } = useTrendingMeta();
@@ -243,10 +260,27 @@ export default function TrendingPage() {
     go(libraryQs(p.handle, twice ? p.network : undefined, "reels"), true);
   };
   const shown = profile ? (prof.profiles ?? []).find((p) => p.handle === profile.handle && (!profile.network || p.network === profile.network)) : null;
-  // the library's counts: the profile's (the cards' list), else the open library's total once it loaded
-  const libCount = (l: TrendingProfileLibrary): number | null =>
-    shown ? (l === "posts" ? shown.post_count : shown.reel_count) : view.library === l && feed.items ? feed.total : null;
-  const setLibrary = (l: TrendingProfileLibrary) => {
+  // highlights: Instagram only — the network from the URL, else the profiles list's (nothing asked before it is known)
+  const net = profile?.network ?? shown?.network;
+  const tiktok = net === "tiktok";
+  const netKnown = !!profile && (!!profile.network || prof.profiles !== null || !!prof.error);
+  const hl = useHighlights(profile && netKnown && !tiktok ? { handle: profile.handle, ...(net ? { network: net } : {}) } : null);
+  const onHl = !!profile && lib === "highlights";
+  // the library's counts: the profile's (the cards' list), else the open library's total once it loaded; highlights:
+  // the highlights answer's total
+  const libCount = (l: TrendingProfileTab): number | null =>
+    l === "highlights"
+      ? tiktok || !hl.data
+        ? null
+        : hl.data.total
+      : shown
+        ? l === "posts"
+          ? shown.post_count
+          : shown.reel_count
+        : view.library === l && feed.items
+          ? feed.total
+          : null;
+  const setLibrary = (l: TrendingProfileTab) => {
     if (profile && l !== view.library) go(libraryQs(profile.handle, profile.network, l, filters.status));
   };
   const setLibraryStatus = (st: TrendingStatusFilter) => {
@@ -263,10 +297,11 @@ export default function TrendingPage() {
           ? `None of @${profile.handle}'s ${view.library} is done yet.`
           : `Nothing to do — every one of @${profile.handle}'s ${view.library} is done.`;
 
-  const at = cards ? prof.at : feed.updatedAt;
-  const busy = cards ? false : feed.reloading;
+  const at = cards ? prof.at : onHl ? hl.at : feed.updatedAt;
+  const busy = cards ? false : onHl ? hl.loading && !!hl.data : feed.reloading;
   const upd = busy ? "updating…" : at ? `updated ${relTime(new Date(at).toISOString(), Math.max(now, at))} · ↻` : "↻";
-  const mock = feed.source === "mock" || prof.source === "mock";
+  const mock = feed.source === "mock" || prof.source === "mock" || hl.source === "mock";
+  const readError = cards ? prof.error : onHl ? hl.error : feed.error;
 
   return (
     <>
@@ -276,11 +311,11 @@ export default function TrendingPage() {
         <span className="st-spacer" />
         <span className="st-tr-upd">
           <span
-            className={`st-tr-src ${mock ? "mock" : (cards ? prof.error : feed.error) ? "off" : "on"}`}
+            className={`st-tr-src ${mock ? "mock" : readError ? "off" : "on"}`}
             title={
               mock
                 ? "TRENDING_API_URL / TRENDING_API_KEY aren't set — a stand-in feed built from your own storage"
-                : (cards ? prof.error : feed.error)
+                : readError
                   ? "Ascensus didn't answer the last read — Retry below"
                   : "Connected to Ascensus — the agency's trending feed and followed profiles"
             }
@@ -288,9 +323,9 @@ export default function TrendingPage() {
             <AscensusGlyph size={11} />
             Ascensus
             <i className="dot" />
-            {mock ? "stand-in" : (cards ? prof.error : feed.error) ? "offline" : "connected"}
+            {mock ? "stand-in" : readError ? "offline" : "connected"}
           </span>
-          <button type="button" className="st-link" disabled={busy} title="refresh now" onClick={cards ? prof.reload : feed.reload}>
+          <button type="button" className="st-link" disabled={busy} title="refresh now" onClick={cards ? prof.reload : onHl ? hl.reload : feed.reload}>
             {upd}
           </button>
         </span>
@@ -357,12 +392,12 @@ export default function TrendingPage() {
             </button>
             <span className="sep">›</span>
             <b>@{profile.handle}</b>
-            {LIBRARIES.map(({ value }) => {
+            {LIBRARIES.map(({ value, one, many }) => {
               const c = libCount(value);
-              // "· 257 reels · 225 posts" — the posts left out at 0 (the cards' rule)
-              return c === null || (value === "posts" && c === 0) ? null : (
+              // "· 257 reels · 225 posts · 3 highlights" — posts and highlights left out at 0 (the cards' rule)
+              return c === null || (value !== "reels" && c === 0) ? null : (
                 <span key={value} className="n">
-                  · <span className="num">{c.toLocaleString()}</span> {value === "posts" ? (c === 1 ? "post" : "posts") : c === 1 ? "reel" : "reels"}
+                  · <span className="num">{c.toLocaleString()}</span> {c === 1 ? one : many}
                 </span>
               );
             })}
@@ -374,21 +409,34 @@ export default function TrendingPage() {
           <span className="st-seg" role="group" aria-label="Library" data-seg="library">
             {LIBRARIES.map((l) => {
               const c = libCount(l.value);
+              // TikTok: no highlights there — the item stays, disabled, and says why (unless the URL already opened it)
+              const off = l.value === "highlights" && tiktok && view.library !== l.value;
               return (
-                <button key={l.value} type="button" className={view.library === l.value ? "on" : ""} aria-pressed={view.library === l.value} data-library={l.value} onClick={() => setLibrary(l.value)}>
+                <button
+                  key={l.value}
+                  type="button"
+                  className={view.library === l.value ? "on" : ""}
+                  aria-pressed={view.library === l.value}
+                  data-library={l.value}
+                  disabled={off}
+                  title={l.value === "highlights" && tiktok ? "Instagram only — TikTok profiles have no highlights" : undefined}
+                  onClick={() => setLibrary(l.value)}
+                >
                   {l.label}
                   {c !== null && <span className="num">{c.toLocaleString()}</span>}
                 </button>
               );
             })}
           </span>
-          <span className="st-tr-hint">{LIBRARIES.find((l) => l.value === view.library)?.hint}</span>
-          <StatusSeg value={status} onChange={setLibraryStatus} />
+          <span className="st-tr-hint">{onHl && tiktok ? "Instagram only." : LIBRARIES.find((l) => l.value === view.library)?.hint}</span>
+          {!onHl && <StatusSeg value={status} onChange={setLibraryStatus} />}
         </div>
       )}
       <div className="st-hbody">
         {cards ? (
           <ProfileCards profiles={shownProfiles} error={prof.error} now={now} onOpen={openProfile} onRetry={prof.reload} />
+        ) : onHl && profile ? (
+          <TrendingHighlights handle={profile.handle} {...(net ? { network: net } : {})} tiktok={tiktok} state={hl} now={now} />
         ) : (
           <TrendingGrid
             items={feed.items}
@@ -432,7 +480,7 @@ export default function TrendingPage() {
         key={live?.id ?? "none"}
         item={live}
         meta={meta}
-        {...(view.scope === "profiles" ? { none: PROFILES_NONE } : {})}
+        {...(view.scope === "profiles" ? { none: onHl && !tiktok ? HIGHLIGHTS_NONE : PROFILES_NONE } : {})}
         onClose={() => setSel(null)}
         onStatus={feed.setStatus}
         onModelsDone={feed.setModelsDone}

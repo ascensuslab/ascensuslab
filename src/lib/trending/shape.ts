@@ -6,6 +6,11 @@
 // The live feed (2026-09-30 11:00) — see types.ts: ids may start with "-" and hold ":"; any lowercase
 // network slug; `added_by` / models / tags as plain strings or refs; `models[0]` when `model` is absent;
 // `media: []` (+ `unavailable_reason`) = no file → skipped quietly (agency.ts logs one summary per list).
+// The source rule (Adam, 2026-10-03): `source` alone says where an item belongs — inTrendingTab / inLibrary below,
+// applied by both sources (server) and useTrending (client); the id prefix ("profile:…") is never read for it.
+// Highlights (2026-10-03): readHighlights (the agency's { profile, highlights, total }, a highlight with no media
+// skipped) and highlightAsItem (a highlight as an item for copy.ts — its id carries scraped_at, so a re-scrape
+// never reuses the old copies).
 
 import {
   MAX_MODEL_NAME,
@@ -15,7 +20,10 @@ import {
   type TrendingItem,
   type TrendingMedia,
   type TrendingMeta,
+  type TrendingHighlight,
+  type TrendingHighlightMedia,
   type TrendingProfile,
+  type TrendingProfileHighlights,
   type TrendingQuery,
   type TrendingRef,
   type TrendingStatusFilter,
@@ -186,6 +194,14 @@ export function readItem(v: unknown, skip?: (s: SkipReason) => void): TrendingIt
   };
 }
 
+/** The source rule (Adam, 2026-10-03): the Trending tab shows everything but a followed profile's own items
+ *  (`source: "profile"`) — a "profile:instagram:CODE" id submitted on Telegram (source "telegram") IS a trend. No
+ *  source = a trend (an older answer, the mock's feed). */
+export const inTrendingTab = (it: Pick<TrendingItem, "source">): boolean => it.source !== "profile";
+/** …and a profile's library shows its own items: `source: "profile"`, or none said (the mirror rule — an item the
+ *  agency calls a trend belongs in the Trending tab). Today's /reels and /posts answer "profile" for every item. */
+export const inLibrary = (it: Pick<TrendingItem, "source">): boolean => !it.source || it.source === "profile";
+
 /** One followed profile, or null (no usable handle). `post_count` (2026-10-02): 0 when absent. */
 export function readProfile(v: unknown): TrendingProfile | null {
   const o = obj(v);
@@ -208,6 +224,96 @@ export function readProfile(v: unknown): TrendingProfile | null {
     last_check_at: Number.isFinite(Date.parse(checked)) ? checked : null,
     status: str(o.status).trim().toLowerCase() || "ready",
     expected_count: expected != null && expected > 0 ? Math.round(expected) : null,
+  };
+}
+
+function readHighlightMedia(v: unknown): TrendingHighlightMedia | null {
+  const o = obj(v);
+  const kind = o.kind === "video" || o.kind === "image" ? o.kind : null;
+  const url = str(o.url);
+  if (!kind || !isHttp(url)) return null;
+  const poster = str(o.poster_url);
+  const dur = num(o.duration_seconds);
+  const taken = str(o.taken_at);
+  return {
+    kind,
+    url,
+    poster_url: poster && isHttp(poster) ? poster : null,
+    duration_seconds: dur != null && dur > 0 ? dur : null,
+    taken_at: Number.isFinite(Date.parse(taken)) ? taken : null,
+    content_type: str(o.content_type) || (kind === "video" ? "video/mp4" : "image/jpeg"),
+  };
+}
+
+/** One highlight, or null (no usable id, or no readable file — `media: []`). Nulls tolerated everywhere else. */
+export function readHighlight(v: unknown): TrendingHighlight | null {
+  const o = obj(v);
+  const id = str(o.id) || (typeof o.id === "number" ? String(o.id) : "");
+  if (!ITEM_ID_RE.test(id)) return null;
+  const media = (Array.isArray(o.media) ? o.media : []).map(readHighlightMedia).filter((m): m is TrendingHighlightMedia => m !== null);
+  if (media.length === 0) return null;
+  const cover = str(o.cover_url);
+  const orig = str(o.original_url);
+  const scraped = str(o.scraped_at);
+  return {
+    id,
+    title: str(o.title).trim(),
+    cover_url: isHttp(cover) ? cover : null,
+    original_url: isHttp(orig) ? orig : "",
+    scraped_at: Number.isFinite(Date.parse(scraped)) ? scraped : "",
+    scraped_by: (readRef(o.scraped_by)?.name ?? "").slice(0, 80),
+    media,
+  };
+}
+
+/** The agency's highlights answer → ours: `skipped` = the highlights left out (no media / no id); `total` = the
+ *  agency's minus those (never below what is listed). */
+export function readHighlights(v: unknown, handle: string, network?: string): TrendingProfileHighlights & { skipped: number } {
+  const d = obj(v);
+  const raw = Array.isArray(d.highlights) ? d.highlights : [];
+  const highlights = raw.map(readHighlight).filter((h): h is TrendingHighlight => h !== null);
+  const skipped = raw.length - highlights.length;
+  const p = obj(d.profile);
+  const total = num(d.total);
+  return {
+    profile: {
+      handle: str(p.handle).trim().replace(/^@/, "") || handle,
+      network: str(p.network).toLowerCase() || network || "instagram",
+      country: str(p.country).toUpperCase(),
+    },
+    highlights,
+    total: Math.max(highlights.length, total != null ? Math.round(total) - skipped : highlights.length),
+    skipped,
+  };
+}
+
+/** scraped_at as digits ("20261003055323732") — what a highlight's copies are keyed by */
+export const highlightStamp = (scrapedAt: string): string => scrapedAt.replace(/\D/g, "").slice(0, 17) || "0";
+
+/** A highlight as a carousel item for copy.ts (the copy route only; never listed, never marked). The id is
+ *  "<highlight id>.<scraped_at digits>": copy.ts keys our copies by item id + index, so a RE-SCRAPED highlight (same
+ *  id, new media) lands under a new key instead of reusing the old file at the same index. */
+export function highlightAsItem(p: { handle: string; network: string; country: string }, h: TrendingHighlight): TrendingItem {
+  const at = h.scraped_at || new Date(0).toISOString();
+  return {
+    id: `${h.id}.${highlightStamp(h.scraped_at)}`,
+    type: "carousel",
+    network: NETWORK_RE.test(p.network) ? p.network : "instagram",
+    country: p.country,
+    status: "todo",
+    author_handle: `@${p.handle}`,
+    original_url: h.original_url,
+    caption: h.title || null,
+    tags: [],
+    model: null,
+    models: [],
+    models_done: [],
+    added_by: { id: h.scraped_by, name: h.scraped_by || "—" },
+    created_at: at,
+    updated_at: at,
+    media: h.media.map((m) => ({ kind: m.kind, url: m.url, poster_url: m.poster_url, width: 0, height: 0, duration_seconds: m.duration_seconds, bytes: null, content_type: m.content_type })),
+    source: "highlight",
+    profile: { handle: p.handle },
   };
 }
 

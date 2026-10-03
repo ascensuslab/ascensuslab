@@ -1,4 +1,4 @@
-# Trending — the Ascensus feed inside Realstagram (as built, 2026-09-30)
+# Trending — the Ascensus feed inside Realstagram (as built, 2026-09-30; source rule + highlights 2026-10-03)
 
 `/trending` shows the agency app's (Ascensus, Adam) "trending reels" queue and the profiles it follows, in the Stone
 look, with one-click hand-offs into Bulk and the Studio. Plan, slice notes, patches and screenshots:
@@ -9,6 +9,13 @@ Base `TRENDING_API_URL` (prod `https://ascensusagency.com`). Read-only key, one 
 - `GET /api/v1/trending?type=reel|carousel&status=todo|done|all&country&network&tag&model&added_by&since&cursor&limit`
   → `{ items, next_cursor, total }` — the **"Trending reels" tab only** (Telegram picks; profile back-catalogues are NOT in
   it since Adam's fix). `model=X` filters by **assignment**. `not_done_by=` is accepted but does not filter yet.
+  **The source rule (Adam, 2026-10-03):** /trending holds only team-submitted trends (Telegram topic, or added in Trends);
+  a followed profile's own reels are ONLY in `/profiles/{handle}/reels` (90 `source: "profile"` reels left the feed that
+  morning, no `item.deleted` sent). **`source` alone decides the tab, never the id prefix**: a profile reel posted in the
+  Telegram topic stays `profile:<network>:<code>` but arrives (an `item.updated`) as `source: "telegram"`, `profile: null`,
+  `added_by` = the submitter, `caption` = their note — a trend. The library keeps its own copy (live: the two cases
+  `profile:instagram:Dd-ASSQDx3l` / `…Dd-HQT7ggIL`, note "do not reproduce", answer `source: "telegram"` from /trending and
+  `source: "profile"` from `/profiles/ameliaaaa18xo/reels`). If `source` changes, the item belongs to the other tab.
 - `GET /api/v1/trending/meta` → `{ countries, networks, tags, models, added_by }`.
 - `GET /api/v1/trending/{id}` → `{ item }` | 404 (ids contain `:` — URL-encode; Telegram ids `-1004…:3098`, profile ids
   `profile:instagram:CODE`).
@@ -30,15 +37,18 @@ Base `TRENDING_API_URL` (prod `https://ascensusagency.com`). Read-only key, one 
 - Env (never values): `TRENDING_API_URL`, `TRENDING_API_KEY`, `TRENDING_WEBHOOK_SECRET` — `.env.local` and Vercel prod +
   preview. With URL or key unset the source is the **mock** (`src/lib/trending/mock.ts`, built from the user's own storage;
   the head chip says "stand-in").
-- `src/lib/trending/`: `types.ts`, `shape.ts` (defensive reader + query whitelist; `ITEM_ID_RE`), `source.ts`
-  (`TrendingSource`: list · meta · get · getMany · profiles · profileReels · profilePosts · setStatus · setModelsDone; `getSource`), `agency.ts`
+- `src/lib/trending/`: `types.ts`, `shape.ts` (defensive reader + query whitelist; `ITEM_ID_RE`; the source rule
+  `inTrendingTab` / `inLibrary`; `readHighlights` / `highlightAsItem`), `source.ts`
+  (`TrendingSource`: list · meta · get · getMany · profiles · profileReels · profilePosts · setStatus · setModelsDone; beside it
+  `TrendingHighlightsSource.profileHighlights`; `getSource` → both), `agency.ts`
   (15 s timeout, `{error}` passthrough, one skip-summary log line per list), `copy.ts` (stream to
   `uploads/{user}/trending/{item}/{n}.{ext}`, HEAD-and-reuse, own-storage pass-through, `TRENDING_MAX_COPY_BYTES` 512 MB,
   DNS private-range check on every redirect hop ≤ 3), `errors.ts`, `format.ts`.
 - Routes (session auth via `apiRoute.ts`): `GET /api/trending`, `GET /api/trending/meta`, `PATCH /api/trending/[id]`
   (`{status}` | `{models_done}`), `POST /api/trending/copy` (`{id, media}` or `{items:[{id, media}]}` ≤ 50 items / 60 files),
-  `GET /api/trending/profiles`, `GET /api/trending/profiles/[handle]/reels` and `…/posts`, `POST /api/trending/webhook` (no session;
-  `src/middleware.ts` lets it through).
+  `GET /api/trending/profiles`, `GET /api/trending/profiles/[handle]/reels`, `…/posts` and `…/highlights`, `POST
+  /api/trending/copy { highlight, media }` (2026-10-03), `POST /api/trending/webhook` (no session; `src/middleware.ts` lets it
+  through).
 - Page `src/components/trending/` (+ `trending.css`, stone.css untouched): `TrendingPage` (scopes Trending · Profiles in
   the URL, the Model chip = the primary control, market seg on Profiles), `TrendingGrid` (4 per row, 3 on phone, day groups,
   done-by pill), `TrendingRail` (panel: media, Assigned / Done by rows, caption, tags, KV, the foot), `TrendingSelbar`
@@ -76,7 +86,68 @@ Adam's ask: a followed profile's feed posts (photos and carousels), shown apart 
   default). Adam's `/reels` and `/posts` ignore `status`, so the split is client-side over the loaded pages (All-models
   semantics: the agency's status + this browser's marks); Load more reads on until 50 matches or the end.
 
+## The source rule (2026-10-03)
+Adam's first message of the day (above, under the agency API). Ours, everywhere a list is decided:
+- `shape.inTrendingTab(it)` = `source !== "profile"` (no source = a trend); `shape.inLibrary(it)` = `!source || source ===
+  "profile"`. Nothing reads the id prefix for logic (audited: only comments and the MCP tool's example text mention it).
+- Server: `agency.ts` `list()` leaves out `source: "profile"` (defensive — the live feed has none: 217 of 217 telegram on
+  2026-10-03) and a library leaves out what the agency calls a trend, both into the one summary log line; `total` loses what
+  was left out of the page. The id scan behind `get()` reads raw pages (it looks for an id, not a tab). `mock.ts` `list()`
+  applies the same rule. The MCP `list_trending` tool gets it through `source.list()` (no change there).
+- Client: `useTrending` applies the rule FIRST, before the marks — so a mark's "touched in this list" exception can't keep a
+  flipped item on the wrong tab.
+- State keyed by id: the server's 60 s `seen` cache (the copy route's / MCP's re-read by id) now keeps the copy with the
+  NEWER `updated_at` (the same id answers differently per endpoint — /trending's trend copy is newer than /reels'). Local
+  marks (`rs.trending.marks`) and this visit's done-by overrides apply only while newer than the item's `updated_at`, and a
+  source flip arrives stamped — a done mark made before the flip doesn't carry over (walked: an older mark on
+  `…Dd-ASSQDx3l` leaves it in Todo).
+- Not covered: a trend that flips BACK to `source: "profile"` simply vanishes from /trending — the 3-min `since` poll can't
+  see a removal (like a delete); the next reload / ↻ drops it. Storing webhook pushes would fix both.
+
+## Highlights (2026-10-03)
+Adam's second message: Instagram highlights of followed profiles, a **Highlights** tab next to Reels and Posts. Notes,
+patch, live probe: `opus5-changes/2026-10-03-highlights/`; walk: `design/showcase/highlights-walk.mjs` (live, read-only
+toward Adam; it lets the highlight copies through), shots `design/showcase/highlights/`.
+- Agency: `GET /api/v1/profiles/{handle}/highlights?network=instagram` → `{ profile: {handle, network, country}, highlights:
+  [{ id: "highlight:instagram:<n>", title, cover_url, original_url, scraped_at, scraped_by, media: [{ kind: "video" | "image",
+  url, poster_url, duration_seconds, taken_at, content_type }] }], total }`. Media in story order (oldest first), files on his
+  storage (they stay); videos MP4 with sound (Adam says 720×1280 — older stories come smaller, e.g. 640×1136, some silent),
+  images full-size JPEG (`poster_url` / `duration_seconds` null). No cursor. A re-scrape keeps the id, swaps the media, moves
+  `scraped_at`. **No webhook — ask when a profile is opened.** 404 = not followed (also for `network=tiktok`); none scraped →
+  `highlights: []`. TikTok profiles have none. Live 2026-10-03: coral.sharon 3 (18 / 58 / 49 files, all titled
+  "Highlights"), ameliaaaa18xo 1 (one video, "its here ;)"), the 14 others none.
+- Ours: `profileHighlights(handle, { network?, maxAgeMs? })` (agency: fresh by default, every answer kept per handle +
+  network; `readHighlights` skips a highlight with no readable file, `total` loses it; mock: lina.moves has three from your own
+  files, mara.fit none). Route `GET /api/trending/profiles/[handle]/highlights?network` → `{ …, source }` (404 / 400 like the
+  reels route). The interface method sits in `TrendingHighlightsSource` beside `TrendingSource` (the MCP golden's fake source,
+  `scripts/mcp-read-golden.mts`, still type-checks untouched); `getSource()` returns both.
+- Downloads go through OUR storage — the agency's host sends no CORS header to realstagram.ai (it reflects only
+  `http://localhost:3005`, so a dev browser would hide a prod failure), Adam's `fetch → blob` recipe can't work in our
+  browser: `POST /api/trending/copy { highlight: { handle, network?, id, scraped_at }, media: [n…] }` (1–20 indexes) re-reads the
+  highlight (this server's answer ≤ 60 s old, else / on a mismatch fresh), copies via `copy.ts` as `highlightAsItem` (its id
+  carries `scraped_at` digits → keys `uploads/{user}/trending/highlight_instagram_<n>_<stamp>/{i}.{ext}`, so a re-scrape never
+  reuses an old copy), answers `{ files }`; not followed / the highlight gone → 404; **re-scraped since the page read it → 409**
+  (the page toasts and reloads the highlights). Then the browser fetches OUR copy (`?cors=`) and saves it as
+  **`{handle}-highlight-{title-slug}-{n}.mp4|.jpg`** (n = the story's place, 1-based). **"Download all" = ONE zip**
+  `{handle}-highlight-{slug}-{date}.zip` (+ `manifest.json`: profile, highlight, each file's story / kind / taken_at) — the
+  Selbar's path (Daniel 2026-09-30: no burst of downloads; Adam's 0.5 s spacing exists only for that burst): copies in chunks of 8
+  ("Copying 8 of 58…"), a failed chunk retried file by file, a dead file skipped and counted in a toast.
+- Page: the seg **Reels 257 | Posts 225 | Highlights 3** (`&kind=highlights`; the count = `total`, asked as soon as the profile
+  opens, from any tab; the crumb adds "· 3 highlights", left out at 0), hint "Stories kept on the profile, in story order.", no
+  Todo · Done · All there. One block per highlight (the day-group look): the cover (round, the ring in tokens), the title,
+  "7 photos · 11 videos · scraped 46 min ago" (exact time + by whom on hover), **Download all** (its progress in place); then
+  the stories as the grid's 9:16 tiles (4 / 3 on phone) — a video = its `poster_url` (plays muted on hover) with the ▶ + length
+  badge, a photo the JPEG; **a ↓ on every tile, bottom-right, always visible** (30 px, 36 px on phone; a real button beside the
+  tile's, not inside it) that saves that one file without opening anything; a click elsewhere opens **MediaLightbox** over the
+  highlight (← →, strip, sound; picked over TrendingRail — props only, no change to either: `url: null` hides its own ↓, which
+  would fetch the agency's file; our ↓ is in its top bar, the rail's Download and `D`; the rail: story n of m, kind + length,
+  posted, scraped, Open on Instagram ↗). Empty: "No highlights from @h yet."; not followed: the error line + Retry; a **TikTok
+  profile**: the item disabled ("Instagram only — TikTok profiles have no highlights" on hover), never asked, and by URL "Highlights
+  are Instagram only.". The side panel on this tab says how it works.
+
 ## Open
 Adam: confirm the `models_done` PATCH contract; make `not_done_by` filter (ours is behind `NOT_DONE_BY_FILTER = false`);
 CORS on the media host (then zips go direct, no copy); who/when a mark was made; profiles "mark as posted" per model.
 Ours: storing webhook pushes (needs a table) so the page updates instantly; a Studio › Video single-clip hand-off.
+Highlights: titles repeat (coral.sharon's three are all "Highlights") → file / zip names repeat across blocks (the browser numbers
+them) — Daniel's call whether to add the highlight's id; a highlight's stories as a Bulk hand-off (not asked).

@@ -6,6 +6,47 @@ what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 2
 
 _Last updated: 2026-09-30 evening — Trending LIVE (`4aa2e75` → `aff1140` → `c41b973`: the Ascensus feed, Profiles, done by model, one-zip downloads); Upscale LIVE (`c83d9f7`); refpick + Misc LIVE (`b72dea7`)._
 
+## Current state — 2026-10-03 (Trending: the source rule + Highlights; uncommitted, gates green)
+**Adam's two changes of 2026-10-03 (one Opus slice `opus5-changes/2026-10-03-highlights/`; docs/TRENDING.md "Highlights
+(2026-10-03)" + the source-rule note).** (1) **Source rule:** `source` is the ONLY discriminator between the Trending tab and a
+profile library (`shape.ts inTrendingTab` / `inLibrary`): the agency reader drops `source: "profile"` items from `/trending`
+(defensive — Adam removed 90 such reels on his side without `item.deleted`), a `profile:…` id with `source: "telegram"` is a
+trend (shows the submitter + note; two live cases `Dd-ASSQDx3l`, `Dd-HQT7ggIL` "do not reproduce"); the client applies the rule
+before local marks; the 60 s server cache keeps the copy with the newer `updated_at`; older done-marks don't survive a source
+flip. (2) **Highlights:** `GET /api/v1/profiles/{handle}/highlights` → `profileHighlights` (a sibling `TrendingHighlightsSource`
+on `getSource`; agency + mock), route `GET /api/trending/profiles/[handle]/highlights`, a third seg item **Reels | Posts |
+Highlights n** (`&kind=highlights`; disabled for TikTok profiles "Instagram only"), one block per highlight (cover · title ·
+"7 photos · 11 videos · scraped …" · Download all), a 9:16 grid with ▶ + duration badges (poster thumbnails), a download button
+on every tile (bottom-right, always visible; 36 px on phone), the viewer = MediaLightbox (its own ↓ hidden; ours in the top bar,
+the rail and on `D`). **Downloads go through OUR storage** (`copy/route.ts` takes `{highlight, media}`; Adam's media host sends
+no CORS header to realstagram.ai, so his "fetch → blob" recipe cannot work in our browser): single file = our copy, byte-identical
+(sha256-checked in the walk), named `{handle}-highlight-{slug}-{n}.ext`; Download all = ONE zip (the 2026-09-30 rule) with a
+manifest; a re-scrape since the page loaded → 409 → toast + reload. Walk 59/59 on the live feed (coral.sharon's 3 highlights),
+0 fetches to Adam's host, 0 console errors. Gates: tsc 0 · lint 0 · wan:golden 7/7 + 41/41 · the 3 MCP goldens unchanged · build
+clean. Open: coral.sharon's highlights are all titled "Highlights" → duplicate file names (the browser numbers them; adding the
+id to the name is a one-liner if wanted); ask Adam whether `status` resets when a retired profile reel is re-submitted as a trend.
+Walk R2 writes (copies only, ≈ 13 MB) under `uploads/<daniel>/trending/highlight_instagram_…/`.
+
+## Current state — 2026-10-02 evening (the MCP server + the Agent page; uncommitted, gates green)
+**Daniel's ask:** an agent on his Claude subscription that does the generating while he chats. **Built as a remote MCP server on
+the app** (`POST /api/mcp/<token>`, 21 tools over the existing server libs — contract `docs/MCP.md`; three Opus slices
+`opus5-changes/2026-10-02-mcp/{auth,read,act}/`, PLAN.md = the binding contract) + the **Agent page** `/agent` (dock item under
+Trending): a Connect page only — the URL (full once, masked after; New token = rotate), three connect cards (claude.ai
+connector · `claude mcp add --transport http` · VS Code), Safety (Agent on/off · Daily cap · Jobs in flight), Status, Revoke.
+**No rules in the app** (Daniel keeps them where he chats). **Migration `supabase/phase-ak-api-tokens.sql` APPLIED by Fable
+2026-10-02** (new table only; the browser role never reads token_hash). Control model: chat-driven on demand (claude.ai, Claude
+Code, VS Code); from Claude Code on the Mac the agent can also `presign_upload` local files. Tools: budget 2 · read 8 (incl.
+`wait_for_job`, `presign_upload`) · trending 6 · `write_video_prompt` (preview) · act 4 (`generate_video` takes NOTES only — Gemini
+always writes the prompt server-side; `generate_image`, `upscale_video`, `save_to_wardrobe`). Every agent row carries
+`params.via = {token, tokenName, at}` (the start cores gained `extraParams`). Guard: daily USD cap per token (rows stamped
+`via.token`, UTC day) + the account's in-flight count (last 24 h) + paused; best-effort (named gaps in docs/MCP.md).
+Gates: tsc 0 · lint 0 · wan:golden 7/7 + 41/41 · mcp:golden 119 · mcp:read-golden 212 · mcp:act-golden 88 · upscale 108 · swap
+169/77 · build clean (`/agent`, `/api/mcp/[token]` listed, ffmpeg traced) · live smoke 31/31 + walk 16/16 on :3005 (tokens minted
+and revoked, every read tool, act tools refused by a $0 cap / 0 in flight, no rows written). **Unproven: a real paid call through
+the connector (Daniel's first run) and how long claude.ai waits on a 30–90 s generate_video.** Fable's glue: middleware,
+next.config `/api/mcp/*`, package.json scripts, Dock + AppShell, the three `extraParams` lines, SDK install. Designs considered:
+two artifact rounds (console/dashboard variants rejected; Daniel: "a dedicated page just showing how to connect").
+
 ## Current state — 2026-10-02 (Trending: profile posts + status seg)
 **One Opus slice `opus5-changes/2026-10-02-profile-posts/`; docs/TRENDING.md "Profile posts (2026-10-02)".** Adam's new feed:
 `GET /api/v1/profiles/{handle}/posts` (carousels; a single photo = a carousel of 1; a carousel may hold video slides),

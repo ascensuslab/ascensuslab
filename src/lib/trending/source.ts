@@ -9,6 +9,7 @@ import type {
   TrendingMeta,
   TrendingPage,
   TrendingProfile,
+  TrendingProfileHighlights,
   TrendingProfilePosts,
   TrendingProfileReels,
   TrendingQuery,
@@ -22,6 +23,7 @@ export { TrendingSourceError } from "@/lib/trending/errors";
 
 export interface TrendingSource {
   kind: TrendingSourceKind;
+  /** the Trending tab's page — never a `source: "profile"` item (shape.inTrendingTab, Adam 2026-10-03) */
   list(q: TrendingQuery): Promise<TrendingPage>;
   meta(): Promise<TrendingMeta>;
   /** the item as the source has it NOW — null = gone (deleted, or no longer listed) */
@@ -40,8 +42,21 @@ export interface TrendingSource {
   setModelsDone(id: string, names: string[]): Promise<"ok" | "unsupported">;
 }
 
+/** Highlights (2026-10-03) — a followed profile's Instagram highlights. Both real sources implement it; it sits
+ *  beside TrendingSource rather than in it so the MCP golden's fake TrendingSource (scripts/mcp-read-golden.mts —
+ *  another slice's file, untouched) still type-checks. */
+export interface TrendingHighlightsSource {
+  /** its highlights, story order inside each — null = not followed. Fresh by default (Adam: call it when a profile
+   *  is opened); `maxAgeMs` lets the copy route take this server's last answer while it is that young (a
+   *  "Download all" re-reads it once per chunk). */
+  profileHighlights(handle: string, q: { network?: string; maxAgeMs?: number }): Promise<TrendingProfileHighlights | null>;
+}
+
+/** what getSource answers: the feed and the highlights */
+export type TrendingFeed = TrendingSource & TrendingHighlightsSource;
+
 /** The source for this user's request: the agency when TRENDING_API_URL AND TRENDING_API_KEY are set
  *  (the URL alone can't be called — Fable, 2026-09-30: the URL landed in .env.local before Adam's key), else the mock. */
-export function getSource(userId: string): TrendingSource {
+export function getSource(userId: string): TrendingFeed {
   return process.env.TRENDING_API_URL && process.env.TRENDING_API_KEY ? agencySource() : mockSource(userId);
 }

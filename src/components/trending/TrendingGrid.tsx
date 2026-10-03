@@ -61,7 +61,7 @@ function Tile({
   const empty = !m0?.url;
   const reel = it.type === "reel";
   return (
-    <div className={`st-tr-cell${dim ? " done" : ""}`} data-trending-id={it.id} data-type={it.type} data-status={it.status} data-models={it.models.join(",")} data-done-by={it.models_done.join(",")}>
+    <div className={`st-tr-cell${dim ? " done" : ""}`} data-trending-id={it.id} data-type={it.type} data-status={it.status} data-source={it.source ?? ""} data-models={it.models.join(",")} data-done-by={it.models_done.join(",")}>
       <GridTile
         aspect={TILE_ASPECT}
         current={cur}

@@ -15,16 +15,22 @@
 // in the interleave) so every mock profile has both; reel_count / post_count count them.
 // Done by (2026-09-30): every item is assigned 0–3 of the six model names and done for 0–2 of those, by
 // index; setModelsDone replaces the list in memory like setStatus.
+// The source rule (2026-10-03): list() keeps shape.inTrendingTab like the agency (the mock's feed items carry no
+// source — all trends; a library's copies are stamped source "profile"). Highlights (2026-10-03): lina.moves has
+// three, built from your own files (each its own run of up to 7 of them, videos with no poster — the page measures),
+// mara.fit none (highlights []); another network than instagram = not followed (null). Empty storage → none.
 // Mark done / todo works here (setStatus), in this server process's memory — the state lives on
 // globalThis because each route is its own bundle. The built list is cached per user for TTL_MS.
 
 import { ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { createHash } from "node:crypto";
 import { R2_BUCKET, R2_PUBLIC, r2Client } from "@/lib/r2";
-import type { TrendingSource } from "@/lib/trending/source";
+import type { TrendingFeed } from "@/lib/trending/source";
 import { TrendingSourceError } from "@/lib/trending/errors";
+import { inTrendingTab } from "@/lib/trending/shape";
 import {
   TRENDING_PAGE_SIZE,
+  type TrendingHighlight,
   type TrendingProfile,
   type TrendingItem,
   type TrendingMedia,
@@ -243,6 +249,15 @@ const PROFILES: { handle: string; name: string; status: "ready" | "downloading" 
   { handle: "mara.fit", name: "Mara 🏋️", status: "downloading" },
 ];
 
+/** the mock's highlights: lina.moves's (titles, how many files each) — mara.fit has none */
+const HIGHLIGHTS: Record<string, { title: string; n: number }[]> = {
+  "lina.moves": [
+    { title: "Paris ✨", n: 7 },
+    { title: "Gym", n: 3 },
+    { title: "OOTD", n: 5 },
+  ],
+};
+
 const META: TrendingMeta = {
   countries: [...new Set(COUNTRIES)].sort(),
   networks: ["instagram", "tiktok"],
@@ -251,7 +266,7 @@ const META: TrendingMeta = {
   added_by: ADDED_BY,
 };
 
-export function mockSource(userId: string): TrendingSource {
+export function mockSource(userId: string): TrendingFeed {
   /** one mock profile's library: its reels, or its posts (carousels) — null = not followed */
   async function library(lib: TrendingProfileLibrary, handle: string, q: { network?: string; cursor?: string; limit?: number }): Promise<TrendingProfileReels | null> {
     const p = PROFILES.find((x) => x.handle === handle);
@@ -272,7 +287,7 @@ export function mockSource(userId: string): TrendingSource {
   return {
     kind: "mock",
     async list(q) {
-      const all = (await items(userId)).filter((it) => matches(it, q));
+      const all = (await items(userId)).filter((it) => inTrendingTab(it) && matches(it, q));
       const offset = offsetOf(q.cursor);
       const limit = q.limit ?? TRENDING_PAGE_SIZE;
       const page = all.slice(offset, offset + limit);
@@ -311,6 +326,38 @@ export function mockSource(userId: string): TrendingSource {
     },
     profileReels: (handle, q) => library("reels", handle, q),
     profilePosts: (handle, q) => library("posts", handle, q),
+    async profileHighlights(handle, q) {
+      const p = PROFILES.find((x) => x.handle === handle);
+      if (!p || (q.network && q.network !== "instagram")) return null;
+      // every file of the feed, in order (own storage — a download passes it through, nothing copied)
+      const files = (await items(userId)).flatMap((it) => it.media).filter((m) => m.url);
+      const at = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 - 2 * 3_600_000).toISOString();
+      let from = 0;
+      const highlights: TrendingHighlight[] = [];
+      for (const [k, h] of (HIGHLIGHTS[handle] ?? []).entries()) {
+        const media = files.slice(from, from + h.n);
+        from += h.n;
+        if (media.length === 0) break;
+        const n = hashNum(`${userId}:${handle}:${k}`);
+        highlights.push({
+          id: `highlight:instagram:1790${String(n).padStart(10, "0")}${k}`,
+          title: h.title,
+          cover_url: media.find((m) => m.kind === "image")?.url ?? null,
+          original_url: `https://www.instagram.com/stories/highlights/${n}/`,
+          scraped_at: at,
+          scraped_by: "Adam",
+          media: media.map((m, i) => ({
+            kind: m.kind,
+            url: m.url,
+            poster_url: null,
+            duration_seconds: m.duration_seconds,
+            taken_at: new Date(Date.parse(at) - (media.length - i) * 86_400_000).toISOString(),
+            content_type: m.content_type,
+          })),
+        });
+      }
+      return { profile: { handle, network: "instagram", country: PROFILES[0].handle === handle ? "FR" : "US" }, highlights, total: highlights.length };
+    },
     async setStatus(id, status) {
       if (!(await items(userId)).some((it) => it.id === id)) {
         throw new TrendingSourceError("This item is gone from the feed.", 404);

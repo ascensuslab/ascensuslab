@@ -20,12 +20,32 @@
 // read are kept for SEEN_TTL_MS (this server instance's memory, globalThis — each route is its own bundle),
 // so the copy that follows a page's Send finds them without asking again. (The live feed answers
 // GET /api/v1/trending/{id} with 405 — the route exists for PATCH — so without that it would scan.)
+// The source rule (Adam, 2026-10-03: /trending holds team-submitted trends only; a followed profile's reels are in
+// /profiles/{h}/reels only): list() leaves out any `source: "profile"` item (shape.inTrendingTab — defensive, the
+// live feed sends none since that morning; `total` loses the ones left out of the page), a library leaves out an item
+// the agency calls a trend (inLibrary) — both into the one summary line. NOT the id prefix: a "profile:instagram:CODE"
+// id submitted on Telegram is a trend. The SAME id can answer differently per endpoint (live: /trending's copy is
+// source telegram + the submitter + their note, /reels' copy is source profile, older) — `seen` keeps the copy with
+// the NEWER updated_at (Adam stamps an item.updated), so a library read never overwrites the trend the copy route /
+// the MCP tools get back by id. scan() reads the raw pages (no rule): it looks for an id, not for a tab.
+// Highlights (2026-10-03): profileHighlights(handle) = GET /api/v1/profiles/{handle}/highlights?network (404 → null;
+// shape.readHighlights — a highlight with no media skipped, one log line); every answer is kept per handle + network
+// (HL_MAX entries) and `maxAgeMs` reuses one that young (the copy route: 60 s) — the page's own read is always fresh.
 
-import type { TrendingSource } from "@/lib/trending/source";
+import type { TrendingFeed } from "@/lib/trending/source";
 import { TrendingSourceError } from "@/lib/trending/errors";
-import { querySearch, readItem, readMeta, readProfile, type SkipReason } from "@/lib/trending/shape";
+import { inLibrary, inTrendingTab, querySearch, readHighlights, readItem, readMeta, readProfile, type SkipReason } from "@/lib/trending/shape";
 import { parallel } from "@/lib/parallel";
-import type { TrendingItem, TrendingPage, TrendingProfile, TrendingProfileLibrary, TrendingProfileReels, TrendingQuery, TrendingType } from "@/lib/trending/types";
+import type {
+  TrendingItem,
+  TrendingPage,
+  TrendingProfile,
+  TrendingProfileHighlights,
+  TrendingProfileLibrary,
+  TrendingProfileReels,
+  TrendingQuery,
+  TrendingType,
+} from "@/lib/trending/types";
 
 const TIMEOUT_MS = 15_000;
 /** get(id)'s fallback: how many newest pages (100 items each, both states) it scans */
@@ -33,13 +53,24 @@ const SCAN_PAGES = 5;
 const SEEN_TTL_MS = 60_000;
 const SEEN_MAX = 3000;
 
-const G = globalThis as typeof globalThis & { __rsTrendingSeen?: Map<string, { at: number; item: TrendingItem }> };
+/** highlights answers kept (per handle + network) */
+const HL_MAX = 200;
+
+const G = globalThis as typeof globalThis & {
+  __rsTrendingSeen?: Map<string, { at: number; item: TrendingItem }>;
+  __rsTrendingHighlights?: Map<string, { at: number; page: TrendingProfileHighlights }>;
+};
 const seen = (G.__rsTrendingSeen ??= new Map());
+const hlSeen = (G.__rsTrendingHighlights ??= new Map());
+/** keep what a read answered; a copy with an OLDER updated_at than the one kept doesn't replace it (the same id
+ *  read from /reels after /trending — see the header) */
 function remember(items: TrendingItem[]) {
   const now = Date.now();
   for (const it of items) {
+    const had = seen.get(it.id);
+    const keep = had && Date.parse(had.item.updated_at) > Date.parse(it.updated_at) ? had.item : it;
     seen.delete(it.id); // re-insert: the Map's order is the age order
-    seen.set(it.id, { at: now, item: it });
+    seen.set(it.id, { at: now, item: keep });
   }
   while (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value as string);
 }
@@ -53,7 +84,7 @@ async function scan(ids: Set<string>): Promise<Map<string, TrendingItem>> {
   const out = new Map<string, TrendingItem>();
   let cursor: string | undefined;
   for (let p = 0; p < SCAN_PAGES && out.size < ids.size; p++) {
-    const page = await list({ status: "all", limit: 100, ...(cursor ? { cursor } : {}) });
+    const page = await rawPage({ status: "all", limit: 100, ...(cursor ? { cursor } : {}) });
     for (const it of page.items) if (ids.has(it.id)) out.set(it.id, it);
     if (!page.next_cursor) break;
     cursor = page.next_cursor;
@@ -68,22 +99,32 @@ const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v
 const base = (): string => (process.env.TRENDING_API_URL ?? "").replace(/\/+$/, "");
 
 /** Read a page's items; the ones left out are counted by reason into ONE log line (none → no line).
- *  `only` (a profile's library): an item of another type is left out too ("not a carousel"). */
-function readItems(raw: unknown[], only?: TrendingType): TrendingItem[] {
+ *  `where` — the source rule: "trending" leaves out a profile's own items, "library" leaves out trends, "any" (the
+ *  id scan) keeps both. `only` (a profile's library): an item of another type is left out too ("not a carousel").
+ *  → the items, and how many the source rule left out (`ruled` — the list's total loses them). */
+function readItems(raw: unknown[], where: "trending" | "library" | "any", only?: TrendingType): { items: TrendingItem[]; ruled: number } {
   const skips: SkipReason[] = [];
-  const items = raw
-    .map((v) => readItem(v, (s) => skips.push(s)))
-    .filter((i): i is TrendingItem => {
-      if (i && only && i.type !== only) skips.push({ id: i.id, reason: `not a ${only}` });
-      return i !== null && (!only || i.type === only);
-    });
+  const items: TrendingItem[] = [];
+  let ruled = 0;
+  for (const v of raw) {
+    const i = readItem(v, (s) => skips.push(s));
+    if (!i) continue;
+    if (only && i.type !== only) skips.push({ id: i.id, reason: `not a ${only}` });
+    else if (where === "trending" && !inTrendingTab(i)) {
+      ruled++;
+      skips.push({ id: i.id, reason: "a profile's own item (source profile)" });
+    } else if (where === "library" && !inLibrary(i)) {
+      ruled++;
+      skips.push({ id: i.id, reason: "a trend (not source profile)" });
+    } else items.push(i);
+  }
   if (skips.length) {
     const by = new Map<string, number>();
     for (const s of skips) by.set(s.reason, (by.get(s.reason) ?? 0) + 1);
     const why = [...by].map(([r, n]) => (by.size === 1 ? r : `${n} ${r}`)).join(", ");
     console.info(`trending (agency): skipped ${skips.length} of ${raw.length} (${why})`);
   }
-  return items;
+  return { items, ruled };
 }
 
 async function call(method: "GET" | "PATCH", path: string, body?: unknown): Promise<Answer> {
@@ -125,19 +166,23 @@ function fail(a: Answer, what: string): never {
   throw new TrendingSourceError(`The agency feed's ${what} failed (HTTP ${a.status})${theirs(a)}.`, 502);
 }
 
-async function list(q: TrendingQuery): Promise<TrendingPage> {
+/** one page of /api/v1/trending, read under `where` (the Trending tab's rule, or "any" for the id scan) */
+async function rawPage(q: TrendingQuery, where: "trending" | "any" = "any"): Promise<TrendingPage> {
   const qs = querySearch(q);
   const a = await call("GET", `/api/v1/trending${qs ? `?${qs}` : ""}`);
   if (a.status !== 200 || !a.data) fail(a, "list");
   const d = obj(a.data);
-  const items = readItems(Array.isArray(d.items) ? d.items : []);
+  const { items, ruled } = readItems(Array.isArray(d.items) ? d.items : [], where);
   remember(items);
   return {
     items,
     next_cursor: typeof d.next_cursor === "string" && d.next_cursor ? d.next_cursor : null,
-    total: typeof d.total === "number" && Number.isFinite(d.total) ? d.total : items.length,
+    total: typeof d.total === "number" && Number.isFinite(d.total) ? Math.max(items.length, d.total - ruled) : items.length,
   };
 }
+
+/** the Trending tab: never a `source: "profile"` item */
+const list = (q: TrendingQuery): Promise<TrendingPage> => rawPage(q, "trending");
 
 /** one item by id: remembered, else GET /api/v1/trending/{id} (404 = gone); a missing route (405 / 501)
  *  falls back to the scan */
@@ -171,18 +216,38 @@ async function library(lib: TrendingProfileLibrary, handle: string, q: { network
   if (a.status === 404) return null;
   if (a.status !== 200 || !a.data) fail(a, `profile ${lib}`);
   const d = obj(a.data);
-  const items = readItems(Array.isArray(d.items) ? d.items : [], lib === "posts" ? "carousel" : "reel");
+  const { items, ruled } = readItems(Array.isArray(d.items) ? d.items : [], "library", lib === "posts" ? "carousel" : "reel");
   remember(items);
   const p = obj(d.profile);
   return {
     profile: { handle: typeof p.handle === "string" && p.handle ? p.handle : handle, network: typeof p.network === "string" ? p.network.toLowerCase() : (q.network ?? ""), country: typeof p.country === "string" ? p.country.toUpperCase() : "" },
     items,
     next_cursor: typeof d.next_cursor === "string" && d.next_cursor ? d.next_cursor : null,
-    total: typeof d.total === "number" && Number.isFinite(d.total) ? d.total : items.length,
+    total: typeof d.total === "number" && Number.isFinite(d.total) ? Math.max(items.length, d.total - ruled) : items.length,
   };
 }
 
-export function agencySource(): TrendingSource {
+/** GET /api/v1/profiles/{handle}/highlights?network (2026-10-03) — 404 = not followed → null. Kept per handle +
+ *  network; `maxAgeMs` takes the kept answer while it is that young. */
+async function highlights(handle: string, q: { network?: string; maxAgeMs?: number }): Promise<TrendingProfileHighlights | null> {
+  const key = `${handle.toLowerCase()}|${q.network ?? ""}`;
+  const hit = hlSeen.get(key);
+  if (q.maxAgeMs && hit && Date.now() - hit.at < q.maxAgeMs) return hit.page;
+  const a = await call("GET", `/api/v1/profiles/${encodeURIComponent(handle)}/highlights${q.network ? `?network=${encodeURIComponent(q.network)}` : ""}`);
+  if (a.status === 404) {
+    hlSeen.delete(key);
+    return null;
+  }
+  if (a.status !== 200 || !a.data) fail(a, "profile highlights");
+  const { skipped, ...page } = readHighlights(a.data, handle, q.network);
+  if (skipped) console.info(`trending (agency): skipped ${skipped} of ${skipped + page.highlights.length} highlights of @${handle} (no media)`);
+  hlSeen.delete(key);
+  hlSeen.set(key, { at: Date.now(), page });
+  while (hlSeen.size > HL_MAX) hlSeen.delete(hlSeen.keys().next().value as string);
+  return page;
+}
+
+export function agencySource(): TrendingFeed {
   return {
     kind: "agency",
     list,
@@ -221,6 +286,7 @@ export function agencySource(): TrendingSource {
     },
     profileReels: (handle, q) => library("reels", handle, q),
     profilePosts: (handle, q) => library("posts", handle, q),
+    profileHighlights: highlights,
     async setModelsDone(id, names) {
       // Fable's contract, pending Adam's word (2026-09-30): PATCH { models_done } replaces the list. A 400 /
       // 422 is his validation — its text goes to the page verbatim.

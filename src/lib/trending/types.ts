@@ -11,6 +11,8 @@
 // `models: [...]` instead of `model`, tags as strings or {slug,name}, width / height / bytes null, and
 // `media: []` + `unavailable_reason` for an item with no file (skipped). What reaches the page is the
 // shape below: width / height 0 = unknown (never shown), bytes null = unknown.
+// 2026-10-03 (Adam): /trending holds team-submitted trends only; `source` decides the tab, never the id prefix
+// (TrendingItem.source). Highlights: TrendingHighlight* below — a profile's third tab, not items (no marks).
 
 export type TrendingType = "reel" | "carousel";
 export type TrendingStatus = "todo" | "done";
@@ -66,9 +68,12 @@ export type TrendingItem = {
   created_at: string;
   updated_at: string;
   media: TrendingMedia[];
-  /** where the agency found it (2026-09-30: "telegram" picks, or a followed "profile"'s reels) — optional */
+  /** where the agency found it: "telegram" (a team pick — the Trending tab), "profile" (a followed profile's
+   *  reel / post — its library), whatever comes next — optional. THE discriminator (Adam, 2026-10-03): sort by
+   *  `source`, never by the id prefix — a "profile:instagram:CODE" id submitted on Telegram is a trend (source
+   *  "telegram", profile null, added_by = the submitter, caption = their note). shape.ts inTrendingTab / inLibrary. */
   source?: string;
-  /** a profile's reel: whose (optional) */
+  /** a profile's reel: whose (optional; null / absent on a trend, even one with a "profile:" id) */
   profile?: { handle: string } | null;
 };
 
@@ -97,6 +102,45 @@ export type TrendingProfileReels = TrendingPage & { profile: { handle: string; n
 export type TrendingProfilePosts = TrendingProfileReels;
 /** a followed profile's two libraries — never mixed (Adam, 2026-10-02) */
 export type TrendingProfileLibrary = "reels" | "posts";
+
+/** Highlights (2026-10-03, Adam: GET /api/v1/profiles/{handle}/highlights?network=instagram) — one story file:
+ *  a 720×1280 MP4 with sound, or a full-size JPEG, on the agency's storage (no CORS — downloads go through our copy). */
+export type TrendingHighlightMedia = {
+  kind: "video" | "image";
+  url: string;
+  /** a video's still (the grid's thumbnail); null on images */
+  poster_url: string | null;
+  duration_seconds: number | null;
+  /** when the story was posted — null when the agency doesn't say */
+  taken_at: string | null;
+  content_type: string;
+};
+
+/** One highlight of a followed Instagram profile. A re-scrape keeps the id, swaps the media and moves scraped_at. */
+export type TrendingHighlight = {
+  /** "highlight:instagram:<n>" */
+  id: string;
+  title: string;
+  cover_url: string | null;
+  /** the highlight on Instagram ("" when the agency sends none) */
+  original_url: string;
+  scraped_at: string;
+  scraped_by: string;
+  /** story order, oldest first — never empty (a highlight without media is skipped) */
+  media: TrendingHighlightMedia[];
+};
+
+/** GET /api/v1/profiles/{handle}/highlights → { profile, highlights, total } (no cursor: all of them at once;
+ *  no scraped highlights → highlights []; 404 = not followed; TikTok profiles have none) */
+export type TrendingProfileHighlights = {
+  profile: { handle: string; network: string; country: string };
+  highlights: TrendingHighlight[];
+  total: number;
+};
+/** GET /api/trending/profiles/[handle]/highlights */
+export type TrendingProfileHighlightsAnswer = TrendingProfileHighlights & { source: TrendingSourceKind };
+/** a profile view's tabs: its two item libraries, and its highlights (Instagram only) */
+export type TrendingProfileTab = TrendingProfileLibrary | "highlights";
 
 /** GET /api/trending/profiles */
 export type TrendingProfilesAnswer = { profiles: TrendingProfile[]; source: TrendingSourceKind };

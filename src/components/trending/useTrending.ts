@@ -29,11 +29,17 @@
 // models, Todo / Done is the agency's `status` as before. setModelsDone replaces an item's models_done: at
 // once on screen (this visit's overrides), reverted with a toast (the agency's own words) when the PATCH fails.
 // A Send marks its items done for X (with a model) or nothing (All models) — never retires (markSent).
+// The source rule (Adam, 2026-10-03), client side too (the routes already apply it): the Trending list drops any
+// `source: "profile"` item, a library any item the agency calls a trend (shape.inTrendingTab / inLibrary) — FIRST,
+// before the marks, so a mark's "touched in this list" exception can never keep an item on the wrong tab. Marks stay
+// keyed by id (status is the agency's per id) and lose to a newer `updated_at` — a source flip arrives stamped, so a
+// done mark from before the flip doesn't carry over. The same id may sit in Trending AND a library (live: a profile
+// reel submitted on Telegram keeps its "profile:…" id) — separate lists, separate keys.
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "@/components/ui/feedback";
 import { parallel } from "@/lib/parallel";
-import { querySearch, readQuery } from "@/lib/trending/shape";
+import { inLibrary, inTrendingTab, querySearch, readQuery } from "@/lib/trending/shape";
 import { doneFor } from "@/lib/trending/format";
 import {
   NOT_DONE_BY_FILTER,
@@ -249,6 +255,7 @@ export function useTrending(src: FeedSource) {
         next = res.next_cursor;
         // a match: the agency's status, or this browser's newer mark (the list's own rule, below)
         found += res.items.filter((i) => {
+          if (!inLibrary(i)) return false;
           const m = marks[i.id];
           return (m && Date.parse(m.at) > Date.parse(i.updated_at) ? m.status : i.status) === want;
         }).length;
@@ -465,6 +472,8 @@ export function useTrending(src: FeedSource) {
   const current = data && data.key === key ? data : null;
   const items = current
     ? current.items
+        // the source rule, before anything else (see the header)
+        .filter((i) => (src.kind === "trending" ? inTrendingTab(i) : inLibrary(i)))
         .map((i) => {
           let x = i;
           const m = marks[i.id];

@@ -198,3 +198,41 @@
 .st-tr-mpick .ft{display:flex;align-items:center;gap:10px;padding:8px 6px 4px 12px;border-top:1px solid var(--line);margin-top:4px}
 .st-tr-mpick .ft .n{flex:1;font-size:var(--t-xs);color:var(--text-3)}
 .st-tr-mpick .ft .st-btn{height:30px;padding:0 14px}
+
+/* ── Highlights (2026-10-03, Adam's third tab): a block per highlight — the cover (Instagram's ring, in tokens), the
+   title, "12 photos · 3 videos · scraped 2 h ago", Download all — then its stories as the grid's 9:16 tiles; every
+   tile has a download button bottom-right, always shown (phone too), a sibling of the tile's own button ── */
+.st-tr-hlh{display:flex;align-items:center;gap:12px;min-width:0}
+.st-tr-hlh .cov{flex:none;width:44px;height:44px;border-radius:50%;overflow:hidden;background:var(--surface-3);display:grid;place-items:center;
+  box-shadow:0 0 0 2px var(--ground),0 0 0 3.5px var(--line-strong)}
+.st-tr-hlh .cov img{width:100%;height:100%;object-fit:cover;display:block}
+.st-tr-hlh .cov i{font-style:normal;font-weight:700;color:var(--text-2)}
+.st-tr-hlh .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.st-tr-hlh .tx b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-tr-hlh .tx .mt{font-size:var(--t-xs);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-tr-hlall{flex:none;height:32px;padding:0 14px;font-variant-numeric:tabular-nums}
+.st-tr-hlcell{position:relative}
+.st-tr-hldl{appearance:none;position:absolute;right:6px;bottom:6px;z-index:5;width:30px;height:30px;padding:0;border:0;border-radius:50%;
+  display:grid;place-items:center;background:var(--scrim);color:#fff;cursor:pointer;transition:background var(--m-fade)}
+.st-tr-hldl:hover{background:rgba(0,0,0,.82)}
+.st-tr-hldl:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-tr-hldl:disabled{cursor:progress}
+/* the hover meta keeps clear of the button's corner */
+.st-tr-hlcell .rs-tile .ov{padding-right:40px}
+.st-tr-hlspin{display:block;width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;
+  animation:st-tr-spin .8s linear infinite}
+@keyframes st-tr-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.st-tr-hlspin{animation-duration:2.4s}}
+/* the viewer's rail (MediaLightbox): the facts, then Download and the Instagram link */
+.st-tr-hlrail{display:flex;flex-direction:column;gap:12px}
+.st-tr-hlrail .st-btn{height:40px}
+.st-tr-hlrail .st-link{align-self:flex-start;font-size:var(--t-xs)}
+/* a TikTok profile: the Highlights item disabled ("Instagram only" on hover) */
+.st-tr-libbar .st-seg>:disabled{opacity:.45;cursor:not-allowed}
+.st-tr-libbar .st-seg>:disabled:hover{color:var(--text-3)}
+@media (max-width:700px){
+  .st-tr-hldl{width:36px;height:36px;right:5px;bottom:5px}
+  .st-tr-hlh{gap:10px}
+  .st-tr-hlh .cov{width:40px;height:40px}
+  .st-tr-hlall{height:auto;min-height:40px;padding:0 12px}
+}
