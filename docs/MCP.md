@@ -28,7 +28,7 @@ Slices: `opus5-changes/2026-10-02-mcp/{auth,read,act}/` (NOTES.md + patch each);
 | `src/lib/mcp/tools/*.ts` | the tools (below); `wanJobBuild.ts` (server-side character → pictures, like the Studio's applyCharacter + batch-wan's snapshot), `analyzeClip.ts` (the analyze route's setup), `presign.ts` (the presign route's rules) |
 | `src/middleware.ts` | `/api/mcp` and `/api/mcp/*` pass without a session (the route resolves the token) |
 | `next.config.ts` | `/api/mcp/*` traces ffmpeg + sharp (Vercel) |
-| `scripts/mcp-golden.mts` · `mcp-read-golden.mts` · `mcp-act-golden.mts` · `mcp-manage-golden.mts` | `npm run mcp:golden` 119 · `mcp:read-golden` 212 · `mcp:act-golden` 88 · `npm run mcp:manage-golden` 141 (84 + the labels' 57, 2026-10-03) — all offline (fake DB, network blocked) |
+| `scripts/mcp-golden.mts` · `mcp-read-golden.mts` · `mcp-act-golden.mts` · `mcp-manage-golden.mts` | `npm run mcp:golden` 119 · `mcp:read-golden` 212 · `mcp:act-golden` 88 · `npm run mcp:manage-golden` 203 (84 + the labels' 57 + the Atlas keys' 62, 2026-10-03) — all offline (fake DB, network blocked) |
 | `design/showcase/mcp-auth-smoke.mjs` · `mcp-walk.mjs` | live against :3005 — 31 + 16 passed 2026-10-02 (tokens minted + revoked, every read tool, act tools refused by a $0 cap / 0 in flight, no rows written) |
 
 ## Tools (21)
@@ -104,6 +104,39 @@ connector → **33 tools**. Slice: `opus5-changes/2026-10-03-wardrobe-labels/` (
 - Gates: manage golden 141 (section F); walk `design/showcase/wardrobe-labels-walk.mjs` (live :3005, daniel: labels one outfit
   with the first labels.json entry, filters find it, the finder search shows only it with no chip, then restores its labels +
   tags; its `labelled_at` stays stamped) — 19 passed 2026-10-03.
+
+## Atlas keys (2026-10-03)
+Daniel: "make the agent through the MCP able to use and see the Atlas keys, name them and change them."
+`src/lib/mcp/tools/atlas.ts` (`registerAtlas`, wired in `server.ts`) adds 6 tools → **39 in all**. Slice:
+`opus5-changes/2026-10-03-mcp-atlas/` (NOTES.md + patch). Contract of the keys themselves: `docs/ATLAS_KEYS.md`.
+- **reads**: `list_atlas_keys {balances?}` — every live key `{id, name, last4, active, created_at}` (the active one first), its
+  balance read live from Atlas (`available · cash · bonus · frozen`, one free call per key, no cache — `balances: false` skips
+  them) or `balance_error` in words, this week's Atlas spend on it (`week_atlas_usd`, `week_videos` — the Costs page's "This
+  week" rule: the last 7 days, completed, unarchived Wan videos + upscales, Σ `params.atlasUsd`, by `params.atlasKey.id` else
+  `atlas_key_id`; a removed key's spend under `week.removed_keys`, unrecorded rows as `key_not_recorded_usd`),
+  `next_generate_bills`, `removed_keys` (names only). `atlas_balance` — the ACTIVE key's balance + "≈ N minutes of 480p video"
+  (`WAN_USD_PER_SECOND["480p"]`); refused in words with no active key / an unreadable one.
+- **writes**: `add_atlas_key {key, name?, activate?}` (Atlas checks it first — `validateAtlasKey`; refused with Atlas's words, nothing
+  stored; answers the stored row shape + which key bills next; the description says the key passes through the chat and the owner
+  can add it in Costs › Keys instead), `rename_atlas_key {id, name}`, `activate_atlas_key {id}` (exactly one active; answers
+  `previous` + "The next generate bills <name> ····last4."; the active key again = `already_active`, no write),
+  `remove_atlas_key {id, confirm: true}` (soft, as the route: the key erased, name + last4 kept; the active key → the newest
+  remaining becomes active, said in `warnings`; the ONLY key → none active and the warning says every generate is refused
+  `no_atlas_key` / 428 until one is added or activated — the description warns of both).
+- **Rules that differ from the route, on purpose**: every write is refused while the token is switched off (`guard.budget().paused`;
+  reads answer); remove needs `confirm: true` and is refused while a job is still pending / processing on that key (a removed
+  key's ciphertext is gone, so it could only settle through the webhook). All free: no cap, no slot.
+- **The key never comes back out**: answers carry id · name · last4 only; the raw key exists in `add_atlas_key`'s input alone, is
+  never logged (a store failure answers fixed words, never the database's message), and the add answer is scrubbed of it.
+- **Same store as the routes**: `atlasKeyStore.ts` (`getAtlasKeyState`, `addAtlasKey`, `renameAtlasKey`, `activateAtlasKey`,
+  `softDeleteAtlasKey`, `getActiveAtlasKey`) + `getAtlasKeyBalances` — EXTRACTED from `GET /api/account/atlas-balance` (the route
+  calls it; answer unchanged). `wanStart` / `upscaleStart` / the act tools already take `getActiveAtlasKey`, so a switch here moves
+  the next generate (Studio, Bulk and agent alike).
+- Gates: manage golden section G (62: schemas and words, a fake Atlas, refusals write nothing, the only / active-key rules, paused,
+  no answer and no log line ever carries a key value or a ciphertext). Walk `design/showcase/mcp-atlas-walk.mjs` (live :3005, daniel:
+  lists the real keys, asserts no key value in any answer — each key decrypted in memory, never printed — adds a FAKE key that Atlas
+  refuses and proves nothing was stored, renames one INACTIVE key and back (skipped with one key), never touches the active one,
+  paused → add refused; Daniel's key rows identical before / after) — 21 passed 2026-10-03.
 
 ## Known gaps (named, accepted 2026-10-02)
 - The guard is best-effort: two parallel paid calls can each pass by one job / one estimate (a locking DB function would fix it).

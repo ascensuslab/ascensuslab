@@ -20,6 +20,12 @@
 //      filters (tags ALL, any_tags, category, season, setting / color substrings, quality, label_folder, unlabelled, a
 //      tag nobody has → empty) + tag_counts, save_to_wardrobe with labels (new + already saved), the finder's
 //      matchesWardrobeSearch, toWardrobeItem's defaults
+//   G  Atlas keys (2026-10-03): the six atlas tools' schemas and words; add (a refused key, Atlas unreachable, a long
+//      name, a short key → nothing stored; first = active "Atlas key", activate: true, exactly one active, stored
+//      encrypted); list (balances per key from a fake Atlas, this week's spend per key by the Costs rule); atlas_balance
+//      (≈ minutes of 480p); rename / activate / remove refusals (foreign, unknown, no confirm, a running job); the
+//      only-key / active-key rules; a paused token (writes refused, reads answer); NO answer and NO log line ever
+//      carries a key value or a ciphertext
 //   npx tsx scripts/mcp-manage-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
 globalThis.fetch = (async (input: unknown) => {
@@ -35,6 +41,8 @@ const act = await import("@/lib/mcp/tools/act");
 const wardrobeLib = await import("@/lib/wardrobe");
 const wardrobeServer = await import("@/lib/wardrobeServer");
 const { McpRefusal } = await import("@/lib/mcp/types");
+const atlasTools = await import("@/lib/mcp/tools/atlas");
+const atlasKeyStore = await import("@/lib/atlasKeyStore");
 
 type Obj = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -82,7 +90,13 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   private lim = Infinity;
   private from0 = 0;
   constructor(private db: FakeDb, private table: string) {}
-  select() { return this; }
+  private countOnly = false;
+  select(_cols?: string, o?: { count?: string; head?: boolean }) { if (o?.count) this.countOnly = true; return this; }
+  returns() { return this; }
+  neq(c: string, v: unknown) { this.filters.push((r) => r[c] !== v); return this; }
+  gte(c: string, v: unknown) { this.filters.push((r) => String(r[c] ?? "") >= String(v)); return this; }
+  /** only `.not(col, "is", null)` (atlasKeyStore's deleted keys) */
+  not(c: string, op: string, v: unknown) { if (op !== "is" || v !== null) throw new Error(`fake not(${op})`); this.filters.push((r) => (r[c] ?? null) !== null); return this; }
   eq(c: string, v: unknown) { this.filters.push((r) => r[c] === v); return this; }
   in(c: string, vs: unknown[]) { this.filters.push((r) => vs.includes(r[c])); return this; }
   /** text[] @> array, jsonb @> object (Postgres containment: arrays hold every element, objects every key) */
@@ -112,7 +126,19 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     }
     return false;
   }
-  private shape(rows: Row[]): { data: unknown; error: unknown } {
+  /** atlas_keys_one_active: one active undeleted key per user */
+  private twoActive(rows: Row[]): boolean {
+    if (this.table !== "atlas_keys") return false;
+    const seen = new Set<unknown>();
+    for (const r of rows) {
+      if (r.active !== true || (r.deleted_at ?? null) !== null) continue;
+      if (seen.has(r.user_id)) return true;
+      seen.add(r.user_id);
+    }
+    return false;
+  }
+  private shape(rows: Row[]): { data: unknown; error: unknown; count?: number } {
+    if (this.countOnly) return { data: null, error: null, count: rows.length };
     if (this.want === "many") return { data: rows, error: null };
     if (this.want === "single" && rows.length !== 1) return { data: null, error: { message: `${rows.length} rows` } };
     return { data: rows[0] ?? null, error: null };
@@ -123,6 +149,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
       const row: Row = { id: `e0000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`, created_at: new Date(Date.UTC(2026, 9, 3, 12, 0, seq)).toISOString(), ...this.payload };
       if (this.table === "characters") Object.assign(row, { template_id: null, notes: row.notes ?? "", extra: row.extra ?? "", settings: row.settings ?? {}, default_outfit_id: row.default_outfit_id ?? null, avatar_url: null, updated_at: row.created_at, gender: row.gender ?? "woman", ...this.payload });
       if (this.twoDefaults([...t, row])) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"character_assets_one_default\"" } };
+      if (this.twoActive([...t, row])) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"atlas_keys_one_active\"" } };
       t.push(row);
       this.db.writes++;
       log.push(`write:${this.table}:insert`);
@@ -132,6 +159,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     if (this.op === "update") {
       const after = t.map((r) => (hit.includes(r) ? { ...r, ...clone(this.payload) } : r));
       if (this.twoDefaults(after)) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"character_assets_one_default\"" } };
+      if (this.twoActive(after)) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"atlas_keys_one_active\"" } };
       for (const r of hit) Object.assign(r, clone(this.payload));
       if (hit.length) this.db.writes++; // a write that matched no row (another user's id) changed nothing
       log.push(`write:${this.table}:update`);
@@ -582,6 +610,264 @@ const ENTRY2 = {
     JSON.stringify(d.labels) === "{}" && JSON.stringify(d.tags) === "[]" && JSON.stringify(bad.labels) === "{}" && JSON.stringify(bad.tags) === '["ok"]');
   check("F wardrobeDbError: a missing labels column names phase-al", wardrobeServer.wardrobeDbError({ code: "42703", message: 'column wardrobe_items.labels does not exist' }).message === "run supabase/phase-al-wardrobe-labels.sql" &&
     wardrobeServer.wardrobeDbError({ code: "42P01", message: 'relation "wardrobe_items" does not exist' }).message === "run supabase/phase-ad-wardrobe.sql");
+}
+
+// ── G. Atlas keys (2026-10-03, opus5-changes/2026-10-03-mcp-atlas) ─────────────────────────────────────
+// A fake Atlas answers ONLY api.atlascloud.ai (key-check: 401 for a refused key, 404 = authenticated; balance per
+// key); anything else still throws. ATLAS_KEY_SECRET is a golden-only value. Every answer of the section is kept
+// and checked at the end: no key value (good or refused), no ciphertext, ever.
+{
+  process.env.ATLAS_KEY_SECRET = "golden-only-secret-0123456789abcdef";
+  const GOOD1 = "atl_golden_GOOD_key_one_11111aaaa";
+  const GOOD2 = "atl_golden_GOOD_key_two_22222bbbb";
+  const GOOD3 = "atl_golden_GOOD_key_three_333cccc";
+  const BAD = "atl_golden_REFUSED_key_0000zzzz";
+  const NONET = "atl_golden_NO_NETWORK_key_9999nnnn";
+  const THEIR_KEY = "atl_golden_THEIRS_key_77777xxxx";
+  const ALL_KEYS = [GOOD1, GOOD2, GOOD3, BAD, NONET, THEIR_KEY];
+  const BAL: Record<string, Obj | number> = {
+    [GOOD1]: { object: "balance", available: { value: "12.5", currency: "usd" }, cash: { value: "10", currency: "usd" }, bonus: { value: "2", currency: "usd" }, subscription_bonus: { value: "0.5", currency: "usd" }, frozen: { value: "0", currency: "usd" } },
+    [GOOD2]: { object: "balance", available: { value: "61.2", currency: "usd" } },
+    [GOOD3]: 401,
+  };
+  const atlasCalls: { url: string; key: string }[] = [];
+  globalThis.fetch = (async (input: unknown, init?: { headers?: Record<string, string> }) => {
+    const url = String(input);
+    if (!url.startsWith("https://api.atlascloud.ai/")) throw new Error(`the golden tried the network: ${url.slice(0, 80)}`);
+    const key = String(init?.headers?.Authorization ?? "").replace(/^Bearer /, "");
+    atlasCalls.push({ url, key });
+    if (key === NONET) throw new TypeError("fetch failed");
+    if (url.endsWith("/model/prediction/key-check")) return new Response("{}", { status: key === BAD ? 401 : 404 });
+    if (url.endsWith("/public/v1/balance")) {
+      const b = BAL[key];
+      if (typeof b === "number" || b === undefined) return new Response("{}", { status: typeof b === "number" ? b : 401 });
+      return new Response(JSON.stringify(b), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  const errLines: string[] = [];
+  const origErr = console.error;
+  console.error = (...a: unknown[]) => { errLines.push(a.map(String).join(" ")); };
+
+  const answers: string[] = [];
+  const db = new FakeDb();
+  db.tables.atlas_keys = [];
+  // another user's key (stored by the store itself, so its ciphertext is real)
+  await atlasKeyStore.addAtlasKey(db as Any, OTHER, { key: THEIR_KEY, name: "Theirs" });
+  const THEIR_ID = db.tables.atlas_keys[0].id as string;
+  let paused = false;
+  const server = new McpServer({ name: "golden", version: "0" });
+  const guard = { ...fakeGuard(), async budget() { log.push("guard:budget"); return { capUsd: 0, spentTodayUsd: 0, inFlight: 0, maxInFlight: 0, paused }; } };
+  const ctx: Any = { userId: UID, tokenId: "tok", tokenName: "golden", admin: db, guard };
+  atlasTools.registerAtlas(server, ctx);
+  const [ta, tb] = InMemoryTransport.createLinkedPair();
+  await server.connect(ta);
+  const client = new Client({ name: "golden-client", version: "0" });
+  await client.connect(tb);
+  const call = async (name: string, args: Obj = {}) => {
+    const r = (await client.callTool({ name, arguments: args })) as Any;
+    answers.push(JSON.stringify(r));
+    return r;
+  };
+  const mineKeys = () => db.tables.atlas_keys.filter((k) => k.user_id === UID);
+  const liveActive = () => mineKeys().filter((k) => k.active === true && !k.deleted_at);
+  log.length = 0;
+
+  // G1 tools/list
+  const tools = (await client.listTools()).tools as Any[];
+  const names = tools.map((t) => t.name).sort();
+  check("G list: exactly the six atlas tools", JSON.stringify(names) === JSON.stringify([...atlasTools.ATLAS_TOOL_NAMES].sort()), names);
+  const undescribed = tools.flatMap((t) => [
+    ...(t.description?.length > 40 ? [] : [t.name]),
+    ...Object.entries(t.inputSchema.properties ?? {}).filter(([, p]: Any) => !p.description).map(([k]) => `${t.name}.${k}`),
+  ]);
+  check("G every atlas tool and input field is described", undescribed.length === 0, undescribed);
+  const rm = tools.find((t) => t.name === "remove_atlas_key");
+  check("G remove_atlas_key: confirm required, const true, destructive", rm.inputSchema.required?.includes("confirm") && rm.inputSchema.properties.confirm?.const === true && rm.annotations?.destructiveHint === true, rm.inputSchema);
+  check("G remove_atlas_key: warns the only key → generates refused (no_atlas_key, HTTP 428), the active one → the newest takes over, only after the owner asked",
+    /no_atlas_key, HTTP 428/.test(rm.description) && /ONLY key/.test(rm.description) && /ACTIVE key makes the newest remaining key active/.test(rm.description) && /Only after the owner asked/.test(rm.description), rm.description);
+  check("G reads are readOnly; writes are not", ["list_atlas_keys", "atlas_balance"].every((n) => tools.find((t) => t.name === n).annotations?.readOnlyHint === true) &&
+    ["add_atlas_key", "rename_atlas_key", "activate_atlas_key", "remove_atlas_key"].every((n) => !tools.find((t) => t.name === n).annotations?.readOnlyHint));
+  const addT = tools.find((t) => t.name === "add_atlas_key");
+  check("G add_atlas_key: the key field says it is never shown again; the tool says Atlas checks it first + Costs › Keys",
+    /NEVER shown/.test(addT.inputSchema.properties.key.description) && /Atlas checks it first/.test(addT.description) && /Costs › Keys/.test(addT.description));
+  check("G activate_atlas_key: says exactly one is active and that the next generate bills it", /exactly one is active/.test(tools.find((t) => t.name === "activate_atlas_key").description));
+
+  // G2 an account with no key
+  const l0 = await call("list_atlas_keys");
+  check("G no keys: list answers [] + no active + the no_atlas_key words", !l0.isError && sc(l0).keys.length === 0 && sc(l0).active === null && /no_atlas_key, HTTP 428/.test(sc(l0).next_generate_bills) && /add_atlas_key/.test(sc(l0).note), text(l0));
+  const b0 = await call("atlas_balance");
+  check("G no keys: atlas_balance refused in words", b0.isError && /no active Atlas key/.test(text(b0)), text(b0));
+
+  // G3 refusals on add: nothing stored
+  const n0 = db.tables.atlas_keys.length;
+  const rBad = await call("add_atlas_key", { key: BAD, name: "Bad" });
+  check("G add: a key Atlas refuses → \"Not added: Atlas rejected this key\", nothing stored", rBad.isError && text(rBad) === "Not added: Atlas rejected this key" && db.tables.atlas_keys.length === n0, text(rBad));
+  const rNet = await call("add_atlas_key", { key: NONET });
+  check("G add: Atlas unreachable → \"could not reach Atlas Cloud\", nothing stored", rNet.isError && /could not reach Atlas Cloud to verify the key/.test(text(rNet)) && db.tables.atlas_keys.length === n0, text(rNet));
+  const calls0 = atlasCalls.length;
+  const rLong = await call("add_atlas_key", { key: GOOD1, name: "x".repeat(41) });
+  check("G add: a 41-character name → refused before Atlas is asked, nothing stored", rLong.isError && /at most 40 characters/.test(text(rLong)) && atlasCalls.length === calls0 && db.tables.atlas_keys.length === n0, text(rLong));
+  const rShort = await call("add_atlas_key", { key: "abc" });
+  check("G add: a 3-character key → refused by the schema, nothing stored", rShort.isError && /doesn't look like an API key/.test(text(rShort)) && db.tables.atlas_keys.length === n0, text(rShort));
+
+  // G4 the first key: active, default name
+  const a1 = await call("add_atlas_key", { key: `  ${GOOD1}  ` });
+  const K1 = sc(a1).added?.id;
+  check("G add the first key: \"Atlas key\", active, last4, the stored row's shape (id, name, last4, active, created_at)",
+    !a1.isError && sc(a1).added.name === "Atlas key" && sc(a1).added.active === true && sc(a1).added.last4 === "aaaa" &&
+    JSON.stringify(Object.keys(sc(a1).added).sort()) === JSON.stringify(["active", "created_at", "id", "last4", "name"]), text(a1));
+  check("G add the first key: the next generate bills it", sc(a1).next_generate_bills === "The next generate bills Atlas key ····aaaa.", sc(a1).next_generate_bills);
+  const row1 = mineKeys()[0];
+  check("G stored encrypted (v1:…), never the key, last4 kept", String(row1.key_ciphertext).startsWith("v1:") && !String(row1.key_ciphertext).includes(GOOD1) && row1.key_last4 === "aaaa");
+
+  // G5 a second (inactive) and a third (activate: true)
+  const a2 = await call("add_atlas_key", { key: GOOD2, name: "  Work   key " });
+  const K2 = sc(a2).added?.id;
+  check("G add a second key: named (trimmed, spaces collapsed), inactive; the first stays active",
+    !a2.isError && sc(a2).added.name === "Work key" && sc(a2).added.active === false && sc(a2).active.id === K1, text(a2));
+  const a3 = await call("add_atlas_key", { key: GOOD3, activate: true });
+  const K3 = sc(a3).added?.id;
+  check("G add a third with activate: true → \"Atlas key 3\", active; exactly one active",
+    !a3.isError && sc(a3).added.name === "Atlas key 3" && sc(a3).active.id === K3 && liveActive().length === 1 && liveActive()[0].id === K3, text(a3));
+
+  // G6 list: balances + this week's spend per key
+  const now = Date.now();
+  const ago = (d: number) => new Date(now - d * 86_400_000).toISOString();
+  db.tables.generations.push(
+    { id: "g1", user_id: UID, status: "completed", archived_at: null, created_at: ago(1), keyId: K1, atlas_key_id: K1, atlasUsd: 0.612, wan: true },
+    { id: "g2", user_id: UID, status: "completed", archived_at: null, created_at: ago(2), keyId: null, atlas_key_id: K1, atlasUsd: "0.3", upscale: { x: 1 } },
+    { id: "g3", user_id: UID, status: "completed", archived_at: null, created_at: ago(3), keyId: K2, atlas_key_id: K2, atlasUsd: 1.26, wan: true },
+    { id: "g4", user_id: UID, status: "completed", archived_at: null, created_at: ago(1), keyId: null, atlas_key_id: null, atlasUsd: 0.5, wan: true },
+    { id: "g5", user_id: UID, status: "failed", archived_at: null, created_at: ago(1), keyId: K1, atlas_key_id: K1, atlasUsd: 9, wan: true },
+    { id: "g6", user_id: UID, status: "completed", archived_at: ago(1), created_at: ago(1), keyId: K1, atlas_key_id: K1, atlasUsd: 9, wan: true },
+    { id: "g7", user_id: UID, status: "completed", archived_at: null, created_at: ago(8), keyId: K1, atlas_key_id: K1, atlasUsd: 9, wan: true },
+    { id: "g8", user_id: UID, status: "completed", archived_at: null, created_at: ago(1), keyId: K1, atlas_key_id: K1, atlasUsd: 9 },
+    { id: "g9", user_id: OTHER, status: "completed", archived_at: null, created_at: ago(1), keyId: THEIR_ID, atlas_key_id: THEIR_ID, atlasUsd: 9, wan: true },
+  );
+  const l1 = await call("list_atlas_keys");
+  const ks = sc(l1).keys as Any[];
+  const by = (id: string) => ks.find((k) => k.id === id);
+  check("G list: three keys, the active one first, ids / names / last4 / active / created_at",
+    !l1.isError && ks.length === 3 && ks[0].id === K3 && ks.every((k) => typeof k.created_at === "string" && /^[a-z0-9]{4}$/.test(k.last4)), text(l1));
+  check("G list: balances per key (available / cash / bonus = bonus + subscription_bonus / frozen) — one Atlas call per key",
+    by(K1).balance?.available === 12.5 && by(K1).balance.cash === 10 && by(K1).balance.bonus === 2.5 && by(K1).balance.frozen === 0 && by(K1).balance.currency === "usd" &&
+    by(K2).balance?.available === 61.2 && by(K3).balance === null && by(K3).balance_error === "Atlas rejected this key", ks);
+  check("G list: this week per key = the Costs rule (completed, unarchived, ≤ 7 days, Wan / upscale, snapshot id else atlas_key_id)",
+    by(K1).week_atlas_usd === 0.912 && by(K1).week_videos === 2 && by(K2).week_atlas_usd === 1.26 && by(K3).week_atlas_usd === 0 && by(K3).week_videos === 0 &&
+    sc(l1).week.total_atlas_usd === 2.672 && sc(l1).week.key_not_recorded_usd === 0.5, { ks, week: sc(l1).week });
+  check("G list: the next generate bills the active key", sc(l1).next_generate_bills === "The next generate bills Atlas key 3 ····cccc.", sc(l1).next_generate_bills);
+  const c1 = atlasCalls.length;
+  const l2 = await call("list_atlas_keys", { balances: false });
+  check("G list balances: false → no Atlas call, no balance fields", !l2.isError && atlasCalls.length === c1 && (sc(l2).keys as Any[]).every((k) => !("balance" in k)), text(l2));
+
+  // G7 atlas_balance: the ACTIVE key only, ≈ minutes of 480p
+  await call("activate_atlas_key", { id: K1 });
+  const c2 = atlasCalls.length;
+  const b1 = await call("atlas_balance");
+  check("G atlas_balance: the active key's balance, asked with that key only",
+    !b1.isError && sc(b1).key.id === K1 && sc(b1).balance.available === 12.5 && atlasCalls.length === c2 + 1 && atlasCalls.at(-1)!.key === GOOD1 && atlasCalls.at(-1)!.url.endsWith("/public/v1/balance"), text(b1));
+  check("G atlas_balance: \"≈ 3.4 minutes of 480p video\" (12.5 / $0.0612 per s / 60)", sc(b1).minutes_of_480p === 3.4 && /≈ 3\.4 minutes of 480p video/.test(sc(b1).summary) && sc(b1).summary.startsWith("Atlas key ····aaaa: $12.5 available"), sc(b1).summary);
+  await call("activate_atlas_key", { id: K3 });
+  const b3 = await call("atlas_balance");
+  check("G atlas_balance: Atlas refuses the active key → refused in words naming the key", b3.isError && /The balance of Atlas key 3 ····cccc could not be read: Atlas rejected this key/.test(text(b3)), text(b3));
+  check("G minutesOf480p: 0 → 0; $61.2 → 16 (whole minutes from 10 up); $1 → 0.2",
+    atlasTools.minutesOf480p(0).minutes === 0 && atlasTools.minutesOf480p(61.2).minutes === 16 && atlasTools.minutesOf480p(1).minutes === 0.2);
+
+  // G8 rename
+  const rn = await call("rename_atlas_key", { id: K2, name: "  Renamed   key " });
+  check("G rename: trimmed, saved, the key answered", !rn.isError && sc(rn).key.name === "Renamed key" && mineKeys().find((k) => k.id === K2)!.name === "Renamed key", text(rn));
+  const rnUpper = await call("rename_atlas_key", { id: K2.toUpperCase(), name: "Work key" });
+  check("G rename: an upper-case id works", !rnUpper.isError && sc(rnUpper).key.name === "Work key", text(rnUpper));
+  const w0 = db.writes;
+  const snapK = JSON.stringify(db.tables.atlas_keys);
+  const refusals: [string, Obj, RegExp][] = [
+    ["rename_atlas_key", { id: K2, name: "   " }, /^Not renamed: Give the key a name\.$/],
+    ["rename_atlas_key", { id: K2, name: "y".repeat(41) }, /at most 40 characters/],
+    ["rename_atlas_key", { id: THEIR_ID, name: "mine" }, /^Not renamed: That key is not one of yours/],
+    ["rename_atlas_key", { id: "f0000000-0000-4000-8000-000000000000", name: "x" }, /That key is not one of yours/],
+    ["rename_atlas_key", { id: "not-a-uuid", name: "x" }, /a UUID from list_atlas_keys/],
+    ["activate_atlas_key", { id: THEIR_ID }, /^Not switched: That key is not one of yours/],
+    ["remove_atlas_key", { id: K2 }, /confirm must be true/],
+    ["remove_atlas_key", { id: K2, confirm: false }, /confirm must be true/],
+    ["remove_atlas_key", { id: THEIR_ID, confirm: true }, /^Not removed: That key is not one of yours/],
+  ];
+  for (const [tool, args, re] of refusals) {
+    const r = await call(tool, args);
+    check(`G refused: ${tool} ${JSON.stringify(args).slice(0, 70)}`, r.isError === true && re.test(text(r)), text(r));
+  }
+  check("G those refusals wrote nothing (theirs untouched too)", db.writes === w0 && JSON.stringify(db.tables.atlas_keys) === snapK);
+
+  // G9 activate
+  const same = await call("activate_atlas_key", { id: K3 });
+  check("G activate the active key → already_active, no write", !same.isError && sc(same).already_active === true && db.writes === w0, text(same));
+  const sw = await call("activate_atlas_key", { id: K2 });
+  check("G activate: switched, previous named, the next generate bills it, exactly one active",
+    !sw.isError && sc(sw).active.id === K2 && sc(sw).previous.id === K3 && sc(sw).next_generate_bills === "The next generate bills Work key ····bbbb." && liveActive().length === 1 && liveActive()[0].id === K2, text(sw));
+  const gak = await atlasKeyStore.getActiveAtlasKey(db as Any, UID);
+  check("G the generate path (getActiveAtlasKey) now decrypts that key", gak?.id === K2 && gak?.key === GOOD2);
+
+  // G10 remove
+  db.tables.generations.push({ id: "gr", user_id: UID, status: "processing", created_at: ago(0), atlas_key_id: K1 });
+  const w1 = db.writes;
+  const busy = await call("remove_atlas_key", { id: K1, confirm: true });
+  check("G remove: a job still running on the key → refused, nothing removed", busy.isError && /Not removed: 1 job is still running on Atlas key ····aaaa/.test(text(busy)) && db.writes === w1 && !mineKeys().find((k) => k.id === K1)!.deleted_at, text(busy));
+  db.tables.generations.find((g) => g.id === "gr")!.status = "completed";
+  const r1 = await call("remove_atlas_key", { id: K1, confirm: true });
+  const dead = mineKeys().find((k) => k.id === K1)!;
+  check("G remove an inactive key: soft (ciphertext blanked, name + last4 kept), the active one unchanged, no warnings",
+    !r1.isError && sc(r1).removed.was_active === false && dead.key_ciphertext === "" && typeof dead.deleted_at === "string" && dead.key_last4 === "aaaa" && sc(r1).active.id === K2 && !sc(r1).warnings, text(r1));
+  const r2 = await call("remove_atlas_key", { id: K2, confirm: true });
+  check("G remove the ACTIVE key: the newest remaining key becomes active, said in a warning",
+    !r2.isError && sc(r2).removed.was_active === true && sc(r2).active.id === K3 && /It was the active key: Atlas key 3 ····cccc/.test(sc(r2).warnings?.[0] ?? "") && liveActive().length === 1, text(r2));
+  const r3 = await call("remove_atlas_key", { id: K3, confirm: true });
+  check("G remove the ONLY key: none active, the warning says generates are refused (no_atlas_key, HTTP 428)",
+    !r3.isError && sc(r3).active === null && /no_atlas_key, HTTP 428/.test(sc(r3).warnings?.join(" ") ?? "") && liveActive().length === 0 && sc(r3).keys.length === 0, text(r3));
+  check("G after it, the generate path has no key (the act tools answer no_atlas_key)", (await atlasKeyStore.getActiveAtlasKey(db as Any, UID)) === null);
+  const l3 = await call("list_atlas_keys");
+  check("G list after: no keys, the removed ones by name, their week spend kept under week.removed_keys",
+    !l3.isError && sc(l3).keys.length === 0 && sc(l3).removed_keys.length === 3 && sc(l3).week.removed_keys.find((k: Any) => k.id === K1)?.week_atlas_usd === 0.912, text(l3));
+  const again = await call("remove_atlas_key", { id: K1, confirm: true });
+  check("G remove a removed key → not yours (nothing changes)", again.isError && /That key is not one of yours/.test(text(again)), text(again));
+
+  // G11 paused: writes refused, reads allowed
+  await atlasKeyStore.addAtlasKey(db as Any, UID, { key: GOOD1, name: "Back" });
+  const K4 = mineKeys().find((k) => !k.deleted_at)!.id as string;
+  paused = true;
+  const w2 = db.writes;
+  const c3 = atlasCalls.length;
+  const pz: [string, Obj][] = [["add_atlas_key", { key: GOOD2 }], ["rename_atlas_key", { id: K4, name: "x" }], ["activate_atlas_key", { id: K4 }], ["remove_atlas_key", { id: K4, confirm: true }]];
+  for (const [tool, args] of pz) {
+    const r = await call(tool, args);
+    check(`G paused: ${tool} refused`, r.isError && text(r) === atlasTools.ATLAS_PAUSED, text(r));
+  }
+  check("G paused: nothing written, Atlas never asked", db.writes === w2 && atlasCalls.length === c3);
+  const pl = await call("list_atlas_keys");
+  const pb = await call("atlas_balance");
+  check("G paused: list_atlas_keys and atlas_balance still answer", !pl.isError && sc(pl).keys.length === 1 && !pb.isError && sc(pb).key.id === K4, `${text(pl)} ${text(pb)}`);
+  paused = false;
+
+  // G12 the extracted balance core = the route's old answer
+  const bal = await atlasKeyStore.getAtlasKeyBalances(db as Any, UID);
+  check("G getAtlasKeyBalances (the balance route's core): ids + numbers in the route's shape", JSON.stringify(bal) === JSON.stringify([{ id: K4, ok: true, balance: 12.5, cash: 10, bonus: 2.5, frozen: 0, currency: "usd" }]), bal);
+  mineKeys().find((k) => k.id === K4)!.key_ciphertext = "v1:AAAA";
+  const unreadable = await atlasKeyStore.getAtlasKeyBalances(db as Any, UID);
+  check("G getAtlasKeyBalances: an undecryptable key → { ok: false, error: \"key unreadable on this server — paste it again\" }",
+    JSON.stringify(unreadable) === JSON.stringify([{ id: K4, ok: false, error: "key unreadable on this server — paste it again" }]), unreadable);
+  const ub = await call("atlas_balance");
+  check("G atlas_balance on an undecryptable active key → refused, says paste it again", ub.isError && /cannot be read on this server/.test(text(ub)), text(ub));
+
+  // G13 never the key
+  const leaked = answers.filter((a) => ALL_KEYS.some((k) => a.includes(k)) || /key_ciphertext|"v1:/.test(a));
+  check(`G NEVER the key: none of ${answers.length} answers carries a key value or a ciphertext`, leaked.length === 0, leaked[0]);
+  check("G NEVER the key: none of the server's log lines carries one", !errLines.some((l) => ALL_KEYS.some((k) => l.includes(k))), errLines);
+  check("G the atlas tools never touched the spend guard", !spent());
+  check("G another user's key was never changed", db.tables.atlas_keys.find((k) => k.id === THEIR_ID)!.active === true && !db.tables.atlas_keys.find((k) => k.id === THEIR_ID)!.deleted_at);
+
+  console.error = origErr;
+  globalThis.fetch = (async (input: unknown) => { throw new Error(`the golden tried the network: ${String(input).slice(0, 80)}`); }) as typeof fetch;
+  await client.close();
+  await server.close();
 }
 
 // ── E. the McpRefusal path stays quiet (sanity) ─────────────────────────────────────────────────

@@ -16,8 +16,8 @@
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { validateAtlasKey } from "@/lib/atlas";
-import type { DeletedKey, KeyInfo, KeyState, KeySummary } from "@/lib/atlasKeys";
+import { getAtlasBalance, validateAtlasKey } from "@/lib/atlas";
+import type { DeletedKey, KeyBalance, KeyInfo, KeyState, KeySummary } from "@/lib/atlasKeys";
 
 export class AtlasKeyConfigError extends Error {
   constructor(msg: string) { super(msg); this.name = "AtlasKeyConfigError"; }
@@ -181,6 +181,27 @@ export async function listAtlasKeySecrets(
     .returns<{ id: string; key_ciphertext: string | null }[]>();
   if (error) throw new Error(`could not read the keys: ${error.message}`);
   return (data ?? []).map((r) => ({ id: r.id, key: readCiphertext(r.key_ciphertext) }));
+}
+
+/** Each live key's balance, read from Atlas in parallel (GET /public/v1/balance — free; no cache, the
+ *  caller decides when to re-read): ids and numbers, never a key. A key that does not decrypt here, or
+ *  that Atlas refuses / does not answer for, is `{ id, ok: false, error }`. Extracted 2026-10-03 from
+ *  GET /api/account/atlas-balance (its answer unchanged) so the MCP tools read the same figures. A read
+ *  error / a missing ATLAS_KEY_SECRET throws (the route answers 500 / 503). */
+export async function getAtlasKeyBalances(db: SupabaseClient, userId: string): Promise<KeyBalance[]> {
+  const keys = await listAtlasKeySecrets(db, userId);
+  const settled = await Promise.allSettled(
+    keys.map(({ key }) =>
+      key ? getAtlasBalance(key) : Promise.resolve({ ok: false as const, error: "key unreadable on this server — paste it again", status: 0 }),
+    ),
+  );
+  return settled.map((s, i): KeyBalance => {
+    const id = keys[i].id;
+    if (s.status === "rejected") return { id, ok: false, error: "balance check failed" };
+    const b = s.value;
+    if (!b.ok) return { id, ok: false, error: b.error };
+    return { id, ok: true, balance: b.balance, cash: b.cash, bonus: b.bonus, frozen: b.frozen, currency: b.currency };
+  });
 }
 
 // ── writes ─────────────────────────────────────────────────────────────────

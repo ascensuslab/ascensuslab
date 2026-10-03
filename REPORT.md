@@ -6,6 +6,25 @@ what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 2
 
 _Last updated: 2026-09-30 evening — Trending LIVE (`4aa2e75` → `aff1140` → `c41b973`: the Ascensus feed, Profiles, done by model, one-zip downloads); Upscale LIVE (`c83d9f7`); refpick + Misc LIVE (`b72dea7`)._
 
+## Current state — 2026-10-03 night (MCP Atlas-key tools — 39 tools; the R2 cleanup is prepared, Daniel runs it)
+**Atlas keys through the MCP** (one Opus slice `opus5-changes/2026-10-03-mcp-atlas/`; docs/MCP.md "Atlas keys (2026-10-03)",
+docs/ATLAS_KEYS.md): `list_atlas_keys` (id · name · last4 · active · created · live balance per key · this week's spend per key
+by the Costs page's rule · which key the next generate bills), `atlas_balance` (+ "≈ N minutes of 480p"), `add_atlas_key`
+(validateAtlasKey first; the raw key is in the input only — never stored in clear (AES-256-GCM, `atlasKeyStore.ts`), never echoed,
+answers scrubbed), `rename_atlas_key`, `activate_atlas_key` (exactly one active), `remove_atlas_key {confirm}` (soft delete like
+the route; removing the active key activates the newest remaining one with a warning; the only key → 428 warning; refused while
+a job is pending on that key). Paused token: reads only. The balance route's mapping moved into `getAtlasKeyBalances`.
+Gates: tsc 0 · lint 0 · wan:golden 7/7 + 41/41 · mcp goldens 119 / 212 / 88 / 203 · build clean · walks mcp-atlas 21/21 +
+mcp-manage 38/38 (Daniel has ONE key: rename/activate/remove were golden-only live). **R2 + DB cleanup (Daniel: "anything
+that's not live can go, even the archived"):** audit done read-only — bucket 20,148 objects / 51.4 GB; keep 2,020 / 6.1 GB
+(every live output + siblings, all character pictures, the whole wardrobe, every upload of the last 14 days), delete 18,128 /
+45.3 GB (all archived image-era generations, loras, carousels, test folders, unreferenced uploads). The classifier BLOCKED
+Fable's deletes (DB + R2, "mass delete") → everything is prepared under `archive/local/cleanup-2026-10-03/` (gitignored):
+`cleanup.sql` (archived generations / batches / items — backups of all 10,238 + 196 + 9,549 rows in `archive/local/db-backups/`),
+`r2-delete-list.txt` (the 18,128 keys), `r2-keep-list.txt`, `r2-delete.mjs` (dry run by default; `--go` deletes 1,000 at a time
+and logs every key). **Daniel runs both** (SQL editor + `node archive/local/cleanup-2026-10-03/r2-delete.mjs --go`), or flips the
+session to default mode. Nothing deleted yet.
+
 ## Current state — 2026-10-03 evening (wardrobe labels for the agent — 33 tools)
 Daniel's wardrobe restructuring (`/Volumes/SSD 1TB/AIOFM/wardrobe_labels/labels.json`, 277 labelled pictures: category, folder
 (casual · streetwear · lounge · going-out · gym · swim · fall-winter · dress · lingerie), garments, footwear, accessories, colors,
