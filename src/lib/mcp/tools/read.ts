@@ -3,7 +3,8 @@
 // same server libs the session routes use (never our own HTTP), on the service-role client scoped to ctx.userId:
 //   characters  listCharactersForUser (src/lib/charactersServer.ts) — EVERY picture version per role, like the
 //               Image / Video peeks, so the agent can pick ref_assets; has_face false = unusable (characterToWan refuses)
-//   wardrobe    listWardrobeForUser (src/lib/wardrobeServer.ts) + folderTree (src/lib/wardrobe.ts)
+//   wardrobe    listWardrobeForUser (src/lib/wardrobeServer.ts) + folderTree (src/lib/wardrobe.ts); since 2026-10-03
+//               each item carries its labels + tags, the label filters narrow the list, tag_counts = the vocabulary
 //   jobs        generations rows (ROW_COLUMNS) → rowToJob (src/lib/jobs.ts), the Studio feed's filters
 //               (archived_at is null; dismissed_at is null unless asked — useJobsFeed.ts)
 //   trim        readVideoTrimBody + trimClip (src/lib/trimServer.ts, the /api/video/trim core; ffmpeg, free)
@@ -27,7 +28,7 @@ import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { estSwapUsd } from "@/lib/pricing";
 import { readVideoTrimBody, trimClip } from "@/lib/trimServer";
 import { folderTree, itemsIn, normalizeFolder, WARDROBE_KINDS, type WardrobeItem } from "@/lib/wardrobe";
-import { listWardrobeForUser } from "@/lib/wardrobeServer";
+import { listWardrobeForUser, tagCounts, type WardrobeFilters } from "@/lib/wardrobeServer";
 
 // ── answers ──────────────────────────────────────────────────────────────────
 type Obj = Record<string, unknown>;
@@ -112,6 +113,9 @@ const wardrobeView = (i: WardrobeItem): Obj => ({
   url: i.url,
   width: i.width,
   height: i.height,
+  labels: i.labels ?? {},
+  tags: i.tags ?? [],
+  ...(Object.keys(i.labels ?? {}).length ? {} : { unlabelled: true }),
 });
 
 // ── jobs ─────────────────────────────────────────────────────────────────────
@@ -297,6 +301,27 @@ export const READ_SHAPES = {
       .max(200)
       .optional()
       .describe('Only this folder and its subfolders, e.g. "gym" or "anna/dresses". Absent or "" = the whole library. `folders` in the answer lists every folder path.'),
+    tags: z
+      .array(z.string().max(200))
+      .max(40)
+      .optional()
+      .describe('Only items carrying ALL these tags (lowercase, e.g. ["ribbed", "sandals"]). `tag_counts` in the answer lists the tags in use.'),
+    any_tags: z.array(z.string().max(200)).max(40).optional().describe("Only items carrying at least ONE of these tags (lowercase)."),
+    category: z
+      .string()
+      .max(60)
+      .optional()
+      .describe('Only items whose label category is exactly this: "full outfit", "top", "bottom", "swimwear", "dress" or "accessory".'),
+    season: z.string().max(60).optional().describe('Only items whose label season list holds this exactly, e.g. "summer".'),
+    setting: z.string().max(60).optional().describe('Only items with a label setting containing this text, e.g. "beach" or "street" (matches "street day").'),
+    color: z.string().max(60).optional().describe('Only items with a label color containing this text, e.g. "blue" (matches "dark blue").'),
+    quality: z.enum(["good", "ok"]).optional().describe('Only items whose label quality is "good" or "ok".'),
+    label_folder: z
+      .string()
+      .max(60)
+      .optional()
+      .describe('Only items whose LABEL folder word is exactly this (casual, streetwear, lounge, going-out, gym, swim, fall-winter, dress, lingerie) — not the library folder (that is `folder`).'),
+    unlabelled: z.boolean().optional().describe("true = only items with no labels yet (to label them with wardrobe_label / wardrobe_label_many)."),
   },
   get_job: {
     id: uuid("id").describe("The job's id: `id` from list_jobs, or `generationId` from generate_video / generate_image / upscale_video."),
@@ -403,9 +428,12 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
     {
       title: "List wardrobe",
       description:
-        "The user's wardrobe library: outfits, backgrounds and misc references, each {id, kind, folder, name, url}, ordered by folder " +
-        "then the user's order. `folders` lists every folder path per kind (e.g. \"gym\", \"anna/dresses\"). Use an outfit's id as " +
-        "outfit_id, a background's id as background_id, and a misc item's url (+ a short label you write) in `misc`.",
+        "The user's wardrobe library: outfits, backgrounds and misc references, each {id, kind, folder, name, url, labels, tags} " +
+        "(+ unlabelled: true when it has no labels yet), ordered by folder then the user's order. `folders` lists every folder path per kind " +
+        "(e.g. \"gym\", \"anna/dresses\"); `tag_counts` = the 50 most used tags (with counts) in this kind / folder, before the label filters — " +
+        "reuse that vocabulary. The label filters (tags, any_tags, category, season, setting, color, quality, label_folder, unlabelled) all must " +
+        "hold. Use an outfit's id as outfit_id, a background's id as background_id, and a misc item's url (+ a short label you write) in `misc`. " +
+        "Label items with wardrobe_label / wardrobe_label_many.",
       inputSchema: READ_SHAPES.list_wardrobe,
       annotations: { readOnlyHint: true },
     },
@@ -414,12 +442,27 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
         const kind = args.kind === "all" ? undefined : args.kind;
         const folder = normalizeFolder(args.folder ?? "");
         if (folder === null) throw new McpRefusal('That folder path is not valid: names separated by "/", no "..".');
+        const filters: WardrobeFilters = {
+          tags: args.tags,
+          anyTags: args.any_tags,
+          category: args.category,
+          season: args.season,
+          setting: args.setting,
+          color: args.color,
+          quality: args.quality,
+          labelFolder: args.label_folder,
+          unlabelled: args.unlabelled,
+        };
+        const filtering = Object.values(filters).some((v) => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== "" && v !== false));
         const all = await listWardrobeForUser(ctx.admin, ctx.userId, kind);
-        const items = folder ? itemsIn(all, folder, true) : all;
+        const scope = folder ? itemsIn(all, folder, true) : all;
+        // the label filters run in SQL where they can (wardrobeServer's WardrobeFilters): a second read, then the folder
+        const narrowed = filtering ? await listWardrobeForUser(ctx.admin, ctx.userId, kind, filters) : null;
+        const items = narrowed ? (folder ? itemsIn(narrowed, folder, true) : narrowed) : scope;
         const folders = Object.fromEntries(
           WARDROBE_KINDS.filter((k) => !kind || k === kind).map((k) => [k, folderTree(all.filter((i) => i.kind === k))]),
         );
-        return { items: items.map(wardrobeView), count: items.length, folders };
+        return { items: items.map(wardrobeView), count: items.length, folders, tag_counts: tagCounts(scope) };
       }),
   );
 

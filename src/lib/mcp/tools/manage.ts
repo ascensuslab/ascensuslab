@@ -17,6 +17,12 @@
 //     the ROW only: every R2 file stays.
 // Answers = the resulting rows in the shapes list_characters / list_wardrobe use (characterView; the wardrobe view
 // below mirrors read.ts's), so the agent can confirm what changed.
+//
+// LABELS (2026-10-03, docs/MCP.md "Wardrobe labels"): wardrobe_label / wardrobe_label_many write an item's
+// `labels` (the agent's structured description) and `tags` (flat, lowercase) through wardrobeServer's
+// readWardrobeLabels (pure check + merge) and writeWardrobeLabels. Daniel: tags live in ONE place in the app — the
+// finder's search box matches them; nothing else in the UI shows them. LABEL_SHAPE_WORDS / LABELS_INPUT /
+// TAGS_INPUT are shared with save_to_wardrobe (act.ts).
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -39,6 +45,11 @@ import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import type { WanRatio, WanResolution } from "@/lib/wan/types";
 import { WARDROBE_FOLDER_ERROR, folderTree, itemsIn, type WardrobeItem } from "@/lib/wardrobe";
 import {
+  WARDROBE_MAX_LABELS_BYTES,
+  WARDROBE_MAX_TAG,
+  WARDROBE_MAX_TAGS,
+  readWardrobeLabels,
+  writeWardrobeLabels,
   deleteWardrobeItem,
   listWardrobeForUser,
   listWardrobeItemsByIds,
@@ -61,6 +72,9 @@ export const wardrobeView = (i: WardrobeItem): Obj => ({
   url: i.url,
   width: i.width,
   height: i.height,
+  labels: i.labels ?? {},
+  tags: i.tags ?? [],
+  ...(Object.keys(i.labels ?? {}).length ? {} : { unlabelled: true }),
 });
 
 /** One picture as list_characters lists it, plus its role and character. */
@@ -135,6 +149,34 @@ const settings = z
   })
   .strict();
 const NAME = z.string().max(80);
+
+// ── labels (shared with act.ts's save_to_wardrobe) ──
+/** The label shape, verbatim from Daniel's labelling run — the agent reads it in every labels description. */
+export const LABEL_SHAPE_WORDS =
+  '{name, category: "full outfit"|"top"|"bottom"|"swimwear"|"dress"|"accessory", folder (casual|streetwear|lounge|going-out|gym|swim|fall-winter|dress|lingerie), ' +
+  'garments[], footwear, accessories[], colors[], vibe, settings[], season[], coverage, tags[] (lowercase, ≈8 per item), quality: "good"|"ok", notes, ' +
+  'set: "full set"|"single piece"|"one-piece"}';
+export const LABELS_INPUT = z
+  .record(z.string(), z.unknown())
+  .describe(
+    `The item's structured description, a JSON object in this shape: ${LABEL_SHAPE_WORDS}. The folder values are a suggested vocabulary, not ` +
+      `enforced (the label's folder is a word, NOT the library folder — move items with wardrobe_move). Keep every value lowercase. A tags list ` +
+      `inside labels is moved to the item's tags (one place). At most ${WARDROBE_MAX_LABELS_BYTES / 1024} KB as JSON.`,
+  );
+export const TAGS_INPUT = z
+  .array(z.string().max(200))
+  .max(200)
+  .describe(
+    `Flat search tags, lowercase (e.g. "ribbed", "sandals", "parachute pants"), ≈8 per item. Stored trimmed, lowercased, deduplicated; at most ` +
+      `${WARDROBE_MAX_TAGS} tags of ${WARDROBE_MAX_TAG} characters. The owner's finder search box matches them (and nothing else in the app shows them).`,
+  );
+const LABEL_MODE = z
+  .enum(["set", "merge"])
+  .default("merge")
+  .describe(
+    'merge (default): labels shallow-merged over what is stored (a key set to null removes it), tags added to the stored ones. ' +
+      'set: each of labels / tags you give REPLACES the stored one (the other is kept; {} / [] clear).',
+  );
 const TEXT = z.string().max(10_000);
 
 export const MANAGE_SHAPES = {
@@ -216,6 +258,28 @@ export const MANAGE_SHAPES = {
   character_asset_delete: {
     id: uuid("id").describe("The picture to remove (an asset `id` from list_characters → assets)."),
     confirm,
+  },
+  wardrobe_label: {
+    id: uuid("id").describe("The wardrobe item (an `id` from list_wardrobe)."),
+    labels: LABELS_INPUT.optional(),
+    tags: TAGS_INPUT.optional(),
+    mode: LABEL_MODE,
+  },
+  wardrobe_label_many: {
+    items: z
+      .array(
+        z
+          .object({
+            id: uuid("items[].id").describe("The wardrobe item (an `id` from list_wardrobe)."),
+            labels: LABELS_INPUT.optional(),
+            tags: TAGS_INPUT.optional(),
+          })
+          .describe("One item: its id + labels and/or tags."),
+      )
+      .min(1)
+      .max(50)
+      .describe("1–50 items, each {id, labels?, tags?}. Every id must be yours and every entry valid, else nothing is written."),
+    mode: LABEL_MODE,
   },
 } as const;
 
@@ -515,6 +579,59 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
             ? { warning: "This character has no face picture left: it cannot be used for videos or images until one is added (character_asset_add role face)." }
             : {}),
         };
+      }),
+  );
+
+  // ── labels ──
+  server.registerTool(
+    "wardrobe_label",
+    {
+      title: "Label a wardrobe item",
+      description:
+        `Write one wardrobe item's labels (its structured description: ${LABEL_SHAPE_WORDS}) and/or its tags (lowercase). ` +
+        "The tags are what the owner's finder search matches; list_wardrobe filters on both. Free. Answers the item as list_wardrobe shows it.",
+      inputSchema: MANAGE_SHAPES.wardrobe_label,
+      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (args) =>
+      answer("wardrobe_label", async () => {
+        const [item] = await ownWardrobeItems(ctx, [args.id], "labelled");
+        const next = readWardrobeLabels(item, { labels: args.labels, tags: args.tags, mode: args.mode });
+        if ("error" in next) throw new McpRefusal(`Not labelled: ${next.error}`);
+        const now = await writeWardrobeLabels(ctx.admin, ctx.userId, item.id, next);
+        if (!now) throw new McpRefusal("No wardrobe item with that id in your account (list_wardrobe has the ids).");
+        return { item: wardrobeView(now), mode: args.mode };
+      }),
+  );
+
+  server.registerTool(
+    "wardrobe_label_many",
+    {
+      title: "Label wardrobe items",
+      description:
+        `Write labels and/or tags for up to 50 wardrobe items in one call (each {id, labels?, tags?}; labels shape: ${LABEL_SHAPE_WORDS}; tags lowercase). ` +
+        "Every id must be yours and every entry valid — else nothing is written and the answer names what is wrong. Free. Answers the items as list_wardrobe shows them.",
+      inputSchema: MANAGE_SHAPES.wardrobe_label_many,
+      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (args) =>
+      answer("wardrobe_label_many", async () => {
+        const ids = args.items.map((e) => e.id.toLowerCase());
+        const dupes = ids.filter((x, i) => ids.indexOf(x) !== i);
+        if (dupes.length) throw new McpRefusal(`Nothing labelled: an id appears twice: ${[...new Set(dupes)].join(", ")} (one entry per item).`);
+        const items = await ownWardrobeItems(ctx, ids, "labelled");
+        const plan = items.map((item, n) => {
+          const e = args.items[n];
+          const next = readWardrobeLabels(item, { labels: e.labels, tags: e.tags, mode: args.mode });
+          if ("error" in next) throw new McpRefusal(`Nothing labelled: item ${n + 1} (${item.id}): ${next.error}`);
+          return { item, next };
+        });
+        const out: Obj[] = [];
+        for (const { item, next } of plan) {
+          const now = await writeWardrobeLabels(ctx.admin, ctx.userId, item.id, next);
+          if (now) out.push(wardrobeView(now)); // null: removed in between
+        }
+        return { labelled: out.length, mode: args.mode, items: out };
       }),
   );
 }

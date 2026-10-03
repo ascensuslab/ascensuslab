@@ -7,7 +7,9 @@
 //   Header: "Wardrobe" + an Outfits | Backgrounds | Misc seg (manage mode switches the kind inside
 //   the window; a picker is fixed to the kind it was given and says "Choose an outfit" / "Choose a
 //   background" / "Choose a reference"), a search pill ("Search 13 outfits": empty = the current
-//   folder, typed = every folder, by name or folder) and ✕. Misc (2026-09-30) = any other reference
+//   folder, typed = every folder, by name or folder — and, since 2026-10-03, by the agent's tags and the
+//   label's name / category / colors / vibe, every typed word somewhere: matchesWardrobeSearch; no chips, the
+//   tags show nowhere else) and ✕. Misc (2026-09-30) = any other reference
 //   (more clothes, another person, a car): the bar's Misc grid picks from it.
 //   Left (220 px): "All outfits" (the whole library, flat), then the folders as a TREE — children
 //   indented 14 px under their parent, ▸/▾ collapses a subtree, the count is the whole subtree's.
@@ -57,6 +59,7 @@ import {
   folderTree,
   followFolder,
   itemsIn,
+  matchesWardrobeSearch,
   moveWardrobeItem,
   nestedPath,
   normalizeFolder,
@@ -232,7 +235,7 @@ function FinderWindow({ kind: givenKind, initialFolder, selectedUrl, onPick, non
   // All: every kind flat, the newest first (search looks through the same list)
   const pool = all ? [...items].sort(newestFirst) : null;
   const shown = searching
-    ? (pool ?? itemsIn(items, "", true)).filter((it) => nameOf(it).toLowerCase().includes(needle) || folderOf(it).toLowerCase().includes(needle))
+    ? (pool ?? itemsIn(items, "", true)).filter((it) => matchesWardrobeSearch({ ...it, name: nameOf(it), folder: folderOf(it) }, needle))
     : (pool ?? itemsIn(items, folder, top));
   const subs = searching || top ? [] : childFolders(tree, folder);
   const canReorder = !searching && !top; // a folder's own pictures (All … and search are flat)

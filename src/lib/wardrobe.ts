@@ -34,6 +34,15 @@ export type WardrobeItem = {
   /** the order inside its folder (a new picture goes last: max + 1) */
   sort: number;
   created_at: string;
+  /** phase-al (2026-10-03): the agent's structured description of the picture (docs/MCP.md "Wardrobe labels"):
+   *  {name, category, folder, garments[], footwear, accessories[], colors[], vibe, settings[], season[], coverage,
+   *  quality, notes, set} — {} = unlabelled. Written only through the MCP; the UI shows none of it. Every server
+   *  read fills it (toWardrobeItem); optional in the type so hand-built items (goldens, optimistic rows) stay valid —
+   *  read it as `labels ?? {}`. */
+  labels?: Record<string, unknown>;
+  /** phase-al: flat lowercase tags; the finder's search box matches them (the one place they live in the UI).
+   *  Filled by every server read; read it as `tags ?? []`. */
+  tags?: string[];
 };
 
 // ── folders ──────────────────────────────────────────────────────────────────
@@ -140,6 +149,33 @@ export function reorderedIds(ids: readonly string[], id: string, targetId: strin
   const out = ids.filter((x) => x !== id);
   out.splice(out.indexOf(targetId) + (after ? 1 : 0), 0, id);
   return out.every((x, i) => x === ids[i]) ? null : out;
+}
+
+// ── search (the finder's box; 2026-10-03) ─────────────────────────────────────
+
+/** What the finder's search looks through for one item, lowercased: its name, its folder, its tags and its
+ *  label's name / category / colors / vibe (labels written by the agent through the MCP). Read defensively —
+ *  an item from an older answer may have no labels / tags. */
+export function wardrobeSearchText(item: Pick<WardrobeItem, "name" | "folder" | "labels" | "tags">): string {
+  const parts: string[] = [item.name ?? "", item.folder ?? ""];
+  const strs = (v: unknown): string[] =>
+    typeof v === "string" ? [v] : Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  if (Array.isArray(item.tags)) parts.push(...strs(item.tags));
+  const l = item.labels;
+  if (l && typeof l === "object" && !Array.isArray(l)) for (const k of ["name", "category", "colors", "vibe"]) parts.push(...strs(l[k]));
+  return parts.join("\n").toLowerCase();
+}
+
+/** The finder's search: every typed word (split on spaces, case aside) is a substring of the item's search text
+ *  somewhere — "ribbed sandals" finds an item tagged "ribbed" and "sandals". An empty query matches all. */
+export function matchesWardrobeSearch(
+  item: Pick<WardrobeItem, "name" | "folder" | "labels" | "tags">,
+  query: string,
+): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const text = wardrobeSearchText(item);
+  return words.every((w) => text.includes(w));
 }
 
 // ── pictures ─────────────────────────────────────────────────────────────────

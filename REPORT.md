@@ -6,6 +6,21 @@ what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 2
 
 _Last updated: 2026-09-30 evening — Trending LIVE (`4aa2e75` → `aff1140` → `c41b973`: the Ascensus feed, Profiles, done by model, one-zip downloads); Upscale LIVE (`c83d9f7`); refpick + Misc LIVE (`b72dea7`)._
 
+## Current state — 2026-10-03 evening (wardrobe labels for the agent — 33 tools)
+Daniel's wardrobe restructuring (`/Volumes/SSD 1TB/AIOFM/wardrobe_labels/labels.json`, 277 labelled pictures: category, folder
+(casual · streetwear · lounge · going-out · gym · swim · fall-winter · dress · lingerie), garments, footwear, accessories, colors,
+vibe, settings, season, coverage, tags, quality, notes, set) → **migration `supabase/phase-al-wardrobe-labels.sql` APPLIED by
+Fable** (`wardrobe_items.labels jsonb`, `tags text[]` GIN, `labelled_at`). One Opus slice `opus5-changes/2026-10-03-wardrobe-labels/`:
+`WardrobeItem.labels?/tags?`, `setWardrobeLabels` (merge | set; tags normalised lowercase, ≤ 40 × 40 chars; labels ≤ 8 KB),
+`listWardrobeForUser` filters (tags @>, any_tags &&, category/quality/label_folder/season via `labels @>`; color/setting/unlabelled
+in memory), MCP `wardrobe_label` + `wardrobe_label_many` (≤ 50; a foreign id refuses the whole call), `list_wardrobe` filters +
+`tag_counts`, `save_to_wardrobe {labels?, tags?}` (one call per new labelled item). **Daniel's rule: tags live in ONE place in the
+app** — the finder's search box matches tags + the label's name/category/colors/vibe; no chips, no editor. The reorganising itself
+is done BY DANIEL'S AGENT through the connector (he said "with MCP"): the paste-ready instruction is in the chat log — move/rename/
+label the 65 existing items by sha1 (manifest in REALSTAGRAM-AUTOMATION), upload the 212 SSD-only ones via presign_upload +
+save_to_wardrobe, old "elena and valentine/…" folders end up empty, nothing deleted. Gates: tsc 0 · lint 0 · wan:golden 7/7 + 41/41 ·
+mcp goldens 119 / 212 / 88 / 141 · swap goldens unchanged · build clean · live walk 19/19 (one item labelled and restored).
+
 ## Current state — 2026-10-03 later (MCP manage tools — 31 tools)
 Daniel's agent, connected live, reported it could add wardrobe items but not rename / move / delete, and Daniel asked for full
 editing of the wardrobe and of characters. One Opus slice `opus5-changes/2026-10-03-mcp-manage/` added `src/lib/mcp/tools/manage.ts`

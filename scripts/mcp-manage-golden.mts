@@ -14,6 +14,12 @@
 //      videos keep their row (character_id null)
 //   D  wardrobe: update name / folder (last there) / sort; rename a folder (subfolders follow, into itself refused,
 //      a missing folder refused); bulk move; delete → the characters that lost their default outfit; rows only
+//   F  wardrobe labels (2026-10-03): wardrobe_label / wardrobe_label_many (a real labels.json entry; tags normalised —
+//      uppercase, spaces, dupes; merge vs set; a null key removed; the caps: 10 KB labels, 41 tags, a 41-char tag;
+//      foreign ids / a mixed list / one bad entry / a dupe → the whole call refused, nothing written), list_wardrobe's
+//      filters (tags ALL, any_tags, category, season, setting / color substrings, quality, label_folder, unlabelled, a
+//      tag nobody has → empty) + tag_counts, save_to_wardrobe with labels (new + already saved), the finder's
+//      matchesWardrobeSearch, toWardrobeItem's defaults
 //   npx tsx scripts/mcp-manage-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
 globalThis.fetch = (async (input: unknown) => {
@@ -24,6 +30,10 @@ const { McpServer } = await import("@modelcontextprotocol/sdk/server/mcp.js");
 const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
 const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
 const manage = await import("@/lib/mcp/tools/manage");
+const read = await import("@/lib/mcp/tools/read");
+const act = await import("@/lib/mcp/tools/act");
+const wardrobeLib = await import("@/lib/wardrobe");
+const wardrobeServer = await import("@/lib/wardrobeServer");
 const { McpRefusal } = await import("@/lib/mcp/types");
 
 type Obj = Record<string, unknown>;
@@ -53,6 +63,16 @@ class FakeDb {
   }
 }
 const clone = <T,>(r: T): T => JSON.parse(JSON.stringify(r)) as T;
+/** a Postgres array literal as wardrobeServer's pgArray writes it ({"a","b"}, \\ and \" escaped — JSON's own escapes) → the list */
+const pgArr = (v: unknown): unknown => (typeof v === "string" && v.startsWith("{") ? JSON.parse(`[${v.slice(1, -1)}]`) : v);
+function containsJson(have: unknown, want: unknown): boolean {
+  if (Array.isArray(want)) return Array.isArray(have) && want.every((w) => have.some((h) => containsJson(h, w)));
+  if (want && typeof want === "object") {
+    return !!have && typeof have === "object" && !Array.isArray(have) &&
+      Object.entries(want).every(([k, v]) => containsJson((have as Obj)[k], v));
+  }
+  return have === want;
+}
 class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   private op: "select" | "insert" | "update" | "delete" = "select";
   private filters: ((r: Row) => boolean)[] = [];
@@ -65,6 +85,9 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   select() { return this; }
   eq(c: string, v: unknown) { this.filters.push((r) => r[c] === v); return this; }
   in(c: string, vs: unknown[]) { this.filters.push((r) => vs.includes(r[c])); return this; }
+  /** text[] @> array, jsonb @> object (Postgres containment: arrays hold every element, objects every key) */
+  contains(c: string, v: unknown) { const w = pgArr(v); this.filters.push((r) => containsJson(r[c] ?? (Array.isArray(w) ? [] : {}), w)); return this; }
+  overlaps(c: string, v: unknown) { const vs = pgArr(v) as unknown[]; this.filters.push((r) => Array.isArray(r[c]) && (r[c] as unknown[]).some((x) => vs.includes(x))); return this; }
   is(c: string, v: unknown) { this.filters.push((r) => (r[c] ?? null) === v); return this; }
   order(col: string, o?: { ascending?: boolean }) { this.ord.push({ col, asc: o?.ascending !== false }); return this; }
   limit(n: number) { this.lim = n; return this; }
@@ -177,10 +200,11 @@ function fakeGuard(paused = false) {
     async budget() { log.push("guard:budget"); return { capUsd: 0, spentTodayUsd: 0, inFlight: 0, maxInFlight: 0, paused }; },
   };
 }
-async function harness(db: FakeDb, paused = false) {
+async function harness(db: FakeDb, paused = false, withRead = false) {
   const server = new McpServer({ name: "golden", version: "0" });
   const ctx: Any = { userId: UID, tokenId: "tok", tokenName: "golden", admin: db, guard: fakeGuard(paused) };
   manage.registerManage(server, ctx);
+  if (withRead) read.registerRead(server, ctx);
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(a);
   const client = new Client({ name: "golden-client", version: "0" });
@@ -199,12 +223,12 @@ const spent = () => log.some((l) => l.startsWith("guard:spend") || l.startsWith(
 
 // ── A. tools/list ────────────────────────────────────────────────────────────────────────────────
 const NAMES = ["character_asset_add", "character_asset_delete", "character_asset_update", "character_create", "character_delete",
-  "character_update", "wardrobe_delete", "wardrobe_move", "wardrobe_rename_folder", "wardrobe_update"];
+  "character_update", "wardrobe_delete", "wardrobe_label", "wardrobe_label_many", "wardrobe_move", "wardrobe_rename_folder", "wardrobe_update"];
 {
   const h = await harness(fixture());
   const tools = (await h.client.listTools()).tools as Any[];
   const names = tools.map((t) => t.name).sort();
-  check("A list: exactly the ten manage tools", JSON.stringify(names) === JSON.stringify(NAMES), names);
+  check("A list: exactly the twelve manage tools (ten + the two label tools)", JSON.stringify(names) === JSON.stringify(NAMES), names);
   const undescribed = tools.flatMap((t) => [
     ...(t.description?.length > 40 ? [] : [t.name]),
     ...Object.entries(t.inputSchema.properties ?? {}).filter(([, p]: Any) => !p.description).map(([k]) => `${t.name}.${k}`),
@@ -218,7 +242,7 @@ const NAMES = ["character_asset_add", "character_asset_delete", "character_asset
       t.description.includes("Only after the owner asked for this deletion in the chat") && /FILE stays on storage/.test(t.description), t.description);
     check(`A ${n}: destructiveHint`, t.annotations?.destructiveHint === true);
   }
-  for (const n of ["wardrobe_update", "wardrobe_rename_folder", "wardrobe_move", "character_create", "character_update", "character_asset_add", "character_asset_update"]) {
+  for (const n of ["wardrobe_update", "wardrobe_rename_folder", "wardrobe_move", "wardrobe_label", "wardrobe_label_many", "character_create", "character_update", "character_asset_add", "character_asset_update"]) {
     const t = tools.find((x) => x.name === n);
     check(`A ${n}: not destructive, no confirm`, t.annotations?.destructiveHint === false && !t.inputSchema.properties.confirm);
   }
@@ -370,7 +394,7 @@ const NAMES = ["character_asset_add", "character_asset_delete", "character_asset
   const w = (wid: string) => db.tables.wardrobe_items.find((x) => x.id === wid) as Any;
   const u1 = await h.call("wardrobe_update", { id: M2, name: "  Bag  ", folder: "props" });
   check("D update: renamed (trimmed), moved to props, last there (sort 1)", !u1.isError && sc(u1).item?.name === "Bag" && sc(u1).item?.folder === "props" &&
-    w(M2).sort === 1 && JSON.stringify(Object.keys(sc(u1).item).sort()) === JSON.stringify(["folder", "height", "id", "kind", "name", "url", "width"]), text(u1));
+    w(M2).sort === 1 && JSON.stringify(Object.keys(sc(u1).item).sort()) === JSON.stringify(["folder", "height", "id", "kind", "labels", "name", "tags", "unlabelled", "url", "width"]), text(u1));
   const u2 = await h.call("wardrobe_update", { id: M2, sort: -3, name: null });
   check("D update: sort set, name cleared", sc(u2).item?.name === null && w(M2).sort === -3, text(u2));
   const u3 = await h.call("wardrobe_update", { id: M2, folder: null });
@@ -393,6 +417,171 @@ const NAMES = ["character_asset_add", "character_asset_delete", "character_asset
     db.tables.characters.find((x) => x.id === ARIA)?.default_outfit_id === null && /file stays/i.test(sc(del).files), text(del));
   check("D wardrobe: the guard never spent or took a slot", !spent());
   await h.close();
+}
+
+// ── F. wardrobe labels (2026-10-03) ─────────────────────────────────────────────────────────────
+// the first entry of Daniel's labelling run (/Volumes/SSD 1TB/AIOFM/wardrobe_labels/labels.json), as the agent sends it
+const ENTRY = {
+  name: "white-crop-cami-parachute-pants", category: "full outfit", folder: "casual",
+  garments: ["white ribbed cropped cami tank top", "white drawstring parachute pants with toggle hems"], footwear: "brown platform thong sandals",
+  accessories: [], colors: ["white", "brown"], vibe: "clean girl casual", settings: ["street day", "city", "cafe"], season: ["spring", "summer"],
+  coverage: "fitted cropped cami with loose wide-leg pants", tags: ["cami", "parachute pants", "white", "clean girl", "baggy", "cropped", "ribbed", "sandals"],
+  quality: "good", notes: "", set: "full set",
+};
+const ENTRY2 = {
+  name: "dark-wash-flared-jeans", category: "bottom", folder: "casual", garments: ["dark wash faded flared jeans"], footwear: null, accessories: [],
+  colors: ["dark blue"], vibe: "casual y2k", settings: ["street day", "city"], season: ["spring", "fall", "winter"],
+  coverage: "mid-rise fitted flare jeans, full length", tags: ["flared jeans", "dark wash", "denim", "y2k", "fitted", "bootcut"], quality: "good", notes: "", set: "single piece",
+};
+{
+  const h = await harness(fixture());
+  const tools = (await h.client.listTools()).tools as Any[];
+  const one = tools.find((t) => t.name === "wardrobe_label");
+  const many = tools.find((t) => t.name === "wardrobe_label_many");
+  check("F schema: labels documents the shape verbatim; tags says lowercase; mode set | merge, default merge",
+    one.inputSchema.properties.labels.description.includes(manage.LABEL_SHAPE_WORDS) &&
+    manage.LABEL_SHAPE_WORDS.includes('category: "full outfit"|"top"|"bottom"|"swimwear"|"dress"|"accessory"') &&
+    manage.LABEL_SHAPE_WORDS.includes("folder (casual|streetwear|lounge|going-out|gym|swim|fall-winter|dress|lingerie)") &&
+    /lowercase/.test(one.inputSchema.properties.tags.description) && /not\s+enforced/.test(one.inputSchema.properties.labels.description) &&
+    JSON.stringify(one.inputSchema.properties.mode.enum) === JSON.stringify(["set", "merge"]) && one.inputSchema.properties.mode.default === "merge",
+    one.inputSchema.properties);
+  check("F schema: wardrobe_label_many takes 1–50 items {id, labels?, tags?}",
+    many.inputSchema.properties.items.maxItems === 50 && many.inputSchema.properties.items.minItems === 1 &&
+    JSON.stringify(Object.keys(many.inputSchema.properties.items.items.properties).sort()) === JSON.stringify(["id", "labels", "tags"]), many.inputSchema.properties.items);
+  await h.close();
+}
+{
+  const db = fixture();
+  const h = await harness(db, false, true);
+  const w = (wid: string) => db.tables.wardrobe_items.find((x) => x.id === wid) as Any;
+  // set with a real entry (its tags list inside labels → the tags column)
+  const s1 = await h.call("wardrobe_label", { id: O1, labels: ENTRY, mode: "set" });
+  const { tags: entryTags, ...entryLabels } = ENTRY;
+  check("F label set: a real labels.json entry → labels stored WITHOUT tags, tags in the column, labelled_at stamped, unlabelled gone",
+    !s1.isError && JSON.stringify(w(O1).labels) === JSON.stringify(entryLabels) && JSON.stringify(w(O1).tags) === JSON.stringify(entryTags) &&
+    typeof w(O1).labelled_at === "string" && sc(s1).item.unlabelled === undefined && sc(s1).item.tags.length === 8 && sc(s1).mode === "set", text(s1));
+  // tags with uppercase / spaces / dupes
+  const s2 = await h.call("wardrobe_label", { id: O2, tags: [" Ribbed ", "SANDALS", "parachute   Pants", "sandals", "  "], mode: "set" });
+  check("F tags normalised: trimmed, lowercased, inner spaces collapsed, dupes and empties dropped",
+    !s2.isError && JSON.stringify(w(O2).tags) === JSON.stringify(["ribbed", "sandals", "parachute pants"]) && JSON.stringify(w(O2).labels) === "{}" &&
+    sc(s2).item.unlabelled === true, text(s2));
+  // merge: labels shallow-merged (null removes), tags unioned
+  const m1 = await h.call("wardrobe_label", { id: O1, labels: { vibe: "beach casual", notes: null, extra_key: 1 }, tags: ["Beach", "ribbed"] });
+  check("F label merge (the default): vibe replaced, notes removed by null, a new key added, the rest kept; tags unioned (no dupes)",
+    !m1.isError && sc(m1).mode === "merge" && w(O1).labels.vibe === "beach casual" && !("notes" in w(O1).labels) && w(O1).labels.extra_key === 1 &&
+    w(O1).labels.category === "full outfit" && Array.isArray(w(O1).labels.garments) &&
+    JSON.stringify(w(O1).tags) === JSON.stringify([...entryTags, "beach"]), text(m1));
+  // set again: labels replaced, tags kept (not given); then tags [] clears
+  const s3 = await h.call("wardrobe_label", { id: O1, labels: { name: "only" }, mode: "set" });
+  check("F label set twice: labels REPLACED, the tags (not given) kept",
+    JSON.stringify(w(O1).labels) === JSON.stringify({ name: "only" }) && w(O1).tags.length === 9, text(s3));
+  await h.call("wardrobe_label", { id: O1, tags: [], mode: "set" });
+  check("F label set tags []: the tags cleared, labels kept", w(O1).tags.length === 0 && w(O1).labels.name === "only", w(O1));
+
+  // caps + refusals, nothing written
+  const before = db.snapshot();
+  const big = { notes: "x".repeat(10 * 1024) };
+  const refusals: [string, Obj, RegExp][] = [
+    ["wardrobe_label", { id: O2, labels: big }, /at most 8 KB as JSON \(this would be 10\.\d KB\)/],
+    ["wardrobe_label", { id: O2, tags: Array.from({ length: 41 }, (_, i) => `t${i}`), mode: "set" }, /At most 40 tags per item \(this would make 41\)/],
+    ["wardrobe_label", { id: O2, tags: Array.from({ length: 38 }, (_, i) => `t${i}`) }, /At most 40 tags per item \(this would make 41\)/], // merge: 3 + 38
+    ["wardrobe_label", { id: O2, tags: ["a".repeat(41)] }, /A tag is at most 40 characters/],
+    ["wardrobe_label", { id: O2, mode: "set" }, /Nothing to label/],
+    ["wardrobe_label", { id: O2, labels: { tags: "not a list" } }, /labels\.tags must be a list/],
+    ["wardrobe_label", { id: OX, tags: ["mine"] }, /Nothing labelled: this id is not in your wardrobe/],
+    ["wardrobe_label", { id: O2, tags: ["x"], mode: "replace" }, /Invalid|enum|mode/],
+    ["wardrobe_label_many", { items: [{ id: O2, tags: ["x"] }, { id: OX, tags: ["y"] }] }, /Nothing labelled: this id is not in your wardrobe: a0000000-0000-4000-8000-000000000019/],
+    ["wardrobe_label_many", { items: [{ id: O2, tags: ["x"] }, { id: M1, labels: big }] }, /Nothing labelled: item 2 \(a0000000-0000-4000-8000-000000000014\): labels are at most 8 KB/],
+    ["wardrobe_label_many", { items: [{ id: O2, tags: ["x"] }, { id: O2.toUpperCase(), tags: ["y"] }] }, /an id appears twice/],
+    ["wardrobe_label_many", { items: Array.from({ length: 51 }, () => ({ id: O2, tags: ["x"] })) }, /50|too_big|Array must contain at most/],
+    ["wardrobe_label_many", { items: [] }, /at least 1|too_small|Array must contain at least/],
+  ];
+  for (const [tool, args, re] of refusals) {
+    const r = await h.call(tool, args);
+    check(`F refused: ${tool} ${JSON.stringify(args).slice(0, 80)}`, r.isError === true && re.test(text(r)), text(r));
+  }
+  check("F refusals: nothing written (the 10 KB blob, 41 tags, a foreign id in a batch, one bad entry, a dupe)", db.snapshot() === before);
+
+  // a batch of two own items
+  const b = await h.call("wardrobe_label_many", { items: [{ id: M1, labels: ENTRY2 }, { id: BG1, tags: ["Beach", "sunset"], labels: { category: "accessory", season: ["summer"], quality: "ok", colors: ["Light Blue"] } }], mode: "set" });
+  check("F label_many: both written, answered as list_wardrobe shows them",
+    !b.isError && sc(b).labelled === 2 && w(M1).labels.category === "bottom" && JSON.stringify(w(M1).tags) === JSON.stringify(ENTRY2.tags) &&
+    JSON.stringify(w(BG1).tags) === JSON.stringify(["beach", "sunset"]) && sc(b).items.every((i: Any) => Array.isArray(i.tags) && i.labels), text(b));
+
+  // list_wardrobe filters
+  const ids = async (args: Obj) => { const r = await h.call("list_wardrobe", args); return r.isError ? `ERR ${text(r)}` : (sc(r).items as Any[]).map((i) => i.id).sort().join(); };
+  await h.call("wardrobe_label", { id: O1, labels: entryLabels, tags: entryTags, mode: "set" });
+  check("F filter tags (ALL): ribbed + sandals → O1 and O2", (await ids({ tags: ["ribbed", "sandals"] })) === [O1, O2].sort().join());
+  check("F filter tags (ALL) normalised: [\" RIBBED \", \"Cami\"] → O1 only", (await ids({ tags: [" RIBBED ", "Cami"] })) === O1);
+  check("F filter any_tags: denim | sunset → M1, BG1", (await ids({ any_tags: ["denim", "sunset"] })) === [M1, BG1].sort().join());
+  check("F filter category bottom → M1", (await ids({ category: "Bottom" })) === M1);
+  check("F filter season fall → M1 (an element of labels.season)", (await ids({ season: "fall" })) === M1);
+  check("F filter setting \"street\" (substring) → O1, M1", (await ids({ setting: "street" })) === [O1, M1].sort().join());
+  check("F filter color \"blue\" (substring, case aside) → M1 (dark blue), BG1 (Light Blue)", (await ids({ color: "blue" })) === [M1, BG1].sort().join());
+  check("F filter quality ok → BG1", (await ids({ quality: "ok" })) === BG1);
+  check("F filter label_folder casual → O1, M1", (await ids({ label_folder: "casual" })) === [O1, M1].sort().join());
+  check("F filter unlabelled → O2 (tags only) and M2", (await ids({ unlabelled: true })) === [O2, M2].sort().join());
+  check("F filter a tag nobody has → an empty list, not an error", (await ids({ tags: ["sequins"] })) === "");
+  check("F filters combine (ALL hold): kind outfit + tags ribbed + category full outfit → O1", (await ids({ kind: "outfit", tags: ["ribbed"], category: "full outfit" })) === O1);
+  check("F filters + library folder: folder gym/summer + tags ribbed → O2 only", (await ids({ folder: "gym/summer", tags: ["ribbed"] })) === O2);
+  await h.call("wardrobe_label", { id: M2, tags: ['quote " and, comma', "back\\slash {brace}"], mode: "set" });
+  check("F filter tags holding a comma / quote / backslash / brace: quoted into the array literal, found", (await ids({ tags: ['quote " and, comma', "back\\slash {brace}"] })) === M2 &&
+    wardrobeServer.pgArray(['a,b', 'q"x', "s\\t"]) === '{"a,b","q\\"x","s\\\\t"}');
+  await h.call("wardrobe_label", { id: M2, tags: [], mode: "set" });
+  check("F filters never see the other user's rows", !(await ids({ unlabelled: true })).includes(OX));
+  const all = await h.call("list_wardrobe", { kind: "outfit" });
+  const tc = sc(all).tag_counts as Any[];
+  check("F tag_counts: the kind's tags, most used first then by name (parachute pants / ribbed / sandals ×2), each {tag, count}",
+    tc.slice(0, 3).map((t) => `${t.tag}:${t.count}`).join() === "parachute pants:2,ribbed:2,sandals:2" && tc.find((t) => t.tag === "cami")?.count === 1 && !tc.some((t) => t.tag === "denim"), tc);
+  const filtered = await h.call("list_wardrobe", { kind: "outfit", tags: ["cami"] });
+  check("F tag_counts are taken before the label filters (the vocabulary), folders unchanged",
+    JSON.stringify(sc(filtered).tag_counts) === JSON.stringify(tc) && JSON.stringify(sc(filtered).folders) === JSON.stringify(sc(all).folders) && sc(filtered).count === 1, sc(filtered));
+  check("F list_wardrobe items carry labels + tags (+ unlabelled when {})",
+    (sc(all).items as Any[]).every((i) => typeof i.labels === "object" && Array.isArray(i.tags)) && (sc(all).items as Any[]).find((i) => i.id === O2).unlabelled === true);
+  check("F the labels tools never touched the guard", !spent());
+  await h.close();
+}
+{
+  // save_to_wardrobe with labels (act.ts) — one call; the same picture again merges
+  const db = fixture();
+  const ctx: Any = { admin: db, userId: UID };
+  const url = `${S}/uploads/${UID}/look.png`;
+  const r1 = await act.saveToWardrobe(ctx, { url, kind: "outfit", folder: "agent", labels: { ...ENTRY, category: "top" }, tags: ["Extra Tag"] }) as Any;
+  check("F save_to_wardrobe + labels: the new row lands labelled (inner tags lifted + joined), labelled_at stamped",
+    r1.saved === true && r1.item.labels.category === "top" && !("tags" in r1.item.labels) &&
+    JSON.stringify(r1.item.tags) === JSON.stringify(["extra tag", ...ENTRY.tags]) && typeof db.tables.wardrobe_items.at(-1)!.labelled_at === "string", r1);
+  const r2 = await act.saveToWardrobe(ctx, { url, kind: "outfit", tags: ["more"] }) as Any;
+  check("F save_to_wardrobe again with tags: the first item, tags merged in, no new row",
+    r2.existed === true && r2.labelled === true && r2.item.id === r1.item.id && r2.item.tags.at(-1) === "more" && r2.item.labels.category === "top" &&
+    db.tables.wardrobe_items.filter((x) => x.url === url).length === 1, r2);
+  const r3 = await act.saveToWardrobe(ctx, { url, kind: "outfit" }) as Any;
+  check("F save_to_wardrobe again without labels: unchanged answer (existed, no labelled key)", r3.existed === true && !("labelled" in r3), r3);
+  const n = db.tables.wardrobe_items.length;
+  let words = "";
+  try { await act.saveToWardrobe(ctx, { url: `${S}/uploads/${UID}/other.png`, kind: "misc", labels: { notes: "x".repeat(9000) } }); } catch (e) { words = String((e as Error).message); }
+  check("F save_to_wardrobe with a 9 KB labels blob → refused before anything is written", /Not saved: labels are at most 8 KB/.test(words) && db.tables.wardrobe_items.length === n, words);
+  const plain = await act.saveToWardrobe(ctx, { url: `${S}/uploads/${UID}/plain.png`, kind: "misc" }) as Any;
+  const ins = db.tables.wardrobe_items.at(-1)!;
+  check("F save_to_wardrobe without labels: the insert carries no label columns (the row's defaults); the answer reads {} / []",
+    !("labels" in ins) && !("labelled_at" in ins) && JSON.stringify(plain.item.labels) === "{}" && JSON.stringify(plain.item.tags) === "[]", plain);
+}
+{
+  // the finder's search + the defensive reads
+  const it = { name: "IMG_0412.jpg", folder: "anna/summer", labels: { ...ENTRY, colors: ["Dark Blue"] }, tags: ENTRY.tags } as Any;
+  const m = (q: string, x: Any = it) => wardrobeLib.matchesWardrobeSearch(x, q);
+  check("F finder search: \"ribbed sandals\" (two tags) matches", m("ribbed sandals"));
+  check("F finder search: case aside, extra spaces", m("  RIBBED   Sandals "));
+  check("F finder search: every word must match (\"ribbed boots\" does not)", !m("ribbed boots"));
+  check("F finder search: label name / category / colors / vibe match", m("parachute-pants") && m("full outfit") && m("blue") && m("clean girl casual"));
+  check("F finder search: garments / coverage / notes do NOT (only tags + name / category / colors / vibe)", !m("toggle") && !m("wide-leg"));
+  check("F finder search: the name and the folder still match; empty matches all", m("img_0412") && m("anna/summer") && m(""));
+  check("F finder search: an item without labels / tags (an old answer) still searches by name", m("img", { name: "IMG_1.jpg", folder: "" }) && !m("ribbed", { name: "x", folder: "" }));
+  const d = wardrobeServer.toWardrobeItem({ id: "x", name: null, folder: "" });
+  const bad = wardrobeServer.toWardrobeItem({ id: "y", labels: ["not", "an", "object"], tags: ["ok", 3, null] });
+  check("F toWardrobeItem: absent → {} / []; malformed → {} and the strings only",
+    JSON.stringify(d.labels) === "{}" && JSON.stringify(d.tags) === "[]" && JSON.stringify(bad.labels) === "{}" && JSON.stringify(bad.tags) === '["ok"]');
+  check("F wardrobeDbError: a missing labels column names phase-al", wardrobeServer.wardrobeDbError({ code: "42703", message: 'column wardrobe_items.labels does not exist' }).message === "run supabase/phase-al-wardrobe-labels.sql" &&
+    wardrobeServer.wardrobeDbError({ code: "42P01", message: 'relation "wardrobe_items" does not exist' }).message === "run supabase/phase-ad-wardrobe.sql");
 }
 
 // ── E. the McpRefusal path stays quiet (sanity) ─────────────────────────────────────────────────

@@ -455,6 +455,13 @@ character. Full spec: the approved plan `/Users/daniel/.claude/plans/joyful-nibb
   selectedUrl?, onPick?(item|null), noneLabel?, onChange?, onClose }`; `onPick` absent = manage mode.
 - **Slices:** W1 server + lib (+ type-fallout edits) → Daniel applies phase-ad → W2 finder +
   Studio + character pages ∥ W3 Bulk UI. Notes: `opus5-changes/2026-09-25b-wardrobe/NOTES.md`.
+- **Labels (2026-10-03)** — `supabase/phase-al-wardrobe-labels.sql` adds `labels` (jsonb, the agent's structured
+  description: category, garments, footwear, colors, vibe, settings, season, coverage, quality, notes…; `{}` =
+  unlabelled), `tags` (text[], lowercase) and `labelled_at` to `wardrobe_items`; `WardrobeItem.labels? / tags?` (every server
+  read fills them). Daniel's agent writes them through the MCP (`wardrobe_label`, `wardrobe_label_many`, `save_to_wardrobe
+  {labels, tags}`) and filters on them (`list_wardrobe`); in the app they live in ONE place — the finder's search box also
+  matches the tags and the label's name / category / colors / vibe (every typed word somewhere). No chips, no tag editor,
+  nothing else in the UI changes. Detail: docs/MCP.md "Wardrobe labels (2026-10-03)".
 
 ## Props + editable prompt (2026-09-25d)
 Any reference picture (a car, a handbag, a place) can join a Wan 3.0 job with a short label, and

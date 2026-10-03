@@ -16,6 +16,13 @@
 // — run the same code): nextWardrobeSort, the PATCH body readers (readWardrobeFolder / readWardrobeName /
 // readWardrobeSort / readRenameFolder), updateWardrobeItem, renameWardrobeFolder, deleteWardrobeItem. The
 // route's answers are unchanged; a DELETE removes the ROW only — the R2 file stays.
+//
+// LABELS (2026-10-03, supabase/phase-al-wardrobe-labels.sql; docs/MCP.md "Wardrobe labels"): every read returns
+// `labels` (the agent's JSON description, {} = unlabelled) and `tags` (flat lowercase) through toWardrobeItem
+// (absent → {} / []). setWardrobeLabels writes them (mode set | merge; readWardrobeLabels is the pure check +
+// merge both MCP tools run first). listWardrobeForUser's optional filters: tags (ALL) / anyTags / category /
+// quality / labelFolder / season in SQL (tags @> / &&, labels @> {…} — the GIN indexes); color / setting /
+// unlabelled in memory (a substring of any element: "blue" finds "dark blue").
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -30,6 +37,8 @@ import {
 export const WARDROBE_MIGRATION = "run supabase/phase-ad-wardrobe.sql";
 /** the kind check before phase-aj still takes only outfit / background */
 export const WARDROBE_MISC_MIGRATION = "run supabase/phase-aj-wardrobe-misc.sql";
+/** labels / tags / labelled_at (2026-10-03) */
+export const WARDROBE_LABELS_MIGRATION = "run supabase/phase-al-wardrobe-labels.sql";
 /** relation missing (Postgres / PostgREST), column missing (Postgres / PostgREST) */
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 /** check_violation — on the kind check (phase-ad named it inline: <table>_<column>_check) */
@@ -37,12 +46,27 @@ const CHECK_VIOLATION = "23514";
 const KIND_CHECK = "wardrobe_items_kind_check";
 
 /** The columns of the WardrobeItem type. */
-export const WARDROBE_COLS = "id, user_id, kind, folder, url, name, width, height, sort, created_at";
+export const WARDROBE_COLS = "id, user_id, kind, folder, url, name, width, height, sort, created_at, labels, tags";
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** A wardrobe_items row → the WardrobeItem type, labels / tags read defensively (absent or malformed → {} / []). */
+export function toWardrobeItem(row: unknown): WardrobeItem & { labels: Record<string, unknown>; tags: string[] } {
+  const r = (isObj(row) ? row : {}) as Obj;
+  return {
+    ...(r as unknown as WardrobeItem),
+    labels: isObj(r.labels) ? r.labels : {},
+    tags: Array.isArray(r.tags) ? r.tags.filter((t): t is string => typeof t === "string") : [],
+  };
+}
 
 /** A database error the routes answer with a 500 (its message is what the user sees). */
 export class WardrobeDbError extends Error {}
 export function wardrobeDbError(error: { code?: string | null; message: string }): WardrobeDbError {
-  if (MISSING.has(error.code ?? "")) return new WardrobeDbError(WARDROBE_MIGRATION);
+  if (MISSING.has(error.code ?? "")) {
+    return new WardrobeDbError(/labels|tags|labelled_at/.test(error.message) ? WARDROBE_LABELS_MIGRATION : WARDROBE_MIGRATION);
+  }
   if (error.code === CHECK_VIOLATION && error.message.includes(KIND_CHECK)) return new WardrobeDbError(WARDROBE_MISC_MIGRATION);
   return new WardrobeDbError(error.message);
 }
@@ -69,7 +93,7 @@ export async function getWardrobeItemForUser(
   if (kind) q = q.eq("kind", kind);
   const { data, error } = await q.maybeSingle();
   if (error) throw wardrobeDbError(error);
-  return (data as WardrobeItem | null) ?? null;
+  return data ? toWardrobeItem(data) : null;
 }
 
 type Page<T> = PromiseLike<{ data: T[] | null; error: { code?: string | null; message: string } | null }>;
@@ -87,15 +111,50 @@ async function drain<T>(page: (from: number, to: number) => Page<T>, size = 1000
   return out;
 }
 
-/** The user's library — one kind, or all of them — ordered by kind, folder, sort, then the older first. */
+/** listWardrobeForUser's label filters (2026-10-03). Values are compared lowercased-trimmed; every filter given
+ *  must hold. SQL: tags (ALL of them: tags @> …), anyTags (at least one: tags && …), category / quality /
+ *  labelFolder (the label's own `folder` field, e.g. "gym" — NOT the library folder) / season (an element of
+ *  labels.season) as one jsonb containment `labels @> {…}` (exact values). In memory: color / setting (a substring
+ *  of any element of labels.colors / labels.settings) and unlabelled (labels = {}). */
+export type WardrobeFilters = {
+  tags?: readonly string[];
+  anyTags?: readonly string[];
+  category?: string;
+  season?: string;
+  setting?: string;
+  color?: string;
+  quality?: string;
+  labelFolder?: string;
+  unlabelled?: boolean;
+};
+
+/** A Postgres array literal with every element quoted — supabase-js joins an array with bare commas, so a tag
+ *  holding a comma, a quote or a brace would break the filter. */
+export const pgArray = (xs: readonly string[]): string => `{${xs.map((x) => `"${x.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",")}}`;
+
+const low = (v: string | undefined): string => (v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+
+/** The user's library — one kind, or all of them — ordered by kind, folder, sort, then the older first;
+ *  narrowed by the label filters when given (see WardrobeFilters for which run in SQL). */
 export async function listWardrobeForUser(
   admin: SupabaseClient,
   userId: string,
   kind?: WardrobeKind,
+  filters: WardrobeFilters = {},
 ): Promise<WardrobeItem[]> {
-  return drain<WardrobeItem>((from, to) => {
+  const all = normalizeTags(filters.tags ?? []);
+  const any = normalizeTags(filters.anyTags ?? []);
+  const contains: Obj = {};
+  if (low(filters.category)) contains.category = low(filters.category);
+  if (low(filters.quality)) contains.quality = low(filters.quality);
+  if (low(filters.labelFolder)) contains.folder = low(filters.labelFolder);
+  if (low(filters.season)) contains.season = [low(filters.season)];
+  const rows = await drain<unknown>((from, to) => {
     let q = admin.from("wardrobe_items").select(WARDROBE_COLS).eq("user_id", userId);
     if (kind) q = q.eq("kind", kind);
+    if (all.length) q = q.contains("tags", pgArray(all));
+    if (any.length) q = q.overlaps("tags", pgArray(any));
+    if (Object.keys(contains).length) q = q.contains("labels", contains);
     return q
       .order("kind", { ascending: true })
       .order("folder", { ascending: true })
@@ -104,6 +163,18 @@ export async function listWardrobeForUser(
       .order("id", { ascending: true })
       .range(from, to);
   });
+  const color = low(filters.color);
+  const setting = low(filters.setting);
+  const inList = (v: unknown, needle: string) =>
+    (Array.isArray(v) ? v : [v]).some((x) => typeof x === "string" && x.toLowerCase().includes(needle));
+  return rows
+    .map(toWardrobeItem)
+    .filter(
+      (i) =>
+        (!color || inList(i.labels.colors, color)) &&
+        (!setting || inList(i.labels.settings, setting)) &&
+        (!filters.unlabelled || Object.keys(i.labels).length === 0),
+    );
 }
 
 /** The user's items among these ids (any kind; ids that are not UUIDs or not the user's are left
@@ -122,7 +193,7 @@ export async function listWardrobeItemsByIds(
       .eq("user_id", userId)
       .in("id", wanted.slice(i, i + 100));
     if (error) throw wardrobeDbError(error);
-    out.push(...((data ?? []) as WardrobeItem[]));
+    out.push(...(data ?? []).map(toWardrobeItem));
   }
   return out;
 }
@@ -138,9 +209,6 @@ const INSIDE = "A folder can't move inside itself.";
 const TOO_LONG = `That would make a folder path longer than ${WARDROBE_FOLDER_MAX} characters.`;
 const MAX_NAME = 200;
 const MAX_SORT = 2_147_483_647; // int
-
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** A folder field: absent → undefined; null / "" → the top; else the stored form — or invalid. */
 export function readWardrobeFolder(v: unknown): { ok: true; folder?: string } | { ok: false } {
@@ -205,7 +273,7 @@ export async function updateWardrobeItem(
     .select(WARDROBE_COLS)
     .maybeSingle();
   if (error) throw wardrobeDbError(error);
-  return (data as WardrobeItem | null) ?? null; // null: removed in between
+  return data ? toWardrobeItem(data) : null; // null: removed in between
 }
 
 export type RenameFolder = { kind: WardrobeKind; from: string; to: string };
@@ -259,4 +327,117 @@ export async function deleteWardrobeItem(admin: SupabaseClient, userId: string, 
   const { data, error } = await admin.from("wardrobe_items").delete().eq("id", id).eq("user_id", userId).select("id");
   if (error) throw wardrobeDbError(error);
   return !!data?.length;
+}
+
+// ── labels (2026-10-03; supabase/phase-al-wardrobe-labels.sql, docs/MCP.md "Wardrobe labels") ────────────────────
+export const WARDROBE_MAX_TAGS = 40;
+export const WARDROBE_MAX_TAG = 40;
+export const WARDROBE_MAX_LABELS_BYTES = 8 * 1024;
+
+/** Tags as stored: each trimmed, lowercased, inner spaces collapsed; empties dropped; deduplicated (first wins).
+ *  Not-strings are dropped (the MCP's schema already refuses them). No caps here — readWardrobeLabels checks them. */
+export function normalizeTags(raw: readonly unknown[]): string[] {
+  const out: string[] = [];
+  for (const t of raw) {
+    if (typeof t !== "string") continue;
+    const v = t.trim().toLowerCase().replace(/\s+/g, " ");
+    if (v && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+export type WardrobeLabelInput = { labels?: Record<string, unknown>; tags?: readonly unknown[]; mode: "set" | "merge" };
+
+/** The new { labels, tags } for one item, or the words refusing it — pure, so a batch checks every item before
+ *  writing any. set: each field GIVEN replaces the stored one (an absent field is kept; {} / [] clear). merge:
+ *  labels shallow-merged over the stored ones (a key set to null is removed), tags unioned (stored first).
+ *  A `tags` list inside `labels` (the labelling run's shape) is lifted into the tags column — joined with any
+ *  top-level tags — and not kept in labels, so tags live in one place. Caps: ≤ 40 tags of ≤ 40 characters
+ *  (after normalising and merging), labels ≤ 8 KB as JSON. */
+export function readWardrobeLabels(
+  current: Pick<WardrobeItem, "labels" | "tags">,
+  input: WardrobeLabelInput,
+): { labels: Record<string, unknown>; tags: string[] } | { error: string } {
+  if (input.labels !== undefined && !isObj(input.labels)) return { error: "labels must be an object." };
+  if (input.tags !== undefined && (!Array.isArray(input.tags) || input.tags.some((t) => typeof t !== "string"))) {
+    return { error: "tags must be a list of text." };
+  }
+  const given: Obj | undefined = input.labels ? { ...input.labels } : undefined;
+  let tagsIn: unknown[] | undefined = input.tags ? [...input.tags] : undefined;
+  if (given && "tags" in given) {
+    const inner = given.tags;
+    delete given.tags;
+    if (inner !== null && (!Array.isArray(inner) || inner.some((t) => typeof t !== "string"))) {
+      return { error: "labels.tags must be a list of text (or leave it out and pass tags)." };
+    }
+    if (Array.isArray(inner)) tagsIn = [...(tagsIn ?? []), ...inner];
+  }
+  if (input.labels === undefined && input.tags === undefined) return { error: "Nothing to label: give labels and/or tags." };
+
+  let labels: Obj;
+  if (!given) labels = { ...(current.labels ?? {}) };
+  else if (input.mode === "set") labels = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+  else {
+    labels = { ...(current.labels ?? {}) };
+    for (const [k, v] of Object.entries(given)) {
+      if (v === null) delete labels[k];
+      else if (v !== undefined) labels[k] = v;
+    }
+  }
+
+  const fresh = tagsIn === undefined ? undefined : normalizeTags(tagsIn);
+  const had = normalizeTags(current.tags ?? []);
+  const tags = fresh === undefined ? had : input.mode === "set" ? fresh : normalizeTags([...had, ...fresh]);
+  const long = tags.filter((t) => t.length > WARDROBE_MAX_TAG);
+  if (long.length) return { error: `A tag is at most ${WARDROBE_MAX_TAG} characters: ${long.map((t) => `"${t.slice(0, 50)}…"`).join(", ")}.` };
+  if (tags.length > WARDROBE_MAX_TAGS) return { error: `At most ${WARDROBE_MAX_TAGS} tags per item (this would make ${tags.length}).` };
+  const bytes = new TextEncoder().encode(JSON.stringify(labels)).length;
+  if (bytes > WARDROBE_MAX_LABELS_BYTES) {
+    return { error: `labels are at most ${WARDROBE_MAX_LABELS_BYTES / 1024} KB as JSON (this would be ${(bytes / 1024).toFixed(1)} KB) — keep them short.` };
+  }
+  return { labels, tags };
+}
+
+/** Write one item's labels / tags (the values readWardrobeLabels answered, or raw input checked here), stamping
+ *  labelled_at. → the item as it is now, { error } when the input is refused (nothing written), or null when the
+ *  id is not the user's. */
+export async function setWardrobeLabels(
+  admin: SupabaseClient,
+  userId: string,
+  id: string,
+  input: WardrobeLabelInput,
+): Promise<WardrobeItem | { error: string } | null> {
+  const item = await getWardrobeItemForUser(admin, userId, id);
+  if (!item) return null;
+  const next = readWardrobeLabels(item, input);
+  if ("error" in next) return next;
+  return writeWardrobeLabels(admin, userId, item.id, next);
+}
+
+/** The write itself (values already checked): → the item now, or null when it was removed in between. */
+export async function writeWardrobeLabels(
+  admin: SupabaseClient,
+  userId: string,
+  id: string,
+  next: { labels: Record<string, unknown>; tags: string[] },
+): Promise<WardrobeItem | null> {
+  const { data, error } = await admin
+    .from("wardrobe_items")
+    .update({ labels: next.labels, tags: next.tags, labelled_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("user_id", userId)
+    .select(WARDROBE_COLS)
+    .maybeSingle();
+  if (error) throw wardrobeDbError(error);
+  return data ? toWardrobeItem(data) : null;
+}
+
+/** The most used tags among these items, most first (ties by name): [{tag, count}] — the agent's vocabulary. */
+export function tagCounts(items: readonly Pick<WardrobeItem, "tags">[], top = 50): { tag: string; count: number }[] {
+  const n = new Map<string, number>();
+  for (const i of items) for (const t of new Set(i.tags ?? [])) n.set(t, (n.get(t) ?? 0) + 1);
+  return [...n]
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .slice(0, top)
+    .map(([tag, count]) => ({ tag, count }));
 }

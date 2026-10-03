@@ -28,7 +28,7 @@ Slices: `opus5-changes/2026-10-02-mcp/{auth,read,act}/` (NOTES.md + patch each);
 | `src/lib/mcp/tools/*.ts` | the tools (below); `wanJobBuild.ts` (server-side character → pictures, like the Studio's applyCharacter + batch-wan's snapshot), `analyzeClip.ts` (the analyze route's setup), `presign.ts` (the presign route's rules) |
 | `src/middleware.ts` | `/api/mcp` and `/api/mcp/*` pass without a session (the route resolves the token) |
 | `next.config.ts` | `/api/mcp/*` traces ffmpeg + sharp (Vercel) |
-| `scripts/mcp-golden.mts` · `mcp-read-golden.mts` · `mcp-act-golden.mts` · `mcp-manage-golden.mts` | `npm run mcp:golden` 119 · `mcp:read-golden` 212 · `mcp:act-golden` 88 · `npx tsx scripts/mcp-manage-golden.mts` 84 — all offline (fake DB, network blocked) |
+| `scripts/mcp-golden.mts` · `mcp-read-golden.mts` · `mcp-act-golden.mts` · `mcp-manage-golden.mts` | `npm run mcp:golden` 119 · `mcp:read-golden` 212 · `mcp:act-golden` 88 · `npm run mcp:manage-golden` 141 (84 + the labels' 57, 2026-10-03) — all offline (fake DB, network blocked) |
 | `design/showcase/mcp-auth-smoke.mjs` · `mcp-walk.mjs` | live against :3005 — 31 + 16 passed 2026-10-02 (tokens minted + revoked, every read tool, act tools refused by a $0 cap / 0 in flight, no rows written) |
 
 ## Tools (21)
@@ -68,6 +68,42 @@ these, and in characters make sure we can edit everything." `src/lib/mcp/tools/m
 - Golden `scripts/mcp-manage-golden.mts` (offline, fake DB with the schema's unique / cascade / set-null rules): 84. Walk
   `design/showcase/mcp-manage-walk.mjs` (live :3005, daniel account, makes and deletes only its own rows, proves Daniel's
   characters / pictures / wardrobe rows byte-identical before / after): 38 passed 2026-10-03.
+
+## Wardrobe labels (2026-10-03)
+Daniel reorganises his wardrobe with his connected agent: each picture gets a structured label. Migration
+`supabase/phase-al-wardrobe-labels.sql` (**APPLIED**): `wardrobe_items.labels jsonb default '{}'` (GIN jsonb_path_ops),
+`tags text[] default '{}'` (GIN), `labelled_at`. **Daniel's rule: tags live in ONE place in the app — the finder's search
+box matches them; no chips, no tag editor, nothing else in the UI changes.** The agent does all labelling through the
+connector → **33 tools**. Slice: `opus5-changes/2026-10-03-wardrobe-labels/` (NOTES.md + patch).
+- **The shape** (from Daniel's labelling run, `/Volumes/SSD 1TB/AIOFM/wardrobe_labels/labels.json`, 277 items; quoted verbatim
+  in every `labels` description the agent reads): `{name, category: "full outfit"|"top"|"bottom"|"swimwear"|"dress"|"accessory",
+  folder (casual|streetwear|lounge|going-out|gym|swim|fall-winter|dress|lingerie), garments[], footwear, accessories[], colors[],
+  vibe, settings[], season[], coverage, tags[] (lowercase, ≈8 per item), quality: "good"|"ok", notes, set: "full set"|"single
+  piece"|"one-piece"}`. Not enforced beyond: an object, ≤ 8 KB as JSON. The label's `folder` is a word (a suggested
+  vocabulary), not the library folder (`wardrobe_move` moves pictures). A `tags` list inside `labels` is LIFTED into the `tags`
+  column (joined with any top-level tags) and not kept in `labels` — tags live in one place.
+- **Tags**: stored trimmed, lowercased, inner spaces collapsed, deduplicated; ≤ 40 tags × 40 characters (refused beyond, not cut).
+- **Tools** (`manage.ts`): `wardrobe_label {id, labels?, tags?, mode}` and `wardrobe_label_many {items: [{id, labels?, tags?}] (1–50),
+  mode}`. `mode` merge (default): labels shallow-merged over the stored ones (a key set to `null` is removed), tags unioned;
+  set: each of labels / tags GIVEN replaces the stored one (the other is kept; `{}` / `[]` clear). Every entry is checked first
+  (`readWardrobeLabels`, pure): any foreign id, a duplicated id or one invalid entry → the whole call refused, nothing written.
+  Answers the rows as `list_wardrobe` shows them. Free; not stopped by the Agent switch (an edit, like `save_to_wardrobe`).
+- **One-call save**: `save_to_wardrobe {url, kind, folder?, name?, labels?, tags?}` (`act.ts`) — a new item lands labelled
+  (checked before anything is written); the same picture saved again gets them merged in (`labelled: true`).
+- **`list_wardrobe`**: every item carries `labels` + `tags` (+ `unlabelled: true` when `labels` is `{}`); `tag_counts` = the 50
+  most used tags `{tag, count}` in the kind / folder asked, taken BEFORE the label filters (the vocabulary). Filters, all must
+  hold: `tags` (ALL) and `any_tags` → SQL `tags @> / &&` (the array literal quoted, so a tag with a comma or quote works);
+  `category`, `quality`, `label_folder`, `season` → SQL as one `labels @> {…}` (exact, lowercased); `color`, `setting` (a
+  substring of any element: "blue" finds "dark blue", "street" finds "street day") and `unlabelled` → in memory after the
+  read. A filter that matches nothing answers an empty list. Server: `listWardrobeForUser(admin, user, kind?, filters?)`,
+  `setWardrobeLabels` / `readWardrobeLabels` / `writeWardrobeLabels`, `normalizeTags`, `tagCounts`, `toWardrobeItem` (every read:
+  absent → `{}` / `[]`) in `src/lib/wardrobeServer.ts`.
+- **The finder** (`WardrobeFinder.tsx`, `matchesWardrobeSearch` in `src/lib/wardrobe.ts`): the search box also matches the tags
+  and the label's `name` / `category` / `colors` / `vibe`, case aside — every typed word must appear somewhere ("ribbed
+  sandals"). The tiles are unchanged (no chips). `/api/wardrobe` GET returns `labels` + `tags` (the finder reads them).
+- Gates: manage golden 141 (section F); walk `design/showcase/wardrobe-labels-walk.mjs` (live :3005, daniel: labels one outfit
+  with the first labels.json entry, filters find it, the finder search shows only it with no chip, then restores its labels +
+  tags; its `labelled_at` stays stamped) — 19 passed 2026-10-03.
 
 ## Known gaps (named, accepted 2026-10-02)
 - The guard is best-effort: two parallel paid calls can each pass by one job / one estimate (a locking DB function would fix it).

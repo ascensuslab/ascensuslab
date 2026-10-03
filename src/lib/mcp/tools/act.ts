@@ -50,7 +50,8 @@ import { clipIsTooLong, clipTooLong, readWanJob } from "@/lib/wan/request";
 import { WAN_RATIOS, WAN_RESOLUTIONS, wanAutoDuration, wanSettings } from "@/lib/wan/settings";
 import { picUrl, type WanAnalyzeResult, type WanJob, type WanRatio, type WanResolution, type WanSettingsInput } from "@/lib/wan/types";
 import { normalizeFolder, WARDROBE_FOLDER_ERROR, type WardrobeKind } from "@/lib/wardrobe";
-import { WARDROBE_COLS, wardrobeDbError } from "@/lib/wardrobeServer";
+import { LABELS_INPUT, TAGS_INPUT } from "@/lib/mcp/tools/manage";
+import { WARDROBE_COLS, readWardrobeLabels, toWardrobeItem, wardrobeDbError, writeWardrobeLabels } from "@/lib/wardrobeServer";
 import { startWanJob, type StartWanInput, type StartWanResult } from "@/lib/wanStart";
 
 type Obj = Record<string, unknown>;
@@ -314,6 +315,10 @@ const wardrobeShape = {
   kind: z.enum(["outfit", "background", "misc"]).describe("outfit (→ outfit_id), background (→ background_id) or misc (→ misc[].url of generate_video)."),
   folder: z.string().optional().describe("A folder in that wardrobe tab, e.g. \"agent/props\" (names separated by /); omit = the top."),
   name: z.string().optional().describe("A display name, ≤ 200 characters."),
+  labels: LABELS_INPUT.optional().describe(
+    `${LABELS_INPUT.description} Optional: the new item lands labelled in this one call (an item already saved gets them merged in, as wardrobe_label mode merge).`,
+  ),
+  tags: TAGS_INPUT.optional(),
 };
 
 /** The guard's stamp on the row (glue: the start cores spread `extraParams` into params). */
@@ -559,7 +564,8 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
       title: "Keep a picture in the wardrobe",
       description:
         "Add one of your own pictures (e.g. a finished generate_image output) to the owner's wardrobe as an outfit, a background or a Misc reference, "
-        + "so later videos can use it (outfit_id / background_id / misc). Free; the file is not copied. The same picture saved twice returns the first item.",
+        + "so later videos can use it (outfit_id / background_id / misc). Free; the file is not copied. The same picture saved twice returns the first item. "
+        + "Optional labels + tags (lowercase) label it in the same call (see wardrobe_label for the shape).",
       inputSchema: wardrobeShape,
       annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -591,7 +597,7 @@ const MAX_ITEM_NAME = 200;
  *  (Daniel, 2026-10-02: a generated picture is kept as is) instead of "under wardrobe/<user>/". */
 export async function saveToWardrobe(
   ctx: Pick<McpCtx, "admin" | "userId">,
-  args: { url: string; kind: WardrobeKind; folder?: string; name?: string },
+  args: { url: string; kind: WardrobeKind; folder?: string; name?: string; labels?: Record<string, unknown>; tags?: string[] },
 ): Promise<Obj> {
   const url = args.url.trim();
   if (!isUserFile(url, ctx.userId)) throw new McpRefusal("Not saved: the url must be one of your own files on our storage.");
@@ -599,6 +605,10 @@ export async function saveToWardrobe(
   const folder = args.folder === undefined ? "" : normalizeFolder(args.folder);
   if (folder === null) throw new McpRefusal(`Not saved: ${WARDROBE_FOLDER_ERROR}`);
   const name = (args.name ?? "").trim().slice(0, MAX_ITEM_NAME) || null;
+  // labels (2026-10-03): checked before any read or write; absent → the row's defaults ({} / [])
+  const labelling = args.labels !== undefined || args.tags !== undefined;
+  const fresh = labelling ? readWardrobeLabels({ labels: {}, tags: [] }, { labels: args.labels, tags: args.tags, mode: "set" }) : null;
+  if (fresh && "error" in fresh) throw new McpRefusal(`Not saved: ${fresh.error}`);
 
   const { data: had, error: hadErr } = await ctx.admin
     .from("wardrobe_items")
@@ -610,7 +620,14 @@ export async function saveToWardrobe(
     .limit(1)
     .maybeSingle();
   if (hadErr) throw wardrobeDbError(hadErr);
-  if (had) return { item: had, existed: true, use: howToUse(args.kind) };
+  if (had) {
+    const item = toWardrobeItem(had);
+    if (!labelling) return { item, existed: true, use: howToUse(args.kind) };
+    const next = readWardrobeLabels(item, { labels: args.labels, tags: args.tags, mode: "merge" });
+    if ("error" in next) throw new McpRefusal(`Not labelled (the picture was already saved): ${next.error}`);
+    const now = await writeWardrobeLabels(ctx.admin, ctx.userId, item.id, next);
+    return { item: now ?? item, existed: true, labelled: !!now, use: howToUse(args.kind) };
+  }
 
   const { data: last, error: sortErr } = await ctx.admin
     .from("wardrobe_items")
@@ -625,11 +642,21 @@ export async function saveToWardrobe(
   const sort = last ? (Number((last as { sort: unknown }).sort) || 0) + 1 : 0;
   const { data, error } = await ctx.admin
     .from("wardrobe_items")
-    .insert({ user_id: ctx.userId, kind: args.kind, folder, url, name, width: null, height: null, sort })
+    .insert({
+      user_id: ctx.userId,
+      kind: args.kind,
+      folder,
+      url,
+      name,
+      width: null,
+      height: null,
+      sort,
+      ...(fresh && !("error" in fresh) ? { labels: fresh.labels, tags: fresh.tags, labelled_at: new Date().toISOString() } : {}),
+    })
     .select(WARDROBE_COLS)
     .single();
   if (error) throw wardrobeDbError(error);
-  return { item: data, saved: true, use: howToUse(args.kind) };
+  return { item: toWardrobeItem(data), saved: true, use: howToUse(args.kind) };
 }
 
 const howToUse = (kind: WardrobeKind): string =>
