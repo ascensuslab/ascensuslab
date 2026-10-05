@@ -19,6 +19,7 @@
     "mcp:read-golden": "tsx scripts/mcp-read-golden.mts",
     "mcp:act-golden": "tsx scripts/mcp-act-golden.mts",
     "mcp:manage-golden": "tsx scripts/mcp-manage-golden.mts",
+    "mcp:carousel-golden": "tsx scripts/mcp-carousel-golden.mts",
     "swap:prompt-golden": "tsx scripts/swap-prompt-golden.mts",
     "swap:ui-golden": "tsx scripts/swap-ui-golden.mts",
     "swap:bulk-golden": "tsx scripts/swap-bulk-golden.mts",

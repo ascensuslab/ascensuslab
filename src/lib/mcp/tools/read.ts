@@ -22,6 +22,7 @@ import { CHARACTER_ROLES, defaultAsset, type CharacterWithAssets } from "@/lib/c
 import { listCharactersForUser, readUuid } from "@/lib/charactersServer";
 import { reconcileUserDescribes } from "@/lib/describes";
 import { reconcileUserGenerations } from "@/lib/generations";
+import { readCarouselParams } from "@/lib/carousel/types";
 import { ROW_COLUMNS, isVideoJob, readUpscaleParams, rowToJob, type GenRow } from "@/lib/jobs";
 import { PRESIGN_EXPIRES_S, PRESIGN_MAX_IMAGE_BYTES, PRESIGN_MAX_VIDEO_BYTES, presignUpload } from "@/lib/mcp/presign";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
@@ -167,6 +168,9 @@ export function jobView(row: GenRow, full = true): Obj {
   };
   const via = isObj(p.via) ? p.via : null;
   const bulk = isObj(p.bulk) ? p.bulk : null;
+  // a carousel slide (2026-10-05): which carousel, which slide — get_carousel has the whole group
+  const cp = readCarouselParams(p);
+  const carousel = cp ? { id: cp.id, idx: cp.idx, of: cp.of, style: cp.style, n: cp.n, slide: `${cp.style}_${cp.n}` } : null;
   const out: Obj = {
     id: row.id,
     status: STATUS_WORD[row.status] ?? row.status,
@@ -190,6 +194,7 @@ export function jobView(row: GenRow, full = true): Obj {
     settled_at: str(p.settledAt),
     via,
     ...(bulk ? { bulk } : {}),
+    ...(carousel ? { carousel } : {}),
     job_ref: row.provider_job_id,
   };
   if (full) out.job = job;
@@ -221,7 +226,7 @@ const STATUS_FILTER: Record<string, string[] | null> = {
 
 export type ListJobsArgs = {
   status?: "running" | "done" | "failed" | "all";
-  mode?: "video" | "swap" | "upscale" | "any";
+  mode?: "video" | "swap" | "upscale" | "carousel" | "any";
   since?: string;
   limit?: number;
   character_id?: string;
@@ -332,9 +337,9 @@ export const READ_SHAPES = {
       .default("all")
       .describe('"running" = queued or generating, "done" = finished with output, "failed" = ended with an error, "all" (default).'),
     mode: z
-      .enum(["video", "swap", "upscale", "any"])
+      .enum(["video", "swap", "upscale", "carousel", "any"])
       .default("any")
-      .describe('"video" = Wan 3.0 videos, "swap" = Qwen character images, "upscale" = upscaled videos, "any" (default).'),
+      .describe('"video" = Wan 3.0 videos, "swap" = Qwen character images, "upscale" = upscaled videos, "carousel" = carousel slides (one row per slide; get_carousel groups them), "any" (default).'),
     since: z.string().datetime({ offset: true }).optional().describe('Only jobs created at or after this ISO time, e.g. "2026-10-02T00:00:00Z".'),
     limit: z.number().int().min(1).max(100).default(20).describe("How many, newest first: 1–100 (default 20)."),
     character_id: uuid("character_id").optional().describe("Only jobs made with this character (an `id` from list_characters)."),
@@ -487,7 +492,8 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
       title: "List jobs",
       description:
         "The user's jobs, newest first, as the Studio feed shows them (archived ones never; failed ones the user cleared only with " +
-        "include_cleared). Each: id, status, kind, output_urls, settings, cost, error, character_id, via — no prompt (get_job has it).",
+        "include_cleared). Each: id, status, kind, output_urls, settings, cost, error, character_id, via — no prompt (get_job has it). " +
+        "A carousel slide (mode \"carousel\") also carries carousel {id, idx, of, style, n, slide}: list_carousels / get_carousel show the whole group.",
       inputSchema: READ_SHAPES.list_jobs,
       annotations: { readOnlyHint: true },
     },

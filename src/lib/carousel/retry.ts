@@ -92,7 +92,15 @@ export async function retryCarouselSlide(
   admin: SupabaseClient,
   userId: string,
   row: { id: string; provider_job_id?: string | null },
-  opts: { source: RetrySource; key?: string; reason?: string; deadlineMs?: number },
+  opts: {
+    source: RetrySource;
+    key?: string;
+    reason?: string;
+    deadlineMs?: number;
+    /** extra keys merged into the row's params at the claim (the MCP server's `via` stamp, so the token's daily
+     *  cap counts the resend); the core's own keys win */
+    extraParams?: Record<string, unknown>;
+  },
 ): Promise<RetryCarouselResult> {
   const auto = opts.source === "auto";
   const deadline = opts.deadlineMs ?? Date.now() + 120_000;
@@ -143,6 +151,7 @@ export async function retryCarouselSlide(
   const rawCarousel = isObj(p.carousel) ? p.carousel : {};
   const params: Obj = {
     ...rest,
+    ...(opts.extraParams ?? {}),
     carousel: { ...rawCarousel, retried: c.retried + 1 },
     resubmittedAt: new Date().toISOString(),
     ...(keyInfo ? { atlasKey: keyInfo } : {}),

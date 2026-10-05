@@ -3,7 +3,7 @@
 // tool group registered against the request's McpCtx. Each group lives in its own file and exports
 // register<Group>(server, ctx) — budget (auth slice), read / trending / prompt (read slice), act (act slice),
 // manage (2026-10-03: edit / delete the wardrobe and the characters), atlas (2026-10-03: see / add / name /
-// switch / remove the Atlas keys).
+// switch / remove the Atlas keys), carousel (2026-10-05: the Studio's carousels and Bulk › Carousels).
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerBudget } from "@/lib/mcp/tools/budget";
 import { registerRead } from "@/lib/mcp/tools/read";
@@ -12,6 +12,7 @@ import { registerPrompt } from "@/lib/mcp/tools/prompt";
 import { registerAct } from "@/lib/mcp/tools/act";
 import { registerManage } from "@/lib/mcp/tools/manage";
 import { registerAtlas } from "@/lib/mcp/tools/atlas";
+import { registerCarousel } from "@/lib/mcp/tools/carousel";
 import { MCP_INSTRUCTIONS, type McpCtx } from "@/lib/mcp/types";
 
 export const MCP_SERVER_NAME = "realstagram";
@@ -29,5 +30,6 @@ export function buildServer(ctx: McpCtx): McpServer {
   registerAct(server, ctx);
   registerManage(server, ctx);
   registerAtlas(server, ctx);
+  registerCarousel(server, ctx);
   return server;
 }

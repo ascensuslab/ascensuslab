@@ -72,8 +72,12 @@ the first run keep the octet-stream label — relabel on Daniel's word). Bulk: 2
 photo read `hidden` → `useRef false`, no face input, the §2b prompt ("stays hidden", no "Image 2"); the batch row stayed
 `running` after everything settled (the client marks `done` only while the monitor is open — swap / upscale behave the same; it
 flips on the next open). Not yet verified: Atlas's webhook for `generateImage` (prod only), the Costs page line by eye.
-**NEXT (Daniel):** the prod check after the push; MCP has NO carousel tool yet (`generate_carousel` = the next slice on Daniel's
-word). Fable checks the rows
+**MCP (slice F, `opus5-changes/2026-10-05-mcp-carousel/`, docs/MCP.md "Carousels (2026-10-05)"): 10 tools → 49** — `plan_carousel`,
+`generate_carousel`, `carousel_again`, `retry_carousel_slide`, `get_carousel`, `list_carousels`, `create_carousel_batch`,
+`run_carousel_batch`, `get_carousel_batch`, `cancel_carousel_batch`; slide rows read as mode "carousel" in `list_jobs`; the same guard
+as video (daily cap; a whole carousel = ONE in-flight job — `guard.ts` `inFlightJobs`); goldens `mcp:carousel-golden` 96, `mcp:golden` 127;
+walk 21/21 on the admin account (where Daniel's real carousels live). Prod check of `4f77418` was 6/6.
+**NEXT (Daniel):** Fable checks the rows
 (`params.carousel`, the `atlas:` ids, `settledBy`), R2 HEAD on `<style>_<n>.jpg`, the Costs line, Atlas's webhook for
 `generateImage`, the output content type — then a 2-photo Bulk batch; then commit + push + the prod check (`GET /api/video`,
 `POST /api/video/trim`, and now `POST /api/carousel` with a bad body → 400 not 500).

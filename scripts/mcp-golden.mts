@@ -186,10 +186,12 @@ check("B15 sumSpend = the sum of the rows", near(sumSpend(ROWS.map((r) => r.row)
     userId: UID, tokenId: TID, tokenName: "Agent", capUsd: 2, maxInFlight: 2, paused: false, ...o,
   });
   const fixture = ROWS.map((r) => r.row);
-  const mk = (over: { spend?: Answer; flight?: Answer; pages?: Any[][] } = {}) =>
+  const isCarouselQ = (q: Q) => q.filters.some((x) => x[0] === "eq" && x[1] === "mode" && x[2] === "carousel");
+  const mk = (over: { spend?: Answer; flight?: Answer; pages?: Any[][]; carousel?: Answer } = {}) =>
     fakeDb((q) => {
       if (q.table !== "generations") return { error: { message: `unexpected table ${q.table}` } };
       if (q.opts?.head) return over.flight ?? { count: 1 };
+      if (isCarouselQ(q)) return over.carousel ?? { data: [] };
       if (over.pages) return { data: over.pages[Math.floor((q.range?.[0] ?? 0) / 1000)] ?? [] };
       return over.spend ?? { data: fixture };
     });
@@ -233,8 +235,25 @@ check("B15 sumSpend = the sum of the rows", near(sumSpend(ROWS.map((r) => r.row)
   const tail = [{ status: "completed", mode: "video", wan: true, atlasUsd: 1 }];
   const f15 = mk({ pages: [big, tail] });
   const b15 = await guardLib.createGuard(f15.db, tok(), () => NOW).budget();
-  const ranges = f15.log.filter((q) => !q.opts?.head).map((q) => q.range);
+  const ranges = f15.log.filter((q) => !q.opts?.head && !isCarouselQ(q)).map((q) => q.range);
   check("C15 paging past 1,000 rows: two pages, every row summed", near(b15.spentTodayUsd, 2) && eq(ranges, [[0, 999], [1000, 1999]]), `${b15.spentTodayUsd} ${JSON.stringify(ranges)}`);
+  // a carousel is ONE job in flight (2026-10-05, Fable): its slide rows share params.carousel.id
+  const cid = (id: string, n: number) => Array.from({ length: n }, () => ({ cid: id }));
+  const inflight = async (rows: number, carousel: Any[]) => (await guardLib.createGuard(mk({ flight: { count: rows }, carousel: { data: carousel } }).db, tok(), () => NOW).budget()).inFlight;
+  check("C16 8 slide rows of one carousel = 1 job in flight", (await inflight(8, cid("c1", 8))) === 1);
+  check("C17 two carousels (8 + 4 slide rows) = 2 jobs in flight", (await inflight(12, [...cid("c1", 8), ...cid("c2", 4)])) === 2);
+  check("C18 a carousel (8 slides) + a video = 2 jobs in flight", (await inflight(9, cid("c1", 8))) === 2);
+  check("C19 no carousel: every row one job (3 rows = 3)", (await inflight(3, [])) === 3);
+  const f20 = mk({ flight: { count: 8 }, carousel: { data: cid("c1", 8) } });
+  const e20 = await rejects(guardLib.createGuard(f20.db, tok({ maxInFlight: 1 }), () => NOW).assertSlot());
+  const e20b = await rejects(guardLib.createGuard(mk({ flight: { count: 8 }, carousel: { data: cid("c1", 8) } }).db, tok({ maxInFlight: 2 }), () => NOW).assertSlot());
+  check("C20 max 1: one carousel in flight takes the slot ('1 job is'); max 2: a second may start", e20 instanceof McpRefusal && /^1 job is in flight/.test(e20.message) && e20b === null, String(e20));
+  const cq = f20.log.find(isCarouselQ)!;
+  check("C21 the carousel query: user, mode carousel, pending/processing, last 24 h, ids only", cq.cols === "cid:params->carousel->>id" &&
+    has(cq, "eq", "user_id", UID) && has(cq, "in", "status", ["pending", "processing"]) && has(cq, "gte", "created_at", "2026-10-01T15:04:05.000Z"), JSON.stringify(cq));
+  const e22 = await rejects(guardLib.createGuard(mk({ flight: { count: 2 }, carousel: { error: { message: "down2" } } }).db, tok(), () => NOW).assertSlot());
+  check("C22 the carousel read fails → refuses (fail closed)", e22 instanceof McpRefusal && /could not be counted \(down2\)/.test(e22.message), String(e22));
+  check("C23 inFlightJobs (pure): 8 rows / one id = 1, a row without an id stays one", guardLib.inFlightJobs(8, Array(8).fill("a")) === 1 && guardLib.inFlightJobs(3, ["a", null, "a"]) === 2 && guardLib.inFlightJobs(0, []) === 0);
   const s16 = g.stamp();
   check("C16 stamp() = { via: { token, tokenName, at } }", eq(s16, { via: { token: TID, tokenName: "Agent", at: NOW.toISOString() } }), JSON.stringify(s16));
   const f17 = fakeDb((q) => (q.opts?.head ? { count: 0 } : { data: [

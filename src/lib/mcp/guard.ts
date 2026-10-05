@@ -12,7 +12,9 @@
 //               time too), else estSwapUsd(steps, batch) while in flight (0 once failed without one)
 //               + params.promptMeta.usd (the one-click Gemini prompt)
 // In flight = this user's rows (ANY origin: the Studio's count too) with status pending / processing,
-// created in the last 24 h (a ghost row never blocks forever; no Atlas or RunPod job lives that long).
+// created in the last 24 h (a ghost row never blocks forever; no Atlas or RunPod job lives that long) —
+// except carousel slides (mode "carousel", 2026-10-05, Fable): every slide row sharing one params.carousel.id
+// is ONE job, so a carousel of 8 slides takes one slot (the Agent page's Status count reads the same helper).
 // BEST-EFFORT: a read, then the act — two calls racing can both pass at max − 1 slots or just under the
 // cap. Fine for one agent calling tools one at a time; a hard limit needs a locking DB function.
 // Not counted: write_video_prompt's ≈ $0.01 when no video follows (no row carries it) — accepted gap.
@@ -141,8 +143,17 @@ export async function spendTodayByToken(db: SupabaseClient, userId: string, now 
   return by;
 }
 
+/** Jobs in flight from the row count and the carousel ids of the in-flight carousel slide rows: every row
+ *  is one job, except that the slide rows of one carousel (one params.carousel.id) are one job together. A
+ *  slide row without an id stays one job. Pure. */
+export function inFlightJobs(rows: number, carouselIds: readonly (string | null | undefined)[]): number {
+  const ids = carouselIds.filter((x): x is string => typeof x === "string" && x.length > 0);
+  return Math.max(0, rows - ids.length) + new Set(ids).size;
+}
+
 /** This user's jobs in flight: rows of ANY origin with status pending / processing, created in the last
- *  24 h (head count). A read error throws (as a refusal: nothing is sent). */
+ *  24 h (head count), a carousel's slide rows counted once (inFlightJobs). A read error throws (as a
+ *  refusal: nothing is sent). */
 export async function countInFlight(db: SupabaseClient, userId: string, now = new Date()): Promise<number> {
   const since = new Date(now.getTime() - IN_FLIGHT_WINDOW_MS).toISOString();
   const { count, error } = await db
@@ -152,7 +163,19 @@ export async function countInFlight(db: SupabaseClient, userId: string, now = ne
     .in("status", [...IN_FLIGHT_STATUSES])
     .gte("created_at", since);
   if (error) throw new McpRefusal(`The jobs in flight could not be counted (${error.message}), so nothing was sent.`);
-  return count ?? 0;
+  const rows = count ?? 0;
+  if (!rows) return 0;
+  // the in-flight carousel slides' ids (a carousel has ≤ 20 slides; 1000 rows = PostgREST's clamp)
+  const { data, error: cErr } = await db
+    .from("generations")
+    .select("cid:params->carousel->>id")
+    .eq("user_id", userId)
+    .eq("mode", "carousel")
+    .in("status", [...IN_FLIGHT_STATUSES])
+    .gte("created_at", since)
+    .range(0, PAGE - 1);
+  if (cErr) throw new McpRefusal(`The jobs in flight could not be counted (${cErr.message}), so nothing was sent.`);
+  return inFlightJobs(rows, ((data ?? []) as { cid?: string | null }[]).map((r) => r.cid));
 }
 
 export type GuardToken = {

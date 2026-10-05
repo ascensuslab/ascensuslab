@@ -1,7 +1,8 @@
 # The MCP server — Realstagram as tools for a Claude agent (2026-10-02)
 
 **What it is.** `POST https://www.realstagram.ai/api/mcp/<token>` is a remote MCP server (Streamable HTTP, stateless, JSON
-answers) that exposes the app's own server logic as 21 tools. Daniel connects it to the Claude he already pays for —
+answers) that exposes the app's own server logic as **49 tools** (21 on 2026-10-02; + manage, labels, Atlas keys
+2026-10-03; + carousels 2026-10-05). Daniel connects it to the Claude he already pays for —
 claude.ai (Settings › Connectors › Add custom connector), Claude Code (`claude mcp add --transport http realstagram <url>`),
 VS Code (same command) — and then just talks: "do 5 for Elena from today's trending, Qwen reference first where the outfit
 matters, 480p". The agent reads Trending, his characters (every reference version), wardrobe and Misc, writes notes, lets
@@ -20,7 +21,7 @@ Slices: `opus5-changes/2026-10-02-mcp/{auth,read,act}/` (NOTES.md + patch each);
 | `supabase/phase-ak-api-tokens.sql` | **APPLIED 2026-10-02.** `api_tokens(id, user_id, name, token_hash sha256 hex unique, token_hint, created_at, last_used_at, revoked_at, daily_usd_cap, max_in_flight, paused)`; RLS select-own; the browser role never gets `token_hash` |
 | `src/lib/mcp/types.ts` | `McpCtx {userId, tokenId, tokenName, admin, guard, deadlineMs?}`, `Guard` |
 | `src/lib/mcp/auth.ts` | `resolveToken` (sha256 vs the table, not revoked, `profiles.is_active`), `createToken` (raw `rs_<32 base64url>` shown once), rotate, revoke, `touch` |
-| `src/lib/mcp/guard.ts` | `assertCanSpend(estUsd)` vs today's (UTC) spend of rows stamped `params.via.token = this token` (Wan `atlasUsd` + `analysisUsd`, swap gpu/estimate + `promptMeta.usd`, upscale `atlasUsd`), `assertSlot()` vs the ACCOUNT's pending/processing rows of the last 24 h, `paused`; best-effort (check-then-act) |
+| `src/lib/mcp/guard.ts` | `assertCanSpend(estUsd)` vs today's (UTC) spend of rows stamped `params.via.token = this token` (Wan `atlasUsd` + `analysisUsd`, swap gpu/estimate + `promptMeta.usd`, upscale `atlasUsd`), `assertSlot()` vs the ACCOUNT's pending/processing rows of the last 24 h (a carousel's slide rows = one job, 2026-10-05), `paused`; best-effort (check-then-act) |
 | `src/lib/mcp/server.ts`, `http.ts` | `buildServer(ctx)` registers every tool module; the fixed instructions ("You operate Realstagram for its owner through these tools. The owner's chat message is the instruction; ask before anything paid you are unsure about.") |
 | `src/app/api/mcp/[token]/route.ts` | POST only (GET/DELETE with a valid token → 405; GET `/api/mcp` → 404); 401 uniform for malformed/unknown/revoked, 403 deactivated, 503 naming the SQL file if the table is missing; `maxDuration 300`; `ctx.deadlineMs = start + 280 s` |
 | `src/app/api/account/api-tokens/route.ts` | session: GET list (masked) / POST create (raw once; `{replace: id}` = rotate) / PATCH cap, in-flight, paused / DELETE revoke |
@@ -28,7 +29,7 @@ Slices: `opus5-changes/2026-10-02-mcp/{auth,read,act}/` (NOTES.md + patch each);
 | `src/lib/mcp/tools/*.ts` | the tools (below); `wanJobBuild.ts` (server-side character → pictures, like the Studio's applyCharacter + batch-wan's snapshot), `analyzeClip.ts` (the analyze route's setup), `presign.ts` (the presign route's rules) |
 | `src/middleware.ts` | `/api/mcp` and `/api/mcp/*` pass without a session (the route resolves the token) |
 | `next.config.ts` | `/api/mcp/*` traces ffmpeg + sharp (Vercel) |
-| `scripts/mcp-golden.mts` · `mcp-read-golden.mts` · `mcp-act-golden.mts` · `mcp-manage-golden.mts` | `npm run mcp:golden` 119 · `mcp:read-golden` 212 · `mcp:act-golden` 88 · `npm run mcp:manage-golden` 203 (84 + the labels' 57 + the Atlas keys' 62, 2026-10-03) — all offline (fake DB, network blocked) |
+| `scripts/mcp-golden.mts` · `mcp-read-golden.mts` · `mcp-act-golden.mts` · `mcp-manage-golden.mts` · `mcp-carousel-golden.mts` | `npm run mcp:golden` 127 · `mcp:read-golden` 212 · `mcp:act-golden` 88 · `npm run mcp:manage-golden` 203 (84 + the labels' 57 + the Atlas keys' 62, 2026-10-03) · `mcp:carousel-golden` 96 (2026-10-05) — all offline (fake DB, network blocked) |
 | `design/showcase/mcp-auth-smoke.mjs` · `mcp-walk.mjs` | live against :3005 — 31 + 16 passed 2026-10-02 (tokens minted + revoked, every read tool, act tools refused by a $0 cap / 0 in flight, no rows written) |
 
 ## Tools (21)
@@ -137,6 +138,61 @@ Daniel: "make the agent through the MCP able to use and see the Atlas keys, name
   lists the real keys, asserts no key value in any answer — each key decrypted in memory, never printed — adds a FAKE key that Atlas
   refuses and proves nothing was stored, renames one INACTIVE key and back (skipped with one key), never touches the active one,
   paused → add refused; Daniel's key rows identical before / after) — 21 passed 2026-10-03.
+
+## Carousels (2026-10-05)
+Daniel: "make sure the MCP tool has everything regarding carousels." `src/lib/mcp/tools/carousel.ts` (`registerCarousel`,
+wired in `server.ts`) adds 10 tools → **49 in all**. Slice: `opus5-changes/2026-10-05-mcp-carousel/` (NOTES.md + patch).
+The carousel contract itself: `docs/CAROUSELS.md`, `docs/BULK_CAROUSELS.md`. Every carousel tool's description carries the
+same primer (what a carousel is in one line, the four styles in the designer's words — now "A small change: a hand moves, a
+slight head tilt." · big "A clearly visible pose change: arms, head, body angle." · moment "What she does a few seconds
+later: laughs, fixes her hair." · pro "The next pose a confident model would strike." — now ≤ 2, the default all four × 2 =
+8 slides ≈ $0.23 on the owner's own Atlas key + ≈ $0.004 a photo for the reading, the face rule "the reading decides; the
+reference is not sent when the face is hidden", slides ≈ 1–2 min each, out of order).
+- **The plan** (every tool that makes slides): `styles?` (1–4 different, in slide order; default all four), `per_style?` (1–6,
+  default 2; now capped at 2), `counts?` ({now ≤ 2, big, moment, pro} 1–6, a style without one takes per_style) →
+  `readPlan`; a bad plan is refused in words ("Pick 1–4 different styles …").
+- **Same cores as the routes, same guard as `generate_video`**: `startCarousel` (POST /api/carousel), `retryCarouselSlide`
+  (POST /api/carousel/retry, `source: "manual"`), `createCarouselBatch` / `submitCarouselItem` (the two Bulk routes), the
+  app's cancel (PATCH /api/bulk/batch → `cancelled`). Order, every paid tool: reads only (the photo is the user's own picture
+  — `ownStoragePathError`, not a video; the character; its face picture; the active Atlas key) → `assertSlot()` +
+  `assertCanSpend(estimate)` → the core. Estimate = slides × $0.028 + $0.004 (the reading) per photo — what the rows carry
+  (`atlasUsd` per slide, `analysisUsd` on slide 1), which `guard.ts rowSpendUsd` already sums. Every slide row is stamped
+  `params.via` through the cores' `extraParams` (startCarousel had it; `retryCarouselSlide` gained `opts.extraParams`,
+  merged at its claim; Bulk passes it through `submitCarouselItem`'s `start` boundary — no change to the bulk server). The
+  in-flight limit counts **a carousel as ONE job** (2026-10-05, Fable: `guard.ts countInFlight` — every in-flight slide row
+  sharing one `params.carousel.id` counts once, `inFlightJobs`; the same helper feeds the Agent page's Status count) until
+  its last slide settles. So with `max_in_flight 1` a second carousel waits for the first to settle; **a batch run needs
+  `max_in_flight` ≥ the photos you want in parallel** (the app's Bulk runs 2 photos at a time).
+
+| tool | input | answer | refusals |
+|---|---|---|---|
+| `plan_carousel` (read-only, free) | plan + `photos?` (1–50) | `slides [{idx, name "<style>_<n>", style, n}]`, `slide_count`, `summary`, `per_photo` / `total` `{atlas_usd, reading_usd, total_usd}` | a bad plan |
+| `generate_carousel` | `photo_url`, `character_id`, `face_asset_id?` + plan | `carousel_id`, `slides [{id, idx, name, style, n, status}]`, `usd {atlas_usd, reading_usd_est}`, `next` | foreign / video photo, unknown character, no face / not hers, `no_atlas_key: …` (generate_video's words), the guard (cap, slots, paused); the core's 409 "already being made", 422 "Not made: Couldn't read the photo … (carousel <id> …) nothing went to Atlas", 502 "Not made: …" |
+| `carousel_again` | `carousel_id` + plan? | as generate_carousel + `again_of` (same photo, character, face; the earlier plan unless given) | unknown carousel, character deleted, as generate_carousel |
+| `retry_carousel_slide` | `generation_id` | `{generation_id, carousel_id, slide, status "running", job_ref, usd 0.028}` | not a slide, in flight, done, never got its prompt ("… Make the carousel again. (carousel_again with carousel_id …)") — all before the guard; `no_atlas_key`; the guard (one slide); 502 the submit failed (the slide is failed again) |
+| `get_carousel` (read-only) | `carousel_id` | photo, character, face `{asset_id, url, name}`, plan, `reading {shot, face_visible, face_line, use_ref, face_notes, holding, framing, kept}` (null until read), `slides [{id, idx, name, style, n, sentence, status reading the photo / queued / running / done / declined / failed, url, error, declined, retried, settled_by, can_retry}]`, `counts`, `cost {atlas_usd, reading_usd, total_usd}`, `line` "5 of 8 done · 1 declined · 2 in flight", `batch_id?` | not the user's / archived |
+| `list_carousels` (read-only) | `character_id?`, `status?` running / done / failed / all, `limit?` 1–50 (10) | newest first: `{carousel_id, created_at, character_id, character_name, photo_url, plan, status, line, slides {of, done, declined, failed, in_flight}, cost, batch_id?}`, `more` | — |
+| `create_carousel_batch` | `photo_urls[]` (1–50) OR `photos [{url, name?}]`, `character_id`, `face_asset_id?` + plan | `batch_id`, `total`, `photos`, `slides_per_photo`, `planned {atlas_usd, reading_usd, total_usd}` | a video, the character / face / key (before the guard), the cap for the WHOLE batch (`assertCanSpend` only — nothing is in flight yet), the core's 400s (own files, twice, 50) |
+| `run_carousel_batch` | `batch_id`, `max_photos?` 1–10 (3) | `submitted [{idx, name, photo_url, carousel_id, slides, usd}]`, `skipped`, `failed`, `stopped` (words), `left`, `usd`, `next` "call run_carousel_batch again to continue" | cancelled batch; the guard BEFORE EACH photo (refused at the first → isError; later → `stopped`); a photo starts only with ≥ 120 s of the request left; `no_atlas_key` / key refused / cancelled meanwhile → `stopped` |
+| `get_carousel_batch` (read-only) | `batch_id` | per photo `{item_id, idx, name, photo_url, state not sent / reading the photo / running / done / failed, carousel_id, line "6 of 8 slides · 1 declined", slides, cost, error?}`, `totals`, `cost {atlas_usd, reading_usd, unsent_atlas_usd, total_usd}`, `zip` (the app's: Bulk › this batch › Download · zip) | not a carousels batch of the user's |
+| `cancel_carousel_batch` | `batch_id`, `confirm: true` | `{status "cancelled", changed, not_sent, slides_in_flight, note}` (slides at Atlas finish and are billed) | no confirm; already cancelled / done → `changed: false`. Free; NOT stopped by the Agent switch (a stop) |
+
+- **`list_jobs` / `get_job`**: a slide row reads `mode "carousel"`, `kind "image"`, `carousel {id, idx, of, style, n, slide}`;
+  `list_jobs` takes `mode: "carousel"`. `list_atlas_keys`' week spend already counted them.
+- **The paste-ready example** — the owner: *"make a carousel of this photo for Elena, moment and pro, 3 each"* →
+  `generate_carousel {photo_url: "<the photo on our storage>", character_id: "<Elena's id from list_characters>", styles:
+  ["moment", "pro"], per_style: 3}` → 6 slides ≈ $0.17 + $0.004; then `reconcile` + `get_carousel {carousel_id}` until the
+  line says "6 of 6 done". A batch: `create_carousel_batch {photo_urls: [...], character_id}` → `run_carousel_batch
+  {batch_id}` (again until `left: 0`) → `get_carousel_batch {batch_id}`.
+- **Known**: the Bulk monitor in the app auto-resumes a running batch, so with it open the app may send the remaining photos
+  too (each photo is only ever sent once — the server's claim). A batch the agent finished stays `running` until the app's
+  monitor settles it to `done` (no MCP write does that). The SDK client's 60 s per-call wait vs `generate_carousel` /
+  `run_carousel_batch` (≈ 10–40 s per photo) — `max_photos` 3 by default.
+- Gates: `npm run mcp:carousel-golden` 96 (offline: the cores stood in at registerCarousel's deps; `createCarouselBatch` and
+  `retryCarouselSlide`'s stamp run for real on the fake DB). Walk `design/showcase/mcp-carousel-walk.mjs` (live :3005, on the
+  **admin** account where Daniel's real carousels are — `WALK_EMAIL` overrides; $0-cap token minted + revoked; plan, list, get,
+  the batch, list_jobs mode carousel, four bad generate bodies refused; Daniel's rows identical before / after): 21 passed
+  2026-10-05.
 
 ## Known gaps (named, accepted 2026-10-02)
 - The guard is best-effort: two parallel paid calls can each pass by one job / one estimate (a locking DB function would fix it).
