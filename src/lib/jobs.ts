@@ -5,6 +5,10 @@
 // other here (isVideoJob), plus `upscale` (readUpscaleParams), `kind` "video" and `videoUrl` (the
 // R2 mirror, = images[0]) on the Job. Pure and client-safe: the server reads params.upscale with
 // the same readUpscaleParams (upscaleStart, wanSettle).
+// Carousel slides (2026-10-04, docs/CAROUSELS.md): mode "carousel", one row per slide, params.carousel —
+// `kind` "image" and `carousel` (readCarouselParams) on the Job; the feed groups slides by carousel.id.
+
+import { CAROUSEL_MODE, readCarouselParams, type CarouselParams } from "@/lib/carousel/types";
 
 type JobState = "submitting" | "queued" | "generating" | "done" | "error";
 
@@ -32,8 +36,12 @@ export type Job = {
   /** an upscale row (mode "upscale"): what it was made with — params.upscale, read defensively
    *  (readUpscaleParams). Absent on every other row, and on a row heard without its params. */
   upscale?: UpscaleParams;
-  /** an upscale row: "video" (isVideoJob says the same for every video row) */
-  kind?: "video";
+  /** an upscale row: "video" (isVideoJob says the same for every video row); a carousel slide: "image" */
+  kind?: "video" | "image";
+  /** a carousel slide (mode "carousel"): params.carousel, read defensively (readCarouselParams) —
+   *  the group key is carousel.id, the order carousel.idx (1-based; the original photo is not a row).
+   *  Absent on every other row, and on a row heard without its params (mergeOnto keeps the known one). */
+  carousel?: CarouselParams;
   /** an upscale row, done: the upscaled video — our R2 mirror (= images[0]) */
   videoUrl?: string;
 };
@@ -171,6 +179,8 @@ export function rowToJob(row: GenRow): Job {
   const up = readUpscaleParams(row.params);
   const upscaled = row.mode === UPSCALE_MODE || up !== null;
   const video0 = row.image_urls?.find((u) => typeof u === "string" && !!u);
+  const slide = readCarouselParams(row.params);
+  const isSlide = row.mode === CAROUSEL_MODE || slide !== null;
   return {
     id: row.id,
     dbId: row.id,
@@ -198,8 +208,13 @@ export function rowToJob(row: GenRow): Job {
     ...(up ? { upscale: up } : {}),
     ...(upscaled ? { kind: "video" as const } : {}),
     ...(upscaled && video0 ? { videoUrl: video0 } : {}),
+    ...(slide ? { carousel: slide } : {}),
+    ...(isSlide && !upscaled ? { kind: "image" as const } : {}),
   };
 }
+
+/** A carousel slide card (it carries params.carousel — see Job.carousel). */
+export const isCarouselJob = (j: Job): j is Job & { carousel: CarouselParams } => !!j.carousel;
 
 /** A Realtime UPDATE carries NO `params` when only small columns changed (status, image_urls):
  *  the big jsonb is TOASTed and logical replication sends it as "unchanged" — so the payload has

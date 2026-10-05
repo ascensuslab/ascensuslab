@@ -19,6 +19,9 @@
 //   and SwapFoot: Download, Download all n · zip, Reuse as canvas (→ Studio › Image's canvas) and Run again
 //   (= the old click: /?reuse=, the row's inputs in Studio › Image; R). The lightbox walks the finished
 //   swap images only; a video's click still reuses it in the Studio. A failed ×n row stays one red tile.
+//   Carousels (2026-10-04, opus5-changes/2026-10-04-carousel Slice B): a carousel's slide rows are ONE entry —
+//   the Studio's joined group (components/carousel SlideTile) — and one lightbox item once a slide is done (the
+//   Studio's carousel stage, rail and foot: Download all · zip, This slide, Make again = /?reuse=).
 //   Right (SidePanel): "Thumbnail" (a display-only picture for the cards and the bar — never a
 //   reference, never sent to Wan; null = the default face is shown: characterAvatar; drop or click
 //   → uploadFile with the refs scope → PATCH avatar_url; ✕ → null), the name (saved on blur) and
@@ -40,6 +43,9 @@ import { SwapFoot, SwapRail, slug } from "@/components/studio/SwapRailParts";
 import { swapOf } from "@/components/studio/studioJobs";
 import { swapFrameOf, useSwapStage } from "@/components/studio/useSwapStage";
 import MediaLightbox from "@/components/ui/MediaLightbox";
+import { carouselOf, groupCarousels, type CarouselGroup } from "@/components/carousel/carouselJobs";
+import { SlideTile } from "@/components/carousel/CarouselGroup";
+import { CarouselFoot, CarouselRail, CarouselStage, frameOfSlides, pickUrl, useCarouselStage } from "@/components/carousel/CarouselLightbox";
 import { confirm as confirmDialog } from "@/components/ui/Dialog";
 import SidePanel from "@/components/ui/SidePanel";
 import { WardrobeFinder, shortName } from "@/components/ui/WardrobeFinder";
@@ -172,6 +178,8 @@ export default function CharacterPage({ id }: { id: string }) {
   // the swap images' lightbox: the open row ("<id>" or "<id>#k"), the Studio's swap stage on it
   const [lbId, setLbId] = useState<string | null>(null);
   const stage = useSwapStage(lbId);
+  // a carousel's lightbox (2026-10-04): the pick (0 = the original, k = slide k)
+  const cstage = useCarouselStage(lbId);
   const [outfitOpen, setOutfitOpen] = useState(false);
   const [over, setOver] = useState<RefRole | "avatar" | null>(null); // the card a file is dragged over
   const [avatarUp, setAvatarUp] = useState<string | null>(null); // the thumbnail on its way (local preview)
@@ -583,6 +591,18 @@ export default function CharacterPage({ id }: { id: string }) {
   // ── the swap images' lightbox ──
   // the finished swap images, in the row's order: the lightbox walks these (← →)
   const swaps = new Map((rows ?? []).filter(lightboxable).map((r) => [r.id, rowJob(r)]));
+  // carousels (2026-10-04): a carousel's slide rows are ONE entry of the grid (its group, components/carousel) and one
+  // lightbox item (the Studio's carousel stage, rail and foot) once a slide is done
+  const { list: gridRows, groups: carousels } = groupCarousels(rows ?? []);
+  const shownCarousels = new Map(
+    [...carousels.entries()].filter(([, g]) => g.slides.some((x) => x.status === "completed" && !!x.image_urls?.[0])),
+  );
+  const cAt = (id: string) => {
+    const g = shownCarousels.get(id);
+    if (!g) return null;
+    const frame = frameOfSlides(g.slides.map(rowJob));
+    return { group: g, frame, pick: cstage.pickOf(id, frame) };
+  };
   const at = (id: string) => {
     const job = swaps.get(id);
     if (!job) return null;
@@ -590,8 +610,9 @@ export default function CharacterPage({ id }: { id: string }) {
     return { job, frame, pick: stage.pickOf(id, frame) };
   };
   const runAgain = (id: string) => router.push(`/?reuse=${id}`);
-  const shellId = stage.shellId((id) => swaps.has(id));
+  const shellId = stage.shellId((id) => swaps.has(id) || shownCarousels.has(id));
   const openSwap = shellId ? at(shellId) : null;
+  const openCarousel = shellId ? cAt(shellId) : null;
 
   return (
     <>
@@ -794,8 +815,12 @@ export default function CharacterPage({ id }: { id: string }) {
             </div>
           ) : (
             <VidGrid
-              rows={rows}
-              tile={(r, pieces) => (
+              rows={gridRows}
+              count={(j) => carousels.get(j.id)?.slides.length ?? pageBatchCount(j)}
+              tile={(r, pieces) => {
+                const g = carousels.get(r.id);
+                if (g) return <CarouselCpTile group={g} pieces={pieces} onOpen={(k) => shownCarousels.has(r.id) && setLbId(swapLightboxId(r.id, k))} />;
+                return (
                 <VideoTile
                   r={r}
                   pieces={pieces}
@@ -803,7 +828,8 @@ export default function CharacterPage({ id }: { id: string }) {
                   // inputs in the Studio (as before)
                   onOpen={(k) => (lightboxable(r) ? setLbId(swapLightboxId(r.id, k)) : router.push(`/?reuse=${r.id}`))}
                 />
-              )}
+                );
+              }}
             />
           )}
         </section>
@@ -1003,35 +1029,64 @@ export default function CharacterPage({ id }: { id: string }) {
       </SidePanel>
 
       <MediaLightbox
-        items={[...swaps.entries()].map(([id, job]) => {
+        items={gridRows.flatMap((r) => {
+          const cg = cAt(r.id);
+          if (cg) return [{ id: r.id, url: pickUrl(cg.frame, cg.pick) || undefined, thumb: cg.frame.slides.find((x) => x.status === "done")?.images?.[0], video: false }];
+          const job = swaps.get(r.id);
+          if (!job) return [];
           const frame = swapFrameOf(job);
-          return { id, url: stage.urlOf(frame, stage.pickOf(id, frame)), thumb: frame.results[0], video: false };
+          return [{ id: r.id, url: stage.urlOf(frame, stage.pickOf(r.id, frame)), thumb: frame.results[0], video: false }];
         })}
         openId={shellId}
         onOpen={setLbId}
         topLeft={(it) => it.id.slice(0, 4)}
         title={(it) => {
+          const cg = cAt(it.id);
+          if (cg) return [c.name, "carousel", `${cg.frame.slides.length} slides`].join(" · ");
           const sw = swapOf(swaps.get(it.id) ?? { params: null });
           return [c.name, "image", sw ? `${sw.steps} steps` : null].filter(Boolean).join(" · ");
         }}
         renderMedia={(it) => {
+          const cg = cAt(it.id);
+          if (cg) return <CarouselStage frame={cg.frame} pick={cg.pick} onPick={cstage.setPick} />;
           const sw = at(it.id);
           return sw ? stage.media(sw.frame, sw.pick) : null;
         }}
         topExtra={(it) => {
+          const cg = cAt(it.id);
+          if (cg) return <span className="st-lbpos">{cg.pick === 0 ? "original" : `${cg.pick + 1} / ${cg.frame.slides.length + 1}`}</span>;
           const sw = at(it.id);
           return sw ? stage.top(sw.frame, sw.pick) : null;
         }}
         extraKeys={(e, it) => {
+          const cg = cAt(it.id);
+          if (cg) return cstage.keys(e, cg.frame, cg.pick);
           const sw = at(it.id);
           return sw ? stage.keys(e, sw.frame, sw.pick) : false;
         }}
-        keysLine={openSwap ? stage.keysLine(openSwap.frame) : undefined}
+        keysLine={openCarousel ? cstage.keysLine(openCarousel.frame) : openSwap ? stage.keysLine(openSwap.frame) : undefined}
         renderRail={(it) => {
+          const cg = cAt(it.id);
+          if (cg) {
+            const fid = carouselOf(cg.group.lead)?.faceAssetId?.toLowerCase();
+            const face = (fid && c.assets.face.find((a) => a.id.toLowerCase() === fid)?.url) || avatar || "";
+            return <CarouselRail frame={cg.frame} pick={cg.pick} onPick={cstage.setPick} who={{ name: c.name, face: avatar ?? "" }} faceUrl={face} />;
+          }
           const sw = at(it.id);
           return sw ? <SwapRail job={sw.job} pick={sw.pick} lut={stage.lut} name={c.name} face={avatar ?? ""} /> : null;
         }}
         railFoot={(it) => {
+          const cg = cAt(it.id);
+          if (cg) {
+            return (
+              <CarouselFoot
+                frame={cg.frame}
+                pick={cg.pick}
+                zipName={`${slug(c.name) || "carousel"}-${(carouselOf(cg.group.lead)?.id ?? it.id).slice(0, 8)}`}
+                onMakeAgain={() => runAgain(it.id)}
+              />
+            );
+          }
           const sw = at(it.id);
           if (!sw) return null;
           return (
@@ -1075,17 +1130,50 @@ export default function CharacterPage({ id }: { id: string }) {
 }
 
 /** The Videos grid (8-up; 3 on phone), newest first — a ×n swap row takes n columns and is cut where a
- *  row ends (batchPieces over the grid's own column count). */
-function VidGrid({ rows, tile }: { rows: VideoRow[]; tile: (r: VideoRow, pieces: number[] | undefined) => ReactNode }) {
+ *  row ends (batchPieces over the grid's own column count); a carousel takes its slide count (`count`). */
+function VidGrid({ rows, tile, count = pageBatchCount }: {
+  rows: VideoRow[];
+  tile: (r: VideoRow, pieces: number[] | undefined) => ReactNode;
+  count?: (j: ReturnType<typeof rowJob>) => number;
+}) {
   const phone = useIsPhone();
   const [ref, cols] = useGridCols(phone ? 3 : 8);
-  const pieces = batchPieces(rows.map(rowJob), cols, pageBatchCount);
+  const pieces = batchPieces(rows.map(rowJob), cols, count);
   return (
     <div className="st-cp-vids" ref={ref}>
       {rows.map((r) => (
         <Fragment key={r.id}>{tile(r, pieces.get(r.id))}</Fragment>
       ))}
     </div>
+  );
+}
+
+/** A carousel made with the character (2026-10-04): its slides as the Studio's joined group (components/carousel
+ *  SlideTile); a click on a done slide opens the page's lightbox on it. */
+function CarouselCpTile({ group, pieces, onOpen }: { group: CarouselGroup<VideoRow>; pieces?: readonly number[]; onOpen: (k: number) => void }) {
+  const slides = group.slides.map(rowJob);
+  const photoUrl = carouselOf(group.lead)?.photoUrl ?? "";
+  return (
+    <GroupPieces
+      id={group.lead.id}
+      count={slides.length}
+      pieces={pieces}
+      cell={(k, at) => (
+        <SlideTile
+          j={slides[k]}
+          index={k}
+          count={slides.length}
+          col={at.col}
+          edgeL={at.edgeL}
+          edgeR={at.edgeR}
+          box="st-tile st-cp-vid"
+          photoUrl={photoUrl}
+          who={null}
+          download={false}
+          onOpen={() => onOpen(k)}
+        />
+      )}
+    />
   );
 }
 

@@ -34,6 +34,12 @@
 // turns the card into the failed tile with the reason (`unsent` when no row was written), like the Video
 // bar's. The lightbox's "Upscale" on a finished video = upscaleRow (that video in the Upscale tab); Reuse of
 // an upscale row = "Run again" (reuseUpscale: its source and resolution back in the tab).
+//
+// Studio › Carousel (2026-10-04 — opus5-changes/2026-10-04-carousel/PLAN.md Slice B): the fourth tab, Nano Banana on
+// the user's own Atlas key; its form and runs `carousel` (useCarousel — one photo + a character → the original plus
+// a few slides). Its Generate lands one card per planned slide at once (mode "carousel"; the gallery joins them
+// into one group), then POST /api/carousel. Reuse of a slide row = "Make again" (carousel.makeAgain: the same
+// photo, character, face and plan in the Carousel tab).
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -71,12 +77,15 @@ import {
   useUpscale,
   type UpscaleSnapshot,
 } from "@/components/studio/useUpscale";
+import { useCarousel } from "@/components/studio/useCarousel";
+import { isCarouselJob } from "@/components/carousel/carouselJobs";
 
 /** Studio › Video's filter pills: every video, one character's (by name), the failed ones. */
 export type VideoFilter = { kind: "all" } | { kind: "failed" } | { kind: "character"; name: string };
 
-/** The bar's tab (2026-09-29): Video (Wan 3.0) | Image (the one-click swap) | Upscale (BytePlus, 2026-09-30). */
-export type BarMode = "video" | "image" | "upscale";
+/** The bar's tab (2026-09-29): Video (Wan 3.0) | Image (the one-click swap) | Upscale (BytePlus, 2026-09-30) |
+ *  Carousel (Nano Banana, 2026-10-04). */
+export type BarMode = "video" | "image" | "upscale" | "carousel";
 const MODE_KEY = "rs.bar.mode";
 
 /** The POST /api/swap body (docs/SWAP_QWEN21.md): the one-click path sends the Notes (`task`);
@@ -203,6 +212,8 @@ export function useStudioState() {
     hydrateFilter("swap");
     // the upscales (mode "upscale") — a no-op until the feed's kind-aware backfill knows the kind (glue)
     hydrateFilter("upscale");
+    // the carousel slides (mode "carousel", 2026-10-04)
+    hydrateFilter("carousel");
   }, [hydrateFilter]);
   // The bar's tab: "video" until the stored one is read (after mount — the server render has no
   // localStorage), then kept on every change.
@@ -211,7 +222,7 @@ export function useStudioState() {
     queueMicrotask(() => {
       try {
         const kept = localStorage.getItem(MODE_KEY);
-        if (kept === "image" || kept === "upscale") setModeState(kept);
+        if (kept === "image" || kept === "upscale" || kept === "carousel") setModeState(kept);
       } catch {
         // private window: the Video tab
       }
@@ -225,6 +236,17 @@ export function useStudioState() {
       // private window: not kept
     }
   };
+  // The Carousel tab (Nano Banana on the user's Atlas key, 2026-10-04): its form and runs. Its default character
+  // is the Image tab's; the key's state is the Video tab's read.
+  const carousel = useCarousel({
+    characters: video.characters,
+    defaultCharacterId: image.characterId,
+    keyMissing: video.keyMissing,
+    setJobs,
+    showBar: () => setMode("carousel"),
+    openKeyPanel: () => video.openKeyPanel(),
+    markKeyMissing: () => video.setKeyMeta({ set: false, last4: null }),
+  });
   const [videoFilter, setVideoFilter] = useState<VideoFilter>({ kind: "all" });
   // Lightbox: the open job's REACT key (works for optimistic cards too).
   const [lightboxId, setLightboxId] = useState<string | null>(null);
@@ -746,6 +768,12 @@ export function useStudioState() {
       return;
     }
 
+    // A carousel slide (Studio › Carousel, 2026-10-04): "Make again" — its photo, character, face and plan.
+    if (isCarouselJob(row)) {
+      carousel.makeAgain(row);
+      return;
+    }
+
     // An upscale row (Studio › Upscale, 2026-09-30): "Run again" — its source + resolution in the Upscale tab.
     if (row.mode === "upscale" || (p.upscale && typeof p.upscale === "object")) {
       reuseUpscale(row);
@@ -819,11 +847,13 @@ export function useStudioState() {
     cost,
     // the Video tab (Wan 3.0)
     video,
-    // the bar's tab (Video | Image | Upscale), the Image tab (the one-click swap), the Upscale tab
+    // the bar's tab (Video | Image | Upscale | Carousel), the Image tab (the one-click swap), the Upscale tab, the
+    // Carousel tab (its form, Generate, Retry slide, Make again)
     mode,
     setMode,
     image,
     upscale,
+    carousel,
     // Generate + Reuse
     generate,
     generateImage,

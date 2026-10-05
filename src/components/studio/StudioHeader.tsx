@@ -13,6 +13,7 @@
 // Studio › Image (2026-09-29): the gallery holds videos and swap images (galleryOf) — "N items · M
 // running" once an image is in the feed, the "videos" wording otherwise; the sending pill counts
 // videos only (a swap needs no open tab once its row exists); the character list sees swap rows.
+// Carousel (2026-10-04): a carousel is ONE item (its slides grouped), running while any slide is.
 // "Clear failed" clears failed VIDEO rows on the server (and every unsent card) — a failed swap
 // row stays (the route knows mode "video" only), so its count leaves those out.
 
@@ -22,6 +23,14 @@ import { Popover } from "@/components/ui/Popover";
 import { toast } from "@/components/ui/feedback";
 import { useStudio } from "@/components/studio/useStudioState";
 import { characterNames, galleryOf, isActive, isUnsent, stageOf } from "@/components/studio/studioJobs";
+import { carouselKeyOf, groupCarousels, isCarouselJob } from "@/components/carousel/carouselJobs";
+import type { Job } from "@/lib/jobs";
+
+/** a carousel (by any of its slides) still has a slide in flight */
+const carouselRunning = (jobs: readonly Job[], j: Job): boolean => {
+  const key = carouselKeyOf(j);
+  return jobs.some((x) => carouselKeyOf(x) === key && isActive(x));
+};
 import { isSwapJob } from "@/lib/jobs";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { clearedTitle } from "@/lib/clearFailed";
@@ -58,10 +67,11 @@ export default function StudioHeader() {
   const [open, setOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const items = galleryOf(s.jobs);
-  const anyImage = items.some(isSwapJob);
-  const running = items.filter(isActive).length;
-  const sending = items.filter((j) => !isSwapJob(j) && stageOf(j) && j.status !== "error").length;
+  // a carousel counts as ONE item (its group, as the gallery shows it), running while any slide is
+  const items = groupCarousels(galleryOf(s.jobs).concat(s.jobs.filter(isCarouselJob))).list;
+  const anyImage = items.some((j) => isSwapJob(j) || isCarouselJob(j));
+  const running = items.filter((j) => (isCarouselJob(j) ? carouselRunning(s.jobs, j) : isActive(j))).length;
+  const sending = items.filter((j) => !isSwapJob(j) && !isCarouselJob(j) && stageOf(j) && j.status !== "error").length;
   // what "Clear failed" clears: failed videos, and cards that never reached the server
   const failedN = items.filter((j) => j.status === "error" && (!isSwapJob(j) || isUnsent(j))).length;
   const noun = anyImage ? (items.length === 1 ? "item" : "items") : items.length === 1 ? "video" : "videos";

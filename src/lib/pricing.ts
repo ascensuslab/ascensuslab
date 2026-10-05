@@ -39,7 +39,11 @@ export function estVideoUsd(): number {
 }
 
 // (Carousel slides — Atlas Nano Banana, a flat $0.06/slide on the user's own key — went with the
-// image pipeline on 2026-09-26; nothing prices them any more.)
+// image pipeline on 2026-09-26.) Carousels came back 2026-10-04 (docs/CAROUSELS.md): Nano Banana 2
+// edit, 1K, $0.028 per slide on the user's own Atlas key (params.atlasUsd, BYOK — never credits),
+// + the reading (one Gemini call per photo ≈ $0.004, app spend, params.analysisUsd on slide 1).
+// The constants live in src/lib/carousel/types.ts (client-safe); re-exported here.
+export { CAROUSEL_USD_PER_SLIDE, CAROUSEL_READ_USD } from "@/lib/carousel/types";
 
 // Wan 3.0 (Atlas Cloud, BYOK): priced per second of output by resolution, billed on the user's own
 // Atlas key. Never enters credits or totalUsd; shown as its own line, like carousel slides.

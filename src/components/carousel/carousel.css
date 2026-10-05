@@ -1,0 +1,197 @@
+/* Carousel (2026-10-04 — design/handoff-image 4/CAROUSEL.md, prototype Carousel.dc.html; opus5-changes/2026-10-04-carousel
+   Slice B). This file is the carousel's own (stone.css is shared): the slide plan (SlidePlan — the Studio bar, its phone
+   sheet, Bulk › Carousels), the Studio bar's run column / face peek / phone sheet (CarouselBar), the gallery slide tile
+   (CarouselGroup — the joined group itself is stone.css's .st-vgroup / .st-gpic), and the lightbox's stage, rail and
+   foot (CarouselLightbox). Stone tokens only, the design's own literals where it gives them (#161412, the on-media
+   whites). */
+
+/* ── the slide plan (bar: 4 equal tiles, 8 px apart; phone: 60 px rows, 44 px steppers) ── */
+.cr-plan{min-width:0;min-height:0}
+.cr-plan.bar{flex:1;display:flex;flex-direction:column;gap:12px}
+.cr-plan-head{flex:none;height:22px;display:flex;align-items:baseline;gap:10px;white-space:nowrap;min-width:0}
+.cr-plan-head .st-h{font-size:15px;font-weight:600;line-height:22px}
+.cr-plan-head .s{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:var(--text-3)}
+.cr-plan.bar .cr-plan-tiles{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.cr-tile{position:relative;min-width:0;min-height:0;box-sizing:border-box;padding:12px;border-radius:14px;display:flex;flex-direction:column;gap:6px;
+  background:var(--surface-2);border:1.5px solid var(--line-strong)}
+.cr-tile.off{background:transparent;border-style:dashed}
+.cr-tile-hd{appearance:none;border:0;margin:0;padding:0;background:none;color:inherit;font:inherit;text-align:left;display:flex;align-items:center;gap:8px;
+  cursor:pointer;min-width:0}
+.cr-tile-hd:disabled{cursor:default}
+.cr-tile-hd:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:6px}
+.cr-tile-hd .box{flex:none;width:18px;height:18px;box-sizing:border-box;border-radius:6px;border:1.5px solid var(--line-strong);display:flex;
+  align-items:center;justify-content:center;color:var(--on-ink);font-style:normal}
+.cr-tile.on .cr-tile-hd .box{background:var(--ink);border-color:var(--ink)}
+.cr-tile-hd b{font-size:15px;font-weight:600;color:var(--text);white-space:nowrap}
+.cr-tile.off .cr-tile-hd b{color:var(--text-3)}
+.cr-tile .mean{flex:1;min-height:0;overflow:hidden;font-size:12px;line-height:1.35;color:var(--text-2);text-wrap:pretty}
+.cr-tile.off .mean{color:var(--text-3)}
+.cr-step{flex:none;display:flex;align-items:center;gap:6px;opacity:var(--op,1);min-width:0}
+.cr-step .b{appearance:none;flex:none;border:0;margin:0;padding:0;width:28px;height:28px;border-radius:8px;background:var(--surface-3);color:var(--text);
+  font:400 15px/1 var(--font-ui);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cr-step .b:hover:not(:disabled){filter:brightness(1.15)}
+.cr-step .b:disabled{opacity:.35;cursor:default}
+.cr-tile.off .cr-step .b:disabled{opacity:1} /* the off tile's whole stepper is at 30 % already */
+.cr-step .b:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.cr-step .num{min-width:22px;text-align:center;font:400 15px/1 var(--font-num);font-variant-numeric:tabular-nums;color:var(--text)}
+.cr-step .cap{margin-left:auto;font-size:11px;color:var(--text-3);white-space:nowrap}
+
+/* ── the Studio bar (CarouselBar): Image's shell; the run column 196 = the count, then the price, the note, Generate ── */
+.st-crbar>.st-stack{flex:none}
+.cr-run .cr-count{display:flex;flex-direction:column;gap:4px;min-width:0}
+.cr-count b{font:400 28px/1.1 var(--font-num);color:var(--text);white-space:nowrap}
+.cr-count span{font-size:13px;color:var(--text-3)}
+.cr-run .st-cost b small{font-size:13px}
+.cr-run .st-cost>span{font-size:12px;color:var(--text-3);min-height:32px}
+.cr-run .st-cost>span.why{color:var(--text)}
+.cr-run .st-primary[aria-disabled="true"]{opacity:.4}
+/* the face peek above the character card: "Face reference", the versions 105×140, the line */
+.cr-facepop{max-width:min(600px,calc(100% - 80px))}
+.cr-facepop .hd b{max-width:none}
+.cr-faces{display:flex;flex-wrap:wrap;gap:8px}
+.cr-face{position:relative;appearance:none;flex:none;border:0;margin:0;padding:0;width:105px;height:140px;border-radius:10px;overflow:hidden;
+  background:var(--surface-3);cursor:pointer}
+.cr-face>img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.cr-face.on{outline:2px solid var(--text);outline-offset:2px}
+.cr-face:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.cr-face .lb{position:absolute;left:5px;bottom:5px;height:20px;padding:0 7px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;font-size:11px;
+  display:flex;align-items:center;white-space:nowrap}
+.cr-faceline,.cr-noface{font-size:13px;line-height:1.4;color:var(--text-2)}
+
+/* ── a slide in the gallery (SlideTile): the joined group is .st-vgroup / .st-gpic; the pending look is the Wan / Image
+   card's tint (GenTint, stone.css .st-vtint — 2026-10-05) on the card's #161412; done = the slide comes into focus
+   (st-sreveal) while the tint leaves ── */
+.cr-slide{background:#161412}
+.cr-slide .st-vwho,.cr-slide>.st-vnew,.cr-slide>.st-x{z-index:2}
+.cr-over{position:absolute;inset:0;z-index:1;box-sizing:border-box;border-radius:inherit;padding:12px;display:flex;flex-direction:column;
+  justify-content:flex-end;gap:8px;animation:st-vin .4s ease-out both}
+.cr-over>b{font:600 13px/1.2 var(--font-ui)}
+.cr-over>span{font-size:12px;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;line-clamp:6;overflow:hidden}
+.cr-over>button{appearance:none;align-self:flex-start;flex:none;border:0;margin:0;height:30px;padding:0 12px;border-radius:var(--r-pill);
+  font:600 12px/1 var(--font-ui);white-space:nowrap;cursor:pointer}
+.cr-over>button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.cr-over.declined{background:rgba(20,19,17,.82)}
+.cr-over.declined>b{color:#efece6}
+.cr-over.declined>span{color:#aba59b}
+.cr-over.declined>button{background:#efece6;color:#121110}
+.cr-over.failed{background:color-mix(in oklch,var(--bad) 34%,rgba(20,19,17,.85))}
+.cr-over.failed>b{color:#fff}
+.cr-over.failed>span{font:400 11px/1.35 var(--font-num);color:rgba(255,255,255,.85)}
+.cr-over.failed>button{background:#fff;color:#121110}
+.cr-slide:not(.done){cursor:default}
+.cr-slide[role="button"]{cursor:pointer}
+
+/* ── the lightbox (CarouselStage): [the stacked strip 96] 28 [the picture 3:4 + "n / N"] 28 [96 spacer] ── */
+.cr-lbstage{--h:min(680px,calc(100vh - 220px));display:flex;align-items:center;justify-content:center;gap:28px;width:100%;padding:0 40px;box-sizing:border-box}
+.cr-lbstage>.sp{flex:none;width:96px}
+.cr-lbstrip{flex:none;width:96px;display:flex;flex-direction:column;align-items:flex-start;padding-left:8px;box-sizing:border-box}
+.cr-lbcard{appearance:none;position:relative;display:block;flex:none;width:78px;height:var(--ov,34px);border:0;margin:0;padding:0;background:none;cursor:pointer;
+  transition:height .25s cubic-bezier(.2,.7,.2,1)}
+.cr-lbcard.on{height:114px}
+.cr-lbcard.last{height:104px}
+.cr-lbcard>.f{position:absolute;left:0;top:0;width:78px;height:104px;border-radius:10px;overflow:hidden;box-sizing:border-box;background:#161412;
+  box-shadow:0 -6px 14px rgba(0,0,0,.45);opacity:.8;transition:opacity var(--m-fade)}
+.cr-lbcard:hover>.f{opacity:1}
+.cr-lbcard.on>.f{opacity:1;outline:2px solid #fff;outline-offset:2px}
+.cr-lbcard:focus-visible{outline:none}
+.cr-lbcard:focus-visible>.f{outline:2px solid var(--focus);outline-offset:2px}
+.cr-lbcard>.f>img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.cr-lbcard>.f>img.pend{filter:blur(8px) saturate(.6) brightness(.75);transform:scale(1.2)}
+.cr-lbcard .dot{position:absolute;left:4px;top:4px;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+.cr-lbcard .bad{position:absolute;right:4px;top:4px;width:6px;height:6px;border-radius:50%;background:var(--bad);box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+.cr-lbcol{flex:none;display:flex;flex-direction:column;align-items:center;gap:10px;min-width:0}
+.cr-lbpic{position:relative;box-sizing:border-box;height:calc(var(--h) - 26px);aspect-ratio:3/4;max-width:calc(100vw - 354px - 400px);border-radius:12px;
+  overflow:hidden;background:#161412;box-shadow:0 24px 60px rgba(0,0,0,.55);user-select:none;-webkit-user-select:none}
+.cr-lbpic>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.cr-lbpic>img.blur{filter:blur(48px) saturate(.6) brightness(.75);transform:scale(1.3)}
+.cr-lbpic>.w{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center;
+  color:rgba(255,255,255,.85);font:500 14px/1.3 var(--font-ui)}
+.cr-lbpic>.w small{max-width:80%;font:400 12px/1.4 var(--font-num);color:rgba(255,255,255,.7);overflow-wrap:anywhere}
+.cr-lbpos{font:400 13px/16px var(--font-num);color:rgba(255,255,255,.6)}
+.cr-lbstage.phone{display:block;padding:0}
+.cr-lbstage.phone .cr-lbcol{gap:8px}
+.cr-lbstage.phone .cr-lbpic{width:100%;height:auto;max-width:none;border-radius:0;box-shadow:none}
+.cr-lbstage.phone .cr-lbstrip{width:auto;flex-direction:row;align-items:flex-start;padding:14px 16px 6px;overflow-x:auto;scrollbar-width:none}
+.cr-lbstage.phone .cr-lbstrip::-webkit-scrollbar{display:none}
+.cr-lbstage.phone .cr-lbcard{height:104px;width:var(--ov,34px);transition:width .25s cubic-bezier(.2,.7,.2,1)}
+.cr-lbstage.phone .cr-lbcard.on{width:88px}
+.cr-lbstage.phone .cr-lbcard.last{width:78px}
+.cr-lbstage.phone .cr-lbcard:nth-child(odd)>.f{transform:rotate(-3deg)}
+.cr-lbstage.phone .cr-lbcard:nth-child(even)>.f{transform:rotate(3deg)}
+.cr-lbstage.phone .cr-lbcard.on>.f{transform:none}
+
+/* ── the rail (CarouselRail) and its foot (CarouselFoot) — the lightbox is dark in both themes ── */
+.cr-rail{display:flex;flex-direction:column;gap:16px;min-width:0}
+.cr-rail .k{font-size:12px;color:var(--text-3)}
+.cr-rwho{display:flex;align-items:center;gap:10px;min-width:0}
+.cr-rwho img,.cr-rwho i{width:32px;height:32px;border-radius:50%;object-fit:cover;flex:none;background:var(--surface-3)}
+.cr-rwho>span{display:flex;flex-direction:column;min-width:0}
+.cr-rwho b{font-size:15px;font-weight:600;color:var(--text)}
+.cr-rwho>span>span{font-size:12px;color:var(--text-3)}
+.cr-rslide{display:flex;flex-direction:column;gap:6px}
+.cr-rslide b{font-size:17px;font-weight:600;color:var(--text)}
+.cr-rslide .t{font-size:14px;line-height:1.45;color:var(--text-2);text-wrap:pretty}
+.cr-rline{display:block;height:1px;background:var(--line)}
+.cr-rtwo{display:flex;gap:12px}
+.cr-rtwo>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.cr-rtwo .v{display:flex;align-items:center;gap:10px;min-width:0}
+.cr-rtwo .v img,.cr-rtwo .v .dash{flex:none;width:42px;height:56px;border-radius:7px;object-fit:cover;box-sizing:border-box}
+.cr-rtwo .v .dash{border:1.5px dashed var(--line-strong)}
+.cr-rtwo .v>span{font-size:13px;line-height:1.35;color:var(--text);min-width:0;overflow-wrap:anywhere}
+.cr-rkeep{display:flex;flex-direction:column;gap:8px}
+.cr-rkeep .chips{display:flex;flex-wrap:wrap;gap:6px}
+.cr-rkeep .chips>span{min-height:26px;box-sizing:border-box;padding:4px 10px;border-radius:13px;background:var(--surface-2);font-size:12px;line-height:18px;
+  color:var(--text-2)}
+.cr-rposes{display:flex;flex-direction:column;gap:6px}
+.cr-rposes .hd{appearance:none;align-self:flex-start;border:0;margin:0;padding:0;background:none;color:var(--text-3);font:400 12px/1.4 var(--font-ui);
+  display:flex;align-items:center;gap:8px;cursor:pointer}
+.cr-rposes .hd i{font-style:normal;font-size:11px}
+.cr-rposes .hd:hover{color:var(--text-2)}
+.cr-rposes .rows{display:flex;flex-direction:column;gap:2px}
+.cr-rposes .rows>button{appearance:none;border:0;margin:0;padding:7px 9px;border-radius:9px;background:transparent;color:inherit;font:inherit;text-align:left;
+  display:flex;gap:8px;min-width:0;cursor:pointer}
+.cr-rposes .rows>button:hover{background:var(--surface-2)}
+.cr-rposes .rows>button.on{background:var(--surface-3)}
+.cr-rposes .rows b{flex:none;width:62px;font-size:12px;font-weight:600;color:var(--text)}
+.cr-rposes .rows span{min-width:0;font-size:12px;line-height:1.35;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cr-rcost{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;font-size:13px;line-height:1.35;color:var(--text-2)}
+.cr-rcost .num{font:400 12px/1.4 var(--font-num);text-align:right;overflow-wrap:anywhere;min-width:0}
+.cr-foot{display:flex;flex-direction:column;gap:8px;width:100%}
+.cr-zip{appearance:none;border:0;margin:0;height:44px;border-radius:var(--r-pill);background:var(--primary);color:var(--on-primary);font:600 15px/1 var(--font-ui);
+  cursor:pointer;white-space:nowrap}
+.cr-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.cr-acts>button{appearance:none;border:0;margin:0;height:36px;padding:0 6px;border-radius:var(--r-pill);background:var(--surface-3);color:var(--text);
+  font:400 13px/1 var(--font-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.cr-acts>button:hover:not(:disabled),.cr-zip:hover:not(:disabled){filter:brightness(1.1)}
+.cr-zip:disabled,.cr-acts>button:disabled{opacity:.35;cursor:default}
+.cr-zip:focus-visible,.cr-acts>button:focus-visible,.cr-rposes button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+
+/* ── phone (≤ 700 px): the sheet — photo / character / + (96×128), the style rows (60 px, 44 px steppers), the foot ── */
+@media (max-width:700px){
+  .cr-pstack{flex:none;display:flex;gap:10px}
+  .cr-pcard{position:relative;appearance:none;flex:none;border:0;margin:0;padding:0;width:96px;height:128px;border-radius:12px;overflow:hidden;
+    background:var(--surface-2);color:var(--text-3);font:400 13px/1.2 var(--font-ui);cursor:pointer}
+  .cr-pcard>img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+  .cr-pcard .lb{position:absolute;left:6px;bottom:6px;max-width:calc(100% - 12px);box-sizing:border-box;height:20px;padding:0 7px;border-radius:var(--r-pill);
+    background:var(--scrim);color:#fff;font-size:11px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cr-pcard.none,.cr-pcard.add{background:transparent;border:1.5px dashed var(--line-strong);box-sizing:border-box;display:flex;align-items:center;justify-content:center}
+  .cr-pcard.add{font-size:20px}
+  .cr-plan.phone{flex:none;display:flex;flex-direction:column;gap:10px}
+  .cr-plan-cap{font-size:13px;color:var(--text-3)}
+  .cr-plan.phone .cr-plan-tiles{display:flex;flex-direction:column;gap:6px}
+  .cr-plan.phone .cr-tile{flex-direction:row;align-items:center;gap:10px;min-height:60px;padding:8px 12px}
+  .cr-plan.phone .cr-tile-hd{flex:1;min-width:0;display:grid;grid-template-columns:22px minmax(0,1fr);column-gap:10px;row-gap:1px;align-items:center}
+  .cr-plan.phone .cr-tile-hd .box{grid-row:1/3;width:22px;height:22px;border-radius:7px}
+  .cr-plan.phone .cr-tile-hd b{grid-column:2}
+  .cr-plan.phone .cr-tile-hd .mean{grid-column:2;font-size:12px;line-height:1.35;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cr-plan.phone .cr-step{gap:4px}
+  .cr-plan.phone .cr-step .b{width:44px;height:44px;border-radius:12px;font-size:17px}
+  .cr-psum{font-size:var(--t-xs);color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .st-pbar .st-primary.cr-go48,.st-pbar-info .st-primary.cr-go48{height:48px;font-size:16px}
+  .st-pbar .cr-pcost b{font-size:var(--t-lg)}
+  .cr-lbpic{max-width:none}
+  /* four modes in the sheet's seg (Video | Image | Upscale | Carousel, 2026-10-04): the seg's cells a little tighter
+     and the model's name beside it gone on the expanded sheet's header — every bar's, so the chevron stays on screen */
+  .st-pbar-head .st-pmode>*,.st-pbar-hd .st-pmode>*{padding:0 10px}
+  .st-pbar-head>.k{display:none}
+}

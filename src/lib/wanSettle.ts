@@ -23,10 +23,23 @@
 // prediction yet — the orphan rule needs to see it), and the mirror's name (atlasMirrorKey):
 // <r2_prefix>/upscaled_<res>_<fps>fps.mp4 — Atlas's file byte for byte (streamUrlToR2 copies, never
 // re-encodes), under the UPSCALE row's own folder: the source video is never touched.
+// Carousel slides (2026-10-04, docs/CAROUSELS.md — Nano Banana 2 edit, mode "carousel", params.carousel,
+// one row per slide) settle HERE too, the same way, with four differences: isWanRow also takes a slide
+// still waiting for its reading (no prediction yet — the orphan rule needs to see it); the mirror is
+// <r2_prefix>/<style>_<n>.jpg with the fetched content type (Atlas's file as it is — not "video/mp4");
+// Atlas's "failed" with the content filter's wording (isDeclinedReason) on a slide not retried yet is
+// sent ONCE more (src/lib/carousel/retry.ts — its claim is conditional on the row still being on
+// THIS prediction, so the webhook, reconcile and the cron racing send it once) and the row stays in
+// flight; and the clock (atlasClockStart): a slide sent again counts its 15-min orphan rule and its
+// 45-min limit from params.resubmittedAt, not from the carousel's creation. A retry rewrites params
+// while the row is in flight (its claim takes the row off the old prediction), so on a slide row the
+// terminal writes below are ALSO conditional on the provider_job_id this settle read (ownWrite): a
+// settle still holding the old prediction (and the old params) can no longer match the row.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPrediction, type AtlasPrediction } from "@/lib/atlas";
 import { getActiveAtlasKey, getAtlasKeyById } from "@/lib/atlasKeyStore";
+import { isDeclinedReason, readCarouselParams, slideName } from "@/lib/carousel/types";
 import { readUpscaleParams } from "@/lib/jobs";
 import { streamUrlToR2 } from "@/lib/r2";
 
@@ -58,15 +71,30 @@ export function isWanRow(row: { provider_job_id?: string | null; params?: unknow
   if ((row.provider_job_id ?? "").startsWith(WAN_JOB_PREFIX)) return true;
   const p = row.params;
   if (!!p && typeof p === "object" && (p as { wan?: unknown }).wan === true) return true;
-  return readUpscaleParams(p) !== null;
+  return readUpscaleParams(p) !== null || readCarouselParams(p) !== null;
+}
+
+/** When a row's Atlas clock started (ms): created_at, or — a carousel slide sent again
+ *  (retry.ts) — params.resubmittedAt when that is later. The orphan rule and the 45-min limit
+ *  count from here. */
+export function atlasClockStart(row: { created_at: string; params?: unknown }): number {
+  const created = Date.parse(row.created_at);
+  const p = row.params;
+  const re = p && typeof p === "object" ? (p as { resubmittedAt?: unknown }).resubmittedAt : undefined;
+  const at = typeof re === "string" ? Date.parse(re) : NaN;
+  return Number.isFinite(at) && !(at <= created) ? at : created;
 }
 
 /** Where a finished Atlas row's video goes on OUR R2: <r2_prefix>/output_0.mp4 (Wan), or for an
  *  upscale row <r2_prefix>/upscaled_<res>_<fps>fps.mp4 ("upscaled_720p_60fps.mp4", the recipe's
  *  name). The resolution / fps come from params.upscale (written by upscaleStart) and are only
- *  taken when they look right (720p|1080p, 15–120) — a key is never built from anything else. */
+ *  taken when they look right (720p|1080p, 15–120) — a key is never built from anything else.
+ *  A carousel slide: <r2_prefix>/<style>_<n>.jpg ("moment_1.jpg", the script's file name) — style
+ *  and n as readCarouselParams checked them (a known style, a positive integer). */
 export function atlasMirrorKey(row: Pick<WanSettleRow, "id" | "user_id" | "r2_prefix" | "params">): string {
   const prefix = row.r2_prefix || `generations/${row.user_id}/${row.id}`;
+  const slide = readCarouselParams(row.params);
+  if (slide) return `${prefix}/${slideName(slide)}.jpg`;
   const up = readUpscaleParams(row.params);
   if (!up) return `${prefix}/output_0.mp4`;
   const res = up.resolution === "720p" || up.resolution === "1080p" ? up.resolution : "";
@@ -80,13 +108,24 @@ function stamped(row: WanSettleRow, source: WanSettleSource, at: string): Record
   return { ...p, settledBy: source, settledAt: at };
 }
 
+/** A terminal write's conditions: the row still in flight — and, on a carousel slide (whose params
+ *  and prediction a retry may have replaced since this settle read it), still on the prediction this
+ *  settle read (none: still none). */
+type Where = { eq(c: string, v: string): Where; in(c: string, v: string[]): Where; is(c: string, v: null): Where };
+function ownWrite<Q extends Where>(q: Q, row: WanSettleRow): Q {
+  let w = q.eq("id", row.id).in("status", ["pending", "processing"]);
+  if (readCarouselParams(row.params)) w = row.provider_job_id ? w.eq("provider_job_id", row.provider_job_id) : w.is("provider_job_id", null);
+  return w as Q;
+}
+
 async function fail(admin: SupabaseClient, row: WanSettleRow, source: WanSettleSource, reason: string): Promise<"failed"> {
   const at = new Date().toISOString();
-  const { error } = await admin
-    .from("generations")
-    .update({ status: "failed", error: reason.slice(0, 600), completed_at: at, params: stamped(row, source, at) })
-    .eq("id", row.id)
-    .in("status", ["pending", "processing"]);
+  const { error } = await ownWrite(
+    admin
+      .from("generations")
+      .update({ status: "failed", error: reason.slice(0, 600), completed_at: at, params: stamped(row, source, at) }),
+    row,
+  );
   if (error) throw new Error(`wan settle update: ${error.message}`);
   return "failed";
 }
@@ -118,7 +157,8 @@ export async function settleWanGeneration(
 ): Promise<WanSettleResult> {
   const { source } = opts;
   if (row.status === "completed" || row.status === "failed") return row.status;
-  const age = Date.now() - Date.parse(row.created_at);
+  const age = Date.now() - atlasClockStart(row);
+  const slide = readCarouselParams(row.params);
   const ref = row.provider_job_id ?? "";
   if (!ref.startsWith(WAN_JOB_PREFIX)) {
     // inserted, but the function died before Atlas gave a prediction id (serve.py's words)
@@ -127,8 +167,8 @@ export async function settleWanGeneration(
   }
   const id = ref.slice(WAN_JOB_PREFIX.length);
 
+  let key: string | null = null;
   if (!pred) {
-    let key: string | null;
     try {
       key = await settleKey(admin, row);
     } catch (e) {
@@ -146,26 +186,41 @@ export async function settleWanGeneration(
     case "done": {
       let mirrored: string;
       try {
-        mirrored = (await streamUrlToR2(pred.url, atlasMirrorKey(row), "video/mp4")).url;
+        // a slide is stored as image/jpeg (Daniel's first run, 2026-10-05: Atlas's download URL answered
+        // application/octet-stream on 7 of 8 real JPEGs — the bytes are FFD8, the key is .jpg); a video is mp4
+        mirrored = (await streamUrlToR2(pred.url, atlasMirrorKey(row), slide ? "image/jpeg" : "video/mp4")).url;
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
         console.error(`wan settle ${row.id}: R2 mirror failed (will retry): ${why}`);
         if (age > GIVE_UP_MS) {
-          return fail(admin, row, source, `The video finished at Atlas but could not be saved (${why}); prediction ${id}`);
+          return fail(admin, row, source, `The ${slide ? "slide" : "video"} finished at Atlas but could not be saved (${why}); prediction ${id}`);
         }
         return "inflight";
       }
       const at = new Date().toISOString();
-      const { error } = await admin
-        .from("generations")
-        .update({ status: "completed", image_urls: [mirrored], completed_at: at, error: null, params: stamped(row, source, at) })
-        .eq("id", row.id)
-        .in("status", ["pending", "processing"]);
+      const { error } = await ownWrite(
+        admin
+          .from("generations")
+          .update({ status: "completed", image_urls: [mirrored], completed_at: at, error: null, params: stamped(row, source, at) }),
+        row,
+      );
       if (error) throw new Error(`wan settle update: ${error.message}`);
       return "completed";
     }
-    case "failed":
+    case "failed": {
+      // a carousel slide the content filter blocked: sent once more, the row stays in flight
+      if (slide && slide.retried < 1 && isDeclinedReason(pred.error)) {
+        if (!key) key = await settleKey(admin, row).catch(() => null);
+        if (key) {
+          const { retryCarouselSlide } = await import("@/lib/carousel/retry");
+          const r = await retryCarouselSlide(admin, row.user_id, row, { source: "auto", key, reason: pred.error });
+          if (r.ok || r.outcome === "inflight") return "inflight";
+          if (r.outcome === "failed" || r.outcome === "completed") return r.outcome;
+          // "unchanged": nothing was written — fail it as any other row
+        }
+      }
       return fail(admin, row, source, pred.error);
+    }
     case "error":
       // Atlas could not answer (network, 5xx, an id it does not know): the next tick asks again
       if (age > GIVE_UP_MS) return fail(admin, row, source, `Atlas could not report on prediction ${id}: ${pred.error}`);

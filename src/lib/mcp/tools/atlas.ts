@@ -15,7 +15,7 @@
 //   • remove needs `confirm: true` (only after the owner asked in the chat), and is refused while videos are still
 //     running on that key (a deleted key's ciphertext is gone, so they could only settle through the webhook).
 // Week spend per key = the Costs page's "This week" rule (CostsNext.tsx useSpendLedger + WeekBreakdown): the last 7
-// days (rolling), completed, not archived, Wan / upscale rows, Σ params.atlasUsd, attributed by params.atlasKey.id
+// days (rolling), completed, not archived, Wan / upscale / carousel-slide rows, Σ params.atlasUsd, attributed by params.atlasKey.id
 // else atlas_key_id. One paged read, only the JSON paths it needs.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -110,8 +110,9 @@ function ownKey(state: KeyState, id: string, prefix: string): KeyInfo {
 }
 
 // ── this week's Atlas spend per key (the Costs page's rule) ────────────────────────────────────────────
-type WeekRow = { atlas_key_id: string | null; keyId?: string | null; atlasUsd?: unknown; wan?: unknown; upscale?: unknown };
-const WEEK_SELECT = "atlas_key_id, keyId:params->atlasKey->>id, atlasUsd:params->atlasUsd, wan:params->wan, upscale:params->upscale";
+type WeekRow = { atlas_key_id: string | null; keyId?: string | null; atlasUsd?: unknown; wan?: unknown; upscale?: unknown; carousel?: unknown };
+const WEEK_SELECT =
+  "atlas_key_id, keyId:params->atlasKey->>id, atlasUsd:params->atlasUsd, wan:params->wan, upscale:params->upscale, carousel:params->carousel->>id";
 const pos = (v: unknown): number => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -143,7 +144,7 @@ export async function weekSpendByKey(
   let unattributedUsd = 0;
   let totalUsd = 0;
   for (const r of rows) {
-    if (!present(r.wan) && !present(r.upscale)) continue; // not an Atlas row (isWanRow)
+    if (!present(r.wan) && !present(r.upscale) && !present(r.carousel)) continue; // not an Atlas row (isWanRow; a carousel slide counts)
     const usd = pos(r.atlasUsd);
     totalUsd += usd;
     const id = (typeof r.keyId === "string" && r.keyId) || r.atlas_key_id || null;

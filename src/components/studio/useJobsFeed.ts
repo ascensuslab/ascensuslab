@@ -125,10 +125,11 @@ export function useJobsFeed() {
   // HYDRATE_LIMIT rows OF THAT KIND and merges them in. mode='video' is stamped
   // on every video row (studio + bulk); images = everything else, NULL-safe.
   // The Studio asks for "video" and "swap" (the Image tab's results, mode='swap',
-  // 2026-09-29); the "images" kind stays harmless.
+  // 2026-09-29), "upscale", and "carousel" (the slides, mode='carousel', 2026-10-04 —
+  // one row per slide); the "images" kind stays harmless.
   const hydratedKinds = useRef<Set<string>>(new Set());
   const hydrateFilter = useCallback((f: string) => {
-    if (f !== "video" && f !== "images" && f !== "swap" && f !== "upscale") return;
+    if (f !== "video" && f !== "images" && f !== "swap" && f !== "upscale" && f !== "carousel") return;
     if (hydratedKinds.current.has(f)) return;
     hydratedKinds.current.add(f);
     (async () => {
@@ -141,7 +142,7 @@ export function useJobsFeed() {
         .order("created_at", { ascending: false })
         .limit(HYDRATE_LIMIT);
       const { data: rows } =
-        f === "video" ? await base.in("mode", ["video", "upscale"]) : f === "swap" || f === "upscale" ? await base.eq("mode", f) : await base.or("mode.is.null,mode.neq.video");
+        f === "video" ? await base.in("mode", ["video", "upscale"]) : f === "swap" || f === "upscale" || f === "carousel" ? await base.eq("mode", f) : await base.or("mode.is.null,mode.neq.video");
       if (rows?.length) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
     })();
   }, []);

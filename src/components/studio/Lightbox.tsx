@@ -51,6 +51,11 @@
 // foot → Studio › Upscale with that video as the clip (upscaleRow). An upscale row's rail is UpscaleRail
 // (the source — a click opens that row here when the set has it —, BytePlus, 720p / 1080p, 60 fps, cost,
 // file), its foot UpscaleFoot (Download original, Upscale, Run again); R / the phone's Reuse = Run again.
+// Carousel (2026-10-04 — design/handoff-image 4/CAROUSEL.md "Lightbox"): a carousel's slides are ONE item ("cg:<key>",
+// the gallery's group; ← → move between gallery cards as before) whose pick walks the group, the original first
+// (components/carousel/CarouselLightbox: useCarouselStage, CarouselStage — the stacked strip + the 3:4 picture + "n /
+// N" —, CarouselRail, CarouselFoot: Download all · zip, This slide, Retry slide, Make again). ↑ ↓ / 0–9 pick; R and
+// the phone's Reuse = Make again.
 
 import { useState } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
@@ -81,6 +86,8 @@ import {
   swapTooltip,
 } from "@/components/studio/studioJobs";
 import { isSwapJob, isVideoJob, type Job } from "@/lib/jobs";
+import { carouselOf, groupCarousels, isCarouselJob, type CarouselGroup } from "@/components/carousel/carouselJobs";
+import { CarouselFoot, CarouselRail, CarouselStage, frameOfSlides, pickUrl, useCarouselStage, type CarouselFrame } from "@/components/carousel/CarouselLightbox";
 import { VIDEO_URL_RE } from "@/lib/media";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploads } from "@/lib/wan/compose";
@@ -200,9 +207,16 @@ function WanRail({ job, characters }: { job: Job; characters: readonly Character
 export default function Lightbox() {
   const s = useStudio();
   // Video rows, swap images and upscales can be reused (the image pipeline's old rows cannot).
-  const canReuse = (j: Job) => isVideoJob(j) || isSwapJob(j) || isUpscaleJob(j);
-  // the gallery's order (newest first — VideoGallery byNewest), the upscales included
-  const list = byNewest(studioGalleryOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, s.video.characters)));
+  const canReuse = (j: Job) => isVideoJob(j) || isSwapJob(j) || isUpscaleJob(j) || isCarouselJob(j);
+  // the gallery's order (newest first — VideoGallery byNewest), the upscales included; a carousel's slides are ONE
+  // entry (its group), as the gallery shows them
+  const { list, groups: carousels } = groupCarousels(
+    byNewest(studioGalleryOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, s.video.characters))),
+  );
+  // the open carousel's pick (0 = the original, k = slide k)
+  const cstage = useCarouselStage(s.lightboxId);
+  /** item id → its carousel group and frame */
+  const cgById = new Map<string, { group: CarouselGroup<Job>; frame: CarouselFrame; pick: number }>();
   // The open swap row's pick (see the header): 0 = the original, k = output k. The tile's "<id>#k"
   // opens on output k; a pick lasts until the lightbox moves to another item or closes. Compare
   // and its line (X, % from the left) last while the lightbox stays open: off / 50 % on open.
@@ -233,6 +247,16 @@ export default function Lightbox() {
   // strip keeps output 1)
   const byId = new Map<string, { job: Job; pick: number }>();
   const items: LightboxItem[] = list.flatMap((j): LightboxItem[] => {
+    const group = carousels.get(j.id);
+    if (group) {
+      const id = `cg:${group.key}`;
+      const frame = frameOfSlides(group.slides);
+      const pick = cstage.pickOf(id, frame);
+      cgById.set(id, { group, frame, pick });
+      byId.set(id, { job: j, pick });
+      const thumb = group.slides.find((x) => x.status === "done")?.images?.[0] ?? frame.photoUrl;
+      return [{ id, url: pickUrl(frame, pick) || undefined, thumb, video: false, statusWord: "generating" }];
+    }
     if (isSwapJob(j)) {
       const { results, raws, original } = frameOf(j);
       const want1 = want?.id === j.id ? (picked ?? want.result) : 1;
@@ -274,6 +298,12 @@ export default function Lightbox() {
   const openFrame = openEntry && isSwapJob(openEntry.job) ? frameOf(openEntry.job) : null;
 
   const title = (j: Job): string => {
+    const cr = carouselOf(j);
+    if (cr) {
+      // "Elena · carousel · 8 slides"
+      const who = subjectsLabel(subjectsOf(j, s.video.characters)) || cr.characterName;
+      return [who || null, "carousel", `${cr.of} slide${cr.of === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+    }
     const up = upscaleOf(j);
     if (up) {
       // "Aria · upscale · 720p · 60 fps"
@@ -304,6 +334,22 @@ export default function Lightbox() {
     const entry = byId.get(it.id);
     if (!entry) return null;
     const job = entry.job;
+    const cg = cgById.get(it.id);
+    if (cg) {
+      const who = subjectOf(job, s.video.characters);
+      const c = carouselOf(job);
+      const saved = s.video.characters.find((x) => x.id === job.characterId);
+      const face = (c?.faceAssetId && saved?.assets.face.find((a) => a.id.toLowerCase() === c.faceAssetId?.toLowerCase())?.url) || who.face;
+      return (
+        <CarouselRail
+          frame={cg.frame}
+          pick={cg.pick}
+          onPick={cstage.setPick}
+          who={{ name: who.name || c?.characterName || "", face: who.face }}
+          faceUrl={face}
+        />
+      );
+    }
     const up = upscaleOf(job);
     if (up) {
       // the source row: named as this lightbox names it; a click opens it here when the set has it
@@ -367,6 +413,21 @@ export default function Lightbox() {
     const entry = byId.get(it.id);
     if (!entry) return null;
     const job = entry.job;
+    const cg = cgById.get(it.id);
+    if (cg) {
+      const who = subjectOf(job, s.video.characters).name || carouselOf(job)?.characterName || "carousel";
+      return (
+        <CarouselFoot
+          frame={cg.frame}
+          pick={cg.pick}
+          zipName={`${slug(who) || "carousel"}-${(carouselOf(job)?.id ?? cg.group.key).slice(0, 8)}`}
+          onRetry={(slide) => s.carousel.retrySlide(slide, cg.group.slides)}
+          onMakeAgain={() => {
+            if (s.carousel.makeAgain(job)) close();
+          }}
+        />
+      );
+    }
     if (isSwapJob(job)) {
       return (
         <SwapFoot
@@ -439,6 +500,8 @@ export default function Lightbox() {
       }}
       renderRail={railBody}
       renderMedia={(it) => {
+        const cg = cgById.get(it.id);
+        if (cg) return <CarouselStage frame={cg.frame} pick={cg.pick} onPick={cstage.setPick} />;
         const entry = byId.get(it.id);
         if (!entry || !isSwapJob(entry.job)) return null;
         const { results, raws, original } = frameOf(entry.job);
@@ -460,6 +523,8 @@ export default function Lightbox() {
         );
       }}
       topExtra={(it) => {
+        const cg = cgById.get(it.id);
+        if (cg) return <span className="st-lbpos">{cg.pick === 0 ? "original" : `${cg.pick + 1} / ${cg.frame.slides.length + 1}`}</span>;
         // "2 / 4" ("2 / 4 · raw", or "original"), then LUT | no LUT (L) and Compare (C) — both disabled on
         // the original (Compare off-looking there)
         const entry = byId.get(it.id);
@@ -488,6 +553,9 @@ export default function Lightbox() {
         );
       }}
       extraKeys={(e, it) => {
+        // a carousel: 0–9 pick (0 = the original), ↑ ↓ walk the strip
+        const cg = cgById.get(it.id);
+        if (cg) return cstage.keys(e, cg.frame, cg.pick);
         // a swap row: 1–n pick an output, 0 the original, ↑ ↓ walk the strip, C = Compare, L = LUT | no LUT
         if (e.metaKey || e.ctrlKey || e.altKey) return false;
         const entry = byId.get(it.id);
@@ -521,6 +589,11 @@ export default function Lightbox() {
       onReuse={(it) => {
         const job = byId.get(it.id)?.job;
         if (job && !canReuse(job)) return; // an old image row: no Reuse (and no notice)
+        // a carousel: Make again (its photo, character, face and plan back in the Carousel tab)
+        if (job && isCarouselJob(job)) {
+          if (s.carousel.makeAgain(job)) close();
+          return;
+        }
         // a swap: Run again (its inputs back in the Image tab)
         if (job && isSwapJob(job)) {
           if (s.reuseSwap(job)) close();
@@ -537,7 +610,11 @@ export default function Lightbox() {
         }
       }}
       keysLine={
-        openFrame?.results.length ? `↑ ↓ · ${openFrame.original ? 0 : 1}–${openFrame.results.length} · esc` : "← → · i · esc"
+        openId && cgById.has(openId)
+          ? cstage.keysLine(cgById.get(openId)!.frame)
+          : openFrame?.results.length
+            ? `↑ ↓ · ${openFrame.original ? 0 : 1}–${openFrame.results.length} · esc`
+            : "← → · i · esc"
       }
     />
   );

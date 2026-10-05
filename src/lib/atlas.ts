@@ -3,7 +3,8 @@
 // (alibaba/wan-3.0-prime/reference-to-video, generateVideo) replaces people in
 // a clip — see src/lib/wan/. (Carousel v2's Nano Banana slide edits —
 // submitNano, fetchAsDataUri — went with the image pipeline on 2026-09-26; tag
-// image-pipeline-final.)
+// image-pipeline-final.) Carousels came back 2026-10-04 (docs/CAROUSELS.md):
+// submitNanoEdit — Nano Banana 2 edit, one 3:4 slide per generateImage call.
 // Settling: Atlas HAS webhooks (docs/en/webhooks) — submits carry webhook_url
 // when ATLAS_WEBHOOK_BASE_URL is set (prod), and /api/webhooks/atlas settles
 // the row the moment it finishes. Polling /prediction/{id} remains the
@@ -19,6 +20,7 @@
 // (submitUpscale beside submitWan; one transport, postGenerateVideo) and settles
 // through the same path (wanSettle).
 
+import { NANO_EDIT_MODEL } from "@/lib/carousel/types";
 import type { UpscaleResolution } from "@/lib/pricing";
 import type { WanSettings } from "@/lib/wan/types";
 
@@ -289,10 +291,21 @@ export async function submitWan(key: string, args: {
  *  Only a 429 is retried: a 5xx or a timeout may already have started a PAID prediction on the
  *  user's key, and a second submit would bill twice. */
 async function postGenerateVideo(key: string, body: string, timeoutMs = 60_000): Promise<AtlasSubmit> {
+  return postGenerate(key, "generateVideo", body, timeoutMs);
+}
+
+/** The one submit transport — generateVideo (Wan, the upscaler) and generateImage (carousel
+ *  slides, submitNanoEdit): the same answer shape, the same 429-only retry. */
+async function postGenerate(
+  key: string,
+  endpoint: "generateVideo" | "generateImage",
+  body: string,
+  timeoutMs = 60_000,
+): Promise<AtlasSubmit> {
   for (let attempt = 0; ; attempt++) {
     let res: Response;
     try {
-      res = await fetch(`${IMAGE_BASE}/model/generateVideo`, {
+      res = await fetch(`${IMAGE_BASE}/model/${endpoint}`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${key}`,
@@ -362,4 +375,47 @@ export async function submitUpscale(key: string, args: {
   timeoutMs?: number;
 }): Promise<AtlasSubmit> {
   return postGenerateVideo(key, JSON.stringify(upscaleRequestBody(args.videoUrl, args.resolution, args.webhookUrl)), args.timeoutMs);
+}
+
+// ── Nano Banana 2 edit — carousel slides (2026-10-04, docs/CAROUSELS.md) ─────
+// One 3:4 photo per call, 1K, on the user's own key: image 1 = the source photo, image 2 = the
+// character's face reference (left out when the face is hidden). The body is the doc's Settings row
+// (make_carousels.py → ab_run.generate), key order included — `npm run carousel:golden` holds it —
+// plus webhook_url (prod) last, as submitWan adds it. Output: data.outputs[0], an image URL.
+// The settle (wanSettle) is the Wan one: the same "atlas:" prefix, the same /prediction.
+
+export { NANO_EDIT_MODEL };
+
+/** generateImage's body for one slide (the doc's Settings row) + webhook_url when given, last. */
+export function nanoEditRequestBody(prompt: string, images: string[], webhookUrl?: string): Record<string, unknown> {
+  return {
+    model: NANO_EDIT_MODEL,
+    prompt,
+    images,
+    resolution: "1k",
+    aspect_ratio: "3:4",
+    seed: -1,
+    top_p: 0.95,
+    temperature: 1,
+    thinking_level: "default",
+    enable_sync_mode: false,
+    enable_web_search: false,
+    enable_base64_output: false,
+    ...(webhookUrl ? { webhook_url: webhookUrl } : {}),
+  };
+}
+
+/** Submit one slide on the user's key → the prediction id. POST /model/generateImage; only a 429
+ *  is retried (twice, 3 s / 6 s) — a 5xx or a timeout may already have started a PAID job (the
+ *  doc: "Never retry the submit"). 401/403 come back with httpStatus (the key was refused). */
+export async function submitNanoEdit(key: string, args: {
+  prompt: string;
+  /** Atlas-readable URLs (uploadMedia's): [photo] or [photo, face] */
+  images: string[];
+  /** public https callback — when set, Atlas POSTs the terminal event there */
+  webhookUrl?: string;
+  timeoutMs?: number;
+}): Promise<AtlasSubmit> {
+  const body = JSON.stringify(nanoEditRequestBody(args.prompt, args.images, args.webhookUrl));
+  return postGenerate(key, "generateImage", body, args.timeoutMs);
 }

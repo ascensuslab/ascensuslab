@@ -21,7 +21,10 @@
     "mcp:manage-golden": "tsx scripts/mcp-manage-golden.mts",
     "swap:prompt-golden": "tsx scripts/swap-prompt-golden.mts",
     "swap:ui-golden": "tsx scripts/swap-ui-golden.mts",
-    "swap:bulk-golden": "tsx scripts/swap-bulk-golden.mts"
+    "swap:bulk-golden": "tsx scripts/swap-bulk-golden.mts",
+    "carousel:golden": "tsx scripts/carousel-golden.mts",
+    "carousel:bulk-golden": "tsx scripts/carousel-bulk-golden.mts",
+    "carousel:ui-golden": "tsx scripts/carousel-ui-golden.mts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1079.0",

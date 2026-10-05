@@ -19,7 +19,8 @@ import { toast } from "@/components/ui/feedback";
 import { listBoards, createBoard, importToBoard } from "@/components/board/boardApi";
 import type { BoardListing } from "@/components/board/motionboard";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
-import { isSwapBatch } from "@/lib/bulkKind";
+import { isCarouselBatch, isSwapBatch } from "@/lib/bulkKind";
+import { carouselItemView } from "@/components/bulk/carouselRowView";
 import { swapGradedUrls } from "@/lib/bulkSwap";
 
 const VIDEO_RE = /\.(mp4|webm|mov)(\?|$)/i;
@@ -59,7 +60,14 @@ export default function SendToBoardChip({ e }: { e: BatchEngine }) {
   // one entry per completed output, with its item (for inputs + naming); a photos batch: one per
   // graded image of the photo (n = 1…), every other batch its first output (n = 0)
   const swap = isSwapBatch(e.batch?.params);
+  // a carousels batch (2026-10-04, docs/BULK_CAROUSELS.md): each photo's done slides, by idx (n = the slide)
+  const carousel = isCarouselBatch(e.batch?.params);
   const done: { it: BatchEngine["items"][number]; url: string; n: number }[] = e.items.flatMap((it) => {
+    if (carousel) {
+      return carouselItemView(it, e.gens)
+        .slides.filter((sl) => sl.gen.status === "completed" && sl.gen.image_urls?.[0])
+        .map((sl) => ({ it, url: sl.gen.image_urls![0], n: sl.cp.idx }));
+    }
     const gen = it.generation_id ? e.gens[it.generation_id] : undefined;
     if (gen?.status !== "completed") return [];
     if (swap) return swapGradedUrls(gen).map((url, k) => ({ it, url, n: k + 1 }));

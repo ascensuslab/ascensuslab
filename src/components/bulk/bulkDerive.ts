@@ -6,7 +6,9 @@
 // (caption lifecycle).
 
 import type { BatchRow, GenRow, ItemRow } from "@/components/bulk/batchEngineCore";
+import { carouselDisplay, carouselIndex, carouselItemView } from "@/components/bulk/carouselRowView";
 import { SWAP_PROMPT_SEC } from "@/lib/bulkSwap";
+import { CAROUSEL_USD_PER_SLIDE, readCarouselParams } from "@/lib/carousel/types";
 import { readUpscaleParams } from "@/lib/jobs";
 import { estSwapSeconds, estSwapUsd, gpuUsd } from "@/lib/pricing";
 
@@ -29,6 +31,12 @@ export function itemState(
   const t = transient[it.id];
   if (t) return t as DisplayState; // "captioning" | "analyzing" | "submitting"
   const gen = it.generation_id ? gens[it.generation_id] : undefined;
+  // a Bulk › Carousels photo: its state is its carousel's slide rows (carouselRowView) — the linked row
+  // is only the first slide; an unlinked photo with a live carousel (another tab's submit) reads it too
+  if (gen ? readCarouselParams(gen.params) !== null : carouselIndex(gens).byItem.has(it.id)) {
+    const c = carouselDisplay(it, gens);
+    if (c) return c;
+  }
   if (gen) {
     if (gen.status === "completed") return "done";
     if (gen.status === "failed") return "failed";
@@ -284,12 +292,27 @@ export type CostInfo = {
   /** how many clips upscaleUsd prices from the client's measure or not at all (not sent yet;
    *  0 = every figure is the server's) — the cost line says "≈" while > 0 */
   upscaleEstimated?: number;
+  /** Carousels batches only: carouselAtlasUsd (the user's Atlas key) + carouselReadUsd (Gemini, app) */
+  carouselUsd?: number;
+  /** ≈ $ on the user's own Atlas key: Σ params.atlasUsd over the batch's carousel slide rows that have
+   *  not failed (a blocked slide is never billed), + slides × $0.028 for each photo not sent yet (0 on a
+   *  cancelled batch) */
+  carouselAtlasUsd?: number;
+  /** the readings (one Gemini call per photo, app spend): Σ params.analysisUsd over every slide row (a
+   *  re-read photo's earlier reading included — it was paid) */
+  carouselReadUsd?: number;
+  /** the slides carouselAtlasUsd prices (the non-failed rows + the planned slides of the unsent photos) */
+  carouselSlides?: number;
+  /** how many photos carouselAtlasUsd prices by the plan (not sent yet; 0 = every figure is the rows') */
+  carouselEstimated?: number;
 };
 
 /** What a photos batch's estimates need: its steps and images per photo (SwapBatchParams). */
 export type SwapCostBasis = { steps: number; batch: number };
 /** What an upscale batch's estimate needs: its rate per output second (UpscaleBatchParams). */
 export type UpscaleCostBasis = { usdPerSecond: number };
+/** What a carousels batch's estimate needs: its slides per photo (slideCount of its plan). */
+export type CarouselCostBasis = { slides: number };
 
 const posUsd = (v: unknown): number => {
   const n = Number(v);
@@ -308,7 +331,41 @@ export function batchCost(
   swap?: SwapCostBasis | null,
   /** an upscale batch: its rate (see CostInfo.upscaleUsd) */
   upscale?: UpscaleCostBasis | null,
+  /** a carousels batch: its slides per photo (see CostInfo.carouselUsd) */
+  carousel?: CarouselCostBasis | null,
 ): CostInfo {
+  if (carousel) {
+    let atlas = 0;
+    let read = 0;
+    let slides = 0;
+    for (const g of Object.values(gens)) {
+      if (!readCarouselParams(g.params)) continue;
+      read += posUsd(g.params?.analysisUsd);
+      if (g.status === "failed") continue; // a blocked / refused slide is never billed
+      atlas += posUsd(g.params?.atlasUsd) || CAROUSEL_USD_PER_SLIDE;
+      slides++;
+    }
+    let estimated = 0;
+    for (const it of items) {
+      if (cancelled) break; // never sent, never will be
+      if (carouselItemView(it, gens).state !== "unsent" || itemState(it, gens, {}) === "failed") continue;
+      atlas += carousel.slides * CAROUSEL_USD_PER_SLIDE;
+      slides += carousel.slides;
+      estimated++;
+    }
+    return {
+      unit: 0,
+      spent: 0,
+      refunded: 0,
+      projected: 0,
+      balanceAfter: balance,
+      carouselUsd: atlas + read,
+      carouselAtlasUsd: atlas,
+      carouselReadUsd: read,
+      carouselSlides: slides,
+      carouselEstimated: estimated,
+    };
+  }
   if (upscale) {
     let usd = 0;
     let seconds = 0;
@@ -499,3 +556,34 @@ export function wanMatchLine(itemParams: unknown, characterName: string): string
   if (keep.length) parts.push(`keeps ${keep.join(", ")}`);
   return parts.length ? parts.join(" · ") : `${who} → the person in the clip`;
 }
+
+/** Carousels batches: "about N min left" — per photo, the mean elapsed (its first slide's insert → its
+ *  last slide's completion: the reading + the slides at Atlas) of the batch's DONE photos, else the
+ *  estimate (≈ 100 s a slide, 4 slides of a photo at a time: ⌈slides ÷ 4⌉ × 100 s), × ⌈remaining ÷
+ *  lanes⌉ (lanes = CAROUSEL_SUBMIT_PARALLEL), in seconds — null when nothing remains. Pure. */
+export function carouselEtaSec(
+  items: ItemRow[],
+  gens: Record<string, GenRow>,
+  counts: Counts,
+  basis: CarouselCostBasis,
+  lanes: number,
+): number | null {
+  const remaining = counts.total - counts.done - counts.failed;
+  if (remaining <= 0) return null;
+  const durations: number[] = [];
+  for (const it of items) {
+    const v = carouselItemView(it, gens);
+    if (v.state !== "done") continue;
+    const starts = v.slides.map((s) => Date.parse(s.gen.created_at)).filter(Number.isFinite);
+    const ends = v.slides.map((s) => (s.gen.completed_at ? Date.parse(s.gen.completed_at) : NaN)).filter(Number.isFinite);
+    if (starts.length && ends.length) durations.push((Math.max(...ends) - Math.min(...starts)) / 1000);
+  }
+  const per = durations.length
+    ? durations.reduce((a, b) => a + b, 0) / durations.length
+    : Math.ceil(Math.max(1, basis.slides) / CAROUSEL_SLIDES_AT_ONCE) * CAROUSEL_SLIDE_SEC;
+  return per * Math.ceil(remaining / Math.max(1, lanes));
+}
+/** ≈ one Nano Banana slide, submit → mirrored (the ETA's estimate before a photo is done) */
+export const CAROUSEL_SLIDE_SEC = 100;
+/** startCarousel submits a photo's slides 4 at a time */
+export const CAROUSEL_SLIDES_AT_ONCE = 4;

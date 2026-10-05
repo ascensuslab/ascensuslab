@@ -5,7 +5,7 @@
 // BulkNext mounts one of them), so a switch remounts it: `refocus` hands the focus to the new one.
 // Bulk › Upscale (2026-09-30, Daniel: "make the dropdown on the generation bar for Bulk too"): the
 // "Clips · Wan 3.0" | "Photos · Qwen 2.1" pills (2026-09-29) became Studio's DROP-UP (BarTabs.tsx as built)
-// with three modes — ONE trigger in the row's place ("Upscale · BytePlus ▾", the selected pill's look)
+// with three modes (a fourth since 2026-10-04: "Carousels · Nano Banana", docs/BULK_CAROUSELS.md) — ONE trigger in the row's place ("Upscale · BytePlus ▾", the selected pill's look)
 // opening the Studio header's own menu ABOVE it (Popover + .st-charpick / .st-charrow; its bottom edge
 // 6 px over the trigger's top, so it never covers the bar), the current mode ✓; a pick = setMode. Keys as
 // Studio's: ← / → on the trigger switch the mode; ↑ / ↓ / Enter / Space open the menu on the current mode
@@ -23,10 +23,11 @@ const TABS: { mode: BulkMode; label: string; k: string }[] = [
   { mode: "clips", label: "Clips", k: "Wan 3.0" },
   { mode: "photos", label: "Photos", k: "Qwen 2.1" },
   { mode: "upscale", label: "Upscale", k: "BytePlus" },
+  { mode: "carousels", label: "Carousels", k: "Nano Banana" },
 ];
 
 /** the model under each mode's name (the header's sub line) */
-export const BULK_MODE_MODEL: Record<BulkMode, string> = { clips: "Wan 3.0", photos: "Qwen 2.1", upscale: "BytePlus" };
+export const BULK_MODE_MODEL: Record<BulkMode, string> = { clips: "Wan 3.0", photos: "Qwen 2.1", upscale: "BytePlus", carousels: "Nano Banana" };
 
 // a switch remounts the control (the other screen mounts): its trigger takes the focus
 let refocus = false;
@@ -41,7 +42,7 @@ export default function BulkTabs() {
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   // a Queue run stays on its screen
-  const busy = s.phase !== "idle" || s.photos.phase !== "idle" || s.upscale.phase !== "idle";
+  const busy = s.phase !== "idle" || s.photos.phase !== "idle" || s.upscale.phase !== "idle" || s.carousels.phase !== "idle";
   useEffect(() => {
     if (!refocus) return;
     setRefocus(false);

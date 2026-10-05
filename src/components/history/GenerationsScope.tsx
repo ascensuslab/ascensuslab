@@ -31,6 +31,13 @@
 // video here: "upscale · 720p · 60 fps" as its title and specs, its source video as the exact input, its cost
 // (params.atlasUsd, else sourceSeconds × the rate) on the Atlas key like a Wan row's; Reuse = the Studio's Run
 // again (Studio › Upscale with its source and resolution).
+// Carousel (2026-10-04 — design/handoff-image 4/CAROUSEL.md; opus5-changes/2026-10-04-carousel Slice B): a carousel is
+// one row per slide (mode "carousel"); the rows of one carousel are ONE entry here (groupCarousels — at its newest
+// slide's place) drawn as the Studio's joined group (components/carousel SlideTile cells in GroupPieces; DayGrid
+// counts it as its slide count — the N-row sibling of pageBatchCount). The group is one row for the selection (its
+// first slide's id; the zip holds the original + every done slide), its lightbox the Studio's carousel stage, rail
+// and foot (Download all · zip, This slide; no Retry here — the Studio has it), Reuse = Make again (/?reuse=). On
+// the Atlas key like a Wan row (isWanRow takes carousel rows): the cost = Σ the done slides' atlasUsd.
 
 import { InputLink, ShippedPrompt, inputWhat } from "@/components/studio/RailBits";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
@@ -53,6 +60,9 @@ import { isVideoRow, isWanRow, rowUsd, wanAtlasUsd } from "@/lib/useSpend";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { gradedSwapImages, rowToJob, type Job } from "@/lib/jobs";
+import { carouselOf, carouselZipFiles, groupCarousels, isCarouselJob, planSummary, slidesUsd, type CarouselGroup } from "@/components/carousel/carouselJobs";
+import { SlideTile } from "@/components/carousel/CarouselGroup";
+import { CarouselFoot, CarouselRail, CarouselStage, frameOfSlides, pickUrl, useCarouselStage } from "@/components/carousel/CarouselLightbox";
 import { engineName, upscaleOf, upscaleTitle, upscaleUsdOf } from "@/components/studio/useUpscale";
 import { VIDEO_URL_RE } from "@/lib/media";
 import { uploads } from "@/lib/wan/compose";
@@ -76,7 +86,11 @@ const rowJob = (r: GenRow): Job => rowToJob({ ...r, provider_job_id: null });
 const isSwapRow = (r: GenRow): boolean => r.mode === "swap";
 /** Reuse sends the row to the Studio (/?reuse=): videos, and swap images (the Studio's Run again —
  *  Studio › Image with the row's inputs); rows of the removed image pipeline cannot. */
-const canReuse = (r: GenRow): boolean => isVideoRow(r) || isSwapRow(r) || !!upscaleOf(r);
+const canReuse = (r: GenRow): boolean => isVideoRow(r) || isSwapRow(r) || !!upscaleOf(r) || isCarouselJob(r);
+/** A carousel slide row (mode "carousel" / params.carousel). */
+const isCarouselRow = (r: GenRow): boolean => isCarouselJob(r);
+/** A carousel's done slides' cost on the Atlas key (Σ params.atlasUsd), to the cent up. */
+const carouselUsd = (slides: readonly GenRow[]): number => slidesUsd(slides.filter((x) => x.status === "completed").length);
 
 // Defined alongside the query that uses it; re-exported here because this is
 // where consumers have always imported it from.
@@ -171,6 +185,9 @@ function rowFacts(r: GenRow): RowFacts {
   // an upscale: its source video is the one input; its length is the source's
   const up = upscaleOf(r);
   if (up?.sourceUrl) inputs = [{ url: up.sourceUrl, token: "source", video: true, what: "the source video" }];
+  // a carousel slide: its photo is the one input
+  const cr = carouselOf(r);
+  if (cr?.photoUrl) inputs = [{ url: cr.photoUrl, token: "photo", video: false, what: "the photo" }];
   const resolution = up?.resolution ?? (str(set.resolution) || null);
   const seconds = up ? up.sourceSeconds : typeof set.duration === "number" && set.duration > 0 ? set.duration : null;
   return {
@@ -181,18 +198,20 @@ function rowFacts(r: GenRow): RowFacts {
     seconds,
     ratio: str(set.ratio) || null,
     silent: set.audio === false,
-    character: str(ch0.name) || null,
+    character: str(ch0.name) || cr?.characterName || null,
     face: faceUrl || null,
     target: str(ch0.target) || null,
     clipName: clipName || null,
     elapsed: elapsed != null && elapsed > 0 ? elapsed : null,
     inputs,
-    promptText: str(p.prompt) || r.prompt || null,
+    promptText: cr ? `A carousel of ${cr.of} slide${cr.of === 1 ? "" : "s"} from one photo · ${planSummary(cr.plan)}` : str(p.prompt) || r.prompt || null,
   };
 }
 
 /** "Aria in IMG_3649 · 480p · 10 s" (the lightbox title); image rows: "image · 1288 × 1712" */
 function rowTitle(r: GenRow, f: RowFacts = rowFacts(r)): string {
+  const cr = carouselOf(r);
+  if (cr) return [cr.characterName || null, "carousel", `${cr.of} slide${cr.of === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
   const up = upscaleOf(r);
   if (up) return [upscaleTitle(up), f.seconds != null ? `${fmtClock(f.seconds)}` : null].filter(Boolean).join(" · ");
   if (f.wan) {
@@ -298,6 +317,7 @@ function InputPic({ url, video }: { url: string; video: boolean }) {
  *  the picture clicked (0 for a single tile). */
 function HistTile({
   r,
+  group,
   pieces,
   cur,
   picked,
@@ -305,12 +325,15 @@ function HistTile({
   onOpen,
 }: {
   r: GenRow;
+  /** a carousel: its slides (the row is its first) */
+  group?: CarouselGroup<GenRow>;
   pieces?: readonly number[];
   cur: boolean;
   picked: boolean;
   onClick: (e: React.MouseEvent, k: number) => void;
   onOpen: (k: number) => void;
 }) {
+  if (group) return <CarouselHistTile group={group} pieces={pieces} cur={cur} picked={picked} onClick={onClick} onOpen={onOpen} />;
   const f = rowFacts(r);
   const money = rowMoney(r);
   const done = r.status === "completed" && !!f.url;
@@ -359,12 +382,59 @@ function HistTile({
   return card(0, ["st-htile", cur && "cur", picked && "pk"].filter(Boolean).join(" "));
 }
 
+/** A carousel in History (see the header): its slides as the joined group, the cost badge and the pick disc on
+ *  slide 1, the "cur" / "pk" ring round the whole group; a click on any slide is the group's (k = the slide). */
+function CarouselHistTile({ group, pieces, cur, picked, onClick, onOpen }: {
+  group: CarouselGroup<GenRow>;
+  pieces?: readonly number[];
+  cur: boolean;
+  picked: boolean;
+  onClick: (e: React.MouseEvent, k: number) => void;
+  onOpen: (k: number) => void;
+}) {
+  const slides = group.slides.map(rowJob);
+  const usd = carouselUsd(group.slides);
+  const c = carouselOf(group.lead);
+  const anyDone = group.slides.some((x) => x.status === "completed" && !!x.image_urls?.[0]);
+  return (
+    <GroupPieces
+      id={group.lead.id}
+      count={slides.length}
+      pieces={pieces}
+      className={[cur && "cur", picked && "pk"].filter(Boolean).join(" ") || undefined}
+      cell={(k, at) => (
+        <SlideTile
+          j={slides[k]}
+          index={k}
+          count={slides.length}
+          col={at.col}
+          edgeL={at.edgeL}
+          edgeR={at.edgeR}
+          box="st-htile"
+          photoUrl={c?.photoUrl ?? ""}
+          who={null}
+          download={false}
+          onClick={(e) => onClick(e, k)}
+          onDoubleClick={anyDone ? () => onOpen(k) : undefined}
+        >
+          {k === 0 && usd > 0 && <span className="st-badge num cost">{fmtUsdFlat(usd)}</span>}
+          {k === 0 && picked && <span className="st-okdisc pkd">✓</span>}
+        </SlideTile>
+      )}
+    />
+  );
+}
+
 /** One day's grid (7-up; 3 on phone), its rows newest first — a ×n swap row takes n columns and is cut
- *  where a row ends (batchPieces over the grid's own column count). */
-function DayGrid({ rows, tile }: { rows: GenRow[]; tile: (r: GenRow, pieces: number[] | undefined) => ReactNode }) {
+ *  where a row ends (batchPieces over the grid's own column count); a carousel takes its slide count (`count`). */
+function DayGrid({ rows, tile, count = pageBatchCount }: {
+  rows: GenRow[];
+  tile: (r: GenRow, pieces: number[] | undefined) => ReactNode;
+  count?: (j: Job) => number;
+}) {
   const phone = useIsPhone();
   const [ref, cols] = useGridCols(phone ? 3 : 7);
-  const pieces = batchPieces(rows.map(rowJob), cols, pageBatchCount);
+  const pieces = batchPieces(rows.map(rowJob), cols, count);
   return (
     <div className="st-grid7" ref={ref}>
       {rows.map((r) => (
@@ -408,10 +478,23 @@ export function GenGrid({
   const [zipBusy, setZipBusy] = useState(false);
   // a swap row's lightbox: the Studio's swap stage (the pick, Compare, the LUT switch)
   const stage = useSwapStage(lbId);
-  const visible = (rows ?? []).filter(
-    (r) => matchesGenFilter(r, filter) && matchesGenSearch(r, search),
+  // a carousel's slide rows are ONE entry (its group — see the header)
+  const { list: visible, groups: carousels } = groupCarousels(
+    (rows ?? []).filter((r) => matchesGenFilter(r, filter) && matchesGenSearch(r, search)),
   );
-  const eligible = visible.filter((r) => r.status === "completed" && !!r.image_urls?.[0]);
+  const doneRow = (r: GenRow) => r.status === "completed" && !!r.image_urls?.[0];
+  const eligible = visible.filter((r) => {
+    const g = carousels.get(r.id);
+    return g ? g.slides.some(doneRow) : doneRow(r);
+  });
+  // a carousel's lightbox: the pick (0 = the original, k = slide k), its frame
+  const cstage = useCarouselStage(lbId);
+  const carouselAt = (id: string) => {
+    const g = carousels.get(id);
+    if (!g) return null;
+    const frame = frameOfSlides(g.slides.map(rowJob));
+    return { group: g, frame, pick: cstage.pickOf(id, frame) };
+  };
   const byId = new Map(eligible.map((r) => [r.id, r]));
   // the swap rows the lightbox can show, as the feed reads them (the graded images, the raw decodes)
   const swapJobs = new Map(eligible.filter(isSwapRow).map((r) => [r.id, rowJob(r)]));
@@ -426,7 +509,7 @@ export function GenGrid({
   const { picked, pick, none, setPicked } = useRangeSelect(eligible.map((r) => r.id));
   const selectMode = picked.size > 0;
   const picks = eligible.filter((r) => picked.has(r.id));
-  const pickedVideos = picks.filter((r) => isVideoRow(r)).length;
+  const pickedVideos = picks.filter((r) => isVideoRow(r) && !isCarouselRow(r)).length;
 
   // ⌘A picks everything visible; esc leaves select mode (the lightbox owns keys while open).
   useEffect(() => {
@@ -455,7 +538,16 @@ export function GenGrid({
       const zip = new JSZip();
       let failures = 0;
       // one file per row — every graded picture of a swap row (a ×n group is one pick), "-k" after it
+      // a carousel: the original first, then every done slide (00-original.<ext>, 01-now_1.jpg …)
       const files = picks.flatMap((r, row) => {
+        const g = carousels.get(r.id);
+        if (g) {
+          const c = carouselOf(g.lead);
+          return carouselZipFiles(
+            c?.photoUrl ?? "",
+            g.slides.map((x) => ({ url: x.status === "completed" ? (x.image_urls?.[0] ?? undefined) : undefined, c: carouselOf(x) })),
+          ).map((z) => ({ r, raw: z.url, row, part: `-${z.name.replace(/\.[a-z0-9]+$/i, "")}` }));
+        }
         const urls = isSwapRow(r) ? gradedSwapImages(r.image_urls, r.params) : [r.image_urls![0]];
         return urls.map((raw, k) => ({ r, raw, row, part: urls.length > 1 ? `-${k + 1}` : "" }));
       });
@@ -526,15 +618,18 @@ export function GenGrid({
         <section key={g.key} className="st-day">
           <div className="st-dayh">
             <b>{dayLabel(g.key)}</b>
-            <span>{dayMeta(g.rows, unit)}</span>
+            <span>{dayMeta(g.rows.flatMap((r) => carousels.get(r.id)?.slides ?? [r]), unit)}</span>
           </div>
           <DayGrid
             rows={g.rows}
+            count={(j) => carousels.get(j.id)?.slides.length ?? pageBatchCount(j)}
             tile={(r, pieces) => {
-              const pickable = r.status === "completed" && !!r.image_urls?.[0];
+              const group = carousels.get(r.id);
+              const pickable = group ? group.slides.some(doneRow) : r.status === "completed" && !!r.image_urls?.[0];
               return (
                 <HistTile
                   r={r}
+                  group={group}
                   pieces={pieces}
                   cur={selId === r.id}
                   picked={picked.has(r.id)}
@@ -577,6 +672,8 @@ export function GenGrid({
       )}
       <MediaLightbox
         items={eligible.map((r) => {
+          const cg = carouselAt(r.id);
+          if (cg) return { id: r.id, url: pickUrl(cg.frame, cg.pick) || undefined, thumb: cg.frame.slides.find((x) => x.status === "done")?.images?.[0], video: false };
           const sw = swapAt(r.id);
           // a swap row: the picked picture as shown (graded / raw / the canvas); the strip keeps output 1
           return sw
@@ -584,6 +681,7 @@ export function GenGrid({
             : { id: r.id, url: r.image_urls?.[0], video: isVideoRow(r) };
         })}
         openId={stage.shellId((id) => byId.has(id))}
+        // (a carousel's "<id>#k" opens through the same shellId: k = the slide)
         onOpen={(id) => {
           setLbId(id);
           const row = id ? byId.get(id) : undefined;
@@ -595,19 +693,27 @@ export function GenGrid({
           return r ? rowTitle(r) : "";
         }}
         renderMedia={(it) => {
+          const cg = carouselAt(it.id);
+          if (cg) return <CarouselStage frame={cg.frame} pick={cg.pick} onPick={cstage.setPick} />;
           const sw = swapAt(it.id);
           return sw ? stage.media(sw.frame, sw.pick) : null;
         }}
         topExtra={(it) => {
+          const cg = carouselAt(it.id);
+          if (cg) return <span className="st-lbpos">{cg.pick === 0 ? "original" : `${cg.pick + 1} / ${cg.frame.slides.length + 1}`}</span>;
           const sw = swapAt(it.id);
           return sw ? stage.top(sw.frame, sw.pick) : null;
         }}
         extraKeys={(e, it) => {
+          const cg = carouselAt(it.id);
+          if (cg) return cstage.keys(e, cg.frame, cg.pick);
           const sw = swapAt(it.id);
           return sw ? stage.keys(e, sw.frame, sw.pick) : false;
         }}
         keysLine={(() => {
           const open = stage.shellId((id) => byId.has(id));
+          const cg = open ? carouselAt(open) : null;
+          if (cg) return cstage.keysLine(cg.frame);
           const sw = open ? swapAt(open) : null;
           return sw ? stage.keysLine(sw.frame) : undefined;
         })()}
@@ -616,6 +722,11 @@ export function GenGrid({
           if (r && canReuse(r)) router.push(`/?reuse=${it.id}`);
         }}
         renderRail={(it) => {
+          const cg = carouselAt(it.id);
+          if (cg) {
+            const c = carouselOf(cg.group.lead);
+            return <CarouselRail frame={cg.frame} pick={cg.pick} onPick={cstage.setPick} who={{ name: c?.characterName ?? "", face: "" }} faceUrl="" />;
+          }
           const sw = swapAt(it.id);
           if (sw) {
             const who = subjectOf(sw.job);
@@ -641,6 +752,19 @@ export function GenGrid({
               Reuse
             </button>
           );
+          const cg = carouselAt(it.id);
+          if (cg) {
+            const c = carouselOf(cg.group.lead);
+            // a carousel: Download all · zip, This slide, Make again (the Studio's Carousel tab — /?reuse=)
+            return (
+              <CarouselFoot
+                frame={cg.frame}
+                pick={cg.pick}
+                zipName={`${slug(c?.characterName ?? "") || "carousel"}-${(c?.id ?? it.id).slice(0, 8)}`}
+                onMakeAgain={() => router.push(`/?reuse=${it.id}`)}
+              />
+            );
+          }
           if (!sw) return reuse;
           // a swap row: Download (the picked picture) · Download all n · zip, then History's Reuse
           return (
@@ -762,7 +886,10 @@ export function GenRail({
   const failed = row.status === "failed";
   const done = row.status === "completed";
   const up = upscaleOf(row);
-  const specs = up
+  const cr = carouselOf(row);
+  const specs = cr
+    ? [`carousel · ${cr.of} slide${cr.of === 1 ? "" : "s"}`, cr.shot, "nano banana"].filter(Boolean).join(" · ")
+    : up
     ? [upscaleTitle(up), f.seconds != null ? fmtClock(f.seconds) : null, engineName(up.engine)].filter(Boolean).join(" · ")
     : f.wan
     ? [f.resolution, f.seconds != null ? `${f.seconds} s` : null, row.model ?? "wan3"].filter(Boolean).join(" · ")
@@ -814,7 +941,7 @@ export function GenRail({
         </div>
       ) : (
         <span className="st-hsel-dim">
-          {f.wan ? "This video predates input storage." : "No input pictures — the prompt and settings are the inputs."}
+          {cr ? "The photo isn't stored for this carousel." : f.wan ? "This video predates input storage." : "No input pictures — the prompt and settings are the inputs."}
         </span>
       )}
       <div className="st-hprompt">{up ? "An upscale has no prompt." : f.promptText || "(no prompt)"}</div>

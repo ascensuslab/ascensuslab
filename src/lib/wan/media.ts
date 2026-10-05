@@ -269,8 +269,15 @@ function imageMime(bytes: Buffer, declared: string): string {
 
 /** A picture — an own-storage URL, or bytes the caller already holds — → a JPEG data: URL at
  *  most 1024 px on the long edge (quality 85, EXIF orientation applied, transparency on white).
- *  If sharp cannot read it (HEIC, for one), the original goes, like analyze.py. */
-export async function prepImageForLlm(src: string | Buffer, what = "A picture"): Promise<string> {
+ *  If sharp cannot read it (HEIC, for one), the original goes, like analyze.py.
+ *  The second argument is the picture's name in errors, or `{ what?, edge? }` — `edge` = another
+ *  long-edge cap (the carousel reader sends 1536, as make_carousels.py's data_uri does). */
+export async function prepImageForLlm(
+  src: string | Buffer,
+  opts: string | { what?: string; edge?: number } = "A picture",
+): Promise<string> {
+  const what = typeof opts === "string" ? opts : (opts.what ?? "A picture");
+  const edge = typeof opts === "object" && Number.isInteger(opts.edge) && opts.edge! > 0 ? opts.edge! : IMAGE_EDGE;
   let bytes: Buffer;
   let declared = "";
   if (typeof src === "string") ({ bytes, contentType: declared } = await fetchOwnMedia(src, MAX_PICTURE_BYTES, what));
@@ -279,7 +286,7 @@ export async function prepImageForLlm(src: string | Buffer, what = "A picture"):
   try {
     const out = await sharp(bytes, { failOn: "none" })
       .rotate()
-      .resize({ width: IMAGE_EDGE, height: IMAGE_EDGE, fit: "inside", withoutEnlargement: true })
+      .resize({ width: edge, height: edge, fit: "inside", withoutEnlargement: true })
       .flatten({ background: "#ffffff" })
       .jpeg({ quality: 85 })
       .toBuffer();

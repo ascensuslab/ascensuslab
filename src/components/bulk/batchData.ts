@@ -3,14 +3,17 @@
 // (wanBatchView / wanItemView / wanSeedOf / fetchWanItems — the monitor and History share them;
 // docs/CHARACTERS_BULK_WAN.md §8.1), and the same for a Bulk › Photos (swap) batch (swapBatchView /
 // swapSeedOf / fetchSwapItems, docs/BULK_SWAP.md), and a Bulk › Upscale batch (upscaleBatchView /
-// upscaleSeedOf / fetchUpscaleItems, docs/BULK_UPSCALE.md). They lived in Bulk's batch drawer (BatchDrawer.tsx) until the
+// upscaleSeedOf / fetchUpscaleItems, docs/BULK_UPSCALE.md), and a Bulk › Carousels batch
+// (carouselBatchView / carouselSeedOf / fetchCarouselItems, docs/BULK_CAROUSELS.md). They lived in Bulk's batch drawer (BatchDrawer.tsx) until the
 // drawer went with Bulk's image modes and the image pipeline on 2026-09-26; the drawer's own UI
 // is in the tag image-pipeline-final.
 
 import { createClient } from "@/lib/supabase/client";
 import type { BatchParams } from "@/components/bulk/batchEngineCore";
 import type { BulkUpscaleSeed, BulkWanSeed as WanSeed } from "@/lib/bulk-handoff";
-import { isSwapBatch, isUpscaleBatch, isWanBatch } from "@/lib/bulkKind";
+import { isCarouselBatch, isSwapBatch, isUpscaleBatch, isWanBatch } from "@/lib/bulkKind";
+import type { BulkCarouselSeed } from "@/lib/bulkCarousel";
+import { DEFAULT_PLAN, copyPlan, readPlan, slideCount, type CarouselPlan } from "@/lib/carousel/types";
 import { swapItemOverrides, type BulkSwapSeed, type SwapBatchRefAssets, type SwapBatchRefs, type SwapSeedOverrides } from "@/lib/bulkSwap";
 import { UPSCALE_USD_PER_SECOND, gpuUsd, type UpscaleResolution } from "@/lib/pricing";
 import { pageAll } from "@/lib/pageAll";
@@ -39,6 +42,8 @@ export type BatchAgg = {
   /** Photos (swap) batches, app spend so far: Σ gpuSeconds × $0.00044 of the completed
    *  generations + Σ promptMeta.usd of every generation (Gemini) — no estimate for what still runs */
   swapUsd?: number;
+  /** Carousels batches: the done slides (completed slide rows of each photo's newest carousel) */
+  slides?: number;
 };
 
 // ── Wan 3.0 batches: reading bulk_batches.params / bulk_items.params (§8.1) ──
@@ -387,6 +392,60 @@ export function upscaleSeedOf(
   return { upscale: { clips, resolution: v.resolution } };
 }
 
+// ── Bulk › Carousels batches: reading bulk_batches.params (docs/BULK_CAROUSELS.md) ──
+
+/** A carousels batch's frozen inputs, as the UI shows and reuses them. */
+export type CarouselBatchView = {
+  characterId: string | null;
+  characterName: string;
+  /** the face version every carousel sent (when the face showed); null = absent on the row */
+  faceAssetId: string | null;
+  /** its picture at create (the monitor's avatar, the rail's face) */
+  faceUrl: string | null;
+  plan: CarouselPlan;
+  /** slides per photo (slideCount of the plan) */
+  slides: number;
+  photos: number;
+};
+export function carouselBatchView(p: unknown): CarouselBatchView | null {
+  if (!isCarouselBatch(p)) return null;
+  const o = obj(p);
+  const plan = readPlan(o.plan) ?? { ...DEFAULT_PLAN, styles: [...DEFAULT_PLAN.styles] };
+  return {
+    characterId: str(o.characterId) || null,
+    characterName: str(o.characterName),
+    faceAssetId: str(o.faceAssetId) || null,
+    faceUrl: str(o.faceUrl) || null,
+    plan,
+    slides: slideCount(plan),
+    photos: posNum(o.photos),
+  };
+}
+
+/** "Reuse these inputs in Bulk" for a carousels batch: its photos (per item, in order) + the character,
+ *  the face version and the plan, as the staging's seed `{ carousel }` (bulk-handoff's BulkCarouselSeed).
+ *  A photo's size: the item's columns, else its params. */
+export function carouselSeedOf(
+  v: CarouselBatchView,
+  items: readonly { source_url: string; width?: number | null; height?: number | null; params?: unknown }[],
+): { carousel: BulkCarouselSeed } {
+  const photos = items.map((it) => {
+    const ip = obj(it.params);
+    const name = str(ip.name);
+    const width = posNum(it.width) || posNum(ip.width);
+    const height = posNum(it.height) || posNum(ip.height);
+    return { url: it.source_url, ...(name ? { name } : {}), ...(width ? { width } : {}), ...(height ? { height } : {}) };
+  });
+  return {
+    carousel: {
+      characterId: v.characterId,
+      faceAssetId: v.faceAssetId,
+      plan: copyPlan(v.plan),
+      photos,
+    },
+  };
+}
+
 /** A wan batch's items for a reuse — with their params when the column exists
  *  (supabase/phase-ac-bulk-wan.sql), else the clip urls alone. */
 export async function fetchWanItems(batchId: string): Promise<{ source_url: string; params?: unknown }[]> {
@@ -415,6 +474,10 @@ export async function fetchSwapItems(
  *  batch's (the clip, its size columns, its params: name, seconds). */
 export const fetchUpscaleItems = (batchId: string) => fetchSwapItems(batchId);
 
+/** A carousels batch's items for a reuse (History's Reuse — carouselSeedOf): the same read as a photos
+ *  batch's (the photo, its size columns, its params: name, sizes). */
+export const fetchCarouselItems = (batchId: string) => fetchSwapItems(batchId);
+
 export type AggGen = {
   batch_id: string;
   status: string;
@@ -426,12 +489,16 @@ export type AggGen = {
   swapOutputs?: unknown;
   gpuSeconds?: unknown;
   promptUsd?: unknown;
+  /** carousel slide rows (Bulk › Carousels): the carousel's id and the photo (bulk item) it belongs to */
+  carouselId?: unknown;
+  itemId?: unknown;
 };
 /** the generations columns a batch row aggregates (the Wan costs and the swap figures as JSON
  *  paths — the rest of params stays on the server) */
 const AGG_GEN_COLS =
   "batch_id, status, image_urls, atlasUsd:params->atlasUsd, analysisUsd:params->analysisUsd, " +
-  "swapBatch:params->swap->batch, swapOutputs:params->swapOutputs, gpuSeconds:params->gpuSeconds, promptUsd:params->promptMeta->usd";
+  "swapBatch:params->swap->batch, swapOutputs:params->swapOutputs, gpuSeconds:params->gpuSeconds, promptUsd:params->promptMeta->usd, " +
+  "carouselId:params->carousel->>id, itemId:params->bulk->>itemId";
 export type Agg = {
   done: number;
   failed: number;
@@ -441,6 +508,7 @@ export type Agg = {
   analysisUsd: number;
   images: number;
   swapUsd: number;
+  slides: number;
 };
 /** A completed swap row's graded images: the worker's "output" outputs, else params.swap.batch,
  *  else half its image_urls (graded first, then raw) — swapGradedUrls' rule, on the JSON paths. */
@@ -454,9 +522,15 @@ function gradedCount(g: AggGen): number {
   return Math.ceil((g.image_urls?.length ?? 0) / 2);
 }
 /** per batch: done / failed / running counts, ≤ 5 thumbs, the Wan costs, and the swap figures
- *  (exported for scripts/swap-bulk-golden.mts) */
+ *  (exported for scripts/swap-bulk-golden.mts). A carousels batch (its rows carry a carousel id): the
+ *  counts are PHOTOS — per photo its newest carousel (the rows come in created_at order): running while
+ *  any slide runs, failed when every slide failed, else done — and `slides` = the done slides of those
+ *  carousels; its atlasUsd / analysisUsd are the slide rows' sums as for any Atlas row. */
 export function aggregateGens(gens: readonly AggGen[]): Map<string, Agg> {
   const agg = new Map<string, Agg>();
+  // carousels: batch → item → its newest carousel id, and carousel → its slide statuses
+  const newest = new Map<string, Map<string, string>>();
+  const slideStatus = new Map<string, string[]>();
   for (const g of gens) {
     let a = agg.get(g.batch_id);
     if (!a) {
@@ -465,6 +539,15 @@ export function aggregateGens(gens: readonly AggGen[]): Map<string, Agg> {
     }
     // a swap row: params.swap.batch is a number (the JSON path is null on every other row)
     const swap = g.swapBatch !== null && g.swapBatch !== undefined;
+    if (typeof g.carouselId === "string" && g.carouselId) {
+      const it = typeof g.itemId === "string" && g.itemId ? g.itemId : `carousel:${g.carouselId}`;
+      const m = newest.get(g.batch_id) ?? new Map<string, string>();
+      m.set(it, g.carouselId);
+      newest.set(g.batch_id, m);
+      const st = slideStatus.get(g.carouselId) ?? [];
+      st.push(g.status);
+      slideStatus.set(g.carouselId, st);
+    }
     if (g.status === "completed") {
       a.done++;
       // a swap row's image_urls[0] is its first GRADED image (the worker orders them graded first)
@@ -479,9 +562,25 @@ export function aggregateGens(gens: readonly AggGen[]): Map<string, Agg> {
     a.analysisUsd += posNum(g.analysisUsd);
     if (swap) a.swapUsd += posNum(g.promptUsd); // Gemini wrote (and billed) every attempt's prompt
   }
+  // a carousels batch counts photos, not rows
+  for (const [batchId, items] of newest) {
+    const a = agg.get(batchId);
+    if (!a) continue;
+    a.done = 0;
+    a.failed = 0;
+    a.running = 0;
+    a.slides = 0;
+    for (const cid of items.values()) {
+      const st = slideStatus.get(cid) ?? [];
+      a.slides += st.filter((x) => x === "completed").length;
+      if (st.some((x) => x === "pending" || x === "processing")) a.running++;
+      else if (st.length && st.every((x) => x === "failed")) a.failed++;
+      else a.done++;
+    }
+  }
   return agg;
 }
-const EMPTY_AGG: Agg = { done: 0, failed: 0, running: 0, thumbs: [], atlasUsd: 0, analysisUsd: 0, images: 0, swapUsd: 0 };
+const EMPTY_AGG: Agg = { done: 0, failed: 0, running: 0, thumbs: [], atlasUsd: 0, analysisUsd: 0, images: 0, swapUsd: 0, slides: 0 };
 
 /** The newest `limit` batches (optionally only those since `sinceIso`) with their aggregates —
  *  History's Batches scope reads through here. */

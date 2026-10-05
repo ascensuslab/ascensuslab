@@ -4,11 +4,12 @@
 // the clips upload and the batch is created, on the monitor from the engine's counts (WanMonitor).
 // Bulk › Photos (bulk-k, 2026-09-29): the same three lines in photos (`kind="photos"`, SwapMonitor) —
 // the loop sends each photo to /api/bulk/generate-swap; once every photo is on RunPod the status
-// poll / reconcile / webhook finish it with no tab open.
+// poll / reconcile / webhook finish it with no tab open. Bulk › Carousels (2026-10-04): `kind="carousels"`
+// (CarouselMonitor) — "the slides finish on their own" once every photo is read and its slides are on Atlas.
 
 export type TabNoteState = "keep" | "close" | "paused";
 
-const nouns = { clips: ["clip", "clips", "videos"], photos: ["photo", "photos", "images"] } as const;
+const nouns = { clips: ["clip", "clips", "videos"], photos: ["photo", "photos", "images"], carousels: ["photo", "photos", "slides"] } as const;
 
 /** `left` / `total` — the monitor's counts; the "keep" state without them (staging, where the Queue
  *  pill already counts the uploads) is the bare "Keep this tab open". `kind` — what the batch holds
@@ -22,7 +23,7 @@ export default function TabNote({
   state: TabNoteState;
   left?: number;
   total?: number;
-  kind?: "clips" | "photos";
+  kind?: "clips" | "photos" | "carousels";
 }) {
   const [one, many, results] = nouns[kind];
   const noun = (n: number) => (n === 1 ? one : many);

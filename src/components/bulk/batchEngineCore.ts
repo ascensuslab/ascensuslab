@@ -26,6 +26,11 @@
 // wanSettle): they settle through the 6 s reconcile fallback (reconcile's isWanRow
 // takes params.upscale rows) and Realtime, like a Wan clip — no extra poll (no
 // live progress to carry; docs/BULK_UPSCALE.md "Settling").
+// Bulk › Carousels batches (kind "carousel", docs/BULK_CAROUSELS.md) run too: ONE phase in
+// runCarousel — one /api/bulk/generate-carousel per photo (2 in flight: each reads the photo with
+// Gemini, then fans out up to 20 Nano Banana submits on the user's own key), claimed server-side
+// like generate-wan. A photo is MANY rows (one per slide, params.carousel); its state is theirs
+// (carouselRowView via bulkDerive.itemState). Slide rows are Atlas rows: they settle like upscale's.
 // Every other batch is READ here, never run: old image batches (the caption →
 // submit loop went with the image pipeline, 2026-09-26 — tag
 // image-pipeline-final) and old SKY pairs batches (2026-09-24). Their monitor
@@ -34,10 +39,13 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { parallel } from "@/lib/parallel";
-import { isSwapBatch, isUpscaleBatch, isWanBatch } from "@/lib/bulkKind";
+import { isCarouselBatch, isSwapBatch, isUpscaleBatch, isWanBatch } from "@/lib/bulkKind";
 import type { WanBatchParams, WanItemParams } from "@/lib/bulkWan";
 import { swapGradedUrls, type SwapBatchParams, type SwapItemParams } from "@/lib/bulkSwap";
 import type { UpscaleBatchParams, UpscaleItemParams } from "@/lib/bulkUpscale";
+import type { CarouselBatchParams, CarouselItemParams } from "@/lib/bulkCarousel";
+import { CAROUSEL_USD_PER_SLIDE, planSlides, readPlan, slideName } from "@/lib/carousel/types";
+import { carouselItemView } from "@/components/bulk/carouselRowView";
 import { UPSCALE_USD_PER_SECOND } from "@/lib/pricing";
 import { itemState, isSettled } from "@/components/bulk/bulkDerive";
 
@@ -73,7 +81,8 @@ export type BatchParams = {
   frameOrigins?: Record<string, string>;
 } & Partial<Omit<WanBatchParams, "kind" | "costPerItem">> // Wan clips batches (kind "wan")
   & Partial<Omit<SwapBatchParams, "kind" | "costPerItem">> // Photos batches (kind "swap", docs/BULK_SWAP.md)
-  & Partial<Omit<UpscaleBatchParams, "kind" | "costPerItem">>; // Upscale batches (kind "upscale", docs/BULK_UPSCALE.md)
+  & Partial<Omit<UpscaleBatchParams, "kind" | "costPerItem">> // Upscale batches (kind "upscale", docs/BULK_UPSCALE.md)
+  & Partial<Omit<CarouselBatchParams, "kind" | "costPerItem" | "photos">>; // Carousels batches (kind "carousel", docs/BULK_CAROUSELS.md)
 
 export type BatchRow = {
   id: string;
@@ -100,8 +109,8 @@ export type ItemRow = {
   max_seconds: number | null;
   // Bulk Wan (phase-ac) — a clip's own data; read for Wan, swap and upscale batches only
   // (WAN_ITEM_COLS), absent on every other batch. A swap item's: SwapItemParams; an upscale
-  // clip's: UpscaleItemParams.
-  params?: (WanItemParams & SwapItemParams & UpscaleItemParams) | null;
+  // clip's: UpscaleItemParams; a carousel photo's: CarouselItemParams.
+  params?: (WanItemParams & SwapItemParams & UpscaleItemParams & CarouselItemParams) | null;
 };
 
 export type GenRow = {
@@ -114,17 +123,20 @@ export type GenRow = {
   created_at: string;
   completed_at: string | null;
   params: Record<string, unknown> | null;
+  /** "atlas:<prediction>" once sent (read since 2026-10-04: a carousel slide's lightbox tells queued from
+   *  generating by it); absent on optimistic rows */
+  provider_job_id?: string | null;
 };
 
 const GEN_COLS =
-  "id, batch_id, status, prompt, image_urls, error, created_at, completed_at, params";
+  "id, batch_id, status, prompt, image_urls, error, created_at, completed_at, params, provider_job_id";
 const ITEM_COLS =
   "id, idx, source_url, width, height, prompt, status, error, generation_id, pair_url, fps, max_seconds";
 /** a Wan (or swap, or upscale) batch's items also carry bulk_items.params (phase-ac — none can
  *  exist without that column, so image batches keep reading ITEM_COLS on any database) */
 const WAN_ITEM_COLS = `${ITEM_COLS}, params`;
 /** batches whose items carry bulk_items.params */
-const hasItemParams = (p: unknown): boolean => isWanBatch(p) || isSwapBatch(p) || isUpscaleBatch(p);
+const hasItemParams = (p: unknown): boolean => isWanBatch(p) || isSwapBatch(p) || isUpscaleBatch(p) || isCarouselBatch(p);
 export const FALLBACK_MS = 6000;
 const WAN_ANALYZE_PARALLEL = 8; // Gemini calls in flight (each ≈ 10–20 s, app spend) — 8 since 2026-09-26 (Daniel)
 export const WAN_SUBMIT_PARALLEL = 8; // Wan submits in flight (each downloads the clip and uploads to Atlas) — 8 since 2026-09-26 (Daniel)
@@ -139,6 +151,9 @@ const SWAP_STATUS_IDS = 20;
 /** Upscale: generate-upscale calls in flight (each downloads + measures the clip, then the Atlas
  *  submit — seconds, not minutes); Atlas's own queue takes it from there */
 export const UPSCALE_SUBMIT_PARALLEL = 8;
+/** Carousels: generate-carousel calls in flight — each reads its photo (Gemini) and then submits up to
+ *  20 slides to Atlas 4 at a time on the user's own key, so 2 photos keep ≤ 8 Atlas calls in flight */
+export const CAROUSEL_SUBMIT_PARALLEL = 2;
 /** An old image batch can't be resumed (its monitor offers no Resume / Retry anyway). */
 const IMAGES_REMOVED_NOTICE = "This image batch can't be resumed — the image pipeline was removed on 2026-09-26.";
 
@@ -330,6 +345,10 @@ export class EngineCore {
       }
       if (isUpscaleBatch(this.snap.batch?.params)) {
         await this.runUpscale(fresh, gens0, opts?.retry === true);
+        return;
+      }
+      if (isCarouselBatch(this.snap.batch?.params)) {
+        await this.runCarousel(fresh, gens0, opts?.retry === true);
         return;
       }
       if (!isWanBatch(this.snap.batch?.params)) {
@@ -686,6 +705,121 @@ export class EngineCore {
     if (refetch && !this.cancelFlag) await this.fetchAll();
   };
 
+  /** A Bulk › Carousels batch (docs/BULK_CAROUSELS.md), inside runLoop (which owns `running`): ONE phase —
+   *  every photo with no carousel yet → /api/bulk/generate-carousel, CAROUSEL_SUBMIT_PARALLEL at a time,
+   *  shown as "submitting" (the server reads the photo with Gemini, then submits each slide to Atlas on
+   *  the user's own key — the answer comes once every slide is sent). A photo whose carousel FAILED (the
+   *  reading refused, or every slide failed before any was read) is sent again only by a `retry` run (the
+   *  user's "Retry n failed": a new reading + every slide); a declined / failed slide of a read photo is
+   *  never resent here — its own ↺ Retry is per slide (POST /api/carousel/retry). One with a live carousel,
+   *  linked or not (liveItemIds — the server's belt), never. `claimed` → left alone; `skipped` → linked,
+   *  and the batch is read again once the phase ends. A 409 (cancelled elsewhere) stops quietly; a 428 /
+   *  `noKey` (no active Atlas key), `keyRefused` (Atlas refused the key) or `notConfigured` (the reader's
+   *  key missing on the server) stops with a notice and blames no photo — the photos not yet sent wait
+   *  (Resume after the fix). Nothing here moves credits: Nano Banana is BYOK, the reading app spend. */
+  private runCarousel = async (fresh: ItemRow[], gens0: Record<string, GenRow>, retry: boolean) => {
+    const submitDue = (it: ItemRow, gens: Record<string, GenRow>, live: Set<string>) => {
+      if (it.status === "failed") return false;
+      if (live.has(it.id)) return false; // a submit in flight writes the link only when it returns
+      if (!it.generation_id) return true; // never produced a carousel
+      if (!retry) return false; // a resend = a new reading + every slide: the user's Retry only
+      const gen = gens[it.generation_id];
+      return !gen || carouselItemView(it, gens).state === "failed"; // generate-carousel itself skips a live one
+    };
+
+    // Retry-after-settle: a done batch with real work is running again (the next settle re-marks it)
+    const live0 = liveItemIds(gens0);
+    const due = fresh.filter((it) => submitDue(it, gens0, live0));
+    if (this.snap.batch?.status === "done" && due.length) {
+      this.doneMarked = false;
+      await fetch("/api/bulk/batch", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ batchId: this.batchId, status: "running" }),
+      }).catch(() => {});
+      if (this.snap.batch) this.patch({ batch: { ...this.snap.batch, status: "running" } });
+    }
+
+    const bp = this.snap.batch?.params;
+    const plan = readPlan(bp?.plan);
+    const planned = plan ? planSlides(plan) : [];
+    let stop: string | null = null;
+    let refetch = false;
+    await parallel(due, CAROUSEL_SUBMIT_PARALLEL, async (it) => {
+      if (this.cancelFlag || stop) return;
+      this.markTransient(it.id, "submitting");
+      try {
+        const res = await fetch("/api/bulk/generate-carousel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ itemId: it.id }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 409) {
+          // batch cancelled from another tab — stop, don't stamp errors
+          this.cancelFlag = true;
+          return;
+        }
+        if (res.status === 428 || data.noKey || data.error === "no_atlas_key") {
+          // every further submit would fail the same way: stop, blame no photo
+          stop = WAN_NO_KEY_NOTICE;
+          return;
+        }
+        if (data.keyRefused || data.notConfigured) {
+          // the same for every photo — stop with the server's words, blame no photo (a refused key's
+          // failed rows are not linked: the photo waits for Resume)
+          stop = typeof data.error === "string" && data.error ? data.error : WAN_NO_KEY_NOTICE;
+          refetch = true;
+          return;
+        }
+        if (!res.ok) {
+          // a reading that failed links its carousel's first row server-side (the rows show the reason)
+          if (typeof data.generationId === "string") refetch = true;
+          throw new Error(data.error ?? `HTTP ${res.status}`);
+        }
+        // another request holds this photo's claim: its own link lands with the next read
+        if (data.claimed) return;
+        if (data.skipped) {
+          this.setItemPatch(it.id, { generation_id: data.generationId, error: null });
+          refetch = true;
+          return;
+        }
+        this.setItemPatch(it.id, { generation_id: data.generationId, error: null });
+        // the slide rows until Realtime / the next read brings the real ones (never over one already here)
+        const ids: string[] = Array.isArray(data.generationIds) ? data.generationIds.filter((x: unknown) => typeof x === "string") : [];
+        const carouselId = typeof data.carouselId === "string" ? data.carouselId : null;
+        if (carouselId && plan) {
+          ids.forEach((id, k) => {
+            if (this.snap.gens[id] || !planned[k]) return;
+            this.mergeGen({
+              id,
+              batch_id: this.batchId,
+              status: "processing", // startCarousel answers once the slides are submitted
+              prompt: null,
+              image_urls: null,
+              error: null,
+              created_at: new Date().toISOString(),
+              completed_at: null,
+              params: {
+                carousel: { id: carouselId, idx: k + 1, of: ids.length, style: planned[k].style, n: planned[k].n, plan, photoUrl: it.source_url, retried: 0 },
+                atlasUsd: CAROUSEL_USD_PER_SLIDE,
+                creditCost: 0,
+                bulk: { batchId: this.batchId, itemId: it.id, idx: it.idx },
+              },
+            });
+          });
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        this.setItemPatch(it.id, { error: msg.startsWith("submit:") ? msg : `submit: ${msg}` });
+      } finally {
+        this.markTransient(it.id, null);
+      }
+    });
+    if (stop) this.patch({ notice: stop });
+    if (refetch && !this.cancelFlag) await this.fetchAll();
+  };
+
   /** Photos batches: GET /api/swap/status for the batch's swap rows still in flight (the hook calls
    *  this every SWAP_POLL_MS). The route settles / refreshes each against RunPod; the answer's
    *  status and live progress land in gens[*].params.progress (a row without progress yet — queued,
@@ -751,6 +885,33 @@ export class EngineCore {
     return Object.values(this.snap.gens).some((g) => isSwapGen(g) && inFlight(g));
   }
 
+  /** Bulk › Carousels: send ONE declined / failed slide again (the user's ↺ Retry on a slide — POST
+   *  /api/carousel/retry, the same prompt, no reading again, a new prediction on the user's key). On
+   *  success the row is `processing` again here at once — the one place a failed row moves back: Realtime
+   *  and fetchAll never downgrade a settled row (GEN_RANK), so the user's own retry says so itself.
+   *  → { ok } or { ok: false, error } (the route's words: 409 still in flight, 428 no key, 502 …). */
+  retrySlide = async (generationId: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+    try {
+      const res = await fetch("/api/carousel/retry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ generationId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const error = res.status === 428 || data.error === "no_atlas_key" ? WAN_NO_KEY_NOTICE : typeof data.error === "string" && data.error ? data.error : `HTTP ${res.status}`;
+        return { ok: false, error };
+      }
+      const cur = this.snap.gens[generationId];
+      if (cur) {
+        this.patch({ gens: { ...this.snap.gens, [generationId]: { ...cur, status: "processing", error: null, completed_at: null, image_urls: null } } });
+      }
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  };
+
   cancel = async () => {
     this.cancelFlag = true;
     await fetch("/api/bulk/batch", {
@@ -792,15 +953,18 @@ export class EngineCore {
     const { items, gens, batch } = this.snap;
     const swap = isSwapBatch(batch?.params);
     // one file per result: a video / image batch's first output as <idx>.<ext>; a photos batch's
-    // GRADED images only (the raw decodes stay out), as <idx>-<n>.png
-    const done = items
-      .map((it) => ({ it, gen: it.generation_id ? gens[it.generation_id] : undefined }))
-      .filter((x) => x.gen?.status === "completed" && x.gen.image_urls?.[0])
-      .flatMap(({ it, gen }) => {
-        const idx = String(it.idx + 1).padStart(3, "0");
-        if (!swap) return [{ raw: gen!.image_urls![0], name: idx }];
-        return swapGradedUrls(gen!).map((raw, n) => ({ raw, name: `${idx}-${n + 1}` }));
-      });
+    // GRADED images only (the raw decodes stay out), as <idx>-<n>.png; a carousels batch: per photo
+    // the original first (<idx>-original.<ext>, untouched) then its done slides (<idx>-<style>_<n>.jpg)
+    const done = isCarouselBatch(batch?.params)
+      ? carouselZipEntries(items, gens)
+      : items
+          .map((it) => ({ it, gen: it.generation_id ? gens[it.generation_id] : undefined }))
+          .filter((x) => x.gen?.status === "completed" && x.gen.image_urls?.[0])
+          .flatMap(({ it, gen }) => {
+            const idx = String(it.idx + 1).padStart(3, "0");
+            if (!swap) return [{ raw: gen!.image_urls![0], name: idx }];
+            return swapGradedUrls(gen!).map((raw, n) => ({ raw, name: `${idx}-${n + 1}` }));
+          });
     if (done.length === 0 || this.snap.zipping) return;
     this.patch({
       zipping: true,
@@ -872,6 +1036,22 @@ export class EngineCore {
       this.patch({ zipping: false, zipProgress: null });
     }
   };
+}
+
+/** A carousels batch's zip, in order (exported for the golden): per photo with at least one done slide,
+ *  its original (`<idx>-original` — the extension from its URL) then each done slide by idx
+ *  (`<idx>-<style>_<n>`, slideName — the mirror's .jpg) — idx 1-based, 3 digits, like the other
+ *  batches. */
+export function carouselZipEntries(items: readonly ItemRow[], gens: Record<string, GenRow>): { raw: string; name: string }[] {
+  const out: { raw: string; name: string }[] = [];
+  for (const it of [...items].sort((a, b) => a.idx - b.idx)) {
+    const slides = carouselItemView(it, gens).slides.filter((s) => s.gen.status === "completed" && s.gen.image_urls?.[0]);
+    if (!slides.length) continue;
+    const idx = String(it.idx + 1).padStart(3, "0");
+    out.push({ raw: it.source_url, name: `${idx}-original` });
+    for (const s of slides) out.push({ raw: s.gen.image_urls![0], name: `${idx}-${slideName(s.cp)}` });
+  }
+  return out;
 }
 
 const registry = new Map<string, EngineCore>();

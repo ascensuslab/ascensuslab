@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
+import { isCarouselRow } from "@/lib/carousel/types";
 import { readUpscaleParams } from "@/lib/jobs";
 import {
   DEFAULT_IMAGE_GPU_SEC,
@@ -79,15 +80,17 @@ export function isVideoRow(r: SpendRow): boolean {
   return !!url && /\.(mp4|webm)(\?|$)/i.test(url);
 }
 
-type WithParams = { params?: Record<string, unknown> | null };
+type WithParams = { mode?: string | null; params?: Record<string, unknown> | null };
 const posUsd = (v: unknown) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
 
-/** A Wan 3.0 generation (/api/video stamps params.wan) — BYOK on Atlas. */
+/** A Wan 3.0 generation (/api/video stamps params.wan) — BYOK on Atlas. Also an upscale and (2026-10-04)
+ *  a carousel slide (mode "carousel" / params.carousel): params.atlasUsd is its BYOK line, slide 1's
+ *  params.analysisUsd the reading's app spend — never priced as RunPod. */
 export function isWanRow(r: WithParams): boolean {
-  return !!r.params?.wan || readUpscaleParams(r.params) !== null;
+  return !!r.params?.wan || readUpscaleParams(r.params) !== null || isCarouselRow({ mode: r.mode, params: r.params });
 }
 /** Atlas's estimate for a Wan row's video: the user's own key, never app spend. */
 export const wanAtlasUsd = (r: WithParams): number => posUsd(r.params?.atlasUsd);

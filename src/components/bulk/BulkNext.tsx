@@ -18,10 +18,15 @@
 // StagedVideo with `whole`, so no tile says "trimming"; a clip over 60 s / 200 MB is the red tile with the
 // reason), the upscale bar (BulkUpscaleBar). Queue uploads the local clips (the clips mode's path),
 // creates the upscale batch and opens its monitor. A link from our storage dropped on the grid is a clip.
+// Carousels · Nano Banana (2026-10-04, docs/BULK_CAROUSELS.md — Daniel: "make sure to make the bulk too"): the
+// fourth mode — CarouselsScreen = PhotosScreen's grid and behaviours (PhotoGrid, drop / pick / paste, a link from
+// our storage, ⌘A / click / shift-range selection) WITHOUT the per-photo overrides (a selection only lets ✕ and
+// Clear all act on it), the carousels bar (BulkCarouselBar: the stack + the face peek, the slide plan, the run
+// column). Queue creates the carousels batch and opens its monitor.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useBulkStagingStore, BulkCtx, useBulk, WAN_OVERRIDE0, MAX_WAN_CLIPS, MAX_SWAP_PHOTOS, MAX_UPSCALE_CLIPS } from "@/components/bulk/useBulkStaging";
+import { useBulkStagingStore, BulkCtx, useBulk, WAN_OVERRIDE0, MAX_WAN_CLIPS, MAX_SWAP_PHOTOS, MAX_UPSCALE_CLIPS, MAX_CAROUSEL_PHOTOS } from "@/components/bulk/useBulkStaging";
 import { ToastHost, toast } from "@/components/ui/feedback";
 import { confirm } from "@/components/ui/Dialog";
 import SpendChip from "@/components/costs/SpendChip";
@@ -30,6 +35,7 @@ import ClipSheet, { sheetPos } from "@/components/bulk/ClipSheet";
 import BulkBar from "@/components/bulk/BulkBar";
 import BulkPhotoBar from "@/components/bulk/BulkPhotoBar";
 import BulkUpscaleBar from "@/components/bulk/BulkUpscaleBar";
+import BulkCarouselBar from "@/components/bulk/BulkCarouselBar";
 import { BULK_MODE_MODEL } from "@/components/bulk/BulkTabs";
 import PhotoGrid, { photoId } from "@/components/bulk/PhotoGrid";
 import TabNote from "@/components/bulk/TabNote";
@@ -561,11 +567,191 @@ function UpscaleScreen() {
   );
 }
 
+// ── Carousels · Nano Banana ─────────────────────────────────────────────────
+
+const NO_PHOTO_LOOKS = {};
+
+function CarouselsScreen() {
+  const s = useBulk();
+  const ca = s.carousels;
+  const router = useRouter();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const busy = ca.phase !== "idle";
+  const n = ca.photos.length;
+  const ready = ca.ready;
+  const runCarousels = s.runCarousels;
+  const addFiles = ca.addFiles;
+  // the selected photos (PhotosScreen's rules): ✕ removes one; with no overrides here, the selection is for
+  // looking and for "Remove n selected"
+  const ids = useMemo(() => ca.photos.map((p) => p.id), [ca.photos]);
+  const { none: selectNone, all: selectAll, pick: selectPick, picked } = useRangeSelect(ids);
+  const onTile = (id: string, mods: ClickMods) => {
+    if (mods.range) selectPick(id, true);
+    else if (mods.toggle) selectPick(id, false);
+    else if (picked.size === 1 && picked.has(id)) selectNone();
+    else {
+      selectNone();
+      selectPick(id, false);
+    }
+  };
+  // ⌘A selects every photo (not while typing, not under a dialog)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector(".rs-modal-ov")) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "a" || !ids.length) return;
+      e.preventDefault();
+      selectAll();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ids, selectAll]);
+
+  const queue = useCallback(async () => {
+    if (!ready) return;
+    const id = await runCarousels();
+    if (id) router.push(`/bulk/${id}`);
+  }, [ready, runCarousels, router]);
+
+  // a pasted picture joins the photos (not under a dialog; text pastes as usual)
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (busy || document.querySelector(".rs-modal-ov")) return;
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
+      if (files.length === 0) return;
+      e.preventDefault();
+      addFiles(files);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [busy, addFiles]);
+
+  const sel = ca.photos.filter((p) => picked.has(p.id));
+
+  return (
+    <>
+      <div className="st-head">
+        <span className="st-title">Bulk</span>
+        <span className="st-sub">
+          Carousels · {BULK_MODE_MODEL.carousels} · <span className="num">{n}</span> of <span className="num">{MAX_CAROUSEL_PHOTOS}</span>{" "}
+          {n === 1 ? "photo" : "photos"}
+        </span>
+        <span className="st-spacer" />
+        {busy && <TabNote state="keep" />}
+        {sel.length > 0 && !busy && (
+          <button
+            type="button"
+            className="st-pill"
+            title="Remove the selected photos from this batch"
+            onClick={() => {
+              for (const p of sel) ca.removePhoto(p.id);
+              selectNone();
+            }}
+          >
+            Remove {sel.length} selected
+          </button>
+        )}
+        {n > 0 && !busy && (
+          <button
+            type="button"
+            className="st-pill"
+            onClick={async () => {
+              const ok = await confirm({
+                title: `Remove all ${n} photos?`,
+                body: "The character, its face version and the slide plan stay.",
+                confirmLabel: `Remove ${n} photo${n === 1 ? "" : "s"}`,
+                cancelLabel: "Keep them",
+              });
+              if (ok) {
+                selectNone();
+                ca.clearPhotos();
+              }
+            }}
+          >
+            Clear all
+          </button>
+        )}
+        <SpendChip />
+      </div>
+      <div
+        className={`st-body bar st-bbody${over ? " over" : ""}`}
+        onMouseDown={(e) => {
+          const t = e.target as HTMLElement;
+          if (t === e.currentTarget || t.classList.contains("st-clipgrid")) selectNone();
+        }}
+        onDragOver={(e) => {
+          const t = e.dataTransfer.types;
+          if (busy || !(t.includes("Files") || t.includes("text/uri-list"))) return;
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) setOver(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          if (e.dataTransfer.files?.length) return void ca.addFiles(e.dataTransfer.files);
+          // a picture dragged in by link (our storage — its original)
+          const url = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain")).trim().split(/\s+/)[0];
+          if (url) ca.addUrls([{ url: url.replace(/\/cdn-cgi\/image\/[^/]+/, "") }]);
+        }}
+      >
+        <PhotoGrid
+          photos={ca.photos}
+          looks={NO_PHOTO_LOOKS}
+          selected={picked}
+          locked={busy}
+          onOpen={onTile}
+          onRemove={(id) => {
+            if (picked.has(id)) selectPick(id, false);
+            ca.removePhoto(id);
+          }}
+          onRetry={ca.retryPhoto}
+          onAdd={() => fileRef.current?.click()}
+          tileHint="one carousel of this photo"
+          addHint="jpg · png · webp — drop, click or paste; each becomes one carousel"
+        />
+      </div>
+      <BulkCarouselBar
+        hasSelection={picked.size > 0}
+        onClearSelection={selectNone}
+        onPickPhotos={() => fileRef.current?.click()}
+        onQueue={() => void queue()}
+      />
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        data-testid="bulk-carousels-input"
+        onChange={(e) => {
+          const files = e.target.files;
+          if (files?.length) ca.addFiles([...files]);
+          e.target.value = "";
+        }}
+      />
+      <ToastHost />
+    </>
+  );
+}
+
 export default function BulkNext() {
   const store = useBulkStagingStore();
   return (
     <BulkCtx.Provider value={store}>
-      {store.mode === "photos" ? <PhotosScreen /> : store.mode === "upscale" ? <UpscaleScreen /> : <ClipsScreen />}
+      {store.mode === "photos" ? (
+        <PhotosScreen />
+      ) : store.mode === "upscale" ? (
+        <UpscaleScreen />
+      ) : store.mode === "carousels" ? (
+        <CarouselsScreen />
+      ) : (
+        <ClipsScreen />
+      )}
     </BulkCtx.Provider>
   );
 }

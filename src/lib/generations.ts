@@ -13,6 +13,8 @@ import { isWanRow, settleWanGeneration } from "@/lib/wanSettle";
 // Since 2026-09-29 swap rows (params.swap: Qwen 2.1 BFS on RunPod, docs/SWAP_QWEN21.md) settle
 // here too, through swapSettle (the same path the RunPod webhook and /api/swap/status take;
 // conditional writes, no credits) — which also refreshes a running swap's params.progress.
+// Since 2026-10-04 carousel slides (mode "carousel", params.carousel, Nano Banana on Atlas) settle
+// through settleWanGeneration too: isWanRow takes them, a slide still waiting for its reading included.
 
 /** How long one sweep may keep asking providers before it stops (reconcileUserGenerations). */
 const RECONCILE_BUDGET_MS = 20_000;

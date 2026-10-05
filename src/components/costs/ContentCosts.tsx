@@ -12,6 +12,7 @@
 // such, and only Gemini's analysis before each counts in the totals (a Bulk
 // Wan clips batch is one batch row; its Atlas bill rides that row's sub line).
 // Upscale (2026-09-30): an upscale row's kind reads "upscale" (its money comes through the row like a Wan one's).
+// Carousel slides (2026-10-04): kind "carousel"; isWanRow takes them (the Atlas line, the "Key:" text).
 
 import SidePanel from "@/components/ui/SidePanel";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -26,6 +27,7 @@ import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
 import { useCredits } from "@/lib/useCredits";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { isCarouselRow } from "@/lib/carousel/types";
 import { isVideoRow, isWanRow, rowUsd, wanAtlasUsd, type SpendRow } from "@/lib/useSpend";
 import { useKeyMeta } from "@/components/rail/AccountPopover";
 import { keyRefText, rowAtlasKey } from "@/lib/atlasKeys";
@@ -353,7 +355,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
 
   return (
     <>
-      <div className="st-cbar">
+      <div className="st-crbar">
         {viewSeg}
         <span className="st-seg" role="group" aria-label="Group by">
           {(["day", "week", "month"] as const).map((g) => (
@@ -584,7 +586,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                   <tbody>
                     <tr>
                       <td>kind</td>
-                      <td>{d.row.mode === "upscale" ? "upscale" : d.video ? "video" : "image"}</td>
+                      <td>{d.row.mode === "upscale" ? "upscale" : isCarouselRow(d.row) ? "carousel" : d.video ? "video" : "image"}</td>
                     </tr>
                     <tr>
                       <td>size</td>

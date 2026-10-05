@@ -13,6 +13,8 @@
 // header's); in it ↑ / ↓ move, Enter picks, Esc closes (the focus back on the trigger).
 // Phone (≤ 700 px): no drop-up — the bar sheet's header carries PhoneModeSeg (Video | Image | Upscale, a seg of
 // three); a switch from the EXPANDED sheet keeps the new bar's sheet open (takeSheetCarry).
+// Studio › Carousel (2026-10-04, design/handoff-image 4/CAROUSEL.md "ModePill"): the fourth entry, "Carousel ·
+// Nano Banana" — in the drop-up and the phone seg (four now).
 
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Popover } from "@/components/ui/Popover";
@@ -22,10 +24,11 @@ const TABS: { mode: BarMode; label: string; k: string }[] = [
   { mode: "video", label: "Video", k: "Wan 3.0" },
   { mode: "image", label: "Image", k: "Qwen 2.1" },
   { mode: "upscale", label: "Upscale", k: "BytePlus" },
+  { mode: "carousel", label: "Carousel", k: "Nano Banana" },
 ];
 
 /** the model under each mode's name (the phone sheet's header) */
-export const MODE_MODEL: Record<BarMode, string> = { video: "Wan 3.0", image: "Qwen 2.1", upscale: "BytePlus" };
+export const MODE_MODEL: Record<BarMode, string> = { video: "Wan 3.0", image: "Qwen 2.1", upscale: "BytePlus", carousel: "Nano Banana" };
 
 // a switch remounts the row (the other bar mounts): its trigger takes the focus
 let refocus = false;

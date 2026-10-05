@@ -7,12 +7,14 @@
 // "Resume" button made automatic: once per mount, never on cancelled/done —
 // after that, retries are the explicit chip). Upscale batches (docs/BULK_UPSCALE.md)
 // settle through the same Realtime channel + 6s reconcile as Wan (their rows are
-// Atlas rows) — no extra poll.
+// Atlas rows) — no extra poll. So do Bulk › Carousels batches (docs/BULK_CAROUSELS.md: every slide row
+// is an Atlas row carrying batch_id), whose photos are counted from their slide rows (itemState).
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { useCredits } from "@/lib/useCredits";
-import { isSwapBatch, isUpscaleBatch, isVideoBatch, isWanBatch } from "@/lib/bulkKind";
+import { isCarouselBatch, isSwapBatch, isUpscaleBatch, isVideoBatch, isWanBatch } from "@/lib/bulkKind";
+import { readPlan, slideCount } from "@/lib/carousel/types";
 import { UPSCALE_USD_PER_SECOND } from "@/lib/pricing";
 import {
   FALLBACK_MS,
@@ -41,7 +43,8 @@ export type BatchEngine = EngineSnap & {
   timing: Timing;
   /** Wan batches: 0 credits, plus atlasUsd (the user's Atlas key) and analysisUsd (Gemini, app);
    *  photos batches: 0 credits, plus swapUsd = swapGpuUsd (RunPod) + swapPromptUsd (Gemini), app;
-   *  upscale batches: 0 credits, plus upscaleUsd (Σ seconds × $0.003, the user's Atlas key) */
+   *  upscale batches: 0 credits, plus upscaleUsd (Σ seconds × $0.003, the user's Atlas key);
+   *  carousels batches: 0 credits, plus carouselUsd = carouselAtlasUsd (the key) + carouselReadUsd (app) */
   costInfo: CostInfo;
   settled: boolean;
   /** ticks once per second while the batch is active — drives elapsed clocks */
@@ -57,6 +60,8 @@ export type BatchEngine = EngineSnap & {
   retryLoop: () => Promise<void>;
   cancel: () => Promise<void>;
   downloadZip: () => Promise<void>;
+  /** Bulk › Carousels: ↺ Retry ONE declined / failed slide (POST /api/carousel/retry) */
+  retrySlide: (generationId: string) => Promise<{ ok: true } | { ok: false; error: string }>;
 };
 
 export function useBatchEngine(batchId: string): BatchEngine {
@@ -97,7 +102,7 @@ export function useBatchEngine(batchId: string): BatchEngine {
       if (
         !autoStarted.current &&
         s.batch &&
-        (isVideoBatch(s.batch.params) || isSwapBatch(s.batch.params) || isUpscaleBatch(s.batch.params)) &&
+        (isVideoBatch(s.batch.params) || isSwapBatch(s.batch.params) || isUpscaleBatch(s.batch.params) || isCarouselBatch(s.batch.params)) &&
         (s.batch.status === "preparing" || s.batch.status === "running") &&
         s.items.length > 0 &&
         s.items.some((it) => !isSettled(itemState(it, s.gens, {}))) &&
@@ -144,11 +149,14 @@ export function useBatchEngine(batchId: string): BatchEngine {
   // video batches (old SKY pairs, Wan clips), photos batches and upscale batches: one row per ITEM,
   // never merged by url (the same photo staged twice is two swaps)
   const upscaleBatch = isUpscaleBatch(snap.batch?.params);
-  const perItem = isVideoBatch(snap.batch?.params) || swapBatch || upscaleBatch;
+  const carouselBatch = isCarouselBatch(snap.batch?.params);
+  const perItem = isVideoBatch(snap.batch?.params) || swapBatch || upscaleBatch || carouselBatch;
   const wan = isWanBatch(snap.batch?.params);
   const swapSteps = snap.batch?.params?.steps;
   const swapImages = snap.batch?.params?.batch;
   const upscaleRate = snap.batch?.params?.usdPerSecond;
+  const carouselPlan = readPlan(snap.batch?.params?.plan);
+  const carouselSlides = carouselPlan ? slideCount(carouselPlan) : 8;
   const groups = useMemo(
     () => groupBySource(snap.items, snap.gens, snap.transient, perItem),
     [snap.items, snap.gens, snap.transient, perItem],
@@ -177,8 +185,10 @@ export function useBatchEngine(batchId: string): BatchEngine {
         swapBatch ? { steps: swapSteps ?? 80, batch: swapImages ?? 1 } : null,
         // upscale: no credits — seconds × the batch's rate on the user's Atlas key
         upscaleBatch ? { usdPerSecond: upscaleRate ?? UPSCALE_USD_PER_SECOND } : null,
+        // carousels: no credits — $0.028 a slide on the user's Atlas key + the readings (app)
+        carouselBatch ? { slides: carouselSlides } : null,
       ),
-    [snap.items, snap.gens, counts, cost, credits, snap.batch?.status, snap.batch?.params, wan, swapBatch, swapSteps, swapImages, upscaleBatch, upscaleRate],
+    [snap.items, snap.gens, counts, cost, credits, snap.batch?.status, snap.batch?.params, wan, swapBatch, swapSteps, swapImages, upscaleBatch, upscaleRate, carouselBatch, carouselSlides],
   );
 
   // The user's intent, explicit: Resume = the plain run (what auto-resume above runs), Retry = the
@@ -200,6 +210,7 @@ export function useBatchEngine(batchId: string): BatchEngine {
     retryLoop,
     cancel: core.cancel,
     downloadZip: core.downloadZip,
+    retrySlide: core.retrySlide,
   };
 }
 

@@ -36,6 +36,7 @@ function PhotoTile({
   onOpen,
   onRemove,
   onRetry,
+  hint,
 }: {
   p: StagedPhoto;
   index: number;
@@ -46,6 +47,8 @@ function PhotoTile({
   onOpen: (mods: ClickMods) => void;
   onRemove: () => void;
   onRetry: () => void;
+  /** the tile's tooltip after the name (default: Bulk › Photos' "click to give it its own clothing or notes") */
+  hint?: string;
 }) {
   const failed = !p.url && !p.uploading && !!p.error;
   return (
@@ -56,7 +59,7 @@ function PhotoTile({
         tabIndex={0}
         aria-pressed={selected}
         aria-label={`${photoId(index)} · ${p.name}${p.uploading ? " · uploading" : failed ? " · upload failed" : ""}`}
-        title={failed ? p.error : `${p.name} — click to give it its own clothing or notes`}
+        title={failed ? p.error : `${p.name} — ${hint ?? "click to give it its own clothing or notes"}`}
         onMouseDown={(e) => {
           if (e.shiftKey) e.preventDefault(); // no text selection on a shift-click range
         }}
@@ -136,6 +139,8 @@ export default function PhotoGrid({
   onRemove,
   onRetry,
   onAdd,
+  tileHint,
+  addHint = "jpg · png · webp — drop, click or paste; each becomes one swap",
 }: {
   photos: readonly StagedPhoto[];
   /** what each photo runs with (the store's looks) */
@@ -148,6 +153,9 @@ export default function PhotoGrid({
   onRemove: (id: string) => void;
   onRetry: (id: string) => void;
   onAdd: () => void;
+  /** Bulk › Carousels (2026-10-04): the tile's tooltip after the name, and the add tile's */
+  tileHint?: string;
+  addHint?: string;
 }) {
   const full = photos.length >= MAX_SWAP_PHOTOS;
   return (
@@ -163,13 +171,14 @@ export default function PhotoGrid({
           onOpen={(mods) => onOpen(p.id, mods)}
           onRemove={() => onRemove(p.id)}
           onRetry={() => onRetry(p.id)}
+          hint={tileHint}
         />
       ))}
       <button
         type="button"
         className="st-dash st-clipadd"
         disabled={full || locked}
-        title={full ? `A batch takes at most ${MAX_SWAP_PHOTOS} photos` : "jpg · png · webp — drop, click or paste; each becomes one swap"}
+        title={full ? `A batch takes at most ${MAX_SWAP_PHOTOS} photos` : addHint}
         onClick={onAdd}
       >
         <span className="plus">+</span>

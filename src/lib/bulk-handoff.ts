@@ -2,12 +2,15 @@
 // cleared on read) — "Reuse these inputs in Bulk" seeds Bulk › Clips with a Wan
 // batch's frozen inputs and its clip URLs, so nothing re-uploads. The image /
 // video-frames seed (sources, template, sampler overrides) went with the image
-// pipeline on 2026-09-26: a stored seed without `wan`, `swap` or `upscale` is dropped on read.
+// pipeline on 2026-09-26: a stored seed without `wan`, `swap`, `upscale` or `carousel` is dropped on read.
 // Bulk › Photos (2026-09-29, docs/BULK_SWAP.md): a `swap` seed opens Bulk in photos mode with
 // its photos (our storage URLs) and the Image form's fields pre-filled.
 // Bulk › Upscale (2026-09-30, docs/BULK_UPSCALE.md): an `upscale` seed opens Bulk in upscale mode with
 // its clips (our storage URLs) and the resolution.
+// Bulk › Carousels (2026-10-04, docs/BULK_CAROUSELS.md): a `carousel` seed opens Bulk in carousels mode
+// with its photos (our storage URLs), the character, the face version and the slide plan.
 
+import type { BulkCarouselSeed } from "@/lib/bulkCarousel";
 import type { UpscaleResolution } from "@/lib/pricing";
 import type { WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
 
@@ -98,11 +101,15 @@ export type BulkUpscaleSeed = {
   resolution?: UpscaleResolution;
 };
 
-/** What a seed carries: clips mode (`wan`), photos mode (`swap`) or upscale mode (`upscale`) — one only. */
+export type { BulkCarouselSeed };
+
+/** What a seed carries: clips mode (`wan`), photos mode (`swap`), upscale mode (`upscale`) or carousels
+ *  mode (`carousel`) — one only. */
 export type BulkSeed =
-  | { wan: BulkWanSeed; swap?: never; upscale?: never }
-  | { swap: BulkSwapSeedBody; wan?: never; upscale?: never }
-  | { upscale: BulkUpscaleSeed; wan?: never; swap?: never };
+  | { wan: BulkWanSeed; swap?: never; upscale?: never; carousel?: never }
+  | { swap: BulkSwapSeedBody; wan?: never; upscale?: never; carousel?: never }
+  | { upscale: BulkUpscaleSeed; wan?: never; swap?: never; carousel?: never }
+  | { carousel: BulkCarouselSeed; wan?: never; swap?: never; upscale?: never };
 
 export function sendBulkSeed(seed: BulkSeed) {
   try {
@@ -122,7 +129,7 @@ export function takeBulkSeed(): BulkSeed | null {
   try {
     const v = localStorage.getItem(BULK_SEED_KEY);
     if (v) localStorage.removeItem(BULK_SEED_KEY);
-    const seed = v ? (JSON.parse(v) as { wan?: unknown; swap?: unknown; upscale?: unknown } | null) : null;
+    const seed = v ? (JSON.parse(v) as { wan?: unknown; swap?: unknown; upscale?: unknown; carousel?: unknown } | null) : null;
     // a Wan seed (clips), a swap seed (photos) or an upscale seed (clips + a resolution) applies; an
     // image seed left over from before 2026-09-26 is dropped
     if (seed && seed.wan && typeof seed.wan === "object") return { wan: seed.wan as BulkWanSeed };
@@ -130,6 +137,10 @@ export function takeBulkSeed(): BulkSeed | null {
     if (seed && seed.upscale && typeof seed.upscale === "object" && !Array.isArray(seed.upscale)) {
       const up = seed.upscale as { clips?: unknown };
       if (Array.isArray(up.clips)) return { upscale: seed.upscale as BulkUpscaleSeed };
+    }
+    if (seed && seed.carousel && typeof seed.carousel === "object" && !Array.isArray(seed.carousel)) {
+      const ca = seed.carousel as { photos?: unknown };
+      if (Array.isArray(ca.photos)) return { carousel: seed.carousel as BulkCarouselSeed };
     }
     return null;
   } catch {

@@ -32,6 +32,10 @@
 // Studio › Upscale (2026-09-30): the gallery is studioGalleryOf — galleryOf plus the upscales (mode "upscale":
 // a pending one has no mp4 yet, so the video test alone would miss it). An upscale is a VideoTile: the video
 // card's pending treatment (the source clip's tint), and once done a small "720p · 60fps" badge under the ▶.
+// Studio › Carousel (2026-10-04 — design/handoff-image 4/CAROUSEL.md): the gallery has the carousel slides too (one
+// row each, mode "carousel"); the slides of one carousel collapse into ONE entry (groupCarousels — at the newest
+// slide's place, its slides by idx) drawn as the Image batch's joined group (CarouselGroupTile): batchPieces counts
+// it as its slide count, so a carousel of N rows flows across the grid's rows like a ×N batch of one row.
 
 import { useEffect, useRef, useState } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
@@ -58,6 +62,9 @@ import { fmtClock } from "@/components/bar/RunColumn";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { isSwapJob, type Job } from "@/lib/jobs";
+import { batchCount } from "@/components/studio/BatchGroup";
+import { CarouselGroupTile } from "@/components/carousel/CarouselGroup";
+import { carouselOf, groupCarousels, isCarouselJob } from "@/components/carousel/carouselJobs";
 import { isUpscaleJob, upscaleBadge, upscaleOf } from "@/components/studio/useUpscale";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -98,7 +105,7 @@ export const byNewest = (list: readonly Job[]): Job[] => [...list].sort((a, b) =
  *  the upscales — rows and cards alike, a pending one included — in feed order. */
 export const studioGalleryOf = (jobs: readonly Job[]): Job[] => {
   const base = new Set(galleryOf(jobs));
-  return jobs.filter((j) => base.has(j) || isUpscaleJob(j));
+  return jobs.filter((j) => base.has(j) || isUpscaleJob(j) || isCarouselJob(j));
 };
 
 /** The gallery's row flow (BatchGroup.tsx — re-exported here, where it was first defined). */
@@ -375,12 +382,13 @@ function VideoTile({
 export default function VideoGallery() {
   const s = useStudio();
   const characters = s.video.characters;
-  const shown = byNewest(studioGalleryOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, characters)));
-  const image = s.mode === "image";
+  // a carousel's slides are ONE entry (its group) — see the header
+  const { list: shown, groups } = groupCarousels(byNewest(studioGalleryOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, characters))));
+  const image = s.mode === "image" || s.mode === "carousel";
   const upscale = s.mode === "upscale";
   const phone = useIsPhone();
   const [gridRef, cols] = useGridCols(phone ? 3 : 7);
-  const pieces = batchPieces(shown, cols);
+  const pieces = batchPieces(shown, cols, (j) => groups.get(j.id)?.slides.length ?? (isSwapJob(j) ? batchCount(j) : 0));
 
   return (
     <div className="st-body bar">
@@ -391,7 +399,9 @@ export default function VideoGallery() {
             {s.videoFilter.kind !== "all"
               ? "Switch the filter to All to see the rest."
               : image
-                ? "Drop a photo and pick a character below, then Generate."
+                ? s.mode === "carousel"
+                  ? "Add a photo and pick a character below, then Generate."
+                  : "Drop a photo and pick a character below, then Generate."
                 : upscale
                   ? "Drop a clip below, then Upscale."
                   : "Add a clip and a character below, then Generate."}
@@ -399,8 +409,25 @@ export default function VideoGallery() {
         </div>
       ) : (
         <div className="st-vgrid" ref={gridRef}>
-          {shown.map((j) =>
-            isSwapJob(j) ? (
+          {shown.map((j) => {
+            const group = groups.get(j.id);
+            if (group) {
+              const subjects = subjectsOf(j, characters);
+              const unsent = group.slides.every(isUnsent);
+              return (
+                <CarouselGroupTile
+                  key={`cg:${group.key}`}
+                  group={group}
+                  pieces={pieces.get(j.id)}
+                  who={{ label: subjectsLabel(subjects) || carouselOf(j)?.characterName || "", face: subjects[0]?.face ?? "" }}
+                  phone={phone}
+                  onOpen={(k) => s.setLightboxId(swapLightboxId(`cg:${group.key}`, k))}
+                  onRetry={(slide) => s.carousel.retrySlide(slide, group.slides)}
+                  onDismiss={unsent ? () => group.slides.forEach((x) => s.dismissCard(x.id)) : undefined}
+                />
+              );
+            }
+            return isSwapJob(j) ? (
               <SwapTile
                 key={j.id}
                 j={j}
@@ -418,8 +445,8 @@ export default function VideoGallery() {
                 onOpen={() => s.setLightboxId(j.id)}
                 onDismiss={() => s.dismissCard(j.id)}
               />
-            ),
-          )}
+            );
+          })}
         </div>
       )}
     </div>

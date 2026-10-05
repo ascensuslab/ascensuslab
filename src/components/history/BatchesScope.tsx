@@ -16,11 +16,18 @@
 // Bulk › Upscale batches (2026-09-30, docs/BULK_UPSCALE.md): the row reads "n of m clips upscaled", its cost
 // "$x" over "Atlas key" (Σ atlasUsd of the clips sent — the user's own key); Reuse = the clips + the resolution
 // → Bulk's upscale mode (fetchUpscaleItems → upscaleSeedOf → the staging's `upscale` seed), as the monitor's.
+// Bulk › Carousels batches (2026-10-04, docs/BULK_CAROUSELS.md): the row reads "n of m photos · k slides", "nano
+// banana" under the character, its cost "$x" over "Atlas key" (Σ atlasUsd of the slides that did not fail) + the
+// readings; Reuse = the photos + the character / face / plan → Bulk › Carousels (fetchCarouselItems →
+// carouselSeedOf → the staging's `carousel` seed).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  carouselBatchView,
+  carouselSeedOf,
   fetchBatchAggs,
+  fetchCarouselItems,
   fetchSwapItems,
   fetchUpscaleItems,
   fetchWanItems,
@@ -99,7 +106,10 @@ function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) 
   const wan = wanBatchView(b.params);
   const swap = swapBatchView(b.params);
   const up = upscaleBatchView(b.params);
-  const cost = wan
+  const car = carouselBatchView(b.params);
+  const cost = car
+    ? usdShort(b.atlasUsd ?? 0) // the slides that did not fail, on the user's key — "Atlas key" under it
+    : wan
     ? `${fmtUsdFlat(b.atlasUsd ?? 0)} · Atlas key`
     : up
       ? usdShort(b.atlasUsd ?? 0) // the clips sent so far (a failed one is never billed) — "Atlas key" under it (the
@@ -109,15 +119,17 @@ function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) 
       : BILLING_MODE === "usd"
         ? `≈ ${fmtUsd(usd)}`
         : `${credits.toLocaleString()} cr`;
-  const costNote = wan && (b.analysisUsd ?? 0) > 0 ? `+ ${fmtUsd(b.analysisUsd ?? 0)} prompt enhance` : up ? "Atlas key" : null;
-  const who = wan
+  const costNote = wan && (b.analysisUsd ?? 0) > 0 ? `+ ${fmtUsd(b.analysisUsd ?? 0)} prompt enhance` : up || car ? "Atlas key" : null;
+  const who = car
+    ? [car.characterName || "character", "nano banana", `${car.slides} a photo`]
+    : wan
     ? [wan.characterName || "character", `${wan.resolution} · ${wan.duration === "auto" ? "auto length" : `${wan.duration} s`}`]
     : swap
       ? [swap.characterName || "character", `${swap.steps} steps · ×${swap.batch}`]
       : up
         ? ["BytePlus", `${up.resolution} · ${up.fps} fps`]
         : [b.params?.templateName, (b.params?.repeats ?? 1) > 1 ? `×${b.params?.repeats}` : null];
-  const noun = swap
+  const noun = swap || car
     ? b.total === 1 ? "photo" : "photos"
     : up
       ? b.total === 1 ? "clip upscaled" : "clips upscaled"
@@ -147,7 +159,7 @@ function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) 
       </span>
       <span className="nm">
         <b>{b.name || `batch ${b.id.slice(0, 4)}`}</b>
-        <span>{who.filter(Boolean).join(" · ") || (wan ? "wan3" : swap ? "qwen 2.1" : up ? "upscale" : "bulk")}</span>
+        <span>{who.filter(Boolean).join(" · ") || (wan ? "wan3" : swap ? "qwen 2.1" : up ? "upscale" : car ? "nano banana" : "bulk")}</span>
       </span>
       <span className="prog">
         <span className="bar">
@@ -158,10 +170,20 @@ function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) 
         <span className="num">
           {Math.min(b.done, b.total)} of {b.total} {noun}
           {swap && (b.images ?? 0) > 0 ? ` · ${b.images} image${b.images === 1 ? "" : "s"}` : ""}
+          {car && (b.slides ?? 0) > 0 ? ` · ${b.slides} slide${b.slides === 1 ? "" : "s"}` : ""}
           {b.failed > 0 ? ` · ${b.failed} failed` : ""}
         </span>
       </span>
-      <span className="cost" title={up ? `${cost} on the Atlas key — the clips sent so far` : undefined}>
+      <span
+        className="cost"
+        title={
+          up
+            ? `${cost} on the Atlas key — the clips sent so far`
+            : car
+              ? `${cost} on the Atlas key — the slides that did not fail${(b.analysisUsd ?? 0) > 0 ? ` · + ${fmtUsd(b.analysisUsd ?? 0)} reading the photos (app)` : ""}`
+              : undefined
+        }
+      >
         <b className="num">{cost}</b>
         {costNote && <span className="num">{costNote}</span>}
       </span>
@@ -181,6 +203,7 @@ function reuseTitleOf(b: BatchAgg): string {
   if (wanBatchView(b.params)) return "load this batch’s clips and inputs into Bulk";
   if (swapBatchView(b.params)) return "load this batch’s photos and inputs into Bulk";
   if (upscaleBatchView(b.params)) return "load this batch’s clips and resolution into Bulk › Upscale";
+  if (carouselBatchView(b.params)) return "load this batch’s photos, character and slide plan into Bulk › Carousels";
   if (b.params?.kind === "video") return "SKY was removed 2026-09-24 — this batch stays viewable, not reusable";
   return "images were removed 2026-09-26 — this batch stays viewable, not reusable";
 }
@@ -219,12 +242,20 @@ export function BatchList({
     router.push("/bulk");
   }
 
+  // A carousels batch: its photos + character / face / plan → Bulk's carousels mode.
+  async function reuseCarousel(b: BatchAgg) {
+    const car = carouselBatchView(b.params);
+    if (!car) return;
+    sendBulkSeed(carouselSeedOf(car, await fetchCarouselItems(b.id)));
+    router.push("/bulk");
+  }
+
   if (rows === null) {
     return <div className="st-hempty"><b>Loading…</b></div>;
   }
   const visible = search
     ? rows.filter((b) =>
-        `${b.name ?? ""} ${b.params?.templateName ?? ""} ${wanBatchView(b.params)?.characterName ?? swapBatchView(b.params)?.characterName ?? ""} ${upscaleBatchView(b.params) ? "upscale" : ""} ${b.id.slice(0, 8)}`
+        `${b.name ?? ""} ${b.params?.templateName ?? ""} ${wanBatchView(b.params)?.characterName ?? swapBatchView(b.params)?.characterName ?? ""} ${upscaleBatchView(b.params) ? "upscale" : ""} ${carouselBatchView(b.params) ? `carousel carousels nano banana ${carouselBatchView(b.params)?.characterName ?? ""}` : ""} ${b.id.slice(0, 8)}`
           .toLowerCase()
           .includes(search.toLowerCase()),
       )
@@ -262,7 +293,9 @@ export function BatchList({
                       ? () => void reuseSwap(b)
                       : upscaleBatchView(b.params)
                         ? () => void reuseUpscale(b)
-                        : null
+                        : carouselBatchView(b.params)
+                          ? () => void reuseCarousel(b)
+                          : null
                 }
                 reuseTitle={reuseTitleOf(b)}
               />

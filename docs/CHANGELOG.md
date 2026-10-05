@@ -5,6 +5,24 @@ They describe each release as it was built and verified at the time; the UI they
 2026-09-26 (the rail, the inspector, Studio's "Video tab", Bulk's "Wan tab") is the Stone UI since
 the redesign. **Current state lives in `REPORT.md`; this file is history.**
 
+## 2026-10-05 — Carousels: Studio mode 4 + Bulk › Carousels (Nano Banana 2 edit on Atlas, BYOK)
+Recipe `docs/CAROUSELS.md` (the SCRIPTS session's final method after 55 Elena photos — prompts verbatim, `npm run
+carousel:golden` holds them byte for byte); design `design/handoff-image 4/CAROUSEL.md`; plan
+`opus5-changes/2026-10-04-carousel/PLAN.md`; slices a1 (contract) · a2 (server) · b (Studio) · c (Bulk) · d (one pose
+count per style) · e (the Wan tint on pending slides). One real photo → N 3:4 slides "seconds before / after": ONE Gemini
+call reads the photo (shot, face full / partial / hidden, facts) and writes the pose sentences (styles now ≤ 2 · big ·
+moment · pro, 1–6 each; default all four × 2 = 8 ≈ $0.23); the server fills the fixed template; one
+`google/nano-banana-2/edit-developer` call per slide on the user's own Atlas key ($0.028); the face reference is NOT
+sent when the face is hidden; a content-filter block is resent once on its own. One `generations` row per slide
+(`mode "carousel"`, `params.carousel`), settled by the Wan settle path, mirrored to `<r2_prefix>/<style>_<n>.jpg`
+(image/jpeg). Routes `POST /api/carousel`, `/api/carousel/retry`, `/api/bulk/batch-carousel`, `/api/bulk/generate-carousel`
+(`docs/BULK_CAROUSELS.md`). Studio: the bar on the Image bar's shell (`SlidePlan` tiles), the joined N-row group, the
+lightbox with the original first, Download all · This slide · Retry slide · Make again. Bulk: photos × one character,
+one carousel per photo, `CarouselMonitor`, the zip. Costs / History / MCP week spend count the rows as BYOK. No
+migration, no new tables. Verified by Daniel on localhost (8/8 + a 2-photo batch 4/4, the hidden-face photo without
+the reference). Gates: tsc 0 · lint 0 · goldens carousel 185 · bulk 108 · ui 40 · every other golden unchanged · build
+clean · walks 108/108 + 50/50.
+
 ## 2026-09-26 — Stone redesign, video-first (local, pending push)
 Contract: `docs/REDESIGN_2026-09.md` (§0 Daniel's decisions of 2026-09-25, §1–§8 the build spec, and
 "As built (2026-09-26)" at its end — every deviation from the designer's handoff with its reason).

@@ -28,6 +28,11 @@ const nextConfig: NextConfig = {
     "/api/upscale": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/bulk/batch-upscale": SHARP_LINUX,
     "/api/bulk/generate-upscale": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    // Carousels (2026-10-04): the reading resizes the photo with sharp (wan/media.ts, which also loads ffmpeg-static)
+    "/api/carousel": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/carousel/retry": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/bulk/batch-carousel": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/bulk/generate-carousel": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/mcp/*": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/bulk/analyze-wan": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/bulk/generate-wan": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],

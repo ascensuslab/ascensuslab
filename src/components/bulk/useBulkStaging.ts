@@ -35,6 +35,9 @@
 // possibly empty = its own), edited in the clip's sheet (addClipPropUrl / removeClipProp /
 // setClipProps, copy-on-write from the batch's), checked per clip (the 10-picture cap), sent as
 // `clips[i].overrides.props`, restored by a Reuse seed.
+// Bulk › Carousels · Nano Banana (2026-10-04, docs/BULK_CAROUSELS.md): the fourth mode — `carousels`
+// (useBulkCarousels): photos × one character, each photo one carousel (the slide plan, the face version) on
+// the user's own Atlas key; runCarousels() → POST /api/bulk/batch-carousel. A `carousel` seed switches to it.
 // Bulk › Upscale · BytePlus (2026-09-30, docs/BULK_UPSCALE.md — opus5-changes/2026-09-30-bulk-upscale/):
 // the third mode — `upscale` (useBulkUpscale below): clips, each upscaled WHOLE to one resolution
 // (720p | 1080p, 60 fps) on the user's own Atlas key. The clips are Bulk › Clips' own kind
@@ -87,16 +90,19 @@ import { useKeyMeta } from "@/components/rail/AccountPopover";
 import { WAN_NO_KEY_NOTICE } from "@/components/bulk/batchEngineCore";
 import { toast } from "@/components/ui/feedback";
 import { useBulkPhotos } from "@/components/bulk/useBulkPhotos";
+import { useBulkCarousels } from "@/components/bulk/useBulkCarousels";
 
 export { MAX_WAN_CLIPS }; // bulk-handoff.ts (§8.2)
 /** Bulk › Upscale: the clip cap (src/lib/bulkUpscale.ts — /api/bulk/batch-upscale answers 400 over it). */
 export { MAX_UPSCALE_CLIPS };
 /** Bulk › Photos (useBulkPhotos): the photo cap (src/lib/bulkSwap.ts), the staged photo, the seed. */
 export { MAX_SWAP_PHOTOS, type StagedPhoto } from "@/components/bulk/useBulkPhotos";
+export { MAX_CAROUSEL_PHOTOS } from "@/components/bulk/useBulkCarousels";
 export type { BulkSwapSeedBody };
 
-/** The modes of the drop-up above the Bulk bar: "Clips · Wan 3.0" | "Photos · Qwen 2.1" | "Upscale · BytePlus". */
-export type BulkMode = "clips" | "photos" | "upscale";
+/** The modes of the drop-up above the Bulk bar: "Clips · Wan 3.0" | "Photos · Qwen 2.1" | "Upscale · BytePlus" |
+ *  "Carousels · Nano Banana". */
+export type BulkMode = "clips" | "photos" | "upscale" | "carousels";
 const MODE_KEY = "rs.bulk.mode";
 /** A seed that opens Bulk in photos mode, pre-filled (a swap batch's "Reuse these inputs in Bulk"). */
 export function swapBulkSeed(swap: BulkSwapSeedBody): BulkSeed {
@@ -1393,6 +1399,11 @@ export function useBulkStagingStore() {
   // Apply a batch seed (the reuse-in-bulk hand-off): the upscale seed → upscale mode; the swap seed
   // → photos mode; the Wan seed → clips mode, with a clean run state.
   function applySeed(seed: BulkSeed) {
+    if (seed.carousel) {
+      setMode("carousels");
+      carousels.applySeed(seed.carousel);
+      return;
+    }
     if (seed.upscale) {
       setMode("upscale");
       void upscale.applySeed(seed.upscale);
@@ -1531,7 +1542,7 @@ export function useBulkStagingStore() {
     queueMicrotask(() => {
       try {
         const stored = localStorage.getItem(MODE_KEY);
-        if (stored === "photos" || stored === "upscale") setModeState(stored);
+        if (stored === "photos" || stored === "upscale" || stored === "carousels") setModeState(stored);
       } catch {
         // private window: clips
       }
@@ -1830,6 +1841,14 @@ export function useBulkStagingStore() {
     clipsCharacterId: wanForm.characterId,
     wardrobe: wardrobeItems,
   });
+  // ── carousels mode (Nano Banana): the photos, the character + its face version, the slide plan ──
+  const carousels = useBulkCarousels({
+    characters,
+    charactersLoaded,
+    charactersError,
+    clipsCharacterId: wanForm.characterId,
+    keySet: keyMeta ? keyMeta.set : null,
+  });
 
   /** Queue the clips as ONE Wan batch: upload the local clips to OUR R2 (url-backed clips
    *  are already there), create the batch, hand it to the engine. Nothing is billed here —
@@ -1988,6 +2007,10 @@ export function useBulkStagingStore() {
     upscale,
     /** Queue the clips as one upscale batch → its id (the caller opens /bulk/{id}); null = not sent */
     queueUpscale: upscale.queue,
+    // carousels (Nano Banana): the staged photos, the character / face / plan, the blockers / cost, the Queue run
+    carousels,
+    /** Queue the photos as one carousels batch → its id (the caller opens /bulk/{id}); null = not sent */
+    runCarousels: carousels.run,
     // run state (clips mode's)
     phase,
     uploadedCount,

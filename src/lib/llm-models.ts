@@ -16,4 +16,7 @@ export const MODELS = {
   /** the swap prompt writer (src/lib/swapPrompt.ts): the model the bfs_fullbody template was
    *  tuned on and the qwen21 golden run used — its ComfyUI node's default */
   swapPrompt: "google/gemini-3.8-flash",
+  /** the carousel reader (src/lib/carousel/read.ts, 2026-10-04): ONE call per photo — the facts +
+   *  the pose sentences; the model docs/CAROUSELS.md was tuned on (= wanAnalyze) */
+  carouselRead: "google/gemini-3.8-flash",
 } as const;

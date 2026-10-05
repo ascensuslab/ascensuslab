@@ -94,6 +94,10 @@ export type StudioJob = Job & {
   /** a swap card: the last progress phase seen while it ran (the 3 s poll keeps it) — a failed
    *  row has its progress dropped, so "failed at <stage>" reads this (swapFailedAt) */
   lastPhase?: string;
+  /** a carousel slide's card (2026-10-04): its group's key, minted at the Generate click (the server mints the
+   *  carousel id only later) — every card of one launch shares it and keeps it through the row's merges
+   *  (carouselKeyOf, components/carousel/carouselJobs.ts) */
+  carouselKey?: string;
 };
 export const stageOf = (j: Job): JobStage | undefined => (j as StudioJob).stage;
 export const isUnsent = (j: Job): boolean => !!(j as StudioJob).unsent;

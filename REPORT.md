@@ -6,6 +6,78 @@ what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 2
 
 _Last updated: 2026-09-30 evening — Trending LIVE (`4aa2e75` → `aff1140` → `c41b973`: the Ascensus feed, Profiles, done by model, one-zip downloads); Upscale LIVE (`c83d9f7`); refpick + Misc LIVE (`b72dea7`)._
 
+## Current state — 2026-10-05 morning (CAROUSELS — Studio mode 4 + Bulk › Carousels; VERIFIED on localhost — Daniel's real carousel 8/8 + a 2-photo Bulk batch 4/4, face-hidden photo sent without the reference — committed + pushed on Daniel's word 2026-10-05 morning)
+**What it is** (`docs/CAROUSELS.md` = the recipe, written by the SCRIPTS session after 55 Elena photos, prompts verbatim;
+plan `opus5-changes/2026-10-04-carousel/PLAN.md`; the designer's handoff `design/handoff-image 4/CAROUSEL.md` + `Carousel.dc.html`;
+the brief that went to the designer `design/loop/carousel/`): one real photo of a character → N new **3:4** slides "taken
+seconds before / after" — same scene, outfit, body, framing, the character's face, a natural pose change per slide. **One
+Gemini call** (3.8 Flash via OpenRouter, temp 0.4, app spend ≈ $0.004) reads the photo (shot type, **face full / partial /
+hidden**, facts) AND writes the pose sentences for the chosen styles; the server fills the fixed template (`src/lib/carousel/
+prompts.ts` — byte-identical to the doc, `npm run carousel:golden` holds it); **one Nano Banana 2 edit per slide**
+(`google/nano-banana-2/edit-developer` on Atlas, 1K, **$0.028 a slide on the user's own key**, BYOK like Wan). Image 1 = the
+photo, image 2 = the character's face reference — **not sent when the face is hidden** (the reading decides; the user never
+toggles it). Styles any mix of **now** (≤ 2) · **big** · **moment** · **pro**, 1–6 poses per style; default all four × 2 =
+**8 slides ≈ $0.23**. A slide Atlas's content filter blocks is **resent once on its own** (not billed), then shows as declined
+with Retry. Elena's reference = the bottom-2 selfies sheet (upload it as a face version and star it, or pick it in the peek).
+**Data:** one `generations` row per slide — `mode "carousel"`, `endpoint "atlas"`, `params.carousel` (`CarouselParams`:
+the carousel id, idx/of, style/n, plan, photoUrl, faceAssetId, after the reading faceVisible/shot/sentence/useRef/keep/analysis,
+retried, the Atlas `inputs` for the retry), `params.atlasUsd` 0.028, `params.analysisUsd` on slide 1, `r2_prefix
+characters/{user}/{char}/carousels/{carouselId}`, the slide mirrored to `<style>_<n>.jpg`. No new tables (the old
+`carousels` / `carousel_slides` tables of the removed pipeline stay untouched). The original is NOT a row (the photo URL).
+**Server (A2, `opus5-changes/2026-10-04-carousel/a2-server/`):** `POST /api/carousel { ids, photoUrl, characterId,
+faceAssetId?, styles, perStyle }` → `startCarousel` (`src/lib/carousel/start.ts`: refusals before any write, ALL slide rows
+inserted first with `progress { phase: "reading photo" }`, the reading, `uploadMedia` the photo + the face ref, 4 submits in
+parallel, stamp `atlas:<id>`; 409 same photo + character in flight; 428 `no_atlas_key`); `POST /api/carousel/retry
+{ generationId }`; the settle is `wanSettle.ts` (mirror first, then flip; on a slide the terminal writes are also conditional
+on the prediction the settle read; the auto-retry's claim takes the row off the old prediction — exactly one resend under racing
+webhook / reconcile / cron; `params.resubmittedAt` restarts the orphan / 45-min clocks); `atlas.ts` `submitNanoEdit`
+(`generateImage`, the doc's body key-for-key, 429-only retry); Costs / History / MCP week spend count the rows as BYOK.
+**Bulk › Carousels (C, `…/c-bulk/`, `docs/BULK_CAROUSELS.md`):** the Photos screen's twin — photos × one character, one
+carousel per photo; `POST /api/bulk/batch-carousel` + `generate-carousel` (`bulkCarouselServer.ts`, swap's claim machinery,
+428 before any write; `bulk_items.generation_id` = the first slide row, every slide row carries `batch_id` + `params.bulk`);
+engine `runCarousel` (2 photos at a time; an item's state = its slide rows: "5 of 8 slides", declined counts, failed only when
+the reading failed), per-slide ↺, the zip (`<idx>-original.<ext>` + `<idx>-<style>_<n>.jpg`), `CarouselMonitor`, History ›
+Batches "nano banana" + Reuse. Walk `design/showcase/bulk-carousel-walk/` 46/46, 0 console errors.
+**Studio (B, `…/b-studio/`):** the fourth bar mode **"Carousel · Nano Banana"** (`BarMode`, BarTabs' drop-up + the phone seg;
+`CarouselBar.tsx` on the Image bar's shell to the pixel — the photo card + the character card whose peek is "Face reference"
+(her face versions, ★ default, "Sent only when her face shows in the photo."), the middle = `src/components/carousel/SlidePlan.tsx`
+(the four style tiles with the designer's copy + −/+ steppers), the run column = "8 slides / + the original", "$0.028 / slide",
+"8 slides ≈ $0.23 · on your Atlas key", Generate; blocked reasons in the designer's order); `useStudio().carousel`
+(`useCarousel.ts`: the optimistic cards, one per slide, under the ids the server inserts the rows with); the gallery folds a
+carousel's rows into ONE joined group at the newest slide's place (`groupCarousels`; GALLERY-BATCH's look, flows across rows;
+the original is NOT shown); tiles = the Wan pending look (the photo blurred, drifting; tooltips "reading the photo" / "queued" /
+"generating · moment 1 · 1:12"), done fades in, declined / failed with ↺ Retry (a slide whose reading failed shows "↺ Make
+again" instead); the lightbox (`CarouselLightbox.tsx`): the stacked strip original first (1 / 9), the rail (This slide · The
+photo · Face line · Kept · Slides and poses folded · cost · file), Download all · zip (00-original + 01-<style>_<n>.jpg) · This
+slide · Retry slide · Make again; History › Images and the character page draw the same group. Phone: the sheets (the header
+drops the model name for every bar — four modes no longer fit at 390 px). Walk `design/showcase/carousel-walk/` 33 shots,
+88/88, 0 console errors; `scripts/carousel-ui-golden.mts` 27/27.
+**D (per-style counts, 2026-10-05 early):** the designer gives every style its own stepper; the contract had ONE `perStyle` — D
+adds `plan.counts` (the script's own rule: one Gemini call asking for the max, each style uses its first n) — see `…/d-counts/`.
+**Gates (Fable re-ran after D, 2026-10-05 ~01:40):** tsc 0 · lint 0 · `carousel:golden` 185/185 · `carousel:bulk-golden` 108/108 ·
+`carousel:ui-golden` 40/40 · wan:golden 7/7 + 41/41 · swap 2/2 · swap:bulk 77/77 · swap:ui 169/169 · swap:prompt 5/5 · upscale
+108/108 · upscale:bulk 112/112 · mcp 119 / 212 / 88 / 203 · `npm run build` exit 0, no warnings block, the four routes listed ·
+walks carousel 98/98 (37 shots) + bulk-carousel 50/50 (20 shots), 0 console errors · nothing staged. `next.config.ts` traces
+sharp + ffmpeg for the four new routes (Fable's glue edit). Agents of the night: a1, a2, b, c, d — all finished.
+**E (2026-10-05 morning, Daniel: "just do the same thing as we have for wan"):** the pending slide tile is the Wan card's
+`GenTint` (the palette read off the original photo at the Generate click, the stage table, the 0.9 s leaving fade) — the
+designer's blurred-photo texture is gone (`…/e-tint/`). Walk 108/108 (38 shots; `11b-wan-and-carousel-generating-dark` = the two
+side by side, the same tint layers, only the colours differ). Known and accepted: a group's slides drift in step, exactly as a
+×n swap group does (GenTint's seed hash). Gates after E (Fable): tsc 0 · carousel:ui 40/40 · swap:ui 169/169 · build clean (agent).
+**Daniel's real runs (2026-10-05 ~04:25 / 04:41 UTC, localhost → prod DB + R2):** Studio: 8/8 slides completed (face full → the
+reference sent, `analysisUsd` 0.0047 on slide 1, `atlasUsd` 0.028 each, `retried` 0, `settledBy reconcile` — no webhook on
+localhost), the files on R2 as `<style>_<n>.jpg`, real JPEGs 570–730 KB. **Found + fixed:** Atlas's download URL answers
+`application/octet-stream` on most slides — the mirror now stores slides as `image/jpeg` (`wanSettle.ts`, 1 line; the 7 slides of
+the first run keep the octet-stream label — relabel on Daniel's word). Bulk: 2 photos × pro × 2 — 4/4 completed, the from-behind
+photo read `hidden` → `useRef false`, no face input, the §2b prompt ("stays hidden", no "Image 2"); the batch row stayed
+`running` after everything settled (the client marks `done` only while the monitor is open — swap / upscale behave the same; it
+flips on the next open). Not yet verified: Atlas's webhook for `generateImage` (prod only), the Costs page line by eye.
+**NEXT (Daniel):** the prod check after the push; MCP has NO carousel tool yet (`generate_carousel` = the next slice on Daniel's
+word). Fable checks the rows
+(`params.carousel`, the `atlas:` ids, `settledBy`), R2 HEAD on `<style>_<n>.jpg`, the Costs line, Atlas's webhook for
+`generateImage`, the output content type — then a 2-photo Bulk batch; then commit + push + the prod check (`GET /api/video`,
+`POST /api/video/trim`, and now `POST /api/carousel` with a bad body → 400 not 500).
+
 ## Current state — 2026-10-03 night (MCP Atlas-key tools — 39 tools; the R2 cleanup is prepared, Daniel runs it)
 **Atlas keys through the MCP** (one Opus slice `opus5-changes/2026-10-03-mcp-atlas/`; docs/MCP.md "Atlas keys (2026-10-03)",
 docs/ATLAS_KEYS.md): `list_atlas_keys` (id · name · last4 · active · created · live balance per key · this week's spend per key
