@@ -19,7 +19,7 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import { parseSwapLightboxId } from "@/components/studio/SwapCompare";
-import { zipFiles } from "@/components/board/boardApi";
+import { zipFiles } from "@/lib/zip";
 import { toast } from "@/components/ui/feedback";
 import { DECLINED_COPY, faceLine } from "@/lib/carousel/types";
 import { downloadUrl } from "@/lib/download";

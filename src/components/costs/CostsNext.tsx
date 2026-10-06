@@ -4,11 +4,11 @@
 // Summary = four cards (this week · app, 30 days · app, this week · Atlas key, Gemini this
 // week), a By-day ledger (bar ∝ the busiest day's app $, app $ and Atlas $ columns) and the
 // Rates card. Content = the per-item ledger (ContentCosts). Every figure comes from ONE read of
-// the last 30 days of completed generations + describes (useSpendLedger), with the same rules
-// as useSpend/SpendChip: rowUsd = app spend (GPU time, or a Wan row's Gemini analysis) + a flat
-// describe estimate; a Wan video is billed to the user's own Atlas key (wanAtlasUsd) and is
-// never part of the app total. Credits billing mode keeps the packs page (dev-mode-only screen,
-// not redesigned beyond the header).
+// the last 30 days of completed generations (useSpendLedger), with the same rules as
+// useSpend/SpendChip: rowUsd = app spend (GPU time, or a Wan row's Gemini analysis); a Wan video
+// is billed to the user's own Atlas key (wanAtlasUsd) and is never part of the app total. (The
+// describes' flat estimate went with the Describe page — Daniel, 2026-10-06.) Credits billing
+// mode keeps the packs page (dev-mode-only screen, not redesigned beyond the header).
 // 2026-09-26 (several Atlas keys per account, docs/ATLAS_KEYS.md): the right column adds "This
 // week" — app · each Atlas key (name ····last4, "(deleted)") · total, the header chip's combined
 // figure broken down — and Keys (KeysBox: switch, rename, delete, add) under Rates.
@@ -29,7 +29,7 @@ import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd, type SpendRow } from "@/
 import { keyRefText, rowAtlasKey, type KeyState } from "@/lib/atlasKeys";
 import {
   BILLING_MODE,
-  EST_DESCRIBE_USD,
+  EST_ENHANCE_USD,
   WAN_USD_PER_SECOND,
   fmtUsdFlat,
 } from "@/lib/pricing";
@@ -44,7 +44,7 @@ type LedgerRow = SpendRow & { id: string; created_at: string; atlas_key_id?: str
 
 type LedgerDay = {
   key: string;
-  /** app spend: rowUsd of the day's completed rows + the day's describes × the flat estimate */
+  /** app spend: rowUsd of the day's completed rows */
   app: number;
   /** the user's own Atlas key: Σ wanAtlasUsd of the day's Wan videos (never in `app`) */
   atlas: number;
@@ -76,28 +76,17 @@ function useSpendLedger(): Ledger | null {
       // paged past the PostgREST 1,000-row clamp (30 busy days exceed it). Archived rows are
       // not counted (phase-ag, 2026-09-26): their spend lives in
       // archive/image-pipeline/ARCHIVED_SPEND_2026-09-26.md, not on this page.
-      const [gens, descs] = await Promise.all([
-        pageAll<LedgerRow>((from, to) =>
-          supabase
-            .from("generations")
-            .select("id, mode, prompt, params, image_urls, created_at, atlas_key_id")
-            .eq("status", "completed")
-            .is("archived_at", null)
-            .gte("created_at", since)
-            .order("created_at", { ascending: false })
-            .range(from, to)
-            .returns<LedgerRow[]>(),
-        ),
-        pageAll<{ created_at: string }>((from, to) =>
-          supabase
-            .from("describes")
-            .select("created_at")
-            .is("archived_at", null)
-            .gte("created_at", since)
-            .order("created_at", { ascending: false })
-            .range(from, to),
-        ),
-      ]);
+      const gens = await pageAll<LedgerRow>((from, to) =>
+        supabase
+          .from("generations")
+          .select("id, mode, prompt, params, image_urls, created_at, atlas_key_id")
+          .eq("status", "completed")
+          .is("archived_at", null)
+          .gte("created_at", since)
+          .order("created_at", { ascending: false })
+          .range(from, to)
+          .returns<LedgerRow[]>(),
+      );
       const byDay = new Map<string, LedgerDay>();
       const dayOf = (iso: string) => {
         const k = dayKey(iso);
@@ -134,11 +123,6 @@ function useSpendLedger(): Ledger | null {
             if (gem > 0) weekAnalyses++;
           }
         }
-      }
-      for (const r of descs) {
-        dayOf(r.created_at).app += EST_DESCRIBE_USD;
-        monthApp += EST_DESCRIBE_USD;
-        if (new Date(r.created_at).getTime() >= weekSince) weekApp += EST_DESCRIBE_USD;
       }
       const days = [...byDay.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
       if (on) setLedger({ days, weekApp, monthApp, weekAtlas, weekWanVideos, weekGemini, weekAnalyses, weekWan });
@@ -329,7 +313,7 @@ function UsdSummary({ pills }: { pills: ReactNode }) {
             ))}
             <div className="rt">
               <span>Prompt enhance</span>
-              <b className="num">≈ {fmtUsdFlat(EST_DESCRIBE_USD)}</b>
+              <b className="num">≈ {fmtUsdFlat(EST_ENHANCE_USD)}</b>
             </div>
             {keyMeta && (
               <div className="rt" title={ATLAS_KEY_TITLE} data-rates-key>
@@ -467,10 +451,6 @@ function CreditsCosts({ pills }: { pills: ReactNode }) {
               <div>
                 <span className="n">{unit} cr</span>
                 <span className="l">image · any size</span>
-              </div>
-              <div>
-                <span className="n">0 cr</span>
-                <span className="l">describe · free</span>
               </div>
               <div>
                 <span className="n">0 cr</span>

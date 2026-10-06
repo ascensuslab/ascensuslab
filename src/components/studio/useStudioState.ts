@@ -825,7 +825,7 @@ export function useStudioState() {
     applyReuse(row);
   }
 
-  // ?reuse= param (the Notes hand-off from Describe is useWanVideo's).
+  // ?reuse= param.
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("reuse");
     if (id && /^[0-9a-f-]{36}$/i.test(id)) {

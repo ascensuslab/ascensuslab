@@ -8,7 +8,8 @@
 // checks the user and reads the Atlas key meta in one server pass, and hands it in here. So the
 // provider starts with the real answer — no mount fetch, no client-side getUser (middleware.ts
 // gates every request; the layout redirects as a belt-and-braces). The dev-mode provider that
-// sat here went with the image pipeline (2026-09-26).
+// sat here went with the image pipeline (2026-09-26); the Board and Describe destinations went
+// with those pages (Daniel's decision, 2026-10-06).
 
 import { usePathname } from "next/navigation";
 import Dock, { type RailDest } from "@/components/rail/Dock";
@@ -18,9 +19,7 @@ import type { KeyState } from "@/lib/atlasKeys";
 function destOf(path: string): RailDest {
   if (path.startsWith("/bulk/")) return "batch";
   if (path.startsWith("/bulk")) return "bulk";
-  if (path.startsWith("/board")) return "board";
   if (path.startsWith("/characters")) return "characters";
-  if (path.startsWith("/describe")) return "describe";
   if (path.startsWith("/history")) return "history";
   if (path.startsWith("/trending")) return "trending";
   if (path.startsWith("/agent")) return "agent";

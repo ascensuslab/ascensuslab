@@ -10,8 +10,13 @@
 // update, renaming a folder rewrites the path of every picture in it and under it. A character
 // points at one outfit as its default (characters.default_outfit_id); a job may pick another
 // outfit or none, and uses a background only when one is picked.
+//
+// Instant (2026-10-06, docs/INSTANT.md §1 rule 5): fetchWardrobe(kind) reads through the client cache
+// (src/lib/clientCache.ts, key wardrobeCacheKey(kind)); every writer below drops every kind's list before it
+// resolves — and the characters' list too when the write can change an embedded default outfit.
 
 import { apiCall, type ApiMethod } from "@/lib/apiCall";
+import { cachedFetch, invalidate } from "@/lib/clientCache";
 import type { PresignScope } from "@/lib/uploadClient";
 
 export type WardrobeKind = "outfit" | "background" | "misc";
@@ -197,6 +202,22 @@ export const wardrobeScope = (kind: WardrobeKind): PresignScope => SCOPE[kind];
 
 const call = <T>(method: ApiMethod, url: string, body?: unknown) => apiCall<T>(method, url, body, "wardrobe");
 
+/** A kind's list in the client cache: "wardrobe:outfit" / "wardrobe:background" / "wardrobe:misc", "wardrobe:all"
+ *  for every kind; "wardrobe:" is the prefix of them all. */
+export const wardrobeCacheKey = (kind?: WardrobeKind): string => `wardrobe:${kind ?? "all"}`;
+const WARDROBE_PREFIX = "wardrobe:";
+/** = CHARACTERS_KEY in src/lib/characters.ts (not imported: that file imports this one) */
+const CHARACTERS_KEY = "characters";
+
+/** A write: whatever its answer (it may have landed although the answer was lost), every cached wardrobe list
+ *  is dropped before the caller hears back — and with `characters`, the characters' list too: it embeds each
+ *  character's default outfit, which a move / rename / removal changes (a removal clears it). */
+const write = <T>(method: ApiMethod, url: string, body: unknown, characters = true) =>
+  call<T>(method, url, body).finally(() => {
+    invalidate(WARDROBE_PREFIX);
+    if (characters) invalidate(CHARACTERS_KEY);
+  });
+
 export type NewWardrobeItem = {
   kind: WardrobeKind;
   /** absent / "" = the top of the library */
@@ -211,29 +232,38 @@ export type NewWardrobeItem = {
  *  folder; name null clears it. */
 export type WardrobeItemPatch = { folder?: string; sort?: number; name?: string | null };
 
-/** The user's library — one kind, or all of them — as stored (order it with itemsIn / folderTree). */
+/** The user's library — one kind, or all of them — as stored (order it with itemsIn / folderTree). Through
+ *  the client cache, like fetchCharacters(): one GET per kind for every caller at once, the last list answered
+ *  at once (and read again behind once older than 15 s), a fresh read after the window lost focus. A copy. */
 export async function fetchWardrobe(kind?: WardrobeKind): Promise<WardrobeItem[]> {
-  return (await call<{ items?: WardrobeItem[] }>("GET", kind ? `/api/wardrobe?kind=${kind}` : "/api/wardrobe")).items ?? [];
+  const items = await cachedFetch(
+    wardrobeCacheKey(kind),
+    async () =>
+      (await call<{ items?: WardrobeItem[] }>("GET", kind ? `/api/wardrobe?kind=${kind}` : "/api/wardrobe")).items ?? [],
+    { focusFresh: true },
+  );
+  return items.slice();
 }
 
 /** Record a picture that is already on R2 (last in its folder). */
 export async function addWardrobeItem(input: NewWardrobeItem): Promise<WardrobeItem> {
-  return (await call<{ item: WardrobeItem }>("POST", "/api/wardrobe", input)).item;
+  // a new picture is nobody's default outfit yet: the characters' list stays
+  return (await write<{ item: WardrobeItem }>("POST", "/api/wardrobe", input, false)).item;
 }
 
 /** Move a picture to another folder, reorder it or rename it. */
 export async function moveWardrobeItem(id: string, patch: WardrobeItemPatch): Promise<WardrobeItem> {
-  return (await call<{ item: WardrobeItem }>("PATCH", "/api/wardrobe", { ...patch, id })).item;
+  return (await write<{ item: WardrobeItem }>("PATCH", "/api/wardrobe", { ...patch, id })).item;
 }
 
 /** Rename (or move) a folder of one kind: its pictures and its subfolders follow. `to` may not
  *  be inside `from`. → how many pictures moved. */
 export async function renameWardrobeFolder(kind: WardrobeKind, from: string, to: string): Promise<number> {
-  return (await call<{ moved: number }>("PATCH", "/api/wardrobe", { renameFolder: { kind, from, to } })).moved;
+  return (await write<{ moved: number }>("PATCH", "/api/wardrobe", { renameFolder: { kind, from, to } })).moved;
 }
 
 /** Remove a picture from the library (the row only — the R2 file stays: old batches and videos
  *  point at it). A character whose default outfit it was has none afterwards. */
 export async function removeWardrobeItem(id: string): Promise<void> {
-  await call<{ ok: true }>("DELETE", "/api/wardrobe", { id });
+  await write<{ ok: true }>("DELETE", "/api/wardrobe", { id });
 }

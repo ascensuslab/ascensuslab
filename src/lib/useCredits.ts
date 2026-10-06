@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_GENERATION_COST } from "@/lib/credits";
+import { cachedUser } from "@/lib/useUser";
 
 // Client-side credits balance (RLS-guarded read of the caller's profile) plus
 // the DB-tunable per-generation cost. Balance updates arrive three ways:
 // a "credits-changed" window event (after submit/refund), a Supabase Realtime
 // subscription on the profile row (payments land via webhook), and the initial
 // fetch.
+// The user comes from cachedUser() (src/lib/useUser.ts, 2026-10-06): one /auth/v1/user per page
+// for every instance and every refresh, instead of two-plus each (docs/INSTANT.md §1 rule 5).
 export function useCredits() {
   const [credits, setCredits] = useState<number | null>(null);
   const [email, setEmail] = useState<string | null>(null);
@@ -17,9 +20,7 @@ export function useCredits() {
 
   const refresh = useCallback(async () => {
     const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await cachedUser();
     if (!user) {
       setCredits(null);
       setEmail(null);
@@ -50,7 +51,7 @@ export function useCredits() {
     // to the caller's own row.
     const supabase = createClient();
     let channel: ReturnType<typeof supabase.channel> | null = null;
-    supabase.auth.getUser().then(({ data: { user } }) => {
+    cachedUser().then((user) => {
       if (!user) return;
       // Unique name per mount: the browser client is a singleton, and two hook
       // instances (header + page) reusing one channel name would try to add

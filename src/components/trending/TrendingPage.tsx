@@ -9,8 +9,7 @@
 // Type, status and the chips live in the URL (?type=reel&status=done&country=US) so a reload keeps
 // them; the search does not. Data: useTrending (the query, Load more, the live merge, the marks).
 // Until the agency's API is set (TRENDING_API_URL) the feed is the mock built from your own storage —
-// the header says "mock feed". trending.css is this page's (stone.css is shared and locked; the
-// Board's motionboard.css is the precedent).
+// the header says "mock feed". trending.css is this page's (stone.css is shared and locked).
 // Multi-select (2026-09-30): useRangeSelect over the visible tiles (after the search, in grid order) — the
 // tile's check, ⌘-click, ⇧-range, ⌘A all, esc none — and TrendingSelbar at the grid's foot. A filter change
 // clears it; what a Send leaves selected comes back from Bulk (takePicked). Desktop only: no pick, no bar

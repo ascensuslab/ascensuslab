@@ -10,7 +10,7 @@
 //   Send n carousels to Bulk › Photos — every picture slide of every selected carousel, in order → ONE photos batch
 //   Download n                        — ONE zip (Daniel, 2026-09-30 — no tabs): the files are copied to our storage
 //                                       first (the same { items } copy — HEAD-and-reuse, so a later Send copies
-//                                       nothing), then zipped from there by boardApi's zipFiles (CORS cache-buster,
+//                                       nothing), then zipped from there by zip.ts's zipFiles (CORS cache-buster,
 //                                       dead files skipped, a manifest.json of id / handle / original_url /
 //                                       caption) → "trending-<date>.zip" (a profile's: "<handle>-<date>.zip"), ≤ 50
 //   Mark n done / Mark n todo         — one PATCH per item, each tile flipping as its answer lands
@@ -32,7 +32,7 @@ import Button from "@/components/ui/Button";
 import { Selbar } from "@/components/ui/unified";
 import { toast, type ToastInput } from "@/components/ui/feedback";
 import { MAX_WAN_CLIPS, sendBulkSeed } from "@/lib/bulk-handoff";
-import { zipFiles } from "@/components/board/boardApi";
+import { zipFiles } from "@/lib/zip";
 import type { TrendingCopiedItemFile, TrendingItem, TrendingMedia, TrendingStatus } from "@/lib/trending/types";
 import { doneFor } from "@/lib/trending/format";
 import { ModelPicker } from "@/components/trending/TrendingDoneBy";

@@ -6,7 +6,9 @@
 // feed's cursor, the dashed empty box — with GridTile tiles. Tiles are 9:16 like History's (TILE_ASPECT).
 // The agency's files are not on our storage, so no thumbnail transform: a reel is its poster (or its
 // first frame, <video preload="metadata">, when the feed has no poster; the black ▶ tile when neither
-// loads) and plays muted on hover (LazyVideo); a carousel is slide 1 with the "▣ 1/n" badge. The ▶ /
+// loads) and plays muted on hover (VideoStill — INSTANT, 2026-10-06: the poster is an <img>, the first-frame
+// probe waits for the viewport and a slot; it was LazyVideo, a <video> per visible tile); a carousel is slide 1
+// with the "▣ 1/n" badge. The ▶ /
 // stack badge sits top-right, the network glyph bottom-left (no words; it gives way to the hover meta
 // "@handle · US · instagram"; a network without a glyph — anything past instagram / tiktok / telegram —
 // is only that word). Done items are dimmed. A mock item with no file is a skeleton tile.
@@ -22,7 +24,7 @@
 // day — so it groups by MONTH ("September 2026 · 12 carousels", `groupBy="month"`); Trending keeps its days.
 
 import GridTile from "@/components/ui/GridTile";
-import LazyVideo from "@/components/ui/LazyVideo";
+import VideoStill from "@/components/ui/VideoStill";
 import { dayLabel, groupByDay, monthKey } from "@/components/history/useHistoryData";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { doneByText, fmtClock, matchesSearch } from "@/lib/trending/format";
@@ -34,7 +36,7 @@ export const TILE_ASPECT = 9 / 16;
 
 /** one file as a grid still: an image, or a video (poster → first frame → nothing: the black tile) */
 export function MediaStill({ m, width = 400 }: { m: TrendingMedia; width?: 64 | 200 | 400 }) {
-  if (m.kind === "video") return <LazyVideo src={m.url} poster={m.poster_url} thumbWidth={width} />;
+  if (m.kind === "video") return <VideoStill src={m.url} poster={m.poster_url} thumbWidth={width} />;
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={thumbUrl(m.url, width)} onError={thumbFallback} alt="" loading="lazy" draggable={false} />;
 }

@@ -9,7 +9,6 @@
 // batch are gone (nothing can run these batches any more).
 
 import { Chip } from "@/components/ui/chips";
-import SendToBoardChip from "@/components/board/SendToBoardChip";
 import { cancelledBreakdown, fmtEta } from "@/components/bulk/bulkDerive";
 import { wanBatchView } from "@/components/bulk/batchData";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
@@ -73,7 +72,6 @@ export default function MonitorHeader({ e }: { e: BatchEngine }) {
       <Chip outline disabled={e.zipping || counts.done === 0} onClick={e.downloadZip}>
         {e.zipping ? (e.zipProgress?.label ?? "zipping…") : "Download done · zip"}
       </Chip>
-      <SendToBoardChip e={e} />
     </div>
   );
 }

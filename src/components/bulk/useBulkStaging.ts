@@ -1321,12 +1321,12 @@ export function useBulkStagingStore() {
     };
   }, [refreshCharacters]);
 
-  /** A Wan seed (the Board's clips, a reuse): clips mode with remote clips, width -1 =
+  /** A Wan seed (Trending's clips, a reuse): clips mode with remote clips, width -1 =
    *  metadata loading (each ClipCard's player reports it via patchVideoMeta). */
   function applyWanSeed(w: WanSeed) {
     const all = Array.isArray(w.clips) ? w.clips.filter((c) => c && typeof c.url === "string" && c.url) : [];
-    // A notes-only seed (Describe › Send to Bulk): the text becomes the batch's shared notes;
-    // the clips and everything else staged stay as they are.
+    // A notes-only seed (its sender, Describe › Send to Bulk, went 2026-10-06; an old stored one
+    // still lands): the text becomes the batch's shared notes; everything else staged stays.
     if (all.length === 0) {
       if (typeof w.notes === "string") setWanForm((f) => ({ ...f, notes: w.notes! }));
       toast({ kind: "ok", title: "Notes loaded", detail: "they apply to every clip — click a clip for its own" });

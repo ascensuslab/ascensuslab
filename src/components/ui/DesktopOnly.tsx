@@ -1,11 +1,11 @@
 "use client";
 
 // The phone layout's "desktop only" surfaces (2026-09-27, design/handoff-mobile-2026-09-27 M11):
-// Bulk staging, Board, Describe, the wardrobe MANAGER and the character page's editing panel are
-// desktop work. At phone width the page shows its title + one centred line "Open this on a desktop"
-// (PhoneGate), the wardrobe manager shows the same line inside a sheet (DesktopOnlySheet), and
-// SidePanel phone="desktop" puts it where the panel was. Above 700 px PhoneGate renders its
-// children untouched.
+// Bulk staging, the wardrobe MANAGER and the character page's editing panel are desktop work
+// (Board and Describe were too, until they were removed on 2026-10-06). At phone width the page
+// shows its title + one centred line "Open this on a desktop" (PhoneGate), the wardrobe manager
+// shows the same line inside a sheet (DesktopOnlySheet), and SidePanel phone="desktop" puts it
+// where the panel was. Above 700 px PhoneGate renders its children untouched.
 
 import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";

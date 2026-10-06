@@ -24,6 +24,8 @@
 // by (toggles, "+ model"); no "model" KV any more. The foot's last row follows the Model chip: a model X
 // chosen → one wide "Done for X" / "Undo for X" (models_done ± X); All models → "Retire" (status done =
 // done for every model, Adam's Done-for-all) and "Done by…" (the picker: tick several → one PATCH).
+// INSTANT (2026-10-06, docs/INSTANT.md): a video slide in the strip is its poster still (VideoStill — the feed's
+// poster_url, else the capped first-frame probe); the stage keeps its player.
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -36,6 +38,7 @@ import { sendStudioCanvas } from "@/lib/studio-handoff";
 import { downloadUrl } from "@/lib/download";
 import { isOwnStorageUrl } from "@/lib/media";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import VideoStill from "@/components/ui/VideoStill";
 import { fmtBytes, fmtClock, networkLabel, openOnLabel, relTime } from "@/lib/trending/format";
 import type { TrendingCopiedFile, TrendingItem, TrendingMedia, TrendingMeta, TrendingStatus } from "@/lib/trending/types";
 import { SpeakerGlyph } from "@/components/trending/icons";
@@ -427,7 +430,7 @@ function RailItem({
               }}>
               {m.url &&
                 (m.kind === "video" ? (
-                  <video src={`${m.url}#t=0.5`} muted playsInline preload="metadata" />
+                  <VideoStill src={m.url} poster={m.poster_url} thumbWidth={200} hoverPlay={false} />
                 ) : (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={thumbUrl(m.url, 200)} onError={thumbFallback} alt="" loading="lazy" />

@@ -3,6 +3,9 @@
 // Studio › Video's gallery (docs/REDESIGN_2026-09.md §5 R1 · Studio Photo Stack): 7 tiles a row,
 // 9:16, radius 10, gap 6; the first frame (the video's own #t=0.5 metadata frame — never an
 // autoplaying grid), "▶ 0:09" top-left, the character chip (16 px face + name) bottom-left.
+// INSTANT (2026-10-06, docs/INSTANT.md): that frame is the poster still (VideoStill — `<mp4>.poster.jpg`
+// through thumbUrl, ~10 KB from the edge); a tile never opens the mp4 until it is hovered. The R15 canvas
+// and its 6-slot probe queue are gone (the probe cap for a video with no poster lives in VideoStill).
 // Every state renders inside the same box (the grid never reflows). The working card (card 5a,
 // "quiet palette", 2026-09-26 — design/handoff-2026-09-26 2/CARD.md) is only colour: the source
 // clip's own palette, blurred and drifting (GenTint), from the Generate click (instant feedback:
@@ -37,7 +40,7 @@
 // slide's place, its slides by idx) drawn as the Image batch's joined group (CarouselGroupTile): batchPieces counts
 // it as its slide count, so a carousel of N rows flows across the grid's rows like a ×N batch of one row.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
 import {
   clipOf,
@@ -68,32 +71,7 @@ import { carouselOf, groupCarousels, isCarouselJob } from "@/components/carousel
 import { isUpscaleJob, upscaleBadge, upscaleOf } from "@/components/studio/useUpscale";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { useIsPhone } from "@/lib/useIsPhone";
-
-// ── media load (R15): ~26 tiles each opening a <video preload="metadata"> at once made the CDN
-// drop connections (bursts of net::ERR_CONNECTION_RESET). A tile now mounts its video only when
-// it is near the viewport (IntersectionObserver, 400 px margin) AND one of MAX_LOADS slots is free;
-// the slot frees when the metadata (or an error) landed, or the tile goes away. ──
-const MAX_LOADS = 6;
-let inFlight = 0;
-const waiting: (() => void)[] = [];
-/** Ask for a metadata-load slot; `go` runs when granted. → cancel (a no-op once granted). */
-function requestSlot(go: () => void): () => void {
-  if (inFlight < MAX_LOADS) {
-    inFlight++;
-    go();
-    return () => {};
-  }
-  waiting.push(go);
-  return () => {
-    const k = waiting.indexOf(go);
-    if (k >= 0) waiting.splice(k, 1);
-  };
-}
-function releaseSlot() {
-  const next = waiting.shift();
-  if (next) next();
-  else inFlight = Math.max(0, inFlight - 1);
-}
+import VideoStill from "@/components/ui/VideoStill";
 
 /** Newest first, whatever order the feed merged the rows in (2026-09-29): the feed prepends rows it
  *  had not seen (mergeRows), so the video and the swap backfills — two separate reads racing at
@@ -143,79 +121,18 @@ function VideoTile({
   onOpen: () => void;
   onDismiss: () => void;
 }) {
-  const ref = useRef<HTMLVideoElement | null>(null);
-  // older rows (SKY, early Wan) carry no settings: the file's own length then
+  // older rows (SKY, early Wan) carry no settings: the file's own length then — read by the hover video
+  // (or a poster-less probe); the bare ▶ until it is known
   const [metaLen, setMetaLen] = useState(0);
   const url = j.status === "done" ? j.images?.[0] : undefined;
   const subjects = subjectsOf(j, characters);
   const label = subjectsLabel(subjects);
   const firstFace = subjects[0]?.face ?? "";
-  // near the viewport → a slot → the <video> mounts; its metadata (or error) frees the slot
-  const tileRef = useRef<HTMLDivElement | null>(null);
-  const [granted, setGranted] = useState(false);
-  const holding = useRef(false);
-  useEffect(() => {
-    const el = tileRef.current;
-    if (!url || !el || granted) return;
-    let cancel: (() => void) | null = null;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((e) => e.isIntersecting) || cancel) return;
-        cancel = requestSlot(() => {
-          holding.current = true;
-          setGranted(true);
-        });
-      },
-      { rootMargin: "400px" },
-    );
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      cancel?.();
-    };
-  }, [url, granted]);
-  useEffect(
-    () => () => {
-      if (holding.current) {
-        holding.current = false;
-        releaseSlot();
-      }
-    },
-    [],
-  );
-  const loaded = () => {
-    if (holding.current) {
-      holding.current = false;
-      releaseSlot();
-    }
-  };
   const up = upscaleOf(j);
   const len = lengthOf(j) || metaLen || (up?.sourceSeconds ?? 0);
-  // R15: once the first frame is drawn into the tile's canvas the <video> goes away — a stalled
-  // media download left open per tile is what the CDN reset in bursts (net::ERR_CONNECTION_RESET).
-  // Hover mounts a playing (muted) video again; leaving removes it.
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // the still is drawn (VideoStill's onReady) — a live tile's reveal waits on it; the tile's hover plays it
   const [still, setStill] = useState(false);
   const [hovering, setHovering] = useState(false);
-  const drawFrame = (v: HTMLVideoElement) => {
-    const c = canvasRef.current;
-    const box = tileRef.current;
-    if (!c || !box || !v.videoWidth || !v.videoHeight) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.max(1, Math.round(box.clientWidth * dpr));
-    const h = Math.max(1, Math.round(box.clientHeight * dpr));
-    c.width = w;
-    c.height = h;
-    // object-fit: cover
-    const scale = Math.max(w / v.videoWidth, h / v.videoHeight);
-    const dw = v.videoWidth * scale;
-    const dh = v.videoHeight * scale;
-    try {
-      c.getContext("2d")?.drawImage(v, (w - dw) / 2, (h - dh) / 2, dw, dh);
-    } catch {
-      // nothing drawn: the tile stays black
-    }
-  };
   const failed = j.status === "error";
   const active = isActive(j);
   const stage = stageOf(j);
@@ -233,6 +150,8 @@ function VideoTile({
   const isNew = live && j.status === "done" && !hovered;
   const revealing = live && j.status === "done" && (!url || still);
   const showTint = !tintGone && (failed || (live && (active || j.status === "done")));
+  // the ▶ badge: the length once known (settings, else the file's own), the bare ▶ until then
+  const showPlay = !failed && !active && (len > 0 || !!url);
   const palette = useCardPalette(j, live);
   const play = () => {
     setHovering(true);
@@ -247,7 +166,6 @@ function VideoTile({
   };
   return (
     <div
-      ref={tileRef}
       className={`st-tile st-vtile${url ? " done" : ""}${live ? " live" : ""}`}
       data-id={j.dbId ?? j.id}
       role={url ? "button" : undefined}
@@ -264,45 +182,13 @@ function VideoTile({
       onMouseEnter={url && !phone ? play : undefined}
       onMouseLeave={url && !phone ? stop : undefined}
     >
-      {url && <canvas ref={canvasRef} className={`st-vstill${revealing ? " reveal" : ""}`} aria-hidden />}
-      {url && granted && !still && (
-        <video
-          key="first-frame"
-          className="st-vprobe"
-          src={`${url}#t=0.5`}
-          preload="auto"
-          muted
-          playsInline
-          onLoadedMetadata={(e) => {
-            const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) setMetaLen(d);
-          }}
-          onLoadedData={(e) => {
-            drawFrame(e.currentTarget);
-            loaded();
-            setStill(true);
-          }}
-          onError={() => {
-            loaded();
-            setStill(true);
-          }}
-        />
-      )}
-      {url && hovering && (
-        <video
-          key="hover"
-          ref={(v) => {
-            ref.current = v;
-            if (v) {
-              v.muted = true;
-              v.play().catch(() => {});
-            }
-          }}
+      {url && (
+        <VideoStill
           src={url}
-          preload="auto"
-          muted
-          playsInline
-          loop
+          className={`st-vstill${revealing ? " reveal" : ""}`}
+          playing={hovering}
+          onReady={() => setStill(true)}
+          onDuration={setMetaLen}
         />
       )}
       {showTint && (
@@ -337,13 +223,13 @@ function VideoTile({
           ✕
         </button>
       )}
-      {len > 0 && !failed && !active && (
+      {showPlay && (
         <span className={`st-badge num${live ? " st-vin" : ""}`} style={{ left: 8, top: 8 }}>
-          {isNew && <i className="st-vnew" />}▶ {fmtClock(len)}
+          {isNew && <i className="st-vnew" />}▶{len > 0 ? ` ${fmtClock(len)}` : ""}
         </span>
       )}
       {up && !failed && !active && (
-        <span className={`st-badge num st-ubadge${live ? " st-vin" : ""}`} style={{ left: 8, top: len > 0 ? 30 : 8 }}>
+        <span className={`st-badge num st-ubadge${live ? " st-vin" : ""}`} style={{ left: 8, top: showPlay ? 30 : 8 }}>
           {upscaleBadge(up)}
         </span>
       )}

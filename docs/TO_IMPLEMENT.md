@@ -1,5 +1,13 @@
 # To Implement — parked features (designs ready, build on Daniel's go)
 
+**2026-10-06 — Board and Describe removed** on Daniel's decision ("completely remove the Describe and
+Board features, remove them completely from live and any connection to them, they are useless"): the
+/board and /describe pages and their API routes, the dock items, History › Describes, the describe lines
+in Costs and the spend chip, Send to Board (Studio lightbox, batch monitors) and the Describe › Studio
+Notes hand-off are gone; the tables go with `supabase/phase-am-drop-board-describe.sql` (Daniel runs it).
+The Board's origin, **MotionBoard**, lives on as a local tool outside the app (`~/Projects/motionboard`).
+Items below that mention the Board or Describe are history.
+
 ## 0. SKY worker: silent driving videos crash the job — ✅ SHIPPED 2026-08-26 · MOOT 2026-09-24
 
 **SKY was removed from the app 2026-09-24** (the Studio Video tab is now
@@ -266,7 +274,8 @@ the push. Each item below on Daniel's go:
   replace it in the design pass.
 
 ## 4b. Hardening noted in the 2026-09-26 cleanup (slice 3)
-- **`/api/describe/prepare` fetches any https `imageUrl` a signed-in user sends** (then re-hosts it on
+- **Moot — Describe removed 2026-10-06** (the route is gone).
+  **`/api/describe/prepare` fetches any https `imageUrl` a signed-in user sends** (then re-hosts it on
   R2 for Describe). Restrict it to our own storage host (`storage.realstagram.ai` / the R2 public URL) or
   to a presigned upload, like the video routes ("own-storage URLs only reach ffmpeg"). Small, on Daniel's go.
 
@@ -287,7 +296,8 @@ The Stone redesign (`docs/REDESIGN_2026-09.md`, "As built (2026-09-26)") left th
   (a `wardrobe_items` kind "prop", or its own table) **needs a migration**.
 - **Per-item retry.** "Retry" re-sends every failed clip (`retryLoop`); a single-clip retry needs an
   engine entry point (and stays paid on the Atlas key — confirm before sending).
-- **"Send to Board" for a single History video.** The lightbox rail in the design has it;
+- **Moot — Board removed 2026-10-06.**
+  **"Send to Board" for a single History video.** The lightbox rail in the design has it;
   `SendToBoardChip` is built on a batch engine, and there is no single-item board import from History
   yet (Studio's lightbox has `SendToBoard`).
 - **Character filter pills for old rows.** The Studio's pills read `params.job.characters[0].name`

@@ -5,7 +5,11 @@
 // studio grid, history rows and batch rows, so "how outputs
 // render" is defined once. Layout/placeholder chrome stays with the callers —
 // those are deliberately different per surface.
+// INSTANT (2026-10-06, docs/INSTANT.md): a video is its poster still (VideoStill — hover plays it muted;
+// no controls at rest, the lightbox has them); it was a <video controls loop> loading its mp4 in the grid.
+// The drag contract is the image's: the original URL (+ the generation id).
 
+import VideoStill from "@/components/ui/VideoStill";
 import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
 import { GEN_DRAG_TYPE, VIDEO_URL_RE } from "@/lib/media";
 
@@ -40,8 +44,14 @@ export default function CardMedia({
   thumbWidth,
 }: Props) {
   const media = VIDEO_URL_RE.test(url) ? (
-    // muted like every preview — the controls offer unmute
-    <video src={url} controls loop playsInline muted onClick={onClick} title={title} />
+    <VideoStill
+      src={url}
+      thumbWidth={thumbWidth}
+      onClick={onClick}
+      title={title}
+      draggable={draggable}
+      generationId={generationId}
+    />
   ) : (
     // eslint-disable-next-line @next/next/no-img-element
     <img

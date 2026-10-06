@@ -5,6 +5,8 @@
 // 212 px labelled sidebar (a collapse button sits next to "Realstagram"), persisted per
 // device in localStorage["rs.dock"]. The avatar at the bottom opens the Account popover.
 // Replaces RailShell (2026-09-26): same destinations, same batch-monitor link logic.
+// Board and Describe (and their BETA tag) were removed on 2026-10-06 (Daniel: "completely
+// remove the Describe and Board features … they are useless").
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -18,11 +20,9 @@ import { AscensusGlyph } from "@/components/trending/icons";
 // means nothing highlights.
 export type RailDest =
   | "studio"
-  | "board"
   | "characters"
   | "bulk"
   | "batch"
-  | "describe"
   | "history"
   | "trending"
   | "agent"
@@ -35,9 +35,6 @@ const ICON: Record<RailDest, string> = {
   characters: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4.5 20.5c1.2-3.8 4.2-5.5 7.5-5.5s6.3 1.7 7.5 5.5",
   bulk: "M4 4h6.5v6.5H4z M13.5 4H20v6.5h-6.5z M4 13.5h6.5V20H4z M13.5 13.5H20V20h-6.5z",
   batch: "M3 12h4l3-7.5 4 15 3-7.5h4",
-  board:
-    "M6 3.5h12A2.5 2.5 0 0 1 20.5 6v12a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V6A2.5 2.5 0 0 1 6 3.5z M8.5 8.5h.01 M12 8.5h.01 M15.5 8.5h.01 M8.5 12h.01 M12 12h.01 M15.5 12h.01 M8.5 15.5h.01 M12 15.5h.01 M15.5 15.5h.01",
-  describe: "M5 6h14 M5 11h14 M5 16h8",
   history: "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z M12 7.5V12l3 2",
   trending: "M3.5 16.5l5.5-5.5 4 4 7.5-7.5 M15 7.5h5.5V13", // the agency feed (2026-09-30)
   agent: "M9 3.5v4 M15 3.5v4 M6.5 7.5h11v3a5.5 5.5 0 0 1-11 0z M12 16v4.5", // the Agent page (2026-10-02): a plug
@@ -76,11 +73,8 @@ type Item = {
   label: string;
   title: string;
   href: string | null;
-  /** BETA tag (Daniel, 2026-09-26): Board and Describe are not useful yet — they come into their own
-   *  with the next big update, once images are relevant again. Shown next to the label in the open
-   *  dock, in the title when collapsed. */
-  beta?: true;
-  /** Trending (2026-09-30): the Ascensus mark in the BETA tag's place — "this page is the agency's feed" */
+  /** Trending (2026-09-30): the Ascensus mark in a small pill after the label, open dock only —
+   *  "this page is the agency's feed" */
   ascensus?: true;
 };
 
@@ -89,8 +83,7 @@ const DOCK_KEY = "rs.dock";
 /** The phone's bottom tab bar (≤ 700 px, design/handoff-mobile-2026-09-27 "Shell"): Studio ·
  *  Characters · History · Costs · Account — an icon in a 52×28 pill (active --surface-3) over a
  *  12 px label; Account is the avatar and opens the Account popover as a sheet above the bar.
- *  Bulk, the batch monitor, Board and Describe are not in it (the monitor is reached from History ›
- *  Batches). */
+ *  Bulk and the batch monitor are not in it (the monitor is reached from History › Batches). */
 function TabBar({ active, name }: { active: RailDest; name: string }) {
   const [popOpen, setPopOpen] = useState(false);
   const tabs: { dest: "studio" | "characters" | "history" | "costs"; label: string; href: string }[] = [
@@ -198,8 +191,6 @@ function DeskDock({ active }: { active: RailDest }) {
     },
     { dest: "trending", label: "Trending", title: "Trending — connected to Ascensus", href: "/trending", ascensus: true },
     { dest: "agent", label: "Agent", title: "Agent — connect Claude to Realstagram", href: "/agent" },
-    { dest: "board", label: "Board", title: "Board (beta) — pair driving videos with character refs", href: "/board", beta: true },
-    { dest: "describe", label: "Describe", title: "Describe (beta)", href: "/describe", beta: true },
     { dest: "history", label: "History", title: "History", href: "/history" },
   ];
 
@@ -247,9 +238,8 @@ function DeskDock({ active }: { active: RailDest }) {
           >
             <Icon d={ICON[it.dest]} />
             <span className="lbl">{it.label}</span>
-            {it.beta && <span className="beta">BETA</span>}
             {it.ascensus && (
-              <span className="beta" title="Connected to Ascensus" style={{ justifyContent: "center", alignItems: "center", width: 24, height: 16, marginRight: 6, padding: 0, boxSizing: "border-box" }} /* a smaller pill whose centre = the BETA pill's (36 wide, right-aligned) */>
+              <span className="tag" title="Connected to Ascensus" style={{ justifyContent: "center", alignItems: "center", width: 24, height: 16, marginRight: 6, padding: 0, boxSizing: "border-box" }} /* a 24-wide pill centred where the old 36-wide BETA pill's centre sat (right-aligned) */>
                 <AscensusGlyph size={8} />
               </span>
             )}

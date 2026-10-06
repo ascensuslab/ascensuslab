@@ -35,7 +35,6 @@ import SpendChip from "@/components/costs/SpendChip";
 import { ToastHost } from "@/components/ui/feedback";
 import { confirm } from "@/components/ui/Dialog";
 import { TileFail } from "@/components/ui/unified";
-import SendToBoardChip from "@/components/board/SendToBoardChip";
 import BatchesPopover from "@/components/bulk/BatchesPopover";
 import SwapBulkLightbox from "@/components/bulk/SwapBulkLightbox";
 import SwapItemDetail from "@/components/bulk/SwapItemDetail";
@@ -550,9 +549,6 @@ function Rail({
             Retry {pc.failed} failed
           </button>
         )}
-        <span className="st-mboard">
-          <SendToBoardChip e={e} />
-        </span>
         <button
           type="button"
           className="st-mbtn bad"

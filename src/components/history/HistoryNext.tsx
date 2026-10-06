@@ -1,13 +1,14 @@
 "use client";
 
 // History (Stone redesign 2026-09 "Screen: History"): header "History · every video you made"
-// + the spend chip; pills Videos · Batches · Describes + a search pill; day-grouped bodies and the
+// + the spend chip; pills Videos · Batches + a search pill; day-grouped bodies and the
 // floating side panel. The Videos scope is the old "generations" scope: it opens on video rows,
 // and the All · Images · Video · Failed filter pills reach the rest — old image rows stay
 // readable (lightbox, side panel, download) since the image pipeline was removed (2026-09-26),
 // with no Reuse. (Dev mode used to hide those pills and a Carousels scope; both are gone.)
 // Every scope stays mounted (display:none) so Realtime subscriptions survive scope flips.
-// ?scope=generations still works.
+// ?scope=generations still works. The Describes scope went with the Describe page (Daniel's
+// decision, 2026-10-06); its old ?scope= link opens Videos like any unknown scope.
 
 import SidePanel from "@/components/ui/SidePanel";
 import { useState } from "react";
@@ -15,33 +16,25 @@ import { useSearchParams } from "next/navigation";
 import SpendChip from "@/components/costs/SpendChip";
 import { ToastHost } from "@/components/ui/feedback";
 import { useCredits } from "@/lib/useCredits";
-import {
-  useDescHistory,
-  useGenHistory,
-  type DescRow,
-  type GenRow,
-} from "@/components/history/useHistoryData";
+import { useGenHistory, type GenRow } from "@/components/history/useHistoryData";
 import {
   GenGrid,
   GenRail,
   type GenFilter,
 } from "@/components/history/GenerationsScope";
 import { BatchList, useBatchHistory } from "@/components/history/BatchesScope";
-import { DescList, DescRail } from "@/components/history/DescribesScope";
 import { useIsPhone } from "@/lib/useIsPhone";
 
-type Scope = "generations" | "batches" | "describes";
+type Scope = "generations" | "batches";
 
 const SCOPE_LABEL: Record<Scope, string> = {
   generations: "Videos",
   batches: "Batches",
-  describes: "Describes",
 };
 
 const SEARCH_PLACEHOLDER: Record<Scope, string> = {
   generations: "Search by character, clip or seed",
   batches: "Search batches",
-  describes: "Search description text",
 };
 
 const FILTERS: { value: GenFilter; label: string }[] = [
@@ -64,16 +57,13 @@ export default function HistoryNext() {
   const params = useSearchParams();
   const initial = params.get("scope");
   // ?scope=carousels (the removed Carousels scope) opens Videos like any unknown scope
-  const [scope, setScope] = useState<Scope>(
-    initial === "batches" || initial === "describes" ? initial : "generations",
-  );
-  const scopes: Scope[] = ["generations", "batches", "describes"];
+  const [scope, setScope] = useState<Scope>(initial === "batches" ? initial : "generations");
+  const scopes: Scope[] = ["generations", "batches"];
   const { cost: unit } = useCredits();
 
   const [search, setSearch] = useState<Record<Scope, string>>({
     generations: "",
     batches: "",
-    describes: "",
   });
   // Opens on video rows (the product is video-first, as it looked without dev mode); the pills
   // reach the old image rows.
@@ -82,11 +72,9 @@ export default function HistoryNext() {
   // The filter/search drive the QUERY (see useGenHistory) — filtering only the loaded page made
   // "Video" look empty behind a big image batch.
   const gens = useGenHistory(genFilter, search.generations);
-  const descs = useDescHistory(search.describes);
   const batches = useBatchHistory(scope === "batches");
 
   const [selGenState, setSelGen] = useState<GenRow | null>(null);
-  const [selDesc, setSelDesc] = useState<DescRow | null>(null);
   const [lbId, setLbId] = useState<string | null>(null);
   // the panel shows the live row (Realtime updates a generating row in place)
   const selGen = selGenState ? ((gens.rows ?? []).find((r) => r.id === selGenState.id) ?? selGenState) : null;
@@ -164,17 +152,6 @@ export default function HistoryNext() {
       <div className="st-hbody" style={hidden("batches")}>
         <BatchList rows={batches} unit={unit} search={search.batches} />
       </div>
-      <div className="st-hbody" style={hidden("describes")}>
-        <DescList
-          rows={descs.rows}
-          hasMore={descs.hasMore}
-          loadingMore={descs.loadingMore}
-          onLoadMore={descs.loadMore}
-          search={search.describes}
-          selId={selDesc?.id ?? null}
-          onSelect={setSelDesc}
-        />
-      </div>
       {scope === "generations" && (
         <SidePanel className="st-hside" phone={{ open: !!selGen && !lbId, onClose: () => setSelGen(null) }}>
           <GenRail row={selGen} onOpen={setLbId} />
@@ -189,11 +166,6 @@ export default function HistoryNext() {
               Bulk.
             </span>
           </div>
-        </SidePanel>
-      )}
-      {scope === "describes" && (
-        <SidePanel className="st-hside" phone={{ open: !!selDesc, onClose: () => setSelDesc(null) }}>
-          <DescRail row={selDesc} />
         </SidePanel>
       )}
       <ToastHost />

@@ -61,7 +61,7 @@ const cache = new Map<string, Promise<string[] | null>>();
 /** A source we may read pixels from: our own storage or this browser's blob: preview. */
 const readable = (src: string) => typeof document !== "undefined" && !!src && (OWN.test(src) || src.startsWith("blob:"));
 /** Our storage is fetched with crossOrigin + a cache-buster (the app-wide R2 CORS workaround —
- *  see board/motionboard.ts buildStrip); a blob: preview as it is. */
+ *  the same one src/lib/zip.ts zipFiles uses); a blob: preview as it is. */
 function loadSrc(el: HTMLImageElement | HTMLVideoElement, src: string) {
   if (OWN.test(src)) {
     el.crossOrigin = "anonymous";

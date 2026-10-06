@@ -28,6 +28,7 @@
 // The bar brings its own .st-bar-wrap with the Clips | Photos tabs (as BulkPhotoBar does), so the
 // panels above it sit where Studio's do (left 40 / bottom 306 of the page panel).
 // State is the staging store (useBulk); this file only lays it out.
+// INSTANT (2026-10-06, docs/INSTANT.md): the four clip minis are poster stills — VideoStill, never the mp4 at rest.
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -45,7 +46,7 @@ import BulkTabs from "@/components/bulk/BulkTabs";
 import GeminiToggle from "@/components/bar/GeminiToggle";
 import WardrobeRow from "@/components/bar/WardrobeRow";
 import { peekX, type PeekProps } from "@/components/bar/Peek";
-import { firstFrame } from "@/components/bulk/ClipGrid";
+import VideoStill from "@/components/ui/VideoStill";
 import { WardrobeFinder } from "@/components/ui/WardrobeFinder";
 import { openAtlasKeyDialog } from "@/components/rail/AccountPopover";
 import { characterAvatar, defaultAsset, type CharacterRole } from "@/lib/characters";
@@ -164,7 +165,7 @@ function BatchStack({ pickerOpen, setPickerOpen, refsOpen, onCard, onHoverIn, on
           const v = s.videos[i];
           return v && v.width !== 0 ? (
             <div key={v.id} className="mini">
-              <video src={firstFrame(v.url)} preload="metadata" muted playsInline />
+              <VideoStill src={v.url} thumbWidth={200} hoverPlay={false} className="flow" />
             </div>
           ) : (
             <div key={`e${i}`} className="mini empty" />

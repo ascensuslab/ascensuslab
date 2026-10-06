@@ -35,12 +35,17 @@
 // while the row is in flight (its claim takes the row off the old prediction), so on a slide row the
 // terminal writes below are ALSO conditional on the provider_job_id this settle read (ownWrite): a
 // settle still holding the old prediction (and the old params) can no longer match the row.
+// The poster (2026-10-06, docs/INSTANT.md — "everything instant"): a mirrored VIDEO (.mp4 / .webm — never
+// a slide) gets its still, <key>.poster.jpg (posterServer.ensurePoster: ffmpeg reads the mirror by URL),
+// AFTER the mirror and BEFORE the flip, so the card's first paint finds it. It never throws and a null
+// (logged) never holds the flip — the grid's on-demand route makes a missing one later.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPrediction, type AtlasPrediction } from "@/lib/atlas";
 import { getActiveAtlasKey, getAtlasKeyById } from "@/lib/atlasKeyStore";
 import { isDeclinedReason, readCarouselParams, slideName } from "@/lib/carousel/types";
 import { readUpscaleParams } from "@/lib/jobs";
+import { ensurePoster } from "@/lib/posterServer";
 import { streamUrlToR2 } from "@/lib/r2";
 
 export const WAN_JOB_PREFIX = "atlas:";
@@ -184,11 +189,12 @@ export async function settleWanGeneration(
 
   switch (pred.state) {
     case "done": {
+      const mirrorKey = atlasMirrorKey(row);
       let mirrored: string;
       try {
         // a slide is stored as image/jpeg (Daniel's first run, 2026-10-05: Atlas's download URL answered
         // application/octet-stream on 7 of 8 real JPEGs — the bytes are FFD8, the key is .jpg); a video is mp4
-        mirrored = (await streamUrlToR2(pred.url, atlasMirrorKey(row), slide ? "image/jpeg" : "video/mp4")).url;
+        mirrored = (await streamUrlToR2(pred.url, mirrorKey, slide ? "image/jpeg" : "video/mp4")).url;
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
         console.error(`wan settle ${row.id}: R2 mirror failed (will retry): ${why}`);
@@ -197,6 +203,8 @@ export async function settleWanGeneration(
         }
         return "inflight";
       }
+      // the video's still before the flip (see the header); a null never holds it
+      if (/\.(mp4|webm)$/i.test(mirrorKey)) await ensurePoster(mirrored);
       const at = new Date().toISOString();
       const { error } = await ownWrite(
         admin

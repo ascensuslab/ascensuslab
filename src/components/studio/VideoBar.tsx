@@ -29,6 +29,7 @@
 // Studio › Image (2026-09-29): BarTabs is the Video | Image row (StudioNext mounts this bar or
 // ImageBar); on phone the sheet's header carries the Video | Image seg (PhoneModeSeg) where it said
 // "Video". ⌘⏎ is this bar's only while the Video tab is shown.
+// INSTANT (2026-10-06, docs/INSTANT.md): the phone mini's clip is its poster still (VideoStill), never the mp4.
 
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
@@ -48,6 +49,7 @@ import { WAN_RATIOS } from "@/lib/wan/settings";
 import { CLIP_MAX_SECONDS } from "@/lib/wan/compose";
 import { thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
+import VideoStill from "@/components/ui/VideoStill";
 
 const HIDE_MS = 180; // a panel waits this long after the pointer leaves (room to reach it)
 
@@ -447,7 +449,7 @@ function PhoneBarSummary({ clipUrl, clipLen, person, names, cost, note, blocked,
           <div className={`clip${clipUrl ? "" : " none"}`}>
             {clipUrl ? (
               <>
-                <video src={clipUrl.startsWith("blob:") ? clipUrl : `${clipUrl}#t=0.5`} preload="metadata" muted playsInline />
+                <VideoStill src={clipUrl} thumbWidth={200} hoverPlay={false} />
                 {clipLen && <span className="len num">▶ {clipLen}</span>}
               </>
             ) : (

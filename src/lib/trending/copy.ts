@@ -17,13 +17,18 @@
 // one log line per refusal; redirects are followed by hand (≤ MAX_HOPS), each hop checked the same way.
 // (The lookup and the fetch resolve separately — a rebinding DNS could still answer differently in between;
 // pinning the address would need a custom dispatcher. The URLs come from the agency's API, not from users.)
+// Instant (2026-10-06, docs/INSTANT.md): every copy is put immutable (IMMUTABLE_CACHE — the key is written once,
+// a second Send reuses it), and a video on our storage — a fresh copy or a reused one — gets its still next to it
+// (posterServer.ensurePoster; a HEAD when it is already there). A still that could not be made never fails the copy.
 
 import { HeadObjectCommand } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import * as dns from "node:dns";
 import { isIP } from "node:net";
-import { R2_BUCKET, R2_PUBLIC, r2Client } from "@/lib/r2";
+import { IMMUTABLE_CACHE, R2_BUCKET, R2_PUBLIC, r2Client } from "@/lib/r2";
 import { isOwnStorageUrl } from "@/lib/media";
+import { posterUrlOf } from "@/lib/poster";
+import { ensurePoster } from "@/lib/posterServer";
 import { parallel } from "@/lib/parallel";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { fmtBytes } from "@/lib/trending/format";
@@ -161,7 +166,10 @@ async function streamToR2(res: Response, key: string, contentType: string, n: nu
     }),
   );
   try {
-    await new Upload({ client: r2Client(), params: { Bucket: R2_BUCKET(), Key: key, Body: counted, ContentType: contentType } }).done();
+    await new Upload({
+      client: r2Client(),
+      params: { Bucket: R2_BUCKET(), Key: key, Body: counted, ContentType: contentType, CacheControl: IMMUTABLE_CACHE },
+    }).done();
   } catch (e) {
     if (over) throw new TrendingSourceError(`file ${n + 1} is over the ${fmtBytes(cap)} copy limit (stopped at ${fmtBytes(cap)}, nothing stored)`, 422);
     throw e;
@@ -194,7 +202,15 @@ async function copyOne(userId: string, item: TrendingItem, n: number): Promise<T
       if (notFound(e)) return null;
       throw e;
     });
-  if (head) return { ...base, url: `${R2_PUBLIC()}/${key}`, bytes: head.ContentLength ?? m.bytes };
+  const url = `${R2_PUBLIC()}/${key}`;
+  // a video's still (see the header) — awaited inside the lane, never a failure of the copy
+  const still = async () => {
+    if (posterUrlOf(url)) await ensurePoster(url);
+  };
+  if (head) {
+    await still();
+    return { ...base, url, bytes: head.ContentLength ?? m.bytes };
+  }
 
   const res = await safeGet(m.url, n);
   if (res.status === 401 || res.status === 403) {
@@ -209,13 +225,15 @@ async function copyOne(userId: string, item: TrendingItem, n: number): Promise<T
     throw new TrendingSourceError(`Fetching file ${n + 1} from the feed failed (HTTP ${res.status}).`, 502);
   }
   const type = /^(video|image)\//i.test(m.content_type) ? m.content_type : (res.headers.get("content-type") ?? "application/octet-stream");
+  let bytes: number;
   try {
-    const bytes = await streamToR2(res, key, type, n);
-    return { ...base, url: `${R2_PUBLIC()}/${key}`, bytes: bytes || m.bytes };
+    bytes = await streamToR2(res, key, type, n);
   } catch (e) {
     if (e instanceof TrendingSourceError) throw e;
     throw new TrendingSourceError(`Copying file ${n + 1} to your storage failed (${e instanceof Error ? e.message : String(e)}).`, 502);
   }
+  await still();
+  return { ...base, url, bytes: bytes || m.bytes };
 }
 
 /** the file indexes `which` names on this item (deduped, in range, in the order asked) */

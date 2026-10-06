@@ -16,13 +16,15 @@
 // batch’s Misc" drops it. Straight to the store (useBulk().wan: clipMisc, addClipPropUrl,
 // removeClipProp, setClipProps) — nothing to save; closing the sheet keeps it. The finder and the
 // label dialog are portalled to <body>: a click or Esc there is theirs, never the sheet's close.
+// INSTANT (2026-10-06, docs/INSTANT.md): the clip's thumb is its poster still — VideoStill, never the mp4 at rest.
 
 import { useEffect, useRef, useState } from "react";
 import { useBulk, type StagedVideo, type WanClipOverride, type WanClipView } from "@/components/bulk/useBulkStaging";
 import PropsGrid from "@/components/bar/PropsGrid";
 import TokenChip from "@/components/bar/TokenChip";
 import { LENGTH_MAX, LENGTH_MIN, fmtClock } from "@/components/bar/RunColumn";
-import { clipId, firstFrame, hasOwnSettings } from "@/components/bulk/ClipGrid";
+import { clipId, hasOwnSettings } from "@/components/bulk/ClipGrid";
+import VideoStill from "@/components/ui/VideoStill";
 import { fmtUsdFlat } from "@/lib/pricing";
 import { wanAutoDuration } from "@/lib/wan/settings";
 
@@ -149,7 +151,7 @@ export default function ClipSheet({
     >
       <div className="hd">
         <div className="th">
-          <video src={firstFrame(clip.url)} preload="metadata" muted playsInline />
+          <VideoStill src={clip.url} thumbWidth={200} hoverPlay={false} className="flow" />
         </div>
         <div className="t">
           <b title={clip.name}>

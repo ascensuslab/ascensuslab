@@ -4,8 +4,12 @@
 // 240×240), the input's token on it top-left. `frame` = a video's still (the clip's frame when an
 // outfit / background slot keeps the clip's own). pointer-events:none — it never steals the hover.
 // Render it as a child of the main panel (position: relative).
+// INSTANT (2026-10-06, docs/INSTANT.md): a `frame` is the video's poster still (VideoStill), not a paused mp4; a
+// `video` peek (shown only while its slot is hovered) still plays the clip.
 
 import TokenChip from "./TokenChip";
+import { posterUrlOf } from "@/lib/poster";
+import VideoStill from "@/components/ui/VideoStill";
 
 export type PeekProps = {
   x: number;
@@ -54,9 +58,9 @@ export default function Peek({ x, title, sub, src, w, h, video, frame, token }: 
       </div>
       <div className={`pic${frame ? " frame" : ""}`} style={{ width: w, height: h }}>
         {frame ? (
-          <video src={`${src}#t=0.5`} preload="metadata" muted playsInline />
+          <VideoStill src={src} hoverPlay={false} />
         ) : video ? (
-          <video src={src} muted autoPlay loop playsInline />
+          <video src={src} poster={posterUrlOf(src) ?? undefined} muted autoPlay loop playsInline />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={src} alt="" />

@@ -1,9 +1,10 @@
 "use client";
 
 // History data (Addendum 07): paged own-rows queries + Realtime prepend for
-// the Generations and Describes scopes, and the day-grouping helpers all
-// three scopes share. Query shapes are the legacy history ports (ROW_COLS,
-// batch_id fallback) with paging instead of a fixed cap.
+// the Generations scope, and the day-grouping helpers the scopes (and Costs)
+// share. Query shapes are the legacy history ports (ROW_COLS, batch_id
+// fallback) with paging instead of a fixed cap. The Describes scope went with
+// the Describe page (Daniel's decision, 2026-10-06).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -75,12 +76,12 @@ export function groupByDay<T>(rows: T[], iso: (r: T) => string): { key: string; 
   return out;
 }
 
-// ── live rows (both scopes) ──
+// ── live rows ──
 
-// The Realtime prepend + lifetime count, once for both scopes (2026-09-26:
-// generations and describes carried this block verbatim; the channel
-// plumbing itself is useUserRowsChannel). A known id merges in place, a new
-// one is prepended — regardless of the active filter/search: the grid applies
+// The Realtime prepend + lifetime count (2026-09-26: two scopes carried this
+// block verbatim; the channel plumbing itself is useUserRowsChannel). A known
+// id merges in place, a new one is prepended — regardless of the active
+// filter/search: the grid applies
 // the same predicates client-side, so a row the view excludes simply isn't
 // rendered. The count stays unfiltered — it labels the account, not the view.
 // Archived rows (phase-ag, 2026-09-26) are the one exception, everywhere here:
@@ -89,7 +90,7 @@ export function groupByDay<T>(rows: T[], iso: (r: T) => string): { key: string; 
 // counts as live), and the count skips them — it counts what the list can
 // show, so an archived account reads 0, not a number with nothing under it.
 function useHistoryLive<T extends { id: string; archived_at?: string | null }>(
-  table: "generations" | "describes",
+  table: "generations",
   name: string,
   setRows: (update: (prev: T[] | null) => T[]) => void,
   setTotal: (n: number | null) => void,
@@ -275,89 +276,6 @@ export function useGenHistory(filter: GenFilter = "all", search = "") {
   // stays unfiltered on purpose, since it labels the account, not the view
   // (archived rows excepted, see useHistoryLive).
   useHistoryLive("generations", "history-gens", setRows, setTotal);
-
-  const loadMore = useCallback(async () => {
-    setLoadingMore(true);
-    try {
-      await fetchPage();
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [fetchPage]);
-
-  return { rows, hasMore, loadingMore, loadMore, total };
-}
-
-// ── describes ──
-
-export type DescRow = {
-  id: string;
-  status: string;
-  model: string | null;
-  image_url: string;
-  prompt: string | null;
-  result_text: string | null;
-  error: string | null;
-  created_at: string;
-  completed_at: string | null;
-  /** phase-ag soft hide (2026-09-26) — only Realtime payloads carry it; undefined = live */
-  archived_at?: string | null;
-};
-
-const DESC_COLS =
-  "id, status, model, image_url, prompt, result_text, error, created_at, completed_at";
-
-const DESC_PAGE = 50;
-
-export function useDescHistory(search = "") {
-  const [rows, setRows] = useState<DescRow[] | null>(null);
-  const [hasMore, setHasMore] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [total, setTotal] = useState<number | null>(null);
-  const offsetRef = useRef(0);
-  const runRef = useRef(0);
-
-  const [debounced, setDebounced] = useState(search);
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(search), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(t);
-  }, [search]);
-
-  const fetchPage = useCallback(
-    async (reset = false) => {
-      const mine = reset ? ++runRef.current : runRef.current;
-      const supabase = createClient();
-      const from = reset ? 0 : offsetRef.current;
-      // Same reason as generations: searching only the loaded page hides
-      // matches one "Load more" away. Matches description text + prompt.
-      let q = supabase.from("describes").select(DESC_COLS).is("archived_at", null);
-      const term = debounced.trim();
-      if (term) {
-        const safe = term.replace(/["\\]/g, "");
-        q = q.or(`result_text.ilike."%${safe}%",prompt.ilike."%${safe}%"`);
-      }
-      const { data } = await q
-        .order("created_at", { ascending: false })
-        .range(from, from + DESC_PAGE - 1);
-      if (runRef.current !== mine) return;
-      const page = (data ?? []) as DescRow[];
-      offsetRef.current = from + page.length;
-      setHasMore(page.length >= DESC_PAGE);
-      setRows((prev) => {
-        const base = reset ? [] : (prev ?? []);
-        const seen = new Set(base.map((r) => r.id));
-        return [...base, ...page.filter((r) => !seen.has(r.id))];
-      });
-    },
-    [debounced],
-  );
-
-  useEffect(() => {
-    void fetchPage(true);
-  }, [fetchPage]);
-
-  // Mount-only: live updates + the lifetime count (unfiltered, as above).
-  useHistoryLive("describes", "history-descs", setRows, setTotal);
 
   const loadMore = useCallback(async () => {
     setLoadingMore(true);

@@ -31,7 +31,6 @@ import SidePanel from "@/components/ui/SidePanel";
 import SpendChip from "@/components/costs/SpendChip";
 import { ToastHost, toast } from "@/components/ui/feedback";
 import { confirm } from "@/components/ui/Dialog";
-import SendToBoardChip from "@/components/board/SendToBoardChip";
 import BatchesPopover from "@/components/bulk/BatchesPopover";
 import CarouselItemDetail from "@/components/bulk/CarouselItemDetail";
 import CarouselBulkLightbox from "@/components/bulk/CarouselBulkLightbox";
@@ -392,9 +391,6 @@ function Rail({ e, v, pc, avatar, avatarLoaded, her }: {
             Retry {pc.failed} failed
           </button>
         )}
-        <span className="st-mboard">
-          <SendToBoardChip e={e} />
-        </span>
         <button
           type="button"
           className="st-mbtn bad"

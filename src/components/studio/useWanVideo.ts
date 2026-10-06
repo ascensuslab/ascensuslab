@@ -47,7 +47,6 @@ import {
   type CharacterRole,
   type CharacterWithAssets,
 } from "@/lib/characters";
-import { takeNotesHandoff } from "@/lib/handoff";
 import { refPickOf, restoreRefPicks, toRefAssets, type SwapRefPicks } from "@/components/studio/useSwapImage";
 import { WAN_USD_PER_SECOND } from "@/lib/pricing";
 import { uploadFile, type PresignScope } from "@/lib/uploadClient";
@@ -1145,8 +1144,9 @@ export function useWanVideo() {
 
   const patchJob = (fn: (j: WanUiJob) => WanUiJob) => setForm((f) => ({ ...f, job: fn(f.job) }));
 
-  // mount: the draft, the Describe hand-off (Notes for Gemini), the price, the characters
-  // (read again whenever the window gets focus back — one may have been made in another tab)
+  // mount: the draft, the price, the characters (read again whenever the window gets focus
+  // back — one may have been made in another tab). The Describe › Send to Studio hand-off into
+  // Notes for Gemini went with the Describe page (Daniel, 2026-10-06).
   useEffect(() => {
     const draft = readDraft();
     let on = true;
@@ -1160,21 +1160,8 @@ export function useWanVideo() {
         .catch(() => {}); // no characters (yet): the picker offers none
     queueMicrotask(() => {
       if (!on) return;
-      // Describe › Send to Studio (redesign §0.3): the text lands in Notes for Gemini — and in
-      // the draft at once (the hand-off is read once; a remount must not lose it)
-      const handed = takeNotesHandoff();
-      const withNotes = (f: Form): Form => {
-        const goal = f.job.goal ?? "";
-        return { ...f, job: { ...f.job, goal: goal.trim() ? `${goal.replace(/\s+$/, "")}\n\n${handed}` : handed! } };
-      };
-      if (loadedRef.current) {
-        if (handed?.trim()) setForm(withNotes);
-      } else {
-        const next = handed?.trim() ? withNotes(draft ?? emptyForm()) : draft;
-        if (next) setForm(next);
-        if (next && handed?.trim()) writeDraft(next);
-      }
-      if (handed?.trim()) toast({ kind: "ok", title: "Notes filled from Describe" });
+      // a Reuse that landed first wins over the stored draft
+      if (!loadedRef.current && draft) setForm(draft);
       setRestored(true);
       fetchWanPrice()
         .then((v) => on && v != null && setRates(v))

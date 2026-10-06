@@ -17,7 +17,7 @@
 // "{handle}-highlight-{title-slug}-{n}.mp4|.jpg" (n = the story's place, 1-based). "Download all" = ONE zip (the
 // Selbar's "Download n" path — Daniel 2026-09-30: no burst of separate downloads; Adam's 0.5 s spacing exists for
 // exactly that burst): copies in chunks of CHUNK_FILES ("Copying 8 of 58…"), a chunk that fails is retried file by
-// file and a dead file is skipped (said in a toast), then boardApi's zipFiles → "{handle}-highlight-{slug}-{date}.zip"
+// file and a dead file is skipped (said in a toast), then zip.ts's zipFiles → "{handle}-highlight-{slug}-{date}.zip"
 // with a manifest.json. The copy route answering 409 (re-scraped since the page read it) or 404 (gone) → a toast and
 // the highlights reload. The viewer is MediaLightbox driven by props only: `url: null` hides its own ↓ (that one
 // would fetch the agency's file), the stage is drawn by renderMedia, the strip by thumb / poster, and our ↓ is
@@ -29,7 +29,7 @@ import MediaLightbox, { type LightboxItem } from "@/components/ui/MediaLightbox"
 import { Group } from "@/components/ui/Group";
 import { KV } from "@/components/ui/unified";
 import { toast } from "@/components/ui/feedback";
-import { zipFiles } from "@/components/board/boardApi";
+import { zipFiles } from "@/lib/zip";
 import { fmtClock, relTime } from "@/lib/trending/format";
 import type { TrendingCopiedItemFile, TrendingHighlight, TrendingHighlightMedia, TrendingMedia, TrendingProfileHighlightsAnswer } from "@/lib/trending/types";
 import { MediaStill, TILE_ASPECT } from "@/components/trending/TrendingGrid";

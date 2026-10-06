@@ -11,8 +11,11 @@
 // waits for a lane; a failed upload flags "upload failed" (red) until the next Queue.
 // Selection (R8): click = that clip alone (+ its sheet), ⌘/ctrl-click toggles, shift-click = a
 // range — the parent owns the set. The last cell is the dashed "Add clips · n / 50" tile.
+// INSTANT (2026-10-06, docs/INSTANT.md): a tile is the clip's poster still (VideoStill — a local file being
+// staged is its own blob: first frame); the tile's hover plays it muted. A clip staged by URL (not read yet,
+// width -1) is measured once by a detached metadata probe (readVideoMeta), no longer by a <video> in the grid.
 
-import { useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   MAX_WAN_CLIPS,
   wanTrimPending,
@@ -24,6 +27,7 @@ import {
 import { fmtClock } from "@/components/bar/RunColumn";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { WardrobeItem } from "@/lib/wardrobe";
+import VideoStill, { readVideoMeta } from "@/components/ui/VideoStill";
 
 /** How a tile was clicked: plain = select it alone, toggle (⌘/ctrl), range (shift). */
 export type ClickMods = { toggle: boolean; range: boolean };
@@ -73,23 +77,6 @@ export const clipId = (i: number) => `c-${String(i + 1).padStart(3, "0")}`;
 export const hasOwnSettings = (ov: WanClipOverride | undefined): boolean =>
   !!ov?.on && (ov.notes.trim() !== "" || ov.extra.trim() !== "" || ov.duration != null);
 
-/** A video's first frame without autoplay: the media fragment makes Chrome paint it. */
-export const firstFrame = (url: string) => (url.includes("#") ? url : `${url}#t=0.1`);
-
-/** Hover plays a clip muted, leaving rewinds it (README: no autoplay in grids). */
-export function hoverPlay(el: HTMLVideoElement | null, on: boolean) {
-  if (!el) return;
-  if (on) {
-    el.muted = true;
-    el.play().catch(() => {});
-  } else {
-    el.pause();
-    try {
-      el.currentTime = 0.1;
-    } catch {}
-  }
-}
-
 function ClipTile({
   v,
   index,
@@ -118,8 +105,18 @@ function ClipTile({
   onMeta: (dur: number, w: number, h: number) => void;
   onRetryTrim: () => void;
 }) {
-  const ref = useRef<HTMLVideoElement>(null);
+  // the tile's hover plays the still's clip (README: no autoplay in grids)
+  const [hover, setHover] = useState(false);
   const reading = v.width === -1;
+  // a clip staged by URL: its length and size, read once (the latest onMeta — the parent's is inline)
+  const metaRef = useRef(onMeta);
+  useEffect(() => {
+    metaRef.current = onMeta;
+  });
+  useEffect(() => {
+    if (!reading) return;
+    return readVideoMeta(v.url, (m) => metaRef.current(m.duration, m.width, m.height));
+  }, [reading, v.url]);
   const unreadable = v.width === 0;
   const trimming = wanTrimPending(v) || v.trim === "trimming";
   const failed = v.trim === "failed";
@@ -149,28 +146,10 @@ function ClipTile({
             open(e.currentTarget, modsOf(e));
           }
         }}
-        onMouseEnter={() => hoverPlay(ref.current, true)}
-        onMouseLeave={() => hoverPlay(ref.current, false)}
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
       >
-        {!unreadable && (
-          <video
-            ref={ref}
-            src={firstFrame(v.url)}
-            preload="metadata"
-            muted
-            playsInline
-            loop
-            onLoadedMetadata={(e) => {
-              if (v.width === -1) {
-                const el = e.currentTarget;
-                onMeta(el.duration || 0, el.videoWidth, el.videoHeight);
-              }
-            }}
-            onError={() => {
-              if (v.width === -1) onMeta(0, 0, 0);
-            }}
-          />
-        )}
+        {!unreadable && <VideoStill src={v.url} playing={hover} />}
         {unreadable && (
           <span className="st-clipbad">
             This browser can’t read this clip.

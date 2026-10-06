@@ -7,6 +7,7 @@
 // Problems in red when there are some, the error when the last run failed), the Extra
 // instruction (verbatim, wins; { } = spoken aloud), the Upload order. Right: the full prompt,
 // editable (PromptPane, large).
+// INSTANT (2026-10-06, docs/INSTANT.md): a clip in the Upload order is its poster still (VideoStill), never the mp4.
 
 import GeminiToggle from "@/components/bar/GeminiToggle";
 import TokenChip from "@/components/bar/TokenChip";
@@ -17,6 +18,7 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { wanLabel } from "@/lib/wan/compose";
 import type { WanUpload } from "@/lib/wan/types";
 import type { WanVideoState } from "@/components/studio/useWanVideo";
+import VideoStill from "@/components/ui/VideoStill";
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
@@ -210,7 +212,7 @@ export default function PromptingSheet({ v, lit, onClose }: { v: WanVideoState; 
                   <span className="th">
                     {r.src ? (
                       "video" in r && r.video ? (
-                        <video src={r.src.startsWith("blob:") ? r.src : `${r.src}#t=0.5`} preload="metadata" muted playsInline />
+                        <VideoStill src={r.src} thumbWidth={64} hoverPlay={false} className="flow" />
                       ) : (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={r.src.startsWith("blob:") ? r.src : thumbUrl(r.src, 64)} alt="" onError={thumbFallback} />

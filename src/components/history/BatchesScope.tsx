@@ -20,6 +20,7 @@
 // banana" under the character, its cost "$x" over "Atlas key" (Σ atlasUsd of the slides that did not fail) + the
 // readings; Reuse = the photos + the character / face / plan → Bulk › Carousels (fetchCarouselItems →
 // carouselSeedOf → the staging's `carousel` seed).
+// INSTANT (2026-10-06, docs/INSTANT.md): a video among a row's thumbs is its poster still (VideoStill), never the mp4.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -46,6 +47,7 @@ import { relTime } from "@/components/bulk/bulkDerive";
 import { BILLING_MODE, fmtUsd, fmtUsdFlat } from "@/lib/pricing";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { VIDEO_URL_RE } from "@/lib/media";
+import VideoStill from "@/components/ui/VideoStill";
 import {
   dayLabel,
   groupByDay,
@@ -150,7 +152,7 @@ function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) 
           const u = b.thumbs[i];
           if (!u) return <span key={i} className="ph" />;
           return VIDEO_URL_RE.test(u) ? (
-            <video key={u} src={`${u}#t=0.5`} muted playsInline preload="metadata" />
+            <VideoStill key={u} src={u} thumbWidth={64} hoverPlay={false} className="flow" />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img key={u} src={thumbUrl(u, 64)} onError={thumbFallback} alt="" loading="lazy" />

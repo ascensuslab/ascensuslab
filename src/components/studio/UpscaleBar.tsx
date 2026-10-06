@@ -22,6 +22,7 @@
 // Phone (≤ 700 px): the sheet path like Image — collapsed = PhoneUpscaleSummary (grabber, Video | Image |
 // Upscale, "720p · 60 fps", the clip mini + the output mini, the cost, Upscale); a tap expands it into one
 // scrolling column (the stack, the facts, the Resolution row, the cost + Upscale pinned at the foot).
+// INSTANT (2026-10-06, docs/INSTANT.md): the phone mini's clip is its poster still (VideoStill), never the mp4.
 
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useStudio } from "@/components/studio/useStudioState";
@@ -32,6 +33,7 @@ import BarTabs, { MODE_MODEL, PhoneModeSeg, takeSheetCarry } from "@/components/
 import { toast } from "@/components/ui/feedback";
 import { fmtUsdFlat } from "@/lib/pricing";
 import { useIsPhone } from "@/lib/useIsPhone";
+import VideoStill from "@/components/ui/VideoStill";
 
 /** "$0.03" — a sub-cent figure keeps its third digit ("$0.006", the rate "$0.003") */
 const usdShort = (usd: number) => (usd < 0.01 ? `$${usd.toFixed(3)}` : fmtUsdFlat(usd));
@@ -343,7 +345,7 @@ function PhoneUpscaleSummary({ clipSrc, len, name, resolution, fps, cost, costUn
           <div className={`clip${clipSrc ? "" : " none"}`}>
             {clipSrc ? (
               <>
-                <video src={clipSrc.startsWith("blob:") ? clipSrc : `${clipSrc}#t=0.5`} preload="metadata" muted playsInline />
+                <VideoStill src={clipSrc} thumbWidth={200} hoverPlay={false} />
                 {len && <span className="len num">▶ {len}</span>}
               </>
             ) : (

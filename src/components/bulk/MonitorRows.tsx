@@ -7,8 +7,10 @@
 // redesign 2026-09), so BatchMonitor never mounts these rows for one. Read-only since the image
 // pipeline was removed (2026-09-26): the per-row reuse / retry / cancel chips are gone (the
 // actions cell stays, empty, so the grid keeps its columns); preview, copy prompt and drag stay.
+// INSTANT (2026-10-06, docs/INSTANT.md): an old SKY row's source clip and its results (CardMedia) are poster stills — VideoStill, never the mp4 at rest.
 
 import CardMedia from "@/components/CardMedia";
+import VideoStill from "@/components/ui/VideoStill";
 import StatusPill from "@/components/ui/StatusPill";
 import { toast } from "@/components/ui/feedback";
 import { fmtClock, fmtDur, type SourceGroup } from "@/components/bulk/bulkDerive";
@@ -91,7 +93,7 @@ export default function MonitorRows({
               onClick={() => onOpenPreview?.(g.slots[0].item.id)}
             >
               {isVideo ? (
-                <video src={g.sourceUrl} muted playsInline preload="metadata" />
+                <VideoStill src={g.sourceUrl} thumbWidth={200} hoverPlay={false} className="flow" />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img

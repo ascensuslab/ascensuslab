@@ -5,6 +5,11 @@
 // the small trimmed mp4 lands in uploads/{userId}/ — the original is never touched (undo-safe).
 // Vercel: Fluid Compute allows the ~80MB ffmpeg-static binary in the bundle (see next.config
 // outputFileTracingIncludes — every route that calls this needs its entry there).
+// 2026-10-06 (docs/INSTANT.md, "everything instant"): the trimmed mp4 is put immutable (IMMUTABLE_CACHE —
+// its key is new every time) and gets its still right after the put (posterServer.ensurePoster, the frame
+// read from the temp file this function just wrote — no second trip through the storage); a still that
+// could not be made is logged and never fails the trim. (The Board and its route were removed that day;
+// /api/video/trim and the MCP trim tools are the callers.)
 
 import { spawn } from "node:child_process";
 import { readFile, stat, unlink } from "node:fs/promises";
@@ -13,7 +18,8 @@ import { join } from "node:path";
 import ffmpegPath from "ffmpeg-static";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { isOwnStorageUrl } from "@/lib/media";
-import { r2Client, R2_BUCKET, R2_PUBLIC } from "@/lib/r2";
+import { ensurePoster } from "@/lib/posterServer";
+import { IMMUTABLE_CACHE, r2Client, R2_BUCKET, R2_PUBLIC } from "@/lib/r2";
 import { CLIP_MAX_SECONDS } from "@/lib/wan/compose";
 import { probeClip } from "@/lib/wan/media";
 
@@ -159,10 +165,14 @@ export async function trimClip(opts: {
         Key: key,
         Body: bytes,
         ContentType: "video/mp4",
+        CacheControl: IMMUTABLE_CACHE,
       }),
     );
+    const trimmed = `${R2_PUBLIC()}/${key}`;
+    // its still, from the temp file (before the finally removes it); null tolerated (see the header)
+    await ensurePoster(trimmed, { localFile: out });
     return {
-      url: `${R2_PUBLIC()}/${key}`,
+      url: trimmed,
       seconds: probe?.seconds ?? dur,
       width: probe?.width ?? null,
       height: probe?.height ?? null,

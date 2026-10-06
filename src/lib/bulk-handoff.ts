@@ -21,8 +21,9 @@ const BULK_SEED_KEY = "realstagram.bulk.seed";
  *  answers 400. */
 export const MAX_WAN_CLIPS = 50;
 
-/** Bulk · Wan 3.0 clips mode (§8.2; producers: the Board's "Send to Bulk · Wan clips", a Wan
- *  batch's "Reuse these inputs in Bulk", Describe's notes-only "Send to Bulk"). */
+/** Bulk · Wan 3.0 clips mode (§8.2; producers: a Wan batch's "Reuse these inputs in Bulk",
+ *  Trending's "Send to Bulk › Clips" — the Board's and Describe's sends went with those pages,
+ *  2026-10-06). */
 export type BulkWanSeed = {
   clips: { url: string; name?: string; seconds?: number }[];
   characterId?: string | null;
@@ -117,12 +118,6 @@ export function sendBulkSeed(seed: BulkSeed) {
   } catch {
     // storage unavailable — the button just navigates
   }
-}
-
-/** Describe › "Send to Bulk" (redesign 2026-09 §0.3): the text becomes the batch's shared
- *  "Notes for Gemini · every clip". A notes-only Wan seed: Bulk keeps whatever else it has. */
-export function sendBulkNotes(notes: string) {
-  sendBulkSeed({ wan: { clips: [], notes } });
 }
 
 export function takeBulkSeed(): BulkSeed | null {

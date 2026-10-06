@@ -68,7 +68,6 @@ import StatusPill from "@/components/ui/StatusPill";
 import Button from "@/components/ui/Button";
 import { LoraChip } from "@/components/ui/chips";
 import TokenChip from "@/components/bar/TokenChip";
-import SendToBoard from "@/components/studio/SendToBoard";
 import SwapCompare, { LutPill, parseSwapLightboxId, rawShown } from "@/components/studio/SwapCompare";
 import { byNewest, studioGalleryOf } from "@/components/studio/VideoGallery";
 import { UpscaleFoot, UpscaleRail } from "@/components/studio/UpscaleRailParts";
@@ -92,6 +91,7 @@ import { VIDEO_URL_RE } from "@/lib/media";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploads } from "@/lib/wan/compose";
 import type { WanJob, WanUpload } from "@/lib/wan/types";
+import VideoStill from "@/components/ui/VideoStill";
 
 function param(j: Job, key: string): string {
   const v = j.params?.[key];
@@ -173,7 +173,8 @@ function WanRail({ job, characters }: { job: Job; characters: readonly Character
               onHover={phone ? undefined : (on) => setLit(on ? u.token : null)}
             >
               {u.role === "video" ? (
-                <video src={`${u.url}#t=0.5`} preload="metadata" muted playsInline />
+                // the clip's poster still, never the mp4 (INSTANT, 2026-10-06)
+                <VideoStill src={u.url} thumbWidth={200} hoverPlay={false} />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={thumbUrl(u.url, 200)} alt="" onError={thumbFallback} loading="lazy" />
@@ -475,7 +476,6 @@ export default function Lightbox() {
             Reuse
           </Button>
         )}
-        <SendToBoard url={url} name={title(job)} />
         {doneVideo && (
           <Button variant="ghost" title="Upscale this video · BytePlus 720p / 1080p, 60 fps" onClick={upscaleIt}>
             Upscale

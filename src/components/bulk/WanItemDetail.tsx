@@ -16,13 +16,15 @@
 //      generation exists, the item's composed preview (bulk_items.prompt), labelled as a preview;
 //   4. This clip's actions — open the output, Retry (the engine's retryLoop, the same path as the
 //      row's Retry: it re-sends every failed clip, and says so).
+// INSTANT (2026-10-06, docs/INSTANT.md): the output and every @ clip are poster stills — VideoStill, never the mp4 at rest.
 
 import type { ReactNode } from "react";
 import { toast } from "@/components/ui/feedback";
 import { useKeyMeta } from "@/components/rail/AccountPopover";
 import StatusPill, { type PillState } from "@/components/ui/StatusPill";
 import SidePanel from "@/components/ui/SidePanel";
-import { clipId, firstFrame } from "@/components/bulk/ClipGrid";
+import { clipId } from "@/components/bulk/ClipGrid";
+import VideoStill from "@/components/ui/VideoStill";
 import { wanItemView, type WanBatchView } from "@/components/bulk/batchData";
 import { genElapsedSec, type DisplayState, type SourceGroup } from "@/components/bulk/bulkDerive";
 import type { BatchEngine } from "@/components/bulk/useBatchEngine";
@@ -278,7 +280,7 @@ function InLink({ url, token, what, children }: { url: string; token: string; wh
 
 function Pic({ url, video }: { url: string; video: boolean }) {
   return video ? (
-    <video src={`${url}#t=0.5`} muted playsInline preload="metadata" />
+    <VideoStill src={url} thumbWidth={200} hoverPlay={false} className="flow" />
   ) : (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={thumbUrl(url, 200)} onError={thumbFallback} alt="" loading="lazy" />
@@ -363,7 +365,7 @@ export default function WanItemDetail({
               title={f.outUrl ? "open · ← → · i · esc" : undefined}
             >
               {f.outUrl ? (
-                <video src={firstFrame(f.outUrl)} preload="metadata" muted playsInline />
+                <VideoStill src={f.outUrl} hoverPlay={false} />
               ) : failed ? (
                 <span className="wash" />
               ) : running ? (

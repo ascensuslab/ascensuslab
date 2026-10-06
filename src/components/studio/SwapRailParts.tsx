@@ -23,7 +23,7 @@
 import { useEffect, useState } from "react";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { toast } from "@/components/ui/feedback";
-import { zipFiles } from "@/components/board/boardApi";
+import { zipFiles } from "@/lib/zip";
 import { estSwapUsd, fmtUsd, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
 import StatusPill from "@/components/ui/StatusPill";
 import Button from "@/components/ui/Button";

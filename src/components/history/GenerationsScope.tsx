@@ -38,6 +38,8 @@
 // first slide's id; the zip holds the original + every done slide), its lightbox the Studio's carousel stage, rail
 // and foot (Download all · zip, This slide; no Retry here — the Studio has it), Reuse = Make again (/?reuse=). On
 // the Atlas key like a Wan row (isWanRow takes carousel rows): the cost = Σ the done slides' atlasUsd.
+// INSTANT (2026-10-06, docs/INSTANT.md): a video in the rail (an input clip, the selected output) is its poster
+// still — VideoStill, never the mp4 at rest; the tiles' (GenCard) likewise.
 
 import { InputLink, ShippedPrompt, inputWhat } from "@/components/studio/RailBits";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
@@ -58,6 +60,7 @@ import { parallel } from "@/lib/parallel";
 import { BILLING_MODE, fmtUsd, fmtUsdFlat, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
 import { isVideoRow, isWanRow, rowUsd, wanAtlasUsd } from "@/lib/useSpend";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import VideoStill from "@/components/ui/VideoStill";
 import { downloadUrl } from "@/lib/download";
 import { gradedSwapImages, rowToJob, type Job } from "@/lib/jobs";
 import { carouselOf, carouselZipFiles, groupCarousels, isCarouselJob, planSummary, slidesUsd, type CarouselGroup } from "@/components/carousel/carouselJobs";
@@ -299,10 +302,11 @@ function hhmm(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-/** one input picture/clip as a still (clips: the first frame, paused, no sound) */
-function InputPic({ url, video }: { url: string; video: boolean }) {
+/** one input picture/clip as a still (clips: the poster still, no sound); `flow` = in a chip whose box is not
+ *  positioned (the rail's input thumbs), else over its box (the selected output) */
+function InputPic({ url, video, flow }: { url: string; video: boolean; flow?: boolean }) {
   return video ? (
-    <video src={`${url}#t=0.5`} muted playsInline preload="metadata" />
+    <VideoStill src={url} thumbWidth={200} hoverPlay={false} className={flow ? "flow" : undefined} />
   ) : (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={thumbUrl(url, 200)} onError={thumbFallback} alt="" loading="lazy" />
@@ -840,7 +844,7 @@ function LightboxRail({ row }: { row: GenRow }) {
         <div className="st-lbr-ins">
           {f.inputs.map((i) => (
             <InputLink key={`${i.token}-${i.url}`} url={i.url} token={i.token} what={i.what} className="pic">
-              <InputPic url={i.url} video={i.video} />
+              <InputPic url={i.url} video={i.video} flow />
             </InputLink>
           ))}
         </div>
@@ -933,7 +937,7 @@ export function GenRail({
           {f.inputs.map((i) => (
             <InputLink key={`${i.token}-${i.url}`} url={i.url} token={i.token} what={i.what ?? i.label} className="i">
               <span className="pic">
-                <InputPic url={i.url} video={i.video} />
+                <InputPic url={i.url} video={i.video} flow />
               </span>
               <span className="tok">{i.token}</span>
             </InputLink>

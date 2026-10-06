@@ -119,10 +119,11 @@
 .st-dock-item .lbl{display:none;font-size:var(--t-sm);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st-dock.open .st-dock-item{width:100%;justify-content:flex-start;padding:0 10px}
 .st-dock.open .st-dock-item .lbl{display:inline}
-/* BETA tag on Board and Describe (Daniel, 2026-09-26) — open dock only; the collapsed title says "(beta)" */
-.st-dock-item .beta{display:none;flex:none;margin-left:auto;padding:1px 6px;border-radius:var(--r-pill);background:var(--surface-3);color:var(--text-3);font-size:9px;font-weight:700;letter-spacing:.06em;line-height:14px}
-.st-dock.open .st-dock-item .beta{display:inline-flex}
-.st-dock .st-dock-item.on .beta{background:var(--surface);color:var(--text-2)}
+/* The small pill after a dock label — open dock only: Trending's Ascensus mark (2026-09-30). It was
+   the BETA tag on Board and Describe (2026-09-26) until those pages were removed (2026-10-06). */
+.st-dock-item .tag{display:none;flex:none;margin-left:auto;padding:1px 6px;border-radius:var(--r-pill);background:var(--surface-3);color:var(--text-3);font-size:9px;font-weight:700;letter-spacing:.06em;line-height:14px}
+.st-dock.open .st-dock-item .tag{display:inline-flex}
+.st-dock .st-dock-item.on .tag{background:var(--surface);color:var(--text-2)}
 .st-dock-spacer{flex:1}
 .st-dock .st-dock-item:focus-visible,.st-dock .st-logo:focus-visible,.st-dock-me:focus-visible,.st-dock .st-dock-collapse:focus-visible,
 .st-pill:focus-visible,.st-seg>*:focus-visible,.st-chip:focus-visible,.st-link:focus-visible,.st-dash:focus-visible,
@@ -813,8 +814,9 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-wf-pic[draggable="true"]{cursor:grab}
 /* ═══ /R3 ═══ */
 
-/* ═══ R4 · History · Costs · Describe · Board · Lightbox ═══
-   (the lightbox's own rules live in rs.css's lightbox section; the Board's in motionboard.css) */
+/* ═══ R4 · History · Costs · Lightbox ═══
+   (the lightbox's own rules live in rs.css's lightbox section; the Describe and Board rules went with
+   those pages, 2026-10-06) */
 
 /* ── shared: day groups, empty state, load more, side panel body ── */
 .st-hbar,.st-cbar{flex:none;display:flex;align-items:center;gap:8px;padding:0 404px 12px 24px;font-size:var(--t-sm);white-space:nowrap;min-width:0}
@@ -838,7 +840,7 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-hempty>span{font-size:var(--t-xs);color:var(--text-3)}
 .st-loadmore{align-self:center;margin:4px auto 0}
 .st-hselbar{position:sticky;bottom:0;z-index:4}
-:is(.st-hside,.st-hbody,.st-desc,.st-costs,.st-cbar) :is(.st-btn,.st-link):is(:disabled,[aria-disabled="true"]){opacity:.45;cursor:not-allowed}
+:is(.st-hside,.st-hbody,.st-costs,.st-cbar) :is(.st-btn,.st-link):is(:disabled,[aria-disabled="true"]){opacity:.45;cursor:not-allowed}
 .st-hside .st-side-body{padding:16px;gap:12px}
 .st-hsel-none{display:flex;flex-direction:column;gap:6px}
 .st-hsel-none>b{font-weight:700}
@@ -883,12 +885,12 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-hsel-acts .st-btn{height:40px;padding:0 16px}
 .st-hsel-acts .st-btn.primary{flex:1}
 
-/* ── History · Batches + Describes rows (--surface-2, radius 16) ── */
+/* ── History · Batches rows (--surface-2, radius 16) ── */
 .st-brows{display:flex;flex-direction:column;gap:6px}
 .st-brow{display:grid;grid-template-columns:auto minmax(120px,1fr) minmax(150px,1fr) max-content 56px 64px 44px;gap:14px;align-items:center;padding:8px 14px 8px 8px;
   border-radius:16px;background:var(--surface-2);font-size:var(--t-sm);cursor:pointer;min-width:0}
 .st-brow:hover{background:var(--surface-3)}
-.st-brow:focus-visible,.st-drow:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-brow:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
 .st-brow .thumbs{display:flex;gap:3px}
 .st-brow .thumbs>*{width:28px;height:50px;border-radius:7px;object-fit:cover;display:block;background:var(--surface-3);flex:none}
 .st-brow .nm{display:flex;flex-direction:column;min-width:0;line-height:1.35}
@@ -908,26 +910,9 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-brow .state.cancelled{color:var(--text-3)}
 .st-brow .acts{text-align:right;font-size:var(--t-xs)}
 @media (max-width:1360px){.st-brow .thumbs>:nth-child(n+4){display:none}}
-.st-drow{display:grid;grid-template-columns:48px minmax(0,1fr) 72px auto;gap:14px;align-items:center;padding:8px 14px 8px 8px;border-radius:16px;
-  background:var(--surface-2);font-size:var(--t-sm);cursor:pointer}
-.st-drow:hover{background:var(--surface-3)}
-.st-drow.on{box-shadow:inset 0 0 0 2px var(--select)}
-.st-drow>img{width:48px;height:64px;border-radius:10px;object-fit:cover;display:block;background:var(--surface-3)}
-.st-drow .m{display:flex;flex-direction:column;gap:2px;min-width:0}
-.st-drow .m b{font-weight:600}
-.st-drow .tx{font-size:var(--t-xs);color:var(--text-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.st-drow .tx.bad{color:var(--bad)}
-.st-drow .when{font-size:11px;color:var(--text-3);text-align:right;font-family:var(--font-num);white-space:nowrap}
-.st-drow .acts{display:flex;gap:12px;font-size:var(--t-xs)}
-.st-dsrc{border-radius:14px;overflow:hidden;background:var(--surface-3);flex:none}
-.st-dsrc img{width:100%;max-height:260px;object-fit:contain;display:block}
 .st-dsec{display:flex;flex-direction:column;gap:6px;min-height:0}
 .st-dsec .dim{font-size:var(--t-xs);color:var(--text-2);text-wrap:pretty}
 .st-dsec .num{font-family:var(--font-num);font-weight:400}
-.st-dsec.grow{flex:1}
-.st-dsec .txt{font-size:var(--t-sm);line-height:1.55;white-space:pre-wrap;overflow:auto;min-height:0}
-.st-dsec .txt.bad{color:var(--bad)}
-.st-dprompt{align-self:flex-start;font-size:var(--t-xs)}
 .st-cline{display:flex;justify-content:space-between;gap:10px;font-size:var(--t-sm)}
 .st-cline b{font-family:var(--font-num);font-weight:500}
 
@@ -965,54 +950,6 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-content .rs-crow .cost.rs-money{color:var(--text);font-family:var(--font-num);font-weight:500}
 .st-content .st-grid7 .rs-tile{border-radius:12px;background:#000}
 .st-content .st-grid7 .rs-tile .rs-costbadge{left:6px;top:auto;bottom:6px;padding:2px 8px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;font-size:10px}
-
-/* ── Describe ── */
-.st-desc{flex:1;min-height:0;display:flex;gap:16px;padding:0 24px 24px}
-.st-dsrcpane{position:relative;width:420px;flex:none;box-sizing:border-box;border-radius:20px;border:1.5px dashed var(--line-strong);overflow:hidden;
-  display:flex;align-items:center;justify-content:center;cursor:pointer;transition:border-color var(--m-fade),background var(--m-fade)}
-.st-dsrcpane.has{cursor:default}
-.st-dsrcpane.over{border-color:var(--text-2);background:var(--primary-soft)}
-.st-dsrcpane>img{position:absolute;inset:12px;width:calc(100% - 24px);height:calc(100% - 24px);object-fit:cover;border-radius:14px;cursor:zoom-in}
-.st-dsrcpane .scrim{appearance:none;border:0;position:absolute;left:24px;bottom:24px;padding:4px 12px;border-radius:var(--r-pill);background:var(--scrim);
-  color:#fff;font:inherit;font-size:var(--t-xs);cursor:pointer}
-.st-dsrcpane .st-x{top:20px;right:20px}
-.st-dsrcpane .empty{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:24px}
-.st-dsrcpane .empty>b{font-size:var(--t-lg);font-weight:600}
-.st-dsrcpane .empty>span{font-size:var(--t-xs);color:var(--text-2)}
-.st-dsrcpane .url{display:flex;gap:6px;margin-top:14px;width:300px;cursor:default}
-.st-dsrcpane .url input{flex:1;min-width:0;height:34px;box-sizing:border-box;border:0;outline:none;border-radius:var(--r-pill);background:var(--surface-2);
-  color:var(--text);font:inherit;font-size:var(--t-sm);padding:0 14px}
-.st-dsrcpane .url input:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
-.st-dout{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:12px}
-.st-dpresets{display:flex;gap:6px;flex-wrap:wrap;flex:none}
-.st-dinstr{flex:none;display:flex;gap:10px;align-items:flex-end;padding:12px 14px;border-radius:14px;background:var(--surface-2)}
-.st-dinstr:focus-within{box-shadow:inset 0 0 0 1.5px var(--focus)}
-.st-dinstr textarea{flex:1;min-width:0;border:0;outline:none;background:none;resize:none;color:var(--text-2);font:inherit;font-size:var(--t-sm);
-  line-height:1.5;padding:0;min-height:20px;max-height:96px;field-sizing:content}
-.st-dinstr textarea:focus{color:var(--text)}
-.st-dinstr .go{display:flex;align-items:center;gap:10px;flex:none}
-.st-dinstr .why{font-size:11px;color:var(--text-2)}
-.st-dinstr .st-btn .k{font:400 10px/1 var(--font-num);opacity:.6}
-.st-dinstr .st-btn:not(.primary){background:var(--surface-3)}
-.st-dinstr .st-btn:not(.primary):hover{background:var(--raised)}
-.st-dprose{position:relative;flex:1;min-height:0;overflow:auto;padding:16px 18px;border-radius:18px;background:var(--surface-2);font-size:15px;line-height:1.6;
-  text-wrap:pretty;white-space:pre-wrap;overflow-wrap:anywhere}
-.st-dprose.dim{color:var(--text-3)}
-.st-dprose .bad{color:var(--bad)}
-.st-dprose>span:not(.st-shimmer){position:relative}
-.st-dacts{flex:none;display:flex;gap:8px;align-items:center;font-size:var(--t-sm)}
-.st-dacts .st-btn{height:40px;padding:0 18px}
-.st-dacts .free{font-size:var(--t-xs);color:var(--text-3)}
-.st-dacts .free .num{font-family:var(--font-num)}
-.st-drecent{flex:none;display:flex;align-items:center;gap:10px;min-width:0}
-.st-drecent .lbl{font-size:var(--t-xs);color:var(--text-3);flex:none}
-.st-drecent .row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding:2px;min-width:0}
-.st-drecent .rc{appearance:none;border:0;padding:0;position:relative;width:36px;height:48px;flex:none;border-radius:8px;overflow:hidden;background:var(--surface-3);
-  cursor:pointer;opacity:.7;transition:opacity var(--m-fade)}
-.st-drecent .rc:hover,.st-drecent .rc.on{opacity:1}
-.st-drecent .rc.on::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--select)}
-.st-drecent .rc.bad{box-shadow:inset 0 0 0 1.5px var(--bad)}
-.st-drecent .rc img{width:100%;height:100%;object-fit:cover;display:block}
 
 /* ── Lightbox rail content (History): character + who they replaced, inputs, facts, Reuse ── */
 .st-lbr-who{display:flex;gap:10px;align-items:center}
@@ -1248,13 +1185,6 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-mbtn:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
 .st-mbtn.bad{color:var(--bad)}
 .st-mbtn.primary{flex:none;padding:12px 0;background:var(--primary);color:var(--on-primary);font-weight:700}
-/* SendToBoardChip (board/**) as one of the rail's buttons; its popover opens upward */
-.st-mboard>span{display:block}
-.st-mboard .rs-chip,.st-mboard .rs-chip.rs-chip-outline{box-shadow:none;width:100%;height:auto;min-height:0;justify-content:center;padding:9px 0;border:0;border-radius:var(--r-pill);background:var(--surface-3);
-  color:var(--text);font:inherit;font-size:var(--t-sm);font-weight:400}
-.st-mboard .rs-chip:hover:not(:disabled){filter:brightness(1.08);background:var(--surface-3)}
-.st-mboard .rs-chip:disabled{opacity:.45}
-.st-mboard .rs-popover{top:auto!important;bottom:calc(100% + 6px)!important}
 /* R8 · a clip's own outfit / background: the tile overlays, the bar slots in selection mode */
 .st-looks{position:absolute;right:6px;bottom:6px;z-index:1;display:flex;gap:3px;pointer-events:auto}
 .st-looks img{width:26px;height:26px;box-sizing:border-box;border-radius:6px;border:1.5px solid var(--raised);object-fit:cover;background:#fff;display:block}
@@ -2158,8 +2088,6 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
   .st-brow .cost{align-items:flex-start}
   .st-brow .when{text-align:left}
   .st-brow .acts{margin-left:auto}
-  .st-drow{grid-template-columns:48px minmax(0,1fr);gap:8px 12px}
-  .st-drow .when{text-align:left}
 
   /* ═══ Costs (M7) ═══ */
   .st-ccards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -2344,3 +2272,23 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
 /* UpscaleRail's failure line is the lightbox's (light text on the dark rail): here it is the detail's red box (.st-hsel-err) */
 .st-umdet-rail>.rs-lb-prompt{color:var(--bad);background:var(--bad-soft);border-radius:12px;padding:8px 10px;max-height:120px;overflow:auto;overflow-wrap:anywhere}
 .st-umdet-rail .st-lbrows{font-size:var(--t-xs)}
+
+/* instant 2026-10-06 — VideoStill (src/components/ui/VideoStill.tsx; docs/INSTANT.md §3; opus5-changes/2026-10-06-instant/
+   b-video-still): a video in a grid / rail / strip / chip / monitor row is its poster still (an <img>) until it is hovered
+   or opened. The still's box is absolute over its tile; .flow = in the parent's flow (a chip whose box is not positioned).
+   :where() keeps both at zero specificity — a page's own rule for the box always wins. The <img>, the probe and the hover
+   <video> fill the box inline (object-fit cover); the object-position each page's <video> had is restated below. */
+:where(.rs-vstill){position:absolute;inset:0;display:block;overflow:hidden}
+:where(.rs-vstill.flow){position:relative;inset:auto;width:100%;height:100%}
+/* the Studio tile: the still comes into focus out of the tint as the canvas did (canvas.st-vstill / video.st-vprobe above are dead) */
+.st-vtile.live>.rs-vstill.st-vstill{opacity:0}
+.st-vtile.live>.rs-vstill.st-vstill.reveal{opacity:1;animation:st-vreveal .9s cubic-bezier(.215,.61,.355,1) both}
+@media (prefers-reduced-motion:reduce){.st-vtile.live>.rs-vstill.st-vstill.reveal{animation-name:st-vin}}
+.rs-lb-strip .th .rs-vstill>*,.st-htile .rs-vstill>*,.st-mrow .src .rs-vstill>*,.st-mrow .out .rs-vstill>*{object-position:50% 12%}
+.st-cliptile>.rs-vstill>*,.st-bstack .mini .rs-vstill>*{object-position:50% 15%}
+/* an old SKY batch's result (CardMedia in the monitor's .rs-res row): the box its <video> had */
+.rs-res>.rs-vstill{position:relative;inset:auto;width:64px;aspect-ratio:3/4;flex:none;border-radius:var(--rs-radius-sm);cursor:pointer}
+.rs-mrows.vid .rs-res>.rs-vstill{aspect-ratio:9/16}
+.rs-mrows.big .rs-res>.rs-vstill{width:150px}
+/* Costs › a batch row's thumbs: the zoom-in cursor stays the pictures' (span:has(img) now also finds a video's still) */
+.rs-crow .cvs span:has(>.rs-vstill){cursor:inherit}

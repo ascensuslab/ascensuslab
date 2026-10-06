@@ -7,6 +7,7 @@
 // (VideoScrubber) → /api/video/trim with that start (useWanVideo.retrimClip).
 
 import { useEffect, useRef, useState } from "react";
+import { posterUrlOf } from "@/lib/poster";
 import VideoScrubber from "@/components/VideoScrubber";
 import { fmtClock } from "@/components/bar/RunColumn";
 import { CLIP_MAX_SECONDS } from "@/lib/wan/compose";
@@ -122,6 +123,7 @@ export default function ClipPanel({ v, pinned, onPin, onClose, onKeep, onLeave, 
           <video
             key={`${src}-${pinned ? "p" : "h"}`}
             src={src}
+            poster={posterUrlOf(src) ?? undefined}
             autoPlay
             loop
             muted

@@ -1,7 +1,7 @@
 // Billing display layer (Daniel, 2026-08-03): the app is currently an
 // internal tool, so user-facing costs are REAL DOLLARS computed from actual
 // usage — RunPod GPU time at list price ($0.00044 per second of GENERATION
-// time, not waiting) and a flat per-describe estimate for the caption model. The credits
+// time, not waiting) and a flat estimate for a Gemini prompt-enhance call. The credits
 // machinery (deduct/refund RPCs, packs, NOWPayments) keeps running untouched
 // underneath as the accounting unit; when this ships to paying clients, set
 // NEXT_PUBLIC_BILLING_MODE=credits and every credit display returns.
@@ -19,9 +19,11 @@ const USD_PER_GPU_SECOND = 0.00044;
 // handler's `seconds` into params.gpuSeconds going forward).
 export const DEFAULT_IMAGE_GPU_SEC = 10;
 export const DEFAULT_VIDEO_GPU_SEC = 300;
-// Describe/caption (Gemini via OpenRouter): per-token billing; flat estimate until per-row usage
-// is persisted (needs one SQL column — deferred).
-export const EST_DESCRIBE_USD = 0.01;
+// Prompt enhance (Gemini via OpenRouter, per-token billing): the flat estimate the Costs › Rates
+// card shows; a settled row carries the real figure in params.analysisUsd. It was
+// EST_DESCRIBE_USD, shared with the Describe page's flat per-describe estimate, until that page
+// was removed (Daniel, 2026-10-06); same value.
+export const EST_ENHANCE_USD = 0.01;
 
 export function gpuUsd(seconds: number): number {
   return seconds * USD_PER_GPU_SECOND;

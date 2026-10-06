@@ -11,6 +11,10 @@
 // default (default_outfit_id — the server embeds that item as default_outfit); a job wears it
 // unless it picks another outfit or none, and uses a background only when one is picked
 // (backgrounds are opt-in per job).
+//
+// Instant (2026-10-06, docs/INSTANT.md §1 rule 5): fetchCharacters() reads through the client cache
+// (src/lib/clientCache.ts — one GET for every caller at once, the last list answered at once and read
+// again behind); every writer below drops it before it resolves, so the read after a write is fresh.
 
 import {
   WanJobError,
@@ -21,6 +25,7 @@ import {
   type WanResolution,
 } from "@/lib/wan/types";
 import { apiCall, type ApiMethod } from "@/lib/apiCall";
+import { cachedFetch, invalidate } from "@/lib/clientCache";
 import { wardrobePic, type WardrobeItem } from "@/lib/wardrobe";
 
 export type CharacterRole = "face" | "body" | "expressions";
@@ -169,35 +174,53 @@ export type NewCharacterAsset = {
 /** One call to the characters API → its JSON; a failure throws the route's `error` text. */
 const call = <T>(method: ApiMethod, url: string, body?: unknown) => apiCall<T>(method, url, body, "characters");
 
-/** The user's characters, newest first, assets grouped by role, default outfit embedded. */
+/** The list's key in the client cache. The wardrobe writers drop it too (src/lib/wardrobe.ts): the list
+ *  embeds each character's default outfit. */
+export const CHARACTERS_KEY = "characters";
+
+/** A write: the cached list is dropped whatever the answer (a write may have landed although its answer
+ *  was lost), before the caller hears back — the read it does next is fresh. */
+const write = <T>(method: ApiMethod, url: string, body: unknown) =>
+  call<T>(method, url, body).finally(() => invalidate(CHARACTERS_KEY));
+
+/** The user's characters, newest first, assets grouped by role, default outfit embedded. Through the
+ *  client cache: callers at the same moment share one GET; a list read in the last 15 s answers at once,
+ *  an older one answers at once and is read again behind; once the window lost focus the next call waits
+ *  for a fresh read (the focus re-reads see a character made in another tab, as before). A copy of the
+ *  list — a caller may reorder it. */
 export async function fetchCharacters(): Promise<CharacterWithAssets[]> {
-  return (await call<{ characters?: CharacterWithAssets[] }>("GET", "/api/characters")).characters ?? [];
+  const list = await cachedFetch(
+    CHARACTERS_KEY,
+    async () => (await call<{ characters?: CharacterWithAssets[] }>("GET", "/api/characters")).characters ?? [],
+    { focusFresh: true },
+  );
+  return list.slice();
 }
 
 export async function createCharacter(input: NewCharacter): Promise<CharacterWithAssets> {
-  return (await call<{ character: CharacterWithAssets }>("POST", "/api/characters", input)).character;
+  return (await write<{ character: CharacterWithAssets }>("POST", "/api/characters", input)).character;
 }
 
 export async function updateCharacter(id: string, patch: CharacterPatch): Promise<CharacterWithAssets> {
-  return (await call<{ character: CharacterWithAssets }>("PATCH", "/api/characters", { ...patch, id })).character;
+  return (await write<{ character: CharacterWithAssets }>("PATCH", "/api/characters", { ...patch, id })).character;
 }
 
 /** Its assets go with it; the videos stay (their character_id becomes null); R2 files stay;
  *  its default outfit stays in the wardrobe. */
 export async function deleteCharacter(id: string): Promise<void> {
-  await call<{ ok: true }>("DELETE", "/api/characters", { id });
+  await write<{ ok: true }>("DELETE", "/api/characters", { id });
 }
 
 export async function addCharacterAsset(input: NewCharacterAsset): Promise<CharacterAsset> {
-  return (await call<{ asset: CharacterAsset }>("POST", "/api/characters/assets", input)).asset;
+  return (await write<{ asset: CharacterAsset }>("POST", "/api/characters/assets", input)).asset;
 }
 
 /** Make an asset its role's default (the previous default is unset). */
 export async function setDefaultAsset(id: string): Promise<CharacterAsset> {
-  return (await call<{ asset: CharacterAsset }>("PATCH", "/api/characters/assets", { id, isDefault: true })).asset;
+  return (await write<{ asset: CharacterAsset }>("PATCH", "/api/characters/assets", { id, isDefault: true })).asset;
 }
 
 /** Remove an asset (the R2 file stays); a removed default passes to the next by sort. */
 export async function removeAsset(id: string): Promise<void> {
-  await call<{ ok: true }>("DELETE", "/api/characters/assets", { id });
+  await write<{ ok: true }>("DELETE", "/api/characters/assets", { id });
 }

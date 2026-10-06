@@ -23,10 +23,12 @@
 // "2 / 4" and its Compare pill); desktop only, like the whole top bar.
 
 import { useEffect, useRef, useState, type ReactNode, type TouchEvent as ReactTouchEvent } from "react";
+import { posterUrlOf } from "@/lib/poster";
 import { VIDEO_URL_RE } from "@/lib/media";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { useIsPhone } from "@/lib/useIsPhone";
+import VideoStill from "@/components/ui/VideoStill";
 
 export type LightboxItem = {
   id: string;
@@ -41,31 +43,14 @@ export type LightboxItem = {
   poster?: string | null;
 };
 
-// Filmstrip video thumb. NEVER plays (the stage owns motion); with a poster it
-// is a plain 200px image, without one it mounts a paused metadata-preload
-// <video> only while scrolled into view — before this, every video item in the
-// strip was a full-res autoplaying loop (~100 simultaneous decodes on a
-// video-heavy History page, 2026-08-16).
+// Filmstrip video thumb. NEVER plays (the stage owns motion): the item's poster, else the video's own
+// `.poster.jpg` — VideoStill (INSTANT, 2026-10-06: a 200 px still, never the mp4; a video with no poster
+// ends in VideoStill's capped first-frame probe). Before 2026-08-16 every video item in the strip was a
+// full-res autoplaying loop (~100 simultaneous decodes on a video-heavy History page).
 function ThumbVideo({ url, poster }: { url: string; poster?: string | null }) {
-  const ref = useRef<HTMLSpanElement | null>(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    if (poster || !ref.current) return;
-    const io = new IntersectionObserver(
-      ([e]) => setSeen(e.isIntersecting),
-      { rootMargin: "120px" },
-    );
-    io.observe(ref.current);
-    return () => io.disconnect();
-  }, [poster]);
   return (
-    <span ref={ref} style={{ position: "absolute", inset: 0 }}>
-      {poster ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={thumbUrl(poster, 200)} onError={thumbFallback} alt="" loading="lazy" />
-      ) : seen ? (
-        <video src={url} muted playsInline preload="metadata" />
-      ) : null}
+    <span style={{ position: "absolute", inset: 0 }}>
+      <VideoStill src={url} poster={poster} thumbWidth={200} hoverPlay={false} />
       <span className="rs-vbadge">▶</span>
     </span>
   );
@@ -287,6 +272,7 @@ export default function MediaLightbox({
                 ref={videoRef}
                 className="rs-lb-media vid"
                 src={url}
+                poster={posterUrlOf(url) ?? undefined}
                 controls
                 loop
                 playsInline

@@ -7,9 +7,12 @@
 // (`onRow`) and its own mount reads (`afterSubscribe`), which run right after
 // subscribe() — where they ran before, so the channel is live before the first
 // select — and not at all when there is no user, as before.
+// The user is cachedUser() (src/lib/useUser.ts, 2026-10-06): one /auth/v1/user per page, not one
+// per channel (docs/INSTANT.md §1 rule 5).
 
 import { useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { cachedUser } from "@/lib/useUser";
 
 type Supabase = ReturnType<typeof createClient>;
 
@@ -49,9 +52,7 @@ export function useUserRowsChannel<Row extends { id: string }>(
     let channel: ReturnType<typeof supabase.channel> | null = null;
 
     (async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const user = await cachedUser();
       if (!user || cancelled) return;
 
       channel = supabase

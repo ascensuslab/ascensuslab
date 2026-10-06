@@ -4,7 +4,44 @@
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
 `docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
-_Last updated: 2026-09-30 evening — Trending LIVE (`4aa2e75` → `aff1140` → `c41b973`: the Ascensus feed, Profiles, done by model, one-zip downloads); Upscale LIVE (`c83d9f7`); refpick + Misc LIVE (`b72dea7`)._
+_Last updated: 2026-10-06 — INSTANT (posters for every video, VideoStill on every grid, client cache + feed snapshot, Vercel → fra1) built and walked, uncommitted; Board + Describe REMOVED; previous: 2026-10-05 Carousels + MCP carousel tools LIVE._
+
+## Current state — 2026-10-06 (INSTANT — Daniel: "everything needs to be instant", for every future feature; Board + Describe REMOVED; built + walked, UNCOMMITTED — commit + push on Daniel's word)
+**The contract is `docs/INSTANT.md`** (the seven rules, the mechanism, "As built" per slice; plan + logs
+`opus5-changes/2026-10-06-instant/`). **Measured on prod before:** the Studio's tiles drew their first frame from the mp4
+(six `<video preload="auto" #t=0.5>` at a time → canvas) — range requests into uncached R2 objects (`cf-cache-status:
+DYNAMIC`, ≈ 1 s per MB, two 503s on one load = black tiles), redone every visit; Vercel functions in `iad1` against
+Supabase `eu-central-1` / R2 `EEUR` (characters 0.9–1.6 s for 2 KB, ×4 a load; auth/user ×7; the feed select ×6 ≈ 360 KB
+each). **Built:** (A) every video on our storage gets a poster sibling `<key>.poster.jpg` (`src/lib/poster.ts` the pure
+convention, `src/lib/posterServer.ts` the ffmpeg maker: by URL, longest edge 720, JPEG q3, immutable Cache-Control) made
+at the settle (`wanSettle.ts`, after the mirror, before the flip, never blocking), the trim, the trending copy, the
+browser's upload (`uploadClient.ts` captures the 0.5 s frame; presign `{ posterFor, size }`), and on demand
+(`GET /api/media/poster?src=` → 302 `<poster>?v=`); `scripts/backfill-posters.mts` — **617 posters made by Fable, 0
+failed**; `poster:golden` 98/98. (B) `src/components/ui/VideoStill.tsx` = THE video thumb everywhere (the poster through
+`thumbUrl`, error chain resized → bare → ensure route → the old probe capped at 4; hover = a muted loop over the still;
+never a `<video>` at rest) — swept through the Studio gallery (canvas + slot machinery gone), GenCard, CardMedia, the
+bars' clip cards, Peek/Stack, every Bulk monitor and detail, History, Costs, Trending's grid and strip; LazyVideo
+deleted; `media:ui-golden` 46/46 (allowlist of the only `<video>`s: players and stages). (D) `src/lib/clientCache.ts`
+(`cachedFetch` dedupe + stale-while-revalidate + `invalidate` + `subscribe`), `fetchCharacters` / `fetchWardrobe`
+through it with every writer invalidating, `src/lib/useUser.ts` (one `/auth/v1/user` a page), the Studio feed's
+sessionStorage snapshot shown BESIDE the state until the mount's reads finish (the DB always wins); `cache:golden`
+71/71. (C) **Board + Describe removed** (22 files, −4,967 LOC net: pages, routes, components, `lib/board`,
+`lib/describes`, `lib/handoff`, History's Describes scope, Costs' describes lines, the MCP `reconcile` tool's describes
+half, the dock items + BETA tag; `zipFiles` moved to `src/lib/zip.ts`; `/board` + `/describe` redirect to `/`; the DB
+drop `supabase/phase-am-drop-board-describe.sql` is **APPLIED** (Daniel's word, evening; JSON backups of both tables in
+`archive/local/db-backups/2026-10-06-*.json`; the `describe-inputs/` R2 prefix was already empty — nothing deleted). **Infra:**
+Vercel functions → **`fra1`** (set via the API on Daniel's "fra1"; live at the next deploy). The Cloudflare Cache Rule
+for `storage.realstagram.ai` (edge + browser TTL a year; 404 60 s; other 4xx/5xx uncached) is **APPLIED** (default-mode
+retry on Daniel's word; the auto-mode classifier had refused the zone write).
+**Gates (Fable):** tsc 0 · lint 0 · every golden green · build exit 0 clean (`/api/media/poster` traced with ffmpeg, as
+are the webhook / reconcile / cron routes — the settle spawns ffmpeg now; sharp traced there too, a latent carousel
+retry 500) · walk `design/showcase/instant-walk.mjs` 28/28: 0 `<video>` + 0 mp4 requests at rest on every page, 0
+console errors, 0 storage 5xx. **NEXT:** Daniel's "commit and push" → deploy verify (etag flip, `GET /api/video`, `POST
+/api/video/trim`, `GET /api/media/poster` 302 own / 400 foreign, the newest row's poster 200 through cdn-cgi) → the
+walk against prod (`WALK_BASE=https://www.realstagram.ai`); the Cache Rule and the migration are done; prod runs the old
+code against the dropped tables until the push (its readers tolerate it — push soon). Open from the slices: `/api/account/atlas-key` fires once per window focus (KeyMetaProvider —
+route it through cachedFetch), a `useCharacters()` hook so background refreshes re-render, iOS poster capture untried,
+dead `canvas.st-vstill` / `video.st-vprobe` CSS in stone.css.
 
 ## Current state — 2026-10-05 morning (CAROUSELS — Studio mode 4 + Bulk › Carousels; VERIFIED on localhost — Daniel's real carousel 8/8 + a 2-photo Bulk batch 4/4, face-hidden photo sent without the reference — committed + pushed on Daniel's word 2026-10-05 morning)
 **What it is** (`docs/CAROUSELS.md` = the recipe, written by the SCRIPTS session after 55 Elena photos, prompts verbatim;

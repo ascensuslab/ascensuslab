@@ -11,9 +11,12 @@
 // top of the fan. Pure and props-driven: the parent owns hover / pin / selection / drop behaviour.
 // Studio › Image (2026-09-29): PhotoCard = the same card for a still picture (the canvas photo —
 // "Canvas", an <img>, never a video probe); StackLayout takes a `width` (Image's left column is 250).
+// INSTANT (2026-10-06, docs/INSTANT.md): the clip card shows the clip's poster still (VideoStill — `poster`, else
+// the clip's `.poster.jpg`; a blob: preview of a file being added is its own first frame), never the mp4.
 
 import type { DragEventHandler, MouseEventHandler, ReactNode } from "react";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import VideoStill from "@/components/ui/VideoStill";
 
 export type StackPos = { x: number; y: number; r: number; w: number; h: number };
 
@@ -38,7 +41,7 @@ type Hover = {
 export type ClipCardProps = Hover & {
   /** the clip (its first frame shows; never autoplays) — null = the empty drop card */
   url: string | null;
-  /** a still to show instead of the video's first frame */
+  /** a still to show instead of the clip's own poster (default: its `.poster.jpg`, src/lib/poster.ts) */
   poster?: string | null;
   /** "▶ 0:09 · IMG_3649" */
   label?: string;
@@ -67,12 +70,7 @@ export function ClipCard({ url, poster, label, onRemove, over, onDragOver, onDra
   }
   return (
     <div className={`st-clip${over ? " over" : ""}`} role="button" tabIndex={0} {...hover} {...drop}>
-      {poster ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={thumbUrl(poster, 400)} alt="" onError={thumbFallback} />
-      ) : (
-        <video src={`${url}#t=0.5`} preload="metadata" muted playsInline />
-      )}
+      <VideoStill src={url} poster={poster} hoverPlay={false} />
       <div className="grad" />
       {busy != null && (
         <>

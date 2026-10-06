@@ -12,6 +12,7 @@
     "start": "next start",
     "lint": "eslint",
     "wan:golden": "tsx scripts/wan-golden.mts",
+    "cache:golden": "tsx scripts/cache-golden.mts",
     "swap:golden": "tsx scripts/swap-golden.mts",
     "upscale:golden": "tsx scripts/upscale-golden.mts",
     "upscale:bulk-golden": "tsx scripts/upscale-bulk-golden.mts",
@@ -25,7 +26,9 @@
     "swap:bulk-golden": "tsx scripts/swap-bulk-golden.mts",
     "carousel:golden": "tsx scripts/carousel-golden.mts",
     "carousel:bulk-golden": "tsx scripts/carousel-bulk-golden.mts",
-    "carousel:ui-golden": "tsx scripts/carousel-ui-golden.mts"
+    "carousel:ui-golden": "tsx scripts/carousel-ui-golden.mts",
+    "media:ui-golden": "tsx scripts/media-ui-golden.mts",
+    "poster:golden": "tsx scripts/poster-golden.mts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1079.0",

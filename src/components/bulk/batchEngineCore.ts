@@ -76,8 +76,8 @@ export type BatchParams = {
   poseEnd?: number;
   costPerItem?: number;
   // frames batches: captured-frame url → the ORIGINAL video it was scrubbed
-  // from (remote/board-sent videos only). Cosmetic provenance — lets
-  // Send-to-Board show the video as the row's input instead of the frame.
+  // from (remote videos only). Cosmetic provenance on old rows; its one reader,
+  // Send to Board, went with the Board (2026-10-06).
   frameOrigins?: Record<string, string>;
 } & Partial<Omit<WanBatchParams, "kind" | "costPerItem">> // Wan clips batches (kind "wan")
   & Partial<Omit<SwapBatchParams, "kind" | "costPerItem">> // Photos batches (kind "swap", docs/BULK_SWAP.md)

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/server";
 import { reconcileUserGenerations } from "@/lib/generations";
-import { reconcileUserDescribes } from "@/lib/describes";
 
 // Server-side reconciliation sweep (the safety-net layer real job systems
 // pair with webhooks). Vercel Cron runs it (vercel.json) — a Wan row whose
@@ -16,6 +15,8 @@ import { reconcileUserDescribes } from "@/lib/describes";
 // users stay inside maxDuration. A budget only stops a sweep from STARTING
 // rows; the headroom covers the row a sweep is in when its time runs out.
 // Users that no longer fit wait for the next run.
+// The describes sweep that ran beside each user's went with the Describe page
+// (Daniel, 2026-10-06).
 
 export const maxDuration = 60;
 
@@ -64,13 +65,10 @@ export async function GET(req: NextRequest) {
     }
     // an even share of what is left (never past the deadline: left ≥ the minimum here)
     const budgetMs = Math.max(MIN_USER_BUDGET_MS, Math.floor(left / (users.length - i)));
-    const [generations, describes] = await Promise.all([
-      reconcileUserGenerations(admin, uid, { budgetMs }).catch((e) => ({
-        error: e instanceof Error ? e.message : String(e),
-      })),
-      reconcileUserDescribes(admin, uid).catch(() => null),
-    ]);
-    results.push({ user: uid, generations, describes });
+    const generations = await reconcileUserGenerations(admin, uid, { budgetMs }).catch((e) => ({
+      error: e instanceof Error ? e.message : String(e),
+    }));
+    results.push({ user: uid, generations });
   }
 
   return NextResponse.json({

@@ -12,10 +12,25 @@
 // stuck-done (2026-09-29): whatever order the Realtime push, the poll, its refetch and the slow
 // selects land in, a card its row settled never goes back into flight (mergeRows / isStaleRow), and a
 // swap card stuck at the worker's "done" re-reads its row every 6 s (the self-heal, swapHealDue).
+// The snapshot (2026-10-06, docs/INSTANT.md §1 rule 5 + §3 "Client cache"): the feed paints from the cards
+// of the last visit instead of waiting on the first select (≈ 360 KB, 0.5–1.6 s on prod). Once the database
+// has answered, the newest ≤ 100 cards with a row id (not the ones still being sent) go to
+// sessionStorage["rs.feed.<userId>"] as rows — { at, userId, rows } — 500 ms after the last change and at
+// once on unmount; the next mount turns them into cards with the hydrate's own mergeRows([], rows).
+//   · The DB always wins: the snapshot is shown BESIDE the state, never merged into it. `jobs` (the state)
+//     is exactly what it is without a snapshot — the hydrate, Realtime, the polls and the backfills never see
+//     a snapshot card; the hook answers the state plus each snapshot card the state has no card for, until
+//     the mount's reads finished (afterSubscribe: both hydrates and the sweep), then the state alone. So a
+//     row archived / cleared / deleted since never lingers, and a snapshot `failed` card never shadows a
+//     retried row (merged into the state it would: isStaleRow — scripts/cache-golden.mts shows both).
+//   · Never another account's: the key and the stored userId are the auth-checked user's (cachedUser);
+//     a snapshot is read only once that user is known, and written only while it is still the same one.
+//   · Older than 24 h, or not parseable → ignored (the next write replaces it); storage refused → no writes.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
+import { useUserRowsChannel, type AfterSubscribe } from "@/lib/useUserRowsChannel";
+import { peekUser, subscribeUser } from "@/lib/useUser";
 import { postClearFailed } from "@/lib/clearFailed";
 import {
   FALLBACK_MS,
@@ -53,8 +68,158 @@ const readRows = (ids: string[]) =>
     .in("id", ids)
     .abortSignal(AbortSignal.timeout(READ_ROWS_TIMEOUT_MS));
 
+// ── the snapshot (see the header) ────────────────────────────────────────────
+
+export const SNAPSHOT_MAX_ROWS = HYDRATE_LIMIT;
+export const SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60_000;
+/** the write waits this long after the last change */
+const SNAPSHOT_WRITE_MS = 500;
+
+export type SnapshotStore = Pick<Storage, "getItem" | "setItem">;
+export const feedSnapshotKey = (userId: string): string => `rs.feed.${userId}`;
+
+/** The tab's sessionStorage, or null (no window, or storage blocked). */
+function sessionStore(): SnapshotStore | null {
+  try {
+    return typeof window === "undefined" ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+const strOrNone = (v: unknown) => v === null || v === undefined || typeof v === "string";
+/** A stored row rowToJob can take — every field it reads has its type; anything else is dropped. */
+function isRow(v: unknown): v is GenRow {
+  return (
+    isObj(v) &&
+    typeof v.id === "string" &&
+    !!v.id &&
+    typeof v.status === "string" &&
+    typeof v.created_at === "string" &&
+    [v.provider_job_id, v.prompt, v.mode, v.model, v.error, v.completed_at, v.character_id].every(strOrNone) &&
+    (v.params == null || isObj(v.params)) &&
+    (v.image_urls == null || (Array.isArray(v.image_urls) && v.image_urls.every((u) => typeof u === "string")))
+  );
+}
+const isFresh = (at: number, now: number) => now - at <= SNAPSHOT_MAX_AGE_MS;
+const iso = (ms: number) => new Date(ms).toISOString();
+
+/** A card → the row it shows (what rowToJob reads), so mergeRows([], [row]) gives the card back: a swap's
+ *  graded images then its raw ones (the worker's order), the status as the row says it (a card still in flight
+ *  = processing). Local-only fields (an optimistic card's stage, …) are not rows: they stay out. */
+export function jobToRow(j: Job & { dbId: string }): GenRow {
+  return {
+    id: j.dbId,
+    provider_job_id: j.jobRef ?? null,
+    status: j.status === "done" ? "completed" : j.status === "error" ? "failed" : "processing",
+    prompt: j.prompt,
+    mode: j.mode ?? null,
+    model: j.model ?? null,
+    params: j.params ?? null,
+    image_urls: j.images ? [...j.images, ...(j.rawImages ?? [])] : null,
+    error: j.error ?? null,
+    created_at: iso(j.startedAt),
+    completed_at: j.completedAt !== undefined && Number.isFinite(j.completedAt) ? iso(j.completedAt) : null,
+    ...(j.characterId !== undefined ? { character_id: j.characterId } : {}),
+  };
+}
+
+/** The rows a snapshot keeps: the newest ≤ 100 cards with a row id that are not still being sent. */
+export function snapshotRowsOf(jobs: readonly Job[]): GenRow[] {
+  return jobs
+    .filter((j): j is Job & { dbId: string } => !!j.dbId && j.status !== "submitting" && Number.isFinite(j.startedAt))
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .slice(0, SNAPSHOT_MAX_ROWS)
+    .map(jobToRow);
+}
+
+/** A snapshot's text → when it was written and its rows (≤ 100, the bad ones dropped); null when it is not
+ *  a snapshot of `userId` (or not one at all). */
+export function parseFeedSnapshot(raw: string | null, userId: string): { at: number; rows: GenRow[] } | null {
+  if (!raw) return null;
+  let snap: unknown;
+  try {
+    snap = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isObj(snap) || snap.userId !== userId || typeof snap.at !== "number" || !Number.isFinite(snap.at)) return null;
+  if (!Array.isArray(snap.rows)) return null;
+  return { at: snap.at, rows: snap.rows.filter(isRow).slice(0, SNAPSHOT_MAX_ROWS) };
+}
+
+/** The snapshot's cards, read once per user per page (useSyncExternalStore's getSnapshot: the same array
+ *  until a write replaced it). */
+let seedMemo: { userId: string; at: number; jobs: Job[] | null } | null = null;
+
+/** The signed-in user's snapshot as cards, or null: no user known yet, none stored, older than 24 h, empty. */
+export function storedSnapshot(): Job[] | null {
+  const userId = peekUser()?.id;
+  if (!userId) return null;
+  if (seedMemo?.userId !== userId) {
+    let raw: string | null = null;
+    try {
+      raw = sessionStore()?.getItem(feedSnapshotKey(userId)) ?? null;
+    } catch {
+      raw = null;
+    }
+    const snap = parseFeedSnapshot(raw, userId);
+    seedMemo = { userId, at: snap?.at ?? 0, jobs: snap?.rows.length ? mergeRows([], snap.rows) : null };
+  }
+  return seedMemo.jobs && isFresh(seedMemo.at, Date.now()) ? seedMemo.jobs : null;
+}
+const noSnapshot = (): Job[] | null => null;
+
+/** Write `userId`'s snapshot of `jobs`. false = the storage refused (quota, blocked): stop writing. */
+export function saveFeedSnapshot(store: SnapshotStore | null, userId: string, jobs: readonly Job[], now: number): boolean {
+  if (!store) return false;
+  try {
+    store.setItem(feedSnapshotKey(userId), JSON.stringify({ at: now, userId, rows: snapshotRowsOf(jobs) }));
+  } catch {
+    return false;
+  }
+  seedMemo = null; // the next mount reads the new one
+  return true;
+}
+
+/** What the feed shows while the snapshot stands in: the state, plus each snapshot card the state has no
+ *  card for (by row id or job ref — mergeRows' match), newest first, in front. The state alone when none. */
+export function withSnapshot(state: Job[], seed: readonly Job[] | null): Job[] {
+  if (!seed?.length) return state;
+  const ids = new Set<string>();
+  const refs = new Set<string>();
+  for (const j of state) {
+    if (j.dbId) ids.add(j.dbId);
+    if (j.jobRef) refs.add(j.jobRef);
+  }
+  const extra = seed.filter((s) => !(s.dbId && ids.has(s.dbId)) && !(s.jobRef && refs.has(s.jobRef)));
+  return extra.length ? [...extra, ...state] : state;
+}
+
+/** The feed's mount reads, run as given; once they finished (and were not cancelled), `done()`. */
+export const afterReads =
+  (done: () => void, after: AfterSubscribe): AfterSubscribe =>
+  async (ctx) => {
+    try {
+      await after(ctx);
+    } finally {
+      if (!ctx.cancelled()) done();
+    }
+  };
+
 export function useJobsFeed() {
   const [jobs, setJobs] = useState<Job[]>([]);
+
+  // The snapshot (see the header): shown beside the state until the mount's reads finished (`liveAs` = the
+  // user they ran as — the snapshot is then written under that id), or until "Clear failed" (the cards it
+  // took out must not come back from the snapshot).
+  const [liveAs, setLiveAs] = useState<string | null>(null);
+  const live = liveAs !== null;
+  const [seedOff, setSeedOff] = useState(false);
+  const seed = useSyncExternalStore(subscribeUser, live || seedOff ? noSnapshot : storedSnapshot, noSnapshot);
+  const shown = useMemo(() => withSnapshot(jobs, seed), [jobs, seed]);
 
   // Latest jobs, readable from the polling interval without stale closures.
   const jobsRef = useRef<Job[]>([]);
@@ -95,7 +260,7 @@ export function useJobsFeed() {
       setJobs((prev) => mergeRows(prev, [row]));
       if (row.status === "failed") creditsChanged(); // refund landed server-side
     },
-    async ({ supabase, cancelled }) => {
+    afterReads(() => setLiveAs(peekUser()?.id ?? ""), async ({ supabase, cancelled }) => {
       const hydrate = async () => {
         const { data: rows } = await supabase
           .from("generations")
@@ -117,8 +282,26 @@ export function useJobsFeed() {
       // so a webhook write landing before the join still shows. It runs after
       // the first select resolved, so an older snapshot never lands last.
       await hydrate();
-    },
+    }),
   );
+
+  // The snapshot's write: once live, the newest rows after every change (500 ms after the last one), and
+  // at once on unmount (Studio → Characters → Studio paints from it). Only while the user is the same.
+  const pendingWrite = useRef<{ uid: string; jobs: Job[] } | null>(null);
+  const writesOff = useRef(false);
+  const flushSnapshot = useCallback(() => {
+    const p = pendingWrite.current;
+    pendingWrite.current = null;
+    if (!p?.uid || writesOff.current || peekUser()?.id !== p.uid) return;
+    if (!saveFeedSnapshot(sessionStore(), p.uid, p.jobs, Date.now())) writesOff.current = true;
+  }, []);
+  useEffect(() => {
+    if (liveAs === null) return;
+    pendingWrite.current = { uid: liveAs, jobs };
+    const t = setTimeout(flushSnapshot, SNAPSHOT_WRITE_MS);
+    return () => clearTimeout(t);
+  }, [jobs, liveAs, flushSnapshot]);
+  useEffect(() => flushSnapshot, [flushSnapshot]);
 
   // Kind-aware backfill: the Video gallery must not depend on the kind mix of
   // the last HYDRATE_LIMIT rows — the first ask for a kind fetches the last
@@ -247,9 +430,11 @@ export function useJobsFeed() {
   const clearFailed = useCallback(async (): Promise<number> => {
     const { cleared, ids } = await postClearFailed();
     const gone = new Set(ids);
+    setSeedOff(true); // the snapshot's copies of those cards must not stand in for them
     setJobs((prev) => prev.filter((j) => !(j.dbId && gone.has(j.dbId))));
     return cleared;
   }, []);
 
-  return { jobs, setJobs, patch, hydrateFilter, clearFailed };
+  // `jobs` = what the feed shows (the state, plus the snapshot until live); setJobs / patch act on the state
+  return { jobs: shown, setJobs, patch, hydrateFilter, clearFailed };
 }

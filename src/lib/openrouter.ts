@@ -1,23 +1,21 @@
-// The ONE LLM transport (2026-09-24): every vision/text call — the Describe tab,
-// the swap prompt writer (chatText, 2026-09-29)
-// and the Wan 3.0 analysis (the image pipeline's bulk captions, studio
-// "Describe → prompt" and carousel planner went with it on 2026-09-26) — goes
-// through OpenRouter's OpenAI-compatible chat endpoint. It replaced two providers: xAI (grok.ts, gone) and Atlas chat
-// (Luna, gone). Model ids live in llm-models.ts; this file does not care which
-// model a caller picks. The key (OPENROUTER_API_KEY) is server-only, never
-// logged, and never reaches the browser.
+// The ONE LLM transport (2026-09-24): every vision/text call — the swap prompt writer (chatText,
+// 2026-09-29), the Wan 3.0 analysis and the carousel reading (chatJson) — goes through
+// OpenRouter's OpenAI-compatible chat endpoint. (The image pipeline's bulk captions, studio
+// "Describe → prompt" and carousel planner went on 2026-09-26; the Describe tab's describeImage
+// went with the Describe page on 2026-10-06, Daniel's decision.) It replaced two providers: xAI
+// (grok.ts, gone) and Atlas chat (Luna, gone). Model ids live in llm-models.ts; this file does not
+// care which model a caller picks. The key (OPENROUTER_API_KEY) is server-only, never logged, and
+// never reaches the browser.
 //
-// What carried over from grok.ts, verbatim in spirit, because it was earned:
-//   · a provider's own image fetcher can drop mid-transfer — on that class of
-//     error we fetch the image ourselves and resend it inline as a data URL;
-//   · one bounded retry on transient failures (429 / 5xx / network);
-//   · a time budget that fits the routes' maxDuration=120: first attempt 110 s,
-//     recovery only if <45 s have elapsed, second call capped at 60 s.
+// What carried over from grok.ts, because it was earned: every failure is typed — imageDl (the
+// provider could not fetch a media URL we passed), transient (429 / 5xx / network / empty: worth
+// one retry) and refused — and the first attempt is capped at 110 s to fit the routes'
+// maxDuration=120. The retry is each caller's. The inline-image recovery (fetch the image
+// ourselves, resend it as a data URL, one delayed retry under a 45 s budget) served only the
+// Describe tab and went with it (2026-10-06).
 // New here: real cost per call (OpenRouter returns usage.cost when asked) and a
 // refusal guard — Gemini declines suggestive images more readily than Grok did,
 // and a refusal must never be stored as a caption.
-
-import { MODELS } from "@/lib/llm-models";
 
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 
@@ -67,7 +65,7 @@ export type ChatErr = {
   error: string;
   /** HTTP status for the route to return — 502 upstream, 422 refusal, 500 config */
   status: number;
-  /** the provider could not fetch a media URL we passed — resend it inline */
+  /** the provider could not fetch a media URL we passed (a caller may resend it inline) */
   imageDl?: boolean;
   /** 429 / 5xx / network / empty — worth exactly one retry */
   transient?: boolean;
@@ -231,82 +229,4 @@ export async function chatJson<T>(
       transient: true,
     };
   }
-}
-
-// ── vision helpers ────────────────────────────────────────────────────────────
-
-const INLINE_MAX_BYTES = 15 * 1024 * 1024; // comfortably under provider caps
-
-async function fetchAsDataUrl(imageUrl: string): Promise<string | null> {
-  try {
-    const res = await fetch(imageUrl, { signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.byteLength === 0 || buf.byteLength > INLINE_MAX_BYTES) return null;
-    const mime = res.headers.get("content-type")?.split(";")[0]?.trim() || "image/jpeg";
-    return `data:${mime};base64,${buf.toString("base64")}`;
-  } catch {
-    return null;
-  }
-}
-
-/** Run a vision call on a public image URL with the earned recovery rules:
- *  inline the image ourselves when the provider can't fetch it, one delayed
- *  retry on transient trouble, never past the 120 s route budget. */
-async function visionWithInlineFallback(
-  imageUrl: string,
-  build: (url: string) => ChatArgs,
-): Promise<ChatResult> {
-  const startedAt = Date.now();
-  const budgetLeft = () => Date.now() - startedAt < 45_000;
-  let out = await chat(build(imageUrl));
-  if (!out.ok && out.refused) return out; // a refusal is final — retrying won't change it
-  if (!out.ok && out.imageDl && budgetLeft()) {
-    const dataUrl = await fetchAsDataUrl(imageUrl);
-    if (dataUrl) out = await chat({ ...build(dataUrl), timeoutMs: 60_000 });
-  } else if (!out.ok && out.transient && budgetLeft()) {
-    await new Promise((r) => setTimeout(r, 2000));
-    out = await chat({ ...build(imageUrl), timeoutMs: 60_000 });
-  }
-  return out;
-}
-
-// ── the caption product: the Describe tab ──────────────────────────────────────
-// (captionForCharacter — the character-LoRA scene caption behind bulk captions and the studio
-// "Describe → prompt", with its verbatim system prompt — went with the image pipeline on
-// 2026-09-26; tag image-pipeline-final.)
-
-export type CaptionResult =
-  | { ok: true; caption: string; usd: number; model: string }
-  | { ok: false; error: string; status: number; refused?: boolean };
-
-function toCaption(r: ChatResult): CaptionResult {
-  return r.ok
-    ? { ok: true, caption: r.content, usd: r.usage.usd, model: r.usage.model }
-    : { ok: false, error: r.error, status: r.status, refused: r.refused };
-}
-
-/** General image → text for the Describe tab: the user's instruction drives
- *  the call directly — no character-LoRA framing. */
-export async function describeImage(imageUrl: string, instruction: string): Promise<CaptionResult> {
-  if (!openrouterKeySet()) return { ok: false, error: "OPENROUTER_API_KEY not set", status: 500 };
-  if (!/^https:\/\//.test(imageUrl)) {
-    return { ok: false, error: "a public https image URL is required", status: 400 };
-  }
-  return toCaption(
-    await visionWithInlineFallback(imageUrl.trim(), (url) => ({
-      model: MODELS.describe,
-      temperature: 0.7,
-      maxTokens: 4096,
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: instruction.trim() || "Describe this image in detail." },
-            { type: "image_url", image_url: { url, detail: "high" } },
-          ],
-        },
-      ],
-    })),
-  );
 }

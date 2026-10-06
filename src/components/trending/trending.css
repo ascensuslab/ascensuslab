@@ -1,5 +1,5 @@
 /* Trending (2026-09-30, opus5-changes/2026-09-30-trending/PLAN.md) — the page's own rules, imported by
-   TrendingPage.tsx (stone.css is shared and locked; motionboard.css is the precedent). Everything else
+   TrendingPage.tsx (stone.css is shared and locked). Everything else
    is History's: .st-head, .st-hbar, .st-pill, .st-seg, .st-hsearch, .st-hbody, .st-day, .st-dayh,
    .st-grid7, .st-hempty, .st-loadmore, .st-side / .st-hside, .st-hsel-none, .st-badge, .st-x, .st-btn.
    Tokens only (the on-media white / black are the design's own literals), so dark and light both read

@@ -13,6 +13,7 @@
 // Wan clips batch is one batch row; its Atlas bill rides that row's sub line).
 // Upscale (2026-09-30): an upscale row's kind reads "upscale" (its money comes through the row like a Wan one's).
 // Carousel slides (2026-10-04): kind "carousel"; isWanRow takes them (the Atlas line, the "Key:" text).
+// The Describe rows and their side-panel note went with the Describe page (Daniel, 2026-10-06).
 
 import SidePanel from "@/components/ui/SidePanel";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -21,7 +22,7 @@ import { Group } from "@/components/ui/Group";
 import { Hint } from "@/components/ui/fields";
 import Button from "@/components/ui/Button";
 import GridTile from "@/components/ui/GridTile";
-import LazyVideo from "@/components/ui/LazyVideo";
+import VideoStill from "@/components/ui/VideoStill";
 import MediaLightbox, { type LightboxItem } from "@/components/ui/MediaLightbox";
 import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
@@ -31,7 +32,7 @@ import { isCarouselRow } from "@/lib/carousel/types";
 import { isVideoRow, isWanRow, rowUsd, wanAtlasUsd, type SpendRow } from "@/lib/useSpend";
 import { useKeyMeta } from "@/components/rail/AccountPopover";
 import { keyRefText, rowAtlasKey } from "@/lib/atlasKeys";
-import { BILLING_MODE, EST_DESCRIBE_USD, fmtUsd, fmtUsdFlat, rowGpuSeconds } from "@/lib/pricing";
+import { BILLING_MODE, fmtUsd, fmtUsdFlat, rowGpuSeconds } from "@/lib/pricing";
 import { relTime } from "@/components/bulk/bulkDerive";
 import {
   dayKey,
@@ -56,28 +57,6 @@ type ContentGen = SpendRow & {
 const fmtCost = (n: number) =>
   BILLING_MODE === "usd" ? fmtUsd(n) : `${Math.round(n).toLocaleString()} cr`;
 
-// Batch-row video thumb: mounts its metadata-preload <video> only while
-// scrolled into view — a video-heavy window must not fetch/decode every
-// batch's thumbs on load (same rule as the lightbox filmstrip's ThumbVideo).
-function CvsVideo({ url }: { url: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([e]) => setSeen(e.isIntersecting), {
-      rootMargin: "120px",
-    });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-  return (
-    <span ref={ref} style={{ display: "block", width: "100%", height: "100%" }}>
-      {seen && <video src={url} muted playsInline preload="metadata" />}
-    </span>
-  );
-}
-
 const tileTime = (iso: string) =>
   new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
@@ -93,7 +72,6 @@ function dedupeById(rows: ContentGen[]): ContentGen[] {
 
 function useContentLedger() {
   const [gens, setGens] = useState<ContentGen[] | null>(null);
-  const [descs, setDescs] = useState<{ created_at: string }[]>([]);
   const [names, setNames] = useState<Map<string, string | null>>(new Map());
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -124,29 +102,21 @@ function useContentLedger() {
       if (lt) q = q.lt("created_at", lt);
       return q.order("created_at", { ascending: false }).range(from, to).returns<ContentGen[]>();
     }, 1000, 60);
-    const descs = await pageAll<{ created_at: string }>((from, to) => {
-      let q = supabase.from("describes").select("created_at").is("archived_at", null).gte("created_at", gte);
-      if (lt) q = q.lt("created_at", lt);
-      return q.order("created_at", { ascending: false }).range(from, to);
-    }, 1000, 60);
     const ids = [...new Set(gens.map((g) => g.batch_id).filter(Boolean))] as string[];
     const names = new Map<string, string | null>();
     if (ids.length > 0) {
       const { data } = await supabase.from("bulk_batches").select("id, name").in("id", ids);
       for (const b of (data ?? []) as { id: string; name: string | null }[]) names.set(b.id, b.name);
     }
-    const [pg, pd] = await Promise.all([
-      supabase
-        .from("generations")
-        .select("created_at")
-        .eq("status", "completed")
-        .is("archived_at", null)
-        .lt("created_at", gte)
-        .limit(1),
-      supabase.from("describes").select("created_at").is("archived_at", null).lt("created_at", gte).limit(1),
-    ]);
-    const older = (pg.data?.length ?? 0) > 0 || (pd.data?.length ?? 0) > 0;
-    return { gens, descs, names, older };
+    const pg = await supabase
+      .from("generations")
+      .select("created_at")
+      .eq("status", "completed")
+      .is("archived_at", null)
+      .lt("created_at", gte)
+      .limit(1);
+    const older = (pg.data?.length ?? 0) > 0;
+    return { gens, names, older };
   }
 
   useEffect(() => {
@@ -157,7 +127,6 @@ function useContentLedger() {
       const r = await fetchChunk(since);
       if (!on) return;
       setGens(dedupeById(r.gens));
-      setDescs(r.descs);
       setNames(r.names);
       setHasOlder(r.older);
     })();
@@ -177,7 +146,6 @@ function useContentLedger() {
       windowStartRef.current = gte;
       // chunks are strictly older, so appending preserves global desc order
       setGens((prev) => dedupeById([...(prev ?? []), ...r.gens]));
-      setDescs((prev) => [...prev, ...r.descs]);
       setNames((prev) => new Map([...prev, ...r.names]));
       setHasOlder(r.older);
       setChunks((c) => c + 1);
@@ -186,7 +154,7 @@ function useContentLedger() {
     }
   }
 
-  return { gens, descs, names, hasOlder, loadingOlder, loadOlder, windowDays: chunks * CHUNK_DAYS };
+  return { gens, names, hasOlder, loadingOlder, loadOlder, windowDays: chunks * CHUNK_DAYS };
 }
 
 // ── derivation: pure regroup per granularity — zero refetch on switch ──
@@ -213,13 +181,11 @@ type Section = {
   total: number;
   img: number;
   vid: number;
-  descN: number;
   n: number;
 };
 
 function buildSections(
   gens: ContentGen[],
-  descs: { created_at: string }[],
   names: Map<string, string | null>,
   gran: Granularity,
   unit: number,
@@ -230,7 +196,7 @@ function buildSections(
   const sec = (k: string) => {
     let s = map.get(k);
     if (!s) {
-      s = { key: k, label: labelOf(k), items: [], total: 0, img: 0, vid: 0, descN: 0, n: 0 };
+      s = { key: k, label: labelOf(k), items: [], total: 0, img: 0, vid: 0, n: 0 };
       map.set(k, s);
     }
     return s;
@@ -278,11 +244,6 @@ function buildSections(
       s.items.push({ kind: "gen", row: g, cost, video });
     }
   }
-  for (const r of descs) {
-    const s = sec(keyOf(r.created_at));
-    s.descN++;
-    if (BILLING_MODE === "usd") s.total += EST_DESCRIBE_USD;
-  }
   // all key shapes ("YYYY-MM-DD" day + week-Monday, "YYYY-MM" month) sort
   // lexicographically = chronologically, so one desc sort fits every granularity
   return [...map.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
@@ -312,8 +273,8 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
   const [lbId, setLbId] = useState<string | null>(null);
 
   const sections = useMemo(
-    () => (led.gens ? buildSections(led.gens, led.descs, led.names, gran, unit) : null),
-    [led.gens, led.descs, led.names, gran, unit],
+    () => (led.gens ? buildSections(led.gens, led.names, gran, unit) : null),
+    [led.gens, led.names, gran, unit],
   );
 
   // lightbox walks every studio item with media, in display order
@@ -335,7 +296,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
     let n = 0;
     let total = 0;
     for (const s of sections ?? []) {
-      n += s.n + s.descN;
+      n += s.n;
       total += s.total;
     }
     return { n, total };
@@ -382,10 +343,9 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
               <div className="st-dayh">
                 <b>{s.label}</b>
                 <span>
-                  {s.n + s.descN} item{s.n + s.descN === 1 ? "" : "s"}
+                  {s.n} item{s.n === 1 ? "" : "s"}
                   {s.img > 0 ? ` · ${s.img} img` : ""}
                   {s.vid > 0 ? ` · ${s.vid} video` : ""}
-                  {s.descN > 0 ? ` · ${s.descN} describe` : ""}
                 </span>
                 {/* the loaded window starts INSIDE the oldest period — its
                     total is not the whole week/month until older data loads */}
@@ -415,7 +375,8 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                               return (
                                 <span key={j}>
                                   {t.video ? (
-                                    <CvsVideo url={t.url} />
+                                    // the batch's video as its poster still (INSTANT, 2026-10-06)
+                                    <VideoStill src={t.url} thumbWidth={200} hoverPlay={false} className="flow" />
                                   ) : (
                                     // eslint-disable-next-line @next/next/no-img-element
                                     <img
@@ -457,7 +418,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                           thumbWidth={400}
                           title={it.row.prompt ?? undefined}
                           meta={`${it.row.id.slice(0, 4)} · ${tileTime(it.row.created_at)}`}
-                          renderMedia={it.video ? () => <LazyVideo src={u} /> : undefined}
+                          renderMedia={it.video ? () => <VideoStill src={u} /> : undefined}
                           onOpen={() => setLbId(it.row.id)}
                         >
                           <span
@@ -473,27 +434,6 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                     })}
                   </div>
                 ),
-              )}
-              {s.descN > 0 && (
-                <div className="rs-clist">
-                  <div className="rs-crow" onClick={() => router.push("/history?scope=describes")}>
-                    <span className="cvs">
-                      {[0, 1, 2, 3].map((j) => (
-                        <span key={j} className="gap" />
-                      ))}
-                    </span>
-                    <span className="m">
-                      <span className="nm">
-                        Describe · {s.descN}
-                      </span>
-                      <span className="sub rs-mono">image → text</span>
-                    </span>
-                    <span className="cost rs-mono rs-money">
-                      {BILLING_MODE === "usd" ? `~${fmtUsd(s.descN * EST_DESCRIBE_USD)}` : "free"}
-                    </span>
-                    <span className="when rs-mono" />
-                  </div>
-                </div>
               )}
             </section>
           ))}
@@ -541,12 +481,6 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
           <span className="st-h">Carousels</span>
           <span className="dim">Carousel slides bill your own Atlas key, never app spend.</span>
         </div>
-        {BILLING_MODE === "usd" && (
-          <div className="st-dsec">
-            <span className="st-h">Describes</span>
-            <span className="dim">Flat ~$0.01 estimate each.</span>
-          </div>
-        )}
       </SidePanel>
       <MediaLightbox
         items={lb.items}

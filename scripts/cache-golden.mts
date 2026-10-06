@@ -1,0 +1,463 @@
+// Client-cache golden (2026-10-06, docs/INSTANT.md §1 rule 5 + §3 "Client cache", slice D) — offline: no network
+// (fetch is stubbed and counted), a fake window (blur + sessionStorage), a fake clock (Date.now), no React.
+//   (1) clientCache: concurrent calls share one read; fresh answers at once; stale answers at once AND reads again
+//       behind (subscribe hears it); invalidate by key and by prefix, also of a read in flight; a failure keeps
+//       nothing (an older value stays); focusFresh: after a blur the next call waits for a fresh read; no window =
+//       straight to the fetcher
+//   (2) fetchCharacters / fetchWardrobe through it: two calls = one GET; a copy; EVERY writer drops the list before
+//       it resolves (a failed write too); the wardrobe writers that change an embedded outfit drop the characters
+//   (3) the user: peekUser / subscribeUser over the "auth:user" key
+//   (4) the feed snapshot (useJobsFeed): the round trip through sessionStorage → mergeRows([], rows); the DB wins
+//       (a snapshot `processing` + the DB's `completed` → completed, both merged and shown beside); why the snapshot
+//       is shown beside the state and not merged into it (a retried row; a row gone since); ≤ 100 newest; the 24 h
+//       rule; another user's snapshot; garbage; a refusing storage; the getSnapshot memo; afterReads
+//   npm run cache:golden        exit 0 = N/N OK; otherwise the failures, exit 1
+import type { User } from "@supabase/supabase-js";
+import { cachedFetch, invalidate, peek, subscribe } from "@/lib/clientCache";
+import {
+  CHARACTERS_KEY,
+  addCharacterAsset,
+  createCharacter,
+  deleteCharacter,
+  fetchCharacters,
+  removeAsset,
+  setDefaultAsset,
+  updateCharacter,
+  type CharacterWithAssets,
+} from "@/lib/characters";
+import {
+  addWardrobeItem,
+  fetchWardrobe,
+  moveWardrobeItem,
+  removeWardrobeItem,
+  renameWardrobeFolder,
+  wardrobeCacheKey,
+  type WardrobeItem,
+} from "@/lib/wardrobe";
+import { USER_KEY, peekUser, subscribeUser } from "@/lib/useUser";
+import { mergeRows, rowToJob, type GenRow, type Job } from "@/lib/jobs";
+import {
+  SNAPSHOT_MAX_AGE_MS,
+  afterReads,
+  feedSnapshotKey,
+  jobToRow,
+  parseFeedSnapshot,
+  saveFeedSnapshot,
+  snapshotRowsOf,
+  storedSnapshot,
+  withSnapshot,
+  type SnapshotStore,
+} from "@/components/studio/useJobsFeed";
+
+let pass = 0;
+let fail = 0;
+function check(name: string, got: unknown, want: unknown) {
+  const g = JSON.stringify(got);
+  const w = JSON.stringify(want);
+  if (g === w) pass++;
+  else {
+    fail++;
+    console.log(`FAIL ${name}\n  got  ${g}\n  want ${w}`);
+  }
+}
+const ok = (name: string, cond: boolean, detail?: unknown) => check(name, cond ? true : detail ?? false, true);
+/** let every queued promise callback run */
+const settle = () => new Promise((r) => setTimeout(r, 0));
+/** a promise resolved / rejected by hand */
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+// ── the fakes ────────────────────────────────────────────────────────────────
+let clock = 1_800_000_000_000;
+Date.now = () => clock;
+
+class FakeStorage implements SnapshotStore {
+  map = new Map<string, string>();
+  refuse = false;
+  getItem(k: string) {
+    return this.map.has(k) ? this.map.get(k)! : null;
+  }
+  setItem(k: string, v: string) {
+    if (this.refuse) throw new Error("QuotaExceededError");
+    this.map.set(k, String(v));
+  }
+}
+const session = new FakeStorage();
+const winListeners = new Map<string, (() => void)[]>();
+const fakeWindow = {
+  addEventListener: (type: string, fn: () => void) => winListeners.set(type, [...(winListeners.get(type) ?? []), fn]),
+  removeEventListener: () => {},
+  sessionStorage: session,
+};
+const blur = () => (winListeners.get("blur") ?? []).forEach((fn) => fn());
+(globalThis as { window?: unknown }).window = fakeWindow;
+
+// the app's own routes, stubbed and counted: "<METHOD> <url>"
+const calls: string[] = [];
+let failWrites = false;
+let charactersSeen = 1;
+const count = (prefix: string) => calls.filter((c) => c.startsWith(prefix)).length;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = String(input);
+  const method = init?.method ?? "GET";
+  calls.push(`${method} ${url}`);
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  if (!url.startsWith("/api/")) throw new Error(`the golden tried the network: ${url}`);
+  if (method !== "GET" && failWrites) return json({ error: "nope" }, 500);
+  if (url === "/api/characters" && method === "GET")
+    return json({ characters: Array.from({ length: charactersSeen }, (_, i) => ({ id: `c${i}`, name: `C${i}` })) });
+  if (url.startsWith("/api/characters/assets")) return json(method === "DELETE" ? { ok: true } : { asset: { id: "a1" } });
+  if (url.startsWith("/api/characters")) return json(method === "DELETE" ? { ok: true } : { character: { id: "c9" } });
+  if (url.startsWith("/api/wardrobe") && method === "GET") return json({ items: [{ id: `w-${url}` }] });
+  if (url.startsWith("/api/wardrobe")) {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { renameFolder?: unknown };
+    return json(method === "DELETE" ? { ok: true } : body.renameFolder ? { moved: 2 } : { item: { id: "w9" } });
+  }
+  return json({ error: "unknown route" }, 404);
+}) as typeof fetch;
+
+// ── (1) clientCache ──────────────────────────────────────────────────────────
+{
+  invalidate("");
+  let runs = 0;
+  const d = deferred<string>();
+  const f = () => {
+    runs++;
+    return d.promise;
+  };
+  const a = cachedFetch("k1", f);
+  const b = cachedFetch("k1", f);
+  d.resolve("v1");
+  check("(1) concurrent calls share one read", [await a, await b, runs], ["v1", "v1", 1]);
+  check("(1) peek after it landed", peek("k1"), "v1");
+
+  clock += 10_000;
+  check("(1) younger than the TTL: answered at once, no read", [await cachedFetch("k1", f), runs], ["v1", 1]);
+
+  // stale: answered at once AND read again behind
+  clock += 6_000; // 16 s old
+  const heard: string[] = [];
+  const off = subscribe("k1", (k) => heard.push(k));
+  const d2 = deferred<string>();
+  let got: string | undefined;
+  void cachedFetch("k1", () => {
+    runs++;
+    return d2.promise;
+  }).then((v) => (got = v));
+  await settle();
+  check("(1) stale: the old value answers before the re-read lands", [got, runs, peek("k1")], ["v1", 2, "v1"]);
+  d2.resolve("v2");
+  await settle();
+  check("(1) stale: the re-read lands, subscribe hears it, the next call gets it", [peek("k1"), heard, await cachedFetch("k1", f), runs], ["v2", ["k1"], "v2", 2]);
+  off();
+
+  // invalidate — exact
+  invalidate("k1");
+  check("(1) invalidate(key): peek is gone", peek("k1"), undefined);
+  const d3 = deferred<string>();
+  const again = cachedFetch("k1", () => {
+    runs++;
+    return d3.promise;
+  });
+  d3.resolve("v3");
+  check("(1) invalidate(key): the next call reads again", [await again, runs], ["v3", 3]);
+
+  // invalidate — prefix
+  await cachedFetch("wardrobe:all", async () => "A");
+  await cachedFetch("wardrobe:outfit", async () => "O");
+  await cachedFetch("characters", async () => "C");
+  invalidate("wardrobe:");
+  check("(1) invalidate(prefix) drops every key under it, no other", [peek("wardrobe:all"), peek("wardrobe:outfit"), peek("characters")], [undefined, undefined, "C"]);
+
+  // invalidate a read in flight: it lands nowhere, its waiters still get it, nobody hears it
+  const heard2: string[] = [];
+  const off2 = subscribe("k2", (k) => heard2.push(k));
+  const d4 = deferred<string>();
+  const inFlight = cachedFetch("k2", () => d4.promise);
+  invalidate("k2");
+  d4.resolve("old");
+  check("(1) a read invalidated in flight: its waiter gets it, the cache keeps nothing, no notify", [await inFlight, peek("k2"), heard2], ["old", undefined, []]);
+  let runs2 = 0;
+  await cachedFetch("k2", async () => (runs2++, "new"));
+  check("(1) … and the next call reads again", [peek("k2"), runs2, heard2], ["new", 1, ["k2"]]);
+  off2();
+
+  // a failure: every waiter gets it, nothing is kept; an older value survives a failed re-read
+  const d5 = deferred<string>();
+  const e1 = cachedFetch("k3", () => d5.promise).catch((e: Error) => `err:${e.message}`);
+  const e2 = cachedFetch("k3", () => d5.promise).catch((e: Error) => `err:${e.message}`);
+  d5.reject(new Error("down"));
+  check("(1) a failed read: both waiters get the error, nothing kept", [await e1, await e2, peek("k3")], ["err:down", "err:down", undefined]);
+  check("(1) … the next call reads again", await cachedFetch("k3", async () => "up"), "up");
+  clock += 20_000;
+  check("(1) stale + the re-read fails: the old value answers", await cachedFetch("k3", async () => Promise.reject(new Error("down"))), "up");
+  await settle();
+  check("(1) … and stays", peek("k3"), "up");
+
+  // subscribe by prefix; unsubscribe
+  const heard3: string[] = [];
+  const off3 = subscribe("wardrobe:", (k) => heard3.push(k));
+  await cachedFetch("wardrobe:misc", async () => "M");
+  off3();
+  await cachedFetch("wardrobe:background", async () => "B");
+  check("(1) subscribe(prefix) hears each key under it; unsubscribe stops it", heard3, ["wardrobe:misc"]);
+
+  // focusFresh: after a blur the next call waits for a fresh read; without it the value answers
+  let fr = 0;
+  await cachedFetch("ff", async () => `f${++fr}`, { focusFresh: true });
+  await cachedFetch("plain", async () => "p1");
+  check("(1) focusFresh: no blur → the value answers at once", [await cachedFetch("ff", async () => `f${++fr}`, { focusFresh: true }), fr], ["f1", 1]);
+  blur();
+  const d6 = deferred<string>();
+  let got6: string | undefined;
+  const p6 = cachedFetch("ff", () => (fr++, d6.promise), { focusFresh: true }).then((v) => (got6 = v));
+  await settle();
+  check("(1) focusFresh: after a blur the call WAITS (the old value is not answered)", [got6, fr], [undefined, 2]);
+  d6.resolve("f2");
+  await p6;
+  check("(1) … and gets the fresh read", got6, "f2");
+  check("(1) … a key without focusFresh still answers at once after the blur", await cachedFetch("plain", async () => "p2"), "p1");
+  check("(1) … a value landed after the blur answers at once", [await cachedFetch("ff", async () => `f${++fr}`, { focusFresh: true }), fr], ["f2", 2]);
+
+  // no window: straight to the fetcher (never a cache shared by requests on a server)
+  delete (globalThis as { window?: unknown }).window;
+  let srv = 0;
+  await cachedFetch("srv", async () => ++srv);
+  await cachedFetch("srv", async () => ++srv);
+  (globalThis as { window?: unknown }).window = fakeWindow;
+  check("(1) no window: every call runs its fetcher, nothing kept", [srv, peek("srv")], [2, undefined]);
+}
+
+// ── (2) the fetchers and their writers ───────────────────────────────────────
+{
+  invalidate("");
+  calls.length = 0;
+  const [a, b] = await Promise.all([fetchCharacters(), fetchCharacters()]);
+  await fetchCharacters();
+  check("(2) fetchCharacters ×3 (two at once, one after) = one GET /api/characters", [count("GET /api/characters"), a.length, b.length], [1, 1, 1]);
+  a.push({ id: "junk" } as CharacterWithAssets);
+  check("(2) fetchCharacters answers a copy: a caller's push never reaches the cache", (await fetchCharacters()).length, 1);
+  check("(2) the key", CHARACTERS_KEY, "characters");
+
+  const writers: [string, () => Promise<unknown>][] = [
+    ["createCharacter", () => createCharacter({ name: "N", gender: "woman" })],
+    ["updateCharacter", () => updateCharacter("c0", { name: "M" })],
+    ["deleteCharacter", () => deleteCharacter("c0")],
+    ["addCharacterAsset", () => addCharacterAsset({ characterId: "c0", role: "face", url: "https://storage.realstagram.ai/x.png" })],
+    ["setDefaultAsset", () => setDefaultAsset("a1")],
+    ["removeAsset", () => removeAsset("a1")],
+  ];
+  for (const [name, w] of writers) {
+    await fetchCharacters(); // cached now
+    const before = count("GET /api/characters");
+    let seenInside: unknown = "unset";
+    await w().then(() => (seenInside = peek(CHARACTERS_KEY)));
+    charactersSeen++;
+    const list = await fetchCharacters();
+    check(`(2) ${name}: dropped before it resolved; the next read is fresh`, [seenInside, count("GET /api/characters") - before, list.length], [undefined, 1, charactersSeen]);
+  }
+  failWrites = true;
+  await fetchCharacters();
+  const before = count("GET /api/characters");
+  const err = await updateCharacter("c0", { name: "x" }).catch((e: Error) => e.message);
+  failWrites = false;
+  await fetchCharacters();
+  check("(2) a failed write drops the list too (it may have landed)", [err, count("GET /api/characters") - before], ["nope", 1]);
+
+  // wardrobe
+  invalidate("");
+  calls.length = 0;
+  await Promise.all([fetchWardrobe("outfit"), fetchWardrobe("outfit"), fetchWardrobe(), fetchWardrobe()]);
+  await fetchWardrobe("outfit");
+  check("(2) fetchWardrobe: one GET per kind for every caller", [count("GET /api/wardrobe?kind=outfit"), count("GET /api/wardrobe")], [1, 2]);
+  check("(2) wardrobeCacheKey", [wardrobeCacheKey("outfit"), wardrobeCacheKey("misc"), wardrobeCacheKey()], ["wardrobe:outfit", "wardrobe:misc", "wardrobe:all"]);
+  const wardrobeWriters: [string, () => Promise<unknown>, boolean][] = [
+    ["addWardrobeItem", () => addWardrobeItem({ kind: "outfit", url: "https://storage.realstagram.ai/w.png" }), false],
+    ["moveWardrobeItem", () => moveWardrobeItem("w1", { folder: "anna" }), true],
+    ["renameWardrobeFolder", () => renameWardrobeFolder("outfit", "anna", "bella"), true],
+    ["removeWardrobeItem", () => removeWardrobeItem("w1"), true],
+  ];
+  for (const [name, w, dropsCharacters] of wardrobeWriters) {
+    await Promise.all([fetchWardrobe("outfit"), fetchWardrobe(), fetchCharacters()]);
+    let inside: unknown[] = [];
+    await w().then(() => (inside = [peek(wardrobeCacheKey("outfit")), peek(wardrobeCacheKey()), peek(CHARACTERS_KEY) === undefined]));
+    check(`(2) ${name}: every wardrobe list dropped before it resolved; the characters ${dropsCharacters ? "too (embedded outfit)" : "kept"}`, inside, [undefined, undefined, dropsCharacters]);
+  }
+  const n0 = count("GET /api/wardrobe?kind=outfit");
+  await fetchWardrobe("outfit");
+  check("(2) … and the next wardrobe read is fresh", count("GET /api/wardrobe?kind=outfit") - n0, 1);
+  const w = await fetchWardrobe("outfit");
+  (w as WardrobeItem[]).length = 0;
+  check("(2) fetchWardrobe answers a copy", (await fetchWardrobe("outfit")).length, 1);
+}
+
+// ── (3) the user ─────────────────────────────────────────────────────────────
+const asUser = async (id: string | null) => {
+  invalidate(USER_KEY);
+  if (id) await cachedFetch(USER_KEY, async () => ({ id }) as User);
+};
+{
+  invalidate("");
+  let heard = 0;
+  const off = subscribeUser(() => heard++);
+  check("(3) peekUser before any answer", peekUser(), null);
+  await asUser("u1");
+  check("(3) peekUser after cachedUser's answer landed; subscribeUser heard it", [peekUser()?.id, heard], ["u1", 1]);
+  off();
+}
+
+// ── (4) the feed snapshot ────────────────────────────────────────────────────
+const T = (s: number) => new Date(clock - s * 1000).toISOString();
+const row = (id: string, over: Partial<GenRow> = {}): GenRow => ({
+  id,
+  provider_job_id: `atlas:${id}`,
+  status: "completed",
+  prompt: `[video] ${id}`,
+  mode: "video",
+  model: "wan-3.0",
+  params: { seed: 7, width: 720, height: 1280 },
+  image_urls: [`https://storage.realstagram.ai/generations/u1/${id}.mp4`],
+  error: null,
+  created_at: T(100),
+  completed_at: T(50),
+  character_id: "c1",
+  ...over,
+});
+const ROWS: GenRow[] = [
+  row("v1", { created_at: T(10) }),
+  row("s1", {
+    mode: "swap",
+    created_at: T(20),
+    prompt: "swap",
+    params: { swap: { seed: 42, batch: 2 }, swapOutputs: [{ prefix: "output", url: "https://s/o0.png" }, { prefix: "output", url: "https://s/o1.png" }, { prefix: "raw", url: "https://s/raw_0.png" }, { prefix: "raw", url: "https://s/raw_1.png" }] },
+    image_urls: ["https://s/o0.png", "https://s/o1.png", "https://s/raw_0.png", "https://s/raw_1.png"],
+    character_id: null,
+  }),
+  row("u1x", {
+    mode: "upscale",
+    status: "processing",
+    created_at: T(30),
+    completed_at: null,
+    image_urls: null,
+    params: { upscale: { engine: "byteplus", resolution: "1080p", sourceUrl: "https://storage.realstagram.ai/a.mp4", sourceSeconds: 8, usdPerSecond: 0.02 } },
+  }),
+  row("k1", {
+    mode: "carousel",
+    status: "failed",
+    error: "blocked",
+    created_at: T(40),
+    image_urls: null,
+    params: { carousel: { id: "car1", idx: 2, of: 3, style: "moment", n: 1 } },
+  }),
+  row("p1", { status: "pending", created_at: T(5), completed_at: null, image_urls: null, params: null }),
+];
+const dbCards = mergeRows([], ROWS);
+{
+  invalidate("");
+  session.map.clear();
+  // the round trip of each row: row → card → row → card gives the same card
+  for (const r of ROWS) {
+    const j = rowToJob(r) as Job & { dbId: string };
+    check(`(4) jobToRow round trip: ${r.id} (${r.mode}, ${r.status})`, rowToJob(jobToRow(j)), rowToJob(r));
+  }
+  // optimistic cards stay out
+  const optimistic: Job = { id: "local-1", seed: 0, prompt: "[video] new", width: 0, height: 0, status: "submitting", startedAt: clock };
+  const sending: Job = { ...rowToJob(row("x1", { created_at: T(1) })), status: "submitting" };
+  const state = [optimistic, sending, ...dbCards];
+  await asUser("u1");
+  ok("(4) saveFeedSnapshot writes", saveFeedSnapshot(session, "u1", state, clock));
+  const stored = JSON.parse(session.getItem(feedSnapshotKey("u1"))!) as { at: number; userId: string; rows: GenRow[] };
+  check("(4) the stored shape: { at, userId, rows } — the optimistic / sending cards left out, newest first", [stored.at, stored.userId, stored.rows.map((r) => r.id)], [clock, "u1", ["p1", "v1", "s1", "u1x", "k1"]]);
+  const seeded = storedSnapshot();
+  check("(4) storedSnapshot → the very cards mergeRows([], rows) gives the DB rows", seeded, mergeRows([], ROWS));
+  ok("(4) storedSnapshot answers the same array until a write (useSyncExternalStore)", storedSnapshot() === seeded);
+  saveFeedSnapshot(session, "u1", dbCards, clock);
+  ok("(4) … and a new one after a write", storedSnapshot() !== seeded && storedSnapshot() !== null);
+
+  // ≤ 100, the newest
+  const many = mergeRows([], Array.from({ length: 150 }, (_, i) => row(`m${i}`, { created_at: T(1000 - i) })));
+  const kept = snapshotRowsOf(many);
+  check("(4) ≤ 100 rows, the newest first", [kept.length, kept[0].id, kept[99].id], [100, "m149", "m50"]);
+
+  // the DB wins — the brief's case: a snapshot row `processing`, the DB row `completed`
+  const snapRow = row("d1", { status: "processing", completed_at: null, image_urls: null });
+  const dbRow = row("d1", { status: "completed" });
+  const merged = mergeRows(mergeRows([], [snapRow]), [dbRow]);
+  check("(4) DB wins (merged): snapshot processing + DB completed → completed", [merged.length, merged[0].status, merged[0].images], [1, "done", dbRow.image_urls]);
+  const beside = withSnapshot(mergeRows([], [dbRow]), mergeRows([], [snapRow]));
+  check("(4) DB wins (beside — the hook): the state's card shows, the snapshot's never", [beside.length, beside[0].status], [1, "done"]);
+
+  // why beside and not merged: a retried slide (failed → processing, the same row) …
+  const failedSnap = row("r1", { mode: "carousel", status: "failed", error: "blocked", completed_at: T(60), params: { carousel: { id: "car2", idx: 1, of: 2, style: "big", n: 1 } } });
+  const retried = row("r1", { mode: "carousel", status: "processing", error: null, completed_at: null, image_urls: null, params: failedSnap.params });
+  check("(4) merged INTO the state, a snapshot `failed` card would shadow its retried row (isStaleRow) — so it is not", mergeRows(mergeRows([], [failedSnap]), [retried])[0].status, "error");
+  check("(4) beside the state, the retried row shows", withSnapshot(mergeRows([], [retried]), mergeRows([], [failedSnap]))[0].status, "generating");
+  // … and a row gone since (archived / cleared / deleted): shown only until the reads finished
+  const stateAfterHydrate = mergeRows([], [row("v1", { created_at: T(10) })]);
+  const seedWithGhost = mergeRows([], [row("v1", { created_at: T(10) }), row("gone", { created_at: T(11) })]);
+  check("(4) a snapshot card the state lacks stands in until live …", withSnapshot(stateAfterHydrate, seedWithGhost).map((j) => j.id), ["gone", "v1"]);
+  ok("(4) … then the state alone, the very array (live: no snapshot)", withSnapshot(stateAfterHydrate, null) === stateAfterHydrate);
+  const optimisticRef: Job = { id: "local-2", jobRef: "atlas:j1", seed: 0, prompt: "x", width: 0, height: 0, status: "queued", startedAt: clock };
+  check("(4) a snapshot card the state has by job ref (an optimistic card) is not shown twice", withSnapshot([optimisticRef], mergeRows([], [row("j1")])).map((j) => j.id), ["local-2"]);
+
+  // 24 h
+  saveFeedSnapshot(session, "u1", dbCards, clock - SNAPSHOT_MAX_AGE_MS - 1);
+  check("(4) older than 24 h: ignored", storedSnapshot(), null);
+  saveFeedSnapshot(session, "u1", dbCards, clock - 23 * 3600_000);
+  check("(4) 23 h old: shown", storedSnapshot()?.length, dbCards.length);
+  saveFeedSnapshot(session, "u1", dbCards, clock);
+  clock += SNAPSHOT_MAX_AGE_MS + 1;
+  check("(4) … a snapshot read once ages out in memory too", storedSnapshot(), null);
+  clock -= SNAPSHOT_MAX_AGE_MS + 1;
+
+  // another account
+  await asUser("u2");
+  check("(4) another user: u1's snapshot is never read for u2", storedSnapshot(), null);
+  session.setItem(feedSnapshotKey("u2"), session.getItem(feedSnapshotKey("u1"))!);
+  check("(4) u1's snapshot under u2's key: its userId says no", [parseFeedSnapshot(session.getItem(feedSnapshotKey("u2")), "u2"), storedSnapshot()], [null, null]);
+  await asUser(null);
+  check("(4) no user known: nothing", storedSnapshot(), null);
+  await asUser("u1");
+
+  // garbage
+  const good = { id: "g1", provider_job_id: null, status: "completed", prompt: "p", params: null, image_urls: null, error: null, created_at: T(1) };
+  check("(4) garbage: not JSON / not a snapshot / rows not a list → null", [parseFeedSnapshot("{oops", "u1"), parseFeedSnapshot("{}", "u1"), parseFeedSnapshot(JSON.stringify({ at: clock, userId: "u1", rows: "x" }), "u1"), parseFeedSnapshot(JSON.stringify({ at: "now", userId: "u1", rows: [] }), "u1"), parseFeedSnapshot(null, "u1")], [null, null, null, null, null]);
+  const mixed = parseFeedSnapshot(JSON.stringify({ at: clock, userId: "u1", rows: [good, null, 5, { ...good, id: "" }, { ...good, id: "g2", prompt: 5 }, { ...good, id: "g3", image_urls: [1] }, { ...good, id: "g4", params: [] }, { ...good, id: "g5", status: undefined }, { ...good, id: "g6", mode: "video" }] }), "u1");
+  check("(4) garbage rows dropped, good ones kept", mixed?.rows.map((r) => r.id), ["g1", "g6"]);
+  session.setItem(feedSnapshotKey("u3"), "not json at all");
+  await asUser("u3");
+  check("(4) a stored snapshot that cannot parse: ignored", storedSnapshot(), null);
+  await asUser("u1");
+
+  // the storage refuses
+  session.refuse = true;
+  check("(4) a refusing storage (quota): saveFeedSnapshot says false — the hook stops writing", saveFeedSnapshot(session, "u1", dbCards, clock), false);
+  session.refuse = false;
+  check("(4) no storage: false", saveFeedSnapshot(null, "u1", dbCards, clock), false);
+
+  // afterReads: done once the reads finished, not when cancelled, also after a throw
+  const seen: string[] = [];
+  const reads = afterReads(() => seen.push("done"), async () => {
+    seen.push("reads");
+  });
+  await reads({ supabase: null as never, cancelled: () => false });
+  await afterReads(() => seen.push("done-cancelled"), async () => {})({ supabase: null as never, cancelled: () => true });
+  await Promise.resolve(
+    afterReads(() => seen.push("done-after-throw"), async () => {
+      throw new Error("x");
+    })({ supabase: null as never, cancelled: () => false }),
+  ).catch(() => seen.push("threw"));
+  check("(4) afterReads: done after the reads; never when cancelled; after a throw too", seen, ["reads", "done", "done-after-throw", "threw"]);
+}
+
+const total = pass + fail;
+console.log(fail ? `${pass}/${total} OK — ${fail} failed` : `${pass}/${total} OK`);
+process.exit(fail ? 1 : 0);

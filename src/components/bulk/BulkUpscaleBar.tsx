@@ -19,11 +19,12 @@
 //     runs the pill says what runs ("Uploading 2 of 5…", "Creating the batch…").
 // Keys (only while this bar is mounted): ⌘⏎ queues; Esc drops the grid's selection. State is the staging
 // store (useBulk().upscale); this file lays it out.
+// INSTANT (2026-10-06, docs/INSTANT.md): the four clip minis are poster stills — VideoStill, never the mp4 at rest.
 
 import { useEffect, type ReactNode } from "react";
 import { useBulk, UPSCALE_CLIPS_BLOCKER, WAN_KEY_BLOCKER, type StagedVideo } from "@/components/bulk/useBulkStaging";
 import BulkTabs from "@/components/bulk/BulkTabs";
-import { firstFrame } from "@/components/bulk/ClipGrid";
+import VideoStill from "@/components/ui/VideoStill";
 import { fmtClock } from "@/components/bar/RunColumn";
 import { openAtlasKeyDialog } from "@/components/rail/AccountPopover";
 import { toast } from "@/components/ui/feedback";
@@ -114,7 +115,7 @@ export default function BulkUpscaleBar({ selection, onClearSelection, onPickClip
           const v = minis[i];
           return v && v.width !== 0 ? (
             <div key={v.id} className="mini">
-              <video src={firstFrame(v.url)} preload="metadata" muted playsInline />
+              <VideoStill src={v.url} thumbWidth={200} hoverPlay={false} className="flow" />
             </div>
           ) : (
             <div key={`e${i}`} className="mini empty" />

@@ -528,7 +528,7 @@ img.rs-lb-media{width:auto;height:auto;object-fit:contain}
 .rs-dayh{position:sticky;top:0;z-index:2;background:var(--rs-surface);display:flex;align-items:center;gap:9px;padding:11px var(--rs-s8) 7px;border-bottom:1px solid var(--rs-line)}
 /* Costs · Content: money is GREEN and prominent everywhere (Daniel).
    .tot = the period total in the sticky header; .rs-money = row-level costs
-   (batch rows, describe lines) — themed token, so both themes stay legible. */
+   (batch rows) — themed token, so both themes stay legible. */
 .rs-dayh .tot{color:var(--rs-ok);font-weight:600;font-size:11.5px}
 .rs-crow .cost.rs-money{color:var(--rs-ok);font-weight:600;font-size:11.5px}
 /* persistent per-tile cost (the .ov meta is hover-only). Top-left (these

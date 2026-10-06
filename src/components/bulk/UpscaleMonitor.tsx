@@ -23,14 +23,14 @@
 //     Cancel batch, Reuse these inputs (→ Bulk › Upscale: upscaleSeedOf).
 // A settled (or cancelled) batch grows the result tiles for review, like Wan's. The lightbox is BulkLightbox
 // (video). Desktop only: BatchMonitor mounts this under PhoneGate.
+// INSTANT (2026-10-06, docs/INSTANT.md): a row's source and result are poster stills; the result's box hover plays it — VideoStill, never the mp4 at rest.
 
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import SidePanel from "@/components/ui/SidePanel";
 import SpendChip from "@/components/costs/SpendChip";
 import { ToastHost } from "@/components/ui/feedback";
 import { confirm } from "@/components/ui/Dialog";
-import SendToBoardChip from "@/components/board/SendToBoardChip";
 import BatchesPopover from "@/components/bulk/BatchesPopover";
 import BulkLightbox from "@/components/bulk/BulkLightbox";
 import TabNote, { type TabNoteState } from "@/components/bulk/TabNote";
@@ -44,7 +44,8 @@ import UpscaleItemDetail, {
   upscaleClipStatus,
   type UpscaleClipCounts,
 } from "@/components/bulk/UpscaleItemDetail";
-import { clipId, firstFrame, hoverPlay } from "@/components/bulk/ClipGrid";
+import { clipId } from "@/components/bulk/ClipGrid";
+import VideoStill from "@/components/ui/VideoStill";
 import { upscaleSeedOf, type UpscaleBatchView } from "@/components/bulk/batchData";
 import { cancelledBreakdown, itemState, shortId, wanEtaSec, type SourceGroup } from "@/components/bulk/bulkDerive";
 import { UPSCALE_SUBMIT_PARALLEL, WAN_NO_KEY_NOTICE } from "@/components/bulk/batchEngineCore";
@@ -101,7 +102,8 @@ function Row({
   onSelect: (itemId: string) => void;
 }) {
   const router = useRouter();
-  const res = useRef<HTMLVideoElement>(null);
+  // the result's box hovered → its still plays (VideoStill `playing`)
+  const [hot, setHot] = useState(false);
   const slot = g.slots[0];
   const it = slot.item;
   const gen = upscaleClipGen(slot, e.gens);
@@ -152,7 +154,7 @@ function Row({
       }}
     >
       <div className="src" title={name}>
-        <video src={firstFrame(it.source_url)} preload="metadata" muted playsInline />
+        <VideoStill src={it.source_url} thumbWidth={200} hoverPlay={false} />
       </div>
       <svg className="arr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
         <path d="M4 12h15M14 7l5 5-5 5" />
@@ -170,12 +172,12 @@ function Row({
             onOpen(it.id);
           }
         }}
-        onMouseEnter={() => hoverPlay(res.current, true)}
-        onMouseLeave={() => hoverPlay(res.current, false)}
+        onMouseEnter={() => setHot(true)}
+        onMouseLeave={() => setHot(false)}
       >
         {out ? (
           <>
-            <video ref={res} src={firstFrame(out)} preload="metadata" muted playsInline loop />
+            <VideoStill src={out} playing={hot} />
             <span className="play">▶</span>
           </>
         ) : failed ? (
@@ -330,9 +332,6 @@ function Rail({ e, v, uc }: { e: BatchEngine; v: UpscaleBatchView; uc: UpscaleCl
             Retry {uc.failed} failed
           </button>
         )}
-        <span className="st-mboard">
-          <SendToBoardChip e={e} />
-        </span>
         <button
           type="button"
           className="st-mbtn bad"

@@ -8,7 +8,8 @@
 //     (imagePalette), a video row's clip (clipPalette), read once per card — the neutral stone tones
 //     meanwhile and when unreadable; its stage off the row (genTintStage). No ticks, no stage words, no
 //     clock, no badges. The shared rAF loop (cardTint onFrame) drives every working card on the page.
-//   done — the media as the page showed it before (a video's LazyVideo first frame, an image's preview).
+//   done — the media as the page showed it before (a video's still — VideoStill: its poster, hover plays it
+//     (INSTANT, 2026-10-06; was LazyVideo's <video> first frame) — an image's preview).
 //     A card seen working in this session brings it into focus out of the tint (0.9 s, the Studio's
 //     reveal — a plain fade under reduced motion) and carries the green "new" dot (in its ▶ badge, else
 //     alone top-left) until its first hover or click.
@@ -29,7 +30,7 @@ import GenTint from "@/components/studio/GenTint";
 import { swapTintStage } from "@/components/studio/SwapTile";
 import { NEUTRAL_PALETTE, clipPalette, imagePalette, type TintStage } from "@/components/studio/cardTint";
 import { clipOf, isActive, paletteOf, swapFailHint, swapOf, tintStageOf } from "@/components/studio/studioJobs";
-import LazyVideo from "@/components/ui/LazyVideo";
+import VideoStill from "@/components/ui/VideoStill";
 import { TileFail } from "@/components/ui/unified";
 import { isSwapJob, type Job } from "@/lib/jobs";
 import { upscaleBadge, upscaleOf } from "@/components/studio/useUpscale";
@@ -157,7 +158,7 @@ export default function GenCard({
     >
       {url &&
         (video ? (
-          <LazyVideo src={url} thumbWidth={thumbWidth} className={media} onReady={() => setLoaded(true)} />
+          <VideoStill src={url} thumbWidth={thumbWidth} className={media} onReady={() => setLoaded(true)} />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img

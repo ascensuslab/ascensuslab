@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { r2Client } from "@/lib/r2";
 import { characterPrefix, ownsCharacter, readUuid } from "@/lib/charactersServer";
+import { readPosterFor } from "@/lib/posterServer";
 import { PRESIGN_SCOPE_KINDS, type PresignScope } from "@/lib/uploadClient";
 import { wardrobePrefix } from "@/lib/wardrobeServer";
 
@@ -20,6 +21,13 @@ import { wardrobePrefix } from "@/lib/wardrobeServer";
 //   { kind: "wardrobe" } → wardrobe/{user}/outfit/, { kind: "backgrounds" } →
 //     wardrobe/{user}/background/, { kind: "misc" } → wardrobe/{user}/misc/ (the
 //     account-wide library; no character).
+// `posterFor` (2026-10-06, docs/INSTANT.md §3 — "everything instant"): { posterFor:
+// <video URL>, size } signs the PUT of that video's still, <video key>.poster.jpg
+// (image/jpeg, 1 byte – 2 MB) — the browser captures the frame at 0.5 s after its
+// own video upload (uploadClient). The video must be on our storage, in the
+// caller's folder (posterServer.readPosterFor: the key's second segment is the
+// user id); no filename / type / scope with it. Presigned PUTs carry no
+// Cache-Control (it would become a signed header the browser must send — r2.ts).
 
 /** A wardrobe scope → its folder under wardrobe/{user}/ (one per wardrobe kind). */
 const WARDROBE_FOLDER: Record<Exclude<PresignScope["kind"], "refs">, string> = {
@@ -36,12 +44,19 @@ export async function POST(req: NextRequest) {
     const user = await requireUser();
     if (!user) return unauthorized();
 
-    const { filename, type, size, scope } = (await req.json()) as {
+    const { filename, type, size, scope, posterFor } = (await req.json()) as {
       filename?: string;
       type?: string;
       size?: number;
       scope?: unknown;
+      posterFor?: unknown;
     };
+    if (posterFor !== undefined) {
+      // a video's still (see the header) — nothing else of the body is read
+      const p = readPosterFor(posterFor, size, user.id);
+      if (!p.ok) return NextResponse.json({ error: p.error }, { status: 400 });
+      return NextResponse.json(await signedPut(p.key, "image/jpeg", p.bytes));
+    }
     const contentType = type?.trim() ?? "";
     const bytes = Number(size);
     const isVideo = contentType.startsWith("video/");
@@ -81,20 +96,24 @@ export async function POST(req: NextRequest) {
     }
     const ext = (filename?.match(/\.[a-z0-9]{1,8}$/i)?.[0] ?? (isVideo ? ".mp4" : ".png")).toLowerCase();
     const key = `${folder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
-
-    const uploadUrl = await getSignedUrl(
-      r2Client(),
-      new PutObjectCommand({
-        Bucket: process.env.R2_BUCKET ?? "realstagram",
-        Key: key,
-        ContentType: contentType,
-        ContentLength: bytes,
-      }),
-      { expiresIn: 600 },
-    );
-    const base = process.env.CLOUDFLARE_R2_PUBLIC_URL ?? "https://storage.realstagram.ai";
-    return NextResponse.json({ uploadUrl, publicUrl: `${base.replace(/\/$/, "")}/${key}` });
+    return NextResponse.json(await signedPut(key, contentType, bytes));
   } catch (err) {
     return failed(err);
   }
+}
+
+/** The signed PUT for `key` (600 s) and the file's public URL once it is there. */
+async function signedPut(key: string, contentType: string, bytes: number): Promise<{ uploadUrl: string; publicUrl: string }> {
+  const uploadUrl = await getSignedUrl(
+    r2Client(),
+    new PutObjectCommand({
+      Bucket: process.env.R2_BUCKET ?? "realstagram",
+      Key: key,
+      ContentType: contentType,
+      ContentLength: bytes,
+    }),
+    { expiresIn: 600 },
+  );
+  const base = process.env.CLOUDFLARE_R2_PUBLIC_URL ?? "https://storage.realstagram.ai";
+  return { uploadUrl, publicUrl: `${base.replace(/\/$/, "")}/${key}` };
 }

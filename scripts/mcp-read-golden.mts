@@ -773,7 +773,8 @@ section("F list_characters, list_wardrobe, trim_clip, reconcile");
 
   const empty = await connect(ctxOf(new FakeDb()));
   const rec = await empty.call("reconcile");
-  ok("F reconcile on an account with nothing in flight", !rec.isError && eq((rec.structuredContent as Obj).generations, { checked: 0, completed: 0, failed: 0, skipped: 0 }), rec.structuredContent);
+  // the whole answer is { generations } — the describes half went with the Describe page (2026-10-06)
+  ok("F reconcile on an account with nothing in flight: { generations } only", !rec.isError && eq(rec.structuredContent, { generations: { checked: 0, completed: 0, failed: 0, skipped: 0 } }), rec.structuredContent);
   const noChars = await empty.call("list_characters");
   ok("F list_characters on an empty account", eq(noChars.structuredContent, { characters: [], count: 0 }), noChars.structuredContent);
   await empty.close();

@@ -20,20 +20,21 @@
 // 2026-09-26 (Daniel): the header's right side says whether the tab still matters (TabNote) —
 // "Keep this tab open" while the loop still has clips to enhance / send, "You can close this tab"
 // once every clip is on Atlas, "Paused · press Resume…" when the loop stopped with clips unsent.
+// INSTANT (2026-10-06, docs/INSTANT.md): a row's source and result are poster stills; the result's box hover plays it — VideoStill, never the mp4 at rest.
 
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import SidePanel from "@/components/ui/SidePanel";
 import SpendChip from "@/components/costs/SpendChip";
 import { ToastHost } from "@/components/ui/feedback";
 import { confirm } from "@/components/ui/Dialog";
-import SendToBoardChip from "@/components/board/SendToBoardChip";
 import BatchesPopover from "@/components/bulk/BatchesPopover";
 import BulkLightbox from "@/components/bulk/BulkLightbox";
 import WanItemDetail from "@/components/bulk/WanItemDetail";
 import TabNote, { type TabNoteState } from "@/components/bulk/TabNote";
 import { batchAvatarUrl, useBatchCharacter } from "@/components/bulk/useBatchCharacter";
-import { LookThumbs, clipId, firstFrame, hoverPlay } from "@/components/bulk/ClipGrid";
+import { LookThumbs, clipId } from "@/components/bulk/ClipGrid";
+import VideoStill from "@/components/ui/VideoStill";
 import { wanItemView, wanSeedOf, type WanBatchView } from "@/components/bulk/batchData";
 import { cancelledBreakdown, genElapsedSec, itemState, shortId, wanEtaSec, wanMatchLine, type SourceGroup } from "@/components/bulk/bulkDerive";
 import { WAN_NO_KEY_NOTICE, WAN_SUBMIT_PARALLEL } from "@/components/bulk/batchEngineCore";
@@ -125,7 +126,8 @@ function Row({
   onSelect: (itemId: string) => void;
 }) {
   const router = useRouter();
-  const res = useRef<HTMLVideoElement>(null);
+  // the result's box hovered → its still plays (VideoStill `playing`)
+  const [hot, setHot] = useState(false);
   const slot = g.slots[0];
   const it = slot.item;
   const gen = slot.gen;
@@ -172,7 +174,7 @@ function Row({
       }}
     >
       <div className="src" title={name}>
-        <video src={firstFrame(g.sourceUrl)} preload="metadata" muted playsInline />
+        <VideoStill src={g.sourceUrl} thumbWidth={200} hoverPlay={false} />
       </div>
       {/* R8: the clip's own outfit / background (its snapshot), when it has one */}
       <span className="st-mlook">
@@ -198,12 +200,12 @@ function Row({
             onOpen(it.id);
           }
         }}
-        onMouseEnter={() => hoverPlay(res.current, true)}
-        onMouseLeave={() => hoverPlay(res.current, false)}
+        onMouseEnter={() => setHot(true)}
+        onMouseLeave={() => setHot(false)}
       >
         {out ? (
           <>
-            <video ref={res} src={firstFrame(out)} preload="metadata" muted playsInline loop />
+            <VideoStill src={out} playing={hot} />
             <span className="play">▶</span>
           </>
         ) : failed ? (
@@ -342,11 +344,6 @@ function Rail({
           >
             Retry {counts.failed} failed
           </button>
-        )}
-        {!phone && (
-          <span className="st-mboard">
-            <SendToBoardChip e={e} />
-          </span>
         )}
         {!phone && cancelBtn}
       </div>

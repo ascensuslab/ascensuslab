@@ -1,8 +1,9 @@
 "use client";
 
 // Live $-spend over a window (usd billing mode): sums real gpuSeconds where
-// the webhook captured them, estimates the rest, adds a flat per-describe
-// figure. Powers the top-bar "$ this week" chip and the Costs page summary.
+// the webhook captured them, estimates the rest. Powers the top-bar "$ this
+// week" chip and the Costs page summary. (The flat per-describe figure went
+// with the Describe page — Daniel, 2026-10-06.)
 // Refreshes on the same "credits-changed" event the balance uses (fired after
 // every submit/refund), so the chip moves as work lands.
 // Wan 3.0 videos (params.wan) are BYOK like carousels: Atlas bills the user's
@@ -21,7 +22,6 @@ import { readUpscaleParams } from "@/lib/jobs";
 import {
   DEFAULT_IMAGE_GPU_SEC,
   DEFAULT_VIDEO_GPU_SEC,
-  EST_DESCRIBE_USD,
   gpuUsd,
   rowGpuSeconds,
 } from "@/lib/pricing";
@@ -31,7 +31,6 @@ export type SpendSummary = {
   imageCount: number;
   /** app-billed (RunPod) videos — Wan 3.0 videos are counted in wanVideoCount */
   videoCount: number;
-  describeCount: number;
   /** finished carousel slides (Atlas, flat-priced — not RunPod rows) */
   carouselCount: number;
   /** finished Wan 3.0 videos (BYOK: billed to the user's own Atlas key) */
@@ -49,7 +48,6 @@ const EMPTY: SpendSummary = {
   totalUsd: 0,
   imageCount: 0,
   videoCount: 0,
-  describeCount: 0,
   carouselCount: 0,
   wanVideoCount: 0,
   wanVideoUsd: 0,
@@ -108,11 +106,7 @@ export function rowUsd(r: SpendRow): number {
   return gpuUsd(isVideoRow(r) ? DEFAULT_VIDEO_GPU_SEC : DEFAULT_IMAGE_GPU_SEC);
 }
 
-function summarizeSpend(
-  rows: Row[],
-  describeCount: number,
-  carouselCount = 0,
-): SpendSummary {
+function summarizeSpend(rows: Row[], carouselCount = 0): SpendSummary {
   let totalUsd = 0;
   let imageCount = 0;
   let videoCount = 0;
@@ -141,14 +135,12 @@ function summarizeSpend(
       totalUsd += gpuUsd(video ? DEFAULT_VIDEO_GPU_SEC : DEFAULT_IMAGE_GPU_SEC);
     }
   }
-  totalUsd += describeCount * EST_DESCRIBE_USD;
   // carousels are BYOK (Phase Z3): Atlas bills the user's own key directly,
   // so slides are NOT app spend — carouselCount stays for context only
   return {
     totalUsd,
     imageCount,
     videoCount,
-    describeCount,
     carouselCount,
     wanVideoCount,
     wanVideoUsd,
@@ -169,7 +161,7 @@ export function useSpend(days = 7): SpendSummary & { refresh: () => void } {
       // an unpaged read silently halved the spend figure. Archived rows are not
       // counted (phase-ag, 2026-09-26): their spend is recorded once in
       // archive/image-pipeline/ARCHIVED_SPEND_2026-09-26.md, not in the app.
-      const [gens, { count: dCount }, carouselRes] = await Promise.all([
+      const [gens, carouselRes] = await Promise.all([
         pageAll<Row>((from, to) =>
           supabase
             .from("generations")
@@ -180,11 +172,6 @@ export function useSpend(days = 7): SpendSummary & { refresh: () => void } {
             .order("created_at")
             .range(from, to),
         ),
-        supabase
-          .from("describes")
-          .select("id", { count: "exact", head: true })
-          .is("archived_at", null)
-          .gte("created_at", since),
         // pre-migration safe: a missing carousel_slides table just counts 0
         supabase
           .from("carousel_slides")
@@ -193,7 +180,7 @@ export function useSpend(days = 7): SpendSummary & { refresh: () => void } {
           .gte("completed_at", since)
           .then((r) => r, () => ({ count: 0 })),
       ]);
-      setSum(summarizeSpend(gens, dCount ?? 0, (carouselRes as { count: number | null }).count ?? 0));
+      setSum(summarizeSpend(gens, (carouselRes as { count: number | null }).count ?? 0));
     })();
   }, [days]);
 

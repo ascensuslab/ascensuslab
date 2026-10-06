@@ -17,12 +17,14 @@
 // Also here, pure, for the monitor's rows (UpscaleMonitor imports them — one direction, no cycle): a clip's
 // generation (its linked row, else the unlinked live one of a submit in flight — swapRowView.unlinkedLive, the
 // same params.bulk.itemId rule), its state and words, the counts, its name / frame, and the clip as a feed Job.
+// INSTANT (2026-10-06, docs/INSTANT.md): the output (else the source) is its poster still — VideoStill, never the mp4 at rest.
 
 import { useRouter } from "next/navigation";
 import SidePanel from "@/components/ui/SidePanel";
 import StatusPill, { type PillState } from "@/components/ui/StatusPill";
 import { useKeyMeta } from "@/components/rail/AccountPopover";
-import { clipId, firstFrame } from "@/components/bulk/ClipGrid";
+import { clipId } from "@/components/bulk/ClipGrid";
+import VideoStill from "@/components/ui/VideoStill";
 import { unlinkedLive } from "@/components/bulk/swapRowView";
 import type { UpscaleBatchView } from "@/components/bulk/batchData";
 import type { GenRow } from "@/components/bulk/batchEngineCore";
@@ -230,13 +232,13 @@ export default function UpscaleItemDetail({
               title={out ? "open · ← → · i · esc" : undefined}
             >
               {out ? (
-                <video src={firstFrame(out)} preload="metadata" muted playsInline />
+                <VideoStill src={out} hoverPlay={false} />
               ) : failed ? (
                 <span className="wash" />
               ) : active ? (
                 <span className="st-shimmer" />
               ) : (
-                <video src={firstFrame(it.source_url)} preload="metadata" muted playsInline />
+                <VideoStill src={it.source_url} hoverPlay={false} />
               )}
             </button>
             <div className="facts">

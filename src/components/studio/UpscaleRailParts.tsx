@@ -8,6 +8,7 @@
 //   UpscaleFoot — Download original (the mirrored mp4, untouched — its size), then Upscale (this result
 //                 again — an upscale of an upscale is allowed) and Run again (its source + resolution back in
 //                 the Upscale tab), each only when the page gives it
+// INSTANT (2026-10-06, docs/INSTANT.md): the source's first frame is its poster still (VideoStill), never the mp4.
 
 import StatusPill from "@/components/ui/StatusPill";
 import Button from "@/components/ui/Button";
@@ -19,6 +20,7 @@ import { engineName, upscaleOf, upscaleUsdOf } from "@/components/studio/useUpsc
 import { downloadUrl } from "@/lib/download";
 import { fmtUsdFlat } from "@/lib/pricing";
 import type { Job } from "@/lib/jobs";
+import VideoStill from "@/components/ui/VideoStill";
 
 /** "$0.03" — a sub-cent figure keeps its third digit ("$0.006", the rate "$0.003") */
 const money = (usd: number) => (usd < 0.01 ? `$${usd.toFixed(3)}` : fmtUsdFlat(usd));
@@ -34,7 +36,7 @@ export function UpscaleRail({ job, sourceTitle, onSource }: { job: Job; sourceTi
   const took = job.completedAt && job.startedAt ? fmtClock((job.completedAt - job.startedAt) / 1000) : null;
   const when = new Date(job.startedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   const src = up.sourceUrl;
-  const thumb = src ? <video src={`${src}#t=0.5`} preload="metadata" muted playsInline /> : <i />;
+  const thumb = src ? <VideoStill src={src} thumbWidth={200} hoverPlay={false} /> : <i />;
   const srcName = sourceTitle || (src ? fileName(src) : "") || "—";
   return (
     <>

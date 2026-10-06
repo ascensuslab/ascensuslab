@@ -8,7 +8,8 @@
 //   jobs        generations rows (ROW_COLUMNS) → rowToJob (src/lib/jobs.ts), the Studio feed's filters
 //               (archived_at is null; dismissed_at is null unless asked — useJobsFeed.ts)
 //   trim        readVideoTrimBody + trimClip (src/lib/trimServer.ts, the /api/video/trim core; ffmpeg, free)
-//   reconcile   reconcileUserGenerations + reconcileUserDescribes (the /api/reconcile core, this user only)
+//   reconcile   reconcileUserGenerations (the /api/reconcile core, this user only; the describes half went with the
+//               Describe page — Daniel, 2026-10-06)
 //   presign     presignUpload (src/lib/mcp/presign.ts — /api/upload/presign's rules, the route's core being inline):
 //               a signed PUT to R2 for a LOCAL client (Claude Code) that holds the file; the web chat cannot use it
 // Also the answer helpers the other read-slice modules (trending.ts, prompt.ts) share: a result is JSON in a text
@@ -20,7 +21,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { CHARACTER_ROLES, defaultAsset, type CharacterWithAssets } from "@/lib/characters";
 import { listCharactersForUser, readUuid } from "@/lib/charactersServer";
-import { reconcileUserDescribes } from "@/lib/describes";
 import { reconcileUserGenerations } from "@/lib/generations";
 import { readCarouselParams } from "@/lib/carousel/types";
 import { ROW_COLUMNS, isVideoJob, readUpscaleParams, rowToJob, type GenRow } from "@/lib/jobs";
@@ -546,16 +546,13 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
       description:
         "Ask the providers (Atlas for videos, RunPod for images) about the user's queued / running jobs and settle the finished ones — " +
         "the same sweep the Studio runs. Safe to call any time; stops after ≈ 20 s (the rest waits for the next call). " +
-        "Answers counts: {generations: {checked, completed, failed, skipped}, describes}.",
+        "Answers counts: {generations: {checked, completed, failed, skipped}}.",
       inputSchema: READ_SHAPES.reconcile,
     },
     async () =>
       answer("reconcile", async () => {
-        const [generations, describes] = await Promise.all([
-          reconcileUserGenerations(ctx.admin, ctx.userId),
-          reconcileUserDescribes(ctx.admin, ctx.userId).catch(() => null),
-        ]);
-        return { generations, describes };
+        const generations = await reconcileUserGenerations(ctx.admin, ctx.userId);
+        return { generations };
       }),
   );
 

@@ -7,21 +7,26 @@ const SHARP_LINUX = [
 ];
 
 const nextConfig: NextConfig = {
-  // Phase Z7: the board trim route spawns the ffmpeg-static binary — keep it
-  // out of the bundler but inside the traced function files (Fluid Compute
-  // allows the ~80MB binary). Wan 3.0 (2026-09-24): both video routes spawn it
-  // too — analyze measures the clip and re-encodes one over 8 MB for Gemini,
-  // generate measures it (the 14 s / 30 s limits and the length default).
-  // Bulk Wan (2026-09-25): its per-clip analyze and generate routes do the same.
+  // Every route that SPAWNS the ffmpeg-static binary lists it here — keep it out of the bundler but
+  // inside the traced function files (Fluid Compute allows the ~80MB binary; first used by the Board's
+  // trim, Phase Z7). Wan 3.0 (2026-09-24): both video routes spawn it — analyze measures the clip and
+  // re-encodes one over 8 MB for Gemini, generate measures it (the 14 s / 30 s limits and the length
+  // default). Bulk Wan (2026-09-25): its per-clip analyze and generate routes do the same.
   // Redesign (2026-09 §6): /api/video/trim cuts an over-long clip (src/lib/trimServer.ts).
   // 2026-09-26, first production deploy of the Wan routes: every route that imports sharp
-  // (src/lib/wan/media.ts, describe/prepare) answered 500 on Vercel — "Could not load the sharp
-  // module using the linux-x64 runtime … libvips-cpp.so.8.18.3: cannot open shared object file".
-  // The .node addon was traced, the libvips .so it dlopens (a linker dependency the tracer cannot
-  // see) was not. So: sharp stays external and BOTH Linux packages ship with those functions.
+  // (src/lib/wan/media.ts) answered 500 on Vercel — "Could not load the sharp module using the
+  // linux-x64 runtime … libvips-cpp.so.8.18.3: cannot open shared object file". The .node addon was
+  // traced, the libvips .so it dlopens (a linker dependency the tracer cannot see) was not. So: sharp
+  // stays external and BOTH Linux packages ship with those functions.
+  // 2026-10-06 (docs/INSTANT.md, "everything instant"): posters — src/lib/posterServer.ts spawns ffmpeg
+  // for a video's still in the settle (the Atlas webhook, /api/reconcile and its cron; the MCP routes
+  // already ship it), the trending copy and the on-demand GET /api/media/poster. The settle routes ship
+  // sharp too: a carousel slide the content filter blocked is sent again from the settle
+  // (carousel/retry.ts → wan/media.ts, which loads sharp). The Board and Describe were removed that day
+  // (their /api/board/trim and /api/describe/prepare entries and the /next/describe redirect with them;
+  // /board and /describe now redirect to the Studio, below).
   serverExternalPackages: ["ffmpeg-static", "sharp"],
   outputFileTracingIncludes: {
-    "/api/board/trim": ["./node_modules/ffmpeg-static/ffmpeg"],
     "/api/video/trim": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/video/analyze": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/video": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
@@ -36,7 +41,12 @@ const nextConfig: NextConfig = {
     "/api/mcp/*": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/bulk/analyze-wan": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/bulk/generate-wan": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    "/api/describe/prepare": SHARP_LINUX,
+    // Posters (2026-10-06): the on-demand route, the settle's three callers, the trending copy
+    "/api/media/poster": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/webhooks/atlas": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/reconcile": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/cron/reconcile": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/trending/copy": ["./node_modules/ffmpeg-static/ffmpeg"],
   },
   // R4 flip: the redesign moved from the /next preview routes to the bare
   // routes. Old bookmarks keep working. (Redirects run before middleware, so
@@ -46,7 +56,6 @@ const nextConfig: NextConfig = {
       { source: "/next", destination: "/", permanent: false },
       { source: "/next/bulk", destination: "/bulk", permanent: false },
       { source: "/next/bulk/:batchId", destination: "/bulk/:batchId", permanent: false },
-      { source: "/next/describe", destination: "/describe", permanent: false },
       { source: "/next/history", destination: "/history", permanent: false },
       { source: "/next/credits", destination: "/credits", permanent: false },
       { source: "/next/login", destination: "/login", permanent: false },
@@ -57,6 +66,9 @@ const nextConfig: NextConfig = {
       { source: "/imports", destination: "/", permanent: false },
       { source: "/carousels", destination: "/", permanent: false },
       { source: "/carousels/:carouselId", destination: "/", permanent: false },
+      // Board and Describe were removed 2026-10-06 — stale links land on the Studio.
+      { source: "/board", destination: "/", permanent: false },
+      { source: "/describe", destination: "/", permanent: false },
     ];
   },
 };
