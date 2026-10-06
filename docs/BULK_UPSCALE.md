@@ -82,7 +82,7 @@ per-source claim refuses (`startUpscaleJob` step 2).
                                                   // unlinked row of this clip (adopted: an orphan > 300 s, now linked)
 → 200 { skipped: true, claimed: true }            // another request holds this clip's claim
 → 428 { error: "no_atlas_key" }                   // no active key — before the claim: nothing written, no clip blamed
-→ 502 { error, keyRefused: true, generationId }   // Atlas refused the key at the submit — the clip NOT blamed, NOT linked
+→ 502 { error, keyRefused: true, generationId }   // the key was refused at the submit — the clip NOT blamed, NOT linked
 → 400 { error: "bad itemId" | "bad batchId" } · 404 "item not found" / "not an upscale batch item" · 409 "batch cancelled"
 → 400 / 500 / 502 { error, generationId? }        // startUpscaleJob's refusal / failure (after the claim): the item gets
                                                   // error "submit: <error>" (+ generation_id when a row was written)
@@ -97,7 +97,7 @@ SET params = {…base, submitClaim: now}` where `generation_id` is what was read
 300 s, `RETURNING id` — 0 rows → `{ skipped, claimed }` → `startUpscaleJob({ body: { url: source_url, resolution },
 deadlineMs, bulk: { batchId, itemId, idx } })` → success: the item `{ generation_id, error: null, params: {…base,
 seconds} }` (retried once), the batch `preparing → running` (conditional). Its refusals: **428** (the key went between
-the reads) → released, 428 · **"Atlas refused the key …"** (`isKeyRefusal`, pinned in the golden against the real words)
+the reads) → released, 428 · **"The key … was refused …"** (`isKeyRefusal`, pinned in the golden against the real words — the old "Atlas refused the key …" still matches for rows saved before 2026-10-06)
 → released, not linked, no error → 502 `keyRefused` · **409** (the same clip at this resolution already upscaling — the
 Studio, another batch) → **502** (409 = "batch cancelled" to the engine) + the item's words · anything else → the item's
 `submit: …` with startUpscaleJob's status. Every exit after the claim drops `submitClaim`; a throw releases it and rethrows.

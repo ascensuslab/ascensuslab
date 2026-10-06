@@ -17,13 +17,13 @@
 //   Middle: SlidePlan (components/carousel — shared with Bulk › Carousels): "Slide plan · styles · poses per style",
 //     4 equal tiles.
 //   Run column 196: the count in mono 28 ("8 slides"), "+ the original" under it, then at the foot "$0.028 / slide",
-//     the note "8 slides ≈ $0.23 · on your Atlas key" and Generate (⌘⏎). Blocked: Generate at 40 % and the note says
+//     the note "8 slides ≈ $0.23 · on your key" and Generate (⌘⏎). Blocked: Generate at 40 % and the note says
 //     why in --text, in CAROUSEL.md's order; a click explains (the file picker · the picker · her page · the first
 //     style · the key dialog).
 // Keys (only while this bar is mounted): ⌘⏎ generates; Esc closes the topmost layer (picker › pinned face peek ›
 // phone sheet); a pasted picture becomes the photo.
 // Phone (≤ 700 px): the sheet path like Image — collapsed = PhoneCarouselSummary (grabber, the mode seg, the photo +
-// character minis, "Carousel · 8 slides", the plan summary, "≈ $0.23 · on your Atlas key", Generate 48 px); a tap
+// character minis, "Carousel · 8 slides", the plan summary, "≈ $0.23 · on your key", Generate 48 px); a tap
 // expands it into one column: photo / character / + (96×128), the style rows (60 px, 44 px steppers), the total and
 // Generate pinned at the foot. No hover: a tap on the character pins the face peek as a sheet.
 
@@ -102,7 +102,7 @@ export default function CarouselBar() {
     else if (why.endsWith("has no face picture")) {
       if (c) router.push(`/characters/${c.id}`);
     } else if (why === "Pick at least one style") planRef.current?.querySelector<HTMLButtonElement>("[role=checkbox]")?.focus();
-    else if (why.startsWith("Add your Atlas key")) s.video.openKeyPanel();
+    else if (why.startsWith("Add your API key")) s.video.openKeyPanel();
   };
   const generate = () => {
     const why = cr.generate();
@@ -273,7 +273,7 @@ export default function CarouselBar() {
         <b className="num">
           {cr.slides} slides · ≈ {fmtSlidesUsd(cr.slides)}
         </b>
-        <span className={blocked ? "why" : undefined}>{blocked ?? `${PER_SLIDE} / slide · on your Atlas key`}</span>
+        <span className={blocked ? "why" : undefined}>{blocked ?? `${PER_SLIDE} / slide · on your key`}</span>
       </div>
       <div className="st-go">
         <button type="button" className="st-primary cr-go48" aria-disabled={blocked ? true : undefined} onClick={() => (blocked ? explain(blocked) : generate())}>
@@ -343,7 +343,7 @@ export default function CarouselBar() {
             avatar={avatar}
             slides={cr.slides}
             summary={planSummary(cr.plan)}
-            note={blocked ?? `≈ ${fmtSlidesUsd(cr.slides)} · on your Atlas key`}
+            note={blocked ?? `≈ ${fmtSlidesUsd(cr.slides)} · on your key`}
             blocked={!!blocked}
             onOpen={() => setSheetOpen(true)}
             onGenerate={() => (blocked ? explain(blocked) : generate())}

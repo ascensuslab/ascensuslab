@@ -1,0 +1,677 @@
+{
+  "info": {
+    "title": "AtlasCloud API",
+    "version": "1.0.0",
+    "description": "The AtlasCloud API."
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/model/generateAudio": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "The request status."
+          }
+        }
+      },
+      "x-api-name": "model_run"
+    },
+    "/api/v1/model/prediction/{request_id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "description": "Request ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "Result of the request."
+          }
+        }
+      },
+      "x-api-name": "model_result"
+    }
+  },
+  "components": {
+    "schemas": {
+      "Input": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Model name.",
+            "default": "bytedance/seed-audio-1.0",
+            "enum": [
+              "bytedance/seed-audio-1.0"
+            ]
+          },
+          "text": {
+            "description": "Prompt or text to synthesize into audio. For audio-reference generation, cite the provider-specific audio reference placeholders supported by the upstream service.",
+            "type": "string",
+            "default": "A phone vibrates first, then a calm male voice says: Welcome to Seed Audio.",
+            "x-ui-component": "textarea"
+          },
+          "references": {
+            "description": "Optional reference resources. Omit for text-only generation. Add up to 3 audio/speaker references or 1 image reference. Each item must choose exactly one source.",
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "description": "One reference resource for Seed Audio. Choose exactly one reference source. Audio sources support up to 3 items; image sources support only 1 item and cannot be mixed with audio or speaker sources.",
+              "type": "object",
+              "properties": {
+                "speaker": {
+                  "description": "Use a preset Doubao TTS 2.0 voice ID or a cloned voice ID.",
+                  "type": "string",
+                  "enum": [
+                    "zh_female_vv_uranus_bigtts",
+                    "zh_female_xiaohe_uranus_bigtts",
+                    "zh_male_m191_uranus_bigtts",
+                    "zh_male_taocheng_uranus_bigtts",
+                    "zh_male_liufei_uranus_bigtts",
+                    "zh_female_sophie_uranus_bigtts",
+                    "zh_female_qingxinnvsheng_uranus_bigtts",
+                    "zh_female_cancan_uranus_bigtts",
+                    "zh_female_tianmeitaozi_uranus_bigtts",
+                    "zh_male_ruyayichen_uranus_bigtts"
+                  ],
+                  "x-ui-component": "voice-select",
+                  "x-enum-options": {
+                    "zh_female_vv_uranus_bigtts": {
+                      "name": "Vivi 2.0",
+                      "language": "zh",
+                      "gender": "female",
+                      "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_vv_uranus_bigtts.mp3"
+                    },
+                    "zh_female_xiaohe_uranus_bigtts": {
+                      "name": "Xiaohe 2.0",
+                      "language": "zh",
+                      "gender": "female",
+                      "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_xiaohe_uranus_bigtts.mp3"
+                    },
+                    "zh_male_m191_uranus_bigtts": {
+                      "name": "Yunzhou 2.0",
+                      "language": "zh",
+                      "gender": "male",
+                      "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_m191_uranus_bigtts.mp3"
+                    },
+                    "zh_male_taocheng_uranus_bigtts": {
+                      "name": "Xiaotian 2.0",
+                      "language": "zh",
+                      "gender": "male",
+                      "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_taocheng_uranus_bigtts.mp3"
+                    },
+                    "zh_male_liufei_uranus_bigtts": {
+                      "name": "Liufei 2.0",
+                      "language": "zh",
+                      "gender": "male",
+                      "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_liufei_uranus_bigtts.mp3"
+                    },
+                    "zh_female_sophie_uranus_bigtts": {
+                      "name": "Sophie 2.0",
+                      "language": "zh",
+                      "gender": "female",
+                      "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_sophie_uranus_bigtts.mp3"
+                    },
+                    "zh_female_qingxinnvsheng_uranus_bigtts": {
+                      "name": "Fresh Female 2.0",
+                      "language": "zh",
+                      "gender": "female",
+                      "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_qingxinnvsheng_uranus_bigtts.mp3"
+                    },
+                    "zh_female_cancan_uranus_bigtts": {
+                      "name": "Cancan 2.0",
+                      "language": "zh",
+                      "gender": "female",
+                      "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_cancan_uranus_bigtts.mp3"
+                    },
+                    "zh_female_tianmeitaozi_uranus_bigtts": {
+                      "name": "Sweet Peach 2.0",
+                      "language": "zh",
+                      "gender": "female",
+                      "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_tianmeitaozi_uranus_bigtts.mp3"
+                    },
+                    "zh_male_ruyayichen_uranus_bigtts": {
+                      "name": "Yichen 2.0",
+                      "language": "zh",
+                      "gender": "male",
+                      "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_ruyayichen_uranus_bigtts.mp3"
+                    }
+                  }
+                },
+                "audio_url": {
+                  "description": "Use a remote reference audio file URL.",
+                  "type": "string",
+                  "x-ui-component": "uploader",
+                  "title": "Audio URL",
+                  "x-ui-exclusive-group": "ref_source"
+                },
+                "audio_data": {
+                  "description": "Paste a Base64-encoded reference audio file.",
+                  "type": "string",
+                  "x-ui-component": "textarea",
+                  "title": "Audio (Base64)",
+                  "x-ui-exclusive-group": "ref_source"
+                },
+                "image_url": {
+                  "description": "Use a remote reference image URL.",
+                  "type": "string",
+                  "x-ui-component": "uploader",
+                  "title": "Image URL",
+                  "x-ui-exclusive-group": "ref_source"
+                },
+                "image_data": {
+                  "description": "Paste a Base64-encoded reference image file.",
+                  "type": "string",
+                  "x-ui-component": "textarea",
+                  "title": "Image (Base64)",
+                  "x-ui-exclusive-group": "ref_source"
+                }
+              },
+              "x-ui-oneOf-label": "Reference Source",
+              "x-ui-exclusive-group": "ref_source",
+              "oneOf": [
+                {
+                  "title": "Preset voice",
+                  "required": [
+                    "speaker"
+                  ],
+                  "properties": {
+                    "speaker": {
+                      "description": "Use a preset Doubao TTS 2.0 voice ID or a cloned voice ID.",
+                      "type": "string",
+                      "enum": [
+                        "zh_female_vv_uranus_bigtts",
+                        "zh_female_xiaohe_uranus_bigtts",
+                        "zh_male_m191_uranus_bigtts",
+                        "zh_male_taocheng_uranus_bigtts",
+                        "zh_male_liufei_uranus_bigtts",
+                        "zh_female_sophie_uranus_bigtts",
+                        "zh_female_qingxinnvsheng_uranus_bigtts",
+                        "zh_female_cancan_uranus_bigtts",
+                        "zh_female_tianmeitaozi_uranus_bigtts",
+                        "zh_male_ruyayichen_uranus_bigtts"
+                      ],
+                      "x-ui-component": "voice-select",
+                      "x-enum-options": {
+                        "zh_female_vv_uranus_bigtts": {
+                          "name": "Vivi 2.0",
+                          "language": "zh",
+                          "gender": "female",
+                          "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_vv_uranus_bigtts.mp3"
+                        },
+                        "zh_female_xiaohe_uranus_bigtts": {
+                          "name": "Xiaohe 2.0",
+                          "language": "zh",
+                          "gender": "female",
+                          "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_xiaohe_uranus_bigtts.mp3"
+                        },
+                        "zh_male_m191_uranus_bigtts": {
+                          "name": "Yunzhou 2.0",
+                          "language": "zh",
+                          "gender": "male",
+                          "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_m191_uranus_bigtts.mp3"
+                        },
+                        "zh_male_taocheng_uranus_bigtts": {
+                          "name": "Xiaotian 2.0",
+                          "language": "zh",
+                          "gender": "male",
+                          "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_taocheng_uranus_bigtts.mp3"
+                        },
+                        "zh_male_liufei_uranus_bigtts": {
+                          "name": "Liufei 2.0",
+                          "language": "zh",
+                          "gender": "male",
+                          "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_liufei_uranus_bigtts.mp3"
+                        },
+                        "zh_female_sophie_uranus_bigtts": {
+                          "name": "Sophie 2.0",
+                          "language": "zh",
+                          "gender": "female",
+                          "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_sophie_uranus_bigtts.mp3"
+                        },
+                        "zh_female_qingxinnvsheng_uranus_bigtts": {
+                          "name": "Fresh Female 2.0",
+                          "language": "zh",
+                          "gender": "female",
+                          "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_qingxinnvsheng_uranus_bigtts.mp3"
+                        },
+                        "zh_female_cancan_uranus_bigtts": {
+                          "name": "Cancan 2.0",
+                          "language": "zh",
+                          "gender": "female",
+                          "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_cancan_uranus_bigtts.mp3"
+                        },
+                        "zh_female_tianmeitaozi_uranus_bigtts": {
+                          "name": "Sweet Peach 2.0",
+                          "language": "zh",
+                          "gender": "female",
+                          "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_tianmeitaozi_uranus_bigtts.mp3"
+                        },
+                        "zh_male_ruyayichen_uranus_bigtts": {
+                          "name": "Yichen 2.0",
+                          "language": "zh",
+                          "gender": "male",
+                          "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_ruyayichen_uranus_bigtts.mp3"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "title": "Audio URL",
+                  "required": [
+                    "audio_url"
+                  ],
+                  "properties": {
+                    "audio_url": {}
+                  }
+                },
+                {
+                  "title": "Audio (Base64)",
+                  "required": [
+                    "audio_data"
+                  ],
+                  "properties": {
+                    "audio_data": {}
+                  }
+                },
+                {
+                  "title": "Image URL",
+                  "required": [
+                    "image_url"
+                  ],
+                  "properties": {
+                    "image_url": {}
+                  }
+                },
+                {
+                  "title": "Image (Base64)",
+                  "required": [
+                    "image_data"
+                  ],
+                  "properties": {
+                    "image_data": {}
+                  }
+                }
+              ]
+            },
+            "x-ui-array-mode": "oneOf-source-list"
+          },
+          "format": {
+            "description": "Output audio format.",
+            "type": "string",
+            "default": "mp3",
+            "enum": [
+              "mp3",
+              "wav",
+              "pcm",
+              "ogg_opus"
+            ],
+            "x-ui-component": "select"
+          },
+          "sample_rate": {
+            "description": "Output sample rate.",
+            "type": "integer",
+            "default": 24000,
+            "enum": [
+              8000,
+              16000,
+              24000,
+              32000,
+              44100,
+              48000
+            ],
+            "x-ui-component": "select"
+          },
+          "pitch_rate": {
+            "description": "Pitch adjustment. Range [-12, 12], default 0.",
+            "type": "integer",
+            "default": 0,
+            "minimum": -12,
+            "maximum": 12,
+            "x-ui-component": "slider"
+          },
+          "speech_rate": {
+            "description": "Speech speed adjustment. Range [-50, 100], where 100 means 2.0x and -50 means 0.5x.",
+            "type": "integer",
+            "default": 0,
+            "minimum": -50,
+            "maximum": 100,
+            "x-ui-component": "slider"
+          },
+          "loudness_rate": {
+            "description": "Loudness adjustment. Range [-50, 100], where 100 means 2.0x loudness and -50 means 0.5x.",
+            "type": "integer",
+            "default": 0,
+            "minimum": -50,
+            "maximum": 100,
+            "x-ui-component": "slider"
+          }
+        },
+        "required": [
+          "model",
+          "text"
+        ],
+        "type": "object",
+        "x-order-properties": [
+          "model",
+          "text",
+          "references",
+          "format",
+          "sample_rate",
+          "pitch_rate",
+          "speech_rate",
+          "loudness_rate"
+        ]
+      },
+      "Reference": {
+        "description": "One reference resource for Seed Audio. Choose exactly one reference source. Audio sources support up to 3 items; image sources support only 1 item and cannot be mixed with audio or speaker sources.",
+        "type": "object",
+        "properties": {
+          "speaker": {
+            "description": "Use a preset Doubao TTS 2.0 voice ID or a cloned voice ID.",
+            "type": "string",
+            "enum": [
+              "zh_female_vv_uranus_bigtts",
+              "zh_female_xiaohe_uranus_bigtts",
+              "zh_male_m191_uranus_bigtts",
+              "zh_male_taocheng_uranus_bigtts",
+              "zh_male_liufei_uranus_bigtts",
+              "zh_female_sophie_uranus_bigtts",
+              "zh_female_qingxinnvsheng_uranus_bigtts",
+              "zh_female_cancan_uranus_bigtts",
+              "zh_female_tianmeitaozi_uranus_bigtts",
+              "zh_male_ruyayichen_uranus_bigtts"
+            ],
+            "x-ui-component": "voice-select",
+            "x-enum-options": {
+              "zh_female_vv_uranus_bigtts": {
+                "name": "Vivi 2.0",
+                "language": "zh",
+                "gender": "female",
+                "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_vv_uranus_bigtts.mp3"
+              },
+              "zh_female_xiaohe_uranus_bigtts": {
+                "name": "Xiaohe 2.0",
+                "language": "zh",
+                "gender": "female",
+                "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_xiaohe_uranus_bigtts.mp3"
+              },
+              "zh_male_m191_uranus_bigtts": {
+                "name": "Yunzhou 2.0",
+                "language": "zh",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_m191_uranus_bigtts.mp3"
+              },
+              "zh_male_taocheng_uranus_bigtts": {
+                "name": "Xiaotian 2.0",
+                "language": "zh",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_taocheng_uranus_bigtts.mp3"
+              },
+              "zh_male_liufei_uranus_bigtts": {
+                "name": "Liufei 2.0",
+                "language": "zh",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_liufei_uranus_bigtts.mp3"
+              },
+              "zh_female_sophie_uranus_bigtts": {
+                "name": "Sophie 2.0",
+                "language": "zh",
+                "gender": "female",
+                "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_sophie_uranus_bigtts.mp3"
+              },
+              "zh_female_qingxinnvsheng_uranus_bigtts": {
+                "name": "Fresh Female 2.0",
+                "language": "zh",
+                "gender": "female",
+                "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_qingxinnvsheng_uranus_bigtts.mp3"
+              },
+              "zh_female_cancan_uranus_bigtts": {
+                "name": "Cancan 2.0",
+                "language": "zh",
+                "gender": "female",
+                "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_cancan_uranus_bigtts.mp3"
+              },
+              "zh_female_tianmeitaozi_uranus_bigtts": {
+                "name": "Sweet Peach 2.0",
+                "language": "zh",
+                "gender": "female",
+                "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_tianmeitaozi_uranus_bigtts.mp3"
+              },
+              "zh_male_ruyayichen_uranus_bigtts": {
+                "name": "Yichen 2.0",
+                "language": "zh",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_ruyayichen_uranus_bigtts.mp3"
+              }
+            }
+          },
+          "audio_url": {
+            "description": "Use a remote reference audio file URL.",
+            "type": "string",
+            "x-ui-component": "uploader",
+            "title": "Audio URL",
+            "x-ui-exclusive-group": "ref_source"
+          },
+          "audio_data": {
+            "description": "Paste a Base64-encoded reference audio file.",
+            "type": "string",
+            "x-ui-component": "textarea",
+            "title": "Audio (Base64)",
+            "x-ui-exclusive-group": "ref_source"
+          },
+          "image_url": {
+            "description": "Use a remote reference image URL.",
+            "type": "string",
+            "x-ui-component": "uploader",
+            "title": "Image URL",
+            "x-ui-exclusive-group": "ref_source"
+          },
+          "image_data": {
+            "description": "Paste a Base64-encoded reference image file.",
+            "type": "string",
+            "x-ui-component": "textarea",
+            "title": "Image (Base64)",
+            "x-ui-exclusive-group": "ref_source"
+          }
+        },
+        "x-ui-oneOf-label": "Reference Source",
+        "x-ui-exclusive-group": "ref_source",
+        "oneOf": [
+          {
+            "title": "Preset voice",
+            "required": [
+              "speaker"
+            ],
+            "properties": {
+              "speaker": {
+                "description": "Use a preset Doubao TTS 2.0 voice ID or a cloned voice ID.",
+                "type": "string",
+                "enum": [
+                  "zh_female_vv_uranus_bigtts",
+                  "zh_female_xiaohe_uranus_bigtts",
+                  "zh_male_m191_uranus_bigtts",
+                  "zh_male_taocheng_uranus_bigtts",
+                  "zh_male_liufei_uranus_bigtts",
+                  "zh_female_sophie_uranus_bigtts",
+                  "zh_female_qingxinnvsheng_uranus_bigtts",
+                  "zh_female_cancan_uranus_bigtts",
+                  "zh_female_tianmeitaozi_uranus_bigtts",
+                  "zh_male_ruyayichen_uranus_bigtts"
+                ],
+                "x-ui-component": "voice-select",
+                "x-enum-options": {
+                  "zh_female_vv_uranus_bigtts": {
+                    "name": "Vivi 2.0",
+                    "language": "zh",
+                    "gender": "female",
+                    "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_vv_uranus_bigtts.mp3"
+                  },
+                  "zh_female_xiaohe_uranus_bigtts": {
+                    "name": "Xiaohe 2.0",
+                    "language": "zh",
+                    "gender": "female",
+                    "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_xiaohe_uranus_bigtts.mp3"
+                  },
+                  "zh_male_m191_uranus_bigtts": {
+                    "name": "Yunzhou 2.0",
+                    "language": "zh",
+                    "gender": "male",
+                    "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_m191_uranus_bigtts.mp3"
+                  },
+                  "zh_male_taocheng_uranus_bigtts": {
+                    "name": "Xiaotian 2.0",
+                    "language": "zh",
+                    "gender": "male",
+                    "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_taocheng_uranus_bigtts.mp3"
+                  },
+                  "zh_male_liufei_uranus_bigtts": {
+                    "name": "Liufei 2.0",
+                    "language": "zh",
+                    "gender": "male",
+                    "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_liufei_uranus_bigtts.mp3"
+                  },
+                  "zh_female_sophie_uranus_bigtts": {
+                    "name": "Sophie 2.0",
+                    "language": "zh",
+                    "gender": "female",
+                    "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_sophie_uranus_bigtts.mp3"
+                  },
+                  "zh_female_qingxinnvsheng_uranus_bigtts": {
+                    "name": "Fresh Female 2.0",
+                    "language": "zh",
+                    "gender": "female",
+                    "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_qingxinnvsheng_uranus_bigtts.mp3"
+                  },
+                  "zh_female_cancan_uranus_bigtts": {
+                    "name": "Cancan 2.0",
+                    "language": "zh",
+                    "gender": "female",
+                    "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_cancan_uranus_bigtts.mp3"
+                  },
+                  "zh_female_tianmeitaozi_uranus_bigtts": {
+                    "name": "Sweet Peach 2.0",
+                    "language": "zh",
+                    "gender": "female",
+                    "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_female_tianmeitaozi_uranus_bigtts.mp3"
+                  },
+                  "zh_male_ruyayichen_uranus_bigtts": {
+                    "name": "Yichen 2.0",
+                    "language": "zh",
+                    "gender": "male",
+                    "example": "https://static.atlascloud.ai/model/example/seed-audio/voices/zh_male_ruyayichen_uranus_bigtts.mp3"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "title": "Audio URL",
+            "required": [
+              "audio_url"
+            ],
+            "properties": {
+              "audio_url": {}
+            }
+          },
+          {
+            "title": "Audio (Base64)",
+            "required": [
+              "audio_data"
+            ],
+            "properties": {
+              "audio_data": {}
+            }
+          },
+          {
+            "title": "Image URL",
+            "required": [
+              "image_url"
+            ],
+            "properties": {
+              "image_url": {}
+            }
+          },
+          {
+            "title": "Image (Base64)",
+            "required": [
+              "image_data"
+            ],
+            "properties": {
+              "image_data": {}
+            }
+          }
+        ]
+      },
+      "PredictionResponse": {
+        "properties": {
+          "created_at": {
+            "description": "ISO timestamp of when the request was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "Unique identifier for the prediction.",
+            "type": "string"
+          },
+          "model": {
+            "description": "Model ID used for the prediction.",
+            "type": "string"
+          },
+          "outputs": {
+            "description": "Array of URLs to the generated audio.",
+            "items": {
+              "type": "string",
+              "x-format": "audio"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Status of the task: created, processing, completed, or failed.",
+            "type": "string"
+          },
+          "urls": {
+            "description": "Object containing related API endpoints.",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.atlascloud.ai"
+    }
+  ]
+}

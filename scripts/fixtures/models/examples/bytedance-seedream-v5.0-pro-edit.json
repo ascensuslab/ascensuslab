@@ -1,0 +1,21 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "bytedance/seedream-v5.0-pro/edit",
+        "enable_base64_output": false,
+        "size": "2048*1152",
+        "output_format": "jpeg",
+        "prompt": "Swap the colors at position 1 and position 2; use the color from position 1 as the primary body color and the color from position 2 as the accent color.",
+        "images": [
+          "https://static.atlascloud.ai/media/images/295d0bff040e66b4cd3f9835cd93a820.png"
+        ]
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/87d5951c956c72be7227d7ff96aff621.jpeg"
+        ]
+      }
+    }
+  ]
+}

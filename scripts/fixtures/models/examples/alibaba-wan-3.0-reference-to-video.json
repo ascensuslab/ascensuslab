@@ -1,0 +1,26 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "alibaba/wan-3.0/reference-to-video",
+        "resolution": "1080P",
+        "duration": 5,
+        "ratio": "9:16",
+        "enable_thinking": true,
+        "audio": true,
+        "prompt": "Convert video to comic style",
+        "refers": [
+          {
+            "url": "https://atlas-img-dev.oss-us-west-1.aliyuncs.com/videos/392079f9-32c1-40c8-9071-5c26447b7c39.mp4",
+            "type": "video"
+          }
+        ]
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/8bcc6dab2bdf1838cdd379cb5c7d5821.mp4"
+        ]
+      }
+    }
+  ]
+}

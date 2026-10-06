@@ -13,7 +13,7 @@
 //     for every clip; empty = where clips come from. The note under it: "New files · the source videos are
 //     never changed", or a refused Queue's words (red — nothing staged is lost).
 //   Run column: Studio's ONE Resolution cell (.st-cell.st-ures, a click cycles 720p → 1080p — the whole
-//     batch), the batch's cost ("≈ $0.42", "12 clips · on your Atlas key"; the rate "$0.003 / s" before a
+//     batch), the batch's cost ("≈ $0.42", "12 clips · on your key"; the rate "$0.003 / s" before a
 //     length is known), and "Queue 12 clips ⌘⏎". Blocked: the first reason takes the note's place; a click
 //     (or ⌘⏎) explains — the file picker for no clips, the key dialog for no Atlas key. While the Queue
 //     runs the pill says what runs ("Uploading 2 of 5…", "Creating the batch…").
@@ -66,7 +66,7 @@ export default function BulkUpscaleBar({ selection, onClearSelection, onPickClip
     if (why === UPSCALE_CLIPS_BLOCKER) onPickClips();
     else if (why === WAN_KEY_BLOCKER) openAtlasKeyDialog();
     else if (why.startsWith("Reading")) toast({ title: "Still reading the clips", detail: "Queue once their length is known" });
-    else if (why.startsWith("Checking")) toast({ title: "Checking your Atlas key", detail: "a moment" });
+    else if (why.startsWith("Checking")) toast({ title: "Checking your API key", detail: "a moment" });
     else toast({ title: "Not yet", detail: why });
   };
   const queue = () => {
@@ -187,7 +187,7 @@ export default function BulkUpscaleBar({ selection, onClearSelection, onPickClip
               {u.resolution} · {u.fps} fps
             </dd>
             <dt>cost</dt>
-            <dd className="num">≈ {usdShort(est.usd)} · on your Atlas key</dd>
+            <dd className="num">≈ {usdShort(est.usd)} · on your key</dd>
           </dl>
         ) : (
           <p className="st-upane-empty">
@@ -211,7 +211,7 @@ export default function BulkUpscaleBar({ selection, onClearSelection, onPickClip
   const cost = known ? `≈ ${usdShort(u.cost.usd)}` : usdShort(u.usdPerSecond);
   const costNote: ReactNode = known ? (
     <>
-      <span className="num">{n}</span> {clipsWord(n)} · on your Atlas key
+      <span className="num">{n}</span> {clipsWord(n)} · on your key
       {u.cost.unknown > 0 && (
         <>
           {" "}· <span className="num">{u.cost.unknown}</span> unmeasured
@@ -219,7 +219,7 @@ export default function BulkUpscaleBar({ selection, onClearSelection, onPickClip
       )}
     </>
   ) : (
-    <>per second of video · on your Atlas key</>
+    <>per second of video · on your key</>
   );
   const label: ReactNode =
     u.phase === "uploading" && u.uploadTotal > 0 ? (

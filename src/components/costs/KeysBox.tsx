@@ -116,7 +116,7 @@ export default function KeysBox() {
             className="st-link"
             data-key-balance-refresh
             aria-label="Refresh the balances"
-            title={bal.loading ? "reading the balances from Atlas…" : "read the balances from Atlas again"}
+            title={bal.loading ? "reading the balances…" : "read the balances again"}
             aria-busy={bal.loading}
             disabled={bal.loading}
             style={{ textDecoration: "none", opacity: bal.loading ? 0.5 : undefined }}
@@ -127,9 +127,9 @@ export default function KeysBox() {
         )}
       </div>
       {meta.keys.length === 0 ? (
-        <span className="st-cempty">No Atlas key yet — add yours to make Wan videos.</span>
+        <span className="st-cempty">No API key yet — add yours to make Wan videos.</span>
       ) : (
-        <div role="radiogroup" aria-label="Active Atlas key" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div role="radiogroup" aria-label="Active API key" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {meta.keys.map((k) => (
             <div
               key={k.id}
@@ -236,7 +236,7 @@ function KeyBalanceCell({ id, bal }: { id: string; bal: BalancesSnap }) {
   }
   if (!b && (bal.loading || bal.at === 0)) {
     return (
-      <b data-key-balance="loading" title="reading the balance from Atlas…" style={{ ...dim, textAlign: "right", minWidth: 48 }}>
+      <b data-key-balance="loading" title="reading the balance…" style={{ ...dim, textAlign: "right", minWidth: 48 }}>
         —
       </b>
     );

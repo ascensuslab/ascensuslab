@@ -21,6 +21,8 @@
 // generate_video never takes a prompt (Daniel, 2026-10-02): the agent gives notes; the analysis (Gemini, Prompt
 // enhance) ALWAYS runs here, its answer is merged into the job (mergeAnalysis, as the Studio does) and the
 // prompt is composed server-side from the owner's templates by startWanJob; params.analysisUsd records Gemini.
+// `note` (2026-10-06, docs/MCP.md "Sent + notes"): generate_video and upscale_video take why the job is made — it
+// rides beside the stamp in extraParams (params.note, src/lib/jobNotes.ts noteParams) and History shows it.
 
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -51,6 +53,8 @@ import { WAN_RATIOS, WAN_RESOLUTIONS, wanAutoDuration, wanSettings } from "@/lib
 import { picUrl, type WanAnalyzeResult, type WanJob, type WanRatio, type WanResolution, type WanSettingsInput } from "@/lib/wan/types";
 import { normalizeFolder, WARDROBE_FOLDER_ERROR, type WardrobeKind } from "@/lib/wardrobe";
 import { LABELS_INPUT, TAGS_INPUT } from "@/lib/mcp/tools/manage";
+import { noteInput } from "@/lib/mcp/tools/notes";
+import { noteParams } from "@/lib/jobNotes";
 import { WARDROBE_COLS, readWardrobeLabels, toWardrobeItem, wardrobeDbError, writeWardrobeLabels } from "@/lib/wardrobeServer";
 import { startWanJob, type StartWanInput, type StartWanResult } from "@/lib/wanStart";
 
@@ -197,7 +201,7 @@ const DEFAULT_BUDGET_MS = 280_000;
 async function activeKey(ctx: McpCtx) {
   const active = await getActiveAtlasKey(ctx.admin, ctx.userId);
   if (!active) {
-    throw new McpRefusal("no_atlas_key: this account has no active Atlas key, so nothing can be sent. The owner adds one under Costs › Keys.");
+    throw new McpRefusal("no_key: this account has no active key, so nothing can be sent. The owner adds one under Costs › Keys.");
   }
   return active;
 }
@@ -244,7 +248,7 @@ const videoShape = {
   ...wanJobFields,
   resolution: z
     .enum(WAN_RES)
-    .describe(`The video's resolution — required, your call: ${WAN_RESOLUTIONS.map(price).join(", ")} of video on the owner's Atlas key.`),
+    .describe(`The video's resolution — required, your call: ${WAN_RESOLUTIONS.map(price).join(", ")} of video on the owner's key.`),
   duration: z
     .union([z.literal("auto"), z.number().int().min(2).max(30)])
     .optional()
@@ -265,6 +269,7 @@ const videoShape = {
     .boolean()
     .optional()
     .describe("true = check only (free): the job's pictures in @ order, the estimate and any blockers — no analysis, nothing sent."),
+  note: noteInput("Unlike the `notes` input, the prompt writer never reads it."),
 };
 
 const imageShape = {
@@ -305,7 +310,8 @@ const imageShape = {
 const upscaleShape = {
   source_id: z.string().optional().describe("A finished video of yours to upscale: its generation id (get_job / list_jobs). Send this OR url."),
   url: z.string().optional().describe("Or a video file in your own folders on our storage (≤ 60 s). Send this OR source_id."),
-  resolution: z.enum(UP_RES).describe("720p or 1080p, 60 fps (BytePlus on the owner's Atlas key): $0.003 per second of video either way."),
+  resolution: z.enum(UP_RES).describe("720p or 1080p, 60 fps (BytePlus on the owner's key): $0.003 per second of video either way."),
+  note: noteInput(),
 };
 
 const wardrobeShape = {
@@ -334,7 +340,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
     {
       title: "Generate a Wan 3.0 video",
       description:
-        "Replace the person in a clip with one of the owner's characters (Wan 3.0 on the owner's Atlas key). "
+        "Replace the person in a clip with one of the owner's characters (Wan 3.0 on the owner's key). "
         + "You do not write the prompt. Give short concrete notes; Prompt enhance writes the prompt from the owner's templates. "
         + "The server checks the job (blockers come back in words, nothing sent), checks the budget and in-flight limit, cuts an over-long clip, "
         + "runs Prompt enhance (Gemini watches the clip, ≈ $0.01), composes the prompt and submits. Takes ≈ 30–90 s; the video itself renders for minutes: "
@@ -371,7 +377,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
             dry_run: true,
             ready: !build.blockers.length && !!key,
             blockers: build.blockers,
-            ...(build.blockers.length ? {} : { atlas_key: key ? { name: key.name, last4: key.last4 } : null }),
+            ...(build.blockers.length ? {} : { key: key ? { name: key.name, last4: key.last4 } : null }),
             characterId: build.characterId || null,
             job: build.job,
             pictures: uploads(build.job).map((u) => ({ token: u.token, role: u.role, url: u.url, ...(u.label ? { label: u.label } : {}) })),
@@ -417,7 +423,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
           key,
           keyInfo,
           deadlineMs: deadline,
-          extraParams: stampOf(ctx),
+          extraParams: { ...stampOf(ctx), ...noteParams(args.note) },
         });
         if (!startedJob.ok) {
           if (startedJob.status === 409 && !args.allow_repeat) return skipped({ id }, "clip + character");
@@ -433,7 +439,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
           analysisUsd: prepared.result.usd,
           problems,
           clip: { url: picUrl(read.job.clip), seconds: prepared.seconds, ...(prepared.trimmed ? { trimmed: prepared.trimmed } : {}) },
-          next: "Rendering on Atlas (minutes). reconcile, then get_job(id) — or wait_for_job(id).",
+          next: "Rendering (minutes). reconcile, then get_job(id) — or wait_for_job(id).",
         };
       }),
   );
@@ -519,7 +525,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
     {
       title: "Upscale a video",
       description:
-        "Upscale a finished video (or a video file of yours) to 720p or 1080p at 60 fps — BytePlus on the owner's Atlas key, $0.003 per second. "
+        "Upscale a finished video (or a video file of yours) to 720p or 1080p at 60 fps — BytePlus on the owner's key, $0.003 per second. "
         + "Checks first (words), then the guard, then the row and the submit. The same video already upscaling to that resolution is refused. "
         + "Follow it with reconcile + get_job(id).",
       inputSchema: upscaleShape,
@@ -543,7 +549,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
         const up = await d.startUpscaleJob(ctx.admin, ctx.userId, {
           body: body.body,
           deadlineMs: deadlineOf(ctx, started),
-          extraParams: stampOf(ctx),
+          extraParams: { ...stampOf(ctx), ...noteParams(args.note) },
         });
         if (!up.ok) throw refusedWith(up);
         return {
@@ -553,7 +559,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
           usd: up.usd,
           seconds: up.seconds,
           job: up.job as unknown as Obj,
-          next: "Upscaling on Atlas (a few minutes). reconcile, then get_job(id).",
+          next: "Upscaling (a few minutes). reconcile, then get_job(id).",
         };
       }),
   );

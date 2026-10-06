@@ -28,7 +28,15 @@
     "carousel:bulk-golden": "tsx scripts/carousel-bulk-golden.mts",
     "carousel:ui-golden": "tsx scripts/carousel-ui-golden.mts",
     "media:ui-golden": "tsx scripts/media-ui-golden.mts",
-    "poster:golden": "tsx scripts/poster-golden.mts"
+    "poster:golden": "tsx scripts/poster-golden.mts",
+    "models:sync": "tsx scripts/models-catalog-sync.mts",
+    "models:golden": "tsx scripts/models-golden.mts",
+    "models:run-golden": "tsx scripts/models-run-golden.mts",
+    "models:ui-golden": "tsx scripts/models-ui-golden.mts",
+    "models:page-golden": "tsx scripts/models-page-golden.mts",
+    "mcp:models-golden": "tsx scripts/mcp-models-golden.mts",
+    "mcp:notes-golden": "tsx scripts/mcp-notes-golden.mts",
+    "history:ui-golden": "tsx scripts/history-ui-golden.mts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1079.0",

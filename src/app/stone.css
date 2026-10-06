@@ -857,6 +857,10 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-htile .cost{left:6px;bottom:6px;z-index:2}
 .st-htile .len{right:6px;top:6px;z-index:2}
 .st-htile .pkd{left:6px;right:auto;top:6px;z-index:4}
+/* the "sent" chip (2026-10-06, round 4 "History (small)"): top-left — under an upscale's badge — its title says who
+   and when ("sent · agent · mac · 26 Sep 18:52"), so it takes the pointer (a click still reaches the tile) */
+.st-htile .sent{left:6px;top:6px;z-index:2;font-size:10.5px;font-weight:600;pointer-events:auto}
+.st-htile .st-ubadge~.sent{top:30px}
 .st-htile.work{cursor:default} /* the working / failed states: the generation card (GenCard, .st-gcard below) */
 
 /* ── History · the side panel (Videos) ── */
@@ -884,6 +888,7 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-hsel-acts{display:flex;gap:6px}
 .st-hsel-acts .st-btn{height:40px;padding:0 16px}
 .st-hsel-acts .st-btn.primary{flex:1}
+.st-hsel-acts .st-btn.st-hsent{flex:1} /* "Mark sent" / "Unmark" (2026-10-06): its own row above Reuse · Download */
 
 /* ── History · Batches rows (--surface-2, radius 16) ── */
 .st-brows{display:flex;flex-direction:column;gap:6px}
@@ -1642,6 +1647,15 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
 .st-lbwritten[open]>summary::before{transform:rotate(90deg)}
 .st-lbwritten>summary:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:4px}
 .st-lbwritten>.st-lbprompt{margin-top:8px}
+/* the "Why" fold (job notes, 2026-10-06 — RailBits WhyFold): .st-lbwritten's fold; closed = "Why: …" on one line,
+   open = that line in full, the author line, then the label / value rows */
+.st-why>summary{font-weight:400;min-width:0}
+.st-why>summary .ln{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-why>summary b{font-weight:600}
+.st-why[open]>summary .ln{white-space:normal;overflow-wrap:anywhere}
+.st-why .bd{display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-left:16px}
+.st-why .by{opacity:.65}
+.st-why .st-lbrows{grid-template-columns:max-content minmax(0,1fr)}
 .st-lbsfoot{flex-direction:column;align-items:stretch;gap:6px}
 .st-lbsfoot .n{font-size:11px;line-height:1.4;color:var(--text-3)}
 .st-lbsfoot .row{display:flex;gap:6px}

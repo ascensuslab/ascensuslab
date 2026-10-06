@@ -112,7 +112,7 @@ function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) 
   const cost = car
     ? usdShort(b.atlasUsd ?? 0) // the slides that did not fail, on the user's key — "Atlas key" under it
     : wan
-    ? `${fmtUsdFlat(b.atlasUsd ?? 0)} · Atlas key`
+    ? `${fmtUsdFlat(b.atlasUsd ?? 0)} · your key`
     : up
       ? usdShort(b.atlasUsd ?? 0) // the clips sent so far (a failed one is never billed) — "Atlas key" under it (the
       // narrow note keeps "n of m clips upscaled · k failed" whole at 1440)
@@ -121,7 +121,7 @@ function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) 
       : BILLING_MODE === "usd"
         ? `≈ ${fmtUsd(usd)}`
         : `${credits.toLocaleString()} cr`;
-  const costNote = wan && (b.analysisUsd ?? 0) > 0 ? `+ ${fmtUsd(b.analysisUsd ?? 0)} prompt enhance` : up || car ? "Atlas key" : null;
+  const costNote = wan && (b.analysisUsd ?? 0) > 0 ? `+ ${fmtUsd(b.analysisUsd ?? 0)} prompt enhance` : up || car ? "your key" : null;
   const who = car
     ? [car.characterName || "character", "nano banana", `${car.slides} a photo`]
     : wan
@@ -180,9 +180,9 @@ function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) 
         className="cost"
         title={
           up
-            ? `${cost} on the Atlas key — the clips sent so far`
+            ? `${cost} on your key — the clips sent so far`
             : car
-              ? `${cost} on the Atlas key — the slides that did not fail${(b.analysisUsd ?? 0) > 0 ? ` · + ${fmtUsd(b.analysisUsd ?? 0)} reading the photos (app)` : ""}`
+              ? `${cost} on your key — the slides that did not fail${(b.analysisUsd ?? 0) > 0 ? ` · + ${fmtUsd(b.analysisUsd ?? 0)} reading the photos (app)` : ""}`
               : undefined
         }
       >

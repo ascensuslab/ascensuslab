@@ -1,0 +1,29 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "seed": -1,
+        "model": "google/gemini-omni-flash/reference-to-video-developer",
+        "images": [
+          "https://static.atlascloud.ai/media/images/2cea3e9a-43a4-4b75-bd90-6fbf3dd39a4a.png"
+        ],
+        "prompt": "replace the bee in  the video with the butterfly in the first image",
+        "duration": 10,
+        "resolution": "1080p",
+        "video_clips": [
+          {
+            "url": "https://static.atlascloud.ai/media/videos/1779270068244_4SsjpqK1.mp4",
+            "ends": 10,
+            "start": 1
+          }
+        ],
+        "aspect_ratio": "16:9"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/3ece2a70-d70e-403e-b824-0dcfcb7bd3dc.mp4"
+        ]
+      }
+    }
+  ]
+}

@@ -13,6 +13,7 @@ import AppShell from "@/components/rail/AppShell";
 // the carousel's own stylesheet (2026-10-04: the Studio bar, the gallery group, the lightbox, History, the character
 // page, Bulk › Carousels) — loaded here, not by the components, so the pure goldens can import them (tsx loads no CSS)
 import "@/components/carousel/carousel.css";
+import "@/components/models/models.css";
 import { NO_KEYS, type KeyState } from "@/lib/atlasKeys";
 import { getAtlasKeyState } from "@/lib/atlasKeyStore";
 import { createAdminClient, createClient } from "@/lib/supabase/server";

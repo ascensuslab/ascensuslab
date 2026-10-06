@@ -271,28 +271,28 @@ const paidOrWrite = () => log.some((l) => l.startsWith("start:") || l.startsWith
 {
   const def = car.planOf({})!;
   check("A default plan: all four × 2 = 8 slides", eq(def.styles, ["now", "big", "moment", "pro"]) && def.perStyle === 2 && car.planView(def).slide_count === 8);
-  check("A default cost: 8 × $0.028 = $0.224 + $0.004 reading = $0.228", eq(car.carouselEstimate(def), { atlas_usd: 0.224, reading_usd: 0.004, total_usd: 0.228 }));
+  check("A default cost: 8 × $0.028 = $0.224 + $0.004 reading = $0.228", eq(car.carouselEstimate(def), { key_usd: 0.224, reading_usd: 0.004, total_usd: 0.228 }));
   const mp = car.planOf({ styles: ["moment", "pro"], per_style: 3 })!;
   check("A moment + pro × 3: 6 slides in order moment_1..3, pro_1..3",
     eq((car.planView(mp).slides as Any[]).map((s) => s.name), ["moment_1", "moment_2", "moment_3", "pro_1", "pro_2", "pro_3"]));
-  check("A moment + pro × 3: $0.168 + $0.004", eq(car.carouselEstimate(mp), { atlas_usd: 0.168, reading_usd: 0.004, total_usd: 0.172 }));
+  check("A moment + pro × 3: $0.168 + $0.004", eq(car.carouselEstimate(mp), { key_usd: 0.168, reading_usd: 0.004, total_usd: 0.172 }));
   const now5 = car.planOf({ styles: ["now", "big"], per_style: 5 })!;
   check("A now is capped at 2 (now 5 → 2 slides, big 5)", car.planView(now5).slide_count === 7);
   const cnt = car.planOf({ styles: ["moment", "pro"], counts: { moment: 4, pro: 1 } })!;
   check("A counts per style: moment 4 + pro 1 = 5", car.planView(cnt).slide_count === 5 && (car.planView(cnt).summary as string) === "moment 4 · pro 1");
   check("A a duplicated style → no plan", car.planOf({ styles: ["now", "now"] as Any }) === null);
-  check("A 6 photos × default = $1.344 + $0.024", eq(car.carouselEstimate(def, 6), { atlas_usd: 1.344, reading_usd: 0.024, total_usd: 1.368 }));
+  check("A 6 photos × default = $1.344 + $0.024", eq(car.carouselEstimate(def, 6), { key_usd: 1.344, reading_usd: 0.024, total_usd: 1.368 }));
 
   const rows = carouselRows(C1, "2026-10-05T10:00:00Z", ["completed", "completed", "completed", "completed", "completed", "failed", "processing", "pending"]);
   const k = car.carouselCounts(car.slidesOf(rows as Any));
   check("A counts: 5 done · 1 declined · 2 in flight", k.done === 5 && k.declined === 1 && k.in_flight === 2 && k.line === "5 of 8 done · 1 declined · 2 in flight" && k.status === "running", JSON.stringify(k));
-  check("A cost: non-failed slides × 0.028 + the reading", eq(k.cost, { atlas_usd: 0.196, reading_usd: 0.0041, total_usd: 0.2001 }), JSON.stringify(k.cost));
+  check("A cost: non-failed slides × 0.028 + the reading", eq(k.cost, { key_usd: 0.196, reading_usd: 0.0041, total_usd: 0.2001 }), JSON.stringify(k.cost));
   const reading = carouselRows(C3, "2026-10-05T11:00:00Z", Array(8).fill("pending"), { sentence: null });
   const kr = car.carouselCounts(car.slidesOf(reading as Any));
   check("A every slide pending without a sentence = reading the photo", kr.status === "reading the photo" && kr.line === "reading the photo · 8 slides");
   const rf = carouselRows(C4, "2026-10-05T11:30:00Z", Array(8).fill("failed"), { sentence: null, error: "Couldn't read the photo: refused" });
   const kf = car.carouselCounts(car.slidesOf(rf as Any));
-  check("A every slide failed at the reading = failed, nothing sent", kf.status === "failed" && kf.line === "Couldn't read the photo · nothing sent" && kf.cost.atlas_usd === 0, JSON.stringify(kf));
+  check("A every slide failed at the reading = failed, nothing sent", kf.status === "failed" && kf.line === "Couldn't read the photo · nothing sent" && kf.cost.key_usd === 0, JSON.stringify(kf));
   const fd = carouselRows(C1, "2026-10-05T10:00:00Z", ["failed", "completed", "completed", "completed", "completed", "completed", "completed", "completed"], { error: "Atlas timeout" });
   const kd = car.carouselCounts(car.slidesOf(fd as Any));
   check("A a failed (not declined) slide counts as failed", kd.failed === 1 && kd.declined === 0 && kd.line === "7 of 8 done · 1 failed" && kd.status === "done", kd.line);
@@ -307,6 +307,10 @@ const paidOrWrite = () => log.some((l) => l.startsWith("start:") || l.startsWith
   check("B list: exactly the ten carousel tools", eq(names, [...car.CAROUSEL_TOOL_NAMES].sort()), JSON.stringify(names));
   check("B every field of every tool has a description", tools.every((t) =>
     Object.values((t.inputSchema.properties ?? {}) as Record<string, Any>).every((p) => typeof p.description === "string" && p.description.length > 10)));
+  // 2026-10-06 (docs/MODELS.md §3 E — Daniel: "don't mention Atlas anywhere"): no title / description / input description
+  const named = tools.flatMap((t) => [t.title ?? "", t.description ?? "", ...Object.values((t.inputSchema.properties ?? {}) as Record<string, Any>).map((p) => p.description ?? "")])
+    .filter((w: string) => /atlas/i.test(w));
+  check("B no title or description names the provider", named.length === 0, JSON.stringify(named).slice(0, 300));
   check("B every tool has a description of substance", tools.every((t) => (t.description ?? "").length > 150), tools.map((t) => `${t.name}:${t.description?.length}`).join(","));
   const g = tools.find((t) => t.name === "generate_carousel")!;
   const desc = g.description ?? "";
@@ -314,7 +318,7 @@ const paidOrWrite = () => log.some((l) => l.startsWith("start:") || l.startsWith
     /A carousel = one photo/.test(desc) && desc.includes("A small change: a hand moves, a slight head tilt.") && desc.includes("A clearly visible pose change: arms, head, body angle.") &&
     desc.includes("What she does a few seconds later: laughs, fixes her hair.") && desc.includes("The next pose a confident model would strike."));
   check("B …now ≤ 2, the default 8 ≈ $0.23 on the owner's key, the face rule, 1–2 min out of order",
-    desc.includes("now gives at most 2 slides") && desc.includes("all four styles × 2 = 8 slides ≈ $0.23") && desc.includes("own Atlas key") &&
+    desc.includes("now gives at most 2 slides") && desc.includes("all four styles × 2 = 8 slides ≈ $0.23") && desc.includes("own key)") &&
     desc.includes("the reading decides") && desc.includes("the reference is not sent when the face is hidden") && desc.includes("≈ 1–2 min each and finish out of order"));
   check("B …the paste-ready example", desc.includes('"make a carousel of this photo for Elena, moment and pro, 3 each"') && desc.includes('styles: ["moment", "pro"], per_style: 3'));
   check("B generate_carousel: photo_url + character_id required", eq([...(g.inputSchema.required ?? [])].sort(), ["character_id", "photo_url"]));
@@ -326,9 +330,9 @@ const paidOrWrite = () => log.some((l) => l.startsWith("start:") || l.startsWith
   const p = await h.call("plan_carousel", {});
   check("B plan_carousel {}: 8 slides now_1..pro_2, $0.224 + $0.004, nothing written or paid",
     !p.isError && sc(p).slide_count === 8 && eq((sc(p).slides as Any[]).map((s) => s.name), ["now_1", "now_2", "big_1", "big_2", "moment_1", "moment_2", "pro_1", "pro_2"]) &&
-    eq(sc(p).per_photo, { atlas_usd: 0.224, reading_usd: 0.004, total_usd: 0.228 }) && !paidOrWrite() && idx("guard:") < 0, text(p).slice(0, 300));
+    eq(sc(p).per_photo, { key_usd: 0.224, reading_usd: 0.004, total_usd: 0.228 }) && !paidOrWrite() && idx("guard:") < 0, text(p).slice(0, 300));
   const p6 = await h.call("plan_carousel", { styles: ["moment", "pro"], per_style: 3, photos: 6 });
-  check("B plan_carousel moment+pro × 3 for 6 photos: per photo $0.172, total $1.032", sc(p6).slide_count === 6 && eq(sc(p6).total, { atlas_usd: 1.008, reading_usd: 0.024, total_usd: 1.032 }), JSON.stringify(sc(p6).total));
+  check("B plan_carousel moment+pro × 3 for 6 photos: per photo $0.172, total $1.032", sc(p6).slide_count === 6 && eq(sc(p6).total, { key_usd: 1.008, reading_usd: 0.024, total_usd: 1.032 }), JSON.stringify(sc(p6).total));
   const pb = await h.call("plan_carousel", { styles: ["now", "now"] });
   check("B plan_carousel with a duplicated style → refused in words", pb.isError === true && /Pick 1–4 different styles/.test(text(pb)), text(pb));
   const pn = await h.call("plan_carousel", { styles: ["now"], counts: { now: 3 } });
@@ -355,7 +359,7 @@ for (const [name, args, words, withKey] of [
     JSON.stringify({ t: text(r), log }));
   await h.close();
 }
-check("C the no-key words are generate_video's", car.NO_KEY_WORDS === "no_atlas_key: this account has no active Atlas key, so nothing can be sent. The owner adds one under Costs › Keys.");
+check("C the no-key words are generate_video's", car.NO_KEY_WORDS === "no_key: this account has no active key, so nothing can be sent. The owner adds one under Costs › Keys.");
 {
   const db = fixture();
   reset();
@@ -388,10 +392,20 @@ check("C the no-key words are generate_video's", car.NO_KEY_WORDS === "no_atlas_
     eq(s.body.styles, ["moment", "pro"]) && s.body.perStyle === 3 && eq(s.extraParams, STAMP) && s.deadlineMs === DEADLINE, JSON.stringify(s));
   check("C the answer: carousel_id, slides (id, style, n, status) in plan order, the cost", sc(r).carousel_id === "ca000000-0000-4000-8000-000000000001" &&
     eq((sc(r).slides as Any[]).map((x) => `${x.name}:${x.status}`), ["moment_1:running", "moment_2:running", "moment_3:running", "pro_1:running", "pro_2:running", "pro_3:running"]) &&
-    (sc(r).slides as Any[]).every((x: Any, i: number) => x.id === s.body.ids[i]) && Math.abs(sc(r).usd.atlas_usd - 0.168) < 1e-9 && /out of order/.test(sc(r).next), text(r).slice(0, 400));
+    (sc(r).slides as Any[]).every((x: Any, i: number) => x.id === s.body.ids[i]) && Math.abs(sc(r).usd.key_usd - 0.168) < 1e-9 && /out of order/.test(sc(r).next), text(r).slice(0, 400));
   reset();
   await h.call("generate_carousel", { ...GEN, face_asset_id: F2 });
   check("C a picked face picture is passed on", calls.start[0]?.body.faceAssetId === F2);
+  await h.close();
+}
+// the note (2026-10-06, opus5-changes/2026-10-07-models/g-sent-notes): beside the stamp, so every slide row carries it
+{
+  const db = fixture();
+  reset();
+  const h = await harness(db);
+  const r = await h.call("generate_carousel", { ...GEN, note: " for Adam's Monday post " });
+  check("C generate_carousel: `note` rides beside the stamp to every slide (params.note), trimmed",
+    !r.isError && eq(calls.start[0]?.extraParams, { ...STAMP, note: "for Adam's Monday post" }), JSON.stringify(calls.start[0]?.extraParams));
   await h.close();
 }
 for (const [status, error, want, rows] of [
@@ -408,7 +422,7 @@ for (const [status, error, want, rows] of [
     startCarousel: async () => { log.push("start:carousel"); return { ok: false, status, error, ...(rows ? { generationIds: written.map((x) => x.id) } : {}) }; },
   }));
   const r = await h.call("generate_carousel", GEN);
-  check(`C the core's ${status} → "${want.slice(0, 40)}…"`, r.isError === true && text(r).startsWith(want) && (status !== 422 || /nothing went to Atlas/.test(text(r))), text(r));
+  check(`C the core's ${status} → "${want.slice(0, 40)}…"`, r.isError === true && text(r).startsWith(want) && (status !== 422 || /no slide was sent/.test(text(r))), text(r));
   await h.close();
 }
 
@@ -439,7 +453,7 @@ function readFixture(): FakeDb {
   check("D get_carousel: every slide by idx with its sentence, url when done, declined flagged, settled_by",
     sl.length === 8 && sl.every((s, i) => s.idx === i + 1) && sl[0].sentence === "pose now 1" && /now_1\.jpg$/.test(sl[0].url) && sl[0].settled_by === "webhook" &&
     sl[5].status === "declined" && sl[5].declined === true && sl[5].url === null && sl[5].can_retry === true && /blocked/.test(sl[5].error), JSON.stringify(sl[5]));
-  check("D get_carousel: the line + cost (7 billed slides + the reading)", v.line === "7 of 8 done · 1 declined" && v.status === "done" && eq(v.cost, { atlas_usd: 0.196, reading_usd: 0.0041, total_usd: 0.2001 }), JSON.stringify({ l: v.line, c: v.cost }));
+  check("D get_carousel: the line + cost (7 billed slides + the reading)", v.line === "7 of 8 done · 1 declined" && v.status === "done" && eq(v.cost, { key_usd: 0.196, reading_usd: 0.0041, total_usd: 0.2001 }), JSON.stringify({ l: v.line, c: v.cost }));
   const g2 = await h.call("get_carousel", { carousel_id: C2 });
   check("D get_carousel of a batch's carousel: in flight + batch_id", sc(g2).line === "3 of 8 done · 1 declined · 4 in flight" && sc(g2).status === "running" && sc(g2).batch_id === "ba000000-0000-4000-8000-000000000001", sc(g2).line);
   const g3 = await h.call("get_carousel", { carousel_id: C3 });
@@ -453,7 +467,7 @@ function readFixture(): FakeDb {
   const ls = sc(l).carousels as Any[];
   check("D list_carousels: newest first, own + unarchived only, videos left out", eq(ls.map((c) => c.carousel_id), [C3, C2, C1]), JSON.stringify(ls.map((c) => c.carousel_id)));
   check("D list_carousels: counts, line, cost, batch_id", ls[1].slides.done === 3 && ls[1].slides.in_flight === 4 && ls[1].batch_id === "ba000000-0000-4000-8000-000000000001" &&
-    ls[2].line === "7 of 8 done · 1 declined" && !("batch_id" in ls[2]) && ls[2].cost.atlas_usd === 0.196 && ls[0].character_id === NOFACE, JSON.stringify(ls[1]));
+    ls[2].line === "7 of 8 done · 1 declined" && !("batch_id" in ls[2]) && ls[2].cost.key_usd === 0.196 && ls[0].character_id === NOFACE, JSON.stringify(ls[1]));
   const lr = await h.call("list_carousels", { status: "running" });
   check("D list_carousels status running = reading + rendering", eq((sc(lr).carousels as Any[]).map((c) => c.carousel_id), [C3, C2]));
   const ld = await h.call("list_carousels", { status: "done" });
@@ -466,7 +480,7 @@ function readFixture(): FakeDb {
 
   const jv = jobView(db.tables.generations.find((r) => (r.params as Any)?.carousel?.id === C1 && (r.params as Any).carousel.idx === 6) as Any);
   check("D jobView of a slide: mode carousel, kind image, carousel {id, idx, of, style, n, slide}", jv.mode === "carousel" && jv.kind === "image" &&
-    eq(jv.carousel, { id: C1, idx: 6, of: 8, style: "moment", n: 2, slide: "moment_2" }) && (jv.cost as Any).atlas_usd === 0.028, JSON.stringify(jv.carousel));
+    eq(jv.carousel, { id: C1, idx: 6, of: 8, style: "moment", n: 2, slide: "moment_2" }) && (jv.cost as Any).key_usd === 0.028, JSON.stringify(jv.carousel));
   const jw = jobView(db.tables.generations.find((r) => r.mode === "video") as Any);
   check("D jobView of a video: no carousel field", !("carousel" in jw));
   const { READ_SHAPES } = await import("@/lib/mcp/tools/read");
@@ -581,7 +595,7 @@ let bulkDb: FakeDb;
   check("F create ok: the real core's batch (kind carousel, the face resolved once, the plan) + 5 items, planned cost",
     !r.isError && b?.id === batchId && b.params.kind === "carousel" && b.params.faceAssetId === F1 && eq(b.params.plan, { styles: ["moment", "pro"], perStyle: 1 }) &&
     db.tables.bulk_items.length === 5 && db.tables.bulk_items.every((it, i) => it.status === "captioned" && it.idx === i) &&
-    eq(sc(r).planned, { atlas_usd: 0.28, reading_usd: 0.02, total_usd: 0.3 }) && sc(r).slides_per_photo === 2 && /run_carousel_batch/.test(sc(r).next), text(r).slice(0, 300));
+    eq(sc(r).planned, { key_usd: 0.28, reading_usd: 0.02, total_usd: 0.3 }) && sc(r).slides_per_photo === 2 && /run_carousel_batch/.test(sc(r).next), text(r).slice(0, 300));
   check("F create: spend checked (5 × 0.06 = 0.3) before the first write", idx("guard:spend:carousels batch (5 photos × 2 slides):0.3") >= 0 && idx("guard:spend") < idx("write:"), JSON.stringify(log));
   await h.close();
 }
@@ -636,7 +650,7 @@ let bulkDb: FakeDb;
   check("F get_carousel_batch: per photo from the slide rows", !g.isError && ph.length === 5 && ph[0].state === "done" && ph[0].line === "1 of 2 slides · 1 declined" &&
     ph[1].state === "running" && ph[1].line === "0 of 2 slides" && ph[0].name === "IMG_1.jpg" && ph[0].carousel_id === "e1000000-0000-4000-8000-000000000001", JSON.stringify(ph.slice(0, 2)));
   check("F get_carousel_batch: totals + cost + the zip is the app's", sc(g).totals.done >= 1 && sc(g).totals.slides_declined === 1 && sc(g).totals.slides_in_flight === 2 &&
-    sc(g).cost.atlas_usd === 0.084 && /the app's: Bulk › this batch › Download · zip/.test(sc(g).zip) && sc(g).plan === "moment · pro × 1", JSON.stringify({ t: sc(g).totals, c: sc(g).cost }));
+    sc(g).cost.key_usd === 0.084 && /the app's: Bulk › this batch › Download · zip/.test(sc(g).zip) && sc(g).plan === "moment · pro × 1", JSON.stringify({ t: sc(g).totals, c: sc(g).cost }));
   check("F get_carousel_batch writes nothing, no guard", idx("write:") < 0 && idx("guard:") < 0);
   const gx = await h.call("get_carousel_batch", { batch_id: "ba000000-0000-4000-8000-000000000099" });
   check("F get_carousel_batch of an unknown batch → refused", gx.isError === true && /No carousels batch/.test(text(gx)));

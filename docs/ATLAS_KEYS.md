@@ -97,9 +97,9 @@ Per-key spend caps, sharing keys between accounts, rotating keys automatically.
   on mount, on the header's ↻, and when a key appears without a figure. The **Account popover**'s
   key row shows the active key's balance (the same read; re-read on open only when older than 60 s).
 
-**The connected agent (2026-10-03, docs/MCP.md "Atlas keys")**: the MCP server sees and changes the keys through the same
-store — `list_atlas_keys` (names, last4, active, live balances, this week's spend per key), `atlas_balance` (the active key +
-"≈ N minutes of 480p video"), `add_atlas_key` (validated first), `rename_atlas_key`, `activate_atlas_key`, `remove_atlas_key`
+**The connected agent (2026-10-03, docs/MCP.md "API keys"; the tools renamed 2026-10-06 — they were `list_atlas_keys` …)**: the MCP server sees and changes the keys through the same
+store — `list_keys` (names, last4, active, live balances, this week's spend per key), `key_balance` (the active key +
+"≈ N minutes of 480p video"), `add_key` (validated first), `rename_key`, `activate_key`, `remove_key`
 (`confirm: true`; refused while a job runs on the key; removing the only key leaves generates at 428 until another is active).
 Writes stop while the Agent switch is off; no answer ever carries a key. The balance route's core moved into the store as
 `getAtlasKeyBalances` (the route calls it, answer unchanged).

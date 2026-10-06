@@ -43,8 +43,8 @@ export function registerBudget(server: McpServer, ctx: McpCtx): void {
     {
       title: "Wan 3.0 price",
       description:
-        "What one Wan 3.0 video costs at a resolution and length (Atlas's unit price per second of output, billed to the " +
-        "account's active Atlas key). The same figure the guard checks against the cap.",
+        "What one Wan 3.0 video costs at a resolution and length (the model's unit price per second of output, billed to the " +
+        "account's active key). The same figure the guard checks against the cap.",
       inputSchema: {
         resolution: z.enum(["480p", "720p", "1080p"]).describe("output resolution"),
         seconds: z.number().int().min(2).max(30).describe("output length in seconds (2–30)"),

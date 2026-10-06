@@ -39,14 +39,29 @@
 // a slide) gets its still, <key>.poster.jpg (posterServer.ensurePoster: ffmpeg reads the mirror by URL),
 // AFTER the mirror and BEFORE the flip, so the card's first paint finds it. It never throws and a null
 // (logged) never holds the flip — the grid's on-demand route makes a missing one later.
+// Model runs (2026-10-06, docs/MODELS.md — any model, for the agent: mode "model", params.run, one row per run,
+// started by src/lib/models/run.ts) settle HERE too, through the same machinery (the "atlas:" prefix, the key rule,
+// the conditional writes, the stamps, the orphan rule, the 2-h give-up) with these differences, all keyed on
+// readRunParams(params) — a Wan / upscale / carousel row never takes them:
+//   - isWanRow takes a run row still uploading its inputs (no prediction yet — the orphan rule needs to see it);
+//   - the poll reads the model's own result path (params.run.resultPath: /model/result/{id} for some models);
+//   - done mirrors EVERY output, in the provider's order, to <r2_prefix>/output_<i>.<ext> (r2.mirrorUrlToR2: the
+//     extension from the file's content type, else its URL, else the kind's default), a still for each mp4 / webm,
+//     then ONE terminal write: image_urls = every mirror in order, params.run.outputs [{ url, contentType, bytes,
+//     nsfw }]. Any output that cannot be saved keeps the whole row in flight (the next tick mirrors them all again
+//     to the same keys); past 2 h it fails with words;
+//   - the limit is MODEL_RUN_TIMEOUT_MS (90 min — Kling 4K and Veo queue longer than Wan) instead of 45;
+//   - the words a run row's error gets never name the provider (docs/MODELS.md: "the provider is never named in
+//     the product … the rows' own data") — runWords().
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPrediction, type AtlasPrediction } from "@/lib/atlas";
 import { getActiveAtlasKey, getAtlasKeyById } from "@/lib/atlasKeyStore";
 import { isDeclinedReason, readCarouselParams, slideName } from "@/lib/carousel/types";
 import { readUpscaleParams } from "@/lib/jobs";
+import { readRunParams, type RunParams } from "@/lib/models/types";
 import { ensurePoster } from "@/lib/posterServer";
-import { streamUrlToR2 } from "@/lib/r2";
+import { mirrorUrlToR2, streamUrlToR2 } from "@/lib/r2";
 
 export const WAN_JOB_PREFIX = "atlas:";
 
@@ -65,18 +80,31 @@ export type WanSettleSource = "webhook" | "reconcile";
 
 /** atlas.py gives up on a prediction after 45 min (upscale rows: the same — the 60 s source cap keeps them well inside) */
 export const ATLAS_TIMEOUT_MS = 45 * 60 * 1000;
+/** A model run's limit (docs/MODELS.md, 2026-10-06): Kling 4K and Veo queue longer than Wan — the three bespoke
+ *  models keep ATLAS_TIMEOUT_MS. Daniel can change the number. */
+export const MODEL_RUN_TIMEOUT_MS = 90 * 60 * 1000;
 /** /api/video and /api/upscale live ≤ 300 s: no prediction id by now means never */
 export const ATLAS_ORPHAN_MS = 15 * 60 * 1000;
 const GIVE_UP_MS = 2 * 60 * 60 * 1000; // Atlas cannot answer / the video cannot be saved for this long
 
-/** A generations row for the Atlas path: a prediction id ("atlas:…" — Wan or upscale), or a row
- *  whose submit never got one (params.wan / params.upscale) — reconcile hands them all to
- *  settleWanGeneration. */
+/** A generations row for the Atlas path: a prediction id ("atlas:…" — Wan, upscale, a slide, a model run), or a
+ *  row whose submit never got one (params.wan / params.upscale / params.carousel / params.run) — reconcile hands
+ *  them all to settleWanGeneration. */
 export function isWanRow(row: { provider_job_id?: string | null; params?: unknown }): boolean {
   if ((row.provider_job_id ?? "").startsWith(WAN_JOB_PREFIX)) return true;
   const p = row.params;
   if (!!p && typeof p === "object" && (p as { wan?: unknown }).wan === true) return true;
-  return readUpscaleParams(p) !== null || readCarouselParams(p) !== null;
+  return readUpscaleParams(p) !== null || readCarouselParams(p) !== null || readRunParams(p) !== null;
+}
+
+/** A model run row's error words: the transport's own names for the provider rewritten (docs/MODELS.md — the
+ *  rows' own data never names it). The provider's reason itself passes through otherwise as it came. Pure. */
+export function runWords(text: string): string {
+  return text
+    .replace(/\bAtlas Cloud\b/g, "the provider")
+    .replace(/\bat Atlas\b/g, "at the provider")
+    .replace(/\bAtlas\b/g, "the provider")
+    .replace(/\batlas\b/g, "provider");
 }
 
 /** When a row's Atlas clock started (ms): created_at, or — a carousel slide sent again
@@ -164,10 +192,15 @@ export async function settleWanGeneration(
   if (row.status === "completed" || row.status === "failed") return row.status;
   const age = Date.now() - atlasClockStart(row);
   const slide = readCarouselParams(row.params);
+  const run = readRunParams(row.params); // a model run (docs/MODELS.md): its own result path, outputs, limit, words
   const ref = row.provider_job_id ?? "";
   if (!ref.startsWith(WAN_JOB_PREFIX)) {
     // inserted, but the function died before Atlas gave a prediction id (serve.py's words)
-    if (age > ATLAS_ORPHAN_MS) return fail(admin, row, source, "The server stopped before the job reached Atlas. Press Generate again.");
+    if (age > ATLAS_ORPHAN_MS) {
+      return fail(admin, row, source, run
+        ? "The server stopped before the run was sent. Run it again."
+        : "The server stopped before the job reached Atlas. Press Generate again.");
+    }
     return "inflight";
   }
   const id = ref.slice(WAN_JOB_PREFIX.length);
@@ -184,8 +217,10 @@ export async function settleWanGeneration(
       console.error(`wan settle ${row.id}: the user has no Atlas key saved; prediction ${id} waits`);
       return "inflight";
     }
-    pred = await getPrediction(key, id);
+    pred = await getPrediction(key, id, run?.resultPath ?? "prediction");
   }
+
+  if (run) return settleRun(admin, row, run, pred, { source, age, id });
 
   switch (pred.state) {
     case "done": {
@@ -235,6 +270,65 @@ export async function settleWanGeneration(
       return "inflight";
     case "processing":
       if (age > ATLAS_TIMEOUT_MS) return fail(admin, row, source, `Atlas took more than 45 minutes; prediction ${id}`);
+      return "inflight";
+  }
+}
+
+/** A model run row's outcome (settleWanGeneration's branch for params.run — see the header). The same rules as the
+ *  switch above, with every output mirrored, the 90-min limit and words that never name the provider. */
+async function settleRun(
+  admin: SupabaseClient,
+  row: WanSettleRow,
+  run: RunParams,
+  pred: AtlasPrediction,
+  ctx: { source: WanSettleSource; age: number; id: string },
+): Promise<WanSettleResult> {
+  const { source, age, id } = ctx;
+  switch (pred.state) {
+    case "done": {
+      const urls = pred.urls ?? [pred.url];
+      const flags = pred.nsfwEach ?? [pred.nsfw];
+      const prefix = row.r2_prefix || `generations/${row.user_id}/${row.id}`;
+      // every output, side by side; ONE that cannot be saved holds the row (the next tick saves them all again,
+      // to the same keys — a mirror is the provider's file byte for byte, so a second copy is the same object)
+      const mirrors = await Promise.allSettled(urls.map((url, i) => mirrorUrlToR2(url, `${prefix}/output_${i}`, run.kind)));
+      const lost = mirrors.find((m): m is PromiseRejectedResult => m.status === "rejected");
+      if (lost) {
+        const why = lost.reason instanceof Error ? lost.reason.message : String(lost.reason);
+        console.error(`model run settle ${row.id}: R2 mirror failed (will retry): ${why}`);
+        if (age > GIVE_UP_MS) return fail(admin, row, source, runWords(`The run finished but its output could not be saved (${why}); prediction ${id}`));
+        return "inflight";
+      }
+      const outputs = mirrors.map((m, i) => {
+        const o = (m as PromiseFulfilledResult<Awaited<ReturnType<typeof mirrorUrlToR2>>>).value;
+        return { url: o.url, contentType: o.contentType, bytes: o.bytes, nsfw: flags[i] === true };
+      });
+      // each video's still before the flip (the poster rule above); a null never holds it
+      for (const o of outputs) if (/\.(mp4|webm)$/i.test(o.url)) await ensurePoster(o.url);
+      const at = new Date().toISOString();
+      const params = stamped(row, source, at);
+      // readRunParams vouched for params.run being an object: merged, so a key it does not read survives
+      const runRaw = params.run as Record<string, unknown>;
+      const { error } = await ownWrite(
+        admin.from("generations").update({
+          status: "completed",
+          image_urls: outputs.map((o) => o.url),
+          completed_at: at,
+          error: null,
+          params: { ...params, run: { ...runRaw, outputs } },
+        }),
+        row,
+      );
+      if (error) throw new Error(`wan settle update: ${error.message}`);
+      return "completed";
+    }
+    case "failed":
+      return fail(admin, row, source, runWords(pred.error));
+    case "error":
+      if (age > GIVE_UP_MS) return fail(admin, row, source, runWords(`The provider could not report on prediction ${id}: ${pred.error}`));
+      return "inflight";
+    case "processing":
+      if (age > MODEL_RUN_TIMEOUT_MS) return fail(admin, row, source, `The model took more than ${MODEL_RUN_TIMEOUT_MS / 60_000} minutes; prediction ${id}`);
       return "inflight";
   }
 }

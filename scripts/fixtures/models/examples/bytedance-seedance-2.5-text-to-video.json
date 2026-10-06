@@ -1,0 +1,38 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "bytedance/seedance-2.5/text-to-video",
+        "prompt": "A cinematic night scene of the Trojan Horse entering the magnificent city of Troy. Citizens celebrate around the giant wooden horse while torches illuminate ancient marble streets. The camera slowly moves through the crowded city, revealing hidden Greek soldiers inside the wooden structure. Suddenly the atmosphere changes as the gates open and chaos begins. Flames rise across the ancient city, soldiers run through the streets, and the fall of Troy begins. Epic historical fantasy, cinematic storytelling, realistic ancient world.",
+        "duration": 5,
+        "resolution": "720p",
+        "ratio": "16:9",
+        "output_format": "mp4",
+        "generate_audio": true,
+        "watermark": false,
+        "return_last_frame": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/6d331cd6eb2fed6de22654bdd8f8826a.mp4"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "model": "bytedance/seedance-2.5/text-to-video",
+        "prompt": "A clean cinematic scene with geometric shapes moving slowly, stable fine detail, smooth camera motion",
+        "duration": 4,
+        "resolution": "1080p-esr & 60fps",
+        "ratio": "16:9",
+        "output_format": "mp4",
+        "generate_audio": false,
+        "watermark": false,
+        "return_last_frame": false
+      },
+      "outputs": {
+        "outputs": []
+      }
+    }
+  ]
+}

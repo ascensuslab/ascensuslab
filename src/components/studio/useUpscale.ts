@@ -156,7 +156,7 @@ export async function postUpscale(body: UpscalePostBody): Promise<UpscalePosted>
   if (!res.ok || !id) {
     const error = str(data.error);
     throw new UpscaleApiError(
-      error === "no_atlas_key" ? "save your Atlas key first" : error || `the upscale could not be started (HTTP ${res.status})`,
+      error === "no_atlas_key" ? "save your API key first" : error || `the upscale could not be started (HTTP ${res.status})`,
       res.ok ? 500 : res.status,
     );
   }
@@ -434,7 +434,7 @@ export function useUpscale(opts: { keyMissing: boolean }) {
   const blocked: string[] = [];
   if (!clip) blocked.push("Add the clip first");
   else if (clip.uploading) blocked.push("Uploading…");
-  if (opts.keyMissing) blocked.push("Save your Atlas key first");
+  if (opts.keyMissing) blocked.push("Save your API key first");
 
   /** The click's snapshot (sent is sent): everything the job needs, from THIS render. */
   function snapshot(): UpscaleSnapshot {

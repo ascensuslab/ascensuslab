@@ -1,0 +1,19 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "alibaba/wan-3.0-prime/image-to-video",
+        "resolution": "720P",
+        "duration": 5,
+        "audio": true,
+        "image": "https://static.atlascloud.ai/media/images/1ce2470fb001285372a550b2319f57df.jpg",
+        "prompt": "A plush lamb floats in the air, wiggling its limbs."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/ddc2e0f5226af2d35cbc37a673173220.mp4"
+        ]
+      }
+    }
+  ]
+}

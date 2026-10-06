@@ -225,7 +225,7 @@ export default function VideoBar() {
   const blocked = v.blockers[0];
   const onBlockedClick = () => {
     if (!blocked) return;
-    if (v.keyMissing && blocked.startsWith("save your Atlas key")) v.openKeyPanel();
+    if (v.keyMissing && blocked.startsWith("save your API key")) v.openKeyPanel();
     else if (blocked.startsWith("Turn prompt enhance on")) setGear(true);
     // a bad hand edit: the pane's Prompt mode shows it (the sheet stays one click away on the gear)
     else if (blocked.startsWith("the edited prompt") || blocked.startsWith("the prompt is")) setPane("prompt");
@@ -236,7 +236,7 @@ export default function VideoBar() {
   const lengthMode = typeof v.settings.duration === "number" ? "custom" : "auto";
   const costNote = (
     <>
-      {v.resolution} · <span className="num">{v.duration} s</span> · on your Atlas key
+      {v.resolution} · <span className="num">{v.duration} s</span> · on your key
       {v.needsGemini && (
         <>
           {" "}· <span className="st-nowrap">Prompt enhance <span className="num">≈ $0.01</span></span>

@@ -37,6 +37,7 @@ import { useTheme, type ThemePref } from "@/lib/theme";
 import { useCredits } from "@/lib/useCredits";
 import { useSpend } from "@/lib/useSpend";
 import { balanceText, balanceTitle, loadAtlasBalancesIfStale, useAtlasBalances } from "@/lib/useAtlasBalances";
+import { useIsPhone } from "@/lib/useIsPhone";
 
 // ── the Atlas key: shared meta + the dialog bus ─────────────────────────────
 
@@ -165,7 +166,7 @@ function AtlasKeyDialog({ meta, mode, onChange, onClose }: {
       <div
         className="rs-dialog st-keydlg"
         role="dialog"
-        aria-label="Atlas key"
+        aria-label="API key"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <button type="button" className="st-x plain" style={{ position: "absolute" }} title="Close" onClick={onClose}>
@@ -228,6 +229,8 @@ export default function AccountPopover({ onClose }: { onClose: () => void }) {
   const theme = useTheme();
   const { meta } = useKeyMeta();
   const ref = useRef<HTMLDivElement>(null);
+  // the phone has no dock: Models is a row here (2026-10-07, design/handoff-agentic-2026-10-06 CHANGES.md "Shell")
+  const phone = useIsPhone();
   // the active key's balance (2026-09-26): the same read as Costs › Keys — re-read on open only
   // when there is none yet or it is older than a minute (free, but no need to ask on every open)
   const bal = useAtlasBalances();
@@ -291,13 +294,13 @@ export default function AccountPopover({ onClose }: { onClose: () => void }) {
         <span title={meta?.active ? `${meta.active.name} ····${meta.active.last4} — new videos use this key` : undefined}
           style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {meta === null ? (
-            "Atlas key · …"
+            "API key · …"
           ) : meta.active ? (
             <>
               {meta.active.name} <span className="num">····{meta.active.last4}</span>
             </>
           ) : (
-            "Atlas key · not saved"
+            "API key · not saved"
           )}
         </span>
         {activeBal?.ok && (
@@ -330,6 +333,11 @@ export default function AccountPopover({ onClose }: { onClose: () => void }) {
         )}
       </div>
       <div className="rule" />
+      {phone && (
+        <Link href="/models" className="act" onClick={onClose}>
+          Models
+        </Link>
+      )}
       <Link href="/credits" className="act" onClick={onClose}>
         {BILLING_MODE === "usd" ? "Costs" : "Buy credits"}
       </Link>

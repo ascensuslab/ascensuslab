@@ -270,7 +270,7 @@ function freshDb(o: { key?: boolean; faces?: boolean } = {}) {
   check("B belt: stamped > 45 min / unstamped > 15 min are not live (the settle fails them)",
     srv.liveCarouselOf([slide("a", "c", 1, "processing", 46), slide("b", "d", 1, "pending", 16, false)], now) === null &&
     srv.liveCarouselOf([slide("b", "d", 1, "pending", 14, false)], now)?.carouselId === "d");
-  const words = 'Atlas refused the key "Main" (HTTP 401); nothing was generated. Check it under Costs › Keys.';
+  const words = 'The key "Main" was refused (HTTP 401); nothing was generated. Check it under Costs › Keys.';
   check("B allKeyRefused: every job failed with the key's words → the words; any other → null",
     srv.allKeyRefused([{ status: "failed", error: words }, { status: "failed", error: words }]) === words &&
     srv.allKeyRefused([{ status: "failed", error: words }, { status: "queued" }]) === null &&
@@ -343,7 +343,7 @@ let starts: StartIn[] = [];
 let behaviour: Behaviour = "ok";
 let startDelay = 0;
 const READ_FAIL = "Couldn't read the photo: the reader declined (safety).";
-const KEY_WORDS = 'Atlas refused the key "Test key" (HTTP 401); nothing was generated. Check it under Costs › Keys.';
+const KEY_WORDS = 'The key "Test key" was refused (HTTP 401); nothing was generated. Check it under Costs › Keys.';
 /** what startCarousel writes: one row per slide (the contract's), then the answer */
 function stubStart(db: FakeDb): StartCarouselFn {
   return async (_admin, userId, input) => {
@@ -750,7 +750,7 @@ const okAnswer = (id: string, delay = 15): Answer => ({ status: 200, body: { gen
   const vf = carouselItemView({ ...it0, generation_id: "cf-1" }, asMap(failedAll));
   check("F every slide failed with the reading's words: the photo failed, its reason", vf.state === "failed" && vf.error === READ_FAIL &&
     itemState({ ...it0, generation_id: "cf-1" } as Any, asMap(failedAll), {}) === "failed");
-  const died = slides("cz", it0.id, Array(4).fill("failed"), { error: () => "The server stopped before the slide reached Atlas", sentence: false });
+  const died = slides("cz", it0.id, Array(4).fill("failed"), { error: () => "The server stopped before the slide was sent", sentence: false });
   check("F every slide failed before any sentence (the function died at the reading): failed too",
     carouselItemView({ ...it0, generation_id: "cz-1" }, asMap(died)).state === "failed");
   const dec = slides("cx", it0.id, ["completed", "failed", "completed", "failed"], { error: (k) => (k === 2 ? "Content violates platform security policy and has been blocked" : "Atlas said 500") });

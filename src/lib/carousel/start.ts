@@ -80,7 +80,7 @@ export const CAROUSEL_WORDS = {
   noKey: "no_atlas_key",
   notConfigured: "The photo reader is not configured on this server (OPENROUTER_API_KEY).",
   taken: "that carousel was already sent",
-  stopped: "The server stopped before the slide reached Atlas",
+  stopped: "The server stopped before the slide was sent",
 } as const;
 const faceNotHers = (name: string) => `That face picture isn't ${name}'s.`;
 const noFace = (name: string) => `${name} has no face picture yet.`;
@@ -435,7 +435,7 @@ export async function startCarousel(
     );
 
     const jobs = await readJobs(admin, ids);
-    if (!sent) return { ok: false, status: 502, error: firstFailure ?? "No slide reached Atlas.", generationIds };
+    if (!sent) return { ok: false, status: 502, error: firstFailure ?? "No slide was sent.", generationIds };
     return { ok: true, carouselId, generationIds, usd: Math.round(of * CAROUSEL_USD_PER_SLIDE * 1e6) / 1e6, jobs };
   } catch (err) {
     // a database read threw mid-way (before any submit: the pool's own failures are caught there):

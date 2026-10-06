@@ -1,0 +1,23 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "google/nano-banana-2-lite/edit-developer",
+        "aspect_ratio": "16:9",
+        "enable_base64_output": false,
+        "enable_sync_mode": false,
+        "resolution": "1k",
+        "thinking_level": "default",
+        "images": [
+          "https://static.atlascloud.ai/media/images/9c60783c1a0736a4a66c4cfe9cd1d3b4.jpg"
+        ],
+        "prompt": "Based on the image content, place the vinyl record player in a trendy fashion store."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/73119d72fb92f49fa567eae6c85f0dbb.jpg"
+        ]
+      }
+    }
+  ]
+}

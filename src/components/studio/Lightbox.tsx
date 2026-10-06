@@ -197,7 +197,7 @@ function WanRail({ job, characters }: { job: Job; characters: readonly Character
           </tr>
           {set.audio === false && <tr><td>sound</td><td>off</td></tr>}
           <tr><td>time</td><td>{elapsed}</td></tr>
-          <tr><td>cost</td><td>{job.status === "error" ? "$0 · nothing charged" : `${fmtUsdFlat(wanAtlasUsd(job))} · Atlas key`}</td></tr>
+          <tr><td>cost</td><td>{job.status === "error" ? "$0 · nothing charged" : `${fmtUsdFlat(wanAtlasUsd(job))} · your key`}</td></tr>
         </tbody>
       </table>
       <ShippedPrompt params={job.params} tags="wan" lit={lit} />

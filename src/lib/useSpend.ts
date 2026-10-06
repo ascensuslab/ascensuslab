@@ -13,12 +13,16 @@
 // 2026-09-26 (Daniel: "'this week' should show the total combined: in-app + all atlas keys"):
 // combinedUsd = totalUsd + wanVideoUsd — every key the account has had, deleted ones included
 // (the chip shows it; Costs breaks it down per key).
+// Models (2026-10-06, docs/MODELS.md §3 D — Daniel: "everything that's available … for the agent, through the
+// MCP"): a generic model run (mode "model", params.run) is BYOK like a Wan video — isWanRow takes it (its
+// params.atlasUsd on the key's line, never app spend) and isVideoRow knows a video run by params.run.kind.
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
 import { isCarouselRow } from "@/lib/carousel/types";
 import { readUpscaleParams } from "@/lib/jobs";
+import { isModelRunRow, readRunParams } from "@/lib/models/types";
 import {
   DEFAULT_IMAGE_GPU_SEC,
   DEFAULT_VIDEO_GPU_SEC,
@@ -74,6 +78,8 @@ export const VIDEO_MODE_PREFIX = "video";
 export function isVideoRow(r: SpendRow): boolean {
   if (r.mode?.startsWith(VIDEO_MODE_PREFIX) || r.mode === "upscale") return true;
   if (r.prompt?.startsWith("[video]")) return true;
+  // a model run says its kind (a pending / failed one has no output to tell it by)
+  if (readRunParams(r.params)?.kind === "video") return true;
   const url = r.image_urls?.[0];
   return !!url && /\.(mp4|webm)(\?|$)/i.test(url);
 }
@@ -84,11 +90,17 @@ const posUsd = (v: unknown) => {
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
 
-/** A Wan 3.0 generation (/api/video stamps params.wan) — BYOK on Atlas. Also an upscale and (2026-10-04)
- *  a carousel slide (mode "carousel" / params.carousel): params.atlasUsd is its BYOK line, slide 1's
- *  params.analysisUsd the reading's app spend — never priced as RunPod. */
+/** A Wan 3.0 generation (/api/video stamps params.wan) — BYOK on Atlas. Also an upscale, (2026-10-04)
+ *  a carousel slide (mode "carousel" / params.carousel) and (2026-10-06) a model run (mode "model" /
+ *  params.run): params.atlasUsd is its BYOK line, slide 1's params.analysisUsd the reading's app
+ *  spend — never priced as RunPod. */
 export function isWanRow(r: WithParams): boolean {
-  return !!r.params?.wan || readUpscaleParams(r.params) !== null || isCarouselRow({ mode: r.mode, params: r.params });
+  return (
+    !!r.params?.wan ||
+    readUpscaleParams(r.params) !== null ||
+    isCarouselRow({ mode: r.mode, params: r.params }) ||
+    isModelRunRow({ mode: r.mode, params: r.params })
+  );
 }
 /** Atlas's estimate for a Wan row's video: the user's own key, never app spend. */
 export const wanAtlasUsd = (r: WithParams): number => posUsd(r.params?.atlasUsd);

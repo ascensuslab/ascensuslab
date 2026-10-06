@@ -1,0 +1,112 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "images": [
+          "https://static.atlascloud.ai/media/images/1764554306856384747_xLJRPNLJ.png"
+        ],
+        "prompt": "Live action movie still, Japanese youth film style. A beautiful young woman in a collegiate outfit running through a campus gate, laughing. Dynamic motion, hair flying. Surrounded by falling pink cherry blossom petals. Soft sunlight, airy atmosphere, shallow depth of field, bokeh background of other students, Fujifilm color tone, realistic, sharp focus on eyes.",
+        "resolution": "1k",
+        "output_format": "png",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/b8aeec104102473db3b76b009b0af147_1.png"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "images": [
+          "https://static.atlascloud.ai/media/images/1763633323059287110_YOcM0gvH.png"
+        ],
+        "prompt": "Translate the text in the image into Portuguese from brazil.",
+        "resolution": "2k",
+        "aspect_ratio": "9:16",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/b540f6e1f2b7459aa2d9dcc3a5ca8ece_1.jpg"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "images": [
+          "https://static.atlascloud.ai/media/images/1763632682843690209_yGVSOLHF.jpeg"
+        ],
+        "prompt": "Make the hamburger made of glass.",
+        "resolution": "2k",
+        "aspect_ratio": "1:1",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/81ebc8ee81d5406e840d7e072e175953_1.jpg"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "images": [
+          "https://static.atlascloud.ai/media/images/1763632352627829976_6vVjBUdD.PNG",
+          "https://static.atlascloud.ai/media/images/1763632361425110148_BJlEP3ez.PNG"
+        ],
+        "prompt": "Place the sofa from Figure 2 into Figure 1, and blend the light and shadows.\nThe model merges these items into one cohesive interior scene, matching perspective, light direction, and color temperature automatically. For visual designers, this means realistic \"in-context\" images for furniture, décor, and home living categories — without 3D staging or studio photography.",
+        "resolution": "2k",
+        "aspect_ratio": "1:1",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/b9f80120bb5f419c84b82b8907331989_1.jpg"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "images": [
+          "https://static.atlascloud.ai/media/images/1763633131331727090_m0PaL0fx.jpeg"
+        ],
+        "prompt": "Turn the image into Minecraft style.",
+        "resolution": "2k",
+        "aspect_ratio": "16:9",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/4a8e4ee0ea45481da649e706bb053d74_1.jpg"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "images": [
+          "https://static.atlascloud.ai/media/images/1763660356105068734_mmryQjrx.jpeg"
+        ],
+        "prompt": "Turn ithis scene into nighttime.",
+        "resolution": "2k",
+        "aspect_ratio": "16:9",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/1f2cca8389c44652bb70007ff203b982_1.jpg"
+        ]
+      }
+    }
+  ]
+}

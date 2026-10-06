@@ -509,7 +509,7 @@ function wanStagingIssues(a: {
   const b: string[] = [];
   const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
   // 1 · the key
-  if (a.keyMeta === null) b.push("Checking your Atlas key…");
+  if (a.keyMeta === null) b.push("Checking your API key…");
   else if (!a.keyMeta.set) b.push(WAN_KEY_BLOCKER);
   // 2 · the character
   if (!a.character) {
@@ -589,7 +589,7 @@ function wanStagingIssues(a: {
 
 /** The blockers the bar acts on (a click on the blocked Queue pill): the key opens the Atlas key
  *  dialog, the character opens the picker, the clips open the file picker. */
-export const WAN_KEY_BLOCKER = "Save your Atlas key first";
+export const WAN_KEY_BLOCKER = "Save your API key first";
 export const WAN_CHARACTER_BLOCKER = "Pick a character first";
 export const WAN_CLIPS_BLOCKER = "Add clips first";
 
@@ -848,7 +848,7 @@ export function upscaleStagingIssues(a: {
 }): UpscaleStagingIssues {
   const b: string[] = [];
   const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
-  if (a.keyMeta === null) b.push("Checking your Atlas key…");
+  if (a.keyMeta === null) b.push("Checking your API key…");
   else if (!a.keyMeta.set) b.push(WAN_KEY_BLOCKER);
   if (a.clips.length === 0) b.push(UPSCALE_CLIPS_BLOCKER);
   const reading = a.clips.filter((v) => v.width === -1).length;

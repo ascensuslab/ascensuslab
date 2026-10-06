@@ -1,0 +1,242 @@
+{
+  "info": {
+    "title": "AtlasCloud API",
+    "version": "1.0.0",
+    "description": "LTX-2.5 Pro image-to-video (Lightricks LTX-2 native API)."
+  },
+  "paths": {
+    "/api/v1/model/prediction/{request_id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "description": "Request ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "Result of the request."
+          }
+        }
+      },
+      "x-api-name": "model_result"
+    },
+    "/api/v1/model/generateVideo": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "The request status."
+          }
+        }
+      },
+      "x-api-name": "model_run"
+    }
+  },
+  "openapi": "3.0.0",
+  "servers": [
+    {
+      "url": "https://api.atlascloud.ai"
+    }
+  ],
+  "components": {
+    "schemas": {
+      "Input": {
+        "type": "object",
+        "required": [
+          "model",
+          "image"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Model name.",
+            "default": "ltx/ltx-2.5-pro/image-to-video"
+          },
+          "image": {
+            "type": "string",
+            "description": "First-frame image: URL, Base64, or asset reference (asset://<ASSET_ID>). The video starts from this image."
+          },
+          "last_image": {
+            "type": "string",
+            "description": "Optional last-frame image (URL / Base64 / asset://). When set, the clip interpolates from the first frame to this frame."
+          },
+          "prompt": {
+            "type": "string",
+            "default": "The scene comes alive with gentle, natural motion and cinematic lighting.",
+            "description": "Text prompt describing the desired motion, camera movement and atmosphere. Optional but recommended."
+          },
+          "duration": {
+            "type": "integer",
+            "default": -1,
+            "enum": [
+              -1,
+              6,
+              8,
+              10
+            ],
+            "description": "Video length in seconds. Use -1 to let the model choose the duration automatically.",
+            "x-ui-component": "slider"
+          },
+          "resolution": {
+            "type": "string",
+            "default": "720p",
+            "enum": [
+              "720p",
+              "1080p",
+              "1440p",
+              "4k"
+            ],
+            "description": "Output resolution tier. Combined with aspect_ratio to select the exact frame size (720p→1280x720, 1080p→1920x1080, 1440p→2560x1440, 4k→3840x2160; portrait 9:16 swaps width/height). 1440p and 4k support 6–10s durations only."
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "default": "16:9",
+            "enum": [
+              "16:9",
+              "9:16"
+            ],
+            "description": "Frame orientation: 16:9 landscape or 9:16 portrait."
+          },
+          "fps": {
+            "type": "integer",
+            "default": 24,
+            "enum": [
+              24,
+              48
+            ],
+            "description": "Frames per second. 48 fps is available only for durations ≤10s; at 1440p and 4k all durations are ≤10s regardless of fps."
+          },
+          "generate_audio": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to generate AI audio (ambience, effects, speech) matching the scene."
+          },
+          "camera_motion": {
+            "type": "string",
+            "enum": [
+              "dolly_in",
+              "dolly_out",
+              "dolly_left",
+              "dolly_right",
+              "jib_up",
+              "jib_down",
+              "static",
+              "focus_shift"
+            ],
+            "description": "Optional camera movement directive applied to the shot."
+          }
+        },
+        "x-order-properties": [
+          "model",
+          "image",
+          "last_image",
+          "prompt",
+          "duration",
+          "resolution",
+          "aspect_ratio",
+          "fps",
+          "generate_audio",
+          "camera_motion"
+        ]
+      },
+      "PredictionData": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique identifier for the prediction."
+          },
+          "urls": {
+            "type": "object",
+            "description": "Object containing related API endpoints."
+          },
+          "model": {
+            "type": "string",
+            "description": "Model ID used for the prediction."
+          },
+          "status": {
+            "type": "string",
+            "description": "Status: processing, completed, failed, or timeout."
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "URLs to the generated video."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO timestamp of creation."
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "description": "Tokens consumed for billing."
+          },
+          "total_tokens": {
+            "type": "integer",
+            "description": "Total tokens consumed."
+          },
+          "has_nsfw_contents": {
+            "type": "array",
+            "items": {
+              "type": "boolean"
+            },
+            "description": "NSFW detection per output."
+          }
+        }
+      },
+      "PredictionResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PredictionData"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "apiKeyAuth": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  }
+}

@@ -19,6 +19,8 @@
 // The estimate = slides × $0.028 (CAROUSEL_USD_PER_SLIDE, the user's Atlas key) + $0.004 per photo for the reading
 // (CAROUSEL_READ_USD, Gemini on the app's key) — what the rows will carry. The in-flight limit counts a carousel as ONE
 // job (guard.ts countInFlight, 2026-10-05: slide rows sharing params.carousel.id count once) until its last slide settles.
+// `note` (2026-10-06, docs/MCP.md "Sent + notes"): generate_carousel takes why it is made — beside the stamp in
+// extraParams, so every slide row carries it (params.note) and History's Why line shows it.
 
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -56,7 +58,9 @@ import { getCharacterForUser, readUuid } from "@/lib/charactersServer";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
 import { VIDEO_URL_RE } from "@/lib/media";
 import { answer } from "@/lib/mcp/tools/read";
+import { noteInput } from "@/lib/mcp/tools/notes";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
+import { noteParams } from "@/lib/jobNotes";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 
 type Obj = Record<string, unknown>;
@@ -79,7 +83,7 @@ export const CAROUSEL_TOOL_NAMES = [
 // ── words ────────────────────────────────────────────────────────────────────────────────────────────
 /** generate_video's words for a missing key (act.ts activeKey), verbatim. */
 export const NO_KEY_WORDS =
-  "no_atlas_key: this account has no active Atlas key, so nothing can be sent. The owner adds one under Costs › Keys.";
+  "no_key: this account has no active key, so nothing can be sent. The owner adds one under Costs › Keys.";
 const PHOTO_WORDS =
   "Not sent: photo_url must be one of your own pictures on our storage — a trending photo after copy_trending_media, " +
   "a file you uploaded (presign_upload → public_url), or a finished picture of yours.";
@@ -102,7 +106,7 @@ export const CAROUSEL_PRIMER =
   "A carousel = one photo of a person turned into several new pictures of one of the owner's characters, each a different " +
   `pose in the same scene (an Instagram carousel). Four pose styles: ${STYLES_TEXT} (now gives at most ${NOW_MAX} slides). ` +
   `Default plan: all four styles × 2 = 8 slides ≈ $0.23 (Nano Banana 2 edit, $${CAROUSEL_USD_PER_SLIDE} a slide on the owner's own ` +
-  `Atlas key) + ≈ $${CAROUSEL_READ_USD} a photo for the reading (one Gemini call, the app's key). The face rule: the reading decides — ` +
+  `key) + ≈ $${CAROUSEL_READ_USD} a photo for the reading (one Gemini call, the app's key). The face rule: the reading decides — ` +
   "the character's face picture is sent along only when the photo's face shows (full or partial); the reference is not sent when the " +
   "face is hidden. Slides take ≈ 1–2 min each and finish out of order.";
 
@@ -153,10 +157,10 @@ const mustPlan = (a: PlanArgs): CarouselPlan => {
 };
 
 /** What a plan costs for `photos` photos: Atlas (the owner's key) + the reading (the app's), and the total. */
-export function carouselEstimate(plan: CarouselPlan, photos = 1): { atlas_usd: number; reading_usd: number; total_usd: number } {
+export function carouselEstimate(plan: CarouselPlan, photos = 1): { key_usd: number; reading_usd: number; total_usd: number } {
   const atlas = estCarouselUsd(plan, photos);
   const reading = estCarouselReadUsd(photos);
-  return { atlas_usd: atlas, reading_usd: reading, total_usd: r6(atlas + reading) };
+  return { key_usd: atlas, reading_usd: reading, total_usd: r6(atlas + reading) };
 }
 /** The guard's estimate for one carousel of `plan` (× photos). */
 export const estimateCarouselUsd = (plan: CarouselPlan, photos = 1): number => carouselEstimate(plan, photos).total_usd;
@@ -174,7 +178,7 @@ export function planView(plan: CarouselPlan, photos = 1): Obj {
     total: carouselEstimate(plan, photos),
     usd_per_slide: CAROUSEL_USD_PER_SLIDE,
     note:
-      `Nothing was sent (a dry run). Atlas bills $${CAROUSEL_USD_PER_SLIDE} a slide on the owner's own key; the reading ≈ $${CAROUSEL_READ_USD} ` +
+      `Nothing was sent (a dry run). The owner's own key is billed $${CAROUSEL_USD_PER_SLIDE} a slide; the reading ≈ $${CAROUSEL_READ_USD} ` +
       "a photo is the app's. A declined slide is not billed. get_budget shows what today's cap leaves.",
   };
 }
@@ -241,7 +245,7 @@ export function carouselCounts(slides: readonly Slide[]) {
     in_flight: inFlight,
     status,
     line,
-    cost: { atlas_usd: atlas, reading_usd: read, total_usd: r6(atlas + read) },
+    cost: { key_usd: atlas, reading_usd: read, total_usd: r6(atlas + read) },
   };
 }
 
@@ -330,8 +334,8 @@ export function carouselDetail(slides: readonly Slide[], face: { id: string; url
       k.status === "done"
         ? "Finished. retry_carousel_slide sends a declined / failed slide again; carousel_again makes a new carousel of the same photo."
         : k.status === "failed"
-          ? "The photo was not read, nothing went to Atlas: carousel_again tries again (or pick another photo)."
-          : "Still making: reconcile asks Atlas for news, then get_carousel again (slides take ≈ 1–2 min each, out of order).",
+          ? "The photo was not read, nothing was sent: carousel_again tries again (or pick another photo)."
+          : "Still making: reconcile asks for news, then get_carousel again (slides take ≈ 1–2 min each, out of order).",
   };
 }
 
@@ -507,7 +511,7 @@ async function guard(ctx: McpCtx, estUsd: number, what: string): Promise<void> {
 async function makeCarousel(
   ctx: McpCtx,
   d: CarouselDeps,
-  a: { photoUrl: string; characterId: string; faceAssetId?: string | null; plan: CarouselPlan; again?: string },
+  a: { photoUrl: string; characterId: string; faceAssetId?: string | null; plan: CarouselPlan; again?: string; note?: string },
 ): Promise<Obj> {
   const deadline = deadlineOf(ctx, d);
   // ── 1. reads only ──
@@ -532,7 +536,7 @@ async function makeCarousel(
       ...(a.plan.counts ? { counts: a.plan.counts } : {}),
     },
     deadlineMs: deadline,
-    extraParams: ctx.guard.stamp(),
+    extraParams: { ...ctx.guard.stamp(), ...noteParams(a.note) },
   });
   if (!r.ok) throw await refusalOf(ctx, r);
   const jobs = new Map(
@@ -559,7 +563,7 @@ async function makeCarousel(
       };
     }),
     slide_count: planned.length,
-    usd: { atlas_usd: r.usd, reading_usd_est: CAROUSEL_READ_USD },
+    usd: { key_usd: r.usd, reading_usd_est: CAROUSEL_READ_USD },
     next: "Slides take ≈ 1–2 min each and finish out of order. reconcile, then get_carousel(carousel_id).",
   };
 }
@@ -576,7 +580,7 @@ async function refusalOf(ctx: McpCtx, r: { status: number; error: string; genera
   }
   if (r.status === 422) {
     return new McpRefusal(
-      `Not made: ${r.error}${where}. The reader declined this photo, so nothing went to Atlas (the reading ≈ $${CAROUSEL_READ_USD} was spent). Try another photo.`,
+      `Not made: ${r.error}${where}. The reader declined this photo, so no slide was sent (the reading ≈ $${CAROUSEL_READ_USD} was spent). Try another photo.`,
     );
   }
   if (r.status === 409 || r.status === 400 || r.status === 404) return new McpRefusal(`Not sent: ${r.error}`);
@@ -604,7 +608,7 @@ export const CAROUSEL_SHAPES = {
     ...PLAN_SHAPE,
     photos: z.number().int().min(1).max(MAX_CAROUSEL_PHOTOS).optional().describe(`How many photos (1–${MAX_CAROUSEL_PHOTOS}, default 1): the total for a batch.`),
   },
-  generate_carousel: { photo_url: photoUrlField, character_id: characterField, face_asset_id: faceField, ...PLAN_SHAPE },
+  generate_carousel: { photo_url: photoUrlField, character_id: characterField, face_asset_id: faceField, ...PLAN_SHAPE, note: noteInput("Every slide keeps it.") },
   carousel_again: {
     carousel_id: uuid("carousel_id").describe("The carousel to make again (get_carousel / list_carousels carousel_id)."),
     ...PLAN_SHAPE,
@@ -671,7 +675,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
       title: "Plan a carousel (dry run)",
       description:
         `${CAROUSEL_PRIMER} This tool is a DRY RUN — free, nothing is sent: the slides a plan makes, in order (<style>_<n>), ` +
-        "their count and the cost per photo and in total (Atlas on the owner's key + the reading on the app's). Use it before generate_carousel " +
+        "their count and the cost per photo and in total (the slides on the owner's key + the reading on the app's). Use it before generate_carousel " +
         "or create_carousel_batch when the owner asks what something costs.",
       inputSchema: CAROUSEL_SHAPES.plan_carousel,
       annotations: { readOnlyHint: true },
@@ -685,9 +689,9 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
       title: "Generate a carousel",
       description:
         `${CAROUSEL_PRIMER} Makes ONE carousel of one photo for one character — the Studio's Carousel mode. The checks come first (the photo is ` +
-        "your own picture, the character and its face picture, the owner's active Atlas key — refused in words, nothing written), then the " +
+        "your own picture, the character and its face picture, the owner's active key — refused in words, nothing written), then the " +
         "budget and in-flight guard (slides × $0.028 + $0.004 counted against today's cap BEFORE anything; the whole carousel is ONE job in flight until its last slide settles), then " +
-        "the slide rows go in, Gemini reads the photo (≈ 10–40 s) and every slide is sent to Atlas. Answers the carousel_id and its slides " +
+        "the slide rows go in, Gemini reads the photo (≈ 10–40 s) and every slide is sent. Answers the carousel_id and its slides " +
         "(id, style, n, status). Follow with reconcile + get_carousel. The same photo + character already being made is refused (wait for it). " +
         'Example — "make a carousel of this photo for Elena, moment and pro, 3 each": {photo_url, character_id: <Elena\'s id>, ' +
         'styles: ["moment", "pro"], per_style: 3} → 6 slides ≈ $0.17 + $0.004.',
@@ -696,7 +700,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
     },
     async (args) =>
       answer("generate_carousel", async () =>
-        makeCarousel(ctx, d, { photoUrl: args.photo_url, characterId: args.character_id, faceAssetId: args.face_asset_id, plan: mustPlan(args) }),
+        makeCarousel(ctx, d, { photoUrl: args.photo_url, characterId: args.character_id, faceAssetId: args.face_asset_id, plan: mustPlan(args), note: args.note }),
       ),
   );
 
@@ -735,7 +739,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
       title: "Retry a carousel slide",
       description:
         "Send ONE declined or failed carousel slide again (the slide's ↺ Retry): the same prompt and pictures, no new reading, on the owner's " +
-        `ACTIVE Atlas key ($${CAROUSEL_USD_PER_SLIDE}; a declined slide was not billed). A slide the content filter declined was already resent once ` +
+        `ACTIVE key ($${CAROUSEL_USD_PER_SLIDE}; a declined slide was not billed). A slide the content filter declined was already resent once ` +
         "automatically; retrying usually clears it. Guarded like the other paid tools (one slide on today's cap, the in-flight limit — its carousel counts as one job). " +
         "A slide that never got its prompt (the photo was not read) cannot be resent: use carousel_again. Follow with get_carousel.",
       inputSchema: CAROUSEL_SHAPES.retry_carousel_slide,
@@ -782,9 +786,9 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
       description:
         "Everything on one carousel: the photo, the character, the face picture used, the reading (shot, face full / partial / hidden, " +
         "use_ref = whether the face picture went along, what was kept), every slide (idx, style, n, its pose sentence, status: reading the photo | " +
-        "queued | running | done | declined | failed, the slide's url when done, error, retried, settled_by), the cost so far (atlas_usd on the " +
+        "queued | running | done | declined | failed, the slide's url when done, error, retried, settled_by), the cost so far (key_usd on the " +
         "owner's key — non-failed slides; reading_usd = the app's Gemini) and a one-line status (\"5 of 8 done · 1 declined · 2 in flight\"). " +
-        "Status is as stored: call reconcile first for news from Atlas.",
+        "Status is as stored: call reconcile first for news.",
       inputSchema: CAROUSEL_SHAPES.get_carousel,
       annotations: { readOnlyHint: true },
     },
@@ -838,7 +842,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
       description:
         `Bulk › Carousels: many photos × ONE character, each photo one carousel (${MAX_CAROUSEL_PHOTOS} photos at most). This creates the batch only — ` +
         "nothing is sent and nothing spent yet; run_carousel_batch sends the photos. The checks first (the plan, the character and its face picture, " +
-        "every photo your own picture and each only once, the active Atlas key), then today's cap is checked for the WHOLE batch (photos × " +
+        "every photo your own picture and each only once, the active key), then today's cap is checked for the WHOLE batch (photos × " +
         "(slides × $0.028 + $0.004)) before the batch is written. Answers batch_id, the photos and the planned cost. The owner sees the same batch in " +
         `the app (Bulk › the batches) and can watch / download it there. ${CAROUSEL_PRIMER}`,
       inputSchema: CAROUSEL_SHAPES.create_carousel_batch,
@@ -884,7 +888,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
     {
       title: "Run a carousels batch (Bulk)",
       description:
-        "Send the next unsent photos of a carousels batch, one by one (each = one carousel: the reading + its slides to Atlas, ≈ 10–40 s), up to " +
+        "Send the next unsent photos of a carousels batch, one by one (each = one carousel: the reading + sending its slides, ≈ 10–40 s), up to " +
         "max_photos (default 3) and only while this request has time left. Before EACH photo the guard runs (slides × $0.028 + $0.004 against " +
         "today's cap; the in-flight limit — each carousel is one job until its last slide settles, so photos in parallel need max_in_flight ≥ that " +
         "many; the app's Bulk runs 2 at a time); a refusal stops the run with its words. Answers what was submitted, " +
@@ -954,7 +958,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
           ...(failed.length ? { failed } : {}),
           ...(stopped ? { stopped } : {}),
           left,
-          usd: { atlas_usd: r6(submitted.reduce((t, s) => t + pos(s.usd), 0)), reading_usd_est: r6(submitted.length * CAROUSEL_READ_USD) },
+          usd: { key_usd: r6(submitted.reduce((t, s) => t + pos(s.usd), 0)), reading_usd_est: r6(submitted.length * CAROUSEL_READ_USD) },
           next: left
             ? `${left} photo${left === 1 ? "" : "s"} not sent yet — call run_carousel_batch again to continue.`
             : "Every photo is sent. Slides take ≈ 1–2 min each, out of order: reconcile, then get_carousel_batch(batch_id).",
@@ -969,7 +973,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
       description:
         "One carousels batch, per photo from its slide rows: state (not sent | reading the photo | running | done | failed), \"6 of 8 slides · " +
         "1 declined\", its carousel_id (get_carousel has the slides), the error of a photo that could not be sent; the totals; the cost so far " +
-        "(atlas_usd on the owner's key, reading_usd the app's) + what the unsent photos would add. The zip (originals + slides) is downloaded in " +
+        "(key_usd on the owner's key, reading_usd the app's) + what the unsent photos would add. The zip (originals + slides) is downloaded in " +
         "the app: Bulk › this batch › Download · zip.",
       inputSchema: CAROUSEL_SHAPES.get_carousel_batch,
       annotations: { readOnlyHint: true },
@@ -983,7 +987,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
         const photos = items.map((it) => batchPhotoView(it, rows, per));
         const count = (w: (p: Obj) => boolean) => photos.filter(w).length;
         const unsent = count((p) => String(p.state).startsWith("not sent"));
-        const sum = (k: "atlas_usd" | "reading_usd") => r6(photos.reduce((t, p) => t + pos(isObj(p.cost) ? p.cost[k] : 0), 0));
+        const sum = (k: "key_usd" | "reading_usd") => r6(photos.reduce((t, p) => t + pos(isObj(p.cost) ? p.cost[k] : 0), 0));
         const slideSum = (k: string) => photos.reduce((t, p) => t + pos(isObj(p.slides) ? p.slides[k] : 0), 0);
         const planned = batch.status === "cancelled" ? 0 : r6(unsent * per * CAROUSEL_USD_PER_SLIDE);
         return {
@@ -1007,9 +1011,9 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
             slides_failed: slideSum("failed"),
             slides_in_flight: slideSum("in_flight"),
           },
-          cost: { atlas_usd: sum("atlas_usd"), reading_usd: sum("reading_usd"), unsent_atlas_usd: planned, total_usd: r6(sum("atlas_usd") + sum("reading_usd")) },
+          cost: { key_usd: sum("key_usd"), reading_usd: sum("reading_usd"), unsent_key_usd: planned, total_usd: r6(sum("key_usd") + sum("reading_usd")) },
           zip: "The zip (each original + its slides) is the app's: Bulk › this batch › Download · zip.",
-          next: unsent && batch.status !== "cancelled" ? "run_carousel_batch(batch_id) sends the photos not sent yet." : "reconcile asks Atlas for news on running slides.",
+          next: unsent && batch.status !== "cancelled" ? "run_carousel_batch(batch_id) sends the photos not sent yet." : "reconcile asks for news on running slides.",
         };
       }),
   );
@@ -1019,8 +1023,8 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
     {
       title: "Cancel a carousels batch (Bulk)",
       description:
-        "The app's Cancel on a carousels batch: no further photo is sent (run_carousel_batch and the app's monitor both stop). Slides already at " +
-        "Atlas finish and are billed (Atlas cannot stop them). Only after the owner asked for it in the chat (confirm: true). Free; works even " +
+        "The app's Cancel on a carousels batch: no further photo is sent (run_carousel_batch and the app's monitor both stop). Slides already sent " +
+        "finish and are billed (they cannot be stopped). Only after the owner asked for it in the chat (confirm: true). Free; works even " +
         "while the agent is switched off.",
       inputSchema: CAROUSEL_SHAPES.cancel_carousel_batch,
       annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -1048,7 +1052,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
           not_sent: items.filter((it) => !it.generation_id).length,
           slides_in_flight: inFlight,
           note: inFlight
-            ? `${inFlight} slide${inFlight === 1 ? " is" : "s are"} already at Atlas: they finish and are billed. No further photo is sent.`
+            ? `${inFlight} slide${inFlight === 1 ? " is" : "s are"} already sent: they finish and are billed. No further photo is sent.`
             : "No further photo is sent.",
         };
       }),

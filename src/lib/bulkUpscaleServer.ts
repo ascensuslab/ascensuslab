@@ -294,9 +294,11 @@ export function liveItemRow(rows: readonly ItemLiveRow[], now: number): ItemLive
   return live[0] ?? null;
 }
 
-/** startUpscaleJob's words for a key Atlas refused at the submit (401 / 403) — the batch stops, no clip
- *  is blamed. Pinned by scripts/upscale-bulk-golden.mts against the real startUpscaleJob. Pure. */
-export const isKeyRefusal = (error: string): boolean => /^Atlas refused the key "/.test(error);
+/** startUpscaleJob's words for a key refused at the submit (401 / 403) — the batch stops, no clip
+ *  is blamed. Pinned by scripts/upscale-bulk-golden.mts against the real startUpscaleJob. Pure.
+ *  2026-10-06 (docs/MODELS.md §3 E): the words are `The key "<name>" was refused (HTTP …)`; rows failed before
+ *  keep the older `Atlas refused the key "<name>"`, so both match. */
+export const isKeyRefusal = (error: string): boolean => /^(?:The key ".*" was refused \(HTTP |Atlas refused the key ")/.test(error);
 
 /** POST /api/bulk/generate-upscale's core (see the header). `deadlineMs` = the epoch ms by which
  *  startUpscaleJob must be done (the route's maxDuration less a margin). */

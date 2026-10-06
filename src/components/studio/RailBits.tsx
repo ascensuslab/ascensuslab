@@ -12,10 +12,16 @@
 // (InputLink `onHover`), whose every occurrence is lit (.st-tok.lit); the box scrolls its first lit
 // tag into view when none shows (the box only — the rail never moves under the pointer). Without
 // `tags` (History, Bulk) the text is plain, as before.
+//   <WhyFold>       — job notes (2026-10-06, the designer's round 4 "Job notes"; src/lib/jobNotes.ts): a fold under
+//                     the shipped-prompt fold (History's side panel and lightbox rail). Closed: "Why: <author>: <note>"
+//                     on one line, cut with an ellipsis; open: that line in full, the author line ("agent · mac" /
+//                     "you"), then Notes · Extra instruction · Outfit (· Pose) as label / value rows. Absent when
+//                     jobNotes has nothing. The fold is .st-lbwritten's (the swap rail's Written prompt).
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import { toast } from "@/components/ui/feedback";
 import TokenChip from "@/components/bar/TokenChip";
+import { whyLine, type JobNotes } from "@/lib/jobNotes";
 import type { WanUpload } from "@/lib/wan/types";
 
 const ROLE: Record<WanUpload["role"], string> = {
@@ -139,5 +145,32 @@ export function ShippedPrompt({ params, tags, lit, label = "Prompt" }: {
         {tags ? withChips(text, tags, lit) : text}
       </div>
     </div>
+  );
+}
+
+/** The job's "Why" fold (see the header): `notes` = jobNotes(row.params); null = nothing is drawn. */
+export function WhyFold({ notes }: { notes: JobNotes | null }) {
+  if (!notes) return null;
+  return (
+    <details className="st-lbwritten st-why" data-why>
+      <summary>
+        <span className="ln">
+          <b>Why:</b> {whyLine(notes)}
+        </span>
+      </summary>
+      <div className="bd">
+        <span className="by">{notes.author}</span>
+        {notes.pairs.length > 0 && (
+          <dl className="st-lbrows">
+            {notes.pairs.map((p) => (
+              <Fragment key={p.label}>
+                <dt>{p.label}</dt>
+                <dd>{p.value}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        )}
+      </div>
+    </details>
   );
 }

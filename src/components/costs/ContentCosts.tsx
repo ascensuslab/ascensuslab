@@ -14,7 +14,12 @@
 // Upscale (2026-09-30): an upscale row's kind reads "upscale" (its money comes through the row like a Wan one's).
 // Carousel slides (2026-10-04): kind "carousel"; isWanRow takes them (the Atlas line, the "Key:" text).
 // The Describe rows and their side-panel note went with the Describe page (Daniel, 2026-10-06).
+// Model runs (2026-10-06, docs/MODELS.md §3 D): kind "model · <params.run.kind>"; isWanRow takes them (their
+// params.atlasUsd is the key's line, never app spend). A run whose output 0 is a sound or another file (glb …) has
+// no picture: its tile shows History's FileGlyph, its lightbox History's run item and stage (the glyph; a sound's
+// <audio controls preload="none">) — never a broken <img>.
 
+import { runHref } from "@/components/models/modelsView";
 import SidePanel from "@/components/ui/SidePanel";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -29,6 +34,8 @@ import { pageAll } from "@/lib/pageAll";
 import { useCredits } from "@/lib/useCredits";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { isCarouselRow } from "@/lib/carousel/types";
+import { isModelRunRow, readRunParams } from "@/lib/models/types";
+import { FileGlyph, extOf, runLightboxItem, runOutputKindOf, runStageOf } from "@/components/history/GenerationsScope";
 import { isVideoRow, isWanRow, rowUsd, wanAtlasUsd, type SpendRow } from "@/lib/useSpend";
 import { useKeyMeta } from "@/components/rail/AccountPopover";
 import { keyRefText, rowAtlasKey } from "@/lib/atlasKeys";
@@ -53,6 +60,19 @@ type ContentGen = SpendRow & {
   batch_id?: string | null;
   created_at: string;
 };
+
+/** The lightbox's kind cell: "upscale" · "carousel" · "video" · "image"; a model run (2026-10-06): "model · <its kind>". */
+export const kindCellOf = (row: SpendRow, video: boolean): string =>
+  isModelRunRow(row)
+    ? ["model", readRunParams(row.params)?.kind].filter(Boolean).join(" · ")
+    : row.mode === "upscale" ? "upscale" : isCarouselRow(row) ? "carousel" : video ? "video" : "image";
+
+/** Where the lightbox's Reuse (R, the phone's Reuse) goes: the Studio (`/?reuse=<id>`), or nowhere for a model run
+ *  (2026-10-06 — as History's canReuse: its Reuse will live on the Models page). */
+/** Reuse from the Costs lightbox: a model run fills the Models page (`/models?run=<id>`, 2026-10-07 — the same path
+ *  History takes), everything else the Studio's `?reuse=`. */
+export const reuseHrefOf = (id: string, row: SpendRow | undefined): string | null =>
+  row && isModelRunRow(row) ? runHref(id) : `/?reuse=${id}`;
 
 const fmtCost = (n: number) =>
   BILLING_MODE === "usd" ? fmtUsd(n) : `${Math.round(n).toLocaleString()} cr`;
@@ -284,7 +304,8 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
     for (const s of sections ?? []) {
       for (const it of s.items) {
         if (it.kind === "gen" && it.row.image_urls?.[0]) {
-          items.push({ id: it.row.id, url: it.row.image_urls[0], video: it.video });
+          // a model run: History's item (output 0; a sound / other file has no strip picture)
+          items.push(runLightboxItem(it.row) ?? { id: it.row.id, url: it.row.image_urls[0], video: it.video });
           info.set(it.row.id, it);
         }
       }
@@ -395,7 +416,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                             <span className="sub rs-mono">
                               Bulk · {b.n} item{b.n === 1 ? "" : "s"}
                               {b.videos > 0 ? ` · ${b.videos} video` : ""}
-                              {b.atlasUsd > 0 ? ` · ≈ ${fmtUsdFlat(b.atlasUsd)} on your Atlas key` : ""}
+                              {b.atlasUsd > 0 ? ` · ≈ ${fmtUsdFlat(b.atlasUsd)} on your key` : ""}
                             </span>
                           </span>
                           <span className="cost rs-mono rs-money">{fmtCost(b.cost)}</span>
@@ -410,6 +431,9 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                       if (it.kind !== "gen") return null;
                       const u = it.row.image_urls?.[0];
                       if (!u) return null; // no media — cost stays in the totals
+                      // a model run's sound or other file: the glyph, never a broken <img>
+                      const fk = runOutputKindOf(it.row);
+                      const glyph = fk === "audio" || fk === "file" ? fk : null;
                       return (
                         <GridTile
                           key={it.row.id}
@@ -418,7 +442,13 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                           thumbWidth={400}
                           title={it.row.prompt ?? undefined}
                           meta={`${it.row.id.slice(0, 4)} · ${tileTime(it.row.created_at)}`}
-                          renderMedia={it.video ? () => <VideoStill src={u} /> : undefined}
+                          renderMedia={
+                            glyph
+                              ? () => <FileGlyph kind={glyph} label={extOf(u)} z={0} />
+                              : it.video
+                                ? () => <VideoStill src={u} />
+                                : undefined
+                          }
                           onOpen={() => setLbId(it.row.id)}
                         >
                           <span
@@ -426,7 +456,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                             title={isWanRow(it.row) ? `Key: ${keyRefText(rowAtlasKey(it.row, keys))}` : undefined}
                           >
                             {isWanRow(it.row)
-                              ? `${fmtUsdFlat(wanAtlasUsd(it.row))} Atlas`
+                              ? `${fmtUsdFlat(wanAtlasUsd(it.row))} · your key`
                               : fmtCost(it.cost)}
                           </span>
                         </GridTile>
@@ -467,19 +497,19 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
           </span>
         </div>
         <div className="st-dsec">
-          <span className="st-h">Wan 3.0 videos · on your Atlas key</span>
+          <span className="st-h">Wan 3.0 videos · on your key</span>
           <div className="st-cline">
             <span>{led.gens ? `${wan.n.toLocaleString()} video${wan.n === 1 ? "" : "s"}` : "—"}</span>
             <b className="num">{led.gens ? fmtUsdFlat(wan.usd) : "—"}</b>
           </div>
           <span className="dim">
-            In the loaded window. Atlas bills them to your own key, so they are not in the totals;
+            In the loaded window. They are billed to your own key, so they are not in the totals;
             only the prompt enhance before each video (about a cent) is.
           </span>
         </div>
         <div className="st-dsec">
           <span className="st-h">Carousels</span>
-          <span className="dim">Carousel slides bill your own Atlas key, never app spend.</span>
+          <span className="dim">Carousel slides bill your own key, never app spend.</span>
         </div>
       </SidePanel>
       <MediaLightbox
@@ -488,7 +518,16 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
         onOpen={setLbId}
         topLeft={(it) => it.id.slice(0, 4)}
         topContext="costs · content"
-        onReuse={(it) => router.push(`/?reuse=${it.id}`)}
+        onReuse={(it) => {
+          // a model run never goes to the Studio (its Reuse will live on the Models page)
+          const href = reuseHrefOf(it.id, lb.info.get(it.id)?.row);
+          if (href) router.push(href);
+        }}
+        renderMedia={(it) => {
+          // a model run's sound / other file: the glyph (and the player); else the default stage
+          const d = lb.info.get(it.id);
+          return d ? runStageOf(d.row) : null;
+        }}
         renderRail={(it) => {
           const d = lb.info.get(it.id);
           if (!d) return null;
@@ -504,7 +543,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
               <Group title="Cost">
                 {wanRow ? (
                   <Hint>
-                    <b>≈ {fmtUsdFlat(wanAtlasUsd(d.row))}</b> on your Atlas key
+                    <b>≈ {fmtUsdFlat(wanAtlasUsd(d.row))}</b> on your key
                     {BILLING_MODE === "usd" && ` · prompt enhance ${fmtUsd(d.cost)} (app spend)`}
                   </Hint>
                 ) : (
@@ -520,7 +559,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                   <tbody>
                     <tr>
                       <td>kind</td>
-                      <td>{d.row.mode === "upscale" ? "upscale" : isCarouselRow(d.row) ? "carousel" : d.video ? "video" : "image"}</td>
+                      <td>{kindCellOf(d.row, d.video)}</td>
                     </tr>
                     <tr>
                       <td>size</td>

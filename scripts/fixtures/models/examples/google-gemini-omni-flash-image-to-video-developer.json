@@ -1,0 +1,22 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "google/gemini-omni-flash/image-to-video-developer",
+        "duration": 6,
+        "aspect_ratio": "16:9",
+        "resolution": "720p",
+        "seed": -1,
+        "images": [
+          "https://static.atlascloud.ai/media/images/1793da9eb390bb0f265e8fec9b239dbb.jpg"
+        ],
+        "prompt": "Style & Camera: High-speed cinematic action photography, 4K resolution, shallow depth of field. The camera begins with a low-angle tracking shot, moving parallel to a soccer player sprinting down a rain-slicked green pitch under dramatic stadium floodlights.\n\nVisual & Action Sequence: The soccer player, wearing a detailed jersey with realistic fabric ripples, powerful plants their left foot into the wet turf. Water droplets and blades of grass explode upwards from the impact. As they swing their right leg back and powerfully strike the soccer ball, the ball deforms slightly against the boot before launching forward, spraying a spiral of water mist into the air. The camera rapidly pans and swifts focus to follow the ball as it streaks toward the top corner of the net, spinning rapidly.\n\nAudio & Sound Sync:  0:00-0:02: The rhythmic, heavy thudding of cleats sprinting on wet grass, accompanied by the muffled roar of a distant stadium crowd.\n\n0:03: A sharp, explosive, wet thwack sound at the exact millisecond the boot makes contact with the ball, layered with a subtle swoosh of the leg swing.\n\n0:04-0:06: The high-frequency whizzing sound of the spinning ball cutting through the air, followed immediately by the loud, satisfying rip of the net bowing outward as the ball hits the mesh."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/1d7f15cb33f86d6495ddd59d8c6af38f.mp4"
+        ]
+      }
+    }
+  ]
+}

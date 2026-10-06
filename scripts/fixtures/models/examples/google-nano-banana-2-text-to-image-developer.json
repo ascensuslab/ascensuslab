@@ -1,0 +1,52 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "resolution": "2k",
+        "prompt": "cyberpunk detective standing on a rainy street at night, long coat, neon lights reflecting on wet pavement, holographic billboards above, dense futuristic buildings, smoke and fog in the air, moody cinematic lighting, dystopian atmosphere, blade runner style, ultra detailed",
+        "model": "google/nano-banana-2/text-to-image-developer",
+        "enable_base64_output": false,
+        "enable_sync_mode": false,
+        "output_format": "png",
+        "aspect_ratio": "16:9"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/0d79be189e882aa9c33d16f4ac64d6be.png"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "resolution": "2k",
+        "prompt": "a lone traveler walking across an immense desert of towering sand dunes, endless golden dunes stretching to the horizon, powerful desert wind shaping the sand into massive waves, tiny human figure contrasted against colossal dunes, blazing sun casting long shadows across the desert, distant mountains barely visible through heat haze, fine sand drifting through the air, cinematic ultra wide shot, monumental scale landscape, dramatic natural lighting, ultra realistic, epic sci-fi atmosphere, dune style",
+        "model": "google/nano-banana-2/text-to-image-developer",
+        "enable_base64_output": false,
+        "enable_sync_mode": false,
+        "output_format": "png",
+        "aspect_ratio": "16:9"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/9752f471faa6b9b4b78ee62242a159db.png"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "resolution": "2k",
+        "model": "google/nano-banana-2/text-to-image-developer",
+        "enable_base64_output": false,
+        "enable_sync_mode": false,
+        "output_format": "png",
+        "aspect_ratio": "16:9",
+        "prompt": "a lone huntress standing on a high cliff overlooking a vast wild landscape, lush grasslands and forests stretching to the distant mountains, gigantic mechanical creatures roaming across the valley, ancient ruins of futuristic cities covered by vegetation, warm sunlight breaking through dramatic clouds, wind moving through tall grass, the huntress holding a bow and wearing tribal-tech armor, tiny human figure contrasted against the enormous environment and machines, cinematic ultra wide shot, epic scale landscape, vibrant natural colors mixed with advanced technology, ultra realistic, post-apocalyptic sci-fi world, horizon style"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/5a25f56d47b28a891b4daad569a609d8.png"
+        ]
+      }
+    }
+  ]
+}

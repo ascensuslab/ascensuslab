@@ -464,6 +464,10 @@ section("B tools/list over the protocol");
     "list_trending", "list_wardrobe", "mark_trending", "presign_upload", "reconcile", "trim_clip", "wait_for_job", "write_video_prompt",
   ];
   ok("B the 15 read-slice tools, no more", eq(names, want), names);
+  // 2026-10-06 (docs/MODELS.md §3 E — Daniel: "don't mention Atlas anywhere"): no title / description / input description
+  const named = tools.flatMap((t) => [t.title ?? "", t.description ?? "", ...Object.values((t.inputSchema.properties ?? {}) as Record<string, { description?: string }>).map((p) => p.description ?? "")])
+    .filter((w) => /atlas/i.test(w));
+  ok("B no title or description names the provider", named.length === 0, named);
   for (const t of tools) {
     ok(`B ${t.name} has a description`, (t.description ?? "").length > 60, t.description);
     const props = (t.inputSchema.properties ?? {}) as Record<string, { description?: string }>;
@@ -509,11 +513,11 @@ db.tables.generations = [wanRow, swapRow, upRow, failRow, archRow, otherRow];
   const w = jobView(wanRow as unknown as GenRow);
   ok("C wan: status done, kind video, the mp4", w.status === "done" && w.done === true && w.kind === "video" && eq(w.output_urls, wanRow.image_urls), w);
   ok("C wan: the shipped prompt (params.prompt), the label apart", w.prompt === "THE SHIPPED PROMPT\n" && w.label === "[video] Aria · 480p · 9 s", w);
-  ok("C wan: settings, cost, settled_by, via", eq(w.settings, (wanRow.params as Obj).settings) && eq(w.cost, { atlas_usd: 0.36, analysis_usd: 0.0091, swap_usd: null, prompt_usd: null }) && w.settled_by === "webhook" && eq(w.via, VIA), w);
+  ok("C wan: settings, cost, settled_by, via", eq(w.settings, (wanRow.params as Obj).settings) && eq(w.cost, { key_usd: 0.36, analysis_usd: 0.0091, swap_usd: null, prompt_usd: null }) && w.settled_by === "webhook" && eq(w.via, VIA), w);
   ok("C wan: the whole Job (rowToJob) rides along", (w.job as Obj).dbId === G_WAN && (w.job as Obj).status === "done");
   const s = jobView(swapRow as unknown as GenRow);
   ok("C swap: the GRADED images as output_urls, raw apart", eq(s.output_urls, [`${S}/x/output_0.png`, `${S}/x/output_1.png`]) && eq(s.raw_urls, [`${S}/x/raw_0.png`, `${S}/x/raw_1.png`]), s);
-  ok("C swap: kind image, its prompt column, steps × batch cost", s.kind === "image" && s.prompt === "Replace the woman with the character." && eq(s.cost, { atlas_usd: null, analysis_usd: null, swap_usd: 0.128, prompt_usd: 0.002 }), s);
+  ok("C swap: kind image, its prompt column, steps × batch cost", s.kind === "image" && s.prompt === "Replace the woman with the character." && eq(s.cost, { key_usd: null, analysis_usd: null, swap_usd: 0.128, prompt_usd: 0.002 }), s);
   ok("C swap: settings", eq(s.settings, { steps: 80, batch: 2, seed: 7, lut_strength: 0.6, megapixels: null, task: null, outfit_id: null }), s.settings);
   const u = jobView(upRow as unknown as GenRow);
   ok("C upscale: running, kind video, no output yet, its settings", u.status === "running" && u.done === false && u.kind === "video" && eq(u.output_urls, []) && (u.settings as Obj).resolution === "1080p", u);

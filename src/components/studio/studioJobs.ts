@@ -12,8 +12,12 @@
 // Upscale rows (2026-09-30, mode "upscale", params.upscale — docs/UPSCALE.md): lengthOf reads the
 // source's measured length (the output is as long) and clipOf the source video, so the length badge
 // and a reloaded card's tint work for them through the video path as it is.
+// Models (2026-10-06, docs/MODELS.md §3 D — Daniel: "Studio and Bulk are for manual use; anything else goes to
+// the agent through the MCP"): a model run (mode "model", params.run) is never in the Studio gallery — videosOf,
+// imagesOf and galleryOf leave it out (the feed may still hold the row; History and Costs show it).
 
 import { isSwapJob, isVideoJob, readUpscaleParams, type Job } from "@/lib/jobs";
+import { isModelRunRow } from "@/lib/models/types";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { SWAP_SECONDS, estSwapSeconds } from "@/lib/pricing";
 import { SWAP_WRITING_PHASE, type SwapProgress } from "@/lib/swapProgress";
@@ -70,8 +74,8 @@ export function lengthOf(j: Job): number {
   return readUpscaleParams(j.params)?.sourceSeconds ?? 0;
 }
 
-/** The videos of the feed, newest first as the feed keeps them. */
-export const videosOf = (jobs: readonly Job[]): Job[] => jobs.filter(isVideoJob);
+/** The videos of the feed, newest first as the feed keeps them (model runs are not the Studio's). */
+export const videosOf = (jobs: readonly Job[]): Job[] => jobs.filter((j) => isVideoJob(j) && !isModelRunRow(j));
 
 /** Instant feedback (2026-09-26): the optimistic card exists from the Generate click on. Its
  *  stage while nothing is on Atlas yet: "enhancing" = the prompt enhance runs, "sending" = the
@@ -171,9 +175,9 @@ export function replacedOf(j: Job): string {
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 /** The swap images of the feed (rows and optimistic cards), newest first as the feed keeps them. */
-export const imagesOf = (jobs: readonly Job[]): Job[] => jobs.filter(isSwapJob);
-/** The Studio gallery's set: the videos and the swap images, in feed order. */
-export const galleryOf = (jobs: readonly Job[]): Job[] => jobs.filter((j) => isVideoJob(j) || isSwapJob(j));
+export const imagesOf = (jobs: readonly Job[]): Job[] => jobs.filter((j) => isSwapJob(j) && !isModelRunRow(j));
+/** The Studio gallery's set: the videos and the swap images, in feed order — never a model run. */
+export const galleryOf = (jobs: readonly Job[]): Job[] => jobs.filter((j) => (isVideoJob(j) || isSwapJob(j)) && !isModelRunRow(j));
 
 export type SwapRefsView = { head: string; body: string; expressions: string; clothing?: string; extras?: string[] };
 /** What a swap was made with (params.swap — the row's, or the optimistic card's). */

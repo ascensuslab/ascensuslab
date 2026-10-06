@@ -271,7 +271,7 @@ export default function UpscaleItemDetail({
               type="button"
               className="st-mbtn primary"
               disabled={e.running}
-              title="Sends every failed clip again — a new upscale on your Atlas key each"
+              title="Sends every failed clip again — a new upscale on your key each"
               onClick={() => void e.retryLoop()}
             >
               {nFailed > 1 ? `Retry all ${nFailed} failed` : "Retry this clip"}

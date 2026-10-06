@@ -1,0 +1,19 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "alibaba/wan-3.0-prime/text-to-video",
+        "resolution": "720P",
+        "duration": 5,
+        "ratio": "16:9",
+        "audio": true,
+        "prompt": "A damaged spacecraft descends through the atmosphere of an alien planet, surrounded by glowing clouds and fragments of burning debris. The camera follows the spacecraft from a distant perspective before rapidly moving closer as it begins to lose control. The planet's enormous surface slowly emerges beneath the clouds. The spacecraft shakes violently, sparks and smoke trailing behind it. Epic scale, dramatic lighting, realistic atmospheric scattering, cinematic camera shake, detailed spacecraft surfaces, volumetric clouds, intense motion, high-contrast lighting, subtle film grain, large-scale science-fiction blockbuster cinematography."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/991af6ada11074cf14f4357ad4e43c71.mp4"
+        ]
+      }
+    }
+  ]
+}

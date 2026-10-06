@@ -1,0 +1,17 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "sync/lipsync-v3",
+        "sync_mode": "cut_off",
+        "audio_url": "https://static.atlascloud.ai/media/audios/09ea50e47cca25ede27a69c7cb67e38e.mp3",
+        "video_url": "https://static.atlascloud.ai/media/videos/5b19ce5cf94cb3d1dcb93d0853642cf4.mp4"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/764ae14263afd7e420f326ba2bb6802b.mp4"
+        ]
+      }
+    }
+  ]
+}

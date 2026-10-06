@@ -1,0 +1,19 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "minimax/h3-max/text-to-video",
+        "resolution": "768P",
+        "duration": 8,
+        "ratio": "16:9",
+        "prompt_expansion": false,
+        "prompt": "A tiny hamster wearing a miniature explorer's outfit walks through a vast golden wheat field at sunset, carrying a small red gift box. A gentle breeze moves the wheat, warm sunlight shines through the clouds, and the hamster suddenly stops as a flock of birds flies across the glowing sky. The camera slowly tracks behind the hamster, then moves into a cinematic close-up as it looks toward a distant cozy cottage. Emotional storytelling, cinematic composition, warm golden-hour lighting, shallow depth of field, subtle film grain, realistic fur details, natural movement, atmospheric, magical yet believable, 4K, cinematic film style."
+      },
+      "outputs": {
+        "outputs": [
+          "https://atlas-media-dev.oss-us-west-1.aliyuncs.com/assetd-history/v1/a-811786ad1ae74adfdd20dd0372abaaebc6246e343aebd01da0bfc4c02bf0106c/u-c2356069e9d1e79ca924378153cfbbfb4d4416b1f99d41a2940bfdb66c5319db/s-5553f0074d7881c2ff7d29d1b559c0e828c6542b85fa023d301fdf7d3f650059/d2cec0deecfb4b428a15dd3d8f9514eb-12c203f71a77764b.mp4"
+        ]
+      }
+    }
+  ]
+}

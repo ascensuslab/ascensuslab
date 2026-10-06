@@ -140,7 +140,7 @@ const hasItemParams = (p: unknown): boolean => isWanBatch(p) || isSwapBatch(p) |
 export const FALLBACK_MS = 6000;
 const WAN_ANALYZE_PARALLEL = 8; // Gemini calls in flight (each ≈ 10–20 s, app spend) — 8 since 2026-09-26 (Daniel)
 export const WAN_SUBMIT_PARALLEL = 8; // Wan submits in flight (each downloads the clip and uploads to Atlas) — 8 since 2026-09-26 (Daniel)
-export const WAN_NO_KEY_NOTICE = "Save your Atlas key first — Account menu";
+export const WAN_NO_KEY_NOTICE = "Save your API key first — Account menu";
 /** Photos: generate-swap calls in flight (each ≈ 25 s — Gemini writes the prompt, then the RunPod
  *  submit); RunPod's own queue takes it from there */
 export const SWAP_SUBMIT_PARALLEL = 8;

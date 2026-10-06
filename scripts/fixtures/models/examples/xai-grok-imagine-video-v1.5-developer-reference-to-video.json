@@ -1,0 +1,21 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "xai/grok-imagine-video-v1.5-developer/reference-to-video",
+        "duration": 5,
+        "resolution": "720p",
+        "aspect_ratio": "9:16",
+        "image_urls": [
+          "https://static.atlascloud.ai/media/images/3bf89c853033fade05edcf9937b6620b.jpg"
+        ],
+        "prompt": "Handheld UGC-style clip. The person from <IMAGE_0> looks at the camera and speaks warmly. Casual phone-camera framing, soft indoor light, short social clip."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/5c92d33b21ac457698b7b344b4b9fc8c.mp4"
+        ]
+      }
+    }
+  ]
+}

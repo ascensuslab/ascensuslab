@@ -1,0 +1,23 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "qwen-image-3.0/edit",
+        "size": "1280*720",
+        "n": 1,
+        "prompt_extend": true,
+        "prompt_extend_mode": "direct",
+        "watermark": false,
+        "reference_image_urls": [
+          "https://static.atlascloud.ai/media/images/c525af15df2f7b47f2e8b506bb05a68b.jpg"
+        ],
+        "prompt": "Create an award-winning automotive website concept based on the reference image. Transform its visual style into the homepage of a futuristic supercar brand. Showcase an ultra-realistic sports car with dramatic lighting, dynamic camera angles, immersive full-screen sections, smooth gradients, premium typography, floating UI cards, parallax-inspired composition, luxury branding, and cinematic storytelling. The design should evoke speed, precision, and innovation while maintaining a clean, minimal interface suitable for a world-class automotive brand. High-end web design, Awwwards quality, futuristic luxury, ultra-detailed, photorealistic, 8K."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/c03b1e9a57f24251d59d9495f6b55c4d.png"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "kwaivgi/kling-v3.0-pro/motion-control",
+        "keep_original_sound": true,
+        "image": "https://static.atlascloud.ai/media/images/b096ae51ecc84dd0efb92d69c336a800.jpg",
+        "prompt": "Replace the character in the video with the character from the image.",
+        "character_orientation": "image",
+        "video": "https://static.atlascloud.ai/media/videos/c55bad2c5e370208c9832c864c1a8acb.mp4"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/4bcb195653eddbce5311a00616ed5bcd.mp4"
+        ]
+      }
+    }
+  ]
+}

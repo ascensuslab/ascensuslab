@@ -1,8 +1,13 @@
 // MCP tools · atlas (2026-10-03, opus5-changes/2026-10-03-mcp-atlas) — the agent SEES and CHANGES the owner's Atlas
 // keys (docs/ATLAS_KEYS.md: several named keys per account, exactly one active — every Wan video and upscale bills
 // the active one). Daniel: "make the agent through the MCP able to use and see the Atlas keys, name them and change
-// them." Tools: list_atlas_keys, atlas_balance (reads) · add_atlas_key, rename_atlas_key, activate_atlas_key,
-// remove_atlas_key (writes).
+// them." Tools: list_keys, key_balance (reads) · add_key, rename_key, activate_key, remove_key (writes).
+// 2026-10-06 (docs/MODELS.md §3 E — Daniel: "don't mention Atlas anywhere — we are Realstagram and Atlas just enables
+// us"): the six tools were list_atlas_keys / atlas_balance / add_atlas_key / rename_atlas_key / activate_atlas_key /
+// remove_atlas_key; the answers' week_atlas_usd / total_atlas_usd are week_key_usd / total_key_usd; no title,
+// description, refusal or answer word names the provider (the refusal code is no_key; the HTTP routes keep
+// no_atlas_key for the app). A key added without a name is named here ("API key", "API key N" — the key dialog's
+// and the store's default).
 //
 // Every tool runs the SAME store as /api/account/atlas-key and /api/account/atlas-balance (atlasKeyStore.ts:
 // listAtlasKeys / getAtlasKeyState / addAtlasKey / renameAtlasKey / activateAtlasKey / softDeleteAtlasKey /
@@ -41,25 +46,27 @@ import { WAN_USD_PER_SECOND } from "@/lib/pricing";
 type Obj = Record<string, unknown>;
 
 export const ATLAS_TOOL_NAMES = [
-  "list_atlas_keys",
-  "atlas_balance",
-  "add_atlas_key",
-  "rename_atlas_key",
-  "activate_atlas_key",
-  "remove_atlas_key",
+  "list_keys",
+  "key_balance",
+  "add_key",
+  "rename_key",
+  "activate_key",
+  "remove_key",
 ] as const;
 
 // ── words ────────────────────────────────────────────────────────────────────────────────────────────
 export const ATLAS_PAUSED =
-  "The agent is switched off (Agent page › Safety) — no Atlas key was changed. The owner switches it on again there.";
+  "The agent is switched off (Agent page › Safety) — no key was changed. The owner switches it on again there.";
 export const ATLAS_CONFIRM_WORDS =
   "confirm must be true — set it only after the owner asked for this key to be removed in the chat. Nothing was removed.";
-const NOT_YOURS = "That key is not one of yours (list_atlas_keys has the ids).";
-const NO_ACTIVE = "This account has no active Atlas key: every generate is refused (no_atlas_key, HTTP 428) until one is added or activated.";
+const NOT_YOURS = "That key is not one of yours (list_keys has the ids).";
+const NO_ACTIVE = "This account has no active key: every generate is refused (no_key, HTTP 428) until one is added or activated.";
 const WEEK_DAYS = 7;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
 const keyText = (k: KeySummary) => `${k.name} ····${k.last4}`;
+/** A key added without a name: "API key" (the account's first), "API key N" after — AtlasKeyPanel's defaultKeyName. */
+const defaultKeyName = (liveKeys: number) => (liveKeys === 0 ? "API key" : `API key ${liveKeys + 1}`);
 
 // ── views (never the key) ────────────────────────────────────────────────────────────────────────────
 export const keyView = (k: KeyInfo): Obj => ({ id: k.id, name: k.name, last4: k.last4, active: k.active, created_at: k.createdAt });
@@ -93,7 +100,7 @@ export function minutesOf480p(usd: number): { minutes: number; words: string } {
 /** The store's refusals → words for the agent (McpRefusal: not logged); anything else comes back as is. */
 function refusalOf(err: unknown, prefix: string): unknown {
   if (err instanceof AtlasKeyInputError) return new McpRefusal(`${prefix}${err.status === 404 ? NOT_YOURS : err.message}`);
-  if (err instanceof AtlasKeyConfigError) return new McpRefusal(`${prefix}The server cannot store or read Atlas keys right now (${err.message}).`);
+  if (err instanceof AtlasKeyConfigError) return new McpRefusal(`${prefix}The server cannot store or read keys right now (${err.message}).`);
   return err;
 }
 
@@ -110,9 +117,11 @@ function ownKey(state: KeyState, id: string, prefix: string): KeyInfo {
 }
 
 // ── this week's Atlas spend per key (the Costs page's rule) ────────────────────────────────────────────
-type WeekRow = { atlas_key_id: string | null; keyId?: string | null; atlasUsd?: unknown; wan?: unknown; upscale?: unknown; carousel?: unknown };
+type WeekRow = { atlas_key_id: string | null; keyId?: string | null; atlasUsd?: unknown; wan?: unknown; upscale?: unknown; carousel?: unknown; run?: unknown };
+// run: a model run (run_model, 2026-10-06 — params.run, billed to the key like a Wan video)
 const WEEK_SELECT =
-  "atlas_key_id, keyId:params->atlasKey->>id, atlasUsd:params->atlasUsd, wan:params->wan, upscale:params->upscale, carousel:params->carousel->>id";
+  "atlas_key_id, keyId:params->atlasKey->>id, atlasUsd:params->atlasUsd, wan:params->wan, upscale:params->upscale, carousel:params->carousel->>id, " +
+  "run:params->run->>model";
 const pos = (v: unknown): number => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -144,7 +153,7 @@ export async function weekSpendByKey(
   let unattributedUsd = 0;
   let totalUsd = 0;
   for (const r of rows) {
-    if (!present(r.wan) && !present(r.upscale) && !present(r.carousel)) continue; // not an Atlas row (isWanRow; a carousel slide counts)
+    if (!present(r.wan) && !present(r.upscale) && !present(r.carousel) && !present(r.run)) continue; // not an Atlas row (isWanRow; a carousel slide and a model run count)
     const usd = pos(r.atlasUsd);
     totalUsd += usd;
     const id = (typeof r.keyId === "string" && r.keyId) || r.atlas_key_id || null;
@@ -160,43 +169,43 @@ export async function weekSpendByKey(
 // ── inputs ───────────────────────────────────────────────────────────────────────────────────────────
 const keyId = z
   .string()
-  .regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "id must be a key id (a UUID from list_atlas_keys)")
-  .describe("The key's `id` from list_atlas_keys.");
+  .regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "id must be a key id (a UUID from list_keys)")
+  .describe("The key's `id` from list_keys.");
 const keyName = z
   .string()
   .max(200, `A key name is at most ${ATLAS_KEY_NAME_MAX} characters.`)
   .describe(`The key's name as the owner wants it shown (Costs › Keys, History's "Key:" line), 1–${ATLAS_KEY_NAME_MAX} characters, e.g. "Work key" or "October top-up".`);
 
 export const ATLAS_SHAPES = {
-  list_atlas_keys: {
+  list_keys: {
     balances: z
       .boolean()
       .optional()
-      .describe("Read each key's remaining balance from Atlas (one free call per key, live — nothing is cached). Default true; false = names only, faster."),
+      .describe("Read each key's remaining balance, live (one free call per key — nothing is cached). Default true; false = names only, faster."),
   },
-  add_atlas_key: {
+  add_key: {
     key: z
       .string()
       .min(8, "that doesn't look like an API key")
       .max(400, "that doesn't look like an API key")
       .describe(
-        "The Atlas Cloud API key exactly as the owner pasted it in the chat. It is checked with Atlas first, stored encrypted, and NEVER shown " +
+        "The API key exactly as the owner pasted it in the chat. It is checked first, stored encrypted, and NEVER shown " +
           "again — not in this answer, not in any tool (only its last four characters). Never repeat it in your reply.",
       ),
-    name: keyName.optional().describe(`Optional name, 1–${ATLAS_KEY_NAME_MAX} characters. Absent = "Atlas key" (the first) or "Atlas key N".`),
+    name: keyName.optional().describe(`Optional name, 1–${ATLAS_KEY_NAME_MAX} characters. Absent = "API key" (the first) or "API key N".`),
     activate: z
       .boolean()
       .optional()
       .describe("true = make it the active key at once (the next generate bills it). Absent/false = added inactive, unless the account has no active key (then it becomes active)."),
   },
-  rename_atlas_key: {
+  rename_key: {
     id: keyId,
     name: keyName,
   },
-  activate_atlas_key: {
+  activate_key: {
     id: keyId,
   },
-  remove_atlas_key: {
+  remove_key: {
     id: keyId,
     confirm: z
       .literal(true, { errorMap: () => ({ message: ATLAS_CONFIRM_WORDS }) })
@@ -222,14 +231,14 @@ export async function listAtlasKeysTool(ctx: McpCtx, args: { balances?: boolean 
           ? { balance: null, balance_error: "balances could not be read" }
           : balanceView(byId.get(k.id))
         : {}),
-      ...(week ? { week_atlas_usd: round4(w?.usd ?? 0), week_videos: w?.videos ?? 0 } : {}),
+      ...(week ? { week_key_usd: round4(w?.usd ?? 0), week_videos: w?.videos ?? 0 } : {}),
     };
   });
   const deletedSpend = week
     ? state.deleted
         .map((d) => ({ d, w: week.byKey.get(d.id) }))
         .filter((x) => x.w)
-        .map(({ d, w }) => ({ id: d.id, name: d.name, last4: d.last4, deleted_at: d.deletedAt, week_atlas_usd: round4(w!.usd), week_videos: w!.videos }))
+        .map(({ d, w }) => ({ id: d.id, name: d.name, last4: d.last4, deleted_at: d.deletedAt, week_key_usd: round4(w!.usd), week_videos: w!.videos }))
     : [];
   return {
     active: activeView(state),
@@ -240,14 +249,14 @@ export async function listAtlasKeysTool(ctx: McpCtx, args: { balances?: boolean 
       ? {
           week: {
             since: week.since,
-            rule: "the last 7 days, completed Wan videos and upscales, Σ Atlas cost per key (the Costs page's 'This week')",
-            total_atlas_usd: week.totalUsd,
+            rule: "the last 7 days, completed Wan videos and upscales, Σ the cost on each key (the Costs page's 'This week')",
+            total_key_usd: week.totalUsd,
             ...(deletedSpend.length ? { removed_keys: deletedSpend } : {}),
             ...(week.unattributedUsd > 0 ? { key_not_recorded_usd: week.unattributedUsd } : {}),
           },
         }
       : { week: null, week_note: "this week's spend could not be read" }),
-    ...(state.keys.length === 0 ? { note: "No Atlas keys yet. add_atlas_key adds one (the owner pastes it in the chat, or in Costs › Keys)." } : {}),
+    ...(state.keys.length === 0 ? { note: "No API keys yet. add_key adds one (the owner pastes it in the chat, or in Costs › Keys)." } : {}),
   };
 }
 
@@ -283,7 +292,8 @@ function scrub(words: string, key: string): string {
 export async function addAtlasKeyTool(ctx: McpCtx, args: { key: string; name?: string; activate?: boolean }): Promise<Obj> {
   await assertNotPaused(ctx);
   try {
-    const added = await addAtlasKey(ctx.admin, ctx.userId, { key: args.key, name: args.name, activate: args.activate === true });
+    const name = args.name ?? defaultKeyName((await getAtlasKeyState(ctx.admin, ctx.userId)).keys.length);
+    const added = await addAtlasKey(ctx.admin, ctx.userId, { key: args.key, name, activate: args.activate === true });
     const state = await getAtlasKeyState(ctx.admin, ctx.userId);
     return {
       added: keyView(added),
@@ -296,7 +306,7 @@ export async function addAtlasKeyTool(ctx: McpCtx, args: { key: string; name?: s
     const e = refusalOf(err, "Not added: ");
     if (e instanceof McpRefusal) throw new McpRefusal(scrub(e.message, args.key));
     // an unexpected failure (a database error may quote the row): fixed words, never the store's message
-    throw new Error("Not added: the key could not be stored (a server error). list_atlas_keys shows whether it is there.");
+    throw new Error("Not added: the key could not be stored (a server error). list_keys shows whether it is there.");
   }
 }
 
@@ -375,90 +385,90 @@ export async function removeAtlasKeyTool(ctx: McpCtx, args: { id: string; confir
 }
 
 // ── registration ─────────────────────────────────────────────────────────────────────────────────────
-const WRITE_WORDS = "Free (Atlas is not charged); refused while the agent is switched off.";
+const WRITE_WORDS = "Free (nothing is charged to the key); refused while the agent is switched off.";
 
 export function registerAtlas(server: McpServer, ctx: McpCtx): void {
   server.registerTool(
-    "list_atlas_keys",
+    "list_keys",
     {
-      title: "List the Atlas keys",
+      title: "List the API keys",
       description:
-        "The owner's Atlas Cloud keys — every Wan video and upscale is billed to the ONE active key. Each key: id, name, last four characters, " +
-        "active, created_at, its remaining balance read live from Atlas (available · cash · bonus · frozen, USD; free) and this week's Atlas " +
-        "spend on it (week_atlas_usd, week_videos — the last 7 days, as the Costs page). Also which key the next generate bills, and the removed " +
+        "The owner's API keys — every Wan video and upscale is billed to the ONE active key. Each key: id, name, last four characters, " +
+        "active, created_at, its remaining balance read live (available · cash · bonus · frozen, USD; free) and this week's " +
+        "spend on it (week_key_usd, week_videos — the last 7 days, as the Costs page). Also which key the next generate bills, and the removed " +
         "keys (names only). The key itself is never shown.",
-      inputSchema: ATLAS_SHAPES.list_atlas_keys,
+      inputSchema: ATLAS_SHAPES.list_keys,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async (args) => answer("list_atlas_keys", () => listAtlasKeysTool(ctx, args)),
+    async (args) => answer("list_keys", () => listAtlasKeysTool(ctx, args)),
   );
 
   server.registerTool(
-    "atlas_balance",
+    "key_balance",
     {
       title: "Active key's balance",
       description:
-        "The ACTIVE Atlas key's remaining balance (read live from Atlas, free) and what it buys: ≈ N minutes of 480p Wan video at Atlas's unit " +
+        "The ACTIVE key's remaining balance (read live, free) and what it buys: ≈ N minutes of 480p Wan video at the model's unit " +
         "price. Refused (in words) when the account has no active key.",
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async () => answer("atlas_balance", () => atlasBalanceTool(ctx)),
+    async () => answer("key_balance", () => atlasBalanceTool(ctx)),
   );
 
   server.registerTool(
-    "add_atlas_key",
+    "add_key",
     {
-      title: "Add an Atlas key",
+      title: "Add an API key",
       description:
-        "Add an Atlas Cloud API key the owner gave in the chat. Atlas checks it first (a refused key is not stored — the answer says why); it is " +
+        "Add an API key the owner gave in the chat. It is checked first (a refused key is not stored — the answer says why); it is " +
         "stored encrypted and never shown again, only its last four. It becomes the active key when activate is true or the account has none " +
-        "active; otherwise it is added inactive (activate_atlas_key switches later). The key passes through this chat — the owner can instead add " +
+        "active; otherwise it is added inactive (activate_key switches later). The key passes through this chat — the owner can instead add " +
         `it in Costs › Keys. ${WRITE_WORDS} Answers the stored key (id, name, last4, active) and which key the next generate bills.`,
-      inputSchema: ATLAS_SHAPES.add_atlas_key,
+      inputSchema: ATLAS_SHAPES.add_key,
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async (args) => answer("add_atlas_key", () => addAtlasKeyTool(ctx, args)),
+    async (args) => answer("add_key", () => addAtlasKeyTool(ctx, args)),
   );
 
   server.registerTool(
-    "rename_atlas_key",
+    "rename_key",
     {
-      title: "Rename an Atlas key",
+      title: "Rename an API key",
       description:
-        `Give one of the owner's Atlas keys a new name (1–${ATLAS_KEY_NAME_MAX} characters). The new name shows everywhere the key is named, ` +
+        `Give one of the owner's API keys a new name (1–${ATLAS_KEY_NAME_MAX} characters). The new name shows everywhere the key is named, ` +
         `old videos included. ${WRITE_WORDS} Answers the key.`,
-      inputSchema: ATLAS_SHAPES.rename_atlas_key,
+      inputSchema: ATLAS_SHAPES.rename_key,
       annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async (args) => answer("rename_atlas_key", () => renameAtlasKeyTool(ctx, args)),
+    async (args) => answer("rename_key", () => renameAtlasKeyTool(ctx, args)),
   );
 
   server.registerTool(
-    "activate_atlas_key",
+    "activate_key",
     {
-      title: "Switch the active Atlas key",
+      title: "Switch the active API key",
       description:
         "Make this key the active one (exactly one is active): from now on every generate — Wan videos and upscales, from the Studio, Bulk and " +
         "this agent — bills it. Videos already running stay on their key. " +
         `${WRITE_WORDS} Answers which key the next generate bills.`,
-      inputSchema: ATLAS_SHAPES.activate_atlas_key,
+      inputSchema: ATLAS_SHAPES.activate_key,
       annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async (args) => answer("activate_atlas_key", () => activateAtlasKeyTool(ctx, args)),
+    async (args) => answer("activate_key", () => activateAtlasKeyTool(ctx, args)),
   );
 
   server.registerTool(
-    "remove_atlas_key",
+    "remove_key",
     {
-      title: "Remove an Atlas key",
+      title: "Remove an API key",
       description:
-        "Remove one of the owner's Atlas keys for good: the key itself is erased (name and last four stay, so old videos still say which key made " +
+        "Remove one of the owner's API keys for good: the key itself is erased (name and last four stay, so old videos still say which key made " +
         "them). Only after the owner asked for this removal in the chat (confirm: true). Removing the ACTIVE key makes the newest remaining key " +
-        "active; removing the ONLY key leaves none — then every generate is refused (no_atlas_key, HTTP 428) until another key is added or " +
+        "active; removing the ONLY key leaves none — then every generate is refused (no_key, HTTP 428) until another key is added or " +
         `activated. Refused while a job is still running on that key. ${WRITE_WORDS} Answers which key the next generate bills.`,
-      inputSchema: ATLAS_SHAPES.remove_atlas_key,
+      inputSchema: ATLAS_SHAPES.remove_key,
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
-    async (args) => answer("remove_atlas_key", () => removeAtlasKeyTool(ctx, args)),
+    async (args) => answer("remove_key", () => removeAtlasKeyTool(ctx, args)),
   );
 }

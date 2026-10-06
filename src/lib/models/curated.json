@@ -1,0 +1,374 @@
+{
+ "alibaba/wan-3.0-prime/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "alibaba/wan-3.0-prime/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "alibaba/wan-3.0-prime/text-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "alibaba/wan-3.0/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "alibaba/wan-3.0/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "alibaba/wan-3.0/text-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "bytedance/seedance-2.5/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "bytedance/seedance-2.5/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "bytedance/seedance-2.5/text-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "bytedance/seedance-2.0/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "bytedance/seedance-2.0/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "bytedance/seedance-2.0/text-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v3.0-pro/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v3.0-pro/motion-control": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v3.0-pro/text-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v3.0-std/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-video-o3-pro/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "google/veo3.1/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "google/veo3.1/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "google/veo3.1/text-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "google/veo3.1-fast/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "minimax/h3-developer/image-to-video": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin of H3 max/fast: $0.015/s"
+ },
+ "minimax/h3-developer/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin of H3 max/fast: $0.015/s"
+ },
+ "minimax/h3-developer/text-to-video": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin of H3 max/fast: $0.015/s"
+ },
+ "minimax/h3-max/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "minimax/h3-max/text-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "ltx/ltx-2.5-pro/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "ltx/ltx-2.5-pro/text-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "vidu/q2-pro/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "vidu/q2-pro/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "xai/grok-imagine-video-v1.5-developer/image-to-video": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "xai/grok-imagine-video-v1.5-developer/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "xai/grok-imagine-video-v1.5-developer/text-to-video": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "google/gemini-omni-flash/image-to-video-developer": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "google/gemini-omni-flash/reference-to-video-developer": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "google/gemini-omni-flash/text-to-video-developer": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "bytedance/avatar-omni-human-v1.5": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "lipsync: image + audio"
+ },
+ "kwaivgi/kling-v2.6-pro/avatar": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "lipsync"
+ },
+ "sync/lipsync-v3": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "lipsync"
+ },
+ "veed/lipsync": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "lipsync"
+ },
+ "google/nano-banana-2/edit-developer": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin: 35 % of the list price; the carousels' model"
+ },
+ "google/nano-banana-2/reference-to-image-developer": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin: 35 % of the list price; the carousels' model"
+ },
+ "google/nano-banana-2/text-to-image-developer": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin: 35 % of the list price; the carousels' model"
+ },
+ "google/nano-banana-pro/edit-developer": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "google/nano-banana-pro/text-to-image-developer": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "google/nano-banana-2-lite/edit-developer": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "bytedance/seedream-v4.7/edit": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "bytedance/seedream-v4.7/text-to-image": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "bytedance/seedream-v5.0-pro/edit": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "bytedance/seedream-v5.0-pro/text-to-image": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "openai/gpt-image-2.5-sunburst-developer/edit": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "openai/gpt-image-2.5-sunburst-developer/text-to-image": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "openai/gpt-image-2-developer/edit": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "openai/gpt-image-2-developer/text-to-image": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "black-forest-labs/flux-2-pro/edit": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "black-forest-labs/flux-2-pro/text-to-image": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "black-forest-labs/flux-kontext-dev": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "qwen-image-3.0/edit": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "qwen-image-3.0/text-to-image": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "xai/grok-imagine-image-2.0-developer/edit": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "xai/grok-imagine-image-2.0-developer/text-to-image": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "byteplus/video/upscaler": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "the app's upscaler"
+ },
+ "atlascloud/image-upscaler": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "tools"
+ },
+ "atlascloud/photo-cleanup": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "tools"
+ },
+ "elevenlabs/v3/text-to-speech": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "TTS, per 1K chars",
+  "example": {
+   "voice": "Bella",
+   "stability": 0.5,
+   "apply_text_normalization": "auto",
+   "text": "New reel is up: golden hour on the rooftop, and the city has never looked this good. Tell me in the comments which look you would wear next."
+  }
+ },
+ "bytedance/seed-audio-1.0": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "TTS"
+ },
+ "minimax/speech-2.6-hd": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "TTS"
+ }
+}

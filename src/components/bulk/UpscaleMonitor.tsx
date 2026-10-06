@@ -122,15 +122,15 @@ function Row({
   const end = gen?.completed_at && (st === "done" || st === "failed") ? new Date(gen.completed_at).getTime() : null;
   const elapsed = gen ? ((end ?? (active ? e.now : null)) ?? NaN) - new Date(gen.created_at).getTime() : NaN;
   const time = sent ? `${sent}${Number.isFinite(elapsed) ? ` · ${fmtClock(Math.max(0, elapsed) / 1000)}` : ""}` : "—";
-  const cost = usd != null ? `≈ ${usdShort(usd)} on your Atlas key` : "on your Atlas key";
+  const cost = usd != null ? `≈ ${usdShort(usd)} on your key` : "on your key";
   const line = failed
     ? (g.error ?? gen?.error ?? it.error ?? "failed")
     : st === "done"
-      ? `${frame ? `${frame} → ` : ""}${v.resolution} · ${v.fps} fps · ${usd != null ? `${usdShort(usd)} on your Atlas key` : "on your Atlas key"}`
+      ? `${frame ? `${frame} → ` : ""}${v.resolution} · ${v.fps} fps · ${usd != null ? `${usdShort(usd)} on your key` : "on your key"}`
       : st === "upscaling"
-        ? `upscaling at Atlas to ${v.resolution} · ${v.fps} fps · ${cost}`
+        ? `upscaling to ${v.resolution} · ${v.fps} fps · ${cost}`
         : st === "sending"
-          ? "sending — the clip is measured, then submitted to Atlas"
+          ? "sending — the clip is measured, then submitted"
           : cancelled
             ? "never sent — the batch was cancelled"
             : `waiting to be sent · ${cost}`;
@@ -217,7 +217,7 @@ function Row({
             type="button"
             className="st-link"
             disabled={e.running}
-            title="Sends every failed clip again — a new upscale on your Atlas key each"
+            title="Sends every failed clip again — a new upscale on your key each"
             onClick={() => void e.retryLoop()}
           >
             Retry
@@ -281,7 +281,7 @@ function Rail({ e, v, uc }: { e: BatchEngine; v: UpscaleBatchView; uc: UpscaleCl
         ))}
       </div>
       <div className="cost">
-        <span className="st-h">Cost · on your Atlas key</span>
+        <span className="st-h">Cost · on your key</span>
         <div className="r">
           <span>
             <span className="num">{uc.done}</span> done
@@ -326,7 +326,7 @@ function Rail({ e, v, uc }: { e: BatchEngine; v: UpscaleBatchView; uc: UpscaleCl
             type="button"
             className="st-mbtn"
             disabled={uc.failed === 0 || e.running || cancelled}
-            title={uc.failed > 0 ? "Sends every failed clip again — a new upscale on your Atlas key each" : undefined}
+            title={uc.failed > 0 ? "Sends every failed clip again — a new upscale on your key each" : undefined}
             onClick={() => void e.retryLoop()}
           >
             Retry {uc.failed} failed
@@ -339,7 +339,7 @@ function Rail({ e, v, uc }: { e: BatchEngine; v: UpscaleBatchView; uc: UpscaleCl
           onClick={async () => {
             const ok = await confirm({
               title: "Cancel this batch?",
-              body: "Nothing more is sent. Clips already at Atlas still finish — and are billed to your key.",
+              body: "Nothing more is sent. Clips already sent still finish — and are billed to your key.",
               confirmLabel: "Cancel batch",
               cancelLabel: "Keep it running",
               danger: true,

@@ -1,0 +1,20 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "qwen-image-3.0/text-to-image",
+        "size": "1280*720",
+        "n": 1,
+        "prompt_extend": true,
+        "prompt_extend_mode": "direct",
+        "watermark": false,
+        "prompt": "A group of close friends celebrating on a rooftop overlooking a futuristic city, colorful fireworks illuminating the night sky, champagne glasses raised, laughter frozen in time, cinematic lighting, emotional storytelling, shallow depth of field, anamorphic lens, ultra realistic, 8K"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/d90ef90956a870940ae37fbc7f68cc60.png"
+        ]
+      }
+    }
+  ]
+}

@@ -53,7 +53,7 @@ export const CAROUSEL_PHOTO_BLOCKER = "Add a photo";
 export const CAROUSEL_PHOTOS_BLOCKER = "Add photos";
 export const CAROUSEL_CHARACTER_BLOCKER = "Pick a character";
 export const CAROUSEL_STYLE_BLOCKER = "Pick at least one style";
-export const CAROUSEL_KEY_BLOCKER = "Add your Atlas key in Settings to run carousels";
+export const CAROUSEL_KEY_BLOCKER = "Add your API key in Settings to run carousels";
 export const carouselNoFace = (name: string) => `${name} has no face picture`;
 
 type Obj = Record<string, unknown>;

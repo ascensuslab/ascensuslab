@@ -141,7 +141,7 @@ function Strip({
             <img src={thumbUrl(it.source_url, 200)} onError={thumbFallback} alt="" loading="lazy" />
             {bad && <span className="w">{st}</span>}
             {bad && canRetry && (
-              <button type="button" className="rt" title={`↺ Retry ${label} — that slide only, on your Atlas key`} onClick={() => onRetry(s.gen.id)}>
+              <button type="button" className="rt" title={`↺ Retry ${label} — that slide only, on your key`} onClick={() => onRetry(s.gen.id)}>
                 ↺
               </button>
             )}
@@ -186,7 +186,7 @@ function Row({
   const line = failed
     ? (v.error ?? it.error ?? "failed").replace(/^submit: /, "")
     : sending
-      ? "reading the photo, then sending the slides to Atlas"
+      ? "reading the photo, then sending the slides"
       : v.state === "unsent"
         ? cancelled
           ? "never sent — the batch was cancelled"
@@ -241,7 +241,7 @@ function Row({
             type="button"
             className="st-link"
             disabled={e.running}
-            title="Reads every failed photo again and makes its slides — on your Atlas key"
+            title="Reads every failed photo again and makes its slides — on your key"
             onClick={() => void e.retryLoop()}
           >
             Retry
@@ -339,7 +339,7 @@ function Rail({ e, v, pc, avatar, avatarLoaded, her }: {
           <span className="st-h">Cost</span>
           <div className="r">
             <span>
-              Nano Banana · <span className="num">{ci.carouselSlides ?? 0}</span> slides · Atlas key
+              Nano Banana · <span className="num">{ci.carouselSlides ?? 0}</span> slides · your key
               {estimated > 0 && (
                 <>
                   {" "}· <span className="num">{estimated}</span> {plural(estimated, "photo", "photos")} still estimated
@@ -385,7 +385,7 @@ function Rail({ e, v, pc, avatar, avatarLoaded, her }: {
             type="button"
             className="st-mbtn"
             disabled={pc.failed === 0 || e.running || cancelled}
-            title={pc.failed > 0 ? "Reads every failed photo again and makes its slides — on your Atlas key" : undefined}
+            title={pc.failed > 0 ? "Reads every failed photo again and makes its slides — on your key" : undefined}
             onClick={() => void e.retryLoop()}
           >
             Retry {pc.failed} failed
@@ -398,7 +398,7 @@ function Rail({ e, v, pc, avatar, avatarLoaded, her }: {
           onClick={async () => {
             const ok = await confirm({
               title: "Cancel this batch?",
-              body: "Nothing more is sent. Slides already on Atlas still finish — your key is billed for them either way.",
+              body: "Nothing more is sent. Slides already sent still finish — your key is billed for them either way.",
               confirmLabel: "Cancel batch",
               cancelLabel: "Keep it running",
               danger: true,

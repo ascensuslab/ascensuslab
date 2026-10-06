@@ -1,0 +1,21 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "bytedance/seedream-v4.7/edit",
+        "enable_base64_output": false,
+        "prompt_expansion_mode": "standard",
+        "size": "1280*720",
+        "images": [
+          "https://static.atlascloud.ai/media/images/a50a5f11c7cf9eeb61ab3915e8d7b56a.jpg"
+        ],
+        "prompt": "Adjust the entire image to an American comic book style."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/0f9d45ecd1d1cb7f211d414f808cbf66.jpeg"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "bytedance/seedance-2.5/reference-to-video",
+        "prompt": "On the tenth year of the Trojan War, beneath a moonlit sky heavy with salt and ash, Odysseus@image2  unveils his wooden horse stratagem to four kings beside its half-built skeleton. Achilles@image1 , blood still drying on his bronze armor, scorns deception as a shepherd's trick unworthy of his spear; Ajax the Great@image3  stands with him, his tower shield casting a shadow over the sand, demanding honorable battle. Menelaus@image5 , eyes burning with a decade of humiliation, grips his sword and declares he cares nothing for method—only that the gates of Troy open. Between pride and vengeance, Agamemnon@image4 presses his palm against the rough timber until blood drips onto the ground, and speaks the words that seal their fate: Let Greece remember this night not for how we fought, but that we won. The camera captures this in epic cinematic scope—firelight carving chiaroscuro across five faces, sparks spiraling into a cold Aegean wind, the distant walls of Troy glowing like a wound on the horizon—an anamorphic, film-grained tableau of destiny, shot in 8K with warm amber flames clashing against steel-blue night, Ridley Scott-esque in its mythic gravity and relentless tension.",
+        "duration": 5,
+        "resolution": "720p",
+        "ratio": "16:9",
+        "generate_audio": true,
+        "watermark": false,
+        "return_last_frame": false,
+        "output_format": "mp4",
+        "reference_images": [
+          "https://static.atlascloud.ai/media/images/b3e3f03960dc30a6e7c75ef05278d4b3.png",
+          "https://static.atlascloud.ai/media/images/a47568fd3036709af560c50f0e047904.jpg",
+          "https://static.atlascloud.ai/media/images/1e0218c51595efb4dbc1e10293f97ecf.png",
+          "https://static.atlascloud.ai/media/images/c01bb96d2c407dfa273e9abf682548a4.jpg",
+          "https://static.atlascloud.ai/media/images/5a20b6d28dcb4faf913c563b8e82c586.png"
+        ]
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/1e55e58d6984a5318f8f99c075aad7c4.mp4"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "model": "bytedance/seedance-2.5/reference-to-video",
+        "prompt": "A breathtaking cinematic scene from Homer’s epic Trojan War, featuring 20 legendary characters gathered on the battlefield outside the massive stone walls of Troy.\nOn the left side of the battlefield stand the Greek heroes: Achilles@image1  wearing shining golden bronze armor and a flowing crimson cape, holding a legendary spear and shield; Odysseus@image2  wearing dark bronze armor, observing the battlefield with a strategic expression; Ajax the Great@image3  carrying an enormous shield and massive spear; Agamemnon wearing royal golden armor leading the Greek army@image4 ; Menelaus@image5  in Spartan armor with a red plume helmet; Diomedes@image6  standing with battle-worn armor and a fierce expression; a Greek hoplite captain@image7  commanding soldiers with a bronze helmet and spear; a Greek archer@image8  holding a bow; a Greek chariot warrior@image9  riding a decorated war chariot; and an experienced Greek veteran soldier@image10  covered in battle scars.\nOn the right side stand the Trojan heroes: Hector@image11  wearing elegant bronze armor with a deep red cloak, holding a sword and shield as the protector of Troy; Paris@image12 , the Trojan prince, holding an ornate bow; Aeneas @image13 wearing silver bronze armor as a heroic warrior leader; King Priam@image14  standing behind the warriors with a golden robe and royal staff; a Trojan general @image15 wearing decorated bronze armor commanding the troops; a Trojan spearman@image16  holding a large shield and spear; a Trojan archer@image17  standing near the city walls; a Trojan cavalry warrior@image18  riding a powerful horse; a young Trojan soldier@image19  holding a shield with a determined expression; and an elderly Trojan commander @image20 studying the battlefield with wisdom.\nThe scene begins with a massive aerial shot above the battlefield, revealing thousands of Greek and Trojan soldiers facing each other beneath the towering walls of Troy. The camera slowly descends through clouds of dust and smoke, passing giant war banners, marching armies, horses, and ancient chariots. It moves toward the center where the 20 legendary characters stand facing each other before the battle begins.\nAchilles and Hector step forward from their armies, staring at each other in silence. Warriors tighten their grips on weapons, horses move restlessly, fire burns in the distance, and the wind carries ancient banners across the battlefield. The camera performs a slow cinematic orbit around the heroes, revealing every character’s unique armor, weapon, and expression.\nSuddenly, horns of war echo across the battlefield. Thousands of soldiers begin charging forward, chariots race through the dust, arrows fly across the sky, and the legendary heroes lead their armies into battle. The final shot rises high above the battlefield, showing the entire conflict between Greece and Troy beneath a dramatic golden sunset.\nEpic ancient Greek mythology, Homeric legend, cinematic historical fantasy, Hollywood blockbuster style, massive battlefield scale, realistic character consistency, detailed bronze armor, dramatic lighting, volumetric dust, dynamic camera movement, slow motion battle sequence, IMAX cinematic quality, 8K ultra realistic.",
+        "duration": 15,
+        "resolution": "720p",
+        "ratio": "16:9",
+        "generate_audio": true,
+        "watermark": false,
+        "return_last_frame": false,
+        "output_format": "mp4",
+        "reference_images": [
+          "https://static.atlascloud.ai/media/images/3a7a25b63ca7f6cf24d70c60f99fba1c.png",
+          "https://static.atlascloud.ai/media/images/55110bf988f2b8de9fb7609c588c2c0a.jpg",
+          "https://static.atlascloud.ai/media/images/baf0f74c3f2aecec4d46c2b1995b447d.png",
+          "https://static.atlascloud.ai/media/images/eead8a9370f2eb7a168092e16a645eeb.jpg",
+          "https://static.atlascloud.ai/media/images/6bc030b238ae26612fde7ae980e05d60.png",
+          "https://static.atlascloud.ai/media/images/29fdf667aa44817ea16d36c17c1b3091.jpg",
+          "https://static.atlascloud.ai/media/images/04f2e2984a44b40120574e22866c070c.jpg",
+          "https://static.atlascloud.ai/media/images/5a67daa308ae0abef7789ae4148c29c8.jpg",
+          "https://static.atlascloud.ai/media/images/fc656c6c8da0f722df3fa56613031f06.jpg",
+          "https://static.atlascloud.ai/media/images/0bec16f73efdc767dcb403b0673f2ac2.jpg",
+          "https://static.atlascloud.ai/media/images/d1994970790f0ca2c3619258a2682cf8.png",
+          "https://static.atlascloud.ai/media/images/5a2c044f20a8fa7e9c319bade0e8a455.png",
+          "https://static.atlascloud.ai/media/images/060199d1731a0b4ee25e109c2b9f155d.png",
+          "https://static.atlascloud.ai/media/images/04ef2d6187a86dc5703d5cebdc6daa10.jpg",
+          "https://static.atlascloud.ai/media/images/63de60a7001b6cb2133af29be39f89e9.jpg",
+          "https://static.atlascloud.ai/media/images/92838b12fbe89c408631bfffaeec00d0.jpg",
+          "https://static.atlascloud.ai/media/images/511a91093d759294411e2a31100ebd17.png",
+          "https://static.atlascloud.ai/media/images/4edd72c60f0450853220226880fc18e8.jpg",
+          "https://static.atlascloud.ai/media/images/8661c37422fefe004a7ed234eb82f041.jpg",
+          "https://static.atlascloud.ai/media/images/5126de0663d39d934dde22318b64640c.jpg"
+        ]
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/a0f5961719c379b19bae56ab39cb68b0.mp4"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "model": "bytedance/seedance-2.5/reference-to-video",
+        "prompt": "A cinematic character shot with controlled camera movement, stable identity, and natural texture",
+        "reference_images": [
+          "https://static.atlascloud.ai/media/images/b3e3f03960dc30a6e7c75ef05278d4b3.png"
+        ],
+        "duration": 5,
+        "resolution": "4k-esr",
+        "ratio": "16:9",
+        "output_format": "mp4",
+        "generate_audio": false,
+        "watermark": false,
+        "return_last_frame": false
+      },
+      "outputs": {
+        "outputs": []
+      }
+    }
+  ]
+}

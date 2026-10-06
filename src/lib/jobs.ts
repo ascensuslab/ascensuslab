@@ -7,8 +7,12 @@
 // the same readUpscaleParams (upscaleStart, wanSettle).
 // Carousel slides (2026-10-04, docs/CAROUSELS.md): mode "carousel", one row per slide, params.carousel —
 // `kind` "image" and `carousel` (readCarouselParams) on the Job; the feed groups slides by carousel.id.
+// Model runs (2026-10-06, docs/MODELS.md §3 D): mode "model", params.run — `kind` is params.run.kind ("video" |
+// "image" | "audio"; isVideoJob reads only "video", so an audio run is simply not a video); the Studio gallery
+// leaves them out (studioJobs.ts — Daniel: "Studio and Bulk are for manual use").
 
 import { CAROUSEL_MODE, readCarouselParams, type CarouselParams } from "@/lib/carousel/types";
+import { readRunParams, type ModelKind } from "@/lib/models/types";
 
 type JobState = "submitting" | "queued" | "generating" | "done" | "error";
 
@@ -36,8 +40,9 @@ export type Job = {
   /** an upscale row (mode "upscale"): what it was made with — params.upscale, read defensively
    *  (readUpscaleParams). Absent on every other row, and on a row heard without its params. */
   upscale?: UpscaleParams;
-  /** an upscale row: "video" (isVideoJob says the same for every video row); a carousel slide: "image" */
-  kind?: "video" | "image";
+  /** an upscale row: "video" (isVideoJob says the same for every video row); a carousel slide: "image";
+   *  a model run: params.run.kind ("audio" only there) */
+  kind?: ModelKind;
   /** a carousel slide (mode "carousel"): params.carousel, read defensively (readCarouselParams) —
    *  the group key is carousel.id, the order carousel.idx (1-based; the original photo is not a row).
    *  Absent on every other row, and on a row heard without its params (mergeOnto keeps the known one). */
@@ -181,6 +186,7 @@ export function rowToJob(row: GenRow): Job {
   const video0 = row.image_urls?.find((u) => typeof u === "string" && !!u);
   const slide = readCarouselParams(row.params);
   const isSlide = row.mode === CAROUSEL_MODE || slide !== null;
+  const run = readRunParams(row.params);
   return {
     id: row.id,
     dbId: row.id,
@@ -210,6 +216,8 @@ export function rowToJob(row: GenRow): Job {
     ...(upscaled && video0 ? { videoUrl: video0 } : {}),
     ...(slide ? { carousel: slide } : {}),
     ...(isSlide && !upscaled ? { kind: "image" as const } : {}),
+    // a model run (a row heard without its params keeps the card's kind — mergeOnto)
+    ...(run && !upscaled && !isSlide ? { kind: run.kind } : {}),
   };
 }
 
@@ -359,7 +367,7 @@ export function isSwapJob(j: Job): boolean {
 }
 
 /** Video results: mode "video" rows, upscale rows (mode "upscale" / params.upscale — a pending one
- *  has no output yet), or any mp4/webm output. */
+ *  has no output yet), a video model run (kind "video" — rowToJob), or any mp4/webm output. */
 export function isVideoJob(j: Job): boolean {
   if (j.mode === "video") return true;
   if (j.kind === "video" || isUpscaleRow(j)) return true;

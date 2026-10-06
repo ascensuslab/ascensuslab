@@ -320,7 +320,8 @@ stub = storageStub;
   check("B belt: a stamped row ≤ 45 min is live, the newest first", srv.liveItemRow([L("old", 44, true), L("new", 1, true)], now)?.id === "new");
   check("B belt: stamped > 45 min / unstamped > 15 min are not (the settle fails them)", srv.liveItemRow([L("x", 46, true), L("y", 16, false)], now) === null);
   check("B belt: unstamped ≤ 15 min is live", srv.liveItemRow([L("y", 14, false)], now)?.id === "y");
-  check("B the key-refusal words", srv.isKeyRefusal('Atlas refused the key "Test key" (HTTP 401); nothing was generated. Check it under Costs › Keys.') &&
+  check("B the key-refusal words (and the older words still on stored rows)", srv.isKeyRefusal('The key "Test key" was refused (HTTP 401); nothing was generated. Check it under Costs › Keys.') &&
+    srv.isKeyRefusal('Atlas refused the key "Test key" (HTTP 401); nothing was generated. Check it under Costs › Keys.') &&
     !srv.isKeyRefusal("no_atlas_key") && !srv.isKeyRefusal("Atlas said 500"));
 }
 
@@ -520,8 +521,8 @@ const upscaleRows = (db: FakeDb) => db.tables.generations.filter((r) => r.mode =
     genAnswer = () => json(200, { data: { id: `pred-${submits.length}` } });
     const g = upscaleRows(db)[0];
     const x = item(0);
-    check("D a key Atlas refuses → 502 keyRefused with startUpscaleJob's words (isKeyRefusal pinned)", a.status === 502 && a.body.keyRefused === true &&
-      /^Atlas refused the key "Test key" \(HTTP 401\)/.test(String(a.body.error)) && a.body.generationId === g?.id && g.status === "failed", JSON.stringify(a));
+    check("D a refused key → 502 keyRefused with startUpscaleJob's words (isKeyRefusal pinned)", a.status === 502 && a.body.keyRefused === true &&
+      /^The key "Test key" was refused \(HTTP 401\)/.test(String(a.body.error)) && a.body.generationId === g?.id && g.status === "failed", JSON.stringify(a));
     check("D …the clip waits: no error, not linked, no claim", x.error === null && x.generation_id === null && !("submitClaim" in (x.params ?? {})), JSON.stringify(x));
   }
   // two tabs submitting the same clip at once: ONE Atlas submit
@@ -719,11 +720,11 @@ const genIdFor = (itemId: string) => `9e9e9e9e-${itemId.slice(9)}`;
   {
     const items = Array.from({ length: 10 }, (_, i) => eItem(i));
     const { core } = engine(items);
-    const words = 'Atlas refused the key "Main" (HTTP 401); nothing was generated. Check it under Costs › Keys.';
+    const words = 'The key "Main" was refused (HTTP 401); nothing was generated. Check it under Costs › Keys.';
     const r = engineRoutes((id) => ({ status: 502, body: { error: words, keyRefused: true, generationId: genIdFor(id) } }));
     await core.runLoop();
     const s = core.getSnapshot();
-    check("E keyRefused: the notice is Atlas's words, no clip blamed or linked, the rest never sent", s.notice === words &&
+    check("E keyRefused: the notice is the key's words, no clip blamed or linked, the rest never sent", s.notice === words &&
       s.items.every((it: Any) => it.error === null && it.generation_id === null) && r.sent.length <= UPSCALE_SUBMIT_PARALLEL, `${r.sent.length} sent`);
   }
   // cancelled elsewhere: 409 stops quietly

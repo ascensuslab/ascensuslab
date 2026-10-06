@@ -1,0 +1,19 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "xai/grok-imagine-video-v1.5-developer/image-to-video",
+        "duration": 8,
+        "resolution": "720p",
+        "aspect_ratio": "9:16",
+        "prompt": "Slow cinematic fly-through approaching a gigantic black hole. The camera begins with a wide shot of the surrounding galaxy, then gradually descends toward the glowing accretion disk. Massive rings of plasma rotate rapidly around the event horizon, while distant stars bend and warp through gravitational lensing. The camera subtly tilts and orbits around the black hole, emphasizing its immense scale. Tiny particles drift past the lens, creating depth and realism. Dynamic light scattering, cosmic dust trails, slow motion, breathtaking sci-fi spectacle, ultra realistic space environment.",
+        "image_url": "https://static.atlascloud.ai/media/images/b83ece32415ac78fa1dd0cd00baf564a.jpg"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/942a7d2f8abd53bb4e232354335842f2.mp4"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "bytedance/seedream-v5.0-pro/text-to-image",
+        "enable_base64_output": false,
+        "size": "2048*1152",
+        "output_format": "jpeg",
+        "prompt": "Inside a botanical conservatory during a gentle rainstorm. Tropical leaves glisten with water droplets while warm interior lights contrast against the gray sky outside. Cozy atmosphere, cinematic photography."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/dad5d71e801807e17d805ed9748daa66.jpeg"
+        ]
+      }
+    }
+  ]
+}

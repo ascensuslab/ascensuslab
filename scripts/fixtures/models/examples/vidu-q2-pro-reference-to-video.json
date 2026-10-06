@@ -1,0 +1,30 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "vidu/q2-pro/reference-to-video",
+        "subjects": [
+          {
+            "id": "subject1",
+            "images": [
+              "https://static.atlascloud.ai/media/images/96e448f983fd2a282e557b49d8ae5c90.jpg"
+            ]
+          }
+        ],
+        "prompt": "Remove the figures from the picture.",
+        "generate_audio": true,
+        "bgm": true,
+        "audio_type": "all",
+        "duration": 5,
+        "seed": 0,
+        "aspect_ratio": "16:9",
+        "resolution": "720p"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/5ce1cba7fc288e5e6d5be87f3abb3841.mp4"
+        ]
+      }
+    }
+  ]
+}

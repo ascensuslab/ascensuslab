@@ -1,0 +1,21 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "openai/gpt-image-2.5-sunburst-developer/text-to-image",
+        "prompt": "A futuristic train traveling through a spectacular mountain valley at sunrise, enormous snow-covered peaks surrounding the railway, waterfalls cascading down distant cliffs, passengers visible through glowing windows, birds flying alongside the train, warm sunlight illuminating the landscape, feeling of movement, freedom and adventure, cinematic travel photography, epic landscape storytelling, photorealistic, 70mm film look, 8K.",
+        "quality": "medium",
+        "size": "1024x1024",
+        "background": "auto",
+        "output_format": "png",
+        "moderation": "auto",
+        "n": 1
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/499768dcd4a5823f8b154858a89db1e1.png"
+        ]
+      }
+    }
+  ]
+}

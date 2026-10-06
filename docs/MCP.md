@@ -1,8 +1,8 @@
 # The MCP server — Realstagram as tools for a Claude agent (2026-10-02)
 
 **What it is.** `POST https://www.realstagram.ai/api/mcp/<token>` is a remote MCP server (Streamable HTTP, stateless, JSON
-answers) that exposes the app's own server logic as **49 tools** (21 on 2026-10-02; + manage, labels, Atlas keys
-2026-10-03; + carousels 2026-10-05). Daniel connects it to the Claude he already pays for —
+answers) that exposes the app's own server logic as **54 tools** (21 on 2026-10-02; + manage, labels, API keys
+2026-10-03; + carousels 2026-10-05; + models, sent + notes 2026-10-06). Daniel connects it to the Claude he already pays for —
 claude.ai (Settings › Connectors › Add custom connector), Claude Code (`claude mcp add --transport http realstagram <url>`),
 VS Code (same command) — and then just talks: "do 5 for Elena from today's trending, Qwen reference first where the outfit
 matters, 480p". The agent reads Trending, his characters (every reference version), wardrobe and Misc, writes notes, lets
@@ -29,12 +29,12 @@ Slices: `opus5-changes/2026-10-02-mcp/{auth,read,act}/` (NOTES.md + patch each);
 | `src/lib/mcp/tools/*.ts` | the tools (below); `wanJobBuild.ts` (server-side character → pictures, like the Studio's applyCharacter + batch-wan's snapshot), `analyzeClip.ts` (the analyze route's setup), `presign.ts` (the presign route's rules) |
 | `src/middleware.ts` | `/api/mcp` and `/api/mcp/*` pass without a session (the route resolves the token) |
 | `next.config.ts` | `/api/mcp/*` traces ffmpeg + sharp (Vercel) |
-| `scripts/mcp-golden.mts` · `mcp-read-golden.mts` · `mcp-act-golden.mts` · `mcp-manage-golden.mts` · `mcp-carousel-golden.mts` | `npm run mcp:golden` 127 · `mcp:read-golden` 212 · `mcp:act-golden` 88 · `npm run mcp:manage-golden` 203 (84 + the labels' 57 + the Atlas keys' 62, 2026-10-03) · `mcp:carousel-golden` 96 (2026-10-05) — all offline (fake DB, network blocked) |
+| `scripts/mcp-golden.mts` · `mcp-read-golden.mts` · `mcp-act-golden.mts` · `mcp-manage-golden.mts` · `mcp-carousel-golden.mts` · `mcp-models-golden.mts` · `mcp-notes-golden.mts` | `npm run mcp:golden` 127 · `mcp:read-golden` 213 · `mcp:act-golden` 90 (+1 `note`, 2026-10-06) · `npm run mcp:manage-golden` 204 (84 + the labels' 57 + the API keys' 62 + the no-name check, 2026-10-03/06) · `mcp:carousel-golden` 98 (2026-10-05; +1 `note`) · `mcp:models-golden` 104 (2026-10-06) · `mcp:notes-golden` 48 (2026-10-06) — all offline (fake DB, network blocked) |
 | `design/showcase/mcp-auth-smoke.mjs` · `mcp-walk.mjs` | live against :3005 — 31 + 16 passed 2026-10-02 (tokens minted + revoked, every read tool, act tools refused by a $0 cap / 0 in flight, no rows written) |
 
 ## Tools (21)
 - **budget**: `get_budget` (cap, spent today, in flight, paused), `wan_price {resolution, seconds}`.
-- **read**: `list_characters` (every picture version per role with id/url/name/is_default, `default_assets`, `default_outfit`, `has_face`), `list_wardrobe {kind: outfit|background|misc|all, folder?}` (+ every folder path), `get_job {id}` (status, `output_urls`, raw_urls for swaps, the shipped prompt, settings, cost, settled_by, `via`, the Job), `list_jobs`, `wait_for_job {id, timeout_seconds ≤ 50}` (one reconcile, then a 3 s poll; says "still running" with elapsed), `trim_clip {url, start?, seconds?}`, `reconcile` (answers `{generations: {checked, completed, failed, skipped}}` — its describes half went with the Describe page, 2026-10-06), `presign_upload {filename, content_type, size_bytes, scope?}` (for a LOCAL Claude Code client: PUT the bytes to `upload_url`, then use `public_url`; the web chat cannot).
+- **read**: `list_characters` (every picture version per role with id/url/name/is_default, `default_assets`, `default_outfit`, `has_face`), `list_wardrobe {kind: outfit|background|misc|all, folder?}` (+ every folder path), `get_job {id}` (status, `output_urls`, raw_urls for swaps, the shipped prompt, settings, cost, settled_by, `via`, the Job), `list_jobs`, `wait_for_job {id, timeout_seconds ≤ 50}` (one reconcile, then a 3 s poll; says "still running" with elapsed), `trim_clip {url, start?, seconds?}`, `reconcile` (answers `{generations: {checked, completed, failed, skipped}}` — its describes half went with the Describe page, 2026-10-06), `presign_upload {filename, content_type, size_bytes, scope?}` (for a LOCAL Claude Code client: PUT the bytes to `upload_url`, then use `public_url`; the web chat cannot; since 2026-10-06 also audio/* ≤ 50 MB into uploads — `src/lib/mcp/presign.ts`, the MCP's own rule; the app's route is unchanged).
 - **trending**: `list_trending` (+ `todo_for` = not done for model X, filtered here because the agency ignores `not_done_by`), `get_trending_item`, `list_profiles`, `list_profile_library {handle, kind: reels|posts}`, `copy_trending_media {id, media}` (→ own-storage URLs; an expired link says to call again after ~60 s), `mark_trending` (exactly one of status | models_done | done_for | undo_for).
 - **prompt**: `write_video_prompt` — a PREVIEW: `buildWanJob` → blockers refused before any spend → `assertCanSpend(0.01)` → Gemini analyze → compose; returns `{ready, prompt, blockers, warnings, analysis, usd, uploads_order, settings}`. Nothing is submitted. (These $0.01 are on no row, so the cap never sees them — known, accepted.)
 - **act**: `generate_video {clip_url, character_id, outfit_id?, background_id?, misc[], notes?, extra?, ref_assets?, resolution, duration, trim?, dry_run?, allow_repeat?}` — **no prompt input**: notes only, analyze ALWAYS runs server-side (`params.analysisUsd` on the row), then `startWanJob` exactly as `POST /api/video`; order: build → key → duplicate claim → guard → trim + Gemini → insert (the first write). `generate_image` (→ `startSwapJob` with `task`, Gemini inside), `upscale_video` (→ `startUpscaleJob`), `save_to_wardrobe {url, kind, folder?, name?}` (an own-storage URL as a wardrobe row, not copied). Every row carries `params.via = {token, tokenName, at}` through the start cores' `extraParams` (wanStart / swapStart / upscaleStart). Duplicate protection: the row id is a claim from (kind, user, source, character, 2-minute bucket); a twin answers `skipped` with the first id.
@@ -106,34 +106,47 @@ connector → **33 tools**. Slice: `opus5-changes/2026-10-03-wardrobe-labels/` (
   with the first labels.json entry, filters find it, the finder search shows only it with no chip, then restores its labels +
   tags; its `labelled_at` stays stamped) — 19 passed 2026-10-03.
 
-## Atlas keys (2026-10-03)
+## API keys (2026-10-03; the provider's name out 2026-10-06)
 Daniel: "make the agent through the MCP able to use and see the Atlas keys, name them and change them."
+**Renamed 2026-10-06** (docs/MODELS.md §3 E — Daniel: "don't mention Atlas anywhere — we are Realstagram and Atlas just
+enables us"): `list_atlas_keys` → `list_keys`, `atlas_balance` → `key_balance`, `add_atlas_key` → `add_key`,
+`rename_atlas_key` → `rename_key`, `activate_atlas_key` → `activate_key`, `remove_atlas_key` → `remove_key`. Answer keys:
+`week_atlas_usd` → `week_key_usd`, `week.total_atlas_usd` → `week.total_key_usd`; elsewhere `get_job` / `list_jobs` /
+`wait_for_job` `cost.atlas_usd` → `cost.key_usd`, `generate_video {dry_run}` `atlas_key` → `key`, every carousel tool's
+`atlas_usd` → `key_usd` and `get_carousel_batch` `cost.unsent_atlas_usd` → `cost.unsent_key_usd`. No tool title, description,
+input description, refusal or answer word of ours names the provider (the act / read / manage / carousel goldens check
+tools/list). The refusal code in the agent's words is `no_key` ("no_key: this account has no active key, …" — was
+`no_atlas_key: …`); the HTTP routes keep answering `no_atlas_key` (428), which the app switches on. A key added without a
+name is "API key" / "API key N" (the tool, the key dialog and the store alike). The start cores' row errors lost the name
+too (`The key "<name>" was refused (HTTP …)`, "Uploading … failed", "The server stopped before the slide was sent"); the
+transport's own words (`src/lib/atlas.ts`, `src/lib/wanSettle.ts`) are slice B's — see
+`opus5-changes/2026-10-07-models/e-no-provider-name/NOTES.md` §Glue. The `job_ref` prefix `atlas:` stays (a reference).
 `src/lib/mcp/tools/atlas.ts` (`registerAtlas`, wired in `server.ts`) adds 6 tools → **39 in all**. Slice:
 `opus5-changes/2026-10-03-mcp-atlas/` (NOTES.md + patch). Contract of the keys themselves: `docs/ATLAS_KEYS.md`.
-- **reads**: `list_atlas_keys {balances?}` — every live key `{id, name, last4, active, created_at}` (the active one first), its
-  balance read live from Atlas (`available · cash · bonus · frozen`, one free call per key, no cache — `balances: false` skips
-  them) or `balance_error` in words, this week's Atlas spend on it (`week_atlas_usd`, `week_videos` — the Costs page's "This
+- **reads**: `list_keys {balances?}` — every live key `{id, name, last4, active, created_at}` (the active one first), its
+  balance read live (`available · cash · bonus · frozen`, one free call per key, no cache — `balances: false` skips
+  them) or `balance_error` in words, this week's spend on it (`week_key_usd`, `week_videos` — the Costs page's "This
   week" rule: the last 7 days, completed, unarchived Wan videos + upscales, Σ `params.atlasUsd`, by `params.atlasKey.id` else
   `atlas_key_id`; a removed key's spend under `week.removed_keys`, unrecorded rows as `key_not_recorded_usd`),
-  `next_generate_bills`, `removed_keys` (names only). `atlas_balance` — the ACTIVE key's balance + "≈ N minutes of 480p video"
+  `next_generate_bills`, `removed_keys` (names only). `key_balance` — the ACTIVE key's balance + "≈ N minutes of 480p video"
   (`WAN_USD_PER_SECOND["480p"]`); refused in words with no active key / an unreadable one.
-- **writes**: `add_atlas_key {key, name?, activate?}` (Atlas checks it first — `validateAtlasKey`; refused with Atlas's words, nothing
+- **writes**: `add_key {key, name?, activate?}` (checked first — `validateAtlasKey`; refused with the check's words, nothing
   stored; answers the stored row shape + which key bills next; the description says the key passes through the chat and the owner
-  can add it in Costs › Keys instead), `rename_atlas_key {id, name}`, `activate_atlas_key {id}` (exactly one active; answers
+  can add it in Costs › Keys instead), `rename_key {id, name}`, `activate_key {id}` (exactly one active; answers
   `previous` + "The next generate bills <name> ····last4."; the active key again = `already_active`, no write),
-  `remove_atlas_key {id, confirm: true}` (soft, as the route: the key erased, name + last4 kept; the active key → the newest
+  `remove_key {id, confirm: true}` (soft, as the route: the key erased, name + last4 kept; the active key → the newest
   remaining becomes active, said in `warnings`; the ONLY key → none active and the warning says every generate is refused
-  `no_atlas_key` / 428 until one is added or activated — the description warns of both).
+  `no_key` / 428 until one is added or activated — the description warns of both).
 - **Rules that differ from the route, on purpose**: every write is refused while the token is switched off (`guard.budget().paused`;
   reads answer); remove needs `confirm: true` and is refused while a job is still pending / processing on that key (a removed
   key's ciphertext is gone, so it could only settle through the webhook). All free: no cap, no slot.
-- **The key never comes back out**: answers carry id · name · last4 only; the raw key exists in `add_atlas_key`'s input alone, is
+- **The key never comes back out**: answers carry id · name · last4 only; the raw key exists in `add_key`'s input alone, is
   never logged (a store failure answers fixed words, never the database's message), and the add answer is scrubbed of it.
 - **Same store as the routes**: `atlasKeyStore.ts` (`getAtlasKeyState`, `addAtlasKey`, `renameAtlasKey`, `activateAtlasKey`,
   `softDeleteAtlasKey`, `getActiveAtlasKey`) + `getAtlasKeyBalances` — EXTRACTED from `GET /api/account/atlas-balance` (the route
   calls it; answer unchanged). `wanStart` / `upscaleStart` / the act tools already take `getActiveAtlasKey`, so a switch here moves
   the next generate (Studio, Bulk and agent alike).
-- Gates: manage golden section G (62: schemas and words, a fake Atlas, refusals write nothing, the only / active-key rules, paused,
+- Gates: manage golden section G (63 since 2026-10-06 — + no title or description names the provider; schemas and words, a fake Atlas, refusals write nothing, the only / active-key rules, paused,
   no answer and no log line ever carries a key value or a ciphertext). Walk `design/showcase/mcp-atlas-walk.mjs` (live :3005, daniel:
   lists the real keys, asserts no key value in any answer — each key decrypted in memory, never printed — adds a FAKE key that Atlas
   refuses and proves nothing was stored, renames one INACTIVE key and back (skipped with one key), never touches the active one,
@@ -146,7 +159,7 @@ The carousel contract itself: `docs/CAROUSELS.md`, `docs/BULK_CAROUSELS.md`. Eve
 same primer (what a carousel is in one line, the four styles in the designer's words — now "A small change: a hand moves, a
 slight head tilt." · big "A clearly visible pose change: arms, head, body angle." · moment "What she does a few seconds
 later: laughs, fixes her hair." · pro "The next pose a confident model would strike." — now ≤ 2, the default all four × 2 =
-8 slides ≈ $0.23 on the owner's own Atlas key + ≈ $0.004 a photo for the reading, the face rule "the reading decides; the
+8 slides ≈ $0.23 on the owner's own key + ≈ $0.004 a photo for the reading, the face rule "the reading decides; the
 reference is not sent when the face is hidden", slides ≈ 1–2 min each, out of order).
 - **The plan** (every tool that makes slides): `styles?` (1–4 different, in slide order; default all four), `per_style?` (1–6,
   default 2; now capped at 2), `counts?` ({now ≤ 2, big, moment, pro} 1–6, a style without one takes per_style) →
@@ -154,7 +167,7 @@ reference is not sent when the face is hidden", slides ≈ 1–2 min each, out o
 - **Same cores as the routes, same guard as `generate_video`**: `startCarousel` (POST /api/carousel), `retryCarouselSlide`
   (POST /api/carousel/retry, `source: "manual"`), `createCarouselBatch` / `submitCarouselItem` (the two Bulk routes), the
   app's cancel (PATCH /api/bulk/batch → `cancelled`). Order, every paid tool: reads only (the photo is the user's own picture
-  — `ownStoragePathError`, not a video; the character; its face picture; the active Atlas key) → `assertSlot()` +
+  — `ownStoragePathError`, not a video; the character; its face picture; the active key) → `assertSlot()` +
   `assertCanSpend(estimate)` → the core. Estimate = slides × $0.028 + $0.004 (the reading) per photo — what the rows carry
   (`atlasUsd` per slide, `analysisUsd` on slide 1), which `guard.ts rowSpendUsd` already sums. Every slide row is stamped
   `params.via` through the cores' `extraParams` (startCarousel had it; `retryCarouselSlide` gained `opts.extraParams`,
@@ -166,19 +179,19 @@ reference is not sent when the face is hidden", slides ≈ 1–2 min each, out o
 
 | tool | input | answer | refusals |
 |---|---|---|---|
-| `plan_carousel` (read-only, free) | plan + `photos?` (1–50) | `slides [{idx, name "<style>_<n>", style, n}]`, `slide_count`, `summary`, `per_photo` / `total` `{atlas_usd, reading_usd, total_usd}` | a bad plan |
-| `generate_carousel` | `photo_url`, `character_id`, `face_asset_id?` + plan | `carousel_id`, `slides [{id, idx, name, style, n, status}]`, `usd {atlas_usd, reading_usd_est}`, `next` | foreign / video photo, unknown character, no face / not hers, `no_atlas_key: …` (generate_video's words), the guard (cap, slots, paused); the core's 409 "already being made", 422 "Not made: Couldn't read the photo … (carousel <id> …) nothing went to Atlas", 502 "Not made: …" |
+| `plan_carousel` (read-only, free) | plan + `photos?` (1–50) | `slides [{idx, name "<style>_<n>", style, n}]`, `slide_count`, `summary`, `per_photo` / `total` `{key_usd, reading_usd, total_usd}` | a bad plan |
+| `generate_carousel` | `photo_url`, `character_id`, `face_asset_id?` + plan | `carousel_id`, `slides [{id, idx, name, style, n, status}]`, `usd {key_usd, reading_usd_est}`, `next` | foreign / video photo, unknown character, no face / not hers, `no_key: …` (generate_video's words), the guard (cap, slots, paused); the core's 409 "already being made", 422 "Not made: Couldn't read the photo … (carousel <id> …) no slide was sent", 502 "Not made: …" |
 | `carousel_again` | `carousel_id` + plan? | as generate_carousel + `again_of` (same photo, character, face; the earlier plan unless given) | unknown carousel, character deleted, as generate_carousel |
-| `retry_carousel_slide` | `generation_id` | `{generation_id, carousel_id, slide, status "running", job_ref, usd 0.028}` | not a slide, in flight, done, never got its prompt ("… Make the carousel again. (carousel_again with carousel_id …)") — all before the guard; `no_atlas_key`; the guard (one slide); 502 the submit failed (the slide is failed again) |
-| `get_carousel` (read-only) | `carousel_id` | photo, character, face `{asset_id, url, name}`, plan, `reading {shot, face_visible, face_line, use_ref, face_notes, holding, framing, kept}` (null until read), `slides [{id, idx, name, style, n, sentence, status reading the photo / queued / running / done / declined / failed, url, error, declined, retried, settled_by, can_retry}]`, `counts`, `cost {atlas_usd, reading_usd, total_usd}`, `line` "5 of 8 done · 1 declined · 2 in flight", `batch_id?` | not the user's / archived |
+| `retry_carousel_slide` | `generation_id` | `{generation_id, carousel_id, slide, status "running", job_ref, usd 0.028}` | not a slide, in flight, done, never got its prompt ("… Make the carousel again. (carousel_again with carousel_id …)") — all before the guard; `no_key`; the guard (one slide); 502 the submit failed (the slide is failed again) |
+| `get_carousel` (read-only) | `carousel_id` | photo, character, face `{asset_id, url, name}`, plan, `reading {shot, face_visible, face_line, use_ref, face_notes, holding, framing, kept}` (null until read), `slides [{id, idx, name, style, n, sentence, status reading the photo / queued / running / done / declined / failed, url, error, declined, retried, settled_by, can_retry}]`, `counts`, `cost {key_usd, reading_usd, total_usd}`, `line` "5 of 8 done · 1 declined · 2 in flight", `batch_id?` | not the user's / archived |
 | `list_carousels` (read-only) | `character_id?`, `status?` running / done / failed / all, `limit?` 1–50 (10) | newest first: `{carousel_id, created_at, character_id, character_name, photo_url, plan, status, line, slides {of, done, declined, failed, in_flight}, cost, batch_id?}`, `more` | — |
-| `create_carousel_batch` | `photo_urls[]` (1–50) OR `photos [{url, name?}]`, `character_id`, `face_asset_id?` + plan | `batch_id`, `total`, `photos`, `slides_per_photo`, `planned {atlas_usd, reading_usd, total_usd}` | a video, the character / face / key (before the guard), the cap for the WHOLE batch (`assertCanSpend` only — nothing is in flight yet), the core's 400s (own files, twice, 50) |
-| `run_carousel_batch` | `batch_id`, `max_photos?` 1–10 (3) | `submitted [{idx, name, photo_url, carousel_id, slides, usd}]`, `skipped`, `failed`, `stopped` (words), `left`, `usd`, `next` "call run_carousel_batch again to continue" | cancelled batch; the guard BEFORE EACH photo (refused at the first → isError; later → `stopped`); a photo starts only with ≥ 120 s of the request left; `no_atlas_key` / key refused / cancelled meanwhile → `stopped` |
-| `get_carousel_batch` (read-only) | `batch_id` | per photo `{item_id, idx, name, photo_url, state not sent / reading the photo / running / done / failed, carousel_id, line "6 of 8 slides · 1 declined", slides, cost, error?}`, `totals`, `cost {atlas_usd, reading_usd, unsent_atlas_usd, total_usd}`, `zip` (the app's: Bulk › this batch › Download · zip) | not a carousels batch of the user's |
-| `cancel_carousel_batch` | `batch_id`, `confirm: true` | `{status "cancelled", changed, not_sent, slides_in_flight, note}` (slides at Atlas finish and are billed) | no confirm; already cancelled / done → `changed: false`. Free; NOT stopped by the Agent switch (a stop) |
+| `create_carousel_batch` | `photo_urls[]` (1–50) OR `photos [{url, name?}]`, `character_id`, `face_asset_id?` + plan | `batch_id`, `total`, `photos`, `slides_per_photo`, `planned {key_usd, reading_usd, total_usd}` | a video, the character / face / key (before the guard), the cap for the WHOLE batch (`assertCanSpend` only — nothing is in flight yet), the core's 400s (own files, twice, 50) |
+| `run_carousel_batch` | `batch_id`, `max_photos?` 1–10 (3) | `submitted [{idx, name, photo_url, carousel_id, slides, usd}]`, `skipped`, `failed`, `stopped` (words), `left`, `usd`, `next` "call run_carousel_batch again to continue" | cancelled batch; the guard BEFORE EACH photo (refused at the first → isError; later → `stopped`); a photo starts only with ≥ 120 s of the request left; `no_key` / key refused / cancelled meanwhile → `stopped` |
+| `get_carousel_batch` (read-only) | `batch_id` | per photo `{item_id, idx, name, photo_url, state not sent / reading the photo / running / done / failed, carousel_id, line "6 of 8 slides · 1 declined", slides, cost, error?}`, `totals`, `cost {key_usd, reading_usd, unsent_key_usd, total_usd}`, `zip` (the app's: Bulk › this batch › Download · zip) | not a carousels batch of the user's |
+| `cancel_carousel_batch` | `batch_id`, `confirm: true` | `{status "cancelled", changed, not_sent, slides_in_flight, note}` (slides already sent finish and are billed) | no confirm; already cancelled / done → `changed: false`. Free; NOT stopped by the Agent switch (a stop) |
 
 - **`list_jobs` / `get_job`**: a slide row reads `mode "carousel"`, `kind "image"`, `carousel {id, idx, of, style, n, slide}`;
-  `list_jobs` takes `mode: "carousel"`. `list_atlas_keys`' week spend already counted them.
+  `list_jobs` takes `mode: "carousel"`. `list_keys`' week spend already counted them.
 - **The paste-ready example** — the owner: *"make a carousel of this photo for Elena, moment and pro, 3 each"* →
   `generate_carousel {photo_url: "<the photo on our storage>", character_id: "<Elena's id from list_characters>", styles:
   ["moment", "pro"], per_style: 3}` → 6 slides ≈ $0.17 + $0.004; then `reconcile` + `get_carousel {carousel_id}` until the
@@ -194,6 +207,111 @@ reference is not sent when the face is hidden", slides ≈ 1–2 min each, out o
   the batch, list_jobs mode carousel, four bad generate bodies refused; Daniel's rows identical before / after): 21 passed
   2026-10-05.
 
+## Models (2026-10-06)
+Daniel: "my agent, through the MCP, gets full access to every model that matters; very agentic friendly." The contract is
+`docs/MODELS.md` (a model = a catalog record + its input schema; zero code per model). `src/lib/mcp/tools/models.ts`
+(`registerModels`, wired in `server.ts`) adds 3 tools → **52 in all**. Slice: `opus5-changes/2026-10-07-models/c-mcp/`
+(NOTES.md + patch). Same cores as the page's routes: `listCatalog` / `getModel` / `getModelReadme` / `snapshotSyncedAt`
+(`src/lib/models/catalog.ts`), `validateInputs` / `estimateUsd` (`validate.ts`), `startModelRun` (`run.ts`, the core of
+`POST /api/models/run`) — injectable at `registerModels`' deps; the catalog is imported on first use (the snapshot is ≈ 0.6 MB).
+- **The provider is never named** (Daniel: "we are Realstagram; it just enables us"): every catalog text the agent reads (names,
+  profiles, families, tags, field descriptions and option labels, the readme, the example, the cores' refusal words) passes
+  through `read.ts noProvider`; the provider's own models (ids `atlascloud/…`) are shown as **`realstagram/…`**
+  (`agentModelId`) and either spelling runs (`catalogModelId`); a run's `job_ref` drops the transport's `atlas:` prefix
+  (`agentJobRef`); the readme loses its code blocks (API samples — `run_model` is the way in), pictures and provider links;
+  example files become placeholders ("<your image: presign_upload → public_url, or a data: URI>"). The no-key refusal reads
+  `no_key: …` (act's `no_atlas_key` words without the name). A voice option called "Atlas — …" is a product's voice, kept.
+- **Order of `run_model`** (act.ts's rule, nothing written or spent before the guard): `getModel` (unknown → "No model "x".
+  list_models has the ids") → `unsupported` refused → `validateInputs` (every error at once: "Not sent — fix these:\n- …",
+  nothing written) → the character (`ownsCharacter`) → a model billed by its INPUT clip (`input_media_duration`) has that clip
+  measured (run.ts's rule: the first video file, downloaded from our storage or its data: URI, probed) → `estimateUsd` →
+  **`dry_run` answers here** (the key's NAME read with `getAtlasKeyState`, never the key) → the active key (`no_key`) →
+  the duplicate claim `claimIds(["model", user, model, sha256(body)])` + `claimDecision` (a live / finished twin → `skipped`;
+  `allow_repeat` skips the claim) → `assertSlot()` + `assertCanSpend(estimate.usd, "model run")` → `startModelRun` with the
+  raw inputs, the claim id, the deadline and `extraParams: ctx.guard.stamp()` (`params.via`). The core's refusals in words:
+  428 → `no_key`, 400 + errors → the list, 409 → `skipped`, 502 → its words + the generation id.
+- **The cap**: the row carries `params.atlasUsd` = the estimate (run.ts), which `guard.ts rowSpendUsd`'s fallback branch sums
+  for mode "model" (0 once failed). `list_keys`' week spend counts run rows (`weekSpendByKey` reads `params.run`).
+
+| tool | input | answer | refusals |
+|---|---|---|---|
+| `list_models` (read-only, free) | `vertical?` influencer (default) / ecommerce / any, `kind?` video / image / audio / tools (the task: upscalers, photo clean-up, relight) / any, `all?` (every model, 413), `query?` (every word in the id / name / family / tags), `tiers?` (default false) | `models [{id, name, kind, task, price {from_usd, unit, text, billed} (the cheapest tier; with `tiers: true` also `tiers [{label, unit, usd, estimated, inputs = the input values that select the tier}]`), profile, tags, family, developer, curated_note?}]`, `count`, `curated`, `prices_as_of` (the snapshot's `syncedAt`), `note`. A list over 80 models (`all` unfiltered) leaves out profile / tags / family. Sizes on the real catalog: curated 67 ≈ 35 KB (≈ 69 KB with tiers), `all` 413 ≈ 105 KB (≈ 261 KB with tiers) | — (nothing matches → an empty list in words) |
+| `model_info` (read-only, free) | `model` | `{id, name, kind, task, endpoint, price (as above, every tier), inputs [{name, kind, required, default?, nullable?, forced?, options? [{value, label}], min? / max? / step?, accept?, minItems? / maxItems?, itemObject?, description}] (hidden ones omitted), example_inputs (only sendable inputs; files → placeholders), readme (≤ 2,000 chars, scrubbed), estimate_rule, how_to_send_files, unsupported?}` | unknown model; the schema unreadable ("Could not read the inputs of x right now …") |
+| `run_model` | `model`, `inputs` (by name, as model_info lists them), `note?` (≤ 2,000), `character_id?` (UUID, recorded on the job), `dry_run?`, `allow_repeat?` | `{id, generation_id, job_ref, model, name, estimate {usd, row, unit, units, estimated, text}, inputs (the body less model and hidden switches; data: URIs as "data:image/png, 412 KB — stored on our storage when it runs"), note?, key {name, last4}, next: "reconcile, then get_job(id) or wait_for_job(id); output_urls holds every output"}` · dry_run: `{dry_run: true, model, name, body (the exact body, model first, OUR urls), would_upload [every file], input_seconds?, estimate, key {name, last4} \| null, ready, note: "Nothing was sent."}` · a twin: `{skipped: true, id, generation_id, status, reason}` | unknown / unsupported model; the inputs (every error); a foreign character; `no_key`; the guard (cap, slots, paused); the core's words |
+
+- **Price tiers**: `model_info` always answers every tier; `list_models` only with `tiers: true` (Fable, 2026-10-07 — the
+  default list stays light; the agent asks for tiers to compare prices across models).
+- **Files**: an upload slot takes one of the user's own files on our storage (`presign_upload` → `public_url`, an
+  `output_url` of an earlier job, a `copy_trending_media` url) or a `data:` URI ≤ 3 MB in all; run.ts stores `data:` inputs
+  at `generations/{user}/{id}/input_<i>.<ext>` before the row, so `params.run.inputs` only ever holds our URLs. **Audio**
+  (a voice track for a lipsync / avatar model) goes through `presign_upload` too since 2026-10-06: `audio/*`, ≤ 50 MB, into
+  `uploads/{user}/` only (the wardrobe and a character's refs still take pictures only; `src/lib/mcp/presign.ts`
+  `PRESIGN_MAX_AUDIO_BYTES` — the app's `/api/upload/presign` route is unchanged).
+- **Results**: `list_jobs {mode: "model"}` lists the runs; `get_job` / `wait_for_job` / `list_jobs` read a run row as its own
+  `kind` (video | image | audio, from `params.run.kind`) with `run {model, name, task, inputs, note, estimate, outputs [{url,
+  contentType, bytes, nsfw}]}`; **`output_urls` holds every output**, in order (the settle mirrors each to
+  `<r2_prefix>/output_<i>.<ext>`); `prompt` = the run's `prompt` input (else null), `label` = the row's "[kind] name · …",
+  `character_id` from `params.run.characterId`; get_job's whole `job` shows `params.run` in the same form (never `run.sent`, the
+  body as the provider got it). A running run's `wait_for_job` hint: "a model run takes seconds to minutes; when done,
+  output_urls holds every output".
+- **The paste-ready example** — the owner: *"make a 5 s video of Elena from this picture with Kling, no sound"* →
+  `list_models {kind: "video", query: "kling"}` → `model_info {model: "kwaivgi/kling-v3.0-std/image-to-video"}` (inputs
+  `prompt`, `image`*, `duration` 3–15, `resolution` 720P / 1080P-SR / 1440P-SR, `sound` …; tiers "720P · Sound disabled"
+  $0.0714 /s …) → the picture: `presign_upload` + PUT (Claude Code) or a URL already on our storage → `run_model {model:
+  "kwaivgi/kling-v3.0-std/image-to-video", inputs: {prompt: "she turns to the camera and smiles", image: "<public_url>",
+  duration: 5, sound: false}, character_id: "<Elena's id>", note: "Elena teaser", dry_run: true}` → the body, the file,
+  "720P · Sound disabled · $0.0714 /s × 5 s ≈ $0.36", the key → the same without `dry_run` → `{id, …}` → `wait_for_job {id}`
+  (again while `timed_out`) → `output_urls[0]` = the mp4 on our storage.
+- **Known**: a model billed by its input clip is measured twice (here for the guard, again in run.ts — the same rule, so
+  the guard is asked for what the row carries).
+- Gates: `npm run mcp:models-golden` 104 (offline: fake catalog / validate / run cores and key reads at registerModels' deps;
+  read.ts and atlas.ts for real on a fake DB that reads the selects' JSON paths): the pure views, tools/list (exactly the three,
+  every field described, annotations, no provider name anywhere in it), list_models (default without tiers, `tiers: true`, all,
+  each kind, vertical, query, `prices_as_of`, the long-list rule), model_info (hidden fields omitted, tiers, example placeholders, readme scrubbed, unknown,
+  unsupported, an unreadable schema), run_model (unknown, bad inputs → no key / guard / write / fetch, unsupported, a foreign
+  character, dry_run → nothing written and the key's name only, no key, the guard's two refusals → nothing after, the order slot →
+  spend → stamp → start, what the core is handed, the answer, the duplicate rules, the core's refusals, an input-length model
+  measured before the estimate), list_jobs / get_job / wait_for_job on run rows, `weekSpendByKey` counts a run row, `rowSpendUsd`
+  on a run row completed / failed / running, `presign_upload` with audio (the key, the 50 MB cap, pictures-only scopes, the schema,
+  the description), and no answer of the three tools names the provider. The live walks (`design/showcase/mcp-*-walk.mjs`)
+  expected 52 tools; 54 since "Sent + notes" below.
+
+## Sent + notes (2026-10-06)
+Daniel: "we can have like a 'what got sent' tag so we can track good generations always" — the posting hand-off is
+tracked ON the generation (no Review page; parked), next to the designer's "Why" fold (round 4, "Job notes").
+`src/lib/mcp/tools/notes.ts` (`registerNotes`, wired in `server.ts`) adds 2 tools → **54 in all**. Slice:
+`opus5-changes/2026-10-07-models/g-sent-notes/` (NOTES.md + patch). No migration: both live in `generations.params`
+(the shapes: `src/lib/jobNotes.ts`); the writes are the session routes' cores (`src/lib/jobNotesServer.ts` `markSent` —
+`POST /api/history/sent`; `setJobNote` — `POST /api/history/note`): read-then-write of the row's params with only the one
+key changed, user-scoped, conditional on the status read. Free edits: no cap, no slot, not stopped by the Agent switch.
+- **`params.sent`** = `{at, by: "agent" | "user", name}` — the token's name for the agent; the account's display name
+  (`profiles.username`, else the email's local part) for the owner in History. Done rows only; the first mark stands;
+  unmark = the key removed. History: the "↗ sent" chip on the tile (its title "sent · agent · mac · 26 Sep 18:52"), the
+  **Sent** pill (All · Images · Video · Sent · Failed), the side panel's "Mark sent" / "Unmark".
+- **`params.note`** = why it was made, ≤ 2,000 characters: `note` on `generate_video`, `upscale_video`,
+  `generate_carousel` (every slide) and `run_model` (also `run.note`, as before) rides beside the guard's stamp in
+  `extraParams`; `set_job_note` writes it later (+ `params.noteBy {by, name, at}`; a run's `run.note` kept in step).
+  A job still in flight is refused: its settle rewrites params from the copy it read, so the note could be lost.
+- **Reads**: `get_job` / `list_jobs` / `wait_for_job` answer `sent` (`{at, by, name}` | null) and `notes`
+  (`{note, by, name, pairs [{label: Notes | Extra instruction | Outfit | Pose, value}]}` | null — the Wan job's notes /
+  extra instruction / outfit name, a carousel slide's pose sentence; a run's prompt is not repeated). `list_jobs` takes
+  `sent?: boolean` (`params->sent->>at` not null / null).
+
+| tool | input | answer | refusals |
+|---|---|---|---|
+| `mark_sent` | `generation_ids` (1–50 UUIDs), `sent?` (default true; false = unmark) | `{sent, updated [ids], unchanged [ids — already as asked], skipped [{id, status queued / running / failed}], mark? {at, by "agent", name}, line}` | any id not a job of this account → the whole call refused, nothing written ("Nothing was marked: 1 id is not a job in this account (…)") |
+| `set_job_note` | `generation_id`, `note` (≤ 2,000; "" removes it) | `{id, note (null when removed), line}` | a job queued or running ("Not saved: This job is still running: …could be lost…"); not a job of this account |
+
+- **The paste-ready example** — the owner: *"the c-014 redo for Elena went to Adam — mark it sent, and note why we made
+  it"* → `list_jobs {character_id: "<Elena's id>", status: "done", limit: 5}` → `mark_sent {generation_ids: ["<the id>"]}`
+  → `{updated: ["…"], line: "Marked 1 job sent."}` → `set_job_note {generation_id: "<the id>", note: "Adam: redo c-014 with
+  the gym top, keep her hands"}`. Next time at the start: `generate_video {…, note: "Adam: redo c-014 with the gym top"}`.
+  What went out this week: `list_jobs {sent: true, since: "2026-10-05T00:00:00Z"}`.
+- Gates: `npm run mcp:notes-golden` 48 (offline: the pure shapes, tools/list through `buildServer` — 54, both tools and the
+  four `note` inputs described, no provider name in the whole list —, mark_sent / set_job_note on a fake DB that applies
+  the status condition, jobView / list_jobs); `npm run history:ui-golden` 32 (the seg, the filter, the chip, the panel,
+  the Why fold); the act / carousel / models goldens check `note` reaching `extraParams`.
+
 ## Known gaps (named, accepted 2026-10-02)
 - The guard is best-effort: two parallel paid calls can each pass by one job / one estimate (a locking DB function would fix it).
 - A `generate_video` retry that lands in the next 2-minute bucket while the first one is still in its 20–60 s analyze can submit twice (a claims table would fix it).
@@ -203,4 +321,4 @@ reference is not sent when the face is hidden", slides ≈ 1–2 min each, out o
 - `/agent` has no phone tab-bar entry (the URL works at phone width).
 
 ## Daniel's first run (the paid gate)
-1. `/agent` → Create connector URL → Copy. 2. `claude mcp add --transport http realstagram <url>` (or the claude.ai connector). 3. In a chat: "list my characters" → "show me 3 todo trending reels for Elena" → "generate the first one for Elena at 480p" → the row lands in Studio with `params.via` and is priced on the Atlas key. Fable checks the row + `via` stamp in the DB.
+1. `/agent` → Create connector URL → Copy. 2. `claude mcp add --transport http realstagram <url>` (or the claude.ai connector). 3. In a chat: "list my characters" → "show me 3 todo trending reels for Elena" → "generate the first one for Elena at 480p" → the row lands in Studio with `params.via` and is priced on his own key. Fable checks the row + `via` stamp in the DB.

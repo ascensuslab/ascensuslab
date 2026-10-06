@@ -134,14 +134,14 @@ async function uploadRefers(
   const refers: WanRefer[] = [];
   const ordered = [...uploads.filter((u) => u.role !== "video"), ...uploads.filter((u) => u.role === "video")];
   for (const u of ordered) {
-    if (left() < 40_000) throw new Error("Ran out of time uploading the files to Atlas; nothing was generated. Try again.");
+    if (left() < 40_000) throw new Error("Ran out of time uploading the files; nothing was generated. Try again.");
     const isClip = u.role === "video";
     const file = isClip
       ? { bytes: await readFile(clip.path), contentType: clip.contentType }
       : await fetchOwnMedia(u.url, MAX_PICTURE_BYTES, uploadWhat(u));
     const type = file.contentType || (isClip ? "video/mp4" : "image/jpeg");
     const up = await uploadMedia(key, file.bytes, fileName(u, type), type, { timeoutMs: Math.min(180_000, left() - 30_000) });
-    if (!up.ok) throw new Error(`Uploading ${u.token} to Atlas failed: ${up.error}`);
+    if (!up.ok) throw new Error(`Uploading ${u.token} failed: ${up.error}`);
     refers.push({ url: up.url, type: isClip ? "video" : "image" });
   }
   return refers;
@@ -155,7 +155,7 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
   let rowId: string | null = null;
   let tmp: string | null = null;
   try {
-    if (!input.key) throw new Error("startWanJob needs the user's Atlas key (the caller answers 428 without one)");
+    if (!input.key) throw new Error("startWanJob needs the user's key (the caller answers 428 without one)");
     if (!hasPic(job.clip)) return { ok: false, status: 400, error: CLIP_MISSING };
 
     // ── 0. the character: the user's own, or nothing is written ─────────────
@@ -287,7 +287,7 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
       : await uploadRefers(input.key, composed.uploads, { path: clipPath, contentType: clipFile.contentType }, left);
 
     // ── 3. the submit ───────────────────────────────────────────────────────
-    if (left() < 15_000) throw new Error("Ran out of time before submitting to Atlas; nothing was generated. Try again.");
+    if (left() < 15_000) throw new Error("Ran out of time before submitting; nothing was generated. Try again.");
     const sub = await submitWan(input.key, {
       prompt: override ?? composed.prompt.trim(), // serve.py strips it before atlas.run: no trailing newline
       refers,
@@ -307,7 +307,7 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
       return {
         ok: false,
         status: 500,
-        error: `The video was submitted to Atlas (prediction ${sub.id}) but could not be recorded: ${stampErr.message}`,
+        error: `The video was submitted (prediction ${sub.id}) but could not be recorded: ${stampErr.message}`,
         generationId: id,
       };
     }

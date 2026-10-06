@@ -101,7 +101,7 @@ export function UpscaleRail({ job, sourceTitle, onSource }: { job: Job; sourceTi
         <dd className="num">{up.sourceSeconds ? fmtClock(up.sourceSeconds) : "—"}</dd>
         <dt>cost</dt>
         <dd className="num">
-          {job.status === "error" ? "$0 · nothing charged" : usd !== null ? `≈ ${money(usd)} · Atlas key` : `${money(up.usdPerSecond)} / s · Atlas key`}
+          {job.status === "error" ? "$0 · nothing charged" : usd !== null ? `≈ ${money(usd)} · your key` : `${money(up.usdPerSecond)} / s · your key`}
         </dd>
         {url && (
           <>

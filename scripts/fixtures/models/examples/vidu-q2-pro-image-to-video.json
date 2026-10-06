@@ -1,0 +1,21 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "vidu/q2-pro/image-to-video",
+        "duration": 5,
+        "resolution": "720p",
+        "movement_amplitude": "auto",
+        "generate_audio": true,
+        "bgm": false,
+        "image": "https://static.atlascloud.ai/media/images/5905016a98c35de9bdaccf92cadcb451.jpg",
+        "prompt": "Endless desert sand dunes slowly flowing and reshaping under the wind, fine sand drifting across the ridges, warm sunlight casting long shadows, cinematic wide shot."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/b9d5500cde47cad33050b74b8ebbca0b.mp4"
+        ]
+      }
+    }
+  ]
+}

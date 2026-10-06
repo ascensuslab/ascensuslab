@@ -1,0 +1,20 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "byteplus/video/upscaler",
+        "tool_version": "standard",
+        "scene": "common",
+        "resolution": "1080p",
+        "bitrate_level": "medium",
+        "bit_depth": 8,
+        "video_url": "https://static.atlascloud.ai/media/videos/962af636b1c5120e89bc2615d0005c5e.mp4"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/f6c217c58fb5f6103bc81c2efa3b9a1c.mp4"
+        ]
+      }
+    }
+  ]
+}

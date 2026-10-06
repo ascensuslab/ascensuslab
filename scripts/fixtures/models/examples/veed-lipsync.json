@@ -1,0 +1,16 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "veed/lipsync",
+        "video_url": "https://static.atlascloud.ai/media/videos/f6f00808c3272d50321545e31065bec9.mp4",
+        "audio_url": "https://static.atlascloud.ai/media/audios/2ef9c9de8f673a1e4c96a455c4264eb9.mp3"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/9657ff436298532a0fd7533298953307.mp4"
+        ]
+      }
+    }
+  ]
+}

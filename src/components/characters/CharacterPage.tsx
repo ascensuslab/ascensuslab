@@ -756,7 +756,7 @@ export default function CharacterPage({ id }: { id: string }) {
                 <>
                   <span className="st-num">{rows.length}</span> {rows.length === 1 ? "video" : "videos"}
                   {rows.length >= VIDEO_LIMIT ? " (the newest)" : ""} · <span className="st-num">{fmtUsd(atlasTotal)}</span>{" "}
-                  on your Atlas key
+                  on your key
                 </>
               )}
             </span>

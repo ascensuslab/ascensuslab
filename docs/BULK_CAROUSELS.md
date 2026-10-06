@@ -82,7 +82,7 @@ one `bulk_items` per photo `{ batch_id, user_id, idx, source_url, width, height,
 → 200 { skipped: true, claimed: true }                   // another request holds this photo's claim
 → 428 { error: "no_atlas_key", noKey: true }             // before the claim (or startCarousel's own 428: claim released)
 → 500 { error, notConfigured: true }                     // OPENROUTER_API_KEY: before the claim / startCarousel's, released
-→ 502 { error, keyRefused: true, generationIds }         // Atlas refused the key: the photo NOT linked, NOT blamed
+→ 502 { error, keyRefused: true, generationIds }         // the key was refused: the photo NOT linked, NOT blamed
 → 400 bad itemId · 404 "item not found" / "not a carousels batch item" · 409 "batch cancelled"
 → 422 / 502 / … { error, generationId? }                 // startCarousel's failure: the item's error "submit: …"; a failed
                                                          // reading links the first slide (its rows show the reason)
@@ -98,9 +98,9 @@ submitClaim}`, only while `generation_id` is the one read and no fresh claim exi
 { body: { ids: one fresh uuid per planned slide, photoUrl: source_url, characterId, faceAssetId, styles, perStyle, counts? },
 deadlineMs: now + the route's budget left (epoch ms), bulk: { batchId, itemId, idx } })`.
 - **ok**: the item links `generationIds[0]`, `error: null`, and the batch goes `preparing → running`. If every job came
-  back failed with "Atlas refused the key …", it is treated as the refusal below.
+  back failed with "The key … was refused …" (or the pre-2026-10-06 "Atlas refused the key …"), it is treated as the refusal below.
 - **428** → released, 428 · **"not configured" 500 with no rows** → released, `notConfigured`.
-- **`/^Atlas refused the key "/`** (`isKeyRefusal`, shared with upscale) → released, not linked, no error → 502
+- **`/^(?:The key ".*" was refused \(HTTP |Atlas refused the key ")/`** (`isKeyRefusal`, shared with upscale; both wordings — rows saved before 2026-10-06 keep the old one) → released, not linked, no error → 502
   `keyRefused`.
 - **409** (the photo + character already in flight: the Studio, another batch) → **502**, because 409 means "batch
   cancelled" to the engine.

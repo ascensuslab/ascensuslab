@@ -1,0 +1,385 @@
+{
+  "info": {
+    "title": "AtlasCloud API",
+    "version": "1.0.0",
+    "description": "The AtlasCloud API."
+  },
+  "paths": {
+    "/api/v1/model/generateVideo": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "The request status."
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "x-api-name": "model_run"
+    },
+    "/api/v1/model/prediction/{request_id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "Result of the request."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "schema": {
+              "type": "string",
+              "description": "Request ID"
+            },
+            "required": true
+          }
+        ]
+      },
+      "x-api-name": "model_result"
+    }
+  },
+  "openapi": "3.0.0",
+  "servers": [
+    {
+      "url": "https://api.atlascloud.ai"
+    }
+  ],
+  "components": {
+    "schemas": {
+      "Input": {
+        "type": "object",
+        "required": [
+          "model",
+          "prompt",
+          "image_urls"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Model name.",
+            "default": "xai/grok-imagine-video-v1.5-developer/reference-to-video"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Natural-language video description. Reference <IMAGE_N> tags to attach specific reference images to scene elements."
+          },
+          "image_urls": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 7,
+            "items": {
+              "type": "string"
+            },
+            "description": "1–7 reference images contributing people, objects, or styles to the generated video. Each is a public HTTPS URL or base64 data URI. Referenced in the prompt as <IMAGE_0> … <IMAGE_N>."
+          },
+          "duration": {
+            "type": "integer",
+            "default": 8,
+            "minimum": 1,
+            "maximum": 15,
+            "description": "Length of generated video in seconds. Range: 1–15."
+          },
+          "resolution": {
+            "type": "string",
+            "default": "720p",
+            "enum": [
+              "480p",
+              "720p"
+            ],
+            "description": "Output resolution. Reference-to-video is capped at 720p."
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "default": "16:9",
+            "enum": [
+              "1:1",
+              "16:9",
+              "9:16",
+              "4:3",
+              "3:4",
+              "3:2",
+              "2:3"
+            ],
+            "description": "Output aspect ratio."
+          },
+          "voice_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "enum": [
+                "altair",
+                "ara",
+                "atlas",
+                "carina",
+                "castor",
+                "celeste",
+                "cosmo",
+                "eve",
+                "helios",
+                "helix",
+                "iris",
+                "kepler",
+                "leo",
+                "lumen",
+                "luna",
+                "lux",
+                "naksh",
+                "orion",
+                "perseus",
+                "rex",
+                "rigel",
+                "sal",
+                "sirius",
+                "ursa",
+                "zagan",
+                "zenith"
+              ],
+              "x-enum-labels": {
+                "altair": "Altair — Elegant, refined, and effortlessly premium",
+                "ara": "Ara — Warm and friendly",
+                "atlas": "Atlas — Confident, commanding, and reassuring",
+                "carina": "Carina — Soft, empathetic, and soothing",
+                "castor": "Castor — Charismatic, down-to-earth, and easygoing",
+                "celeste": "Celeste — Compassionate, confident, and reassuring",
+                "cosmo": "Cosmo — Bright, curious, and easy to follow",
+                "eve": "Eve — Energetic and upbeat",
+                "helios": "Helios — Upbeat, energetic, and endlessly versatile",
+                "helix": "Helix — Bold, dynamic, and adrenaline-fueled",
+                "iris": "Iris — Friendly, upbeat, and naturally charming",
+                "kepler": "Kepler — Inventive, forward-thinking, and charismatic",
+                "leo": "Leo — Authoritative and strong",
+                "lumen": "Lumen — Warm, articulate, and engaging",
+                "luna": "Luna — Gentle, patient, and deeply nurturing",
+                "lux": "Lux — Grounded, calm, and quietly wise",
+                "naksh": "Naksh — Warm, thoughtful, and wise",
+                "orion": "Orion — Rich, cinematic, and resonant",
+                "perseus": "Perseus — Strong, confident, and trustworthy",
+                "rex": "Rex — Confident and clear",
+                "rigel": "Rigel — Precise, professional, and calmly confident",
+                "sal": "Sal — Smooth and balanced",
+                "sirius": "Sirius — Quick-witted, clever, and playful",
+                "ursa": "Ursa — Friendly, warm, and steadfast",
+                "zagan": "Zagan — Powerful, dramatic, and unmistakable",
+                "zenith": "Zenith — Sharp, focused, and driven"
+              },
+              "x-enum-options": {
+                "altair": {
+                  "name": "Altair — Elegant, refined, and effortlessly premium",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "ara": {
+                  "name": "Ara — Warm and friendly",
+                  "gender": "female",
+                  "language": "multilingual"
+                },
+                "atlas": {
+                  "name": "Atlas — Confident, commanding, and reassuring",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "carina": {
+                  "name": "Carina — Soft, empathetic, and soothing",
+                  "gender": "female",
+                  "language": "multilingual"
+                },
+                "castor": {
+                  "name": "Castor — Charismatic, down-to-earth, and easygoing",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "celeste": {
+                  "name": "Celeste — Compassionate, confident, and reassuring",
+                  "gender": "female",
+                  "language": "multilingual"
+                },
+                "cosmo": {
+                  "name": "Cosmo — Bright, curious, and easy to follow",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "eve": {
+                  "name": "Eve — Energetic and upbeat",
+                  "gender": "female",
+                  "language": "multilingual"
+                },
+                "helios": {
+                  "name": "Helios — Upbeat, energetic, and endlessly versatile",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "helix": {
+                  "name": "Helix — Bold, dynamic, and adrenaline-fueled",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "iris": {
+                  "name": "Iris — Friendly, upbeat, and naturally charming",
+                  "gender": "female",
+                  "language": "multilingual"
+                },
+                "kepler": {
+                  "name": "Kepler — Inventive, forward-thinking, and charismatic",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "leo": {
+                  "name": "Leo — Authoritative and strong",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "lumen": {
+                  "name": "Lumen — Warm, articulate, and engaging",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "luna": {
+                  "name": "Luna — Gentle, patient, and deeply nurturing",
+                  "gender": "female",
+                  "language": "multilingual"
+                },
+                "lux": {
+                  "name": "Lux — Grounded, calm, and quietly wise",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "naksh": {
+                  "name": "Naksh — Warm, thoughtful, and wise",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "orion": {
+                  "name": "Orion — Rich, cinematic, and resonant",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "perseus": {
+                  "name": "Perseus — Strong, confident, and trustworthy",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "rex": {
+                  "name": "Rex — Confident and clear",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "rigel": {
+                  "name": "Rigel — Precise, professional, and calmly confident",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "sal": {
+                  "name": "Sal — Smooth and balanced",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "sirius": {
+                  "name": "Sirius — Quick-witted, clever, and playful",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "ursa": {
+                  "name": "Ursa — Friendly, warm, and steadfast",
+                  "gender": "female",
+                  "language": "multilingual"
+                },
+                "zagan": {
+                  "name": "Zagan — Powerful, dramatic, and unmistakable",
+                  "gender": "male",
+                  "language": "multilingual"
+                },
+                "zenith": {
+                  "name": "Zenith — Sharp, focused, and driven",
+                  "gender": "male",
+                  "language": "multilingual"
+                }
+              }
+            },
+            "description": "Optional xAI preset voices supplying the speaking voice(s) for generated dialogue (up to 3). Preset identifiers only — custom or uploaded audio is not supported. Choices: altair (elegant, refined, and effortlessly premium); ara (warm and friendly); atlas (confident, commanding, and reassuring); carina (soft, empathetic, and soothing); castor (charismatic, down-to-earth, and easygoing); celeste (compassionate, confident, and reassuring); cosmo (bright, curious, and easy to follow); eve (energetic and upbeat); helios (upbeat, energetic, and endlessly versatile); helix (bold, dynamic, and adrenaline-fueled); iris (friendly, upbeat, and naturally charming); kepler (inventive, forward-thinking, and charismatic); leo (authoritative and strong); lumen (warm, articulate, and engaging); luna (gentle, patient, and deeply nurturing); lux (grounded, calm, and quietly wise); naksh (warm, thoughtful, and wise); orion (rich, cinematic, and resonant); perseus (strong, confident, and trustworthy); rex (confident and clear); rigel (precise, professional, and calmly confident); sal (smooth and balanced); sirius (quick-witted, clever, and playful); ursa (friendly, warm, and steadfast); zagan (powerful, dramatic, and unmistakable); zenith (sharp, focused, and driven)."
+          }
+        },
+        "x-order-properties": [
+          "model",
+          "prompt",
+          "image_urls",
+          "voice_ids",
+          "duration",
+          "resolution",
+          "aspect_ratio"
+        ]
+      },
+      "PredictionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique identifier for the prediction."
+          },
+          "urls": {
+            "type": "object",
+            "description": "Object containing related API endpoints."
+          },
+          "model": {
+            "type": "string",
+            "description": "Model ID used for the prediction."
+          },
+          "status": {
+            "type": "string",
+            "description": "Status of the task: created, processing, completed, or failed."
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Array of URLs to the generated video (empty when status is not completed)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO timestamp of when the request was created."
+          },
+          "has_nsfw_contents": {
+            "type": "array",
+            "items": {
+              "type": "boolean"
+            },
+            "description": "Array of boolean values indicating NSFW detection for each output."
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "apiKeyAuth": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  }
+}

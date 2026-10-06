@@ -1,0 +1,19 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "alibaba/wan-3.0/image-to-video",
+        "resolution": "1080P",
+        "duration": 5,
+        "audio": true,
+        "image": "https://static.atlascloud.ai/media/images/971326c5111fbec5d4c4840a378020be.jpg",
+        "prompt": "The car slowly moved forward in the canyon."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/4983551eeaf128463956ca2a01edda2a.mp4"
+        ]
+      }
+    }
+  ]
+}

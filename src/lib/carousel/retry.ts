@@ -39,7 +39,7 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 
 /** upscaleStart's words for a key Atlas refused (401 / 403 on a submit or an upload). */
 export const keyRefusedWords = (name: string, status: number): string =>
-  `Atlas refused the key "${name}" (HTTP ${status}); nothing was generated. Check it under Costs › Keys.`;
+  `The key "${name}" was refused (HTTP ${status}); nothing was generated. Check it under Costs › Keys.`;
 /** uploadMedia's error text for a refused key ("atlas uploadMedia 401: …") → its status, else null */
 export const uploadKeyStatus = (error: string): number | null => {
   const m = /uploadMedia (401|403)\b/.exec(error);
@@ -61,7 +61,7 @@ export async function uploadPicture(
   const type = file.contentType && file.contentType.startsWith("image/") ? file.contentType : "image/jpeg";
   const up = await uploadMedia(key, file.bytes, `${name}.${EXT[type] ?? "jpg"}`, type, { timeoutMs });
   if (up.ok) return { ok: true, url: up.url };
-  return { ok: false, error: `Uploading ${what.toLowerCase()} to Atlas failed: ${up.error}`, keyStatus: uploadKeyStatus(up.error) };
+  return { ok: false, error: `Uploading ${what.toLowerCase()} failed: ${up.error}`, keyStatus: uploadKeyStatus(up.error) };
 }
 
 export type RetrySource = "auto" | "manual";
@@ -252,7 +252,7 @@ async function reuploadInputs(
   useRef: boolean,
   left: () => number,
 ): Promise<{ ok: true; inputs: { photo: string; face?: string } } | { ok: false; error: string }> {
-  if (left() < 20_000) return { ok: false, error: "Ran out of time uploading the photo to Atlas; nothing was generated. Try again." };
+  if (left() < 20_000) return { ok: false, error: "Ran out of time uploading the photo; nothing was generated. Try again." };
   if (!c.photoUrl || ownStoragePathError(c.photoUrl, userId)) return { ok: false, error: "The slide's photo is not one of your files any more." };
   const photo = await uploadPicture(key, c.photoUrl, "The photo", "photo", Math.min(120_000, left() - 10_000));
   if (!photo.ok) return { ok: false, error: photo.keyStatus ? keyRefusedWords("your key", photo.keyStatus) : photo.error };

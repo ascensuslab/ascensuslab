@@ -345,19 +345,19 @@ export async function startUpscaleJob(
     // ── 7. the submit ───────────────────────────────────────────────────────
     let videoUrl = sourceUrl;
     if (UPSCALE_VIA_ATLAS_UPLOAD) {
-      if (left() < 60_000) throw new Error("Ran out of time uploading the video to Atlas; nothing was generated. Try again.");
+      if (left() < 60_000) throw new Error("Ran out of time uploading the video; nothing was generated. Try again.");
       const ext = /\.([a-z0-9]{1,5})$/i.exec(new URL(sourceUrl).pathname)?.[0]?.toLowerCase() ?? ".mp4";
       const type = file.contentType || "video/mp4";
       const up = await uploadMedia(key, await readFile(path), `upscale-source${ext}`, type, { timeoutMs: Math.min(180_000, left() - 30_000) });
-      if (!up.ok) throw new Error(`Uploading the video to Atlas failed: ${up.error}`);
+      if (!up.ok) throw new Error(`Uploading the video failed: ${up.error}`);
       videoUrl = up.url;
     }
-    if (left() < 15_000) throw new Error("Ran out of time before submitting to Atlas; nothing was generated. Try again.");
+    if (left() < 15_000) throw new Error("Ran out of time before submitting; nothing was generated. Try again.");
     const sub = await submitUpscale(key, { videoUrl, resolution, webhookUrl: atlasWebhookUrl(), timeoutMs: Math.min(60_000, left()) });
     if (!sub.ok) {
       throw new Error(
         sub.httpStatus === 401 || sub.httpStatus === 403
-          ? `Atlas refused the key "${keyInfo.name}" (HTTP ${sub.httpStatus}); nothing was generated. Check it under Costs › Keys.`
+          ? `The key "${keyInfo.name}" was refused (HTTP ${sub.httpStatus}); nothing was generated. Check it under Costs › Keys.`
           : sub.error,
       );
     }
@@ -374,7 +374,7 @@ export async function startUpscaleJob(
       return {
         ok: false,
         status: 500,
-        error: `The upscale was submitted to Atlas (prediction ${sub.id}) but could not be recorded: ${stampErr.message}`,
+        error: `The upscale was submitted (prediction ${sub.id}) but could not be recorded: ${stampErr.message}`,
         generationId: id,
       };
     }

@@ -1,0 +1,176 @@
+{
+  "info": {
+    "title": "AtlasCloud API",
+    "version": "1.0.0",
+    "description": "The AtlasCloud API."
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/model/generateVideo": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "The request status."
+          }
+        }
+      },
+      "x-api-name": "model_run"
+    },
+    "/api/v1/model/result/{request_id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "description": "Request ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "Result of the request."
+          }
+        }
+      },
+      "x-api-name": "model_result"
+    }
+  },
+  "components": {
+    "schemas": {
+      "Input": {
+        "type": "object",
+        "required": [
+          "model",
+          "image_url",
+          "audio_url"
+        ],
+        "x-order-properties": [
+          "model",
+          "prompt",
+          "image_url",
+          "audio_url",
+          "output_resolution",
+          "seed"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "model name",
+            "default": "bytedance/avatar-omni-human-v1.5"
+          },
+          "image_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL of the reference portrait image — a clear, front-facing face works best",
+            "x-ui-component": "image"
+          },
+          "audio_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL of the driving audio (MP3/WAV). Maximum 60 seconds; 15 seconds or less recommended for best quality. The avatar lip-syncs to this audio.",
+            "x-ui-component": "audio"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Optional hint for action / scene / expression (supports Chinese, English, Japanese, Korean, Spanish, Indonesian)"
+          },
+          "output_resolution": {
+            "type": "integer",
+            "enum": [
+              720,
+              1080
+            ],
+            "default": 1080,
+            "description": "Output video resolution (720 or 1080)",
+            "x-ui-component": "select"
+          },
+          "seed": {
+            "type": "integer",
+            "default": -1,
+            "description": "Random seed; -1 for random"
+          }
+        }
+      },
+      "PredictionResponse": {
+        "properties": {
+          "created_at": {
+            "description": "ISO timestamp of when the request was created (e.g., “2023-04-01T12:34:56.789Z”).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "has_nsfw_contents": {
+            "description": "Array of boolean values indicating NSFW detection for each output.",
+            "items": {
+              "type": "boolean"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "Unique identifier for the prediction, the ID of the prediction to get.",
+            "type": "string"
+          },
+          "model": {
+            "description": "Model ID used for the prediction.",
+            "type": "string"
+          },
+          "outputs": {
+            "description": "Array of URLs to the generated content (empty when status is not completed).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Status of the task: created, processing, completed, or failed.",
+            "type": "string"
+          },
+          "urls": {
+            "description": "Object containing related API endpoints.",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "apiKeyAuth": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.atlascloud.ai"
+    }
+  ]
+}

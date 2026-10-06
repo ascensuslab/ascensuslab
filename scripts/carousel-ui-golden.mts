@@ -34,7 +34,7 @@ eq("usd 6", slidesUsd(6), 0.17);
 eq("usd 1", slidesUsd(1), 0.03);
 eq("usd 20", slidesUsd(20), 0.56);
 eq("usd 25", slidesUsd(25), 0.7);
-eq("note", fmtSlidesNote(8), "8 slides ≈ $0.23 · on your Atlas key");
+eq("note", fmtSlidesNote(8), "8 slides ≈ $0.23 · on your key");
 eq("summary", planSummary({ styles: ["now", "big", "moment", "pro"], perStyle: 2 }), "now · big · moment · pro × 2");
 
 // (2) the plan as stored: canonical order, unknown styles out, perStyle clamped, no style allowed

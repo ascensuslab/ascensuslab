@@ -9,7 +9,7 @@
 //     the photo."; no on / off), click = pinned (✕ / Esc); the name ▾ = the character picker.
 //   Middle: SlidePlan (components/carousel, shared with the Studio bar): "Slide plan · styles · poses per style".
 //   Right 196 (Studio › Carousel's run column): the slides per photo in mono 28 ("8 slides") + "per photo · + the
-//     original", "$0.028 / slide", the note "12 photos · 96 slides ≈ $2.69 · on your Atlas key" (the total
+//     original", "$0.028 / slide", the note "12 photos · 96 slides ≈ $2.69 · on your key" (the total
 //     rounded UP to the cent) and under it "+ ≈ $0.004 a photo for the reading"; "Queue 12 photos ⌘⏎".
 //     Blocked: the pill at 40 %, the first reason in the note's place (--text), in the designer's order; a click
 //     (or ⌘⏎) explains — the file picker · the picker · the face peek · the first style · the Atlas key dialog.
@@ -164,7 +164,7 @@ export default function BulkCarouselBar({ hasSelection, onClearSelection, onPick
 
   // ── the run column (Studio › Carousel's) ──
   const cost = ca.cost;
-  const note = blocked ?? `${n} ${photosWord(n)} · ${cost.slides} slides ≈ ${ceilUsd(cost.atlasUsd)} · on your Atlas key`;
+  const note = blocked ?? `${n} ${photosWord(n)} · ${cost.slides} slides ≈ ${ceilUsd(cost.atlasUsd)} · on your key`;
   const run = (
     <div className="st-run cr-run">
       <div className="cr-count">
@@ -183,7 +183,7 @@ export default function BulkCarouselBar({ hasSelection, onClearSelection, onPick
           title={
             blocked
               ? blocked
-              : `Atlas bills your key ${PER_SLIDE} a slide (${cost.slides} × ${PER_SLIDE}). The reading — one Gemini call per photo — is the app's, ≈ ${ceilUsd(cost.readUsd)} in all.`
+              : `Your key is billed ${PER_SLIDE} a slide (${cost.slides} × ${PER_SLIDE}). The reading — one Gemini call per photo — is the app's, ≈ ${ceilUsd(cost.readUsd)} in all.`
           }
         >
           {note}

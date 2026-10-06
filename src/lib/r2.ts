@@ -1,5 +1,6 @@
-import { S3Client } from "@aws-sdk/client-s3";
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
+import { DEFAULT_EXT, EXT_BY_TYPE, type ModelKind } from "@/lib/models/types";
 
 // Shared server-side R2 (S3) client. Lazy singleton like everywhere else.
 // 2026-10-06 (docs/INSTANT.md rule 3, "everything instant"): every object a SERVER writer puts carries
@@ -8,6 +9,8 @@ import { Upload } from "@aws-sdk/lib-storage";
 // posterServer. Not on presigned PUTs: the signer makes Cache-Control a signed header, so the browser /
 // the MCP agent would have to send it byte for byte (and the bucket's CORS allow it) — the edge's Cache
 // Rule covers those objects.
+// Models (2026-10-06, docs/MODELS.md): putBytesToR2 (a run's `data:` inputs, stored before the row) and
+// mirrorUrlToR2 (a run's outputs, any kind: the key's extension comes from what the file IS) — both immutable.
 
 let _s3: S3Client | null = null;
 export function r2Client(): S3Client {
@@ -57,4 +60,78 @@ export async function streamUrlToR2(
   await upload.done();
   const len = Number(res.headers.get("content-length"));
   return { url: `${R2_PUBLIC()}/${key}`, bytes: Number.isFinite(len) && len > 0 ? len : 0 };
+}
+
+/** Put bytes this server already holds under `key` (a model run's `data:` input — docs/MODELS.md), immutable
+ *  like every server writer. → the public URL and the byte count. Throws when the storage refuses. */
+export async function putBytesToR2(key: string, bytes: Buffer, contentType: string): Promise<{ url: string; bytes: number }> {
+  await r2Client().send(
+    new PutObjectCommand({
+      Bucket: R2_BUCKET(),
+      Key: key,
+      Body: bytes,
+      ContentType: contentType || "application/octet-stream",
+      CacheControl: IMMUTABLE_CACHE,
+    }),
+  );
+  return { url: `${R2_PUBLIC()}/${key}`, bytes: bytes.length };
+}
+
+/** extension → the content type it names (EXT_BY_TYPE turned round; the first type wins: mp3 → audio/mpeg) */
+const TYPE_BY_EXT: Record<string, string> = Object.entries(EXT_BY_TYPE).reduce<Record<string, string>>((m, [type, ext]) => {
+  m[ext] ??= type;
+  return m;
+}, {});
+/** the content types that say nothing about the file */
+const VAGUE_TYPES = new Set(["", "application/octet-stream", "binary/octet-stream", "application/binary"]);
+
+/** A mirrored output's extension and stored content type (pure — the golden pins it): a content type
+ *  EXT_BY_TYPE knows → its extension; octet-stream / unknown → the URL path's extension when it is a known
+ *  one ("jpeg" = "jpg") → else the kind's default (DEFAULT_EXT). The stored type is the declared one unless
+ *  it says nothing (octet-stream), then the extension's — so the browser renders a picture as a picture. */
+export function mirrorFileType(declared: string, url: string, kind: ModelKind): { ext: string; contentType: string } {
+  const type = declared.split(";")[0].trim().toLowerCase();
+  let ext = EXT_BY_TYPE[type];
+  if (!ext) {
+    let path = "";
+    try {
+      path = new URL(url).pathname;
+    } catch {
+      /* not a URL: no extension to read */
+    }
+    const fromPath = /\.([a-z0-9]{1,5})$/i.exec(path)?.[1]?.toLowerCase();
+    const known = fromPath === "jpeg" ? "jpg" : fromPath;
+    ext = known && TYPE_BY_EXT[known] ? known : DEFAULT_EXT[kind];
+  }
+  return { ext, contentType: VAGUE_TYPES.has(type) ? (TYPE_BY_EXT[ext] ?? "application/octet-stream") : type };
+}
+
+/** Mirror a model run's output to `<keyBase>.<ext>` (the settle's `<r2_prefix>/output_<i>` — docs/MODELS.md):
+ *  fetch, read the content type, pick the extension (mirrorFileType), stream it in like streamUrlToR2 (multipart,
+ *  never buffered whole, never re-encoded), immutable. `bytes` = what was streamed, counted. Throws on a non-2xx
+ *  (an expired output URL surfaces as 403) or a storage failure — the settle keeps the row in flight. */
+export async function mirrorUrlToR2(
+  url: string,
+  keyBase: string,
+  kind: ModelKind,
+): Promise<{ url: string; key: string; contentType: string; bytes: number }> {
+  const res = await fetch(url);
+  if (!res.ok || !res.body) throw new Error(`fetch ${res.status}`);
+  const { ext, contentType } = mirrorFileType(res.headers.get("content-type") ?? "", url, kind);
+  const key = `${keyBase}.${ext}`;
+  let bytes = 0;
+  const counted = res.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, ctl) {
+        bytes += chunk.byteLength;
+        ctl.enqueue(chunk);
+      },
+    }),
+  );
+  const upload = new Upload({
+    client: r2Client(),
+    params: { Bucket: R2_BUCKET(), Key: key, Body: counted, ContentType: contentType, CacheControl: IMMUTABLE_CACHE },
+  });
+  await upload.done();
+  return { url: `${R2_PUBLIC()}/${key}`, key, contentType, bytes };
 }

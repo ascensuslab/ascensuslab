@@ -40,8 +40,28 @@
 // the Atlas key like a Wan row (isWanRow takes carousel rows): the cost = Σ the done slides' atlasUsd.
 // INSTANT (2026-10-06, docs/INSTANT.md): a video in the rail (an input clip, the selected output) is its poster
 // still — VideoStill, never the mp4 at rest; the tiles' (GenCard) likewise.
+// Models (2026-10-06, docs/MODELS.md §3 D — Daniel: "Studio and Bulk are for manual use; anything else goes to the
+// agent through the MCP"): a model run (mode "model", params.run) is a row like any other here. Its title is "<the
+// product name> · <kind>"; its exact inputs are every file on our storage among params.run.inputs (strings, string
+// arrays, { url } objects), each under its field's name; its prompt is inputs.prompt (else inputs.text); the side
+// panel's specs line is the name · the task · the estimate's words, then the key it ran on (its note: the Why fold);
+// its money rides isWanRow (params.atlasUsd, on the user's own key). Its outputs are all in image_urls: the tile,
+// the panel and the lightbox show output 0 (a lightbox over every output is a follow-up) and the rails list "n
+// outputs" with links. A sound (mp3 / wav / ogg / m4a) or another file (a 3D model …) has no picture: a Stone glyph
+// (FileGlyph) where the picture would be — never a broken <img> — and the side panel / the lightbox stage play it
+// with <audio controls preload="none">. Reuse (2026-10-07) sends a run to the Models page —
+// /models?run=<id> (modelsView.runHref): its model picked, the form filled from params.run.inputs.
+// Sent + notes (2026-10-06, the designer's round 4 "History (small)" + "Job notes"; src/lib/jobNotes.ts — Daniel: "a
+// 'what got sent' tag so we can track good generations always"): a row marked sent (params.sent) carries the "↗ sent"
+// chip top-left on its tile (a carousel: on its first cell when any slide is sent), titled "sent · agent · mac · 26 Sep
+// 18:52" / "sent · you · …" — History's tiles only; the Sent pill (matchesGenFilter / applyGenFilter); the side panel
+// says who sent it when, and its "Mark sent" / "Unmark" (done rows; a carousel: every done slide) posts to
+// /api/history/sent, the chip following at once (onSent → useGenHistory.setSent; put back when the route refuses).
+// Every row's "Why" fold (RailBits WhyFold — the note, its author, the Wan job's Notes · Extra instruction · Outfit) sits
+// under the prompt in the side panel and at the foot of the lightbox rail (the swap and carousel rails too); it
+// replaces the model run's "Why: <note>" line. A carousel's fold leaves the pose out (its rail shows every slide's).
 
-import { InputLink, ShippedPrompt, inputWhat } from "@/components/studio/RailBits";
+import { InputLink, ShippedPrompt, WhyFold, inputWhat } from "@/components/studio/RailBits";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import GenCard from "@/components/studio/GenCard";
@@ -52,7 +72,7 @@ import { subjectOf } from "@/components/studio/studioJobs";
 import { swapFrameOf, useSwapStage } from "@/components/studio/useSwapStage";
 import { useIsPhone } from "@/lib/useIsPhone";
 import Button from "@/components/ui/Button";
-import MediaLightbox from "@/components/ui/MediaLightbox";
+import MediaLightbox, { type LightboxItem } from "@/components/ui/MediaLightbox";
 import { Selbar } from "@/components/ui/unified";
 import { toast } from "@/components/ui/feedback";
 import { useRangeSelect } from "@/lib/useRangeSelect";
@@ -67,11 +87,14 @@ import { carouselOf, carouselZipFiles, groupCarousels, isCarouselJob, planSummar
 import { SlideTile } from "@/components/carousel/CarouselGroup";
 import { CarouselFoot, CarouselRail, CarouselStage, frameOfSlides, pickUrl, useCarouselStage } from "@/components/carousel/CarouselLightbox";
 import { engineName, upscaleOf, upscaleTitle, upscaleUsdOf } from "@/components/studio/useUpscale";
-import { VIDEO_URL_RE } from "@/lib/media";
+import { VIDEO_URL_RE, isOwnStorageUrl } from "@/lib/media";
+import { isModelRunRow, readRunParams, type RunParams } from "@/lib/models/types";
+import { runHref } from "@/components/models/modelsView";
 import { uploads } from "@/lib/wan/compose";
 import type { WanJob } from "@/lib/wan/types";
 import { useKeyMeta } from "@/components/rail/AccountPopover";
 import { keyRefText, rowAtlasKey } from "@/lib/atlasKeys";
+import { jobNotes, readSent, sentMark, sentTitle, type SentMark } from "@/lib/jobNotes";
 import {
   dayLabel,
   groupByDay,
@@ -88,8 +111,12 @@ const rowJob = (r: GenRow): Job => rowToJob({ ...r, provider_job_id: null });
 /** A swap row (Studio › Image, Bulk › Photos) — mode "swap". */
 const isSwapRow = (r: GenRow): boolean => r.mode === "swap";
 /** Reuse sends the row to the Studio (/?reuse=): videos, and swap images (the Studio's Run again —
- *  Studio › Image with the row's inputs); rows of the removed image pipeline cannot. */
-const canReuse = (r: GenRow): boolean => isVideoRow(r) || isSwapRow(r) || !!upscaleOf(r) || isCarouselJob(r);
+ *  Studio › Image with the row's inputs); rows of the removed image pipeline cannot. A model run goes to the Models
+ *  page instead (2026-10-07 — the Studio is for manual use): reuseHref. */
+export const canReuse = (r: GenRow): boolean =>
+  isModelRunRow(r) || isVideoRow(r) || isSwapRow(r) || !!upscaleOf(r) || isCarouselJob(r);
+/** Where Reuse goes: a model run → the Models page with that run (/models?run=<id>), the rest → the Studio. */
+export const reuseHref = (r: GenRow): string => (isModelRunRow(r) ? runHref(r.id) : `/?reuse=${r.id}`);
 /** A carousel slide row (mode "carousel" / params.carousel). */
 const isCarouselRow = (r: GenRow): boolean => isCarouselJob(r);
 /** A carousel's done slides' cost on the Atlas key (Σ params.atlasUsd), to the cent up. */
@@ -121,6 +148,51 @@ function fmtClock(sec: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+// ── a model run (mode "model", params.run — docs/MODELS.md §3 D) ──
+
+/** What a file is to the page: a video (VideoStill), a picture (thumbUrl), a sound or another file (FileGlyph). */
+export type FileKind = "video" | "image" | "audio" | "file";
+const KIND_BY_EXT: Record<string, FileKind> = {
+  mp4: "video", webm: "video", mov: "video",
+  png: "image", jpg: "image", jpeg: "image", webp: "image", gif: "image", avif: "image",
+  mp3: "audio", wav: "audio", ogg: "audio", m4a: "audio",
+};
+/** "…/output_0.mp3?x" → "mp3"; "" when the path has none */
+export const extOf = (url: string): string => url.split(/[?#]/)[0].match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase() ?? "";
+/** By the URL's extension (an unknown one = "file": a .glb …); none → the content type's family; else `fallback`. */
+export function fileKindOf(url: string, contentType = "", fallback: FileKind = "image"): FileKind {
+  const ext = extOf(url);
+  if (ext) return KIND_BY_EXT[ext] ?? "file";
+  const fam = contentType.split("/")[0].toLowerCase();
+  return fam === "video" || fam === "image" || fam === "audio" ? fam : fallback;
+}
+
+/** One output of a model run, as the page shows it. */
+export type RunOutput = { url: string; kind: FileKind; ext: string };
+/** Every output of a run, output 0 first: the row's image_urls (the settle mirrors them all), else params.run.outputs. */
+function runOutputsOf(r: { image_urls: string[] | null }, run: RunParams): RunOutput[] {
+  const types = new Map((run.outputs ?? []).map((o) => [o.url, o.contentType]));
+  const urls = (r.image_urls?.length ? r.image_urls : (run.outputs ?? []).map((o) => o.url)).filter(
+    (u): u is string => typeof u === "string" && !!u,
+  );
+  return urls.map((url) => ({ url, kind: fileKindOf(url, types.get(url) ?? "", run.kind), ext: extOf(url) }));
+}
+/** A run's inputs that are files on our storage — strings, string arrays, { url } objects (Wan's refers) — each
+ *  under its field's name ("image_urls 2" when the field holds several), in the inputs' order. */
+function runInputsOf(run: RunParams): RowFacts["inputs"] {
+  const out: RowFacts["inputs"] = [];
+  for (const [name, v] of Object.entries(run.inputs)) {
+    const urls = (Array.isArray(v) ? v : [v]).map((x) => (typeof x === "string" ? x : str(obj(x).url))).filter(isOwnStorageUrl);
+    urls.forEach((url, i) => {
+      const kind = fileKindOf(url);
+      out.push({ url, token: urls.length > 1 ? `${name} ${i + 1}` : name, video: kind === "video", kind });
+    });
+  }
+  return out;
+}
+/** an input the run was given, else the body it sent (its defaults applied) */
+const runSetting = (run: RunParams, key: string): unknown => run.inputs[key] ?? run.sent?.[key];
+
 export type RowFacts = {
   wan: boolean;
   video: boolean;
@@ -136,13 +208,19 @@ export type RowFacts = {
   clipName: string | null;
   /** completed_at − created_at, seconds */
   elapsed: number | null;
-  /** the job's pictures in @ order, the clip last (the design's row) */
-  inputs: { url: string; token: string; video: boolean; label?: string; what?: string }[];
-  /** what shipped (Wan: params.prompt, the composed/edited prompt) */
+  /** the job's pictures in @ order, the clip last (the design's row); a model run's: its files (`kind` set) */
+  inputs: { url: string; token: string; video: boolean; label?: string; what?: string; kind?: FileKind }[];
+  /** what shipped (Wan: params.prompt, the composed/edited prompt; a model run: inputs.prompt ?? inputs.text) */
   promptText: string | null;
+  /** a model run's params.run (mode "model"), else null */
+  run: RunParams | null;
+  /** a model run's outputs (every file, output 0 first); [] for every other row */
+  outputs: RunOutput[];
+  /** what output 0 is — a model run's by its file; every other row: video or image (as `video` says) */
+  media: FileKind;
 };
 
-function rowFacts(r: GenRow): RowFacts {
+export function rowFacts(r: GenRow): RowFacts {
   const p = obj(r.params);
   const wan = isWanRow(r);
   const url = r.image_urls?.[0] ?? undefined;
@@ -191,11 +269,19 @@ function rowFacts(r: GenRow): RowFacts {
   // a carousel slide: its photo is the one input
   const cr = carouselOf(r);
   if (cr?.photoUrl) inputs = [{ url: cr.photoUrl, token: "photo", video: false, what: "the photo" }];
-  const resolution = up?.resolution ?? (str(set.resolution) || null);
-  const seconds = up ? up.sourceSeconds : typeof set.duration === "number" && set.duration > 0 ? set.duration : null;
+  // a model run: every file on our storage among its inputs; its outputs; output 0's kind
+  const run = readRunParams(r.params);
+  if (run) inputs = runInputsOf(run);
+  const outputs = run ? runOutputsOf(r, run) : [];
+  const media: FileKind = run ? (outputs[0]?.kind ?? run.kind) : video ? "video" : "image";
+  const runSec = run ? Number(runSetting(run, "duration")) : NaN;
+  const resolution = run ? str(runSetting(run, "resolution")) || null : (up?.resolution ?? (str(set.resolution) || null));
+  const seconds = run
+    ? Number.isFinite(runSec) && runSec > 0 ? runSec : null
+    : up ? up.sourceSeconds : typeof set.duration === "number" && set.duration > 0 ? set.duration : null;
   return {
     wan,
-    video,
+    video: run ? media === "video" : video,
     url,
     resolution,
     seconds,
@@ -207,12 +293,20 @@ function rowFacts(r: GenRow): RowFacts {
     clipName: clipName || null,
     elapsed: elapsed != null && elapsed > 0 ? elapsed : null,
     inputs,
-    promptText: cr ? `A carousel of ${cr.of} slide${cr.of === 1 ? "" : "s"} from one photo · ${planSummary(cr.plan)}` : str(p.prompt) || r.prompt || null,
+    promptText: run
+      ? typeof run.inputs.prompt === "string" ? run.inputs.prompt : typeof run.inputs.text === "string" ? run.inputs.text : ""
+      : cr ? `A carousel of ${cr.of} slide${cr.of === 1 ? "" : "s"} from one photo · ${planSummary(cr.plan)}` : str(p.prompt) || r.prompt || null,
+    run,
+    outputs,
+    media,
   };
 }
 
-/** "Aria in IMG_3649 · 480p · 10 s" (the lightbox title); image rows: "image · 1288 × 1712" */
-function rowTitle(r: GenRow, f: RowFacts = rowFacts(r)): string {
+/** "Aria in IMG_3649 · 480p · 10 s" (the lightbox title); image rows: "image · 1288 × 1712"; a model run:
+ *  "Kling v3.0 Pro Image-to-Video · video" */
+export function rowTitle(r: GenRow, f: RowFacts = rowFacts(r)): string {
+  // a model run: "<its name> · <kind>" ("Kling v3.0 Pro Image-to-Video · video")
+  if (f.run) return `${f.run.name} · ${f.run.kind}`;
   const cr = carouselOf(r);
   if (cr) return [cr.characterName || null, "carousel", `${cr.of} slide${cr.of === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
   const up = upscaleOf(r);
@@ -231,11 +325,11 @@ function rowMoney(r: GenRow): { short: string; long: string } | null {
   if (r.status !== "completed") return null;
   if (upscaleOf(r)) {
     const usd = upscaleUsdOf(r);
-    return usd !== null ? { short: fmtUsdFlat(usd), long: `≈ ${fmtUsdFlat(usd)} on your Atlas key` } : null;
+    return usd !== null ? { short: fmtUsdFlat(usd), long: `≈ ${fmtUsdFlat(usd)} on your key` } : null;
   }
   if (isWanRow(r)) {
     const usd = wanAtlasUsd(r);
-    return { short: fmtUsdFlat(usd), long: `${fmtUsdFlat(usd)} on your Atlas key` };
+    return { short: fmtUsdFlat(usd), long: `${fmtUsdFlat(usd)} on your key` };
   }
   if (BILLING_MODE !== "usd") {
     const cc = Number(obj(r.params).creditCost);
@@ -249,8 +343,9 @@ function rowMoney(r: GenRow): { short: string; long: string } | null {
 /** a video for History's pills and counts: isVideoRow, or an upscale (a pending one has no mp4 yet) */
 const isVid = (r: GenRow): boolean => isVideoRow(r) || !!upscaleOf(r);
 
-function matchesGenFilter(r: GenRow, f: GenFilter): boolean {
+export function matchesGenFilter(r: GenRow, f: GenFilter): boolean {
   if (f === "failed") return r.status === "failed";
+  if (f === "sent") return readSent(r.params) !== null;
   if (f === "video") return isVid(r);
   if (f === "images") return !isVid(r) && r.status !== "failed";
   return true;
@@ -269,7 +364,7 @@ function matchesGenSearch(r: GenRow, q: string): boolean {
   return false;
 }
 
-/** "9 videos · $5.49 on your Atlas key" — Atlas for Wan rows, the app's $ for the rest */
+/** "9 videos · $5.49 on your key" — Atlas for Wan rows, the app's $ for the rest */
 function dayMeta(rows: GenRow[], unit: number): string {
   const vids = rows.filter((r) => isVid(r)).length;
   const imgs = rows.length - vids;
@@ -283,7 +378,7 @@ function dayMeta(rows: GenRow[], unit: number): string {
   const atlas = done.filter(onAtlas).reduce((s, r) => s + (upscaleOf(r) ? (upscaleUsdOf(r) ?? 0) : wanAtlasUsd(r)), 0);
   const rest = done.filter((r) => !onAtlas(r));
   const money: string[] = [];
-  if (atlas > 0) money.push(`${fmtUsdFlat(atlas)} on your Atlas key`);
+  if (atlas > 0) money.push(`${fmtUsdFlat(atlas)} on your key`);
   if (rest.length > 0) {
     if (BILLING_MODE === "usd") money.push(fmtUsd(rest.reduce((s, r) => s + rowUsd(r), 0)));
     else {
@@ -304,7 +399,9 @@ function hhmm(iso: string): string {
 
 /** one input picture/clip as a still (clips: the poster still, no sound); `flow` = in a chip whose box is not
  *  positioned (the rail's input thumbs), else over its box (the selected output) */
-function InputPic({ url, video, flow }: { url: string; video: boolean; flow?: boolean }) {
+function InputPic({ url, video, kind, flow }: { url: string; video: boolean; kind?: FileKind; flow?: boolean }) {
+  // a model run's sound or other file: the glyph (it has no picture)
+  if (kind === "audio" || kind === "file") return <FileGlyph kind={kind} label={extOf(url)} flow={flow} />;
   return video ? (
     <VideoStill src={url} thumbWidth={200} hoverPlay={false} className={flow ? "flow" : undefined} />
   ) : (
@@ -313,13 +410,149 @@ function InputPic({ url, video, flow }: { url: string; video: boolean; flow?: bo
   );
 }
 
+/** A file with no picture (a model run's sound, a 3D model …): a speaker / box glyph in the Stone tones where the
+ *  picture would be, its extension under it — never a broken <img>. Over its box (absolute, the tile and the panel's
+ *  result), or `flow` in a chip whose box is not positioned (the rails' input thumbs). */
+export function FileGlyph({ kind, label, size = 28, flow, z = 1 }: {
+  kind: "audio" | "file";
+  label?: string;
+  size?: number;
+  flow?: boolean;
+  /** over its box: its z-index (Costs' tile: 0, so the tile's own badges paint over it) */
+  z?: number;
+}) {
+  return (
+    <span
+      className="st-fglyph"
+      data-glyph={kind}
+      aria-label={kind === "audio" ? "a sound" : "a file"}
+      style={{
+        ...(flow ? { position: "relative", width: "100%", height: "100%" } : { position: "absolute", inset: 0, zIndex: z }),
+        display: "grid",
+        placeContent: "center",
+        justifyItems: "center",
+        gap: 4,
+        background: "var(--surface-2)",
+        color: "var(--text-2)",
+      }}
+    >
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {kind === "audio" ? (
+          <>
+            <path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4z" />
+            <path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.6 7.6 0 0 1 0 10.8" />
+          </>
+        ) : (
+          <>
+            <path d="M12 3 4.5 7.2v9.6L12 21l7.5-4.2V7.2L12 3z" />
+            <path d="M4.5 7.2 12 11.4l7.5-4.2M12 11.4V21" />
+          </>
+        )}
+      </svg>
+      {label && (
+        <span style={{ fontFamily: "var(--font-num)", fontSize: 10, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--text-3)" }}>
+          {label}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** A model run's outputs in a rail: output 0 played when it is a sound (`player` — the side panel; the lightbox's stage
+ *  plays it there), and "n outputs" with a link to each when there are several. null when there is nothing to say. */
+export function RunOutputs({ outs, player }: { outs: readonly RunOutput[]; player: boolean }) {
+  const first = outs[0];
+  const play = player && first?.kind === "audio";
+  if (!play && outs.length < 2) return null;
+  return (
+    <div className="st-hrun" data-run-outputs style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      {play && <audio controls preload="none" src={first.url} style={{ width: "100%" }} />}
+      {outs.length > 1 && (
+        <>
+          <span className="st-h">{outs.length} outputs</span>
+          <span className="num" style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", fontSize: "var(--t-xs)" }}>
+            {outs.map((o, i) => (
+              <a key={o.url} href={o.url} target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }} title={`open output ${i + 1} full size`}>
+                {i + 1} · {o.ext || o.kind}
+              </a>
+            ))}
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The least a run helper reads off a row — History's GenRow and Costs' rows both fit. */
+type RunRowLike = { id: string; mode?: string | null; params?: unknown; image_urls: string[] | null };
+
+/** What a model run's output 0 is (a pending run: its kind); null = not a model run. Costs' tile reads it too. */
+export function runOutputKindOf(r: RunRowLike): FileKind | null {
+  if (!isModelRunRow(r)) return null;
+  const run = readRunParams(r.params);
+  return run ? (runOutputsOf(r, run)[0]?.kind ?? run.kind) : null;
+}
+
+/** The lightbox item of a model run (History and Costs): output 0 (a lightbox over every output is a follow-up);
+ *  a sound or another file has no strip picture (the strip shows its word). null = not a model run. */
+export function runLightboxItem(r: RunRowLike): LightboxItem | null {
+  const media = runOutputKindOf(r);
+  if (!media) return null;
+  const url = r.image_urls?.[0] ?? undefined;
+  const bare = media === "audio" || media === "file";
+  return {
+    id: r.id,
+    url,
+    video: media === "video",
+    ...(bare ? { thumb: "", statusWord: media === "audio" ? "audio" : extOf(url ?? "") || "file" } : {}),
+  };
+}
+
+/** The lightbox stage of a model run whose output 0 has no picture (History and Costs): the glyph, and a sound's
+ *  player (<audio controls preload="none"> — the lightbox is where the app has sound). null = the default stage. */
+export function runStageOf(r: RunRowLike): ReactNode | null {
+  const media = runOutputKindOf(r);
+  const url = r.image_urls?.[0];
+  if (!url || (media !== "audio" && media !== "file")) return null;
+  return (
+    <div className="rs-lb-media" data-run-stage style={{ position: "relative", width: "min(420px, 86vw)", aspectRatio: "1 / 1", overflow: "hidden" }}>
+      <FileGlyph kind={media} label={extOf(url)} size={72} />
+      {media === "audio" && (
+        <audio controls preload="none" src={url} style={{ position: "absolute", left: 16, right: 16, bottom: 16, width: "calc(100% - 32px)", zIndex: 2 }} />
+      )}
+    </div>
+  );
+}
+
+/** The side panel's specs line. A model run: its name · its task · the estimate's words ("1080P · Sound disabled ·
+ *  $0.0952 /s × 5 s ≈ $0.48"); the key follows on its own line, the note in the Why fold. */
+export function specsOf(row: GenRow, f: RowFacts = rowFacts(row)): string {
+  if (f.run) return [f.run.name, f.run.task || null, f.run.estimate.text || null].filter(Boolean).join(" · ");
+  const p = obj(row.params);
+  const up = upscaleOf(row);
+  const cr = carouselOf(row);
+  return cr
+    ? [`carousel · ${cr.of} slide${cr.of === 1 ? "" : "s"}`, cr.shot, "nano banana"].filter(Boolean).join(" · ")
+    : up
+    ? [upscaleTitle(up), f.seconds != null ? fmtClock(f.seconds) : null, engineName(up.engine)].filter(Boolean).join(" · ")
+    : f.wan
+    ? [f.resolution, f.seconds != null ? `${f.seconds} s` : null, row.model ?? "wan3"].filter(Boolean).join(" · ")
+    : [
+        typeof p.width === "number" && typeof p.height === "number" ? `${p.width} × ${p.height}` : null,
+        row.model,
+        p.seed != null ? `seed ${p.seed}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+}
+
 // ── the tile ──
 
 /** One row as the generation card (GenCard): the media once done (▶ length top-right, the cost
  *  bottom-left), the tint while it works, the red tile when it failed. A ×n swap row (pageBatchCount):
  *  the joined group (see the header) — `pieces` its cut in the day's row flow; `k` in the callbacks is
  *  the picture clicked (0 for a single tile). */
-function HistTile({
+export function HistTile({
   r,
   group,
   pieces,
@@ -340,8 +573,11 @@ function HistTile({
   if (group) return <CarouselHistTile group={group} pieces={pieces} cur={cur} picked={picked} onClick={onClick} onOpen={onOpen} />;
   const f = rowFacts(r);
   const money = rowMoney(r);
+  const sent = readSent(r.params);
   const done = r.status === "completed" && !!f.url;
-  const j = rowJob(r);
+  // a model run's sound or other file has no picture: the card draws no media, the glyph sits in it
+  const glyph = done && (f.media === "audio" || f.media === "file") ? f.media : null;
+  const j = glyph ? { ...rowJob(r), images: undefined } : rowJob(r);
   const n = pageBatchCount(j);
   const card = (k: number, box: string, extra?: { pic: number; seed: string; style: React.CSSProperties; label: string }) => (
     <GenCard
@@ -361,7 +597,9 @@ function HistTile({
         }
       }}
     >
+      {k === 0 && glyph && <FileGlyph kind={glyph} label={extOf(f.url ?? "")} />}
       {k === 0 && money && <span className="st-badge num cost">{money.short}</span>}
+      {k === 0 && sent && <SentChip mark={sent} />}
       {k === 0 && picked && <span className="st-okdisc pkd">✓</span>}
     </GenCard>
   );
@@ -386,8 +624,17 @@ function HistTile({
   return card(0, ["st-htile", cur && "cur", picked && "pk"].filter(Boolean).join(" "));
 }
 
-/** A carousel in History (see the header): its slides as the joined group, the cost badge and the pick disc on
- *  slide 1, the "cur" / "pk" ring round the whole group; a click on any slide is the group's (k = the slide). */
+/** The "↗ sent" chip on a History tile (see the header): its title says who sent it and when. */
+export function SentChip({ mark }: { mark: SentMark }) {
+  return (
+    <span className="st-badge sent" title={sentTitle(mark)} data-sent>
+      ↗ sent
+    </span>
+  );
+}
+
+/** A carousel in History (see the header): its slides as the joined group, the cost badge, the sent chip and the pick
+ *  disc on slide 1, the "cur" / "pk" ring round the whole group; a click on any slide is the group's (k = the slide). */
 function CarouselHistTile({ group, pieces, cur, picked, onClick, onOpen }: {
   group: CarouselGroup<GenRow>;
   pieces?: readonly number[];
@@ -400,6 +647,7 @@ function CarouselHistTile({ group, pieces, cur, picked, onClick, onOpen }: {
   const usd = carouselUsd(group.slides);
   const c = carouselOf(group.lead);
   const anyDone = group.slides.some((x) => x.status === "completed" && !!x.image_urls?.[0]);
+  const sent = group.slides.map((x) => readSent(x.params)).find((m) => m !== null) ?? null;
   return (
     <GroupPieces
       id={group.lead.id}
@@ -422,6 +670,7 @@ function CarouselHistTile({ group, pieces, cur, picked, onClick, onOpen }: {
           onDoubleClick={anyDone ? () => onOpen(k) : undefined}
         >
           {k === 0 && usd > 0 && <span className="st-badge num cost">{fmtUsdFlat(usd)}</span>}
+          {k === 0 && sent && <SentChip mark={sent} />}
           {k === 0 && picked && <span className="st-okdisc pkd">✓</span>}
         </SlideTile>
       )}
@@ -552,7 +801,12 @@ export function GenGrid({
             g.slides.map((x) => ({ url: x.status === "completed" ? (x.image_urls?.[0] ?? undefined) : undefined, c: carouselOf(x) })),
           ).map((z) => ({ r, raw: z.url, row, part: `-${z.name.replace(/\.[a-z0-9]+$/i, "")}` }));
         }
-        const urls = isSwapRow(r) ? gradedSwapImages(r.image_urls, r.params) : [r.image_urls![0]];
+        // a model run: every output (output_0 …)
+        const urls = isSwapRow(r)
+          ? gradedSwapImages(r.image_urls, r.params)
+          : isModelRunRow(r)
+            ? (r.image_urls ?? []).filter((u): u is string => typeof u === "string" && !!u)
+            : [r.image_urls![0]];
         return urls.map((raw, k) => ({ r, raw, row, part: urls.length > 1 ? `-${k + 1}` : "" }));
       });
       await parallel(files, 4, async ({ r, raw, row, part }, idx) => {
@@ -561,7 +815,7 @@ export function GenGrid({
           const u = `${raw}${raw.includes("?") ? "&" : "?"}cors=${Date.now()}-${idx}`;
           const res = await fetch(u, { cache: "reload", mode: "cors" });
           if (!res.ok) throw new Error(String(res.status));
-          const ext = raw.match(/\.(png|jpe?g|webp|gif|mp4|webm|mov)(\?|$)/i)?.[1]
+          const ext = raw.match(/\.(png|jpe?g|webp|gif|mp4|webm|mov|mp3|wav|ogg|m4a|glb)(\?|$)/i)?.[1]
             ?? (isVideoRow(r) ? "mp4" : "png");
           const seed = r.params?.seed;
           zip.file(
@@ -680,9 +934,9 @@ export function GenGrid({
           if (cg) return { id: r.id, url: pickUrl(cg.frame, cg.pick) || undefined, thumb: cg.frame.slides.find((x) => x.status === "done")?.images?.[0], video: false };
           const sw = swapAt(r.id);
           // a swap row: the picked picture as shown (graded / raw / the canvas); the strip keeps output 1
-          return sw
-            ? { id: r.id, url: stage.urlOf(sw.frame, sw.pick), thumb: sw.frame.results[0], video: false }
-            : { id: r.id, url: r.image_urls?.[0], video: isVideoRow(r) };
+          if (sw) return { id: r.id, url: stage.urlOf(sw.frame, sw.pick), thumb: sw.frame.results[0], video: false };
+          // a model run: its output 0
+          return runLightboxItem(r) ?? { id: r.id, url: r.image_urls?.[0], video: isVideoRow(r) };
         })}
         openId={stage.shellId((id) => byId.has(id))}
         // (a carousel's "<id>#k" opens through the same shellId: k = the slide)
@@ -700,7 +954,10 @@ export function GenGrid({
           const cg = carouselAt(it.id);
           if (cg) return <CarouselStage frame={cg.frame} pick={cg.pick} onPick={cstage.setPick} />;
           const sw = swapAt(it.id);
-          return sw ? stage.media(sw.frame, sw.pick) : null;
+          if (sw) return stage.media(sw.frame, sw.pick);
+          // a model run's sound / other file: the glyph (and the player)
+          const r = byId.get(it.id);
+          return r ? runStageOf(r) : null;
         }}
         topExtra={(it) => {
           const cg = carouselAt(it.id);
@@ -723,18 +980,30 @@ export function GenGrid({
         })()}
         onReuse={(it) => {
           const r = byId.get(it.id);
-          if (r && canReuse(r)) router.push(`/?reuse=${it.id}`);
+          if (r && canReuse(r)) router.push(reuseHref(r));
         }}
         renderRail={(it) => {
           const cg = carouselAt(it.id);
           if (cg) {
             const c = carouselOf(cg.group.lead);
-            return <CarouselRail frame={cg.frame} pick={cg.pick} onPick={cstage.setPick} who={{ name: c?.characterName ?? "", face: "" }} faceUrl="" />;
+            // the Why fold of the picked slide (slide 1 on the original), its pose left out (the rail shows it)
+            const slide = cg.group.slides[Math.max(0, cg.pick - 1)] ?? cg.group.lead;
+            return (
+              <>
+                <CarouselRail frame={cg.frame} pick={cg.pick} onPick={cstage.setPick} who={{ name: c?.characterName ?? "", face: "" }} faceUrl="" />
+                <WhyFold notes={jobNotes(slide.params, { pose: false })} />
+              </>
+            );
           }
           const sw = swapAt(it.id);
           if (sw) {
             const who = subjectOf(sw.job);
-            return <SwapRail job={sw.job} pick={sw.pick} lut={stage.lut} name={who.name} face={who.face} />;
+            return (
+              <>
+                <SwapRail job={sw.job} pick={sw.pick} lut={stage.lut} name={who.name} face={who.face} />
+                <WhyFold notes={jobNotes(byId.get(it.id)?.params)} />
+              </>
+            );
           }
           const r = byId.get(it.id);
           return r ? <LightboxRail row={r} /> : null;
@@ -746,8 +1015,14 @@ export function GenGrid({
             <button
               type="button"
               className="st-lbr-reuse"
-              onClick={() => router.push(`/?reuse=${it.id}`)}
-              title={sw ? "load this image’s exact inputs into Studio › Image · R" : "load this video’s exact inputs into the Studio · R"}
+              onClick={() => router.push(reuseHref(r))}
+              title={
+                isModelRunRow(r)
+                  ? "fill the Models page with this run’s inputs · R"
+                  : sw
+                    ? "load this image’s exact inputs into Studio › Image · R"
+                    : "load this video’s exact inputs into the Studio · R"
+              }
             >
               Reuse
             </button>
@@ -795,7 +1070,7 @@ export function GenGrid({
 
 // ── the lightbox's glass rail ──
 
-function LightboxRail({ row }: { row: GenRow }) {
+export function LightboxRail({ row }: { row: GenRow }) {
   const { meta: keys } = useKeyMeta();
   const f = rowFacts(row);
   const money = rowMoney(row);
@@ -807,6 +1082,15 @@ function LightboxRail({ row }: { row: GenRow }) {
     meta.push(["engine", `${engineName(up.engine)} · ${up.toolVersion}`]);
     if (f.seconds != null) meta.push(["length", fmtClock(f.seconds)]);
     if (up.sourceId) meta.push(["source", up.sourceId.slice(0, 4)]);
+  } else if (f.run) {
+    // a model run: what ran, what it was asked to do, the estimate, why
+    meta.push(["model", f.run.name]);
+    if (f.run.task) meta.push(["task", f.run.task]);
+    if (f.resolution || f.seconds != null) {
+      meta.push(["resolution · length", [f.resolution, f.seconds != null ? `${f.seconds} s` : null].filter(Boolean).join(" · ")]);
+    }
+    if (f.run.estimate.text) meta.push(["estimate", f.run.estimate.text]);
+    if (f.outputs.length > 1) meta.push(["outputs", String(f.outputs.length)]);
   } else if (f.wan) {
     meta.push(["resolution · length", [f.resolution, f.seconds != null ? `${f.seconds} s` : null].filter(Boolean).join(" · ") || "—"]);
     meta.push(["model", row.model ?? "wan3"]);
@@ -822,7 +1106,7 @@ function LightboxRail({ row }: { row: GenRow }) {
     if (p.seed != null) meta.push(["seed", String(p.seed)]);
   }
   if (f.elapsed != null) meta.push(["time", `${f.elapsed.toFixed(1)} s`]);
-  if (money) meta.push(["cost", f.wan || up ? `${money.short} · Atlas key` : money.long]);
+  if (money) meta.push(["cost", f.wan || up ? `${money.short} · your key` : money.long]);
   if (f.wan || up) meta.push(["key", keyRefText(rowAtlasKey(row, keys))]);
   return (
     <>
@@ -844,12 +1128,12 @@ function LightboxRail({ row }: { row: GenRow }) {
         <div className="st-lbr-ins">
           {f.inputs.map((i) => (
             <InputLink key={`${i.token}-${i.url}`} url={i.url} token={i.token} what={i.what} className="pic">
-              <InputPic url={i.url} video={i.video} flow />
+              <InputPic url={i.url} video={i.video} kind={i.kind} flow />
             </InputLink>
           ))}
         </div>
       )}
-      {!f.wan && f.promptText && <p className="rs-lb-prompt">{f.promptText}</p>}
+      {(!f.wan || f.run) && f.promptText && <p className="rs-lb-prompt">{f.promptText}</p>}
       <div className="st-lbr-meta">
         {meta.map(([k, v]) => (
           <div key={k}>
@@ -858,8 +1142,12 @@ function LightboxRail({ row }: { row: GenRow }) {
           </div>
         ))}
       </div>
+      {/* a model run's outputs: "n outputs" with links (the stage plays a sound) */}
+      {f.run && <RunOutputs outs={f.outputs} player={false} />}
       {/* R13: the prompt that shipped (the hand edit when there was one), full text + Copy */}
-      {f.wan && <ShippedPrompt params={p} />}
+      {f.wan && !f.run && <ShippedPrompt params={p} />}
+      {/* why it was made (2026-10-06): the note, its author, the job's notes — under the prompt */}
+      <WhyFold notes={jobNotes(row.params)} />
     </>
   );
 }
@@ -868,14 +1156,21 @@ function LightboxRail({ row }: { row: GenRow }) {
 
 export function GenRail({
   row,
+  group,
   onOpen,
+  onSent,
 }: {
   row: GenRow | null;
+  /** a carousel's slide rows (the row is one of them): "Mark sent" marks every done slide */
+  group?: readonly GenRow[];
   /** open the lightbox on this row */
   onOpen: (id: string) => void;
+  /** put a sent mark on the loaded rows (null = remove it) — the tiles' chips follow at once */
+  onSent?: (ids: readonly string[], mark: SentMark | null) => void;
 }) {
   const router = useRouter();
   const { meta: keys } = useKeyMeta();
+  const [sending, setSending] = useState(false);
   if (!row) {
     return (
       <div className="st-hsel-none">
@@ -886,24 +1181,44 @@ export function GenRail({
   }
   const f = rowFacts(row);
   const money = rowMoney(row);
-  const p = obj(row.params);
   const failed = row.status === "failed";
   const done = row.status === "completed";
   const up = upscaleOf(row);
   const cr = carouselOf(row);
-  const specs = cr
-    ? [`carousel · ${cr.of} slide${cr.of === 1 ? "" : "s"}`, cr.shot, "nano banana"].filter(Boolean).join(" · ")
-    : up
-    ? [upscaleTitle(up), f.seconds != null ? fmtClock(f.seconds) : null, engineName(up.engine)].filter(Boolean).join(" · ")
-    : f.wan
-    ? [f.resolution, f.seconds != null ? `${f.seconds} s` : null, row.model ?? "wan3"].filter(Boolean).join(" · ")
-    : [
-        typeof p.width === "number" && typeof p.height === "number" ? `${p.width} × ${p.height}` : null,
-        row.model,
-        p.seed != null ? `seed ${p.seed}` : null,
-      ]
-        .filter(Boolean)
-        .join(" · ");
+  const specs = specsOf(row, f);
+  // sent (see the header): the done rows this panel marks — the row, or a carousel's done slides
+  const targets = (group?.length ? group : [row]).filter((r) => r.status === "completed");
+  const marks = targets.map((r) => readSent(r.params));
+  const shownMark = marks.find((m) => m !== null) ?? null;
+  const allSent = targets.length > 0 && marks.every((m) => m !== null);
+  const toggleSent = async () => {
+    const sent = !allSent;
+    const rows = targets.filter((r) => (readSent(r.params) !== null) !== sent);
+    if (!rows.length || sending) return;
+    const before = new Map(rows.map((r) => [r.id, readSent(r.params)]));
+    const putBack = (ids: readonly string[]) => ids.forEach((id) => onSent?.([id], before.get(id) ?? null));
+    onSent?.([...before.keys()], sent ? sentMark("user", "") : null);
+    setSending(true);
+    try {
+      const res = await fetch("/api/history/sent", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ids: [...before.keys()], sent }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string; updated?: string[]; skipped?: string[]; sent?: SentMark | null };
+      if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+      if (sent && body.sent && body.updated?.length) onSent?.(body.updated, body.sent);
+      if (body.skipped?.length) {
+        putBack(body.skipped);
+        toast({ title: "Not marked", detail: "only a finished job can be marked sent" });
+      }
+    } catch (e) {
+      putBack([...before.keys()]);
+      toast({ title: sent ? "Couldn't mark it sent" : "Couldn't unmark it", detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setSending(false);
+    }
+  };
   return (
     <>
       <div className="st-hsel">
@@ -914,7 +1229,7 @@ export function GenRail({
           onClick={() => onOpen(row.id)}
           title={done ? "open full size · sound on" : undefined}
         >
-          {done && f.url && <InputPic url={f.url} video={f.video} />}
+          {done && f.url && <InputPic url={f.url} video={f.video} kind={f.media} />}
           {!done && !failed && <span className="st-shimmer" />}
         </button>
         <div className="facts">
@@ -928,16 +1243,18 @@ export function GenRail({
           {failed && <span className="dim">nothing charged</span>}
           {(f.wan || up) && <span className="dim" data-gen-key>Key: {keyRefText(rowAtlasKey(row, keys))}</span>}
           <span className="dim">{new Date(row.created_at).toLocaleDateString([], { day: "numeric", month: "short" })} · {hhmm(row.created_at)}</span>
+          {shownMark && <span className="dim" data-gen-sent>↗ {sentTitle(shownMark)}</span>}
         </div>
       </div>
       {failed && row.error && <div className="st-hsel-err">{row.error}</div>}
+      {f.run && <RunOutputs outs={f.outputs} player />}
       <span className="st-h">Exact inputs</span>
       {f.inputs.length > 0 ? (
         <div className="st-hin">
           {f.inputs.map((i) => (
             <InputLink key={`${i.token}-${i.url}`} url={i.url} token={i.token} what={i.what ?? i.label} className="i">
               <span className="pic">
-                <InputPic url={i.url} video={i.video} flow />
+                <InputPic url={i.url} video={i.video} kind={i.kind} flow />
               </span>
               <span className="tok">{i.token}</span>
             </InputLink>
@@ -945,17 +1262,44 @@ export function GenRail({
         </div>
       ) : (
         <span className="st-hsel-dim">
-          {cr ? "The photo isn't stored for this carousel." : f.wan ? "This video predates input storage." : "No input pictures — the prompt and settings are the inputs."}
+          {cr
+            ? "The photo isn't stored for this carousel."
+            : f.run
+              ? "No input files — the prompt and settings are the inputs."
+              : f.wan
+                ? "This video predates input storage."
+                : "No input pictures — the prompt and settings are the inputs."}
         </span>
       )}
       <div className="st-hprompt">{up ? "An upscale has no prompt." : f.promptText || "(no prompt)"}</div>
+      <WhyFold notes={jobNotes(row.params, { pose: !cr })} />
+      {targets.length > 0 && (
+        <div className="st-hsel-acts">
+          <button
+            type="button"
+            className="st-btn st-hsent"
+            data-gen-mark-sent
+            disabled={sending}
+            onClick={() => void toggleSent()}
+            title={allSent ? "remove the sent mark" : `mark ${cr ? "this carousel" : "it"} sent — handed off for posting (the Sent filter lists them)`}
+          >
+            {allSent ? "Unmark" : "↗ Mark sent"}
+          </button>
+        </div>
+      )}
       <div className="st-hsel-acts">
         <button
           type="button"
           className="st-btn primary"
           disabled={!canReuse(row)}
-          onClick={() => router.push(`/?reuse=${row.id}`)}
-          title={canReuse(row) ? "load this generation’s exact inputs into the Studio" : REMOVED_TITLE}
+          onClick={() => router.push(reuseHref(row))}
+          title={
+            !canReuse(row)
+              ? REMOVED_TITLE
+              : isModelRunRow(row)
+                ? "fill the Models page with this run’s exact inputs"
+                : "load this generation’s exact inputs into the Studio"
+          }
         >
           Reuse exact inputs
         </button>

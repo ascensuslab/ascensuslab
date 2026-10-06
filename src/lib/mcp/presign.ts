@@ -6,6 +6,8 @@
 // "character not found"), wardrobe / backgrounds / misc → wardrobe/{user}/outfit|background|misc/; the URL is
 // signed for exactly this Content-Type and Content-Length, valid 600 s. Its refusals use the route's words.
 // (Glue candidate: the route could call presignUpload — one core, as with trimServer.)
+// 2026-10-06 (docs/MODELS.md slice C, Fable): the MCP also takes audio/* (≤ 50 MB, into uploads/{user}/ only) — a voice
+// track for run_model's lipsync / avatar models need not be a data: URI. The route is unchanged (the app uploads none).
 
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -19,6 +21,8 @@ import { wardrobePrefix } from "@/lib/wardrobeServer";
 /** the route's caps */
 export const PRESIGN_MAX_VIDEO_BYTES = 500 * 1024 * 1024;
 export const PRESIGN_MAX_IMAGE_BYTES = 32 * 1024 * 1024;
+/** the MCP's own (2026-10-06): an audio input for run_model */
+export const PRESIGN_MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 export const PRESIGN_EXPIRES_S = 600;
 
 /** A wardrobe scope → its folder under wardrobe/{user}/ (the route's WARDROBE_FOLDER). */
@@ -43,8 +47,9 @@ export async function presignUpload(admin: SupabaseClient, userId: string, input
   const bytes = Number(input.sizeBytes);
   const isVideo = contentType.startsWith("video/");
   const isImage = contentType.startsWith("image/");
-  if (!isVideo && !isImage) throw new McpRefusal("only image/* or video/* uploads");
-  const cap = isVideo ? PRESIGN_MAX_VIDEO_BYTES : PRESIGN_MAX_IMAGE_BYTES;
+  const isAudio = contentType.startsWith("audio/");
+  if (!isVideo && !isImage && !isAudio) throw new McpRefusal("only image/*, video/* or audio/* uploads");
+  const cap = isVideo ? PRESIGN_MAX_VIDEO_BYTES : isAudio ? PRESIGN_MAX_AUDIO_BYTES : PRESIGN_MAX_IMAGE_BYTES;
   if (!Number.isFinite(bytes) || bytes <= 0 || bytes > cap) {
     throw new McpRefusal(`file must be 1 byte – ${Math.round(cap / 1024 / 1024)} MB`);
   }
@@ -63,7 +68,7 @@ export async function presignUpload(admin: SupabaseClient, userId: string, input
       folder = `${wardrobePrefix(userId)}/${sub}`;
     }
   }
-  const ext = (input.filename.match(/\.[a-z0-9]{1,8}$/i)?.[0] ?? (isVideo ? ".mp4" : ".png")).toLowerCase();
+  const ext = (input.filename.match(/\.[a-z0-9]{1,8}$/i)?.[0] ?? (isVideo ? ".mp4" : isAudio ? ".mp3" : ".png")).toLowerCase();
   const key = `${folder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
   const uploadUrl = await getSignedUrl(
     r2Client(),

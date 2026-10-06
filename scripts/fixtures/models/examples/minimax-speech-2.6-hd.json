@@ -1,0 +1,21 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "minimax/speech-2.6-hd",
+        "text": "Night falls gently across the landscape, revealing a sky filled with countless stars. The Milky Way stretches overhead like a timeless river of light. Far from the noise of the world, every quiet moment beneath the stars becomes a reminder of how vast and beautiful our universe truly is.",
+        "voice_id": "Deep_Voice_Man",
+        "speed": 1,
+        "vol": 1,
+        "pitch": 0,
+        "format": "mp3",
+        "sample_rate": 32000
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/audios/7959e841cbbf703d5373989afdcb0c3c.mp3"
+        ]
+      }
+    }
+  ]
+}

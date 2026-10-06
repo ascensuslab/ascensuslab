@@ -1,0 +1,19 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "xai/grok-imagine-image-2.0-developer/text-to-image",
+        "prompt": "A vast battlefield outside the ancient city of Troy, thousands of Greek and Trojan warriors clashing beneath towering stone walls. Heroes in bronze armor ride chariots through clouds of dust, giant banners wave in the wind, while the golden light of sunset illuminates the legendary battlefield. The scale of war stretches beyond the horizon, cinematic epic composition, Homeric mythology, dramatic storytelling, ultra realistic, IMAX movie frame, 8K masterpiece.",
+        "num_images": 1,
+        "aspect_ratio": "19.5:9",
+        "resolution": "1k",
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/bc02a9d88b3d7aa33fd7b290f6fc776b.jpg"
+        ]
+      }
+    }
+  ]
+}

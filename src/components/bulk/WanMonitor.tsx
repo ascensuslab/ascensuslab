@@ -243,7 +243,7 @@ function Row({
             type="button"
             className="st-link"
             disabled={e.running}
-            title="Sends every failed clip again — a new video on your Atlas key each"
+            title="Sends every failed clip again — a new video on your key each"
             onClick={() => void e.retryLoop()}
           >
             Retry
@@ -309,7 +309,7 @@ function Rail({
       onClick={async () => {
         const ok = await confirm({
           title: "Cancel this batch?",
-          body: "Nothing more is sent. Clips already on Atlas still finish — and are billed to your key.",
+          body: "Nothing more is sent. Clips already sent still finish — and are billed to your key.",
           confirmLabel: "Cancel batch",
           cancelLabel: "Keep it running",
           danger: true,
@@ -339,7 +339,7 @@ function Rail({
             type="button"
             className="st-mbtn"
             disabled={counts.failed === 0 || e.running || cancelled}
-            title={counts.failed > 0 ? "Sends every failed clip again — a new video on your Atlas key each" : undefined}
+            title={counts.failed > 0 ? "Sends every failed clip again — a new video on your key each" : undefined}
             onClick={() => void e.retryLoop()}
           >
             Retry {counts.failed} failed
@@ -397,7 +397,7 @@ function Rail({
         <span className="st-h">Cost</span>
         <div className="r">
           <span>
-            <span className="num">{counts.done}</span> done · Atlas key
+            <span className="num">{counts.done}</span> done · your key
           </span>
           <span className="num">{fmtUsdFlat(doneUsd)}</span>
         </div>

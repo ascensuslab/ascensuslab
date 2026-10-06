@@ -1,0 +1,21 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "size": "768x1024",
+        "prompt": "Generate an X screenshot discussing GPT Image 2.0.",
+        "enable_base64_output": false,
+        "enable_sync_mode": false,
+        "output_format": "jpeg",
+        "quality": "medium",
+        "moderation": "low",
+        "model": "openai/gpt-image-2-developer/text-to-image"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/e959bae8b0dcd4713ac4ed76608c3174.jpg"
+        ]
+      }
+    }
+  ]
+}

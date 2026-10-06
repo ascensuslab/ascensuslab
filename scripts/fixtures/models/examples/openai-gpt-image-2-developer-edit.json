@@ -1,0 +1,24 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "size": "2048x1152",
+        "images": [
+          "https://static.atlascloud.ai/media/images/9bf0d8b1576c1eccca6be2bacb373281.jpg"
+        ],
+        "prompt": "Generate a game GUI interface based on the style of the images.",
+        "enable_base64_output": false,
+        "enable_sync_mode": false,
+        "output_format": "jpeg",
+        "quality": "medium",
+        "moderation": "low",
+        "model": "openai/gpt-image-2-developer/edit"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/e3223717fd8a70ece581639ce05a96af.jpg"
+        ]
+      }
+    }
+  ]
+}

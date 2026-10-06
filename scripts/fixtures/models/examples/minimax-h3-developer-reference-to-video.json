@@ -1,0 +1,25 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "minimax/h3-developer/reference-to-video",
+        "resolution": "480P",
+        "duration": 5,
+        "seed": -1,
+        "num_inference_steps": 50,
+        "refers": [
+          {
+            "url": "https://atlas-img-dev.oss-us-west-1.aliyuncs.com/images/42f58a10-aa74-493d-95b2-d1f2a696ba9f.jpg",
+            "type": "image"
+          }
+        ],
+        "prompt": "The race car driver raises a hand in celebration of the victory."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/cfba01bd110a56dc8f608fd0ff6b46dd.mp4"
+        ]
+      }
+    }
+  ]
+}

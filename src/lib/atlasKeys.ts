@@ -51,7 +51,7 @@ export function rowAtlasKey(
   const dead = id ? known?.deleted.find((k) => k.id === id) : undefined;
   if (dead) return { id, name: dead.name, last4: dead.last4, deleted: true };
   if (!str(snap.last4)) return null; // an id alone that no list knows: nothing to show
-  return { id, name: str(snap.name) || "Atlas key", last4: str(snap.last4), deleted: false };
+  return { id, name: str(snap.name) || "API key", last4: str(snap.last4), deleted: false };
 }
 
 /** "Work key ····99ee" · "Work key ····99ee (deleted)" · "key not recorded" */
@@ -66,7 +66,7 @@ export function readKeyState(b: unknown): KeyState | null {
   if (!Array.isArray(o.keys)) return null;
   const sum = (v: unknown): KeySummary | null => {
     const x = obj(v);
-    return str(x.id) ? { id: str(x.id), name: str(x.name) || "Atlas key", last4: str(x.last4) || "????" } : null;
+    return str(x.id) ? { id: str(x.id), name: str(x.name) || "API key", last4: str(x.last4) || "????" } : null;
   };
   const keys = (o.keys as unknown[])
     .map((k) => {

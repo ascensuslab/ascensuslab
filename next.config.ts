@@ -39,6 +39,8 @@ const nextConfig: NextConfig = {
     "/api/bulk/batch-carousel": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/bulk/generate-carousel": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/mcp/*": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    // Models (2026-10-06, docs/MODELS.md): the generic run measures input clips with ffmpeg and reads pictures with sharp
+    "/api/models/run": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/bulk/analyze-wan": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/bulk/generate-wan": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     // Posters (2026-10-06): the on-demand route, the settle's three callers, the trending copy
@@ -60,9 +62,8 @@ const nextConfig: NextConfig = {
       { source: "/next/credits", destination: "/credits", permanent: false },
       { source: "/next/login", destination: "/login", permanent: false },
       { source: "/next/signup", destination: "/signup", permanent: false },
-      // Models (2026-08-13), the Library (2026-08-18) and Carousels (2026-09-26,
-      // with the image pipeline) were removed — stale links land on the Studio.
-      { source: "/models", destination: "/", permanent: false },
+      // The Library (2026-08-18) and the old Carousels (2026-09-26, with the image pipeline) were removed —
+      // stale links land on the Studio. (/models is a page again since 2026-10-06: the generic model runs.)
       { source: "/imports", destination: "/", permanent: false },
       { source: "/carousels", destination: "/", permanent: false },
       { source: "/carousels/:carouselId", destination: "/", permanent: false },

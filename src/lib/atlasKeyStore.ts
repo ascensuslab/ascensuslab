@@ -30,7 +30,7 @@ export class AtlasKeyInputError extends Error {
 function secretKey(): Buffer {
   const secret = process.env.ATLAS_KEY_SECRET;
   if (!secret || secret.length < 16) {
-    throw new AtlasKeyConfigError("ATLAS_KEY_SECRET is not set — Atlas keys cannot be stored or read");
+    throw new AtlasKeyConfigError("the key secret is not configured (ATLAS_KEY_SECRET) — keys cannot be stored or read");
   }
   return createHash("sha256").update(secret).digest();
 }
@@ -44,7 +44,7 @@ function encryptAtlasKey(plain: string): string {
 }
 
 function decryptAtlasKey(stored: string): string {
-  if (!stored.startsWith("v1:")) throw new AtlasKeyConfigError("unknown atlas key ciphertext version");
+  if (!stored.startsWith("v1:")) throw new AtlasKeyConfigError("unknown key ciphertext version");
   const raw = Buffer.from(stored.slice(3), "base64");
   const iv = raw.subarray(0, 12);
   const tag = raw.subarray(12, 28);
@@ -89,7 +89,7 @@ type KeyRow = {
 };
 const COLS = "id, name, key_last4, active, created_at, deleted_at";
 
-const summaryOf = (r: KeyRow): AtlasKeySummary => ({ id: r.id, name: r.name || "Atlas key", last4: r.key_last4 ?? "????" });
+const summaryOf = (r: KeyRow): AtlasKeySummary => ({ id: r.id, name: r.name || "API key", last4: r.key_last4 ?? "????" });
 
 /** A name as typed → trimmed, one line, 1–40 characters; else an AtlasKeyInputError. */
 export function cleanKeyName(raw: unknown): string {
@@ -236,7 +236,7 @@ export async function activateAtlasKey(db: SupabaseClient, userId: string, id: s
 
 /** Add a key: checked with Atlas first (validateAtlasKey — free), stored encrypted. It becomes
  *  the active key when the user has no active key (their first) or when `activate` is asked;
- *  otherwise it is added inactive. No name → "Atlas key" for the first, "Atlas key N" after. */
+ *  otherwise it is added inactive. No name → "API key" for the first, "API key N" after. */
 export async function addAtlasKey(
   db: SupabaseClient,
   userId: string,
@@ -246,10 +246,10 @@ export async function addAtlasKey(
   if (plain.length < 8) throw new AtlasKeyInputError("that doesn't look like an API key");
   const current = await listAtlasKeys(db, userId);
   const name = input.name === undefined || input.name === null || input.name === ""
-    ? (current.length === 0 ? "Atlas key" : `Atlas key ${current.length + 1}`)
+    ? (current.length === 0 ? "API key" : `API key ${current.length + 1}`)
     : cleanKeyName(input.name);
   const check = await validateAtlasKey(plain);
-  if (!check.valid) throw new AtlasKeyInputError(check.reason ?? "Atlas rejected this key");
+  if (!check.valid) throw new AtlasKeyInputError(check.reason ?? "the key was refused");
   const ciphertext = encryptAtlasKey(plain);
   const now = new Date().toISOString();
   const { data, error } = await db

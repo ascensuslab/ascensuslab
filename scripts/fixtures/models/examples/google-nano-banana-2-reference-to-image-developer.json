@@ -1,0 +1,32 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "google/nano-banana-2/reference-to-image-developer",
+        "video_clips": [
+          {
+            "url": "https://www.youtube.com/watch?v=TnG89ChN9LQ",
+            "start": 1,
+            "ends": 5,
+            "fps": 1
+          }
+        ],
+        "enable_base64_output": false,
+        "enable_sync_mode": false,
+        "enable_web_search": false,
+        "resolution": "2k",
+        "thinking_level": "default",
+        "images": [
+          "https://static.atlascloud.ai/media/images/27bf9a21998eaf40cf324c0b699ee08f.jpg"
+        ],
+        "aspect_ratio": "16:9",
+        "prompt": "Integrate the car from the image into the video's environment."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/1513aae63dbae1fd68bfeb85f98b8f84.jpg"
+        ]
+      }
+    }
+  ]
+}

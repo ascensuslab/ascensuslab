@@ -7,6 +7,8 @@
 // Replaces RailShell (2026-09-26): same destinations, same batch-monitor link logic.
 // Board and Describe (and their BETA tag) were removed on 2026-10-06 (Daniel: "completely
 // remove the Describe and Board features … they are useless").
+// Models (2026-10-07, design/handoff-agentic-2026-10-06 CHANGES.md "Shell"): between Batch monitor and
+// Trending — three stacked layers; on the phone it is a row in the Account sheet (the tab bar is unchanged).
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -23,6 +25,7 @@ export type RailDest =
   | "characters"
   | "bulk"
   | "batch"
+  | "models"
   | "history"
   | "trending"
   | "agent"
@@ -35,6 +38,7 @@ const ICON: Record<RailDest, string> = {
   characters: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4.5 20.5c1.2-3.8 4.2-5.5 7.5-5.5s6.3 1.7 7.5 5.5",
   bulk: "M4 4h6.5v6.5H4z M13.5 4H20v6.5h-6.5z M4 13.5h6.5V20H4z M13.5 13.5H20V20h-6.5z",
   batch: "M3 12h4l3-7.5 4 15 3-7.5h4",
+  models: "M12 3.5l8 4.5-8 4.5-8-4.5z M4 12.5l8 4.5 8-4.5 M4 16.5l8 4.5 8-4.5", // the Models page (2026-10-07): three stacked layers
   history: "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z M12 7.5V12l3 2",
   trending: "M3.5 16.5l5.5-5.5 4 4 7.5-7.5 M15 7.5h5.5V13", // the agency feed (2026-09-30)
   agent: "M9 3.5v4 M15 3.5v4 M6.5 7.5h11v3a5.5 5.5 0 0 1-11 0z M12 16v4.5", // the Agent page (2026-10-02): a plug
@@ -68,7 +72,7 @@ function SidebarIcon({ open }: { open?: boolean }) {
   );
 }
 
-type Item = {
+export type Item = {
   dest: Exclude<RailDest, "costs">;
   label: string;
   title: string;
@@ -79,6 +83,25 @@ type Item = {
 };
 
 const DOCK_KEY = "rs.dock";
+
+/** The dock's destinations, top to bottom (`batchHref` null = no batch yet: the monitor item is disabled). */
+export function dockItems(batchHref: string | null): Item[] {
+  return [
+    { dest: "studio", label: "Studio", title: "Studio", href: "/" },
+    { dest: "characters", label: "Characters", title: "Characters", href: "/characters" },
+    { dest: "bulk", label: "Bulk", title: "Bulk", href: "/bulk" },
+    {
+      dest: "batch",
+      label: "Batch monitor",
+      title: batchHref ? "Batch monitor — latest batch" : "Batch monitor — open a batch from Bulk",
+      href: batchHref,
+    },
+    { dest: "models", label: "Models", title: "Models — the models the agent can run", href: "/models" },
+    { dest: "trending", label: "Trending", title: "Trending — connected to Ascensus", href: "/trending", ascensus: true },
+    { dest: "agent", label: "Agent", title: "Agent — connect Claude to Realstagram", href: "/agent" },
+    { dest: "history", label: "History", title: "History", href: "/history" },
+  ];
+}
 
 /** The phone's bottom tab bar (≤ 700 px, design/handoff-mobile-2026-09-27 "Shell"): Studio ·
  *  Characters · History · Costs · Account — an icon in a 52×28 pill (active --surface-3) over a
@@ -179,20 +202,7 @@ function DeskDock({ active }: { active: RailDest }) {
     } catch {}
   }
 
-  const items: Item[] = [
-    { dest: "studio", label: "Studio", title: "Studio", href: "/" },
-    { dest: "characters", label: "Characters", title: "Characters", href: "/characters" },
-    { dest: "bulk", label: "Bulk", title: "Bulk", href: "/bulk" },
-    {
-      dest: "batch",
-      label: "Batch monitor",
-      title: batchHref ? "Batch monitor — latest batch" : "Batch monitor — open a batch from Bulk",
-      href: batchHref,
-    },
-    { dest: "trending", label: "Trending", title: "Trending — connected to Ascensus", href: "/trending", ascensus: true },
-    { dest: "agent", label: "Agent", title: "Agent — connect Claude to Realstagram", href: "/agent" },
-    { dest: "history", label: "History", title: "History", href: "/history" },
-  ];
+  const items = dockItems(batchHref);
 
   const name = displayName || email || "";
   return (

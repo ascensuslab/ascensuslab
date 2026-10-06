@@ -1,0 +1,541 @@
+{
+  "info": {
+    "title": "AtlasCloud API",
+    "version": "1.0.0",
+    "description": "The AtlasCloud API."
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/model/generateAudio": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "The request status."
+          }
+        }
+      },
+      "x-api-name": "model_run"
+    },
+    "/api/v1/model/prediction/{request_id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "description": "Request ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "Result of the request."
+          }
+        }
+      },
+      "x-api-name": "model_result"
+    }
+  },
+  "components": {
+    "schemas": {
+      "Input": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "model name",
+            "default": "elevenlabs/v3/text-to-speech"
+          },
+          "text": {
+            "description": "The text to convert to speech. Maximum 5,000 characters.",
+            "type": "string",
+            "maxLength": 5000,
+            "minLength": 1
+          },
+          "voice": {
+            "description": "Voice identifier. Multilingual voices (Bella, Charlie, Liam, Jessica) support all languages; other voices are optimized for their native language and will cascade-update the language field.",
+            "type": "string",
+            "default": "hpp4J3VqNfWAUOO0d1Us",
+            "enum": [
+              "hpp4J3VqNfWAUOO0d1Us",
+              "CwhRBWXzGAHq8TQ4Fs17",
+              "EXAVITQu4vr4xnSDxMaL",
+              "FGY2WhTYpPnrIDTdsKH5",
+              "IKne3meq5aSn9XLyUdCD",
+              "JBFqnCBsd6RMkjVDRZzb",
+              "N2lVS1w4EtoT3dr4eOWO",
+              "SAz9YHcvj6GT2YYXdXww",
+              "SOYHLrjzK2X1ezoPC6cr",
+              "TX3LPaxmHKxFdv7VOQHJ",
+              "Xb7hH8MSUJpSbSDYk0k2",
+              "XrExE9yKIg1WjnnlVkGX",
+              "bIHbv24MWmeRgasZH58o",
+              "cgSgspJ2msm6clMCkdW9",
+              "cjVigY5qzO86Huf0OWal",
+              "iP95p4xoKVk53GoZ742B",
+              "nPczCjzI2devNBz1zQrb",
+              "onwK4e9ZLuTAKqWW03F9",
+              "pFZP5JQG7iQjIQuC4Bku",
+              "pNInz6obpgDQGcFmaJgB",
+              "pqHfZKP75CvOlQylNhV4"
+            ],
+            "x-ui-component": "select",
+            "x-enum-options": {
+              "hpp4J3VqNfWAUOO0d1Us": {
+                "name": "Bella",
+                "language": "en-US",
+                "gender": "female",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_bella.mp3"
+              },
+              "CwhRBWXzGAHq8TQ4Fs17": {
+                "name": "Roger",
+                "language": "en-US",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_roger.mp3"
+              },
+              "EXAVITQu4vr4xnSDxMaL": {
+                "name": "Sarah",
+                "language": "en-US",
+                "gender": "female",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_sarah.mp3"
+              },
+              "FGY2WhTYpPnrIDTdsKH5": {
+                "name": "Laura",
+                "language": "fr",
+                "gender": "female",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_laura.mp3"
+              },
+              "IKne3meq5aSn9XLyUdCD": {
+                "name": "Charlie",
+                "language": "zh-CN",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_charlie.mp3"
+              },
+              "JBFqnCBsd6RMkjVDRZzb": {
+                "name": "George",
+                "language": "ja",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_george.mp3"
+              },
+              "N2lVS1w4EtoT3dr4eOWO": {
+                "name": "Callum",
+                "language": "en-US",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_callum.mp3"
+              },
+              "SAz9YHcvj6GT2YYXdXww": {
+                "name": "River",
+                "language": "zh-CN",
+                "gender": "female",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_river.mp3"
+              },
+              "SOYHLrjzK2X1ezoPC6cr": {
+                "name": "Harry",
+                "language": "en-US",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_harry.mp3"
+              },
+              "TX3LPaxmHKxFdv7VOQHJ": {
+                "name": "Liam",
+                "language": "de",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_liam.mp3"
+              },
+              "Xb7hH8MSUJpSbSDYk0k2": {
+                "name": "Alice",
+                "language": "ja",
+                "gender": "female",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_alice.mp3"
+              },
+              "XrExE9yKIg1WjnnlVkGX": {
+                "name": "Matilda",
+                "language": "it",
+                "gender": "female",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_matilda.mp3"
+              },
+              "bIHbv24MWmeRgasZH58o": {
+                "name": "Will",
+                "language": "es",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_will.mp3"
+              },
+              "cgSgspJ2msm6clMCkdW9": {
+                "name": "Jessica",
+                "language": "en-US",
+                "gender": "female",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_jessica.mp3"
+              },
+              "cjVigY5qzO86Huf0OWal": {
+                "name": "Eric",
+                "language": "fr",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_eric.mp3"
+              },
+              "iP95p4xoKVk53GoZ742B": {
+                "name": "Chris",
+                "language": "en-US",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_chris.mp3"
+              },
+              "nPczCjzI2devNBz1zQrb": {
+                "name": "Brian",
+                "language": "en-US",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_brian.mp3"
+              },
+              "onwK4e9ZLuTAKqWW03F9": {
+                "name": "Daniel",
+                "language": "en-US",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_daniel.mp3"
+              },
+              "pFZP5JQG7iQjIQuC4Bku": {
+                "name": "Lily",
+                "language": "en-US",
+                "gender": "female",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_lily.mp3"
+              },
+              "pNInz6obpgDQGcFmaJgB": {
+                "name": "Adam",
+                "language": "en-US",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_adam.mp3"
+              },
+              "pqHfZKP75CvOlQylNhV4": {
+                "name": "Bill",
+                "language": "en-US",
+                "gender": "male",
+                "example": "https://static.atlascloud.ai/media/audios/voice_preview_bill.mp3"
+              }
+            }
+          },
+          "language_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Language code (ISO 639-1) used to enforce a language for the model."
+          },
+          "stability": {
+            "default": 0.5,
+            "minimum": 0,
+            "type": "number",
+            "maximum": 1,
+            "description": "Voice stability (0-1)"
+          },
+          "apply_text_normalization": {
+            "default": "auto",
+            "type": "string",
+            "enum": [
+              "auto",
+              "on",
+              "off"
+            ],
+            "description": "This parameter controls text normalization with three modes: 'auto', 'on', and 'off'. When set to 'auto', the system will automatically decide whether to apply text normalization (e.g., spelling out numbers). With 'on', text normalization will always be applied, while with 'off', it will be skipped."
+          }
+        },
+        "required": [
+          "model",
+          "text"
+        ],
+        "type": "object",
+        "x-order-properties": [
+          "model",
+          "text",
+          "voice",
+          "stability",
+          "apply_text_normalization"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "voice": {
+                  "enum": [
+                    "IKne3meq5aSn9XLyUdCD",
+                    "SAz9YHcvj6GT2YYXdXww"
+                  ]
+                }
+              },
+              "required": [
+                "voice"
+              ]
+            },
+            "then": {
+              "properties": {
+                "language_code": {
+                  "const": "zh"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "voice": {
+                  "enum": [
+                    "JBFqnCBsd6RMkjVDRZzb",
+                    "Xb7hH8MSUJpSbSDYk0k2"
+                  ]
+                }
+              },
+              "required": [
+                "voice"
+              ]
+            },
+            "then": {
+              "properties": {
+                "language_code": {
+                  "const": "ja"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "voice": {
+                  "enum": [
+                    "XrExE9yKIg1WjnnlVkGX"
+                  ]
+                }
+              },
+              "required": [
+                "voice"
+              ]
+            },
+            "then": {
+              "properties": {
+                "language_code": {
+                  "const": "it"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "voice": {
+                  "enum": [
+                    "FGY2WhTYpPnrIDTdsKH5",
+                    "cjVigY5qzO86Huf0OWal"
+                  ]
+                }
+              },
+              "required": [
+                "voice"
+              ]
+            },
+            "then": {
+              "properties": {
+                "language_code": {
+                  "const": "fr"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "voice": {
+                  "enum": [
+                    "TX3LPaxmHKxFdv7VOQHJ"
+                  ]
+                }
+              },
+              "required": [
+                "voice"
+              ]
+            },
+            "then": {
+              "properties": {
+                "language_code": {
+                  "const": "de"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "voice": {
+                  "enum": [
+                    "bIHbv24MWmeRgasZH58o"
+                  ]
+                }
+              },
+              "required": [
+                "voice"
+              ]
+            },
+            "then": {
+              "properties": {
+                "language_code": {
+                  "const": "es"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "voice": {
+                  "enum": [
+                    "hpp4J3VqNfWAUOO0d1Us",
+                    "CwhRBWXzGAHq8TQ4Fs17",
+                    "EXAVITQu4vr4xnSDxMaL",
+                    "N2lVS1w4EtoT3dr4eOWO",
+                    "SOYHLrjzK2X1ezoPC6cr",
+                    "cgSgspJ2msm6clMCkdW9",
+                    "iP95p4xoKVk53GoZ742B",
+                    "nPczCjzI2devNBz1zQrb",
+                    "onwK4e9ZLuTAKqWW03F9",
+                    "pFZP5JQG7iQjIQuC4Bku",
+                    "pNInz6obpgDQGcFmaJgB",
+                    "pqHfZKP75CvOlQylNhV4"
+                  ]
+                }
+              },
+              "required": [
+                "voice"
+              ]
+            },
+            "then": {
+              "properties": {
+                "language_code": {
+                  "const": "en-US"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "PredictionResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "description": "HTTP status code of the response.",
+            "type": "integer"
+          },
+          "message": {
+            "description": "Human-readable message; non-empty on failure.",
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "description": "Unique identifier for the prediction.",
+                "type": "string"
+              },
+              "model": {
+                "description": "Model ID used for the prediction.",
+                "type": "string"
+              },
+              "outputs": {
+                "description": "Array of URLs to the generated content. Null when status is not completed.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "nullable": true
+              },
+              "urls": {
+                "description": "Object containing related API endpoints.",
+                "type": "object",
+                "properties": {
+                  "get": {
+                    "description": "URL to poll for the prediction result.",
+                    "type": "string",
+                    "format": "uri"
+                  }
+                }
+              },
+              "has_nsfw_contents": {
+                "description": "Array of boolean values indicating NSFW detection for each output. Null if not applicable.",
+                "type": "array",
+                "items": {
+                  "type": "boolean"
+                },
+                "nullable": true
+              },
+              "status": {
+                "description": "Status of the task: created, processing, completed, timeout, or failed.",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "ISO timestamp of when the request was created (e.g., \"2023-04-01T12:34:56.789Z\").",
+                "format": "date-time",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if the task failed, empty string otherwise.",
+                "type": "string"
+              },
+              "error_code": {
+                "description": "Error code if the task failed.",
+                "type": "integer"
+              },
+              "executionTime": {
+                "description": "Total execution time in milliseconds.",
+                "type": "number"
+              },
+              "timings": {
+                "description": "Detailed timing breakdown.",
+                "type": "object",
+                "properties": {
+                  "inference": {
+                    "description": "Inference time in milliseconds.",
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "apiKeyAuth": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.atlascloud.ai"
+    }
+  ]
+}

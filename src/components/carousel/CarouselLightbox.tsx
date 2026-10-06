@@ -301,7 +301,7 @@ export function CarouselRail({ frame, pick, onPick, who, faceUrl }: {
       </div>
       <div className="cr-rcost">
         <span>
-          {fmtSlidesUsd(done)} · {done} slide{done === 1 ? "" : "s"} on your Atlas key
+          {fmtSlidesUsd(done)} · {done} slide{done === 1 ? "" : "s"} on your key
         </span>
         <span className="num">
           {url ? (pick === 0 ? `original · ${fileOf(url)}` : fileOf(url)) : "—"}

@@ -9,6 +9,9 @@
 // Every scope stays mounted (display:none) so Realtime subscriptions survive scope flips.
 // ?scope=generations still works. The Describes scope went with the Describe page (Daniel's
 // decision, 2026-10-06); its old ?scope= link opens Videos like any unknown scope.
+// Sent (2026-10-06, round 4 "History (small)" — Daniel: "a 'what got sent' tag so we can track good generations
+// always"): the pills read All · Images · Video · Sent · Failed; the side panel marks a done row (a carousel: its done
+// slides) sent through POST /api/history/sent, the tiles' chips following at once (useGenHistory's setSent).
 
 import SidePanel from "@/components/ui/SidePanel";
 import { useState } from "react";
@@ -23,6 +26,7 @@ import {
   type GenFilter,
 } from "@/components/history/GenerationsScope";
 import { BatchList, useBatchHistory } from "@/components/history/BatchesScope";
+import { carouselKeyOf } from "@/components/carousel/carouselJobs";
 import { useIsPhone } from "@/lib/useIsPhone";
 
 type Scope = "generations" | "batches";
@@ -37,10 +41,12 @@ const SEARCH_PLACEHOLDER: Record<Scope, string> = {
   batches: "Search batches",
 };
 
-const FILTERS: { value: GenFilter; label: string }[] = [
+/** the filter seg, in the designer's order (exported for scripts/history-ui-golden.mts) */
+export const FILTERS: { value: GenFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "images", label: "Images" },
   { value: "video", label: "Video" },
+  { value: "sent", label: "Sent" },
   { value: "failed", label: "Failed" },
 ];
 
@@ -78,6 +84,9 @@ export default function HistoryNext() {
   const [lbId, setLbId] = useState<string | null>(null);
   // the panel shows the live row (Realtime updates a generating row in place)
   const selGen = selGenState ? ((gens.rows ?? []).find((r) => r.id === selGenState.id) ?? selGenState) : null;
+  // a carousel's panel marks the whole carousel sent: its slide rows (one entry in the grid)
+  const selKey = selGen ? carouselKeyOf(selGen) : null;
+  const selGroup = selKey ? (gens.rows ?? []).filter((r) => carouselKeyOf(r) === selKey) : undefined;
 
   // phone (2026-09-27, design M6): the side panel is a bottom sheet while something is selected;
   // "Images" leaves the filter seg (the image pipeline is gone — desktop keeps it until Daniel says)
@@ -154,7 +163,7 @@ export default function HistoryNext() {
       </div>
       {scope === "generations" && (
         <SidePanel className="st-hside" phone={{ open: !!selGen && !lbId, onClose: () => setSelGen(null) }}>
-          <GenRail row={selGen} onOpen={setLbId} />
+          <GenRail row={selGen} group={selGroup} onOpen={setLbId} onSent={gens.setSent} />
         </SidePanel>
       )}
       {scope === "batches" && (

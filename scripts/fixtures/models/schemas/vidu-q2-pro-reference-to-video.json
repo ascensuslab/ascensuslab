@@ -1,0 +1,235 @@
+{
+  "info": {
+    "title": "AtlasCloud API",
+    "version": "1.0.0",
+    "description": "The AtlasCloud API."
+  },
+  "paths": {
+    "/api/v1/model/prediction/{request_id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "description": "Request ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "Result of the request."
+          }
+        }
+      },
+      "x-api-name": "model_result"
+    },
+    "/api/v1/model/generateVideo": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "The request status."
+          }
+        }
+      },
+      "x-api-name": "model_run"
+    }
+  },
+  "openapi": "3.0.0",
+  "servers": [
+    {
+      "url": "https://api.atlascloud.ai"
+    }
+  ],
+  "components": {
+    "schemas": {
+      "Input": {
+        "type": "object",
+        "required": [
+          "model",
+          "prompt",
+          "subjects"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "model name",
+            "default": "vidu/q2-pro/reference-to-video"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "images"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Subject ID. Usable in prompts via @subjectId"
+                },
+                "images": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "maxItems": 3,
+                  "description": "URLs of images corresponding to the subject. Each subject supports up to 3 images. 1.Assets can be provided via URLs or Base64 encode. 2.You must use one of the following codecs: PNG, JPEG, JPG, WebP. 3.The dimensions of the images must be at least 128x128 pixels. 4.The aspect ratio of the images must be less than 1:4 or 4:1. 5.The post body of the HTTP request should not exceed 20MB, and it must include an appropriate content type string."
+                }
+              }
+            },
+            "minItems": 1,
+            "maxItems": 7,
+            "description": "Information about the subjects in the images. Supports 1–7 subjects, total 1–7 images"
+          },
+          "prompt": {
+            "type": "string",
+            "default": "the girl walks from the painting to the room, put the coffee cup on the table",
+            "description": "Text prompt: A textual description for video generation, with a maximum length of 1500 characters."
+          },
+          "generate_audio": {
+            "default": true,
+            "description": "Whether to generate audio.",
+            "type": "boolean"
+          },
+          "bgm": {
+            "default": true,
+            "description": "The background music for generating the output.",
+            "type": "boolean"
+          },
+          "audio_type": {
+            "enum": [
+              "all",
+              "speech_only",
+              "sound_effect_only"
+            ],
+            "type": "string",
+            "default": "all",
+            "description": "Audio type, required when audio is true, defaults to all."
+          },
+          "duration": {
+            "default": 5,
+            "description": "The duration of the generated media in seconds.",
+            "maximum": 10,
+            "minimum": 1,
+            "step": 1,
+            "type": "number",
+            "x-ui-component": "slider"
+          },
+          "seed": {
+            "type": "integer",
+            "default": 0,
+            "description": "The random seed to use for the generation."
+          },
+          "aspect_ratio": {
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ],
+            "type": "string",
+            "default": "16:9",
+            "description": "The aspect ratio of the output video. Defaults to 16:9, accepted: 16:9 9:16 1:1."
+          },
+          "resolution": {
+            "default": "720p",
+            "description": "The resolution of the generated media.",
+            "enum": [
+              "540p",
+              "720p",
+              "1080p"
+            ],
+            "type": "string"
+          }
+        },
+        "x-order-properties": [
+          "model",
+          "subjects",
+          "prompt",
+          "duration",
+          "resolution",
+          "generate_audio",
+          "audio_type",
+          "aspect_ratio",
+          "seed",
+          "bgm"
+        ]
+      },
+      "PredictionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique identifier for the prediction, the ID of the prediction to get."
+          },
+          "urls": {
+            "type": "object",
+            "description": "Object containing related API endpoints."
+          },
+          "model": {
+            "type": "string",
+            "description": "Model ID used for the prediction."
+          },
+          "status": {
+            "type": "string",
+            "description": "Status of the task: created, processing, completed, or failed."
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Array of URLs to the generated content (empty when status is not completed)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO timestamp of when the request was created (e.g., “2023-04-01T12:34:56.789Z”)."
+          },
+          "has_nsfw_contents": {
+            "type": "array",
+            "items": {
+              "type": "boolean"
+            },
+            "description": "Array of boolean values indicating NSFW detection for each output."
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "apiKeyAuth": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  }
+}

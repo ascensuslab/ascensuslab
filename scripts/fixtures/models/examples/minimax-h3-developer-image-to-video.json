@@ -1,0 +1,20 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "minimax/h3-developer/image-to-video",
+        "resolution": "768P",
+        "duration": 5,
+        "seed": -1,
+        "num_inference_steps": 50,
+        "image": "https://static.atlascloud.ai/media/images/9c1785ff2693070ded5bac822a37980d.jpg",
+        "prompt": "The race car speeds forward."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/123362d40a809459e503085bb8b4f791.mp4"
+        ]
+      }
+    }
+  ]
+}

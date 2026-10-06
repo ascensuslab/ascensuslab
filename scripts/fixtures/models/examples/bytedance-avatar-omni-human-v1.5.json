@@ -1,0 +1,17 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "bytedance/avatar-omni-human-v1.5",
+        "image_url": "https://static.atlascloud.ai/template/omnihuman/test_image.png",
+        "audio_url": "https://static.atlascloud.ai/template/omnihuman/test_audio.mp3",
+        "output_resolution": 1080
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/template/omnihuman/demo_omni15.mp4"
+        ]
+      }
+    }
+  ]
+}

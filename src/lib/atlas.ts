@@ -19,6 +19,11 @@
 // (byteplus/video/upscaler) goes through the same generateVideo + /prediction
 // (submitUpscale beside submitWan; one transport, postGenerateVideo) and settles
 // through the same path (wanSettle).
+// Models (2026-10-06, docs/MODELS.md — Daniel: "full access to every tool that's available … for the
+// agent, through the MCP"): the generic run (src/lib/models/run.ts) submits ANY model through the one
+// transport, postGenerate (exported; generateAudio joins the endpoints), and polls on the model's own
+// result path (getPrediction's `resultPath`: /model/prediction/{id} for most, /model/result/{id} for
+// Kling, Veo 3.1 …). A done answer with more than one output carries every output (`urls`, `nsfwEach`).
 
 import { NANO_EDIT_MODEL } from "@/lib/carousel/types";
 import type { UpscaleResolution } from "@/lib/pricing";
@@ -44,10 +49,10 @@ export async function validateAtlasKey(key: string): Promise<{ valid: boolean; r
       signal: AbortSignal.timeout(15_000),
     });
   } catch {
-    return { valid: false, reason: "could not reach Atlas Cloud to verify the key — try again" };
+    return { valid: false, reason: "the key could not be checked (no answer) — try again" };
   }
   if (res.status === 401 || res.status === 403) {
-    return { valid: false, reason: "Atlas rejected this key" };
+    return { valid: false, reason: "the key was refused" };
   }
   return { valid: true };
 }
@@ -85,9 +90,9 @@ export async function getAtlasBalance(key: string): Promise<AtlasBalance> {
       signal: AbortSignal.timeout(10_000),
     });
   } catch (e) {
-    return { ok: false, error: isTimeout(e) ? "Atlas did not answer in 10 s" : "could not reach Atlas", status: 0 };
+    return { ok: false, error: isTimeout(e) ? "the balance did not answer in 10 s" : "the balance could not be read", status: 0 };
   }
-  if (res.status === 401 || res.status === 403) return { ok: false, error: "Atlas rejected this key", status: res.status };
+  if (res.status === 401 || res.status === 403) return { ok: false, error: "the key was refused", status: res.status };
   if (!res.ok) return { ok: false, error: `atlas /balance ${res.status}`, status: res.status };
   let data: Record<string, unknown>;
   try {
@@ -120,17 +125,48 @@ export type AtlasSubmit =
 
 export type AtlasPrediction =
   | { state: "processing" }
-  | { state: "done"; url: string; nsfw: boolean }
+  /** `url` / `nsfw` = the first output (every caller before 2026-10-06 reads these). A prediction with MORE
+   *  than one output (a Kling pair, n images) also carries all of them, in Atlas's order: `urls` (urls[0] =
+   *  url) and `nsfwEach` (one flag per url). One output: neither is set — the answer is the pre-2026-10-06
+   *  shape byte for byte (upscale:golden deep-compares it). Readers take `urls ?? [url]`. */
+  | { state: "done"; url: string; nsfw: boolean; urls?: string[]; nsfwEach?: boolean[] }
   | { state: "failed"; error: string }
   | { state: "error"; error: string }; // transient — next tick retries
+
+/** Where a prediction is read (docs/MODELS.md; the model's schema names it): /model/prediction/{id} for
+ *  most models, /model/result/{id} for some (Kling, Veo 3.1, lipsync …). Same answer shape on both. */
+export type AtlasResultPath = "prediction" | "result";
 
 /** The statuses a prediction ends on without an output (read from a non-2xx answer too). */
 const ENDED_WITHOUT_OUTPUT = new Set(["failed", "canceled", "cancelled", "expired", "timeout"]);
 
-export async function getPrediction(key: string, id: string): Promise<AtlasPrediction> {
+/** A finished prediction's `outputs` (+ `has_nsfw_contents`) → the done answer, or "completed with no
+ *  output". Every item is read — a URL string (Wan, the upscalers) or an `{ url }` object (as the shell
+ *  recipe reads it); an item that is neither is skipped, and each flag stays with ITS output's index.
+ *  Shared by the poll (getPrediction) and the webhook (/api/webhooks/atlas). Pure. */
+export function predictionDone(outputs: unknown, nsfwFlags: unknown): AtlasPrediction {
+  const list = Array.isArray(outputs) ? outputs : [];
+  const flags = Array.isArray(nsfwFlags) ? nsfwFlags : [];
+  const urls: string[] = [];
+  const nsfwEach: boolean[] = [];
+  list.forEach((item, i) => {
+    const url = typeof item === "string" ? item
+      : item && typeof item === "object" && typeof (item as { url?: unknown }).url === "string" ? (item as { url: string }).url : "";
+    if (!url) return;
+    urls.push(url);
+    nsfwEach.push(flags[i] === true);
+  });
+  if (!urls.length) return { state: "failed", error: "completed with no output" };
+  return urls.length > 1
+    ? { state: "done", url: urls[0], nsfw: nsfwEach[0], urls, nsfwEach }
+    : { state: "done", url: urls[0], nsfw: nsfwEach[0] };
+}
+
+/** GET /model/<resultPath>/{id} on the key the prediction was submitted on → its state. */
+export async function getPrediction(key: string, id: string, resultPath: AtlasResultPath = "prediction"): Promise<AtlasPrediction> {
   let res: Response;
   try {
-    res = await fetch(`${IMAGE_BASE}/model/prediction/${encodeURIComponent(id)}`, {
+    res = await fetch(`${IMAGE_BASE}/model/${resultPath === "result" ? "result" : "prediction"}/${encodeURIComponent(id)}`, {
       headers: { Authorization: `Bearer ${key}`, "User-Agent": ATLAS_UA },
       cache: "no-store",
       signal: AbortSignal.timeout(15_000),
@@ -143,6 +179,9 @@ export async function getPrediction(key: string, id: string): Promise<AtlasPredi
   // upscalers, SCRIPTS/video_upscale.sh reads the body for that reason). So the body is read
   // whatever the status: a non-2xx carrying a task that ENDED is that ending; any other non-2xx
   // (a 401, a 404, a 5xx without a task) stays transient — the next tick asks again.
+  // The task is the body's `data` (Atlas's wrapper, { code, message, data }); a flat body — the task at the
+  // top level, as some /result answers may come — is read too (2026-10-06: a body with a `status` and no
+  // `data` object IS the task).
   let data: {
     status?: string;
     outputs?: unknown[];
@@ -150,23 +189,20 @@ export async function getPrediction(key: string, id: string): Promise<AtlasPredi
     error?: unknown;
     error_message?: string;
   };
+  const where = resultPath === "result" ? "/result" : "/prediction";
   try {
-    const body = (await res.json()) as { data?: unknown } | null;
-    data = body?.data && typeof body.data === "object" ? (body.data as typeof data) : {};
+    const body = (await res.json()) as { data?: unknown; status?: unknown } | null;
+    data = body?.data && typeof body.data === "object" ? (body.data as typeof data)
+      : body && typeof body === "object" && typeof body.status === "string" ? (body as typeof data) : {};
   } catch {
-    return { state: "error", error: res.ok ? "atlas returned non-JSON prediction" : `atlas /prediction ${res.status}` };
+    return { state: "error", error: res.ok ? "atlas returned non-JSON prediction" : `atlas ${where} ${res.status}` };
   }
-  if (!res.ok && !ENDED_WITHOUT_OUTPUT.has(data.status ?? "")) return { state: "error", error: `atlas /prediction ${res.status}` };
+  if (!res.ok && !ENDED_WITHOUT_OUTPUT.has(data.status ?? "")) return { state: "error", error: `atlas ${where} ${res.status}` };
   switch (data.status) {
     case "completed":
-    case "succeeded": {
-      // a URL string (Wan, the upscalers); an { url } object is read too, as the shell recipe does
-      const first = data.outputs?.[0];
-      const url = typeof first === "string" ? first
-        : first && typeof first === "object" && typeof (first as { url?: unknown }).url === "string" ? (first as { url: string }).url : "";
-      if (!url) return { state: "failed", error: "completed with no output" };
-      return { state: "done", url, nsfw: data.has_nsfw_contents?.[0] === true };
-    }
+    case "succeeded":
+      // every output (predictionDone): a URL string (Wan, the upscalers) or an { url } object
+      return predictionDone(data.outputs, data.has_nsfw_contents);
     case "failed":
       return { state: "failed", error: atlasFailureReason(data) };
     case "canceled":
@@ -225,7 +261,7 @@ export async function uploadMedia(
   contentType: string,
   opts: { timeoutMs?: number } = {},
 ): Promise<AtlasUpload> {
-  let last = "the upload to Atlas failed";
+  let last = "the upload failed";
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await pause(3000 * attempt);
     const form = new FormData();
@@ -241,7 +277,7 @@ export async function uploadMedia(
         signal: AbortSignal.timeout(opts.timeoutMs ?? 180_000),
       });
     } catch (e) {
-      last = `could not reach Atlas to upload ${filename}: ${e instanceof Error ? e.message : String(e)}`;
+      last = `could not upload ${filename}: ${e instanceof Error ? e.message : String(e)}`;
       if (isTimeout(e)) break;
       continue;
     }
@@ -294,11 +330,15 @@ async function postGenerateVideo(key: string, body: string, timeoutMs = 60_000):
   return postGenerate(key, "generateVideo", body, timeoutMs);
 }
 
-/** The one submit transport — generateVideo (Wan, the upscaler) and generateImage (carousel
- *  slides, submitNanoEdit): the same answer shape, the same 429-only retry. */
-async function postGenerate(
+/** The provider's three submit endpoints (the model's schema names its one — docs/MODELS.md). */
+export type AtlasEndpoint = "generateVideo" | "generateImage" | "generateAudio";
+
+/** The one submit transport — generateVideo (Wan, the upscaler), generateImage (carousel slides,
+ *  submitNanoEdit) and, for the generic model run (src/lib/models/run.ts), any of the three: the same
+ *  answer shape, the same 429-only retry. `body` is the JSON as it goes on the wire. */
+export async function postGenerate(
   key: string,
-  endpoint: "generateVideo" | "generateImage",
+  endpoint: AtlasEndpoint,
   body: string,
   timeoutMs = 60_000,
 ): Promise<AtlasSubmit> {

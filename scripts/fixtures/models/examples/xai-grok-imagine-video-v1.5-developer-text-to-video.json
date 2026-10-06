@@ -1,0 +1,18 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "xai/grok-imagine-video-v1.5-developer/text-to-video",
+        "duration": 5,
+        "resolution": "720p",
+        "aspect_ratio": "16:9",
+        "prompt": "Low angle wide shot of a massive, monolithic dark gray brutalist pyramid temple sitting in an infinite desert storm. Dust blowing across the frame. Massive, sleek matte-black spherical space vessels descending slowly from the foggy sky. Cinematic lighting, dramatic shadows, minimal aesthetic, high contrast, atmospheric fog, Denis Villeneuve style, hyper-realistic, slow camera tilt up, 4k."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/87e16a1677aa55361e4ad9eb86ab75a1.mp4"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "xai/grok-imagine-image-2.0-developer/edit",
+        "prompt": "Generate a fashion magazine cover based on the image.",
+        "num_images": 1,
+        "aspect_ratio": "9:19.5",
+        "resolution": "1k",
+        "enable_base64_output": false,
+        "image_urls": [
+          "https://static.atlascloud.ai/media/images/7c2f8ec62d65418f58b6d5859eb68304.jpg"
+        ]
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/7dac65cf91fd2e8902f4a4fe042d9deb.jpg"
+        ]
+      }
+    }
+  ]
+}

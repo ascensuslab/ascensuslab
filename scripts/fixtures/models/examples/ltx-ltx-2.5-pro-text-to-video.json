@@ -1,0 +1,20 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "ltx/ltx-2.5-pro/text-to-video",
+        "prompt": "A 3D cartoon boy—wearing a fuzzy blue T-shirt, a round hat with a smiley-face patch, and round-framed glasses—wears an expression of surprise with his mouth agape as he nimbly rides an orange skateboard against a solid blue-green background; the image features exquisitely detailed, hyper-realistic fuzzy textures and a dynamic low-angle perspective.",
+        "duration": 8,
+        "resolution": "720p",
+        "aspect_ratio": "16:9",
+        "fps": 24,
+        "generate_audio": true
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/f05aef38c54f6f553d6d1668de195ef0.mp4"
+        ]
+      }
+    }
+  ]
+}

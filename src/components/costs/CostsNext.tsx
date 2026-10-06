@@ -170,7 +170,7 @@ const rate3 = (usd: number) => `$${usd.toFixed(3)} / s`;
 // the image pipeline, so the one account fact that matters here now is the user's own Atlas key
 // (Wan is billed to it) — since the same day the ACTIVE one of several, by name. Read from the
 // shell's shared state — no fetch of our own; null (outside the shell) renders nothing.
-const ATLAS_KEY_TITLE = "your active Atlas Cloud key — new Wan videos are billed to it";
+const ATLAS_KEY_TITLE = "your active API key — new Wan videos are billed to it";
 const atlasKeyValue = (m: KeyState) => (m.active ? `${m.active.name} ····${m.active.last4}` : "not saved");
 
 /** This week, broken down (2026-09-26, Daniel: "'this week' should show the total combined:
@@ -212,7 +212,7 @@ function WeekBreakdown({ ledger, keys }: { ledger: Ledger | null; keys: KeyState
       ))}
       {ledger && perKey.length === 0 && (
         <div className="rt">
-          <span>Atlas keys · no videos this week</span>
+          <span>API keys · no videos this week</span>
           <b className="num">{fmtUsdFlat(0)}</b>
         </div>
       )}
@@ -248,7 +248,7 @@ function UsdSummary({ pills }: { pills: ReactNode }) {
     {
       id: "week-atlas",
       usd: ledger?.weekAtlas ?? null,
-      k: "This week · Atlas keys",
+      k: "This week · API keys",
       v: ledger ? fmtUsdFlat(ledger.weekAtlas) : "$—",
       n: ledger
         ? `${ledger.weekWanVideos} video${ledger.weekWanVideos === 1 ? "" : "s"} · not in app total`
@@ -297,7 +297,7 @@ function UsdSummary({ pills }: { pills: ReactNode }) {
             <span />
             <span />
             <span className="r">app</span>
-            <span className="r">Atlas keys</span>
+            <span className="r">API keys</span>
           </div>
         </div>
         {/* the right column: the week broken down, Rates, then Keys (2026-09-26) */}
@@ -322,7 +322,7 @@ function UsdSummary({ pills }: { pills: ReactNode }) {
               </div>
             )}
             <span className="note">
-              Wan is billed to your own Atlas key and never counted in the app total. Failed videos cost nothing.
+              Wan is billed to your own key and never counted in the app total. Failed videos cost nothing.
             </span>
           </div>
           <KeysBox />
@@ -496,7 +496,7 @@ function CreditsCosts({ pills }: { pills: ReactNode }) {
               <table className="rs-kv">
                 <tbody>
                   <tr>
-                    <td>atlas key</td>
+                    <td>active key</td>
                     <td title={ATLAS_KEY_TITLE}>{atlasKeyValue(keyMeta)}</td>
                   </tr>
                 </tbody>

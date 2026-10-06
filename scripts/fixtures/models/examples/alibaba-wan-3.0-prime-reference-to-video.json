@@ -1,0 +1,26 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "alibaba/wan-3.0-prime/reference-to-video",
+        "resolution": "720p",
+        "duration": 5,
+        "ratio": "9:16",
+        "enable_thinking": true,
+        "audio": true,
+        "refers": [
+          {
+            "url": "https://atlas-img.oss-accelerate-overseas.aliyuncs.com/videos/20809287-75e0-497b-a56d-278bb232fdae.mp4",
+            "type": "video"
+          }
+        ],
+        "prompt": "Transform the visual style into a cartoon or anime style."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/edfb05e47a2b754f4f5effcaf6a39756.mp4"
+        ]
+      }
+    }
+  ]
+}

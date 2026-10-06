@@ -1,0 +1,8 @@
+{
+  "model": "kwaivgi/kling-v3.0-pro/image-to-video",
+  "prompt": "A slow push-in, she smiles",
+  "image": "https://storage.realstagram.ai/characters/11111111-1111-4111-8111-111111111111/face.png",
+  "duration": 5,
+  "cfg_scale": 0.5,
+  "sound": false
+}

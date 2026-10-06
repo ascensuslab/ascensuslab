@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { atlasFailureReason, type AtlasPrediction } from "@/lib/atlas";
+import { atlasFailureReason, predictionDone, type AtlasPrediction } from "@/lib/atlas";
 import { verifyAtlasSignature } from "@/lib/atlasWebhook";
 import { settleWanGeneration, WAN_JOB_PREFIX, type WanSettleRow } from "@/lib/wanSettle";
 
@@ -19,6 +19,9 @@ import { settleWanGeneration, WAN_JOB_PREFIX, type WanSettleRow } from "@/lib/wa
 // (2026-09-26; archive/image-pipeline/README.md): a late slide event is now an
 // unknown session → 200 no-op.
 // House rule: signed output URLs are never logged.
+// Model runs (2026-10-06, docs/MODELS.md): a run's prediction may finish with several outputs — the event's
+// every output reaches the settle (predictionDone, shared with the poll: URL strings or { url } items, each with
+// its nsfw flag), which mirrors them all. One output: the same answer as before.
 
 export const maxDuration = 120; // the R2 mirror rides inside: a Wan video of tens of MB
 
@@ -28,7 +31,8 @@ type AtlasWebhookEvent = {
   status?: "OK" | "ERROR";
   payload?: {
     status?: string;
-    outputs?: string[];
+    /** URL strings (Wan, the upscalers, a slide); an { url } item is read too */
+    outputs?: unknown[];
     has_nsfw_contents?: boolean[];
     error?: unknown;
     error_message?: string;
@@ -37,11 +41,13 @@ type AtlasWebhookEvent = {
   error?: string;
 };
 
-/** The event → the prediction result. */
+/** The event → the prediction result: a completed event with at least one output → done with EVERY output
+ *  (predictionDone); anything else → failed with its words (the route confirms a failure by the poll). */
 function predictionFrom(event: AtlasWebhookEvent): AtlasPrediction {
   const p = event.payload;
-  return event.status === "OK" && p?.status === "completed" && p.outputs?.[0]
-    ? { state: "done", url: p.outputs[0], nsfw: p.has_nsfw_contents?.[0] === true }
+  const done = event.status === "OK" && p?.status === "completed" ? predictionDone(p.outputs, p.has_nsfw_contents) : null;
+  return done?.state === "done"
+    ? done
     : {
         state: "failed",
         error: event.error

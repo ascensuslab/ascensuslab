@@ -61,7 +61,7 @@ export default function UpscaleBar() {
     if (phone) setSheetOpen(true); // the reason sits in the sheet's footer
     if (why.startsWith("Add the clip")) clipInput.current?.click();
     else if (why.startsWith("Uploading")) toast({ title: "Still uploading", detail: "Upscale once the clip is up" });
-    else if (why.startsWith("Save your Atlas key")) s.video.openKeyPanel();
+    else if (why.startsWith("Save your API key")) s.video.openKeyPanel();
   };
   const go = () => {
     const why = s.generateUpscale();
@@ -196,10 +196,10 @@ export default function UpscaleBar() {
   const costNote: ReactNode =
     u.usd !== null ? (
       <>
-        {u.resolution} · <span className="num">{u.fps} fps</span> · <span className="num">{len}</span> · on your Atlas key
+        {u.resolution} · <span className="num">{u.fps} fps</span> · <span className="num">{len}</span> · on your key
       </>
     ) : (
-      <>per second of the clip · on your Atlas key</>
+      <>per second of the clip · on your key</>
     );
   const run = (
     <div className="st-run st-urun">

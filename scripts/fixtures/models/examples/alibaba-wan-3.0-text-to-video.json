@@ -1,0 +1,19 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "alibaba/wan-3.0/text-to-video",
+        "resolution": "1080P",
+        "duration": 5,
+        "ratio": "16:9",
+        "audio": true,
+        "prompt": "The race car sped along the track."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/f345fac1f9244046bda3f6aa5e1ad6ce.mp4"
+        ]
+      }
+    }
+  ]
+}

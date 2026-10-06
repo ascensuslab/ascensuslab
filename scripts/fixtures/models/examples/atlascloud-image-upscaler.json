@@ -1,0 +1,17 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "atlascloud/image-upscaler",
+        "outscale": 4,
+        "output_format": "png",
+        "image": "https://static.atlascloud.ai/media/images/ae4308ac069ba9a74c591d83f7cb2882.jpeg"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/d1ab04187dd0908b4e2911a6de883f2d.png"
+        ]
+      }
+    }
+  ]
+}

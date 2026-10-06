@@ -599,8 +599,8 @@ const asAdmin = (db: FakeDb) => db as unknown as Parameters<typeof settleWanGene
     const r = await start(db, { url: `${S}/uploads/${UID}/clip.mp4`, resolution: "720p" });
     genAnswer = () => json(200, { data: { id: `pred-${submits.length}` } });
     const g = upscales(db)[0];
-    check("F dead key at the submit → 502, the row failed \"Atlas refused the key\"", !r.ok && r.status === 502 && r.generationId === g?.id &&
-      g.status === "failed" && /Atlas refused the key "Test key" \(HTTP 401\)/.test(g.error) && submits.length === 1, JSON.stringify(r));
+    check("F dead key at the submit → 502, the row failed \"The key … was refused\"", !r.ok && r.status === 502 && r.generationId === g?.id &&
+      g.status === "failed" && /^The key "Test key" was refused \(HTTP 401\)/.test(g.error) && submits.length === 1, JSON.stringify(r));
   }
   // the submit went through but the stamp cannot be written: the row is left alone, 500 names the prediction
   {

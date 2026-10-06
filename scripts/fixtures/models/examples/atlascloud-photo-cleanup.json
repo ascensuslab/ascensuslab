@@ -1,0 +1,16 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "atlascloud/photo-cleanup",
+        "output_format": "png",
+        "image": "https://static.atlascloud.ai/media/images/ace47599e964585cc7c54ff7abb22066.webp"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/6a834c66738c2e4a7133cdc55e029ff1.png"
+        ]
+      }
+    }
+  ]
+}

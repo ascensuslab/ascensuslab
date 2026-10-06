@@ -1,0 +1,55 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "bytedance/seed-audio-1.0",
+        "text": "The music begins with a **soothing guitar pluck** playing the main melody, supported by a **synthesizer ambience** pad creating the harmonies, shaping a slightly melancholic and nostalgic atmosphere for the podcast intro. In the background, the **faint hum of microphone static, the rustling of paper, and the muffled sounds of distant city traffic from outside the studio** persist until the very end.\n\n* Speaker A** @audio1 begins his narration into the microphone . After a soft chuckle, he says, \"We fell in love in middle school and stayed together ever since. Neither of us did well in school, and neither of us made it to college.\"\n\nAt this point, the intro music fades out completely.\n\n**Speaker B**  @audio2 responds softly, \"Back then, not making it to college... it must have felt like the end of the world for both of you, right?\"\n\n**Speaker A** @audio1 lets out a faint sigh and continues, \"Yeah. She loved reading book back then, and... well, dating me.\" A brief pause follows the last line, followed by a very faint, nostalgic laugh.\n\nWith a lonely and sorrowful tone, **Speaker A** @audio1 continues into the microphone, \"We were both so ordinary. Nobody... cared about us.\" There is a noticeable pause in the middle.\n\n**Speaker B**@audio2  \"So, what about the day the college entrance examination ended? Did you two meet up?\"\n\nThe audio concludes with the **mechanical \"click\" of the podcast recording being stopped, followed by a long, lingering silence**.",
+        "format": "mp3",
+        "sample_rate": 44100,
+        "pitch_rate": 2,
+        "speech_rate": 15,
+        "loudness_rate": 10,
+        "references": [
+          {
+            "audio_data": "",
+            "image_data": "",
+            "speaker": "zh_male_taocheng_uranus_bigtts"
+          },
+          {
+            "audio_url": "https://static.atlascloud.ai/media/audios/14c34c0e8134b1254edea410d3045e40.mp3",
+            "audio_data": "",
+            "image_data": ""
+          }
+        ]
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/audios/5871de0ec614835001247dd8f4fe1f7c.mp3"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "model": "bytedance/seed-audio-1.0",
+        "text": "Describe the content of this image.",
+        "format": "mp3",
+        "sample_rate": 44100,
+        "pitch_rate": 2,
+        "speech_rate": 15,
+        "loudness_rate": 10,
+        "references": [
+          {
+            "audio_data": "",
+            "image_url": "https://static.atlascloud.ai/media/images/396715a33e8e17e6a8908b020ac09a17.jpg",
+            "image_data": ""
+          }
+        ]
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/audios/0d55d9d00fb2970a9ed5c2cb391b4e72.mp3"
+        ]
+      }
+    }
+  ]
+}

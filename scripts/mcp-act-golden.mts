@@ -361,6 +361,9 @@ stub = () => undefined;
   const names = list.tools.map((t) => t.name).sort();
   check("C list: exactly the four act tools (trim_clip / mark_trending / reconcile are slice read's)",
     same(names, ["generate_image", "generate_video", "save_to_wardrobe", "upscale_video"]), JSON.stringify(names));
+  // 2026-10-06 (docs/MODELS.md §3 E — Daniel: "don't mention Atlas anywhere"): no title / description / input description
+  const named = list.tools.flatMap((t) => [t.title ?? "", t.description ?? "", ...Object.values((t.inputSchema.properties ?? {}) as Record<string, Any>).map((p) => p.description ?? "")]).filter((w: string) => /atlas/i.test(w));
+  check("C no title or description names the provider", named.length === 0, JSON.stringify(named).slice(0, 300));
   const gv = list.tools.find((t) => t.name === "generate_video") as Any;
   const props = gv.inputSchema.properties as Obj;
   check("C generate_video: no prompt_override, no analysis input; resolution required",
@@ -445,9 +448,9 @@ for (const [tool, args, est] of [
   reset();
   const h2 = await harness(noKey);
   const r2 = await h2.call("generate_video", VIDEO);
-  check("C generate_video: no Atlas key → no_atlas_key, the guard never asked", r2.isError === true && /no_atlas_key/.test(text(r2)) && at("guard:") < 0, text(r2));
+  check("C generate_video: no key → no_key, the guard never asked", r2.isError === true && /^no_key: /.test(text(r2)) && at("guard:") < 0, text(r2));
   const r3 = await h2.call("upscale_video", { url: `${S}/uploads/${UID}/clip.mp4`, resolution: "720p" });
-  check("C upscale_video: no Atlas key → no_atlas_key before the guard", r3.isError === true && /no_atlas_key/.test(text(r3)) && at("guard:") < 0, text(r3));
+  check("C upscale_video: no key → no_key before the guard", r3.isError === true && /^no_key: /.test(text(r3)) && at("guard:") < 0, text(r3));
   await h2.close();
   reset();
   const h3 = await harness(db);
@@ -547,6 +550,19 @@ for (const [tool, args, est] of [
   const both = await h.call("upscale_video", { url: `${S}/uploads/${UID}/clip.mp4`, source_id: id(5), resolution: "720p" });
   const theirs = await h.call("upscale_video", { url: `${S}/uploads/${OTHER}/clip.mp4`, resolution: "720p" });
   check("C upscale_video: two sources / another user's file → refused before the guard", both.isError === true && theirs.isError === true && at("guard:") < 0);
+  await h.close();
+}
+// C8b the note (2026-10-06, opus5-changes/2026-10-07-models/g-sent-notes): beside the stamp (params.note), trimmed
+{
+  const db = fixture();
+  reset();
+  const h = await harness(db);
+  const up = await h.call("upscale_video", { url: `${S}/uploads/${UID}/clip.mp4`, resolution: "1080p", note: "  Adam: the 1080p for Monday  " });
+  const vid = await h.call("generate_video", { ...VIDEO, note: "redo c-014 with the gym top", allow_repeat: true });
+  check("C upscale_video / generate_video: `note` rides beside the stamp (params.note), trimmed",
+    up.isError !== true && vid.isError !== true && same(calls.up[0]?.extraParams, { ...STAMP, note: "Adam: the 1080p for Monday" }) &&
+      same(calls.start[0]?.extraParams, { ...STAMP, note: "redo c-014 with the gym top" }),
+    JSON.stringify({ up: calls.up[0]?.extraParams, wan: calls.start[0]?.extraParams }));
   await h.close();
 }
 // C9 save_to_wardrobe

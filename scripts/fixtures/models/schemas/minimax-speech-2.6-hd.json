@@ -1,0 +1,355 @@
+{
+  "info": {
+    "title": "AtlasCloud API",
+    "version": "1.0.0",
+    "description": "The AtlasCloud API."
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/model/generateAudio": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "The request status."
+          }
+        }
+      },
+      "x-api-name": "model_run"
+    },
+    "/api/v1/model/prediction/{request_id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "description": "Request ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "Result of the request."
+          }
+        }
+      },
+      "x-api-name": "model_result"
+    }
+  },
+  "components": {
+    "schemas": {
+      "Input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Model name.",
+            "default": "minimax/speech-2.6-hd",
+            "enum": [
+              "minimax/speech-2.6-hd"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "Text to synthesize into speech audio. Maximum 10,000 characters per request.",
+            "maxLength": 10000,
+            "default": "Welcome to Atlas Cloud — One API for All Media AI.",
+            "x-ui-component": "textarea"
+          },
+          "voice": {
+            "type": "string",
+            "description": "MiniMax system voice ID.",
+            "default": "English_expressive_narrator",
+            "enum": [
+              "English_expressive_narrator",
+              "English_radiant_girl",
+              "English_magnetic_voiced_man",
+              "English_compelling_lady1",
+              "English_Aussie_Bloke",
+              "English_captivating_female1",
+              "English_Upbeat_Woman",
+              "English_Trustworth_Man",
+              "English_CalmWoman",
+              "English_UpsetGirl",
+              "English_Gentle-voiced_man",
+              "English_Whispering_girl",
+              "English_Diligent_Man",
+              "English_Graceful_Lady",
+              "English_ReservedYoungMan"
+            ],
+            "x-ui-component": "select",
+            "x-enum-options": {
+              "English_expressive_narrator": {
+                "name": "Expressive Narrator",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-expressive-narrator.mp3",
+                "language": "en"
+              },
+              "English_radiant_girl": {
+                "name": "Radiant Girl",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-radiant-girl.mp3",
+                "language": "en"
+              },
+              "English_magnetic_voiced_man": {
+                "name": "Magnetic-voiced Male",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-magnetic-voiced-man.mp3",
+                "language": "en"
+              },
+              "English_compelling_lady1": {
+                "name": "Compelling Lady",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-compelling-lady1.mp3",
+                "language": "en"
+              },
+              "English_Aussie_Bloke": {
+                "name": "Aussie Bloke",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-aussie-bloke.mp3",
+                "language": "en"
+              },
+              "English_captivating_female1": {
+                "name": "Captivating Female",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-captivating-female1.mp3",
+                "language": "en"
+              },
+              "English_Upbeat_Woman": {
+                "name": "Upbeat Woman",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-upbeat-woman.mp3",
+                "language": "en"
+              },
+              "English_Trustworth_Man": {
+                "name": "Trustworthy Man",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-trustworth-man.mp3",
+                "language": "en"
+              },
+              "English_CalmWoman": {
+                "name": "Calm Woman",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-calm-woman.mp3",
+                "language": "en"
+              },
+              "English_UpsetGirl": {
+                "name": "Upset Girl",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-upset-girl.mp3",
+                "language": "en"
+              },
+              "English_Gentle-voiced_man": {
+                "name": "Gentle-voiced Man",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-gentle-voiced-man.mp3",
+                "language": "en"
+              },
+              "English_Whispering_girl": {
+                "name": "Whispering Girl",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-whispering-girl.mp3",
+                "language": "en"
+              },
+              "English_Diligent_Man": {
+                "name": "Diligent Man",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-diligent-man.mp3",
+                "language": "en"
+              },
+              "English_Graceful_Lady": {
+                "name": "Graceful Lady",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-graceful-lady.mp3",
+                "language": "en"
+              },
+              "English_ReservedYoungMan": {
+                "name": "Reserved Young Man",
+                "example": "https://static.atlascloud.ai/model/example/minimax-tts/english-reserved-young-man.mp3",
+                "language": "en"
+              }
+            }
+          },
+          "speed": {
+            "type": "number",
+            "description": "Speech speed multiplier.",
+            "minimum": 0.5,
+            "maximum": 2,
+            "default": 1,
+            "x-ui-component": "slider"
+          },
+          "vol": {
+            "type": "number",
+            "description": "Speech volume.",
+            "minimum": 0,
+            "maximum": 10,
+            "default": 1,
+            "x-ui-component": "slider"
+          },
+          "pitch": {
+            "type": "integer",
+            "description": "Speech pitch adjustment.",
+            "minimum": -12,
+            "maximum": 12,
+            "default": 0,
+            "x-ui-component": "slider"
+          },
+          "emotion": {
+            "type": "string",
+            "description": "Optional emotion control.",
+            "enum": [
+              "auto",
+              "happy",
+              "sad",
+              "angry",
+              "fearful",
+              "disgusted",
+              "surprised",
+              "calm",
+              "fluent",
+              "neutral"
+            ],
+            "default": "auto",
+            "x-ui-component": "select"
+          },
+          "language_boost": {
+            "type": "string",
+            "description": "Optional language hint. Use auto for automatic detection.",
+            "enum": [
+              "auto",
+              "English",
+              "Chinese",
+              "Chinese,Yue",
+              "Japanese",
+              "Korean",
+              "Spanish",
+              "French",
+              "Portuguese",
+              "German",
+              "Italian",
+              "Arabic",
+              "Russian",
+              "Indonesian",
+              "Thai",
+              "Vietnamese"
+            ],
+            "default": "auto",
+            "x-ui-component": "select"
+          },
+          "format": {
+            "type": "string",
+            "description": "Output audio format.",
+            "enum": [
+              "mp3",
+              "wav",
+              "flac"
+            ],
+            "default": "mp3",
+            "x-ui-component": "select"
+          },
+          "sample_rate": {
+            "type": "integer",
+            "description": "Output sample rate.",
+            "enum": [
+              8000,
+              16000,
+              22050,
+              24000,
+              32000,
+              44100
+            ],
+            "default": 32000,
+            "x-ui-component": "select"
+          },
+          "bitrate": {
+            "type": "integer",
+            "description": "Output audio bitrate.",
+            "enum": [
+              32000,
+              64000,
+              128000,
+              256000
+            ],
+            "default": 128000,
+            "x-ui-component": "select"
+          }
+        },
+        "required": [
+          "model",
+          "text"
+        ],
+        "x-order-properties": [
+          "model",
+          "text",
+          "voice",
+          "speed",
+          "vol",
+          "pitch",
+          "emotion",
+          "language_boost",
+          "format",
+          "sample_rate",
+          "bitrate"
+        ]
+      },
+      "PredictionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "Unique identifier for the prediction.",
+            "type": "string"
+          },
+          "model": {
+            "description": "Model ID used for the prediction.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status of the task: created, processing, completed, or failed.",
+            "type": "string"
+          },
+          "outputs": {
+            "description": "Array of URLs to the generated audio.",
+            "items": {
+              "type": "string",
+              "x-format": "audio"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "description": "ISO timestamp of when the request was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "urls": {
+            "description": "Object containing related API endpoints.",
+            "type": "object"
+          },
+          "has_nsfw_contents": {
+            "description": "Array of boolean values indicating NSFW detection for each output.",
+            "items": {
+              "type": "boolean"
+            },
+            "type": "array"
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.atlascloud.ai"
+    }
+  ]
+}

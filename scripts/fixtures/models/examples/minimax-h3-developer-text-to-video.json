@@ -1,0 +1,20 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "minimax/h3-developer/text-to-video",
+        "resolution": "480P",
+        "ratio": "16:9",
+        "duration": 5,
+        "seed": -1,
+        "num_inference_steps": 50,
+        "prompt": "A young woman stands alone on a quiet beach during a stormy sunset, holding an old photograph in her hand. Waves crash against the shore as strong wind moves her hair and coat. She slowly looks toward the horizon, then releases the photograph into the wind. The camera begins behind her shoulder and slowly circles around to reveal her emotional expression. Dark clouds gradually open as warm sunlight breaks through. Natural ocean movement, realistic wind simulation, soft backlight, shallow depth of field, muted cinematic color palette, subtle film grain, intimate emotional storytelling, poetic feature-film cinematography."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/61b7f6832f2723ed4d494dc5a8c873fb.mp4"
+        ]
+      }
+    }
+  ]
+}

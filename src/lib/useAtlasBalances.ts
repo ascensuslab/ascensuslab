@@ -94,6 +94,6 @@ export function balanceTitle(b: OkBalance, at: number): string {
   if (b.cash !== undefined) parts.push(`cash ${m(b.cash)}`);
   if (b.bonus) parts.push(`bonus ${m(b.bonus)}`);
   if (b.frozen) parts.push(`frozen ${m(b.frozen)} (running jobs)`);
-  const when = at ? ` — Atlas, ${new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
+  const when = at ? ` — read ${new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
   return `${parts.join(" · ")}${when}`;
 }

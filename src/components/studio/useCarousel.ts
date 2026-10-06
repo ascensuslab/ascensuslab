@@ -275,7 +275,7 @@ async function postJson(path: string, body: unknown): Promise<Obj> {
     const ids = Array.isArray(data.generationIds) ? data.generationIds.filter((x): x is string => typeof x === "string") : [];
     throw new CarouselApiError(
       error === "no_atlas_key"
-        ? "Add your Atlas key in Settings to run carousels"
+        ? "Add your API key in Settings to run carousels"
         : data.notConfigured
           ? "Carousels are not set up on the server yet"
           : error || `the carousel could not be started (HTTP ${res.status})`,
@@ -406,7 +406,7 @@ export function useCarousel(opts: {
   if (!character) blocked.push("Pick a character");
   else if (!face) blocked.push(`${character.name} has no face picture`);
   if (!form.plan.styles.length || !slides) blocked.push("Pick at least one style");
-  if (keyMissing) blocked.push("Add your Atlas key in Settings to run carousels");
+  if (keyMissing) blocked.push("Add your API key in Settings to run carousels");
 
   // ── runs ──
   const patchCards = (ids: ReadonlySet<string>, fn: (j: StudioJob) => StudioJob) =>
@@ -477,7 +477,7 @@ export function useCarousel(opts: {
         if (err.status === 428) {
           opts.markKeyMissing();
           opts.openKeyPanel();
-          toast({ title: "Add your Atlas key in Settings to run carousels", detail: "open the Account menu · Atlas key" });
+          toast({ title: "Add your API key in Settings to run carousels", detail: "open the Account menu · API key" });
         } else if (err.status === 409) {
           toast({ title: "This carousel is already running", detail: err.message });
         } else if (err.status === 422) {
@@ -562,7 +562,7 @@ export function useCarousel(opts: {
         if (err.status === 428) {
           opts.markKeyMissing();
           opts.openKeyPanel();
-          toast({ title: "Add your Atlas key in Settings to run carousels", detail: "open the Account menu · Atlas key" });
+          toast({ title: "Add your API key in Settings to run carousels", detail: "open the Account menu · API key" });
         } else if (err.status === 409) {
           toast({ title: "This slide is still running", detail: err.message });
         } else {

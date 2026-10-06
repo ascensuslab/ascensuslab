@@ -11,10 +11,12 @@ import { createClient } from "@/lib/supabase/client";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { VIDEO_MODE_PREFIX } from "@/lib/useSpend";
 import { UPSCALE_MODE } from "@/components/studio/useUpscale";
+import { withSent, type SentMark } from "@/lib/jobNotes";
 
 // Lives here rather than in GenerationsScope so the hook can narrow the query
 // by it without importing its own consumer.
-export type GenFilter = "all" | "images" | "video" | "failed";
+// "sent" (2026-10-06, round 4 "History (small)"): the rows marked sent (params.sent — src/lib/jobNotes.ts).
+export type GenFilter = "all" | "images" | "video" | "sent" | "failed";
 
 // ── day grouping ──
 
@@ -174,12 +176,25 @@ const SEARCH_DEBOUNCE_MS = 300;
  * Upscale (2026-09-30): an upscale row (mode "upscale") is a video too — a pending or failed one has
  * no mp4 to tell it by, so the Videos pill asks for the mode, and Images leaves it out. (Two or()
  * filters AND together in PostgREST: the search's or() still narrows it.)
+ * Models (2026-10-06, docs/MODELS.md §3 D): a model run (mode "model") says its kind in params.run.kind —
+ * Videos adds `params->run->>kind.eq.video`, Images keeps only rows whose run kind is absent or not
+ * "video" (so image AND audio runs land under Images). `runKind` = false (the fallback try) keeps the
+ * shape from before; the client's matchesGenFilter (isVideoRow knows runs) still sorts what comes back.
+ * Sent (2026-10-06): `params->sent->>at` is not null — a JSON path, so it rides the same rich-column tries as the
+ * run kind; the fallback try asks for every row and matchesGenFilter keeps the sent ones.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function applyGenFilter(q: any, filter: GenFilter, search: string, rich = true) {
-  if (filter === "video") q = q.or(`mode.like.${VIDEO_MODE_PREFIX}%,mode.eq.${UPSCALE_MODE}`);
-  else if (filter === "images") q = q.not("mode", "like", `${VIDEO_MODE_PREFIX}%`).neq("mode", UPSCALE_MODE).neq("status", "failed");
-  else if (filter === "failed") q = q.eq("status", "failed");
+export function applyGenFilter(q: any, filter: GenFilter, search: string, rich = true, runKind = rich) {
+  if (filter === "video") {
+    q = q.or(
+      [`mode.like.${VIDEO_MODE_PREFIX}%`, `mode.eq.${UPSCALE_MODE}`, ...(runKind ? ["params->run->>kind.eq.video"] : [])].join(","),
+    );
+  } else if (filter === "images") {
+    q = q.not("mode", "like", `${VIDEO_MODE_PREFIX}%`).neq("mode", UPSCALE_MODE).neq("status", "failed");
+    if (runKind) q = q.or("params->run->>kind.is.null,params->run->>kind.neq.video");
+  } else if (filter === "sent") {
+    if (runKind) q = q.not("params->sent->>at", "is", null);
+  } else if (filter === "failed") q = q.eq("status", "failed");
 
   const term = search.trim();
   if (term) {
@@ -234,11 +249,12 @@ export function useGenHistory(filter: GenFilter = "all", search = "") {
       // Rich search first; each fallback drops one thing an older DB / PostgREST may refuse
       // (the JSON-path search terms, then batch_id).
       // atlas_key_id rides with batch_id (phase-ai, applied 2026-09-26; attribution falls back to
-      // params.atlasKey without it).
-      const tries: { cols: string; rich: boolean }[] = [
-        { cols: `${ROW_COLS}, batch_id, atlas_key_id`, rich: true },
-        { cols: `${ROW_COLS}, batch_id, atlas_key_id`, rich: false },
-        { cols: ROW_COLS, rich: false },
+      // params.atlasKey without it). The model runs' kind path (params->run->>kind, 2026-10-06) rides the
+      // two rich-column tries; the last try is the shape from before.
+      const tries: { cols: string; rich: boolean; runKind: boolean }[] = [
+        { cols: `${ROW_COLS}, batch_id, atlas_key_id`, rich: true, runKind: true },
+        { cols: `${ROW_COLS}, batch_id, atlas_key_id`, rich: false, runKind: true },
+        { cols: ROW_COLS, rich: false, runKind: false },
       ];
       for (const t of debounced.trim() ? tries : [tries[0], tries[2]]) {
         const res = await applyGenFilter(
@@ -246,6 +262,7 @@ export function useGenHistory(filter: GenFilter = "all", search = "") {
           filter,
           debounced,
           t.rich,
+          t.runKind,
         )
           .order("created_at", { ascending: false })
           .range(from, to);
@@ -286,5 +303,12 @@ export function useGenHistory(filter: GenFilter = "all", search = "") {
     }
   }, [fetchPage]);
 
-  return { rows, hasMore, loadingMore, loadMore, total };
+  // The side panel's "Mark sent" / "Unmark" (2026-10-06): the mark lands on the loaded rows at once (the tile's chip,
+  // the panel), then the route's answer / the Realtime update confirms it — or the panel puts the old one back.
+  const setSent = useCallback((ids: readonly string[], mark: SentMark | null) => {
+    const want = new Set(ids);
+    setRows((prev) => (prev ? prev.map((r) => (want.has(r.id) ? { ...r, params: withSent(r.params, mark) as GenParams } : r)) : prev));
+  }, []);
+
+  return { rows, hasMore, loadingMore, loadMore, total, setSent };
 }

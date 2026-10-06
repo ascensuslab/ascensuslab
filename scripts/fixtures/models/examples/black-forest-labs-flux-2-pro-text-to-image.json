@@ -1,0 +1,21 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "black-forest-labs/flux-2-pro/text-to-image",
+        "size": "1280*720",
+        "output_format": "jpeg",
+        "safety_tolerance": 2,
+        "seed": -1,
+        "enable_base64_output": false,
+        "enable_sync_mode": false,
+        "prompt": "Focus on a colossal gas giant exoplanet. The giant is Jupiter-like but much larger, featuring chaotic, intricate cloud bands in shades of bronze, deep purple, and teal. It possesses a complex, sparkling planetary ring system made of icy particles, reflecting the light of a distant, faint star. Two moons, one rocky and the other a shimmering ocean world, are in orbit close by. Photorealistic, highly detailed textures, dramatic space lighting."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/18da082fc960941606de09627ea93bc5.jpg"
+        ]
+      }
+    }
+  ]
+}

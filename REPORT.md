@@ -4,9 +4,46 @@
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
 `docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
-_Last updated: 2026-10-06 — INSTANT (posters for every video, VideoStill on every grid, client cache + feed snapshot, Vercel → fra1) built and walked, uncommitted; Board + Describe REMOVED; previous: 2026-10-05 Carousels + MCP carousel tools LIVE._
+_Last updated: 2026-10-07 — MODELS built (any model for the agent, the Models page from the designer's handoff, the "sent" mark + job notes, 54 MCP tools, the provider never named), gates green, uncommitted; INSTANT LIVE (`b86b086`); Board + Describe REMOVED._
 
-## Current state — 2026-10-06 (INSTANT — Daniel: "everything needs to be instant", for every future feature; Board + Describe REMOVED; built + walked, UNCOMMITTED — commit + push on Daniel's word)
+## Current state — 2026-10-07 (MODELS — any model for the agent, zero code per model; the provider never named; the Models page from the designer's handoff; the "sent" mark + job notes; BUILT, gates green, UNCOMMITTED — Daniel's push + paid gate next)
+**Daniel's ask:** "everything available on the provider should be on Realstagram … for my agent through the MCP … just what
+we're interested in (AI influencers; e-commerce later) … not in Bulk … a very simple playground … very agentic friendly …
+don't mention Atlas anywhere — we are Realstagram and it just enables us." The plan (`~/.claude/plans/ok-good-very-good-quiet-
+journal.md`), the contract **`docs/MODELS.md`** (the map; "As built" per slice), the types `src/lib/models/types.ts`, the curated
+list `src/lib/models/curated.json` (67 ids, verified live), logs `opus5-changes/2026-10-07-models/{a-catalog,b-run,c-mcp,d-data,
+e-no-provider-name}/`. **Built:** (A) the catalog = the provider's public catalog + its pricing list merged by id into a committed
+snapshot (413 non-LLM models; names = the pricing page's; price tiers keyed to the inputs that select them; developer twins curated
+instead of pricier siblings), per-model schemas fetched lazily and normalised to `FieldSpec` (select / switch / slider / uploads /
+…), `validateInputs` (own-storage URLs or `data:` ≤ 3 MB only; every error at once), `estimateUsd` (the tier matching the inputs ×
+seconds / images / characters), `npm run models:sync` with a drift report, `GET /api/models` + `/api/models/info`; (B) `startModelRun`
+(the upscale pattern: refusals before any write, the row `mode "model"` + `params.run {model, name, kind, inputs = our URLs, sent,
+estimate, note, outputs}`, inputs uploaded like Wan's, the stamp `atlas:<id>`), `getPrediction` on `/prediction` or `/result` with
+every output, the settle's generic branch (all outputs mirrored to `output_<i>.<ext>`, posters, 90-min limit), `POST /api/models/run`;
+(C) MCP **`list_models` / `model_info` / `run_model` (dry_run)** → **52 tools**, results via `get_job` / `wait_for_job` /
+`list_jobs {mode: "model"}` (`output_urls` = every output), `presign_upload` takes audio; (D) History / Costs / the feed understand
+the rows (titles "<name> · <kind>", inputs, audio outputs with a player, the Studio gallery excludes them, Reuse off); (E) **the
+provider's name is gone from every user- and agent-facing string** (350 replacements; "on your key"; the key tools are
+`list_keys` / `key_balance` / `add_key` / `rename_key` / `activate_key` / `remove_key`; refusal code `no_key` in MCP text; the public
+meta description; the one URL that remains = the "Get a key →" link). **The designer's handoff came back the same night** (`design/handoff-agentic-2026-10-06/`: CHANGES.md, chosen layout 1a / phone 1c,
+`Models.dc.html`) and two more slices built it: (F) **the Models page** `/models` (`src/components/models/`: picker 300 · schema-generated
+form · run column 196 with the matched price tier and the designer's blocked words · runs under the form · a run lightbox with Reuse
+/ Download · phone 1c; the dock item between Batch monitor and Trending; `POST /api/models/estimate`; History's and Costs' Reuse on a
+run opens `/models?run=<id>`); (G) **the "sent" mark** (`params.sent {at, by, name}` — History's ↗ chip + a Sent pill + Mark sent /
+Unmark in the side panel, MCP `mark_sent`), **job notes** (`params.note` + the designer's "Why" fold in the History panel and the
+lightbox rail, `note?` on the four paid tools, MCP `set_job_note`) → **54 MCP tools**; our own TTS sample text. **Review pages and
+Lessons PARKED** (Daniel: reviews happen per run, the agent builds each locally, a verdict changes nothing in the app).
+**Gates (Fable, 2026-10-07):** tsc 0 · lint 0 · all 25 goldens green (mcp:models 104 · mcp:notes 48 · models 149 · models:run 107 ·
+models:ui 75 · models:page 184 · history:ui 32 among them) · build exit 0 (`/models`, the four `/api/models*` routes, `/api/history/{sent,note}`)
+· `mcp-models-walk.mjs` 23/23 (54 tools, free, dry runs only, nothing written, no provider name) · `models-walk.mjs` 23/23, 0 console
+errors (the page as designed, Run never clicked) · `instant-walk.mjs` re-run (no `<video>` at rest anywhere). **NEXT:** Daniel's "commit and push" → deploy verify → his agent runs three tiny models
+through `run_model` on prod (`openai/gpt-image-2-developer/text-to-image` ≈ $0.004, `bytedance/seedream-v4.7/text-to-image` ≈ $0.03 —
+the endpoint-differs-from-kind case, a short `ltx/ltx-2.5-pro/text-to-video` ≈ $0.05) → Fable verifies rows / R2 / posters / History /
+Costs / week spend; the stored key names "Atlas key" → "API key" (one UPDATE on his word). **Phase 2 (Review pages, Lessons) PARKED by Daniel the same night:** reviews
+happen per run and vary; his agent builds each review page locally from the app's data; a verdict changes nothing in the app. If
+the posting hand-off ever needs tracking, it is a `set_job_note` tag ("picked for posting, round n") shown in History — on his word.
+
+## Current state — 2026-10-06 (INSTANT — Daniel: "everything needs to be instant", for every future feature; Board + Describe REMOVED — `b86b086` PUSHED + LIVE 2026-10-06 evening, prod walk 32/32)
 **The contract is `docs/INSTANT.md`** (the seven rules, the mechanism, "As built" per slice; plan + logs
 `opus5-changes/2026-10-06-instant/`). **Measured on prod before:** the Studio's tiles drew their first frame from the mp4
 (six `<video preload="auto" #t=0.5>` at a time → canvas) — range requests into uncached R2 objects (`cf-cache-status:
@@ -36,10 +73,11 @@ retry on Daniel's word; the auto-mode classifier had refused the zone write).
 **Gates (Fable):** tsc 0 · lint 0 · every golden green · build exit 0 clean (`/api/media/poster` traced with ffmpeg, as
 are the webhook / reconcile / cron routes — the settle spawns ffmpeg now; sharp traced there too, a latent carousel
 retry 500) · walk `design/showcase/instant-walk.mjs` 28/28: 0 `<video>` + 0 mp4 requests at rest on every page, 0
-console errors, 0 storage 5xx. **NEXT:** Daniel's "commit and push" → deploy verify (etag flip, `GET /api/video`, `POST
-/api/video/trim`, `GET /api/media/poster` 302 own / 400 foreign, the newest row's poster 200 through cdn-cgi) → the
-walk against prod (`WALK_BASE=https://www.realstagram.ai`); the Cache Rule and the migration are done; prod runs the old
-code against the dropped tables until the push (its readers tolerate it — push soon). Open from the slices: `/api/account/atlas-key` fires once per window focus (KeyMetaProvider —
+console errors, 0 storage 5xx. **LIVE (`b86b086`, 2026-10-06 evening):** etag flipped after 72 s, deployment READY; `x-vercel-id` says **fra1** on routes
+and pages; the prod walk (`WALK_BASE=https://www.realstagram.ai node design/showcase/instant-walk.mjs`) 32/32 — 0 `<video>`
+and 0 mp4 requests at rest on every page, hover/lightbox right, `GET /api/video` 200, `POST /api/video/trim {}` 400 (the
+ffmpeg route loads), `GET /api/media/poster` own → 200 via the `?v=` redirect / foreign → 400, 0 storage 5xx; the newest
+poster through cdn-cgi = 200 image/avif 11 KB. The Cache Rule and the drop migration were applied before the push. Open from the slices: `/api/account/atlas-key` fires once per window focus (KeyMetaProvider —
 route it through cachedFetch), a `useCharacters()` hook so background refreshes re-render, iOS poster capture untried,
 dead `canvas.st-vstill` / `video.st-vprobe` CSS in stone.css.
 

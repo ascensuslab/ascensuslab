@@ -1,0 +1,184 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "prompt": "Create a vibrant and modern magazine cover for Women’s Health, themed for April 2025. The main background is a warm, orange gradient with soft shadows, evoking a fresh spring mood. Centered is a stylish young woman sitting confidently on color-blocked orange cubes. She has long, voluminous, wavy blonde hair and a natural, glowing complexion. She’s dressed in a forest green zip-up windbreaker jacket with loose sleeves and an orange top underneath, paired with white athletic crew socks branded ‘SAMOLA’ and retro-style white sneakers with thick black stripes and tan soles. One leg is propped up, creating a confident, athletic pose. Her expression is calm and poised. Include magazine headlines in stylish fonts, balancing black, white, and lime green text, placed thoughtfully around the subject: • Top left: ‘Covid: five years on’ in pale lime green with subtext in black: ‘Has the pandemic reshaped your identity?’ • Top right: ‘Spring forward’ in bold black with subtext: ‘How to eat, travel and sweat for your healthiest season yet’ • Center right: ‘15 skincare habits beauty founders swear by’ with large lime green ‘15’ • Bottom left: ‘FAKE VIEWS: Inside the scroll holes telling women how to “fix” themselves’ in black and pale pink • Bottom left corner with a green plus sign: ‘The workout that experts are calling a magic pill’ • Bottom right over the box: ‘Em the nutritionist’ in elegant white serif font, with yellow subheading: ‘In the kitchen with wellness’s favourite foodie’ Design should reflect an empowering, clean, editorial style, with an emphasis on health, wellness, and bold femininity. Lighting should be studio-bright, shadows soft and controlled.",
+        "resolution": "2k",
+        "aspect_ratio": "3:4",
+        "output_format": "png",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/2c861c3dba364be885f15148a963b90f_1.png"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "prompt": "Plant vs. Zombies 3D Peashooter Picture\n",
+        "resolution": "4k",
+        "aspect_ratio": "16:9",
+        "output_format": "png",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/0af5b3fa5b5042c99e50d811046ab9b4_1.png"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "prompt": "Same female character, 3-angle turnaround (front, side, 3/4), consistent face and lighting, detailed outfit texture, animation design sheet.",
+        "resolution": "2k",
+        "aspect_ratio": "16:9",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/96dbffc1ddc845b9a68e4163e8befaa1_1.jpg"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "prompt": "Generate a screenshot of a windows 11 desktop, with google chrome open, showing a YouTube thumbnail of Mr. Beast on YouTube.com",
+        "resolution": "2k",
+        "aspect_ratio": "16:9",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/e76d3452b06e4e7da483f7a743d9ce51_1.jpg"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "prompt": "Please create a solution layout for a mathematics problem with a paper-texture background. Requirements: split the canvas into left and right sections—\\emph{left:} schematic of the plan (arrows/notes, scale, directions); \\emph{right:} step-by-step derivation. Use consistent annotations in the figure: known quantities, unknowns, key relations, and coordinate axes or normals. Box the final answer and include a check. \\textbf{Problem:} Given $v_0=20\\,\\text{m/s}$ and $\\theta=30^\\circ$, find the time of flight, the maximum height, and the range, and output the position at $t=1\\,\\text{s}$. Take $g=10\\,\\text{m/s}^2$. draw the question and solution.",
+        "resolution": "2k",
+        "aspect_ratio": "16:9",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/aee8e77b72f64cbb852dc025afffbeb3_1.jpg"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "prompt": "A perfectly reflective chrome (Chrome) mirror ball placed on a black and white checkerboard.",
+        "resolution": "2k",
+        "aspect_ratio": "16:9",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/aa0d56a79a774ad6b7f83a1c6d8fed53_1.jpg"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "prompt": "High-quality flat lay photography creating a DIY infographic that simply explains how solar energy works, arranged on a clean, light gray textured background. The visual story flows from left to right in clear steps. Simple, clean black arrows are hand-drawn onto the background to guide the viewer's eye from the sun to the house, clearly marking the flow of energy. The overall mood is educational, modern, and easy to understand. The image is shot from a top-down, bird's-eye view with soft, even lighting that minimizes shadows and keeps the focus on the process. Format 16:9",
+        "resolution": "2k",
+        "aspect_ratio": "16:9",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/7ad8b7cca71b4f0687eb0493032e74be_1.jpg"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "prompt": "An intense, cinematic 3D animation style render of a boxing match taking place inside a large sizzling frying pan. The main characters are an anthropomorphic French fry wearing a red, white, and blue sweatband and boxing gloves, fighting against an anthropomorphic onion wearing a blue wrestling singlet and a mustache. They are in a dynamic fighting pose with hot oil splashing around their feet and flying vegetable particles. In the background, a crowd of anthropomorphic burgers, potatoes, and hot dogs are watching and cheering. The lighting is professional studio lighting with a kitchen background, high quality, octane render, hyper-realistic food textures, 8k resolution.",
+        "resolution": "2k",
+        "aspect_ratio": "16:9",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/eb80ec0d5c034ddd92f32f5dfd8c05b5_1.jpg"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "prompt": "actor standing on set surrounded by two large cinema cameras, LED walls behind creating a sci-fi backdrop illusion, crew marking positions on the floor, realistic production lighting, ultra-real cinematic style",
+        "resolution": "2k",
+        "aspect_ratio": "3:4",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/f02111fae9914e6792cf2bd0e3ea8e22_1.jpg"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "prompt": "behind-the-scenes of a high-end commercial shoot, fashion model under giant soft lights, photographers, stylists fixing details, production assistants holding reflectors, studio filled with pro equipment, crisp realistic image",
+        "resolution": "2k",
+        "aspect_ratio": "3:4",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/ad62981b48e04512b39f43933ca342d6_1.jpg"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "prompt": "Generate a black-and-white comic for me about a Japanese high school student being late for school.",
+        "resolution": "2k",
+        "aspect_ratio": "4:3",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/c7d5bb610d224568882cb483eee95aab_1.jpg"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "prompt": "a realistic person blended into an artistic collage of textures, shapes, torn paper layers, bold contrasting typography, experimental poster layout, overlapping elements, vibrant color palette, modern graphic design aesthetic, high-resolution details",
+        "resolution": "2k",
+        "aspect_ratio": "16:9",
+        "output_format": "jpeg",
+        "enable_sync_mode": false,
+        "enable_base64_output": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/86636a1dc4b849a2a1ba7727c9e424f6_1.jpg"
+        ]
+      }
+    }
+  ]
+}

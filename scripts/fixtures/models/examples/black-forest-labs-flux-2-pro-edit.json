@@ -1,0 +1,24 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "black-forest-labs/flux-2-pro/edit",
+        "size": "1280*720",
+        "output_format": "jpeg",
+        "safety_tolerance": 2,
+        "seed": -1,
+        "enable_base64_output": false,
+        "enable_sync_mode": false,
+        "images": [
+          "https://static.atlascloud.ai/media/images/fd2c91c55ba64dcef3c6dc8f60896ef0.jpg"
+        ],
+        "prompt": "Please place the character on the rainy streets of Hong Kong at night, dressed in techwear-style clothing."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/77f64830cb74b657f8e8976279160870.jpg"
+        ]
+      }
+    }
+  ]
+}

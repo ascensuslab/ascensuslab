@@ -1,0 +1,483 @@
+# Models — any model for the agent, zero code per model (contract, 2026-10-06)
+
+Daniel, 2026-10-06: "I want my agent, through the MCP, to have full access to every tool that's available … just what
+we're interested in — AI influencers and content like that, e-commerce later … not in Bulk … Studio and Bulk are
+for manual use; anything else goes to the agent through the MCP … maybe a very simple playground … very agentic
+friendly." And: **the provider is never named in the product** — we are Realstagram; it just enables us. No
+provider name in page names, labels, prices ("on your key"), tool names, tool descriptions, or the rows' own data.
+The internal transport keeps its names as code (`src/lib/atlas.ts`, `atlasKeyStore`, `params.atlasUsd`, `endpoint
+"atlas"`). The plan this was built from: `~/.claude/plans/ok-good-very-good-quiet-journal.md` (Fable's).
+
+## 1. The idea
+A model = a catalog record + its input schema. The provider publishes both: a public catalog (531 models; 413
+non-LLM) and a public pricing list (every model's exact **name**, its billing category and its **price tiers keyed
+to the input values that select them**), and per model an OpenAPI schema (inputs with types, enums, defaults, UI
+hints, required), an example and a readme. So the generic path is data: a committed **snapshot** (catalog + pricing
+merged by id), a **curated list** (`src/lib/models/curated.json` — ≈ 67 ids for the influencer vertical; `all` shows
+the rest; developer variants are curated instead of their pricier siblings), one **run core** and one **settle
+branch** for any model, three MCP tools, and one page whose form is generated from the schema.
+
+## 2. The contract — `src/lib/models/types.ts` (read it; this section is the summary)
+`RUN_MODE = "model"` (the row's `mode`) · `CatalogEntry` (id, **name** = the pricing page's name, kind video|image|
+audio, task, family, vendor, tags, developer, `price { category, label, lowestText, discount, rows: PriceRow[] }`,
+schema/example/readme/cover URLs, `curated?`) · `PriceRow { label, unit, usd, officialUsd, discountText, estimated,
+quoteDefaults }` · `FieldSpec` (the normalised input: kind text|textarea|integer|number|boolean|select|slider|upload|
+uploads|json, required, default, options, min/max/step, accept, min/maxItems, itemObject, hidden, forced) ·
+`CatalogModel` (entry + endpoint, resultPath, fields, exampleInputs, unsupported?) · `ModelEstimate { usd, row, unit,
+units, estimated, text }` · **`RunParams`** = `params.run` on the row (model, name, kind, task, endpoint, resultPath,
+`inputs` = OUR storage URLs, `sent` = the body as the provider got it, estimate, note, characterId, vertical,
+`outputs[{ url, contentType, bytes, nsfw }]`) · `readRunParams()` / `isModelRunRow()` · `EXT_BY_TYPE` · the API
+answer types.
+
+## 3. The pieces (one slice each; "As built" below says what landed)
+### A — catalog · schema · validate · estimate (`src/lib/models/{catalog,schema,validate}.ts`, `catalog.snapshot.json`)
+- `scripts/models-catalog-sync.mts` (`npm run models:sync`): `GET https://api.atlascloud.ai/api/v1/models` +
+  `GET https://api.atlascloud.ai/api/v1/pricing/models` (both public; send `ATLAS_UA`), keep non-Text, merge by id
+  (name/billing/tiers from pricing; schema/example/readme/categories from the catalog), write the snapshot
+  `{ syncedAt, models[] }`, save the curated models' schemas under `scripts/fixtures/models/schemas/`, print the
+  drift report (ids in one list only, renamed models, curated ids gone, price changes, new/removed inputs, unknown
+  `x-ui-component`s).
+- `listCatalog({ all?, vertical?, kind?, query? })` → curated by default, in curated order · `getCatalogEntry(id)` ·
+  `getModel(id)` (entry + schema normalised + example inputs; schema/example/readme fetched lazily, 10 s timeout,
+  24 h in-process cache) · `getModelReadme(id)` (≤ 2,000 chars).
+- `normalizeSchema(entry, json)` → `{ endpoint, resultPath, fields }` — the rules: `model` hidden/forced; `disabled`
+  dropped; `enable_base64_output` / `enable_sync_mode` hidden, forced false; `anyOf [T, null]` → T nullable; the
+  schema's `x-ui-component` wins (switch → boolean · image|audio|video → upload with that accept · uploaders →
+  uploads · uploader → upload · accept from `x-accept`); enum → select (labels `x-enum-labels` / `x-enum-options`);
+  numbers with min+max → slider; arrays of strings → uploads when the name/description says image|video|audio|
+  refer|url|file, else json; arrays of objects with a `url` property → uploads + `itemObject`; strings named
+  `…image|video|audio|file|url(s)` / `…_url` or described with "URL" → upload (accept from the words video|clip /
+  audio|voice, else image); prompt|text or a long description → textarea; order = `x-order-properties`, the rest
+  alphabetical. A third result path or an unknown endpoint → `unsupported`, listed, never run.
+- `validateInputs(model, inputs, { userId })` → `{ ok, body, uploads }` or `{ ok: false, errors[] }` — every error,
+  nothing partial: unknown key (hidden ones too), missing required, type, enum, min/max, min/maxItems, nullable;
+  **every upload must be a file on OUR storage in the caller's folder (`ownStoragePathError`) or a `data:` URI
+  (≤ 3 MB each, ≤ 3 MB in all)** — the words: "must be one of your own files on our storage (presign_upload) or a
+  data: URI". `body` = forced + given values in FieldSpec order, `model` first; the run core appends `webhook_url`.
+- `estimateUsd(model, body)`: the tier whose `quoteDefaults` best match the body (every key in the row equal,
+  strings case-insensitive — "1080P" = "1080p"; most matched keys wins; none → the lowest row); `usd × units` with
+  units by category: output_duration / video_token_postpaid → the body's `duration` (else the row's, else the
+  field's default, `-1` → the largest enum) · input_media_duration → the input clip's seconds (measured) ·
+  image_count / composite per image → `num_images ?? n ?? 1` · fixed_request · /generation · /request · /task → 1 ·
+  character → ⌈chars/1000⌉ · pixel → the output's megapixels · image_token / text_token / unknown → the lowest row,
+  `estimated`. `text` = the page's phrasing ("1080P · Sound disabled · $0.0952 /s × 5 s ≈ $0.48").
+- Routes `GET /api/models` (the list; query `all`, `vertical`, `kind`, `q`) · `GET /api/models/info?model=`.
+- Golden `scripts/models-golden.mts` (`models:golden`): the normaliser on five fixtures (Wan 3.0 reference-to-video,
+  Kling i2v with `/result`, Nano Banana 2 edit-developer, MiniMax speech, omni-human), every refusal, the body key
+  order vs `scripts/fixtures/models/bodies/*.json`, the estimate on each billing category, the curation (every
+  curated id is in the snapshot — the drift gate).
+
+### B — run core + settle (`src/lib/models/run.ts`, `src/lib/atlas.ts`, `src/lib/wanSettle.ts`, `src/lib/r2.ts`, the webhook)
+- `startModelRun(admin, userId, { model, inputs, note?, characterId?, id?, deadlineMs?, extraParams })`, the
+  `upscaleStart` order, refusals before any write: `getModel` (404) → `validateInputs` (400 + errors) →
+  `estimateUsd` → the active key (428 `no_atlas_key`) → `data:` inputs stored on our R2 as
+  `generations/{user}/{id}/input_<i>.<ext>` → **the row** (`status pending`, `endpoint "atlas"`, `mode "model"`,
+  `model` = the id, `prompt` = "[kind] name · the prompt's first 80 chars", `r2_prefix generations/{user}/{id}`, no
+  `character_id` column, `atlas_key_id`, `params = { ...extraParams, run, atlasUsd, atlasKey, creditCost: 0 }`) →
+  the inputs uploaded to the provider like Wan's (`uploadMedia`, ≤ 12 files; `RUN_INPUTS_DIRECT = false` flips to
+  direct URLs) → `postGenerate(key, endpoint, body + webhook_url)` (`generateAudio` added) → the stamp
+  `atlas:<id>` + processing + `params.run.sent` (one update; retry once; the "submitted but not recorded" rule) ·
+  401/403 → "the key was refused" · a failure after the insert → the row failed + 502.
+- `getPrediction(key, id, resultPath)` → done carries every output (`urls[]`, `nsfwEach[]`); the three bespoke
+  callers unchanged.
+- The settle: `isWanRow` also true for `readRunParams`; polls on the row's `resultPath`; `done` mirrors **every**
+  output to `<r2_prefix>/output_<i>.<ext>` (content type → `EXT_BY_TYPE`, octet-stream → the URL's extension →
+  the kind's default), posters for mp4/webm, a failed mirror keeps the row in flight, the terminal write
+  `{ completed, image_urls: [all], params + run.outputs }` through `ownWrite`; `MODEL_RUN_TIMEOUT_MS = 90 min`
+  (the bespoke models keep 45). The webhook passes every output.
+- Route `POST /api/models/run { model, inputs, note?, characterId?, id? }` (`maxDuration 300`).
+- Golden `scripts/models-run-golden.mts` (`models:run-golden`).
+
+### C — MCP (`src/lib/mcp/tools/models.ts`, +1 line in `server.ts`; docs/MCP.md "Models")
+`list_models { vertical?, kind?, all?, query? }` (curated by default; `prices_as_of`) · `model_info { model }` (the
+inputs, the example, the readme, the price tiers, the estimate rule, how to send files = `presign_upload`) ·
+`run_model { model, inputs, note?, character_id?, dry_run?, allow_repeat? }` (validate → estimate → dry_run answers
+the exact body and uploads, nothing sent → the active key → the duplicate claim → the same guard as every paid
+tool → `startModelRun` with `params.via`). Results through `get_job` / `wait_for_job` / `list_jobs { mode: "model" }`
+— `output_urls` holds every output. `jobView` gains `run { model, name, task, inputs, note, estimate, outputs }`.
+Golden `scripts/mcp-models-golden.mts` (`mcp:models-golden`).
+
+### D — data touches now (History · Costs · the feed), the page after the designer's handoff
+`useSpend.isWanRow` / `isVideoRow` know model runs; `useHistoryData`'s video/images filters include
+`params->run->>kind`; `GenerationsScope` titles a run "<name> · <kind>", lists its inputs, shows an audio output
+with `<audio controls>`; `ContentCosts` kind cell "model · <kind>"; `jobs.ts` `rowToJob` sets `kind` from
+`params.run.kind`; `studioJobs.ts` excludes model runs from the Studio gallery. The **Models page** (`/models`:
+picker · schema-driven form · run column · results) is designed first by Daniel with the designer
+(`design/loop/agentic/AGENTIC_BRIEF.md`) and built from the handoff.
+
+### E — the provider's name leaves the product
+Every user- and agent-facing string: "on your Atlas key" → "on your key"; Costs' section title and the Keys box
+("API keys", "Get a key" — the link target is the one place the provider's URL remains); `AtlasKeyPanel` copy; the
+428's words; the MCP key tools renamed `list_keys` / `key_balance` / `add_key` / `rename_key` / `activate_key` /
+`remove_key` (docs/MCP.md updated), every tool description and refusal text, the Agent page's copy. Gate: a grep of
+the components, the (app) pages and the MCP tool files for the provider's name finds only imports, internal
+identifiers and the key link.
+
+## 4. Gates
+tsc 0 · lint 0 · `wan:golden` 7/7 byte for byte · every existing golden green · `models:golden`, `models:run-golden`,
+`mcp:models-golden` green · build clean with `/api/models/run` traced · the MCP walk on :3005 (`list_models`,
+`model_info`, `run_model dry_run` writes nothing) · Daniel's paid gate: one ≈ $0.003 image run and one short video
+run through the MCP — Fable checks the row, R2, the poster, History, Costs, the week spend.
+
+## 5. As built
+**Fable's summary (2026-10-07):** seven slices on disjoint files (`opus5-changes/2026-10-07-models/`: `a-catalog`, `b-run`,
+`c-mcp`, `d-data`, `e-no-provider-name`, then — from the designer's handoff `design/handoff-agentic-2026-10-06/` (chosen 1a,
+phone 1c) — `f-page` and `g-sent-notes`), every departure reviewed and recorded in the sections below. Fable's glue: the
+contract (`types.ts` incl. `advanced` / `maxLength` / `curated.example`, `curated.json`, the scripts, the tracing, this doc),
+the normaliser's two flags, the scrub's double article, the key-check words in `atlas.ts`, the manage golden's expectations,
+the four docs that quoted the old row words, Costs' Reuse for a run → the Models page, and three walks:
+`design/showcase/mcp-models-walk.mjs` (free: a $0-cap token; dry runs only), `design/showcase/models-walk.mjs` (the page,
+read-only: Run never clicked, every write route 418), `instant-walk.mjs` (every page: no `<video>` at rest). **Gates
+(2026-10-07):** tsc 0 · lint 0 · all 25 goldens green — wan 7/7 byte for byte · swap 2/2 · swap:prompt 5/5 · swap:ui 169 ·
+swap:bulk 77 · upscale 108 · upscale:bulk 112 · carousel 185 · carousel:bulk 108 · carousel:ui 40 · mcp 127 · mcp:read 213 ·
+mcp:act 90 · mcp:manage 204 · mcp:carousel 98 · **mcp:models 104 · mcp:notes 48 · models 149 · models:run 107 · models:ui 75 ·
+models:page 184 · history:ui 32** · poster 98 · media:ui 46 · cache 71 · `npm run build` exit 0, no warnings block (`/models`,
+`/api/models`, `/api/models/{info,estimate,run}`, `/api/history/{sent,note}` in the manifest) · **the MCP walk 23/23** (54 tools;
+no title / description / answer names the provider; `list_models` default = the curated 67, `all` = 413; `model_info` Wan 3.0
+reference-to-video 10 inputs in schema order + 9 tiers; `run_model` bad inputs → every error at once and nothing written; dry
+run = the exact body + estimate; a real run on the $0 token refused with nothing written) · **the Models page walk 23/23, 0
+console errors** (the dock item between Batch monitor and Trending; the picker 67 → 413 with Show all, search; the Wan form's
+10 fields in order; "Fill in Prompt" → the estimate "1080P · $0.252 / s × 5 s · on your key" → the cost follows the duration;
+Try the example / Reset; no page scroll; no `<video>` at rest; phone: the model button + Run pinned). **Not yet proven (Daniel's
+paid gate, after the push, through his agent or the page):** one `openai/gpt-image-2-developer/text-to-image` (≈ $0.004), one
+`bytedance/seedream-v4.7/text-to-image` (≈ $0.03 — the endpoint-differs-from-kind case), one short `ltx/ltx-2.5-pro/text-to-video`
+(≈ $0.05) — Fable checks the rows (`mode model`, `params.run.{inputs,sent,outputs}`, `atlasUsd`, `via`, `settledBy`), R2 HEAD on
+`output_0.*` + the poster, History › Images / Video, the Costs line, `list_keys` week spend. Keys stored before 2026-10-06 keep
+the name "Atlas key" until renamed (a one-line UPDATE on Daniel's word). Parked by Daniel: the Review pages and Lessons (reviews
+happen per run; the agent builds each locally; a verdict changes nothing in the app) — the "sent" mark + job notes cover the
+posting hand-off instead.
+
+
+### As built — A (catalog), 2026-10-06
+`npm run models:golden` (147 checks, offline: `fetch` blocked, everything read from the saved fixtures and the
+snapshot) is the gate; `npm run models:sync` re-reads the provider (free, read-only) and prints the drift report.
+- **Snapshot** (`src/lib/models/catalog.snapshot.json`, 0.6 MB, one model per line): 413 non-Text models merged by
+  id — name / vendor / billing / tiers from the pricing list, the rest from the catalog; `task` = categories[0]
+  lower-cased, "tools" for the TOOLS tag / IMAGE-TOOLS category, a task-like tag when a model has no category (29
+  do: REFERENCE-TO-VIDEO, IMAGE_TO_VIDEO …); a row without a price ("Calculated from inputs", 16 rows) is
+  `usd 0, estimated`. **The provider's name is kept out of the data** (Daniel: "never named in the product"):
+  "AtlasCloud Image / Video Upscaler" → "Image / Video Upscaler", its own vendor slug → "" (30 models); field
+  descriptions, string defaults (MiniMax Speech's "Welcome to Atlas Cloud …" is dropped), example strings and
+  readmes say "the service" (`scrubProvider`, schema.ts:76-91 — URLs and grok's "Atlas —" voice label untouched).
+  Ids keep it (`atlascloud/image-upscaler` — the body's `model`); so do the schema / example / readme / cover URLs
+  the entries carry (see open items).
+- **Sync** (`scripts/models-catalog-sync.mts`): both lists (20 s, ATLAS_UA; either missing → exit 1, nothing
+  written), the merge, every non-Text schema read and normalised (8 at a time, ≈ 18 s), the 67 curated schemas +
+  examples saved under `scripts/fixtures/models/{schemas,examples}/<slug>.json`, the report; `--dry` writes nothing;
+  exit 1 when a curated id is gone.
+- **Normaliser** (`src/lib/models/schema.ts:351` `normalizeSchema`, the rules in its header) — the contract's rules,
+  plus: `model` is always added first (GPT Image 2 developer's schema has none); the sync / base64 switches are
+  forced false even when `disabled` (the carousel body's precedent); `x-ui-component input` is never an upload
+  (Wan's `link` says "URL"); `image-upload` / `video-upload` / `file-upload` are known aliases; a slider with an enum
+  keeps it as `options` (Seedance's duration −1, 4…30); arrays of enum strings → json (grok's `voice_ids`); the
+  accept reads the NAME before the description (Seedance's `image` is described "the video starts from this image")
+  and several kinds in the words → `any` (Wan's `refers`); `x-hidden` is NOT hidden (Flux's `size` — the agent gets
+  full access, nothing forces a value); `prediction{id}` (one schema's typo) reads as /prediction.
+- **Validate** (`src/lib/models/validate.ts:85` `validateInputs`): as the contract, every error at once; a REQUIRED
+  input left out that has a schema default is sent with it (H3 requires resolution + duration, both with defaults);
+  a required text that is blank is refused; a file whose kind is plainly another (the data: URI's type, or the URL's
+  extension) is refused; `uploads` lists every file value. It imports `ownStoragePathError` from upscaleStart.ts,
+  so validate.ts is server-only (the estimate is pure).
+- **Estimate** (`validate.ts:325` `estimateUsd`): **changed** — only the quote keys whose values DIFFER between a
+  model's rows select a tier (the rest are the page's quoting placeholders: duration 5, prompt "", []); an array
+  matches by emptiness (video_clips [] / ["item"]), "images.#" by count, a key with no value is neutral; a tie goes
+  to the page's order, estimated when the tied rows price differently. **Changed** — the duration is the body's,
+  else the FIELD's default, else the row's quote (the contract had the row's first: H3 runs 8 s by default while its
+  rows quote 5). Units follow the row's unit within the category (/s, /pic, /1K chars, /MP, per item); the
+  upscaler's "/minute" row whose label says per second counts seconds; image_token tiers are still matched (keyed by
+  quality × size) but always estimated. Every billing category is in the golden.
+- **Catalog** (`src/lib/models/catalog.ts`): `listCatalog` (:50), `getCatalogEntry`, `snapshotSyncedAt`,
+  `getModel` (:110 — schema + example fetched in parallel, 10 s, cached 24 h; a fetch failure → the saved fixture,
+  cached 5 min only; neither → null + one log line), `getModelReadme` (:141, ≤ 2,000 chars cut on a line end, null
+  cached 5 min), `isCatalogKind`, `clearModelCache` (tests). curated.json is overlaid at load (a curation edit
+  needs no sync). The example's inputs are kept to the visible fields (so an example validates but for its sample
+  URLs).
+- **Routes**: `GET /api/models` (`?all=1&vertical=&kind=video|image|audio|tools&q=` → ModelListAnswer; 400 an
+  unknown kind) · `GET /api/models/info?model=` (→ ModelInfoAnswer; 404 not in the catalog, 502 its schema could not
+  be read). Both `requireUser`, `Cache-Control: no-store`.
+- **First drift report** (2026-10-06T14:20:45Z): catalog 531 (118 Text skipped) · pricing 485 · snapshot 413 (239
+  video · 158 image · 16 audio · 26 developer · 7 tools) · in one list only 0 / 0 · names differing 0 · provider
+  name scrubbed 2 names + 30 vendor slugs · curated missing 0 of 67 · price changes — (first sync; a dry re-run: 0)
+  · curated input drift 0 · unknown x-ui-component 5 (keyframe-list, loras, `select width*height` ×3, select-filter,
+  voice-select — all fall back to the type rules) · unsupported 5 (atlascloud/infinitetalk: no endpoint in its
+  schema; relight, shot-reframe, video-analysis, video-extend: schema 404) · endpoint ≠ kind 20 (kept — the
+  schema's word: Flux 3 / LTX 2.3 video models submit to generateImage; Seedream 4.5 / 4.7 / 5.0-lite image models
+  to generateVideo + /result — **curated: Seedream 4.7 edit + text-to-image**) · schemas read 409 of 413.
+- **Decided** (Fable's decision, 2026-10-06): (1) the entry keeps its four URLs (the page uses coverUrl); C's
+  `model_info` / `list_models` answers leave out the three server-only ones (schemaUrl, exampleUrl, readmeUrl); the
+  `atlascloud/…` ids stay (the provider's identifiers — the product shows `name`). (2) The 20 endpoint ≠ kind models
+  keep the schema's endpoint; Seedream 4.7 text-to-image goes into Daniel's paid gate to prove the mismatch case.
+  (3) Composite add-on rows (Gemini Omni's base request charge, Seedream 5's per extra input image, Vidu's
+  per-second ladder) are not added — those estimates stay marked estimated.
+
+### As built — D (data touches), 2026-10-06
+No page; the existing surfaces read the new rows. `npm run models:ui-golden` (74 checks) is the gate.
+- **Spend** (`src/lib/useSpend.ts`): `isWanRow` also takes `isModelRunRow` — a run's `params.atlasUsd` is the
+  key's line (`wanVideoUsd`, the week chip's `combinedUsd`), never app spend (`rowUsd` 0); `isVideoRow` also takes
+  `params.run.kind === "video"` (a pending / failed video run has no mp4 to tell it by).
+- **Feed** (`src/lib/jobs.ts`): `Job.kind` is now `ModelKind` (`"video" | "image" | "audio"` — only `isVideoJob`
+  read it, and only for "video"); `rowToJob` sets it from `params.run.kind` as a conditional key, so a Realtime
+  update heard without params keeps the card's (mergeOnto). `isVideoJob` is true for a video run by its kind.
+- **Studio** (`src/components/studio/studioJobs.ts`): `videosOf` / `imagesOf` / `galleryOf` leave model runs out
+  (Daniel: "Studio and Bulk are for manual use"); the feed may still hold the rows.
+- **History query** (`useHistoryData.ts`, `applyGenFilter` now exported, a `runKind` flag per try): on the two
+  rich-column tries Videos is `or(mode.like.video%,mode.eq.upscale,params->run->>kind.eq.video)` and Images adds
+  `or(params->run->>kind.is.null,params->run->>kind.neq.video)` (image AND audio runs under Images); the
+  fallback try keeps the old shape (the client's `matchesGenFilter` still sorts what comes back).
+- **History reading** (`GenerationsScope.tsx`): `rowFacts` gains `run`, `outputs` (every file of `image_urls`,
+  else `params.run.outputs`) and `media` (output 0: video · image · audio · file — by extension, else content
+  type, else the run's kind); a run's inputs = every own-storage URL among `params.run.inputs` (strings, string
+  arrays, `{ url }` objects) under its field's name ("images 1", "images 2" when a field holds several);
+  `promptText` = `inputs.prompt ?? inputs.text ?? ""`; length / resolution from `inputs` (else `sent`).
+  `rowTitle` = "<name> · <kind>". The side panel's specs line (`specsOf`) = name · task · the estimate's text,
+  then "Why: <note>" and the existing "Key: …" line. A sound or another file (glb …) has no picture: `FileGlyph`
+  (an inline SVG in the Stone tokens, the extension under it) on the tile, in the panel's result box, on input
+  chips and on the lightbox stage — never a broken `<img>`; the side panel and the stage play a sound with
+  `<audio controls preload="none">` (the lightbox rail does not repeat the player). Several outputs: the tile and
+  the lightbox show output 0 (**a lightbox over every output is a follow-up**), both rails list "n outputs" with a
+  link to each; the selection's zip holds every output (and knows mp3 / wav / ogg / m4a / glb). `canReuse` is
+  false for runs (title: "a model run — its Reuse comes with the Models page"). Never a `<video>` at rest.
+- **Costs** (`ContentCosts.tsx`): the lightbox's kind cell is `kindCellOf`, which gives "model · <kind>" for a
+  run. A run whose output 0 is a sound or another file gets History's `FileGlyph` on its tile, and History's
+  `runLightboxItem` / `runStageOf` in the lightbox (the glyph and `<audio controls preload="none">`).
+
+### As built — B (run + settle), 2026-10-06
+`npm run models:run-golden` (107 checks, offline: the provider's API stubbed, a fake DB, a fake bucket, a local
+server for "our storage" and the outputs, real ffmpeg; one section runs slice A's real catalog.ts / validate.ts on
+their saved schemas) is the gate; `upscale:golden`, `carousel:golden`, the two bulk goldens, `mcp:golden`,
+`poster:golden` and `wan:golden` stay green unchanged.
+- **Transport** (`src/lib/atlas.ts`): `AtlasEndpoint = generateVideo | generateImage | generateAudio`;
+  `postGenerate` exported (the same 429-only retry). `getPrediction(key, id, resultPath = "prediction")` reads
+  `GET /model/<prediction|result>/{id}`, the task from the `{ data }` wrapper or a flat body (a top-level string
+  `status`), and its transient words name the path ("atlas /result 404"). A done answer is built by
+  `predictionDone(outputs, has_nsfw_contents)` — shared with the webhook: every item (a URL string or `{ url }`;
+  junk skipped, each flag kept with ITS output's index). **`urls` / `nsfwEach` ride along only when there is more
+  than one output**: one output is the old `{ state, url, nsfw }` byte for byte (upscale:golden deep-compares the
+  poll's answer), so readers take `urls ?? [url]`. Wan / upscale / carousel callers unchanged.
+- **Storage** (`src/lib/r2.ts`): `putBytesToR2(key, bytes, type)` (a PutObject, immutable) and
+  `mirrorUrlToR2(url, keyBase, kind)` → `{ url, key, contentType, bytes }`: the extension from the content type
+  (`EXT_BY_TYPE`), else — octet-stream / unknown — the URL path's extension when `EXT_BY_TYPE` knows it ("jpeg" =
+  jpg), else `DEFAULT_EXT[kind]` (`mirrorFileType`, pure); the stored type is the declared one unless it says
+  nothing (octet-stream → the extension's type, so a picture renders); streamed like `streamUrlToR2`, the bytes
+  counted as they pass. An unknown but specific type keeps its type under the default extension (image/svg+xml →
+  `.png` key) — the brief's rule; `EXT_BY_TYPE` gained avif / flac / aac / x-m4a on 2026-10-07; widen it again if
+  another one shows up.
+- **The core** (`src/lib/models/run.ts`, `startModelRun(admin, userId, { model, inputs, note?, characterId?, id?,
+  deadlineMs?, extraParams? }, deps?)`) in the contract's order, every refusal before any write: getModel (404 "No
+  model `x` — list_models …"; a model the catalog holds whose schema cannot be read → **502**, never "No model" —
+  catalog.getModel answers null for both, run.ts tells them apart with getCatalogEntry; `unsupported` → 400) →
+  validateInputs (400 "Not sent — fix these: …" + `errors`) → > 12 files → 400 → every file re-checked as an own
+  file of the user's or a readable `data:` URI (the fetches only ever read our storage) → `characterId` must be one
+  of the user's (`ownsCharacter`, 400 "character not found" — an addition: an agent's id is never stored unchecked)
+  → an `input_media_duration` model's first clip (`isRunClip`) measured by `probeClip` (the temp copy is reused for
+  the upload: fetched once) → estimateUsd(model, body, { inputSeconds }) → the active key (428 `no_atlas_key`) →
+  `data:` inputs put at `generations/{user}/{id}/input_<i>.<ext>` (i = the file's index among the body's files;
+  with the caller's id, a row already there → 409 BEFORE any put — a replay never overwrites the first one's
+  inputs) → **the row** (as §3; `params.run` without `sent`; `run.inputs` = our URLs minus `model` and the hidden
+  keys, so it can be sent back as inputs) → each file uploaded (`uploadMedia`, `input_<i>.<ext>`, the caps of
+  `wan/media.ts`, inside the deadline; `RUN_INPUTS_DIRECT = false`) → `postGenerate(key, endpoint, body +
+  webhook_url last when the deploy has one)` → **the stamp**: one update `{ provider_job_id "atlas:<id>",
+  processing, params + run.sent }` conditional on `status = pending` with `.select("id")` (0 rows = a failure
+  too), tried twice; still failing → 500 naming the prediction, the row left pending (the Wan rule). `run.sent` is
+  the body the provider got **less `webhook_url`** (our callback, not the run's). After the row, a failure fails
+  it + 502. The words never name the provider: `submitWords` (401/403 → `The key "<name>" was refused (HTTP 401) —
+  check it on the Keys page. Nothing was generated.`; `atlas 400: …` → "The provider answered HTTP 400: …") and
+  `runWords` (wanSettle) on every transport message. `deps` (`RunDeps`: getModel, validateInputs, estimateUsd,
+  getActiveAtlasKey, uploadMedia, postGenerate, now, newId) are optional; the catalog's three are imported lazily
+  when not given. Pure exports the MCP shares: `runUploads`, `withUploadUrls`, `parseDataUri`, `isRunClip`,
+  `inputExt`, `runLabel`, `submitWords`, `RUN_WORDS`, `RUN_MAX_FILES`.
+- **The settle** (`src/lib/wanSettle.ts`): `isWanRow` also takes `readRunParams`; a run row polls on
+  `params.run.resultPath` and settles in `settleRun`: every output mirrored side by side to
+  `<r2_prefix>/output_<i>.<ext>`, ONE that cannot be saved holds the whole row (past 2 h: failed, "The run
+  finished but its output could not be saved (…); prediction <id>"), a still for each mp4 / webm (after the
+  mirrors, before the flip), one terminal write `{ completed, image_urls: [all, in order], params + settledBy /
+  settledAt + run.outputs [{ url, contentType, bytes, nsfw }] }` through `ownWrite`; `MODEL_RUN_TIMEOUT_MS` = 90
+  min ("The model took more than 90 minutes; prediction <id>"); the orphan words "The server stopped before the run
+  was sent. Run it again."; a provider failure's text through `runWords` ("canceled at Atlas" → "canceled at the
+  provider"). Wan / upscale / carousel rows take none of it (a Wan row handed 2 outputs still mirrors output_0.mp4).
+- **Webhook**: `predictionFrom` = `predictionDone` on a completed event's outputs (a `{ url }` item is read now too).
+- **Route** `POST /api/models/run` (`maxDuration 300`): requireUser → startModelRun → 200 `RunAnswer`, else the
+  core's status with `{ error, errors?, generationId? }`.
+
+### As built — C (MCP), 2026-10-06
+`npm run mcp:models-golden` (104 checks, offline) is the gate; docs/MCP.md "Models (2026-10-06)" is the tool contract
+(the three tools, inputs, answers, refusals, the paste-ready example). Slice notes: `opus5-changes/2026-10-07-models/c-mcp/`.
+- **`src/lib/mcp/tools/models.ts`** — `registerModels(server, ctx, deps)` (wired in `server.ts`: 49 → **52 tools**).
+  `ModelsDeps` = A's `listCatalog` / `getModel` / `getModelReadme` / `snapshotSyncedAt` / `validateInputs` / `estimateUsd`
+  (imported on first use, run.ts's way — the snapshot is ≈ 0.6 MB and every other tool runs without it), B's `startModelRun`
+  (its own `StartModelRunInput/Result` types), `measureInputSeconds`, `activeKey` (decrypting, the real run's check),
+  `keyOnFile` (`getAtlasKeyState` — the active key's name / last4, never the key: dry_run), `now`, `freshId`.
+  `list_models` passes `kind` to `listCatalog` (one "tools" rule with the page: task = tools); `vertical` is not sent with
+  `all` or `any`. `run_model`: getModel → unsupported → validateInputs → the character (`ownsCharacter`) → an
+  `input_media_duration` model's first clip measured (run.ts's rule, so the guard is asked for what the row carries) →
+  estimateUsd → **dry_run** → the active key → the claim (`act.ts claimIds(["model", user, model, sha256(body)])` +
+  `claimDecision`) → `assertSlot()` + `assertCanSpend(usd, "model run")` → `startModelRun({ model, inputs (raw), note,
+  characterId, id: the claim, deadlineMs, extraParams: ctx.guard.stamp() })`.
+- **The provider's name, at the MCP boundary** (`read.ts`: `noProvider`, `agentModelId` / `catalogModelId`, `agentJobRef`,
+  `isProviderUrl`): A's snapshot already scrubs names / profiles / descriptions; the MCP also (1) shows the 30 `atlascloud/…`
+  ids (2 curated: image-upscaler, photo-cleanup) as **`realstagram/…`** — both spellings are accepted by `model_info` /
+  `run_model`, the body's `model` echoed in the agent's form, the row keeps the catalog id; (2) removes the provider's URLs
+  (readme links, example sample files → placeholders, a default that is a provider URL); (3) drops a phrase like "on Atlas Cloud"
+  instead of A's "the service" where it meets one A left; (4) strips the readme's code blocks (API samples) and pictures;
+  (5) a run's `job_ref` without `atlas:`. A voice option "Atlas — …" is kept (A's rule).
+- **List size** (real catalog; Fable, 2026-10-07: the default list drops the tiers): `price {from_usd, unit, text, billed}`
+  = the cheapest tier; `tiers: true` adds every tier; `model_info` always has them. Curated 67 ≈ 35 KB (≈ 69 KB with tiers);
+  a list over 80 models (`all` unfiltered, 413) also leaves out profile / tags / family ≈ 105 KB (≈ 261 KB with tiers).
+- **Audio uploads** (Fable, 2026-10-07): `src/lib/mcp/presign.ts` takes `audio/*` ≤ 50 MB (`PRESIGN_MAX_AUDIO_BYTES`) into
+  `uploads/{user}/` only — a voice track for a lipsync / avatar model need not be a data: URI; `presign_upload`'s schema,
+  description and `how_to_send_files` say so. The app's `/api/upload/presign` route is unchanged.
+- **`read.ts`**: `list_jobs.mode` + `"model"`; `jobView` on a run row: `kind` = `params.run.kind`, `run {model, name, task,
+  inputs, note, estimate, outputs}` (`runView`), `output_urls` = every output (`image_urls`, else `run.outputs`), `model` /
+  `label` / `job_ref` in the agent's form, `prompt` = the `prompt` input, `character_id` from `params.run.characterId`, and
+  the full `job.params.run` = `runView` (no `run.sent`); `wait_for_job`'s hint on a running run (`RUN_WAIT_HINT`); the
+  get_job / list_jobs / wait_for_job descriptions say output_urls holds every output. Wan / swap / upscale / carousel rows
+  read as before (E's `cost.key_usd` rename is E's).
+- **`atlas.ts`**: `weekSpendByKey` selects `run:params->run->>model` and counts a run row (completed, unarchived) on its key.
+  **`guard.ts`**: unchanged — `rowSpendUsd`'s fallback already sums `params.atlasUsd` for mode "model" (0 once failed).
+- **Smoke on the real catalog** (read-only; fake key / guard, no run): list_models 67 · `all` 413 · `kind: tools` 3 ·
+  model_info on Wan 3.0 i2v, `realstagram/image-upscaler`, Omni Human 1.5, ElevenLabs v3, Nano Banana 2 edit-developer ·
+  dry_run Nano Banana 2 ($0.028) and Wan 3.0 i2v 720p 5 s ($0.40) · a bad Wan body → four errors at once — no answer named the
+  provider.
+- **Walks**: `design/showcase/mcp-carousel-walk.mjs`, `mcp-carousel-walk-prod.mjs`, `mcp-atlas-walk.mjs`, `mcp-manage-walk.mjs`
+  expect 52 tools (were 49).
+- **Open**: (1) ElevenLabs v3's example text "Welcome to the the service MaaS platform …" is A's scrub (Fable fixes it);
+  (2) `get_job`'s `job.params` still carries the row's `atlasUsd` / `atlasKey` KEYS on every row (identifiers, E's call).
+
+### As built — G ("sent" mark + job notes + MCP), 2026-10-06
+Daniel: "we can have like a 'what got sent' tag so we can track good generations always" — the posting hand-off tracked
+on the generation itself (Review stays parked); the designer's round 4 "History (small)" + "Job notes"
+(`design/handoff-agentic-2026-10-06/CHANGES.md`). Slice log: `opus5-changes/2026-10-07-models/g-sent-notes/`. No
+migration: both live in `generations.params`; the MCP contract is docs/MCP.md "Sent + notes (2026-10-06)".
+- **The shapes** — `src/lib/jobNotes.ts` (pure, client-safe): `params.sent = {at, by: "agent" | "user", name}`
+  (`readSent`, `sentTitle` "sent · agent · mac · 26 Sep 18:52" / "sent · you · …", `withSent`); `params.note` (≤ 2,000;
+  `cleanNote`, `noteParams` for the creating tools) + `params.noteBy {by, name, at}` when written later (`withNote`, which
+  keeps a run's `run.note` in step); `jobNotes(params, {pose?})` → `{note, by, name, author ("agent · mac" / "you"), pairs}`
+  — the note (else a run's `run.note`), its author (`noteBy`, else `params.via` → the agent, else the user), then the Wan
+  job's Notes (`job.goal`) · Extra instruction (`job.user`) · Outfit (`job.characters[0].outfit.name`) and a slide's Pose
+  (`carousel.sentence`); a run's prompt is not repeated; null = nothing. `whyLine` = the fold's closed line.
+- **The writes** — `src/lib/jobNotesServer.ts`: `markSent` (done rows only, the first mark stands, unmark = the key
+  removed; `strict` = the MCP refuses a foreign id before any write) and `setJobNote` (done / failed rows; in flight → 409
+  with the reason), both read-then-write of params with only their key changed, user-scoped, conditional on the status
+  read; `userDisplayName` = `profiles.username`, else the email's local part. Routes: `POST /api/history/sent {ids 1–50,
+  sent}` → `{updated, skipped, unchanged, sent}`; `POST /api/history/note {id, note}` → `{id, note, noteBy}`.
+- **MCP** — `src/lib/mcp/tools/notes.ts`: `mark_sent`, `set_job_note` (54 tools); `note?` on `generate_video`,
+  `upscale_video`, `generate_carousel` (`noteInput`) and `run_model` → `extraParams: {...stamp, ...noteParams(note)}`;
+  `jobView` answers `sent` + `notes` (`notesView` — jobNotes less the UI's author line); `list_jobs {sent?}`.
+- **History** — the seg All · Images · Video · **Sent** · Failed (`HistoryNext` `FILTERS`); `applyGenFilter` "sent" →
+  `.not("params->sent->>at", "is", null)` on the rich tries (the fallback asks for every row; `matchesGenFilter` keeps the
+  sent ones); the tile's **"↗ sent" chip** (`SentChip`: `.st-badge.sent` top-left, 10.5/600, under an upscale's badge;
+  a carousel: on its first cell when any slide is sent); the side panel's sent line and **"↗ Mark sent" / "Unmark"** (done
+  rows; a carousel: its done slides — `GenRail` `group`), optimistic through `useGenHistory.setSent`, put back when the
+  route skips or fails; the **Why fold** (`RailBits.WhyFold`, `.st-lbwritten.st-why`) under the prompt in the side panel and
+  at the foot of the lightbox rail (the swap and carousel rails too; a carousel's leaves the pose out — its rail shows
+  each slide's) — it replaces D's "Why: …" facts line and the "why" meta row.
+- **The provider's example** — `curated.json` entries may carry `"example": {…}`, which `getModel` prefers over the
+  fetched one: ElevenLabs v3 now offers our own two sentences (open item (1) of C, closed).
+- **Gates**: `mcp:notes-golden` 48 · `history:ui-golden` 32 (new); `models:golden` 149 (+2: the curated example wins, the
+  rest keep theirs) · `models:ui-golden` 75 (two checks moved to the fold) · `mcp:models-golden` 104 (`extraParams` now
+  carries the note) · `mcp:act-golden` 90 · `mcp:carousel-golden` 98 (+1 each: `note` beside the stamp); the walks expect 54.
+
+### As built — F (the Models page), 2026-10-07
+The designer's round 4 (`design/handoff-agentic-2026-10-06/` — `CHANGES.md` "Models", chosen **1a**, phone **1c**; the look
+`Models.dc.html`). Slice log: `opus5-changes/2026-10-07-models/f-page/`. `npm run models:page-golden` (184 checks, offline,
+react-dom/server on the saved schemas + the snapshot) is the gate. No change to stone.css, no new token; the page's own
+`src/components/models/models.css` (`.md-*`) is imported by `src/app/(app)/layout.tsx` beside carousel.css.
+- **Route + shell** — `src/app/(app)/models/page.tsx` → `ModelsNext.tsx:139`. The dock's **Models** item between Batch
+  monitor and Trending (`Dock.tsx` `dockItems` — the list moved into an exported function; `RailDest "models"`, three
+  stacked layers in the 24 grid, title "Models — the models the agent can run"); `AppShell.destOf` (exported) lights it
+  on `/models`. Phone: the tab bar is unchanged; `AccountPopover` shows a **Models** row (phone only, `useIsPhone`).
+- **Desktop 1a** — `.st-head` ("Models" · "the models the agent can run · priced on your key" · SpendChip) over three
+  regions that scroll on their own (`.md-body`): the picker 300 · the form with the runs grid under it (`.md-main`) · the
+  run column (`.st-run.md-run`, 196 + an 18 px gutter and a line). **Phone 1c** — one scrolling column (`.md-phone`): a
+  model button (name · vendor · lowest price; a blank vendor reads "Realstagram", the prototype's) opens the picker in
+  stone.css's one sheet treatment (`.st-sheet.md-psheet`, 78 % high, its list scrolling inside), the form, the runs, the
+  cost + the first reason (else the note) + Run 132 × 48 pinned above the tab bar (`.md-pbar`).
+- **Data** (`ModelsNext`) — the curated list (`GET /api/models`) then, behind it, the whole catalog (`?all=1`, for the
+  search, "Show all" and the counts), the model's inputs (`GET /api/models/info`) — all through `cachedFetch` (10 min);
+  the pick is remembered on the device (`localStorage "rs.models.pick"`, **not the URL**: 30 ids carry the provider's
+  name); the form's values are kept per model for the page's life. Runs: `useModelRuns.ts:52` — `mode = "model"`,
+  `archived_at` null, newest 60, `ROW_COLUMNS`, through the cache (ttl 0: a revisit paints at once and re-reads),
+  `useUserRowsChannel("generations", "models-runs")` + `mergeRows`, the reconcile sweep after the first paint and the
+  `FALLBACK_MS` sweep while a run works (the Studio feed's pattern); the page filters to the picked model.
+- **The estimate route** — `src/app/api/models/estimate/route.ts` (new): `POST {model, inputs}` → `{ok: true, estimate,
+  body}` | `{ok: false, errors, estimate?}` (`ModelEstimateAnswer`, modelsView.ts) — requireUser → getModel →
+  validateInputs → estimateUsd; refused → priced on the inputs no error names (`estimableInputs`, modelsView.ts:460) so
+  the column shows a price while the form fills; 400 / 404 / 502 like info. Nothing written, nothing sent. The page asks
+  300 ms after the last change; `data:` URIs are left out of the ask (`estimateInputs`:438 — megabytes per keystroke; they
+  never pick a tier). An input-duration model's clip is not measured here (the run core does it) → its quote, estimated.
+- **Picker** (`ModelPicker.tsx`, `pickerGroups` modelsView.ts:188) — "Search 413 models" searches **every** model (name,
+  vendor, task, family, tags, id; the curated ones first); the kinds seg All · Video · Image · Audio · Tools (Tools =
+  task "tools", the list's own rule); rows grouped Video · Image · Audio · Tools with counts; name · "Vendor · task"
+  (`vendorName`:89 — the prototype's VENDOR map widened to the snapshot's 33 slugs, else the slug's words; blank stays
+  blank) · the lowest price (`lowestPrice`:146 — the cheapest priced tier, `fmtRate` "$0.0952 / s", "$0.028 / image",
+  "$0.10 / 1K chars"; none → "priced per run") · a **HOT** tag only (Fable, 2026-10-07: NEW sits on 391 of 413 —
+  noise); the curated set by default with "+ 346
+  more · search to find them" (the kind's catalog less the kind's curated), "Show all 413" at the foot (a `.st-toggle`
+  switch); "Nothing matches “q”"; the picked row scrolled into view once.
+- **Form** (`SchemaForm.tsx`, `FieldRow.tsx:91`, `controlOf` modelsView.ts:223) — as CHANGES.md: the server's order,
+  hidden never, `advanced` under "Advanced N" (closed; the fold sits where the first advanced field sits, the
+  prototype's place); label · "required" · "412 / 2,500" (textarea / text with `maxLength`) · the description clamped to
+  two lines (all of it in `title`); controls: textarea → `Textarea` · text → one line ("https://" for a link / url) ·
+  select ≤ 5 → `.st-seg.md-seg` (the prototype's 28 px, numbers in mono) · more → a native dropdown with a token-drawn
+  chevron (a numeric `duration` reads "5 s"; "Smart" kept) · a slider that keeps its enum → seg / dropdown · boolean →
+  `.st-toggle` "on" / "off" · slider → range + mono box (the step's decimals) · integer / number → a mono field (a
+  `seed`: "random each run") · upload → 104 × 140 `.st-dash` "Drop an image · or click" (video / sound / file words by
+  `accept`; drop or click), filled: thumbUrl / VideoStill / FileGlyph + ✕ · uploads → 72 × 96 + the add slot + "1 / 14"
+  · a json list (`min/maxItems`) → "+ Add an element · 0 / 6", each element a JSON text (**v1** — the schema's item shape
+  is not normalised; an element that does not parse is left out with a local word) · other json → one JSON text. The
+  defaults prefilled (`initialValues`:287); "Try the example" = the defaults + `exampleInputs` (`valuesFrom`:325; the
+  provider's sample URLs are accepted by the form and refused by the run core with its own words); "Reset" = the
+  defaults. Files: a picture / video → `uploadFile` (our storage; a video gets its poster); a sound or another file →
+  a `data:` URI ≤ 3 MB (the app's presign takes pictures and videos only — see open items). `inputsOf`:353 builds the
+  run's inputs: empties left out (the server applies its defaults / says "required"), selects typed from their options,
+  Wan's `refers` → `[{url, type}]` by the file's kind.
+- **Run column** (`ModelRun.tsx`) — "N price tiers" ("Price" for one), the tier the estimate's `row` names lit (hover:
+  the tier + "· estimated"); the cost in 16 px mono (`costView`:507): **"≤ " when the length is smart** (duration −1 —
+  the estimate is the longest it may run; never "≤ ≈ "), else "≈ " when the estimate is marked estimated; the note is
+  composed on the page in the designer's form ("1080P · Sound enabled · $0.143 / s × 5 s"; "× smart length (up to 30
+  s)"; "× 412 chars"; "× 1 image") — not the server's `text`, which ends in "≈ $0.71"; a tier without a price → "per run"
+  · "<tier> · priced when it runs"; then "on your key". Blocked (`blockedReasons`:475), the reasons replace the note in
+  the design's order — **Pick a model · Fill in <labels> · No key saved · add one in Costs › Keys** — plus two this build
+  needs: "Listed only · it can’t run here" (an `unsupported` model, after Pick) and "Uploading · Run once it’s up" (an
+  upload in flight, before the key). Each reason is a button: Pick → the search (the sheet on the phone), Fill in → the
+  first missing field (scrolled to, focused; the fold opened when it is advanced), the key → the key dialog. Run at .45
+  (`aria-disabled`) with "⌘⏎" always last; ⌘⏎ runs (not while the lightbox, the sheet or a dialog is up).
+- **Run** — `POST /api/models/run {model, inputs, id: crypto.randomUUID()}`; the card goes in at the click ("sending",
+  `params.run` as the row will carry it), the Realtime INSERT lands on it; 200 → "generating" (only while it is still
+  sending); a refusal → the card goes + a toast "Not sent" with the server's words verbatim (a row that went in and
+  failed keeps its card); 428 → the key state cleared, the key dialog, a toast "No key saved · add one in Costs › Keys".
+- **Runs** (`ModelRuns.tsx`) — "Runs N · this model · newest first", 9:16 tiles (118 / 100 px min): sending / queued
+  (a row without its job ref yet) / generating — the first input blurred (the prototype's blur) under the Studio's
+  drifting tint (`GenTint`, its colours read off that input — a video's poster; the stone tones when unreadable), the
+  stage's word top-left, no spinner; done — the output's still (VideoStill: the poster, hover plays muted; thumbUrl;
+  FileGlyph for a sound), "▶ 0:05" / the aspect top-left, the cost bottom-left (`runCostText`:582 — `params.atlasUsd`,
+  "≈ " / "≤ " as above); failed — "failed · nothing charged" + the reason verbatim over the `--bad` tint; the agent's plug
+  + token name ("mac") top-right (kept above a failed run's tint — the prototype let the tint cover it); when under the
+  tile (`runWhen`:567: "just now" · "4 min ago" · "18:41" · "yest. 21:03" · "26 Sep 18:52"). Empty: "No runs yet — the
+  agent’s and yours will show here"; nothing picked: "Pick a model" + "The form is made from the model’s own inputs."
+- **Run detail** (`ModelLightbox.tsx`) — MediaLightbox over this model's runs (the stage plays a video with sound — the
+  only place; a sound's stage is History's `runStageOf`; a failed run's says "failed · nothing charged" + the reason); its
+  rail: the run's name, "done · 18:41 · agent · mac" (+ the plug), **"↗ sent · agent · mac · 6 Oct 09:05"** when marked
+  (G's `readSent` / `sentTitle`, History's dim line; no Mark button here — Fable, 2026-10-07), Cost "$0.48 · on your key"
+  ("$0 · nothing charged"), Time, Length (a video), **G's `WhyFold` over `jobNotes`** (the note and its author), the
+  **"Inputs sent N"** fold (`params.run.inputs`, the model's labels when it is loaded; a file as a 48 × 64 still, a
+  prompt in the UI face, the rest mono); **Reuse** (R) closes, picks the run's model and fills the form from its inputs
+  (once its inputs are read when it was not loaded) · **Download** every output (one after the other).
+- **History's Reuse on a run** (2026-10-07, Fable) — `GenerationsScope.canReuse` is true for a run row and `reuseHref`
+  sends it to **`/models?run=<generationId>`** (`runHref`, modelsView.ts) — the side panel's "Reuse exact inputs", the
+  lightbox rail's Reuse and its R key; every other row still goes to the Studio (`/?reuse=`). The page reads the param
+  once at mount (`readRunParam`, a uuid only), takes it out of the address (`withoutRunParam` + `replaceState`), finds
+  the row among the runs held or reads it (`useModelRuns.fetchRun` — `mode = "model"`, the user's own by RLS) and does
+  the lightbox's Reuse (its model picked, the form filled); not found → a toast. D's "its Reuse comes with the Models
+  page" title is gone. Costs' lightbox still sends no run anywhere (`ContentCosts.reuseHrefOf` — slice D's, untouched).
+- **What differs from the prototype, and why** — the tiers' and the note's words come from the real pricing rows (the
+  prototype's were hand-written); a blank vendor stays blank in the rows (CHANGES.md: "Vendor `atlascloud` → blank");
+  NEW is not shown (391 of 413 carry it), HOT only; the picker's "+ N
+  more" counts the real catalog (the prototype's "386" was 413 less its 27-model sample); the form's file inputs upload
+  for real (the prototype's slots took samples); the phone sheet has no "Show all" switch and no tags (the prototype's
+  sheet); "Uploading" / "Listed only" reasons added; the run column's reasons are buttons.
+- **Open** — (1) the app's `/api/upload/presign` takes `image/*` / `video/*` only: a sound (or a document) goes as a
+  `data:` URI ≤ 3 MB; `audio/*` on that route comes later (Fable, 2026-10-07); (2) a json list's elements are raw JSON
+  texts — per-item sub-forms are v2 (Fable, 2026-10-07; they need the item schema in FieldSpec, slice A); (3) a run with several outputs shows output 0 on its tile and stage (History's limit; the
+  rail's Download takes them all); (4) the estimate does not measure an input clip (upscalers / lipsync price on the
+  quoted length, marked "≈"); (5) Fable's walk on :3005 is the visual gate (this slice shot static renders only).

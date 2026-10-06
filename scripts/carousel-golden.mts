@@ -764,7 +764,7 @@ delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
     genAnswer = () => json(401, { error: "unauthorized" });
     const db = freshDb();
     const r = await startCarousel(admin(db), UID, { body: bodyOf() });
-    const words = 'Atlas refused the key "Test key" (HTTP 401); nothing was generated. Check it under Costs › Keys.';
+    const words = 'The key "Test key" was refused (HTTP 401); nothing was generated. Check it under Costs › Keys.';
     ok("(8d) key refused: 502 with the key words", !r.ok && r.status === 502 && r.error === words && (r.generationIds?.length ?? 0) === 8, r);
     ok("(8d) key refused: at most the first 4 (in flight together) were sent; nothing after", gens.length <= 4 && gens.length >= 1, gens.length);
     ok("(8d) key refused: every slide failed with the words, none processing", gensOf(db).every((x) => x.status === "failed" && x.error === words && !x.provider_job_id));
@@ -813,8 +813,8 @@ delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
     reset();
     const db3b = freshDb();
     const r3b = await startCarousel(admin(db3b), UID, { body: bodyOf(), deadlineMs: Date.now() + 20_000 });
-    ok("(8d) past the deadline: the unsent slides fail 'The server stopped before the slide reached Atlas', nothing sent", !r3b.ok && r3b.status === 502 &&
-      gensOf(db3b).every((x) => x.status === "failed" && x.error === "The server stopped before the slide reached Atlas") && atlasCalls() === 0, r3b);
+    ok("(8d) past the deadline: the unsent slides fail 'The server stopped before the slide was sent', nothing sent", !r3b.ok && r3b.status === 502 &&
+      gensOf(db3b).every((x) => x.status === "failed" && x.error === "The server stopped before the slide was sent") && atlasCalls() === 0, r3b);
 
     reset();
     const db4 = freshDb();
@@ -981,7 +981,7 @@ delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
     gensOf(db8).push(r8);
     genAnswer = () => json(401, {});
     m = await retryCarouselSlide(admin(db8), UID, { id: r8.id as string }, { source: "manual" });
-    ok("(9) manual: the key refused → 502, the row failed again with the key words", !m.ok && m.status === 502 && gensOf(db8)[0].status === "failed" && /Atlas refused the key "Test key" \(HTTP 401\)/.test(String(gensOf(db8)[0].error)), m);
+    ok("(9) manual: the key refused → 502, the row failed again with the key words", !m.ok && m.status === 502 && gensOf(db8)[0].status === "failed" && /^The key "Test key" was refused \(HTTP 401\)/.test(String(gensOf(db8)[0].error)), m);
 
     // rowToJob / mergeRows
     const job = rowToJob(gensOf(db)[0] as Any);

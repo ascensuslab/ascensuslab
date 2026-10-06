@@ -1,0 +1,18 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "elevenlabs/v3/text-to-speech",
+        "voice": "Bella",
+        "stability": 0.5,
+        "apply_text_normalization": "auto",
+        "text": "Welcome to the Atlas Cloud MaaS platform. As the next-generation multimedia AI infrastructure, we embrace the philosophy of \"One API for All Media AI.\" Knowing that the future of AI applications goes far beyond text, we have deeply integrated the world's most cutting-edge generative AI capabilities—from Chat to Image-to-Video—into a single, unified ecosystem, allowing you to unlock the infinite possibilities of multimodal AI with just one API."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/audios/d27b6d44c5a69109f5e2377364722eb6.wav"
+        ]
+      }
+    }
+  ]
+}

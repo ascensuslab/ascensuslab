@@ -123,7 +123,7 @@ export default function CarouselItemDetail({
                 {bad ? <span className="bad">{st === "declined" ? DECLINED_COPY : (s.gen.error ?? "failed")}</span> : null}
               </span>
               {bad && !cancelled && view.state !== "failed" && (
-                <button type="button" className="st-link" onClick={() => onRetrySlide(s.gen.id)} title="That slide only, on your Atlas key — no reading again">
+                <button type="button" className="st-link" onClick={() => onRetrySlide(s.gen.id)} title="That slide only, on your key — no reading again">
                   ↺ Retry
                 </button>
               )}
@@ -134,7 +134,7 @@ export default function CarouselItemDetail({
       </div>
       <div className="cost st-mrail-cost">
         <div className="r">
-          <span>Nano Banana · Atlas key</span>
+          <span>Nano Banana · your key</span>
           <span className="num">{fmtUsd(atlas)}</span>
         </div>
         <div className="r">

@@ -1,0 +1,23 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "enable_base64_output": false,
+        "enable_sync_mode": false,
+        "images": [
+          "https://static.atlascloud.ai/media/images/9b195aa0d949d1f5b96b5c17a79b7be2.jpg"
+        ],
+        "output_format": "png",
+        "resolution": "2k",
+        "prompt": "Rendering images into 3D",
+        "model": "google/nano-banana-2/edit-developer",
+        "aspect_ratio": "16:9"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/9435c29c4dd62cb870dc3bd13116207e.png"
+        ]
+      }
+    }
+  ]
+}

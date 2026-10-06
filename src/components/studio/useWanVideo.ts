@@ -171,7 +171,7 @@ async function postWanAnalyze(job: WanJob): Promise<WanAnalyzeResult> {
  *  428 = no key saved, 400 = a job Wan cannot take (the WanJobError text),
  *  409 = this body's `id` was sent already (that row is left as it is). */
 export async function postWanVideo(body: WanPostBody): Promise<WanPostResult> {
-  if (WAN_API_MOCK) throw new WanApiError("WAN_API_MOCK is on, so nothing was sent to Atlas.", 503);
+  if (WAN_API_MOCK) throw new WanApiError("WAN_API_MOCK is on, so nothing was sent.", 503);
   const res = await fetch("/api/video", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1667,8 +1667,8 @@ export function useWanVideo() {
   // ── why Generate is blocked, in the contract's order: the key, the job's
   // own blockers, then what is still busy ──
   const blockers: string[] = [];
-  if (keyMeta === null) blockers.push("checking your Atlas key…");
-  else if (!keyMeta.set) blockers.push("save your Atlas key first");
+  if (keyMeta === null) blockers.push("checking your API key…");
+  else if (!keyMeta.set) blockers.push("save your API key first");
   blockers.push(...check.blockers);
   if (analyzing) blockers.push("enhancing the prompt…");
   if (submitting) blockers.push("sending the video job…");

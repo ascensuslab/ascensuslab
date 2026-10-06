@@ -14,6 +14,13 @@
 //               a signed PUT to R2 for a LOCAL client (Claude Code) that holds the file; the web chat cannot use it
 // Also the answer helpers the other read-slice modules (trending.ts, prompt.ts) share: a result is JSON in a text
 // block + structuredContent; a refusal is isError with words — never a stack trace, never a key.
+// Model runs (2026-10-06, docs/MODELS.md slice C): a run_model row (mode "model", params.run) reads as its own kind
+// (video | image | audio) with `run` {model, name, task, inputs, note, estimate, outputs}; output_urls = every output.
+// The helpers that keep the provider's name out of what the agent reads (agentModelId, noProvider) live here too,
+// so models.ts and jobView share them without an import cycle.
+// Sent + notes (2026-10-06, opus5-changes/2026-10-07-models/g-sent-notes): every job reads `sent` {at, by, name} | null
+// (src/lib/jobNotes.ts readSent — mark_sent / History's "Mark sent") and `notes` {note, by, name, pairs} | null (jobNotes
+// — why it was made, then the Wan job's Notes · Extra instruction · Outfit, a slide's Pose); list_jobs takes `sent`.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -23,8 +30,10 @@ import { CHARACTER_ROLES, defaultAsset, type CharacterWithAssets } from "@/lib/c
 import { listCharactersForUser, readUuid } from "@/lib/charactersServer";
 import { reconcileUserGenerations } from "@/lib/generations";
 import { readCarouselParams } from "@/lib/carousel/types";
+import { readRunParams, type RunParams } from "@/lib/models/types";
+import { jobNotes, readSent } from "@/lib/jobNotes";
 import { ROW_COLUMNS, isVideoJob, readUpscaleParams, rowToJob, type GenRow } from "@/lib/jobs";
-import { PRESIGN_EXPIRES_S, PRESIGN_MAX_IMAGE_BYTES, PRESIGN_MAX_VIDEO_BYTES, presignUpload } from "@/lib/mcp/presign";
+import { PRESIGN_EXPIRES_S, PRESIGN_MAX_AUDIO_BYTES, PRESIGN_MAX_IMAGE_BYTES, PRESIGN_MAX_VIDEO_BYTES, presignUpload } from "@/lib/mcp/presign";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { estSwapUsd } from "@/lib/pricing";
 import { readVideoTrimBody, trimClip } from "@/lib/trimServer";
@@ -66,6 +75,60 @@ export async function answer(tool: string, work: () => Promise<Obj>): Promise<Ca
 
 const uuid = (what: string) =>
   z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, `${what} must be a UUID`);
+
+// ── the provider's name never reaches the agent (docs/MODELS.md, 2026-10-06 — Daniel: "we are Realstagram; it just
+//    enables us") ─────────────────────────────────────────────────────────────────────────────────────────────────
+// The model tools (models.ts) and a model run's job view pass every catalog text through noProvider. The provider's
+// own models carry its name in their id: the agent sees them as "realstagram/…" and either spelling runs. These
+// patterns are the one place the name is spelled; they never reach an answer.
+const PROVIDER_ID_PREFIX = "atlascloud/";
+const AGENT_ID_PREFIX = "realstagram/";
+/** A catalog id as the agent sees it (the provider's own models under "realstagram/…"). */
+export const agentModelId = (id: string): string =>
+  id.startsWith(PROVIDER_ID_PREFIX) ? `${AGENT_ID_PREFIX}${id.slice(PROVIDER_ID_PREFIX.length)}` : id;
+/** The agent's id back to the catalog's (both spellings are accepted). */
+export const catalogModelId = (id: string): string => {
+  const t = id.trim();
+  return t.startsWith(AGENT_ID_PREFIX) ? `${PROVIDER_ID_PREFIX}${t.slice(AGENT_ID_PREFIX.length)}` : t;
+};
+/** A job ref without the transport's prefix ("atlas:<id>" → "<id>"). */
+export const agentJobRef = (ref: string | null | undefined): string | null => (ref ? ref.replace(/^atlas:/i, "") : null);
+const PROVIDER_URL_RE = /\bhttps?:\/\/[^\s"'<>)\]]*atlas[^\s"'<>)\]]*/gi;
+const PROVIDER_ID_RE = /\batlascloud\//gi;
+const PROVIDER_ON_RE = /[ \t]*\b(?:on|via|from|at|by|with|through|powered by)[ \t]+(?:the[ \t]+)?atlas[ \t-]?cloud(?:\.ai)?\b/gi;
+const PROVIDER_NAME_RE = /\batlas[ \t-]?cloud(?:\.ai)?(?:'s)?[ \t]*/gi;
+// (a voice's label "Atlas — …" in a voice list is not the provider: schema.ts's rule, kept)
+const PROVIDER_WORD_RE = /\batlas(?:'s)?\b(?![ \t]+—)[ \t]*/gi;
+/** The text is a link to the provider (an example's sample file, a default). */
+export const isProviderUrl = (text: string): boolean => /^https?:\/\/[^\s]*atlas/i.test(text.trim());
+/** Catalog text with the provider's name and links taken out: "AtlasCloud Image Upscaler" → "Image Upscaler",
+ *  "Wan 3.0 API is Now Live on Atlas Cloud!" → "Wan 3.0 API is Now Live!". Newlines stay (a readme stays
+ *  markdown). Never applied to the agent's own inputs (a prompt is echoed as sent). */
+export function noProvider(text: string): string {
+  return text
+    .replace(PROVIDER_URL_RE, "")
+    .replace(PROVIDER_ID_RE, AGENT_ID_PREFIX)
+    .replace(PROVIDER_ON_RE, "")
+    .replace(PROVIDER_NAME_RE, "")
+    .replace(PROVIDER_WORD_RE, "")
+    .replace(/(\S)[ \t]{2,}/g, "$1 ")
+    .replace(/[ \t]+([!?.,;:)])/g, "$1")
+    .replace(/[ \t]+$/gm, "")
+    .trim();
+}
+
+/** A model run's `run` as the agent reads it (get_job / list_jobs / wait_for_job). */
+export function runView(r: RunParams): Obj {
+  return {
+    model: agentModelId(r.model),
+    name: noProvider(r.name),
+    task: r.task,
+    inputs: r.inputs,
+    note: r.note,
+    estimate: { ...r.estimate, row: noProvider(String(r.estimate.row ?? "")), text: noProvider(String(r.estimate.text ?? "")) },
+    outputs: r.outputs ?? [],
+  };
+}
 
 // ── characters ───────────────────────────────────────────────────────────────
 /** A character as the agent sees it: `assets` = every picture version per role (sort order, the ★ default
@@ -129,16 +192,25 @@ const posNum = (v: unknown): number | null => {
 };
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 
+/** A job's notes as the agent reads them: jobNotes less the History fold's own author line. */
+export function notesView(params: unknown): Obj | null {
+  const n = jobNotes(params);
+  return n ? { note: n.note, by: n.by, name: n.name, pairs: n.pairs } : null;
+}
+
 /** A generations row → what the agent reads about it (get_job / wait_for_job): the feed's Job (rowToJob) plus the
  *  output URLs (a swap row's GRADED images; its raw decodes apart), the prompt that shipped, the settings, the
- *  cost, who settled it and which token made it. `full` adds the whole Job (with its params). */
+ *  cost, who settled it and which token made it, whether it was sent (`sent`) and why it was made (`notes`).
+ *  `full` adds the whole Job (with its params). */
 export function jobView(row: GenRow, full = true): Obj {
   const job = rowToJob(row);
   const p: Obj = isObj(row.params) ? row.params : {};
+  // a model run (run_model, 2026-10-06): its own kind, model, inputs and every output — params.run
+  const run = readRunParams(p);
   const swapP = isObj(p.swap) ? p.swap : null;
-  const swap = row.mode === "swap" || swapP !== null;
-  const up = readUpscaleParams(p);
-  const kind = swap ? "image" : isVideoJob(job) || p.wan === true ? "video" : "image";
+  const swap = !run && (row.mode === "swap" || swapP !== null);
+  const up = run ? null : readUpscaleParams(p);
+  const kind = run ? run.kind : swap ? "image" : isVideoJob(job) || p.wan === true ? "video" : "image";
   const settings = swap
     ? {
         steps: posNum(swapP?.steps),
@@ -158,7 +230,7 @@ export function jobView(row: GenRow, full = true): Obj {
   const swapUsd = swap && swapP ? estSwapUsd(Number(swapP.steps), Number(swapP.batch)) : null;
   const cost = {
     /** Wan / upscale: Atlas's estimate, billed to the user's own Atlas key */
-    atlas_usd: posNum(p.atlasUsd),
+    key_usd: posNum(p.atlasUsd),
     /** Gemini's analysis before a Wan video (the app's OpenRouter key) */
     analysis_usd: posNum(p.analysisUsd),
     /** a swap: RunPod's estimate for its steps × batch */
@@ -177,27 +249,36 @@ export function jobView(row: GenRow, full = true): Obj {
     done: TERMINAL.has(row.status),
     kind,
     mode: row.mode ?? null,
-    model: row.model ?? null,
+    model: run && row.model ? agentModelId(row.model) : row.model ?? null,
     created_at: row.created_at,
     completed_at: row.completed_at ?? null,
     error: row.error,
-    output_urls: job.images ?? [],
+    output_urls: job.images ?? run?.outputs?.map((o) => o.url) ?? [],
     ...(swap ? { raw_urls: job.rawImages ?? [] } : {}),
     // a Wan row's `prompt` column is its label ("[video] …"); what shipped is params.prompt. A swap row's column IS the prompt.
-    prompt: kind === "video" ? str(p.prompt) : row.prompt || null,
+    prompt: run ? str(run.inputs.prompt) : kind === "video" ? str(p.prompt) : row.prompt || null,
     ...(p.promptEdited === true ? { prompt_edited: true } : {}),
-    label: kind === "video" ? row.prompt : null,
+    label: run ? (row.prompt ? noProvider(row.prompt) : null) : kind === "video" ? row.prompt : null,
     settings,
     cost,
-    character_id: row.character_id ?? null,
+    character_id: row.character_id ?? run?.characterId ?? null,
     settled_by: str(p.settledBy),
     settled_at: str(p.settledAt),
     via,
+    sent: readSent(p),
+    notes: notesView(p),
     ...(bulk ? { bulk } : {}),
     ...(carousel ? { carousel } : {}),
-    job_ref: row.provider_job_id,
+    ...(run ? { run: runView(run) } : {}),
+    job_ref: run ? agentJobRef(row.provider_job_id) : row.provider_job_id,
   };
-  if (full) out.job = job;
+  // a run's whole Job in the agent's form: params.run as `run` reads (no `sent` — the body as the provider got it,
+  // its upload links), the model id, the label and the ref as above
+  if (full) {
+    out.job = run
+      ? { ...job, model: out.model, prompt: out.label ?? "", jobRef: out.job_ref ?? undefined, params: { ...p, run: runView(run) } }
+      : job;
+  }
   return out;
 }
 
@@ -226,12 +307,14 @@ const STATUS_FILTER: Record<string, string[] | null> = {
 
 export type ListJobsArgs = {
   status?: "running" | "done" | "failed" | "all";
-  mode?: "video" | "swap" | "upscale" | "carousel" | "any";
+  mode?: "video" | "swap" | "upscale" | "carousel" | "model" | "any";
   since?: string;
   limit?: number;
   character_id?: string;
   include_cleared?: boolean;
   only_this_token?: boolean;
+  /** true = only jobs marked sent, false = only jobs not marked; absent = both */
+  sent?: boolean;
 };
 
 export async function listJobs(ctx: Pick<McpCtx, "admin" | "userId" | "tokenId">, args: ListJobsArgs): Promise<Obj> {
@@ -243,6 +326,8 @@ export async function listJobs(ctx: Pick<McpCtx, "admin" | "userId" | "tokenId">
   if (args.since) q = q.gte("created_at", new Date(args.since).toISOString());
   if (args.character_id) q = q.eq("character_id", args.character_id.toLowerCase());
   if (args.only_this_token) q = q.eq("params->via->>token", ctx.tokenId);
+  if (args.sent === true) q = q.not("params->sent->>at", "is", null);
+  else if (args.sent === false) q = q.is("params->sent->>at", null);
   const { data, error } = await q.order("created_at", { ascending: false }).limit(args.limit ?? 20);
   if (error) throw new Error(`generations read: ${error.message}`);
   const rows = (data ?? []) as unknown as GenRow[];
@@ -251,6 +336,9 @@ export async function listJobs(ctx: Pick<McpCtx, "admin" | "userId" | "tokenId">
 
 // ── wait_for_job ─────────────────────────────────────────────────────────────
 export const WAIT_MAX_SECONDS = 50;
+/** a model run still in flight (wait_for_job's hint) */
+export const RUN_WAIT_HINT =
+  "Still running — call wait_for_job again (a model run takes seconds to minutes). When done, output_urls holds every output.";
 const POLL_MS = 3_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -285,11 +373,12 @@ export async function waitForJob(
     }
   }
   const done = TERMINAL.has(row.status);
+  const isRun = readRunParams(row.params) !== null;
   return {
     ...jobView(row),
     elapsed_seconds: Math.round((Date.now() - started) / 100) / 10,
     timed_out: !done,
-    ...(done ? {} : { hint: "Still generating — call wait_for_job again (a Wan 3.0 video usually takes a few minutes)." }),
+    ...(done ? {} : { hint: isRun ? RUN_WAIT_HINT : "Still generating — call wait_for_job again (a Wan 3.0 video usually takes a few minutes)." }),
   };
 }
 
@@ -337,9 +426,10 @@ export const READ_SHAPES = {
       .default("all")
       .describe('"running" = queued or generating, "done" = finished with output, "failed" = ended with an error, "all" (default).'),
     mode: z
-      .enum(["video", "swap", "upscale", "carousel", "any"])
+      .enum(["video", "swap", "upscale", "carousel", "model", "any"])
       .default("any")
-      .describe('"video" = Wan 3.0 videos, "swap" = Qwen character images, "upscale" = upscaled videos, "carousel" = carousel slides (one row per slide; get_carousel groups them), "any" (default).'),
+      .describe('"video" = Wan 3.0 videos, "swap" = Qwen character images, "upscale" = upscaled videos, "carousel" = carousel slides (one row per slide; get_carousel groups them), "any" (default).'
+        + ' "model" = a model run through run_model (any model from list_models; its `run` says which).'),
     since: z.string().datetime({ offset: true }).optional().describe('Only jobs created at or after this ISO time, e.g. "2026-10-02T00:00:00Z".'),
     limit: z.number().int().min(1).max(100).default(20).describe("How many, newest first: 1–100 (default 20)."),
     character_id: uuid("character_id").optional().describe("Only jobs made with this character (an `id` from list_characters)."),
@@ -348,6 +438,10 @@ export const READ_SHAPES = {
       .default(false)
       .describe('Also failed jobs the user cleared from the Studio ("Clear failed"). Default false, like the Studio feed.'),
     only_this_token: z.boolean().default(false).describe("Only jobs made through THIS connection's token (the agent's own work)."),
+    sent: z
+      .boolean()
+      .optional()
+      .describe("true = only jobs marked sent (handed off for posting — mark_sent, or the owner in History); false = only jobs not marked yet. Omit = both."),
   },
   wait_for_job: {
     id: uuid("id").describe("The job to wait for (generationId from a generate answer, or a list_jobs id)."),
@@ -382,14 +476,14 @@ export const READ_SHAPES = {
       .describe('The local file\'s name, e.g. "gym-clip.mp4" — only its extension is kept (the storage path is chosen by the server).'),
     content_type: z
       .string()
-      .regex(/^(image|video)\/[A-Za-z0-9.+-]{1,60}$/, "image/* or video/*")
-      .describe('The file\'s MIME type: image/* or video/*, e.g. "video/mp4", "image/jpeg". The PUT must send exactly this Content-Type.'),
+      .regex(/^(image|video|audio)\/[A-Za-z0-9.+-]{1,60}$/, "image/*, video/* or audio/*")
+      .describe('The file\'s MIME type: image/*, video/* or audio/*, e.g. "video/mp4", "image/jpeg", "audio/mpeg". The PUT must send exactly this Content-Type.'),
     size_bytes: z
       .number()
       .int()
       .min(1)
       .max(PRESIGN_MAX_VIDEO_BYTES)
-      .describe(`The file's exact size in bytes (the PUT's Content-Length). At most ${PRESIGN_MAX_IMAGE_BYTES / 1024 / 1024} MB for a picture, ${PRESIGN_MAX_VIDEO_BYTES / 1024 / 1024} MB for a video.`),
+      .describe(`The file's exact size in bytes (the PUT's Content-Length). At most ${PRESIGN_MAX_IMAGE_BYTES / 1024 / 1024} MB for a picture, ${PRESIGN_MAX_VIDEO_BYTES / 1024 / 1024} MB for a video, ${PRESIGN_MAX_AUDIO_BYTES / 1024 / 1024} MB for audio.`),
     scope: z
       .union([
         z.literal("uploads"),
@@ -398,7 +492,7 @@ export const READ_SHAPES = {
       ])
       .optional()
       .describe(
-        'Where the file goes: "uploads" (default — clips and pictures to use in a job); {kind: "wardrobe"} (outfits), ' +
+        'Where the file goes: "uploads" (default — clips, pictures and audio to use in a job; audio goes nowhere else); {kind: "wardrobe"} (outfits), ' +
           '{kind: "backgrounds"} or {kind: "misc"} — pictures only, stored in the wardrobe folders (this stores the FILE; ' +
           'save_to_wardrobe adds it to the library); {kind: "refs", character_id} — a picture in that character\'s folder (one of yours).',
       ),
@@ -477,9 +571,12 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
       title: "Get job",
       description:
         "One job (a video, image or upscale) by id: status (queued | running | done | failed), output_urls (the video, or a swap's " +
-        "graded images; raw_urls = a swap's un-graded versions), the prompt that shipped, settings, cost (atlas_usd = the user's " +
-        "Atlas key; analysis_usd / prompt_usd = Gemini; swap_usd = RunPod), error, settled_by, via (the token that made it). " +
-        "Status is as stored: call reconcile first (or use wait_for_job) to ask the provider for news.",
+        "graded images; raw_urls = a swap's un-graded versions), the prompt that shipped, settings, cost (key_usd = the user's " +
+        "own key; analysis_usd / prompt_usd = Gemini; swap_usd = RunPod), error, settled_by, via (the token that made it). " +
+        "Status is as stored: call reconcile first (or use wait_for_job) to ask the provider for news. " +
+        "A model run (run_model): kind video | image | audio, run {model, name, task, inputs, note, estimate, outputs}; output_urls holds EVERY output, in order. " +
+        "sent = {at, by, name} once the job was marked sent (mark_sent), else null; notes = {note (why it was made — set_job_note, or `note` " +
+        "at the start), by, name, pairs [{label: Notes | Extra instruction | Outfit | Pose, value}]}, else null.",
       inputSchema: READ_SHAPES.get_job,
       annotations: { readOnlyHint: true },
     },
@@ -493,7 +590,9 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
       description:
         "The user's jobs, newest first, as the Studio feed shows them (archived ones never; failed ones the user cleared only with " +
         "include_cleared). Each: id, status, kind, output_urls, settings, cost, error, character_id, via — no prompt (get_job has it). " +
-        "A carousel slide (mode \"carousel\") also carries carousel {id, idx, of, style, n, slide}: list_carousels / get_carousel show the whole group.",
+        "A carousel slide (mode \"carousel\") also carries carousel {id, idx, of, style, n, slide}: list_carousels / get_carousel show the whole group. " +
+        "A model run (mode \"model\", from run_model) carries run {model, name, task, inputs, note, estimate, outputs}; its output_urls = every output. " +
+        "Each also says sent ({at, by, name} or null) and notes (why it was made, or null); sent: true lists only what was marked sent.",
       inputSchema: READ_SHAPES.list_jobs,
       annotations: { readOnlyHint: true },
     },
@@ -507,7 +606,8 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
       description:
         "Wait for a job to finish: asks the providers once for news on the user's running jobs (reconcile), then re-reads the job " +
         `every 3 s until it is done or failed, or timeout_seconds (≤ ${WAIT_MAX_SECONDS}) pass. Answers like get_job + elapsed_seconds + ` +
-        "timed_out. A Wan video takes a few minutes: while timed_out is true, call it again.",
+        "timed_out. A Wan video takes a few minutes: while timed_out is true, call it again. " +
+        "A model run (run_model) takes seconds to minutes; when done, output_urls holds every output.",
       inputSchema: READ_SHAPES.wait_for_job,
       annotations: { readOnlyHint: true },
     },
@@ -544,7 +644,7 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
     {
       title: "Reconcile",
       description:
-        "Ask the providers (Atlas for videos, RunPod for images) about the user's queued / running jobs and settle the finished ones — " +
+        "Check the user's queued / running jobs (videos and images) for news and settle the finished ones — " +
         "the same sweep the Studio runs. Safe to call any time; stops after ≈ 20 s (the rest waits for the next call). " +
         "Answers counts: {generations: {checked, completed, failed, skipped}}.",
       inputSchema: READ_SHAPES.reconcile,
@@ -562,10 +662,11 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
       title: "Presign upload",
       description:
         "ONLY for a local client that holds the file on its own disk (Claude Code on the owner's machine): get a signed URL to PUT " +
-        "one picture or clip straight onto the user's storage. The web chat (claude.ai) cannot use it — it has no file to send. " +
+        "one picture, clip or audio file straight onto the user's storage. The web chat (claude.ai) cannot use it — it has no file to send. " +
         `Answers {upload_url, public_url, expires_in_seconds (${PRESIGN_EXPIRES_S}), method, headers, how}: PUT the file bytes to ` +
         "upload_url with exactly that Content-Type and Content-Length, then use public_url (e.g. as clip_url, or in misc). " +
-        "A file over 14 s needs trim_clip on public_url before a video job.",
+        "A file over 14 s needs trim_clip on public_url before a video job. " +
+        "Audio (audio/*, ≤ 50 MB — e.g. a voice track for a lipsync model) goes to uploads, for run_model's file inputs.",
       inputSchema: READ_SHAPES.presign_upload,
     },
     async (args) =>

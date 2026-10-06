@@ -147,9 +147,9 @@ export function slidesUsd(slides: number): number {
 }
 /** "$0.23" */
 export const fmtSlidesUsd = (slides: number): string => `$${slidesUsd(slides).toFixed(2)}`;
-/** "8 slides ≈ $0.23 · on your Atlas key" */
+/** "8 slides ≈ $0.23 · on your key" */
 export const fmtSlidesNote = (slides: number): string =>
-  `${slides} slide${slides === 1 ? "" : "s"} ≈ ${fmtSlidesUsd(slides)} · on your Atlas key`;
+  `${slides} slide${slides === 1 ? "" : "s"} ≈ ${fmtSlidesUsd(slides)} · on your key`;
 
 /** The phone sheet's plan summary: "now · big · moment · pro × 2", or "now 2 · big 1 · moment 4 · pro 3" when
  *  the styles' counts differ — types.ts's planSummary, re-exported for the Studio bar. */

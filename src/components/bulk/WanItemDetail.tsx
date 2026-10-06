@@ -396,7 +396,7 @@ export default function WanItemDetail({
               )}
               {f.atlasUsd != null && (
                 <span>
-                  <span className="num">≈ {fmtUsdFlat(f.atlasUsd)}</span> <span className="dim">· Atlas key</span>
+                  <span className="num">≈ {fmtUsdFlat(f.atlasUsd)}</span> <span className="dim">· your key</span>
                 </span>
               )}
               {failed && <span className="dim">nothing charged on the key</span>}
@@ -490,7 +490,7 @@ export default function WanItemDetail({
             type="button"
             className="st-mbtn primary"
             disabled={e.running}
-            title="Sends every failed clip again — a new video on your Atlas key each"
+            title="Sends every failed clip again — a new video on your key each"
             onClick={() => void e.retryLoop()}
           >
             {nFailed > 1 ? `Retry all ${nFailed} failed` : "Retry this clip"}

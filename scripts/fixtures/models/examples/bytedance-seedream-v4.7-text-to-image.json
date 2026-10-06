@@ -1,0 +1,18 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "bytedance/seedream-v4.7/text-to-image",
+        "enable_base64_output": false,
+        "prompt_expansion_mode": "standard",
+        "size": "1280*720",
+        "prompt": "A tiny cottage surrounded by an endless field of wildflowers during sunrise, an old bicycle leaning against the wooden fence, smoke gently rising from the chimney, mountains hidden beneath morning mist, peaceful rural life, dreamy yet realistic, cinematic landscape photography, soft golden light, rich atmospheric depth"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/e08080a79aade2ce04029ebf8834ebd9.jpeg"
+        ]
+      }
+    }
+  ]
+}

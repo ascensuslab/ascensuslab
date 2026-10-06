@@ -606,7 +606,7 @@ export default function BulkBar({
             cost={`≈ ${fmtUsdFlat(w.cost.atlasUsd)}`}
             costNote={
               <>
-                <span className="num">{Math.round(seconds)} s</span> · {res} · on your Atlas key
+                <span className="num">{Math.round(seconds)} s</span> · {res} · on your key
                 {f.analyze && (
                   <>
                     <br />+ <span className="num">{fmtUsdFlat(w.cost.analysisUsd)}</span> prompt enhance (app)

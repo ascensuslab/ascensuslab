@@ -18,8 +18,8 @@ function UsdChip() {
       data-usd={spend.loaded ? spend.combinedUsd : undefined}
       title={
         spend.loaded
-          ? `last 7 days: ${fmtUsd(spend.totalUsd)} app + ${fmtUsd(spend.wanVideoUsd)} on your Atlas keys`
-          : "last 7 days: app + your Atlas keys"
+          ? `last 7 days: ${fmtUsd(spend.totalUsd)} app + ${fmtUsd(spend.wanVideoUsd)} on your keys`
+          : "last 7 days: app + your keys"
       }
     >
       <b>{spend.loaded ? fmtUsd(spend.combinedUsd) : "$—"}</b> <span className="d">this week ·</span>{" "}

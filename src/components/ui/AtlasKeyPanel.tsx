@@ -8,6 +8,9 @@
 // Costs › Keys (KeysBox). POST /api/account/atlas-key; the full key is sent exactly once
 // (validated server-side against Atlas, stored encrypted) and never displayed again — only its
 // last four characters come back.
+// 2026-10-06 (docs/MODELS.md §3 E — Daniel: "don't mention Atlas anywhere — we are Realstagram and Atlas just enables
+// us"): no word here names the provider; the form's "Get a key →" link to its key page is the one place its
+// address appears (GET_KEY_URL).
 
 import { useState } from "react";
 import Link from "next/link";
@@ -20,14 +23,16 @@ import { readKeyState, type KeyState } from "@/lib/atlasKeys";
 export type KeyMeta = { set: boolean; last4: string | null } & Partial<Omit<KeyState, "set" | "last4">>;
 
 const NAME_MAX = 40; // = atlasKeyStore's ATLAS_KEY_NAME_MAX
+/** Where a key is made — the one place the provider's address may appear (as a URL, never as a word). */
+const GET_KEY_URL = "https://www.atlascloud.ai/console/api-keys";
 
 const COPY = {
-  form: "Wan 3.0 videos run on your own Atlas Cloud account — the app charges nothing for them.",
-  active: "Wan 3.0 videos are billed by Atlas to the active key — the app adds nothing on top.",
+  form: "Wan 3.0 videos run on your own provider account — the app charges nothing for them.",
+  active: "Wan 3.0 videos are billed to the active key — the app adds nothing on top.",
 } as const;
 
-/** "Atlas key" for an account's first key, "Atlas key N" after. */
-export const defaultKeyName = (s: KeyState) => (s.keys.length === 0 ? "Atlas key" : `Atlas key ${s.keys.length + 1}`);
+/** "API key" for an account's first key, "API key N" after. */
+export const defaultKeyName = (s: KeyState) => (s.keys.length === 0 ? "API key" : `API key ${s.keys.length + 1}`);
 
 export default function AtlasKeyPanel({ meta, onChange, adding = false, activateDefault = true, onDone }: {
   meta: KeyState | null;
@@ -82,15 +87,15 @@ export default function AtlasKeyPanel({ meta, onChange, adding = false, activate
   const others = meta.keys.filter((k) => !k.active).length;
   return (
     <>
-      <div className="rs-grouphead"><h4>{showForm && meta.active ? "Add an Atlas key" : "Atlas key"}</h4><span className="ln" /></div>
+      <div className="rs-grouphead"><h4>{showForm && meta.active ? "Add an API key" : "API key"}</h4><span className="ln" /></div>
       {showForm ? (
         <>
           <label className="rs-label" htmlFor="atlas-key-name">Name</label>
           <input id="atlas-key-name" className="rs-input" data-atlas-key-name value={shownName} maxLength={NAME_MAX}
-            spellCheck={false} placeholder="Atlas key"
+            spellCheck={false} placeholder="API key"
             onChange={(e) => { setName(e.target.value); setErr(null); }} />
           <label className="rs-label" htmlFor="atlas-key-value" style={{ marginTop: 10 }}>
-            Your Atlas Cloud API key
+            Your API key
           </label>
           <input id="atlas-key-value" className="rs-input" data-atlas-key-value type="password" value={val} spellCheck={false}
             placeholder="paste it here" autoComplete="off"
@@ -101,7 +106,7 @@ export default function AtlasKeyPanel({ meta, onChange, adding = false, activate
               <Check on={activate} onChange={setActivate}>Make it the active key (new videos use it)</Check>
             </div>
           )}
-          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+          <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center" }}>
             <Button size="sm" onClick={save} disabled={!canSave} data-atlas-key-save>
               {saving ? "Checking…" : "Save key"}
             </Button>
@@ -111,10 +116,13 @@ export default function AtlasKeyPanel({ meta, onChange, adding = false, activate
                 Cancel
               </Button>
             )}
+            <a href={GET_KEY_URL} target="_blank" rel="noopener noreferrer" className="st-link" style={{ marginLeft: "auto" }} data-key-get>
+              Get a key →
+            </a>
           </div>
           {err && <div className="rs-hint bad">{err}</div>}
           <Hint>
-            {`${COPY.form} The key is checked with Atlas, stored encrypted, and shown only as its name and last four characters from here on.`}
+            {`${COPY.form} The key is checked, stored encrypted, and shown only as its name and last four characters from here on.`}
           </Hint>
         </>
       ) : (

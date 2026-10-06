@@ -16,11 +16,13 @@ import Dock, { type RailDest } from "@/components/rail/Dock";
 import { KeyMetaProvider } from "@/components/rail/AccountPopover";
 import type { KeyState } from "@/lib/atlasKeys";
 
-function destOf(path: string): RailDest {
+/** The dock item a path lights (exported for the Models page golden). */
+export function destOf(path: string): RailDest {
   if (path.startsWith("/bulk/")) return "batch";
   if (path.startsWith("/bulk")) return "bulk";
   if (path.startsWith("/characters")) return "characters";
   if (path.startsWith("/history")) return "history";
+  if (path.startsWith("/models")) return "models";
   if (path.startsWith("/trending")) return "trending";
   if (path.startsWith("/agent")) return "agent";
   if (path.startsWith("/credits")) return "costs";

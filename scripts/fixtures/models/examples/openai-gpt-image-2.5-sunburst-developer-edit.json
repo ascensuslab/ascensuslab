@@ -1,0 +1,24 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "openai/gpt-image-2.5-sunburst-developer/edit",
+        "prompt": "On a rainy night, a futuristic aircraft hovers beside a sci-fi ring-shaped structure perched on a cliff.",
+        "quality": "medium",
+        "size": "1024x1024",
+        "background": "auto",
+        "output_format": "png",
+        "moderation": "auto",
+        "n": 1,
+        "images": [
+          "https://static.atlascloud.ai/media/images/06cd2c9e109fe4fee801d948b370ecea.png"
+        ]
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/ef31756dd8d242af118ee79610a220b2.png"
+        ]
+      }
+    }
+  ]
+}

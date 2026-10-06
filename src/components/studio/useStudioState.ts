@@ -370,7 +370,7 @@ export function useStudioState() {
               ...(fails
                 ? {
                     status: "error",
-                    error: status === 428 ? "save your Atlas key first" : reason,
+                    error: status === 428 ? "save your API key first" : reason,
                     ...(!heard && status !== 502 ? { unsent: true } : {}),
                   }
                 : {}),
@@ -380,7 +380,7 @@ export function useStudioState() {
         if (status === 428) {
           video.setKeyMeta({ set: false, last4: null });
           video.openKeyPanel();
-          toast({ title: "Save your Atlas key first", detail: "open the Account menu · Atlas key" });
+          toast({ title: "Save your API key first", detail: "open the Account menu · API key" });
         } else if (status === 400) {
           toast({ title: "Wan can't take this job as it stands", detail: reason });
         } else {
@@ -719,7 +719,7 @@ export function useStudioState() {
         if (err.status === 428) {
           video.setKeyMeta({ set: false, last4: null });
           video.openKeyPanel();
-          toast({ title: "Save your Atlas key first", detail: "open the Account menu · Atlas key" });
+          toast({ title: "Save your API key first", detail: "open the Account menu · API key" });
         } else if (err.status === 400 || err.status === 409) {
           toast({ title: "This clip can't be upscaled as it stands", detail: err.message });
         } else {
