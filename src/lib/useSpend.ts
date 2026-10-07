@@ -16,6 +16,8 @@
 // Models (2026-10-06, docs/MODELS.md §3 D — Daniel: "everything that's available … for the agent, through the
 // MCP"): a generic model run (mode "model", params.run) is BYOK like a Wan video — isWanRow takes it (its
 // params.atlasUsd on the key's line, never app spend) and isVideoRow knows a video run by params.run.kind.
+// RB1 (2026-10-07): a raw run a workflow made (the `model` node) may carry params.analysisUsd — the llm step that wrote
+// its prompt (usdOnRow): wanAnalysisUsd reads it as a Wan row's, app spend, counted once (the step's own usd stays 0).
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";

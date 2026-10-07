@@ -6,6 +6,9 @@
 // switch / remove the Atlas keys), carousel (2026-10-05: the Studio's carousels and Bulk › Carousels).
 // models (2026-10-06, docs/MODELS.md: any model of the catalog — list_models / model_info / run_model; 52 tools).
 // notes (2026-10-06, docs/MCP.md "Sent + notes": mark_sent / set_job_note; 54 tools).
+// workflows (2026-10-07, docs/WORKFLOWS.md §4 ED: list / get / validate / save / export / import a workflow, run it,
+// follow / cancel / continue a run, presets; 69 tools; + delete_workflow / restore_workflow — the system library,
+// RAW S5 2026-10-07: 71 tools).
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerBudget } from "@/lib/mcp/tools/budget";
 import { registerRead } from "@/lib/mcp/tools/read";
@@ -17,6 +20,7 @@ import { registerAtlas } from "@/lib/mcp/tools/atlas";
 import { registerCarousel } from "@/lib/mcp/tools/carousel";
 import { registerModels } from "@/lib/mcp/tools/models";
 import { registerNotes } from "@/lib/mcp/tools/notes";
+import { registerWorkflows } from "@/lib/mcp/tools/workflows";
 import { MCP_INSTRUCTIONS, type McpCtx } from "@/lib/mcp/types";
 
 export const MCP_SERVER_NAME = "realstagram";
@@ -37,5 +41,6 @@ export function buildServer(ctx: McpCtx): McpServer {
   registerCarousel(server, ctx);
   registerModels(server, ctx);
   registerNotes(server, ctx);
+  registerWorkflows(server, ctx);
   return server;
 }

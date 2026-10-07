@@ -1,0 +1,181 @@
+{
+  "characters": [
+    {
+      "id": "c1a00000-0000-4000-8000-000000000001",
+      "user_id": "9834611f-1c9d-4374-b6cb-e2c761cec2c4",
+      "name": "Aria",
+      "gender": "woman",
+      "template_id": null,
+      "notes": "",
+      "extra": "",
+      "settings": {},
+      "default_outfit_id": "0d000000-0000-4000-8000-000000000001",
+      "avatar_url": null,
+      "created_at": "2026-10-01T10:00:00.000Z",
+      "updated_at": "2026-10-01T10:00:00.000Z",
+      "assets": {
+        "face": [
+          {
+            "id": "a5500000-0000-4000-8000-000000000011",
+            "character_id": "c1a00000-0000-4000-8000-000000000001",
+            "role": "face",
+            "url": "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000001/face-1.jpg",
+            "name": "face-1.jpg",
+            "width": 1024,
+            "height": 1536,
+            "is_default": true,
+            "sort": 0,
+            "created_at": "2026-10-01T10:00:00.000Z"
+          },
+          {
+            "id": "a5500000-0000-4000-8000-000000000012",
+            "character_id": "c1a00000-0000-4000-8000-000000000001",
+            "role": "face",
+            "url": "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000001/face-2.jpg",
+            "name": "face-2.jpg",
+            "width": 1024,
+            "height": 1536,
+            "is_default": false,
+            "sort": 1,
+            "created_at": "2026-10-01T10:00:00.000Z"
+          }
+        ],
+        "body": [
+          {
+            "id": "a5500000-0000-4000-8000-000000000021",
+            "character_id": "c1a00000-0000-4000-8000-000000000001",
+            "role": "body",
+            "url": "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000001/body-1.jpg",
+            "name": "body-1.jpg",
+            "width": 1024,
+            "height": 1536,
+            "is_default": true,
+            "sort": 0,
+            "created_at": "2026-10-01T10:00:00.000Z"
+          },
+          {
+            "id": "a5500000-0000-4000-8000-000000000022",
+            "character_id": "c1a00000-0000-4000-8000-000000000001",
+            "role": "body",
+            "url": "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000001/body-2.jpg",
+            "name": "body-2.jpg",
+            "width": 1024,
+            "height": 1536,
+            "is_default": false,
+            "sort": 1,
+            "created_at": "2026-10-01T10:00:00.000Z"
+          }
+        ],
+        "expressions": [
+          {
+            "id": "a5500000-0000-4000-8000-000000000031",
+            "character_id": "c1a00000-0000-4000-8000-000000000001",
+            "role": "expressions",
+            "url": "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000001/expr-1.jpg",
+            "name": "expr-1.jpg",
+            "width": 1024,
+            "height": 1536,
+            "is_default": true,
+            "sort": 0,
+            "created_at": "2026-10-01T10:00:00.000Z"
+          }
+        ]
+      },
+      "default_outfit": {
+        "id": "0d000000-0000-4000-8000-000000000001",
+        "user_id": "9834611f-1c9d-4374-b6cb-e2c761cec2c4",
+        "kind": "outfit",
+        "folder": "aria",
+        "url": "https://storage.realstagram.ai/wardrobe/9834611f-1c9d-4374-b6cb-e2c761cec2c4/outfit/gym.jpg",
+        "name": "gym top",
+        "width": 1024,
+        "height": 1536,
+        "sort": 0,
+        "created_at": "2026-10-01T10:00:00.000Z"
+      }
+    },
+    {
+      "id": "c1a00000-0000-4000-8000-000000000002",
+      "user_id": "9834611f-1c9d-4374-b6cb-e2c761cec2c4",
+      "name": "Mia",
+      "gender": "woman",
+      "template_id": null,
+      "notes": "",
+      "extra": "",
+      "settings": {},
+      "default_outfit_id": null,
+      "avatar_url": null,
+      "created_at": "2026-10-01T10:00:00.000Z",
+      "updated_at": "2026-10-01T10:00:00.000Z",
+      "assets": {
+        "face": [
+          {
+            "id": "a5500000-0000-4000-8000-000000000041",
+            "character_id": "c1a00000-0000-4000-8000-000000000002",
+            "role": "face",
+            "url": "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000002/mia-face.jpg",
+            "name": "mia-face.jpg",
+            "width": 1024,
+            "height": 1536,
+            "is_default": true,
+            "sort": 0,
+            "created_at": "2026-10-01T10:00:00.000Z"
+          }
+        ],
+        "body": [],
+        "expressions": []
+      },
+      "default_outfit": null
+    }
+  ],
+  "wardrobe": [
+    {
+      "id": "0d000000-0000-4000-8000-000000000001",
+      "user_id": "9834611f-1c9d-4374-b6cb-e2c761cec2c4",
+      "kind": "outfit",
+      "folder": "aria",
+      "url": "https://storage.realstagram.ai/wardrobe/9834611f-1c9d-4374-b6cb-e2c761cec2c4/outfit/gym.jpg",
+      "name": "gym top",
+      "width": 1024,
+      "height": 1536,
+      "sort": 0,
+      "created_at": "2026-10-01T10:00:00.000Z"
+    },
+    {
+      "id": "0d000000-0000-4000-8000-000000000002",
+      "user_id": "9834611f-1c9d-4374-b6cb-e2c761cec2c4",
+      "kind": "outfit",
+      "folder": "",
+      "url": "https://storage.realstagram.ai/wardrobe/9834611f-1c9d-4374-b6cb-e2c761cec2c4/outfit/red-dress.jpg",
+      "name": "red dress",
+      "width": 1024,
+      "height": 1536,
+      "sort": 1,
+      "created_at": "2026-10-01T10:00:00.000Z"
+    },
+    {
+      "id": "0d000000-0000-4000-8000-000000000003",
+      "user_id": "9834611f-1c9d-4374-b6cb-e2c761cec2c4",
+      "kind": "background",
+      "folder": "",
+      "url": "https://storage.realstagram.ai/wardrobe/9834611f-1c9d-4374-b6cb-e2c761cec2c4/background/beach.jpg",
+      "name": "beach",
+      "width": 1536,
+      "height": 1024,
+      "sort": 0,
+      "created_at": "2026-10-01T10:00:00.000Z"
+    },
+    {
+      "id": "0d000000-0000-4000-8000-000000000004",
+      "user_id": "9834611f-1c9d-4374-b6cb-e2c761cec2c4",
+      "kind": "misc",
+      "folder": "",
+      "url": "https://storage.realstagram.ai/wardrobe/9834611f-1c9d-4374-b6cb-e2c761cec2c4/misc/porsche.jpg",
+      "name": "porsche.jpg",
+      "width": 1536,
+      "height": 1024,
+      "sort": 0,
+      "created_at": "2026-10-01T10:00:00.000Z"
+    }
+  ]
+}

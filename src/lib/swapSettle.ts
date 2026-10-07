@@ -44,6 +44,7 @@ import {
   type SwapOutput,
   type SwapProgress,
 } from "@/lib/runpod";
+import { readWorkflowParams } from "@/lib/workflows/types";
 
 export type SwapSettleRow = {
   id: string;
@@ -59,7 +60,7 @@ export type SwapSettleResult = "completed" | "failed" | "inflight";
 export type SwapSettleSource = "webhook" | "reconcile" | "poll";
 
 const ORPHAN_MS = 15 * 60 * 1000; // /api/swap lives ≤ 60 s: no job id by now means never
-const TIMEOUT_MS = 90 * 60 * 1000; // a cold worker pulls the 40 GB image (~20 min) + ≤ 900 s of run
+export const TIMEOUT_MS = 90 * 60 * 1000; // a cold worker pulls the 40 GB image (~20 min) + ≤ 900 s of run
 const GIVE_UP_MS = 2 * 60 * 60 * 1000; // RunPod cannot answer about the job for this long
 const RESCUE_MIN_AGE_MS = 60 * 1000; // no R2 rescue on a younger row
 const RESCUE_MIN_BYTES = 100_000; // a real graded PNG is MBs; less = not a delivered image
@@ -208,7 +209,7 @@ async function rescueFromR2(
  *  shape); without it RunPod's /status is asked. `opts.source` = who is settling
  *  (params.settledBy on the terminal write). Throws only when a database write fails (the
  *  webhook answers 5xx so RunPod retries; reconcile and the poll count it as skipped). */
-export async function settleSwapGeneration(
+async function settleSwapRow(
   admin: SupabaseClient,
   row: SwapSettleRow,
   payload: unknown | undefined,
@@ -290,4 +291,13 @@ export async function settleSwapGeneration(
       return "inflight";
     }
   }
+}
+
+/** settleSwapRow + the workflow hook (docs/WORKFLOWS.md EC, 2026-10-07): a workflow step's row settled HERE → its step, its run. */
+export async function settleSwapGeneration(admin: SupabaseClient, row: SwapSettleRow, payload: unknown | undefined, opts: { source: SwapSettleSource; hookBudgetMs?: number }): Promise<SwapSettleResult> {
+  const startedAt = Date.now();
+  const out = await settleSwapRow(admin, row, payload, opts);
+  if (out === "inflight" || row.status === out || !readWorkflowParams(row.params)) return out;
+  await import("@/lib/workflows/settleHook").then((h) => h.afterSettle(admin, row, out, { kind: "swap", source: opts.source, startedAt, budgetMs: opts.hookBudgetMs })).catch((e) => console.error(`swap settle ${row.id}: workflow hook:`, e));
+  return out;
 }

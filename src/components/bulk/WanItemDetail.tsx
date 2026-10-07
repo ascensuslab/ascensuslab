@@ -5,7 +5,7 @@
 // generation, the inputs used, the full prompt generated; going back shows the batch status
 // again"). Read-only over the engine snapshot (items + gens), so realtime changes flow in:
 //   1. Status — clip id + name, the state, sent / finished / elapsed, the failure verbatim, this
-//      clip's Atlas cost (generation params.atlasUsd) and Prompt-enhance cost (params.analysisUsd),
+//      clip's Atlas cost (generation params.atlasUsd) and Gemini cost (params.analysisUsd),
 //      and the key it ran on once a generation exists (`Key: <name> ····last4`, History's words via
 //      rowAtlasKey + keyRefText over the shell's key state — useKeyMeta);
 //   2. Inputs used — the character, the clip (length, trimmed), the outfit and background that
@@ -402,7 +402,7 @@ export default function WanItemDetail({
               {failed && <span className="dim">nothing charged on the key</span>}
               {f.analysisUsd != null && (
                 <span>
-                  <span className="num">{fmtUsd(f.analysisUsd)}</span> <span className="dim">· Prompt enhance (app)</span>
+                  <span className="num">{fmtUsd(f.analysisUsd)}</span> <span className="dim">· Gemini (app)</span>
                 </span>
               )}
               {gen && <span className="dim" data-gen-key>Key: {keyRefText(rowAtlasKey(gen, keys))}</span>}
@@ -469,7 +469,7 @@ export default function WanItemDetail({
               <span className="st-h">Prompt</span>
               <span className="st-hsel-dim">
                 {f.state.word === "analyzing"
-                  ? "Prompt enhance is reading the clip — the prompt appears here once it is composed."
+                  ? "Gemini is reading the clip — the prompt appears here once it is composed."
                   : "The prompt is composed when the clip is sent."}
               </span>
             </>

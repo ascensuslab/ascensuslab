@@ -8,6 +8,9 @@
 //       viewport and granted a slot (so nothing at first paint); its URL is `…#t=0.5`
 //   (d) a blob: preview → the probe at once, <video preload="metadata"> on the bare blob URL
 //   (e) the Studio gallery with three done video rows → three stills, zero <video>
+//   (f) RB1 (2026-10-07): the feed with a workflow's runs — a video run about Aria → its poster still, ▶ its duration input,
+//       her chip; an image run about her → ONE <img> of the picture's 400 variant (never a VideoStill / a poster on a
+//       picture), no ▶; a run about nobody → no tile
 // then uploadFile without a DOM (the poster capture is skipped, the video URL comes back), and an inventory of every
 // <video> left in src/components/** against an explicit allowlist (players and stages only), plus no
 // preload="metadata" / preload="auto" outside it.        npm run media:ui-golden   (exit 0 = N/N OK)
@@ -172,6 +175,49 @@ const doneRow = (id: string, url: string, startedAt: number): Job => ({
   check("(e) Studio: the still carries the tile's reveal class", count(e, 'class="rs-vstill st-vstill"'), 3);
   check("(e) Studio: an old row with no length shows the bare ▶", count(e, ">▶</span>"), 3);
   check("(e) Studio: the tile's hover drives the still (the still lets the pointer through)", count(e, "pointer-events:none"), 3);
+}
+
+// ── (f) RB1: the feed's model runs about a character ─────────────────────────────────────────────────────────
+{
+  const ARIA = "c1a00000-0000-4000-8000-000000000001";
+  const runJob = (id: string, kind: "video" | "image", url: string, startedAt: number, characterId: string | null): Job => ({
+    ...doneRow(id, url, startedAt),
+    mode: "model",
+    kind,
+    characterId,
+    params: {
+      run: {
+        model: kind === "video" ? "alibaba/wan-3.0-prime/reference-to-video" : "google/nano-banana-2/edit-developer",
+        name: kind === "video" ? "Wan 3.0 Prime Reference-to-Video" : "Nano Banana 2 Edit Developer",
+        kind,
+        endpoint: kind === "video" ? "generateVideo" : "generateImage",
+        inputs: kind === "video" ? { prompt: "@Video1 …", duration: 5 } : { prompt: "her at the beach" },
+        estimate: { usd: 0.31, row: "x", unit: "/s", units: 5, estimated: false, text: "x" },
+        characterId,
+        characterName: characterId ? "Aria" : undefined,
+      },
+      workflow: { runId: "0b5e7a11-2222-4333-8444-555566667777", stepId: "s", key: "video", attempt: 1 },
+    },
+  });
+  const PIC = `${S}/generations/${USER}/5d0f5c2a-aaaa-4bbb-8ccc-dddd00002222/output_0.png`;
+  const store = {
+    jobs: [runJob("rv", "video", OWN, 1000, ARIA), runJob("ri", "image", PIC, 999, ARIA), runJob("rn", "video", OWN.replace("output_0", "output_9"), 998, null)],
+    mode: "video",
+    videoFilter: { kind: "all" },
+    video: { characters: [] },
+    setLightboxId: () => {},
+    dismissCard: () => {},
+    retrySwap: () => {},
+    carousel: { retrySlide: () => {} },
+  } as unknown as StudioStore;
+  const f = renderToStaticMarkup(h(StudioCtx.Provider, { value: store }, h(VideoGallery)));
+  check("(f) feed runs: two tiles (the run about nobody is out)", [count(f, /class="st-tile st-vtile done"/), count(f, 'data-id="rn"')], [2, 0]);
+  check("(f) feed runs: the video's poster still, then the picture's own 400 variant (no poster on a picture)", imgSrcs(f), [
+    OWN_THUMB(400),
+    `${S}/cdn-cgi/image/width=400,quality=78,format=auto${PIC.slice(S.length)}`,
+  ]);
+  check("(f) feed runs: zero <video>, one ▶ (its duration input, 0:05), none on the picture", [count(f, "<video"), count(f, ">▶ 0:05</span>"), count(f, "▶")], [0, 1, 1]);
+  check("(f) feed runs: her chip on both (the name it was made with)", count(f, '<span class="nm">Aria</span>'), 2);
 }
 
 // ── uploadFile without a DOM: the poster step is skipped, the video's URL comes back ─────────────

@@ -246,6 +246,11 @@ export async function preparePicture(bytes: Buffer, megapixels: number, what = "
 
 // ── the call ─────────────────────────────────────────────────────────────────────
 export type SwapPromptInput = {
+  /** an absolute deadline (ms since the epoch) the writer must respect — the workflows' llm node passes its own;
+   *  absent = the writer's own 112 s budget (2026-10-07 glue) */
+  deadlineMs?: number;
+  /** the LLM model id (the workflows' llm node may pick another; absent = SWAP_PROMPT_MODEL — 2026-10-07 glue) */
+  model?: string;
   /** slot order = <image1>, <image2>, …: canvas, head (face), body, expressions, then the optional
    *  clothing and extra references. Own-storage URLs only; 1–10. */
   imageUrls: readonly string[];
@@ -312,7 +317,7 @@ export async function writeSwapPrompt(input: SwapPromptInput): Promise<SwapPromp
     const messages = buildMessages(system, input.task, pictures);
     const call = (timeoutMs: number) =>
       chatText({
-        model: SWAP_PROMPT_MODEL,
+        model: input.model ?? SWAP_PROMPT_MODEL,
         messages,
         temperature: SWAP_PROMPT_TEMPERATURE,
         maxTokens: SWAP_PROMPT_MAX_TOKENS,
@@ -320,10 +325,11 @@ export async function writeSwapPrompt(input: SwapPromptInput): Promise<SwapPromp
         timeoutMs,
       });
 
-    let r = await call(Math.max(MIN_CALL_MS, Math.min(FIRST_CALL_MAX_MS, BUDGET_MS - elapsed())));
+    const left = () => (input.deadlineMs ? input.deadlineMs - Date.now() : BUDGET_MS - elapsed());
+    let r = await call(Math.max(MIN_CALL_MS, Math.min(FIRST_CALL_MAX_MS, left())));
     if (!r.ok && !r.refused && r.transient && elapsed() < RETRY_IF_UNDER_MS) {
       await new Promise((res) => setTimeout(res, 2000));
-      r = await call(Math.max(MIN_CALL_MS, Math.min(RETRY_MAX_MS, BUDGET_MS - elapsed())));
+      r = await call(Math.max(MIN_CALL_MS, Math.min(RETRY_MAX_MS, left())));
     }
     if (!r.ok) return { ok: false, error: r.error, status: r.status, ...(r.refused ? { refused: true } : {}) };
 

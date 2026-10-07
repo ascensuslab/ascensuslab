@@ -371,7 +371,7 @@ stub = () => undefined;
     JSON.stringify(Object.keys(props)));
   const notesDesc = String((props.notes as Any)?.description ?? "");
   check("C generate_video: the notes and the tool say the agent does not write the prompt",
-    notesDesc.includes("You do not write the prompt. Give short concrete notes; Prompt enhance writes the prompt from the owner's templates.") &&
+    notesDesc.includes("You do not write the prompt. Give short concrete notes; the Gemini analysis writes the prompt from the owner's templates.") &&
     String(gv.description).includes("You do not write the prompt."));
   check("C every field of every act tool has a description", list.tools.every((t) =>
     Object.values((t.inputSchema.properties ?? {}) as Record<string, Any>).every((p) => typeof p.description === "string" && p.description.length > 10)));

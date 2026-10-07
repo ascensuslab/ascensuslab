@@ -1,0 +1,326 @@
+{
+  "wan": {
+    "id": "6e0f5c2a-aaaa-4bbb-8ccc-000000000001",
+    "provider_job_id": "x:1",
+    "status": "completed",
+    "prompt": "[video] Aria in c-014",
+    "mode": "video",
+    "model": "wan3",
+    "params": {
+      "wan": true,
+      "job": {
+        "clip": {
+          "url": "https://storage.realstagram.ai/uploads/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c-014.mp4",
+          "name": "c-014.mp4",
+          "seconds": 9.4
+        },
+        "characters": [
+          {
+            "name": "Aria",
+            "gender": "woman",
+            "face": {
+              "url": "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000001/face-1.jpg",
+              "name": "face-1.jpg"
+            },
+            "body": {
+              "url": "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000001/body-2.jpg",
+              "name": "body-2.jpg"
+            },
+            "expressions": {
+              "url": "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000001/expr-1.jpg",
+              "name": "expr-1.jpg"
+            },
+            "outfit": {
+              "url": "https://storage.realstagram.ai/wardrobe/9834611f-1c9d-4374-b6cb-e2c761cec2c4/outfit/red-dress.jpg",
+              "name": "red dress"
+            },
+            "target": "the woman on the left",
+            "figure": {
+              "bust": "medium",
+              "waist": "slim",
+              "hips": "medium",
+              "butt": "medium"
+            }
+          },
+          {
+            "name": "Mia",
+            "gender": "woman",
+            "face": {
+              "url": "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000002/mia-face.jpg",
+              "name": "mia-face.jpg"
+            },
+            "target": "the woman on the right"
+          },
+          {
+            "name": "",
+            "gender": "man",
+            "face": {
+              "url": "https://storage.realstagram.ai/uploads/9834611f-1c9d-4374-b6cb-e2c761cec2c4/face-x.jpg",
+              "name": "face-x.jpg"
+            },
+            "target": "the man"
+          }
+        ],
+        "background": {
+          "url": "https://storage.realstagram.ai/wardrobe/9834611f-1c9d-4374-b6cb-e2c761cec2c4/background/beach.jpg",
+          "name": "beach"
+        },
+        "props": [
+          {
+            "url": "https://storage.realstagram.ai/wardrobe/9834611f-1c9d-4374-b6cb-e2c761cec2c4/misc/porsche.jpg",
+            "name": "porsche.jpg",
+            "label": "the red Porsche"
+          }
+        ],
+        "goal": "she waves at the end",
+        "user": "soft natural daylight",
+        "describe": true,
+        "keep": [
+          "the dog"
+        ],
+        "notes": [
+          "handheld"
+        ],
+        "changes": []
+      },
+      "prompt": "@Video1 — the woman on the left becomes @Image1 … (edited by hand)",
+      "composedPrompt": "@Video1 — the woman on the left becomes @Image1 …",
+      "promptEdited": true,
+      "uploads": [],
+      "settings": {
+        "resolution": "720p",
+        "duration": 9,
+        "ratio": "9:16",
+        "audio": false,
+        "enable_thinking": false,
+        "seed": 42
+      },
+      "analysis": {
+        "people": [
+          {
+            "id": "p1",
+            "description": "a woman in a red top",
+            "on_screen": "left"
+          }
+        ],
+        "assignments": [
+          {
+            "label": "Subject 1",
+            "person": "p1",
+            "target": "the woman on the left"
+          }
+        ],
+        "keep": [
+          "the dog"
+        ],
+        "notes": [
+          "handheld"
+        ],
+        "changes": [],
+        "problems": []
+      },
+      "atlasUsd": 0.9,
+      "atlasKey": {
+        "id": "k1",
+        "name": "main",
+        "last4": "abcd"
+      },
+      "analysisUsd": 0.011,
+      "creditCost": 0,
+      "seed": 42,
+      "width": 720,
+      "height": 1280,
+      "characterId": "c1a00000-0000-4000-8000-000000000001",
+      "characterIds": [
+        "c1a00000-0000-4000-8000-000000000001",
+        "c1a00000-0000-4000-8000-000000000002",
+        null
+      ]
+    },
+    "image_urls": [
+      "https://storage.realstagram.ai/generations/9834611f-1c9d-4374-b6cb-e2c761cec2c4/6e0f5c2a-aaaa-4bbb-8ccc-000000000001/output_0.mp4"
+    ],
+    "error": null,
+    "created_at": "2026-10-01T10:00:00.000Z",
+    "completed_at": "2026-10-01T10:00:00.000Z",
+    "character_id": "c1a00000-0000-4000-8000-000000000001"
+  },
+  "swap": {
+    "id": "6e0f5c2a-aaaa-4bbb-8ccc-000000000002",
+    "provider_job_id": "x:2",
+    "status": "completed",
+    "prompt": "head_swap: the woman smiles …",
+    "mode": "swap",
+    "model": "qwen21-bfs",
+    "params": {
+      "swap": {
+        "canvasUrl": "https://storage.realstagram.ai/uploads/9834611f-1c9d-4374-b6cb-e2c761cec2c4/canvas.webp",
+        "refs": {
+          "head": "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000001/face-2.jpg",
+          "body": "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000001/body-1.jpg",
+          "expressions": "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000001/expr-1.jpg",
+          "clothing": "https://storage.realstagram.ai/wardrobe/9834611f-1c9d-4374-b6cb-e2c761cec2c4/outfit/gym.jpg",
+          "extras": [
+            "https://storage.realstagram.ai/uploads/9834611f-1c9d-4374-b6cb-e2c761cec2c4/x1.png",
+            "https://storage.realstagram.ai/uploads/9834611f-1c9d-4374-b6cb-e2c761cec2c4/x2.png"
+          ]
+        },
+        "refAssets": {
+          "face": "a5500000-0000-4000-8000-000000000012",
+          "body": "a5500000-0000-4000-8000-000000000021",
+          "expressions": "a5500000-0000-4000-8000-000000000031"
+        },
+        "seed": 123456,
+        "batch": 2,
+        "steps": 60,
+        "lutStrength": 0.3,
+        "outfitId": "0d000000-0000-4000-8000-000000000001",
+        "task": "make her smile",
+        "characterName": "Aria"
+      },
+      "promptMeta": {
+        "usd": 0.01
+      },
+      "creditCost": 0
+    },
+    "image_urls": [
+      "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000001/swaps/6e0f5c2a-aaaa-4bbb-8ccc-000000000002/output_0.png"
+    ],
+    "error": null,
+    "created_at": "2026-10-01T10:00:00.000Z",
+    "completed_at": "2026-10-01T10:00:00.000Z",
+    "character_id": "c1a00000-0000-4000-8000-000000000001"
+  },
+  "upscale": {
+    "id": "6e0f5c2a-aaaa-4bbb-8ccc-000000000003",
+    "provider_job_id": "x:3",
+    "status": "completed",
+    "prompt": "[upscale] 1080p",
+    "mode": "upscale",
+    "model": "byteplus/video/upscaler",
+    "params": {
+      "upscale": {
+        "engine": "byteplus",
+        "toolVersion": "standard",
+        "resolution": "1080p",
+        "fps": 60,
+        "bitrate": "high",
+        "scene": "common",
+        "sourceId": "6e0f5c2a-aaaa-4bbb-8ccc-000000000001",
+        "sourceUrl": "https://storage.realstagram.ai/generations/9834611f-1c9d-4374-b6cb-e2c761cec2c4/6e0f5c2a-aaaa-4bbb-8ccc-000000000001/output_0.mp4",
+        "sourceSeconds": 9,
+        "usdPerSecond": 0.003
+      },
+      "atlasUsd": 0.027
+    },
+    "image_urls": [
+      "https://storage.realstagram.ai/generations/9834611f-1c9d-4374-b6cb-e2c761cec2c4/6e0f5c2a-aaaa-4bbb-8ccc-000000000003/output_0.mp4"
+    ],
+    "error": null,
+    "created_at": "2026-10-01T10:00:00.000Z",
+    "completed_at": "2026-10-01T10:00:00.000Z",
+    "character_id": "c1a00000-0000-4000-8000-000000000001"
+  },
+  "slide": {
+    "id": "6e0f5c2a-aaaa-4bbb-8ccc-000000000004",
+    "provider_job_id": "x:4",
+    "status": "completed",
+    "prompt": "[carousel] moment 1",
+    "mode": "carousel",
+    "model": "google/nano-banana-2/edit-developer",
+    "params": {
+      "carousel": {
+        "id": "ca000000-0000-4000-8000-000000000001",
+        "idx": 2,
+        "of": 5,
+        "style": "moment",
+        "n": 1,
+        "plan": {
+          "styles": [
+            "now",
+            "moment"
+          ],
+          "perStyle": 2,
+          "counts": {
+            "moment": 3
+          }
+        },
+        "photoUrl": "https://storage.realstagram.ai/uploads/9834611f-1c9d-4374-b6cb-e2c761cec2c4/p.jpg",
+        "characterName": "Aria",
+        "faceAssetId": "a5500000-0000-4000-8000-000000000012",
+        "faceVisible": "full",
+        "shot": "half body",
+        "sentence": "she turns to the window",
+        "useRef": true,
+        "retried": 0
+      }
+    },
+    "image_urls": [
+      "https://storage.realstagram.ai/characters/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c1a00000-0000-4000-8000-000000000001/carousels/6e0f5c2a-aaaa-4bbb-8ccc-000000000004/output_0.png"
+    ],
+    "error": null,
+    "created_at": "2026-10-01T10:00:00.000Z",
+    "completed_at": "2026-10-01T10:00:00.000Z",
+    "character_id": "c1a00000-0000-4000-8000-000000000001"
+  },
+  "model": {
+    "id": "6e0f5c2a-aaaa-4bbb-8ccc-000000000005",
+    "provider_job_id": "x:5",
+    "status": "completed",
+    "prompt": "[video] Aria in c-014",
+    "mode": "model",
+    "model": "some/model",
+    "params": {
+      "run": {
+        "kind": "image",
+        "model": "some/model",
+        "inputs": {}
+      }
+    },
+    "image_urls": [
+      "https://storage.realstagram.ai/generations/9834611f-1c9d-4374-b6cb-e2c761cec2c4/6e0f5c2a-aaaa-4bbb-8ccc-000000000005/output_0.mp4"
+    ],
+    "error": null,
+    "created_at": "2026-10-01T10:00:00.000Z",
+    "completed_at": "2026-10-01T10:00:00.000Z",
+    "character_id": null
+  },
+  "image": {
+    "id": "6e0f5c2a-aaaa-4bbb-8ccc-000000000006",
+    "provider_job_id": "x:6",
+    "status": "completed",
+    "prompt": "[video] Aria in c-014",
+    "mode": "image",
+    "model": "krea2",
+    "params": {
+      "width": 1024,
+      "height": 1024
+    },
+    "image_urls": [
+      "https://storage.realstagram.ai/generations/9834611f-1c9d-4374-b6cb-e2c761cec2c4/6e0f5c2a-aaaa-4bbb-8ccc-000000000006/output_0.mp4"
+    ],
+    "error": null,
+    "created_at": "2026-10-01T10:00:00.000Z",
+    "completed_at": "2026-10-01T10:00:00.000Z",
+    "character_id": null
+  },
+  "sky": {
+    "id": "6e0f5c2a-aaaa-4bbb-8ccc-000000000007",
+    "provider_job_id": "x:7",
+    "status": "completed",
+    "prompt": "[video] Aria in c-014",
+    "mode": "video",
+    "model": "sky",
+    "params": {
+      "videoUrl": "https://storage.realstagram.ai/uploads/9834611f-1c9d-4374-b6cb-e2c761cec2c4/c-014.mp4",
+      "imageUrl": "https://storage.realstagram.ai/uploads/9834611f-1c9d-4374-b6cb-e2c761cec2c4/ref.jpg"
+    },
+    "image_urls": [
+      "https://storage.realstagram.ai/generations/9834611f-1c9d-4374-b6cb-e2c761cec2c4/6e0f5c2a-aaaa-4bbb-8ccc-000000000007/output_0.mp4"
+    ],
+    "error": null,
+    "created_at": "2026-10-01T10:00:00.000Z",
+    "completed_at": "2026-10-01T10:00:00.000Z",
+    "character_id": null
+  }
+}

@@ -17,12 +17,95 @@
 //                     on one line, cut with an ellipsis; open: that line in full, the author line ("agent · mac" /
 //                     "you"), then Notes · Extra instruction · Outfit (· Pose) as label / value rows. Absent when
 //                     jobNotes has nothing. The fold is .st-lbwritten's (the swap rail's Written prompt).
+// A model run's readers (pure; moved here from History's GenerationsScope on 2026-10-07 for RB1 — the Studio's RunRail
+// reads a run too, and History re-exports them): fileKindOf / extOf (what a file is: video · image · audio · file),
+// runPromptOf (its prompt input, else its text), runInputsOf (its files on our storage under their field's names — a
+// Wan-shaped run's { url, type } list as @Image1 … / @Video1, the tokens its prompt names; WAN_TOKEN_RE).
+//   <RailRun>       — the Feed's lightbox (2026-10-07, slice U5 — design/handoff-workflows-2026-10-07/CHANGES.md
+//                     "Lightbox rail"): a row a workflow made gets the run's block on --surface-2 r14 — the head "Run" ·
+//                     "Video · Wan 3.0 · item 8 of 12" · the mono link "7af6 ↗" (/runs/<id>, a batch's for a batch child),
+//                     one row per step that costs (name · mono time · mono cost; a free step has no row — FR, 2026-10-07,
+//                     Daniel: "if it's free just don't display" — except a failed one), then "cost $0.86 · your key"
+//                     (the row's cost fact moves here). The words are studioJobs railRunOf's, the
+//                     data the run's view (GET /api/workflows/runs/<id> through the client cache — useRunView: the last
+//                     value at once, a re-read every 10 s while the run is live). Its look is feed.css (.fd-railrun).
 
-import { Fragment, useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import Link from "next/link";
 import { toast } from "@/components/ui/feedback";
 import TokenChip from "@/components/bar/TokenChip";
 import { whyLine, type JobNotes } from "@/lib/jobNotes";
+import { isOwnStorageUrl } from "@/lib/media";
+import { peek, subscribe } from "@/lib/clientCache";
+import { WF_KEYS, getRun } from "@/lib/workflows/client";
+import { feedRunOf, railRunOf, type RailRunModel } from "@/components/studio/studioJobs";
+import type { Job } from "@/lib/jobs";
+import type { RunParams } from "@/lib/models/types";
+import type { RunView } from "@/lib/workflows/types";
 import type { WanUpload } from "@/lib/wan/types";
+
+// ── a model run's files (pure) ──────────────────────────────────────────────────────────────────────────────
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+const obj = (v: unknown): Obj => (isObj(v) ? v : {});
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/** What a file is to the page: a video (VideoStill), a picture (thumbUrl), a sound or another file (FileGlyph). */
+export type FileKind = "video" | "image" | "audio" | "file";
+const KIND_BY_EXT: Record<string, FileKind> = {
+  mp4: "video", webm: "video", mov: "video",
+  png: "image", jpg: "image", jpeg: "image", webp: "image", gif: "image", avif: "image",
+  mp3: "audio", wav: "audio", ogg: "audio", m4a: "audio",
+};
+/** "…/output_0.mp3?x" → "mp3"; "" when the path has none */
+export const extOf = (url: string): string => url.split(/[?#]/)[0].match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase() ?? "";
+/** By the URL's extension (an unknown one = "file": a .glb …); none → the content type's family; else `fallback`. */
+export function fileKindOf(url: string, contentType = "", fallback: FileKind = "image"): FileKind {
+  const ext = extOf(url);
+  if (ext) return KIND_BY_EXT[ext] ?? "file";
+  const fam = contentType.split("/")[0].toLowerCase();
+  return fam === "video" || fam === "image" || fam === "audio" ? fam : fallback;
+}
+
+/** A prompt that names its references Wan's way (@Image1 … / @Video1) */
+export const WAN_TOKEN_RE = /@(?:Image|Video)\d+/;
+/** A run's prompt input (else its text — TTS), "" when none. */
+export const runPromptOf = (run: Pick<RunParams, "inputs">): string =>
+  typeof run.inputs.prompt === "string" ? run.inputs.prompt : typeof run.inputs.text === "string" ? run.inputs.text : "";
+/** One file a run was given, as the rails list it. */
+export type RunInputFile = { url: string; token: string; video: boolean; kind: FileKind; what?: string };
+/** A run's inputs that are files on our storage — strings, string arrays, { url } objects (Wan's refers) — each
+ *  under its field's name ("image_urls 2" when the field holds several), in the inputs' order. RB1 (2026-10-07): a list
+ *  of { url, type } items in a run whose prompt names @Image / @Video tokens (Wan's reference-to-video — a workflow's
+ *  Wan video) takes Wan's tokens instead: the pictures @Image1 … in order, the clip @Video1 ("the clip"). */
+export function runInputsOf(run: Pick<RunParams, "inputs">): RunInputFile[] {
+  const out: RunInputFile[] = [];
+  const wan = WAN_TOKEN_RE.test(runPromptOf(run));
+  for (const [name, v] of Object.entries(run.inputs)) {
+    const items = Array.isArray(v) ? v : [v];
+    const typed = wan && Array.isArray(v) && v.length > 0 && v.every((x) => isObj(x) && typeof x.url === "string" && (x.type === "image" || x.type === "video"));
+    // Wan's numbering counts every item (a file off our storage still holds its @ImageN); the field's own count only ours
+    let pics = 0;
+    let clips = 0;
+    const files = items.flatMap((x) => {
+      const url = typeof x === "string" ? x : str(obj(x).url);
+      const type = typed ? str(obj(x).type) : "";
+      const token = type === "video" ? `@Video${++clips}` : type === "image" ? `@Image${++pics}` : "";
+      return isOwnStorageUrl(url) ? [{ url, type, token }] : [];
+    });
+    files.forEach(({ url, type, token }, i) => {
+      const kind = fileKindOf(url, "", type === "video" ? "video" : "image");
+      out.push({
+        url,
+        token: token || (files.length > 1 ? `${name} ${i + 1}` : name),
+        video: kind === "video",
+        kind,
+        ...(type === "video" ? { what: "the clip" } : {}),
+      });
+    });
+  }
+  return out;
+}
 
 const ROLE: Record<WanUpload["role"], string> = {
   video: "the clip",
@@ -172,5 +255,73 @@ export function WhyFold({ notes }: { notes: JobNotes | null }) {
         )}
       </div>
     </details>
+  );
+}
+
+// ── RailRun (the Feed's lightbox — see the header) ────────────────────────────────────────────────────────────────
+/** a run still moving: its view is read again every 10 s while the rail shows it (the route nudges it, ≤ 10 s) */
+const RUN_LIVE_POLL_MS = 10_000;
+const TERMINAL_RUN = new Set(["done", "failed", "cancelled"]);
+
+/** A run's view through the client cache: the last value at once (null until the first read lands), re-read every
+ *  10 s while the run is live. `id` null = none. */
+export function useRunView(id: string | null): RunView | null {
+  const key = id ? WF_KEYS.run(id) : "";
+  const listen = useCallback((cb: () => void) => (key ? subscribe(key, cb) : () => {}), [key]);
+  const read = useCallback(() => (key ? (peek<RunView>(key) ?? null) : null), [key]);
+  const view = useSyncExternalStore(listen, read, () => null);
+  const live = !!view && !TERMINAL_RUN.has(view.status);
+  useEffect(() => {
+    if (!id) return;
+    void getRun(id).catch(() => {});
+    if (!live) return;
+    const t = setInterval(() => void getRun(id).catch(() => {}), RUN_LIVE_POLL_MS);
+    return () => clearInterval(t);
+  }, [id, live]);
+  return view;
+}
+
+/** The run's block in the lightbox rail (a row a workflow made — nothing for any other row). */
+export function RailRun({ job }: { job: Pick<Job, "id" | "dbId" | "status" | "params"> }) {
+  const stamp = feedRunOf(job);
+  const view = useRunView(stamp?.runId ?? null);
+  const parent = useRunView(view?.parentRunId ?? null);
+  if (!stamp) return null;
+  return <RailRunBlock runId={stamp.runId} model={view ? railRunOf(view, job, parent) : null} />;
+}
+
+/** RailRun's markup: the head, the step rows, the cost line — `model` null = the run's view has not landed yet (the
+ *  head alone, its link already there). */
+export function RailRunBlock({ runId, model: m }: { runId: string; model: RailRunModel | null }) {
+  const id = m?.runId ?? runId;
+  return (
+    <div className="fd-railrun" data-run={id}>
+      <div className="hd">
+        <b>Run</b>
+        <span className="t">{m ? m.title : "…"}</span>
+        <span className="st-spacer" />
+        <Link className="num" href={m?.href ?? `/runs/${id}`} title="Open the run">
+          {id.slice(0, 4)} ↗
+        </Link>
+      </div>
+      {m && m.rows.length > 0 && (
+        // one grid for every row: the times and the costs line up; a long name wraps instead of being cut
+        <div className="rows">
+          {m.rows.map((r) => (
+            <div className="rw" key={r.key} data-step={r.key}>
+              <span className="nm">{r.name}</span>
+              <span className="tm num">{r.time}</span>
+              <span className="c num">{r.cost}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {m && (
+        <div className="tot">
+          <span>cost</span>
+          <span className="num">{m.cost}</span>
+        </div>
+      )}
+    </div>
   );
 }

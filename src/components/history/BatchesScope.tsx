@@ -21,6 +21,11 @@
 // readings; Reuse = the photos + the character / face / plan → Bulk › Carousels (fetchCarouselItems →
 // carouselSeedOf → the staging's `carousel` seed).
 // INSTANT (2026-10-06, docs/INSTANT.md): a video among a row's thumbs is its poster still (VideoStill), never the mp4.
+// History › Runs (slice U3, 2026-10-07 — design/handoff-workflows-2026-10-07/CHANGES.md "History › Batches → Runs"): the
+// scope lists the old batches AND the workflow runs (listRuns — the agent's and yours) in one list, newest first, day-
+// grouped; a run's row is a batch row with the step chip row under its name (the run view's words — runs/
+// runModel.chipLine — "… → Wan 3.0", the free steps not shown (FR), slice U1's StepChip); it opens /runs/<id>; its Reuse opens the Run sheet with the run's inputs
+// (and its items). Old image / SKY batches stay read-only, as before.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -52,6 +57,12 @@ import {
   dayLabel,
   groupByDay,
 } from "@/components/history/useHistoryData";
+import { useLatestRuns, type ListedRun } from "@/components/runs/RunsList";
+import { StepChipRow } from "@/components/runs/StepCell";
+import { fetchRunThumbs } from "@/components/runs/useRunData";
+import { shortRunId, summaryCost, summaryCounts } from "@/components/runs/runModel";
+import { useRunSheet } from "@/components/run/useRunSheet";
+import { createClient } from "@/lib/supabase/client";
 
 const BATCH_LIMIT = 100;
 
@@ -91,6 +102,25 @@ export function useBatchHistory(active: boolean) {
   return rows;
 }
 
+/** the workflow runs for History › Runs (the latest 100) and their first results as thumbs */
+export function useRunHistory(active: boolean): { runs: ListedRun[] | null; thumbs: Record<string, string[]> } {
+  const { runs } = useLatestRuns(100, active);
+  const [thumbs, setThumbs] = useState<Record<string, string[]>>({});
+  const sig = (runs ?? []).map((r) => `${r.id}:${r.status}`).join(",");
+  useEffect(() => {
+    if (!runs || !runs.length) return;
+    let on = true;
+    fetchRunThumbs(runs.map((r) => ({ id: r.id, batch: typeof r.counts?.items === "number" })))
+      .then((t) => on && setThumbs(t))
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-read when the list's ids / states change
+  }, [sig]);
+  return { runs, thumbs };
+}
+
 /** "$0.03" — a sub-cent figure keeps its third digit (Studio › Upscale's rule) */
 const usdShort = (usd: number) => (usd > 0 && usd < 0.01 ? `$${usd.toFixed(3)}` : fmtUsdFlat(usd));
 
@@ -121,7 +151,7 @@ function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) 
       : BILLING_MODE === "usd"
         ? `≈ ${fmtUsd(usd)}`
         : `${credits.toLocaleString()} cr`;
-  const costNote = wan && (b.analysisUsd ?? 0) > 0 ? `+ ${fmtUsd(b.analysisUsd ?? 0)} prompt enhance` : up || car ? "your key" : null;
+  const costNote = wan && (b.analysisUsd ?? 0) > 0 ? `+ ${fmtUsd(b.analysisUsd ?? 0)} Gemini` : up || car ? "your key" : null;
   const who = car
     ? [car.characterName || "character", "nano banana", `${car.slides} a photo`]
     : wan
@@ -200,6 +230,72 @@ function BatchRowStone({ b, unit, onOpen, onReuse, reuseTitle }: BatchRowProps) 
   );
 }
 
+const RUN_STATE: Record<string, string> = { done: "done", running: "running", queued: "queued", paused: "paused", failed: "failed", cancelled: "cancelled" };
+
+/** One workflow run as a Stone row: its first results · name + who + the step chips · the items bar · the cost ·
+ *  when · its state · Reuse (the Run sheet with its inputs). A click opens the run view. */
+function RunRowStone({ r, thumbs, onOpen, onReuse }: { r: ListedRun; thumbs: string[]; onOpen: () => void; onReuse: () => void }) {
+  const c = summaryCounts(r);
+  const total = Math.max(1, c.total);
+  const pct = (n: number) => `${(n / total) * 100}%`;
+  const live = r.status === "running" || r.status === "queued" || r.status === "paused";
+  return (
+    <div
+      className="st-brow"
+      role="button"
+      tabIndex={0}
+      title="open the run"
+      data-run={r.id}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") onOpen();
+      }}
+    >
+      <span className="thumbs">
+        {Array.from({ length: 5 }).map((_, i) => {
+          const u = thumbs[i];
+          if (!u) return <span key={i} className="ph" />;
+          return VIDEO_URL_RE.test(u) ? (
+            <VideoStill key={u} src={u} thumbWidth={64} hoverPlay={false} className="flow" />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={u} src={thumbUrl(u, 64)} onError={thumbFallback} alt="" loading="lazy" />
+          );
+        })}
+      </span>
+      <span className="nm">
+        <b>{r.workflow.name || `run ${shortRunId(r.id)}`}</b>
+        <span>
+          {r.who} · run {shortRunId(r.id)}
+        </span>
+        <StepChipRow chips={r.chips.chips} />
+      </span>
+      <span className="prog">
+        <span className="bar">
+          <i style={{ width: pct(c.done), background: "var(--ok)" }} />
+          <i style={{ width: pct(c.running), background: "var(--text)" }} />
+          <i style={{ width: pct(c.failed), background: "var(--bad)" }} />
+        </span>
+        <span className="num">
+          {c.done} of {c.total} {c.total === 1 ? r.noun : `${r.noun}s`}
+          {c.failed > 0 ? ` · ${c.failed} failed` : ""}
+        </span>
+      </span>
+      <span className="cost">
+        <b className="num">{summaryCost(r)}</b>
+        <span className="num">{live ? "estimate" : "spent"}</span>
+      </span>
+      <span className="when num">{relTime(r.createdAt)}</span>
+      <span className={`state ${r.status}`}>{RUN_STATE[r.status] ?? r.status}</span>
+      <span className="acts" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="st-link" title="this run’s inputs in the Run sheet" disabled={!r.workflow.ref} onClick={onReuse}>
+          Reuse
+        </button>
+      </span>
+    </div>
+  );
+}
+
 /** The Reuse link's title: what it does, or why it can't. */
 function reuseTitleOf(b: BatchAgg): string {
   if (wanBatchView(b.params)) return "load this batch’s clips and inputs into Bulk";
@@ -210,16 +306,32 @@ function reuseTitleOf(b: BatchAgg): string {
   return "images were removed 2026-09-26 — this batch stays viewable, not reusable";
 }
 
+type Entry = { kind: "batch"; at: string; b: BatchAgg } | { kind: "run"; at: string; r: ListedRun };
+
 export function BatchList({
   rows,
+  runs,
+  thumbs = {},
   unit,
   search,
 }: {
   rows: BatchAgg[] | null;
+  /** the workflow runs (History › Runs, 2026-10-07); null while loading */
+  runs?: ListedRun[] | null;
+  thumbs?: Record<string, string[]>;
   unit: number;
   search: string;
 }) {
   const router = useRouter();
+  const sheet = useRunSheet();
+
+  // A run: its inputs (+ its items) → the Run sheet (the only manual runner)
+  async function reuseRun(r: ListedRun) {
+    if (!r.workflow.ref) return;
+    const { data } = await createClient().from("workflow_runs").select("inputs, items").eq("id", r.id).maybeSingle();
+    const row = (data ?? {}) as { inputs?: Record<string, unknown> | null; items?: Record<string, unknown>[] | null };
+    sheet.open({ workflow: r.workflow.ref, values: row.inputs ?? {}, ...(Array.isArray(row.items) && row.items.length ? { items: row.items } : {}), source: "run" });
+  }
 
   // A Wan batch: its clips + frozen inputs → Bulk's clips mode.
   async function reuseWan(b: BatchAgg) {
@@ -252,25 +364,33 @@ export function BatchList({
     router.push("/bulk");
   }
 
-  if (rows === null) {
+  if (rows === null && !runs) {
     return <div className="st-hempty"><b>Loading…</b></div>;
   }
-  const visible = search
-    ? rows.filter((b) =>
+  const q = search.toLowerCase();
+  const runsShown = (runs ?? []).filter((r) => !q || `${r.workflow.name} ${r.who} ${r.chips.chips.join(" ")} ${r.id.slice(0, 8)} ${r.status}`.toLowerCase().includes(q));
+  const visibleBatches = search
+    ? (rows ?? []).filter((b) =>
         `${b.name ?? ""} ${b.params?.templateName ?? ""} ${wanBatchView(b.params)?.characterName ?? swapBatchView(b.params)?.characterName ?? ""} ${upscaleBatchView(b.params) ? "upscale" : ""} ${carouselBatchView(b.params) ? `carousel carousels nano banana ${carouselBatchView(b.params)?.characterName ?? ""}` : ""} ${b.id.slice(0, 8)}`
           .toLowerCase()
           .includes(search.toLowerCase()),
       )
-    : rows;
+    : (rows ?? []);
+  // one list, newest first: the runs and the old batches
+  const visible: Entry[] = [
+    ...runsShown.map((r): Entry => ({ kind: "run", at: r.createdAt, r })),
+    ...visibleBatches.map((b): Entry => ({ kind: "batch", at: b.created_at, b })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   if (visible.length === 0) {
+    const none = (rows ?? []).length === 0 && (runs ?? []).length === 0;
     return (
       <div className="st-hempty">
-        <b>{rows.length === 0 ? "No batches yet — run one from Bulk." : "Nothing matches."}</b>
-        <span>⌘⏎ in Bulk queues one</span>
+        <b>{none ? "No runs yet — run a workflow, or ask the agent." : "Nothing matches."}</b>
+        <span>runs from the agent and yours land here</span>
       </div>
     );
   }
-  const groups = groupByDay(visible, (b) => b.created_at);
+  const groups = groupByDay(visible, (e) => e.at);
   return (
     <>
       {groups.map((g) => (
@@ -278,11 +398,24 @@ export function BatchList({
           <div className="st-dayh">
             <b>{dayLabel(g.key)}</b>
             <span>
-              {g.rows.length} batch{g.rows.length === 1 ? "" : "es"}
+              {g.rows.length} run{g.rows.length === 1 ? "" : "s"}
             </span>
           </div>
           <div className="st-brows">
-            {g.rows.map((b) => (
+            {g.rows.map((e) => {
+              if (e.kind === "run") {
+                return (
+                  <RunRowStone
+                    key={`run-${e.r.id}`}
+                    r={e.r}
+                    thumbs={thumbs[e.r.id] ?? []}
+                    onOpen={() => router.push(`/runs/${e.r.id}`)}
+                    onReuse={() => void reuseRun(e.r)}
+                  />
+                );
+              }
+              const b = e.b;
+              return (
               <BatchRowStone
                 key={b.id}
                 b={b}
@@ -301,7 +434,8 @@ export function BatchList({
                 }
                 reuseTitle={reuseTitleOf(b)}
               />
-            ))}
+              );
+            })}
           </div>
         </section>
       ))}

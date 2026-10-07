@@ -9,18 +9,28 @@
 // remove the Describe and Board features … they are useless").
 // Models (2026-10-07, design/handoff-agentic-2026-10-06 CHANGES.md "Shell"): between Batch monitor and
 // Trending — three stacked layers; on the phone it is a row in the Account sheet (the tab bar is unchanged).
+// Workflows round (slice U3, 2026-10-07 — design/handoff-workflows-2026-10-07/CHANGES.md "Shell"): Feed (the old Bulk
+// 2×2 grid), Workflows (two boxes joined by an elbow wire) and Runs (three lines and a play triangle) join the dock;
+// Runs carries the 16 px mono count badge = the runs in flight (listRuns running,queued) and a click opens the latest
+// run. The final dock is seven items — Feed · Characters · Workflows · Runs · Trending · Agent · History — and is
+// ONE edit away (drop Studio · Bulk · Batch monitor · Models from dockItems): Daniel retires the old surfaces only
+// after he confirms the new ones, so they stay for now. The phone tab bar is unchanged for now.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useCredits } from "@/lib/useCredits";
 import AccountPopover, { initialOf } from "@/components/rail/AccountPopover";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { AscensusGlyph } from "@/components/trending/icons";
+import { useRunsInFlight } from "@/components/runs/useRunData";
 
 // "costs" has no dock item (reached via the spend chip / Account popover) — passing it just
 // means nothing highlights.
 export type RailDest =
+  | "feed"
+  | "workflows"
+  | "runs"
   | "studio"
   | "characters"
   | "bulk"
@@ -34,6 +44,9 @@ export type RailDest =
 // The README's icon paths (24 grid, drawn at 19 px, stroke 1.7). `costs` (the receipt) is the
 // phone tab bar's (2026-09-27, design/handoff-mobile-2026-09-27 "Shell" — the only new icon).
 const ICON: Record<RailDest, string> = {
+  feed: "M4 4h6.5v6.5H4z M13.5 4H20v6.5h-6.5z M4 13.5h6.5V20H4z M13.5 13.5H20V20h-6.5z", // the old Bulk 2×2 grid (2026-10-07)
+  workflows: "M4 4.5h6.5v5H4z M13.5 14.5H20v5h-6.5z M7.25 9.5v4.5a3 3 0 0 0 3 3h3.25", // two boxes joined by an elbow wire
+  runs: "M4 6h12 M4 11.5h7 M4 17h5 M14 13v7.5l6-3.75z", // three lines and a play triangle
   studio: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z",
   characters: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4.5 20.5c1.2-3.8 4.2-5.5 7.5-5.5s6.3 1.7 7.5 5.5",
   bulk: "M4 4h6.5v6.5H4z M13.5 4H20v6.5h-6.5z M4 13.5h6.5V20H4z M13.5 13.5H20V20h-6.5z",
@@ -80,15 +93,48 @@ export type Item = {
   /** Trending (2026-09-30): the Ascensus mark in a small pill after the label, open dock only —
    *  "this page is the agency's feed" */
   ascensus?: true;
+  /** Runs (2026-10-07): the 16 px mono count badge — the runs in flight (none when 0) */
+  badge?: number;
 };
 
 const DOCK_KEY = "rs.dock";
+/** the Runs badge: 16 px, --text on --surface, mono 10 (inline — the dock's stylesheet is stone.css, not edited here) */
+const BADGE: CSSProperties = {
+  position: "absolute",
+  top: 2,
+  right: 1,
+  minWidth: 16,
+  height: 16,
+  padding: "0 4px",
+  boxSizing: "border-box",
+  borderRadius: 8,
+  background: "var(--text)",
+  color: "var(--surface)",
+  fontFamily: "var(--font-num)",
+  fontSize: 10,
+  fontWeight: 500,
+  lineHeight: "16px",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  pointerEvents: "none",
+};
 
-/** The dock's destinations, top to bottom (`batchHref` null = no batch yet: the monitor item is disabled). */
-export function dockItems(batchHref: string | null): Item[] {
+/** The dock's destinations, top to bottom (`batchHref` null = no batch yet: the monitor item is disabled; `runs`:
+ *  the runs in flight + the latest run — a click on Runs opens it, else the Runs list). */
+export function dockItems(batchHref: string | null, runs: { inFlight: number; latestId: string | null } = { inFlight: 0, latestId: null }): Item[] {
   return [
+    { dest: "feed", label: "Feed", title: "Feed", href: "/feed" },
     { dest: "studio", label: "Studio", title: "Studio", href: "/" },
     { dest: "characters", label: "Characters", title: "Characters", href: "/characters" },
+    { dest: "workflows", label: "Workflows", title: "Workflows", href: "/workflows" },
+    {
+      dest: "runs",
+      label: "Runs",
+      title: runs.inFlight > 0 ? `Runs — ${runs.inFlight} in flight · opens the latest run` : "Runs — opens the latest run",
+      href: runs.latestId ? `/runs/${runs.latestId}` : "/runs",
+      ...(runs.inFlight > 0 ? { badge: runs.inFlight } : {}),
+    },
     { dest: "bulk", label: "Bulk", title: "Bulk", href: "/bulk" },
     {
       dest: "batch",
@@ -202,7 +248,8 @@ function DeskDock({ active }: { active: RailDest }) {
     } catch {}
   }
 
-  const items = dockItems(batchHref);
+  const runs = useRunsInFlight();
+  const items = dockItems(batchHref, runs);
 
   const name = displayName || email || "";
   return (
@@ -243,11 +290,17 @@ function DeskDock({ active }: { active: RailDest }) {
             href={it.href}
             className={`st-dock-item${active === it.dest ? " on" : ""}`}
             title={open ? undefined : it.title}
-            aria-label={it.label}
+            aria-label={it.badge ? `${it.label} — ${it.badge} in flight` : it.label}
             aria-current={active === it.dest ? "page" : undefined}
+            style={it.badge ? { position: "relative" } : undefined}
           >
             <Icon d={ICON[it.dest]} />
             <span className="lbl">{it.label}</span>
+            {it.badge ? (
+              <span className="badge" style={open ? { ...BADGE, position: "static", marginLeft: "auto", marginRight: 6 } : BADGE} /* the 16 px mono count (the designer's Run View 2c dock) */>
+                {it.badge}
+              </span>
+            ) : null}
             {it.ascensus && (
               <span className="tag" title="Connected to Ascensus" style={{ justifyContent: "center", alignItems: "center", width: 24, height: 16, marginRight: 6, padding: 0, boxSizing: "border-box" }} /* a 24-wide pill centred where the old 36-wide BETA pill's centre sat (right-aligned) */>
                 <AscensusGlyph size={8} />

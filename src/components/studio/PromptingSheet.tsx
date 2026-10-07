@@ -42,7 +42,7 @@ export default function PromptingSheet({ v, lit, onClose }: { v: WanVideoState; 
   const problems = a ? [...(d?.problems ?? []), ...(a.checks ?? [])] : [];
   const join = (xs: readonly string[] | undefined) => (xs && xs.length ? xs.join(" · ") : "—");
   const state = v.analyzing
-    ? "enhancing…"
+    ? "Gemini is reading…"
     : a
       ? `${v.analyzedAt ? hhmm(v.analyzedAt) : "from the reused video"} · ${
           v.analysisStale
@@ -113,9 +113,9 @@ export default function PromptingSheet({ v, lit, onClose }: { v: WanVideoState; 
           <div className="st-sheet-grp">
             <GeminiToggle variant="sheet" on={v.geminiEnabled} onChange={v.setGeminiEnabled} />
             {v.promptEdited && v.geminiEnabled && (
-              <span className="st-sheet-hint">The prompt is hand-edited: prompt enhance does not run over it. Reset to let it.</span>
+              <span className="st-sheet-hint">The prompt is hand-edited: the Gemini analysis does not run over it. Reset to let it.</span>
             )}
-            <span className="st-sheet-cap">Notes <span className="st-capsub">read by prompt enhance</span></span>
+            <span className="st-sheet-cap">Notes <span className="st-capsub">read by Gemini</span></span>
             <Textarea
               className="st-sheet-ta"
               value={v.notes}
@@ -147,7 +147,7 @@ export default function PromptingSheet({ v, lit, onClose }: { v: WanVideoState; 
               <b>Last analysis</b>
               <span className={v.analysisStale ? "stale" : undefined}>{state}</span>
             </div>
-            {v.analyzeError && <span className="st-sheet-err">Prompt enhance failed: {v.analyzeError}</span>}
+            {v.analyzeError && <span className="st-sheet-err">Gemini analysis failed: {v.analyzeError}</span>}
             <Row k="Replaces">
               {d && d.assignments.length
                 ? d.assignments.map((x) => `${nameOfLabel(x.label)} → ${x.target}`).join(" · ")
@@ -231,7 +231,7 @@ export default function PromptingSheet({ v, lit, onClose }: { v: WanVideoState; 
             <b>Prompt template</b>
             <span title="Edits apply to this video only">click anywhere to edit</span>
             <span className="lg">
-              <span className="gm">abc</span>filled by prompt enhance
+              <span className="gm">abc</span>filled by Gemini
             </span>
             <span className="lg">
               <TokenChip token="@Image1" />

@@ -60,8 +60,19 @@
 // Every row's "Why" fold (RailBits WhyFold — the note, its author, the Wan job's Notes · Extra instruction · Outfit) sits
 // under the prompt in the side panel and at the foot of the lightbox rail (the swap and carousel rails too); it
 // replaces the model run's "Why: <note>" line. A carousel's fold leaves the pose out (its rail shows every slide's).
+// RB1 (2026-10-07 — Daniel: "in the end I want the workflows to be raw … our current setups … from raw building
+// blocks"): a run about a character (a workflow's Wan video by the raw `model` node; the character_id column since)
+// reads like a bespoke row: its title is "<character> · <name> · <kind>" (the name from params.run.characterName — History
+// has no character list), the rails' who block names the character, a Wan-shaped run (a { url, type } list and a prompt
+// with @Image / @Video tokens) lists its files as @Image1 … @Video1 and shows its prompt in the shipped-prompt box (the
+// tokens as chips), and a row a workflow made says "workflow run <short id>" (jobs.ts workflowRunOf; the /runs/<id> page
+// comes with the Workflows UI). Its money is the Wan rule's (isWanRow: params.atlasUsd on the key, params.analysisUsd
+// the app's), its Reuse still the Models page (the Run sheet comes with the UI; workflows/presets.ts presetFromRow has
+// the built-in's values ready).
 
-import { InputLink, ShippedPrompt, WhyFold, inputWhat } from "@/components/studio/RailBits";
+import {
+  InputLink, ShippedPrompt, WAN_TOKEN_RE, WhyFold, extOf, fileKindOf, inputWhat, runInputsOf, runPromptOf, type FileKind,
+} from "@/components/studio/RailBits";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import GenCard from "@/components/studio/GenCard";
@@ -82,12 +93,12 @@ import { isVideoRow, isWanRow, rowUsd, wanAtlasUsd } from "@/lib/useSpend";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import VideoStill from "@/components/ui/VideoStill";
 import { downloadUrl } from "@/lib/download";
-import { gradedSwapImages, rowToJob, type Job } from "@/lib/jobs";
+import { gradedSwapImages, rowToJob, workflowRunOf, type Job } from "@/lib/jobs";
 import { carouselOf, carouselZipFiles, groupCarousels, isCarouselJob, planSummary, slidesUsd, type CarouselGroup } from "@/components/carousel/carouselJobs";
 import { SlideTile } from "@/components/carousel/CarouselGroup";
 import { CarouselFoot, CarouselRail, CarouselStage, frameOfSlides, pickUrl, useCarouselStage } from "@/components/carousel/CarouselLightbox";
 import { engineName, upscaleOf, upscaleTitle, upscaleUsdOf } from "@/components/studio/useUpscale";
-import { VIDEO_URL_RE, isOwnStorageUrl } from "@/lib/media";
+import { VIDEO_URL_RE } from "@/lib/media";
 import { isModelRunRow, readRunParams, type RunParams } from "@/lib/models/types";
 import { runHref } from "@/components/models/modelsView";
 import { uploads } from "@/lib/wan/compose";
@@ -101,6 +112,10 @@ import {
   type GenFilter,
   type GenRow,
 } from "@/components/history/useHistoryData";
+
+// the run readers live in RailBits since RB1 (pure, shared with the Studio's rail); re-exported where they were first
+// defined (Costs, the Models page and the goldens import them from here)
+export { extOf, fileKindOf, runInputsOf, runPromptOf, type FileKind };
 
 /** Why an image row can't be reused (the Studio has no image tabs since 2026-09-26). */
 const REMOVED_TITLE = "images were removed 2026-09-26 — this row stays viewable, not reusable";
@@ -150,23 +165,6 @@ function fmtClock(sec: number): string {
 
 // ── a model run (mode "model", params.run — docs/MODELS.md §3 D) ──
 
-/** What a file is to the page: a video (VideoStill), a picture (thumbUrl), a sound or another file (FileGlyph). */
-export type FileKind = "video" | "image" | "audio" | "file";
-const KIND_BY_EXT: Record<string, FileKind> = {
-  mp4: "video", webm: "video", mov: "video",
-  png: "image", jpg: "image", jpeg: "image", webp: "image", gif: "image", avif: "image",
-  mp3: "audio", wav: "audio", ogg: "audio", m4a: "audio",
-};
-/** "…/output_0.mp3?x" → "mp3"; "" when the path has none */
-export const extOf = (url: string): string => url.split(/[?#]/)[0].match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase() ?? "";
-/** By the URL's extension (an unknown one = "file": a .glb …); none → the content type's family; else `fallback`. */
-export function fileKindOf(url: string, contentType = "", fallback: FileKind = "image"): FileKind {
-  const ext = extOf(url);
-  if (ext) return KIND_BY_EXT[ext] ?? "file";
-  const fam = contentType.split("/")[0].toLowerCase();
-  return fam === "video" || fam === "image" || fam === "audio" ? fam : fallback;
-}
-
 /** One output of a model run, as the page shows it. */
 export type RunOutput = { url: string; kind: FileKind; ext: string };
 /** Every output of a run, output 0 first: the row's image_urls (the settle mirrors them all), else params.run.outputs. */
@@ -176,19 +174,6 @@ function runOutputsOf(r: { image_urls: string[] | null }, run: RunParams): RunOu
     (u): u is string => typeof u === "string" && !!u,
   );
   return urls.map((url) => ({ url, kind: fileKindOf(url, types.get(url) ?? "", run.kind), ext: extOf(url) }));
-}
-/** A run's inputs that are files on our storage — strings, string arrays, { url } objects (Wan's refers) — each
- *  under its field's name ("image_urls 2" when the field holds several), in the inputs' order. */
-function runInputsOf(run: RunParams): RowFacts["inputs"] {
-  const out: RowFacts["inputs"] = [];
-  for (const [name, v] of Object.entries(run.inputs)) {
-    const urls = (Array.isArray(v) ? v : [v]).map((x) => (typeof x === "string" ? x : str(obj(x).url))).filter(isOwnStorageUrl);
-    urls.forEach((url, i) => {
-      const kind = fileKindOf(url);
-      out.push({ url, token: urls.length > 1 ? `${name} ${i + 1}` : name, video: kind === "video", kind });
-    });
-  }
-  return out;
 }
 /** an input the run was given, else the body it sent (its defaults applied) */
 const runSetting = (run: RunParams, key: string): unknown => run.inputs[key] ?? run.sent?.[key];
@@ -222,6 +207,7 @@ export type RowFacts = {
 
 export function rowFacts(r: GenRow): RowFacts {
   const p = obj(r.params);
+  const run = readRunParams(r.params);
   const wan = isWanRow(r);
   const url = r.image_urls?.[0] ?? undefined;
   const video = isVideoRow(r);
@@ -270,7 +256,6 @@ export function rowFacts(r: GenRow): RowFacts {
   const cr = carouselOf(r);
   if (cr?.photoUrl) inputs = [{ url: cr.photoUrl, token: "photo", video: false, what: "the photo" }];
   // a model run: every file on our storage among its inputs; its outputs; output 0's kind
-  const run = readRunParams(r.params);
   if (run) inputs = runInputsOf(run);
   const outputs = run ? runOutputsOf(r, run) : [];
   const media: FileKind = run ? (outputs[0]?.kind ?? run.kind) : video ? "video" : "image";
@@ -287,14 +272,15 @@ export function rowFacts(r: GenRow): RowFacts {
     seconds,
     ratio: str(set.ratio) || null,
     silent: set.audio === false,
-    character: str(ch0.name) || cr?.characterName || null,
+    // a model run about a character (RB1): the name it was made with
+    character: str(ch0.name) || cr?.characterName || run?.characterName || null,
     face: faceUrl || null,
     target: str(ch0.target) || null,
     clipName: clipName || null,
     elapsed: elapsed != null && elapsed > 0 ? elapsed : null,
     inputs,
     promptText: run
-      ? typeof run.inputs.prompt === "string" ? run.inputs.prompt : typeof run.inputs.text === "string" ? run.inputs.text : ""
+      ? runPromptOf(run)
       : cr ? `A carousel of ${cr.of} slide${cr.of === 1 ? "" : "s"} from one photo · ${planSummary(cr.plan)}` : str(p.prompt) || r.prompt || null,
     run,
     outputs,
@@ -303,10 +289,10 @@ export function rowFacts(r: GenRow): RowFacts {
 }
 
 /** "Aria in IMG_3649 · 480p · 10 s" (the lightbox title); image rows: "image · 1288 × 1712"; a model run:
- *  "Kling v3.0 Pro Image-to-Video · video" */
+ *  "Kling v3.0 Pro Image-to-Video · video", about a character "Aria · Wan 3.0 Prime Reference-to-Video · video" */
 export function rowTitle(r: GenRow, f: RowFacts = rowFacts(r)): string {
-  // a model run: "<its name> · <kind>" ("Kling v3.0 Pro Image-to-Video · video")
-  if (f.run) return `${f.run.name} · ${f.run.kind}`;
+  // a model run: "<character> · <its name> · <kind>" ("Kling v3.0 Pro Image-to-Video · video" about nobody)
+  if (f.run) return [f.run.characterName || null, f.run.name, f.run.kind].filter(Boolean).join(" · ");
   const cr = carouselOf(r);
   if (cr) return [cr.characterName || null, "carousel", `${cr.of} slide${cr.of === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
   const up = upscaleOf(r);
@@ -1108,6 +1094,10 @@ export function LightboxRail({ row }: { row: GenRow }) {
   if (f.elapsed != null) meta.push(["time", `${f.elapsed.toFixed(1)} s`]);
   if (money) meta.push(["cost", f.wan || up ? `${money.short} · your key` : money.long]);
   if (f.wan || up) meta.push(["key", keyRefText(rowAtlasKey(row, keys))]);
+  // a workflow made it (RB1 — a raw run, or any row a workflow step stamped): its run's short id; the /runs/<id> page
+  // comes with the Workflows UI
+  const wf = workflowRunOf(row.params);
+  if (wf) meta.push(["workflow run", wf.short]);
   return (
     <>
       {(f.character || f.face) && (
@@ -1133,7 +1123,7 @@ export function LightboxRail({ row }: { row: GenRow }) {
           ))}
         </div>
       )}
-      {(!f.wan || f.run) && f.promptText && <p className="rs-lb-prompt">{f.promptText}</p>}
+      {(!f.wan || f.run) && f.promptText && !(f.run && WAN_TOKEN_RE.test(f.promptText)) && <p className="rs-lb-prompt">{f.promptText}</p>}
       <div className="st-lbr-meta">
         {meta.map(([k, v]) => (
           <div key={k}>
@@ -1144,8 +1134,9 @@ export function LightboxRail({ row }: { row: GenRow }) {
       </div>
       {/* a model run's outputs: "n outputs" with links (the stage plays a sound) */}
       {f.run && <RunOutputs outs={f.outputs} player={false} />}
-      {/* R13: the prompt that shipped (the hand edit when there was one), full text + Copy */}
+      {/* R13: the prompt that shipped (the hand edit when there was one), full text + Copy; a Wan-shaped run's (RB1) too */}
       {f.wan && !f.run && <ShippedPrompt params={p} />}
+      {f.run && f.promptText && WAN_TOKEN_RE.test(f.promptText) && <ShippedPrompt params={{ prompt: f.promptText }} tags="wan" />}
       {/* why it was made (2026-10-06): the note, its author, the job's notes — under the prompt */}
       <WhyFold notes={jobNotes(row.params)} />
     </>
@@ -1186,6 +1177,7 @@ export function GenRail({
   const up = upscaleOf(row);
   const cr = carouselOf(row);
   const specs = specsOf(row, f);
+  const wf = workflowRunOf(row.params);
   // sent (see the header): the done rows this panel marks — the row, or a carousel's done slides
   const targets = (group?.length ? group : [row]).filter((r) => r.status === "completed");
   const marks = targets.map((r) => readSent(r.params));
@@ -1244,6 +1236,7 @@ export function GenRail({
           {(f.wan || up) && <span className="dim" data-gen-key>Key: {keyRefText(rowAtlasKey(row, keys))}</span>}
           <span className="dim">{new Date(row.created_at).toLocaleDateString([], { day: "numeric", month: "short" })} · {hhmm(row.created_at)}</span>
           {shownMark && <span className="dim" data-gen-sent>↗ {sentTitle(shownMark)}</span>}
+          {wf && <span className="dim num" data-gen-workflow={wf.id}>workflow run {wf.short}</span>}
         </div>
       </div>
       {failed && row.error && <div className="st-hsel-err">{row.error}</div>}

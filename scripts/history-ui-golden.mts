@@ -5,6 +5,9 @@
 // (a plain row, an upscale under its badge, a carousel on its first cell), the side panel (the sent line, "Mark sent" /
 // "Unmark" on done rows only — a carousel's done slides —, the Why fold under the prompt), the lightbox rail (the fold
 // after the shipped prompt; model runs: no "why" meta row any more), WhyFold closed / open / absent.
+// RB1 (2026-10-07): a workflow's raw `model` row (a Wan 3.0 video about Aria, sent by the agent, its note in
+// params.run.note): the filters, the tile's chip and title, the panel's sent line + Unmark + the Why fold, the lightbox
+// rail's fold after the shipped-prompt box, its "workflow run" line and who; the tile's money on the key.
 //   npm run history:ui-golden        (exit 0 = N/N OK)
 process.env.TZ = "UTC"; // the chip's "26 Sep 18:52" is the viewer's local time: pinned for the golden
 import { createElement as h, type ReactElement } from "react";
@@ -185,6 +188,46 @@ const rail = (r: GenRow, group?: GenRow[]) => renderToStaticMarkup(withRouter(h(
     '<details class="st-lbwritten st-why" data-why="true"><summary><span class="ln"><b>Why:</b> for the Monday post</span></summary><div class="bd"><span class="by">you</span></div></details>');
   const slideNotes = jobNotes(s1.params);
   check("WhyFold: a slide's pose as a row where it is shown (jobNotes default)", slideNotes?.pairs, [{ label: "Pose", value: "pose 1" }]);
+}
+
+// ── RB1: a workflow's raw `model` row ────────────────────────────────────────────────────────────────────────────
+{
+  const RUN_ID = "0b5e7a11-2222-4333-8444-555566667777";
+  const WAN = "Wan 3.0 Prime Reference-to-Video";
+  const raw = row(21, {
+    run: {
+      model: "alibaba/wan-3.0-prime/reference-to-video", name: WAN, kind: "video", task: "reference-to-video", endpoint: "generateVideo",
+      resultPath: "prediction", characterId: "c1a00000-0000-4000-8000-000000000001", characterName: "Aria", vertical: [],
+      inputs: { prompt: "@Video1 — the woman becomes @Image1.", refers: [{ url: `${S}/characters/${USER}/aria/face.jpg`, type: "image" }, { url: `${S}/uploads/${USER}/c-014.mp4`, type: "video" }], resolution: "480p", duration: 5 },
+      estimate: { usd: 0.31, row: "480P", unit: "/s", units: 5, estimated: false, text: "480P · $0.0612 /s × 5 s ≈ $0.31" },
+      note: "the gym series, take 2",
+    },
+    atlasUsd: 0.31, analysisUsd: 0.0123, creditCost: 0, via: VIA, sent: AGENT_MARK,
+    workflow: { runId: RUN_ID, stepId: "s", key: "video", attempt: 1 },
+  }, { mode: "model", model: "alibaba/wan-3.0-prime/reference-to-video", prompt: `[video] ${WAN} · Aria · @Video1 — the woman becomes @Image1.` });
+  check("RB1 filters: Video, Sent; not Images, not Failed", [f(raw, "video"), f(raw, "sent"), f(raw, "images"), f(raw, "failed")], [true, true, false, false]);
+  const t = tile(raw);
+  check("RB1 tile: the sent chip, its title, the money on the key", [
+    count(t, 'data-sent="true">↗ sent</span>'), count(t, `title="Aria · ${WAN} · video"`), count(t, '<span class="st-badge num cost">$0.31</span>'),
+  ], [1, 1, 1]);
+  const p = rail(raw);
+  check("RB1 panel: the sent line, Unmark, the Why fold with the run's note by the agent", [
+    count(p, "↗ sent · agent · mac · 26 Sep 18:52</span>"), count(p, ">Unmark</button>"),
+    count(p, '<span class="ln"><b>Why:</b> mac: the gym series, take 2</span>'), count(p, '<span class="by">agent · mac</span>'),
+  ], [1, 1, 1, 1]);
+  check("RB1 panel: the workflow run line (its short id); none on a bar row", [
+    count(p, `<span class="dim num" data-gen-workflow="${RUN_ID}">workflow run ${RUN_ID.slice(0, 8)}</span>`), count(rail(plain), "data-gen-workflow"),
+  ], [1, 0]);
+  const upWf = renderToStaticMarkup(h(LightboxRail, { row: { ...upSent, params: { ...upSent.params, workflow: { runId: RUN_ID, stepId: "s", key: "upscale", attempt: 1 } } } }));
+  check("RB1 lightbox rail: any row a workflow stamped says it (an upscale by a built-in)", count(upWf, `<span>workflow run</span><b>${RUN_ID.slice(0, 8)}</b>`), 1);
+  const lb = renderToStaticMarkup(h(LightboxRail, { row: raw }));
+  check("RB1 lightbox rail: the shipped-prompt box, then the fold; the workflow run line; who", [
+    count(lb, 'class="st-lbprompt"'), at(lb, "st-lbprompt") < at(lb, "st-why"), count(lb, `<span>workflow run</span><b>${RUN_ID.slice(0, 8)}</b>`), count(lb, "<b>Aria</b>"),
+  ], [1, true, 1, 1]);
+  check("RB1 a raw row heard without its params: no workflow line, no fold (nothing to read)", (() => {
+    const bare = renderToStaticMarkup(h(LightboxRail, { row: { ...raw, params: null } }));
+    return [count(bare, "workflow run"), count(bare, "st-why")];
+  })(), [0, 0]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

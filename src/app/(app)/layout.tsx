@@ -14,6 +14,7 @@ import AppShell from "@/components/rail/AppShell";
 // page, Bulk › Carousels) — loaded here, not by the components, so the pure goldens can import them (tsx loads no CSS)
 import "@/components/carousel/carousel.css";
 import "@/components/models/models.css";
+import "@/components/run/run-sheet.css"; // the Run sheet (mounted once in AppShell, 2026-10-08)
 import { NO_KEYS, type KeyState } from "@/lib/atlasKeys";
 import { getAtlasKeyState } from "@/lib/atlasKeyStore";
 import { createAdminClient, createClient } from "@/lib/supabase/server";

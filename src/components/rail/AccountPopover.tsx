@@ -333,6 +333,18 @@ export default function AccountPopover({ onClose }: { onClose: () => void }) {
         )}
       </div>
       <div className="rule" />
+      {/* the phone has no dock: Workflows · Runs are rows here (2026-10-07, design/handoff-workflows-2026-10-07
+          CHANGES.md "Shell" — they replace the Models row once Daniel retires the old surfaces; Models stays till then) */}
+      {phone && (
+        <>
+          <Link href="/workflows" className="act" onClick={onClose}>
+            Workflows
+          </Link>
+          <Link href="/runs" className="act" onClick={onClose}>
+            Runs
+          </Link>
+        </>
+      )}
       {phone && (
         <Link href="/models" className="act" onClick={onClose}>
           Models

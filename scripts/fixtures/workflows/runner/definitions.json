@@ -1,0 +1,1081 @@
+{
+  "_about": "The runner golden's definitions (scripts/workflows-runner-golden.mts, docs/WORKFLOWS.md §4 EC — §D–G). The kinds are the golden's FAKE nodes (t.*): instant echo / optional / list / join, transient-flaky, failing, refusing, throwing, slow; paid single-row, paid that fails after its row, paid whose row settles before the link, a swap-shaped paid one, a carousel-like one with 3 rows, a gated paid one. Added for the nodes slice's handoffs: a carousel that answers 409 on every start (its rows found by their stamp), a step that follows a row it did not make (core.upscale's link to the bar's identical upscale), an `llm`-kind instant step (the 15 s start minimum). Round 3: a slow instant node that declares its own minStartLeftMs (a number, or a function of its resolved inputs). Added for RB2 (2026-10-07 night): a paid step whose row the provider's content filter declines (t.decl — retry on declined / transient / any) and one declined at its submit (t.declstart). Round 4: ten paid steps at once (the cap counts paid starts only), nine instant + nine paid, a run's note reaching every row (a model-like node that takes a `note`).",
+  "chain": {
+    "name": "Chain",
+    "version": 1,
+    "inputs": [
+      {
+        "key": "text",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.echo",
+        "with": {
+          "text": "$inputs.text"
+        }
+      },
+      {
+        "key": "b",
+        "kind": "t.echo",
+        "with": {
+          "text": "$steps.a.outputs.text"
+        }
+      },
+      {
+        "key": "c",
+        "kind": "t.echo",
+        "with": {
+          "text": "$steps.b.outputs.text"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "out",
+        "from": "$steps.c.outputs.text"
+      }
+    ]
+  },
+  "map": {
+    "name": "Map and join",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "list",
+        "kind": "t.list",
+        "with": {
+          "n": 3
+        }
+      },
+      {
+        "key": "each",
+        "kind": "t.echo",
+        "map": "$steps.list.outputs.items",
+        "concurrency": 2,
+        "with": {
+          "text": "$item"
+        }
+      },
+      {
+        "key": "join",
+        "kind": "t.join",
+        "with": {
+          "texts": "$steps.each.outputs.text"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "out",
+        "from": "$steps.join.outputs.text"
+      },
+      {
+        "key": "each",
+        "from": "$steps.each.outputs.text"
+      }
+    ]
+  },
+  "mapPaid": {
+    "name": "Map over paid",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "list",
+        "kind": "t.list",
+        "with": {
+          "n": 3
+        }
+      },
+      {
+        "key": "gen",
+        "kind": "t.paid",
+        "map": "$steps.list.outputs.items",
+        "concurrency": 2,
+        "with": {
+          "text": "$item"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "videos",
+        "from": "$steps.gen.outputs.video"
+      }
+    ]
+  },
+  "mapEmpty": {
+    "name": "Map over nothing",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "list",
+        "kind": "t.list",
+        "with": {
+          "n": 0
+        }
+      },
+      {
+        "key": "each",
+        "kind": "t.echo",
+        "map": "$steps.list.outputs.items",
+        "with": {
+          "text": "$item"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "each",
+        "from": "$steps.each.outputs.text"
+      }
+    ]
+  },
+  "when": {
+    "name": "When",
+    "version": 1,
+    "inputs": [
+      {
+        "key": "go",
+        "type": "boolean"
+      }
+    ],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.echo",
+        "when": "$inputs.go",
+        "with": {
+          "text": "x"
+        }
+      },
+      {
+        "key": "b",
+        "kind": "t.opt",
+        "with": {
+          "text": "$steps.a.outputs.text"
+        }
+      },
+      {
+        "key": "c",
+        "kind": "t.echo",
+        "when": false,
+        "with": {
+          "text": "y"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "out",
+        "from": "$steps.b.outputs.text"
+      }
+    ]
+  },
+  "skipOnError": {
+    "name": "onError skip",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.fail",
+        "onError": "skip",
+        "with": {}
+      },
+      {
+        "key": "b",
+        "kind": "t.opt",
+        "with": {
+          "text": "$steps.a.outputs.text"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "out",
+        "from": "$steps.b.outputs.text"
+      }
+    ]
+  },
+  "failFast": {
+    "name": "A failure",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.fail",
+        "with": {}
+      },
+      {
+        "key": "b",
+        "kind": "t.opt",
+        "with": {
+          "text": "$steps.a.outputs.text"
+        }
+      }
+    ],
+    "outputs": []
+  },
+  "missing": {
+    "name": "A required field left empty",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.fail",
+        "onError": "skip",
+        "with": {}
+      },
+      {
+        "key": "b",
+        "kind": "t.echo",
+        "with": {
+          "text": "$steps.a.outputs.text"
+        }
+      }
+    ],
+    "outputs": []
+  },
+  "retry": {
+    "name": "Retry",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.flaky",
+        "retry": {
+          "on": "transient",
+          "times": 2
+        },
+        "with": {
+          "fails": 2
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "out",
+        "from": "$steps.a.outputs.text"
+      }
+    ]
+  },
+  "retryTransientOnly": {
+    "name": "Retry transient only",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.fail",
+        "retry": {
+          "on": "transient",
+          "times": 2
+        },
+        "with": {}
+      }
+    ],
+    "outputs": []
+  },
+  "retryAny": {
+    "name": "Retry any",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.fail",
+        "retry": {
+          "on": "any",
+          "times": 1
+        },
+        "with": {}
+      }
+    ],
+    "outputs": []
+  },
+  "refuse": {
+    "name": "Refused",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.refuse",
+        "retry": {
+          "on": "any",
+          "times": 3
+        },
+        "with": {}
+      }
+    ],
+    "outputs": []
+  },
+  "boom": {
+    "name": "A throw",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.boom",
+        "with": {}
+      }
+    ],
+    "outputs": []
+  },
+  "paidFails": {
+    "name": "A paid node that made its row and failed",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.paidfail",
+        "retry": {
+          "on": "any",
+          "times": 2
+        },
+        "with": {}
+      }
+    ],
+    "outputs": []
+  },
+  "paidChain": {
+    "name": "Instant then paid then instant",
+    "version": 1,
+    "inputs": [
+      {
+        "key": "text",
+        "type": "text"
+      }
+    ],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.echo",
+        "with": {
+          "text": "$inputs.text"
+        }
+      },
+      {
+        "key": "gen",
+        "kind": "t.paid",
+        "with": {
+          "text": "$steps.a.outputs.text"
+        }
+      },
+      {
+        "key": "post",
+        "kind": "t.echo",
+        "with": {
+          "text": "$steps.gen.outputs.video"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "video",
+        "from": "$steps.gen.outputs.video"
+      },
+      {
+        "key": "post",
+        "from": "$steps.post.outputs.text"
+      }
+    ]
+  },
+  "paidThen": {
+    "name": "Paid then instant",
+    "version": 1,
+    "inputs": [
+      {
+        "key": "text",
+        "type": "text"
+      }
+    ],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.paid",
+        "with": {
+          "text": "$inputs.text"
+        }
+      },
+      {
+        "key": "b",
+        "kind": "t.echo",
+        "with": {
+          "text": "$steps.a.outputs.video"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "out",
+        "from": "$steps.b.outputs.text"
+      }
+    ]
+  },
+  "paidOne": {
+    "name": "One paid step",
+    "version": 1,
+    "inputs": [
+      {
+        "key": "text",
+        "type": "text"
+      }
+    ],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.paid",
+        "timeoutS": 60,
+        "with": {
+          "text": "$inputs.text"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "video",
+        "from": "$steps.a.outputs.video"
+      }
+    ]
+  },
+  "gated": {
+    "name": "A paid step that waits",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.gated",
+        "with": {}
+      }
+    ],
+    "outputs": []
+  },
+  "fast": {
+    "name": "A row settled before its link",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.fastpaid",
+        "with": {}
+      }
+    ],
+    "outputs": [
+      {
+        "key": "video",
+        "from": "$steps.a.outputs.video"
+      }
+    ]
+  },
+  "carousel": {
+    "name": "Three slides",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "slides",
+        "kind": "t.carousel",
+        "with": {}
+      }
+    ],
+    "outputs": [
+      {
+        "key": "slides",
+        "from": "$steps.slides.outputs.slides"
+      }
+    ]
+  },
+  "swap": {
+    "name": "One swap",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "img",
+        "kind": "t.swap",
+        "with": {}
+      }
+    ],
+    "outputs": [
+      {
+        "key": "graded",
+        "from": "$steps.img.outputs.graded"
+      }
+    ]
+  },
+  "single": {
+    "name": "One instant step",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.echo",
+        "with": {
+          "text": "one"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "out",
+        "from": "$steps.a.outputs.text"
+      }
+    ]
+  },
+  "singleRetry": {
+    "name": "One instant step with a retry",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.echo",
+        "retry": {
+          "on": "transient",
+          "times": 1
+        },
+        "with": {
+          "text": "one"
+        }
+      }
+    ],
+    "outputs": []
+  },
+  "wide": {
+    "name": "Ten at once",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "s0",
+        "kind": "t.echo",
+        "with": {
+          "text": "0"
+        }
+      },
+      {
+        "key": "s1",
+        "kind": "t.echo",
+        "with": {
+          "text": "1"
+        }
+      },
+      {
+        "key": "s2",
+        "kind": "t.echo",
+        "with": {
+          "text": "2"
+        }
+      },
+      {
+        "key": "s3",
+        "kind": "t.echo",
+        "with": {
+          "text": "3"
+        }
+      },
+      {
+        "key": "s4",
+        "kind": "t.echo",
+        "with": {
+          "text": "4"
+        }
+      },
+      {
+        "key": "s5",
+        "kind": "t.echo",
+        "with": {
+          "text": "5"
+        }
+      },
+      {
+        "key": "s6",
+        "kind": "t.echo",
+        "with": {
+          "text": "6"
+        }
+      },
+      {
+        "key": "s7",
+        "kind": "t.echo",
+        "with": {
+          "text": "7"
+        }
+      },
+      {
+        "key": "s8",
+        "kind": "t.echo",
+        "with": {
+          "text": "8"
+        }
+      },
+      {
+        "key": "s9",
+        "kind": "t.echo",
+        "with": {
+          "text": "9"
+        }
+      }
+    ],
+    "outputs": []
+  },
+  "carousel409": {
+    "name": "A carousel started twice",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "slides",
+        "kind": "t.carousel409",
+        "with": {}
+      }
+    ],
+    "outputs": [
+      {
+        "key": "slides",
+        "from": "$steps.slides.outputs.slides"
+      }
+    ]
+  },
+  "follow": {
+    "name": "Follow a row the bar made",
+    "version": 1,
+    "inputs": [
+      {
+        "key": "rowId",
+        "type": "text"
+      }
+    ],
+    "steps": [
+      {
+        "key": "up",
+        "kind": "t.follow",
+        "with": {
+          "rowId": "$inputs.rowId"
+        }
+      },
+      {
+        "key": "post",
+        "kind": "t.echo",
+        "with": {
+          "text": "$steps.up.outputs.video"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "post",
+        "from": "$steps.post.outputs.text"
+      }
+    ]
+  },
+  "llmThen": {
+    "name": "An LLM step, then a template",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "read",
+        "kind": "llm",
+        "with": {
+          "prompt": "describe it"
+        }
+      },
+      {
+        "key": "fmt",
+        "kind": "t.echo",
+        "with": {
+          "text": "$steps.read.outputs.text"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "out",
+        "from": "$steps.fmt.outputs.text"
+      }
+    ]
+  },
+  "needs60": {
+    "name": "A node asking 60 s",
+    "version": 1,
+    "inputs": [
+      {
+        "key": "secs",
+        "type": "number"
+      }
+    ],
+    "steps": [
+      {
+        "key": "read",
+        "kind": "t.slowread",
+        "with": {
+          "secs": "$inputs.secs"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "out",
+        "from": "$steps.read.outputs.text"
+      }
+    ]
+  },
+  "declined": {
+    "name": "Declined → once more",
+    "version": 1,
+    "inputs": [
+      {
+        "key": "text",
+        "type": "text"
+      }
+    ],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.decl",
+        "retry": {
+          "on": "declined",
+          "times": 1
+        },
+        "with": {
+          "text": "$inputs.text"
+        }
+      },
+      {
+        "key": "b",
+        "kind": "t.echo",
+        "with": {
+          "text": "$steps.a.outputs.video"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "key": "out",
+        "from": "$steps.b.outputs.text"
+      }
+    ]
+  },
+  "declinedTransientOnly": {
+    "name": "Declined, retry on transient",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.decl",
+        "retry": {
+          "on": "transient",
+          "times": 1
+        },
+        "with": {}
+      }
+    ],
+    "outputs": []
+  },
+  "declinedAny": {
+    "name": "Declined, retry on any",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.decl",
+        "retry": {
+          "on": "any",
+          "times": 2
+        },
+        "with": {}
+      }
+    ],
+    "outputs": []
+  },
+  "declinedAtStart": {
+    "name": "Declined at the submit",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.declstart",
+        "retry": {
+          "on": "declined",
+          "times": 1
+        },
+        "with": {}
+      }
+    ],
+    "outputs": [
+      {
+        "key": "video",
+        "from": "$steps.a.outputs.video"
+      }
+    ]
+  },
+  "widePaid": {
+    "name": "Ten paid at once",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "p0",
+        "kind": "t.paid",
+        "with": {
+          "text": "0"
+        }
+      },
+      {
+        "key": "p1",
+        "kind": "t.paid",
+        "with": {
+          "text": "1"
+        }
+      },
+      {
+        "key": "p2",
+        "kind": "t.paid",
+        "with": {
+          "text": "2"
+        }
+      },
+      {
+        "key": "p3",
+        "kind": "t.paid",
+        "with": {
+          "text": "3"
+        }
+      },
+      {
+        "key": "p4",
+        "kind": "t.paid",
+        "with": {
+          "text": "4"
+        }
+      },
+      {
+        "key": "p5",
+        "kind": "t.paid",
+        "with": {
+          "text": "5"
+        }
+      },
+      {
+        "key": "p6",
+        "kind": "t.paid",
+        "with": {
+          "text": "6"
+        }
+      },
+      {
+        "key": "p7",
+        "kind": "t.paid",
+        "with": {
+          "text": "7"
+        }
+      },
+      {
+        "key": "p8",
+        "kind": "t.paid",
+        "with": {
+          "text": "8"
+        }
+      },
+      {
+        "key": "p9",
+        "kind": "t.paid",
+        "with": {
+          "text": "9"
+        }
+      }
+    ],
+    "outputs": []
+  },
+  "mixed": {
+    "name": "Nine instant, nine paid",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "i0",
+        "kind": "t.echo",
+        "with": {
+          "text": "0"
+        }
+      },
+      {
+        "key": "i1",
+        "kind": "t.echo",
+        "with": {
+          "text": "1"
+        }
+      },
+      {
+        "key": "i2",
+        "kind": "t.echo",
+        "with": {
+          "text": "2"
+        }
+      },
+      {
+        "key": "i3",
+        "kind": "t.echo",
+        "with": {
+          "text": "3"
+        }
+      },
+      {
+        "key": "i4",
+        "kind": "t.echo",
+        "with": {
+          "text": "4"
+        }
+      },
+      {
+        "key": "i5",
+        "kind": "t.echo",
+        "with": {
+          "text": "5"
+        }
+      },
+      {
+        "key": "i6",
+        "kind": "t.echo",
+        "with": {
+          "text": "6"
+        }
+      },
+      {
+        "key": "i7",
+        "kind": "t.echo",
+        "with": {
+          "text": "7"
+        }
+      },
+      {
+        "key": "i8",
+        "kind": "t.echo",
+        "with": {
+          "text": "8"
+        }
+      },
+      {
+        "key": "p0",
+        "kind": "t.paid",
+        "with": {
+          "text": "0"
+        }
+      },
+      {
+        "key": "p1",
+        "kind": "t.paid",
+        "with": {
+          "text": "1"
+        }
+      },
+      {
+        "key": "p2",
+        "kind": "t.paid",
+        "with": {
+          "text": "2"
+        }
+      },
+      {
+        "key": "p3",
+        "kind": "t.paid",
+        "with": {
+          "text": "3"
+        }
+      },
+      {
+        "key": "p4",
+        "kind": "t.paid",
+        "with": {
+          "text": "4"
+        }
+      },
+      {
+        "key": "p5",
+        "kind": "t.paid",
+        "with": {
+          "text": "5"
+        }
+      },
+      {
+        "key": "p6",
+        "kind": "t.paid",
+        "with": {
+          "text": "6"
+        }
+      },
+      {
+        "key": "p7",
+        "kind": "t.paid",
+        "with": {
+          "text": "7"
+        }
+      },
+      {
+        "key": "p8",
+        "kind": "t.paid",
+        "with": {
+          "text": "8"
+        }
+      }
+    ],
+    "outputs": []
+  },
+  "noted": {
+    "name": "A note on every row",
+    "version": 1,
+    "inputs": [],
+    "steps": [
+      {
+        "key": "a",
+        "kind": "t.echo",
+        "with": {
+          "text": "x"
+        }
+      },
+      {
+        "key": "gen",
+        "kind": "t.paid",
+        "with": {
+          "text": "x"
+        }
+      },
+      {
+        "key": "m",
+        "kind": "t.model",
+        "with": {
+          "prompt": "x"
+        }
+      },
+      {
+        "key": "own",
+        "kind": "t.model",
+        "with": {
+          "prompt": "y",
+          "note": "the step's own reason"
+        }
+      }
+    ],
+    "outputs": []
+  }
+}

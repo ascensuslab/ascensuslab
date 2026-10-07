@@ -10,9 +10,14 @@
 // Model runs (2026-10-06, docs/MODELS.md §3 D): mode "model", params.run — `kind` is params.run.kind ("video" |
 // "image" | "audio"; isVideoJob reads only "video", so an audio run is simply not a video); the Studio gallery
 // leaves them out (studioJobs.ts — Daniel: "Studio and Bulk are for manual use").
+// RB1 (2026-10-07 — Daniel: "in the end I want the workflows to be raw … our current setups … from raw building blocks"):
+// a run whose kind is video or image AND that carries a character (the character_id column — startModelRun sets it
+// since) is a FEED run — isFeedRun: the gallery shows it like a bespoke row (studioJobs.ts). A row a workflow made
+// carries params.workflow (the runner's stamp): workflowRunOf reads its run id (readWorkflowParams' rule, without
+// zod's weight in the browser) for the rails' "workflow run <short id>" line (/runs/<id> once that page exists).
 
 import { CAROUSEL_MODE, readCarouselParams, type CarouselParams } from "@/lib/carousel/types";
-import { readRunParams, type ModelKind } from "@/lib/models/types";
+import { isModelRunRow, readRunParams, type ModelKind } from "@/lib/models/types";
 
 type JobState = "submitting" | "queued" | "generating" | "done" | "error";
 
@@ -374,4 +379,37 @@ export function isVideoJob(j: Job): boolean {
   if (j.prompt.startsWith("[video]")) return true;
   const url = j.images?.[0];
   return !!url && /\.(mp4|webm)(\?|$)/i.test(url);
+}
+
+/** A model run the feed shows like a bespoke row (RB1, 2026-10-07): its kind is video or image (params.run.kind, else
+ *  a card's kind kept through a merge without params), it carries a character (a card's characterId, a row's
+ *  character_id) and, once finished, its output 0 is a picture or a video. An audio run, a 3D file, a run about nobody
+ *  (an agent's test, a Models page try) and every bespoke row: false. */
+export function isFeedRun(x: {
+  mode?: string | null;
+  params?: unknown;
+  kind?: ModelKind;
+  characterId?: string | null;
+  character_id?: string | null;
+  images?: string[];
+  image_urls?: string[] | null;
+}): boolean {
+  if (!isModelRunRow(x)) return false;
+  const kind = readRunParams(x.params)?.kind ?? x.kind;
+  if ((kind !== "video" && kind !== "image") || !(x.characterId ?? x.character_id)) return false;
+  // a finished run's output 0 must be a picture or a video (an "image" model may answer a 3D file — no tile draws it)
+  const out = x.images?.[0] ?? x.image_urls?.[0];
+  return !out || FEED_MEDIA_RE.test(out);
+}
+/** a file the feed's tiles draw: a picture or a video, by its extension */
+const FEED_MEDIA_RE = /\.(png|jpe?g|webp|gif|avif|mp4|webm|mov)(?:[?#]|$)/i;
+
+/** The workflow run a row was made by (params.workflow.runId — the runner's stamp, read like
+ *  workflows/types.ts readWorkflowParams: runId, stepId and key all strings), its short form (the first 8) and the
+ *  run view's path (/runs/<id> — the page comes with the Workflows UI; the rails print the short id until then);
+ *  null = not a workflow's row. Pure, client-safe. */
+export function workflowRunOf(params: unknown): { id: string; short: string; href: string } | null {
+  const w = isObj(params) && isObj(params.workflow) ? params.workflow : null;
+  if (!w || typeof w.runId !== "string" || !w.runId || typeof w.stepId !== "string" || typeof w.key !== "string") return null;
+  return { id: w.runId, short: w.runId.slice(0, 8), href: `/runs/${w.runId}` };
 }

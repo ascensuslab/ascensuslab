@@ -169,7 +169,7 @@ function runFfmpeg(args: string[], timeoutMs: number): Promise<FfmpegRun> {
   });
 }
 
-export type ClipProbe = { seconds: number; width: number | null; height: number | null };
+export type ClipProbe = { seconds: number; width: number | null; height: number | null; fps?: number | null };
 
 /** `ffmpeg -i clip` with no output: ffmpeg describes the input on stderr (then exits 1 for want
  *  of an output), and that description is all we read — `Duration: HH:MM:SS.ss` and the first
@@ -189,7 +189,9 @@ export async function probeClip(path: string): Promise<ClipProbe> {
   let height = v ? Number(v[2]) : null;
   const rot = /displaymatrix: rotation of (-?\d+(?:\.\d+)?) degrees/.exec(r.stderr) ?? /\brotate\s*:\s*(-?\d+)/.exec(r.stderr);
   if (rot && Math.abs(Math.round(Number(rot[1]))) % 180 === 90) [width, height] = [height, width];
-  return { seconds, width, height };
+  // the frame rate (2026-10-07, the workflows' measure node — "…, 30 fps," or ", 29.97 tbr," in ffmpeg's stream line)
+  const f = /, (\d+(?:\.\d+)?) (?:fps|tbr)\b/.exec(r.stderr);
+  return { seconds, width, height, fps: f ? Number(f[1]) : null };
 }
 
 /** The clip's length in seconds (ffmpeg's Duration line). */

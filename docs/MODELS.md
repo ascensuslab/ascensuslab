@@ -68,16 +68,28 @@ answer types.
   curated id is in the snapshot — the drift gate).
 
 ### B — run core + settle (`src/lib/models/run.ts`, `src/lib/atlas.ts`, `src/lib/wanSettle.ts`, `src/lib/r2.ts`, the webhook)
-- `startModelRun(admin, userId, { model, inputs, note?, characterId?, id?, deadlineMs?, extraParams })`, the
-  `upscaleStart` order, refusals before any write: `getModel` (404) → `validateInputs` (400 + errors) →
-  `estimateUsd` → the active key (428 `no_atlas_key`) → `data:` inputs stored on our R2 as
-  `generations/{user}/{id}/input_<i>.<ext>` → **the row** (`status pending`, `endpoint "atlas"`, `mode "model"`,
-  `model` = the id, `prompt` = "[kind] name · the prompt's first 80 chars", `r2_prefix generations/{user}/{id}`, no
-  `character_id` column, `atlas_key_id`, `params = { ...extraParams, run, atlasUsd, atlasKey, creditCost: 0 }`) →
+- `startModelRun(admin, userId, { model, inputs, note?, characterId?, characterIds?, analysisUsd?, id?, deadlineMs?,
+  extraParams })`, the `upscaleStart` order, refusals before any write: `getModel` (404) → `validateInputs` (400 +
+  errors) → the character (one of the user's, else 400) → `estimateUsd` → the active key (428 `no_atlas_key`) →
+  `data:` inputs stored on our R2 as `<r2_prefix>/input_<i>.<ext>` → **the row** (`status pending`, `endpoint
+  "atlas"`, `mode "model"`, `model` = the id, `prompt` = "[kind] name · <character> · the prompt's first 80 chars",
+  `r2_prefix` = `characters/{user}/{character}/<videos|images|audio>/{id}` when a character is named, else
+  `generations/{user}/{id}`, the **`character_id` column when a character is named**, `atlas_key_id`, `params = {
+  ...extraParams, run (+ run.characterName), atlasUsd, atlasKey, creditCost: 0, analysisUsd?, characterIds? }`) →
   the inputs uploaded to the provider like Wan's (`uploadMedia`, ≤ 12 files; `RUN_INPUTS_DIRECT = false` flips to
   direct URLs) → `postGenerate(key, endpoint, body + webhook_url)` (`generateAudio` added) → the stamp
   `atlas:<id>` + processing + `params.run.sent` (one update; retry once; the "submitted but not recorded" rule) ·
   401/403 → "the key was refused" · a failure after the insert → the row failed + 502.
+- **RB1 (2026-10-07 — Daniel: "in the end I want the workflows to be raw"; a workflow's raw `model` step writes this
+  row, so it carries what a Wan row carries):** a named character (verified the user's own) sets the `character_id`
+  column (until then only `params.run.characterId`) and `params.run.characterName` (a snapshot — History has no
+  character list), and the row lives in the character's folder as the bar's rows do (`characterPrefix` +
+  `videos/` · `images/` · `audio/`; the settle mirrors under `r2_prefix`); `characterIds` → `params.characterIds` (every
+  person's, the user's own only, Subject 1 = the character — "Videos with X" as any subject); `analysisUsd` (else
+  `extraParams.analysisUsd`) → `params.analysisUsd` when 0 < x < 5 — the app-paid LLM step that wrote the prompt (a
+  `usdOnRow` llm step, so it is counted once: Costs' "Prompt enhance", the week chip, the daily cap). `mode` stays
+  `"model"`; readers decide by `params.run.kind` + `character_id` (the feed shows a video / image run about a character;
+  a sound never). Log: `opus5-changes/2026-10-07-workflows/rb1/`.
 - `getPrediction(key, id, resultPath)` → done carries every output (`urls[]`, `nsfwEach[]`); the three bespoke
   callers unchanged.
 - The settle: `isWanRow` also true for `readRunParams`; polls on the row's `resultPath`; `done` mirrors **every**
@@ -138,14 +150,27 @@ reference-to-video 10 inputs in schema order + 9 tiers; `run_model` bad inputs �
 run = the exact body + estimate; a real run on the $0 token refused with nothing written) · **the Models page walk 23/23, 0
 console errors** (the dock item between Batch monitor and Trending; the picker 67 → 413 with Show all, search; the Wan form's
 10 fields in order; "Fill in Prompt" → the estimate "1080P · $0.252 / s × 5 s · on your key" → the cost follows the duration;
-Try the example / Reset; no page scroll; no `<video>` at rest; phone: the model button + Run pinned). **Not yet proven (Daniel's
-paid gate, after the push, through his agent or the page):** one `openai/gpt-image-2-developer/text-to-image` (≈ $0.004), one
-`bytedance/seedream-v4.7/text-to-image` (≈ $0.03 — the endpoint-differs-from-kind case), one short `ltx/ltx-2.5-pro/text-to-video`
-(≈ $0.05) — Fable checks the rows (`mode model`, `params.run.{inputs,sent,outputs}`, `atlasUsd`, `via`, `settledBy`), R2 HEAD on
-`output_0.*` + the poster, History › Images / Video, the Costs line, `list_keys` week spend. Keys stored before 2026-10-06 keep
+Try the example / Reset; no page scroll; no `<video>` at rest; phone: the model button + Run pinned). **The paid gate — DONE 2026-10-07 (Daniel: "can you just do those runs through mcp here?"):** `c65e044` live; three runs on
+Daniel's real account through the live MCP with a $1-cap token (minted, revoked): `openai/gpt-image-2-developer/text-to-image`
+($0.029, 1122×1402 PNG), `bytedance/seedream-v4.7/text-to-image` ($0.03 — the schema sends it to `generateVideo` + `/result`, and
+it works: a JPEG), `minimax/h3-developer/text-to-video` ($0.48 — the pricing page's $0.12/s × 4 s; LTX 2.5 pro would have been
+$0.79 for 6 s so it was swapped). All three `completed` in 33–37 s, `settledBy reconcile` (the agent's `wait_for_job` reconciles
+each call and won the race with the webhook), `params.run.{inputs, sent, outputs, estimate, note}` + `atlasUsd` = the estimate +
+`via` the token's name, the outputs on R2 with the immutable header (`output_0.png` 1.8 MB · `output_0.jpg` 1.3 MB · `output_0.mp4`
+839 KB + its `.poster.jpg` 50 KB), the dry runs' estimates equal to the stamped costs. Lesson: the catalog's `base_price` is NOT
+the price (H3 developer says $0.015 there) — the pricing endpoint's tiers are, which is what the snapshot uses. Keys stored before 2026-10-06 keep
 the name "Atlas key" until renamed (a one-line UPDATE on Daniel's word). Parked by Daniel: the Review pages and Lessons (reviews
 happen per run; the agent builds each locally; a verdict changes nothing in the app) — the "sent" mark + job notes cover the
 posting hand-off instead.
+
+**Prices vs. the provider's ledger (checked 2026-10-07 with `GET /public/v1/model-costs?group_by[]=model` on the active key):** GPT
+Image 2 developer $0.028840 charged vs. $0.02884 estimated — exact; Seedream 4.7 $0.030000 vs. $0.03 — exact; **MiniMax H3
+developer $0.096000 charged for 4 s ($0.024/s) vs. $0.48 estimated** — our estimate is the pricing page's own tier ("Prompt
+Expansion disabled · $0.12 /s", official $0.40 at −70 %); the provider billed five times less than its page says. So: the
+estimates are the published prices, exact where the page is exact; the charge can be lower. **Follow-up (not built):** a true-up
+from the ledger — `/public/v1/model-costs` + `/model-usage` per model per UTC day on each key (the endpoints the MCP walk now
+knows), stamped as `params.chargedUsd` when a model ran once that day, else spread by units; Costs then shows "charged" beside
+"estimated". The provider's ledger lags (`covered_until`, `partial: true` for the current day).
 
 
 ### As built — A (catalog), 2026-10-06

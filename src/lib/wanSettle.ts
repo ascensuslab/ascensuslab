@@ -62,6 +62,7 @@ import { readUpscaleParams } from "@/lib/jobs";
 import { readRunParams, type RunParams } from "@/lib/models/types";
 import { ensurePoster } from "@/lib/posterServer";
 import { mirrorUrlToR2, streamUrlToR2 } from "@/lib/r2";
+import { readWorkflowParams } from "@/lib/workflows/types";
 
 export const WAN_JOB_PREFIX = "atlas:";
 
@@ -182,7 +183,7 @@ async function settleKey(admin: SupabaseClient, row: WanSettleRow): Promise<stri
  *  flight, never fails the row: a re-saved key resumes it). `opts.source` = who is settling
  *  (params.settledBy on the terminal write). Throws only when the database write fails (the webhook answers 5xx so Atlas
  *  retries; reconcile counts it as skipped). */
-export async function settleWanGeneration(
+async function settleWanRow(
   admin: SupabaseClient,
   row: WanSettleRow,
   pred: AtlasPrediction | undefined,
@@ -272,6 +273,15 @@ export async function settleWanGeneration(
       if (age > ATLAS_TIMEOUT_MS) return fail(admin, row, source, `Atlas took more than 45 minutes; prediction ${id}`);
       return "inflight";
   }
+}
+
+/** settleWanRow + the workflow hook (docs/WORKFLOWS.md EC, 2026-10-07): a workflow step's row settled HERE → its step, its run. */
+export async function settleWanGeneration(admin: SupabaseClient, row: WanSettleRow, pred: AtlasPrediction | undefined, opts: { source: WanSettleSource; hookBudgetMs?: number }): Promise<WanSettleResult> {
+  const startedAt = Date.now();
+  const out = await settleWanRow(admin, row, pred, opts);
+  if (out === "inflight" || row.status === out || !readWorkflowParams(row.params)) return out;
+  await import("@/lib/workflows/settleHook").then((h) => h.afterSettle(admin, row, out, { kind: "wan", source: opts.source, startedAt, budgetMs: opts.hookBudgetMs })).catch((e) => console.error(`wan settle ${row.id}: workflow hook:`, e));
+  return out;
 }
 
 /** A model run row's outcome (settleWanGeneration's branch for params.run — see the header). The same rules as the

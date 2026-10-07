@@ -13,11 +13,17 @@
 
 import { usePathname } from "next/navigation";
 import Dock, { type RailDest } from "@/components/rail/Dock";
+import { RunSheet } from "@/components/run/RunSheet";
+import { ToastHost } from "@/components/ui/feedback";
 import { KeyMetaProvider } from "@/components/rail/AccountPopover";
 import type { KeyState } from "@/lib/atlasKeys";
 
 /** The dock item a path lights (exported for the Models page golden). */
 export function destOf(path: string): RailDest {
+  // the Workflows UI (2026-10-08, design/handoff-workflows-2026-10-07): the Feed, the library + editor, the runs
+  if (path.startsWith("/feed")) return "feed";
+  if (path.startsWith("/workflows")) return "workflows";
+  if (path.startsWith("/runs")) return "runs";
   if (path.startsWith("/bulk/")) return "batch";
   if (path.startsWith("/bulk")) return "bulk";
   if (path.startsWith("/characters")) return "characters";
@@ -40,6 +46,10 @@ export default function AppShell({ initialKeyMeta, children }: {
       <div className="st-app">
         <Dock active={destOf(pathname ?? "/")} />
         <main className="st-panel">{children}</main>
+        {/* the ONE Run sheet (every surface opens it through useRunSheet) and the ONE toast host — mounted once here,
+            2026-10-08; the pages that carried their own ToastHost lost it (two hosts show every toast twice) */}
+        <RunSheet />
+        <ToastHost />
       </div>
     </KeyMetaProvider>
   );

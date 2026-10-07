@@ -10,7 +10,9 @@
 //   (4) the feed snapshot (useJobsFeed): the round trip through sessionStorage → mergeRows([], rows); the DB wins
 //       (a snapshot `processing` + the DB's `completed` → completed, both merged and shown beside); why the snapshot
 //       is shown beside the state and not merged into it (a retried row; a row gone since); ≤ 100 newest; the 24 h
-//       rule; another user's snapshot; garbage; a refusing storage; the getSnapshot memo; afterReads
+//       rule; another user's snapshot; garbage; a refusing storage; the getSnapshot memo; afterReads; RB1 (2026-10-07):
+//       a feed run (a model run about a character) round-trips the snapshot and stays a feed run; the kind backfill's
+//       filters (FEED_BACKFILL) ask for the feed's runs of that kind
 //   npm run cache:golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import type { User } from "@supabase/supabase-js";
 import { cachedFetch, invalidate, peek, subscribe } from "@/lib/clientCache";
@@ -35,8 +37,9 @@ import {
   type WardrobeItem,
 } from "@/lib/wardrobe";
 import { USER_KEY, peekUser, subscribeUser } from "@/lib/useUser";
-import { mergeRows, rowToJob, type GenRow, type Job } from "@/lib/jobs";
+import { isFeedRun, mergeRows, rowToJob, type GenRow, type Job } from "@/lib/jobs";
 import {
+  FEED_BACKFILL,
   SNAPSHOT_MAX_AGE_MS,
   afterReads,
   feedSnapshotKey,
@@ -368,6 +371,22 @@ const dbCards = mergeRows([], ROWS);
     const j = rowToJob(r) as Job & { dbId: string };
     check(`(4) jobToRow round trip: ${r.id} (${r.mode}, ${r.status})`, rowToJob(jobToRow(j)), rowToJob(r));
   }
+  // RB1: a feed run (a Wan video a workflow made about a character) round-trips and stays one
+  const feedRun = row("fr1", {
+    mode: "model",
+    model: "alibaba/wan-3.0-prime/reference-to-video",
+    character_id: "c1",
+    params: {
+      run: { model: "alibaba/wan-3.0-prime/reference-to-video", name: "Wan", kind: "video", endpoint: "generateVideo", inputs: { duration: 5 }, estimate: { usd: 0.31 }, characterId: "c1" },
+      workflow: { runId: "r1", stepId: "s1", key: "video", attempt: 1 },
+    },
+  });
+  const fj = rowToJob(feedRun) as Job & { dbId: string };
+  check("(4) RB1 a feed run: jobToRow round trip, still a feed run (kind, character)", [rowToJob(jobToRow(fj)), isFeedRun(rowToJob(jobToRow(fj)))], [rowToJob(feedRun), true]);
+  check("(4) RB1 the kind backfill asks for the feed's runs of that kind (a character, the run's kind)", FEED_BACKFILL, {
+    video: "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.eq.video,character_id.not.is.null)",
+    swap: "mode.eq.swap,and(mode.eq.model,params->run->>kind.eq.image,character_id.not.is.null)",
+  });
   // optimistic cards stay out
   const optimistic: Job = { id: "local-1", seed: 0, prompt: "[video] new", width: 0, height: 0, status: "submitting", startedAt: clock };
   const sending: Job = { ...rowToJob(row("x1", { created_at: T(1) })), status: "submitting" };

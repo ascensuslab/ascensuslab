@@ -1,0 +1,130 @@
+// Carousel · Nano Banana — script step `reading` ("Build the reading"): the plan → the ONE "Read the photo" request:
+// the tested reading prompt (ANALYSE) + the pose instructions for the plan's pose styles, n per style (n = the largest
+// count among them; a `now`-only plan reads with ANALYSE alone), then the photo (long side 1536, JPEG); the strict
+// response format (the §1 fields + `poses` with exactly the chosen styles); the slides of the plan in order (`now` at
+// most 2; idx 1-based). A port of src/lib/carousel/types.ts readPlan / countFor / planSlides / readCount and
+// src/lib/carousel/prompts.ts mergedPrompt + analysisJsonSchema; ANALYSE and the styles' words are copied verbatim
+// (the builtins golden pins them). Bundled into ../../scripts.generated.ts by `npm run workflows:scripts`.
+export default (inputs) => {
+  // the tested photo-reading prompt (carousel_prompts.py ANALYSE), verbatim
+  const ANALYSE = `You prepare an AI image edit. The photo shows a young woman. An image model will turn it into a
+2-panel carousel: two more photos from the same moment, as if taken a few seconds before and after on the same
+phone. Everything stays as in the photo (scene, outfit, body, camera, framing, light); her face is swapped to a
+fixed identity WHEN it is visible; only small natural pose changes are allowed. Nothing hidden may be revealed:
+if her face is not visible, it must stay not visible.
+
+Look at the photo and reply with one JSON object only:
+{"shot": one of "mirror selfie", "front-camera selfie", "photo taken by someone else", "from behind", "distant full body", "body close-up", "other",
+ "face_visible": "full" (face clearly visible), "partial" (partly hidden by phone, hair, hand, crop or a strong side/profile angle) or "hidden" (turned away, out of frame, fully covered),
+ "face_notes": "one short phrase: how her face is shown, e.g. 'three-quarter view, phone covers chin' or 'not visible, she faces the mirror away'",
+ "holding": "what she holds in her hands, e.g. 'phone in right hand' or 'nothing'",
+ "framing": "camera distance and crop, e.g. 'close arm's-length selfie, head to chest' or 'full body from behind, mid distance'",
+ "keep": ["2-4 details the edit must keep that a model could easily lose, e.g. 'phone held up covering the mouth', 'hair over the left shoulder', 'right hand on hip'"],
+ "left_panel": "one small, specific, natural pose change for the first panel that stays inside what the shot already shows and does not reveal anything hidden, e.g. 'her free hand moves from her hip to her hair; head tilts slightly left'",
+ "right_panel": "a different small change for the second panel, same rules",
+ "reveal_left": "ONLY when face_visible is 'partial' (side/profile angle, phone or hair covering part of it): a version of the first panel's change in which she naturally turns her head somewhat more toward the camera so more of her face shows, e.g. 'she turns her head toward the mirror so her face shows in three-quarter view; free hand moves to her hair'; otherwise null",
+ "reveal_right": "same for the second panel, a different natural moment; otherwise null"}
+Pose changes: arm or hand position, weight shift, a slight head tilt or turn (never toward the camera when her face is
+hidden), a different small expression only when the face is visible. Keep the phone, the camera position and her place
+in the frame. No new objects, no new people.`;
+  // the styles Gemini writes (make_carousels.py GEMINI_STYLES — A/B tested 2026-10-04), verbatim
+  const GEMINI_STYLES = {
+    "big": "a clearly visible pose change — different arm and hand positions, head turn or tilt, body angle or weight shift (e.g. free hand runs through her hair, head turned to look out of frame, hip pushed out, arm across her body)",
+    "moment": "what she naturally does a few seconds later — a candid action, not a pose (e.g. laughs and looks down, fixes a strand of hair, glances at her phone screen, turns her head toward a sound, adjusts her top's strap)",
+    "pro": "the next pose a confident model would strike for Instagram in this exact spot — posed, flattering, deliberate (e.g. hand on hip with shoulders angled, chin slightly down eyes up, weight on one leg with knee bent)"
+  };
+  const SCHEMA_NAME = "carousel_reading";
+  const READ_EDGE = 1536; // the photo's long side as the reader gets it
+  const STYLES = ["now", "big", "moment", "pro"];
+  const NOW_MAX = 2; // `now` = the reading's two small changes
+  const PER_STYLE = { min: 1, max: 6 };
+  const PLAN_WORDS = "Pick 1–4 different styles (now, big, moment, pro) and 1–6 poses per style.";
+
+  const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  const isStyle = (v) => typeof v === "string" && STYLES.includes(v);
+  const isPerStyle = (n) => typeof n === "number" && Number.isInteger(n) && n >= PER_STYLE.min && n <= PER_STYLE.max;
+  /** readPlan(): styles 1–4 distinct known ones, perStyle 1–6, counts (optional) known styles → 1–6 */
+  const readPlan = (v) => {
+    if (!isObj(v)) return null;
+    const { styles, perStyle, counts } = v;
+    if (!Array.isArray(styles) || styles.length < 1 || styles.length > STYLES.length) return null;
+    if (!styles.every(isStyle) || new Set(styles).size !== styles.length) return null;
+    if (!isPerStyle(perStyle)) return null;
+    if (counts === undefined || counts === null) return { styles: [...styles], perStyle };
+    if (!isObj(counts)) return null;
+    const out = {};
+    for (const [k, n] of Object.entries(counts)) {
+      if (!isStyle(k) || !isPerStyle(n)) return null;
+      out[k] = n;
+    }
+    return Object.keys(out).length ? { styles: [...styles], perStyle, counts: out } : { styles: [...styles], perStyle };
+  };
+  const clampInt = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(Math.floor(v), hi)) : lo);
+  const countFor = (plan, style) => clampInt(plan.counts?.[style] ?? plan.perStyle, PER_STYLE.min, style === "now" ? NOW_MAX : PER_STYLE.max);
+  const planSlides = (plan) => {
+    const styles = [...new Set(plan.styles.filter(isStyle))];
+    return styles.flatMap((style) => Array.from({ length: countFor(plan, style) }, (_, i) => ({ style, n: i + 1 })));
+  };
+  const readCount = (plan) => {
+    const pose = [...new Set(plan.styles.filter((s) => isStyle(s) && s !== "now"))];
+    return pose.length ? Math.max(...pose.map((s) => countFor(plan, s))) : clampInt(plan.perStyle, PER_STYLE.min, PER_STYLE.max);
+  };
+  /** make_carousels.py merged_prompt: ANALYSE + the pose instructions for the chosen styles, n per style */
+  const mergedPrompt = (styles, n) => {
+    if (!styles.length) return ANALYSE;
+    const lines = styles.map((s) => `- "${s}": ${GEMINI_STYLES[s]}`).join("\n");
+    const example = styles.map((s) => `"${s}": [` + Array(Math.max(0, n)).fill('"..."').join(", ") + "]").join(", ");
+    return (
+      ANALYSE +
+      "\n\n" +
+      `Also add the key "poses" to the same JSON object: pose instructions for the new photos in ` +
+      `${styles.length} style${styles.length > 1 ? "s" : ""}, ${n} per style (all must differ from each other and ` +
+      "from the photo). Each is one sentence describing her body, arms, hands and head, specific enough to draw. " +
+      "Same rules as above: she stays in the same spot, the camera and framing stay, she keeps holding what she " +
+      "holds, and if her face is not visible she never turns toward the camera.\n" +
+      lines +
+      "\n" +
+      '"poses": {' +
+      example +
+      "}"
+    );
+  };
+  /** the strict schema of the answer: the §1 fields + `poses` with exactly the chosen styles (every key required) */
+  const analysisJsonSchema = (styles) => {
+    const str = { type: "string" };
+    const strList = { type: "array", items: str };
+    const properties = {
+      shot: str,
+      face_visible: { type: "string", enum: ["full", "partial", "hidden"] },
+      face_notes: str,
+      holding: str,
+      framing: str,
+      keep: strList,
+      left_panel: str,
+      right_panel: str,
+      reveal_left: { type: ["string", "null"] },
+      reveal_right: { type: ["string", "null"] },
+    };
+    const uniq = [...new Set(styles)];
+    if (uniq.length) {
+      properties.poses = { type: "object", additionalProperties: false, required: uniq, properties: Object.fromEntries(uniq.map((s) => [s, strList])) };
+    }
+    return { type: "object", additionalProperties: false, required: Object.keys(properties), properties };
+  };
+
+  const plan = readPlan(inputs.plan);
+  if (!plan) throw new Error(PLAN_WORDS);
+  const photo = typeof inputs.photo === "string" ? inputs.photo : "";
+  if (!photo) throw new Error("The step needs `photo`: the photo to read.");
+  if (/\.(mp4|webm)(\?|$)/i.test(photo)) throw new Error("The photo must be a picture, not a video.");
+  const styles = plan.styles.filter((s) => s !== "now");
+  const n = readCount(plan);
+  const text = mergedPrompt(styles, n);
+  return {
+    text,
+    parts: [{ text }, { file: photo, kind: "image", image: { edge: READ_EDGE } }],
+    response_format: { type: "json_schema", json_schema: { name: SCHEMA_NAME, strict: true, schema: analysisJsonSchema(styles) } },
+    styles,
+    slides: planSlides(plan).map((s, i) => ({ idx: i + 1, style: s.style, n: s.n })),
+  };
+};

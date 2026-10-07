@@ -56,14 +56,36 @@
 // (components/carousel/CarouselLightbox: useCarouselStage, CarouselStage — the stacked strip + the 3:4 picture + "n /
 // N" —, CarouselRail, CarouselFoot: Download all · zip, This slide, Retry slide, Make again). ↑ ↓ / 0–9 pick; R and
 // the phone's Reuse = Make again.
+// RB1 (2026-10-07 — Daniel: "in the end I want the workflows to be raw … our current setups … from raw building
+// blocks"): a feed run (studioJobs galleryOf: a model run of kind video or image about a character — a workflow's Wan
+// video by the raw `model` node) has its own rail, RunRail: the status, the character (the character_id column), its
+// files (RailBits runInputsOf — a Wan-shaped run's as @Image1 … @Video1, hovering one lights its tag in the prompt),
+// model · task · resolution · length · time · cost on the key (+ the Gemini part, app spend), "workflow run
+// <short id>" when a workflow made it, the prompt that shipped and the Why fold (the note). Its title is "<who> · <the
+// model's name> · <kind>". Its Reuse (R, the foot) opens the Models page with the run (History's reuseHref — the Run
+// sheet comes with the Workflows UI); a finished video still has Upscale.
+// The Feed (2026-10-07, slice U5 — design/handoff-workflows-2026-10-07/CHANGES.md "Lightbox rail" + "Lightbox foot";
+// Daniel: "the bar AND the Studio go"): `feed` set = the Feed's lightbox; without it the Studio's is exactly as built.
+// The walk follows the Feed's drawn order (a run's rows together — studioJobs feedOrderOf). A row a workflow made gets
+// RailBits' RailRun block (the run's head, a row per step that costs — a free step never shows, FR — the cost line) — the
+// Wan rail and the run rail drop their own cost lines and "workflow run" row for it, the swap / upscale / carousel rails
+// get it under theirs. The foot: "Run again" (primary, R — the Run sheet with this item's values: presets.ts
+// presetFromRow on the row read whole, the run's own inputs when a workflow made it) and "Run with…" (the popover "Run
+// with this video": the library's workflows whose first input takes a video — studioJobs runWithOf — + "All
+// workflows"); Upscale and Reuse are gone (a swap row keeps SwapFoot, its Run again / Reuse as canvas opening the Run
+// sheet; a carousel keeps CarouselFoot, its Make again = Run again). Phone: one column, Download · Run again pinned
+// (feed.css hides the shell's ✕ · Download · Reuse) and ✕ on the media. The model fact reads the model's name ("Wan
+// 3.0", never "wan3" — studioJobs modelNameOf) in the Studio too.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useStudio } from "@/components/studio/useStudioState";
 import MediaLightbox, { type LightboxItem } from "@/components/ui/MediaLightbox";
 import { BILLING_MODE, estImageUsd, estVideoUsd, fmtUsd, fmtUsdFlat } from "@/lib/pricing";
-import { isWanRow, wanAtlasUsd } from "@/lib/useSpend";
+import { isWanRow, wanAnalysisUsd, wanAtlasUsd } from "@/lib/useSpend";
 import StatusPill from "@/components/ui/StatusPill";
 import Button from "@/components/ui/Button";
 import { LoraChip } from "@/components/ui/chips";
@@ -72,19 +94,28 @@ import SwapCompare, { LutPill, parseSwapLightboxId, rawShown } from "@/component
 import { byNewest, studioGalleryOf } from "@/components/studio/VideoGallery";
 import { UpscaleFoot, UpscaleRail } from "@/components/studio/UpscaleRailParts";
 import { isUpscaleJob, upscaleOf } from "@/components/studio/useUpscale";
-import { InputLink, ShippedPrompt, inputWhat } from "@/components/studio/RailBits";
+import { InputLink, RailRun, ShippedPrompt, WAN_TOKEN_RE, WhyFold, inputWhat, runInputsOf, runPromptOf } from "@/components/studio/RailBits";
+import { runHref } from "@/components/models/modelsView";
+import { jobNotes } from "@/lib/jobNotes";
+import { isModelRunRow, readRunParams } from "@/lib/models/types";
 import { SwapFoot, SwapRail, slug } from "@/components/studio/SwapRailParts";
 import {
+  feedOrderOf,
+  feedRunOf,
   lengthOf,
   matchesVideoFilter,
+  modelNameOf,
   replacedOf,
+  runWithOf,
   subjectOf,
   subjectsLabel,
   subjectsOf,
   swapOf,
   swapTooltip,
+  type RunParents,
+  type RunWithRow,
 } from "@/components/studio/studioJobs";
-import { isSwapJob, isVideoJob, type Job } from "@/lib/jobs";
+import { isSwapJob, isVideoJob, workflowRunOf, type Job } from "@/lib/jobs";
 import { carouselOf, groupCarousels, isCarouselJob, type CarouselGroup } from "@/components/carousel/carouselJobs";
 import { CarouselFoot, CarouselRail, CarouselStage, frameOfSlides, pickUrl, useCarouselStage, type CarouselFrame } from "@/components/carousel/CarouselLightbox";
 import { VIDEO_URL_RE } from "@/lib/media";
@@ -92,6 +123,14 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploads } from "@/lib/wan/compose";
 import type { WanJob, WanUpload } from "@/lib/wan/types";
 import VideoStill from "@/components/ui/VideoStill";
+import { toast } from "@/components/ui/feedback";
+import { useRunSheet } from "@/components/run/useRunSheet";
+import { useWorkflowLibrary } from "@/components/feed/RunMenu";
+import { createClient } from "@/lib/supabase/client";
+import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
+import { fetchWardrobe } from "@/lib/wardrobe";
+import { downloadUrl } from "@/lib/download";
+import { getRun } from "@/lib/workflows/client";
 
 function param(j: Job, key: string): string {
   const v = j.params?.[key];
@@ -132,8 +171,10 @@ function clipName(j: Job): string {
 
 /** A Wan 3.0 row's rail (see the header): the subject and whom it replaced, the exact inputs, the
  *  settings table, the prompt that shipped — the hovered input's @ImageN / @Video1 lit in it. */
-function WanRail({ job, characters }: { job: Job; characters: readonly CharacterWithAssets[] }) {
+export function WanRail({ job, characters, feed }: { job: Job; characters: readonly CharacterWithAssets[]; feed?: boolean }) {
   const phone = useIsPhone();
+  // the Feed: a row a workflow made shows its run (RailRun), the cost fact with it
+  const run = feed && feedRunOf(job) !== null;
   const [lit, setLit] = useState<string | null>(null);
   const who = subjectOf(job, characters);
   const replaced = replacedOf(job);
@@ -187,7 +228,7 @@ function WanRail({ job, characters }: { job: Job; characters: readonly Character
       <table className="rs-lb-params">
         <tbody>
           <tr><td>resolution · length</td><td>{String(set.resolution ?? "—")} · {len ? `${len} s` : "—"}</td></tr>
-          <tr><td>model</td><td>wan3</td></tr>
+          <tr><td>model</td><td>{modelNameOf(job) || "Wan 3.0"}</td></tr>
           <tr>
             <td>ratio</td>
             <td>
@@ -197,23 +238,220 @@ function WanRail({ job, characters }: { job: Job; characters: readonly Character
           </tr>
           {set.audio === false && <tr><td>sound</td><td>off</td></tr>}
           <tr><td>time</td><td>{elapsed}</td></tr>
-          <tr><td>cost</td><td>{job.status === "error" ? "$0 · nothing charged" : `${fmtUsdFlat(wanAtlasUsd(job))} · your key`}</td></tr>
+          {!run && <tr><td>cost</td><td>{job.status === "error" ? "$0 · nothing charged" : `${fmtUsdFlat(wanAtlasUsd(job))} · your key`}</td></tr>}
         </tbody>
       </table>
+      {run && <RailRun job={job} />}
       <ShippedPrompt params={job.params} tags="wan" lit={lit} />
     </>
   );
 }
 
-export default function Lightbox() {
+/** A model run's rail (RB1 — see the header): who, the files it was given, the facts, the prompt, the Why fold. */
+export function RunRail({ job, characters, feed }: { job: Job; characters: readonly CharacterWithAssets[]; feed?: boolean }) {
+  const phone = useIsPhone();
+  const [lit, setLit] = useState<string | null>(null);
+  const run = readRunParams(job.params);
+  if (!run) return null;
+  const subjects = subjectsOf(job, characters);
+  const who = subjectsLabel(subjects);
+  const face = subjects[0]?.face ?? "";
+  const ins = runInputsOf(run);
+  const res = run.inputs.resolution ?? run.sent?.resolution;
+  const len = lengthOf(job);
+  const elapsed = job.completedAt && job.startedAt ? `${((job.completedAt - job.startedAt) / 1000).toFixed(1)} s` : "—";
+  const prompt = runPromptOf(run);
+  const wanTags = WAN_TOKEN_RE.test(prompt);
+  const enhance = wanAnalysisUsd(job);
+  const wf = workflowRunOf(job.params);
+  // the Feed: the run's block (RailRun) carries the cost, the Gemini part and the run's link
+  const inRun = !!feed && !!wf;
+  return (
+    <>
+      {job.status === "error" && <StatusPill state="failed">failed · nothing charged</StatusPill>}
+      {job.status === "generating" && <StatusPill state="running">running</StatusPill>}
+      {(job.status === "queued" || job.status === "submitting") && <StatusPill state="queued" />}
+      {job.status === "error" && job.error && <p className="rs-lb-prompt">{job.error}</p>}
+      {who && (
+        <div className="st-lbwho">
+          {face ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={thumbUrl(face, 64)} alt="" onError={thumbFallback} />
+          ) : (
+            <i />
+          )}
+          <span>
+            <b>{who}</b>
+          </span>
+        </div>
+      )}
+      {ins.length > 0 && (
+        <div className="st-lbins">
+          {ins.map((u) => (
+            <InputLink
+              key={`${u.token}-${u.url}`}
+              url={u.url}
+              token={u.token}
+              what={u.what}
+              className="in"
+              onHover={phone || !wanTags ? undefined : (on) => setLit(on ? u.token : null)}
+            >
+              {u.video ? (
+                // the clip's poster still, never the mp4 (INSTANT, 2026-10-06)
+                <VideoStill src={u.url} thumbWidth={200} hoverPlay={false} />
+              ) : u.kind === "image" ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={thumbUrl(u.url, 200)} alt="" onError={thumbFallback} loading="lazy" />
+              ) : null}
+              <TokenChip token={u.token} media />
+            </InputLink>
+          ))}
+        </div>
+      )}
+      <table className="rs-lb-params">
+        <tbody>
+          <tr><td>model</td><td>{run.name}</td></tr>
+          {run.task && <tr><td>task</td><td>{run.task}</td></tr>}
+          {(typeof res === "string" || len > 0) && (
+            <tr><td>resolution · length</td><td>{typeof res === "string" ? res : "—"} · {len ? `${len} s` : "—"}</td></tr>
+          )}
+          <tr><td>time</td><td>{elapsed}</td></tr>
+          {!inRun && <tr><td>cost</td><td>{job.status === "error" ? "$0 · nothing charged" : `${fmtUsdFlat(wanAtlasUsd(job))} · your key`}</td></tr>}
+          {!inRun && enhance > 0 && <tr><td>Gemini</td><td>{fmtUsd(enhance)} · app</td></tr>}
+          {wf && !inRun && (
+            <tr>
+              <td>workflow run</td>
+              <td data-workflow-run={wf.id}>{wf.short}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {inRun && <RailRun job={job} />}
+      {prompt && <ShippedPrompt params={{ prompt }} tags={wanTags ? "wan" : undefined} lit={lit} />}
+      <WhyFold notes={jobNotes(job.params)} />
+    </>
+  );
+}
+
+// ── the Feed's foot (slice U5 — see the header) ──────────────────────────────────────────────────────────────────
+/** A row read whole (ROW_COLUMNS) — what presetFromRow maps back to a workflow's values. */
+async function readRow(id: string): Promise<GenRow | null> {
+  const { data } = await createClient().from("generations").select(ROW_COLUMNS).eq("id", id).maybeSingle();
+  return (data as GenRow | null) ?? null;
+}
+
+/** "Run again" (the Feed): the Run sheet with this item's values — presets.ts presetFromRow on the row read whole (the
+ *  wardrobe and the characters turn its pictures back into ids; a workflow's row: its run's own inputs), else the run's
+ *  own workflow and inputs; presets.ts loads on the click (it carries the contract's validators). */
+function useRunAgain(characters: readonly CharacterWithAssets[], onOpened: () => void) {
+  const sheet = useRunSheet();
+  const [busy, setBusy] = useState(false);
+  async function run(job: Job) {
+    if (busy) return;
+    if (!job.dbId) {
+      toast({ title: "Nothing to run again yet", detail: "this item has not reached the server" });
+      return;
+    }
+    setBusy(true);
+    try {
+      const stamp = feedRunOf(job);
+      const [{ presetFromRow }, row, view, wardrobe] = await Promise.all([
+        import("@/lib/workflows/presets"),
+        readRow(job.dbId),
+        stamp ? getRun(stamp.runId).catch(() => null) : Promise.resolve(null),
+        fetchWardrobe().catch(() => undefined),
+      ]);
+      const runs = view ? [{ id: view.id, workflow_slug: view.workflow.slug, inputs: view.inputs }] : undefined;
+      const draft = row ? presetFromRow(row, { characters, wardrobe, runs }) : null;
+      if (draft) {
+        sheet.open({ workflow: draft.workflow, values: draft.values, source: "lightbox" });
+        if (draft.dropped.length) toast({ title: "Not everything was carried over", detail: draft.dropped.join(" ") });
+        onOpened();
+        return;
+      }
+      const ref = view ? (view.workflow.id ?? view.workflow.slug) : null;
+      if (view && ref) {
+        sheet.open({ workflow: ref, values: view.inputs, source: "lightbox" });
+        onOpened();
+        return;
+      }
+      toast({ title: "Nothing to run again", detail: "no workflow knows how this item was made" });
+    } catch (e) {
+      toast({ title: "Couldn't open the Run sheet", detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { run, busy };
+}
+
+/** "Run with this video" (the handoff's popover above the foot): the workflows whose first input takes the media, then
+ *  "All workflows". Outside click closes it (Esc: the lightbox's extraKeys). */
+function RunWithPop({ kind, onPick, onClose }: { kind: "video" | "image"; onPick: (row: RunWithRow) => void; onClose: () => void }) {
+  const lib = useWorkflowLibrary();
+  const rows = lib ? runWithOf([...lib.builtins, ...lib.workflows], kind) : null;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const down = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) onClose();
+    };
+    document.addEventListener("mousedown", down);
+    return () => document.removeEventListener("mousedown", down);
+  }, [onClose]);
+  const what = kind === "video" ? "video" : "picture";
+  return (
+    <div ref={box} className="st-pop fd-menu fd-runwith" role="menu" aria-label={`Run with this ${what}`} data-testid="feed-run-with">
+      <span className="fd-menu-h">Run with this {what}</span>
+      {rows === null ? (
+        <span className="fd-menu-note">…</span>
+      ) : rows.length === 0 ? (
+        <span className="fd-menu-note">No workflow takes a {what} first.</span>
+      ) : (
+        rows.map((r) => (
+          <button key={r.ref} type="button" role="menuitem" className="fd-menu-row" onClick={() => onPick(r)}>
+            <span className="nm">{r.name}</span>
+            <span className="mt">{r.meta}</span>
+          </button>
+        ))
+      )}
+      <i className="fd-menu-line" aria-hidden />
+      <Link className="fd-menu-all" href="/workflows">
+        All workflows
+      </Link>
+    </div>
+  );
+}
+
+/** The Feed's lightbox options (slice U5); absent = the Studio's lightbox. */
+export type LightboxFeed = {
+  /** child run id → its batch's run id (FeedNext reads them) — the walk keeps a batch's rows together */
+  parents?: RunParents;
+};
+
+export default function Lightbox({ feed }: { feed?: LightboxFeed }) {
   const s = useStudio();
-  // Video rows, swap images and upscales can be reused (the image pipeline's old rows cannot).
-  const canReuse = (j: Job) => isVideoJob(j) || isSwapJob(j) || isUpscaleJob(j) || isCarouselJob(j);
+  const router = useRouter();
+  const phone = useIsPhone();
+  // the Feed's "Run again" (the Run sheet) — closes the lightbox once the sheet opens
+  const again = useRunAgain(s.video.characters, () => s.setLightboxId(null));
+  const sheet = useRunSheet();
+  // Video rows, swap images and upscales can be reused (the image pipeline's old rows cannot); a model run (RB1) on the
+  // Models page.
+  const canReuse = (j: Job) => isVideoJob(j) || isSwapJob(j) || isUpscaleJob(j) || isCarouselJob(j) || isModelRunRow(j);
+  /** a model run's Reuse: the Models page with that run (History's reuseHref) — never the Studio's bars */
+  const reuseRun = (j: Job): boolean => {
+    if (!isModelRunRow(j) || !j.dbId) return false;
+    router.push(runHref(j.dbId));
+    s.setLightboxId(null);
+    return true;
+  };
   // the gallery's order (newest first — VideoGallery byNewest), the upscales included; a carousel's slides are ONE
   // entry (its group), as the gallery shows them
-  const { list, groups: carousels } = groupCarousels(
+  const { list: gallery, groups: carousels } = groupCarousels(
     byNewest(studioGalleryOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, s.video.characters))),
   );
+  // the Feed walks its drawn order: a run's rows together, by item (VideoGallery's run groups)
+  const list = feed ? feedOrderOf(gallery, feed.parents) : gallery;
   // the open carousel's pick (0 = the original, k = slide k)
   const cstage = useCarouselStage(s.lightboxId);
   /** item id → its carousel group and frame */
@@ -228,9 +466,12 @@ export default function Lightbox() {
   const [split, setSplit] = useState(50);
   // the LUT switch (true = the graded files): LUT on each open, kept across outputs and rows
   const [lut, setLut] = useState(true);
+  // the Feed's "Run with…" popover (closed on every move)
+  const [withOpen, setWithOpen] = useState(false);
   if (seen !== s.lightboxId) {
     setSeen(s.lightboxId);
     setPicked(null);
+    setWithOpen(false);
     if (s.lightboxId === null) {
       setCompare(false);
       setSplit(50);
@@ -317,6 +558,9 @@ export default function Lightbox() {
       const sw = swapOf(j);
       return [who || null, "image", sw ? `${sw.steps} steps` : null].filter(Boolean).join(" · ");
     }
+    // a model run (RB1): "Aria · Wan 3.0 Prime Reference-to-Video · video"
+    const run = readRunParams(j.params);
+    if (run) return [subjectsLabel(subjectsOf(j, s.video.characters)) || run.characterName || null, run.name, run.kind].filter(Boolean).join(" · ");
     if (!isWanRow(j)) return isVideoJob(j) ? "video" : "image";
     const who = subjectsLabel(subjectsOf(j, s.video.characters)).replace(/ · /g, " and ");
     const clip = clipName(j);
@@ -331,24 +575,29 @@ export default function Lightbox() {
       .join(" · ");
   };
 
-  const railBody = (it: LightboxItem) => {
+  const railContent = (it: LightboxItem) => {
     const entry = byId.get(it.id);
     if (!entry) return null;
     const job = entry.job;
     const cg = cgById.get(it.id);
+    // the Feed: a row a workflow made shows its run under the rail (the Wan and run rails place it themselves)
+    const runBlock = feed ? <RailRun job={job} /> : null;
     if (cg) {
       const who = subjectOf(job, s.video.characters);
       const c = carouselOf(job);
       const saved = s.video.characters.find((x) => x.id === job.characterId);
       const face = (c?.faceAssetId && saved?.assets.face.find((a) => a.id.toLowerCase() === c.faceAssetId?.toLowerCase())?.url) || who.face;
       return (
-        <CarouselRail
-          frame={cg.frame}
-          pick={cg.pick}
-          onPick={cstage.setPick}
-          who={{ name: who.name || c?.characterName || "", face: who.face }}
-          faceUrl={face}
-        />
+        <>
+          <CarouselRail
+            frame={cg.frame}
+            pick={cg.pick}
+            onPick={cstage.setPick}
+            who={{ name: who.name || c?.characterName || "", face: who.face }}
+            faceUrl={face}
+          />
+          {runBlock}
+        </>
       );
     }
     const up = upscaleOf(job);
@@ -356,13 +605,24 @@ export default function Lightbox() {
       // the source row: named as this lightbox names it; a click opens it here when the set has it
       const src = up.sourceId ? s.jobs.find((x) => (x.dbId ?? x.id).toLowerCase() === up.sourceId) : undefined;
       const inSet = src && byId.has(src.id) ? src : undefined;
-      return <UpscaleRail job={job} sourceTitle={src ? title(src) : undefined} onSource={inSet ? () => s.setLightboxId(inSet.id) : undefined} />;
+      return (
+        <>
+          <UpscaleRail job={job} sourceTitle={src ? title(src) : undefined} onSource={inSet ? () => s.setLightboxId(inSet.id) : undefined} />
+          {runBlock}
+        </>
+      );
     }
     if (isSwapJob(job)) {
       const who = subjectOf(job, s.video.characters);
-      return <SwapRail job={job} pick={entry.pick} lut={lut} name={who.name} face={who.face} />;
+      return (
+        <>
+          <SwapRail job={job} pick={entry.pick} lut={lut} name={who.name} face={who.face} />
+          {runBlock}
+        </>
+      );
     }
-    if (isWanRow(job)) return <WanRail job={job} characters={s.video.characters} />;
+    if (readRunParams(job.params)) return <RunRail job={job} characters={s.video.characters} feed={!!feed} />;
+    if (isWanRow(job)) return <WanRail job={job} characters={s.video.characters} feed={!!feed} />;
     const video = isVideoJob(job) || (!!job.images?.[0] && VIDEO_URL_RE.test(job.images[0]));
     const elapsed =
       job.completedAt && job.startedAt ? `${((job.completedAt - job.startedAt) / 1000).toFixed(1)}s` : "—";
@@ -410,7 +670,109 @@ export default function Lightbox() {
     );
   };
 
+  // the Feed's phone: ✕ on the media (feed.css .fd-lbx — the shell's pinned ✕ is hidden there)
+  const railBody = (it: LightboxItem) =>
+    feed && phone ? (
+      <>
+        <button type="button" className="fd-lbx" aria-label="Close" title="Close" onClick={close}>
+          ✕
+        </button>
+        {railContent(it)}
+      </>
+    ) : (
+      railContent(it)
+    );
+
+  /** "Run with…" picked: the Run sheet of that workflow with this item's media as its first input (+ the item's
+   *  character where the workflow takes one character) */
+  const runWith = (job: Job, row: RunWithRow, url: string) => {
+    const values: Record<string, unknown> = { [row.inputKey]: row.list ? [url] : url };
+    if (row.characterKey && job.characterId) values[row.characterKey] = job.characterId;
+    sheet.open({ workflow: row.ref, values, source: "lightbox" });
+    close();
+  };
+
+  /** The Feed's foot (see the header): phone = Download · Run again pinned; a carousel / a swap row keep their feet
+   *  (Make again / Run again / Reuse as canvas → the Run sheet); anything else = Run again (R) + Run with…. */
+  const feedFoot = (it: LightboxItem) => {
+    const entry = byId.get(it.id);
+    if (!entry) return null;
+    const job = entry.job;
+    const cg = cgById.get(it.id);
+    const url = it.url ?? undefined;
+    if (phone) {
+      return (
+        <div className="fd-lbpfoot">
+          {url && (
+            <button type="button" className="dl" onClick={() => void downloadUrl(url)} title="Download the original">
+              Download
+            </button>
+          )}
+          <button type="button" className="again" disabled={!job.dbId || again.busy} onClick={() => void again.run(job)}>
+            Run again
+          </button>
+        </div>
+      );
+    }
+    if (cg) {
+      const who = subjectOf(job, s.video.characters).name || carouselOf(job)?.characterName || "carousel";
+      return (
+        <CarouselFoot
+          frame={cg.frame}
+          pick={cg.pick}
+          zipName={`${slug(who) || "carousel"}-${(carouselOf(job)?.id ?? cg.group.key).slice(0, 8)}`}
+          onRetry={(slide) => s.carousel.retrySlide(slide, cg.group.slides)}
+          onMakeAgain={() => void again.run(job)}
+        />
+      );
+    }
+    if (isSwapJob(job)) {
+      return (
+        <SwapFoot
+          job={job}
+          pick={entry.pick}
+          lut={lut}
+          zipName={`${slug(subjectOf(job, s.video.characters).name) || "image"}-${(job.dbId ?? job.id).slice(0, 4)}`}
+          onReuseCanvas={() => {
+            if (entry.pick > 0 && url) {
+              sheet.open({
+                workflow: "builtin:image",
+                values: { photo: url, ...(job.characterId ? { characterId: job.characterId } : {}) },
+                source: "lightbox",
+              });
+              close();
+            }
+          }}
+          onRunAgain={() => void again.run(job)}
+        />
+      );
+    }
+    const kind: "video" | "image" | null = job.status !== "done" || !url ? null : it.video ? "video" : "image";
+    return (
+      <div className="st-lbfoot fd-lbfoot">
+        <Button hint="R" disabled={!job.dbId || again.busy} onClick={() => void again.run(job)}>
+          Run again
+        </Button>
+        {kind && (
+          <Button
+            variant="ghost"
+            aria-haspopup="menu"
+            aria-expanded={withOpen}
+            data-testid="feed-run-with-btn"
+            // the popover closes on an outside mousedown — the trigger is outside it
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => setWithOpen((o) => !o)}
+          >
+            Run with…
+          </Button>
+        )}
+        {kind && withOpen && url && <RunWithPop kind={kind} onPick={(row) => runWith(job, row, url)} onClose={() => setWithOpen(false)} />}
+      </div>
+    );
+  };
+
   const railFoot = (it: LightboxItem) => {
+    if (feed) return feedFoot(it);
     const entry = byId.get(it.id);
     if (!entry) return null;
     const job = entry.job;
@@ -469,6 +831,7 @@ export default function Lightbox() {
             hint="R"
             disabled={!job.dbId}
             onClick={() => {
+              if (reuseRun(job)) return;
               s.reuseById(job.dbId!);
               close();
             }}
@@ -553,6 +916,12 @@ export default function Lightbox() {
         );
       }}
       extraKeys={(e, it) => {
+        // the Feed: Esc closes "Run with…" first (the lightbox stays)
+        if (feed && withOpen && e.key === "Escape") {
+          e.preventDefault();
+          setWithOpen(false);
+          return true;
+        }
         // a carousel: 0–9 pick (0 = the original), ↑ ↓ walk the strip
         const cg = cgById.get(it.id);
         if (cg) return cstage.keys(e, cg.frame, cg.pick);
@@ -589,6 +958,11 @@ export default function Lightbox() {
       onReuse={(it) => {
         const job = byId.get(it.id)?.job;
         if (job && !canReuse(job)) return; // an old image row: no Reuse (and no notice)
+        // the Feed: R = Run again (the Run sheet), whatever the row
+        if (feed) {
+          if (job) void again.run(job);
+          return;
+        }
         // a carousel: Make again (its photo, character, face and plan back in the Carousel tab)
         if (job && isCarouselJob(job)) {
           if (s.carousel.makeAgain(job)) close();
@@ -604,6 +978,8 @@ export default function Lightbox() {
           if (s.reuseUpscale(job)) close();
           return;
         }
+        // a model run (RB1): the Models page
+        if (job && reuseRun(job)) return;
         if (job?.dbId) {
           s.reuseById(job.dbId);
           s.setLightboxId(null);

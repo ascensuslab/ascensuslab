@@ -41,7 +41,8 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/api/webhooks") || // provider callbacks authenticate by signature, not session
     pathname === "/api/trending/webhook" || // the agency's trending push (2026-09-30): TRENDING_WEBHOOK_SECRET bearer
     pathname === "/api/mcp" || pathname.startsWith("/api/mcp/") || // the MCP server (2026-10-02): a per-user token in the path, resolved by the route
-    pathname.startsWith("/api/cron"); // Vercel Cron authenticates by CRON_SECRET bearer, not session
+    pathname.startsWith("/api/cron") || // Vercel Cron authenticates by CRON_SECRET bearer, not session
+    pathname === "/api/workflows/tick"; // pg_cron's minute tick (2026-10-07, docs/WORKFLOWS.md): WORKFLOWS_TICK_SECRET bearer
 
   if (!user && !isPublic) {
     if (pathname.startsWith("/api")) {

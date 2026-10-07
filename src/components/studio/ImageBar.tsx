@@ -22,7 +22,7 @@
 //     outfit, its own on / off) and the extras in 102 px slots; the folder button opens the Wardrobe
 //     finder in outfit kind · line · "Notes for the prompt" (2026-09-29, Daniel: "notes looks like it
 //     won't be appended") — the video pane's Notes box (the `task` Gemini writes the prompt from,
-//     "read by prompt enhance" in its corner); it gives first when the bar narrows (1280 floor).
+//     "read by Gemini" in its corner); it gives first when the bar narrows (1280 floor).
 //   RunColumn 196 with `image`: Steps · Batch · Seed in the rows of resolution · length · ratio,
 //     the price per image + note, Generate (⌘⏎) = useStudio().generateImage() (no gear: the pill
 //     fills the row, its bottom and right edges the video pill's). Blocked: the first reason takes
@@ -271,7 +271,7 @@ export default function ImageBar() {
           onChange={(e) => im.setTask(e.target.value)}
         />
         <label className="cap" htmlFor="st-image-notes">
-          read by prompt enhance
+          read by Gemini
         </label>
       </div>
     </div>

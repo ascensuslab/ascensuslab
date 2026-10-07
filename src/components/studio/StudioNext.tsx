@@ -19,7 +19,6 @@ import ImageBar from "@/components/studio/ImageBar";
 import UpscaleBar from "@/components/studio/UpscaleBar";
 import CarouselBar from "@/components/studio/CarouselBar";
 import Lightbox from "@/components/studio/Lightbox";
-import { ToastHost } from "@/components/ui/feedback";
 
 export default function StudioNext() {
   const store = useStudioState();
@@ -37,7 +36,6 @@ export default function StudioNext() {
         <VideoBar />
       )}
       <Lightbox />
-      <ToastHost />
     </StudioCtx.Provider>
   );
 }

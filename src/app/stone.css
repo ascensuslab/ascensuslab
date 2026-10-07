@@ -1033,7 +1033,7 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-iprompt .st-ta.grow{flex:1;min-height:0}
 
 /* the Bulk bar (round 2, matched to Studio's 236 px bar): the batch stack (262) · outfit 102 · background 102 ·
-   props 94 · line · Prompt enhance + notes (fills) · run (210) */
+   props 94 · line · Gemini analysis + notes (fills) · run (210) */
 .st-bstack{position:relative;width:262px;height:208px;flex:none;align-self:flex-start}
 .st-bstack .minis{position:absolute;left:0;top:2px;display:grid;grid-template-columns:repeat(2,57px);grid-template-rows:repeat(2,101px);gap:4px;transform:rotate(-2deg)}
 .st-bstack .mini{border-radius:10px;overflow:hidden;background:#000;box-shadow:0 6px 16px rgba(0,0,0,.35)}
@@ -1099,7 +1099,7 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
 .st-pminis .mini.empty{background:var(--surface-3);box-shadow:none}
 .st-psum{position:absolute;left:130px;top:10px;font-size:11px;color:var(--text-2);white-space:nowrap;pointer-events:none}
 .st-psum .num.on{color:var(--text)}
-/* Notes · every photo (uniform, 2026-09-29): Studio's Notes box — "read by prompt enhance" in its bottom-right corner
+/* Notes · every photo (uniform, 2026-09-29): Studio's Notes box — "read by Gemini" in its bottom-right corner
    (.st-barpane-notes .cap); a failed Queue's error takes the corner, red, across the box (the whole text in its title) */
 .st-barpane-notes .cap.bad{left:12px;color:var(--bad);overflow:hidden;text-overflow:ellipsis;pointer-events:auto}
 /* per photo (bulk-l): the selection's scope line under "More references" (+ "Batch’s"), the Clothing tile's
@@ -1303,7 +1303,7 @@ button.st-bslot-note{align-self:flex-start;font-size:11px}
 .st-pnote.bad{color:var(--bad)}
 /* R6: a hand edit's token notes — information only, never a blocker */
 .st-phint{font-size:11px;color:var(--text-3);line-height:1.35}
-/* R7: "Notes · read by prompt enhance", the seed field in the Prompting sheet */
+/* R7: "Notes · read by Gemini", the seed field in the Prompting sheet */
 .st-capsub{font-size:11px;color:var(--text-3);font-weight:400;margin-left:4px}
 .st-sheet-grp.st-seed{flex-direction:row;align-items:center;gap:10px} /* was .st-seed — lost to .st-sheet-grp{column} below (Fable, 2026-09-27) */
 .st-seed b{font-weight:700;flex:none}
@@ -1543,7 +1543,7 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
 .st-irefver .st{position:absolute;left:3px;top:3px;min-width:14px;height:14px;padding:0 3px;box-sizing:border-box;border-radius:7px;background:var(--scrim);
   color:#fff;font-size:9px;line-height:14px;text-align:center;pointer-events:none}
 .st-irefdef{align-self:flex-start;font-size:11px}
-/* Notes: the video pane's box (.st-barpane-notes: the textarea + "read by prompt enhance" in its corner) under a 22 px
+/* Notes: the video pane's box (.st-barpane-notes: the textarea + "read by Gemini" in its corner) under a 22 px
    heading line ("Notes for the prompt") */
 .st-iprompt{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
 .st-iprompt-head{flex:none;height:22px;display:flex;align-items:center;gap:10px;white-space:nowrap;min-width:0}

@@ -149,12 +149,12 @@ function Row({
     ? (g.error ?? "failed")
     : (wanMatchLine(it.params, wan.characterName) ??
       (slot.state === "analyzing"
-        ? "enhancing the prompt…"
+        ? "Gemini is reading the clip…"
         : wan.analyze
           ? cancelled
             ? "never sent"
-            : "waiting for prompt enhance"
-          : "Prompt enhance is off for this batch — the prompt is built from your notes"));
+            : "waiting for Gemini"
+          : "Gemini analysis is off for this batch — the prompt is built from your notes"));
   return (
     <div
       className={`st-mrow${failed ? " bad" : ""}${selected ? " on" : ""}`}
@@ -412,7 +412,7 @@ function Rail({
         {(wan.analyze || analysisUsd > 0) && (
           <div className="r">
             <span>
-              Prompt enhance · <span className="num">{analyzed}</span> {analyzed === 1 ? "clip" : "clips"} (app)
+              Gemini · <span className="num">{analyzed}</span> {analyzed === 1 ? "clip" : "clips"} (app)
             </span>
             <span className="num">{fmtUsdFlat(analysisUsd)}</span>
           </div>

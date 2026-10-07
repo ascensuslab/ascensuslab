@@ -145,7 +145,7 @@ const settings = z
   .object({
     resolution: z.enum(RES).nullable().optional().describe("The character's default video resolution: 480p, 720p or 1080p."),
     ratio: z.enum(RAT).nullable().optional().describe("The default frame: adaptive, 9:16, 16:9, 1:1, 4:3 or 3:4."),
-    describe: z.boolean().nullable().optional().describe("Prompt enhance (Gemini) on by default for this character."),
+    describe: z.boolean().nullable().optional().describe("Describe the clip on by default for this character (the Gemini analysis adds what happens in the clip to the prompt)."),
   })
   .strict();
 const NAME = z.string().max(80);
@@ -207,7 +207,7 @@ export const MANAGE_SHAPES = {
   character_create: {
     name: NAME.min(1).describe("The character's name (1–80 characters)."),
     gender: z.enum(["woman", "man"]).describe("woman or man (the prompt's words for her / him)."),
-    notes: TEXT.optional().describe("Default notes for Prompt enhance (a job's blank notes take these)."),
+    notes: TEXT.optional().describe("Default notes for the Gemini analysis (a job's blank notes take these)."),
     extra: TEXT.optional().describe("Default extra instruction (a job's blank extra takes this)."),
     settings: settings.optional().describe("Default video settings {resolution?, ratio?, describe?}."),
   },

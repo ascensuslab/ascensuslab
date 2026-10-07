@@ -1266,7 +1266,7 @@ export function useBulkStagingStore() {
   const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
   const [uploadTotal, setUploadTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  // Is Prompt enhance set up on the server (OPENROUTER_API_KEY)? — GET /api/bulk/caption
+  // Is Gemini set up on the server (OPENROUTER_API_KEY)? — GET /api/bulk/caption
   const [captionReady, setCaptionReady] = useState<boolean | null>(null);
 
   /** the user's characters. Before supabase/phase-ab-characters.sql is applied the route
@@ -1533,7 +1533,7 @@ export function useBulkStagingStore() {
     });
   }
 
-  // Mount: the reuse-in-bulk seed (if one waits) and the Prompt-enhance key probe. The seed is
+  // Mount: the reuse-in-bulk seed (if one waits) and the Gemini key probe. The seed is
   // applied even if a strict-mode re-run cleaned this effect up in between: it was already
   // taken, and the state it writes survives the re-run.
   useEffect(() => {

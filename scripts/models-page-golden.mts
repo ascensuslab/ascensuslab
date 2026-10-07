@@ -468,7 +468,8 @@ const estK0: ModelEstimate = { usd: 0.714, row: "1080P · Sound enabled", unit: 
 {
   const items = dockItems("/bulk/b1");
   const labels = items.map((i) => i.label);
-  check("dock: Models between Batch monitor and Trending", labels, ["Studio", "Characters", "Bulk", "Batch monitor", "Models", "Trending", "Agent", "History"]);
+  // the Workflows UI (2026-10-08): Feed · Workflows · Runs joined the dock; the old items stay until Daniel retires them
+  check("dock: Models between Batch monitor and Trending (the dock with Feed / Workflows / Runs added, 2026-10-08)", labels, ["Feed", "Studio", "Characters", "Workflows", "Runs", "Bulk", "Batch monitor", "Models", "Trending", "Agent", "History"]);
   check("dock: Models → /models, its title", items.find((i) => i.dest === "models")?.title, "Models — the models the agent can run");
   check("dock: the Models href", items.find((i) => i.dest === "models")?.href, "/models");
   const dockSrc = readFileSync("src/components/rail/Dock.tsx", "utf8");

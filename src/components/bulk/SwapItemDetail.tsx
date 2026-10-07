@@ -182,7 +182,7 @@ export default function SwapItemDetail({
               {cost}
               {Number.isFinite(promptUsd) && promptUsd > 0 && (
                 <span>
-                  <span className="num">{fmtUsd(promptUsd)}</span> <span className="dim">· Prompt enhance</span>
+                  <span className="num">{fmtUsd(promptUsd)}</span> <span className="dim">· Gemini</span>
                 </span>
               )}
               <span className="dim">
@@ -274,12 +274,12 @@ export default function SwapItemDetail({
               <span className="st-h">Written prompt</span>
               <span className="st-hsel-dim">
                 {st === "writing"
-                  ? "Prompt enhance is writing this photo’s prompt — it shows here once written."
+                  ? "Gemini is writing this photo’s prompt — it shows here once written."
                   : failed
                     ? "No prompt was written — the photo failed before that."
                     : cancelled
                       ? "Never written — the batch was cancelled before this photo was sent."
-                      : "Prompt enhance writes this photo’s prompt when it is sent."}
+                      : "Gemini writes this photo’s prompt when it is sent."}
               </span>
             </>
           )}

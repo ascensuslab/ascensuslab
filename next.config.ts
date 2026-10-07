@@ -25,6 +25,9 @@ const nextConfig: NextConfig = {
   // (carousel/retry.ts → wan/media.ts, which loads sharp). The Board and Describe were removed that day
   // (their /api/board/trim and /api/describe/prepare entries and the /next/describe redirect with them;
   // /board and /describe now redirect to the Studio, below).
+  // Workflows (2026-10-07, docs/WORKFLOWS.md EC): every /api/workflows route can start any node (the measure node and
+  // the cores spawn ffmpeg; the cores and the llm node load sharp), and since the settle hook every route that
+  // SETTLES can too: the RunPod webhook and the swap status poll now load the nodes when a workflow step's row settles.
   serverExternalPackages: ["ffmpeg-static", "sharp"],
   outputFileTracingIncludes: {
     "/api/video/trim": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
@@ -49,6 +52,11 @@ const nextConfig: NextConfig = {
     "/api/reconcile": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/cron/reconcile": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/trending/copy": ["./node_modules/ffmpeg-static/ffmpeg"],
+    // Workflows (2026-10-07): every route under /api/workflows (a key matches each route that CONTAINS it — Next's
+    // picomatch `contains`), and the two swap settle routes the hook reaches
+    "/api/workflows": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/webhooks/runpod": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/swap/status": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
   },
   // R4 flip: the redesign moved from the /next preview routes to the bare
   // routes. Old bookmarks keep working. (Redirects run before middleware, so

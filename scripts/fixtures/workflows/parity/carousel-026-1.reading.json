@@ -1,0 +1,38 @@
+{
+ "source": "design/loop/carousel/samples/final-8-slides-026-1/analysis.json (photo 026-1, the doc's Full example — carousel-golden (2)); the reader's answer = analysis + poses",
+ "analysis": {
+  "shot": "photo taken by someone else",
+  "face_visible": "full",
+  "face_notes": "front view looking up, chin resting on crossed forearms, making a pout",
+  "holding": "nothing",
+  "framing": "high-angle close-up, head and shoulders leaning on car surface",
+  "keep": [
+   "both arms crossed leaning on black car edge",
+   "white beaded necklace",
+   "black spaghetti strap top",
+   "pine tree and hillside background"
+  ],
+  "left_panel": "she relaxes her pout into a soft closed-mouth smile while keeping her chin on her arms",
+  "right_panel": "she tilts her head slightly to the left, resting her cheek against her forearm with a slight grin",
+  "reveal_left": null,
+  "reveal_right": null
+ },
+ "poses": {
+  "moment": [
+   "She lowers her eyes and chuckles, head dropping slightly toward her arms.",
+   "She lifts one hand to tuck hair behind her ear while glancing to the side.",
+   "She turns her head toward the trees behind her, chin lifted slightly off her forearms.",
+   "She rests the side of her chin on her wrists, looking off-camera with a relaxed gaze."
+  ],
+  "pro": [
+   "She props her chin in the palm of her right hand, elbow on the car surface, looking directly into the lens.",
+   "She tilts her head back slightly with parted lips, keeping both forearms flat on the car edge.",
+   "She rests one cheek against her forearm, looking up through her lashes at the camera with a subtle smirk.",
+   "She raises her chin slightly off her arms, angling her shoulders and looking up confidently into the lens."
+  ],
+  "big": [
+   "She props her chin up in one palm with that elbow on the car ledge while her other arm rests flat, smiling warmly at the camera.",
+   "She lifts her head slightly off her arms, resting her hands flat side-by-side along the car frame while tilting her head to the left."
+  ]
+ }
+}

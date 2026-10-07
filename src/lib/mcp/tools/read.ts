@@ -572,7 +572,7 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
       description:
         "One job (a video, image or upscale) by id: status (queued | running | done | failed), output_urls (the video, or a swap's " +
         "graded images; raw_urls = a swap's un-graded versions), the prompt that shipped, settings, cost (key_usd = the user's " +
-        "own key; analysis_usd / prompt_usd = Gemini; swap_usd = RunPod), error, settled_by, via (the token that made it). " +
+        "own key; analysis_usd / prompt_usd = Gemini; swap_usd = the app's own GPU), error, settled_by, via (the token that made it). " +
         "Status is as stored: call reconcile first (or use wait_for_job) to ask the provider for news. " +
         "A model run (run_model): kind video | image | audio, run {model, name, task, inputs, note, estimate, outputs}; output_urls holds EVERY output, in order. " +
         "sent = {at, by, name} once the job was marked sent (mark_sent), else null; notes = {note (why it was made — set_job_note, or `note` " +
@@ -652,7 +652,17 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
     async () =>
       answer("reconcile", async () => {
         const generations = await reconcileUserGenerations(ctx.admin, ctx.userId);
-        return { generations };
+        // the user's due workflow runs advance too (docs/WORKFLOWS.md §4 EC — the fallback without pg_cron; 2026-10-07);
+        // a dynamic import, never a failure of the sweep
+        let workflows: { runs: number; settled: number; started: number } | null = null;
+        try {
+          const { advanceDueRuns } = await import("@/lib/workflows/tick");
+          workflows = await advanceDueRuns(ctx.admin, { userId: ctx.userId, budgetMs: 20_000, source: "mcp" });
+        } catch (e) {
+          console.error(`mcp reconcile: workflow runs not advanced: ${wordsOf(e)}`);
+        }
+        // the key appears only when a run was touched (the answer stays { generations } otherwise — the read golden's F)
+        return workflows && workflows.runs > 0 ? { generations, workflows } : { generations };
       }),
   );
 

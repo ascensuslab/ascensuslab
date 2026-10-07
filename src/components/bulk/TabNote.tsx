@@ -1,4 +1,4 @@
-// "Keep this tab open" (Daniel, 2026-09-26): a Bulk batch's loop — prompt enhance, then the Wan
+// "Keep this tab open" (Daniel, 2026-09-26): a Bulk batch's loop — the Gemini analysis, then the Wan
 // submits — runs in THIS browser tab; once every clip is on Atlas the webhook + reconcile finish it
 // with no tab open. One line in the header's right side says which: on the staging screen while
 // the clips upload and the batch is created, on the monitor from the engine's counts (WanMonitor).

@@ -1,5 +1,5 @@
 // MCP tools · prompt (opus5-changes/2026-10-02-mcp/PLAN.md "Build contract", slice read): write_video_prompt — the
-// Studio's "Prompt enhance" WITHOUT a submit, so the agent can read the prompt Wan would get, adjust its notes /
+// Studio's Gemini analysis WITHOUT a submit, so the agent can read the prompt Wan would get, adjust its notes /
 // extra, and call again. A PREVIEW: generate_video (slice act) runs its own analysis and records its cost.
 //   1. the job, server-side: buildWanJob (src/lib/mcp/wanJobBuild.ts, slice act — the batch-wan snapshot path:
 //      the character's pictures / ref_assets picks, the outfit, background, misc, the character's notes / extra
@@ -143,7 +143,7 @@ export function registerPromptWith(server: McpServer, ctx: McpCtx, deps: PromptD
     {
       title: "Write video prompt (preview)",
       description:
-        "Prompt enhance WITHOUT generating: builds the Wan 3.0 job server-side (the character's pictures or your ref_assets " +
+        "The Gemini analysis WITHOUT generating: builds the Wan 3.0 job server-side (the character's pictures or your ref_assets " +
         "picks, outfit, background, misc), lets Gemini watch the clip (≈ $0.01 on the app's key; refused once the token's daily " +
         "cap is reached), and composes the exact prompt the owner's templates make — you never write the prompt, only notes / extra. " +
         "Answers {ready, prompt, blockers (fix before generating), warnings (Gemini's notes on its answer — read them), targets " +

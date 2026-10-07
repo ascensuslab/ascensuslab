@@ -1,0 +1,72 @@
+{
+  "name": "Carousel · Nano Banana",
+  "slug": "carousel",
+  "version": 1,
+  "description": "Today's Carousel bar: a photo, a character's face, a plan of styles and counts; one reading of the photo, then one edit per slide (fan-out inside the step), joined into one group.",
+  "inputs": [
+    {
+      "key": "photo",
+      "type": "image",
+      "widget": "photo",
+      "label": "Photo",
+      "required": true
+    },
+    {
+      "key": "characterId",
+      "type": "character",
+      "widget": "character",
+      "label": "Character",
+      "required": true,
+      "roles": [
+        "face"
+      ]
+    },
+    {
+      "key": "faceAssetId",
+      "type": "asset",
+      "widget": "face",
+      "label": "Face",
+      "note": "★ default when empty"
+    },
+    {
+      "key": "plan",
+      "type": "json",
+      "widget": "plan",
+      "label": "Plan",
+      "default": {
+        "styles": [
+          "now",
+          "big",
+          "moment",
+          "pro"
+        ],
+        "perStyle": 1
+      },
+      "note": "styles now ≤ 2 · big · moment · pro, each × 1–6 (perStyle, or counts per style)"
+    }
+  ],
+  "steps": [
+    {
+      "key": "carousel",
+      "kind": "core.carousel",
+      "title": "Carousel",
+      "with": {
+        "photoUrl": "$inputs.photo",
+        "characterId": "$inputs.characterId",
+        "faceAssetId": "$inputs.faceAssetId",
+        "plan": "$inputs.plan"
+      },
+      "timeoutS": 1800
+    }
+  ],
+  "outputs": [
+    {
+      "key": "slides",
+      "from": "$steps.carousel.outputs.slides"
+    },
+    {
+      "key": "original",
+      "from": "$steps.carousel.outputs.original"
+    }
+  ]
+}

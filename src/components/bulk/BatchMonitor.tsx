@@ -15,7 +15,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import StatusPill from "@/components/ui/StatusPill";
-import { Banner, ToastHost } from "@/components/ui/feedback";
+import { Banner } from "@/components/ui/feedback";
 import SpendChip from "@/components/costs/SpendChip";
 import { useBatchEngine } from "@/components/bulk/useBatchEngine";
 import { shortId } from "@/components/bulk/bulkDerive";
@@ -138,7 +138,6 @@ export default function BatchMonitor({ batchId }: { batchId: string }) {
         video={isVideoBatch(e.batch?.params)}
         batchLabel={`batch ${e.batch?.name || e.batch?.params?.templateName || shortId(batchId)}`}
       />
-      <ToastHost />
     </>
   );
 }

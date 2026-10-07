@@ -1,7 +1,7 @@
 // Billing display layer (Daniel, 2026-08-03): the app is currently an
 // internal tool, so user-facing costs are REAL DOLLARS computed from actual
 // usage — RunPod GPU time at list price ($0.00044 per second of GENERATION
-// time, not waiting) and a flat estimate for a Gemini prompt-enhance call. The credits
+// time, not waiting) and a flat estimate for a Gemini analysis call. The credits
 // machinery (deduct/refund RPCs, packs, NOWPayments) keeps running untouched
 // underneath as the accounting unit; when this ships to paying clients, set
 // NEXT_PUBLIC_BILLING_MODE=credits and every credit display returns.
@@ -19,7 +19,7 @@ const USD_PER_GPU_SECOND = 0.00044;
 // handler's `seconds` into params.gpuSeconds going forward).
 export const DEFAULT_IMAGE_GPU_SEC = 10;
 export const DEFAULT_VIDEO_GPU_SEC = 300;
-// Prompt enhance (Gemini via OpenRouter, per-token billing): the flat estimate the Costs › Rates
+// The analysis (Gemini via OpenRouter, per-token billing): the flat estimate the Costs › Rates
 // card shows; a settled row carries the real figure in params.analysisUsd. It was
 // EST_DESCRIBE_USD, shared with the Describe page's flat per-describe estimate, until that page
 // was removed (Daniel, 2026-10-06); same value.
@@ -124,6 +124,16 @@ export function fmtUsd(n: number): string {
   if (abs < 1) return `$${n.toFixed(3)}`;
   if (abs < 100) return `$${n.toFixed(2)}`;
   return `$${Math.round(n).toLocaleString()}`;
+}
+
+/** a tiny app cost (an LLM call, FR 2026-10-07 — Daniel: a free step is never shown, a step that costs shows its REAL
+ *  figure): fmtUsd, except below a cent it keeps as many decimals as the first significant digit needs (at least 4) —
+ *  $0.0002 · $0.00003 · $0.0096 · $0.084; never "$0.0000" for a call that cost something */
+export function fmtUsdTiny(n: number): string {
+  if (!Number.isFinite(n)) return "$—";
+  const abs = Math.abs(n);
+  if (abs === 0 || abs >= 0.01) return fmtUsd(n);
+  return `$${n.toFixed(Math.min(8, Math.max(4, -Math.floor(Math.log10(abs)))))}`;
 }
 
 /** read a generation row's exact gpu seconds if the webhook captured them */

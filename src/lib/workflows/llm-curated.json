@@ -1,0 +1,9 @@
+[
+ { "id": "google/gemini-3.8-flash", "note": "The default: what the built-ins use. Reads pictures and video.", "vision": true, "video": true },
+ { "id": "google/gemini-3.5-flash-lite", "vision": true, "video": true },
+ { "id": "anthropic/claude-sonnet-5.5", "vision": true, "video": false },
+ { "id": "anthropic/claude-opus-5.5", "vision": true, "video": false },
+ { "id": "openai/gpt-6.1-sol", "vision": true, "video": false },
+ { "id": "deepseek/deepseek-v4.1-flash", "vision": true, "video": false },
+ { "id": "qwen/qwen3-vl-235b-a22b-instruct", "vision": true, "video": false }
+]

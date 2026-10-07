@@ -1,0 +1,136 @@
+{
+  "name": "Trending → Wan → 1080p",
+  "slug": "trending-wan-1080p",
+  "version": 3,
+  "description": "Take a trending clip, let Gemini write the hook and the notes from an angle, run the Video built-in with those notes, upscale the result to 1080p.",
+  "inputs": [
+    {
+      "key": "trend",
+      "type": "trending",
+      "widget": "trending",
+      "label": "Trending clip",
+      "required": true,
+      "note": "an item from the Trending page (its clip is copied to our storage first)"
+    },
+    {
+      "key": "characters",
+      "type": "list",
+      "item": "character",
+      "widget": "character",
+      "label": "People",
+      "required": true,
+      "roles": [
+        "face",
+        "body",
+        "expressions"
+      ],
+      "minItems": 1,
+      "maxItems": 1
+    },
+    {
+      "key": "angle",
+      "type": "text",
+      "widget": "text",
+      "label": "Angle",
+      "required": true,
+      "placeholder": "e.g. gym morning, confident, no talking",
+      "maxLength": 300
+    },
+    {
+      "key": "resolution",
+      "type": "select",
+      "widget": "cells",
+      "label": "Resolution",
+      "options": [
+        "480p",
+        "720p"
+      ],
+      "default": "720p"
+    }
+  ],
+  "steps": [
+    {
+      "key": "copy",
+      "kind": "trending.copy",
+      "title": "Copy the clip",
+      "with": {
+        "item": "$inputs.trend"
+      }
+    },
+    {
+      "key": "hook",
+      "kind": "llm",
+      "title": "Write the hook",
+      "with": {
+        "model": "google/gemini-3.8-flash",
+        "system": "You write Instagram reel briefs for an AI character. Reply as JSON.",
+        "user": "Watch the clip. The creator's angle: {{angle}}. Return {\"hook\": \"one line\", \"notes\": \"what the character does, in 3 sentences, no text on screen, no talking\"}",
+        "video": "$steps.copy.outputs.clip",
+        "angle": "$inputs.angle",
+        "temperature": 0.7,
+        "max_tokens": 400,
+        "response_format": {
+          "type": "json_schema",
+          "json_schema": {
+            "name": "hook",
+            "strict": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "hook": {
+                  "type": "string"
+                },
+                "notes": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "hook",
+                "notes"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "video",
+      "kind": "workflow",
+      "title": "Video · Wan 3.0",
+      "with": {
+        "clip": "$steps.copy.outputs.clip",
+        "characters": "$inputs.characters",
+        "notes": "$steps.hook.outputs.json.notes",
+        "analyze": true,
+        "resolution": "$inputs.resolution",
+        "duration": "auto",
+        "audio": false,
+        "workflow": "builtin:video"
+      }
+    },
+    {
+      "key": "up",
+      "kind": "core.upscale",
+      "title": "Upscale",
+      "with": {
+        "source": "$steps.video.outputs.video",
+        "resolution": "1080p"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "key": "video",
+      "from": "$steps.up.outputs.video"
+    },
+    {
+      "key": "hook",
+      "from": "$steps.hook.outputs.json.hook"
+    },
+    {
+      "key": "prompt",
+      "from": "$steps.video.outputs.prompt"
+    }
+  ]
+}

@@ -143,7 +143,11 @@ export type ModelEstimate = {
 
 /** `params.run` on a generic run's `generations` row (mode "model"). Written once at the insert; `sent` joins it with
  *  the stamp; `outputs` with the terminal write. `inputs` always holds OUR storage URLs (what Reuse and Review
- *  need); `sent` the body as the provider received it (its upload URLs; less our webhook_url). */
+ *  need); `sent` the body as the provider received it (its upload URLs; less our webhook_url).
+ *  RB1 (2026-10-07 — Daniel: "in the end I want the workflows to be raw"): a run about a character also sets the row's
+ *  `character_id` column (the feed, "Videos with X", the upscale's carry-over read it), and the row may carry
+ *  `params.characterIds` (every person's character, in order) and `params.analysisUsd` (the app-paid LLM step before
+ *  it) beside `params.run` — the keys a Wan row has, read by the same readers (run.ts's header). */
 export type RunParams = {
   model: string;
   /** the pricing page's name at the time of the run */
@@ -158,6 +162,9 @@ export type RunParams = {
   /** why it was made (the agent's or the user's words) */
   note: string | null;
   characterId: string | null;
+  /** the character's name when the run was made (RB1, 2026-10-07): a snapshot like a swap's params.swap.characterName —
+   *  History titles and searches a run by it, its rails say who it is about; absent on older rows and without one */
+  characterName?: string | null;
   vertical: string[];
   outputs?: { url: string; contentType: string; bytes: number; nsfw: boolean }[];
 };
@@ -188,6 +195,7 @@ export function readRunParams(params: unknown): RunParams | null {
     estimate: est,
     note: typeof r.note === "string" ? r.note : null,
     characterId: typeof r.characterId === "string" ? r.characterId : null,
+    ...(typeof r.characterName === "string" && r.characterName.trim() ? { characterName: r.characterName.trim() } : {}),
     vertical: Array.isArray(r.vertical) ? r.vertical.filter((v): v is string => typeof v === "string") : [],
     outputs: Array.isArray(r.outputs)
       ? r.outputs.flatMap((o) =>

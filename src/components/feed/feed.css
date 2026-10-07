@@ -1,0 +1,85 @@
+/* The Feed (2026-10-07, slice U5 — design/handoff-workflows-2026-10-07/CHANGES.md "Feed"; the prototype Feed.dc.html 2a /
+   2b). Loaded by src/app/(app)/feed/page.tsx only. Stone tokens only; the shared pieces (.st-head, .st-body, .st-vgrid,
+   .st-vgroup, .st-pop, MediaLightbox) are stone.css's as built — this file adds the Feed's own parts. */
+
+/* the page's root: no box of its own (the header and the body stay the panel's flex children) — it scopes the
+   lightbox's phone foot below */
+.fd-root{display:contents}
+
+/* ── the header: "Clear failed (1)" · "Run…" (36 px pill on --surface-2) · the character dropdown (36 px) · spend ── */
+.st-app .fd-clear{font-size:13px;color:var(--text-2);text-decoration:underline;text-underline-offset:2px}
+.st-app .fd-clear:disabled{opacity:.45;cursor:default}
+.fd-clear .num{font-family:var(--font-num)}
+.fd-runwrap,.fd-charwrap{position:relative;display:flex;flex:none;min-width:0}
+.fd-runbtn,.fd-pill{appearance:none;border:0;box-sizing:border-box;height:36px;padding:0 14px 0 16px;border-radius:var(--r-pill);
+  display:inline-flex;align-items:center;gap:6px;font:600 14px/1 var(--font-ui);white-space:nowrap;cursor:pointer}
+.fd-runbtn{background:var(--surface-2);color:var(--text)}
+.fd-runbtn:hover,.fd-runbtn[aria-expanded="true"]{background:var(--surface-3)}
+.fd-pill{background:var(--primary);color:var(--on-primary);max-width:240px}
+.fd-pill .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.fd-pill .car{flex:none}
+.fd-runbtn:focus-visible,.fd-pill:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+
+/* ── the menus: "Run…" (320 wide, under its pill, right-aligned) and the lightbox's "Run with this video" ── */
+.st-pop.fd-menu{width:320px;box-sizing:border-box;padding:8px;gap:2px}
+.st-pop.fd-runmenu{top:calc(100% + 6px);right:0;max-height:min(560px,calc(100vh - 120px));overflow-y:auto}
+.fd-menu-g{display:flex;flex-direction:column;gap:2px}
+.fd-menu-h{font-size:12px;line-height:1.3;color:var(--text-3);padding:8px 12px 4px}
+.fd-menu-row{appearance:none;border:0;display:flex;align-items:center;gap:10px;height:40px;flex:none;padding:0 12px;border-radius:12px;
+  background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer;min-width:0}
+.fd-menu-row:hover,.fd-menu-row:focus-visible{background:var(--surface-3);outline:none}
+.fd-menu-row .nm{flex:1;min-width:0;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fd-menu-row .mt{flex:none;font-size:12px;color:var(--text-3);white-space:nowrap}
+.fd-menu-note{font-size:12px;color:var(--text-3);padding:8px 12px}
+.fd-menu-line{display:block;height:1px;background:var(--line);margin:6px 4px;flex:none}
+.st-app .fd-menu-all,.fd-menu-all{font-size:13px;color:var(--text-2);padding:6px 12px;text-decoration:underline;text-underline-offset:2px}
+.fd-menu-all:hover{color:var(--text)}
+
+/* ── the gallery: a run's scrim badge under the ▶ (the handoff: top 38, left 10; phone top 30, left 6) — a link.
+   Daniel, 2026-10-07: the plug glyph alone (the words in the tooltip) — a 22 px round scrim ── */
+.st-app .st-badge.fd-runbadge{left:10px;top:38px;z-index:2;width:22px;height:22px;padding:0;justify-content:center;gap:0;box-sizing:border-box;pointer-events:auto;
+  border-radius:50%}
+.fd-runbadge svg{flex:none;width:12px;height:12px}
+.fd-runbadge:hover{filter:brightness(1.25)}
+.fd-runbadge:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+
+/* ── the lightbox rail: RailRun (RailBits) on --surface-2 r14 ── */
+.fd-railrun{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:var(--surface-2);min-width:0}
+.fd-railrun .hd{display:flex;align-items:baseline;gap:8px;min-width:0}
+.fd-railrun .hd b{font-size:12.5px;font-weight:700;flex:none}
+.fd-railrun .hd .t{font-size:12px;color:var(--text-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fd-railrun .hd a{flex:none;font-size:12px;color:var(--text-2);text-decoration:underline;text-underline-offset:2px}
+.fd-railrun .hd a:hover{color:var(--text)}
+.fd-railrun .rows{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:10px;row-gap:6px;align-items:baseline;font-size:12px}
+.fd-railrun .rw{display:contents}
+.fd-railrun .rw .nm{min-width:0;line-height:1.35;overflow-wrap:anywhere}
+.fd-railrun .rw .tm{color:var(--text-2);white-space:nowrap;text-align:right}
+.fd-railrun .rw .c{color:var(--text-3);white-space:nowrap;text-align:right}
+.fd-railrun .tot{display:flex;align-items:baseline;gap:8px;font-size:12px;padding-top:6px;border-top:1px solid var(--line)}
+.fd-railrun .tot>span:first-child{flex:1;color:var(--text-2)}
+.fd-railrun .num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+
+/* ── the lightbox foot: Run again (R) + Run with… — its popover above the foot, the rail's width ── */
+.fd-lbfoot{position:relative}
+.st-pop.fd-runwith{position:absolute;left:0;right:0;bottom:calc(100% + 8px);top:auto;width:auto}
+
+/* ── phone (≤ 700 px): the 3-up grid and the wrapping header are stone.css's; the lightbox is one column with
+   Download · Run again pinned (the shell's ✕ · Download · Reuse hidden) and ✕ on the media ── */
+.fd-lbx{display:none}
+@media (max-width:700px){
+  .st-app .st-badge.fd-runbadge{left:6px;top:30px;width:20px;height:20px}
+  .fd-runwrap .fd-runbtn,.fd-charwrap .fd-pill{padding:0 14px}
+  .st-pop.fd-menu:not(#_){gap:2px}
+  .fd-root .rs-lb-pfoot{display:none}
+  .fd-root .rs-lb-foot{display:block;position:fixed;left:0;right:0;bottom:0;z-index:5;margin:0;
+    padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--ground);border-top:1px solid var(--line)}
+  .fd-lbpfoot{display:flex;gap:8px}
+  .fd-lbpfoot>button{appearance:none;border:0;height:48px;border-radius:var(--r-pill);font:600 15px/1 var(--font-ui);display:inline-flex;
+    align-items:center;justify-content:center;cursor:pointer}
+  .fd-lbpfoot>.dl{flex:none;padding:0 18px;background:var(--surface-2);color:var(--text)}
+  .fd-lbpfoot>.again{flex:1;background:var(--primary);color:var(--on-primary);font-weight:700}
+  .fd-lbpfoot>button:disabled{opacity:.45;cursor:default}
+  .fd-lbpfoot>button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+  .fd-lbx{display:flex;position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;z-index:3;width:40px;height:40px;border:0;
+    border-radius:50%;align-items:center;justify-content:center;background:var(--scrim);color:#fff;font:600 15px/1 var(--font-ui);cursor:pointer}
+}

@@ -22,7 +22,7 @@
 //   · a click on a row (anywhere but its pictures / links) swaps the rail for that photo's detail
 //     (SwapItemDetail); the same row, Escape or "← Batch" brings the batch rail back;
 //   · the rail: the character (live thumbnail) + "80 steps · ×2 per photo · seed 482913", the pictures
-//     every photo uses, the notes, the four counts, the cost split (RunPod GPU vs Prompt enhance, the
+//     every photo uses, the notes, the four counts, the cost split (RunPod GPU vs Gemini, the
 //     failed photos' GPU time), Download · zip, Resume / Retry n failed, Send to Board, Cancel batch,
 //     Reuse these inputs (→ Bulk › Photos, swapSeedOf).
 // A settled (or cancelled) batch grows the tiles for review, like Wan's. A picture opens the lightbox
@@ -464,7 +464,7 @@ function Rail({
         )}
         <div className="notes">
           <span className="st-label">Notes · every photo</span>
-          <p title={v.task.trim() || undefined}>{v.task.trim() || "None — Prompt enhance writes each prompt from the pictures."}</p>
+          <p title={v.task.trim() || undefined}>{v.task.trim() || "None — Gemini writes each prompt from the pictures."}</p>
           {(ownNotes > 0 || ownClothing > 0) && (
             <span className="own">
               {[
@@ -507,7 +507,7 @@ function Rail({
           </div>
           <div className="r">
             <span>
-              Prompt enhance · <span className="num">{written}</span> {written === 1 ? "prompt" : "prompts"}
+              Gemini · <span className="num">{written}</span> {written === 1 ? "prompt" : "prompts"}
             </span>
             <span className="num">{fmtUsd(prompt)}</span>
           </div>

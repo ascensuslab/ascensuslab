@@ -12,7 +12,7 @@
 //     (a wardrobe outfit, its own on / off) and the extras, the same for every photo; the folder
 //     button opens the Wardrobe finder · line · "Notes for the prompt · every photo" (Daniel,
 //     2026-09-29: "notes looks like it won't be appended") — the one textarea Gemini writes every
-//     photo's prompt from, Studio's Notes box: "read by prompt enhance" in its corner (the long
+//     photo's prompt from, Studio's Notes box: "read by Gemini" in its corner (the long
 //     line under the box is gone — it was cut at 1440), or the Queue run's error there (red).
 //   Right: RunColumn wide (210, the clips bar's) with `image` — Steps, Batch (×n per photo), Seed;
 //     "$0.064 / image", under it the batch's line: "12 photos × 2 = 24 images · $1.66 · about 5:30 ·
@@ -341,7 +341,7 @@ export default function BulkPhotoBar({ selection, onClearSelection, onPickPhotos
           </label>
         ) : (
           <label className="cap" htmlFor="st-bp-notes">
-            read by prompt enhance
+            read by Gemini
           </label>
         )}
       </div>

@@ -70,6 +70,13 @@ const readRows = (ids: string[]) =>
 
 // ── the snapshot (see the header) ────────────────────────────────────────────
 
+/** The kind backfill's filter (PostgREST or()) for the Video and the Image views: the bespoke rows of that kind, and
+ *  (RB1, 2026-10-07) the model runs of that kind that carry a character — the feed's runs (jobs.ts isFeedRun). */
+export const FEED_BACKFILL = {
+  video: "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.eq.video,character_id.not.is.null)",
+  swap: "mode.eq.swap,and(mode.eq.model,params->run->>kind.eq.image,character_id.not.is.null)",
+} as const;
+
 export const SNAPSHOT_MAX_ROWS = HYDRATE_LIMIT;
 export const SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60_000;
 /** the write waits this long after the last change */
@@ -310,6 +317,10 @@ export function useJobsFeed() {
   // The Studio asks for "video" and "swap" (the Image tab's results, mode='swap',
   // 2026-09-29), "upscale", and "carousel" (the slides, mode='carousel', 2026-10-04 —
   // one row per slide); the "images" kind stays harmless.
+  // RB1 (2026-10-07): the feed's model runs (jobs.ts isFeedRun — a run about a character, e.g. a workflow's Wan video)
+  // backfill with their kind: "video" also asks for video runs with a character_id, "swap" for image runs
+  // (FEED_BACKFILL — a nested and() in PostgREST's or()); a PostgREST that refuses the JSON path answers an error and
+  // the kind is asked again in the shape from before. The snapshot rules above are unchanged (a backfill is a read).
   const hydratedKinds = useRef<Set<string>>(new Set());
   const hydrateFilter = useCallback((f: string) => {
     if (f !== "video" && f !== "images" && f !== "swap" && f !== "upscale" && f !== "carousel") return;
@@ -317,15 +328,23 @@ export function useJobsFeed() {
     hydratedKinds.current.add(f);
     (async () => {
       const supabase = createClient();
-      const base = supabase
-        .from("generations")
-        .select(ROW_COLUMNS)
-        .is("archived_at", null)
-        .is("dismissed_at", null)
-        .order("created_at", { ascending: false })
-        .limit(HYDRATE_LIMIT);
-      const { data: rows } =
-        f === "video" ? await base.in("mode", ["video", "upscale"]) : f === "swap" || f === "upscale" || f === "carousel" ? await base.eq("mode", f) : await base.or("mode.is.null,mode.neq.video");
+      const base = () =>
+        supabase
+          .from("generations")
+          .select(ROW_COLUMNS)
+          .is("archived_at", null)
+          .is("dismissed_at", null)
+          .order("created_at", { ascending: false })
+          .limit(HYDRATE_LIMIT);
+      let res =
+        f === "video" || f === "swap"
+          ? await base().or(FEED_BACKFILL[f])
+          : f === "upscale" || f === "carousel"
+            ? await base().eq("mode", f)
+            : await base().or("mode.is.null,mode.neq.video");
+      // the shape from before (no model runs) when the JSON path was refused
+      if (res.error && (f === "video" || f === "swap")) res = f === "video" ? await base().in("mode", ["video", "upscale"]) : await base().eq("mode", "swap");
+      const rows = res.data;
       if (rows?.length) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
     })();
   }, []);

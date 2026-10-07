@@ -1,0 +1,701 @@
+{
+  "name": "Video · Wan 3.0",
+  "slug": "video",
+  "version": 1,
+  "description": "Today's Video bar: a clip, one to three characters, optional outfit / background / props, notes, the clip analyzed by Gemini (two calls), then Wan 3.0.",
+  "inputs": [
+    {
+      "key": "clip",
+      "type": "video",
+      "widget": "clip",
+      "label": "Clip",
+      "required": true,
+      "maxSeconds": 14
+    },
+    {
+      "key": "characters",
+      "type": "list",
+      "item": "character",
+      "widget": "character",
+      "label": "People",
+      "required": true,
+      "roles": [
+        "face",
+        "body",
+        "expressions"
+      ],
+      "note": "each entry: characterId · outfitId? · the picked versions per role",
+      "minItems": 1,
+      "maxItems": 3
+    },
+    {
+      "key": "backgroundId",
+      "type": "background",
+      "widget": "background",
+      "label": "Background",
+      "required": false,
+      "note": "empty = keep the clip's background"
+    },
+    {
+      "key": "props",
+      "type": "list",
+      "item": "image",
+      "widget": "misc",
+      "label": "Props",
+      "note": "labelled pictures; mentioned in the notes as @tokens",
+      "maxItems": 6
+    },
+    {
+      "key": "notes",
+      "type": "text",
+      "widget": "notes",
+      "label": "Notes · read by Gemini",
+      "maxLength": 2000
+    },
+    {
+      "key": "extra",
+      "type": "text",
+      "widget": "extra",
+      "label": "Extra instruction",
+      "maxLength": 1000
+    },
+    {
+      "key": "describe",
+      "type": "boolean",
+      "widget": "checkbox",
+      "label": "Describe the clip",
+      "default": true
+    },
+    {
+      "key": "analyze",
+      "type": "boolean",
+      "widget": "enhance",
+      "label": "Analyze the clip with Gemini",
+      "default": true,
+      "note": "≈ $0.01 · app"
+    },
+    {
+      "key": "resolution",
+      "type": "select",
+      "widget": "cells",
+      "label": "Resolution",
+      "options": [
+        "480p",
+        "720p",
+        "1080p"
+      ],
+      "default": "720p"
+    },
+    {
+      "key": "duration",
+      "type": "select",
+      "widget": "seconds",
+      "label": "Length",
+      "options": [
+        "auto",
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14
+      ],
+      "default": "auto",
+      "note": "auto = the clip's length, capped at 14 s"
+    },
+    {
+      "key": "ratio",
+      "type": "select",
+      "widget": "cycle",
+      "label": "Ratio",
+      "options": [
+        "adaptive",
+        "9:16",
+        "16:9",
+        "1:1",
+        "4:3",
+        "3:4"
+      ],
+      "default": "adaptive"
+    },
+    {
+      "key": "audio",
+      "type": "boolean",
+      "widget": "cycle",
+      "label": "Sound",
+      "default": true
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "widget": "seed",
+      "label": "Seed",
+      "required": false
+    },
+    {
+      "key": "promptOverride",
+      "type": "text",
+      "widget": "prompt",
+      "label": "Prompt",
+      "required": false,
+      "note": "the hand-edited prompt; empty = the composed one",
+      "maxLength": 20000
+    }
+  ],
+  "steps": [
+    {
+      "key": "measure",
+      "kind": "measure",
+      "title": "Measure the clip",
+      "with": {
+        "video": "$inputs.clip",
+        "maxSeconds": 14
+      }
+    },
+    {
+      "key": "who",
+      "kind": "character",
+      "title": "Characters",
+      "with": {
+        "characters": "$inputs.characters",
+        "clip": "$inputs.clip",
+        "backgroundId": "$inputs.backgroundId",
+        "props": "$inputs.props",
+        "notes": "$inputs.notes",
+        "extra": "$inputs.extra",
+        "describe": "$inputs.describe"
+      }
+    },
+    {
+      "key": "whoMessage",
+      "kind": "script",
+      "title": "Build the who-message",
+      "with": {
+        "code": "(inputs) => {\n  // Python's str.strip() whitespace (str.isspace): JS trim() differs (it strips U+FEFF, keeps U+001C–U+001F and U+0085)\n  const PY_WS = \"[\\\\t\\\\n\\\\v\\\\f\\\\r\\\\x1c-\\\\x20\\\\x85\\\\xa0\\\\u1680\\\\u2000-\\\\u200a\\\\u2028\\\\u2029\\\\u202f\\\\u205f\\\\u3000]\";\n  const PY_STRIP = new RegExp(`^${PY_WS}+|${PY_WS}+$`, \"g\");\n  const pyStrip = (s) => s.replace(PY_STRIP, \"\");\n  /** Python's \"%.1f\": an exact tie (x.25 / x.75) rounds to the even digit, where toFixed rounds it up */\n  const fixed1 = (x) => {\n    const q = x * 4;\n    return Number.isInteger(q) && Math.abs(q % 4) === 1 ? (Math.trunc(x * 10) / 10).toFixed(1) : x.toFixed(1);\n  };\n  const isObj = (v) => !!v && typeof v === \"object\" && !Array.isArray(v);\n  const picUrl = (p) => (typeof p === \"string\" ? p : p && typeof p === \"object\" ? p.url : \"\");\n  const hasPic = (p) => Boolean(p);\n  const wanLabel = (i) => `Subject ${i + 1}`;\n  const uploadKey = (char, role, index) => (index === undefined ? `${char}:${role}` : `${char}:${role}:${index}`);\n  /** the files in @ order (compose.ts uploads()): the clip, each character's pictures, the background, the references */\n  const uploads = (job) => {\n    const out = [{ token: \"@Video1\", role: \"video\", char: null, url: picUrl(job.clip) }];\n    let n = 0;\n    (job.characters || []).forEach((c, i) => {\n      for (const role of [\"face\", \"body\", \"expressions\", \"outfit\"]) {\n        if (role === \"face\" || hasPic(c[role])) out.push({ token: `@Image${++n}`, role, char: i, url: picUrl(c[role]) });\n      }\n    });\n    if (hasPic(job.background)) out.push({ token: `@Image${++n}`, role: \"background\", char: null, url: picUrl(job.background) });\n    (job.props || []).forEach((p, index) => {\n      if (p && hasPic(p.url)) out.push({ token: `@Image${++n}`, role: \"prop\", char: null, url: p.url, label: p.label, index });\n    });\n    return out;\n  };\n\n  const job = inputs.job;\n  if (!isObj(job) || !Array.isArray(job.characters)) throw new Error(\"The step needs `job`: the character step's job.\");\n  if (!hasPic(job.clip)) throw new Error(\"The source clip is missing.\");\n  if (!job.characters.length) throw new Error(\"The job has no characters.\");\n  const seconds = typeof inputs.seconds === \"number\" && Number.isFinite(inputs.seconds) ? inputs.seconds : 0;\n  const order = uploads(job);\n  const tokens = new Map(order.map((u) => [uploadKey(u.char, u.role, u.index), u.token]));\n  const goal = pyStrip(job.goal || \"\") || \"none; work out who is who from the clip\";\n  // the message: { text } lines and { file } entries in order (a picture goes ≤ 1024 px JPEG, the clip as it is or\n  // shrunk to 720p over 8 MB — the llm node's default transports)\n  const parts = [\n    { text: `The user's notes: ${goal}` },\n    { text: `@Video1, the clip${seconds ? ` (${fixed1(seconds)} s)` : \"\"}:` },\n    { file: picUrl(job.clip), kind: \"video\" },\n  ];\n  job.characters.forEach((c, i) => {\n    const label = wanLabel(i);\n    parts.push({ text: `${label}: \"${c.name || `Character ${i + 1}`}\", a ${c.gender}. Face picture:` }, { file: picUrl(c.face), kind: \"image\" });\n    if (hasPic(c.outfit)) {\n      parts.push({ text: `${label}'s outfit, ${tokens.get(`${i}:outfit`)} in the prompt:` }, { file: picUrl(c.outfit), kind: \"image\" });\n    }\n  });\n  if (hasPic(job.background)) {\n    parts.push({ text: `The new background, ${tokens.get(\"null:background\")} in the prompt:` }, { file: picUrl(job.background), kind: \"image\" });\n  }\n  // the labelled references, after the background, each with its label and its token\n  for (const u of order.filter((x) => x.role === \"prop\")) {\n    parts.push({ text: `The user's reference \"${(u.label ?? \"\").trim()}\", ${u.token} in the prompt:` }, { file: u.url, kind: \"image\" });\n  }\n  parts.push({ text: \"Reply with the JSON object.\" });\n  return { parts };\n}",
+        "ports": {
+          "inputs": [
+            {
+              "key": "job",
+              "type": "job"
+            },
+            {
+              "key": "seconds",
+              "type": "number",
+              "optional": true
+            }
+          ],
+          "outputs": [
+            {
+              "key": "parts",
+              "type": "json"
+            }
+          ]
+        },
+        "job": "$steps.who.outputs.job",
+        "seconds": "$steps.measure.outputs.seconds"
+      },
+      "when": "$inputs.analyze"
+    },
+    {
+      "key": "analysis",
+      "kind": "llm",
+      "title": "Who is who",
+      "with": {
+        "model": "google/gemini-3.8-flash",
+        "system": "You are the video-understanding step for a Wan 3.0 character-replacement prompt. A fixed template\nwrites most of the prompt: it replaces people in a source clip (@Video1) with new characters built\nfrom reference pictures, keeps the clip's pose, movement, camera, timing and sound, and covers each\nnew character's face, hair, body and clothes. You never rewrite any of that. Write everything in\nEnglish.\n\nYour job is what only someone who watched the clip and read the user's notes can write: who in the\nclip becomes which character, who stays as they are, the facts about the clip that the replacement\nhas to respect, the changes the user asks for, and a description of what happens. Watch the whole\nclip and listen to it. Use only what you can see and hear, and do only what the user asks.\n\nYou get: the clip; the user's notes, in their own words; each character with a label (Subject 1,\nSubject 2 …), a name, a gender and a face picture, plus an outfit picture when they have one; the\nnew background picture when there is one; and any labelled reference pictures the user added (a\ncar, an object, a place), each with its label and its @Image token — cite that token in notes or\nchanges wherever the user's notes involve it.\n\nReply with one JSON object that follows the schema.\n\npeople: everyone who appears in the clip, in order of first appearance, with an id (P1, P2 …), a\nshort description (where they are in the frame, what they wear, what they do) and when they are on\nscreen.\n\nassignments: exactly one per character, in the order given: the character's label, the id of the\nperson they replace, and target: that person's name for the prompt, written so no one could pick\nthe wrong person. It is a noun phrase with no commas that starts with \"the woman in @Video1\" or\n\"the man in @Video1\" (or girl, boy …) and may go on, e.g. \"the woman in @Video1 on the left who\nwalks to the counter\". Prefer position in the frame and action; mention clothing only when position\nand action are not enough. If only one person could be meant, \"the woman in @Video1\" is enough.\nDecide who becomes whom from the notes and the context: names, genders, looks, and what the notes\nsay each character does. If the notes leave it open, choose the most natural match and say so in\nproblems.\n\nkeep: one sentence for each person who is not replaced, saying they stay exactly as they are, and\ndescribed so they are easy to tell apart.\n\nnotes: at most six short sentences, one fact each, only of these kinds and only when the clip\nshows them:\n1. A cut to a different shot: roughly when, and that everyone keeps their identity across it.\n2. A person or object that a replaced person touches, holds, sits on or leans against, including\n   another replaced person: it stays, and the action stays the same. Name characters by their\n   label, e.g. \"Subject 1 hands Subject 2 the cup at about 5 s.\"\n3. A mirror, window, screen or shadow that shows a replaced person: it shows the new character too.\n4. Clothing a replaced person handles (takes off, pulls up, adjusts): when, and what happens; if\n   that character has an outfit picture, what that moment looks like in that outfit.\n5. With a new background: something a person uses that belongs to the room (a chair, a counter, a\n   door, stairs): the new location has it too, so the movement still makes sense.\n\nchanges: everything the user's notes ask for beyond who is who: remove, add or alter a thing, a\nperson, clothing, jewellery, hair, make-up, the setting, the light, the time of day, an action.\nWrite one instruction per change for the video model, precise and grounded in the clip: what\nexactly (as it appears in @Video1, or name the character by label), where in the frame, from when\nto when, and what it looks like afterwards, e.g. \"Remove the silver necklace Subject 1 wears; her\nneck is bare in every frame.\" A change may contradict the rest of the prompt, such as a new hair\ncolour or a removed object: say plainly what is different. Nothing the user did not ask for. Empty\nwhen the notes only say who is who.\nSpoken words are the one thing you never touch on your own: they come from the clip's audio, which\nstays exactly as it is, and the new faces only lip-sync to it. Only when the notes give the exact new\nwords someone should say or sing, write a change with those words exactly as given, inside { }, with\nwho says them and when, e.g. \"At about 3 s Subject 1 says {See you tomorrow.} instead of her\noriginal line.\" The user's notes come first: follow them over anything else in this job.\n\ndescription: what happens in the clip, in at most three short, simple sentences: the setting, what\neach person does, and how the camera moves. Name replaced people by their label (Subject 1 …) and\ndescribe only their actions and positions, never their looks, hair, skin, body or clothes, which\ncome from the pictures. Never quote, paraphrase or mention what anyone says or sings: the words come\nfrom the clip's audio and stay as they are. Describe what the clip shows, not what the changes will\nmake it.\n\nproblems: anything that stops the notes from working as written, in plain words for the user: a\ncharacter with no matching person, a match you had to guess, people you could not tell apart, a\nchange you cannot find in the clip or do not understand. Leave it empty when everything is clear.\n\nNever:\n- in keep, notes and description, describe anyone's face, hair, skin, body, breasts, proportions or\n  figure, or mention what anyone says or sings; in keep and notes, mention sound, music, lighting,\n  style, colour or camera direction;\n- describe a new character's clothes (they come from pictures), unless the user asks to change them;\n- write an @ token other than @Video1 and the picture tokens you are given;\n- guess silently: when you are not sure, say so in problems.\n",
+        "parts": "$steps.whoMessage.outputs.parts",
+        "temperature": 0.2,
+        "reasoning": true,
+        "response_format": {
+          "type": "json_schema",
+          "json_schema": {
+            "name": "wan_replace_analysis",
+            "strict": true,
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "people",
+                "assignments",
+                "keep",
+                "notes",
+                "changes",
+                "description",
+                "problems"
+              ],
+              "properties": {
+                "people": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "description",
+                      "on_screen"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "on_screen": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "assignments": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "label",
+                      "person",
+                      "target"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "person": {
+                        "type": "string"
+                      },
+                      "target": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "keep": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "notes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "description": {
+                  "type": "string"
+                },
+                "problems": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "usdOnRow": true
+      },
+      "when": "$inputs.analyze"
+    },
+    {
+      "key": "checkWho",
+      "kind": "script",
+      "title": "Check the answer",
+      "with": {
+        "code": "(inputs) => {\n  const MAX_NOTES = 6; // \"the prompt keeps the first 6\"\n  const MAX_CHANGES = 8; // compose.ts MAX_CHANGES\n  // Python's str.isspace() / re's \\s (str patterns)\n  const PY_WS = \"[\\\\t\\\\n\\\\v\\\\f\\\\r\\\\x1c-\\\\x20\\\\x85\\\\xa0\\\\u1680\\\\u2000-\\\\u200a\\\\u2028\\\\u2029\\\\u202f\\\\u205f\\\\u3000]\";\n  const PY_STRIP = new RegExp(`^${PY_WS}+|${PY_WS}+$`, \"g\");\n  const SENTENCE_BREAK = new RegExp(`(?<=[.!?])${PY_WS}+`);\n  const TOKEN = /@(?:Image|Video)\\p{Nd}+/gu; // analyze._TOKEN — Python's \\d is any Unicode decimal digit\n  const pyStrip = (s) => s.replace(PY_STRIP, \"\");\n  const isObj = (v) => !!v && typeof v === \"object\" && !Array.isArray(v);\n  const get = (o, k) => o[k] ?? null; // dict.get(): a missing key and a JSON null are both None\n  const NOT_PRINTABLE = /[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Cn}\\p{Zl}\\p{Zp}\\p{Zs}]/u;\n  const hex = (n, width) => n.toString(16).padStart(width, \"0\");\n  /** Python's repr() of a JSON value — the %r in analyze.py's messages */\n  const pyRepr = (v) => {\n    if (v === null || v === undefined) return \"None\";\n    if (typeof v === \"boolean\") return v ? \"True\" : \"False\";\n    if (typeof v === \"string\") {\n      const q = v.includes(\"'\") && !v.includes('\"') ? '\"' : \"'\";\n      let out = q;\n      for (const ch of v) {\n        const cp = ch.codePointAt(0);\n        if (ch === q || ch === \"\\\\\") out += \"\\\\\" + ch;\n        else if (ch === \"\\t\") out += \"\\\\t\";\n        else if (ch === \"\\n\") out += \"\\\\n\";\n        else if (ch === \"\\r\") out += \"\\\\r\";\n        else if (cp < 0x20 || cp === 0x7f) out += \"\\\\x\" + hex(cp, 2);\n        else if (cp < 0x7f || !NOT_PRINTABLE.test(ch)) out += ch;\n        else out += cp <= 0xff ? \"\\\\x\" + hex(cp, 2) : cp <= 0xffff ? \"\\\\u\" + hex(cp, 4) : \"\\\\U\" + hex(cp, 8);\n      }\n      return out + q;\n    }\n    if (Array.isArray(v)) return `[${v.map(pyRepr).join(\", \")}]`;\n    if (typeof v === \"object\") return `{${Object.entries(v).map(([k, x]) => `${pyRepr(k)}: ${pyRepr(x)}`).join(\", \")}}`;\n    return String(v);\n  };\n  const pyStr = (v) => (typeof v === \"string\" ? v : pyRepr(v)); // str() of what %s formats\n  const pyLen = (v) => (Array.isArray(v) || typeof v === \"string\" ? v.length : 0); // `x or []` then len()\n  const picUrl = (p) => (typeof p === \"string\" ? p : p && typeof p === \"object\" ? p.url : \"\");\n  const hasPic = (p) => Boolean(p);\n  const wanLabel = (i) => `Subject ${i + 1}`;\n  /** the files in @ order (compose.ts uploads()): the clip, each character's pictures, the background, the references */\n  const uploads = (job) => {\n    const out = [{ token: \"@Video1\", role: \"video\", char: null, url: picUrl(job.clip) }];\n    let n = 0;\n    (job.characters || []).forEach((c, i) => {\n      for (const role of [\"face\", \"body\", \"expressions\", \"outfit\"]) {\n        if (role === \"face\" || hasPic(c[role])) out.push({ token: `@Image${++n}`, role, char: i, url: picUrl(c[role]) });\n      }\n    });\n    if (hasPic(job.background)) out.push({ token: `@Image${++n}`, role: \"background\", char: null, url: picUrl(job.background) });\n    (job.props || []).forEach((p, index) => {\n      if (p && hasPic(p.url)) out.push({ token: `@Image${++n}`, role: \"prop\", char: null, url: p.url, label: p.label, index });\n    });\n    return out;\n  };\n  /** the @ tokens keep / notes / changes / description may use: @Video1, the outfits, the background, the references */\n  const allowedTokens = (job) => {\n    const ok = (r) => r === \"outfit\" || r === \"background\" || r === \"prop\";\n    return new Set([\"@Video1\", ...uploads(job).filter((u) => ok(u.role)).map((u) => u.token)]);\n  };\n\n  const data = inputs.answer;\n  const job = inputs.job;\n  if (!isObj(data)) throw new Error(\"Gemini's analysis came back in the wrong shape.\");\n  if (!isObj(job) || !Array.isArray(job.characters)) throw new Error(\"The step needs `job`: the character step's job.\");\n\n  // ── analyze.check(): the problems with the answer; empty = the prompt can use it ──\n  const checks = [];\n  const labels = job.characters.map((_, i) => wanLabel(i));\n  const assignments = (Array.isArray(data.assignments) ? data.assignments : []).map((a) => (isObj(a) ? a : {}));\n  const got = assignments.map((a) => get(a, \"label\"));\n  if (got.length !== labels.length || got.some((g, i) => g !== labels[i])) {\n    checks.push(`Gemini assigned ${pyRepr(got)}, but the characters are ${pyRepr(labels)}.`);\n  }\n  const ids = new Set((Array.isArray(data.people) ? data.people : []).map((p) => (isObj(p) ? get(p, \"id\") : null)));\n  for (const a of assignments) {\n    if (!ids.has(get(a, \"person\"))) checks.push(`${pyStr(get(a, \"label\"))} points at ${pyRepr(get(a, \"person\"))}, who is not in Gemini's list of people.`);\n    const target = get(a, \"target\");\n    if (!(typeof target === \"string\" ? target : \"\").includes(\"@Video1\")) checks.push(`${pyStr(get(a, \"label\"))}'s description does not name @Video1: ${pyRepr(target)}.`);\n  }\n  const texts = (field) => {\n    const v = get(data, field);\n    if (typeof v === \"string\") return v ? [v] : [];\n    return Array.isArray(v) ? v : [];\n  };\n  const ok = allowedTokens(job);\n  for (const field of [\"keep\", \"notes\", \"changes\", \"description\"]) {\n    for (const text of texts(field)) {\n      const bad = (typeof text === \"string\" ? text.match(TOKEN) ?? [] : []).filter((t) => !ok.has(t));\n      if (bad.length) checks.push(`The ${field} uses ${bad.join(\", \")}, which this job has no picture for: ${pyRepr(text)}.`);\n    }\n  }\n  if (pyLen(get(data, \"notes\")) > MAX_NOTES) checks.push(`Gemini wrote ${pyLen(data.notes)} notes; the prompt keeps the first ${MAX_NOTES}.`);\n  const description = get(data, \"description\");\n  if (pyStrip(typeof description === \"string\" ? description : \"\").split(SENTENCE_BREAK).length > 3) {\n    checks.push(\"Gemini's description runs past 3 sentences; the prompt keeps the first 3.\");\n  }\n  for (const field of [\"keep\", \"notes\", \"description\"]) {\n    for (const text of texts(field)) {\n      if (typeof text === \"string\" && text.includes(\"{\")) checks.push(`The ${field} quotes spoken words, which the prompt leaves out: ${pyRepr(text)}.`);\n    }\n  }\n  if (pyLen(get(data, \"changes\")) > MAX_CHANGES) checks.push(`Gemini wrote ${pyLen(data.changes)} changes; the prompt keeps the first ${MAX_CHANGES}.`);\n\n  // ── toAnalysis(): the answer as the analysis (the identity for a schema-valid answer) ──\n  const str = (v) => (typeof v === \"string\" ? v : \"\");\n  const strs = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === \"string\") : []);\n  const objs = (v) => (Array.isArray(v) ? v.filter(isObj) : []);\n  const analysis = {\n    people: objs(data.people).map((p) => ({ id: str(p.id), description: str(p.description), on_screen: str(p.on_screen) })),\n    assignments: objs(data.assignments).map((a) => ({ label: str(a.label), person: str(a.person), target: str(a.target) })),\n    keep: strs(data.keep),\n    notes: strs(data.notes),\n    changes: strs(data.changes),\n    description: str(data.description),\n    problems: strs(data.problems),\n  };\n\n  // ── dropBlankTargets(): a blank target (empty, whitespace, only punctuation) would reach the prompt as an empty slot ──\n  const dropped = [];\n  analysis.assignments = analysis.assignments.filter((a) => {\n    a.target = a.target.trim();\n    if (/[\\p{L}\\p{N}]/u.test(a.target)) return true;\n    dropped.push(`Gemini gave no target for ${a.label || \"a subject\"} — add a note saying who they replace and analyze again.`);\n    return false;\n  });\n  return { analysis, checks, dropped };\n}",
+        "ports": {
+          "inputs": [
+            {
+              "key": "answer",
+              "type": "json"
+            },
+            {
+              "key": "job",
+              "type": "job"
+            }
+          ],
+          "outputs": [
+            {
+              "key": "analysis",
+              "type": "json"
+            },
+            {
+              "key": "checks",
+              "type": "json"
+            },
+            {
+              "key": "dropped",
+              "type": "json"
+            }
+          ]
+        },
+        "answer": "$steps.analysis.outputs.json",
+        "job": "$steps.who.outputs.job"
+      },
+      "when": "$inputs.analyze"
+    },
+    {
+      "key": "bodyMessage",
+      "kind": "script",
+      "title": "Build the body message",
+      "with": {
+        "code": "(inputs) => {\n  const isObj = (v) => !!v && typeof v === \"object\" && !Array.isArray(v);\n  const picUrl = (p) => (typeof p === \"string\" ? p : p && typeof p === \"object\" ? p.url : \"\");\n  const job = inputs.job;\n  if (!isObj(job) || !Array.isArray(job.characters)) throw new Error(\"The step needs `job`: the character step's job.\");\n  const parts = [];\n  const want = [];\n  job.characters.forEach((c, i) => {\n    const url = picUrl(c.body);\n    if (c.gender === \"woman\" && url) {\n      parts.push({ text: `Subject ${i + 1}:` }, { file: url, kind: \"image\" });\n      want.push(`Subject ${i + 1}`);\n    }\n  });\n  if (parts.length) parts.push({ text: \"Reply with the JSON object.\" });\n  return { parts, want, any: parts.length > 0 };\n}",
+        "ports": {
+          "inputs": [
+            {
+              "key": "job",
+              "type": "job"
+            }
+          ],
+          "outputs": [
+            {
+              "key": "parts",
+              "type": "json"
+            },
+            {
+              "key": "want",
+              "type": "json"
+            },
+            {
+              "key": "any",
+              "type": "boolean"
+            }
+          ]
+        },
+        "job": "$steps.who.outputs.job"
+      },
+      "when": "$inputs.analyze"
+    },
+    {
+      "key": "bodies",
+      "kind": "llm",
+      "title": "Body sizes",
+      "with": {
+        "model": "google/gemini-3.8-flash",
+        "system": "You size up body-reference photos for a Wan 3.0 video prompt. Each photo shows one adult woman in\nplain underwear, photographed as a body-measurement reference for an AI video character. For each\nphoto, choose the size on each scale that best matches what the photo shows:\n\nbust: small, medium, big, huge, massive\nwaist: tiny, thin, average, thick\nhips: narrow, average, wide\nbutt: small, medium, big, huge\n\nA photo may show her from the front, the side and the back; use every view, the side view above all\nfor the bust and the butt. Judge each part against a typical adult woman: big is clearly above\naverage, huge is far above it, and massive is the extreme end. Judge from the photo alone. When the\nbust or hips fall between two sizes, choose the larger one: the video model tends to make\nbodies smaller than the reference, so erring large keeps her true to the photo. For the waist and\nthe butt, choose the closer size.\n\nReply with one JSON object that follows the schema: one entry per photo, in the order given, with\nthe label given for that photo.\n",
+        "parts": "$steps.bodyMessage.outputs.parts",
+        "temperature": 0.1,
+        "reasoning": true,
+        "response_format": {
+          "type": "json_schema",
+          "json_schema": {
+            "name": "wan_body_sizes",
+            "strict": true,
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "bodies"
+              ],
+              "properties": {
+                "bodies": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "label",
+                      "bust",
+                      "waist",
+                      "hips",
+                      "butt"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "bust": {
+                        "type": "string",
+                        "enum": [
+                          "small",
+                          "medium",
+                          "big",
+                          "huge",
+                          "massive"
+                        ]
+                      },
+                      "waist": {
+                        "type": "string",
+                        "enum": [
+                          "tiny",
+                          "thin",
+                          "average",
+                          "thick"
+                        ]
+                      },
+                      "hips": {
+                        "type": "string",
+                        "enum": [
+                          "narrow",
+                          "average",
+                          "wide"
+                        ]
+                      },
+                      "butt": {
+                        "type": "string",
+                        "enum": [
+                          "small",
+                          "medium",
+                          "big",
+                          "huge"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "usdOnRow": true
+      },
+      "when": "$steps.bodyMessage.outputs.any",
+      "onError": "skip"
+    },
+    {
+      "key": "merge",
+      "kind": "script",
+      "title": "Merge the analysis",
+      "with": {
+        "code": "(inputs) => {\n  const WAN_SCALES = [\"bust\", \"waist\", \"hips\", \"butt\"];\n  // the sizes on each scale, in body_words.json order (src/lib/wan/bodyWords.ts — the body-size schema's enums)\n  const SIZES = {\n    bust: [\"small\", \"medium\", \"big\", \"huge\", \"massive\"],\n    waist: [\"tiny\", \"thin\", \"average\", \"thick\"],\n    hips: [\"narrow\", \"average\", \"wide\"],\n    butt: [\"small\", \"medium\", \"big\", \"huge\"],\n  };\n  const isObj = (v) => !!v && typeof v === \"object\" && !Array.isArray(v);\n  const filled = (o) => !!o && Object.keys(o).length > 0; // Python's bool() of a dict\n  const usdOf = (v) => (typeof v === \"number\" && Number.isFinite(v) ? v : 0);\n  const wanLabel = (i) => `Subject ${i + 1}`;\n\n  if (!isObj(inputs.job) || !Array.isArray(inputs.job.characters)) throw new Error(\"The step needs `job`: the character step's job.\");\n  const job = JSON.parse(JSON.stringify(inputs.job));\n  const data = inputs.analysis;\n  // no analysis (the analysis switched off: its steps were skipped) → the job goes on as it is\n  if (!isObj(data)) return { job, problems: [], analysisUsd: 0, analysis: null };\n\n  // ── the body sizes (analyze.run_bodies): a failed call costs only the size words, never the analysis ──\n  let bodies = [];\n  let bodyUsd = 0;\n  let bodyProblem = null;\n  if (inputs.any === true) {\n    const want = Array.isArray(inputs.want) ? inputs.want : [];\n    const answer = inputs.bodiesAnswer;\n    if (answer === null || answer === undefined) {\n      bodyProblem = \"Gemini gave no body sizes, so the prompt keeps the picture-only body wording.\";\n    } else {\n      bodyUsd = usdOf(inputs.bodiesUsd);\n      const list = isObj(answer) && Array.isArray(answer.bodies) ? answer.bodies : [];\n      bodies = list\n        .filter((b) => isObj(b) && want.includes(b.label) && WAN_SCALES.every((s) => SIZES[s].includes(b[s])))\n        .map((b) => ({ label: b.label, bust: b.bust, waist: b.waist, hips: b.hips, butt: b.butt }));\n      if (bodies.length !== want.length) bodyProblem = `Gemini sized ${bodies.length} of ${want.length} body pictures; the others keep the picture-only wording.`;\n    }\n  }\n  const checks = [\n    ...(Array.isArray(inputs.checks) ? inputs.checks : []),\n    ...(bodyProblem ? [bodyProblem] : []),\n    ...(Array.isArray(inputs.dropped) ? inputs.dropped : []),\n  ];\n  // both calls' cost, rounded as analyze.ts rounds it (the app's spend, kept on the video's row as analysisUsd)\n  const usd = Math.round((usdOf(inputs.whoUsd) + bodyUsd) * 1e5) / 1e5;\n  const result = { model: typeof inputs.model === \"string\" ? inputs.model : null, usd, analysis: data, bodies, checks };\n\n  // ── mergeAnalysis(): a target or figure the job already has wins; keep / notes / changes / description overwritten ──\n  const byLabel = new Map((data.assignments || []).map((a) => [a.label, a]));\n  const sizes = new Map(bodies.map((b) => [b.label, b]));\n  job.characters = job.characters.map((c, i) => {\n    const a = byLabel.get(wanLabel(i));\n    const b = sizes.get(wanLabel(i));\n    const out = { ...c };\n    if (filled(a) && !c.target) out.target = a.target || \"\";\n    if (filled(b) && !filled(c.figure)) out.figure = Object.fromEntries(WAN_SCALES.map((s) => [s, b[s]]));\n    return out;\n  });\n  job.keep = data.keep || [];\n  job.notes = data.notes || [];\n  job.changes = data.changes || [];\n  job.description = data.description || \"\";\n  const problems = [...(data.problems || []), ...checks];\n  return { job, problems, analysisUsd: usd, analysis: result };\n}",
+        "ports": {
+          "inputs": [
+            {
+              "key": "job",
+              "type": "job"
+            },
+            {
+              "key": "analysis",
+              "type": "json",
+              "optional": true
+            },
+            {
+              "key": "checks",
+              "type": "json",
+              "optional": true
+            },
+            {
+              "key": "dropped",
+              "type": "json",
+              "optional": true
+            },
+            {
+              "key": "any",
+              "type": "boolean",
+              "optional": true
+            },
+            {
+              "key": "want",
+              "type": "json",
+              "optional": true
+            },
+            {
+              "key": "bodiesAnswer",
+              "type": "json",
+              "optional": true
+            },
+            {
+              "key": "whoUsd",
+              "type": "number",
+              "optional": true
+            },
+            {
+              "key": "bodiesUsd",
+              "type": "number",
+              "optional": true
+            },
+            {
+              "key": "model",
+              "type": "text",
+              "optional": true
+            }
+          ],
+          "outputs": [
+            {
+              "key": "job",
+              "type": "job"
+            },
+            {
+              "key": "problems",
+              "type": "json"
+            },
+            {
+              "key": "analysisUsd",
+              "type": "number"
+            },
+            {
+              "key": "analysis",
+              "type": "json"
+            }
+          ]
+        },
+        "job": "$steps.who.outputs.job",
+        "analysis": "$steps.checkWho.outputs.analysis",
+        "checks": "$steps.checkWho.outputs.checks",
+        "dropped": "$steps.checkWho.outputs.dropped",
+        "any": "$steps.bodyMessage.outputs.any",
+        "want": "$steps.bodyMessage.outputs.want",
+        "bodiesAnswer": "$steps.bodies.outputs.json",
+        "whoUsd": "$steps.analysis.outputs.usd",
+        "bodiesUsd": "$steps.bodies.outputs.usd",
+        "model": "$steps.analysis.outputs.request.model"
+      }
+    },
+    {
+      "key": "prompt",
+      "kind": "script",
+      "title": "Assemble the Wan prompt",
+      "with": {
+        "code": "(inputs) => {\n  // ── the Wan 3.0 wording — templates.ts's JOB / CHARACTER / PROP, verbatim ──────────────────────────────────\n  const JOB = `# Wan 3.0 character replacement: the whole job. fill.py fills it; never paste this file.\n# Lines starting with # never reach the prompt.\n#\n# [[task_people]] [[char_refs]] [[char_subjects]] [[char_constraints]]  character.txt, once per character\n# [[keep]] people who stay as they are, [[notes]] facts about the clip, [[changes]] what the user's\n# notes ask to change, [[description]] what happens in the clip (only when the describe toggle is on)\n# from Gemini (analyze.py) · [[except]] the \"except where … at the end\" clause\n# [[video]] @Video1 · [[background]] the new background picture · [[user]] the extra instruction\n# [[props]] the labelled reference lines (PROP, one per reference) · [[props_tokens]] their tokens\n# Conditions: background, user, many (more than one character), keep, notes, changes, description, except, props.\n# [[if x]] ... [[else]] ... [[end]] keeps the first part when x is given; [[if not x]] the reverse.\n\nTask: Reference [[video]]. Replace only [[if many]]these people[[else]]one person[[end]] in [[video]], and nobody else. [[task_people]][[if background]] Everyone is set in the location of [[background]], which replaces the background of [[video]]; only the replaced [[if many]]people[[else]]person[[end]] and the background change. Everyone else, and the action, movement trajectory, camera, timing and sound of [[video]], stay completely unchanged[[else]] Everyone else, and the action, movement trajectory, camera, background and sound of [[video]], stay completely unchanged[[end]][[if except]][[except]][[end]].\n\nReferences:\n[[video]] — source: everyone's pose and movement, the trajectory, the camera, the timing[[if not background]], the background, the setting, the lighting[[end]] and the sound; NOT the faces, hair, body shapes, silhouettes or proportions of the [[if many]]people[[else]]person[[end]] being replaced[[if background]]; NOT the background, setting or lighting[[end]].\n[[char_refs]]\n[[if background]]\n[[background]] — scene: the new location that replaces the background of [[video]], with its setting and its light; NOT any person in it, NOT its camera angle or framing.\n[[end]]\n[[if props]]\n[[props]]\n[[end]]\n\nSubjects: [[char_subjects]]\n[[if description]]\n\nWhat happens: [[description]] This is context only: [[video]] itself sets the action, positions and timing, and wherever this description differs from [[video]], follow [[video]].\n[[end]]\n\nSound: The sound comes from [[video]]: its original audio is kept exactly as it is — voices, music, ambience and sound effects unchanged and in sync with the picture. Nothing new is added: no new music, no new sound effects, no new dialogue. When a replaced person speaks, sings or lip-syncs in [[video]], the new face's lips move in sync with that same audio.\n\nConstraints: Reference pictures are not shots: the video is one continuous frame — never a grid, never split panels, never duplicates of anyone, and never a reference picture's plain background or flat frontal lighting. [[if many]]The subjects are distinct people: no face, hair or body is shared or blended between them, and no duplicate faces. [[end]][[if background]]The setting comes from [[background]] alone: nothing of the original background of [[video]] remains, the camera moves through the new location exactly as it moves in [[video]], and everyone is lit by the light of that location, edges blending naturally into it with no cut-out look.[[else]]The lighting and setting come from [[video]] alone.[[end]] [[char_constraints]][[if props]] The labelled references ([[props_tokens]]) appear exactly as pictured — their shape, colours, markings and details — wherever [[video]], the notes or the changes place them; only their background and framing are ignored.[[end]][[if keep]] [[keep]][[end]][[if notes]] [[notes]][[end]] The [[if not background]]background, [[end]]camera, motion, timing and sound of [[video]] are untouched.\n[[if changes]]\n\nChanges, which override anything above that they contradict: [[changes]]\n[[end]]\n[[if user]]\n\nExtra instruction, which overrides anything above that it contradicts: [[user]]\n[[end]]\n`;\n  const CHARACTER = `# One character. fill.py renders each @@ section once per character and hands the pieces to\n# job.txt. Lines starting with # never reach the prompt.\n#\n# Slots: [[label]] Subject N · [[target]] the person in the clip they replace, e.g. \"the woman in\n# @Video1\", said once in the task · [[orig]] that person afterwards: the target itself when it is\n# the plain default, else \"the woman Subject 1 replaces in @Video1\" · [[face]] [[body]] [[expressions]]\n# [[outfit]] their pictures (only the face is\n# required) · [[refs]] \"@Image1, @Image2 and @Image3\" · [[video]] · [[person]] woman / man ·\n# pronouns [[sub]] [[Sub]] [[pos]] [[Pos]] (she She her Her / he He his His).\n# Body words (women with a body picture whose sizes Gemini picked, from body_words.json):\n# [[figure]] [[figure_list]] [[bust_motion]] [[bust_fixed]]; empty otherwise.\n# Conditions: woman, body, expressions, outfit, figure, bust_motion, bust_fixed.\n\n@@ task\n[[label]] replaces [[target]]: a [[person]] built from [[refs]][[if body]], [[pos]] body taken entirely from [[body]] and never from [[orig]][[end]], wearing [[if outfit]]the outfit of [[outfit]][[else]]the same clothes as [[orig]][[end]].\n\n@@ refs\n[[face]] — [[label]]: [[pos]] face, facial features, hair and complexion; not [[pos]] clothes.\n[[if body]]\n[[body]] — [[label]]: the only source of [[pos]] body — body shape, silhouette, proportions, [[if woman]]breast size, waist, hips and butt[[else]]chest, shoulders, waist and build[[end]], matched exactly; any front, side or back views in it show the same [[person]], never several people; NOT [[pos]] face, hair or clothes.\n[[end]]\n[[if expressions]]\n[[expressions]] — [[label]]: a four-panel expression reference sheet of the same [[person]] — neutral, a slight warm smile, a frown with the brows drawn together, and wide-eyed surprise with the mouth open. It supplies [[pos]] range of expression and how [[pos]] face moves. NOT its layout, NOT its white background, NOT its flat lighting.\n[[end]]\n[[if outfit]]\n[[outfit]] — [[label]]'s outfit: the only clothing [[sub]] wears in the video.\n[[end]]\n\n@@ subject\n[[if body]][[label]] is a young [[person]] whose body is exactly the body in [[body]]: the same body shape, the same proportions, [[if woman]]the same breast size and shape, the same waist, hips and butt[[else]]the same chest and shoulders, the same waist and build[[end]] — matched exactly, never smaller, never bigger, never slimmed down, never idealized. [[if figure]]In words, [[pos]] body in [[body]] has [[figure]]. Keep every bit of it exactly that size. [[end]][[Pos]] body is not the body of [[orig]]: [[video]] gives only [[pos]] pose and movement, and [[pos]] own body from [[body]] performs them. Where the two bodies differ, [[body]] wins: [[pos]] outline is [[pos]] own — wherever [[body]] is fuller or slimmer than [[orig]], so is [[sub]] — and [[pos]] arms and hands move around [[pos]] own body. [[if woman]][[if bust_motion]][[bust_motion]][[else]]Her breasts and body move naturally with every step, turn, gesture and movement, with the real weight and momentum of their size in [[body]].[[end]][[else]]His body moves naturally with every step, turn, gesture and movement, with the real weight and momentum of his build in [[body]].[[end]][[else]][[label]] is a young [[person]] who keeps the build of [[orig]]; [[video]] gives [[pos]] pose and movement.[[end]] The fabric of [[if outfit]][[outfit]][[else]][[pos]] clothes[[end]] fits [[pos]] body exactly as it is[[if body]] in [[body]][[end]], [[pos]] shape and contour clearly visible. [[Pos]] face and facial features are exactly as in [[face]], [[pos]] hairstyle and hair colour exactly as in [[face]], [[pos]] complexion exactly as in [[face]]. [[if expressions]][[Pos]] face is alive and mobile throughout, moving through the range in [[expressions]] — brows, eyes and mouth all active, expression shifting naturally with what [[sub]] is doing, never blank, never frozen, never one fixed expression held across the shot.[[else]][[Pos]] face is alive and mobile throughout, following the performance in [[video]], never blank, never frozen.[[end]] [[Sub]] wears [[if outfit]]the outfit from [[outfit]][[else]]the same clothes as [[orig]][[end]], fitted to [[pos]] body, in every frame.\n\n@@ constraints\n[[if expressions]][[expressions]] is a reference sheet, not a shot. [[end]][[if body]][[label]]'s body, proportions and [[if woman]]breast size[[else]]build[[end]] are exactly as in [[body]] and never change between frames: [[if woman]]the same breasts, the same waist, the same hips and butt[[else]]the same chest, the same shoulders, the same waist[[end]] in every frame. Wherever [[video]] and [[body]] disagree about [[pos]] body, [[body]] wins. [[if figure]]In every frame: [[figure_list]]. [[end]][[if woman]][[if bust_fixed]][[bust_fixed]] [[else]]Her breasts move with every movement she makes throughout the whole video, with the weight of their real size. [[end]][[end]]The underwear in [[body]] is a body-measurement reference only — it must never appear and [[sub]] is never seen in underwear. [[end]][[if outfit]][[label]]'s clothing comes from [[outfit]] alone and never from [[video]].[[else]][[label]]'s clothes are the clothes of [[orig]], fitted to [[pos]] body, and nothing else.[[end]] Nothing of the face or hair of [[orig]] remains[[if body]], and nothing of the body shape, silhouette, proportions or [[if woman]]breast size[[else]]build[[end]] of [[orig]] either[[end]]. No tattoos on [[label]], and no skin markings beyond what [[face]] shows.\n`;\n  const PROP = `# One labelled reference. compose() renders it once per reference and joins the lines into\n# job.txt's [[props]]. Slots: [[token]] its @ImageN · [[label]] the user's label, e.g. \"the red Porsche\".\n[[token]] — [[label]]: keep it exactly as pictured — its shape, colours, markings and details; NOT its background, NOT its framing.\n`;\n  // bodyWords.ts: scale → size → wording (Gemini only picks the size; these words reach the prompt)\n  const BODY_WORDS = {\n    \"bust\": {\n      \"small\": {\n        \"text\": \"small, perky breasts — small, firm boobs\",\n        \"list\": \"small perky breasts\",\n        \"motion\": \"Her small breasts stay firm and perky, moving lightly with every step, turn and movement.\",\n        \"fixed\": \"Her small breasts stay firm and perky throughout the whole video.\"\n      },\n      \"medium\": {\n        \"text\": \"medium, round breasts — full, perky boobs\",\n        \"list\": \"medium round breasts\",\n        \"motion\": \"Her breasts bounce softly with every step, turn and movement, with natural weight.\",\n        \"fixed\": \"Her breasts bounce softly with every movement she makes throughout the whole video.\"\n      },\n      \"big\": {\n        \"text\": \"big breasts — big, round boobs, full and heavy\",\n        \"list\": \"big breasts, big round boobs\",\n        \"motion\": \"Her big breasts bounce and sway with every step, turn, gesture and movement, with real weight and momentum.\",\n        \"fixed\": \"Her big breasts bounce and move with every movement she makes throughout the whole video.\"\n      },\n      \"huge\": {\n        \"text\": \"huge breasts — huge, heavy boobs, very large, round and full\",\n        \"list\": \"huge breasts, huge heavy boobs\",\n        \"motion\": \"Her huge breasts bounce and jiggle heavily with every step, turn, gesture and movement, with real weight and momentum.\",\n        \"fixed\": \"Her huge breasts bounce and jiggle with every movement she makes throughout the whole video.\"\n      },\n      \"massive\": {\n        \"text\": \"huge large breasts — massive breasts, massive boobs, enormous, heavy and full\",\n        \"list\": \"huge large breasts, massive breasts, massive boobs\",\n        \"motion\": \"Her massive breasts bounce and jiggle hard with every step, turn, gesture and movement, with real weight and momentum.\",\n        \"fixed\": \"Her massive breasts bounce and jiggle heavily with every movement she makes throughout the whole video.\"\n      }\n    },\n    \"waist\": {\n      \"tiny\": {\n        \"text\": \"a tiny waist\",\n        \"list\": \"tiny waist\"\n      },\n      \"thin\": {\n        \"text\": \"a thin waist\",\n        \"list\": \"thin waist\"\n      },\n      \"average\": {\n        \"text\": \"a natural waist\",\n        \"list\": \"natural waist\"\n      },\n      \"thick\": {\n        \"text\": \"a thick, soft waist\",\n        \"list\": \"thick soft waist\"\n      }\n    },\n    \"hips\": {\n      \"narrow\": {\n        \"text\": \"narrow hips\",\n        \"list\": \"narrow hips\"\n      },\n      \"average\": {\n        \"text\": \"rounded hips\",\n        \"list\": \"rounded hips\"\n      },\n      \"wide\": {\n        \"text\": \"full wide hips\",\n        \"list\": \"full wide hips\"\n      }\n    },\n    \"butt\": {\n      \"small\": {\n        \"text\": \"a small, tight butt\",\n        \"list\": \"small tight butt\"\n      },\n      \"medium\": {\n        \"text\": \"a round butt\",\n        \"list\": \"round butt\"\n      },\n      \"big\": {\n        \"text\": \"a full, round butt\",\n        \"list\": \"full round butt\"\n      },\n      \"huge\": {\n        \"text\": \"a big, round butt\",\n        \"list\": \"big round butt\"\n      }\n    }\n  };\n\n  // ── the caps (compose.ts) ───────────────────────────────────────────────────────────────────────────────────\n  const MAX_IMAGES = 10; // Wan 3.0 takes at most 10 reference pictures (refuse, never drop)\n  const MAX_CHANGES = 8; // changes from the user's notes that reach the prompt\n  const MAX_NOTES = 6; // Gemini's clip facts that reach the prompt\n  const MAX_DESCRIPTION = 3; // sentences of Gemini's clip description that reach the prompt\n  const MAX_PROMPT_CHARS = 20000; // Wan 3.0 prompt cap\n  const MAX_PROPS = 6; // labelled references one job takes\n  const MAX_PROP_LABEL = 120; // a reference's label, in characters\n  const PROP_LABEL_ERROR = \"Give the reference a short label, e.g. 'the red Porsche'.\";\n  const WAN_SCALES = [\"bust\", \"waist\", \"hips\", \"butt\"];\n  const BUILT_FROM = [\"face\", \"body\", \"expressions\"];\n  const PICS = [...BUILT_FROM, \"outfit\"];\n  const GENDER = {\n    woman: { sub: \"she\", Sub: \"She\", pos: \"her\", Pos: \"Her\", person: \"woman\" },\n    man: { sub: \"he\", Sub: \"He\", pos: \"his\", Pos: \"His\", person: \"man\" },\n  };\n  const DEFAULT_TARGET = { woman: \"the woman in @Video1\", man: \"the man in @Video1\" };\n  const EXCEPT = {\n    \"1,0\": \", except where the changes at the end say otherwise\",\n    \"0,1\": \", except where the extra instruction at the end says otherwise\",\n    \"1,1\": \", except where the changes and the extra instruction at the end say otherwise\",\n  };\n\n  // ── Python semantics ────────────────────────────────────────────────────────────────────────────────────────\n  const isObj = (v) => !!v && typeof v === \"object\" && !Array.isArray(v);\n  const picUrl = (p) => (typeof p === \"string\" ? p : p && typeof p === \"object\" ? p.url : \"\");\n  const hasPic = (p) => Boolean(p);\n  const filled = (o) => !!o && Object.keys(o).length > 0; // bool() of a dict\n  const hasKey = (o, key) => typeof key === \"string\" && Object.prototype.hasOwnProperty.call(o, key); // `key in dict`\n  const words = (s) => s.split(/\\s+/).filter(Boolean); // str.split()\n  const NOT_PRINTABLE = /[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Cn}\\p{Zl}\\p{Zp}\\p{Zs}]/u;\n  const hex = (n, width) => n.toString(16).padStart(width, \"0\");\n  /** Python's repr() of a JSON value */\n  const pyRepr = (v) => {\n    if (v === null || v === undefined) return \"None\";\n    if (typeof v === \"boolean\") return v ? \"True\" : \"False\";\n    if (typeof v === \"string\") {\n      const q = v.includes(\"'\") && !v.includes('\"') ? '\"' : \"'\";\n      let out = q;\n      for (const ch of v) {\n        const cp = ch.codePointAt(0);\n        if (ch === q || ch === \"\\\\\") out += \"\\\\\" + ch;\n        else if (ch === \"\\t\") out += \"\\\\t\";\n        else if (ch === \"\\n\") out += \"\\\\n\";\n        else if (ch === \"\\r\") out += \"\\\\r\";\n        else if (cp < 0x20 || cp === 0x7f) out += \"\\\\x\" + hex(cp, 2);\n        else if (cp < 0x7f || !NOT_PRINTABLE.test(ch)) out += ch;\n        else out += cp <= 0xff ? \"\\\\x\" + hex(cp, 2) : cp <= 0xffff ? \"\\\\u\" + hex(cp, 4) : \"\\\\U\" + hex(cp, 8);\n      }\n      return out + q;\n    }\n    if (Array.isArray(v)) return `[${v.map(pyRepr).join(\", \")}]`;\n    if (typeof v === \"object\") return `{${Object.entries(v).map(([k, x]) => `${pyRepr(k)}: ${pyRepr(x)}`).join(\", \")}}`;\n    return String(v);\n  };\n\n  // ── the template language (render.ts: fill.py's render(), _sections() and _tidy()) ──────────────────────────\n  const SECTIONS = [\"task\", \"refs\", \"subject\", \"constraints\"];\n  const LINE_BREAK = /\\r\\n|[\\n\\v\\f\\r\\x1c-\\x1e\\x85\\u2028\\u2029]/;\n  const MARKER_LINE = /^[ \\t]*(\\[\\[(?:if (?:not )?\\w+|else|end)\\]\\])[ \\t]*\\n/gm;\n  const IF = /\\[\\[if (not )?(\\w+)\\]\\]((?:(?!\\[\\[if )[\\s\\S])*?)\\[\\[end\\]\\]/;\n  const STRAY = /\\[\\[(?:if [^\\]]*|else|end)\\]\\]/;\n  const SLOT = /\\[\\[(\\w+)\\]\\]/g;\n  const has = (o, key) => Object.prototype.hasOwnProperty.call(o, key);\n  const splitLines = (text) => {\n    const lines = text.split(LINE_BREAK);\n    if (lines[lines.length - 1] === \"\") lines.pop();\n    return lines;\n  };\n  /** [[if x]] / [[if not x]] / [[else]] / [[end]] resolved innermost first, then the [[x]] slots in one pass */\n  const render = (template, values) => {\n    let text = splitLines(template).filter((l) => !l.startsWith(\"#\")).join(\"\\n\") + \"\\n\";\n    text = text.replace(MARKER_LINE, \"$1\");\n    for (let m = IF.exec(text); m; m = IF.exec(text)) {\n      const [whole, negate, key, body] = m;\n      if (!has(values, key)) throw new Error(`unknown condition [[if ${key}]]`);\n      const cut = body.indexOf(\"[[else]]\");\n      const keep = cut < 0 ? body : body.slice(0, cut);\n      const drop = cut < 0 ? \"\" : body.slice(cut + \"[[else]]\".length);\n      text = text.slice(0, m.index) + (Boolean(values[key]) !== Boolean(negate) ? keep : drop) + text.slice(m.index + whole.length);\n    }\n    const stray = STRAY.exec(text);\n    if (stray) throw new Error(`unbalanced ${stray[0]} in the template`);\n    return text.replace(SLOT, (_, key) => {\n      if (!has(values, key)) throw new Error(`nothing fills [[${key}]]`);\n      if (!values[key]) throw new Error(`[[${key}]] is used outside its [[if ${key}]]`);\n      return values[key];\n    });\n  };\n  /** character.txt → { section: template }; a line \"@@ name\" starts one */\n  const sections = (text) => {\n    const out = new Map();\n    let name = \"\";\n    for (const line of splitLines(text)) {\n      if (line.startsWith(\"@@ \")) {\n        name = line.slice(3).trim();\n        out.set(name, []);\n      } else if (name) {\n        out.get(name).push(line);\n      }\n    }\n    const missing = SECTIONS.filter((s) => !out.has(s));\n    if (missing.length) throw new Error(`character template lacks section(s): ${missing.join(\", \")}`);\n    return Object.fromEntries([...out].map(([k, v]) => [k, v.join(\"\\n\")]));\n  };\n  /** three or more newlines become two; then strip */\n  const tidy = (text) => text.replace(/\\n{3,}/g, \"\\n\\n\").trim();\n\n  // ── text helpers (fill.py's \"templates\" section) ────────────────────────────────────────────────────────────\n  const join = (items) => (items.length < 2 ? items[0] : `${items.slice(0, -1).join(\", \")} and ${items[items.length - 1]}`);\n  const sentence = (s) => {\n    const t = words(s || \"\").join(\" \");\n    return !t || /[.!?]$/.test(t) ? t : t + \".\";\n  };\n  const sentences = (items) => items.map(sentence).filter(Boolean).join(\" \");\n  const noSpeech = (text) => (text || \"\").replace(/\\s*\\{[^{}]*\\}/g, \"\");\n  const first = (text, n) => words(text).join(\" \").split(/(?<=[.!?])\\s+/).slice(0, n).join(\" \");\n  const wanLabel = (i) => `Subject ${i + 1}`;\n  const wanSizes = (scale) => Object.keys(BODY_WORDS[scale]);\n  const bodyWord = (scale, size) => {\n    if (!hasKey(BODY_WORDS[scale], size)) throw new Error(`no body words for ${scale} ${pyRepr(size)}`);\n    return BODY_WORDS[scale][size];\n  };\n  /** a woman's sizes → the four body-word slots; all empty without sizes */\n  const figureText = (figure) => {\n    if (!filled(figure)) return { figure: \"\", figure_list: \"\", bust_motion: \"\", bust_fixed: \"\" };\n    const parts = WAN_SCALES.map((s) => bodyWord(s, figure[s]));\n    const [bust, waist, hips, butt] = parts;\n    return {\n      figure: `${bust.text}, ${waist.text}, ${hips.text} and ${butt.text}`,\n      figure_list: parts.map((p) => p.list).join(\", \"),\n      bust_motion: bust.motion ?? \"\",\n      bust_fixed: bust.fixed ?? \"\",\n    };\n  };\n  const propLabelOk = (label) =>\n    typeof label === \"string\" && label.trim().length > 0 && label.trim().length <= MAX_PROP_LABEL && !/[@\\n\\r\\v\\f\\x85\\p{Zl}\\p{Zp}]/u.test(label);\n  const uploadKey = (char, role, index) => (index === undefined ? `${char}:${role}` : `${char}:${role}:${index}`);\n\n  // ── the job ─────────────────────────────────────────────────────────────────────────────────────────────────\n  /** the files in @ order: the clip, each character's pictures (face always), the background, the references */\n  const uploads = (job) => {\n    const out = [{ token: \"@Video1\", role: \"video\", char: null, url: picUrl(job.clip) }];\n    let n = 0;\n    (job.characters || []).forEach((c, i) => {\n      for (const role of PICS) {\n        if (role === \"face\" || hasPic(c[role])) out.push({ token: `@Image${++n}`, role, char: i, url: picUrl(c[role]) });\n      }\n    });\n    if (hasPic(job.background)) out.push({ token: `@Image${++n}`, role: \"background\", char: null, url: picUrl(job.background) });\n    (job.props || []).forEach((p, index) => {\n      if (p && hasPic(p.url)) out.push({ token: `@Image${++n}`, role: \"prop\", char: null, url: p.url, label: p.label, index });\n    });\n    return out;\n  };\n  /** a job Wan cannot take as it stands → its words */\n  const checkJob = (job) => {\n    const chars = job.characters || [];\n    if (!chars.length) throw new Error(\"The job has no characters.\");\n    for (const [i, c] of chars.entries()) {\n      if (!hasPic(c.face)) throw new Error(`Subject ${i + 1} has no face picture; every character needs one.`);\n      if (c.gender !== \"woman\" && c.gender !== \"man\") throw new Error(`Subject ${i + 1}: gender must be woman or man, not ${pyRepr(c.gender)}.`);\n      for (const s of filled(c.figure) ? WAN_SCALES : []) {\n        if (!hasKey(BODY_WORDS[s], c.figure[s])) {\n          throw new Error(`Subject ${i + 1}: ${s} must be one of ${wanSizes(s).join(\", \")}, not ${pyRepr(c.figure[s])}.`);\n        }\n      }\n    }\n    const pics = uploads(job).filter((u) => u.role !== \"video\");\n    const refs = pics.filter((u) => u.role === \"prop\");\n    if (refs.some((u) => !propLabelOk(u.label))) throw new Error(PROP_LABEL_ERROR);\n    if (refs.length > MAX_PROPS) throw new Error(`A job takes at most ${MAX_PROPS} references; remove ${refs.length - MAX_PROPS}.`);\n    if (pics.length > MAX_IMAGES) {\n      const per = chars.map((_, i) => `Subject ${i + 1}: ${pics.filter((u) => u.char === i).length}`);\n      if (hasPic(job.background)) per.push(\"background: 1\");\n      if (refs.length) per.push(`references: ${refs.length}`);\n      throw new Error(`This job needs ${pics.length} pictures; Wan 3.0 takes at most ${MAX_IMAGES}. Remove ${pics.length - MAX_IMAGES}, `\n        + `such as an expression sheet or an outfit. (${per.join(\", \")})`);\n    }\n    if (chars.length > 1 && !chars.every((c) => c.target)) {\n      throw new Error(\"With several characters the prompt must say who in the clip each one replaces: run with \"\n        + \"--analyze (Gemini works it out) or give each character a target.\");\n    }\n  };\n  /** [target, orig]: who in the clip the character replaces, said once, and how the rest of the prompt refers to them */\n  const targetOf = (c, label) => {\n    const target = (c.target || DEFAULT_TARGET[c.gender]).replace(/\\s*,\\s*/g, \" \").trim().replace(/\\.+$/, \"\");\n    if (target === DEFAULT_TARGET.woman || target === DEFAULT_TARGET.man) return [target, target];\n    const m = /^the ([\\p{L}\\p{N}_]+) in @Video1/u.exec(target);\n    return [target, `the ${m ? m[1] : \"person\"} ${label} replaces in @Video1`];\n  };\n  /** compose(): the upload order + the prompt (ending in \"\\n\", like the golden files) */\n  const compose = (job) => {\n    checkJob(job);\n    const order = uploads(job);\n    const tok = new Map(order.map((u) => [uploadKey(u.char, u.role, u.index), u.token]));\n    const token = (char, role) => tok.get(uploadKey(char, role)) ?? \"\";\n    const refs = order.filter((u) => u.role === \"prop\");\n    const chars = job.characters;\n    const templates = sections(CHARACTER);\n    const pieces = Object.fromEntries(SECTIONS.map((s) => [s, []]));\n    for (const [i, c] of chars.entries()) {\n      const label = wanLabel(i);\n      const [target, orig] = targetOf(c, label);\n      const sized = c.gender === \"woman\" && hasPic(c.body) && filled(c.figure);\n      const v = {\n        ...GENDER[c.gender], video: \"@Video1\", label, target, orig,\n        woman: c.gender === \"woman\" ? \"1\" : \"\",\n        refs: join(BUILT_FROM.filter((r) => tok.has(`${i}:${r}`)).map((r) => token(i, r))),\n        ...figureText(sized ? c.figure : null),\n        ...Object.fromEntries(PICS.map((r) => [r, token(i, r)])),\n      };\n      for (const s of SECTIONS) pieces[s].push(tidy(render(templates[s], v)));\n    }\n    const user = sentence(job.user); // normalizeUser: one line, ending in a full stop\n    const changes = sentences((job.changes || []).slice(0, MAX_CHANGES));\n    const values = {\n      video: \"@Video1\", background: token(null, \"background\"),\n      user, changes, except: EXCEPT[`${changes ? 1 : 0},${user ? 1 : 0}`] ?? \"\",\n      description: job.describe ? sentence(first(noSpeech(job.description), MAX_DESCRIPTION)) : \"\",\n      many: chars.length > 1 ? \"1\" : \"\",\n      keep: sentences((job.keep || []).map(noSpeech)),\n      notes: sentences((job.notes || []).slice(0, MAX_NOTES).map(noSpeech)),\n      task_people: pieces.task.join(\" \"), char_refs: pieces.refs.join(\"\\n\"),\n      char_subjects: pieces.subject.join(\"\\n\"), char_constraints: pieces.constraints.join(\" \"),\n      props: refs.map((u) => tidy(render(PROP, { token: u.token, label: (u.label ?? \"\").trim() }))).join(\"\\n\"),\n      props_tokens: refs.map((u) => u.token).join(\", \"),\n    };\n    return { uploads: order, prompt: tidy(render(JOB, values)) + \"\\n\" };\n  };\n  /** checkPromptOverride(): a hand-edited prompt ships trimmed — not empty, ≤ 20,000 characters */\n  const checkPromptOverride = (text) => {\n    const prompt = typeof text === \"string\" ? text.trim() : \"\";\n    if (!prompt) throw new Error(\"The edited prompt is empty.\");\n    if (prompt.length > MAX_PROMPT_CHARS) {\n      const n = String(prompt.length).replace(/\\B(?=(\\d{3})+(?!\\d))/g, \",\"); // toLocaleString(\"en-US\")\n      throw new Error(`The prompt is ${n} characters; Wan 3.0 takes at most 20,000 characters.`);\n    }\n    return prompt;\n  };\n\n  // ── the step ────────────────────────────────────────────────────────────────────────────────────────────────\n  if (!isObj(inputs.job) || !Array.isArray(inputs.job.characters)) throw new Error(\"The step needs `job`: a video job (the merge step's `job`).\");\n  const job = JSON.parse(JSON.stringify(inputs.job));\n  const hasOverride = typeof inputs.override === \"string\" && inputs.override.trim() !== \"\";\n  // a hand-edited prompt ships whatever the people count: the composed one beside it gives anyone without a target the\n  // plain default one (the Video bar's rule, 2026-09-26)\n  const many = job.characters.length > 1 && hasOverride;\n  const composed = compose(many ? { ...job, characters: job.characters.map((c) => (c.target ? c : { ...c, target: `the ${c.gender} in @Video1` })) } : job);\n  const prompt = hasOverride ? checkPromptOverride(inputs.override) : composed.prompt;\n  const clipUrl = picUrl(job.clip);\n  return {\n    prompt,\n    // what the submit sends: the composed prompt trimmed (serve.py strips it), a hand edit as checked\n    promptWire: hasOverride ? prompt : composed.prompt.trim(),\n    composedPrompt: composed.prompt,\n    edited: hasOverride,\n    uploads: composed.uploads,\n    // the model's `refers`: the pictures in @Image order, then the clip\n    refers: [\n      ...composed.uploads.filter((u) => u.role !== \"video\").map((u) => ({ url: u.url, type: \"image\" })),\n      ...(clipUrl ? [{ url: clipUrl, type: \"video\" }] : []),\n    ],\n  };\n}",
+        "ports": {
+          "inputs": [
+            {
+              "key": "job",
+              "type": "job"
+            },
+            {
+              "key": "override",
+              "type": "text",
+              "optional": true
+            }
+          ],
+          "outputs": [
+            {
+              "key": "prompt",
+              "type": "text"
+            },
+            {
+              "key": "promptWire",
+              "type": "text"
+            },
+            {
+              "key": "composedPrompt",
+              "type": "text"
+            },
+            {
+              "key": "edited",
+              "type": "boolean"
+            },
+            {
+              "key": "uploads",
+              "type": "json"
+            },
+            {
+              "key": "refers",
+              "type": "json"
+            }
+          ]
+        },
+        "job": "$steps.merge.outputs.job",
+        "override": "$inputs.promptOverride"
+      }
+    },
+    {
+      "key": "settings",
+      "kind": "script",
+      "title": "Video settings",
+      "with": {
+        "code": "(inputs) => {\n  const TOTAL_MAX_SECONDS = 30; // clip + output together\n  const RESOLUTIONS = [\"480p\", \"720p\", \"1080p\"];\n  const RATIOS = [\"adaptive\", \"9:16\", \"16:9\", \"1:1\", \"4:3\", \"3:4\"];\n  const pick = (list, v, fallback) => (list.includes(v) ? v : fallback);\n  /** Python's \"%.1f\": an exact tie (x.25 / x.75) rounds to the even digit */\n  const pyFixed1 = (x) => {\n    const q = x * 4;\n    return Number.isInteger(q) && Math.abs(q % 4) === 1 ? (Math.trunc(x * 10) / 10).toFixed(1) : x.toFixed(1);\n  };\n  const autoDuration = (clipSeconds) => {\n    if (!clipSeconds) return 5;\n    return Math.max(2, Math.min(Math.round(clipSeconds), Math.floor(TOTAL_MAX_SECONDS - clipSeconds)));\n  };\n  const given = {};\n  for (const k of [\"resolution\", \"duration\", \"ratio\", \"audio\", \"seed\"]) if (inputs[k] !== undefined && inputs[k] !== null) given[k] = inputs[k];\n  const clipSeconds = typeof inputs.clipSeconds === \"number\" && Number.isFinite(inputs.clipSeconds) ? inputs.clipSeconds : 0;\n\n  const d = given.duration;\n  const duration = !d || d === \"auto\" ? autoDuration(clipSeconds) : Math.trunc(Number(d)); // Python int()\n  if (!(duration >= 2 && duration <= 30)) throw new Error(\"The length must be between 2 and 30 seconds.\");\n  if (clipSeconds && duration + clipSeconds > TOTAL_MAX_SECONDS + 0.05) {\n    throw new Error(`The clip is ${pyFixed1(clipSeconds)} s, so the video can be at most `\n      + `${Math.trunc(TOTAL_MAX_SECONDS - clipSeconds)} s: Wan takes 30 s in and out together.`);\n  }\n  const settings = {\n    resolution: pick(RESOLUTIONS, given.resolution, \"480p\"),\n    duration,\n    ratio: pick(RATIOS, given.ratio, \"adaptive\"),\n    audio: given.audio !== false,\n    enable_thinking: false,\n  };\n  // only when given: -1 / \"\" / null mean random; a numeric string still counts\n  const seed = given.seed === null || given.seed === undefined || String(given.seed).trim() === \"\" ? NaN : Number(given.seed);\n  if (Number.isFinite(seed) && seed >= 0) settings.seed = Math.trunc(seed);\n  return { settings };\n}",
+        "ports": {
+          "inputs": [
+            {
+              "key": "resolution",
+              "type": "text",
+              "optional": true
+            },
+            {
+              "key": "duration",
+              "type": "any",
+              "optional": true
+            },
+            {
+              "key": "ratio",
+              "type": "text",
+              "optional": true
+            },
+            {
+              "key": "audio",
+              "type": "boolean",
+              "optional": true
+            },
+            {
+              "key": "seed",
+              "type": "number",
+              "optional": true
+            },
+            {
+              "key": "clipSeconds",
+              "type": "number",
+              "optional": true
+            }
+          ],
+          "outputs": [
+            {
+              "key": "settings",
+              "type": "json"
+            }
+          ]
+        },
+        "resolution": "$inputs.resolution",
+        "duration": "$inputs.duration",
+        "ratio": "$inputs.ratio",
+        "audio": "$inputs.audio",
+        "seed": "$inputs.seed",
+        "clipSeconds": "$steps.measure.outputs.seconds"
+      }
+    },
+    {
+      "key": "video",
+      "kind": "model",
+      "title": "Wan 3.0",
+      "with": {
+        "model": "alibaba/wan-3.0-prime/reference-to-video",
+        "prompt": "$steps.prompt.outputs.promptWire",
+        "refers": "$steps.prompt.outputs.refers",
+        "resolution": "$steps.settings.outputs.settings.resolution",
+        "duration": "$steps.settings.outputs.settings.duration",
+        "ratio": "$steps.settings.outputs.settings.ratio",
+        "audio": "$steps.settings.outputs.settings.audio",
+        "enable_thinking": false,
+        "seed": "$steps.settings.outputs.settings.seed",
+        "characterId": "$steps.who.outputs.characterId",
+        "characterIds": "$steps.who.outputs.characterIds",
+        "analysisUsd": "$steps.merge.outputs.analysisUsd",
+        "budget": {
+          "resolution": "$inputs.resolution",
+          "duration": 14
+        }
+      },
+      "timeoutS": 5400
+    }
+  ],
+  "outputs": [
+    {
+      "key": "video",
+      "from": "$steps.video.outputs.video"
+    },
+    {
+      "key": "prompt",
+      "from": "$steps.prompt.outputs.prompt"
+    },
+    {
+      "key": "analysis",
+      "from": "$steps.merge.outputs.analysis"
+    }
+  ]
+}

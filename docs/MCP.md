@@ -1,12 +1,13 @@
 # The MCP server — Realstagram as tools for a Claude agent (2026-10-02)
 
 **What it is.** `POST https://www.realstagram.ai/api/mcp/<token>` is a remote MCP server (Streamable HTTP, stateless, JSON
-answers) that exposes the app's own server logic as **54 tools** (21 on 2026-10-02; + manage, labels, API keys
-2026-10-03; + carousels 2026-10-05; + models, sent + notes 2026-10-06). Daniel connects it to the Claude he already pays for —
+answers) that exposes the app's own server logic as **71 tools** (21 on 2026-10-02; + manage, labels, API keys
+2026-10-03; + carousels 2026-10-05; + models, sent + notes 2026-10-06; + workflows 2026-10-07; + the system library's
+delete / restore, RAW 2026-10-07). Daniel connects it to the Claude he already pays for —
 claude.ai (Settings › Connectors › Add custom connector), Claude Code (`claude mcp add --transport http realstagram <url>`),
 VS Code (same command) — and then just talks: "do 5 for Elena from today's trending, Qwen reference first where the outfit
 matters, 480p". The agent reads Trending, his characters (every reference version), wardrobe and Misc, writes notes, lets
-Prompt enhance (Gemini) write the Wan prompt, generates, waits, reports. **No rules live in the app** (Daniel: he keeps them
+the Gemini analysis write the Wan prompt, generates, waits, reports. **No rules live in the app** (Daniel: he keeps them
 where he chats, e.g. a CLAUDE.md). The in-app **Agent page** (`/agent`, dock item under Trending) is a Connect page only:
 the URL (shown in full once; masked `…/api/mcp/rs_8f3k…q2Lw` + "New token" afterwards), the three connect cards, Safety
 (Agent on/off, Daily cap $, Jobs in flight), Status (created, last used, today's spend, in flight), Revoke.
@@ -21,7 +22,7 @@ Slices: `opus5-changes/2026-10-02-mcp/{auth,read,act}/` (NOTES.md + patch each);
 | `supabase/phase-ak-api-tokens.sql` | **APPLIED 2026-10-02.** `api_tokens(id, user_id, name, token_hash sha256 hex unique, token_hint, created_at, last_used_at, revoked_at, daily_usd_cap, max_in_flight, paused)`; RLS select-own; the browser role never gets `token_hash` |
 | `src/lib/mcp/types.ts` | `McpCtx {userId, tokenId, tokenName, admin, guard, deadlineMs?}`, `Guard` |
 | `src/lib/mcp/auth.ts` | `resolveToken` (sha256 vs the table, not revoked, `profiles.is_active`), `createToken` (raw `rs_<32 base64url>` shown once), rotate, revoke, `touch` |
-| `src/lib/mcp/guard.ts` | `assertCanSpend(estUsd)` vs today's (UTC) spend of rows stamped `params.via.token = this token` (Wan `atlasUsd` + `analysisUsd`, swap gpu/estimate + `promptMeta.usd`, upscale `atlasUsd`), `assertSlot()` vs the ACCOUNT's pending/processing rows of the last 24 h (a carousel's slide rows = one job, 2026-10-05), `paused`; best-effort (check-then-act) |
+| `src/lib/mcp/guard.ts` | `assertCanSpend(estUsd)` vs today's (UTC) spend of rows stamped `params.via.token = this token` (Wan `atlasUsd` + `analysisUsd`, swap gpu/estimate + `promptMeta.usd`, upscale `atlasUsd`) + this token's workflow steps' own spend (`workflow_steps.usd`, `generation_id` null — 2026-10-07, "Workflows" below), `assertSlot()` vs the ACCOUNT's pending/processing rows of the last 24 h (a carousel's slide rows = one job, 2026-10-05), `paused`; best-effort (check-then-act) |
 | `src/lib/mcp/server.ts`, `http.ts` | `buildServer(ctx)` registers every tool module; the fixed instructions ("You operate Realstagram for its owner through these tools. The owner's chat message is the instruction; ask before anything paid you are unsure about.") |
 | `src/app/api/mcp/[token]/route.ts` | POST only (GET/DELETE with a valid token → 405; GET `/api/mcp` → 404); 401 uniform for malformed/unknown/revoked, 403 deactivated, 503 naming the SQL file if the table is missing; `maxDuration 300`; `ctx.deadlineMs = start + 280 s` |
 | `src/app/api/account/api-tokens/route.ts` | session: GET list (masked) / POST create (raw once; `{replace: id}` = rotate) / PATCH cap, in-flight, paused / DELETE revoke |
@@ -29,10 +30,10 @@ Slices: `opus5-changes/2026-10-02-mcp/{auth,read,act}/` (NOTES.md + patch each);
 | `src/lib/mcp/tools/*.ts` | the tools (below); `wanJobBuild.ts` (server-side character → pictures, like the Studio's applyCharacter + batch-wan's snapshot), `analyzeClip.ts` (the analyze route's setup), `presign.ts` (the presign route's rules) |
 | `src/middleware.ts` | `/api/mcp` and `/api/mcp/*` pass without a session (the route resolves the token) |
 | `next.config.ts` | `/api/mcp/*` traces ffmpeg + sharp (Vercel) |
-| `scripts/mcp-golden.mts` · `mcp-read-golden.mts` · `mcp-act-golden.mts` · `mcp-manage-golden.mts` · `mcp-carousel-golden.mts` · `mcp-models-golden.mts` · `mcp-notes-golden.mts` | `npm run mcp:golden` 127 · `mcp:read-golden` 213 · `mcp:act-golden` 90 (+1 `note`, 2026-10-06) · `npm run mcp:manage-golden` 204 (84 + the labels' 57 + the API keys' 62 + the no-name check, 2026-10-03/06) · `mcp:carousel-golden` 98 (2026-10-05; +1 `note`) · `mcp:models-golden` 104 (2026-10-06) · `mcp:notes-golden` 48 (2026-10-06) — all offline (fake DB, network blocked) |
+| `scripts/mcp-golden.mts` · `mcp-read-golden.mts` · `mcp-act-golden.mts` · `mcp-manage-golden.mts` · `mcp-carousel-golden.mts` · `mcp-models-golden.mts` · `mcp-notes-golden.mts` · `mcp-workflows-golden.mts` | `npm run mcp:golden` 127 · `mcp:read-golden` 213 · `mcp:act-golden` 90 (+1 `note`, 2026-10-06) · `npm run mcp:manage-golden` 204 (84 + the labels' 57 + the API keys' 62 + the no-name check, 2026-10-03/06) · `mcp:carousel-golden` 98 (2026-10-05; +1 `note`) · `mcp:models-golden` 104 (2026-10-06) · `mcp:notes-golden` 48 (2026-10-06; it pins the 71) · `mcp:workflows-golden` 155 (2026-10-07; RAW + the system library) — all offline (fake DB, network blocked) |
 | `design/showcase/mcp-auth-smoke.mjs` · `mcp-walk.mjs` | live against :3005 — 31 + 16 passed 2026-10-02 (tokens minted + revoked, every read tool, act tools refused by a $0 cap / 0 in flight, no rows written) |
 
-## Tools (21)
+## Tools (the first 21 of the 71 — the groups below add the rest)
 - **budget**: `get_budget` (cap, spent today, in flight, paused), `wan_price {resolution, seconds}`.
 - **read**: `list_characters` (every picture version per role with id/url/name/is_default, `default_assets`, `default_outfit`, `has_face`), `list_wardrobe {kind: outfit|background|misc|all, folder?}` (+ every folder path), `get_job {id}` (status, `output_urls`, raw_urls for swaps, the shipped prompt, settings, cost, settled_by, `via`, the Job), `list_jobs`, `wait_for_job {id, timeout_seconds ≤ 50}` (one reconcile, then a 3 s poll; says "still running" with elapsed), `trim_clip {url, start?, seconds?}`, `reconcile` (answers `{generations: {checked, completed, failed, skipped}}` — its describes half went with the Describe page, 2026-10-06), `presign_upload {filename, content_type, size_bytes, scope?}` (for a LOCAL Claude Code client: PUT the bytes to `upload_url`, then use `public_url`; the web chat cannot; since 2026-10-06 also audio/* ≤ 50 MB into uploads — `src/lib/mcp/presign.ts`, the MCP's own rule; the app's route is unchanged).
 - **trending**: `list_trending` (+ `todo_for` = not done for model X, filtered here because the agency ignores `not_done_by`), `get_trending_item`, `list_profiles`, `list_profile_library {handle, kind: reels|posts}`, `copy_trending_media {id, media}` (→ own-storage URLs; an expired link says to call again after ~60 s), `mark_trending` (exactly one of status | models_done | done_for | undo_for).
@@ -146,9 +147,9 @@ transport's own words (`src/lib/atlas.ts`, `src/lib/wanSettle.ts`) are slice B's
   `softDeleteAtlasKey`, `getActiveAtlasKey`) + `getAtlasKeyBalances` — EXTRACTED from `GET /api/account/atlas-balance` (the route
   calls it; answer unchanged). `wanStart` / `upscaleStart` / the act tools already take `getActiveAtlasKey`, so a switch here moves
   the next generate (Studio, Bulk and agent alike).
-- Gates: manage golden section G (63 since 2026-10-06 — + no title or description names the provider; schemas and words, a fake Atlas, refusals write nothing, the only / active-key rules, paused,
+- Gates: manage golden section G (63 since 2026-10-06 — + no title or description names the provider; schemas and words, a fake provider, refusals write nothing, the only / active-key rules, paused,
   no answer and no log line ever carries a key value or a ciphertext). Walk `design/showcase/mcp-atlas-walk.mjs` (live :3005, daniel:
-  lists the real keys, asserts no key value in any answer — each key decrypted in memory, never printed — adds a FAKE key that Atlas
+  lists the real keys, asserts no key value in any answer — each key decrypted in memory, never printed — adds a FAKE key that the provider
   refuses and proves nothing was stored, renames one INACTIVE key and back (skipped with one key), never touches the active one,
   paused → add refused; Daniel's key rows identical before / after) — 21 passed 2026-10-03.
 
@@ -274,7 +275,7 @@ Daniel: "my agent, through the MCP, gets full access to every model that matters
   measured before the estimate), list_jobs / get_job / wait_for_job on run rows, `weekSpendByKey` counts a run row, `rowSpendUsd`
   on a run row completed / failed / running, `presign_upload` with audio (the key, the 50 MB cap, pictures-only scopes, the schema,
   the description), and no answer of the three tools names the provider. The live walks (`design/showcase/mcp-*-walk.mjs`)
-  expected 52 tools; 54 since "Sent + notes" below.
+  expected 52 tools; 54 since "Sent + notes" below; 69 since "Workflows"; 71 since its RAW update.
 
 ## Sent + notes (2026-10-06)
 Daniel: "we can have like a 'what got sent' tag so we can track good generations always" — the posting hand-off is
@@ -307,10 +308,144 @@ key changed, user-scoped, conditional on the status read. Free edits: no cap, no
   → `{updated: ["…"], line: "Marked 1 job sent."}` → `set_job_note {generation_id: "<the id>", note: "Adam: redo c-014 with
   the gym top, keep her hands"}`. Next time at the start: `generate_video {…, note: "Adam: redo c-014 with the gym top"}`.
   What went out this week: `list_jobs {sent: true, since: "2026-10-05T00:00:00Z"}`.
-- Gates: `npm run mcp:notes-golden` 48 (offline: the pure shapes, tools/list through `buildServer` — 54, both tools and the
+- Gates: `npm run mcp:notes-golden` 48 (offline: the pure shapes, tools/list through `buildServer` — 54 (69 since "Workflows", 71 since RAW), both tools and the
   four `note` inputs described, no provider name in the whole list —, mark_sent / set_job_note on a fake DB that applies
   the status condition, jobView / list_jobs); `npm run history:ui-golden` 32 (the seg, the filter, the chip, the panel,
   the Why fold); the act / carousel / models goldens check `note` reaching `extraParams`.
+
+## Workflows (2026-10-07)
+Daniel: "agents through the MCP can access them and build them … our current setups can just be turned into workflows …
+save them and reuse them"; "Bulk just becomes running that specific workflow multiple times with different inputs". The
+contract is `docs/WORKFLOWS.md` (`src/lib/workflows/types.ts`: a workflow = a graph written as a list of steps; a run is
+advanced on the server, settle-driven — nothing has to stay open). `src/lib/mcp/tools/workflows.ts` (`registerWorkflows`,
+wired in `server.ts`) adds 15 tools → **69 in all**; RAW (the same day) adds `delete_workflow` + `restore_workflow` → **71
+in all**. Slices: `opus5-changes/2026-10-07-workflows/ed/` and `…/s5/` (NOTES.md + patch).
+Same cores as the routes — the store (`createRun`, `getRun`, `listRuns`, `getSteps`, `listChildren`, `runView`,
+`saveWorkflow`, `getWorkflow`, `listWorkflows`, `resolveWorkflowRef`, the presets), the runner (`advanceRun`), the tick
+(`advanceDueRuns`), `cancelRun` / `continueRun`, `validateDefinition`, `estimateRun`, `presetValuesFor`,
+`exportWorkflow` / `importWorkflow`, the node registry, the system workflows and the system library (`hiddenSystemSlugs`,
+`hideSystemWorkflow`, `restoreSystemWorkflow`, `archiveWorkflow`) — injectable at `registerWorkflows`' deps (`WorkflowsDeps`,
+typed from those modules) and each imported on first use.
+- **RAW — one call, one node (2026-10-07; `docs/WORKFLOWS_RAW.md`).** Daniel: "the point of this is to be able to see the
+  exact prompt that goes into every LLM"; "that also gives the agent agency … the agent can also change the script — we can
+  build workflows from scratch". What the agent reads and writes is exactly what a person sees:
+  - **An `llm` step's fields ARE the request**: `model` (an LLM id; default `google/gemini-3.8-flash`), `system`, `user`
+    (text with `{{blanks}}` filled from the step's own fields or `vars`) and its files `images` (≤ 10) / `video` (≤ 14 s) /
+    `audio` — OR `parts` (the message as an ordered list of `{"text"}` / `{"file", "kind"?, "image"?}`, usually built by a
+    script), `temperature` (absent = 0.7), `max_tokens`, `seed`, `reasoning`, `response_format` (the request field as is:
+    `{"type": "json_schema", "json_schema": {"name", "strict": true, "schema"}}`), `usdOnRow`. Outputs `text`, `json`,
+    `usd`, `model`, `tokens`, `request`, `response`. Gone: `recipe`, `prompt` (→ `user`), `schema` (→ `response_format`),
+    `output`. Wire `usd` into a paid step's `analysisUsd`, never `response.usage.cost`.
+  - **A `script` step is JavaScript in the open**: `code` = ONE synchronous function `(inputs) => { … return { … } }`, `ports`
+    = `{"inputs": [{key, type, label?, optional?}], "outputs": [{key, type, label?}]}`, then one value per declared input.
+    It gets only the declared inputs and returns a plain object (a declared output it leaves out → null). The sandbox: no
+    async / await / promises, no network, no clock (no `Date` — pass a time in as an input), no timers, no `require` /
+    `import`; the globals are only `JSON Math String Number Boolean Array Object RegExp Map Set Symbol parseInt parseFloat
+    isNaN isFinite encodeURIComponent decodeURIComponent Error TypeError RangeError`; JSON in and out; 5 s; a 16 MiB result;
+    a throw fails the step as `Script: <message> (line N)` — never retried. Its ports are exactly what `ports` declares
+    (validate_workflow checks the wiring and compiles the code). `list_workflows {nodes: true}` says all this in the kind's
+    description (`SCRIPT_RULES`, pinned to the sandbox's globals).
+  - **`get_workflow`** answers the definition WHOLE — every system / user text and every script in full (the system Video's
+    is 63 KB, its prompt script 28 KB) — plus `calls` (every llm step: `key`, `title`, `model`, `model_name`, `system`,
+    `user` or `parts`, `files?`, `response_format` `{name}` | null, `temperature`, `reasoning`, `max_tokens?`, `seed?`,
+    `when?`; a field wired to an earlier step reads `"<from step x>"`, to an input `"<from input x>"`), `scripts` (every
+    script step: `key`, `title`, `inputs` / `outputs` (keys), `lines`, `when?`; the code is in `definition`), and `line`.
+  - **The steps in words**: an llm step in `steps` carries `model` + `name` ("Who is who · Gemini 3.8 Flash"); `line` = the
+    calls in order with consecutive calls on one model folded and the free steps counted ("Gemini 3.8 Flash × 2 → Wan 3.0 +
+    8 free steps").
+  - **A run shows every call**: `get_run` / `wait_for_run` (and run_workflow / cancel_run / continue_run) lift an llm step's
+    `request` (the body as sent: `model`, `messages` with each file as `{type, file, bytes, mime, width?, height?,
+    seconds?}` — no data URLs —, `temperature`, `response_format` …) and `response` (`{content, finish_reason, model,
+    usage}`) out of its `outputs`; a script step carries `inputs` (what it ran with, less `code` / `ports`) beside its
+    `outputs`. A string over 20 000 characters is cut to `… (+N chars)` and the step says so in `cut`. `list_runs` stays a
+    summary.
+  - **The system library**: the four `builtin:<slug>` are SYSTEM workflows — read-only originals. `save_workflow {id:
+    "builtin:video", definition}` saves a COPY of the owner's (`saveWorkflow({ copyOf })`: the system slug when free, else
+    `video-2` …; version 1) → `{id, ref, slug, name, version: 1, saved: "copy", copiedFrom: "builtin:video", note: "Saved as a
+    copy — Video · Wan 3.0 (yours). Edit the copy (id …) from now on; builtin:video stays as it was.", next}`; edit the copy
+    by its id from then on. `delete_workflow {id: "builtin:video", confirm: true}` HIDES it for the owner (a marker row;
+    nothing deleted; it still runs by its ref, its presets stay) and `restore_workflow {ref}` shows it again;
+    `delete_workflow {id: <one of the owner's>, confirm: true}` ARCHIVES it (its runs stay). `list_workflows` leaves the
+    hidden ones out and counts them ("3 system workflows (+ 1 hidden — include_hidden: true lists it, restore_workflow shows
+    it again) and 2 of the owner's"); `include_hidden: true` lists them marked `hidden: true`.
+- **The provider is never named**: every engine text the agent reads (node titles, field descriptions and option labels,
+  estimate texts, validation errors, the cores' refusals, run and step errors) passes `clean` = `read.ts noProvider` + the LLM
+  provider's and the GPU host's names; the agent's own definitions and values are echoed as given (a `data:` URI shortened).
+  System workflows are addressed as **`builtin:video` · `builtin:image` · `builtin:upscale` · `builtin:carousel`**, the owner's by
+  id (or slug). A definition is echoed exactly as stored — the engine's JSON, no display annotations — so get_workflow →
+  edit → save_workflow round-trips.
+- **Order of `run_workflow`** (act.ts's rule, nothing written or spent before the guard): one of `id` / `slug` /
+  `definition` / `preset_id` (two → refused) → the preset (`getPreset`) → the workflow (`resolveWorkflowRef`; a definition
+  given or a saved one / a system workflow, **validated either way** with its sub-workflows read ahead — the run snapshots the
+  EXPANDED definition; invalid → `WORKFLOW_WORDS.notValid(n)` + every problem with its path) → the character
+  (`ownsCharacter`) → the values: the preset's, then `inputs` over them, through `presetValuesFor(def, values, { mode:
+  "run" })` (unknown keys, a required input without a value, a select out of its options → "Not run — fix these:\n- values.x:
+  …"; a batch: per item, the path `items[i] …`) → `stop_after` a step of the expanded definition → `estimateRun` → **`dry_run`
+  answers here** (the values as they would run, the order, the steps, the estimate; nothing written) → the duplicate claim
+  `claimIds(["workflow", user, ref (builtin:<slug> · the id · def:<sha256 of the definition>), sha256(canonical JSON of
+  {inputs, items})])` read back through `getRun` (a live / finished run → `{skipped: true, id, status}`; a failed or
+  cancelled one → a fresh id; `allow_repeat` skips the claim) → `assertSlot()` + `assertCanSpend(estimate.usd, "workflow
+  run")` → `createRun` (the claim id; `params {via: stamp().via, note, source: "mcp"}`; a 23505 on the id → skipped) →
+  `advanceRun` for `min(40 s, deadline − now − 5 s)` (under 2 s: none — the tick starts it) → `{id, status, steps, estimate,
+  next: "wait_for_run starts the paid steps and waits (≤ 50 s); a step that is still running is picked up by the server every
+  minute"}`. `run_preset` is the same with the preset.
+- **Where a paid step starts**: the runner starts a paid step only with ≥ `paidStartMinLeftMs` (45 s) of budget, so
+  run_workflow's 40 s advance never does — `wait_for_run`'s FIRST advance gets the whole window (`timeout_seconds × 1000 − 2 s`,
+  capped by the request's deadline − 5 s; the default timeout is 50 s → 48 s) through `advanceDueRuns {userId, runId}`, so the
+  paid step starts there; its later passes are short (≤ 10 s) between 3 s re-reads. With less than 47 s (or without a
+  wait_for_run at all) the minute tick or a settle starts it. `get_run` keeps its 10 s nudge.
+- **The cap** (`guard.ts`): `readSpendRows` adds a second, best-effort read — `workflow_steps.usd` of this user's steps with
+  `via_token` = the token, created since 00:00 UTC, `generation_id` null, `usd > 0` (an `llm` step's call on the app's key; a
+  paid step keeps 0 there — its generations row, stamped like any other, carries the money), a head count first and the rows
+  only when there are some, read as rows holding only `analysisUsd` so `SpendRow` / `rowSpendUsd` / `sumSpend` are unchanged
+  and the Agent page's per-token figure includes them. A failed read there (the table before phase-ao) counts 0 and is logged
+  once — the generations read still fails closed. `countInFlight` is unchanged: a run (a batch parent too) is not a job; the
+  generations rows its paid steps make are. `continue_run` asks the guard again for what is left of the estimate.
+
+| tool | input | answer | refusals |
+|---|---|---|---|
+| `list_workflows` (read-only, free) | `nodes?`, `model?`, `worker?`, `include_hidden?` | `builtins [{ref "builtin:<slug>", name, description, version, system: true, read_only, hidden? (only with include_hidden), inputs [keys], steps [{key, kind, title?, model? + name? (an llm step: "Who is who · Gemini 3.8 Flash"), paid}], line}]` (the hidden ones left out unless `include_hidden`), `workflows [{ref = id, id, slug, …, created_by, updated_at, steps, line}]` (live ones), `count`, `hidden` (how many system workflows the owner hid), `nodes? [{kind, title, description, paid, fields [model_info's field shape], outputs [{key, type}], adaptive?, ports?}]` (the adaptive kinds — llm, model, gpu — flagged `adaptive: true` with the sentence "pass model=<id> / worker=<id> for its exact ports"; their fields here are the kind's base; `script` adaptive too with "Its ports are the ones its \`ports\` field declares — validate the step for its exact ports." and its rules in the description; `llm`'s description names `request` / `response`), `note` ("4 system workflows (1 hidden) and 2 of the owner's. …"). **With `nodes: true` + `model` (an LLM id or a catalog model id) or `worker` (slice AD, 2026-10-08):** `nodes` = the adaptive kinds that take that selector, each `{kind, title, paid, adaptive, model {id, name, vendor?} \| null, inputs [the field shape + label / advanced; hidden left out], outputs, problems? (the id is not one of this kind's — listed last), note?}` — an llm has `images` / `video` / `audio` / `schema` only when its model reads / answers them; a model step's inputs are the model's own schema fields, its outputs by kind (video · videos · poster · urls · url · usd · generationId; image · images …; audio · audios …) | — |
+| `get_workflow` (read-only, free) | `id` \| `slug` | `{ref, id, slug, name, version, system?, read_only, hidden?, definition (as stored, WHOLE), calls [{key, title, kind, model, model_name, system, user \| parts, files?, response_format {name} \| "<from step x>" \| null, temperature, reasoning, max_tokens?, seed?, map?, when?}], scripts [{key, title, inputs [keys], outputs [keys], lines, when?}], line, form [{key, type, label?, required, default?, options?, item?, min? / max? / step?, maxLength?, maxSeconds?, minItems? / maxItems?, roles?, how, description}], steps, outputs, estimate (the defaults) \| null, note}` — a system one's note: "A system workflow — your first edit saves a copy of your own. save_workflow {id: "builtin:video", definition} saves it (your edit) as a copy of the owner's." | none / both given; unknown (`WORKFLOW_WORDS.noSuchWorkflow`) |
+| `validate_workflow` (read-only, free) | `definition`, `sample_inputs?` | `{valid: true, order, steps, estimate, notes?}` · `{valid: false, errors [{path, message}], notes?, note}` — an answer, not a refusal. Every validation of the tools (validate / save / get / run) checks an adaptive step against its model's EXACT ports (slice AD: "Claude Sonnet 5.5 does not take \`audio\` …", "\`<model>\` has no field \`foo\` …"); `notes` = what could not be judged exactly (a model written as a reference, a schema unreadable right now) | — |
+| `save_workflow` | `definition`, `id?` (one of the owner's → a new version; a system id `builtin:<slug>` → a COPY of the owner's) | `{id, ref, slug, name, version, saved: "new workflow" \| "new version", next}` · a copy: `{id, ref, slug ("video", then "video-2" …), name, version: 1, saved: "copy", copiedFrom: "builtin:<slug>", note: SYSTEM_WORDS.copied(name) + "Edit the copy (id …) from now on; builtin:<slug> stays as it was.", next}` | an unknown system id (`noSuchWorkflow`); invalid ("Not saved — N problems:" + paths); unknown id; a taken slug (the store's 409 words) |
+| `delete_workflow` (destructive, idempotent) | `id` (a system ref, or the id / slug of one of the owner's), `confirm?` | no confirm: `{ref, name, hidden: false, confirm_needed: true, note: "Nothing was hidden. delete_workflow {id: "builtin:video", confirm: true} hides Video · Wan 3.0 for the owner — nothing is deleted: restore_workflow brings it back, it still runs by its ref and its presets stay."}` (the owner's: `{id, name, archived: false, confirm_needed: true, note}`) · confirm, a system one: `hideSystemWorkflow` → `{ref, name, hidden: true, note: "… is hidden for the owner; restore_workflow {ref: …} brings it back; nothing is deleted."}` · confirm, the owner's: `archiveWorkflow` → `{id, name, archived: true, note}` (its runs stay) | unknown / archived already / another account's (`noSuchWorkflow`) |
+| `restore_workflow` (idempotent) | `ref` (`builtin:<slug>`) | `{ref, name, restored, note}` — `restored: false` when it was not hidden | not a system ref ("Only a system workflow (builtin:<slug>) is restored — …"); unknown (`noSuchWorkflow`) |
+| `export_workflow` (read-only, free) | `id` \| `slug` | `{file {schema: 1, app, exportedAt, definition}, filename, note}` — no values, no ids | unknown |
+| `import_workflow` | `file` (the object or its JSON text) | `{id, ref, slug, name, version, imported: true, next}` — the file's own definition saved (a sub-workflow stays a reference) | not JSON; not ours (`app`, `schema`); invalid (paths inside the file, `definition.steps[2]…`) |
+| `run_workflow` | `id` \| `slug` \| `definition` \| `preset_id`, `inputs?`, `items?` (≤ 100), `concurrency?` (1–8), `character_id?`, `note?` (≤ 500), `stop_after?`, `dry_run?`, `allow_repeat?` | `{id, status, workflow {ref, name, version}, steps [{key, kind, title, status, attempt, map_index?, generation_id?, generation_ids?, usd, error, inputs? (script), request? + response? (llm), outputs, cut?, started_at, finished_at}], children? (a batch: how many), counts, estimate {usd, llm_usd, paid_usd, estimated, items, text, steps [{key, kind, usd, paid_by, text}]}, note?, stop_after?, next (the line above), hint}` · dry_run: `{dry_run: true, workflow, inputs, items?, preset_id?, character_id, order, steps, estimate, stop_after?, note: "Nothing was run."}` · a twin: `{skipped: true, id, status, reason, next}` | as the order above; the guard (cap, slots, paused) |
+| `get_run` (read-only) | `id` | the run: `{id, status, workflow, preset_id?, parent_run_id? + item_index?, counts, cost {estimated_usd, llm_usd, paid_usd}, inputs, outputs, error, stop_after, steps [… + an llm step's `request` / `response`, a script step's `inputs`, `cut?`], children? [{id, item_index, status, error, cost, counts}], note, created_at, started_at, finished_at, hint}` — a live run is first nudged (`advanceDueRuns {userId, runId}` ≤ 10 s) | unknown / another account's run |
+| `wait_for_run` (read-only) | `id`, `timeout_seconds?` (≤ 50, default 50) | get_run's answer + `elapsed_seconds`, `timed_out` — the first advance gets the whole window (a waiting paid step starts in it), then ≤ 10 s nudges + a re-read every 3 s until done / failed / cancelled / **paused** | as get_run |
+| `list_runs` (read-only, free) | `status?`, `limit?` (≤ 100) | `{runs [{id, status, workflow, items?, preset_id?, counts, cost, error, note, created_at, finished_at}], count}` — a batch once (its children in get_run) | — |
+| `cancel_run` | `id`, `confirm?` | no confirm: `{cancelled: false, confirm_needed: true, in_flight {running_steps, sent_jobs, not_started_steps, running_items?, queued_items?}, spent_usd, estimated_usd, saves_up_to_usd, note}` — nothing cancelled · confirm: get_run's answer + `{cancelled: true, sent, line: WORKFLOW_WORDS.cancelled(sent)}` · a finished run: `{cancelled: false, note: "Nothing to cancel …"}` | unknown; cancelRun's words |
+| `continue_run` | `id` | get_run's answer + `{continued: true, next}` (`continueRun` with ≤ 40 s, source mcp) | not paused; the guard (what is left of the estimate); continueRun's words |
+| `save_preset` | `workflow` (`builtin:<slug>` or one of the owner's), `name`, `values`, `character_id?` | the preset `{id, name, workflow, values (as checked — only the ones given: a default stays the workflow's), character_id, updated_at, next}` | unknown workflow; the values (unknown keys, the picture rule — preset mode: partial is fine); a foreign character |
+| `list_presets` (read-only, free) | `workflow?` | `{presets [{id, name, workflow, values, character_id, updated_at}], count}` | unknown workflow |
+| `run_preset` | `id`, `overrides?`, `items?`, `note?`, `dry_run?`, `allow_repeat?` | as run_workflow | as run_workflow; unknown preset |
+
+- **The paste-ready example** — the owner: *"same as yesterday for Elena, on these three trending clips, 480p"* →
+  `list_presets {workflow: "builtin:video"}` → `run_preset {id: "<Elena's preset>", items: [{clip: "<url 1>"}, {clip: "<url
+  2>"}, {clip: "<url 3>"}], dry_run: true}` → the values per item, "≈ $1.11" → the same without `dry_run` → `{id, status:
+  "running", next: "wait_for_run starts the paid steps …"}` → `wait_for_run {id}` (the videos start in it; again while `timed_out`) → `children` done; each video step's
+  `generation_id` → `get_job` → `output_urls[0]`. A new one: `get_workflow {id: "builtin:video"}` → change the steps (`list_workflows
+  {nodes: true}` lists the step kinds) → `validate_workflow` → `save_workflow` → `run_workflow {id, inputs, stop_after:
+  "prompt", dry_run: true}` → run → `get_run` (read the prompt, and each LLM step's `request` / `response`) → `continue_run`.
+  Changing a system workflow's prompt engineering: `get_workflow {id: "builtin:video"}` → `calls[0].system` is the who-is-who
+  system text, `scripts` names the logic → edit the definition (a step's `system`, a script's `code`) → `validate_workflow`
+  → `save_workflow {id: "builtin:video", definition}` (the copy, `copiedFrom`) → run the copy by its id.
+- **Known**: the GPU worker node's kind is `gpu` (renamed from the host's name across the contract, 2026-10-07) — kinds and
+  definitions are the workflow's logic and are echoed as written; `clean` stays the net for the engine's words.
+- Gates: `npm run mcp:workflows-golden` 155 (RAW, 2026-10-07: + the section R on the REAL system workflows and registry —
+  the script / llm kinds in the listing, `calls` / `scripts` / `line` on the four, a run's request / response / inputs, a long
+  string cut, `list_workflows {include_hidden}`, `delete_workflow` / `restore_workflow`, the copy; tools/list names neither the old
+  read-only word nor the old switch) — first 116 (offline: every engine piece a fake at `registerWorkflows`' deps over an in-memory
+  state, the guard a fake that logs, a real SDK Client ↔ McpServer; the pure views, tools/list (exactly the 15, every field
+  described, the annotations and limits, no provider name), list / get (round-trips strict) / export / validate (paths, a
+  sub-workflow) / save / import, run_workflow's refusals, dry_run writes nothing, THE ORDER, what createRun is handed, the
+  40 s budget, the guard's refusals → nothing created, the claim (repeat, failed / cancelled, key order, allow_repeat, a
+  create race), a batch, a preset, a definition run as is, get_run's nudge, wait_for_run (done, timeout, paused; a waiting PAID step started by its first advance — the fake
+  runner records ≥ 45 000 ms — then short ones; 30 s → 28 000, the step waits; the deadline caps it), list_runs,
+  cancel_run with and without confirm, continue_run under the guard, the presets, the guard's second sum on the real
+  `createGuard` over a fake DB, and no answer names a provider).
 
 ## Known gaps (named, accepted 2026-10-02)
 - The guard is best-effort: two parallel paid calls can each pass by one job / one estimate (a locking DB function would fix it).

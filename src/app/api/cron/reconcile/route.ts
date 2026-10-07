@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/server";
 import { reconcileUserGenerations } from "@/lib/generations";
+import { advanceDueRuns } from "@/lib/workflows/tick";
 
 // Server-side reconciliation sweep (the safety-net layer real job systems
 // pair with webhooks). Vercel Cron runs it (vercel.json) — a Wan row whose
@@ -17,6 +18,9 @@ import { reconcileUserGenerations } from "@/lib/generations";
 // Users that no longer fit wait for the next run.
 // The describes sweep that ran beside each user's went with the Describe page
 // (Daniel, 2026-10-06).
+// Workflows (2026-10-07, docs/WORKFLOWS.md EC): after the sweep, every user's due
+// runs advance (advanceDueRuns) until the same deadline — the net under the minute
+// tick (pg_cron); a failure there never fails the sweep's answer.
 
 export const maxDuration = 60;
 
@@ -71,10 +75,16 @@ export async function GET(req: NextRequest) {
     results.push({ user: uid, generations });
   }
 
+  const wfBudget = deadline - Date.now();
+  const workflows = wfBudget < MIN_USER_BUDGET_MS ? null : await advanceDueRuns(admin, { budgetMs: wfBudget, source: "cron" }).catch((e) => ({
+    error: e instanceof Error ? e.message : String(e),
+  }));
+
   return NextResponse.json({
     staleRows: stale?.length ?? 0,
     users: users.length,
     results,
     ...(deferred ? { deferred } : {}),
+    ...(workflows ? { workflows } : {}),
   });
 }

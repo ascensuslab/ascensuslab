@@ -1,5 +1,50 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-07 — WORKFLOWS: everything is a workflow — the engine, agent-first, RAW
+Daniel: "generalize the workflows … save them and reuse them"; "Bulk is just running that specific workflow multiple times with
+different inputs"; "in the end I want the workflows to be raw … design our current setups for Wan and Qwen and the carousel from
+raw building blocks". A workflow = a graph written as a list of steps (JSON; `$inputs.x` / `$steps.k.outputs.y` / `$item`; map +
+join; sub-workflows inlined), validated against a node registry, run by a server-side settle-driven runner (deterministic ids, a
+lease per run, a claim per step, a pg_cron minute tick through pg_net with a 120 s head share, the settle hook inside the two
+settle functions, a lost-webhook net every 60 s while a paid step runs — no browser tab needs to stay open), batches = a parent
+run + one child per item. **Six raw nodes**: `llm` (any of 385 chat models, disclosed by name; recipes `wan.analysis` /
+`swap.prompt` / `carousel.read`), `template`, `measure`, `character`, `model` (any of the 413 provider models), `gpu` (the
+self-hosted Qwen 2.1 worker; a catalog entry per worker). **The four Studio setups as raw templates** — Video `measure →
+character → llm → template → template → template → model{Wan 3.0}`, Image `character → llm → gpu{Qwen 2.1}`, Upscale `measure →
+model{upscaler}`, Carousel `character → llm → template (map) → model{Nano Banana} (map, 4 at a time, a declined slide resent
+once)` — PARITY PROVEN ON THE WIRE (`workflows:parity-golden` 314: Video and Image byte for byte; Carousel and Upscale the same
+keys, values and file bytes). A raw run's row carries the character, the prompt, the costs and the workflow stamp, so the feed,
+History, Costs, the cap, the character pages, the lightbox and Reuse treat it like a bar row. Presets (a workflow + saved
+values; run mode takes ids or own-storage URLs), export without values, import. MCP: 15 tools → **69** (`run_workflow` with
+dry_run, `wait_for_run` starts the paid steps, `cancel_run`, `continue_run`, presets; the daily cap now counts LLM-only steps).
+12 routes under `/api/workflows/**`. Migration phase-ao APPLIED 2026-10-07 (four tables, two indexes, pg_cron + pg_net, the
+Vault secret; `WORKFLOWS_TICK_SECRET` on Vercel). Nine new goldens; the 25 existing green; `wan:golden` 7/7 byte for byte; the
+engine walk 29/29; the paid gate passed (one Video built-in through `run_workflow` on Daniel's key: $0.7956 + $0.0096, the row
+and the mp4 + poster as the bar makes them). Three pre-existing MCP strings naming the GPU host fixed. Decisions: models are
+disclosed by name ("Prompt enhance · Gemini 3.8 Flash"), hosts / routers never; the bar AND the Studio go after Daniel's
+confirmation (the Feed + a Run sheet; the editor = the designer's canvas). Contract: `docs/WORKFLOWS.md`. **The UI, the same night, from the designer's handoff
+(`design/handoff-workflows-2026-10-07/`):** the Workflows library `/workflows` (Models folded in), the Run sheet (the one manual
+runner), the run view `/runs/<id>` + `/runs` + the dock items Feed · Workflows · Runs + History › Runs, the editor `/workflows/<id>`
+(the canvas: raw nodes, ports that follow the model, media on the nodes, wires, move + resize, the inspector, validation, the run on
+the board), the Feed `/feed` (the gallery without the bar; the old Studio stays at `/` until the retirement). Five UI goldens; the
+UI walk 21/21; build clean.
+**RAW — one call, one node (the same day; `docs/WORKFLOWS_RAW.md`).** Daniel: "the point of this is to be able to see the exact
+prompt that goes into every LLM"; "one call is one node"; "the agent can also change the script"; "a system library … you can
+save your own"; "remove Prompt enhance". For users: every model call is ONE LLM node whose fields are the request (system ·
+user or parts · files · model · temperature · response format), and a run shows what went in and what came out; the logic
+around a call is a **Script** node (JavaScript in the open, sandboxed — one synchronous function, no network / clock / timers,
+5 s); the four built-ins are a **System** library (hide / "Show system workflows" / the first edit saves a copy "(yours)"),
+version 3 — Video: two Gemini calls ("Who is who", "Body sizes") + six scripts, Image: "Write the prompt" + two, Carousel:
+"Read the photo" + two, Upscale unchanged — the texts imported from Daniel's files, the LLM requests byte for byte today's
+(parity 379); the old switch's name is gone (a step carries its own title + its model: "Who is who · Gemini 3.8 Flash"; the
+Video's switch "Analyze the clip with Gemini"). For the agent: **71 tools** (+ `delete_workflow` / `restore_workflow`);
+`get_workflow` answers every prompt and script in full + `calls` / `scripts` / `line`; `get_run` shows each LLM step's
+`request` / `response` and each script's `inputs`; `save_workflow` on a system ref saves a copy (`copiedFrom`);
+`list_workflows {nodes: true}` gives the script node's rules. Goldens: script 115 · nodes 255 · builtins 243 · parity 379 ·
+workflows 330 · routes 197 · mcp:workflows 155. The UI (S4: the Script node's code box, request / response in the inspector
+and the run view, the System group) is in flight. Daniel's two calls on the dev site the same morning: the Feed tile's run badge is the plug glyph alone (the words in its tooltip), and **free steps are never displayed** — no helpers row in the lightbox rail, no "+8 ✓" cell, no free cards, no "+ N free" chips, no "free" rate on the board; a failed free step still shows; a tiny app cost prints its real figure ("$0.0002 · app").
+
+
 These are the release sections that used to sit at the top of `REPORT.md`, verbatim, newest first.
 They describe each release as it was built and verified at the time; the UI they describe before
 2026-09-26 (the rail, the inspector, Studio's "Video tab", Bulk's "Wan tab") is the Stone UI since

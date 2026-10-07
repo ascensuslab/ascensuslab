@@ -920,14 +920,14 @@ function wanJobIssues(
   const override = typeof opts.promptOverride === "string" ? opts.promptOverride : null;
   // the merged job, the composed prompt, the upload order. A STALE analysis is never merged
   // (R9): it was made for other pictures — its targets / notes / changes cite the old @Image
-  // numbers — so the prompt is composed from the user's inputs alone until prompt enhance runs
+  // numbers — so the prompt is composed from the user's inputs alone until the Gemini analysis runs
   // again (Generate re-runs it; with it off, the stale analysis is simply not used).
   const analysisStale = !!analysis && inputSig(job) !== analysisSig;
   const merged: WanJob = uiToJob(job);
   if (analysis && !analysisStale) mergeAnalysis(merged, analysis); // copy-on-write: `job` itself is untouched
   // several people without Gemini's who-is-who yet: the shown template fills the plain default
   // target, so there is always a text to read and to edit by hand (Daniel: a hand edit ships
-  // whatever the people count). The blockers below still ask for prompt enhance while the prompt
+  // whatever the people count). The blockers below still ask for the Gemini analysis while the prompt
   // is not hand-edited; `merged` (what is sent) keeps no invented targets.
   const composeJob: WanJob =
     job.characters.length > 1
@@ -968,9 +968,9 @@ function wanJobIssues(
     : override !== null
       ? null // a hand-edited prompt is the user's call: it ships verbatim whatever the people count
       : whoPending && !geminiEnabled
-        ? `Turn prompt enhance on: ${chars.length} people need it`
+        ? `Turn Gemini analysis on: ${chars.length} people need it`
         : !whoPending && noTarget.length
-          ? `prompt enhance did not say who ${list(noTarget)} replaces (see Problems): change the notes, then generate again`
+          ? `Gemini did not say who ${list(noTarget)} replaces (see Problems): change the notes, then generate again`
           : null;
   const pictureIssue = pictureCount > MAX_IMAGES ? tooManyPictures(merged, pictureCount) : null;
   const clipTooLong = clipSeconds > CLIP_MAX_SECONDS + 0.05;
@@ -1017,7 +1017,7 @@ function wanJobIssues(
         : manyIssue
           ? manyIssue.charAt(0).toUpperCase() + manyIssue.slice(1) + "."
           : waitsForGemini
-            ? "Prompt enhance works out who is who when you generate."
+            ? "Gemini works out who is who when you generate."
             : (pictureIssue ?? preview.error)
       : null;
   const promptIssue = overrideCheck ? (overrideCheck.ok ? null : overrideCheck.error) : composedIssue;
@@ -1044,14 +1044,14 @@ function wanJobIssues(
 // ── a sent job is sent (Daniel, 2026-09-26) ────────────────────────────────
 
 /** Everything the POST /api/video needs, frozen by the Generate click (`snapshot()` in the hook,
- *  from the render the click belongs to). Prompt enhance runs on it and the body is built from it
+ *  from the render the click belongs to). The Gemini analysis runs on it and the body is built from it
  *  (buildPostBody): edits made after the click — Notes typed while the prompt is enhanced, a
  *  picture swapped, a hand edit — belong to the next job and never reach this one. */
 export type WanSnapshot = {
   /** inputSig() of `ui` — the analysis made for this snapshot is stored under it */
   sig: string;
   /** the form's job at the click (the user's inputs; state is immutable, so this is a frozen
-   *  reference) — uiToJob(ui) is what prompt enhance and the body are built from */
+   *  reference) — uiToJob(ui) is what the Gemini analysis and the body are built from */
   ui: WanUiJob;
   /** the settings as the bar showed them (a custom length already capped at the clip) */
   settings: WanSettingsInput;
@@ -1065,7 +1065,7 @@ export type WanSnapshot = {
   analysis: WanAnalyzeResult | null;
   analysisSig: string;
   analysisBilled: boolean;
-  /** prompt enhance runs before the video is sent */
+  /** the Gemini analysis runs before the video is sent */
   needsGemini: boolean;
   /** why Generate is blocked at the click (key, job, busy) — [] = it may go */
   blockers: string[];
@@ -1078,9 +1078,9 @@ export type WanSnapshot = {
 
 /** The POST /api/video body for a snapshot and the analysis it goes with — the snapshot's own
  *  analysis on the no-enhance path, the fresh one (made for `snap.sig`, never billed) after
- *  prompt enhance. Pure. The snapshot's job is derived again with that analysis merged in
+ *  the Gemini analysis. Pure. The snapshot's job is derived again with that analysis merged in
  *  (wanJobIssues on the FROZEN inputs, never the live form): what only the analysis can
- *  reveal — prompt enhance did not say who a person replaces, the merged prompt is over Wan's
+ *  reveal — Gemini did not say who a person replaces, the merged prompt is over Wan's
  *  limit — comes back as `error` in the bar's own words instead of a doomed POST. Gemini's cost
  *  rides along once (`billed` = it already did); the analysis itself only when it is the one
  *  the prompt was composed with. */
@@ -1670,7 +1670,7 @@ export function useWanVideo() {
   if (keyMeta === null) blockers.push("checking your API key…");
   else if (!keyMeta.set) blockers.push("save your API key first");
   blockers.push(...check.blockers);
-  if (analyzing) blockers.push("enhancing the prompt…");
+  if (analyzing) blockers.push("Gemini is reading the clip…");
   if (submitting) blockers.push("sending the video job…");
   const keyMissing = keyMeta !== null && !keyMeta.set;
 
@@ -1709,7 +1709,7 @@ export function useWanVideo() {
     };
   }
 
-  /** Prompt enhance on a Generate click's snapshot: Gemini watches the clip (≈ a cent, the app's
+  /** The Gemini analysis on a Generate click's snapshot: Gemini watches the clip (≈ a cent, the app's
    *  key) of the job AS IT WAS AT THE CLICK. → { ok, analysis } when it landed; a failure →
    *  { ok: false, error } (the route's verbatim text, also kept in analyzeError for the gear
    *  sheet; the Studio card shows it). The answer is stored in the form (the sheet's "Last
@@ -1719,7 +1719,7 @@ export function useWanVideo() {
   async function analyze(
     snap: WanSnapshot,
   ): Promise<{ ok: true; analysis: WanAnalyzeResult } | { ok: false; error: string }> {
-    if (analyzing) return { ok: false, error: "the prompt is being enhanced already" };
+    if (analyzing) return { ok: false, error: "Gemini is reading the clip already" };
     const payload = cleanJob(uiToJob(snap.ui)); // the user's inputs only — Gemini writes the rest
     setAnalyzing(true);
     setAnalyzeError(null);

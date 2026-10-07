@@ -252,7 +252,7 @@ export function useStudioState() {
   const [lightboxId, setLightboxId] = useState<string | null>(null);
 
   // One Wan 3.0 video (instant feedback, 2026-09-26): the optimistic card appears on the
-  // Generate click — stage "enhancing" while the prompt enhance runs, "sending" while the POST
+  // Generate click — stage "enhancing" while the Gemini analysis runs, "sending" while the POST
   // is in flight — then the POST's answer is patched onto it. The card's label is the one
   // /api/video writes as the row's prompt ("[video]" is what isVideoJob and History key on).
   // A PAID job on the user's own Atlas key, so one at a time: the enhance (`video.analyzing`)
@@ -310,7 +310,7 @@ export function useStudioState() {
   }
 
   /** Send the snapshot with `analysis` (its own on the no-enhance path, the fresh one after
-   *  prompt enhance — `sig` = what that analysis was made for, `billed` = its cost rode along
+   *  the Gemini analysis — `sig` = what that analysis was made for, `billed` = its cost rode along
    *  already). Reads nothing of the live form. */
   function queueVideo(id: string, snap: WanSnapshot, analysis: WanAnalyzeResult | null, sig: string, billed: boolean) {
     const built = buildPostBody(id, snap, analysis, sig, billed);
@@ -413,8 +413,8 @@ export function useStudioState() {
     const res = await video.analyze(snap);
     if (!res.ok) {
       inFlight.current = false;
-      failCard(id, `prompt enhance failed: ${res.error}`);
-      toast({ title: "Prompt enhance failed", detail: "nothing was generated · the reason is in the gear sheet" });
+      failCard(id, `Gemini analysis failed: ${res.error}`);
+      toast({ title: "Gemini analysis failed", detail: "nothing was generated · the reason is in the gear sheet" });
       return;
     }
     // a fresh answer for exactly these inputs: never billed yet
@@ -574,7 +574,7 @@ export function useStudioState() {
             } as StudioJob;
           }),
         );
-        if (err.refused) toast({ title: "Prompt enhance refused to write this prompt", detail: err.message });
+        if (err.refused) toast({ title: "Gemini refused to write this prompt", detail: err.message });
         else if (err.status === 400) toast({ title: "This image can't be made as it stands", detail: err.message });
         else toast({ title: "The image could not be started", detail: err.message });
       });
@@ -592,8 +592,8 @@ export function useStudioState() {
       title: "Image inputs restored",
       detail:
         info && info.seed !== null && (opts.keepSeed || !info.seedRandom)
-          ? `seed ${info.seed} · Prompt enhance writes the prompt again on Generate`
-          : "a new seed · Prompt enhance writes the prompt again on Generate",
+          ? `seed ${info.seed} · Gemini writes the prompt again on Generate`
+          : "a new seed · Gemini writes the prompt again on Generate",
     });
     return true;
   }

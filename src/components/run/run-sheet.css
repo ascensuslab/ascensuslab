@@ -1,0 +1,222 @@
+/* The Run sheet (2026-10-07, slice U2 — design/handoff-workflows-2026-10-07/CHANGES.md "Run sheet (new)", the geometry of
+   Feed.dc.html "Run sheet" / "· blocked" / "· 12 clips" / "Save as preset", phone 2b). Loaded by src/app/(app)/layout.tsx, as
+   models.css is (AppShell mounts the sheet and the pure goldens import AppShell — tsx loads no CSS). Stone tokens only; the design's literals where it gives them (#161412 behind media, the on-media whites). stone.css is shared and
+   stays as it is: this sheet re-uses its classes (.st-sheet, .st-run, .st-person, .st-wrow, .st-props, .st-clipgrid,
+   .st-irefvers, .st-toggle, .st-check, .st-seg, .st-dash, .st-x, .st-pop, .st-charpick, .st-trim) and the Models form's
+   (models.css: .md-f, .md-seg, .md-sel, .md-ta, .md-fold, .md-run). Prefix .rsh-. */
+
+/* ═══ desktop: the sheet — .st-sheet with bottom 16 (no bar), radius 24, --raised, --shadow-pop ═══ */
+.st-sheet.rsh-sheet{bottom:16px;z-index:20}
+.rsh-head.st-sheet-head{gap:10px;padding:0 14px 0 20px}
+.rsh-name{font-size:15px;font-weight:700;flex:none}
+.rsh-chips{display:flex;align-items:center;gap:6px;margin-left:6px;min-width:0;overflow:hidden}
+.rsh-chip{height:22px;padding:0 9px;border-radius:var(--r-pill);background:var(--surface-2);font-size:12px;display:flex;align-items:center;flex:none}
+.rsh-chips .arr{font-size:12px;color:var(--text-3);flex:none}
+.rsh-presetw{position:relative;flex:none}
+.rsh-preset{appearance:none;height:30px;padding:0 12px;border:0;border-radius:var(--r-pill);background:var(--surface-2);color:var(--text);
+  font:inherit;font-size:12.5px;cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.rsh-preset:hover{background:var(--surface-3)}
+.rsh-preset .k{color:var(--text-3)}
+.rsh-preset .v{font-size:8px;color:var(--text-3)}
+.rsh-preset:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-pop.rsh-pmenu{top:calc(100% + 6px);right:0;width:300px;box-sizing:border-box;padding:8px;gap:2px;z-index:30}
+.rsh-pitem{appearance:none;display:flex;align-items:center;gap:10px;min-height:40px;padding:0 12px;border:0;border-radius:12px;background:transparent;
+  color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.rsh-pitem:hover,.rsh-pitem.on{background:var(--surface-3)}
+.rsh-pitem .nm{flex:1;min-width:0;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rsh-pitem .mt{font-size:12px;color:var(--text-3);white-space:nowrap}
+.rsh-pnone{padding:6px 12px 4px;font-size:12px;color:var(--text-3);white-space:normal}
+.rsh-editor{flex:none;padding:0 6px;font-size:12.5px;color:var(--text-2);text-decoration:underline;text-underline-offset:2px}
+.rsh-editor:hover{color:var(--text)}
+.rsh-x{appearance:none;flex:none;width:32px;height:32px;border:0;padding:0;border-radius:50%;background:var(--surface-2);color:var(--text);font-size:12px;cursor:pointer}
+.rsh-x:hover{background:var(--surface-3)}
+.rsh-x:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.rsh-x.lg{width:36px;height:36px}
+
+/* the body: the form (it scrolls; max 760, a list 1040) · 1 px line · the run column 228 */
+.rsh-body{flex:1;min-height:0;display:flex}
+.rsh-form{flex:1;min-width:0;min-height:0;overflow:auto;padding:24px 28px 40px}
+.rsh-fmax{max-width:760px;display:flex;flex-direction:column;gap:24px}
+.rsh-fmax.wide{max-width:1040px}
+.rsh-row1{display:flex;flex-direction:column;min-width:0}
+.rsh-rown{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.rsh-rown>*{flex:none;min-width:0}
+.rsh-fmax .md-fields,.rsh-fmax .md-f{max-width:none}
+.rsh-fold.md-fold{gap:8px}
+.rsh-fold .n{font-weight:400;color:var(--text-3)}
+.rsh-scope{font-size:11.5px;color:var(--text-3);white-space:nowrap}
+
+/* the run column: .st-run.md-run at 228 */
+.st-run.md-run.rsh-run{width:228px;box-sizing:border-box;flex:none;padding:20px 16px 16px;gap:6px;border-left:1px solid var(--line)}
+.rsh-n{font-size:28px;line-height:1.1}
+.rsh-nrest{font-size:12px;color:var(--text-2)}
+.st-run>.rsh-sp{flex:1 1 auto;min-height:0}
+.rsh-big{font-size:16px;font-weight:500;line-height:1.25}
+.rsh-big.dim{color:var(--text-3);font-weight:400}
+.rsh-note{font-size:11.5px;line-height:1.4;color:var(--text-2)}
+.rsh-app{font-size:11.5px;line-height:1.4;color:var(--text-3)}
+.rsh-why{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.rsh-why .why{appearance:none;padding:0;border:0;background:transparent;font:inherit;font-size:12px;line-height:1.35;color:var(--text);
+  text-decoration:underline;text-underline-offset:2px;cursor:pointer;text-align:left}
+.rsh-why .why:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:4px}
+.rsh-save{appearance:none;height:36px;margin-top:14px;border:0;border-radius:var(--r-pill);background:var(--surface-2);color:var(--text);
+  font:600 13px/1 var(--font-ui);cursor:pointer}
+.rsh-save:hover{background:var(--surface-3)}
+.rsh-save[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
+.rsh-save:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+.st-primary.rsh-go{flex:none;height:44px;font-size:14px}
+.st-primary.rsh-go .k{font-size:10.5px;font-weight:500;opacity:.55}
+
+/* ── the clip / photo drop card: 104×184 ── */
+.rsh-media-row{display:flex;gap:14px;align-items:flex-end}
+.rsh-mcard{position:relative;flex:none;width:104px;height:184px;border-radius:12px;overflow:hidden;background:#161412}
+.rsh-mcard.over{box-shadow:0 0 0 2.5px var(--select)}
+.rsh-mcard>img,.rsh-mcard>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.rsh-len{position:absolute;top:6px;left:6px;z-index:2;height:20px;padding:0 7px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;
+  font-size:10.5px;display:flex;align-items:center;pointer-events:none}
+.rsh-busy{position:absolute;left:6px;bottom:6px;z-index:2;height:18px;padding:0 6px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;
+  font-size:10.5px;display:flex;align-items:center}
+.st-dash.rsh-mdrop{width:104px;height:184px;flex:none;gap:4px;padding:8px;font-size:12px;color:var(--text-2)}
+.rsh-mfacts{display:flex;flex-direction:column;gap:4px;padding-bottom:4px;font-size:12.5px;min-width:0}
+.rsh-mfacts .nm{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px}
+.rsh-mfacts .sz{font-size:12px;color:var(--text-2)}
+.rsh-mfacts .acts{display:flex;gap:12px;margin-top:4px}
+.rsh-mfacts .st-link{font-size:12.5px;text-underline-offset:2px}
+.rsh-mfacts .st-link:disabled{opacity:.45;cursor:default}
+
+/* ── the people: the 120×166 card · the role versions · the Outfit slot 102×136 · "+ person 1/3" ── */
+.rsh-prow{position:relative;display:flex;gap:16px;align-items:flex-start}
+.rsh-pcards{display:flex;gap:10px;flex:none}
+.st-person.rsh-person{position:relative;left:auto;top:auto;flex:none;width:120px;height:166px;box-sizing:border-box;border:0;border-radius:16px;
+  background:#fff;box-shadow:0 0 0 1px var(--line);transform:none;cursor:pointer}
+.st-person.rsh-person.sel{box-shadow:0 0 0 3px var(--select)}
+.st-person.rsh-person.noface{background:var(--surface-3)}
+.st-person.rsh-person .nm{display:flex;align-items:center;justify-content:space-between;gap:4px;left:6px;right:6px;bottom:6px;height:24px;
+  padding:0 8px;box-sizing:border-box;border-radius:var(--r-pill);background:var(--scrim);font-size:12px;font-weight:600}
+.st-person.rsh-person .nm i{font-size:8px}
+.st-person.rsh-person.bare .nm,.st-person.rsh-person.bare .role,.st-person.rsh-person.bare .grad{display:none}
+.st-dash.rsh-pempty{width:120px;height:166px;flex:none;border-radius:16px;font-size:12.5px;gap:4px}
+.st-dash.rsh-pempty b{font-weight:600;color:var(--text-2)}
+.st-dash.rsh-pempty span{font-size:12px;color:var(--text-3)}
+.rsh-roles{display:flex;flex-direction:column;gap:10px;flex:none}
+.rsh-role{display:flex;align-items:center;gap:10px}
+.rsh-role .k{width:76px;flex:none;font-size:12px;color:var(--text-2)}
+.rsh-role .v{display:flex;flex-direction:column;gap:4px}
+.rsh-role .none,.rsh-role .d{font-size:12px;color:var(--text-3);white-space:nowrap}
+.rsh-wslot{display:flex;flex-direction:column;gap:6px;flex:none}
+.rsh-wslot .st-wrow{height:164px}
+.st-dash.rsh-addp{width:48px;height:60px;flex:none;margin-top:4px;font-size:11px;gap:0;padding:4px}
+.st-dash.rsh-addp .num{font-size:10px;color:var(--text-3)}
+.st-pop.st-charpick.rsh-pick{left:0;top:calc(100% + 8px);bottom:auto;width:320px;z-index:25}
+.rsh-psum{display:flex;flex-direction:column;gap:4px;font-size:13px;min-width:0}
+.rsh-psum b{font-weight:600}
+.rsh-psum .d{color:var(--text-3)}
+.rsh-psum .o{color:var(--text-2)}
+
+/* ── the Background slot (and an Outfit input) ── */
+.rsh-wfield .rsh-wslot .st-wrow-head{display:none} /* the field's own head names it */
+.rsh-wfield .rsh-wslot .st-wrow{height:136px}
+
+/* ── Misc: PropsGrid's head, then the line, then its grid (60 px tiles, 3 × 2) ── */
+.rsh-misc{display:flex;flex-direction:column;gap:6px;min-width:0}
+.rsh-misc .st-props{display:contents}
+.rsh-misc .st-props>.st-sect{order:0;height:auto}
+.rsh-misc .st-props>.st-sect .h{font-size:13px;font-weight:600;line-height:1.45}
+.rsh-misc .rsh-mdesc{order:1;margin-bottom:2px}
+.rsh-misc .st-props-grid{order:2;flex:none;width:190px;grid-template-columns:repeat(3,60px);grid-template-rows:none;grid-auto-rows:60px;gap:5px}
+.rsh-misc .st-props .st-dash{font-size:14px}
+
+/* ── the notes: --surface-2 r12, "read by Gemini" in the corner, the count in the head ── */
+.rsh-nbox{position:relative}
+.rs-textarea.md-ta.rsh-ta{min-height:84px;padding:12px 14px 26px;background:var(--surface-2)}
+.rsh-corner{position:absolute;right:12px;bottom:8px;font-size:11.5px;color:var(--text-3);pointer-events:none}
+
+/* ── the LLM switch card (LlmSwitchCard: its input's own label · the model, the note, the cost, the switch) ── */
+.rsh-enh{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border-radius:14px;background:var(--surface-2)}
+.rsh-enh .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rsh-enh .h{font-size:13px;font-weight:600}
+.rsh-enh .h .m{font-weight:400;color:var(--text-2)}
+.rsh-enh .x{font-size:12px;color:var(--text-3);text-wrap:pretty}
+.rsh-enh .c{font-size:12px;color:var(--text-2);white-space:nowrap;padding-top:2px}
+.rsh-enh .st-toggle{margin-top:1px}
+
+/* ── a checkbox ── */
+.rsh-checkrow{display:flex;align-items:center;gap:12px}
+.st-check.rsh-check{font-size:13px;gap:10px}
+.st-check.rsh-check i{width:16px;height:16px}
+.st-check.rsh-check.mixed i{border-style:dashed}
+.st-check.rsh-check:focus-visible{outline:none}
+.st-check.rsh-check:focus-visible i{box-shadow:0 0 0 2px var(--focus)}
+
+/* ── the length: "Auto · 0:14" | "Custom" (+ the seconds) ── */
+.rsh-lenrow{display:flex;align-items:center;gap:8px}
+.rsh-auto{font-weight:500}
+.rsh-fmax .md-sel select{min-width:140px}
+
+/* ── a list: Bulk's ClipGrid in the form ── */
+.rsh-list .st-clipgrid{margin-top:2px}
+.rsh-sum{font-family:var(--font-ui);font-size:12.5px;color:var(--text-2)}
+.rsh-sum .num{font-family:var(--font-num)}
+.rsh-selline{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--text-2)}
+.rsh-selline .num{font-family:var(--font-num)}
+.rsh-selline .st-link{font-size:12.5px;text-underline-offset:2px}
+.rsh-selline .e{color:var(--text-3)}
+
+/* ── over the sheet: the dialog (440 on --scrim), the trim ── */
+.rsh-ov{position:absolute;inset:0;z-index:40;background:var(--scrim);display:flex;align-items:center;justify-content:center}
+.rsh-ov.soft{background:rgba(0,0,0,.25)}
+.rsh-ov .st-trim{position:static;width:360px}
+.rs-dialog.rsh-dlg{width:440px;max-width:calc(100% - 32px);padding:20px;border-radius:20px;display:flex;flex-direction:column;gap:14px}
+.rsh-dlg .t{font-size:16px;font-weight:700}
+.rsh-dlg .f{display:flex;flex-direction:column;gap:6px}
+.rsh-dlg .l{font-size:13px;font-weight:600}
+.rsh-in{height:40px;box-sizing:border-box;padding:0 12px;border:0;outline:0;border-radius:10px;background:var(--surface-2);color:var(--text);
+  font:inherit;font-size:14px}
+.rsh-in:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
+.rsh-dlg .w{font-size:13px;line-height:1.5;color:var(--text-2);text-wrap:pretty}
+.rsh-dlg .w .c{color:var(--text)}
+.rsh-dlg .foot{font-size:12px;color:var(--text-3)}
+.rsh-dlg .row{display:flex;justify-content:flex-end;gap:8px;padding-top:4px;margin-top:0}
+.rsh-cancel{appearance:none;height:36px;padding:0 14px;border:0;border-radius:var(--r-pill);background:transparent;color:var(--text-2);font:inherit;
+  font-size:13px;cursor:pointer}
+.rsh-cancel:hover{color:var(--text)}
+.rsh-dsave{appearance:none;height:36px;padding:0 18px;border:0;border-radius:var(--r-pill);background:var(--primary);color:var(--on-primary);
+  font:700 13px/1 var(--font-ui);cursor:pointer}
+.rsh-dsave[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
+.rsh-cancel:focus-visible,.rsh-dsave:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+
+/* ═══ phone (2b): full height, one column, inputs 48, segs 38, the cost + Run 132×48 pinned with the safe area ═══ */
+.rsh-phone{position:fixed;inset:0;z-index:60;background:var(--raised);color:var(--text);display:flex;flex-direction:column;
+  font:var(--t-md)/var(--lh-body) var(--font-ui)}
+.rsh-ph-head{flex:none;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line)}
+.rsh-grab{width:36px;height:4px;border-radius:2px;background:var(--line-strong);align-self:center;margin-bottom:4px}
+.rsh-ph-head .r{display:flex;align-items:center;gap:10px}
+.rsh-ph-head .n{flex:1;min-width:0;font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rsh-ph-head .ch{font-size:12.5px;color:var(--text-2)}
+.rsh-ph-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px;display:flex;flex-direction:column;gap:20px}
+.rsh-ph-body .md-f-lb .l{font-size:14px}
+.rsh-ph-body .md-line,.rsh-ph-body .md-num,.rsh-ph-body .md-sel select{height:48px;font-size:16px}
+.rsh-ph-body .md-num{width:100%}
+.rsh-ph-body .rs-textarea.md-ta{font-size:16px;min-height:96px}
+.rsh-ph-body .st-seg.md-seg>*{height:38px;padding:0 16px;font-size:14px}
+.rsh-ph-body .rsh-mcard,.rsh-ph-body .st-dash.rsh-mdrop{width:110px;height:196px}
+.rsh-ph-body .rsh-mfacts .acts{flex-direction:column;gap:10px;font-size:14px}
+.rsh-ph-body .rsh-mfacts .st-link{font-size:14px}
+.rsh-ph-body .st-person.rsh-person{width:96px;height:132px;border-radius:14px}
+.rsh-ph-body .rsh-enh{align-items:center;min-height:48px;box-sizing:border-box;padding:0 14px}
+.rsh-ph-body .rsh-enh .h{font-size:14px}
+.rsh-ph-body .rsh-fold{min-height:48px;font-size:14px}
+.rsh-ph-body .rsh-wslot .st-wrow{height:164px}
+.rsh-phline{font-size:12.5px;color:var(--text-3)}
+.rsh-ph-bar{flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);
+  background:var(--raised)}
+.rsh-ph-bar .c{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.rsh-ph-bar .b{font-size:16px;font-weight:500}
+.rsh-ph-bar .l{font-size:11.5px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rsh-ph-bar .l.why{appearance:none;border:0;padding:0;background:none;font:inherit;font-size:11.5px;color:var(--text);text-align:left;
+  text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.st-primary.rsh-pgo{flex:none;width:132px;height:48px;font-size:15px}
+@media (max-width:700px){
+  .rsh-phone .st-pop.st-charpick.rsh-pick:not(#_){z-index:70}
+  .rsh-ov{position:fixed;z-index:70}
+}

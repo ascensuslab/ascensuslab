@@ -9,14 +9,25 @@
 // image run with 2 outputs, an audio run and a 3D-model run; then the tile, the side panel, the lightbox rail and
 // stage rendered to a string (react-dom/server — what a page paints first): the speaker glyph instead of a broken
 // <img>, one <audio controls preload="none"> in the side panel and on the stage, "n outputs" with links, never a
-// <video> at rest (docs/INSTANT.md rule 1).        npm run models:ui-golden   (exit 0 = N/N OK)
+// <video> at rest (docs/INSTANT.md rule 1).
+// RB1 (2026-10-07 — a workflow's raw `model` row read like a bespoke one): a Wan 3.0 run about Aria made by a workflow
+// (character_id, params.run.characterName, params.characterIds, params.analysisUsd, params.workflow, refers + a prompt
+// with @ tokens): the feed (isFeedRun, galleryOf / videosOf take it; the same run about nobody, an audio run about her
+// and a run with a 3D output do not; an image run about her is in galleryOf only), subjectsOf / lengthOf, History
+// (title, the who block, @Image / @Video tokens, the shipped-prompt box, "workflow run <short id>", the filters), the
+// spend (the key's line + the Gemini part — the analysis, app spend), Costs' kind cell, the Studio lightbox's RunRail rendered, and the
+// character page's tile target (tileHref: a run → the Models page).
+//        npm run models:ui-golden   (exit 0 = N/N OK)
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import { isVideoJob, mergeRows, rowToJob, type GenRow as FeedRow, type Job } from "@/lib/jobs";
+import { isFeedRun, isVideoJob, mergeRows, rowToJob, workflowRunOf, type GenRow as FeedRow, type Job } from "@/lib/jobs";
 import { isModelRunRow, readRunParams, type RunParams } from "@/lib/models/types";
 import { isVideoRow, isWanRow, rowUsd, wanAtlasUsd } from "@/lib/useSpend";
-import { galleryOf, imagesOf, videosOf } from "@/components/studio/studioJobs";
+import { galleryOf, imagesOf, lengthOf, subjectsLabel, subjectsOf, videosOf } from "@/components/studio/studioJobs";
+import { RunRail } from "@/components/studio/Lightbox";
+import { tileHref } from "@/components/characters/CharacterPage";
+import type { CharacterWithAssets } from "@/lib/characters";
 import { applyGenFilter, type GenRow } from "@/components/history/useHistoryData";
 import {
   GenRail,
@@ -26,6 +37,8 @@ import {
   canReuse,
   reuseHref,
   fileKindOf,
+  matchesGenFilter,
+  runInputsOf,
   rowFacts,
   rowTitle,
   FileGlyph,
@@ -385,6 +398,133 @@ const tile = (r: GenRow) => renderToStaticMarkup(h(HistTile, { r, cur: false, pi
     [video, image, audio, mesh, wanRow].map((r) => reuseHrefOf(r.id, costsRow(r))).concat(reuseHrefOf("abc", undefined)),
     [`/models?run=${video.id}`, `/models?run=${image.id}`, `/models?run=${audio.id}`, `/models?run=${mesh.id}`, `/?reuse=${wanRow.id}`, "/?reuse=abc"]);
   check("RunOutputs: nothing to say for one picture", renderToStaticMarkup(h("div", null, h(RunOutputs, { outs: rowFacts(video).outputs, player: true }))), "<div></div>");
+}
+
+// ── RB1: a workflow's raw `model` row (a Wan 3.0 video about Aria) ─────────────────────────────────────────────────
+{
+  const ARIA = "c1a00000-0000-4000-8000-000000000001";
+  const MIA = "c1a00000-0000-4000-8000-000000000002";
+  const RUN_ID = "0b5e7a11-2222-4333-8444-555566667777";
+  const WAN = "Wan 3.0 Prime Reference-to-Video";
+  const face = `${S}/characters/${USER}/${ARIA}/face-1.jpg`;
+  const prompt = "@Video1 — the woman becomes @Image1, wearing the outfit in @Image2.";
+  const rawRun = runRow(
+    5,
+    {
+      model: "alibaba/wan-3.0-prime/reference-to-video",
+      name: WAN,
+      kind: "video",
+      task: "reference-to-video",
+      endpoint: "generateVideo",
+      inputs: {
+        prompt,
+        refers: [
+          { url: face, type: "image" },
+          { url: `${S}/wardrobe/${USER}/outfit/gym.jpg`, type: "image" },
+          { url: `${S}/uploads/${USER}/c-014.mp4`, type: "video" },
+        ],
+        resolution: "480p",
+        duration: 5,
+        ratio: "adaptive",
+        audio: true,
+      },
+      estimate: est(0.31, "480P · $0.0612 /s × 5 s ≈ $0.31"),
+      note: "the gym series, take 2",
+    },
+    [[out(5, 0, "mp4"), "video/mp4"]],
+  );
+  const rp = rawRun.params as Record<string, unknown>;
+  rp.run = { ...(rp.run as object), characterId: ARIA, characterName: "Aria" };
+  rp.characterIds = [ARIA, MIA];
+  rp.analysisUsd = 0.0123;
+  rp.via = { token: "tok-mac", tokenName: "mac", at: "2026-10-07T20:00:00.000Z" };
+  rp.workflow = { runId: RUN_ID, stepId: "9a9a9a9a-0000-4000-8000-000000000001", key: "video", attempt: 1 };
+  rawRun.prompt = `[video] ${WAN} · Aria · ${prompt.slice(0, 80)}`;
+  const feedRaw: FeedRow = { ...feedRow(rawRun), character_id: ARIA };
+  const jr = rowToJob(feedRaw);
+
+  // the feed
+  check("RB1 rowToJob: kind video, the character from the column", [jr.kind, jr.characterId, isVideoJob(jr)], ["video", ARIA, true]);
+  check("RB1 isFeedRun: the run about Aria (row and card)", [isFeedRun(feedRaw), isFeedRun(jr)], [true, true]);
+  const nobody = rowToJob({ ...feedRaw, id: gid(6), character_id: null });
+  const voice = rowToJob({ ...feedRow(audio), id: gid(7), character_id: ARIA });
+  const meshAria = rowToJob({ ...feedRow(mesh), id: gid(8), character_id: ARIA });
+  const picAria = rowToJob({ ...feedRow(image), character_id: ARIA });
+  const ids = (l: Job[]) => l.map((j) => j.id.slice(-1));
+  const feed = [jr, nobody, voice, meshAria, picAria, rowToJob(feedRow(wanRow))];
+  check("RB1 galleryOf: the Wan run about Aria + her image run + the Wan row (nobody's run, a sound, a 3D file out)", ids(galleryOf(feed)), ["5", "2", "9"]);
+  check("RB1 videosOf: the Wan run about Aria + the Wan row", ids(videosOf(feed)), ["5", "9"]);
+  check("RB1 imagesOf: still the swap images only", imagesOf(feed).length, 0);
+  {
+    const merged = mergeRows([jr], [{ ...feedRaw, params: null, character_id: undefined, status: "completed" }]);
+    check("RB1 mergeRows: a Realtime update without params / character keeps it a feed run", [merged.length, isFeedRun(merged[0]), merged[0].characterId], [1, true, ARIA]);
+  }
+  const chars = [{ id: ARIA, name: "Aria", avatar_url: null, assets: { face: [{ id: "f1", url: face, is_default: true }], body: [], expressions: [] } }] as unknown as CharacterWithAssets[];
+  check("RB1 subjectsOf: Aria (the list) + Mia (params.characterIds, not in the list → Person 2)", subjectsOf(jr, chars).map((x) => [x.name, x.face.split("/").pop(), x.named]), [
+    ["Aria", "face-1.jpg", true],
+    ["Person 2", "", false],
+  ]);
+  check("RB1 subjectsOf without the list: the name it was made with (params.run.characterName)", subjectsLabel(subjectsOf({ ...jr, params: { ...jr.params, characterIds: undefined } })), "Aria");
+  check("RB1 lengthOf: its duration input", lengthOf(jr), 5);
+  check("RB1 workflowRunOf: the run's id, short form, the run view's path; null on a bar row", [workflowRunOf(rawRun.params), workflowRunOf(wanRow.params)], [
+    { id: RUN_ID, short: RUN_ID.slice(0, 8), href: `/runs/${RUN_ID}` },
+    null,
+  ]);
+
+  // the spend: the key's line + the Gemini part (app), as a Wan row's
+  check("RB1 spend: isWanRow, isVideoRow, the key's line, the app's part (Costs' Gemini line)", [isWanRow(rawRun), isVideoRow(rawRun), wanAtlasUsd(rawRun), rowUsd(rawRun)], [true, true, 0.31, 0.0123]);
+  check("RB1 Costs' kind cell", kindCellOf(rawRun, true), "model · video");
+
+  // History
+  const f = rowFacts(rawRun);
+  check("RB1 History title: <character> · <the model's name> · <kind>", rowTitle(rawRun), `Aria · ${WAN} · video`);
+  check("RB1 History facts: the character, the prompt, the length, the media", [f.character, f.promptText, f.seconds, f.resolution, f.media], ["Aria", prompt, 5, "480p", "video"]);
+  check("RB1 History inputs: Wan's tokens — the pictures @Image1 / @Image2, the clip @Video1 (\"the clip\")",
+    f.inputs.map((i) => [i.token, i.url.split("/").pop(), i.video, i.what ?? null]), [
+      ["@Image1", "face-1.jpg", false, null],
+      ["@Image2", "gym.jpg", false, null],
+      ["@Video1", "c-014.mp4", true, "the clip"],
+    ]);
+  check("RB1 runInputsOf: a { url, type } list in a run whose prompt has no @ tokens keeps the field's name",
+    runInputsOf({ ...(readRunParams(rawRun.params) as RunParams), inputs: { prompt: "plain", refers: [{ url: face, type: "image" }] } }).map((i) => i.token), ["refers"]);
+  check("RB1 History filters: Video yes, Images no, Sent no (not marked)", [matchesGenFilter(rawRun, "video"), matchesGenFilter(rawRun, "images"), matchesGenFilter(rawRun, "sent")], [true, false, false]);
+  check("RB1 History Reuse: the Models page (the Run sheet comes with the Workflows UI)", reuseHref(rawRun), `/models?run=${rawRun.id}`);
+  check("RB1 the character page: a run's tile opens the Models page, never the Studio's ?reuse= (a Wan row still does)",
+    [tileHref(rawRun), tileHref(wanRow)], [`/models?run=${rawRun.id}`, `/?reuse=${wanRow.id}`]);
+  const lv = renderToStaticMarkup(h(LightboxRail, { row: rawRun }));
+  check("RB1 History lightbox rail: who (Aria), workflow run <short id>, the cost on the key, the key", [
+    count(lv, "<b>Aria</b>"),
+    count(lv, `<span>workflow run</span><b>${RUN_ID.slice(0, 8)}</b>`),
+    count(lv, "<span>cost</span><b>$0.31 · your key</b>"),
+    count(lv, "<span>key</span><b>Work key ····99ee</b>"),
+  ], [1, 1, 1, 1]);
+  check("RB1 History lightbox rail: the prompt in the shipped-prompt box with chips (not the plain line), the note's fold", [
+    count(lv, 'class="st-lbprompt"'), count(lv, '<span class="st-tok">@Video1</span>'), count(lv, '<p class="rs-lb-prompt">'),
+    count(lv, '<span class="ln"><b>Why:</b> mac: the gym series, take 2</span>'), count(lv, "<video"),
+  ], [1, 1, 0, 1, 0]);
+  const gr = renderToStaticMarkup(withRouter(h(GenRail, { row: rawRun, onOpen: () => {} })));
+  check("RB1 History side panel: the tokens, the money on the key, the key", [
+    count(gr, '<span class="tok">@Image1</span>'), count(gr, '<span class="tok">@Video1</span>'), count(gr, "$0.31 on your key"), count(gr, "Key: Work key ····99ee</span>"),
+  ], [1, 1, 1, 1]);
+  const tr = renderToStaticMarkup(h(HistTile, { r: rawRun, cur: false, picked: false, onClick: () => {}, onOpen: () => {} }));
+  check("RB1 History tile: its title, ▶ 0:05, the poster still, no <video>", [count(tr, `title="Aria · ${WAN} · video"`), count(tr, "▶ 0:05"), count(tr, ".poster.jpg"), count(tr, "<video")], [1, 1, 1, 0]);
+
+  // the Studio lightbox's rail (RunRail)
+  const rr = renderToStaticMarkup(h(RunRail, { job: jr, characters: chars }));
+  check("RB1 Studio RunRail: who (Aria · Person 2 with her face), the model, the length, the cost on the key, the Gemini part (S4b: the old switch word is gone)", [
+    count(rr, "<b>Aria · Person 2</b>"), count(rr, '<div class="st-lbwho"><img src="https://storage.realstagram.ai/cdn-cgi/image/width=64,'), count(rr, `<td>model</td><td>${WAN}</td>`),
+    count(rr, "<td>resolution · length</td><td>480p · 5 s</td>"), count(rr, "<td>cost</td><td>$0.31 · your key</td>"),
+    count(rr, "<td>Gemini</td><td>$0.012 · app</td>"),
+  ], [1, 1, 1, 1, 1, 1]);
+  check("RB1 Studio RunRail: workflow run <short id>, the inputs as @ tokens (the clip a still), the shipped prompt, the Why fold, no <video>", [
+    count(rr, `data-workflow-run="${RUN_ID}">${RUN_ID.slice(0, 8)}</td>`), count(rr, '<span class="st-tok media">@Video1</span>'),
+    count(rr, 'class="st-lbprompt"'), count(rr, "st-why"), count(rr, "<video"),
+  ], [1, 1, 1, 1, 0]);
+  const failedRun = renderToStaticMarkup(h(RunRail, { job: { ...jr, status: "error", error: "The run failed." }, characters: chars }));
+  check("RB1 Studio RunRail, failed: the pill, the words, nothing charged", [count(failedRun, "failed · nothing charged"), count(failedRun, "The run failed."), count(failedRun, "$0 · nothing charged")], [1, 1, 1]);
+  check("RB1 Studio RunRail: nothing for a bar row", renderToStaticMarkup(h("div", null, h(RunRail, { job: rowToJob(feedRow(wanRow)), characters: chars }))), "<div></div>");
+  // FR (2026-10-07 — Daniel: "if it's free just don't display"): the rail never prints a free step, a free count or "free"
+  check("FR Studio RunRail: no \"free\" anywhere (done and failed)", [/\bfree\b/i.test(rr.replace(/<[^>]+>/g, " ")), /\bfree\b/i.test(failedRun.replace(/<[^>]+>/g, " "))], [false, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

@@ -1,0 +1,1020 @@
+// Workflows system-workflows golden (docs/WORKFLOWS_RAW.md, 2026-10-07 — Daniel: "I want raw understanding: this specific
+// prompt goes into Gemini with those specific input images/video and we get out a prompt"; "one call is one node";
+// "there's a script that is also working with the Gemini prompt") — offline, free, pure: the four system workflows
+// (src/lib/workflows/builtins/*.ts + their scripts, through src/lib/workflows/builtins.ts) as the engine will run them.
+//   X  the scripts STANDALONE (needs no registry): the bundle (scripts.generated.ts) in sync with the .js sources, each
+//      one function that compiles, none naming a global the sandbox does not give; then each script run in the
+//      sandbox (S1's runScript when src/lib/workflows/sandbox.ts is there, else this file's own node:vm runner with
+//      the same globals — the output says which) against the ORIGINAL function on real data: `prompt` vs compose() +
+//      the golden files on every wan-golden case (byte for byte, the prompt AND the uploads / refers) and its refusals
+//      (checkJob's words, the hand edit's); `settings` vs wanSettings() on a grid; `whoMessage` / `bodyMessage` vs
+//      whoMessageParts() / bodyMessageParts(); `checkWho` + `merge` vs runAnalysis() (the transport stubbed: a clean
+//      answer, a messy one, odd body sizes, a failed body call — the pinned sentence —, an answer of the wrong shape)
+//      and mergeAnalysis(); `message` vs buildMessages(); `final` vs assembleFinalPrompt(joinPrefix(…)) on the
+//      swap-prompt fixture; `reading` vs mergedPrompt() + analysisJsonSchema() + planSlides(); `plan` vs poseSentence()
+//      + buildSlidePrompt() on the 026-1 reading (+ too few poses, a reading of the wrong shape)
+//   S  the shape: each definition parses with the STRICT schema, validates against the REAL registry (statically and
+//      with resolveShapes — the script node's ports and compile, the llm node's model), slug, version 3; the kinds
+//      (llm · script · measure · character · model · gpu); no display annotation; no provider / GPU host name; no
+//      "Prompt enhance", no `recipe` / `renderer` anywhere
+//   P  the pins: sha256(JSON.stringify(definition)) per built-in (a change to a built-in is a deliberate edit of the pin)
+//   W  the chains node by node (key · kind · title · when · onError), every step's fields (the llm requests: model,
+//      system, parts, sampling, response_format; the scripts: their bundled code, their ports, their wiring; the model /
+//      gpu steps as version 2), the outputs, Kahn's order = the written order
+//   L  the limits: assertBuiltinLimits() passes (the numbers, the llm requests, the response formats, every text a
+//      script carries = the code's); doctored copies (a word of JOB, the analysis at 0.3, another body schema, a
+//      changed append, a changed ANALYSE, a host in a title, the old ones …) are caught, each by name
+//   A  the API: BUILTINS (frozen, BUILTIN_SLUGS order), getBuiltin(slug | ref), builtinRef, listBuiltins(); a custom
+//      workflow calling builtin:video as one step expands with the raw keys and leaves the built-in as it was
+//   I  the inputs against the approved shape (scripts/fixtures/workflows/{core,presets}/ — version 2's inputs, key for
+//      key; the named differences only), the sample check, presetValuesFor's required inputs, the estimate
+//   npm run workflows:builtins-golden        exit 0 = all passed; otherwise the failures, exit 1
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import vm from "node:vm";
+import { readPlan, slideCount } from "@/lib/carousel/types";
+
+// the transport runAnalysis() uses is stubbed below (no network); it only checks that a key is set
+process.env.OPENROUTER_API_KEY ??= "golden-stub-not-a-key";
+
+type Obj = Record<string, unknown>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+let pass = 0;
+const fails: string[] = [];
+function check(name: string, ok: boolean, detail: unknown = ""): void {
+  const d = detail === "" ? "" : ` — ${typeof detail === "string" ? detail : JSON.stringify(detail)?.slice(0, 900)}`;
+  if (ok) pass++;
+  else fails.push(`${name}${d}`);
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : d}`);
+}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const FIX = join(ROOT, "scripts", "fixtures");
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// X. the scripts, standalone
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// the bundler itself (scripts/builtins-scripts-bundle.mts — its main runs only when it is the script tsx was given)
+const { buildScriptsModule, GENERATED_FILE } = (await import(pathToFileURL(join(ROOT, "scripts", "builtins-scripts-bundle.mts")).href)) as {
+  buildScriptsModule: () => { text: string; scripts: Record<string, string> };
+  GENERATED_FILE: string;
+};
+const { SCRIPTS } = await import("@/lib/workflows/builtins/scripts.generated");
+type ScriptKey = keyof typeof SCRIPTS;
+const KEYS: ScriptKey[] = [
+  "carousel/plan", "carousel/reading", "image/final", "image/message",
+  "video/body-message", "video/check-who", "video/merge", "video/prompt", "video/settings", "video/who-message",
+];
+{
+  const built = buildScriptsModule();
+  check("X the bundle: scripts.generated.ts = what `npm run workflows:scripts` writes from the .js sources (no drift)",
+    readFileSync(GENERATED_FILE, "utf8") === built.text, "run npm run workflows:scripts");
+  check("X the bundle: the ten scripts, keys sorted, = SCRIPTS", same(Object.keys(built.scripts), KEYS) && same(built.scripts, SCRIPTS), Object.keys(built.scripts));
+  const bad = KEYS.filter((k) => {
+    try {
+      new vm.Script(`(${SCRIPTS[k]}\n)`);
+      return !SCRIPTS[k].startsWith("(inputs) => {");
+    } catch {
+      return true;
+    }
+  });
+  check("X each script compiles as ONE function expression `(inputs) => { … }` (new vm.Script)", bad.length === 0, bad);
+  // the sandbox gives the language only (the contract: no Date, no timers, no Promise, no fetch, no require, no process)
+  const NOT_GIVEN = /\b(Date|Promise|setTimeout|setInterval|setImmediate|queueMicrotask|fetch|require|process|globalThis|structuredClone|Intl|Buffer|console|Reflect|Proxy|async|await|import|eval|Function)\b/;
+  const named = KEYS.flatMap((k) => (NOT_GIVEN.test(SCRIPTS[k]) ? [`${k}: ${NOT_GIVEN.exec(SCRIPTS[k])![0]}`] : []));
+  check("X no script names a global the sandbox does not give (Date · Promise · timers · fetch · require · process · Intl · console …, async / await / import)", named.length === 0, named);
+}
+
+// the runner: S1's sandbox when it is there (the step's own), else this file's node:vm runner with the same globals
+type RunOut = { ok: true; outputs: Obj } | { ok: false; error: string };
+const SHADOW = [
+  "Date", "Promise", "setTimeout", "setInterval", "setImmediate", "clearTimeout", "clearInterval", "queueMicrotask", "fetch",
+  "require", "process", "globalThis", "structuredClone", "Intl", "Buffer", "console", "Reflect", "Proxy", "WebAssembly", "Function",
+];
+function ownRun(code: string, inputs: Obj): RunOut {
+  const ctx = vm.createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false }, microtaskMode: "afterEvaluate" });
+  const src = `"use strict"; (() => { const ${SHADOW.map((n) => `${n} = undefined`).join(", ")}; const __f = (${code}\n);`
+    + ` const __r = __f(JSON.parse(${JSON.stringify(JSON.stringify(inputs))}));`
+    + ` if (__r && typeof __r.then === "function") throw new Error("a promise"); return JSON.stringify(__r); })()`;
+  try {
+    return { ok: true, outputs: JSON.parse(String(vm.runInContext(src, ctx, { timeout: 5000 }))) as Obj };
+  } catch (e) {
+    return { ok: false, error: `Script: ${e && typeof e === "object" && "message" in e ? String((e as Error).message) : String(e)}` };
+  }
+}
+let run: (code: string, inputs: Obj) => RunOut = ownRun;
+let runner = "this golden's own node:vm runner (src/lib/workflows/sandbox.ts is not there yet)";
+const SANDBOX = join(ROOT, "src", "lib", "workflows", "sandbox.ts");
+if (existsSync(SANDBOX)) {
+  try {
+    const m = (await import(pathToFileURL(SANDBOX).href)) as Any;
+    if (typeof m.runScript === "function") {
+      run = (code, inputs) => {
+        const r = m.runScript({ code, inputs });
+        return r.ok ? { ok: true, outputs: r.outputs as Obj } : { ok: false, error: String(r.error) };
+      };
+      runner = "S1's runScript (src/lib/workflows/sandbox.ts) — the script node's own sandbox";
+    }
+  } catch (e) {
+    runner = `this golden's own runner (sandbox.ts did not load: ${e instanceof Error ? e.message : String(e)})`;
+  }
+}
+console.log(`\n── the scripts run in: ${runner}\n`);
+check(`X the runner: ${runner}`, true);
+/** a script's run → its outputs, or { error } with the words after S1's "Script: " prefix and its " (line N)" */
+const sx = (key: ScriptKey, inputs: Obj): Any => {
+  const r = run(SCRIPTS[key], inputs);
+  return r.ok ? r.outputs : { error: r.error.replace(/^Script: /, "").replace(/ \(line \d+\)$/, "") };
+};
+/** the original's answer → its outputs, or { error } with the thrown words */
+const tx = <T,>(f: () => T): T | { error: string } => {
+  try {
+    return f();
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+};
+
+// ── X1. prompt vs compose() ──────────────────────────────────────────────────────────────────────────────────────
+const { compose, checkPromptOverride, mergeAnalysis } = await import("@/lib/wan/compose");
+const { wanSettings } = await import("@/lib/wan/settings");
+const { picUrl } = await import("@/lib/wan/types");
+type WanJob = import("@/lib/wan/types").WanJob;
+type GoldenCase = { name: string; job: Any };
+const GOLDEN_DIR = join(ROOT, "src", "lib", "wan", "golden");
+const CASES = JSON.parse(readFileSync(join(GOLDEN_DIR, "cases.json"), "utf8")) as GoldenCase[];
+/** v2's wan.compose template node (= wanStart's rule): the composed prompt, or the hand edit; the refers */
+function todayCompose(job: WanJob, override: string | null): Any {
+  return tx(() => {
+    const hasOverride = typeof override === "string" && override.trim() !== "";
+    const many = job.characters.length > 1 && hasOverride;
+    const composed = compose(many ? { ...job, characters: job.characters.map((c) => (c.target ? c : { ...c, target: `the ${c.gender} in @Video1` })) } : clone(job));
+    let prompt = composed.prompt;
+    if (hasOverride) {
+      const checked = checkPromptOverride(override as string);
+      if (!checked.ok) throw new Error(checked.error);
+      prompt = checked.prompt;
+    }
+    const clipUrl = picUrl(job.clip);
+    return {
+      prompt,
+      promptWire: hasOverride ? prompt : composed.prompt.trim(),
+      composedPrompt: composed.prompt,
+      edited: hasOverride,
+      uploads: composed.uploads,
+      refers: [...composed.uploads.filter((u) => u.role !== "video").map((u) => ({ url: u.url, type: "image" })), ...(clipUrl ? [{ url: clipUrl, type: "video" }] : [])],
+    };
+  });
+}
+/** a case's job with real URLs (the pictures, the clip) — what the character step hands on */
+const withUrls = (c: GoldenCase): Any => {
+  const j = clone(c.job);
+  j.clip = { url: `https://storage.example/u/${c.name}/clip.mp4` };
+  j.characters = j.characters.map((ch: Any, i: number) => {
+    const out: Any = { ...ch, name: i === 1 ? "" : `Person ${i + 1}` };
+    for (const role of ["face", "body", "expressions", "outfit"]) {
+      if (ch[role]) out[role] = { url: `https://storage.example/u/${c.name}/${i}-${role}.png`, name: `${role}.png` };
+      else delete out[role];
+    }
+    return out;
+  });
+  if (j.background) j.background = { url: `https://storage.example/u/${c.name}/bg.png` };
+  else delete j.background;
+  if (Array.isArray(j.props)) j.props = j.props.map((p: Any) => ({ ...p, url: `https://storage.example/u/${c.name}/${p.url}` }));
+  return j;
+};
+for (const c of CASES) {
+  for (const [variant, job] of [["the case as written", c.job], ["with URLs", withUrls(c)]] as const) {
+    const want = todayCompose(job as WanJob, null);
+    const got = sx("video/prompt", { job, override: null });
+    check(`X prompt · ${c.name} (${variant}): = compose() — the prompt byte for byte, promptWire, the uploads, the refers`,
+      !("error" in want) && same(got, want), { got: JSON.stringify(got).slice(0, 300), want: JSON.stringify(want).slice(0, 300) });
+  }
+  const golden = readFileSync(join(GOLDEN_DIR, `${c.name}.txt`), "utf8");
+  check(`X prompt · ${c.name}: = the golden file, byte for byte`, sx("video/prompt", { job: c.job }).prompt === golden);
+}
+{
+  const c04 = CASES.find((c) => c.name.startsWith("04"))!;
+  const c05 = CASES.find((c) => c.name.startsWith("05"))!;
+  const noTargets = (c: GoldenCase) => ({ ...clone(c.job), characters: c.job.characters.map((x: Any) => ({ ...x, target: undefined })) });
+  const full = { gender: "woman", face: true, body: true, expressions: true, outfit: true };
+  const refusals: [string, Any, string | null][] = [
+    ["two people without targets (no analysis)", noTargets(c04), null],
+    ["three people without targets", noTargets(c05), null],
+    ["no characters", { characters: [] }, null],
+    ["no face picture", { characters: [{ gender: "woman", face: false }] }, null],
+    ["a gender the templates do not have", { characters: [{ gender: "other", face: true }] }, null],
+    ["a size body_words.json does not have", { characters: [{ gender: "woman", face: true, body: true, figure: { bust: "gigantic", waist: "thin", hips: "wide", butt: "big" } }] }, null],
+    ["11 pictures", { characters: [full, full, { ...full, gender: "man" }].map((x, i) => ({ ...x, target: `the woman in @Video1 number ${i}` })) }, null],
+    ["a reference without a label", { characters: [{ gender: "woman", face: true }], props: [{ url: "a.jpg", label: " " }] }, null],
+    ["a reference label with @", { characters: [{ gender: "woman", face: true }], props: [{ url: "a.jpg", label: "the @car" }] }, null],
+    ["7 references", { characters: [{ gender: "woman", face: true }], props: Array.from({ length: 7 }, (_, i) => ({ url: `p${i}.jpg`, label: `thing ${i}` })) }, null],
+    ["a hand edit over 20,000 characters", c04.job, "x".repeat(20001)],
+  ];
+  for (const [name, job, override] of refusals) {
+    const want = todayCompose(job, override);
+    const got = sx("video/prompt", { job, override });
+    check(`X prompt refuses ${name} in compose()'s words: ${"error" in want ? JSON.stringify(want.error).slice(0, 90) : "(no refusal!)"}`,
+      "error" in want && got.error === want.error, { got: got.error ?? "no error", want });
+  }
+  const edits: [string, Any, string][] = [
+    ["a hand edit with two people and no targets (the composed one beside it on the plain defaults)", noTargets(c04), "  @Image1 is the woman, @Image4 is the man.\n"],
+    ["a hand edit on a one-person job", CASES[1].job, "A short prompt."],
+    ["a blank hand edit = the composed prompt", CASES[1].job, " \n\t "],
+  ];
+  for (const [name, job, override] of edits) {
+    const want = todayCompose(job, override);
+    check(`X prompt · ${name}: = wanStart's rule`, !("error" in want) && same(sx("video/prompt", { job, override }), want), want);
+  }
+}
+
+// ── X2. settings vs wanSettings() ────────────────────────────────────────────────────────────────────────────────
+{
+  let n = 0;
+  const diffs: string[] = [];
+  const durations: Any[] = [undefined, null, "auto", 1, 2, 5, 7.9, "7", 14, 28, 30, 31];
+  const clips = [0, 2, 9.75, 14.25, 20, 29.5];
+  const others: Obj[] = [
+    {},
+    { resolution: "1080p", ratio: "9:16", audio: false, seed: 7 },
+    { resolution: "4k", ratio: "21:9", audio: true, seed: -1 },
+    { resolution: "720p", seed: "12" },
+    { seed: "" },
+    { seed: 3.7 },
+  ];
+  for (const duration of durations) {
+    for (const clipSeconds of clips) {
+      for (const o of others) {
+        const input = { ...o, ...(duration !== undefined && duration !== null ? { duration } : {}) };
+        const want = tx(() => ({ settings: wanSettings(input as Any, clipSeconds) }));
+        const got = sx("video/settings", { resolution: null, ratio: null, audio: null, seed: null, ...o, duration: duration ?? null, clipSeconds });
+        n++;
+        if (!same(got, want)) diffs.push(`${JSON.stringify(input)} @ ${clipSeconds}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`);
+      }
+    }
+  }
+  check(`X settings = wanSettings() on a grid of ${n} (the lengths, the clip + video rule, the defaults, the seed) — the values or the refusal's words`, diffs.length === 0, diffs.slice(0, 5));
+}
+
+// ── X3–X5. the analysis: whoMessage / bodyMessage vs analyze.ts; checkWho + merge vs runAnalysis() ─────────────────
+const { whoMessageParts, bodyMessageParts, runAnalysis } = await import("@/lib/wan/analyze");
+const { MODELS } = await import("@/lib/llm-models");
+const asParts = (items: Any[]) => items.map((it) => (it.kind === "text" ? { text: it.text } : { file: it.src, kind: it.kind }));
+{
+  const seconds = [0, 2, 7.75, 14.25];
+  const goals = [undefined, "", "  she waves at the camera \u3000\n", "Subject 1 drives @Image3 "];
+  let n = 0;
+  const diffs: string[] = [];
+  for (const c of CASES) {
+    for (const [k, s] of seconds.entries()) {
+      const job = { ...withUrls(c), goal: goals[k % goals.length] };
+      const want = asParts(whoMessageParts(job, s));
+      const got = sx("video/who-message", { job, seconds: s });
+      n++;
+      if (!same(got, { parts: want })) diffs.push(`${c.name} @ ${s}: ${JSON.stringify(got).slice(0, 200)}`);
+    }
+  }
+  check(`X whoMessage = whoMessageParts() on every case × 4 lengths / notes (${n}): the text lines word for word, the files in order (the clip as video, the pictures)`, diffs.length === 0, diffs.slice(0, 3));
+  const noClip = sx("video/who-message", { job: { ...withUrls(CASES[0]), clip: undefined }, seconds: 2 });
+  check("X whoMessage refuses a job without its clip (the recipe's words: \"The source clip is missing.\")", noClip.error === "The source clip is missing.", noClip);
+  const bodyDiffs: string[] = [];
+  for (const c of CASES) {
+    const job = withUrls(c);
+    const items = bodyMessageParts(job);
+    const want = {
+      parts: asParts(items),
+      want: items.flatMap((it: Any) => (it.kind === "text" && it.text.startsWith("Subject") ? [it.text.slice(0, -1)] : [])),
+      any: items.length > 0,
+    };
+    const got = sx("video/body-message", { job });
+    if (!same(got, want)) bodyDiffs.push(`${c.name}: ${JSON.stringify(got).slice(0, 200)} ≠ ${JSON.stringify(want).slice(0, 200)}`);
+  }
+  check("X bodyMessage = bodyMessageParts() + runBodies()'s `want` on every case (women with a body picture only; none → no call)", bodyDiffs.length === 0, bodyDiffs);
+}
+{
+  // runAnalysis() with the transport stubbed: the who's-who and the body sizes answer per scenario
+  const OR_URL = "https://openrouter.ai/api/v1/chat/completions";
+  const realFetch = globalThis.fetch;
+  let answers: { who: unknown; bodies: unknown; bodiesFail?: boolean } = { who: null, bodies: null };
+  const USD = { who: 0.0042, bodies: 0.0011 };
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url !== OR_URL) throw new Error(`unstubbed fetch: ${url}`);
+    const body = JSON.parse(String(init?.body)) as Any;
+    const name = body?.response_format?.json_schema?.name;
+    const reply = (content: string, usd: number) =>
+      new Response(JSON.stringify({ model: "google/gemini-3.8-flash", choices: [{ finish_reason: "stop", message: { content } }], usage: { cost: usd, prompt_tokens: 10, completion_tokens: 5 } }), { status: 200 });
+    if (name === "wan_body_sizes" && answers.bodiesFail) return new Response(JSON.stringify({ error: { message: "the picture could not be read", code: 400 } }), { status: 400 });
+    if (name === "wan_body_sizes") return reply(JSON.stringify(answers.bodies), USD.bodies);
+    return reply(JSON.stringify(answers.who), USD.who);
+  }) as typeof fetch;
+  const media = async () => "data:image/png;base64,AA==";
+  const c04 = CASES.find((c) => c.name.startsWith("04"))!;
+  const c02 = CASES.find((c) => c.name.startsWith("02"))!;
+  const c07 = CASES.find((c) => c.name.startsWith("07"))!;
+  const bare = (c: GoldenCase) => {
+    const j = withUrls(c);
+    j.characters = j.characters.map((x: Any) => ({ ...x, target: undefined, figure: undefined }));
+    for (const k of ["keep", "notes", "changes", "description"]) delete j[k];
+    return JSON.parse(JSON.stringify(j));
+  };
+  const cleanWho = (c: GoldenCase) => ({
+    people: c.job.characters.map((_: Any, i: number) => ({ id: `P${i + 1}`, description: `person ${i + 1}`, on_screen: "0–5 s" })),
+    assignments: c.job.characters.map((g: Any, i: number) => ({ label: `Subject ${i + 1}`, person: `P${i + 1}`, target: g.target ?? `the ${g.gender} in @Video1` })),
+    keep: c.job.keep ?? [], notes: c.job.notes ?? [], changes: c.job.changes ?? [], description: c.job.description ?? "", problems: [],
+  });
+  const sizesOf = (c: GoldenCase) => ({ bodies: c.job.characters.flatMap((g: Any, i: number) => (g.figure ? [{ label: `Subject ${i + 1}`, ...g.figure }] : [])) });
+  const messy = {
+    people: [{ id: "P1", description: "left", on_screen: "all" }, "not a person"],
+    assignments: [
+      { label: "Subject 2", person: "P9", target: "the man at the bar" },
+      { label: "Subject 1", person: "P1", target: "  …  " },
+      "not an assignment",
+    ],
+    keep: ["The waiter stays {as he is}.", "@Image9 stays.", 3],
+    notes: ["one.", "two.", "three.", "four.", "five.", "six.", "seven @Image2."],
+    changes: Array.from({ length: 9 }, (_, i) => `Change ${i + 1} on @Image${i}.`),
+    description: "One. Two!  Three?\u3000Four. {Hello}",
+    problems: ["the notes name nobody"],
+  };
+  type Scenario = { name: string; c: GoldenCase; who: unknown; bodies: unknown; bodiesFail?: boolean; seconds: number };
+  const scenarios: Scenario[] = [
+    { name: "04 · a clean answer (targets, sizes, keep, notes, changes, description)", c: c04, who: cleanWho(c04), bodies: sizesOf(c04), seconds: 9.5 },
+    { name: "02 · one woman, her sizes", c: c02, who: cleanWho(c02), bodies: sizesOf(c02), seconds: 4 },
+    { name: "07 · the props' tokens allowed", c: c07, who: cleanWho(c07), bodies: { bodies: [{ label: "Subject 1", bust: "big", waist: "thin", hips: "wide", butt: "big" }] }, seconds: 6 },
+    { name: "04 · a messy answer (labels, people, tokens, 7 notes, 9 changes, 4 sentences, quoted words, a blank target)", c: c04, who: messy, bodies: { bodies: [{ label: "Subject 1", bust: "gigantic", waist: "thin", hips: "wide", butt: "big" }, { label: "Subject 3", bust: "big", waist: "thin", hips: "wide", butt: "big" }] }, seconds: 9.5 },
+    { name: "04 · sizes for nobody asked (not a list)", c: c04, who: cleanWho(c04), bodies: { bodies: "none" }, seconds: 9.5 },
+  ];
+  for (const sc of scenarios) {
+    answers = { who: sc.who, bodies: sc.bodies, bodiesFail: sc.bodiesFail };
+    const job = bare(sc.c);
+    const result = await runAnalysis(job, sc.seconds, { media });
+    // the raw chain: checkWho → bodyMessage → merge (the bodies' answer as the llm step hands it on: its json)
+    const who = sx("video/check-who", { answer: sc.who, job });
+    const body = sx("video/body-message", { job });
+    const merged = sx("video/merge", {
+      job, analysis: who.analysis, checks: who.checks, dropped: who.dropped, any: body.any, want: body.want,
+      bodiesAnswer: body.any ? sc.bodies : null, whoUsd: USD.who, bodiesUsd: body.any ? USD.bodies : null, model: MODELS.wanAnalyze,
+    });
+    check(`X checkWho + merge · ${sc.name}: the analysis = runAnalysis()'s { model, usd, analysis, bodies, checks }, in its order`, same(merged.analysis, result), { got: merged.analysis, want: result });
+    const todayJob = clone(job);
+    const problems = mergeAnalysis(todayJob, result);
+    check(`X merge · ${sc.name}: the job and the problems = mergeAnalysis()`, same(merged.job, todayJob) && same(merged.problems, problems) && merged.analysisUsd === result.usd,
+      { got: merged.problems, want: problems });
+  }
+  {
+    // a failed body call: today's sentence carries the transport's reason; the raw step is skipped (onError: skip) and
+    // the merge says it without one (PINNED)
+    answers = { who: cleanWho(c04), bodies: null, bodiesFail: true };
+    const job = bare(c04);
+    const result = await runAnalysis(job, 9.5, { media });
+    const who = sx("video/check-who", { answer: cleanWho(c04), job });
+    const body = sx("video/body-message", { job });
+    const merged = sx("video/merge", {
+      job, analysis: who.analysis, checks: who.checks, dropped: who.dropped, any: body.any, want: body.want,
+      bodiesAnswer: null, whoUsd: USD.who, bodiesUsd: null, model: MODELS.wanAnalyze,
+    });
+    const todays = result.checks.find((x: string) => x.startsWith("Gemini gave no body sizes")) ?? "";
+    check("X merge · a failed body call: only the size words dropped, the rest as today; the problem PINNED as today's sentence without the transport's reason",
+      todays !== "" && /^Gemini gave no body sizes \(.+\), so the prompt keeps the picture-only body wording\.$/.test(todays) &&
+      same(merged.analysis.checks, result.checks.map((x: string) => (x === todays ? "Gemini gave no body sizes, so the prompt keeps the picture-only body wording." : x))) &&
+      same(merged.analysis.bodies, []) && merged.analysis.usd === result.usd && same(merged.analysis.analysis, result.analysis),
+      { got: merged.analysis.checks, today: result.checks });
+  }
+  {
+    answers = { who: ["not", "an", "object"], bodies: null };
+    const job = bare(c02);
+    const want = await runAnalysis(job, 4, { media }).then(() => null, (e: Error) => e.message);
+    const got = sx("video/check-who", { answer: ["not", "an", "object"], job });
+    check("X checkWho refuses an answer of the wrong shape in runWho()'s words", typeof want === "string" && got.error === want, { got, want });
+  }
+  const off = sx("video/merge", { job: bare(c04), analysis: null, checks: null, dropped: null, any: null, want: null, bodiesAnswer: null, whoUsd: null, bodiesUsd: null, model: null });
+  check("X merge with the analysis off (every input null): the job as it is, no problems, $0, no analysis", same(off, { job: bare(c04), problems: [], analysisUsd: 0, analysis: null }), off);
+  globalThis.fetch = realFetch;
+}
+
+// ── X6–X7. the Image: message vs buildMessages(); final vs assembleFinalPrompt(joinPrefix(…)) ──────────────────────
+const SP = await import("@/lib/swapPrompt");
+const { BFS_FULLBODY_TEMPLATE } = await import("@/lib/swap/bfsFullbodyTemplate");
+{
+  const { prefix, system } = SP.composeSystem(BFS_FULLBODY_TEMPLATE);
+  const GRAPH = JSON.parse(readFileSync(join(FIX, "swap-prompt", "graph_api.json"), "utf8")) as Record<string, { inputs: Obj }>;
+  const GOLDEN_TASK = String(GRAPH["609"].inputs.prompt);
+  const u = (n: string) => `https://storage.example/u/${n}`;
+  const cases: [string, Obj][] = [
+    ["the four pictures, the golden task", { photo: u("canvas.webp"), face: u("head.png"), body: u("body.png"), expressions: u("expr.png"), outfit: null, extras: null, task: GOLDEN_TASK, override: null }],
+    ["+ the clothing + two extras", { photo: u("canvas.webp"), face: u("head.png"), body: u("body.png"), expressions: u("expr.png"), outfit: u("clothing.jpeg"), extras: [u("e1.png"), u("e2.png")], task: "keep the beach", override: null }],
+    ["no notes (an empty task)", { photo: u("canvas.webp"), face: u("head.png"), body: u("body.png"), expressions: u("expr.png"), outfit: "", extras: [], task: null, override: "" }],
+  ];
+  for (const [name, inputs] of cases) {
+    const images = [inputs.photo, inputs.face, inputs.body, inputs.expressions, inputs.outfit, ...((inputs.extras as string[] | null) ?? [])].filter((x) => typeof x === "string" && x) as string[];
+    const messages = SP.buildMessages(system, (inputs.task as string | null) ?? "", images.map((dataUrl) => ({ dataUrl })));
+    const got = sx("image/message", inputs);
+    const wire = (got.parts ?? []).map((p: Any) => ("text" in p ? { type: "text", text: p.text } : { type: "image_url", image_url: { url: p.file } }));
+    const sizes = (got.parts ?? []).filter((p: Any) => "file" in p).map((p: Any) => p.image);
+    check(`X message · ${name}: = buildMessages()'s user message (the <imageN> tags, the pictures in order, "Images, in order: …" + the notes); the system message = composeSystem()'s`,
+      same(wire, (messages[1] as Any).content) && (messages[0] as Any).content === system && got.needWriter === true && got.prefix === prefix, { got: wire.slice(-1), want: (messages[1] as Any).content.slice(-1) });
+    check(`X message · ${name}: each picture's size = writeSwapPrompt()'s (<image1> ${SP.SWAP_CANVAS_MEGAPIXELS} MP, the rest ${SP.SWAP_REF_MEGAPIXELS} MP, PNG)`,
+      same(sizes, images.map((_, i) => ({ megapixels: i === 0 ? SP.SWAP_CANVAS_MEGAPIXELS : SP.SWAP_REF_MEGAPIXELS, format: "png" }))), sizes);
+  }
+  const hand = sx("image/message", { photo: u("c.png"), face: u("h.png"), task: "x", override: "a finished prompt" });
+  check("X message · a hand-written prompt: no writer (needWriter false, no parts), the prefix still said", same(hand, { parts: null, needWriter: false, prefix }), hand);
+  const eleven = sx("image/message", { photo: u("c.png"), face: u("h.png"), body: u("b.png"), expressions: u("e.png"), outfit: u("o.png"), extras: [1, 2, 3, 4, 5, 6].map((i) => u(`x${i}.png`)) });
+  const longTask = sx("image/message", { photo: u("c.png"), task: "x".repeat(SP.SWAP_TASK_MAX + 1) });
+  check("X message refuses in writeSwapPrompt()'s words: 11 pictures (\"1 to 10 pictures are needed.\"), notes over 2,000 characters",
+    eleven.error === "1 to 10 pictures are needed." && longTask.error === `The task is longer than ${SP.SWAP_TASK_MAX} characters.`, { eleven, longTask });
+  // final: the swap-prompt fixture (the golden run's answer → the prompt Qwen read)
+  const goldenGemini = SP.pyStrip(readFileSync(join(FIX, "swap-prompt", "gemini_output.txt"), "utf8"));
+  const finalFile = readFileSync(join(FIX, "swap-prompt", "final_prompt_to_qwen.txt"), "utf8");
+  const continuation = goldenGemini.slice(prefix.length + 1);
+  const replies = [`\n ${continuation} \n`, continuation, `\u3000\u0085${continuation}\u2029`, `\ufeff${continuation}`, "  short answer\t"];
+  for (const [k, reply] of replies.entries()) {
+    const want = SP.assembleFinalPrompt(SP.joinPrefix(prefix, SP.pyStrip(reply)));
+    const got = sx("image/final", { reply, prefix, override: null, usd: 0.0031, model: "google/gemini-3.8-flash" });
+    check(`X final · reply ${k + 1}: = assembleFinalPrompt(joinPrefix(prefix, pyStrip(reply))) (Python's whitespace); promptMeta = { geminiOutput, usd, model } (= startSwapJob's)`,
+      got.prompt === want && same(got.promptMeta, { geminiOutput: SP.joinPrefix(prefix, SP.pyStrip(reply)), usd: 0.0031, model: "google/gemini-3.8-flash" }) && got.writerUsd === 0.0031,
+      { got: JSON.stringify(got).slice(0, 200) });
+  }
+  check("X final · the golden run's answer → final_prompt_to_qwen.txt, byte for byte (its one saved newline aside)",
+    sx("image/final", { reply: `\n ${continuation} \n`, prefix, override: null }).prompt === finalFile.slice(0, -1));
+  const handFinal = sx("image/final", { reply: null, prefix, override: " my prompt ", usd: null, model: null });
+  check("X final · a hand-written prompt ships as it is (not trimmed — startSwapJob's), no promptMeta, $0", same(handFinal, { prompt: " my prompt ", promptMeta: null, writerUsd: 0 }), handFinal);
+}
+
+// ── X8–X9. the Carousel: reading vs mergedPrompt / analysisJsonSchema / planSlides; plan vs buildSlidePrompt ─────────
+const CP = await import("@/lib/carousel/prompts");
+const CT = await import("@/lib/carousel/types");
+const { checkReading, READ_EDGE } = await import("@/lib/carousel/read");
+const { CAROUSEL_WORDS } = await import("@/lib/carousel/start");
+{
+  const PHOTO = "https://storage.example/u/photo-026.jpg";
+  const plans: Obj[] = [
+    { ...CT.DEFAULT_PLAN },
+    { styles: ["now"], perStyle: 2 },
+    { styles: ["now"], perStyle: 5 },
+    { styles: ["big", "pro"], perStyle: 3 },
+    { styles: ["moment", "now"], perStyle: 1, counts: { moment: 6, now: 2 } },
+    { styles: ["pro", "big", "moment", "now"], perStyle: 6, counts: { big: 1 } },
+    { styles: ["big"], perStyle: 2, counts: null },
+  ];
+  for (const plan of plans) {
+    const p = CT.readPlan(plan)!;
+    const styles = p.styles.filter(CP.isPoseStyle);
+    const n = CT.readCount(p);
+    const want = {
+      text: CP.mergedPrompt(styles, n),
+      parts: [{ text: CP.mergedPrompt(styles, n) }, { file: PHOTO, kind: "image", image: { edge: READ_EDGE } }],
+      response_format: { type: "json_schema", json_schema: { name: CP.ANALYSIS_SCHEMA_NAME, strict: true, schema: CP.analysisJsonSchema(styles, n) } },
+      styles,
+      slides: CT.planSlides(p).map((s, i) => ({ idx: i + 1, style: s.style, n: s.n })),
+    };
+    const got = sx("carousel/reading", { plan, photo: PHOTO });
+    check(`X reading · ${JSON.stringify(plan)}: = readPhoto()'s request (mergedPrompt, the photo at ${READ_EDGE}, the strict schema) + planSlides() in order`, same(got, want), { got: JSON.stringify(got).slice(0, 300) });
+  }
+  const badPlans: unknown[] = [null, {}, { styles: [], perStyle: 2 }, { styles: ["now", "now"], perStyle: 2 }, { styles: ["big"], perStyle: 7 }, { styles: ["wow"], perStyle: 2 }, { styles: ["big"], perStyle: 2, counts: { big: 9 } }];
+  check("X reading refuses every plan readPlan() refuses, in the bar's words (\"Pick 1–4 different styles …\")",
+    badPlans.every((plan) => CT.readPlan(plan) === null && sx("carousel/reading", { plan, photo: PHOTO }).error === CAROUSEL_WORDS.plan));
+  check("X reading refuses a video as the photo (\"The photo must be a picture, not a video.\")", sx("carousel/reading", { plan: CT.DEFAULT_PLAN, photo: "https://storage.example/u/x.mp4" }).error === CAROUSEL_WORDS.notPicture);
+
+  const sample = JSON.parse(readFileSync(join(FIX, "workflows", "parity", "carousel-026-1.reading.json"), "utf8")) as { analysis: Obj; poses: Obj };
+  const FACE = "https://storage.example/u/face.png";
+  const reading = sx("carousel/reading", { plan: CT.DEFAULT_PLAN, photo: PHOTO });
+  for (const fv of ["full", "partial", "hidden"]) {
+    const answer = { ...sample.analysis, face_visible: fv, poses: sample.poses };
+    const read = checkReading(answer, reading.styles);
+    if (!read.ok) throw new Error(read.error);
+    const useRef = fv !== "hidden";
+    const want = CT.planSlides(CT.DEFAULT_PLAN).map((s, i) => {
+      const sentence = CP.poseSentence(read.analysis, read.poses, s.style, s.n)!;
+      return { idx: i + 1, style: s.style, n: s.n, sentence, prompt: CP.buildSlidePrompt(read.analysis, sentence).prompt, images: useRef ? [PHOTO, FACE] : [PHOTO], analysisUsd: i === 0 ? 0.004 : null };
+    });
+    const got = sx("carousel/plan", { answer, styles: reading.styles, slides: reading.slides, photo: PHOTO, face: FACE, usd: 0.004 });
+    check(`X plan · 026-1, the face ${fv}: each slide = buildSlidePrompt(the reading, poseSentence(its style, n)); its pictures (${useRef ? "the photo, then the face" : "the photo alone"}); the reading's cost on slide 1 only; the analysis = checkReading()'s`,
+      same(got.slides, want) && same(got.analysis, read.analysis) && same(got.poses, read.poses) && got.useRef === useRef, { got: JSON.stringify(got.slides?.[0]).slice(0, 300) });
+  }
+  const few = { ...sample.analysis, poses: { ...sample.poses, big: [(sample.poses.big as string[])[0]], pro: [] } };
+  const fewGot = sx("carousel/plan", { answer: few, styles: reading.styles, slides: reading.slides, photo: PHOTO, face: FACE, usd: 0 });
+  const missing = (fewGot.slides ?? []).filter((s: Any) => s.prompt === null);
+  check("X plan · too few poses: those slides keep prompt null with startCarousel's words (\"The reader gave 1 poses for big\" / \"… 0 poses for pro\"), the others planned; no cost when the reading had none",
+    missing.length === 3 && missing[0].error === "The reader gave 1 poses for big" && missing[1].error === "The reader gave 0 poses for pro" &&
+    fewGot.slides.filter((s: Any) => s.prompt !== null).length === 5 && fewGot.slides.every((s: Any) => s.analysisUsd === null), fewGot.slides?.map((s: Any) => s.error ?? "ok"));
+  const wrong = { ...sample.analysis, face_visible: "maybe", poses: sample.poses };
+  const wrongWant = checkReading(wrong, reading.styles);
+  const wrongGot = sx("carousel/plan", { answer: wrong, styles: reading.styles, slides: reading.slides, photo: PHOTO, face: FACE, usd: 0 });
+  check("X plan refuses a reading of the wrong shape in the bar's words (\"Couldn't read the photo: the reading came back in the wrong shape (…)\")",
+    !wrongWant.ok && wrongGot.error === `Couldn't read the photo: the reading came back in the wrong shape (${wrongWant.error})`, wrongGot);
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// S P W L A I — the definitions through the REAL registry (S1's script node + S2's raw llm node)
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+let B: typeof import("@/lib/workflows/builtins");
+try {
+  B = await import("@/lib/workflows/builtins");
+} catch (e) {
+  check("S the built-ins load against the real registry (waiting on S1's script node / S2's raw llm node?)", false, e instanceof Error ? e.message : String(e));
+  console.log(`\n${pass}/${pass + fails.length} passed — ${fails.length} FAILED:\n  ${fails.join("\n  ")}`);
+  process.exit(1);
+}
+const T = await import("@/lib/workflows/types");
+const { registry } = await import("@/lib/workflows/nodes/index");
+const { validateDefinition, ANY_FIELD } = await import("@/lib/workflows/validate");
+const { estimateRun } = await import("@/lib/workflows/estimate");
+const { presetValuesFor } = await import("@/lib/workflows/presets");
+type BuiltinSlug = import("@/lib/workflows/types").BuiltinSlug;
+type WorkflowDefinition = import("@/lib/workflows/types").WorkflowDefinition;
+
+// ── P. the pins (sha256 of JSON.stringify(definition) as built — change a built-in, change its pin, on purpose) ──────
+const PINS: Record<BuiltinSlug, string> = {
+  // RAW (2026-10-07): version 3 — the llm requests in the open, the logic in scripts
+  video: "fd79b8083538e8d4fcec89d01510d0ab7eab14608aa409e55dcbee306673239f",
+  image: "3f0f6bf2e69dc4a4ea35ab8910a88c53aac5086c8c76abe6425c801534907be1",
+  upscale: "95a2f7533fb47b8f0c18c92a0f8f272773a90069584b63a1acb65105cf36b9dc",
+  carousel: "7ba500693e26be223864fb26dc84d98490fcb000ba90323463c1b4ed97b2d355",
+};
+for (const slug of T.BUILTIN_SLUGS) {
+  const got = createHash("sha256").update(JSON.stringify(B.BUILTIN_SOURCES[slug])).digest("hex");
+  check(`P ${slug}: sha256(JSON.stringify(definition)) = the pin`, got === PINS[slug], got);
+}
+
+// ── S. the shape ──────────────────────────────────────────────────────────────────────────────────────────────────
+const DISPLAY_KEYS = new Set(["paid", "cost", "inside", "locked", "builtIn", "savedAt", "trim"]);
+const TOP_KEYS = new Set(Object.keys(T.WorkflowDefinitionSchema.shape));
+const STEP_KEYS = new Set(Object.keys(T.StepSpecSchema.shape));
+const INPUT_KEYS = new Set(Object.keys(T.InputSpecSchema.shape));
+const OUTPUT_KEYS = new Set(Object.keys(T.OutputSpecSchema.shape));
+/** every key and every string in a JSON value, with its path */
+function walk(v: unknown, at: string, keys: string[][], texts: string[][]): void {
+  if (typeof v === "string") texts.push([at, v]);
+  else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${at}[${i}]`, keys, texts));
+  else if (isObj(v)) {
+    for (const [k, x] of Object.entries(v)) {
+      keys.push([`${at}.${k}`, k]);
+      walk(x, `${at}.${k}`, keys, texts);
+    }
+  }
+}
+const NAMES_RE = /atlas|runpod|run pod|openrouter|open router/i;
+const RAW_KINDS = ["llm", "script", "measure", "character", "model", "gpu"];
+// the model node reads a model's schema for its exact ports: offline here, so every fetch fails and the shape falls back
+// to the node's base (said in a note) — the script and llm shapes need no network
+const offlineFetch = globalThis.fetch;
+globalThis.fetch = (async () => {
+  throw new Error("offline (the builtins golden)");
+}) as typeof fetch;
+for (const slug of T.BUILTIN_SLUGS) {
+  const j = JSON.parse(JSON.stringify(B.BUILTIN_SOURCES[slug])) as Obj;
+  const parsed = T.WorkflowDefinitionSchema.safeParse(j);
+  check(`S ${slug}: parses with the strict schema`, parsed.success, parsed.success ? "" : parsed.error.issues);
+  const v = validateDefinition(j, registry);
+  check(`S ${slug}: validates against the real registry`, v.ok, v.ok ? "" : v.errors);
+  const shaped = await validateDefinition(j, registry, { resolveShapes: true });
+  check(`S ${slug}: validates with resolveShapes (the script steps' declared ports + their code compiled; the llm steps' model)`, shaped.ok, shaped.ok ? shaped.notes ?? "" : shaped.errors);
+  check(`S ${slug}: slug "${slug}", version 3, a name and a description`, j.slug === slug && j.version === 3 && typeof j.name === "string" && typeof j.description === "string");
+  check(`S ${slug}: raw — every step a node of the six (llm · script · measure · character · model · gpu); no template, no core.*`,
+    ((j.steps as Obj[]) ?? []).every((st) => RAW_KINDS.includes(String(st.kind))));
+  const keys: string[][] = [];
+  const texts: string[][] = [];
+  walk(j, slug, keys, texts);
+  const display = keys.filter(([, k]) => DISPLAY_KEYS.has(k));
+  const steps = (j.steps as Obj[]) ?? [];
+  const inputs = (j.inputs as Obj[]) ?? [];
+  const outputs = (j.outputs as Obj[]) ?? [];
+  const stray = [
+    ...Object.keys(j).filter((k) => !TOP_KEYS.has(k)).map((k) => `${slug}.${k}`),
+    ...steps.flatMap((s, i) => Object.keys(s).filter((k) => !STEP_KEYS.has(k)).map((k) => `steps[${i}].${k}`)),
+    ...inputs.flatMap((s, i) => Object.keys(s).filter((k) => !INPUT_KEYS.has(k)).map((k) => `inputs[${i}].${k}`)),
+    ...outputs.flatMap((s, i) => Object.keys(s).filter((k) => !OUTPUT_KEYS.has(k)).map((k) => `outputs[${i}].${k}`)),
+  ];
+  check(`S ${slug}: no display annotation anywhere (paid · cost · inside · locked · builtIn · savedAt · trim; a step's note / outputs)`,
+    display.length === 0 && stray.length === 0 && steps.every((s) => !("note" in s) && !("outputs" in s)), { display, stray });
+  const named = [...texts.filter(([, t]) => NAMES_RE.test(t)), ...keys.filter(([, k]) => NAMES_RE.test(k))];
+  check(`S ${slug}: no provider or GPU host name in any text, script or key`, named.length === 0, named.map(([at]) => at));
+  const enhance = [...texts.filter(([, t]) => /prompt enhance|renderer: wan\./i.test(t)), ...keys.filter(([, k]) => k === "recipe" || k === "renderer")];
+  check(`S ${slug}: no "Prompt enhance", no \`recipe\` / \`renderer\` anywhere (the words, the keys)`, enhance.length === 0, enhance.map(([at]) => at));
+  const unknownWith = steps.flatMap((s) => {
+    const node = registry[String(s.kind)];
+    if (!node) return [`${String(s.key)}: no node ${String(s.kind)}`];
+    const names = new Set(node.inputs.map((f) => f.name));
+    return Object.keys((s.with as Obj) ?? {}).filter((k) => !names.has(k) && !names.has(ANY_FIELD)).map((k) => `${String(s.key)}.with.${k}`);
+  });
+  check(`S ${slug}: every \`with\` key is a field its node declares (or its "*")`, unknownWith.length === 0, unknownWith);
+}
+globalThis.fetch = offlineFetch;
+
+// ── W. the chains, node by node ─────────────────────────────────────────────────────────────────────────────────────
+type Link = [key: string, kind: string, title: string, when?: string, onError?: string];
+const CHAINS: Record<BuiltinSlug, Link[]> = {
+  video: [
+    ["measure", "measure", "Measure the clip"],
+    ["who", "character", "Characters"],
+    ["whoMessage", "script", "Build the who-message", "$inputs.analyze"],
+    ["analysis", "llm", "Who is who", "$inputs.analyze"],
+    ["checkWho", "script", "Check the answer", "$inputs.analyze"],
+    ["bodyMessage", "script", "Build the body message", "$inputs.analyze"],
+    ["bodies", "llm", "Body sizes", "$steps.bodyMessage.outputs.any", "skip"],
+    ["merge", "script", "Merge the analysis"],
+    ["prompt", "script", "Assemble the Wan prompt"],
+    ["settings", "script", "Video settings"],
+    ["video", "model", "Wan 3.0"],
+  ],
+  image: [
+    ["who", "character", "Character"],
+    ["message", "script", "Build the writer message"],
+    ["write", "llm", "Write the prompt", "$steps.message.outputs.needWriter"],
+    ["final", "script", "Final prompt"],
+    ["swap", "gpu", "Qwen 2.1"],
+  ],
+  upscale: [
+    ["measure", "measure", "Measure the clip"],
+    ["upscale", "model", "BytePlus Video Upscaler", "$steps.measure.outputs.seconds"],
+  ],
+  carousel: [
+    ["who", "character", "Character"],
+    ["reading", "script", "Build the reading"],
+    ["read", "llm", "Read the photo"],
+    ["plan", "script", "Plan the slides"],
+    ["edit", "model", "Nano Banana 2", undefined, "skip"],
+  ],
+};
+for (const slug of T.BUILTIN_SLUGS) {
+  const got: Link[] = B.BUILTINS[slug].steps.map((s) => {
+    const l: Link = [s.key, s.kind, s.title ?? ""];
+    if (s.when !== undefined || s.onError !== undefined) l.push(typeof s.when === "string" ? s.when : (undefined as unknown as string));
+    if (s.onError !== undefined) l.push(s.onError);
+    return l;
+  });
+  check(`W ${slug}: the chain (key · kind · title · when · onError) = ${CHAINS[slug].map((l) => `${l[0]}:${l[1]}`).join(" → ")}`, same(got, CHAINS[slug]), got);
+  const v = validateDefinition(B.BUILTINS[slug], registry);
+  check(`W ${slug}: Kahn's order = the written order`, v.ok && same(v.order, B.BUILTINS[slug].steps.map((s) => s.key)), v.ok ? v.order : v.errors);
+}
+{
+  const { ANALYZE_PROMPT } = await import("@/lib/wan/templates");
+  const { SCHEMA, bodySchema, bodySystem } = await import("@/lib/wan/analyze");
+  const { READ_TEMPERATURE } = await import("@/lib/carousel/read");
+  const fmt = (name: string, schema: unknown) => ({ type: "json_schema", json_schema: { name, strict: true, schema } });
+  const stepIn = (slug: BuiltinSlug, key: string) => B.BUILTINS[slug].steps.find((s) => s.key === key)!;
+  /** a script step's fields: its bundled code, then the ports, then the wiring */
+  const script = (slug: BuiltinSlug, key: string, code: ScriptKey, ports: Obj, wiring: Obj) => {
+    const s = stepIn(slug, key);
+    const { code: c, ports: p, ...rest } = s.with as Obj;
+    check(`W ${slug} ${key} (script "${s.title}"): its code = scripts.generated.ts' "${code}", its ports, its inputs wired`,
+      c === SCRIPTS[code] && same(p, ports) && same(rest, wiring), { ports: p, wiring: rest });
+  };
+  const port = (key: string, type: string, optional = false) => (optional ? { key, type, optional: true } : { key, type });
+  // ── video ──
+  const V = B.BUILTINS.video;
+  check("W video measure: the clip, refused over 14 s", same(stepIn("video", "measure").with, { video: "$inputs.clip", maxSeconds: 14 }));
+  check("W video who (character): the people, the clip, the background, the props, the notes, the extra, describe — all from the inputs",
+    same(stepIn("video", "who").with, { characters: "$inputs.characters", clip: "$inputs.clip", backgroundId: "$inputs.backgroundId", props: "$inputs.props", notes: "$inputs.notes", extra: "$inputs.extra", describe: "$inputs.describe" }));
+  script("video", "whoMessage", "video/who-message", { inputs: [port("job", "job"), port("seconds", "number", true)], outputs: [port("parts", "json")] },
+    { job: "$steps.who.outputs.job", seconds: "$steps.measure.outputs.seconds" });
+  check("W video analysis (llm \"Who is who\"): Gemini 3.8 Flash (MODELS.wanAnalyze), ANALYZE_PROMPT verbatim as the system text, the who-message's parts, 0.2, reasoning on, the strict wan_replace_analysis schema (SCHEMA), its cost on the video's row",
+    same(stepIn("video", "analysis").with, {
+      model: MODELS.wanAnalyze, system: ANALYZE_PROMPT, parts: "$steps.whoMessage.outputs.parts", temperature: 0.2, reasoning: true,
+      response_format: fmt("wan_replace_analysis", SCHEMA), usdOnRow: true,
+    }));
+  script("video", "checkWho", "video/check-who", {
+    inputs: [port("answer", "json"), port("job", "job")], outputs: [port("analysis", "json"), port("checks", "json"), port("dropped", "json")],
+  }, { answer: "$steps.analysis.outputs.json", job: "$steps.who.outputs.job" });
+  script("video", "bodyMessage", "video/body-message", {
+    inputs: [port("job", "job")], outputs: [port("parts", "json"), port("want", "json"), port("any", "boolean")],
+  }, { job: "$steps.who.outputs.job" });
+  check("W video bodies (llm \"Body sizes\"): MODELS.wanBody, ANALYZE_BODY_PROMPT with the scales filled (bodySystem()), the body message's parts, 0.1, reasoning on, the strict wan_body_sizes schema (bodySchema()); only when a woman has a body picture; a failure skipped",
+    same(stepIn("video", "bodies").with, {
+      model: MODELS.wanBody, system: bodySystem(), parts: "$steps.bodyMessage.outputs.parts", temperature: 0.1, reasoning: true,
+      response_format: fmt("wan_body_sizes", bodySchema()), usdOnRow: true,
+    }));
+  script("video", "merge", "video/merge", {
+    inputs: [
+      port("job", "job"), port("analysis", "json", true), port("checks", "json", true), port("dropped", "json", true), port("any", "boolean", true),
+      port("want", "json", true), port("bodiesAnswer", "json", true), port("whoUsd", "number", true), port("bodiesUsd", "number", true), port("model", "text", true),
+    ],
+    outputs: [port("job", "job"), port("problems", "json"), port("analysisUsd", "number"), port("analysis", "json")],
+  }, {
+    job: "$steps.who.outputs.job", analysis: "$steps.checkWho.outputs.analysis", checks: "$steps.checkWho.outputs.checks", dropped: "$steps.checkWho.outputs.dropped",
+    any: "$steps.bodyMessage.outputs.any", want: "$steps.bodyMessage.outputs.want", bodiesAnswer: "$steps.bodies.outputs.json",
+    whoUsd: "$steps.analysis.outputs.usd", bodiesUsd: "$steps.bodies.outputs.usd", model: "$steps.analysis.outputs.request.model",
+  });
+  script("video", "prompt", "video/prompt", {
+    inputs: [port("job", "job"), port("override", "text", true)],
+    outputs: [port("prompt", "text"), port("promptWire", "text"), port("composedPrompt", "text"), port("edited", "boolean"), port("uploads", "json"), port("refers", "json")],
+  }, { job: "$steps.merge.outputs.job", override: "$inputs.promptOverride" });
+  script("video", "settings", "video/settings", {
+    inputs: [port("resolution", "text", true), port("duration", "any", true), port("ratio", "text", true), port("audio", "boolean", true), port("seed", "number", true), port("clipSeconds", "number", true)],
+    outputs: [port("settings", "json")],
+  }, {
+    resolution: "$inputs.resolution", duration: "$inputs.duration", ratio: "$inputs.ratio", audio: "$inputs.audio", seed: "$inputs.seed", clipSeconds: "$steps.measure.outputs.seconds",
+  });
+  check("W video video (model, Wan 3.0 reference-to-video): promptWire, the refers, the settings, thinking off, the seed, the characters, the analysis's cost (the merge's), the estimate's stand-ins; 5400 s",
+    same(stepIn("video", "video").with, {
+      model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "$steps.prompt.outputs.promptWire", refers: "$steps.prompt.outputs.refers",
+      resolution: "$steps.settings.outputs.settings.resolution", duration: "$steps.settings.outputs.settings.duration", ratio: "$steps.settings.outputs.settings.ratio",
+      audio: "$steps.settings.outputs.settings.audio", enable_thinking: false, seed: "$steps.settings.outputs.settings.seed",
+      characterId: "$steps.who.outputs.characterId", characterIds: "$steps.who.outputs.characterIds", analysisUsd: "$steps.merge.outputs.analysisUsd",
+      budget: { resolution: "$inputs.resolution", duration: 14 },
+    }) && stepIn("video", "video").timeoutS === 5400);
+  check("W video outputs: the video, the prompt that composed, the analysis (the merge's { model, usd, analysis, bodies, checks })", same(V.outputs, [
+    { key: "video", from: "$steps.video.outputs.video" }, { key: "prompt", from: "$steps.prompt.outputs.prompt" }, { key: "analysis", from: "$steps.merge.outputs.analysis" },
+  ]));
+  // ── image ──
+  const I = B.BUILTINS.image;
+  const P = "$steps.who.outputs.job.characters[0]";
+  check("W image who (character): the character, its outfit, its picked versions; the face, body and expressions needed (refused before the writer is paid)",
+    same(stepIn("image", "who").with, { characters: [{ characterId: "$inputs.characterId", outfitId: "$inputs.outfitId", refAssets: "$inputs.refAssets" }], need: ["face", "body", "expressions"] }));
+  script("image", "message", "image/message", {
+    inputs: [
+      port("photo", "image"), port("face", "image", true), port("body", "image", true), port("expressions", "image", true), port("outfit", "image", true),
+      port("extras", "images", true), port("task", "text", true), port("override", "text", true),
+    ],
+    outputs: [port("parts", "json"), port("needWriter", "boolean"), port("prefix", "text")],
+  }, {
+    photo: "$inputs.photo", face: `${P}.face.url`, body: `${P}.body.url`, expressions: `${P}.expressions.url`, outfit: `${P}.outfit.url`,
+    extras: "$inputs.extras", task: "$inputs.task", override: "$inputs.prompt",
+  });
+  check("W image write (llm \"Write the prompt\"): MODELS.swapPrompt, composeSystem(bfs_fullbody)'s system text verbatim, the message's parts, 0.4 / 8192 / seed 0 (the writer's constants), its cost on the row through promptMeta; skipped for a hand-written prompt",
+    same(stepIn("image", "write").with, {
+      model: MODELS.swapPrompt, system: SP.composeSystem(BFS_FULLBODY_TEMPLATE).system, parts: "$steps.message.outputs.parts",
+      temperature: SP.SWAP_PROMPT_TEMPERATURE, max_tokens: SP.SWAP_PROMPT_MAX_TOKENS, seed: SP.SWAP_PROMPT_SEED, usdOnRow: true,
+    }));
+  script("image", "final", "image/final", {
+    inputs: [port("reply", "text", true), port("prefix", "text", true), port("override", "text", true), port("usd", "number", true), port("model", "text", true)],
+    outputs: [port("prompt", "text"), port("promptMeta", "json"), port("writerUsd", "number")],
+  }, { reply: "$steps.write.outputs.text", prefix: "$steps.message.outputs.prefix", override: "$inputs.prompt", usd: "$steps.write.outputs.usd", model: "$steps.write.outputs.model" });
+  check("W image swap (gpu qwen21-bfs): the worker's pictures from the character's job, the final prompt + its meta, the inputs' knobs, the character / picture ids / outfit / notes kept for Reuse; 5400 s",
+    same(stepIn("image", "swap").with, {
+      worker: "qwen21-bfs", canvas: "$inputs.photo", head: `${P}.face.url`, body: `${P}.body.url`, expressions: `${P}.expressions.url`, clothing: `${P}.outfit.url`,
+      extras: "$inputs.extras", prompt: "$steps.final.outputs.prompt", seed: "$inputs.seed", batch: "$inputs.batch", steps: "$inputs.steps", lutStrength: "$inputs.lutStrength",
+      megapixels: "$inputs.megapixels", characterId: "$steps.who.outputs.characterId", refAssets: "$steps.who.outputs.refAssets", outfitId: "$inputs.outfitId",
+      task: "$inputs.task", promptMeta: "$steps.final.outputs.promptMeta",
+    }) && stepIn("image", "swap").timeoutS === 5400);
+  check("W image outputs: graded, raw, the prompt Qwen read", same(I.outputs, [
+    { key: "graded", from: "$steps.swap.outputs.graded" }, { key: "raw", from: "$steps.swap.outputs.raw" }, { key: "prompt", from: "$steps.final.outputs.prompt" },
+  ]));
+  // ── upscale ──
+  const U = B.BUILTINS.upscale;
+  check("W upscale: measure (≤ 60 s) → model{byteplus/video/upscaler} with today's fixed settings, the resolution, the character; run once the clip is measured; 5400 s",
+    same(U.steps[0].with, { video: "$inputs.source", maxSeconds: 60 }) &&
+    same(U.steps[1].with, { model: "byteplus/video/upscaler", video_url: "$inputs.source", tool_version: "standard", resolution: "$inputs.resolution", bitrate_level: "high", scene: "common", fps: 60, characterId: "$inputs.characterId", budget: { inputSeconds: 60 } }) &&
+    U.steps[1].timeoutS === 5400 && same(U.outputs, [{ key: "video", from: "$steps.upscale.outputs.video" }]));
+  // ── carousel ──
+  const C = B.BUILTINS.carousel;
+  check("W carousel who: the character's face (the picked one, else ★)", same(stepIn("carousel", "who").with, { characters: [{ characterId: "$inputs.characterId", refAssets: { face: "$inputs.faceAssetId" } }] }));
+  script("carousel", "reading", "carousel/reading", {
+    inputs: [port("plan", "json"), port("photo", "image")],
+    outputs: [port("text", "text"), port("parts", "json"), port("response_format", "json"), port("styles", "json"), port("slides", "json")],
+  }, { plan: "$inputs.plan", photo: "$inputs.photo" });
+  check("W carousel read (llm \"Read the photo\"): MODELS.carouselRead, the reading's parts (its text, then the photo at 1536), its response format, 0.4 — no system message, no reasoning (readPhoto's call); its cost on slide 1's row",
+    same(stepIn("carousel", "read").with, {
+      model: MODELS.carouselRead, parts: "$steps.reading.outputs.parts", temperature: READ_TEMPERATURE, response_format: "$steps.reading.outputs.response_format", usdOnRow: true,
+    }));
+  script("carousel", "plan", "carousel/plan", {
+    inputs: [port("answer", "json"), port("styles", "json"), port("slides", "json"), port("photo", "image"), port("face", "image", true), port("usd", "number", true)],
+    outputs: [port("slides", "json"), port("analysis", "json"), port("poses", "json"), port("useRef", "boolean")],
+  }, {
+    answer: "$steps.read.outputs.json", styles: "$steps.reading.outputs.styles", slides: "$steps.reading.outputs.slides", photo: "$inputs.photo",
+    face: "$steps.who.outputs.job.characters[0].face.url", usd: "$steps.read.outputs.usd",
+  });
+  const edit = stepIn("carousel", "edit");
+  check("W carousel edit: model Nano Banana 2 edit mapped over the planned slides — the prompt, the pictures, the carousel's fixed settings, the character, the reading's cost ($item: slide 1's only); 4 at a time, declined → once more, a failed slide skipped; estimated × the plan's slides; 5400 s",
+    edit.map === "$steps.plan.outputs.slides" && edit.expect === "$inputs.plan" && edit.concurrency === 4 && same(edit.retry, { on: "declined", times: 1 }) && edit.onError === "skip" &&
+    same(edit.with, { model: "google/nano-banana-2/edit-developer", prompt: "$item.prompt", images: "$item.images", resolution: "1k", aspect_ratio: "3:4", seed: -1, top_p: 0.95,
+      temperature: 1, thinking_level: "default", enable_web_search: false, characterId: "$inputs.characterId", analysisUsd: "$item.analysisUsd" }) && edit.timeoutS === 5400);
+  check("W carousel outputs: the slides' pictures (in order), the original", same(C.outputs, [{ key: "slides", from: "$steps.edit.outputs.image" }, { key: "original", from: "$inputs.photo" }]));
+  const { getLlmModel } = await import("@/lib/workflows/llmCatalog");
+  check("W the llm steps' models are the code's (MODELS.wanAnalyze / wanBody / swapPrompt / carouselRead) — Gemini 3.8 Flash in the LLM catalog",
+    [MODELS.wanAnalyze, MODELS.wanBody, MODELS.swapPrompt, MODELS.carouselRead].every((m) => getLlmModel(m)?.name === "Gemini 3.8 Flash"));
+}
+
+// ── L. the limits ─────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  let threw: unknown = null;
+  try {
+    B.assertBuiltinLimits();
+  } catch (e) {
+    threw = e;
+  }
+  check("L assertBuiltinLimits(): the numbers, the llm requests, the response formats and every text a script carries = the code's", threw === null && B.builtinLimitProblems().length === 0, threw instanceof Error ? threw.message : B.builtinLimitProblems());
+  const doctor = (f: (d: Record<BuiltinSlug, WorkflowDefinition>) => void) => {
+    const d = JSON.parse(JSON.stringify(B.BUILTINS)) as Record<BuiltinSlug, WorkflowDefinition>;
+    f(d);
+    return B.builtinLimitProblems(d);
+  };
+  const st = (d: Record<BuiltinSlug, WorkflowDefinition>, slug: BuiltinSlug, key: string) => d[slug].steps.find((s) => s.key === key)!;
+  const code = (d: Record<BuiltinSlug, WorkflowDefinition>, slug: BuiltinSlug, key: string, from: string, to: string) => {
+    const s = st(d, slug, key);
+    if (!String(s.with.code).includes(from)) throw new Error(`the doctor: "${from}" is not in ${slug}.${key}'s code`);
+    s.with.code = String(s.with.code).replace(from, to);
+  };
+  const cases: [string, (d: Record<BuiltinSlug, WorkflowDefinition>) => void, RegExp][] = [
+    ["a 15 s clip", (d) => (d.video.inputs.find((i) => i.key === "clip")!.maxSeconds = 15), /video\.inputs\.clip\.maxSeconds is 15; the code says 14/],
+    ["the measure step's cap", (d) => (st(d, "video", "measure").with.maxSeconds = 20), /video\.steps\.measure\.with\.maxSeconds is 20/],
+    ["4 people", (d) => (d.video.inputs.find((i) => i.key === "characters")!.maxItems = 4), /characters\.maxItems is 4; the code says 3/],
+    ["a 7th prop", (d) => (d.video.inputs.find((i) => i.key === "props")!.maxItems = 7), /props\.maxItems is 7; the code says 6/],
+    ["a 15 s length", (d) => (d.video.inputs.find((i) => i.key === "duration")!.options = ["auto", 2, 15]), /duration\.options/],
+    ["a Wan step that times out before its row gives up", (d) => (st(d, "video", "video").timeoutS = 1200), /video\.steps\.video\.timeoutS is 1200/],
+    ["the Video estimate's length budget past the clip cap", (d) => ((st(d, "video", "video").with.budget as Obj).duration = 15), /video\.steps\.video\.with\.budget\.duration is 15; the code says 14/],
+    ["thinking on", (d) => (st(d, "video", "video").with.enable_thinking = true), /video\.steps\.video\.with\.enable_thinking is true; the code says false/],
+    ["the who-is-who call at 0.3", (d) => (st(d, "video", "analysis").with.temperature = 0.3), /video\.steps\.analysis\.with\.temperature is 0\.3; the code says 0\.2/],
+    ["the who-is-who call on another model", (d) => (st(d, "video", "analysis").with.model = "openai/gpt-5.5"), /video\.steps\.analysis\.with\.model/],
+    ["a word of ANALYZE_PROMPT changed", (d) => (st(d, "video", "analysis").with.system = String(st(d, "video", "analysis").with.system).replace("Watch the whole", "Skim the")), /video\.steps\.analysis\.with\.system/],
+    ["the body sizes without reasoning", (d) => (st(d, "video", "bodies").with.reasoning = false), /video\.steps\.bodies\.with\.reasoning is false; the code says true/],
+    ["another body schema", (d) => (((st(d, "video", "bodies").with.response_format as Any).json_schema.schema.required as string[]).pop()), /video\.steps\.bodies\.with\.response_format/],
+    ["a word of JOB changed in the prompt script", (d) => code(d, "video", "prompt", "stay completely unchanged", "stay unchanged"), /video\.steps\.prompt's JOB \(scripts\/video\/prompt\.js\) differs/],
+    ["a body word changed in the prompt script", (d) => code(d, "video", "prompt", "a full, round butt", "a big butt"), /video\.steps\.prompt's BODY_WORDS/],
+    ["the prompt script's 10-picture cap at 11", (d) => code(d, "video", "prompt", "const MAX_IMAGES = 10;", "const MAX_IMAGES = 11;"), /video\.steps\.prompt's MAX_IMAGES/],
+    ["a size missing from the merge's scales", (d) => code(d, "video", "merge", '"massive"]', "]"), /video\.steps\.merge's SIZES/],
+    ["the settings' 30 s rule at 32", (d) => code(d, "video", "settings", "const TOTAL_MAX_SECONDS = 30;", "const TOTAL_MAX_SECONDS = 32;"), /video\.steps\.settings's TOTAL_MAX_SECONDS/],
+    ["steps to 300", (d) => (d.image.inputs.find((i) => i.key === "steps")!.max = 300), /steps\.min\/max is \[4,300\]; the code says \[4,200\]/],
+    ["batch 4", (d) => (d.image.inputs.find((i) => i.key === "batch")!.max = 4), /batch\.min\/max/],
+    ["LUT default 0.5", (d) => (d.image.inputs.find((i) => i.key === "lutStrength")!.default = 0.5), /lutStrength\.default is 0\.5; the code says 0\.3/],
+    ["a megapixels default", (d) => (d.image.inputs.find((i) => i.key === "megapixels")!.default = 1.4), /megapixels\.default is 1\.4/],
+    ["6 extras", (d) => (d.image.inputs.find((i) => i.key === "extras")!.maxItems = 6), /extras\.maxItems is 6; the code says 5/],
+    ["a 900 s swap", (d) => (st(d, "image", "swap").timeoutS = 900), /image\.steps\.swap\.timeoutS is 900/],
+    ["the writer at 8000 tokens", (d) => (st(d, "image", "write").with.max_tokens = 8000), /image\.steps\.write\.with\.max_tokens is 8000; the code says 8192/],
+    ["the writer with reasoning", (d) => (st(d, "image", "write").with.reasoning = true), /image\.steps\.write\.with\.reasoning is true/],
+    ["the trigger changed in the message script", (d) => code(d, "image", "message", "head_swap: start with", "head swap: start with"), /image\.steps\.message's PREFIX/],
+    ["the canvas at 1.5 MP", (d) => code(d, "image", "message", "const CANVAS_MEGAPIXELS = 1.4;", "const CANVAS_MEGAPIXELS = 1.5;"), /image\.steps\.message's CANVAS_MEGAPIXELS/],
+    ["a word of the realism append changed", (d) => code(d, "image", "final", "candid iPhone 15 Pro photo", "candid photo"), /image\.steps\.final's SWAP_APPENDS/],
+    ["a 120 s upscale", (d) => (d.upscale.inputs.find((i) => i.key === "source")!.maxSeconds = 120), /source\.maxSeconds is 120; the code says 60/],
+    ["a 4K upscale", (d) => (d.upscale.inputs.find((i) => i.key === "resolution")!.options = ["720p", "1080p", "4k"]), /upscale\.inputs\.resolution\.options/],
+    ["a 30 fps upscale", (d) => (st(d, "upscale", "upscale").with.fps = 30), /upscale\.steps\.upscale\.with\.fps is 30; the code says 60/],
+    ["another upscaler", (d) => (st(d, "upscale", "upscale").with.model = "tencent/video/upscaler"), /upscale\.steps\.upscale\.with\.model/],
+    ["the upscale's measure past 60 s", (d) => (st(d, "upscale", "measure").with.maxSeconds = 90), /upscale\.steps\.measure\.with\.maxSeconds is 90; the code says 60/],
+    ["5 edits at a time", (d) => (st(d, "carousel", "edit").concurrency = 5), /carousel\.steps\.edit\.concurrency is 5; the code says 4/],
+    ["another slide model", (d) => (st(d, "carousel", "edit").with.model = "google/nano-banana-2/edit"), /carousel\.steps\.edit\.with\.model/],
+    ["a 2K slide", (d) => (st(d, "carousel", "edit").with.resolution = "2k"), /carousel\.steps\.edit\.with\.resolution is "2k"; the code says "1k"/],
+    ["a declined slide sent twice more", (d) => (st(d, "carousel", "edit").retry = { on: "declined", times: 2 }), /carousel\.steps\.edit\.retry/],
+    ["the reading at 0.7", (d) => (st(d, "carousel", "read").with.temperature = 0.7), /carousel\.steps\.read\.with\.temperature is 0\.7; the code says 0\.4/],
+    ["a system message on the reading", (d) => (st(d, "carousel", "read").with.system = "Be brief."), /carousel\.steps\.read\.with\.system/],
+    ["a word of ANALYSE changed", (d) => code(d, "carousel", "reading", "Look at the photo", "Read the photo"), /carousel\.steps\.reading's ANALYSE|carousel\.steps\.reading \(the default plan\) → text/],
+    ["a style's words changed", (d) => code(d, "carousel", "reading", "a candid action, not a pose", "a candid action"), /carousel\.steps\.reading's GEMINI_STYLES/],
+    ["the reading's photo at 1024", (d) => code(d, "carousel", "reading", "const READ_EDGE = 1536;", "const READ_EDGE = 1024;"), /carousel\.steps\.reading's READ_EDGE|carousel\.steps\.reading \(the default plan\) → parts/],
+    ["the reading's schema loosened", (d) => code(d, "carousel", "reading", "additionalProperties: false, required: Object.keys(properties)", "additionalProperties: true, required: Object.keys(properties)"), /carousel\.steps\.reading \(the default plan\) → response_format/],
+    ["a word of the face base changed", (d) => code(d, "carousel", "plan", "strictly a face", "only a face"), /carousel\.steps\.plan's BASE_FACE/],
+    ["a plan of 9 per style", (d) => (d.carousel.inputs.find((i) => i.key === "plan")!.default = { styles: ["big"], perStyle: 9 }), /plan\.default is not a plan/],
+    ["the mockup's plan (× 1) instead of DEFAULT_PLAN", (d) => (d.carousel.inputs.find((i) => i.key === "plan")!.default = { styles: ["now", "big", "moment", "pro"], perStyle: 1 }), /carousel\.inputs\.plan\.default is .*perStyle":1.*the code says .*perStyle":2/],
+    ["the mockup's 720p instead of the bar's 480p", (d) => (d.video.inputs.find((i) => i.key === "resolution")!.default = "720p"), /video\.inputs\.resolution\.default is "720p"; the code says "480p"/],
+    ["a host's name in a step title", (d) => (st(d, "image", "swap").title = "Qwen 2.1 on RunPod"), /image\.steps\.swap\.title names a host/],
+  ];
+  for (const [name, f, want] of cases) {
+    const p = doctor(f);
+    check(`L a doctored copy is caught: ${name}`, p.length >= 1 && p.some((x) => want.test(x)), p);
+  }
+}
+
+// ── A. the API ────────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const deepFrozen = (v: unknown): boolean => !v || typeof v !== "object" || (Object.isFrozen(v) && Object.values(v as Obj).every(deepFrozen));
+  check("A BUILTINS: the four, in BUILTIN_SLUGS order, deep-frozen", same(Object.keys(B.BUILTINS), [...T.BUILTIN_SLUGS]) && deepFrozen(B.BUILTINS));
+  check("A getBuiltin: by slug and by ref; anything else null",
+    B.getBuiltin("video") === B.BUILTINS.video && B.getBuiltin("builtin:image") === B.BUILTINS.image && B.getBuiltin("builtin:carousel") === B.BUILTINS.carousel &&
+    B.getBuiltin("nope") === null && B.getBuiltin("builtin:nope") === null && B.getBuiltin("") === null && B.getBuiltin("Video") === null);
+  check("A builtinRef: builtin:<slug> (= types.ts BUILTIN_PREFIX; builtinSlugOf reads it back)",
+    T.BUILTIN_SLUGS.every((s) => B.builtinRef(s) === `builtin:${s}` && T.builtinSlugOf(B.builtinRef(s)) === s));
+  const list = B.listBuiltins();
+  check("A listBuiltins(): { slug, name, version 3, description, steps: kinds } per built-in, in order",
+    same(list, T.BUILTIN_SLUGS.map((slug) => ({ slug, name: B.BUILTINS[slug].name, version: 3, description: B.BUILTINS[slug].description, steps: CHAINS[slug].map((l) => l[1]) }))), list);
+  check("A listBuiltins(): the names", same(list.map((x) => x.name), ["Video · Wan 3.0", "Image · Qwen 2.1", "Upscale · BytePlus", "Carousel · Nano Banana"]));
+  check("A SCRIPT_STEPS: every bundled script is one step of a built-in, and every script step is one bundled script",
+    same(Object.keys(B.SCRIPT_STEPS).sort(), KEYS) &&
+    T.BUILTIN_SLUGS.every((slug) => B.BUILTINS[slug].steps.filter((s) => s.kind === "script").every((s) => Object.values(B.SCRIPT_STEPS).some(([w, k]) => w === slug && k === s.key))));
+  const before = JSON.stringify(B.BUILTINS.video);
+  const custom = {
+    name: "Trending → video", version: 1,
+    inputs: [{ key: "clip", type: "video", required: true }, { key: "who", type: "character", required: true }],
+    steps: [{ key: "vid", kind: "workflow", with: { workflow: "builtin:video", clip: "$inputs.clip", characters: [{ characterId: "$inputs.who" }], resolution: "480p" } }],
+    outputs: [{ key: "video", from: "$steps.vid.outputs.video" }],
+  };
+  const sub = validateDefinition(custom, registry, { resolveWorkflow: (ref: string) => B.getBuiltin(ref) });
+  check("A a custom workflow with builtin:video as one step: expanded and valid (the raw keys, vid__<key>), the built-in untouched",
+    sub.ok && same(sub.order, CHAINS.video.map((l) => `vid__${l[0]}`)) && JSON.stringify(B.BUILTINS.video) === before, sub.ok ? sub.order : sub.errors);
+}
+
+// ── I. the inputs against the approved shape; samples; presets; the estimate ─────────────────────────────────────────
+{
+  const WF = join(FIX, "workflows");
+  const approved: Record<BuiltinSlug, WorkflowDefinition> = {
+    video: JSON.parse(readFileSync(join(WF, "core", "video.def.json"), "utf8")),
+    image: JSON.parse(readFileSync(join(WF, "presets", "image.def.json"), "utf8")),
+    upscale: JSON.parse(readFileSync(join(WF, "presets", "upscale.def.json"), "utf8")),
+    carousel: JSON.parse(readFileSync(join(WF, "presets", "carousel.def.json"), "utf8")),
+  };
+  /** the differences made on purpose (nb/NOTES.md, rb2/NOTES.md) */
+  const KNOWN: Record<string, (string | number)[]> = {
+    // today's bars' defaults, not the mockups' (Fable, 2026-10-07: an empty Run sheet behaves like an untouched bar)
+    "video.resolution": ["default"],
+    "video.describe": ["default", "note"],
+    "upscale.resolution": ["default"],
+    "carousel.plan": ["default"],
+    "image.megapixels": ["default", "note"],
+    "image.prompt": ["maxLength"],
+    "upscale.source": ["required", "note"],
+  };
+  /** RB2: the raw Upscale takes a finished video as its FILE + its character — no row id */
+  const REMOVED = new Set(["upscale.sourceId"]);
+  const ADDED = new Set(["upscale.characterId"]);
+  for (const slug of T.BUILTIN_SLUGS) {
+    const mine = B.BUILTINS[slug].inputs;
+    const diffs: string[] = [];
+    for (const want of approved[slug].inputs) {
+      const got = mine.find((i) => i.key === want.key);
+      if (!got) {
+        if (!REMOVED.has(`${slug}.${want.key}`)) diffs.push(`${want.key}: missing`);
+        continue;
+      }
+      for (const k of new Set([...Object.keys(want), ...Object.keys(got)])) {
+        if ((KNOWN[`${slug}.${want.key}`] ?? []).includes(k)) continue;
+        if (!same((want as Obj)[k], (got as Obj)[k])) diffs.push(`${want.key}.${k}: ${JSON.stringify((want as Obj)[k])} → ${JSON.stringify((got as Obj)[k])}`);
+      }
+    }
+    const added = mine.filter((i) => !approved[slug].inputs.some((w) => w.key === i.key)).map((i) => i.key);
+    check(`I ${slug}: the approved inputs, keys / types / widgets / labels / defaults / limits as approved (the named differences aside)`,
+      diffs.length === 0 && added.every((k) => ADDED.has(`${slug}.${k}`)), { diffs, added });
+  }
+  // version 2's inputs, key for key (the Run sheet and presetValuesFor read them): only the words that said Prompt enhance
+  const V2: Record<BuiltinSlug, string[]> = {
+    video: ["clip", "characters", "backgroundId", "props", "notes", "extra", "describe", "analyze", "resolution", "duration", "ratio", "audio", "seed", "promptOverride"],
+    image: ["photo", "characterId", "refAssets", "outfitId", "extras", "task", "prompt", "steps", "batch", "seed", "lutStrength", "megapixels"],
+    upscale: ["source", "characterId", "resolution"],
+    carousel: ["photo", "characterId", "faceAssetId", "plan"],
+  };
+  check("I the input keys = version 2's, in order (the Run sheet, the presets, presetValuesFor)", T.BUILTIN_SLUGS.every((slug) => same(B.BUILTINS[slug].inputs.map((i) => i.key), V2[slug])));
+  const inp = (slug: BuiltinSlug, key: string) => B.BUILTINS[slug].inputs.find((i) => i.key === key)!;
+  check("I the words: \"Analyze the clip with Gemini\" (two Gemini calls · ≈ $0.01 · app), the notes \"read by Gemini\", the Image notes \"the prompt is written from it + the pictures\", \"a hand-written prompt skips the writer\" — the widgets and defaults as version 2's",
+    inp("video", "analyze").label === "Analyze the clip with Gemini" && inp("video", "analyze").note === "two Gemini calls · ≈ $0.01 · app" && inp("video", "analyze").widget === "enhance" &&
+    inp("video", "analyze").default === true && inp("video", "notes").label === "Notes · read by Gemini" &&
+    inp("image", "task").note === "what to change; the prompt is written from it + the pictures" && inp("image", "prompt").note === "a hand-written prompt skips the writer");
+  check("I image megapixels: no default (a value would land in params.swap — the bar never sends one); the note names 1.4 MP",
+    !("default" in inp("image", "megapixels")) && /1\.4 MP/.test(inp("image", "megapixels").note ?? ""));
+  const { toUpscaleResolution } = await import("@/components/studio/useUpscale");
+  const { DEFAULT_PLAN } = await import("@/lib/carousel/types");
+  check("I today's bars' defaults: Video 480p (wanSettings' fallback), describe off with the note, Upscale = the bar's (toUpscaleResolution), Carousel = DEFAULT_PLAN",
+    inp("video", "resolution").default === "480p" && inp("video", "resolution").default === wanSettings({}, 0).resolution &&
+    inp("video", "describe").default === false && /prefills the character's saved setting/.test(inp("video", "describe").note ?? "") &&
+    inp("upscale", "resolution").default === toUpscaleResolution(undefined) && inp("upscale", "resolution").default === "720p" &&
+    same(inp("carousel", "plan").default, DEFAULT_PLAN));
+  check("I upscale: the clip is required (a finished video by its file); no sourceId; an optional characterId",
+    inp("upscale", "source").required === true && !B.BUILTINS.upscale.inputs.some((i) => i.key === "sourceId") &&
+    inp("upscale", "characterId").type === "character" && inp("upscale", "characterId").required === false);
+
+  const U = "11111111-1111-4111-8111-111111111111";
+  const C = "22222222-2222-4222-8222-222222222222";
+  const own = (p: string) => `https://storage.realstagram.ai/uploads/${U}/${p}`;
+  const SAMPLES: Record<BuiltinSlug, Obj> = {
+    video: { clip: own("clip.mp4"), characters: [{ characterId: C, outfitId: null }], notes: "she waves", resolution: "480p", duration: 5, analyze: false },
+    image: { photo: own("photo.jpg"), characterId: C, task: "keep the beach", steps: 40, batch: 2, seed: 7 },
+    upscale: { source: own("clip.mp4"), characterId: C, resolution: "720p" },
+    carousel: { photo: own("photo.jpg"), characterId: C, plan: { styles: ["big", "pro"], perStyle: 3 } },
+  };
+  for (const slug of T.BUILTIN_SLUGS) {
+    const v = validateDefinition(B.BUILTINS[slug], registry, { sampleInputs: SAMPLES[slug] });
+    check(`I ${slug}: the sample check (rule 12) passes on realistic values`, v.ok, v.ok ? "" : v.errors);
+    const pv = presetValuesFor(B.BUILTINS[slug], SAMPLES[slug], { mode: "run" });
+    check(`I ${slug}: presetValuesFor (run mode) takes the sample, the defaults filled`, pv.ok && B.BUILTINS[slug].inputs.every((i) => i.default === undefined || (pv.ok && i.key in pv.values)), pv.ok ? "" : pv.errors);
+  }
+  const required: Record<BuiltinSlug, string[]> = { video: ["clip", "characters"], image: ["photo", "characterId"], upscale: ["source"], carousel: ["photo", "characterId"] };
+  for (const slug of T.BUILTIN_SLUGS) {
+    const pv = presetValuesFor(B.BUILTINS[slug], {}, { mode: "run" });
+    const errs = pv.ok ? [] : pv.errors.map((e) => e.path);
+    check(`I ${slug}: a run without values asks for exactly ${required[slug].join(", ")}`, same(errs, required[slug].map((k) => `values.${k}`)), errs);
+  }
+  const by = (e: Any, k: string) => e.steps.find((s: Any) => s.key === k);
+  const SCRIPT_KEYS: Record<BuiltinSlug, string[]> = { video: ["whoMessage", "checkWho", "bodyMessage", "merge", "prompt", "settings"], image: ["message", "final"], upscale: [], carousel: ["reading", "plan"] };
+  const on = estimateRun(B.BUILTINS.video, { ...SAMPLES.video, analyze: true }, [], registry);
+  const off = estimateRun(B.BUILTINS.video, SAMPLES.video, [], registry);
+  // the body-size call's `when` reads a step (bodyMessage.any) that the analyze switch gates: off, the estimate skips
+  // both (estimate.ts's transitive skip — Fable, 2026-10-07, from s3/NOTES.md §Glue); on, both Gemini calls are counted
+  check("I video estimate: the two Gemini calls on the app when the analysis is on; both skipped when off (the body sizes through the gated body message); the video on the key; measure / who / the scripts free",
+    by(on, "analysis").usd > 0 && by(on, "analysis").paidBy === "app" && by(on, "bodies").paidBy === "app" && by(on, "bodies").usd > 0 &&
+    by(off, "analysis").usd === 0 && by(off, "bodies").usd === 0 &&
+    by(off, "video").paidBy === "key" && by(off, "video").usd > 0 &&
+    ["measure", "who", ...SCRIPT_KEYS.video].every((k) => by(on, k).usd === 0 && by(on, k).paidBy === "none") &&
+    Math.abs(on.usd - (off.usd + by(on, "analysis").usd + by(on, "bodies").usd)) < 2e-6, { on: on.steps, off: off.steps, usd: [on.usd, off.usd] });
+  const { estWanUsd, estSwapUsd } = await import("@/lib/pricing");
+  const auto = estimateRun(B.BUILTINS.video, { ...SAMPLES.video, duration: "auto", resolution: "720p" }, [], registry);
+  check("I video estimate: the model step priced on the input's resolution × 14 s (the budget's stand-ins)",
+    by(auto, "video").usd === Math.round(estWanUsd(14, "720p") * 1e6) / 1e6 && by(auto, "video").paidBy === "key", by(auto, "video"));
+  const img = estimateRun(B.BUILTINS.image, SAMPLES.image, [], registry);
+  const imgHand = estimateRun(B.BUILTINS.image, { ...SAMPLES.image, prompt: "a finished prompt" }, [], registry);
+  check("I image estimate: the writer on the app + the GPU on the app; the scripts free; a hand-written prompt still estimates the writer (PINNED: its `when` reads a step, unknown before the run)",
+    by(img, "write").usd > 0 && by(img, "write").paidBy === "app" && by(img, "swap").usd === Math.round(estSwapUsd(40, 2) * 1e6) / 1e6 &&
+    SCRIPT_KEYS.image.every((k) => by(img, k).usd === 0) && by(imgHand, "write").usd === by(img, "write").usd && img.llmUsd === img.usd, { img: img.steps, hand: imgHand.steps });
+  const ups = estimateRun(B.BUILTINS.upscale, SAMPLES.upscale, [], registry);
+  check("I upscale estimate: the clip budgeted at its longest (60 s) × the catalog's price, on the key, estimated",
+    by(ups, "upscale").usd === Math.round(60 * 0.00344333 * 1e6) / 1e6 && by(ups, "upscale").paidBy === "key" && ups.estimated, by(ups, "upscale"));
+  const car = estimateRun(B.BUILTINS.carousel, SAMPLES.carousel, [], registry);
+  const planSlidesN = slideCount(readPlan(SAMPLES.carousel.plan) ?? { styles: ["now", "big", "moment", "pro"], perStyle: 2 });
+  check(`I carousel estimate: the reading on the app + the edits on the key × the plan's ${planSlidesN} slides (expect: $inputs.plan); the scripts free`,
+    by(car, "read").usd > 0 && by(car, "read").paidBy === "app" && Math.abs(by(car, "edit").usd - 0.028 * planSlidesN) < 1e-9 && by(car, "edit").paidBy === "key" &&
+    SCRIPT_KEYS.carousel.every((k) => by(car, k).usd === 0), car.steps);
+}
+
+console.log(`\n${pass}/${pass + fails.length} passed${fails.length ? ` — ${fails.length} FAILED:\n  ${fails.join("\n  ")}` : ""}`);
+process.exit(fails.length ? 1 : 0);

@@ -4,6 +4,10 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { mapRunPodStatus } from "@/lib/runpod";
 import { isSwapRow, settleSwapGeneration } from "@/lib/swapSettle";
 
+// 60 s (2026-10-07, docs/WORKFLOWS.md §4 EC): the settle's workflow hook gets 45 s after the swap row flips —
+// enough to start the run's next step; RunPod retries a 5xx, never a slow 200.
+export const maxDuration = 60;
+
 // RunPod job-finished push (revived 2026-09-29 for swap, docs/SWAP_QWEN21.md; the image
 // pipeline's route at the tag image-pipeline-final, nearly verbatim). No session — the URL
 // carries a shared secret (?token=RUNPOD_WEBHOOK_TOKEN) plus the generation row id (&gen=<uuid>),

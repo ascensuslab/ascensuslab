@@ -18,6 +18,10 @@
 // params.atlasUsd is the key's line, never app spend). A run whose output 0 is a sound or another file (glb …) has
 // no picture: its tile shows History's FileGlyph, its lightbox History's run item and stage (the glyph; a sound's
 // <audio controls preload="none">) — never a broken <img>.
+// RB1 (2026-10-07): a run a workflow made (the raw `model` node — a Wan video about a character) is one of these rows:
+// its cost is the key's line (params.atlasUsd) + the Gemini part (params.analysisUsd — the llm step that wrote
+// its prompt, app spend: the totals count it once); the lightbox's Item table names the key that paid (every BYOK row —
+// Wan, upscale, carousel, run) and, for a workflow's row, "workflow run <short id>" (jobs.ts workflowRunOf).
 
 import { runHref } from "@/components/models/modelsView";
 import SidePanel from "@/components/ui/SidePanel";
@@ -34,6 +38,7 @@ import { pageAll } from "@/lib/pageAll";
 import { useCredits } from "@/lib/useCredits";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { isCarouselRow } from "@/lib/carousel/types";
+import { workflowRunOf } from "@/lib/jobs";
 import { isModelRunRow, readRunParams } from "@/lib/models/types";
 import { FileGlyph, extOf, runLightboxItem, runOutputKindOf, runStageOf } from "@/components/history/GenerationsScope";
 import { isVideoRow, isWanRow, rowUsd, wanAtlasUsd, type SpendRow } from "@/lib/useSpend";
@@ -504,7 +509,7 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
           </div>
           <span className="dim">
             In the loaded window. They are billed to your own key, so they are not in the totals;
-            only the prompt enhance before each video (about a cent) is.
+            only the Gemini analysis before each video (about a cent) is.
           </span>
         </div>
         <div className="st-dsec">
@@ -538,13 +543,14 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
               ? `${p.width}×${p.height}`
               : "—";
           const wanRow = isWanRow(d.row);
+          const wf = workflowRunOf(d.row.params);
           return (
             <>
               <Group title="Cost">
                 {wanRow ? (
                   <Hint>
                     <b>≈ {fmtUsdFlat(wanAtlasUsd(d.row))}</b> on your key
-                    {BILLING_MODE === "usd" && ` · prompt enhance ${fmtUsd(d.cost)} (app spend)`}
+                    {BILLING_MODE === "usd" && ` · Gemini ${fmtUsd(d.cost)} (app spend)`}
                   </Hint>
                 ) : (
                   <Hint>
@@ -561,6 +567,18 @@ export default function ContentCosts({ viewSeg }: { viewSeg: ReactNode }) {
                       <td>kind</td>
                       <td>{kindCellOf(d.row, d.video)}</td>
                     </tr>
+                    {wanRow && (
+                      <tr>
+                        <td>key</td>
+                        <td>{keyRefText(rowAtlasKey(d.row, keys))}</td>
+                      </tr>
+                    )}
+                    {wf && (
+                      <tr>
+                        <td>workflow run</td>
+                        <td className="rs-mono" data-workflow-run={wf.id}>{wf.short}</td>
+                      </tr>
+                    )}
                     <tr>
                       <td>size</td>
                       <td className="rs-mono">{size}</td>

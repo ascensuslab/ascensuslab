@@ -11,17 +11,32 @@
 //      not runnable (`unsupported`) → 400;
 //   2. the inputs (validateInputs): every error at once → 400 + `errors`; more than 12 files → 400; every file an
 //      own-storage file of THIS user's (ownStoragePathError) or a `data:` URI (checked again here: the fetches
-//      below are only ever of our storage); the character, when one is named → one of the user's own (400);
+//      below are only ever of our storage); the character, when one is named → one of the user's own (400; one
+//      light read that also brings its name); `characterIds` (every person's, in order) → the user's own only (any
+//      other becomes null — wanStart's rule, no refusal);
 //   3. the estimate (estimateUsd) — for a model billed by the INPUT clip's length (input_media_duration) the
 //      first clip is measured first (ffmpeg, as upscaleStart measures: ≤ 200 MB, its Duration line);
 //   4. the user's ACTIVE key → 428 "no_atlas_key" (the code every caller switches on).
 // Then, in this order (rule 16 — nothing is lost if the page closes):
-//   5. `data:` inputs are stored on OUR storage first, generations/{user}/{id}/input_<i>.<ext> (immutable), and
+//   5. `data:` inputs are stored on OUR storage first, <the row's folder>/input_<i>.<ext> (immutable; the folder: 6.), and
 //      the body points at them — params.run.inputs only ever holds our URLs (what Reuse and Review need);
-//   6. THE ROW: pending, mode "model", model = the id, prompt "[kind] name · the prompt's first 80 chars" (History's
-//      search), r2_prefix generations/{user}/{id}, NO character_id column (the character pages list by it — a run's
-//      character lives in params.run.characterId), atlas_key_id, params { ...extraParams, run, atlasUsd, atlasKey,
-//      creditCost: 0 } — under the caller's `id` when it is a UUID; that id taken → 409, nothing written;
+//   6. THE ROW: pending, mode "model", model = the id, prompt "[kind] name · <character> · the prompt's first 80
+//      chars" (History's search), r2_prefix (runPrefix — below), atlas_key_id, params { ...extraParams, run,
+//      atlasUsd, atlasKey, creditCost: 0, analysisUsd?, characterIds? } — under the caller's `id` when it is a UUID;
+//      that id taken → 409, nothing written. RB1 (2026-10-07, Daniel: "in the end I want the workflows to be raw … our
+//      current setups … from raw building blocks"): a run about a character sets the `character_id` COLUMN as a Wan
+//      row does (until then only params.run.characterId — the feed, "Videos with X" and the upscale's carry-over read
+//      the column), its name rides in params.run.characterName (a snapshot: History has no character list);
+//      params.characterIds = every person's character (Subject 1 = the character; "Videos with X" as any subject, as a
+//      Wan row's); params.analysisUsd = the app-paid LLM step that wrote the prompt (input.analysisUsd, else
+//      extraParams.analysisUsd; 0 ≤ x < 5, written only when > 0 — Costs' Gemini line, the week chip and the daily
+//      cap read it there, so the step that made it keeps 0: the llm node's usdOnRow). The prompt that shipped is
+//      params.run.inputs.prompt (our copy) and params.run.sent.prompt (the provider's) — the column stays a label, as
+//      the bar's wanRowLabel is (History's search, the "[kind]" prefix the readers key on). THE FOLDER (Fable's call on
+//      RB1, 2026-10-07: "stored under the character's folder exactly as the bar does"): a run about a character lives
+//      in characterPrefix(user, character)/<videos|images|audio>/{id} (RUN_CHARACTER_FOLDER — a Wan video's videos/,
+//      a picture's own folder beside swaps/ and carousels/), its data: inputs and every mirrored output too (the settle
+//      mirrors under the row's r2_prefix); a run about nobody keeps generations/{user}/{id};
 //   7. every file uploaded to the provider (uploadMedia, wanStart's proven path, within the deadline) and the body
 //      rewritten to those URLs — RUN_INPUTS_DIRECT flips to sending our own URLs as they are;
 //   8. the submit (postGenerate on the model's endpoint: the body as validated, `model` first, webhook_url last
@@ -44,7 +59,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { postGenerate, uploadMedia, type AtlasSubmit } from "@/lib/atlas";
 import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
 import { atlasWebhookUrl } from "@/lib/atlasWebhook";
-import { ownsCharacter, readUuid } from "@/lib/charactersServer";
+import { CHARACTERS_MIGRATION, characterPrefix, charactersDbError, isMissingRelation, readUuid } from "@/lib/charactersServer";
 import { putBytesToR2 } from "@/lib/r2";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import {
@@ -53,7 +68,7 @@ import {
 import { WAN_JOB_PREFIX, runWords } from "@/lib/wanSettle";
 import {
   DEFAULT_EXT, EXT_BY_TYPE, RUN_MODE,
-  type CatalogModel, type FieldSpec, type ModelEstimate, type RunAnswer, type RunParams,
+  type CatalogModel, type FieldSpec, type ModelEstimate, type ModelKind, type RunAnswer, type RunParams,
 } from "@/lib/models/types";
 
 // ── RUN_INPUTS_DIRECT — false = the proven path (every file uploaded to the provider first, as Wan's are);
@@ -61,10 +76,20 @@ import {
 // external URLs — flip it when a model is seen to refuse the provider-hosted copies, docs/MODELS.md "Risks").
 const RUN_INPUTS_DIRECT: boolean = false;
 
+/** A run about a character: its folder under the character's (characterPrefix) by the model's kind — a video as the
+ *  bar's Wan video (videos/), a picture beside the swaps / carousels (images/), a sound (audio/). RB1, 2026-10-07. */
+export const RUN_CHARACTER_FOLDER: Readonly<Record<ModelKind, string>> = { video: "videos", image: "images", audio: "audio" };
+/** The row's r2_prefix (where its data: inputs and its mirrored outputs go): under the character's folder when the run
+ *  is about one, else generations/{user}/{id}. The ids are UUIDs the caller checked. Pure. */
+export function runPrefix(userId: string, id: string, kind: ModelKind, characterId: string | null): string {
+  return characterId ? `${characterPrefix(userId, characterId)}/${RUN_CHARACTER_FOLDER[kind]}/${id}` : `generations/${userId}/${id}`;
+}
+
 /** The most files one run sends (wanStart's uploads, ≤ 12 — every one is fetched and uploaded inside the 300 s). */
 export const RUN_MAX_FILES = 12;
 const NOTE_MAX = 1000;
 const LABEL_TEXT_MAX = 80;
+const LABEL_NAME_MAX = 60;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Obj = Record<string, unknown>;
@@ -213,11 +238,32 @@ export function inputExt(contentType: string, accept: RunUpload["accept"]): stri
   return accept === "any" ? "bin" : DEFAULT_EXT[accept];
 }
 
-/** "[video] Kling v3.0 Pro Image-to-Video · a woman walks …" — the row's `prompt` (History's search). Pure. */
-export function runLabel(model: Pick<CatalogModel, "kind" | "name">, body: Obj): string {
+/** "[video] Kling v3.0 Pro Image-to-Video · a woman walks …" — the row's `prompt` (History's search); with a
+ *  character, its name after the model's ("[video] Wan 3.0 … · Aria · @Video1 …" — History's "Search by character"
+ *  finds the run). Pure. */
+export function runLabel(model: Pick<CatalogModel, "kind" | "name">, body: Obj, characterName?: string | null): string {
   const raw = typeof body.prompt === "string" ? body.prompt : typeof body.text === "string" ? body.text : "";
   const text = raw.replace(/\s+/g, " ").trim().slice(0, LABEL_TEXT_MAX);
-  return `[${model.kind}] ${model.name}${text ? ` · ${text}` : ""}`;
+  const who = typeof characterName === "string" ? characterName.replace(/\s+/g, " ").trim().slice(0, LABEL_NAME_MAX) : "";
+  return `[${model.kind}] ${model.name}${who ? ` · ${who}` : ""}${text ? ` · ${text}` : ""}`;
+}
+
+/** The app-paid LLM spend a run row carries (params.analysisUsd): finite, 0 < x < 5 — else none (wanStart's clamp;
+ *  0 is "none" here, so a row without an LLM step has no key at all). Pure. */
+export function runAnalysisUsd(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+  return Number.isFinite(n) && n > 0 && n < 5 ? n : null;
+}
+
+/** One of the user's characters by id → its id and name, or null when it is not theirs (ownsCharacter's read, plus the
+ *  name — one light read: no assets, no outfit). A read error throws (charactersDbError's words). */
+async function ownCharacter(admin: SupabaseClient, userId: string, id: unknown): Promise<{ id: string; name: string } | null> {
+  const cid = readUuid(id);
+  if (!cid) return null;
+  const { data, error } = await admin.from("characters").select("id, name").eq("id", cid).eq("user_id", userId).maybeSingle();
+  if (error) throw charactersDbError(error);
+  const row = data as { id?: unknown; name?: unknown } | null;
+  return row ? { id: cid, name: typeof row.name === "string" ? row.name.trim() : "" } : null;
 }
 
 /** A refused / failed submit in words that never name the provider (a key it refused: where to fix it). Pure. */
@@ -254,8 +300,15 @@ export type StartModelRunInput = {
   inputs: unknown;
   /** why it was made (the agent's or the user's words) → params.run.note */
   note?: string | null;
-  /** one of the user's characters → params.run.characterId (never the character_id column) */
+  /** one of the user's characters → the row's character_id column + params.run.characterId (+ its name in
+   *  params.run.characterName) — RB1, 2026-10-07 (it was params.run.characterId only) */
   characterId?: string | null;
+  /** every person's character in order (Subject 1 = characterId; the workflow `character` node's characterIds) →
+   *  params.characterIds when any is set: the user's own only, any other becomes null (wanStart's rule) */
+  characterIds?: (string | null)[] | null;
+  /** what the app-paid LLM step before this run cost (a workflow `llm` step with usdOnRow — its outputs.usd) →
+   *  params.analysisUsd when 0 < x < 5 (else nothing); absent = extraParams.analysisUsd, read by the same rule */
+  analysisUsd?: number | null;
   /** the caller's UUID for the row (the page's optimistic card, the MCP's claim); anything else → a fresh one */
   id?: string;
   /** an absolute time (ms since the epoch) the work must be done by; default now + 280 000 */
@@ -315,11 +368,24 @@ export async function startModelRun(
       }
     }
     let characterId: string | null = null;
+    let characterName: string | null = null;
     if (input.characterId !== undefined && input.characterId !== null && input.characterId !== "") {
-      const cid = readUuid(input.characterId);
-      if (!cid || !(await ownsCharacter(admin, userId, cid))) return { ok: false, status: 400, error: RUN_WORDS.character };
-      characterId = cid;
+      const own = await ownCharacter(admin, userId, input.characterId);
+      if (!own) return { ok: false, status: 400, error: RUN_WORDS.character };
+      characterId = own.id;
+      characterName = own.name || null;
     }
+    // every person's character (wanStart's R15 rule): the user's own only, anything else → null; Subject 1 = characterId
+    let characterIds: (string | null)[] = [];
+    if (Array.isArray(input.characterIds) && input.characterIds.some(Boolean)) {
+      characterIds = await Promise.all(
+        input.characterIds.slice(0, 3).map(async (cid, k) => {
+          if (k === 0 && characterId) return characterId;
+          return (await ownCharacter(admin, userId, cid))?.id ?? null;
+        }),
+      );
+    }
+    const analysisUsd = runAnalysisUsd(input.analysisUsd ?? input.extraParams?.analysisUsd);
 
     // ── 3. the estimate (an input-length price: the first clip measured) ────
     const local = new Map<number, { path: string; contentType: string }>(); // copies already here: not fetched twice
@@ -351,7 +417,7 @@ export async function startModelRun(
     // ── 5. data: inputs onto our storage (before the row: the row only ever holds our URLs) ──
     const callersId = typeof input.id === "string" && UUID_RE.test(input.id) ? input.id.toLowerCase() : null;
     const id = callersId ?? deps.newId();
-    const prefix = `generations/${userId}/${id}`;
+    const prefix = runPrefix(userId, id, model.kind, characterId);
     if (data.size && callersId) {
       // a replayed POST must not overwrite the first one's stored inputs: its id taken → 409 before any put
       const { data: taken, error } = await admin.from("generations").select("id").eq("id", id).maybeSingle();
@@ -380,14 +446,22 @@ export async function startModelRun(
       estimate,
       note,
       characterId,
+      ...(characterName ? { characterName } : {}),
       vertical: model.curated?.vertical ?? [],
     };
+    // the core owns analysisUsd: a caller's extraParams.analysisUsd is read above (clamped) and never passed through
+    const { analysisUsd: _spent, ...extra } = input.extraParams ?? {};
+    void _spent;
     const params: Obj = {
-      ...(input.extraParams ?? {}),
+      ...extra,
       run,
       atlasUsd: estimate.usd, // the matched tier × units; the provider bills the user's key (Costs reads it like a Wan row's)
       atlasKey: { id: keyInfo.id, name: keyInfo.name, last4: keyInfo.last4 }, // attribution snapshot (never the key)
       creditCost: 0,
+      // the app-paid LLM step that wrote the prompt (the analysis — Costs' Gemini line, the week chip, the daily cap — counted once)
+      ...(analysisUsd !== null ? { analysisUsd } : {}),
+      // every person's character — "Videos with X" as any subject (CharacterPage's params->characterIds)
+      ...(characterIds.some(Boolean) ? { characterIds } : {}),
     };
     const { error: insertErr } = await admin.from("generations").insert({
       id,
@@ -397,14 +471,18 @@ export async function startModelRun(
       model: model.id,
       mode: RUN_MODE,
       sampler_backend: "atlas",
-      prompt: runLabel(model, ourBody),
+      prompt: runLabel(model, ourBody, characterName),
       params,
       r2_prefix: prefix,
       atlas_key_id: keyInfo.id,
+      // the character pages, the feed and the upscale's carry-over read the column (RB1 — a Wan row's rule)
+      ...(characterId ? { character_id: characterId } : {}),
     });
     // the id is the primary key: taken = this same run was sent already (a replayed POST) — the first one owns the
     // row, so nothing is written here and nothing is marked failed
     if (insertErr?.code === "23505") return { ok: false, status: 409, error: RUN_WORDS.replay };
+    // generations.character_id missing = phase-ab not run (wanStart's words)
+    if (insertErr && characterId && isMissingRelation(insertErr.code)) return { ok: false, status: 500, error: CHARACTERS_MIGRATION };
     if (insertErr) throw new Error(`generations insert: ${insertErr.message}`);
     rowId = id;
 

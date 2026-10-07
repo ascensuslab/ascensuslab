@@ -20,7 +20,6 @@ import ContentCosts from "@/components/costs/ContentCosts";
 import KeysBox from "@/components/costs/KeysBox";
 import { Group } from "@/components/ui/Group";
 import { Hint } from "@/components/ui/fields";
-import { ToastHost } from "@/components/ui/feedback";
 import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
 import { useCredits } from "@/lib/useCredits";
@@ -198,7 +197,7 @@ function WeekBreakdown({ ledger, keys }: { ledger: Ledger | null; keys: KeyState
     <div className="st-cbox st-rates" data-costs-week>
       <span className="st-ch">This week</span>
       <div className="rt" data-week-part="app">
-        <span>App · GPU + prompt enhance</span>
+        <span>App · GPU + Gemini</span>
         <b className="num">{ledger ? fmtUsdFlat(ledger.weekApp) : "$—"}</b>
       </div>
       {perKey.map(([k, e]) => (
@@ -236,14 +235,14 @@ function UsdSummary({ pills }: { pills: ReactNode }) {
       usd: ledger?.weekApp ?? null,
       k: "This week · app",
       v: ledger ? fmtUsdFlat(ledger.weekApp) : "$—",
-      n: "GPU + prompt enhance",
+      n: "GPU + Gemini",
     },
     {
       id: "month-app",
       usd: ledger?.monthApp ?? null,
       k: "30 days · app",
       v: ledger ? fmtUsdFlat(ledger.monthApp) : "$—",
-      n: "GPU + prompt enhance",
+      n: "GPU + Gemini",
     },
     {
       id: "week-atlas",
@@ -257,7 +256,7 @@ function UsdSummary({ pills }: { pills: ReactNode }) {
     {
       id: "week-gemini",
       usd: ledger?.weekGemini ?? null,
-      k: "Prompt enhance this week",
+      k: "Gemini this week",
       v: ledger ? fmtUsdFlat(ledger.weekGemini) : "$—",
       n: ledger ? `${ledger.weekAnalyses} analys${ledger.weekAnalyses === 1 ? "is" : "es"}` : "analyses",
     },
@@ -312,7 +311,7 @@ function UsdSummary({ pills }: { pills: ReactNode }) {
               </div>
             ))}
             <div className="rt">
-              <span>Prompt enhance</span>
+              <span>Gemini · app</span>
               <b className="num">≈ {fmtUsdFlat(EST_ENHANCE_USD)}</b>
             </div>
             {keyMeta && (
@@ -550,7 +549,6 @@ export default function CostsNext() {
       ) : (
         <CreditsCosts pills={pills} />
       )}
-      <ToastHost />
     </>
   );
 }

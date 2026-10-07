@@ -79,7 +79,7 @@ export async function readPhoto(
   src: string | Buffer,
   styles: PoseStyle[],
   perStyle: number,
-  opts: { deadlineMs: number },
+  opts: { deadlineMs: number; model?: string },
 ): Promise<ReadPhotoResult> {
   const deadline = opts.deadlineMs;
   let dataUrl: string;
@@ -89,7 +89,7 @@ export async function readPhoto(
     const msg = e instanceof Error ? e.message : String(e);
     return { ok: false, error: msg, status: e instanceof WanMediaError ? 400 : 502 };
   }
-  const model = MODELS.carouselRead;
+  const model = opts.model ?? MODELS.carouselRead; // the workflows' llm node may pick another (2026-10-07 glue)
   const once = () =>
     chatJson<unknown>({
       model,

@@ -61,7 +61,7 @@ import { startWanJob, type StartWanInput, type StartWanResult } from "@/lib/wanS
 type Obj = Record<string, unknown>;
 
 // ── the estimates (what the guard is asked for; pure) ───────────────────────────────────────────────
-/** Gemini's analysis per video (Prompt enhance, the app's OpenRouter key) — the plan's ≈ $0.01 */
+/** Gemini's analysis per video (the app's LLM key) — the plan's ≈ $0.01 */
 export const ANALYZE_EST_USD = 0.01;
 /** Gemini writing a swap prompt (the one-click path) — rides on the row as params.promptMeta.usd */
 export const SWAP_PROMPT_EST_USD = 0.01;
@@ -295,7 +295,7 @@ const imageShape = {
     .min(SWAP_LIMITS.steps.min)
     .max(SWAP_LIMITS.steps.max)
     .optional()
-    .describe(`Sampling steps (default ${SWAP_DEFAULTS.steps}): ≈ $0.043/image at 40, $0.054 at 60, $0.064 at 80 (the app's RunPod).`),
+    .describe(`Sampling steps (default ${SWAP_DEFAULTS.steps}): ≈ $0.043/image at 40, $0.054 at 60, $0.064 at 80 (the app's own GPU).`),
   batch: z
     .number()
     .int()
@@ -341,9 +341,9 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
       title: "Generate a Wan 3.0 video",
       description:
         "Replace the person in a clip with one of the owner's characters (Wan 3.0 on the owner's key). "
-        + "You do not write the prompt. Give short concrete notes; Prompt enhance writes the prompt from the owner's templates. "
+        + "You do not write the prompt. Give short concrete notes; the Gemini analysis writes the prompt from the owner's templates. "
         + "The server checks the job (blockers come back in words, nothing sent), checks the budget and in-flight limit, cuts an over-long clip, "
-        + "runs Prompt enhance (Gemini watches the clip, ≈ $0.01), composes the prompt and submits. Takes ≈ 30–90 s; the video itself renders for minutes: "
+        + "runs the Gemini analysis (Gemini watches the clip, ≈ $0.01), composes the prompt and submits. Takes ≈ 30–90 s; the video itself renders for minutes: "
         + "follow it with reconcile + get_job (or wait_for_job). To use a picture you made with generate_image, pass its URL in misc or ref_assets. "
         + "write_video_prompt previews the prompt without sending.",
       inputSchema: videoShape,
@@ -383,7 +383,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
             pictures: uploads(build.job).map((u) => ({ token: u.token, role: u.role, url: u.url, ...(u.label ? { label: u.label } : {}) })),
             settings,
             estimate_usd: estimate,
-            note: "Nothing was analyzed or sent. A real call runs Prompt enhance (≈ $0.01) then submits.",
+            note: "Nothing was analyzed or sent. A real call runs the Gemini analysis (Gemini watches the clip, ≈ $0.01) then submits.",
           };
         }
         if (build.blockers.length) {
@@ -449,9 +449,9 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
     {
       title: "Generate a Qwen 2.1 image (swap)",
       description:
-        "Put one of the owner's characters into a photo (Qwen 2.1 BFS full-body swap on the app's RunPod): the photo's pose and scene stay, "
+        "Put one of the owner's characters into a photo (Qwen 2.1 BFS full-body swap on the app's own GPU): the photo's pose and scene stay, "
         + "the person becomes the character. You give notes; Gemini writes the prompt. Checks first (words, nothing sent), then the budget + in-flight guard, "
-        + "then the row goes in and Gemini writes the prompt (≈ 20–30 s) before RunPod renders (≈ 2–3 min warm). "
+        + "then the row goes in and Gemini writes the prompt (≈ 20–30 s) before the GPU renders (≈ 2–3 min warm). "
         + "The answer's id: reconcile + get_job(id) — when completed, its images are the graded outputs. Use one as a generate_video reference "
         + "(misc[].url or ref_assets), or keep it with save_to_wardrobe.",
       inputSchema: imageShape,
@@ -515,7 +515,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
           jobRef: swap.jobRef,
           seed: swap.seed,
           usd: swap.usd,
-          next: "Rendering on RunPod (≈ 2–3 min warm). reconcile, then get_job(id): when completed, images = the graded outputs.",
+          next: "Rendering on the app's GPU (≈ 2–3 min warm). reconcile, then get_job(id): when completed, images = the graded outputs.",
         };
       }),
   );

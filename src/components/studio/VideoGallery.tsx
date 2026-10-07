@@ -39,11 +39,24 @@
 // row each, mode "carousel"); the slides of one carousel collapse into ONE entry (groupCarousels — at the newest
 // slide's place, its slides by idx) drawn as the Image batch's joined group (CarouselGroupTile): batchPieces counts
 // it as its slide count, so a carousel of N rows flows across the grid's rows like a ×N batch of one row.
+// RB1 (2026-10-07): a feed run (studioJobs galleryOf — a model run of kind video or image about a character, e.g. a
+// workflow's Wan video from the raw `model` node) is a VideoTile: a video run exactly as a Wan video (its poster still,
+// ▶ its `duration` input, the character chip); an image run shows its picture (an <img> of the 400 variant — never a
+// VideoStill on a picture) without the ▶.
+// The Feed (2026-10-07, slice U5 — design/handoff-workflows-2026-10-07/CHANGES.md "Feed": "VideoGallery takes the whole
+// body (no reserve). Everything else is as built."): `feed` set = the Feed's gallery — the plain .st-body (no bar
+// reserve), the rows of ONE workflow run (a batch's too, through `feed.parents`) as ONE joined group (studioJobs
+// groupRuns, drawn as the ×n swap batch's GroupPieces — each card a VideoTile, flowing across rows like any batch), the
+// run's first tile carrying the scrim badge under the ▶ ("c1e4 · 3", an agent's run "⏻ mac · c1e4 · 3" — runBadgeOf;
+// it opens /runs/<id>), and the Feed's empty state. Without `feed` the Studio's gallery is exactly as built.
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useStudio } from "@/components/studio/useStudioState";
 import {
   clipOf,
+  groupRuns,
+  runBadgeOf,
   isActive,
   isUnsent,
   lengthOf,
@@ -54,17 +67,20 @@ import {
   subjectsLabel,
   subjectsOf,
   tintStageOf,
+  type RunBadge,
+  type RunGroup,
+  type RunParents,
 } from "@/components/studio/studioJobs";
 import GenTint from "@/components/studio/GenTint";
 import SwapTile, { DownloadGlyph } from "@/components/studio/SwapTile";
-import { batchPieces, useGridCols } from "@/components/studio/BatchGroup";
+import { GroupPieces, batchPieces, useGridCols, type PieceSpot } from "@/components/studio/BatchGroup";
 import { swapLightboxId } from "@/components/studio/SwapCompare";
 import { NEUTRAL_PALETTE, clipPalette } from "@/components/studio/cardTint";
 import { TileFail } from "@/components/ui/unified";
 import { fmtClock } from "@/components/bar/RunColumn";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
-import { isSwapJob, type Job } from "@/lib/jobs";
+import { isSwapJob, isVideoJob, type Job } from "@/lib/jobs";
 import { batchCount } from "@/components/studio/BatchGroup";
 import { CarouselGroupTile } from "@/components/carousel/CarouselGroup";
 import { carouselOf, groupCarousels, isCarouselJob } from "@/components/carousel/carouselJobs";
@@ -110,16 +126,52 @@ function useCardPalette(j: Job, want: boolean): readonly string[] {
   return own ?? ((read.src === src && read.palette) || NEUTRAL_PALETTE);
 }
 
+/** The Feed's run badge glyph: the dock's Agent plug (an agent's run). */
+function PlugGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 3v5 M15 3v5 M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z M12 17v4" />
+    </svg>
+  );
+}
+
+/** The run's scrim badge (the Feed): under the ▶ (feed.css .fd-runbadge — top 38 / left 10, phone 30 / 6), a link to
+ *  the run view that never opens the tile. Daniel, 2026-10-07 ("just add a connector icon, not the full thing"): the
+ *  plug glyph ALONE on every run's tile — the words (the agent's token, the run's first 4, its tiles) live in the
+ *  tooltip and the accessible name. */
+function RunBadgeLink({ badge }: { badge: RunBadge }) {
+  const words = `${badge.title} · ${badge.agent ? `${badge.agent} · ` : ""}${badge.text}`;
+  return (
+    <Link
+      href={badge.href}
+      className="st-badge fd-runbadge"
+      title={words}
+      aria-label={words}
+      data-run={badge.text}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <PlugGlyph />
+    </Link>
+  );
+}
+
 function VideoTile({
   j,
   characters,
   onOpen,
   onDismiss,
+  cell,
+  badge,
 }: {
   j: Job;
   characters: readonly CharacterWithAssets[];
   onOpen: () => void;
   onDismiss: () => void;
+  /** a card of a run's joined group (the Feed): its track and outside corners in the piece */
+  cell?: PieceSpot;
+  /** the run's badge (the Feed: a run's first tile) */
+  badge?: RunBadge;
 }) {
   // older rows (SKY, early Wan) carry no settings: the file's own length then — read by the hover video
   // (or a poster-less probe); the bare ▶ until it is known
@@ -129,6 +181,8 @@ function VideoTile({
   const label = subjectsLabel(subjects);
   const firstFace = subjects[0]?.face ?? "";
   const up = upscaleOf(j);
+  // an image run (RB1): its picture, no ▶ (isVideoJob is true for every other row this tile draws)
+  const picture = !isVideoJob(j);
   const len = lengthOf(j) || metaLen || (up?.sourceSeconds ?? 0);
   // the still is drawn (VideoStill's onReady) — a live tile's reveal waits on it; the tile's hover plays it
   const [still, setStill] = useState(false);
@@ -151,7 +205,7 @@ function VideoTile({
   const revealing = live && j.status === "done" && (!url || still);
   const showTint = !tintGone && (failed || (live && (active || j.status === "done")));
   // the ▶ badge: the length once known (settings, else the file's own), the bare ▶ until then
-  const showPlay = !failed && !active && (len > 0 || !!url);
+  const showPlay = !picture && !failed && !active && (len > 0 || !!url);
   const palette = useCardPalette(j, live);
   const play = () => {
     setHovering(true);
@@ -166,7 +220,8 @@ function VideoTile({
   };
   return (
     <div
-      className={`st-tile st-vtile${url ? " done" : ""}${live ? " live" : ""}`}
+      className={`st-tile st-vtile${url ? " done" : ""}${live ? " live" : ""}${cell ? ` st-gpic${cell.edgeL ? " l" : ""}${cell.edgeR ? " r" : ""}` : ""}`}
+      style={cell ? { gridColumn: cell.col } : undefined}
       data-id={j.dbId ?? j.id}
       role={url ? "button" : undefined}
       tabIndex={url ? 0 : undefined}
@@ -182,7 +237,24 @@ function VideoTile({
       onMouseEnter={url && !phone ? play : undefined}
       onMouseLeave={url && !phone ? stop : undefined}
     >
-      {url && (
+      {url && picture && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={thumbUrl(url, 400)}
+          alt=""
+          className={`rs-vstill st-vstill${revealing ? " reveal" : ""}`}
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onLoad={() => setStill(true)}
+          onError={(e) => {
+            thumbFallback(e);
+            setStill(true);
+          }}
+        />
+      )}
+      {url && !picture && (
         <VideoStill
           src={url}
           className={`st-vstill${revealing ? " reveal" : ""}`}
@@ -233,6 +305,7 @@ function VideoTile({
           {upscaleBadge(up)}
         </span>
       )}
+      {badge && <RunBadgeLink badge={badge} />}
       {url && !failed && !active && !phone && (
         <span className="st-sacts">
           <a
@@ -265,20 +338,85 @@ function VideoTile({
   );
 }
 
-export default function VideoGallery() {
+/** A workflow run of more than one row in the Feed: ONE joined group (the ×n batch's GroupPieces), a VideoTile per row
+ *  in item order, the run's badge on the first. */
+function RunGroupTile({
+  group,
+  pieces,
+  characters,
+  onOpen,
+  onDismiss,
+}: {
+  group: RunGroup<Job>;
+  pieces?: readonly number[];
+  characters: readonly CharacterWithAssets[];
+  onOpen: (j: Job) => void;
+  onDismiss: (j: Job) => void;
+}) {
+  const badge = runBadgeOf(group);
+  return (
+    <GroupPieces
+      id={group.key}
+      count={group.items.length}
+      pieces={pieces}
+      className="fd-rungroup"
+      cell={(k, at) => {
+        const j = group.items[k];
+        return (
+          <VideoTile
+            key={j.id}
+            j={j}
+            characters={characters}
+            cell={at}
+            badge={k === 0 ? badge : undefined}
+            onOpen={() => onOpen(j)}
+            onDismiss={() => onDismiss(j)}
+          />
+        );
+      }}
+    />
+  );
+}
+
+/** The Feed's options (slice U5 — see the header); absent = the Studio's gallery. */
+export type GalleryFeed = {
+  /** child run id → its batch's run id (FeedNext reads them), so a batch's rows join ONE group */
+  parents?: RunParents;
+};
+
+export default function VideoGallery({ feed }: { feed?: GalleryFeed }) {
   const s = useStudio();
   const characters = s.video.characters;
   // a carousel's slides are ONE entry (its group) — see the header
-  const { list: shown, groups } = groupCarousels(byNewest(studioGalleryOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, characters))));
+  const { list: base, groups } = groupCarousels(byNewest(studioGalleryOf(s.jobs).filter((j) => matchesVideoFilter(j, s.videoFilter, characters))));
+  // the Feed: a workflow run's rows are ONE entry too (its group — studioJobs groupRuns)
+  const runs = feed ? groupRuns(base, feed.parents) : null;
+  const shown = runs ? runs.list : base;
+  /** a run's cards when it joins (more than one row), else 0 */
+  const runCount = (j: Job): number => {
+    const g = runs?.groups.get(j.id);
+    return g && g.items.length > 1 ? g.items.length : 0;
+  };
   const image = s.mode === "image" || s.mode === "carousel";
   const upscale = s.mode === "upscale";
   const phone = useIsPhone();
   const [gridRef, cols] = useGridCols(phone ? 3 : 7);
-  const pieces = batchPieces(shown, cols, (j) => groups.get(j.id)?.slides.length ?? (isSwapJob(j) ? batchCount(j) : 0));
+  const pieces = batchPieces(shown, cols, (j) => groups.get(j.id)?.slides.length ?? (runCount(j) || (isSwapJob(j) ? batchCount(j) : 0)));
 
   return (
-    <div className="st-body bar">
-      {shown.length === 0 ? (
+    <div className={feed ? "st-body" : "st-body bar"}>
+      {shown.length === 0 && feed ? (
+        <div className="st-vempty">
+          {s.videoFilter.kind !== "all" ? (
+            <>
+              <b>Nothing here</b>
+              <span>Switch the filter to All to see the rest.</span>
+            </>
+          ) : (
+            <b>Nothing yet — runs from the agent and yours land here</b>
+          )}
+        </div>
+      ) : shown.length === 0 ? (
         <div className="st-vempty">
           <b>{s.videoFilter.kind !== "all" ? "Nothing here" : image ? "No images yet" : "No videos yet"}</b>
           <span>
@@ -313,6 +451,19 @@ export default function VideoGallery() {
                 />
               );
             }
+            const run = runs?.groups.get(j.id);
+            if (run && run.items.length > 1) {
+              return (
+                <RunGroupTile
+                  key={`rg:${run.key}`}
+                  group={run}
+                  pieces={pieces.get(j.id)}
+                  characters={characters}
+                  onOpen={(x) => s.setLightboxId(x.id)}
+                  onDismiss={(x) => s.dismissCard(x.id)}
+                />
+              );
+            }
             return isSwapJob(j) ? (
               <SwapTile
                 key={j.id}
@@ -328,6 +479,7 @@ export default function VideoGallery() {
                 key={j.id}
                 j={j}
                 characters={characters}
+                badge={run ? runBadgeOf(run) : undefined}
                 onOpen={() => s.setLightboxId(j.id)}
                 onDismiss={() => s.dismissCard(j.id)}
               />

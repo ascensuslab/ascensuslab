@@ -37,19 +37,19 @@ export default function GeminiToggle(
     return (
       <div className="st-gem-card">
         <div className="m">
-          <b>{props.title ?? "Enhance every clip’s prompt"}</b>
+          <b>{props.title ?? "Analyze every clip with Gemini"}</b>
           <span>{props.sub}</span>
         </div>
-        <Switch on={props.on} onChange={props.onChange} disabled={props.disabled} label="Prompt enhance" />
+        <Switch on={props.on} onChange={props.onChange} disabled={props.disabled} label="Gemini analysis" />
       </div>
     );
   }
   return (
     <div className="st-gem-sheet">
       <div className="hd">
-        <b>Prompt enhance</b>
+        <b>Gemini analysis</b>
         <span>{props.cost ?? <><span className="num">≈ $0.01</span> · app</>}</span>
-        <Switch on={props.on} onChange={props.onChange} disabled={props.disabled} label="Prompt enhance" />
+        <Switch on={props.on} onChange={props.onChange} disabled={props.disabled} label="Gemini analysis" />
       </div>
       <p>{props.explainer ?? GEMINI_EXPLAINER}</p>
     </div>

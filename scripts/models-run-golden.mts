@@ -17,6 +17,13 @@
 //      a list of { url, type } items; every refusal writes nothing; the 409 twin (before any put); a stamp that
 //      fails → 500 naming the prediction; a refused key / a provider error / a failed upload / no time left → the
 //      row failed with words that never name the provider, 502
+//   W  RB1 (2026-10-07 — a workflow's raw `model` row read like a bespoke one): the character_id COLUMN (the happy path
+//      above too) + params.run.characterName + the label "[kind] name · <character> · …"; params.characterIds (the
+//      user's own only, Subject 1 = the character); params.analysisUsd from the input or extraParams (clamped, written
+//      only when > 0, a bad one never passed through); a run about nobody writes no character_id key; the guard's
+//      rowSpendUsd counts the key's line + the analysis once (failed: the analysis only); jobs.ts isFeedRun on the rows;
+//      the FOLDER: a run about a character in characters/{user}/{character}/<videos|images|audio>/{id} (its data: inputs
+//      too), about nobody generations/{user}/{id}; the settle mirrors output + still under the row's r2_prefix
 //   R  the settle: 2 outputs → output_0.mp4 + output_1.mp4 (+ a still each), image_urls in order, params.run.outputs;
 //      an octet-stream png → .png from the path; model/gltf-binary → .glb; nothing said → the kind's default; posters
 //      for mp4 only; webhook + reconcile racing (one write); reconcile polling /model/result/ on the key it ran on; a
@@ -524,7 +531,8 @@ const reset = () => {
   }, {});
   delete process.env.ATLAS_WEBHOOK_BASE_URL;
   const g = gens(db)[0];
-  const prefix = `generations/${UID}/${CARD}`;
+  // a run about a character lives in the character's folder (RB1 — Fable, 2026-10-07: "exactly as the bar does")
+  const prefix = `characters/${UID}/${CHAR}/videos/${CARD}`;
   const stored = `${LOCAL}/${prefix}/input_1.png`;
   check("S ok: the card's id (lower-cased), the prediction, the estimate", r.ok && r.generationId === CARD && r.jobRef === "atlas:pred-1" &&
     r.usd === 0.95 && r.estimate.units === 10 && gens(db).length === 1, r);
@@ -533,7 +541,8 @@ const reset = () => {
     bucket.get(`${prefix}/input_1.png`)?.cache === IMMUTABLE);
   check("S the row as the contract says", g && g.status === "processing" && g.endpoint === "atlas" && g.sampler_backend === "atlas" &&
     g.mode === "model" && g.model === VIDEO.id && g.prompt === "[video] Kling v3.0 Pro Image-to-Video · a woman walks into the sea" &&
-    g.r2_prefix === prefix && g.atlas_key_id === KEY_ID && g.character_id === null && db.writes[0]?.op === "insert" && !("character_id" in (db.writes[0]?.patch ?? {})), g);
+    // RB1 (2026-10-07): a run about a character sets the character_id COLUMN (it was params.run.characterId only)
+    g.r2_prefix === prefix && g.atlas_key_id === KEY_ID && g.character_id === CHAR && db.writes[0]?.op === "insert" && db.writes[0]?.patch?.character_id === CHAR, g);
   const p = g?.params ?? {};
   check("S params: atlasUsd = the estimate, atlasKey snapshot, creditCost 0", p.atlasUsd === 0.95 && eq(p.atlasKey, { id: KEY_ID, name: "Test key", last4: "1234" }) && p.creditCost === 0, p);
   check("S params.run: the model, its name / kind / task / endpoint / result path, the note trimmed, the character, the vertical",
@@ -578,6 +587,105 @@ const reset = () => {
   check("S extraParams merged first, the core's own keys win (`via` kept)", eq(g.params.via, { token: "agent-1" }) && typeof g.params.run === "object" &&
     g.params.creditCost === 0 && g.params.atlasUsd === 0.056 && /^[0-9a-f-]{36}$/.test(g.id) && r.ok && r.generationId === g.id && g.r2_prefix === `generations/${UID}/${g.id}`, g.params);
   check("S image: no data: input → nothing put in the bucket for it", ![...bucket.keys()].some((k) => k.startsWith(`generations/${UID}/${g.id}/`)));
+  check("W a run about nobody: no character_id key in the insert, no characterName / characterIds / analysisUsd",
+    !("character_id" in (db.writes[0]?.patch ?? {})) && g.character_id === null && !("characterName" in g.params.run) &&
+    !("characterIds" in g.params) && !("analysisUsd" in g.params) && g.prompt === "[image] Nano Banana 2 Edit Developer · her, at the beach", g);
+  check("W a run about nobody keeps generations/{user}/{id}", g.r2_prefix === `generations/${UID}/${g.id}`, g.r2_prefix);
+}
+// ── W. RB1: the row a workflow's raw `model` step writes (character, people, the LLM step's cost) ──────────────
+{
+  const { rowSpendUsd } = await import("@/lib/mcp/guard");
+  const { isFeedRun } = await import("@/lib/jobs");
+  const ARIA = "77777777-7777-4777-8777-777777777777";
+  const MIA = "88888888-8888-4888-8888-888888888888";
+  const named = () => {
+    const db = fresh();
+    db.tables.characters.push({ id: ARIA, user_id: UID, name: "  Aria  " }, { id: MIA, user_id: UID, name: "Mia" });
+    return db;
+  };
+  const STAMP = { via: { token: "agent-1", tokenName: "mac", at: "2026-10-07T20:00:00.000Z" }, workflow: { runId: "run-1", stepId: "step-1", key: "video", attempt: 1 } };
+  reset();
+  let db = named();
+  const r = await start(db, {
+    model: VIDEO.id, characterId: ARIA.toUpperCase(), characterIds: [ARIA, "66666666-6666-4666-8666-666666666666", MIA, "junk", ARIA],
+    analysisUsd: 0.0123, extraParams: { ...STAMP, analysisUsd: 9 },
+    inputs: { prompt: "@Video1 the woman becomes @Image1", image: own("face.jpg"), duration: 5 },
+  });
+  let g = gens(db)[0];
+  check("W ok: the row's character_id column = the character (lower-cased), in the insert itself", r.ok && g.character_id === ARIA &&
+    db.writes[0]?.op === "insert" && db.writes[0]?.patch?.character_id === ARIA, { r, c: g?.character_id });
+  check("W params.run.characterId + characterName (trimmed snapshot)", g.params.run.characterId === ARIA && g.params.run.characterName === "Aria", g.params.run);
+  check("W the folder: a video about Aria → characters/{user}/{Aria}/videos/{id} (the bar's Wan folder)", g.r2_prefix === `characters/${UID}/${ARIA}/videos/${g.id}` &&
+    run.runPrefix(UID, g.id, "video", ARIA) === g.r2_prefix, g.r2_prefix);
+  check("W runPrefix: a picture → images/, a sound → audio/, nobody → generations/", [
+    run.runPrefix(UID, "i1", "image", ARIA), run.runPrefix(UID, "a1", "audio", ARIA), run.runPrefix(UID, "n1", "video", null),
+  ].join("|") === [`characters/${UID}/${ARIA}/images/i1`, `characters/${UID}/${ARIA}/audio/a1`, `generations/${UID}/n1`].join("|"));
+  check("W the label names the character after the model", g.prompt === "[video] Kling v3.0 Pro Image-to-Video · Aria · @Video1 the woman becomes @Image1", g.prompt);
+  check("W params.characterIds: the user's own only (another's / junk → null), at most 3, Subject 1 = the character",
+    eq(g.params.characterIds, [ARIA, null, MIA]), g.params.characterIds);
+  check("W params.analysisUsd = the input's (it wins over extraParams'), the stamp kept, the core's keys win",
+    g.params.analysisUsd === 0.0123 && eq(g.params.workflow, STAMP.workflow) && eq(g.params.via, STAMP.via) && g.params.creditCost === 0 && g.params.atlasUsd === 0.475, g.params);
+  check("W readRunParams reads characterName back", types.readRunParams(g.params)?.characterName === "Aria");
+  // the guard's sum (SPEND_SELECT's shape): the key's line + the analysis, once; a failed run: the analysis only
+  const spendRow = (row: Any) => ({ status: row.status, mode: row.mode, atlasUsd: row.params.atlasUsd, analysisUsd: row.params.analysisUsd, token: row.params.via?.token });
+  check("W rowSpendUsd: atlasUsd + analysisUsd (counted once)", rowSpendUsd(spendRow(g)) === 0.475 + 0.0123, rowSpendUsd(spendRow(g)));
+  check("W rowSpendUsd: a failed run → the analysis only (the key bills no failed run)", rowSpendUsd({ ...spendRow(g), status: "failed" }) === 0.0123);
+  const feed = [isFeedRun(g), isFeedRun({ mode: "model", params: g.params, characterId: ARIA }), isFeedRun({ ...g, character_id: null })];
+  check("W isFeedRun: a video run about a character (row and card shapes); the same run about nobody is not", eq(feed, [true, true, false]), feed);
+
+  // extraParams.analysisUsd alone is read by the same rule; a bad one / 0 / ≥ 5 is never written
+  const spentOf = async (extra: Obj, input: Obj = {}) => {
+    reset();
+    const d = named();
+    await start(d, { model: AUDIO.id, inputs: { text: "hi" }, extraParams: extra, ...input });
+    const row = gens(d)[0];
+    return row ? (("analysisUsd" in row.params) ? row.params.analysisUsd : "none") : "no row";
+  };
+  const fromExtra = await spentOf({ analysisUsd: 0.02 });
+  check("W extraParams.analysisUsd (no input field) → params.analysisUsd", fromExtra === 0.02, fromExtra);
+  const bad = [
+    await spentOf({ analysisUsd: "abc" }), await spentOf({ analysisUsd: 0 }), await spentOf({ analysisUsd: 5 }), await spentOf({}, { analysisUsd: -1 }),
+    await spentOf({ analysisUsd: 0.5 }, { analysisUsd: 0 }),
+  ];
+  check("W a bad / 0 / ≥ 5 / negative analysisUsd → no key (never passed through; the input's 0 wins over extraParams')",
+    eq(bad, ["none", "none", "none", "none", "none"]), bad);
+
+  // a picture about Aria with a data: input: the input stored in her images/ folder, the row's prefix there too
+  reset();
+  db = named();
+  const pic = await start(db, { model: IMAGE.id, characterId: ARIA, inputs: { prompt: "her, at the beach", images: [DOT_URI] } });
+  g = gens(db)[0];
+  const picPrefix = `characters/${UID}/${ARIA}/images/${g?.id}`;
+  check("W an image run about Aria: the row in characters/…/images/{id}, its data: input stored there (before the row)",
+    pic.ok && g.r2_prefix === picPrefix && bucket.get(`${picPrefix}/input_0.png`)?.body.equals(DOT) === true &&
+    eq(g.params.run.inputs.images, [`${LOCAL}/${picPrefix}/input_0.png`]) &&
+    events.findIndex((e) => e === `put ${picPrefix}/input_0.png`) < events.findIndex((e) => e.startsWith("db insert")), { prefix: g?.r2_prefix, events });
+  // a sound about Aria: audio/
+  reset();
+  db = named();
+  await start(db, { model: AUDIO.id, characterId: ARIA, inputs: { text: "hi" } });
+  check("W an audio run about Aria → characters/…/audio/{id}", gens(db)[0]?.r2_prefix === `characters/${UID}/${ARIA}/audio/${gens(db)[0]?.id}`, gens(db)[0]?.r2_prefix);
+
+  // characterIds without a character: kept as given (own only), the column stays empty (wanStart's rule — no promotion)
+  reset();
+  db = named();
+  await start(db, { model: AUDIO.id, characterIds: [MIA], inputs: { text: "hi" } });
+  g = gens(db)[0];
+  check("W characterIds without a character: params.characterIds, no column, no name", eq(g.params.characterIds, [MIA]) && g.character_id === null &&
+    !("character_id" in (db.writes[0]?.patch ?? {})) && !("characterName" in g.params.run), g);
+  check("W an audio run about a character is no feed run (the tiles draw pictures and videos)",
+    !isFeedRun({ mode: "model", params: g.params, character_id: ARIA }));
+  const mesh = { run: { model: "m", kind: "image", endpoint: "generateImage", inputs: {}, estimate: { usd: 0.2 } } };
+  check("W a finished image run whose output 0 is a 3D file is no feed run; a picture or a pending one is",
+    !isFeedRun({ mode: "model", character_id: ARIA, params: mesh, image_urls: [`${LOCAL}/x/output_0.glb`] }) &&
+    isFeedRun({ mode: "model", character_id: ARIA, params: mesh, image_urls: [`${LOCAL}/x/output_0.png?v=1`] }) &&
+    isFeedRun({ mode: "model", character_id: ARIA, params: mesh, image_urls: null }));
+
+  // a character the user does not own is still refused before anything is written (verified as before)
+  reset();
+  db = named();
+  const theirs = await start(db, { model: AUDIO.id, characterId: "66666666-6666-4666-8666-666666666666", characterIds: [ARIA], inputs: { text: "x" } });
+  check("W another user's character → 400 before any write (characterIds do not rescue it)", !theirs.ok && theirs.status === 400 && gens(db).length === 0 && db.writes.length === 0, theirs);
 }
 // an audio model: generateAudio, no files at all
 {
@@ -799,6 +907,19 @@ const clearRun = () => {
     ]) && eq(g.params.run.sent, runParams().run.sent) && eq(g.params.via, { token: "agent-1" }) && g.params.settledBy === "webhook" &&
     typeof g.params.settledAt === "string" && g.params.atlasUsd === 0.475, g.params);
   check("R readRunParams reads the outputs back", types.readRunParams(g.params)?.outputs?.length === 2);
+}
+{
+  // RB1: a run about a character settles in ITS folder — the row's r2_prefix (characters/{user}/{character}/videos/{id}):
+  // the output and its still there; atlasMirrorKey reads the same prefix
+  const prefix = `characters/${UID}/${CHAR}/videos/${R}`;
+  clearRun();
+  for (const k of [...bucket.keys()]) if (k.startsWith(`${prefix}/`)) bucket.delete(k);
+  const row = runRow({ r2_prefix: prefix, character_id: CHAR }, { characterId: CHAR });
+  const { o, g } = await settleOne(row, predictionDone([out("out0.mp4")], [false]));
+  check("W settle: a run about a character → output_0.mp4 + its still in the character's videos folder, nothing in generations/",
+    o === "completed" && eq(g.image_urls, [`${LOCAL}/${prefix}/output_0.mp4`]) && bucket.get(`${prefix}/output_0.mp4`)?.body.equals(LAND) === true &&
+    isJpeg(bucket.get(`${prefix}/output_0.mp4.poster.jpg`)?.body) && ![...bucket.keys()].some((k) => k.startsWith(`generations/${UID}/${R}/`)), g.image_urls);
+  check("W atlasMirrorKey follows the row's r2_prefix", settle.atlasMirrorKey(row as Any) === `${prefix}/output_0.mp4`, settle.atlasMirrorKey(row as Any));
 }
 {
   // an image run: an octet-stream png → .png from the path, stored as image/png, NO still

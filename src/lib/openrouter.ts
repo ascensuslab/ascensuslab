@@ -27,7 +27,10 @@ export function openrouterKeySet(): boolean {
 export type ContentPart =
   | { type: "text"; text: string }
   | { type: "image_url"; image_url: { url: string; detail?: "high" | "low" | "auto" } }
-  | { type: "video_url"; video_url: { url: string } };
+  | { type: "video_url"; video_url: { url: string } }
+  /** a sound file, inline (OpenAI-compatible `input_audio`: the bytes as base64 — no data: prefix — and the format);
+   *  the workflows' llm node sends it to a model that hears audio (2026-10-08, slice AD) */
+  | { type: "input_audio"; input_audio: { data: string; format: "wav" | "mp3" } };
 
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
@@ -106,11 +109,11 @@ function extractText(content: unknown): string {
   return "";
 }
 
-/** One chat completion. Never throws; every failure is a typed ChatErr. */
-async function chat(args: ChatArgs): Promise<ChatResult> {
-  const key = process.env.OPENROUTER_API_KEY;
-  if (!key) return { ok: false, error: "OPENROUTER_API_KEY not set", status: 500 };
-
+/** The request body one chat completion sends, built from its args — exactly what goes on the wire (the key and the
+ *  timeout are not in it). Exported (2026-10-07, the workflows' RAW llm node — Daniel: "we have to see every call exactly
+ *  how it is") so a caller can store the literal request beside the answer; chat() builds its body here, so the two
+ *  can never differ. Pure. */
+export function chatBody(args: ChatArgs): Record<string, unknown> {
   const body: Record<string, unknown> = {
     model: args.model,
     messages: args.messages,
@@ -126,6 +129,15 @@ async function chat(args: ChatArgs): Promise<ChatResult> {
   }
   if (args.reasoning) body.reasoning = { enabled: true };
   if (args.seed !== undefined) body.seed = args.seed;
+  return body;
+}
+
+/** One chat completion. Never throws; every failure is a typed ChatErr. */
+async function chat(args: ChatArgs): Promise<ChatResult> {
+  const key = process.env.OPENROUTER_API_KEY;
+  if (!key) return { ok: false, error: "OPENROUTER_API_KEY not set", status: 500 };
+
+  const body = chatBody(args);
 
   let res: Response;
   try {
@@ -205,8 +217,10 @@ async function chat(args: ChatArgs): Promise<ChatResult> {
  *  policy (the swap prompt writer, src/lib/swapPrompt.ts): no inline fallback, no retry here.
  *  Content with a missing usage block or an odd finish_reason (the swap golden run's reply came
  *  back "finish=error, 0 tokens" with its full text) is still a success; only no text, a
- *  content_filter / refusal, or an error envelope fails. */
-export function chatText(args: Omit<ChatArgs, "responseFormat">): Promise<ChatOk | ChatErr> {
+ *  content_filter / refusal, or an error envelope fails. `responseFormat` may be given (2026-10-07, the workflows' RAW
+ *  llm node: it keeps the answer's raw text and parses it itself) — chat() sends it as chatJson does; the text comes
+ *  back unparsed. */
+export function chatText(args: ChatArgs): Promise<ChatOk | ChatErr> {
   return chat(args);
 }
 

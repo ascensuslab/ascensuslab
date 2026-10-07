@@ -19,6 +19,9 @@
 //   and SwapFoot: Download, Download all n · zip, Reuse as canvas (→ Studio › Image's canvas) and Run again
 //   (= the old click: /?reuse=, the row's inputs in Studio › Image; R). The lightbox walks the finished
 //   swap images only; a video's click still reuses it in the Studio. A failed ×n row stays one red tile.
+//   Model runs (RB1, 2026-10-07 — a workflow's Wan video by the raw `model` node, any run about her: the character_id
+//   column): listed like her videos (a sound left out by the query); a click opens the run on the Models page with its
+//   inputs (/models?run=<id> — History's Reuse for a run), never the Studio's ?reuse= (the bars cannot load a run).
 //   Carousels (2026-10-04, opus5-changes/2026-10-04-carousel Slice B): a carousel's slide rows are ONE entry —
 //   the Studio's joined group (components/carousel SlideTile) — and one lightbox item once a slide is done (the
 //   Studio's carousel stage, rail and foot: Download all · zip, This slide, Make again = /?reuse=).
@@ -67,6 +70,8 @@ import {
 } from "@/lib/characters";
 import { clearedTitle, postClearFailed } from "@/lib/clearFailed";
 import { isSwapJob, rowToJob } from "@/lib/jobs";
+import { isModelRunRow, readRunParams } from "@/lib/models/types";
+import { runHref } from "@/components/models/modelsView";
 import { parallel } from "@/lib/parallel";
 import { fmtUsd } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/client";
@@ -145,13 +150,17 @@ const lightboxable = (r: VideoRow): boolean => {
   const j = rowJob(r);
   return r.status === "completed" && isSwapJob(j) && !!j.images?.length;
 };
-/** "[video] wan3 · 10s · 480p — notes…" → "wan3 · 10s · 480p — notes…" */
-const rowLabel = (r: VideoRow) => (r.prompt ?? "").replace(/^\[video\]\s*/, "") || "video";
-/** The job's length in seconds (params.settings.duration), when there is one. */
+/** "[video] wan3 · 10s · 480p — notes…" → "wan3 · 10s · 480p — notes…" (a model run's "[image] …" too) */
+const rowLabel = (r: VideoRow) => (r.prompt ?? "").replace(/^\[(?:video|image)\]\s*/, "") || "video";
+/** The job's length in seconds (params.settings.duration; a model run: its duration input), when there is one. */
 const rowSeconds = (r: VideoRow): number | null => {
-  const s = (r.params?.settings as { duration?: unknown } | undefined)?.duration;
+  const s = (r.params?.settings as { duration?: unknown } | undefined)?.duration ?? readRunParams(r.params)?.inputs.duration;
   return typeof s === "number" && Number.isFinite(s) && s > 0 ? s : null;
 };
+/** Where a click on a tile that opens no lightbox goes: a model run → the Models page with its inputs (RB1); every
+ *  other row → the Studio's Reuse. */
+export const tileHref = (r: { id: string; mode: string | null; params: Record<string, unknown> | null }): string =>
+  isModelRunRow(r) ? runHref(r.id) : `/?reuse=${r.id}`;
 
 type Load = "loading" | "ok" | "missing" | "notfound" | "error";
 type SaveState = { saving: number; error: string | null; at: string | null };
@@ -234,8 +243,16 @@ export default function CharacterPage({ id }: { id: string }) {
       .select(VIDEO_COLS)
       .is("archived_at", null) // archived videos stay off the character's list (phase-ag, 2026-09-26)
       .is("dismissed_at", null) // so do cleared failed ones — History keeps them (phase-ah, 2026-09-26)
-      // R15: X as ANY subject — Subject 1's column, or params.characterIds (jsonb array) containing X
-      .or(UUID_RE.test(cid) ? `character_id.eq.${cid},params->characterIds.cs.["${cid}"]` : `character_id.eq.${cid}`)
+      // R15: X as ANY subject — Subject 1's column, or params.characterIds (jsonb array) containing X; a model run made
+      // before RB1 (2026-10-07) named its character only in params.run.characterId (a run sets the column since)
+      .or(
+        UUID_RE.test(cid)
+          ? `character_id.eq.${cid},params->characterIds.cs.["${cid}"],params->run->>characterId.eq.${cid}`
+          : `character_id.eq.${cid}`,
+      )
+      // a sound about X (a model run of kind audio — RB1 sets its column too) has no picture for this grid: left out
+      // (two or() filters AND together in PostgREST, as History's)
+      .or("params->run->>kind.is.null,params->run->>kind.neq.audio")
       .order("created_at", { ascending: false })
       .limit(VIDEO_LIMIT);
     if (error) {
@@ -826,7 +843,7 @@ export default function CharacterPage({ id }: { id: string }) {
                   pieces={pieces}
                   // a finished swap image opens the lightbox on the picture clicked; anything else reuses its
                   // inputs in the Studio (as before)
-                  onOpen={(k) => (lightboxable(r) ? setLbId(swapLightboxId(r.id, k)) : router.push(`/?reuse=${r.id}`))}
+                  onOpen={(k) => (lightboxable(r) ? setLbId(swapLightboxId(r.id, k)) : router.push(tileHref(r)))}
                 />
                 );
               }}
@@ -960,7 +977,7 @@ export default function CharacterPage({ id }: { id: string }) {
         <div className="st-cp-grp">
           <span className="st-h">Defaults for {p.pos} videos</span>
           <label className="st-cp-field">
-            <span>Notes <span className="st-capsub">read by prompt enhance</span></span>
+            <span>Notes <span className="st-capsub">read by Gemini</span></span>
             <textarea
               className="rs-textarea st-cp-notes"
               value={shown.notes}
@@ -1187,7 +1204,11 @@ function VideoTile({ r, pieces, onOpen }: { r: VideoRow; pieces?: readonly numbe
   const usd = r.status === "completed" ? wanAtlasUsd(r) : 0;
   const j = rowJob(r);
   const n = pageBatchCount(j);
-  const title = lightboxable(r) ? "open full size" : `${rowLabel(r)} · reuse these inputs in the Studio`;
+  const title = lightboxable(r)
+    ? "open full size"
+    : isModelRunRow(r)
+      ? `${rowLabel(r)} · open its inputs on the Models page`
+      : `${rowLabel(r)} · reuse these inputs in the Studio`;
   if (n) {
     return (
       <GroupPieces

@@ -13,8 +13,8 @@
 //   · Background 102 · Props 94) · 1 px line · BarPane (Notes | Prompt, default Notes, kept in
 //   localStorage rs.bar.pane). Hovering an input lights its tokens (in the pane and the sheet).
 //   RunColumn: resolution, length (Auto = the clip's, Custom = a slider 2 … the clip's whole
-//   seconds, in the same row), ratio | sound side by side, the cost on the Atlas key (+ prompt
-//   enhance's cent when it will run), the gear (PromptingSheet) and Generate (⌘⏎) =
+//   seconds, in the same row), ratio | sound side by side, the cost on the Atlas key (+ the
+//   Gemini analysis' cent when it will run), the gear (PromptingSheet) and Generate (⌘⏎) =
 //   useStudioState.generate(). Blocked: the verb stays, the first reason replaces the cost note;
 //   a missing Atlas key opens the Account menu's key dialog; a bad edited prompt opens the pane's
 //   Prompt mode.
@@ -226,7 +226,7 @@ export default function VideoBar() {
   const onBlockedClick = () => {
     if (!blocked) return;
     if (v.keyMissing && blocked.startsWith("save your API key")) v.openKeyPanel();
-    else if (blocked.startsWith("Turn prompt enhance on")) setGear(true);
+    else if (blocked.startsWith("Turn Gemini analysis on")) setGear(true);
     // a bad hand edit: the pane's Prompt mode shows it (the sheet stays one click away on the gear)
     else if (blocked.startsWith("the edited prompt") || blocked.startsWith("the prompt is")) setPane("prompt");
     else if (blocked.startsWith("add the clip")) clipInput.current?.click();
@@ -239,7 +239,7 @@ export default function VideoBar() {
       {v.resolution} · <span className="num">{v.duration} s</span> · on your key
       {v.needsGemini && (
         <>
-          {" "}· <span className="st-nowrap">Prompt enhance <span className="num">≈ $0.01</span></span>
+          {" "}· <span className="st-nowrap">Gemini analysis <span className="num">≈ $0.01</span></span>
         </>
       )}
     </>

@@ -10,10 +10,10 @@
 //     the wardrobe finder as a picker; the slot = the pick with ✕ / "★ Aria’s default", or the
 //     dashed "Use each clip’s outfit" / "Keep each clip’s background" card) with Bulk's scope line
 //     under the heading; Props (PropsGrid 94 px: batch-wide, tokens after the background); 1 px
-//     line; then the Prompt-enhance card, "Notes · every clip", "Extra instruction · every clip"
+//     line; then the Gemini analysis card, "Notes · every clip", "Extra instruction · every clip"
 //     and the per-clip hint, taking the freed width;
 //   · the run column (210 px): Resolution, Length "Each clip’s own", Ratio | Sound, the cost on the
-//     user's Atlas key + prompt enhance on the app, "Queue 12 clips ⌘⏎" — blocked = the verb, the
+//     user's Atlas key + the Gemini analysis on the app, "Queue 12 clips ⌘⏎" — blocked = the verb, the
 //     first reason in the cost note's place.
 // R8: with clips selected in the grid, Outfit and Background edit THE SELECTION ("for 4 selected
 // clips" / "for c-002"): a pick = their own, ✕ / the none card = none for them, "Batch’s" = back to
@@ -556,7 +556,7 @@ export default function BulkBar({
                 onChange={w.setAnalyze}
                 sub={
                   s.captionReady === false && f.analyze ? (
-                    <>Prompt enhance isn’t set up on the server (OPENROUTER_API_KEY) — it will fail</>
+                    <>Gemini isn’t set up on the server (OPENROUTER_API_KEY) — it will fail</>
                   ) : (
                     <>
                       Matches {who} to the right person, uses your notes · <span className="num">≈ $0.01</span> a clip
@@ -609,7 +609,7 @@ export default function BulkBar({
                 <span className="num">{Math.round(seconds)} s</span> · {res} · on your key
                 {f.analyze && (
                   <>
-                    <br />+ <span className="num">{fmtUsdFlat(w.cost.analysisUsd)}</span> prompt enhance (app)
+                    <br />+ <span className="num">{fmtUsdFlat(w.cost.analysisUsd)}</span> Gemini (app)
                   </>
                 )}
               </>

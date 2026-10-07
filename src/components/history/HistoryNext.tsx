@@ -17,7 +17,6 @@ import SidePanel from "@/components/ui/SidePanel";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import SpendChip from "@/components/costs/SpendChip";
-import { ToastHost } from "@/components/ui/feedback";
 import { useCredits } from "@/lib/useCredits";
 import { useGenHistory, type GenRow } from "@/components/history/useHistoryData";
 import {
@@ -25,20 +24,22 @@ import {
   GenRail,
   type GenFilter,
 } from "@/components/history/GenerationsScope";
-import { BatchList, useBatchHistory } from "@/components/history/BatchesScope";
+import { BatchList, useBatchHistory, useRunHistory } from "@/components/history/BatchesScope";
 import { carouselKeyOf } from "@/components/carousel/carouselJobs";
 import { useIsPhone } from "@/lib/useIsPhone";
 
 type Scope = "generations" | "batches";
 
+// "Batches" reads "Runs" since the workflows round (2026-10-07, design/handoff-workflows-2026-10-07 CHANGES.md "History ›
+// Batches → Runs"): the scope lists the workflow runs and the old batches in one list (?scope=batches still opens it)
 const SCOPE_LABEL: Record<Scope, string> = {
   generations: "Videos",
-  batches: "Batches",
+  batches: "Runs",
 };
 
 const SEARCH_PLACEHOLDER: Record<Scope, string> = {
   generations: "Search by character, clip or seed",
-  batches: "Search batches",
+  batches: "Search runs",
 };
 
 /** the filter seg, in the designer's order (exported for scripts/history-ui-golden.mts) */
@@ -79,6 +80,7 @@ export default function HistoryNext() {
   // "Video" look empty behind a big image batch.
   const gens = useGenHistory(genFilter, search.generations);
   const batches = useBatchHistory(scope === "batches");
+  const runHistory = useRunHistory(scope === "batches");
 
   const [selGenState, setSelGen] = useState<GenRow | null>(null);
   const [lbId, setLbId] = useState<string | null>(null);
@@ -159,7 +161,7 @@ export default function HistoryNext() {
         />
       </div>
       <div className="st-hbody" style={hidden("batches")}>
-        <BatchList rows={batches} unit={unit} search={search.batches} />
+        <BatchList rows={batches} runs={runHistory.runs} thumbs={runHistory.thumbs} unit={unit} search={search.batches} />
       </div>
       {scope === "generations" && (
         <SidePanel className="st-hside" phone={{ open: !!selGen && !lbId, onClose: () => setSelGen(null) }}>
@@ -169,15 +171,14 @@ export default function HistoryNext() {
       {scope === "batches" && (
         <SidePanel className="st-hside" phone="hide">
           <div className="st-hsel-none">
-            <b>Batches</b>
+            <b>Runs</b>
             <span>
-              Click a batch to open its monitor. Reuse loads the batch’s clips and inputs into
-              Bulk.
+              Click a run to open it. Reuse opens its inputs in the Run sheet. An old batch opens its
+              monitor; Reuse loads its clips and inputs into Bulk.
             </span>
           </div>
         </SidePanel>
       )}
-      <ToastHost />
     </>
   );
 }

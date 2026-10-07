@@ -4,9 +4,159 @@
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
 `docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
-_Last updated: 2026-10-07 — MODELS built (any model for the agent, the Models page from the designer's handoff, the "sent" mark + job notes, 54 MCP tools, the provider never named), gates green, uncommitted; INSTANT LIVE (`b86b086`); Board + Describe REMOVED._
+_Last updated: 2026-10-07 — RAW (one call, one node) BUILT on top of WORKFLOWS: every gate green, the engine walk 33/33, the build clean; awaiting Daniel's push word; MODELS LIVE (`c65e044`); INSTANT LIVE (`b86b086`); Board + Describe REMOVED._
 
-## Current state — 2026-10-07 (MODELS — any model for the agent, zero code per model; the provider never named; the Models page from the designer's handoff; the "sent" mark + job notes; BUILT, gates green, UNCOMMITTED — Daniel's push + paid gate next)
+## Current state — 2026-10-07 (RAW — one call, one node; BUILT, gates green, NOTHING committed; the push on Daniel's word)
+**Daniel's decision (the morning after the first UI):** "the point of this is to be able to see the exact prompt that goes into
+every LLM … I don't care about prompt enhance, I want raw understanding: this specific prompt goes into Gemini with those
+specific input images/video and we get out a prompt"; "everything needs to be raw … we have to see every call exactly how it
+is"; "one call is one node — it is two calls, so two nodes"; "a node would also need to accept some sort of script … the agent
+can also change the script, so we have agency on the workflow"; "built-ins are templates … a system library of workflows; a
+user can delete them; you can save your own"; "remove Prompt enhance — that sounds like bullshit"; "the old bars: leave them
+until I confirm". The plan + the binding contract: **`docs/WORKFLOWS_RAW.md`** ("The contract" at its end); the record per
+slice: `docs/WORKFLOWS.md` "As built — RAW"; logs `opus5-changes/2026-10-07-workflows/{s1,s2,s3,sl,s4a,s4b,s5}/`.
+**Built (seven Opus slices, all accepted; Fable's glue named in each):** S1 the `script` node + the `node:vm` sandbox
+(`sandbox.ts`, `nodes/script.ts`: one synchronous function `(inputs) => outputs`, declared `ports`, a null-prototype context, a
+whitelist of 20 globals, no Date / timers / Promise / fetch / require, 5 s, 16 MiB, a per-run nonce on the answer, a promise
+guard; `workflows:script-golden` 115) · S2 the `llm` node RAW (`model · system · user + images/video/audio OR parts ·
+temperature 0.7 · max_tokens · seed · reasoning · response_format` = the wire value; outputs `request` / `response` stored on
+the step; the recipes, `output`, `schema`, `prompt` GONE; `template` = text only; `openrouter.ts` gained `chatBody`;
+`workflows:nodes-golden` 255 — `parts` reproduces today's four Gemini calls byte for byte) · S3 the four SYSTEM workflows RAW,
+version 3 (`builtins/{video,image,upscale,carousel}.ts` + 10 scripts `builtins/scripts/<slug>/*.js` bundled by `npm run
+workflows:scripts` into `scripts.generated.ts`; the texts IMPORTED from Daniel's files, the logic PORTED and checked script by
+script against the original functions on the wan-golden cases; Video = measure → character → "Build the who-message" → llm
+"Who is who" → "Check the answer" → "Build the body message" → llm "Body sizes" → "Merge the analysis" → "Assemble the Wan
+prompt" → "Video settings" → Wan 3.0; Image = character → "Build the writer message" → llm "Write the prompt" → "Final prompt"
+→ Qwen 2.1; Carousel = character → "Build the reading" → llm "Read the photo" → "Plan the slides" → Nano Banana 2 (map);
+`workflows:builtins-golden` 243, **`workflows:parity-golden` 379 — every LLM request byte-identical to today's path**; three
+pinned differences: a script's refusal reads "Script: … (line N)", a failed body-size call's sentence has no reason, a slide
+without its pose is refused before any row) · SL the system library (hide = a marker row in `workflows` with `created_by
+system` + `archived_at` — the slug index is partial, so NO migration; restore deletes it; copy-on-edit = `saveWorkflow({ copyOf })`
+on `PATCH builtin:<slug>` → 201 + `copiedFrom`; `GET ?hidden=1`, `DELETE builtin:<slug>`, `POST …/restore`; workflows 330 ·
+routes 197) · S4a the editor + the run view (the Script node's ports from `with.ports` client-side, a mono code box + ports
+tables; the LLM card = the request's fields; every node leads with its TITLE; "what went in / what came out" folds in the
+inspector while a run is on the board and in the item detail; system workflows editable, the first save a copy with the toast
+and the address moving; cells "<title> · <model>", the chip line folds "Gemini 3.8 Flash × 2 → Wan 3.0 + 8 free";
+editor:ui 737 · runs:ui 85) · S4b the library's **System** group (Hide / "Show system workflows · n hidden" / Restore; the
+Feed's menu), the Run sheet's switch titled by its input ("Analyze the clip with Gemini · Gemini 3.8 Flash"), the words sweep
+through the old bars with NO behaviour change ("Gemini analysis"; **`grep -rn "Prompt enhance" src/` = 0**); library-ui 179 ·
+run-sheet 94 · feed 50) · S5 the MCP (**71 tools**: `save_workflow` on a system ref = the copy, `delete_workflow` (hide / archive,
+with confirm) + `restore_workflow`, `list_workflows { include_hidden }`, `get_workflow` = the definition WHOLE + `calls` (every
+LLM step's texts in full) + `scripts` + `line`, `get_run` lifts an llm step's `request` / `response` and gives a script step its
+`inputs`; `mcp:workflows-golden` 155) + the docs (`docs/WORKFLOWS.md`, `docs/MCP.md`, `docs/CHANGELOG.md`, the designer's
+`design/designer-2026-10-07-workflows/workflows/RAW_ADDENDUM.md`). **Fable's glue:** the `code` widget; `NodeDef.fieldProblems`
+called by validate.ts (rule 4b — the llm's user-or-parts rule and its `response_format` are caught at Validate); the listings'
+sentence for a node whose ports are its own declaration; `StepView.inputs` (a script's resolved fields, `code` / `ports` left
+out); the estimate's transitive skip (a `when` reading a skipped step — the Video's "Body sizes" with the analysis off); the
+walk + paid-gate scripts updated to the 11-step Video (`bodies` may be skipped). **FULL GATE SET GREEN (2026-10-07):** tsc 0 ·
+lint 0 errors (10 warnings: the scripts' anonymous default exports, the form the bundler strips) · **40 goldens** (the 25
+existing incl. `wan:golden` 7/7 byte for byte + workflows 330 · builtins 243 · parity 379 · nodes 255 · script 115 · catalog
+46 · presets 166 · runner 150 · routes 197 · mcp:workflows 155 · run-sheet 94 · library-ui 179 · runs:ui 85 · editor:ui 737 ·
+feed:ui 50) · `npm run build` exit 0, no warning block, the 14 `/api/workflows/*` routes · **the engine walk 33/33** (71 tools;
+`get_workflow builtin:video` = 11 raw steps with ANALYZE_PROMPT in full; one real script → LLM run (≈ $0.001, kept for the UI
+shots: `design/showcase/workflows-walk-run.json`) whose step stores `request` / `response` and whose `get_run` shows them
+without a data URL) · **the UI walk `design/showcase/workflows-ui-walk.mjs` 32/32, 27 shots, 0 console errors** (the Feed + Run sheet with the switch "Analyze the clip with Gemini", the library's System group hidden → restored through the UI, the raw editor with the LLM and the Script inspectors, the run view, the kept run's "what went in / what came out" and a script's inputs → outputs, the phone) → **the screens page `design/showcase/workflows-ui/index.html`** (the previous page's shots kept in `workflows-ui-prev/`). **Next, on Daniel's word:** "commit and push" →
+deploy verify (etag flip, `GET /api/video`, the trim route, the cron ticks turn 200, one free script run on prod — the sandbox
+uses `node:vm` + `node:v8`), the engine walk with `MCP_BASE=https://www.realstagram.ai`, the UI walk with `UI_BASE`; then
+the design iteration from the screens page; the retirements (the bars, the Studio, Bulk, Models) only after he confirms.
+**Daniel's two morning calls on the dev site (2026-10-07, both built — `opus5-changes/2026-10-07-workflows/fr/`):** the Feed
+tile's run badge is the plug glyph ALONE (its words — "open run · <agent> · <id> · <n>" — in the tooltip; feed:ui 50) and
+**free steps are never displayed** anywhere ("if it's free just don't display, if it costs display" — memory
+`feedback-free-never-displayed`): the lightbox rail's helpers row, the run view's "+8 ✓" cell and free cards, the chip rows'
+"+ N free" in the library / Run sheet / History, the board's and the inspector's "free" rate — all gone; a FAILED free step
+still shows; tiny app costs print their real figure (`fmtUsdTiny`: "$0.0002 · app"); feed 53 · runs:ui 94 · run-sheet 97 ·
+library-ui 182 · editor:ui 742. Daniel: "for now looks fine… I'll try working on it today and see the user experience and
+then we will work on changes" → the push. **Known design points for Daniel:** the Script node's code box and the request / response folds are a first version (the
+designer's addendum asks him for better); a 433-line script in a 360 px rail; the Image's notes have no "read by Gemini"
+corner (its writer is not a switch); the run view's header still shows the character slug; the Models group's 67 rows; the
+Run sheet's 14 s/clip Video estimate; the lint warnings on the scripts' `export default (inputs) =>` form.
+
+## Current state — 2026-10-07 evening (WORKFLOWS — everything is a workflow; IN FLIGHT, nothing committed yet)
+**Daniel's ask (2026-10-07):** "generalize the workflows … a workflow tab … combine these workflows with LLMs for prompting … agents
+through the MCP can access them and build them … our current setups can just be turned into workflows … save them and reuse them";
+"if we can reproduce the current setups with workflows in a nice manner we can just remove the bar completely"; "Bulk is just running
+that specific workflow multiple times with different inputs — we don't need a specific Bulk section"; nodes very adaptable (every
+provider model + the OpenRouter LLMs); Qwen on RunPod as its own node kind (any future RunPod worker the same way; ComfyUI graphs
+later, not now). **Decisions:** a workflow = a graph written as a list of steps (JSON; `$inputs.x` / `$steps.k.outputs.y` / `$item`;
+map + join); v1 agent-first (data + MCP + a server-side settle-driven runner + the four flows as built-ins WRAPPING today's cores
+unchanged); presets = a workflow + saved values, export without values; the bars (then Bulk) go only after parity, one at a time;
+the Models page stays through v1. The plan: `~/.claude/plans/ok-good-very-good-quiet-journal.md`; the contract **`docs/WORKFLOWS.md`**
++ `src/lib/workflows/types.ts`; the migration **`supabase/phase-ao-workflows.sql`** (FOR DANIEL — four tables, two generations
+indexes, pg_cron + pg_net, the minute tick; he creates the Vault secret `workflows_tick_secret` once; the same value → Vercel
+`WORKFLOWS_TICK_SECRET` on his word); the slices + zones `opus5-changes/2026-10-07-workflows/PLAN.md`; the `package.json` golden
+lines are in. **The designer package is DONE and open in Finder:** `design/designer-2026-10-07-workflows/` (START_HERE.md with the
+paste line, `workflows/WORKFLOWS_BRIEF.md`, 43 shots of the app today in `workflows/current/` (fresh shoot
+`design/showcase/workflows-brief-shoot.mjs`, 0 console errors), the four built-ins as mockup JSON, `runs/batch-12.json` from a real
+batch, `custom-trending.json`, `llm-step.json`, `TOKENS_COMPONENTS.md` refreshed to 2026-10-07 by Sonnet, the designer's own
+bases). Daniel decides the editor direction (A canvas · B outline · C hybrid) with the designer; the handoff lands as
+`design/handoff-workflows-2026-10-xx/`. **Built 2026-10-07 night (seven slices ACCEPTED by Fable, every gate green; docs/WORKFLOWS.md "As built" has each):** EB data +
+pure core (`workflows:golden` 250), EC the runner + settle hook + tick + two routes (`workflows:runner-golden` 129 — the tick
+runs 300 s, head share 120 s; a node's own start floor; a 409 re-links every row of an attempt; followed bar rows settle from
+the tick), ED the MCP 15 tools → **69** + the guard's second sum (`mcp:workflows-golden` 116; `wait_for_run` starts the paid
+step in its first 48 s), NN the ten nodes (kind `gpu` for the self-hosted worker; `llm` recipes + `usdOnRow`; `workflows:nodes-golden`
+220; swap parity byte for byte), CL the LLM catalog (385 models, 7 curated verified live, vendor + name split;
+`workflows:catalog-golden` 46), PP presets + export/import (run mode; `workflows:presets-golden` 134), EF the UI routes (12
+routes under `/api/workflows/**`; `workflows:routes-golden` 152). Fable's glue: `fps` on `probeClip`, `model?` + `deadlineMs?` on
+the swap prompt writer, `model?` on the carousel reader, `SettledRow.prompt?`, `RunParamsMeta.characterId`, `RESERVED_SLUGS`,
+the RunPod webhook `maxDuration 60`, the MCP `reconcile` advancing due runs, the notes golden at 69. **`npm run build` exit 0**
+(the 12 routes, no warning block). **Decisions of the night:** models are DISCLOSED by name ("Prompt enhance · Gemini 3.8
+Flash"), only the hosts / routers never (memory `model-disclosure`); **the bar AND the Studio go** after parity + Daniel's
+confirmation (the Feed + a Run sheet instead; the brief's CHANGED block). **NB landed too** (built-ins + parity: `workflows:builtins-golden` 95, `workflows:parity-golden` 280 — the Video built-in ships
+wan-golden's 7 prompts byte for byte through the REAL runner; defaults = today's bars). **FULL GATE SET GREEN (Fable, 2026-10-07
+night):** tsc 0 · lint 0 · 34 goldens (the 25 existing + 9 new: workflows 250 · builtins 95 · parity 280 · nodes 222 · catalog
+46 · presets 139 · runner 129 · routes 152 · mcp:workflows 116) · `wan:golden` 7/7 byte for byte · `npm run build` exit 0, no
+warning block, the 12 `/api/workflows/*` routes. **DONE on Daniel's word (2026-10-07 night, manual mode):** phase-ao APPLIED through the Management API (4 tables, 2 indexes,
+pg_cron + pg_net, the job `workflows-tick` jobid 1 active, runs + steps in Realtime); the Vault secret `workflows_tick_secret`,
+`WORKFLOWS_TICK_SECRET` on Vercel (production + preview + development) and in `.env.local`; the cron chain observed live
+(`succeeded` every minute; prod answers 401 until the route deploys); **the engine walk `design/showcase/workflows-walk.mjs`
+29/29** (69 tools; dry runs; a $0.05-cap refusal writes nothing; save → export → import; ONE real LLM-only run end to end,
+$0.0002, counted by the guard; presets; the tick route 401 / 200); three PRE-EXISTING MCP strings naming the GPU host fixed
+("the app's own GPU"; `design/showcase/mcp-tools-scan.mjs` finds 0 now). **PAID GATE PASSED** (Daniel: "run the paid gate", manual mode): one
+Video built-in through `run_workflow` on his key — six steps done, the row mode video + `params.wan` + the stamps, $0.7956 +
+$0.00964, the mp4 + poster in R2, `cost.paidUsd` = the row's spend (docs/WORKFLOWS.md "Fable — integration" has it). Two
+lessons fixed (the analysis start floor 60 → 45 s; a running paid step now wakes the tick every 60 s — RB2). **Daniel's rule
+of the night: the workflows are RAW** — the four built-ins are being rebuilt from raw nodes (RB2, the `core.*` wrappers
+deleted, wire parity) and a raw run's row gets the character / prompt / costs (RB1). **RB1 + RB2 LANDED and were accepted** (the four templates RAW — Video/Image byte for byte on the wire,
+Carousel/Upscale same keys + values + file bytes with pinned differences; the `core.*` wrappers deleted; a raw run's row =
+character + prompt + costs + the stamp, shown everywhere like a bar row; `declined` retry; the 60 s wake; the map estimate
+`expect`; the start cap counts paid starts only; the note on every row). **FINAL GATE SET GREEN (2026-10-08 00:xx):** tsc 0 ·
+lint 0 · 34 goldens (workflows 279 · builtins 117 · parity 314 · nodes 188 · catalog 46 · presets 166 · runner 150 · routes
+152 · mcp:workflows 116; models:run 130, models:ui 102, cache 73, history:ui 39, media:ui 50 among the touched ones) ·
+`wan:golden` 7/7 byte for byte · `npm run build` exit 0, no warning block. The CHANGELOG entry is written. **Then (2026-10-08 night) three more of Daniel's rules landed:** (1) **PORTS FOLLOW THE MODEL** (slice AD: `NodeDef.shape(with)`
+— an LLM node's ports come from the model's modalities (+ a new `audio` input, own-storage, ≤ 10 min), a Model node's from the
+provider schema's fields with outputs by its kind, the GPU node = Qwen's fixed ports; `validateDefinition({ resolveShapes })` is
+what the MCP and the routes use; `list_workflows { nodes, model?, worker? }` / `GET /api/workflows?nodes=1&model=` answer a
+node's exact ports for the canvas; nodes 242 · workflows 298 · mcp:workflows 125 · routes 159); (2) the **character node outputs
+its own pictures as ports** (`image1` face · `image2` body · `image3` expressions; an outfit / a background are raw inputs of
+their own); (3) vocabulary: node = raw, nodes on the board = a WORKFLOW (the only word), workflow + values = a preset, the Run
+sheet / Feed / run view are generated. **THE DESIGNER'S HANDOFF IS IN:** `design/handoff-workflows-2026-10-07/` (CHANGES.md;
+`Workflow Editor v4.dc.html` = the editor to build — the canvas with raw nodes, ports that follow the model, media on the board,
+motion, move + resize; Feed + Run sheet; the run view; the library with Models folded in; the dock Feed · Characters · Workflows
+· Runs · Trending · Agent · History). Fable's verdict: faithful and buildable; one engine addition = an optional `board`
+(node positions / sizes) on the definition. **THE UI WAS BUILT THE SAME NIGHT (Daniel: "keep building, I'll let you build … when I wake up I wanna see ready to
+commit or push"):** five Opus slices from the handoff, every one accepted — U1 the library `/workflows` (Built-in · Mine ·
+Presets · Models folded in; `workflows:library-ui-golden` 161), U2 the Run sheet (the one manual runner, every input type
+by widget, a 12-clip list, Save as preset with partial values; `run-sheet:ui-golden` 76), U3 the run view `/runs/<id>` +
+`/runs` + the dock (Feed · Workflows · Runs added; the old items KEPT until the retirement) + History › Runs
+(`runs:ui-golden` 65), U4 the editor `/workflows/<id>` (the canvas of the designer's draft: raw nodes, typed ports that
+follow the model, media on the nodes, wires, move + resize into `definition.board`, the inspector, validation, the run on
+the board; `editor:ui-golden` 642), U5 the Feed `/feed` (the gallery without the bar, "Run…", run groups + the run badge,
+the lightbox's run block + "Run again" / "Run with…"; `feed:ui-golden` 48). Fable's glue: `src/lib/workflows/client.ts`,
+`src/components/run/useRunSheet.ts`, `<RunSheet />` + ONE `<ToastHost />` in AppShell, `destOf` for the three routes,
+`definition.board`, `POST /api/workflows/validate` (Validate never saves; Run saves first), the richer library cards (EF),
+`RESERVED_SLUGS`. **Decisions for Daniel to confirm:** the Feed lives at `/feed` and `/` stays the Studio; the dock has 11
+items for now (Feed · Studio · Characters · Workflows · Runs · Bulk · Batch monitor · Models · Trending · Agent · History);
+the retirement = one redirect + four dock lines + the bars' deletion, on his word. **GATES (2026-10-08 ~01:40):** tsc 0 ·
+lint 0 · **39 goldens** green · `wan:golden` 7/7 byte for byte · `npm run build` exit 0 with `/feed`, `/workflows`,
+`/workflows/[id]`, `/runs`, `/runs/[id]` · the UI walk `design/showcase/workflows-ui-walk.mjs` 21/21, 0 console errors,
+no desktop page scroll · **the morning page `design/showcase/workflows-ui/index.html` (45 screens).** Nothing committed.
+**NEXT (morning):** Daniel looks at the morning page → design changes (iterate) → "commit and push" → deploy verify (etag flip,
+`GET /api/video`, the trim route, the cron ticks turn 200 — `cron.job_run_details` + a Vercel log line, `workflows-walk.mjs` with
+`MCP_BASE=https://www.realstagram.ai`, the UI walk on prod with `UI_BASE`) → the retirements after his confirmation. Open (docs/WORKFLOWS.md):
+upload reuse within a run, the run core's caller key order and file names, async `importWorkflow` for shape-checked imports,
+the first real raw upscale (a provider copy of the clip) is Daniel's check.
+
+## Current state — 2026-10-07 (MODELS — any model for the agent, zero code per model; the provider never named; the Models page from the designer's handoff; the "sent" mark + job notes — **`c65e044` PUSHED + LIVE 2026-10-07**, prod walks 23/23 · 23/23 · 32/32; the paid gate next)
 **Daniel's ask:** "everything available on the provider should be on Realstagram … for my agent through the MCP … just what
 we're interested in (AI influencers; e-commerce later) … not in Bulk … a very simple playground … very agentic friendly …
 don't mention Atlas anywhere — we are Realstagram and it just enables us." The plan (`~/.claude/plans/ok-good-very-good-quiet-
@@ -36,8 +186,12 @@ Lessons PARKED** (Daniel: reviews happen per run, the agent builds each locally,
 **Gates (Fable, 2026-10-07):** tsc 0 · lint 0 · all 25 goldens green (mcp:models 104 · mcp:notes 48 · models 149 · models:run 107 ·
 models:ui 75 · models:page 184 · history:ui 32 among them) · build exit 0 (`/models`, the four `/api/models*` routes, `/api/history/{sent,note}`)
 · `mcp-models-walk.mjs` 23/23 (54 tools, free, dry runs only, nothing written, no provider name) · `models-walk.mjs` 23/23, 0 console
-errors (the page as designed, Run never clicked) · `instant-walk.mjs` re-run (no `<video>` at rest anywhere). **NEXT:** Daniel's "commit and push" → deploy verify → his agent runs three tiny models
-through `run_model` on prod (`openai/gpt-image-2-developer/text-to-image` ≈ $0.004, `bytedance/seedream-v4.7/text-to-image` ≈ $0.03 —
+errors (the page as designed, Run never clicked) · `instant-walk.mjs` re-run (no `<video>` at rest anywhere). **LIVE (`c65e044`, 2026-10-07):** etag flipped after 102 s, fra1; the MCP walk on prod 23/23 (54 tools, a $0 token, dry runs only,
+no provider name), the Models page walk on prod 23/23 (0 console errors), the instant walk 32/32 (`GET /api/video` 200, the trim
+route 400 on `{}`, the poster route 200 own / 400 foreign, 0 storage 5xx). Keys keep their stored names (Daniel). **PAID GATE DONE (Fable, on Daniel's word, through the live MCP):** three runs on his account
+— GPT Image 2 developer t2i $0.029, Seedream 4.7 t2i $0.03 (the image-via-video-endpoint case works), MiniMax H3 developer t2v $0.48 —
+all completed in 33–37 s, rows / R2 / posters / estimates verified (docs/MODELS.md §5 has the detail). **NEXT:** Daniel's own use; the
+former plan's gate text follows for the record — three tiny models through `run_model` on prod (`openai/gpt-image-2-developer/text-to-image` ≈ $0.004, `bytedance/seedream-v4.7/text-to-image` ≈ $0.03 —
 the endpoint-differs-from-kind case, a short `ltx/ltx-2.5-pro/text-to-video` ≈ $0.05) → Fable verifies rows / R2 / posters / History /
 Costs / week spend; the stored key names "Atlas key" → "API key" (one UPDATE on his word). **Phase 2 (Review pages, Lessons) PARKED by Daniel the same night:** reviews
 happen per run and vary; his agent builds each review page locally from the app's data; a verdict changes nothing in the app. If
