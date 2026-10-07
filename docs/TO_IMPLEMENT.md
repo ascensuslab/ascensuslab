@@ -312,3 +312,15 @@ The Stone redesign (`docs/REDESIGN_2026-09.md`, "As built (2026-09-26)") left th
   PATCH. Move that flip server-side (the reconcile sweep or `/api/webhooks/atlas` can mark a batch done
   when its last generation settles), so History › Batches and the dock's "Batch monitor" link are right
   without a visit.
+
+## The runner on a worker (scale — Daniel, 2026-10-07: "think about this platform as if it had 100 users daily")
+Today a run is advanced inside whatever short-lived function is running (the MCP request ≈ 60 s, a webhook 120 s, the
+minute tick / the run route 300 s) with a lease per run and a time FLOOR per step (a paid node 45 s; the model node 45 s +
+10 s per file it sends, ≤ 110 s; an LLM call 15 / 45 s). The ceilings: no step may hold our server over 300 s; a step
+left behind idles up to a minute for the tick; ONE tick serves every due run (the head gets 120 s, the rest share). The
+first real symptom: "Ran out of time sending the files" when a multi-file Wan step started inside `wait_for_run`'s 48 s
+(fixed by the model node's floor the same day).
+The move, when a ceiling is near (or at ~100 daily users): a worker with no clock calls `advanceRun(admin, runId,
+{ budgetMs: ∞ })` in a loop per due run — Inngest or Trigger.dev on Next.js (a day), or a container polling
+`next_wake_at`; the tick stays as the net. Nothing in the engine changes: the runner is already "advance this run with
+this budget". Then the floors can go (or stay harmless).

@@ -4,9 +4,17 @@
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
 `docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
-_Last updated: 2026-10-07 — RAW (one call, one node) BUILT on top of WORKFLOWS: every gate green, the engine walk 33/33, the build clean; awaiting Daniel's push word; MODELS LIVE (`c65e044`); INSTANT LIVE (`b86b086`); Board + Describe REMOVED._
+_Last updated: 2026-10-07 — WORKFLOWS + RAW **PUSHED + LIVE (`16df423`)**: deploy verified (etag flip 120 s, the sharp + ffmpeg routes, the cron tick 200, the engine walk 33/33 on prod with a free script → LLM run, the UI walk on prod); Daniel works on it today, then the design changes; MODELS LIVE (`c65e044`); INSTANT LIVE (`b86b086`)._
 
-## Current state — 2026-10-07 (RAW — one call, one node; BUILT, gates green, NOTHING committed; the push on Daniel's word)
+## Current state — 2026-10-07 (RAW — one call, one node; **`16df423` PUSHED + LIVE**; Daniel tries it today, then the design changes)
+**LIVE (2026-10-07 10:16, Daniel: "after you're done with this commit + push"):** `16df423` on main (217 files, the author Daniel) →
+the `/login` etag flipped after 120 s · `design/showcase/prod-api-session-check.mjs` 5/5 (GET `/api/video` 200, POST
+`/api/video/trim` 200 with a 2 s cut, `/api/workflows` with the four system workflows, `builtin:video` raw, `/api/workflows/runs`;
+a magic-link session, no password) · the cron tick turned **200** at 08:19 UTC (`net._http_response`: `{"runs":0,"settled":0,
+"started":0}` after the 401s of the undeployed route) · the engine walk `MCP_BASE=https://www.realstagram.ai` **33/33** incl. ONE
+free script → LLM run on prod (≈ $0.001: `node:vm` + `node:v8` work on Vercel; `request` / `response` on the step, no data URL)
+· the UI walk `UI_BASE=https://www.realstagram.ai` **29/29, 23 shots, 0 console errors** → `design/showcase/workflows-ui-prod/` (the raw-run shots are the dev walk's: the kept run was removed before). The dev walk's kept run
+and its `walk-llm-only` workflow were removed from the account afterwards (they blocked the prod walk's save by slug).
 **Daniel's decision (the morning after the first UI):** "the point of this is to be able to see the exact prompt that goes into
 every LLM … I don't care about prompt enhance, I want raw understanding: this specific prompt goes into Gemini with those
 specific input images/video and we get out a prompt"; "everything needs to be raw … we have to see every call exactly how it
@@ -59,7 +67,13 @@ without a data URL) · **the UI walk `design/showcase/workflows-ui-walk.mjs` 32/
 deploy verify (etag flip, `GET /api/video`, the trim route, the cron ticks turn 200, one free script run on prod — the sandbox
 uses `node:vm` + `node:v8`), the engine walk with `MCP_BASE=https://www.realstagram.ai`, the UI walk with `UI_BASE`; then
 the design iteration from the screens page; the retirements (the bars, the Studio, Bulk, Models) only after he confirms.
-**Daniel's two morning calls on the dev site (2026-10-07, both built — `opus5-changes/2026-10-07-workflows/fr/`):** the Feed
+**MF — the first real failure on prod (2026-10-07 10:21, Daniel's agent: "ran out of time sending files"; Daniel: "is it our
+issue? do we have timeouts too short?"):** yes, ours — the run core wants 40 s before EACH file it sends to the provider, the
+engine's paid floor was 45 s, so a Wan step with the clip + pictures started inside `wait_for_run`'s 48 s died mid-upload
+(the first run, started by the tick's 120 s share, passed). Fixed: the model node's `minStartLeftMs` = 45 s + 10 s per
+own-storage file, capped at 110 s (`modelStartMinLeftMs` / `modelFileCount`, `nodes/model.ts`; nodes golden + 5 cases;
+docs/WORKFLOWS.md "MF", docs/MCP.md "Where a paid step starts") — such a step is started by the tick or the run route
+within a minute; the agent's wait just waits. **Daniel's two morning calls on the dev site (2026-10-07, both built — `opus5-changes/2026-10-07-workflows/fr/`):** the Feed
 tile's run badge is the plug glyph ALONE (its words — "open run · <agent> · <id> · <n>" — in the tooltip; feed:ui 50) and
 **free steps are never displayed** anywhere ("if it's free just don't display, if it costs display" — memory
 `feedback-free-never-displayed`): the lightbox rail's helpers row, the run view's "+8 ✓" cell and free cards, the chip rows'

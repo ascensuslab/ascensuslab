@@ -211,6 +211,9 @@ Logs: `opus5-changes/2026-10-07-workflows/{s1,s2,s3,sl,s5}/NOTES.md` (+ a patch 
   `confirm`) and `restore_workflow`; `list_workflows { include_hidden }`; the script node's rules for the agent in one sentence
   (pinned to the sandbox's globals). The old switch's name and "built-in" are gone from `src/lib/mcp`; docs/WORKFLOWS.md,
   docs/MCP.md, the changelog and the designer's `RAW_ADDENDUM.md` written.
+- **MF (the same day, after the agent's first real runs)**: the model node's start floor = 45 s + 10 s per file to send, capped
+  at 110 s — a multi-file Wan step is started by the tick / the run route, never inside `wait_for_run`'s 48 s (where two of the
+  agent's runs died mid-upload with "Ran out of time sending the files").
 - **Fable's glue applied across zones**: the `code` widget (`WIDGETS` in types.ts; the script's `code` field carries it);
   `fieldProblems` called by validate.ts (rule 4b — the llm's user-or-parts rule, its response format, its numbers reported
   at Validate, not first at the run); the listings' sentence for a node whose ports are its own declaration ("Its ports are

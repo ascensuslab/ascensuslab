@@ -389,7 +389,7 @@ typed from those modules) and each imported on first use.
   `advanceRun` for `min(40 s, deadline − now − 5 s)` (under 2 s: none — the tick starts it) → `{id, status, steps, estimate,
   next: "wait_for_run starts the paid steps and waits (≤ 50 s); a step that is still running is picked up by the server every
   minute"}`. `run_preset` is the same with the preset.
-- **Where a paid step starts**: the runner starts a paid step only with ≥ `paidStartMinLeftMs` (45 s) of budget, so
+- **Where a paid step starts**: the runner starts a paid step only with ≥ `paidStartMinLeftMs` (45 s) of budget — a MODEL step with files to send needs more: 45 s + 10 s per file, up to 110 s (`nodes/model.ts`, 2026-10-07 — a Wan step with the clip and its pictures is started by the minute tick or the run route, not by `wait_for_run`'s window; the agent keeps waiting, the step starts within a minute) — so
   run_workflow's 40 s advance never does — `wait_for_run`'s FIRST advance gets the whole window (`timeout_seconds × 1000 − 2 s`,
   capped by the request's deadline − 5 s; the default timeout is 50 s → 48 s) through `advanceDueRuns {userId, runId}`, so the
   paid step starts there; its later passes are short (≤ 10 s) between 3 s re-reads. With less than 47 s (or without a

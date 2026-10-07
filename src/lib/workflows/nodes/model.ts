@@ -39,6 +39,7 @@ import { estimateUsd } from "@/lib/models/validate";
 import { MODEL_RUN_TIMEOUT_MS } from "@/lib/wanSettle";
 import { agentModelId, catalogModelId, noProvider } from "@/lib/mcp/tools/read";
 import { generationIdFor } from "@/lib/workflows/ids";
+import { isOwnStorageUrl } from "@/lib/media";
 import { posterUrlOf } from "@/lib/poster";
 import {
   isLiteralWrapper,
@@ -217,6 +218,33 @@ export async function modelShapeFor(
   return { inputs, outputs: modelOutputsFor(m.kind), model: ref, ...(Object.keys(refused).length ? { refused } : {}) };
 }
 
+/** The time this step needs to START (NodeDef.minStartLeftMs — Fable, 2026-10-07, after Daniel's agent saw "Ran out of
+ *  time sending the files" twice): the run core wants 40 s of budget before EACH file it sends to the provider and a 30 s
+ *  margin on the last one (src/lib/models/run.ts), so the engine's 45 s floor for a paid node is enough for a step with
+ *  no file, not for a Wan step with the clip and ten pictures — 45 s + 10 s per file, capped at 110 s (the tick's head
+ *  share is 120 s, the run route 120 s: those start it; the MCP's 48 s wait and the webhooks' remainders do not, and the
+ *  tick takes it within a minute). The files = the own-storage URLs among the resolved fields, a list spread. */
+export const MODEL_START_FLOOR = { baseMs: 45_000, perFileMs: 10_000, capMs: 110_000 } as const;
+export function modelFileCount(inputs: Record<string, unknown>): number {
+  let n = 0;
+  const count = (v: unknown, depth: number): void => {
+    if (typeof v === "string") {
+      if (isOwnStorageUrl(v)) n++;
+    } else if (Array.isArray(v)) {
+      if (depth < 2) for (const x of v) count(x, depth + 1);
+    } else if (v && typeof v === "object" && depth < 1) {
+      for (const x of Object.values(v as Record<string, unknown>)) count(x, depth + 1);
+    }
+  };
+  for (const [k, v] of Object.entries(inputs)) {
+    if (k === "budget" || k === "note") continue;
+    count(v, 0);
+  }
+  return n;
+}
+export const modelStartMinLeftMs = (inputs: Record<string, unknown>): number =>
+  Math.min(MODEL_START_FLOOR.capMs, MODEL_START_FLOOR.baseMs + MODEL_START_FLOOR.perFileMs * modelFileCount(inputs));
+
 export const modelNode: NodeDef = {
   kind: "model",
   title: "Model",
@@ -227,6 +255,7 @@ export const modelNode: NodeDef = {
   timeoutS: MODEL_RUN_TIMEOUT_MS / 1000,
   maxTimeoutS: MODEL_RUN_TIMEOUT_MS / 1000 + 600, // + 10 min: the row's own settle fails it first, in the row's words
   retryable: true,
+  minStartLeftMs: modelStartMinLeftMs,
   inputs: MODEL_INPUTS,
   outputs: MODEL_OUTPUTS,
   shape: (w) => modelShapeFor(w),

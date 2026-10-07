@@ -534,10 +534,11 @@ const ACCEPTS = new Set(["image", "video", "audio", "any"]);
   // minStartLeftMs (types.ts): llm only, a function of the resolved fields
   const msl = registry.llm.minStartLeftMs;
   const mslOf = (w: Obj) => (typeof msl === "function" ? msl(w) : msl);
-  check("C minStartLeftMs: llm — 45 s with a clip among its files (= the paid rule, so wait_for_run can start it), else 15 s (RAW); the other five kinds none",
+  check("C minStartLeftMs: llm — 45 s with a clip among its files (= the paid rule, so wait_for_run can start it), else 15 s (RAW); model its own (MF — the files it sends); the other kinds none",
     typeof msl === "function" && mslOf({ user: "x", video: own("clip.mp4") }) === 45_000 && mslOf({ parts: [{ text: "x" }, { file: own("clip.mp4") }] }) === 45_000 &&
     mslOf({ user: "x" }) === 15_000 && mslOf({ user: "x", images: [own("photo.jpg")] }) === 15_000 && mslOf({ user: "x", video: null }) === 15_000 &&
-    KINDS.filter((k) => k !== "llm").every((k) => registry[k].minStartLeftMs === undefined));
+    typeof registry.model.minStartLeftMs === "function" &&
+    KINDS.filter((k) => k !== "llm" && k !== "model").every((k) => registry[k].minStartLeftMs === undefined));
   // the paid steps wait as long as their rows may: the cores' own settle limits
   const swapSettleSrc = readFileSync(join(ROOT, "src/lib/swapSettle.ts"), "utf8");
   const swapLimit = /const TIMEOUT_MS = (\d+) \* (\d+) \* (\d+);/.exec(swapSettleSrc);
@@ -1185,6 +1186,20 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
     same(declined, { ok: false, error: DECL, declined: true }) && same(otherFail, { ok: false, error: "The model could not render it." }), { declined, otherFail });
 }
 {
+  // ── model (MF, 2026-10-07): the start floor follows the files the step sends — 45 s + 10 s per own-storage file, ≤ 110 s ──
+  {
+    const { modelStartMinLeftMs, modelFileCount, MODEL_START_FLOOR } = await import("@/lib/workflows/nodes/model");
+    const MM = "google/nano-banana-2/text-to-image-developer";
+    const pic = (i: number) => `${S}/uploads/u/pic-${i}.png`;
+    const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    check("MF model floor: no file → the paid rule's 45 s", eq([modelFileCount({ model: MM, prompt: "x", aspect_ratio: "1:1" }), modelStartMinLeftMs({ model: MM, prompt: "x" })], [0, 45_000]));
+    check("MF model floor: the Wan step's clip + two pictures (a list spread) → 75 s", eq([modelFileCount({ model: MM, prompt: "x", refers: [pic(1), pic(2), `${S}/uploads/u/clip.mp4`] }), modelStartMinLeftMs({ model: MM, refers: [pic(1), pic(2), `${S}/uploads/u/clip.mp4`] })], [3, 75_000]));
+    check("MF model floor: a video_url field + a nested inputs object count; budget / note / a foreign URL / a plain word do not",
+      modelFileCount({ model: MM, video_url: `${S}/uploads/u/c.mp4`, inputs: { image: pic(3) }, budget: { inputSeconds: 60 }, note: `${S}/uploads/u/not-a-file.png`, prompt: "https://example.com/x.png", extra: "word" }) === 2);
+    check("MF model floor: eleven files (the Wan cap) → the 110 s cap, under the tick's 120 s head share", modelStartMinLeftMs({ model: MM, refers: Array.from({ length: 11 }, (_, i) => pic(i)) }) === 110_000 && MODEL_START_FLOOR.capMs < 120_000);
+    check("MF model floor: the node declares it (NodeDef.minStartLeftMs) and the registry's startMinLeftMs reads it", typeof node("model").minStartLeftMs === "function" && (node("model").minStartLeftMs as (i: Record<string, unknown>) => number)({ refers: [pic(1)] }) === 55_000);
+  }
+
   // ── model (RB2): the row's character, every person's, the LLM's cost — on the step's first row only ──
   reset();
   const db = freshDb();

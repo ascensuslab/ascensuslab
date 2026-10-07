@@ -711,6 +711,15 @@ an old "LLM · …" title the model alone; old runs whose step still carries the
 one compatibility regex), the Lightbox's helpers row folds scripts ("Measure · Character · 6 scripts"). The grep gate:
 `grep -rn "Prompt enhance" src/` = 0. The walk script gained the hide / restore shots and the raw editor locators.
 
+### MF — the model node's start floor follows its files (2026-10-07, after Daniel's agent: "Ran out of time sending the files")
+`src/lib/models/run.ts` wants 40 s of budget before EACH file it sends to the provider (+ a 30 s margin on the last), so
+the engine's 45 s floor for a paid node fits a step with no file, not a Wan step with the clip and its pictures: started
+inside `wait_for_run`'s 48 s it failed mid-upload (two runs of the agent's `wan-one-call`, 10:21 and 10:22; the first,
+started by the tick, passed). `nodes/model.ts` now declares `minStartLeftMs = min(110 s, 45 s + 10 s × files)`
+(`modelStartMinLeftMs` / `modelFileCount`: the own-storage URLs among the resolved fields, a list spread) — the tick's
+120 s head share and the run route start such a step, the MCP's wait and the webhooks' remainders leave it for the tick
+(≤ 1 min). `wait_for_run`'s answer already says so ("a step that is still running is picked up by the server every minute").
+
 ### FR — free steps are never displayed (2026-10-07, Daniel on the dev site; `opus5-changes/2026-10-07-workflows/fr/`)
 "If it's free just don't display, if it costs display." The lightbox rail's run block (`railRunOf`) lists only steps that
 cost (a failed free step keeps a row; a $0 app step prints "—"; tiny costs through `fmtUsdTiny`); the run view has no
