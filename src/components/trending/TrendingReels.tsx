@@ -41,7 +41,13 @@ export function ReelTileView({ r, square, h, open, phone, tagName, onOpen, onTag
   const style = phone ? undefined : { ...(square ? {} : { flex: tileFlex(9 / 16, h) }), aspectRatio: square ? "1 / 1" : "9 / 16" };
   const body = (
     <>
-      {m?.url && <VideoStill src={m.url} poster={m.poster_url} thumbWidth={400} hoverPlay={!phone} className="tr-media" />}
+      {/* a carousel's slide is a picture: its own file, no poster convention (Daniel, 2026-10-13: the tiles came up gray) */}
+      {m?.url && m.kind === "image" ? (
+        // eslint-disable-next-line @next/next/no-img-element -- the agency's picture, lazy; never re-encoded
+        <img className="tr-media" src={m.url} alt="" loading="lazy" decoding="async" />
+      ) : m?.url ? (
+        <VideoStill src={m.url} poster={m.poster_url} thumbWidth={400} hoverPlay={!phone} className="tr-media" />
+      ) : null}
       <span className="tr-grad" aria-hidden="true" />
       {r.item.type === "carousel" && r.item.media.length > 1 && <span className="tr-stack">1/{r.item.media.length}</span>}
       {t.platform && (
