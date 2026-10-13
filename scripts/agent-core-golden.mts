@@ -274,7 +274,7 @@ const plan = (o: Partial<{ kind: string; status: string; decisions: unknown }> =
 // ── I · the provider ──────────────────────────────────────────────────────────────────────────────────────────────────
 {
   check("I1 the model is pinned: claude-haiku-5-5, named Claude Haiku 5.5", prov.AGENT_MODEL === "claude-haiku-5-5" && prov.AGENT_MODEL_NAME === "Claude Haiku 5.5");
-  check("I2 max_tokens 4096 · 60 tool calls · thinking off · effort medium", prov.AGENT_MAX_TOKENS === 4096 && prov.AGENT_MAX_TOOL_CALLS === 60 && eq(prov.AGENT_THINKING, { type: "disabled" }) && prov.AGENT_EFFORT === "medium");
+  check("I2 max_tokens 16384 · 60 tool calls · thinking off · effort medium", prov.AGENT_MAX_TOKENS === 16384 && prov.AGENT_MAX_TOOL_CALLS === 60 && eq(prov.AGENT_THINKING, { type: "disabled" }) && prov.AGENT_EFFORT === "medium");
   check("I3 compaction under the 100 K tier and over the 50 K minimum", prov.COMPACT_TRIGGER_TOKENS < 100_000 && prov.COMPACT_TRIGGER_TOKENS >= 50_000);
   const edits = prov.AGENT_CONTEXT_MANAGEMENT.edits ?? [];
   check("I4 context management: clear_tool_uses (memory kept) + compact_20260112", edits.length === 2 && edits[0]!.type === "clear_tool_uses_20250919" && eq((edits[0] as { exclude_tools?: string[] }).exclude_tools, ["memory"]) && edits[1]!.type === "compact_20260112");

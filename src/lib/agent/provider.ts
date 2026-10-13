@@ -9,7 +9,7 @@ import type { BetaContextManagementConfig, BetaThinkingConfigParam } from "@anth
 export { AGENT_MODEL, AGENT_MODEL_NAME } from "@/lib/agent/model";
 
 /** The per-response ceiling (brief §3: max_tokens 4096). */
-export const AGENT_MAX_TOKENS = 4096;
+export const AGENT_MAX_TOKENS = 16384; // 4096 until 2026-10-13: a 30-item present_review is one tool call past 4 K tokens (Daniel: "cut off at its length limit")
 /** At most this many tool calls per turn; past it the agent is told to stop and summarise (brief §3). */
 export const AGENT_MAX_TOOL_CALLS = 60; // 25 until 2026-10-13: a 30-reel sources pass needs more (Daniel)
 /** The runner's hard stop on API requests in one turn: the 60 calls (several may share a request) + the summary. */
