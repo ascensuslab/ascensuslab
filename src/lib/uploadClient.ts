@@ -19,8 +19,11 @@ import { POSTER_AT_SECONDS, POSTER_MAX_EDGE } from "@/lib/poster";
  *  library; no character). Without a scope a file goes to uploads/{user}/ as always. */
 export type PresignScope = { kind: "refs"; characterId: string } | { kind: "wardrobe" | "backgrounds" | "misc" };
 export const PRESIGN_SCOPE_KINDS: readonly PresignScope["kind"][] = ["refs", "wardrobe", "backgrounds", "misc"];
+/** { kind: "agent" } → uploads/{user}/agent/ — the in-app agent's attachments, pictures AND videos (Hairline A3 follow-up;
+ *  kept apart from PresignScope, which the MCP's presign shares). */
+export type AgentUploadScope = { kind: "agent" };
 
-export async function uploadFile(file: File, opts?: { scope?: PresignScope }): Promise<string> {
+export async function uploadFile(file: File, opts?: { scope?: PresignScope | AgentUploadScope }): Promise<string> {
   let lastError = "upload failed";
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
