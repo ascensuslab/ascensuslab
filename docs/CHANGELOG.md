@@ -47,6 +47,8 @@ menu (D3); the system font + system mono (D4).
 (applied by Fable). Drop migrations for retired tables come after R1 is live and Daniel confirms (plan §3) — `bulk_batches` /
 `bulk_items` are NOT retired: the MCP's carousel batches write them and History lists the old batches.
 
+**2026-10-13, after the preview (Daniel): sign in = email + password only.** The sign-in link, the "Check your email" view and the "optional" password are gone from `/login`; Create account needs a password and signs in at once (`src/components/auth/`; the callback route stays for admin-sent links). login:ui-golden + hairline-u7-walk updated.
+
 ## 2026-10-07 — WORKFLOWS: everything is a workflow — the engine, agent-first, RAW
 Daniel: "generalize the workflows … save them and reuse them"; "Bulk is just running that specific workflow multiple times with
 different inputs"; "in the end I want the workflows to be raw … design our current setups for Wan and Qwen and the carousel from

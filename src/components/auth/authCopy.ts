@@ -1,18 +1,10 @@
-// Sign in / Create account (slice U7, 2026-10-12): the strings, the error lines and the small pure rules of the flow.
-// Spec: design/handoff-agent-2026-10-12/CHANGES.md §3 ("Copy" — every drawn string verbatim below) + the phone package's
-// CHANGES §4 "Sign in" (no string new or changed). The error lines are the states §3 "Open / not drawn" lists; the
-// slice brief (opus5-changes/2026-10-12-hairline/u7/BRIEF.md §3) names them and gives "Invite only." verbatim — the
-// other lines are the slice's wording (NOTES.md lists them for Daniel). No React here: the login golden reads it as is.
+// Sign in / Create account (slice U7, 2026-10-12; Daniel 2026-10-13: "the signup should just have email/password fields,
+// not an email-me-a-sign-in-link thing, looks confusing" — the link path is gone from the UI): the strings, the error
+// lines and the small pure rules of the flow. Spec: design/handoff-agent-2026-10-12/CHANGES.md §3 + the phone
+// package's CHANGES §4 "Sign in", less the link. The error lines are the slice's wording (u7 NOTES.md; "Invite only."
+// verbatim from the brief). No React here: the login golden reads it as is.
 
-export type AuthView = "signin" | "sent" | "invite";
-
-/** How long an emailed link works, in minutes — the copy's "It works for N minutes." (CHANGES §3 draws 15). It follows
- *  the project's auth setting `mailer_otp_exp` (Authentication → Email → "Email OTP expiration"): 3600 s, read by Fable
- *  from config/auth on 2026-10-12 — keep this number equal to it. */
-export const LINK_MINUTES = 60;
-
-/** "Send it again" waits this long after a send; the button reads "Sent" meanwhile (u7 BRIEF §2). */
-export const RESEND_COOLDOWN_S = 30;
+export type AuthView = "signin" | "invite";
 
 export const AUTH_COPY = {
   wordmark: "Realstagram",
@@ -21,21 +13,11 @@ export const AUTH_COPY = {
     sub: "Invite only.",
     emailLabel: "Email",
     emailPlaceholder: "you@example.com",
-    sendLink: "Email me a sign-in link",
-    or: "or",
     passwordLabel: "Password",
     passwordPlaceholder: "Password",
-    withPassword: "Sign in with password",
+    button: "Sign in",
     switchText: "Have an invite?",
     switchButton: "Create your account",
-  },
-  sent: {
-    title: "Check your email",
-    bodyBefore: "We sent a sign-in link to ",
-    bodyAfter: `. It works for ${LINK_MINUTES} minutes.`,
-    again: "Send it again",
-    againWaiting: "Sent",
-    usePassword: "Use a password",
   },
   invite: {
     title: "Create your account",
@@ -45,7 +27,6 @@ export const AUTH_COPY = {
     emailLabel: "Email",
     emailPlaceholder: "you@example.com",
     passwordLabel: "Password",
-    passwordOptional: "· optional, you can always use a link",
     passwordPlaceholder: "Password",
     create: "Create account",
     switchText: "Already have an account?",
@@ -57,25 +38,24 @@ export const AUTH_COPY = {
 export const AUTH_ERRORS = {
   /** a password that does not match — the auth service does not say whether the email exists, so neither do we */
   wrongPassword: "Wrong email or password.",
-  /** the forgot-password path is the link path (u7 BRIEF §3): a text button after the wrong-password line */
-  useLink: "Use a link instead",
-  /** a link asked for an email with no account (verbatim from the brief) */
+  /** an account the service will not make (no invite) */
   inviteOnly: "Invite only.",
   inviteInvalid: "That invite code is not valid or was already used.",
   emailTaken: "That email already has an account. Sign in instead.",
-  linkExpired: "That link has expired or was already used. Send a new one.",
+  /** a landing from the callback (an admin-sent link that expired) — the UI sends no links itself */
+  linkExpired: "That link has expired or was already used. Sign in with your password.",
   deactivated: "This account is deactivated — ask your admin to restore it.",
   needEmail: "Enter your email.",
   badEmail: "Enter a valid email.",
   needPassword: "Enter your password.",
   needCode: "Enter your invite code.",
-  shortPassword: "Use at least 6 characters, or leave it empty and use a link.",
+  shortPassword: "Use at least 6 characters.",
   tooMany: "Too many tries. Wait a minute, then try again.",
   offline: "Could not reach the server. Try again.",
 } as const;
 
-/** Where an error line sits: under which field (or under the sent view's buttons). */
-export type AuthField = "email" | "password" | "code" | "inviteEmail" | "invitePassword" | "sent";
+/** Where an error line sits: under which field. */
+export type AuthField = "email" | "password" | "code" | "inviteEmail" | "invitePassword";
 export type AuthErrors = Partial<Record<AuthField, string>>;
 
 /** The minimum password length the auth service accepts (the project's create_client helper and the service default). */
@@ -88,9 +68,8 @@ export interface AuthFailure {
   status?: number | null;
 }
 
-/** An auth-service failure → the one line the user sees. A 422 "otp_disabled" on the link path means no account for
- *  that email (signInWithOtp with shouldCreateUser: false) → "Invite only.". Unknown codes keep the service's own
- *  message (better a true sentence than a vague one). */
+/** An auth-service failure → the one line the user sees. Unknown codes keep the service's own message (better a true
+ *  sentence than a vague one). */
 export function authErrorLine(err: AuthFailure): string {
   const code = err.code ?? "";
   const msg = err.message ?? "";
@@ -109,19 +88,14 @@ export function authErrorLine(err: AuthFailure): string {
 }
 
 /** The field an error line belongs under, per path. */
-export function errorField(path: "link" | "password" | "invite" | "resend", line: string): AuthField {
-  if (path === "resend") return "sent";
+export function errorField(path: "password" | "invite", line: string): AuthField {
   if (path === "password") return line === AUTH_ERRORS.wrongPassword || line === AUTH_ERRORS.needPassword ? "password" : "email";
-  if (path === "invite") {
-    if (line === AUTH_ERRORS.inviteInvalid || line === AUTH_ERRORS.needCode) return "code";
-    if (line === AUTH_ERRORS.shortPassword) return "invitePassword";
-    return "inviteEmail";
-  }
-  return "email";
+  if (line === AUTH_ERRORS.inviteInvalid || line === AUTH_ERRORS.needCode) return "code";
+  if (line === AUTH_ERRORS.shortPassword || line === AUTH_ERRORS.needPassword) return "invitePassword";
+  return "inviteEmail";
 }
 
-/** The view a URL asks for (u7 BRIEF §4: `/login`, `/login?view=invite`). "sent" is a result, never a URL: a reload
- *  of it has no address to show, so it opens on sign in. */
+/** The view a URL asks for (u7 BRIEF §4: `/login`, `/login?view=invite`). */
 export function viewFromParam(v: string | null | undefined): AuthView {
   return v === "invite" ? "invite" : "signin";
 }
