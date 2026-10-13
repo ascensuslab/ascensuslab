@@ -143,3 +143,45 @@
 .plb-sheet .note{font-size:12.5px;color:var(--m-mute)}
 .plb-root .plb-sheet .dl .m{font-size:12.5px;font-weight:500;opacity:.65}
 .plb-root .plb-sheet .ol svg{margin-right:6px}
+
+/* Side by side (U9, 2026-10-13 — Daniel's option A, design/showcase/sbs-mock/index.html?v=a; ComparePair.tsx): the top
+   bar's toggle, the pair (Original | Output) with its tags, "⇄ Swap sides" above, one shared bar under. Desktop: the
+   pair sits between the arrows (it measures that room); the phone: the media area, inset 10 20 (350 wide at 390). */
+.lb-top .lb-sbs{width:auto;padding:0 10px;gap:7px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.lb-cmp{position:relative;flex:1;align-self:stretch;min-width:0;display:flex;align-items:center;justify-content:center}
+.lb-mid>.lb-cmp:only-child{margin:0 56px}
+.lb-col{display:flex;flex-direction:column;align-items:center;min-width:0}
+.lb-swap{height:26px;flex:none;margin-bottom:8px;padding:0 9px;border:0;border-radius:5px;background:var(--m-glass-2);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;display:flex;align-items:center}
+.lb-swap:hover{background:var(--m-glass-3)}
+.lb-two{display:flex;align-items:flex-start;gap:14px}
+.lb-two.flip{flex-direction:row-reverse}
+.lb-one{position:relative;flex:none;border-radius:6px;overflow:hidden;background:#000;box-shadow:var(--m-shadow)}
+.lb-one>video,.lb-one>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.lb-tag{position:absolute;left:10px;top:10px;max-width:calc(100% - 20px);height:22px;box-sizing:border-box;padding:0 8px;border-radius:4px;
+  background:rgba(0,0,0,.5);color:#fff;font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap;
+  pointer-events:none}
+.lb-tag i{min-width:0;overflow:hidden;text-overflow:ellipsis;font-style:normal;font-weight:400;opacity:.8;font-family:var(--font-num);font-size:11px}
+.lb-shared{align-self:stretch;height:36px;flex:none;margin-top:18px;box-sizing:border-box;padding:0 12px;border-radius:6px;background:var(--m-glass-2);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;gap:12px;font-family:var(--font-num);font-size:12px;
+  font-variant-numeric:tabular-nums;white-space:nowrap;min-width:0}
+.lb-shared .b{border:0;padding:0;background:none;display:flex;align-items:center;gap:6px;flex:none;cursor:pointer;font-family:var(--font-num);font-size:12px}
+.lb-shared .tm{flex:none}
+.lb-shared .trk{position:relative;flex:1;min-width:24px;height:2px;background:var(--m-edge-2);cursor:pointer}
+.lb-shared .trk::before{content:"";position:absolute;left:0;right:0;top:-8px;bottom:-8px}
+.lb-shared .trk i{display:block;height:100%;background:var(--m-ink)}
+.lb-shared .both{flex:none;color:var(--m-mute);margin-right:-6px}
+.lb-shared .snd{color:var(--m-mute)}
+.lb-shared .snd svg{color:var(--m-ink)}
+/* the phone: 8 px apart, the Swap button 6 above, the bar 14 under, the bar's words tighter to fit 350 px */
+.lb-cmp.phone{position:absolute;inset:10px 20px}
+.lb-cmp.phone .lb-two{gap:8px}
+.lb-cmp.phone .lb-swap{margin-bottom:6px}
+.lb-cmp.phone .lb-shared{margin-top:14px;padding:0 10px;gap:7px}
+.lb-cmp.phone .lb-shared .both,.lb-cmp.phone .lb-shared .snd{font-family:var(--font-ui)} /* the mono words do not fit 350 px */
+.lb-cmp.phone .lb-shared .both{margin-right:-3px}
+.lb-cmp.phone .lb-shared .snd{gap:4px}
+.plb-abar{flex:none}
+.plb-abar .hl-abar{position:relative;z-index:auto}
+.plb-abar .hl-abar .sec{width:auto;padding:0 14px;font-size:15px;font-weight:600}
+.plb-root:has(.plb-abar) .plb-strip{height:72px;padding-bottom:2px}

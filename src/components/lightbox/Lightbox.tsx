@@ -18,12 +18,19 @@
 //     Trending); Copy id ("Copied" 1.4 s).
 //   - Keys (capture phase — an open overlay owns the keyboard): ← / → in the page's order and filters, i toggles the
 //     panel, esc closes, space plays / pauses.
+//   - Side by side (U9, 2026-10-13 — Daniel's option A, design/showcase/sbs-mock/): when the item has an original to
+//     compare with (compareSourceOf — the Made from Clip, or a picture's first picture), the top bar gets "Side by side"
+//     before Details (the icon + the word, .on while compare is on, tooltip "Side by side (c)") and the keys read
+//     "← → · i · c · esc"; c toggles it. Compare on → ComparePair.tsx in place of the player (Original | Output, one
+//     shared bar). The mode is kept for the lightbox's session (→ to an item without an original shows the output alone;
+//     the next one with an original compares again); a fresh open starts with it off.
 //   - Phone (below 700 px): PhoneLightbox.tsx — the phone package's full-screen layer with the details sheet.
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import VideoStill from "@/components/ui/VideoStill";
 import PhoneLightbox from "@/components/lightbox/PhoneLightbox";
+import ComparePair from "@/components/lightbox/ComparePair";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
@@ -34,6 +41,8 @@ import {
   COPIED_MS,
   LB_COPY,
   clockOf,
+  compareHeightOf,
+  compareSourceOf,
   fileMetaOf,
   lbMetaOf,
   mediaHeightOf,
@@ -65,6 +74,9 @@ const I_SPARK = "M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9
 const I_WF = "M4 4.5h6.5v5H4z M13.5 14.5H20v5h-6.5z M7.25 9.5v4.5a3 3 0 0 0 3 3h3.25";
 const I_EXT = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
 const I_COPY = "M9 9h10v11H9z M5 15V4h10";
+// Side by side: two rounded rectangles side by side (sbs-mock A's icon: rects 3,4 8×16 and 13,4 8×16, rx 1.5)
+const I_SBS =
+  "M4.5 4h5A1.5 1.5 0 0 1 11 5.5v13A1.5 1.5 0 0 1 9.5 20h-5A1.5 1.5 0 0 1 3 18.5v-13A1.5 1.5 0 0 1 4.5 4z M14.5 4h5A1.5 1.5 0 0 1 21 5.5v13A1.5 1.5 0 0 1 19.5 20h-5A1.5 1.5 0 0 1 13 18.5v-13A1.5 1.5 0 0 1 14.5 4z";
 
 /** A small thumb: a video's still (never the mp4; the item's own poster when it has one), a picture's 200 / 64 variant. */
 function Thumb({ url, video, width, poster, className, style }: { url: string; video: boolean; width: 64 | 200; poster?: string; className?: string; style?: CSSProperties }) {
@@ -74,7 +86,7 @@ function Thumb({ url, video, width, poster, className, style }: { url: string; v
 }
 
 /** The stage's player: the original, autoplaying with sound, looped; our own controls over it. */
-function Player({ item }: { item: LbItem }) {
+function Player({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   const ref = useRef<HTMLVideoElement | null>(null);
   const [t, setT] = useState(0);
   const [len, setLen] = useState(item.seconds);
@@ -106,7 +118,12 @@ function Player({ item }: { item: LbItem }) {
         muted={muted}
         onClick={toggle}
         onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setLen(e.currentTarget.duration)}
+        onLoadedMetadata={(e) => {
+          const v = e.currentTarget;
+          if (Number.isFinite(v.duration)) setLen(v.duration);
+          // back from Side by side: carry on where the pair was
+          if (startAt > 0 && startAt < v.duration) v.currentTime = startAt;
+        }}
         onPlay={() => setPaused(false)}
         onPause={() => setPaused(true)}
       />
@@ -186,10 +203,30 @@ export default function Lightbox({
   // the panel: open on open (as drawn); i / Details / Hide toggle it
   const [panel, setPanel] = useState(true);
   const [copied, setCopied] = useState<string | null>(null);
+  // Side by side (U9): what the viewer asked for, kept while the lightbox stays open; drawn only for an item with an
+  // original (`cmp` below). A fresh open starts with it off — reset on close, in render (React's "adjust state when a
+  // prop changes" pattern; no effect).
+  const [compareWanted, setCompareWanted] = useState(false);
+  const [wasOpen, setWasOpen] = useState(openKey !== null);
+  if ((openKey !== null) !== wasOpen) {
+    setWasOpen(openKey !== null);
+    if (openKey === null) setCompareWanted(false);
+  }
+  // where the player that mounts next starts: the time the other one was at when the mode was switched (same item only)
+  const [handoff, setHandoff] = useState<{ key: string; t: number } | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (copyTimer.current) clearTimeout(copyTimer.current);
   }, []);
+
+  const source = item && variant !== "trending" ? compareSourceOf(item) : null;
+  const cmp = compareWanted && !!source;
+  const toggleCompare = () => {
+    if (!item || !source) return;
+    const v = document.querySelector<HTMLVideoElement>(".lb-root .lb-vid, .plb-root .lb-vid, .plb-root .plb-vid");
+    setHandoff(v && v.currentTime > 0 ? { key: item.key, t: v.currentTime } : null);
+    setCompareWanted(!cmp);
+  };
 
   const step = (d: number) => {
     const next = items[Math.max(0, Math.min(items.length - 1, index + d))];
@@ -216,6 +253,9 @@ export default function Lightbox({
       } else if (e.key === "i" || e.key === "I") {
         own();
         setPanel(!panel);
+      } else if ((e.key === "c" || e.key === "C") && source) {
+        own();
+        toggleCompare();
       } else if (e.key === " ") {
         const v = document.querySelector<HTMLVideoElement>(".lb-root .lb-vid");
         if (v) {
@@ -227,10 +267,25 @@ export default function Lightbox({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [item, index, items, onOpen, panel]);
+    // toggleCompare reads only state listed here (item, source, cmp)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item, index, items, onOpen, panel, source, cmp]);
 
   if (!item) return null;
-  if (phone) return <PhoneLightbox items={items} index={index} onOpen={onOpen} variant={variant} onDownload={onDownload} />;
+  const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
+  if (phone)
+    return (
+      <PhoneLightbox
+        items={items}
+        index={index}
+        onOpen={onOpen}
+        variant={variant}
+        onDownload={onDownload}
+        compare={cmp}
+        onCompare={source ? toggleCompare : undefined}
+        startAt={startAt}
+      />
+    );
   const many = items.length > 1;
   const trend = variant === "trending";
   const h = mediaHeightOf(item.ar);
@@ -253,7 +308,13 @@ export default function Lightbox({
           <span className="id">{item.id}</span>
           <span className="meta">{lbMetaOf(item, index, items.length, variant)}</span>
           <span className="sp" />
-          <span className="keys">{many ? LB_COPY.keys : LB_COPY.keysOne}</span>
+          <span className="keys">{source ? (many ? LB_COPY.keysCompare : LB_COPY.keysOneCompare) : many ? LB_COPY.keys : LB_COPY.keysOne}</span>
+          {source && (
+            <button type="button" className={`lb-btn lb-sbs${cmp ? " on" : ""}`} title={LB_COPY.tipCompare} aria-pressed={cmp} data-sbs onClick={toggleCompare}>
+              <Svg size={15} d={I_SBS} sw={2} />
+              {LB_COPY.sideBySide}
+            </button>
+          )}
           <button type="button" className={`lb-btn${panel ? " on" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={panel} onClick={() => setPanel(!panel)}>
             <Svg size={15} d={I_INFO} />
           </button>
@@ -270,19 +331,23 @@ export default function Lightbox({
               <Svg size={22} d={I_PREV} sw={1.4} />
             </button>
           )}
-          <div
-            className="lb-media"
-            style={{ height: `min(${h}px, 100%)`, aspectRatio: String(item.ar > 0 ? item.ar : 9 / 16) }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {item.video ? (
-              <Player key={item.key} item={item} />
-            ) : (
-              // the original picture (never a thumb — originals are sacred, the stage shows the file)
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={item.key} src={item.url} alt="" className="lb-img" draggable={false} />
-            )}
-          </div>
+          {cmp && source ? (
+            <ComparePair key={item.key} item={item} source={source} maxH={compareHeightOf(item.ar)} startAt={startAt} />
+          ) : (
+            <div
+              className="lb-media"
+              style={{ height: `min(${h}px, 100%)`, aspectRatio: String(item.ar > 0 ? item.ar : 9 / 16) }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {item.video ? (
+                <Player key={item.key} item={item} startAt={startAt} />
+              ) : (
+                // the original picture (never a thumb — originals are sacred, the stage shows the file)
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={item.key} src={item.url} alt="" className="lb-img" draggable={false} />
+              )}
+            </div>
+          )}
           {many && (
             <button type="button" className="lb-arrow" title={LB_COPY.tipNext} aria-label={LB_COPY.tipNext} disabled={index === items.length - 1} onClick={(e) => (e.stopPropagation(), step(1))}>
               <Svg size={22} d={I_NEXT} sw={1.4} />

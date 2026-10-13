@@ -21,14 +21,20 @@
 //   Region, Views, Status, Tags), the note 12.5 --m-mute, Download original (48 primary + "MP4 · 12 MB" at .65), Copy id ·
 //   Open original ↗ (44 outlined). `onDownload` replaces the default download (Trending copies to our storage first);
 //   `poster` (an item's own still) feeds the stage and the strip, so a thumb never probes the mp4.
+//   Side by side (U9, 2026-10-13 — Daniel's option A, design/showcase/sbs-mock/A-phone.png): an item with an original to
+//   compare with (Lightbox.tsx passes `onCompare`) gets the action bar under the strip — Details (secondary) and
+//   "Side by side" (primary, "Side by side ✓" while on); on → ComparePair.tsx in the media area (171 × 304 at 390 for a
+//   9:16 pair, the tags, "⇄ Swap sides" above, the shared bar under). Only the toggle leaves the mode.
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import VideoStill from "@/components/ui/VideoStill";
+import ActionBar from "@/components/shell/ActionBar";
+import ComparePair from "@/components/lightbox/ComparePair";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
-import { COPIED_MS, LB_COPY, clockOf, fileMetaOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
+import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, fileMetaOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
 
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke={fill ? "none" : "currentColor"} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -43,7 +49,10 @@ const I_PAUSE = "M6 4.5h4v15H6z M14 4.5h4v15h-4z";
 const I_DOWN = "M12 4v11 M7 10.5l5 5 5-5 M5 20h14";
 const I_EXT = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
 
-function Stage({ item }: { item: LbItem }) {
+/** the phone pair's height before its room clamps it (ComparePair measures the media area; this is the first paint) */
+const PHONE_CMP_MAX = 560;
+
+function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   const ref = useRef<HTMLVideoElement | null>(null);
   const [t, setT] = useState(0);
   const [len, setLen] = useState(item.seconds);
@@ -71,7 +80,11 @@ function Stage({ item }: { item: LbItem }) {
         playsInline
         onClick={toggle}
         onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setLen(e.currentTarget.duration)}
+        onLoadedMetadata={(e) => {
+          const v = e.currentTarget;
+          if (Number.isFinite(v.duration)) setLen(v.duration);
+          if (startAt > 0 && startAt < v.duration) v.currentTime = startAt;
+        }}
         onPlay={() => setPaused(false)}
         onPause={() => setPaused(true)}
       />
@@ -83,7 +96,7 @@ function Stage({ item }: { item: LbItem }) {
   );
 }
 
-export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload }: {
+export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, startAt = 0 }: {
   items: readonly LbItem[];
   index: number;
   onOpen: (key: string | null) => void;
@@ -92,6 +105,12 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   onDownload?: LbDownload;
   /** the details sheet open on first render (P-Feed-Lightbox's `lightbox-info`; the goldens) */
   infoOpen?: boolean;
+  /** Side by side is on (Lightbox.tsx owns the mode — it is kept across items for the lightbox's session) */
+  compare?: boolean;
+  /** toggles Side by side; absent = this item has no original to compare with (no action bar) */
+  onCompare?: () => void;
+  /** where the player that mounts starts (the time the other one was at when the mode was switched) */
+  startAt?: number;
 }) {
   const item = items[index];
   const [info, setInfo] = useState(infoOpen);
@@ -118,6 +137,8 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   };
   const trend = variant === "trending";
   const download = () => void (onDownload ? onDownload(item) : downloadUrl(item.url));
+  const source = onCompare && !trend ? compareSourceOf(item) : null;
+  const cmp = compare && !!source;
   return (
     <section className="plb-root" role="dialog" aria-modal="true" aria-label={item.id} data-lightbox data-phone>
       <span className="plb-ground" aria-hidden="true" />
@@ -132,14 +153,19 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           </span>
         )}
         <span className="sp" />
-        <button type="button" className={`plb-44${info ? " on" : ""}`} aria-label={LB_COPY.details} aria-pressed={info} onClick={() => setInfo((o) => !o)}>
+        {/* the action bar (an item with an original — U9) carries Details itself; the strip's ⓘ would be the same control twice */}
+        {!source && <button type="button" className={`plb-44${info ? " on" : ""}`} aria-label={LB_COPY.details} aria-pressed={info} onClick={() => setInfo((o) => !o)}>
           <span className="v">
             <Svg size={19} d={I_INFO} />
           </span>
-        </button>
+        </button>}
       </div>
       <div className="plb-media">
-        <Stage key={item.key} item={item} />
+        {cmp && source ? (
+          <ComparePair key={item.key} item={item} source={source} phone maxH={PHONE_CMP_MAX} startAt={startAt} />
+        ) : (
+          <Stage key={item.key} item={item} startAt={startAt} />
+        )}
       </div>
       {trend && item.caption && (
         <div className="plb-cap">
@@ -182,6 +208,14 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
               )}
             </button>
           ))}
+        </div>
+      )}
+      {source && (
+        <div className="plb-abar">
+          <ActionBar
+            secondary={{ label: LB_COPY.details, icon: <span className="w">{LB_COPY.details}</span>, onClick: () => setInfo((o) => !o) }}
+            primary={{ verb: cmp ? `${LB_COPY.sideBySide} ✓` : LB_COPY.sideBySide, onClick: onCompare }}
+          />
         </div>
       )}
       {info && trend && (

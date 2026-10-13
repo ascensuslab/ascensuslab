@@ -335,6 +335,7 @@ const ALLOWED_VIDEO: Record<string, [number, string]> = {
   "src/components/ui/VideoStill.tsx": [2, "the probe (a video with no poster yet; capped) and the hover player"],
   "src/components/lightbox/Lightbox.tsx": [1, "the Hairline lightbox's stage player (the original, sound, our controls)"],
   "src/components/lightbox/PhoneLightbox.tsx": [1, "the phone lightbox's stage player (the original, sound, the play chip)"],
+  "src/components/lightbox/ComparePair.tsx": [2, "U9 (2026-10-13) Side by side: the two stage players while compare is on — the original (muted, its own file) and the output (the sound); drawn in place of the stage player, only on the toggle"],
 };
 // preload="metadata" / preload="auto" may only appear in these (the probe / hover and the scrubber / stage players)
 const ALLOWED_PRELOAD: Record<string, number> = {

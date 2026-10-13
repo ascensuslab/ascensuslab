@@ -16,6 +16,10 @@
 //   (k) the markup: the tiles' states (the length, Failed, the running blur class, the open outline), rows vs squares,
 //       the headings, zero <video>; the filter popover's strings; the tools' tooltips
 //   (l) the lightbox's item (lightboxItemOf): Made from, the Info rows, the file, Open workflow
+//   (m) U9 (2026-10-13) the lightbox's "Side by side": compareSourceOf (a video → its own-storage Clip, a picture → its
+//       first own-storage picture, else none), the words, the top bar's button + the keys hint only with an original
+//       (never on Trending), off on open; ComparePair's markup (two players — the original muted, the output with the
+//       sound — the tags, "⇄ Swap sides", the shared bar; pictures: two files, no bar); the phone's action bar
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -42,6 +46,10 @@ import {
   type FeedRuns,
   type FeedStatus,
 } from "@/components/feed/feedItems";
+import LightboxMod from "@/components/lightbox/Lightbox";
+import PhoneLightboxMod from "@/components/lightbox/PhoneLightbox";
+import ComparePairMod from "@/components/lightbox/ComparePair";
+import { LB_COPY, compareHeightOf, compareSourceOf, shortNameOf, type LbItem } from "@/components/lightbox/lightboxModel";
 import type { Job } from "@/lib/jobs";
 import type { CharacterWithAssets } from "@/lib/characters";
 
@@ -51,6 +59,9 @@ const FeedGrid = comp(FeedGridMod);
 const FeedFilter = comp(FeedFilterMod);
 const FeedTools = comp(FeedToolsMod);
 const FeedFilterSheet = comp(FeedFilterSheetMod);
+const Lightbox = comp(LightboxMod);
+const PhoneLightbox = comp(PhoneLightboxMod);
+const ComparePair = comp(ComparePairMod);
 
 let pass = 0;
 let fail = 0;
@@ -472,6 +483,85 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ]);
   const old = lightboxItemOf(feedItemsOf([row("2fd00000-0000-4000-8000-000000000001", 5, { wan: undefined, atlasUsd: undefined, settings: undefined, width: 704, height: 1280 }, { model: "sky" })], new Map())[0]);
   check("(l) an old row: nothing known to make it from → no Made from; its name; no zero cost", [old.sources.length, old.name, old.info.find((r) => r.label === "Cost")?.value.match(/\$0(?:\.0+)?(?:\s|$)/) ?? null], [0, "SKY", null]);
+}
+
+// ── (m) Side by side ──────────────────────────────────────────────────────────────────────────────────────────
+{
+  const ST = "https://storage.realstagram.ai";
+  const U = "9834611f-1c9d-4374-b6cb-e2c761cec2c4";
+  const clipUrl = `${ST}/uploads/${U}/1790457200795-e3b258df.mp4`;
+  const outUrl = (k: number, ext = "mp4") => `${ST}/generations/${U}/r${k}/output_0.${ext}`;
+  const vid = (k: number, extra: Partial<LbItem> = {}): LbItem => ({
+    key: `k${k}`, url: outUrl(k), video: true, ar: 9 / 16, ratio: "9:16", id: `325${k}`, name: "Video · Wan 3.0", seconds: 14,
+    sources: [
+      { label: "Clip", meta: "1790457200795-e3b258df.mp4 · 0:14", thumb: clipUrl, video: true, url: clipUrl },
+      { label: "Face", meta: "Elena/Valentine · @Image1", thumb: `${ST}/characters/${U}/face.jpg`, url: `${ST}/characters/${U}/face.jpg` },
+    ],
+    info: [], file: { type: "MP4", bytes: null }, link: null, thumb: outUrl(k), ...extra,
+  });
+  const photo = `${ST}/uploads/${U}/canvas.png`;
+  const pic = (k: number, extra: Partial<LbItem> = {}): LbItem => vid(k, {
+    url: outUrl(k, "png"), video: false, ar: 3 / 4, ratio: "3:4", name: "Image · Qwen 2.1", thumb: outUrl(k, "png"),
+    sources: [{ label: "Photo", meta: "canvas.png", thumb: photo, url: photo }, { label: "Face", meta: "Elena/Valentine", thumb: `${ST}/characters/${U}/face.jpg`, url: `${ST}/characters/${U}/face.jpg` }],
+    ...extra,
+  });
+  const noUrl = vid(7, { sources: [{ label: "Clip", meta: "clip01.mp4", thumb: clipUrl, video: true }] });
+  const foreign = vid(8, { sources: [{ label: "Clip", meta: "r.mp4", thumb: null, video: true, url: "https://cdn.agency.example/r.mp4" }] });
+  const picsOnly = vid(9, { sources: [{ label: "Face", meta: "Elena/Valentine", thumb: photo, url: photo }] });
+  check("(m) compareSourceOf: a video → its Clip; a picture → its first picture (the photo); no file / another host / no clip → none", [
+    compareSourceOf(vid(1))?.label, compareSourceOf(pic(2))?.url, compareSourceOf(noUrl), compareSourceOf(foreign), compareSourceOf(picsOnly),
+    compareSourceOf(pic(3, { sources: [{ label: "Clip", meta: "c", thumb: clipUrl, video: true, url: clipUrl }] })),
+  ], ["Clip", photo, null, null, null, null]);
+  check("(m) the words", [LB_COPY.sideBySide, LB_COPY.tipCompare, LB_COPY.swapSides, LB_COPY.bothPlay, LB_COPY.original, LB_COPY.output, LB_COPY.keysCompare, LB_COPY.keysOneCompare], [
+    "Side by side", "Side by side (c)", "⇄ Swap sides", "both play together ·", "Original", "Output", "← → · i · c · esc", "i · c · esc",
+  ]);
+  check("(m) the tag's short name; the pair's height (the mock's 601 at 900 for a 9:16)", [shortNameOf(clipUrl), shortNameOf(`${ST}/a/My%20clip.MOV?x=1`), compareHeightOf(9 / 16), compareHeightOf(3 / 4), compareHeightOf(16 / 9)], [
+    "1790457200795-e3b258df", "My clip", 601, 548, 442,
+  ]);
+  const items = [vid(1), noUrl, pic(2)];
+  const top = (html: string) => html.slice(html.indexOf('<div class="lb-top"'), html.indexOf('<div class="lb-mid"'));
+  const with1 = renderToStaticMarkup(h(Lightbox, { items, openKey: "k1", onOpen: () => {} }));
+  const t1 = top(with1);
+  check("(m) with an original: \"Side by side\" before Details (the tooltip, off, aria-pressed), the keys with c", [
+    [...t1.matchAll(/title="([^"]+)"/g)].map((m) => m[1]),
+    count(t1.match(/<button [^>]*data-sbs[^>]*>/)?.[0] ?? "", 'aria-pressed="false"'),
+    count(t1, ">Side by side</button>"),
+    count(t1, ">← → · i · c · esc<"),
+    count(t1, "lb-sbs on"),
+  ], [["Side by side (c)", "Details · i", "Download", "Close · esc"], 1, 1, 1, 0]);
+  check("(m) off on open: the one stage player, no pair", [count(with1, "<video"), count(with1, "data-compare"), count(with1, 'class="lb-ctl"')], [1, 0, 1]);
+  const without = top(renderToStaticMarkup(h(Lightbox, { items, openKey: "k7", onOpen: () => {} })));
+  check("(m) without an original (no file): no button, the keys as before", [count(without, "data-sbs"), count(without, ">← → · i · esc<")], [0, 1]);
+  const one = top(renderToStaticMarkup(h(Lightbox, { items: [vid(1)], openKey: "k1", onOpen: () => {} })));
+  check("(m) one item with an original: \"i · c · esc\"", [count(one, ">i · c · esc<"), count(one, "data-sbs")], [1, 1]);
+  const picTop = top(renderToStaticMarkup(h(Lightbox, { items, openKey: "k2", onOpen: () => {} })));
+  check("(m) a picture made from a picture: the button too", count(picTop, "data-sbs"), 1);
+  const tr = top(renderToStaticMarkup(h(Lightbox, { items, openKey: "k1", onOpen: () => {}, variant: "trending" })));
+  check("(m) Trending: never", [count(tr, "data-sbs"), count(tr, ">← → · i · esc<")], [0, 1]);
+  const pair = renderToStaticMarkup(h(ComparePair, { item: vid(1), source: compareSourceOf(vid(1))!, maxH: compareHeightOf(9 / 16) }));
+  const vids = [...pair.matchAll(/<video [^>]*>/g)].map((m) => m[0]);
+  check("(m) the pair: two players — Original (its own file, its poster, muted) then Output (its file, the sound)", [
+    vids.length,
+    vids.map((v) => v.match(/src="([^"]+)"/)?.[1]),
+    vids.map((v) => v.match(/poster="([^"]+)"/)?.[1]),
+    vids.map((v) => / muted=""/.test(v)),
+  ], [2, [clipUrl, outUrl(1)], [`${clipUrl}.poster.jpg`, `${outUrl(1)}.poster.jpg`], [true, false]]);
+  const words = (html: string) => html.replace(/<[^>]+>/g, "|").split("|").filter((x) => x.trim());
+  check("(m) the pair's words: Swap · the tags · the shared bar", words(pair), ["⇄ Swap sides", "Original", "1790457200795-e3b258df", "Output", "3251", "0:00 / 0:14", "both play together ·", "output"]);
+  check("(m) the pair: the same height (601), each its shape (338 wide); one bar, no single-player controls", [
+    [...pair.matchAll(/style="width:(\d+)px;height:(\d+)px"/g)].map((m) => `${m[1]}×${m[2]}`), count(pair, 'class="lb-shared"'), count(pair, "lb-ctl"),
+  ], [["338×601", "338×601"], 1, 0]);
+  const ppair = renderToStaticMarkup(h(ComparePair, { item: pic(2), source: compareSourceOf(pic(2))!, maxH: compareHeightOf(3 / 4) }));
+  check("(m) pictures: the two files (never thumbs), no player, no bar", [count(ppair, "<video"), [...ppair.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]), count(ppair, "lb-shared"), words(ppair)], [
+    0, [photo, outUrl(2, "png")], 0, ["⇄ Swap sides", "Original", "canvas", "Output", "3252"],
+  ]);
+  const abar = (html: string) => (html.includes('<div class="plb-abar"') ? words(html.slice(html.indexOf('<div class="plb-abar"'))).slice(0, 2) : null);
+  const pOff = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {} }));
+  const pOn = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {}, compare: true }));
+  const pNone = renderToStaticMarkup(h(PhoneLightbox, { items, index: 1, onOpen: () => {}, onCompare: () => {}, compare: true }));
+  check("(m) phone: the action bar — Details · Side by side (✓ while on); the pair in the media area; none without an original", [
+    abar(pOff), count(pOff, "data-compare"), abar(pOn), count(pOn, 'class="lb-cmp phone"'), count(pOn, "<video"), abar(pNone), count(pNone, "data-compare"),
+  ], [["Details", "Side by side"], 0, ["Details", "Side by side ✓"], 1, 2, null, 0]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

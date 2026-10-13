@@ -2,6 +2,10 @@
 // look="panel"). Pure: the page hands the lightbox a list of LbItem (its own order and filters — the strip and the
 // arrows follow it), the lightbox draws them. The Feed builds its items in feed/feedItems.ts (lightboxItemOf); the
 // Trending variant (U6) fills the same shape with its Reel rows.
+// U9 (2026-10-13, Daniel: option A "Side by side" from design/showcase/sbs-mock/): compareSourceOf picks the original to
+// play beside the output; the words below are the brief's (opus5-changes/2026-10-12-hairline/u9/BRIEF.md).
+
+import { isOwnStorageUrl } from "@/lib/media";
 
 /** "feed" = an output (Made from + Info, Open workflow); "trending" = a reel (Reel rows, Open original ↗). */
 export type LbVariant = "feed" | "trending";
@@ -91,6 +95,17 @@ export const LB_COPY = {
   onTrending: "On Trending",
   keys: "← → · i · esc",
   keysOne: "i · esc",
+  // U9 "Side by side": the keys hint gains c when the item has an original to compare with
+  keysCompare: "← → · i · c · esc",
+  keysOneCompare: "i · c · esc",
+  sideBySide: "Side by side",
+  tipCompare: "Side by side (c)",
+  swapSides: "⇄ Swap sides",
+  bothPlay: "both play together ·",
+  original: "Original",
+  output: "Output",
+  /** the shared bar's sound control names where the sound comes from (sbs-mock A: "🔈 output") */
+  soundFrom: "output",
   tipDetails: "Details · i",
   tipDownload: "Download",
   tipClose: "Close · esc",
@@ -102,6 +117,33 @@ export const LB_COPY = {
   openItem: (id: string) => `Open ${id}`,
   views: (v: string) => `${v} views`,
 } as const;
+
+/** The original to show beside the output (U9 "Side by side"): a video output → the first "Made from" source that is a
+ *  video with a file (the Clip); a picture output → the first picture source with a file (a swap's photo, an edit's
+ *  picture). Only a file on OUR storage plays (isOwnStorageUrl — own-storage URLs only reach the player, CLAUDE.md);
+ *  anything else → null (no button, no key, nothing drawn). Trending reels carry no sources, so they never compare. */
+export function compareSourceOf(item: Pick<LbItem, "video" | "sources">): LbSource | null {
+  const s = item.sources.find((x) => (item.video ? x.video === true : !x.video) && !!x.url);
+  return s && isOwnStorageUrl(s.url) ? s : null;
+}
+
+/** The tag's short name for the original: its file's name without the folder, the query or the extension
+ *  ("…/uploads/u/1790457200795-e3b258df.mp4" → "1790457200795-e3b258df"); the tag ellipsises a long one. */
+export function shortNameOf(url: string): string {
+  const last = url.split("#")[0].split("?")[0].split("/").pop() ?? "";
+  let name = last;
+  try {
+    name = decodeURIComponent(last);
+  } catch {
+    // a malformed escape: the raw segment
+  }
+  return name.replace(/\.[a-z0-9]{2,5}$/i, "");
+}
+
+/** The players' height in Side by side on the desktop: what one player gets today, less the room the Swap button and
+ *  the shared bar take — the mock's 601 px for a 9:16 at 900 (680 × 601 / 680), the same share for 3:4 and 16:9. The
+ *  pair is then clamped to the room it has (ComparePair). */
+export const compareHeightOf = (ar: number): number => Math.round((mediaHeightOf(ar) * 601) / 680);
 
 /** How long "Copied" shows (README "Copy id … shows Copied for 1.4 s"). */
 export const COPIED_MS = 1400;
