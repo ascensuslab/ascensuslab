@@ -20,6 +20,8 @@
 //   carousel  character → script{the reading: ANALYSE + the styles' words, the schema, the slides} → llm "Read the
 //             photo" → script{plan the slides: one prompt per slide, its pictures} → model{Nano Banana 2 edit, map, 4 at
 //             a time, a declined slide sent again once}
+//   E1 (2026-10-12): every llm and paid step retries ONCE on a transient failure (`retry: { on: "transient", times: 1 }`;
+//             the carousel's edits `on: ["declined", "transient"]`) — the definitions' only change since S3
 //   upscale   measure → model{the BytePlus upscaler} (no call to read, no logic around one)
 // The inputs are version 2's, key for key (the Run sheet and the presets depend on them; today's bars' defaults — an
 // empty Run sheet behaves like an untouched bar); only the words that named the old switch changed (Daniel, 2026-10-07:
@@ -390,9 +392,17 @@ export function builtinLimitProblems(defs: Defs = BUILTINS): string[] {
     );
     for (const [k, v] of Object.entries(fixed)) expect(p, `carousel.steps.edit.with.${k}`, edit.with[k], v);
     expect(p, "carousel.steps.edit.concurrency", edit.concurrency, CAROUSEL_SUBMIT_PARALLEL);
-    expect(p, "carousel.steps.edit.retry", edit.retry, { on: "declined", times: 1 });
+    expect(p, "carousel.steps.edit.retry", edit.retry, { on: ["declined", "transient"], times: 1 });
   }
   timeoutAtLeast("carousel", "edit", MODEL_RUN_TIMEOUT_MS / 1000);
+  // E1 (2026-10-12): every llm and paid step retries ONCE on a transient failure (a timeout, an unreachable LLM, the run
+  // core's "Ran out of time …" before anything was sent) — never on a refusal or a decline (the carousel's edits: above)
+  for (const slug of BUILTIN_SLUGS) {
+    for (const s of defs[slug].steps) {
+      if ((s.kind !== "llm" && !registry[s.kind]?.paid) || (slug === "carousel" && s.key === "edit")) continue;
+      expect(p, `${slug}.steps.${s.key}.retry`, s.retry, { on: "transient", times: 1 });
+    }
+  }
 
   // ── RAW (2026-10-07): the llm steps' requests = the old paths' own (the model, the sampling, the response format) ──
   const llmStep = (slug: BuiltinSlug, key: string, want: Record<string, unknown>) => {

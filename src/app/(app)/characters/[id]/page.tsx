@@ -1,8 +1,12 @@
 "use client";
 
-// One character: its pictures, defaults and videos (docs/CHARACTERS_BULK_WAN.md §7).
+// One character (Hairline U5; README §6 "One character"): references, voice, agency names, Made with.
 // Shell + auth live in (app)/layout.tsx.
 
+import "@/components/characters/characters.css";
+import "@/components/feed/feed.css";
+import "@/components/lightbox/lightbox.css";
+import "@/components/library/library.css";
 import { useParams } from "next/navigation";
 import CharacterPage from "@/components/characters/CharacterPage";
 

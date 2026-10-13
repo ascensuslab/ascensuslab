@@ -1,16 +1,24 @@
 // Media UI golden (INSTANT, 2026-10-06 — docs/INSTANT.md §1 rule 1 "a grid never opens a video", §3 "VideoStill";
 // opus5-changes/2026-10-06-instant/b-video-still): offline, no network, no browser. The pure parts the stills run on
-// (the error chain's steps, the probe's URL, the slot gate) and VideoStill / CardMedia / GenCard / the Studio gallery
+// (the error chain's steps, the probe's URL, the slot gate) and VideoStill / CardMedia / the lightboxes
 // rendered to a string (react-dom/server — effects never run, so this is what a page paints before anything loads):
 //   (a) a video on our storage → ONE <img>: the cdn-cgi variant of `…mp4.poster.jpg` at 400, no <video>
 //   (b) an explicit poster on another host (Trending's poster_url) → that poster, untouched (thumbUrl passes it)
 //   (c) another host's mp4 with no poster → no <img>, straight to the probe — which mounts only once near the
 //       viewport and granted a slot (so nothing at first paint); its URL is `…#t=0.5`
 //   (d) a blob: preview → the probe at once, <video preload="metadata"> on the bare blob URL
-//   (e) the Studio gallery with three done video rows → three stills, zero <video>
-//   (f) RB1 (2026-10-07): the feed with a workflow's runs — a video run about Aria → its poster still, ▶ its duration input,
-//       her chip; an image run about her → ONE <img> of the picture's 400 variant (never a VideoStill / a poster on a
-//       picture), no ▶; a run about nobody → no tile
+//   ((e) the Studio gallery and (f) its RB1 feed runs went with the Studio — Hairline U8, 2026-10-13; the Feed's tiles
+//   are feed-ui-golden's (k): zero <video>)
+//   (g) Hairline U1 (2026-10-12): the Panel lightbox (lightbox/Lightbox.tsx — Hairline README §2) — the top strip's
+//       strings (the id, "Wan 3.0 · one call · 9:16 · 2 / 3", the keys, the three buttons' tooltips), the ORIGINAL on the
+//       stage (the one unmuted <video>, its poster; a picture's own file, never a thumb), the controls ("0:00 / 0:12"),
+//       the arrows at the ends, the bottom strip (stills only, the current one ringed, "n of N"), the details panel
+//       (Details · Hide, the current row, Made from, Info rows, the note, Download original "MP4" / "MP4 · 13.4 MB",
+//       Open workflow, Copy id) and the Trending variant (Open original ↗, no Made from, the Reel rows, its note)
+//   (h) the phone lightbox (lightbox/PhoneLightbox.tsx — phone CHANGES §1 "Lightbox" + "Details sheet"): Close · the id ·
+//       "2 / 3" · Details; the original on the stage + the play chip "0:00 / 0:12"; the sideways strip (stills, the open
+//       one outlined, "Open <id>"); the details sheet (the workflow, the facts line, Download original, Copy id + Open
+//       workflow side by side); closed by default
 // then uploadFile without a DOM (the poster capture is skipped, the video URL comes back), and an inventory of every
 // <video> left in src/components/** against an explicit allowlist (players and stages only), plus no
 // preload="metadata" / preload="auto" outside it.        npm run media:ui-golden   (exit 0 = N/N OK)
@@ -20,18 +28,17 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import VideoStillMod, { PROBE_MAX, makeGate, probeSrc, stillSteps } from "@/components/ui/VideoStill";
 import CardMediaMod from "@/components/CardMedia";
-import GenCardMod from "@/components/studio/GenCard";
-import VideoGalleryMod from "@/components/studio/VideoGallery";
-import { StudioCtx, type StudioStore } from "@/components/studio/useStudioState";
 import { uploadFile } from "@/lib/uploadClient";
-import type { Job } from "@/lib/jobs";
+import LightboxMod from "@/components/lightbox/Lightbox";
+import PhoneLightboxMod from "@/components/lightbox/PhoneLightbox";
+import { lbMetaOf, mediaHeightOf, stripWindowOf, fileMetaOf, type LbItem } from "@/components/lightbox/lightboxModel";
 
 // tsx loads the .tsx components as CommonJS: an ESM default import is then the whole module — take its `default`
 const comp = <T,>(m: T): T => (typeof m === "function" ? m : (m as unknown as { default: T }).default);
 const VideoStill = comp(VideoStillMod);
 const CardMedia = comp(CardMediaMod);
-const GenCard = comp(GenCardMod);
-const VideoGallery = comp(VideoGalleryMod);
+const Lightbox = comp(LightboxMod);
+const PhoneLightbox = comp(PhoneLightboxMod);
 
 let pass = 0;
 let fail = 0;
@@ -136,88 +143,168 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
   check("CardMedia picture: unchanged (one <img>, the 200 variant)", imgSrcs(cmImg), [`${S}/cdn-cgi/image/width=200,quality=78,format=auto/uploads/${USER}/a.png`]);
 }
 
-// ── the generation card and the Studio gallery ─────────────────────────────────────────────────
-const doneRow = (id: string, url: string, startedAt: number): Job => ({
-  id,
-  dbId: id,
-  seed: 0,
-  prompt: "",
-  width: 0,
-  height: 0,
-  status: "done",
-  images: [url],
-  startedAt,
-  mode: "video",
-  params: {},
-});
+// ── (g) the Hairline Panel lightbox ─────────────────────────────────────────────────────────────────────────
 {
-  const gc = renderToStaticMarkup(
-    h(GenCard, { j: doneRow("r1", OWN, 1), className: "st-tile st-cp-vid", video: true, thumbWidth: 200, play: { text: "0:09", className: "tl" }, onClick: () => {} }),
-  );
-  check("GenCard video: the still (200), no <video>", [imgSrcs(gc), count(gc, "<video")], [[OWN_THUMB(200)], 0]);
-  check("GenCard video: the page's media class rides on the still", count(gc, 'class="rs-vstill st-gmedia"'), 1);
-
-  const urls = [0, 1, 2].map((k) => OWN.replace("output_0", `output_${k}`));
-  const store = {
-    jobs: urls.map((u, k) => doneRow(`v${k}`, u, 1000 - k)),
-    mode: "video",
-    videoFilter: { kind: "all" },
-    video: { characters: [] },
-    setLightboxId: () => {},
-    dismissCard: () => {},
-    retrySwap: () => {},
-    carousel: { retrySlide: () => {} },
-  } as unknown as StudioStore;
-  const e = renderToStaticMarkup(h(StudioCtx.Provider, { value: store }, h(VideoGallery)));
-  check("(e) Studio: three tiles", count(e, /class="st-tile st-vtile done"/), 3);
-  check("(e) Studio: zero <video>", count(e, "<video"), 0);
-  check("(e) Studio: three stills, each its poster's 400 variant", imgSrcs(e), urls.map((u) => `${S}/cdn-cgi/image/width=400,quality=78,format=auto${u.slice(S.length)}.poster.jpg`));
-  check("(e) Studio: the still carries the tile's reveal class", count(e, 'class="rs-vstill st-vstill"'), 3);
-  check("(e) Studio: an old row with no length shows the bare ▶", count(e, ">▶</span>"), 3);
-  check("(e) Studio: the tile's hover drives the still (the still lets the pointer through)", count(e, "pointer-events:none"), 3);
+  const v = (k: number, extra: Partial<LbItem> = {}): LbItem => ({
+    key: `k${k}`,
+    url: `${S}/generations/${USER}/r${k}/output_0.mp4`,
+    video: true,
+    ar: 9 / 16,
+    ratio: "9:16",
+    id: `fde5/c-00${k}`,
+    name: "Wan 3.0 · one call",
+    seconds: 12,
+    sources: [
+      { label: "Clip", meta: "clip01.mp4 · 0:12", thumb: `${S}/uploads/${USER}/clip01.mp4`, video: true },
+      { label: "Face", meta: "Elena/Valentine", thumb: `${S}/characters/${USER}/face.jpg` },
+    ],
+    info: [
+      { label: "Run", value: "fde5" },
+      { label: "Date", value: "7 Oct" },
+      { label: "Output", value: "720 × 1280 · 9:16" },
+      { label: "Length", value: "0:12" },
+      { label: "Cost", value: "≈ $0.78 · your key" },
+      { label: "File", value: "output_0.mp4" },
+    ],
+    file: { type: "MP4", bytes: null },
+    link: { href: "/workflows/abc" },
+    thumb: `${S}/generations/${USER}/r${k}/output_0.mp4`,
+    ...extra,
+  });
+  const items = [v(1), v(2), v(3, { ar: 3 / 4, ratio: "3:4", video: false, url: `${S}/generations/${USER}/r3/output_0.png`, thumb: `${S}/generations/${USER}/r3/output_0.png` })];
+  const lb = renderToStaticMarkup(h(Lightbox, { items, openKey: "k2", onOpen: () => {} }));
+  const txt = (html: string) => html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|").replace(/&amp;/g, "&");
+  const top = lb.slice(lb.indexOf('<div class="lb-top"'), lb.indexOf('<div class="lb-mid"'));
+  check("(g) top strip: the id · the meta · the keys", txt(top).split("|").filter((x) => x.trim() && !x.includes("=")), ["fde5/c-002", "Wan 3.0 · one call · 9:16 · 2 / 3", "← → · i · esc"]);
+  check("(g) top strip: Details (on) · Download · Close", [...top.matchAll(/title="([^"]+)"/g)].map((m) => m[1]).concat(String(count(top, "lb-btn on"))), ["Details · i", "Download", "Close · esc", "1"]);
+  check("(g) the stage plays the ORIGINAL (its poster), the one unmuted <video>", [count(lb, "<video"), count(lb, `src="${items[1].url}"`), count(lb, `poster="${items[1].url}.poster.jpg"`), count(lb, "muted")], [1, 1, 1, 0]);
+  check("(g) the media's height by shape (9:16 → 680, 3:4 → 620, 16:9 → 500), clamped to the room", [count(lb, "height:min(680px, 100%)"), [9 / 16, 3 / 4, 16 / 9, 1].map(mediaHeightOf)], [1, [680, 620, 500, 620]]);
+  check("(g) the controls: play, \"0:00 / 0:12\", volume, the 2 px bar", [count(lb, 'class="lb-ctl"'), txt(lb.slice(lb.indexOf('<span class="tm">'), lb.indexOf('<span class="sp">', lb.indexOf('<span class="tm">')))).replace(/\|/g, ""), count(lb, 'aria-label="Sound off"'), count(lb, 'class="bar"')], [1, "0:00 / 0:12", 1, 1]);
+  check("(g) the arrows, both live in the middle", [count(lb, 'title="Previous · ←"'), count(lb, 'title="Next · →"'), count(lb, "disabled")], [1, 1, 0]);
+  const first = renderToStaticMarkup(h(Lightbox, { items, openKey: "k1", onOpen: () => {} }));
+  check("(g) the first: ← disabled", count(first, 'disabled="" title="Previous · ←"') + count(first, 'title="Previous · ←" aria-label="Previous · ←" disabled=""'), 1);
+  const strip = lb.slice(lb.indexOf('class="lb-strip"'), lb.indexOf("<aside"));
+  check("(g) the bottom strip: every neighbour, stills only (no <video>), the current ringed, \"n of N\"", [count(strip, 'class="lb-th'), count(strip, 'class="lb-th on"'), count(strip, "<video"), [...strip.matchAll(/title="(\d+ of \d+)"/g)].map((m) => m[1])], [3, 1, 0, ["1 of 3", "2 of 3", "3 of 3"]]);
+  check("(g) the strip's widths at 68 px: the real shapes", [...strip.matchAll(/style="width:(\d+)px"/g)].map((m) => Number(m[1])), [38, 38, 51]);
+  check("(g) the strip window: centred, bounded by the budget", [stripWindowOf([0.5625, 0.5625, 0.5625, 0.5625, 0.5625], 2, 80), stripWindowOf([0.5625, 0.5625], 0, 1000)], [[0, 4], [0, 1]]);
+  const panel = lb.slice(lb.indexOf("<aside"));
+  check("(g) the panel's words, in order", txt(panel).split("|").filter((x) => x.trim()), [
+    "Details", "Hide", "Wan 3.0 · one call", "fde5/c-002", "Made from", "Clip", "clip01.mp4 · 0:12", "Face", "Elena/Valentine", "Info",
+    "Run", "fde5", "Date", "7 Oct", "Output", "720 × 1280 · 9:16", "Length", "0:12", "Cost", "≈ $0.78 · your key", "File", "output_0.mp4",
+    "Plays the original file; the download is that file, never re-encoded.", "Download original", "MP4", "Open workflow", "Copy id", "Ask the agent",
+  ]);
+  check("(g) Open workflow → the workflow", count(panel, 'href="/workflows/abc"'), 1);
+  check("(g) the file's words: the type alone, or with its size", [fileMetaOf({ type: "MP4" }), fileMetaOf({ type: "MP4", bytes: 13_400_000 }), fileMetaOf({ type: "PNG", bytes: 412_000 })], ["MP4", "MP4 · 13.4 MB", "PNG · 412 KB"]);
+  const pic = renderToStaticMarkup(h(Lightbox, { items, openKey: "k3", onOpen: () => {} }));
+  check("(g) a picture: its own file on the stage (never a thumb), no player", [count(pic, `<img src="${items[2].url}"`), count(pic, "<video"), count(pic, "height:min(620px, 100%)")], [1, 0, 1]);
+  const one = renderToStaticMarkup(h(Lightbox, { items: [items[0]], openKey: "k1", onOpen: () => {} }));
+  check("(g) one item: \"i · esc\", no count, no arrows, no strip", [count(one, ">i · esc<"), lbMetaOf(items[0], 0, 1), count(one, "lb-arrow"), count(one, "lb-bottom")], [1, "Wan 3.0 · one call · 9:16", 0, 0]);
+  check("(g) closed: nothing", renderToStaticMarkup(h(Lightbox, { items, openKey: null, onOpen: () => {} })), "");
+  const reel = v(1, {
+    name: "@sofia.lux",
+    sources: [],
+    info: [
+      { label: "Platform", value: "Instagram" },
+      { label: "Region", value: "United States" },
+      { label: "Views", value: "4.1M" },
+      { label: "Status", value: "Recreated" },
+      { label: "Tags", value: "#grwm #mirror" },
+    ],
+    link: { href: "https://www.instagram.com/reel/abc/", external: true },
+  });
+  const tr = renderToStaticMarkup(h(Lightbox, { items: [reel, v(2)], openKey: "k1", onOpen: () => {}, variant: "trending" }));
+  const trPanel = tr.slice(tr.indexOf("<aside"));
+  check("(g) Trending: the meta says Trending", lbMetaOf(reel, 0, 2, "trending"), "Trending · 9:16 · 1 / 2");
+  check("(g) Trending: no Made from, the Reel rows, its note, Open original ↗ (a new tab)", [
+    count(trPanel, "Made from"),
+    txt(trPanel).split("|").filter((x) => x.trim()),
+    count(trPanel, 'target="_blank"'),
+  ], [
+    0,
+    ["Details", "Hide", "@sofia.lux", "On Trending", "Reel", "Platform", "Instagram", "Region", "United States", "Views", "4.1M", "Status", "Recreated", "Tags", "#grwm #mirror",
+      "The original reel, as it was posted.", "Download original", "MP4", "Open original", "Copy id", "Ask the agent"],
+    1,
+  ]);
+  // U6 (2026-10-12): an item's own poster (a reel's still on the agency's storage) feeds the stage and every thumb — a
+  // strip never probes the mp4
+  const AP = "https://cdn.agency.example/r1.jpg";
+  const trp = renderToStaticMarkup(h(Lightbox, { items: [{ ...reel, url: "https://cdn.agency.example/r1.mp4", poster: AP }, v(2)], openKey: "k1", onOpen: () => {}, variant: "trending" }));
+  check("(g) Trending poster: the stage's poster + the strip thumb + the current row's thumb are the item's still", [count(trp, `poster="${AP}"`), count(trp, `src="${AP}"`)], [1, 2]);
 }
 
-// ── (f) RB1: the feed's model runs about a character ─────────────────────────────────────────────────────────
+// ── (h) the phone lightbox ──────────────────────────────────────────────────────────────────────────────────
 {
-  const ARIA = "c1a00000-0000-4000-8000-000000000001";
-  const runJob = (id: string, kind: "video" | "image", url: string, startedAt: number, characterId: string | null): Job => ({
-    ...doneRow(id, url, startedAt),
-    mode: "model",
-    kind,
-    characterId,
-    params: {
-      run: {
-        model: kind === "video" ? "alibaba/wan-3.0-prime/reference-to-video" : "google/nano-banana-2/edit-developer",
-        name: kind === "video" ? "Wan 3.0 Prime Reference-to-Video" : "Nano Banana 2 Edit Developer",
-        kind,
-        endpoint: kind === "video" ? "generateVideo" : "generateImage",
-        inputs: kind === "video" ? { prompt: "@Video1 …", duration: 5 } : { prompt: "her at the beach" },
-        estimate: { usd: 0.31, row: "x", unit: "/s", units: 5, estimated: false, text: "x" },
-        characterId,
-        characterName: characterId ? "Aria" : undefined,
-      },
-      workflow: { runId: "0b5e7a11-2222-4333-8444-555566667777", stepId: "s", key: "video", attempt: 1 },
-    },
+  const v = (k: number, extra: Partial<LbItem> = {}): LbItem => ({
+    key: `k${k}`,
+    url: `${S}/generations/${USER}/r${k}/output_0.mp4`,
+    video: true,
+    ar: 9 / 16,
+    ratio: "9:16",
+    id: `fde5/c-00${k}`,
+    name: "Wan 3.0 · one call",
+    seconds: 12,
+    sources: [],
+    info: [],
+    file: { type: "MP4", bytes: null },
+    link: { href: "/workflows/abc" },
+    facts: "7 Oct · 26 finished · 2 failed · $19.84 spent · run fde5",
+    thumb: `${S}/generations/${USER}/r${k}/output_0.mp4`,
+    ...extra,
   });
-  const PIC = `${S}/generations/${USER}/5d0f5c2a-aaaa-4bbb-8ccc-dddd00002222/output_0.png`;
-  const store = {
-    jobs: [runJob("rv", "video", OWN, 1000, ARIA), runJob("ri", "image", PIC, 999, ARIA), runJob("rn", "video", OWN.replace("output_0", "output_9"), 998, null)],
-    mode: "video",
-    videoFilter: { kind: "all" },
-    video: { characters: [] },
-    setLightboxId: () => {},
-    dismissCard: () => {},
-    retrySwap: () => {},
-    carousel: { retrySlide: () => {} },
-  } as unknown as StudioStore;
-  const f = renderToStaticMarkup(h(StudioCtx.Provider, { value: store }, h(VideoGallery)));
-  check("(f) feed runs: two tiles (the run about nobody is out)", [count(f, /class="st-tile st-vtile done"/), count(f, 'data-id="rn"')], [2, 0]);
-  check("(f) feed runs: the video's poster still, then the picture's own 400 variant (no poster on a picture)", imgSrcs(f), [
-    OWN_THUMB(400),
-    `${S}/cdn-cgi/image/width=400,quality=78,format=auto${PIC.slice(S.length)}`,
+  const items = [v(1), v(2), v(3, { ar: 16 / 9 })];
+  const txt = (html: string) => html.replace(/></g, ">|<").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").split("|").filter((x) => x.trim());
+  const closed = renderToStaticMarkup(h(PhoneLightbox, { items, index: 1, onOpen: () => {} }));
+  check("(h) phone: the top bar — Close · the id · 2 / 3 · Details (off)", [
+    txt(closed.slice(closed.indexOf('<div class="plb-top"'), closed.indexOf('<div class="plb-media"'))),
+    [...closed.slice(0, closed.indexOf('<div class="plb-media"')).matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]).slice(1),
+    count(closed, 'class="plb-44 on"'),
+  ], [["fde5/c-002", "2 / 3"], ["Close", "Details"], 0]);
+  check("(h) phone: the original on the stage (its poster), the play chip", [count(closed, "<video"), count(closed, `src="${items[1].url}"`), count(closed, `poster="${items[1].url}.poster.jpg"`), txt(closed.slice(closed.indexOf('<button type="button" class="plb-chip"'), closed.indexOf("</button>", closed.indexOf("plb-chip")) + 9)).join("")], [1, 1, 1, "0:00 / 0:12"]);
+  const strip = closed.slice(closed.indexOf('<div class="plb-strip"'));
+  check("(h) phone: the strip — every neighbour at its shape, stills only, the open one outlined, \"Open <id>\"", [count(strip, 'class="plb-th'), count(strip, 'class="plb-th on"'), count(strip, "<video"), [...strip.matchAll(/aspect-ratio:([0-9.]+)/g)].map((m) => m[1]), [...strip.matchAll(/aria-label="(Open [^"]+)"/g)].map((m) => m[1])], [
+    3, 1, 0, ["0.5625", "0.5625", "1.7778"], ["Open fde5/c-001", "Open fde5/c-002", "Open fde5/c-003"],
   ]);
-  check("(f) feed runs: zero <video>, one ▶ (its duration input, 0:05), none on the picture", [count(f, "<video"), count(f, ">▶ 0:05</span>"), count(f, "▶")], [0, 1, 1]);
-  check("(f) feed runs: her chip on both (the name it was made with)", count(f, '<span class="nm">Aria</span>'), 2);
+  check("(h) phone: the details sheet is closed on open", count(closed, "plb-sheet"), 0);
+  const open = renderToStaticMarkup(h(PhoneLightbox, { items, index: 1, onOpen: () => {}, infoOpen: true }));
+  const sheet = open.slice(open.indexOf('<div class="plb-sheet"'));
+  check("(h) phone: the details sheet's words (the workflow, the facts, Download original, Copy id · Open workflow)", txt(sheet), [
+    "Wan 3.0 · one call", "7 Oct · 26 finished · 2 failed · $19.84 spent · run fde5", "Download original", "Copy id", "Open workflow",
+  ]);
+  check("(h) phone: Details lit while open; Open workflow → the workflow; the two side by side", [count(open, 'class="plb-44 on"'), count(sheet, 'href="/workflows/abc"'), count(sheet, 'class="two"')], [1, 1, 1]);
+  const pic = renderToStaticMarkup(h(PhoneLightbox, { items: [v(9, { video: false, url: `${S}/generations/${USER}/r9/output_0.png`, link: null })], index: 0, onOpen: () => {}, infoOpen: true }));
+  check("(h) phone: a picture — its own file, no chip, no position, Copy id alone", [count(pic, `<img src="${S}/generations/${USER}/r9/output_0.png"`), count(pic, "plb-chip"), count(pic, 'class="pos"'), count(pic, 'class="two one"'), count(pic, "Open workflow")], [1, 0, 0, 1, 0]);
+  // U6 (2026-10-12 — the phone package's CHANGES §6 "Lightbox"): the Trending variant's caption block + Reel rows
+  const IG = "M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z";
+  const preel: LbItem = {
+    ...v(1, { url: "https://cdn.agency.example/r1.mp4", name: "@lena.moves", sub: "On Trending", sources: [], link: { href: "https://www.instagram.com/reel/abc/", external: true } }),
+    poster: "https://cdn.agency.example/r1.jpg",
+    info: [
+      { label: "Platform", value: "Instagram", glyph: IG },
+      { label: "Region", value: "France" },
+      { label: "Status", value: "recreated in run fde5, for Elena/Valentine" },
+    ],
+    file: { type: "MP4", bytes: 12_400_000 },
+    caption: { glyph: IG, platform: "Instagram", handle: "@lena.moves", views: "4.1M", avatar: "https://storage.example/e.jpg", status: "recreated in run fde5, for Elena/Valentine" },
+  };
+  const ptr = renderToStaticMarkup(h(PhoneLightbox, { items: [preel, v(2)], index: 0, onOpen: () => {}, variant: "trending", infoOpen: true }));
+  const pcap = ptr.slice(ptr.indexOf('<div class="plb-cap">'), ptr.indexOf('<div class="plb-strip"'));
+  check("(h) phone Trending: the caption — the logo (role img), the handle, '4.1M views', our avatar + the status", [
+    count(pcap, 'role="img" aria-label="Instagram"'),
+    txt(pcap),
+    count(pcap, '<img src="https://storage.example/e.jpg"'),
+  ], [1, ["@lena.moves", "4.1M views", "recreated in run fde5, for Elena/Valentine"], 1]);
+  const psh = ptr.slice(ptr.indexOf('<div class="plb-sheet trend"'));
+  check("(h) phone Trending: the sheet — @handle · On Trending · Reel rows (Platform as the logo) · the note · Download original MP4 · 12.4 MB · Copy id · Open original", txt(psh), [
+    "@lena.moves", "On Trending", "Reel", "Platform", "Region", "France", "Status", "recreated in run fde5, for Elena/Valentine",
+    "The original reel, as it was posted.", "Download originalMP4 · 12.4 MB", "Copy id", "Open original",
+  ]);
+  check("(h) phone Trending: the Platform row is the logo; Open original a new tab; no Open workflow; the strip's still is the poster", [
+    count(psh, 'class="v" role="img" aria-label="Instagram"'),
+    count(psh, 'target="_blank"'),
+    count(ptr, "Open workflow"),
+    count(ptr.slice(ptr.indexOf('<div class="plb-strip"'), ptr.indexOf('<div class="plb-sheet')), 'src="https://cdn.agency.example/r1.jpg"'),
+  ], [1, 1, 0, 1]);
+  check("(h) phone Feed: no caption block", count(renderToStaticMarkup(h(PhoneLightbox, { items, index: 1, onOpen: () => {} })), "plb-cap"), 0);
 }
 
 // ── uploadFile without a DOM: the poster step is skipped, the video's URL comes back ─────────────
@@ -244,19 +331,14 @@ const doneRow = (id: string, url: string, startedAt: number): Job => ({
 // ── the inventory: no <video> at rest anywhere in src/components ─────────────────────────────────
 // file → [how many <video> elements, why each may stay]. Everything else must use VideoStill.
 const ALLOWED_VIDEO: Record<string, [number, string]> = {
+  "src/components/playground/ModelPage.tsx": [1, "U4 (2026-10-12): the model page's output stage — a still with ▶ at rest, the player only after the click (controls)"],
   "src/components/ui/VideoStill.tsx": [2, "the probe (a video with no poster yet; capped) and the hover player"],
-  "src/components/VideoScrubber.tsx": [1, "the trim scrubber — a player the user scrubs (the clip panel)"],
-  "src/components/studio/ClipPanel.tsx": [1, "the clip panel's player — open only while the clip card is hovered / pinned"],
-  "src/components/bar/Peek.tsx": [1, "a video slot's peek — mounted only while the slot is hovered"],
-  "src/components/ui/MediaLightbox.tsx": [1, "the lightbox stage (controls, sound)"],
-  "src/components/trending/TrendingRail.tsx": [1, "the side panel's stage player"],
-  "src/components/trending/TrendingHighlights.tsx": [1, "its lightbox stage player"],
+  "src/components/lightbox/Lightbox.tsx": [1, "the Hairline lightbox's stage player (the original, sound, our controls)"],
+  "src/components/lightbox/PhoneLightbox.tsx": [1, "the phone lightbox's stage player (the original, sound, the play chip)"],
 };
 // preload="metadata" / preload="auto" may only appear in these (the probe / hover and the scrubber / stage players)
 const ALLOWED_PRELOAD: Record<string, number> = {
   "src/components/ui/VideoStill.tsx": 2,
-  "src/components/VideoScrubber.tsx": 1,
-  "src/components/trending/TrendingRail.tsx": 1,
 };
 // slice C deletes these (2026-10-06) — not ours to judge
 const SKIP_DIRS = ["src/components/board", "src/components/describe"];

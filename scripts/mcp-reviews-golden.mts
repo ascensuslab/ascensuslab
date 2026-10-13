@@ -1,0 +1,154 @@
+// MCP reviews golden (Hairline A1, 2026-10-12; docs/REVIEWS.md, docs/MCP.md "Reviews") — offline, free, NO network, the
+// database the in-memory fake (scripts/reviews-fake-db.ts), the MCP protocol over the SDK's InMemoryTransport with the
+// REAL registration (buildServer):
+//   A  tools/list: the four review tools once each, every tool and field described, the loop said in each description,
+//      no provider name; the count = 74 + these 4 = 78 (+ the tools other Hairline slices register beside it — E3's
+//      export_zip, list_agency_names; listed by name so a stray tool still fails)
+//   B  present_review: the answer {review_id, number, url, status: waiting}; shape refusals in words (nothing saved)
+//   C  get_review: the view (counts, items, settings_changes); wait_seconds waits for the owner's Send (status marked)
+//      and answers at once when it lands; a review not of this account → refused
+//   D  list_reviews (status / kind / limit / cursor) and close_review (done + run_ids; cancelled)
+//   npm run mcp:reviews-golden        exit 0 = all passed; otherwise the failures, exit 1
+process.env.ATLAS_KEY_SECRET = "mcp-reviews-golden-throwaway-secret";
+process.env.OPENROUTER_API_KEY = "golden-openrouter-not-a-key";
+globalThis.fetch = (async (input: RequestInfo | URL) => {
+  throw new Error(`golden: no network (${String(input)})`);
+}) as typeof fetch;
+
+const server = await import("@/lib/mcp/server");
+const tools = await import("@/lib/mcp/tools/reviews");
+const S = await import("@/lib/reviews/store");
+const { FakeDb } = await import("./reviews-fake-db");
+const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+let pass = 0;
+const fails: string[] = [];
+function check(name: string, ok: boolean, detail: unknown = ""): void {
+  const d = typeof detail === "string" ? detail : JSON.stringify(detail);
+  if (ok) pass++;
+  else fails.push(`${name}${d ? ` — ${d.slice(0, 500)}` : ""}`);
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${!ok && d ? ` — ${d.slice(0, 500)}` : ""}`);
+}
+const U = "11111111-1111-4111-8111-111111111111";
+const ELENA = "22222222-2222-4222-8222-222222222222";
+const S3 = "https://storage.realstagram.ai";
+/** tools other Hairline slices register beside A1 (named, so a stray one still fails the count) */
+const OTHER_SLICES = ["export_zip", "list_agency_names"];
+
+const db = new FakeDb();
+db.tables.characters.push({ id: ELENA, user_id: U, name: "Elena/Valentine" });
+const refuse = async () => {
+  throw new Error("golden: the guard is never asked (the review tools are free)");
+};
+const ctx: Any = {
+  userId: U, tokenId: "t", tokenName: "golden", admin: db,
+  guard: { assertCanSpend: refuse, assertSlot: refuse, stamp: () => ({ via: { token: "t", tokenName: "golden", at: "" } }), budget: refuse },
+};
+let t = Date.parse("2026-10-12T13:54:00.000Z");
+S.setReviewsDeps({ now: () => (t += 1000) });
+
+const s = server.buildServer(ctx);
+const [a, b] = InMemoryTransport.createLinkedPair();
+await s.connect(a);
+const client = new Client({ name: "golden", version: "0" });
+await client.connect(b);
+const call = async (name: string, args: Any) => {
+  const r: Any = await client.callTool({ name, arguments: args });
+  const text = String(r.content?.[0]?.text ?? "");
+  let body: Any = r.structuredContent;
+  if (!body) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = {};
+    }
+  }
+  return { err: r.isError === true, text, body };
+};
+
+// ── A. tools/list ────────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const list = await client.listTools();
+  const all = list.tools as Any[];
+  const names = all.map((x) => x.name);
+  const mine = all.filter((x) => (tools.REVIEWS_TOOL_NAMES as readonly string[]).includes(x.name));
+  const others = names.filter((n) => OTHER_SLICES.includes(n));
+  check(`A tools/list: 78 + the other slices' ${others.length} (${others.join(", ") || "none"}) = ${78 + others.length}; the four review tools once each`,
+    all.length === 78 + others.length && new Set(names).size === names.length && mine.length === 4, `${all.length}: ${names.slice(-8).join(", ")}`);
+  check("A the names are final: present_review, get_review, list_reviews, close_review", tools.REVIEWS_TOOL_NAMES.join() === "present_review,get_review,list_reviews,close_review");
+  const bare = mine.flatMap((x) => [...((x.description ?? "").length > 200 ? [] : [x.name]), ...Object.entries(x.inputSchema.properties ?? {}).filter(([, p]: Any) => (p.description ?? "").length < 20).map(([k]) => `${x.name}.${k}`)]);
+  check("A every tool and every field described", bare.length === 0, bare);
+  check("A each description says the loop (present → the owner marks in the Agent tab → get_review → act)", mine.every((x) => /present_review/.test(x.description) && /Agent tab/.test(x.description) && /get_review/.test(x.description) && /not a yes/.test(x.description)));
+  check("A present_review's items describe the five shapes; wait_seconds ≤ 45", /plan \(choice "approve"\)/.test(mine.find((x) => x.name === "present_review").inputSchema.properties.items.description) &&
+    mine.find((x) => x.name === "get_review").inputSchema.properties.wait_seconds.maximum === 45);
+  check("A get_review / list_reviews read-only; present / close not destructive", mine.find((x) => x.name === "get_review").annotations?.readOnlyHint === true && mine.find((x) => x.name === "list_reviews").annotations?.readOnlyHint === true &&
+    mine.find((x) => x.name === "close_review").annotations?.destructiveHint === false);
+  check("A no provider name in the review tools", !/atlas|openrouter|runpod/i.test(JSON.stringify(mine)));
+}
+
+// ── B. present_review ────────────────────────────────────────────────────────────────────────────────────────────────
+let rid = "";
+{
+  const body = {
+    kind: "results", title: "Results 3 · run 41d2", character_id: ELENA, model: "Qwen 2.1",
+    items: [{ key: "a", label: "069f · street", source: { url: `${S3}/s.jpg`, poster: `${S3}/s.jpg` }, choice: "yes_no",
+      outputs: [{ id: "41d2/p-001", url: `${S3}/1.png`, status: "done" }, { id: "41d2/p-002", url: `${S3}/2.png`, status: "done" }, { id: "41d2/p-003", url: null, status: "failed", error: "Ran out of time sending the files; nothing was generated." }] }],
+    note: "13 pictures. Pick what goes on.",
+  };
+  const r = await call("present_review", body);
+  rid = r.body.review_id;
+  check("B present_review → {review_id, number 1, url /agent/reviews/<id>, waiting}", !r.err && r.body.number === 1 && r.body.url === `/agent/reviews/${rid}` && r.body.status === "waiting" && /Results 1 is on the Agent tab/.test(r.body.line), r.body);
+  const bad = await call("present_review", { kind: "plan", title: "x", items: [{ key: "a", label: "a", choice: "approve" }] });
+  check("B a bad item → refused in words, every problem, nothing saved", bad.err && /Not presented — fix these/.test(bad.text) && /items\[0\]\.source/.test(bad.text) && db.tables.reviews.length === 1, bad.text);
+  const nowf = await call("present_review", { kind: "plan", title: "x", items: [{ key: "a", label: "a", source: { kind: "clip", url: `${S3}/a.mp4` }, choice: "approve" }] });
+  check("B a plan without its workflow → refused", nowf.err && /names the workflow/.test(nowf.text));
+}
+
+// ── C. get_review ────────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const g = await call("get_review", { review_id: rid });
+  check("C get_review at once: waiting, counts, the outputs (failed = failed), next = blocked", !g.err && g.body.status === "waiting" && g.body.counts.total === 3 && g.body.counts.failed === 1 &&
+    g.body.items[0].outputs.map((o: Any) => o.decision).join() === ",,failed" && /blocked/.test(g.body.next), g.body);
+  // the owner marks and sends while the agent waits
+  setTimeout(() => {
+    void (async () => {
+      await S.patchReview(db as Any, U, rid, { items: { "41d2/p-001": { decision: "yes", note: "this one" } } });
+      await S.sendReview(db as Any, U, rid);
+    })();
+  }, 300);
+  const t0 = Date.now();
+  const w = await call("get_review", { review_id: rid, wait_seconds: 10 });
+  check("C wait_seconds: answers when the owner's Send lands (marked), not at the end of the wait", !w.err && w.body.status === "marked" && Date.now() - t0 < 6000, { ms: Date.now() - t0, st: w.body.status });
+  check("C the marks: yes + its note, the unmarked a no once sent, failed; next = act then close", w.body.items[0].outputs.map((o: Any) => o.decision).join() === "yes,no,failed" && w.body.items[0].outputs[0].note === "this one" && /close_review/.test(w.body.next), w.body.items);
+  const nf = await call("get_review", { review_id: "99999999-9999-4999-8999-999999999999" });
+  check("C a review not of this account → refused", nf.err && /No review/.test(nf.text));
+  const notId = await call("get_review", { review_id: "rv_3c1a" });
+  check("C the short id is not the review_id → told to use the UUID", notId.err && /UUID/.test(notId.text));
+}
+
+// ── D. list + close ──────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  for (let i = 0; i < 3; i++) await call("present_review", { kind: "sources", title: `Sources ${i}`, items: [{ key: "a", label: "069f", source: { url: `${S3}/v.mp4`, poster: `${S3}/v.jpg` }, choice: "use" }] });
+  const l = await call("list_reviews", { kind: "sources", limit: 2 });
+  const l2 = await call("list_reviews", { kind: "sources", limit: 2, cursor: l.body.next_cursor });
+  check("D list_reviews: newest first, kind filter, a cursor to the older page", !l.err && l.body.reviews.length === 2 && l.body.reviews[0].title === "Sources 2" && !!l.body.next_cursor && l2.body.reviews.length === 1 && l2.body.reviews[0].title === "Sources 0", { a: l.body, b: l2.body });
+  const lm = await call("list_reviews", { status: "marked" });
+  check("D list_reviews status marked: the sent Results review, its counts", lm.body.reviews.length === 1 && lm.body.reviews[0].review_id === rid && lm.body.reviews[0].counts.yes === 1);
+  const c = await call("close_review", { review_id: rid, status: "done", run_ids: ["aaaaaaaa-0000-4000-8000-000000000001"] });
+  check("D close_review done + run_ids", !c.err && c.body.status === "done" && c.body.run_ids[0] === "aaaaaaaa-0000-4000-8000-000000000001" && /Results 1 is done/.test(c.body.line), c.body);
+  const again = await call("close_review", { review_id: rid, status: "cancelled" });
+  check("D a done review is not cancelled after (refused)", again.err && /done already/.test(again.text));
+  const x = await call("close_review", { review_id: l.body.reviews[0].review_id, status: "cancelled" });
+  check("D close_review cancelled (from waiting)", !x.err && x.body.status === "cancelled");
+}
+
+await client.close();
+await s.close();
+console.log(`\n${pass}/${pass + fails.length} passed`);
+if (fails.length) {
+  console.log(`FAILURES:\n- ${fails.join("\n- ")}`);
+  process.exit(1);
+}

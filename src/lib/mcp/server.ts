@@ -9,6 +9,8 @@
 // workflows (2026-10-07, docs/WORKFLOWS.md §4 ED: list / get / validate / save / export / import a workflow, run it,
 // follow / cancel / continue a run, presets; 69 tools; + delete_workflow / restore_workflow — the system library,
 // RAW S5 2026-10-07: 71 tools).
+// reviews (Hairline A1, 2026-10-12, docs/REVIEWS.md: present_review / get_review / list_reviews / close_review; 78 tools).
+// export (Hairline E3, 2026-10-12: export_zip) + trending's list_agency_names (E4) — 80 tools.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerBudget } from "@/lib/mcp/tools/budget";
 import { registerRead } from "@/lib/mcp/tools/read";
@@ -21,6 +23,8 @@ import { registerCarousel } from "@/lib/mcp/tools/carousel";
 import { registerModels } from "@/lib/mcp/tools/models";
 import { registerNotes } from "@/lib/mcp/tools/notes";
 import { registerWorkflows } from "@/lib/mcp/tools/workflows";
+import { registerReviews } from "@/lib/mcp/tools/reviews";
+import { registerExport } from "@/lib/mcp/tools/export";
 import { MCP_INSTRUCTIONS, type McpCtx } from "@/lib/mcp/types";
 
 export const MCP_SERVER_NAME = "realstagram";
@@ -42,5 +46,7 @@ export function buildServer(ctx: McpCtx): McpServer {
   registerModels(server, ctx);
   registerNotes(server, ctx);
   registerWorkflows(server, ctx);
+  registerReviews(server, ctx);
+  registerExport(server, ctx); // Hairline E3: export_zip
   return server;
 }

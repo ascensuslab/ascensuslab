@@ -20,15 +20,18 @@
 //      LLM-only workflow ("$0.75 / M tokens · app"), several paid steps ("≈ $1.55 / run"), nothing paid ("" — no price, FR)
 //   F  the side panel's data — inputRows (the first 7 + "+ 7 more", types in words, a preset's empty inputs),
 //      fieldRows (a model's inputs), givesLine, runMedia, firstPicture, copyName
-//   G  the renders — WorkflowRow (desktop: thumbs, name, the agent's plug, sub, chips with "→", the price in mono, Run,
-//      "…" — none on a model row; phone: name · chip line · last run; a hidden system workflow: dimmed, "hidden",
-//      Restore only), StepChip's two looks, WorkflowSidePanel (Inputs N · "what the Run sheet asks for", "+ N more",
-//      Gives, Recent runs + All runs, the foot), NewMenu closed
+//   (G the old library page's renders went with that page — Hairline U8, 2026-10-13)
 //   H  the copy (the spec's strings verbatim; the system library's — S4b, RAW 2026-10-07: "System", "Show system
 //      workflows · 2 hidden", Hide + its confirm, Restore, "… is back"; no "built-in" left), no provider name or model id
-//      in any render, no <video> at rest, no new custom property in workflows.css, no old switch name in the sources
+//      in any render, no <video> at rest, no old switch name in the sources
 //   I  the client (src/lib/workflows/client.ts, fetch recorded): getLibrary({ hidden }) → ?hidden=1 under its own cache
 //      key, hideSystem → DELETE builtin:<slug>, restoreSystem → POST …/restore, each read again after (invalidated)
+//   K  Hairline (slice U3a, 2026-10-12 — design/handoff-agent-2026-10-12/CHANGES.md §8.2): the editor's sidebar is the
+//      library now (Workflows | Nodes; /workflows opens its first workflow). editor/screenView.ts on the real system
+//      workflows: the chain ("Gemini × 2 → Wan 3.0", "Gemini → Qwen 2.1", "BytePlus Video Upscaler", "Gemini → Nano
+//      Banana 2 × n"), the price per output ("≈ $0.77 a clip", "under $0.01 a clip", none at $0), the noun, the payer,
+//      the meta line; the Nodes tab's table verbatim, its search, the real catalog's prices ("from" the cheapest of a
+//      kind), the legend; the Sidebar rendered (both tabs, a preset open, the footers)
 //   npm run workflows:library-ui-golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
@@ -45,11 +48,6 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 const lv = await import("@/components/workflows/libraryView");
 const mv = await import("@/components/models/modelsView");
 const llm = await import("@/lib/workflows/llmCatalog");
-const WorkflowRowMod = await import("@/components/workflows/WorkflowRow");
-const SidePanelMod = await import("@/components/workflows/WorkflowSidePanel");
-const StepChipMod = await import("@/components/ui/StepChip");
-const StepChipsMod = await import("@/components/workflows/StepChips");
-const NewMenuMod = await import("@/components/workflows/NewMenu");
 
 let pass = 0;
 let fail = 0;
@@ -373,95 +371,8 @@ const EST: Record<string, Pick<RunEstimate, "usd" | "steps">> = {
   check("F copyName", [lv.copyName("Video · Wan 3.0"), lv.copyName("x".repeat(80)).length, lv.copyName("x".repeat(80)).endsWith(" (copy)")], ["Video · Wan 3.0 (copy)", 80, true]);
 }
 
-// ── G · the renders ──────────────────────────────────────────────────────────────────────────────────────────────────
-{
-  const WorkflowRow = WorkflowRowMod.default;
-  const noop = () => {};
-  const videoRow = fakeRow({
-    key: "builtin:video", ref: "builtin:video", name: "Video · Wan 3.0", sub: lv.WORDS.builtinSub, chips: lv.stepChips(BI.video.steps, NAMES),
-    price: "$0.0612 / s · your key", last: "last run 2 h ago · 41 runs", outKind: "video",
-  });
-  const html = render("WorkflowRow system", h(WorkflowRow, { row: videoRow, selected: true, onSelect: noop, onRun: noop, onMore: noop }));
-  const t = text(html);
-  check("G a system row: name, sub, the chips with an arrow between (no free count — FR), the price, the last run, Run, …", t, [
-    "Video · Wan 3.0", "system", "Gemini 3.8 Flash × 2", "→", "Wan 3.0", "$0.0612 / s · your key", "last run 2 h ago · 41 runs", "Run", "…",
-  ]);
-  check("G the selected row is ringed (.on) and pressed", [html.includes('class="wf-row on"'), html.includes('aria-pressed="true"')], [true, true]);
-  check("G the price is mono", /<span class="num">\$0\.0612/.test(html), true);
-  check("G two model chips, no free chip, one arrow", [count(html, "st-stepchip model"), count(html, "st-stepchip free"), count(html, ">→<"), /\bfree\b/.test(t.join(" "))], [2, 0, 1, false]);
-  // FR: a workflow of free steps only — the name stands alone: no chips, no empty chip row, no price
-  const freeRow = fakeRow({ key: "w9", kind: "mine", name: "Tidy the prompt", sub: "v2 · saved 09:14", chips: lv.stepChips([{ key: "a", kind: "script" }, { key: "t", kind: "template" }], NAMES), price: lv.priceLine({ steps: [{ key: "a", kind: "script", paid: false }, { key: "t", kind: "template", paid: false }] }, null, NAMES), last: null, readOnly: false });
-  const freeHtml = render("WorkflowRow free-only", h(WorkflowRow, { row: freeRow, selected: false, onSelect: noop, onRun: noop, onMore: noop }));
-  check("G FR: a free-only row: the name and sub alone — no chip row, no price, no \"free\"", [text(freeHtml), freeHtml.includes("st-stepchip"), freeHtml.includes('class="num"'), /free/.test(freeHtml)], [["Tidy the prompt", "v2 · saved 09:14", "Run", "…"], false, false, false]);
-  const freePhone = render("WorkflowRow free-only phone", h(WorkflowRow, { row: freeRow, selected: false, phone: true, onSelect: noop, onRun: noop, onMore: noop }));
-  check("G FR: … on the phone: no empty chip line", [text(freePhone), freePhone.includes('class="cl"')], [["Tidy the prompt", "Run", "…"], false]);
-  const hiddenHtml = render("WorkflowRow hidden", h(WorkflowRow, { row: { ...videoRow, key: "hidden:builtin:video", sub: lv.WORDS.hiddenSub, price: null, last: null }, selected: false, onSelect: noop, onRun: noop, onMore: null, onRestore: noop }));
-  check("G a hidden system row: name, \"hidden\", the chips, Restore — no price, no Run, no …", text(hiddenHtml), ["Video · Wan 3.0", "hidden", "Gemini 3.8 Flash × 2", "→", "Wan 3.0", "Restore"]);
-  check("G a hidden system row is dimmed, never pressed or focusable", [hiddenHtml.includes("opacity:0.5"), hiddenHtml.includes("aria-pressed"), hiddenHtml.includes("tabindex"), hiddenHtml.includes('class="st-link"')], [true, false, false, true]);
-  const hiddenPhone = render("WorkflowRow hidden phone", h(WorkflowRow, { row: { ...videoRow, sub: lv.WORDS.hiddenSub }, selected: false, phone: true, onSelect: noop, onRun: noop, onMore: null, onRestore: noop }));
-  check("G a hidden system row on the phone: name · the chip line · Restore", text(hiddenPhone), ["Video · Wan 3.0", "Gemini 3.8 Flash × 2 → Wan 3.0", "Restore"]);
-  const agentHtml = render("WorkflowRow agent", h(WorkflowRow, { row: fakeRow({ key: "w1", kind: "mine", name: "Gym hook → Kling", sub: "yesterday", agent: true, agentToken: "mac", readOnly: false }), selected: false, onSelect: noop, onRun: noop, onMore: noop }));
-  check("G the agent's row: the plug + \"agent · mac\" before the sub", text(agentHtml).slice(0, 3), ["Gym hook → Kling", "agent · mac", "yesterday"]);
-  check("G the plug glyph", agentHtml.includes("M9 3v5 M15 3v5 M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z M12 17v4"), true);
-  const presetHtml = render("WorkflowRow preset", h(WorkflowRow, { row: fakeRow({ key: "preset:p1", kind: "preset", name: "Elena gym reels", sub: "Video · Wan 3.0 · 10 of 14 saved", thumbs: ["https://storage.realstagram.ai/a.jpg", "https://storage.realstagram.ai/b.jpg"], readOnly: false }), selected: false, onSelect: noop, onRun: noop, onMore: noop }));
-  check("G a preset row: two 30 px round thumbs through the 64 px variant", [count(presetHtml, "<img"), count(presetHtml, "width=64")], [2, 2]);
-  const modelHtml = render("WorkflowRow model", h(WorkflowRow, { row: lv.modelRows(mv.pickerGroups({ curated: CURATED, all: ALL, kind: "all", q: "", showAll: false }).groups)[0], selected: false, onSelect: noop, onRun: noop, onMore: null }));
-  check("G a model row: Run, no \"…\" (the cell keeps its room)", [text(modelHtml).includes("Run"), text(modelHtml).includes("…"), modelHtml.includes("wf-dots blank")], [true, false, true]);
-  const phoneHtml = render("WorkflowRow phone", h(WorkflowRow, { row: videoRow, selected: false, phone: true, onSelect: noop, onRun: noop, onMore: noop }));
-  check("G phone: name · the chip line · the last run, Run, …", text(phoneHtml), ["Video · Wan 3.0", "Gemini 3.8 Flash × 2 → Wan 3.0", "last run 2 h ago · 41 runs", "Run", "…"]);
-  check("G phone: no thumbs, no price column", [phoneHtml.includes("wf-price"), phoneHtml.includes("wf-thumbs")], [false, false]);
-
-  const { default: StepChip } = StepChipMod;
-  const m = render("StepChip model", h(StepChip, { kind: "model", children: "Wan 3.0" }));
-  const w = render("StepChip workflow", h(StepChip, { kind: "workflow", children: "Video · Wan 3.0" }));
-  check("G StepChip: model = --surface-3 + --text, 22 tall, 0 9 px", [m.includes("background:var(--surface-3)"), m.includes("color:var(--text)"), m.includes("height:22px"), m.includes("padding:0 9px")], [true, true, true, true]);
-  check("G StepChip: workflow = outlined (an inset --line-strong ring)", w.includes("box-shadow:inset 0 0 0 1px var(--line-strong)"), true);
-  const line = render("StepChips line", h(StepChipsMod.default, { steps: BI.image.steps, names: NAMES, line: true }));
-  check("G StepChips as one line", text(line), ["Gemini 3.8 Flash → Qwen 2.1"]);
-  const row = render("StepChips row", h(StepChipsMod.default, { steps: BI.image.steps, names: NAMES }));
-  check("G StepChips (ChipRow): the model chips with an arrow, no free count", [text(row), count(row, ">→<")], [["Gemini 3.8 Flash", "→", "Qwen 2.1"], 1]);
-  const freeChips = [render("StepChips free-only", h(StepChipsMod.default, { steps: [{ key: "m", kind: "measure" }], names: NAMES })), render("StepChips free-only line", h(StepChipsMod.default, { steps: [{ key: "m", kind: "measure" }], names: NAMES, line: true }))];
-  check("G FR: StepChips of a free-only workflow: nothing (row and line)", freeChips, ["", ""]);
-
-  const Panel = SidePanelMod.default;
-  const S = "https://storage.realstagram.ai";
-  const detail = {
-    name: "Video · Wan 3.0",
-    status: lv.WORDS.builtinStatus,
-    description: "A clip, one to three characters …",
-    inputs: lv.inputRows(BI.video.inputs),
-    gives: lv.givesLine(BI.video.outputs),
-    recent: [
-      { id: "11111111-aaaa", media: { url: `${S}/v1.mp4`, kind: "video" as const } },
-      { id: "22222222-bbbb", media: { url: `${S}/i1.png`, kind: "image" as const } },
-    ],
-    editWord: "Open",
-  };
-  const ph = render("WorkflowSidePanel", h(Panel, { detail, phone: "inline", onEdit: noop, onRun: noop, onOpenRun: noop }));
-  const pt = text(ph);
-  check("G panel: name, status, description first", pt.slice(0, 3), ["Video · Wan 3.0", "system · your first edit saves a copy", "A clip, one to three characters …"]);
-  check("G panel: \"Inputs 14 what the Run sheet asks for\"", pt.slice(3, 6), ["Inputs", "14", "what the Run sheet asks for"]);
-  check("G panel: the rows (label · type · required) and + 7 more", [pt.includes("· character list"), count(ph, ">required<"), pt.includes("+ 7 more")], [true, 2, true]);
-  check("G panel: Gives", pt.slice(pt.indexOf("Gives"), pt.indexOf("Gives") + 2), ["Gives", "video · prompt · analysis"]);
-  check("G panel: Recent runs + All runs → /runs", [pt.includes("Recent runs"), /href="\/runs"[^>]*>All runs</.test(ph)], [true, true]);
-  check("G panel: the tiles — a video as its poster still (no <video>), a picture through the 200 px variant", [count(ph, "wf-stile"), count(ph, "<video"), ph.includes("v1.mp4.poster.jpg"), ph.includes("width=200")], [2, 0, true, true]);
-  check("G panel: the foot reads Open · Run", pt.slice(-2), ["Open", "Run"]);
-  const none = render("WorkflowSidePanel no runs", h(Panel, { detail: { ...detail, recent: [] }, phone: "inline", onEdit: noop, onRun: noop, onOpenRun: noop }));
-  check("G panel: no finished run yet — the line", text(none).includes("No runs yet — the agent’s and yours will show here"), true);
-  const failedOnly = render("WorkflowSidePanel failed runs only", h(Panel, { detail: { ...detail, recent: [], hasRuns: true }, phone: "inline", onEdit: noop, onRun: noop, onOpenRun: noop }));
-  check("G panel: runs but none finished with a picture — no tiles, no \"No runs yet\"", [text(failedOnly).includes("No runs yet — the agent’s and yours will show here"), count(failedOnly, "wf-stile"), text(failedOnly).includes("All runs")], [false, 0, true]);
-  const loading = render("WorkflowSidePanel loading", h(Panel, { detail: { ...detail, recent: null, inputs: null }, phone: "inline", onEdit: noop, onRun: noop, onOpenRun: noop }));
-  check("G panel: not read yet — no line, no spinner", [text(loading).includes("No runs yet — the agent’s and yours will show here"), text(loading).includes("Inputs"), /spinner|loading/i.test(loading)], [false, false, false]);
-  const model = render("WorkflowSidePanel model", h(Panel, { detail: { ...detail, recent: undefined, editWord: "Open" }, phone: "inline", onEdit: noop, onRun: noop, onOpenRun: noop }));
-  check("G panel: a model has no Recent runs block", text(model).includes("Recent runs"), false);
-  const preset = render("WorkflowSidePanel preset", h(Panel, { detail: { ...detail, editWord: "Edit preset" }, phone: "inline", onEdit: noop, onRun: noop, onOpenRun: noop }));
-  check("G panel: a preset's foot reads Edit preset · Run", text(preset).slice(-2), ["Edit preset", "Run"]);
-
-  const nm = render("NewMenu closed", h(NewMenuMod.default, { phone: false, curated: CURATED, all: ALL, onBlank: noop, onModel: noop, onImport: noop }));
-  check("G New ▾ closed: the primary pill + the caret, the file input for Import", [text(nm).slice(0, 2), nm.includes('accept=".json,application/json"'), nm.includes("wf-newmenu")], [["New", "▼"], true, false]);
-  const nmp = render("NewMenu phone", h(NewMenuMod.default, { phone: true, curated: CURATED, all: ALL, onBlank: noop, onModel: noop, onImport: noop }));
-  check("G phone: \"New\" alone", text(nmp), ["New"]);
-}
+// (G · the renders of the old library page — WorkflowRow, StepChip(s), WorkflowSidePanel, NewMenu — went with that page,
+// retired in Hairline U8 2026-10-13: the editor's sidebar is the library, K)
 
 // ── H · the copy, no provider, no id, no new token ───────────────────────────────────────────────────────────────────
 {
@@ -486,9 +397,7 @@ const EST: Record<string, Pick<RunEstimate, "usd" | "steps">> = {
   const ids = RENDERS.filter((r) => /alibaba\/|google\/|kwaivgi\/|byteplus\/|qwen21-bfs|gemini-3\.8/.test(r.html)).map((r) => r.name);
   check("H no model id in any render", ids, []);
   check("H no <video> at rest in any render", RENDERS.filter((r) => r.html.includes("<video")).map((r) => r.name), []);
-  const css = readFileSync("src/components/workflows/workflows.css", "utf8");
-  check("H workflows.css defines no custom property", /(^|[{;\s])--[a-z0-9-]+\s*:/m.test(css), false);
-  const src = ["WorkflowsLibrary.tsx", "WorkflowRow.tsx", "WorkflowSidePanel.tsx", "NewMenu.tsx", "StepChips.tsx", "libraryView.ts"]
+  const src = ["libraryView.ts"]
     .map((n) => readFileSync(`src/components/workflows/${n}`, "utf8"))
     .join("\n");
   const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
@@ -496,9 +405,122 @@ const EST: Record<string, Pick<RunEstimate, "usd" | "steps">> = {
   check("H the library's code holds no <video> and no spinner", [count(code, /<video\b/), count(code, /spinner/i)], [0, 0]);
   // the grep gate (S4b): the old switch's name is nowhere in the library's sources (+ the client)
   const OLD = new RegExp(["prompt", "enhance"].join("[ -]"), "i");
-  const lib = [...["WorkflowsLibrary.tsx", "WorkflowRow.tsx", "WorkflowSidePanel.tsx", "NewMenu.tsx", "StepChips.tsx", "libraryView.ts"].map((n) => `src/components/workflows/${n}`), "src/lib/workflows/client.ts"];
+  const lib = [...["libraryView.ts"].map((n) => `src/components/workflows/${n}`), "src/lib/workflows/client.ts"];
   check("H no old switch name in the library's sources", lib.filter((f) => OLD.test(readFileSync(f, "utf8"))), []);
   check("H no \"Built-in\" / \"built-in\" string in the library's code", [...code.matchAll(/["'`][^"'`\n]*built-in[^"'`\n]*["'`]/gi)].map((m) => m[0]), []);
+}
+
+// ── K · Hairline: the sidebar (§8.2) ─────────────────────────────────────────────────────────────────────────────────
+{
+  const noop = () => {};
+  const sv = await import("@/components/workflows/editor/screenView");
+  const SideMod = await import("@/components/workflows/editor/Sidebar");
+  check("K chains: the paid steps by model, an LLM by its family, calls folded, a fan-out × n (definitions)", ["video", "image", "upscale", "carousel"].map((k) => sv.chainLine(BI[k].steps, NAMES)), [
+    "Gemini × 2 → Wan 3.0", "Gemini → Qwen 2.1", "BytePlus Video Upscaler", "Gemini → Nano Banana 2 × n",
+  ]);
+  check("K chains from the cards alone (the library's steps: no `with`)", ["video", "image", "upscale", "carousel"].map((k) => sv.chainLine(cardSteps(BI[k]), NAMES)), [
+    "Gemini × 2 → Wan 3.0", "Gemini → Qwen 2.1", "BytePlus Video Upscaler", "Gemini → Nano Banana 2 × n",
+  ]);
+  check("K a free-only workflow has no chain", sv.chainLine([{ key: "a", kind: "script" }, { key: "b", kind: "measure" }], NAMES), "");
+  check("K the noun per output", ["video", "image", "upscale", "carousel"].map((k) => sv.outputNoun(BI[k], NAMES)), ["clip", "picture", "clip", "picture"]);
+  const est = (usd: number, steps: { key: string; kind: string; usd: number; paidBy: "key" | "app" | "none"; text: string }[], paidUsd = 0, llmUsd = 0) => ({ usd, steps, paidUsd, llmUsd });
+  const vEst = est(0.7712, [{ key: "video", kind: "model", usd: 0.7572, paidBy: "key", text: "480P · $0.0612 /s × 12.4 s ≈ $0.76 · your key" }, { key: "analysis", kind: "llm", usd: 0.014, paidBy: "app", text: "≈ $0.007 × 2" }], 0.7572, 0.014);
+  const cEst = est(0.231, [{ key: "read", kind: "llm", usd: 0.007, paidBy: "app", text: "≈ $0.007" }, { key: "edit", kind: "model", usd: 0.224, paidBy: "key", text: "$0.028 /pic ≈ $0.03 · your key × 8" }], 0.224, 0.007);
+  check("K per output", [
+    sv.perOutput(vEst, BI.video.steps, "clip"),
+    sv.perOutput(est(0.00344, []), BI.upscale.steps, "clip"),
+    sv.perOutput(cEst, BI.carousel.steps, "picture"),
+    sv.perOutput(est(0, []), BI.video.steps, "clip"),
+    sv.perOutput(null, BI.video.steps, "clip"),
+  ], ["≈ $0.77 a clip", "under $0.01 a clip", "≈ $0.03 a picture", null, null]);
+  check("K the payer and the meta line", [sv.payerWords(vEst), sv.payerWords(est(0.07, [], 0, 0.07)), sv.payerWords(est(0, [])), sv.metaLine("≈ $0.77 a clip", "your key"), sv.metaLine("≈ $0.07 a picture", "app"), sv.metaLine(null, "app")], [
+    "your key", "app", null, "≈ $0.77 a clip · your key", "≈ $0.07 a picture · app", null,
+  ]);
+  const W = sv.WF_WORDS;
+  check("K the sidebar's copy (§8.2, verbatim)", [W.tabWorkflows, W.tabNodes, W.searchWorkflows, W.newTip, W.yours, W.system, W.presetRowTip, W.openTag, W.footWorkflows, W.searchNodes, W.nodeRowTip, W.footNodes], [
+    "Workflows", "Nodes", "Search workflows", "New workflow · the agent drafts it", "Yours", "System", "Preset · this workflow with these values", "open",
+    "System workflows are read-only. Your first edit makes a copy under Yours. A preset is a workflow with its values saved.",
+    "Search nodes", "Drag onto the board, or click to add", "Only the default nodes. For anything else, add a Script and tell the agent what the step should do.",
+  ]);
+  check("K the node library's groups", sv.NODE_LIBRARY.map((g) => g.label), ["Inputs", "Character", "AI models", "Script", "Output"]);
+  check("K the node library's rows (name · description)", sv.NODE_LIBRARY.flatMap((g) => g.items.map((i) => `${i.name} · ${i.desc}`)), [
+    "Clip · A video to work from", "Picture · A picture, or a set", "Text · Notes, or a prompt", "Number · A whole or decimal number", "Toggle · On or off",
+    "Character · Face, body, outfit and voice",
+    "LLM · Gemini and others · text or JSON", "Image model · Qwen, Nano Banana, Flux", "Video model · Wan, Kling, Veo", "Audio model · ElevenLabs, MiniMax", "Upscale · BytePlus Video Upscaler",
+    "Script · Any step: the agent writes it in JavaScript",
+    "Save video · Keep the video", "Save pictures · Keep the pictures",
+  ]);
+  check("K the Nodes search: name + description, case-insensitive; an empty group hides", [
+    sv.filterLibrary("VIDEO").map((g) => `${g.label}: ${g.items.map((i) => i.name).join(", ")}`),
+    sv.filterLibrary("zzz"),
+    sv.filterLibrary("").length,
+  ], [["Inputs: Clip", "AI models: Video model, Upscale", "Output: Save video"], [], 5]);
+  // the real prices: "from" the cheapest priced row of that kind's models (the upscalers — task tools — left out)
+  const cheapest = (kind: string, unit?: RegExp) =>
+    Math.min(...ALL.filter((e) => e.kind === kind && e.task !== "tools").flatMap((e) => e.price.rows.filter((r) => r.usd > 0 && (!unit || unit.test(r.unit.trim().toLowerCase()))).map((r) => r.usd)));
+  const item = (id: string) => sv.NODE_LIBRARY.flatMap((g) => g.items).find((x) => x.id === id)!;
+  const ctx = { catalog: ALL, llmCallUsd: 0.007 };
+  check("K the node prices from the real catalog", ["llm", "image-model", "video-model", "audio-model", "upscale", "clip", "script", "save-video"].map((id) => sv.nodePrice(item(id), ctx)), [
+    "≈ $0.007 / call", `from ${mv.fmtRate(cheapest("image"))}`, `from ${mv.fmtRate(cheapest("video", /^\/s/))} / s`, `from ${mv.fmtRate(cheapest("audio", /1k/))} / 1K`, "$0.00344 / min", null, null, null,
+  ]);
+  check("K no price before the catalog is read (an LLM's own call still has one)", [sv.nodePrice(item("image-model"), { catalog: null, llmCallUsd: null }), sv.nodePrice(item("llm"), { catalog: null, llmCallUsd: 0.004 })], [null, "≈ $0.004 / call"]);
+  check("K the legend (§8.5's names, the type colours)", sv.LEGEND.map((t) => `${t.label} ${sv.TYPE_COLOR[t.t]}`), [
+    "Video oklch(0.72 0.15 60)", "Picture oklch(0.64 0.13 250)", "Text oklch(0.66 0.14 150)", "JSON oklch(0.62 0.15 310)", "Number oklch(0.58 0.02 260)", "Sound oklch(0.64 0.17 15)",
+  ]);
+  // the Sidebar rendered: yours with a preset open, the four system workflows, the footers; the Nodes tab
+  const sysCards = ["video", "image", "upscale", "carousel"].map((k) => ({ ref: `builtin:${k}`, id: null, slug: `builtin:${k}`, name: BI[k].name, version: 3, readOnly: true, description: null, inputs: [], steps: cardSteps(BI[k]), outputs: BI[k].outputs.map((o) => ({ key: o.key, type: o.type })), createdBy: "system" as const }));
+  const mine = { ref: "w1", id: "w1", slug: "wan-one-call", name: "Wan 3.0 · one call", version: 2, readOnly: false, description: null, inputs: [], steps: cardSteps(BI.video), outputs: [{ key: "video" }], createdBy: "user" as const };
+  const presets = [
+    { id: "p1", name: "Elena · red tee · 720p", workflow: "w1", workflowId: "w1", workflowSlug: null, values: {}, characterId: null, createdAt: "", updatedAt: "" },
+    { id: "p2", name: "Elena · gym set · 480p", workflow: "w1", workflowId: "w1", workflowSlug: null, values: {}, characterId: null, createdAt: "", updatedAt: "" },
+  ];
+  const libAns = { builtins: sysCards, workflows: [mine], presets, count: { builtins: 4, hiddenBuiltins: 0, workflows: 1, presets: 2 } };
+  const sideProps = { setTab: noop, lib: libAns, openRef: "w1", presetId: "p1", names: NAMES, catalog: { all: ALL, curated: CURATED }, llmCallUsd: 0.007, onOpen: noop, onOpenPreset: noop, onRenamePreset: noop, onDeletePreset: noop, onAdd: noop, newMenu: { onBlank: noop, onModel: noop, onImport: noop } };
+  const wf = render("Sidebar · Workflows", h(SideMod.default, { ...sideProps, tab: "wf" as const }));
+  const t = text(wf);
+  check("K the Workflows tab: tabs, search, Yours, the open row, its presets (open on the open one), System + the rows, the footer", [
+    t.slice(0, 2), wf.includes('placeholder="Search workflows"'), wf.includes('title="New workflow · the agent drafts it"'),
+    t.includes("Yours"), t.includes("Wan 3.0 · one call"), t.includes("Elena · red tee · 720p"), t.includes("Elena · gym set · 480p"), count(wf, ">open<"),
+    t.includes("System"), ["Video · Wan 3.0", "Image · Qwen 2.1", "Upscale · BytePlus", "Carousel · Nano Banana"].every((n) => t.includes(n)),
+    t.filter((x) => x === "Gemini × 2 → Wan 3.0").length, t.includes("Gemini → Nano Banana 2 × n"), t[t.length - 1],
+  ], [["Workflows", "Nodes"], true, true, true, true, true, true, 1, true, true, 2, true, W.footWorkflows]);
+  check("K the open row and the open preset are marked; a preset row's tooltip", [count(wf, 'class="hw-wfrow on"'), count(wf, 'class="hw-preset on"'), count(wf, `title="${W.presetRowTip}"`)], [1, 1, 2]);
+  const nd = render("Sidebar · Nodes", h(SideMod.default, { ...sideProps, tab: "nodes" as const }));
+  const tn = text(nd);
+  check("K the Nodes tab: the search, the groups, the rows' tooltip, the legend, the footer", [
+    nd.includes('placeholder="Search nodes"'), ["Inputs", "Character", "AI models", "Script", "Output"].every((g) => tn.includes(g)), count(nd, `title="${W.nodeRowTip}"`),
+    ["Video", "Picture", "Text", "JSON", "Number", "Sound"].every((l) => tn.includes(l)), tn[tn.length - 1], count(nd, 'draggable="true"'),
+  ], [true, true, 14, true, W.footNodes, 14]);
+  check("K a free row shows no price; a paid one its price", [tn.includes("≈ $0.007 / call"), tn.includes("$0.00344 / min"), /\$0\.00(?![0-9])/.test(tn.join(" "))], [true, true, false]);
+
+  // ── L · the phone's list (slice U3 phone, 2026-10-12 — design/handoff-phone-2026-10-12/CHANGES.md §5 "Workflows list") ──
+  const PL = await import("@/components/workflows/editor/PhoneList");
+  const ests = { w1: vEst, "builtin:video": vEst, "builtin:upscale": est(0.00344, []), "builtin:carousel": cEst };
+  const pl = render("PhoneList", h(PL.PhoneListView, { lib: libAns, names: NAMES, estimates: ests, q: "", onQ: noop }));
+  const tp = text(pl);
+  check("L the list: the search (Search workflows) + New → the Agent tab, Yours, the row, its presets nested, System + the lock, the footnote", [
+    pl.includes('placeholder="Search workflows"'), pl.includes('href="/agent"') && pl.includes('aria-label="New workflow · the agent drafts it"'),
+    tp[0], tp.includes("Wan 3.0 · one call"), count(pl, 'class="hw-plpreset"'), count(pl, 'class="hw-plsec sys"'), count(pl, 'class="hw-plrow"'), tp[tp.length - 1],
+  ], [true, true, "Yours", true, 2, 1, 5, W.footWorkflows]);
+  check("L a row: the name, the chain, the price per output; a row opens the editor, a preset row the editor with that preset", [
+    pl.includes('href="/workflows/w1"'), pl.includes('href="/workflows/w1?preset=p1"'), pl.includes('href="/workflows/builtin%3Avideo"'),
+    tp.filter((x) => x === "Gemini × 2 → Wan 3.0").length, tp.includes("≈ $0.77 a clip"), tp.includes("under $0.01 a clip"), tp.includes("≈ $0.03 a picture"),
+    pl.includes('aria-label="Preset · Elena · red tee · 720p"'), count(pl, ">open<"),
+  ], [true, true, true, 2, true, true, true, true, 0]);
+  check("L a free-only price shows nothing (the image row has no estimate: no price)", tp.includes("$0.00"), false);
+  const plq = (q: string) => text(render(`PhoneList · ${q}`, h(PL.PhoneListView, { lib: libAns, names: NAMES, estimates: ests, q, onQ: noop })));
+  check("L the search: name + chain (case-insensitive, every word); a preset match keeps its workflow with only that preset; no match hides a section", [
+    plq("NANO").filter((x) => ["Carousel · Nano Banana", "Wan 3.0 · one call", "Yours"].includes(x)),
+    plq("gym").filter((x) => x.startsWith("Elena") || x === "Wan 3.0 · one call" || x === "System"),
+    plq("zzz").filter((x) => x === "Yours" || x === "System"),
+  ], [["Carousel · Nano Banana"], ["Wan 3.0 · one call", "Elena · gym set · 480p"], []]);
+  check("L listMatch (the rule)", [
+    sv.listMatch("", { name: "A", chain: "" }, [{ name: "p" }]),
+    sv.listMatch("wan", { name: "Video", chain: "Gemini × 2 → Wan 3.0" }, [{ name: "p" }]),
+    sv.listMatch("red 720", { name: "W", chain: "" }, [{ name: "Elena · red tee · 720p" }, { name: "Elena · gym set · 480p" }]),
+    sv.listMatch("x", { name: "W", chain: "" }, [{ name: "p" }]).show,
+  ], [{ show: true, presets: [{ name: "p" }] }, { show: true, presets: [{ name: "p" }] }, { show: true, presets: [{ name: "Elena · red tee · 720p" }] }, false]);
+  check("L the preset row's accessible name", sv.presetRowAria("Elena · red tee · 720p"), "Preset · Elena · red tee · 720p");
 }
 
 // ── I · the client: the system library's calls (fetch recorded, not sent) ────────────────────────────────────────────

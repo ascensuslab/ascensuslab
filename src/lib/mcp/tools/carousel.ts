@@ -57,6 +57,8 @@ import { defaultAsset } from "@/lib/characters";
 import { getCharacterForUser, readUuid } from "@/lib/charactersServer";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
 import { VIDEO_URL_RE } from "@/lib/media";
+import { after } from "next/server";
+import { isSlotRefusal, releaseClaims, releasing } from "@/lib/mcp/guard";
 import { answer } from "@/lib/mcp/tools/read";
 import { noteInput } from "@/lib/mcp/tools/notes";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
@@ -91,6 +93,12 @@ const PLAN_WORDS = `Not sent: ${CAROUSEL_WORDS.plan} (now takes at most ${NOW_MA
 const NO_CHARACTER = "Not sent: no character with that id in your account (list_characters has the ids).";
 const NO_CAROUSEL = "No carousel with that id in your account (list_carousels has the ids).";
 const NO_BATCH = "No carousels batch with that id in your account (create_carousel_batch answers its id).";
+/** E3 (docs/HAIRLINE_2026-10.md §5.5 (14)): a slide the content filter declined twice (the automatic resend included) —
+ *  the same photo + prompt will be declined again, so it is never sent again. */
+export const KEEP_FAILING_WORDS = "this photo will keep failing";
+export const KEEP_FAILING_REFUSAL =
+  `Not sent: the content filter declined this slide twice — ${KEEP_FAILING_WORDS}, so it is not sent again (nothing was spent). ` +
+  "Use another photo (generate_carousel) or another plan.";
 export const CAROUSEL_CONFIRM_WORDS =
   "confirm must be true — set it only after the owner asked to cancel this batch in the chat. Nothing was changed.";
 
@@ -209,6 +217,19 @@ export function slideState(s: Slide): string {
   return s.c.sentence ? "queued" : "reading the photo";
 }
 
+/** Declined twice: the slide is declined now and was already resent once (the settle's automatic resend, or a manual
+ *  retry) — E3: "this photo will keep failing", never sent again. Pure. */
+export function keepsFailing(s: Slide): boolean {
+  return slideState(s) === "declined" && s.c.retried >= 1;
+}
+/** The done slides' pictures in slide order (E3: list_carousels and the batch answers carry them). Pure. */
+export function slideUrls(slides: readonly Slide[]): { idx: number; name: string; url: string }[] {
+  return slides.flatMap((s) => {
+    const url = s.row.status === "completed" ? (s.row.image_urls?.[0] ?? null) : null;
+    return url ? [{ idx: s.c.idx, name: `${s.c.style}_${s.c.n}`, url }] : [];
+  });
+}
+
 /** The counts and the one line for one carousel's slides. */
 export function carouselCounts(slides: readonly Slide[]) {
   const of = Math.max(slides.length, ...slides.map((s) => s.c.of));
@@ -273,6 +294,8 @@ export function carouselSummary(slides: readonly Slide[]): Obj {
     status: k.status,
     line: k.line,
     slides: { of: k.of, done: k.done, declined: k.declined, failed: k.failed, in_flight: k.in_flight },
+    slide_urls: slideUrls(slides),
+    ...(slides.some(keepsFailing) ? { keeps_failing: slides.filter(keepsFailing).map((s) => `${s.c.style}_${s.c.n}`), note: KEEP_FAILING_WORDS } : {}),
     cost: k.cost,
     ...(batchId ? { batch_id: batchId } : {}),
   };
@@ -321,10 +344,11 @@ export function carouselDetail(slides: readonly Slide[], face: { id: string; url
         url: s.row.status === "completed" ? (s.row.image_urls?.[0] ?? null) : null,
         error: s.row.error ?? null,
         ...(state === "declined" ? { declined: true } : {}),
+        ...(keepsFailing(s) ? { keeps_failing: true, note: KEEP_FAILING_WORDS } : {}),
         retried: s.c.retried,
         settled_by: typeof s.row.params?.settledBy === "string" ? s.row.params.settledBy : null,
         completed_at: s.row.completed_at ?? null,
-        ...(s.row.status === "failed" ? { can_retry: !!(s.row.prompt ?? "").trim() } : {}),
+        ...(s.row.status === "failed" ? { can_retry: !!(s.row.prompt ?? "").trim() && !keepsFailing(s) } : {}),
       };
     }),
     counts: { of: k.of, done: k.done, declined: k.declined, failed: k.failed, in_flight: k.in_flight },
@@ -391,6 +415,8 @@ export function batchPhotoView(item: BatchItemRow, rows: readonly SlideRow[], sl
     carousel_id: slides[0].c.id,
     line: k.status === "failed" ? k.line : k.status === "reading the photo" ? k.line : `${k.done} of ${k.of} slides${declined}`,
     slides: { of: k.of, done: k.done, declined: k.declined, failed: k.failed, in_flight: k.in_flight },
+    slide_urls: slideUrls(slides),
+    ...(slides.some(keepsFailing) ? { keeps_failing: slides.filter(keepsFailing).map((s) => `${s.c.style}_${s.c.n}`), note: KEEP_FAILING_WORDS } : {}),
     cost: k.cost,
     ...(item.error ? { error: item.error } : {}),
   };
@@ -408,6 +434,10 @@ export type CarouselDeps = {
   submitCarouselItem: typeof submitCarouselItem;
   now: () => number;
   freshId: () => string;
+  /** E3: run_carousel_batch's work after the answer (absent = next/server after()) */
+  background?: (work: () => Promise<unknown>) => void;
+  /** E3: the wait between two looks for a free job slot in the background run */
+  sleep?: (ms: number) => Promise<void>;
 };
 const DEFAULTS: CarouselDeps = {
   startCarousel,
@@ -417,6 +447,10 @@ const DEFAULTS: CarouselDeps = {
   now: () => Date.now(),
   freshId: () => randomUUID(),
 };
+/** E3: a run of more photos than this answers at once (the batch id) and sends them in the background */
+export const RUN_SYNC_MAX_PHOTOS = 3;
+/** E3: the background run looks for a free job slot this often (a carousel holds one until its last slide settles) */
+export const SLOT_WAIT_MS = 15_000;
 /** ctx.deadlineMs absent: the route's own budget (maxDuration 300 less a margin) */
 const DEFAULT_BUDGET_MS = 280_000;
 /** run_carousel_batch starts a photo only with this much of the request left (the reading ≈ 10–40 s, the uploads,
@@ -653,9 +687,12 @@ export const CAROUSEL_SHAPES = {
       .number()
       .int()
       .min(1)
-      .max(RUN_MAX_PHOTOS)
-      .default(3)
-      .describe(`How many photos to send in this call, 1–${RUN_MAX_PHOTOS} (default 3); each takes ≈ 10–40 s (the reading + the submits).`),
+      .max(MAX_CAROUSEL_PHOTOS)
+      .optional()
+      .describe(
+        `How many photos to send, 1–${MAX_CAROUSEL_PHOTOS} (default: every photo not sent yet). Up to ${RUN_SYNC_MAX_PHOTOS} are sent in this call ` +
+          `(≈ 10–40 s each); more answer at once with job_id and are sent in the background — follow with get_carousel_batch.`,
+      ),
   },
   get_carousel_batch: { batch_id: uuid("batch_id").describe("The batch from create_carousel_batch (or a carousel's batch_id).") },
   cancel_carousel_batch: {
@@ -668,6 +705,8 @@ export const CAROUSEL_SHAPES = {
 
 export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<CarouselDeps> = {}): void {
   const d: CarouselDeps = { ...DEFAULTS, ...deps };
+  /** answer() + the guard's claims closed when the call ends (phase-aw, Hairline E3 — guard.ts releasing) */
+  const paid = releasing(ctx.guard, answer);
 
   server.registerTool(
     "plan_carousel",
@@ -699,7 +738,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) =>
-      answer("generate_carousel", async () =>
+      paid("generate_carousel", async () =>
         makeCarousel(ctx, d, { photoUrl: args.photo_url, characterId: args.character_id, faceAssetId: args.face_asset_id, plan: mustPlan(args), note: args.note }),
       ),
   );
@@ -717,7 +756,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) =>
-      answer("carousel_again", async () => {
+      paid("carousel_again", async () => {
         const slides = await readCarouselRows(ctx, args.carousel_id);
         const f = slides[0];
         if (!f.row.character_id) throw new McpRefusal("Not sent: that carousel's character was deleted — use generate_carousel with another character.");
@@ -739,14 +778,15 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
       title: "Retry a carousel slide",
       description:
         "Send ONE declined or failed carousel slide again (the slide's ↺ Retry): the same prompt and pictures, no new reading, on the owner's " +
-        `ACTIVE key ($${CAROUSEL_USD_PER_SLIDE}; a declined slide was not billed). A slide the content filter declined was already resent once ` +
-        "automatically; retrying usually clears it. Guarded like the other paid tools (one slide on today's cap, the in-flight limit — its carousel counts as one job). " +
+        `ACTIVE key ($${CAROUSEL_USD_PER_SLIDE}; a declined slide was not billed). A slide the content filter declines is resent once ` +
+        `automatically; declined twice (that resend or a retry included) it is refused here — "${KEEP_FAILING_WORDS}" — and never sent again. ` +
+        "Guarded like the other paid tools (one slide on today's cap, the in-flight limit — its carousel counts as one job). " +
         "A slide that never got its prompt (the photo was not read) cannot be resent: use carousel_again. Follow with get_carousel.",
       inputSchema: CAROUSEL_SHAPES.retry_carousel_slide,
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) =>
-      answer("retry_carousel_slide", async () => {
+      paid("retry_carousel_slide", async () => {
         // ── 1. reads only ──
         const id = args.generation_id.toLowerCase();
         const { data, error } = await ctx.admin.from("generations").select(ROW_COLUMNS).eq("id", id).eq("user_id", ctx.userId).maybeSingle();
@@ -757,6 +797,8 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
         if (row.status === "pending" || row.status === "processing") throw new McpRefusal(`Not sent: ${RETRY_WORDS.inFlight}`);
         if (row.status === "completed") throw new McpRefusal(`Not sent: ${RETRY_WORDS.done}`);
         if (!(row.prompt ?? "").trim()) throw new McpRefusal(`Not sent: ${RETRY_WORDS.noPrompt} (carousel_again with carousel_id ${c.id}.)`);
+        // E3: declined twice → never again (before the key and the guard: nothing is spent)
+        if (row.status === "failed" && isDeclinedReason(row.error) && c.retried >= 1) throw new McpRefusal(KEEP_FAILING_REFUSAL);
         await requireKey(ctx);
         // ── 2. the guard ──
         await guard(ctx, CAROUSEL_USD_PER_SLIDE, "carousel slide");
@@ -811,8 +853,9 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
       title: "List carousels",
       description:
         "The owner's carousels, newest first (Studio and Bulk alike), each grouped from its slide rows: carousel_id, created_at, character, " +
-        "photo_url, plan, status (reading the photo | running | done | failed), line, slides {of, done, declined, failed, in_flight}, cost, " +
-        "and batch_id when it came from a Bulk batch. get_carousel has the slides themselves.",
+        "photo_url, plan, status (reading the photo | running | done | failed), line, slides {of, done, declined, failed, in_flight}, " +
+        "slide_urls [{idx, name, url}] (the done slides' pictures), cost, and batch_id when it came from a Bulk batch. A slide the content filter " +
+        `declined twice is listed in keeps_failing with the note "${KEEP_FAILING_WORDS}" — it is never sent again. get_carousel has the slides themselves.`,
       inputSchema: CAROUSEL_SHAPES.list_carousels,
       annotations: { readOnlyHint: true },
     },
@@ -849,7 +892,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async (args) =>
-      answer("create_carousel_batch", async () => {
+      paid("create_carousel_batch", async () => {
         if (!!args.photo_urls === !!args.photos) throw new McpRefusal("Not created: send photo_urls OR photos (one of the two).");
         const photos = args.photos ?? (args.photo_urls ?? []).map((url) => ({ url }));
         const plan = mustPlan(args);
@@ -888,68 +931,118 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
     {
       title: "Run a carousels batch (Bulk)",
       description:
-        "Send the next unsent photos of a carousels batch, one by one (each = one carousel: the reading + sending its slides, ≈ 10–40 s), up to " +
-        "max_photos (default 3) and only while this request has time left. Before EACH photo the guard runs (slides × $0.028 + $0.004 against " +
-        "today's cap; the in-flight limit — each carousel is one job until its last slide settles, so photos in parallel need max_in_flight ≥ that " +
-        "many; the app's Bulk runs 2 at a time); a refusal stops the run with its words. Answers what was submitted, " +
-        "skipped (already sent), failed, how many are left and \"call again to continue\". The app's Bulk monitor shows the same batch; if the owner " +
+        "Send the unsent photos of a carousels batch, one by one (each = one carousel: the reading + sending its slides, ≈ 10–40 s), up to " +
+        `max_photos (default: all of them). Up to ${RUN_SYNC_MAX_PHOTOS} photos are sent in this call and the answer says what was submitted, ` +
+        "skipped (already sent), failed and how many are left; MORE than that answers at once {job_id (= the batch id), status \"sending\"} and " +
+        "the photos are sent in the background while the request's time lasts (≈ 4 min) — follow with get_carousel_batch. Before EACH photo the " +
+        "guard runs (slides × $0.028 + $0.004 against today's cap; the in-flight limit — each carousel is one job until its last slide settles: in " +
+        "this call a full limit stops the run with its words, in the background the photo waits for a free slot). The app's Bulk monitor shows the same batch; if the owner " +
         "has it open, the app may send remaining photos too (each photo is only ever sent once). Follow with get_carousel_batch.",
       inputSchema: CAROUSEL_SHAPES.run_carousel_batch,
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) =>
-      answer("run_carousel_batch", async () => {
+      paid("run_carousel_batch", async () => {
         const deadline = deadlineOf(ctx, d);
         const batch = await readBatch(ctx, args.batch_id);
         if (batch.status === "cancelled") throw new McpRefusal("Not sent: this batch was cancelled.");
         const plan = readPlan(batch.params.plan) ?? DEFAULT_PLAN;
         const per = estimateCarouselUsd(plan);
+        const what = `carousel (${planSlides(plan).length} slides)`;
         const due = (await readItems(ctx, batch.id)).filter((it) => !it.generation_id);
         if (!due.length) {
           return { batch_id: batch.id, submitted: [], left: 0, done: true, next: "Every photo was sent. get_carousel_batch(batch_id) shows how they are doing." };
         }
         await requireKey(ctx);
-        const max = Math.min(args.max_photos ?? 3, RUN_MAX_PHOTOS);
-        const stamp = ctx.guard.stamp();
+        const max = Math.min(args.max_photos ?? due.length, due.length);
+        // each photo's row carries ITS claim: the stamp is taken when the core starts, right after that photo's guard
         const start: StartCarouselFn = (admin, userId, input) =>
-          d.startCarousel(admin, userId, { ...input, extraParams: stamp }) as ReturnType<StartCarouselFn>;
-        const submitted: Obj[] = [];
-        const skipped: Obj[] = [];
-        const failed: Obj[] = [];
-        let stopped: string | null = null;
-        let tried = 0;
-        for (const it of due) {
-          if (tried >= max) break;
-          if (deadline - d.now() < PHOTO_RESERVE_MS) {
-            stopped = "This request's time is used up (each photo needs up to ≈ 2 min of it).";
-            break;
+          d.startCarousel(admin, userId, { ...input, extraParams: ctx.guard.stamp() }) as ReturnType<StartCarouselFn>;
+
+        /** Send up to `n` of the due photos one by one (the guard before each). `waitForSlot`: a refused slot is waited for
+         *  (SLOT_WAIT_MS) while time is left, instead of stopping — the background run. */
+        const send = async (n: number, waitForSlot: boolean) => {
+          const submitted: Obj[] = [];
+          const skipped: Obj[] = [];
+          const failed: Obj[] = [];
+          let stopped: string | null = null;
+          let tried = 0;
+          for (const it of due) {
+            if (tried >= n) break;
+            if (deadline - d.now() < PHOTO_RESERVE_MS) {
+              stopped = "This request's time is used up (each photo needs up to ≈ 2 min of it).";
+              break;
+            }
+            let refused: string | null = null;
+            for (;;) {
+              try {
+                await guard(ctx, per, what);
+                refused = null;
+                break;
+              } catch (e) {
+                if (!(e instanceof McpRefusal)) throw e;
+                refused = e.message;
+                if (!waitForSlot || !isSlotRefusal(refused) || deadline - d.now() < PHOTO_RESERVE_MS + SLOT_WAIT_MS) break;
+                await (d.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms))))(SLOT_WAIT_MS);
+              }
+            }
+            if (refused !== null) {
+              if (!waitForSlot && !submitted.length && !skipped.length && !failed.length) throw new McpRefusal(refused);
+              stopped = refused;
+              break;
+            }
+            tried++;
+            const r = await d.submitCarouselItem(ctx.admin, ctx.userId, { itemId: it.id }, { budgetMs: Math.max(0, deadline - d.now() - 10_000), start });
+            await releaseClaims(ctx.guard); // this photo's rows carry its claim (or it wrote none): the next photo is counted afresh
+            const b = r.body;
+            const name = typeof it.params?.name === "string" ? it.params.name : null;
+            const who = { idx: it.idx + 1, ...(name ? { name } : {}), photo_url: it.source_url };
+            if (r.status === 200 && typeof b.carouselId === "string") {
+              submitted.push({ ...who, carousel_id: b.carouselId, slides: Array.isArray(b.generationIds) ? b.generationIds.length : null, usd: b.usd });
+            } else if (r.status === 200) {
+              skipped.push({ ...who, why: b.claimed ? "another request is sending it right now" : "already sent", ...(b.generationId ? { first_slide: b.generationId } : {}) });
+            } else if (r.status === 428 || b.noKey) {
+              stopped = NO_KEY_WORDS;
+              break;
+            } else if (b.keyRefused || b.notConfigured || r.status === 409) {
+              stopped = r.status === 409 ? "The batch was cancelled meanwhile." : String(b.error);
+              break;
+            } else {
+              failed.push({ ...who, error: String(b.error ?? `HTTP ${r.status}`) });
+            }
           }
-          try {
-            await guard(ctx, per, `carousel (${planSlides(plan).length} slides)`);
-          } catch (e) {
-            if (!(e instanceof McpRefusal) || (!submitted.length && !skipped.length && !failed.length)) throw e;
-            stopped = e.message;
-            break;
-          }
-          tried++;
-          const r = await d.submitCarouselItem(ctx.admin, ctx.userId, { itemId: it.id }, { budgetMs: Math.max(0, deadline - d.now() - 10_000), start });
-          const b = r.body;
-          const name = typeof it.params?.name === "string" ? it.params.name : null;
-          const who = { idx: it.idx + 1, ...(name ? { name } : {}), photo_url: it.source_url };
-          if (r.status === 200 && typeof b.carouselId === "string") {
-            submitted.push({ ...who, carousel_id: b.carouselId, slides: Array.isArray(b.generationIds) ? b.generationIds.length : null, usd: b.usd });
-          } else if (r.status === 200) {
-            skipped.push({ ...who, why: b.claimed ? "another request is sending it right now" : "already sent", ...(b.generationId ? { first_slide: b.generationId } : {}) });
-          } else if (r.status === 428 || b.noKey) {
-            stopped = NO_KEY_WORDS;
-            break;
-          } else if (b.keyRefused || b.notConfigured || r.status === 409) {
-            stopped = r.status === 409 ? "The batch was cancelled meanwhile." : String(b.error);
-            break;
-          } else {
-            failed.push({ ...who, error: String(b.error ?? `HTTP ${r.status}`) });
-          }
+          return { submitted, skipped, failed, stopped };
+        };
+
+        // E3: more than RUN_SYNC_MAX_PHOTOS → answer at once; the photos go in the background (progress: get_carousel_batch)
+        if (max > RUN_SYNC_MAX_PHOTOS) {
+          const work = async () => {
+            try {
+              const r = await send(max, true);
+              if (r.stopped || r.failed.length) {
+                console.warn(`mcp run_carousel_batch ${batch.id}: background run sent ${r.submitted.length}, failed ${r.failed.length}${r.stopped ? `, stopped: ${r.stopped}` : ""}`);
+              }
+            } catch (e) {
+              console.error(`mcp run_carousel_batch ${batch.id}: background run failed: ${e instanceof Error ? e.message : String(e)}`);
+            } finally {
+              await releaseClaims(ctx.guard);
+            }
+          };
+          (d.background ?? ((w: () => Promise<unknown>) => after(w)))(work);
+          return {
+            batch_id: batch.id,
+            job_id: batch.id,
+            status: "sending",
+            sending: max,
+            left: due.length,
+            note:
+              `${max} photos are being sent in the background, one at a time (each waits for a free job slot under this token's ` +
+              "in-flight limit), while this request's time lasts (≈ 4 min).",
+            next: `get_carousel_batch {"batch_id": "${batch.id}"} shows each photo as it goes; photos still "not sent" after ≈ 5 min → call run_carousel_batch again.`,
+          };
         }
+
+        const { submitted, skipped, failed, stopped } = await send(max, false);
         const left = (await readItems(ctx, batch.id)).filter((it) => !it.generation_id).length;
         return {
           batch_id: batch.id,
@@ -972,7 +1065,8 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
       title: "Get a carousels batch (Bulk)",
       description:
         "One carousels batch, per photo from its slide rows: state (not sent | reading the photo | running | done | failed), \"6 of 8 slides · " +
-        "1 declined\", its carousel_id (get_carousel has the slides), the error of a photo that could not be sent; the totals; the cost so far " +
+        "1 declined\", its carousel_id (get_carousel has the slides), slide_urls [{idx, name, url}] (the done slides' pictures), keeps_failing " +
+        `(slides declined twice: "${KEEP_FAILING_WORDS}"), the error of a photo that could not be sent; the totals; the cost so far ` +
         "(key_usd on the owner's key, reading_usd the app's) + what the unsent photos would add. The zip (originals + slides) is downloaded in " +
         "the app: Bulk › this batch › Download · zip.",
       inputSchema: CAROUSEL_SHAPES.get_carousel_batch,

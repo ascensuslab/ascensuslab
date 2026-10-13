@@ -95,7 +95,7 @@ export type CarouselBody = {
   plan: CarouselPlan;
 };
 
-/** POST /api/carousel's body → what to run, or its refusal in words (a 400). Pure. */
+/** A carousel's body (the Studio's POST /api/carousel until U8; the MCP's generate_carousel now) → what to run, or its refusal in words (a 400). Pure. */
 export function readCarouselBody(body: unknown): { ok: true; body: CarouselBody } | { ok: false; error: string } {
   if (!isObj(body)) return { ok: false, error: CAROUSEL_WORDS.body };
   const plan = readPlan(body);

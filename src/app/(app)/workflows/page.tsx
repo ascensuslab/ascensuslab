@@ -1,11 +1,12 @@
-"use client";
+// Workflows (Hairline, slice U3a 2026-10-12 — design/handoff-agent-2026-10-12/CHANGES.md §8): the library is the editor's
+// sidebar now (Workflows | Nodes), so /workflows opens the sidebar's first workflow (Yours, else System) —
+// src/components/workflows/editor/Editor.tsx with no id. The old library page was retired
+// in U8 (2026-10-13). Shell + auth live in (app)/layout.tsx.
 
-// Workflows (slice U1, 2026-10-07; the designer's handoff design/handoff-workflows-2026-10-07/CHANGES.md "Workflows
-// library /workflows"): the system workflows, yours, the presets you saved and every model as a one-step workflow. The page is
-// src/components/workflows/WorkflowsLibrary.tsx (desktop 2e + phone 2f). Shell + auth live in (app)/layout.tsx.
-
-import WorkflowsLibrary from "@/components/workflows/WorkflowsLibrary";
+import Editor from "@/components/workflows/editor/Editor";
+import "@/components/workflows/editor/editor.css";
+import "@/components/workflows/editor/hairline-editor.css";
 
 export default function WorkflowsPage() {
-  return <WorkflowsLibrary />;
+  return <Editor id={null} model={null} />;
 }

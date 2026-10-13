@@ -1,0 +1,124 @@
+/* Sign in / Create account (slice U7, 2026-10-12) — design/handoff-agent-2026-10-12/CHANGES.md §3 "Layout" + "Parts"
+   (Login.dc.html, shot 11) and, ≤ 700 px, the phone package's CHANGES §4 "Sign in" (P-Login*.dc.html, shots 01–03).
+   The tokens are the shell's (src/app/hairline.css); the ambient + veil are its .hl-amb / .hl-veil.
+   The splash is the production still, not the mosaic (Daniel, 2026-10-12 — u7 BRIEF §1).
+   Backdrop pairs: -webkit- FIRST, the standard one LAST (BRIEF-COMMON "Glass order"); the mask pair the same way. */
+
+.hl-auth{position:fixed;inset:0;overflow:hidden;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal;
+  -webkit-font-smoothing:antialiased}
+.hl-auth-page{position:absolute;inset:0;margin:0}
+
+/* the left side: the still, full height, cover (the production framing: grayscale, 32 % 38 %) */
+.hl-auth-band{position:absolute;left:0;top:0;bottom:0;right:560px;overflow:hidden}
+.hl-auth-splash{position:absolute;inset:0}
+.hl-auth-splash img{width:100%;height:100%;object-fit:cover;object-position:32% 38%;display:block;filter:grayscale(1)}
+.hl-auth-mk-p{display:none}
+
+/* the right panel (<main> in the design): 560 px, --m-glass-2 + blur 30 saturate 1.8, the hairline on its left; the
+   content centred both ways (margin:auto in a column flex — safe centring: a short window scrolls the panel, never the
+   page; the padding keeps the column off the wordmark and the centre where the design has it) */
+.hl-auth-panel{position:absolute;top:0;bottom:0;right:0;width:560px;box-sizing:border-box;display:flex;flex-direction:column;
+  padding:76px 0;overflow-y:auto;background:var(--m-glass-2);-webkit-backdrop-filter:blur(30px) saturate(1.8);
+  backdrop-filter:blur(30px) saturate(1.8);box-shadow:inset 1px 0 0 var(--m-edge);scrollbar-width:none}
+.hl-auth-panel::-webkit-scrollbar{display:none;width:0;height:0}
+.hl-auth-mk-d{position:absolute;left:40px;top:28px}
+
+/* the wordmark: the mark 24 × 24 + "Realstagram" 16 px 600, -0.01em, gap 10; not a link */
+.hl-auth-mark{display:flex;align-items:center;gap:10px;color:var(--m-ink)}
+.hl-auth-mark svg{display:block;flex:none}
+.hl-auth-mark span{font-size:16px;font-weight:600;letter-spacing:-0.01em}
+
+/* the form column: 340 px, gap 14 (the forms are display:contents, so their fields keep the column's gap) */
+.hl-auth-col{width:340px;margin:auto;display:flex;flex-direction:column;gap:14px}
+.hl-auth-form{display:contents}
+
+/* the title block: gap 4, margin-bottom 6; h1 26 px 600 -0.02em; the sub-line 13 px mute */
+.hl-auth-t{display:flex;flex-direction:column;gap:4px;margin-bottom:6px}
+.hl-auth-t h1,.hl-auth-h{margin:0;font-size:26px;font-weight:600;letter-spacing:-0.02em;line-height:normal;color:var(--m-ink)}
+.hl-auth-t span{font-size:13px;color:var(--m-mute)}
+
+/* a field: the label wraps the text and the input, gap 6; label text 12 px 600 (the hint 400 mute); the error line
+   under it (u7 BRIEF §3: one line in --m-red) */
+.hl-auth-fw{display:flex;flex-direction:column;gap:6px}
+.hl-auth-f{display:flex;flex-direction:column;gap:6px}
+.hl-auth-f .l{font-size:12px;font-weight:600}
+.hl-auth-f .h{font-weight:400;color:var(--m-mute)}
+.hl-auth-f input{width:100%;height:40px;box-sizing:border-box;margin:0;padding:0 12px;border:0;border-radius:6px;background:var(--m-glass-3);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font-family:var(--font-ui);font-size:14px;color:var(--m-ink);outline:none}
+.hl-auth-f input.mono{font-family:var(--font-num);font-size:13.5px;letter-spacing:.04em}
+.hl-auth-f input::placeholder{color:var(--m-faint);opacity:1}
+.hl-auth-f input.mono::placeholder{letter-spacing:.04em}
+/* the focus ring the design left out (CHANGES §3 "Open": no focus style) — u7 BRIEF §3: 0 0 0 1.5px --m-ink */
+.hl-auth-f input:focus{box-shadow:0 0 0 1.5px var(--m-ink)}
+/* Chrome's autofill keeps the glass (its own fill held off; the ink kept) */
+.hl-auth-f input:-webkit-autofill{-webkit-text-fill-color:var(--m-ink);caret-color:var(--m-ink);transition:background-color 600000s 0s,color 600000s 0s}
+.hl-auth-err{margin:0;font-size:12px;line-height:1.4;color:var(--m-red)}
+.hl-auth-errbtn{appearance:none;border:0;padding:0;margin:0 0 0 6px;background:transparent;font:inherit;font-weight:600;color:var(--m-ink);
+  cursor:pointer;border-radius:3px}
+
+/* the buttons: 40 px, radius 6, 13.5 px 600, the column's width; primary --m-btn / --m-on-btn, secondary the edge with
+   hover --m-glass-2. While a request is going the text dims (no spinner — BRIEF-COMMON rule 6). */
+.hl-auth-btn{appearance:none;height:40px;margin:0;padding:0 12px;border:0;border-radius:6px;font-family:var(--font-ui);font-size:13.5px;
+  font-weight:600;line-height:normal;cursor:pointer;white-space:nowrap}
+.hl-auth-btn.pri{background:var(--m-btn);color:var(--m-on-btn)}
+.hl-auth-btn.sec{background:transparent;color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+@media (hover:hover){.hl-auth-btn.sec:not([aria-disabled=true]):hover{background:var(--m-glass-2)}}
+.hl-auth-btn.create{margin-top:4px}
+.hl-auth-btn[aria-disabled=true],.hl-auth-sw button[aria-disabled=true],.hl-auth-errbtn[aria-disabled=true]{cursor:default}
+.hl-auth-btn.pri.busy{color:color-mix(in srgb,var(--m-on-btn) 45%,var(--m-btn))}
+.hl-auth-btn.sec.busy{color:var(--m-faint)}
+/* the focus ring on the controls; the primary's own fill is the ink, so its ring stands off by 2 px */
+.hl-auth-btn.sec:focus-visible{outline:none;box-shadow:inset 0 0 0 1px var(--m-edge-2),0 0 0 1.5px var(--m-ink)}
+.hl-auth-btn.pri:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-solid),0 0 0 3.5px var(--m-ink)}
+.hl-auth-sw button:focus-visible,.hl-auth-errbtn:focus-visible{outline:none;box-shadow:0 0 0 1.5px var(--m-ink)}
+
+/* "or": 12 px faint between two 1 px --m-edge-2 lines, gap 10, margin 4 0 */
+.hl-auth-or{display:flex;align-items:center;gap:10px;margin:4px 0;font-size:12px;color:var(--m-faint)}
+.hl-auth-or span{flex:1;height:1px;background:var(--m-edge-2)}
+
+/* the switch line: margin-top 10, gap 6; 12.5 px mute + an ink text button 12.5 px 600 */
+.hl-auth-sw{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12.5px;color:var(--m-mute)}
+.hl-auth-sw button{appearance:none;border:0;padding:0;margin:0;background:transparent;font-family:var(--font-ui);font-size:12.5px;
+  font-weight:600;color:var(--m-ink);cursor:pointer;border-radius:3px}
+
+/* sent: the icon tile 44 × 44 (--m-sel, radius 6, margin-bottom 4); the body 14 px / 1.5 mute, the address ink 500;
+   the two secondaries in a row, flex 1, gap 8, margin-top 6 */
+.hl-auth-tile{width:44px;height:44px;border-radius:6px;background:var(--m-sel);display:flex;align-items:center;justify-content:center;
+  margin-bottom:4px;color:var(--m-ink)}
+.hl-auth-body{margin:0;font-size:14px;line-height:1.5;color:var(--m-mute)}
+.hl-auth-body .to{color:var(--m-ink);font-weight:500}
+.hl-auth-row{display:flex;gap:8px;margin-top:6px}
+.hl-auth-row .hl-auth-btn{flex:1;min-width:0}
+
+/* ═══ the phone (≤ 700 px; phone CHANGES §4 "Sign in"): the still as a band on top fading into the ambient, the
+   wordmark on its faded edge, the form below on the veil (no glass panel); 48 px controls, 16 px inputs; the whole
+   page scrolls inside <main> (the keyboard can cover the lower fields), its bar hidden ═══ */
+@media (max-width:700px){
+  .hl-auth{font-size:15px}
+  .hl-auth-page{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+  .hl-auth-page::-webkit-scrollbar{display:none;width:0;height:0}
+  .hl-auth-band{position:relative;left:auto;right:auto;top:auto;bottom:auto;height:286px;overflow:visible}
+  /* the band's picture: where the mosaic was (≈ 275 tall at the top), the production still in its phone framing */
+  .hl-auth-splash{inset:0 0 auto 0;height:275px;
+    -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 42%,transparent 90%);mask-image:linear-gradient(180deg,#000 0%,#000 42%,transparent 90%)}
+  .hl-auth-splash img{object-position:50% 35%}
+  .hl-auth-mk-p{display:block;position:absolute;left:20px;bottom:18px}
+  .hl-auth-mk-p .hl-auth-mark span{font-size:17px}
+  .hl-auth-mk-d{display:none}
+  .hl-auth-panel{position:static;width:auto;display:block;overflow:visible;padding:6px 20px calc(40px + env(safe-area-inset-bottom));
+    background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+  .hl-auth-col{width:auto;margin:0}
+  .hl-auth-f .l{font-size:13px}
+  .hl-auth-f input{height:48px;padding:0 14px;font-size:16px}
+  .hl-auth-f input.mono{font-size:16px}
+  .hl-auth-btn{height:48px;font-size:15px}
+  .hl-auth-or{font-size:13px}
+  .hl-auth-sw{margin-top:2px;font-size:13px}
+  .hl-auth-sw button{height:44px;font-size:13px}
+  .hl-auth-body{font-size:15px}
+  .hl-auth-body .to{overflow-wrap:anywhere}
+  .hl-auth-err{font-size:13px}
+  /* the text button keeps its drawn size with a 44 px hit area (phone README "Open") */
+  .hl-auth-errbtn{position:relative}
+  .hl-auth-errbtn::before{content:"";position:absolute;inset:-14px -6px}
+}

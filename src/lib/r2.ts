@@ -1,4 +1,4 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import { DEFAULT_EXT, EXT_BY_TYPE, type ModelKind } from "@/lib/models/types";
 
@@ -33,6 +33,9 @@ export const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
 export const R2_BUCKET = () => process.env.R2_BUCKET ?? "realstagram";
 export const R2_PUBLIC = () =>
   (process.env.CLOUDFLARE_R2_PUBLIC_URL ?? "https://storage.realstagram.ai").replace(/\/$/, "");
+/** The PRIVATE bucket (no public domain) — the nightly database dumps live here, never in R2_BUCKET(), which is
+ *  served at storage.realstagram.ai (docs/BACKUP.md, docs/HAIRLINE_PLAN.md E0 / D12). Same account, same key. */
+export const R2_BACKUP_BUCKET = () => process.env.R2_BACKUP_BUCKET ?? "realstagram-internal";
 
 /**
  * Stream a remote URL into R2 (multipart under the hood — handles 100 MB+
@@ -134,4 +137,45 @@ export async function mirrorUrlToR2(
   });
   await upload.done();
   return { url: `${R2_PUBLIC()}/${key}`, key, contentType, bytes };
+}
+
+// ── any-bucket helpers (docs/BACKUP.md, 2026-10-12) ──────────────────────────────────────────────────────────
+// The writers above all target the public bucket. The nightly backup writes to R2_BACKUP_BUCKET() and prunes its
+// own old dumps there, so these take the bucket explicitly. Same client, same key.
+
+/** Put bytes under `key` in `bucket`. No IMMUTABLE_CACHE: a backup key (backups/<date>/<table>.jsonl.gz) is
+ *  rewritten when the cron runs twice in a day, and the bucket has no public domain to cache at. */
+export async function putBytesToBucket(bucket: string, key: string, bytes: Buffer, contentType: string): Promise<{ key: string; bytes: number }> {
+  await r2Client().send(
+    new PutObjectCommand({ Bucket: bucket, Key: key, Body: bytes, ContentType: contentType || "application/octet-stream" }),
+  );
+  return { key, bytes: bytes.length };
+}
+
+/** Every key under `prefix` in `bucket`, page by page (ListObjectsV2's continuation token). */
+export async function listKeys(bucket: string, prefix: string): Promise<string[]> {
+  const keys: string[] = [];
+  let token: string | undefined;
+  for (let page = 0; page < 10_000; page++) {
+    const out = await r2Client().send(
+      new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, MaxKeys: 1000, ContinuationToken: token }),
+    );
+    for (const o of out.Contents ?? []) if (o.Key) keys.push(o.Key);
+    if (!out.IsTruncated || !out.NextContinuationToken) return keys;
+    token = out.NextContinuationToken;
+  }
+  throw new Error("the listing never ended");
+}
+
+/** Delete `keys` from `bucket`, one DeleteObject each (a prune deletes one day's ≈ 20 objects; the batch call's
+ *  checksum headers buy nothing at that size). REFUSES the public bucket: originals are sacred (CLAUDE.md) and
+ *  nothing in the app deletes from it — only the backup prune deletes, and only its own dumps. → the count. */
+export async function deleteKeys(bucket: string, keys: string[]): Promise<number> {
+  if (bucket === R2_BUCKET()) throw new Error("deleteKeys refuses the public bucket");
+  let n = 0;
+  for (const key of keys) {
+    await r2Client().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    n++;
+  }
+  return n;
 }

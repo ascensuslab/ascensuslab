@@ -3,7 +3,8 @@
 // JSON paths, not / is, update … select, the status condition), the MCP protocol over the SDK's InMemoryTransport.
 //   A  the pure shapes (src/lib/jobNotes.ts): readSent, sentTitle / sentWho, withSent, cleanNote / noteParams, withNote,
 //      jobNotes on a Wan row / a carousel slide / a model run / a plain row / a note written later, whyLine
-//   B  tools/list (buildServer — the real registration): 71 tools (54 + the 17 workflow tools, 2026-10-07: + delete_workflow / restore_workflow, RAW S5), mark_sent + set_job_note described field by field,
+//   B  tools/list (buildServer — the real registration): 74 tools (54 + the 17 workflow tools, 2026-10-07: + delete_workflow / restore_workflow, RAW S5;
+//      + E2 2026-10-12: mark_done, unmark_done, get_copy_job; + A1 the 4 review tools, E3 export_zip, E4 list_agency_names = 80), mark_sent + set_job_note described field by field,
 //      `note` (optional, ≤ 2,000, described) on generate_video / upscale_video / generate_carousel / run_model, no
 //      provider name anywhere in the list
 //   C  mark_sent: done rows marked (by "agent", the token's name, only params.sent written, on the status condition),
@@ -293,7 +294,7 @@ const sc = (r: Any) => (r?.structuredContent ?? {}) as Any;
   const list = await client.listTools();
   const tools = list.tools as Any[];
   const names = tools.map((t) => t.name);
-  check("B buildServer: 71 tools, mark_sent and set_job_note among them, each once", tools.length === 71 && new Set(names).size === 71 &&
+  check("B buildServer: 80 tools (74 + A1's 4 reviews + E3's export_zip + E4's list_agency_names), mark_sent and set_job_note among them, each once", tools.length === 80 && new Set(names).size === 80 &&
     notesTools.NOTES_TOOL_NAMES.every((n) => names.includes(n)), `${tools.length}`);
   const mine = tools.filter((t) => (notesTools.NOTES_TOOL_NAMES as readonly string[]).includes(t.name));
   const bare = mine.flatMap((t) => [
@@ -318,7 +319,7 @@ const sc = (r: Any) => (r?.structuredContent ?? {}) as Any;
     tools.find((t) => t.name === "list_jobs").inputSchema.properties.sent?.type === "boolean" && /sent/.test(tools.find((t) => t.name === "get_job").description) &&
       /notes/.test(tools.find((t) => t.name === "get_job").description) && /sent: true/.test(tools.find((t) => t.name === "list_jobs").description));
   const named = JSON.stringify(list).match(/.{40}atlas.{40}/i)?.[0];
-  check("B no provider name anywhere in tools/list (all 71: names, titles, descriptions, schemas)", !PROVIDER.test(JSON.stringify(list)), named);
+  check("B no provider name anywhere in tools/list (all 80: names, titles, descriptions, schemas)", !PROVIDER.test(JSON.stringify(list)), named);
   await client.close();
   await s.close();
 }

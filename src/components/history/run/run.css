@@ -1,0 +1,168 @@
+/* The run view (slice U2, 2026-10-12) — Run.dc.html's inline values (round 7 CHANGES §7 "Run view › Layout / Parts"),
+   the tokens of src/app/hairline.css. Panel coordinates: the shell's strip is above (the panel starts at 48), so the
+   item bar sits at 0, the facts row at 48, the sidebar and the main from 100. Loaded by the routes under
+   src/app/(app)/history/[run]/. Glass pairs: -webkit-backdrop-filter FIRST (BRIEF-COMMON "Learned on day one"). */
+
+.rv-page{position:absolute;inset:0;overflow:hidden;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
+.rv-page a{color:inherit;text-decoration:none}
+.rv-page button{font:inherit;color:inherit}
+.rv-page .num,.st-app .rv-page .num{font-family:inherit;font-variant-numeric:tabular-nums}
+.rv-empty{padding:40px 26px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.rv-empty b{font-size:13px;font-weight:600}
+.rv-empty a{font-size:12.5px;color:var(--m-mute);text-decoration:underline}
+
+/* the item bar (48 px, glass) */
+.rv-bar{position:absolute;left:0;right:0;top:0;height:48px;z-index:10;display:flex;align-items:center;gap:4px;padding:0 16px 0 10px;
+  box-sizing:border-box;background:var(--m-glass);-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);
+  box-shadow:inset 0 -1px 0 var(--m-edge)}
+.rv-ib{appearance:none;border:0;padding:0;border-radius:6px;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.rv-ib.b30{width:30px;height:30px}
+.rv-ib.b28{width:28px;height:28px}
+.rv-ib:hover{background:var(--m-glass-2)}
+.rv-ib:disabled{opacity:.35;cursor:default;background:transparent}
+.rv-bar .dv{width:1px;height:16px;background:var(--m-edge-2);margin:0 8px 0 6px;flex:none}
+.rv-crumb{height:30px;padding:0 6px;border-radius:6px;display:flex;align-items:center;font-size:13px;color:var(--m-mute)}
+.rv-page a.rv-crumb{color:var(--m-mute)}
+.rv-crumb:hover{background:var(--m-glass-2)}
+.rv-bar .chev{color:var(--m-faint);display:flex;flex:none}
+.rv-bar .id{padding:0 8px;font-family:var(--font-num);font-size:15px;font-weight:600;white-space:nowrap}
+.rv-bar .pos{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rv-bar .sp{flex:1}
+.rv-bar .st{font-size:12.5px;font-weight:600;color:var(--m-mute);margin-right:10px;white-space:nowrap}
+.rv-bar .st.red{color:var(--m-red)}
+.rv-tb{appearance:none;border:0;height:30px;padding:0 10px;border-radius:6px;background:transparent;display:flex;align-items:center;gap:6px;
+  font-size:12.5px;cursor:pointer;white-space:nowrap;flex:none}
+.rv-tb:hover{background:var(--m-glass-2)}
+
+/* the facts row (52 px, no background, cells split by hairlines) */
+.rv-facts{position:absolute;left:0;right:0;top:48px;height:52px;display:flex;align-items:stretch;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.rv-facts .c{display:flex;align-items:center;padding:0 20px;box-shadow:inset -1px 0 0 var(--m-edge);font-size:12.5px;white-space:nowrap}
+.rv-facts .ch{gap:8px;padding:0 20px 0 24px}
+.rv-facts .ch img,.rv-facts .ch .av{width:24px;height:24px;border-radius:5px;object-fit:cover;background:var(--m-tile);flex:none}
+.rv-facts .ch span{font-size:13px;font-weight:600}
+.rv-facts .wf .v{color:var(--m-mute);margin-left:6px}
+.rv-facts .dt{color:var(--m-mute);font-variant-numeric:tabular-nums}
+.rv-facts .sp{flex:1}
+.rv-facts .spent{gap:8px;padding:0 24px 0 20px;box-shadow:inset 1px 0 0 var(--m-edge)}
+.rv-facts .spent .k{color:var(--m-mute)}
+.rv-facts .spent .v{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+
+/* the Steps sidebar (300 px, glass, the one sidebar) */
+.rv-steps{position:absolute;left:0;top:100px;bottom:0;width:300px;box-sizing:border-box;padding:10px;overflow:auto;background:var(--m-glass);
+  -webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);box-shadow:inset -1px 0 0 var(--m-edge)}
+.rv-steps .lbl{display:block;padding:4px 8px 8px;font-size:11px;font-weight:600;color:var(--m-faint)}
+.rv-step{appearance:none;width:100%;height:46px;display:flex;align-items:center;gap:10px;padding:0 10px;border:0;border-radius:5px;background:transparent;
+  text-align:left;cursor:pointer}
+.rv-step:hover{background:var(--m-glass-2)}
+.rv-step.on{background:var(--m-sel)}
+.rv-step .n{width:16px;flex:none;font-family:var(--font-num);font-size:11px;color:var(--m-faint);font-variant-numeric:tabular-nums}
+.rv-step .tk{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.rv-step .t{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv-step.on .t{font-weight:600}
+.rv-step .k{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv-step .tm{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rv-step.failed .t,.rv-step.failed .tm{color:var(--m-red)}
+.rv-step.dim .t,.rv-step.dim .k{opacity:.5}
+
+/* the main: the step header (56 px) and the two columns */
+.rv-main{position:absolute;left:300px;right:0;top:100px;bottom:0;display:flex;flex-direction:column}
+.rv-main.wide{left:0;overflow:auto;display:block}
+.rv-sh{height:56px;flex:none;display:flex;align-items:center;gap:10px;padding:0 24px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.rv-sh .t{font-size:17px;font-weight:600}
+.rv-sh .k{font-size:12.5px;color:var(--m-mute)}
+.rv-sh .sp{flex:1}
+.rv-sh .m{font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.rv-cols{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.rv-col{min-width:0;overflow:auto;padding:16px 24px 24px;display:flex;flex-direction:column;gap:16px}
+.rv-col.in{box-shadow:inset -1px 0 0 var(--m-edge)}
+.rv-col .lbl{font-size:11px;font-weight:600;color:var(--m-faint)}
+.rv-blk{display:flex;flex-direction:column;gap:8px;min-width:0}
+.rv-blk .bt{font-size:12.5px;font-weight:600}
+.rv-kv{display:flex;flex-direction:column}
+.rv-kv .r{min-height:30px;display:flex;align-items:center;gap:12px;box-shadow:inset 0 -1px 0 var(--m-edge);font-size:12.5px}
+.rv-kv .k{width:120px;flex:none;color:var(--m-mute)}
+.rv-kv .v{flex:1;min-width:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rv-files{display:flex;gap:8px;flex-wrap:wrap}
+.rv-file{width:84px;display:flex;flex-direction:column;gap:5px}
+.rv-fthumb{position:relative;display:block;width:84px;height:149px;border-radius:2px;overflow:hidden;background:var(--m-tile)}
+.rv-fthumb>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.rv-fthumb .tag{position:absolute;left:5px;top:5px;height:18px;padding:0 5px;border-radius:3px;background:rgba(0,0,0,.6);color:#fff;
+  font-family:var(--font-num);font-size:10px;font-weight:600;display:flex;align-items:center;z-index:1}
+.rv-file .cap{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv-text{overflow:auto;padding:10px 12px;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:13px;
+  line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.rv-text.mono{font-family:var(--font-num);font-size:11.5px}
+.rv-err{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.rv-err .h{font-size:13px;font-weight:600;color:var(--m-red)}
+.rv-err .l{font-size:14px;line-height:1.5;color:var(--m-ink)}
+.rv-err .s{font-size:12px;color:var(--m-mute)}
+.rv-note{font-size:12.5px;color:var(--m-mute)}
+.rv-media{display:flex;gap:8px;flex-wrap:wrap}
+.rv-media .m{appearance:none;border:0;padding:0;background:var(--m-tile);border-radius:2px;overflow:hidden;cursor:pointer;height:240px}
+.rv-media .m img{display:block;height:240px;width:auto}
+
+/* the run-level page (a batch): its outputs, flush 130 px rows, each opening its item */
+.rv-outs{display:flex;flex-wrap:wrap;gap:2px;padding:12px 16px 24px}
+.rv-out{position:relative;min-width:0;overflow:hidden;border-radius:2px;background:var(--m-tile)}
+.rv-out>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.rv-out.fail>img,.rv-out.fail .rs-vstill{filter:grayscale(1) brightness(.5)}
+.rv-out .hh-failed{position:absolute;left:8px;bottom:7px;font-size:11px;font-weight:600;color:#fff;text-decoration:underline;text-underline-offset:2px}
+.rv-outs .hh-fill{flex:100000 1 0px;height:0}
+
+/* the phone (design/handoff-phone-2026-10-12 CHANGES §4 "Run view", P-Run.dc.html): rendered below 700 px instead of the
+   desktop page (RunView's phone branch); the shell's pushed strip is above, the tab bar below; this is the one scroller */
+.rvp-page{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;color:var(--m-ink);font-family:var(--font-ui);font-size:15px;line-height:normal}
+.rvp-page::-webkit-scrollbar{display:none}
+.rvp-page a{color:inherit;text-decoration:none}
+.rvp-page button{font:inherit;color:inherit}
+.rvp-page .num,.st-app .rvp-page .num{font-family:inherit;font-variant-numeric:tabular-nums}
+.rvp-facts{padding:14px 16px;display:flex;flex-direction:column;gap:8px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.rvp-facts .l1{display:flex;align-items:center;gap:10px;min-width:0}
+.rvp-facts .l1 img,.rvp-facts .l1 .av{width:28px;height:28px;flex:none;border-radius:5px;object-fit:cover;background:var(--m-tile)}
+.rvp-facts .l1 .n{flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rvp-facts .l1 .k{font-size:13px;color:var(--m-mute)}
+.rvp-facts .l1 .v{font-size:15px;font-weight:600}
+.rvp-facts .l2{display:flex;align-items:baseline;gap:6px;font-size:15px}
+.rvp-facts .l2 .v{font-size:13px;color:var(--m-mute)}
+.rvp-facts .l3{font-size:13px;color:var(--m-mute)}
+.rvp-acts{padding:12px 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.rvp-ab{appearance:none;height:44px;padding:0;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;
+  align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+.rvp-steps{padding-bottom:16px}
+.rvp-steps .lbl{display:block;padding:16px 16px 6px;font-size:13px;font-weight:600;color:var(--m-mute);box-shadow:inset 0 -1px 0 var(--m-edge)}
+.rvp-stepw{box-shadow:inset 0 -1px 0 var(--m-edge)}
+.rvp-step{appearance:none;width:100%;min-height:58px;padding:8px 16px;box-sizing:border-box;border:0;background:transparent;display:flex;align-items:center;
+  gap:12px;text-align:left;cursor:pointer}
+.rvp-step.on{background:var(--m-sel)}
+.rvp-step .n{width:18px;flex:none;font-family:var(--font-num);font-size:12px;color:var(--m-faint)}
+.rvp-step .tk{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rvp-step .t{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rvp-step.on .t{font-weight:600}
+.rvp-step .k{font-size:13px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rvp-step .tm{font-size:13px;color:var(--m-mute);font-weight:400;white-space:nowrap}
+.rvp-step .chev{display:flex;color:var(--m-mute);flex:none}
+.rvp-step.on .chev{transform:rotate(90deg)}
+.rvp-step.failed .t{color:var(--m-red)}
+.rvp-step.failed .tm{color:var(--m-red);font-weight:600}
+.rvp-step.dim .t,.rvp-step.dim .k{opacity:.5}
+.rvp-panel{padding:12px 16px 22px;display:flex;flex-direction:column;gap:22px}
+.rvp-part{display:flex;flex-direction:column;gap:12px;min-width:0}
+.rvp-part .pl{font-size:13px;font-weight:600;color:var(--m-mute)}
+.rvp-part .rv-blk .bt{font-size:14px}
+.rvp-part .rv-kv{box-shadow:inset 0 1px 0 var(--m-edge)}
+.rvp-part .rv-kv .r{min-height:40px;padding:9px 0;box-sizing:border-box;align-items:baseline;font-size:14px;line-height:1.4}
+.rvp-part .rv-kv .k{width:104px}
+.rvp-part .rv-files{gap:12px 8px}
+.rvp-part .rv-file{width:auto;max-width:100%}
+.rvp-fthumb{position:relative;display:block;height:112px;border-radius:2px;overflow:hidden;background:var(--m-tile)}
+.rvp-fthumb>img{display:block;height:112px;width:auto;max-width:100%;object-fit:cover}
+.rvp-fthumb .tag{position:absolute;left:4px;top:4px;height:18px;padding:0 5px;border-radius:3px;background:rgba(0,0,0,.6);color:#fff;
+  font-family:var(--font-num);font-size:10px;font-weight:600;display:flex;align-items:center}
+.rvp-part .rv-file .cap{width:0;min-width:100%;font-size:12px}
+.rvp-part .rv-text{font-size:14px;max-height:none}
+.rvp-part .rv-text.mono{font-size:12px}
+.rvp-part .rv-err .h{font-size:13px;font-variant-numeric:tabular-nums}
+.rvp-part .rv-err .l{font-size:15px}
+.rvp-part .rv-err .s{font-size:13px}
+.rvp-part .rv-media .m,.rvp-part .rv-media .m img{height:200px}
+.rvp-page .rv-outs{padding:12px 2px 24px}

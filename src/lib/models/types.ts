@@ -59,6 +59,9 @@ export type ModelPrice = {
   /** "0.85" = 15 % off the official price */
   discount: number;
   rows: PriceRow[];
+  /** E3 (2026-10-12): the pricing page's billing explanation lines ("Total cost = price per image × output image count."),
+   *  provider name scrubbed — absent in a snapshot synced before it */
+  explanation?: string[];
 };
 
 /** A catalog record (the committed snapshot: the provider's catalog merged with its pricing page by id). */
@@ -84,7 +87,9 @@ export type CatalogEntry = {
   /** present when the model is in src/lib/models/curated.json */
   /** present when the model is in src/lib/models/curated.json — `example` overrides the provider's example inputs
    *  (2026-10-06: ElevenLabs' sample text named the provider; ours replaces it) */
-  curated?: { vertical: string[]; note?: string; presets?: { name: string; inputs: Record<string, unknown> }[]; example?: Record<string, unknown> };
+  // `refusedBilled` (E3, 2026-10-12): whether a run the provider's content filter refused is billed — only what is KNOWN
+  // (observed on the ledger or stated by the provider); absent = model_info says "unknown — check the ledger"
+  curated?: { vertical: string[]; note?: string; refusedBilled?: string; presets?: { name: string; inputs: Record<string, unknown> }[]; example?: Record<string, unknown> };
 };
 
 /** One input of a model, normalised from its schema (schema.ts) — what the form renders and validate.ts checks. */

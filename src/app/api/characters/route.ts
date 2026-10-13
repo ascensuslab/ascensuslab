@@ -6,6 +6,7 @@ import {
   createCharacter,
   deleteCharacter,
   listCharactersForUser,
+  readAgencyNames,
   readCharacterFields,
   readUuid,
   updateCharacter,
@@ -19,7 +20,9 @@ import { R2_PUBLIC } from "@/lib/r2";
 //   GET                                               → { characters: CharacterWithAssets[] } (own, newest
 //                                                        first; each with its default_outfit embedded)
 //   POST   { name, gender, notes?, extra?, settings? } → { character }
-//   PATCH  { id, name?, gender?, notes?, extra?, settings?, default_outfit_id?, avatar_url? } → { character }
+//   PATCH  { id, name?, gender?, notes?, extra?, settings?, default_outfit_id?, avatar_url?, agency_names? } → { character }
+//          (agency_names, U5 / phase-aq: the whole list; a name another of the user's characters carries → 400
+//          "<name> is on <character>: remove it there first.")
 //          (updated_at = now(); default_outfit_id: one of the user's wardrobe OUTFITS, null clears it;
 //          avatar_url — the display thumbnail, never a reference — our R2 URL under
 //          characters/{user}/{character}/ (uploaded with the refs scope), null clears it; 500
@@ -77,6 +80,8 @@ export async function PATCH(req: NextRequest) {
   if (!id) return NextResponse.json(NOT_FOUND, { status: 404 });
   const fields = readCharacterFields(body, false);
   if ("error" in fields) return bad(fields.error);
+  const agency = readAgencyNames(body.agency_names);
+  if ("error" in agency) return bad(agency.error);
   try {
     const admin = createAdminClient();
     // the thumbnail: absent = unchanged, null = none (the face is shown), else a picture already
@@ -93,7 +98,7 @@ export async function PATCH(req: NextRequest) {
       }
       avatarUrl = url;
     }
-    const out = await updateCharacter(admin, user.id, id, fields, { avatarUrl, defaultOutfitId: body.default_outfit_id });
+    const out = await updateCharacter(admin, user.id, id, fields, { avatarUrl, defaultOutfitId: body.default_outfit_id, agencyNames: agency.names });
     if (!out.ok) return out.status === 404 ? NextResponse.json(NOT_FOUND, { status: 404 }) : bad(out.error);
     return NextResponse.json({ character: out.character });
   } catch (e) {

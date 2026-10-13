@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
     "opus5-changes/**",
     // Frozen history (old docs, reference code, design handoffs).
     "archive/**",
+    // Trigger.dev CLI output (`trigger.dev dev` / `deploy` write bundled builds here; gitignored).
+    ".trigger/**",
   ]),
 ]);
 

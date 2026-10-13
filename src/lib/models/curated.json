@@ -370,5 +370,17 @@
    "influencer"
   ],
   "note": "TTS"
+ },
+ "alibaba/wan-2.7/image-edit": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "image editor (the agent asked for it, Hairline E3 2026-10-12)"
+ },
+ "alibaba/wan-2.7-pro/image-edit": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "image editor (the agent asked for it, Hairline E3 2026-10-12): the pro tier, higher fidelity"
  }
 }

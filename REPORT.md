@@ -4,7 +4,41 @@
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
 `docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
-_Last updated: 2026-10-07 — WORKFLOWS + RAW **PUSHED + LIVE (`16df423`)**: deploy verified (etag flip 120 s, the sharp + ffmpeg routes, the cron tick 200, the engine walk 33/33 on prod with a free script → LLM run, the UI walk on prod); Daniel works on it today, then the design changes; MODELS LIVE (`c65e044`); INSTANT LIVE (`b86b086`)._
+_Last updated: 2026-10-13 — HAIRLINE on the branch `hairline` (U0–U8, E0–E5, A1, A2; integration 67/67; committed on `hairline` 2026-10-13 for the Vercel preview — not on main). See "Current state — 2026-10-13" below._
+_Last live (main): 2026-10-07 — WORKFLOWS + RAW **PUSHED + LIVE (`16df423`, then `f6f390f` = the model node's start floor, live after 100 s)**: deploy verified (etag flip 120 s, the sharp + ffmpeg routes, the cron tick 200, the engine walk 33/33 on prod with a free script → LLM run, the UI walk on prod); Daniel works on it today, then the design changes; MODELS LIVE (`c65e044`); INSTANT LIVE (`b86b086`)._
+
+## Current state — 2026-10-13 (HAIRLINE — the new map; the Studio, Bulk, the old Models page, the Runs pages and the bars RETIRED; branch `hairline`, committed 2026-10-13 — the preview; main untouched)
+**The plan:** `docs/HAIRLINE_PLAN.md` (binding; D1–D18). **The old app:** the git tag `stone-final`. **Release notes:**
+`docs/CHANGELOG.md` "2026-10-13 — HAIRLINE". **Slice logs:** `opus5-changes/2026-10-12-hairline/<slice>/NOTES.md` + `PATCH.diff`;
+the glue Fable owes: `opus5-changes/2026-10-12-hairline/integration/TODO.md`.
+**The map (what a user sees):** one glass strip (`src/components/shell/` — tabs, Search ⌘K, "N running", the view tools, the
+account menu: Costs · Atlas key · Connect · theme · Sign out); below 700 px the designed phone (52 px strip, 64 px tab bar Feed ·
+Workflows · Agent · History · Characters, sheets).
+- **Feed** `/feed` (home; `/` redirects here) — every output, justified rows / squares, Show everything · by run · by day, the
+  filter, the Panel lightbox. Data: `feed/useFeedJobs` (`feed/useJobsFeed` — the snapshot, Realtime, the swap poll — + the
+  characters); the pure reads `feed/jobsView.ts` + `feed/feedItems.ts`.
+- **Workflows** `/workflows`, `/workflows/<id>` — the editor IS the library (sidebar Workflows | Nodes); a run starts from its
+  Run popover (Change inputs: Trending · History · Upload; "Run the first N"). Every opener hands off through the store
+  `run/useRunSheet.ts` → `run/RunHandoff.tsx` (a workflow → the editor's popover; a model → its Playground page);
+  `?from=<generation id>` prefills the popover from that row ("Reuse exact inputs" — `run/ReuseFrom.tsx`; the old `/?reuse=`
+  lands here).
+- **Playground** `/playground`, `/playground/<model>` — the models catalogue + one model (`/models` redirects here, `?run=` kept).
+- **Characters** `/characters`, `/characters/<id>` — references per use (D8), Voice, Made with, agency names (D14); the Library
+  window (`components/library`, `openLibrary`).
+- **Trending** `/trending` — display only (D9): Trending | Profiles, one filter, Done per our character; highlights in the
+  Hairline lightbox.
+- **History** `/history`, `/history/<run>/<item>` — Runs merged in (List / Board / Strips); old Bulk batches still list
+  (`history/batchAggs.ts`); `/runs*` and `/bulk*` redirect here. **Costs** `/credits` (from the account menu).
+- **Agent** `/agent` — Thread | Reviews (A1: `present_review` / `get_review`, the five templates; Queue = `run_workflow`).
+**Under it:** the workflow engine (settle-driven runner, the pg_cron minute tick as the net, the Trigger.dev worker behind
+`WORKFLOWS_WORKER=trigger` — E5), the MCP (the agent's tools; the `generate_*` shortcuts and the carousel batch tools stay —
+they call the cores, never a route), the atomic money guard (phase-aw), the nightly dump (E0).
+**Gone in U8:** the Studio and its bars, Bulk + the batch monitor + `/api/bulk/*`, the old Models page, the Run sheet's form,
+`ui/MediaLightbox`, the wardrobe finder, the old Workflows library page, History's Generations scope, Costs' Content view, the
+Studio's bar routes (`/api/video`, `/api/video/analyze`, `/api/swap` + `/prompt`, `/api/upscale`, `/api/carousel` + `/retry`),
+the trending PATCH. **Deploy verify changes:** `GET /api/video` is gone — the sharp route is now `GET /api/workflows` (its module
+graph loads sharp), the ffmpeg route stays `POST /api/video/trim`; `design/showcase/prod-api-session-check.mjs` does both.
+**Next:** the integration pass (TODO.md), the preview on the branch (granted by Daniel 2026-10-12 ~23:30), then R1.
 
 ## Current state — 2026-10-07 (RAW — one call, one node; **`16df423` PUSHED + LIVE**; Daniel tries it today, then the design changes)
 **LIVE (2026-10-07 10:16, Daniel: "after you're done with this commit + push"):** `16df423` on main (217 files, the author Daniel) →

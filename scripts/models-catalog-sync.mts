@@ -22,6 +22,9 @@
 //      endpoints that differ from the kind.
 //   npm run models:sync             write the snapshot + fixtures, print the report
 //   npm run models:sync -- --dry    print the report only (writes nothing)
+//   npm run models:sync -- --only=<id>,<id>   (E3, 2026-10-12) refresh ONLY those records (+ their curated fixtures) in
+//                                   the committed snapshot; every other record and the snapshot's syncedAt stay as they
+//                                   were (adding a curated model without taking a whole catalog's drift along)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,6 +44,9 @@ const FIX = join(ROOT, "scripts/fixtures/models");
 /** = atlas.ts's IMAGE_BASE (not exported there) — the two public lists live under it */
 const API = "https://api.atlascloud.ai/api/v1";
 const DRY = process.argv.includes("--dry");
+const ONLY = new Set(
+  (process.argv.find((a) => a.startsWith("--only="))?.slice("--only=".length) ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+);
 const slug = (id: string) => id.replaceAll("/", "-");
 
 async function getJson(url: string, timeoutMs = 20_000): Promise<{ ok: true; json: unknown } | { ok: false; why: string }> {
@@ -74,6 +80,10 @@ if (!catalog || !pricing) {
 const curated = JSON.parse(readFileSync(CURATED, "utf8")) as Record<string, NonNullable<CatalogEntry["curated"]>>;
 const priceById = new Map(pricing.map((p) => [str(p.id), p]));
 const catById = new Map(catalog.map((c) => [str(c.model), c]));
+
+/** The pricing record's billing_explanation lines, the provider's name scrubbed (E3). */
+const explanationOf = (p: Obj | undefined): string[] =>
+  isObj(p?.billing_explanation) ? strs((p!.billing_explanation as Obj).lines).map((l) => scrubProvider(l)).filter(Boolean) : [];
 
 // ── 2. the merge ─────────────────────────────────────────────────────────────────────────────────────────────
 const KINDS: Record<string, ModelKind> = { Video: "video", Image: "image", Audio: "audio" };
@@ -146,6 +156,8 @@ function mergeEntry(c: Obj): CatalogEntry | null {
       lowestText: scrubProvider(str(p?.lowest_price_text)),
       discount: Number.isFinite(discount) ? discount : 1,
       rows,
+      // E3: the page's billing explanation (what is billed — e.g. per output image), kept for model_info
+      ...(explanationOf(p).length ? { explanation: explanationOf(p) } : {}),
     },
     schemaUrl: str(c.schema),
     exampleUrl: str(c.example) || null,
@@ -204,7 +216,14 @@ if (!DRY) {
   mkdirSync(join(FIX, "schemas"), { recursive: true });
   mkdirSync(join(FIX, "examples"), { recursive: true });
 }
-await pool(models, 8, async (m) => {
+if (ONLY.size) {
+  const missing = [...ONLY].filter((id) => !ids.has(id));
+  if (missing.length) {
+    console.error(`models:sync --only — not in the live catalog: ${missing.join(", ")}. Nothing written.`);
+    process.exit(1);
+  }
+}
+await pool(ONLY.size ? models.filter((m) => ONLY.has(m.id)) : models, 8, async (m) => {
   const got = m.schemaUrl ? await getJson(m.schemaUrl) : ({ ok: false, why: "no schema URL" } as const);
   if (!got.ok) {
     schemaFailed.push(`${m.id} (${got.why})`);
@@ -236,9 +255,13 @@ await pool(models, 8, async (m) => {
 });
 
 // ── 3. the snapshot ──────────────────────────────────────────────────────────────────────────────────────────
-const syncedAt = new Date().toISOString();
+const syncedAt = ONLY.size && prev?.syncedAt ? prev.syncedAt : new Date().toISOString();
+// --only: the previous records, the listed ones replaced by today's (a listed id new to the snapshot is added in order)
+const written: CatalogEntry[] = ONLY.size && prev?.models
+  ? [...prev.models.filter((o) => !ONLY.has(o.id)), ...models.filter((m) => ONLY.has(m.id))].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  : models;
 if (!DRY) {
-  writeFileSync(SNAPSHOT, `{"syncedAt":${JSON.stringify(syncedAt)},"models":[\n${models.map((m) => JSON.stringify(m)).join(",\n")}\n]}\n`);
+  writeFileSync(SNAPSHOT, `{"syncedAt":${JSON.stringify(syncedAt)},"models":[\n${written.map((m) => JSON.stringify(m)).join(",\n")}\n]}\n`);
 }
 
 // ── 5. the drift report ──────────────────────────────────────────────────────────────────────────────────────
@@ -275,5 +298,5 @@ section("unsupported (listed, never run)", unsupported);
 section("endpoint differs from the kind (kept: the schema's word)", kindMismatch);
 console.log(`\nschemas: ${models.length - schemaFailed.length} read, ${schemaFailed.length} failed · curated fixtures ${DRY ? "not written (dry)" : `written: ${fixturesWritten.length}`}` +
   `${exampleFailed.length ? ` · examples failed: ${exampleFailed.join(", ")}` : ""}`);
-if (!DRY) console.log(`snapshot → ${SNAPSHOT.replace(ROOT + "/", "")}`);
+if (!DRY) console.log(`snapshot → ${SNAPSHOT.replace(ROOT + "/", "")}${ONLY.size ? ` (--only: ${[...ONLY].join(", ")} refreshed; the other ${written.length - ONLY.size} records as they were)` : ""}`);
 if (curatedMissing.length) process.exitCode = 1;

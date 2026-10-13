@@ -12,6 +12,9 @@
 //   E  trending over fakes: todo_for, dropped filters, no signed link leaks, agency down (502 / 504 words), gone,
 //      copy (indexes, the expired-link words), mark (done_for / undo_for / status / unsupported / two at once),
 //      a profile's library, the mock note
+//   E2 (2026-10-12): done_for on every item (our marks ∪ models_done by agency name / name), mark_done / unmark_done
+//      (a scraped post, a feed item + the agency mirror, a profile id = the same post, refusals), batch copy
+//      (items → a job id at once, the background advance, get_copy_job's progress, a failed item, resume)
 //   F  read tools over the protocol: list_characters (every version, has_face), list_wardrobe (kinds, folders),
 //      trim_clip's refusal before ffmpeg, reconcile on an empty account, presign_upload (the route's rules and key;
 //      signing is local — throwaway R2 credentials below, nothing is uploaded)
@@ -25,7 +28,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { GenRow } from "@/lib/jobs";
-import { READ_SHAPES, jobSummary, jobView, listJobs, registerRead, waitForJob } from "@/lib/mcp/tools/read";
+import { READ_SHAPES, idPrefixRange, jobSummary, jobView, listJobs, registerRead, waitForJob } from "@/lib/mcp/tools/read";
 import { TRENDING_SHAPES, registerTrendingWith, type TrendingDeps } from "@/lib/mcp/tools/trending";
 import { PROMPT_SHAPES, registerPromptWith, writeVideoPrompt, type PromptDeps } from "@/lib/mcp/tools/prompt";
 import { buildWanJob } from "@/lib/mcp/wanJobBuild";
@@ -33,6 +36,8 @@ import { McpRefusal, type Guard, type McpCtx } from "@/lib/mcp/types";
 import { estWanUsd } from "@/lib/pricing";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import type { TrendingSource } from "@/lib/trending/source";
+import type { CopyJobRow, CopyJobStore } from "@/lib/trending/copyJobs";
+import type { MarkRow, MarksStore } from "@/lib/trending/marks";
 import type { TrendingItem, TrendingPage, TrendingQuery } from "@/lib/trending/types";
 import { WanAnalysisError } from "@/lib/wan/analyze";
 import { WanMediaError } from "@/lib/wan/media";
@@ -117,6 +122,15 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   }
   gte(c: string, v: unknown) {
     this.filters.push((r) => String(cell(r, c)) >= String(v));
+    return this;
+  }
+  // E1: list_jobs' id_prefix range and cursor
+  lte(c: string, v: unknown) {
+    this.filters.push((r) => String(cell(r, c)) <= String(v));
+    return this;
+  }
+  lt(c: string, v: unknown) {
+    this.filters.push((r) => String(cell(r, c)) < String(v));
     return this;
   }
   order(col: string, o?: { ascending?: boolean }) {
@@ -212,10 +226,11 @@ function seedLibrary(db: FakeDb) {
     asset("cccccccc-0000-4000-8000-000000000009", FOREIGN_CHAR, "face", `${S}/characters/${OTHER}/z/f.jpg`, true, 0, OTHER),
   ];
   db.tables.wardrobe_items = [
-    ward(OUTFIT, "outfit", "gym", wpic("outfit", "dress"), "gym set"),
-    ward(BG, "background", "beach", wpic("background", "beach"), "beach"),
-    ward(MISC_CAR, "misc", "cars", wpic("misc", "porsche"), "porsche"),
-    ward(MISC_BAG, "misc", "bags/black", wpic("misc", "bag"), "black bag"),
+    // E3: the Library's paths since phase-ap (the kinds are the top folders)
+    ward(OUTFIT, "outfit", "outfits/gym", wpic("outfit", "dress"), "gym set"),
+    ward(BG, "background", "backgrounds/beach", wpic("background", "beach"), "beach"),
+    ward(MISC_CAR, "misc", "props/cars", wpic("misc", "porsche"), "porsche"),
+    ward(MISC_BAG, "misc", "props/bags/black", wpic("misc", "bag"), "black bag"),
     ward("bbbbbbbb-0000-4000-8000-000000000009", "outfit", "", `${S}/wardrobe/${OTHER}/outfit/x.jpg`, "not yours", OTHER),
   ];
 }
@@ -374,6 +389,7 @@ const items: Record<string, TrendingItem> = {};
 const calls: { list: TrendingQuery[]; setModelsDone: [string, string[]][]; setStatus: [string, string][]; copy: number } = { list: [], setModelsDone: [], setStatus: [], copy: 0 };
 let feedDown: TrendingSourceError | null = null;
 let patchAnswer: "ok" | "unsupported" = "ok";
+let feedDownOnPatch = false;
 let sourceKind: "agency" | "mock" = "agency";
 let copyFails: TrendingSourceError | null = null;
 const item = (id: string, over: Partial<TrendingItem> = {}): TrendingItem => ({
@@ -396,7 +412,9 @@ const fakeSource = (): TrendingSource => {
       return page(Object.values(items).filter((i) => !i.profile));
     },
     async meta() {
-      return { countries: [], networks: [], tags: [], models: [], added_by: [] };
+      metaCalls++;
+      // E4: the agency's model names (a repeat in another case is one name)
+      return { countries: [], networks: [], tags: [], models: [{ id: "Valentine", name: "Valentine" }, { id: "Aria", name: "Aria" }, { id: "aria", name: "aria" }], added_by: [] };
     },
     async get(id) {
       down();
@@ -426,6 +444,7 @@ const fakeSource = (): TrendingSource => {
     },
     async setModelsDone(id, names) {
       down();
+      if (feedDownOnPatch) throw new TrendingSourceError("The agency refused the done-by list (HTTP 422).", 400);
       calls.setModelsDone.push([id, names]);
       return patchAnswer;
     },
@@ -439,6 +458,76 @@ const trendingDeps: TrendingDeps = {
     const idx = which === "all" ? it.media.map((_, i) => i) : [...new Set(which)].filter((n) => n < it.media.length);
     return idx.map((n) => ({ id: it.id, url: `${S}/uploads/${U}/trending/${it.id.replace(/[^A-Za-z0-9_-]/g, "_")}/${n}.${it.media[n].kind === "video" ? "mp4" : "jpg"}`, kind: it.media[n].kind, width: 1080, height: 1920, seconds: it.media[n].duration_seconds, name: `anna-${n + 1}`, bytes: 1234 }));
   },
+};
+
+// E2: the done marks and the copy batches in memory (the read golden's fake db has no writes)
+const marksRows: MarkRow[] = [];
+let agencyNames: Record<string, string[]> = {};
+let metaCalls = 0;
+const fakeMarks = (): MarksStore => ({
+  async read(userId, keys) {
+    return marksRows.filter((m) => m.user_id === userId && keys.includes(m.source_key)).map((m) => ({ ...m }));
+  },
+  async upsert(row) {
+    const had = marksRows.find((m) => m.user_id === row.user_id && m.source_key === row.source_key && m.character_id === row.character_id);
+    if (had) {
+      Object.assign(had, { run_id: row.run_id, marked_at: "2026-10-12T10:00:01Z" });
+      return { ...had };
+    }
+    const made = { ...row, marked_at: "2026-10-12T10:00:00Z" };
+    marksRows.push(made);
+    return { ...made };
+  },
+  async remove(userId, key, characterId) {
+    const i = marksRows.findIndex((m) => m.user_id === userId && m.source_key === key && m.character_id === characterId);
+    if (i < 0) return false;
+    marksRows.splice(i, 1);
+    return true;
+  },
+  async characters(userId) {
+    // agencyNames empty = the column not there yet (null → the name stands in); set = the column there for everyone
+    const there = Object.keys(agencyNames).length > 0;
+    return (db.tables.characters ?? []).filter((c) => c.user_id === userId).map((c) => ({ id: String(c.id), name: String(c.name), agency_names: there ? (agencyNames[String(c.id)] ?? []) : null }));
+  },
+  async ownsRun(userId, id) {
+    return (db.tables.generations ?? []).some((g) => g.id === id && g.user_id === userId);
+  },
+});
+const jobsRows: CopyJobRow[] = [];
+const queued: (() => Promise<unknown>)[] = [];
+const fakeJobs = (): CopyJobStore => ({
+  async insert(userId, its) {
+    const t = "2026-10-12T10:00:00.000Z";
+    const row: CopyJobRow = { id: `eeeeeeee-0000-4000-8000-00000000000${jobsRows.length + 1}`, user_id: userId, status: "queued", items: its, results: [], total: its.length,
+      done_count: 0, failed_count: 0, files_count: 0, lease_token: null, claimed_until: null, next_wake_at: t, created_at: t, updated_at: t, finished_at: null };
+    jobsRows.push(row);
+    return structuredClone(row);
+  },
+  async get(userId, id) {
+    const r = jobsRows.find((j) => j.id === id && j.user_id === userId);
+    return r ? structuredClone(r) : null;
+  },
+  async claim(userId, id, token, untilIso, nowIso) {
+    const r = jobsRows.find((j) => j.id === id && j.user_id === userId && (j.status === "queued" || j.status === "running") && (!j.claimed_until || j.claimed_until < nowIso));
+    if (!r) return null;
+    Object.assign(r, { lease_token: token, claimed_until: untilIso, status: "running" });
+    return structuredClone(r);
+  },
+  async save(id, token, patch) {
+    const r = jobsRows.find((j) => j.id === id && j.lease_token === token);
+    if (!r) return false;
+    Object.assign(r, structuredClone(patch));
+    return true;
+  },
+  async due(nowIso, limit) {
+    return jobsRows.filter((j) => (j.status === "queued" || j.status === "running") && (j.next_wake_at ?? "") <= nowIso && (!j.claimed_until || j.claimed_until < nowIso)).slice(0, limit).map((j) => ({ id: j.id, user_id: j.user_id }));
+  },
+});
+trendingDeps.marks = () => fakeMarks();
+trendingDeps.copyJobs = () => fakeJobs();
+trendingDeps.background = (work) => void queued.push(work);
+const drain = async () => {
+  while (queued.length) await queued.shift()!();
 };
 
 async function connect(ctx: McpCtx) {
@@ -460,10 +549,11 @@ section("B tools/list over the protocol");
   const { tools } = await mcp.client.listTools();
   const names = tools.map((t) => t.name).sort();
   const want = [
-    "copy_trending_media", "get_job", "get_trending_item", "list_characters", "list_jobs", "list_profile_library", "list_profiles",
-    "list_trending", "list_wardrobe", "mark_trending", "presign_upload", "reconcile", "trim_clip", "wait_for_job", "write_video_prompt",
-  ];
-  ok("B the 15 read-slice tools, no more", eq(names, want), names);
+    "copy_trending_media", "get_copy_job", "get_job", "get_trending_item", "list_characters", "list_jobs", "list_profile_library", "list_profiles",
+    "list_trending", "list_wardrobe", "mark_done", "mark_trending", "presign_upload", "reconcile", "trim_clip", "unmark_done", "wait_for_job", "write_video_prompt",
+    "list_agency_names",
+  ].sort();
+  ok("B the 19 read-slice tools (E2: + mark_done, unmark_done, get_copy_job; E4: + list_agency_names), no more", eq(names, want), names);
   // 2026-10-06 (docs/MODELS.md §3 E — Daniel: "don't mention Atlas anywhere"): no title / description / input description
   const named = tools.flatMap((t) => [t.title ?? "", t.description ?? "", ...Object.values((t.inputSchema.properties ?? {}) as Record<string, { description?: string }>).map((p) => p.description ?? "")])
     .filter((w) => /atlas/i.test(w));
@@ -537,6 +627,32 @@ db.tables.generations = [wanRow, swapRow, upRow, failRow, archRow, otherRow];
   ok("C list_jobs: since", eq(await ids({ since: "2026-10-02T09:30:00Z" }), [G_UP, G_WAN]));
   ok("C list_jobs: character_id", eq(await ids({ character_id: BEA }), [G_SWAP]));
   ok("C list_jobs: limit", eq(await ids({ limit: 1 }), [G_UP]));
+  // E1 (2026-10-12): any job can be found — by the start of its id, and past a page with the cursor
+  ok("C (E1) idPrefixRange: 4–32 hex digits (dashes allowed, any case) → the uuid range the prefix covers; else null",
+    eq(idPrefixRange("4f3a"), { from: "4f3a0000-0000-0000-0000-000000000000", to: "4f3affff-ffff-ffff-ffff-ffffffffffff" }) &&
+      eq(idPrefixRange("DDDDDDDD-0000-4"), { from: "dddddddd-0000-4000-0000-000000000000", to: "dddddddd-0000-4fff-ffff-ffffffffffff" }) &&
+      idPrefixRange("abc") === null && idPrefixRange("4f3g") === null && idPrefixRange("a".repeat(33)) === null && eq(idPrefixRange(G_SWAP), { from: G_SWAP, to: G_SWAP }));
+  ok("C (E1) list_jobs id_prefix: the jobs whose id starts with it (the feed's other filters still apply)",
+    eq(await ids({ id_prefix: "dddd" }), [G_UP, G_WAN, G_SWAP]) && eq(await ids({ id_prefix: G_SWAP.toUpperCase() }), [G_SWAP]) &&
+      eq(await ids({ id_prefix: "dddddddd-0000-4000-8000-00000000000" }), [G_UP, G_WAN, G_SWAP]) && eq(await ids({ id_prefix: "eeee" }), []));
+  const tooShort = await listJobs(ctx, { id_prefix: "ddd" }).then(() => null, (e: unknown) => (e instanceof Error ? e.message : String(e)));
+  ok("C (E1) list_jobs id_prefix too short → refused in words", /^id_prefix is 4–32 hex digits/.test(tooShort ?? ""), tooShort);
+  {
+    const p1 = await listJobs(ctx, { limit: 1 });
+    const p2 = await listJobs(ctx, { limit: 1, cursor: p1.next_cursor as string });
+    const p3 = await listJobs(ctx, { limit: 1, cursor: p2.next_cursor as string });
+    const p4 = await listJobs(ctx, { limit: 1, cursor: p3.next_cursor as string });
+    const all = await listJobs(ctx, {});
+    ok("C (E1) list_jobs cursor: a full page answers next_cursor (its last job's created_at); the next page starts after it; a short page has none",
+      p1.next_cursor === upRow.created_at && eq([p1, p2, p3].map((p) => (p.jobs as Obj[])[0]?.id), [G_UP, G_WAN, G_SWAP]) && (p4.jobs as Obj[]).length === 0 &&
+        !("next_cursor" in p4) && !("next_cursor" in all), { p1: p1.next_cursor, p2: p2.next_cursor, p3: p3.next_cursor, p4 });
+  }
+  {
+    const REFS = { face: { assetId: "a1", url: `${S}/characters/${U}/${ARIA}/refs/face.jpg` }, outfit: { id: "o1", name: "red dress", url: `${S}/wardrobe/${U}/outfit/o1.jpg` } };
+    const withRefs = jobView(gen("dddddddd-0000-4000-8000-000000000009", { params: { wan: true, references: REFS } }) as unknown as GenRow);
+    ok("C (E1) get_job: references = params.references (the character pictures the job was sent with); a row without them → null",
+      eq(withRefs.references, REFS) && jobView(wanRow as unknown as GenRow).references === null && jobSummary(swapRow as unknown as GenRow).references === null, withRefs.references);
+  }
 
   const got = await mcp.call("get_job", { id: G_SWAP });
   ok("C get_job over the protocol", !got.isError && (got.structuredContent as Obj).id === G_SWAP && JSON.parse(textOf(got)).id === G_SWAP, textOf(got).slice(0, 200));
@@ -729,6 +845,100 @@ section("E trending over a fake feed");
   sourceKind = "agency";
 }
 
+// ── E2. done marks, batch copy ───────────────────────────────────────────────
+section("E2 done marks for any source, batch copy");
+{
+  const doneOf = async (tool: string, args: Obj, id: string) => {
+    const r = await mcp.call(tool, args);
+    const list = ((r.structuredContent as Obj).items as Obj[] | undefined) ?? [(r.structuredContent as Obj).item as Obj];
+    return list.find((i) => i.id === id)?.done_for;
+  };
+  ok("E2 done_for from models_done by name (no agency_names yet): C3 [Aria] → Aria's id", eq(await doneOf("list_trending", {}, "C3"), [ARIA]));
+  ok("E2 an item no one made → done_for []", eq(await doneOf("list_trending", {}, "D4"), []));
+  agencyNames = { [BEA]: ["Aria"] };
+  ok("E2 agency_names win over the name: Bea is \"Aria\" at the agency → Bea's id, not Aria's", eq(await doneOf("list_trending", {}, "C3"), [BEA]));
+  const skip = await mcp.call("mark_done", { source: { trending_id: "C3" }, character_id: CLEO });
+  ok("E2 the column there and Cleo has no agency name → our mark, agency skipped (no PATCH)", !skip.isError && ((skip.structuredContent as Obj).agency as Obj).result === "skipped", skip.structuredContent);
+  await mcp.call("unmark_done", { source: { trending_id: "C3" }, character_id: CLEO });
+  agencyNames = {};
+
+  // a reel the agent scraped itself: { handle, network, post_id }
+  const m1 = await mcp.call("mark_done", { source: { handle: "@anna.fit", network: "Instagram", post_id: "R1" }, character_id: CLEO.toUpperCase(), run_id: G_WAN });
+  const mark = (m1.structuredContent as Obj).mark as Obj;
+  ok("E2 mark_done a scraped post: one row, key post:instagram:R1, handle without @, run kept", !m1.isError && mark.source_key === "post:instagram:R1" && mark.character_id === CLEO && mark.handle === "anna.fit" && mark.run_id === G_WAN && !("agency" in (m1.structuredContent as Obj)) && marksRows.length === 1, m1.structuredContent);
+  ok("E2 the same post read as a profile item (profile:instagram:R1) → done_for Cleo", eq(await doneOf("list_profile_library", { handle: "anna.fit" }, "profile:instagram:R1"), [CLEO]));
+  await mcp.call("mark_done", { source: { network: "instagram", post_id: "R1" }, character_id: CLEO });
+  ok("E2 marking again refreshes it (still one row, run_id now null)", marksRows.length === 1 && marksRows[0].run_id === null && marksRows[0].marked_at === "2026-10-12T10:00:01Z", marksRows);
+  const badRun = await mcp.call("mark_done", { source: { network: "instagram", post_id: "R9" }, character_id: CLEO, run_id: G_OTHER });
+  ok("E2 another user's job as run_id → words, nothing marked", badRun.isError === true && /not one of your runs or jobs/.test(textOf(badRun)) && marksRows.length === 1, textOf(badRun));
+  const foreign = await mcp.call("mark_done", { source: { network: "instagram", post_id: "R9" }, character_id: FOREIGN_CHAR });
+  ok("E2 another user's character → words", foreign.isError === true && /No character with that id/.test(textOf(foreign)), textOf(foreign));
+  const both = await mcp.call("mark_done", { source: { trending_id: "C3", post_id: "x", network: "instagram" }, character_id: CLEO });
+  ok("E2 both source forms at once → words", both.isError === true && /ONE of/.test(textOf(both)), textOf(both));
+  const noNet = await mcp.call("mark_done", { source: { post_id: "x" }, character_id: CLEO });
+  ok("E2 a post without its network → words", noNet.isError === true && /source.network/.test(textOf(noNet)), textOf(noNet));
+
+  // a feed item: our mark + the agency's models_done (Bea's name — the agency's spelling kept)
+  const n0 = calls.setModelsDone.length;
+  const m2 = await mcp.call("mark_done", { source: { trending_id: "D4" }, character_id: BEA });
+  const ag = (m2.structuredContent as Obj).agency as Obj;
+  ok("E2 mark_done a feed item: key trending:D4 + the agency gets models_done + \"Bea\"", !m2.isError && ((m2.structuredContent as Obj).mark as Obj).source_key === "trending:D4" && ag.result === "ok" && eq(calls.setModelsDone.at(-1), ["D4", ["Bea"]]) && calls.setModelsDone.length === n0 + 1, m2.structuredContent);
+  items["D4"].models_done = ["Bea"];
+  const m3 = await mcp.call("mark_done", { source: { trending_id: "D4" }, character_id: BEA });
+  ok("E2 already done at the agency → unchanged, no PATCH", ((m3.structuredContent as Obj).agency as Obj).result === "unchanged" && calls.setModelsDone.length === n0 + 1, m3.structuredContent);
+  patchAnswer = "unsupported";
+  const m4 = await mcp.call("mark_done", { source: { trending_id: "A1" }, character_id: CLEO });
+  ok("E2 the agency has no sync → our mark stands, agency.result unsupported (never a failure)", !m4.isError && ((m4.structuredContent as Obj).agency as Obj).result === "unsupported" && marksRows.some((m) => m.source_key === "trending:A1"), m4.structuredContent);
+  patchAnswer = "ok";
+  feedDownOnPatch = true;
+  const m5 = await mcp.call("mark_done", { source: { trending_id: "B2" }, character_id: CLEO });
+  ok("E2 the agency refuses → our mark stands, agency.result refused + its words", !m5.isError && ((m5.structuredContent as Obj).agency as Obj).result === "refused" && /refused the done-by/.test(String(((m5.structuredContent as Obj).agency as Obj).error)), m5.structuredContent);
+  feedDownOnPatch = false;
+  const m6 = await mcp.call("mark_done", { source: { trending_id: "profile:instagram:R2" }, character_id: ARIA });
+  ok("E2 a profile item by trending_id → the post key (one source however it is named)", ((m6.structuredContent as Obj).mark as Obj).source_key === "post:instagram:R2", m6.structuredContent);
+  const m7 = await mcp.call("mark_done", { source: { trending_id: "Z9" }, character_id: ARIA });
+  ok("E2 a feed id no longer in the feed → our mark only, agency skipped", !m7.isError && ((m7.structuredContent as Obj).agency as Obj).result === "skipped" && ((m7.structuredContent as Obj).mark as Obj).source_key === "trending:Z9", m7.structuredContent);
+  ok("E2 get_trending_item carries done_for too", eq(await doneOf("get_trending_item", { id: "D4" }, "D4"), [BEA]));
+
+  const u1 = await mcp.call("unmark_done", { source: { trending_id: "D4" }, character_id: BEA });
+  ok("E2 unmark_done a feed item: the mark goes + the agency loses \"Bea\"", (u1.structuredContent as Obj).removed === true && eq(calls.setModelsDone.at(-1), ["D4", []]) && !marksRows.some((m) => m.source_key === "trending:D4"), u1.structuredContent);
+  items["D4"].models_done = [];
+  const u2 = await mcp.call("unmark_done", { source: { network: "instagram", post_id: "R1" }, character_id: CLEO });
+  ok("E2 unmark_done a post", (u2.structuredContent as Obj).removed === true && eq(await doneOf("list_profile_library", { handle: "anna.fit" }, "profile:instagram:R1"), []), u2.structuredContent);
+  const u3 = await mcp.call("unmark_done", { source: { network: "instagram", post_id: "R1" }, character_id: CLEO });
+  ok("E2 unmark_done twice → removed false (no error)", !u3.isError && (u3.structuredContent as Obj).removed === false, u3.structuredContent);
+
+  // batch copy
+  const c0 = calls.copy;
+  const b = await mcp.call("copy_trending_media", { items: [{ id: "D4", media: [0] }, { id: "C3" }, { id: "Z9" }] });
+  const bsc = b.structuredContent as Obj;
+  ok("E2 batch: answers at once with a job id, nothing copied yet", !b.isError && /^eeeeeeee-/.test(String(bsc.job_id)) && bsc.total === 3 && bsc.status === "queued" && calls.copy === c0 && queued.length === 1, bsc);
+  const p0 = await mcp.call("get_copy_job", { id: String(bsc.job_id) });
+  ok("E2 get_copy_job before it ran: 3 waiting", eq(((p0.structuredContent as Obj).items as Obj[]).map((i) => i.status), ["waiting", "waiting", "waiting"]), p0.structuredContent);
+  queued.length = 0; // the kick get_copy_job queued again (nobody held it) — one run is enough
+  await mcp.call("get_copy_job", { id: String(bsc.job_id) });
+  await drain();
+  const p1 = (await mcp.call("get_copy_job", { id: String(bsc.job_id) })).structuredContent as Obj;
+  const its = p1.items as Obj[];
+  ok("E2 after the background run: done, 2 copied, 1 failed (gone), files listed per item", p1.status === "done" && p1.copied === 2 && p1.failed === 1 && p1.left === 0 && p1.files === 2 &&
+    eq(its.map((i) => i.status), ["copied", "copied", "failed"]) && eq((its[0].files as Obj[]).map((f) => f.index), [0]) && String((its[0].files as Obj[])[0].url).startsWith(`${S}/uploads/${U}/`) && /gone from the feed/.test(String(its[2].error)) && calls.copy === c0 + 2, p1);
+  ok("E2 a finished batch is not kicked again", queued.length === 0 && !("note" in p1), p1);
+  const both2 = await mcp.call("copy_trending_media", { id: "C3", items: [{ id: "C3" }] });
+  ok("E2 id and items at once → words", both2.isError === true && /exactly one of/.test(textOf(both2)), textOf(both2));
+  const many = await mcp.call("copy_trending_media", { items: Array.from({ length: 51 }, () => ({ id: "C3" })) });
+  ok("E2 51 items → the schema refuses", many.isError === true, textOf(many));
+  const nojob = await mcp.call("get_copy_job", { id: "eeeeeeee-0000-4000-8000-000000000099" });
+  ok("E2 an unknown job id → words", nojob.isError === true && /No copy job with that id/.test(textOf(nojob)), textOf(nojob));
+  // a batch whose copier stopped (its lease ran out) is resumed by get_copy_job
+  const b2 = (await mcp.call("copy_trending_media", { items: [{ id: "C3" }] })).structuredContent as Obj;
+  queued.length = 0; // the server "stopped" before the kick ran
+  const row2 = jobsRows.find((j) => j.id === b2.job_id)!;
+  Object.assign(row2, { status: "running", lease_token: "dead", claimed_until: "2026-10-01T00:00:00.000Z" });
+  const r2 = (await mcp.call("get_copy_job", { id: String(b2.job_id) })).structuredContent as Obj;
+  await drain();
+  ok("E2 a stopped batch: get_copy_job resumes it (note) and it finishes", /resumed now/.test(String(r2.note)) && jobsRows.find((j) => j.id === b2.job_id)?.status === "done", r2);
+}
+
 // ── F. read tools over the protocol ──────────────────────────────────────────
 section("F list_characters, list_wardrobe, trim_clip, reconcile");
 {
@@ -738,15 +948,20 @@ section("F list_characters, list_wardrobe, trim_clip, reconcile");
   const aria = list[0];
   const faces = (aria.assets as Obj).face as Obj[];
   ok("F every face version (id, url, name, is_default, sort), in sort order", eq(faces.map((f) => [f.id, f.is_default, f.sort]), [[FACE1, true, 0], [FACE2, false, 1]]) && faces[1].url === pic(ARIA, "face2"), faces);
-  ok("F default_assets + default_outfit (with its folder)", (aria.default_assets as Obj).face === FACE1 && eq(aria.default_outfit, { id: OUTFIT, name: "gym set", url: wpic("outfit", "dress"), folder: "gym" }), { d: aria.default_assets, o: aria.default_outfit });
+  ok("F default_assets + default_outfit (with its folder)", (aria.default_assets as Obj).face === FACE1 && eq(aria.default_outfit, { id: OUTFIT, name: "gym set", url: wpic("outfit", "dress"), folder: "outfits/gym" }), { d: aria.default_assets, o: aria.default_outfit });
   ok("F a character without a face: has_face false", list[2].has_face === false && list[0].has_face === true && (list[2].default_assets as Obj).face === null, list[2]);
 
   const all = await mcp.call("list_wardrobe", {});
   const w = all.structuredContent as Obj;
   ok("F list_wardrobe all: the user's items only, every kind", (w.items as Obj[]).length === 4 && eq(Object.keys(w.folders as Obj), ["outfit", "background", "misc"]), w);
-  ok("F folders per kind (ancestors included)", eq((w.folders as Obj).misc, ["bags", "bags/black", "cars"]) && eq((w.folders as Obj).outfit, ["gym"]), w.folders);
+  ok("F folders per kind (ancestors included)", eq((w.folders as Obj).misc, ["props", "props/bags", "props/bags/black", "props/cars"]) && eq((w.folders as Obj).outfit, ["outfits", "outfits/gym"]), w.folders);
+  ok("E3 paths = the whole Library tree", eq(w.paths, ["backgrounds", "backgrounds/beach", "outfits", "outfits/gym", "props", "props/bags", "props/bags/black", "props/cars"]), w.paths);
   const bags = await mcp.call("list_wardrobe", { kind: "misc", folder: "bags" });
-  ok("F kind misc + folder bags (subfolders included)", eq(((bags.structuredContent as Obj).items as Obj[]).map((i) => i.id), [MISC_BAG]) && eq(Object.keys((bags.structuredContent as Obj).folders as Obj), ["misc"]), bags.structuredContent);
+  ok("F kind misc + folder bags = props/bags (subfolders included)", eq(((bags.structuredContent as Obj).items as Obj[]).map((i) => i.id), [MISC_BAG]) && eq(Object.keys((bags.structuredContent as Obj).folders as Obj), ["misc"]), bags.structuredContent);
+  const full = await mcp.call("list_wardrobe", { folder: "props/bags" });
+  ok("E3 a full path is used as given (any kind)", eq(((full.structuredContent as Obj).items as Obj[]).map((i) => i.id), [MISC_BAG]), full.structuredContent);
+  const gymAll = await mcp.call("list_wardrobe", { folder: "gym" });
+  ok("E3 kind all + folder gym = each kind's own gym (outfits/gym)", eq(((gymAll.structuredContent as Obj).items as Obj[]).map((i) => i.id), [OUTFIT]), gymAll.structuredContent);
   const badFolder = await mcp.call("list_wardrobe", { folder: "a/../b" });
   ok("F an invalid folder → words", badFolder.isError === true && /not valid/.test(textOf(badFolder)), textOf(badFolder));
 
@@ -782,6 +997,56 @@ section("F list_characters, list_wardrobe, trim_clip, reconcile");
   const noChars = await empty.call("list_characters");
   ok("F list_characters on an empty account", eq(noChars.structuredContent, { characters: [], count: 0 }), noChars.structuredContent);
   await empty.close();
+}
+
+// ── E4 (2026-10-12): the agency's names (list_agency_names = GET /api/trending/agency-names) + the webhook's profile.updated ──
+section("E4 agency names, profile.updated");
+{
+  const { forgetAgencyNames } = await import("@/lib/trending/agencyNames");
+  forgetAgencyNames();
+  for (const k of Object.keys(agencyNames)) delete agencyNames[k];
+  agencyNames[BEA] = ["Aria"];
+  agencyNames[ARIA] = ["Elena (old)"];
+  const before = metaCalls;
+  const r = await mcp.call("list_agency_names");
+  const s = r.structuredContent as Obj;
+  ok("E4 list_agency_names: the agency's spellings, sorted, a case repeat once; each with the character carrying it (or null)",
+    !r.isError && eq(s.names, [{ name: "Aria", character_id: BEA, character_name: "Bea" }, { name: "Valentine", character_id: null, character_name: null }]) && s.count === 2, s);
+  ok("E4 a name a character carries that the agency does not list → not_on_agency_list (the picker's faint dot)",
+    eq(s.not_on_agency_list, [{ name: "Elena (old)", character_id: ARIA, character_name: "Aria" }]), s.not_on_agency_list);
+  await mcp.call("list_agency_names");
+  ok("E4 the names are read once per 10 minutes (the second call served from the held list)", metaCalls - before === 1, metaCalls - before);
+  const { AGENCY_NAMES_TTL_MS, agencyNames: readNames } = await import("@/lib/trending/agencyNames");
+  const fresh = await readNames({ kind: "mock", meta: async () => ({ countries: [], networks: [], tags: [], models: [{ id: "Z", name: "Zoe" }], added_by: [] }) }, Date.now() + AGENCY_NAMES_TTL_MS + 1);
+  ok("E4 after 10 minutes the list is read again", fresh.cached === false && eq(fresh.names, ["Zoe"]) && AGENCY_NAMES_TTL_MS === 600_000, fresh);
+  for (const k of Object.keys(agencyNames)) delete agencyNames[k];
+
+  // the webhook route: profile.updated → 200 + one log line; an unknown event → 200 ignored; a bad bearer still 401
+  process.env.TRENDING_WEBHOOK_SECRET = "golden-webhook-secret";
+  const { POST } = await import("@/app/api/trending/webhook/route");
+  const hook = async (body: unknown, bearer = "golden-webhook-secret") => {
+    const res = await POST(new Request("https://www.realstagram.ai/api/trending/webhook", {
+      method: "POST", headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body),
+    }) as never);
+    return { status: res.status, body: (await res.json()) as Obj };
+  };
+  const info = console.info;
+  const lines: string[] = [];
+  console.info = (m: string) => lines.push(String(m));
+  try {
+    const p = await hook({ event: "profile.updated", profile: { handle: "profile_x", network: "instagram", models: ["Elsa", "Valentine"] } });
+    ok("E4 webhook profile.updated → 200 {ok}, logged with the handle and the model count", p.status === 200 && p.body.ok === true && lines.includes("trending webhook: profile.updated instagram:profile_x models 2"), { p, lines });
+    const u = await hook({ event: "profile.archived", profile: { handle: "x" } });
+    ok("E4 webhook: an unknown event → 200 {ok, ignored} (the agency: ignore unknown events)", u.status === 200 && u.body.ignored === true, u);
+    const noHandle = await hook({ event: "profile.updated", profile: {} });
+    const it = await hook({ event: "item.updated", item: { id: "abc" } });
+    const bad = await hook({ event: "item.updated", item: { id: "abc" } }, "wrong");
+    const junk = await hook("not json");
+    ok("E4 webhook: profile.updated without a handle 400 · item events as before 200 · a bad bearer 401 · a broken body 400",
+      noHandle.status === 400 && it.status === 200 && bad.status === 401 && junk.status === 400, [noHandle.status, it.status, bad.status, junk.status]);
+  } finally {
+    console.info = info;
+  }
 }
 
 await mcp.close();

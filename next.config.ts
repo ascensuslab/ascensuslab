@@ -28,24 +28,15 @@ const nextConfig: NextConfig = {
   // Workflows (2026-10-07, docs/WORKFLOWS.md EC): every /api/workflows route can start any node (the measure node and
   // the cores spawn ffmpeg; the cores and the llm node load sharp), and since the settle hook every route that
   // SETTLES can too: the RunPod webhook and the swap status poll now load the nodes when a workflow step's row settles.
+  // Hairline U8 (2026-10-13): the Studio's bar routes (/api/video, /api/video/analyze, /api/upscale, /api/carousel,
+  // /api/carousel/retry) and Bulk's /api/bulk/* went with the Studio and Bulk — their entries with them; the cores they
+  // called still run inside the MCP's, the workflows' and the settle routes' functions listed here.
   serverExternalPackages: ["ffmpeg-static", "sharp"],
   outputFileTracingIncludes: {
     "/api/video/trim": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    "/api/video/analyze": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    "/api/video": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    "/api/upscale": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    "/api/bulk/batch-upscale": SHARP_LINUX,
-    "/api/bulk/generate-upscale": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    // Carousels (2026-10-04): the reading resizes the photo with sharp (wan/media.ts, which also loads ffmpeg-static)
-    "/api/carousel": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    "/api/carousel/retry": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    "/api/bulk/batch-carousel": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    "/api/bulk/generate-carousel": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/mcp/*": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     // Models (2026-10-06, docs/MODELS.md): the generic run measures input clips with ffmpeg and reads pictures with sharp
     "/api/models/run": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    "/api/bulk/analyze-wan": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    "/api/bulk/generate-wan": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     // Posters (2026-10-06): the on-demand route, the settle's three callers, the trending copy
     "/api/media/poster": ["./node_modules/ffmpeg-static/ffmpeg"],
     "/api/webhooks/atlas": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
@@ -61,23 +52,30 @@ const nextConfig: NextConfig = {
   // R4 flip: the redesign moved from the /next preview routes to the bare
   // routes. Old bookmarks keep working. (Redirects run before middleware, so
   // the auth gate only ever sees the bare paths.) /next/stone was removed 2026-09-26.
+  // Hairline U8 (2026-10-13 — HAIRLINE_PLAN D10, "one redirect each"; the git tag stone-final keeps the old app): the
+  // Studio (`/`) is a page that redirects to the Feed (and turns the old `/?reuse=<id>` into the workflow's Run popover
+  // — src/app/(app)/page.tsx); Bulk → History, a batch's monitor → its History row (?run=<batch> opens it expanded); the old Models page →
+  // the Playground (Next keeps the query: /models?run=<id> → /playground?run=<id> → /playground/<model>?run=<id>). Every
+  // stale link below that landed on the Studio lands on the Feed.
   async redirects() {
     return [
-      { source: "/next", destination: "/", permanent: false },
-      { source: "/next/bulk", destination: "/bulk", permanent: false },
-      { source: "/next/bulk/:batchId", destination: "/bulk/:batchId", permanent: false },
+      { source: "/next", destination: "/feed", permanent: false },
+      { source: "/next/bulk", destination: "/history", permanent: false },
+      { source: "/next/bulk/:batchId", destination: "/history?run=:batchId", permanent: false },
       { source: "/next/history", destination: "/history", permanent: false },
       { source: "/next/credits", destination: "/credits", permanent: false },
       { source: "/next/login", destination: "/login", permanent: false },
       { source: "/next/signup", destination: "/signup", permanent: false },
-      // The Library (2026-08-18) and the old Carousels (2026-09-26, with the image pipeline) were removed —
-      // stale links land on the Studio. (/models is a page again since 2026-10-06: the generic model runs.)
-      { source: "/imports", destination: "/", permanent: false },
-      { source: "/carousels", destination: "/", permanent: false },
-      { source: "/carousels/:carouselId", destination: "/", permanent: false },
-      // Board and Describe were removed 2026-10-06 — stale links land on the Studio.
-      { source: "/board", destination: "/", permanent: false },
-      { source: "/describe", destination: "/", permanent: false },
+      { source: "/bulk", destination: "/history", permanent: false },
+      { source: "/bulk/:batchId", destination: "/history?run=:batchId", permanent: false },
+      { source: "/models", destination: "/playground", permanent: false },
+      // The Library (2026-08-18) and the old Carousels (2026-09-26, with the image pipeline) were removed.
+      { source: "/imports", destination: "/feed", permanent: false },
+      { source: "/carousels", destination: "/feed", permanent: false },
+      { source: "/carousels/:carouselId", destination: "/feed", permanent: false },
+      // Board and Describe were removed 2026-10-06.
+      { source: "/board", destination: "/feed", permanent: false },
+      { source: "/describe", destination: "/feed", permanent: false },
     ];
   },
 };

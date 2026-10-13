@@ -30,10 +30,8 @@
 //     params.run.inputs (the clip and pictures in `refers`, the settings, the upscaler's video_url, a slide's images)
 //     + the character (character_id, params.characterIds) + params.analysisUsd (analyze) — and the rest (notes, extra,
 //     props, a carousel's plan) said in `dropped` (it lives on the workflow run); anything else → null.
-//   • barSnapshotToValues(mode, snapshot, lookups?) — a bar's Generate snapshot (useWanVideo's snapshot(),
-//     useSwapImage's snapshot(), useUpscale's snapshot(), useCarousel's CarouselLaunch — the Carousel bar has no
-//     snapshot(); generate() builds that object) → the built-in's values, one mapping per bar (each field's source is
-//     named beside it).
+//   (barSnapshotToValues — a Studio bar's Generate snapshot → the built-in's values — went with the Studio's bars,
+//   Hairline U8 2026-10-13.)
 // A row or a snapshot holds the pictures it ran with as URLs, the built-ins name them by id (a person = a saved
 // character + its picked versions + an outfit; the background = a wardrobe id): `lookups` (the user's characters with
 // their versions, the wardrobe) turn a URL back into its id the way the bars' Reuse does (restoreRefPicks /
@@ -47,10 +45,6 @@ import { readRunParams, type RunParams } from "@/lib/models/types";
 import { readUpscaleParams, type GenRow } from "@/lib/jobs";
 import { isOwnStorageUrl } from "@/lib/media";
 import type { WardrobeItem } from "@/lib/wardrobe";
-import type { CarouselLaunch } from "@/components/studio/useCarousel";
-import type { SwapSnapshot } from "@/components/studio/useSwapImage";
-import type { UpscaleSnapshot } from "@/components/studio/useUpscale";
-import type { WanSnapshot } from "@/components/studio/useWanVideo";
 import {
   BUILTIN_PREFIX, builtinSlugOf,
   type BuiltinSlug, type InputSpec, type ValidationError, type WorkflowDefinition, type WorkflowRunRow,
@@ -273,7 +267,7 @@ export type PresetLookups = {
 };
 
 export type BuiltinRef = `${typeof BUILTIN_PREFIX}${BuiltinSlug}`;
-/** what presetFromRow / barSnapshotToValues answer: the built-in, its values, what could not be carried (words) */
+/** what presetFromRow answers: the built-in, its values, what could not be carried (words) */
 export type PresetDraft = { workflow: BuiltinRef; values: Record<string, unknown>; dropped: string[] };
 
 const ROLES: readonly CharacterRole[] = ["face", "body", "expressions"];
@@ -691,103 +685,3 @@ const planValue = (plan: { styles: readonly string[]; perStyle: number; counts?:
   perStyle: plan.perStyle,
   ...(plan.counts && Object.keys(plan.counts).length ? { counts: { ...plan.counts } } : {}),
 });
-
-// ── barSnapshotToValues ──────────────────────────────────────────────────────────────────────────────────────
-/** What each bar's Generate freezes (the Carousel bar: generate()'s CarouselLaunch). */
-export type BarSnapshots = { video: WanSnapshot; image: SwapSnapshot; upscale: UpscaleSnapshot; carousel: CarouselLaunch };
-
-/** The snapshot fields no built-in input takes (derived, display-only or per-browser) — the golden pins the list. */
-export const SNAPSHOT_FIELDS_WITHOUT_INPUT: Readonly<Record<BuiltinSlug, readonly string[]>> = {
-  video: [
-    "sig", "clipSeconds", "analysis", "analysisSig", "analysisBilled", "needsGemini", "blockers", "label", "duration",
-    "resolution", "dims", "ui.characters[].name", "ui.characters[].gender", "ui.characters[].key", "ui.clip.seconds",
-    "ui.clip.width", "ui.clip.height", "ui.clip.originalUrl", "ui.clip.trimStart", "ui.props[].key",
-  ],
-  image: ["characterName", "canvasPreview", "clothingUrl", "refs", "refAssetIds", "megapixels", "usd", "usdTotal", "etaSeconds", "blockers"],
-  upscale: ["sourceId", "name", "seconds", "width", "height", "preview", "usd", "blockers"],
-  carousel: ["photoPreview", "characterName"],
-};
-
-/** A bar's Generate snapshot → the built-in's values (one mapping per bar; each field's source beside it). */
-export function barSnapshotToValues<M extends BuiltinSlug>(mode: M, snapshot: BarSnapshots[M], lookups?: PresetLookups): PresetDraft {
-  switch (mode) {
-    case "video":
-      return videoSnapshot(snapshot as WanSnapshot, lookups);
-    case "image":
-      return imageSnapshot(snapshot as SwapSnapshot);
-    case "upscale":
-      return upscaleSnapshot(snapshot as UpscaleSnapshot);
-    default:
-      return carouselLaunch(snapshot as CarouselLaunch, lookups);
-  }
-}
-
-/** useWanVideo's snapshot() (WanSnapshot): `ui` = the form's job (slots with URLs), `settings` as the bar showed them. */
-function videoSnapshot(snap: WanSnapshot, lookups: PresetLookups | undefined): PresetDraft {
-  const dropped: string[] = [];
-  const ui = snap.ui;
-  const characters = ui.characters
-    .map((c, i) =>
-      personEntry(
-        { characterId: toId(snap.characterIds[i]), name: c.name, face: c.face, body: c.body, expressions: c.expressions, outfit: c.outfit },
-        i,
-        lookups,
-        dropped,
-      ),
-    )
-    .filter((x): x is Obj => x !== null);
-  const promptOverride = snap.promptOverride;
-  const values: Obj = {
-    clip: own(ui.clip?.url), // ui.clip.url (the trimmed file when a cut ran)
-    characters, // ui.characters[i] (face / body / expressions / outfit slots) + characterIds[i]
-    backgroundId: backgroundValue(ui.background?.url ?? "", lookups, dropped), // ui.background.url → its wardrobe id
-    props: propsValue(ui.props.map((x) => ({ url: x.slot.url, name: x.slot.name, label: x.label }))), // ui.props[].slot + .label
-    notes: ui.goal, // ui.goal — the Notes
-    extra: ui.user, // ui.user — the extra instruction
-    describe: ui.describe === true, // ui.describe
-    analyze: snap.geminiEnabled, // geminiEnabled — the analysis switch
-    resolution: snap.settings.resolution, // settings.resolution
-    duration: snap.settings.duration, // settings.duration ("auto" or the seconds)
-    ratio: snap.settings.ratio, // settings.ratio
-    audio: snap.settings.audio !== false, // settings.audio
-    seed: num(snap.settings.seed), // settings.seed (null = random)
-    promptOverride: typeof promptOverride === "string" && promptOverride.trim() ? promptOverride : undefined, // promptOverride
-  };
-  return draft("video", values, dropped);
-}
-
-/** useSwapImage's snapshot() (SwapSnapshot). */
-function imageSnapshot(snap: SwapSnapshot): PresetDraft {
-  const values: Obj = {
-    photo: own(snap.canvasUrl), // canvasUrl
-    characterId: toId(snap.characterId), // characterId
-    refAssets: { ...snap.refAssets }, // refAssets — only the roles picked away from the ★ default (what the POST sends)
-    outfitId: toId(snap.outfitId), // outfitId — the clothing when it is on
-    extras: snap.extraUrls.filter((u) => isOwnStorageUrl(u)), // extraUrls
-    task: snap.task, // task — the Notes
-    steps: snap.steps, // steps
-    batch: snap.batch, // batch
-    seed: snap.seed ?? undefined, // seed (null = random)
-  };
-  return draft("image", values, []);
-}
-
-/** useUpscale's snapshot() (UpscaleSnapshot). */
-function upscaleSnapshot(snap: UpscaleSnapshot): PresetDraft {
-  // url — the clip's file (a finished video's output, or an upload) · characterId — the finished video's character (the
-  // upscale lands on its page; null for an upload) · resolution. sourceId (the row) has no input: no raw node reads a row.
-  return draft("upscale", { source: own(snap.url), characterId: toId(snap.characterId), resolution: snap.resolution }, []);
-}
-
-/** useCarousel's generate() input (CarouselLaunch). */
-function carouselLaunch(launch: CarouselLaunch, lookups: PresetLookups | undefined): PresetDraft {
-  const dropped: string[] = [];
-  const characterId = toId(launch.characterId);
-  const values: Obj = {
-    photo: own(launch.photoUrl), // photoUrl
-    characterId, // characterId
-    faceAssetId: faceValue(toId(launch.faceAssetId), findCharacter(lookups, characterId), dropped), // faceAssetId (the ★ default = no value)
-    plan: planValue(launch.plan), // plan
-  };
-  return draft("carousel", values, dropped);
-}

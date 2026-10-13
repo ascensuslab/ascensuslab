@@ -1,0 +1,291 @@
+"use client";
+
+// History's data (slice U2, 2026-10-12 — Hairline README §8: "Runs merged in"; D10: the old rows keep rendering). Three
+// sources, read under RLS (select-own) with the browser client, merged into one newest-first list of runs
+// (historyModel.mergeRuns):
+//   1. the workflow runs — workflow_runs' top-level rows (a batch's children read in one more select; their outputs are
+//      the generations stamped params.workflow.runId = the run or a child, read in chunks of ids);
+//   2. the old bar rows — generations with no batch and no workflow stamp (a carousel's slides fold into one run, the
+//      Studio's groupCarousels rule);
+//   3. the old Bulk batches — history/batchAggs.fetchBatchAggs (the aggregates History › Batches read); a batch's own
+//      generations only when it is opened or shown as a strip (`loadBatch`).
+// Each source reads a page (PAGE.*); "Show older" doubles every page. Live: Realtime on workflow_runs + generations
+// (the user's rows) re-reads after a short pause, and a 10 s poll while anything runs (the old 15 s batch refresh,
+// sooner). The character list (names + avatars) is the shared fetchCharacters cache.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { pageAll } from "@/lib/pageAll";
+import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
+import { characterAvatar, fetchCharacters } from "@/lib/characters";
+import { fetchBatchAggs } from "@/components/history/batchAggs";
+import { groupCarousels } from "@/components/carousel/carouselJobs";
+import { upscaleOf, upscaleUsdOf } from "@/lib/upscaleView";
+import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd } from "@/lib/useSpend";
+import {
+  mergeRuns,
+  runFromBar,
+  runFromBatch,
+  runFromWorkflow,
+  type BarGen,
+  type BatchGenLite,
+  type BatchLite,
+  type CharacterIndex,
+  type HistRun,
+  type KidLite,
+  type WfGenLite,
+  type WfRunLite,
+} from "@/components/history/historyModel";
+
+type Supabase = ReturnType<typeof createClient>;
+type Obj = Record<string, unknown>;
+
+const PAGE = { runs: 60, bar: 120, batches: 40 };
+const CHUNK = 120;
+const POLL_MS = 10_000;
+
+const RUN_COLS =
+  "id, status, workflow_id, workflow_slug, name:definition->>name, items, error, cost, characterId:inputs->>characterId, characters:inputs->characters, params, created_at, started_at";
+const KID_COLS = "id, parent_run_id, item_index, status, error";
+const WF_GEN_COLS =
+  "id, status, image_urls, error, created_at, run_id:params->workflow->>runId, w:params->width, h:params->height, kind:params->run->>kind, ratio:params->run->inputs->>ratio";
+const BAR_COLS = "id, status, mode, model, params, image_urls, error, created_at";
+const BATCH_GEN_COLS =
+  "id, batch_id, status, image_urls, error, created_at, mode, w:params->width, h:params->height, swapOutputs:params->swapOutputs, swapBatch:params->swap->batch";
+
+const chunks = <T,>(list: readonly T[], n = CHUNK): T[][] => {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n));
+  return out;
+};
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** the character a run is about: its characterId input, else the first person picked, else the run's params */
+function runCharacterId(r: Obj): string | null {
+  if (typeof r.characterId === "string" && r.characterId) return r.characterId;
+  const list = r.characters;
+  if (Array.isArray(list) && isObj(list[0]) && typeof list[0].characterId === "string") return list[0].characterId as string;
+  const p = isObj(r.params) ? r.params : {};
+  return typeof p.characterId === "string" ? p.characterId : null;
+}
+
+/** a bar row's money: what it cost on the key + the app (done rows only — runFromBar asks for those) */
+const barMoney = (g: BarGen): number => {
+  const row = { mode: g.mode, prompt: null, params: g.params, image_urls: g.image_urls };
+  if (upscaleOf(row)) return upscaleUsdOf(row) ?? 0;
+  if (isWanRow(row)) return wanAtlasUsd(row) + wanAnalysisUsd(row);
+  return rowUsd(row);
+};
+
+async function readWorkflowRuns(sb: Supabase, limit: number): Promise<{ runs: WfRunLite[]; kids: KidLite[]; gens: WfGenLite[]; more: boolean }> {
+  const { data, error } = await sb.from("workflow_runs").select(RUN_COLS).is("parent_run_id", null).order("created_at", { ascending: false }).range(0, limit - 1);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as unknown as Obj[];
+  const runs: WfRunLite[] = rows.map((r) => ({
+    id: String(r.id),
+    status: String(r.status),
+    workflow_id: (r.workflow_id as string | null) ?? null,
+    workflow_slug: (r.workflow_slug as string | null) ?? null,
+    name: (r.name as string | null) ?? null,
+    items: Array.isArray(r.items) ? (r.items as unknown[]) : null,
+    error: (r.error as string | null) ?? null,
+    cost: isObj(r.cost) ? r.cost : null,
+    characterId: runCharacterId(r),
+    created_at: String(r.created_at),
+    started_at: (r.started_at as string | null) ?? null,
+  }));
+  const batchIds = runs.filter((r) => r.items).map((r) => r.id);
+  const kids: KidLite[] = [];
+  for (const ids of chunks(batchIds, 60)) {
+    const got = await pageAll<KidLite>((from, to) => sb.from("workflow_runs").select(KID_COLS).in("parent_run_id", ids).order("item_index", { ascending: true }).range(from, to).returns<KidLite[]>());
+    kids.push(...got);
+  }
+  const owners = [...runs.filter((r) => !r.items).map((r) => r.id), ...kids.map((k) => k.id)];
+  const gens: WfGenLite[] = [];
+  for (const ids of chunks(owners)) {
+    const got = await pageAll<WfGenLite>((from, to) =>
+      sb.from("generations").select(WF_GEN_COLS).in("params->workflow->>runId", ids).is("archived_at", null).order("created_at", { ascending: true }).range(from, to).returns<WfGenLite[]>(),
+    );
+    gens.push(...got);
+  }
+  return { runs, kids, gens, more: rows.length >= limit };
+}
+
+async function readBarRows(sb: Supabase, limit: number): Promise<{ rows: BarGen[]; more: boolean }> {
+  // the rows a workflow made belong to their run; a Bulk batch's to the batch
+  const base = () => sb.from("generations").select(BAR_COLS).is("archived_at", null).is("batch_id", null);
+  let res = await base().is("params->workflow", null).order("created_at", { ascending: false }).range(0, limit - 1);
+  if (res.error) res = await base().order("created_at", { ascending: false }).range(0, limit - 1); // a PostgREST that refuses the JSON path
+  if (res.error) throw new Error(res.error.message);
+  const all = (res.data ?? []) as unknown as BarGen[];
+  const rows = all.filter((g) => !(isObj(g.params) && isObj(g.params.workflow)));
+  return { rows, more: all.length >= limit };
+}
+
+async function readBatchGens(sb: Supabase, ids: string[]): Promise<Record<string, BatchGenLite[]>> {
+  const out: Record<string, BatchGenLite[]> = {};
+  for (const part of chunks(ids, 30)) {
+    const got = await pageAll<BatchGenLite & { batch_id: string }>((from, to) =>
+      sb.from("generations").select(BATCH_GEN_COLS).in("batch_id", part).order("created_at", { ascending: true }).range(from, to).returns<(BatchGenLite & { batch_id: string })[]>(),
+    );
+    for (const g of got) (out[g.batch_id] ??= []).push(g);
+  }
+  return out;
+}
+
+async function readCharacters(): Promise<CharacterIndex> {
+  try {
+    const list = await fetchCharacters();
+    const byId = new Map<string, { name: string; avatar: string | null }>();
+    const byName = new Map<string, { id: string; name: string; avatar: string | null }>();
+    for (const c of list) {
+      const ref = { name: c.name, avatar: characterAvatar(c) };
+      byId.set(c.id, ref);
+      byName.set(c.name.toLowerCase(), { id: c.id, ...ref });
+    }
+    return { byId, byName };
+  } catch {
+    return { byId: new Map(), byName: new Map() };
+  }
+}
+
+type Raw = {
+  wf: { runs: WfRunLite[]; kids: KidLite[]; gens: WfGenLite[]; more: boolean };
+  bar: { rows: BarGen[]; more: boolean };
+  batches: { list: BatchLite[]; more: boolean };
+  chars: CharacterIndex;
+};
+
+export type HistoryData = {
+  runs: HistRun[] | null;
+  error: string | null;
+  /** more to read further back */
+  more: boolean;
+  loadingOlder: boolean;
+  showOlder: () => void;
+  /** read an old batch's own outputs (it opened, or Strips shows it) */
+  loadBatches: (ids: string[]) => void;
+};
+
+export function useHistoryRuns(): HistoryData {
+  const [raw, setRaw] = useState<Raw | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [scale, setScale] = useState(1);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [batchGens, setBatchGens] = useState<Record<string, BatchGenLite[]>>({});
+  const busy = useRef(false);
+  const again = useRef(false);
+  const alive = useRef(true);
+  const scaleRef = useRef(scale);
+  const askedBatches = useRef<Set<string>>(new Set());
+
+  const load = useCallback(async () => {
+    if (busy.current) {
+      again.current = true;
+      return;
+    }
+    busy.current = true;
+    try {
+      do {
+        again.current = false;
+        const sb = createClient();
+        const k = scaleRef.current;
+        const [wf, bar, aggs, chars] = await Promise.all([
+          readWorkflowRuns(sb, PAGE.runs * k),
+          readBarRows(sb, PAGE.bar * k),
+          fetchBatchAggs(PAGE.batches * k),
+          readCharacters(),
+        ]);
+        if (!alive.current) return;
+        setRaw({ wf, bar, batches: { list: aggs as unknown as BatchLite[], more: aggs.length >= PAGE.batches * k }, chars });
+        setError(null);
+        // a batch already opened keeps its outputs fresh
+        const open = [...askedBatches.current];
+        if (open.length) {
+          const got = await readBatchGens(sb, open);
+          if (alive.current) setBatchGens((prev) => ({ ...prev, ...got }));
+        }
+      } while (again.current && alive.current);
+    } catch (e) {
+      if (alive.current) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      busy.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  // Realtime: a run or a row of the user's moved → read again after a short pause (batched)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const soon = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void load(), 1500);
+  }, [load]);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  useUserRowsChannel<{ id: string }>("workflow_runs", "history-runs", () => soon(), async ({ cancelled }) => {
+    if (!cancelled()) await load();
+  });
+  useUserRowsChannel<{ id: string }>("generations", "history-rows", () => soon(), () => {});
+
+  const runs = useMemo<HistRun[] | null>(() => {
+    if (!raw) return null;
+    const kidsOf = new Map<string, KidLite[]>();
+    for (const k of raw.wf.kids) (kidsOf.get(k.parent_run_id) ?? kidsOf.set(k.parent_run_id, []).get(k.parent_run_id)!).push(k);
+    const ownerOf = new Map<string, string>();
+    for (const r of raw.wf.runs) ownerOf.set(r.id, r.id);
+    for (const k of raw.wf.kids) ownerOf.set(k.id, k.parent_run_id);
+    const gensOf = new Map<string, WfGenLite[]>();
+    for (const g of raw.wf.gens) {
+      const o = ownerOf.get(g.run_id);
+      if (o) (gensOf.get(o) ?? gensOf.set(o, []).get(o)!).push(g);
+    }
+    const wfRuns = raw.wf.runs.map((r) => runFromWorkflow(r, kidsOf.get(r.id) ?? [], gensOf.get(r.id) ?? [], raw.chars));
+    const { list, groups } = groupCarousels(raw.bar.rows);
+    const barRuns = list.map((g) => runFromBar(groups.get(g.id)?.slides ?? [g], barMoney, raw.chars));
+    const batchRuns = raw.batches.list.map((b) => runFromBatch(b, batchGens[b.id] ?? null, raw.chars));
+    return mergeRuns([
+      { runs: wfRuns, more: raw.wf.more },
+      { runs: barRuns, more: raw.bar.more },
+      { runs: batchRuns, more: raw.batches.more },
+    ]).runs;
+  }, [raw, batchGens]);
+  const more = !!raw && (raw.wf.more || raw.bar.more || raw.batches.more);
+
+  // a 10 s poll while anything runs (Realtime is the fast path; this is the net)
+  const live = (runs ?? []).some((r) => r.live);
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState !== "hidden") void load();
+    }, POLL_MS);
+    return () => clearInterval(t);
+  }, [live, load]);
+
+  const showOlder = useCallback(() => {
+    scaleRef.current *= 2;
+    setScale(scaleRef.current);
+    setLoadingOlder(true);
+    void load().finally(() => alive.current && setLoadingOlder(false));
+  }, [load]);
+
+  const loadBatches = useCallback((ids: string[]) => {
+    const want = ids.filter((id) => !askedBatches.current.has(id));
+    if (!want.length) return;
+    for (const id of want) askedBatches.current.add(id);
+    void readBatchGens(createClient(), want)
+      .then((got) => alive.current && setBatchGens((prev) => ({ ...prev, ...Object.fromEntries(want.map((id) => [id, got[id] ?? []])) })))
+      .catch(() => {
+        for (const id of want) askedBatches.current.delete(id);
+      });
+  }, []);
+
+  void scale;
+  return { runs, error, more, loadingOlder, showOlder, loadBatches };
+}

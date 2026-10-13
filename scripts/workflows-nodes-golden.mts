@@ -1128,6 +1128,15 @@ const norm = (ins: Any) => ({ ...ins, id: "<id>", r2_prefix: String(ins.r2_prefi
   const unstamped = (await node("gpu").start(ctxFor(ds), w)) as Any;
   check("S the submit went through but the stamp failed → 500 naming the job (not the host), the row left alone (running, billed)",
     !unstamped.ok && unstamped.status === 500 && /job goldenendpoint:job-1/.test(unstamped.error) && !/runpod/i.test(unstamped.error) && gens(ds)[0].status === "pending", unstamped);
+  // E3 (phase-aw): the gpu node's paid start claims too — no slot → deferred, nothing written, nothing sent
+  {
+    reset();
+    const dz = freshDb() as Any;
+    dz.rpc = async (fn: string) => ({ data: fn === "claim_spend" ? { ok: false, reason: "in_flight", cap_usd: null, spent_usd: 0, cap_left_usd: null, in_flight: 1, max_in_flight: 1 } : { released: true }, error: null });
+    const z = (await node("gpu").start(ctxFor(dz), w)) as Any;
+    check("S gpu node (E3): the token's slot full → deferred with the guard's words; no row, nothing sent",
+      !z.ok && z.deferred === true && /1 job is in flight and this token allows 1 at a time/.test(z.error) && genInserts(dz).length === 0 && runpodCalls.length === 0, z);
+  }
   delete process.env.RUNPOD_API_KEY;
   const dc = freshDb();
   const unconfigured = (await node("gpu").start(ctxFor(dc), w)) as Any;
@@ -1233,6 +1242,65 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
   const r5 = (await node("model").start(ctxFor(freshDb()), { model: M, prompt: "a cat" })) as Any;
   check("K model (RB2): another refused submit → not declined", !r5.ok && !r5.declined, r5);
   reset();
+  // E1 (2026-10-12): the run core ran out of time before sending a file — its row failed, never submitted → transient
+  // (a `retry: { on: "transient" }` step is sent again; the runner checks the row really is unsent)
+  {
+    const { RUN_WORDS } = await import("@/lib/models/run");
+    const db6 = freshDb();
+    const r6 = (await node("model").start(ctxFor(db6, { deadlineMs: Date.now() + 35_000 }), { model: "google/nano-banana-2/edit-developer", prompt: "a cat", images: [own("photo.jpg")] })) as Any;
+    const row6 = db6.tables.generations?.[0];
+    check("K model (E1): \"Ran out of time sending the files\" (the row failed before the provider got anything) → transient; nothing uploaded, nothing submitted",
+      !r6.ok && r6.transient === true && r6.error === RUN_WORDS.late && row6?.status === "failed" && !row6?.provider_job_id &&
+        !atlasCalls.some((c) => c.url.endsWith("/uploadMedia") || !!c.body), { r6, row: row6 && { status: row6.status, provider_job_id: row6.provider_job_id }, calls: atlasCalls.map((c) => c.url) });
+  }
+  // E3 (2026-10-12, phase-aw): a workflow step of a run a TOKEN made claims one job slot + its estimate atomically
+  // (claim_spend) when it starts — no slot → the node defers (the step waits, nothing written); the cap → it fails in the
+  // guard's words; ok → the row carries params.via.claim and the claim is closed after the insert
+  {
+    const M = "google/nano-banana-2/text-to-image-developer";
+    const withRpc = (answer: (fn: string, args: Any) => Any) => {
+      const d = freshDb() as Any;
+      d.rpcCalls = [] as { fn: string; args: Any }[];
+      d.rpc = async (fn: string, args: Any) => {
+        d.rpcCalls.push({ fn, args });
+        return { data: answer(fn, args), error: null };
+      };
+      return d as FakeDb & { rpcCalls: { fn: string; args: Any }[] };
+    };
+    const SLOT_FULL = { ok: false, reason: "in_flight", cap_usd: null, spent_usd: 0, cap_left_usd: null, in_flight: 2, max_in_flight: 2 };
+    reset();
+    const d1 = withRpc((fn) => (fn === "claim_spend" ? SLOT_FULL : { released: true }));
+    const r1 = (await node("model").start(ctxFor(d1), { model: M, prompt: "a cat" })) as Any;
+    check("K model (E3): the token's slots are full → deferred (the step waits), the guard's words, nothing written, nothing sent",
+      !r1.ok && r1.deferred === true && r1.status === 429 && /2 jobs are in flight and this token allows 2 at a time/.test(r1.error) && genInserts(d1).length === 0 && !atlasCalls.some((c) => !!c.body) &&
+        d1.rpcCalls[0]?.fn === "claim_spend" && d1.rpcCalls[0].args.p_token === VIA.token && d1.rpcCalls[0].args.p_in_flight_delta === 1, { r1, rpc: d1.rpcCalls });
+    reset();
+    const d2 = withRpc((fn) => (fn === "claim_spend" ? { ok: false, reason: "cap", cap_usd: 1, spent_usd: 0.99, cap_left_usd: 0.01, in_flight: 0, max_in_flight: null } : { released: true }));
+    const r2 = (await node("model").start(ctxFor(d2), { model: M, prompt: "a cat" })) as Any;
+    check("K model (E3): the cap → failed in the guard's words (not deferred, not transient), nothing written",
+      !r2.ok && r2.deferred !== true && !r2.transient && r2.status === 402 && /^Today's cap for this token is \$1\.00/.test(r2.error) && genInserts(d2).length === 0, r2);
+    reset();
+    const CLAIM = "c1a1c1a1-0000-4000-8000-000000000001";
+    const d3 = withRpc((fn) => (fn === "claim_spend" ? { ok: true, reason: null, claim_id: CLAIM, cap_usd: null, spent_usd: 0.04, cap_left_usd: null, in_flight: 1, max_in_flight: 3 } : { released: true }));
+    const r3 = (await node("model").start(ctxFor(d3), { model: M, prompt: "a cat" })) as Any;
+    const ins3 = genInserts(d3)[0];
+    check("K model (E3): a slot free → the row carries via.claim (the row covers the claim), the claim closed after the insert",
+      r3.ok && ins3?.params?.via?.claim === CLAIM && ins3.params.via.token === VIA.token && d3.rpcCalls.map((c) => c.fn).join() === "claim_spend,release_spend" &&
+        d3.rpcCalls[1].args.p_claim === CLAIM, { r3, via: ins3?.params?.via, rpc: d3.rpcCalls.map((c) => c.fn) });
+    reset();
+    const d4 = withRpc(() => SLOT_FULL);
+    const ctx4 = ctxFor(d4);
+    const r4 = (await node("model").start({ ...ctx4, extraParams: { workflow: ctx4.workflowStamp } as NodeCtx["extraParams"] }, { model: M, prompt: "a cat" })) as Any;
+    check("K model (E3): a run no token made (the app's) → no claim, started as before", r4.ok && d4.rpcCalls.length === 0 && genInserts(d4).length === 1, { r4, rpc: d4.rpcCalls });
+  }
+  {
+    const { modelFileCount } = await import("@/lib/workflows/nodes/model");
+    const pic = (i: number) => `${S}/uploads/u/pic-${i}.png`;
+    check("MF model floor (E1): the Wan step's refers as [{ url, type }] counts its files (the system Video's shape — the first count missed them)",
+      modelFileCount({ refers: [{ url: pic(1), type: "image" }, { url: pic(2), type: "image" }, { url: `${S}/uploads/u/clip.mp4`, type: "video" }] }) === 3 &&
+        modelFileCount({ inputs: { refers: [{ url: pic(1), type: "image" }] } }) === 1);
+  }
+  reset();
 }
 {
   // ── character (RB2): Subject 1's picture ids — picked, else the ★ default ──
@@ -1243,6 +1311,14 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
   const def = (role: string) => (ids(role).find((a: Any) => a.is_default) ?? ids(role)[0])?.id;
   check("K character (RB2): refAssets = Subject 1's picture ids per role (the ★ defaults when nothing is picked) — startSwapJob's params.swap.refAssets",
     r.ok && same(r.outputs.refAssets, { face: def("face"), body: def("body"), expressions: def("expressions") }), r.outputs?.refAssets);
+  {
+    const refs = r.outputs?.references ?? {};
+    const c0 = r.outputs?.job?.characters?.[0] ?? {};
+    const urlOf = (p: Any) => (typeof p === "string" ? p : p?.url);
+    check("K character (E1): references = Subject 1's pictures as a job records them — { assetId (the ★ default's), url } per role, the outfit when one is worn",
+      ["face", "body", "expressions"].every((role) => refs[role]?.assetId === def(role) && refs[role]?.url === urlOf(c0[role])) &&
+        (c0.outfit ? refs.outfit?.url === urlOf(c0.outfit) : !("outfit" in refs)) && !("props" in refs), refs);
+  }
   const byUrl = (await node("character").start(ctxFor(db), { characters: [{ characterId: CHAR, refAssets: { body: ids("body")[0]?.url } }] })) as Any;
   check("K character (RB2): a version picked by its URL → its id", byUrl.ok && byUrl.outputs.refAssets.body === ids("body")[0]?.id, byUrl.outputs?.refAssets);
   const ok3 = (await node("character").start(ctxFor(db), { characters: [{ characterId: CHAR }], need: ["face", "body", "expressions"] })) as Any;
@@ -1573,6 +1649,43 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
     vw.ok && !vw.notes && (validateDefinition(wired(["$steps.who.outputs.image1"]), registry) as Any).ok, vw);
   const vc = await validateDefinition(wired(["$steps.who.outputs.image1", "$inputs.clip"]), registry, { resolveShapes: true });
   check("AD … a clip in that picture list → the error at its entry", !vc.ok && vc.errors.length === 1 && vc.errors[0].path === "steps[1].with.images[1]" && /\$inputs\.clip is a video; "images" of model · .* takes a list of images/.test(vc.errors[0].message), vc);
+}
+
+// ── E3 (2026-10-12): validation rule 13 — the picture pre-flight before a paid step (docs/HAIRLINE_2026-10.md §5.5 (10)) ──
+{
+  const { setPictureProbe } = await import("@/lib/picturePreflight");
+  const probed: string[] = [];
+  setPictureProbe(async (u) => {
+    probed.push(u);
+    if (/broken/.test(u)) throw new Error("HTTP 503");
+    return /tiny/.test(u) ? { format: "jpeg", width: 200, height: 200 } : /\.heic$/.test(u) ? { format: "heic", width: null, height: null } : { format: "jpeg", width: 1080, height: 1350 };
+  });
+  const NB = "google/nano-banana-2/edit-developer";
+  const def = (extra: Any[] = []): Any => ({
+    name: "Edit", version: 1, inputs: [{ key: "photo", type: "image", required: true }],
+    steps: [{ key: "edit", kind: "model", with: { model: NB, prompt: "Put her in Paris.", images: ["$inputs.photo"] } }, ...extra],
+    outputs: [{ key: "picture", from: "$steps.edit.outputs.image" }],
+  });
+  const v = (photo: string, o: Any = {}) => validateDefinition(def(o.extra), registry, { resolveShapes: true, userId: UID, sampleInputs: { photo }, ...o.opts });
+  const good = await v(own("big.jpg"));
+  check("E3 rule 13: a JPEG 1080 × 1350 going to a paid step → valid; the picture was read", good.ok && probed.includes(own("big.jpg")), good);
+  const tiny = await v(own("tiny.jpg"));
+  check("E3 rule 13: 200 × 200 → an error ON the paid step's field, in the sentence (never upscaled), before anything runs",
+    !tiny.ok && tiny.errors.length === 1 && tiny.errors[0].path === "steps[0].with.images" &&
+      tiny.errors[0].message === "This picture is 200 × 200 px; a picture must be at least 240 × 240 px. It is never upscaled for you — use a larger one. (tiny.jpg)", tiny);
+  const heic = await v(own("x.heic"));
+  check("E3 rule 13: a HEIC → the format sentence", !heic.ok && /This picture is HEIC; the models take JPEG, PNG or WebP/.test(heic.errors[0]?.message ?? ""), heic);
+  const broken = await v(own("broken.jpg"));
+  check("E3 rule 13: a picture that cannot be read → valid with a note at the field (not a guess)", broken.ok && broken.notes?.some((n) => n.path === "steps[0].with.images" && /could not be read \(HTTP 503\)/.test(n.message)) === true, broken);
+  probed.length = 0;
+  const noUser = await validateDefinition(def(), registry, { resolveShapes: true, sampleInputs: { photo: own("tiny.jpg") } });
+  check("E3 rule 13: without a user (no own-storage rule) nothing is read", probed.length === 0 && (noUser as Any).ok !== undefined, noUser);
+  probed.length = 0;
+  const free = await validateDefinition({ name: "Look", version: 1, inputs: [{ key: "photo", type: "image", required: true }],
+    steps: [{ key: "look", kind: "llm", with: { user: "What is in it?", images: ["$inputs.photo"] } }], outputs: [{ key: "t", from: "$steps.look.outputs.text" }] }, registry,
+    { resolveShapes: true, userId: UID, sampleInputs: { photo: own("tiny.jpg") } });
+  check("E3 rule 13: a FREE step (an llm reading the picture) is not pre-flighted", free.ok && probed.length === 0, free);
+  setPictureProbe(null);
 }
 
 check("no fetch went anywhere unstubbed", unknown.length === 0, unknown);

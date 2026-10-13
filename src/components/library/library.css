@@ -1,0 +1,141 @@
+/* The Library (Hairline U5, 2026-10-12 — round 7 CHANGES §7 "Library" Layout / Parts; phone CHANGES §4). Glass order:
+   -webkit-backdrop-filter BEFORE backdrop-filter in every rule (BRIEF-COMMON "Learned on day one"). The window uses the
+   shared popup glass (.hl-pop: --m-panel + blur 40 saturate 1.8); its own shadow per §7. z 88: above the page's
+   overlays (the lightbox 80), under the confirm dialog (rs-modal-ov 90). */
+
+.lib-root{position:fixed;inset:0;z-index:88;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;-webkit-font-smoothing:antialiased}
+:where(.lib-root) button{font:inherit;color:inherit}
+.lib-root .tnum{font-variant-numeric:tabular-nums}
+.lib-scrim{position:absolute;inset:0;background:var(--m-scrim);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.lib-win{position:absolute;left:50%;top:50%;width:1040px;height:700px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);
+  transform:translate(-50%,-50%);display:flex;flex-direction:column;border-radius:8px;overflow:hidden;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2),0 30px 80px -24px rgba(0,0,0,.45)}
+
+/* header 54 */
+.lib-head{height:54px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px 0 18px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.lib-head .sp,.lib-sub .sp{flex:1}
+.lib-title{font-size:15px;font-weight:600}
+.lib-ctx{font-size:12.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.lib-ctx .who{color:var(--m-ink)}
+.lib-search{width:240px;height:30px;box-sizing:border-box;flex:none;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:flex;align-items:center;gap:7px;padding:0 9px;color:var(--m-mute)}
+.lib-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:12.5px;color:var(--m-ink)}
+.lib-search input::placeholder{color:var(--m-faint)}
+.lib-btn{height:30px;flex:none;padding:0 11px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;cursor:pointer}
+.lib-btn:hover{background:var(--m-glass-2)}
+.lib-btn.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
+.lib-x{width:30px;height:30px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.lib-x:hover{background:var(--m-glass-2)}
+
+/* body: tree 230 + content */
+.lib-body{flex:1;min-height:0;display:flex}
+.lib-tree{width:230px;flex:none;box-sizing:border-box;display:flex;flex-direction:column;padding:10px 8px;box-shadow:inset -1px 0 0 var(--m-edge)}
+.lib-tree .list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:1px}
+.lib-frow{height:30px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px;border:0;border-radius:5px;background:transparent;text-align:left;cursor:pointer;
+  font-size:13px;font-weight:500}
+.lib-frow:hover{background:var(--m-glass-2)}
+.lib-frow.on{background:var(--m-sel);font-weight:600}
+.lib-frow .ic,.lib-menu .ic,.lib-fbtn .ic{flex:none;color:var(--m-mute)}
+.lib-frow .n,.lib-menu .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-newf{height:32px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px;margin-top:6px;border:0;border-radius:5px;background:transparent;
+  font-size:12.5px;color:var(--m-mute);cursor:pointer;box-sizing:border-box}
+.lib-newf:hover{background:var(--m-glass-2)}
+.lib-newf.field{background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);cursor:text}
+.lib-newf input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:12.5px;color:var(--m-ink)}
+
+.lib-content{flex:1;min-width:0;display:flex;flex-direction:column}
+.lib-sub{position:relative;height:46px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.lib-sub .h{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.lib-sub .c{font-size:12.5px;color:var(--m-mute);white-space:nowrap}
+.lib-sub .hint{font-size:12px;color:var(--m-faint);white-space:nowrap}
+.lib-act{height:28px;flex:none;padding:0 10px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer}
+.lib-act:hover:not(:disabled){background:var(--m-glass-2)}
+.lib-act:disabled{cursor:default}
+
+/* the grid: repeat(7), gap 12 / 6 */
+.lib-gridwrap{flex:1;min-height:0;overflow:auto;padding:14px 16px 18px}
+.lib-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px 6px}
+.lib-cell{min-width:0}
+.lib-tile{width:100%;padding:0;border:0;background:transparent;display:flex;flex-direction:column;gap:6px;text-align:left;cursor:pointer}
+.lib-tile .pic{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;aspect-ratio:9/16;border-radius:2px;
+  overflow:hidden;background:var(--m-tile)}
+.lib-tile .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lib-tile:hover .pic{box-shadow:0 0 0 2px var(--m-edge-2)}
+.lib-tile.cur .pic,.lib-tile.cur:hover .pic{box-shadow:0 0 0 2px var(--m-ink)}
+.lib-tile .cap{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-tile .cap.ink{color:var(--m-ink)}
+.lib-tile .cap.faint{color:var(--m-faint)}
+.lib-tile .badge{position:absolute;right:6px;top:6px;width:18px;height:18px;border-radius:4px;background:var(--m-btn);color:var(--m-on-btn);
+  display:flex;align-items:center;justify-content:center}
+.lib-tile.none .pic{gap:10px;color:var(--m-mute)}
+.lib-tile.none .lines{font-size:11.5px;font-weight:500;text-align:center;line-height:1.3}
+.lib-tile.none .cap{font-weight:500}
+.lib-tile.manage:hover .pic{box-shadow:none}
+.lib-tile.manage.on .pic,.lib-tile.manage.on:hover .pic{box-shadow:0 0 0 2px var(--m-ink)}
+.lib-tile.manage .cap{color:var(--m-mute)}
+.lib-tile .box{position:absolute;left:6px;top:6px;width:16px;height:16px;border-radius:3px;background:rgba(255,255,255,.75);
+  box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.35);color:var(--m-on-btn);display:flex;align-items:center;justify-content:center}
+.lib-tile.manage.on .box{background:var(--m-btn);box-shadow:none}
+.lib-tile.up{cursor:default}
+.lib-tile.up .pic img{opacity:.5}
+.lib-tile.add .pic{gap:8px;color:var(--m-mute);box-shadow:inset 0 0 0 1.5px var(--m-edge-2);outline:1.5px dashed var(--m-edge-2);outline-offset:-6px;background:transparent}
+.lib-tile.add:hover .pic{background:var(--m-glass-2);box-shadow:inset 0 0 0 1.5px var(--m-edge-2)}
+.lib-tile.add .w{font-size:11.5px;font-weight:500;font-variant-numeric:tabular-nums}
+.lib-rename{width:100%;box-sizing:border-box;height:20px;padding:0 4px;border:0;border-radius:3px;outline:0;background:var(--m-glass-3);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:11.5px;color:var(--m-ink)}
+.lib-empty{padding:16px 2px 0;font-size:12.5px;color:var(--m-mute)}
+
+/* the Move to menu (not drawn: the popup glass, 30 px rows like the tree) */
+.lib-menu-scrim{position:fixed;inset:0;z-index:2;border:0;padding:0;margin:0;background:transparent;cursor:default}
+.lib-menu{position:absolute;right:16px;top:42px;z-index:3;width:240px;max-height:360px;overflow:auto;box-sizing:border-box;padding:6px;border-radius:8px;
+  display:flex;flex-direction:column;gap:1px}
+.lib-menu .row{height:30px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px;border:0;border-radius:5px;background:transparent;text-align:left;
+  font-size:13px;font-weight:500;cursor:pointer}
+.lib-menu .row:hover{background:var(--m-glass-2)}
+
+/* ── the phone (phone CHANGES §4): the tall sheet from top 44 ── */
+.lib-root.phone{font-size:15px}
+.lib-root.phone .lib-scrim{-webkit-backdrop-filter:none;backdrop-filter:none}
+.lib-root.phone .lib-win{left:0;right:0;top:calc(44px + env(safe-area-inset-top));bottom:0;width:auto;height:auto;max-width:none;max-height:none;transform:none;
+  border-radius:8px 8px 0 0;box-shadow:inset 0 0 0 1px var(--m-edge-2),0 -20px 60px -20px rgba(0,0,0,.35)}
+.lib-grab{flex:none;align-self:center;width:36px;height:4px;border-radius:2px;background:var(--m-edge-2);margin-top:8px}
+.lib-root.phone .lib-head{height:56px;padding:0 4px 0 16px;gap:8px;box-shadow:none}
+.lib-root.phone .lib-head .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lib-root.phone .lib-title{font-size:17px}
+.lib-root.phone .lib-ctx{font-size:13px}
+.lib-root.phone .lib-x{width:44px;height:44px}
+.lib-searchrow{flex:none;padding:2px 16px 10px}
+.lib-root.phone .lib-search{width:auto;height:44px;padding:0 12px;gap:8px}
+.lib-root.phone .lib-search input{font-size:16px}
+.lib-fbtns{flex:none;display:flex;gap:6px;padding:0 16px 12px;overflow-x:auto;scrollbar-width:none;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.lib-fbtns::-webkit-scrollbar{display:none}
+.lib-fbtn{height:36px;flex:none;padding:0 12px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:500;white-space:nowrap;cursor:pointer}
+.lib-fbtn .ic{opacity:.7;color:currentColor}
+.lib-fbtn .par{opacity:.6}
+.lib-fbtn .k{font-weight:500;opacity:.6}
+.lib-fbtn.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none;font-weight:600}
+.lib-root.phone .lib-sub{height:40px;box-shadow:none}
+.lib-root.phone .lib-sub .c{font-size:13px}
+.lib-root.phone .lib-gridwrap{padding:0 2px 16px}
+.lib-root.phone .lib-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 2px}
+.lib-root.phone .lib-tile{gap:5px}
+.lib-root.phone .lib-tile .pic{aspect-ratio:3/4}
+.lib-root.phone .lib-tile .cap{font-size:12px;padding:0 4px}
+.lib-root.phone .lib-tile:hover .pic{box-shadow:none}
+.lib-root.phone .lib-tile.cur .pic,.lib-root.phone .lib-tile.manage.on .pic{box-shadow:none;outline:2px solid var(--m-ink);outline-offset:-2px}
+.lib-root.phone .lib-tile .badge{width:20px;height:20px}
+.lib-root.phone .lib-tile .box{width:20px;height:20px;border-radius:4px}
+.lib-root.phone .lib-tile.none .lines{font-size:12px}
+.lib-root.phone .lib-tile.add .w{font-size:12px}
+.lib-root.phone .lib-empty{padding:16px 14px 0;font-size:13px}
+.lib-bar{height:80px;flex:none;box-sizing:border-box;padding:12px 16px calc(20px + env(safe-area-inset-bottom));display:flex;gap:8px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.lib-bbtn,.lib-root.phone .lib-act{height:48px;flex:1;min-width:0;padding:0;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;cursor:pointer}
+.lib-root.phone .lib-act.move{gap:5px}
+.lib-bbtn.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
+.lib-root.phone .lib-menu{left:16px;right:16px;top:auto;bottom:88px;width:auto;max-height:50vh}
+.lib-root.phone .lib-menu .row{height:44px;font-size:15px}
+.lib-root.phone .lib-rename{height:24px;font-size:16px}

@@ -191,6 +191,8 @@ export function readItem(v: unknown, skip?: (s: SkipReason) => void): TrendingIt
     media: type === "reel" ? media.slice(0, 1) : media,
     ...(NETWORK_RE.test(str(o.source).toLowerCase()) ? { source: str(o.source).toLowerCase() } : {}),
     ...(HANDLE_RE.test(str(obj(o.profile).handle).replace(/^@/, "")) ? { profile: { handle: str(obj(o.profile).handle).replace(/^@/, "") } } : {}),
+    // a profile reel's copy of its profile's models (U6, 2026-10-12): passed through as the names are read, only when sent
+    ...(Array.isArray(o.profile_models) ? { profile_models: readNames(o.profile_models) } : {}),
   };
 }
 
@@ -224,6 +226,8 @@ export function readProfile(v: unknown): TrendingProfile | null {
     last_check_at: Number.isFinite(Date.parse(checked)) ? checked : null,
     status: str(o.status).trim().toLowerCase() || "ready",
     expected_count: expected != null && expected > 0 ? Math.round(expected) : null,
+    // the agency models it is assigned to (U6, 2026-10-12): passed through as the names are read, only when sent
+    ...(Array.isArray(o.models) ? { models: readNames(o.models) } : {}),
   };
 }
 

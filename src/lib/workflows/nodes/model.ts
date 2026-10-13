@@ -33,7 +33,7 @@
 
 import { isDeclinedReason } from "@/lib/carousel/types";
 import { getCatalogEntry, getModel, listCatalog } from "@/lib/models/catalog";
-import { startModelRun } from "@/lib/models/run";
+import { RUN_WORDS, startModelRun } from "@/lib/models/run";
 import { readRunParams, type CatalogModel } from "@/lib/models/types";
 import { estimateUsd } from "@/lib/models/validate";
 import { MODEL_RUN_TIMEOUT_MS } from "@/lib/wanSettle";
@@ -223,16 +223,20 @@ export async function modelShapeFor(
  *  margin on the last one (src/lib/models/run.ts), so the engine's 45 s floor for a paid node is enough for a step with
  *  no file, not for a Wan step with the clip and ten pictures — 45 s + 10 s per file, capped at 110 s (the tick's head
  *  share is 120 s, the run route 120 s: those start it; the MCP's 48 s wait and the webhooks' remainders do not, and the
- *  tick takes it within a minute). The files = the own-storage URLs among the resolved fields, a list spread. */
+ *  tick takes it within a minute). The files = the own-storage URLs among the resolved fields, a list spread — and (E1,
+ *  2026-10-12) an object in a list too: the Wan step's `refers` is [{ url, type }], whose URLs the first count never
+ *  reached, so the system Video's step kept the bare 45 s floor whatever it sent (the "Ran out of time" the floor was
+ *  for, ~1 in 7 of the agent's Wan runs). A string counts at any depth ≤ 3 (a field, a list's entry, an entry's field,
+ *  `inputs`' nested ones); budget / note never. */
 export const MODEL_START_FLOOR = { baseMs: 45_000, perFileMs: 10_000, capMs: 110_000 } as const;
 export function modelFileCount(inputs: Record<string, unknown>): number {
   let n = 0;
   const count = (v: unknown, depth: number): void => {
     if (typeof v === "string") {
       if (isOwnStorageUrl(v)) n++;
-    } else if (Array.isArray(v)) {
-      if (depth < 2) for (const x of v) count(x, depth + 1);
-    } else if (v && typeof v === "object" && depth < 1) {
+    } else if (depth < 3 && Array.isArray(v)) {
+      for (const x of v) count(x, depth + 1);
+    } else if (depth < 3 && v && typeof v === "object") {
       for (const x of Object.values(v as Record<string, unknown>)) count(x, depth + 1);
     }
   };
@@ -284,8 +288,14 @@ export const modelNode: NodeDef = {
       });
       if (r.ok) return { ok: true, generationId: r.generationId };
       const error = noProvider(r.error);
+      // phase-aw (Hairline E3): the token has no job slot free — nothing written; the step waits for one (deferred)
+      if (r.status === 429 && !r.generationId) return { ok: false, status: r.status, error, deferred: true };
       // the provider's content filter refused the submit (its words after the row was made): `retry: { on: "declined" }`
       if (r.generationId && r.status === 502 && isDeclinedReason(r.error)) return { ok: false, status: r.status, error, declined: true };
+      // E1 (2026-10-12): the run core ran out of time BEFORE the provider got anything (its row failed, never submitted —
+      // RUN_WORDS.late / lateSubmit): transient, so a step with `retry: { on: "transient" }` sends it again under its next
+      // attempt (the runner checks the row really is unsent: attemptUnsent); nothing was billed
+      if (r.generationId && (r.error === RUN_WORDS.late || r.error === RUN_WORDS.lateSubmit)) return { ok: false, status: r.status, error, transient: true };
       // a row already made (and failed, or running unrecorded) is never tried again; a read that failed may be
       return { ok: false, status: r.status, error, ...(r.status >= 500 && !r.generationId ? { transient: true } : {}) };
     } catch (e) {

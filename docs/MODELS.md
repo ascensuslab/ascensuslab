@@ -13,7 +13,7 @@ A model = a catalog record + its input schema. The provider publishes both: a pu
 non-LLM) and a public pricing list (every model's exact **name**, its billing category and its **price tiers keyed
 to the input values that select them**), and per model an OpenAPI schema (inputs with types, enums, defaults, UI
 hints, required), an example and a readme. So the generic path is data: a committed **snapshot** (catalog + pricing
-merged by id), a **curated list** (`src/lib/models/curated.json` — ≈ 67 ids for the influencer vertical; `all` shows
+merged by id), a **curated list** (`src/lib/models/curated.json` — ≈ 69 ids for the influencer vertical (67 + the two Wan 2.7 editors, E3); `all` shows
 the rest; developer variants are curated instead of their pricier siblings), one **run core** and one **settle
 branch** for any model, three MCP tools, and one page whose form is generated from the schema.
 
@@ -506,3 +506,21 @@ react-dom/server on the saved schemas + the snapshot) is the gate. No change to 
   texts — per-item sub-forms are v2 (Fable, 2026-10-07; they need the item schema in FieldSpec, slice A); (3) a run with several outputs shows output 0 on its tile and stage (History's limit; the
   rail's Download takes them all); (4) the estimate does not measure an input clip (upscalers / lipsync price on the
   quoted length, marked "≈"); (5) Fable's walk on :3005 is the visual gate (this slice shot static renders only).
+
+### As built — E3 (the image editors, what a refused edit costs), Hairline 2026-10-12
+- **Curated +2 → 69**: `alibaba/wan-2.7/image-edit` (Wan 2.7 Image-to-image, $0.03 / picture) and
+  `alibaba/wan-2.7-pro/image-edit` (the pro tier, $0.075) — the agent asked for them (docs/HAIRLINE_2026-10.md §5.5 (12)).
+  Both were already in the snapshot; `curated.json` lists them and their schemas + examples are saved under
+  `scripts/fixtures/models/` (getModel's offline fallback), both supported (no `unsupported`).
+- **`npm run models:sync -- --only=<id>,<id>`** (new): refreshes ONLY those records (and their curated fixtures) in the
+  committed snapshot — every other record and `syncedAt` stay as they were. Used here so adding two curated models did not
+  take a whole catalog's drift along (a full dry run on 2026-10-12 showed 22 added · 18 removed · 35 price changes — e.g.
+  Seedance 2.0 fast / mini ×2.7 — left for a deliberate full sync, Daniel's call).
+- **`price.explanation`** (new, optional): the pricing page's `billing_explanation` lines, provider name scrubbed — kept by
+  the sync (today on the two refreshed records; the rest get it on the next full sync). `model_info` answers it as
+  `billing_note`.
+- **Is a refused edit billed?** `model_info` answers **`refused_billed`**: curated.json's `refusedBilled` when it is KNOWN
+  for that model (observed on the ledger or stated by the provider), else **"unknown — check the ledger"**. For the two
+  editors it is unknown: the readmes say nothing and the pricing page says only "Total cost = price per image × output image
+  count." (which suggests a refused edit, with no output, costs nothing — not stated, so not claimed).
+

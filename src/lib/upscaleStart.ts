@@ -12,7 +12,7 @@
 //      or `url` = a file in one of the user's own folders on our storage (ownStoragePathError: 400);
 //   2. an identical upscale already in flight (the same source URL at the same resolution, pending /
 //      processing and still live by the settle's clock) → 409 (the Wan claim pattern: nothing sent twice);
-//   3. the user's ACTIVE Atlas key → 428 "no_atlas_key" (/api/video's answer, so the UI reads it alike);
+//   3. the user's ACTIVE Atlas key → 428 "no_atlas_key" (the Wan start's answer, so every caller reads it alike);
 //   4. the video itself, downloaded to a temp file (≤ 200 MB) and measured by ffmpeg (probeClip: an
 //      MP4 / MOV / WebM with a picture, ≤ 60 s) → 400 with words. Its length is the cost basis:
 //      Atlas bills $0.003 per OUTPUT second and the output is as long as the source.
@@ -37,10 +37,10 @@
 // the row is left alone and the answer is a 500 that names the prediction (the Wan rule). Settling
 // (webhook, reconcile, cron) is wanSettle.ts — the mirror lands at <r2_prefix>/upscaled_<res>_60fps.mp4.
 // Keys and Atlas's output URLs are never logged.
-// Bulk › Upscale (docs/BULK_UPSCALE.md, 2026-09-30) starts each clip here too (/api/bulk/generate-upscale,
-// src/lib/bulkUpscaleServer.ts): `bulk` links the row to its batch — the batch_id column + params.bulk
+// Bulk › Upscale (docs/BULK_UPSCALE.md, 2026-09-30) started each clip here too (its generate route, retired in U8 with Bulk;
+// in Bulk's upscale core, gone with it): `bulk` links the row to its batch — the batch_id column + params.bulk
 // { batchId, itemId, idx }, exactly as startWanJob / startSwapJob do. Nothing else changes: the same
-// checks, the same per-source claim, the same folder. POST /api/upscale never passes it.
+// checks, the same per-source claim, the same folder. The workflows' Upscale step never passes it.
 
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -104,7 +104,7 @@ export type UpscaleBody = {
   url?: string;
 };
 
-/** POST /api/upscale's body → what to run, or its refusal in words (a 400). */
+/** An upscale's body (the Studio's POST /api/upscale until U8; the MCP's / the workflows' now) → what to run, or its refusal in words (a 400). */
 export function readUpscaleBody(body: unknown): { ok: true; body: UpscaleBody } | { ok: false; error: string } {
   if (!isObj(body)) return { ok: false, error: UPSCALE_WORDS.body };
   if (!isUpscaleResolution(body.resolution)) return { ok: false, error: UPSCALE_WORDS.resolution };

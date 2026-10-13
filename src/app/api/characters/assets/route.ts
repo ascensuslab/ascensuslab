@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { CHARACTER_ROLES, type CharacterRole } from "@/lib/characters";
-import { addCharacterAsset, deleteCharacterAsset, readUuid, updateCharacterAsset } from "@/lib/charactersServer";
+import { isOwnStorageUrl } from "@/lib/media";
+import { checkLibraryPicture } from "@/lib/wardrobeServer";
+import { addCharacterAsset, deleteCharacterAsset, readAssetUse, readUuid, updateCharacterAsset } from "@/lib/charactersServer";
+import { knownForUse } from "@/lib/workflows/nodes/character";
 
 // A character's pictures (docs/CHARACTERS_BULK_WAN.md §4 + "Wardrobe (2026-09-25b)"): its three
 // references — role face / body / expressions (CHARACTER_ROLES; outfits and backgrounds live in
@@ -12,7 +15,9 @@ import { addCharacterAsset, deleteCharacterAsset, readUuid, updateCharacterAsset
 //   POST   { characterId, role, url, name?, width?, height?, makeDefault? } → { asset }
 //          url must be ours (isOwnStorageUrl) AND under ${R2_PUBLIC}/characters/{user}/{character}/;
 //          the first asset of a role, or makeDefault, becomes the role's default
-//   PATCH  { id, isDefault?: true, sort? } → { asset }   (true moves the role's default here)
+//   PATCH  { id, isDefault?: true, sort?, for_use?, label? } → { asset }   (true moves the role's default here;
+//          for_use / label — E2's columns, set from the character page's reference tiles (U5): 'any' · 'video' ·
+//          'image' · a model id the catalog or a GPU worker knows (a family prefix is fine); label ≤ 80, null clears)
 //   DELETE { id } → { ok: true }   (a removed default passes to the next by sort; the R2 file stays)
 // One default per (character, role): the others are unset FIRST — the partial unique index
 // character_assets_one_default refuses a second one (23505), which is also how two uploads
@@ -56,10 +61,15 @@ export async function POST(req: NextRequest) {
   if (body.makeDefault !== undefined && typeof body.makeDefault !== "boolean") return bad("makeDefault must be true or false.");
   const makeDefault = body.makeDefault === true;
 
+  // the reference's pre-flight (Hairline E3; Fable's glue 2026-10-13): our storage only, then JPEG / PNG / WebP ≥ 240 × 240
+  // read from the file itself — refused in words, nothing written; the size stored is the file's own
+  if (!isOwnStorageUrl(body.url)) return bad("The picture must be a file in your storage.");
+  const pic = await checkLibraryPicture(body.url);
+  if (!pic.ok) return bad(pic.error);
   try {
     // not the user's character → 404 whatever the url says; then the file must be in its folder
     const out = await addCharacterAsset(createAdminClient(), user.id, {
-      characterId, role, url: body.url, name, width, height, makeDefault,
+      characterId, role, url: body.url, name, width: pic.width, height: pic.height, makeDefault,
     });
     if (!out.ok) return out.status === 404 ? NextResponse.json(NO_CHARACTER, { status: 404 }) : bad(out.error);
     return NextResponse.json({ asset: out.asset });
@@ -82,10 +92,14 @@ export async function PATCH(req: NextRequest) {
   if (sort !== undefined && !(typeof sort === "number" && Number.isInteger(sort) && Math.abs(sort) <= MAX_SORT)) {
     return bad("The sort must be a whole number.");
   }
+  const use = readAssetUse({ for_use: body.for_use, label: body.label }, knownForUse);
+  if ("error" in use) return bad(use.error);
   try {
     const asset = await updateCharacterAsset(createAdminClient(), user.id, id, {
       ...(body.isDefault === true ? { isDefault: true as const } : {}),
       ...(typeof sort === "number" ? { sort } : {}),
+      ...(use.forUse !== undefined ? { forUse: use.forUse } : {}),
+      ...(use.label !== undefined ? { label: use.label } : {}),
     });
     if (!asset) return NextResponse.json(NO_ASSET, { status: 404 }); // not the user's, or removed in between
     return NextResponse.json({ asset });

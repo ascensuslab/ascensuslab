@@ -1,0 +1,391 @@
+"use client";
+
+// THE Hairline lightbox (slice U1, 2026-10-12 — Hairline README §2 "Lightbox", SharpLightbox.dc.html look="panel"; the
+// other three looks are not built). The Feed opens it today; Characters, History and Trending (variant "trending")
+// switch to it in their slices — until then they keep ui/MediaLightbox.tsx, untouched.
+//   - Overlay: inset 0 (over the strip, z 40), --m-scrim + blur(28px) saturate(1.3).
+//   - Top strip 44 px (glass, hairline): the id (mono 13 / 600), the meta "Wan 3.0 · one call · 9:16 · 8 / 186",
+//     the keys "← → · i · esc" (mono 11), Details · Download · Close (30 × 30).
+//   - The media centred: 9:16 → 680 px tall, 3:4 → 620, 16:9 → 500 (clamped to the room), radius 6, black,
+//     --m-shadow. The ORIGINAL plays (never a re-encode); the controls overlay the bottom: the gradient, play / pause,
+//     "0:05 / 0:12" (12 px tabular), volume, a 2 px bar (click to seek). Sound: this is the app's one unmuted player.
+//   - Arrows 38 × 38, transparent (hover --m-glass-2), 18 px from the media, .35 at the ends.
+//   - Bottom strip 72 px (--m-glass, padding 2): the neighbours at their real shapes, 2 px gaps, centred on the current
+//     one and running off both edges; the others at .55 (hover 1), the current with a 2 px --m-ink inset ring.
+//   - Details 260 px (glass, an inset-left hairline, padding 14 10 12): "Details" + "Hide"; the current row (44 px,
+//     --m-sel); "Made from" (44 px rows, left out when nothing is known); Info (28 px rows); the note; Download original
+//     ("MP4 · 13.4 MB" at .65 — the type alone when the size is not known); Open workflow (or Open original ↗ for
+//     Trending); Copy id ("Copied" 1.4 s).
+//   - Keys (capture phase — an open overlay owns the keyboard): ← / → in the page's order and filters, i toggles the
+//     panel, esc closes, space plays / pauses.
+//   - Phone (below 700 px): PhoneLightbox.tsx — the phone package's full-screen layer with the details sheet.
+
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import Link from "next/link";
+import VideoStill from "@/components/ui/VideoStill";
+import PhoneLightbox from "@/components/lightbox/PhoneLightbox";
+import { posterUrlOf } from "@/lib/poster";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { downloadUrl } from "@/lib/download";
+import { useIsPhone } from "@/lib/useIsPhone";
+import { openSearch } from "@/components/search/useSearch";
+import { SEARCH_COPY } from "@/lib/search/model";
+import {
+  COPIED_MS,
+  LB_COPY,
+  clockOf,
+  fileMetaOf,
+  lbMetaOf,
+  mediaHeightOf,
+  stripWindowOf,
+  type LbDownload,
+  type LbItem,
+  type LbVariant,
+} from "@/components/lightbox/lightboxModel";
+
+export type { LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
+
+// ── the icons (SharpLightbox.dc.html, verbatim paths) ──
+const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke={fill ? "none" : "currentColor"} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+const I_INFO = "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z M12 11v5 M12 7.6v.1";
+const I_DOWN = "M12 4v11 M7 10l5 5 5-5 M5 20h14";
+const I_X = "M6 6l12 12 M18 6L6 18";
+const I_PREV = "M15 5l-7 7 7 7";
+const I_NEXT = "M9 5l7 7-7 7";
+const I_PLAY = "M7 4.5v15l12-7.5z";
+const I_PAUSE = "M7 5h3.5v14H7z M13.5 5H17v14h-3.5z";
+const I_VOL = "M4 9.5h4l5-4v13l-5-4H4z M16.5 9a4 4 0 0 1 0 6";
+const I_MUTE = "M4 9.5h4l5-4v13l-5-4H4z M16.5 9.5l5 5 M21.5 9.5l-5 5";
+// the agent's sparkle (Search.dc.html's Ask row)
+const I_SPARK = "M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z M18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z";
+const I_WF = "M4 4.5h6.5v5H4z M13.5 14.5H20v5h-6.5z M7.25 9.5v4.5a3 3 0 0 0 3 3h3.25";
+const I_EXT = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
+const I_COPY = "M9 9h10v11H9z M5 15V4h10";
+
+/** A small thumb: a video's still (never the mp4; the item's own poster when it has one), a picture's 200 / 64 variant. */
+function Thumb({ url, video, width, poster, className, style }: { url: string; video: boolean; width: 64 | 200; poster?: string; className?: string; style?: CSSProperties }) {
+  if (video) return <VideoStill src={url} poster={poster} thumbWidth={width} hoverPlay={false} className={className} style={style} />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={thumbUrl(url, width)} alt="" className={className} style={style} loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />;
+}
+
+/** The stage's player: the original, autoplaying with sound, looped; our own controls over it. */
+function Player({ item }: { item: LbItem }) {
+  const ref = useRef<HTMLVideoElement | null>(null);
+  const [t, setT] = useState(0);
+  const [len, setLen] = useState(item.seconds);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const toggle = () => {
+    const v = ref.current;
+    if (!v) return;
+    if (v.paused) void v.play().catch(() => {});
+    else v.pause();
+  };
+  const seek = (e: React.MouseEvent<HTMLDivElement>) => {
+    const v = ref.current;
+    const r = e.currentTarget.getBoundingClientRect();
+    if (!v || !(len > 0) || r.width <= 0) return;
+    v.currentTime = Math.max(0, Math.min(len, ((e.clientX - r.left) / r.width) * len));
+  };
+  const total = len > 0 ? len : item.seconds;
+  return (
+    <>
+      <video
+        ref={ref}
+        className="lb-vid"
+        src={item.url}
+        poster={item.poster ?? posterUrlOf(item.url) ?? undefined}
+        autoPlay
+        loop
+        playsInline
+        muted={muted}
+        onClick={toggle}
+        onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
+        onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setLen(e.currentTarget.duration)}
+        onPlay={() => setPaused(false)}
+        onPause={() => setPaused(true)}
+      />
+      <div className="lb-ctl">
+        <div className="row">
+          <button type="button" className="b" aria-label={paused ? "Play" : "Pause"} onClick={toggle}>
+            <Svg size={12} d={paused ? I_PLAY : I_PAUSE} fill />
+          </button>
+          <span className="tm">
+            {clockOf(t)} / {clockOf(total)}
+          </span>
+          <span className="sp" />
+          <button type="button" className="b" aria-label={muted ? "Sound on" : "Sound off"} onClick={() => setMuted((m) => !m)}>
+            <Svg size={14} d={muted ? I_MUTE : I_VOL} sw={1.9} />
+          </button>
+        </div>
+        <div className="bar" onClick={seek}>
+          <i style={{ width: `${total > 0 ? Math.min(100, (t / total) * 100) : 0}%` }} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** The bottom strip (see the header): a window of neighbours, positioned so the current one sits in the middle. */
+function Strip({ items, index, onPick }: { items: readonly LbItem[]; index: number; onPick: (i: number) => void }) {
+  const H = 68;
+  const ars = items.map((x) => x.ar);
+  const [lo, hi] = stripWindowOf(ars, index, 1600, H);
+  const width = (k: number) => Math.max(8, Math.round(H * (ars[k] > 0 ? ars[k] : 9 / 16)));
+  let offset = width(index) / 2;
+  for (let k = lo; k < index; k++) offset += width(k) + 2;
+  return (
+    <div className="lb-strip">
+      <div className="lb-strip-in" style={{ transform: `translateX(${-Math.round(offset)}px)` }}>
+        {items.slice(lo, hi + 1).map((x, i) => {
+          const k = lo + i;
+          const on = k === index;
+          return (
+            <button
+              type="button"
+              key={x.key}
+              className={`lb-th${on ? " on" : ""}`}
+              style={{ width: width(k) }}
+              title={LB_COPY.of(k + 1, items.length)}
+              aria-current={on || undefined}
+              onClick={() => !on && onPick(k)}
+            >
+              <Thumb url={x.thumb ?? x.url} video={x.video} poster={x.poster} width={200} />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export default function Lightbox({
+  items,
+  openKey,
+  onOpen,
+  variant = "feed",
+  onDownload,
+}: {
+  /** the page's outputs in its own order and filters (finished ones) */
+  items: readonly LbItem[];
+  /** the open item's key; null = closed */
+  openKey: string | null;
+  onOpen: (key: string | null) => void;
+  variant?: LbVariant;
+  /** the page's own Download original (Trending: copy to our storage, then download the copy); absent = the file itself */
+  onDownload?: LbDownload;
+}) {
+  const phone = useIsPhone();
+  const index = openKey ? items.findIndex((x) => x.key === openKey) : -1;
+  const item = index >= 0 ? items[index] : undefined;
+  // the panel: open on open (as drawn); i / Details / Hide toggle it
+  const [panel, setPanel] = useState(true);
+  const [copied, setCopied] = useState<string | null>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+  }, []);
+
+  const step = (d: number) => {
+    const next = items[Math.max(0, Math.min(items.length - 1, index + d))];
+    if (next && index >= 0 && next.key !== openKey) onOpen(next.key);
+  };
+
+  useEffect(() => {
+    if (!item) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const own = () => {
+        e.preventDefault();
+        e.stopPropagation();
+      };
+      if (e.key === "Escape") {
+        own();
+        onOpen(null);
+      } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        own();
+        const next = items[Math.max(0, Math.min(items.length - 1, index + (e.key === "ArrowRight" ? 1 : -1)))];
+        if (next && next.key !== item.key) onOpen(next.key);
+      } else if (e.key === "i" || e.key === "I") {
+        own();
+        setPanel(!panel);
+      } else if (e.key === " ") {
+        const v = document.querySelector<HTMLVideoElement>(".lb-root .lb-vid");
+        if (v) {
+          own();
+          if (v.paused) void v.play().catch(() => {});
+          else v.pause();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [item, index, items, onOpen, panel]);
+
+  if (!item) return null;
+  if (phone) return <PhoneLightbox items={items} index={index} onOpen={onOpen} variant={variant} onDownload={onDownload} />;
+  const many = items.length > 1;
+  const trend = variant === "trending";
+  const h = mediaHeightOf(item.ar);
+  const copy = () => {
+    try {
+      void navigator.clipboard?.writeText(item.id).catch(() => {});
+    } catch {
+      // no clipboard (an insecure origin): the word still confirms
+    }
+    setCopied(item.key);
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopied(null), COPIED_MS);
+  };
+  const download = () => void (onDownload ? onDownload(item) : downloadUrl(item.url));
+
+  return (
+    <div className={`lb-root${panel ? " panel" : ""}`} role="dialog" aria-modal="true" aria-label={item.id} data-lightbox onClick={() => onOpen(null)}>
+      <div className="lb-stage">
+        <div className="lb-top" onClick={(e) => e.stopPropagation()}>
+          <span className="id">{item.id}</span>
+          <span className="meta">{lbMetaOf(item, index, items.length, variant)}</span>
+          <span className="sp" />
+          <span className="keys">{many ? LB_COPY.keys : LB_COPY.keysOne}</span>
+          <button type="button" className={`lb-btn${panel ? " on" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={panel} onClick={() => setPanel(!panel)}>
+            <Svg size={15} d={I_INFO} />
+          </button>
+          <button type="button" className="lb-btn" title={LB_COPY.tipDownload} aria-label={LB_COPY.tipDownload} onClick={download}>
+            <Svg size={15} d={I_DOWN} />
+          </button>
+          <button type="button" className="lb-btn" title={LB_COPY.tipClose} aria-label={LB_COPY.tipClose} onClick={() => onOpen(null)}>
+            <Svg size={12} d={I_X} sw={2.4} />
+          </button>
+        </div>
+        <div className="lb-mid">
+          {many && (
+            <button type="button" className="lb-arrow" title={LB_COPY.tipPrev} aria-label={LB_COPY.tipPrev} disabled={index === 0} onClick={(e) => (e.stopPropagation(), step(-1))}>
+              <Svg size={22} d={I_PREV} sw={1.4} />
+            </button>
+          )}
+          <div
+            className="lb-media"
+            style={{ height: `min(${h}px, 100%)`, aspectRatio: String(item.ar > 0 ? item.ar : 9 / 16) }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {item.video ? (
+              <Player key={item.key} item={item} />
+            ) : (
+              // the original picture (never a thumb — originals are sacred, the stage shows the file)
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={item.key} src={item.url} alt="" className="lb-img" draggable={false} />
+            )}
+          </div>
+          {many && (
+            <button type="button" className="lb-arrow" title={LB_COPY.tipNext} aria-label={LB_COPY.tipNext} disabled={index === items.length - 1} onClick={(e) => (e.stopPropagation(), step(1))}>
+              <Svg size={22} d={I_NEXT} sw={1.4} />
+            </button>
+          )}
+        </div>
+        {many && (
+          <div className="lb-bottom" onClick={(e) => e.stopPropagation()}>
+            <Strip items={items} index={index} onPick={(k) => onOpen(items[k].key)} />
+          </div>
+        )}
+      </div>
+
+      {panel && (
+        <aside className="lb-panel" onClick={(e) => e.stopPropagation()}>
+          <div className="hd">
+            <span className="t">{LB_COPY.details}</span>
+            <button type="button" className="hide" onClick={() => setPanel(false)}>
+              {LB_COPY.hide}
+            </button>
+          </div>
+          <div className="cur">
+            <Thumb url={item.thumb ?? item.url} video={item.video} poster={item.poster} width={64} className="th" />
+            <div className="tx">
+              <span className="a">{item.name}</span>
+              <span className="b">{item.sub ?? (trend ? LB_COPY.onTrending : item.id)}</span>
+            </div>
+          </div>
+          {!trend && item.sources.length > 0 && (
+            <>
+              <span className="lab">{LB_COPY.madeFrom}</span>
+              {item.sources.map((s) => {
+                const inner = (
+                  <>
+                    {s.thumb ? <Thumb url={s.thumb} video={!!s.video} width={64} className="th" /> : <span className="th" />}
+                    <div className="tx">
+                      <span className="a">{s.label}</span>
+                      <span className="b">{s.meta}</span>
+                    </div>
+                  </>
+                );
+                const key = `${s.label}:${s.thumb ?? s.meta}`;
+                // the original opens full size in a new tab (Daniel, 2026-10-12); a row with no file stays plain
+                return s.url ? (
+                  <a className="src" key={key} href={s.url} target="_blank" rel="noopener" title={LB_COPY.openOriginalTab}>
+                    {inner}
+                  </a>
+                ) : (
+                  <div className="src" key={key}>
+                    {inner}
+                  </div>
+                );
+              })}
+            </>
+          )}
+          <span className="lab">{trend ? LB_COPY.reel : LB_COPY.info}</span>
+          {item.info.map((r) => (
+            <div className="kv" key={r.label}>
+              <span className="l">{r.label}</span>
+              <span className="v" title={r.value}>
+                {r.value}
+              </span>
+            </div>
+          ))}
+          <span className="fill" />
+          <span className="note">{trend ? LB_COPY.noteTrending : LB_COPY.note}</span>
+          <button type="button" className="dl" onClick={download}>
+            <Svg size={12} d={I_DOWN} sw={2.2} />
+            {LB_COPY.download}
+            <span className="m">{fileMetaOf(item.file)}</span>
+          </button>
+          {item.link &&
+            (item.link.external ? (
+              <a className="row" href={item.link.href} target="_blank" rel="noopener noreferrer">
+                <Svg size={14} d={I_EXT} />
+                {LB_COPY.openOriginal}
+              </a>
+            ) : (
+              <Link className="row" href={item.link.href} title={item.name}>
+                <Svg size={14} d={I_WF} />
+                {LB_COPY.openWorkflow}
+              </Link>
+            ))}
+          <button type="button" className="row" onClick={copy} data-copy>
+            <Svg size={14} d={I_COPY} />
+            {copied === item.key ? LB_COPY.copied : LB_COPY.copy}
+          </button>
+          {/* A2 (2026-10-13, the brief's step 5): the id handed to Search — the palette opens with it typed in, its Ask row
+              one ⌘↵ away (the lightbox closes first: Search over the lightbox is not drawn, CHANGES §2 "Open") */}
+          <button
+            type="button"
+            className="row"
+            data-ask-agent
+            onClick={() => {
+              onOpen(null);
+              openSearch(item.id);
+            }}
+          >
+            <Svg size={14} d={I_SPARK} sw={0} fill />
+            {SEARCH_COPY.askAgent}
+          </button>
+        </aside>
+      )}
+    </div>
+  );
+}

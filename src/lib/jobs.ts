@@ -14,7 +14,7 @@
 // a run whose kind is video or image AND that carries a character (the character_id column — startModelRun sets it
 // since) is a FEED run — isFeedRun: the gallery shows it like a bespoke row (studioJobs.ts). A row a workflow made
 // carries params.workflow (the runner's stamp): workflowRunOf reads its run id (readWorkflowParams' rule, without
-// zod's weight in the browser) for the rails' "workflow run <short id>" line (/runs/<id> once that page exists).
+// zod's weight in the browser) for the rails' "workflow run <short id>" line (/history/<id>).
 
 import { CAROUSEL_MODE, readCarouselParams, type CarouselParams } from "@/lib/carousel/types";
 import { isModelRunRow, readRunParams, type ModelKind } from "@/lib/models/types";
@@ -406,10 +406,10 @@ const FEED_MEDIA_RE = /\.(png|jpe?g|webp|gif|avif|mp4|webm|mov)(?:[?#]|$)/i;
 
 /** The workflow run a row was made by (params.workflow.runId — the runner's stamp, read like
  *  workflows/types.ts readWorkflowParams: runId, stepId and key all strings), its short form (the first 8) and the
- *  run view's path (/runs/<id> — the page comes with the Workflows UI; the rails print the short id until then);
+ *  run view's path (/history/<run id> — the History run view, U2; a batch item's own run id resolves to its item there);
  *  null = not a workflow's row. Pure, client-safe. */
 export function workflowRunOf(params: unknown): { id: string; short: string; href: string } | null {
   const w = isObj(params) && isObj(params.workflow) ? params.workflow : null;
   if (!w || typeof w.runId !== "string" || !w.runId || typeof w.stepId !== "string" || typeof w.key !== "string") return null;
-  return { id: w.runId, short: w.runId.slice(0, 8), href: `/runs/${w.runId}` };
+  return { id: w.runId, short: w.runId.slice(0, 8), href: `/history/${w.runId}` };
 }

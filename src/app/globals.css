@@ -5,9 +5,9 @@
    a/img/heading normalization). Zero utility classes are used in src, so the
    emitted CSS is just that reset. Every visual token lives in rs.css (drop 12
    killed the last of the darkroom palette; SigmaChart's rules moved to rs.css,
-   hueless). html keeps color-scheme:dark exactly as shipped — the Stone shell
-   (.st-app) scopes its own color-scheme per theme on top (the scrollbar fix).
-   Type is Stone's: Figtree + JetBrains Mono (stone.css --font-ui / --font-num). */
+   hueless). html's color-scheme:dark below is only the pre-theme fallback —
+   hairline.css sets it per theme on html[data-theme] (U0, 2026-10-12).
+   Type is the system stack since U0 (hairline.css --font-ui / --font-num, D4). */
 
 :root {
   --font-sans: var(--font-ui);

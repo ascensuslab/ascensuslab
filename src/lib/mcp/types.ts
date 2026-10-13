@@ -28,8 +28,9 @@ export type Guard = {
   assertCanSpend(estUsd: number, what: string): Promise<void>;
   /** throws McpRefusal when the token is paused, or this user already has max_in_flight jobs in flight */
   assertSlot(): Promise<void>;
-  /** spread into params of every row the server creates: { via: { token, tokenName, at } } */
-  stamp(): { via: { token: string; tokenName: string; at: string } };
+  /** spread into params of every row the server creates: { via: { token, tokenName, at, claim? } } — `claim` = the
+   *  last atomic claim this guard made (phase-aw; the row carrying it covers the claim) */
+  stamp(): { via: { token: string; tokenName: string; at: string; claim?: string } };
   budget(): Promise<{
     capUsd: number | null;
     spentTodayUsd: number;

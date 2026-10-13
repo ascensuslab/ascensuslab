@@ -14,7 +14,7 @@
 //   §C the port type table: fieldTakes = the validator's own rule 9 (validateDefinition on a probe registry, every carry ×
 //      every field), wireTakes ⊆ fieldTakes ("a wire only takes the same type"), the words; a script's declared port
 //      takes an output of its own type
-//   §D the layout: Tidy is deterministic (same board twice, the columns of the Video workflow), boxOf's rows (the
+//   §D the layout: Tidy is deterministic (same board twice, the columns of the Video workflow) — boxOf's old rows dropped (U3b: the board draws the Hairline anatomy; Tidy is checked on its sizes) (the
 //      prototype's numbers), resize minimums, fitView, wirePath; Tidy fits every system workflow (no two nodes overlap)
 //   §E the banner: a ValidationResult → the words ("1 problem · …", "No problems · 11 steps · every wire matches its
 //      type"), the server paths → nodes, the editor's own problems (a model switch drops a wired port → "the clip’s wire
@@ -27,6 +27,22 @@
 //   §H the system workflow in the editor: the meta (editable, no lock), the header's words, the save-as-copy answer
 //   §I what went in / what came out: callView on an LLM step's `request` / `response`, a script's inputs → outputs
 //   §J the words: no "Prompt enhance" / "recipe" / "renderer" anywhere in the editor or the run view
+//   §K Hairline, the frame (slice U3a, 2026-10-12 — design/handoff-agent-2026-10-12/CHANGES.md §8.3 / 8.4 / 8.11):
+//      editor/screenView.ts — the zoom steps (± 0.1 inside 50–140 %, "82%"), fit on open (50 % ≤ k ≤ 82 %), the
+//      toolbar's status words, Copy N ids, the run's status from a run view, the toasts verbatim, "{name} · copy", a /
+//      an, the needs line, a node placed below the graph, the new Script's template (it compiles; the workflow with it
+//      validates), a catalog name as a node names it; the Toolbar rendered (System: the lock, Edit a copy, the meta;
+//      a preset edited: "· edited" + Save preset, the meta hidden; running: the status + Stop, Run hidden; failed:
+//      Copy 2 ids + Run)
+//   §L Hairline, the nodes (slice U3b — CHANGES §8.5–8.8): editor/nodeView.ts on the REAL Video workflow — a paid node's
+//      header (the model "Wan 3.0 Prime", "$0.0612 / s"; Gemini "≈ $0.007 / call" + its own name as a note), a free node's
+//      tag ("Measure"), the socket rows (what comes by a wire) vs the fields (every other argument: the model select,
+//      the temperature stepper "0.20", the reasoning toggle, the answer "wan_replace_analysis"), a script's sockets = its
+//      declaration + the code box + "+ input / + output"; the centres 45 / 67 / 89; the inputs' fields and tags; the
+//      stepper's numbers; the refused-wire chip for the spec's two cases (the validator's type rule decides); the needs
+//      line with a / an; BoardNode rendered in every state (idle · selected · running with the sweep first · done ·
+//      failed with the error block · missing with the needed socket · writing with the streaming code) — the class set
+//      and the header's words of each
 //        npm run editor:ui-golden   (exit 0 = N/N OK)
 
 import { readFileSync, readdirSync } from "node:fs";
@@ -94,7 +110,7 @@ import {
   type FieldLike,
   type ShapeLike,
 } from "@/components/workflows/editor/graph";
-import { BOARD, NODE, boxOf, columnsOf, fitView, resized, tidy, tidyBoard, wirePath } from "@/components/workflows/editor/layout";
+import { BOARD, columnsOf, fitView, resized, tidy, tidyBoard, wirePath } from "@/components/workflows/editor/layout";
 import { SYSTEM_STATUS, copiedWords, draftKeyOf, isCopy, metaOf, saveTargetOf, savedMeta, statusWords } from "@/components/workflows/editor/meta";
 import { bytesWords, callView, jsonBox, scriptIo, userParts } from "@/components/runs/callView";
 
@@ -449,12 +465,6 @@ check("C a declared port's type word", OUTPUT_TYPES.map((t) => fieldTypeWord({ n
   check("D Tidy keeps the sizes", tb.nodes.video, { x: t.video.x, y: t.video.y, w: 300, h: 200 });
   const loop: WorkflowDefinition = { name: "l", version: 1, inputs: [], steps: [{ key: "a", kind: "template", with: { x: "$steps.b.outputs.text" } }, { key: "b", kind: "template", with: { x: "$steps.a.outputs.text" } }], outputs: [] };
   check("D a loop falls back to list order", Object.fromEntries(columnsOf(loop)), { "st:a": 1, "st:b": 2, $outputs: 3 });
-  const box = boxOf({ role: "step", w: 230, rate: true, selector: false, ins: 2, outs: 1, more: false, fold: null, mediaH: 100 });
-  check("D boxOf: a step's rows (the prototype's numbers)", [box.headH, box.inY(0), box.inY(1), box.outY(0), box.mediaY, box.h], [60, 70, 90, 110, 128, 244]);
-  const ib = boxOf({ role: "input", w: 170, rate: false, selector: false, ins: 0, outs: 1, more: false, fold: null, mediaH: 0 });
-  check("D boxOf: an input", [ib.headH, ib.outY(0), ib.h], [44, 54, 74]);
-  const sel = boxOf({ role: "step", w: 250, rate: true, selector: true, ins: 0, outs: 0, more: false, fold: null, mediaH: 0 });
-  check("D boxOf: the selector before the pick", sel.headH, 60 + NODE.selector);
   check("D resize minimums: an input 150, a step 200, media 40", [resized("input", { w: 170, h: 100 }, -100, -100, true), resized("step", { w: 230, h: 100 }, -100, 20, false)], [{ w: 150, h: 40 }, { w: 200 }]);
   check("D fitView", fitView([{ x: 0, y: 0, w: 1000, h: 500 }], 1040, 580), { x: 40, y: 40, k: 0.96 });
   check("D fitView never zooms past 1", fitView([{ x: 100, y: 100, w: 200, h: 100 }], 1000, 800).k, 1);
@@ -463,12 +473,18 @@ check("C a declared port's type word", OUTPUT_TYPES.map((t) => fieldTypeWord({ n
   // Tidy fits every system workflow: each node at its real size (its rows as the board draws them), no two overlapping
   for (const [slug, def] of Object.entries(BUILTINS) as [keyof typeof BUILTINS, WorkflowDefinition][]) {
     const g = definitionToGraph(def);
+    // the Hairline anatomy's sizes (U3b — nodeView.ts: the header, the socket rows, the fields)
+    const nvD = await import("@/components/workflows/editor/nodeView");
     const real = (id: string) => {
-      if (id.startsWith("in:")) return { w: NODE.inputW, h: boxOf({ role: "input", w: NODE.inputW, rate: false, selector: false, ins: 0, outs: 1, more: false, fold: null, mediaH: 0 }).h };
-      if (id === OUT_ID) return { w: NODE.outputW, h: boxOf({ role: "output", w: NODE.outputW, rate: true, selector: false, ins: def.outputs.length, outs: 0, more: true, fold: null, mediaH: 0 }).h };
+      if (id.startsWith("in:")) {
+        const i = def.inputs.find((x) => `in:${x.key}` === id)!;
+        return { w: nvD.nodeWidth("input"), h: nvD.nodeHeight({ rows: 1, fields: nvD.inputFields(i).map((f) => nvD.fieldBox(f, null)), w: 210, block: "none" }) };
+      }
+      if (id === OUT_ID) return { w: nvD.nodeWidth("output"), h: nvD.nodeHeight({ rows: def.outputs.length + 1, fields: [{ k: "small" }], w: 190, block: "none" }) };
       const s = def.steps.find((x) => stId(x.key) === id)!;
-      const p = boardPorts(s, SHAPES[slug][s.key], g);
-      return { w: NODE.stepW, h: boxOf({ role: "step", w: NODE.stepW, rate: true, selector: false, ins: p.ins.filter((x) => x.shown).length, outs: p.outs.filter((x) => x.shown).length, more: p.more > 0, fold: null, mediaH: 0 }).h };
+      const sp = nvD.stepParts(s, boardPorts(s, SHAPES[slug][s.key], g), { expanded: false, head: { model: null } });
+      const w = nvD.nodeWidth("step", s.kind);
+      return { w, h: nvD.nodeHeight({ rows: nvD.rowsOf(sp.sockets.length, sp.outs.length), fields: sp.fields.map((f) => nvD.fieldBox(f, f.k === "code" ? f.text : null)), w, block: "none" }) };
     };
     const pos = tidy(def, real);
     const rects = Object.entries(pos).map(([k, at]) => ({ k, x: at.x, y: at.y, ...real(nodeIdOfBoardKey(def, k)) }));
@@ -727,6 +743,222 @@ check("C a declared port's type word", OUTPUT_TYPES.map((t) => fieldTypeWord({ n
     }
   }
   check("J no \"Prompt enhance\" / \"recipe\" / \"renderer\" in the editor or the run view", hits, []);
+}
+
+// ── §K Hairline, the frame (U3a) ───────────────────────────────────────────────────────────────────────────────────
+{
+  const sv = await import("@/components/workflows/editor/screenView");
+  const { fitBoard } = await import("@/components/workflows/editor/Canvas");
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const Tb = (await import("@/components/workflows/editor/Toolbar")).default;
+  const up: number[] = [];
+  for (let k = 0.82, i = 0; i < 7; i++) up.push((k = sv.zoomStep(k, 1)));
+  const down: number[] = [];
+  for (let k = 0.82, i = 0; i < 5; i++) down.push((k = sv.zoomStep(k, -1)));
+  check("K zoom − / + by 0.1 from 82 %: up 92 … 132, 140, held; down 72 … 52, 50, held (§8.4)", [up.map(sv.zoomLabel), down.map(sv.zoomLabel), sv.zoomLabel(sv.ZOOM.default)], [
+    ["92%", "102%", "112%", "122%", "132%", "140%", "140%"], ["72%", "62%", "52%", "50%", "50%"], "82%",
+  ]);
+  const rects = [{ x: 0, y: 0, w: 2400, h: 1600 }];
+  const big = fitBoard(rects, 1180, 804, 32);
+  const small = fitBoard([{ x: 20, y: 20, w: 300, h: 200 }], 1180, 804, 32);
+  check("K fit on open: never under 50 %, never past the default 82 %", [big.k, small.k], [0.5, 0.82]);
+  check("K the toolbar's status (§8.3 copy)", [sv.statusWords({ t: "running", done: 11, total: 28 }), sv.statusWords({ t: "failed", done: 26, total: 28, failed: 2 }), sv.statusWords({ t: "writing" }), sv.statusWords(null)], [
+    { text: "Running · 11 of 28", red: null, spark: false }, { text: "Done · 26 of 28 ·", red: "2 failed", spark: false }, { text: "The agent is writing a step", red: null, spark: true }, null,
+  ]);
+  check("K Copy N ids", [sv.copyIdsWord(2), sv.copyIdsWord(1)], ["Copy 2 ids", "Copy 1 id"]);
+  const kids = (d: number, f: number, r: number) => [...Array(d).fill({ status: "done" }), ...Array(f).fill({ status: "failed" }), ...Array(r).fill({ status: "running" })];
+  check("K the run's status from its view: live → Running; failures → Done · … failed; clean → none", [
+    sv.runStatusOf({ status: "running", counts: { items: 28 }, children: kids(11, 0, 17) }),
+    sv.runStatusOf({ status: "failed", counts: { items: 28 }, children: kids(26, 2, 0) }),
+    sv.runStatusOf({ status: "done", counts: {}, children: kids(3, 0, 0) }),
+    sv.runStatusOf({ status: "running", counts: {} }),
+    sv.runStatusOf(null),
+  ], [{ t: "running", done: 11, total: 28 }, { t: "failed", done: 26, total: 28, failed: 2 }, null, { t: "running", done: 0, total: 1 }, null]);
+  const W = sv.WF_WORDS;
+  check("K the toasts (§8.11, verbatim)", [W.toastSystemEdit, W.toastEditCopy, W.toastDuplicated, sv.savedToWords("Elena · red tee · 720p"), W.toastSavedNew, sv.startedWords(28), sv.startedWords(1), sv.doneWords(21), W.toastStopped, sv.addedWords("Video model")], [
+    "System workflows are read-only: your edit made a copy under Yours.", "Copied under Yours · edit away", "Duplicated under Yours", "Saved to “Elena · red tee · 720p”", "Saved as a new preset",
+    "28 clips started · follow them in History", "1 clip started · follow them in History", "Done · 21 of 21 · in History", "Stopped · what finished is in History", "Video model added below · drag from a socket to wire it",
+  ]);
+  check("K the toolbar's copy (§8.3)", [W.hideSidebar, W.showSidebar, W.badgeYours, W.badgeSystem, W.preset, W.edited, W.presetSwitchTip, W.savePreset, W.copyIdsTip, W.duplicate, W.duplicateTip, W.editCopy, W.editCopyTip, W.zoomOut, W.zoomIn, W.run, W.stop], [
+    "Hide the sidebar", "Show the sidebar", "Yours", "System", "Preset", "· edited", "Presets: this workflow with saved values", "Save preset", "Copy the failed ids to ask the agent",
+    "Duplicate", "Make a copy of this workflow", "Edit a copy", "System workflows are read-only: this makes your own copy", "Zoom out", "Zoom in", "Run", "Stop",
+  ]);
+  check("K a copy's name", [sv.copyNameOf("Video · Wan 3.0"), sv.copyNameOf("x".repeat(90)).length], ["Video · Wan 3.0 · copy", 80]);
+  check("K a / an (open point 15) and the needs line", [sv.aOrAn("prompt"), sv.aOrAn("image"), sv.aOrAn("outfit"), sv.aOrAn("user"), sv.aOrAn("clip"), sv.needsWords("prompt"), sv.needsWords("image")], [
+    "a", "an", "an", "a", "a", "Needs a prompt. Run waits until it’s wired.", "Needs an image. Run waits until it’s wired.",
+  ]);
+  const placed = [0, 1, 2, 3].map((k) => sv.placeBelow([{ x: 20, y: 20, w: 210, h: 260 }, { x: 960, y: 60, w: 240, h: 700 }], k));
+  check("K a node from the library: below the graph, three to a row (the prototype's 270 / 120 steps)", placed, [{ x: 300, y: 800 }, { x: 570, y: 800 }, { x: 840, y: 800 }, { x: 300, y: 920 }]);
+  const tpl = sv.SCRIPT_TEMPLATE();
+  const { checkScript } = await import("@/lib/workflows/sandbox");
+  check("K the new Script's template: the spec's two comment lines first, then a function that compiles; in → OUT", [String(tpl.code).split("\n").slice(0, 2), checkScript(String(tpl.code)).ok, tpl.ports], [
+    ["// Tell the agent what this step does.", "// It writes the code and the sockets."], true, { inputs: [{ key: "in", type: "text" }], outputs: [{ key: "out", type: "text" }] },
+  ]);
+  const withScript: WorkflowDefinition = { name: "t", version: 1, inputs: [{ key: "notes", type: "text", label: "Notes" }], steps: [{ key: "script", kind: "script", with: { ...tpl, in: "$inputs.notes" } }], outputs: [{ key: "out", from: "$steps.script.outputs.out" }] };
+  const vr = await validateDefinition(withScript, registry as NodeRegistry, { resolveShapes: true });
+  check("K a workflow with the template Script wired validates (it stays saved until the agent writes the step)", vr.ok, true);
+  check("K a catalog name as a node names it", [sv.displayModelName("Wan-3.0-Prime Reference-to-video"), sv.displayModelName("Nano Banana 2 Edit Developer"), sv.displayModelName("BytePlus Video Upscaler")], ["Wan 3.0 Prime", "Nano Banana 2", "BytePlus Video Upscaler"]);
+
+  const noop = () => {};
+  const tb = (p: Partial<Parameters<typeof Tb>[0]>) => {
+    const html = renderToStaticMarkup(h(Tb, { sideOpen: true, onToggleSide: noop, name: "Video · Wan 3.0", system: true, presets: [], preset: null, edited: false, onPickPreset: noop, onSavePreset: noop, meta: "≈ $0.78 a clip · your key", status: null, failedIds: [], onCopyIds: noop, onCopy: noop, zoom: 0.82, onZoom: noop, live: false, onStop: noop, onRun: noop, runDisabled: false, popover: null, ...p }));
+    return { html, t: html.replace(/<[^>]+>/g, "\u0001").split("\u0001").map((x) => x.trim()).filter(Boolean) };
+  };
+  const sys = tb({});
+  check("K the toolbar, a system workflow: the name, the System badge with its lock, the meta, Edit a copy (its tooltip), the zoom, Run", [
+    sys.t, sys.html.includes('class="hw-glass"'), (sys.html.match(/class="hw-badge"><svg/g) ?? []).length, sys.html.includes(`title="${W.editCopyTip}"`), sys.html.includes('title="Hide the sidebar"'),
+  ], [["Video · Wan 3.0", "System", "≈ $0.78 a clip · your key", "Edit a copy", "−", "82%", "+", "Run"], true, 1, true, true]);
+  const p1 = { id: "p1", name: "Elena · red tee · 720p", workflow: "w1", workflowId: "w1", workflowSlug: null, values: {}, characterId: null, createdAt: "", updatedAt: "" };
+  const ed = tb({ system: false, name: "Wan 3.0 · one call", presets: [p1], preset: { id: "p1", name: p1.name }, edited: true, meta: "≈ $0.77 a clip · your key" });
+  check("K a preset edited: Preset · the name · edited, Save preset; the meta hides; Yours, Duplicate", ed.t, ["Wan 3.0 · one call", "Yours", "Preset", "Elena · red tee · 720p", "· edited", "Save preset", "Duplicate", "−", "82%", "+", "Run"]);
+  const clean = tb({ system: false, name: "Wan 3.0 · one call", presets: [p1], preset: { id: "p1", name: p1.name }, edited: false, meta: "≈ $0.77 a clip · your key" });
+  check("K a preset as saved: no Save preset, the meta shows", [clean.t.includes("Save preset"), clean.t.includes("≈ $0.77 a clip · your key"), clean.t.includes("· edited")], [false, true, false]);
+  const run = tb({ status: { t: "running", done: 11, total: 28 }, live: true });
+  check("K running: the status, Stop (Run hidden), the meta hidden", [run.t.includes("Running · 11 of 28"), run.t.includes("Stop"), run.t.includes("Run"), run.t.includes("≈ $0.78 a clip · your key")], [true, true, false, false]);
+  const failed = tb({ status: { t: "failed", done: 26, total: 28, failed: 2 }, failedIds: ["fde5/c-005", "fde5/c-021"] });
+  check("K failed: Done · 26 of 28 · + 2 failed (red), Copy 2 ids (its tooltip), Run", [failed.t.includes("Done · 26 of 28 ·"), failed.html.includes('<span class="r">2 failed</span>'), failed.t.includes("Copy 2 ids"), failed.html.includes(`title="${W.copyIdsTip}"`), failed.t.includes("Run")], [true, true, true, true, true]);
+  const hidden = tb({ sideOpen: false });
+  check("K the sidebar hidden: the toggle says Show, the bar from x 0", [hidden.html.includes('title="Show the sidebar"'), hidden.html.includes('class="hw-bar full"')], [true, true]);
+}
+
+// ── §L Hairline, the nodes (U3b) ───────────────────────────────────────────────────────────────────────────────────
+{
+  const nv = await import("@/components/workflows/editor/nodeView");
+  const sv = await import("@/components/workflows/editor/screenView");
+  const { lowestPrice } = await import("@/components/models/modelsView");
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const BoardNode = (await import("@/components/workflows/editor/Node")).default;
+  const SNAP = JSON.parse(readFileSync(`${ROOT}src/lib/models/catalog.snapshot.json`, "utf8")) as { models: { id: string; name: string; price: { rows: { usd: number; unit: string }[] } }[] };
+  const V = BUILTINS.video;
+  const g = definitionToGraph(V);
+  const parts = (key: string, extra: Partial<Parameters<typeof nv.stepParts>[2]> = {}) => {
+    const st = step(V, key);
+    return nv.stepParts(st, boardPorts(st, SHAPES.video[key], g, false), { expanded: false, head: { model: null }, ...extra });
+  };
+  const wanEntry = SNAP.models.find((m) => m.id === "alibaba/wan-3.0-prime/reference-to-video")!;
+  const wan = parts("video", { model: { name: sv.displayModelName(wanEntry.name), price: lowestPrice(wanEntry as never) } });
+  check("L a paid node: the model is the title, its price on the right, the ink dot (paid)", [wan.title, wan.slot, wan.paid], ["Wan 3.0 Prime", "$0.0612 / s", true]);
+  check("L the Wan node's sockets: what comes by a wire (the settings script's resolution, ratio, audio …), no bookkeeping (budget)", [["prompt", "refers", "resolution", "ratio", "audio"].every((x) => wan.sockets.some((p) => p.name === x)), wan.sockets.some((p) => p.name === "budget"), wan.outs.map((o) => o.name)], [true, false, ["video"]]);
+  check("L the Wan node's fields: the model select first", wan.fields[0], { k: "select", label: "model", src: { t: "with", step: "video", port: "model" }, options: [], selector: "model" });
+  const gem = parts("analysis", { llmName: "Gemini 3.8 Flash", llmCallUsd: 0.007 });
+  check("L an LLM: \"Gemini 3.8 Flash\" · \"≈ $0.007 / call\", its own name as a note", [gem.title, gem.slot, gem.fields[0]], ["Gemini 3.8 Flash", "≈ $0.007 / call", { k: "note", text: "Who is who" }]);
+  check("L the LLM's sockets (parts, when) and its arguments as fields (model · system · temperature · reasoning · answer)", [gem.sockets.map((p) => p.name), gem.fields.map((f) => f.k === "note" ? "note" : `${f.k}:${"label" in f ? f.label : ""}`)], [
+    ["parts", "$when"], ["note", "select:model", "text:system", "stepper:temperature", "toggle:reasoning", "value:answer", "more:"],
+  ]);
+  check("L the answer: the response format's schema name", gem.fields.find((f) => f.k === "value"), { k: "value", label: "answer", text: "wan_replace_analysis" });
+  const tStep = gem.fields.find((f) => f.k === "stepper") as Extract<ReturnType<typeof nv.portField>, { k: "stepper" }>;
+  check("L the temperature stepper: step 0.1, 0–2; shown \"0.20\" (two decimals under a step of 1); ◀ / ▶", [tStep.step, tStep.min, tStep.max, nv.stepShown(0.2, tStep.step), nv.stepBy(0.2, 0.1, 1, 0, 2), nv.stepBy(0, 0.1, -1, 0, 2), nv.stepShown(4170, 1), nv.stepBy(4170, 1, 1)], [0.1, 0, 2, "0.20", 0.3, 0, "4170", 4171]);
+  const meas = parts("measure");
+  check("L a free node: its own title, its tag, never a price", [meas.title, meas.slot, meas.paid, meas.fields.map((f) => `${f.k}:${"label" in f ? f.label : ""}`)], ["Measure the clip", "Measure", false, ["stepper:max seconds"]]);
+  const who = parts("whoMessage");
+  check("L a script: its sockets are its declaration, the code box (read-only) + \"+ input / + output\"", [who.title, who.slot, who.sockets.map((p) => p.name), who.fields.map((f) => f.k)], ["Build the who-message", "Script", ["job", "seconds", "$when"], ["code", "adapt"]]);
+  check("L the socket centres at top + 45 + 22 · i", [0, 1, 2, 6].map(nv.socketY), [45, 67, 89, 177]);
+  check("L the inputs' tags", V.inputs.map((i) => `${i.key}:${nv.inputTag(i)}`).slice(0, 6), ["clip:Input", "characters:Character", "backgroundId:Input", "props:Input", "notes:Text", "extra:Text"]);
+  check("L the inputs' fields (the run's values)", ["clip", "characters", "notes", "analyze", "resolution", "seed"].map((k) => nv.inputFields(V.inputs.find((i) => i.key === k)!).map((f) => f.k).join("+")), ["media", "people", "text", "toggle", "select", "stepper"]);
+  check("L the Output node's title by its first output", [nv.outputTitle("video"), nv.outputTitle("image"), nv.outputTitle(null)], ["Save video", "Save pictures", "Output"]);
+  // the refused wire (§8.7, the spec's two cases): the validator's type rule says no, the chip says why
+  const images = { name: "images", kind: "uploads" as const, accept: "image" as const };
+  const video = { name: "video", kind: "upload" as const, accept: "video" as const };
+  check("L refused: a clip into Gemini's pictures (wireTakes and fieldTakes both say no)", [wireTakes(images, { t: "media", media: "video" }), fieldTakes(images, { t: "media", media: "video" }), nv.refusedWords({ t: "media", media: "video" }, images, { title: "Gemini 3.8 Flash", kind: "llm" })], [null, false, "A clip can’t go into Picture: Gemini reads pictures here. A Script can pick frames."]);
+  check("L refused: a picture into Wan's video", [wireTakes(video, { t: "media", media: "image" }), nv.refusedWords({ t: "media", media: "image" }, video, { title: "Wan 3.0 Prime", kind: "model" })], [null, "A picture can’t go into Video: Wan needs a clip."]);
+  check("L the needs line, a / an", [sv.needsWords("prompt"), sv.needsWords("image"), sv.needsWords("outfit")], ["Needs a prompt. Run waits until it’s wired.", "Needs an image. Run waits until it’s wired.", "Needs an outfit. Run waits until it’s wired."]);
+  check("L the failed line: the stored error verbatim, its tooltip names the ids", nv.errorWords([{ item: "c-005", error: "Ran out of time sending the files; nothing was generated." }, { item: "c-021", error: "Ran out of time sending the files; nothing was generated." }]), {
+    line: "Ran out of time sending the files; nothing was generated.", tip: "c-005, c-021: Ran out of time sending the files; nothing was generated.",
+  });
+  check("L the run's output ids", [nv.itemId(4), nv.itemId(20), nv.itemId(11, "picture")], ["c-005", "c-021", "p-012"]);
+
+  // BoardNode in every state (the Wan node of the real graph)
+  const view = { id: "st:video", role: "step" as const, key: "video", n: 11, x: 960, y: 60, w: 240, box: { w: 240, h: 300 }, head: { kind: "Model", model: "Wan 3.0 Prime", sub: "", rate: null, selector: null, search: false, title: null }, title: wan.title, slot: wan.slot, paid: true, tip: "Wan 3.0", ins: wan.sockets, allIns: wan.sockets, outs: wan.outs, fields: wan.fields, more: wan.hidden, expanded: false, motion: null, bad: false, notes: {}, needed: [] as string[], step: step(V, "video"), input: null };
+  const hs = { onNodeDown: () => {}, onGripDown: () => {}, onDotDown: () => {}, onMore: () => {}, mark: () => null };
+  const draw = (p: Partial<Parameters<typeof BoardNode>[0]> & { view?: typeof view }) => {
+    const html = renderToStaticMarkup(h(BoardNode, { view, selected: false, dragging: false, flash: false, readOnly: false, linking: false, outputDrop: null, run: null, writing: null, fresh: [], refusedPort: null, h: hs, ...p }));
+    const cls = /^<div class="([^"]+)"/.exec(html)?.[1] ?? "";
+    const head = /<div class="hw-nhead"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "";
+    return { html, cls, head: head.replace(/<[^>]+>/g, "\u0001").split("\u0001").map((x) => x.trim()).filter(Boolean) };
+  };
+  const c = (done: number, failed: number, running: number, total = 28) => ({ done, failed, running, total });
+  const idle = draw({});
+  check("L idle: the class set, the header (model + price)", [idle.cls, idle.head], ["hw-node st-idle paid", ["Wan 3.0 Prime", "$0.0612 / s"]]);
+  check("L selected: the ring's class", draw({ selected: true }).cls, "hw-node st-idle paid sel");
+  const run = draw({ run: { state: "running", counts: c(11, 0, 17), errors: [], copyText: "" } });
+  check("L running: the sweep is the FIRST child, \"11 of 28\" in the header (no spinner, no %)", [run.cls, /^<div class="[^"]+"[^>]*><span class="hw-sweep"/.test(run.html), run.head, /%|spinner/.test(run.html.replace(/style="[^"]*"/g, ""))], ["hw-node st-running paid", true, ["Wan 3.0 Prime", "11 of 28"], false]);
+  const done = draw({ run: { state: "done", counts: c(28, 0, 0), errors: [], copyText: "" } });
+  check("L done: the tick + the count", [done.cls, done.head, done.html.includes('class="ic"')], ["hw-node st-done paid", ["Wan 3.0 Prime", "28"], true]);
+  const failed = draw({ run: { state: "failed", counts: c(26, 2, 0), errors: [{ item: "c-005", href: "/history/r/c-005", error: "Ran out of time sending the files; nothing was generated." }, { item: "c-021", href: "/history/r/c-021", error: "Ran out of time sending the files; nothing was generated." }], copyText: "fde5/c-005 fde5/c-021" } });
+  check("L failed: \"26 done ·\" + \"2 failed\" (red), the error block: the line + its tooltip, the ids → the run view, Copy ids", [failed.cls, failed.head, failed.html.includes('title="c-005, c-021: Ran out of time sending the files; nothing was generated."'), (failed.html.match(/href="\/history\/r\/c-0\d\d"/g) ?? []).length, failed.html.includes(">Copy ids<"), failed.html.includes('<span class="r red">2 failed</span>')], [
+    "hw-node st-failed paid", ["Wan 3.0 Prime", "26 done ·", "2 failed"], true, 2, true, true,
+  ]);
+  const missing = draw({ view: { ...view, needed: ["prompt"], ins: view.ins.map((p) => (p.name === "prompt" ? { ...p, state: "empty" as const, wires: [] } : p)) } });
+  check("L missing input: the class, the hollow red socket \"prompt · needed\", the needs line", [missing.cls, missing.html.includes('class="hw-sin needed"'), missing.html.includes("prompt · needed"), missing.html.includes('<div class="hw-needs">Needs a prompt. Run waits until it’s wired.</div>')], ["hw-node st-missing paid", true, true, true]);
+  const writing = draw({ view: { ...view, paid: false, title: "Build the who-message", slot: "Script" }, writing: { code: "export default ({ clip }) =>\n  sample(clip, { every: 1.5 });", added: ["notes"] }, fresh: ["notes"] });
+  check("L writing: the dashed outline's class, the sparkle + \"writing\", the agent line, the caret, Stop / Ask for a change, read-only", [writing.cls, writing.head, writing.html.includes("Writing this step."), writing.html.includes('class="hw-caret"'), writing.html.includes(">Stop<") && writing.html.includes(">Ask for a change<"), writing.html.includes("read-only while it writes")], [
+    "hw-node st-writing free", ["Build the who-message", "writing"], true, true, true, true,
+  ]);
+  const refused = draw({ refusedPort: "prompt" });
+  check("L a refused target socket: the red halo's class", refused.html.includes('class="hw-sin wired refused"'), true);
+  const fresh = draw({ fresh: ["prompt"] });
+  check("L a socket the agent just added: \"· new\" + the pulse class", [fresh.html.includes('class="hw-sin wired new"'), fresh.html.includes("prompt · new")], [true, true]);
+  // resize from any corner (Daniel, 2026-10-12): the opposite corner stays put, the minimums hold
+  const R = { x: 300, y: 200, w: 240, h: 180 };
+  check("L a top-left corner drag by (−20, −20): x − 20, y − 20, w + 20, h + 20 (the bottom-right stays)", nv.resizeFrom("tl", R, -20, -20), { x: 280, y: 180, w: 260, h: 200 });
+  check("L a bottom-right drag: the origin unchanged, w + dx, h + dy", nv.resizeFrom("br", R, 30, 15), { x: 300, y: 200, w: 270, h: 195 });
+  check("L top-right / bottom-left: one axis moves the origin", [nv.resizeFrom("tr", R, 10, -10), nv.resizeFrom("bl", R, -10, 10)], [{ x: 300, y: 190, w: 250, h: 190 }, { x: 290, y: 200, w: 250, h: 190 }]);
+  check("L the minimums hold (the origin stops where the minimum is reached)", [nv.resizeFrom("tl", R, 500, 500, { w: 180, h: nv.minNodeH(3) }), nv.minNodeH(3)], [{ x: 360, y: 276, w: 180, h: 104 }, 104]);
+  check("L a free node never prints a price", draw({ view: { ...view, paid: false, title: "Measure the clip", slot: "Measure" } }).head, ["Measure the clip", "Measure"]);
+}
+
+// ── §M Hairline, the phone (U3 phone — design/handoff-phone-2026-10-12/CHANGES.md §5 "Workflow editor") ────────────────
+{
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const sv = await import("@/components/workflows/editor/screenView");
+  const PP = await import("@/components/workflows/editor/PhoneParts");
+  const noop = () => {};
+  const T = (html: string) => html.replace(/<[^>]+>/g, "\u0001").split("\u0001").map((x) => x.trim()).filter(Boolean);
+  const P = sv.PHONE_WORDS;
+  check("M the pushed strip's / sheets' strings (verbatim)", [P.back, P.addNode, P.more, P.close, P.closePresets, P.closeMenu, P.fit, P.fitTip, P.noPreset, P.presetNote, P.copied], [
+    "Back to Workflows", "Add a node", "More", "Close", "Close the presets", "Close the menu", "Fit", "Fit the whole workflow", "No preset", "A preset is a workflow with its values saved.", "Copied",
+  ]);
+  check("M the preset switcher's accessible name; a list row's", [sv.presetAria("Elena · red tee · 720p", false), sv.presetAria("Elena · red tee · 720p", true), sv.presetAria("No preset", false), sv.presetRowAria("Elena")], [
+    "Preset Elena · red tee · 720p", "Preset Elena · red tee · 720p · edited", "Preset No preset", "Preset · Elena",
+  ]);
+  check("M the phone's toasts shortened (one line); others as desktop", [sv.phoneToast(sv.addedWords("Video model")), sv.phoneToast(sv.WF_WORDS.toastSystemEdit), sv.phoneToast("Copied under Yours · edit away")], [
+    "Video model added below", "Read-only: your edit made a copy under Yours.", "Copied under Yours · edit away",
+  ]);
+  // the zoom-to-node state: a tap centres the node at 100 % in the visible area (under the 44 px sub-bar, over the 80 px run bar)
+  const B = { w: 390, h: 792 };
+  const n = { x: 900, y: 300, w: 300, h: 260 };
+  const f = sv.focusView(n, B);
+  check("M zoom to a node: 100 %, centred in x 0–390 and y 44–712", [f, B.w / 2 - (f.x + n.x * f.k + (n.w * f.k) / 2), 44 + (B.h - 44 - 80) / 2 - (f.y + n.y * f.k + (n.h * f.k) / 2)], [{ k: 1, x: -855, y: -52 }, 0, 0]);
+  check("M zoom to a running node at 62 %", sv.focusView(n, B, 0.62), { k: 0.62, x: Math.round((390 - 300 * 0.62) / 2 - 900 * 0.62), y: Math.round(44 + (668 - 260 * 0.62) / 2 - 300 * 0.62) });
+  check("M − / + on the phone: ± 0.1 inside 25–140 % (62 → 72 / 52; 25 and 140 hold)", [sv.phoneZoomStep(0.62, 1), sv.phoneZoomStep(0.62, -1), sv.phoneZoomStep(0.25, -1), sv.phoneZoomStep(1.4, 1), sv.phoneZoomStep(0.3, -1)], [0.72, 0.52, 0.25, 1.4, 0.25]);
+  const rects = [{ x: 12, y: 24, w: 240, h: 120 }, { x: 1700, y: 900, w: 300, h: 200 }];
+  const fit = sv.fitPhone(rects, B);
+  check("M Fit: every node in the visible area less 12 a side, ≤ 100 %, k floored to 0.01, at least 25 %", [fit.k, sv.fitPhone([{ x: 0, y: 0, w: 100, h: 100 }], B).k, sv.fitPhone([], B)], [0.25, 1, { x: 0, y: 44, k: 1 }]);
+  check("M the opening view: 62 %, the graph's top-left 12 px in, 16 under the sub-bar", sv.openPhone(rects), { k: 0.62, x: Math.round(12 - 12 * 0.62), y: Math.round(44 + 16 - 24 * 0.62) });
+  // the parts rendered
+  const presets = [{ id: "p1", name: "Elena · red tee · 720p" }, { id: "p2", name: "Elena · gym set · 480p" }] as never[];
+  const sub = (p: Record<string, unknown>) => renderToStaticMarkup(h(PP.PhoneSubBar, { presets, preset: { id: "p1", name: "Elena · red tee · 720p" }, edited: false, menuOpen: false, onMenu: noop, status: null, meta: "≈ $0.77 a clip · your key", onSavePreset: noop, ...p }));
+  check("M the sub-bar: the preset switcher (Preset · name) + the meta; edited → \"· edited\" + Save preset; a run → its status; no presets → \"No preset\"", [
+    T(sub({})), T(sub({ edited: true })), T(sub({ status: { t: "running", done: 11, total: 28 } })), T(sub({ status: { t: "failed", done: 26, total: 28, failed: 2 } })), T(sub({ presets: [], preset: null })),
+  ], [
+    ["Preset", "Elena · red tee · 720p", "≈ $0.77 a clip · your key"], ["Preset", "Elena · red tee · 720p", "· edited", "Save preset"], ["Preset", "Elena · red tee · 720p", "Running · 11 of 28"],
+    ["Preset", "Elena · red tee · 720p", "Done · 26 of 28 ·", "2 failed"], ["No preset", "≈ $0.77 a clip · your key"],
+  ]);
+  const bar = (p: Record<string, unknown>) => renderToStaticMarkup(h(PP.PhoneRunBar, { live: false, failedIds: [], onRun: noop, onStop: noop, runDisabled: false, ...p }));
+  check("M the run bar (the shell's action bar): Run; Stop while live; Copy 2 ids + Run after failures", [T(bar({})), T(bar({ live: true })), T(bar({ failedIds: ["fde5/c-005", "fde5/c-021"] })), bar({}).includes('class="hl-abar hw-prunbar"')], [["Run"], ["Stop"], ["Copy 2 ids", "Run"], true]);
+  const zoom = renderToStaticMarkup(h(PP.PhoneZoom, { k: 0.62, onZoom: noop, onFit: noop, hidden: false }));
+  check("M the zoom group: − · 62% · + | Fit (aria \"Fit the whole workflow\"); hidden under a toast", [T(zoom), zoom.includes('aria-label="Fit the whole workflow"'), renderToStaticMarkup(h(PP.PhoneZoom, { k: 1, onZoom: noop, onFit: noop, hidden: true }))], [["−", "62%", "+", "Fit"], true, ""]);
+  const pm = renderToStaticMarkup(h(PP.PhonePresetMenu, { presets, current: "p1", onPick: noop, onClose: noop }));
+  check("M the preset menu: scrim \"Close the presets\", the rows (the open one pressed), the note", [pm.includes('aria-label="Close the presets"'), T(pm), (pm.match(/aria-pressed="true"/g) ?? []).length], [true, ["Elena · red tee · 720p", "Elena · gym set · 480p", "A preset is a workflow with its values saved."], 1]);
+  const mm = (system: boolean) => renderToStaticMarkup(h(PP.PhoneMoreMenu, { system, onCopy: noop, onClose: noop }));
+  check("M the ⋯ menu: one row, its tooltip as the sub-line (System: Edit a copy; Yours: Duplicate)", [mm(true).includes('aria-label="Close the menu"'), T(mm(true))[0], T(mm(false))[0], T(mm(true)).length], [true, "Edit a copy", "Duplicate", 2]);
+  // the Library: every opener in the editor and the run views goes through openLibrary (U5); WardrobeFinder is gone from them
+  // (U8, 2026-10-13: the Run sheet and its fields are gone; ui/WardrobeFinder.tsx is deleted)
+  const opens = ["src/components/workflows/editor/Editor.tsx", "src/components/run/RunPopover.tsx"].map((f) => readFileSync(`${ROOT}${f}`, "utf8"));
+  check("M the Library opens through openLibrary (no WardrobeFinder left in the editor / the Run popover)", [opens.map((x) => /WardrobeFinder/.test(x)), opens.map((x) => /openLibrary\(/.test(x))], [[false, false], [true, true]]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

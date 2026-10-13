@@ -1,0 +1,258 @@
+"use client";
+
+// The lightbox on the phone (U1 phone, 2026-10-12 — design/handoff-phone-2026-10-12/CHANGES.md §1 "Lightbox (full screen,
+// no strip, no tab bar)" + "Details sheet"; P-Feed.dc.html, P-Feed-Lightbox.dc.html, shot 07). Lightbox.tsx draws it
+// below 700 px.
+//   - The layer: inset 0, z 40 (over the strip and the tab bar), a veil + blur(40) saturate(1.4) under everything.
+//   - The top bar 52 px (--m-glass-2, a hairline under it): Close × 44 · the id (mono 13/600) · the position "22 / 58"
+//     (13 --m-mute, tabular) · spacer · Details 44 (a 32 × 32 visual, --m-sel while the sheet is open; the info icon).
+//   - The media fills the rest (`object-fit: contain`, padding 10 12) — the ORIGINAL; a video shows a small play chip
+//     "0:00 / 0:11" (24 px, radius 4, rgba(0,0,0,.45)) — a tap on it (or the video) plays / pauses.
+//   - The neighbours: 72 px, 2 px gaps, real shapes, the open one outlined 2 px --m-ink, the others at .7; it scrolls
+//     sideways (no bar) and keeps the open one in view. A tap moves to it.
+//   - The details sheet behind the info button (the package's decision: "the details sidebar becomes a sheet behind the
+//     info button, with Download original"): the grabber, the workflow 17/600 + the facts line 13 --m-mute, Download
+//     original (48 px primary), then Copy id and Open workflow side by side (44 px outlined). "Copy id" → "Copied" 1.4 s.
+//     Drawn as the package draws it — no scrim, no title row (the shell's Sheet carries both, so it is not used here).
+//   Trending (U6, 2026-10-12 — the phone package's CHANGES §6 "Lightbox"): the caption block between the picture and the
+//   strip (flex none, padding 10 16 12, gap 4, hairline top: the platform logo 16 (role img) · the handle 15/600 · spacer ·
+//   "{views} views" 13 --m-mute; then our character's avatar 16 × 16 radius 3 + the status 13 --m-mute); the details
+//   sheet = "@handle" 17/600 + "On Trending", the label "Reel", rows (min 36, 14 px, hairline: Platform as the logo,
+//   Region, Views, Status, Tags), the note 12.5 --m-mute, Download original (48 primary + "MP4 · 12 MB" at .65), Copy id ·
+//   Open original ↗ (44 outlined). `onDownload` replaces the default download (Trending copies to our storage first);
+//   `poster` (an item's own still) feeds the stage and the strip, so a thumb never probes the mp4.
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import VideoStill from "@/components/ui/VideoStill";
+import { posterUrlOf } from "@/lib/poster";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { downloadUrl } from "@/lib/download";
+import { COPIED_MS, LB_COPY, clockOf, fileMetaOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
+
+const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke={fill ? "none" : "currentColor"} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+// P-Feed.dc.html, verbatim paths
+const I_X = "M6 6l12 12 M18 6L6 18";
+const I_INFO = "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z M12 11v5.5 M12 7.6v.2";
+const I_PLAY = "M6 4l14 8-14 8z";
+const I_PAUSE = "M6 4.5h4v15H6z M14 4.5h4v15h-4z";
+const I_DOWN = "M12 4v11 M7 10.5l5 5 5-5 M5 20h14";
+const I_EXT = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
+
+function Stage({ item }: { item: LbItem }) {
+  const ref = useRef<HTMLVideoElement | null>(null);
+  const [t, setT] = useState(0);
+  const [len, setLen] = useState(item.seconds);
+  const [paused, setPaused] = useState(true);
+  const toggle = () => {
+    const v = ref.current;
+    if (!v) return;
+    if (v.paused) void v.play().catch(() => {});
+    else v.pause();
+  };
+  if (!item.video) {
+    // the original picture (never a thumb)
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={item.url} alt={item.id} className="plb-img" draggable={false} />;
+  }
+  return (
+    <>
+      <video
+        ref={ref}
+        className="plb-vid"
+        src={item.url}
+        poster={item.poster ?? posterUrlOf(item.url) ?? undefined}
+        autoPlay
+        loop
+        playsInline
+        onClick={toggle}
+        onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
+        onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setLen(e.currentTarget.duration)}
+        onPlay={() => setPaused(false)}
+        onPause={() => setPaused(true)}
+      />
+      <button type="button" className="plb-chip" aria-label={paused ? "Play" : "Pause"} onClick={toggle}>
+        <Svg size={9} d={paused ? I_PLAY : I_PAUSE} fill />
+        {clockOf(t)} / {clockOf(len > 0 ? len : item.seconds)}
+      </button>
+    </>
+  );
+}
+
+export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload }: {
+  items: readonly LbItem[];
+  index: number;
+  onOpen: (key: string | null) => void;
+  variant?: LbVariant;
+  /** the page's own Download original (Trending: copy to our storage first); absent = the file itself */
+  onDownload?: LbDownload;
+  /** the details sheet open on first render (P-Feed-Lightbox's `lightbox-info`; the goldens) */
+  infoOpen?: boolean;
+}) {
+  const item = items[index];
+  const [info, setInfo] = useState(infoOpen);
+  const [copied, setCopied] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const strip = useRef<HTMLDivElement | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  // the open one stays in view in the sideways strip
+  useEffect(() => {
+    strip.current?.querySelector(".plb-th.on")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [index]);
+  if (!item) return null;
+  const copy = () => {
+    try {
+      void navigator.clipboard?.writeText(item.id).catch(() => {});
+    } catch {
+      // no clipboard: the word still confirms
+    }
+    setCopied(item.key);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(null), COPIED_MS);
+  };
+  const trend = variant === "trending";
+  const download = () => void (onDownload ? onDownload(item) : downloadUrl(item.url));
+  return (
+    <section className="plb-root" role="dialog" aria-modal="true" aria-label={item.id} data-lightbox data-phone>
+      <span className="plb-ground" aria-hidden="true" />
+      <div className="plb-top">
+        <button type="button" className="plb-44" aria-label={LB_COPY.close} onClick={() => onOpen(null)}>
+          <Svg size={18} d={I_X} sw={2} />
+        </button>
+        <span className="id">{item.id}</span>
+        {items.length > 1 && (
+          <span className="pos">
+            {index + 1} / {items.length}
+          </span>
+        )}
+        <span className="sp" />
+        <button type="button" className={`plb-44${info ? " on" : ""}`} aria-label={LB_COPY.details} aria-pressed={info} onClick={() => setInfo((o) => !o)}>
+          <span className="v">
+            <Svg size={19} d={I_INFO} />
+          </span>
+        </button>
+      </div>
+      <div className="plb-media">
+        <Stage key={item.key} item={item} />
+      </div>
+      {trend && item.caption && (
+        <div className="plb-cap">
+          <div className="l1">
+            {item.caption.glyph && (
+              <span className="pf" role="img" aria-label={item.caption.platform}>
+                <Svg size={16} d={item.caption.glyph} sw={1.9} />
+              </span>
+            )}
+            <span className="h">{item.caption.handle}</span>
+            <span className="sp" />
+            {item.caption.views && <span className="v">{LB_COPY.views(item.caption.views)}</span>}
+          </div>
+          <div className="l2">
+            {item.caption.avatar && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={item.caption.avatar} alt="" />
+            )}
+            <span>{item.caption.status}</span>
+          </div>
+        </div>
+      )}
+      {items.length > 1 && (
+        <div className="plb-strip" ref={strip}>
+          {items.map((x, k) => (
+            <button
+              type="button"
+              key={x.key}
+              className={`plb-th${k === index ? " on" : ""}`}
+              style={{ aspectRatio: (x.ar > 0 ? x.ar : 9 / 16).toFixed(4) }}
+              aria-label={LB_COPY.openItem(x.id)}
+              aria-current={k === index || undefined}
+              onClick={() => k !== index && onOpen(x.key)}
+            >
+              {x.video ? (
+                <VideoStill src={x.thumb ?? x.url} poster={x.poster} thumbWidth={200} hoverPlay={false} />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={thumbUrl(x.thumb ?? x.url, 200)} alt="" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      {info && trend && (
+        <div className="plb-sheet trend" aria-label={LB_COPY.details}>
+          <span className="grab" aria-hidden="true" />
+          <div className="hd">
+            <span className="a">{item.name}</span>
+            <span className="b">{item.sub ?? LB_COPY.onTrending}</span>
+          </div>
+          <span className="lab">{LB_COPY.reel}</span>
+          <div className="rows">
+            {item.info.map((r) => (
+              <div className="kv" key={r.label}>
+                <span className="l">{r.label}</span>
+                {r.glyph ? (
+                  <span className="v" role="img" aria-label={r.value}>
+                    <Svg size={16} d={r.glyph} sw={1.9} />
+                  </span>
+                ) : (
+                  <span className="v">{r.value}</span>
+                )}
+              </div>
+            ))}
+          </div>
+          <span className="note">{LB_COPY.noteTrending}</span>
+          <button type="button" className="dl" onClick={download}>
+            <Svg size={16} d={I_DOWN} sw={2} />
+            {LB_COPY.download}
+            <span className="m">{fileMetaOf(item.file)}</span>
+          </button>
+          <div className={`two${item.link ? "" : " one"}`}>
+            <button type="button" className="ol" onClick={copy} data-copy>
+              {copied === item.key ? LB_COPY.copied : LB_COPY.copy}
+            </button>
+            {item.link && (
+              <a className="ol" href={item.link.href} target="_blank" rel="noopener noreferrer">
+                <Svg size={14} d={I_EXT} />
+                {LB_COPY.openOriginal}
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+      {info && !trend && (
+        <div className="plb-sheet" aria-label={LB_COPY.details}>
+          <span className="grab" aria-hidden="true" />
+          <div className="hd">
+            <span className="a">{item.name}</span>
+            {item.facts && <span className="b">{item.facts}</span>}
+          </div>
+          <button type="button" className="dl" onClick={download}>
+            <Svg size={16} d={I_DOWN} sw={2} />
+            {LB_COPY.download}
+          </button>
+          <div className={`two${item.link ? "" : " one"}`}>
+            <button type="button" className="ol" onClick={copy} data-copy>
+              {copied === item.key ? LB_COPY.copied : LB_COPY.copy}
+            </button>
+            {item.link &&
+              (item.link.external || trend ? (
+                <a className="ol" href={item.link.href} target="_blank" rel="noopener noreferrer">
+                  {LB_COPY.openOriginal}
+                </a>
+              ) : (
+                <Link className="ol" href={item.link.href}>
+                  {LB_COPY.openWorkflow}
+                </Link>
+              ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

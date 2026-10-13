@@ -2,9 +2,9 @@
 // answered by a stub below (a call nobody stubbed fails the test), the database is an in-memory fake of
 // supabase-js's builder, and startCarousel is stood in at its module boundary (submitCarouselItem's
 // `start` option — the golden never loads the real one: no Gemini, no Atlas, no sharp). The real cores run:
-// createCarouselBatch / submitCarouselItem (src/lib/bulkCarouselServer.ts) and the engine's real
-// runCarousel (EngineCore, its reads swapped for the fake's).
-//   A  the kind, the seed hand-off (bulk-handoff's `carousel`)
+// createCarouselBatch / submitCarouselItem (src/lib/bulkCarouselServer.ts — the MCP's carousel batch tools call them;
+// Bulk's engine, monitor and routes were retired in Hairline U8, 2026-10-13, with their sections E, G and most of F).
+//   A  the kind
 //   B  the pure parts: the photos (own files, twice, 50), the belt's live carousel, a dead key's jobs
 //   C  createCarouselBatch: the rows as the contract says; every refusal before any write (the reader's
 //      key, the plan, the character, the face picture, the photos, 428 without a key)
@@ -12,16 +12,9 @@
 //      link, the claim released on 428, a refused key blames nothing (ok:false or every job refused), the
 //      reading's failure recorded and linked, 409 never "cancelled", a cancelled batch, a live carousel
 //      skipped, an all-failed one sent again, an orphan adopted, a throw releases the claim
-//   E  the engine (runCarousel): 2 in flight, the optimistic slide rows, what is due (plain vs Retry), the
-//      key / reader stops, cancelled, claimed / skipped
-//   F  a photo's state from its slide rows (6 of 8, every slide failed at the reading, one declined, an
-//      unlinked live carousel), the zip's names, batchCost / ETA, the view + the seed, History's aggregate
-//   G  the routes' wiring
+//   F  History's aggregate (history/batchAggs)
 //   npx tsx scripts/carousel-bulk-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 import { createCipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { StartCarouselFn } from "@/lib/bulkCarouselServer";
 
 process.env.ATLAS_KEY_SECRET = "carousel-bulk-golden-throwaway-secret";
@@ -31,13 +24,8 @@ delete process.env.ATLAS_WEBHOOK_BASE_URL;
 const kinds = await import("@/lib/bulkKind");
 const { MAX_CAROUSEL_PHOTOS } = await import("@/lib/bulkCarousel");
 const srv = await import("@/lib/bulkCarouselServer");
-const { sendBulkSeed, takeBulkSeed } = await import("@/lib/bulk-handoff");
-const { EngineCore, CAROUSEL_SUBMIT_PARALLEL, WAN_NO_KEY_NOTICE, carouselZipEntries } = await import("@/components/bulk/batchEngineCore");
-const { batchCost, batchCounts, carouselEtaSec, groupBySource, itemState } = await import("@/components/bulk/bulkDerive");
-const { carouselItemView, slidesLine } = await import("@/components/bulk/carouselRowView");
-const { aggregateGens, carouselBatchView, carouselSeedOf } = await import("@/components/bulk/batchData");
-const { DEFAULT_PLAN, planSlides, slideCount } = await import("@/lib/carousel/types");
-const { toCarouselPlan, carouselBatchBody } = await import("@/components/bulk/useBulkCarousels");
+const { aggregateGens } = await import("@/components/history/batchAggs");
+const { planSlides, slideCount } = await import("@/lib/carousel/types");
 
 type Obj = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -65,15 +53,13 @@ const up = (name: string, user = UID) => `${S}/uploads/${user}/${name}`;
 
 // ── the fetch stub ────────────────────────────────────────────────────────────
 type Stub = (url: string, init: RequestInit | undefined) => Response | undefined | Promise<Response | undefined>;
-let stub: Stub = () => undefined;
+const stub: Stub = () => undefined;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const r = await stub(url, init);
   if (!r) throw new Error(`unstubbed fetch: ${init?.method ?? "GET"} ${url}`);
   return r;
 }) as typeof fetch;
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 const store = new Map<string, string>();
 (globalThis as Any).localStorage = {
@@ -232,13 +218,6 @@ function freshDb(o: { key?: boolean; faces?: boolean } = {}) {
   check("A a carousels batch is not a video / wan / swap / upscale batch (its own monitor)", !kinds.isVideoBatch({ kind: "carousel" }) &&
     !kinds.isWanBatch({ kind: "carousel" }) && !kinds.isSwapBatch({ kind: "carousel" }) && !kinds.isUpscaleBatch({ kind: "carousel" }));
   check("A MAX_CAROUSEL_PHOTOS = 50", MAX_CAROUSEL_PHOTOS === 50);
-  const seed = { carousel: { characterId: CHAR, faceAssetId: FACE1, plan: { styles: ["big", "pro"] as Any, perStyle: 3 }, photos: [{ url: up("a.jpg"), name: "a.jpg", width: 1080, height: 1350 }] } };
-  sendBulkSeed(seed);
-  check("A the seed hand-off: a carousel seed comes back whole, once", eq(takeBulkSeed(), seed) && takeBulkSeed() === null);
-  store.set("realstagram.bulk.seed", JSON.stringify({ carousel: { characterId: CHAR } }));
-  check("A a carousel seed without a photos list is dropped", takeBulkSeed() === null);
-  sendBulkSeed({ upscale: { clips: [] } });
-  check("A an upscale seed still reads as an upscale seed", eq(takeBulkSeed(), { upscale: { clips: [] } }));
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -579,247 +558,10 @@ const submit = (db: FakeDb, itemId: string, start = stubStart(db)) => srv.submit
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// E. the engine: runCarousel
-type GenRow = Parameters<InstanceType<typeof EngineCore>["mergeGen"]>[0];
-type ItemRowT = { id: string; idx: number; source_url: string; width: number | null; height: number | null; prompt: string | null; status: string;
-  error: string | null; generation_id: string | null; pair_url: string | null; fps: number | null; max_seconds: number | null; params?: Obj | null };
-const EB = "e0e0e0e0-0000-4000-8000-000000000001";
-const eItem = (i: number, p: Partial<ItemRowT> = {}): ItemRowT => ({ id: `e0e0e0e0-0000-4000-8000-1000000000${String(i).padStart(2, "0")}`, idx: i,
-  source_url: up(`photo${i}.jpg`), width: null, height: null, prompt: null, status: "captioned", error: null, generation_id: null, pair_url: null,
-  fps: null, max_seconds: null, params: { name: `photo${i}.jpg` }, ...p });
-/** a carousel's slide rows: statuses by idx (1-based), the first row's id = `${cid}-1` */
-function slides(cid: string, itemId: string | null, statuses: string[], o: { error?: (k: number) => string | null; sentence?: boolean; at?: number } = {}): GenRow[] {
-  const at = o.at ?? Date.now() - 60_000;
-  const planned = planSlides({ styles: ["now", "big", "moment", "pro"], perStyle: 2 });
-  return statuses.map((status, k) => ({ id: `${cid}-${k + 1}`, batch_id: EB, status, prompt: null,
-    image_urls: status === "completed" ? [`${S}/characters/${UID}/${CHAR}/carousels/${cid}/slide_${k + 1}.jpg`] : null,
-    error: status === "failed" ? (o.error?.(k + 1) ?? "failed") : null, created_at: new Date(at + k).toISOString(),
-    completed_at: status === "completed" || status === "failed" ? new Date(at + 90_000 + k).toISOString() : null,
-    params: { carousel: { id: cid, idx: k + 1, of: statuses.length, style: planned[k]?.style ?? "big", n: planned[k]?.n ?? 1, sentence: o.sentence === false ? null : `pose ${k + 1}` },
-      atlasUsd: 0.028, ...(k === 0 ? { analysisUsd: 0.004 } : {}), ...(itemId ? { bulk: { batchId: EB, itemId } } : {}) } }));
-}
-const asMap = (rows: GenRow[]) => Object.fromEntries(rows.map((g) => [g.id, g])) as Record<string, GenRow>;
-function engine(items: ItemRowT[], gens: GenRow[] = [], status = "running") {
-  const core = new EngineCore(EB) as Any;
-  const db = { items: items.map((x) => ({ ...x })), gens: asMap(gens.map((g) => ({ ...g }))),
-    batch: { id: EB, name: "n photos", total: items.length, status, created_at: new Date().toISOString(),
-      params: { kind: "carousel", characterId: CHAR, characterName: "Elena", faceAssetId: FACE2, faceUrl: null, plan: plan2, costPerItem: 0, photos: items.length } } };
-  core.fetchAll = async () => {
-    const merged = { ...core.getSnapshot().gens };
-    for (const g of Object.values(db.gens)) merged[g.id] = { ...merged[g.id], ...g };
-    core.patch({ batch: { ...db.batch }, items: db.items.map((x) => ({ ...x })), gens: merged });
-    return { items: db.items.map((x) => ({ ...x })), gens: { ...db.gens } };
-  };
-  return { core, db };
-}
-type Answer = { status: number; body: Obj; delay?: number };
-function engineRoutes(answer: (itemId: string, n: number) => Answer) {
-  const sent: string[] = [];
-  const bodies: Obj[] = [];
-  const patches: Obj[] = [];
-  let inFlight = 0;
-  let maxInFlight = 0;
-  stub = async (url, init) => {
-    if (url === "/api/bulk/generate-carousel") {
-      const body = JSON.parse(String(init?.body)) as Obj;
-      bodies.push(body);
-      sent.push(body.itemId as string);
-      inFlight++;
-      maxInFlight = Math.max(maxInFlight, inFlight);
-      const a = answer(body.itemId as string, sent.length);
-      await sleep(a.delay ?? 5);
-      inFlight--;
-      return json(a.status, a.body);
-    }
-    if (url === "/api/bulk/batch") {
-      patches.push(JSON.parse(String(init?.body)));
-      return json(200, {});
-    }
-    return undefined;
-  };
-  return { sent, bodies, patches, max: () => maxInFlight };
-}
-const gidsFor = (itemId: string) => Array.from({ length: 8 }, (_, k) => `${itemId.slice(-4)}-s${k + 1}`);
-const okAnswer = (id: string, delay = 15): Answer => ({ status: 200, body: { generationId: gidsFor(id)[0], generationIds: gidsFor(id), carouselId: `car-${id.slice(-4)}`, usd: 0.224 }, delay });
+// (E the engine, F the monitor's views / the zip / cost / ETA / the seed and G the routes went with Bulk — Hairline
+// U8, 2026-10-13. The cores above stay: the MCP's carousel batch tools run them.)
+// F. History's aggregate (history/batchAggs — the old batches still list there)
 {
-  {
-    const items = Array.from({ length: 6 }, (_, i) => eItem(i));
-    const { core } = engine(items);
-    const r = engineRoutes((id) => okAnswer(id));
-    await core.runLoop();
-    const s = core.getSnapshot();
-    check("E plain run: every photo sent once, 2 in flight at most", r.sent.length === 6 && new Set(r.sent).size === 6 && r.max() === CAROUSEL_SUBMIT_PARALLEL &&
-      CAROUSEL_SUBMIT_PARALLEL === 2, `${r.sent.length} sent, max ${r.max()}`);
-    check("E the body is { itemId }", eq(r.bodies[0], { itemId: items[0].id }));
-    check("E every photo linked to its first slide, no transient left, not running", s.items.every((it: Any) => it.generation_id === gidsFor(it.id)[0]) &&
-      Object.keys(s.transient).length === 0 && s.running === false && s.notice === null);
-    const g = s.gens[gidsFor(items[2].id)[3]];
-    check("E the optimistic slide rows: processing, params.carousel (id / idx / style / n of the plan) + atlasUsd + bulk",
-      g?.status === "processing" && g.params.carousel.id === `car-${items[2].id.slice(-4)}` && g.params.carousel.idx === 4 && g.params.carousel.style === "big" &&
-      g.params.carousel.n === 2 && g.params.atlasUsd === 0.028 && eq(g.params.bulk, { batchId: EB, itemId: items[2].id, idx: 2 }), JSON.stringify(g));
-    check("E a sent photo reads as running from its slide rows", itemState(s.items[2], s.gens, {}) === "generating" &&
-      carouselItemView(s.items[2], s.gens).of === 8);
-  }
-  // what is due
-  {
-    const done = slides("cd", eItem(0).id, Array(8).fill("completed"));
-    const readFail = slides("cf", eItem(1).id, Array(8).fill("failed"), { error: () => READ_FAIL, sentence: false });
-    const declined = slides("cx", eItem(2).id, ["completed", "failed", ...Array(6).fill("completed")], { error: () => "Content violates platform security policy and has been blocked" });
-    const liveUnlinked = slides("cl", eItem(3).id, Array(8).fill("pending"), { sentence: false });
-    const items = [
-      eItem(0, { generation_id: "cd-1" }),
-      eItem(1, { generation_id: "cf-1", error: `submit: ${READ_FAIL}` }),
-      eItem(2, { generation_id: "cx-1" }),
-      eItem(3),
-      eItem(4),
-      eItem(5, { status: "failed" }),
-    ];
-    const gens = [...done, ...readFail, ...declined, ...liveUnlinked];
-    const plain = engine(items, gens);
-    let r = engineRoutes((id) => okAnswer(id));
-    await plain.core.runLoop();
-    check("E plain run (auto-resume, Resume): only the never-sent photo (not the live unlinked one)", eq(r.sent, [items[4].id]), JSON.stringify(r.sent));
-    const retry = engine(items, gens);
-    r = engineRoutes((id) => okAnswer(id));
-    await retry.core.runLoop({ retry: true });
-    check("E Retry: + the photo whose reading failed — never one with a declined slide (its Retry is per slide), never the live one",
-      eq([...r.sent].sort(), [items[1].id, items[4].id].sort()), JSON.stringify(r.sent));
-  }
-  // stops: no key, a refused key, the reader not configured, cancelled
-  for (const [name, a, notice] of [
-    ["428 (no active key)", { status: 428, body: { error: "no_atlas_key", noKey: true } }, WAN_NO_KEY_NOTICE],
-    ["keyRefused", { status: 502, body: { error: KEY_WORDS, keyRefused: true, generationIds: ["x"] } }, KEY_WORDS],
-    ["notConfigured", { status: 500, body: { error: "Carousels aren't set up on the server: OPENROUTER_API_KEY is not set", notConfigured: true } }, "Carousels aren't set up on the server: OPENROUTER_API_KEY is not set"],
-  ] as const) {
-    const items = Array.from({ length: 8 }, (_, i) => eItem(i));
-    const { core } = engine(items);
-    const r = engineRoutes(() => a as Answer);
-    await core.runLoop();
-    const s = core.getSnapshot();
-    check(`E ${name}: stops with the notice, no photo blamed or linked, the rest never sent`, s.notice === notice &&
-      s.items.every((it: Any) => it.error === null && it.generation_id === null) && r.sent.length <= CAROUSEL_SUBMIT_PARALLEL, `${s.notice} · ${r.sent.length} sent`);
-  }
-  {
-    const items = Array.from({ length: 8 }, (_, i) => eItem(i));
-    const { core } = engine(items);
-    const r = engineRoutes(() => ({ status: 409, body: { error: "batch cancelled" } }));
-    await core.runLoop();
-    const s = core.getSnapshot();
-    check("E 409 (cancelled in another tab): stops quietly", s.items.every((it: Any) => it.error === null) && s.notice === null && r.sent.length <= CAROUSEL_SUBMIT_PARALLEL);
-  }
-  // claimed / skipped / a reading refused
-  {
-    const items = [eItem(0), eItem(1), eItem(2)];
-    const { core, db } = engine(items);
-    const at = (id: string) => db.items.find((x) => x.id === id)!;
-    engineRoutes((id) => {
-      if (id === items[0].id) return { status: 200, body: { skipped: true, claimed: true } };
-      if (id === items[1].id) {
-        at(id).generation_id = "co-1";
-        Object.assign(db.gens, asMap(slides("co", id, ["processing", "processing"])));
-        return { status: 200, body: { generationId: "co-1", skipped: true } };
-      }
-      at(id).generation_id = "cr-1";
-      at(id).error = `submit: ${READ_FAIL}`;
-      Object.assign(db.gens, asMap(slides("cr", id, ["failed", "failed"], { error: () => READ_FAIL, sentence: false })));
-      return { status: 422, body: { error: READ_FAIL, generationId: "cr-1" } };
-    });
-    await core.runLoop();
-    const s = core.getSnapshot();
-    const [a, b, c] = s.items as Any[];
-    check("E claimed → left alone", a.generation_id === null && a.error === null);
-    check("E skipped → linked, its carousel read back", b.generation_id === "co-1" && itemState(b, s.gens, {}) === "generating");
-    check("E a reading refused → the item's error, its carousel failed", c.error === `submit: ${READ_FAIL}` && c.generation_id === "cr-1" &&
-      itemState(c, s.gens, {}) === "failed");
-  }
-  stub = () => undefined;
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-// F. a photo's state, the zip, cost / ETA, the view + seed, History
-{
-  const it0 = eItem(0, { generation_id: "c6-1" });
-  const six = slides("c6", it0.id, ["completed", "completed", "completed", "processing", "completed", "completed", "completed", "pending"]);
-  const v6 = carouselItemView(it0, asMap(six));
-  check("F 6 of 8: running, \"6 of 8 slides\", the item generating", v6.state === "running" && v6.done === 6 && v6.of === 8 && v6.running === 2 &&
-    slidesLine(v6) === "6 of 8 slides" && itemState(it0, asMap(six), {}) === "generating", JSON.stringify({ ...v6, slides: undefined }));
-  const reading = slides("cr", it0.id, Array(8).fill("pending"), { sentence: false });
-  const vr = carouselItemView({ ...it0, generation_id: "cr-1" }, asMap(reading));
-  check("F every slide pending without its sentence: \"reading the photo\"", vr.state === "reading" && slidesLine(vr) === "reading the photo");
-  const failedAll = slides("cf", it0.id, Array(8).fill("failed"), { error: () => READ_FAIL, sentence: false });
-  const vf = carouselItemView({ ...it0, generation_id: "cf-1" }, asMap(failedAll));
-  check("F every slide failed with the reading's words: the photo failed, its reason", vf.state === "failed" && vf.error === READ_FAIL &&
-    itemState({ ...it0, generation_id: "cf-1" } as Any, asMap(failedAll), {}) === "failed");
-  const died = slides("cz", it0.id, Array(4).fill("failed"), { error: () => "The server stopped before the slide was sent", sentence: false });
-  check("F every slide failed before any sentence (the function died at the reading): failed too",
-    carouselItemView({ ...it0, generation_id: "cz-1" }, asMap(died)).state === "failed");
-  const dec = slides("cx", it0.id, ["completed", "failed", "completed", "failed"], { error: (k) => (k === 2 ? "Content violates platform security policy and has been blocked" : "Atlas said 500") });
-  const vd = carouselItemView({ ...it0, generation_id: "cx-1" }, asMap(dec));
-  check("F one declined + one failed of a read photo: done, counted per photo", vd.state === "done" && vd.declined === 1 && vd.failed === 2 &&
-    slidesLine(vd) === "2 slides · 1 declined · 1 failed" && itemState({ ...it0, generation_id: "cx-1" } as Any, asMap(dec), {}) === "done", slidesLine(vd));
-  const allDeclined = slides("ca", it0.id, ["failed", "failed"], { error: () => "declined by the provider" });
-  check("F every slide of a READ photo declined: done (per-slide Retry), not failed", carouselItemView({ ...it0, generation_id: "ca-1" }, asMap(allDeclined)).state === "done");
-  const unlinked = slides("cu", it0.id, ["processing", "pending"]);
-  check("F an unlinked live carousel (another tab's submit): the photo reads it", itemState({ ...it0, generation_id: null } as Any, asMap(unlinked), {}) === "generating" &&
-    carouselItemView({ ...it0, generation_id: null }, asMap(unlinked)).unlinked === true);
-  check("F an unsent photo: the generic rules (pending), a refusal before any row: failed",
-    itemState(eItem(1) as Any, {}, {}) === "pending" && itemState(eItem(1, { error: "submit: x" }) as Any, {}, {}) === "failed");
-
-  // the zip
-  const items = [eItem(0, { generation_id: "z0-1", source_url: up("IMG_1.jpeg") }), eItem(1, { generation_id: "z1-1" }), eItem(2)];
-  const zgens = asMap([...slides("z0", items[0].id, ["completed", "failed", "completed"]), ...slides("z1", items[1].id, ["processing"])]);
-  const z = carouselZipEntries(items as Any, zgens);
-  check("F the zip: per photo with a done slide — the original first, then <idx>-<style>_<n> by idx (the failed one left out)", eq(z.map((e) => e.name),
-    ["001-original", "001-now_1", "001-big_1"]) && z[0].raw === up("IMG_1.jpeg") && z[1].raw.endsWith("/slide_1.jpg"), JSON.stringify(z));
-
-  // cost
-  const cItems = [eItem(0, { generation_id: "k0-1" }), eItem(1, { generation_id: "k1-1" }), eItem(2), eItem(3, { error: "submit: refused" })];
-  const cg = asMap([...slides("k0", cItems[0].id, ["completed", "failed", "completed", "processing"]), ...slides("k1", cItems[1].id, Array(2).fill("failed"), { error: () => READ_FAIL, sentence: false })]);
-  const counts = batchCounts(cItems as Any, cg, {});
-  const c = batchCost(cItems as Any, cg, counts, 100, 500, false, false, null, null, { slides: 8 });
-  check("F batchCost: Σ atlasUsd of the non-failed slides + 8 × $0.028 for the unsent photo; the readings Σ analysisUsd; no credits",
-    near(c.carouselAtlasUsd, 3 * 0.028 + 8 * 0.028) && near(c.carouselReadUsd, 0.008) && near(c.carouselUsd, 11 * 0.028 + 0.008) && c.carouselSlides === 11 &&
-    c.carouselEstimated === 1 && c.unit === 0 && c.spent === 0 && c.projected === 0 && c.balanceAfter === 500, JSON.stringify(c));
-  const cc = batchCost(cItems as Any, cg, counts, 100, 500, true, false, null, null, { slides: 8 });
-  check("F batchCost cancelled: the unsent photo is not priced", near(cc.carouselAtlasUsd, 3 * 0.028) && cc.carouselEstimated === 0);
-  const plain = batchCost(cItems as Any, cg, counts, 100, 500, false, true);
-  check("F batchCost without the carousel basis: unchanged (the Wan branch)", plain.carouselUsd === undefined && typeof plain.atlasUsd === "number");
-  check("F counts are photos (done / running / queued / failed)", counts.total === 4 && counts.running === 1 && counts.failed === 2 && counts.queued === 1, JSON.stringify(counts));
-  check("F one monitor row per photo (perItem)", groupBySource(cItems as Any, cg, {}, true).length === 4);
-  const etaEst = carouselEtaSec(cItems as Any, cg, counts, { slides: 8 }, CAROUSEL_SUBMIT_PARALLEL);
-  check("F ETA before a photo is done: ⌈8 ÷ 4⌉ × 100 s per photo × ⌈2 remaining ÷ 2⌉", etaEst === 200, String(etaEst));
-  const doneG = asMap(slides("m0", cItems[0].id, ["completed", "completed"], { at: Date.now() - 300_000 }));
-  const etaMeas = carouselEtaSec([eItem(0, { generation_id: "m0-1" }), eItem(2)] as Any, doneG, { done: 1, running: 0, queued: 1, failed: 0, total: 2 }, { slides: 8 }, 2);
-  check("F ETA measured from a done photo (first insert → last completion)", etaMeas !== null && Math.abs(etaMeas - 90.001) < 0.01, String(etaMeas));
-
-  // the view + the seed
-  const view = carouselBatchView({ kind: "carousel", characterId: CHAR, characterName: "Elena", faceAssetId: FACE1, faceUrl: up("f.png"), plan: { styles: ["big", "pro"], perStyle: 3 }, costPerItem: 0, photos: 2 });
-  check("F carouselBatchView reads the params (+ slides per photo)", eq(view, { characterId: CHAR, characterName: "Elena", faceAssetId: FACE1, faceUrl: up("f.png"),
-    plan: { styles: ["big", "pro"], perStyle: 3 }, slides: 6, photos: 2 }), JSON.stringify(view));
-  check("F carouselBatchView: defensive (the default plan) and null for another kind", eq(carouselBatchView({ kind: "carousel", plan: { styles: ["x"] } })?.plan, DEFAULT_PLAN) &&
-    carouselBatchView({ kind: "carousel" })?.slides === 8 && carouselBatchView({ kind: "swap" }) === null && carouselBatchView(null) === null);
-  const seed = carouselSeedOf(view!, [
-    { source_url: up("a.jpg"), width: 1080, height: 1350, params: { name: "a.jpg", width: 1, height: 1 } },
-    { source_url: up("b.jpg"), width: null, height: null, params: { width: 720, height: 1280 } },
-  ]);
-  check("F carouselSeedOf: the photos in order (sizes from the columns first) + character / face / plan", eq(seed, { carousel: { characterId: CHAR, faceAssetId: FACE1,
-    plan: { styles: ["big", "pro"], perStyle: 3 }, photos: [{ url: up("a.jpg"), name: "a.jpg", width: 1080, height: 1350 }, { url: up("b.jpg"), width: 720, height: 1280 }] } }), JSON.stringify(seed));
-  sendBulkSeed(seed);
-  check("F the seed round trip (History's Reuse → Bulk)", eq(takeBulkSeed(), seed));
-  // one count per style: batch params → view → seed → hand-off → the staging's plan → the batch body, counts kept
-  const planC = { styles: ["now", "moment", "pro"], perStyle: 2, counts: { moment: 4, pro: 1 } };
-  const viewC = carouselBatchView({ kind: "carousel", characterId: CHAR, characterName: "Elena", faceAssetId: FACE1, faceUrl: up("f.png"), plan: planC, costPerItem: 0, photos: 1 });
-  check("F counts: carouselBatchView keeps the counts, 7 slides a photo", eq(viewC?.plan, planC) && viewC?.slides === 7, JSON.stringify(viewC));
-  const seedC = carouselSeedOf(viewC!, [{ source_url: up("a.jpg"), width: 1080, height: 1350, params: {} }]);
-  check("F counts: carouselSeedOf carries them", eq(seedC.carousel.plan, planC), JSON.stringify(seedC));
-  sendBulkSeed(seedC);
-  const backC = takeBulkSeed() as Any;
-  const stagedC = toCarouselPlan(backC?.carousel?.plan);
-  check("F counts: the seed round trip → the staging's plan (toCarouselPlan) = the plan, 7 slides", eq(backC, seedC) && eq(stagedC, planC) && slideCount(stagedC) === 7, JSON.stringify(stagedC));
-  const bodyC = carouselBatchBody({ character: { id: CHAR, name: "Elena", assets: { face: [] } } as Any, face: null, plan: stagedC, photos: [{ url: up("a.jpg") }] as Any });
-  check("F counts: … → carouselBatchBody sends the counts back", eq(bodyC.plan, planC), JSON.stringify(bodyC.plan));
-  check("F counts: an old seed (no counts) reads as before", eq(toCarouselPlan({ styles: ["pro", "big"], perStyle: 3 }), { styles: ["big", "pro"], perStyle: 3 }));
-
   // History's aggregate: photos, not rows
   const row = (status: string, cid: string, item: string, extra: Obj = {}) => ({ batch_id: "b", status, image_urls: status === "completed" ? [up(`${cid}.jpg`)] : null,
     atlasUsd: 0.028, carouselId: cid, itemId: item, ...extra });
@@ -832,24 +574,16 @@ const okAnswer = (id: string, delay = 15): Answer => ({ status: 200, body: { gen
   check("F History's aggregate: per photo its newest carousel — 1 done · 1 running · 1 failed, 3 done slides, $ over the non-failed slides",
     agg?.done === 1 && agg.running === 1 && agg.failed === 1 && agg.slides === 3 && near(agg.atlasUsd, 4 * 0.028) && near(agg.analysisUsd, 0.008) &&
     agg.thumbs.length === 3, JSON.stringify(agg));
+  // an upscale batch (moved here from upscale-bulk-golden, retired with Bulk › Upscale in U8)
+  const upAgg = aggregateGens([
+    { batch_id: "u", status: "completed", image_urls: [`${S}/generations/${UID}/x/upscaled_720p_60fps.mp4`], atlasUsd: 0.03 },
+    { batch_id: "u", status: "processing", image_urls: null, atlasUsd: 0.015 },
+    { batch_id: "u", status: "failed", image_urls: null, atlasUsd: 0.09 },
+  ]).get("u");
+  check("F History's aggregate (an upscale batch): n done · $ on the Atlas key over the non-failed rows (no swap figures)", upAgg?.done === 1 && upAgg.running === 1 && upAgg.failed === 1 &&
+    near(upAgg.atlasUsd, 0.045) && upAgg.images === 0 && upAgg.swapUsd === 0 && upAgg.thumbs.length === 1, JSON.stringify(upAgg));
   const other = aggregateGens([{ batch_id: "w", status: "completed", image_urls: [up("v.mp4")], atlasUsd: 0.5 }]).get("w");
   check("F History's aggregate: another batch's counts unchanged (rows), slides 0", other?.done === 1 && other.slides === 0);
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-// G. the routes' wiring
-{
-  const root = fileURLToPath(new URL("../", import.meta.url));
-  const gen = readFileSync(join(root, "src/app/api/bulk/generate-carousel/route.ts"), "utf8");
-  const bat = readFileSync(join(root, "src/app/api/bulk/batch-carousel/route.ts"), "utf8");
-  const max = Number(/export const maxDuration = (\d+)/.exec(gen)?.[1]);
-  check("G generate-carousel: maxDuration = the claim's lifetime (GENERATE_CAROUSEL_MAX_DURATION_S), the budget 285 s", max === srv.GENERATE_CAROUSEL_MAX_DURATION_S &&
-    max === 300 && /BUDGET_MS = 285_000/.test(gen));
-  check("G the routes authenticate, then answer the cores' { status, body }", /requireUser\(\)/.test(gen) && /submitCarouselItem\(createAdminClient\(\), user\.id/.test(gen) &&
-    /requireUser\(\)/.test(bat) && /createCarouselBatch\(createAdminClient\(\), user\.id/.test(bat));
-  const engineSrc = readFileSync(join(root, "src/components/bulk/batchEngineCore.ts"), "utf8");
-  check("G the engine posts /api/bulk/generate-carousel; the staging /api/bulk/batch-carousel", /"\/api\/bulk\/generate-carousel"/.test(engineSrc) &&
-    /"\/api\/bulk\/batch-carousel"/.test(readFileSync(join(root, "src/components/bulk/useBulkCarousels.ts"), "utf8")));
 }
 
 console.log(`\n${pass}/${pass + fails.length} passed`);

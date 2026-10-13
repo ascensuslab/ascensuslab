@@ -1,6 +1,6 @@
 // Wan 3.0 — starting ONE paid video on Atlas Cloud, on the user's own key (BYOK: Atlas bills
 // them directly, the app charges no credits — creditCost 0). SERVER ONLY. The core of
-// POST /api/video, shared with /api/bulk/generate-wan (docs/CHARACTERS_BULK_WAN.md §5).
+// The Wan start core — the MCP and the workflows' Wan step call it (the Studio's POST /api/video and Bulk's generate route did until U8; docs/CHARACTERS_BULK_WAN.md §5).
 // The caller has authenticated the user, read the job (readWanJob: own-storage URLs, ≤ 3 people,
 // a clip) and fetched the key (its 428 is the caller's). startWanJob then:
 //   0. checks the character, when one is named: one of the user's own, else 400 "character not found";

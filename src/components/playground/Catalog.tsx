@@ -1,0 +1,407 @@
+"use client";
+
+// The Playground's models catalogue /playground (slice U4, 2026-10-12 — Hairline README §4 "Playground — models
+// catalogue", ModelCatalog.dc.html inside Playground.dc.html; shot 28. Phone: the phone package CHANGES §5 "Models",
+// P-Models.dc.html; shot 35). Browse every model by what it does (input → output) and open one to try it.
+// Desktop: the Filters rail (220 px glass, rows 32 px: the 15 px box, the type icon, the label, the count — Input Text ·
+// Image · Video · Audio; Output Image · Video · Audio; "Used in my workflows"; "Clear"), the title row (56 px: "Models" +
+// "413 models · showing N", the grid / list toggle, − / + in the grid), the grid (square tiles, N [9, 7, 6, 5] default 7,
+// 2 px gaps: the picture with the "used" badge, the caption — the input icon(s) → the output icon + the capability, the
+// name, the price "$0.0612 / s · your key") or the list (Model with a 36 px thumb + the id in mono, What it does as chips,
+// Price, Used in). NO search box (README §4: the strip's field does it). The view and size persist on this device.
+// Phone: the Workflows | Models switch in the strip, one sideways row of 36 px toggles, the meta row with Clear (only
+// while a filter is on), two cards across (no list, no − / +).
+// The picture: the account's newest still made with the model (its own outputs), else the model's own cover; an audio
+// model is a waveform on --m-btn. The provider is never named (the ids read "realstagram/…" for its own models).
+
+import Link from "next/link";
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import VideoStill from "@/components/ui/VideoStill";
+import Segmented from "@/components/shell/Segmented";
+import { useStripSwitch } from "@/components/shell/phoneSlots";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { useIsPhone } from "@/lib/useIsPhone";
+import {
+  ARROW_PATH,
+  CAT_COPY,
+  CHECK_PATH,
+  COLS,
+  DEFAULT_Z,
+  IN_TYPES,
+  OUT_TYPES,
+  TYPE_ICON,
+  VIEW_ICON,
+  WAVE,
+  WORKFLOW_PATH,
+  catalogRows,
+  clampZ,
+  filterCounts,
+  matchesFilters,
+  priceLine,
+  tileLabel,
+  type CatFilters,
+  type CatLayout,
+  type CatRow,
+  type InType,
+  type OutType,
+} from "@/components/playground/catalogView";
+import { useAccountOutputs, useCatalogLists, useUsedCounts } from "@/components/playground/usePlaygroundData";
+
+const PREF_KEY = "rs.playground.catalog";
+
+function Icon({ d, size, stroke = 1.9, className, style }: { d: string; size: number; stroke?: number; className?: string; style?: React.CSSProperties }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" className={className} style={style} aria-hidden>
+      <path d={d} />
+    </svg>
+  );
+}
+
+/** the tile's picture (the account's still through thumbUrl / VideoStill; the cover as it is) */
+function Picture({ r }: { r: CatRow }) {
+  const [gone, setGone] = useState(false);
+  if (!r.picture) {
+    return (
+      <div className="pg-wave" aria-hidden>
+        {WAVE.map((h, i) => (
+          <span key={i} style={{ height: h }} />
+        ))}
+      </div>
+    );
+  }
+  if (r.own && r.video) return <VideoStill src={r.picture} hoverPlay={false} className="pg-pic" />;
+  if (gone) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      className="pg-pic"
+      src={r.own ? thumbUrl(r.picture, 400) : r.picture}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      // the cover's host refuses a request that carries another site's Referer (hotlink protection: 403)
+      referrerPolicy={r.own ? undefined : "no-referrer"}
+      onError={r.own ? thumbFallback : () => setGone(true)}
+    />
+  );
+}
+
+/** the caption's first line: the input icon(s) → the output icon + the capability */
+function Does({ r, size }: { r: CatRow; size: number }) {
+  return (
+    <span className="does">
+      <span className="io">
+        {r.cap.ins.map((t) => (
+          <Icon key={t} d={TYPE_ICON[t]} size={size} />
+        ))}
+        <Icon d={ARROW_PATH} size={9} stroke={2.6} />
+        <Icon d={TYPE_ICON[r.cap.out]} size={size} className="out" />
+      </span>
+      <span className="cap">{r.cap.cap}</span>
+    </span>
+  );
+}
+
+const Tile = memo(function Tile({ r }: { r: CatRow }) {
+  return (
+    <Link href={r.href} className="pg-tile" title={r.shownId} aria-label={tileLabel(r)} data-model={r.shownId}>
+      <span className="media">
+        <Picture r={r} />
+        {r.used > 0 && (
+          <span className="used" title={CAT_COPY.usedTitle(r.used)}>
+            <Icon d={WORKFLOW_PATH} size={10} stroke={2.2} />
+            {r.used}
+          </span>
+        )}
+      </span>
+      <span className="cap-box">
+        <Does r={r} size={12} />
+        <span className="nm">{r.name}</span>
+        <span className="pr">
+          {r.price.main && <b>{r.price.main}</b>}
+          <span className="u">{r.price.unit}</span>
+        </span>
+      </span>
+    </Link>
+  );
+});
+
+const ListRow = memo(function ListRow({ r }: { r: CatRow }) {
+  return (
+    <Link href={r.href} className="pg-lrow" aria-label={tileLabel(r)} data-model={r.shownId}>
+      <span className="m">
+        <span className="th">{r.picture && <Picture r={r} />}</span>
+        <span className="t">
+          <b>{r.name}</b>
+          <span className="id">{r.shownId}</span>
+        </span>
+      </span>
+      <span className="d">
+        {r.cap.ins.map((t) => (
+          <span key={t} className="chip">
+            <Icon d={TYPE_ICON[t]} size={13} />
+            {t}
+          </span>
+        ))}
+        <Icon d={ARROW_PATH} size={12} stroke={2.4} className="arr" />
+        <span className="chip out">
+          <Icon d={TYPE_ICON[r.cap.out]} size={13} />
+          {r.cap.out}
+        </span>
+      </span>
+      <span className="p">{priceLine(r.price)}</span>
+      <span className="u">{CAT_COPY.usedCell(r.used)}</span>
+      <Icon d="M9 6l6 6-6 6" size={12} stroke={2.2} className="chev" />
+    </Link>
+  );
+});
+
+function Box({ on }: { on: boolean }) {
+  return <span className={`box${on ? " on" : ""}`}>{on && <Icon d={CHECK_PATH} size={10} stroke={3.2} />}</span>;
+}
+
+export type CatalogViewProps = {
+  total: number;
+  rows: readonly CatRow[];
+  counts: ReturnType<typeof filterCounts>;
+  filters: CatFilters;
+  layout: CatLayout;
+  z: number;
+  phone: boolean;
+  onIn: (t: InType) => void;
+  onOut: (t: OutType) => void;
+  onUsed: () => void;
+  onClear: () => void;
+  onLayout: (l: CatLayout) => void;
+  onZ: (z: number) => void;
+};
+
+/** The catalogue's markup, pure (scripts/models-page-golden.mts renders it). */
+export function CatalogView(p: CatalogViewProps) {
+  const shown = p.rows.filter((r) => matchesFilters(r, p.filters));
+  const anyOn = p.filters.ins.length > 0 || p.filters.outs.length > 0 || p.filters.used;
+  const grid = p.phone || p.layout === "grid";
+  const empty = !shown.length && p.rows.length > 0;
+  const body: ReactNode = empty ? (
+    <div className="pg-empty">{CAT_COPY.empty}</div>
+  ) : grid ? (
+    <div className="pg-grid" style={p.phone ? undefined : { gridTemplateColumns: `repeat(${COLS[clampZ(p.z)]},minmax(0,1fr))` }}>
+      {shown.map((r) => (
+        <Tile key={r.id} r={r} />
+      ))}
+    </div>
+  ) : (
+    <div className="pg-list">
+      <div className="hd">
+        <span>{CAT_COPY.colModel}</span>
+        <span>{CAT_COPY.colDoes}</span>
+        <span>{CAT_COPY.colPrice}</span>
+        <span>{CAT_COPY.colUsed}</span>
+        <span />
+      </div>
+      {shown.map((r) => (
+        <ListRow key={r.id} r={r} />
+      ))}
+    </div>
+  );
+  const meta = CAT_COPY.meta(p.total, shown.length);
+
+  if (p.phone) {
+    return (
+      <div className="pg-cat phone">
+        <div className="pg-frow" role="group" aria-label={CAT_COPY.filtersLabel}>
+          <span className="lab">{CAT_COPY.input}</span>
+          {IN_TYPES.map((t) => {
+            const on = p.filters.ins.includes(t);
+            return (
+              <button key={t} type="button" aria-pressed={on} className={on ? "on" : undefined} onClick={() => p.onIn(t)}>
+                <Icon d={TYPE_ICON[t]} size={15} stroke={1.8} />
+                {t}
+                <span className="n">{p.counts.ins[t]}</span>
+              </button>
+            );
+          })}
+          <span className="lab o">{CAT_COPY.output}</span>
+          {OUT_TYPES.map((t) => {
+            const on = p.filters.outs.includes(t);
+            return (
+              <button key={t} type="button" aria-pressed={on} className={on ? "on" : undefined} onClick={() => p.onOut(t)}>
+                <Icon d={TYPE_ICON[t]} size={15} stroke={1.8} />
+                {t}
+                <span className="n">{p.counts.outs[t]}</span>
+              </button>
+            );
+          })}
+          <span className="div" />
+          <button type="button" aria-pressed={p.filters.used} className={p.filters.used ? "on" : undefined} onClick={p.onUsed}>
+            <Icon d={WORKFLOW_PATH} size={15} stroke={1.8} />
+            {CAT_COPY.used}
+          </button>
+        </div>
+        <div className="pg-pmeta">
+          <span className="m">{meta}</span>
+          {anyOn && (
+            <button type="button" onClick={p.onClear}>
+              {CAT_COPY.clear}
+            </button>
+          )}
+        </div>
+        {body}
+      </div>
+    );
+  }
+
+  return (
+    <div className="pg-cat">
+      <aside className="pg-filters" aria-label={CAT_COPY.filters}>
+        <div className="hd">
+          <span className="t">{CAT_COPY.filters}</span>
+          <button type="button" className="clear" onClick={p.onClear}>
+            {CAT_COPY.clear}
+          </button>
+        </div>
+        <span className="lab">{CAT_COPY.input}</span>
+        {IN_TYPES.map((t) => {
+          const on = p.filters.ins.includes(t);
+          return (
+            <button key={t} type="button" className="row" role="checkbox" aria-checked={on} onClick={() => p.onIn(t)}>
+              <Box on={on} />
+              <Icon d={TYPE_ICON[t]} size={14} stroke={1.8} className="ic" />
+              <span className="nm">{t}</span>
+              <span className="n">{p.counts.ins[t]}</span>
+            </button>
+          );
+        })}
+        <span className="lab o">{CAT_COPY.output}</span>
+        {OUT_TYPES.map((t) => {
+          const on = p.filters.outs.includes(t);
+          return (
+            <button key={t} type="button" className="row" role="checkbox" aria-checked={on} onClick={() => p.onOut(t)}>
+              <Box on={on} />
+              <Icon d={TYPE_ICON[t]} size={14} stroke={1.8} className="ic" />
+              <span className="nm">{t}</span>
+              <span className="n">{p.counts.outs[t]}</span>
+            </button>
+          );
+        })}
+        <span className="div" />
+        <button type="button" className="row" role="checkbox" aria-checked={p.filters.used} onClick={p.onUsed}>
+          <Box on={p.filters.used} />
+          <span className="nm">{CAT_COPY.used}</span>
+        </button>
+      </aside>
+      <div className="pg-main" data-flush>
+        <div className="pg-title">
+          <span className="t">{CAT_COPY.title}</span>
+          <span className="meta">{meta}</span>
+          <span className="sp" />
+          <div className="tools">
+            <button
+              type="button"
+              className="pg-tool"
+              data-tool="view"
+              title={grid ? CAT_COPY.gridTitle : CAT_COPY.listTitle}
+              aria-label={grid ? CAT_COPY.gridTitle : CAT_COPY.listTitle}
+              onClick={() => p.onLayout(grid ? "list" : "grid")}
+            >
+              <Icon d={VIEW_ICON[grid ? "grid" : "list"]} size={16} stroke={1.7} />
+            </button>
+            {grid && (
+              <>
+                <button type="button" className="pg-tool" data-tool="smaller" title={CAT_COPY.smaller} aria-label={CAT_COPY.smaller} onClick={() => p.onZ(p.z - 1)}>
+                  <Icon d="M5 12h14" size={15} stroke={2} />
+                </button>
+                <button type="button" className="pg-tool" data-tool="bigger" title={CAT_COPY.bigger} aria-label={CAT_COPY.bigger} onClick={() => p.onZ(p.z + 1)}>
+                  <Icon d="M12 5v14 M5 12h14" size={15} stroke={2} />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+        {body}
+      </div>
+    </div>
+  );
+}
+
+type Prefs = { layout: CatLayout; z: number };
+function readPrefs(): Prefs {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PREF_KEY) ?? "null") as Partial<Prefs> | null;
+    return { layout: raw?.layout === "list" ? "list" : "grid", z: clampZ(typeof raw?.z === "number" ? raw.z : DEFAULT_Z) };
+  } catch {
+    return { layout: "grid", z: DEFAULT_Z };
+  }
+}
+
+export default function Catalog() {
+  const phone = useIsPhone();
+  const { all, curated } = useCatalogLists();
+  const used = useUsedCounts();
+  const known = useMemo(() => {
+    if (!all) return null;
+    const ids = new Set(all.map((e) => e.id));
+    return (id: string) => ids.has(id);
+  }, [all]);
+  const outputs = useAccountOutputs(known);
+  const stills = useMemo(() => {
+    const m = new Map<string, { url: string; video: boolean }>();
+    for (const [id, list] of outputs) if (list[0]) m.set(id, { url: list[0].url, video: list[0].video });
+    return m;
+  }, [outputs]);
+  const rows = useMemo(
+    () => (all ? catalogRows(all, { used: used ?? undefined, stills, curatedOrder: curated?.map((e) => e.id) }) : []),
+    [all, used, stills, curated],
+  );
+  const counts = useMemo(() => filterCounts(rows), [rows]);
+
+  const [filters, setFilters] = useState<CatFilters>({ ins: [], outs: [], used: false });
+  // the view and the size persist per screen on this device (README "Interactions": "The current choice should persist
+  // per screen"); read after mount (the server renders the default)
+  const [prefs, setPrefs] = useState<Prefs>({ layout: "grid", z: DEFAULT_Z });
+  useEffect(() => {
+    const p = readPrefs();
+    queueMicrotask(() => setPrefs(p));
+  }, []);
+  const save = useCallback((p: Prefs) => {
+    setPrefs(p);
+    try {
+      localStorage.setItem(PREF_KEY, JSON.stringify(p));
+    } catch {}
+  }, []);
+
+  const flip = <T,>(list: readonly T[], t: T): T[] => (list.includes(t) ? list.filter((x) => x !== t) : [...list, t]);
+  const stripSwitch = useMemo(
+    () => (
+      <Segmented
+        label="Workflows or Models"
+        value="playground"
+        items={[
+          { key: "workflows", label: "Workflows", href: "/workflows" },
+          { key: "playground", label: "Models", href: "/playground" },
+        ]}
+      />
+    ),
+    [],
+  );
+  useStripSwitch(stripSwitch);
+
+  return (
+    <CatalogView
+      total={all?.length ?? 0}
+      rows={rows}
+      counts={counts}
+      filters={filters}
+      layout={prefs.layout}
+      z={prefs.z}
+      phone={phone}
+      onIn={(t) => setFilters((f) => ({ ...f, ins: flip(f.ins, t) }))}
+      onOut={(t) => setFilters((f) => ({ ...f, outs: flip(f.outs, t) }))}
+      onUsed={() => setFilters((f) => ({ ...f, used: !f.used }))}
+      onClear={() => setFilters({ ins: [], outs: [], used: false })}
+      onLayout={(layout) => save({ ...prefs, layout })}
+      onZ={(z) => save({ ...prefs, z: clampZ(z) })}
+    />
+  );
+}

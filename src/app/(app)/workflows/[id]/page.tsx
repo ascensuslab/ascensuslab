@@ -1,11 +1,15 @@
-// The workflow editor /workflows/<id> (slice U4, 2026-10-07 — design/handoff-workflows-2026-10-07/CHANGES.md "Editor ·
+// The workflow editor /workflows/<id> (Hairline, slice U3 2026-10-12 — CHANGES §8; before: slice U4, 2026-10-07 — design/handoff-workflows-2026-10-07/CHANGES.md "Editor ·
 // turn 4"): `builtin:<slug>` (a system workflow — the first edit saves a copy of the user's; RAW, 2026-10-07), a saved workflow's id or slug, `new` = a blank workflow,
 // `new?model=<id>` = a one-step workflow from a model. The page is src/components/workflows/editor/Editor.tsx (desktop +
 // the phone's read-only view); its sheet editor.css is loaded here (the pure goldens import the editor's modules, which
 // load no CSS). Shell + auth live in (app)/layout.tsx.
 
 import Editor from "@/components/workflows/editor/Editor";
+import ReuseFrom from "@/components/run/ReuseFrom";
 import "@/components/workflows/editor/editor.css";
+import "@/components/workflows/editor/hairline-editor.css";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const decode = (s: string) => {
   try {
@@ -25,5 +29,17 @@ export default async function WorkflowEditorPage({
   const { id } = await params;
   const sp = await searchParams;
   const model = typeof sp.model === "string" && sp.model.trim() ? sp.model.trim() : null;
-  return <Editor id={decode(id)} model={model} />;
+  // Hairline (U3a): ?preset=<id> opens the workflow with that preset; ?run=1 opens its Run popover (the Run sheet's
+  // openers land here — useRunSheet's hand-off)
+  const preset = typeof sp.preset === "string" && sp.preset.trim() ? sp.preset.trim() : null;
+  const run = sp.run === "1";
+  // U8 (2026-10-13): ?from=<generation id> = "Reuse exact inputs" (the retired Studio's /?reuse=): that row's values
+  // prefill the Run popover (ReuseFrom → the run store's hand-off, taken by the editor)
+  const from = typeof sp.from === "string" && UUID_RE.test(sp.from.trim()) ? sp.from.trim().toLowerCase() : null;
+  return (
+    <>
+      <Editor id={decode(id)} model={model} preset={preset} run={run} />
+      {from && <ReuseFrom from={from} workflow={decode(id)} />}
+    </>
+  );
 }

@@ -1,0 +1,291 @@
+/* Realstagram — "Hairline" (slice U0, 2026-10-12; docs/HAIRLINE_PLAN.md).
+   Source of truth: design/design_handoff_realstagram_desktop-12oct/README.md ("Global look", "App shell: top strip",
+   "Design tokens") + design/handoff-agent-2026-10-12/CHANGES.md §1 (the strip, the popup glass) and §2 (the Search
+   box) + design/handoff-agent-2026-10-12/design/mac.css (the tokens, verbatim) + HairHeader.dc.html (the strip's
+   inline values). Loaded in src/app/layout.tsx AFTER stone.css: the font names it redefines win, and the Stone pages
+   (still Stone inside until their own slices — a mixed look is expected) get the system font at once.
+
+   Structure:
+   1. the tokens — light (the default, D3) and dark, on the app's own theme attribute (html[data-theme]; the
+      prototype's data-mac is not used); the system font (D4)
+   2. the ground — the body's veil, color-scheme per theme, the hairline scrollbars
+   3. the shell — the ambient, the strip, the account menu, the palette, the phone bar
+   4. the shared popup glass on the old surfaces this slice restyles (toasts, the key dialog)
+   ORDER MATTERS in every backdrop pair: -webkit-backdrop-filter FIRST, backdrop-filter LAST. The CSS pipeline
+   (Lightning CSS) folds the two into one declaration and keeps the LAST one written — with the -webkit- one last,
+   Chrome got no backdrop at all (found in the U0 walk; stone.css's .st-glass has the same bug, left for its slice). */
+
+/* ═══ 1 · tokens (mac.css: [data-mac="light"] → light, [data-mac] → dark) ═══ */
+:root,html[data-theme="light"]{
+  --m-ink:#1d1d1f;--m-mute:rgba(29,29,31,.66);--m-faint:rgba(29,29,31,.5);--m-veil:rgba(246,246,249,.7);
+  --m-glass:rgba(255,255,255,.45);--m-glass-2:rgba(255,255,255,.66);--m-glass-3:rgba(255,255,255,.88);
+  --m-sel:rgba(0,0,0,.07);--m-edge:rgba(0,0,0,.07);--m-edge-2:rgba(0,0,0,.12);--m-btn:#1d1d1f;--m-on-btn:#fff;
+  --m-panel:rgba(250,250,252,.8);--m-scrim:rgba(246,246,249,.45);--m-tile:rgba(0,0,0,.05);
+  --m-tile-sh:0 12px 26px -16px rgba(0,0,0,.35);--m-red:#e5342a;--m-amb-f:blur(80px) saturate(1.5) brightness(1.05);
+  --m-shadow:0 40px 100px -30px rgba(0,0,0,.35);
+  --m-solid:#ffffff;--m-solid-edge:rgba(0,0,0,.1);
+}
+html[data-theme="dark"]{
+  --m-ink:#fff;--m-mute:rgba(255,255,255,.7);--m-faint:rgba(255,255,255,.5);--m-veil:rgba(10,10,14,.46);
+  --m-glass:rgba(255,255,255,.08);--m-glass-2:rgba(255,255,255,.14);--m-glass-3:rgba(255,255,255,.22);
+  --m-sel:rgba(255,255,255,.16);--m-edge:rgba(255,255,255,.12);--m-edge-2:rgba(255,255,255,.2);--m-btn:#fff;--m-on-btn:#111;
+  --m-panel:rgba(34,34,40,.62);--m-scrim:rgba(6,6,10,.38);--m-tile:rgba(255,255,255,.06);
+  --m-tile-sh:0 14px 30px -16px rgba(0,0,0,.7);--m-red:#ff453a;--m-amb-f:blur(80px) saturate(1.6) brightness(.9);
+  --m-shadow:0 40px 100px -30px rgba(0,0,0,.75);
+  --m-solid:#2b2b30;--m-solid-edge:rgba(255,255,255,.1);
+}
+/* the system font (D4, README "Typography"): the Stone names, so every page reads it */
+:root{
+  --font-ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+  --font-num:ui-monospace,"SF Mono",Menlo,monospace;
+}
+
+/* ═══ 2 · the ground ═══ */
+html[data-theme="light"]{color-scheme:light}
+html[data-theme="dark"]{color-scheme:dark}
+/* the veil (README "Ambient background"): the ground on its own when there is no still; with one, the Ambient
+   layer draws the still and its own veil over it (src/components/shell/Ambient.tsx) */
+body{background:var(--m-veil);-webkit-font-smoothing:antialiased}
+
+/* the hairline scrollbars (mac.css, [data-mac] → html): thin, no track, no arrows */
+html ::-webkit-scrollbar{width:6px;height:6px}
+html ::-webkit-scrollbar-track,html ::-webkit-scrollbar-corner{background:transparent}
+html ::-webkit-scrollbar-button{display:none;width:0;height:0}
+html ::-webkit-scrollbar-thumb{background:var(--m-edge-2);border-radius:3px;border:1px solid transparent;background-clip:padding-box}
+html ::-webkit-scrollbar-thumb:hover{background:var(--m-faint);background-clip:padding-box}
+@supports not selector(::-webkit-scrollbar){html *{scrollbar-width:thin;scrollbar-color:var(--m-edge-2) transparent}}
+/* gallery scrollers hide their bar; the Workflows board has none (README "Scrollbars") */
+html [data-board]::-webkit-scrollbar{display:none;width:0;height:0}
+html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
+
+/* ═══ 3 · the shell ═══ */
+
+/* the ambient (README "Ambient background"): a blurred still behind everything, fixed per screen */
+.hl-amb{position:fixed;inset:-140px;background-size:cover;background-position:center;filter:var(--m-amb-f);pointer-events:none}
+.hl-veil{position:fixed;inset:0;background:var(--m-veil);pointer-events:none}
+
+/* the strip (HairHeader.dc.html; CHANGES §1 "Layering"): the wrapper sits at z 20; the header is its own stacking
+   context (relative, z 0) and carries NO backdrop-filter — the glass is the first child span (z -1), so what pops
+   out of the strip (the account menu) blurs the page, not only the strip */
+.hl-stripwrap{position:fixed;top:0;left:0;right:0;z-index:20}
+.hl-strip{position:relative;z-index:0;height:48px;display:flex;align-items:stretch;padding:0 12px 0 16px;box-sizing:border-box;
+  color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
+.hl-glass{position:absolute;inset:0;z-index:-1;background:var(--m-glass-2);-webkit-backdrop-filter:blur(30px) saturate(1.8);
+  backdrop-filter:blur(30px) saturate(1.8);box-shadow:inset 0 -1px 0 var(--m-edge);pointer-events:none}
+.hl-strip a{text-decoration:none}
+.hl-logo{display:flex;align-items:center;color:var(--m-ink)}
+.hl-strip a.hl-logo{color:var(--m-ink)}
+.hl-nav{display:flex;align-items:stretch;margin-left:12px}
+.hl-strip a.hl-tab{display:flex;align-items:center;gap:6px;padding:0 12px;font-size:13px;font-weight:500;color:var(--m-mute);white-space:nowrap}
+.hl-strip a.hl-tab.on{color:var(--m-ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--m-ink)}
+.hl-badge{font-size:11px;font-weight:600;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.hl-spacer{flex:1}
+.hl-right{display:flex;align-items:center;gap:14px}
+.hl-field{appearance:none;border:0;width:300px;height:30px;box-sizing:border-box;border-radius:6px;background:var(--m-glass-2);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;gap:8px;padding:0 9px 0 10px;cursor:text;
+  color:var(--m-ink);font:inherit;text-align:left}
+.hl-field .ph{flex:1;font-size:12.5px;color:var(--m-mute)}
+.hl-field .k{font-size:11px;color:var(--m-mute)}
+.hl-strip a.hl-run{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--m-mute);white-space:nowrap}
+.hl-tools{display:flex;align-items:center;gap:2px}
+.hl-tools:empty{display:none}
+.hl-me{appearance:none;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);
+  font-family:var(--font-ui);font-size:11.5px;font-weight:700;cursor:pointer}
+.hl-me.open{box-shadow:0 0 0 3px var(--m-sel)}
+.hl-field:focus-visible,.hl-me:focus-visible,.hl-strip a:focus-visible,.hl-menu button:focus-visible,.hl-menu a:focus-visible,
+.hl-pstrip a:focus-visible,.hl-pstrip button:focus-visible,.hl-tabbar a:focus-visible,.hl-segc>*:focus-visible,
+.hl-sheet button:focus-visible,.hl-abar button:focus-visible,.hl-psearch button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+
+/* the popup glass (CHANGES §1 "Popup glass": one recipe for the menu, the Search box, every popup) */
+.hl-pop{background:var(--m-panel);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2),0 24px 60px -20px rgba(0,0,0,.45)}
+
+/* the account menu (CHANGES §1 "Account menu") */
+.hl-menu{position:absolute;right:10px;top:46px;z-index:50;width:280px;box-sizing:border-box;padding:12px;border-radius:8px;
+  display:flex;flex-direction:column;gap:10px;color:var(--m-ink);font-size:13px}
+.hl-menu .who{display:flex;align-items:center;gap:10px;min-width:0}
+.hl-menu .av{width:32px;height:32px;flex:none;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);display:flex;
+  align-items:center;justify-content:center;font-weight:700}
+.hl-menu .id{display:flex;flex-direction:column;gap:1px;min-width:0}
+.hl-menu .id b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hl-menu .id span{font-size:12px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hl-menu a.spend{height:38px;padding:0 10px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;
+  gap:8px;text-decoration:none;color:var(--m-ink)}
+.hl-menu .spend .l{flex:1}
+.hl-menu .spend b,.hl-menu .key b{font-weight:600;font-variant-numeric:tabular-nums}
+.hl-menu .spend svg{color:var(--m-mute)}
+.hl-menu .key{appearance:none;border:0;padding:0;background:none;font:inherit;color:var(--m-ink);display:flex;align-items:center;gap:8px;
+  font-size:12.5px;text-align:left;cursor:pointer;width:100%}
+.hl-menu .key .l{color:var(--m-mute)}
+.hl-menu .key .m{font-family:var(--font-num);font-size:11.5px}
+.hl-menu .rule{height:1px;background:var(--m-edge)}
+.hl-seg{display:flex;height:28px;padding:2px;box-sizing:border-box;border-radius:6px;background:var(--m-sel)}
+.hl-seg button{appearance:none;flex:1;border:0;padding:0;border-radius:4px;background:transparent;font:inherit;font-size:12px;
+  color:var(--m-mute);cursor:pointer}
+.hl-seg button:hover{color:var(--m-ink)}
+.hl-seg button.on{background:var(--m-glass-3);color:var(--m-ink);font-weight:600}
+.hl-menu .rows{display:flex;flex-direction:column;margin:-4px}
+.hl-menu .rows>a,.hl-menu .rows>button{appearance:none;border:0;background:transparent;font:inherit;height:32px;padding:0 8px;border-radius:5px;
+  display:flex;align-items:center;text-decoration:none;color:var(--m-ink);cursor:pointer;text-align:left}
+.hl-menu .rows>.dim{color:var(--m-mute)}
+.hl-menu .rows>a:hover,.hl-menu .rows>button:hover{background:var(--m-glass-2)}
+
+/* the palette frame (CHANGES §2 "Layout" / "Parts"; A2 fills the groups) */
+.hl-scrim{position:fixed;inset:0;z-index:30;background:var(--m-scrim);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.hl-pal{position:fixed;z-index:40;left:50%;top:116px;width:680px;margin-left:-340px;display:flex;flex-direction:column;border-radius:8px;
+  overflow:hidden;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
+.hl-pal .in{height:54px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.hl-pal .in svg{color:var(--m-mute);flex:none}
+.hl-pal input{flex:1;min-width:0;height:40px;border:0;background:transparent;font:inherit;font-size:17px;font-weight:500;color:var(--m-ink);outline:none;padding:0}
+.hl-pal input::placeholder{color:var(--m-faint)}
+.hl-pal .mono{font-family:var(--font-num);font-size:11px}
+.hl-pal .in .mono{color:var(--m-mute)}
+.hl-pal .res{max-height:520px;overflow:auto;padding:6px 8px}
+.hl-pal .hint{padding:18px 8px;font-size:12.5px;color:var(--m-mute)}
+.hl-pal .foot{height:32px;flex:none;display:flex;align-items:center;gap:14px;padding:0 16px;box-shadow:inset 0 1px 0 var(--m-edge);
+  font-size:11.5px;color:var(--m-mute);white-space:nowrap}
+.hl-pal .foot .sp{flex:1}
+
+/* ═══ 3b · the phone kit (U0 phone follow-up — design/handoff-phone-2026-10-12/README.md "The phone system";
+   P-Feed.dc.html is the reference for every shared part). Below 700 px only; the desktop strip is hidden there. ═══ */
+.hl-pwrap,.hl-tabbar{display:none}
+
+/* the segmented control (also the strip's tab switches): track 32 (36 in content), padding 2, radius 6, --m-sel;
+   segments radius 4, 0 12px, 13 (13.5 in content); on --m-glass-3 + the small shadow, 600; off transparent 500 mute.
+   The drawn size stays; a 44 px hit area is added around each segment (BRIEF-COMMON "The phone"). */
+.hl-segc{display:flex;flex:none;height:32px;padding:2px;box-sizing:border-box;border-radius:6px;background:var(--m-sel);font-family:var(--font-ui)}
+.hl-segc.s36{height:36px}
+.hl-segc.fill{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.hl-segc>*{appearance:none;position:relative;border:0;margin:0;padding:0 12px;border-radius:4px;background:transparent;display:flex;
+  align-items:center;justify-content:center;gap:4px;font:inherit;font-size:13px;font-weight:500;color:var(--m-mute);text-decoration:none;
+  white-space:nowrap;cursor:pointer}
+.hl-segc.s36>*{font-size:13.5px}
+.hl-segc>*::before{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}
+.hl-segc>.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600;color:var(--m-ink)}
+.hl-segc .n{font-variant-numeric:tabular-nums}
+:where(.st-app) .hl-segc>a{color:var(--m-mute);text-decoration:none}
+:where(.st-app) .hl-segc>a.on{color:var(--m-ink)}
+
+/* the glass span facing up (the tab bar, the action bar): the hairline on top */
+.hl-glass.up{box-shadow:inset 0 1px 0 var(--m-edge)}
+
+/* the bottom sheet (README "Bottom sheet") */
+.hl-sheet-scrim{appearance:none;position:fixed;inset:0;z-index:30;border:0;padding:0;margin:0;background:var(--m-scrim);cursor:pointer}
+.hl-sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;display:flex;flex-direction:column;gap:16px;box-sizing:border-box;
+  padding:8px 16px calc(24px + env(safe-area-inset-bottom));border-radius:8px 8px 0 0;max-height:calc(100% - 52px);overflow-y:auto;
+  background:var(--m-panel);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2),0 -20px 60px -20px rgba(0,0,0,.35);color:var(--m-ink);font-family:var(--font-ui);font-size:15px}
+.hl-sheet.tall{top:calc(52px + env(safe-area-inset-top));max-height:none}
+.hl-sheet .grab{align-self:center;flex:none;width:36px;height:4px;border-radius:2px;background:var(--m-edge-2)}
+.hl-sheet .head{display:flex;align-items:center;flex:none}
+.hl-sheet .head .t{flex:1;min-width:0;font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hl-sheet .done{appearance:none;height:44px;padding:0 4px;border:0;background:transparent;font:inherit;font-size:15px;font-weight:600;
+  color:var(--m-ink);cursor:pointer}
+.hl-sheet .body{display:flex;flex-direction:column;gap:16px;min-height:0}
+
+/* the popover menu (README "Popover menu"; the account popover: right 8, top 50) */
+.hl-popm-scrim{appearance:none;position:fixed;inset:0;z-index:30;border:0;padding:0;margin:0;background:transparent;cursor:default}
+.hl-popm{position:fixed;right:8px;top:calc(50px + env(safe-area-inset-top));z-index:31;width:300px;max-width:calc(100% - 16px);
+  box-sizing:border-box;padding:12px;border-radius:8px;color:var(--m-ink);font-family:var(--font-ui);font-size:14px}
+/* the account menu inside it, at phone sizes (P-Feed.dc.html "Account popover") */
+.hl-menu.phone{position:static;width:auto;padding:0;border-radius:0;font-size:14px;z-index:auto}
+.hl-menu.phone .av{width:36px;height:36px}
+.hl-menu.phone .id span{font-size:12.5px}
+.hl-menu.phone a.spend{height:44px;padding:0 12px}
+.hl-menu.phone .spend svg{width:12px;height:12px}
+.hl-menu.phone .key{font-size:13px;min-height:44px;margin:-12px 0} /* a 44 px target over the 13 px line, the gaps absorbed */
+.hl-menu.phone .key .m{font-size:12px}
+.hl-menu.phone .hl-seg{height:32px}
+.hl-menu.phone .hl-seg button{font-size:13px}
+.hl-menu.phone .rows>a,.hl-menu.phone .rows>button{height:44px;border-radius:6px}
+
+/* the action bar (README "Bottom action bar") */
+.hl-abar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;align-items:center;gap:8px;box-sizing:border-box;
+  height:calc(80px + env(safe-area-inset-bottom));padding:12px 16px calc(20px + env(safe-area-inset-bottom));font-family:var(--font-ui)}
+.hl-abar .sec{appearance:none;flex:none;width:44px;height:48px;padding:0;border:0;border-radius:6px;background:transparent;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.hl-abar .pri{appearance:none;flex:1;min-width:0;height:48px;padding:0 12px;border:0;border-radius:6px;background:var(--m-btn);
+  color:var(--m-on-btn);font:inherit;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;cursor:pointer}
+.hl-abar button:disabled{opacity:.35;cursor:default}
+
+/* Search, full screen (phone CHANGES §2) */
+.hl-psearch{position:fixed;inset:0;z-index:40;overflow:hidden;background:Canvas;color:var(--m-ink);font-family:var(--font-ui);font-size:15px}
+.hl-psearch>.hl-amb{position:absolute}
+.hl-psearch>.hl-veil{position:absolute}
+.hl-psearch .bar{position:absolute;left:0;right:0;top:0;z-index:20;height:calc(60px + env(safe-area-inset-top));
+  padding:env(safe-area-inset-top) 6px 0 12px;box-sizing:border-box;display:flex;align-items:center;gap:6px}
+.hl-psearch .field{flex:1;min-width:0;height:44px;box-sizing:border-box;border-radius:6px;background:var(--m-glass-3);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;gap:8px;padding:0 0 0 12px}
+.hl-psearch .field svg{flex:none;color:var(--m-mute)}
+.hl-psearch input{flex:1;min-width:0;height:44px;padding:0 12px 0 0;border:0;background:transparent;font:inherit;font-size:16px;
+  font-weight:500;color:var(--m-ink);outline:none}
+.hl-psearch input::placeholder{color:var(--m-faint)}
+.hl-psearch .clear{appearance:none;width:40px;height:44px;flex:none;margin-left:-12px;padding:0;border:0;background:transparent;
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+.hl-psearch .clear span{width:20px;height:20px;border-radius:4px;background:var(--m-sel);display:flex;align-items:center;justify-content:center;
+  color:var(--m-mute)}
+.hl-psearch .cancel{appearance:none;flex:none;height:44px;padding:0 8px;border:0;background:transparent;font:inherit;font-size:15px;
+  font-weight:500;color:var(--m-ink);cursor:pointer}
+.hl-psearch .res{position:absolute;left:0;right:0;top:calc(60px + env(safe-area-inset-top));bottom:0;overflow-y:auto;padding-bottom:32px;
+  scrollbar-width:none}
+.hl-psearch .res::-webkit-scrollbar{display:none;width:0;height:0}
+.hl-psearch .hint{margin:0;padding:22px 16px 4px;font-size:15px;color:var(--m-mute)}
+
+@media (max-width:700px){
+  /* the frame (README "Frame"): the ambient inset -100px, blur 60; body 15 px; 16 px inputs (iOS does not zoom) */
+  .hl-amb{inset:-100px}
+  html[data-theme="light"]{--m-amb-f:blur(60px) saturate(1.5) brightness(1.05)}
+  html[data-theme="dark"]{--m-amb-f:blur(60px) saturate(1.6) brightness(.9)}
+  .st-app{font-size:15px}
+  .st-app input:not([type=checkbox]):not([type=radio]):not([type=range]):not(#_),.st-app textarea:not(#_),.st-app select:not(#_){font-size:16px}
+  .hl-stripwrap{display:none}
+  .hl-pal{display:none} /* the desktop palette never opens on the phone (PhoneSearch does) */
+
+  /* the root strip (README "Top strip, on a tab's root screen") and the pushed one */
+  .hl-pwrap{display:block;position:fixed;top:0;left:0;right:0;z-index:20}
+  .hl-pstrip{position:relative;z-index:0;height:calc(52px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 4px 0 14px;
+    box-sizing:border-box;display:flex;align-items:center;color:var(--m-ink);font-family:var(--font-ui);font-size:15px;line-height:normal}
+  .hl-pstrip.pushed{padding:env(safe-area-inset-top) 16px 0 4px}
+  .hl-pstrip a{text-decoration:none;color:var(--m-ink)}
+  .hl-plogo{display:flex;align-items:center;margin-right:10px;flex:none}
+  .hl-ptitle{font-size:17px;font-weight:600;white-space:nowrap}
+  .hl-ptitle.push{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .hl-ptitle.mono{font-family:var(--font-num)}
+  .hl-pmeta{margin-left:8px;flex:none;font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .hl-pstate{flex:none;font-size:13px;font-weight:600}
+  .hl-pstate.red{color:var(--m-red)}
+  .hl-pstate.mute{color:var(--m-mute)}
+  .hl-pstrip a.hl-prun{height:44px;padding:0 6px;display:flex;align-items:center;gap:5px;font-size:13px;color:var(--m-mute);
+    font-variant-numeric:tabular-nums;flex:none}
+  .hl-ptools{display:flex;align-items:center;flex:none}
+  .hl-p44{appearance:none;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--m-ink);
+    display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .hl-pme{width:28px;height:28px;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);font-size:12px;font-weight:700;
+    display:flex;align-items:center;justify-content:center}
+  .hl-pme.open{box-shadow:0 0 0 3px var(--m-sel)}
+
+  /* the tab bar (README "Tab bar"): 64 px with 8 px bottom padding + the safe area */
+  .hl-tabbar{display:grid;position:fixed;left:0;right:0;bottom:0;z-index:20;grid-template-columns:repeat(5,minmax(0,1fr));
+    height:calc(64px + env(safe-area-inset-bottom));padding-bottom:calc(8px + env(safe-area-inset-bottom));box-sizing:border-box;
+    font-family:var(--font-ui)}
+  .hl-tabbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;color:var(--m-mute);
+    text-decoration:none}
+  :where(.st-app) .hl-tabbar a{color:var(--m-mute);text-decoration:none}
+  .hl-tabbar a .l{display:flex;gap:4px;font-size:10.5px;font-weight:500;line-height:1.2;white-space:nowrap}
+  .hl-tabbar a.on,:where(.st-app) .hl-tabbar a.on{color:var(--m-ink)}
+  .hl-tabbar a.on .l{font-weight:600}
+  .hl-tabbar .n{font-variant-numeric:tabular-nums;color:var(--m-ink)}
+}
+
+/* ═══ 4 · the popup glass on the old surfaces (U0: look only — strings and behaviour untouched) ═══ */
+.rs-toast{background:var(--m-panel);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2),0 24px 60px -20px rgba(0,0,0,.45);border-radius:8px;color:var(--m-ink)}
+.rs-toast .t{color:var(--m-ink)}
+.rs-toast .d{color:var(--m-mute)}
+.rs-toast .x{color:var(--m-mute)}
+.rs-toast .x:hover{color:var(--m-ink)}
+.rs-dialog.hl-keydlg{width:400px;position:relative;background:var(--m-panel);-webkit-backdrop-filter:blur(40px) saturate(1.8);
+  backdrop-filter:blur(40px) saturate(1.8);box-shadow:inset 0 0 0 1px var(--m-edge-2),0 24px 60px -20px rgba(0,0,0,.45);
+  border-radius:8px;color:var(--m-ink)}
+.hl-keydlg .st-x{top:14px;right:14px}

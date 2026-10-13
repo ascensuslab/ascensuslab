@@ -20,10 +20,17 @@
 // deleteCharacter, addCharacterAsset, updateCharacterAsset, deleteCharacterAsset. The routes' answers are
 // unchanged. Deleting is ROWS only: R2 files stay (a character's assets cascade, its videos keep their row with
 // character_id null; a removed default picture passes the ★ to the next by sort).
+// E2 (2026-10-12, phase-ar): every picture reads `for_use` + `label` (ASSET_COLS); addCharacterAsset /
+// updateCharacterAsset write them (readAssetUse checks the shape; a model id is checked by the caller's `knownModel`,
+// e.g. the catalog). A missing column says "run supabase/phase-ar-asset-for-use.sql".
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  ASSET_LABEL_MAX,
   CHARACTER_NAME_MAX,
+  FOR_USE_ANY,
+  FOR_USE_KINDS,
+  FOR_USE_RE,
   emptyAssets,
   groupAssets,
   type Character,
@@ -45,6 +52,8 @@ import {
 
 export const CHARACTERS_MIGRATION = "run supabase/phase-ab-characters.sql";
 const AVATAR_MIGRATION = "run supabase/phase-af-character-avatar.sql";
+const ASSET_USE_MIGRATION = "run supabase/phase-ar-asset-for-use.sql";
+const AGENCY_MIGRATION = "run supabase/phase-aq-character-agency-names.sql";
 /** relation missing (Postgres / PostgREST), column missing (Postgres / PostgREST) */
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 export const isMissingRelation = (code: string | null | undefined): boolean => MISSING.has(code ?? "");
@@ -52,6 +61,10 @@ export const isMissingRelation = (code: string | null | undefined): boolean => M
 const WARDROBE_PART = /wardrobe_items|default_outfit_id/;
 /** what phase-af adds */
 const AVATAR_PART = /avatar_url/;
+/** what phase-aq adds (U5) */
+const AGENCY_PART = /agency_names/;
+/** what phase-ar adds */
+const ASSET_USE_PART = /for_use|\blabel\b/;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A character or asset id as the routes take it: a UUID (lowercased, as Postgres stores it), else null. */
@@ -60,9 +73,10 @@ export const readUuid = (v: unknown): string | null => (typeof v === "string" &&
 /** The columns of the contract's types, nothing more (asset rows also hold user_id). */
 export const CHARACTER_COLS =
   "id, user_id, name, gender, template_id, notes, extra, settings, default_outfit_id, created_at, updated_at";
-/** …with the display thumbnail (phase-af); the reads fall back to CHARACTER_COLS without it. */
-const CHARACTER_COLS_AVATAR = `${CHARACTER_COLS}, avatar_url`;
-export const ASSET_COLS = "id, character_id, role, url, name, width, height, is_default, sort, created_at";
+/** …with the display thumbnail (phase-af) and the agency names (phase-aq, U5); the reads fall back to CHARACTER_COLS
+ *  without them. */
+const CHARACTER_COLS_AVATAR = `${CHARACTER_COLS}, avatar_url, agency_names`;
+export const ASSET_COLS = "id, character_id, role, url, name, width, height, is_default, sort, created_at, for_use, label";
 
 /** A database error the routes answer with a 500 (its message is what the user sees). */
 export class CharactersDbError extends Error {}
@@ -75,10 +89,14 @@ export function charactersDbError(error: {
   if (!isMissingRelation(error.code)) return new CharactersDbError(error.message);
   const said = `${error.message} ${error.details ?? ""} ${error.hint ?? ""}`;
   if (AVATAR_PART.test(said)) return new CharactersDbError(AVATAR_MIGRATION);
+  if (AGENCY_PART.test(said)) return new CharactersDbError(AGENCY_MIGRATION);
+  if (ASSET_USE_PART.test(said)) return new CharactersDbError(ASSET_USE_MIGRATION);
   return new CharactersDbError(WARDROBE_PART.test(said) ? WARDROBE_MIGRATION : CHARACTERS_MIGRATION);
 }
-/** The characters.avatar_url column is not there yet (phase-af not run). */
-const avatarMissing = (e: unknown): boolean => e instanceof CharactersDbError && e.message === AVATAR_MIGRATION;
+/** The characters.avatar_url column (phase-af) — or agency_names (phase-aq, U5) — is not there yet: the reads fall
+ *  back to the base columns. */
+const avatarMissing = (e: unknown): boolean =>
+  e instanceof CharactersDbError && (e.message === AVATAR_MIGRATION || e.message === AGENCY_MIGRATION);
 
 /** characters/{userId}/{characterId} — refs/ and videos/ live under it (and the wardrobe/ and
  *  backgrounds/ files of characters made before the wardrobe library). */
@@ -103,8 +121,34 @@ export function toCharacter(row: Record<string, unknown>): Character {
     settings: readSettings(row.settings),
     default_outfit_id: typeof row.default_outfit_id === "string" ? row.default_outfit_id : null,
     avatar_url: typeof row.avatar_url === "string" && row.avatar_url ? row.avatar_url : null,
+    // phase-aq (U5): absent = the column was not read (the fallback) — the callers then know no names
+    ...(Array.isArray(row.agency_names)
+      ? { agency_names: row.agency_names.filter((n): n is string => typeof n === "string") }
+      : { agency_names: undefined }),
   };
 }
+
+// ── agency names (phase-aq, 2026-10-12 — Hairline U5; docs/HAIRLINE_PLAN.md D14) ──────────────────────────
+/** At most this many names on one character (the phase-aq check). */
+export const AGENCY_NAMES_MAX = 50;
+export const AGENCY_NAME_MAX = 80;
+/** The PATCH body's agency_names → the list as stored (trimmed, blanks dropped, a case-insensitive repeat dropped —
+ *  the first spelling kept; the trigger does the same), or why not. Absent → undefined (unchanged). */
+export function readAgencyNames(v: unknown): { names?: string[] } | { error: string } {
+  if (v === undefined) return {};
+  if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) return { error: "agency_names must be a list of names." };
+  const out: string[] = [];
+  for (const raw of v as string[]) {
+    const n = raw.trim();
+    if (!n) continue;
+    if (n.length > AGENCY_NAME_MAX || /[\r\n]/.test(n)) return { error: `An agency name is one line of at most ${AGENCY_NAME_MAX} characters.` };
+    if (!out.some((x) => x.toLowerCase() === n.toLowerCase())) out.push(n);
+  }
+  if (out.length > AGENCY_NAMES_MAX) return { error: `A character carries at most ${AGENCY_NAMES_MAX} agency names.` };
+  return { names: out };
+}
+/** The trigger's refusal (phase-aq): a name another of the user's characters carries — 23505 with this message. */
+const AGENCY_CLASH = /agency name "(.*)" is on another character/;
 
 function withAssets(
   row: Record<string, unknown>,
@@ -265,7 +309,7 @@ export async function listCharactersForUser(admin: SupabaseClient, userId: strin
 }
 
 // ── character writes (the /api/characters POST / PATCH / DELETE cores; 2026-10-03) ─────────────────
-const MAX_TEXT = 10_000; // the notes for Gemini, the extra instruction (= /api/video's limit)
+const MAX_TEXT = 10_000; // the notes for Gemini, the extra instruction (= the Wan job's text limit)
 export const NOT_AN_OUTFIT = "That outfit is not in your wardrobe.";
 
 type Obj = Record<string, unknown>;
@@ -341,9 +385,11 @@ export async function updateCharacter(
   userId: string,
   id: string,
   fields: CharacterFields,
-  more: { avatarUrl?: string | null; defaultOutfitId?: unknown } = {},
+  more: { avatarUrl?: string | null; defaultOutfitId?: unknown; agencyNames?: string[] } = {},
 ): Promise<{ ok: true; character: CharacterWithAssets } | Refused> {
   const avatar: { avatar_url?: string | null } = more.avatarUrl !== undefined ? { avatar_url: more.avatarUrl } : {};
+  // U5 (phase-aq): already read (readAgencyNames); a name another character holds is refused by the trigger
+  const agency: { agency_names?: string[] } = more.agencyNames !== undefined ? { agency_names: more.agencyNames } : {};
   const outfit: { default_outfit_id?: string | null } = {};
   if (more.defaultOutfitId === null) outfit.default_outfit_id = null;
   else if (more.defaultOutfitId !== undefined) {
@@ -353,13 +399,21 @@ export async function updateCharacter(
   }
   const { data, error } = await admin
     .from("characters")
-    .update({ ...fields, ...outfit, ...avatar, updated_at: new Date().toISOString() })
+    .update({ ...fields, ...outfit, ...avatar, ...agency, updated_at: new Date().toISOString() })
     .eq("id", id)
     .eq("user_id", userId)
     .select("id")
     .maybeSingle();
   // 23503: the outfit was removed between the check and the write
   if (error?.code === "23503" && outfit.default_outfit_id) return { ok: false, status: 400, error: NOT_AN_OUTFIT };
+  // 23505 from the phase-aq trigger: one agency name → at most one character (D14)
+  const clash = error?.code === "23505" ? AGENCY_CLASH.exec(error.message) : null;
+  if (clash) {
+    const other = await admin.from("characters").select("name").eq("user_id", userId).eq("id", readUuid(error?.details ?? "") ?? "").maybeSingle();
+    const who = typeof (other.data as { name?: unknown } | null)?.name === "string" ? (other.data as { name: string }).name : "another character";
+    const said = more.agencyNames?.find((n) => n.toLowerCase() === clash[1]) ?? clash[1];
+    return { ok: false, status: 400, error: `${said} is on ${who}: remove it there first.` };
+  }
   if (error) throw charactersDbError(error);
   if (!data) return { ok: false, status: 404, error: "character not found" };
   const character = await getCharacterForUser(admin, userId, id);
@@ -381,6 +435,36 @@ export async function deleteCharacter(admin: SupabaseClient, userId: string, id:
 // empty role are settled (the loser is stored as a plain asset).
 export const ASSET_NOT_IN_FOLDER =
   "The picture must be uploaded for this character first (its file belongs under the character's folder).";
+
+/** E2: a picture's `for_use` / `label` as the writers take them. for_use: 'any' · 'video' · 'image' · a model id
+ *  (`knownModel` decides an id: the catalog's ids and their family prefixes, the GPU workers' — the caller's; absent =
+ *  the shape alone); "" or null = 'any'. label: 1–80 characters on one line, "" or null = none. Absent = unchanged. */
+export function readAssetUse(
+  body: { for_use?: unknown; label?: unknown },
+  knownModel?: (id: string) => boolean,
+): { forUse?: string; label?: string | null } | { error: string } {
+  const out: { forUse?: string; label?: string | null } = {};
+  if (body.for_use !== undefined) {
+    const v = body.for_use === null ? "" : body.for_use;
+    if (typeof v !== "string") return { error: "for_use must be any, video, image or a model id." };
+    const t = v.trim();
+    const lower = t.toLowerCase();
+    if (!t || lower === FOR_USE_ANY) out.forUse = FOR_USE_ANY;
+    else if ((FOR_USE_KINDS as readonly string[]).includes(lower)) out.forUse = lower;
+    else if (!FOR_USE_RE.test(t)) return { error: "for_use must be any, video, image or a model id (letters, digits, . _ / -; at most 200)." };
+    else if (knownModel && !knownModel(t)) {
+      return { error: `for_use: "${t}" is not a model id (list_models gives them; a family such as alibaba/wan-3.0-prime is fine) — or use any, video, image.` };
+    } else out.forUse = t;
+  }
+  if (body.label !== undefined) {
+    const v = body.label === null ? "" : body.label;
+    if (typeof v !== "string") return { error: "label must be text." };
+    const t = v.trim();
+    if (t.length > ASSET_LABEL_MAX || /[\r\n]/.test(t)) return { error: `label must be one line of at most ${ASSET_LABEL_MAX} characters.` };
+    out.label = t || null;
+  }
+  return out;
+}
 
 /** Unset the role's current default (every one, to be safe) so another can take its place. */
 async function unsetDefault(admin: SupabaseClient, characterId: string, role: CharacterRole, userId: string) {
@@ -412,6 +496,9 @@ export async function addCharacterAsset(
     width: number | null;
     height: number | null;
     makeDefault: boolean;
+    /** E2: already read (readAssetUse); absent = 'any' / none */
+    forUse?: string;
+    label?: string | null;
   },
   urlError: (url: unknown) => string | null = characterFolderUrlError(userId, input.characterId),
 ): Promise<{ ok: true; asset: CharacterAsset } | Refused> {
@@ -433,7 +520,11 @@ export async function addCharacterAsset(
   const insert = (isDefault: boolean) =>
     admin
       .from("character_assets")
-      .insert({ character_id: characterId, user_id: userId, role, url, name, width, height, is_default: isDefault, sort })
+      .insert({
+        character_id: characterId, user_id: userId, role, url, name, width, height, is_default: isDefault, sort,
+        ...(input.forUse !== undefined ? { for_use: input.forUse } : {}),
+        ...(input.label !== undefined ? { label: input.label } : {}),
+      })
       .select(ASSET_COLS)
       .single();
 
@@ -460,18 +551,21 @@ export async function getCharacterAssetForUser(admin: SupabaseClient, userId: st
 }
 
 /** Make one of the user's assets its role's default (true only: another picture takes the ★ instead of
- *  clearing it) and/or give it a sort. → the asset as it is now, or null when it is not the user's. */
+ *  clearing it) and/or give it a sort, a for_use, a label (E2; already read — readAssetUse). → the asset as it is
+ *  now, or null when it is not the user's. */
 export async function updateCharacterAsset(
   admin: SupabaseClient,
   userId: string,
   id: string,
-  change: { isDefault?: true; sort?: number },
+  change: { isDefault?: true; sort?: number; forUse?: string; label?: string | null },
 ): Promise<CharacterAsset | null> {
   const a = await getCharacterAssetForUser(admin, userId, id);
   if (!a) return null;
-  const patch: { is_default?: true; sort?: number } = {};
+  const patch: { is_default?: true; sort?: number; for_use?: string; label?: string | null } = {};
   if (change.isDefault === true && !a.is_default) patch.is_default = true;
   if (typeof change.sort === "number") patch.sort = change.sort;
+  if (typeof change.forUse === "string") patch.for_use = change.forUse;
+  if (change.label !== undefined) patch.label = change.label;
   if (!Object.keys(patch).length) return a;
 
   const update = () =>

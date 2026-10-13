@@ -740,3 +740,80 @@ sweep: no "Prompt enhance" and no "built-in" left in `src/lib/mcp` ("the Gemini 
 prefix `builtin:` stays (an address, not a word). The golden runs the REAL system workflows and the real registry for the
 RAW section (R, 26 checks; + 4 in B and C) and fakes for everything else; `mcp:notes-golden` pins 71 tools, `mcp:act-golden` the notes'
 new sentence.
+
+## As built — E1, engine reliability (2026-10-12, Hairline; `opus5-changes/2026-10-12-hairline/e1/`; `workflows:retry:golden` 43)
+The automation agent's failures (docs/HAIRLINE_2026-10.md §5.5): half of a 54-item Image batch died in the prompt writer
+with "Only 9 s were left for the model … the step starts again shortly" — and it never started again; ~1 in 7 Wan runs
+died with "Ran out of time sending the files"; batches ran 2 at a time.
+- **Why the deferred step never restarted** (the root cause): the llm node's too-little-time answer was a *transient
+  failure*, and the runner retries a transient failure only when the step declares `retry` — no step of the four system
+  workflows did, so `failRunningStep` wrote it **failed** and the item's run failed; nothing ever re-armed it (the
+  lease, `claimed_until`, `next_wake_at` and the tick were fine — the step was simply terminal). Why it ran short at all:
+  the runner admits an llm step at 15 s left (`instantStartMinLeftMs`) but the node needs 1.5 s (the runner's margin)
+  + 5 s (its own) + 10 s (the shortest call) = 16.5 s, plus the time to prepare its pictures (the swap writer's PNGs);
+  a batch parent hands each admitted item an even share of what the webhook / nudge had left, so items often got
+  15–25 s. **Fix**: `NodeStartResult.deferred` — the llm node's "Only N s" answers it (nothing fetched or sent); the
+  runner puts the step back to **pending at the attempt it had** (no claim, no backoff, no retry spent, never failed),
+  stops the loop as for its own start floor, and the run stays due (its earlier due time kept — the tick serves oldest
+  first, so it becomes the head with 120 s). A paid node that says `deferred` after making a row is not deferred (the
+  made-row rule decides). The floors are unchanged (pinned; the worker, E5, relaxes them).
+- **The Wan floor never counted the Wan step's files** (the "Ran out of time" ~1 in 7): `modelFileCount` (MF) read
+  strings in a list, not the URLs inside `refers: [{ url, type }]` — the system Video's own shape — so its step kept the
+  bare 45 s floor whatever it sent. It now counts a string at any depth ≤ 3 (a field, a list's entry, an entry's field).
+- **One transient retry on the four system workflows' llm and paid steps**: `retry: { on: "transient", times: 1 }`
+  (the Carousel's edits `on: ["declined", "transient"]` — `RetrySpecSchema.on` takes a list of the two; `times` counts
+  every retry). The model node answers the run core's `RUN_WORDS.late` / `lateSubmit` ("Ran out of time …" — the row
+  failed before the provider got anything) as **transient**; the runner retries a paid step under a transient retry only
+  when every row of the attempt failed with **no `provider_job_id`** (`attemptUnsent`) — nothing billed; the next
+  attempt makes its own row (`generationIdFor(step, attempt + 1)`, so no 409), the unsent row stays failed in History
+  ($0: `rowSpendUsd` counts a failed row's `atlasUsd` as 0) and keeps the LLM's `analysisUsd` (the model node puts it on
+  the first row only). A row the provider took, or one still pending, is never sent twice. A refusal / a decline under
+  `on: "transient"` is not retried (unchanged). The definitions change by `retry` alone: with those fields taken out
+  each hashes to its RAW pin again; `workflows:parity-golden` stays 379 (no request changed; its row compare sets
+  `params.references` aside like `params.workflow`).
+- **Concurrency default 8** (`WORKFLOW_LIMITS.defaultConcurrency`; max 8).
+- **References on the row**: the `character` node's new `references` output (Subject 1's face / body / expressions
+  `{assetId, url}`, the outfit `{id, name, url}`, the props `{url, label}`); the runner hands a PAID step's start
+  `ctx.extraParams.references` = the ones whose URL is among the step's resolved fields (`referencesFor`) → the cores
+  spread it into `params.references`. `buildWanJob` (MCP `generate_video`) builds the same. Multi-person jobs record
+  Subject 1 only (the shape as briefed).
+- **Batch items**: `createRun` `itemMeta` → the child's `params.label` / `params.itemKeys`; `runView`'s children carry
+  `label` + `inputs` (the item's own values); `readChildLinks` / `readJobBriefs` feed the MCP's children map
+  (docs/MCP.md "E1").
+
+## As built — E5, the worker (2026-10-12, Hairline; `opus5-changes/2026-10-12-hairline/e5/`; `docs/WORKER.md`; `workflows:worker:golden` 69)
+A run advances on **Trigger.dev** with no clock: the task `workflow-run` (`src/trigger/workflowRun.ts`), one per run row,
+loops `tick.serviceRun` (the tick's per-run work — rows polled, missed settles, expired claims, `advanceRun`) with
+`NO_CLOCK_MS` (15 min, so every floor passes and a multi-file send never runs out of time) and sleeps with `wait.until`
+until `next_wake_at`. `src/lib/workflows/worker.ts` holds the switch, the wake and the loop; `stuck.ts` the net's query.
+- **The switch** `WORKFLOWS_WORKER` = `tick` (default) | `trigger`; trigger mode needs `TRIGGER_SECRET_KEY` too (else tick).
+  Inside the task the engine is always in trigger mode. In tick mode the engine is exactly as before (every golden's
+  count unchanged; the walk runs on the tick).
+- **The wake** `wakeRun(runId, userId, at?)` → `tasks.trigger` with `idempotencyKey` `<runId>:<minute>` (TTL 1 h),
+  `concurrencyKey` userId, `delay` for a later time; never throws; "self" inside the run's own task. Called by the run
+  route on create (which then answers without its inline advance), the settle hook (instead of its inline advance),
+  `advanceRun` at its release (a live run with a `next_wake_at`), `pokeRun`, a batch parent's admission (each child
+  flipped queued → running and woken: every item in its own task; a failed wake → that child inline), and the tick's net.
+  A failed wake always falls back to today's inline path.
+- **Ownership**: the task writes `params.worker = "trigger"` + `params.workerTask` (its id); the newest task owns the
+  run and an older one exits on its next pass — one loop per run however many wakes. `createRun` stamps
+  `params.worker = "trigger"` in trigger mode; `RunView.worker` / `get_run`'s `worker` say `trigger` | `tick`.
+- **Stuck runs**: a live run (queued / running) past its `next_wake_at` by more than **10 min** with no live lease has
+  no live task (a live task either holds the lease or sleeps until a wake still ahead) — its trigger failed, the queue
+  held it, it died past its retries, hit its 6 h cap, or slept past a wake an outside write moved earlier.
+  `stuckRuns(admin, { now, userId?, runId? })` lists them oldest-due first; in trigger mode the minute tick
+  (`advanceDueRuns`) wakes exactly these again and advances nothing itself — a run whose wake fails is served inline as
+  in tick mode (the tick stays the net). In tick mode the tick serves the due runs as before.
+- **The floors** stay as they are (they compare against the budget given; no floor assumes a wall clock — the run cores
+  take the node's `ctx.deadlineMs`, `now + 280 s` only when called with none).
+- **Observability**: one log line per advance on Trigger.dev (`runId`, started / settled, status, the running steps,
+  the budget used, the next wake), tagged `run_<id>`; `lease_by` / `claimed_by` = `worker`.
+- **The sweep's other net** (both modes): `advanceDueRuns` with no `userId` / `runId` (the minute tick, the 04:00 cron)
+  first gives E2's trending copy jobs (`src/lib/trending/copyJobs.ts advanceDueCopyJobs`) up to 60 s (a quarter of the
+  budget at most).
+- **Deploy** (Fable): the engine reaches ffmpeg (the llm node's frames, measure, the settle's poster) and sharp —
+  `trigger.config.ts` needs `external: ["sharp"]` + the `ffmpeg()` extension and `FFMPEG_BIN` on Trigger.dev; the env
+  list is in `docs/WORKER.md`.
+- **References** (for E2, the picker rule per use): `referencesFor` carries a picture's `for_use` / `rule` (`model` |
+  `kind` | `default` | `picked`) from the character node's `references` output when the node gives them
+  (`JobReferencePicture`); absent ones are left out.

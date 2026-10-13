@@ -2,11 +2,9 @@
    inline geometry ported to classes; docs/MODELS.md §5 "As built — F"). This file is the page's own (stone.css is shared
    and stays as it is); imported once by src/app/(app)/layout.tsx so the pure goldens can import the components. Stone
    tokens only, the design's own literals where it gives them (#161412 behind media, the on-media whites, the phone
-   bar's shadow). --bad only for a failed run (job state). Prefix .md-. */
-
+   bar's shadow). --bad only for a failed run (job state). Prefix .md-.
+   Hairline U8 (2026-10-13): the old page's own rules went with it; what is left is ModelPicker's (the editor's sidebar). */
 /* ═══ desktop 1a: picker 300 · form (flex, the runs under it) · run column 196 — each region scrolls on its own ═══ */
-.md-body{flex:1;min-height:0;display:flex;gap:24px;padding:0 24px 16px}
-.md-main{flex:1;min-width:0;min-height:0;overflow:auto;display:flex;flex-direction:column;padding:0 4px 24px 0}
 
 /* ── the picker ── */
 .md-pick{width:300px;flex:none;display:flex;flex-direction:column;gap:10px;min-height:0}
@@ -43,203 +41,13 @@
   background:transparent;color:var(--text);font:inherit;font-size:13px;cursor:pointer;text-align:left}
 .md-row:focus-visible,.md-kinds>button:focus-visible,.md-all:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
 
-/* ── the form ── */
-.md-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--text-2);min-height:300px;text-align:center}
-.md-empty b{font-size:16px;font-weight:700;color:var(--text)}
-.md-empty span{font-size:13px}
-.md-fhead{display:flex;align-items:flex-start;gap:12px;padding-bottom:20px;max-width:620px}
-.md-fhead .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.md-fhead .t b{font-size:var(--t-lg);font-weight:700}
-.md-fhead .t span{font-size:12px;color:var(--text-3)}
-.md-try{appearance:none;flex:none;height:32px;padding:0 14px;border:0;border-radius:var(--r-pill);background:var(--surface-2);color:var(--text);
-  font:inherit;font-size:13px;cursor:pointer}
-.md-try:hover{background:var(--surface-3)}
-.md-try:disabled{opacity:.45;cursor:default}
-.md-reset{appearance:none;flex:none;height:32px;padding:0 4px;border:0;background:transparent;color:var(--text-2);font:inherit;font-size:13px;
-  cursor:pointer;text-decoration:underline;text-underline-offset:2px}
-.md-reset:hover{color:var(--text)}
-.md-note{max-width:620px;margin-bottom:18px;padding:14px 16px;border-radius:16px;border:1.5px dashed var(--line-strong);font-size:13px;color:var(--text-2)}
-.md-fields{display:flex;flex-direction:column;gap:22px;max-width:620px}
-.md-fold{appearance:none;display:flex;align-items:center;gap:8px;padding:0;border:0;background:transparent;color:var(--text-2);font:inherit;
-  font-size:13px;font-weight:600;cursor:pointer;align-self:flex-start}
-.md-fold:hover{color:var(--text)}
-.md-fold .n{font-weight:400;color:var(--text-3)}
-.md-fold svg{transition:transform var(--m-fade)}
-.md-fold.open svg{transform:rotate(90deg)}
-
 /* one field: the head (label · required · counter, the description clamped to two lines), the control */
-.md-f{display:flex;flex-direction:column;gap:8px;min-width:0}
-.md-f-hd{display:flex;flex-direction:column;gap:2px}
-.md-f-lb{display:flex;align-items:baseline;gap:8px}
-.md-f-lb .l{font-size:13px;font-weight:600}
-.md-f-lb .r{font-size:12px;color:var(--text-3)}
-.md-f-lb .sp{flex:1}
-.md-f-lb .c{font-size:11px;color:var(--text-3)}
-.md-f-desc{font-size:12px;line-height:1.4;color:var(--text-3);display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;
-  overflow:hidden;text-wrap:pretty}
 .md-hint{font-size:12px;color:var(--text-2)}
-.rs-textarea.md-ta{height:auto;resize:vertical;padding:12px 14px;border-radius:12px;background:var(--surface-2);font-size:14px;line-height:1.5}
-.md-line{height:34px;box-sizing:border-box;padding:0 12px;border:0;outline:0;border-radius:10px;background:var(--surface-2);color:var(--text);
-  font:inherit;font-size:13px;min-width:0}
-.md-num{height:34px;width:200px;box-sizing:border-box;padding:0 12px;border:0;outline:0;border-radius:10px;background:var(--surface-2);
-  color:var(--text);font:400 13px/1 var(--font-num)}
-.md-line::placeholder,.md-num::placeholder{color:var(--text-3)}
-.md-line:focus,.md-num:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
-/* a select with ≤ 5 options: the .st-seg primitive at the form's size (28 high, 52 wide, the primary when on) */
-.st-seg.md-seg{display:flex;flex-wrap:wrap;gap:4px;padding:3px;font-size:13px;white-space:normal;align-self:flex-start;max-width:100%;box-sizing:border-box}
-.st-seg.md-seg>*{height:28px;min-width:52px;padding:0 12px;color:var(--text-2);font-weight:600}
-.st-seg.md-seg>.num{font-family:var(--font-num)}
-.st-seg.md-seg>.on{background:var(--primary);color:var(--on-primary)}
-/* more options: a dropdown with the chevron drawn in the tokens */
-.md-sel{position:relative;display:inline-flex;align-self:flex-start;max-width:320px;min-width:0}
-.md-sel select{appearance:none;-webkit-appearance:none;height:34px;max-width:320px;padding:0 34px 0 12px;border:0;outline:0;border-radius:10px;
-  background:var(--surface-2);color:var(--text);font:inherit;font-size:13px;cursor:pointer;text-overflow:ellipsis;min-width:0}
-.md-sel select:focus-visible{box-shadow:inset 0 0 0 1.5px var(--focus)}
-.md-sel .md-chev{position:absolute;right:12px;top:50%;margin-top:-6px;color:var(--text-3);pointer-events:none}
-.md-bool{appearance:none;display:flex;align-items:center;gap:10px;padding:0;border:0;background:transparent;color:var(--text-2);font:inherit;
-  font-size:13px;cursor:pointer;align-self:flex-start}
-.md-bool:focus-visible{outline:none}
-.md-bool:focus-visible .st-toggle{box-shadow:0 0 0 2px var(--focus)}
-.md-range{display:flex;align-items:center;gap:12px;max-width:420px}
-.md-range input[type="range"]{flex:1;min-width:0;accent-color:var(--text)}
-.md-rbox{width:52px;height:28px;flex:none;border-radius:8px;background:var(--surface-2);font-size:12px;display:flex;align-items:center;justify-content:center}
-/* an upload: 104 × 140, filled = its picture with a ✕ */
-.md-up{position:relative;width:104px;height:140px;border-radius:12px;overflow:hidden;background:#161412}
-.md-up>img,.md-upi>img,.md-insf .pic>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.st-dash.md-drop{width:104px;height:140px;gap:4px;padding:8px;font-size:12px;align-self:flex-start}
-.st-dash .plus{font-size:16px;line-height:1}
-.st-dash .or{color:var(--text-3)}
-/* uploads: 72 × 96 thumbs, the add slot, "1 / 14" */
-.md-ups{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
-.md-upi{position:relative;width:72px;height:96px;border-radius:10px;overflow:hidden;background:#161412}
-.st-dash.md-upadd{width:72px;height:96px;border-radius:10px;gap:2px;padding:4px;font-size:11px}
-.st-dash.md-upadd.busy{cursor:default;color:var(--text-3)}
-.md-upn{font-size:11px;color:var(--text-3);padding:0 0 2px 4px}
-/* a json list: "+ Add an element · 0 / 6", each element a JSON text */
-.md-items{display:flex;flex-direction:column;gap:8px}
-.md-item{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;background:var(--surface-2)}
-.md-item .hd{display:flex;align-items:center;gap:8px}
-.md-item .hd span{flex:1;font-size:12px;font-weight:600}
-.st-x.plain.md-ix{width:20px;height:20px;font-size:9px}
-.md-json{box-sizing:border-box;width:100%;resize:vertical;padding:8px 10px;border:0;outline:0;border-radius:8px;background:var(--surface);color:var(--text);
-  font:400 12px/1.45 var(--font-num)}
-.md-json.solo{padding:12px 14px;border-radius:12px;background:var(--surface-2)}
-.md-json:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
-.md-json::placeholder{color:var(--text-3)}
-.md-add{appearance:none;height:36px;padding:0 14px;border-radius:12px;border:1.5px dashed var(--line-strong);background:transparent;color:var(--text-2);
-  font:inherit;font-size:13px;cursor:pointer;align-self:flex-start}
-.md-add:hover{border-color:var(--text-3);color:var(--text)}
-.md-try:focus-visible,.md-reset:focus-visible,.md-fold:focus-visible,.md-add:focus-visible,.md-sel select:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-
-/* ── the runs under the form ── */
-.md-runs{display:flex;flex-direction:column;gap:12px;margin-top:32px;padding-top:22px;border-top:1px solid var(--line)}
-.md-runs-h{display:flex;align-items:baseline;gap:10px}
-.md-runs-h b{font-size:var(--t-lg);font-weight:700}
-.md-runs-h .n{font-size:13px;color:var(--text-3)}
-.md-runs-h .s{font-size:12px;color:var(--text-3)}
-.md-runs-none{height:120px;box-sizing:border-box;border-radius:16px;border:1.5px dashed var(--line-strong);display:flex;align-items:center;justify-content:center;
-  font-size:13px;color:var(--text-2);text-align:center;padding:0 16px}
-.md-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
-.md-tile{appearance:none;display:flex;flex-direction:column;gap:5px;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;
-  cursor:pointer;min-width:0}
-.md-tile:focus-visible{outline:none}
-.md-tile:focus-visible .md-tbox{box-shadow:0 0 0 2px var(--focus)}
-.md-tbox{position:relative;display:block;width:100%;aspect-ratio:9/16;border-radius:10px;overflow:hidden;background:#161412}
-.md-tbox>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.md-tbox>img.fit{object-fit:contain}
-/* working: the first input blurred (the prototype), the Studio's tint drifting over it (GenTint, .st-vtint) */
-.md-tbox>.blur{filter:blur(14px) saturate(.6);transform:scale(1.15)}
-.md-tbox>.st-vtint{z-index:1}
-.md-chip{position:absolute;z-index:2;height:20px;box-sizing:border-box;padding:0 7px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;
-  font-size:10.5px;display:flex;align-items:center;gap:3px;white-space:nowrap;pointer-events:none}
-.md-chip.num{font-family:var(--font-num)}
-.md-chip.tl{left:6px;top:6px}
-.md-chip.tr{right:6px;top:6px;z-index:3;padding-left:5px;max-width:calc(100% - 12px);overflow:hidden} /* above a failed run's tint: who started it stays readable */
-.md-chip.bl{left:6px;bottom:6px}
-.md-fail{position:absolute;inset:0;z-index:2;background:color-mix(in oklch,var(--bad) 34%,rgba(20,19,17,.85));color:#fff;display:flex;flex-direction:column;
-  justify-content:flex-end;gap:3px;padding:10px;font-size:11.5px;line-height:1.35;overflow:hidden}
-.md-fail b{font-weight:700}
-.md-fail span{opacity:.9;display:-webkit-box;-webkit-line-clamp:6;line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.md-when{font-size:11.5px;color:var(--text-3);padding:0 2px}
-
-/* ── the run column: .st-run (196) + a line on its left ── */
-.st-run.md-run{box-sizing:content-box;padding:2px 0 4px 18px;border-left:1px solid var(--line)}
-.md-tierh{font-size:12px;color:var(--text-3);padding:0 0 4px}
-.st-run.md-run>.md-tiers{flex-shrink:1;display:flex;flex-direction:column;gap:2px;overflow:auto;min-height:0}
-.md-tier{display:flex;align-items:baseline;gap:8px;padding:5px 8px;border-radius:8px;color:var(--text-3)}
-.md-tier.on{background:var(--surface-2);color:var(--text);font-weight:600}
-.md-tier .l{flex:1;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.md-tier .p{font-size:11px;white-space:nowrap}
-.md-cost{margin-top:auto;font-size:16px;font-weight:500;line-height:1.25}
-.md-lines{display:flex;flex-direction:column;gap:2px;min-height:44px}
-.md-lines>*{font-size:11px;line-height:1.35;color:var(--text-2)}
-.md-lines>.k{color:var(--text-3)}
-.md-lines>button.why,.md-pbar button.why{appearance:none;border:0;padding:0;background:none;font-family:var(--font-ui);text-align:left;color:var(--text);cursor:pointer}
-.md-lines>button.why:hover,.md-pbar button.why:hover{text-decoration:underline;text-underline-offset:2px}
-.md-lines>button.why:focus-visible,.md-pbar button.why:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:4px}
-.st-primary.md-go{flex:none;margin-top:6px;height:44px;font-size:14px}
-.st-primary.md-go .k{font-size:11px;opacity:.55}
-
-/* ── a run's lightbox rail (MediaLightbox: data-theme="dark", so the tokens read light on glass) ── */
-.md-lbr{display:flex;flex-direction:column;gap:14px}
-.md-lbr .hd{display:flex;flex-direction:column;gap:3px}
-.md-lbr .hd b{font-size:16px;font-weight:700}
-.md-lbr .hd span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2)}
-.md-lbr .facts>div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
-.md-lbr .facts span{color:var(--text-2)}
-.md-lbr .facts b{font-size:12px;font-weight:400;text-align:right}
-.md-lberr{margin:0;font-size:12px;line-height:1.45;color:var(--text);background:var(--bad-soft);border-radius:12px;padding:8px 10px;overflow-wrap:anywhere}
-/* the Why fold is slice G's (RailBits.WhyFold, .st-lbwritten.st-why — stone.css); the sent line is History's dim line */
-.md-lbr .hd .sent{display:block;font-size:12px;color:var(--text-3)}
-.md-insbtn{appearance:none;display:flex;align-items:center;gap:8px;padding:0;border:0;background:transparent;color:var(--text);font:inherit;
-  font-size:13px;font-weight:600;text-align:left;cursor:pointer}
-.md-insbtn .n{font-weight:400;color:var(--text-3)}
-.md-insbtn svg{transition:transform var(--m-fade)}
-.md-insbtn.open svg{transform:rotate(90deg)}
-.md-insbtn:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:4px}
-.md-ins{display:flex;flex-direction:column;gap:8px;margin-top:-4px}
-.md-ins>div{display:flex;flex-direction:column;gap:3px;min-width:0}
-.md-ins .k{font-size:11.5px;color:var(--text-3)}
-.md-ins .v{font-size:12px;line-height:1.45;color:var(--text-2);word-break:break-word;white-space:pre-wrap}
-.md-insf{display:flex;flex-wrap:wrap;gap:6px}
-.md-insf .pic{position:relative;width:48px;height:64px;border-radius:6px;overflow:hidden;background:#161412;display:block}
-.md-lbgo{display:flex;gap:8px}
-.md-lbgo button{appearance:none;flex:1;height:44px;border:0;border-radius:var(--r-pill);font:inherit;cursor:pointer}
-.md-lbgo .reuse{background:var(--primary);color:var(--on-primary);font-weight:700}
-.md-lbgo .dl{background:var(--primary-soft);color:var(--text);font-weight:600}
-.md-lbgo .dl:disabled{opacity:.45;cursor:default}
-.md-lbgo button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.rs-lb-media.md-lbfail{width:min(420px,86vw);aspect-ratio:9/16;max-height:80vh;box-sizing:border-box;border-radius:14px;display:flex;flex-direction:column;
-  justify-content:center;align-items:center;gap:6px;padding:24px;text-align:center;color:#fff;
-  background:color-mix(in oklch,var(--bad) 30%,rgba(20,19,17,.88))}
-.rs-lb-media.md-lbfail b{font-weight:700}
-.rs-lb-media.md-lbfail span{font-size:13px;opacity:.85;overflow-wrap:anywhere}
 
 /* ═══ phone 1c: one scrolling column; the picker in a bottom sheet; the cost + Run pinned above the tab bar ═══ */
 @media (max-width:700px){
-  .md-phone{padding:0 16px 140px}
-  .md-pbtn{appearance:none;display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;min-height:56px;padding:8px 14px;margin-bottom:18px;
-    border:0;border-radius:16px;background:var(--surface-2);color:var(--text);font:inherit;text-align:left;cursor:pointer}
-  .md-pbtn .t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
-  .md-pbtn .t b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .md-pbtn .t>span{font-size:12px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .md-pbtn svg{flex:none;color:var(--text-2)}
-  .md-fields,.md-fhead,.md-note{max-width:none}
-  .md-grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
-  .md-num{width:100%}
-  .md-line,.md-num,.md-sel select{height:40px;font-size:16px}
-  .rs-textarea.md-ta,.md-json{font-size:16px}
   .md-search input{font-size:16px}
-  /* the pinned bar: the cost + the first reason (else the note) · Run 132 × 48 */
-  .md-pbar{position:fixed;left:0;right:0;bottom:var(--ph-tab,50px);z-index:30;display:flex;align-items:center;gap:12px;padding:10px 16px;
-    background:var(--raised);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(60,50,30,.08)}
-  .md-pbar .c{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-  .md-pbar .b{font-size:16px;font-weight:500}
-  .md-pbar .l{font-size:11px;line-height:1.35;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .md-pbar .l.why{color:var(--text)}
-  .st-primary.md-pgo{flex:none;width:132px;height:48px;font-size:15px}
   /* the picker as the bottom sheet (stone.css's one sheet treatment), its list scrolling inside: 78 % high */
-  .st-sheet.md-psheet:not(#_){height:78vh;height:78dvh;display:flex;flex-direction:column;padding:0 16px 16px;overflow:hidden}
   .md-pick.sheet{width:auto;flex:1;min-height:0}
   .md-pick.sheet .md-search{height:44px;padding:0 14px}
   .md-pick.sheet .md-kinds>button{height:34px;padding:0 12px;font-size:13px}
@@ -248,6 +56,4 @@
   .md-pick.sheet .md-row{min-height:52px;padding:6px 10px}
   .md-pick.sheet .md-row .nm{font-size:14px}
   .md-pick.sheet .md-row .pr{font-size:12px}
-  /* toasts above the pinned bar */
-  .st-panel:has(.md-pbar) .rs-toasthost:not(#_){bottom:calc(var(--ph-tab, 50px) + 84px)}
 }

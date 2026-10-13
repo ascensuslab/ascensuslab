@@ -13,8 +13,8 @@
 //   the runs — runStage (sending · queued · generating · done · failed), runAgent (the token's name), runWhen
 //     ("just now" · "4 min ago" · "18:41" · "yest. 21:03" · "26 Sep 18:52"), runCostText, runFirstInput, runLength;
 //   the estimate route's helper — estimableInputs (the inputs minus every one an error names);
-//   History's Reuse on a run — runHref ("/models?run=<generationId>"), readRunParam / withoutRunParam (the page reads the
-//     param once and takes it out of the address).
+//   History's Reuse on a run — runHref ("/playground?run=<generationId>" since U4), readRunParam / withoutRunParam (the
+//     page reads the param once and takes it out of the address).
 // The provider is never named (docs/MODELS.md): nothing here prints a model's id or a provider URL.
 
 import type { CatalogEntry, CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "@/lib/models/types";
@@ -632,10 +632,11 @@ export function runTime(j: Pick<Job, "startedAt" | "completedAt">): string | nul
   return s > 0 ? `${Math.round(s)} s` : null;
 }
 
-// ── History's Reuse on a run: /models?run=<generationId> ──────────────────────────────────────────────────────────
+// ── History's Reuse on a run: /playground?run=<generationId> ──────────────────────────────────────────────────────
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** where History's Reuse sends a model run: the page loads the row, picks its model, fills the form */
-export const runHref = (generationId: string): string => `/models?run=${encodeURIComponent(generationId)}`;
+/** where History's Reuse sends a model run (slice U4, 2026-10-12 — was the old Models page's run address): /playground reads the row's model
+ *  and opens /playground/<model>?run=<id>, which fills the form from the run (src/app/(app)/playground/page.tsx) */
+export const runHref = (generationId: string): string => `/playground?run=${encodeURIComponent(generationId)}`;
 /** the run a /models address asks for (`?run=<uuid>`), or null */
 export function readRunParam(search: string): string | null {
   const id = new URLSearchParams(search).get("run")?.trim() ?? "";

@@ -14,7 +14,7 @@
 // "balance unavailable" (title = why) when Atlas or the server could not say.
 
 import { useEffect, useRef, useState } from "react";
-import { openAddAtlasKeyDialog, useKeyMeta } from "@/components/rail/AccountPopover";
+import { openAddAtlasKeyDialog, useKeyMeta } from "@/components/shell/KeyMeta";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { readKeyState, type KeyInfo } from "@/lib/atlasKeys";

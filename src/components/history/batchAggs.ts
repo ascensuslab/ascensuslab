@@ -1,0 +1,179 @@
+// The old Bulk batches as History lists them (bulk_batches + the aggregates of their generations): fetchBatchAggs /
+// aggregateGens. Moved here from Bulk's batchData.ts when Bulk and its monitor were retired (Hairline U8, 2026-10-13 —
+// HAIRLINE_PLAN D10: "old rows keep rendering"); the bulk_batches rows stay readable, nothing writes new ones from the
+// app (the MCP's carousel batch tools still do).
+
+import { createClient } from "@/lib/supabase/client";
+import { gpuUsd } from "@/lib/pricing";
+import { pageAll } from "@/lib/pageAll";
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
+const posNum = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+export type BatchAgg = {
+  id: string;
+  name: string | null;
+  total: number;
+  status: string;
+  /** bulk_batches.params as stored (a Wan / Photos / Upscale / Carousels batch's frozen inputs) */
+  params: Record<string, unknown> | null;
+  created_at: string;
+  done: number;
+  failed: number;
+  running: number; // gen-backed, non-terminal
+  thumbs: string[];
+  /** Wan and upscale batches: Σ params.atlasUsd of the non-failed generations (the user's Atlas key)
+   *  — an upscale batch's "$x on the Atlas key" (sent clips only; no estimate for what is not sent) */
+  atlasUsd?: number;
+  /** Wan batches: Σ params.analysisUsd (Gemini, app spend) */
+  analysisUsd?: number;
+  /** Photos (swap) batches: the graded images of the completed generations (a photo gives 1–3; 4 on a batch from before the cap, 2026-09-29) */
+  images?: number;
+  /** Photos (swap) batches, app spend so far: Σ gpuSeconds × $0.00044 of the completed
+   *  generations + Σ promptMeta.usd of every generation (Gemini) — no estimate for what still runs */
+  swapUsd?: number;
+  /** Carousels batches: the done slides (completed slide rows of each photo's newest carousel) */
+  slides?: number;
+};
+
+export type AggGen = {
+  batch_id: string;
+  status: string;
+  image_urls: string[] | null;
+  atlasUsd?: unknown;
+  analysisUsd?: unknown;
+  /** swap rows (Bulk › Photos): images per photo, the worker's outputs, RunPod seconds, Gemini's cost */
+  swapBatch?: unknown;
+  swapOutputs?: unknown;
+  gpuSeconds?: unknown;
+  promptUsd?: unknown;
+  /** carousel slide rows (Bulk › Carousels): the carousel's id and the photo (bulk item) it belongs to */
+  carouselId?: unknown;
+  itemId?: unknown;
+};
+/** the generations columns a batch row aggregates (the Wan costs and the swap figures as JSON
+ *  paths — the rest of params stays on the server) */
+const AGG_GEN_COLS =
+  "batch_id, status, image_urls, atlasUsd:params->atlasUsd, analysisUsd:params->analysisUsd, " +
+  "swapBatch:params->swap->batch, swapOutputs:params->swapOutputs, gpuSeconds:params->gpuSeconds, promptUsd:params->promptMeta->usd, " +
+  "carouselId:params->carousel->>id, itemId:params->bulk->>itemId";
+export type Agg = {
+  done: number;
+  failed: number;
+  running: number;
+  thumbs: string[];
+  atlasUsd: number;
+  analysisUsd: number;
+  images: number;
+  swapUsd: number;
+  slides: number;
+};
+/** A completed swap row's graded images: the worker's "output" outputs, else params.swap.batch,
+ *  else half its image_urls (graded first, then raw) — swapGradedUrls' rule, on the JSON paths. */
+function gradedCount(g: AggGen): number {
+  const outs = Array.isArray(g.swapOutputs)
+    ? g.swapOutputs.filter((o) => obj(o).prefix === "output" && typeof obj(o).url === "string").length
+    : 0;
+  if (outs) return outs;
+  const n = Number(g.swapBatch);
+  if (Number.isInteger(n) && n > 0) return Math.min(n, g.image_urls?.length ?? n);
+  return Math.ceil((g.image_urls?.length ?? 0) / 2);
+}
+/** per batch: done / failed / running counts, ≤ 5 thumbs, the Wan costs, and the swap figures
+ *  (exported for scripts/swap-bulk-golden.mts). A carousels batch (its rows carry a carousel id): the
+ *  counts are PHOTOS — per photo its newest carousel (the rows come in created_at order): running while
+ *  any slide runs, failed when every slide failed, else done — and `slides` = the done slides of those
+ *  carousels; its atlasUsd / analysisUsd are the slide rows' sums as for any Atlas row. */
+export function aggregateGens(gens: readonly AggGen[]): Map<string, Agg> {
+  const agg = new Map<string, Agg>();
+  // carousels: batch → item → its newest carousel id, and carousel → its slide statuses
+  const newest = new Map<string, Map<string, string>>();
+  const slideStatus = new Map<string, string[]>();
+  for (const g of gens) {
+    let a = agg.get(g.batch_id);
+    if (!a) {
+      a = { ...EMPTY_AGG, thumbs: [] };
+      agg.set(g.batch_id, a);
+    }
+    // a swap row: params.swap.batch is a number (the JSON path is null on every other row)
+    const swap = g.swapBatch !== null && g.swapBatch !== undefined;
+    if (typeof g.carouselId === "string" && g.carouselId) {
+      const it = typeof g.itemId === "string" && g.itemId ? g.itemId : `carousel:${g.carouselId}`;
+      const m = newest.get(g.batch_id) ?? new Map<string, string>();
+      m.set(it, g.carouselId);
+      newest.set(g.batch_id, m);
+      const st = slideStatus.get(g.carouselId) ?? [];
+      st.push(g.status);
+      slideStatus.set(g.carouselId, st);
+    }
+    if (g.status === "completed") {
+      a.done++;
+      // a swap row's image_urls[0] is its first GRADED image (the worker orders them graded first)
+      if (a.thumbs.length < 5 && g.image_urls?.[0]) a.thumbs.push(g.image_urls[0]);
+      if (swap) {
+        a.images += gradedCount(g);
+        a.swapUsd += gpuUsd(posNum(g.gpuSeconds));
+      }
+    } else if (g.status === "failed") a.failed++;
+    else a.running++;
+    if (g.status !== "failed") a.atlasUsd += posNum(g.atlasUsd); // failed runs are never billed
+    a.analysisUsd += posNum(g.analysisUsd);
+    if (swap) a.swapUsd += posNum(g.promptUsd); // Gemini wrote (and billed) every attempt's prompt
+  }
+  // a carousels batch counts photos, not rows
+  for (const [batchId, items] of newest) {
+    const a = agg.get(batchId);
+    if (!a) continue;
+    a.done = 0;
+    a.failed = 0;
+    a.running = 0;
+    a.slides = 0;
+    for (const cid of items.values()) {
+      const st = slideStatus.get(cid) ?? [];
+      a.slides += st.filter((x) => x === "completed").length;
+      if (st.some((x) => x === "pending" || x === "processing")) a.running++;
+      else if (st.length && st.every((x) => x === "failed")) a.failed++;
+      else a.done++;
+    }
+  }
+  return agg;
+}
+const EMPTY_AGG: Agg = { done: 0, failed: 0, running: 0, thumbs: [], atlasUsd: 0, analysisUsd: 0, images: 0, swapUsd: 0, slides: 0 };
+
+/** The newest `limit` batches (optionally only those since `sinceIso`) with their aggregates —
+ *  History's Batches scope reads through here. */
+export async function fetchBatchAggs(limit: number, sinceIso?: string): Promise<BatchAgg[]> {
+  const supabase = createClient();
+  // Archived batches stay off the list (phase-ag, 2026-09-26); the monitor still opens one by
+  // direct link, and the generations aggregate below is per listed batch, so it needs no filter.
+  let q = supabase
+    .from("bulk_batches")
+    .select("id, name, total, status, params, created_at")
+    .is("archived_at", null)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (sinceIso) q = q.gte("created_at", sinceIso);
+  const { data: batches } = await q;
+  const list = (batches ?? []) as Omit<BatchAgg, "done" | "failed" | "running" | "thumbs">[];
+  if (list.length === 0) return [];
+  // paged past the PostgREST 1,000-row clamp — 30 batches can own more (History reads 100);
+  // the clamp is what once blanked History's newest rows
+  const gens = await pageAll<AggGen>((from, to) =>
+    supabase
+      .from("generations")
+      .select(AGG_GEN_COLS)
+      .in("batch_id", list.map((b) => b.id))
+      .order("created_at")
+      .range(from, to)
+      .returns<AggGen[]>(),
+  );
+  const agg = aggregateGens(gens);
+  return list.map((b) => ({
+    ...b,
+    ...(agg.get(b.id) ?? EMPTY_AGG),
+  }));
+}

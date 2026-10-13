@@ -1,33 +1,23 @@
 import type { Metadata, Viewport } from "next";
-import { Figtree, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import "./rs.css";
 import "./stone.css";
+// Hairline (slice U0, 2026-10-12): the --m-* tokens, the system font, the ground, the strip — AFTER stone.css so the
+// font names it redefines win
+import "./hairline.css";
 import { ConfirmHost } from "@/components/ui/Dialog";
 
-// Stone type (REDESIGN_2026-09 §1): Figtree for UI, JetBrains Mono only for ids,
-// seeds, sizes, times and money. Self-hosted at build via next/font; stone.css
-// consumes the variables (--font-ui / --font-num).
-const figtree = Figtree({
-  variable: "--font-figtree",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const jbMono = JetBrains_Mono({
-  variable: "--font-jbmono",
-  subsets: ["latin"],
-  weight: ["400", "500"],
-});
+// Type (docs/HAIRLINE_PLAN.md D4): the system stack, no web fonts — next/font (Figtree, JetBrains Mono) went in U0;
+// hairline.css sets --font-ui / --font-num to the system UI and mono stacks.
 
 // Runs before paint: resolves the theme (tri-state, per-device) so nobody
-// flashes the wrong one. Mirrors src/lib/theme.ts — keep in sync: an explicit
-// choice wins, "system" follows the OS, and dark (the design target) is the
-// fallback when nothing is stored and matchMedia is unavailable.
-const THEME_BOOT = `(function(){var p=null;try{p=localStorage.getItem("rs.theme")}catch(e){}var d=p==="dark"||(p!=="light"&&(typeof matchMedia!=="function"||matchMedia("(prefers-color-scheme: dark)").matches));document.documentElement.dataset.theme=d?"dark":"light"})()`;
+// flashes the wrong one. Mirrors src/lib/theme.ts (getThemePref + resolveTheme) — keep in sync: "dark" is dark,
+// "system" follows the OS, and anything else — nothing stored included — is LIGHT, the default (D3; flipped from dark
+// together with theme.ts in U0).
+const THEME_BOOT = `(function(){var p=null;try{p=localStorage.getItem("rs.theme")}catch(e){}var d=p==="dark"||(p==="system"&&typeof matchMedia==="function"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"})()`;
 
 export const metadata: Metadata = {
-  title: "Realstagram Studio",
+  title: "Realstagram",
   description: "Realstagram — videos and photos of your AI characters, on your own key.",
 };
 
@@ -47,7 +37,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${figtree.variable} ${jbMono.variable} h-full antialiased`}
+      className="h-full antialiased"
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
@@ -55,7 +45,7 @@ export default function RootLayout({
             the first thumb request */}
         <link rel="preconnect" href="https://storage.realstagram.ai" />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
-        {/* the (app) layout's dock + panel own all chrome (Stone shell) */}
+        {/* the (app) layout's strip + panel own all chrome (the Hairline shell, U0) */}
         {children}
         {/* drop 12: the one confirm surface the promise service renders into */}
         <ConfirmHost />

@@ -1,5 +1,18 @@
 # To Implement — parked features (designs ready, build on Daniel's go)
 
+## Hairline — not in R1 (parked, named — docs/HAIRLINE_PLAN.md §7, 2026-10-12; recorded by U8 2026-10-13)
+- **The invite store + the sign-up route** — accounts stay provisioned by hand; U7 built the Create account view only.
+- **Custom SMTP + the token-hash email template** for sign-in mail (Supabase Free sends few emails an hour).
+- **The voice player** — the Voice tile ships empty (D7); the player and the asset role later.
+- **Seedance / transcribe** — not in the toolset yet (a talking or lip-synced clip needs Seedance 2.5; content rules).
+- **The Vercel / Supabase Pro plans** — at the commercial step (E6), with the subscription billing path (D5).
+- **The worker as the default (R2)** — E5 built Trigger.dev behind `WORKFLOWS_WORKER=trigger`; the minute tick stays the net.
+- **WASM scripts** — the Script node stays `node:vm` (D6) until scripts move to a WASM interpreter or the worker (E6).
+- **The subscription billing path** (app-billed generation, a pooled key + a margin — not designed, parked by Daniel).
+- **The step-by-step task flows the designer listed** (round 7).
+- **After R1, on Daniel's word:** drop migrations for any retired table (plan §3 — `bulk_batches` / `bulk_items` stay: the
+  MCP's carousel batches write them); the in-app agent A3 (R2).
+
 **2026-10-06 — Board and Describe removed** on Daniel's decision ("completely remove the Describe and
 Board features, remove them completely from live and any connection to them, they are useless"): the
 /board and /describe pages and their API routes, the dock items, History › Describes, the describe lines

@@ -75,6 +75,10 @@ export type TrendingItem = {
   source?: string;
   /** a profile's reel: whose (optional; null / absent on a trend, even one with a "profile:" id) */
   profile?: { handle: string } | null;
+  /** a profile reel's copy of its profile's `models` (GET /api/v1/profiles/{handle}/reels only — the agency's
+   *  2026-10-12 note, docs/TRENDING_PROFILE_MODELS_2026-10-12.md); absent when the answer does not carry it. Trending's
+   *  "our character" reads it after the reel's own `models` (U6 — round 7 CHANGES §9 "Data mapping") */
+  profile_models?: string[];
 };
 
 /** A profile the agency follows (GET /api/v1/profiles, 2026-09-30) — its reels are a library of their own. */
@@ -94,6 +98,9 @@ export type TrendingProfile = {
   status: string;
   /** the history's expected size while downloading, when the agency says it (not in its answer today) */
   expected_count: number | null;
+  /** the agency models the profile is assigned to (2026-10-12; `[]` = unassigned) — absent when the answer does not
+   *  carry it (an older answer, the mock). Trending maps them to our character (U6 — CHANGES §9 "Data mapping") */
+  models?: string[];
 };
 
 /** GET /api/v1/profiles/{handle}/reels → one profile's page */

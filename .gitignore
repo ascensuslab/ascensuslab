@@ -21,3 +21,6 @@ build/
 
 # local-only archive (zips, payload samples, old agent logs) — never tracked
 archive/local/
+
+# Trigger.dev
+.trigger

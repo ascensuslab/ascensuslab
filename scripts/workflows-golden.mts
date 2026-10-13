@@ -1228,9 +1228,10 @@ async function throwsStore(fn: () => Promise<unknown>, status: number, re?: RegE
   const rows = db.tables.workflow_runs;
   check("C4 createRun (one run): one row, queued, due now, the estimate on cost",
     rows.length === 1 && run.id === RUN && run.status === "queued" && run.next_wake_at === run.created_at && run.cost.estimatedUsd === est.usd && run.cost.llmUsd === 0, run);
-  check("C4 … the snapshot, the counts, the character in params, concurrency 2, no steps made",
+  // E1 (2026-10-12): the default concurrency is 8 (WORKFLOW_LIMITS.defaultConcurrency — the agent's batches ran 2 at a time)
+  check("C4 … the snapshot, the counts, the character in params, concurrency 8 (the default, E1), no steps made",
     eq(run.definition, def) && eq(run.counts, { steps: 4, done: 0, running: 0, failed: 0, skipped: 0, pending: 4 }) && S.runCharacterId(run) === CHAR &&
-      run.params.note === "why" && run.concurrency === 2 && db.tables.workflow_steps.length === 0 && run.items === null);
+      run.params.note === "why" && run.concurrency === 8 && T.WORKFLOW_LIMITS.defaultConcurrency === 8 && db.tables.workflow_steps.length === 0 && run.items === null);
   check("C4 … the row written = the row answered", eq(rows[0], run));
   check("C4 … one insert, a narrow select (id)", db.calls.filter((c) => c.op === "insert").length === 1 && db.calls[0].cols === "id");
   const upper = await S.createRun(asAdmin(new FakeDb()), { id: RUN.toUpperCase(), userId: UID, workflow: { id: null, slug: null, name: "x", version: 1, definition: def },

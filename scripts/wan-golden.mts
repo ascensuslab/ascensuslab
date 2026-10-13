@@ -85,13 +85,11 @@ process.exit(all && bulk ? 0 : 1);
 // ── Bulk › Clips: a clip's own references (per-clip Misc, 2026-09-30) ─────────────────────────
 // batch-wan's pure parts (docs/CHARACTERS_BULK_WAN.md "Per-clip Misc"; opus5-changes/2026-09-30-bulk-clip-misc):
 // readClipLooks → resolveClipLooks → the item snapshot → wanItemJob (the tokens renumber per clip; the
-// per-clip checkJob), the Reuse round trip (wanItemView / wanSeedOf → wanOverrideOfSeed → wanBatchBody).
+// per-clip checkJob). (The Reuse round trip through Bulk's monitor and staging went with Bulk — U8.)
 // The prompt cases above are untouched; this block prints its own count. Offline, pure.
 async function bulkClipChecks(): Promise<boolean> {
   const { checkJob, uploads: ups } = await import("@/lib/wan/compose");
   const { clipLookIds, readClipLooks, resolveClipLooks, wanItemJob } = await import("@/lib/bulkWan");
-  const { wanItemView, wanSeedOf, wanBatchView } = await import("@/components/bulk/batchData");
-  const { wanBatchBody, wanCleanProps, wanOverrideOfSeed, withClipPropAdded, withClipPropRemoved, withClipProps } = await import("@/components/bulk/useBulkStaging");
   type WanItemParams = import("@/lib/bulkWan").WanItemParams;
   type WanBatchParams = import("@/lib/bulkWan").WanBatchParams;
   let pass = 0, total = 0;
@@ -174,70 +172,8 @@ async function bulkClipChecks(): Promise<boolean> {
   }
   ok("C the same six with no outfit → 10 pictures, fine", fine);
 
-  // D · Reuse: wanItemView / wanSeedOf (an item without `props` = the batch's)
-  ok("D wanItemView: own list / own [] / absent", eq(wanItemView({ props: [HAT] }).props, [HAT]) && eq(wanItemView({ props: [] }).props, []) && !("props" in wanItemView({ name: "c" })));
-  ok("D wanItemView drops a malformed entry", eq(wanItemView({ props: [{ url: 5, label: "x" }, SHOES, { url: BAG.url, label: "" }] }).props, [SHOES]));
-  const view = wanBatchView({ kind: "wan", characterId: "c1", characterName: "Aria", character: batch.character, outfitId: null, background: null, backgroundId: null, props: [BAG], notes: "", extra: "", describe: false, analyze: true, settings: { resolution: "480p", ratio: "adaptive", duration: "auto" }, costPerItem: 0, clips: 4 });
-  const items = [
-    { source_url: `${S}/c1.mp4`, params: { props: [HAT] } },
-    { source_url: `${S}/c2.mp4`, params: { props: [] } },
-    { source_url: `${S}/c3.mp4`, params: { name: "c3" } },
-    { source_url: `${S}/c4.mp4`, params: { outfitId: null, props: [SHOES, BAG] } },
-  ];
-  const seed = view ? wanSeedOf(view, items) : null;
-  ok("D wanSeedOf: the own lists ride in overrides[url].props", !!seed && eq(seed.overrides?.[`${S}/c1.mp4`], { props: [HAT] }) && eq(seed.overrides?.[`${S}/c2.mp4`], { props: [] }) && eq(seed.overrides?.[`${S}/c4.mp4`], { outfitId: null, props: [SHOES, BAG] }), seed?.overrides);
-  ok("D wanSeedOf: a clip on the batch's list has no override; the batch's Misc stays the seed's", !!seed && !(`${S}/c3.mp4` in (seed.overrides ?? {})) && eq(seed.props, [BAG]));
-  const old = view ? wanSeedOf(view, [{ source_url: `${S}/o.mp4`, params: { notes: "n" } }]) : null;
-  ok("D a batch from before this slice: no props key (= the batch's)", !!old && eq(old.overrides?.[`${S}/o.mp4`], { notes: "n" }));
-
-  // E · the client: the seed's override, the clean list, the body
-  ok("E wanOverrideOfSeed: own list / own [] / absent / null", eq(wanOverrideOfSeed({ props: [HAT] })?.props, [HAT]) && eq(wanOverrideOfSeed({ props: [] })?.props, []) && !("props" in (wanOverrideOfSeed({ notes: "n" }) ?? {})) && wanOverrideOfSeed(null) === null);
-  ok("E wanOverrideOfSeed: a foreign / unlabelled entry is dropped", eq(wanOverrideOfSeed({ props: [{ url: "https://evil.example/x.jpg", label: "x" }, HAT, { url: BAG.url, label: "@x" }] })?.props, [HAT]));
-  ok("E wanCleanProps: ≤ 6, trimmed", eq(wanCleanProps(seven)?.length, 6) && eq(wanCleanProps([{ url: HAT.url, name: " hat.jpg ", label: " the straw hat " }]), [HAT]) && wanCleanProps("x") === undefined);
-  const character = {
-    id: "c1", user_id: U, name: "Aria", gender: "woman" as const, template_id: null, notes: "", extra: "", settings: {}, default_outfit_id: null,
-    avatar_url: null, created_at: "", updated_at: "", assets: { face: [], body: [], expressions: [] }, default_outfit: null,
-  };
-  const form = {
-    characterId: "c1", outfitId: undefined, backgroundId: null, notes: "", extra: "", describe: false, analyze: true,
-    settings: { resolution: "480p" as const, ratio: "adaptive" as const, duration: "auto" as const, audio: true },
-    props: [{ uid: "b1", url: BAG.url, label: BAG.label }, { uid: "b2", url: "", label: "still uploading" }], refPicks: {},
-  };
-  const clip = (id: string) => ({ id, url: `${S}/uploads/${U}/${id}.mp4`, name: `${id}.mp4`, duration: 6, width: 720, height: 1280 });
-  const body = wanBatchBody({
-    form, character, wardrobe: [],
-    clips: ["c1", "c2", "c3", "c4"].map(clip),
-    overrides: {
-      c1: { on: false, notes: "", extra: "", duration: null, props: [HAT] },
-      c2: { on: false, notes: "", extra: "", duration: null, props: [] },
-      c4: { on: true, notes: "wet hair", extra: "", duration: null, outfitId: null, props: [SHOES, BAG] },
-    },
-  });
-  ok("E wanBatchBody: the batch's Misc = its ready references", eq(body.props, [BAG]));
-  ok("E wanBatchBody: clips[i].overrides.props — own / [] / none / beside a look", eq(body.clips.map((c) => c.overrides ?? null), [{ props: [HAT] }, { props: [] }, null, { outfitId: null, props: [SHOES, BAG] }]), body.clips.map((c) => c.overrides));
-  // the round trip: the body → the route's read → the snapshot → Reuse → the body again
-  const back = readClipLooks(body.clips as unknown as Record<string, unknown>[], lbl);
-  const snap = back.ok ? resolveClipLooks(back.looks.map(({ props }) => (props ? { props } : {})), [], lbl) : null;
-  const again = snap?.ok && view
-    ? wanSeedOf(view, body.clips.map((c, i) => ({ source_url: c.url, params: snap.params[i] })))
-    : null;
-  const reOv = Object.fromEntries(body.clips.map((c) => [c.url, wanOverrideOfSeed(again?.overrides?.[c.url])?.props ?? null]));
-  ok("E round trip: body → snapshot → Reuse seed → the same own lists", eq(Object.values(reOv), [[HAT], [], null, [SHOES, BAG]]), reOv);
-
-  // F · the store's setters (pure steps): a selection of several clips, copy-on-write from the batch's
-  const O0 = { on: false, notes: "", extra: "", duration: null };
-  const prev = { c1: { ...O0, props: [HAT] }, c3: { ...O0, props: seven.slice(0, 6) }, c4: { ...O0, outfitId: null, notes: "n", on: true } };
-  const added = withClipPropAdded(prev, ["c1", "c2", "c3", "c4"], [BAG], SHOES);
-  ok("F add, select-many: own + it / the batch's copy + it / a full one untouched / a look kept", eq(added.c1.props, [HAT, SHOES]) && eq(added.c2.props, [BAG, SHOES]) &&
-    added.c3 === prev.c3 && eq(added.c4, { ...prev.c4, props: [BAG, SHOES] }), added);
-  ok("F add: the previous overrides are not mutated", eq(prev.c1.props, [HAT]) && !("c2" in prev));
-  const removed = withClipPropRemoved(prev, ["c1", "c2"], [BAG, SHOES], 0);
-  ok("F remove index 0: own [hat] → [] (none for it) · the batch's [bag, shoes] → [shoes]", eq(removed.c1.props, []) && eq(removed.c2.props, [SHOES]), removed);
-  ok("F remove past a list leaves it", withClipPropRemoved(prev, ["c1"], [], 3).c1 === prev.c1);
-  const set = withClipProps(prev, ["c1", "c2"], [SHOES]);
-  ok("F set for every selected clip (like setClipLook)", eq(set.c1.props, [SHOES]) && eq(set.c2.props, [SHOES]) && set.c1.props !== set.c2.props);
-  const toBatch = withClipProps(prev, ["c1", "c4"], undefined);
-  ok("F back to the batch's: the props key goes, the rest stays", !("props" in toBatch.c1) && eq(toBatch.c4, prev.c4));
+  // (D · Reuse and E / F · the staging — Bulk's batchData / useBulkStaging — went with Bulk, Hairline U8 2026-10-13;
+  // batch-wan's pure parts in lib/bulkWan stay: the MCP's carousel batches build on them)
 
   console.log(`${pass}/${total} bulk per-clip checks (Misc per clip · batch-wan's pure parts)${pass === total ? "" : " — FAILED"}`);
   return pass === total;

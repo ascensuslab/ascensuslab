@@ -1,0 +1,61 @@
+"use client";
+
+// openLibrary(...) — the one way to open the Library (Hairline U5; round 7 CHANGES §7 "Library": opened from the
+// Character node's outfit field, the Run popover's Character row ("Change"), the Change-inputs view ("Change in the
+// Library"), the character page's default outfit, the Plan rows). It renders the Library into its own root on
+// document.body (no provider needed in the opener), one at a time: a second call replaces the first. Returns a
+// function that closes it.
+//   openLibrary({ for: "Sidewalk", folder: "outfits", current: outfit?.id ?? null, onPick: (item) => … })
+//   - for: the row / node's label for the context line ("Picking an outfit for Sidewalk"; "the Character node")
+//   - folder: the folder to open in · current: the picked item's id or URL, null = None (keeps own clothes)
+//   - onPick(item | null): null = None; the Library closes itself after a pick · onClose / onChange: optional
+
+import { createRoot, type Root } from "react-dom/client";
+import type { WardrobeItem } from "@/lib/wardrobe";
+import Library, { type LibraryProps } from "./Library";
+
+export type OpenLibraryOptions = {
+  for?: string;
+  folder?: string;
+  current?: string | null;
+  /** show the None tile (default true) */
+  none?: boolean;
+  onPick: (item: WardrobeItem | null) => void;
+  onClose?: () => void;
+  onChange?: () => void;
+};
+
+let host: HTMLDivElement | null = null;
+let root: Root | null = null;
+let seq = 0;
+
+export function openLibrary(opts: OpenLibraryOptions): () => void {
+  if (typeof document === "undefined") return () => {};
+  // the window's styles travel with the first open (a route that uses the Library often may import
+  // "@/components/library/library.css" up front, as the character page does, so the first frame is styled)
+  void import("./library.css");
+  if (!host || !host.isConnected) {
+    host = document.createElement("div");
+    host.setAttribute("data-library-host", "");
+    document.body.appendChild(host);
+    root = createRoot(host);
+  }
+  const my = ++seq;
+  const close = () => {
+    if (my !== seq) return; // a newer Library replaced this one
+    seq++;
+    root?.render(null);
+    opts.onClose?.();
+  };
+  const props: LibraryProps = {
+    for: opts.for,
+    folder: opts.folder,
+    current: opts.current,
+    none: opts.none,
+    onPick: opts.onPick,
+    onChange: opts.onChange,
+    onClose: close,
+  };
+  root?.render(<Library key={my} {...props} />);
+  return close;
+}

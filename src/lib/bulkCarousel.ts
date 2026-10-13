@@ -2,7 +2,7 @@
 // forget about bulk"): photos × ONE character, each photo ONE carousel — the Studio's Carousel mode
 // (docs/CAROUSELS.md "In the app", startCarousel) run once per photo: one Gemini reading of the photo,
 // then one Nano Banana edit per planned slide on the user's own Atlas key (BYOK). What the two routes
-// (/api/bulk/batch-carousel, /api/bulk/generate-carousel), the engine (batchEngineCore.ts runCarousel),
+// (Bulk's two carousel routes and its engine — retired in U8; the MCP's carousel batch tools use the cores),
 // the derive / data helpers and the Bulk UI share: the batch and item params, the seed the staging
 // takes, and the item lookup generate-carousel starts with.
 // Client-safe: types, pure helpers, and one loader that runs on the caller's (service-role) Supabase
@@ -16,7 +16,7 @@ import { MAX_CAROUSEL_PHOTOS, type CarouselPlan } from "@/lib/carousel/types";
 export { MAX_CAROUSEL_PHOTOS };
 
 /** bulk_batches.params of a Bulk › Carousels batch (kind "carousel"). Written once by
- *  /api/bulk/batch-carousel and never changed: the character's face asset is resolved ONCE at create
+ *  the batch's create and never changed: the character's face asset is resolved ONCE at create
  *  (the pick, else the ★ face) — a later ★ change never changes a running batch. */
 export type CarouselBatchParams = {
   kind: "carousel";
@@ -47,16 +47,6 @@ export type CarouselItemParams = {
   /** the reading's cost, once a submit answered with it (app spend; the row's params.analysisUsd on
    *  slide 1 is the truth — this is the estimate's replacement before the rows are read) */
   analysisUsd?: number;
-};
-
-/** The seed a carousels batch hands to Bulk's staging ("Reuse these inputs") — bulk-handoff's
- *  `{ carousel }`. Every URL is a file on our storage (the staging drops anything else). */
-export type BulkCarouselSeed = {
-  characterId: string | null;
-  /** the face version the batch ran (absent / null = the ★ default) */
-  faceAssetId?: string | null;
-  plan: CarouselPlan;
-  photos: { url: string; name?: string; width?: number; height?: number }[];
 };
 
 // ── the per-item route's lookup ─────────────────────────────────────────────

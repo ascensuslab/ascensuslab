@@ -1,130 +1,133 @@
 "use client";
 
-// Costs (Stone redesign 2026-09 "Screen: Costs"): real dollars, this week and 30 days.
-// Summary = four cards (this week · app, 30 days · app, this week · Atlas key, Gemini this
-// week), a By-day ledger (bar ∝ the busiest day's app $, app $ and Atlas $ columns) and the
-// Rates card. Content = the per-item ledger (ContentCosts). Every figure comes from ONE read of
-// the last 30 days of completed generations (useSpendLedger), with the same rules as
-// useSpend/SpendChip: rowUsd = app spend (GPU time, or a Wan row's Gemini analysis); a Wan video
-// is billed to the user's own Atlas key (wanAtlasUsd) and is never part of the app total. (The
-// describes' flat estimate went with the Describe page — Daniel, 2026-10-06.) Credits billing
-// mode keeps the packs page (dev-mode-only screen, not redesigned beyond the header).
-// 2026-09-26 (several Atlas keys per account, docs/ATLAS_KEYS.md): the right column adds "This
-// week" — app · each Atlas key (name ····last4, "(deleted)") · total, the header chip's combined
-// figure broken down — and Keys (KeysBox: switch, rename, delete, add) under Rates.
+// Costs `/credits` (slice U2, 2026-10-12 — Hairline README §9 "Costs", Costs.dc.html; opened from the account menu; D13:
+// no Top up). The title row "Costs" + the range ("2 – 8 October" / "October so far"), Week ∣ Month, Download CSV; three
+// stats split by hairlines (what the range cost — on the Atlas key and billed by the app; what is left on the Atlas key
+// + "About N more Wan videos at this week’s rate"; one Wan video — the words follow the real numbers, a stat with no data
+// is hidden, never "$0.00"); Keys (the old KeysBox — switch, rename, delete, add — its logic unchanged, on the Hairline
+// tokens); By day (square bars, today in ink) with the peak's run; By workflow / By character (rows link to Workflows /
+// the character). Every figure comes from ONE read of the completed generations since the earliest day either range
+// needs (useCostLedger — the old Summary's query and money rules: the key line = params.atlasUsd, an upscale's estimate
+// when unstamped; the app line = rowUsd), the words from costsModel.ts. The credits billing mode keeps its packs page
+// (dev-mode-only, unchanged below). The page scrolls inside the shell's panel.
 
 import SidePanel from "@/components/ui/SidePanel";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import SpendChip from "@/components/costs/SpendChip";
-import ContentCosts from "@/components/costs/ContentCosts";
+import Link from "next/link";
 import KeysBox from "@/components/costs/KeysBox";
+import SpendChip from "@/components/costs/SpendChip";
 import { Group } from "@/components/ui/Group";
 import { Hint } from "@/components/ui/fields";
 import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
 import { useCredits } from "@/lib/useCredits";
-import { useKeyMeta } from "@/components/rail/AccountPopover";
+import { useKeyMeta } from "@/components/shell/KeyMeta";
+import { useAmbient } from "@/components/shell/Ambient";
+import Segmented from "@/components/shell/Segmented";
+import { useIsPhone } from "@/lib/useIsPhone";
 import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd, type SpendRow } from "@/lib/useSpend";
-import { keyRefText, rowAtlasKey, type KeyState } from "@/lib/atlasKeys";
-import {
-  BILLING_MODE,
-  EST_ENHANCE_USD,
-  WAN_USD_PER_SECOND,
-  fmtUsdFlat,
-} from "@/lib/pricing";
-import { dayKey } from "@/components/history/useHistoryData";
+import { upscaleOf, upscaleUsdOf } from "@/lib/upscaleView";
+import { characterAvatar, fetchCharacters } from "@/lib/characters";
+import { loadAtlasBalancesIfStale, useAtlasBalances } from "@/lib/useAtlasBalances";
+import type { KeyState } from "@/lib/atlasKeys";
+import { BILLING_MODE } from "@/lib/pricing";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { barWorkflowOf, stillOf } from "@/components/history/historyModel";
+import { COSTS_COPY, costsCsv, costsView, ledgerSince, type CostRow, type CostsView, type Range } from "@/components/costs/costsModel";
 
-const WINDOW_DAYS = 30;
-const WEEK_DAYS = 7;
+// ── the ledger: one read, every figure derives from it ──
 
-// ── the 30-day ledger: one read, every Summary figure derives from it ──
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+type LedgerGen = SpendRow & { id: string; created_at: string; batch_id?: string | null };
+type RunRef = { id: string; parent_run_id: string | null; name: string | null; workflow_id: string | null; workflow_slug: string | null; characterId: string | null };
+const VIDEO_RE = /\.(mp4|webm|mov)(\?|#|$)/i;
 
-type LedgerRow = SpendRow & { id: string; created_at: string; atlas_key_id?: string | null };
-
-type LedgerDay = {
-  key: string;
-  /** app spend: rowUsd of the day's completed rows */
-  app: number;
-  /** the user's own Atlas key: Σ wanAtlasUsd of the day's Wan videos (never in `app`) */
-  atlas: number;
+/** a Wan video's seconds: the bar's settings.duration, a model run's duration input (or what it sent) */
+function wanSeconds(p: Obj): number | null {
+  const set = isObj(p.settings) ? p.settings : {};
+  const run = isObj(p.run) ? p.run : {};
+  const ins = isObj(run.inputs) ? run.inputs : {};
+  const sent = isObj(run.sent) ? run.sent : {};
+  for (const v of [set.duration, ins.duration, sent.duration]) {
+    const n = typeof v === "number" ? v : Number(v);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return null;
+}
+const isWanVideo = (p: Obj): boolean => {
+  if (p.wan) return true;
+  const run = isObj(p.run) ? p.run : null;
+  return !!run && run.kind === "video" && /^wan\b/i.test(str(run.name));
 };
 
-type Ledger = {
-  days: LedgerDay[];
-  /** the four cards */
-  weekApp: number;
-  monthApp: number;
-  weekAtlas: number;
-  weekWanVideos: number;
-  weekGemini: number;
-  weekAnalyses: number;
-  /** this week's Wan videos (what the per-key breakdown attributes; 2026-09-26) */
-  weekWan: { params: SpendRow["params"]; atlas_key_id?: string | null; usd: number }[];
-};
-
-function useSpendLedger(): Ledger | null {
-  const [ledger, setLedger] = useState<Ledger | null>(null);
-
+function useCostLedger(): CostRow[] | null {
+  const [rows, setRows] = useState<CostRow[] | null>(null);
   useEffect(() => {
     let on = true;
     const load = async () => {
-      const supabase = createClient();
-      const now = Date.now();
-      const since = new Date(now - WINDOW_DAYS * 86_400_000).toISOString();
-      const weekSince = now - WEEK_DAYS * 86_400_000;
-      // paged past the PostgREST 1,000-row clamp (30 busy days exceed it). Archived rows are
-      // not counted (phase-ag, 2026-09-26): their spend lives in
-      // archive/image-pipeline/ARCHIVED_SPEND_2026-09-26.md, not on this page.
-      const gens = await pageAll<LedgerRow>((from, to) =>
-        supabase
+      const sb = createClient();
+      const since = new Date(ledgerSince(Date.now())).toISOString();
+      // paged past the PostgREST 1,000-row clamp; archived rows are not counted (phase-ag, 2026-09-26)
+      const gens = await pageAll<LedgerGen>((from, to) =>
+        sb
           .from("generations")
-          .select("id, mode, prompt, params, image_urls, created_at, atlas_key_id")
+          .select("id, mode, prompt, params, image_urls, created_at, batch_id")
           .eq("status", "completed")
           .is("archived_at", null)
           .gte("created_at", since)
           .order("created_at", { ascending: false })
           .range(from, to)
-          .returns<LedgerRow[]>(),
+          .returns<LedgerGen[]>(),
       );
-      const byDay = new Map<string, LedgerDay>();
-      const dayOf = (iso: string) => {
-        const k = dayKey(iso);
-        let d = byDay.get(k);
-        if (!d) {
-          d = { key: k, app: 0, atlas: 0 };
-          byDay.set(k, d);
-        }
-        return d;
-      };
-      let weekApp = 0;
-      let monthApp = 0;
-      let weekAtlas = 0;
-      let weekWanVideos = 0;
-      let weekGemini = 0;
-      let weekAnalyses = 0;
-      const weekWan: Ledger["weekWan"] = [];
-      for (const g of gens) {
-        const d = dayOf(g.created_at);
-        const usd = rowUsd(g); // a Wan row: its Gemini analysis only
-        const inWeek = new Date(g.created_at).getTime() >= weekSince;
-        d.app += usd;
-        monthApp += usd;
-        if (inWeek) weekApp += usd;
-        if (isWanRow(g)) {
-          const atlas = wanAtlasUsd(g);
-          d.atlas += atlas;
-          if (inWeek) {
-            weekAtlas += atlas;
-            weekWanVideos++;
-            weekWan.push({ params: g.params, atlas_key_id: g.atlas_key_id, usd: atlas });
-            const gem = wanAnalysisUsd(g); // Studio and Bulk rows alike (a batch's items are rows)
-            weekGemini += gem;
-            if (gem > 0) weekAnalyses++;
-          }
-        }
+      // the workflow runs the rows came from (a batch child names its parent): the workflow's name, the character
+      const runIds = [...new Set(gens.map((g) => (isObj(g.params) && isObj(g.params.workflow) ? str(g.params.workflow.runId) : "")).filter(Boolean))];
+      const runs = new Map<string, RunRef>();
+      for (let i = 0; i < runIds.length; i += 150) {
+        const { data } = await sb
+          .from("workflow_runs")
+          .select("id, parent_run_id, name:definition->>name, workflow_id, workflow_slug, characterId:inputs->>characterId")
+          .in("id", runIds.slice(i, i + 150));
+        for (const r of (data ?? []) as unknown as RunRef[]) runs.set(r.id, r);
       }
-      const days = [...byDay.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
-      if (on) setLedger({ days, weekApp, monthApp, weekAtlas, weekWanVideos, weekGemini, weekAnalyses, weekWan });
+      const chars = await fetchCharacters().catch(() => []);
+      const byId = new Map(chars.map((c) => [c.id, { name: c.name, avatar: characterAvatar(c) }]));
+      const byName = new Map(chars.map((c) => [c.name.toLowerCase(), { id: c.id, name: c.name, avatar: characterAvatar(c) }]));
+      const out: CostRow[] = gens.map((g) => {
+        const p = isObj(g.params) ? g.params : {};
+        const row = { mode: g.mode, prompt: g.prompt, params: g.params, image_urls: g.image_urls };
+        const keyUsd = upscaleOf(row) ? (upscaleUsdOf(row) ?? 0) : isWanRow(row) ? wanAtlasUsd(row) : 0;
+        const appUsd = rowUsd(row);
+        const rid = isObj(p.workflow) ? str(p.workflow.runId) : "";
+        const run = rid ? runs.get(rid) : undefined;
+        const bar = barWorkflowOf({ mode: g.mode, model: null, params: p });
+        const job = isObj(p.job) ? p.job : {};
+        const ch0 = Array.isArray(job.characters) && isObj(job.characters[0]) ? (job.characters[0] as Obj) : {};
+        const runP = isObj(p.run) ? p.run : {};
+        const cid = str(p.characterId) || str(runP.characterId) || run?.characterId || null;
+        const cname = str(ch0.name) || str(runP.characterName) || null;
+        const hitId = cid ? byId.get(cid) : undefined;
+        const hitName = !hitId && cname ? byName.get(cname.toLowerCase()) : undefined;
+        const c = hitId ?? hitName;
+        const url = g.image_urls?.[0] ?? null;
+        return {
+          id: g.id,
+          at: g.created_at,
+          keyUsd,
+          appUsd,
+          workflow: run?.name || bar.name,
+          workflowRef: run ? (run.workflow_id ?? run.workflow_slug) : bar.ref,
+          characterId: hitName ? hitName.id : cid,
+          character: c?.name ?? cname,
+          avatar: c?.avatar ?? null,
+          thumb: stillOf(url),
+          group: run ? (run.parent_run_id ?? run.id) : (g.batch_id ?? g.id),
+          video: !!url && VIDEO_RE.test(url),
+          wan: isWanVideo(p) ? { seconds: wanSeconds(p), analysisUsd: wanAnalysisUsd(row) } : null,
+        };
+      });
+      if (on) setRows(out);
     };
     void load();
     // the chip's cadence: work that lands (submit / refund) refreshes the page too
@@ -135,11 +138,280 @@ function useSpendLedger(): Ledger | null {
       window.removeEventListener("credits-changed", onChange);
     };
   }, []);
-
-  return ledger;
+  return rows;
 }
 
-// ── shared chrome ──
+/** the active key's balance (the Keys box's read; null = no key, or not read yet) */
+function activeBalance(meta: KeyState | null, byId: Readonly<Record<string, { ok: boolean; balance?: number }>>): { usd: number; last4: string } | null {
+  const k = meta?.active;
+  if (!k) return null;
+  const b = byId[k.id];
+  return b && b.ok && typeof b.balance === "number" ? { usd: b.balance, last4: k.last4 } : null;
+}
+
+function Thumb({ url }: { url: string | null }) {
+  return url ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img className="co-th" src={thumbUrl(url, 64)} onError={thumbFallback} alt="" loading="lazy" />
+  ) : (
+    <span className="co-th" aria-hidden />
+  );
+}
+
+function UsdCosts() {
+  const ledger = useCostLedger();
+  const { meta } = useKeyMeta();
+  const bal = useAtlasBalances();
+  useEffect(() => loadAtlasBalancesIfStale(), []);
+  const [range, setRange] = useState<Range>("week");
+  const [now] = useState(() => Date.now());
+  const balance = activeBalance(meta, bal.byId as Readonly<Record<string, { ok: boolean; balance?: number }>>);
+  const phone = useIsPhone();
+  const v = useMemo(() => (ledger ? costsView(ledger, range, now, balance, { barMax: phone ? 130 : 170 }) : null), [ledger, range, now, balance, phone]);
+  const amb = useMemo(() => (ledger ?? []).find((r) => r.thumb)?.thumb ?? null, [ledger]);
+  const [ambFixed, setAmbFixed] = useState<string | null>(null);
+  if (amb && !ambFixed) setAmbFixed(thumbUrl(amb, 400));
+  useAmbient(ambFixed);
+
+  const csv = () => {
+    if (!ledger) return;
+    const { name, text } = costsCsv(ledger, range, now);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+  };
+
+  if (phone) return <PhoneCosts v={v} range={range} setRange={setRange} csv={csv} ready={!!ledger} />;
+  return (
+    <div className="co-page" data-costs>
+      <div className="co-title">
+        <span className="t">{COSTS_COPY.title}</span>
+        {v && <span className="m">{v.label}</span>}
+        <span className="sp" />
+        <div className="co-seg" role="group" aria-label={COSTS_COPY.title}>
+          {(["week", "month"] as const).map((r) => (
+            <button key={r} type="button" className={range === r ? "on" : ""} aria-pressed={range === r} onClick={() => setRange(r)} data-range={r}>
+              {r === "week" ? COSTS_COPY.week : COSTS_COPY.month}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="co-btn" onClick={csv} disabled={!ledger} data-csv>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M12 4v11 M7 10l5 5 5-5 M5 20h14" />
+          </svg>
+          {COSTS_COPY.csv}
+        </button>
+      </div>
+      {!v ? (
+        <div className="co-empty">{COSTS_COPY.loading}</div>
+      ) : (
+        <>
+          {v.stats.length > 0 && (
+            <div className="co-stats">
+              {v.stats.map((s) => (
+                <div key={s.id} className="co-stat" data-stat={s.id}>
+                  <div className="h">
+                    <span className="l">{s.label}</span>
+                    {s.mask && <span className="mask">{s.mask}</span>}
+                  </div>
+                  <span className="v">{s.value}</span>
+                  {s.sub && <span className="s">{s.sub}</span>}
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="co-keys">
+            <KeysBox />
+          </div>
+          <div className="co-days">
+            <div className="hd">
+              <span className="t">{COSTS_COPY.byDay}</span>
+              {v.peak && <span className="m">{v.peak}</span>}
+            </div>
+            {v.total > 0 ? (
+              <>
+                <div className="bars" style={{ gridTemplateColumns: `repeat(${v.days.length}, minmax(0,1fr))`, gap: v.days.length > 7 ? 6 : 28 }}>
+                  {v.days.map((d) => (
+                    <div key={d.key} className="bar" data-day={d.key}>
+                      <span className="v">{d.value ?? ""}</span>
+                      <div className={`b${d.today ? " today" : ""}`} style={{ height: d.h }} />
+                    </div>
+                  ))}
+                </div>
+                <div className="lbls" style={{ gridTemplateColumns: `repeat(${v.days.length}, minmax(0,1fr))`, gap: v.days.length > 7 ? 6 : 28 }}>
+                  {v.days.map((d) => (
+                    <span key={d.key} className={d.today ? "today" : ""}>
+                      {d.label}
+                    </span>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <span className="co-empty in">{COSTS_COPY.empty}</span>
+            )}
+          </div>
+          {(v.byWorkflow.length > 0 || v.byCharacter.length > 0) && (
+            <div className="co-split">
+              {(
+                [
+                  ["wf", COSTS_COPY.byWorkflow, v.byWorkflow],
+                  ["ch", COSTS_COPY.byCharacter, v.byCharacter],
+                ] as const
+              ).map(([id, title, list]) => (
+                <div key={id} className={`co-share ${id}`} data-share={id}>
+                  <span className="t">{title}</span>
+                  {list.map((r) => {
+                    const body: ReactNode = (
+                      <>
+                        <Thumb url={r.thumb} />
+                        <span className="n">{r.name}</span>
+                        <div className="bar">
+                          <i style={{ width: r.pct }} />
+                        </div>
+                        <span className="v">{r.value}</span>
+                        <span className="p">{r.share}</span>
+                      </>
+                    );
+                    return r.href ? (
+                      <Link key={r.key} href={r.href} className="co-row">
+                        {body}
+                      </Link>
+                    ) : (
+                      <div key={r.key} className="co-row">
+                        {body}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ── the phone (design/handoff-phone-2026-10-12 CHANGES §4 "Costs", P-Costs.dc.html): a pushed screen (the shell's
+//    default for /credits: back · "Costs"; no tab lit); the range row (the label + a 36 px Range control), the figures
+//    stacked, Keys, By day (176 px, bars ≤ 130, gap 8), By workflow, By character (56 px rows, the bar under the name),
+//    Download CSV full width at the end. No Top up (D13). ──
+function PhoneCosts({ v, range, setRange, csv, ready }: { v: CostsView | null; range: Range; setRange: (r: Range) => void; csv: () => void; ready: boolean }) {
+  return (
+    <div className="cp-page" data-costs data-phone>
+      <div className="cp-range">
+        <span className="l">{v?.label ?? ""}</span>
+        <Segmented
+          label={COSTS_COPY.range}
+          size={36}
+          value={range}
+          onChange={(k) => setRange(k as Range)}
+          items={[
+            { key: "week", label: COSTS_COPY.week },
+            { key: "month", label: COSTS_COPY.month },
+          ]}
+        />
+      </div>
+      {!v ? (
+        <div className="co-empty">{COSTS_COPY.loading}</div>
+      ) : (
+        <>
+          {v.stats.map((s) => (
+            <div key={s.id} className="cp-fig" data-stat={s.id}>
+              <div className="h">
+                <span className="l">{s.label}</span>
+                {s.mask && <span className="mask">{s.mask}</span>}
+              </div>
+              <span className="v">{s.value}</span>
+              {s.sub && <span className="s">{s.sub}</span>}
+            </div>
+          ))}
+          <div className="co-keys cp-keys">
+            <KeysBox />
+          </div>
+          <div className="cp-days">
+            <div className="hd">
+              <span className="t">{COSTS_COPY.byDay}</span>
+              {v.peak && <span className="m">{v.peak}</span>}
+            </div>
+            {v.total > 0 ? (
+              <>
+                <div className="bars" style={{ gridTemplateColumns: `repeat(${v.days.length}, minmax(0,1fr))`, gap: v.days.length > 7 ? 3 : 8 }}>
+                  {v.days.map((d) => (
+                    <div key={d.key} className="bar" data-day={d.key}>
+                      <span className="v">{v.days.length > 7 ? "" : (d.value ?? "")}</span>
+                      <div className={`b${d.today ? " today" : ""}`} style={{ height: d.h }} />
+                    </div>
+                  ))}
+                </div>
+                <div className="lbls" style={{ gridTemplateColumns: `repeat(${v.days.length}, minmax(0,1fr))`, gap: v.days.length > 7 ? 3 : 8 }}>
+                  {v.days.map((d) => (
+                    <span key={d.key} className={d.today ? "today" : ""}>
+                      {v.days.length > 7 && !d.today ? (Number(d.label) % 5 === 0 || d.label === "1" ? d.label : "") : d.label}
+                    </span>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <span className="co-empty in">{COSTS_COPY.empty}</span>
+            )}
+          </div>
+          {(
+            [
+              ["wf", COSTS_COPY.byWorkflow, v.byWorkflow],
+              ["ch", COSTS_COPY.byCharacter, v.byCharacter],
+            ] as const
+          ).map(([id, title, list]) =>
+            list.length ? (
+              <div key={id} className={`cp-share ${id}`} data-share={id}>
+                <span className="t">{title}</span>
+                {list.map((r) => {
+                  const body: ReactNode = (
+                    <>
+                      <Thumb url={r.thumb} />
+                      <span className="nm">
+                        <span className="n">{r.name}</span>
+                        <span className="bar">
+                          <i style={{ width: r.pct }} />
+                        </span>
+                      </span>
+                      <span className="v">{r.value}</span>
+                      <span className="p">{r.share}</span>
+                    </>
+                  );
+                  return r.href ? (
+                    <Link key={r.key} href={r.href} className="cp-row">
+                      {body}
+                    </Link>
+                  ) : (
+                    <div key={r.key} className="cp-row">
+                      {body}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null,
+          )}
+        </>
+      )}
+      <div className="cp-csv">
+        <button type="button" className="cp-csvb" onClick={csv} disabled={!ready} data-csv>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M12 4v11 M7 10l5 5 5-5 M5 20h14" />
+          </svg>
+          {COSTS_COPY.csv}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── the credits billing mode (dev-mode-only): its old header, unchanged ──
+
+const ATLAS_KEY_TITLE = "your active API key — new Wan videos are billed to it";
+const atlasKeyValue = (m: KeyState) => (m.active ? `${m.active.name} ····${m.active.last4}` : "not saved");
 
 function CostsHead({ title = "Costs", sub = "real dollars · this week and 30 days" }: { title?: string; sub?: string }) {
   return (
@@ -152,186 +424,6 @@ function CostsHead({ title = "Costs", sub = "real dollars · this week and 30 da
   );
 }
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** "Thu 25 Sep" */
-function ledgerDay(key: string): string {
-  const [y, m, d] = key.split("-").map(Number);
-  const dt = new Date(y, m - 1, d);
-  return `${WEEKDAYS[dt.getDay()]} ${d} ${MONTHS3[m - 1]}`;
-}
-
-/** Atlas's per-second rate as the design prints it: three decimals ($0.061 / s) */
-const rate3 = (usd: number) => `$${usd.toFixed(3)} / s`;
-
-// 2026-09-26: the old "Compute · Private API" line named a RunPod compute pool; RunPod went with
-// the image pipeline, so the one account fact that matters here now is the user's own Atlas key
-// (Wan is billed to it) — since the same day the ACTIVE one of several, by name. Read from the
-// shell's shared state — no fetch of our own; null (outside the shell) renders nothing.
-const ATLAS_KEY_TITLE = "your active API key — new Wan videos are billed to it";
-const atlasKeyValue = (m: KeyState) => (m.active ? `${m.active.name} ····${m.active.last4}` : "not saved");
-
-/** This week, broken down (2026-09-26, Daniel: "'this week' should show the total combined:
- *  in-app + all atlas keys"): app · each key the week's videos ran on (attributed by
- *  params.atlasKey.id, else atlas_key_id — rowAtlasKey; unrecorded → "key not recorded") · total.
- *  The total is the header chip's figure. */
-function WeekBreakdown({ ledger, keys }: { ledger: Ledger | null; keys: KeyState | null }) {
-  const perKey = useMemo(() => {
-    const m = new Map<string, { label: string; usd: number; n: number; active: boolean }>();
-    for (const r of ledger?.weekWan ?? []) {
-      const ref = rowAtlasKey(r, keys);
-      const k = ref ? (ref.id ?? `${ref.name}|${ref.last4}`) : "none";
-      let e = m.get(k);
-      if (!e) {
-        e = { label: keyRefText(ref), usd: 0, n: 0, active: !!ref?.id && ref.id === keys?.active?.id };
-        m.set(k, e);
-      }
-      e.usd += r.usd;
-      e.n++;
-    }
-    return [...m.entries()].sort((a, b) => b[1].usd - a[1].usd);
-  }, [ledger, keys]);
-  const total = ledger ? ledger.weekApp + ledger.weekAtlas : null;
-  return (
-    <div className="st-cbox st-rates" data-costs-week>
-      <span className="st-ch">This week</span>
-      <div className="rt" data-week-part="app">
-        <span>App · GPU + Gemini</span>
-        <b className="num">{ledger ? fmtUsdFlat(ledger.weekApp) : "$—"}</b>
-      </div>
-      {perKey.map(([k, e]) => (
-        <div key={k} className="rt" data-week-part="key" data-key-id={k} data-usd={e.usd}>
-          <span title={`${e.n} video${e.n === 1 ? "" : "s"}${e.active ? " · the active key" : ""}`}
-            style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {e.label}
-          </span>
-          <b className="num">{fmtUsdFlat(e.usd)}</b>
-        </div>
-      ))}
-      {ledger && perKey.length === 0 && (
-        <div className="rt">
-          <span>API keys · no videos this week</span>
-          <b className="num">{fmtUsdFlat(0)}</b>
-        </div>
-      )}
-      <div className="rt" data-week-part="total" data-usd={total ?? undefined}
-        style={{ borderTop: "1px solid var(--line)", paddingTop: 8 }}>
-        <span style={{ color: "var(--text)" }}>Total</span>
-        <b className="num" style={{ fontWeight: 500 }}>{total !== null ? fmtUsdFlat(total) : "$—"}</b>
-      </div>
-    </div>
-  );
-}
-
-function UsdSummary({ pills }: { pills: ReactNode }) {
-  const ledger = useSpendLedger();
-  const { meta: keyMeta } = useKeyMeta();
-  const max = useMemo(() => Math.max(0, ...(ledger?.days ?? []).map((d) => d.app)), [ledger]);
-  // data-usd carries the unrounded figure (the Playwright walk checks the cards against the rows)
-  const cards: { k: string; v: string; n: string; id: string; usd: number | null }[] = [
-    {
-      id: "week-app",
-      usd: ledger?.weekApp ?? null,
-      k: "This week · app",
-      v: ledger ? fmtUsdFlat(ledger.weekApp) : "$—",
-      n: "GPU + Gemini",
-    },
-    {
-      id: "month-app",
-      usd: ledger?.monthApp ?? null,
-      k: "30 days · app",
-      v: ledger ? fmtUsdFlat(ledger.monthApp) : "$—",
-      n: "GPU + Gemini",
-    },
-    {
-      id: "week-atlas",
-      usd: ledger?.weekAtlas ?? null,
-      k: "This week · API keys",
-      v: ledger ? fmtUsdFlat(ledger.weekAtlas) : "$—",
-      n: ledger
-        ? `${ledger.weekWanVideos} video${ledger.weekWanVideos === 1 ? "" : "s"} · not in app total`
-        : "not in app total",
-    },
-    {
-      id: "week-gemini",
-      usd: ledger?.weekGemini ?? null,
-      k: "Gemini this week",
-      v: ledger ? fmtUsdFlat(ledger.weekGemini) : "$—",
-      n: ledger ? `${ledger.weekAnalyses} analys${ledger.weekAnalyses === 1 ? "is" : "es"}` : "analyses",
-    },
-  ];
-  return (
-    <div className="st-body st-costs">
-      <div className="st-cpills">{pills}</div>
-      <div className="st-ccards">
-        {cards.map((c) => (
-          <div key={c.id} className="st-ccard" data-card={c.id} data-usd={c.usd ?? undefined}>
-            <span className="k">{c.k}</span>
-            <b className="v">{c.v}</b>
-            <span className="n">{c.n}</span>
-          </div>
-        ))}
-      </div>
-      <div className="st-crow2">
-        <div className="st-cbox st-byday">
-          <span className="st-ch">By day</span>
-          {ledger === null ? (
-            <span className="st-cempty">Loading…</span>
-          ) : ledger.days.length === 0 ? (
-            <span className="st-cempty">Nothing in the last 30 days — make a video and it lands here.</span>
-          ) : (
-            ledger.days.map((d) => (
-              <div key={d.key} className="st-cday" data-day={d.key} data-app={d.app} data-atlas={d.atlas}>
-                <span>{ledgerDay(d.key)}</span>
-                <span className="bar">
-                  <i style={{ width: `${max > 0 ? Math.max(1, (d.app / max) * 100) : 0}%` }} />
-                </span>
-                <span className="num r app">{fmtUsdFlat(d.app)}</span>
-                <span className="num r atlas">{d.atlas > 0 ? fmtUsdFlat(d.atlas) : "—"}</span>
-              </div>
-            ))
-          )}
-          <div className="st-cday foot">
-            <span />
-            <span />
-            <span className="r">app</span>
-            <span className="r">API keys</span>
-          </div>
-        </div>
-        {/* the right column: the week broken down, Rates, then Keys (2026-09-26) */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-          <WeekBreakdown ledger={ledger} keys={keyMeta} />
-          <div className="st-cbox st-rates">
-            <span className="st-ch">Rates</span>
-            {Object.entries(WAN_USD_PER_SECOND).map(([res, usd]) => (
-              <div key={res} className="rt">
-                <span>Wan 3.0 · {res}</span>
-                <b className="num">{rate3(usd)}</b>
-              </div>
-            ))}
-            <div className="rt">
-              <span>Gemini · app</span>
-              <b className="num">≈ {fmtUsdFlat(EST_ENHANCE_USD)}</b>
-            </div>
-            {keyMeta && (
-              <div className="rt" title={ATLAS_KEY_TITLE} data-rates-key>
-                <span>Active key</span>
-                <b className="num">{atlasKeyValue(keyMeta)}</b>
-              </div>
-            )}
-            <span className="note">
-              Wan is billed to your own key and never counted in the app total. Failed videos cost nothing.
-            </span>
-          </div>
-          <KeysBox />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── credits-mode branch: the designed packs page on the real DB rows ──
 
 type Pack = { id: string; label: string; usd: number; credits: number };
 type Txn = {
@@ -516,39 +608,5 @@ function CreditsCosts({ pills }: { pills: ReactNode }) {
 }
 
 export default function CostsNext() {
-  // Summary = the cards + by-day + rates (usd) or the packs page (credits). Content = the
-  // per-item ledger. State lives here so the choice survives billing modes.
-  const [view, setView] = useState<"summary" | "content">("summary");
-  const pills = (
-    <>
-      {(["summary", "content"] as const).map((v) => (
-        <button
-          key={v}
-          type="button"
-          className={`st-pill ${view === v ? "on" : ""}`}
-          aria-pressed={view === v}
-          onClick={() => setView(v)}
-        >
-          {v === "summary" ? "Summary" : "Content"}
-        </button>
-      ))}
-    </>
-  );
-  return (
-    <>
-      {view === "content" ? (
-        <>
-          <CostsHead title={BILLING_MODE === "usd" ? "Costs" : "Credits"} />
-          <ContentCosts viewSeg={pills} />
-        </>
-      ) : BILLING_MODE === "usd" ? (
-        <>
-          <CostsHead />
-          <UsdSummary pills={pills} />
-        </>
-      ) : (
-        <CreditsCosts pills={pills} />
-      )}
-    </>
-  );
+  return BILLING_MODE === "usd" ? <UsdCosts /> : <CreditsCosts pills={null} />;
 }

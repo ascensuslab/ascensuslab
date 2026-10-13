@@ -16,6 +16,13 @@
 //                        provider webhook ≈ 110 s of its 120; the RunPod webhook 45 s of 60; reconcile, the tick's own
 //                        settles and the swap status poll 0 = bookkeeping only: the step settles and the run derives,
 //                        the next steps start from the tick / the reconcile's own advanceDueRuns right after).
+// E5 (2026-10-12, the worker — worker.ts): in TRIGGER mode a step settled here wakes the run's task (wakeRun, at once)
+// instead of advancing inline; inside that task (its own poll of the rows) the wake is "self" and nothing more happens
+// here — the task's loop advances next. A wake that fails → the inline advance as in tick mode.
+// A1 (2026-10-12, Hairline reviews — docs/REVIEWS.md): after the advance, a queued Plan review whose run has now ended
+// becomes done and the app presents the Results review for that run (src/lib/reviews/store.ts afterRunSettled, through a
+// dynamic import; one cheap read when the user has no queued plan; never throws). In trigger mode the task ends the run;
+// the reviews' read path (settleDue) closes the plan then.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readWorkflowParams, type SettledRow, type WorkflowStepRow } from "./types";
@@ -30,6 +37,7 @@ import {
   settleStep,
   type RunnerDeps,
 } from "./runner";
+import { wakeRun, wakeTaken, workerMode } from "./worker";
 
 type Obj = Record<string, unknown>;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -84,15 +92,29 @@ export async function onGenerationSettled(
     const out = await settleStep(admin, run, step, deps);
     if (out === "pending" || out === "noop" || out === "lost") return;
     if (run.status === "queued" || run.status === "running") {
+      // E5: in trigger mode the run's task advances it (woken now — "self" inside that task, whose loop goes on); the
+      // hook advances inline only in tick mode or when the wake failed
+      if (workerMode() === "trigger" && wakeTaken(await wakeRun(run.id, run.user_id))) return;
       const left = Math.max(0, opts.budgetMs - (Date.now() - started));
       const r = await advanceRun(admin, run.id, { budgetMs: left, source: "settle", deps });
       if (!r.leased && r.status !== "queued" && r.status !== "running") await refreshRunTotals(admin, run.id);
     } else {
       await refreshRunTotals(admin, run.id);
     }
+    await reviewsAfterSettle(admin, row.user_id, step.run_id);
   } catch (e) {
     console.error(`workflow settle hook (${opts.source}) for row ${row.id}:`, errText(e));
     if (runId) await pokeRun(admin, runId).catch(() => undefined);
+  }
+}
+
+/** A1: the reviews' half of a settle (see the header). Never throws. */
+async function reviewsAfterSettle(admin: SupabaseClient, userId: string, runId: string): Promise<void> {
+  try {
+    const { afterRunSettled } = await import("@/lib/reviews/store");
+    await afterRunSettled(admin, userId, runId);
+  } catch (e) {
+    console.error(`workflow settle hook: reviews after run ${runId}:`, errText(e));
   }
 }
 

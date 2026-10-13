@@ -2,8 +2,7 @@
 // offline, pure — no network, no database, no money. The four built-ins' definitions are the designer's approved
 // mockups (design/loop/workflows/definitions) converted to the engine's shape (types.ts) in
 // scripts/fixtures/workflows/presets/*.def.json; the rows are the cores' params shapes (wanStart / swapStart /
-// upscaleStart / carousel), the snapshots the bars' (useWanVideo / useSwapImage / useUpscale snapshot(), useCarousel's
-// CarouselLaunch). Sections:
+// upscaleStart / carousel). Sections:
 //   A presetValuesFor on the Video definition (unknown keys with paths, defaults, `missing`, types, null)
 //   B the picture rule — pictureKind per widget / type (table) and the values it accepts and refuses (table)
 //   C presetFromRow — a Wan row, a swap row, an upscale row, a slide (with and without the lookups) + what is not one
@@ -12,21 +11,18 @@
 //     belongs to (RUN_MODEL_BUILTIN, pinned to the cores' constants) from params.run.inputs + the character: Wan → Video
 //     (the refers matched back to versions / outfit / background; props, notes, extra said), the upscaler → Upscale, Nano
 //     Banana 2 edit → Carousel (the face version; the plan said); an unknown model / no stamp → null
-//   D barSnapshotToValues — the four bars' mappings (named below), every snapshot field accounted for
+//   (D barSnapshotToValues went with the Studio's bars — Hairline U8, 2026-10-13)
 //   E exportWorkflow → importWorkflow round trip (a fake validate), F refused imports in words,
 //   R run mode ({ mode: "run" }: own-storage URLs in asset-backed inputs, required inputs enforced), G no provider named
 //   npm run workflows:presets-golden        (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  barSnapshotToValues,
   pictureKind,
   presetFromRow,
   presetValuesFor,
   RAW_RUN_WORDS,
   RUN_MODEL_BUILTIN,
-  SNAPSHOT_FIELDS_WITHOUT_INPUT,
-  type BarSnapshots,
   type PresetDraft,
   type PresetLookups,
 } from "@/lib/workflows/presets";
@@ -79,7 +75,6 @@ const DEFS = {
   carousel: read<WorkflowDefinition>("carousel.def.json"),
 };
 const ROWS = read<Record<"wan" | "swap" | "upscale" | "slide" | "model" | "image" | "sky", GenRow>>("rows.json");
-const SNAPS = read<BarSnapshots>("snapshots.json");
 const LOOKUPS = read<PresetLookups>("lookups.json");
 const S = "https://storage.realstagram.ai";
 const USER = "9834611f-1c9d-4374-b6cb-e2c761cec2c4";
@@ -610,104 +605,6 @@ const through = (slug: keyof typeof DEFS, d: PresetDraft | null) => {
   check("W the stamp's slug names a built-in → that one", presetFromRow(rawRow("kwaivgi/kling-v3.0-pro/image-to-video", "video", { video_url: CLIP, resolution: "720p" }, {
     workflow: { runId: RUN_ID, stepId: "s", key: "upscale", attempt: 1, slug: "builtin:upscale" },
   }))?.workflow, "builtin:upscale");
-}
-
-// ── D. barSnapshotToValues — the four bars ───────────────────────────────────────────────────────────────────────
-// Video (useWanVideo snapshot()): ui.clip.url → clip · ui.characters[i] + characterIds[i] → characters[i] {characterId,
-//   refAssets (the slots' versions ≠ ★), outfitId (absent = the character's default, null = none)} · ui.background.url →
-//   backgroundId · ui.props[].slot + label → props · ui.goal → notes · ui.user → extra · ui.describe → describe ·
-//   geminiEnabled → analyze · settings.resolution / duration / ratio / audio / seed → the same keys · promptOverride.
-// Image (useSwapImage snapshot()): canvasUrl → photo · characterId · refAssets (the picks only) · outfitId · extraUrls →
-//   extras · task · steps · batch · seed.
-// Upscale (useUpscale snapshot()): url → source (a finished video's file or an upload) · characterId → characterId ·
-//   resolution (sourceId — the row — has no input: no raw node reads a row).
-// Carousel (useCarousel's CarouselLaunch): photoUrl → photo · characterId · faceAssetId (★ default = none) · plan.
-{
-  const video = drops(barSnapshotToValues("video", SNAPS.video, LOOKUPS));
-  check("D video + lookups", [video.workflow, video.values], [
-    "builtin:video",
-    {
-      clip: CLIP,
-      characters: [{ characterId: ARIA, refAssets: { body: B2 } }],
-      backgroundId: W_BEACH,
-      props: [PORSCHE],
-      notes: "she waves at the end",
-      describe: false,
-      analyze: true,
-      resolution: "480p",
-      duration: "auto",
-      ratio: "adaptive",
-      audio: true,
-    },
-  ]);
-  check("D video: the uploaded face (no saved character) is said", video.dropped, [
-    "Person 2 has no saved character — a preset carries people as saved characters, so this one is left out.",
-  ]);
-  check("D video: passes the Video definition (left to ask: extra, seed, promptOverride)", through("video", video), { ok: true, missing: ["extra", "seed", "promptOverride"] });
-  const edited = barSnapshotToValues("video", { ...SNAPS.video, promptOverride: "my prompt", settings: { ...SNAPS.video.settings, seed: 9, duration: 6 } }, LOOKUPS);
-  check("D video: a hand edit, a seed, a length", [edited.values.promptOverride, edited.values.seed, edited.values.duration], ["my prompt", 9, 6]);
-
-  const image = drops(barSnapshotToValues("image", SNAPS.image));
-  check("D image", [image.workflow, image.values, image.dropped], [
-    "builtin:image",
-    {
-      photo: `${S}/uploads/${USER}/canvas.webp`,
-      characterId: ARIA,
-      refAssets: { body: B2 },
-      outfitId: W_RED,
-      extras: [`${S}/uploads/${USER}/x1.png`],
-      task: "swap her in",
-      steps: 80,
-      batch: 1,
-    },
-    [],
-  ]);
-  check("D image: passes the Image definition (left to ask: prompt, seed)", through("image", image), { ok: true, missing: ["prompt", "seed"] });
-
-  const upscale = drops(barSnapshotToValues("upscale", SNAPS.upscale));
-  check("D upscale: a finished video (the lightbox's Upscale) → its file as source + its character", [upscale.workflow, upscale.values, upscale.dropped], [
-    "builtin:upscale",
-    { source: `${S}/generations/${USER}/6e0f5c2a-aaaa-4bbb-8ccc-000000000001/output_0.mp4`, characterId: ARIA, resolution: "720p" },
-    [],
-  ]);
-  check("D upscale: passes the Upscale definition (nothing missing)", through("upscale", upscale), { ok: true, missing: [] });
-  const upload = barSnapshotToValues("upscale", { ...SNAPS.upscale, sourceId: null, url: `${S}/uploads/${USER}/v.mp4`, characterId: null });
-  check("D upscale: an upload → source by URL, no character", upload.values, { source: `${S}/uploads/${USER}/v.mp4`, resolution: "720p" });
-  check("D upscale: in run mode the snapshot's values pass", (() => {
-    const r = presetValuesFor(DEFS.upscale, upscale.values, { mode: "run" });
-    return r.ok;
-  })(), true);
-
-  const carousel = drops(barSnapshotToValues("carousel", SNAPS.carousel, LOOKUPS));
-  check("D carousel + lookups: the ★ default face is no value", [carousel.workflow, carousel.values], [
-    "builtin:carousel",
-    { photo: `${S}/uploads/${USER}/p.jpg`, characterId: ARIA, plan: { styles: ["now", "big", "moment", "pro"], perStyle: 2 } },
-  ]);
-  check("D carousel: passes the Carousel definition (the face left to its default)", through("carousel", carousel), { ok: true, missing: ["faceAssetId"] });
-  check("D carousel, no lookups: the face id as sent", barSnapshotToValues("carousel", SNAPS.carousel).values.faceAssetId, F1);
-
-  // every top-level snapshot field is mapped or named as having no input (a new field shows up here)
-  const MAPPED: Record<keyof BarSnapshots, string[]> = {
-    video: ["ui", "settings", "characterIds", "promptOverride", "geminiEnabled"],
-    image: ["canvasUrl", "characterId", "refAssets", "outfitId", "extraUrls", "task", "steps", "batch", "seed"],
-    upscale: ["url", "characterId", "resolution"],
-    carousel: ["photoUrl", "characterId", "faceAssetId", "plan"],
-  };
-  for (const mode of ["video", "image", "upscale", "carousel"] as const) {
-    const without = SNAPSHOT_FIELDS_WITHOUT_INPUT[mode].filter((f) => !f.includes("."));
-    const unknown = Object.keys(SNAPS[mode]).filter((k) => !MAPPED[mode].includes(k) && !without.includes(k));
-    check(`D ${mode}: every snapshot field mapped or named`, unknown, []);
-  }
-  check("D the fields without an input (pinned)", SNAPSHOT_FIELDS_WITHOUT_INPUT, {
-    video: [
-      "sig", "clipSeconds", "analysis", "analysisSig", "analysisBilled", "needsGemini", "blockers", "label", "duration",
-      "resolution", "dims", "ui.characters[].name", "ui.characters[].gender", "ui.characters[].key", "ui.clip.seconds",
-      "ui.clip.width", "ui.clip.height", "ui.clip.originalUrl", "ui.clip.trimStart", "ui.props[].key",
-    ],
-    image: ["characterName", "canvasPreview", "clothingUrl", "refs", "refAssetIds", "megapixels", "usd", "usdTotal", "etaSeconds", "blockers"],
-    upscale: ["sourceId", "name", "seconds", "width", "height", "preview", "usd", "blockers"],
-    carousel: ["photoPreview", "characterName"],
-  });
 }
 
 // ── E. export → import ───────────────────────────────────────────────────────────────────────────────────────────

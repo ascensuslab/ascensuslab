@@ -511,6 +511,8 @@ const FILE_AUDIO_PLACEHOLDER = (m: typeof models): unknown =>
   check("D model_info: the readme scrubbed, estimate_rule, how_to_send_files", typeof i.readme === "string" && i.readme.includes("Great for reels") &&
     /OUTPUT video/.test(i.estimate_rule) && i.how_to_send_files === models.HOW_TO_SEND_FILES && /presign_upload/.test(i.how_to_send_files) && /data: URI ≤ 3 MB/.test(i.how_to_send_files));
   check("D model_info: nothing in it names the provider", !PROVIDER.test(JSON.stringify(i)), JSON.stringify(i).match(/.{40}atlas.{40}/i)?.[0]);
+  check("E3 model_info: refused_billed is the plain unknown when nobody knows; no billing_note without the page's words",
+    i.refused_billed === "unknown — check the ledger" && i.refused_billed === models.REFUSED_BILLED_UNKNOWN && !("billing_note" in i), JSON.stringify({ r: i.refused_billed, b: i.billing_note }));
   const tool = sc(await h.call("model_info", { model: "realstagram/image-upscaler" }));
   check("D model_info by the agent's id of a provider's own model: found, shown under that id", tool.id === "realstagram/image-upscaler" && tool.name === "Image Upscaler" &&
     at(`getModel:${TOOL}`) >= 0 && tool.example_inputs === null && tool.readme === null, tool);
@@ -810,6 +812,23 @@ const runFields = (v: Any) => JSON.stringify({ kind: v.kind, model: v.model, run
   const named = modelAnswers.filter((a) => PROVIDER.test(a.text.replace(/Atlas — /g, "")));
   check(`Z none of the ${modelAnswers.length} model-tool answers names the provider`, modelAnswers.length > 40 && named.length === 0,
     named.map((a) => `${a.tool}: ${a.text.match(/.{50}atlas.{50}/i)?.[0]}`));
+}
+
+// ── E3 (2026-10-12): the image editors in the curated catalog; what model_info says about a refused edit ──────────
+{
+  const catalog = await import("@/lib/models/catalog");
+  const curatedIds = catalog.listCatalog({}).map((m: Any) => m.id);
+  check("E3 the curated catalog holds the two Wan 2.7 image editors", curatedIds.includes("alibaba/wan-2.7/image-edit") && curatedIds.includes("alibaba/wan-2.7-pro/image-edit"),
+    curatedIds.filter((x: string) => /wan-2\.7/.test(x)));
+  const ed = (await catalog.getModel("alibaba/wan-2.7/image-edit")) as Any;
+  const pro = (await catalog.getModel("alibaba/wan-2.7-pro/image-edit")) as Any;
+  check("E3 both editors run: inputs from the saved fixture, kind image, no `unsupported`", ed && pro && ed.kind === "image" && pro.kind === "image" && !ed.unsupported && !pro.unsupported &&
+    ed.fields.length > 0 && pro.fields.length > 0, { ed: ed?.fields?.map((f: Any) => f.name), pro: pro?.fields?.map((f: Any) => f.name) });
+  check("E3 their price + the pricing page's billing explanation (per output image), synced with --only", ed.price.rows[0].usd === 0.03 && pro.price.rows[0].usd === 0.075 &&
+    /price per image × output image count/.test((ed.price.explanation ?? []).join(" ")), ed.price);
+  check("E3 refusedBilled: unknown for both (the provider's notes do not say) → \"unknown — check the ledger\"",
+    models.refusedBilled(ed) === "unknown — check the ledger" && models.refusedBilled(pro) === "unknown — check the ledger" &&
+      models.refusedBilled({ curated: { vertical: [], refusedBilled: "no — a declined edit is not billed (seen on the ledger)" } } as Any) === "no — a declined edit is not billed (seen on the ledger)");
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

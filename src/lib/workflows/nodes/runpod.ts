@@ -162,6 +162,8 @@ export const runpodNode: NodeDef = {
         extraParams: ctx.extraParams,
       });
       if (r.ok) return { ok: true, generationId: r.generationId };
+      // phase-aw (Hairline E3): the token has no job slot free — nothing written; the step waits for one (deferred)
+      if (r.status === 429 && !r.generationId) return { ok: false, status: r.status, error: r.error, deferred: true };
       return { ok: false, status: r.status, error: r.error, ...(r.status >= 500 && !r.generationId ? { transient: true } : {}) };
     } catch (e) {
       return { ok: false, status: 500, error: e instanceof Error ? e.message : String(e) };

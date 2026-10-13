@@ -1,0 +1,427 @@
+"use client";
+
+// History `/history` (slice U2, 2026-10-12 — Hairline README §8 "History — Runs merged in", round 7 CHANGES §7 "History
+// — what changed"; History.dc.html): the one page for every run — the workflow runs (the agent's and yours), the old
+// bar rows and the old Bulk batches (D10) — newest first, Running first, then per day. The title row (60 px): "History"
+// + "22 runs this week · $X spent"; the filters Any workflow · Any character · Any status (28 px outlined, ▾, popovers
+// on the popup glass; `?status=running` — the strip's "N running" link, D13 — preselects Running) and ONE layout icon
+// that cycles List → Board → Strips (kept in localStorage "rs.history.layout"). The layouts are HistoryViews.tsx; the
+// data useHistoryRuns.ts; the words historyModel.ts. The page scrolls inside the shell's panel, never the window.
+// Actions (CHANGES: "Copy id, Download, Open workflow — no retry buttons"): Copy run id (a tick for 1.4 s), Download /
+// Download all (the zip helper, the first 50 — D13 — with a toast past that), Open workflow. A done output opens the
+// Panel lightbox (U1's src/components/lightbox — PhoneLightbox below 700 px); a failed one's "Failed" opens its run view.
+// Phone (design/handoff-phone-2026-10-12 CHANGES §4 "History"): "History" is the strip's title (the shell's), the layout
+// button a 44 × 44 strip tool (useStripTools), a 44 px row under the strip holds the week line and the three filters
+// (sideways; each opens a bottom Sheet), and the content scrolls under it in the phone layouts of HistoryViews.tsx.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import Lightbox from "@/components/lightbox/Lightbox";
+import Sheet from "@/components/shell/Sheet";
+import { useStripTools } from "@/components/shell/Strip";
+import { useIsPhone } from "@/lib/useIsPhone";
+import { toast } from "@/components/ui/feedback";
+import { useAmbient } from "@/components/shell/Ambient";
+import { downloadUrl } from "@/lib/download";
+import { zipFiles } from "@/lib/zip";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { useHistoryRuns } from "@/components/history/useHistoryRuns";
+import {
+  ACT_COPY,
+  HistoryBoard,
+  HistoryList,
+  HistoryStrips,
+  ICON,
+  Icon,
+  PhoneHistoryBoard,
+  PhoneHistoryList,
+  PhoneHistoryStrips,
+  type ViewActions,
+} from "@/components/history/HistoryViews";
+import {
+  FILTER_COPY,
+  LAYOUT_ICON,
+  LAYOUT_KEY,
+  LAYOUT_TITLE,
+  LAYOUT_TITLE_PHONE,
+  PHONE_HISTORY_COPY,
+  lbItemsOf,
+  NO_FILTERS,
+  STATUS_OPTIONS,
+  boardDaysOf,
+  filterLabel,
+  filterOptions,
+  matchesFilters,
+  nextLayout,
+  readLayout,
+  sectionsOf,
+  statusFromQuery,
+  weekMeta,
+  zipCapToast,
+  zipEntriesOf,
+  type HistFilters,
+  type HistRun,
+  type HistTile,
+  type Layout,
+} from "@/components/history/historyModel";
+
+export const PAGE_COPY = {
+  title: "History",
+  loading: "Loading…",
+  empty: "No runs yet — run a workflow, or ask the agent.",
+  emptySub: "Runs from the agent and yours land here.",
+  none: "Nothing matches.",
+  clear: "Clear the filters",
+} as const;
+
+const COPIED_MS = 1400;
+
+// ── the filter popovers ─────────────────────────────────────────────────────────────────────────────────────────
+type Opt = { value: string; label: string; count?: number; avatar?: string | null };
+function FilterButton({ label, on, open, onOpen, onPick, opts, any, value }: {
+  label: string;
+  on: boolean;
+  open: boolean;
+  onOpen: () => void;
+  onPick: (v: string | null) => void;
+  opts: Opt[];
+  any: string;
+  value: string | null;
+}) {
+  return (
+    <span className="hh-fwrap">
+      <button type="button" className={`hh-fbtn${on ? " on" : ""}${open ? " open" : ""}`} aria-haspopup="listbox" aria-expanded={open} onClick={onOpen} data-filter={any}>
+        {label}
+        <Icon d={ICON.down} size={10} stroke={2.4} />
+      </button>
+      {open && (
+        <div className="hh-pop hl-pop" role="listbox" aria-label={any}>
+          {[{ value: "", label: any } as Opt, ...opts].map((o) => {
+            const sel = (o.value || null) === value;
+            return (
+              <button key={o.value || "any"} type="button" role="option" aria-selected={sel} className={`hh-popr${sel ? " sel" : ""}`} onClick={() => onPick(o.value || null)}>
+                {o.avatar !== undefined &&
+                  (o.avatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img className="hh-av" src={thumbUrl(o.avatar, 64)} onError={thumbFallback} alt="" />
+                  ) : (
+                    <span className="hh-av" aria-hidden />
+                  ))}
+                <span className="n">{o.label}</span>
+                {o.count !== undefined && <span className="c num">{o.count}</span>}
+                <span className="k" aria-hidden>
+                  {sel ? <Icon d={ICON.check} size={12} stroke={2.2} /> : null}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** the ambient's still: the newest finished output's (the 400 px variant — it is blurred 80 px) */
+function ambientOf(runs: readonly HistRun[]): string | null {
+  for (const r of runs) for (const t of r.tiles) if (t.state === "done" && t.still) return thumbUrl(t.still, 400);
+  return null;
+}
+
+function readStoredLayout(): Layout {
+  try {
+    return readLayout(window.localStorage.getItem(LAYOUT_KEY));
+  } catch {
+    return "list";
+  }
+}
+
+export default function HistoryPage() {
+  const params = useSearchParams();
+  const data = useHistoryRuns();
+  const [layout, setLayout] = useState<Layout>("list");
+  // the stored layout, once mounted (the server render has no storage)
+  useEffect(() => {
+    const stored = readStoredLayout();
+    if (stored !== "list") queueMicrotask(() => setLayout(stored));
+  }, []);
+  const cycle = () => {
+    const n = nextLayout(layout);
+    setLayout(n);
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, n);
+    } catch {
+      // a private window: the layout lasts the visit
+    }
+  };
+
+  const [filters, setFilters] = useState<HistFilters>(() => ({ ...NO_FILTERS, status: statusFromQuery(params.get("status")) }));
+  // the strip's "N running" link while History is open: follow the query
+  const qStatus = statusFromQuery(params.get("status"));
+  const [lastQ, setLastQ] = useState(qStatus);
+  if (qStatus !== lastQ) {
+    setLastQ(qStatus);
+    setFilters((f) => ({ ...f, status: qStatus }));
+  }
+  const [pop, setPop] = useState<keyof HistFilters | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!pop) return;
+    const onDown = (e: MouseEvent) => {
+      if (barRef.current && !barRef.current.contains(e.target as Node)) setPop(null);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPop(null);
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [pop]);
+
+  const all = useMemo(() => data.runs ?? [], [data.runs]);
+  // "Today" / "Yesterday" follow the clock (a minute is fine)
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const shown = useMemo(() => all.filter((r) => matchesFilters(r, filters)), [all, filters]);
+  const opts = useMemo(() => filterOptions(all), [all]);
+  const sections = useMemo(() => sectionsOf(shown, now), [shown, now]);
+  const days = useMemo(() => boardDaysOf(shown, now), [shown, now]);
+
+  // the ambient: the newest finished output's still, fixed for the visit (never a hover)
+  const amb = useMemo(() => ambientOf(all), [all]);
+  const [ambFixed, setAmbFixed] = useState<string | null>(null);
+  if (amb && !ambFixed) setAmbFixed(amb);
+  useAmbient(ambFixed);
+
+  // ── expand (List rows, Board cards); an old batch's outputs are read when it opens ──
+  // ?run=<id>[&item=c-005] (the ⌘K palette's rows for old bar rows and batches, which have no run view — A2; Fable's
+  // glue 2026-10-13): that row opens expanded, its batch outputs are read, and the item (when named) opens the lightbox
+  const qRun = (params.get("run") ?? "").trim().slice(0, 64) || null;
+  const qItem = (params.get("item") ?? "").trim().slice(0, 16) || null;
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(qRun ? [qRun] : []));
+  const onToggle = useCallback(
+    (r: HistRun) => {
+      setExpanded((s) => {
+        const n = new Set(s);
+        if (n.has(r.id)) n.delete(r.id);
+        else n.add(r.id);
+        return n;
+      });
+      if (r.source === "batch" && !r.tilesComplete) data.loadBatches([r.id]);
+    },
+    [data],
+  );
+  // Strips shows every output: read the shown batches' own
+  const { loadBatches } = data;
+  const stripBatches = layout === "strips" ? shown.filter((r) => r.source === "batch" && !r.tilesComplete).map((r) => r.id).join(",") : "";
+  useEffect(() => {
+    if (stripBatches) loadBatches(stripBatches.split(","));
+  }, [stripBatches, loadBatches]);
+  const urlBatch = qRun && all.some((r) => r.id === qRun && r.source === "batch" && !r.tilesComplete) ? qRun : "";
+  useEffect(() => {
+    if (urlBatch) loadBatches([urlBatch]);
+  }, [urlBatch, loadBatches]);
+
+  // ── Copy id ──
+  const [copied, setCopied] = useState<string | null>(null);
+  const copyT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (copyT.current) clearTimeout(copyT.current);
+  }, []);
+  const onCopy = useCallback((r: HistRun) => {
+    void navigator.clipboard?.writeText(r.short).catch(() => {});
+    setCopied(r.short);
+    if (copyT.current) clearTimeout(copyT.current);
+    copyT.current = setTimeout(() => setCopied(null), COPIED_MS);
+  }, []);
+
+  // ── Download / Download all (the first 50 — D13) ──
+  const zipping = useRef(false);
+  const onDownload = useCallback(async (r: HistRun) => {
+    const { files, of } = zipEntriesOf(r);
+    if (!files.length || zipping.current) return;
+    if (files.length === 1 && of === 1) return void downloadUrl(files[0].url);
+    if (of > files.length) toast({ kind: "ok", ...zipCapToast(of) });
+    zipping.current = true;
+    try {
+      const res = await zipFiles(files, `${r.workflow.replace(/[^\w.-]+/g, "-").replace(/^-|-$/g, "") || "run"}-${r.short}`);
+      if (res.skipped) toast({ kind: "err", title: `${res.skipped} of ${files.length} could not be fetched` });
+    } catch (e) {
+      toast({ kind: "err", title: "Could not zip the run", detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      zipping.current = false;
+    }
+  }, []);
+
+  // ── the lightbox: the opened run's done outputs ──
+  const [lb, setLb] = useState<{ run: string; id: string } | null>(null);
+  // ?run=&item=: once that run's outputs are here, the named one opens (state adjusted while rendering, once per URL)
+  const [urlOpened, setUrlOpened] = useState<string | null>(null);
+  const urlKey = qRun && qItem ? `${qRun}/${qItem}` : null;
+  if (urlKey && urlOpened !== urlKey) {
+    const r = all.find((x) => x.id === qRun);
+    const t = r?.tiles.find((x) => x.key === qItem || x.displayId.endsWith(`/${qItem}`));
+    if (t && t.state === "done") {
+      setUrlOpened(urlKey);
+      setLb({ run: r!.id, id: t.key });
+    }
+  }
+  const lbRun = lb ? all.find((r) => r.id === lb.run) ?? null : null;
+  const lbItems = useMemo(() => (lbRun ? lbItemsOf(lbRun) : []), [lbRun]);
+  const onOpenTile = useCallback((r: HistRun, t: HistTile) => setLb({ run: r.id, id: t.key }), []);
+
+  const a: ViewActions = { expanded, copied, onToggle, onCopy, onDownload: (r) => void onDownload(r), onOpenTile };
+  const foot = data.more ? (
+    <div className="hh-more">
+      <button type="button" className="hh-fbtn" disabled={data.loadingOlder} onClick={data.showOlder}>
+        {data.loadingOlder ? ACT_COPY.loadingOlder : ACT_COPY.showOlder}
+      </button>
+    </div>
+  ) : null;
+
+  const filtered = filters.workflow || filters.character || filters.status;
+
+  // the three filters, one definition for both frames
+  const pick = (kind: keyof HistFilters, v: string | null) => {
+    setFilters((f) => ({ ...f, [kind]: kind === "status" ? statusFromQuery(v) : v }));
+    setPop(null);
+  };
+  const FILTERS: { kind: keyof HistFilters; any: string; opts: Opt[] }[] = [
+    { kind: "workflow", any: FILTER_COPY.workflow, opts: opts.workflows },
+    { kind: "character", any: FILTER_COPY.character, opts: opts.characters },
+    { kind: "status", any: FILTER_COPY.status, opts: STATUS_OPTIONS.map((o) => ({ value: o.value, label: o.label, count: all.filter((r) => matchesFilters(r, { ...NO_FILTERS, status: o.value })).length })) },
+  ];
+
+  // ── the phone ──
+  const phone = useIsPhone();
+  // the layout button as a strip tool (44 × 44, a 32 × 32 visual); a new element each render is fine — the slot's
+  // setter lives in its own context (useStripTools), so this page never re-renders from it
+  const layoutBtn = phone ? (
+        <button type="button" className="hp-lay" aria-label={LAYOUT_TITLE_PHONE[layout]} title={LAYOUT_TITLE_PHONE[layout]} onClick={cycle} data-layout-btn={layout}>
+          <span>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d={LAYOUT_ICON[layout]} />
+            </svg>
+          </span>
+        </button>
+  ) : null;
+  useStripTools(layoutBtn);
+  const empty = (
+    <>
+      {data.error && !data.runs && <div className="hh-empty"><b>{data.error}</b></div>}
+      {!data.runs && !data.error && <div className="hh-empty"><b>{PAGE_COPY.loading}</b></div>}
+      {data.runs && all.length === 0 && (
+        <div className="hh-empty">
+          <b>{PAGE_COPY.empty}</b>
+          <span>{PAGE_COPY.emptySub}</span>
+        </div>
+      )}
+      {data.runs && all.length > 0 && shown.length === 0 && (
+        <div className="hh-empty">
+          <b>{PAGE_COPY.none}</b>
+          {filtered && (
+            <button type="button" className="hh-fbtn" onClick={() => setFilters(NO_FILTERS)}>
+              {PAGE_COPY.clear}
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+  const lightbox = <Lightbox items={lbItems} openKey={lb?.id ?? null} onOpen={(k) => setLb(k && lb ? { ...lb, id: k } : null)} />;
+  if (phone) {
+    const sheet = pop ? FILTERS.find((f) => f.kind === pop) : null;
+    return (
+      <div className="hp-page" data-history data-phone>
+        <div className="hp-bar" data-flush>
+          {data.runs && <span className="m num">{weekMeta(all, now)}</span>}
+          {FILTERS.map((f) => (
+            <button key={f.kind} type="button" className={`hp-fbtn${filters[f.kind] ? " on" : ""}`} onClick={() => setPop(f.kind)} data-filter={f.any}>
+              {filterLabel(f.kind, filters, all)}
+              <Icon d={ICON.down} size={10} stroke={2.4} />
+            </button>
+          ))}
+          <span className="end" aria-hidden />
+        </div>
+        <div className="hp-scroll" data-flush>
+          {empty}
+          {shown.length > 0 &&
+            (layout === "list" ? (
+              <PhoneHistoryList sections={sections} a={a} foot={foot} />
+            ) : layout === "board" ? (
+              <PhoneHistoryBoard days={days} a={a} foot={foot} />
+            ) : (
+              <PhoneHistoryStrips sections={sections} a={a} foot={foot} />
+            ))}
+        </div>
+        {sheet && (
+          <Sheet title={PHONE_HISTORY_COPY.sheet[sheet.kind]} onClose={() => setPop(null)}>
+            <div className="hp-opts" role="listbox" aria-label={sheet.any}>
+              {[{ value: "", label: sheet.any } as Opt, ...sheet.opts].map((o) => {
+                const sel = (o.value || null) === filters[sheet.kind];
+                return (
+                  <button key={o.value || "any"} type="button" role="option" aria-selected={sel} className={`hp-opt${sel ? " sel" : ""}`} onClick={() => pick(sheet.kind, o.value || null)}>
+                    {o.avatar !== undefined &&
+                      (o.avatar ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img className="hh-av" src={thumbUrl(o.avatar, 64)} onError={thumbFallback} alt="" />
+                      ) : (
+                        <span className="hh-av" aria-hidden />
+                      ))}
+                    <span className="n">{o.label}</span>
+                    {o.count !== undefined && <span className="c num">{o.count}</span>}
+                    <span className="k" aria-hidden>
+                      {sel ? <Icon d={ICON.check} size={14} stroke={2.2} /> : null}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </Sheet>
+        )}
+        {lightbox}
+      </div>
+    );
+  }
+  return (
+    <div className="hh-page" data-history>
+      <div className="hh-title" ref={barRef}>
+        <span className="t">{PAGE_COPY.title}</span>
+        {data.runs && <span className="m">{weekMeta(all, now)}</span>}
+        <span className="sp" />
+        {FILTERS.map((f) => (
+          <FilterButton
+            key={f.kind}
+            label={filterLabel(f.kind, filters, all)}
+            on={!!filters[f.kind]}
+            open={pop === f.kind}
+            onOpen={() => setPop(pop === f.kind ? null : f.kind)}
+            onPick={(v) => pick(f.kind, v)}
+            opts={f.opts}
+            any={f.any}
+            value={filters[f.kind]}
+          />
+        ))}
+        <span className="dv" aria-hidden />
+        <button type="button" className="hh-lay" title={LAYOUT_TITLE[layout]} aria-label={LAYOUT_TITLE[layout]} onClick={cycle} data-layout-btn={layout}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden>
+            <path d={LAYOUT_ICON[layout]} />
+          </svg>
+        </button>
+      </div>
+      {empty}
+      {shown.length > 0 &&
+        (layout === "list" ? (
+          <HistoryList sections={sections} a={a} foot={foot} />
+        ) : layout === "board" ? (
+          <HistoryBoard days={days} a={a} foot={foot} />
+        ) : (
+          <HistoryStrips sections={sections} a={a} foot={foot} />
+        ))}
+      {lightbox}
+    </div>
+  );
+}

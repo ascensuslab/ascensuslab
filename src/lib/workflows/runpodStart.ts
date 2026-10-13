@@ -28,6 +28,7 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CHARACTERS_MIGRATION, characterPrefix, charactersDbError, isMissingRelation, readUuid } from "@/lib/charactersServer";
+import { claimForWorkflowStep, releaseSpend, withClaim } from "@/lib/mcp/guard";
 import { assertSwapReady, runpodWebhookUrl, submitJob } from "@/lib/runpod";
 import { SWAP_TASK_MAX } from "@/lib/swapPrompt";
 import { parseRefAssets } from "@/lib/swapSlots";
@@ -57,7 +58,8 @@ export type RunpodStartInput = {
 };
 export type RunpodStartResult =
   | { ok: true; generationId: string; jobRef: string; seed: number; usd: number }
-  | { ok: false; status: 400 | 409 | 500 | 502; error: string; generationId?: string };
+  // 402 / 429: a token's limits refused a workflow step — cap / switch (fails) · no slot (the node defers) — phase-aw
+  | { ok: false; status: 400 | 402 | 409 | 429 | 500 | 502; error: string; generationId?: string };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PROMPT_META_CHARS = 40_000;
@@ -78,6 +80,7 @@ async function failRow(admin: SupabaseClient, id: string, message: string): Prom
 /** Start one worker job (see the header). Every outcome, a refusal included, is a RunpodStartResult. */
 export async function startRunpodJob(admin: SupabaseClient, userId: string, input: RunpodStartInput): Promise<RunpodStartResult> {
   let rowId: string | null = null;
+  let claimId: string | null = null;
   try {
     // ── 0. the worker, configured ──────────────────────────────────────────
     const worker = getRunpodWorker(input.worker);
@@ -126,12 +129,17 @@ export async function startRunpodJob(admin: SupabaseClient, userId: string, inpu
       character = { id: row.id, name: typeof row.name === "string" ? row.name : "" };
     }
 
+    // ── 3b. the token's limits (phase-aw, Hairline E3 — guard.ts claimForWorkflowStep): one job slot + the estimate ──
+    const step = await claimForWorkflowStep(admin, userId, input.extraParams, built.usd, "GPU job");
+    if (!step.ok) return { ok: false, status: step.defer ? 429 : 402, error: step.error };
+    claimId = step.claimId;
+
     // ── 4. the row, FIRST ──────────────────────────────────────────────────
     const askedId = input.id;
     const id = typeof askedId === "string" && UUID_RE.test(askedId) ? askedId.toLowerCase() : randomUUID();
     const r2Prefix = character ? `${characterPrefix(userId, character.id)}/${worker.folder}/${id}` : `generations/${userId}/${id}`;
     const params = {
-      ...(input.extraParams ?? {}),
+      ...(withClaim(input.extraParams, claimId) ?? {}),
       ...built.params({
         characterName: character?.name ?? null,
         refAssets: refAssets ?? null,
@@ -189,5 +197,8 @@ export async function startRunpodJob(admin: SupabaseClient, userId: string, inpu
     }
     // nothing written: RunPod not configured (the message names the variable), a database read
     return { ok: false, status: 500, error: message };
+  } finally {
+    // the row (when made) carries the claim and counts from now on; a start that made none frees its slot at once
+    if (claimId) await releaseSpend(admin, userId, claimId);
   }
 }

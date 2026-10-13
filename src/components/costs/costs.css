@@ -1,0 +1,121 @@
+/* Costs (slice U2, 2026-10-12) — Costs.dc.html's inline values (the Hairline README §9), the tokens of
+   src/app/hairline.css. Loaded by the route (src/app/(app)/credits/page.tsx). The page scrolls inside the shell's panel.
+   The Keys box (KeysBox.tsx, its logic unchanged) keeps its Stone class names; the rules under .co-keys put it on the
+   Hairline tokens (flat, a hairline, the popup tokens — no card). */
+
+.co-page{position:absolute;inset:0;overflow:auto;padding:0 0 24px;box-sizing:border-box;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
+.co-page a{color:inherit;text-decoration:none}
+.co-page button{font:inherit;color:inherit}
+.co-title{height:60px;display:flex;align-items:center;gap:12px;padding:0 16px;box-sizing:border-box}
+.co-title .t{font-size:20px;font-weight:600;letter-spacing:-0.015em}
+.co-title .m{font-size:12.5px;color:var(--m-mute);padding-top:3px;white-space:nowrap}
+.co-title .sp{flex:1}
+.co-seg{height:28px;padding:2px;box-sizing:border-box;border-radius:6px;background:var(--m-sel);display:flex;font-size:12.5px}
+.co-seg button{appearance:none;border:0;padding:0 12px;border-radius:4px;display:flex;align-items:center;background:transparent;font-weight:500;cursor:pointer}
+.co-seg button.on{font-weight:600;background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.co-btn{appearance:none;height:28px;padding:0 10px 0 8px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  font-size:12.5px;display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+.co-btn:hover{background:var(--m-glass-2)}
+.co-btn:disabled{opacity:.5;cursor:default}
+.co-empty{padding:24px 18px;font-size:12.5px;color:var(--m-mute)}
+.co-empty.in{padding:6px 8px 4px}
+
+/* three stats split by hairlines */
+.co-stats{margin:0 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));box-shadow:inset 0 1px 0 var(--m-edge),inset 0 -1px 0 var(--m-edge)}
+.co-stat{padding:16px 18px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.co-stat+.co-stat{box-shadow:inset 1px 0 0 var(--m-edge)}
+.co-stat .h{display:flex;align-items:center;gap:8px}
+.co-stat .l{flex:1;font-size:12px;font-weight:600;color:var(--m-mute)}
+.co-stat .mask{font-family:var(--font-num);font-size:11px;color:var(--m-mute)}
+.co-stat .v{font-size:32px;font-weight:600;letter-spacing:-0.03em;line-height:1;font-variant-numeric:tabular-nums}
+.co-stat .s{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+
+/* Keys (KeysBox): flat on the tokens */
+.co-keys{margin:0 16px;padding:14px 2px 12px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.co-keys .st-cbox{border-radius:0;background:transparent;padding:0;max-width:640px}
+.co-keys .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
+.co-keys .st-rates{font-size:12.5px}
+.co-keys .st-rates .rt span,.co-keys .st-rates .rt b{color:var(--m-ink)}
+.co-keys .st-rates .rt b{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.co-keys .st-rates .note,.co-keys .st-cempty{color:var(--m-mute)}
+.co-keys .st-link{color:var(--m-mute)}
+.co-keys .st-link:hover{color:var(--m-ink)}
+.co-keys .st-toggle{background:var(--m-sel)}
+.co-keys .st-toggle::after{background:var(--m-faint)}
+.co-keys .st-toggle.on{background:var(--m-btn)}
+.co-keys .st-toggle.on::after{background:var(--m-on-btn)}
+.co-keys .rs-input{background:var(--m-glass-2);border:0;box-shadow:inset 0 0 0 1px var(--m-edge-2);border-radius:6px;color:var(--m-ink)}
+
+/* By day */
+.co-days{margin:0 16px;padding:18px 2px 16px;display:flex;flex-direction:column;gap:14px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.co-days .hd{display:flex;align-items:baseline;gap:10px}
+.co-days .hd .t{font-size:15px;font-weight:600}
+.co-days .hd .m{font-size:12.5px;color:var(--m-mute)}
+.co-days .bars{height:230px;display:grid;align-items:end;padding:0 8px;box-shadow:inset 0 -1px 0 var(--m-edge-2)}
+.co-days .bar{height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;min-width:0}
+.co-days .bar .v{font-size:12px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+.co-days .bar .b{background:var(--m-faint)}
+.co-days .bar .b.today{background:var(--m-ink)}
+.co-days .lbls{display:grid;padding:0 8px;margin-top:-6px}
+.co-days .lbls span{font-size:12px;text-align:center;color:var(--m-mute);font-weight:500;white-space:nowrap}
+.co-days .lbls span.today{color:var(--m-ink);font-weight:600}
+
+/* By workflow / By character */
+.co-split{margin:0 16px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.co-share{display:flex;flex-direction:column;min-width:0}
+.co-share.wf{padding:18px 20px 8px 2px}
+.co-share.ch{padding:18px 2px 8px 20px;box-shadow:inset 1px 0 0 var(--m-edge)}
+.co-share .t{font-size:15px;font-weight:600;padding-bottom:10px}
+.co-row{height:44px;display:grid;grid-template-columns:24px minmax(0,190px) minmax(0,1fr) 70px 40px;align-items:center;gap:12px;box-shadow:inset 0 1px 0 var(--m-edge);color:var(--m-ink)}
+.co-share.ch .co-row{grid-template-columns:24px minmax(0,130px) minmax(0,1fr) 70px 40px}
+.co-th{width:24px;height:24px;border-radius:3px;object-fit:cover;background:var(--m-tile);display:block}
+.co-row .n{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.co-row .bar{height:2px;background:var(--m-edge-2)}
+.co-row .bar i{display:block;height:100%;background:var(--m-ink)}
+.co-row .v{font-size:13px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.co-row .p{font-size:12px;color:var(--m-mute);text-align:right;font-variant-numeric:tabular-nums}
+a.co-row:hover .n{text-decoration:underline}
+
+/* the phone (design/handoff-phone-2026-10-12 CHANGES §4 "Costs", P-Costs.dc.html) — rendered below 700 px instead of the
+   desktop page; the shell's pushed strip above ("Costs", back), the tab bar below (no tab lit); this is the one scroller */
+.cp-page{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;color:var(--m-ink);font-family:var(--font-ui);font-size:15px;line-height:normal}
+.cp-page::-webkit-scrollbar{display:none}
+.cp-page a{color:inherit;text-decoration:none}
+.cp-page button{font:inherit;color:inherit}
+.cp-range{height:60px;display:flex;align-items:center;gap:12px;padding:0 16px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.cp-range .l{flex:1;min-width:0;font-size:13px;color:var(--m-mute);white-space:nowrap}
+.cp-range .hl-segc button{padding:0 14px;font-size:13.5px}
+.cp-fig{padding:16px;display:flex;flex-direction:column;gap:8px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.cp-fig .h{display:flex;align-items:center;gap:8px}
+.cp-fig .l{flex:1;font-size:13px;font-weight:600;color:var(--m-mute)}
+.cp-fig .mask{font-family:var(--font-num);font-size:12px;color:var(--m-mute)}
+.cp-fig .v{font-size:32px;font-weight:600;letter-spacing:-0.03em;line-height:1;font-variant-numeric:tabular-nums}
+.cp-fig .s{font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.co-keys.cp-keys{margin:0;padding:16px}
+.cp-days{padding:18px 16px 14px;display:flex;flex-direction:column;gap:14px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.cp-days .hd{display:flex;flex-direction:column;gap:2px}
+.cp-days .hd .t{font-size:15px;font-weight:600}
+.cp-days .hd .m{font-size:13px;color:var(--m-mute)}
+.cp-days .bars{height:176px;display:grid;align-items:end;box-shadow:inset 0 -1px 0 var(--m-edge-2)}
+.cp-days .bar{height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;min-width:0}
+.cp-days .bar .v{font-size:11.5px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cp-days .bar .b{background:var(--m-faint)}
+.cp-days .bar .b.today{background:var(--m-ink)}
+.cp-days .lbls{display:grid;margin-top:-6px}
+.cp-days .lbls span{font-size:12px;text-align:center;color:var(--m-mute);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cp-days .lbls span.today{color:var(--m-ink);font-weight:600}
+.cp-share{display:flex;flex-direction:column}
+.cp-share .t{font-size:15px;font-weight:600;padding:18px 16px 10px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.cp-share.ch .t{padding-top:22px}
+.cp-row{min-height:56px;display:flex;align-items:center;gap:12px;padding:0 16px;box-shadow:inset 0 -1px 0 var(--m-edge);color:var(--m-ink)}
+.cp-row .co-th{width:32px;height:32px;flex:none}
+.cp-row .nm{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}
+.cp-row .n{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-row .bar{height:2px;background:var(--m-edge-2);display:block}
+.cp-row .bar i{display:block;height:100%;background:var(--m-ink)}
+.cp-row .v{width:64px;flex:none;text-align:right;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.cp-row .p{width:34px;flex:none;text-align:right;font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.cp-csv{padding:24px 16px 28px}
+.cp-csvb{appearance:none;width:100%;height:44px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;
+  align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;cursor:pointer}
+.cp-csvb:disabled{opacity:.35;cursor:default}

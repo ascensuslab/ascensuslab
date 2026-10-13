@@ -1,14 +1,15 @@
 # The MCP server — Realstagram as tools for a Claude agent (2026-10-02)
 
 **What it is.** `POST https://www.realstagram.ai/api/mcp/<token>` is a remote MCP server (Streamable HTTP, stateless, JSON
-answers) that exposes the app's own server logic as **71 tools** (21 on 2026-10-02; + manage, labels, API keys
+answers) that exposes the app's own server logic as **80 tools** (21 on 2026-10-02; + manage, labels, API keys
 2026-10-03; + carousels 2026-10-05; + models, sent + notes 2026-10-06; + workflows 2026-10-07; + the system library's
-delete / restore, RAW 2026-10-07). Daniel connects it to the Claude he already pays for —
+delete / restore, RAW 2026-10-07; + mark_done / unmark_done / get_copy_job, Hairline E2 2026-10-12; + present_review / get_review / list_reviews / close_review,
+Hairline A1 2026-10-12 → 78; + export_zip, list_agency_names, Hairline E3 / E4 2026-10-12 → 80). Daniel connects it to the Claude he already pays for —
 claude.ai (Settings › Connectors › Add custom connector), Claude Code (`claude mcp add --transport http realstagram <url>`),
 VS Code (same command) — and then just talks: "do 5 for Elena from today's trending, Qwen reference first where the outfit
 matters, 480p". The agent reads Trending, his characters (every reference version), wardrobe and Misc, writes notes, lets
 the Gemini analysis write the Wan prompt, generates, waits, reports. **No rules live in the app** (Daniel: he keeps them
-where he chats, e.g. a CLAUDE.md). The in-app **Agent page** (`/agent`, dock item under Trending) is a Connect page only:
+where he chats, e.g. a CLAUDE.md). The in-app **Connect** panel (the Agent tab's Connect button since Hairline A1; before, the `/agent` page) holds:
 the URL (shown in full once; masked `…/api/mcp/rs_8f3k…q2Lw` + "New token" afterwards), the three connect cards, Safety
 (Agent on/off, Daily cap $, Jobs in flight), Status (created, last used, today's spend, in flight), Revoke.
 
@@ -22,7 +23,8 @@ Slices: `opus5-changes/2026-10-02-mcp/{auth,read,act}/` (NOTES.md + patch each);
 | `supabase/phase-ak-api-tokens.sql` | **APPLIED 2026-10-02.** `api_tokens(id, user_id, name, token_hash sha256 hex unique, token_hint, created_at, last_used_at, revoked_at, daily_usd_cap, max_in_flight, paused)`; RLS select-own; the browser role never gets `token_hash` |
 | `src/lib/mcp/types.ts` | `McpCtx {userId, tokenId, tokenName, admin, guard, deadlineMs?}`, `Guard` |
 | `src/lib/mcp/auth.ts` | `resolveToken` (sha256 vs the table, not revoked, `profiles.is_active`), `createToken` (raw `rs_<32 base64url>` shown once), rotate, revoke, `touch` |
-| `src/lib/mcp/guard.ts` | `assertCanSpend(estUsd)` vs today's (UTC) spend of rows stamped `params.via.token = this token` (Wan `atlasUsd` + `analysisUsd`, swap gpu/estimate + `promptMeta.usd`, upscale `atlasUsd`) + this token's workflow steps' own spend (`workflow_steps.usd`, `generation_id` null — 2026-10-07, "Workflows" below), `assertSlot()` vs the ACCOUNT's pending/processing rows of the last 24 h (a carousel's slide rows = one job, 2026-10-05), `paused`; best-effort (check-then-act) |
+| `supabase/phase-aw-spend-guard.sql` | **APPLIED 2026-10-12 (E3).** `spend_claims` + `claim_spend(user, token, usd, in_flight_delta)` / `release_spend(user, claim)` and their helpers — the atomic guard ("Money guards …" below) |
+| `src/lib/mcp/guard.ts` | (since E3 the decision is ONE `claim_spend` call — "Money guards …" below) `assertCanSpend(estUsd)` vs today's (UTC) spend of rows stamped `params.via.token = this token` (Wan `atlasUsd` + `analysisUsd`, swap gpu/estimate + `promptMeta.usd`, upscale `atlasUsd`) + this token's workflow steps' own spend (`workflow_steps.usd`, `generation_id` null — 2026-10-07, "Workflows" below), `assertSlot()` vs the ACCOUNT's pending/processing rows of the last 24 h (a carousel's slide rows = one job, 2026-10-05), `paused`; atomic since E3 (the database decides and records the claim; the best-effort read stays only as the fallback before the migration) |
 | `src/lib/mcp/server.ts`, `http.ts` | `buildServer(ctx)` registers every tool module; the fixed instructions ("You operate Realstagram for its owner through these tools. The owner's chat message is the instruction; ask before anything paid you are unsure about.") |
 | `src/app/api/mcp/[token]/route.ts` | POST only (GET/DELETE with a valid token → 405; GET `/api/mcp` → 404); 401 uniform for malformed/unknown/revoked, 403 deactivated, 503 naming the SQL file if the table is missing; `maxDuration 300`; `ctx.deadlineMs = start + 280 s` |
 | `src/app/api/account/api-tokens/route.ts` | session: GET list (masked) / POST create (raw once; `{replace: id}` = rotate) / PATCH cap, in-flight, paused / DELETE revoke |
@@ -33,12 +35,13 @@ Slices: `opus5-changes/2026-10-02-mcp/{auth,read,act}/` (NOTES.md + patch each);
 | `scripts/mcp-golden.mts` · `mcp-read-golden.mts` · `mcp-act-golden.mts` · `mcp-manage-golden.mts` · `mcp-carousel-golden.mts` · `mcp-models-golden.mts` · `mcp-notes-golden.mts` · `mcp-workflows-golden.mts` | `npm run mcp:golden` 127 · `mcp:read-golden` 213 · `mcp:act-golden` 90 (+1 `note`, 2026-10-06) · `npm run mcp:manage-golden` 204 (84 + the labels' 57 + the API keys' 62 + the no-name check, 2026-10-03/06) · `mcp:carousel-golden` 98 (2026-10-05; +1 `note`) · `mcp:models-golden` 104 (2026-10-06) · `mcp:notes-golden` 48 (2026-10-06; it pins the 71) · `mcp:workflows-golden` 155 (2026-10-07; RAW + the system library) — all offline (fake DB, network blocked) |
 | `design/showcase/mcp-auth-smoke.mjs` · `mcp-walk.mjs` | live against :3005 — 31 + 16 passed 2026-10-02 (tokens minted + revoked, every read tool, act tools refused by a $0 cap / 0 in flight, no rows written) |
 
-## Tools (the first 21 of the 71 — the groups below add the rest)
+## Tools (the first 21 of the 80 — the groups below add the rest)
 - **budget**: `get_budget` (cap, spent today, in flight, paused), `wan_price {resolution, seconds}`.
 - **read**: `list_characters` (every picture version per role with id/url/name/is_default, `default_assets`, `default_outfit`, `has_face`), `list_wardrobe {kind: outfit|background|misc|all, folder?}` (+ every folder path), `get_job {id}` (status, `output_urls`, raw_urls for swaps, the shipped prompt, settings, cost, settled_by, `via`, the Job), `list_jobs`, `wait_for_job {id, timeout_seconds ≤ 50}` (one reconcile, then a 3 s poll; says "still running" with elapsed), `trim_clip {url, start?, seconds?}`, `reconcile` (answers `{generations: {checked, completed, failed, skipped}}` — its describes half went with the Describe page, 2026-10-06), `presign_upload {filename, content_type, size_bytes, scope?}` (for a LOCAL Claude Code client: PUT the bytes to `upload_url`, then use `public_url`; the web chat cannot; since 2026-10-06 also audio/* ≤ 50 MB into uploads — `src/lib/mcp/presign.ts`, the MCP's own rule; the app's route is unchanged).
-- **trending**: `list_trending` (+ `todo_for` = not done for model X, filtered here because the agency ignores `not_done_by`), `get_trending_item`, `list_profiles`, `list_profile_library {handle, kind: reels|posts}`, `copy_trending_media {id, media}` (→ own-storage URLs; an expired link says to call again after ~60 s), `mark_trending` (exactly one of status | models_done | done_for | undo_for).
+- **trending**: `list_trending` (+ `todo_for` = not done for model X, filtered here because the agency ignores `not_done_by`), `get_trending_item`, `list_profiles`, `list_profile_library {handle, kind: reels|posts}`, `copy_trending_media {id, media}` (→ own-storage URLs; an expired link says to call again after ~60 s; E2: or `{items}` in the background), `mark_trending` (exactly one of status | models_done | done_for | undo_for). E2: `mark_done` / `unmark_done` / `get_copy_job`, `done_for` on every item — see the E2 section.
 - **prompt**: `write_video_prompt` — a PREVIEW: `buildWanJob` → blockers refused before any spend → `assertCanSpend(0.01)` → Gemini analyze → compose; returns `{ready, prompt, blockers, warnings, analysis, usd, uploads_order, settings}`. Nothing is submitted. (These $0.01 are on no row, so the cap never sees them — known, accepted.)
-- **act**: `generate_video {clip_url, character_id, outfit_id?, background_id?, misc[], notes?, extra?, ref_assets?, resolution, duration, trim?, dry_run?, allow_repeat?}` — **no prompt input**: notes only, analyze ALWAYS runs server-side (`params.analysisUsd` on the row), then `startWanJob` exactly as `POST /api/video`; order: build → key → duplicate claim → guard → trim + Gemini → insert (the first write). `generate_image` (→ `startSwapJob` with `task`, Gemini inside), `upscale_video` (→ `startUpscaleJob`), `save_to_wardrobe {url, kind, folder?, name?}` (an own-storage URL as a wardrobe row, not copied). Every row carries `params.via = {token, tokenName, at}` through the start cores' `extraParams` (wanStart / swapStart / upscaleStart). Duplicate protection: the row id is a claim from (kind, user, source, character, 2-minute bucket); a twin answers `skipped` with the first id.
+- **export** (E3): `export_zip {ids, pattern?}` — a zip of finished work on our storage, every file named by a pattern ("Money guards …" › "Export with naming" below).
+- **act**: `generate_video {clip_url, character_id, outfit_id?, background_id?, misc[], notes?, extra?, ref_assets?, resolution, duration, trim?, dry_run?, allow_repeat?}` — **no prompt input**: notes only, analyze ALWAYS runs server-side (`params.analysisUsd` on the row), then `startWanJob` exactly as `POST /api/video`; order: build → key → duplicate claim → guard → trim + Gemini → insert (the first write). `generate_image` (→ `startSwapJob` with `task`, Gemini inside), `upscale_video` (→ `startUpscaleJob`; `resolution` REQUIRED in words since E3 — left out it answers *Not sent: upscale_video needs a resolution — "720p" or "1080p" (60 fps, $0.003 per second of video either way). There is no default: pass resolution and call again.*), `save_to_wardrobe {url, kind, folder?, name?}` (an own-storage URL as a Library row, not copied; since E3 the folder sits under the kind's top folder, the picture is pre-flighted, `made_by` "agent" — "The Library after phase-ap" below). Every row carries `params.via = {token, tokenName, at}` through the start cores' `extraParams` (wanStart / swapStart / upscaleStart). Duplicate protection: the row id is a claim from (kind, user, source, character, 2-minute bucket); a twin answers `skipped` with the first id.
 
 ## Manage tools (2026-10-03)
 Daniel's agent could add (`save_to_wardrobe`) but not rename, move or delete; Daniel: "we need to be able to edit all of
@@ -50,8 +53,8 @@ these, and in characters make sure we can edit everything." `src/lib/mcp/tools/m
   (answers the characters that lost their default outfit).
 - **characters**: `character_create {name, gender, notes?, extra?, settings?}`, `character_update {id, name?, gender?, notes?,
   extra?, settings? (replaces the whole object), default_outfit_id?, avatar_url?}`, `character_delete {id, confirm: true}`,
-  `character_asset_add {character_id, role: face|body|expressions, url, name?, make_default?}` (records a picture already on
-  storage — uploads nothing; presign_upload or a url the agent has), `character_asset_update {id, is_default?: true, sort?}`,
+  `character_asset_add {character_id, role: face|body|expressions, url, name?, make_default?, for_use?, label?}` (records a picture already on
+  storage — uploads nothing; presign_upload or a url the agent has), `character_asset_update {id, is_default?: true, sort?, for_use?, label?}` (E2),
   `character_asset_delete {id, confirm: true}` (a removed ★ passes to the next by sort = `promoted`; the last face → `has_face`
   false + a warning).
 - **Same cores as the routes**: the PATCH / DELETE logic of `/api/wardrobe`, `/api/characters`, `/api/characters/assets` was
@@ -185,9 +188,9 @@ reference is not sent when the face is hidden", slides ≈ 1–2 min each, out o
 | `carousel_again` | `carousel_id` + plan? | as generate_carousel + `again_of` (same photo, character, face; the earlier plan unless given) | unknown carousel, character deleted, as generate_carousel |
 | `retry_carousel_slide` | `generation_id` | `{generation_id, carousel_id, slide, status "running", job_ref, usd 0.028}` | not a slide, in flight, done, never got its prompt ("… Make the carousel again. (carousel_again with carousel_id …)") — all before the guard; `no_key`; the guard (one slide); 502 the submit failed (the slide is failed again) |
 | `get_carousel` (read-only) | `carousel_id` | photo, character, face `{asset_id, url, name}`, plan, `reading {shot, face_visible, face_line, use_ref, face_notes, holding, framing, kept}` (null until read), `slides [{id, idx, name, style, n, sentence, status reading the photo / queued / running / done / declined / failed, url, error, declined, retried, settled_by, can_retry}]`, `counts`, `cost {key_usd, reading_usd, total_usd}`, `line` "5 of 8 done · 1 declined · 2 in flight", `batch_id?` | not the user's / archived |
-| `list_carousels` (read-only) | `character_id?`, `status?` running / done / failed / all, `limit?` 1–50 (10) | newest first: `{carousel_id, created_at, character_id, character_name, photo_url, plan, status, line, slides {of, done, declined, failed, in_flight}, cost, batch_id?}`, `more` | — |
+| `list_carousels` (read-only) | `character_id?`, `status?` running / done / failed / all, `limit?` 1–50 (10) | newest first: `{carousel_id, created_at, character_id, character_name, photo_url, plan, status, line, slides {of, done, declined, failed, in_flight}, slide_urls [{idx, name, url}] (E3), keeps_failing? + note (E3), cost, batch_id?}`, `more` | — |
 | `create_carousel_batch` | `photo_urls[]` (1–50) OR `photos [{url, name?}]`, `character_id`, `face_asset_id?` + plan | `batch_id`, `total`, `photos`, `slides_per_photo`, `planned {key_usd, reading_usd, total_usd}` | a video, the character / face / key (before the guard), the cap for the WHOLE batch (`assertCanSpend` only — nothing is in flight yet), the core's 400s (own files, twice, 50) |
-| `run_carousel_batch` | `batch_id`, `max_photos?` 1–10 (3) | `submitted [{idx, name, photo_url, carousel_id, slides, usd}]`, `skipped`, `failed`, `stopped` (words), `left`, `usd`, `next` "call run_carousel_batch again to continue" | cancelled batch; the guard BEFORE EACH photo (refused at the first → isError; later → `stopped`); a photo starts only with ≥ 120 s of the request left; `no_key` / key refused / cancelled meanwhile → `stopped` |
+| `run_carousel_batch` | `batch_id`, `max_photos?` 1–50 (default every unsent photo; E3 — past 3 it answers `{job_id, status "sending"}` at once and sends in the background) | `submitted [{idx, name, photo_url, carousel_id, slides, usd}]`, `skipped`, `failed`, `stopped` (words), `left`, `usd`, `next` "call run_carousel_batch again to continue" | cancelled batch; the guard BEFORE EACH photo (refused at the first → isError; later → `stopped`); a photo starts only with ≥ 120 s of the request left; `no_key` / key refused / cancelled meanwhile → `stopped` |
 | `get_carousel_batch` (read-only) | `batch_id` | per photo `{item_id, idx, name, photo_url, state not sent / reading the photo / running / done / failed, carousel_id, line "6 of 8 slides · 1 declined", slides, cost, error?}`, `totals`, `cost {key_usd, reading_usd, unsent_key_usd, total_usd}`, `zip` (the app's: Bulk › this batch › Download · zip) | not a carousels batch of the user's |
 | `cancel_carousel_batch` | `batch_id`, `confirm: true` | `{status "cancelled", changed, not_sent, slides_in_flight, note}` (slides already sent finish and are billed) | no confirm; already cancelled / done → `changed: false`. Free; NOT stopped by the Agent switch (a stop) |
 
@@ -412,11 +415,11 @@ typed from those modules) and each imported on first use.
 | `restore_workflow` (idempotent) | `ref` (`builtin:<slug>`) | `{ref, name, restored, note}` — `restored: false` when it was not hidden | not a system ref ("Only a system workflow (builtin:<slug>) is restored — …"); unknown (`noSuchWorkflow`) |
 | `export_workflow` (read-only, free) | `id` \| `slug` | `{file {schema: 1, app, exportedAt, definition}, filename, note}` — no values, no ids | unknown |
 | `import_workflow` | `file` (the object or its JSON text) | `{id, ref, slug, name, version, imported: true, next}` — the file's own definition saved (a sub-workflow stays a reference) | not JSON; not ours (`app`, `schema`); invalid (paths inside the file, `definition.steps[2]…`) |
-| `run_workflow` | `id` \| `slug` \| `definition` \| `preset_id`, `inputs?`, `items?` (≤ 100), `concurrency?` (1–8), `character_id?`, `note?` (≤ 500), `stop_after?`, `dry_run?`, `allow_repeat?` | `{id, status, workflow {ref, name, version}, steps [{key, kind, title, status, attempt, map_index?, generation_id?, generation_ids?, usd, error, inputs? (script), request? + response? (llm), outputs, cut?, started_at, finished_at}], children? (a batch: how many), counts, estimate {usd, llm_usd, paid_usd, estimated, items, text, steps [{key, kind, usd, paid_by, text}]}, note?, stop_after?, next (the line above), hint}` · dry_run: `{dry_run: true, workflow, inputs, items?, preset_id?, character_id, order, steps, estimate, stop_after?, note: "Nothing was run."}` · a twin: `{skipped: true, id, status, reason, next}` | as the order above; the guard (cap, slots, paused) |
-| `get_run` (read-only) | `id` | the run: `{id, status, workflow, preset_id?, parent_run_id? + item_index?, counts, cost {estimated_usd, llm_usd, paid_usd}, inputs, outputs, error, stop_after, steps [… + an llm step's `request` / `response`, a script step's `inputs`, `cut?`], children? [{id, item_index, status, error, cost, counts}], note, created_at, started_at, finished_at, hint}` — a live run is first nudged (`advanceDueRuns {userId, runId}` ≤ 10 s) | unknown / another account's run |
+| `run_workflow` | `id` \| `slug` \| `definition` \| `preset_id`, `inputs?`, `items?` (≤ 100; an item may carry `label`, ≤ 120 characters — E1), `concurrency?` (1–8, **default 8** — E1; it was 2), `character_id?`, `note?` (≤ 500), `stop_after?`, `dry_run?`, `allow_repeat?` | `{id, status, workflow {ref, name, version}, steps [{key, kind, title, status, attempt, map_index?, generation_id?, generation_ids?, usd, error, inputs? (script), request? + response? (llm), outputs, cut?, started_at, finished_at}], children? (a batch: how many), counts, estimate {usd, llm_usd, paid_usd, estimated, items, text, steps [{key, kind, usd, paid_by, text}]}, note?, stop_after?, next (the line above), hint}` · dry_run: `{dry_run: true, workflow, inputs, items?, preset_id?, character_id, order, steps, estimate, stop_after?, note: "Nothing was run."}` · a twin: `{skipped: true, id, status, reason, next}` | as the order above; the guard (cap, slots, paused) |
+| `get_run` (read-only) | `id` | the run: `{id, status, workflow, preset_id?, parent_run_id? + item_index?, counts, cost {estimated_usd, llm_usd, paid_usd}, inputs, outputs, error, stop_after, steps [… + an llm step's `request` / `response`, a script step's `inputs`, `cut?`], children? [{run_id, id (= run_id), item_index, label, status, inputs (the item's own values), outputs [{generation_id, url, poster_url, status, error}], error, cost, counts}] (E1), a paid step's `references` (E1), note, created_at, started_at, finished_at, hint}` — a live run is first nudged (`advanceDueRuns {userId, runId}` ≤ 10 s) | unknown / another account's run |
 | `wait_for_run` (read-only) | `id`, `timeout_seconds?` (≤ 50, default 50) | get_run's answer + `elapsed_seconds`, `timed_out` — the first advance gets the whole window (a waiting paid step starts in it), then ≤ 10 s nudges + a re-read every 3 s until done / failed / cancelled / **paused** | as get_run |
 | `list_runs` (read-only, free) | `status?`, `limit?` (≤ 100) | `{runs [{id, status, workflow, items?, preset_id?, counts, cost, error, note, created_at, finished_at}], count}` — a batch once (its children in get_run) | — |
-| `cancel_run` | `id`, `confirm?` | no confirm: `{cancelled: false, confirm_needed: true, in_flight {running_steps, sent_jobs, not_started_steps, running_items?, queued_items?}, spent_usd, estimated_usd, saves_up_to_usd, note}` — nothing cancelled · confirm: get_run's answer + `{cancelled: true, sent, line: WORKFLOW_WORDS.cancelled(sent)}` · a finished run: `{cancelled: false, note: "Nothing to cancel …"}` | unknown; cancelRun's words |
+| `cancel_run` | `id`, `confirm?` (required to cancel: `confirm: true` — the field's description says so) | no confirm: `{cancelled: false, confirm_needed: true, in_flight {running_steps, sent_jobs, not_started_steps, running_items?, queued_items?}, spent_usd, estimated_usd, saves_up_to_usd, note}` — nothing cancelled · confirm: get_run's answer + `{cancelled: true, sent, line: WORKFLOW_WORDS.cancelled(sent)}` · a finished run: `{cancelled: false, note: "Nothing to cancel …"}` | unknown; cancelRun's words |
 | `continue_run` | `id` | get_run's answer + `{continued: true, next}` (`continueRun` with ≤ 40 s, source mcp) | not paused; the guard (what is left of the estimate); continueRun's words |
 | `save_preset` | `workflow` (`builtin:<slug>` or one of the owner's), `name`, `values`, `character_id?` | the preset `{id, name, workflow, values (as checked — only the ones given: a default stays the workflow's), character_id, updated_at, next}` | unknown workflow; the values (unknown keys, the picture rule — preset mode: partial is fine); a foreign character |
 | `list_presets` (read-only, free) | `workflow?` | `{presets [{id, name, workflow, values, character_id, updated_at}], count}` | unknown workflow |
@@ -432,9 +435,26 @@ typed from those modules) and each imported on first use.
   Changing a system workflow's prompt engineering: `get_workflow {id: "builtin:video"}` → `calls[0].system` is the who-is-who
   system text, `scripts` names the logic → edit the definition (a step's `system`, a script's `code`) → `validate_workflow`
   → `save_workflow {id: "builtin:video", definition}` (the copy, `copiedFrom`) → run the copy by its id.
+- **E1 (2026-10-12, Hairline — `opus5-changes/2026-10-12-hairline/e1/`; the agent's pain list, docs/HAIRLINE_2026-10.md
+  §5.5)**: a batch runs **8 items at once** unless `concurrency` says otherwise (`WORKFLOW_LIMITS.defaultConcurrency`; the
+  max stays 8; the field's description says both). `items[i].label` (not an input of the workflow) names the item: kept
+  on its child run as `params.label` (the runs table has no label column — no schema change) with `params.itemKeys` (the
+  keys the item gave). `get_run`'s `children` map every item to its source and outputs: `{run_id, item_index, label,
+  status, inputs (the item's own values — before E1's itemKeys: the ones that differ from the shared inputs), outputs
+  [{generation_id, url, poster_url (a video's still), status (queued · running · done · failed · gone), error}]}`
+  (store.ts `readChildLinks` + `readJobBriefs`; a read that fails leaves the outputs out, the run still answers). A paid
+  step in `get_run` and every job in `get_job` / `list_jobs` carry **`references`** — the character pictures it was sent
+  with (`params.references`: `face` / `body` / `expressions` `{assetId, url}`, `outfit {id, name, url}`, `props [{url,
+  label}]`; written by the runner for a workflow's paid step from its `character` step, and by `generate_video` from
+  `buildWanJob`) — null on an older row. `list_jobs` takes **`id_prefix`** (4–36 characters of the id, hex, dashes
+  allowed: a uuid range, so the primary key serves it) and **`cursor`** (the previous answer's `next_cursor` = its last
+  job's `created_at`, exclusive — a full page answers it): any job can be reached past 100. `cancel_run` without
+  `confirm: true` answers the exact call: *Nothing was cancelled — pass confirm: true to cancel it: cancel_run {"id":
+  "<id>", "confirm": true}.* The engine side (the deferral, the one transient retry) is docs/WORKFLOWS.md "As built — E1".
 - **Known**: the GPU worker node's kind is `gpu` (renamed from the host's name across the contract, 2026-10-07) — kinds and
   definitions are the workflow's logic and are echoed as written; `clean` stays the net for the engine's words.
-- Gates: `npm run mcp:workflows-golden` 155 (RAW, 2026-10-07: + the section R on the REAL system workflows and registry —
+- Gates: `npm run mcp:workflows-golden` 164 (E1: + section L — the concurrency / confirm words, item labels, the children
+  map, a paid step's references, a jobs read that fails, cancel_run's sentence) — 155 (RAW, 2026-10-07: + the section R on the REAL system workflows and registry —
   the script / llm kinds in the listing, `calls` / `scripts` / `line` on the four, a run's request / response / inputs, a long
   string cut, `list_workflows {include_hidden}`, `delete_workflow` / `restore_workflow`, the copy; tools/list names neither the old
   read-only word nor the old switch) — first 116 (offline: every engine piece a fake at `registerWorkflows`' deps over an in-memory
@@ -447,13 +467,173 @@ typed from those modules) and each imported on first use.
   cancel_run with and without confirm, continue_run under the guard, the presets, the guard's second sum on the real
   `createGuard` over a fake DB, and no answer names a provider).
 
+## References per use, done marks, batch copy (Hairline E2, 2026-10-12)
+Elena needs one expression sheet for pictures and another for videos; "already made for Elena" lived in a hand-kept
+done.json; a profile's copy ran for minutes with nothing to show. Slice: `opus5-changes/2026-10-12-hairline/e2/`.
+Migrations (applied 2026-10-12): `phase-ar-asset-for-use.sql`, `phase-as-source-marks.sql`, `phase-at-copy-jobs.sql`.
+- **A picture per use** — every character picture has **`for_use`** (`any` default · `video` · `image` · a model id: a
+  `list_models` id or its family on a "/" boundary, e.g. `alibaba/wan-3.0-prime`, or the GPU worker `qwen21-bfs`) and a
+  **`label`** (a short name, ≤ 80, one line). `character_asset_add` / `character_asset_update` take both (a model tag is
+  checked against the catalog; "" / null = `any` / no label); `list_characters` shows both on every asset.
+- **The rule** (`pickAsset`, `src/lib/characters.ts`, one function for the MCP's Wan job and the workflow `character`
+  node): *for each role a job uses the picture whose for_use is the consuming model (an id or its family), else the one
+  tagged with the model's kind (video / image), else the ★ default — a ref_assets pick always wins.* Under the ★ the order
+  is: the ★ when it is untagged, else the first untagged picture, else the ★ whatever its tag (a tag never takes a
+  picture out of a job). With every picture `any` it is the old ★ rule. The consumer: `generate_video` /
+  `write_video_prompt` = the Wan model; a workflow's `character` step = the first paid step downstream of it in its run's
+  definition (a `model` step's model id + the catalog's kind; a `gpu` step's worker, kind image) — none found = the ★.
+- **`references` say which picture won and why** — each of face / body / expressions is `{assetId, url, for_use, rule}`,
+  `rule` ∈ `picked` · `model` · `kind` · `default` (`generate_video`'s rows now; a workflow's paid rows once the runner
+  carries the two fields — E5).
+- **Done marks for any source** — `mark_done {source, character_id, run_id?}` / `unmark_done {source, character_id}`.
+  `source` = `{trending_id}` (a feed or library item) or `{handle?, network, post_id}` (a reel you scraped yourself; a
+  local file: network `"local"`). One row in `source_marks` per (source, character); the same post is ONE source however it
+  is named (`profile:instagram:CODE`, `{network: instagram, post_id: CODE}` and a trend whose original_url is that reel
+  all key `post:instagram:CODE`). A feed item also gets the character's agency name added to its `models_done`
+  (`characters.agency_names` once phase-aq lands — an empty list = no mirror; before it the character's name; the
+  agency's spelling kept) — the agency's answer in `agency {result: ok · unchanged · unsupported · refused · skipped}`,
+  never a failure. **`done_for`** [character ids] on every item of `list_trending`, `list_profile_library`,
+  `get_trending_item` = our marks ∪ the characters whose agency name is in `models_done`.
+- **Batch copy** — `copy_trending_media {items: [{id, media?}] (1–50)}` answers at once `{job_id, status, total}`; the
+  copies run in the background (the same copy: originals byte for byte, a file already copied reused), 3 items at a time,
+  under a lease on the `copy_jobs` row; **`get_copy_job {id}`** → `{status queued · running · done, total, copied, failed,
+  left, files, items [{index, id, status waiting · copied · failed, files | error}]}`; a batch nobody is advancing is
+  resumed by `get_copy_job` and by the minute tick's net (`advanceDueCopyJobs`, called from the tick — E5). `{id, media}`
+  stays synchronous as before. No follow / unfollow tool: the agency manages its followed profiles (Daniel, 2026-10-12).
+- Gates: `npm run references:golden` (the picker's 8 cases, the consumer, the job's references, the node in an Image /
+  Video run), `mcp:read-golden` (+ E2: done_for, the marks, the agency mirror, the batch and its resume), `mcp:manage-golden`
+  (+ for_use / label), `mcp:notes-golden` (74 tools).
+
+## Reviews (Hairline A1, 2026-10-12 — docs/REVIEWS.md)
+The agent's "show me / let me pick / queue" loop as app-rendered reviews instead of hand-made HTML pages.
+`src/lib/mcp/tools/reviews.ts` (`registerReviews`, wired in `server.ts`) adds 4 tools → **78 in all** (74 + 4):
+- **`present_review {kind: sources | plan | results | compare | custom, title, character_id?, workflow_id? (a plan: required —
+  its Queue runs it), model?, settings? {fields, estimate_usd?, budget_cap_usd?}, items (1–200, one shape per kind), note?}`**
+  → `{review_id, number, url: "/agent/reviews/<id>", status: "waiting"}`. Every shape is checked first (every problem
+  listed, nothing saved). The review shows on the Agent tab (the thread + the board's "Waiting for you").
+- **`get_review {review_id, wait_seconds? ≤ 45}`** → the marks: status, counts, per item the effective decision (a plan: the
+  outfit it goes with now, keep_own_clothes, the note; results: yes / no / failed per output — once sent, an unmarked one is
+  a no), settings_changes, run_ids, `next`. The wait polls the row (2 s) until the owner acts (marked / queued).
+- **`list_reviews {status?, kind?, limit ≤ 50, cursor?}`** · **`close_review {review_id, done | cancelled, run_ids?}`**.
+- A plan is never queued by a tool: the OWNER presses Queue in the app (one run of the approved items, D16); the run's settle
+  makes the plan done and the app presents a Results review for it (`created_by: "app"`).
+- Free, no guard, not stopped by the Agent switch. Gates: `npm run mcp:reviews-golden` (20), `reviews:golden` (69),
+  `agent:ui-golden` (46); the walk `design/showcase/hairline-a1-walk.mjs`.
+
+## Money guards, pre-flight, export, the Library, the agency names (Hairline E3 + E4, 2026-10-12)
+Slice: `opus5-changes/2026-10-12-hairline/e3/` (NOTES.md + PATCH.diff). The engine's side of docs/HAIRLINE_2026-10.md §5.5
+items (10)–(14) and the plan's E3 + E4 rows.
+
+### The atomic guard (`supabase/phase-aw-spend-guard.sql`, applied 2026-10-12)
+The old guard read today's spend and the jobs in flight, then let the tool act: two calls racing could both pass at
+max − 1 slots or just under the cap (the known gap of 2026-10-02 — **closed**). Now:
+- **`claim_spend(p_user, p_token, p_usd, p_in_flight_delta) → jsonb`** takes a transaction-scoped advisory lock per USER
+  (the in-flight limit counts the whole account), locks the token row `for update`, recounts after the wait — spent today =
+  the token's generations rows (`guard_row_usd` = `rowSpendUsd`, ported; `scripts/guard-golden.mts` pins the prices) + its
+  workflow steps' own `usd` + its OPEN claims; in flight = the account's pending / processing rows of the last 24 h (one
+  carousel = one job) + the open claims' jobs — and refuses `no_token` · `paused` · `in_flight` · `cap`, or inserts a claim.
+  It answers `{ok, reason, claim_id?, cap_usd, spent_usd, cap_left_usd, in_flight, max_in_flight}`.
+- **A claim is open** until a generations row or a workflow run carries it (`params.via.claim` — `stamp()` puts the last
+  claim there, so the row the tool writes next takes the money over), until `release_spend(p_user, p_claim)` closes it, or
+  6 min after it was made (a request is ≤ 300 s; a dead request's claim stops counting by itself).
+- **The tools**: `assertSlot()` keeps its early read (the same words, at once) and marks that the next claim takes a slot;
+  `assertCanSpend(est, what)` makes the claim — the slot and the money decided together. The paid tools (act, carousel,
+  models) run through `releasing(guard, answer)`: every claim of the call is closed when it ends (its rows count from then
+  on; a call that stopped before writing frees its slot at once). `run_carousel_batch` closes each photo's claim after its
+  submit. `run_workflow` / `continue_run` claim through the same interface (the run row covers `run_workflow`'s claim;
+  `continue_run`'s is closed by the 6-minute rule — Known gaps).
+- **The engine's paid starts** (`src/lib/models/run.ts` startModelRun, `src/lib/workflows/runpodStart.ts`): a workflow step
+  of a run a token made (`extraParams.workflow` + `extraParams.via.token`) claims one job slot + its estimate when it
+  STARTS — a batch of 8 under `max_in_flight` 2 now starts 2 at a time. No slot → 429, the model / gpu node answers
+  `deferred` (the step waits, the run stays due — nothing written); the cap or the switch → 402, the step fails in the
+  guard's words. A run the app made (no token), the MCP's own `run_model` (its tool already claimed) and a token revoked
+  since the run began (a rotate) claim nothing. The row carries the claim; it is closed after the insert.
+- **Words** are the old sentences, verbatim (`claimRefusal` → `slotRefusal` / `spendRefusal` / the switched-off line).
+  Before the migration (the function missing, PGRST202) the best-effort check runs, logged once; any other database error
+  refuses (*The budget could not be checked (…), so nothing was sent.*).
+- **Not changed**: `budget()` / `get_budget` / the Agent page's figures read the rows (no open claims) as before.
+
+### Picture pre-flight (`src/lib/picturePreflight.ts`)
+A picture under 240 px on a side or not JPEG / PNG / WebP is refused BEFORE anything is paid, read from the file's own
+header (one Range read ≤ 2 MB of our storage; never trusted from the caller, never converted or upscaled):
+- `validate_workflow` (validation rule 13, `src/lib/workflows/validate.ts`): with `sample_inputs`, every picture a PAID step
+  would be sent (its image upload fields, from the inputs / literals) — an error on that step's field, e.g.
+  `steps[0].with.images`: *This picture is 200 × 200 px; a picture must be at least 240 × 240 px. It is never upscaled for
+  you — use a larger one. (tiny.jpg)*; a file that could not be read is a note. A free step (an llm reading a picture) is
+  not pre-flighted.
+- `save_to_wardrobe` and `character_asset_add` (the Library / character-asset path; `checkLibraryPicture` in
+  `src/lib/wardrobeServer.ts`): refused with the sentence, nothing written; the size read is stored on the row
+  (width / height). The app's own upload routes (`/api/wardrobe`, `/api/characters/assets`) can call the same check — not
+  wired in this slice (route files outside it).
+
+### Export with naming — `export_zip {ids, pattern?}` (`src/lib/mcp/tools/export.ts`)
+- `ids` (1–100): job ids (get_job / list_jobs), carousel slides, a whole carousel (its `carousel_id` = every done slide in
+  slide order), or one output of a job (`"<id>#2"`). Not the owner's → the whole call refused, nothing written; a job not
+  done is skipped and listed (`skipped [{id, why}]`).
+- `pattern` (default `{n}_{source}_{tag}`): `{n}` the number in the zip (zero-padded) · `{id}` the job's first 8 ·
+  `{source}` the file it was made from (the clip, the photo, the canvas) · `{tag}` a slide's `<style>_<n>`, else the
+  character's name, else the kind · `{character}` · `{kind}` · `{date}`; it must hold `{n}` or `{id}`; an empty word drops
+  out with its separator (`01_elena.mp4`); a repeat gets `-2`. The naming is `src/lib/zip.ts exportNames` (pure — History's
+  Download all can take it; History still names by output id today).
+- The files are the ORIGINALS, zipped byte for byte on the server (`src/lib/zipServer.ts`: STORE, streamed straight into one
+  object `exports/<user>/<stamp>-<n>files.zip` on our storage — nothing whole in memory); the answer is `{url, files [{name,
+  job, url}], count, bytes, pattern, skipped?, unreadable?}`. **At most 50 files** (History's cap): past it the first 50 go
+  in with `note` *A zip holds 50 files at most — this one has the first 50 of N; export the rest in another zip.*, `left`
+  and `rest` (the ids). Free (our storage only); not stopped by the switch.
+
+### Carousels (E3)
+- `list_carousels` and `get_carousel_batch` (per photo) carry **`slide_urls [{idx, name, url}]`** — the done slides'
+  pictures in slide order.
+- A slide the content filter declined **twice** (the settle's automatic resend, or a retry, included — declined with
+  `retried ≥ 1`) says **"this photo will keep failing"**: `keeps_failing` + `note` on the slide (get_carousel, `can_retry`
+  false) and on the carousel / batch photo (the slides' names), and `retry_carousel_slide` refuses it before the key and the
+  guard: *Not sent: the content filter declined this slide twice — this photo will keep failing, so it is not sent again
+  (nothing was spent). Use another photo (generate_carousel) or another plan.*
+- `run_carousel_batch {batch_id, max_photos?}`: `max_photos` defaults to every unsent photo (1–50). **Up to 3** are sent in
+  the call as before; **more** answer at once `{job_id (= the batch id), status "sending", sending, left, next}` and are sent
+  in the background (next/server `after()`), one at a time, each after its own guard — a full in-flight limit is WAITED for
+  (15 s between looks) instead of stopping, while the request's time lasts (≈ 4 min); progress through `get_carousel_batch`,
+  the photos still "not sent" after that → call again.
+
+### The catalog (E3; docs/MODELS.md "As built — E3")
+`alibaba/wan-2.7/image-edit` ($0.03 / picture) and `alibaba/wan-2.7-pro/image-edit` ($0.075) are curated (69). `model_info`
+answers **`refused_billed`** — curated.json's `refusedBilled` when it is known for that model, else **"unknown — check the
+ledger"** (both editors: the provider's notes say only "Total cost = price per image × output image count.") — and
+**`billing_note`** = the pricing page's own billing explanation when the snapshot holds it.
+
+### The Library after phase-ap (E3)
+The kinds are the Library's top folders (outfit → `outfits`, background → `backgrounds`, misc → `props`):
+- `save_to_wardrobe {kind, folder}`, `wardrobe_update {folder}`, `wardrobe_move {folder}` (each item under ITS kind's top),
+  `wardrobe_rename_folder {kind, from, to}` and `list_wardrobe {folder}` read a folder under the kind's top: "gym" with kind
+  outfit = **`outfits/gym`**; a path that already starts with one of the three words is used as given (and a picture saved
+  there takes that top folder's kind); "" = the kind's top folder. The three top folders keep their names (a rename of one is
+  refused). `label_folder` is untouched — it filters the LABEL's folder word (casual, gym …), not a Library path.
+- The agent's writes: a picture `save_to_wardrobe` adds has **`made_by: "agent"`**; a folder the agent puts a picture in (or
+  moves one to) that did not exist gets a **`wardrobe_folders` row `made_by: "agent"`** (the tree's sparkle; `new_folder` /
+  `new_folders` in the answer). A folder that already exists is never re-marked.
+- `list_wardrobe` answers **`paths`** (the whole tree: the pictures' folders ∪ the folder rows), `folders` per kind (the
+  same paths), `agent_folders`, and every item's `made_by`.
+
+### The agency names (E4)
+- **`list_agency_names`** (read-only, free) = **`GET /api/trending/agency-names`** (session; for the character page's picker):
+  the agency's model names from `/api/v1/trending/meta` `models`, in its spelling, sorted, a case repeat once — held 10 min
+  per source (`src/lib/trending/agencyNames.ts`). The tool adds which character carries each (`characters.agency_names`;
+  `character_id` null = nobody yet) and `not_on_agency_list` (a name a character carries that the agency does not list).
+- The webhook takes `profile.updated` and ignores unknown events (docs/TRENDING.md "Profile models — E4").
+
+### Gates (E3 + E4)
+`guard:golden` 37 (new) · `export:golden` 23 (new) · `mcp:read-golden` 265 · `mcp:act-golden` 97 · `mcp:manage-golden` 218 ·
+`mcp:carousel-golden` 108 · `mcp:models-golden` 109 · `mcp:notes-golden` 48 (pins 80 tools) · `workflows:nodes-golden` 274 —
+the counts before / after and why: the slice's NOTES.md.
+
 ## Known gaps (named, accepted 2026-10-02)
-- The guard is best-effort: two parallel paid calls can each pass by one job / one estimate (a locking DB function would fix it).
+- ~~The guard is best-effort: two parallel paid calls can each pass by one job / one estimate.~~ Closed 2026-10-12 (E3, the atomic guard above).
+- `continue_run`'s claim (the run row already exists, so nothing covers it) counts for its 6 minutes on top of the paid step it starts — conservative (it fails closed by one job / the run's remaining estimate, for ≤ 6 min).
 - A `generate_video` retry that lands in the next 2-minute bucket while the first one is still in its 20–60 s analyze can submit twice (a claims table would fix it).
 - The token is in the URL path → visible in Vercel request logs (owner only); rotate/revoke cuts it off.
 - No Realtime headlessly: `wait_for_job` / `reconcile` + `get_job` is the poll; the webhook still settles in prod.
 - The standard SDK client waits 60 s per call; `generate_video` can take 30–90 s (analyze + upload). claude.ai's wait is unverified → Daniel's first real call.
-- `/agent` has no phone tab-bar entry (the URL works at phone width).
+- (2026-10-12, Hairline) `/agent` is the Agent tab now (Thread | Reviews); the Connect page moved into its Connect button.
 
 ## Daniel's first run (the paid gate)
 1. `/agent` → Create connector URL → Copy. 2. `claude mcp add --transport http realstagram <url>` (or the claude.ai connector). 3. In a chat: "list my characters" → "show me 3 todo trending reels for Elena" → "generate the first one for Elena at 480p" → the row lands in Studio with `params.via` and is priced on his own key. Fable checks the row + `via` stamp in the DB.

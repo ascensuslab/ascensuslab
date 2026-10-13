@@ -60,6 +60,7 @@ import { postGenerate, uploadMedia, type AtlasSubmit } from "@/lib/atlas";
 import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
 import { atlasWebhookUrl } from "@/lib/atlasWebhook";
 import { CHARACTERS_MIGRATION, characterPrefix, charactersDbError, isMissingRelation, readUuid } from "@/lib/charactersServer";
+import { claimForWorkflowStep, releaseSpend, withClaim } from "@/lib/mcp/guard";
 import { putBytesToR2 } from "@/lib/r2";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import {
@@ -316,7 +317,9 @@ export type StartModelRunInput = {
   /** extra keys merged into params first (the MCP server's `via` stamp); the core's own keys win */
   extraParams?: Obj;
 };
-type Refusal = { ok: false; status: 400 | 404 | 409 | 428 | 500 | 502; error: string; errors?: string[]; generationId?: string };
+/** 402 = a token's cap / switch refused a workflow step (the words say which); 429 = no job slot free for it now
+ *  (the model node defers: the step waits) — phase-aw, Hairline E3 */
+type Refusal = { ok: false; status: 400 | 402 | 404 | 409 | 428 | 429 | 500 | 502; error: string; errors?: string[]; generationId?: string };
 export type StartModelRunResult = ({ ok: true } & RunAnswer) | Refusal;
 
 /** Start one run (see the header). Every outcome, a refusal included, is a StartModelRunResult. */
@@ -331,6 +334,7 @@ export async function startModelRun(
   const left = () => deadline - deps.now();
   let rowId: string | null = null;
   let tmp: string | null = null;
+  let claimId: string | null = null;
   try {
     if (!UUID_RE.test(userId)) throw new Error("unexpected non-UUID user id");
 
@@ -414,6 +418,12 @@ export async function startModelRun(
     if (!active) return { ok: false, status: 428, error: RUN_WORDS.noKey };
     const { key, ...keyInfo } = active;
 
+    // ── 4b. the token's limits (phase-aw, Hairline E3): a workflow step of a run a token made claims one job slot +
+    //        its estimate atomically, with the agent's own calls; no slot → 429 (the node defers), cap / switch → 402
+    const step = await claimForWorkflowStep(admin, userId, input.extraParams, estimate.usd, "model run");
+    if (!step.ok) return { ok: false, status: step.defer ? 429 : 402, error: step.error };
+    claimId = step.claimId;
+
     // ── 5. data: inputs onto our storage (before the row: the row only ever holds our URLs) ──
     const callersId = typeof input.id === "string" && UUID_RE.test(input.id) ? input.id.toLowerCase() : null;
     const id = callersId ?? deps.newId();
@@ -450,7 +460,7 @@ export async function startModelRun(
       vertical: model.curated?.vertical ?? [],
     };
     // the core owns analysisUsd: a caller's extraParams.analysisUsd is read above (clamped) and never passed through
-    const { analysisUsd: _spent, ...extra } = input.extraParams ?? {};
+    const { analysisUsd: _spent, ...extra } = withClaim(input.extraParams, claimId) ?? {};
     void _spent;
     const params: Obj = {
       ...extra,
@@ -552,6 +562,8 @@ export async function startModelRun(
     return { ok: false, status: 500, error: message };
   } finally {
     await dropTempDir(tmp);
+    // the row (when made) carries the claim and counts from now on; a start that made none frees its slot at once
+    if (claimId) await releaseSpend(admin, userId, claimId);
   }
 }
 

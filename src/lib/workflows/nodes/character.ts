@@ -28,15 +28,28 @@
 // person's refAssets (buildWanJob reads both), an outfitId / backgroundId (a URL → the wardrobe item with that URL,
 // else — still one of the user's files — that picture as it is). assetIdByUrl / wardrobeIdByUrl: the same reads,
 // exported.
+// `references` (E1, 2026-10-12): Subject 1's pictures as a job records them — face / body / expressions { assetId, url },
+// the outfit { id, name, url } (an outfit given as a picture: id null), the labelled props { url, label } — the runner
+// puts the ones a paid step sends on its row (params.references; get_job / get_run show them).
+// References per use (E2, 2026-10-12): the node picks each role's picture FOR the paid step it feeds — the run's
+// definition snapshot (workflow_runs.definition) is read, the steps reachable from this one through `$steps.<key>`
+// references are followed, and the FIRST paid step among them in definition order is the consumer: a `model` step →
+// its model id (a literal) and the catalog's kind for it; a `gpu` step → its worker id and the kind of the worker's
+// outputs. Then pickAsset (src/lib/characters.ts): the picture tagged with that model, else with the kind, else the ★
+// default. No paid step downstream, no run row, a model given by reference → no consumer → the ★ defaults (today's
+// rule). The references say which picture won and why ({ assetId, url, for_use, rule }). consumerOf / knownForUse are
+// exported for the MCP (character_asset_update checks a model tag against the catalog with knownForUse).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { defaultAsset } from "@/lib/characters";
+import { pickAsset, type AssetConsumer, type PickRule } from "@/lib/characters";
 import { charactersDbError, getCharacterForUser, readUuid } from "@/lib/charactersServer";
 import { buildWanJob, isUserFile, type WanJobInput } from "@/lib/mcp/wanJobBuild";
 import { MAX_PEOPLE, checkJob, uploads } from "@/lib/wan/compose";
 import { CLIP_MISSING, readWanJob } from "@/lib/wan/request";
 import { WanJobError, hasPic, picUrl, type WanJob } from "@/lib/wan/types";
-import type { NodeDef, NodeInput, NodeStartResult } from "@/lib/workflows/types";
+import { getCatalogEntry, listCatalog } from "@/lib/models/catalog";
+import { DEFAULT_RUNPOD_WORKER, RUNPOD_WORKERS, getRunpodWorker } from "@/lib/workflows/runpodWorkers";
+import { isLiteralWrapper, type JobReferences, type NodeDef, type NodeInput, type NodeStartResult } from "@/lib/workflows/types";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -103,10 +116,94 @@ async function wardrobeValue(admin: SupabaseClient, userId: string, v: string, k
   return isUserFile(v.trim(), userId) ? { url: v.trim() } : { id: v };
 }
 
+// ── E2: the consumer of the pictures ──────────────────────────────────────────────────────────────────────────────
+type Kind = NonNullable<AssetConsumer["kind"]>;
+const kindOfOutputs = (types: readonly string[]): Kind | null =>
+  types.includes("video") ? "video" : types.some((t) => t === "image" || t === "images") ? "image" : types.includes("audio") ? "audio" : null;
+
+/** A model id (a catalog id, else a GPU worker id) → the consumer: the id and its kind (the catalog's output type, a
+ *  worker's outputs); unknown → the id alone (only an exact tag can match it). */
+export function consumerOf(modelId: string): AssetConsumer {
+  const id = modelId.trim();
+  if (!id) return {};
+  const entry = getCatalogEntry(id);
+  if (entry) return { model: id, kind: entry.kind === "video" || entry.kind === "image" || entry.kind === "audio" ? entry.kind : null };
+  const worker = getRunpodWorker(id);
+  if (worker) return { model: worker.id, kind: kindOfOutputs(worker.outputs.map((o) => String(o.type))) };
+  return { model: id, kind: null };
+}
+
+/** A for_use model tag names something real: a catalog id or a family prefix of one on a "/" boundary (case-
+ *  insensitive), or a GPU worker id. */
+export function knownForUse(tag: string): boolean {
+  const t = tag.trim().toLowerCase();
+  if (!t) return false;
+  if (Object.keys(RUNPOD_WORKERS).some((w) => w.toLowerCase() === t)) return true;
+  return listCatalog({ all: true }).some((e) => {
+    const id = e.id.toLowerCase();
+    return id === t || id.startsWith(`${t}/`);
+  });
+}
+
+const STEP_REF = /\$steps\.([A-Za-z0-9_-]+)/g;
+/** every step key a value refers to (`$steps.<key>…` in any string, at any depth) */
+function refsIn(v: unknown, out: Set<string>, depth = 0): void {
+  if (typeof v === "string") for (const m of v.matchAll(STEP_REF)) out.add(m[1]);
+  else if (depth < 8 && v && typeof v === "object") for (const x of Array.isArray(v) ? v : Object.values(v)) refsIn(x, out, depth + 1);
+}
+
+/** The first paid step downstream of `fromKey` in a definition → its consumer (pure; {} = none). A step's model given
+ *  by reference (`$steps…`) is not known before the run — that step names no consumer and the next one is looked at. */
+export function consumerInDefinition(def: unknown, fromKey: string): AssetConsumer {
+  const steps = isObj(def) && Array.isArray(def.steps) ? (def.steps as unknown[]).filter(isObj) : [];
+  const deps = new Map<string, Set<string>>();
+  for (const st of steps) {
+    if (typeof st.key !== "string") continue;
+    const refs = new Set<string>();
+    refsIn({ with: st.with, when: st.when, map: st.map, each: st.each }, refs);
+    deps.set(st.key, refs);
+  }
+  // the steps that reach back to fromKey (to a fixpoint: a definition's order need not be topological)
+  const reach = new Set<string>([fromKey]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [key, refs] of deps) {
+      if (reach.has(key)) continue;
+      if ([...refs].some((r) => reach.has(r))) {
+        reach.add(key);
+        grew = true;
+      }
+    }
+  }
+  const lit = (v: unknown): unknown => (isLiteralWrapper(v) ? v.$literal : v);
+  for (const st of steps) {
+    if (typeof st.key !== "string" || st.key === fromKey || !reach.has(st.key)) continue;
+    const w = isObj(st.with) ? st.with : {};
+    if (st.kind === "model") {
+      const m = lit(w.model);
+      if (typeof m === "string" && m.trim() && !m.startsWith("$")) return consumerOf(m);
+    } else if (st.kind === "gpu") {
+      const wk = lit(w.worker);
+      const id = wk === undefined || wk === null ? DEFAULT_RUNPOD_WORKER : wk;
+      if (typeof id === "string" && !id.startsWith("$")) return consumerOf(id);
+    }
+  }
+  return {};
+}
+
+/** The consumer of this step's pictures: the run's definition snapshot (one read; no row = none). */
+async function consumerForStep(admin: SupabaseClient, userId: string, runId: string, stepKey: string): Promise<AssetConsumer> {
+  if (!runId || !stepKey) return {};
+  const { data, error } = await admin.from("workflow_runs").select("definition").eq("id", runId).eq("user_id", userId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return isObj(data) ? consumerInDefinition(data.definition, stepKey) : {};
+}
+
 const PICTURE_ROLES = ["face", "body", "expressions"] as const;
 /** Subject 1's picture ids per role (startSwapJob's params.swap.refAssets): a picked id as given; a picked URL → the
- *  user's picture of that role with that URL (its id), none found → left out; no pick → the character's ★ default. */
-async function pictureIds(admin: SupabaseClient, userId: string, characterId: string, pick: CharacterPick): Promise<Record<string, string>> {
+ *  user's picture of that role with that URL (its id), none found → left out; no pick → the picker's for the consumer
+ *  (E2; no consumer = the character's ★ default). */
+async function pictureIds(admin: SupabaseClient, userId: string, characterId: string, pick: CharacterPick, use: AssetConsumer): Promise<Record<string, string>> {
   const character = characterId ? await getCharacterForUser(admin, userId, characterId) : null;
   const out: Record<string, string> = {};
   for (const role of PICTURE_ROLES) {
@@ -116,7 +213,7 @@ async function pictureIds(admin: SupabaseClient, userId: string, characterId: st
       if (id) out[role] = id;
       continue;
     }
-    const a = character ? defaultAsset(character, role) : null;
+    const a = character ? (pickAsset(character, role, use)?.asset ?? null) : null;
     if (a) out[role] = a.id;
   }
   return out;
@@ -174,6 +271,7 @@ export const characterNode: NodeDef = {
     { key: "face", type: "image", description: "= image1: Subject 1's face picture" },
     { key: "body", type: "image", description: "= image2: Subject 1's body picture" },
     { key: "expressions", type: "image", description: "= image3: Subject 1's expression sheet" },
+    { key: "references", type: "json", description: "Subject 1's pictures as a job records them: face / body / expressions {assetId, url, for_use, rule}, outfit {id, name, url}, props [{url, label}]" },
   ],
   estimate: () => ({ usd: 0, estimated: false, text: "free", paidBy: "none" }),
   start: async (ctx, w): Promise<NodeStartResult> => {
@@ -182,6 +280,8 @@ export const characterNode: NodeDef = {
     const clip = typeof w.clip === "string" ? w.clip.trim() : "";
     const text = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
     try {
+      // E2: the paid step these pictures feed decides which version of each role goes
+      const use = await consumerForStep(ctx.admin, ctx.userId, ctx.runId, ctx.stepKey);
       const builds = [];
       const outfitUrls = new Map<number, string>(); // a person's outfit given as a picture of the user's, not an item
       let backgroundUrl: string | null = null;
@@ -205,6 +305,7 @@ export const characterNode: NodeDef = {
           character_id: p.characterId,
           ...(outfit !== undefined ? { outfit_id: outfit } : {}),
           ...(p.refAssets ? { ref_assets: p.refAssets } : {}),
+          use,
           // the job's own parts ride on Subject 1's build
           ...(i === 0 && backgroundId ? { background_id: backgroundId } : {}),
           ...(i === 0 && Array.isArray(w.props) ? { misc: w.props as WanJobInput["misc"] } : {}),
@@ -250,15 +351,33 @@ export const characterNode: NodeDef = {
         ...(u.label ? { label: u.label } : {}),
       }));
       const settings = await savedSettings(ctx.admin, ctx.userId, builds[0].characterId);
-      const refAssets = await pictureIds(ctx.admin, ctx.userId, builds[0].characterId, picks.picks[0]);
+      const refAssets = await pictureIds(ctx.admin, ctx.userId, builds[0].characterId, picks.picks[0], use);
       // the character's own pictures, in role order (the job's — the versions picked, else the ★ defaults)
       const pic = (role: (typeof PICTURE_ROLES)[number]): string | null => (subject1 && hasPic(subject1[role]) ? picUrl(subject1[role]) || null : null);
       const [face, body, expressions] = PICTURE_ROLES.map(pic);
+      // E1: what a paid step that sends them records (the build's ids; an id this node resolved from a picked URL wins)
+      const built = builds[0].references ?? {};
+      const references: JobReferences = {};
+      PICTURE_ROLES.forEach((role, k) => {
+        const url = [face, body, expressions][k];
+        if (!url) return;
+        // E2: the build's answer (which picture won and why) rides along; an id this node resolved from a URL wins
+        const b = built[role] as (typeof built)[typeof role] & { for_use?: string; rule?: PickRule };
+        const pickedHere = !!refAssets[role] && b?.assetId !== refAssets[role];
+        references[role] = Object.assign(
+          { assetId: refAssets[role] ?? b?.assetId ?? null, url },
+          b?.for_use && !pickedHere ? { for_use: b.for_use } : {},
+          b?.rule ? { rule: pickedHere ? ("picked" as const) : b.rule } : {},
+        );
+      });
+      const outfitUrl = subject1 && hasPic(subject1.outfit) ? picUrl(subject1.outfit) : "";
+      if (outfitUrl) references.outfit = outfitUrls.has(0) ? { id: null, name: null, url: outfitUrl } : (built.outfit ?? { id: null, name: null, url: outfitUrl });
+      if (job.props?.length) references.props = job.props.map((p) => ({ url: p.url, label: p.label }));
       return {
         ok: true,
         outputs: {
           job, characterId: builds[0].characterId, characterIds, refs, settings, refAssets,
-          image1: face, image2: body, image3: expressions, face, body, expressions,
+          image1: face, image2: body, image3: expressions, face, body, expressions, references,
         },
       };
     } catch (e) {

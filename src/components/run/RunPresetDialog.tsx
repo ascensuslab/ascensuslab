@@ -77,7 +77,7 @@ export function PresetMenu({ name, presets, onPick }: {
   );
 }
 
-export function PresetDialog({ initialName, count, rest, foot, problem, busy, onCancel, onSave }: {
+export function PresetDialog({ initialName, count, rest, foot, problem, busy, onCancel, onSave, hairline }: {
   initialName: string;
   /** "10 of 14" (mono) */
   count: string;
@@ -89,6 +89,8 @@ export function PresetDialog({ initialName, count, rest, foot, problem, busy, on
   busy?: boolean;
   onCancel: () => void;
   onSave: (name: string) => void;
+  /** the Hairline look (U3a — the Workflows screen's Save as preset, on the popup glass) */
+  hairline?: boolean;
 }) {
   const [name, setName] = useState(initialName);
   useEffect(() => {
@@ -103,8 +105,8 @@ export function PresetDialog({ initialName, count, rest, foot, problem, busy, on
   }, [onCancel]);
   const ok = name.trim().length > 0 && name.trim().length <= 80 && !problem;
   return (
-    <div className="rsh-ov" onMouseDown={onCancel}>
-      <div className="rs-dialog rsh-dlg" role="dialog" aria-label={RS_WORDS.presetTitle} onMouseDown={(e) => e.stopPropagation()}>
+    <div className={`rsh-ov${hairline ? " hw-ov" : ""}`} onMouseDown={onCancel}>
+      <div className={`rs-dialog rsh-dlg${hairline ? " hw-dlg hl-pop" : ""}`} role="dialog" aria-label={RS_WORDS.presetTitle} onMouseDown={(e) => e.stopPropagation()}>
         <span className="t">{RS_WORDS.presetTitle}</span>
         <label className="f">
           <span className="l">{RS_WORDS.presetName}</span>

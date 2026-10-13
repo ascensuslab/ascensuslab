@@ -9,36 +9,28 @@
 //     in place (a done one dims — nothing jumps), a new one is added when it matches the status filter;
 //     more than a page of changes → a plain reload. An item marked done in another tab arrives this way.
 //   · a failed fetch keeps what is shown (the same filters' last page) and says why, with Retry.
-//   · marks: Mark done / todo (and the silent "done" after a Send or Copy caption) apply at once and
-//     are kept in this browser (localStorage "rs.trending.marks", 30 days, ≤ 500) — so they hold while
-//     the agency's PATCH (v1.1) isn't live — until the feed shows a newer change of its own. An item
-//     marked in THIS visit stays on screen (dimmed) under the Todo filter; older marks filter it away.
+//   · READ ONLY since slice U6 (2026-10-12, D9 — Trending is display only; Fable: the agent marks and retires over the
+//     MCP): the page's writes (Mark done / todo, Retire, Done by, the Send marks — setStatus, setStatusMany, markSent,
+//     setModelsDone, setModelsDoneMany, the browser's "rs.trending.marks", drop) are removed with their last caller.
+//     The PATCH route /api/trending/[id] stays (not this folder) with no UI caller.
 // Profiles (2026-09-30): the hook reads a FeedSource — the Trending query, or one followed profile's reels
-// (GET /api/trending/profiles/[handle]/reels): same list, Load more, marks, Sends; no poll there and no
-// status filter (every reel shows; Mark done still PATCHes the agency per item).
+// (GET /api/trending/profiles/[handle]/reels): same list, Load more; no poll there.
 // Profile posts (2026-10-02): a profile's FeedSource names its library — "reels" (the default) or "posts"
 // (GET /api/trending/profiles/[handle]/posts — carousels); it is part of the list's key, so the two never mix.
 // Profile status (2026-10-02, Daniel): a library has the Todo / Done / All seg too (src.status, default todo).
 // Adam's /reels and /posts IGNORE `status` (probed: status=done answers the same todo items), so the split is
-// here, over the loaded pages, with Trending's All-models semantics (the agency's status + this browser's marks);
+// here, over the loaded pages, with Trending's All-models semantics (the agency's status);
 // it is NOT in the key — switching it re-filters what is loaded, no refetch. Load more then keeps reading pages
 // (50, then up to SCAN_PAGES − 1 more of 100, per click) until it found a page's worth (50) of matches or the cursor ends.
 // Done by (2026-09-30, Adam's model selector): with a model X chosen (the Model chip, `model=X`) the list is
 // X's assignments, fetched WHOLE (status=all upstream) and split here — Todo = not done for X, Done = done
-// for X (in models_done, or retired); a page that splits to nothing loads the next (TrendingPage). With All
-// models, Todo / Done is the agency's `status` as before. setModelsDone replaces an item's models_done: at
-// once on screen (this visit's overrides), reverted with a toast (the agency's own words) when the PATCH fails.
-// A Send marks its items done for X (with a model) or nothing (All models) — never retires (markSent).
+// for X (in models_done, or retired). With All models, Todo / Done is the agency's `status` as before.
 // The source rule (Adam, 2026-10-03), client side too (the routes already apply it): the Trending list drops any
 // `source: "profile"` item, a library any item the agency calls a trend (shape.inTrendingTab / inLibrary) — FIRST,
-// before the marks, so a mark's "touched in this list" exception can never keep an item on the wrong tab. Marks stay
-// keyed by id (status is the agency's per id) and lose to a newer `updated_at` — a source flip arrives stamped, so a
-// done mark from before the flip doesn't carry over. The same id may sit in Trending AND a library (live: a profile
-// reel submitted on Telegram keeps its "profile:…" id) — separate lists, separate keys.
+// before anything else. The same id may sit in Trending AND a library (live: a profile reel submitted on Telegram keeps
+// its "profile:…" id) — separate lists, separate keys.
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { toast } from "@/components/ui/feedback";
-import { parallel } from "@/lib/parallel";
 import { inLibrary, inTrendingTab, querySearch, readQuery } from "@/lib/trending/shape";
 import { doneFor } from "@/lib/trending/format";
 import {
@@ -50,10 +42,7 @@ import {
   type TrendingMeta,
   type TrendingQuery,
   type TrendingSourceKind,
-  type TrendingModelsAnswer,
   type TrendingProfileLibrary,
-  type TrendingStatus,
-  type TrendingStatusAnswer,
   type TrendingStatusFilter,
 } from "@/lib/trending/types";
 
@@ -87,9 +76,6 @@ const SCAN_PAGES = 8;
 
 const POLL_MS = 3 * 60_000;
 const POLL_GAP_MS = 20_000;
-const MARKS_KEY = "rs.trending.marks";
-const MARKS_MAX = 500;
-const MARKS_DAYS = 30;
 
 type Loaded = {
   /** the filters these items answer (querySearch of them) */
@@ -101,38 +87,6 @@ type Loaded = {
   /** the last successful fetch, ms */
   at: number;
 };
-
-/** `view`: the list + tab it was made in (this visit only) — it keeps the item on screen THERE, nowhere else */
-type Mark = { status: TrendingStatus; at: string; session?: true; view?: string };
-
-function readMarks(): Record<string, Mark> {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(MARKS_KEY) ?? "{}");
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-    const cut = new Date(Date.now() - MARKS_DAYS * 86_400_000).toISOString();
-    const out: Record<string, Mark> = {};
-    for (const [id, m] of Object.entries(raw as Record<string, unknown>)) {
-      const v = m as Partial<Mark> | null;
-      if (v && (v.status === "todo" || v.status === "done") && typeof v.at === "string" && v.at > cut) out[id] = { status: v.status, at: v.at };
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function writeMarks(marks: Record<string, Mark>) {
-  try {
-    const keep = Object.entries(marks)
-      .sort((a, b) => b[1].at.localeCompare(a[1].at))
-      .slice(0, MARKS_MAX)
-      .map(([id, m]) => [id, { status: m.status, at: m.at }]);
-    localStorage.setItem(MARKS_KEY, JSON.stringify(Object.fromEntries(keep)));
-  } catch {
-    // private window: the marks live for this visit only
-  }
-}
 
 const byNewest = (a: TrendingItem, b: TrendingItem) => Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id);
 
@@ -162,50 +116,15 @@ async function fetchPage(k: string, cursor?: string, limit = TRENDING_PAGE_SIZE)
   return data;
 }
 
-/** PATCH an item's models_done through our route (the list replaces its list). */
-export async function patchModelsDone(id: string, names: string[], keepalive = false): Promise<TrendingModelsAnswer> {
-  const res = await fetch(`/api/trending/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ models_done: names }),
-    keepalive,
-  });
-  const data = (await res.json().catch(() => null)) as (TrendingModelsAnswer & { error?: unknown }) | null;
-  if (!res.ok || !data || (data.result !== "ok" && data.result !== "unsupported")) {
-    throw new Error(typeof data?.error === "string" ? data.error : `the done-by update failed (HTTP ${res.status})`);
-  }
-  return data;
-}
-
-/** PATCH the status through our route. `keepalive`: the page is navigating away (a Send). */
-export async function patchStatus(id: string, status: TrendingStatus, keepalive = false): Promise<TrendingStatusAnswer> {
-  const res = await fetch(`/api/trending/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status }),
-    keepalive,
-  });
-  const data = (await res.json().catch(() => null)) as (TrendingStatusAnswer & { error?: unknown }) | null;
-  if (!res.ok || !data || (data.result !== "ok" && data.result !== "unsupported")) {
-    throw new Error(typeof data?.error === "string" ? data.error : `the status update failed (HTTP ${res.status})`);
-  }
-  return data;
-}
-
 export function useTrending(src: FeedSource) {
   const key = keyOf(src);
   const filters: TrendingFilters = src.kind === "trending" ? src.filters : {};
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
   const [busy, setBusy] = useState<"reload" | "more" | null>(null);
-  const [marks, setMarks] = useState<Record<string, Mark>>(readMarks);
-  /** this visit's models_done changes, until the feed shows a newer change of its own */
-  const [doneBy, setDoneBy] = useState<Record<string, { names: string[]; at: string; view: string }>>({});
   const modelX = src.kind === "trending" ? filters.model : undefined;
   /** the status tab: Trending's filter, a profile library's seg (split here — see the header) */
   const want: TrendingStatusFilter = src.kind === "trending" ? (filters.status ?? "todo") : src.kind === "profile" ? (src.status ?? "todo") : "all";
-  /** the list AND its tab: a change made here keeps its item on screen here (not in another tab) */
-  const viewKey = `${key}|${want}`;
   /** bumps on every reload: an older answer (a slow page, a poll) is dropped */
   const gen = useRef(0);
   const lastFetch = useRef(0);
@@ -253,12 +172,8 @@ export function useTrending(src: FeedSource) {
         });
         setError(null);
         next = res.next_cursor;
-        // a match: the agency's status, or this browser's newer mark (the list's own rule, below)
-        found += res.items.filter((i) => {
-          if (!inLibrary(i)) return false;
-          const m = marks[i.id];
-          return (m && Date.parse(m.at) > Date.parse(i.updated_at) ? m.status : i.status) === want;
-        }).length;
+        // a match: the agency's status (the list's own rule, below)
+        found += res.items.filter((i) => inLibrary(i) && i.status === want).length;
         if (found >= TRENDING_PAGE_SIZE) break;
       }
     } catch (e) {
@@ -267,7 +182,7 @@ export function useTrending(src: FeedSource) {
     } finally {
       if (gen.current === my) setBusy(null);
     }
-  }, [busy, data, key, scan, marks, want]);
+  }, [busy, data, key, scan, want]);
 
   // the live merge (see the header) — an effect event, so the timers always see the current list
   const poll = useEffectEvent(async () => {
@@ -319,177 +234,14 @@ export function useTrending(src: FeedSource) {
     };
   }, []);
 
-  /** Set (or, with null, restore / drop) marks: into state, AND into localStorage right away — outside the
-   *  state updater, because a Send navigates away and an unmounting page never runs it. */
-  const applyMarks = useCallback((patch: Record<string, Mark | null>) => {
-    const put = (m: Record<string, Mark>) => {
-      const next = { ...m };
-      for (const [id, v] of Object.entries(patch)) {
-        if (v) next[id] = v;
-        else delete next[id];
-      }
-      return next;
-    };
-    setMarks(put);
-    writeMarks(put(readMarks()));
-  }, []);
-  const mark = useCallback(
-    (id: string, status: TrendingStatus) => applyMarks({ [id]: { status, at: new Date().toISOString(), session: true, view: viewKey } }),
-    [applyMarks, viewKey],
-  );
-  const unmark = useCallback((id: string, prev: Mark | undefined) => applyMarks({ [id]: prev ?? null }), [applyMarks]);
-
-  /** Mark done / todo. `silent`: after a Send or Copy caption — best effort, no toast either way. */
-  const setStatus = useCallback(
-    async (it: TrendingItem, status: TrendingStatus, opts: { silent?: boolean; keepalive?: boolean } = {}) => {
-      const prev = marks[it.id];
-      mark(it.id, status);
-      try {
-        const r = await patchStatus(it.id, status, opts.keepalive);
-        if (r.result === "unsupported" && !opts.silent) {
-          toast({ kind: "ok", title: "Status sync isn't live yet on the agency side", detail: `marked ${status} here, in this browser` });
-        }
-      } catch (e) {
-        if (opts.silent) return; // the local mark stays
-        unmark(it.id, prev);
-        toast({ title: `Couldn't mark it ${status}`, detail: e instanceof Error ? e.message : String(e) });
-      }
-    },
-    [mark, marks, unmark],
-  );
-
-  /** Multi-select "Mark n done / todo": one PATCH per item, 4 at a time; each item's local state flips as
-   *  ITS answer lands; `onEach(done)` counts them for the Selbar. One toast at the end: "unsupported"
-   *  (kept here) and / or the ones that failed. */
-  const setStatusMany = useCallback(
-    async (list: TrendingItem[], status: TrendingStatus, onEach?: (done: number) => void) => {
-      let n = 0;
-      let unsupported = 0;
-      const failed: string[] = [];
-      await parallel(list, 4, async (it) => {
-        try {
-          const r = await patchStatus(it.id, status);
-          if (r.result === "unsupported") unsupported++;
-          mark(it.id, status);
-        } catch {
-          failed.push(it.author_handle);
-        }
-        onEach?.(++n);
-      });
-      if (failed.length) {
-        toast({ title: `Couldn't mark ${failed.length} of ${list.length} ${status}`, detail: [...new Set(failed)].slice(0, 6).join(", ") });
-      } else if (unsupported) {
-        toast({ kind: "ok", title: "Status sync isn't live yet on the agency side", detail: `marked ${list.length} ${status} here, in this browser` });
-      }
-    },
-    [mark],
-  );
-
-  /** After a Send (the page is leaving — Fable's rule, 2026-09-30): with a model X chosen the sent items are
-   *  done FOR X (models_done ∪ X: on screen at once, one keepalive PATCH each, fire and forget, `onFail(n)`
-   *  once if any fail); with All models nothing is marked (retiring = done for every model — never a
-   *  Send's side effect). Copy caption marks nothing either. */
-  const markSent = useCallback(
-    (list: TrendingItem[], onFail?: (n: number, of: number) => void) => {
-      if (!modelX) return;
-      const todo = list.filter((i) => !doneFor(i, modelX));
-      if (todo.length === 0) return;
-      const at = new Date().toISOString();
-      const next = new Map(todo.map((i) => [i.id, [...i.models_done, modelX]]));
-      setDoneBy((d) => ({ ...d, ...Object.fromEntries([...next].map(([id, names]) => [id, { names, at, view: viewKey }])) }));
-      let bad = 0;
-      let left = todo.length;
-      for (const it of todo) {
-        patchModelsDone(it.id, next.get(it.id)!, true)
-          .catch(() => void bad++)
-          .finally(() => {
-            if (--left === 0 && bad) onFail?.(bad, todo.length);
-          });
-      }
-    },
-    [modelX, viewKey],
-  );
-
-  /** Replace an item's models_done: on screen at once, the PATCH, reverted if it fails. → what happened. */
-  const saveModelsDone = useCallback(
-    async (it: TrendingItem, names: string[]): Promise<{ ok: true; unsupported: boolean } | { ok: false; error: string }> => {
-      const prev = doneBy[it.id];
-      setDoneBy((d) => ({ ...d, [it.id]: { names, at: new Date().toISOString(), view: viewKey } }));
-      try {
-        const r = await patchModelsDone(it.id, names);
-        return { ok: true, unsupported: r.result === "unsupported" };
-      } catch (e) {
-        setDoneBy((d) => {
-          const n = { ...d };
-          if (prev) n[it.id] = prev;
-          else delete n[it.id];
-          return n;
-        });
-        return { ok: false, error: e instanceof Error ? e.message : String(e) };
-      }
-    },
-    [doneBy, viewKey],
-  );
-
-  /** Done by — one item (a chip, the picker, Done for X): the agency's refusal shown in its own words. */
-  const setModelsDone = useCallback(
-    async (it: TrendingItem, names: string[]) => {
-      const r = await saveModelsDone(it, names);
-      if (!r.ok) toast({ title: "Done by wasn't saved", detail: r.error });
-      else if (r.unsupported) toast({ kind: "ok", title: "Done-by sync isn't live yet on the agency side", detail: "kept here for this visit" });
-    },
-    [saveModelsDone],
-  );
-
-  /** Done by — several items (the multi-select), one after the other; ONE toast if any fail. */
-  const setModelsDoneMany = useCallback(
-    async (list: { item: TrendingItem; names: string[] }[], onEach?: (done: number) => void) => {
-      let n = 0;
-      let unsupported = 0;
-      const failed: { who: string; error: string }[] = [];
-      for (const { item, names } of list) {
-        const r = await saveModelsDone(item, names);
-        if (!r.ok) failed.push({ who: item.author_handle, error: r.error });
-        else if (r.unsupported) unsupported++;
-        onEach?.(++n);
-      }
-      if (failed.length) {
-        toast({ title: `Done by wasn't saved for ${failed.length} of ${list.length}`, detail: `${failed[0].who}: ${failed[0].error}` });
-      } else if (unsupported) {
-        toast({ kind: "ok", title: "Done-by sync isn't live yet on the agency side", detail: `kept here for this visit (${list.length})` });
-      }
-    },
-    [saveModelsDone],
-  );
-
-  /** an item the source no longer has (the copy route's 404): off the list */
-  const drop = useCallback((id: string) => {
-    setData((d) => (d ? { ...d, items: d.items.filter((i) => i.id !== id), total: Math.max(0, d.total - 1) } : d));
-  }, []);
-
-  // what the page shows: this filter's items with the marks applied (a mark wins until the feed shows
-  // a newer change of its own); an item marked away from the status filter in an EARLIER visit is hidden
+  // what the page shows: this filter's items, split by the status tab
   const current = data && data.key === key ? data : null;
   const items = current
     ? current.items
         // the source rule, before anything else (see the header)
         .filter((i) => (src.kind === "trending" ? inTrendingTab(i) : inLibrary(i)))
-        .map((i) => {
-          let x = i;
-          const m = marks[i.id];
-          if (m && Date.parse(m.at) > Date.parse(i.updated_at) && m.status !== i.status) x = { ...x, status: m.status };
-          const d = doneBy[i.id];
-          if (d && Date.parse(d.at) > Date.parse(i.updated_at)) x = { ...x, models_done: d.names };
-          return x;
-        })
-        // with a model chosen, Todo / Done is that model's (see the header); touched this visit → stays
-        .filter(
-          (i) =>
-            want === "all" ||
-            (modelX ? (doneFor(i, modelX) ? "done" : "todo") : i.status) === want ||
-            (marks[i.id]?.session && marks[i.id].view === viewKey) ||
-            doneBy[i.id]?.view === viewKey,
-        )
+        // with a model chosen, Todo / Done is that model's (see the header)
+        .filter((i) => want === "all" || (modelX ? (doneFor(i, modelX) ? "done" : "todo") : i.status) === want)
     : null;
   const err = error && error.key === key ? error.message : null;
 
@@ -506,12 +258,6 @@ export function useTrending(src: FeedSource) {
     source: current?.source ?? data?.source ?? null,
     reload: () => void reload(key),
     loadMore: () => void loadMore(),
-    setStatus,
-    setStatusMany,
-    markSent,
-    setModelsDone,
-    setModelsDoneMany,
-    drop,
   };
 }
 

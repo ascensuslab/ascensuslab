@@ -9,12 +9,13 @@
       semantic values (the design target) + the dark job-state values.
    2. [data-theme="light"] — ONE block, provisional: the designer is doing light next, so the
       values are swapped here and nowhere else (§0.5).
-   3. The st- classes: shell (dock, panel, head, body, side panel, bar, sheet, popover), the
+   3. The st- classes: shell (app, panel, head, body, side panel, bar, sheet, popover — the strip is hairline.css), the
       small primitives (pill, seg, chip, token, toggle, check, tile, badge, slot, dash, ✕) and the
       bar kit (src/components/bar/**).
    Components read semantic tokens only — never a hex (the on-media white/black and the
-   white "picture on white" backgrounds are the design's own literals). */
-
+   white "picture on white" backgrounds are the design's own literals).
+   Hairline U8 (2026-10-13): the rules only the retired Studio / Bulk / old pages read were removed (and the rules nothing
+   read any more); what is left, the surviving pages still read — the git tag stone-final keeps the whole file. */
 /* ═══ 1 · tokens: identity, scale, Stone dark ═══ */
 :root{
   /* identity — static */
@@ -80,76 +81,31 @@
 }
 
 /* ═══ 3 · shell ═══
-   Fixed viewport; the page never scrolls; each region scrolls on its own. */
-.st-app{position:fixed;inset:0;display:flex;overflow:hidden;background:var(--ground);color:var(--text);
-  font:var(--t-md)/var(--lh-body) var(--font-ui);-webkit-font-smoothing:antialiased;
-  color-scheme:dark;scrollbar-color:var(--line-strong) transparent}
-[data-theme="light"] .st-app{color-scheme:light}
+   Fixed viewport; the page never scrolls; each region scrolls on its own.
+   Hairline shell (slice U0, 2026-10-12 — design/design_handoff_realstagram_desktop-12oct README "Global look" /
+   "App shell", round 7 CHANGES §1): the dock is gone; .st-app holds the ambient, the one glass strip
+   (src/components/shell/Strip.tsx, styled in hairline.css) and the panel under it. The app's ground is the body's veil
+   (hairline.css), so .st-app and .st-panel are transparent and the ambient reads through. */
+.st-app{position:fixed;inset:0;overflow:hidden;background:transparent;color:var(--text);
+  font:var(--t-md)/var(--lh-body) var(--font-ui);-webkit-font-smoothing:antialiased}
 /* links: lowest specificity on purpose, so any class rule on a link (tabs, pills, buttons,
-   dock items) wins without having to out-rank the shell */
+   strip tabs) wins without having to out-rank the shell */
 :where(.st-app) a{color:var(--text);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--line-strong)}
 :where(.st-app) a:hover{text-decoration-color:var(--text)}
-.st-num,.st-app .num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.st-app .num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.st-seg>*:focus-visible,.st-link:focus-visible,.st-btn:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
 
-/* ── dock: 60 px, inset 8, radius 20; .open = the 212 px labelled sidebar ── */
-.st-dock{position:relative;z-index:20;flex:none;width:60px;box-sizing:border-box;display:flex;flex-direction:column;
-  align-items:center;gap:4px;padding:14px 0;margin:8px 0 8px 8px;border-radius:20px;background:var(--surface)}
-.st-dock.open{width:212px;align-items:stretch;padding:14px 10px}
-.st-dock-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;min-width:0}
-.st-dock .st-logo{appearance:none;position:relative;flex:none;width:40px;height:40px;border-radius:12px;border:0;padding:0;
-  display:flex;align-items:center;justify-content:center;background:none;color:var(--text);cursor:pointer}
-/* background:none — rs.css's generic `.rs` (the old page-body class) gives this span an opaque
-   surface that covered the lens brackets since the redesign (found 2026-09-26) */
-.st-logo .rs{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;pointer-events:none;background:none;color:inherit;font-family:inherit}
-.st-logo .exp{display:none}
-.st-dock:not(.open) .st-logo:hover{background:var(--surface-3)}
-.st-dock:not(.open) .st-logo:hover .lens,.st-dock:not(.open) .st-logo:hover .rs{display:none}
-.st-dock:not(.open) .st-logo:hover .exp{display:block}
-.st-dock.open .st-logo{cursor:default}
-.st-dock-name{flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-dock .st-dock-collapse{appearance:none;flex:none;width:30px;height:30px;border-radius:10px;border:0;padding:0;display:grid;place-items:center;
-  background:none;color:var(--text-2);cursor:pointer}
-.st-dock .st-dock-collapse:hover{background:var(--surface-3);color:var(--text)}
-.st-dock .st-dock-item{appearance:none;flex:none;width:40px;height:40px;border-radius:14px;border:0;padding:0;display:flex;align-items:center;
-  justify-content:center;gap:12px;background:none;color:var(--text-2);text-decoration:none;font:inherit;cursor:pointer}
-.st-dock .st-dock-item:hover{color:var(--text);background:var(--surface-2)}
-.st-dock .st-dock-item.on{background:var(--surface-3);color:var(--text)}
-.st-dock .st-dock-item:disabled{opacity:.35;cursor:default;background:none;color:var(--text-2)}
-.st-dock .st-dock-item svg{flex:none}
-.st-dock-item .lbl{display:none;font-size:var(--t-sm);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-dock.open .st-dock-item{width:100%;justify-content:flex-start;padding:0 10px}
-.st-dock.open .st-dock-item .lbl{display:inline}
-/* The small pill after a dock label — open dock only: Trending's Ascensus mark (2026-09-30). It was
-   the BETA tag on Board and Describe (2026-09-26) until those pages were removed (2026-10-06). */
-.st-dock-item .tag{display:none;flex:none;margin-left:auto;padding:1px 6px;border-radius:var(--r-pill);background:var(--surface-3);color:var(--text-3);font-size:9px;font-weight:700;letter-spacing:.06em;line-height:14px}
-.st-dock.open .st-dock-item .tag{display:inline-flex}
-.st-dock .st-dock-item.on .tag{background:var(--surface);color:var(--text-2)}
-.st-dock-spacer{flex:1}
-.st-dock .st-dock-item:focus-visible,.st-dock .st-logo:focus-visible,.st-dock-me:focus-visible,.st-dock .st-dock-collapse:focus-visible,
-.st-pill:focus-visible,.st-seg>*:focus-visible,.st-chip:focus-visible,.st-link:focus-visible,.st-dash:focus-visible,
-.st-btn:focus-visible,.st-acct .theme button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-dock .st-avatar{appearance:none;flex:none;width:32px;height:32px;border-radius:50%;border:0;padding:0;display:flex;align-items:center;
-  justify-content:center;background:var(--surface-3);color:var(--text);font:600 13px/1 var(--font-ui);cursor:pointer}
-.st-dock .st-avatar:hover{box-shadow:0 0 0 2px var(--line-strong)}
-.st-dock-me{appearance:none;display:flex;align-items:center;gap:10px;border:0;padding:4px;border-radius:14px;background:none;color:var(--text);
-  font:inherit;cursor:pointer;min-width:0}
-.st-dock.open .st-dock-me{width:100%}
-.st-dock-me:hover{background:var(--surface-2)}
-.st-dock-me .nm{min-width:0;font-size:var(--t-sm);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-dock-me .st-avatar{pointer-events:none}
-
-/* ── main panel: --surface, radius 20, margin 8 ── */
-.st-panel{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;background:var(--surface);
-  border-radius:20px;margin:8px;overflow:hidden}
+/* ── main panel: under the 48 px strip, full width, flush (U0: no radius, no margin, no card) — each page scrolls
+   inside it, never the document (the no-page-scroll rule). Absolute in the fixed .st-app (inset 0) = the brief's
+   `fixed; inset:48px 0 0 0` box, but NOT a stacking context (a fixed element always is one): the pages' own overlays
+   (the lightbox z 80, the modals z 90) must still rise above the strip (z 20), as they rose above the dock. ── */
+.st-panel{position:absolute;inset:48px 0 0 0;min-width:0;min-height:0;display:flex;flex-direction:column;background:transparent;
+  overflow:hidden}
 .st-head{flex:none;height:64px;display:flex;align-items:center;gap:12px;padding:0 24px;white-space:nowrap;min-width:0}
 .st-title{font-size:var(--t-xl);font-weight:700;line-height:var(--lh-tight)}
 .st-sub{font-size:var(--t-sm);color:var(--text-2);overflow:hidden;text-overflow:ellipsis}
 .st-sub .num,.st-sub b{font-family:var(--font-num);font-weight:400}
-.st-app a.st-crumb,.st-crumb{font-size:var(--t-xl);font-weight:700;color:var(--text-3);text-decoration:none}
-.st-app a.st-crumb:hover{color:var(--text-2)}
-.st-crumb-sep{font-size:var(--t-xl);color:var(--text-3)}
 .st-spacer{flex:1}
-.st-filters{display:flex;gap:4px}
 .st-spend{font-size:var(--t-sm);white-space:nowrap;padding-left:6px}
 .st-spend b{font-family:var(--font-num);font-weight:500;color:var(--text)}
 .st-spend .d{color:var(--text-2)}
@@ -166,47 +122,11 @@
 .st-side-body{flex:1;min-height:0;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:18px}
 .st-side-foot{flex:none;padding:12px 18px;border-top:1px solid var(--line);display:flex;align-items:center;gap:10px}
 
-/* ── the generation bar (Studio / Bulk) ── */
-.st-bar-wrap{position:absolute;left:24px;right:24px;bottom:20px;z-index:4;display:flex;flex-direction:column;gap:8px}
-/* round 2 ("4b", 2026-09-26): 236 px (was 300), padding 14 14 14 18, gap 18 — Studio and Bulk alike */
-.st-bar{position:absolute;left:24px;right:24px;bottom:20px;height:236px;box-sizing:border-box;z-index:4;border-radius:26px;
-  background:var(--raised);box-shadow:var(--shadow-pop);padding:14px 14px 14px 18px;display:flex;gap:18px}
-.st-bar-wrap>.st-bar{position:relative;left:auto;right:auto;bottom:auto}
-.st-bar-tabs{display:flex;gap:4px;padding-left:12px;font-size:var(--t-sm);white-space:nowrap}
-.st-bar-tabs>*{appearance:none;border:0;font:inherit;color:var(--text);padding:6px 14px;border-radius:var(--r-pill);background:var(--raised);
-  box-shadow:var(--shadow-pop);font-weight:600;cursor:pointer}
-.st-bar-tabs>* .k{font-size:11px;color:var(--text-3);font-weight:400}
-.st-bar-tabs>.off{background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:none;color:var(--text-3);font-weight:400}
-.st-bar-sep{width:1px;flex:none;background:var(--line)}
-/* round 2: the middle is one row — Outfit 102 · Background 102 · Props 94 · 1 px line · the pane (fills) */
-.st-bar-mid{flex:1;min-width:0;min-height:0;display:flex;gap:16px}
-/* round 2: 28 px cells, gap 6 — resolution · length (Custom's slider in the same row) · ratio | sound ·
-   the cost (margin-top:auto: it sits above the pills) · gear + Generate 44; the blocked reason takes
-   the cost note's place, so nothing can run past the 236 px bar */
-.st-run{width:196px;flex:none;display:flex;flex-direction:column;gap:6px;min-height:0}
-.st-run>*{flex-shrink:0}
-.st-run>.st-cost{margin-top:auto}
-.st-run>.st-go{margin-top:-2px}
-.st-run.wide{width:210px}
-
-/* ── large sheet above the bar (Prompting) ── */
-.st-sheet{position:absolute;left:24px;right:24px;top:16px;bottom:306px;z-index:7;border-radius:24px;background:var(--raised);
-  box-shadow:var(--shadow-pop);display:flex;flex-direction:column;overflow:hidden}
-.st-sheet-head{height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 18px;border-bottom:1px solid var(--line);white-space:nowrap}
-.st-sheet-head .t{font-weight:700;font-size:var(--t-lg)}
-.st-sheet-head .s{font-size:var(--t-xs);color:var(--text-2)}
-
 /* ── raised popover (radius 20; above the bar the panels sit at bottom:306px — round 2, was 348) ── */
 .st-pop{position:absolute;z-index:6;padding:12px;border-radius:20px;background:var(--raised);box-shadow:var(--shadow-pop);
   display:flex;flex-direction:column;gap:10px;color:var(--text);font:var(--t-md)/var(--lh-body) var(--font-ui)}
-.st-pop.above-bar{bottom:306px}
-.st-glass{background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 
 /* ═══ 4 · small primitives ═══ */
-.st-pill{appearance:none;border:0;font:inherit;font-size:var(--t-sm);line-height:1.35;padding:5px 14px;border-radius:var(--r-pill);
-  background:var(--surface-2);color:var(--text-2);cursor:pointer;white-space:nowrap}
-.st-pill:hover{color:var(--text)}
-.st-pill.on{background:var(--text);color:var(--ground);font-weight:600}
 .st-btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border:0;
   border-radius:var(--r-pill);background:var(--surface-2);color:var(--text);font:500 var(--t-sm)/1 var(--font-ui);cursor:pointer;white-space:nowrap}
 .st-btn:hover{background:var(--surface-3)}
@@ -216,15 +136,6 @@
 .st-seg>*{appearance:none;border:0;background:none;font:inherit;padding:3px 10px;border-radius:var(--r-pill);color:var(--text-3);cursor:pointer}
 .st-seg>*:hover{color:var(--text)}
 .st-seg>.on{background:var(--surface-3);color:var(--text);font-weight:600}
-.st-chip{appearance:none;display:inline-flex;align-items:center;gap:5px;padding:2px 10px 2px 2px;border:0;border-radius:var(--r-pill);
-  background:var(--surface-3);color:var(--text-2);font:inherit;font-size:var(--t-xs);white-space:nowrap;cursor:pointer;min-width:0}
-.st-chip img,.st-chip .av{width:20px;height:20px;border-radius:50%;object-fit:cover;flex:none;background:var(--surface-2)}
-.st-chip .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.st-chip.on{background:var(--text);color:var(--ground);font-weight:600}
-.st-tok{display:inline-block;font:400 10px/1.5 var(--font-num);padding:0 4px;border-radius:4px;background:var(--surface-3);color:var(--text);
-  white-space:nowrap;vertical-align:baseline}
-.st-tok.lit{background:var(--select);color:var(--on-primary)}
-.st-tok.media{background:var(--scrim);color:#fff;font-size:9px;padding:0 4px;border-radius:5px}
 .st-toggle{appearance:none;position:relative;flex:none;width:34px;height:20px;border:0;padding:0;border-radius:10px;background:var(--surface-3);cursor:pointer}
 .st-toggle::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:var(--text-3);transition:left var(--m-fade)}
 .st-toggle.on{background:var(--primary)}
@@ -243,27 +154,13 @@
 .st-check.on i{background:var(--primary);border-color:var(--primary)}
 .st-check.on i::after{content:"";position:absolute;left:3.5px;top:0.5px;width:3.5px;height:7px;border:1.5px solid var(--on-primary);
   border-top:0;border-left:0;transform:rotate(40deg)}
-.st-count{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-size:11px;color:var(--text-3)}
 .st-link{appearance:none;border:0;padding:0;background:none;font:inherit;color:var(--text-2);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .st-link:hover{color:var(--text)}
-.st-label{font-size:var(--t-xs);color:var(--text-2)}
-.st-h{font-weight:700;font-size:var(--t-sm)}
 
 /* tiles: fixed aspect, every state inside the same box */
-.st-tile{position:relative;aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:#000}
-.st-tile>img,.st-tile>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .st-badge{position:absolute;display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--r-pill);background:var(--scrim);
   color:#fff;font-size:10px;line-height:1.5;white-space:nowrap;pointer-events:none}
 .st-badge.num{font-family:var(--font-num)}
-.st-slot{position:relative;overflow:hidden;border-radius:14px;background:#eee}
-.st-slot>img{width:100%;height:100%;object-fit:cover;display:block}
-.st-slot.on::after,.st-ring::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2.5px var(--select);pointer-events:none}
-.st-okdisc{position:absolute;right:4px;top:4px;width:18px;height:18px;border-radius:50%;background:var(--select);color:var(--on-primary);
-  font-size:10px;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:1}
-.st-dash{appearance:none;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
-  border:1.5px dashed var(--line-strong);border-radius:12px;background:none;color:var(--text-2);font:inherit;font-size:11px;
-  line-height:1.35;text-align:center;cursor:pointer;padding:6px}
-.st-dash:hover,.st-dash.over{border-color:var(--text-3);color:var(--text)}
 .st-x{appearance:none;position:absolute;right:6px;top:6px;z-index:2;width:22px;height:22px;border:0;padding:0;border-radius:50%;
   background:var(--scrim);color:#fff;display:flex;align-items:center;justify-content:center;font-size:10px;line-height:1;cursor:pointer}
 .st-x.sm{right:4px;top:4px;width:18px;height:18px;font-size:9px}
@@ -271,39 +168,7 @@
 .st-x:hover{filter:brightness(1.25)}
 
 /* motion: 1.8 s shimmer for "working", 2 px progress bar */
-.st-shimmer{position:absolute;inset:0;background:linear-gradient(100deg,var(--shimmer-a) 30%,var(--shimmer-b) 50%,var(--shimmer-a) 70%);
-  background-size:300% 100%;animation:st-shimmer var(--m-shimmer)}
-@keyframes st-shimmer{from{background-position:130% 0}to{background-position:-30% 0}}
-.st-progress{height:var(--progress-h);border-radius:99px;background:var(--surface-3);overflow:hidden;display:flex}
-.st-progress i{display:block;height:100%;background:var(--select)}
-.st-lift{transition:transform var(--m-fade)}
-.st-lift:hover,.st-lift.up{transform:translateY(-8px) scale(1.04)}
-@media (prefers-reduced-motion:reduce){.st-shimmer{animation:none}.st-lift,.st-toggle::after{transition:none}}
-
-/* ═══ 5 · account popover (from the avatar) ═══ */
-.st-acct{left:calc(100% + 10px);bottom:10px;width:280px;box-sizing:border-box;padding:14px;z-index:30;text-align:left}
-.st-acct .me{display:flex;gap:10px;align-items:center;min-width:0}
-.st-acct .me .st-avatar{width:36px;height:36px;font-size:var(--t-md);cursor:default}
-.st-acct .me .who{display:flex;flex-direction:column;line-height:1.3;min-width:0}
-.st-acct .me .who b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-acct .me .who span{font-size:var(--t-xs);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-acct .wk{display:flex;padding:10px 12px;border-radius:14px;background:var(--surface-3);font-size:var(--t-sm)}
-.st-acct .wk span{flex:1;color:var(--text-2)}
-.st-acct .wk b{font-family:var(--font-num);font-weight:500}
-.st-acct .theme{display:flex;padding:3px;border-radius:var(--r-pill);background:var(--surface-3);font-size:var(--t-xs)}
-.st-acct .theme button{appearance:none;flex:1;border:0;background:none;font:inherit;padding:4px 0;border-radius:var(--r-pill);color:var(--text-2);cursor:pointer}
-.st-acct .theme button:hover{color:var(--text)}
-.st-acct .theme button.on{background:var(--text);color:var(--ground);font-weight:600}
-.st-acct .row{display:flex;align-items:center;gap:8px;font-size:var(--t-sm);color:var(--text-2);min-width:0}
-.st-acct .row>span:first-child{flex:1;min-width:0}
-.st-acct .row .num{color:var(--text)}
-.st-acct .rule{height:1px;background:var(--line)}
-.st-acct .act{appearance:none;border:0;background:none;padding:0;text-align:left;font:inherit;font-size:var(--t-sm);color:var(--text);cursor:pointer}
-.st-app .st-acct a.act{text-decoration:none;color:var(--text)}
-.st-acct .act.dim{color:var(--text-2)}
-.st-acct .act:hover,.st-app .st-acct a.act:hover{text-decoration:underline;text-underline-offset:3px}
-.rs-dialog.st-keydlg{width:400px;position:relative}
-.st-keydlg .st-x{top:14px;right:14px}
+@media (prefers-reduced-motion:reduce){.st-toggle::after{transition:none}}
 
 /* ═══ 6 · interim: un-rebuilt pages inside the panel (R0 mechanical migration) ═══
    Pages render their old <div class="rs-main"> body directly in .st-panel and their old
@@ -312,506 +177,20 @@
 .st-panel:has(>.st-side)>.rs-main{padding-right:392px}
 .st-panel>.mb{flex:1}
 .st-side>.rs-insp-body,.st-side .rs-insp-body{flex:1;min-height:0}
-.st-side .rs-tabs{flex:none}
-.st-side>.rs-foot,.st-side .rs-foot{border-top-color:var(--line)}
-/* the old top bars (R1–R4 rebuild them): header geometry + the title type of .st-head */
-.st-panel .rs-topbar{height:64px;padding:0 24px;gap:12px;border-bottom:0;white-space:nowrap}
-.st-panel .rs-crumb{font-size:var(--t-xl);font-weight:700;color:var(--text)}
-.st-panel .rs-crumb b{font-weight:400;font-size:var(--t-sm);color:var(--text-2)}
-.st-app .st-panel .rs-crumb a{color:var(--text-3);text-decoration:none}
-.st-panel .rs-credits{font-size:var(--t-sm);color:var(--text-2)}
-
-/* ═══ 7 · bar kit (src/components/bar/**) — sizes from Studio Photo Stack layout d ═══ */
-
-/* RunColumn (R7; round 2): resolution, length (+ slider in the row), ratio | sound, cost, then gear + Generate (44 px) */
-.st-cells{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
-.st-cell{appearance:none;box-sizing:border-box;border:0;font:inherit;font-size:var(--t-xs);line-height:1;height:28px;padding:0 6px;text-align:center;border-radius:9px;
-  background:var(--surface-3);color:var(--text);cursor:pointer;white-space:nowrap;min-width:0;display:flex;align-items:center;justify-content:center;gap:3px}
-.st-cell:hover{filter:brightness(1.08)}
-.st-cell.on{background:var(--select);color:var(--on-primary);font-weight:700}
-.st-cell.dim{color:var(--text-2)}
-.st-cell .num{font-family:var(--font-num)}
-.st-len{display:flex;gap:4px;white-space:nowrap}
-.st-len .st-cell:first-child{flex:1}
-.st-len .st-cell.custom{padding:0 10px}
-/* the Bulk clip sheet's own number input (not the run column's) */
-.st-len input{width:30px;border:0;outline:none;background:none;color:inherit;font:inherit;font-family:var(--font-num);font-weight:700;
-  text-align:right;padding:0;-moz-appearance:textfield;appearance:textfield}
-.st-len input::-webkit-outer-spin-button,.st-len input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
-.st-slide{display:flex;align-items:center;gap:8px;height:16px}
-.st-slide .num{flex:none;font:500 11px/1 var(--font-num);color:var(--text)}
-.st-slide input[type="range"]{flex:1;min-width:0;margin:0;height:16px;background:none;-webkit-appearance:none;appearance:none;cursor:pointer}
-.st-slide input[type="range"]::-webkit-slider-runnable-track{height:2px;border-radius:2px;background:var(--surface-3)}
-.st-slide input[type="range"]::-moz-range-track{height:2px;border-radius:2px;background:var(--surface-3)}
-.st-slide input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-6px;border-radius:50%;background:var(--primary);border:0}
-.st-slide input[type="range"]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--primary);border:0}
-.st-slide input[type="range"]:focus-visible{outline:none}
-.st-slide input[type="range"]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--focus)}
-/* round 2: Custom picked = the same row: a narrow "Auto" cell + the Custom cell holding the slider */
-.st-len.custom-on>.st-cell:first-child{flex:none;padding:0 10px}
-.st-len.custom-on>.st-slide{flex:1;height:28px;gap:6px;padding:0 8px 0 10px;cursor:default;filter:none}
-.st-len.custom-on>.st-slide .num{color:var(--on-primary);min-width:28px;text-align:right}
-.st-len.custom-on>.st-slide input[type="range"]::-webkit-slider-runnable-track{background:color-mix(in oklch,var(--on-primary) 30%,transparent)}
-.st-len.custom-on>.st-slide input[type="range"]::-moz-range-track{background:color-mix(in oklch,var(--on-primary) 30%,transparent)}
-.st-len.custom-on>.st-slide input[type="range"]::-webkit-slider-thumb{background:var(--on-primary)}
-.st-len.custom-on>.st-slide input[type="range"]::-moz-range-thumb{background:var(--on-primary)}
-/* the ratio (a click cycles) and Sound (a click toggles): two half-width cells side by side (round 2) */
-.st-rs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
-.st-ratio1{justify-content:center;gap:7px;padding:0 8px}
-.st-ratio1 .sh{display:block;box-sizing:border-box;border:1.5px solid currentColor;border-radius:2px;flex:none}
-.st-ratio1 .sh.auto{border-style:dashed}
-.st-ratio1 .num{font:500 11px/1 var(--font-num)}
-.st-sound1 svg{display:block;flex:none}
-/* uniform (2026-09-29, Daniel: "one shell and one run column"): Studio › Image and Bulk › Photos run this column too —
-   Steps · Batch · Seed in the rows of resolution · length · ratio | sound (the same 28 px cells, gap 6): Steps = one
-   cell ("Steps", the slider — 2 px track, the filled part --text, the 14 px --primary thumb of the length slider —
-   the value mono); Batch = three cells ×1 ×2 ×3, the resolution row's own grid (.st-cells; cap3 2026-09-29 — ×4
-   is gone); Seed = one cell ("Seed", a mono field, ✕, the
-   dice). The cost's unit ("/ image") small after it. */
-.st-steps,.st-seed{justify-content:flex-start;cursor:default}
-.st-steps:hover,.st-seed:hover{filter:none}
-.st-steps{gap:8px;padding:0 10px}
-.st-steps .l,.st-seed .l{flex:none;color:var(--text-2)}
-.st-steps .num{flex:none;min-width:16px;text-align:right;font:500 11px/1 var(--font-num);color:var(--text)}
-.st-steps input[type="range"]{flex:1;min-width:0;margin:0;height:28px;background:none;-webkit-appearance:none;appearance:none;cursor:pointer}
-.st-steps input[type="range"]::-webkit-slider-runnable-track{height:2px;border-radius:2px;
-  background:linear-gradient(90deg,var(--text) var(--p,100%),color-mix(in oklch,var(--text) 22%,transparent) var(--p,100%))}
-.st-steps input[type="range"]::-moz-range-track{height:2px;border-radius:2px;background:color-mix(in oklch,var(--text) 22%,transparent)}
-.st-steps input[type="range"]::-moz-range-progress{height:2px;border-radius:2px;background:var(--text)}
-.st-steps input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-6px;border:0;border-radius:50%;background:var(--primary)}
-.st-steps input[type="range"]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--primary)}
-.st-steps input[type="range"]:focus-visible{outline:none}
-.st-steps input[type="range"]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--focus)}
-.st-seed{gap:2px;padding:0 3px 0 10px;cursor:text}
-.st-seed .l{margin-right:6px}
-.st-seed input{flex:1;min-width:0;border:0;outline:none;background:none;padding:0;color:var(--text);font:400 11px/1 var(--font-num)}
-.st-seed input::placeholder{color:var(--text-3)}
-.st-seed:focus-within{box-shadow:inset 0 0 0 1.5px var(--focus)}
-.st-seed .b{appearance:none;flex:none;width:22px;height:22px;border:0;padding:0;border-radius:6px;background:none;color:var(--text-2);font-size:10px;
-  display:flex;align-items:center;justify-content:center;cursor:pointer}
-.st-seed .b:hover{color:var(--text);background:var(--raised)}
-.st-seed .b:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-cost b small{font:400 11px/1 var(--font-ui);color:var(--text-2)}
-.st-cost{display:flex;flex-direction:column;gap:1px;min-width:0}
-.st-cost b{font:500 16px/1.25 var(--font-num)}
-/* two lines at most: the note, or — while blocked — the reason in its place */
-.st-cost>span{font-size:10.5px;color:var(--text-2);line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
-.st-go{display:flex;gap:6px}
-.st-gear{appearance:none;flex:none;width:44px;height:44px;border:0;padding:0;border-radius:50%;background:var(--surface-3);color:var(--text);
-  display:flex;align-items:center;justify-content:center;cursor:pointer}
-.st-gear:hover{background:var(--raised);box-shadow:inset 0 0 0 1px var(--line-strong)}
-.st-gear.on{background:var(--select);color:var(--on-primary)}
-.st-primary{appearance:none;flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border:0;padding:0 14px;
-  border-radius:var(--r-pill);background:var(--primary);color:var(--on-primary);font:700 var(--t-md)/1 var(--font-ui);white-space:nowrap;cursor:pointer}
-.st-primary .k{font:400 10px/1 var(--font-num);opacity:.6}
-.st-primary[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
-.st-primary:focus-visible,.st-gear:focus-visible,.st-cell:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-why{font-size:11px;color:var(--text-2);line-height:1.3;margin-top:-3px}
-
-/* shared section head inside the bar */
-.st-sect{display:flex;align-items:baseline;gap:6px;white-space:nowrap;min-width:0}
-.st-sect .h{font-weight:700;font-size:var(--t-sm)}
-.st-sect .s{font-size:11px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis}
-
-/* PropsGrid (round 2): 94 px, 2 × 3, gap 5, radius 8; the ✕ shows on hover; the hint is the "+" tooltip */
-.st-props{width:94px;flex:none;display:flex;flex-direction:column;gap:6px;min-height:0}
-.st-props>.st-sect{flex:none;height:22px;align-items:center}
-.st-props>.st-sect .h{line-height:22px}
-.st-props-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:5px}
-.st-props-grid.over{outline:1.5px dashed var(--text-3);outline-offset:3px;border-radius:10px}
-.st-prop{position:relative;border-radius:8px;overflow:hidden;background:#fff;box-shadow:inset 0 0 0 1px var(--line);cursor:pointer;min-height:0}
-.st-prop>img{width:100%;height:100%;object-fit:cover;display:block}
-.st-prop .st-x{opacity:0;transition:opacity var(--m-fade)}
-.st-prop:hover .st-x,.st-prop .st-x:focus-visible{opacity:1}
-.st-prop.up>img{opacity:.55}
-.st-props .st-dash{font-size:14px;border-radius:8px;padding:0}
-.st-plabel{display:flex;gap:14px;align-items:flex-start}
-.st-plabel .th{flex:none;width:72px;height:96px;border-radius:12px;overflow:hidden;background:#fff}
-.st-plabel .th img{width:100%;height:100%;object-fit:cover;display:block}
-.st-plabel .f{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-
-/* WardrobeRow (round 2, CHANGES.md §4/§5) — Outfit and Background, one UX: a 22 px heading (title 13/700
-   + the round folder button "Open finder") and ONE slot, 102 wide, filling the height (≈ 102×180),
-   radius 12: the pick (cover) + ✕ + a scrim badge, or the dashed "Use the clip’s outfit" / "Keep the
-   clip’s background" + "+ pick"; with 2+ people the avatar pill (whose outfit) sits bottom-left. */
-.st-wrow{width:102px;flex:none;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
-.st-wrow-head{flex:none;height:22px;display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
-.st-wrow-head>.st-h{line-height:22px;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.st-fold{appearance:none;flex:none;width:22px;height:22px;border:0;padding:0;border-radius:50%;background:var(--surface-3);color:var(--text-2);
-  display:flex;align-items:center;justify-content:center;cursor:pointer}
-.st-fold:hover{color:var(--text)}
-.st-fold:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-wrow-slot{position:relative;flex:1;min-height:0;border-radius:12px;overflow:hidden;cursor:pointer;outline:none}
-.st-wrow-slot.on{background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
-.st-wrow-slot>img{width:100%;height:100%;object-fit:cover;display:block}
-.st-wrow-slot.inh>img{opacity:.55}
-.st-wrow-slot:focus-visible{box-shadow:0 0 0 2px var(--focus)}
-.st-wrow-slot.over::after{content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;box-shadow:inset 0 0 0 2.5px var(--select);pointer-events:none}
-.st-wrow-slot .st-x{right:5px;top:5px;width:20px;height:20px;font-size:9px}
-.st-wrow-slot .none{position:absolute;inset:0;box-sizing:border-box;border:1.5px dashed var(--line-strong);border-radius:12px;background:var(--surface-2);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:8px;font-size:11px;line-height:1.3}
-.st-wrow-slot .none b{font-weight:600;color:var(--text)}
-.st-wrow-slot .none span{color:var(--text-2)}
-.st-wrow-slot:hover .none{border-color:var(--text-3)}
-.st-wrow-badge{position:absolute;left:5px;bottom:5px;max-width:calc(100% - 10px);box-sizing:border-box;padding:1px 6px;border-radius:6px;background:var(--scrim);
-  color:#fff;font-size:9px;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-.st-wrow-badge.num{font-family:var(--font-num)}
-.st-wrow-who{appearance:none;border:0;position:absolute;left:5px;bottom:5px;z-index:2;max-width:calc(100% - 10px);box-sizing:border-box;display:flex;align-items:center;
-  gap:4px;padding:2px 7px 2px 2px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;font:600 10px/1 var(--font-ui);white-space:nowrap;cursor:pointer}
-.st-wrow-who img,.st-wrow-who i{flex:none;width:20px;height:20px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 1.5px #fff;background:var(--surface-3);
-  font-style:normal;display:flex;align-items:center;justify-content:center;color:var(--text)}
-.st-wrow-who span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.st-wrow-who:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-
-/* GeminiToggle */
-.st-gem-card{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--surface-3)}
-.st-gem-card .m{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.35}
-.st-gem-card .m b{font-weight:700;font-size:var(--t-sm)}
-.st-gem-card .m span{font-size:11px;color:var(--text-2)}
-.st-gem-card .st-toggle{width:36px}
-.st-gem-card .st-toggle.on::after{left:18px}
-.st-gem-sheet{display:flex;flex-direction:column;gap:8px}
-.st-gem-sheet .hd{display:flex;align-items:center;gap:10px}
-.st-gem-sheet .hd b{font-weight:700;flex:1}
-.st-gem-sheet .hd span{font-size:11px;color:var(--text-2);white-space:nowrap;flex:none}
-.st-gem-sheet p{margin:0;font-size:var(--t-xs);color:var(--text-2);text-wrap:pretty}
-
-/* Peek (hover preview above the bar) */
-.st-peek{bottom:306px;z-index:5;pointer-events:none}
-.st-peek{padding:10px;gap:8px}
-.st-peek .hd{contain:inline-size;display:flex;flex-direction:column;gap:1px;white-space:nowrap;min-width:0}
-.st-peek .hd b{font-weight:700;font-size:var(--t-sm);overflow:hidden;text-overflow:ellipsis}
-.st-peek .hd span{font-size:11px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis}
-.st-peek .pic{position:relative;border-radius:12px;overflow:hidden;background:#fff}
-.st-peek .pic img,.st-peek .pic video{width:100%;height:100%;object-fit:contain;display:block}
-.st-peek .pic.frame{background:#000}
-.st-peek .pic.frame video{object-fit:cover}
-.st-peek .pic .at{position:absolute;left:6px;top:6px;font-size:10px;padding:1px 6px;border-radius:6px}
-
-/* PromptText */
-.st-prompt{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px}
-.st-prompt-head{display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:11px;min-width:0}
-.st-prompt-head .h{font-weight:700;font-size:var(--t-sm)}
-.st-prompt-head .s{color:var(--text-3);overflow:hidden;text-overflow:ellipsis}
-.st-prompt-head .ed{color:var(--text-2)}
-.st-prompt-head .st-link{font-size:11px}
-.st-prompt-text{appearance:none;flex:1;min-height:0;overflow:auto;box-sizing:border-box;width:100%;margin:0;padding:10px 12px;border:0;border-radius:12px;
-  background:var(--surface-2);font:400 13px/1.65 var(--font-ui);color:var(--text-2);text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;
-  outline:none;resize:none;cursor:text;scrollbar-width:thin}
-.st-prompt-text:focus,.st-prompt-text:focus-visible{box-shadow:inset 0 0 0 1.5px var(--focus)}
-textarea.st-prompt-text{color:var(--text)}
-.st-prompt-text .hd{color:var(--text);font-weight:600}
-.st-prompt-text .gm{color:var(--text);border-bottom:1.5px dotted var(--text-2)}
-.st-prompt-text .me{color:var(--text);background:var(--primary-soft);padding:0 3px;border-radius:3px}
-.st-prompt-text .st-tok{font-size:10px}
-.st-prompt.lg .st-prompt-text{padding:14px 16px;border-radius:14px;line-height:1.7}
-.st-prompt.lg .st-prompt-text .st-tok{font-size:11px}
-
-/* stack cards: clip + people + the add card */
-/* round 2: the stack is 262 × 208 (the bar's inner height); clip 118×206 radius 16 */
-.st-stack{position:relative;flex:none;height:208px}
-.st-clip{position:absolute;left:0;top:2px;width:118px;height:206px;border-radius:16px;overflow:hidden;background:#000;
-  box-shadow:0 10px 28px rgba(0,0,0,.4);transform:rotate(-2deg);cursor:pointer}
-.st-clip>img,.st-clip>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
-.st-clip .grad{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,0) 25%,rgba(0,0,0,0) 72%,rgba(0,0,0,.55));pointer-events:none}
-.st-clip .k{position:absolute;left:10px;top:10px;color:#fff;font-size:var(--t-xs);font-weight:600}
-.st-clip .lb{position:absolute;left:10px;right:10px;bottom:12px;color:#fff;font:400 11px/1.3 var(--font-num);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-clip.empty{background:var(--surface-2);box-shadow:none;border:1.5px dashed var(--line-strong);box-sizing:border-box;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:6px;color:var(--text-2);font-size:var(--t-xs);text-align:center;padding:12px}
-.st-clip.empty b{color:var(--text);font-weight:600;font-size:var(--t-sm)}
-.st-clip.over{box-shadow:0 0 0 2.5px var(--select)}
-.st-person{position:absolute;border-radius:14px;overflow:hidden;border:3px solid var(--raised);box-shadow:0 10px 26px rgba(0,0,0,.45);
-  background:#fff;cursor:pointer;transition:transform var(--m-fade);box-sizing:border-box}
-.st-person>img{width:100%;height:100%;object-fit:cover;display:block}
-.st-person .grad{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 55%,rgba(0,0,0,.72));pointer-events:none}
-.st-person .role{position:absolute;left:8px;top:6px;padding:1px 7px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;font-size:10px;white-space:nowrap}
-.st-person .nm{position:absolute;left:8px;right:8px;bottom:6px;color:#fff;font-size:var(--t-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-person .nm i{font-style:normal;font-weight:400;opacity:.7;font-size:10px}
-.st-person.sel{border-color:var(--select)}
-.st-person.noface{background:var(--surface-3)}
-.st-person.noface .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text-3);font-size:28px;font-weight:700}
-.st-addp{position:absolute;border-radius:12px;font-size:10px;line-height:1.3;padding:0;gap:0}
-.st-addp .num{font-family:var(--font-num)}
-
-/* 1280×800 floor (round 2): the same structure as 1440 — the pane (Studio's prompt / Bulk's notes)
-   gives first, then the stack scales down; the run column and the slots never shrink. */
-@media (max-width:1360px){
-  .st-bar{gap:16px}
-  .st-bar .st-stack{zoom:.86}
-}
 
 /* ═══ R3 · Characters + wardrobe ═══
-   src/components/characters/** (list, page, GenderSeg) and src/components/ui/WardrobeFinder.tsx
-   (the wardrobe window). Sizes from App Screens `screen=characters|character|wardrobe`. */
-
-/* Woman / Man — the pill seg of the character panel and the New character dialog */
-.st-gseg{display:inline-flex;flex:none;padding:3px;border-radius:var(--r-pill);background:var(--surface-3);font-size:var(--t-xs)}
-.st-gseg>button{appearance:none;border:0;background:none;font:inherit;padding:5px 12px;border-radius:var(--r-pill);color:var(--text-2);cursor:pointer;white-space:nowrap}
-.st-gseg>button:hover{color:var(--text)}
-.st-gseg>button.on{background:var(--text);color:var(--ground);font-weight:600;cursor:default}
-.st-gseg>button:disabled{cursor:default}
-.st-gseg>button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-
-/* shared: a message in place of a grid (loading / migration / error / not found) */
-.st-ch-msg{display:flex;flex-direction:column;gap:4px;padding:28px;border-radius:18px;border:1.5px dashed var(--line-strong);color:var(--text-2);font-size:var(--t-sm);max-width:560px}
-.st-ch-msg b{color:var(--text);font-size:var(--t-md)}
+   src/components/characters/** (list, page, GenderSeg) and the old wardrobe window (retired in U8 — the Library replaced it;
+   the editor still asks for .st-wf in its key handler). Sizes from App Screens `screen=characters|character|wardrobe`. */
 
 /* Characters list */
-.st-body.st-ch-body{padding-top:4px}
-.st-ch-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
-.st-app a.st-ch-card,.st-ch-card{display:flex;flex-direction:column;gap:10px;color:var(--text);text-decoration:none;cursor:pointer;min-width:0;border-radius:18px}
-.st-ch-card:focus-visible{outline:none}
-.st-ch-card:focus-visible .st-ch-face{box-shadow:0 0 0 2px var(--focus)}
-.st-ch-face{position:relative;aspect-ratio:3/4;border-radius:18px;overflow:hidden;background:#fff}
-.st-ch-face>img{width:100%;height:100%;object-fit:cover;display:block}
-.st-ch-face.ghost,.st-ch-face.empty{background:var(--surface-2)}
-.st-ch-face .noface{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--text-3);font-size:var(--t-xs)}
-.st-ch-face .noface b{font-size:56px;line-height:1;font-weight:700;color:var(--text-3)}
-.st-ch-face .minis{position:absolute;left:10px;bottom:10px;display:flex;gap:4px}
-.st-ch-face .minis img{width:34px;height:34px;box-sizing:border-box;border-radius:9px;object-fit:cover;border:2px solid #fff;background:#fff;display:block}
-.st-ch-cap{display:flex;flex-direction:column;padding:0 4px;line-height:1.35;min-width:0}
-.st-ch-cap b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-ch-cap span{font-size:var(--t-xs);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-ch-new{appearance:none;aspect-ratio:3/4;box-sizing:border-box;border-radius:18px;border:1.5px dashed var(--line-strong);background:none;font:inherit;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--text-2);text-align:center;padding:16px;cursor:pointer}
-.st-ch-new:hover{border-color:var(--text-3)}
-.st-ch-new:disabled{opacity:.45;cursor:default}
-.st-ch-new:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-ch-new .plus{font-size:28px;line-height:1}
-.st-ch-new b{font-weight:600;color:var(--text);line-height:1.3}
-.st-ch-new span:last-child{font-size:var(--t-xs);line-height:1.4;max-width:200px}
-.st-head .st-btn.primary.st-ch-newbtn{padding:0 16px}
 .st-head .st-btn:disabled{opacity:.45;cursor:default}
-/* the New character dialog */
-.rs-dialog.st-ch-dlg{width:400px}
-.st-ch-dlg .f{display:flex;align-items:center;gap:8px;margin-top:16px}
-.st-ch-name{flex:1;min-width:0;height:40px;box-sizing:border-box;padding:0 14px;border:0;border-radius:12px;background:var(--surface-3);color:var(--text);
-  font:700 var(--t-md)/1 var(--font-ui);outline:none}
-.st-ch-name::placeholder{color:var(--text-3);font-weight:400}
-.st-ch-name:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
-.rs-dialog.st-ch-dlg p.bad{margin-top:10px;color:var(--bad);font-size:var(--t-xs)}
-.st-ch-dlg .st-btn:disabled{opacity:.45;cursor:default}
 
-/* Character page — main */
-.st-body.st-cp-body{padding-top:4px;display:flex;flex-direction:column;gap:22px}
-.st-cp-title{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.st-cp-sec{display:flex;flex-direction:column;gap:10px;min-width:0}
-.st-cp-h{display:flex;align-items:baseline;gap:10px;white-space:nowrap;min-width:0}
-.st-cp-h b{font-weight:700}
-.st-cp-h span{font-size:var(--t-xs);color:var(--text-2);overflow:hidden;text-overflow:ellipsis}
-.st-cp-refs{display:flex;gap:14px;align-items:flex-start}
-.st-cp-role{flex:none;display:flex;flex-direction:column;gap:8px;min-width:0}
-.st-cp-card{position:relative;height:300px;border-radius:18px;overflow:hidden;background:#fff}
-.st-cp-card>img{width:100%;height:100%;object-fit:contain;display:block}
-.st-cp-card>img.up{opacity:.55}
-.st-cp-card.empty{background:var(--surface-2);border:1.5px dashed var(--line-strong);box-sizing:border-box}
-.st-cp-card.over::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2.5px var(--select);pointer-events:none;z-index:3}
-.st-cp-card .st-x{opacity:0;transition:opacity var(--m-fade)}
-.st-cp-card:hover .st-x,.st-cp-card .st-x:focus-visible{opacity:1}
-.st-cp-star{position:absolute;left:10px;top:10px;padding:2px 9px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;font-size:11px;font-weight:600;line-height:1.45;pointer-events:none}
-.st-cp-drop{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:16px;text-align:center;
-  color:var(--text-2);font-size:var(--t-xs);cursor:pointer}
-.st-cp-drop .plus{font-size:24px;line-height:1}
-.st-cp-drop b{color:var(--text);font-weight:600;font-size:var(--t-sm)}
-.st-cp-card.empty:hover{border-color:var(--text-3)}
-.st-cp-rolefoot{display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
-.st-cp-rolefoot b{font-weight:600;font-size:var(--t-sm)}
-.st-cp-rolefoot>span:not(.st-spacer){font-size:11px;color:var(--text-3)}
-.st-cp-add{flex:none;width:38px;height:38px;box-sizing:border-box;border-radius:10px;border:1.5px dashed var(--line-strong);display:flex;align-items:center;
-  justify-content:center;color:var(--text-2);cursor:pointer}
-.st-cp-add:hover{border-color:var(--text-3);color:var(--text)}
-.st-cp-more{display:flex;flex-wrap:wrap;gap:6px}
-.st-cp-mini{position:relative;width:52px;height:52px;border-radius:10px;overflow:hidden;background:#fff;flex:none}
-.st-cp-mini .pic{appearance:none;display:block;width:100%;height:100%;border:0;padding:0;background:none;cursor:pointer}
-.st-cp-mini .pic img{width:100%;height:100%;object-fit:cover;display:block}
-.st-cp-mini.up .pic img{opacity:.55}
-.st-cp-mini .pic:disabled{cursor:default}
-.st-cp-mini .pic:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--focus)}
-.st-cp-mini .st-x{opacity:0;transition:opacity var(--m-fade)}
-.st-cp-mini:hover .st-x,.st-cp-mini .st-x:focus-visible{opacity:1}
-/* Videos with … */
-.st-cp-vids{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
-button.st-cp-vid{appearance:none;border:0;padding:0;font:inherit;color:#fff;cursor:pointer;text-align:left}
-.st-cp-vid:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-cp-vid.ghost{background:var(--surface-2)}
-.st-cp-vid .st-badge.tl{left:6px;top:6px}
-.st-cp-vid .st-badge.br{right:6px;bottom:6px}
-.st-cp-empty{position:relative;height:190px;border-radius:18px;overflow:hidden;background:var(--surface-2);display:flex;align-items:center;justify-content:center}
-.st-cp-empty .ghosts{position:absolute;inset:14px;display:grid;grid-template-columns:repeat(8,1fr);gap:8px;opacity:.13;filter:grayscale(1);pointer-events:none}
-.st-cp-empty .ghosts>*{width:100%;height:100%;min-height:0;object-fit:cover;border-radius:10px;background:var(--text-3);display:block}
-.st-cp-empty .m{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:0 16px}
-.st-cp-empty .m b{font-weight:700;font-size:var(--t-lg)}
-.st-cp-empty .m span{font-size:var(--t-sm);color:var(--text-2)}
-.st-app .st-cp-empty a.st-btn{margin-top:4px;text-decoration:none;color:var(--on-primary)}
-
-/* Character page — the side panel */
-.st-cp-who{display:flex;gap:8px;align-items:center}
-.st-cp-name{flex:1;min-width:0;height:40px;box-sizing:border-box;padding:0 14px;border:0;border-radius:12px;background:var(--surface-3);color:var(--text);
-  font:700 var(--t-md)/1 var(--font-ui);outline:none}
-.st-cp-name:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
-.st-cp-grp{display:flex;flex-direction:column;gap:10px}
-.st-cp-grp.outfit{gap:8px}
-.st-cp-outfit{display:flex;gap:6px;align-items:flex-end}
-.st-cp-oslot{flex:none;width:78px;aspect-ratio:9/16;border-radius:12px}
-.st-slot.st-cp-oslot{background:#eee}
-.st-cp-oslot .pic{appearance:none;display:block;width:100%;height:100%;border:0;padding:0;background:none;cursor:pointer}
-.st-cp-oslot .pic img{width:100%;height:100%;object-fit:cover;display:block}
-.st-cp-oslot .st-x{right:5px;top:5px;width:20px;height:20px;font-size:9px}
-.st-cp-oslot.st-dash{font-size:11px}
-.st-cp-oslot .plus{font-size:18px;line-height:1}
-.st-cp-alt{appearance:none;flex:none;width:52px;aspect-ratio:9/16;border:0;padding:0;border-radius:10px;overflow:hidden;background:#eee;opacity:.85;cursor:pointer}
-.st-cp-alt:hover{opacity:1}
-.st-cp-alt:focus-visible{outline:none;opacity:1;box-shadow:0 0 0 2px var(--focus)}
-.st-cp-alt img{width:100%;height:100%;object-fit:cover;display:block}
-.st-cp-hint{font-size:11px;color:var(--text-3);line-height:1.4}
-.st-cp-field{display:flex;flex-direction:column;gap:4px;min-width:0}
-.st-cp-field>span:first-child{font-size:11px;color:var(--text-2)}
-.st-cp-side .rs-textarea{padding:9px 12px;font-size:var(--t-sm)}
-.st-cp-side .rs-textarea.st-cp-notes{height:70px}
-.st-cp-side .rs-textarea.st-cp-extra{height:58px}
-.st-cp-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.st-cp-res{display:flex;gap:3px;font-size:var(--t-xs)}
-.st-cp-res button{appearance:none;flex:1;border:0;font:inherit;padding:6px 0;border-radius:9px;background:var(--surface-3);color:var(--text);cursor:pointer;text-align:center}
-.st-cp-res button.on{background:var(--select);color:var(--on-primary);font-weight:700}
-.st-cp-res button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-cp-ratio{width:100%;height:30px;box-sizing:border-box;padding:0 8px;border:0;border-radius:9px;background:var(--surface-3);color:var(--text);font:inherit;font-size:var(--t-xs);cursor:pointer}
-.st-cp-ratio:focus{outline:none;box-shadow:inset 0 0 0 1.5px var(--focus)}
-.st-cp-side .st-check:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:4px}
-.st-cp-side .st-side-foot{white-space:nowrap}
-.st-cp-save{min-width:0;font-size:var(--t-xs);color:var(--text-3);overflow:hidden;text-overflow:ellipsis}
-.st-cp-save.bad{color:var(--bad);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;line-height:1.35}
-.st-cp-del{appearance:none;flex:none;border:0;padding:0;background:none;font:inherit;font-size:var(--t-sm);color:var(--bad);cursor:pointer}
-.st-cp-del:hover{text-decoration:underline;text-underline-offset:3px}
-.st-cp-del:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:4px}
-
-/* The wardrobe window (WardrobeFinder) — portaled into <body>, outside .st-app */
-.st-wf-ov{position:fixed;inset:0;z-index:89;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55)}
+/* The old wardrobe window (the finder, retired in U8) — portaled into <body>, outside .st-app */
 .st-wf{position:relative;width:1040px;height:680px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;
   border-radius:24px;background:var(--raised);box-shadow:var(--shadow-pop);color:var(--text);font:var(--t-md)/var(--lh-body) var(--font-ui);outline:none;color-scheme:dark}
 [data-theme="light"] .st-wf{color-scheme:light}
 .st-wf.over::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2.5px var(--select);pointer-events:none;z-index:5}
 .st-wf button{font-family:inherit}
-.st-wf-head{height:60px;flex:none;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--line);white-space:nowrap}
-.st-wf-head .t{font-weight:700;font-size:var(--t-lg)}
-.st-wf-tabs{display:flex;padding:3px;border-radius:var(--r-pill);background:var(--surface-3);font-size:var(--t-sm)}
-.st-wf-tabs button{appearance:none;border:0;background:none;font:inherit;padding:4px 14px;border-radius:var(--r-pill);color:var(--text-2);cursor:pointer}
-.st-wf-tabs button:hover{color:var(--text)}
-.st-wf-tabs button.on{background:var(--text);color:var(--ground);font-weight:600}
-.st-wf-tabs button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-wf-search{display:flex;align-items:center;gap:8px;height:34px;width:240px;box-sizing:border-box;padding:0 12px;border-radius:var(--r-pill);background:var(--surface-3);
-  color:var(--text-3);font-size:var(--t-sm)}
-.st-wf-search:focus-within{box-shadow:inset 0 0 0 1.5px var(--focus)}
-.st-wf-search svg{flex:none}
-.st-wf-search input{flex:1;min-width:0;border:0;outline:none;background:none;color:var(--text);font:inherit;padding:0}
-.st-wf-search input::placeholder{color:var(--text-3)}
-.st-x.plain.st-wf-close{width:30px;height:30px;font-size:12px}
-.st-wf-body{flex:1;min-height:0;display:flex}
-.st-wf-folders{width:220px;flex:none;box-sizing:border-box;padding:14px 10px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;
-  overflow-y:auto;scrollbar-width:thin}
-.st-wf-fr{appearance:none;flex:none;display:flex;align-items:center;gap:10px;width:100%;height:38px;box-sizing:border-box;border:0;border-radius:12px;background:none;
-  padding:0 12px 0 calc(12px + var(--d, 0) * 14px);color:var(--text-2);font:inherit;text-align:left;cursor:pointer}
-.st-wf-fr:hover{background:var(--surface-2);color:var(--text)}
-.st-wf-fr.on{background:var(--surface-3);color:var(--text);font-weight:600}
-.st-wf-fr.over{box-shadow:inset 0 0 0 2px var(--select);color:var(--text)}
-.st-wf-fr:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--focus)}
-.st-wf-fr svg{flex:none}
-.st-wf-fr .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-wf-fr .n{font-family:var(--font-num);font-size:11px;color:var(--text-3);font-weight:400}
-.st-wf-fr.on .n{color:var(--text-2)}
-.st-wf-add{appearance:none;flex:none;height:38px;border:0;background:none;padding:0 12px;display:flex;align-items:center;gap:10px;color:var(--text-2);
-  font-size:var(--t-sm);text-align:left;cursor:pointer;border-radius:12px}
-.st-wf-add:hover{color:var(--text)}
-.st-wf-add:disabled{opacity:.45;cursor:default}
-.st-wf-add:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--focus)}
-.st-wf-new{padding:2px 0}
-.st-wf-edit{height:34px;width:100%;box-sizing:border-box;border:0;outline:none;border-radius:10px;background:var(--surface-3);color:var(--text);font:inherit;
-  font-size:var(--t-sm);padding:0 10px}
-.st-wf-edit:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
-.st-wf-bar .st-wf-edit{width:280px;flex:none}
-.st-wf-main{flex:1;min-width:0;display:flex;flex-direction:column}
-.st-wf-bar{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 18px;white-space:nowrap;min-width:0}
-.st-wf-bar .t{font-weight:700;min-width:0;max-width:40%;overflow:hidden;text-overflow:ellipsis}
-.st-wf-bar .s{font-size:var(--t-xs);color:var(--text-2);min-width:0;overflow:hidden;text-overflow:ellipsis}
-.st-wf-lk{appearance:none;border:0;background:none;padding:0;font:inherit;color:var(--text-2);cursor:pointer}
-.st-wf-lk:hover{color:var(--text);text-decoration:underline;text-underline-offset:2px}
-.st-wf-lk:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:4px}
-.st-wf-bar .st-btn.primary{padding:0 16px}
-.st-wf-bar .st-btn:disabled{opacity:.45;cursor:default}
-.st-wf-note{margin:0 18px 8px;font-size:var(--t-xs);color:var(--text-2);overflow-wrap:anywhere}
-.st-wf-note.bad{color:var(--bad)}
-.st-wf-scroll{flex:1;min-height:0;overflow-y:auto;padding:0 18px 18px;scrollbar-width:thin}
-.st-wf-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
-.st-wf-cell{display:flex;flex-direction:column;gap:5px;min-width:0}
-.st-wf-cell .cap{font-family:var(--font-num);font-size:10px;color:var(--text-3);padding:0 2px;white-space:pre;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
-.st-wf-pic{position:relative;aspect-ratio:9/16;border-radius:14px;overflow:hidden;background:#eee;cursor:pointer}
-.st-wf-pic>img{width:100%;height:100%;object-fit:cover;display:block}
-.st-wf-pic.up>img{opacity:.55}
-.st-wf-pic.ghost{background:var(--surface-3);cursor:default}
-.st-wf-pic:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-wf-pic .dim{position:absolute;inset:0;background:rgba(0,0,0,.35);opacity:0;transition:opacity var(--m-fade);pointer-events:none}
-.st-wf-pic .st-x{opacity:0;transition:opacity var(--m-fade)}
-.st-wf-pic:hover .dim,.st-wf-pic:hover .st-x,.st-wf-pic .st-x:focus-visible{opacity:1}
-.st-wf-pic.up .dim,.st-wf-pic.up .st-x{opacity:0;pointer-events:none}
-.st-wf-none{appearance:none;position:relative;width:100%;aspect-ratio:9/16;box-sizing:border-box;border:0;border-radius:14px;background:var(--surface-3);color:var(--text-2);
-  font-size:var(--t-xs);line-height:1.35;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px;cursor:pointer}
-.st-wf-none:hover{color:var(--text)}
-.st-wf-none:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-dash.st-wf-drop{width:100%;aspect-ratio:9/16;border-radius:14px;font-size:var(--t-xs);padding:8px}
-.st-wf-drop .plus{font-size:var(--t-md);line-height:1}
-.st-wf-hint{margin:12px 0 0;font-size:var(--t-xs);color:var(--text-3)}
-.st-wf-empty{display:flex;flex-direction:column;gap:4px;padding:28px 0;font-size:var(--t-sm);color:var(--text-2)}
-.st-wf-empty b{color:var(--text)}
-
-/* Character page — the Thumbnail row (R10: display-only picture, characters.avatar_url) */
-.st-cp-thumb{display:flex;gap:12px;align-items:center}
-.st-cp-tslot{position:relative;flex:none;width:78px;aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:#fff}
-.st-cp-tslot .pic{display:block;width:100%;height:100%;cursor:pointer}
-.st-cp-tslot .pic img{width:100%;height:100%;object-fit:cover;object-position:50% 15%;display:block}
-.st-cp-tslot .pic img.up{opacity:.55}
-.st-cp-tslot .pic .none{display:flex;width:100%;height:100%;align-items:center;justify-content:center;background:var(--surface-3);color:var(--text-3);
-  font-size:28px;font-weight:700}
-.st-cp-tslot.over::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2.5px var(--select);pointer-events:none;z-index:3}
-.st-cp-tslot .st-x{right:5px;top:5px;width:20px;height:20px;font-size:9px;opacity:0;transition:opacity var(--m-fade)}
-.st-cp-tslot:hover .st-x,.st-cp-tslot .st-x:focus-visible{opacity:1}
-.st-cp-tbadge{position:absolute;left:3px;right:3px;bottom:3px;text-align:center;padding:1px 2px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;
-  font-size:9px;font-weight:600;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-.st-cp-thumb .m{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-/* Wardrobe window — R11: folder tree, drag to reorder / move / nest, folder delete */
-.st-wf-tree{display:flex;flex-direction:column;gap:2px}
-div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:none}
-.st-wf-fr[data-folder=""]::before{content:"";flex:none;width:12px}
-.st-wf-fr .tg{appearance:none;flex:none;width:12px;height:20px;border:0;padding:0;background:none;color:var(--text-3);cursor:pointer;
-  display:flex;align-items:center;justify-content:center}
-.st-wf-fr .tg svg{transition:transform var(--m-fade)}
-.st-wf-fr .tg svg.open{transform:rotate(90deg)}
-.st-wf-fr .tg:hover{color:var(--text)}
-.st-wf-fr .tg.none{cursor:default}
-.st-wf-fr .del{appearance:none;flex:none;width:20px;height:20px;border:0;padding:0;border-radius:50%;background:var(--surface-3);color:var(--text-2);font-size:9px;
-  display:none;align-items:center;justify-content:center;cursor:pointer}
-.st-wf-fr:hover .del,.st-wf-fr .del:focus-visible{display:flex}
-.st-wf-fr:hover .n{display:none}
-.st-wf-fr .del:hover{background:var(--bad);color:#fff}
-.st-wf-fr.over{background:var(--surface-3);box-shadow:inset 0 0 0 2px var(--select);color:var(--text)}
-.st-wf-fr.dragging,.st-wf-sub.dragging{opacity:.4}
-.st-wf-crumbs{min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;color:var(--text-2)}
-.st-wf-crumbs b{font-weight:700;color:var(--text)}
-.st-wf-crumbs .sep{color:var(--text-3)}
-.st-wf-crumbs .st-wf-lk{font-weight:600}
-.st-wf-crumbs.dim{flex:none;font-size:var(--t-sm)}
-.st-wf-sub{appearance:none;position:relative;width:100%;aspect-ratio:9/16;box-sizing:border-box;border:0;border-radius:14px;background:var(--surface-3);color:var(--text-2);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;text-align:center;cursor:pointer;font:inherit}
-.st-wf-sub:hover{color:var(--text)}
-.st-wf-sub b{color:var(--text);font-weight:600;font-size:var(--t-sm);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-wf-sub .st-num{font-size:11px;color:var(--text-3)}
-.st-wf-sub.over{box-shadow:inset 0 0 0 2.5px var(--select);color:var(--text)}
-.st-wf-sub:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-wf-pic.dragging{opacity:.35}
-.st-wf-cell{position:relative}
-.st-wf-cell.ins-before::before,.st-wf-cell.ins-after::after{content:"";position:absolute;top:0;bottom:19px;width:3px;border-radius:2px;background:var(--select);pointer-events:none;z-index:4}
-.st-wf-cell.ins-before::before{left:-6.5px}
-.st-wf-cell.ins-after::after{right:-6.5px}
-.st-wf.dragging .st-wf-pic .st-x,.st-wf.dragging .st-wf-pic .dim{opacity:0}
-.st-wf-pic[draggable="true"]{cursor:grab}
 /* ═══ /R3 ═══ */
 
 /* ═══ R4 · History · Costs · Lightbox ═══
@@ -819,989 +198,40 @@ div.st-wf-fr{gap:8px;padding-left:calc(8px + var(--d, 0) * 14px);user-select:non
    those pages, 2026-10-06) */
 
 /* ── shared: day groups, empty state, load more, side panel body ── */
-.st-hbar,.st-cbar{flex:none;display:flex;align-items:center;gap:8px;padding:0 404px 12px 24px;font-size:var(--t-sm);white-space:nowrap;min-width:0}
-.st-hfilter{margin-left:6px}
-.st-hsearch{display:flex;align-items:center;gap:8px;width:220px;height:34px;box-sizing:border-box;padding:0 12px;border-radius:var(--r-pill);
-  background:var(--surface-2);color:var(--text-3);flex:none;cursor:text}
-.st-hsearch:focus-within{box-shadow:inset 0 0 0 1.5px var(--focus)}
-.st-hsearch input{flex:1;min-width:0;border:0;outline:none;background:none;color:var(--text);font:inherit;font-size:var(--t-sm);padding:0}
-.st-hsearch input::placeholder{color:var(--text-3)}
-.st-hsearch input::-webkit-search-cancel-button{filter:grayscale(1);opacity:.6}
-.st-hbody{flex:1;min-height:0;overflow:auto;padding:0 404px 24px 24px;display:flex;flex-direction:column;gap:18px}
 .st-day{display:flex;flex-direction:column;gap:8px}
 .st-dayh{display:flex;align-items:baseline;gap:10px;white-space:nowrap;min-width:0}
 .st-dayh>b{font-weight:700}
 .st-dayh>span{font-size:var(--t-xs);color:var(--text-2);overflow:hidden;text-overflow:ellipsis}
 .st-dayh .tot{font-family:var(--font-num);font-weight:500;font-size:var(--t-sm)}
-.st-grid7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .st-hempty{margin-top:8px;border:1.5px dashed var(--line-strong);border-radius:16px;padding:28px;display:flex;flex-direction:column;align-items:center;
   gap:8px;text-align:center}
 .st-hempty>b{font-weight:600}
 .st-hempty>span{font-size:var(--t-xs);color:var(--text-3)}
 .st-loadmore{align-self:center;margin:4px auto 0}
-.st-hselbar{position:sticky;bottom:0;z-index:4}
-:is(.st-hside,.st-hbody,.st-costs,.st-cbar) :is(.st-btn,.st-link):is(:disabled,[aria-disabled="true"]){opacity:.45;cursor:not-allowed}
-.st-hside .st-side-body{padding:16px;gap:12px}
-.st-hsel-none{display:flex;flex-direction:column;gap:6px}
-.st-hsel-none>b{font-weight:700}
-.st-hsel-none>span,.st-hsel-dim{font-size:var(--t-xs);color:var(--text-2);text-wrap:pretty}
-.st-hsel-dim{color:var(--text-3)}
-
-/* ── History · Videos tiles: 9:16, radius 12; every state inside the same box ── */
-.st-htile{appearance:none;border:0;padding:0;margin:0;position:relative;display:block;width:100%;aspect-ratio:9/16;border-radius:12px;overflow:hidden;
-  background:#000;color:#fff;font:inherit;text-align:left;cursor:pointer}
-.st-htile>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 12%;display:block}
-.st-htile video{object-position:50% 12%}
-.st-htile.cur::after,.st-htile.pk::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px var(--select);pointer-events:none;z-index:3}
-.st-htile:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-htile .cost{left:6px;bottom:6px;z-index:2}
-.st-htile .len{right:6px;top:6px;z-index:2}
-.st-htile .pkd{left:6px;right:auto;top:6px;z-index:4}
-/* the "sent" chip (2026-10-06, round 4 "History (small)"): top-left — under an upscale's badge — its title says who
-   and when ("sent · agent · mac · 26 Sep 18:52"), so it takes the pointer (a click still reaches the tile) */
-.st-htile .sent{left:6px;top:6px;z-index:2;font-size:10.5px;font-weight:600;pointer-events:auto}
-.st-htile .st-ubadge~.sent{top:30px}
-.st-htile.work{cursor:default} /* the working / failed states: the generation card (GenCard, .st-gcard below) */
-
-/* ── History · the side panel (Videos) ── */
-.st-hsel{display:flex;gap:12px}
-.st-hsel .res{appearance:none;border:0;padding:0;position:relative;width:120px;flex:none;aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:#000;
-  cursor:zoom-in}
-.st-hsel .res:disabled{cursor:default;background:var(--surface-3)}
-.st-hsel .res img,.st-hsel .res video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 12%;display:block}
-.st-hsel .facts{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:var(--t-xs);line-height:1.4}
-.st-hsel .facts .id{font-size:var(--t-md);font-weight:700;font-family:var(--font-num)}
-.st-hsel .facts .ok{color:var(--ok)}
-.st-hsel .facts .bad{color:var(--bad)}
-.st-hsel .facts .run{color:var(--text-2)}
-.st-hsel .facts .num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
-.st-hsel .facts .dim{color:var(--text-2)}
-.st-hsel-err{font-size:var(--t-xs);color:var(--bad);background:var(--bad-soft);border-radius:12px;padding:8px 10px;max-height:120px;overflow:auto;
-  overflow-wrap:anywhere}
-.st-hin{display:flex;gap:6px;flex-wrap:wrap}
-.st-hin .i{display:flex;flex-direction:column;gap:3px;width:56px}
-.st-hin .pic{width:56px;height:74px;border-radius:9px;overflow:hidden;background:#fff}
-.st-hin .pic img,.st-hin .pic video{width:100%;height:100%;object-fit:cover;display:block}
-.st-hin .tok{font-family:var(--font-num);font-size:9px;color:var(--text-3)}
-.st-hprompt{flex:1;min-height:64px;padding:8px 10px;border-radius:12px;background:var(--surface-3);font-size:11px;line-height:1.5;color:var(--text-2);
-  overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-mask-image:linear-gradient(#000 78%,transparent);mask-image:linear-gradient(#000 78%,transparent)}
-.st-hsel-acts{display:flex;gap:6px}
-.st-hsel-acts .st-btn{height:40px;padding:0 16px}
-.st-hsel-acts .st-btn.primary{flex:1}
-.st-hsel-acts .st-btn.st-hsent{flex:1} /* "Mark sent" / "Unmark" (2026-10-06): its own row above Reuse · Download */
-
-/* ── History · Batches rows (--surface-2, radius 16) ── */
-.st-brows{display:flex;flex-direction:column;gap:6px}
-.st-brow{display:grid;grid-template-columns:auto minmax(120px,1fr) minmax(150px,1fr) max-content 56px 64px 44px;gap:14px;align-items:center;padding:8px 14px 8px 8px;
-  border-radius:16px;background:var(--surface-2);font-size:var(--t-sm);cursor:pointer;min-width:0}
-.st-brow:hover{background:var(--surface-3)}
-.st-brow:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-brow .thumbs{display:flex;gap:3px}
-.st-brow .thumbs>*{width:28px;height:50px;border-radius:7px;object-fit:cover;display:block;background:var(--surface-3);flex:none}
-.st-brow .nm{display:flex;flex-direction:column;min-width:0;line-height:1.35}
-.st-brow .nm b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-brow .nm span{font-size:var(--t-xs);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-brow .prog{display:flex;flex-direction:column;gap:6px;min-width:0}
-.st-brow .prog .bar{display:flex;height:4px;border-radius:2px;background:var(--surface-3);overflow:hidden}
-.st-brow .prog .bar i{display:block;height:100%}
-.st-brow .prog .num{font-size:11px;color:var(--text-2);font-family:var(--font-num);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-brow .cost{display:flex;flex-direction:column;align-items:flex-end;min-width:0;line-height:1.35}
-.st-brow .cost b{font:500 var(--t-xs)/1.35 var(--font-num);white-space:nowrap}
-.st-brow .cost span{font-size:10px;color:var(--text-3);font-family:var(--font-num);white-space:nowrap}
-.st-brow .when{font-size:11px;color:var(--text-3);text-align:right;font-family:var(--font-num);white-space:nowrap}
-.st-brow .state{font-size:var(--t-xs);color:var(--text-2)}
-.st-brow .state.done{color:var(--ok)}
-.st-brow .state.running{color:var(--text)}
-.st-brow .state.cancelled{color:var(--text-3)}
-.st-brow .acts{text-align:right;font-size:var(--t-xs)}
-@media (max-width:1360px){.st-brow .thumbs>:nth-child(n+4){display:none}}
-.st-dsec{display:flex;flex-direction:column;gap:6px;min-height:0}
-.st-dsec .dim{font-size:var(--t-xs);color:var(--text-2);text-wrap:pretty}
-.st-dsec .num{font-family:var(--font-num);font-weight:400}
-.st-cline{display:flex;justify-content:space-between;gap:10px;font-size:var(--t-sm)}
-.st-cline b{font-family:var(--font-num);font-weight:500}
 
 /* ── Costs · Summary ── */
-.st-costs{display:flex;flex-direction:column;gap:18px}
 .st-cpills{display:flex;gap:8px;flex:none}
 .st-cpills-pad{padding:0 24px 12px}
-.st-ccards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.st-ccard{padding:16px 18px;border-radius:18px;background:var(--surface-2);display:flex;flex-direction:column;gap:4px;min-width:0}
-.st-ccard .k{font-size:var(--t-xs);color:var(--text-2)}
-.st-ccard .v{font:500 var(--t-2xl)/1.2 var(--font-num);font-variant-numeric:tabular-nums}
-.st-ccard .n{font-size:11px;color:var(--text-3)}
-.st-crow2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}
 .st-cbox{border-radius:18px;background:var(--surface-2);padding:14px 16px;display:flex;flex-direction:column;min-width:0}
 .st-ch{font-weight:700;margin-bottom:8px}
 .st-cempty{font-size:var(--t-sm);color:var(--text-3);padding:10px 0}
-.st-cday{display:grid;grid-template-columns:110px minmax(0,1fr) 90px 110px;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:var(--t-sm);align-items:center}
-.st-cday .bar{height:6px;border-radius:3px;background:var(--surface-3);overflow:hidden}
-.st-cday .bar i{display:block;height:100%;border-radius:3px;background:var(--text)}
-.st-cday .num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
-.st-cday .r{text-align:right}
-.st-cday .atlas{color:var(--text-2)}
-.st-cday.foot{border-top:0;padding:6px 0 0;font-size:11px;color:var(--text-3)}
 .st-rates{gap:8px;font-size:var(--t-sm)}
 .st-rates .st-ch{margin-bottom:0}
 .st-rates .rt{display:flex;gap:10px}
 .st-rates .rt span{flex:1;color:var(--text-2)}
 .st-rates .rt b{font-family:var(--font-num);font-weight:400}
 .st-rates .note{font-size:11px;color:var(--text-3);margin-top:4px;text-wrap:pretty}
-/* Costs · Content: the per-item ledger on the Stone vocabulary */
-.st-clife{white-space:nowrap}
-.st-content .rs-clist{display:flex;flex-direction:column;gap:6px}
-.st-content .rs-crow{background:var(--surface-2);border:0;border-radius:16px;padding:8px 14px 8px 8px}
-.st-content .rs-crow:hover{background:var(--surface-3)}
-.st-content .rs-crow .cost.rs-money{color:var(--text);font-family:var(--font-num);font-weight:500}
-.st-content .st-grid7 .rs-tile{border-radius:12px;background:#000}
-.st-content .st-grid7 .rs-tile .rs-costbadge{left:6px;top:auto;bottom:6px;padding:2px 8px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;font-size:10px}
-
-/* ── Lightbox rail content (History): character + who they replaced, inputs, facts, Reuse ── */
-.st-lbr-who{display:flex;gap:10px;align-items:center}
-.st-lbr-who>img,.st-lbr-who>.av{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none;background:var(--surface-3)}
-.st-lbr-who>div{display:flex;flex-direction:column;line-height:1.3;min-width:0}
-.st-lbr-who b{font-weight:700}
-.st-lbr-who span{font-size:var(--t-xs);opacity:.7}
-.st-lbr-ins{display:flex;gap:6px;flex-wrap:wrap}
-.st-lbr-ins .pic{width:52px;height:70px;border-radius:9px;overflow:hidden;background:#fff;flex:none}
-.st-lbr-ins .pic img,.st-lbr-ins .pic video{width:100%;height:100%;object-fit:cover;display:block}
-.st-lbr-meta{display:flex;flex-direction:column;gap:6px;font-size:var(--t-xs)}
-.st-lbr-meta>div{display:flex;gap:10px}
-.st-lbr-meta span{flex:1;opacity:.65}
-.st-lbr-meta b{font-family:var(--font-num);font-weight:400;text-align:right}
-.st-lbr-reuse{appearance:none;border:0;width:100%;padding:11px 0;border-radius:var(--r-pill);background:#efece6;color:#121110;font:700 var(--t-sm)/1.2 var(--font-ui);
-  cursor:pointer}
-.st-lbr-reuse:hover{background:#fff}
-.st-lbr-reuse:focus-visible{outline:none;box-shadow:0 0 0 2px rgba(255,248,236,.6)}
-
-/* ═══ R2 · Bulk ═══
-   Bulk › Clips (the grid, a clip's sheet, the Bulk bar) and the Wan batch monitor
-   (src/components/bulk/{ClipGrid,ClipSheet,BulkBar,WanMonitor}.tsx). App Screens screen=bulk /
-   screen=monitor are the measurements. */
-
-/* the body: the 8-up clip grid above the bar; the whole body is a drop target */
-.st-bbody.over{box-shadow:inset 0 0 0 2px var(--select);border-radius:20px}
-.st-clipgrid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;align-items:start}
-.st-clipcell{display:flex;flex-direction:column;gap:5px;min-width:0}
-.st-cliptile{cursor:pointer;outline:none}
-.st-cliptile>video{object-position:50% 15%}
-.st-cliptile:focus-visible{box-shadow:0 0 0 2px var(--focus)}
-.st-cliptile .st-x{opacity:0;transition:opacity var(--m-fade)}
-.st-cliptile:hover .st-x,.st-cliptile:focus-visible .st-x{opacity:1}
-.st-cliptile.bad{box-shadow:inset 0 0 0 2px var(--bad)}
-.st-clipsel .st-cliptile::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2.5px var(--select);pointer-events:none;z-index:1}
-.st-cliplen{position:absolute;right:6px;top:6px;z-index:1;padding:1px 7px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;
-  font:400 10px/1.5 var(--font-num);pointer-events:none}
-.st-cliptile:hover .st-cliplen{opacity:0}
-.st-clipflag{appearance:none;border:0;font:inherit;position:absolute;left:6px;right:6px;bottom:6px;z-index:1;padding:3px 7px;border-radius:8px;
-  background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:var(--text);font-size:10px;line-height:1.4;
-  text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-.st-clipflag.mid{top:50%;bottom:auto;left:50%;right:auto;transform:translate(-50%,-50%);padding:2px 9px;border-radius:var(--r-pill)}
-.st-clipflag.err{color:var(--bad);pointer-events:auto;cursor:pointer}
-.st-clipflag.ok{color:var(--ok)}
-.st-clipown{position:absolute;left:6px;bottom:6px;z-index:1;padding:1px 7px;border-radius:var(--r-pill);background:var(--glass);
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:var(--text);font-size:10px;line-height:1.5;pointer-events:none;white-space:nowrap}
-.st-clipflag:not(.mid)~.st-clipown{bottom:30px}
-.st-clipbad{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:10px;text-align:center;
-  background:var(--surface-3);color:var(--text-2);font-size:11px;line-height:1.4}
-.st-clipcap{font-size:11px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
-.st-clipcap .num{color:var(--text)}
-.st-clipadd{aspect-ratio:9/16;border-radius:12px;font-size:var(--t-xs)}
-.st-clipadd .plus{font-size:16px;line-height:1}
-.st-clipadd .num{font-size:10px;color:var(--text-3)}
-.st-clipadd:disabled{opacity:.5;cursor:default}
-
-/* a clip's own settings: a raised popover beside the tile, above the bar */
-.st-clipsheet{box-sizing:border-box;padding:14px;gap:8px;overflow-y:auto;z-index:7;scrollbar-width:thin}
-.st-clipsheet .hd{display:flex;gap:10px;align-items:center;min-width:0;margin-bottom:2px}
-.st-clipsheet .th{flex:none;width:40px;aspect-ratio:9/16;border-radius:8px;overflow:hidden;background:#000}
-.st-clipsheet .th video{width:100%;height:100%;object-fit:cover;display:block}
-.st-clipsheet .t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.35}
-.st-clipsheet .t b{font-size:var(--t-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-clipsheet .t>span{font-size:11px;color:var(--text-2)}
-.st-clipsheet .st-x.plain{flex:none}
-.st-clipsheet .st-len .st-cell{flex:1}
-.st-clipsheet .ft{display:flex;align-items:center;gap:10px;font-size:11px;color:var(--text-3);margin-top:2px}
-.st-clipsheet .ft span{flex:1}
-.st-clipsheet .ft .st-link{font-size:var(--t-xs)}
-.st-clipsheet .ft .st-link:disabled{opacity:.45;cursor:default;text-decoration:none}
-.st-why.bad{color:var(--bad)}
-.st-clipsheet .st-ta,.st-bbar .st-ta,.st-barpane .st-ta,.st-iprompt .st-ta{appearance:none;box-sizing:border-box;width:100%;border:0;outline:none;resize:none;margin:0;padding:9px 12px;
-  border-radius:12px;background:var(--surface-3);color:var(--text);font:400 var(--t-sm)/1.45 var(--font-ui)}
-.st-clipsheet .st-ta::placeholder,.st-bbar .st-ta::placeholder,.st-barpane .st-ta::placeholder,.st-iprompt .st-ta::placeholder{color:var(--text-3)}
-.st-clipsheet .st-ta:focus,.st-bbar .st-ta:focus,.st-barpane .st-ta:focus,.st-iprompt .st-ta:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
-.st-iprompt .st-ta.grow{flex:1;min-height:0}
-
-/* the Bulk bar (round 2, matched to Studio's 236 px bar): the batch stack (262) · outfit 102 · background 102 ·
-   props 94 · line · Gemini analysis + notes (fills) · run (210) */
-.st-bstack{position:relative;width:262px;height:208px;flex:none;align-self:flex-start}
-.st-bstack .minis{position:absolute;left:0;top:2px;display:grid;grid-template-columns:repeat(2,57px);grid-template-rows:repeat(2,101px);gap:4px;transform:rotate(-2deg)}
-.st-bstack .mini{border-radius:10px;overflow:hidden;background:#000;box-shadow:0 6px 16px rgba(0,0,0,.35)}
-.st-bstack .mini video{width:100%;height:100%;object-fit:cover;object-position:50% 15%;display:block}
-.st-bstack .mini.empty{background:var(--surface-3);box-shadow:none}
-.st-bstack .sum{position:absolute;left:130px;top:10px;font-size:11px;color:var(--text-2);white-space:nowrap}
-.st-bstack .sum .num.on{color:var(--text)}
-.st-bchar{appearance:none;position:absolute;left:104px;top:40px;width:120px;height:166px;box-sizing:border-box;padding:0;border-radius:14px;overflow:hidden;
-  border:3px solid var(--raised);box-shadow:0 10px 26px rgba(0,0,0,.45);transform:rotate(3deg);background:#fff;cursor:pointer;
-  transition:transform var(--m-fade);font:inherit;text-align:left}
-.st-bchar:hover,.st-bchar[aria-expanded="true"]{transform:translateY(-8px) scale(1.04)}
-.st-bchar:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus),0 10px 26px rgba(0,0,0,.45)}
-.st-bchar>img{width:100%;height:100%;object-fit:cover;display:block}
-.st-bchar .grad{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 55%,rgba(0,0,0,.72));pointer-events:none}
-.st-bchar .role{position:absolute;left:8px;top:6px;padding:1px 7px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;font-size:10px;white-space:nowrap}
-.st-bchar .nm{position:absolute;left:8px;right:8px;bottom:6px;color:#fff;font-size:var(--t-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-bchar .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--surface-3);color:var(--text-3);font-size:32px;font-weight:700}
-.st-bchar.none{border:1.5px dashed var(--line-strong);background:var(--surface-2);box-shadow:none;border-radius:14px;padding:12px;gap:6px;text-align:center;align-items:center;justify-content:center}
-.st-bchar.none b{color:var(--text);font-weight:600;font-size:var(--t-sm)}
-.st-bchar.none span{font-size:11px;color:var(--text-2)}
-.st-charpick{left:0;bottom:calc(100% + 30px);width:260px;box-sizing:border-box;padding:12px;gap:8px;z-index:8}
-.st-charpick .list{max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin}
-.st-charpick .it{appearance:none;display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;text-align:left;padding:6px 8px;border-radius:10px;
-  color:var(--text);font:inherit;font-size:var(--t-sm);cursor:pointer}
-.st-charpick .it:hover{background:var(--surface-3)}
-.st-charpick .it.on{background:var(--surface-3);font-weight:600}
-.st-charpick .it img,.st-charpick .it .av{flex:none;width:28px;height:28px;border-radius:50%;object-fit:cover;background:var(--surface-3);display:flex;
-  align-items:center;justify-content:center;font-size:12px;font-weight:600;color:var(--text-2)}
-.st-charpick .it .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-charpick .it .mt{font-size:11px;color:var(--text-3);font-weight:400}
-.st-charpick .empty{font-size:var(--t-xs);color:var(--text-3);padding:6px 8px}
-.st-charpick>.st-link{font-size:var(--t-xs);align-self:flex-start}
-.st-bbar-mid{flex:1;min-width:0;min-height:0;display:flex;gap:16px}
-.st-bbar-notes{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:5px}
-.st-bbar-notes .st-gem-card{padding:8px 12px}
-.st-bbar-notes .st-label{font-size:11px}
-.st-bbar .st-ta.grow{flex:1;min-height:40px}
-.st-bbar .st-ta.one{flex:none;height:34px;padding:7px 12px;white-space:nowrap;overflow:hidden}
-.st-bbar-notes .st-hint{font-size:11px;color:var(--text-3);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-bbar-notes .st-hint.bad{color:var(--bad)}
-@media (max-width:1360px){
-  .st-bstack{zoom:.86}
-}
-
-/* Bulk › Photos · Qwen 2.1 (2026-09-29; BulkNext PhotosScreen · PhotoGrid · BulkPhotoBar · BulkTabs): the
-   Clips | Photos tabs sit over the Bulk bar in both modes (.st-bar-wrap); the photo grid is the clip grid
-   with a picture in each tile; the photos bar is Studio › Image's .st-ibar with the batch stack on the left
-   (uniform, 2026-09-29: the same shell as the clips bar — stack 262 · More references 330 · line · Notes · line ·
-   RunColumn wide 210 with Steps / Batch / Seed, the batch's line under the price, "Queue 12 photos ⌘⏎"). */
-.st-phototile{cursor:pointer}
-.st-phototile>img{object-position:50% 20%}
-.st-phototile .st-x:focus-visible{opacity:1}
-.st-phototile.bad::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--bad);pointer-events:none;z-index:1}
-.st-clipcap.bad{color:var(--bad)}
-.st-clipflag.err:disabled{cursor:default;opacity:.6}
-/* the batch stack: the first four photos as the clips' 2×2 minis (57×101, −2°; a click adds photos) + "12 photos" */
-.st-pminis{position:absolute;left:0;top:2px;display:grid;grid-template-columns:repeat(2,57px);grid-template-rows:repeat(2,101px);gap:4px;
-  transform:rotate(-2deg);cursor:pointer;outline:none;border-radius:10px}
-.st-pminis:focus-visible{box-shadow:0 0 0 2px var(--focus)}
-.st-pminis .mini{border-radius:10px;overflow:hidden;background:#000;box-shadow:0 6px 16px rgba(0,0,0,.35)}
-.st-pminis .mini img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block}
-.st-pminis .mini.up img{opacity:.55}
-.st-pminis .mini.empty{background:var(--surface-3);box-shadow:none}
-.st-psum{position:absolute;left:130px;top:10px;font-size:11px;color:var(--text-2);white-space:nowrap;pointer-events:none}
-.st-psum .num.on{color:var(--text)}
-/* Notes · every photo (uniform, 2026-09-29): Studio's Notes box — "read by Gemini" in its bottom-right corner
-   (.st-barpane-notes .cap); a failed Queue's error takes the corner, red, across the box (the whole text in its title) */
-.st-barpane-notes .cap.bad{left:12px;color:var(--bad);overflow:hidden;text-overflow:ellipsis;pointer-events:auto}
-/* per photo (bulk-l): the selection's scope line under "More references" (+ "Batch’s"), the Clothing tile's
-   inherited (55 %) and none / mixed states, the Notes' scope and its per-photo links, the stack's selection */
-.st-irefs-scope{flex:none;display:flex;align-items:center;gap:6px;min-width:0;margin-top:-3px}
-.st-irefs-scope .st-bslot-scope{flex:0 1 auto;margin-top:0;min-width:0}
-.st-irefs-scope .st-bslot-scope .n{color:var(--text-3)}
-.st-irefs-scope .st-link{flex:none;font-size:11px}
-.st-iref.inh>img{opacity:.55}
-.st-irefs-grid .st-dash.st-iref-none{gap:2px;padding:0 4px;text-align:center}
-.st-iref-none b{font-size:11px;font-weight:600;color:var(--text);line-height:1.2}
-.st-iref-none span{font-size:10px;color:var(--text-3);line-height:1.2}
-.st-bpnotes .st-iprompt-head .st-h{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.st-bpnotes .st-iprompt-head .sc{font-weight:400;color:var(--text-3)}
-.st-bpnotes .st-iprompt-head .sc.on{color:var(--text)}
-.st-bpnotes-own{flex:none;font-size:11px;color:var(--text-3)}
-.st-bpnotes-batch{flex:none;font-size:11px}
-.st-bpnotes .st-ta:disabled{opacity:.55;cursor:not-allowed}
-.st-psel{pointer-events:auto}
-.st-psel .st-link{font-size:11px}
-.st-pminis.sel{cursor:default}
-
-/* the Wan batch monitor: aggregate · rows · the rail */
-.st-magg{flex:none;padding:0 404px 14px 24px;display:flex;flex-direction:column;gap:8px}
-.st-magg .bar{display:flex;gap:3px;height:8px;border-radius:4px;overflow:hidden;background:var(--surface-3)}
-.st-magg .bar i{display:block;height:100%;border-radius:4px}
-.st-magg .bar .ok{background:var(--ok)}
-.st-magg .bar .run{background:var(--text)}
-.st-magg .bar .bad{background:var(--bad)}
-.st-magg .cnt{display:flex;gap:16px;font-size:var(--t-sm);color:var(--text-2);white-space:nowrap;min-width:0}
-.st-magg .cnt .on{color:var(--text)}
-.st-magg .cnt .bad{color:var(--bad)}
-.st-magg .note{font-size:var(--t-xs);color:var(--text-2)}
-.st-mrows{flex:1;min-height:0;overflow:auto;padding:0 404px 24px 24px;display:flex;flex-direction:column;gap:8px}
-.st-mempty{padding:24px 0;color:var(--text-3);font-size:var(--t-sm)}
-.st-mrow{flex:none;display:flex;gap:14px;align-items:center;padding:10px;border-radius:16px;background:var(--surface-2);min-width:0}
-.st-mrow .src,.st-mrow .out{position:relative;flex:none;width:54px;aspect-ratio:9/16;border-radius:12px;overflow:hidden}
-.st-mrow .src{background:#000}
-.st-mrow .out{background:var(--surface-3)}
-.st-mrow .src video,.st-mrow .out video{width:100%;height:100%;object-fit:cover;object-position:50% 12%;display:block}
-.st-mrow .out.done{cursor:pointer;outline:none}
-.st-mrow .out.done:focus-visible{box-shadow:0 0 0 2px var(--focus)}
-.st-mrow .out .play{position:absolute;left:4px;bottom:4px;padding:0 4px;border-radius:4px;background:var(--scrim);color:#fff;font-size:9px;line-height:1.6;pointer-events:none}
-.st-mrow .out .wash{position:absolute;inset:0;background:var(--bad-tint)}
-.st-mrow .arr{flex:none;color:var(--text-3)}
-.st-mrow .meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.st-mrow .l1{display:flex;align-items:center;gap:10px;font-size:var(--t-xs);white-space:nowrap;min-width:0}
-.st-mrow .l1 .id{font-weight:500;color:var(--text)}
-.st-mrow .l1 .fn{color:var(--text-3);min-width:0;overflow:hidden;text-overflow:ellipsis}
-.st-mrow .l1 .tm{color:var(--text-2)}
-.st-mrow .l2{font-size:var(--t-sm);color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-mrow .st{flex:none;min-width:92px;font-size:var(--t-xs);white-space:nowrap}  /* grows for "failed · nothing charged" */
-.st-mrow .st.ok{color:var(--ok)}
-.st-mrow .st.run{color:var(--text)}
-.st-mrow .st.wait{color:var(--text-3)}
-.st-mrow .st.bad{color:var(--bad)}
-.st-mrow .act{flex:none;width:74px;text-align:right;font-size:var(--t-xs)}
-.st-mrow .act .st-link{font-size:var(--t-xs)}
-.st-mrow .act .st-link:disabled{opacity:.45;cursor:default}
-.st-mrows.big .src{width:80px}
-.st-mrows.big .out{width:140px}
-.st-mrail{padding:18px;box-sizing:border-box;gap:16px}
-.st-mrail .who{display:flex;gap:12px;align-items:center;min-width:0}
-.st-mrail .who img,.st-mrail .who .av{flex:none;width:48px;height:48px;border-radius:50%;object-fit:cover;background:var(--surface-3);display:flex;
-  align-items:center;justify-content:center;font-weight:700;color:var(--text-2)}
-.st-mrail .who>div{min-width:0;display:flex;flex-direction:column;line-height:1.35}
-.st-mrail .who b{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-mrail .who span{font-size:var(--t-xs);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-mrail .props{display:flex;gap:6px;align-items:center;min-width:0;overflow:hidden}
-.st-mrail .props .st-label{margin-right:4px}
-.st-mrail .props img{flex:none;width:28px;height:28px;border-radius:6px;object-fit:cover;background:#fff}
-.st-mrail .cards{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.st-mrail .card{padding:10px 12px;border-radius:14px;background:var(--surface-3);display:flex;flex-direction:column}
-.st-mrail .card .num{font:500 var(--t-xl)/1.3 var(--font-num)}
-.st-mrail .card>span:last-child{font-size:var(--t-xs);color:var(--text-2)}
-.st-mrail .cost{display:flex;flex-direction:column;gap:6px;font-size:var(--t-xs)}
-.st-mrail .cost .r{display:flex;gap:8px}
-.st-mrail .cost .r>span:first-child{flex:1;color:var(--text-2)}
-.st-mrail .cost .r>span:first-child .num{font-family:var(--font-ui)}
-.st-mrail .cost .tot{padding-top:6px;border-top:1px solid var(--line);font-size:var(--t-sm)}
-.st-mrail .cost .tot>span:first-child{color:var(--text);font-weight:600}
-.st-mrail .cost .tot .num{font-weight:500}
-.st-mrail .btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.st-mbtn{appearance:none;border:0;font:inherit;font-size:var(--t-sm);padding:9px 0;text-align:center;border-radius:var(--r-pill);background:var(--surface-3);
-  color:var(--text);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-mbtn:hover:not(:disabled){filter:brightness(1.08)}
-.st-mbtn:disabled{opacity:.45;cursor:default}
-.st-mbtn:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-mbtn.bad{color:var(--bad)}
-.st-mbtn.primary{flex:none;padding:12px 0;background:var(--primary);color:var(--on-primary);font-weight:700}
-/* R8 · a clip's own outfit / background: the tile overlays, the bar slots in selection mode */
-.st-looks{position:absolute;right:6px;bottom:6px;z-index:1;display:flex;gap:3px;pointer-events:auto}
-.st-looks img{width:26px;height:26px;box-sizing:border-box;border-radius:6px;border:1.5px solid var(--raised);object-fit:cover;background:#fff;display:block}
-.st-looks img.inh{opacity:.55}
-.st-mlook{flex:none;width:22px;margin:0 -6px}
-.st-mrow .st-looks.col{position:static;flex-direction:column;gap:4px}
-.st-mrow .st-looks.col img{width:22px;height:22px}
-.st-clipsheet.pass{pointer-events:none;opacity:.35;transition:opacity var(--m-fade)}
-.st-bslot-note{flex:none;font-size:11px;line-height:1.25;color:var(--text-2);margin-top:-2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-clipown:has(~ .st-looks){bottom:38px}
-.st-bslot-scope{flex:none;margin-top:-4px;font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-bslot-scope.on{color:var(--text)}
-button.st-bslot-note{align-self:flex-start;font-size:11px}
 /* ═══ /R2 ═══ */
 
 /* ═══ R1 · Studio ═══
-   Studio › Video (src/components/studio/**, docs/REDESIGN_2026-09.md §5 R1). Sizes from
+   Studio › Video (retired in Hairline U8, 2026-10-13; docs/REDESIGN_2026-09.md §5 R1 — what is left, the run fields still read). Sizes from
    Studio Photo Stack.dc.html. Scoped to the Studio's own classes (st-v*, st-ref*, st-clip*,
    st-char*, st-sheet-*, st-lb*): nothing here restyles the shared kit elsewhere. */
-
-/* gallery: 7-up, 9:16 — gap 10, the tiles' corners 14 (grid-groups 2026-09-29: GALLERY-BATCH.md's "normal 10 px"
-   gap and "normal 14 px" corners, turn 6; were 6 / 10). --vgap / --vrad are also what the batch groups read */
-.st-vgrid{--vgap:10px;--vrad:14px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--vgap)}
-.st-vtile{border-radius:var(--vrad,10px);background:#161412}
-.st-vtile.done{cursor:pointer}
-.st-vtile.done:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-vwho{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);box-sizing:border-box;display:flex;align-items:center;gap:5px;
-  padding:2px 8px 2px 2px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;font-size:10px;line-height:16px;white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-.st-vwho img,.st-vwho i{width:16px;height:16px;border-radius:50%;object-fit:cover;flex:none;background:rgba(255,255,255,.2)}
-.st-vwho .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.st-vtile>canvas.st-vstill{position:absolute;inset:0;width:100%;height:100%;display:block}
-.st-vtile .rs-tilefail,.st-gcard .rs-tilefail{border-radius:inherit}
-.st-vtile .st-x{opacity:0;transition:opacity var(--m-fade)}
-.st-vtile:hover .st-x,.st-vtile .st-x:focus-visible{opacity:1}
-/* card 5a · the quiet tint (design/handoff-2026-09-26 2/CARD.md, docs/REDESIGN_2026-09.md "Round 2 —
-   the generation card"): the tile (#161412, the design's literal) and the tint are the same in both
-   themes. GenTint writes each circle's translate / scale / opacity from one rAF loop. */
-.st-vtint{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none}
-.st-vtint .blur{position:absolute;inset:-60px;filter:blur(48px) saturate(.64)}
-.st-vtint .w{position:absolute;inset:0}
-.st-vtint .w i{position:absolute;left:0;top:0;border-radius:50%;transition:background-color .4s ease-out}
-.st-vtint .grain{position:absolute;inset:0;width:100%;height:100%;opacity:.18;mix-blend-mode:overlay}
-.st-vtint.out{animation:st-vout .9s cubic-bezier(.215,.61,.355,1) both}
-@keyframes st-vout{to{opacity:0}}
-/* done: the frame comes into focus out of the tint (a card that finished during the session) */
-.st-vtile.live>canvas.st-vstill{opacity:0}
-.st-vtile.live>canvas.st-vstill.reveal{opacity:1;animation:st-vreveal .9s cubic-bezier(.215,.61,.355,1) both}
-@keyframes st-vreveal{from{opacity:0;filter:blur(12px);transform:scale(1.06)}to{opacity:1;filter:blur(0);transform:scale(1)}}
-.st-vtile .st-badge.st-vin{animation:st-vin .4s ease-out both}
-@keyframes st-vin{from{opacity:0}}
-.st-vnew{width:6px;height:6px;border-radius:50%;background:var(--id-green-dark);flex:none}
-/* keep this tab open (enhancing / sending): the dot, fading at queued */
-.st-vkeep{position:absolute;left:9px;top:9px;width:6px;height:6px;border-radius:50%;background:#a19b91}
-.st-vkeep.out{animation:st-vout 1.2s ease-out both}
-/* failed: TileFail's content, restyled over the red tint (the Studio's tile and GenCard alike) */
-.st-vtile .rs-tilefail,.st-gcard .rs-tilefail{background:color-mix(in oklch,var(--bad) 34%,rgba(20,19,17,.5));box-shadow:none;align-items:flex-start;
-  justify-content:center;text-align:left;gap:7px;padding:0 14px}
-.st-vtile.live .rs-tilefail,.st-gcard.live .rs-tilefail{animation:st-vin .4s ease-out both}
-.st-vtile .rs-tilefail em,.st-gcard .rs-tilefail em{font:700 14px/1.2 var(--font-ui);color:#fff}
-.st-vtile .rs-tilefail span,.st-gcard .rs-tilefail span{font:400 11px/1.4 var(--font-ui);color:#fff;-webkit-line-clamp:6;overflow-wrap:anywhere}
-/* cap3 (2026-09-29): a swap past the worker's 900 s — the reason verbatim, then "try a smaller batch" */
-.st-vtile .rs-tilefail .hint,.st-gcard .rs-tilefail .hint{font-weight:700}
-.st-vtile .rs-tilefail .money,.st-gcard .rs-tilefail .money{font:400 9.5px/1 var(--font-num);letter-spacing:.1em;text-transform:uppercase;
-  color:rgba(255,255,255,.85);margin-top:4px}
-/* the Studio header's "n sending · keep this tab open" */
-.st-sendpill{flex:none;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:var(--r-pill);background:var(--surface-3);
-  font-size:12px;line-height:1.3;color:var(--text-2);white-space:nowrap}
-.st-sendpill i{width:5px;height:5px;border-radius:50%;background:var(--text-2);flex:none}
-.st-sendpill b{font-family:var(--font-num);font-weight:700}
-.st-sendpill.out{animation:st-vout 1.2s ease-out both}
-.st-vtile.live>video.st-vprobe{opacity:0}
-@media (prefers-reduced-motion:reduce){.st-vtile.live>canvas.st-vstill.reveal{animation-name:st-vin}}
-/* tint-everywhere (2026-09-29): the character page's and History's generation tiles are this card without its words
-   (GenCard.tsx) — each page keeps its own box (.st-cp-vid / .st-htile) and chips. Working and failed on the card's
-   #161412; a card that finished here: its media (LazyVideo's span, or the <img>) comes into focus out of the tint —
-   the video's reveal, an image's the swap tile's — its badges fade in, the lone "new" dot top-left when there is no ▶ */
-.st-gcard.work,.st-gcard.fail{background:#161412}
-.st-gcard.live>.st-gmedia{opacity:0}
-.st-gcard.live>.st-gmedia.reveal{opacity:1;animation:st-vreveal .9s cubic-bezier(.215,.61,.355,1) both}
-.st-gcard.live>img.st-gmedia.reveal{animation-name:st-sreveal}
-.st-gcard.live .st-badge{animation:st-vin .4s ease-out both}
-.st-gcard>.st-vnew.solo{position:absolute;left:10px;top:10px;z-index:2;width:7px;height:7px;animation:st-vin .4s ease-out both}
-@media (prefers-reduced-motion:reduce){.st-gcard.live>.st-gmedia.reveal,.st-gcard.live>img.st-gmedia.reveal{animation-name:st-vin}}
-.st-vempty{margin-top:8px;height:220px;border-radius:16px;border:1.5px dashed var(--line-strong);display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:4px;color:var(--text-2);font-size:var(--t-sm);text-align:center}
-.st-vempty b{color:var(--text);font-weight:600;font-size:var(--t-md)}
-
-/* round 2 ("4b"): the bar's middle = BarSlots (Outfit · Background · Props) · line · BarPane */
-.st-slots{flex:none;min-height:0;display:flex;gap:16px}
-.st-promptpane{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px}
-/* the pane: heading line (the Notes | Prompt seg + that mode's tools, 22 px) and its body. The pane gives
-   first when the bar narrows: its heading's words ellipsize. */
-.st-barpane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
-.st-barpane-head{flex:none;height:22px;display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:11px;min-width:0}
-.st-barpane-head .st-seg{padding:2px}
-.st-barpane-head .st-seg>*{padding:2px 10px}
-.st-barpane-head .s{color:var(--text-3);min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 3 auto}
-.st-barpane-head .ed{color:var(--text-2);min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
-.st-barpane-head .st-count{flex:none}
-.st-barpane-head .st-link{font-size:11px;flex:none}
-.st-barpane-head .st-link:disabled{opacity:.45;cursor:default;text-decoration:none}
-.st-barpane-head .st-check{font-size:11px;min-width:0;flex:0 1 auto;gap:6px}
-.st-barpane-head .st-check .t{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.st-barpane-head .st-check:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:4px}
-.st-barpane-notes{position:relative;flex:1;min-height:0;display:flex}
-.st-barpane-notes .st-ta.grow{flex:1;min-height:0;padding-bottom:24px}
-.st-barpane-notes .cap{position:absolute;right:12px;bottom:7px;font-size:10.5px;color:var(--text-3);pointer-events:none;white-space:nowrap}
-.st-barpane .st-prompt-text{font-size:12px;line-height:1.7}
-.st-pnote{font-size:11px;color:var(--text-2);line-height:1.35}
-.st-pnote.bad{color:var(--bad)}
-/* R6: a hand edit's token notes — information only, never a blocker */
-.st-phint{font-size:11px;color:var(--text-3);line-height:1.35}
-/* R7: "Notes · read by Gemini", the seed field in the Prompting sheet */
-.st-capsub{font-size:11px;color:var(--text-3);font-weight:400;margin-left:4px}
-.st-sheet-grp.st-seed{flex-direction:row;align-items:center;gap:10px} /* was .st-seed — lost to .st-sheet-grp{column} below (Fable, 2026-09-27) */
-.st-seed b{font-weight:700;flex:none}
-.st-seedin{flex:1;min-width:0;height:32px;box-sizing:border-box;border:0;outline:none;border-radius:10px;background:var(--surface-3);color:var(--text);
-  font:400 var(--t-sm)/1 var(--font-num);padding:0 10px}
-.st-seedin:focus{box-shadow:inset 0 0 0 1.5px var(--focus)}
-/* an emptied prompt stays a visible, clickable box (the user types a new one) */
-.st-promptpane .st-prompt-text{min-height:48px}
-.st-prompt-empty{color:var(--text-3);cursor:default}
-
-/* person cards: ✕ on hover (not the last person), the name ▾ opens the picker */
-.st-person .st-person-x{opacity:0;transition:opacity var(--m-fade)}
-.st-person:hover .st-person-x,.st-person .st-person-x:focus-visible{opacity:1}
-.st-person .nm[role="button"]{cursor:pointer}
-.st-person .nm[role="button"]:hover i{opacity:1}
-
-
-/* the references panel (above the bar, left 40) */
-.st-refs{left:40px;padding:12px;gap:8px;max-width:calc(100% - 80px);box-sizing:border-box}
-/* R7: the panel is as wide as its three pictures — the header and the footer line never widen it */
-.st-refs .hd,.st-refs .ft{contain:inline-size;min-width:0}
-.st-refs .hd b,.st-refs .hd .s{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.st-refs .hd b{flex:none;max-width:45%}
-.st-refs .hd .s{flex:1}
-.st-refs .ft{white-space:normal;line-height:1.35}
-.st-refs .hd,.st-clippop .hd,.st-charpick .hd{display:flex;align-items:center;gap:10px;white-space:nowrap;min-width:0}
-.st-refs .hd img,.st-refs .hd i{width:26px;height:26px;border-radius:50%;object-fit:cover;flex:none;background:var(--surface-3)}
-.st-refs .hd b,.st-charpick .hd b{font-weight:700}
-.st-refs .hd .s,.st-charpick .hd .s{font-size:var(--t-xs);color:var(--text-2)}
-.st-refs .hd .peek{font-size:11px;color:var(--text-3)}
-.st-refs .roles{display:flex;gap:10px;align-items:flex-end}
-.st-refs .ft{font-size:11px;color:var(--text-3)}
-.st-refcol{display:flex;flex-direction:column;gap:5px;min-width:0}
-.st-refpic{position:relative;flex:none;border-radius:14px;overflow:hidden;background:#fff}
-.st-refpic[role="button"]{cursor:pointer}
-.st-refpic>img{width:100%;height:100%;object-fit:contain;display:block}
-.st-refpic.empty{box-sizing:border-box;background:var(--surface-2);border:1.5px dashed var(--line-strong);display:flex;align-items:center;justify-content:center}
-.st-refpic .none{font-size:11px;color:var(--text-2);text-align:center;padding:10px;line-height:1.35}
-.st-refpic .at{position:absolute;left:6px;top:6px;font-size:10px;padding:1px 6px;border-radius:6px}
-.st-refpic.hot::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px var(--select);pointer-events:none}
-.st-refpic .drop{position:absolute;inset:0;background:rgba(0,0,0,.55);color:#fff;display:flex;flex-direction:column;align-items:center;
-  justify-content:center;gap:4px;font-size:var(--t-sm);font-weight:600;text-align:center;pointer-events:none}
-.st-refpic .drop span{font-size:11px;font-weight:400;opacity:.8}
-.st-reflbl{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:11px}
-.st-reflbl b{font-weight:600}
-.st-reflbl .d{color:var(--text-3)}
-.st-reflbl .o{color:var(--text)}
-.st-reflbl .st-link{font-size:11px}
-.st-reflbl .st-link.u{color:var(--text-3)}
-
-/* the clip panel (220×390 player, round 2) + the Trim picker beside it */
-.st-clippop{left:40px;padding:10px;gap:6px}
-/* R7: the panel hugs the player — the header and the rows below never widen it */
-.st-clippop .hd,.st-clippop .acts,.st-clippop .cap{contain:inline-size;min-width:0}
-.st-clippop .hd{display:flex;align-items:flex-start;gap:8px}
-.st-clippop .hd .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;white-space:nowrap}
-.st-clippop .hd b{font-size:var(--t-sm);font-weight:700;overflow:hidden;text-overflow:ellipsis}
-.st-clippop .hd .num{font:400 11px/1.3 var(--font-num);color:var(--text-2)}
-.st-clippop .hd .st-x{flex:none}
-.st-clippop .cap{font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-clippop .acts .m{color:var(--text-3)}
-.st-clippop .player{position:relative;width:220px;height:390px;border-radius:14px;overflow:hidden;background:#000}
-.st-clippop .player video{width:100%;height:100%;object-fit:cover;display:block}
-.st-clippop .acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:var(--t-xs);color:var(--text-2)}
-.st-clippop .acts .st-link{font-size:var(--t-xs)}
-.st-clippop .acts .st-link:disabled{opacity:.45;cursor:default}
-.st-clippop .acts .bad{color:var(--bad);flex-basis:100%}
-.st-trim{left:calc(100% + 10px);bottom:0;width:320px;box-sizing:border-box;padding:12px;gap:8px}
-.st-trim .hd{display:flex;align-items:center;gap:8px;white-space:nowrap}
-.st-trim .hd b{font-weight:700}
-.st-trim .hd .s{font-size:var(--t-xs);color:var(--text-2)}
-/* the Trim sheet sits INSIDE .st-clippop, so its .player would inherit the clip popover's
-   250×444 black box (the block of black under the scrubber Daniel saw in prod, 2026-09-26) —
-   it hugs its video + the two scrub rows instead */
-.st-trim .player{position:static;width:auto;height:auto;background:none;border-radius:0;overflow:visible}
-.st-trim .player video{width:100%;height:280px;object-fit:contain;background:#000;border-radius:12px;display:block}
-.st-trim .video-scrub{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11px}
-.st-trim .video-scrub input[type="range"]{flex:1;min-width:0;accent-color:var(--select)}
-.st-trim .chip{appearance:none;border:0;background:var(--surface-3);color:var(--text);border-radius:var(--r-pill);padding:3px 9px;font:inherit;font-size:11px;cursor:pointer}
-.st-trim .video-time{font-family:var(--font-num);color:var(--text-2);white-space:nowrap}
-.st-trim .ft{display:flex;align-items:center;gap:8px}
-.st-trim .ft .num{font-family:var(--font-num);font-size:var(--t-xs);color:var(--text-2)}
-.st-trim .ft .st-btn:disabled{opacity:.45;cursor:default}
-
-/* the character picker (from a person card's name ▾) */
-.st-charpick{left:40px;width:320px;box-sizing:border-box;padding:12px;gap:8px}
-.st-charpick .list{max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin}
-.st-charrow{appearance:none;display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:6px 8px;border-radius:12px;
-  color:var(--text);font:inherit;font-size:var(--t-sm);text-align:left;cursor:pointer;min-width:0}
-.st-charrow:hover{background:var(--surface-3)}
-.st-charrow.on{font-weight:600}
-.st-charrow img,.st-charrow i{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none;background:var(--surface-3)}
-.st-charrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-charrow .g{font-size:11px;color:var(--text-3);font-weight:400}
-.st-charrow .ok{font-size:11px}
-.st-charrow.none{width:auto;flex:none;gap:6px;padding:4px 8px}
-.st-charpick .empty{font-size:var(--t-xs);color:var(--text-3);padding:8px}
-.st-charpick .ft{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:8px;white-space:nowrap}
-.st-charpick .ft .st-link{font-size:var(--t-xs)}
-.st-charpick>.st-search{flex:none;height:30px}
-/* R15: "This person" — name + Woman | Man (editable when unlinked) */
-.st-thisperson{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:8px}
-.st-thisperson b{font-size:var(--t-xs);font-weight:700}
-.st-thisperson .row{display:flex;align-items:center;gap:8px;min-width:0}
-.st-thisperson .st-search{height:30px;flex:1}
-.st-thisperson .ro{flex:1;min-width:0;font-size:var(--t-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-thisperson .st-seg>span{padding:3px 10px;border-radius:var(--r-pill);color:var(--text-3)}
-.st-thisperson .st-seg>span.on{background:var(--surface-3);color:var(--text);font-weight:600}
-.st-thisperson .st-link.sm{font-size:11px;align-self:flex-start}
-
-/* the gear's Prompting sheet */
-.st-sheet-cols{flex:1;min-height:0;display:flex}
-.st-sheet-left{width:380px;flex:none;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;padding:16px 18px;display:flex;flex-direction:column;gap:18px;
-  border-right:1px solid var(--line);scrollbar-width:thin}
-.st-sheet-right{flex:1;min-width:0;display:flex;flex-direction:column;padding:14px 18px 16px;gap:8px}
-.st-sheet-head .st-link:disabled{opacity:.45;cursor:default}
-.st-sheet-grp{display:flex;flex-direction:column;gap:8px}
-.st-sheet-grp.tight{gap:6px}
-.st-sheet-cap{font-size:var(--t-xs);color:var(--text-3);margin-top:4px}
-.st-sheet-ta.rs-textarea{min-height:58px;padding:9px 11px;font-size:var(--t-sm);resize:vertical}
-.st-sheet-ta.rs-textarea.sm{min-height:44px}
-.st-sheet-hint{font-size:11px;color:var(--text-3);line-height:1.35}
-.st-sheet-hd{display:flex;align-items:center;gap:8px}
-.st-sheet-hd b{font-weight:700;flex:1}
-.st-sheet-hd span{font-size:11px;color:var(--text-2);white-space:nowrap;flex:none}
-.st-sheet-hd span.stale{color:var(--text)}
-.st-sheet-hd span.w{color:var(--text-3)}
-.st-sheet-err{font-size:var(--t-xs);color:var(--bad);line-height:1.45}
-.st-arow{display:grid;grid-template-columns:62px minmax(0,1fr);column-gap:10px;font-size:var(--t-xs);line-height:1.45}
-.st-arow .k{color:var(--text-3)}
-.st-arow .v{color:var(--text-2);overflow-wrap:anywhere}
-.st-arow.bad .k,.st-arow.bad .v{color:var(--bad)}
-/* R9: an out-of-date analysis is not in the prompt — its rows dim */
-.st-sheet-grp.stale .st-arow .k,.st-sheet-grp.stale .st-arow .v{color:var(--text-3)}
-.st-sheet-n{font-weight:400;font-size:11px;color:var(--text-3)}
-.st-orow{display:flex;align-items:center;gap:8px;font-size:var(--t-xs);min-width:0}
-.st-orow .th{width:22px;height:28px;flex:none;border-radius:5px;overflow:hidden;background:#fff}
-.st-orow .th img,.st-orow .th video{width:100%;height:100%;object-fit:cover;display:block}
-.st-orow .w{color:var(--text-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-orow.lit .w{color:var(--text)}
-.st-sheet-legend{display:flex;align-items:center;gap:14px;font-size:11px;color:var(--text-3);white-space:nowrap;min-width:0}
-.st-sheet-legend b{font-weight:700;font-size:var(--t-sm);color:var(--text)}
-.st-sheet-legend .lg{display:flex;align-items:center;gap:5px}
-.st-sheet-legend .gm{border-bottom:1.5px dotted var(--text-2);color:var(--text-2)}
-.st-sheet-legend .ed{color:var(--text-2)}
-
-.st-nowrap{white-space:nowrap}
-
-/* toasts float above the bar in Studio (bottom-right would cover Generate) */
-.st-panel:has(.st-vbar) .rs-toasthost,.st-panel:has(.st-ibar) .rs-toasthost{bottom:306px;right:40px}
-
-/* dev mode's Image tab: the old gallery, the tabs bottom-left, the inspector in the side panel */
-.st-imgbody{padding-bottom:72px}
-.st-imgtabs{right:auto}
-
-/* the lightbox rail's content (the shell is MediaLightbox) */
-.st-lbwho{display:flex;gap:12px;align-items:flex-start}
-.st-lbwho img,.st-lbwho i{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none;background:var(--surface-3)}
-.st-lbwho>span{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:var(--t-xs);color:var(--text-2);line-height:1.35}
-.st-lbwho b{font-size:var(--t-md);font-weight:700;color:var(--text)}
-.st-lbins{display:flex;flex-wrap:wrap;gap:6px}
-.st-lbins .in{position:relative;width:52px;height:70px;border-radius:8px;overflow:hidden;background:#fff;flex:none}
-.st-lbins .in img,.st-lbins .in video{width:100%;height:100%;object-fit:cover;display:block}
-.st-lbins .in .st-tok{position:absolute;left:3px;bottom:3px;font-size:8px}
-.st-lbfoot{display:flex;gap:8px;align-items:center;width:100%}
-.st-lbfoot>.rs-btn:first-child{flex:1}
-
-/* short viewports (1280×800): the clip player shrinks so the panel stays inside the main panel */
-@media (max-height:860px){
-  .st-clippop .player{width:190px;height:338px}
-}
 /* R13: exact inputs open full size in a new tab; the prompt that shipped, in the rails */
-a.in,.st-lbr-ins a.pic,.st-hin a.i{display:block;cursor:pointer;text-decoration:none;color:inherit}
-.st-hin a.i{display:flex}
-a.in:focus-visible,.st-lbr-ins a.pic:focus-visible,.st-hin a.i:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:8px}
-a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover img{filter:brightness(1.08)}
-.st-lbprompt{display:flex;flex-direction:column;gap:6px;min-height:0}
-.st-lbprompt .hd{display:flex;align-items:center;gap:8px;font-size:11px}
-.st-lbprompt .k{color:var(--text-2)}
-.st-lbprompt .ed{color:var(--text-3)}
-.st-lbprompt .st-link{font-size:11px}
-.st-lbprompt .txt{max-height:40vh;overflow:auto;padding:10px 12px;border-radius:12px;background:color-mix(in oklch,var(--surface-3) 70%,transparent);
-  font-size:11.5px;line-height:1.5;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:thin}
-.st-lbprompt .txt:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px var(--focus)}
-/* Studio's rail: the prompt's input tags as the bar's chips, the hovered input's lit (.st-tok.lit — grid-groups) */
-.st-lbprompt .txt .st-tok:not(.lit){background:var(--raised)}
-
-/* ═══ Studio › Image (2026-09-29 — design/…/handoff-image/IMAGE.md, with Daniel's overrides: one
-   click, no review step, no LUT). ImageBar · bar/ImageRefsGrid · bar/ImageRunColumn · ImagePanels ·
-   SwapTile · the Lightbox's swap rail. Uniform (2026-09-29, Daniel: "The two bars share one shell and one run
-   column. Only the cells that differ in function may differ in content. Nothing may differ in geometry."): the
-   video bar's shell — stack 262 (the canvas card in the clip's place, the character in the person's) · the
-   middle (.st-bar-mid: More references 330 = Outfit · Background · Props · line · Notes, the video pane's box) ·
-   line · RunColumn 196 (Steps · Batch · Seed).
-   Tile, tint and ticks are the same in both themes (the design's literals, like card 5a). ═══ */
-.st-ibar>.st-stack{flex:none}
-.st-photo .lb{font-size:10px} /* "PNG · 1362×1425" fits the 118 px card */
-/* More references: the Outfit / Background heading (13/700 on a 22 px line + the 22 px folder button) + a grid of
-   102 px slots, 3 a row (radius 12, the wardrobe slots') across the 330 px the video bar's three inputs take; ≤ 3
-   tiles = one row of full-height slots, more = two rows */
-.st-irefs{width:330px;flex:none;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
-.st-irefs-head{flex:none;height:22px;display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
-.st-irefs-head .st-h{line-height:22px}
-.st-irefs-head .o{font-size:11px;color:var(--text-3)}
-.st-irefs-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,102px);justify-content:space-between;
-  grid-template-rows:repeat(2,minmax(0,1fr));gap:12px}
-.st-irefs-grid.one{grid-template-rows:minmax(0,1fr)} /* ≤ 3 tiles: one row, 102 × 180 like the Outfit slot */
-.st-irefs-grid.over{outline:1.5px dashed var(--text-3);outline-offset:3px;border-radius:14px}
-.st-iref{position:relative;min-height:0;border-radius:12px;overflow:hidden;background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
-.st-iref.cloth{cursor:pointer}
-.st-iref.cloth:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-iref>img{width:100%;height:100%;object-fit:cover;display:block}
-.st-iref.off>img,.st-iref.up>img{opacity:.45}
-.st-iref .bd{position:absolute;left:4px;bottom:4px;max-width:calc(100% - 8px);box-sizing:border-box;padding:1px 5px;border-radius:5px;background:var(--scrim);
-  color:#fff;font-size:9px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-.st-iref .bd.num{font-family:var(--font-num)}
-.st-iref .st-toggle{position:absolute;right:4px;top:4px;z-index:2}
-.st-iref .st-x{opacity:0;transition:opacity var(--m-fade)}
-.st-iref .st-x.l{left:4px;right:auto}
-.st-iref:hover .st-x,.st-iref .st-x:focus-visible{opacity:1}
-.st-irefs-grid .st-dash{border-radius:12px;padding:0;min-height:0}
-.st-irefs-grid .st-dash.add{font-size:16px}
-/* the references peek (hover the character card): Head · Body · Expressions 140×196 */
-.st-irefpop .hd .st-link{flex:none;font-size:11px}
-.st-irefpop .hd .st-x{flex:none}
-/* under each picture, every version of the role (ref-pick 2026-09-29): 44 px thumbs in the character
-   page's order, the one Image uses ringed (--select), ★ = the character's default; "Use her ★ default" */
-.st-irefpop .roles{align-items:flex-start}
-.st-irefvers{display:flex;flex-wrap:wrap;gap:4px;max-width:140px}
-.st-irefver{appearance:none;position:relative;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:10px;overflow:hidden;background:#fff;cursor:pointer}
-.st-irefver>img{width:100%;height:100%;object-fit:cover;display:block;transition:opacity var(--m-fade)}
-.st-irefver.on::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2.5px var(--select);pointer-events:none}
-/* the versions not in use are dimmed, so the ringed one reads in dark too (white-backed pictures) */
-.st-irefver:not(.on)>img{opacity:.45}
-.st-irefver:not(.on):hover>img,.st-irefver:not(.on):focus-visible>img{opacity:.85}
-.st-irefver:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-irefver .st{position:absolute;left:3px;top:3px;min-width:14px;height:14px;padding:0 3px;box-sizing:border-box;border-radius:7px;background:var(--scrim);
-  color:#fff;font-size:9px;line-height:14px;text-align:center;pointer-events:none}
-.st-irefdef{align-self:flex-start;font-size:11px}
-/* Notes: the video pane's box (.st-barpane-notes: the textarea + "read by Gemini" in its corner) under a 22 px
-   heading line ("Notes for the prompt") */
-.st-iprompt{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
-.st-iprompt-head{flex:none;height:22px;display:flex;align-items:center;gap:10px;white-space:nowrap;min-width:0}
-.st-iprompt-head .st-h{flex:none;line-height:22px}
-/* phone only: the Clothing switch row */
-.st-irun-sw{display:flex;align-items:center;gap:12px;min-height:44px;font-size:var(--t-md);cursor:pointer}
-.st-irun-sw .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.st-irun-sw .s{font-size:var(--t-xs);color:var(--text-3)}
-.st-irun-sw.dim{cursor:default}
-.st-irun-sw.dim .t{color:var(--text-2)}
-
-/* the swap card (SwapTile, IMAGE.md §3): 40 ticks along the bottom under the chip (12 px up) */
-.st-stile.live .st-vwho{bottom:12px}
-.st-ticks{position:absolute;left:5px;right:5px;bottom:3px;height:5px;display:flex;gap:1.5px;pointer-events:none}
-.st-ticks>i{flex:1;min-width:0;border-radius:1px;background:#fff}
-/* queued: all dim, breathing .12–.24 (1.8 s) · decoding / grading / saving: all lit, breathing .6–.9 */
-.st-ticks.dim>i{animation:st-tk-dim .9s ease-in-out infinite alternate}
-.st-ticks.all-breathing>i{animation:st-tk-breath .9s ease-in-out infinite alternate}
-@keyframes st-tk-dim{from{opacity:.12}to{opacity:.24}}
-@keyframes st-tk-breath{from{opacity:.6}to{opacity:.9}}
-/* warming up (2.89 s a pass) / writing prompt (1.08 s): a soft light ≈ 1/7 of the row wide sweeps left →
-   right — the prototype's .14 + .72·max(0, 1 − 7·|x − s|), s = 1.3·t/P − .15: one keyframe track (the
-   tick at x = 0) shifted per tick by x/1.3 of the pass (--x = j/40, set inline) */
-.st-ticks.sweep-slow{--P:2.89s}
-.st-ticks.sweep-fast{--P:1.08s}
-.st-ticks.sweep-slow>i,.st-ticks.sweep-fast>i{animation:st-tk-sweep var(--P) linear infinite;animation-delay:calc((var(--x) / 1.3 - 1) * var(--P))}
-@keyframes st-tk-sweep{0%,.55%{opacity:.14}11.54%{opacity:.86}22.53%,100%{opacity:.14}}
-/* sampling: the lit ticks .9, the rest .14 (inline, no motion) · done: the row fades out with the reveal */
-.st-ticks.done{animation:st-vout .9s cubic-bezier(.215,.61,.355,1) both}
-/* done: the graded image comes into focus (blur 10 → 0) out of the tint — cards seen working only */
-.st-stile.live>img.st-sstill{opacity:0}
-.st-stile.live>img.st-sstill.reveal{opacity:1;animation:st-sreveal .9s cubic-bezier(.215,.61,.355,1) both}
-@keyframes st-sreveal{from{opacity:0;filter:blur(10px);transform:scale(1.06)}to{opacity:1;filter:blur(0);transform:scale(1)}}
-.st-stile .st-vnew,.st-gpic .st-vnew{width:7px;height:7px}
-/* a single image: a small picture icon in the top-left chip, where a video shows "▶ 0:09" (no count) — the chip
-   as tall as the video's (its 1.5 line + 2 + 2) */
-.st-stile>img.st-sstill{transition:transform .35s}
-@media (hover:hover){.st-stile.done:hover>img.st-sstill{transform:scale(1.03)}} /* the same zoom as a group picture */
-.st-stile>.st-vnew.solo{position:absolute;left:16px;top:14px;animation:st-vin .4s ease-out both}
-/* grid groups (2026-09-29 — design/handoff-image 3/GALLERY-BATCH.md, turn 6 "Joined, no bars"): a done batch is
-   ONE joined group spanning k grid columns (inline `span k`, --k = k): its pictures 3 px apart in the inner 1fr
-   tracks, so each is (k·col + (k−1)·gap − (k−1)·3) / k wide; the row is one normal card tall (.sz = the parent
-   grid's column at 9:16 — also when a row holds nothing but groups). Outside corners --vrad on the ends of each
-   piece (.l / .r — a side where a batch breaks over a row end too), 4 px where two pictures touch. Hover: the
-   picture scales 1.03 in its frame (0.35 s). No chip but the name, on picture 1; the lone "new" dot there (where
-   the chip's dot sits) until the group is hovered */
-.st-vgroup{display:grid;grid-template-columns:repeat(var(--k),minmax(0,1fr));column-gap:3px;min-width:0}
-.st-vgroup>.sz{grid-area:1/1/2/-1;width:calc((100% - (var(--k) - 1) * var(--vgap)) / var(--k));aspect-ratio:9/16;visibility:hidden;
-  pointer-events:none}
-.st-gpic{grid-row:1;position:relative;min-width:0;overflow:hidden;border-radius:4px}
-.st-gpic.l{border-top-left-radius:var(--vrad);border-bottom-left-radius:var(--vrad)}
-.st-gpic.r{border-top-right-radius:var(--vrad);border-bottom-right-radius:var(--vrad)}
-.st-gpic>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:transform .35s}
-@media (hover:hover){.st-gpic:hover>img{transform:scale(1.03)}} /* no sticky zoom after a tap */
-.st-gpic.live>img{opacity:0}
-.st-gpic.live>img.reveal{opacity:1;animation:st-sreveal .9s cubic-bezier(.215,.61,.355,1) backwards}
-/* a batch that finished here (uniform, 2026-09-29): picture k comes into focus k × 120 ms after picture 1 — its tint
-   and ticks leave with it (--stagger on the card; unset = 0, the Bulk monitor's pictures) */
-.st-gpic.live>img.reveal,.st-gpic>.st-vtint.out,.st-gpic>.st-ticks.done{animation-delay:var(--stagger,0s)}
-/* a failed batch's other cards: the ticks frozen where they stopped (the inline opacities) */
-.st-ticks.frozen>i:not(#_){animation:none}
-.st-gpic>.st-vnew.solo{position:absolute;left:16px;top:14px;animation:st-vin .4s ease-out both}
-/* cap3-history (2026-09-29, Daniel: "history tab doesn't show all variations from a batch"): History › Videos and
-   the character page draw a ×n swap row as the same joined group (BatchGroup.tsx; each card a GenCard) — --vgap =
-   the grid's own gap, --vrad = their tiles' 12 px outside corners; the cards drop their tile's 9:16 (the row sizer
-   sets the height, the 1fr track the width); History's "cur" / "pk" ring goes round the whole group */
-.st-grid7{--vgap:6px;--vrad:12px}
-.st-cp-vids{--vgap:8px;--vrad:12px}
-.st-vgroup>.st-gpic.st-htile,.st-vgroup>.st-gpic.st-tile{aspect-ratio:auto;width:auto}
-.st-grid7>.st-vgroup{position:relative}
-.st-grid7>.st-vgroup.cur::after,.st-grid7>.st-vgroup.pk::after{content:"";position:absolute;inset:0;border-radius:var(--vrad);
-  box-shadow:inset 0 0 0 3px var(--select);pointer-events:none;z-index:3}
-/* hover on a done card: ↓ Download (the original — the image shown / the mp4), the swap tile and the video tile
-   alike (cards-2; the swap tile's ↺ Reuse as canvas moved to the lightbox rail, lightbox-4a 2026-09-29) */
-.st-sacts{position:absolute;right:6px;top:6px;z-index:2;display:flex;opacity:0;transition:opacity var(--m-fade)}
-.st-vtile:hover .st-sacts,.st-sacts:focus-within{opacity:1}
-.st-sacts>*{appearance:none;box-sizing:border-box;width:26px;height:26px;border:0;padding:0;border-radius:50%;background:var(--scrim);color:#fff;
-  display:flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none}
-.st-sacts>*:hover{filter:brightness(1.25)}
-.st-sacts>*:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-/* failed: the red overlay (IMAGE.md: 34 % --bad over .85), "failed at <stage>", the reason, Retry */
-.st-vtile.st-stile .rs-tilefail{background:color-mix(in oklch,var(--bad) 34%,rgba(20,19,17,.85))}
-.st-vtile.st-stile .rs-tilefail em{font-size:13px}
-.st-vtile.st-stile .rs-tilefail .rs-btn{align-self:flex-start;margin-top:6px;height:28px;padding:0 13px;border:0;border-radius:var(--r-pill);background:#fff;
-  color:#1d1b18;font:700 12px/1 var(--font-ui);opacity:1}
-@media (prefers-reduced-motion:reduce){
-  .st-ticks>i:not(#_){animation:none} /* the inline opacities: the prototype's frozen frames */
-  .st-stile.live>img.st-sstill.reveal,.st-gpic.live>img.reveal{animation-name:st-vin}
-  .st-gpic.live>img.reveal,.st-gpic>.st-vtint.out,.st-gpic>.st-ticks.done{animation-delay:0s} /* no stagger */
-  .st-gpic>img,.st-stile>img.st-sstill{transition:none}
-}
-/* the lightbox rail of a swap: task · canvas · settings · cost · file, the written prompt folded */
-.st-lbrows{display:grid;grid-template-columns:64px minmax(0,1fr);gap:5px 10px;margin:0;font-size:var(--t-xs);line-height:1.45}
-.st-lbrows dt{opacity:.65}
-.st-lbrows dd{margin:0;min-width:0;overflow-wrap:anywhere}
-.st-lbrows dd.num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
-.st-lbwritten{font-size:var(--t-xs)}
-.st-lbwritten>summary{display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;list-style:none}
-.st-lbwritten>summary::-webkit-details-marker{display:none}
-.st-lbwritten>summary::before{content:"▸";font-size:10px;transition:transform var(--m-fade)}
-.st-lbwritten[open]>summary::before{transform:rotate(90deg)}
-.st-lbwritten>summary:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:4px}
-.st-lbwritten>.st-lbprompt{margin-top:8px}
-/* the "Why" fold (job notes, 2026-10-06 — RailBits WhyFold): .st-lbwritten's fold; closed = "Why: …" on one line,
-   open = that line in full, the author line, then the label / value rows */
-.st-why>summary{font-weight:400;min-width:0}
-.st-why>summary .ln{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-why>summary b{font-weight:600}
-.st-why[open]>summary .ln{white-space:normal;overflow-wrap:anywhere}
-.st-why .bd{display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-left:16px}
-.st-why .by{opacity:.65}
-.st-why .st-lbrows{grid-template-columns:max-content minmax(0,1fr)}
-.st-lbsfoot{flex-direction:column;align-items:stretch;gap:6px}
-.st-lbsfoot .n{font-size:11px;line-height:1.4;color:var(--text-3)}
-.st-lbsfoot .row{display:flex;gap:6px}
-.st-lbsfoot .row>*{flex:1}
-/* the swap's strip (SwapCompare, lightbox-4a 2026-09-29 — design/handoff-image 2/LIGHTBOX-BATCH.md 4a/4b; the
-   strip plain since grid-groups): [strip 96] 28 [the picture] 28 [96 spacer], centred in the stage, 40 px in from
-   its sides so the ‹ › hotspots (64 px) never sit on the strip. The picture: the outputs' ratio (--ar), the
-   lightbox media's height, never wider than the row allows; nothing covers it. Compare: the original under the
-   output, the output clipped (inline), the line + ↔ handle + the two labels on the picture */
-.st-lbstrip{--h:min(680px,calc(100vh - 220px));display:flex;align-items:center;justify-content:center;gap:28px;width:100%;
-  padding:0 40px;box-sizing:border-box}
-.st-lbstrip>.sp{flex:none;width:96px}
-.st-lbpic{position:relative;flex:none;box-sizing:border-box;width:min(calc(100% - 248px),calc(var(--h) * var(--ar)));aspect-ratio:var(--ar);
-  border-radius:14px;overflow:hidden;background:#161412;border:3px solid #efece6;box-shadow:0 24px 60px rgba(0,0,0,.55);
-  user-select:none;-webkit-user-select:none}
-.st-lbpic>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
-.st-lbpic.cmp{cursor:ew-resize;touch-action:none}
-.st-lbpic>.ln{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#efece6;pointer-events:none}
-.st-lbpic>.hd{position:absolute;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#efece6;color:#121110;
-  display:flex;align-items:center;justify-content:center;font:400 13px/1 var(--font-ui);font-style:normal;pointer-events:none}
-.st-lbpic>.tg{position:absolute;left:10px;bottom:10px;padding:2px 9px;border-radius:var(--r-pill);background:rgba(10,9,8,.7);color:#efece6;
-  font:400 12px/1.45 var(--font-ui);pointer-events:none}
-.st-lbpic>.tg.r{left:auto;right:10px;font-family:var(--font-num)}
-/* the strip (Daniel 2026-09-29: "just display them regularly, and put the original LAST"): outputs 1…n, then
-   "orig" — plain 78×104 cards in one column 10 px apart, flush right against the 28 px gap, centred on the
-   picture; no tilt, no overlap, no spread, nothing moves on the picked card, only its frame turns #efece6. A short
-   window shrinks the cards (3:4) so the column (--c cards) never outgrows the picture's height */
-.st-lbstack{flex:none;width:96px;display:flex;flex-direction:column;align-items:flex-end;gap:10px;
-  --ch:min(104px,calc((var(--h) - (var(--c) - 1) * 10px) / var(--c)))}
-.st-lbcard{position:relative;flex:none;width:calc(var(--ch) * .75);height:var(--ch);box-sizing:border-box;margin:0;padding:0;appearance:none;
-  border:3px solid #2a2826;border-radius:10px;overflow:hidden;background:#161412;box-shadow:0 8px 20px rgba(0,0,0,.5);color:#efece6;
-  cursor:pointer;transition:border-color var(--m-fade)}
-.st-lbcard>img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
-.st-lbcard>.lb{position:absolute;left:4px;bottom:4px;padding:0 6px;border-radius:var(--r-pill);background:rgba(10,9,8,.7);font:400 10px/16px var(--font-num)}
-.st-lbcard:not(.on):hover{border-color:#4a4640}
-.st-lbcard.on{border-color:#efece6}
-.st-lbcard:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus),0 8px 20px rgba(0,0,0,.5)}
-/* the top bar: "2 / 4" (or "original"), then the Compare pill (C) — on #efece6 / #121110, off #1f1d1b / #aba59b,
-   40 % while the original is picked; the phone's pill (the top bar is hidden there) ends the strip's row */
-.rs-lb-top .st-lbpos{flex:none;font:400 12px/1 var(--font-num);font-variant-numeric:tabular-nums;color:#aba59b}
-.rs-lb-top .st-lbcmp,.st-lbprow .st-lbcmp{appearance:none;border:0;margin:0;flex:none;height:32px;padding:0 12px;border-radius:var(--r-pill);
-  background:#1f1d1b;color:#aba59b;display:inline-flex;align-items:center;gap:8px;font:400 13px/1 var(--font-ui);cursor:pointer;
-  user-select:none;-webkit-user-select:none;transition:background-color var(--m-fade),color var(--m-fade)}
-.st-lbcmp>.k{font:400 11px/1 var(--font-num);opacity:.6}
-.rs-lb-top .st-lbcmp:hover{background:#2a2826;color:#efece6}
-.rs-lb-top .st-lbcmp.on,.st-lbprow .st-lbcmp.on{background:#efece6;color:#121110}
-.rs-lb-top .st-lbcmp.on:hover{background:#fff}
-.rs-lb-top .st-lbcmp:disabled,.st-lbprow .st-lbcmp:disabled{opacity:.4;background:#1f1d1b;color:#aba59b;cursor:default}
-.st-lbcmp:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-/* LUT | no LUT (lut-toggle, 2026-09-29): Compare's pill before it — on = "LUT" (the graded file), off = "no LUT"
-   (the raw decode); both words share one cell so the pill keeps its width when it flips. The picked card wears a
-   "raw" chip (the label chip's style, bottom-right) while its raw decode shows */
-.st-lblut>.w{display:inline-grid}
-.st-lblut>.w>span{grid-area:1/1;text-align:center}
-.st-lblut>.w>.alt{visibility:hidden}
-.st-lbcard>.rw{position:absolute;right:4px;bottom:4px;padding:0 6px;border-radius:var(--r-pill);background:rgba(10,9,8,.7);font:400 10px/16px var(--font-num)}
-/* phone: the picture full width (as the phone lightbox shows a video), the same cards under it as a plain row
-   (10 px apart, 78×104, sideways scroll when they don't fit beside the Compare pill), a tap picks */
-.st-lbstrip.phone{display:block;padding:0}
-.st-lbstrip.phone .st-lbpic{width:100%;border:0;border-radius:0;box-shadow:none}
-.st-lbprow{display:flex;align-items:center;gap:12px;padding:12px 16px 4px}
-.st-lbstrip.phone .st-lbstack{flex:1;min-width:0;width:auto;flex-direction:row;align-items:center;overflow-x:auto;scrollbar-width:none;
-  --ch:104px}
-.st-lbstrip.phone .st-lbcard{box-shadow:none}
-.st-lbstrip.phone .st-lbstack::-webkit-scrollbar{display:none}
+a.in{display:block;cursor:pointer;text-decoration:none;color:inherit}
+a.in:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus);border-radius:8px}
+a.in:hover img,a.in:hover video{filter:brightness(1.08)}
 /* ═══ /R1 ═══ */
-
-/* ═══ Monitor · a clip's detail in the rail (2026-09-26, Daniel: click a row → that clip's
-   status, inputs and prompt; "← Batch" / Esc / the row again → the batch rail) ═══ */
-.st-mrow[role="button"]{cursor:pointer;outline:none}
-/* hover: between surface-2 and -3, so the empty result tile (surface-3) stays visible */
-.st-mrow[role="button"]:hover{background:color-mix(in oklch,var(--surface-2) 55%,var(--surface-3))}
-.st-mrow[role="button"]:focus-visible{box-shadow:0 0 0 2px var(--focus)}
-.st-mrow.on{box-shadow:inset 0 0 0 2px var(--select)}
-.st-mrow.on:focus-visible{box-shadow:inset 0 0 0 2px var(--select),0 0 0 2px var(--focus)}
-.st-mdet-head{flex:none;display:flex;align-items:center;gap:10px;padding:16px 18px 0}
-.st-mdet-head .back{font-size:var(--t-sm);font-weight:600;color:var(--text);text-decoration:none}
-.st-mdet-head .back:hover{text-decoration:underline}
-.st-mdet-head .num{font-family:var(--font-num);font-size:var(--t-xs);color:var(--text-3)}
-.st-mdet-body{flex:1;min-height:0;overflow:auto;padding:14px 18px 18px;display:flex;flex-direction:column;gap:18px;scrollbar-width:thin}
-.st-mdet-sec{flex:none;display:flex;flex-direction:column;gap:10px;min-width:0}
-.st-mdet .st-hsel .res{width:96px}
-.st-mdet .st-hsel .res .wash{position:absolute;inset:0;background:var(--bad-tint)}
-.st-mdet .st-lbr-who>.av{display:flex;align-items:center;justify-content:center;font-weight:700;opacity:1}
-.st-mdet .st-hsel .facts .nm{color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* StatusPill (rs-status) in Stone's voice here: sentence case, the UI font, the state colours */
-.st-mdet .rs-status{align-self:flex-start;gap:6px;font-family:var(--font-ui);font-size:var(--t-xs);letter-spacing:0;text-transform:none}
-.st-mdet .rs-status i{width:6px;height:6px;border-radius:50%}
-.st-mdet .rs-status.done{color:var(--ok)}
-.st-mdet .rs-status.running{color:var(--text)}
-.st-mdet .rs-status.queued{color:var(--text-3)}
-.st-mdet .rs-status.failed{color:var(--bad)}
-/* the inputs' facts: words, not figures — the key on the left, the value right, wrapping */
-.st-mdet .st-lbr-meta>div>span{flex:none;opacity:1;color:var(--text-2)}
-.st-mdet .st-lbr-meta b{flex:1;min-width:0;font-family:var(--font-ui);color:var(--text);overflow-wrap:anywhere}
-.st-mdet-acts{flex:none;padding:12px 18px 18px;border-top:1px solid var(--line);display:flex;flex-direction:column}
-.st-mdet-acts .st-mbtn{width:100%}
-
-/* ═══ Monitor · Bulk › Photos (bulk-k, 2026-09-29 — SwapMonitor): a photo's row = the photo → its result —
-   the Studio's ticks card while it runs (#161412 in both themes, the neutral tint; 12 ticks in the 54 px tile,
-   40 once the rows grow), its graded images as ONE joined group once done (SwapTile's BatchPic: 3 px joins,
-   4 px inner corners, the outer ones the row tiles' — 12 px, 14 px grown), the red card when it failed. A
-   settled batch grows its pictures: 140 px (×1–2), 112 (×3), 92 (×4) — --pwb, set inline ═══ */
-.st-smrow .src{background:var(--surface-3)}
-.st-smrow .src img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.st-smres{flex:none;display:flex;--vgap:3px;--vrad:12px}
-.st-mrows.big .st-smres{--vrad:14px}
-.st-smres .out.st-stile{background:#161412}
-.st-smres .st-vgroup{--pw:54px;width:calc(var(--k) * var(--pw) + (var(--k) - 1) * 3px)}
-.st-mrows.big .st-smres .st-vgroup{--pw:var(--pwb,140px)}
-.st-smres .st-gpic:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-smres .st-gpic>.st-vnew.solo{left:7px;top:7px}
-.st-smres .out .rs-tilefail.min{padding:0 4px;align-items:center;text-align:center}
-.st-smres .out .rs-tilefail.min em{font-size:11px}
-.st-smrow .l2.bad{color:var(--bad)}
-.st-smrow .st{min-width:112px}
-.st-smrow .act{width:auto;min-width:74px;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
-/* per photo (bulk-l): its own clothing beside the source ("own"; a dashed box = none for it), its notes leading line 2 */
-.st-smlook{flex:none;width:26px;margin:0 -6px;display:flex;flex-direction:column;align-items:center;gap:3px}
-.st-smlook img,.st-smlook i.none{width:24px;height:24px;box-sizing:border-box;border-radius:6px;display:block}
-.st-smlook img{border:1.5px solid var(--raised);object-fit:cover;background:#fff}
-.st-smlook i.none{border:1.5px dashed var(--line-strong)}
-.st-smlook b{font-size:9px;font-weight:600;line-height:1;color:var(--text-2)}
-.st-smnotes{color:var(--text-2)}
-.st-smnotes.own{color:var(--text)}
-.st-smrail .notes .own{font-size:11px;color:var(--text-3)}
-.st-smdet .st-lbr-meta b .own{font-family:var(--font-ui)}
-/* the rail: its facts scroll when the window is short, the actions stay at the foot */
-.st-smrail-body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:16px;margin:0 -18px;padding:0 18px;scrollbar-width:thin}
-.st-smrail .refs,.st-smrail .notes{display:flex;flex-direction:column;gap:6px;min-width:0}
-.st-smrail .refs .st-lbins .in{width:44px;height:59px}
-.st-smrail .notes p{margin:0;font-size:var(--t-xs);line-height:1.45;color:var(--text);white-space:pre-line;overflow-wrap:anywhere;
-  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
-/* the detail: a running photo's tile on the card's dark ground; ×n on a batch's first picture */
-.st-smdet .st-hsel .res.run{background:#161412}
-.st-smdet .st-hsel .res .cnt{position:absolute;left:6px;top:6px;padding:0 5px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;
-  font-size:10px;line-height:1.6}
-
-/* "Keep this tab open" / "You can close this tab" (Bulk staging + monitor header, 2026-09-26) */
-.st-tabnote{display:inline-flex;align-items:center;gap:8px;font-size:var(--t-sm);color:var(--text-2);white-space:nowrap;min-width:0}
-.st-tabnote .t{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.st-tabnote.keep{color:var(--text)}
-.st-tabnote .num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
-.st-tabnote i{flex:none;width:6px;height:6px;border-radius:50%;background:var(--text);animation:st-tabnote 1.8s ease-in-out infinite}
-@keyframes st-tabnote{0%,100%{opacity:1}50%{opacity:.25}}
-@media (prefers-reduced-motion:reduce){.st-tabnote i{animation:none}}
 
 /* ═══ 8 · PHONE LAYOUT (≤ 700 px) — 2026-09-27 ═══
    design/handoff-mobile-2026-09-27/MOBILE_CHANGES.md (frames M1–M12) + docs/REDESIGN_2026-09.md
@@ -1819,40 +249,26 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
    --ph-tab is a layout length (the tab bar's height), not a design token. `:not(#_)` lifts a rule
    over the desktop geometry (and over inline positions) without !important. */
 @media (max-width:700px){
-  .st-app{--ph-tab:calc(50px + env(safe-area-inset-bottom));position:relative;inset:auto;display:block;overflow:visible;
-    min-height:100vh;min-height:100dvh}
-  .st-panel{margin:0;border-radius:0;overflow:visible;min-height:100vh;min-height:100dvh;box-sizing:border-box;
-    padding-top:env(safe-area-inset-top);padding-bottom:var(--ph-tab)}
-
-  /* ── the bottom tab bar: Studio · Characters · History · Costs · Account ── */
-  .st-tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;align-items:stretch;height:var(--ph-tab);box-sizing:border-box;
-    padding:0 6px env(safe-area-inset-bottom);background:var(--surface);border-top:1px solid var(--line)}
-  .st-app .st-tabbar .st-tab{appearance:none;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-    border:0;padding:0;background:none;color:var(--text-2);font:500 12px/1 var(--font-ui);text-decoration:none;cursor:pointer}
-  .st-app .st-tabbar .st-tab.on{color:var(--text);font-weight:600}
-  .st-tabbar .st-tab .pill{width:52px;height:28px;border-radius:var(--r-pill);display:flex;align-items:center;justify-content:center}
-  .st-tabbar .st-tab.on .pill{background:var(--surface-3)}
-  .st-tabbar .st-tab .lbl{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .st-tabbar .st-tab:focus-visible{outline:none}
-  .st-tabbar .st-tab:focus-visible .pill{box-shadow:0 0 0 2px var(--focus)}
-  .st-tabbar .st-avatar{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--surface-3);
-    color:var(--text);font:600 12px/1 var(--font-ui);box-shadow:0 0 0 1px var(--line-strong)}
+  /* U0 phone kit (2026-10-12, design/handoff-phone-2026-10-12 README "Frame"): the page never scrolls — the content
+     region between the 52 px strip and the 64 px tab bar does (hidden scrollbar). --ph-tab = the tab bar's height (0
+     when a task screen hides it, data-tabbar="off"); the strips and the bar are hairline.css. */
+  .st-app{--ph-tab:calc(64px + env(safe-area-inset-bottom))}
+  .st-app[data-tabbar="off"]{--ph-tab:0px}
+  .st-panel{position:absolute;top:calc(52px + env(safe-area-inset-top));bottom:var(--ph-tab);left:0;right:0;margin:0;display:block;
+    overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+  .st-panel::-webkit-scrollbar{display:none;width:0;height:0}
 
   /* ── the header: title (+ the sub under it) and the pills on one line; SpendChip hidden ── */
   .st-head{height:auto;min-height:64px;flex-wrap:wrap;align-content:center;column-gap:8px;row-gap:0;padding:8px 16px;box-sizing:border-box}
   .st-head>*{flex-shrink:0}
-  .st-head>.st-title,.st-head>.st-crumb{min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis}
+  .st-head>.st-title{min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis}
   .st-head>.st-sub{order:10;flex:1 0 100%;font-size:var(--t-xs);line-height:1.35}
-  .st-head>.st-sendpill,.st-head>.st-tabnote{order:11;margin-top:6px}
   .st-head>.st-spacer{flex:1 1 0;min-width:0}
   .st-head .st-spend{display:none}
-  .st-filters{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}
-  .st-filters::-webkit-scrollbar{display:none}
-  .st-head .st-btn{display:none} /* Characters' Wardrobe / Backgrounds / + New character: desktop only */
-  .st-panel .rs-topbar{height:auto;min-height:56px;padding:10px 16px;flex-wrap:wrap}
+  .st-head .st-btn{display:none}
 
   /* ── bodies flow in the page (the document scrolls) ── */
-  .st-body,.st-hbody,.st-mrows{flex:none;min-height:0;overflow:visible;padding:0 16px 16px}
+  .st-body{flex:none;min-height:0;overflow:visible;padding:0 16px 16px}
   .st-body.side{padding-right:16px}
   .st-body.bar{padding:0 12px 204px} /* the collapsed bar (192) + a gap */
   .st-panel>.rs-main{flex:none}
@@ -1860,19 +276,17 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
   .st-cpills-pad{padding:0 16px 12px}
 
   /* ── ONE sheet treatment for every floating surface ── */
-  .st-pop:not(#_),.st-side.ph-sheet:not(#_),.st-sheet:not(#_),.rs-popover:not(#_),.rs-modal-ov>.rs-dialog:not(#_){
+  .st-pop:not(#_),.st-side.ph-sheet:not(#_),.rs-modal-ov>.rs-dialog:not(#_){
     position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;max-height:85vh;max-height:85dvh;box-sizing:border-box;
     margin:0;border-radius:24px 24px 0 0;background:var(--raised);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;z-index:50}
-  .st-pop:not(#_),.st-side.ph-sheet:not(#_),.st-sheet:not(#_),.rs-popover:not(#_){box-shadow:var(--shadow-pop),0 0 0 100vmax rgba(0,0,0,.5)}
+  .st-pop:not(#_),.st-side.ph-sheet:not(#_){box-shadow:var(--shadow-pop),0 0 0 100vmax rgba(0,0,0,.5)}
   .st-pop:not(#_){padding:8px 16px calc(16px + env(safe-area-inset-bottom));gap:12px;pointer-events:auto}
   .st-side.ph-sheet:not(#_){max-height:62vh;max-height:62dvh}
   /* the Popover shell positions itself inline (top / left / width / z) — the sheet has to win */
-  .rs-popover:not(#_){position:fixed!important;left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto!important;
-    z-index:50!important;padding-bottom:env(safe-area-inset-bottom)}
   .rs-modal-ov>.rs-dialog:not(#_){padding:8px 20px calc(20px + env(safe-area-inset-bottom))}
   .rs-modal-ov{place-items:end stretch}
   /* the grabber (visual only) */
-  .st-pop::before,.st-side.ph-sheet::before,.st-sheet::before,.rs-popover::before,.rs-modal-ov>.rs-dialog::before{content:"";display:block;flex:none;
+  .st-pop::before,.st-side.ph-sheet::before,.rs-modal-ov>.rs-dialog::before{content:"";display:block;flex:none;
     align-self:center;width:36px;height:4px;border-radius:var(--r-pill);background:var(--line-strong);margin:8px auto 6px;pointer-events:none}
   .st-pop::before,.rs-modal-ov>.rs-dialog::before{margin:0 auto 2px}
   /* SidePanel as a sheet: the ✕ top-right, the scrim behind it closes it */
@@ -1889,281 +303,24 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
 
   /* toasts sit above the tab bar and the collapsed bar */
   .rs-toasthost:not(#_){left:8px;right:8px;bottom:calc(var(--ph-tab, 50px) + 16px);align-items:stretch}
-  .st-panel:has(.st-vbar) .rs-toasthost:not(#_),.st-panel:has(.st-ibar) .rs-toasthost:not(#_){bottom:calc(var(--ph-tab, 50px) + 204px)}
   .rs-toast{max-width:none}
 
   /* ── touch targets ── */
-  .st-pill{min-height:36px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center}
   .st-btn{min-height:44px;height:auto;padding:0 18px}
   .st-seg>*{min-height:32px}
   .st-link{display:inline-flex;align-items:center;min-height:32px}
   /* the small visual controls: an invisible hit area, ≥ 44 × 44 around the control's centre */
-  .st-link,.st-fold,.st-toggle,.st-check,.st-pbar-chev,.st-seg>*,.st-app a.st-crumb,.st-wf-lk{position:relative} /* .st-x, .st-wrow-who, .st-person .nm are absolute */
-  .st-link::before,.st-x::before,.st-fold::before,.st-toggle::before,.st-check::before,.st-wrow-who::before,.st-cp-add::before,.st-pbar-chev::before,
-  .st-seg>*::before,.st-app a.st-crumb::before,.st-wf-lk::before,.st-person .nm[role="button"]::before{content:"";position:absolute;
+  .st-link,.st-toggle,.st-check,.st-seg>*{position:relative} /* .st-x, .st-wrow-who, .st-person .nm are absolute */
+  .st-link::before,.st-x::before,.st-toggle::before,.st-check::before,.st-seg>*::before{content:"";position:absolute;
     top:min(-2px,calc(50% - 22px));bottom:min(-2px,calc(50% - 22px));left:min(-2px,calc(50% - 22px));right:min(-2px,calc(50% - 22px))}
   .st-x.plain{position:relative;width:36px;height:36px;font-size:12px}
-  .st-sheet-grp.st-seed{flex-direction:row;align-items:center}
-  .st-seedin{height:40px}
-  .st-hsearch input,.st-wf-search input{align-self:stretch}
-  /* hover-only controls show on touch */
-  .st-prop .st-x,.st-vtile .st-x,.st-cliptile .st-x,.st-person .st-person-x{opacity:1}
 
   /* ═══ Studio (M1–M3) ═══ */
-  .st-vgrid,.st-grid7,.st-cp-vids{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-  .st-vgrid{--vgap:6px;--vrad:10px} /* the phone gallery's own gap and corners (M1); the groups read them */
-  .st-cp-vids{--vgap:6px} /* the character page's phone gap (cap3-history: its groups read it) */
-  .st-vtile .st-badge,.st-vwho{font-size:11px}
-  .st-vwho{max-width:calc(100% - 12px);left:6px;bottom:6px}
-
-  /* the bar: a bottom sheet above the tab bar. Collapsed = VideoBar's summary (M1) */
-  .st-bar-wrap.st-pbar{position:fixed;left:0;right:0;bottom:var(--ph-tab);z-index:30;gap:0}
-  .st-pbar:not(.open)>.st-bar{display:none}
-  .st-pbar-mini{display:flex;flex-direction:column;gap:8px;padding:8px 16px 14px;border-radius:24px 24px 0 0;background:var(--raised);
-    box-shadow:var(--shadow-pop);cursor:pointer;min-width:0}
-  .st-pbar-grab{flex:none;align-self:center;width:36px;height:4px;border-radius:var(--r-pill);background:var(--line-strong)}
-  .st-pbar-hd{display:flex;align-items:center;gap:8px;height:28px;min-width:0}
-  .st-pbar-hd .t,.st-pbar-head .t{flex:none;font-size:var(--t-sm);font-weight:600;white-space:nowrap}
-  .st-pbar-hd .k,.st-pbar-head .k{flex:none;font-size:var(--t-xs);color:var(--text-3);white-space:nowrap}
-  .st-pbar-hd .s{min-width:0;font-size:var(--t-xs);color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .st-pbar-chev{appearance:none;flex:none;width:28px;height:28px;border:0;padding:0;border-radius:50%;background:var(--surface-3);color:var(--text);
-    display:flex;align-items:center;justify-content:center;cursor:pointer}
-  .st-pbar-chev:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-  .st-pbar-body{display:flex;gap:14px;align-items:stretch;min-width:0}
-  .st-pbar-stack{position:relative;flex:none;width:118px;height:122px}
-  .st-pbar-stack .clip{position:absolute;left:2px;top:4px;width:64px;height:114px;border-radius:12px;overflow:hidden;transform:rotate(-2deg);background:#000;
-    box-shadow:0 0 0 1px var(--line)}
-  .st-pbar-stack .clip video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
-  .st-pbar-stack .clip .len{position:absolute;left:5px;bottom:5px;padding:1px 6px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;font-size:10px;
-    line-height:1.5;white-space:nowrap}
-  .st-pbar-stack .person{position:absolute;left:50px;top:24px;width:62px;height:86px;border-radius:12px;overflow:hidden;transform:rotate(3deg);background:#fff;
-    box-shadow:0 8px 20px rgba(0,0,0,.35),0 0 0 1px var(--line)}
-  .st-pbar-stack .person img{width:100%;height:100%;object-fit:cover;display:block}
-  .st-pbar-stack .none{background:var(--surface-2);box-shadow:none;border:1.5px dashed var(--line-strong);box-sizing:border-box;display:flex;align-items:center;
-    justify-content:center;text-align:center;color:var(--text-2);font-size:11px;line-height:1.3;padding:4px}
-  .st-pbar-info{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
-  .st-pbar-info .m{display:flex;flex-direction:column;gap:2px;min-width:0}
-  .st-pbar-info .m b{font-size:var(--t-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .st-pbar-info .cost{font:500 var(--t-lg)/1.3 var(--font-num)}
-  .st-pbar-info .note{font-size:var(--t-xs);color:var(--text-2);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .st-pbar-info .st-primary{flex:none;width:100%;height:44px;font-size:15px}
-  /* expanded (M2): a sheet from top 40 over the tab bar; the bar's pieces flow as one column
-     (display:contents), the head sticks on top, the cost + gear + Generate stick at the foot */
-  .st-pbar.open{top:40px;bottom:0;z-index:45;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:18px;padding:0 16px;
-    box-sizing:border-box;background:var(--raised);border-radius:24px 24px 0 0;box-shadow:var(--shadow-pop),0 0 0 100vmax rgba(0,0,0,.5)}
-  .st-pbar.open>.st-bar,.st-pbar.open .st-bar-mid,.st-pbar.open .st-run{display:contents}
-  .st-pbar-head{position:sticky;top:0;z-index:6;flex:none;display:flex;align-items:center;gap:8px;height:36px;margin:0 -16px -4px;padding:18px 16px 6px;
-    background:var(--raised)}
-  .st-pbar-head .st-pbar-grab{position:absolute;left:50%;top:8px;margin-left:-18px}
-  .st-pbar-head .st-pbar-chev{width:36px;height:36px}
-  .st-pbar .st-bar-sep{display:none}
-  .st-pbar .st-stack{flex:none;align-self:flex-start}
-  .st-pbar .st-slots{flex:none;height:209px;gap:16px}
-  .st-pbar .st-props{flex:1;width:auto;min-width:0}
-  .st-pbar .st-barpane{flex:none;gap:10px}
-  .st-pbar .st-barpane-head{height:auto;flex-wrap:wrap;row-gap:10px;white-space:normal;font-size:var(--t-xs)}
-  .st-pbar .st-barpane-head .st-seg{padding:3px}
-  .st-pbar .st-barpane-head .st-seg>*{min-height:30px;padding:0 14px;font-size:var(--t-sm)}
-  .st-pbar .st-barpane-head .st-check{flex:1 1 100%;min-height:28px;font-size:var(--t-sm)}
-  .st-pbar .st-barpane-head .st-check i{width:16px;height:16px}
-  .st-pbar .st-barpane-notes{flex:none;height:112px}
-  .st-pbar .st-barpane-notes .st-ta.grow{font-size:var(--t-md)}
-  .st-pbar .st-prompt-text{flex:none;min-height:112px;max-height:50vh}
-  .st-pbar .st-cells,.st-pbar .st-len,.st-pbar .st-rs{flex:none;gap:6px}
-  .st-pbar .st-len,.st-pbar .st-rs{margin-top:-12px}
-  .st-pbar .st-cell{height:40px;border-radius:var(--r-pill);font-size:var(--t-md)}
-  .st-pbar .st-len>.st-cell:first-child{flex:2}
-  .st-pbar .st-len>.st-cell.custom{flex:1}
-  .st-pbar .st-len.custom-on>.st-cell:first-child{flex:none}
-  .st-pbar .st-slide,.st-pbar .st-slide input[type="range"]{height:40px}
-  .st-pbar .st-cost{position:sticky;bottom:calc(56px + env(safe-area-inset-bottom));z-index:6;flex:none;margin:0 -16px;padding:12px 16px 10px;
-    background:var(--raised);border-top:1px solid var(--line);flex-direction:row;align-items:baseline;gap:10px}
-  .st-pbar .st-cost>span{flex:1;min-width:0;font-size:var(--t-xs)}
-  .st-pbar .st-go{position:sticky;bottom:0;z-index:6;flex:none;margin:-18px -16px 0;padding:0 16px calc(12px + env(safe-area-inset-bottom));background:var(--raised)}
-  .st-pbar .st-gear{width:44px;height:44px}
-  .st-pbar .st-primary{height:44px;font-size:15px}
-  .st-pbar .st-primary .k{display:none}
-  /* Studio › Image (ImageBar): the Video | Image seg in the sheet's header (28 px; the hit area is
-     the seg's ::before); the canvas mini is an <img>; expanded = one column — stack, More
-     references (3 per row, 110 px), Prompt, Steps / Batch / Seed as 40–44 px rows, the Clothing
-     switch, the price + Generate pinned at the foot */
-  .st-pmode{flex:none;padding:2px}
-  .st-pbar-hd .st-pmode>*,.st-pbar-head .st-pmode>*{min-height:24px;padding:0 12px;font-size:var(--t-sm)}
-  .st-pbar-stack .clip img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
-  .st-pbar .st-irefs{width:auto;flex:none}
-  .st-pbar .st-irefs-grid{flex:none;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:110px;gap:6px}
-  .st-pbar .st-iref .st-x,.st-pbar .st-iref .st-toggle{opacity:1}
-  .st-pbar .st-iprompt{flex:none;gap:10px}
-  /* the run column's Image rows (uniform): the video rows' 40 px pills, 6 apart */
-  .st-pbar .st-cells.st-batch,.st-pbar .st-seed{margin-top:-12px}
-  .st-pbar .st-steps input[type="range"]{height:40px}
-  .st-pbar .st-steps,.st-pbar .st-seed{font-size:var(--t-sm)}
-  .st-pbar .st-steps .num{font-size:var(--t-sm)}
-  .st-pbar .st-seed input{font-size:16px}
-  .st-pbar .st-seed .b{width:34px;height:34px;border-radius:50%}
-  .st-pbar .st-irun-sw{flex:none}
-  .st-sacts{display:none}
-  /* the click-catcher behind the sheets (VideoBar): closes the topmost layer, then the bar */
-  .st-pscrim{position:fixed;inset:0;z-index:44;background:transparent}
-  .st-pscrim.top{z-index:48}
-
-  /* the panels above the bar, as sheets (M3) */
-  .st-clippop .hd,.st-clippop .acts,.st-clippop .cap,.st-refs .hd,.st-refs .ft,.st-peek .hd{contain:none}
-  .st-clippop .hd{padding-right:0}
-  .st-clippop .hd b{font-size:var(--t-lg)}
-  .st-clippop .hd .num{font-size:var(--t-xs);overflow:hidden;text-overflow:ellipsis}
-  .st-clippop .player,.st-clippop .player:not(#_){align-self:center;width:236px;height:420px}
-  .st-clippop .cap{display:none}
-  .st-clippop .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .st-clippop .acts .st-link{justify-content:center;min-height:44px;border-radius:var(--r-pill);background:var(--surface-3);color:var(--text);
-    text-decoration:none;font:600 var(--t-md)/1 var(--font-ui)}
-  .st-clippop .acts .m,.st-clippop .acts .bad{grid-column:1 / -1}
-  .st-trim:not(#_){z-index:51}
-  .st-trim .ft{flex-wrap:wrap}
-  .st-refs .hd{flex-wrap:wrap}
-  .st-refs .hd b{max-width:none}
-  .st-refs .roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:start}
-  .st-refs .st-refpic{width:100%!important;height:180px!important}
-  .st-irefvers{max-width:none}
-  .st-reflbl{flex-wrap:wrap;white-space:normal;row-gap:0}
-  .st-charpick{width:auto}
-  .st-charpick .list{max-height:none}
-  .st-charrow{min-height:44px}
-  /* the Prompting sheet: full height, its two columns stacked */
-  .st-sheet:not(#_){top:calc(env(safe-area-inset-top) + 16px);max-height:none;overflow:hidden;padding-bottom:0}
-  .st-sheet-head{height:auto;min-height:52px;flex-wrap:wrap;column-gap:12px;row-gap:0;padding:4px 64px 8px 16px;white-space:normal;position:relative}
-  .st-sheet-head>.st-x:not(#_){position:absolute;top:8px;right:14px;width:36px!important;height:36px!important}
-  .st-sheet-cols{flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
-  .st-sheet-left{width:auto;flex:none;overflow:visible;border-right:0;border-bottom:1px solid var(--line);padding:16px}
-  .st-sheet-right{flex:none;min-height:60vh;padding:14px 16px calc(16px + env(safe-area-inset-bottom))}
-  .st-sheet-legend{flex-wrap:wrap;white-space:normal;row-gap:4px}
   /* the Wardrobe finder: pick mode = a full-height sheet; the folder tree becomes one row of folder chips
      above the grid (no new folder / rename / delete / drag: the manager is desktop only) */
-  .st-wf-ov{align-items:flex-end}
   .st-wf{width:100%;max-width:none;height:calc(100% - 40px);max-height:none;border-radius:24px 24px 0 0}
-  .st-wf-head{height:auto;min-height:60px;flex-wrap:wrap;row-gap:8px;padding:10px 16px}
-  .st-wf-search{order:5;flex:1 1 100%;width:auto;height:40px}
-  .st-wf-tabs button{min-height:32px}
-  .st-wf-body{flex-direction:column}
-  .st-wf-folders{width:auto;flex:none;flex-direction:row;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid var(--line);
-    padding:8px 16px;scrollbar-width:none}
-  .st-wf-folders::-webkit-scrollbar{display:none}
-  .st-wf-tree{flex-direction:row;gap:6px}
-  .st-wf-fr:not(#_){width:auto;flex:none;height:36px;gap:6px;padding:0 14px;border-radius:var(--r-pill);background:var(--surface-3)}
-  .st-wf-fr:not(#_).on{background:var(--text);color:var(--ground)}
-  .st-wf-fr.on .n{color:inherit;opacity:.7}
-  .st-wf-fr .tg,.st-wf-fr .del,.st-wf-fr[data-folder=""]::before,.st-wf-add,.st-wf-new,.st-wf-pic .st-x{display:none}
-  .st-wf-bar{padding:0 16px;flex-wrap:wrap;height:auto;min-height:52px;white-space:normal}
-  .st-wf-bar .t,.st-wf-crumbs{max-width:none}
-  .st-wf-scroll{padding:0 16px calc(16px + env(safe-area-inset-bottom))}
-  .st-wf-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 
-  /* ═══ Lightbox (M4 / M5): one scrolling column on black ═══ */
-  .rs-lightbox,.rs-lightbox.norail{display:block;overflow-y:auto;overscroll-behavior:contain;background:#000;
-    padding-bottom:calc(68px + env(safe-area-inset-bottom))}
-  .rs-lb-stagewrap{background:#000}
-  .rs-lb-top,.rs-lb-strip,.rs-lb-nav,.rs-lb-foot{display:none}
-  .rs-lb-stage{position:relative;inset:auto;display:block;padding:0}
-  .rs-lb-media,.rs-lb-media.vid,img.rs-lb-media{width:100%;height:auto;max-width:none;max-height:none;border-radius:0}
-  .rs-lb-media.vid{aspect-ratio:9/16;object-fit:contain}
-  .rs-lb-status{display:block;padding:160px 16px}
-  .rs-lb-chips{position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top));z-index:2;display:flex;gap:6px;pointer-events:none}
-  .rs-lb-chips .st-badge{position:static;font-size:var(--t-xs);padding:3px 10px}
-  .rs-lb-rail{margin:0;border-radius:0;background:#000;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:visible;min-height:0}
-  .rs-lb-railbody{overflow:visible;padding:16px}
-  .st-lbwho img,.st-lbwho i{width:44px;height:44px}
-  .st-lbins{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-  .st-lbins .in{width:auto;height:auto;aspect-ratio:3/4}
-  .rs-lb-pfoot{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:8px;align-items:center;
-    padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#000;border-top:1px solid var(--line)}
-  .rs-lb-pfoot button{appearance:none;border:0;height:44px;border-radius:var(--r-pill);font:600 var(--t-md)/1 var(--font-ui);display:inline-flex;
-    align-items:center;justify-content:center;gap:8px;cursor:pointer;color:var(--text);background:var(--surface-3)}
-  .rs-lb-pfoot .x{flex:none;width:44px;font-size:var(--t-md)}
-  .rs-lb-pfoot .dl{flex:1}
-  .rs-lb-pfoot .reuse{flex:1;background:var(--primary);color:var(--on-primary);font-weight:700}
-  .rs-lb-pfoot button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-
-  /* ═══ History (M6) ═══ */
-  .st-hbar,.st-cbar{padding:0 16px 12px;flex-wrap:wrap;row-gap:5px}
-  .st-hbar>.st-spacer{order:1;flex:1 0 100%;height:0}
-  .st-hsearch{order:2;flex:1 1 0;min-width:0;width:auto;height:40px}
-  .st-hfilter{order:3;margin-left:0}
-  .st-hfilter.st-seg>*{min-height:34px}
-  .st-htile .st-badge{font-size:11px}
-  .st-hsel .res{width:96px}
-  .st-hside.ph-sheet .st-side-body{padding:4px 16px 0;gap:12px}
-  .st-hside.ph-sheet .st-hsel-acts{position:sticky;bottom:0;z-index:2;margin:0 -16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));
-    background:var(--raised)}
-  .st-hsel-acts .st-btn{height:44px}
-  .st-hselbar{display:none}
-  .st-brow{display:flex;flex-wrap:wrap;gap:8px 12px;padding:10px}
-  .st-brow .nm{flex:1 1 0}
-  .st-brow .prog{flex:1 1 100%}
-  .st-brow .cost{align-items:flex-start}
-  .st-brow .when{text-align:left}
-  .st-brow .acts{margin-left:auto}
-
-  /* ═══ Costs (M7) ═══ */
-  .st-ccards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .st-ccard{padding:12px 14px}
-  .st-ccard .v{font-size:24px}
-  .st-crow2{grid-template-columns:minmax(0,1fr)}
-  .st-cday{grid-template-columns:78px minmax(0,1fr) 52px 48px;gap:10px;min-height:40px;padding:0;box-sizing:border-box}
-  .st-cday.foot{min-height:0;padding:6px 0 0}
-  .st-content .rs-crow{flex-wrap:wrap;row-gap:4px}
-
-  /* ═══ Batch monitor (M8): rows as cards; the rail flows after them; its buttons pin ═══ */
-  .st-magg{padding:0 16px 12px}
-  .st-magg .bar{height:6px}
-  .st-magg .cnt{flex-wrap:wrap;row-gap:4px;column-gap:12px;white-space:normal}
-  .st-mrow{display:grid;grid-template-columns:64px 22px 18px 92px minmax(0,1fr);
-    grid-template-areas:"src look arr out l1" "src look arr out st" "l2 l2 l2 l2 l2" "act act act act act";
-    column-gap:10px;row-gap:8px;align-items:center;padding:12px}
-  .st-mrow .meta{display:contents}
-  .st-mrow .src,.st-mrows.big .src{grid-area:src;width:64px}
-  .st-mrow .st-mlook{grid-area:look;width:22px;margin:0}
-  .st-mrow .arr{grid-area:arr}
-  .st-mrow .out,.st-mrows.big .out{grid-area:out;width:92px}
-  .st-mrow .l1{grid-area:l1;align-self:end;flex-direction:column;align-items:flex-start;gap:2px;white-space:nowrap}
-  .st-mrow .l1>*{max-width:100%}
-  .st-mrow .l1 .id{font-size:var(--t-md);font-weight:600}
-  .st-mrow .st{grid-area:st;align-self:start;min-width:0;white-space:normal}
-  .st-mrow .l2{grid-area:l2;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;font-size:var(--t-sm)}
-  .st-mrow .act{grid-area:act;width:auto;text-align:right}
-  .st-mrow .act:empty{display:none}
-  .st-mrail.ph-inline{margin:0 16px 16px;padding:16px;background:var(--surface-2)}
-  .st-mrail .st-mbtn{min-height:44px}
-  .st-mpin{position:fixed;left:0;right:0;bottom:var(--ph-tab);z-index:20;display:flex;flex-direction:column;gap:8px;padding:12px 16px;
-    background:var(--surface);border-top:1px solid var(--line);box-sizing:border-box}
-  .st-mpin .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .st-panel:has(.st-mpin){padding-bottom:calc(var(--ph-tab) + 132px)}
-  .st-mdet.ph-sheet .st-mdet-head{padding:4px 60px 0 16px;min-height:40px}
-  .st-mdet.ph-sheet .st-mdet-head .back{display:none}
-  .st-mdet.ph-sheet .st-mdet-body{flex:none;overflow:visible;padding:12px 16px 16px}
-  .st-mdet.ph-sheet .st-mdet-acts{position:sticky;bottom:0;background:var(--raised);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
-  .st-mdet-acts .st-mbtn{min-height:44px}
-  .st-tabnote{white-space:normal}
-
-  /* ═══ Account (M9): a sheet above the tab bar ═══ */
-  .st-acct:not(#_){bottom:var(--ph-tab);padding:8px 16px 16px;gap:12px}
-  .st-acct .me .st-avatar{width:40px;height:40px}
-  .st-acct .wk{padding:14px}
-  .st-acct .theme button{min-height:38px}
-  .st-acct .row{min-height:40px}
-  .st-acct .act,.st-app .st-acct a.act{display:flex;align-items:center;min-height:48px;font-size:var(--t-md)}
-
-  /* ═══ Characters (M10): 2 per row; the character page read-only ═══ */
-  .st-ch-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 8px}
-  .st-ch-face{border-radius:16px}
-  .st-ch-cap{padding:0 2px}
-  .st-ch-cap span{white-space:normal;text-wrap:pretty}
-  .st-ch-new{display:none}
-  .st-cp-refs{flex-direction:column;align-items:stretch}
-  .st-cp-role:not(#_){width:auto!important} /* the role's width is inline */
-  .st-cp-card{height:300px}
-  .st-cp-card .st-x,.st-cp-mini .st-x,.st-cp-add,.st-cp-card .st-cp-drop,.st-cp-h span{display:none}
-  .st-cp-mini .pic{pointer-events:none}
-  .st-cp-empty .ghosts{grid-template-columns:repeat(4,1fr)}
+  /* ═══ Characters (M10): 2 per row; the character page read-only ═══ */ /* the role's width is inline */
   .st-deskonly-inline{margin:0 16px 16px;border-radius:20px;background:var(--surface-2)}
   .st-deskonly-inline .st-deskonly{min-height:120px}
 
@@ -2172,120 +329,7 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
     text-align:center;font-size:var(--t-lg);color:var(--text-2)}
   .st-deskonly-sheet .st-deskonly{min-height:200px}
   .st-deskonly-sheet>.st-x:not(#_){position:absolute;top:14px;right:14px}
-
-  /* ═══ Login (M12): a 300 px band on top, the form full width ═══ */
-  .rs-auth{position:relative;inset:auto;min-height:100vh;min-height:100dvh;flex-direction:column}
-  .rs-auth-art{display:block;flex:none;height:300px}
-  .rs-auth-art img{object-position:50% 35%}
-  .rs-auth-pane{flex:none;display:block;overflow:visible}
-  .rs-auth-form{width:auto;max-width:none;margin:0;padding:28px 24px calc(28px + env(safe-area-inset-bottom));box-sizing:border-box}
-  .rs-auth-f input{height:48px;font-size:16px}
-  .rs-auth-f .row a{position:relative}
-  .rs-auth-f .row a::before{content:"";position:absolute;inset:-12px -6px}
 }
-
-
-/* refpick 2026-09-30 — Studio › Video's references panel (RefsPanel, .st-vrefs): under each picture every
-   saved version of the role (RefVersions — Studio › Image's .st-irefvers / .st-irefver / .st-irefdef as
-   they are; on desktop the strip is as wide as its picture, inline). The pictures stay top-aligned when
-   the strips differ in length. */
-.st-vrefs .roles{align-items:flex-start}
-
-/* upscale 2026-09-30 — Studio › Upscale (UpscaleBar, useUpscale, UpscaleRailParts; opus5-changes/2026-09-30-upscale/
-   PLAN.md). The Video bar's shell (uniform): stack 262 = the clip card (the Video bar's, no trim) + the Output card in
-   the person's place (display only: the resolution, 60 fps, BytePlus) · the middle = the facts (a 22 px heading line and
-   the Notes box's surface: source · length · frame) · line · the run column 196 = ONE Resolution cell (a click cycles
-   720p → 1080p; the ratio cell's kind: label left, value mono right), the cost, the "Upscale" pill (no gear — it fills the
-   row, like Image's). Tiles: the "720p · 60fps" badge under the ▶ (Studio and the character page: top-left; History:
-   top-right). The
-   rail's source thumb is a button when the lightbox can open that row. Phone: the Image sheet's path. The mode
-   drop-up above every Studio bar (BarTabs) lives here too. */
-.st-ubar>.st-stack{flex:none}
-.st-uout{position:absolute;left:104px;top:40px;width:120px;height:166px;box-sizing:border-box;border-radius:14px;border:3px solid var(--raised);
-  background:var(--surface-3);box-shadow:0 10px 26px rgba(0,0,0,.45);transform:rotate(3deg);display:flex;flex-direction:column;align-items:center;
-  justify-content:center;gap:4px;color:var(--text);z-index:2}
-.st-uout .role{position:absolute;left:8px;top:6px;padding:1px 7px;border-radius:var(--r-pill);background:var(--scrim);color:#fff;font-size:10px;white-space:nowrap}
-.st-uout b.num{font:700 24px/1 var(--font-num);letter-spacing:-.01em}
-.st-uout span.num{font:500 12px/1 var(--font-num);color:var(--text-2)}
-.st-uout .en{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:11px;color:var(--text-3)}
-.st-uout.none{opacity:.55;box-shadow:none}
-.st-upane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
-.st-upane-head{flex:none;height:22px;display:flex;align-items:center;gap:10px;white-space:nowrap;min-width:0}
-.st-upane-head .st-h{flex:none;line-height:22px}
-.st-upane-head .s{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:var(--text-3)}
-.st-upane-box{flex:1;min-height:0;box-sizing:border-box;border-radius:12px;background:var(--surface-2);padding:12px 14px;display:flex;flex-direction:column;
-  gap:10px;overflow:hidden}
-.st-uprows{display:grid;grid-template-columns:56px minmax(0,1fr);gap:7px 12px;margin:0;font-size:var(--t-sm);line-height:1.4}
-.st-uprows dt{color:var(--text-3)}
-.st-uprows dd{margin:0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
-.st-uprows dd.num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
-.st-uprows .id{color:var(--text-3)}
-.st-upane-empty{margin:0;max-width:520px;font-size:var(--t-sm);line-height:1.5;color:var(--text-2)}
-.st-upane-empty b{color:var(--text);font-weight:600}
-.st-upane-note{margin-top:auto;font-size:11px;color:var(--text-3)}
-.st-ures{justify-content:space-between;padding:0 10px}
-.st-ures .l{color:var(--text-2)}
-.st-ures .num{font:500 11px/1 var(--font-num)}
-.st-urun>.st-cost .why{color:var(--text-2)}
-.st-gcard>.st-ubadge{left:6px;top:6px;z-index:2}
-.st-cp-vid>.st-ubadge{top:28px}
-.st-htile>.st-ubadge{left:auto;right:6px;top:28px} /* History: under the ▶ (top-right) — a 7-up tile has no room beside it */
-.st-lbins button.in{appearance:none;border:0;padding:0;font:inherit;cursor:pointer}
-.st-lbins button.in:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-lbrows .st-usrc-l{padding:0;font:inherit;color:inherit;text-align:left;text-decoration:underline;text-underline-offset:2px;text-decoration-color:currentColor}
-.st-panel:has(.st-ubar) .rs-toasthost{bottom:306px;right:40px}
-/* the mode DROP-UP (BarTabs — Daniel, 2026-09-30: one trigger in the tab row's place, the menu above it): the trigger
-   is the selected tab pill (.st-bar-tabs>*'s look) + ▾; the menu is the Studio header's "All characters ▾" list
-   (Popover .rs-popover + .st-charpick / .st-charrow), as wide as the trigger or a little wider */
-.st-bar-mode{display:flex;padding-left:12px;font-size:var(--t-sm);white-space:nowrap}
-.st-modedrop{position:relative;display:flex}
-.st-modetrig{appearance:none;border:0;font:inherit;color:var(--text);padding:6px 12px 6px 14px;border-radius:var(--r-pill);background:var(--raised);
-  box-shadow:var(--shadow-pop);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
-.st-modetrig .k{font-size:11px;color:var(--text-3);font-weight:400}
-.st-modetrig i{font-style:normal;font-size:10px;color:var(--text-2);margin-left:2px;transition:transform var(--m-fade)}
-.st-modetrig.open i{transform:rotate(180deg)}
-.st-modetrig:focus-visible{outline:none;box-shadow:var(--shadow-pop),0 0 0 2px var(--focus)}
-.st-charpick.st-modepick{width:auto;padding:6px}
-.st-modepick .st-charrow{gap:10px;padding:7px 10px}
-.st-modepick .st-charrow .g{flex:none}
-.st-modepick .st-charrow .ok{flex:none;width:12px;text-align:right}
-@media (max-width:700px){
-  .st-panel:has(.st-ubar) .rs-toasthost:not(#_){bottom:calc(var(--ph-tab, 50px) + 204px)}
-  .st-pbar-stack .person.out{background:var(--surface-3);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
-  .st-pbar-stack .person.out b{font:700 15px/1 var(--font-num)}
-  .st-pbar-stack .person.out span{font:500 10px/1 var(--font-num);color:var(--text-2)}
-  .st-pbar-info .cost small{font:400 11px/1 var(--font-ui);color:var(--text-2)}
-  .st-pbar .st-upane{flex:none;gap:10px}
-  .st-pbar .st-upane-box{flex:none}
-  .st-pbar .st-uprows dd{white-space:normal}
-  .st-pbar .st-ures{font-size:var(--t-md)}
-  .st-pbar .st-ures .num{font-size:var(--t-sm)}
-}
-
-/* bulk-upscale 2026-09-30 — Bulk › Upscale · BytePlus (BulkTabs drop-up, BulkUpscaleBar, UpscaleMonitor, UpscaleItemDetail;
-   opus5-changes/2026-09-30-bulk-upscale/PLAN.md). The drop-up is Studio's (.st-bar-mode / .st-modetrig / .st-modepick above);
-   Bulk adds only its disabled rows (a Queue run keeps its screen). The bar = Bulk › Clips' stack (.st-bstack) with Studio's
-   Output card (.st-uout at the character's {104, 40}), Studio's facts (.st-upane) and run column (.st-urun, Bulk's 210). The
-   monitor = the Wan monitor's rows / rail (.st-mrow, .st-mrail) + the "720p · 60fps" badge; the item detail = the Wan detail's
-   status block + Studio's UpscaleRail / UpscaleFoot (the lightbox's .st-lbrows / .st-lbsfoot). Desktop only (PhoneGate). */
-.st-modepick .st-charrow:disabled{opacity:.45;cursor:default;background:none}
-.st-bustack .sum .st-link{font-size:11px}
-.st-bubar .st-upane-note{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
-.st-bubar .st-upane-note.bad{color:var(--bad)}
-.st-bubar .st-ures:disabled{opacity:.45;cursor:default;filter:none}
-/* a refused clip (over 60 s / 200 MB): ClipGrid's .bad ring is an inset shadow the playing <video> covers — here it is
-   drawn over the video (the selection ring's way) */
-.st-cliptile.bad::before{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2.5px var(--bad);pointer-events:none;z-index:1}
-/* the monitor: the badge inline in a row's first line (a 54 px tile has no room for it); a failed row's line 2 red; a
-   row may carry Reuse source + Retry; the rail's disc says the resolution; the detail hides UpscaleRail's own pill */
-.st-umrow .l1 .st-umbadge{position:static;flex:none;line-height:1.6;padding:0 7px}
-.st-umrow .l2.bad{color:var(--bad)}
-.st-umrow .act{width:auto;min-width:74px;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
-.st-umrail .who .av{font:600 12px/1 var(--font-num);color:var(--text)}
-.st-umdet-rail>.rs-status{display:none}
-/* UpscaleRail's failure line is the lightbox's (light text on the dark rail): here it is the detail's red box (.st-hsel-err) */
-.st-umdet-rail>.rs-lb-prompt{color:var(--bad);background:var(--bad-soft);border-radius:12px;padding:8px 10px;max-height:120px;overflow:auto;overflow-wrap:anywhere}
-.st-umdet-rail .st-lbrows{font-size:var(--t-xs)}
 
 /* instant 2026-10-06 — VideoStill (src/components/ui/VideoStill.tsx; docs/INSTANT.md §3; opus5-changes/2026-10-06-instant/
    b-video-still): a video in a grid / rail / strip / chip / monitor row is its poster still (an <img>) until it is hovered
@@ -2294,15 +338,3 @@ a.in:hover img,a.in:hover video,.st-lbr-ins a.pic:hover img,.st-hin a.i:hover im
    <video> fill the box inline (object-fit cover); the object-position each page's <video> had is restated below. */
 :where(.rs-vstill){position:absolute;inset:0;display:block;overflow:hidden}
 :where(.rs-vstill.flow){position:relative;inset:auto;width:100%;height:100%}
-/* the Studio tile: the still comes into focus out of the tint as the canvas did (canvas.st-vstill / video.st-vprobe above are dead) */
-.st-vtile.live>.rs-vstill.st-vstill{opacity:0}
-.st-vtile.live>.rs-vstill.st-vstill.reveal{opacity:1;animation:st-vreveal .9s cubic-bezier(.215,.61,.355,1) both}
-@media (prefers-reduced-motion:reduce){.st-vtile.live>.rs-vstill.st-vstill.reveal{animation-name:st-vin}}
-.rs-lb-strip .th .rs-vstill>*,.st-htile .rs-vstill>*,.st-mrow .src .rs-vstill>*,.st-mrow .out .rs-vstill>*{object-position:50% 12%}
-.st-cliptile>.rs-vstill>*,.st-bstack .mini .rs-vstill>*{object-position:50% 15%}
-/* an old SKY batch's result (CardMedia in the monitor's .rs-res row): the box its <video> had */
-.rs-res>.rs-vstill{position:relative;inset:auto;width:64px;aspect-ratio:3/4;flex:none;border-radius:var(--rs-radius-sm);cursor:pointer}
-.rs-mrows.vid .rs-res>.rs-vstill{aspect-ratio:9/16}
-.rs-mrows.big .rs-res>.rs-vstill{width:150px}
-/* Costs › a batch row's thumbs: the zoom-in cursor stays the pictures' (span:has(img) now also finds a video's still) */
-.rs-crow .cvs span:has(>.rs-vstill){cursor:inherit}

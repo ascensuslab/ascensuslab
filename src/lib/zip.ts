@@ -2,6 +2,8 @@
 // rail, the carousel lightbox, Trending's selection bar and its highlights. It lived in the
 // Board's API client and moved here on 2026-10-06 when the Board and Describe pages were
 // removed (Daniel's decision); the code is unchanged.
+// Since Hairline E3 (2026-10-12) also the export NAMES (pure, below): the same pattern names a zip made in the browser
+// and the one the MCP's export_zip builds on the server (src/lib/zipServer.ts).
 
 /** Client zip with the app-wide CORS/cache workaround (unique cache-buster
  *  forces an edge MISS so the copy carries CORS headers), 3 attempts each.
@@ -66,4 +68,76 @@ export async function zipFiles(
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
   return { skipped };
+}
+
+// ── Export names (Hairline E3, 2026-10-12 — docs/HAIRLINE_2026-10.md §5.5 (11): "export with naming (a zip from job /
+//    slide ids with a pattern)"). PURE and shared: the MCP's export_zip (src/lib/zipServer.ts) names its files with it,
+//    and History's Download all can (its zipEntriesOf names by output id today). ────────────────────────────────────────
+/** A zip holds this many files at most (D13; History's ZIP_CAP). */
+export const ZIP_MAX_FILES = 50;
+/** The cap sentence (History's toast words, for the agent). */
+export const zipCapWords = (of: number): string =>
+  `A zip holds ${ZIP_MAX_FILES} files at most — this one has the first ${ZIP_MAX_FILES} of ${of}; export the rest in another zip.`;
+export const EXPORT_PATTERN_DEFAULT = "{n}_{source}_{tag}";
+/** The pattern's words: {n} the file's number in the zip (zero-padded) · {id} the job's first 8 characters · {source}
+ *  the name of the file the job was made from (the clip, the photo) · {tag} a carousel slide's "<style>_<n>", else the
+ *  character's name, else the kind · {character} · {kind} video / image / audio · {date} the job's day (yyyy-mm-dd). */
+export const EXPORT_TOKENS = ["n", "id", "source", "tag", "character", "kind", "date"] as const;
+export type ExportToken = (typeof EXPORT_TOKENS)[number];
+export type ExportEntry = { url: string } & Partial<Record<Exclude<ExportToken, "n">, string | null>>;
+
+/** A pattern as given → the stored one, or the words refusing it (unknown words named; ≤ 120 characters; it must
+ *  hold {n} or {id}, so two files never share a name by the pattern alone). */
+export function readExportPattern(raw: unknown): { pattern: string } | { error: string } {
+  if (raw === undefined || raw === null || raw === "") return { pattern: EXPORT_PATTERN_DEFAULT };
+  if (typeof raw !== "string" || raw.length > 120) return { error: "pattern is text of at most 120 characters, e.g. \"{n}_{source}_{tag}\"." };
+  const unknown = [...raw.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]).filter((w) => !(EXPORT_TOKENS as readonly string[]).includes(w));
+  if (unknown.length) {
+    return { error: `pattern: unknown word${unknown.length === 1 ? "" : "s"} ${unknown.map((w) => `{${w}}`).join(", ")} — the words are ${EXPORT_TOKENS.map((t) => `{${t}}`).join(" ")}.` };
+  }
+  if (!/\{(n|id)\}/.test(raw)) return { error: "pattern must hold {n} or {id}, so every file gets its own name." };
+  return { pattern: raw };
+}
+
+/** A value as a file-name part: lowercase letters, digits, "-" (accents dropped, ≤ 40 characters); "" when none. */
+export const namePart = (v: string | null | undefined): string =>
+  (v ?? "")
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/g, "");
+
+const extOfUrl = (url: string): string => (url.split(/[?#]/)[0].match(/\.([a-z0-9]{1,5})$/i)?.[1] ?? "bin").toLowerCase();
+
+/** Every entry's file name by the pattern, in order: the words filled (an empty word and the separator before it
+ *  drop out — "{n}_{source}_{tag}" with no source = "01_elena"), the URL's extension kept, a repeat made unique
+ *  ("-2"). Pure. */
+export function exportNames(entries: readonly ExportEntry[], pattern = EXPORT_PATTERN_DEFAULT): string[] {
+  const width = Math.max(2, String(entries.length).length);
+  const used = new Set<string>();
+  return entries.map((e, i) => {
+    const words: Record<string, string> = {
+      n: String(i + 1).padStart(width, "0"),
+      id: namePart(e.id).slice(0, 8),
+      source: namePart(e.source),
+      tag: namePart(e.tag),
+      character: namePart(e.character),
+      kind: namePart(e.kind),
+      date: (e.date ?? "").slice(0, 10).replace(/[^0-9-]/g, ""),
+    };
+    // fill, then drop the separators an empty word left behind
+    const filled = pattern.replace(/\{([a-z]+)\}/g, (_m, w: string) => words[w] ?? "");
+    let base = filled
+      .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-")
+      .replace(/([_\-. ])[_\-. ]+/g, "$1")
+      .replace(/^[_\-. ]+|[_\-. ]+$/g, "");
+    if (!base) base = words.n;
+    let name = `${base}.${extOfUrl(e.url)}`;
+    for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base}-${k}.${extOfUrl(e.url)}`;
+    used.add(name.toLowerCase());
+    return name;
+  });
 }

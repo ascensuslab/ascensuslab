@@ -532,11 +532,14 @@ type WorkflowDefinition = import("@/lib/workflows/types").WorkflowDefinition;
 
 // ── P. the pins (sha256 of JSON.stringify(definition) as built — change a built-in, change its pin, on purpose) ──────
 const PINS: Record<BuiltinSlug, string> = {
-  // RAW (2026-10-07): version 3 — the llm requests in the open, the logic in scripts
-  video: "fd79b8083538e8d4fcec89d01510d0ab7eab14608aa409e55dcbee306673239f",
-  image: "3f0f6bf2e69dc4a4ea35ab8910a88c53aac5086c8c76abe6425c801534907be1",
-  upscale: "95a2f7533fb47b8f0c18c92a0f8f272773a90069584b63a1acb65105cf36b9dc",
-  carousel: "7ba500693e26be223864fb26dc84d98490fcb000ba90323463c1b4ed97b2d355",
+  // RAW (2026-10-07): version 3 — the llm requests in the open, the logic in scripts. E1 (2026-10-12): + `retry` on every
+  // llm and paid step ({ on: "transient", times: 1 }; the carousel's edits on: ["declined", "transient"]) and nothing
+  // else — with those fields taken out each definition hashes to its RAW pin again (fd79b808… / 3f0f6bf2… / 95a2f753… /
+  // 7ba50069…; opus5-changes/2026-10-12-hairline/e1/NOTES.md)
+  video: "964c8c9bad16488a76057f9665b655055755c4f08f9d1dc315ff2e64da1e8c62",
+  image: "22d1f1365faef87670bcc3bf80d1bf00a1b2a4118fba58cff7ad7687833c8f6b",
+  upscale: "f4c492532608716f6999f4cb61693d688797734266055647fa72fe04a8947376",
+  carousel: "c0e21ec69293aeb0dfc229461359cbcea4c10ff47d72fb3f11353c872d462699",
 };
 for (const slug of T.BUILTIN_SLUGS) {
   const got = createHash("sha256").update(JSON.stringify(B.BUILTIN_SOURCES[slug])).digest("hex");
@@ -782,8 +785,8 @@ for (const slug of T.BUILTIN_SLUGS) {
     face: "$steps.who.outputs.job.characters[0].face.url", usd: "$steps.read.outputs.usd",
   });
   const edit = stepIn("carousel", "edit");
-  check("W carousel edit: model Nano Banana 2 edit mapped over the planned slides — the prompt, the pictures, the carousel's fixed settings, the character, the reading's cost ($item: slide 1's only); 4 at a time, declined → once more, a failed slide skipped; estimated × the plan's slides; 5400 s",
-    edit.map === "$steps.plan.outputs.slides" && edit.expect === "$inputs.plan" && edit.concurrency === 4 && same(edit.retry, { on: "declined", times: 1 }) && edit.onError === "skip" &&
+  check("W carousel edit: model Nano Banana 2 edit mapped over the planned slides — the prompt, the pictures, the carousel's fixed settings, the character, the reading's cost ($item: slide 1's only); 4 at a time, declined or out of time → once more (E1), a failed slide skipped; estimated × the plan's slides; 5400 s",
+    edit.map === "$steps.plan.outputs.slides" && edit.expect === "$inputs.plan" && edit.concurrency === 4 && same(edit.retry, { on: ["declined", "transient"], times: 1 }) && edit.onError === "skip" &&
     same(edit.with, { model: "google/nano-banana-2/edit-developer", prompt: "$item.prompt", images: "$item.images", resolution: "1k", aspect_ratio: "3:4", seed: -1, top_p: 0.95,
       temperature: 1, thinking_level: "default", enable_web_search: false, characterId: "$inputs.characterId", analysisUsd: "$item.analysisUsd" }) && edit.timeoutS === 5400);
   check("W carousel outputs: the slides' pictures (in order), the original", same(C.outputs, [{ key: "slides", from: "$steps.edit.outputs.image" }, { key: "original", from: "$inputs.photo" }]));
@@ -953,9 +956,9 @@ for (const slug of T.BUILTIN_SLUGS) {
     inp("image", "task").note === "what to change; the prompt is written from it + the pictures" && inp("image", "prompt").note === "a hand-written prompt skips the writer");
   check("I image megapixels: no default (a value would land in params.swap — the bar never sends one); the note names 1.4 MP",
     !("default" in inp("image", "megapixels")) && /1\.4 MP/.test(inp("image", "megapixels").note ?? ""));
-  const { toUpscaleResolution } = await import("@/components/studio/useUpscale");
+  const { toUpscaleResolution } = await import("@/lib/upscaleView");
   const { DEFAULT_PLAN } = await import("@/lib/carousel/types");
-  check("I today's bars' defaults: Video 480p (wanSettings' fallback), describe off with the note, Upscale = the bar's (toUpscaleResolution), Carousel = DEFAULT_PLAN",
+  check("I today's bars' defaults: Video 480p (wanSettings' fallback), describe off with the note, Upscale = the bar's (toUpscaleResolution, lib/upscaleView), Carousel = DEFAULT_PLAN",
     inp("video", "resolution").default === "480p" && inp("video", "resolution").default === wanSettings({}, 0).resolution &&
     inp("video", "describe").default === false && /prefills the character's saved setting/.test(inp("video", "describe").note ?? "") &&
     inp("upscale", "resolution").default === toUpscaleResolution(undefined) && inp("upscale", "resolution").default === "720p" &&

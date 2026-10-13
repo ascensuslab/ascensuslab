@@ -78,6 +78,7 @@ export const definition: WorkflowDefinition = {
         usdOnRow: true,
       },
       when: ANALYZE,
+      retry: { on: "transient", times: 1 }, // E1: once more on a timeout / an unreachable LLM / "Ran out of time" (never a refusal or a decline)
     },
     {
       key: "checkWho", kind: "script", title: "Check the answer",
@@ -116,6 +117,7 @@ export const definition: WorkflowDefinition = {
         usdOnRow: true,
       },
       when: "$steps.bodyMessage.outputs.any",
+      retry: { on: "transient", times: 1 }, // E1: once more on a timeout / an unreachable LLM / "Ran out of time" (never a refusal or a decline)
       // a refusal or a failure costs only the size words (analyze.run_bodies): the merge says so
       onError: "skip",
     },
@@ -205,6 +207,7 @@ export const definition: WorkflowDefinition = {
         analysisUsd: "$steps.merge.outputs.analysisUsd",
         budget: { resolution: "$inputs.resolution", duration: 14 },
       },
+      retry: { on: "transient", times: 1 }, // E1: once more on a timeout / an unreachable LLM / "Ran out of time" (never a refusal or a decline)
       timeoutS: 5400,
     },
   ],

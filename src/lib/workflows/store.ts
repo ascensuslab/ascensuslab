@@ -13,7 +13,11 @@
 //                    (a due child would let the tick start every item at once); `cost.estimatedUsd` = the estimate
 //                    (a child: its share); the run's character rides in `params.characterId` (no column; NodeCtx
 //                    reads it through runCharacterId); step rows are NOT made here — the first advance does
+//                    E1 (2026-10-12): `itemMeta[i]` = the item's label + the input keys it gave → the child's
+//                    params.label / params.itemKeys (the runs table has no label column — no schema change)
 //   getRun / getSteps / listRuns (summaries: no definition, `name` read from it) / listChildren / runView (pure)
+//   readChildLinks / readJobBriefs (E1): a batch's item → its jobs (the rows its steps linked) → each job's status,
+//                    first output, error and references — get_run's children map
 //   saveWorkflow     insert (version 1) or update (version + 1, guarded on the version read — two saves racing: one
 //                    wins, the other gets 409); the slug = the definition's, else the name's (slugified; a taken
 //                    derived slug gets "-2", "-3" …; a taken explicit one is a 409); the stored definition carries the
@@ -37,7 +41,9 @@
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { posterUrlOf } from "@/lib/poster";
 import { childRunId } from "./ids";
+import { workerMode } from "./worker";
 import { workflowRefsOf, type WorkflowResolver } from "./expand";
 import {
   BUILTIN_PREFIX, BUILTIN_SLUGS, SLUG_RE, WORKFLOW_LIMITS, WORKFLOW_WORDS, WorkflowDefinitionSchema, builtinSlugOf, isBuiltinRef,
@@ -88,7 +94,7 @@ const PRESET_COLUMNS = "id, user_id, workflow_id, workflow_slug, name, values, c
 const SUMMARY_COLUMNS =
   "id, workflow_id, workflow_slug, workflow_version, name:definition->>name, preset_id, parent_run_id, item_index, concurrency, " +
   "status, error, cost, counts, params, stop_after, next_wake_at, created_at, started_at, finished_at, updated_at";
-const CHILD_COLUMNS = "id, item_index, status, error, cost, counts, outputs, next_wake_at, lease_until, started_at, finished_at, updated_at";
+const CHILD_COLUMNS = "id, item_index, status, error, cost, counts, outputs, inputs, params, next_wake_at, lease_until, started_at, finished_at, updated_at";
 
 export type WorkflowRunSummary = Pick<
   WorkflowRunRow,
@@ -104,7 +110,9 @@ export type WorkflowRunSummary = Pick<
 export type ChildRunRow = Pick<
   WorkflowRunRow,
   "id" | "item_index" | "status" | "error" | "cost" | "counts" | "outputs" | "next_wake_at" | "lease_until" | "started_at" | "finished_at" | "updated_at"
->;
+> &
+  /** E1: the item's values and its label (params.label / params.itemKeys) — absent on a row read before E1 */
+  Partial<Pick<WorkflowRunRow, "inputs" | "params">>;
 /** `workflow_runs.params` as stored: RunParamsMeta + the run's character (proposed for types.ts — EB NOTES) */
 export type StoredRunParams = RunParamsMeta & { characterId?: string | null };
 export const runCharacterId = (run: { params: unknown }): string | null => {
@@ -130,6 +138,8 @@ export type CreateRunInput = {
   params: RunParamsMeta;
   /** a step key: the run pauses once it is done (a batch: every child) */
   stopAfter?: string | null;
+  /** E1: per item, its label (≤ 120 characters) and the input keys the caller gave for it → the child's params */
+  itemMeta?: ({ label?: string | null; keys?: string[] } | null | undefined)[] | null;
   estimate: RunEstimate;
   /** the clock (the golden's) */
   now?: () => number;
@@ -152,7 +162,12 @@ export async function createRun(admin: SupabaseClient, input: CreateRunInput): P
   const id = (input.id ?? randomUUID()).toLowerCase();
   const concurrency = Math.min(WORKFLOW_LIMITS.maxConcurrency, Math.max(1, Math.round(input.concurrency ?? WORKFLOW_LIMITS.defaultConcurrency)));
   const now = iso(input.now);
-  const params: StoredRunParams = { ...input.params, ...(input.characterId ? { characterId: input.characterId } : {}) };
+  // E5: a run made in trigger mode says so from its first read (its children inherit it); absent = the tick
+  const params: StoredRunParams = {
+    ...input.params,
+    ...(input.characterId ? { characterId: input.characterId } : {}),
+    ...(workerMode() === "trigger" ? { worker: "trigger" as const } : {}),
+  };
   const estimatedUsd = Number.isFinite(input.estimate.usd) ? round6(Math.max(0, input.estimate.usd)) : 0;
   const base = {
     user_id: input.userId,
@@ -190,6 +205,7 @@ export async function createRun(admin: SupabaseClient, input: CreateRunInput): P
   };
   const children: WorkflowRunRow[] = (items ?? []).map((x, i) => ({
     ...base,
+    params: childParams(params, input.itemMeta?.[i]),
     id: childRunId(id, i),
     parent_run_id: id,
     item_index: i,
@@ -205,6 +221,16 @@ export async function createRun(admin: SupabaseClient, input: CreateRunInput): P
   if (!Array.isArray(data) || data.length !== 1 + children.length) throw new WorkflowStoreError("workflow_runs insert: not every row came back", 500);
   return parent;
 }
+
+/** E1: a child's params — the batch's, + the item's label (one line, ≤ 120 characters) and the keys it gave */
+function childParams(params: StoredRunParams, meta: { label?: string | null; keys?: string[] } | null | undefined): StoredRunParams {
+  if (!meta) return params;
+  const label = typeof meta.label === "string" ? meta.label.replace(/\s+/g, " ").trim().slice(0, ITEM_LABEL_MAX) : "";
+  const keys = Array.isArray(meta.keys) ? meta.keys.filter((k) => typeof k === "string").slice(0, WORKFLOW_LIMITS.maxInputs) : null;
+  return { ...params, ...(label ? { label } : {}), ...(keys ? { itemKeys: keys } : {}) };
+}
+/** an item's label at most this long (a post id, a file name, "clip 3 · beach") */
+export const ITEM_LABEL_MAX = 120;
 
 /** one run; `userId` null = any owner (the runner's / the tick's service reads) */
 export async function getRun(admin: SupabaseClient, userId: string | null, id: string): Promise<WorkflowRunRow | null> {
@@ -246,6 +272,67 @@ export async function listChildren(admin: SupabaseClient, parentId: string): Pro
   const { data, error } = await admin.from("workflow_runs").select(CHILD_COLUMNS).eq("parent_run_id", parentId).order("item_index", { ascending: true });
   if (error) throw dbError("workflow_runs children", error);
   return (data ?? []) as unknown as ChildRunRow[];
+}
+
+// ── a batch's items → their jobs (E1, get_run's children map) ─────────────────────────────────────────────────
+/** an item's own values: the keys it gave (params.itemKeys), else — a child made before E1 — the values that differ
+ *  from the batch's shared inputs */
+function itemInputs(inputs: Obj, params: unknown, shared: Obj): Obj {
+  const keys = isObj(params) && Array.isArray(params.itemKeys) ? (params.itemKeys as unknown[]).filter((k): k is string => typeof k === "string") : null;
+  const out: Obj = {};
+  for (const [k, v] of Object.entries(inputs)) {
+    if (keys ? keys.includes(k) : JSON.stringify(v) !== JSON.stringify(shared[k])) out[k] = v;
+  }
+  return out;
+}
+
+/** every job each child run's steps linked (generation_id / generation_ids), in the order of its steps' rows */
+export async function readChildLinks(admin: SupabaseClient, childIds: readonly string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  const ids = childIds.filter(isUuid);
+  // only the steps that linked a job (PostgREST answers at most 1000 rows: a batch's every step would not fit)
+  for (let i = 0; i < ids.length; i += 50) {
+    const { data, error } = await admin
+      .from("workflow_steps")
+      .select("run_id, generation_id, generation_ids, created_at, map_index")
+      .in("run_id", ids.slice(i, i + 50))
+      .or("generation_id.not.is.null,generation_ids.not.is.null")
+      .order("created_at", { ascending: true })
+      .limit(1000);
+    if (error) throw dbError("workflow_steps read", error);
+    for (const r of (data ?? []) as { run_id: string; generation_id: string | null; generation_ids: string[] | null }[]) {
+      const list = out.get(r.run_id) ?? [];
+      for (const g of [...(r.generation_id ? [r.generation_id] : []), ...(Array.isArray(r.generation_ids) ? r.generation_ids : [])]) {
+        if (!list.includes(g)) list.push(g);
+      }
+      out.set(r.run_id, list);
+    }
+  }
+  return out;
+}
+
+/** what get_run shows of one job: its status, its first output (on our storage) + a video's still, its error, the
+ *  character pictures it was sent with */
+export type JobBrief = { id: string; status: string; url: string | null; posterUrl: string | null; error: string | null; references: Obj | null };
+/** the user's jobs by id → JobBrief (a job that is gone is left out) */
+export async function readJobBriefs(admin: SupabaseClient, userId: string, ids: readonly string[]): Promise<Map<string, JobBrief>> {
+  const out = new Map<string, JobBrief>();
+  const want = [...new Set(ids.filter(isUuid))];
+  for (let i = 0; i < want.length; i += 100) {
+    const { data, error } = await admin
+      .from("generations")
+      .select("id, status, error, image_urls, outputs:params->run->outputs, references:params->references")
+      .eq("user_id", userId)
+      .in("id", want.slice(i, i + 100));
+    if (error) throw dbError("generations read", error);
+    for (const r of (data ?? []) as { id: string; status: string; error: string | null; image_urls: unknown; outputs: unknown; references: unknown }[]) {
+      const mirrored = Array.isArray(r.outputs) ? r.outputs.map((o) => (isObj(o) && typeof o.url === "string" ? o.url : null)).filter((u): u is string => !!u) : [];
+      const urls = mirrored.length ? mirrored : Array.isArray(r.image_urls) ? r.image_urls.filter((u): u is string => typeof u === "string" && !!u) : [];
+      const url = urls[0] ?? null;
+      out.set(r.id, { id: r.id, status: r.status, url, posterUrl: posterUrlOf(url), error: r.error ?? null, references: isObj(r.references) ? r.references : null });
+    }
+  }
+  return out;
 }
 
 // ── the view (pure) ────────────────────────────────────────────────────────────────────────────────────────────
@@ -332,6 +419,7 @@ export function runView(run: WorkflowRunRow, steps: readonly WorkflowStepRow[], 
     stopAfter: run.stop_after,
     steps: out,
     note,
+    worker: isObj(run.params) && run.params.worker === "trigger" ? "trigger" : "tick",
     createdAt: run.created_at,
     startedAt: run.started_at,
     finishedAt: run.finished_at,
@@ -340,7 +428,11 @@ export function runView(run: WorkflowRunRow, steps: readonly WorkflowStepRow[], 
     view.children = children
       .slice()
       .sort((a, b) => (a.item_index ?? 0) - (b.item_index ?? 0))
-      .map((c): ChildRunView => ({ id: c.id, itemIndex: c.item_index ?? 0, status: c.status, error: c.error, cost: { ...ZERO_COST, ...c.cost }, counts: c.counts }));
+      .map((c): ChildRunView => ({
+        id: c.id, itemIndex: c.item_index ?? 0, status: c.status, error: c.error, cost: { ...ZERO_COST, ...c.cost }, counts: c.counts,
+        label: isObj(c.params) && typeof c.params.label === "string" && c.params.label ? c.params.label : null,
+        ...(isObj(c.inputs) ? { inputs: itemInputs(c.inputs, c.params, run.inputs) } : {}),
+      }));
   }
   return view;
 }

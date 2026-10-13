@@ -1,6 +1,6 @@
 // The Run sheet — its PURE parts (2026-10-07, slice U2; the designer's handoff design/handoff-workflows-2026-10-07/CHANGES.md
-// "Run sheet (new) — run/RunSheet.tsx", the look Feed.dc.html states "Run sheet" · "Run sheet · blocked" · "Run sheet · 12
-// clips" · "Save as preset", phone 2b). No React, no network: RunSheet.tsx, its field components and the golden
+// "Run sheet (new)", the look Feed.dc.html states "Run sheet" · "Run sheet · blocked" · "Run sheet · 12
+// clips" · "Save as preset", phone 2b). No React, no network: the Run popover, the run fields and the golden
 // (scripts/run-sheet-ui-golden.mts) read these. What lives here:
 //   the form — componentOf (an InputSpec → the component that draws it, by type then widget: the spec's list), isAdvanced
 //     (the "Advanced N" fold), fieldSpecOf (an input as the Models form's FieldSpec, for FieldRow), cleanLabel / noteCorner

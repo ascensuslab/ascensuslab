@@ -80,6 +80,7 @@ export const definition: WorkflowDefinition = {
         usdOnRow: true,
       },
       when: "$steps.message.outputs.needWriter",
+      retry: { on: "transient", times: 1 }, // E1: once more on a timeout / an unreachable LLM / "Ran out of time" (never a refusal or a decline)
     },
     {
       key: "final", kind: "script", title: "Final prompt",
@@ -124,6 +125,7 @@ export const definition: WorkflowDefinition = {
         task: "$inputs.task",
         promptMeta: "$steps.final.outputs.promptMeta",
       },
+      retry: { on: "transient", times: 1 }, // E1: once more on a timeout / an unreachable LLM / "Ran out of time" (never a refusal or a decline)
       timeoutS: 5400,
     },
   ],

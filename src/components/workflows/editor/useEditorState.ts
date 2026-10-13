@@ -36,7 +36,6 @@ import { WF_KEYS, WorkflowsApiError, getLibrary, getNodeShapes, getRun, getWorkf
 import {
   OUTPUTS_NODE_KEY,
   isTerminalRun,
-  parseRef,
   type InputSpec,
   type InputType,
   type RunView,
@@ -46,12 +45,13 @@ import {
 } from "@/lib/workflows/types";
 import type { CatalogEntry, CatalogModel, ModelInfoAnswer, ModelListAnswer } from "@/lib/models/types";
 import type { LlmModel } from "@/lib/workflows/llmCatalog";
-import { fetchCharacters, characterAvatar, type CharacterWithAssets } from "@/lib/characters";
+import { fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { lowestPrice, mediaKindOf } from "@/components/models/modelsView";
 import { posterUrlOf } from "@/lib/poster";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
-import { runSheet, useRunSheet } from "@/components/run/useRunSheet";
 import { toast } from "@/components/ui/feedback";
+import { showToast } from "./hwToast";
+import { WF_WORDS, copyNameOf } from "./screenView";
 import {
   OUT_ID,
   bannerFromValidation,
@@ -59,6 +59,7 @@ import {
   boardKeyOf,
   carryType,
   editScriptPorts,
+  readScriptPorts,
   fieldCarry,
   bannerOf,
   boardMotion,
@@ -103,10 +104,14 @@ import {
   type ShapeLike,
   type Wire,
 } from "./graph";
-import { NODE, boxOf, defaultMediaH, defaultWidth, tidy, type Box, type MediaKind } from "./layout";
-import { EMPTY_META, copiedWords, draftKeyOf, isCopy, metaOf, saveTargetOf, savedMeta, type Meta, type SaveOut } from "./meta";
+import { tidy } from "./layout";
+import { addedPorts, minNodeH, fieldBox, inputFields, inputTag, literalOf, nodeHeight, nodeWidth, outputTitle, rowsOf, stepParts, type NodeField } from "./nodeView";
+import { displayModelName } from "./screenView";
+import { cleanLabel } from "@/components/run/runSheetView";
+import { EMPTY_META, draftKeyOf, isCopy, metaOf, saveTargetOf, savedMeta, type Meta, type SaveOut } from "./meta";
 
 type Obj = Record<string, unknown>;
+type ScriptPortSpecType = import("./graph").ScriptPortSpec["type"];
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 // ── the catalogs (the Models page's cache keys: one read serves both pages) ──────────────────────────────────────
@@ -235,7 +240,6 @@ export type MediaSpec =
   | { k: "json"; keys: string; line: string }
   | { k: "tint" };
 const isUrl = (v: unknown): v is string => typeof v === "string" && /^(https?:|blob:|data:)/.test(v);
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 function jsonMedia(v: Obj): MediaSpec {
   const keys = Object.keys(v);
   const firstKey = keys.find((k) => typeof v[k] === "string" && (v[k] as string).trim()) ?? keys[0];
@@ -260,46 +264,9 @@ export function valueMedia(v: unknown, badge: string | null = null): MediaSpec |
   if (isObj(v) && Object.keys(v).length) return jsonMedia(v);
   return null;
 }
-const mediaKind = (m: MediaSpec | null, role: NodeRole): MediaKind => {
-  if (!m) return "none";
-  switch (m.k) {
-    case "video":
-    case "image":
-      return role === "input" ? m.k : "still";
-    case "face":
-      return "face";
-    case "thumbs":
-      return "thumbs";
-    case "json":
-      return "json";
-    case "text":
-      return m.mono ? "facts" : "text";
-    case "tint":
-      return "still";
-  }
-};
 
-/** a reference's value in a run (for the badges: a model's resolution) — inputs and step outputs, a path walked */
-function resolveIn(run: RunView, v: unknown): unknown {
-  if (typeof v !== "string") return v;
-  const r = parseRef(v);
-  if (!r) return v;
-  let cur: unknown;
-  let path = r.path;
-  if (r.root === "inputs") cur = run.inputs;
-  else if (r.root === "steps") {
-    const step = run.steps.find((s) => s.key === r.path[0] && s.mapIndex === null);
-    cur = step?.outputs ?? null;
-    path = r.path.slice(2);
-  } else return null;
-  for (const seg of path) {
-    if (cur === null || cur === undefined) return null;
-    cur = (cur as Record<string | number, unknown>)[seg as never];
-  }
-  return cur;
-}
 
-// ── the node views (what the canvas draws) ───────────────────────────────────────────────────────────────────────
+// ── the node views (what the canvas draws — Hairline, U3b: CHANGES §8.5) ──────────────────────────────────────
 export type NodeView = {
   id: string;
   role: NodeRole;
@@ -308,34 +275,43 @@ export type NodeView = {
   x: number;
   y: number;
   w: number;
-  box: Box;
+  /** the node's size (its height estimated — Tidy and Fit read it; the wires end at the socket rows, nothing measured) */
+  box: { w: number; h: number };
   head: HeadWords;
-  /** the rows on the board, in order (the hidden ones behind "+ n more") */
+  /** the header's title (a paid node: its model), its right slot at rest (a paid node: the price; a free one: its type
+   *  tag), a paid node's dot, the step's own name (the tooltip) */
+  title: string;
+  slot: string | null;
+  paid: boolean;
+  tip: string | null;
+  /** the socket rows: the inputs that come by a wire, in order; the outputs */
   ins: InPort[];
-  /** every in-port, shown or not (the inspector lists them all) */
+  /** every in-port, shown or not */
   allIns: InPort[];
   outs: OutPort[];
+  /** every argument as a small field (§8.5 "Fields") */
+  fields: NodeField[];
   more: number;
   expanded: boolean;
-  fold: null | { open: boolean; lines: string[]; count: number };
-  media: MediaSpec | null;
-  mediaH: number;
-  /** the picture the working / failed tint is made from (the clip upstream) */
-  tintSrc: string | null;
   motion: NodeMotion | null;
   bad: boolean;
   notes: Record<string, string>;
+  /** a required socket nothing feeds: its name (the hollow red socket + the needs line) */
+  needed: string[];
+  /** the board holds this node's height (a corner resize): drawn at it, the fields scroll inside */
+  fixedH?: boolean;
   step: StepSpec | null;
   input: InputSpec | null;
 };
 
 /** what a new node is: its key (free in the definition as it is now) and its spec */
-export type NewNode = { kind: string; type?: InputType; item?: InputType; workflow?: string; model?: string; at: { x: number; y: number } };
+/** `with`: a step's starting fields (the library's Script carries its template — §8.8); `label`: an input's own */
+export type NewNode = { kind: string; type?: InputType; item?: InputType; workflow?: string; model?: string; with?: Obj; label?: string; at: { x: number; y: number } };
 const planNode = (d: WorkflowDefinition, spec: NewNode): { id: string; add: (d: WorkflowDefinition) => WorkflowDefinition } => {
   if (spec.kind === "input") {
     const type = spec.type ?? "text";
     const key = freeKey(d, spec.item ? `${spec.item}s` : type === "boolean" ? "switch" : type === "select" ? "choice" : type);
-    const label = inputTypeWord({ type, item: spec.item }).replace(/^\w/, (c) => c.toUpperCase());
+    const label = spec.label ?? inputTypeWord({ type, item: spec.item }).replace(/^\w/, (c) => c.toUpperCase());
     const input = { key, type, ...(spec.item ? { item: spec.item } : {}), label, ...(type === "select" ? { options: ["a", "b"] } : {}) } as InputSpec;
     return { id: inId(key), add: (x) => placeNode({ ...x, inputs: [...x.inputs, input] }, inId(key), spec.at) };
   }
@@ -353,7 +329,7 @@ const planNode = (d: WorkflowDefinition, spec: NewNode): { id: string; add: (d: 
             : spec.model
               ? { model: spec.model }
               : {};
-  const step: StepSpec = { key, kind: spec.kind, with: w };
+  const step: StepSpec = { key, kind: spec.kind, with: spec.with ?? w };
   return { id: stId(key), add: (x) => placeNode({ ...x, steps: [...x.steps, step] }, stId(key), spec.at) };
 };
 
@@ -399,7 +375,7 @@ export function useEditorState(params: { id: string; model?: string | null }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedWire, setSelectedWire] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string[]>([]);
-  const [folds, setFolds] = useState<string[]>([]);
+  const [, setFolds] = useState<string[]>([]);
   const [unpicked, setUnpicked] = useState<string[]>([]);
   const [prevModel, setPrevModel] = useState<Record<string, { id: string; name: string }>>({});
   const [serverBanner, setServerBanner] = useState<Banner | null>(null);
@@ -410,6 +386,8 @@ export function useEditorState(params: { id: string; model?: string | null }) {
 
   // data beside the definition
   const [lib, setLib] = useState<LibraryAnswer | null>(null);
+  /** the newest library read (reloadLib) */
+  const libSeq = useRef(0);
   /** the route's shaped nodes per "model=<id>" / "worker=<id>" (every adaptive kind that takes it), or the read's error */
   const [shapes, setShapes] = useState<Record<string, NodeCard[] | { error: string }>>({});
   const [catalog, setCatalog] = useState<{ all: CatalogEntry[] | null; curated: CatalogEntry[] }>({ all: null, curated: [] });
@@ -420,7 +398,7 @@ export function useEditorState(params: { id: string; model?: string | null }) {
   const [runLive, setRunLive] = useState(false);
   const [item, setItem] = useState<RunView | null>(null);
   const [characters, setCharacters] = useState<CharacterWithAssets[] | null>(null);
-  const [durations, setDurations] = useState<Record<string, number>>({});
+  const [, setDurations] = useState<Record<string, number>>({});
 
   const { def, meta, dirty } = core;
   const defaultLlm = llm?.DEFAULT_LLM ?? "google/gemini-3.8-flash";
@@ -443,7 +421,8 @@ export function useEditorState(params: { id: string; model?: string | null }) {
         if (!alive) return;
         const m = metaOf(a);
         const dk = draftKeyOf(m);
-        const draft = dk ? readDraft(dk, a.version) : null;
+        // a system workflow never reopens a draft: its first edit makes the copy at once (U3a — §8.11)
+        const draft = dk && !m.system ? readDraft(dk, a.version) : null;
         setCore({ def: draft ?? a.definition, meta: m, dirty: !!draft, past: [], future: [] });
         if (a.problems?.length && !draft) {
           setServerBanner(bannerFromValidation(a.definition, { ok: false, errors: a.problems }));
@@ -593,7 +572,6 @@ export function useEditorState(params: { id: string; model?: string | null }) {
   const serverList: EditorProblem[] = useMemo(() => (serverErrors.length ? serverProblems(def, serverErrors) : []), [def, serverErrors]);
 
   // ── the last run of this workflow on the board ──
-  const sheet = useRunSheet();
   const isOurs = useCallback((r: Pick<RunSummary, "workflow">) => !!meta.ref && (r.workflow.ref === meta.ref || (!!meta.id && r.workflow.id === meta.id)), [meta.ref, meta.id]);
   useEffect(() => {
     if (!meta.ref) return;
@@ -609,12 +587,6 @@ export function useEditorState(params: { id: string; model?: string | null }) {
       alive = false;
     };
   }, [meta.ref, isOurs]);
-  // a run started from the Run sheet opened here (Realtime on workflow_runs hears it too — this is the quick path)
-  const [seenSheetRun, setSeenSheetRun] = useState(sheet.lastRunId);
-  if (sheet.lastRunId !== seenSheetRun) {
-    setSeenSheetRun(sheet.lastRunId);
-    if (sheet.lastRunId && sheet.request?.source === "editor") setRunId(sheet.lastRunId);
-  }
   const refreshRun = useCallback(async (id: string, fresh: boolean) => {
     if (fresh) invalidate(WF_KEYS.run(id));
     const v = await getRun(id);
@@ -675,6 +647,52 @@ export function useEditorState(params: { id: string; model?: string | null }) {
   );
   const boardRun = item ?? run;
   const motion = useMemo(() => (boardRun && runLive ? boardMotion(def, boardRun) : null), [boardRun, runLive, def]);
+
+  // ── the agent writing a script (§8.8): a save of THIS workflow from elsewhere (the MCP's save_workflow, the in-app
+  // agent later) lands as a Realtime change on its row → the definition read again; each script whose code or ports
+  // changed shows "the agent is writing" for 3 s (its code streams in), then the "new" pulse on the sockets it added.
+  // The workflows table is in the supabase_realtime publication since 2026-10-12 (applied for this listener).
+  const [writing, setWriting] = useState<Record<string, { code: string; added: string[] }>>({});
+  const [fresh, setFresh] = useState<Record<string, string[]>>({});
+  const remote = useRef({ id: meta.id, version: meta.version, dirty, def });
+  useLayoutEffect(() => {
+    remote.current = { id: meta.id, version: meta.version, dirty, def };
+  });
+  useUserRowsChannel<{ id: string; version?: number }>(
+    "workflows",
+    "wf-editor-self",
+    (row) => {
+      const r = remote.current;
+      if (!r.id || row.id !== r.id || r.dirty) return;
+      if (typeof row.version === "number" && r.version !== null && row.version <= r.version) return;
+      invalidate(WF_KEYS.workflow(r.id));
+      void getWorkflow(r.id)
+        .then((a) => {
+          const was = remote.current.def;
+          const changed: Record<string, { code: string; added: string[] }> = {};
+          for (const st of a.definition.steps) {
+            if (st.kind !== "script") continue;
+            const old = was.steps.find((x) => x.key === st.key);
+            const code = typeof st.with?.code === "string" ? st.with.code : "";
+            const oldPorts = old ? readScriptPorts(old.with?.ports) : null;
+            const nowPorts = readScriptPorts(st.with?.ports);
+            const before = oldPorts && oldPorts.ok ? oldPorts.ports : null;
+            const after = nowPorts && nowPorts.ok ? nowPorts.ports : { inputs: [], outputs: [] };
+            if (!old || old.with?.code !== st.with?.code || JSON.stringify(before) !== JSON.stringify(after)) changed[stId(st.key)] = { code, added: addedPorts(before, after) };
+          }
+          setCore((c) => (c.dirty ? c : { ...c, def: a.definition, meta: metaOf(a), past: [...c.past.slice(-49), c.def], future: [] }));
+          if (!Object.keys(changed).length) return;
+          setWriting(changed);
+          setTimeout(() => {
+            setWriting({});
+            setFresh(Object.fromEntries(Object.entries(changed).map(([k, v]) => [k, v.added])));
+            setTimeout(() => setFresh({}), 6000);
+          }, 3000);
+        })
+        .catch(() => {});
+    },
+    () => {},
+  );
 
   // ── edits ──
   const commit = useCallback((f: (d: WorkflowDefinition) => WorkflowDefinition) => {
@@ -889,63 +907,86 @@ export function useEditorState(params: { id: string; model?: string | null }) {
     setFocusReq({ node, at: Date.now() });
   }, []);
 
-  /** the editor's check, then the server's, AND a save when the workflow changed — what Run and Save as preset need (a run
-   *  needs a saved workflow). The Validate button uses `validate` below, which never saves (2026-10-08). */
-  const validateAndSave = useCallback(async (): Promise<{ ok: boolean; ref: string | null }> => {
-    if (problems.length) {
-      if (problems[0].node) goto(problems[0].node);
-      return { ok: false, ref: null };
-    }
-    setBusy("validate");
-    try {
-      if (meta.readOnly || (!dirty && meta.ref)) {
-        const ref = meta.ref!;
-        invalidate(WF_KEYS.workflow(ref));
-        const a = await getWorkflow(ref);
-        const errs = a.problems ?? [];
-        setServerBanner(bannerFromValidation(def, errs.length ? { ok: false, errors: errs } : { ok: true }));
-        setServerErrors(errs);
-        return { ok: !errs.length, ref };
+  /** SAVE (Hairline, U3a 2026-10-12 — CHANGES §8.11; the toolbar has no Save: every edit is kept). The editor's own
+   *  check first; then POST / PATCH (the server's validation — a refusal's paths land on the board, nothing is saved).
+   *  A system workflow's PATCH answers the user's COPY: it is named "{name} · copy", the toast says so (§8.11's words —
+   *  the first edit's, or Edit a copy's) and the address moves to the copy. An edit made while the save is in flight
+   *  stays unsaved (the autosave sends it next). `quiet` = the autosave: no "No problems" banner after it. */
+  const saveNow = useCallback(
+    async (opts: { quiet?: boolean; copyToast?: string; force?: boolean } = {}): Promise<{ ok: boolean; ref: string | null }> => {
+      if (problems.length) {
+        if (!opts.quiet && problems[0].node) goto(problems[0].node);
+        return { ok: false, ref: null };
       }
-      const d = cleanDef(def);
-      // a system workflow: PATCH builtin:<slug> → 201, the user's copy (store.ts copy-on-edit)
-      const out = (await saveWorkflow(d, saveTargetOf(meta))) as SaveOut;
-      const now = new Date().toISOString();
-      const copied = isCopy(meta, out);
-      setCore((c) => ({ ...c, def: { ...c.def, slug: out.slug, version: out.version }, dirty: false, meta: savedMeta(c.meta, out, now) }));
-      writeDraft(out.id, null, null);
-      if (copied) {
-        const was = draftKeyOf(meta);
-        if (was) writeDraft(was, null, null);
-        toast({ kind: "ok", title: copiedWords(out) });
-        setServerBanner(okBanner(d));
+      if (!opts.force && (meta.readOnly || (!dirty && meta.ref))) return { ok: true, ref: meta.ref };
+      setBusy("validate");
+      const sent = defRef.current;
+      try {
+        const d0 = cleanDef(sent);
+        const d = meta.system ? { ...d0, name: copyNameOf(d0.name) } : d0;
+        // a system workflow: PATCH builtin:<slug> → 201, the user's copy (store.ts copy-on-edit)
+        const out = (await saveWorkflow(d, saveTargetOf(meta))) as SaveOut;
+        const now = new Date().toISOString();
+        const copied = isCopy(meta, out);
+        setCore((c) => ({ ...c, def: { ...c.def, slug: out.slug, version: out.version, ...(copied ? { name: d.name } : {}) }, dirty: c.def !== sent, meta: savedMeta(c.meta, out, now) }));
+        writeDraft(out.id, null, null);
         setServerErrors([]);
-        // the user keeps editing THEIR copy
-        router.replace(`/workflows/${out.id}`);
-        return { ok: true, ref: out.id };
-      }
-      if (!meta.id) {
-        try {
-          window.history.replaceState(null, "", `/workflows/${out.id}`);
-        } catch {
-          /* the address keeps "new" — the workflow is saved either way */
+        setServerBanner(opts.quiet ? null : okBanner(d));
+        libSeq.current++;
+        const seq = libSeq.current;
+        void getLibrary({ nodes: true })
+          .then((x) => seq === libSeq.current && setLib(x))
+          .catch(() => {});
+        if (copied) {
+          showToast(opts.copyToast ?? WF_WORDS.toastSystemEdit);
+          // the user keeps editing THEIR copy
+          router.replace(`/workflows/${out.id}`);
+          return { ok: true, ref: out.id };
         }
+        if (!meta.id) {
+          try {
+            window.history.replaceState(null, "", `/workflows/${out.id}`);
+          } catch {
+            /* the address keeps "new" — the workflow is saved either way */
+          }
+        }
+        return { ok: true, ref: out.id };
+      } catch (e) {
+        if (e instanceof WorkflowsApiError && e.errors?.length) {
+          const b = bannerFromValidation(sent, { ok: false, errors: e.errors });
+          setServerBanner(b);
+          setServerErrors(e.errors);
+          if (!opts.quiet && b.tone === "problem" && b.problem.node) goto(b.problem.node);
+        } else toast({ kind: "err", title: "Not saved", detail: e instanceof Error ? e.message : String(e) });
+        return { ok: false, ref: null };
+      } finally {
+        setBusy(null);
       }
-      setServerBanner(okBanner(d));
-      setServerErrors([]);
-      return { ok: true, ref: out.id };
-    } catch (e) {
-      if (e instanceof WorkflowsApiError && e.errors?.length) {
-        setServerBanner(bannerFromValidation(def, { ok: false, errors: e.errors }));
-        setServerErrors(e.errors);
-        const first = bannerFromValidation(def, { ok: false, errors: e.errors });
-        if (first.tone === "problem" && first.problem.node) goto(first.problem.node);
-      } else toast({ kind: "err", title: "Not saved", detail: e instanceof Error ? e.message : String(e) });
-      return { ok: false, ref: null };
-    } finally {
-      setBusy(null);
-    }
-  }, [problems, meta, dirty, def, cleanDef, goto, router]);
+    },
+    [problems, meta, dirty, cleanDef, goto, router],
+  );
+  const validateAndSave = useCallback(() => saveNow(), [saveNow]);
+
+  // the autosave: a changed workflow of the user's saves 900 ms after its last edit; a SYSTEM workflow's first edit
+  // makes the copy at once (§8.11, open point 10: any edit — a field, a node, a wire); a new workflow once it has a step.
+  // Nothing goes while the editor's own check finds a problem (the board says what), or after the server refused this
+  // very definition (the banner says why — the next edit tries again).
+  const refusedRef = useRef<WorkflowDefinition | null>(null);
+  useEffect(() => {
+    if (status !== "ready" || !dirty || meta.readOnly || problems.length || busy) return;
+    if (!meta.id && !meta.system && !def.steps.length) return;
+    if (refusedRef.current === def) return;
+    const t = setTimeout(
+      () => {
+        const at = defRef.current;
+        void saveNow({ quiet: true }).then((r) => {
+          if (!r.ok) refusedRef.current = at;
+        });
+      },
+      meta.system ? 0 : 900,
+    );
+    return () => clearTimeout(t);
+  }, [status, dirty, def, meta.readOnly, meta.id, meta.system, problems.length, busy, saveNow]);
 
   /** the Validate button: the editor's check, then the server's dry check (`POST /api/workflows/validate`) — nothing is saved */
   const validate = useCallback(async (): Promise<{ ok: boolean; ref: string | null }> => {
@@ -984,12 +1025,23 @@ export function useEditorState(params: { id: string; model?: string | null }) {
     }
   }, [problems, meta, dirty, def, cleanDef, goto]);
 
+  /** Duplicate (a workflow of the user's): a new workflow "{name} · copy" under Yours — its id (§8.11 "Duplicated under
+   *  Yours"); Edit a copy (a system workflow): the copy made and opened, "Copied under Yours · edit away" */
   const duplicate = useCallback(async (): Promise<string | null> => {
+    if (meta.system) {
+      const r = await saveNow({ copyToast: WF_WORDS.toastEditCopy, force: true, quiet: true });
+      return r.ok ? r.ref : null;
+    }
     setBusy("duplicate");
     try {
       const { slug: _s, ...rest } = cleanDef(def);
       void _s;
-      const out = await saveWorkflow({ ...rest, name: `${def.name} (copy)`.slice(0, 80), version: 1 });
+      const out = await saveWorkflow({ ...rest, name: copyNameOf(def.name), version: 1 });
+      const seq = ++libSeq.current;
+      void getLibrary({ nodes: true })
+        .then((x) => seq === libSeq.current && setLib(x))
+        .catch(() => {});
+      showToast(WF_WORDS.toastDuplicated);
       return out.id;
     } catch (e) {
       toast({ kind: "err", title: "Not duplicated", detail: e instanceof Error ? e.message : String(e) });
@@ -997,22 +1049,29 @@ export function useEditorState(params: { id: string; model?: string | null }) {
     } finally {
       setBusy(null);
     }
-  }, [def, cleanDef]);
-
-  /** Run (and Save as preset): the workflow validated — saved when changed — then the Run sheet */
-  const openSheet = useCallback(
-    async (values?: Record<string, unknown>) => {
-      if (meta.readOnly && meta.ref) {
-        runSheet.open({ workflow: meta.ref, source: "editor", ...(values ? { values } : {}) });
-        return;
-      }
-      setBusy("run");
-      const v = dirty || !meta.ref ? await validateAndSave() : { ok: true, ref: meta.ref };
-      setBusy(null);
-      if (v.ok && v.ref) runSheet.open({ workflow: v.ref, source: "editor", ...(values ? { values } : {}) });
-    },
-    [meta.readOnly, meta.ref, dirty, validateAndSave],
-  );
+  }, [def, cleanDef, meta.system, saveNow]);
+  /** the run the popover just started: the board watches it (its counts, the toolbar's status) */
+  const watchRun = useCallback((id: string) => {
+    setRun(null);
+    setItem(null);
+    setRunId(id);
+  }, []);
+  /** the library read again (a save, a preset saved / renamed / deleted): only the newest answer lands — an older read
+   *  still in flight never undoes a newer one (libSeq); `dropPreset` takes a deleted preset off at once */
+  const reloadLib = useCallback(() => {
+    const seq = ++libSeq.current;
+    void getLibrary({ nodes: true })
+      .then((x) => seq === libSeq.current && setLib(x))
+      .catch(() => {});
+  }, []);
+  const renamePresetHere = useCallback((id: string, name: string) => {
+    libSeq.current++;
+    setLib((l) => (l ? { ...l, presets: l.presets.map((p) => (p.id === id ? { ...p, name } : p)) } : l));
+  }, []);
+  const dropPreset = useCallback((id: string) => {
+    libSeq.current++;
+    setLib((l) => (l ? { ...l, presets: l.presets.filter((p) => p.id !== id) } : l));
+  }, []);
 
   // ── the node views ──
   const nodes: NodeView[] = useMemo(() => {
@@ -1022,150 +1081,55 @@ export function useEditorState(params: { id: string; model?: string | null }) {
     const all = [...problems, ...serverList];
     for (const p of all) if (p.node) problemNodes.set(p.node, [...(problemNodes.get(p.node) ?? []), p]);
     const notesOf = (id: string) => Object.fromEntries((problemNodes.get(id) ?? []).filter((p) => p.port && p.portNote).map((p) => [p.port!, p.portNote!]));
+    const neededOf = (id: string) => [...new Set((problemNodes.get(id) ?? []).filter((p) => p.port && (p.kind === "unwired" || p.kind === "nothing")).map((p) => p.port!))];
     const board = def.board?.nodes ?? {};
-    const runIn = boardRun?.inputs ?? {};
-    const charName = (cid: unknown) => characters?.find((c) => c.id === cid) ?? null;
-    // the upstream picture of each node (the working tint's colours)
-    const inputPic = (key: string): string | null => {
-      const v = runIn[key];
-      const first = Array.isArray(v) ? v.find(isUrl) : v;
-      if (!isUrl(first)) return null;
-      return mediaKindOf(first) === "video" ? posterUrlOf(first) : mediaKindOf(first) === "image" ? first : null;
-    };
-    const tintFor = (id: string): string | null => {
-      const seen = new Set<string>();
-      const queue = [id];
-      while (queue.length) {
-        const cur = queue.shift()!;
-        if (seen.has(cur)) continue;
-        seen.add(cur);
-        for (const w of graph.wires) {
-          if (w.to.node !== cur) continue;
-          const { role, key } = parseNodeId(w.from.node);
-          if (role === "input") {
-            const pic = inputPic(key);
-            if (pic) return pic;
-          } else queue.push(w.from.node);
-        }
-      }
-      return null;
-    };
-    const stepOutputs = (key: string): Obj | null => {
-      const rows = boardRun?.steps.filter((s) => s.key === key) ?? [];
-      const top = rows.find((s) => s.mapIndex === null);
-      const kid = rows.find((s) => s.mapIndex !== null && s.outputs);
-      return (top?.outputs as Obj | null) ?? (kid?.outputs as Obj | null) ?? null;
-    };
-    const badgeFor = (stepKey: string, src: string): string | null => {
-      const s = def.steps.find((x) => x.key === stepKey);
-      const res = s && boardRun ? resolveIn(boardRun, s.with?.resolution) : null;
-      const planned = s && boardRun ? resolveIn(boardRun, s.with?.duration) : null;
-      const d = durations[src] ?? (typeof planned === "number" && planned > 0 ? planned : undefined);
-      const parts = [d ? `▶ ${clock(d)}` : "▶", typeof res === "string" ? res : null].filter(Boolean);
-      return parts.join(" · ");
-    };
-
-    const place = (id: string, w: number, h: number) => ({ id, w, h });
     const sized: { id: string; w: number; h: number }[] = [];
+    const llmName = (id: string | null) => (id ? (llmModel(id)?.name ?? null) : null);
+    // a call on the model with nothing in it yet (the catalog's own estimate; the LLM catalog is read on demand)
+    const estimateLlmCall = (id: string) => (llm ? llm.estimateLlmUsd(id).usd : null);
 
-    // inputs
+    // inputs: a value of the run (the preset's) as its fields; one output socket
     for (const i of def.inputs) {
       const id = inId(i.key);
-      const b = board[i.key];
-      const w = b?.w ?? defaultWidth("input");
-      const v = runIn[i.key];
-      let media: MediaSpec | null = null;
-      if (i.type === "character" || (i.type === "list" && i.item === "character")) {
-        const cid = Array.isArray(v) ? (isObj(v[0]) ? v[0].characterId : v[0]) : isObj(v) ? v.characterId : v;
-        const c = charName(cid);
-        if (c) media = { k: "face", src: characterAvatar(c), cap: c.name };
-      } else if (v !== undefined && v !== null && i.type !== "boolean" && i.type !== "number" && i.type !== "select") media = valueMedia(v);
-      const mk = mediaKind(media, "input");
-      const mediaH = media ? (b?.h ?? defaultMediaH(mk, w)) : 0;
-      const box = boxOf({ role: "input", w, rate: false, selector: false, ins: 0, outs: 1, more: false, fold: null, mediaH });
+      const w = board[i.key]?.w ?? nodeWidth("input");
       const head: HeadWords = { kind: "input", model: inputTypeWord(i), sub: i.label ?? i.key, rate: null, selector: null, search: false, title: null };
       const outs: OutPort[] = [{ name: i.key, type: inputTypeWord(i), carry: inputCarry(i), shown: true, wired: graph.wires.some((x) => x.from.node === id) }];
-      out.push({ id, role: "input", key: i.key, n: 0, x: 0, y: 0, w, box, head, ins: [], allIns: [], outs, more: 0, expanded: false, fold: null, media, mediaH, tintSrc: null, motion: motion?.get(id) ?? null, bad: problemNodes.has(id), notes: {}, step: null, input: i });
-      sized.push(place(id, w, box.h));
+      const fields = inputFields(i);
+      const h = nodeHeight({ rows: 1, fields: fields.map((f) => fieldBox(f, typeof i.default === "string" ? i.default : null)), w, block: "none" });
+      out.push({ id, role: "input", key: i.key, n: 0, x: 0, y: 0, w, box: { w, h }, head, title: cleanLabel(i), slot: inputTag(i), paid: false, tip: null, ins: [], allIns: [], outs, fields, more: 0, expanded: false, motion: motion?.get(id) ?? null, bad: problemNodes.has(id), notes: {}, needed: [], step: null, input: i });
+      sized.push({ id, w, h });
     }
-    // steps
+    // steps: the model as the title on a paid node; sockets for what comes by a wire, fields for every other argument
     def.steps.forEach((s, k) => {
       const id = stId(s.key);
-      const b = board[boardKeyOf(id, def)];
-      const w = b?.w ?? defaultWidth("step");
+      const w = board[boardKeyOf(id, def)]?.w ?? nodeWidth("step", s.kind);
       const shape = shapeOf(s.key);
       const exp = expanded.includes(id);
       const ports = boardPorts(s, shape, graph, exp);
       const head = headWords(s, headCtx(s));
-      const ins = ports.ins.filter((p) => p.shown);
-      const outs = ports.outs.filter((p) => p.shown);
-      const mo = motion?.get(id) ?? null;
-      // media: the last run's output
-      const o = stepOutputs(s.key);
-      let media: MediaSpec | null = null;
-      if (o) {
-        if (s.kind === "measure" && typeof o.seconds === "number") media = { k: "text", mono: true, text: [clock(o.seconds), o.width && o.height ? `${o.width}×${o.height}` : null, o.fps ? `${Math.round(Number(o.fps))} fps` : null].filter(Boolean).join(" · ") };
-        else if (s.kind === "character") {
-          const srcs = ["image1", "image2", "image3"].map((x) => o[x]).filter(isUrl);
-          if (srcs.length) media = { k: "thumbs", srcs };
-        } else if (s.kind === "llm") media = valueMedia(isObj(o.json) ? o.json : o.text);
-        else if (s.kind === "template") media = valueMedia(o.text ?? null);
-        else if (s.kind === "script") media = null; // a script's values are in its card (Inputs / Outputs), not on the board
-        else if (s.kind === "gpu") {
-          const graded = Array.isArray(o.graded) ? o.graded.filter(isUrl) : [];
-          const first = graded[0] ?? (isUrl(o.image) ? o.image : null);
-          if (first) media = { k: "image", src: first, badge: `graded ×${Math.max(1, graded.length)}` };
-        } else {
-          const v = o.video ?? o.image ?? (Array.isArray(o.images) ? o.images[0] : null) ?? o.url ?? null;
-          const m0 = valueMedia(v);
-          if (m0 && (m0.k === "video" || m0.k === "image")) media = { ...m0, badge: m0.k === "video" ? badgeFor(s.key, m0.src) : null };
-        }
-      } else if (s.kind === "workflow" && boardRun) {
-        const inner = boardRun.steps.filter((x) => x.key.startsWith(`${s.key}__`) && x.outputs);
-        const last = [...inner].reverse().find((x) => x.outputs && (isUrl((x.outputs as Obj).video) || isUrl((x.outputs as Obj).image)));
-        if (last) media = valueMedia((last.outputs as Obj).video ?? (last.outputs as Obj).image);
-      }
-      if (!media && mo && (mo.motion === "running" || mo.motion === "failed")) media = { k: "tint" };
-      if (media && mo?.motion === "queued") media = { k: "tint" };
-      const mk = mediaKind(media, "step");
-      const big = s.kind === "model" || s.kind === "gpu" || s.kind === "workflow";
-      const mediaH = media ? (b?.h ?? defaultMediaH(media.k === "tint" && !big ? "text" : mk, w)) : 0;
-      const sub = s.kind === "workflow" ? subs[selectorValue(s, "workflow") ?? ""] : null;
-      const foldOpen = folds.includes(id);
-      const fold = s.kind === "workflow" ? { open: foldOpen, count: sub?.steps.length ?? 0, lines: (sub?.steps ?? []).map((x, j) => `${j + 1} ${headWords(x, headCtx(x)).kind}${headWords(x, headCtx(x)).model ? ` · ${headWords(x, headCtx(x)).model}` : ""}`) } : null;
-      const box = boxOf({ role: "step", w, rate: !!head.rate, selector: !!head.selector, ins: ins.length, outs: outs.length, more: ports.more > 0 || exp, fold: fold ? (fold.open ? fold.count : 0) : null, mediaH });
-      out.push({
-        id,
-        role: "step",
-        key: s.key,
-        n: k + 1,
-        x: 0,
-        y: 0,
-        w,
-        box,
-        head,
-        ins,
-        allIns: ports.ins,
-        outs,
-        more: ports.more,
+      const usd = meta.estimate?.steps.find((x) => x.key === s.key)?.usd ?? null;
+      const mid = s.kind === "llm" ? (selectorValue(s, "model") ?? (unpicked.includes(s.key) ? null : defaultLlm)) : s.kind === "model" ? selectorValue(s, "model") : null;
+      const entry = s.kind === "model" && mid ? catalogEntry(mid) : null;
+      const parts = stepParts(s, ports, {
         expanded: exp,
-        fold,
-        media,
-        mediaH,
-        tintSrc: tintFor(id),
-        motion: mo,
-        bad: problemNodes.has(id),
-        notes: notesOf(id),
-        step: s,
-        input: null,
+        head,
+        llmName: s.kind === "llm" ? llmName(mid) : null,
+        llmCallUsd: s.kind === "llm" ? (usd && usd > 0 ? usd : mid ? estimateLlmCall(mid) : null) : null,
+        model: entry ? { name: displayModelName(entry.name), price: lowestPrice(entry) } : null,
+        gpuUsd: s.kind === "gpu" ? usd : null,
       });
-      sized.push(place(id, w, box.h));
+      const { title, slot, paid, fields, outs, hidden } = parts;
+      const own = parts.tip;
+      const sockets = parts.sockets;
+      const needed = neededOf(id).filter((x) => sockets.some((p) => p.name === x));
+      const h = nodeHeight({ rows: rowsOf(sockets.length, outs.length), fields: fields.map((f) => fieldBox(f, f.k === "text" && f.src.t === "with" ? String(literalOf(s, f.src.port) ?? "") : null)), w, block: needed.length ? "needs" : "none" });
+      out.push({ id, role: "step", key: s.key, n: k + 1, x: 0, y: 0, w, box: { w, h }, head, title, slot, paid, tip: own, ins: sockets, allIns: ports.ins, outs, fields, more: hidden, expanded: exp, motion: motion?.get(id) ?? null, bad: problemNodes.has(id), notes: notesOf(id), needed, step: s, input: null });
+      sized.push({ id, w, h });
     });
-    // the outputs node (once there is a step)
+    // the outputs node (once there is a step): "Save video" / "Save pictures", its sockets = the outputs
     if (def.steps.length) {
       const id = OUT_ID;
-      const b = board[OUTPUTS_NODE_KEY];
-      const w = b?.w ?? defaultWidth("output");
+      const w = board[OUTPUTS_NODE_KEY]?.w ?? nodeWidth("output");
       const ins: InPort[] = def.outputs.map((o) => {
         const ws = graph.wires.filter((x) => x.to.node === OUT_ID && x.to.port === o.key);
         const from = refFrom(o.from);
@@ -1181,31 +1145,51 @@ export function useEditorState(params: { id: string; model?: string | null }) {
       });
       const first = def.outputs[0];
       const v = first && boardRun?.outputs ? boardRun.outputs[first.key] : undefined;
-      let media = valueMedia(v);
-      if (media && media.k === "video") {
-        const producer = refFrom(first.from);
-        media = { ...media, badge: producer ? badgeFor(parseNodeId(producer.node).key, media.src) : null };
-      }
-      const mo = motion?.get(id) ?? null;
-      if (!media && mo && mo.motion !== "queued" && boardRun && !isTerminalRun(boardRun.status)) media = { k: "tint" };
-      const mk = mediaKind(media, "output");
-      const mediaH = media ? (b?.h ?? defaultMediaH(mk, w)) : 0;
-      const box = boxOf({ role: "output", w, rate: true, selector: false, ins: ins.length, outs: 0, more: true, fold: null, mediaH });
-      out.push({ id, role: "output", key: OUTPUTS_NODE_KEY, n: 0, x: 0, y: 0, w, box, head: { kind: "Output", model: null, sub: "the run’s result", rate: "the Feed shows its first port", selector: null, search: false, title: null }, ins, allIns: ins, outs: [], more: 0, expanded: false, fold: null, media, mediaH, tintSrc: tintFor(id), motion: mo, bad: problemNodes.has(id), notes: notesOf(id), step: null, input: null });
-      sized.push(place(id, w, box.h));
+      const m = valueMedia(v);
+      const fields: NodeField[] = [{ k: "value", label: "name", text: def.slug ?? "run" }];
+      const pic = m && m.k === "video" ? m.poster : m && m.k === "image" ? m.src : null;
+      if (pic) fields.push({ k: "preview", w: 110, h: 196, url: pic });
+      const kindOut = ins[0] ? (/video/.test(ins[0].type) ? "video" : /image|graded|picture/.test(ins[0].type) ? "image" : /audio/.test(ins[0].type) ? "audio" : null) : null;
+      const head: HeadWords = { kind: "Output", model: null, sub: "", rate: null, selector: null, search: false, title: null };
+      const h = nodeHeight({ rows: rowsOf(ins.length, 0) + 1, fields: fields.map((f) => fieldBox(f, null)), w, block: "none" });
+      out.push({ id, role: "output", key: OUTPUTS_NODE_KEY, n: 0, x: 0, y: 0, w, box: { w, h }, head, title: outputTitle(kindOut), slot: "Output", paid: false, tip: null, ins, allIns: ins, outs: [], fields, more: 0, expanded: false, motion: motion?.get(id) ?? null, bad: problemNodes.has(id), notes: notesOf(id), needed: [], step: null, input: null });
+      sized.push({ id, w, h });
+    }
+    // a height the board keeps (a corner resize — Daniel, 2026-10-12): drawn at it, never under the header and the socket
+    // rows (the fields scroll inside a shorter node)
+    for (const n of out) {
+      const bh = board[boardKeyOf(n.id, def)]?.h;
+      if (typeof bh !== "number" || !(bh > 0)) continue;
+      n.box = { w: n.w, h: Math.max(bh, minNodeH(rowsOf(n.ins.length, n.outs.length))) };
+      n.fixedH = true;
+      const sz = sized.find((x) => x.id === n.id);
+      if (sz) sz.h = n.box.h;
     }
     // positions: the board's, else Tidy's (a workflow with no board; a node the board does not know)
     const missing = out.some((n) => !board[boardKeyOf(n.id, def)]);
-    const auto = missing ? tidy(def, (id) => sized.find((x) => x.id === id) ?? { w: NODE.stepW, h: 120 }) : {};
+    const auto = missing ? tidy(def, (id) => sized.find((x) => x.id === id) ?? { w: 240, h: 120 }) : {};
     for (const n of out) {
       const bk = boardKeyOf(n.id, def);
-      const p = board[bk] ?? auto[bk] ?? { x: 24, y: 24 };
-      n.x = p.x;
-      n.y = p.y;
+      const pos = board[bk] ?? auto[bk] ?? { x: 24, y: 24 };
+      n.x = pos.x;
+      n.y = pos.y;
     }
     return out;
-  }, [status, def, problems, serverList, boardRun, characters, graph, shapeOf, expanded, headCtx, motion, subs, folds, durations]);
+  }, [status, def, problems, serverList, boardRun, graph, shapeOf, expanded, headCtx, motion, unpicked, defaultLlm, llmModel, catalogEntry, meta.estimate, llm]);
 
+  /** + input / + output on a Script (§8.8): one port added to its declaration (the engine validates it at the save) */
+  const addScriptPort = useCallback(
+    (step: string, side: "inputs" | "outputs", key: string, type: string) =>
+      commit((d) => {
+        const s0 = d.steps.find((x) => x.key === step);
+        const r = s0 ? readScriptPorts(s0.with?.ports) : null;
+        const cur = r && r.ok ? r.ports : { inputs: [], outputs: [] };
+        if ([...cur.inputs, ...cur.outputs].some((p) => p.key === key)) return d;
+        const add = { key, type: type as ScriptPortSpecType };
+        return editScriptPorts(d, step, side === "inputs" ? { inputs: [...cur.inputs, add], outputs: cur.outputs } : { inputs: cur.inputs, outputs: [...cur.outputs, add] });
+      }),
+    [commit],
+  );
   const setDuration = useCallback((src: string, s: number) => setDurations((d) => (d[src] ? d : { ...d, [src]: s })), []);
   const toggleExpanded = useCallback((id: string) => setExpanded((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id])), []);
   const toggleFold = useCallback((id: string) => setFolds((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id])), []);
@@ -1216,6 +1200,8 @@ export function useEditorState(params: { id: string; model?: string | null }) {
     def,
     meta,
     dirty,
+    writing,
+    fresh,
     canUndo: core.past.length > 0,
     canRedo: core.future.length > 0,
     graph,
@@ -1261,8 +1247,13 @@ export function useEditorState(params: { id: string; model?: string | null }) {
       redo,
       validate,
       validateAndSave,
+      saveNow,
       duplicate,
-      openSheet,
+      watchRun,
+      reloadLib,
+      dropPreset,
+      renamePresetHere,
+      addScriptPort,
       setDuration,
       toggleExpanded,
       toggleFold,

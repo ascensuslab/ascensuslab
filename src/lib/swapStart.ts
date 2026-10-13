@@ -42,7 +42,7 @@
 //   7. the graph is submitted to RunPod with that r2_prefix and the webhook
 //      (/api/webhooks/runpod?token=…&gen=<id>, when the app has a public base) → the jobRef;
 //   8. the row is stamped provider_job_id + processing.
-// Bulk › Photos (docs/BULK_SWAP.md, 2026-09-29) starts each photo here too (/api/bulk/generate-swap,
+// Bulk › Photos (docs/BULK_SWAP.md, 2026-09-29) started each photo here too (its generate route, retired in U8 with Bulk;
 // the one-click path): `refsOverride` runs the batch's SNAPSHOT of the pictures (resolveSwapSlots —
 // a picture removed since runs its snapshot URL, the clothing and extras are the snapshot's URLs),
 // `megapixels` the batch's, and `bulk` links the row to its batch (the batch_id column +

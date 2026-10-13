@@ -1,6 +1,6 @@
 // The wardrobe library — SERVER ONLY reads on the service-role client, always scoped by user_id
 // (wardrobe_items has only a select-own RLS policy): getWardrobeItemForUser (how /api/wardrobe,
-// /api/characters and /api/bulk/batch-wan check an id they were given), listWardrobeForUser,
+// /api/characters checks an id it was given), listWardrobeForUser,
 // listWardrobeItemsByIds (the characters' default outfits, batched) and wardrobePrefix — the R2
 // folder of the user's library uploads.
 //
@@ -24,12 +24,15 @@
 // quality / labelFolder / season in SQL (tags @> / &&, labels @> {…} — the GIN indexes); color / setting /
 // unlabelled in memory (a substring of any element: "blue" finds "dark blue").
 
+import { pictureProblem, probePicture, type PictureFacts } from "@/lib/picturePreflight";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   WARDROBE_FOLDER_ERROR,
   WARDROBE_FOLDER_MAX,
   isWardrobeKind,
   normalizeFolder,
+  topKindOf,
+  type WardrobeFolderRow,
   type WardrobeItem,
   type WardrobeKind,
 } from "@/lib/wardrobe";
@@ -46,7 +49,9 @@ const CHECK_VIOLATION = "23514";
 const KIND_CHECK = "wardrobe_items_kind_check";
 
 /** The columns of the WardrobeItem type. */
-export const WARDROBE_COLS = "id, user_id, kind, folder, url, name, width, height, sort, created_at, labels, tags";
+export const WARDROBE_COLS = "id, user_id, kind, folder, url, name, width, height, sort, created_at, labels, tags, made_by";
+/** phase-ap: the Library's folders that exist without pictures */
+export const LIBRARY_FOLDERS_MIGRATION = "run supabase/phase-ap-library-folders.sql";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -58,6 +63,7 @@ export function toWardrobeItem(row: unknown): WardrobeItem & { labels: Record<st
     ...(r as unknown as WardrobeItem),
     labels: isObj(r.labels) ? r.labels : {},
     tags: Array.isArray(r.tags) ? r.tags.filter((t): t is string => typeof t === "string") : [],
+    made_by: r.made_by === "agent" ? "agent" : "user",
   };
 }
 
@@ -65,6 +71,7 @@ export function toWardrobeItem(row: unknown): WardrobeItem & { labels: Record<st
 export class WardrobeDbError extends Error {}
 export function wardrobeDbError(error: { code?: string | null; message: string }): WardrobeDbError {
   if (MISSING.has(error.code ?? "")) {
+    if (/made_by|wardrobe_folders/.test(error.message)) return new WardrobeDbError(LIBRARY_FOLDERS_MIGRATION);
     return new WardrobeDbError(/labels|tags|labelled_at/.test(error.message) ? WARDROBE_LABELS_MIGRATION : WARDROBE_MIGRATION);
   }
   if (error.code === CHECK_VIOLATION && error.message.includes(KIND_CHECK)) return new WardrobeDbError(WARDROBE_MISC_MIGRATION);
@@ -256,11 +263,16 @@ export async function updateWardrobeItem(
 ): Promise<WardrobeItem | null> {
   const item = await getWardrobeItemForUser(admin, userId, id);
   if (!item) return null;
-  const patch: { folder?: string; sort?: number; name?: string | null } = {};
+  const patch: { folder?: string; sort?: number; name?: string | null; kind?: WardrobeKind } = {};
   if (change.folder !== undefined && change.folder !== item.folder) {
     patch.folder = change.folder;
+    // phase-ap (the Library, U5): the kinds are top-level folders — a picture moved under "outfits/…",
+    // "backgrounds/…" or "props/…" takes that folder's kind (the old kind-scoped readers follow it); moved anywhere
+    // else (a character's folder, an agent's) it keeps its kind
+    const k = topKindOf(change.folder);
+    if (k && k !== item.kind) patch.kind = k;
     // moved without a sort: last in its new folder
-    if (change.sort === undefined) patch.sort = await nextWardrobeSort(admin, userId, item.kind, change.folder);
+    if (change.sort === undefined) patch.sort = await nextWardrobeSort(admin, userId, patch.kind ?? item.kind, change.folder);
   }
   if (typeof change.sort === "number") patch.sort = change.sort;
   if (change.name !== undefined) patch.name = change.name;
@@ -327,6 +339,82 @@ export async function deleteWardrobeItem(admin: SupabaseClient, userId: string, 
   const { data, error } = await admin.from("wardrobe_items").delete().eq("id", id).eq("user_id", userId).select("id");
   if (error) throw wardrobeDbError(error);
   return !!data?.length;
+}
+
+/** E3: a folder the AGENT puts a picture into (or moves one to) that did not exist — no picture in it or under it, no
+ *  wardrobe_folders row — gets a row made_by 'agent' (the Library tree's sparkle). The three top words never get one; a
+ *  folder that already exists is left as it is (never re-marked as the agent's). → true when a row was made. */
+export async function ensureAgentFolder(admin: SupabaseClient, userId: string, path: string): Promise<boolean> {
+  if (!path || (["outfits", "backgrounds", "props"] as readonly string[]).includes(path)) return false;
+  const like = `${path.replace(/[\\%_]/g, (c) => `\\${c}`)}/%`;
+  const [inIt, under, row] = await Promise.all([
+    admin.from("wardrobe_items").select("id").eq("user_id", userId).eq("folder", path).limit(1),
+    admin.from("wardrobe_items").select("id").eq("user_id", userId).like("folder", like).limit(1),
+    admin.from("wardrobe_folders").select("path").eq("user_id", userId).eq("path", path).limit(1),
+  ]);
+  for (const r of [inIt, under, row]) if (r.error) throw wardrobeDbError(r.error);
+  if (inIt.data?.length || under.data?.length || row.data?.length) return false;
+  await createWardrobeFolder(admin, userId, path, "agent");
+  return true;
+}
+
+// ── the Library upload's pre-flight (Hairline E3, 2026-10-12; src/lib/picturePreflight.ts) ───────────────────────────
+/** A picture about to enter the Library (or a character's references): JPEG / PNG / WebP, ≥ 240 × 240 px — read from
+ *  the file itself, never trusted from the caller. → its size, or the sentence refusing it (nothing is ever converted
+ *  or upscaled). A file that could not be read at all → the sentence too (nothing is written on a guess). */
+export async function checkLibraryPicture(
+  url: string,
+  probe: (url: string) => Promise<PictureFacts | null> = (u) => probePicture(u),
+): Promise<{ ok: true; width: number; height: number } | { ok: false; error: string }> {
+  let facts: PictureFacts | null;
+  try {
+    facts = await probe(url);
+  } catch (e) {
+    return { ok: false, error: `The picture could not be read to check it (${e instanceof Error ? e.message : String(e)}); try again.` };
+  }
+  const no = pictureProblem(facts);
+  if (no || !facts || facts.width === null || facts.height === null) return { ok: false, error: no ?? "The picture could not be read." };
+  return { ok: true, width: facts.width, height: facts.height };
+}
+
+// ── the Library's folders (phase-ap, 2026-10-12 — Hairline U5) ───────────────────────────────────────────
+/** The user's folders that exist without pictures (wardrobe_folders), in path order. */
+export async function listWardrobeFolders(admin: SupabaseClient, userId: string): Promise<WardrobeFolderRow[]> {
+  const rows = await drain<unknown>((from, to) =>
+    admin
+      .from("wardrobe_folders")
+      .select("path, made_by, created_at")
+      .eq("user_id", userId)
+      .order("path", { ascending: true })
+      .range(from, to),
+  );
+  return rows.filter(isObj).map((r) => ({
+    path: String(r.path),
+    made_by: r.made_by === "agent" ? "agent" : "user",
+    created_at: String(r.created_at),
+  }));
+}
+
+/** Make a folder for the user (a path already in its stored form, not ""): kept as it is when it exists. */
+export async function createWardrobeFolder(
+  admin: SupabaseClient,
+  userId: string,
+  path: string,
+  madeBy: WardrobeFolderRow["made_by"] = "user",
+): Promise<WardrobeFolderRow> {
+  const { error } = await admin
+    .from("wardrobe_folders")
+    .upsert({ user_id: userId, path, made_by: madeBy }, { onConflict: "user_id,path", ignoreDuplicates: true });
+  if (error) throw wardrobeDbError(error);
+  const { data, error: e2 } = await admin
+    .from("wardrobe_folders")
+    .select("path, made_by, created_at")
+    .eq("user_id", userId)
+    .eq("path", path)
+    .maybeSingle();
+  if (e2) throw wardrobeDbError(e2);
+  const r = (data ?? {}) as Obj;
+  return { path, made_by: r.made_by === "agent" ? "agent" : "user", created_at: String(r.created_at ?? new Date().toISOString()) };
 }
 
 // ── labels (2026-10-03; supabase/phase-al-wardrobe-labels.sql, docs/MCP.md "Wardrobe labels") ────────────────────

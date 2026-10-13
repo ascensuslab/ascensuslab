@@ -8,8 +8,8 @@
 // ago", "Download all"; under it the stories in story order (oldest first) as the grid's 9:16 tiles — a video is
 // its poster (LazyVideo: plays muted on hover) with the ▶ + length badge, a photo the full JPEG. Every tile has a
 // download button bottom-right, always visible (phone too — a real <button> beside the tile's, not inside it), that
-// saves that ONE file without opening anything; a click anywhere else opens MediaLightbox (the app's viewer:
-// ← →, the strip, sound) over the highlight's stories.
+// saves that ONE file without opening anything; a click anywhere else opens the Hairline Lightbox (Trending's variant:
+// ← →, the strip, sound) over the highlight's stories (U8, 2026-10-13 — was the old MediaLightbox).
 // Downloads never touch the agency's host from the browser (it sends no CORS header to realstagram.ai — it
 // reflects only localhost, so a dev browser would hide a prod failure): POST /api/trending/copy { highlight } copies
 // the file(s) to our storage (originals byte for byte, HEAD-and-reuse; keyed by scraped_at so a re-scrape never
@@ -19,15 +19,12 @@
 // exactly that burst): copies in chunks of CHUNK_FILES ("Copying 8 of 58…"), a chunk that fails is retried file by
 // file and a dead file is skipped (said in a toast), then zip.ts's zipFiles → "{handle}-highlight-{slug}-{date}.zip"
 // with a manifest.json. The copy route answering 409 (re-scraped since the page read it) or 404 (gone) → a toast and
-// the highlights reload. The viewer is MediaLightbox driven by props only: `url: null` hides its own ↓ (that one
-// would fetch the agency's file), the stage is drawn by renderMedia, the strip by thumb / poster, and our ↓ is
-// topExtra (desktop), the rail's Download button (phone: the rail is the column under the video) and `D`.
+// the highlights reload. The viewer's Download original is `onDownload` → downloadOne (our copy, never the agency's
+// file); the story's facts are its Reel rows.
 
 import { useEffect, useState } from "react";
 import GridTile from "@/components/ui/GridTile";
-import MediaLightbox, { type LightboxItem } from "@/components/ui/MediaLightbox";
-import { Group } from "@/components/ui/Group";
-import { KV } from "@/components/ui/unified";
+import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import { toast } from "@/components/ui/feedback";
 import { zipFiles } from "@/lib/zip";
 import { fmtClock, relTime } from "@/lib/trending/format";
@@ -294,8 +291,31 @@ export function TrendingHighlights({
   // the viewer: the open highlight's stories (ids "<highlight id>#<n>")
   const openHl = open ? (hls.find((h) => open.startsWith(`${h.id}#`)) ?? null) : null;
   const nOf = (id: string) => Number(id.slice(id.lastIndexOf("#") + 1));
-  const lbItems: LightboxItem[] = openHl
-    ? openHl.media.map((m, n) => ({ id: `${openHl.id}#${n}`, url: null, video: m.kind === "video", thumb: m.kind === "video" ? (m.poster_url ?? m.url) : m.url, poster: m.poster_url }))
+  // the Hairline lightbox, Trending's variant (U8, 2026-10-13: the old MediaLightbox went): the agency's file plays on the
+  // stage; Download original copies it to our storage first (downloadOne — the browser never fetches the agency's host)
+  const lbItems: LbItem[] = openHl
+    ? openHl.media.map((m, n) => ({
+        key: `${openHl.id}#${n}`,
+        url: m.url,
+        video: m.kind === "video",
+        ar: 9 / 16,
+        ratio: "9:16",
+        id: `${n + 1} / ${openHl.media.length}`,
+        name: `@${handle}`,
+        sub: openHl.title || "Highlight",
+        seconds: m.duration_seconds ?? 0,
+        sources: [],
+        info: [
+          { label: "Story", value: `${n + 1} of ${openHl.media.length}` },
+          { label: "Kind", value: m.kind === "video" ? `video${m.duration_seconds ? ` · ${fmtClock(m.duration_seconds)}` : ""}` : "photo" },
+          { label: "Posted", value: dayOf(m.taken_at) },
+          ...(openHl.scraped_at ? [{ label: "Scraped", value: relTime(openHl.scraped_at, Math.max(now, Date.parse(openHl.scraped_at))) }] : []),
+        ],
+        file: { type: m.kind === "video" ? "MP4" : "JPG" },
+        link: openHl.original_url ? { href: openHl.original_url, external: true } : null,
+        thumb: m.kind === "video" ? (m.poster_url ?? m.url) : m.url,
+        ...(m.poster_url ? { poster: m.poster_url } : {}),
+      }))
     : [];
   const dlButton = (hl: TrendingHighlight, n: number, cls: string, label?: string) => {
     const on = busy[`${hl.id}#${n}`] !== undefined;
@@ -378,53 +398,12 @@ export function TrendingHighlights({
           </section>
         );
       })}
-      <MediaLightbox
+      <Lightbox
         items={lbItems}
-        openId={openHl ? open : null}
+        openKey={openHl ? open : null}
         onOpen={setOpen}
-        topLeft={() => `@${handle}`}
-        kindLabel={(it) => (it.video ? "video" : "photo")}
-        topContext={openHl?.title || "highlight"}
-        keysLine="← → · d · i · esc"
-        renderMedia={(it) => {
-          const m = openHl?.media[nOf(it.id)];
-          if (!m) return null;
-          return m.kind === "video" ? (
-            <video key={m.url} className="rs-lb-media vid" src={m.url} poster={m.poster_url ?? undefined} controls loop playsInline autoPlay />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={m.url} className="rs-lb-media" src={m.url} alt="" />
-          );
-        }}
-        topExtra={(it) => (openHl ? dlButton(openHl, nOf(it.id), "dl") : null)}
-        extraKeys={(e, it) => {
-          if (!openHl || e.metaKey || e.ctrlKey || e.altKey || (e.key !== "d" && e.key !== "D")) return false;
-          e.preventDefault();
-          void downloadOne(openHl, nOf(it.id));
-          return true;
-        }}
-        renderRail={(it) => {
-          if (!openHl) return null;
-          const n = nOf(it.id);
-          const m = openHl.media[n];
-          if (!m) return null;
-          return (
-            <div className="st-tr-hlrail">
-              <Group title={openHl.title || "Highlight"}>
-                <KV k="story" v={`${n + 1} of ${openHl.media.length}`} />
-                <KV k="kind" v={m.kind === "video" ? `video${m.duration_seconds ? ` · ${fmtClock(m.duration_seconds)}` : ""}` : "photo"} />
-                <KV k="posted" v={dayOf(m.taken_at)} />
-                <KV k="scraped" v={openHl.scraped_at ? `${relTime(openHl.scraped_at, Math.max(now, Date.parse(openHl.scraped_at)))}${openHl.scraped_by ? ` · ${openHl.scraped_by}` : ""}` : "—"} />
-              </Group>
-              {dlButton(openHl, n, "st-btn primary st-tr-hlraildl", "Download")}
-              {openHl.original_url && (
-                <a className="st-link" href={openHl.original_url} target="_blank" rel="noreferrer noopener">
-                  Open on Instagram ↗
-                </a>
-              )}
-            </div>
-          );
-        }}
+        variant="trending"
+        onDownload={(it) => (openHl ? downloadOne(openHl, nOf(it.key)) : undefined)}
       />
     </>
   );

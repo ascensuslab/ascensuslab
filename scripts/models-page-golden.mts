@@ -2,34 +2,32 @@
 // CHANGES.md "Models", chosen 1a, phone 1c): offline (fetch blocked), no browser. The page's pure parts and its components
 // rendered to a string (react-dom/server — effects never run: what a page paints first), on the saved schemas
 // (scripts/fixtures/models/) normalised by slice A's normalizeSchema and the committed snapshot:
-//   A  FieldRow per kind — a textarea with its "412 / 2,500" counter, a seg (≤ 5 options; numbers in mono), a dropdown
-//      (> 5; a duration's "5 s", "Smart" kept; a slider that keeps its enum), a toggle "on" / "off", a slider + its mono
-//      box, a number (a seed's "random each run"), an upload ("Drop an image · or click", the accept, filled: a picture
-//      through thumbUrl, a video as its still, a sound as the glyph), uploads ("1 / 14", the add slot, none at the
-//      maximum), a json list ("+ Add an element · 0 / 6"), one JSON value, "required", the description's clamp + title;
-//      SchemaForm — hidden fields never rendered, the "Advanced N" fold closed by default, its fields under it when open
+//   (A FieldRow and SchemaForm went with the old /models page and the Run sheet — U8)
 //   B  the form's data — controlOf, initialValues (the defaults), valuesFrom (an example / a run → the form), inputsOf
 //      (Wan's refers[{ url, type }], numbers, JSON, empties left out), missingOf (labels, in order), estimateInputs
 //      (data: URIs left out), estimableInputs + slice A's validateInputs / estimateUsd (the estimate route's flow)
-//   C  the run column — blockedReasons' order and words; costView's "≈ " / "≤ " rules and the note ("1080P · Sound
-//      enabled · $0.143 / s × 5 s", smart length, characters, "per run"); tierRows ("4 price tiers", the matched one
-//      lit); ModelRun rendered: the reasons replace the note, Run at aria-disabled, "Run ⌘⏎" last; the phone bar
+//   C  the run column's words — blockedReasons' order and words; costView's "≈ " / "≤ " rules and the note ("1080P · Sound
+//      enabled · $0.143 / s × 5 s", smart length, characters, "per run"); tierRows ("4 price tiers", the matched one lit)
 //   D  the picker — fmtRate / fmtCost, lowestPrice on the real catalog ("$0.0952 / s", "$0.028 / image", "$0.10 / 1K
 //      chars"), pickerTag (HOT only), vendorName, pickerGroups (curated by default + "+ N more · search to find them", "Show all",
 //      the search over every model, the kinds, "Nothing matches “q”"); ModelPicker rendered on the real lists
-//   E  the runs — runStage / runWhen / runCostText / runAgent; ModelRuns rendered (queued, generating: the blurred
-//      input + the tint, done video / image / sound, failed "failed · nothing charged" + the reason verbatim, the
-//      agent's plug + "mac"), the empty states' exact strings; the lightbox's rail (Cost "$0.48 · on your key", Time,
-//      Length, Why, Inputs sent N, Reuse · Download)
-//   F  the shell — the dock's Models item between Batch monitor and Trending, its title; destOf("/models"); the
-//      Account sheet's phone-only Models row; History's Reuse on a run → /models?run=<id> (runHref, canReuse /
-//      reuseHref) and the page consuming the param (readRunParam / withoutRunParam); ModelsNext's first paint
-//   G  every render above: no provider name in any string; no <video> at rest (the lightbox's stage is the one)
+//   E  the runs' words — runStage / runWhen / runCostText / runAgent / runLength / runAspect / runTime
+//   F  the shell and the routes — the strip's Playground tab → /playground (U4, 2026-10-12), third of seven; /playground,
+//      /playground/<id> and the old /models light it; the phone tab bar has no Playground tab; History's Reuse on a run →
+//      /playground?run=<id> → /playground/<model>?run=<id>; /models redirects; RunHandoff hands a model's Run to the page
+//   H  the catalogue (U4 — Hairline README §4): the capability of 10 known entries, the price units ("· your key" / "· app",
+//      never a zero), the twins / names / versions, the ids shown (the provider's own as realstagram/…), the used counts,
+//      the account's rows → models, the order, the filter counts over the 413, the filters, the sizes; CatalogView rendered
+//      (grid, list, −, no match, the phone's toggles)
+//   I  one model (U4 — README §5): Wan 3.0 Prime's panel from its schema (Prompt, Video + Images from refers, the Settings
+//      rows, the Seed), the media edits, the counter, the footer's estimate and the cost note from the real tiers, the
+//      tries and their status words, Next, the prefill / hand-off, Reset, the seed; InputsPanel rendered (desktop, phone)
+//   G  every render above: no provider name in any string; no <video> at rest
 //   npm run models:page-golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { CatalogEntry, CatalogModel, FieldSpec, ModelEstimate, RunParams } from "@/lib/models/types";
+import type { CatalogEntry, CatalogModel, ModelEstimate, RunParams } from "@/lib/models/types";
 import type { Job } from "@/lib/jobs";
 
 process.env.CLOUDFLARE_R2_PUBLIC_URL = "https://storage.realstagram.ai";
@@ -41,15 +39,15 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 const { normalizeSchema, exampleInputsFrom } = await import("@/lib/models/schema");
 const { validateInputs, estimateUsd } = await import("@/lib/models/validate");
 const view = await import("@/components/models/modelsView");
-const FieldRowMod = await import("@/components/models/FieldRow");
-const SchemaFormMod = await import("@/components/models/SchemaForm");
-const ModelRunMod = await import("@/components/models/ModelRun");
-const ModelRunsMod = await import("@/components/models/ModelRuns");
 const ModelPickerMod = await import("@/components/models/ModelPicker");
-const ModelLightboxMod = await import("@/components/models/ModelLightbox");
-const ModelsNextMod = await import("@/components/models/ModelsNext");
-const { dockItems } = await import("@/components/rail/Dock");
-const { destOf } = await import("@/components/rail/AppShell");
+// the Playground (slice U4, 2026-10-12): the catalogue and the one-model page
+const cat = await import("@/components/playground/catalogView");
+const pg = await import("@/components/playground/modelPageView");
+const CatalogMod = await import("@/components/playground/Catalog");
+const InputsPanelMod = await import("@/components/playground/InputsPanel");
+const { STRIP_TABS } = await import("@/components/shell/Strip");
+const { TAB_BAR } = await import("@/components/shell/TabBar");
+const { destOf } = await import("@/components/shell/AppShell");
 const snapshot = (await import("@/lib/models/catalog.snapshot.json")).default as unknown as { models: CatalogEntry[] };
 const curatedJson = (await import("@/lib/models/curated.json")).default as unknown as Record<string, NonNullable<CatalogEntry["curated"]>>;
 
@@ -59,13 +57,13 @@ const comp = (m: unknown): AnyComp => {
   const d = (m as { default?: unknown }).default;
   return (typeof d === "function" ? d : (d as { default: unknown }).default) as AnyComp;
 };
-const FieldRow = comp(FieldRowMod);
-const SchemaForm = comp(SchemaFormMod);
-const ModelRun = comp(ModelRunMod);
-const ModelRuns = comp(ModelRunsMod);
 const ModelPicker = comp(ModelPickerMod);
-const ModelLightbox = comp(ModelLightboxMod);
-const ModelsNext = comp(ModelsNextMod);
+const named = (m: unknown, n: string): AnyComp => {
+  const o = m as Record<string, unknown> & { default?: Record<string, unknown> };
+  return (o[n] ?? o.default?.[n]) as AnyComp;
+};
+const CatalogView = named(CatalogMod, "CatalogView");
+const InputsPanel = comp(InputsPanelMod);
 
 let pass = 0;
 let fail = 0;
@@ -80,7 +78,6 @@ function check(name: string, got: unknown, want: unknown) {
 }
 const count = (html: string, needle: string | RegExp) =>
   typeof needle === "string" ? html.split(needle).length - 1 : (html.match(new RegExp(needle.source, "g")) ?? []).length;
-const imgSrcs = (html: string) => [...html.matchAll(/<img [^>]*src="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
 /** the visible text of a render (tags out, entities back) */
 const text = (html: string) =>
   html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
@@ -113,109 +110,11 @@ const KLING = modelOf("kwaivgi/kling-v3.0-pro/image-to-video");
 const WAN = modelOf("alibaba/wan-3.0-prime/reference-to-video");
 const NANO = modelOf("google/nano-banana-2/edit-developer");
 const ELEVEN = modelOf("elevenlabs/v3/text-to-speech");
-const SEEDANCE = modelOf("bytedance/seedance-2.5/image-to-video");
 const field = (m: CatalogModel, name: string) => m.fields.find((f) => f.name === name)!;
 const noop = () => {};
-const row = (f: FieldSpec, value: unknown, extra: Record<string, unknown> = {}) =>
-  render(`FieldRow ${f.name}`, el(FieldRow, { f, value, onChange: noop, onFiles: noop, ...extra }));
 
-// ── A · FieldRow per kind ──────────────────────────────────────────────────────────────────────────────────────────
-{
-  const prompt = field(KLING, "prompt");
-  check("fixture: Kling's prompt is a textarea with a 2,500 maximum", [prompt.kind, prompt.maxLength], ["textarea", 2500]);
-  const ta = row(prompt, "x".repeat(412));
-  check("textarea: the Textarea (rs-textarea md-ta)", count(ta, /<textarea class="rs-textarea md-ta"/), 1);
-  check("textarea: the counter \"412 / 2,500\" in mono", count(ta, '<span class="c num">412 / 2,500</span>'), 1);
-  check("textarea: the label", count(ta, '<span class="l">Prompt</span>'), 1);
-  check("textarea: not required → no \"required\"", count(ta, ">required<"), 0);
-  check("textarea: the description clamped, all of it on hover", count(ta, /<span class="md-f-desc" title="The positive prompt[^"]*">/), 1);
-  const noMax = row(field(KLING, "negative_prompt"), "");
-  check("textarea without a maximum: no counter", count(noMax, 'class="c num"'), 0);
-  const req = row(field(WAN, "prompt"), "");
-  check("required: \"required\" in the head", count(req, '<span class="r">required</span>'), 1);
-
-  const res = row(field(KLING, "resolution"), "1080P");
-  check("select ≤ 5: the seg (.st-seg md-seg), one radio per option", [count(res, 'class="st-seg md-seg"'), count(res, 'role="radio"')], [1, 2]);
-  check("select ≤ 5: the value is on", count(res, /aria-checked="true" class="on">1080P</), 1);
-  const nums = row(field(NANO, "resolution"), "2k");
-  check("select ≤ 5: string values are not mono", count(nums, 'class="num"'), 0);
-  const numSeg: FieldSpec = { name: "num_images", label: "Num images", description: "", kind: "select", required: false, options: [1, 2, 3, 4].map((n) => ({ value: n, label: String(n) })) };
-  const ns = row(numSeg, 2);
-  check("select ≤ 5: number values in mono, the value on", [count(ns, 'class="num"'), count(ns, 'class="on num">2<')], [3, 1]);
-
-  const dur = row(field(KLING, "duration"), 5);
-  check("select > 5: a dropdown", [count(dur, "<select"), count(dur, "<option")], [1, 13]);
-  check("dropdown: a numeric duration reads \"5 s\"", count(dur, '<option value="5" selected="">5 s</option>'), 1);
-  check("dropdown: the chevron is drawn in the tokens (an svg, not a data: URL)", count(dur, 'class="md-chev"'), 1);
-  const wanDur = row(field(WAN, "duration"), -1);
-  check("dropdown: Wan's -1 keeps its label \"Smart\"", count(wanDur, '<option value="-1" selected="">Smart</option>'), 1);
-  const empty = row(field(NANO, "aspect_ratio"), "");
-  check("dropdown with no value: \"Select\" first", count(empty, '<option value="" selected="">Select</option>'), 1);
-  const sd = field(SEEDANCE, "duration");
-  check("fixture: Seedance's duration is a slider that keeps its enum", [sd.kind, (sd.options?.length ?? 0) > 5], ["slider", true]);
-  check("a slider with an enum is a dropdown", view.controlOf(sd), "dropdown");
-
-  const snd = row(field(KLING, "sound"), true);
-  check("boolean on: .st-toggle on + \"on\"", [count(snd, '<span class="st-toggle on" aria-hidden="true"></span>on'), count(snd, 'role="switch"')], [1, 1]);
-  const off = row(field(KLING, "multi_shot"), false);
-  check("boolean off: .st-toggle + \"off\"", count(off, '<span class="st-toggle" aria-hidden="true"></span>off'), 1);
-
-  const cfg = row(field(KLING, "cfg_scale"), 0.5);
-  check("slider: the range + its value in a mono box", [count(cfg, 'type="range"'), count(cfg, '<span class="md-rbox num">0.50</span>')], [1, 1]);
-  check("slider: the step's decimals", [FieldRowMod.sliderText(0.5, 0.01), FieldRowMod.sliderText(3, 1), FieldRowMod.sliderText(3, undefined)], ["0.50", "3", "3"]);
-
-  const seed = row(field(WAN, "seed"), "");
-  check("integer seed: a mono field, \"random each run\" when empty", count(seed, /<input class="md-num" inputMode="numeric" placeholder="random each run" aria-label="Seed" value=""\/>/), 1);
-  const steps: FieldSpec = { name: "steps", label: "Steps", description: "", kind: "integer", required: false };
-  check("another integer: no placeholder", count(row(steps, "30"), "placeholder"), 0);
-
-  const img = field(KLING, "image");
-  const up0 = row(img, "");
-  check("upload empty: the 104×140 .st-dash", count(up0, 'class="st-dash md-drop"'), 1);
-  check("upload empty: \"Drop an image · or click\"", text(up0).includes("+Drop an imageor click"), true);
-  check("upload: the accept from f.accept", count(up0, 'accept="image/*"'), 1);
-  check("upload: a video slot says \"Drop a video\"", FieldRowMod.dropWord("video"), "Drop a video");
-  check("upload: any → \"Drop a file\", no accept", [FieldRowMod.dropWord("any"), count(row(field(WAN, "file"), ""), "accept=")], ["Drop a file", 0]);
-  check("upload busy: \"Uploading\", no spinner", text(row(img, "", { uploading: 1 })).includes("Uploading"), true);
-  const upImg = row(img, `${S}/uploads/${USER}/face.png`);
-  check("upload filled: the picture through thumbUrl (200) + a ✕", [imgSrcs(upImg), count(upImg, 'class="st-x"')], [[`${S}/cdn-cgi/image/width=200,quality=78,format=auto/uploads/${USER}/face.png`], 1]);
-  const upVid = row({ ...img, accept: "video" }, `${S}/uploads/${USER}/clip.mp4`);
-  check("upload filled with a video: its poster still, no <video>", [imgSrcs(upVid), count(upVid, "<video")], [[`${S}/cdn-cgi/image/width=200,quality=78,format=auto/uploads/${USER}/clip.mp4.poster.jpg`], 0]);
-  const upSnd = row({ ...img, accept: "audio" }, "data:audio/mpeg;base64,AAAA");
-  check("upload filled with a sound (data: URI): the speaker glyph", [count(upSnd, 'data-glyph="audio"'), count(upSnd, "<img")], [1, 0]);
-
-  const images = field(NANO, "images");
-  check("fixture: Nano Banana's images take 14", [images.kind, images.maxItems], ["uploads", 14]);
-  const ups = row(images, [`${S}/uploads/${USER}/a.jpg`]);
-  check("uploads: 72×96 thumbs + the add slot + \"1 / 14\"", [count(ups, 'class="md-upi"'), count(ups, 'class="st-dash md-upadd"'), count(ups, '<span class="md-upn num">1 / 14</span>')], [1, 1, 1]);
-  check("uploads: the add slot's word", text(ups).includes("+image"), true);
-  const full = row(images, Array.from({ length: 14 }, (_, i) => `${S}/uploads/${USER}/${i}.jpg`));
-  check("uploads at the maximum: no add slot, \"14 / 14\"", [count(full, "md-upadd"), count(full, ">14 / 14<")], [0, 1]);
-  const refers = row(field(WAN, "refers"), [`${S}/uploads/${USER}/clip.mp4`, `${S}/uploads/${USER}/face.png`]);
-  check("uploads (any): a video's still + a picture, \"2 / 20\", no <video>", [imgSrcs(refers).length, count(refers, ">2 / 20<"), count(refers, "<video")], [2, 1, 0]);
-
-  const mp = field(KLING, "multi_prompt");
-  check("fixture: Kling's multi_prompt is a json list of 6", [mp.kind, mp.maxItems], ["json", 6]);
-  const items = row(mp, []);
-  check("json list: \"+ Add an element · 0 / 6\"", text(items).includes("+ Add an element · 0 / 6"), true);
-  const items2 = row(mp, ['{"prompt":"a"}', "{oops"], { bad: "element 2 is not JSON yet — it is left out" });
-  check("json list: an element each (a JSON text), the local word", [count(items2, 'class="md-item"'), count(items2, 'class="md-json"'), text(items2).includes("Element 2"), count(items2, 'class="md-hint"')], [2, 2, true, 1]);
-  const whole: FieldSpec = { name: "voice_ids", label: "Voice ids", description: "", kind: "json", required: false };
-  check("one JSON value: a mono JSON text", count(row(whole, '["a"]'), 'class="md-json solo"'), 1);
-  const line = row(field(WAN, "link"), "");
-  check("text: a one-line field (a link: \"https://\")", count(line, /<input class="md-line" placeholder="https:\/\/" aria-label="Link" value=""\/>/), 1);
-
-  // SchemaForm: hidden never, the fold
-  const sf = (m: CatalogModel, advOpen: boolean) =>
-    render(`SchemaForm ${m.id} ${advOpen}`, el(SchemaForm, { model: m, values: view.initialValues(m.fields), onChange: noop, advOpen, onAdvToggle: noop }));
-  const nb = sf(NANO, false);
-  check("SchemaForm: hidden fields never rendered (model, the sync / base64 switches)", [count(nb, 'data-field="model"'), count(nb, 'data-field="enable_sync_mode"'), count(nb, 'data-field="enable_base64_output"')], [0, 0, 0]);
-  check("SchemaForm: the fields in the server's order", [...nb.matchAll(/data-field="([^"]+)"/g)].map((m) => m[1]), ["images", "prompt", "aspect_ratio", "resolution", "thinking_level", "enable_web_search"]);
-  check("SchemaForm: \"Advanced 3\" folded, closed by default", [text(nb).includes("Advanced 3"), count(nb, 'aria-expanded="false"'), count(nb, 'data-field="top_p"')], [true, 1, 0]);
-  const nbOpen = sf(NANO, true);
-  check("SchemaForm: open → its fields under it, in order", [...nbOpen.matchAll(/data-field="([^"]+)"/g)].map((m) => m[1]).slice(-3), ["top_p", "temperature", "seed"]);
-  check("SchemaForm: no fold when nothing is advanced", count(sf(KLING, false), "md-fold"), 0);
-}
+// (A · FieldRow per kind — the old Models page's / the Run sheet's field rows — went in U8, 2026-10-13, with SchemaForm: the
+// Playground's InputsPanel draws its own rows, I)
 
 // ── B · the form's data ──────────────────────────────────────────────────────────────────────────────────────────────
 {
@@ -300,22 +199,7 @@ const KEY_WORDS = "No key saved · add one in Costs › Keys";
   check("tiers: one tier → \"Price\"", view.tierHead(1), "Price");
   check("tiers: an estimated tier says so on hover", view.tierRows(ELEVEN, ee)[0].full, "Per 1k characters, for display only · estimated");
 
-  const blocked = render("ModelRun blocked", el(ModelRun, { model: NANO, picked: true, estimate: null, values: view.initialValues(NANO.fields), reasons: view.blockedReasons({ picked: true, missing: ["Images", "Prompt"], keySaved: false }), onRun: noop, onReason: noop }));
-  check("ModelRun blocked: the reasons replace the note, in order", [...blocked.matchAll(/<button type="button" class="why">([^<]+)<\/button>/g)].map((m) => m[1].replace(/&amp;/g, "&")), ["Fill in Images, Prompt", KEY_WORDS]);
-  check("ModelRun blocked: no note, no \"on your key\"", text(blocked).includes("on your key"), false);
-  check("ModelRun blocked: Run at .45 (aria-disabled)", count(blocked, /class="st-primary md-go" aria-disabled="true"/), 1);
-  check("ModelRun: \"6 price tiers\"", text(blocked).includes("6 price tiers"), true);
-  check("ModelRun: Run ⌘⏎ is the column's last element", /Run <span class="k">⌘⏎<\/span><\/button><\/div>$/.test(blocked), true);
-  const open = render("ModelRun open", el(ModelRun, { model: KLING, picked: true, estimate: ek, values: vk, reasons: [], onRun: noop, onReason: noop }));
-  check("ModelRun open: the cost in mono, the note, \"on your key\"", [count(open, '<span class="md-cost num">$0.71</span>'), text(open).includes("1080P · Sound enabled · $0.143 / s × 5 s"), count(open, '<span class="k">on your key</span>')], [1, true, 1]);
-  check("ModelRun open: the matched tier lit", count(open, /class="md-tier on" title="1080P · Sound enabled" aria-current="true"/), 1);
-  check("ModelRun open: Run is live", count(open, "aria-disabled"), 0);
-  const none = render("ModelRun none", el(ModelRun, { model: null, picked: false, estimate: null, values: {}, reasons: ["Pick a model"], onRun: noop, onReason: noop }));
-  check("ModelRun nothing picked: \"—\", \"Pick a model\", no tiers", [count(none, '<span class="md-cost num">—</span>'), text(none).includes("Pick a model"), count(none, "md-tierh")], [1, true, 0]);
-  const ph = render("ModelRun phone", el(ModelRun, { model: KLING, picked: true, estimate: ek, values: vk, reasons: ["Fill in Image", KEY_WORDS], onRun: noop, onReason: noop, phone: true }));
-  check("ModelRun phone: pinned — the cost, the FIRST reason, Run", [count(ph, 'class="md-pbar"'), text(ph).includes("Fill in Image"), text(ph).includes("No key saved"), count(ph, /md-pgo" aria-disabled="true"[^>]*>Run</)], [1, true, false, 1]);
-  const ph2 = render("ModelRun phone open", el(ModelRun, { model: KLING, picked: true, estimate: ek, values: vk, reasons: [], onRun: noop, onReason: noop, phone: true }));
-  check("ModelRun phone: the note · on your key", text(ph2).includes("1080P · Sound enabled · $0.143 / s × 5 s · on your key"), true);
+  // (ModelRun — the old page's run column — went with the /models page in U4; the one-model page's footer is pinned in I)
 }
 
 // ── D · the picker ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -422,108 +306,227 @@ const sending = runJob(7, { status: "submitting", startedAt: NOW - 1000 });
   check("runCostText: done · failed · an estimated tier · working", [view.runCostText(doneVid), view.runCostText(failed), view.runCostText(doneSnd), view.runCostText(queued)], ["$0.48", "nothing charged", "≈ $0.10", "$0.71"]);
   check("runLength / runAspect / runTime", [view.runLength(doneVid), view.runAspect(doneImg), view.runTime(doneVid), view.runTime(queued)], ["0:05", "4:5", "131 s", null]);
 
-  const none = render("ModelRuns empty", el(ModelRuns, { runs: [], now: NOW, onOpen: noop }));
-  check("runs empty: the exact words", text(none).includes("No runs yet — the agent’s and yours will show here"), true);
-  check("runs empty: \"Runs 0 · this model · newest first\"", count(none, '<b>Runs</b><span class="n num">0</span><span class="s">this model · newest first</span>'), 1);
-  const grid = render("ModelRuns", el(ModelRuns, { runs: [sending, queued, generating, doneVid, failed, doneImg, doneSnd], now: NOW, onOpen: noop }));
-  const tile = (n: number) => grid.split('class="md-tile"')[n] ?? "";
-  check("runs: one tile each, \"Runs 7\"", [count(grid, 'class="md-tile"'), count(grid, '<span class="n num">7</span>')], [7, 1]);
-  check("runs sending / queued / generating: the stage's word top-left", [1, 2, 3].map((n) => /<span class="md-chip tl">([a-z]+)<\/span>/.exec(tile(n))?.[1]), ["sending", "queued", "generating"]);
-  check("runs working: the first input blurred + the tint, no spinner", [count(tile(2), '<img class="blur"'), count(tile(2), 'class="st-vtint"'), count(grid, /spinner|rs-spin/)], [1, 1, 0]);
-  check("runs working: the input through thumbUrl (400)", imgSrcs(tile(2)), [`${S}/cdn-cgi/image/width=400,quality=78,format=auto/uploads/${USER}/gym-01.jpg`]);
-  check("runs: the agent's plug + \"mac\"", count(tile(2), /<span class="md-chip tr" title="started by the agent · token mac"><svg[^>]*>.*?<\/svg>mac<\/span>/), 1);
-  check("runs: yours carry no agent chip", count(tile(5), "md-chip tr"), 0);
-  check("runs done video: its poster still, \"▶ 0:05\", the cost", [imgSrcs(tile(4)), count(tile(4), '<span class="md-chip tl num">▶ 0:05</span>'), count(tile(4), '<span class="md-chip bl num">$0.48</span>')], [[`${S}/cdn-cgi/image/width=400,quality=78,format=auto/generations/${USER}/${gid(3)}/output_0.mp4.poster.jpg`], 1, 1]);
-  check("runs failed: \"failed · nothing charged\" + the reason verbatim", count(tile(5), '<span class="md-fail"><b>failed · nothing charged</b><span>image aspect ratio must be between 1:2.5 and 2.5:1</span></span>'), 1);
-  check("runs done image: the output through thumbUrl, its aspect, contain", [imgSrcs(tile(6))[0], count(tile(6), '<span class="md-chip tl num">4:5</span>'), count(tile(6), 'class="fit"')], [`${S}/cdn-cgi/image/width=400,quality=78,format=auto/generations/${USER}/${gid(5)}/output_0.png`, 1, 1]);
-  check("runs done sound: the speaker glyph, no <img>", [count(tile(7), 'data-glyph="audio"'), count(tile(7), "<img")], [1, 0]);
-  check("runs: when under the tile", [...grid.matchAll(/<span class="md-when num">([^<]+)<\/span>/g)].map((m) => m[1]), ["just now", "just now", "1 min ago", "17:41", "16:55", "yest. 21:03", "28 Sep 12:00"]);
-
-  // the lightbox
-  const lb = render("ModelLightbox", el(ModelLightbox, { runs: [doneVid, failed], openId: doneVid.id, onOpen: noop, model: KLING, now: NOW, onReuse: noop }));
-  check("lightbox: the stage plays the video with sound (controls, not muted) — the only <video>", [count(lb, "<video"), count(lb, "controls"), count(lb, "muted")], [1, 1, 0]);
-  check("lightbox rail: the name, \"status · when · who\"", [text(lb).includes("Kling v3.0 Pro Image-to-Video"), text(lb).includes("done · 17:41 · agent · mac")], [true, true]);
-  check("lightbox rail: Cost \"$0.48 · on your key\", Time, Length", [...lb.matchAll(/<div><span>([A-Za-z]+)<\/span><b class="num">([^<]+)<\/b><\/div>/g)].map((m) => [m[1], m[2]]), [["Cost", "$0.48 · on your key"], ["Time", "131 s"], ["Length", "0:05"]]);
-  check("lightbox rail: the Why fold is slice G's (WhyFold over jobNotes — closed, the author before the note)", [count(lb, /<details class="st-lbwritten st-why" data-why="true">/), text(lb).includes("Why: mac: same look with sound off"), count(lb, '<span class="by">agent · mac</span>')], [1, true, 1]);
-  check("lightbox rail: the sent mark as History's dim line", count(lb, '<span class="sent" data-run-sent="true">↗ sent · agent · mac · 6 Oct 09:05</span>'), 1);
-  check("lightbox rail: no Mark button on the Models page", /Mark sent|Unmark/.test(lb), false);
-  check("lightbox rail: \"Inputs sent 5\" (closed)", [count(lb, /class="md-insbtn" aria-expanded="false"/), text(lb).includes("Inputs sent 5")], [1, true]);
-  check("lightbox rail: Reuse · Download (the rail's foot)", count(lb, /<div class="md-lbgo"><button type="button" class="reuse"[^>]*>Reuse<\/button><button type="button" class="dl"[^>]*>Download<\/button><\/div>/), 1);
-  const lbFail = render("ModelLightbox failed", el(ModelLightbox, { runs: [doneVid, failed], openId: failed.id, onOpen: noop, model: KLING, now: NOW, onReuse: noop }));
-  check("lightbox failed: the stage says so with the reason; Cost \"$0 · nothing charged\"", [count(lbFail, /md-lbfail" data-run-stage="failed"><b>failed · nothing charged<\/b><span>image aspect ratio/), text(lbFail).includes("Cost$0 · nothing charged")], [1, true]);
-  check("lightbox failed: no Why fold when there is no note; no sent line; you", [count(lbFail, "data-why"), count(lbFail, "data-run-sent"), text(lbFail).includes("16:55 · you")], [0, 0, true]);
-  const rail = render("RunRail inputs", h(() => {
-    const R = ModelLightboxMod.RunRail;
-    return h(R, { j: doneVid, model: KLING, now: NOW });
-  }));
-  check("RunRail: the inputs' labels come from the model's fields", rail.includes("Inputs sent"), true);
-  check("runOutputs: every output", ModelLightboxMod.runOutputs({ ...doneImg, images: [OUT(5, "png"), OUT(5, "png").replace("output_0", "output_1")] }).length, 2);
-  check("runItemOf: a working run is its word", ModelLightboxMod.runItemOf(queued), { id: queued.id, statusWord: "queued" });
-  check("runItemOf: a done video is output 0 with its poster", ModelLightboxMod.runItemOf(doneVid), { id: doneVid.id, url: OUT(3, "mp4"), video: true, poster: `${OUT(3, "mp4")}.poster.jpg` });
-  check("runStatusLine", ModelLightboxMod.runStatusLine(failed, NOW), "failed · nothing charged · 16:55 · you");
+  // (ModelRuns / ModelLightbox — the old page's runs grid and lightbox — went with the /models page in U4; the
+  // Playground's tries are pinned in I)
 }
 
-const estK0: ModelEstimate = { usd: 0.714, row: "1080P · Sound enabled", unit: "/s", units: 5, estimated: false, text: "" };
-// ── F · the shell ────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── F · the shell and the routes (U0 2026-10-12: the strip; U4 2026-10-12: /models → /playground) ──────────────────────
 {
-  const items = dockItems("/bulk/b1");
-  const labels = items.map((i) => i.label);
-  // the Workflows UI (2026-10-08): Feed · Workflows · Runs joined the dock; the old items stay until Daniel retires them
-  check("dock: Models between Batch monitor and Trending (the dock with Feed / Workflows / Runs added, 2026-10-08)", labels, ["Feed", "Studio", "Characters", "Workflows", "Runs", "Bulk", "Batch monitor", "Models", "Trending", "Agent", "History"]);
-  check("dock: Models → /models, its title", items.find((i) => i.dest === "models")?.title, "Models — the models the agent can run");
-  check("dock: the Models href", items.find((i) => i.dest === "models")?.href, "/models");
-  const dockSrc = readFileSync("src/components/rail/Dock.tsx", "utf8");
-  check("dock: the icon is three stacked layers in the 24 grid", dockSrc.includes('models: "M12 3.5l8 4.5-8 4.5-8-4.5z M4 12.5l8 4.5 8-4.5 M4 16.5l8 4.5 8-4.5"'), true);
-  check("shell: /models lights Models", [destOf("/models"), destOf("/history"), destOf("/")], ["models", "history", "studio"]);
-  const tabSrc = dockSrc.slice(dockSrc.indexOf("function TabBar"), dockSrc.indexOf("export default function Dock"));
-  check("phone tab bar unchanged (no Models tab)", [tabSrc.includes('"models"'), tabSrc.includes("/models")], [false, false]);
-  const acct = readFileSync("src/components/rail/AccountPopover.tsx", "utf8");
-  check("Account sheet: a phone-only \"Models\" row → /models", /\{phone && \(\s*<Link href="\/models" className="act" onClick=\{onClose\}>\s*Models\s*<\/Link>/.test(acct), true);
-  // History's Reuse on a run → /models?run=<generationId>; the page reads it once and takes it out of the address
+  const labels = STRIP_TABS.map((t) => t.label);
+  check("strip: the seven tabs, Playground third (Hairline README / CHANGES §1)", labels, ["Feed", "Workflows", "Playground", "Characters", "Trending", "History", "Agent"]);
+  check("strip: Playground → /playground (U4)", STRIP_TABS.find((t) => t.dest === "playground")?.href, "/playground");
+  check("shell: /playground, /playground/<id> and the old /models light Playground", [destOf("/playground"), destOf("/playground/alibaba/wan-3.0-prime/text-to-video"), destOf("/models"), destOf("/history"), destOf("/")], ["playground", "playground", "playground", "history", null]);
+  check("phone tab bar: no Playground tab (Models is the Workflows | Models switch)", TAB_BAR.some((t) => t.href === "/models" || t.href === "/playground"), false);
+  // History's Reuse on a run → /playground?run=<generationId> → /playground/<model>?run=<id> (the page fills the form)
   const RID = "5d0f5c2a-aaaa-4bbb-8ccc-dddd00000009";
-  check("runHref: the URL History's Reuse builds", view.runHref(RID), `/models?run=${RID}`);
+  check("runHref: the URL History's Reuse builds", view.runHref(RID), `/playground?run=${RID}`);
   check("readRunParam: the run asked for; junk and none → null", [view.readRunParam(`?run=${RID}`), view.readRunParam("?run=../x"), view.readRunParam("?model=a"), view.readRunParam("")], [RID, null, null, null]);
   check("withoutRunParam: the param consumed, the rest kept", [
-    view.withoutRunParam(`https://www.realstagram.ai/models?run=${RID}`),
-    view.withoutRunParam(`/models?x=1&run=${RID}#top`),
-    view.withoutRunParam("/models"),
-  ], ["/models", "/models?x=1#top", "/models"]);
-  const nextSrc = readFileSync("src/components/models/ModelsNext.tsx", "utf8");
-  check("the page consumes ?run= at mount: replaceState, then the same Reuse", [
-    /readRunParam\(window\.location\.search\)/.test(nextSrc),
-    /window\.history\.replaceState\(window\.history\.state, "", withoutRunParam\(window\.location\.href\)\)/.test(nextSrc),
-    /reuseRef\.current\(j\)/.test(nextSrc),
-  ], [true, true, true]);
-  const { canReuse, reuseHref } = await import("@/components/history/GenerationsScope");
-  const histRow = (over: Record<string, unknown>) => ({ id: RID, provider_job_id: null, status: "completed", prompt: "", params: {}, image_urls: [], error: null, created_at: "2026-10-07T10:00:00Z", completed_at: null, ...over }) as never;
-  const runRow = histRow({ mode: "model", params: { run: { model: KLING.id, name: KLING.name, kind: "video", task: "image-to-video", endpoint: "generateVideo", resultPath: "result", inputs: { prompt: "p" }, estimate: estK0, note: null, characterId: null, vertical: [] } } });
-  const wanRow = histRow({ mode: "video", params: { prompt: "x" } });
-  check("History: a model run's Reuse is on and opens the Models page with it", [canReuse(runRow), reuseHref(runRow)], [true, `/models?run=${RID}`]);
-  check("History: a Wan row's Reuse still goes to the Studio", [canReuse(wanRow), reuseHref(wanRow)], [true, `/?reuse=${RID}`]);
-  check("History: a failed run is reusable too (its inputs)", canReuse(histRow({ ...(runRow as object), status: "failed" })), true);
+    view.withoutRunParam(`https://www.realstagram.ai/playground/alibaba/wan-3.0-prime/text-to-video?run=${RID}`),
+    view.withoutRunParam(`/playground?x=1&run=${RID}#top`),
+  ], ["/playground/alibaba/wan-3.0-prime/text-to-video", "/playground?x=1#top"]);
+  check("isRunId: a uuid only", [pg.isRunId(RID), pg.isRunId("../x"), pg.isRunId(null)], [true, false, false]);
+  // U8 (2026-10-13): History's old Generations scope (its Reuse) went; /models is a redirect in next.config.ts (the query
+  // rides along: /models?run=<id> → /playground?run=<id> → /playground/<model>?run=<id>)
+  const nextCfg = readFileSync("next.config.ts", "utf8");
+  check("/models redirects to /playground (next.config.ts — the query, ?run= too, is kept)", [/\{ source: "\/models", destination: "\/playground", permanent: false \}/.test(nextCfg)], [true]);
+  const pgPage = readFileSync("src/app/(app)/playground/page.tsx", "utf8");
+  check("/playground?run=: the run's model read under RLS (mode model), then /playground/<model>?run=", [/\.eq\("mode", "model"\)/.test(pgPage), /redirect\(to\)/.test(pgPage), /modelHref\(entry\)\}\?run=/.test(pgPage)], [true, true, true]);
+  const onePage = readFileSync("src/app/(app)/playground/[...id]/page.tsx", "utf8");
+  check("/playground/<id>: the entry + its versions from the snapshot; unknown → the catalogue; a provider-named id → the shown one", [/entryOfDisplayId\(shown, all\)/.test(onePage), /redirect\("\/playground"\)/.test(onePage), /redirect\(modelHref\(entry\)\)/.test(onePage), /versionsOf\(entry, all\)/.test(onePage)], [true, true, true, true]);
+  const sheet = readFileSync("src/components/run/RunHandoff.tsx", "utf8");
+  const { playgroundHrefOf } = await import("@/components/run/RunHandoff");
+  check("RunHandoff: a model's Run hands its values to /playground/<id> and closes (nothing runs from it)", [/handOff\(modelId, \{ values: request\.values \}\)/.test(sheet), /router\.push\(playgroundHrefOf\(modelId\)\)/.test(sheet), /\/api\/models\/run/.test(sheet), playgroundHrefOf("alibaba/wan-3.0-prime/text-to-video")], [true, true, false, "/playground/alibaba/wan-3.0-prime/text-to-video"]);
+  for (const f of ["src/app/(app)/playground/page.tsx", "src/app/(app)/playground/[...id]/page.tsx"]) check(`${f}: loads playground.css`, readFileSync(f, "utf8").includes('import "@/components/playground/playground.css";'), true);
+  const css = readFileSync("src/components/playground/playground.css", "utf8");
+  check("playground.css: no new tokens (no custom property is defined)", /(^|[{;\s])--[a-z0-9-]+\s*:/m.test(css), false);
+  const pairs = [...css.matchAll(/(-webkit-)?backdrop-filter:[^;}]+[;}]\s*(-webkit-)?backdrop-filter/g)].map((m) => (m[1] ? "webkit-first" : "plain-first"));
+  check("playground.css: every glass pair writes -webkit-backdrop-filter FIRST (BRIEF-COMMON \"Glass order\")", [pairs.length > 0, pairs.every((x) => x === "webkit-first")], [true, true]);
+}
 
-  const first = render("ModelsNext first paint", el(ModelsNext, {}));
-  check("page first paint: the head's words", [text(first).includes("Models"), text(first).includes("the models the agent can run · priced on your key")], [true, true]);
-  check("page first paint: \"Pick a model\" + its line; Run blocked", [count(first, '<div class="md-empty"><b>Pick a model</b><span>The form is made from the model’s own inputs.</span></div>'), count(first, 'aria-disabled="true"')], [1, 1]);
-  check("page desktop: picker · form · run column, side by side", /<div class="md-body"><div class="md-pick">.*<div class="md-main">.*<div class="st-run md-run">/.test(first), true);
-  const layout = readFileSync("src/app/(app)/layout.tsx", "utf8");
-  check("the page stylesheet is loaded by the (app) layout", layout.includes('import "@/components/models/models.css";'), true);
-  const css = readFileSync("src/components/models/models.css", "utf8");
-  check("models.css: no new tokens (no custom property is defined)", /(^|[{;\s])--[a-z0-9-]+\s*:/m.test(css), false);
+// ── H · the catalogue (Hairline README §4; ModelCatalog.dc.html; the phone CHANGES §5 "Models") ─────────────────────────
+const CAP_IDS: [string, string, string[], string][] = [
+  ["alibaba/wan-3.0-prime/reference-to-video", "Reference to video", ["Video", "Image"], "Video"],
+  ["alibaba/wan-3.0-prime/image-to-video", "Image to video", ["Image"], "Video"],
+  ["alibaba/wan-3.0-prime/text-to-video", "Text to video", ["Text"], "Video"],
+  ["google/nano-banana-2/edit-developer", "Image to image", ["Image"], "Image"],
+  ["google/nano-banana-2/text-to-image-developer", "Text to image", ["Text"], "Image"],
+  ["byteplus/video/upscaler", "Upscale video", ["Video"], "Video"],
+  ["elevenlabs/v3/text-to-speech", "Text to audio", ["Text"], "Audio"],
+  ["bytedance/seedance-2.0/reference-to-video", "Reference to video", ["Video", "Image"], "Video"],
+  ["sync/lipsync-v3", "Video to video", ["Video"], "Video"],
+  ["meshy-v7/text-to-3d", "Text to 3D", ["Text"], "3D"],
+];
+const ROWS = cat.catalogRows(ENTRIES, {
+  used: cat.usedCountsOf([
+    { ref: "builtin:video", steps: [{ model: "google/gemini-3.8-flash" }, { model: "alibaba/wan-3.0-prime/reference-to-video" }] },
+    { ref: "wf-1", steps: [{ model: "alibaba/wan-3.0-prime/reference-to-video" }, { model: "alibaba/wan-3.0-prime/reference-to-video" }] },
+    { ref: "builtin:carousel", steps: [{ model: "google/nano-banana-2/edit-developer" }] },
+    { ref: "builtin:upscale", steps: [{ model: "byteplus/video/upscaler" }, {}] },
+  ]),
+  stills: new Map([["alibaba/wan-3.0-prime/reference-to-video", { url: `${S}/generations/${USER}/abc/output_0.mp4`, video: true }]]),
+  curatedOrder: CURATED.map((e) => e.id),
+});
+{
+  check("capabilities: 10 known catalog entries (input type(s) → output, the name)", CAP_IDS.map(([id]) => { const c = cat.capabilityOf(entryOf(id)); return [id, c.cap, c.ins, c.out]; }), CAP_IDS);
+  check("capabilities: the provider's own upscalers", [cat.capabilityOf(entryOf("atlascloud/video-upscaler")).cap, cat.capabilityOf(entryOf("atlascloud/image-upscaler")).cap], ["Upscale video", "Upscale image"]);
+  check("capabilities: the spec's seven names all occur in the catalog", ["Text to image", "Image to image", "Text to video", "Image to video", "Reference to video", "Text to audio", "Upscale video"].every((c) => ROWS.some((r) => r.cap.cap === c)), true);
+  check("price units (README §4 \"$0.0612 / s · your key\")", ["alibaba/wan-3.0-prime/reference-to-video", "google/nano-banana-2/edit-developer", "byteplus/video/upscaler", "elevenlabs/v3/text-to-speech"].map((id) => cat.priceLine(cat.priceOf(entryOf(id)))), ["$0.0612 / s · your key", "$0.028 / image · your key", "$0.00344 / min · your key", "$0.10 / 1K characters · your key"]);
+  check("price: the app's unit word", cat.priceLine(cat.priceOf(entryOf("google/nano-banana-2/edit-developer"), "app")), "$0.028 / image · app");
+  check("price: no priced tier → \"Price shown before it runs\" (a zero never shows)", cat.priceOf({ price: { category: "x", label: "", lowestText: "", discount: 1, rows: [{ label: "Calculated from inputs", unit: "/song", usd: 0, officialUsd: 0, discountText: "", estimated: true, quoteDefaults: null }] } }), { main: "", unit: "Price shown before it runs" });
+  check("price: the main + unit split", cat.priceOf(entryOf("alibaba/wan-3.0-prime/reference-to-video")), { main: "$0.0612", unit: "/ s · your key" });
+  check("unitOf", ["/s", "/pic", "/minute", "/1K chars", "/MP"].map(cat.unitOf), ["/ s", "/ image", "/ min", "/ 1K characters", "/ MP"]);
+  check("twins: the key without the version", ["alibaba/wan-3.0-prime/reference-to-video", "qwen-image-3.0/edit", "black-forest-labs/flux-dev", "byteplus/video/upscaler"].map(cat.groupKeyOf), ["alibaba/wan-3.0-prime", "qwen-image-3.0", "black-forest-labs/flux-dev", "byteplus/video"]);
+  check("names: the model without its version words", [cat.modelNameOf(entryOf("alibaba/wan-3.0-prime/reference-to-video")), cat.modelNameOf(entryOf("google/nano-banana-2/edit-developer")), cat.modelNameOf(entryOf("kwaivgi/kling-v3.0-pro/image-to-video")), cat.modelNameOf(entryOf("black-forest-labs/flux-dev")), cat.modelNameOf(entryOf("byteplus/video/upscaler"), false)], ["Wan 3.0 Prime", "Nano Banana 2", "Kling v3.0 Pro", "Flux Dev", "BytePlus Video Upscaler"]);
+  check("versions: Wan 3.0 Prime's three, in the catalog's order", cat.versionsOf(entryOf("alibaba/wan-3.0-prime/reference-to-video"), ENTRIES).map((e) => cat.versionLabelOf(e.id)), ["Image to video", "Reference to video", "Text to video"]);
+  check("versions: a model alone has itself only", cat.versionsOf(entryOf("black-forest-labs/flux-dev"), ENTRIES).length, 1);
+  check("developer crumb", [cat.developerOf(entryOf("alibaba/wan-3.0-prime/reference-to-video")), cat.developerOf(entryOf("atlascloud/image-upscaler"))], ["Alibaba", "Realstagram"]);
+  check("ids shown: the catalog's, the provider's own as realstagram/…", [cat.displayIdOf(entryOf("alibaba/wan-3.0-prime/reference-to-video")), cat.displayIdOf(entryOf("atlascloud/image-upscaler"))], ["alibaba/wan-3.0-prime/reference-to-video", "realstagram/image-upscaler"]);
+  check("ids back: either spelling finds the entry; none → null", [cat.entryOfDisplayId("realstagram/image-upscaler", ENTRIES)?.id, cat.entryOfDisplayId("atlascloud/image-upscaler", ENTRIES)?.id, cat.entryOfDisplayId("/alibaba/wan-3.0-prime/text-to-video/", ENTRIES)?.id, cat.entryOfDisplayId("nope/x", ENTRIES)], ["atlascloud/image-upscaler", "atlascloud/image-upscaler", "alibaba/wan-3.0-prime/text-to-video", null]);
+  check("modelHref", [cat.modelHref(entryOf("alibaba/wan-3.0-prime/reference-to-video")), cat.modelHref(entryOf("atlascloud/image-upscaler"))], ["/playground/alibaba/wan-3.0-prime/reference-to-video", "/playground/realstagram/image-upscaler"]);
+  check("used: each workflow once per model (system + the account's own)", ROWS.filter((r) => r.used > 0).map((r) => [r.id, r.used]), [["alibaba/wan-3.0-prime/reference-to-video", 2], ["google/nano-banana-2/edit-developer", 1], ["byteplus/video/upscaler", 1]]);
+  const known = (id: string) => ENTRIES.some((e) => e.id === id);
+  check("the account's rows → their catalog model", [
+    cat.catalogIdOfRow({ mode: "model", model: "x", runModel: "google/nano-banana-2/edit-developer" }, known),
+    cat.catalogIdOfRow({ mode: "video", model: "wan3" }, known),
+    cat.catalogIdOfRow({ mode: "upscale", model: "byteplus/video/upscaler" }, known),
+    cat.catalogIdOfRow({ mode: "carousel", model: "google/nano-banana-2/edit-developer" }, known),
+    cat.catalogIdOfRow({ mode: "swap", model: "qwen21-bfs" }, known),
+    cat.catalogIdOfRow({ mode: "model", runModel: "gone/model" }, known),
+  ], ["google/nano-banana-2/edit-developer", "alibaba/wan-3.0-prime/reference-to-video", "byteplus/video/upscaler", "google/nano-banana-2/edit-developer", null, null]);
+  check("order: the used first (most used first), then the curated set", ROWS.slice(0, 4).map((r) => r.id), ["alibaba/wan-3.0-prime/reference-to-video", "google/nano-banana-2/edit-developer", "byteplus/video/upscaler", CURATED[0].id]);
+  check("pictures: the account's still, else the cover; audio none", [ROWS[0].picture, ROWS[0].own, ROWS[0].video, ROWS[1].picture === entryOf(ROWS[1].id).coverUrl, ROWS.find((r) => r.id === "elevenlabs/v3/text-to-speech")?.picture], [`${S}/generations/${USER}/abc/output_0.mp4`, true, true, true, null]);
+  const counts = cat.filterCounts(ROWS);
+  check("filter counts over the 413 (Input · Output)", counts, { ins: { Text: 148, Image: 238, Video: 55, Audio: 9 }, outs: { Image: 143, Video: 239, Audio: 14 } });
+  const n = (f: Partial<{ ins: string[]; outs: string[]; used: boolean }>) => ROWS.filter((r) => cat.matchesFilters(r, { ...cat.NO_FILTERS, ...f } as never)).length;
+  check("filters: any input on · the output on · used", [n({}), n({ ins: ["Video"] }), n({ ins: ["Video", "Audio"] }), n({ outs: ["Audio"] }), n({ ins: ["Text"], outs: ["Video"] }), n({ used: true }), n({ ins: ["Audio"], outs: ["Image"] })], [413, 55, 64, 14, ROWS.filter((r) => r.cap.ins.includes("Text") && r.cap.out === "Video").length, 3, 0]);
+  check("grid sizes: N [9, 7, 6, 5], default 7, clamped", [cat.COLS, cat.COLS[cat.DEFAULT_Z], cat.clampZ(-3), cat.clampZ(9), cat.clampZ(Number.NaN)], [[9, 7, 6, 5], 7, 0, 3, 1]);
+  check("the tile's accessible name", cat.tileLabel(ROWS[0]), "Wan 3.0 Prime · Reference to video · $0.0612 / s · your key");
+  check("the copy", [cat.CAT_COPY.title, cat.CAT_COPY.filters, cat.CAT_COPY.clear, cat.CAT_COPY.input, cat.CAT_COPY.output, cat.CAT_COPY.used, cat.CAT_COPY.empty, cat.CAT_COPY.meta(413, 16), cat.CAT_COPY.usedTitle(2), cat.CAT_COPY.usedCell(2), cat.CAT_COPY.usedCell(1), cat.CAT_COPY.usedCell(0)],
+    ["Models", "Filters", "Clear", "Input", "Output", "Used in my workflows", "No model matches these filters.", "413 models · showing 16", "Used in 2 of your workflows", "2 workflows", "1 workflow", "—"]);
+
+  const base = { total: ENTRIES.length, rows: ROWS, counts, filters: cat.NO_FILTERS, layout: "grid", z: 1, phone: false, onIn: noop, onOut: noop, onUsed: noop, onClear: noop, onLayout: noop, onZ: noop };
+  const grid = render("Catalog grid", el(CatalogView, base));
+  check("grid: the title row \"Models\" + \"413 models · showing 413\"", [text(grid).includes("Models413 models · showing 413")], [true]);
+  check("grid: no search box (README §4)", count(grid, /<input/), 0);
+  check("grid: 7 across by default", count(grid, 'grid-template-columns:repeat(7,minmax(0,1fr))'), 1);
+  check("grid: one tile per model, each a link to /playground/<id>", [count(grid, 'class="pg-tile"'), count(grid, /class="pg-tile" title="[^"]+" aria-label="[^"]+" data-model="[^"]+" href="\/playground\//) || count(grid, /href="\/playground\/[^"]+" class="pg-tile"/)], [413, 413]);
+  check("grid: the used badge (workflow icon + count) on the three used models", [...grid.matchAll(/<span class="used" title="Used in (\d) of your workflows">/g)].map((m) => m[1]), ["2", "1", "1"]);
+  check("grid: the first tile's caption", text(grid.split('class="pg-tile"')[1]).includes("Reference to videoWan 3.0 Prime$0.0612/ s · your key"), true);
+  check("grid: the filters rail's rows (label + count)", [...grid.matchAll(/<span class="nm">([A-Za-z ]+)<\/span>(?:<span class="n">(\d+)<\/span>)?/g)].map((m) => [m[1], m[2] ?? null]).slice(0, 8), [["Text", "148"], ["Image", "238"], ["Video", "55"], ["Audio", "9"], ["Image", "143"], ["Video", "239"], ["Audio", "14"], ["Used in my workflows", null]]);
+  check("grid: the tools — the view toggle's title, Smaller, Bigger", [...grid.matchAll(/data-tool="([a-z]+)" title="([^"]+)"/g)].map((m) => [m[1], m[2]]), [["view", "Grid · switch to list"], ["smaller", "Smaller"], ["bigger", "Bigger"]]);
+  check("grid: an audio model is a waveform (22 bars)", count(grid.split('class="pg-tile"').find((t) => t.includes("Text to audio")) ?? "", /<span style="height:\d+%"><\/span>/), 22);
+  check("grid: the account's clip is its still (VideoStill), never a <video>", [count(grid, "<video"), count(grid, "rs-vstill pg-pic") > 0 || count(grid, "pg-pic rs-vstill") > 0], [0, true]);
+  check("grid: a cover goes without a Referer (its host refuses another site's)", count(grid, 'referrerPolicy="no-referrer"') + count(grid, 'referrerpolicy="no-referrer"'), ROWS.filter((r) => r.picture && !r.own).length);
+  const list = render("Catalog list", el(CatalogView, { ...base, layout: "list" }));
+  check("list: the head (Model · What it does · Price · Used in), no − / +", [text(list.split('<div class="pg-list">')[1] ?? "").startsWith("ModelWhat it doesPriceUsed in"), count(list, 'data-tool="smaller"'), [...list.matchAll(/data-tool="view" title="([^"]+)"/g)].map((m) => m[1])], [true, 0, ["List · switch to grid"]]);
+  check("list: a row = thumb + name + the id in mono · chips → the output chip · price · used", text(list.split('<div class="pg-list">')[1] ?? "").startsWith("ModelWhat it doesPriceUsed in" + "Wan 3.0 Primealibaba/wan-3.0-prime/reference-to-videoVideoImageVideo$0.0612 / s · your key2 workflows"), true);
+  const z0 = render("Catalog smaller", el(CatalogView, { ...base, z: 0 }));
+  check("− → 9 across", count(z0, "repeat(9,minmax(0,1fr))"), 1);
+  const empty = render("Catalog empty", el(CatalogView, { ...base, filters: { ins: ["Audio"], outs: ["Image"], used: false } }));
+  check("no match: \"No model matches these filters.\", showing 0, the boxes ticked", [text(empty).includes("No model matches these filters."), text(empty).includes("413 models · showing 0"), count(empty, 'class="box on"')], [true, true, 2]);
+  const ph = render("Catalog phone", el(CatalogView, { ...base, phone: true }));
+  check("phone: the toggles row (Input 4 · Output 3 · Used), counts, no Clear while nothing is on", [count(ph, 'role="group" aria-label="Filters"'), count(ph, /<button type="button" aria-pressed="false"/), text(ph).includes("Clear"), text(ph).includes("Text148")], [1, 8, false, true]);
+  check("phone: two across (no inline columns), no list toggle, no − / +", [count(ph, "grid-template-columns"), count(ph, "data-tool")], [0, 0]);
+  const ph2 = render("Catalog phone filtered", el(CatalogView, { ...base, phone: true, filters: { ins: ["Video"], outs: [], used: false } }));
+  check("phone: a toggle on (--m-btn), the meta, Clear shown", [count(ph2, 'aria-pressed="true" class="on"'), text(ph2).includes("413 models · showing 55"), text(ph2).includes("Clear")], [1, true, true]);
+}
+
+// ── I · one model: Wan 3.0 Prime (README §5; Playground.dc.html; the phone CHANGES §5 "One model") ───────────────────────
+{
+  const v0 = view.initialValues(WAN.fields);
+  const p0 = pg.panelOf(WAN, v0);
+  check("Wan ref: the Prompt is the schema's prompt (required)", [p0.prompt?.name, p0.prompt?.required], ["prompt", true]);
+  check("Wan ref: the media groups — refers split into Video + Images; the document slot", p0.media.map((g) => [g.label, g.kind, g.count, g.full]), [["Video", "video", "", false], ["Images", "image", "", false], ["File", "any", "", false]]);
+  check("Wan ref: the Settings rows from its schema (a menu for the long enums, On / Off for the switches)", p0.settings.map((r) => [r.label, r.control, r.options.length]), [["Resolution", "menu", 7], ["Duration", "menu", 30], ["Ratio", "menu", 6], ["Sound", "seg", 2], ["Enable thinking", "seg", 2], ["Link", "line", 0]]);
+  check("Wan ref: the defaults lit (1080p · 5 s · adaptive · Sound On)", p0.settings.slice(0, 4).map((r) => r.options.find((o) => o.on)?.label), ["1080p", "5 s", "adaptive", "On"]);
+  check("Wan ref: Duration's hint; the others none", p0.settings.map((r) => r.hint), ["", "Smart = the model picks the length", "", "", "", ""]);
+  check("Wan ref: the Seed (the dice)", p0.seed?.name, "seed");
+  const refs = [`${S}/uploads/${USER}/clip.mp4`, `${S}/uploads/${USER}/face.jpg`, `${S}/uploads/${USER}/body.png`, `${S}/uploads/${USER}/sheet.webp`];
+  const v1 = { ...v0, prompt: "Task: Reference @Video1.", refers: refs };
+  const p1 = pg.panelOf(WAN, v1);
+  check("Wan ref filled: @Video1 · @Image1 @Image2 @Image3, numbered per kind, \"3\" beside Images", [p1.media[0].items.map((i) => [i.n, i.tag, i.index]), p1.media[1].items.map((i) => [i.n, i.tag, i.index]), p1.media[1].count], [[[1, "@Video1", 0]], [[1, "@Image1", 1], [2, "@Image2", 2], [3, "@Image3", 3]], "3"]);
+  check("Wan ref: the inputs it sends (refers as { url, type })", view.inputsOf(WAN.fields, v1).inputs.refers, refs.map((url, i) => ({ url, type: i === 0 ? "video" : "image" })));
+  const img = pg.panelOf(WAN, v1).media[1];
+  check("media: add · remove · room (the mixed list counts every kind, max 20)", [pg.withAdded(img, refs, ["x.png"]), pg.withRemoved(img, refs, 1), pg.roomOf(img, refs)], [[...refs, "x.png"], [refs[0], refs[2], refs[3]], 16]);
+  const nanoImgs = pg.panelOf(NANO, view.initialValues(NANO.fields)).media[0];
+  check("Nano: \"Images 0 / 14\" (a single-kind list with a max)", [nanoImgs.label, nanoImgs.count, nanoImgs.accept], ["Images", "0 / 14", "image/*"]);
+  const upscaler = modelOf("byteplus/video/upscaler");
+  const up = pg.panelOf(upscaler, view.initialValues(upscaler.fields));
+  check("the upscaler: one \"Video\" slot (its \"Video URL\" label without URL); a segment shows the words before \" — \"; a wide enum is a menu", [up.media.map((g) => [g.label, g.many]), up.settings.find((r) => r.field.name === "tool_version")?.options.map((o) => o.label), up.settings.find((r) => r.field.name === "scene")?.control, up.prompt], [[["Video", false]], ["Standard", "Professional"], "menu", null]);
+  check("a single slot: replaced on add, emptied on remove", [pg.withAdded(up.media[0], "a.mp4", ["b.mp4"]), pg.withRemoved(up.media[0], "a.mp4", 0)], ["b.mp4", ""]);
+  check("Eleven: the Prompt is its Text (5,000 max) — the counter \"n / max\"; Wan's has no max: the count alone", [pg.promptFieldOf(ELEVEN.fields)?.name, pg.promptCounter(pg.promptFieldOf(ELEVEN.fields), "x".repeat(1234)), pg.promptCounter(p0.prompt, "y".repeat(231))], ["text", "1,234 / 5,000", "231"]);
+  check("Settings label: the audio switch reads \"Sound\" (README §5)", pg.settingLabel(field(WAN, "audio")), "Sound");
+
+  // the price: the footer's estimate and the Output card's note (from the real estimate)
+  const vw = { ...v1, resolution: "480p", duration: 12 };
+  const ew = estimateUsd(WAN, view.inputsOf(WAN.fields, vw).inputs);
+  check("estimate: 480P × 12 s on the real tiers", [ew.row, ew.units, Number(ew.usd.toFixed(4))], ["480P", 12, 0.7344]);
+  check("footer: \"≈ $0.73 a run\"", pg.estimateText(WAN, ew, vw), "≈ $0.73 a run");
+  check("note: \"A 12 s clip costs about $0.73 (12 × $0.0612). $16.34 left on your Atlas key: about 22 runs.\"", pg.costNote(WAN, ew, vw, { usd: 16.34, text: "$16.34" }), "A 12 s clip costs about $0.73 (12 × $0.0612). $16.34 left on your Atlas key: about 22 runs.");
+  check("note: no balance read → the price alone", pg.costNote(WAN, ew, vw, null), "A 12 s clip costs about $0.73 (12 × $0.0612).");
+  const vs = { ...vw, duration: -1 };
+  const es = estimateUsd(WAN, view.inputsOf(WAN.fields, vs).inputs);
+  check("a length the model picks: \"≤\" and \"at most\"", [pg.estimateText(WAN, es, vs), pg.costNote(WAN, es, vs, null)], ["≤ $1.84 a run", "A clip of up to 30 s costs at most $1.84 (30 × $0.0612)."]);
+  const vn = view.initialValues(NANO.fields);
+  const en = estimateUsd(NANO, view.inputsOf(NANO.fields, vn).inputs);
+  check("note per image (the prototype's Nano words)", [pg.costNote(NANO, en, vn, { usd: 16.34, text: "$16.34" }), pg.costNote(NANO, en, vn, null)], ["$0.028 an image on your Atlas key: about 583 pictures with what’s left.", "$0.028 an image on your Atlas key."]);
+  const free: ModelEstimate = { usd: 0, row: "Calculated from inputs", unit: "/song", units: 1, estimated: true, text: "" };
+  check("a zero is never shown: no footer price, the prototype's note", [pg.estimateText(WAN, free, vw), pg.estimateText(WAN, null, vw), pg.costNote(WAN, free, vw, null)], [null, null, "The price for this model is shown before it runs."]);
+  check("a balance that buys less than a run: no \"about 0 runs\"", pg.costNote(WAN, ew, vw, { usd: 0.5, text: "$0.50" }), "A 12 s clip costs about $0.73 (12 × $0.0612). $0.50 left on your Atlas key.");
+
+  // the tries, the status, Next
+  const tDone = pg.tryOf(doneVid, "video");
+  check("a try: the run's first 4 hex, done, its output, 9:16", [tDone.id, tDone.state, tDone.url, Number(tDone.ar.toFixed(4))], [gid(3).slice(0, 4), "done", OUT(3, "mp4"), 0.5625]);
+  const tRun = pg.tryOf(generating, "video");
+  check("a running try: no output, its first input picture blurred (no %)", [tRun.state, tRun.url, tRun.preview], ["running", null, `${S}/uploads/${USER}/gym-02.jpg`]);
+  check("a failed try; a picture at its asked 4:5; a sound square", [pg.tryOf(failed, "video").state, Number(pg.tryOf(doneImg, "image").ar.toFixed(2)), pg.tryOf(doneSnd, "audio").kind], ["failed", 0.8, "audio"]);
+  check("an output of the app's own rows (a Wan bar clip) as a try", pg.tryOfOutput({ id: gid(8), url: OUT(8, "mp4"), video: true, createdAt: NOW }), { key: gid(8), id: gid(8).slice(0, 4), dbId: gid(8), state: "done", url: OUT(8, "mp4"), preview: null, kind: "video", ar: 9 / 16, startedAt: NOW, completedAt: NOW, inputs: null });
+  const st = (over: Partial<{ state: "running" | "done" | "failed"; completedAt: number | null; startedAt: number }>) => pg.statusOf({ state: "done", completedAt: null, startedAt: NOW, ...over }, NOW);
+  check("status words (Idle / Generating / Finished just now / Finished · today …)", [pg.statusOf(null, NOW), st({ state: "running" }), st({ completedAt: NOW - 60_000 }), st({ completedAt: at(9, 0) }), st({ completedAt: at(9, 0, 1) }), st({ completedAt: new Date(2026, 9, 1, 9).getTime() }), st({ state: "failed" })],
+    ["Idle", "Generating", "Finished just now", "Finished · today", "Finished · yesterday", "Finished · 1 Oct", "Failed"]);
+  check("Next per output (desktop) · the phone keeps Upscale it only", [pg.nextChips("video").map((c) => c.label), pg.nextChips("image").map((c) => c.label), pg.nextChips("audio").map((c) => c.label), pg.nextChips("video", true).map((c) => c.label), pg.nextChips("image", true)], [["Upscale it", "Use in a workflow"], ["Image to video", "Use in a workflow"], ["Use in a workflow"], ["Upscale it"], []]);
+  check("Use in a workflow → a new one-step workflow", pg.workflowFromModelHref("alibaba/wan-3.0-prime/reference-to-video"), "/workflows/new?model=alibaba%2Fwan-3.0-prime%2Freference-to-video");
+  check("prefill a file into the slot that takes it", [pg.prefillMedia(upscaler, OUT(3, "mp4")), pg.prefillMedia(modelOf("alibaba/wan-3.0-prime/image-to-video"), OUT(5, "png")), pg.prefillMedia(WAN, OUT(3, "mp4"))], [{ video_url: OUT(3, "mp4") }, { image: OUT(5, "png") }, { refers: [{ url: OUT(3, "mp4"), type: "video" }] }]);
+  pg.handOff("m/x", { values: { prompt: "p" } });
+  check("the hand-off: taken once, by its model only", [pg.takeHandoff("other"), pg.takeHandoff("m/x"), pg.takeHandoff("m/x")], [null, { values: { prompt: "p" } }, null]);
+  check("Reset: the prompt and the settings back, the files kept", pg.resetValues(WAN, { ...vw, seed: "1234" }, v0), { ...v0, refers: refs });
+  check("the seed: dice 4 digits, the box digits only, −1 reads Random", [pg.diceSeed(0), pg.diceSeed(0.5), pg.seedDigits("12a-3"), pg.seedShown("-1"), pg.seedShown(""), pg.seedShown("77")], ["1000", "5500", "123", "", "", "77"]);
+  check("the copy", [pg.PG_COPY.versions, pg.PG_COPY.required, pg.PG_COPY.addFromUrl, pg.PG_COPY.seedHint, pg.PG_COPY.random, pg.PG_COPY.runKeys, pg.PG_COPY.output, pg.PG_COPY.nothingYet, pg.PG_COPY.fillIn, pg.PG_COPY.runsMeta(8), pg.PG_COPY.runsMeta(0), pg.PG_COPY.allInHistory, pg.PG_COPY.copyModelId, pg.PG_COPY.backToModels],
+    ["Versions", "required", "Add from a URL", "Same seed, same settings: the same result", "Random", "⌘↵", "Output", "Nothing yet", "Fill in the inputs and press Run.", "8 with this version", "none yet", "All in History", "Copy the model id", "Back to Models"]);
+
+  // the inputs panel rendered (desktop, then the phone)
+  const props = { model: WAN, values: v1, phone: false, uploading: { "refers:image": 1 }, onValue: noop, onFiles: noop, onUrl: noop, onRemove: noop, onBadUrl: noop };
+  const panel = render("InputsPanel Wan ref", el(InputsPanel, props));
+  check("panel: Prompt · required (red on desktop) · the count; 8 rows; the placeholder", [count(panel, '<span class="l">Prompt</span><span class="req">required</span><span class="sp"></span><span class="c">24</span>'), count(panel, 'rows="8"'), count(panel, 'placeholder="Describe what you want"')], [1, 1, 1]);
+  check("panel: the groups' heads, each with \"Add from a URL\"", [...panel.matchAll(/<span class="l">(Video|Images|File)<\/span>/g)].map((m) => m[1]).concat([String(count(panel, ">Add from a URL<"))]), ["Video", "Images", "File", "3"]);
+  check("panel: the thumbs carry their tags; a clip is its still", [[...panel.matchAll(/data-tag="(@[A-Za-z]+\d)"/g)].map((m) => m[1]), count(panel, "<video")], [["@Video1", "@Image1", "@Image2", "@Image3"], 0]);
+  check("panel: a file uploading is an empty tile (no spinner, no %)", [count(panel, 'class="pg-th image up"'), count(panel, /spinner|%<\/span>/)], [1, 0]);
+  check("panel: the dashed add tiles", count(panel, /class="pg-add (video|image|any)"/), 3);
+  check("panel: the Settings rows in order", [...panel.matchAll(/<div class="pg-row[^"]*" data-field="([a-z_]+)"/g)].map((m) => m[1]), ["resolution", "duration", "ratio", "audio", "enable_thinking", "link", "seed"]);
+  check("panel: Sound On / Off, On lit; the menus show the current value", [count(panel, '<div class="pg-seg" role="group" aria-label="Sound"><button type="button" aria-pressed="true" class="on">On</button><button type="button" aria-pressed="false">Off</button></div>'), [...panel.matchAll(/aria-haspopup="listbox" aria-expanded="false" aria-label="([A-Za-z]+)"><span>([^<]+)<\/span>/g)].map((m) => [m[1], m[2]])], [1, [["Resolution", "1080p"], ["Duration", "5 s"], ["Ratio", "adaptive"]]]);
+  check("panel: the Seed — \"Random\" + the dice", [count(panel, 'placeholder="Random"'), count(panel, 'aria-label="New seed"'), text(panel).includes("Same seed, same settings: the same result")], [1, 1, true]);
+  const phonePanel = render("InputsPanel Wan ref phone", el(InputsPanel, { ...props, phone: true }));
+  check("phone panel: 6 rows, the \"Settings\" label, native pickers for the long enums", [count(phonePanel, 'rows="6"'), count(phonePanel, '<div class="pg-slab">Settings</div>'), count(phonePanel, '<select class="pg-select"')], [1, 1, 3]);
 }
 
 // ── G · every render: no provider name, no <video> at rest ───────────────────────────────────────────────────────────
 {
-  const named = RENDERS.filter((r) => /atlas/i.test(r.html)).map((r) => r.name);
-  check(`no provider name in any of the ${RENDERS.length} renders (markup and text)`, named, []);
+  // a catalogue tile's cover is the model's own picture on the catalog's host (the entry's coverUrl — docs/MODELS.md
+  // "Decided" (1)): an <img src>, never a word; everything else must not name the provider
+  const strip = (html: string) => html.replace(/<img [^>]*src="https:\/\/static\.atlascloud\.ai\/[^"]*"[^>]*>/g, "<img>");
+  const named = RENDERS.filter((r) => /atlas/i.test(strip(r.html).replace(/Atlas key/g, ""))).map((r) => r.name);
+  check(`no provider name in any of the ${RENDERS.length} renders (markup and text; the covers' src aside)`, named, []);
   const videos = RENDERS.filter((r) => count(r.html, "<video") > 0).map((r) => r.name);
-  check("no <video> at rest: only the lightbox's stage", videos, ["ModelLightbox"]);
-  const src = ["ModelsNext", "ModelPicker", "SchemaForm", "FieldRow", "ModelRun", "ModelRuns", "ModelLightbox", "useModelRuns", "modelsView"]
-    .map((n) => readFileSync(`src/components/models/${n}.${n === "useModelRuns" || n === "modelsView" ? "ts" : "tsx"}`, "utf8"))
-    .join("\n");
-  const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
-  check("the page's code holds no <video> (VideoStill / the lightbox only)", count(code, /<video\b/), 0);
-  check("the page's strings never name the provider (only the transport's identifiers)", [...code.matchAll(/["'`][^"'`\n]*atlas[^"'`\n]*["'`]/gi)].map((m) => m[0]).filter((s) => !/^["'`]atlas:/.test(s)), []);
+  check("no <video> at rest in any render", videos, []);
+  const files = [
+    "src/components/models/ModelPicker.tsx", "src/components/models/modelsView.ts",
+    "src/components/playground/Catalog.tsx", "src/components/playground/ModelPage.tsx", "src/components/playground/InputsPanel.tsx", "src/components/playground/catalogView.ts",
+    "src/components/playground/modelPageView.ts", "src/components/playground/useModelRuns.ts", "src/components/playground/usePlaygroundData.ts",
+  ];
+  const code = files.map((f) => readFileSync(f, "utf8")).join("\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+  check("the code's <video>: only the stage's player (after a click on the still)", count(code, /<video\b/), 1);
+  check("the strings never name the provider (\"Atlas key\" is the key's name — Daniel 2026-10-07)", [...code.matchAll(/["'`][^"'`\n]*atlas[^"'`\n]*["'`]/gi)].map((m) => m[0]).filter((s) => !/^["'`]atlas:/.test(s) && !/Atlas key/.test(s) && !/^["'`]@\//.test(s)), []);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

@@ -26,7 +26,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { CHARACTER_ROLES, defaultAsset, type CharacterWithAssets } from "@/lib/characters";
+import { CHARACTER_ROLES, defaultAsset, forUseOf, type CharacterWithAssets } from "@/lib/characters";
 import { listCharactersForUser, readUuid } from "@/lib/charactersServer";
 import { reconcileUserGenerations } from "@/lib/generations";
 import { readCarouselParams } from "@/lib/carousel/types";
@@ -37,8 +37,8 @@ import { PRESIGN_EXPIRES_S, PRESIGN_MAX_AUDIO_BYTES, PRESIGN_MAX_IMAGE_BYTES, PR
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { estSwapUsd } from "@/lib/pricing";
 import { readVideoTrimBody, trimClip } from "@/lib/trimServer";
-import { folderTree, itemsIn, normalizeFolder, WARDROBE_KINDS, type WardrobeItem } from "@/lib/wardrobe";
-import { listWardrobeForUser, tagCounts, type WardrobeFilters } from "@/lib/wardrobeServer";
+import { folderTree, libraryPath, normalizeFolder, topKindOf, WARDROBE_KINDS, type WardrobeFolderRow, type WardrobeItem } from "@/lib/wardrobe";
+import { listWardrobeFolders, listWardrobeForUser, tagCounts, type WardrobeFilters } from "@/lib/wardrobeServer";
 
 // ── answers ──────────────────────────────────────────────────────────────────
 type Obj = Record<string, unknown>;
@@ -145,6 +145,8 @@ export function characterView(c: CharacterWithAssets): Obj {
         name: a.name,
         is_default: a.is_default,
         sort: a.sort,
+        for_use: forUseOf(a),
+        label: a.label ?? null,
         width: a.width,
         height: a.height,
       })),
@@ -173,6 +175,7 @@ const wardrobeView = (i: WardrobeItem): Obj => ({
   id: i.id,
   kind: i.kind,
   folder: i.folder,
+  ...(i.made_by ? { made_by: i.made_by } : {}),
   name: i.name,
   url: i.url,
   width: i.width,
@@ -184,7 +187,8 @@ const wardrobeView = (i: WardrobeItem): Obj => ({
 
 // ── jobs ─────────────────────────────────────────────────────────────────────
 /** generations.status → the agent's word */
-const STATUS_WORD: Record<string, string> = { pending: "queued", processing: "running", completed: "done", failed: "failed" };
+/** a generations status as the agent reads it (get_job; get_run's children map — E1) */
+export const STATUS_WORD: Record<string, string> = { pending: "queued", processing: "running", completed: "done", failed: "failed" };
 const TERMINAL = new Set(["completed", "failed"]);
 const posNum = (v: unknown): number | null => {
   const n = Number(v);
@@ -267,6 +271,8 @@ export function jobView(row: GenRow, full = true): Obj {
     via,
     sent: readSent(p),
     notes: notesView(p),
+    // E1 (2026-10-12): the character pictures the job was sent with (params.references — workflow steps, generate_video)
+    references: isObj(p.references) ? p.references : null,
     ...(bulk ? { bulk } : {}),
     ...(carousel ? { carousel } : {}),
     ...(run ? { run: runView(run) } : {}),
@@ -315,7 +321,20 @@ export type ListJobsArgs = {
   only_this_token?: boolean;
   /** true = only jobs marked sent, false = only jobs not marked; absent = both */
   sent?: boolean;
+  /** E1: the jobs whose id starts with these hex digits (4–32 of them; dashes allowed, as the id is written) */
+  id_prefix?: string;
+  /** E1: the created_at of the previous page's last job — this page starts after it (exclusive) */
+  cursor?: string;
 };
+
+/** E1 (2026-10-12): an id prefix → the uuid range it covers ([prefix 0…0, prefix f…f], written as uuids: Postgres orders
+ *  uuids byte by byte, so the range IS the prefix — and it uses the primary key). null = not 4–32 hex digits. Pure. */
+export function idPrefixRange(prefix: string): { from: string; to: string } | null {
+  const hex = prefix.trim().toLowerCase().replace(/-/g, "");
+  if (!/^[0-9a-f]{4,32}$/.test(hex)) return null;
+  const dashed = (h: string) => `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  return { from: dashed(hex.padEnd(32, "0")), to: dashed(hex.padEnd(32, "f")) };
+}
 
 export async function listJobs(ctx: Pick<McpCtx, "admin" | "userId" | "tokenId">, args: ListJobsArgs): Promise<Obj> {
   let q = ctx.admin.from("generations").select(ROW_COLUMNS).eq("user_id", ctx.userId).is("archived_at", null);
@@ -328,10 +347,20 @@ export async function listJobs(ctx: Pick<McpCtx, "admin" | "userId" | "tokenId">
   if (args.only_this_token) q = q.eq("params->via->>token", ctx.tokenId);
   if (args.sent === true) q = q.not("params->sent->>at", "is", null);
   else if (args.sent === false) q = q.is("params->sent->>at", null);
-  const { data, error } = await q.order("created_at", { ascending: false }).limit(args.limit ?? 20);
+  if (args.id_prefix !== undefined) {
+    const range = idPrefixRange(args.id_prefix);
+    if (!range) throw new McpRefusal("id_prefix is 4–32 hex digits of a job id (dashes allowed), e.g. \"4f3a9c1e\".");
+    q = q.gte("id", range.from).lte("id", range.to);
+  }
+  // as given: created_at carries microseconds — a millisecond copy would skip the jobs between it and the cursor
+  if (args.cursor) q = q.lt("created_at", args.cursor);
+  const limit = args.limit ?? 20;
+  const { data, error } = await q.order("created_at", { ascending: false }).limit(limit);
   if (error) throw new Error(`generations read: ${error.message}`);
   const rows = (data ?? []) as unknown as GenRow[];
-  return { jobs: rows.map(jobSummary), count: rows.length };
+  // a full page may have more behind it: the next page starts after this one's last job
+  const next = rows.length === limit && rows.length ? rows[rows.length - 1].created_at : null;
+  return { jobs: rows.map(jobSummary), count: rows.length, ...(next ? { next_cursor: next } : {}) };
 }
 
 // ── wait_for_job ─────────────────────────────────────────────────────────────
@@ -394,7 +423,11 @@ export const READ_SHAPES = {
       .string()
       .max(200)
       .optional()
-      .describe('Only this folder and its subfolders, e.g. "gym" or "anna/dresses". Absent or "" = the whole library. `folders` in the answer lists every folder path.'),
+      .describe(
+        'Only this Library folder and its subfolders, e.g. "gym" — under each kind\'s top folder ("gym" = "outfits/gym" for outfits, ' +
+          '"props/gym" for misc); a path starting with outfits / backgrounds / props is used as given. Absent or "" = the whole library. ' +
+          '`paths` in the answer is the whole tree.',
+      ),
     tags: z
       .array(z.string().max(200))
       .max(40)
@@ -442,6 +475,16 @@ export const READ_SHAPES = {
       .boolean()
       .optional()
       .describe("true = only jobs marked sent (handed off for posting — mark_sent, or the owner in History); false = only jobs not marked yet. Omit = both."),
+    id_prefix: z
+      .string()
+      .regex(/^[0-9a-fA-F-]{4,36}$/, "id_prefix is 4–36 characters of a job id: hex digits (dashes allowed)")
+      .optional()
+      .describe('Only jobs whose id starts with this (4–36 characters of the id, hex, dashes allowed — e.g. "4f3a9c1e" from a file name or a note). Combine with the other filters.'),
+    cursor: z
+      .string()
+      .datetime({ offset: true })
+      .optional()
+      .describe("The next page: pass the previous answer's next_cursor (the created_at of its last job); this page starts after it. Any job can be reached past 100 this way."),
   },
   wait_for_job: {
     id: uuid("id").describe("The job to wait for (generationId from a generate answer, or a list_jobs id)."),
@@ -507,7 +550,9 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
       title: "List characters",
       description:
         "The user's saved characters, newest first. Each has `assets` = EVERY version of its face / body / expressions pictures " +
-        "(id, url, name, is_default = the ★ one, sort), `default_assets` = the asset id a job uses per role when you pick none, " +
+        "(id, url, name, is_default = the ★ one, sort, for_use = what it is for: any · video · image · a model id, label = its short name), " +
+        "`default_assets` = the ★ asset id per role. For each role a job uses the picture whose for_use is the consuming model (an id or its " +
+        "family), else the one tagged with the model's kind (video / image), else the ★ default — a ref_assets pick always wins. " +
         "`default_outfit` (worn unless you pick another outfit or none), and its notes / extra / settings. " +
         "`has_face: false` means the character cannot be used until the user adds a face picture. " +
         "To use another version, pass its id in `ref_assets` ({face?, body?, expressions?}) to write_video_prompt / generate_video. " +
@@ -528,8 +573,9 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
       title: "List wardrobe",
       description:
         "The user's wardrobe library: outfits, backgrounds and misc references, each {id, kind, folder, name, url, labels, tags} " +
-        "(+ unlabelled: true when it has no labels yet), ordered by folder then the user's order. `folders` lists every folder path per kind " +
-        "(e.g. \"gym\", \"anna/dresses\"); `tag_counts` = the 50 most used tags (with counts) in this kind / folder, before the label filters — " +
+        "(+ unlabelled: true when it has no labels yet; made_by \"agent\" when the agent put it in), ordered by folder then the user's order. " +
+        "The Library is one tree whose top folders are the kinds — outfits / backgrounds / props: `paths` is every folder path (e.g. " +
+        "\"outfits/gym\", \"props/cars\"), `folders` the same per kind, `agent_folders` the ones the agent made; `tag_counts` = the 50 most used tags (with counts) in this kind / folder, before the label filters — " +
         "reuse that vocabulary. The label filters (tags, any_tags, category, season, setting, color, quality, label_folder, unlabelled) all must " +
         "hold. Use an outfit's id as outfit_id, a background's id as background_id, and a misc item's url (+ a short label you write) in `misc`. " +
         "Label items with wardrobe_label / wardrobe_label_many.",
@@ -554,14 +600,41 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
         };
         const filtering = Object.values(filters).some((v) => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== "" && v !== false));
         const all = await listWardrobeForUser(ctx.admin, ctx.userId, kind);
-        const scope = folder ? itemsIn(all, folder, true) : all;
+        // E3 (phase-ap): the folder asked is read under each item's kind's top folder ("gym" → "outfits/gym" / "props/gym")
+        const inFolder = (it: WardrobeItem) => {
+          if (!folder) return true;
+          const p = libraryPath(it.kind, folder);
+          return it.folder === p || it.folder.startsWith(`${p}/`);
+        };
+        const scope = all.filter(inFolder);
         // the label filters run in SQL where they can (wardrobeServer's WardrobeFilters): a second read, then the folder
         const narrowed = filtering ? await listWardrobeForUser(ctx.admin, ctx.userId, kind, filters) : null;
-        const items = narrowed ? (folder ? itemsIn(narrowed, folder, true) : narrowed) : scope;
+        const items = narrowed ? narrowed.filter(inFolder) : scope;
+        // the folders that hold nothing yet (wardrobe_folders: the owner's empty ones, the agent's) — best-effort: the tree
+        // of the pictures still answers without them
+        let rows: WardrobeFolderRow[] = [];
+        try {
+          rows = await listWardrobeFolders(ctx.admin, ctx.userId);
+        } catch {
+          rows = [];
+        }
+        const underKind = (k: (typeof WARDROBE_KINDS)[number]) => (p: string) => topKindOf(p) === k;
         const folders = Object.fromEntries(
-          WARDROBE_KINDS.filter((k) => !kind || k === kind).map((k) => [k, folderTree(all.filter((i) => i.kind === k))]),
+          WARDROBE_KINDS.filter((k) => !kind || k === kind).map((k) => [
+            k,
+            folderTree(all.filter((i) => i.kind === k), rows.map((r) => r.path).filter(underKind(k))),
+          ]),
         );
-        return { items: items.map(wardrobeView), count: items.length, folders, tag_counts: tagCounts(scope) };
+        const paths = folderTree(all, rows.map((r) => r.path));
+        const agentFolders = rows.filter((r) => r.made_by === "agent").map((r) => r.path);
+        return {
+          items: items.map(wardrobeView),
+          count: items.length,
+          paths,
+          folders,
+          ...(agentFolders.length ? { agent_folders: agentFolders } : {}),
+          tag_counts: tagCounts(scope),
+        };
       }),
   );
 
@@ -592,7 +665,8 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
         "include_cleared). Each: id, status, kind, output_urls, settings, cost, error, character_id, via — no prompt (get_job has it). " +
         "A carousel slide (mode \"carousel\") also carries carousel {id, idx, of, style, n, slide}: list_carousels / get_carousel show the whole group. " +
         "A model run (mode \"model\", from run_model) carries run {model, name, task, inputs, note, estimate, outputs}; its output_urls = every output. " +
-        "Each also says sent ({at, by, name} or null) and notes (why it was made, or null); sent: true lists only what was marked sent.",
+        "Each also says sent ({at, by, name} or null), notes (why it was made, or null) and references (the character pictures it was sent with, or null); sent: true lists only what was marked sent. " +
+        "id_prefix finds a job by the start of its id; a full page answers next_cursor — pass it as cursor for the next page.",
       inputSchema: READ_SHAPES.list_jobs,
       annotations: { readOnlyHint: true },
     },

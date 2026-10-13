@@ -1,0 +1,264 @@
+"use client";
+
+// Connect (Hairline A1, 2026-10-12 — the Agent brief §4.2 "Connect: the connector URL for Claude (today's /agent page: the
+// masked URL, New token, how to connect, status). A section of the tab, not a page." Round 7 drew only the status button;
+// this is today's AgentConnect (2026-10-02, opus5-changes/2026-10-02-mcp/PLAN.md) restyled on the Hairline tokens and
+// opened from that button: desktop a panel under it on the popup glass, the phone a bottom sheet. The logic and every
+// word are AgentConnect's — the same route (/api/account/api-tokens), the URL in full only right after it is made, New
+// token = rotate, the switch / the daily cap / jobs in flight, the status, Revoke.
+import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { confirm } from "@/components/ui/Dialog";
+import { toast } from "@/components/ui/feedback";
+import type { TokenView } from "@/lib/mcp/auth";
+import { fmtUsd } from "@/lib/pricing";
+import { REVIEW_COPY } from "@/lib/reviews/logic";
+import { Icon } from "@/components/agent/parts";
+
+const ROUTE = "/api/account/api-tokens";
+const PROD_ORIGIN = "https://www.realstagram.ai";
+const URL_HOLDER = "<your connector URL>";
+
+export type ConnectState = { tokens: TokenView[]; inFlight: number };
+type Answer = Partial<ConnectState> & { error?: unknown; token?: string; id?: string; oldRevoked?: boolean; notSetUp?: string };
+
+async function call(method: "GET" | "POST" | "PATCH" | "DELETE", body?: Record<string, unknown>): Promise<Answer> {
+  const res = await fetch(ROUTE, { method, cache: "no-store", ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
+  const a = (await res.json().catch(() => ({}))) as Answer;
+  if (!res.ok) throw new Error(String(a.error ?? `HTTP ${res.status}`));
+  return a;
+}
+
+/** The newest live token decides the button: "Connected" (on), "Off" (switched off), "Connect" (none). */
+export function connectionWord(st: ConnectState | null): "connected" | "off" | "none" | null {
+  if (!st) return null;
+  const t = st.tokens[st.tokens.length - 1];
+  return !t ? "none" : t.paused ? "off" : "connected";
+}
+
+/** The tokens' state, read once per mount (the button's word) and replaced by every write's answer. */
+export function useConnection(): { st: ConnectState | null; notSetUp: string | null; take: (a: Answer) => void } {
+  const [st, setSt] = useState<ConnectState | null>(null);
+  const [notSetUp, setNotSetUp] = useState<string | null>(null);
+  const take = useCallback((a: Answer) => {
+    if (a.tokens) setSt({ tokens: a.tokens, inFlight: a.inFlight ?? 0 });
+  }, []);
+  useEffect(() => {
+    let on = true;
+    call("GET")
+      .then((a) => {
+        if (!on) return;
+        if (a.notSetUp) {
+          setNotSetUp(a.notSetUp);
+          setSt({ tokens: [], inFlight: 0 });
+        } else take(a);
+      })
+      .catch(() => on && setSt({ tokens: [], inFlight: 0 }));
+    return () => {
+      on = false;
+    };
+  }, [take]);
+  return { st, notSetUp, take };
+}
+
+/** The status button in the title row ("Claude · Connected · 78 tools"; the board and the phone without the count). */
+export function ConnectButton({ word, tools, open, onClick, phone = false }: { word: ReturnType<typeof connectionWord>; tools?: number | null; open?: boolean; onClick?: (e: MouseEvent<HTMLButtonElement>) => void; phone?: boolean }) {
+  const state = word === "none" ? REVIEW_COPY.connect : word === "off" ? REVIEW_COPY.off : REVIEW_COPY.connected;
+  const tail = word === "connected" && tools ? `${state} · ${REVIEW_COPY.tools(tools)}` : state;
+  if (phone) {
+    return (
+      <button type="button" className="ag-pconn" aria-label={`${REVIEW_COPY.claude} · ${state}`} aria-expanded={!!open} onClick={onClick} data-connect>
+        <span>{Icon.plug(14)}{word === "none" ? REVIEW_COPY.connect : state}</span>
+      </button>
+    );
+  }
+  return (
+    <button type="button" className={`ag-outline${open ? " open" : ""}`} aria-expanded={!!open} onClick={onClick} data-connect>
+      {Icon.plug(14)}
+      {word === "none" ? <span className="lbl">{REVIEW_COPY.connect}</span> : <><span className="lbl">{REVIEW_COPY.claude}</span><span className="m">{word ? tail : ""}</span></>}
+    </button>
+  );
+}
+
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "never");
+const numOrNull = (s: string): number | null => (s.trim() === "" ? null : Number(s));
+const numText = (n: number | null) => (n === null ? "" : String(n));
+
+function Sec({ label, children, data }: { label: string; children: ReactNode; data?: string }) {
+  return (
+    <section className="cn-sec" data-agent-box={data}>
+      <span className="l">{label}</span>
+      {children}
+    </section>
+  );
+}
+
+/** The panel's contents (desktop panel and phone sheet alike). */
+export function ConnectBody({ st, notSetUp, take }: { st: ConnectState | null; notSetUp: string | null; take: (a: Answer) => void }) {
+  const [fresh, setFresh] = useState<{ id: string; url: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [origin, setOrigin] = useState(PROD_ORIGIN);
+  const token = st && st.tokens.length > 0 ? st.tokens[st.tokens.length - 1] : null;
+  const older = st ? st.tokens.slice(0, -1) : [];
+  const [cap, setCap] = useState(token ? numText(token.dailyUsdCap) : "");
+  const [flight, setFlight] = useState(token ? numText(token.maxInFlight) : "");
+  const [seen, setSeen] = useState<string | null>(token?.id ?? null);
+  if ((token?.id ?? null) !== seen) {
+    // the number fields follow the token (React's "storing information from previous renders")
+    setSeen(token?.id ?? null);
+    setCap(token ? numText(token.dailyUsdCap) : "");
+    setFlight(token ? numText(token.maxInFlight) : "");
+  }
+  useEffect(() => {
+    // the connector URL points at production; on the dev server, at the dev server (same database)
+    queueMicrotask(() => {
+      if (/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) setOrigin(window.location.origin);
+    });
+  }, []);
+
+  async function send(method: "POST" | "PATCH" | "DELETE", body: Record<string, unknown>, what: string): Promise<Answer | null> {
+    setBusy(true);
+    try {
+      const a = await call(method, body);
+      take(a);
+      return a;
+    } catch (e) {
+      toast({ title: `Could not ${what}`, detail: e instanceof Error ? e.message : String(e) });
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+  const showFresh = (a: Answer | null) => {
+    if (a?.token && a.id) setFresh({ id: a.id, url: `${origin}/api/mcp/${a.token}` });
+  };
+  const create = async () => showFresh(await send("POST", {}, "create the connector URL"));
+  const rotate = async () => {
+    if (!token) return;
+    const ok = await confirm({ title: "Make a new connector URL?", body: "The current URL stops working at once — paste the new one into your connectors.", confirmLabel: "Make a new URL" });
+    if (!ok) return;
+    const a = await send("POST", { replace: token.id }, "make a new connector URL");
+    showFresh(a);
+    if (a?.oldRevoked === false) toast({ title: "The old URL still works", detail: "It could not be revoked — revoke it below." });
+  };
+  const revoke = async (ids: string[], title: string) => {
+    const ok = await confirm({ title, body: "Claude can no longer reach Realstagram with it. Jobs it already started keep running.", confirmLabel: ids.length > 1 ? `Revoke ${ids.length} URLs` : "Revoke", danger: true });
+    if (!ok) return;
+    for (const id of ids) {
+      if (!(await send("DELETE", { id }, "revoke"))) return;
+      if (fresh?.id === id) setFresh(null);
+    }
+  };
+  const copy = async (text: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({ kind: "ok", title: `${what} copied` });
+    } catch {
+      toast({ title: "Could not copy", detail: "Select it and copy it by hand." });
+    }
+  };
+  const saveNumber = async (field: "daily_usd_cap" | "max_in_flight", text: string, current: number | null, label: string) => {
+    if (!token) return;
+    const v = numOrNull(text);
+    if (v === current) return;
+    const a = await send("PATCH", { id: token.id, [field]: v }, `save the ${label}`);
+    if (a) toast({ kind: "ok", title: `${label.charAt(0).toUpperCase()}${label.slice(1)} saved` });
+    else {
+      setCap(numText(token.dailyUsdCap));
+      setFlight(numText(token.maxInFlight));
+    }
+  };
+
+  const freshHere = fresh && token && fresh.id === token.id ? fresh : null;
+  const cmd = `claude mcp add --transport http realstagram ${freshHere ? freshHere.url : URL_HOLDER}`;
+  const numInput = (value: string, set: (s: string) => void, save: () => void, label: string, step: string) => (
+    <input type="number" min={0} step={step} inputMode="decimal" aria-label={label} placeholder="none" value={value} disabled={!token || busy}
+      onChange={(e) => set(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }} />
+  );
+
+  let urlBody: ReactNode;
+  if (notSetUp) urlBody = <span className="cn-dim" data-agent-not-set-up>{notSetUp}</span>;
+  else if (!st) urlBody = <span className="cn-dim">Loading…</span>;
+  else if (!token) {
+    urlBody = (
+      <>
+        <span className="cn-dim">No connector yet. Make one, then add it to Claude.</span>
+        <div className="cn-row"><button type="button" className="cn-btn pri" disabled={busy} onClick={() => void create()} data-agent-create>Create connector URL</button></div>
+      </>
+    );
+  } else if (freshHere) {
+    urlBody = (
+      <>
+        <div className="cn-row">
+          <input className="cn-url" readOnly value={freshHere.url} aria-label="Connector URL" onFocus={(e) => e.currentTarget.select()} data-agent-url />
+          <button type="button" className="cn-btn pri" onClick={() => void copy(freshHere.url, "URL")} data-agent-copy>Copy</button>
+        </div>
+        <span className="cn-dim">Shown in full only now — copy it. Whoever holds this URL acts as you, within the limits below.</span>
+      </>
+    );
+  } else {
+    urlBody = (
+      <>
+        <div className="cn-row">
+          <span className="cn-url" data-agent-url-masked>…/api/mcp/{token.hint || "rs_…"}</span>
+          <button type="button" className="cn-btn" disabled={busy} onClick={() => void rotate()} data-agent-rotate>New token</button>
+        </div>
+        <span className="cn-dim">The full URL was shown once, when it was made. Lost it? Make a new token — the old URL stops working.</span>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Sec label="Connector URL" data="url">
+        {urlBody}
+        {older.length > 0 && (
+          <span className="cn-dim" data-agent-older>
+            {older.length === 1 ? "An older connector URL still works. " : `${older.length} older connector URLs still work. `}
+            <button type="button" className="cn-link" disabled={busy}
+              onClick={() => void revoke(older.map((t) => t.id), older.length === 1 ? "Revoke the older URL?" : `Revoke ${older.length} older URLs?`)}>
+              Revoke {older.length === 1 ? "it" : "them"}
+            </button>
+          </span>
+        )}
+      </Sec>
+      <Sec label="How to connect" data="howto">
+        <span className="cn-dim"><b style={{ color: "var(--m-ink)", fontWeight: 600 }}>claude.ai</b> · Settings › Connectors › Add custom connector → paste the URL.</span>
+        <span className="cn-dim"><b style={{ color: "var(--m-ink)", fontWeight: 600 }}>Claude Code</b> · in a terminal (VS Code&apos;s too):</span>
+        <div className="cn-row">
+          <code className="cn-code" style={{ flex: 1 }}>{cmd}</code>
+          {freshHere && <button type="button" className="cn-btn" onClick={() => void copy(cmd, "Command")}>Copy</button>}
+        </div>
+        <span className="cn-dim">Then just talk to it. From Claude Code on your Mac it can also upload your local files.</span>
+      </Sec>
+      <Sec label="Safety" data="safety">
+        <div className="cn-kv">
+          <span>Agent {token ? (token.paused ? "off" : "on") : ""}</span>
+          <button type="button" role="switch" aria-checked={!!token && !token.paused} aria-label="Agent on" className={`cn-tog${token && !token.paused ? " on" : ""}`}
+            disabled={!token || busy} data-agent-switch title={token?.paused ? "off — every generate is refused" : "on — the agent may start jobs"}
+            onClick={() => token && void send("PATCH", { id: token.id, paused: !token.paused }, token.paused ? "switch the agent on" : "switch the agent off")} />
+        </div>
+        <span className="cn-dim">Off = every generate is refused; reading still works.</span>
+        <div className="cn-kv"><span>Daily cap ($)</span>{numInput(cap, setCap, () => void saveNumber("daily_usd_cap", cap, token?.dailyUsdCap ?? null, "daily cap"), "Daily cap in dollars (empty = no cap)", "0.5")}</div>
+        <span className="cn-dim">What its jobs may spend per day (UTC); a job that would pass it is refused.</span>
+        <div className="cn-kv"><span>Jobs in flight</span>{numInput(flight, setFlight, () => void saveNumber("max_in_flight", flight, token?.maxInFlight ?? null, "jobs in flight"), "Max jobs in flight (empty = no limit)", "1")}</div>
+        <span className="cn-dim">How many jobs may run at once — the whole account&apos;s count.</span>
+      </Sec>
+      <Sec label="Status" data="status">
+        {([
+          ["Created", token ? when(token.createdAt) : "—"],
+          ["Last used", token ? when(token.lastUsedAt) : "—"],
+          ["Today's spend", token ? `${fmtUsd(token.spentTodayUsd)}${token.dailyUsdCap === null ? "" : ` of ${fmtUsd(token.dailyUsdCap)}`}` : "—"],
+          ["In flight", st ? `${st.inFlight}${token?.maxInFlight == null ? "" : ` of ${token.maxInFlight}`}` : "—"],
+        ] as const).map(([k, v]) => (
+          <div key={k} className="cn-kv" data-agent-status={k}><span>{k}</span><b>{v}</b></div>
+        ))}
+      </Sec>
+      {token && (
+        <div className="cn-row" style={{ alignItems: "baseline" }}>
+          <button type="button" className="cn-link" disabled={busy} data-agent-revoke onClick={() => void revoke([token.id], "Revoke the connector URL?")}>Revoke</button>
+          <span className="cn-dim">The URL stops working at once; jobs it started keep running.</span>
+        </div>
+      )}
+    </>
+  );
+}

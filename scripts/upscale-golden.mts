@@ -35,7 +35,7 @@ const { UPSCALE_MODEL, getPrediction, submitUpscale, submitWan, upscaleRequestBo
 const { estUpscaleUsd, UPSCALE_USD_PER_SECOND } = await import("@/lib/pricing");
 const { atlasMirrorKey, isWanRow, settleWanGeneration } = await import("@/lib/wanSettle");
 const { isVideoJob, mergeRows, readUpscaleParams, rowToJob } = await import("@/lib/jobs");
-const { lengthOf, clipOf } = await import("@/components/studio/studioJobs");
+const { lengthOf, clipOf } = await import("@/components/feed/jobsView");
 const up = await import("@/lib/upscaleStart");
 
 type Obj = Record<string, unknown>;

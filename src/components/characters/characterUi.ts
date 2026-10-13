@@ -1,4 +1,4 @@
-// Small helpers shared by the Characters pages (CharactersNext, CharacterPage).
+// Small helpers shared by the Characters pages (Characters, CharacterPage, CharacterSettings).
 
 export const GENDERS = [
   { value: "woman", label: "Woman" },

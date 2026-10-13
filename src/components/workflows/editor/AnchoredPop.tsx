@@ -1,0 +1,91 @@
+"use client";
+
+// A popup on the popup glass, anchored to a button (slice U3, 2026-10-12). Round 7's rule (README / CLAUDE.md "Rules
+// added this round"): a popup never sits inside an element with its own backdrop blur — so the Workflows screen's menus
+// (the sidebar's New menu and preset "…", the popover's character menu, a node's select) are portalled to <body>, at
+// fixed coordinates under their anchor; the sidebar's scroll never clips them either. Outside pointer / Esc closes.
+
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
+
+export default function AnchoredPop({
+  anchor,
+  open,
+  onClose,
+  align = "left",
+  gap = 4,
+  className = "",
+  role = "menu",
+  label,
+  children,
+}: {
+  anchor: RefObject<HTMLElement | null>;
+  open: boolean;
+  onClose: () => void;
+  align?: "left" | "right";
+  gap?: number;
+  className?: string;
+  role?: string;
+  label?: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = anchor.current?.getBoundingClientRect();
+      if (!r) return;
+      const w = ref.current?.offsetWidth ?? 0;
+      const h = ref.current?.offsetHeight ?? 0;
+      let left = align === "right" ? r.right - w : r.left;
+      left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+      let top = r.bottom + gap;
+      if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - gap - h);
+      setAt({ top, left });
+    };
+    place();
+    const raf = requestAnimationFrame(place);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, anchor, align, gap]);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (ref.current?.contains(t) || anchor.current?.contains(t)) return;
+      onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("pointerdown", off, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("pointerdown", off, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open, onClose, anchor]);
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(
+    <div
+      ref={ref}
+      className={`hl-pop hw-menu ${className}`}
+      role={role}
+      aria-label={label}
+      style={{ position: "fixed", top: at?.top ?? -9999, left: at?.left ?? -9999, zIndex: 60 }}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      {children}
+    </div>,
+    document.body,
+  );
+}

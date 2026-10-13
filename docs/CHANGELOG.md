@@ -1,5 +1,52 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-13 — HAIRLINE: the new map (Feed · Workflows · Playground · Characters · Trending · History · Agent); the Studio, Bulk, the old Models page, the Runs pages and the bars RETIRED
+_Branch `hairline` (plan `docs/HAIRLINE_PLAN.md`, binding; the old app is the git tag `stone-final`). Committed on `hairline` 2026-10-13 after the integration
+pass (67 gates, 0 failures) for the Vercel preview; main / prod only on Daniel's word (preview first — D11)._
+**The design:** Hairline (`design/design_handoff_realstagram_desktop-12oct/`), round 7 (`design/handoff-agent-2026-10-12/`), the
+phone package (`design/handoff-phone-2026-10-12/` — the designed phone below 700 px, D2). Light by default, dark in the account
+menu (D3); the system font + system mono (D4).
+**The slices (each one Opus agent; logs + patches in `opus5-changes/2026-10-12-hairline/<slice>/`):**
+- **U0 the shell** — `src/app/hairline.css` (tokens light + dark, the popup glass, hairline scrollbars, the ambient), the one glass
+  strip (tabs, the Search field → the palette, "N running" → History filtered to Running, the view-tools slot, the account
+  menu with Costs / Atlas key / Connect / theme / Sign out), the phone kit (52 px strip, 64 px tab bar, 80 px action bar,
+  sheets); the dock is gone. **U1 the Feed** — justified rows / squares, 5 sizes, Show everything · by run · by day, the filter,
+  running / failed tiles; the Panel lightbox (+ the Trending variant). **U2 History** — Runs merged in (List / Board / Strips,
+  sections, expand, Failed → the run view `/history/<run>/<item>`, Download all); Costs restyled (no Top up). **U3 Workflows** —
+  the editor is the library (sidebar Workflows | Nodes), node states, no inspector, the Run popover with the priced breakdown +
+  Change inputs (Trending · History · Upload) + "Run the first N", the `board` field; Realtime on workflows (phase-ax). **U4
+  Playground** — the models catalogue + the one-model page. **U5 Characters + the Library** — `for_use` versions (D8), the
+  Voice tile, Made with, agency names (D14), the Library window (folders; `openLibrary`). **U6 Trending** — display only (D9),
+  Trending | Profiles, one filter (+ Character), Done per our character. **U7 Sign in** on the tokens. **A1 Reviews** — the
+  `reviews` table, `present_review` / `get_review`, the Agent tab (Thread | Reviews), the five templates. **A2 Search · ⌘K** —
+  one route over runs, outputs, characters, workflows, models, reviews, trending, notes and prompts.
+- **E0** the nightly database dump to R2 (a second daily cron, D12). **E1** reliability (concurrency 8, auto-retry once of the
+  two known timeouts, `sent` filled, `get_run`'s item map, `list_jobs` by prefix + cursor, `cancel_run` without the hidden
+  confirm). **E2** references per use (`for_use`), done marks for any source, batch copy of trending media. **E3** the atomic
+  in-flight + daily-cap guard in the database, picture pre-flight, `export_zip` with naming, upscale needs a resolution, the
+  image editors, the agency sync (E4 folded in). **T0 / E5 the worker** — Trigger.dev v4 (one task per run, no clock; the
+  minute tick stays as the net; `WORKFLOWS_WORKER=trigger`).
+- **U8 the retirements (D10)** — deleted: the Studio (`/` and `src/components/studio/**`, 35 files), the bars
+  (`src/components/bar/**`), Bulk + the batch monitor (`/bulk`, `/bulk/[batchId]`, `src/components/bulk/**`, 37 files, the 11
+  `/api/bulk/*` routes, `lib/bulk-handoff.ts`, `lib/studio-handoff.ts`, `lib/bulkSwap*.ts`, `lib/bulkUpscale*.ts`), the old
+  Models page (`/models`, SchemaForm, FieldRow), the Run sheet's form (RunSheet, RunFrame, RunClipList, RunModelSheet, RunFields
+  → `run/RunHandoff.tsx`, the store `useRunSheet` kept), the old lightbox (`ui/MediaLightbox`, the Studio's Lightbox), the old
+  Workflows library page, the wardrobe finder, History's old Generations scope and Costs' Content view; the Studio's bar routes
+  with no caller left (`/api/video` GET + POST, `/api/video/analyze`, `/api/swap` + `/prompt`, `/api/upscale`, `/api/carousel`
+  + `/retry`) and the trending PATCH `/api/trending/[id]`; ≈ 1 800 rules of `stone.css` / `rs.css` and the pages' sheets that
+  only those surfaces read; the goldens `swap:ui`, `swap:bulk`, `carousel:ui`, `models:ui`, `upscale:bulk`. **Kept:** every
+  core the MCP and the engine call (wanStart, swapStart, upscaleStart, carousel/*, `lib/bulkCarousel*` + `bulkWan` + `bulkKind`
+  for the MCP's carousel batches), `/api/video/trim`, `/api/swap/status` (the feed's poll), the webhooks, the crons; the MCP's
+  `generate_*` shortcuts. **Redirects (one each):** `/` → `/feed`; `/?reuse=<id>` → `/workflows/<built-in>?run=1&from=<id>`
+  (the Run popover prefilled from that row — `run/ReuseFrom.tsx`), a model run → `/playground?run=<id>`; `/bulk` → `/history`, `/bulk/<id>` → `/history?run=<id>` (the batch's row, expanded);
+  `/models` → `/playground` (the query kept); `/runs*` → History (U2's); `/next`, `/board`, `/describe`, `/imports`,
+  `/carousels*` → `/feed`. Old rows keep rendering in History / Costs; old Bulk batches list in History (`history/batchAggs.ts`).
+**Migrations (SQL under `supabase/`, idempotent, "FOR DANIEL TO REVIEW AND RUN"):** `phase-ap-library-folders` ·
+`phase-aq-character-agency-names` · `phase-ar-asset-for-use` · `phase-as-source-marks` · `phase-at-copy-jobs` ·
+`phase-au-reviews` · `phase-av-search-indexes` · `phase-aw-spend-guard` (applied by Fable) · `phase-ax-realtime-workflows`
+(applied by Fable). Drop migrations for retired tables come after R1 is live and Daniel confirms (plan §3) — `bulk_batches` /
+`bulk_items` are NOT retired: the MCP's carousel batches write them and History lists the old batches.
+
 ## 2026-10-07 — WORKFLOWS: everything is a workflow — the engine, agent-first, RAW
 Daniel: "generalize the workflows … save them and reuse them"; "Bulk is just running that specific workflow multiple times with
 different inputs"; "in the end I want the workflows to be raw … design our current setups for Wan and Qwen and the carousel from

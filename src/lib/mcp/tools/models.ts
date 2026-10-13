@@ -27,6 +27,7 @@ import { getActiveAtlasKey, getAtlasKeyState } from "@/lib/atlasKeyStore";
 import { ownsCharacter } from "@/lib/charactersServer";
 import { claimDecision, claimIds } from "@/lib/mcp/tools/act";
 import { agentJobRef, agentModelId, answer, catalogModelId, isProviderUrl, noProvider, wordsOf } from "@/lib/mcp/tools/read";
+import { releasing } from "@/lib/mcp/guard";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { noteParams } from "@/lib/jobNotes";
 import {
@@ -415,7 +416,17 @@ export const MODEL_SHAPES = {
 } as const;
 
 // ── the tools ────────────────────────────────────────────────────────────────────────────────────────────────
+/** E3: model_info's `refused_billed` — curated.json's `refusedBilled` when it is known for this model (observed on the
+ *  ledger or stated by the provider), else this sentence. */
+export const REFUSED_BILLED_UNKNOWN = "unknown — check the ledger";
+export function refusedBilled(m: Pick<CatalogModel, "curated">): string {
+  const known = m.curated?.refusedBilled;
+  return typeof known === "string" && known.trim() ? noProvider(known.trim()) : REFUSED_BILLED_UNKNOWN;
+}
+
 export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<ModelsDeps> = {}): void {
+  /** answer() + the guard's claims closed when the call ends (phase-aw, Hairline E3 — guard.ts releasing) */
+  const paid = releasing(ctx.guard, answer);
   const d: ModelsDeps = { ...DEFAULTS, ...deps };
 
   server.registerTool(
@@ -478,7 +489,9 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
         "Everything needed to run one model: inputs (each {name, kind, required, default, options, min / max / step, accept = the kind of file an " +
         "upload slot takes, minItems / maxItems, itemObject, description} — send them by name in run_model's inputs), example_inputs (a working set " +
         "to start from; file slots show where YOUR file goes), the readme, the price with EVERY tier (always) and the input values that select it, " +
-        "estimate_rule (how the cost is worked out) and how_to_send_files. Free, reads only. Then run_model — dry_run: true first prices your exact inputs, free.",
+        "estimate_rule (how the cost is worked out), billing_note (the pricing page's own words on what is billed, when it has them), " +
+        `refused_billed (whether a run the content filter refused is billed — "${REFUSED_BILLED_UNKNOWN}" when nobody knows yet) and ` +
+        "how_to_send_files. Free, reads only. Then run_model — dry_run: true first prices your exact inputs, free.",
       inputSchema: MODEL_SHAPES.model_info,
       annotations: { readOnlyHint: true },
     },
@@ -502,6 +515,10 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
           example_inputs: exampleView(m),
           readme,
           estimate_rule: estimateRule(m.price),
+          // E3 (docs/HAIRLINE_2026-10.md §5.5 (12)): what is billed, in the pricing page's words, and whether a run the
+          // content filter refused is billed — only what is known, else the plain "unknown — check the ledger"
+          ...(m.price.explanation?.length ? { billing_note: noProvider(m.price.explanation.join(" ")) } : {}),
+          refused_billed: refusedBilled(m),
           how_to_send_files: HOW_TO_SEND_FILES,
           ...(m.unsupported ? { unsupported: `${noProvider(m.unsupported)} — listed, but run_model cannot run it.` } : {}),
         };
@@ -523,7 +540,7 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) =>
-      answer("run_model", async () => {
+      paid("run_model", async () => {
         const started = d.now();
         // ── 1. reads only ──
         const m = await readModel(d, args.model);

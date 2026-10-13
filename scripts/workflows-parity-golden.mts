@@ -497,7 +497,9 @@ function idsOf(db: FakeDb, extra: string[] = []): string[] {
   return [...out, ...extra.filter((x) => !out.includes(x))];
 }
 const ISO_RE = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
-/** a value with the path's ids → <id0>, <id1> … and every timestamp → <ts>; `params.workflow` dropped wherever params is */
+/** a value with the path's ids → <id0>, <id1> … and every timestamp → <ts>; `params.workflow` dropped wherever params is
+ *  — and `params.references` (E1, 2026-10-12: a workflow step's row records the character pictures it was sent with; the
+ *  bar's row does not — never a request field) */
 function norm(v: unknown, ids: string[]): unknown {
   let s = JSON.stringify(v ?? null);
   ids.forEach((id, k) => {
@@ -511,8 +513,9 @@ function norm(v: unknown, ids: string[]): unknown {
     const o: Obj = {};
     for (const [k, val] of Object.entries(x)) {
       if (k === "params" && isObj(val)) {
-        const { workflow: _w, ...rest } = val;
+        const { workflow: _w, references: _r, ...rest } = val;
         void _w;
+        void _r;
         o[k] = strip(rest);
       } else o[k] = strip(val);
     }
@@ -1025,7 +1028,7 @@ for (const c of imageCases) {
   // ── the ROW: the gpu step's row IS a swap row (params.swap, as the bar's): compared whole ──
   const ra = finalRow(pa, gens(dbA)[0]);
   const rb = finalRow(pb, gens(dbB)[0]);
-  check(`${c.name}: ROW the settled row = today's — every column, params.swap (its refAssets: the three pictures used), promptMeta, the settle's stamps (ids / timestamps normalised, params.workflow aside, key order aside)`,
+  check(`${c.name}: ROW the settled row = today's — every column, params.swap (its refAssets: the three pictures used), promptMeta, the settle's stamps (ids / timestamps normalised, params.workflow + params.references aside, key order aside)`,
     same(ra, rb), { a: ra, b: rb });
   check(`${c.name}: ROW params.workflow (the stamp) + via on the raw row; via alone on today's`,
     isObj(gens(dbB)[0].params.workflow) && gens(dbB)[0].params.workflow.key === "swap" && same(gens(dbB)[0].params.via, VIA) && !("workflow" in gens(dbA)[0].params));
@@ -1362,9 +1365,9 @@ section = "C";
   await carouselCase({ name: "026-1", faceVisible: "full", declines: {} });
   await carouselCase({ name: "026-1 · the face hidden", faceVisible: "hidden", declines: {} });
   await carouselCase({ name: "026-1 · slide 1 declined once, slide 5 twice", faceVisible: "full", declines: { 1: 1, 5: 2 } });
-  check("the Carousel template is the raw one: character → script → llm → script → model (map, 4 at a time, declined → once more, a failed slide skipped; version 3)",
+  check("the Carousel template is the raw one: character → script → llm → script → model (map, 4 at a time, declined or out of time → once more (E1), a failed slide skipped; version 3)",
     same(BUILTINS.carousel.steps.map((s) => s.kind), ["character", "script", "llm", "script", "model"]) && BUILTINS.carousel.version === 3 &&
-    same(BUILTINS.carousel.steps[4].retry, { on: "declined", times: 1 }) && BUILTINS.carousel.steps[4].concurrency === 4 && BUILTINS.carousel.steps[4].onError === "skip");
+    same(BUILTINS.carousel.steps[4].retry, { on: ["declined", "transient"], times: 1 }) && BUILTINS.carousel.steps[4].concurrency === 4 && BUILTINS.carousel.steps[4].onError === "skip");
 
   {
     // the reader gave one pose for `big` (two asked): slide 4 (big 2) has no pose. Today its row fails with startCarousel's

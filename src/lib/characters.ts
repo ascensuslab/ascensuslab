@@ -12,6 +12,14 @@
 // unless it picks another outfit or none, and uses a background only when one is picked
 // (backgrounds are opt-in per job).
 //
+// References per use (E2, 2026-10-12 — docs/HAIRLINE_PLAN.md E2; Elena needs one expression sheet for pictures and
+// another for videos): every picture carries `for_use` ('any' · 'video' · 'image' · a model id, a family prefix on "/"
+// boundaries — supabase/phase-ar-asset-for-use.sql) and an optional `label`. pickAsset() is THE rule, shared by the
+// workflow character node and the MCP's Wan job (wanJobBuild.ts): for a role and the consuming model — the picture
+// tagged with that model (exact, else the longest family prefix), else the one tagged with the model's kind, else the
+// ★ default when it is untagged, else the first untagged picture, else the ★ / first whatever its tag (a tag never
+// takes a picture out of a job). With every picture 'any' — or no consumer — it is today's defaultAsset.
+//
 // Instant (2026-10-06, docs/INSTANT.md §1 rule 5): fetchCharacters() reads through the client cache
 // (src/lib/clientCache.ts — one GET for every caller at once, the last list answered at once and read
 // again behind); every writer below drops it before it resolves, so the read after a write is fresh.
@@ -46,6 +54,10 @@ export type Character = {
    *  cards, chips, the bar — never a reference, never sent to Wan. Our R2 URL under
    *  characters/{user}/{character}/. null = the default face picture is shown (characterAvatar). */
   avatar_url: string | null;
+  /** phase-aq (Hairline U5, D14): the agency's model names for this character, as the agency spells them, in the
+   *  order added; one name belongs to at most one of the user's characters (case-insensitive — the trigger refuses a
+   *  second). Absent = not read (the column is missing). */
+  agency_names?: string[];
   created_at: string;
   updated_at: string;
 };
@@ -60,6 +72,11 @@ export type CharacterAsset = {
   is_default: boolean;
   sort: number;
   created_at: string;
+  /** E2 (phase-ar): what the picture is for — 'any' (default) · 'video' · 'image' · a model id (a family prefix on "/"
+   *  boundaries, e.g. 'alibaba/wan-3.0-prime'); absent on a row read before phase-ar = 'any' */
+  for_use?: string;
+  /** E2 (phase-ar): a short name the user or the agent gives the picture (≤ 80), e.g. "28 Sep sheet"; null = none */
+  label?: string | null;
 };
 /** every role key present, each list sorted by sort (then created_at); `default_outfit` = the
  *  wardrobe item default_outfit_id names (the server embeds it; null = none) */
@@ -70,7 +87,12 @@ export type CharacterWithAssets = Character & {
 /** What a job wears, as wardrobe items the CALLER resolved (resolveOutfit, the batch route):
  *  outfit absent = the character's default outfit, null = none (the clip's clothes stay);
  *  background absent / null = none (the clip's background stays). */
-export type CharacterPick = { outfit?: WardrobeItem | null; background?: WardrobeItem | null };
+export type CharacterPick = {
+  outfit?: WardrobeItem | null;
+  background?: WardrobeItem | null;
+  /** E2: what consumes the pictures — each role's picture is pickAsset's for it (absent = the ★ defaults) */
+  use?: AssetConsumer;
+};
 
 /** A name is 1–80 characters (trimmed). */
 export const CHARACTER_NAME_MAX = 80;
@@ -98,6 +120,65 @@ export function defaultAsset(c: CharacterWithAssets, role: CharacterRole): Chara
   return list.find((a) => a.is_default) ?? list[0] ?? null;
 }
 
+// ── the picker (E2) ──────────────────────────────────────────────────────────
+
+/** `for_use` of a picture no one tagged */
+export const FOR_USE_ANY = "any";
+/** the kinds a picture can be tagged for (besides a model id) */
+export const FOR_USE_KINDS = ["video", "image"] as const;
+/** the shape a stored for_use takes (the phase-ar check): letters, digits, . _ / - (1–200) */
+export const FOR_USE_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
+export const ASSET_LABEL_MAX = 80;
+/** What consumes the pictures: the model id (a catalog id or a GPU worker id) and its kind (the catalog's output
+ *  type). Both absent = nobody in particular → the ★ default. */
+export type AssetConsumer = { model?: string | null; kind?: "video" | "image" | "audio" | null };
+/** Why a picture won: picked by id / URL · tagged with the model · tagged with the kind · the default (★, or the
+ *  first by sort) */
+export type PickRule = "picked" | "model" | "kind" | "default";
+export type AssetPick = { asset: CharacterAsset; rule: PickRule };
+
+export const forUseOf = (a: Pick<CharacterAsset, "for_use">): string =>
+  typeof a.for_use === "string" && a.for_use.trim() ? a.for_use.trim() : FOR_USE_ANY;
+
+/** How well a tag names a model: the tag's length when it is the id or a family prefix of it on a "/" boundary
+ *  ("alibaba/wan-3.0-prime" serves "alibaba/wan-3.0-prime/reference-to-video"; "alibaba/wan-3.0" does not serve
+ *  "alibaba/wan-3.0-prime/…"), else 0. Case-insensitive (catalog ids carry capitals). */
+export function modelMatch(tag: string, model: string): number {
+  const t = tag.toLowerCase();
+  const m = model.toLowerCase();
+  if (t === FOR_USE_ANY || (FOR_USE_KINDS as readonly string[]).includes(t)) return 0;
+  return t === m || m.startsWith(`${t}/`) ? t.length : 0;
+}
+
+/** THE picker rule (see the header): a role's picture for a consumer, and why. Deterministic: ties go to the ★
+ *  default, then sort, then the older. null = the role has no picture. */
+export function pickAsset(c: CharacterWithAssets, role: CharacterRole, use: AssetConsumer = {}): AssetPick | null {
+  const list = [...(c.assets?.[role] ?? [])].sort(byAssetSort);
+  if (!list.length) return null;
+  const star = list.find((a) => a.is_default) ?? null;
+  // ★ first among equals, the rest in sort order
+  const ordered = star ? [star, ...list.filter((a) => a !== star)] : list;
+  const model = typeof use.model === "string" ? use.model.trim() : "";
+  if (model) {
+    let best: CharacterAsset | null = null;
+    let score = 0;
+    for (const a of ordered) {
+      const s = modelMatch(forUseOf(a), model);
+      if (s > score) [best, score] = [a, s];
+    }
+    if (best) return { asset: best, rule: "model" };
+  }
+  const kind = use.kind ?? null;
+  if (kind) {
+    const k = ordered.find((a) => forUseOf(a).toLowerCase() === kind);
+    if (k) return { asset: k, rule: "kind" };
+  }
+  if (star && forUseOf(star) === FOR_USE_ANY) return { asset: star, rule: "default" };
+  const untagged = list.find((a) => forUseOf(a) === FOR_USE_ANY);
+  if (untagged) return { asset: untagged, rule: "default" };
+  return { asset: star ?? list[0], rule: "default" };
+}
+
 /** The picture that SHOWS a character (cards, chips, the bar): its thumbnail when one is set,
  *  else its default face picture, else null. Display only — a job's face is always
  *  defaultAsset(c, "face") (characterToWan). */
@@ -118,12 +199,14 @@ export function characterToWan(
   c: CharacterWithAssets,
   pick: CharacterPick = {},
 ): { character: WanCharacter; background?: WanPic } {
-  const face = defaultAsset(c, "face");
+  // E2: with a consumer, each role's picture is the picker's (no consumer = the ★ defaults, as before)
+  const role = (r: CharacterRole) => (pick.use ? (pickAsset(c, r, pick.use)?.asset ?? null) : defaultAsset(c, r));
+  const face = role("face");
   if (!face) throw new WanJobError(`${c.name} needs a face picture first.`);
   const character: WanCharacter = { name: c.name, gender: c.gender, face: toPic(face) };
-  const body = defaultAsset(c, "body");
+  const body = role("body");
   if (body) character.body = toPic(body);
-  const expressions = defaultAsset(c, "expressions");
+  const expressions = role("expressions");
   if (expressions) character.expressions = toPic(expressions);
   const outfit = pick.outfit === null ? null : (pick.outfit ?? c.default_outfit ?? null);
   if (outfit) character.outfit = wardrobePic(outfit);
@@ -157,7 +240,7 @@ export type NewCharacter = {
  *  `avatar_url` must be our R2 URL under the character's folder — upload it with the refs scope —
  *  (null clears it; needs supabase/phase-af-character-avatar.sql). */
 export type CharacterPatch = Partial<
-  Pick<Character, "name" | "gender" | "notes" | "extra" | "settings" | "default_outfit_id" | "avatar_url">
+  Pick<Character, "name" | "gender" | "notes" | "extra" | "settings" | "default_outfit_id" | "avatar_url" | "agency_names">
 >;
 export type NewCharacterAsset = {
   characterId: string;
@@ -218,6 +301,11 @@ export async function addCharacterAsset(input: NewCharacterAsset): Promise<Chara
 /** Make an asset its role's default (the previous default is unset). */
 export async function setDefaultAsset(id: string): Promise<CharacterAsset> {
   return (await write<{ asset: CharacterAsset }>("PATCH", "/api/characters/assets", { id, isDefault: true })).asset;
+}
+
+/** E2 / U5: what a picture is for (`for_use`: 'any' · 'video' · 'image' · a model id) and its label (null = none). */
+export async function setAssetUse(id: string, change: { for_use?: string; label?: string | null }): Promise<CharacterAsset> {
+  return (await write<{ asset: CharacterAsset }>("PATCH", "/api/characters/assets", { id, ...change })).asset;
 }
 
 /** Remove an asset (the R2 file stays); a removed default passes to the next by sort. */

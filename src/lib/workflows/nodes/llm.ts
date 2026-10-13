@@ -43,7 +43,8 @@
 // — "what went in" / "what came out" on the board and in the run view.
 // One retry on a transient failure (429 / 5xx / network / empty / no JSON when asked for), never on a refusal (a
 // refusal is `{ ok: false, refused: true }` — the runner never retries it). The call's deadline is the caller's less a
-// margin, and a call is never started with less than LLM_MIN_CALL_MS on it. Every word is the LLM provider's-name-free
+// margin, and a call is never started with less than LLM_MIN_CALL_MS on it: `{ deferred: true }` (E1 — the step goes
+// back to pending, the next pass starts it; the media prepared for it is prepared again then). Every word is the LLM provider's-name-free
 // (llmWords scrubs what the transport says).
 // ADAPTIVE (slice AD — Daniel: "it can't even accept images if the model can't take images"): `shape(with)` =
 // llmShapeFor — the node's exact ports for its model: images only when it reads pictures, video when it watches video,
@@ -83,7 +84,8 @@ export const LLM_MAX_PARTS = 64;
 const CALL_MAX_MS = 110_000;
 /** the call's deadline is the caller's less this (the answer still has to be written back) … */
 export const LLM_DEADLINE_MARGIN_MS = 5_000;
-/** … and a call is never started with less than this left on it: refused as transient (the step starts again) */
+/** … and a call is never started with less than this left on it: answered `deferred` (E1 — the runner puts the step
+ *  back to pending and the next pass starts it; until E1 a transient failure, which failed every step without `retry`) */
 export const LLM_MIN_CALL_MS = 10_000;
 /** the transport's temperature when the field is absent (chatBody's `?? 0.7`) — the field's default says the same */
 export const LLM_DEFAULT_TEMPERATURE = 0.7;
@@ -118,11 +120,14 @@ export function llmMinStartLeftMs(w: Record<string, unknown>): number {
   }
   return 15_000;
 }
+/** E1 (2026-10-12): `deferred` — nothing was sent, the runner does not fail the step (types.ts NodeStartResult);
+ *  `transient` stays for a caller that only knows that flag */
 const tooLate = (leftMs: number): NodeStartResult => ({
   ok: false,
   status: 503,
   error: `Only ${Math.max(0, Math.floor(leftMs / 1000))} s were left for the model, too little to answer — nothing was sent; the step starts again shortly.`,
   transient: true,
+  deferred: true,
 });
 
 // ── audio (slice AD, 2026-10-08) ──────────────────────────────────────────────────────────────────────────────

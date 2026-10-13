@@ -31,7 +31,9 @@ Base `TRENDING_API_URL` (prod `https://ascensusagency.com`). Read-only key, one 
   duration_seconds, content_type }`. Items with `media: []` are skipped.
 - Webhook (theirs → us): `POST https://www.realstagram.ai/api/trending/webhook`, `Authorization: Bearer
   TRENDING_WEBHOOK_SECRET`, `{ event: "item.created" | "item.updated" | "item.deleted", item }`. We ack `{ ok: true }` and
-  store nothing — the page's `since` poll (focus + every 3 min) is the source of truth.
+  store nothing — the page's `since` poll (focus + every 3 min) is the source of truth. Since E4 (2026-10-12) also
+  `{ event: "profile.updated", profile }` (→ 200, one log line) and any unknown event → 200 `{ ok: true, ignored: true }` —
+  "Profile models — E4" below.
 
 ## Ours
 - Env (never values): `TRENDING_API_URL`, `TRENDING_API_KEY`, `TRENDING_WEBHOOK_SECRET` — `.env.local` and Vercel prod +
@@ -48,7 +50,7 @@ Base `TRENDING_API_URL` (prod `https://ascensusagency.com`). Read-only key, one 
   (`{status}` | `{models_done}`), `POST /api/trending/copy` (`{id, media}` or `{items:[{id, media}]}` ≤ 50 items / 60 files),
   `GET /api/trending/profiles`, `GET /api/trending/profiles/[handle]/reels`, `…/posts` and `…/highlights`, `POST
   /api/trending/copy { highlight, media }` (2026-10-03), `POST /api/trending/webhook` (no session; `src/middleware.ts` lets it
-  through).
+  through), `GET /api/trending/agency-names` (E4, 2026-10-12: the agency's model names for the character page's picker).
 - Page `src/components/trending/` (+ `trending.css`, stone.css untouched): `TrendingPage` (scopes Trending · Profiles in
   the URL, the Model chip = the primary control, market seg on Profiles), `TrendingGrid` (4 per row, 3 on phone, day groups,
   done-by pill), `TrendingRail` (panel: media, Assigned / Done by rows, caption, tags, KV, the foot), `TrendingSelbar`
@@ -144,6 +146,21 @@ toward Adam; it lets the highlight copies through), shots `design/showcase/highl
   posted, scraped, Open on Instagram ↗). Empty: "No highlights from @h yet."; not followed: the error line + Retry; a **TikTok
   profile**: the item disabled ("Instagram only — TikTok profiles have no highlights" on hover), never asked, and by URL "Highlights
   are Instagram only.". The side panel on this tab says how it works.
+
+## Profile models — E4 (Hairline, 2026-10-12; the agency's note: docs/TRENDING_PROFILE_MODELS_2026-10-12.md)
+- **The names list** — `GET /api/trending/agency-names` (session) → `{ names, source, as_of, cached }` and the MCP's
+  `list_agency_names` (+ which character carries each, and `not_on_agency_list`): the `/api/v1/trending/meta` `models` in the
+  agency's spelling, sorted, a case repeat once, held **10 minutes** per source (`src/lib/trending/agencyNames.ts`). The
+  character page's agency-names picker (U5) reads the route; `characters.agency_names` (phase-aq) is what the marks and
+  `done_for` match on.
+- **The webhook** — `profile.updated` `{ profile: { handle, network, models, … } }` (sent once, no retry, when a profile's
+  models change) → 200 and one line `trending webhook: profile.updated <network>:<handle> models <n>`; a missing
+  `profile.handle` → 400; any other unknown event → 200 `{ ok: true, ignored: true }` (the agency: "please ignore any unknown
+  event value"). Nothing is stored.
+- **`?since=` polling — not built, on purpose**: there is no stored copy of the profiles to refresh. A profile's `models`
+  and a profile reel's `profile_models` are read LIVE (the profiles list, the reels page — U6's `namesOfReel`), so a change
+  shows on the next read; the webhook is a log line only. If a stored copy comes (instant updates — "Open" below), the daily
+  reconcile polls `GET /api/v1/profiles?since=<the latest updated_at stored>` then.
 
 ## Open
 Adam: confirm the `models_done` PATCH contract; make `not_done_by` filter (ours is behind `NOT_DONE_BY_FILTER = false`);

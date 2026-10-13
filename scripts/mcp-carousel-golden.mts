@@ -683,6 +683,81 @@ let bulkDb: FakeDb;
   await hp.close();
 }
 
+// ── E3 (2026-10-12): slide URLs in the listings, "this photo will keep failing", the batch past 3 photos in the background ──
+{
+  const db = readFixture();
+  // C1's declined slide (moment_2) was already resent once (retried 1) and declined again → it keeps failing
+  const dec = db.tables.generations.find((r) => (r.params as Any)?.carousel?.id === C1 && (r.params as Any).carousel.style === "moment" && (r.params as Any).carousel.n === 2)!;
+  (dec.params as Any).carousel.retried = 1;
+  reset();
+  const h = await harness(db);
+  const l = await h.call("list_carousels", {});
+  const c1 = (sc(l).carousels as Any[]).find((c) => c.carousel_id === C1);
+  check("E3 list_carousels carries slide_urls: the done slides' pictures in slide order {idx, name, url}",
+    (c1.slide_urls as Any[]).length === 7 && c1.slide_urls[0].idx === 1 && c1.slide_urls[0].name === "now_1" && /now_1\.jpg$/.test(c1.slide_urls[0].url) &&
+      !(c1.slide_urls as Any[]).some((s) => s.name === "moment_2"), JSON.stringify(c1.slide_urls?.slice(0, 2)));
+  check(`E3 list_carousels: the slide declined twice is named in keeps_failing with "${car.KEEP_FAILING_WORDS}"`,
+    eq(c1.keeps_failing, ["moment_2"]) && c1.note === "this photo will keep failing", JSON.stringify(c1));
+  const g = await h.call("get_carousel", { carousel_id: C1 });
+  const s6 = (sc(g).slides as Any[]).find((s) => s.name === "moment_2");
+  check("E3 get_carousel: that slide says keeps_failing + the note, can_retry false", s6.keeps_failing === true && s6.note === "this photo will keep failing" && s6.can_retry === false, JSON.stringify(s6));
+  reset();
+  const rt = await h.call("retry_carousel_slide", { generation_id: dec.id });
+  check("E3 retry_carousel_slide on a slide declined twice → refused with the sentence, before the key and the guard, nothing sent",
+    rt.isError === true && text(rt) === car.KEEP_FAILING_REFUSAL && /this photo will keep failing/.test(text(rt)) && idx("guard:") < 0 && calls.retry.length === 0, text(rt));
+  // a slide declined ONCE (retried 0) may still be retried
+  const once = db.tables.generations.find((r) => (r.params as Any)?.carousel?.id === C2 && r.status === "failed")!;
+  const r1 = await h.call("retry_carousel_slide", { generation_id: once.id });
+  check("E3 a slide declined once (not yet resent) is still retried", r1.isError !== true && calls.retry.length === 1, text(r1));
+  await h.close();
+}
+{
+  // the batch: past RUN_SYNC_MAX_PHOTOS → answers at once with job_id; the photos go in the background, waiting for a slot
+  const db = fixture();
+  reset();
+  const h0 = await harness(db);
+  const made = await h0.call("create_carousel_batch", { photo_urls: photos(5), character_id: ELENA, styles: ["now"], per_style: 1 });
+  const bid = sc(made).batch_id as string;
+  await h0.close();
+  reset();
+  let work: (() => Promise<unknown>) | null = null;
+  const sleeps: number[] = [];
+  let slotRefusals = 1; // the first photo's slot is full once: the background waits and asks again
+  const slotWords = "1 job is in flight and this token allows 1 at a time. Wait for one to finish (reconcile, then get_job) before starting another. Nothing was sent.";
+  const guardDeps = { ...fakeDeps(db), background: (w: () => Promise<unknown>) => { work = w; }, sleep: async (ms: number) => { sleeps.push(ms); } };
+  const server = new McpServer({ name: "golden", version: "0" });
+  const g = fakeGuard({});
+  const slotGuard = { ...g, async assertSlot() { log.push("guard:slot"); if (slotRefusals-- > 0) throw new McpRefusal(slotWords); } };
+  car.registerCarousel(server, { userId: UID, tokenId: "tok-golden", tokenName: "golden", admin: db, guard: slotGuard, deadlineMs: DEADLINE } as Any, guardDeps);
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  const client = new Client({ name: "golden-client", version: "0" });
+  await client.connect(b);
+  const r = (await client.callTool({ name: "run_carousel_batch", arguments: { batch_id: bid } })) as Any;
+  check("E3 run_carousel_batch with 5 photos → at once {job_id = the batch, status sending}, nothing submitted yet",
+    !r.isError && sc(r).job_id === bid && sc(r).status === "sending" && sc(r).sending === 5 && calls.submit.length === 0 && typeof work === "function" &&
+      /get_carousel_batch/.test(sc(r).next), text(r).slice(0, 300));
+  await (work as unknown as () => Promise<unknown>)();
+  check("E3 the background run sends all 5, one by one, each after its own guard; a full slot is waited for (15 s), not a stop",
+    calls.submit.length === 5 && eq(sleeps, [car.SLOT_WAIT_MS]) && log.filter((x) => x === "guard:slot").length === 6 &&
+      db.tables.bulk_items.every((it) => !!it.generation_id), JSON.stringify({ submits: calls.submit.length, sleeps, log: log.slice(0, 8) }));
+  check("E3 each photo's start takes the stamp after ITS guard (the claim of that photo)", calls.start.length === 5 && calls.start.every((s) => eq(s.extraParams, STAMP)) &&
+    log.indexOf("guard:stamp") > log.indexOf("guard:spend:carousel (1 slides):0.032"), JSON.stringify(log));
+  const three = (await client.callTool({ name: "run_carousel_batch", arguments: { batch_id: bid, max_photos: 3 } })) as Any;
+  check("E3 nothing left → done at once", !three.isError && sc(three).left === 0, text(three));
+  await client.close();
+  await server.close();
+}
+{
+  // get_carousel_batch carries slide_urls per photo
+  const photo = car.batchPhotoView(
+    { id: "it-9", idx: 0, source_url: PHOTO, status: "done", error: null, generation_id: null, params: {} },
+    carouselRows("e9000000-0000-4000-8000-000000000001", "2026-10-05T09:00:00Z", Array(8).fill("completed"), { batch: "b", item: "it-9" }) as Any,
+    8,
+  );
+  check("E3 get_carousel_batch's photo: slide_urls [{idx, name, url}] of the done slides", (photo.slide_urls as Any[]).length === 8 && (photo.slide_urls as Any[])[7].name === "pro_2", JSON.stringify(photo.slide_urls));
+}
+
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length) {
   for (const f of fails) console.log(`  ✗ ${f}`);

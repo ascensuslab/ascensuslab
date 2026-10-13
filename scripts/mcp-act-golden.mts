@@ -53,6 +53,7 @@ const { wanItemJob } = await import("@/lib/bulkWan");
 const { characterToWan } = await import("@/lib/characters");
 const { getCharacterForUser } = await import("@/lib/charactersServer");
 const { wardrobePic } = await import("@/lib/wardrobe");
+const { setPictureProbe } = await import("@/lib/picturePreflight");
 
 type Obj = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -92,6 +93,13 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown; count?: 
   select() { return this; }
   eq(c: string, v: unknown) { this.filters.push((r) => r[c] === v); return this; }
   in(c: string, vs: unknown[]) { this.filters.push((r) => vs.includes(r[c])); return this; }
+  // E3: the Library's folder reads (ensureAgentFolder) and the folder row's upsert
+  like(c: string, p: string) {
+    const re = new RegExp(`^${p.replace(/\\([\\%_])|([%_])|([.*+?^${}()|[\]])/g, (_m, esc, wild, meta) => (esc ? `\\${esc}` : wild === "%" ? ".*" : wild === "_" ? "." : `\\${meta}`))}$`);
+    this.filters.push((r) => re.test(String(r[c] ?? "")));
+    return this;
+  }
+  upsert(row: Row) { this.op = "insert"; this.payload = { id: `f-${this.db.writes.length + 1}`, ...row }; return this; }
   is(c: string, v: unknown) { this.filters.push((r) => (r[c] ?? null) === v); return this; }
   gte(c: string, v: unknown) { this.filters.push((r) => String(r[c]) >= String(v)); return this; }
   order(col: string, o?: { ascending?: boolean }) { this.ord.push({ col, asc: o?.ascending !== false }); return this; }
@@ -188,7 +196,8 @@ function fixture(withKey = true): FakeDb {
     { ...as(XF, THEIRS, "face", "x.jpg", true, 0), user_id: OTHER },
   );
   const wi = (wid: string, kind: string, file: string, user = UID) =>
-    ({ id: wid, user_id: user, kind, folder: "", url: `${S}/wardrobe/${user}/${kind}/${file}`, name: file, width: null, height: null, sort: 0, created_at: "2026-09-01T00:00:00Z" });
+    // E3: the Library's paths since phase-ap (the kind's top folder)
+    ({ id: wid, user_id: user, kind, folder: ({ outfit: "outfits", background: "backgrounds", misc: "props" } as Record<string, string>)[kind], url: `${S}/wardrobe/${user}/${kind}/${file}`, name: file, width: null, height: null, sort: 0, created_at: "2026-09-01T00:00:00Z" });
   db.tables.wardrobe_items.push(wi(O1, "outfit", "o1.jpg"), wi(O2, "outfit", "o2.jpg"), wi(BG1, "background", "bg1.jpg"), wi(M1, "misc", "m1.png"), wi(OX, "outfit", "ox.jpg", OTHER));
   if (withKey) db.tables.atlas_keys.push(keyRow(UID, KEY_ID, "stub-key-act-1234"));
   return db;
@@ -421,10 +430,24 @@ for (const [tool, args, est] of [
   const s = calls.start[0];
   check("C generate_video: slot → spend → analysis → stamp → start", r.isError !== true && at("guard:slot") < at("guard:spend") &&
     at("guard:spend") < at("analyze") && at("analyze") < at("guard:stamp") && at("guard:stamp") < at("start:wan"), JSON.stringify(log));
+  // E1 (2026-10-12): the stamp + the pictures the job carries (params.references)
+  const stampOnly = (x: Record<string, unknown> | undefined) => {
+    const { references: _r, ...rest } = x ?? {};
+    void _r;
+    return rest;
+  };
   check("C generate_video: the core gets the claim id, the stamp, the analysis + its cost, the deadline, the character",
-    s && s.id === ids.current && same(s.extraParams, STAMP) && s.analysisUsd === 0.0123 && s.analysis === undefined ? false :
-      s && s.id === ids.current && same(s.extraParams, STAMP) && s.analysisUsd === 0.0123 && same(s.analysis, CANNED) && s.deadlineMs === DEADLINE &&
+    s && s.id === ids.current && same(stampOnly(s.extraParams), STAMP) && s.analysisUsd === 0.0123 && s.analysis === undefined ? false :
+      s && s.id === ids.current && same(stampOnly(s.extraParams), STAMP) && s.analysisUsd === 0.0123 && same(s.analysis, CANNED) && s.deadlineMs === DEADLINE &&
       s.characterId === ARIA && s.key === "stub-key-act-1234" && s.keyInfo.id === KEY_ID && !("promptOverride" in s), JSON.stringify(s));
+  {
+    const refs = s?.extraParams?.references;
+    const pics = s?.job?.characters?.[0];
+    check("C generate_video (E1): params.references = the job's pictures — face / body / expressions with their ★ default ids, the outfit with its wardrobe id and name",
+      !!refs && refs.face?.url === pics?.face?.url && refs.body?.url === pics?.body?.url && refs.expressions?.url === pics?.expressions?.url &&
+        /^a0000000-/.test(refs.face?.assetId ?? "") && /^a0000000-/.test(refs.body?.assetId ?? "") && /^a0000000-/.test(refs.expressions?.assetId ?? "") &&
+        refs.outfit?.url === pics?.outfit?.url && typeof refs.outfit?.id === "string" && refs.outfit?.name === "o1.jpg" && !("props" in refs), JSON.stringify(refs));
+  }
   check("C generate_video: the analysis merged (Gemini's target), the notes kept, settings as asked",
     s?.job.characters[0].target === "the woman in the red coat in @Video1" && s?.job.goal === "she waves" && same(s?.settings, { resolution: "480p", duration: "auto", ratio: "adaptive" }));
   check("C generate_video: the trim and the analysis deadline are handed on", same(calls.analyze[0]?.trim, { start: 1 }) &&
@@ -550,6 +573,12 @@ for (const [tool, args, est] of [
   const both = await h.call("upscale_video", { url: `${S}/uploads/${UID}/clip.mp4`, source_id: id(5), resolution: "720p" });
   const theirs = await h.call("upscale_video", { url: `${S}/uploads/${OTHER}/clip.mp4`, resolution: "720p" });
   check("C upscale_video: two sources / another user's file → refused before the guard", both.isError === true && theirs.isError === true && at("guard:") < 0);
+  reset();
+  const none = await h.call("upscale_video", { url: `${S}/uploads/${UID}/clip.mp4` });
+  check("E3 upscale_video without a resolution → the exact sentence with the options, before the key and the guard, nothing started",
+    none.isError === true && text(none) === act.UPSCALE_RESOLUTION_WORDS &&
+      text(none) === 'Not sent: upscale_video needs a resolution — "720p" or "1080p" (60 fps, $0.003 per second of video either way). There is no default: pass resolution and call again.' &&
+      at("guard:") < 0 && calls.up.length === 0, text(none));
   await h.close();
 }
 // C8b the note (2026-10-06, opus5-changes/2026-10-07-models/g-sent-notes): beside the stamp (params.note), trimmed
@@ -561,7 +590,8 @@ for (const [tool, args, est] of [
   const vid = await h.call("generate_video", { ...VIDEO, note: "redo c-014 with the gym top", allow_repeat: true });
   check("C upscale_video / generate_video: `note` rides beside the stamp (params.note), trimmed",
     up.isError !== true && vid.isError !== true && same(calls.up[0]?.extraParams, { ...STAMP, note: "Adam: the 1080p for Monday" }) &&
-      same(calls.start[0]?.extraParams, { ...STAMP, note: "redo c-014 with the gym top" }),
+      // E1: + the job's pictures (params.references — C above checks them)
+      same({ ...calls.start[0]?.extraParams, references: undefined }, { ...STAMP, note: "redo c-014 with the gym top", references: undefined }),
     JSON.stringify({ up: calls.up[0]?.extraParams, wan: calls.start[0]?.extraParams }));
   await h.close();
 }
@@ -569,19 +599,45 @@ for (const [tool, args, est] of [
 {
   const db = fixture();
   reset();
+  // E3: the picture pre-flight reads the file's header — here a stand-in (the network is blocked)
+  const probed: string[] = [];
+  setPictureProbe(async (u) => {
+    probed.push(u);
+    return /tiny/.test(u) ? { format: "png", width: 200, height: 900 } : /\.heic$/.test(u) ? { format: "heic", width: null, height: null } : { format: "png", width: 1024, height: 1536 };
+  });
   const h = await harness(db);
   const first = await h.call("save_to_wardrobe", { url: SWAP_OUT, kind: "misc", name: " the pose " });
   const item = (first.structuredContent as Any)?.item;
-  check("C save_to_wardrobe: an own swap output → a misc row for this user, not copied, last in the top folder",
-    first.isError !== true && item?.user_id === UID && item?.kind === "misc" && item?.url === SWAP_OUT && item?.folder === "" && item?.name === "the pose" &&
+  check("C save_to_wardrobe: an own swap output → a misc row for this user, not copied, last in the kind's top folder (props)",
+    first.isError !== true && item?.user_id === UID && item?.kind === "misc" && item?.url === SWAP_OUT && item?.folder === "props" && item?.name === "the pose" &&
     item?.sort === 1, JSON.stringify(first.structuredContent));
+  check("E3 save_to_wardrobe: made_by agent, the size read from the file", item?.made_by === "agent" && item?.width === 1024 && item?.height === 1536 && probed.includes(SWAP_OUT),
+    JSON.stringify(item));
   const again = await h.call("save_to_wardrobe", { url: SWAP_OUT, kind: "misc" });
   check("C save_to_wardrobe: the same picture again → the first item, nothing inserted",
     (again.structuredContent as Any)?.existed === true && (again.structuredContent as Any)?.item?.id === item?.id &&
     db.writes.filter((w) => w.table === "wardrobe_items").length === 1);
   const foldered = await h.call("save_to_wardrobe", { url: `${S}/uploads/${UID}/frame.png`, kind: "outfit", folder: "agent/looks" });
-  check("C save_to_wardrobe: a folder → normalized, sort 0 in it", (foldered.structuredContent as Any)?.item?.folder === "agent/looks" &&
+  check("C save_to_wardrobe: a folder → under the kind's top folder (outfits/agent/looks), sort 0 in it", (foldered.structuredContent as Any)?.item?.folder === "outfits/agent/looks" &&
     (foldered.structuredContent as Any)?.item?.sort === 0, JSON.stringify(foldered.structuredContent));
+  const folderRow = (db.tables.wardrobe_folders ?? []).find((r) => r.path === "outfits/agent/looks");
+  check("E3 save_to_wardrobe: the new folder gets a wardrobe_folders row made_by agent (the sparkle); the answer says new_folder",
+    folderRow?.made_by === "agent" && folderRow?.user_id === UID && (foldered.structuredContent as Any)?.new_folder === "outfits/agent/looks", JSON.stringify(db.tables.wardrobe_folders));
+  const gym = await h.call("save_to_wardrobe", { url: `${S}/uploads/${UID}/gym.png`, kind: "outfit", folder: "gym" });
+  const full = await h.call("save_to_wardrobe", { url: `${S}/uploads/${UID}/car.png`, kind: "outfit", folder: "props/cars" });
+  check("E3 save_to_wardrobe: \"gym\" + outfit = outfits/gym; a full path stays as given and takes its top folder's kind (props → misc)",
+    (gym.structuredContent as Any)?.item?.folder === "outfits/gym" && (full.structuredContent as Any)?.item?.folder === "props/cars" && (full.structuredContent as Any)?.item?.kind === "misc",
+    JSON.stringify([gym.structuredContent, full.structuredContent]));
+  const intoExisting = await h.call("save_to_wardrobe", { url: `${S}/uploads/${UID}/gym2.png`, kind: "outfit", folder: "gym" });
+  check("E3 save_to_wardrobe: a folder that already exists gets no folder row", !(intoExisting.structuredContent as Any)?.new_folder &&
+    (db.tables.wardrobe_folders ?? []).filter((r) => r.path === "outfits/gym").length === 1, JSON.stringify(db.tables.wardrobe_folders));
+  const before = db.writes.filter((w) => w.table === "wardrobe_items").length;
+  const tiny = await h.call("save_to_wardrobe", { url: `${S}/uploads/${UID}/tiny.png`, kind: "outfit" });
+  const heic = await h.call("save_to_wardrobe", { url: `${S}/uploads/${UID}/x.heic`, kind: "outfit" });
+  check("E3 save_to_wardrobe: under 240 px / HEIC → refused with the sentence, nothing written, never upscaled",
+    tiny.isError === true && text(tiny) === "Not saved: The picture is 200 × 900 px; a picture must be at least 240 × 240 px. It is never upscaled for you — use a larger one." &&
+      heic.isError === true && /is HEIC; the models take JPEG, PNG or WebP/.test(text(heic)) && db.writes.filter((w) => w.table === "wardrobe_items").length === before,
+    `${text(tiny)} | ${text(heic)}`);
   const refusals = await Promise.all([
     h.call("save_to_wardrobe", { url: "https://evil.example/x.png", kind: "misc" }),
     h.call("save_to_wardrobe", { url: `${S}/uploads/${OTHER}/x.png`, kind: "misc" }),
@@ -589,8 +645,9 @@ for (const [tool, args, est] of [
     h.call("save_to_wardrobe", { url: `${S}/uploads/${UID}/y.png`, kind: "misc", folder: "a/../b" }),
   ]);
   check("C save_to_wardrobe: foreign / another user's / a video / a bad folder → refused, nothing inserted",
-    refusals.every((x) => x.isError === true) && db.writes.filter((w) => w.table === "wardrobe_items").length === 2, refusals.map(text).join(" | "));
+    refusals.every((x) => x.isError === true) && db.writes.filter((w) => w.table === "wardrobe_items").length === before, refusals.map(text).join(" | "));
   check("C save_to_wardrobe: no guard (free)", at("guard:") < 0);
+  setPictureProbe(null);
   await h.close();
 }
 

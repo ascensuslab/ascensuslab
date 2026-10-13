@@ -256,8 +256,10 @@ type State = {
   workflows: Map<string, WorkflowRow>; runs: Map<string, WorkflowRunRow>; steps: Map<string, WorkflowStepRow[]>; presets: Map<string, WorkflowPresetRow>;
   /** the system workflows the owner hid (store.ts marker rows) */
   hidden: Set<string>;
+  /** E1: the jobs get_run reads (store.ts readJobBriefs) */
+  jobs: Map<string, Any>;
 };
-const emptyState = (): State => ({ workflows: new Map(), runs: new Map(), steps: new Map(), presets: new Map(), hidden: new Set() });
+const emptyState = (): State => ({ workflows: new Map(), runs: new Map(), steps: new Map(), presets: new Map(), hidden: new Set(), jobs: new Map() });
 let st: State = emptyState();
 let clock = NOW0;
 let freshN = 0;
@@ -296,7 +298,16 @@ function fakeRunView(run: WorkflowRunRow, steps: WorkflowStepRow[], children?: W
     id: run.id, status: run.status, workflow: { id: run.workflow_id, slug: run.workflow_slug, name: run.definition.name, version: run.workflow_version },
     presetId: run.preset_id, parentRunId: run.parent_run_id, itemIndex: run.item_index, counts: run.counts, cost: run.cost, inputs: run.inputs,
     outputs: run.outputs, error: run.error, stopAfter: run.stop_after, steps: sv,
-    ...(children ? { children: children.map((c) => ({ id: c.id, itemIndex: c.item_index ?? 0, status: c.status, error: c.error, cost: c.cost, counts: c.counts })) } : {}),
+    ...(children
+      ? {
+          children: children.map((c) => {
+            // store.runView's E1 fields: the label, the item's own values (params.itemKeys)
+            const keys = Array.isArray(c.params?.itemKeys) ? (c.params.itemKeys as string[]) : null;
+            const inputs = keys ? Object.fromEntries(Object.entries(c.inputs ?? {}).filter(([k]) => keys.includes(k))) : (c.inputs ?? {});
+            return { id: c.id, itemIndex: c.item_index ?? 0, status: c.status, error: c.error, cost: c.cost, counts: c.counts, label: c.params?.label ?? null, inputs };
+          }),
+        }
+      : {}),
     note: run.params?.note ?? null, createdAt: run.created_at, startedAt: run.started_at, finishedAt: run.finished_at,
   };
 }
@@ -335,9 +346,11 @@ function engine(over: Partial<Any> = {}): Any {
         cost: { estimatedUsd: input.estimate.usd, llmUsd: 0, paidUsd: 0 },
       });
       st.runs.set(row.id, row);
-      (input.items ?? []).forEach((it: Obj, i: number) =>
-        st.runs.set(`${row.id}#${i}`, runRow({ id: `${row.id}#${i}`, parent_run_id: row.id, item_index: i, inputs: { ...input.inputs, ...it } })),
-      );
+      (input.items ?? []).forEach((it: Obj, i: number) => {
+        const meta = input.itemMeta?.[i];
+        const params = { ...input.params, ...(meta?.label ? { label: meta.label } : {}), ...(meta?.keys ? { itemKeys: meta.keys } : {}) };
+        st.runs.set(`${row.id}#${i}`, runRow({ id: `${row.id}#${i}`, parent_run_id: row.id, item_index: i, inputs: { ...input.inputs, ...it }, params }));
+      });
       return row;
     },
     advanceRun: async (_a: unknown, id: string, opts: Any) => {
@@ -488,6 +501,15 @@ function engine(over: Partial<Any> = {}): Any {
       clock += ms;
     },
     pollMs: 3_000,
+    // E1: a batch's items → the jobs their steps linked; the jobs (st.jobs)
+    readChildLinks: async (_a: unknown, ids: string[]) => {
+      log.push(`readChildLinks:${ids.length}`);
+      return new Map(ids.map((id) => [id, (st.steps.get(id) ?? []).flatMap((x) => [...(x.generation_id ? [x.generation_id] : []), ...(x.generation_ids ?? [])])]));
+    },
+    readJobBriefs: async (_a: unknown, userId: string, ids: string[]) => {
+      log.push(`readJobBriefs:${ids.length}`);
+      return new Map(ids.filter((id) => st.jobs.has(id) && userId === UID).map((id) => [id, st.jobs.get(id)]));
+    },
     ...over,
   };
 }
@@ -1049,9 +1071,9 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   seedRun("running");
   const h = await harness();
   const n = sc(await h.call("cancel_run", { id: RUN }));
-  check("E cancel_run without confirm: nothing cancelled, what is in flight (1 job sent), the words saying confirm: true",
+  check("E cancel_run without confirm: nothing cancelled, what is in flight (1 job sent), the exact sentence to pass confirm: true with the run's id (E1)",
     n.cancelled === false && n.confirm_needed === true && n.in_flight.sent_jobs === 1 && n.in_flight.running_steps === 1 && n.in_flight.not_started_steps === 0 &&
-    n.spent_usd === 0.01 && n.estimated_usd === 0.37 && n.saves_up_to_usd === 0.36 && /^Nothing was cancelled\. cancel_run \{id, confirm: true\}/.test(n.note) &&
+    n.spent_usd === 0.01 && n.estimated_usd === 0.37 && n.saves_up_to_usd === 0.36 && n.note.startsWith(`Nothing was cancelled — pass confirm: true to cancel it: cancel_run {"id": "${RUN}", "confirm": true}.`) &&
     /1 job already sent finish and is billed/.test(n.note) && !has("cancelRun") && st.runs.get(RUN)!.status === "running", n);
   const y = sc(await h.call("cancel_run", { id: RUN, confirm: true }));
   check("E cancel_run {confirm: true}: cancelRun, the contract's words, the view after", has(`cancelRun:${RUN}`) && y.cancelled === true && y.sent === 1 &&
@@ -1465,6 +1487,78 @@ class GuardQuery implements PromiseLike<{ data: unknown; error: unknown; count: 
   const noCap = mk(STEPS);
   await guardLib.createGuard(noCap as Any, tok({ capUsd: null }), () => NOW).assertCanSpend(9, "workflow run");
   check("G no cap → no read at all (unchanged)", noCap.queries.length === 0);
+}
+
+// ── L. E1 (2026-10-12, opus5-changes/2026-10-12-hairline/e1): concurrency 8, item labels, the children map, references,
+//       cancel_run's sentence ─────────────────────────────────────────────────────────────────────────────────────────
+{
+  reset();
+  const h = await harness();
+  const tools = (await h.client.listTools()).tools as Any[];
+  const rw = tools.find((t) => t.name === "run_workflow");
+  const conc = rw?.inputSchema?.properties?.concurrency;
+  const cr = tools.find((t) => t.name === "cancel_run");
+  check("L run_workflow: concurrency says its default and its max in words (default 8, at most 8 — WORKFLOW_LIMITS)",
+    T.WORKFLOW_LIMITS.defaultConcurrency === 8 && T.WORKFLOW_LIMITS.maxConcurrency >= 8 && /Default 8 \(8 at a time when you leave it out\), at most 8/.test(conc?.description ?? "") && conc?.maximum === 8,
+    conc);
+  check("L cancel_run: confirm's description says it is required to cancel, and how",
+    /^Required to cancel: pass confirm: true\./.test(cr?.inputSchema?.properties?.confirm?.description ?? "") && /Pass confirm: true to cancel/.test(cr?.description ?? ""), cr?.inputSchema?.properties?.confirm);
+  check("L run_workflow: items describe the per-item label", /label/.test(rw?.inputSchema?.properties?.items?.description ?? ""));
+
+  const r = await h.call("run_workflow", { id: "builtin:video", inputs: { character: ELENA }, items: [{ clip: CLIP, label: "  post 123 · beach " }, { clip: CLIP2, notes: "slow" }] });
+  const c = calls.create[0];
+  check("L items[i].label: not an input (no refusal), taken out of the values, handed to createRun as itemMeta with the keys the item gave",
+    r.isError !== true && same(c?.itemMeta, [{ label: "post 123 · beach", keys: ["clip"] }, { label: null, keys: ["clip", "notes"] }]) &&
+      c.items.every((it: Obj) => !("label" in it)), { meta: c?.itemMeta, items: c?.items, text: text(r).slice(0, 300) });
+  const bad = await h.call("run_workflow", { id: "builtin:video", inputs: { character: ELENA }, items: [{ clip: CLIP, label: 42 }], allow_repeat: true });
+  check("L a label that is not a short text → refused with its path, nothing created", bad.isError === true && /items\[0\]\.label: a short text/.test(text(bad)) && calls.create.length === 1, text(bad));
+
+  // the children map: item 0 done with its video (+ its still), item 1 failed before a job
+  const parent = sc(r).id as string;
+  const k0 = `${parent}#0`;
+  const k1 = `${parent}#1`;
+  const G0 = "b0000000-0000-4000-8000-000000000001";
+  const VID = `${S}/characters/${UID}/${ELENA}/videos/${G0}/output_0.mp4`;
+  const REFS = { face: { assetId: "a1000000-0000-4000-8000-000000000001", url: `${S}/characters/${UID}/${ELENA}/refs/face.jpg` } };
+  st.runs.get(k0)!.status = "done";
+  st.runs.get(k1)!.status = "failed";
+  st.runs.get(k1)!.error = 'Step "who": Elena has no face picture yet.';
+  st.steps.set(k0, [stepRow(k0, "video", "model", { status: "done", attempt: 1, generation_id: G0 })]);
+  st.steps.set(k1, [stepRow(k1, "who", "character", { status: "failed", attempt: 1, error: "Elena has no face picture yet." })]);
+  st.jobs.set(G0, { id: G0, status: "completed", url: VID, posterUrl: `${VID}.poster.jpg`, error: null, references: REFS });
+  st.runs.get(parent)!.status = "failed";
+  const g = sc(await h.call("get_run", { id: parent }));
+  const ch = g.children ?? [];
+  check("L get_run's children map: run_id, item_index, label, status, the item's own inputs, its outputs (generation_id, url, poster_url, status, error)",
+    ch.length === 2 && ch[0].run_id === k0 && ch[0].id === k0 && ch[0].item_index === 0 && ch[0].label === "post 123 · beach" && ch[0].status === "done" &&
+      same(ch[0].inputs, { clip: CLIP }) && same(ch[0].outputs, [{ generation_id: G0, url: VID, poster_url: `${VID}.poster.jpg`, status: "done", error: null }]) &&
+      ch[1].label === null && same(ch[1].inputs, { clip: CLIP2, notes: "slow" }) && same(ch[1].outputs, []) && ch[1].status === "failed" && /no face picture/.test(ch[1].error ?? ""),
+    ch);
+  // a paid step's references (the row's params.references)
+  st.steps.set(parent, []);
+  const single = "d1000000-0000-4000-8000-000000000001";
+  st.runs.set(single, runRow({ id: single, status: "done" }));
+  st.steps.set(single, [stepRow(single, "video", "model", { status: "done", attempt: 1, generation_id: G0 }), stepRow(single, "who", "character", { status: "done", attempt: 1 })]);
+  const one = sc(await h.call("get_run", { id: single }));
+  const vs = (one.steps ?? []).find((x: Any) => x.key === "video");
+  const ws = (one.steps ?? []).find((x: Any) => x.key === "who");
+  check("L get_run: a paid step says the references its job was sent with; a step without a job says none", same(vs?.references, REFS) && !("references" in (ws ?? {})), one.steps);
+  // a jobs read that fails: the run still answers (logged), the map just has no outputs
+  const origError = console.error;
+  const errs: string[] = [];
+  console.error = (...a: unknown[]) => void errs.push(a.map(String).join(" "));
+  const h2 = await harness({ deps: engine({ readJobBriefs: async () => { throw new Error("generations read: down"); } }) });
+  const down = await h2.call("get_run", { id: parent });
+  console.error = origError;
+  check("L a jobs read that fails → the run still answers (outputs without url / status 'gone'), logged once",
+    down.isError !== true && sc(down).children?.[0]?.outputs?.[0]?.status === "gone" && errs.length === 1, { errs, c: sc(down).children?.[0] });
+  // cancel_run's sentence
+  st.runs.get(parent)!.status = "running";
+  const n = sc(await h.call("cancel_run", { id: parent }));
+  check("L cancel_run without confirm: the exact call to make, with the run's id", n.confirm_needed === true &&
+    n.note.startsWith(`Nothing was cancelled — pass confirm: true to cancel it: cancel_run {"id": "${parent}", "confirm": true}.`), n.note);
+  await h2.close();
+  await h.close();
 }
 
 // ── Z. no answer names a provider ─────────────────────────────────────────────────────────────────────────────

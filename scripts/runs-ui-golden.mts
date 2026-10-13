@@ -63,10 +63,26 @@ import {
   type RunSummary,
   type StepRowLite,
 } from "@/components/runs/runModel";
-import { StepCells, StepChipRow } from "@/components/runs/StepCell";
-import RunRailMod, { CostBlock } from "@/components/runs/RunRail";
-// tsx's CJS interop: a default export may arrive as the module object
-const RunRail = ((RunRailMod as unknown as { default?: typeof RunRailMod }).default ?? RunRailMod) as typeof RunRailMod;
+import {
+  RV_COPY,
+  RV_PHONE_COPY,
+  defaultStep,
+  phoneParts,
+  factsOf,
+  fileNamesOf,
+  groupSteps,
+  itemFiles,
+  itemOf,
+  itemSecs,
+  itemWord,
+  pagesOf,
+  price,
+  runOutputs,
+  stepColumns,
+  stepRows,
+  stepSecs,
+} from "@/components/history/run/runViewModel";
+import { BlockView } from "@/components/history/run/Blocks";
 
 let pass = 0;
 let fail = 0;
@@ -264,15 +280,6 @@ const cellsFor = (shape: Parameters<typeof videoSteps>[2], status: KidRowLite["s
     const m2 = carM(8);
     return costRows({ ...m2, status: "done" }, NAMES);
   })(), [{ k: "your key", v: "$0.22" }, { k: "app", v: "$0.004" }]);
-  // the markup (what the page paints first)
-  const cells = cellsOf(m.items[0].steps, m.def, { now: T0 + 171_000, names: NAMES });
-  const html = renderToStaticMarkup(h(StepCells, { cells }));
-  check("B13 markup: three 24 px pills (no folded free cell — FR), the running one ringed, the model after a ·", [html.split('class="st-rv-cell ').length - 1, html.includes("st-rv-cell run"), html.includes('<span class="md">· Gemini 3.8 Flash</span>'), html.includes('<span class="num">2:41</span>'), html.includes("free"), html.includes("+8")], [3, true, true, true, false, false]);
-  const phone = renderToStaticMarkup(h(StepCells, { cells, short: true }));
-  check("B14 the phone's cells drop the model (the title keeps it)", [phone.includes('class="md"'), phone.includes("st-rv-cell done sm"), phone.includes('title="Who is who · Gemini 3.8 Flash ✓ 0:06"')], [false, true, true]);
-  const picked: (string | null)[] = [];
-  const btns = renderToStaticMarkup(h(StepCells, { cells, onPick: (k: string | null) => picked.push(k) }));
-  check("B15 a cell is a button that never selects the row by itself (data-row-stop)", [btns.split("<button").length - 1, btns.includes('class="st-rv-cell done pick"'), btns.includes('data-row-stop=""')], [3, true, true]);
 }
 
 // ── C · a batch: the counts line, the ETA, the cost block, the rows' words ───────────────────────────────────
@@ -427,21 +434,112 @@ const ITEMS = [
   check("H2 … and its cell (a failure is never hidden)", cellsOf(fm.items[0].steps, fm.def, { now: NOW, names: NAMES, status: "failed" }).map(cellText), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Check the answer ✕ 0:00", "Body sizes · Gemini 3.8 Flash ✓ 0:02", "Wan 3.0 ✓ 2:26"]);
   const all = stepCards(buildModel(runRow({ status: "done" }), [], videoSteps(RUN, 0, "done")).items[0], VIDEO, { now: NOW, names: NAMES });
   check("H3 no card says \"free\", none is a helper group", [all.some((c) => /\bfree\b/.test(`${c.name} ${c.out}`)), all.some((c) => /Measure|Character|scripts?\b|templates?\b/.test(c.name))], [false, false]);
-  // History › Runs / the Runs list: the chips of the steps that cost, no "+ 8 free"; a free-only workflow: no row
-  const chips = renderToStaticMarkup(h(StepChipRow, { chips: chipLine(VIDEO, NAMES).chips }));
-  const txt = (s: string) => s.replace(/<[^>]+>/g, "");
-  check("H4 History › Runs chips: the model chips with an arrow, no free count", [txt(chips), /free/.test(chips), chips.split('class="st-stepchip model"').length - 1], ["Gemini 3.8 Flash × 2→Wan 3.0", false, 2]);
+  // the chip line (the editor / the agent read it): the steps that cost, no "+ 8 free"; a free-only workflow: none
+  check("H4 the chip line names what costs, no free count", [chipLine(VIDEO, NAMES).chips.join(" → "), chipLine(VIDEO, NAMES).chips.some((c) => /free/.test(c))], ["Gemini 3.8 Flash × 2 → Wan 3.0", false]);
   const FREE_ONLY = { ...VIDEO, steps: VIDEO.steps.filter((s) => ["measure", "character", "template", "script"].includes(s.kind)) } as WorkflowDefinition;
-  check("H5 a workflow of free steps only: no chips, no row", [chipLine(FREE_ONLY, NAMES).chips, renderToStaticMarkup(h(StepChipRow, { chips: chipLine(FREE_ONLY, NAMES).chips }))], [[], ""]);
-  // the rail: the chip line without "+ N free"; the cost block absent for a free-only run
-  const done = buildModel(runRow({ status: "done", finished_at: at(156) }), [], videoSteps(RUN, 0, "done"));
-  const info = (mm: typeof done) => ({ m: mm, names: NAMES, counts: countsOf(mm.items), noun: "clip", srcKey: "clip", character: { name: "Elena", avatar: null, loaded: true }, job: null, ownOutfit: () => null, doneFiles: 1 });
-  const acts = { zipping: false, onDownload: () => {}, onRetryFailed: () => {}, onRunAgain: () => {}, onSavePreset: () => {}, onCancel: null, onContinue: null };
-  const rail = renderToStaticMarkup(h(RunRail, { r: info(done), a: acts, live: false, phone: false }));
-  check("H6 the run view's rail: the chip line names what costs, no \"+ 8 free\"", [rail.includes("Gemini 3.8 Flash × 2 → Wan 3.0"), /\+ ?\d+ free/.test(txt(rail)), /\bfree\b/.test(txt(rail))], [true, false, false]);
+  check("H5 a workflow of free steps only: no chips", chipLine(FREE_ONLY, NAMES).chips, []);
   const freeRun = buildModel(runRow({ status: "done", definition: FREE_ONLY, finished_at: at(10) }), [], videoSteps(RUN, 0, "done").filter((s) => s.kind !== "llm" && s.kind !== "model"));
-  check("H7 a free-only run: no cost rows, no Cost block", [costRows(freeRun, NAMES), renderToStaticMarkup(h(CostBlock, { m: freeRun, names: NAMES }))], [[], ""]);
-  check("H8 a run with paid steps keeps its Cost block", renderToStaticMarkup(h(CostBlock, { m: done, names: NAMES })).includes(">Cost<"), true);
+  check("H7 a free-only run: no cost rows", costRows(freeRun, NAMES), []);
+}
+
+// ── R · the run view (slice U2, 2026-10-12 — round 7 CHANGES §7 "Run view", Run.dc.html): one item per page; the Steps
+//        sidebar's rows, the step's two columns (Went in | Came out) as typed blocks, the error block's strings ─────────
+{
+  const FACE = `${S}/characters/u1/c1/face.png`;
+  const BODY = `${S}/characters/u1/c1/body.png`;
+  const SHEET = `${S}/characters/u1/c1/sheet.png`;
+  const DRESS = `${S}/wardrobe/u1/red-cropped-zip-hoodie.jpg`;
+  const JOB = { clip: { url: CLIP(4), name: "clip-4.mp4" }, characters: [{ name: "Elena/Valentine", face: { url: FACE }, body: { url: BODY }, expressions: { url: SHEET }, outfit: { url: DRESS, name: "red-cropped-zip-hoodie-black-biker-shorts" } }] };
+  const ERR = "Ran out of time sending the files; nothing was generated.";
+  // item 5 of a 28-clip batch: every step ran; the Wan step failed after 11.2 s, mid-upload
+  const steps5 = videoSteps("kid-4", 4, "failed-wan").map((s) => {
+    if (s.key === "measure") return { ...s, outputs: { seconds: 13.1, width: 576, height: 1024, fps: 30 } };
+    if (s.key === "who") return { ...s, outputs: { job: JOB, characterId: "c1" } };
+    if (s.key === "video") return { ...s, error: ERR, started_at: at(4000 + 10), finished_at: new Date(Date.parse(at(4000 + 10)) + 11_200).toISOString() };
+    return s;
+  });
+  const items = Array.from({ length: 28 }, (_, i) => ({ clip: CLIP(i) }));
+  const kids = Array.from({ length: 28 }, (_, i) => kid(i, i === 4 || i === 20 ? "failed" : "done"));
+  const m = buildModel(batchRow("failed", items), kids, steps5.map((s) => ({ ...s, run_id: "kid-4" })));
+  const ref = itemOf(m, "c-005")!;
+  check("R1 the item: its id, \"5 of 28\", prev / next", [ref.id, RV_COPY.position(ref.n!, ref.total), ref.prevSeg, ref.nextSeg, ref.it.index], ["7af6/c-005", "5 of 28", "c-004", "c-006", 4]);
+  check("R2 the bar's status: \"Failed\" in red (a done item says nothing)", [itemWord(ref.it), itemWord({ status: "done" }), itemWord({ status: "running" })], [{ word: "Failed", red: true }, null, { word: "Running", red: false }]);
+  check("R3 an unknown item / the run alone (a batch → its run-level page)", [itemOf(m, "c-099"), itemOf(m, null), pagesOf(m).segs.length, runOutputs(m).filter((o) => o.state === "fail").map((o) => o.id)], [null, null, 28, ["7af6/c-005", "7af6/c-021"]]);
+  const names = { ...NAMES, "alibaba/wan-3.0-prime/reference-to-video": "Wan 3.0 Prime" };
+  const sr = stepRows(m, ref.it, names, NOW);
+  check("R4 the Steps sidebar: number · title · kind · time, the failed one red with \"Failed\"", sr.rows.map((r) => [r.n, r.title, r.kind, r.time, r.failed]), [
+    [1, "Measure the clip", "Measure", "1 s", false],
+    [2, "Characters", "Character", "1 s", false],
+    [3, "Build the who-message", "Script", "< 0.1 s", false],
+    [4, "Who is who", "LLM · Gemini 3.8 Flash", "6 s", false],
+    [5, "Check the answer", "Script", "< 0.1 s", false],
+    [6, "Build the body message", "Script", "< 0.1 s", false],
+    [7, "Body sizes", "LLM · Gemini 3.8 Flash", "2 s", false],
+    [8, "Merge the analysis", "Script", "< 0.1 s", false],
+    [9, "Assemble the Wan prompt", "Script", "< 0.1 s", false],
+    [10, "Video settings", "Script", "< 0.1 s", false],
+    [11, "Wan 3.0", "Model · Wan 3.0 Prime", "Failed", true],
+  ]);
+  check("R5 the page opens on the failed step", defaultStep(sr.rows), 10);
+  const files = itemFiles(ref.it);
+  check("R6 the files' names: the tags the prompt uses + the captions", [...files.entries()].map(([u, v]) => [u.split("/").pop(), v.tag, v.cap]), [["clip-4.mp4", "@Video1", "Clip · 0:13"], ["face.png", "@Image1", "Face"], ["body.png", "@Image2", "Body"], ["sheet.png", "@Image3", "Expression sheet"], ["red-cropped-zip-hoodie.jpg", "@Image4", "Outfit"]]);
+  const ctx = (key: string, inputs: Record<string, unknown> | null) => ({ def: m.def, names, inputs, files, now: NOW, groups: sr.groups, key });
+  const g = (key: string) => sr.groups.find((x) => x.key === key)!;
+  const wanIn = { model: "alibaba/wan-3.0-prime/reference-to-video", prompt: PROMPT, videos: [CLIP(4)], images: [FACE, BODY, SHEET, DRESS], resolution: "480p", duration: 13, audio: true, characterId: "c1", analysisUsd: 0.01164, budget: { duration: 14 } };
+  const wan = stepColumns(g("video"), ctx("video", wanIn));
+  check("R7 the failed Wan step's header: title · kind · \"Failed after 11.2 s\"", [wan.title, wan.kind, wan.meta], ["Wan 3.0", "Model · Wan 3.0 Prime", "Failed after 11.2 s"]);
+  check("R8 Went in: Files sent (the @tags, the captions) · the settings (Seed random) · the Prompt (200)", wan.wentIn.map((b) => (b.type === "files" ? [b.type, b.title, b.files.map((f) => `${f.tag} ${f.cap}`)] : b.type === "kv" ? [b.type, b.rows.map((r) => `${r.k} = ${r.v}`)] : b.type === "text" ? [b.type, b.title, b.maxH, b.mono] : [b.type])), [
+    ["files", "Files sent", ["@Video1 Clip · 0:13", "@Image1 Face", "@Image2 Body", "@Image3 Expression sheet", "@Image4 Outfit"]],
+    ["kv", ["Model = Wan 3.0 Prime", "Resolution = 480p", "Length = 13 s", "Sound = on", "Seed = random"]],
+    ["text", "Prompt", 200, false],
+  ]);
+  check("R9 Came out: only the error block — \"Failed after 11.2 s · try 1 of 2\" (the step retries once), the line verbatim, what it was doing", wan.cameOut, [{ type: "error", title: "", head: "Failed after 11.2 s · try 1 of 2", line: ERR, sub: "The 5 files above were being sent when it stopped." }]);
+  const llm = stepColumns(g("analysis"), ctx("analysis", null));
+  check("R10 the LLM step: Model · Temperature · Answer shape, System (200), the message + its files, then Took · Cost · the Answer (JSON, 380)", [llm.kind, llm.meta, llm.wentIn.map((b) => (b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : `${b.type}:${b.title}`)), llm.cameOut.map((b) => (b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : b.type === "text" ? `${b.type}:${b.title}:${b.mono}:${b.maxH}` : b.type))], [
+    "LLM · Gemini 3.8 Flash",
+    "6 s",
+    [["Model = Gemini 3.8 Flash", "Temperature = 0.2", "Answer shape = wan_replace_analysis"], "text:System", "text:Message: text and 2 files", "files:"],
+    [["Took = 6 s", "Cost = $0.010"], "text:Answer:true:380"],
+  ]);
+  const measure = stepColumns(g("measure"), ctx("measure", { video: CLIP(4), maxSeconds: 14 }));
+  check("R11 Measure the clip: the clip @Video1 + Longest = 14 s → Length · Size · Frames", [measure.wentIn.map((b) => (b.type === "files" ? b.files.map((f) => `${f.tag} ${f.cap}`) : b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : b.type)), measure.cameOut.map((b) => (b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : b.type))], [[["@Video1 Clip · 0:13"], ["Longest = 14 s"]], [["Length = 13.1 s", "Size = 576 × 1024", "Frames = 30 a second"]]]);
+  const who = stepColumns(g("who"), ctx("who", { characters: [{ characterId: "c1" }], notes: "Remove every text overlay." }));
+  check("R12 Characters: Character · Outfit · Background, the Notes (160) → \"Pictures it found\" @Image1–4", [who.wentIn.map((b) => (b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : b.type === "text" ? `${b.title}:${b.maxH}` : b.type)), who.cameOut.map((b) => (b.type === "files" ? [b.title, b.files.map((f) => f.tag)] : b.type))], [[["Character = Elena/Valentine", "Outfit = red-cropped-zip-hoodie-black-biker-shorts", "Background = none"], "Notes:160"], [["Pictures it found", ["@Image1", "@Image2", "@Image3", "@Image4"]]]]);
+  const script = stepColumns(g("whoMessage"), ctx("whoMessage", null));
+  check("R13 a script: From = the steps it reads (+ the switch that gates it) → the message for Gemini + its files", [script.wentIn.map((b) => (b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : b.type)), script.cameOut.map((b) => (b.type === "text" ? `${b.title}:${b.maxH}` : b.type === "files" ? `${b.title}:${b.files.length}` : b.type))], [[["From = Characters, Measure the clip", "Analyze = on"]], ["Message for Gemini:240", "Files in the message:1"]]);
+  const prompt = stepColumns(g("prompt"), ctx("prompt", null));
+  check("R14 Assemble the Wan prompt: the Prompt where it is made (480)", prompt.cameOut.filter((b) => b.type === "text").map((b) => (b.type === "text" ? `${b.title}:${b.maxH}` : "")), ["Prompt:480"]);
+  check("R15 the facts row: the workflow + version, the date · start · length; Spent = the two Gemini calls (the key paid nothing)", factsOf(m, ref.it, NOW), { workflow: "Video · Wan 3.0", version: "v3", date: "Wed 7 Oct · 22:19 · 12 s", spent: "$0.01" });
+  check("R16 times + prices: one decimal under a minute, m:ss over; never \"$0.00\"", [stepSecs(0.4), stepSecs(14.62), stepSecs(0.01), stepSecs(161), itemSecs(27.4), price(0), price(0.007), price(0.76)], ["0.4 s", "14.6 s", "< 0.1 s", "2:41", "27 s", null, "$0.007", "$0.76"]);
+  // a finished item: the Wan step's Came out shows the media (opens the lightbox) + Took · Cost on the key
+  const done = buildModel(batchRow("done", items), [kid(0, "done")], videoSteps("kid-0", 0, "done").map((s) => ({ ...s, run_id: "kid-0" })));
+  const dref = itemOf(done, "c-001")!;
+  const dsr = stepRows(done, dref.it, names, NOW);
+  const dw = stepColumns(dsr.groups.find((x) => x.key === "video")!, { def: done.def, names, inputs: null, files: itemFiles(dref.it), now: NOW, groups: dsr.groups });
+  check("R17 a finished model step: the media, Took, Cost on the key", dw.cameOut.map((b) => (b.type === "media" ? `media:${b.files.length}` : b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : b.type)), ["media:1", ["Took = 2:26", "Cost = $0.80 · your key"]]);
+  // a live item: every step listed, the ones not reached dimmed; a not-reached step says so
+  const live = buildModel(runRow({ status: "running" }), [], videoSteps(RUN, 0, "running").filter((s) => s.key !== "settings").concat([step(RUN, { key: "settings", status: "pending" })]));
+  const lr = stepRows(live, live.items[0], names, T0 + 171_000);
+  check("R18 a live item: the running step's clock, a pending one dimmed", [lr.rows.find((r) => r.key === "video")?.time, lr.rows.find((r) => r.key === "settings")?.dim, stepColumns(groupSteps(live.items[0].steps).find((x) => x.key === "settings")!, { def: live.def, names, inputs: null, files: new Map(), now: NOW, groups: lr.groups }).wentIn], ["2:41", true, [{ type: "note", title: "", text: "Not reached yet." }]]);
+  check("R19 a finished item lists only the steps that ran (a cancelled helper is not one of its steps)", stepRows(m, buildModel(runRow({ status: "failed" }), [], videoSteps(RUN, 0, "nothing")).items[0], names, NOW).rows.map((r) => [r.title, r.time]), [["Measure the clip", "Failed"]]);
+  check("R20 the file names of a job with two people + props", [...fileNamesOf({ clip: CLIP(1), characters: [{ face: FACE }, { face: BODY, outfit: DRESS }], props: [{ url: SHEET, label: "the handbag" }] }, null).values()].map((v) => `${v.tag} ${v.cap}`), ["@Video1 Clip", "@Image1 Face · 1", "@Image2 Face · 2", "@Image3 Outfit · 2", "@Image4 the handbag"]);
+  // the blocks, drawn
+  const html = renderToStaticMarkup(h("div", null, ...wan.wentIn.concat(wan.cameOut).map((b, i) => h(BlockView, { key: i, b }))));
+  check("R21 markup: the files 84 px with their tags, the kv rows, the prompt box at 200 px, the error block", [(html.match(/class="rv-file"/g) ?? []).length, html.includes('<span class="tag">@Image4</span>'), html.includes('<span class="cap">Outfit</span>'), (html.match(/class="r"><span class="k">/g) ?? []).length, html.includes('style="max-height:200px"'), html.includes(`<span class="h">Failed after 11.2 s · try 1 of 2</span><span class="l">${ERR}</span><span class="s">The 5 files above were being sent when it stopped.</span>`)], [5, true, true, 5, true, true]);
+  // the phone (design/handoff-phone-2026-10-12 CHANGES §4 "Run view"): the open step's parts stacked — the paid step's
+  // Prompt after the error (untitled), every text box in full
+  const pw = phoneParts(wan, "model");
+  check("R23 phone: Wan 3.0 → Went in (files, settings) · Came out (the error) · Prompt (its box untitled)", pw.map((p) => [p.label, p.blocks.map((b) => `${b.type}:${b.title}`)]), [
+    ["Went in", ["files:Files sent", "kv:"]],
+    ["Came out", ["error:"]],
+    ["Prompt", ["text:"]],
+  ]);
+  check("R24 phone: an LLM step keeps its two parts (no Prompt part)", phoneParts(llm, "llm").map((p) => p.label), ["Went in", "Came out"]);
+  check("R25 phone: a part with nothing is left out (a step not reached)", phoneParts({ wentIn: [{ type: "note", title: "", text: "Not reached yet." }], cameOut: [] }, "script").map((p) => p.label), ["Went in"]);
+  const ph = renderToStaticMarkup(h("div", null, ...pw.flatMap((p) => p.blocks).map((b, i) => h(BlockView, { key: i, b, phone: true }))));
+  check("R26 phone markup: the files at 112 px (the still's own shape, tag inset 4), no max height on the text box", [(ph.match(/class="rvp-fthumb"/g) ?? []).length, ph.includes("max-height"), ph.includes('<span class="tag">@Video1</span>')], [5, false, true]);
+  check("R27 the phone's strings", [RV_PHONE_COPY.steps, RV_PHONE_COPY.prompt, RV_PHONE_COPY.copyId, RV_PHONE_COPY.openWorkflow, RV_PHONE_COPY.spent], ["Steps", "Prompt", "Copy id", "Open workflow", "Spent"]);
+  check("R22 the fixed strings", [RV_COPY.back, RV_COPY.crumb, RV_COPY.prev, RV_COPY.next, RV_COPY.copyId, RV_COPY.copied, RV_COPY.openWorkflow, RV_COPY.steps, RV_COPY.wentIn, RV_COPY.cameOut, RV_COPY.spent], ["Back (esc)", "History", "Previous item", "Next item", "Copy id", "Copied", "Open workflow", "Steps", "Went in", "Came out", "Spent"]);
 }
 
 console.log(`runs:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);

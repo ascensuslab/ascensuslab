@@ -41,6 +41,10 @@ const read = await import("@/lib/mcp/tools/read");
 const act = await import("@/lib/mcp/tools/act");
 const wardrobeLib = await import("@/lib/wardrobe");
 const wardrobeServer = await import("@/lib/wardrobeServer");
+// E3: the picture pre-flight reads the file's header — a stand-in for the whole golden (the network is blocked); a URL
+// with "tiny" in it is 200 px wide, one ending .gif a GIF
+const { setPictureProbe } = await import("@/lib/picturePreflight");
+setPictureProbe(async (u) => (/tiny/.test(u) ? { format: "png", width: 200, height: 800 } : /\.gif$/.test(u) ? { format: "gif", width: 500, height: 500 } : { format: "jpeg", width: 1080, height: 1350 }));
 const { McpRefusal } = await import("@/lib/mcp/types");
 const atlasTools = await import("@/lib/mcp/tools/atlas");
 const atlasKeyStore = await import("@/lib/atlasKeyStore");
@@ -100,6 +104,14 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   not(c: string, op: string, v: unknown) { if (op !== "is" || v !== null) throw new Error(`fake not(${op})`); this.filters.push((r) => (r[c] ?? null) !== null); return this; }
   eq(c: string, v: unknown) { this.filters.push((r) => r[c] === v); return this; }
   in(c: string, vs: unknown[]) { this.filters.push((r) => vs.includes(r[c])); return this; }
+  /** E3: LIKE with \-escapes (ensureAgentFolder's "under this folder") */
+  like(c: string, p: string) {
+    const re = new RegExp(`^${p.replace(/\\([\\%_])|([%_])|([.*+?^${}()|[\]])/g, (_m, esc, wild, meta) => (esc ? `\\${esc}` : wild === "%" ? ".*" : wild === "_" ? "." : `\\${meta}`))}$`);
+    this.filters.push((r) => re.test(String(r[c] ?? "")));
+    return this;
+  }
+  /** E3: wardrobe_folders' upsert (ignoreDuplicates) */
+  upsert(row: Row) { this.op = "insert"; this.payload = { id: `f-${Math.random().toString(16).slice(2)}`, created_at: "2026-10-12T00:00:00Z", ...row }; return this; }
   /** text[] @> array, jsonb @> object (Postgres containment: arrays hold every element, objects every key) */
   contains(c: string, v: unknown) { const w = pgArr(v); this.filters.push((r) => containsJson(r[c] ?? (Array.isArray(w) ? [] : {}), w)); return this; }
   overlaps(c: string, v: unknown) { const vs = pgArr(v) as unknown[]; this.filters.push((r) => Array.isArray(r[c]) && (r[c] as unknown[]).some((x) => vs.includes(x))); return this; }
@@ -214,8 +226,9 @@ function fixture(): FakeDb {
   const wi = (wid: string, kind: string, folder: string, file: string, sort: number, user = UID) =>
     ({ id: wid, user_id: user, kind, folder, url: `${S}/wardrobe/${user}/${kind}/${file}`, name: file, width: null, height: null, sort, created_at: "2026-09-01T00:00:00Z" });
   db.tables.wardrobe_items.push(
-    wi(O1, "outfit", "gym", "o1.jpg", 0), wi(O2, "outfit", "gym/summer", "o2.jpg", 0), wi(BG1, "background", "", "bg1.jpg", 0),
-    wi(M1, "misc", "props", "m1.png", 0), wi(M2, "misc", "", "m2.png", 0), wi(OX, "outfit", "", "ox.jpg", 0, OTHER),
+    // E3: the Library's paths since phase-ap (the kinds are the top folders)
+    wi(O1, "outfit", "outfits/gym", "o1.jpg", 0), wi(O2, "outfit", "outfits/gym/summer", "o2.jpg", 0), wi(BG1, "background", "backgrounds", "bg1.jpg", 0),
+    wi(M1, "misc", "props", "m1.png", 0), wi(M2, "misc", "props", "m2.png", 1), wi(OX, "outfit", "outfits", "ox.jpg", 0, OTHER),
   );
   db.tables.generations.push({ id: G1, user_id: UID, character_id: ARIA, status: "completed" });
   return db;
@@ -321,7 +334,8 @@ const NAMES = ["character_asset_add", "character_asset_delete", "character_asset
     ["wardrobe_update", { id: M1, folder: "a/../b" }, /folder is one or more names/],
     ["wardrobe_move", { ids: [M1], folder: "x/../y" }, /folder is one or more names/],
     ["wardrobe_rename_folder", { kind: "outfit", from: "gym", to: "gym/inner" }, /can't move inside itself/],
-    ["wardrobe_rename_folder", { kind: "outfit", from: "nowhere", to: "else" }, /Nothing moved: the outfit tab has no folder "nowhere"/],
+    ["wardrobe_rename_folder", { kind: "outfit", from: "nowhere", to: "else" }, /Nothing moved: there is no outfit folder "outfits\/nowhere"/],
+    ["wardrobe_rename_folder", { kind: "outfit", from: "outfits", to: "clothes" }, /the three top folders \(outfits, backgrounds, props\) keep their names/],
     ["wardrobe_rename_folder", { kind: "shoes", from: "gym", to: "x" }, /Invalid|enum|kind/],
     ["wardrobe_update", { id: "not-a-uuid", name: "x" }, /must be a UUID/],
   ];
@@ -383,6 +397,37 @@ const NAMES = ["character_asset_add", "character_asset_delete", "character_asset
   check("C asset_update is_default: A1 is the ★, A2 is not", !sd.isError && sc(sd).asset.is_default === true &&
     sc(sd).character.default_assets.face === A1 && assetsOf(db, NEW, "face").find((a) => a.id === A2)?.is_default === false, text(sd));
 
+  // E2 (phase-ar): for_use + label
+  const fu = await h.call("character_asset_update", { id: A2, for_use: "alibaba/wan-3.0-prime", label: " 28 Sep sheet " });
+  check("E2 asset_update for_use (a catalog family) + label: stored, shown on the picture and in the character",
+    !fu.isError && sc(fu).asset.for_use === "alibaba/wan-3.0-prime" && sc(fu).asset.label === "28 Sep sheet" &&
+    assetsOf(db, NEW, "face").find((a) => a.id === A2)?.for_use === "alibaba/wan-3.0-prime" &&
+    sc(fu).character.assets.face.find((x: Any) => x.id === A2)?.for_use === "alibaba/wan-3.0-prime" &&
+    sc(fu).character.assets.face.find((x: Any) => x.id === A1)?.for_use === "any", text(fu));
+  const fk = await h.call("character_asset_update", { id: A2, for_use: "Video" });
+  check("E2 for_use a kind (any case) → lowercased", sc(fk).asset?.for_use === "video", text(fk));
+  const fw = await h.call("character_asset_update", { id: A2, for_use: "qwen21-bfs", label: null });
+  check("E2 for_use a GPU worker id; label null clears it", sc(fw).asset?.for_use === "qwen21-bfs" && sc(fw).asset?.label === null, text(fw));
+  const writes0 = db.writes;
+  const fbad = await h.call("character_asset_update", { id: A2, for_use: "acme/no-such-model" });
+  check("E2 for_use an unknown model → words, nothing written", fbad.isError === true && /is not a model id/.test(text(fbad)) && db.writes === writes0, text(fbad));
+  const lbad = await h.call("character_asset_update", { id: A2, label: "two\nlines" });
+  check("E2 a label on two lines → words, nothing written", lbad.isError === true && /one line/.test(text(lbad)) && db.writes === writes0, text(lbad));
+  const fany = await h.call("character_asset_update", { id: A2, for_use: null });
+  check("E2 for_use null → any", sc(fany).asset?.for_use === "any", text(fany));
+  const a4 = await h.call("character_asset_add", { character_id: NEW, role: "expressions", url: WURL, for_use: "image", label: "pictures sheet" });
+  check("E2 asset_add with for_use + label", !a4.isError && sc(a4).asset?.for_use === "image" && sc(a4).asset?.label === "pictures sheet", text(a4));
+  // E3: the picture pre-flight on the character-asset path
+  check("E3 asset_add: the picture's size is read from the file and stored", assetsOf(db, NEW, "expressions").at(-1)?.width === 1080 &&
+    assetsOf(db, NEW, "expressions").at(-1)?.height === 1350, JSON.stringify(assetsOf(db, NEW, "expressions").at(-1)));
+  const n0 = db.tables.character_assets.length;
+  const tiny = await h.call("character_asset_add", { character_id: NEW, role: "face", url: `${S}/uploads/${UID}/tiny-face.png` });
+  const gif = await h.call("character_asset_add", { character_id: NEW, role: "face", url: `${S}/uploads/${UID}/face.gif` });
+  check("E3 asset_add: under 240 px / a GIF → refused with the sentence, nothing written (never upscaled or converted)",
+    tiny.isError === true && text(tiny) === "Not added: The picture is 200 × 800 px; a picture must be at least 240 × 240 px. It is never upscaled for you — use a larger one." &&
+      gif.isError === true && text(gif) === "Not added: The picture is GIF; the models take JPEG, PNG or WebP — save it as one of those first. Nothing was converted." &&
+      db.tables.character_assets.length === n0, `${text(tiny)} | ${text(gif)}`);
+
   const up = await h.call("character_update", { id: NEW, notes: null, extra: "be bold", settings: { ratio: "9:16" }, default_outfit_id: O2, avatar_url: WURL });
   const u = sc(up).character;
   check("C update: notes cleared, extra set, settings REPLACED, default outfit embedded, avatar set",
@@ -421,24 +466,34 @@ const NAMES = ["character_asset_add", "character_asset_delete", "character_asset
   const db = fixture();
   const h = await harness(db);
   const w = (wid: string) => db.tables.wardrobe_items.find((x) => x.id === wid) as Any;
-  const u1 = await h.call("wardrobe_update", { id: M2, name: "  Bag  ", folder: "props" });
-  check("D update: renamed (trimmed), moved to props, last there (sort 1)", !u1.isError && sc(u1).item?.name === "Bag" && sc(u1).item?.folder === "props" &&
-    w(M2).sort === 1 && JSON.stringify(Object.keys(sc(u1).item).sort()) === JSON.stringify(["folder", "height", "id", "kind", "labels", "name", "tags", "unlabelled", "url", "width"]), text(u1));
+  const u1 = await h.call("wardrobe_update", { id: M2, name: "  Bag  ", folder: "bags" });
+  check("D update: renamed (trimmed), moved to bags = props/bags (E3: under its kind's top folder), last there (sort 0)", !u1.isError && sc(u1).item?.name === "Bag" && sc(u1).item?.folder === "props/bags" &&
+    w(M2).sort === 0 && JSON.stringify(Object.keys(sc(u1).item).sort()) === JSON.stringify(["folder", "height", "id", "kind", "labels", "made_by", "name", "tags", "unlabelled", "url", "width"]), text(u1));
   const u2 = await h.call("wardrobe_update", { id: M2, sort: -3, name: null });
   check("D update: sort set, name cleared", sc(u2).item?.name === null && w(M2).sort === -3, text(u2));
+  check("E3 update: the new folder props/bags got a wardrobe_folders row made_by agent", db.tables.wardrobe_folders?.some((r: Any) => r.path === "props/bags" && r.made_by === "agent" && r.user_id === UID) === true,
+    JSON.stringify(db.tables.wardrobe_folders));
   const u3 = await h.call("wardrobe_update", { id: M2, folder: null });
-  check("D update: folder null → the top", sc(u3).item?.folder === "", text(u3));
+  check("D update: folder null → the kind's top folder (props)", sc(u3).item?.folder === "props", text(u3));
 
   const rn = await h.call("wardrobe_rename_folder", { kind: "outfit", from: "gym", to: "fitness" });
   check("D rename_folder: gym and gym/summer follow (2 moved); the folders and the items answered",
-    !rn.isError && sc(rn).moved === 2 && w(O1).folder === "fitness" && w(O2).folder === "fitness/summer" &&
-    sc(rn).folders.includes("fitness/summer") && sc(rn).items.length === 2, text(rn));
-  check("D rename_folder: the other user's and other kinds untouched", w(OX).folder === "" && w(M1).folder === "props");
+    !rn.isError && sc(rn).moved === 2 && w(O1).folder === "outfits/fitness" && w(O2).folder === "outfits/fitness/summer" &&
+    sc(rn).folders.includes("outfits/fitness/summer") && sc(rn).items.length === 2, text(rn));
+  check("D rename_folder: the other user's and other kinds untouched", w(OX).folder === "outfits" && w(M1).folder === "props");
 
   const mv = await h.call("wardrobe_move", { ids: [M1, BG1, M1], folder: "mcp/tmp" });
   check("D move: two items (dupes dropped), each in its own tab, the folder normalized",
-    !mv.isError && sc(mv).moved === 2 && sc(mv).items.length === 2 && w(M1).folder === "mcp/tmp" && w(BG1).folder === "mcp/tmp" &&
+    !mv.isError && sc(mv).moved === 2 && sc(mv).items.length === 2 && w(M1).folder === "props/mcp/tmp" && w(BG1).folder === "backgrounds/mcp/tmp" &&
     w(M1).kind === "misc" && w(BG1).kind === "background", text(mv));
+  check("E3 move: each new folder is the agent's (two rows), named in new_folders",
+    JSON.stringify([...(sc(mv).new_folders ?? [])].sort()) === JSON.stringify(["backgrounds/mcp/tmp", "props/mcp/tmp"]) &&
+      (db.tables.wardrobe_folders ?? []).filter((r: Any) => r.made_by === "agent" && /mcp\/tmp$/.test(r.path)).length === 2, text(mv));
+  const mv2 = await h.call("wardrobe_move", { ids: [O2], folder: "gym" });
+  check("E3 move into gym (empty since the rename moved gym → fitness): outfits/gym is new again → its row",
+    !mv2.isError && w(O2).folder === "outfits/gym" && JSON.stringify(sc(mv2).new_folders) === JSON.stringify(["outfits/gym"]), text(mv2));
+  const mv3 = await h.call("wardrobe_move", { ids: [O1], folder: "gym" });
+  check("E3 move into a folder that already holds a picture → no folder row", !mv3.isError && !sc(mv3).new_folders && w(O1).folder === "outfits/gym", text(mv3));
 
   const del = await h.call("wardrobe_delete", { ids: [O1, M1], confirm: true });
   check("D delete: two rows gone; Aria lost her default outfit (named); rows only",

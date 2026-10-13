@@ -36,6 +36,7 @@ export const definition: WorkflowDefinition = {
         budget: { inputSeconds: 60 },
       },
       when: "$steps.measure.outputs.seconds",
+      retry: { on: "transient", times: 1 }, // E1: once more on a timeout / an unreachable LLM / "Ran out of time" (never a refusal or a decline)
       timeoutS: 5400,
     },
   ],

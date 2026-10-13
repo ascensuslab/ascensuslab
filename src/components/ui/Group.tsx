@@ -1,6 +1,6 @@
 // Group — the designed .rs-grouphead block (label · rule · optional state tag) the un-rebuilt
 // screens use (Costs, the image / SKY batch monitor's rail). It lived in the Studio's image
-// Inspector (studio/Inspector.tsx) until that went with the image pipeline on 2026-09-26.
+// Studio's Inspector until that went with the image pipeline on 2026-09-26.
 
 /** Group header — designed .rs-grouphead (label · rule · optional state tag). */
 export function Group({

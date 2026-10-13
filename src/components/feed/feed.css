@@ -1,85 +1,109 @@
-/* The Feed (2026-10-07, slice U5 — design/handoff-workflows-2026-10-07/CHANGES.md "Feed"; the prototype Feed.dc.html 2a /
-   2b). Loaded by src/app/(app)/feed/page.tsx only. Stone tokens only; the shared pieces (.st-head, .st-body, .st-vgrid,
-   .st-vgroup, .st-pop, MediaLightbox) are stone.css's as built — this file adds the Feed's own parts. */
+/* The Feed (Hairline, slice U1, 2026-10-12 — Hairline README §1 "Feed" (Layout, Grid, Tile, Order, Filter popover),
+   round 7 CHANGES §1 "Popup glass" (the Feed filter's column), Feed.dc.html / FeedFilter.dc.html / HairHeader.dc.html's
+   inline values). Loaded by src/app/(app)/feed/page.tsx only. Tokens: src/app/hairline.css.
+   ORDER MATTERS in every backdrop pair: -webkit-backdrop-filter FIRST (BRIEF-COMMON "Glass order"). */
 
-/* the page's root: no box of its own (the header and the body stay the panel's flex children) — it scopes the
-   lightbox's phone foot below */
 .fd-root{display:contents}
 
-/* ── the header: "Clear failed (1)" · "Run…" (36 px pill on --surface-2) · the character dropdown (36 px) · spend ── */
-.st-app .fd-clear{font-size:13px;color:var(--text-2);text-decoration:underline;text-underline-offset:2px}
-.st-app .fd-clear:disabled{opacity:.45;cursor:default}
-.fd-clear .num{font-family:var(--font-num)}
-.fd-runwrap,.fd-charwrap{position:relative;display:flex;flex:none;min-width:0}
-.fd-runbtn,.fd-pill{appearance:none;border:0;box-sizing:border-box;height:36px;padding:0 14px 0 16px;border-radius:var(--r-pill);
-  display:inline-flex;align-items:center;gap:6px;font:600 14px/1 var(--font-ui);white-space:nowrap;cursor:pointer}
-.fd-runbtn{background:var(--surface-2);color:var(--text)}
-.fd-runbtn:hover,.fd-runbtn[aria-expanded="true"]{background:var(--surface-3)}
-.fd-pill{background:var(--primary);color:var(--on-primary);max-width:240px}
-.fd-pill .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.fd-pill .car{flex:none}
-.fd-runbtn:focus-visible,.fd-pill:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+/* the scroller: full bleed under the glass strip (README "Layout": inset 0, padding 50 2 24 — the 48 px strip + 2 px),
+   its bar hidden ([data-flush], hairline.css). Fixed, so it runs under the strip; the window itself never scrolls. */
+.fd-scroll{position:fixed;inset:0;overflow:auto;padding:50px 2px 24px;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;
+  scrollbar-width:none;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
+.fd-sec{display:flex;flex-direction:column}
+.fd-head{display:flex;align-items:baseline;gap:8px;padding:16px 14px 8px;min-width:0}
+.fd-head .t{font-weight:600;white-space:nowrap}
+.fd-head .f{color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.fd-grid.rows{display:flex;flex-wrap:wrap;gap:2px}
+.fd-grid.square{display:grid;gap:2px}
+.fd-empty{padding:40px 14px;color:var(--m-mute);font-size:13px}
 
-/* ── the menus: "Run…" (320 wide, under its pill, right-aligned) and the lightbox's "Run with this video" ── */
-.st-pop.fd-menu{width:320px;box-sizing:border-box;padding:8px;gap:2px}
-.st-pop.fd-runmenu{top:calc(100% + 6px);right:0;max-height:min(560px,calc(100vh - 120px));overflow-y:auto}
-.fd-menu-g{display:flex;flex-direction:column;gap:2px}
-.fd-menu-h{font-size:12px;line-height:1.3;color:var(--text-3);padding:8px 12px 4px}
-.fd-menu-row{appearance:none;border:0;display:flex;align-items:center;gap:10px;height:40px;flex:none;padding:0 12px;border-radius:12px;
-  background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer;min-width:0}
-.fd-menu-row:hover,.fd-menu-row:focus-visible{background:var(--surface-3);outline:none}
-.fd-menu-row .nm{flex:1;min-width:0;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fd-menu-row .mt{flex:none;font-size:12px;color:var(--text-3);white-space:nowrap}
-.fd-menu-note{font-size:12px;color:var(--text-3);padding:8px 12px}
-.fd-menu-line{display:block;height:1px;background:var(--line);margin:6px 4px;flex:none}
-.st-app .fd-menu-all,.fd-menu-all{font-size:13px;color:var(--text-2);padding:6px 12px;text-decoration:underline;text-underline-offset:2px}
-.fd-menu-all:hover{color:var(--text)}
+/* the tile (README "Tile"): radius 2, --m-tile behind, the media cover */
+.fd-tile{position:relative;min-width:0;overflow:hidden;border-radius:2px;background:var(--m-tile);cursor:default;outline-offset:-2px}
+.fd-tile.done{cursor:pointer}
+.fd-tile.open{outline:2px solid var(--m-ink);outline-offset:-2px}
+.fd-tile .fd-media,.fd-tile .fd-media>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.fd-grid.square .fd-tile .fd-media,.fd-grid.square .fd-tile .fd-media>*{object-position:50% 22%}
+.fd-tile.running .fd-media{filter:blur(12px) saturate(.6) brightness(.7);transform:scale(1.35)}
+.fd-tile.failed .fd-media{filter:grayscale(1) brightness(.5)}
+.fd-fail{position:absolute;left:9px;bottom:8px;font-size:11.5px;font-weight:600;color:#fff}
+.fd-dur{position:absolute;right:8px;bottom:7px;font-size:11px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.55);
+  font-variant-numeric:tabular-nums;pointer-events:none}
+.fd-tile:focus-visible{outline:2px solid var(--m-ink);outline-offset:-2px}
 
-/* ── the gallery: a run's scrim badge under the ▶ (the handoff: top 38, left 10; phone top 30, left 6) — a link.
-   Daniel, 2026-10-07: the plug glyph alone (the words in the tooltip) — a 22 px round scrim ── */
-.st-app .st-badge.fd-runbadge{left:10px;top:38px;z-index:2;width:22px;height:22px;padding:0;justify-content:center;gap:0;box-sizing:border-box;pointer-events:auto;
-  border-radius:50%}
-.fd-runbadge svg{flex:none;width:12px;height:12px}
-.fd-runbadge:hover{filter:brightness(1.25)}
-.fd-runbadge:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
+/* the view tools in the strip (HairHeader.dc.html "tools"): 30 × 30, radius 6, transparent, hover --m-glass-2;
+   Filter on --m-sel while its popover is open; the divider 1 × 16 --m-edge-2, margin 0 4 */
+.fd-tools{display:flex;align-items:center;gap:2px}
+.fd-tool{appearance:none;width:30px;height:30px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--m-ink);display:flex;
+  align-items:center;justify-content:center;cursor:pointer}
+.fd-tool:hover{background:var(--m-glass-2)}
+.fd-tool.on{background:var(--m-sel)}
+.fd-tool:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+.fd-tooldiv{width:1px;height:16px;background:var(--m-edge-2);margin:0 4px}
 
-/* ── the lightbox rail: RailRun (RailBits) on --surface-2 r14 ── */
-.fd-railrun{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:var(--surface-2);min-width:0}
-.fd-railrun .hd{display:flex;align-items:baseline;gap:8px;min-width:0}
-.fd-railrun .hd b{font-size:12.5px;font-weight:700;flex:none}
-.fd-railrun .hd .t{font-size:12px;color:var(--text-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fd-railrun .hd a{flex:none;font-size:12px;color:var(--text-2);text-decoration:underline;text-underline-offset:2px}
-.fd-railrun .hd a:hover{color:var(--text)}
-.fd-railrun .rows{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:10px;row-gap:6px;align-items:baseline;font-size:12px}
-.fd-railrun .rw{display:contents}
-.fd-railrun .rw .nm{min-width:0;line-height:1.35;overflow-wrap:anywhere}
-.fd-railrun .rw .tm{color:var(--text-2);white-space:nowrap;text-align:right}
-.fd-railrun .rw .c{color:var(--text-3);white-space:nowrap;text-align:right}
-.fd-railrun .tot{display:flex;align-items:baseline;gap:8px;font-size:12px;padding-top:6px;border-top:1px solid var(--line)}
-.fd-railrun .tot>span:first-child{flex:1;color:var(--text-2)}
-.fd-railrun .num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+/* the filter popover (FeedFilter.dc.html; CHANGES §1 "Popup glass" — the Feed filter: radius 6, shadow alpha .5) */
+.fd-filtwrap{position:fixed;inset:0;z-index:30}
+.fd-filter{position:absolute;right:12px;top:54px;width:296px;box-sizing:border-box;padding:14px;border-radius:6px;background:var(--m-panel);
+  -webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2),0 24px 60px -20px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:16px;
+  color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal;max-height:calc(100vh - 70px);overflow:auto}
+.fd-filter button{appearance:none;border:0;font:inherit;color:inherit;background:transparent;cursor:pointer}
+.fd-filter .grp{display:flex;flex-direction:column;gap:7px}
+.fd-filter .grp.chars{gap:2px}
+.fd-filter .lab{font-size:11.5px;font-weight:600;color:var(--m-mute)}
+.fd-filter .grp.chars .lab{padding-bottom:5px}
+.fd-filter .seg{height:30px;padding:2px;box-sizing:border-box;border-radius:5px;background:var(--m-sel);display:grid;grid-template-columns:repeat(3,1fr);
+  font-size:12.5px}
+.fd-filter .seg button{border-radius:3px;display:flex;align-items:center;justify-content:center;font-weight:500;font-size:12.5px}
+.fd-filter .seg button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600}
+.fd-filter .ch{height:32px;padding:0 6px;margin:0 -6px;border-radius:3px;display:flex;align-items:center;gap:9px;text-align:left}
+.fd-filter .ch:hover{background:var(--m-glass-2)}
+.fd-filter .ch img,.fd-filter .ch i{width:20px;height:20px;flex:none;border-radius:3px;object-fit:cover;background:var(--m-tile)}
+.fd-filter .ch .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fd-filter .ch .n{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.fd-filter .ch .ok{width:14px;font-weight:700;text-align:center}
+.fd-filter .chips{display:flex;gap:6px}
+.fd-filter .chips button{height:28px;padding:0 10px;border-radius:3px;display:flex;align-items:center;font-size:12.5px;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.fd-filter .chips button.on{background:var(--m-btn);color:var(--m-on-btn)}
+.fd-filter button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 
-/* ── the lightbox foot: Run again (R) + Run with… — its popover above the foot, the rail's width ── */
-.fd-lbfoot{position:relative}
-.st-pop.fd-runwith{position:absolute;left:0;right:0;bottom:calc(100% + 8px);top:auto;width:auto}
+/* the phone's Filter tool + the filter sheet's parts (used at 700 px and below) */
+.fd-ptool{appearance:none;width:44px;height:44px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;color:var(--m-ink);display:flex;
+  align-items:center;justify-content:center;cursor:pointer}
+.fd-ptool .v{width:32px;height:32px;border-radius:6px;display:flex;align-items:center;justify-content:center}
+.fd-ptool.on .v{background:var(--m-sel)}
+.fd-ptool:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+.fd-sgrp{display:flex;flex-direction:column;gap:8px}
+.fd-sgrp .lab{font-size:13px;font-weight:600;color:var(--m-mute)}
+.fd-sgrp.chars{gap:0}
+.fd-sgrp.chars .lab{margin-bottom:4px}
+.fd-shaperow{display:flex;gap:8px;align-items:center}
+.fd-shaperow .hl-segc{flex:1}
+.fd-step{appearance:none;position:relative;width:44px;height:36px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;color:var(--m-ink);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.fd-step::before{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}
+.fd-sch{appearance:none;height:48px;padding:0;border:0;background:transparent;display:flex;align-items:center;gap:10px;box-shadow:inset 0 -1px 0 var(--m-edge);
+  font:inherit;color:var(--m-ink);text-align:left;cursor:pointer}
+.fd-sch img,.fd-sch i{width:28px;height:28px;flex:none;border-radius:5px;object-fit:cover;background:var(--m-tile)}
+.fd-sch .nm{flex:1;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fd-sch .n{font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.fd-sch .ok{width:20px;display:flex;justify-content:center}
+.fd-stoggles{display:flex;gap:8px;flex-wrap:wrap}
+.fd-stoggles button{appearance:none;position:relative;height:36px;padding:0 14px;border:0;border-radius:6px;background:transparent;color:var(--m-ink);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:13.5px;font-weight:500;cursor:pointer}
+.fd-stoggles button::before{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}
+.fd-stoggles button.on{background:var(--m-btn);color:var(--m-on-btn)}
+.fd-sch:focus-visible,.fd-step:focus-visible,.fd-stoggles button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 
-/* ── phone (≤ 700 px): the 3-up grid and the wrapping header are stone.css's; the lightbox is one column with
-   Download · Run again pinned (the shell's ✕ · Download · Reuse hidden) and ✕ on the media ── */
-.fd-lbx{display:none}
+/* the phone (below 700 px — design/handoff-phone-2026-10-12/CHANGES.md §1 "Layout" / "Grid" / "Section heads"): the
+   content region between the 52 px strip and the 64 px tab bar is the only thing that scrolls (padding 2, no bar);
+   lengths 10.5/600 at right 5 / bottom 4, "Failed" 11/600 at left 6 / bottom 5, running blur 10; heads padding
+   14 12 8, the title 15/600 over the facts 12.5 --m-mute */
 @media (max-width:700px){
-  .st-app .st-badge.fd-runbadge{left:6px;top:30px;width:20px;height:20px}
-  .fd-runwrap .fd-runbtn,.fd-charwrap .fd-pill{padding:0 14px}
-  .st-pop.fd-menu:not(#_){gap:2px}
-  .fd-root .rs-lb-pfoot{display:none}
-  .fd-root .rs-lb-foot{display:block;position:fixed;left:0;right:0;bottom:0;z-index:5;margin:0;
-    padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--ground);border-top:1px solid var(--line)}
-  .fd-lbpfoot{display:flex;gap:8px}
-  .fd-lbpfoot>button{appearance:none;border:0;height:48px;border-radius:var(--r-pill);font:600 15px/1 var(--font-ui);display:inline-flex;
-    align-items:center;justify-content:center;cursor:pointer}
-  .fd-lbpfoot>.dl{flex:none;padding:0 18px;background:var(--surface-2);color:var(--text)}
-  .fd-lbpfoot>.again{flex:1;background:var(--primary);color:var(--on-primary);font-weight:700}
-  .fd-lbpfoot>button:disabled{opacity:.45;cursor:default}
-  .fd-lbpfoot>button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-  .fd-lbx{display:flex;position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;z-index:3;width:40px;height:40px;border:0;
-    border-radius:50%;align-items:center;justify-content:center;background:var(--scrim);color:#fff;font:600 15px/1 var(--font-ui);cursor:pointer}
+  .fd-scroll{top:calc(52px + env(safe-area-inset-top));bottom:calc(64px + env(safe-area-inset-bottom));padding:2px;font-size:15px}
+  .fd-head{flex-direction:column;align-items:stretch;gap:2px;padding:14px 12px 8px}
+  .fd-head .t{font-size:15px}
+  .fd-head .f{font-size:12.5px;white-space:normal}
+  .fd-dur{right:5px;bottom:4px;font-size:10.5px}
+  .fd-fail{left:6px;bottom:5px;font-size:11px}
+  .fd-tile.running .fd-media{filter:blur(10px) saturate(.6) brightness(.7)}
 }

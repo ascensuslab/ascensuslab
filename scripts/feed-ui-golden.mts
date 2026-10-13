@@ -1,57 +1,56 @@
-// Feed UI golden (2026-10-07, slice U5 — design/handoff-workflows-2026-10-07/CHANGES.md "Feed"; opus5-changes/
-// 2026-10-07-workflows/u5/NOTES.md): offline, no network, no browser — the Feed's pure rules and its markup rendered to a
-// string (react-dom/server: effects never run, so this is what the page paints before anything loads).
-//   (a) the stamp (studioJobs feedRunOf): the run, the batch item, the agent's token name; nothing on a row no workflow made
-//   (b) the grouping rule (groupRuns): the rows of ONE run → one entry at the newest row's place, its items by item index
-//       then oldest first; a batch's children's rows join their batch through `parents` (child run id → batch id) and
-//       stay apart without it; a swap row and a carousel slide pass through; batchChildRunIds; feedOrderOf (the walk)
-//   (c) the badge words (runBadgeOf): "c1e4 · 3", the agent's token name, /runs/<id>, "open run"
-//   (d) the model fact (modelNameOf): "Wan 3.0", never "wan3"; a run's catalog name
-//   (e) RailRun's rows from a RunView (railRunOf): the paid gate's run as stored (first build: the former switch word,
-//       "Wan 3.0") and the RB2 built-in's titles ("LLM · Gemini 3.8 Flash", "Model · Wan 3.0") → the model alone; a RAW
-//       system run (S4b, 2026-10-07): an LLM step by its OWN title + the model ("Who is who · Gemini 3.8 Flash"); "item 8
-//       of 12" (a batch child) / "item 3 of 8" (a map step); a failed row; a skipped analysis; the markup (RailRunBlock).
-//       FR (2026-10-07 — Daniel: "if it's free just don't display"): a free step (helper, script) has NO row, a failed
-//       one keeps its own; no cost reads "free"; a tiny app cost prints its real figure ("$0.0002 · app", never "$0.000")
-//   (f) "Run with…" (runWithOf): the workflows whose FIRST input takes the media, the ready ones first, their words —
-//       with the input fields the route will carry (options / default) and with today's card (key / type / label /
-//       required only)
-//   (g) the "Run…" menu (runMenuOf): System "Video" · "Wan 3.0", Mine "4 steps", Presets "10 of 14 saved", the
-//       requests the rows open, an empty group left out, a hidden system workflow left out
-//   (h) the gallery in its Feed mode: the whole body (no bar reserve), a batch as ONE joined group with the badge on its
-//       first tile, a one-row run's badge, a bar row without one, zero <video>; the Studio's gallery unchanged; the
-//       empty state; the header (FeedHeader: "Feed", the counts, Clear failed, Run…, the dropdown); the Wan rail in the
-//       Feed (no cost row, the run's block, "Wan 3.0") and in the Studio (its cost row, "Wan 3.0")
+// Feed UI golden (Hairline, slice U1, 2026-10-12 — rewritten for the Hairline Feed: Hairline README §1–2, Feed.dc.html,
+// FeedFilter.dc.html; opus5-changes/2026-10-12-hairline/u1/NOTES.md. First written 2026-10-07, slice U5): offline, no
+// network, no browser — the Feed's pure rules and its markup rendered to a string (react-dom/server: effects never run,
+// so this is what the page paints before anything loads).
+//   (a), (b), (d) the run rules the Feed still stands on (feed/jobsView): the stamp, the grouping (a batch's rows as ONE
+//       run through its parents), the model fact. ((c) the badge, (e) RailRun and (f) "Run with…" went with the Studio's
+//       gallery and lightbox — Hairline U8, 2026-10-13.)
+//   (g) the outputs (feedItems feedItemsOf): one per output, the real shapes (9:16 · 16:9 · 3:4 · a swap ×4), the
+//       statuses (done / running / failed), the run and the ids ("c1e4/c-001" · the run id alone · the row's own), the
+//       names (a bar row → its system workflow's; a run → its workflow's), the order (a run's rows together)
+//   (h) the grid's numbers: the flex values for a 6-item list at size 2 (H 210), the row heights, the squares N, the
+//       filler, the phone's
+//   (i) the sections for a known set: By day ("Today" · "Thursday 8 October · 6 made · 1 running · 1 failed"), By run
+//       ("Run c1e4" · "Today · 2 finished · 1 running · $1.52 spent", "One-offs · Today"), Everything (no heading)
+//   (j) the filter (filterItems, filterCharactersOf) and the ambient (ambientOf)
+//   (k) the markup: the tiles' states (the length, Failed, the running blur class, the open outline), rows vs squares,
+//       the headings, zero <video>; the filter popover's strings; the tools' tooltips
+//   (l) the lightbox's item (lightboxItemOf): Made from, the Info rows, the file, Open workflow
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import VideoGalleryMod from "@/components/studio/VideoGallery";
-import FeedHeaderMod, { feedCounts } from "@/components/feed/FeedHeader";
-import { WanRail } from "@/components/studio/Lightbox";
-import { RailRunBlock } from "@/components/studio/RailBits";
-import { fmtUsdTiny } from "@/lib/pricing";
-import { StudioCtx, type StudioStore } from "@/components/studio/useStudioState";
+import { gpuUsd } from "@/lib/pricing";
+import { feedRunOf, groupRuns, modelNameOf } from "@/components/feed/jobsView";
+import FeedGridMod from "@/components/feed/FeedGrid";
+import FeedFilterMod, { FILTER_COPY, FeedFilterSheet as FeedFilterSheetMod, FeedTools as FeedToolsMod, phoneToggle } from "@/components/feed/FeedFilter";
 import {
-  batchChildRunIds,
-  feedOrderOf,
-  feedRunOf,
-  groupRuns,
-  llmNameOf,
-  modelNameOf,
-  railRunOf,
-  runBadgeOf,
-  runWithOf,
-  stepNameOf,
-} from "@/components/studio/studioJobs";
-import { runMenuOf } from "@/components/feed/RunMenu";
+  ROW_H,
+  ROW_H_PHONE,
+  SQUARE_N,
+  SQUARE_N_PHONE,
+  ambientOf,
+  dayLabel,
+  feedItemsOf,
+  filterCharactersOf,
+  filterItems,
+  lightboxItemOf,
+  lightboxItemsOf,
+  money,
+  ratioWords,
+  sectionsOf,
+  tileFlex,
+  type FeedRuns,
+  type FeedStatus,
+} from "@/components/feed/feedItems";
 import type { Job } from "@/lib/jobs";
-import type { RunView, StepView } from "@/lib/workflows/types";
-import type { LibraryCard, LibraryAnswer, PresetCard } from "@/lib/workflows/client";
+import type { CharacterWithAssets } from "@/lib/characters";
 
 // tsx loads the .tsx components as CommonJS: an ESM default import is then the whole module — take its `default`
 const comp = <T,>(m: T): T => (typeof m === "function" ? m : (m as unknown as { default: T }).default);
-const VideoGallery = comp(VideoGalleryMod);
-const FeedHeader = comp(FeedHeaderMod);
+const FeedGrid = comp(FeedGridMod);
+const FeedFilter = comp(FeedFilterMod);
+const FeedTools = comp(FeedToolsMod);
+const FeedFilterSheet = comp(FeedFilterSheetMod);
 
 let pass = 0;
 let fail = 0;
@@ -74,8 +73,6 @@ const mp4 = (id: string) => `${S}/generations/${USER}/${id}/output_0.mp4`;
 const BATCH = "c1e4a0b2-0000-4000-8000-000000000001";
 const CHILD = (i: number) => `0c41d000-0000-4000-8000-00000000000${i}`;
 const SOLO = "ab12c3d4-0000-4000-8000-000000000002";
-const GATE_RUN = "ac66e5ae-1561-80dd-895b-802e50eb08f7";
-const GATE_ROW = "325c21bf-4308-88f7-a811-3480714ac5f9";
 const VIA = (tokenName: string) => ({ token: "tok", tokenName, at: "2026-10-07T20:00:00.000Z" });
 
 const row = (id: string, startedAt: number, params: Record<string, unknown> = {}, extra: Partial<Job> = {}): Job => ({
@@ -134,28 +131,11 @@ const list = [c2, plain, c0, solo, c1, swapRow, slide];
   check("(b) every run is a group (a one-row run too); a bar row is none", [groups.get("r-solo")?.items.length, groups.has("r-plain"), groups.has("r-swap"), groups.has("r-slide")], [1, false, false, false]);
   const apart = groupRuns(list);
   check("(b) without the parents a batch's children stay apart (the row names the CHILD run)", apart.list.map((j) => j.id), ["r-c2", "r-plain", "r-c0", "r-solo", "r-c1", "r-swap", "r-slide"]);
-  check("(b) the walk (feedOrderOf): the batch's rows together, by item, at its place", feedOrderOf(list, parents).map((j) => j.id), [
-    "r-c0",
-    "r-c1",
-    "r-c2",
-    "r-plain",
-    "r-solo",
-    "r-swap",
-    "r-slide",
-  ]);
-  check("(b) the children to ask about: each once, the known ones left out", [batchChildRunIds(list).sort(), batchChildRunIds(list, parents)], [[CHILD(0), CHILD(1), CHILD(2)], []]);
   // one run, no item index (a map step's rows): oldest first
   const m1 = row("m1", 30, stamp(SOLO, "edit"));
   const m2 = row("m2", 20, stamp(SOLO, "edit"));
   const m3 = row("m3", 10, stamp(SOLO, "edit"));
   check("(b) a map step's rows (no item index): one group, oldest first", groupRuns([m1, m2, m3]).groups.get("m1")?.items.map((j) => j.id), ["m3", "m2", "m1"]);
-}
-
-// ── (c) the badge ───────────────────────────────────────────────────────────────────────────────────────────────
-{
-  const { groups } = groupRuns(list, parents);
-  check("(c) a batch of 3 by the agent", runBadgeOf(groups.get("r-c2")!), { text: "c1e4 · 3", agent: "mac", href: `/runs/${BATCH}`, title: "open run" });
-  check("(c) a one-row run of the user's", runBadgeOf(groups.get("r-solo")!), { text: "ab12 · 1", agent: null, href: `/runs/${SOLO}`, title: "open run" });
 }
 
 // ── (d) the model fact ──────────────────────────────────────────────────────────────────────────────────────────
@@ -170,357 +150,328 @@ const list = [c2, plain, c0, solo, c1, swapRow, slide];
     estimate: { usd: 0.31, row: "x", unit: "/s", units: 5, estimated: false, text: "x" },
   };
   check("(d) a model run: its catalog name", modelNameOf({ model: "alibaba/wan-3.0-prime/reference-to-video", params: { run } }), "Wan 3.0 Prime Reference-to-Video");
-  check("(d) an LLM id in words", [llmNameOf("google/gemini-3.8-flash"), llmNameOf("anthropic/claude-sonnet-5.5"), llmNameOf("openai/gpt-6.1-sol")], [
-    "Gemini 3.8 Flash",
-    "Claude Sonnet 5.5",
-    "GPT 6.1 Sol",
-  ]);
 }
 
-// ── (e) RailRun ─────────────────────────────────────────────────────────────────────────────────────────────────
-const step = (key: string, kind: string, title: string, status: StepView["status"], startedAt: string | null, finishedAt: string | null, extra: Partial<StepView> = {}): StepView => ({
-  key,
-  kind,
-  title,
-  status,
-  attempt: 1,
-  mapIndex: null,
-  generationId: null,
-  generationIds: null,
-  usd: 0,
-  error: null,
-  startedAt,
-  finishedAt,
-  outputs: null,
-  ...extra,
-});
-const view = (id: string, steps: StepView[], extra: Partial<RunView> = {}): RunView => ({
-  id,
+// ── (g) the outputs ──
+// local times (the labels read the machine's day): Thursday 8 October 2026, 20:00
+const at = (d: number, hh: number, mm = 0) => new Date(2026, 9, d, hh, mm).getTime();
+const NOW = at(8, 20);
+const RUN_ID = "c1e4a0b2-0000-4000-8000-0000000000aa";
+const CLIP = `${S}/uploads/${USER}/1-clip01.mp4`;
+const FACE = `${S}/characters/${USER}/elena/face.jpg`;
+const png = (id: string, k: number) => `${S}/generations/${USER}/${id}/output_${k}.png`;
+const who = (name: string) => ({ job: { clip: { url: CLIP, name: "clip01.mp4" }, characters: [{ name, face: { url: FACE } }] } });
+const item = (i: number, status: Job["status"], startedAt: number) =>
+  row(`0c41d000-0000-4000-8000-00000000000${i}`, startedAt, { ...stamp(RUN_ID, "video", i), ...who("Elena/Valentine"), atlasUsd: 0.76, references: { face: { assetId: "a1", url: FACE } } }, {
+    status,
+    ...(status === "done" ? {} : { images: [] }),
+  });
+const wide = row("a7f00000-0000-4000-8000-000000000001", at(8, 18), { ...who("Elena/Valentine"), width: 1280, height: 720, settings: { resolution: "720p", duration: 14 }, atlasUsd: 1.71 });
+const swapJob: Job = {
+  id: "41d20000-0000-4000-8000-000000000001",
+  dbId: "41d20000-0000-4000-8000-000000000001",
+  seed: 1,
+  prompt: "",
+  width: 0,
+  height: 0,
   status: "done",
-  workflow: { id: null, slug: "builtin:video", name: "Video · Wan 3.0", version: 1 },
-  presetId: null,
-  parentRunId: null,
-  itemIndex: null,
-  counts: { steps: steps.length, done: steps.length, running: 0, failed: 0, skipped: 0, pending: 0 },
-  cost: { estimatedUsd: 0.8668, llmUsd: 0, paidUsd: 0.80524 },
-  inputs: {},
-  outputs: null,
-  error: null,
-  stopAfter: null,
-  steps,
-  note: null,
-  createdAt: "2026-10-06T20:16:32.057Z",
-  startedAt: "2026-10-06T20:16:32.057Z",
-  finishedAt: "2026-10-06T20:43:05.300Z",
-  ...extra,
-});
-// the paid gate's run as stored (2026-10-07: the first build — the LLM step titled by the former switch word, "Wan 3.0",
-// kind core.wan; the word is built here so no source holds it)
-const FORMER_SWITCH = ["Prompt", "enhance"].join(" ");
-const gateView = view(GATE_RUN, [
-  step("measure", "measure", "Measure", "done", "2026-10-06T20:16:32.748Z", "2026-10-06T20:16:37.505Z"),
-  step("who", "character", "Characters", "done", "2026-10-06T20:16:37.609Z", "2026-10-06T20:16:38.000Z"),
-  step("analysis", "llm", FORMER_SWITCH, "done", "2026-10-06T20:28:51.859Z", "2026-10-06T20:29:06.777Z", { outputs: { usd: 0.00964, model: "google/gemini-3.8-flash" } }),
-  step("merge", "template", "Merge", "done", "2026-10-06T20:29:07.064Z", "2026-10-06T20:29:07.140Z"),
-  step("compose", "template", "Compose the prompt", "done", "2026-10-06T20:29:07.274Z", "2026-10-06T20:29:07.336Z"),
-  step("video", "core.wan", "Wan 3.0", "done", "2026-10-06T20:29:07.408Z", "2026-10-06T20:43:05.259Z", { generationId: GATE_ROW, outputs: { usd: 0.7956 } }),
-]);
-const gateJob = row(GATE_ROW, 1000, { ...stamp(GATE_RUN), via: VIA("workflows-paid-gate"), atlasUsd: 0.7956, analysisUsd: 0.00964 });
-const GATE_RAIL = {
-  title: "Video · Wan 3.0",
-  runId: GATE_RUN,
-  short: "ac66",
-  href: `/runs/${GATE_RUN}`,
-  rows: [
-    { key: "analysis", name: "Gemini 3.8 Flash", time: "✓ 0:15", cost: "$0.0096 · app" },
-    { key: "video", name: "Wan 3.0", time: "✓ 13:58", cost: "$0.80 · key" },
-  ],
-  cost: "$0.80 · your key",
+  images: [png("41d2", 0), png("41d2", 1)],
+  startedAt: at(8, 17),
+  mode: "swap",
+  model: "qwen21-bfs",
+  params: { swap: { batch: 2, canvasUrl: `${S}/uploads/${USER}/2-canvas.jpg`, refs: { head: FACE }, characterName: "Aria" }, gpuSeconds: 100 },
 };
+const failed = row("de890000-0000-4000-8000-000000000001", at(8, 16), who("Elena/Valentine"), { status: "error", images: [], error: "the clip has no person in the first second" });
+const yday = row("5f130000-0000-4000-8000-000000000001", at(7, 12), { ...who("Aria"), settings: { resolution: "480p", duration: 12, ratio: "9:16" } });
+const JOBS = [item(1, "done", at(8, 19, 1)), wide, item(2, "generating", at(8, 19, 2)), swapJob, item(0, "done", at(8, 19, 0)), failed, yday];
+const RUNS: FeedRuns = new Map([[RUN_ID, { parent: null, workflowId: "11112222-0000-4000-8000-000000000000", slug: "wan-one-call", name: "Wan 3.0 · one call" }]]);
+const ITEMS = feedItemsOf(JOBS, RUNS, []);
 {
-  check("(e) the paid gate's run: its steps in product words (the former switch word → the model alone), no row for the free helpers (FR), the cost line", railRunOf(gateView, gateJob), GATE_RAIL);
-  // RB2's raw built-in: the same words from the node-prefixed titles; the model node's row carries the key's money
-  const rb2 = view(GATE_RUN, [
-    step("measure", "measure", "Measure the clip", "done", "2026-10-07T10:00:00.000Z", "2026-10-07T10:00:00.800Z"),
-    step("who", "character", "Characters", "done", "2026-10-07T10:00:01.000Z", "2026-10-07T10:00:01.200Z"),
-    step("analysis", "llm", "LLM · Gemini 3.8 Flash", "done", "2026-10-07T10:00:01.200Z", "2026-10-07T10:00:07.200Z", { outputs: { usd: 0.00964, model: "google/gemini-3.8-flash" } }),
-    step("merge", "template", "Template · merge the analysis", "done", "2026-10-07T10:00:07.200Z", "2026-10-07T10:00:07.300Z"),
-    step("compose", "template", "Template · the Wan prompt", "done", "2026-10-07T10:00:07.300Z", "2026-10-07T10:00:07.400Z"),
-    step("settings", "template", "Template · the video settings", "done", "2026-10-07T10:00:07.400Z", "2026-10-07T10:00:07.500Z"),
-    step("video", "model", "Model · Wan 3.0", "done", "2026-10-07T10:00:07.500Z", "2026-10-07T10:02:33.500Z", { generationId: GATE_ROW }),
+  check("(g) every output, in the page's order: the run's rows together by item, a swap's two pictures, newest first", ITEMS.map((x) => x.id), [
+    "c1e4/c-001",
+    "c1e4/c-002",
+    "c1e4/c-003",
+    "a7f0",
+    "41d2/p-001",
+    "41d2/p-002",
+    "de89",
+    "5f13",
   ]);
-  const r = railRunOf(rb2, { ...gateJob, params: { ...gateJob.params, atlasUsd: 0.86 } });
-  check("(e) RB2's built-in: the model alone for its \"LLM · …\" title, the row's money on the key — its 5 helpers have no row (FR)", r.rows, [
-    { key: "analysis", name: "Gemini 3.8 Flash", time: "✓ 0:06", cost: "$0.0096 · app" },
-    { key: "video", name: "Wan 3.0", time: "✓ 2:26", cost: "$0.86 · key" },
+  check("(g) the statuses", ITEMS.map((x) => x.status), ["done", "done", "running", "done", "done", "done", "failed", "done"]);
+  check("(g) the real shapes", ITEMS.map((x) => x.ratio), ["9:16", "9:16", "9:16", "16:9", "3:4", "3:4", "9:16", "9:16"]);
+  check("(g) the names: the run's workflow, a bar row's system workflow", [...new Set(ITEMS.map((x) => x.name))], ["Wan 3.0 · one call", "Video · Wan 3.0", "Image · Qwen 2.1"]);
+  check("(g) the runs: the workflow's (3 outputs), the swap's own (2), none for a one-output bar row", ITEMS.map((x) => (x.run ? `${x.run.id.slice(0, 4)}:${x.run.outputs}` : null)), [
+    "c1e4:3",
+    "c1e4:3",
+    "c1e4:3",
+    null,
+    "41d2:2",
+    "41d2:2",
+    null,
+    null,
   ]);
-  check("(e) the cost line", r.cost, "$0.86 · your key");
-  // a RAW system run (version 3, S4b): two LLM steps by their own titles + the model that served each; the six scripts
-  // and the helpers have no row (FR); a body-size call that failed and was skipped (onError skip) reads skipped · —
-  const raw = view(GATE_RUN, [
-    step("measure", "measure", "Measure the clip", "done", "2026-10-07T10:00:00.000Z", "2026-10-07T10:00:00.800Z"),
-    step("who", "character", "Characters", "done", "2026-10-07T10:00:01.000Z", "2026-10-07T10:00:01.200Z"),
-    step("whoMessage", "script", "Build the who-message", "done", "2026-10-07T10:00:01.200Z", "2026-10-07T10:00:01.300Z"),
-    step("analysis", "llm", "Who is who", "done", "2026-10-07T10:00:01.300Z", "2026-10-07T10:00:07.300Z", { outputs: { usd: 0.00964, model: "google/gemini-3.8-flash" } }),
-    step("checkWho", "script", "Check the answer", "done", "2026-10-07T10:00:07.300Z", "2026-10-07T10:00:07.400Z"),
-    step("bodyMessage", "script", "Build the body message", "done", "2026-10-07T10:00:07.400Z", "2026-10-07T10:00:07.500Z"),
-    step("bodies", "llm", "Body sizes", "skipped", null, null),
-    step("merge", "script", "Merge the analysis", "done", "2026-10-07T10:00:07.500Z", "2026-10-07T10:00:07.600Z"),
-    step("prompt", "script", "Assemble the Wan prompt", "done", "2026-10-07T10:00:07.600Z", "2026-10-07T10:00:07.700Z"),
-    step("settings", "script", "Video settings", "done", "2026-10-07T10:00:07.700Z", "2026-10-07T10:00:07.800Z"),
-    step("video", "model", "Wan 3.0", "done", "2026-10-07T10:00:07.800Z", "2026-10-07T10:02:33.800Z", { generationId: GATE_ROW }),
+  check("(g) the originals on finished outputs, the source on a running / failed one", ITEMS.map((x) => [x.url ? "url" : null, x.still ? "still" : null]), [
+    ["url", null],
+    ["url", null],
+    [null, "still"],
+    ["url", null],
+    ["url", null],
+    ["url", null],
+    [null, "still"],
+    ["url", null],
   ]);
-  check("(e) a RAW system run: \"<title> · <model>\" per LLM step; the scripts and the helpers: no row, no \"free\" (FR)", railRunOf(raw, { ...gateJob, params: { ...gateJob.params, atlasUsd: 0.86 } }).rows.map((x) => [x.name, x.time, x.cost]), [
-    ["Who is who · Gemini 3.8 Flash", "✓ 0:06", "$0.0096 · app"],
-    ["Body sizes", "skipped", "—"],
-    ["Wan 3.0", "✓ 2:26", "$0.86 · key"],
+  check("(g) the lengths (a picture has none)", ITEMS.map((x) => x.seconds), [10, 10, 10, 14, 0, 0, 10, 12]);
+  check("(g) the workflow it opens", [ITEMS[0].workflowRef, ITEMS[3].workflowRef], ["11112222-0000-4000-8000-000000000000", null]);
+  check("(g) ratioWords: snaps within 3 %, else w:h", [ratioWords(480 / 854), ratioWords(704 / 1280), ratioWords(1), ratioWords(2.5), ratioWords(0)], ["9:16", "9:16", "1:1", "2.50:1", ""]);
+  const solo = feedItemsOf([row("b07e0000-0000-4000-8000-000000000001", 10, stamp("b07e1111-0000-4000-8000-000000000000"))], new Map());
+  check("(g) a single-output run: the run id alone", solo.map((x) => x.id), ["b07e"]);
+}
+
+// ── (h) the grid's numbers ─────────────────────────────────────────────────────────────────────────────────────
+{
+  check("(h) the row heights and the squares' columns (README)", [ROW_H, SQUARE_N], [[120, 160, 210, 270, 340], [16, 13, 10, 8, 6]]);
+  check("(h) the phone (phone CHANGES §1 Grid): rows at 132 px and squares 4 across at the default level; the levels around them", [ROW_H_PHONE, SQUARE_N_PHONE, ROW_H_PHONE[2], SQUARE_N_PHONE[2]], [[75, 101, 132, 170, 214], [6, 5, 4, 3, 2], 132, 4]);
+  const six = ITEMS.slice(0, 6);
+  check("(h) the flex values for a 6-item list at size 2 (H 210)", six.map((x) => tileFlex(x.ar, ROW_H[2])), [
+    "0.5625 1 118px",
+    "0.5625 1 118px",
+    "0.5625 1 118px",
+    "1.7778 1 373px",
+    "0.7500 1 158px",
+    "0.7500 1 158px",
   ]);
-  // FR: a FAILED free step keeps its own row (a failure is never hidden) — its title and ✕, no cost; the others none
-  const failedScript = view(GATE_RUN, raw.steps.map((s) => (s.key === "settings" ? { ...s, status: "failed" as const, error: "settings: resolution must be 480p or 720p" } : s)));
-  check("(e) FR: a failed script keeps its row (title · ✕ · no cost); the free steps that ran fine have none", railRunOf(failedScript, { ...gateJob, params: { ...gateJob.params, atlasUsd: 0.86 } }).rows.map((x) => [x.key, x.name, x.time, x.cost]), [
-    ["analysis", "Who is who · Gemini 3.8 Flash", "✓ 0:06", "$0.0096 · app"],
-    ["bodies", "Body sizes", "skipped", "—"],
-    ["settings", "Video settings", "✕ 0:00", ""],
-    ["video", "Wan 3.0", "✓ 2:26", "$0.86 · key"],
+  const grid = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(six, "all", NOW), shape: "rows", size: 2 }));
+  check("(h) rendered: each tile's flex + its real aspect-ratio, then the filler", [
+    [...grid.matchAll(/style="flex:([^;]+);aspect-ratio:([^"]+)"/g)].map((m) => `${m[1]} | ${m[2]}`),
+    count(grid, 'style="flex:100000 1 0px;height:0"'),
+  ], [
+    [
+      "0.5625 1 118px | 0.5625",
+      "0.5625 1 118px | 0.5625",
+      "0.5625 1 118px | 0.5625",
+      "1.7778 1 373px | 1.7778",
+      "0.7500 1 158px | 0.7500",
+      "0.7500 1 158px | 0.7500",
+    ],
+    1,
   ]);
-  // FR: a tiny app cost prints its real figure (Daniel saw "$0.000 · app") — never rounded to nothing
-  const tiny = view(GATE_RUN, [
-    step("check", "llm", "Check the answer", "done", "2026-10-07T10:00:00.000Z", "2026-10-07T10:00:01.000Z", { outputs: { usd: 0.0002, model: "google/gemini-3.8-flash" } }),
-    step("again", "llm", "Again", "done", "2026-10-07T10:00:01.000Z", "2026-10-07T10:00:02.000Z", { outputs: { usd: 0.000031, model: "google/gemini-3.8-flash" } }),
-    step("video", "model", "Wan 3.0", "done", "2026-10-07T10:00:02.000Z", "2026-10-07T10:02:28.000Z", { generationId: GATE_ROW }),
+  const sq = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(six, "all", NOW), shape: "square", size: 2 }));
+  check("(h) squares at size 2: 10 columns, 1:1 tiles, no flex, no filler", [
+    count(sq, "grid-template-columns:repeat(10, minmax(0, 1fr))"),
+    count(sq, "aspect-ratio:1 / 1"),
+    count(sq, "flex:"),
+    count(sq, "fd-filler"),
+  ], [1, 6, 0, 0]);
+  const sizes = [0, 1, 2, 3, 4].map((z) => renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(six, "all", NOW), shape: "square", size: z })).match(/repeat\((\d+),/)?.[1]);
+  check("(h) squares N by size", sizes, ["16", "13", "10", "8", "6"]);
+  const phoneRows = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(six, "all", NOW), shape: "rows", size: 2, phone: true }));
+  check("(h) the phone's rows: flex <ar> 1 <ar × 132>px", [...phoneRows.matchAll(/style="flex:([^;]+);/g)].map((m) => m[1]).slice(0, 5), [
+    "0.5625 1 74px",
+    "0.5625 1 74px",
+    "0.5625 1 74px",
+    "1.7778 1 235px",
+    "0.7500 1 99px",
   ]);
-  check("(e) FR: a tiny LLM cost reads its real figure (\"$0.0002 · app\", \"$0.00003 · app\"), never \"$0.000\" / \"free\"", railRunOf(tiny, gateJob).rows.map((x) => x.cost), ["$0.0002 · app", "$0.00003 · app", "$0.80 · key"]);
-  check("(e) FR: fmtUsdTiny — 4 decimals below a cent, more when the first digit needs them; a cent and up as fmtUsd", [0.0002, 0.000031, 0.00964, 0.0021, 0.084, 0.86, 0].map(fmtUsdTiny), ["$0.0002", "$0.00003", "$0.0096", "$0.0021", "$0.084", "$0.860", "$0"]);
-  // a batch child: item 8 of 12, the link to the batch
-  const child = view(CHILD(7), rb2.steps, { parentRunId: BATCH, itemIndex: 7 });
-  const parentView = view(BATCH, [], { children: Array.from({ length: 12 }, (_, i) => ({ id: CHILD(i), itemIndex: i, status: "done", error: null, cost: rb2.cost, counts: rb2.counts })) });
-  const b = railRunOf(child, gateJob, parentView);
-  check("(e) a batch child: \"item 8 of 12\", the batch's link", [b.title, b.short, b.href], ["Video · Wan 3.0 · item 8 of 12", "c1e4", `/runs/${BATCH}`]);
-  check("(e) a batch child before the batch's view: \"item 8\"", railRunOf(child, gateJob).title, "Video · Wan 3.0 · item 8");
-  // a map step's child (a carousel's slide 3 of 8 — the raw built-in's model node)
-  const SLIDE = "5a1de000-0000-4000-8000-000000000003";
-  const slides = Array.from({ length: 8 }, (_, i) =>
-    step("edit", "model", "Model · Nano Banana 2", "done", "2026-10-07T10:00:10.000Z", "2026-10-07T10:00:40.000Z", { mapIndex: i, generationId: i === 2 ? SLIDE : `g-${i}` }),
+  const phoneSq = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(six, "all", NOW), shape: "square", size: 2, phone: true }));
+  check("(h) the phone's squares: 4 across", count(phoneSq, "grid-template-columns:repeat(4, minmax(0, 1fr))"), 1);
+  const small = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(six.slice(0, 1), "all", NOW), shape: "rows", size: 0 }));
+  const big = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(six.slice(0, 1), "all", NOW), shape: "rows", size: 4 }));
+  check("(h) − / + move H: 120 at the smallest, 340 at the biggest", [small.match(/flex:([^;]+);/)?.[1], big.match(/flex:([^;]+);/)?.[1]], ["0.5625 1 68px", "0.5625 1 191px"]);
+}
+
+// ── (i) the sections ───────────────────────────────────────────────────────────────────────────────────────────
+{
+  check("(i) dayLabel: Today · Yesterday · the weekday in the week · the date before", [dayLabel(at(8, 1), NOW), dayLabel(at(7, 23), NOW), dayLabel(at(5, 9), NOW), dayLabel(at(1, 9), NOW), dayLabel(new Date(2025, 11, 31).getTime(), NOW)], [
+    "Today",
+    "Yesterday",
+    "Monday",
+    "1 October",
+    "31 December 2025",
+  ]);
+  const old = row("26ab0000-0000-4000-8000-000000000001", at(8, 9), who("Aria"), { startedAt: new Date(2026, 8, 26, 14).getTime() });
+  check("(i) an older day's heading reads its date once (Fable 2026-10-12): \"Saturday 26 September\" + \"1 made\"", sectionsOf(feedItemsOf([old], new Map()), "day", NOW).map((s) => [s.title, s.facts]), [["Saturday 26 September", "1 made"]]);
+  check("(i) …and a recent weekday keeps its word + the long date", sectionsOf(feedItemsOf([row("26ab0000-0000-4000-8000-000000000002", at(5, 9))], new Map()), "day", NOW).map((s) => [s.title, s.facts]), [["Monday", "Monday 5 October · 1 made"]]);
+  check("(i) By run on an older day: \"One-offs · 26 September\"", sectionsOf(feedItemsOf([old], new Map()), "run", NOW).map((s) => s.title), ["One-offs · 26 September"]);
+  const all = sectionsOf(ITEMS, "all", NOW);
+  check("(i) Everything: one section, no heading", all.map((s) => [s.title, s.facts, s.items.length]), [["", "", 8]]);
+  const day = sectionsOf(ITEMS, "day", NOW);
+  check("(i) By day: the headings", day.map((s) => [s.title, s.facts, s.items.length]), [
+    ["Today", "Thursday 8 October · 7 made · 1 running · 1 failed", 7],
+    ["Yesterday", "Wednesday 7 October · 1 made", 1],
+  ]);
+  const run = sectionsOf(ITEMS, "run", NOW);
+  check("(i) By run: a section per multi-output run, then the one-offs, per day", run.map((s) => [s.title, s.facts, s.items.map((x) => x.id)]), [
+    ["Run c1e4", "Today · 2 finished · 1 running · $1.52 spent", ["c1e4/c-001", "c1e4/c-002", "c1e4/c-003"]],
+    ["Run 41d2", `Today · 2 finished · ${money(gpuUsd(100))} spent`, ["41d2/p-001", "41d2/p-002"]],
+    ["One-offs · Today", "2", ["a7f0", "de89"]],
+    ["One-offs · Yesterday", "1", ["5f13"]],
+  ]);
+  const free = sectionsOf(feedItemsOf([item(0, "done", at(8, 9)), item(1, "error", at(8, 9, 1))].map((j) => ({ ...j, params: { ...j.params, atlasUsd: 0 } })), RUNS), "run", NOW);
+  check("(i) nothing spent → no spent words (a zero price is never shown)", free[0].facts, "Today · 1 finished · 1 failed");
+  const html = renderToStaticMarkup(h(FeedGrid, { sections: run, shape: "rows", size: 2 }));
+  check("(i) rendered headings: the title (600) and the facts", [...html.matchAll(/<div class="fd-head"><span class="t">([^<]*)<\/span><span class="f">([^<]*)<\/span><\/div>/g)].map((m) => `${m[1]} | ${text(m[2])}`), [
+    "Run c1e4 | Today · 2 finished · 1 running · $1.52 spent",
+    `Run 41d2 | Today · 2 finished · ${money(gpuUsd(100))} spent`,
+    "One-offs · Today | 2",
+    "One-offs · Yesterday | 1",
+  ]);
+}
+
+// ── (j) the filter and the ambient ─────────────────────────────────────────────────────────────────────────────
+{
+  check("(j) no filter: everything", filterItems(ITEMS, new Set(), new Set()).length, 8);
+  check("(j) a character (lower case, any subject)", filterItems(ITEMS, new Set(["aria"]), new Set()).map((x) => x.id), ["41d2/p-001", "41d2/p-002", "5f13"]);
+  check("(j) statuses (several at once)", filterItems(ITEMS, new Set(), new Set(["running", "failed"])).map((x) => x.id), ["c1e4/c-003", "de89"]);
+  check("(j) both", filterItems(ITEMS, new Set(["elena/valentine"]), new Set(["done"])).map((x) => x.id), ["c1e4/c-001", "c1e4/c-002", "a7f0"]);
+  check("(j) the Character rows: the names the outputs carry, their counts", filterCharactersOf(ITEMS, []).map((c) => [c.name, c.n, c.avatar]), [
+    ["Elena/Valentine", 5, null],
+    ["Aria", 3, null],
+  ]);
+  const elena = { id: "e1", name: "Elena/Valentine", assets: [] } as unknown as CharacterWithAssets;
+  check("(j) a saved character comes first, its count from the outputs", filterCharactersOf(ITEMS, [elena]).map((c) => [c.name, c.n]), [
+    ["Elena/Valentine", 5],
+    ["Aria", 3],
+  ]);
+  check("(j) the ambient: the newest finished output's still (a video's poster)", ambientOf(ITEMS), `${mp4("0c41d000-0000-4000-8000-000000000001")}.poster.jpg`);
+  check("(j) no finished output → none", ambientOf(ITEMS.filter((x) => x.status !== "done")), null);
+}
+
+// ── (k) the markup ─────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const html = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(ITEMS, "all", NOW), shape: "rows", size: 2, openKey: ITEMS[1].key }));
+  const tile = (key: string) => html.match(new RegExp(`<div class="fd-tile[^"]*"[^>]*data-key="${key.replace(/[#]/g, "\\$&")}"[\\s\\S]*?(?=<div class="fd-tile|<div class="fd-filler)`))?.[0] ?? "";
+  check("(k) the tiles' classes: status + the open one", [...html.matchAll(/<div class="(fd-tile[^"]*)"/g)].map((m) => m[1]), [
+    "fd-tile done",
+    "fd-tile done open",
+    "fd-tile running",
+    "fd-tile done",
+    "fd-tile done",
+    "fd-tile done",
+    "fd-tile failed",
+    "fd-tile done",
+  ]);
+  check("(k) finished: the length bottom-right, clickable", [text(tile(ITEMS[3].key).match(/<span class="fd-dur">[^<]*<\/span>/)?.[0] ?? ""), count(tile(ITEMS[3].key), 'role="button"')], ["0:14", 1]);
+  check("(k) a picture: no length", count(tile(ITEMS[4].key), "fd-dur"), 0);
+  check("(k) running: its source still, no length, not clickable", [count(tile(ITEMS[2].key), "fd-media"), count(tile(ITEMS[2].key), "fd-dur"), count(tile(ITEMS[2].key), 'role="button"')], [1, 0, 0]);
+  check("(k) failed: \"Failed\", no length, not clickable", [text(tile(ITEMS[6].key).match(/<span class="fd-fail">[^<]*<\/span>/)?.[0] ?? ""), count(tile(ITEMS[6].key), "fd-dur"), count(tile(ITEMS[6].key), 'role="button"')], ["Failed", 0, 0]);
+  check("(k) the ids ride the tiles", count(html, 'data-id="c1e4/c-002"'), 1);
+  check("(k) zero <video> at rest (INSTANT: stills only)", count(html, "<video"), 0);
+  check("(k) a picture's 400 variant; a video's poster variant", [
+    count(html, `/cdn-cgi/image/width=400,quality=78,format=auto/generations/${USER}/41d2/output_0.png`),
+    count(html, `/cdn-cgi/image/width=400,quality=78,format=auto/generations/${USER}/a7f00000-0000-4000-8000-000000000001/output_0.mp4.poster.jpg`),
+  ], [1, 1]);
+  const pop = renderToStaticMarkup(
+    h(FeedFilter, {
+      order: "run",
+      characters: filterCharactersOf(ITEMS, []),
+      picked: new Set(["aria"]),
+      statuses: new Set<FeedStatus>(["failed"]),
+      onOrder: () => {},
+      onCharacter: () => {},
+      onStatus: () => {},
+      onClose: () => {},
+    }),
   );
-  const carousel = view(SOLO, [
-    step("who", "character", "Character", "done", "2026-10-07T10:00:00.000Z", "2026-10-07T10:00:00.500Z"),
-    step("read", "llm", "LLM · Gemini 3.8 Flash", "done", "2026-10-07T10:00:00.500Z", "2026-10-07T10:00:08.500Z", { outputs: { usd: 0.0021 } }),
-    step("slides", "template", "Template · the slide prompts", "done", "2026-10-07T10:00:08.500Z", "2026-10-07T10:00:08.600Z"),
-    step("edit", "model", "Model · Nano Banana 2", "done", "2026-10-07T10:00:08.600Z", "2026-10-07T10:00:41.000Z"),
-    ...slides,
-  ], { workflow: { id: null, slug: "builtin:carousel", name: "Carousel · Nano Banana", version: 1 } });
-  const slideJob = row(SLIDE, 50, { ...stamp(SOLO, "edit"), atlasUsd: 0.028 }, { mode: "model" });
-  const c = railRunOf(carousel, slideJob);
-  check("(e) a map step's child: \"item 3 of 8\", its own row and time", [c.title, c.rows.map((x) => [x.name, x.time, x.cost])], [
-    "Carousel · Nano Banana · item 3 of 8",
-    [
-      ["Gemini 3.8 Flash", "✓ 0:08", "$0.0021 · app"],
-      ["Nano Banana 2", "✓ 0:30", "$0.03 · key"],
-    ],
+  check("(k) the filter popover's strings, in order", [...pop.matchAll(/<span class="lab">([^<]*)<\/span>|<button[^>]*>([^<]*)<\/button>|<span class="nm">([^<]*)<\/span>/g)].map((m) => m[1] ?? m[2] ?? m[3]), [
+    "Show",
+    "Everything",
+    "By run",
+    "By day",
+    "Character",
+    "Elena/Valentine",
+    "Aria",
+    "Status",
+    "Finished",
+    "Running",
+    "Failed",
   ]);
-  // a failed row: nothing charged; a skipped analysis: "—" (never "free")
-  const failedView = view(GATE_RUN, [
-    step("analysis", "llm", "LLM · Gemini 3.8 Flash", "skipped", null, null),
-    step("video", "model", "Model · Wan 3.0", "failed", "2026-10-07T10:00:00.000Z", "2026-10-07T10:00:40.000Z", { generationId: GATE_ROW }),
+  check("(k) the picked ones: By run, Aria ✓ (with her count), Failed on", [
+    count(pop, 'aria-checked="true" class="on">By run<'),
+    text(pop.match(/<button[^>]*aria-pressed="true"[^>]*class="ch"[^>]*>[\s\S]*?<\/button>|<button type="button" class="ch" aria-pressed="true">[\s\S]*?<\/button>/)?.[0] ?? ""),
+    count(pop, 'aria-pressed="true" class="on">Failed<'),
+  ], [1, "Aria3✓", 1]);
+  const toolsHtml = (shape: "rows" | "square", open: boolean) =>
+    renderToStaticMarkup(h(FeedTools, { shape, filterOpen: open, onShape: () => {}, onSmaller: () => {}, onBigger: () => {}, onFilter: () => {} }));
+  check("(k) the tools' tooltips (CHANGES §1 Copy)", [...toolsHtml("rows", false).matchAll(/title="([^"]+)"/g)].map((m) => m[1]), ["Rows · switch to squares", "Smaller", "Bigger", "Filter"]);
+  check("(k) squares: the toggle's tooltip; Filter lit while open", [toolsHtml("square", true).match(/title="([^"]+)"/)?.[1], count(toolsHtml("square", true), 'class="fd-tool on"'), count(toolsHtml("rows", false), "fd-tooldiv")], [
+    "Squares · switch to rows",
+    1,
+    1,
   ]);
-  const f = railRunOf(failedView, { ...gateJob, status: "error" });
-  check("(e) a failed row: ✕ and $0, \"$0 · nothing charged\"; a skipped analysis: skipped · —", [f.rows.map((x) => [x.name, x.time, x.cost]), f.cost], [
-    [
-      ["Gemini 3.8 Flash", "skipped", "—"],
-      ["Wan 3.0", "✕ 0:40", "$0"],
-    ],
-    "$0 · nothing charged",
+  const ptools = (open: boolean) => renderToStaticMarkup(h(FeedTools, { shape: "rows", filterOpen: open, phone: true, onShape: () => {}, onSmaller: () => {}, onBigger: () => {}, onFilter: () => {} }));
+  check("(k) the phone strip: the Filter alone (44 with a 32 visual, --m-sel while open)", [[...ptools(false).matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), count(ptools(false), 'class="fd-ptool"'), count(ptools(true), 'class="fd-ptool on"'), count(ptools(false), 'class="v"')], [["Filter"], 1, 1, 1]);
+  const sheetOf = (picked: Set<string>, st: Set<FeedStatus>, shape: "rows" | "square" = "rows") =>
+    renderToStaticMarkup(
+      h(FeedFilterSheet, {
+        order: "all",
+        shape,
+        characters: filterCharactersOf(ITEMS, []),
+        picked,
+        statuses: st,
+        onOrder: () => {},
+        onShape: () => {},
+        onSmaller: () => {},
+        onBigger: () => {},
+        onCharacter: () => {},
+        onStatus: () => {},
+        onClose: () => {},
+      }),
+    );
+  const sheet = sheetOf(new Set(), new Set());
+  check("(k) the phone filter sheet's words, in order (the shell's Sheet: Filter + Done)", text(sheet.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), [
+    "Filter", "Done", "Show", "Everything", "By run", "By day", "Shape", "Rows", "Squares", "Character", "Elena/Valentine", "5", "Aria", "3", "Status", "Finished", "Running", "Failed",
   ]);
-  check("(e) a step still to come and one running", railRunOf(view(SOLO, [step("video", "model", "Model · Wan 3.0", "running", "2026-10-07T10:00:00.000Z", null, { generationId: GATE_ROW }), step("up", "model", "Model · BytePlus Video Upscaler", "pending", null, null)]), gateJob).rows.map((x) => [x.name, x.time, x.cost]), [
-    ["Wan 3.0", "running", "$0.80 · key"],
-    ["BytePlus Video Upscaler", "—", "—"],
-  ]);
-  check("(e) a user's LLM step: its title + the model it ran on; an old \"LLM · …\" title: the model alone; a GPU step: its worker", [
-    stepNameOf(step("cap", "llm", "Caption", "done", null, null, { outputs: { model: "anthropic/claude-sonnet-5.5" } })),
-    stepNameOf(step("cap", "llm", "LLM · Claude Sonnet 5.5", "done", null, null)),
-    stepNameOf(step("cap", "llm", "Caption", "pending", null, null)),
-    stepNameOf(step("swap", "gpu", "GPU · Qwen 2.1", "done", null, null)),
-  ], ["Caption · Claude Sonnet 5.5", "Claude Sonnet 5.5", "Caption", "Qwen 2.1"]);
-
-  const block = renderToStaticMarkup(h(RailRunBlock, { runId: GATE_RUN, model: railRunOf(gateView, gateJob) }));
-  check("(e) RailRun's markup: the head, two rows (the steps that cost — FR), the cost line, the link; no \"free\", no helper row", [
-    text(block.match(/<div class="hd">.*?<\/div>/)?.[0] ?? ""),
-    count(block, 'class="rw"'),
-    text(block.match(/<div class="tot">.*?<\/div>/)?.[0] ?? ""),
-    count(block, `href="/runs/${GATE_RUN}"`),
-    /\bfree\b/i.test(text(block)),
-    block.includes("Measure") || block.includes("template"),
-  ], ["RunVideo · Wan 3.0ac66 ↗", 2, "cost$0.80 · your key", 1, false, false]);
-  const loading = renderToStaticMarkup(h(RailRunBlock, { runId: GATE_RUN, model: null }));
-  check("(e) before the view lands: the head and its link only", [text(loading), count(loading, 'class="rw"')], ["Run…ac66 ↗", 0]);
+  check("(k) the sheet: the scrim's name, − / + kept (pinch not built), the drawn pinch hint left out", [count(sheet, 'aria-label="Close the filter"'), count(sheet, 'aria-label="Smaller"'), count(sheet, 'aria-label="Bigger"'), count(sheet, "Pinch")], [1, 1, 1, 0]);
+  check("(k) the sheet: Everything and Rows lit, 36 px segmented, full width", [count(sheet, 'class="on" aria-pressed="true">Everything<'), count(sheet, 'class="on" aria-pressed="true">Rows<'), count(sheet, "hl-segc s36 fill")], [1, 1, 2]);
+  check("(k) as drawn: everything on when nothing is picked (two ticks, three toggles on)", [count(sheet, 'class="fd-sch" aria-pressed="true"'), count(sheet, "M5 12.5l4.5 4.5L19 7.5"), count(sheet, 'aria-pressed="true" class="on">')], [2, 2, 3]);
+  const some = sheetOf(new Set(["aria"]), new Set<FeedStatus>(["failed"]), "square");
+  check("(k) one picked: Aria ticked, Elena not; Failed on only; Squares lit", [count(some, "M5 12.5l4.5 4.5L19 7.5"), count(some, 'aria-pressed="true" class="on">Failed<'), count(some, 'aria-pressed="false" class="">Finished<'), count(some, 'class="on" aria-pressed="true">Squares<')], [1, 1, 1, 1]);
+  check("(k) phoneToggle: from all on, a tap keeps the others; all back on → none (everything)", [
+    [...phoneToggle(new Set<string>(), "a", ["a", "b", "c"])],
+    [...phoneToggle(new Set(["b", "c"]), "a", ["a", "b", "c"])],
+    [...phoneToggle(new Set(["b"]), "b", ["a", "b", "c"])],
+  ], [["b", "c"], [], []]);
+  check("(k) FILTER_COPY: the statuses", FILTER_COPY.statuses.map(([, l]) => l), ["Finished", "Running", "Failed"]);
 }
 
-// ── (f) "Run with…" ─────────────────────────────────────────────────────────────────────────────────────────────
-const card = (ref: string, name: string, inputs: LibraryCard["inputs"], steps = 1): LibraryCard => ({
-  ref,
-  id: ref.startsWith("builtin:") ? null : ref,
-  slug: ref.startsWith("builtin:") ? ref : "mine",
-  name,
-  version: 1,
-  readOnly: ref.startsWith("builtin:"),
-  description: null,
-  inputs,
-  steps: Array.from({ length: steps }, (_, i) => ({ key: `s${i}`, kind: "model" })),
-  outputs: [],
-});
-const BUILTINS: LibraryCard[] = [
-  card("builtin:carousel", "Carousel · Nano Banana", [
-    { key: "photo", type: "image", widget: "photo", label: "Photo", required: true },
-    { key: "characterId", type: "character", widget: "character", label: "Character", required: true },
-  ], 4),
-  card("builtin:image", "Image · Qwen 2.1", [
-    { key: "photo", type: "image", widget: "photo", label: "Photo", required: true },
-    { key: "characterId", type: "character", widget: "character", label: "Character", required: true },
-  ], 3),
-  card("builtin:upscale", "Upscale · BytePlus", [
-    { key: "source", type: "video", widget: "clip", label: "Clip", required: true },
-    { key: "characterId", type: "character", widget: "character", label: "Character", required: false },
-    { key: "resolution", type: "select", widget: "cells", label: "Resolution", required: false, options: ["720p", "1080p"], default: "720p" },
-  ], 2),
-  card("builtin:video", "Video · Wan 3.0", [
-    { key: "clip", type: "video", widget: "clip", label: "Clip", required: true },
-    { key: "characters", type: "list", item: "character", widget: "character", label: "People", required: true },
-    { key: "resolution", type: "select", widget: "cells", label: "Resolution", required: false, options: ["480p", "720p", "1080p"], default: "480p" },
-  ], 7),
-];
+// ── (l) the lightbox's item ────────────────────────────────────────────────────────────────────────────────────
 {
-  check("(f) a video: Upscale first (the video alone runs it), then Video — the handoff's words", runWithOf(BUILTINS, "video").map((r) => [r.ref, r.name, r.meta, r.inputKey, r.list, r.characterKey]), [
-    ["builtin:upscale", "Upscale", "BytePlus · 720p or 1080p", "source", false, "characterId"],
-    ["builtin:video", "Video", "Wan 3.0 · as the clip", "clip", false, null],
+  const lb = lightboxItemOf(ITEMS[0]);
+  check("(l) a run's clip: id, name, shape, the original", [lb.id, lb.name, lb.ratio, lb.url, lb.video], ["c1e4/c-001", "Wan 3.0 · one call", "9:16", mp4("0c41d000-0000-4000-8000-000000000000"), true]);
+  check("(l) Made from: the clip (its name · the length), the face (references, the character's name)", lb.sources.map((s) => [s.label, s.meta, s.thumb]), [
+    ["Clip", "clip01.mp4 · 0:10", CLIP],
+    ["Face", "Elena/Valentine", FACE],
   ]);
-  check("(f) a picture: Carousel and Image, as the photo, each with its character input", runWithOf(BUILTINS, "image").map((r) => [r.name, r.meta, r.characterKey]), [
-    ["Carousel", "Nano Banana · as the photo", "characterId"],
-    ["Image", "Qwen 2.1 · as the photo", "characterId"],
+  check("(l) Info: Run, Date, Output, Length, Cost (the key's part), File", lb.info.map((r) => `${r.label}: ${r.value}`), [
+    "Run: c1e4",
+    "Date: 8 Oct",
+    "Output: 9:16",
+    "Length: 0:10",
+    "Cost: ≈ $0.76 · your key",
+    "File: output_0.mp4",
   ]);
-  const bare = BUILTINS.map((c) => ({ ...c, inputs: c.inputs.map(({ key, type, label, required, widget }) => ({ key, type, label, required, widget })) }));
-  check("(f) today's card (no options / default): the role instead of the choice", runWithOf(bare, "video").map((r) => r.meta), ["BytePlus · as the clip", "Wan 3.0 · as the clip"]);
-  const listFirst = card("wf-1", "Reels → 1080p", [{ key: "clips", type: "list", item: "video", label: "Clips", required: true }], 4);
-  check("(f) a saved workflow whose first input is a list of videos: as its one item", runWithOf([listFirst], "video").map((r) => [r.name, r.meta, r.list]), [["Reels → 1080p", "as the clips", true]]);
-}
-
-// ── (g) the "Run…" menu ─────────────────────────────────────────────────────────────────────────────────────────
-{
-  const VIDEO14 = card("builtin:video", "Video · Wan 3.0", Array.from({ length: 14 }, (_, i) => ({ key: `k${i}`, type: "text" as const, required: false })), 7);
-  const mine = card("0f0f0f0f-0000-4000-8000-000000000009", "Trending → Wan → 1080p", [{ key: "clip", type: "video", required: true }], 4);
-  const preset: PresetCard = {
-    id: "p1",
-    name: "Elena gym reels",
-    workflow: "builtin:video",
-    workflowId: null,
-    workflowSlug: "builtin:video",
-    values: Object.fromEntries([
-      ...Array.from({ length: 10 }, (_, i): [string, unknown] => [`k${i}`, i === 0 ? ["x"] : "v"]),
-      ["k10", ""],
-      ["k11", null],
-      ["k12", []],
-      ["k13", {}],
-    ] as [string, unknown][]),
-    characterId: null,
-    createdAt: "2026-10-07T00:00:00.000Z",
-    updatedAt: "2026-10-07T00:00:00.000Z",
-  };
-  const lib: Pick<LibraryAnswer, "builtins" | "workflows" | "presets"> = { builtins: [BUILTINS[3], BUILTINS[1], BUILTINS[2], BUILTINS[0]].map((c) => (c.ref === "builtin:video" ? VIDEO14 : c)), workflows: [mine], presets: [preset] };
-  const groups = runMenuOf(lib);
-  check("(g) the groups and their rows (name · meta)", groups.map((g) => [g.head, g.rows.map((r) => [r.name, r.meta])]), [
-    ["System", [["Video", "Wan 3.0"], ["Image", "Qwen 2.1"], ["Upscale", "BytePlus"], ["Carousel", "Nano Banana"]]],
-    ["Mine", [["Trending → Wan → 1080p", "4 steps"]]],
-    ["Presets", [["Elena gym reels", "10 of 14 saved"]]],
+  check("(l) the file: MP4, no size known; Open workflow → /workflows/<id>", [lb.file, lb.link], [{ type: "MP4", bytes: null }, { href: "/workflows/11112222-0000-4000-8000-000000000000" }]);
+  const lbs = lightboxItemsOf(ITEMS.filter((x) => x.status === "done"), ITEMS);
+  check("(l) the phone details' facts line: a run's \"8 Oct · 2 finished · 1 running · $1.52 spent · run c1e4\", a one-off's \"8 Oct · Video · Wan 3.0\"", [lbs[0].facts, lbs[2].facts, lbs[3].facts], [
+    "8 Oct · 2 finished · 1 running · $1.52 spent · run c1e4",
+    "8 Oct · Video · Wan 3.0",
+    `8 Oct · 2 finished · ${money(gpuUsd(100))} spent · run 41d2`,
   ]);
-  check("(g) what a row opens: the workflow (+ the preset), from the Feed", [groups[0].rows[0].request, groups[1].rows[0].request, groups[2].rows[0].request], [
-    { workflow: "builtin:video", source: "feed" },
-    { workflow: mine.ref, source: "feed" },
-    { workflow: "builtin:video", presetId: "p1", source: "feed" },
+  const w = lightboxItemOf(ITEMS[3]);
+  check("(l) a bar row: no Run row, the size, no workflow link", [w.info.map((r) => `${r.label}: ${r.value}`), w.link], [
+    ["Date: 8 Oct", "Output: 1280 × 720 · 16:9", "Length: 0:14", "Cost: ≈ $1.71 · your key", "File: output_0.mp4"],
+    null,
   ]);
-  check("(g) no saved workflow, no preset: the System group alone", runMenuOf({ builtins: BUILTINS, workflows: [], presets: [] }).map((g) => g.head), ["System"]);
-  check("(g) a hidden system workflow is left out of Run…", runMenuOf({ builtins: BUILTINS.map((c) => (c.ref === "builtin:image" ? { ...c, hidden: true } : c)), workflows: [], presets: [] })[0].rows.map((r) => r.name).includes("Image"), false);
-}
-
-// ── (h) the markup ──────────────────────────────────────────────────────────────────────────────────────────────
-const storeOf = (jobs: Job[], extra: Record<string, unknown> = {}) =>
-  ({
-    jobs,
-    mode: "video",
-    videoFilter: { kind: "all" },
-    video: { characters: [] },
-    setLightboxId: () => {},
-    setVideoFilter: () => {},
-    dismissCard: () => {},
-    retrySwap: () => {},
-    clearFailed: async () => 0,
-    carousel: { retrySlide: () => {} },
-    ...extra,
-  }) as unknown as StudioStore;
-{
-  const jobs = [c2, plain, c0, solo, c1];
-  const feed = renderToStaticMarkup(h(StudioCtx.Provider, { value: storeOf(jobs) }, h(VideoGallery, { feed: { parents } })));
-  check("(h) Feed: the whole body (no bar reserve)", [count(feed, 'class="st-body"'), count(feed, "st-body bar")], [1, 0]);
-  check("(h) Feed: the batch is ONE joined group of 3 cards", [count(feed, 'class="st-vgroup fd-rungroup"'), count(feed, /class="st-tile st-vtile done st-gpic/)], [1, 3]);
-  check("(h) Feed: the group's outside corners on its first and last card", [count(feed, "st-gpic l"), count(feed, /st-gpic( l)? r"/)], [1, 1]);
-  // Daniel, 2026-10-07: the badge is the plug glyph alone — its words (open run · the agent · "c1e4 · 3") in the tooltip
-  check("(h) Feed: two badges — the plug alone on the batch's first card (the agent's words in the tooltip) and on the solo run's", [
-    count(feed, "fd-runbadge"),
-    count(feed, `href="/runs/${BATCH}"`),
-    count(feed, `href="/runs/${SOLO}"`),
-    count(feed, 'title="open run · mac · c1e4 · 3"'),
-    count(feed, 'title="open run · ab12 · 1"'),
-    count(feed, ">c1e4 · 3<") + count(feed, ">ab12 · 1<") + count(feed, 'class="who"'),
-    (feed.match(/fd-runbadge[^>]*>\s*<svg/g) ?? []).length,
-  ], [2, 1, 1, 1, 1, 0, 2]);
-  const firstCard = feed.match(/<div class="st-tile st-vtile done st-gpic l"[^>]*data-id="([^"]+)"/)?.[1];
-  check("(h) Feed: the badge rides the first item (item 1)", [firstCard, feed.indexOf('data-run="c1e4 · 3"') > feed.indexOf('data-id="r-c0"'), feed.indexOf('data-run="c1e4 · 3"') < feed.indexOf('data-id="r-c1"')], ["r-c0", true, true]);
-  check("(h) Feed: the bar row has no badge; zero <video>", [count(feed, 'data-id="r-plain"'), count(feed, "<video")], [1, 0]);
-  const studio = renderToStaticMarkup(h(StudioCtx.Provider, { value: storeOf(jobs) }, h(VideoGallery)));
-  check("(h) Studio: as built — the bar reserve, five tiles, no group, no badge", [
-    count(studio, "st-body bar"),
-    count(studio, /class="st-tile st-vtile done"/),
-    count(studio, "st-vgroup"),
-    count(studio, "fd-runbadge"),
-  ], [1, 5, 0, 0]);
-  const empty = renderToStaticMarkup(h(StudioCtx.Provider, { value: storeOf([]) }, h(VideoGallery, { feed: {} })));
-  check("(h) Feed: the empty state", text(empty), "Nothing yet — runs from the agent and yours land here");
-  const filtered = renderToStaticMarkup(h(StudioCtx.Provider, { value: storeOf([], { videoFilter: { kind: "character", name: "Aria" } }) }, h(VideoGallery, { feed: {} })));
-  check("(h) Feed: a filter with nothing", text(filtered), "Nothing hereSwitch the filter to All to see the rest.");
-
-  const failedRow = row("r-fail", 50, {}, { status: "error", error: "the clip has no person in the first second" });
-  const running = row("r-run", 40, {}, { status: "generating", images: [] });
-  const hjobs = [...jobs, failedRow, running];
-  check("(h) the counts: rows (a carousel would be one), running, what Clear failed clears", feedCounts(hjobs), { items: 7, running: 1, failed: 1 });
-  const head = renderToStaticMarkup(h(StudioCtx.Provider, { value: storeOf(hjobs) }, h(FeedHeader)));
-  check("(h) the header: title, sub, Clear failed, Run…, the dropdown — no sending pill", [
-    text(head.match(/<span class="st-title">.*?<\/span>/)?.[0] ?? ""),
-    text(head.slice(head.indexOf('<span class="st-sub"'), head.indexOf('<span class="st-spacer"'))).replace(/\s+/g, " ").trim(),
-    text(head.match(/<button[^>]*data-testid="feed-clear-failed"[^>]*>.*?<\/button>/)?.[0] ?? ""),
-    text(head.match(/<button[^>]*data-testid="feed-run-menu"[^>]*>.*?<\/button>/)?.[0] ?? ""),
-    text(head.match(/<button[^>]*data-testid="feed-char-filter"[^>]*>.*?<\/button>/)?.[0] ?? ""),
-    count(head, "st-sendpill"),
-    count(head, "st-spend"),
-  ], ["Feed", "7 items · 1 running", "Clear failed (1)", "Run…", "All characters ▾", 0, 1]);
-  check("(h) the header's order: Clear failed · Run… · the dropdown · the spend chip", [
-    head.indexOf("feed-clear-failed") < head.indexOf("feed-run-menu"),
-    head.indexOf("feed-run-menu") < head.indexOf("feed-char-filter"),
-    head.indexOf("feed-char-filter") < head.indexOf("st-spend"),
-  ], [true, true, true]);
-
-  const wanFeed = renderToStaticMarkup(h(WanRail, { job: gateJob, characters: [], feed: true }));
-  const cells = (html: string) => [...html.matchAll(/<tr><td>([^<]*)<\/td><td>([^<]*)<\/td><\/tr>/g)].map((m) => m[1]);
-  check("(h) the Wan rail in the Feed: the model's name, no cost row, the run's block", [
-    count(wanFeed, "<td>model</td><td>Wan 3.0</td>"),
-    cells(wanFeed).includes("cost"),
-    count(wanFeed, 'class="fd-railrun"'),
-    count(wanFeed, `data-run="${GATE_RUN}"`),
-    count(wanFeed, "wan3"),
-  ], [1, false, 1, 1, 0]);
-  const wanStudio = renderToStaticMarkup(h(WanRail, { job: gateJob, characters: [] }));
-  check("(h) the Wan rail in the Studio: \"Wan 3.0\" too, its cost row, no run block", [
-    count(wanStudio, "<td>model</td><td>Wan 3.0</td>"),
-    cells(wanStudio).includes("cost"),
-    count(wanStudio, "fd-railrun"),
-  ], [1, true, 0]);
+  const p = lightboxItemOf(ITEMS[5]);
+  check("(l) a swap picture: the photo + the face, its own run, PNG, the app's part per picture", [p.sources.map((s) => s.label), p.info.map((r) => r.label), p.info.find((r) => r.label === "Cost")?.value, p.file.type, p.info.find((r) => r.label === "Length")?.value], [
+    ["Photo", "Face"],
+    ["Run", "Date", "Output", "Length", "Cost", "File"],
+    `≈ ${money(gpuUsd(100) / 2)} · app`,
+    "PNG",
+    "—",
+  ]);
+  const old = lightboxItemOf(feedItemsOf([row("2fd00000-0000-4000-8000-000000000001", 5, { wan: undefined, atlasUsd: undefined, settings: undefined, width: 704, height: 1280 }, { model: "sky" })], new Map())[0]);
+  check("(l) an old row: nothing known to make it from → no Made from; its name; no zero cost", [old.sources.length, old.name, old.info.find((r) => r.label === "Cost")?.value.match(/\$0(?:\.0+)?(?:\s|$)/) ?? null], [0, "SKY", null]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

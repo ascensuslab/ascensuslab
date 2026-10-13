@@ -50,7 +50,7 @@ import {
   storedSnapshot,
   withSnapshot,
   type SnapshotStore,
-} from "@/components/studio/useJobsFeed";
+} from "@/components/feed/useJobsFeed";
 
 let pass = 0;
 let fail = 0;

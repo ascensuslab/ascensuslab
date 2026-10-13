@@ -1,5 +1,5 @@
 // The run view's PURE model (slice U3, 2026-10-07 — the designer's handoff design/handoff-workflows-2026-10-07/CHANGES.md
-// "Run view `/runs/<id>`" + `Run View.dc.html` 2c / 2d): one generic view for every workflow, built from the run's rows
+// "Run view" + `Run View.dc.html` 2c / 2d): one generic view for every workflow, built from the run's rows
 // (workflow_runs + workflow_steps, read under RLS by useRunData) — never from a workflow-specific shape. Each item (a
 // batch child; a single run = one item) gets one cell per step that takes time or money ("Who is who · Gemini 3.8 Flash
 // ✓ 0:06", "Wan 3.0 2:41") — a free step none (FR below); the counts line, "about N min left",

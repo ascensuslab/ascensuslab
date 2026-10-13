@@ -31,6 +31,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
 import { answer } from "@/lib/mcp/tools/read";
+import { releasing } from "@/lib/mcp/guard";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { buildWanJob, isUserFile, wanJobFields } from "@/lib/mcp/wanJobBuild";
 import { estSwapUsd, estUpscaleUsd, estWanUsd, UPSCALE_RESOLUTIONS, WAN_USD_PER_SECOND, type UpscaleResolution } from "@/lib/pricing";
@@ -51,11 +52,13 @@ import {
 import { clipIsTooLong, clipTooLong, readWanJob } from "@/lib/wan/request";
 import { WAN_RATIOS, WAN_RESOLUTIONS, wanAutoDuration, wanSettings } from "@/lib/wan/settings";
 import { picUrl, type WanAnalyzeResult, type WanJob, type WanRatio, type WanResolution, type WanSettingsInput } from "@/lib/wan/types";
-import { normalizeFolder, WARDROBE_FOLDER_ERROR, type WardrobeKind } from "@/lib/wardrobe";
+import { libraryPath, normalizeFolder, topKindOf, WARDROBE_FOLDER_ERROR, type WardrobeKind } from "@/lib/wardrobe";
 import { LABELS_INPUT, TAGS_INPUT } from "@/lib/mcp/tools/manage";
 import { noteInput } from "@/lib/mcp/tools/notes";
 import { noteParams } from "@/lib/jobNotes";
-import { WARDROBE_COLS, readWardrobeLabels, toWardrobeItem, wardrobeDbError, writeWardrobeLabels } from "@/lib/wardrobeServer";
+import {
+  WARDROBE_COLS, checkLibraryPicture, ensureAgentFolder, readWardrobeLabels, toWardrobeItem, wardrobeDbError, writeWardrobeLabels,
+} from "@/lib/wardrobeServer";
 import { startWanJob, type StartWanInput, type StartWanResult } from "@/lib/wanStart";
 
 type Obj = Record<string, unknown>;
@@ -82,6 +85,11 @@ export function estimateImageUsd(s: { steps?: number; batch?: number }): number 
 export function estimateUpscaleUsd(seconds: number | null, resolution: UpscaleResolution): number {
   return r6(estUpscaleUsd(seconds !== null && seconds > 0 ? seconds : UPSCALE_MAX_SECONDS, resolution));
 }
+
+/** upscale_video without a resolution (E3): the options, from the same list the schema takes. */
+export const UPSCALE_RESOLUTION_WORDS =
+  `Not sent: upscale_video needs a resolution — ${UPSCALE_RESOLUTIONS.map((r) => `"${r}"`).join(" or ")} (60 fps, $0.003 per second of ` +
+  "video either way). There is no default: pass resolution and call again.";
 
 // ── the duplicate claim (pure) ─────────────────────────────────────────────────────────────────────
 export const CLAIM_BUCKET_MS = 120_000;
@@ -310,7 +318,12 @@ const imageShape = {
 const upscaleShape = {
   source_id: z.string().optional().describe("A finished video of yours to upscale: its generation id (get_job / list_jobs). Send this OR url."),
   url: z.string().optional().describe("Or a video file in your own folders on our storage (≤ 60 s). Send this OR source_id."),
-  resolution: z.enum(UP_RES).describe("720p or 1080p, 60 fps (BytePlus on the owner's key): $0.003 per second of video either way."),
+  // E3 (docs/HAIRLINE_2026-10.md §5.5 (13)): required in WORDS — left out, the tool answers UPSCALE_RESOLUTION_WORDS (the
+  // options listed) instead of a schema error the agent reads as a crash
+  resolution: z
+    .enum(UP_RES)
+    .optional()
+    .describe(`Required: ${UPSCALE_RESOLUTIONS.join(" or ")}, 60 fps (BytePlus on the owner's key): $0.003 per second of video either way. There is no default — say which.`),
   note: noteInput(),
 };
 
@@ -319,7 +332,14 @@ const wardrobeShape = {
     .string()
     .describe("The picture to keep: one of YOUR files on our storage (e.g. a finished generate_image output from get_job → output_urls). The file is not copied — the item points at it."),
   kind: z.enum(["outfit", "background", "misc"]).describe("outfit (→ outfit_id), background (→ background_id) or misc (→ misc[].url of generate_video)."),
-  folder: z.string().optional().describe("A folder in that wardrobe tab, e.g. \"agent/props\" (names separated by /); omit = the top."),
+  folder: z
+    .string()
+    .optional()
+    .describe(
+      "A Library folder (names separated by /). The kinds are the top folders — outfit → \"outfits\", background → \"backgrounds\", " +
+        "misc → \"props\" — so \"gym\" with kind outfit files it in \"outfits/gym\"; a path that starts with one of those words is used as " +
+        "given. Omit = the kind's top folder. A folder that does not exist yet is made (marked as the agent's).",
+    ),
   name: z.string().optional().describe("A display name, ≤ 200 characters."),
   labels: LABELS_INPUT.optional().describe(
     `${LABELS_INPUT.description} Optional: the new item lands labelled in this one call (an item already saved gets them merged in, as wardrobe_label mode merge).`,
@@ -334,6 +354,8 @@ const deadlineOf = (ctx: McpCtx, now: number): number => ctx.deadlineMs ?? now +
 // ── the tools ──────────────────────────────────────────────────────────────────────────────────────
 export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDeps> = {}): void {
   const d: ActDeps = { ...DEFAULTS, ...deps };
+  /** answer() + the guard's claims closed when the call ends (phase-aw, Hairline E3 — guard.ts releasing) */
+  const paid = releasing(ctx.guard, answer);
 
   server.registerTool(
     "generate_video",
@@ -350,7 +372,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) =>
-      answer("generate_video", async () => {
+      paid("generate_video", async () => {
         const started = d.now();
         const deadline = deadlineOf(ctx, started);
         // ── 1. reads only ──
@@ -423,7 +445,8 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
           key,
           keyInfo,
           deadlineMs: deadline,
-          extraParams: { ...stampOf(ctx), ...noteParams(args.note) },
+          // E1 (2026-10-12): the pictures the job carries → params.references (get_job shows them)
+          extraParams: { ...stampOf(ctx), ...noteParams(args.note), ...(Object.keys(build.references ?? {}).length ? { references: build.references } : {}) },
         });
         if (!startedJob.ok) {
           if (startedJob.status === 409 && !args.allow_repeat) return skipped({ id }, "clip + character");
@@ -458,7 +481,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) =>
-      answer("generate_image", async () => {
+      paid("generate_image", async () => {
         const started = d.now();
         const deadline = deadlineOf(ctx, started);
         // ── 1. reads only ──
@@ -532,10 +555,13 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) =>
-      answer("upscale_video", async () => {
+      paid("upscale_video", async () => {
         const started = d.now();
+        // ── 0. the resolution is the agent's call, never a default (E3) ──
+        if (!args.resolution) throw new McpRefusal(UPSCALE_RESOLUTION_WORDS);
+        const resolution = args.resolution;
         // ── 1. reads only ──
-        const body = readUpscaleBody({ resolution: args.resolution, sourceId: args.source_id, url: args.url });
+        const body = readUpscaleBody({ resolution, sourceId: args.source_id, url: args.url });
         if (!body.ok) throw new McpRefusal(`Not sent: ${body.error}`);
         await activeKey(ctx);
         const src = await resolveUpscaleSource(ctx.admin, ctx.userId, body.body);
@@ -543,7 +569,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
         const seconds = src.source.sourceId ? await knownSeconds(ctx, src.source.sourceId) : null;
 
         // ── 2. the guard ──
-        await guard(ctx, estimateUpscaleUsd(seconds, args.resolution), "upscale");
+        await guard(ctx, estimateUpscaleUsd(seconds, resolution), "upscale");
 
         // ── 3. the start core ──
         const up = await d.startUpscaleJob(ctx.admin, ctx.userId, {
@@ -571,7 +597,9 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
       description:
         "Add one of your own pictures (e.g. a finished generate_image output) to the owner's wardrobe as an outfit, a background or a Misc reference, "
         + "so later videos can use it (outfit_id / background_id / misc). Free; the file is not copied. The same picture saved twice returns the first item. "
-        + "Optional labels + tags (lowercase) label it in the same call (see wardrobe_label for the shape).",
+        + "Optional labels + tags (lowercase) label it in the same call (see wardrobe_label for the shape). "
+        + "The picture is checked first, from the file itself: JPEG, PNG or WebP and at least 240 × 240 px — else it is refused in words "
+        + "(nothing is converted or upscaled). The item is marked as the agent's (made_by \"agent\").",
       inputSchema: wardrobeShape,
       annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -608,8 +636,11 @@ export async function saveToWardrobe(
   const url = args.url.trim();
   if (!isUserFile(url, ctx.userId)) throw new McpRefusal("Not saved: the url must be one of your own files on our storage.");
   if (!PICTURE_RE.test(new URL(url).pathname)) throw new McpRefusal("Not saved: only pictures (jpg, png, webp, avif, gif, heic) go in the wardrobe.");
-  const folder = args.folder === undefined ? "" : normalizeFolder(args.folder);
-  if (folder === null) throw new McpRefusal(`Not saved: ${WARDROBE_FOLDER_ERROR}`);
+  const given = args.folder === undefined ? "" : normalizeFolder(args.folder);
+  if (given === null) throw new McpRefusal(`Not saved: ${WARDROBE_FOLDER_ERROR}`);
+  // E3 (phase-ap): the kinds are the Library's top folders — "gym" + outfit = "outfits/gym"; a full path stays as given
+  const folder = libraryPath(args.kind, given);
+  const kind = topKindOf(folder) ?? args.kind;
   const name = (args.name ?? "").trim().slice(0, MAX_ITEM_NAME) || null;
   // labels (2026-10-03): checked before any read or write; absent → the row's defaults ({} / [])
   const labelling = args.labels !== undefined || args.tags !== undefined;
@@ -620,7 +651,7 @@ export async function saveToWardrobe(
     .from("wardrobe_items")
     .select(WARDROBE_COLS)
     .eq("user_id", ctx.userId)
-    .eq("kind", args.kind)
+    .eq("kind", kind)
     .eq("url", url)
     .order("created_at", { ascending: true })
     .limit(1)
@@ -628,18 +659,25 @@ export async function saveToWardrobe(
   if (hadErr) throw wardrobeDbError(hadErr);
   if (had) {
     const item = toWardrobeItem(had);
-    if (!labelling) return { item, existed: true, use: howToUse(args.kind) };
+    if (!labelling) return { item, existed: true, use: howToUse(kind) };
     const next = readWardrobeLabels(item, { labels: args.labels, tags: args.tags, mode: "merge" });
     if ("error" in next) throw new McpRefusal(`Not labelled (the picture was already saved): ${next.error}`);
     const now = await writeWardrobeLabels(ctx.admin, ctx.userId, item.id, next);
-    return { item: now ?? item, existed: true, labelled: !!now, use: howToUse(args.kind) };
+    return { item: now ?? item, existed: true, labelled: !!now, use: howToUse(kind) };
   }
+
+  // E3 pre-flight (docs/HAIRLINE_2026-10.md §5.5 (10)): read from the file — JPEG / PNG / WebP, ≥ 240 × 240 px — before
+  // anything is written; never converted or upscaled for the caller
+  const pic = await checkLibraryPicture(url);
+  if (!pic.ok) throw new McpRefusal(`Not saved: ${pic.error}`);
+  // E3: a folder the agent creates gets its own row (made_by agent — the Library tree's sparkle)
+  const newFolder = await ensureAgentFolder(ctx.admin, ctx.userId, folder);
 
   const { data: last, error: sortErr } = await ctx.admin
     .from("wardrobe_items")
     .select("sort")
     .eq("user_id", ctx.userId)
-    .eq("kind", args.kind)
+    .eq("kind", kind)
     .eq("folder", folder)
     .order("sort", { ascending: false })
     .limit(1)
@@ -650,19 +688,20 @@ export async function saveToWardrobe(
     .from("wardrobe_items")
     .insert({
       user_id: ctx.userId,
-      kind: args.kind,
+      kind,
       folder,
       url,
       name,
-      width: null,
-      height: null,
+      width: pic.width,
+      height: pic.height,
       sort,
+      made_by: "agent", // E3 (phase-ap): the agent put it in
       ...(fresh && !("error" in fresh) ? { labels: fresh.labels, tags: fresh.tags, labelled_at: new Date().toISOString() } : {}),
     })
     .select(WARDROBE_COLS)
     .single();
   if (error) throw wardrobeDbError(error);
-  return { item: toWardrobeItem(data), saved: true, use: howToUse(args.kind) };
+  return { item: toWardrobeItem(data), saved: true, ...(newFolder ? { new_folder: folder } : {}), use: howToUse(kind) };
 }
 
 const howToUse = (kind: WardrobeKind): string =>

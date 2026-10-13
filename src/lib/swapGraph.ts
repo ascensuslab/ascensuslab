@@ -83,7 +83,7 @@ export const SWAP_LIMITS = {
 const TEMPLATE = graph as Graph;
 
 /** The batch a swap may ask for, in the words the user reads (the routes answer it as a 400 before
- *  anything is read or written — POST /api/swap through startSwapJob, POST /api/bulk/batch-swap, and
+ *  anything is read or written — startSwapJob (the workflows' Image step, the MCP), Bulk's batch-swap route until U8, and
  *  a Bulk › Photos photo whose batch was made at ×4 before the cap): null = fine (a whole number
  *  1–3); absent is the caller's default (1). buildSwapGraph checks the same range as its backstop. */
 export function swapBatchRefusal(batch: unknown): string | null {

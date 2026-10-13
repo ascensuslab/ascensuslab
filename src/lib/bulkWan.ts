@@ -1,17 +1,15 @@
 // Bulk · Wan 3.0 clips mode (docs/CHARACTERS_BULK_WAN.md §8): clips × one character, each clip
-// one Wan 3.0 video on the user's own Atlas key. This file holds what the three routes
-// (/api/bulk/batch-wan, analyze-wan, generate-wan), the engine (batchEngineCore.ts) and the Bulk
-// UI share: the batch and item params (§8.1), the length rule, the plain job a clip makes, and
-// the item lookup the two per-item routes start with. Client-safe: types, pure helpers, and one
-// loader that runs on the caller's (service-role) Supabase client.
+// one Wan 3.0 video on the user's own Atlas key. Bulk's routes, engine and UI were retired in Hairline U8
+// (2026-10-13 — HAIRLINE_PLAN D10; the old batches still read in History); what stays: the batch and item params
+// (§8.1 — old rows), the length rule, the plain job a clip makes (wanItemJob — the MCP's Wan job builder is pinned to
+// it by mcp-act-golden), a clip's own looks (readClipLooks / resolveClipLooks — wan-golden's per-clip block), and the
+// migration words + missing-column test the carousel batch cores (the MCP's) share. Client-safe: types, pure helpers.
 
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { isWanBatch } from "@/lib/bulkKind";
 import { readWanProps, type WanFile } from "@/lib/wan/request";
 import { wardrobePic, type WardrobeItem, type WardrobeKind } from "@/lib/wardrobe";
 import type { WanAnalyzeResult, WanCharacter, WanJob, WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
 
-/** bulk_batches.params of a Wan batch (kind "wan"). Written once by /api/bulk/batch-wan and
+/** bulk_batches.params of a Wan batch (kind "wan"). Written once by Bulk's batch-wan route (retired in U8) and
  *  never changed: the character is a SNAPSHOT, so editing or deleting the character — or the
  *  wardrobe pictures — later never changes a running batch.
  *  Batches made before the wardrobe library (2026-09-25b) carry `outfitAssetId` /
@@ -66,7 +64,7 @@ export type WanItemParams = {
    *  the batch's, a list (possibly empty) = THIS clip's references INSTEAD of the batch's (readWanProps'
    *  rules). The URLs are our files: removing the wardrobe row later never changes the batch. */
   props?: WanProp[];
-  /** written by /api/bulk/analyze-wan */
+  /** written by Bulk's analyze-wan route (retired in U8) */
   analysis?: WanAnalyzeResult;
   analysisUsd?: number;
   analyzedAt?: string;
@@ -129,7 +127,7 @@ export type WanClipLook = { outfitId?: string | null; backgroundId?: string | nu
 const LOOK_KIND: Record<"outfitId" | "backgroundId", Exclude<WardrobeKind, "misc">> = { outfitId: "outfit", backgroundId: "background" };
 const LOOK_WORD: Record<Exclude<WardrobeKind, "misc">, string> = { outfit: "That outfit", background: "That background" };
 
-/** `clips[i].overrides` of /api/bulk/batch-wan → each clip's look, or the 400 message. An absent /
+/** `clips[i].overrides` of a Wan batch's create → each clip's look, or the 400 message. An absent /
  *  null `overrides` = none; `outfitId` / `backgroundId` absent = the batch's, null = none, else a
  *  string (checked against the wardrobe by resolveClipLooks); `props` absent = the batch's Misc, a
  *  list = the clip's own (readWanProps: ≤ MAX_PROPS, our files, a label of 1–120 characters on one
@@ -207,52 +205,4 @@ export function resolveClipLooks(
     out.push(p);
   }
   return { ok: true, params: out };
-}
-
-// ── the per-item routes' lookup ─────────────────────────────────────────────
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** What the per-item routes read — never the SKY columns (max_seconds / fps / pair_url). */
-const WAN_ITEM_COLS = "id, batch_id, idx, source_url, status, error, prompt, generation_id, params";
-
-type WanItemRow = {
-  id: string;
-  batch_id: string;
-  idx: number;
-  source_url: string;
-  status: string;
-  error: string | null;
-  prompt: string | null;
-  generation_id: string | null;
-  params: WanItemParams | null;
-};
-type WanBatchRow = { id: string; status: string; params: WanBatchParams };
-export type WanItemLookup =
-  | { ok: true; item: WanItemRow; batch: WanBatchRow }
-  | { ok: false; status: 400 | 404 | 409 | 500; error: string };
-
-/** The user's Wan item and its batch: 400 for an id that is not a UUID, 404 when it is not the
- *  user's or not in a Wan batch, 409 when the batch was cancelled, 500 "run
- *  supabase/phase-ac-bulk-wan.sql" when bulk_items.params is missing. */
-export async function loadWanItem(admin: SupabaseClient, userId: string, itemId: unknown): Promise<WanItemLookup> {
-  if (typeof itemId !== "string" || !UUID_RE.test(itemId)) return { ok: false, status: 400, error: "bad itemId" };
-  const { data: item, error } = await admin
-    .from("bulk_items")
-    .select(WAN_ITEM_COLS)
-    .eq("id", itemId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error) {
-    return { ok: false, status: 500, error: isMissingColumn(error.code) ? BULK_WAN_MIGRATION : `bulk_items read: ${error.message}` };
-  }
-  if (!item) return { ok: false, status: 404, error: "item not found" };
-  const { data: batch, error: batchErr } = await admin
-    .from("bulk_batches")
-    .select("id, status, params")
-    .eq("id", item.batch_id)
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (batchErr) return { ok: false, status: 500, error: `bulk_batches read: ${batchErr.message}` };
-  if (!batch || !isWanBatch(batch.params)) return { ok: false, status: 404, error: "not a Wan batch item" };
-  if (batch.status === "cancelled") return { ok: false, status: 409, error: "batch cancelled" };
-  return { ok: true, item: item as WanItemRow, batch: batch as WanBatchRow };
 }

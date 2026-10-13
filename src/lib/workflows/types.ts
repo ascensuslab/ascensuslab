@@ -26,7 +26,9 @@ export const WORKFLOW_LIMITS = {
   /** a batch: items per run (one child run each) */
   maxItems: 100,
   maxConcurrency: 8,
-  defaultConcurrency: 2,
+  /** E1 (2026-10-12, docs/HAIRLINE_2026-10.md §5.5 (1) — the agent's batches ran 2 at a time): a batch runs this many
+   *  items at once unless the run says otherwise */
+  defaultConcurrency: 8,
   /** a `map` step: children per parent step */
   maxMapItems: 50,
   maxRetry: 3,
@@ -150,10 +152,18 @@ export type InputSpec = z.infer<typeof InputSpecSchema>;
 /** `on`: transient — a network / 5xx failure (the default) · any — every failure but an LLM refusal · declined — the
  *  provider's content filter declined the job (the model node's `declined`, carousel/types.ts isDeclinedReason): sent
  *  again as today's carousel sends a declined slide once (RB2, 2026-10-07) — the one retry the engine allows on a paid
- *  step that already made its row (that row failed at the provider) */
+ *  step whose row failed AT the provider. A LIST of transient / declined (E1, 2026-10-12: the Carousel's edits retry a
+ *  declined slide and a "Ran out of time" alike) = either; `times` counts every retry, whatever its cause. */
+export const RETRY_ON = ["transient", "any", "declined"] as const;
 export const RetrySpecSchema = z
-  .object({ on: z.enum(["transient", "any", "declined"]).default("transient"), times: z.number().int().min(1).max(WORKFLOW_LIMITS.maxRetry) })
+  .object({
+    on: z.union([z.enum(RETRY_ON), z.array(z.enum(["transient", "declined"])).min(1).max(2)]).default("transient"),
+    times: z.number().int().min(1).max(WORKFLOW_LIMITS.maxRetry),
+  })
   .strict();
+export type RetryOn = z.infer<typeof RetrySpecSchema>["on"];
+/** the causes a step's `on` names (a list, or the one word) */
+export const retryCauses = (on: RetryOn | undefined): readonly string[] => (on === undefined ? ["transient"] : Array.isArray(on) ? on : [on]);
 
 export const StepSpecSchema = z
   .object({
@@ -295,6 +305,17 @@ export type RunParamsMeta = {
   source?: string;
   /** the run's character (a preset's), kept here — the runs table has no column for it (store.ts runCharacterId) */
   characterId?: string | null;
+  /** E1 (2026-10-12): a batch CHILD — the item's label as the caller gave it (run_workflow items[i].label; the runs
+   *  table has no name / label column, so it lives here) and the input keys the item itself gave (get_run's children
+   *  map shows those values, not the batch's shared ones) */
+  label?: string | null;
+  itemKeys?: string[];
+  /** E5 (2026-10-12): the host that advances the run — "trigger" (the Trigger.dev task: set at createRun in trigger
+   *  mode and by the task when it takes the run), absent = the tick; the task's own id (the newest task owns the run,
+   *  worker.ts) and since when */
+  worker?: "trigger" | "tick";
+  workerTask?: string;
+  workerSince?: string;
 };
 
 export type WorkflowRunRow = {
@@ -402,7 +423,15 @@ export type NodeCtx = {
   /** absolute, ms since the epoch — the cores take it as is; the swap node converts to startSwapJob's relative one */
   deadlineMs: number;
   /** spread into every core's extraParams: the guard's via stamp (when the run came through the MCP) + the workflow stamp */
-  extraParams: { via?: RunParamsMeta["via"]; workflow: WorkflowStamp; /** the run's (or the step's) note → params.note */ note?: string };
+  extraParams: {
+    via?: RunParamsMeta["via"];
+    workflow: WorkflowStamp;
+    /** the run's (or the step's) note → params.note */
+    note?: string;
+    /** E1: a PAID step — the character's pictures it sends (the run's character step, matched to the step's own files) →
+     *  params.references (get_job / get_run show them) */
+    references?: JobReferences;
+  };
   /** the run's character (a preset's), if any */
   characterId?: string | null;
   now: () => number;
@@ -432,7 +461,30 @@ export type NodeStartResult =
       transient?: boolean;
       /** the provider's content filter declined it (isDeclinedReason): only `retry: { on: "declined" }` sends it again */
       declined?: boolean;
+      /** E1 (2026-10-12): too little time was left to do it and NOTHING was sent or written (the llm node's "Only N s were
+       *  left") — the runner puts the step back to pending at the same attempt (never failed, no retry spent) and the run
+       *  is due at once: the next pass (the tick, the worker) starts it with a fresh budget */
+      deferred?: boolean;
     };
+
+/** E1 (2026-10-12, docs/HAIRLINE_2026-10.md §5.5 (3)): the character pictures a paid job was sent with — on the row as
+ *  params.references (the character node → the model / gpu step, through the runner; wanJobBuild.ts for the MCP's
+ *  generate_video). Subject 1's; a role the job did not send is absent. `assetId` null = a picture given by URL that is
+ *  not one of the character's saved versions; an outfit's `id` null = a picture given by URL, not a wardrobe item. */
+export type JobReferencePicture = {
+  assetId: string | null;
+  url: string;
+  /** E2 (2026-10-12): the use the picture was picked for, and by which picker rule — absent on older rows */
+  for_use?: string;
+  rule?: "model" | "kind" | "default" | "picked";
+};
+export type JobReferences = {
+  face?: JobReferencePicture;
+  body?: JobReferencePicture;
+  expressions?: JobReferencePicture;
+  outfit?: { id: string | null; name: string | null; url: string };
+  props?: { url: string; label: string }[];
+};
 
 /** the rows a paid step is linked to, as the settle hook reads them (jobs.ts GenRow's columns) */
 export type SettledRow = {
@@ -537,7 +589,19 @@ export type StepView = {
   inputs?: Record<string, unknown> | null;
   outputs: Record<string, unknown> | null;
 };
-export type ChildRunView = { id: string; itemIndex: number; status: RunStatus; error: string | null; cost: RunCost; counts: RunCounts };
+export type ChildRunView = {
+  id: string;
+  itemIndex: number;
+  status: RunStatus;
+  error: string | null;
+  cost: RunCost;
+  counts: RunCounts;
+  /** E1: the item's label (params.label), null when none was given */
+  label?: string | null;
+  /** E1: the item's own values (params.itemKeys of the child's inputs; without them, the inputs that differ from the
+   *  batch's shared ones) */
+  inputs?: Record<string, unknown>;
+};
 export type RunView = {
   id: string;
   status: RunStatus;
@@ -555,6 +619,8 @@ export type RunView = {
   /** a batch parent: its children in item order */
   children?: ChildRunView[];
   note: string | null;
+  /** E5: who advances the run — the Trigger.dev task, or the minute tick (params.worker; absent = tick) */
+  worker?: "trigger" | "tick";
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;

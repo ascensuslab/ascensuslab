@@ -40,7 +40,8 @@
 // answers here (nothing written) → createRun (params { source: "studio", note, characterId }) → advanceRun bounded to
 // 120 s (Fable, 2026-10-07: a long instant step — the Wan analysis, up to 60 s — plus a paid start, which needs ≥ 45 s
 // left, fit in one call of the route's 300) → the answer. A failed advance is logged, never the answer: the run exists
-// and the minute tick takes it.
+// and the minute tick takes it. E5 (2026-10-12): in trigger mode (WORKFLOWS_WORKER=trigger) the run is handed to the
+// worker's task (wakeRun) and NOT advanced here — the answer is the queued run; a wake that fails → the 120 s as before.
 // Deps: WorkflowRouteDeps, each injectable — setWorkflowRouteDeps (scripts/workflows-routes-golden.mts drives the real
 // route files with fakes) or a handler's own `given`; the defaults import the engine's modules on first use.
 
@@ -84,6 +85,7 @@ import type * as Runner from "@/lib/workflows/runner";
 import type * as Store from "@/lib/workflows/store";
 import type * as Tick from "@/lib/workflows/tick";
 import type * as Validate from "@/lib/workflows/validate";
+import type * as Worker from "@/lib/workflows/worker";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -99,9 +101,9 @@ export const RUN_ADVANCE_MS = 120_000;
 const RUN_RESERVE_MS = 20_000;
 /** the advance stops this long before the route's own deadline */
 const MARGIN_MS = 5_000;
-/** GET /runs/[id]: a live run's nudge (that route's maxDuration is 30) */
+/** GET /api/workflows/runs/[id]: a live run's nudge (that route's maxDuration is 30) */
 export const RUN_NUDGE_MS = 10_000;
-/** POST /runs/[id]/continue: continueRun's UI budget (cancel.ts — under the 45 s a paid start needs: the tick takes it) */
+/** POST /api/workflows/runs/[id]/continue: continueRun's UI budget (cancel.ts — under the 45 s a paid start needs: the tick takes it) */
 export const CONTINUE_BUDGET_MS = 20_000;
 export const RUNS_LIST_DEFAULT = 20;
 export const RUNS_LIST_MAX = 100;
@@ -151,6 +153,8 @@ export type WorkflowRouteDeps = {
   advanceDueRuns: typeof Tick.advanceDueRuns;
   cancelRun: typeof Cancel.cancelRun;
   continueRun: typeof Cancel.continueRun;
+  /** E5: the worker's wake (a no-op `{ mode: "tick" }` unless WORKFLOWS_WORKER=trigger) */
+  wakeRun: typeof Worker.wakeRun;
   ownsCharacter: (admin: SupabaseClient, userId: string, id: string) => Promise<boolean>;
   /** the library's run count + last run per workflow (readRunStats below) */
   runStats: (admin: SupabaseClient, userId: string) => Promise<RunStats>;
@@ -200,6 +204,7 @@ const DEFAULTS: WorkflowRouteDeps = {
   advanceDueRuns: async (...a) => (await tick()).advanceDueRuns(...a),
   cancelRun: async (...a) => (await cancel()).cancelRun(...a),
   continueRun: async (...a) => (await cancel()).continueRun(...a),
+  wakeRun: async (...a) => (await import("@/lib/workflows/worker")).wakeRun(...a),
   ownsCharacter: async (...a) => (await import("@/lib/charactersServer")).ownsCharacter(...a),
   runStats: (...a) => readRunStats(...a),
   now: () => Date.now(),
@@ -864,10 +869,14 @@ export function runWorkflowRoute(req: Request, ctx?: ParamsCtx, given?: Given): 
       estimate: est,
     });
 
-    // ── 3. up to 120 s of it here (a paid step starts with ≥ 45 s left; the minute tick takes what is left) ──
+    // ── 3. E5: in trigger mode the worker's task takes the run (no clock) and the answer goes at once; else (tick mode,
+    //       or a wake that failed) up to 120 s of it here (a paid step starts with ≥ 45 s left; the minute tick takes
+    //       what is left) ──
+    const woke = await d.wakeRun(run.id, user.id);
+    const byWorker = woke.mode === "trigger" && woke.ok;
     const budgetMs = Math.min(RUN_ADVANCE_MS, deadline - d.now() - MARGIN_MS);
     let advanced = false;
-    if (budgetMs >= 2_000) {
+    if (!byWorker && budgetMs >= 2_000) {
       try {
         await d.advanceRun(admin, run.id, { budgetMs, source: "ui" });
         advanced = true;

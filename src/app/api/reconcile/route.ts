@@ -5,7 +5,7 @@ import { reconcileUserGenerations } from "@/lib/generations";
 import { advanceDueRuns } from "@/lib/workflows/tick";
 
 // Rescue pass: sweep the caller's stuck generations against their providers
-// and apply terminal results. Fired on studio/history mounts and by the slow
+// and apply terminal results. Fired on the feed / history mounts and by the slow
 // fallbacks while work is active; also the only resolver in local dev, where
 // provider webhooks can't reach us. Safe to spam — every write inside is an
 // idempotent transition.

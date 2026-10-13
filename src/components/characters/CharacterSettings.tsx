@@ -1,0 +1,374 @@
+"use client";
+
+// The character's settings behind "…" (Hairline U5, 2026-10-12 — brief U5 §2: "The side panel's remaining settings
+// (gender, default outfit, notes / extra / defaults, delete) move into a "…" menu → a sheet on the popup glass, same
+// logic; the default outfit is shown there as one Library-pick field (the designer's open point)"). Not drawn: the
+// layout is U5's (NOTES) — a 380 px panel on the popup glass under the "…", scrolling inside; Esc and a click outside
+// close it.
+// Same logic as the old side panel (as built 2026-10-07): the name saves on blur, Woman / Man and the thumbnail at
+// once, the defaults for her videos 600 ms after the last change (one PATCH after another), "Saving…" / "Saved · 21:40"
+// / why not; the default outfit = the Library (openLibrary, "Picking an outfit for {name}", None = no default outfit);
+// Delete asks first (her references go, her videos stay without a character, files stay in storage).
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { openLibrary } from "@/components/library";
+import { confirm as confirmDialog } from "@/components/ui/Dialog";
+import { toast } from "@/components/ui/feedback";
+import {
+  CHARACTER_NAME_MAX,
+  characterAvatar,
+  deleteCharacter,
+  updateCharacter,
+  type CharacterPatch,
+  type CharacterWithAssets,
+} from "@/lib/characters";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { uploadFile } from "@/lib/uploadClient";
+import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
+import type { WanGender, WanRatio, WanResolution } from "@/lib/wan/types";
+import { LIBRARY_TOP, librarySlug, normalizeFolder, type WardrobeItem } from "@/lib/wardrobe";
+import { GenderSeg } from "./Characters";
+import { CH_COPY } from "./characterModel";
+import { errText } from "./characterUi";
+
+/** The sheet's words (not drawn — the old side panel's, kept). */
+export const SET_COPY = {
+  name: "Name",
+  thumbnail: "Thumbnail",
+  thumbnailHint: "Shown on cards and in the bar. Not a reference — Wan never sees it.",
+  thumbnailClear: "Back to the face picture",
+  gender: "Gender",
+  outfit: "Default outfit",
+  outfitNone: "No default outfit",
+  outfitHint: (name: string) => `Worn when ${name} is picked. A job can choose another, or the clip’s own.`,
+  outfitChange: "Change in the Library",
+  outfitClear: "No default outfit",
+  defaults: (pos: string) => `Defaults for ${pos} videos`,
+  notes: "Notes",
+  notesSub: "read by Gemini",
+  notesHint: "e.g. She has no tattoos and wears no jewellery.",
+  extra: "Extra instruction",
+  extraHint: "e.g. change from day to night",
+  resolution: "Resolution",
+  ratio: "Ratio",
+  describe: "Add a short description of what happens",
+  saving: "Saving…",
+  saved: (hhmm: string) => `Saved · ${hhmm}`,
+  del: "Delete character…",
+} as const;
+
+type Defaults = { notes: string; extra: string; resolution: WanResolution; ratio: WanRatio; describe: boolean };
+const toDefaults = (c: CharacterWithAssets): Defaults => ({
+  notes: c.notes ?? "",
+  extra: c.extra ?? "",
+  resolution: c.settings?.resolution ?? "480p",
+  ratio: c.settings?.ratio ?? "adaptive",
+  describe: c.settings?.describe === true,
+});
+const sameDefaults = (a: Defaults, b: Defaults) =>
+  a.notes === b.notes && a.extra === b.extra && a.resolution === b.resolution && a.ratio === b.ratio && a.describe === b.describe;
+const SAVE_DELAY_MS = 600;
+const pron = (g: WanGender) => (g === "man" ? { her: "him", Her: "His", pos: "his" } : { her: "her", Her: "Her", pos: "her" });
+const hhmm = (iso: string | null | undefined) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "";
+};
+
+export default function CharacterSettings({ c, onSaved, onClose, onReload }: {
+  c: CharacterWithAssets;
+  /** a write answered with the whole character */
+  onSaved: (next: CharacterWithAssets) => void;
+  onClose: () => void;
+  /** the Library changed (a removed picture may have been the default outfit) */
+  onReload: () => void;
+}) {
+  const router = useRouter();
+  const cRef = useRef(c);
+  useEffect(() => {
+    cRef.current = c;
+  }, [c]);
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [draft, setDraftState] = useState<Defaults | null>(null);
+  const draftRef = useRef<Defaults | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  const [save, setSave] = useState<{ saving: number; error: string | null; at: string | null }>({ saving: 0, error: null, at: null });
+  const [avatarUp, setAvatarUp] = useState<string | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const putDraft = (d: Defaults | null) => {
+    draftRef.current = d;
+    setDraftState(d);
+  };
+
+  async function patch(p: CharacterPatch): Promise<boolean> {
+    const cur = cRef.current;
+    setSave((s) => ({ ...s, saving: s.saving + 1 }));
+    try {
+      onSaved(await updateCharacter(cur.id, p));
+      setSave((s) => ({ saving: s.saving - 1, error: null, at: new Date().toISOString() }));
+      return true;
+    } catch (e) {
+      const error = errText(e);
+      setSave((s) => ({ ...s, saving: s.saving - 1, error }));
+      return false;
+    }
+  }
+  const patchRef = useRef(patch);
+  useEffect(() => {
+    patchRef.current = patch;
+  });
+
+  const saveDefaults = useCallback(() => {
+    chain.current = chain.current.then(async () => {
+      const d = draftRef.current;
+      const cur = cRef.current;
+      if (!d) return;
+      if (sameDefaults(d, toDefaults(cur))) {
+        if (draftRef.current === d) putDraft(null);
+        return;
+      }
+      const ok = await patchRef.current({ notes: d.notes, extra: d.extra, settings: { resolution: d.resolution, ratio: d.ratio, describe: d.describe } });
+      if (ok && draftRef.current === d) putDraft(null);
+    });
+  }, []);
+
+  function edit(p: Partial<Defaults>) {
+    putDraft({ ...(draftRef.current ?? toDefaults(cRef.current)), ...p });
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      saveDefaults();
+    }, SAVE_DELAY_MS);
+  }
+  // closing with a change still waiting: save it now
+  useEffect(
+    () => () => {
+      if (!timer.current) return;
+      clearTimeout(timer.current);
+      timer.current = null;
+      saveDefaults();
+    },
+    [saveDefaults],
+  );
+
+  // Esc and a click outside close it (a Library or a confirm above it owns its own clicks)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector(".lib-root, .rs-modal-ov")) return;
+      onClose();
+    };
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (!t || panel.current?.contains(t) || t.closest(".lib-root, .rs-modal-ov, [data-settings-toggle]")) return;
+      onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onDown);
+    };
+  }, [onClose]);
+
+  async function saveName() {
+    if (nameDraft === null) return;
+    const name = nameDraft.trim();
+    setNameDraft(null);
+    if (!name || name === cRef.current.name) return;
+    await patch({ name });
+  }
+
+  async function setAvatarFile(files: File[]) {
+    const file = files.find((f) => f.type.startsWith("image/"));
+    if (!file || avatarUp) return;
+    const preview = URL.createObjectURL(file);
+    setAvatarUp(preview);
+    try {
+      const url = await uploadFile(file, { scope: { kind: "refs", characterId: cRef.current.id } });
+      await patch({ avatar_url: url });
+    } catch (e) {
+      toast({ title: "Upload failed", detail: `${file.name}: ${errText(e)}` });
+    } finally {
+      setAvatarUp(null);
+      URL.revokeObjectURL(preview);
+    }
+  }
+
+  const pickOutfit = () => {
+    const outfit = cRef.current.default_outfit;
+    openLibrary({
+      for: cRef.current.name,
+      folder: outfit ? (normalizeFolder(outfit.folder) ?? undefined) : LIBRARY_TOP.outfit,
+      current: outfit ? outfit.id : null,
+      onPick: (item: WardrobeItem | null) => {
+        if ((cRef.current.default_outfit?.id ?? null) === (item?.id ?? null)) return;
+        void patch({ default_outfit_id: item?.id ?? null });
+      },
+      onChange: onReload,
+    });
+  };
+
+  async function remove() {
+    const cur = cRef.current;
+    const p = pron(cur.gender);
+    const ok = await confirmDialog({
+      title: `Delete ${cur.name}?`,
+      body: `${p.Her} references go with ${p.her}. ${p.Her} videos stay, without a character. Files stay in storage.`,
+      confirmLabel: "Delete",
+      cancelLabel: "Keep",
+      danger: true,
+    });
+    if (!ok) return;
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    try {
+      await deleteCharacter(cur.id);
+      router.push("/characters");
+    } catch (e) {
+      toast({ title: "The character could not be deleted", detail: errText(e) });
+    }
+  }
+
+  const shown = draft ?? toDefaults(c);
+  const avatar = characterAvatar(c);
+  const outfit = c.default_outfit;
+  const p = pron(c.gender);
+  const saveLine =
+    save.saving > 0 ? SET_COPY.saving : save.error ? save.error : SET_COPY.saved(hhmm(save.at ?? c.updated_at));
+
+  return (
+    <div className="ch-set hl-pop" ref={panel} role="dialog" aria-label={CH_COPY.settings} data-testid="character-settings">
+      <div className="scroll">
+        <label className="fld">
+          <span className="l">{SET_COPY.name}</span>
+          <input
+            className="ch-field"
+            aria-label="name"
+            value={nameDraft ?? c.name}
+            maxLength={CHARACTER_NAME_MAX}
+            onChange={(e) => setNameDraft(e.target.value)}
+            onBlur={() => void saveName()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+            }}
+          />
+        </label>
+
+        <div className="fld">
+          <span className="l">{SET_COPY.thumbnail}</span>
+          <div className="thumbrow">
+            <label className="thumb" htmlFor="ch-set-avatar" title={SET_COPY.thumbnail}>
+              {avatarUp ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={avatarUp} alt="" className="up" />
+              ) : avatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={thumbUrl(avatar, 200)} alt="" onError={thumbFallback} />
+              ) : (
+                <span className="none">{c.name.slice(0, 1).toUpperCase()}</span>
+              )}
+            </label>
+            <span className="hint">{SET_COPY.thumbnailHint}</span>
+            {c.avatar_url && (
+              <button type="button" className="ch-link" onClick={() => void patch({ avatar_url: null })}>
+                {SET_COPY.thumbnailClear}
+              </button>
+            )}
+            <input
+              id="ch-set-avatar"
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                e.target.value = "";
+                if (files.length) void setAvatarFile(files);
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="fld">
+          <span className="l">{SET_COPY.gender}</span>
+          <GenderSeg value={c.gender} onChange={(gender) => void patch({ gender })} />
+        </div>
+
+        <div className="fld">
+          <span className="l">{SET_COPY.outfit}</span>
+          <div className="outfit">
+            <button type="button" className="opick" onClick={pickOutfit} title={SET_COPY.outfitChange} data-testid="default-outfit">
+              <span className="pic">
+                {outfit && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={thumbUrl(outfit.url, 200)} alt="" onError={thumbFallback} />
+                )}
+              </span>
+              <span className="w">
+                <span className="n">{outfit ? librarySlug(outfit) : SET_COPY.outfitNone}</span>
+                <span className="a">{SET_COPY.outfitChange}</span>
+              </span>
+            </button>
+            {outfit && (
+              <button type="button" className="ch-x" aria-label={SET_COPY.outfitClear} title={SET_COPY.outfitClear} onClick={() => void patch({ default_outfit_id: null })}>
+                ×
+              </button>
+            )}
+          </div>
+          <span className="hint">{SET_COPY.outfitHint(c.name)}</span>
+        </div>
+
+        <div className="fld">
+          <span className="l">{SET_COPY.defaults(p.pos)}</span>
+          <label className="sub">
+            <span>
+              {SET_COPY.notes} <span className="faint">{SET_COPY.notesSub}</span>
+            </span>
+            <textarea className="ch-field ta" value={shown.notes} placeholder={SET_COPY.notesHint} onChange={(e) => edit({ notes: e.target.value })} />
+          </label>
+          <label className="sub">
+            <span>{SET_COPY.extra}</span>
+            <textarea className="ch-field ta" value={shown.extra} placeholder={SET_COPY.extraHint} onChange={(e) => edit({ extra: e.target.value })} />
+          </label>
+          <div className="pair">
+            <div className="sub">
+              <span>{SET_COPY.resolution}</span>
+              <div className="ch-seg" role="radiogroup" aria-label="resolution">
+                {WAN_RESOLUTIONS.map((r) => (
+                  <button key={r} type="button" role="radio" aria-checked={shown.resolution === r} className={shown.resolution === r ? "on" : undefined} onClick={() => edit({ resolution: r })}>
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="sub">
+              <span>{SET_COPY.ratio}</span>
+              <select className="ch-field sel" value={shown.ratio} onChange={(e) => edit({ ratio: e.target.value as WanRatio })}>
+                {WAN_RATIOS.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={shown.describe} onChange={() => edit({ describe: !shown.describe })} />
+            {SET_COPY.describe}
+          </label>
+        </div>
+      </div>
+      <div className="foot">
+        <span className={save.error ? "save bad" : "save tnum"} title={save.error ?? undefined}>
+          {saveLine}
+        </span>
+        <span className="sp" />
+        <button type="button" className="ch-link bad" onClick={() => void remove()}>
+          {SET_COPY.del}
+        </button>
+      </div>
+    </div>
+  );
+}

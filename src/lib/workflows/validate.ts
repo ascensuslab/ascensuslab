@@ -31,6 +31,11 @@
 //       step its fields that resolve from the inputs alone through validateInputs (the node's fields as the model's;
 //       file fields only with a userId — they must be the user's own storage) — a step whose `when` reads false is
 //       not checked.
+//   13. the PICTURE PRE-FLIGHT (Hairline E3, 2026-10-12 — docs/HAIRLINE_2026-10.md §5.5 (10); resolveShapes + a userId +
+//       sampleInputs, only when 1–12 passed): every picture a PAID step would be sent (its image upload fields, resolved
+//       from the inputs / literals as in 12) is read from our storage (src/lib/picturePreflight.ts: the header, ≤ 2 MB)
+//       — a format other than JPEG / PNG / WebP or a side under 240 px is an error ON THAT STEP's field, so it is
+//       answered before any LLM step runs or anything is paid. A picture that could not be read is a note.
 // The answer's `definition` is the EXPANDED one (what a run snapshots); `order` is Kahn's.
 //
 // ADAPTIVE SHAPES (slice AD, 2026-10-08 — Daniel: "the node should be adaptable, so it can't even accept images if the
@@ -53,6 +58,7 @@ import {
 import { WORKFLOW_KIND, expandWorkflows, type WorkflowResolver } from "./expand";
 import { topoOrder } from "./graph";
 import { refsIn, resolveValue, whenValue, withDefaults, type ResolveScope } from "./resolve";
+import { pictureProblem, probePicture, type PictureFacts } from "@/lib/picturePreflight";
 
 /** a node field with this name takes every `with` key the node does not declare (its kind / accept apply to them) */
 export const ANY_FIELD = "*";
@@ -296,7 +302,62 @@ async function validateShaped(def: unknown, registry: NodeRegistry, opts: Valida
       }
     }),
   );
-  return check(def, registry, opts, shapes);
+  const res = check(def, registry, opts, shapes);
+  if (!res.ok || opts.sampleInputs === undefined || !opts.userId || !isObj(opts.sampleInputs)) return res;
+  // 13. the picture pre-flight
+  const pre = await picturePreflight(res.definition, expanded.origins, registry, shapes, opts.sampleInputs);
+  if (pre.errors.length) return { ok: false, errors: pre.errors, ...(res.notes || pre.notes.length ? { notes: [...(res.notes ?? []), ...pre.notes] } : {}) };
+  return pre.notes.length ? { ...res, notes: [...(res.notes ?? []), ...pre.notes] } : res;
+}
+
+/** at most this many pictures are read per validation (a batch's sample is one item) */
+const PREFLIGHT_MAX_PICTURES = 24;
+
+/** rule 13: the pictures paid steps would be sent, read and judged (errors on the step's field; unreadable → a note). */
+async function picturePreflight(
+  d: WorkflowDefinition,
+  origins: string[],
+  registry: NodeRegistry,
+  shapes: StepShapes,
+  sample: Record<string, unknown>,
+): Promise<{ errors: ValidationError[]; notes: ValidationError[] }> {
+  const scope: ResolveScope = { inputs: withDefaults(d.inputs, sample), steps: {}, run: { id: SAMPLE_RUN_ID } };
+  const asks: { path: string; url: string }[] = [];
+  d.steps.forEach((s, k) => {
+    const node = registry[s.kind];
+    if (!node?.paid) return;
+    if (s.when !== undefined && (typeof s.when === "boolean" || parseRef(s.when)?.root === "inputs") && !whenValue(s.when, scope)) return;
+    const sh = shapes.get(s.key);
+    const fields: NodeInput[] = sh && "fields" in sh ? [...sh.fields.values()] : node.inputs;
+    const w = s.with ?? {};
+    for (const f of fields) {
+      if ((f.kind !== "upload" && f.kind !== "uploads") || f.accept !== "image" || !hasOwn(w, f.name)) continue;
+      // only what resolves before the run (the inputs, literals): a step's output is not there yet
+      if (refsIn(w[f.name]).some(({ ref }) => parseRef(ref)?.root !== "inputs")) continue;
+      const v = resolveValue(w[f.name], scope);
+      const urls = (Array.isArray(v) ? v : [v]).flatMap((x) =>
+        typeof x === "string" ? [x] : isObj(x) && typeof x.url === "string" ? [x.url] : [],
+      );
+      for (const url of urls) asks.push({ path: `${origins[k]}.with.${f.name}`, url });
+    }
+  });
+  const errors: ValidationError[] = [];
+  const notes: ValidationError[] = [];
+  const seen = new Map<string, Promise<PictureFacts | null>>();
+  await Promise.all(
+    asks.slice(0, PREFLIGHT_MAX_PICTURES).map(async ({ path, url }) => {
+      if (!seen.has(url)) seen.set(url, probePicture(url));
+      try {
+        const facts = await seen.get(url)!;
+        if (facts === null) return; // not on our storage: rule 12 already said so where it matters
+        const no = pictureProblem(facts, "This picture");
+        if (no) errors.push({ path, message: `${no} (${url.slice(url.lastIndexOf("/") + 1)})` });
+      } catch (e) {
+        notes.push({ path, message: `The picture ${url.slice(url.lastIndexOf("/") + 1)} could not be read (${e instanceof Error ? e.message : String(e)}), so its size and format were not checked.` });
+      }
+    }),
+  );
+  return { errors, notes };
 }
 
 function check(def: unknown, registry: NodeRegistry, opts: ValidateOptions, shapes: StepShapes | null): ValidationResult {

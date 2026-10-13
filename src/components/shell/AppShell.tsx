@@ -1,0 +1,85 @@
+"use client";
+
+// ONE shell for every app route (2026-08-13; Stone 2026-09-26; Hairline since slice U0, 2026-10-12 — moved here from
+// rail/AppShell.tsx). The dock went: every page now sits under the one glass strip (Hairline README "Global look",
+// round 7 CHANGES §1). .st-app = the ambient (the blurred still + its veil) · the strip · <main class="st-panel"> under
+// it (48 px down, full width; each page scrolls inside, never the document) · the phone's tab bar · the run hand-off
+// · the ONE toast host. Below 700 px the phone kit (design/handoff-phone-2026-10-12 "The phone system") takes over: the
+// 52 px phone strip (or the pushed one), the content between the strip and the 64 px TabBar (the only thing that
+// scrolls), the TabBar unless a task screen hides it (useHideTabBar → data-tabbar="off"). The pages keep their Stone internals (their own .st-head, panels) until their own slices.
+//
+// The (app) layout is a server component: it checks the user and reads, in one pass, the key state (the provider's
+// starting answer — no mount fetch), the account's name + email (the menu's identity) and the default ambient still
+// (the newest finished output's), and hands them in here.
+
+import { createContext, useContext, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import Ambient, { AmbientProvider } from "@/components/shell/Ambient";
+import { KeyMetaProvider } from "@/components/shell/KeyMeta";
+import { PhoneSlotsProvider, usePhoneSlots } from "@/components/shell/phoneSlots";
+import { pushedOf } from "@/components/shell/PhoneStrip";
+import Strip, { destOf, StripToolsProvider } from "@/components/shell/Strip";
+import TabBar, { phoneTabOf } from "@/components/shell/TabBar";
+import { RunHandoff } from "@/components/run/RunHandoff";
+import { ToastHost } from "@/components/ui/feedback";
+import type { KeyState } from "@/lib/atlasKeys";
+import { useReviewsWaiting } from "@/lib/reviews/client";
+
+// ── the account (A1, Daniel 2026-10-12: "the chatting icon shows a different letter than what the account letter actually
+//    shows") — the strip's account button and every avatar of the user read the same name (initialOf, KeyMeta.tsx) ──
+export type AccountInfo = { name: string; email: string | null };
+const AccountCtx = createContext<AccountInfo>({ name: "", email: null });
+export function AccountProvider({ account, children }: { account: AccountInfo; children: ReactNode }) {
+  return <AccountCtx.Provider value={account}>{children}</AccountCtx.Provider>;
+}
+/** The signed-in account's name (the profile's username, else the email) and email. */
+export function useAccount(): AccountInfo {
+  return useContext(AccountCtx);
+}
+
+// the tab a path lights — kept exported from here (scripts/models-page-golden.mts imports it from the shell)
+export { destOf };
+
+export default function AppShell({ initialKeyMeta, account, ambient, children }: {
+  /** The Atlas key state as the server read it (on error: no keys). */
+  initialKeyMeta: KeyState;
+  /** The account menu's identity (the profile's username, else the email). */
+  account: { name: string; email: string | null };
+  /** The default ambient still (null: the veil alone). */
+  ambient: string | null;
+  children: React.ReactNode;
+}) {
+  return (
+    <AccountProvider account={account}>
+      <KeyMetaProvider initial={initialKeyMeta}>
+        <AmbientProvider fallback={ambient}>
+          <StripToolsProvider>
+            <PhoneSlotsProvider>
+              <Frame account={account}>{children}</Frame>
+            </PhoneSlotsProvider>
+          </StripToolsProvider>
+        </AmbientProvider>
+      </KeyMetaProvider>
+    </AccountProvider>
+  );
+}
+
+function Frame({ account, children }: { account: { name: string; email: string | null }; children: React.ReactNode }) {
+  const pathname = usePathname() ?? "/";
+  const slots = usePhoneSlots();
+  const pushed = !!(slots.pushed ?? pushedOf(pathname));
+  // A1: the Agent tab's count = the reviews waiting for the user (live)
+  const waiting = useReviewsWaiting();
+  return (
+    <div className="st-app" data-tabbar={slots.tabBarHidden ? "off" : undefined}>
+      <Ambient />
+      <Strip pathname={pathname} name={account.name} email={account.email} reviewsWaiting={waiting} />
+      <main className="st-panel">{children}</main>
+      {!slots.tabBarHidden && <TabBar active={phoneTabOf(destOf(pathname), pushed)} reviewsWaiting={waiting} />}
+      {/* the run hand-off (every opener asks through useRunSheet → the editor's Run popover / a model's Playground page;
+          the Run sheet itself was retired, U8) and the ONE toast host (2026-10-08) */}
+      <RunHandoff />
+      <ToastHost />
+    </div>
+  );
+}

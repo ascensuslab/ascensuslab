@@ -53,6 +53,7 @@ export const definition: WorkflowDefinition = {
         response_format: "$steps.reading.outputs.response_format",
         usdOnRow: true,
       },
+      retry: { on: "transient", times: 1 }, // E1: once more on a timeout / an unreachable LLM / "Ran out of time" (never a refusal or a decline)
     },
     {
       key: "plan", kind: "script", title: "Plan the slides",
@@ -95,7 +96,8 @@ export const definition: WorkflowDefinition = {
         characterId: "$inputs.characterId",
         analysisUsd: "$item.analysisUsd",
       },
-      retry: { on: "declined", times: 1 },
+      // a declined slide sent again once (RB2) — and (E1) a "Ran out of time" one; once in all
+      retry: { on: ["declined", "transient"], times: 1 },
       timeoutS: 5400,
       onError: "skip",
       concurrency: 4,

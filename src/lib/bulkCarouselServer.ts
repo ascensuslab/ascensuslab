@@ -1,5 +1,5 @@
 // Bulk › Carousels (docs/BULK_CAROUSELS.md) — the two routes' cores, SERVER ONLY: createCarouselBatch
-// (POST /api/bulk/batch-carousel) and submitCarouselItem (POST /api/bulk/generate-carousel). The route
+// (Bulk's batch-carousel route) and submitCarouselItem (its generate-carousel route — both retired in U8, the MCP's carousel batch tools call these cores). The route
 // files only authenticate and answer; everything else is here, on the caller's service-role client, so
 // scripts/carousel-bulk-golden.mts runs it against a fake database. Each returns { status, body } — the
 // route answers exactly that. Nothing here is paid: the only paid steps are startCarousel's (the
@@ -53,7 +53,6 @@ import {
   type CarouselBatchParams,
   type CarouselItemParams,
 } from "@/lib/bulkCarousel";
-import { isKeyRefusal } from "@/lib/bulkUpscaleServer";
 import {
   DEFAULT_PLAN,
   copyPlan,
@@ -97,7 +96,7 @@ const notHerFace = (name: string) => `That face picture isn't ${name}'s`;
 const noFace = (name: string) => `${name} has no face picture`;
 
 // ── startCarousel's boundary (src/lib/carousel/start.ts, Slice A2) ──────────
-/** What startCarousel takes (PLAN.md "POST /api/carousel" + the bulk link). */
+/** What startCarousel takes (PLAN.md "POST /api/carousel" — the Studio's route until U8 — + the bulk link). */
 export type StartCarouselInput = {
   body: { ids: string[]; photoUrl: string; characterId: string; faceAssetId?: string; styles: CarouselStyle[]; perStyle: number; counts?: CarouselCounts };
   deadlineMs?: number;
@@ -120,7 +119,7 @@ const realStart: StartCarouselFn = async (admin, userId, input) => {
 /** One photo as the batch takes it (the body's, checked). */
 export type CarouselPhotoIn = { url: string; name?: string; width?: number; height?: number };
 
-/** `photos` of /api/bulk/batch-carousel → the checked photos, or the 400's words: 1–50 · every photo a
+/** `photos` of a carousel batch's create → the checked photos, or the 400's words: 1–50 · every photo a
  *  file in THIS user's own folders on our storage (named: its name in quotes, else "Photo n") · the
  *  same URL twice (named). Bad sizes are dropped; names cut to 200. Pure. */
 export function readCarouselPhotos(raw: unknown, userId: string): { ok: true; photos: CarouselPhotoIn[] } | { ok: false; error: string } {
@@ -152,8 +151,14 @@ export function readCarouselPhotos(raw: unknown, userId: string): { ok: true; ph
   return { ok: true, photos };
 }
 
-// ── POST /api/bulk/batch-carousel ────────────────────────────────────────────
-/** POST /api/bulk/batch-carousel's core (see the header). Body `{ characterId, faceAssetId?, plan:
+/** The Atlas start's words for a key refused at the submit (401 / 403) — the batch stops, no photo is blamed. Pure.
+ *  2026-10-06 (docs/MODELS.md §3 E): the words are `The key "<name>" was refused (HTTP …)`; rows failed before keep
+ *  the older `Atlas refused the key "<name>"`, so both match. (Lived in Bulk › Upscale's server core until Bulk was
+ *  retired — Hairline U8, 2026-10-13.) */
+export const isKeyRefusal = (error: string): boolean => /^(?:The key ".*" was refused \(HTTP |Atlas refused the key ")/.test(error);
+
+// ── a carousel batch's create ────────────────────────────────────────────────
+/** A carousel batch's create (see the header; the MCP's create_carousel_batch). Body `{ characterId, faceAssetId?, plan:
  *  { styles, perStyle }, photos: [{ url, name?, width?, height? }] }` → 200 { batchId, total }. */
 export async function createCarouselBatch(admin: SupabaseClient, userId: string, raw: unknown): Promise<RouteAnswer> {
   const body: Obj = isObj(raw) ? raw : {};
@@ -242,7 +247,7 @@ export async function createCarouselBatch(admin: SupabaseClient, userId: string,
   return answer(200, { batchId, total: n });
 }
 
-// ── POST /api/bulk/generate-carousel ─────────────────────────────────────────
+// ── a photo's submit ─────────────────────────────────────────────────────────
 /** A slide row of this item as the belt reads it. */
 export type ItemSlideRow = { id: string; status: string; created_at: string; provider_job_id: string | null; params: unknown };
 
@@ -297,7 +302,7 @@ export function allKeyRefused(jobs: readonly unknown[]): string | null {
 const isNotConfigured = (r: { status: number; error: string; generationIds?: string[] }): boolean =>
   r.status === 500 && !(r.generationIds?.length) && /OPENROUTER_API_KEY|not configured|isn't set up|not set up/i.test(r.error);
 
-/** POST /api/bulk/generate-carousel's core (see the header). `budgetMs` = what startCarousel may still
+/** A photo's submit (see the header; the MCP's run_carousel_batch). `budgetMs` = what startCarousel may still
  *  take (the route's budget less what has passed since its request began); `start` = the golden's
  *  stand-in for startCarousel (absent = the real one). */
 export async function submitCarouselItem(

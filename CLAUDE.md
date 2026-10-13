@@ -8,7 +8,10 @@ current task points at. Don't re-derive or ask what those already record.
 **Realstagram** (realstagram.ai, Vercel, invite-only, accounts provisioned by hand) makes Instagram-style
 videos of saved AI characters: **Wan 3.0 on Atlas Cloud** on each user's own key (BYOK), prompts composed
 from Daniel's templates with an optional "Prompt enhance" step (Gemini 3.8 Flash via OpenRouter, app
-spend ≈ $0.01). Stack: Next 16 / React 19, Supabase (RLS select-own, service-role writes), Cloudflare R2
+spend ≈ $0.01). **Since the Hairline redesign (2026-10-13, branch `hairline`; plan `docs/HAIRLINE_PLAN.md`):** users work in the
+Feed (every output), Workflows (the editor is the library; a run starts from its Run popover) and the Agent tab (reviews;
+the agent drives the MCP); Playground, Characters + the Library, Trending (display only) and History (runs merged in)
+around them. The Studio, the bars, Bulk and `/models` are gone (redirects); there is no manual mode. Stack: Next 16 / React 19, Supabase (RLS select-own, service-role writes), Cloudflare R2
 (`storage.realstagram.ai`). The older **image** pipeline (Krea2 → RunPod serverless → R2, "dev mode") was
 **REMOVED 2026-09-26** on Daniel's decision (Krea2 needs an overhaul; a new model is to be researched). It
 stays visible at the git tag `image-pipeline-final` and in `archive/image-pipeline/` (README = how it worked,
@@ -44,9 +47,9 @@ the RunPod contract, the docs and Krea2 workflow JSONs). Old image rows still re
   `archive/image-pipeline/workflows/`).
 - **Commit and push only on Daniel's explicit word.** Author `DanielBartolic <daniel.bartolic@gmail.com>`
   (Vercel silently rejects other author emails). Deploy verify: take the `/login` etag before the push,
-  watch `curl -sI https://www.realstagram.ai/login` flip, **then hit one sharp route (`GET /api/video`) and
+  watch `curl -sI https://www.realstagram.ai/login` flip, **then hit one sharp route (`GET /api/workflows` — its module graph loads sharp; `/api/video` was retired 2026-10-13) and
   one ffmpeg route (`POST /api/video/trim`) logged in** — Vercel-only failures (native modules, npm 11's
-  blocked install scripts) show only in prod (2026-09-26 lesson; `design/showcase/prod-api-check.mjs`).
+  blocked install scripts) show only in prod (2026-09-26 lesson; `design/showcase/prod-api-session-check.mjs`).
 - **No paid generation by agents or by Fable** (the auto-mode classifier blocks Fable too): Daniel runs
   paid gates in the UI; Fable verifies via the DB (service key), R2 HEAD and ffmpeg. One ≈ $0.01
   Prompt-enhance call is allowed in a walk when the brief says so.
@@ -56,7 +59,7 @@ the RunPod contract, the docs and Krea2 workflow JSONs). Old image rows still re
 
 ## Contracts (where the detail lives)
 - Image (Qwen 2.1 BFS swap on RunPod, 2026-09-29): `docs/SWAP_QWEN21.md` (worker contract, routes, the one-click flow, the
-  Studio UI as built), `docs/SWAP_PROMPT.md` (the prompt writer), `docs/BULK_SWAP.md` (Bulk › Photos); the worker repo is
+  Studio UI as built — the Studio itself was retired 2026-10-13), `docs/SWAP_PROMPT.md` (the prompt writer), `docs/BULK_SWAP.md` (Bulk › Photos); the worker repo is
   `~/Projects/qwen21-bfs-worker` (`github.com/workordie/qwen21-bfs-worker`).
 - Video: `docs/WAN30_PORT.md` (the Wan 3.0 port), `docs/CHARACTERS_BULK_WAN.md` (characters, wardrobe,
   Bulk clips, props + editable prompt, per-clip looks, thumbnail), `docs/REDESIGN_2026-09.md` (the Stone

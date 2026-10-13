@@ -23,12 +23,18 @@
 // readWardrobeLabels (pure check + merge) and writeWardrobeLabels. Daniel: tags live in ONE place in the app — the
 // finder's search box matches them; nothing else in the UI shows them. LABEL_SHAPE_WORDS / LABELS_INPUT /
 // TAGS_INPUT are shared with save_to_wardrobe (act.ts).
+//
+// REFERENCES PER USE (E2, 2026-10-12, phase-ar): character_asset_add / character_asset_update take `for_use` (any ·
+// video · image · a model id — checked against the catalog with knownForUse: an id or a family such as
+// alibaba/wan-3.0-prime, or a GPU worker id) and `label` (a short name, ≤ 80); assetView shows both. The rule a job
+// follows (pickAsset, src/lib/characters.ts) is stated in FOR_USE_RULE, the one sentence every tool that mentions it uses.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { CHARACTER_ROLES, type CharacterAsset, type CharacterRole } from "@/lib/characters";
+import { ASSET_LABEL_MAX, CHARACTER_ROLES, forUseOf, type CharacterAsset, type CharacterRole } from "@/lib/characters";
 import {
   addCharacterAsset,
+  readAssetUse,
   createCharacter,
   deleteCharacter,
   deleteCharacterAsset,
@@ -41,16 +47,20 @@ import {
 import { answer, characterView } from "@/lib/mcp/tools/read";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { isUserFile } from "@/lib/mcp/wanJobBuild";
+import { knownForUse } from "@/lib/workflows/nodes/character";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import type { WanRatio, WanResolution } from "@/lib/wan/types";
-import { WARDROBE_FOLDER_ERROR, folderTree, itemsIn, type WardrobeItem } from "@/lib/wardrobe";
+import { LIBRARY_TOP, WARDROBE_FOLDER_ERROR, folderTree, itemsIn, libraryPath, type WardrobeItem } from "@/lib/wardrobe";
 import {
   WARDROBE_MAX_LABELS_BYTES,
   WARDROBE_MAX_TAG,
   WARDROBE_MAX_TAGS,
   readWardrobeLabels,
   writeWardrobeLabels,
+  checkLibraryPicture,
   deleteWardrobeItem,
+  ensureAgentFolder,
+  getWardrobeItemForUser,
   listWardrobeForUser,
   listWardrobeItemsByIds,
   readRenameFolder,
@@ -68,6 +78,7 @@ export const wardrobeView = (i: WardrobeItem): Obj => ({
   id: i.id,
   kind: i.kind,
   folder: i.folder,
+  ...(i.made_by ? { made_by: i.made_by } : {}),
   name: i.name,
   url: i.url,
   width: i.width,
@@ -86,6 +97,8 @@ export const assetView = (a: CharacterAsset): Obj => ({
   name: a.name,
   is_default: a.is_default,
   sort: a.sort,
+  for_use: forUseOf(a),
+  label: a.label ?? null,
   width: a.width,
   height: a.height,
 });
@@ -179,6 +192,23 @@ const LABEL_MODE = z
   );
 const TEXT = z.string().max(10_000);
 
+// E2 (phase-ar): what a picture is for, and its short name
+const FOR_USE_INPUT = z
+  .string()
+  .max(200)
+  .nullable()
+  .optional()
+  .describe(
+    'What this picture is for: "any" (default), "video", "image", or a model id — a list_models id or its family, e.g. "alibaba/wan-3.0-prime" ' +
+      '(also serves its reference-to-video), or "qwen21-bfs" (the Image swap). null or "" = "any".',
+  );
+const LABEL_INPUT = z
+  .string()
+  .max(ASSET_LABEL_MAX)
+  .nullable()
+  .optional()
+  .describe(`A short name you or the owner give it, e.g. "28 Sep sheet" (one line, ≤ ${ASSET_LABEL_MAX}); null or "" clears it.`);
+
 export const MANAGE_SHAPES = {
   wardrobe_update: {
     id: uuid("id").describe("The wardrobe item (an `id` from list_wardrobe)."),
@@ -188,17 +218,26 @@ export const MANAGE_SHAPES = {
       .max(200)
       .nullable()
       .optional()
-      .describe('Move it to this folder of its tab, e.g. "gym" or "anna/dresses"; "" or null = the top. Moved without a sort, it goes last there.'),
+      .describe(
+        'Move it to this Library folder, e.g. "gym" or "anna/dresses" — under its kind\'s top folder ("gym" for an outfit = "outfits/gym"; a path ' +
+          'starting with outfits / backgrounds / props is used as given); "" or null = the kind\'s top folder. Moved without a sort, it goes last there.',
+      ),
     sort: z.number().int().min(-2_147_483_647).max(2_147_483_647).optional().describe("Its place in its folder (lower first)."),
   },
   wardrobe_rename_folder: {
     kind: KIND.describe("The tab the folder is in: outfit, background or misc (folders are per tab)."),
-    from: z.string().min(1).max(200).describe('The folder to rename, e.g. "gym" (its subfolders follow).'),
-    to: z.string().min(1).max(200).describe('Its new path, e.g. "fitness" or "2026/gym" (not inside itself).'),
+    from: z.string().min(1).max(200).describe('The folder to rename, e.g. "gym" = "outfits/gym" for kind outfit (its subfolders follow).'),
+    to: z.string().min(1).max(200).describe('Its new path under the same top folder, e.g. "fitness" or "2026/gym" (not inside itself).'),
   },
   wardrobe_move: {
     ids: z.array(uuid("ids[]")).min(1).max(100).describe("The wardrobe items to move (ids from list_wardrobe), 1–100."),
-    folder: z.string().max(200).describe('The folder they go to, in each item\'s own tab; "" = the top. They go last there, in this order.'),
+    folder: z
+      .string()
+      .max(200)
+      .describe(
+        'The folder they go to, under each item\'s own top folder ("gym" → "outfits/gym" for an outfit, "props/gym" for a misc item; a path ' +
+          'starting with outfits / backgrounds / props is used as given); "" = the top folder. A new folder is marked as the agent\'s. They go last there, in this order.',
+      ),
   },
   wardrobe_delete: {
     ids: z.array(uuid("ids[]")).min(1).max(100).describe("The wardrobe items to remove (ids from list_wardrobe), 1–100."),
@@ -247,13 +286,17 @@ export const MANAGE_SHAPES = {
         "A picture ALREADY on your storage (https://storage.realstagram.ai/…): a list_wardrobe / list_characters url, a generate_image output, " +
           "or a local file put there first with presign_upload (scope {kind: \"refs\", character_id}). This tool records it; it uploads nothing.",
       ),
-    name: z.string().max(200).optional().describe('A label for this version, e.g. "v2 short hair".'),
+    name: z.string().max(200).optional().describe('A name for this version, e.g. "v2 short hair".'),
     make_default: z.boolean().optional().describe("Make it the role's ★ default (the first picture of a role always is)."),
+    for_use: FOR_USE_INPUT,
+    label: LABEL_INPUT,
   },
   character_asset_update: {
     id: uuid("id").describe("The picture (an asset `id` from list_characters → assets)."),
     is_default: z.literal(true).optional().describe("true = make it its role's ★ default (to change the default, set it on another picture)."),
     sort: z.number().int().min(-2_147_483_647).max(2_147_483_647).optional().describe("Its place among the role's versions (lower first)."),
+    for_use: FOR_USE_INPUT,
+    label: LABEL_INPUT,
   },
   character_asset_delete: {
     id: uuid("id").describe("The picture to remove (an asset `id` from list_characters → assets)."),
@@ -283,6 +326,17 @@ export const MANAGE_SHAPES = {
   },
 } as const;
 
+/** E2: the picker rule in one sentence (the tools' descriptions; docs/MCP.md) */
+export const FOR_USE_RULE =
+  "For each role a job uses the picture whose for_use is the consuming model (an id or its family, e.g. alibaba/wan-3.0-prime), " +
+  "else the one tagged with the model's kind (video / image), else the ★ default — a ref_assets pick always wins.";
+/** E2: read for_use / label (a model tag must be a catalog id or family, or a GPU worker) → the core's fields, or a refusal */
+function assetUse(args: { for_use?: string | null; label?: string | null }): { forUse?: string; label?: string | null } {
+  const got = readAssetUse(args, knownForUse);
+  if ("error" in got) throw new McpRefusal(got.error);
+  return got;
+}
+
 const DELETE_WORDS = "Only after the owner asked for this deletion in the chat (confirm: true). Free; refused while the agent is switched off.";
 
 // ── registration ─────────────────────────────────────────────────────────────────────────────────────
@@ -306,8 +360,16 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
         if (folder.folder === undefined && name.name === undefined && args.sort === undefined) {
           throw new McpRefusal("Nothing to change: give name, folder or sort.");
         }
+        // E3 (phase-ap): the folder under the item's kind's top folder ("gym" → "outfits/gym"); a new one is the agent's
+        let path = folder.folder;
+        if (path !== undefined) {
+          const had = await getWardrobeItemForUser(ctx.admin, ctx.userId, args.id.toLowerCase());
+          if (!had) throw new McpRefusal("No wardrobe item with that id in your account (list_wardrobe has the ids).");
+          path = libraryPath(had.kind, path);
+          await ensureAgentFolder(ctx.admin, ctx.userId, path);
+        }
         const item = await updateWardrobeItem(ctx.admin, ctx.userId, args.id.toLowerCase(), {
-          folder: folder.folder,
+          folder: path,
           sort: args.sort,
           name: name.name,
         });
@@ -328,12 +390,20 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
     },
     async (args) =>
       answer("wardrobe_rename_folder", async () => {
-        const read = readRenameFolder({ kind: args.kind, from: args.from, to: args.to });
+        const raw = readRenameFolder({ kind: args.kind, from: args.from, to: args.to });
+        if ("error" in raw) throw new McpRefusal(`Not renamed: ${raw.error}`);
+        // E3 (phase-ap): both under the kind's top folder; the three top folders keep their names
+        const tops = Object.values(LIBRARY_TOP) as string[];
+        const [from, to] = [libraryPath(raw.kind, raw.from), libraryPath(raw.kind, raw.to)];
+        if (tops.includes(from) || tops.includes(to)) {
+          throw new McpRefusal("Not renamed: the three top folders (outfits, backgrounds, props) keep their names — rename a folder inside one.");
+        }
+        const read = readRenameFolder({ kind: raw.kind, from, to });
         if ("error" in read) throw new McpRefusal(`Not renamed: ${read.error}`);
         const out = await renameWardrobeFolder(ctx.admin, ctx.userId, read);
         if ("error" in out) throw new McpRefusal(`Not renamed: ${out.error}`);
         if (out.moved === 0 && read.to !== read.from) {
-          throw new McpRefusal(`Nothing moved: the ${read.kind} tab has no folder "${read.from}" (list_wardrobe → folders).`);
+          throw new McpRefusal(`Nothing moved: there is no ${read.kind} folder "${read.from}" (list_wardrobe → paths).`);
         }
         const all = await listWardrobeForUser(ctx.admin, ctx.userId, read.kind);
         return {
@@ -362,15 +432,20 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
         const folder = readWardrobeFolder(args.folder);
         if (!folder.ok) throw new McpRefusal(`Nothing moved: ${WARDROBE_FOLDER_ERROR}`);
         const items = await ownWardrobeItems(ctx, args.ids, "moved");
+        // E3 (phase-ap): each item into the folder under ITS kind's top folder ("gym" → "outfits/gym" / "props/gym");
+        // a folder that did not exist is made first, marked as the agent's
+        const pathOf = (it: WardrobeItem) => libraryPath(it.kind, folder.folder ?? "");
+        const made: string[] = [];
+        for (const p of [...new Set(items.map(pathOf))]) if (await ensureAgentFolder(ctx.admin, ctx.userId, p)) made.push(p);
         const out: Obj[] = [];
         let moved = 0;
         for (const it of items) {
-          const now = await updateWardrobeItem(ctx.admin, ctx.userId, it.id, { folder: folder.folder });
+          const now = await updateWardrobeItem(ctx.admin, ctx.userId, it.id, { folder: pathOf(it) });
           if (!now) continue; // removed in between
           if (now.folder !== it.folder) moved++;
           out.push(wardrobeView(now));
         }
-        return { moved, folder: folder.folder ?? "", items: out };
+        return { moved, folders: [...new Set(items.map(pathOf))], ...(made.length ? { new_folders: made } : {}), items: out };
       }),
   );
 
@@ -499,24 +574,33 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
         "Record a picture as a new version of a character's face, body or expressions sheet. The picture must ALREADY be on your storage — " +
         "this tool uploads nothing: use a url you have (list_wardrobe, list_characters, a generate_image output, copy_trending_media), or put a " +
         "local file there first with presign_upload (scope {kind: \"refs\", character_id}). The first picture of a role, or make_default, becomes " +
-        "the ★ default. Free. Answers the picture and the character as list_characters shows it.",
+        "the ★ default. for_use tags what it is for (e.g. a second expression sheet for videos only); label names it. " + FOR_USE_RULE + " " +
+        "Free. Answers the picture and the character as list_characters shows it.",
       inputSchema: MANAGE_SHAPES.character_asset_add,
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async (args) =>
       answer("character_asset_add", async () => {
         const characterId = args.character_id.toLowerCase();
+        const use = assetUse(args);
+        const url = args.url.trim();
+        const own = ownPictureError(url, ctx.userId, "url");
+        if (own) throw new McpRefusal(`Not added: ${own}`);
+        // E3 pre-flight: JPEG / PNG / WebP, ≥ 240 × 240 px, read from the file (never converted or upscaled)
+        const pic = await checkLibraryPicture(url);
+        if (!pic.ok) throw new McpRefusal(`Not added: ${pic.error}`);
         const out = await addCharacterAsset(
           ctx.admin,
           ctx.userId,
           {
             characterId,
             role: args.role,
-            url: args.url.trim(),
+            url,
             name: (args.name ?? "").trim().slice(0, 200) || null,
-            width: null,
-            height: null,
+            width: pic.width,
+            height: pic.height,
             makeDefault: args.make_default === true,
+            ...use,
           },
           (url) => ownPictureError(url, ctx.userId, "url"),
         );
@@ -530,19 +614,24 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
     {
       title: "Edit a character picture",
       description:
-        "Make a picture its role's ★ default (is_default: true — the previous default stops being one) and/or reorder it among the role's " +
-        "versions (sort). Free. Answers the picture and the character as list_characters shows it.",
+        "Make a picture its role's ★ default (is_default: true — the previous default stops being one), reorder it among the role's " +
+        "versions (sort), tag what it is for (for_use: any · video · image · a model id) and/or name it (label). " + FOR_USE_RULE + " " +
+        "Free. Answers the picture and the character as list_characters shows it.",
       inputSchema: MANAGE_SHAPES.character_asset_update,
       annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async (args) =>
       answer("character_asset_update", async () => {
-        if (args.is_default === undefined && args.sort === undefined) throw new McpRefusal("Nothing to change: give is_default: true or sort.");
+        if (args.is_default === undefined && args.sort === undefined && args.for_use === undefined && args.label === undefined) {
+          throw new McpRefusal("Nothing to change: give is_default: true, sort, for_use or label.");
+        }
+        const use = assetUse(args);
         const id = readUuid(args.id);
         const asset = id
           ? await updateCharacterAsset(ctx.admin, ctx.userId, id, {
               ...(args.is_default === true ? { isDefault: true as const } : {}),
               ...(args.sort !== undefined ? { sort: args.sort } : {}),
+              ...use,
             })
           : null;
         if (!asset) throw new McpRefusal(NO_ASSET);

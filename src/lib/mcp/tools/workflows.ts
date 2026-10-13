@@ -39,7 +39,11 @@
 //   get_run           while the run is live a nudge (advanceDueRuns for this user, ≤ 10 s), then the RunView — an llm
 //                     step with its literal `request` / `response` (lifted out of its outputs), a script step with its
 //                     `inputs` (the step row's, less `code` / `ports`) beside its outputs; a string over 20 000
-//                     characters cut ("… (+N chars)") and said so
+//                     characters cut ("… (+N chars)") and said so. E1 (2026-10-12): a paid step also says `references`
+//                     (the character pictures its job was sent with); a batch's children map each item to its source and
+//                     its outputs { run_id, item_index, label, status, inputs (the item's own values), outputs
+//                     [{ generation_id, url, poster_url, status, error }] } (readChildLinks + readJobBriefs; run_workflow's
+//                     items[i].label)
 //   wait_for_run      its FIRST advance gets the whole window (timeout − 2 s: with the default 50 s that is ≥ 45 s =
 //                     paidStartMinLeftMs, so a waiting paid step starts right there — run_workflow's 40 s cannot start one),
 //                     then short nudges + a re-read every 3 s until done / failed / cancelled / paused, or timeout_seconds (≤ 50)
@@ -60,12 +64,13 @@ import { z } from "zod";
 import { ownsCharacter } from "@/lib/charactersServer";
 import { claimDecision, claimIds } from "@/lib/mcp/tools/act";
 import { echoInputs, fieldView } from "@/lib/mcp/tools/models";
-import { answer, noProvider, wordsOf } from "@/lib/mcp/tools/read";
+import { STATUS_WORD, answer, noProvider, wordsOf } from "@/lib/mcp/tools/read";
+import { releasing } from "@/lib/mcp/guard";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 // pure and client-safe (two JSON files): an llm step's model named ("Gemini 3.8 Flash")
 import { DEFAULT_LLM, getLlmModel } from "@/lib/workflows/llmCatalog";
 // the system library's words (store.ts SYSTEM_WORDS — a value; the store's own chain is light: ids, expand, types)
-import { SYSTEM_WORDS } from "@/lib/workflows/store";
+import { ITEM_LABEL_MAX, SYSTEM_WORDS } from "@/lib/workflows/store";
 import {
   BUILTIN_PREFIX,
   RUN_STATUSES,
@@ -146,6 +151,9 @@ export type WorkflowsDeps = {
   listRuns: typeof Store.listRuns;
   getSteps: typeof Store.getSteps;
   listChildren: typeof Store.listChildren;
+  /** E1: a batch's items → the jobs their steps linked; the jobs → status, first output, error, references */
+  readChildLinks: typeof Store.readChildLinks;
+  readJobBriefs: typeof Store.readJobBriefs;
   /** pure: loaded before a tool runs (withPure) */
   runView: typeof Store.runView;
   saveWorkflow: typeof Store.saveWorkflow;
@@ -204,6 +212,8 @@ const DEFAULTS: WorkflowsDeps = {
   listRuns: async (...a) => (await store()).listRuns(...a),
   getSteps: async (...a) => (await store()).getSteps(...a),
   listChildren: async (...a) => (await store()).listChildren(...a),
+  readChildLinks: async (...a) => (await store()).readChildLinks(...a),
+  readJobBriefs: async (...a) => (await store()).readJobBriefs(...a),
   runView: () => {
     throw new Error("runView: the store is loaded first (withPure)");
   },
@@ -261,7 +271,7 @@ export const DEFINITION_HELP =
   "A definition is JSON: {name, version (1), slug?, description?, inputs: [{key, type (text · number · boolean · select · image · " +
   "video · audio · file · character · outfit · background · asset · trending · json · list), required?, default?, options?, min? / max?, " +
   "description?}], steps: [{key, kind (a node — list_workflows {nodes: true} lists them with their fields), title?, with: {field: a value " +
-  'or a reference}, map?, when?, retry? {times ≤ 3}, timeoutS?, onError? fail | skip}], outputs: [{key, from}]}. A reference: "$inputs.clip", ' +
+  'or a reference}, map?, when?, retry? {on? (transient — the default: a timeout, an unreachable model, a \"Ran out of time\" before anything was sent · declined · any · [transient, declined]), times ≤ 3}, timeoutS?, onError? fail | skip}], outputs: [{key, from}]}. A reference: "$inputs.clip", ' +
   '"$steps.<key>.outputs.<name>" (that step runs first), "$item" inside a map step, "$run.id"; a literal starting with $ is {"$literal": "…"}. ' +
   'A step of kind "workflow" with with.workflow = "builtin:video" (or one of yours) runs that workflow inside this one. RAW: every ' +
   "model call is ONE llm step whose fields are the request (model, system, user with {{blanks}} or parts, files, temperature, " +
@@ -358,7 +368,13 @@ export function capStrings(v: unknown, cut: { n: number } = { n: 0 }, max = VIEW
 const SCRIPT_OWN_FIELDS = new Set(["code", "ports"]);
 /** a step of a run as the store views it, + the step row's resolved fields (readView adds them for a script step —
  *  StepView itself carries none, docs: S5 NOTES §Glue) */
-export type StepViewWithInputs = StepView & { inputs?: Record<string, unknown> | null };
+export type StepViewWithInputs = StepView & {
+  inputs?: Record<string, unknown> | null;
+  /** E1: a paid step — the character pictures its job was sent with (the row's params.references) */
+  references?: Record<string, unknown> | null;
+};
+/** E1: a run view + what get_run's children map needs: each item's jobs (by child run id) and the jobs read */
+export type RunViewPlus = RunView & { links?: Map<string, string[]>; jobs?: Map<string, Store.JobBrief> };
 
 /** One step of a run (a map step's children carry map_index). RAW (S5): an llm step's `request` (the body as sent,
  *  each file as { file, bytes, mime, … }) and `response` ({ content, finish_reason, model, usage }) are lifted out of its
@@ -389,6 +405,7 @@ export function stepView(s: StepViewWithInputs): Obj {
     ...(s.generationIds?.length ? { generation_ids: s.generationIds } : {}),
     usd: r6(s.usd ?? 0),
     error: s.error ? clean(s.error) : null,
+    ...(s.references ? { references: s.references } : {}),
     ...("inputs" in lifted ? { inputs: lifted.inputs } : {}),
     ...("request" in lifted ? { request: lifted.request, response: lifted.response } : {}),
     outputs,
@@ -409,8 +426,36 @@ export function runHint(v: Pick<RunView, "status" | "stopAfter" | "error">): str
   return null;
 }
 
+/** E1 (2026-10-12, docs/HAIRLINE_2026-10.md §5.5 (4)): one item of a batch → its source and its outputs — run_id,
+ *  item_index, label (run_workflow's items[i].label), status, inputs (the item's own values, as given), outputs (every
+ *  job its steps sent: generation_id, url, poster_url (a video's still), status, error). `id` stays (= run_id). */
+export function childView(c: NonNullable<RunView["children"]>[number], v: Pick<RunViewPlus, "links" | "jobs">): Obj {
+  const out = (v.links?.get(c.id) ?? []).map((gid) => {
+    const j = v.jobs?.get(gid);
+    return {
+      generation_id: gid,
+      url: j?.url ?? null,
+      poster_url: j?.posterUrl ?? null,
+      status: j ? (STATUS_WORD[j.status] ?? j.status) : "gone",
+      error: j?.error ? clean(j.error) : null,
+    };
+  });
+  return {
+    run_id: c.id,
+    id: c.id,
+    item_index: c.itemIndex,
+    label: c.label ?? null,
+    status: c.status,
+    inputs: echoInputs(c.inputs ?? {}),
+    outputs: out,
+    error: c.error ? clean(c.error) : null,
+    cost: costView(c.cost),
+    counts: c.counts,
+  };
+}
+
 /** A run as the agent reads it (get_run, wait_for_run, run_workflow, cancel_run, continue_run). */
-export function runViewAnswer(v: RunView): Obj {
+export function runViewAnswer(v: RunViewPlus): Obj {
   const hint = runHint(v);
   return {
     id: v.id,
@@ -425,19 +470,10 @@ export function runViewAnswer(v: RunView): Obj {
     error: v.error ? clean(v.error) : null,
     stop_after: v.stopAfter ?? null,
     steps: (v.steps ?? []).map(stepView),
-    ...(v.children
-      ? {
-          children: v.children.map((c) => ({
-            id: c.id,
-            item_index: c.itemIndex,
-            status: c.status,
-            error: c.error ? clean(c.error) : null,
-            cost: costView(c.cost),
-            counts: c.counts,
-          })),
-        }
-      : {}),
+    ...(v.children ? { children: v.children.map((c) => childView(c, v)) } : {}),
     note: v.note ?? null,
+    // E5 (docs/WORKER.md): who advances the run — the worker task ("trigger") or the minute tick
+    ...(v.worker ? { worker: v.worker } : {}),
     created_at: v.createdAt,
     started_at: v.startedAt ?? null,
     finished_at: v.finishedAt ?? null,
@@ -772,7 +808,8 @@ const itemsZ = z
   .array(z.record(z.unknown()))
   .max(WORKFLOW_LIMITS.maxItems, WORKFLOW_WORDS.tooManyItems)
   .describe(
-    `A batch: one run per item (≤ ${WORKFLOW_LIMITS.maxItems}), each item's values merged over inputs — e.g. [{clip: "<url 1>"}, {clip: "<url 2>"}]. ` +
+    `A batch: one run per item (≤ ${WORKFLOW_LIMITS.maxItems}), each item's values merged over inputs — e.g. [{clip: "<url 1>", label: "post 123"}, {clip: "<url 2>"}]. ` +
+      `An item may carry label (≤ ${ITEM_LABEL_MAX} characters: a post id, a file name — not an input; get_run's children show it beside the item's source and outputs). ` +
       "The estimate and the daily budget count every item.",
   );
 const noteZ = z
@@ -866,7 +903,10 @@ export const WORKFLOW_SHAPES = {
       .min(1)
       .max(WORKFLOW_LIMITS.maxConcurrency)
       .optional()
-      .describe(`A batch: how many items run at once (1–${WORKFLOW_LIMITS.maxConcurrency}, default ${WORKFLOW_LIMITS.defaultConcurrency}).`),
+      .describe(
+        `A batch: how many items run at once. Default ${WORKFLOW_LIMITS.defaultConcurrency} (${WORKFLOW_LIMITS.defaultConcurrency} at a time when you leave it out), ` +
+          `at most ${WORKFLOW_LIMITS.maxConcurrency}, at least 1.`,
+      ),
     preset_id: uuid("preset_id").optional().describe("Start from a saved preset's values (list_presets); `inputs` override them. Alone it names the workflow too."),
     character_id: uuid("character_id").optional().describe("The character this run is for (an id from list_characters) — recorded on the run and its jobs; it does not change the inputs."),
     note: noteZ,
@@ -906,7 +946,7 @@ export const WORKFLOW_SHAPES = {
     confirm: z
       .boolean()
       .optional()
-      .describe("true = cancel now. Without it nothing is cancelled: the answer says what is in flight (jobs already sent finish and are billed) and what would stop."),
+      .describe("Required to cancel: pass confirm: true. Without it nothing is cancelled — the answer says what is in flight (jobs already sent finish and are billed), what would stop, and the exact call to make."),
   },
   continue_run: {
     id: runIdZ,
@@ -975,6 +1015,10 @@ function answerW(tool: string, work: () => Promise<Obj>) {
 }
 
 export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<WorkflowsDeps> = {}): void {
+  /** answerW() + the guard's claims closed when the call ends (phase-aw, Hairline E3 — guard.ts releasing; Fable's glue
+   *  2026-10-13): continue_run's claim has no row to cover it, and a deleted run un-covers run_workflow's — without this
+   *  each held a job slot for 6 min. */
+  const paidW = releasing(ctx.guard, answerW);
   const base: WorkflowsDeps = { ...DEFAULTS, ...deps };
   let loaded: WorkflowsDeps | null = null;
   /** the deps with the pure parts loaded (once per request) */
@@ -1021,7 +1065,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     return cid;
   }
 
-  async function readView(d: WorkflowsDeps, id: string): Promise<RunView | null> {
+  async function readView(d: WorkflowsDeps, id: string): Promise<RunViewPlus | null> {
     const run = await d.getRun(ctx.admin, ctx.userId, id);
     if (!run) return null;
     const [steps, children] = await Promise.all([
@@ -1031,14 +1075,33 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     const view = d.runView(run, steps, children);
     // RAW (S5): a script step's inputs as it ran with them — the step row's resolved fields (StepView has none)
     const rowInputs = new Map(steps.map((r) => [`${r.key}#${r.map_index ?? ""}`, r.inputs ?? null]));
+    // E1: the jobs — the paid steps' (their references) and, for a batch, every item's (the children map); a read
+    // that fails leaves them out (the run itself still answers)
+    let links = new Map<string, string[]>();
+    let jobs = new Map<string, Store.JobBrief>();
+    try {
+      if (children?.length) links = await d.readChildLinks(ctx.admin, children.map((c) => c.id));
+      const ids = [...steps.flatMap((r) => [...(r.generation_id ? [r.generation_id] : []), ...(r.generation_ids ?? [])]), ...[...links.values()].flat()];
+      if (ids.length) jobs = await d.readJobBriefs(ctx.admin, ctx.userId, ids);
+    } catch (e) {
+      console.error(`mcp workflows: the run's jobs were not read: ${wordsOf(e)}`);
+    }
+    const refsOf = (sv: StepView): Record<string, unknown> | null => {
+      const first = sv.generationId ?? sv.generationIds?.[0] ?? null;
+      return first ? (jobs.get(first)?.references ?? null) : null;
+    };
     return {
       ...view,
-      steps: (view.steps ?? []).map((sv): StepViewWithInputs =>
-        sv.kind === "script" && !("inputs" in sv) ? { ...sv, inputs: rowInputs.get(`${sv.key}#${sv.mapIndex ?? ""}`) ?? null } : sv,
-      ),
+      links,
+      jobs,
+      steps: (view.steps ?? []).map((sv): StepViewWithInputs => {
+        const withInputs: StepViewWithInputs = sv.kind === "script" && !("inputs" in sv) ? { ...sv, inputs: rowInputs.get(`${sv.key}#${sv.mapIndex ?? ""}`) ?? null } : sv;
+        const references = refsOf(sv);
+        return references ? { ...withInputs, references } : withInputs;
+      }),
     };
   }
-  async function requireView(d: WorkflowsDeps, id: string): Promise<RunView> {
+  async function requireView(d: WorkflowsDeps, id: string): Promise<RunViewPlus> {
     const v = await readView(d, id);
     if (!v) throw new McpRefusal(`No run "${id}" in this account (list_runs has yours).`);
     return v;
@@ -1092,12 +1155,28 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
 
     // the values: the preset's, then the agent's over them; unknown keys refused, defaults filled (a batch: per item)
     const merged: Obj = { ...(preset?.values ?? {}), ...(a.inputs ?? {}) };
-    const items = a.items ?? [];
-    if (items.length > WORKFLOW_LIMITS.maxItems) throw new McpRefusal(WORKFLOW_WORDS.tooManyItems);
+    const given = a.items ?? [];
+    if (given.length > WORKFLOW_LIMITS.maxItems) throw new McpRefusal(WORKFLOW_WORDS.tooManyItems);
+    // E1: an item's `label` (not an input of the workflow) names the item — kept on its run (params.label), not a value
+    const keys = new Set(def.inputs.map((i) => i.key));
+    const labelBad: string[] = [];
+    const itemMeta: { label: string | null; keys: string[] }[] = [];
+    const items = given.map((it, i) => {
+      if (keys.has("label") || !("label" in it)) {
+        itemMeta.push({ label: null, keys: Object.keys(it) });
+        return it;
+      }
+      const { label, ...rest } = it;
+      if (label !== null && label !== undefined && (typeof label !== "string" || label.length > ITEM_LABEL_MAX)) {
+        labelBad.push(`items[${i}].label: a short text (≤ ${ITEM_LABEL_MAX} characters)`);
+      }
+      itemMeta.push({ label: typeof label === "string" && label.trim() ? label.trim() : null, keys: Object.keys(rest) });
+      return rest;
+    });
+    if (labelBad.length) throw new McpRefusal(`Not run — fix these:\n${problemLines(labelBad)}`);
     let values: Obj;
     const itemValues: Obj[] = [];
     if (items.length) {
-      const keys = new Set(def.inputs.map((i) => i.key));
       const unknown = items.flatMap((it, i) => Object.keys(it).filter((k) => !keys.has(k)).map((k) => `items[${i}].${k}: not an input of this workflow`));
       if (unknown.length) throw new McpRefusal(`Not run — fix these:\n${problemLines(unknown)}`);
       const problems: string[] = [];
@@ -1162,7 +1241,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
         userId: ctx.userId,
         workflow: wf,
         inputs: values,
-        ...(itemValues.length ? { items: itemValues } : {}),
+        ...(itemValues.length ? { items: itemValues, itemMeta } : {}),
         ...(a.concurrency ? { concurrency: a.concurrency } : {}),
         presetId: preset?.id ?? null,
         characterId,
@@ -1625,7 +1704,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) =>
-      answerW("run_workflow", async () => {
+      paidW("run_workflow", async () => {
         const given = [args.id, args.slug, args.definition].filter((x) => x !== undefined).length;
         if (given > 1) throw new McpRefusal("Give one of id, slug or definition — not both. Nothing was run.");
         return runCore({
@@ -1652,7 +1731,9 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
         "One run: status (queued · running · paused · done · failed · cancelled), every step {key, kind, status, generation_id (a job — get_job " +
         "has it), usd, error, outputs; an llm step also request (the call as sent — model, messages with each file as {file, bytes, mime, …}, " +
         "temperature, response_format …) and response ({content, finish_reason, model, usage}); a script step also inputs (what it ran " +
-        "with)}, the batch's children, counts, cost {estimated_usd, llm_usd, paid_usd}, outputs, error, hint. A string over 20 000 characters " +
+        "with); a paid step also references (the character pictures its job was sent with)}, the batch's children (each item: run_id, " +
+        "item_index, label, status, inputs — the item's own values — and outputs [{generation_id, url, poster_url, status, error}]), counts, " +
+        "cost {estimated_usd, llm_usd, paid_usd}, outputs, error, hint. A string over 20 000 characters " +
         "is cut (\"… (+N chars)\") and the step says so. While the run is live it first gives it a moment on the server (≤ 10 s). Free.",
       inputSchema: WORKFLOW_SHAPES.get_run,
       annotations: { readOnlyHint: true },
@@ -1738,8 +1819,8 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     {
       title: "Cancel run",
       description:
-        "Cancel a run (a batch: every item not finished). Without confirm: true nothing is cancelled — the answer says what is in flight and " +
-        "what would stop. Steps not started never run; jobs already sent finish and are billed (their outputs stay in History).",
+        "Cancel a run (a batch: every item not finished). Pass confirm: true to cancel — without it nothing is cancelled and the answer says what is in flight, " +
+        "what would stop and the exact call to make. Steps not started never run; jobs already sent finish and are billed (their outputs stay in History).",
       inputSchema: WORKFLOW_SHAPES.cancel_run,
       annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -1775,7 +1856,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
             estimated_usd: est,
             saves_up_to_usd: r6(Math.max(0, est - spent)),
             note:
-              "Nothing was cancelled. cancel_run {id, confirm: true} cancels it: " +
+              `Nothing was cancelled — pass confirm: true to cancel it: cancel_run {"id": "${v.id}", "confirm": true}. That call cancels it: ` +
               (children.length
                 ? `${queuedItems} item${queuedItems === 1 ? "" : "s"} not started never run; ${liveItems} running stop after the jobs they already sent`
                 : `${notStarted} step${notStarted === 1 ? "" : "s"} not started never run`) +
@@ -1800,7 +1881,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) =>
-      answerW("continue_run", async () => {
+      paidW("continue_run", async () => {
         const d = await D();
         const started = d.now();
         const v = await requireView(d, args.id);
@@ -1881,7 +1962,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) =>
-      answerW("run_preset", () =>
+      paidW("run_preset", () =>
         runCore({
           presetId: args.id,
           inputs: args.overrides as Obj | undefined,

@@ -1,24 +1,64 @@
-// History UI golden — sent + notes (2026-10-06, opus5-changes/2026-10-07-models/g-sent-notes; the designer's round 4
-// "History (small)" + "Job notes"): offline, no network, no browser. The filter seg (All · Images · Video · Sent ·
-// Failed), matchesGenFilter / applyGenFilter on "sent" (the .not on the rich tries, the fallback's shape), then the
-// pieces rendered to a string (react-dom/server — what a page paints first): the tile's "↗ sent" chip and its title
-// (a plain row, an upscale under its badge, a carousel on its first cell), the side panel (the sent line, "Mark sent" /
-// "Unmark" on done rows only — a carousel's done slides —, the Why fold under the prompt), the lightbox rail (the fold
-// after the shipped prompt; model runs: no "why" meta row any more), WhyFold closed / open / absent.
-// RB1 (2026-10-07): a workflow's raw `model` row (a Wan 3.0 video about Aria, sent by the agent, its note in
-// params.run.note): the filters, the tile's chip and title, the panel's sent line + Unmark + the Why fold, the lightbox
-// rail's fold after the shipped-prompt box, its "workflow run" line and who; the tile's money on the key.
+// History UI golden — the Hairline History + Costs (slice U2, 2026-10-12 — Hairline README §8 "History — Runs merged in",
+// §9 "Costs"; round 7 CHANGES §7 "History — what changed"; History.dc.html, H-History-Board, H-History-Strips,
+// Costs.dc.html): offline, no network, no browser. Pins
+//   A  the row cells for a known run set — a workflow batch (28 clips, 2 failed — the designer's fde5), a running batch
+//      (1 of 3), a single failed run (its error inline, linked to its run view), a single picture set (4 pictures), an
+//      old bar row (a Studio Wan video), an old image row (the removed pipeline, 3:4) and an old Bulk batch;
+//   B  the sections (Running first, then per day) and the title row's week, a zero spend never shown;
+//   C  the three layouts rendered (react-dom/server): the List's head and rows, an expanded batch's flush 130 px tiles,
+//      "Failed" as a link to the run view ("See what went wrong"), the Board's day columns and minis "+N", an opened
+//      card's buttons, the Strips' 150 px tiles;
+//   D  the filters (the options, Running from `?status=running`, the button words), the layout icon's cycle, the zip cap;
+//   E  Costs: the stat strings for a known spend set, the hidden-at-zero rule, the by-day bars and the peak's run, the
+//      shares, the range words, the CSV.
 //   npm run history:ui-golden        (exit 0 = N/N OK)
-process.env.TZ = "UTC"; // the chip's "26 Sep 18:52" is the viewer's local time: pinned for the golden
+process.env.TZ = "UTC"; // the day sections and "21:40" are the viewer's local time: pinned for the golden
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import { applyGenFilter, type GenFilter, type GenRow } from "@/components/history/useHistoryData";
-import { GenRail, HistTile, LightboxRail, SentChip, matchesGenFilter } from "@/components/history/GenerationsScope";
-import { FILTERS } from "@/components/history/HistoryNext";
-import { WhyFold } from "@/components/studio/RailBits";
-import { groupCarousels } from "@/components/carousel/carouselJobs";
-import { jobNotes, type SentMark } from "@/lib/jobNotes";
+import {
+  FILTER_COPY,
+  LAYOUT_TITLE,
+  LAYOUT_TITLE_PHONE,
+  PHONE_HISTORY_COPY,
+  lbFacts,
+  lbItemsOf,
+  phoneRowHref,
+  phoneTileFlex,
+  ratioWord,
+  NO_FILTERS,
+  ZIP_CAP,
+  arCss,
+  boardDaysOf,
+  boardMinis,
+  filterLabel,
+  filterOptions,
+  matchesFilters,
+  mergeRuns,
+  money,
+  nextLayout,
+  plainError,
+  readLayout,
+  rowCells,
+  runFromBar,
+  runFromBatch,
+  runFromWorkflow,
+  sectionsOf,
+  statusFromQuery,
+  tileFlex,
+  weekMeta,
+  zipCapToast,
+  zipEntriesOf,
+  type BarGen,
+  type CharacterIndex,
+  type HistRun,
+  type KidLite,
+  type WfGenLite,
+  type WfRunLite,
+} from "@/components/history/historyModel";
+import { outputDisplayId, runShortId } from "@/lib/displayIds";
+import * as Views from "@/components/history/HistoryViews";
+import { costsCsv, costsView, rangeOf, type CostRow } from "@/components/costs/costsModel";
 
 let pass = 0;
 let fail = 0;
@@ -32,203 +72,242 @@ function check(name: string, got: unknown, want: unknown) {
   }
 }
 const count = (html: string, needle: string) => html.split(needle).length - 1;
-const at = (html: string, needle: string) => html.indexOf(needle);
 const router = { push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {}, back: () => {}, forward: () => {} } as unknown as AppRouterInstance;
 const withRouter = (el: ReactElement) => h(AppRouterContext.Provider, { value: router }, el);
+const txt = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
 // ── fixtures ────────────────────────────────────────────────────────────────────────────────────────────────────
 const S = "https://storage.realstagram.ai";
-const USER = "9834611f-1c9d-4374-b6cb-e2c761cec2c4";
-const gid = (n: number) => `6e0f5c2a-aaaa-4bbb-8ccc-${String(n).padStart(12, "0")}`;
-const AGENT_MARK: SentMark = { at: "2026-09-26T18:52:00.000Z", by: "agent", name: "mac" };
-const USER_MARK: SentMark = { at: "2026-10-06T09:05:00.000Z", by: "user", name: "daniel" };
-const VIA = { token: "tok-mac", tokenName: "mac", at: "2026-09-26T18:40:00.000Z" };
-const wanParams = (over: Record<string, unknown> = {}) => ({
-  wan: true,
-  atlasUsd: 0.31,
-  prompt: "@Video1 the woman becomes @Image1 …",
-  settings: { resolution: "480p", duration: 5, ratio: "adaptive" },
-  job: {
-    clip: { url: `${S}/uploads/${USER}/c-014.mp4`, name: "c-014.mp4" },
-    goal: "she waves at the end",
-    user: "soft natural daylight",
-    characters: [{ name: "Aria", gender: "woman", face: { url: `${S}/characters/${USER}/aria/face.jpg` }, outfit: { url: `${S}/wardrobe/${USER}/outfit/gym.jpg`, name: "gym top" } }],
-  },
-  ...over,
-});
-const row = (n: number, params: Record<string, unknown>, over: Partial<GenRow> = {}): GenRow => ({
-  id: gid(n),
-  status: "completed",
-  model: "wan3",
-  mode: "video",
-  sampler_backend: null,
-  prompt: "[video] Aria in c-014",
-  params,
-  image_urls: [`${S}/generations/${USER}/${gid(n)}/output_0.mp4`],
+const NOW = Date.parse("2026-10-08T21:30:00Z"); // Thursday 8 October
+const ELENA = "512a3494-d65d-4f44-a413-a1ff151fae69";
+const ISA = "afd2bfe1-2b07-4e35-82e6-a558e58458b5";
+const IDX: CharacterIndex = {
+  byId: new Map([
+    [ELENA, { name: "Elena/Valentine", avatar: `${S}/characters/u/elena/face.jpg` }],
+    [ISA, { name: "Isabelle", avatar: null }],
+  ]),
+  byName: new Map([
+    ["elena/valentine", { id: ELENA, name: "Elena/Valentine", avatar: `${S}/characters/u/elena/face.jpg` }],
+    ["isabelle", { id: ISA, name: "Isabelle", avatar: null }],
+  ]),
+};
+const FDE5 = "fde5da06-1111-4000-8000-000000000001";
+const C1E4 = "c1e4aa00-2222-4000-8000-000000000002";
+const DE89 = "de89bb00-3333-4000-8000-000000000003";
+const Q41D = "41d2cc00-4444-4000-8000-000000000004";
+const OUT = (run: string, i: number) => `${S}/characters/u/c1/videos/${run.slice(0, 4)}-${i}/output_0.mp4`;
+const PIC = (i: number) => `${S}/generations/u/41d2/output_${i}.png`;
+const wf = (over: Partial<WfRunLite>): WfRunLite => ({
+  id: FDE5,
+  status: "done",
+  workflow_id: "a1b2c3d4-0000-4000-8000-00000000000a",
+  workflow_slug: null,
+  name: "Wan 3.0 · one call",
+  items: null,
   error: null,
-  created_at: "2026-10-06T10:00:00.000Z",
-  completed_at: "2026-10-06T10:02:00.000Z",
+  cost: { paidUsd: 0, llmUsd: 0, estimatedUsd: 0 },
+  characterId: ELENA,
+  created_at: "2026-10-07T21:40:00Z",
+  started_at: "2026-10-07T21:40:00Z",
   ...over,
 });
-const sentAgent = row(1, wanParams({ via: VIA, sent: AGENT_MARK, note: "Adam: redo c-014 with the gym top, keep her hands" }));
-const sentUser = row(2, wanParams({ sent: USER_MARK }));
-const plain = row(3, wanParams());
-const running = row(4, wanParams(), { status: "processing", image_urls: null, completed_at: null });
-const failed = row(5, wanParams(), { status: "failed", image_urls: null, error: "the model refused" });
-const upSent = row(6, { upscale: { resolution: "1080p", fps: 60, sourceId: null, sourceUrl: `${S}/uploads/${USER}/v.mp4`, sourceSeconds: 8, usdPerSecond: 0.003 }, atlasUsd: 0.024, sent: USER_MARK }, { mode: "upscale", model: null, prompt: "[upscale]" });
-const swap = row(7, { swap: { batch: 1, seed: 7 } }, { mode: "swap", model: "qwen", prompt: "she in the red dress", image_urls: [`${S}/generations/${USER}/${gid(7)}/output_0.png`] });
-const CID = "ca000000-0000-4000-8000-000000000001";
-const slide = (n: number, idx: number, over: Record<string, unknown> = {}, rowOver: Partial<GenRow> = {}): GenRow =>
-  row(n, {
-    carousel: { id: CID, idx, of: 2, style: "moment", n: idx, plan: { styles: ["moment"], perStyle: 2 }, photoUrl: `${S}/uploads/${USER}/p.jpg`, characterName: "Elena", faceAssetId: null, faceVisible: "full", shot: "half body", sentence: `pose ${idx}`, useRef: true, retried: 0 },
-    atlasUsd: 0.028,
-    ...over,
-  }, { mode: "carousel", model: "nano-banana-2", prompt: `[carousel] ${idx}`, image_urls: [`${S}/generations/${USER}/${gid(n)}/output_0.jpg`], ...rowOver });
-const s1 = slide(11, 1);
-const s2 = slide(12, 2, { sent: AGENT_MARK });
+const kid = (parent: string, i: number, status: string, error: string | null = null): KidLite => ({ id: `${parent.slice(0, 8)}-kid-${i}`, parent_run_id: parent, item_index: i, status, error });
+const gen = (run: string, i: number, status = "completed", url: string | null = OUT(run.slice(0, 8).includes("kid") ? run : run, i)): WfGenLite => ({ id: `g-${run}-${i}`, run_id: run, status, image_urls: url ? [url] : null, error: null, created_at: `2026-10-07T21:${String(41 + (i % 18)).padStart(2, "0")}:00Z`, w: 480, h: 854 });
 
-// ── the filter seg and the query ─────────────────────────────────────────────────────────────────────────────────
-check("the seg: All · Images · Video · Sent · Failed (the designer's order)", FILTERS.map((f) => `${f.value}:${f.label}`), [
-  "all:All", "images:Images", "video:Video", "sent:Sent", "failed:Failed",
-]);
-const f = (r: GenRow, x: GenFilter) => matchesGenFilter(r, x);
-check("matchesGenFilter sent: the marked rows only (a bad mark is no mark)", [sentAgent, sentUser, plain, running, failed, upSent, row(8, wanParams({ sent: { at: "never" } }))].map((r) => f(r, "sent")), [
-  true, true, false, false, false, true, false,
-]);
-check("matchesGenFilter: a sent video is still a video, not an image, not failed", [f(sentAgent, "video"), f(sentAgent, "images"), f(sentAgent, "failed"), f(sentAgent, "all")], [true, false, false, true]);
+// fde5: 28 clips, items 5 and 21 failed, $19.84 (the designer's real batch)
+const fdeKids = Array.from({ length: 28 }, (_, i) => kid(FDE5, i, i === 4 || i === 20 ? "failed" : "done", i === 4 || i === 20 ? 'Step "video": Ran out of time sending the files; nothing was generated.' : null));
+const fdeGens = fdeKids.filter((k) => k.status === "done").map((k) => ({ ...gen(k.id, k.item_index!), image_urls: [OUT(FDE5, k.item_index!)] }));
+const fde5 = runFromWorkflow(wf({ items: Array.from({ length: 28 }, () => ({})), cost: { paidUsd: 19.6, llmUsd: 0.24 } }), fdeKids, fdeGens, IDX);
+// c1e4: running, 1 of 3
+const c1e4 = runFromWorkflow(
+  wf({ id: C1E4, status: "running", name: "Video · Wan 3.0", workflow_id: null, workflow_slug: "builtin:video", items: [{}, {}, {}], cost: { paidUsd: 0.76, llmUsd: 0 }, created_at: "2026-10-08T21:13:00Z", started_at: "2026-10-08T21:13:00Z" }),
+  [kid(C1E4, 0, "done"), kid(C1E4, 1, "running")],
+  [{ ...gen(`${C1E4.slice(0, 8)}-kid-0`, 0), image_urls: [OUT(C1E4, 0)] }],
+  IDX,
+);
+// de89: a single failed run, nothing spent
+const de89 = runFromWorkflow(wf({ id: DE89, status: "failed", name: "Video · Wan 3.0", workflow_id: null, workflow_slug: "builtin:video", error: 'Step "video": Ran out of time sending the files; nothing was generated.', created_at: "2026-10-07T23:10:00Z", started_at: "2026-10-07T23:10:00Z" }), [], [], IDX);
+// 41d2: one item, four pictures (Isabelle)
+const q41 = runFromWorkflow(
+  wf({ id: Q41D, name: "Image · Qwen 2.1", workflow_id: null, workflow_slug: "builtin:image", characterId: ISA, cost: { paidUsd: 0, llmUsd: 0.26 }, created_at: "2026-10-08T16:44:00Z", started_at: "2026-10-08T16:44:00Z" }),
+  [],
+  [{ id: "g-41d2", run_id: Q41D, status: "completed", image_urls: [PIC(0), PIC(1), PIC(2), PIC(3)], error: null, created_at: "2026-10-08T16:45:00Z", w: 768, h: 1024 }],
+  IDX,
+);
+// an old bar row: a Studio Wan video (2026-09-26), on the key $0.76 + Gemini $0.01
+const barMoney = (g: BarGen) => (g.params && (g.params as Record<string, unknown>).wan ? 0.76 + 0.01 : 0.002);
+const BAR = "375d7834-aaaa-4bbb-8ccc-000000000001";
+const barWan: BarGen = { id: BAR, status: "completed", mode: "video", model: "wan3", params: { wan: true, width: 854, height: 480, characterId: ELENA, job: { characters: [{ name: "Elena/Valentine" }] } }, image_urls: [`${S}/generations/u/${BAR}/output_0.mp4`], error: null, created_at: "2026-10-08T18:05:00Z" };
+const bar = runFromBar([barWan], barMoney, IDX);
+// an old image row (the removed pipeline, 2026-09-26): a picture 3:4 whatever its size
+const IMG = "e58691ca-aaaa-4bbb-8ccc-000000000002";
+const oldImg = runFromBar([{ id: IMG, status: "completed", mode: "i2i", model: "raw", params: { width: 1064, height: 1888, gpuSeconds: 4 }, image_urls: [`${S}/generations/u/${IMG}/output_0.png`], error: null, created_at: "2026-09-10T22:34:23Z" }], barMoney, IDX);
+// an old Bulk batch (Wan, 2 clips) before its own rows were read
+const BB = "bb47bb3b-aaaa-4bbb-8ccc-000000000003";
+const batch = runFromBatch({ id: BB, name: "Elena/Valentine · 2 clips", total: 2, status: "done", params: { kind: "wan", characterId: ELENA, character: { name: "Elena/Valentine" } }, created_at: "2026-09-26T06:16:59Z", done: 2, failed: 0, running: 0, thumbs: [`${S}/generations/u/a/output_0.mp4`, `${S}/generations/u/b/output_0.mp4`], atlasUsd: 1.62, analysisUsd: 0.02 }, null, IDX);
+const cellsOf = (r: HistRun) => {
+  const c = rowCells(r);
+  return [c.id, c.workflow, c.character, c.ok, c.bad, c.spent, c.started, c.multi, c.thumbs.length, c.dlTitle];
+};
+
+// ── A · the row cells ────────────────────────────────────────────────────────────────────────────────────────────
 {
-  const rec = () => {
-    const calls: unknown[][] = [];
-    const q = new Proxy({} as Record<string, unknown>, { get: (_t, k) => (k === "calls" ? calls : (...a: unknown[]) => (calls.push([k, ...a]), q)) });
-    return q as unknown as { calls: unknown[][] };
-  };
-  const run = (filter: GenFilter, search: string, rich?: boolean, runKind?: boolean) => {
-    const q = rec();
-    applyGenFilter(q, filter, search, rich, runKind);
-    return q.calls;
-  };
-  check("applyGenFilter sent (the rich tries): params->sent->>at is not null", [run("sent", ""), run("sent", "", false, true)], [
-    [["not", "params->sent->>at", "is", null]], [["not", "params->sent->>at", "is", null]],
+  check("A1 ids: the first 4 hex; an output id by its place; a single output = the run id", [runShortId(FDE5), outputDisplayId({ rowId: "x", picture: false, n: 5 }, { id: FDE5, outputs: 28 }), outputDisplayId({ rowId: "x", picture: true, n: 2 }, { id: Q41D, outputs: 4 }), outputDisplayId({ rowId: "x", picture: false, n: 1 }, { id: DE89, outputs: 1 }), outputDisplayId({ rowId: IMG, picture: true, n: 1 }, null)], ["fde5", "fde5/c-005", "41d2/p-002", "de89", "e586"]);
+  check("A2 fde5 (a batch, 2 failed)", cellsOf(fde5), ["fde5", "Wan 3.0 · one call", "Elena/Valentine", "26 finished", "· 2 failed", "$19.84", "21:40", true, 3, "Download all"]);
+  check("A3 c1e4 (running): \"1 of 3 finished\", the bar, \"so far\"", [...cellsOf(c1e4), rowCells(c1e4).running, rowCells(c1e4).pct], ["c1e4", "Video · Wan 3.0", "Elena/Valentine", "1 of 3 finished", "", "$0.76 so far", "21:13", true, 3, "Download all", true, "33%"]);
+  check("A4 de89 (a single failed run): the error inline, nothing spent → no Spent", cellsOf(de89), ["de89", "Video · Wan 3.0", "Elena/Valentine", "Failed", "· Ran out of time sending the files; nothing was generated.", null, "23:10", false, 1, "Download"]);
+  check("A5 … the error links to the run view (Fable's pick of the designer's open point)", rowCells(de89).badHref, `/history/${DE89}`);
+  check("A6 the step's key in front of the run's error is dropped", plainError('Step "measure": The clip must be one of your own files on our storage.'), "The clip must be one of your own files on our storage.");
+  check("A7 41d2 (four pictures of one item): p-001 … p-004, each its run view", [cellsOf(q41), q41.tiles.map((t) => t.displayId), q41.tiles[2].runHref, Number(q41.tiles[0].ar.toFixed(3))], [["41d2", "Image · Qwen 2.1", "Isabelle", "4 finished", "", "$0.26", "16:44", true, 3, "Download all"], ["41d2/p-001", "41d2/p-002", "41d2/p-003", "41d2/p-004"], `/history/${Q41D}/p-003`, 0.75]);
+  check("A8 an old bar row: one run, its system workflow's name, its money (key + app), no run view", [cellsOf(bar), bar.workflowRef, bar.runHref, bar.tiles[0].runHref, Number(bar.tiles[0].ar.toFixed(3))], [["375d", "Video · Wan 3.0", "Elena/Valentine", "Finished", "", "$0.77", "18:05", false, 1, "Download"], "builtin:video", null, null, 1.779]);
+  check("A9 an old image row renders as a picture 3:4 (the removed pipeline: no workflow to open)", [cellsOf(oldImg), oldImg.tiles[0].ar, oldImg.workflowRef], [["e586", "Image · Krea2", null, "Finished", "", "$0.002", "22:34", false, 1, "Download"], 0.75, null]);
+  check("A10 an old Bulk batch: one run, its thumbs until its rows are read", [cellsOf(batch), batch.tilesComplete, batch.source], [["bb47", "Video · Wan 3.0", "Elena/Valentine", "2 finished", "", "$1.64", "06:16", true, 2, "Download all"], false, "batch"]);
+  check("A11 fde5's failed tiles: c-005 and c-021, each linking its own run view; the done ones none of that", [fde5.tiles.filter((t) => t.state === "fail").map((t) => [t.displayId, t.runHref, t.error]), fde5.tiles.length], [[["fde5/c-005", `/history/${FDE5}/c-005`, "Ran out of time sending the files; nothing was generated."], ["fde5/c-021", `/history/${FDE5}/c-021`, "Ran out of time sending the files; nothing was generated."]], 28]);
+  check("A12 the running batch: the done tile, the working one, the queued place", c1e4.tiles.map((t) => [t.displayId, t.state]), [["c1e4/c-001", "done"], ["c1e4/c-002", "work"], ["c1e4/c-003", "work"]]);
+  check("A13 money: sub-cent keeps three digits, zero is never a figure", [money(0.007), money(0.0002), money(0), money(19.84)], ["$0.007", "$0.0002", null, "$19.84"]);
+  check("A14 the expanded tiles' flex (130 px rows at the real shape) + the CSS ratio", [tileFlex(9 / 16), tileFlex(16 / 9), tileFlex(3 / 4), arCss(9 / 16)], ["0.5625 1 73px", "1.7778 1 231px", "0.7500 1 98px", "0.5625"]);
+  check("A15 the Board's minis: 5 + \"+23\" for fde5, the one for a single", [boardMinis(fde5).minis.length, boardMinis(fde5).more, boardMinis(de89).minis.length, boardMinis(de89).more], [5, "+23", 1, null]);
+  const stale = runFromBatch({ id: "44645a6b-aaaa-4bbb-8ccc-000000000004", name: null, total: 4, status: "running", params: { mp: 1 }, created_at: "2026-09-10T11:17:24Z", done: 4, failed: 0, running: 0, thumbs: [] }, null, IDX);
+  const wanLive = runFromBatch({ id: "aaaa6b00-aaaa-4bbb-8ccc-000000000005", name: null, total: 4, status: "running", params: { kind: "wan" }, created_at: "2026-10-08T11:17:24Z", done: 1, failed: 0, running: 1, thumbs: [] }, null, IDX);
+  check("A16 a batch of a removed pipeline left \"running\" is not running (Krea2 · 4 of 4); a Wan batch with a row working is", [stale.live, rowCells(stale).ok, wanLive.live, rowCells(wanLive).ok], [false, "4 finished", true, "1 of 4 finished"]);
+}
+
+// ── B · sections + the title row ───────────────────────────────────────────────────────────────────────────────
+const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs: [bar, oldImg], more: false }, { runs: [batch], more: false }]).runs;
+{
+  check("B1 one list, newest first", merged.map((r) => r.short), ["c1e4", "375d", "41d2", "de89", "fde5", "bb47", "e586"]);
+  const secs = sectionsOf(merged, NOW);
+  check("B2 Running first, then each day (\"Today\" + the long day · runs · spent; no spent part at $0)", secs.map((s) => [s.label, s.meta, s.runs.map((r) => r.short)]), [
+    ["Running", "1 run · started 21:13", ["c1e4"]],
+    ["Today", "Thursday 8 October · 2 runs · $1.03 spent", ["375d", "41d2"]],
+    ["Yesterday", "Wednesday 7 October · 2 runs · $19.84 spent", ["de89", "fde5"]],
+    ["26 September", "Saturday 26 September · 1 run · $1.64 spent", ["bb47"]],
+    ["10 September", "Thursday 10 September · 1 run · $0.002 spent", ["e586"]],
   ]);
-  check("applyGenFilter sent (the fallback try): no filter — matchesGenFilter keeps the sent rows", run("sent", "", false, false), []);
-  check("applyGenFilter sent + search: the .not, then the search's or", run("sent", "aria"), [
-    ["not", "params->sent->>at", "is", null],
-    ["or", 'prompt.ilike."%aria%",params->>seed.eq."aria",params->job->characters->0->>name.ilike."%aria%",params->job->clip->>name.ilike."%aria%"'],
+  check("B3 a day within the week reads its weekday", sectionsOf([{ ...bar, at: "2026-10-05T10:00:00Z" }], NOW).map((s) => [s.label, s.meta]), [["Monday", "Monday 5 October · 1 run · $0.77 spent"]]);
+  check("B4 a day of nothing spent: no \"$0.00\", no spent part", sectionsOf([de89], NOW)[0].meta, "Wednesday 7 October · 1 run");
+  check("B5 the title row's week (the last 7 days, today in)", weekMeta(merged, NOW), "5 runs this week · $21.63 spent");
+  check("B6 … nothing spent: the count alone", weekMeta([de89], NOW), "1 run this week");
+  check("B7 the Board's days (the running run in its own day): \"8 October · 3 runs · $1.79\"", boardDaysOf(merged, NOW).map((d) => [d.label, d.meta, d.runs.length]), [
+    ["Today", "8 October · 3 runs · $1.79", 3],
+    ["Yesterday", "7 October · 2 runs · $19.84", 2],
+    ["26 September", "26 September · 1 run · $1.64", 1],
+    ["10 September", "10 September · 1 run · $0.002", 1],
   ]);
-  check("the other filters unchanged", [run("failed", ""), run("all", "")], [[["eq", "status", "failed"]], []]);
+  const cut = mergeRuns([{ runs: [fde5, de89], more: true }, { runs: [bar, oldImg], more: false }]);
+  check("B8 a source with more pages cuts the list at its oldest (nothing older shows out of order)", [cut.runs.map((r) => r.short), cut.more], [["375d", "de89", "fde5"], true]);
 }
 
-// ── the tile's chip ──────────────────────────────────────────────────────────────────────────────────────────────
-const tile = (r: GenRow, group?: ReturnType<typeof groupCarousels<GenRow>>["groups"] extends Map<string, infer G> ? G : never) =>
-  renderToStaticMarkup(h(HistTile, { r, group, cur: false, picked: false, onClick: () => {}, onOpen: () => {} }));
+// ── C · the three layouts, rendered ────────────────────────────────────────────────────────────────────────────
 {
-  const a = tile(sentAgent);
-  check("tile, sent by the agent: one \"↗ sent\" chip, .st-badge, titled \"sent · agent · mac · 26 Sep 18:52\"",
-    count(a, '<span class="st-badge sent" title="sent · agent · mac · 26 Sep 18:52" data-sent="true">↗ sent</span>'), 1);
-  check("tile, sent by the owner: titled \"sent · you · 6 Oct 09:05\"", count(tile(sentUser), 'title="sent · you · 6 Oct 09:05"'), 1);
-  check("tile, not sent / running / failed: no chip", [plain, running, failed].map((r) => count(tile(r), "data-sent")), [0, 0, 0]);
-  const u = tile(upSent);
-  check("tile, an upscale: the chip after its badge (the CSS puts it under)", [count(u, "st-ubadge"), at(u, "st-ubadge") < at(u, 'class="st-badge sent"')], [1, true]);
-  check("SentChip alone", renderToStaticMarkup(h(SentChip, { mark: AGENT_MARK })), '<span class="st-badge sent" title="sent · agent · mac · 26 Sep 18:52" data-sent="true">↗ sent</span>');
-  const { groups } = groupCarousels([s1, s2]);
-  const g = groups.get(s1.id)!;
-  const c = tile(s1, g);
-  check("carousel, one slide sent: one chip, on the first cell", [count(c, "data-sent"), at(c, "data-sent") < at(c, gid(12).slice(-4)) || at(c, gid(12).slice(-4)) < 0], [1, true]);
-  const { groups: none } = groupCarousels([s1, slide(13, 2)]);
-  check("carousel, none sent: no chip", count(tile(s1, none.get(s1.id)!), "data-sent"), 0);
+  const a: Views.ViewActions = { expanded: new Set([FDE5]), copied: null, onToggle: () => {}, onCopy: () => {}, onDownload: () => {}, onOpenTile: () => {} };
+  const secs = sectionsOf(merged, NOW);
+  const list = renderToStaticMarkup(withRouter(h(Views.HistoryList, { sections: secs, a })));
+  check("C1 List: the head row (Run · Character · Result · Spent · Started), one row per run", [txt(list.slice(list.indexOf('class="hh-head"') + 16, list.indexOf("</div>", list.indexOf('class="hh-head"')))), count(list, 'class="hh-row'), count(list, 'class="hh-sec"')], ["Run Character Result Spent Started", 7, 5]);
+  check("C2 the section heads' words", [list.includes("Running</span><span class=\"m\">1 run · started 21:13"), list.includes("Today</span><span class=\"m\">Thursday 8 October · 2 runs · $1.03 spent")], [true, true]);
+  check("C3 a chevron on the multi-output runs only (fde5 open: rotated)", [count(list, 'class="hh-chev'), count(list, 'class="hh-chev open"'), count(list, 'aria-expanded="true"')], [4, 1, 1]);
+  check("C4 fde5 open: its 28 outputs as flush 130 px tiles + the filler", [count(list, 'class="hh-out '), count(list, 'class="hh-fill"'), list.includes('style="flex:0.5621 1 73px;aspect-ratio:0.5621"')], [28, 1, true]);
+  check("C5 \"Failed\" on a failed tile = a link to its run view, titled \"See what went wrong\"", [count(list, `<a class="hh-failed" title="See what went wrong" href="/history/${FDE5}/c-005">Failed</a>`), count(list, `href="/history/${FDE5}/c-021">Failed</a>`)], [1, 1]);
+  check("C6 de89's error inline, in red, linked to its run view", list.includes(`<a class="bad" title="See what went wrong" href="/history/${DE89}">· Ran out of time sending the files; nothing was generated.</a>`), true);
+  check("C7 the actions: Copy run id, Download / Download all, Open workflow (an old image row: no workflow)", [count(list, 'title="Copy run id fde5"'), count(list, 'title="Download all"'), count(list, 'title="Download"'), count(list, `href="/workflows/builtin%3Avideo"`), count(list, 'class="hh-ib off"')], [1, 4, 3, 4, 1]);
+  check("C8 a zero spend is never shown: de89's Spent cell is empty", list.includes('data-run="de89" data-source="run"><div class="hh-row"') && /data-run="de89"[\s\S]*?<span class="hh-spent num"><\/span>/.test(list), true);
+  check("C9 the running row: \"1 of 3 finished\" + the 2 px bar at 33%", [list.includes('<span class="ok">1 of 3 finished</span>'), list.includes('<div class="hh-bar"><i style="width:33%"></i></div>'), list.includes("$0.76 so far")], [true, true, true]);
+  const copied = renderToStaticMarkup(withRouter(h(Views.HistoryList, { sections: secs, a: { ...a, copied: "fde5" } })));
+  check("C10 Copy id → the tick + \"Copied\" as its title", [copied.includes('title="Copied"'), copied.includes(Views.ICON.check)], [true, true]);
+  const board = renderToStaticMarkup(withRouter(h(Views.HistoryBoard, { days: boardDaysOf(merged, NOW), a })));
+  check("C11 Board: a column per day, a card per run, the heads", [count(board, 'class="hh-col"'), count(board, 'class="hh-card'), board.includes('<span class="l">Today</span><span class="m">8 October · 3 runs · $1.79</span>')], [4, 7, true]);
+  check("C12 an opened card (fde5): Copy id · Download all · Workflow; \"+23\" after five minis", [board.includes('class="hh-card open"'), txt(board.slice(board.indexOf('class="btns"') + 13, board.indexOf("</div>", board.indexOf('class="btns"')) + 6)), board.includes('<span class="more">+23</span>')], [true, "Copy id Download all Workflow", true]);
+  const strips = renderToStaticMarkup(withRouter(h(Views.HistoryStrips, { sections: secs, a: { ...a, expanded: new Set<string>() } })));
+  check("C13 Strips: a row per run, every output a 150 px tile, the failed ones linked (3 tiles + de89's error line)", [count(strips, 'class="hh-srow"'), count(strips, 'class="hh-stile '), count(strips, 'title="See what went wrong" href="/history/')], [7, 28 + 3 + 1 + 4 + 1 + 1 + 2, 4]);
+  check("C14 an old bar row's failed tile: the word alone (no run view to open)", (() => {
+    const failedBar = runFromBar([{ ...barWan, id: "aaaa0000-1111-4000-8000-000000000009", status: "failed", image_urls: null, error: "the key was refused" }], barMoney, IDX);
+    const html = renderToStaticMarkup(withRouter(h(Views.HistoryStrips, { sections: sectionsOf([failedBar], NOW), a })));
+    return [html.includes('<span class="hh-failed plain" title="the key was refused">Failed</span>'), rowCells(failedBar).bad, rowCells(failedBar).badHref];
+  })(), [true, "· the key was refused", null]);
 }
 
-// ── the side panel ───────────────────────────────────────────────────────────────────────────────────────────────
-const rail = (r: GenRow, group?: GenRow[]) => renderToStaticMarkup(withRouter(h(GenRail, { row: r, group, onOpen: () => {} })));
+// ── D · filters, the layout icon, Download all ─────────────────────────────────────────────────────────────────
 {
-  const a = rail(sentAgent);
-  check("panel, sent: the line \"↗ sent · agent · mac · 26 Sep 18:52\" and \"Unmark\"", [
-    count(a, '<span class="dim" data-gen-sent="true">↗ sent · agent · mac · 26 Sep 18:52</span>'),
-    count(a, ">Unmark</button>"), count(a, "↗ Mark sent"),
-  ], [1, 1, 0]);
-  const p = rail(plain);
-  check("panel, done, not sent: \"↗ Mark sent\", no sent line", [count(p, ">↗ Mark sent</button>"), count(p, "data-gen-sent="), count(p, 'class="st-btn st-hsent"')], [1, 0, 1]);
-  check("panel, running / failed: no Mark sent (only done rows)", [running, failed].map((r) => count(rail(r), "data-gen-mark-sent")), [0, 0]);
-  check("panel: the sent row sits above Reuse · Download", at(p, "data-gen-mark-sent") < at(p, "Reuse exact inputs"), true);
-  const cg1 = rail(s1, [s1, s2]);
-  const cg2 = rail(s1, [{ ...s1, params: { ...s1.params, sent: USER_MARK } }, s2]);
-  const cg3 = rail(s1, [s1, { ...s2, status: "processing", image_urls: null }]);
-  check("panel, a carousel: one slide sent → \"Mark sent\" (the rest) + the line; all sent → \"Unmark\"; none done but one → Mark sent",
-    [count(cg1, ">↗ Mark sent</button>"), count(cg1, "data-gen-sent="), count(cg2, ">Unmark</button>"), count(cg3, ">↗ Mark sent</button>")], [1, 1, 1, 1]);
-  check("panel, a carousel: the title says \"this carousel\"", count(cg1, 'title="mark this carousel sent'), 1);
+  const o = filterOptions(merged);
+  check("D1 the workflow options (most runs first)", o.workflows.map((w) => [w.label, w.count]), [["Video · Wan 3.0", 4], ["Image · Krea2", 1], ["Image · Qwen 2.1", 1], ["Wan 3.0 · one call", 1]]);
+  check("D2 the character options", o.characters.map((c) => [c.label, c.count]), [["Elena/Valentine", 5], ["Isabelle", 1]]);
+  check("D3 ?status=running preselects Running; junk is none", [statusFromQuery("running"), statusFromQuery("nope"), statusFromQuery(null)], ["running", null, null]);
+  check("D4 Running / Failed / Finished", [merged.filter((r) => matchesFilters(r, { ...NO_FILTERS, status: "running" })).map((r) => r.short), merged.filter((r) => matchesFilters(r, { ...NO_FILTERS, status: "failed" })).map((r) => r.short), merged.filter((r) => matchesFilters(r, { ...NO_FILTERS, status: "finished" })).length], [["c1e4"], ["de89", "fde5"], 5]);
+  check("D5 a workflow + a character together", merged.filter((r) => matchesFilters(r, { workflow: "Video · Wan 3.0", character: ELENA, status: null })).map((r) => r.short), ["c1e4", "375d", "de89", "bb47"]);
+  check("D6 the buttons' words: \"Any …\" until picked", [filterLabel("workflow", NO_FILTERS, merged), filterLabel("character", { ...NO_FILTERS, character: ISA }, merged), filterLabel("status", { ...NO_FILTERS, status: "failed" }, merged), FILTER_COPY.status], ["Any workflow", "Isabelle", "Failed", "Any status"]);
+  check("D7 one icon cycles List → Board → Strips → List; junk stored = List", [nextLayout("list"), nextLayout("board"), nextLayout("strips"), readLayout("strips"), readLayout("cards"), LAYOUT_TITLE.list], ["board", "strips", "list", "strips", "list", "List · click for Board"]);
+  const big = { ...fde5, tiles: Array.from({ length: 63 }, (_, i) => ({ ...fde5.tiles[0], key: `k${i}`, displayId: `fde5/c-${String(i + 1).padStart(3, "0")}` })) };
+  const z = zipEntriesOf(big);
+  check("D8 Download all: the first 50 originals, named by the export pattern (number, character, output id — E3's exportNames), with the toast past the cap", [ZIP_CAP, z.files.length, z.of, z.files[0].name, zipCapToast(z.of).title], [50, 50, 63, "01_elena-valentine_fde5-c-001.mp4", "Downloading the first 50 of 63"]);
+  check("D9 a run under the cap: every done output", [zipEntriesOf(fde5).files.length, zipEntriesOf(fde5).of], [26, 26]);
 }
 
-// ── the Why fold ─────────────────────────────────────────────────────────────────────────────────────────────────
+// ── E · Costs ──────────────────────────────────────────────────────────────────────────────────────────────────
 {
-  const a = rail(sentAgent);
-  check("panel: the Why fold, closed (no open attribute), \"Why: mac: <note>\" on one line", [
-    count(a, '<details class="st-lbwritten st-why" data-why="true"><summary><span class="ln"><b>Why:</b> mac: Adam: redo c-014 with the gym top, keep her hands</span></summary>'),
-    count(a, "<details class=\"st-lbwritten st-why\" data-why=\"true\" open"),
-  ], [1, 0]);
-  check("panel: open, the author line then Notes · Extra instruction · Outfit", count(a,
-    '<div class="bd"><span class="by">agent · mac</span><dl class="st-lbrows"><dt>Notes</dt><dd>she waves at the end</dd><dt>Extra instruction</dt><dd>soft natural daylight</dd><dt>Outfit</dt><dd>gym top</dd></dl></div>'), 1);
-  check("panel: the fold under the prompt, above the actions", [at(a, "st-hprompt") < at(a, "st-why"), at(a, "st-why") < at(a, "data-gen-mark-sent")], [true, true]);
-  check("panel: a Studio row's pairs, \"you\", no note (the closed line = the pairs)", count(rail(plain),
-    '<span class="ln"><b>Why:</b> Notes: she waves at the end · Extra instruction: soft natural daylight · Outfit: gym top</span></summary><div class="bd"><span class="by">you</span>'), 1);
-  check("panel: absent when there is nothing (a swap, an upscale without a note)", [count(rail(swap), "st-why"), count(rail(upSent), "st-why")], [0, 0]);
-  check("panel, a carousel: the pose left out → absent without a note; with one, the note alone", [
-    count(rail(s1, [s1, s2]), "st-why"),
-    count(rail({ ...s1, params: { ...s1.params, note: "for Monday" } }, [s1]), '<span class="ln"><b>Why:</b> for Monday</span>'),
-    count(rail({ ...s1, params: { ...s1.params, note: "for Monday" } }, [s1]), "<dt>Pose</dt>"),
-  ], [0, 1, 0]);
-  check("panel: no \"Why:\" line in the facts any more (the fold replaced it)", count(a, "data-gen-why"), 0);
-
-  const lb = renderToStaticMarkup(h(LightboxRail, { row: sentAgent }));
-  check("lightbox rail: the fold after the shipped prompt", [count(lb, 'class="st-lbprompt"'), count(lb, "st-why"), at(lb, "st-lbprompt") < at(lb, "st-why")], [1, 1, true]);
-  check("lightbox rail: absent on a swap / an upscale without a note", [count(renderToStaticMarkup(h(LightboxRail, { row: swap })), "st-why"), count(renderToStaticMarkup(h(LightboxRail, { row: upSent })), "st-why")], [0, 0]);
-
-  check("WhyFold: null → nothing drawn", renderToStaticMarkup(h("div", null, h(WhyFold, { notes: null }))), "<div></div>");
-  check("WhyFold: a note without a name or pairs → the note, the author, no rows",
-    renderToStaticMarkup(h(WhyFold, { notes: jobNotes({ note: "for the Monday post" }) })),
-    '<details class="st-lbwritten st-why" data-why="true"><summary><span class="ln"><b>Why:</b> for the Monday post</span></summary><div class="bd"><span class="by">you</span></div></details>');
-  const slideNotes = jobNotes(s1.params);
-  check("WhyFold: a slide's pose as a row where it is shown (jobNotes default)", slideNotes?.pairs, [{ label: "Pose", value: "pose 1" }]);
+  const row = (o: Partial<CostRow>): CostRow => ({ id: "r", at: "2026-10-07T21:40:00Z", keyUsd: 0, appUsd: 0, workflow: "Video · Wan 3.0", workflowRef: "builtin:video", characterId: ELENA, character: "Elena/Valentine", avatar: null, thumb: null, group: "g", video: true, wan: null, ...o });
+  const wanRow = (i: number, at: string, group: string, wf = "Wan 3.0 · one call") => row({ id: `w${i}`, at, keyUsd: 0.765, appUsd: 0.007, workflow: wf, group, wan: { seconds: 12.5, analysisUsd: 0.007 } });
+  const L: CostRow[] = [
+    ...Array.from({ length: 26 }, (_, i) => wanRow(i, "2026-10-07T21:40:00Z", FDE5)),
+    wanRow(90, "2026-10-08T18:05:00Z", "375d"),
+    row({ id: "q1", at: "2026-10-08T16:44:00Z", appUsd: 0.26, keyUsd: 0, workflow: "Image · Qwen 2.1", workflowRef: "builtin:image", characterId: ISA, character: "Isabelle", video: false, group: Q41D }),
+    row({ id: "old", at: "2026-09-20T10:00:00Z", keyUsd: 5 }), // before the week and the month: not counted
+  ];
+  const v = costsView(L, "week", NOW, { usd: 16.34, last4: "f00d" });
+  check("E1 the range words: the last 7 days / this month so far", [rangeOf("week", NOW).label, rangeOf("month", NOW).label, v.label, rangeOf("week", Date.parse("2026-10-03T12:00:00Z")).label], ["2 – 8 October", "October so far", "2 – 8 October", "27 September – 3 October"]);
+  check("E2 the three stats' strings (the words follow the numbers)", v.stats.map((s) => [s.label, s.value, s.mask ?? null, s.sub]), [
+    ["This week", "$21.10", null, "$20.66 on your Atlas key · $0.45 billed by the app"],
+    ["Left on the Atlas key", "$16.34", "····f00d", "About 21 more Wan videos at this week’s rate"],
+    ["One Wan video", "$0.77", null, "12.5 s on average at $0.0612 / s · Gemini adds about $0.007"],
+  ]);
+  check("E3 no Top up anywhere (D13)", JSON.stringify(v).includes("Top up"), false);
+  check("E4 hidden at zero: no key → that stat goes; nothing spent → no \"$0.00\" stat, no Wan stat", [costsView(L, "week", NOW, null).stats.map((s) => s.id), costsView([], "week", NOW, null).stats, JSON.stringify(costsView([], "week", NOW, null)).includes("$0.00")], [["total", "wan"], [], false]);
+  check("E5 a key with balance but no Wan video this week: the balance, no \"N more\" line", costsView([row({ id: "x", at: "2026-10-08T10:00:00Z", appUsd: 0.26, keyUsd: 0, wan: null })], "week", NOW, { usd: 3, last4: "abcd" }).stats.map((s) => [s.id, s.sub]), [["total", "$0.26 billed by the app"], ["key", null]]);
+  check("E6 By day: 7 square bars, today in ink, values above (none on a day of nothing), max 170 px", v.days.map((d) => [d.label, d.value, d.h, d.today]), [
+    ["Fri 2", null, 0, false],
+    ["Sat 3", null, 0, false],
+    ["Sun 4", null, 0, false],
+    ["Mon 5", null, 0, false],
+    ["Tue 6", null, 0, false],
+    ["Wed 7", "$20.07", 170, false],
+    ["Today", "$1.03", 9, true],
+  ]);
+  check("E7 the peak's run", v.peak, "Wednesday’s peak is run fde5: 26 clips, $20.07");
+  check("E8 By workflow: name · value · bar · share (rows link to the workflow)", v.byWorkflow.map((r) => [r.name, r.value, r.pct, r.share, r.href]), [["Wan 3.0 · one call", "$20.84", "100.0%", "99%", "/workflows/builtin%3Avideo"], ["Image · Qwen 2.1", "$0.26", "1.2%", "1%", "/workflows/builtin%3Aimage"]]);
+  check("E9 By character (rows link to the character)", v.byCharacter.map((r) => [r.name, r.value, r.share, r.href]), [["Elena/Valentine", "$20.84", "99%", `/characters/${ELENA}`], ["Isabelle", "$0.26", "1%", `/characters/${ISA}`]]);
+  const m = costsView(L, "month", NOW, { usd: 16.34, last4: "f00d" });
+  check("E10 Month: \"This month\", a bar per day so far, \"at this month’s rate\"", [m.stats[0].label, m.days.length, m.days[0].label, m.days[7].label, m.stats[1].sub], ["This month", 8, "1", "Today", "About 21 more Wan videos at this month’s rate"]);
+  const csv = costsCsv(L, "week", NOW);
+  check("E11 the CSV: its name, the header, one line per row of the range", [csv.name, csv.text.split("\n")[0], csv.text.trim().split("\n").length, csv.text.split("\n")[1]], ["costs-2026-10-02-to-2026-10-08.csv", "date,time,id,workflow,character,atlas_key_usd,app_usd", 29, "2026-10-08,18:05,w90,Wan 3.0 · one call,Elena/Valentine,0.7650,0.0070"]);
 }
 
-// ── RB1: a workflow's raw `model` row ────────────────────────────────────────────────────────────────────────────
+// ── F · the Panel lightbox's items (U1) + the phone (design/handoff-phone-2026-10-12 CHANGES §4 "History", "Costs") ──
 {
-  const RUN_ID = "0b5e7a11-2222-4333-8444-555566667777";
-  const WAN = "Wan 3.0 Prime Reference-to-Video";
-  const raw = row(21, {
-    run: {
-      model: "alibaba/wan-3.0-prime/reference-to-video", name: WAN, kind: "video", task: "reference-to-video", endpoint: "generateVideo",
-      resultPath: "prediction", characterId: "c1a00000-0000-4000-8000-000000000001", characterName: "Aria", vertical: [],
-      inputs: { prompt: "@Video1 — the woman becomes @Image1.", refers: [{ url: `${S}/characters/${USER}/aria/face.jpg`, type: "image" }, { url: `${S}/uploads/${USER}/c-014.mp4`, type: "video" }], resolution: "480p", duration: 5 },
-      estimate: { usd: 0.31, row: "480P", unit: "/s", units: 5, estimated: false, text: "480P · $0.0612 /s × 5 s ≈ $0.31" },
-      note: "the gym series, take 2",
-    },
-    atlasUsd: 0.31, analysisUsd: 0.0123, creditCost: 0, via: VIA, sent: AGENT_MARK,
-    workflow: { runId: RUN_ID, stepId: "s", key: "video", attempt: 1 },
-  }, { mode: "model", model: "alibaba/wan-3.0-prime/reference-to-video", prompt: `[video] ${WAN} · Aria · @Video1 — the woman becomes @Image1.` });
-  check("RB1 filters: Video, Sent; not Images, not Failed", [f(raw, "video"), f(raw, "sent"), f(raw, "images"), f(raw, "failed")], [true, true, false, false]);
-  const t = tile(raw);
-  check("RB1 tile: the sent chip, its title, the money on the key", [
-    count(t, 'data-sent="true">↗ sent</span>'), count(t, `title="Aria · ${WAN} · video"`), count(t, '<span class="st-badge num cost">$0.31</span>'),
-  ], [1, 1, 1]);
-  const p = rail(raw);
-  check("RB1 panel: the sent line, Unmark, the Why fold with the run's note by the agent", [
-    count(p, "↗ sent · agent · mac · 26 Sep 18:52</span>"), count(p, ">Unmark</button>"),
-    count(p, '<span class="ln"><b>Why:</b> mac: the gym series, take 2</span>'), count(p, '<span class="by">agent · mac</span>'),
-  ], [1, 1, 1, 1]);
-  check("RB1 panel: the workflow run line (its short id); none on a bar row", [
-    count(p, `<span class="dim num" data-gen-workflow="${RUN_ID}">workflow run ${RUN_ID.slice(0, 8)}</span>`), count(rail(plain), "data-gen-workflow"),
-  ], [1, 0]);
-  const upWf = renderToStaticMarkup(h(LightboxRail, { row: { ...upSent, params: { ...upSent.params, workflow: { runId: RUN_ID, stepId: "s", key: "upscale", attempt: 1 } } } }));
-  check("RB1 lightbox rail: any row a workflow stamped says it (an upscale by a built-in)", count(upWf, `<span>workflow run</span><b>${RUN_ID.slice(0, 8)}</b>`), 1);
-  const lb = renderToStaticMarkup(h(LightboxRail, { row: raw }));
-  check("RB1 lightbox rail: the shipped-prompt box, then the fold; the workflow run line; who", [
-    count(lb, 'class="st-lbprompt"'), at(lb, "st-lbprompt") < at(lb, "st-why"), count(lb, `<span>workflow run</span><b>${RUN_ID.slice(0, 8)}</b>`), count(lb, "<b>Aria</b>"),
-  ], [1, true, 1, 1]);
-  check("RB1 a raw row heard without its params: no workflow line, no fold (nothing to read)", (() => {
-    const bare = renderToStaticMarkup(h(LightboxRail, { row: { ...raw, params: null } }));
-    return [count(bare, "workflow run"), count(bare, "st-why")];
-  })(), [0, 0]);
+  const items = lbItemsOf(fde5);
+  check("F1 the lightbox's items: the done outputs, their ids, the workflow, the shape, Info, Open workflow", [items.length, items[0].id, items[0].name, items[0].ratio, items[0].info.map((r) => `${r.label}=${r.value}`), items[0].link, items[0].file.type], [26, "fde5/c-001", "Wan 3.0 · one call", "9:16", ["Run=fde5", "Date=7 Oct", "Output=9:16", "Length=—", "File=output_0.mp4"], { href: "/workflows/a1b2c3d4-0000-4000-8000-00000000000a" }, "MP4"]);
+  check("F2 the phone details sheet's facts line (no zero part)", [lbFacts(fde5), lbFacts(bar), lbFacts({ ...fde5, failed: 0, spentUsd: 0 })], ["7 Oct · 26 finished · 2 failed · $19.84 spent · run fde5", "8 Oct · Video · Wan 3.0", "7 Oct · 26 finished · run fde5"]);
+  check("F3 shapes in words", [ratioWord(9 / 16), ratioWord(0.562), ratioWord(16 / 9), ratioWord(0.75), ratioWord(1), ratioWord(0.6)], ["9:16", "9:16", "16:9", "3:4", "1:1", "3:5"]);
+  check("F4 the phone's layout titles (tap)", [LAYOUT_TITLE_PHONE.list, LAYOUT_TITLE_PHONE.board, LAYOUT_TITLE_PHONE.strips], ["List · tap for Board", "Board · tap for Strips", "Strips · tap for List"]);
+  check("F5 a single failed workflow run is a link to its run view; the rest toggle (an old failed row too: no run view)", [phoneRowHref(de89), phoneRowHref(fde5), phoneRowHref(bar), phoneRowHref(runFromBar([{ ...barWan, status: "failed", image_urls: null }], barMoney, IDX))], [`/history/${DE89}`, null, null, null]);
+  check("F6 the phone's expanded tiles grow from a 116 px basis", [phoneTileFlex(9 / 16), phoneTileFlex(16 / 9)], ["0.5625 1 65px", "1.7778 1 206px"]);
+  const a: Views.ViewActions = { expanded: new Set([FDE5, BAR]), copied: null, onToggle: () => {}, onCopy: () => {}, onDownload: () => {}, onOpenTile: () => {} };
+  const secs = sectionsOf(merged, NOW);
+  const list = renderToStaticMarkup(withRouter(h(Views.PhoneHistoryList, { sections: secs, a })));
+  check("F7 phone List: section heads, a row per run (de89 a link), three lines, no 2 px bar (counts only)", [count(list, 'class="hp-sec"'), count(list, 'class="hp-row"'), count(list, `<a class="hp-row" title="See what went wrong" href="/history/${DE89}">`), count(list, 'class="hp-lines"'), count(list, "hh-bar"), list.includes('<span class="ok">1 of 3 finished</span>'), list.includes('$0.76 so far')], [5, 7, 1, 7, 0, true, true]);
+  check("F8 an opened row: the tiles + Copy id · Download / Download all · Open workflow (44 px buttons); a single finished run opens too (375d: Download), fde5 Download all", [count(list, 'class="hp-open"'), txt(list.slice(list.indexOf('class="hp-acts"'), list.indexOf("</div>", list.indexOf('class="hp-acts"')))), count(list, 'data-act="download">Download<'), count(list, 'data-act="download">Download all<')], [2, 'class="hp-acts"> Copy id Download Open workflow', 1, 1]);
+  check("F9 a failed tile = a link over the whole tile, its aria-label the output id", [count(list, `aria-label="See what went wrong · fde5/c-005"`), list.includes(`<a class="hp-fail" style="padding:0 0 6px 7px" title="See what went wrong" aria-label="See what went wrong · fde5/c-021" href="/history/${FDE5}/c-021"><span>Failed</span></a>`)], [1, true]);
+  check("F10 the 92 × 52 thumb box, thumbs 52 tall", [count(list, 'class="hp-thumbs"'), list.includes("height:52px")], [7, true]);
+  const board = renderToStaticMarkup(withRouter(h(Views.PhoneHistoryBoard, { days: boardDaysOf(merged, NOW), a })));
+  check("F11 phone Board: day columns (300 px, snapping, in CSS) side by side; cards; de89's a link; an opened card (375d, the first): Copy id · Download · Workflow", [count(board, 'class="hp-col"'), count(board, 'class="hp-card"'), count(board, `<a class="hp-card" title="See what went wrong" href="/history/${DE89}">`), txt(board.slice(board.indexOf('class="hp-acts board"'), board.indexOf("</div>", board.indexOf('class="hp-acts board"'))))], [4, 7, 1, 'class="hp-acts board"> Copy id Download Workflow']);
+  const strips = renderToStaticMarkup(withRouter(h(Views.PhoneHistoryStrips, { sections: secs, a: { ...a, copied: "fde5" } })));
+  check("F12 phone Strips: the facts above, only Copy id (44 × 44, \"Copy run id …\" / \"Copied\"), 150 px tiles", [count(strips, 'class="hp-srow"'), count(strips, 'class="hp-copy"'), count(strips, 'aria-label="Copied"'), count(strips, 'aria-label="Copy run id c1e4"'), count(strips, 'class="hp-stile '), count(strips, 'data-act="download"')], [7, 7, 1, 1, 40, 0]);
+  check("F13 the phone's strings", [PHONE_HISTORY_COPY.failLabel("fde5/c-005"), PHONE_HISTORY_COPY.copyRun("fde5"), PHONE_HISTORY_COPY.downloadAll], ["See what went wrong · fde5/c-005", "Copy run id fde5", "Download all"]);
+  // Costs on the phone: the bars at most 130 px (desktop 170)
+  const L: CostRow[] = [
+    { id: "a", at: "2026-10-07T21:40:00Z", keyUsd: 20, appUsd: 0, workflow: "W", workflowRef: null, characterId: null, character: null, avatar: null, thumb: null, group: "g", video: true, wan: null },
+    { id: "b", at: "2026-10-08T10:00:00Z", keyUsd: 5, appUsd: 0, workflow: "W", workflowRef: null, characterId: null, character: null, avatar: null, thumb: null, group: "h", video: true, wan: null },
+  ];
+  check("F14 phone Costs: bars ≤ 130 px", costsView(L, "week", NOW, null, { barMax: 130 }).days.slice(5).map((d) => d.h), [130, 33]);
 }
 
-console.log(`${pass}/${pass + fail} OK`);
-if (fail) process.exit(1);
+console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);
+process.exit(fail ? 1 : 0);

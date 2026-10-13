@@ -1,0 +1,447 @@
+// Search golden (Hairline A2, 2026-10-13 — round 7 CHANGES §2 "Search · ⌘K"; src/lib/search/model.ts + server.ts):
+// offline (fetch blocked), a FAKE service-role client over in-memory tables (two users — the other one's rows must never
+// show), the real model catalog snapshot. What it pins:
+//   A  parseQuery: the 4-hex short id, a whole uuid, "FDE5/C-8", "rv_3c1a", "Plan 3", a state word, a day ("8 Oct"),
+//      too short = empty; likeOf escapes the LIKE wildcards and PostgREST's or() characters
+//   B  idRange (a hex prefix as a range on the pk — phase-av), dayRange (the viewer's day, from the browser's offset)
+//   C  the routes per kind, the chip (a review's "{label} · {subject}"; the typed text in the system font on desktop, mono
+//      for an id on the phone), the id grammar, the snippet, the stops (↑ / ↓, no wrap), Recent (push / read / empty state)
+//   D  searchAll against the fake: the group order; "fde5" → its run (History's words: "3 clips · 2 finished · 1 failed ·
+//      $19.84"), its outputs (fde5/c-001 …, the failed one red with its error), the review whose run it is, the workflow
+//      it ran ("ran fde5"); "fde5/c-002" → that output alone; a character by name and by an agency name, its runs; a
+//      review by "rv_3c1a" and "Plan 3"; a batch item's label → its output; a note → the matched words; a model by name
+//      (→ Playground, the price, never a host); a Trending profile + tag; an old bar row and an old Bulk batch (D10);
+//      "failed"; "zzz" → nothing; "Show more" → one group of up to 40; the empty state's suggestions
+//   E  no host name in any row's words ("Atlas key" aside)
+//                                                                             npm run search:golden   (exit 0 = N/N OK)
+import {
+  GROUP_ORDER,
+  HREF,
+  deskChip,
+  emptyGroups,
+  idRange,
+  likeOf,
+  looksLikeId,
+  moveSel,
+  parseQuery,
+  phoneChip,
+  pushRecent,
+  readRecent,
+  rowChip,
+  snippetOf,
+  stopsOf,
+  dayRange,
+  type SearchAnswer,
+  type SearchRow,
+} from "@/lib/search/model";
+import { searchAll, suggestions, type SearchDeps } from "@/lib/search/server";
+import { listCatalog } from "@/lib/models/catalog";
+
+globalThis.fetch = (async (input: RequestInfo | URL) => {
+  throw new Error(`search golden is offline: fetch ${String(input)}`);
+}) as typeof fetch;
+
+let pass = 0;
+let fail = 0;
+function check(name: string, got: unknown, want: unknown) {
+  const g = JSON.stringify(got);
+  const w = JSON.stringify(want);
+  if (g === w) pass++;
+  else {
+    fail++;
+    console.log(`FAIL ${name}\n  got  ${g}\n  want ${w}`);
+  }
+}
+
+// ── the fake service-role client (as much of supabase-js as server.ts uses) ─────────────────────────────────────────
+type Row = Record<string, unknown>;
+const pathOf = (expr: string): { cols: string[]; text: boolean } => {
+  const text = /->>[^>]*$/.test(expr) && expr.includes("->>");
+  return { cols: expr.split(/->>?/).map((s) => s.trim()), text };
+};
+function resolve(row: Row, expr: string): unknown {
+  const { cols, text } = pathOf(expr);
+  let v: unknown = row;
+  for (const c of cols) v = v && typeof v === "object" && !Array.isArray(v) ? (v as Row)[c] : undefined;
+  if (v === undefined) return null;
+  if (text && v !== null && typeof v !== "string") return typeof v === "object" ? JSON.stringify(v) : String(v);
+  return v;
+}
+const likeRe = (pattern: string) => {
+  let re = "";
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i];
+    if (c === "\\" && i + 1 < pattern.length) re += pattern[++i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    else if (c === "%") re += ".*";
+    else if (c === "_") re += ".";
+    else re += c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${re}$`, "is");
+};
+type Pred = (r: Row) => boolean;
+function term(expr: string, op: string, val: string): Pred {
+  if (op === "eq") return (r) => String(resolve(r, expr)) === val;
+  if (op === "neq") return (r) => String(resolve(r, expr)) !== val;
+  if (op === "ilike") return (r) => likeRe(val).test(String(resolve(r, expr) ?? "\u0000"));
+  if (op === "is") return (r) => (val === "null" ? resolve(r, expr) === null : false);
+  if (op === "cs") {
+    const want = JSON.parse(val) as unknown[];
+    return (r) => {
+      const v = resolve(r, expr);
+      return Array.isArray(v) && want.every((x) => v.includes(x));
+    };
+  }
+  throw new Error(`fake: or() op ${op}`);
+}
+function splitTop(s: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (const c of s) {
+    if (c === "[" || c === "(") depth++;
+    if (c === "]" || c === ")") depth--;
+    if (c === "," && depth === 0) {
+      out.push(cur);
+      cur = "";
+    } else cur += c;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+class Q implements PromiseLike<{ data: unknown; error: null; count?: number | null }> {
+  private preds: Pred[] = [];
+  private cols = "*";
+  private wantCount = false;
+  private ord: { col: string; asc: boolean } | null = null;
+  private lim: number | null = null;
+  constructor(private rows: Row[], private log: string[], private table: string) {}
+  select(cols = "*", opts?: { count?: string }) {
+    this.cols = cols;
+    this.wantCount = opts?.count === "exact";
+    return this;
+  }
+  eq(c: string, v: unknown) {
+    this.preds.push((r) => resolve(r, c) === v || String(resolve(r, c)) === String(v));
+    return this;
+  }
+  neq(c: string, v: unknown) {
+    this.preds.push((r) => String(resolve(r, c)) !== String(v));
+    return this;
+  }
+  is(c: string, v: null) {
+    this.preds.push((r) => (v === null ? resolve(r, c) === null : false));
+    return this;
+  }
+  not(c: string, op: string, v: null) {
+    if (op !== "is" || v !== null) throw new Error("fake: not() is null only");
+    this.preds.push((r) => resolve(r, c) !== null);
+    return this;
+  }
+  in(c: string, vs: unknown[]) {
+    this.preds.push((r) => vs.map(String).includes(String(resolve(r, c))));
+    return this;
+  }
+  gte(c: string, v: string) {
+    this.preds.push((r) => String(resolve(r, c)) >= v);
+    return this;
+  }
+  lte(c: string, v: string) {
+    this.preds.push((r) => String(resolve(r, c)) <= v);
+    return this;
+  }
+  lt(c: string, v: string) {
+    this.preds.push((r) => String(resolve(r, c)) < v);
+    return this;
+  }
+  ilike(c: string, p: string) {
+    this.preds.push(term(c, "ilike", p));
+    return this;
+  }
+  overlaps(c: string, vs: unknown[]) {
+    this.preds.push((r) => {
+      const v = resolve(r, c);
+      return Array.isArray(v) && v.some((x) => vs.includes(x));
+    });
+    return this;
+  }
+  or(s: string) {
+    const terms = splitTop(s).map((t) => {
+      const m = /^(.+?)\.(eq|neq|ilike|is|cs)\.([\s\S]*)$/.exec(t);
+      if (!m) throw new Error(`fake: or() term ${t}`);
+      return term(m[1], m[2], m[3]);
+    });
+    this.preds.push((r) => terms.some((p) => p(r)));
+    return this;
+  }
+  order(col: string, o: { ascending: boolean }) {
+    this.ord = { col, asc: o.ascending };
+    return this;
+  }
+  limit(n: number) {
+    this.lim = n;
+    return this;
+  }
+  private run() {
+    this.log.push(this.table);
+    let list = this.rows.filter((r) => this.preds.every((p) => p(r)));
+    if (this.ord) {
+      const { col, asc } = this.ord;
+      list = list.slice().sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : String(a[col]) > String(b[col]) ? 1 : 0) * (asc ? 1 : -1));
+    }
+    const count = list.length;
+    if (this.lim !== null) list = list.slice(0, this.lim);
+    const data = list.map((r) => {
+      if (this.cols.trim() === "*") return { ...r };
+      const out: Row = {};
+      for (const part of this.cols.split(",").map((x) => x.trim()).filter(Boolean)) {
+        const m = /^([A-Za-z_][A-Za-z0-9_]*):(.+)$/.exec(part);
+        if (m) out[m[1]] = resolve(r, m[2]);
+        else out[pathOf(part).cols.slice(-1)[0]] = resolve(r, part);
+      }
+      return out;
+    });
+    return { data, error: null, count: this.wantCount ? count : null };
+  }
+  then<A, B>(ok?: ((v: { data: unknown; error: null; count?: number | null }) => A | PromiseLike<A>) | null, ko?: ((e: unknown) => B | PromiseLike<B>) | null) {
+    return Promise.resolve(this.run()).then(ok, ko);
+  }
+}
+class FakeAdmin {
+  log: string[] = [];
+  constructor(public tables: Record<string, Row[]>) {}
+  from(t: string) {
+    return new Q(this.tables[t] ?? [], this.log, t);
+  }
+}
+
+// ── the fixtures ─────────────────────────────────────────────────────────────────────────────────────────────────────
+const U = "11111111-1111-4111-8111-111111111111";
+const O = "22222222-2222-4222-8222-222222222222";
+const ELENA = "57ca70db-0000-4000-8000-000000000001";
+const ARIA = "3d7b5f10-0000-4000-8000-000000000002";
+const R1 = "fde5da06-1561-40dd-895b-802e50eb08f7"; // a 3-item batch run
+const K = ["a1000000-0000-4000-8000-00000000000a", "a2000000-0000-4000-8000-00000000000b", "a3000000-0000-4000-8000-00000000000c"];
+const R2 = "c1e4aaaa-0000-4000-8000-000000000002"; // running, single
+const R3 = "de89bbbb-0000-4000-8000-000000000003"; // failed, single
+const RO = "fde5ffff-0000-4000-8000-0000000000ff"; // the OTHER user's
+const W1 = "7e570000-0000-4000-8000-0000000000aa";
+const B1 = "41d2aaaa-0000-4000-8000-000000000041"; // an old bar row (a Wan video)
+const BB = "7af60a0d-0000-4000-8000-000000000077"; // an old Bulk batch (two pictures)
+const RV3 = "3c1a0000-0000-4000-8000-0000000000c3";
+const RV2 = "2d180000-0000-4000-8000-0000000000c2";
+const ST = "https://storage.realstagram.ai/u";
+const ERR = "Ran out of time sending the files; nothing was generated.";
+const tables: Record<string, Row[]> = {
+  characters: [
+    { id: ELENA, user_id: U, name: "Elena/Valentine", avatar_url: `${ST}/elena.jpg`, created_at: "2026-09-01T10:00:00Z", updated_at: "2026-10-12T10:00:00Z" },
+    { id: ARIA, user_id: U, name: "Aria", avatar_url: null, created_at: "2026-08-01T10:00:00Z", updated_at: "2026-08-01T10:00:00Z" },
+    { id: "99999999-0000-4000-8000-000000000009", user_id: O, name: "Elena Other", avatar_url: null, created_at: "2026-09-01T10:00:00Z" },
+  ],
+  character_assets: [{ character_id: ARIA, user_id: U, role: "face", url: `${ST}/aria-face.jpg`, is_default: true, sort: 0 }],
+  character_agency_names: [{ user_id: U, name_lower: "valentina", character_id: ELENA }],
+  workflow_runs: [
+    { id: R1, user_id: U, parent_run_id: null, item_index: null, status: "done", workflow_id: W1, workflow_slug: null, definition: { name: "Wan 3.0 · one call" }, items: [{}, {}, {}], error: null, cost: { paidUsd: 19.5, llmUsd: 0.34 }, inputs: { characterId: ELENA }, params: {}, created_at: "2026-10-12T19:13:00Z", started_at: "2026-10-12T19:13:00Z" },
+    { id: K[0], user_id: U, parent_run_id: R1, item_index: 0, status: "done", error: null, params: {}, definition: {}, created_at: "2026-10-12T19:13:01Z" },
+    { id: K[1], user_id: U, parent_run_id: R1, item_index: 1, status: "failed", error: `Step "send": ${ERR}`, params: {}, definition: {}, created_at: "2026-10-12T19:13:02Z" },
+    { id: K[2], user_id: U, parent_run_id: R1, item_index: 2, status: "done", error: null, params: { label: "street café" }, definition: {}, created_at: "2026-10-12T19:13:03Z" },
+    { id: R2, user_id: U, parent_run_id: null, item_index: null, status: "running", workflow_id: null, workflow_slug: "builtin:video", definition: { name: "Video · Wan 3.0" }, items: null, error: null, cost: {}, inputs: { characterId: ELENA }, params: {}, created_at: "2026-10-13T09:00:00Z", started_at: "2026-10-13T09:00:01Z" },
+    { id: R3, user_id: U, parent_run_id: null, item_index: null, status: "failed", workflow_id: null, workflow_slug: "builtin:video", definition: { name: "Video · Wan 3.0" }, items: null, error: `Step "upload": ${ERR}`, cost: {}, inputs: {}, params: { note: "the café one, again" }, created_at: "2026-10-12T08:00:00Z", started_at: null },
+    { id: RO, user_id: O, parent_run_id: null, item_index: null, status: "done", workflow_id: null, workflow_slug: null, definition: { name: "Other's" }, items: null, error: null, cost: {}, inputs: {}, params: {}, created_at: "2026-10-12T08:00:00Z", started_at: null },
+  ],
+  generations: [
+    { id: "b1000000-0000-4000-8000-000000000001", user_id: U, status: "completed", batch_id: null, archived_at: null, dismissed_at: null, character_id: ELENA, image_urls: [`${ST}/k1.mp4`], error: null, created_at: "2026-10-12T19:20:00Z", prompt: "[video] wan3 · 11s · 480p — street", mode: "model", model: "alibaba/wan-3.0-prime/reference-to-video", params: { workflow: { runId: K[0] }, width: 720, height: 1280, note: "redo it in the red dress", run: { kind: "video", inputs: { prompt: "She walks down the street." } } } },
+    { id: "b3000000-0000-4000-8000-000000000003", user_id: U, status: "completed", batch_id: null, archived_at: null, dismissed_at: null, character_id: ELENA, image_urls: [`${ST}/k3.mp4`], error: null, created_at: "2026-10-12T19:21:00Z", prompt: "[video] wan3", mode: "model", model: "m", params: { workflow: { runId: K[2] }, width: 720, height: 1280 } },
+    { id: "b2000000-0000-4000-8000-000000000002", user_id: U, status: "processing", batch_id: null, archived_at: null, dismissed_at: null, character_id: ELENA, image_urls: null, error: null, created_at: "2026-10-13T09:00:05Z", prompt: "[video] wan3", mode: "model", model: "m", params: { workflow: { runId: R2 } } },
+    { id: B1, user_id: U, status: "completed", batch_id: null, archived_at: null, dismissed_at: null, character_id: ARIA, image_urls: [`${ST}/b1.mp4`], error: null, created_at: "2026-09-26T06:13:50Z", prompt: "[video] wan3 · 9s · 480p — dancing on the beach", mode: "video", model: "wan", params: { wan: {}, characterId: ARIA, atlasUsd: 0.5, analysisUsd: 0.05 } },
+    { id: "bb000000-0000-4000-8000-0000000000b1", user_id: U, status: "completed", batch_id: BB, archived_at: null, dismissed_at: null, character_id: null, image_urls: [`${ST}/p1.png`], error: null, created_at: "2026-08-26T19:04:00Z", prompt: "beach", mode: "swap", model: "x", params: { width: 768, height: 1024 } },
+    { id: "bb000000-0000-4000-8000-0000000000b2", user_id: U, status: "completed", batch_id: BB, archived_at: null, dismissed_at: null, character_id: null, image_urls: [`${ST}/p2.png`], error: null, created_at: "2026-08-26T19:05:00Z", prompt: "beach", mode: "swap", model: "x", params: { width: 768, height: 1024 } },
+    { id: "fde50000-0000-4000-8000-0000000000ff", user_id: O, status: "completed", batch_id: null, archived_at: null, dismissed_at: null, character_id: null, image_urls: [`${ST}/o.mp4`], error: null, created_at: "2026-10-12T08:00:00Z", prompt: "red dress", mode: "video", model: "wan", params: { wan: {}, note: "red dress" } },
+  ],
+  bulk_batches: [{ id: BB, user_id: U, name: "Showcase — beach set", total: 2, status: "done", params: { kind: "swap" }, archived_at: null, created_at: "2026-08-26T19:03:38Z" }],
+  reviews: [
+    { id: RV3, user_id: U, number: 3, kind: "plan", title: "16 clips for Elena", status: "waiting", run_ids: [], items: [], decisions: {}, settings: {}, note: "Each one has an outfit.", locked_at: null, character_id: ELENA, workflow_id: null, model: null, created_at: "2026-10-13T11:54:00Z", updated_at: "2026-10-13T11:54:00Z" },
+    { id: RV2, user_id: U, number: 2, kind: "results", title: "run fde5", status: "marked", run_ids: [R1], items: [], decisions: {}, settings: {}, note: null, locked_at: null, character_id: ELENA, workflow_id: null, model: null, created_at: "2026-10-12T20:00:00Z", updated_at: "2026-10-12T20:30:00Z" },
+    { id: "3c1aeeee-0000-4000-8000-0000000000ee", user_id: O, number: 9, kind: "plan", title: "16 clips for Elena", status: "waiting", run_ids: [RO], items: [], decisions: {}, settings: {}, note: null, locked_at: null, created_at: "2026-10-13T11:54:00Z", updated_at: "2026-10-13T11:54:00Z" },
+  ],
+  workflows: [
+    { id: W1, user_id: U, name: "Wan 3.0 · one call", created_by: "user", archived_at: null, updated_at: "2026-10-10T10:00:00Z", definition: { steps: [{ key: "a", kind: "llm", title: "LLM · Gemini 3.8 Flash" }, { key: "b", kind: "model", title: "Wan 3.0" }] } },
+    { id: "7e57dead-0000-4000-8000-0000000000bb", user_id: U, name: "Video · Wan 3.0", created_by: "system", archived_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", definition: { steps: [] } },
+  ],
+};
+const all = listCatalog({ all: true });
+const curated = new Set(listCatalog().map((e) => e.id));
+const deps: SearchDeps = {
+  catalog: () => all,
+  curated: () => curated,
+  system: () => [
+    { ref: "builtin:video", name: "Video · Wan 3.0", steps: [{ key: "a", kind: "llm", title: "LLM · Gemini 3.8 Flash" }, { key: "b", kind: "llm", title: "LLM · Gemini 3.8 Flash" }, { key: "c", kind: "model", title: "Wan 3.0" }] },
+    { ref: "builtin:image", name: "Image · Qwen 2.1", steps: [{ key: "a", kind: "gpu", title: "Qwen 2.1" }] },
+  ],
+  names: {},
+  trending: async () => ({ profiles: [{ handle: "elena.moves", name: "Elena Moves", avatar_url: `${ST}/p.jpg`, network: "instagram", reel_count: 42 }], tags: [{ slug: "street-style", name: "street style" }] }),
+  now: () => Date.parse("2026-10-13T12:00:00Z"),
+};
+const admin = new FakeAdmin(tables);
+const S = (q: string, group: string | null = null) =>
+  searchAll(admin as never, U, parseQuery(q), { tzo: -120, group: group as never }, deps);
+const G = (a: SearchAnswer) => a.groups.map((g) => g.key);
+const rowsOf = (a: SearchAnswer, k: string) => a.groups.find((g) => g.key === k)?.rows ?? [];
+const L = (a: SearchAnswer, k: string) => rowsOf(a, k).map((r) => r.label);
+
+// ── A · parseQuery ───────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const p = parseQuery("  fde5 ");
+  check("parse: the short id → hex, the text kept", [p.text, p.hex, p.item, p.empty], ["fde5", "fde5", null, false]);
+  check("parse: a whole uuid → its 32 hex", parseQuery(R1.toUpperCase()).hex, R1.replace(/-/g, ""));
+  check("parse: an output id, any case, a short number", [parseQuery("FDE5/C-8").hex, parseQuery("FDE5/C-8").item], ["fde5", { letter: "c", n: 8 }]);
+  check("parse: a picture id with spaces", parseQuery("41d2 / p-041").item, { letter: "p", n: 41 });
+  check("parse: a review id", [parseQuery("rv_3c1a").review, parseQuery("rv_3c1a").hex], ["3c1a", null]);
+  check("parse: Plan 3 / plan / Results #2", [parseQuery("Plan 3").reviewKind, parseQuery("plan").reviewKind, parseQuery("results #2").reviewKind], [{ kind: "plan", number: 3 }, { kind: "plan", number: null }, { kind: "results", number: 2 }]);
+  check("parse: state words", ["failed", "running", "done", "finished", "elena"].map((w) => parseQuery(w).status), ["failed", "running", "finished", "finished", null]);
+  check("parse: day words", ["Yesterday", "today", "mon", "Tuesday", "8 Oct", "october 8", "32 oct", "8 octopus"].map((w) => parseQuery(w).day), ["yesterday", "today", "mon", "tuesday", "8 october", "8 october", null, null]);
+  check("parse: one character is the empty state; three hex is no id", [parseQuery("f").empty, parseQuery("fde").hex, parseQuery("fde").empty], [true, null, false]);
+  check("parse: a hex word ('face') is an id AND words", [parseQuery("face").hex, parseQuery("face").like], ["face", "%face%"]);
+  check("likeOf: % _ \\ escaped; , ( ) \" * as one-char wildcards", likeOf('50%_off,(x)*"\\'), "%50\\%\\_off__x___\\\\%");
+}
+
+// ── B · ranges ───────────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  check("idRange: fde5", idRange("fde5"), { gte: "fde50000-0000-0000-0000-000000000000", lte: "fde5ffff-ffff-ffff-ffff-ffffffffffff" });
+  check("idRange: a whole uuid is itself", idRange(R1.replace(/-/g, "")), { gte: R1, lte: R1 });
+  const now = Date.parse("2026-10-13T00:30:00Z"); // 02:30 in Berlin (UTC+2)
+  check("dayRange: yesterday in Berlin", dayRange("yesterday", now, -120), { from: "2026-10-11T22:00:00.000Z", to: "2026-10-12T22:00:00.000Z" });
+  check("dayRange: today in UTC is still the 13th", dayRange("today", now, 0), { from: "2026-10-13T00:00:00.000Z", to: "2026-10-14T00:00:00.000Z" });
+  check("dayRange: monday = the last one (12 Oct)", dayRange("monday", now, -120)?.from, "2026-10-11T22:00:00.000Z");
+  check("dayRange: 8 october this year; 20 december is last year's", [dayRange("8 october", now, 0)?.from, dayRange("20 december", now, 0)?.from], ["2026-10-08T00:00:00.000Z", "2025-12-20T00:00:00.000Z"]);
+}
+
+// ── C · routes, chips, ids, snippet, stops, Recent ───────────────────────────────────────────────────────────────────
+{
+  check("routes per kind", [
+    HREF.run(R1), HREF.output(R1, "c-008"), HREF.barRun(B1), HREF.barRun(BB, "p-002"), HREF.review(RV3), HREF.workflow("builtin:video"), HREF.character(ELENA),
+    HREF.profile("elena.moves", "instagram"), HREF.tag("street style"), HREF.text(K[1]), HREF.ask("fde5/c-005"), HREF.ask(""),
+  ], [
+    `/history/${R1}`, `/history/${R1}/c-008`, `/history?run=${B1}`, `/history?run=${BB}&item=p-002`, `/agent/reviews/${RV3}`, "/workflows/builtin%3Avideo", `/characters/${ELENA}`,
+    "/trending?profile=elena.moves&network=instagram", "/trending?tag=street%20style", `/history/${K[1]}`, "/agent?ask=fde5%2Fc-005", "/agent",
+  ]);
+  check("chip: a review → '{label} · {first part}'; others the label", [rowChip("review", "Plan 3", "16 clips for Elena · Waiting for you"), rowChip("run", "fde5", "x · y")], ["Plan 3 · 16 clips for Elena", "fde5"]);
+  const r = { chip: "fde5", mono: true } as SearchRow;
+  check("chip (desktop): the row's, mono for an id; the Ask row → the typed text in the system font; none when empty", [deskChip(r, "fde"), deskChip(null, " zzz "), deskChip(null, "")], [{ text: "fde5", mono: true }, { text: "zzz", mono: false }, null]);
+  check("chip (phone): the trimmed query, mono for an id", [phoneChip(" fde5 "), phoneChip("fde5/c-021"), phoneChip("zzz"), phoneChip("")], [{ text: "fde5", mono: true }, { text: "fde5/c-021", mono: true }, { text: "zzz", mono: false }, null]);
+  check("the id grammar", ["fde5", "fde5/c-008", "41d2/p-1000", "rv_3c1a", "57ca70db", R1, "fde", "hello", "fde5/x-001"].map(looksLikeId), [true, true, true, true, true, true, false, false, false]);
+  check("snippet: the words in their context", snippetOf("She walks down the street in the red tee and then turns around the corner slowly", "red", 12), [{ t: "…in the ", hit: false }, { t: "red", hit: true }, { t: " tee and…", hit: false }]);
+  check("snippet: case-insensitive, short text whole; no match = null", [snippetOf("Redo it", "redo"), snippetOf("abc", "x")], [[{ t: "Redo", hit: true }, { t: " it", hit: false }], null]);
+  const grp = [{ key: "runs" as const, label: "Runs", more: true, rows: [{ label: "a" }, { label: "b" }] as SearchRow[] }];
+  check("stops: the rows, Show more, the Ask row", stopsOf(grp).map((s) => s.type), ["row", "row", "more", "ask"]);
+  check("↑ / ↓: no wrap", [moveSel(0, -1, 4), moveSel(3, 1, 4), moveSel(1, 1, 4)], [0, 3, 2]);
+  const a = { key: "a", kind: "run", label: "fde5", mono: true, sub: "", failed: false, href: "/history/a", lead: { type: "icon", icon: "model" }, chip: "fde5" } as SearchRow;
+  const b = { ...a, key: "b", label: "Aria", href: "/characters/b" };
+  const list = pushRecent(pushRecent(pushRecent([], a), b), a);
+  check("Recent: the opened one first, no repeats, ≤ 6", [list.map((x) => x.label), pushRecent(Array.from({ length: 6 }, (_, i) => ({ ...a, href: `/x/${i}` })), b).length], [["fde5", "Aria"], 6]);
+  check("Recent: read back; junk = none", [readRecent(JSON.stringify(list)).length, readRecent("{"), readRecent(JSON.stringify([{ nope: 1 }]))], [2, [], []]);
+  const eg = emptyGroups([a], [a, b]);
+  check("empty state: Recent, then the suggestions it does not already hold", eg.map((g) => [g.label, g.rows.map((x) => x.label)]), [["Recent", ["fde5"]], ["Suggestions", ["Aria"]]]);
+}
+
+// ── D · searchAll against the fake ──────────────────────────────────────────────────────────────────────────────────
+const fde5 = await S("fde5");
+check("fde5: the groups, in the fixed order", G(fde5), ["runs", "outputs", "reviews", "workflows"]);
+check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "reviews", "characters", "workflows", "models", "trending", "text"]);
+{
+  const run = rowsOf(fde5, "runs")[0];
+  check("fde5: its run alone (the other user's fde5… never)", [L(fde5, "runs"), run.href, run.mono, run.failed], [["fde5"], `/history/${R1}`, true, false]);
+  check("fde5: History's words for the run", run.sub, "Wan 3.0 · one call · Elena/Valentine · 3 clips · 2 finished · 1 failed · $19.84");
+  check("fde5: its time is the start (the client words it)", [run.at, run.running], ["2026-10-12T19:13:00Z", false]);
+  const outs = rowsOf(fde5, "outputs");
+  check("fde5: its outputs — the display ids, mono", outs.map((o) => [o.label, o.mono]), [["fde5/c-001", true], ["fde5/c-002", true], ["fde5/c-003", true]]);
+  check("fde5: a failed output — red, its error in plain words, a grey still", [outs[1].failed, outs[1].sub, outs[1].lead], [true, `Failed · ${ERR}`, { type: "still", src: null, ar: 9 / 16, failed: true }]);
+  check("fde5: a done output — workflow · shape, its poster, its place", [outs[0].sub, outs[0].lead, outs[0].href], ["Wan 3.0 · one call · 9:16", { type: "still", src: `${ST}/k1.mp4.poster.jpg`, ar: 720 / 1280, failed: false }, `/history/${R1}/c-001`]);
+  check("fde5: the review whose run it is (Results 2), the other user's never", [L(fde5, "reviews"), rowsOf(fde5, "reviews")[0]?.sub, rowsOf(fde5, "reviews")[0]?.chip], [["Results 2"], "run fde5 · Marked · 0 yes", "Results 2 · run fde5"]);
+  check("fde5: the workflow it ran", [L(fde5, "workflows"), rowsOf(fde5, "workflows")[0]?.sub, rowsOf(fde5, "workflows")[0]?.href], [["Wan 3.0 · one call"], "Yours · Gemini 3.8 Flash → Wan 3.0 · ran fde5", `/workflows/${W1}`]);
+}
+{
+  const one = await S("FDE5/C-002");
+  check("fde5/c-002: the run, then that output alone (+ the run's review and workflow)", [L(one, "runs"), L(one, "outputs"), rowsOf(one, "outputs")[0]?.href, G(one)], [["fde5"], ["fde5/c-002"], `/history/${R1}/c-002`, ["runs", "outputs", "reviews", "workflows"]]);
+  const none = await S("fde5/c-009");
+  check("fde5/c-009: no such output", L(none, "outputs"), []);
+}
+{
+  const e = await S("elena");
+  check("elena: her runs, the review titled for her, the character, the agency profile", [G(e), L(e, "characters"), L(e, "runs"), L(e, "reviews")], [["runs", "reviews", "characters", "trending"], ["Elena/Valentine"], ["c1e4", "fde5"], ["Plan 3"]]);
+  const c = rowsOf(e, "characters")[0];
+  check("elena: the row — short id · videos, the last use for the client, the avatar, the page", [c.sub, c.lastUsedAt, c.lead, c.href], ["57ca70db · 3 videos", "2026-10-13T09:00:05Z", { type: "avatar", src: `${ST}/elena.jpg` }, `/characters/${ELENA}`]);
+  const running = rowsOf(e, "runs")[0];
+  check("elena: a running run reads 'Running' on the right", [running.running, running.sub], [true, "Video · Wan 3.0 · Elena/Valentine · 0 of 1 finished"]);
+  check("elena: the Trending profile → Trending on that profile", rowsOf(e, "trending").map((r) => [r.label, r.sub, r.href]), [["@elena.moves", "Elena Moves · 42 reels · instagram", "/trending?profile=elena.moves&network=instagram"]]);
+  const v = await S("valentina");
+  check("an agency name finds the character", L(v, "characters"), ["Elena/Valentine"]);
+  const ar = await S("aria");
+  check("aria: the avatar falls back to the ★ face; her old bar row is a run", [rowsOf(ar, "characters")[0]?.lead, L(ar, "runs")], [{ type: "avatar", src: `${ST}/aria-face.jpg` }, ["41d2"]]);
+}
+{
+  const rv = await S("rv_3c1a");
+  check("rv_3c1a: the review (the other user's 3c1a… never)", [L(rv, "reviews"), rowsOf(rv, "reviews")[0]?.href, rowsOf(rv, "reviews")[0]?.sub, rowsOf(rv, "reviews")[0]?.chip], [["Plan 3"], `/agent/reviews/${RV3}`, "16 clips for Elena · Waiting for you", "Plan 3 · 16 clips for Elena"]);
+  const p3 = await S("Plan 3");
+  check("Plan 3: by kind + number", L(p3, "reviews"), ["Plan 3"]);
+  const t = await S("16 clips");
+  check("a review by its title", L(t, "reviews"), ["Plan 3"]);
+}
+{
+  const lab = await S("street café");
+  check("a batch item's label → its output", [L(lab, "outputs"), rowsOf(lab, "outputs")[0]?.sub, rowsOf(lab, "outputs")[0]?.href], [["fde5/c-003"], "street café · Wan 3.0 · one call · 9:16", `/history/${R1}/c-003`]);
+  const note = await S("red dress");
+  const n = rowsOf(note, "text");
+  check("a note → the output it is on, the words marked (the other user's never)", [G(note), n.map((r) => r.label), n[0]?.parts?.find((p) => p.hit)?.t, n[0]?.href], [["text"], ["fde5/c-001"], "red dress", `/history/${K[0]}`]);
+  const prompt = await S("walks down");
+  check("a model run's prompt", [rowsOf(prompt, "text")[0]?.label, rowsOf(prompt, "text")[0]?.sub], ["fde5/c-001", "She walks down the street."]);
+  const runNote = await S("café one");
+  check("a run's note → the run", [rowsOf(runNote, "text").map((r) => r.label), rowsOf(runNote, "text")[0]?.href], [["de89"], `/history/${R3}`]);
+  const beach = await S("dancing on the beach");
+  check("an old bar row's prompt → its own id, History", [rowsOf(beach, "text").map((r) => [r.label, r.href])], [[["41d2", `/history?run=${B1}`]]]);
+}
+{
+  const m = await S("wan 3.0 prime");
+  const rows = rowsOf(m, "models");
+  check("models: by name, curated first, → Playground, the cheapest price (never a zero)", [
+    rows.length > 0, rows.every((r) => r.label === "Wan 3.0 Prime"), rows[0]?.href.startsWith("/playground/alibaba/wan-3.0-prime/"), rows.some((r) => /^Reference to video · \$0\.0612 \/ s · alibaba\/wan-3\.0-prime\/reference-to-video$/.test(r.sub)),
+    rows.some((r) => /\$0(\.0+)?(?![.\d])/.test(r.sub)),
+  ], [true, true, true, true, false]);
+  const tag = await S("street style");
+  check("trending: a tag → Trending filtered by it", rowsOf(tag, "trending").map((r) => [r.label, r.href]), [["#street style", "/trending?tag=street-style"]]);
+}
+{
+  const bar = await S("41d2");
+  check("an old bar row (D10): its run, History's words + money", [L(bar, "runs"), rowsOf(bar, "runs")[0]?.sub, rowsOf(bar, "runs")[0]?.href], [["41d2"], "Video · Wan 3.0 · Aria · Finished · $0.55", `/history?run=${B1}`]);
+  const batch = await S("7af6");
+  check("an old Bulk batch (D10): its run + its outputs (p-001 …)", [L(batch, "runs"), rowsOf(batch, "runs")[0]?.sub, L(batch, "outputs"), rowsOf(batch, "outputs")[1]?.href], [["7af6"], "Image · Qwen 2.1 · 2 pictures · 2 finished", ["7af6/p-001", "7af6/p-002"], `/history?run=${BB}&item=p-002`]);
+  const show = await S("showcase");
+  check("a batch by its name", L(show, "runs"), ["7af6"]);
+}
+{
+  const f = await S("failed");
+  check("failed: the failed runs (a single failed run's error in red)", [L(f, "runs"), rowsOf(f, "runs")[0]?.sub, rowsOf(f, "runs")[0]?.failed], [["de89"], `Video · Wan 3.0 · Failed · ${ERR}`, true]);
+  const y = await S("yesterday");
+  check("yesterday (Berlin): the runs started that day", L(y, "runs"), ["fde5", "de89"]);
+  const z = await S("zzz");
+  check("zzz: nothing", z.groups, []);
+  const more = await S("fde5", "outputs");
+  check("Show more: that group alone, all of it", [G(more), L(more, "outputs").length, more.groups[0]?.more], [["outputs"], 3, false]);
+  const sys = await S("qwen");
+  check("a System workflow by name", [L(sys, "workflows"), rowsOf(sys, "workflows")[0]?.sub, rowsOf(sys, "workflows")[0]?.href], [["Image · Qwen 2.1"], "System · Qwen 2.1", "/workflows/builtin%3Aimage"]);
+  const hidden = await S("video · wan");
+  check("a hidden System workflow's marker row is not a 'Yours' row", rowsOf(hidden, "workflows").map((r) => r.sub.split(" · ")[0]), ["System"]);
+}
+{
+  const sg = await suggestions(admin as never, U, deps);
+  check("the empty state's suggestions: the newest two runs, the waiting review, the newest character, your newest workflow", sg.groups.map((g) => [g.label, g.rows.map((r) => r.label)]), [["Suggestions", ["c1e4", "fde5", "Plan 3", "Elena/Valentine", "Wan 3.0 · one call"]]]);
+}
+
+// ── E · no host name in any row's words ──────────────────────────────────────────────────────────────────────────────
+{
+  const answers = await Promise.all(["fde5", "elena", "wan", "rv_3c1a", "41d2", "7af6", "red dress", "nano banana", "upscale"].map((q) => S(q)));
+  const words = answers.flatMap((a) => a.groups.flatMap((g) => [g.label, ...g.rows.flatMap((r) => [r.label, r.sub, r.chip])]));
+  check("no host name in any row (Atlas key aside)", words.filter((w) => /atlas|openrouter|runpod|atlascloud/i.test(w.replace(/Atlas key/g, ""))), []);
+}
+
+console.log(`${pass}/${pass + fail} OK`);
+process.exit(fail ? 1 : 0);

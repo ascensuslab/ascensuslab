@@ -25,10 +25,20 @@
 //      not-before while it is pending), `refused` never retried, a paid node that already made a row never retried —
 //      but one the provider's content filter `declined` under `retry: { on: "declined" }` (RB2, 2026-10-07: today's
 //      carousel sends a declined slide again once; the row failed at the provider, the next attempt makes its own);
-//      else `onError: skip` → skipped (null outputs), else failed (the run fails). A node that needs more time than is
+//      else `onError: skip` → skipped (null outputs), else failed (the run fails). E1 (2026-10-12): `on` may be a list
+//      (transient + declined); a paid node whose attempt made rows that ALL failed before the provider got anything
+//      (status failed, no provider_job_id — the run core's "Ran out of time sending the files") is retried under a
+//      transient retry: nothing was billed, the next attempt makes its own row (generationIdFor's next attempt).
+//      A node that needs more time than is
 //      left is not started — its own `minStartLeftMs` (on the resolved inputs), else paidStartMinLeftMs (45 s) for a
 //      paid one, instantStartMinLeftMs (15 s) for an `llm` one — the loop stops and the tick takes it (the run keeps
-//      its due time). At most maxStartsPerAdvance PAID starts per call — instant steps (template, measure,
+//      its due time). E1: a node that finds, once started, that too little is left and sent nothing answers
+//      `{ deferred: true }` (the llm node's "Only N s were left") → the step goes back to pending AT THE SAME ATTEMPT
+//      (no claim, no backoff, no retry spent, never failed) and the run stops as above — the same "time" stop, so the
+//      next pass starts it. (Until E1 that answer was a transient failure, and a step without `retry` — every llm step
+//      of the four system workflows — FAILED on it: the "starts again shortly" that never happened, half of the
+//      agent's 54-item Image batch.) A PAID step's rows carry params.references (E1): the pictures of the run's
+//      `character` step it sends (referencesFor). At most maxStartsPerAdvance PAID starts per call — instant steps (template, measure,
 //      character, llm) start freely within the budget (a raw carousel's 8 template children never hold its edits
 //      back). Every row a step makes carries the run's note (params.note via extraParams; a node that takes a `note`
 //      — model → params.run.note — gets it when the step gives none). Pending steps nothing can ever make ready (a dep
@@ -46,6 +56,13 @@
 //      not take the lease) → advance again while time is left, else next_wake_at = now (the tick takes it). This
 //      check-after-unlock is what makes "the hook could not get the lease" safe.
 //   7. A child → its parent advances with what is left (the parent derives, admits the next item).
+//   8. E5 (2026-10-12, the worker — worker.ts, docs/WORKER.md): in TRIGGER mode a live run is a Trigger.dev task's
+//      (one per run row, looping this function with no clock). Two hooks, both no-ops in tick mode (the default — the
+//      goldens and the walks see the engine unchanged): (i) at the release, a live run with a next_wake_at is woken at
+//      that time (wakeRun — idempotent per run per minute; "self" inside the run's own task, whose loop sleeps until
+//      it); pokeRun wakes too; (ii) a batch PARENT does not advance its admitted children inline — each is flipped
+//      queued → running (due now) and woken, so every item advances in its own task at once (a wake that fails → that
+//      child is advanced inline as in tick mode). The floors stay: with the worker's budget (NO_CLOCK_MS) they pass.
 // Every write is conditional (status in …, attempt = the one read, lease_token = mine). Every error a step or a run
 // gets is WORKFLOW_WORDS', the node's own (never the provider's name), or this file's — a throw's message is scrubbed.
 // Dependencies (the pure core of slice EB, the registry of slice NN, the clock, the lease token) are injectable
@@ -58,6 +75,7 @@ import { cleanNote, noteParams } from "@/lib/jobNotes";
 import { rowSpendUsd, SPEND_SELECT, type SpendRow } from "@/lib/mcp/guard";
 import {
   isTerminalStep,
+  retryCauses,
   WORKFLOW_LIMITS,
   WORKFLOW_WORDS,
   type NodeCtx,
@@ -65,6 +83,8 @@ import {
   type NodeRegistry,
   type NodeSettleResult,
   type NodeStartResult,
+  type JobReferencePicture,
+  type JobReferences,
   type RunCost,
   type RunCounts,
   type RunParamsMeta,
@@ -77,6 +97,7 @@ import {
   type WorkflowStepRow,
 } from "./types";
 import type { FieldReq, ResolvedWith, ResolveScope } from "./resolve";
+import { wakeRun, wakeTaken, workerMode } from "./worker";
 
 // ── the dependencies ─────────────────────────────────────────────────────────────────────────────────────────
 export type { ResolveScope };
@@ -172,7 +193,8 @@ const PAID_POLL_MS = 60_000;
 const ERROR_MAX = 600;
 const IN_FLIGHT_ROW = ["pending", "processing"];
 
-export type AdvanceSource = "mcp" | "settle" | "tick" | "ui" | "cron";
+/** E5: "worker" = the Trigger.dev task (lease_by / claimed_by say so) */
+export type AdvanceSource = "mcp" | "settle" | "tick" | "ui" | "cron" | "worker";
 export type AdvanceOpts = {
   budgetMs: number;
   source: AdvanceSource;
@@ -354,12 +376,27 @@ export async function rowsOfAttempt(admin: SupabaseClient, run: WorkflowRunRow, 
   return [...all.keys()].sort((a, b) => at(a) - at(b) || (all.get(a)! < all.get(b)! ? -1 : all.get(a)! > all.get(b)! ? 1 : 0));
 }
 
+/** E1 (2026-10-12): every row this step's attempt made failed before the provider got it — status failed and no
+ *  provider_job_id (the run cores stamp it only after the submit went through; "Ran out of time sending the files" /
+ *  "… before sending the run" fail the row before that) — or it made none. Such an attempt billed nothing on the
+ *  user's key, so a transient retry may send the step again under its next attempt's ids. A row still pending /
+ *  processing, or one the provider took, keeps the made-row rule: never sent twice. */
+export async function attemptUnsent(admin: SupabaseClient, run: WorkflowRunRow, stepId: string, attempt: number, deps: RunnerDeps): Promise<boolean> {
+  const ids = await rowsOfAttempt(admin, run, stepId, attempt, deps);
+  if (!ids.length) return true;
+  const { data, error } = await admin.from("generations").select("id, status, provider_job_id").eq("user_id", run.user_id).in("id", ids);
+  if (error) throw new Error(`workflow rows read: ${error.message}`);
+  const rows = (data ?? []) as { id: string; status: string; provider_job_id: string | null }[];
+  return rows.length === ids.length && rows.every((r) => r.status === "failed" && !r.provider_job_id);
+}
+
 /** A running step that did not make it: retry (pending + not-before) when its `retry` allows, else skipped
  *  (`onError: skip`) or failed. `refused` is never retried; a paid node that already made a row is never retried by
  *  the engine — except a failure the provider's content filter `declined` when the step says `retry: { on:
- *  "declined" }` (the row failed at the provider; today's carousel sends such a slide again once — RB2); a node that is
- *  not `retryable` never is. `on`: transient → a transient failure, declined → a declined one, any → every one.
- *  Conditional on the step still running at its attempt. */
+ *  "declined" }` (the row failed at the provider; today's carousel sends such a slide again once — RB2), and (E1) a
+ *  transient failure whose rows all failed before the provider got anything (attemptUnsent: nothing billed); a node
+ *  that is not `retryable` never is. `on`: transient → a transient failure, declined → a declined one, any → every
+ *  one, a list → any of its causes. Conditional on the step still running at its attempt. */
 export async function failRunningStep(
   admin: SupabaseClient,
   run: WorkflowRunRow,
@@ -371,15 +408,15 @@ export async function failRunningStep(
 ): Promise<FailureOutcome> {
   const nowMs = deps.now();
   const error = f.error.slice(0, ERROR_MAX);
-  const on = spec?.retry?.on ?? "transient";
-  const declinedRetry = on === "declined" && f.declined === true;
+  const causes = retryCauses(spec?.retry?.on);
+  const declinedRetry = causes.includes("declined") && f.declined === true;
   let retry =
     !f.refused &&
     !!spec?.retry &&
     step.attempt <= spec.retry.times &&
     node?.retryable !== false &&
-    (on === "any" || (on === "transient" && f.transient === true) || declinedRetry);
-  if (retry && node?.paid && !declinedRetry && (await rowsOfAttempt(admin, run, step.id, step.attempt, deps)).length > 0) retry = false;
+    (causes.includes("any") || (causes.includes("transient") && f.transient === true) || declinedRetry);
+  if (retry && node?.paid && !declinedRetry && !(await attemptUnsent(admin, run, step.id, step.attempt, deps))) retry = false;
   if (retry) {
     const ok = await writeStep(admin, step, ["running"], {
       status: "pending", error, claimed_until: iso(nowMs + WORKFLOW_LIMITS.retryBackoffMs * Math.max(1, step.attempt)),
@@ -557,10 +594,25 @@ export async function refreshRunTotals(admin: SupabaseClient, runId: string, now
   }
 }
 
-/** next_wake_at = now for a run that can still move (the tick takes it); a finished / paused one is left alone */
+/** next_wake_at = now for a run that can still move (the tick takes it; E5 trigger mode: its task is woken); a finished
+ *  / paused one is left alone */
 export async function pokeRun(admin: SupabaseClient, runId: string, nowMs = Date.now()): Promise<void> {
-  const { error } = await admin.from("workflow_runs").update({ next_wake_at: iso(nowMs) }).eq("id", runId).in("status", ["queued", "running"]);
+  if (workerMode() !== "trigger") {
+    const { error } = await admin.from("workflow_runs").update({ next_wake_at: iso(nowMs) }).eq("id", runId).in("status", ["queued", "running"]);
+    if (error) console.error(`workflow run ${runId}: poke failed: ${error.message}`);
+    return;
+  }
+  const { data, error } = await admin.from("workflow_runs").update({ next_wake_at: iso(nowMs) }).eq("id", runId).in("status", ["queued", "running"]).select("id, user_id");
   if (error) console.error(`workflow run ${runId}: poke failed: ${error.message}`);
+  const row = ((data ?? []) as { user_id?: string }[])[0];
+  if (row?.user_id) await wakeRun(runId, row.user_id);
+}
+
+/** E5: the wake hook at a release (see the header, 8) — a live run with a wake time gets its task at that time */
+async function wakeAtRelease(run: WorkflowRunRow, status: RunStatus, nextWakeAt: unknown): Promise<void> {
+  if (status !== "running" || typeof nextWakeAt !== "string" || workerMode() !== "trigger") return;
+  const at = Date.parse(nextWakeAt);
+  await wakeRun(run.id, run.user_id, Number.isFinite(at) ? at : null);
 }
 
 // ── advanceRun ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -648,10 +700,30 @@ async function advanceParent(
   const running = kids.filter((k) => k.status === "running").length;
   const take = kids.filter((k) => k.status === "queued").slice(0, Math.max(0, run.concurrency - running));
   let leftOver = false;
+  // E5 (the header, 8 ii): in trigger mode an admitted child is flipped to running (due now) and gets its own task
+  const delegate = workerMode() === "trigger";
   for (const [i, kid] of take.entries()) {
+    if (delegate) {
+      const at = iso(deps.now());
+      const { data: flipped, error: flipErr } = await admin
+        .from("workflow_runs")
+        .update({ status: "running", started_at: kid.started_at ?? at, next_wake_at: at, updated_at: at })
+        .eq("id", kid.id)
+        .eq("status", "queued")
+        .select("id");
+      if (flipErr) {
+        console.error(`workflow batch ${run.id}: item ${kid.item_index} was not admitted: ${flipErr.message}`);
+        leftOver = true;
+        continue;
+      }
+      if (!(flipped ?? []).length) continue; // cancelled meanwhile
+      if (wakeTaken(await wakeRun(kid.id, kid.user_id))) continue;
+      // the wake failed: this child is advanced here, as in tick mode (the tick's stuck query is the net after that)
+    }
     const left = deadline - deps.now() - LOOP_RESERVE_MS;
     if (left < MIN_CHILD_BUDGET_MS) {
       leftOver = true;
+      if (delegate) continue;
       break;
     }
     try {
@@ -679,6 +751,7 @@ async function advanceParent(
     finished_at: terminal ? iso(nowMs) : null,
   };
   const wrote = await release(admin, run.id, token, patch, nowMs);
+  if (wrote) await wakeAtRelease(run, status, patch.next_wake_at);
   const out: AdvanceResult = { leased: true, status: wrote ? status : (await readRun(admin, run.id))?.status ?? status, started, settled };
   // 6. check after unlock: a child that moved while this derived (its advance could not lease the parent)
   if (wrote && status === "running") {
@@ -775,12 +848,31 @@ async function advanceSteps(
     if (node.paid) paidStarted++;
     const step: WorkflowStepRow = { ...row, status: "running", attempt, inputs };
     const ctx = ctxFor(admin, run, step, attempt, deps, deadline - NODE_DEADLINE_MARGIN_MS, note);
+    // E1: the rows a paid step makes say which of the character's pictures they were sent with
+    if (node.paid) {
+      const references = referencesFor(def, scope, inputs);
+      if (references) ctx.extraParams = { ...ctx.extraParams, references };
+    }
     let res: NodeStartResult;
     try {
       res = await node.start(ctx, inputs);
     } catch (e) {
       console.error(`workflow step ${row.id} (${row.kind}) threw:`, errText(e));
       res = { ok: false, status: 500, error: scrubWords(errText(e)), transient: true };
+    }
+    // E1: too little time and nothing sent → back to pending at the attempt it had (as if never claimed: no backoff,
+    // no retry spent, never failed) and the loop stops as for the start rule — the run is due now, the next pass starts
+    // it. A paid node that says so but made a row anyway is not deferred (the made-row rule below decides).
+    if (!res.ok && res.deferred === true && (!node.paid || !(await rowsOfAttempt(admin, run, step.id, attempt, deps)).length)) {
+      const t = deps.now();
+      const back = await writeStep(admin, step, ["running"], {
+        status: "pending", attempt: row.attempt, inputs: row.inputs ?? null, claimed_until: null, claimed_by: null,
+        started_at: null, finished_at: null, error: null,
+      }, t);
+      if (!back) return "lost";
+      started--;
+      if (node.paid) paidStarted--;
+      return "time";
     }
     const via = run.params.via?.token ?? null;
     let link: { one: string | null; many: string[] | null } | null = null;
@@ -1023,6 +1115,7 @@ async function advanceSteps(
     finished_at: terminal ? iso(nowMs) : null,
   };
   const wrote = await release(admin, run.id, token, patch, nowMs);
+  if (wrote) await wakeAtRelease(run, status, patch.next_wake_at);
   const finalStatus = wrote ? status : (await readRun(admin, run.id))?.status ?? status;
 
   // 6. check after unlock
@@ -1037,6 +1130,50 @@ async function advanceSteps(
     }
   }
   return { leased: true, status: finalStatus, started, settled };
+}
+
+/** E1 (2026-10-12): the character pictures a PAID step sends — the `references` output of the run's first finished
+ *  `character` step (Subject 1's face / body / expressions as { assetId, url }, the outfit { id, name, url }, the
+ *  labelled props), each kept only when the step's own resolved fields carry that URL (a step that sends the face alone
+ *  records the face alone; a step that sends none of them, nothing). null = none. Pure. */
+export function referencesFor(def: WorkflowDefinition, scope: ResolveScope, inputs: Record<string, unknown>): JobReferences | null {
+  const sent = new Set<string>();
+  const walk = (v: unknown, depth: number): void => {
+    if (typeof v === "string") sent.add(v.trim());
+    else if (depth < 4 && v && typeof v === "object") for (const x of Array.isArray(v) ? v : Object.values(v)) walk(x, depth + 1);
+  };
+  walk(inputs, 0);
+  const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+  for (const s of def.steps) {
+    if (s.kind !== "character") continue;
+    const refs = scope.steps[s.key]?.outputs?.references;
+    if (!isObj(refs)) continue;
+    const out: JobReferences = {};
+    for (const role of ["face", "body", "expressions"] as const) {
+      const p = refs[role];
+      if (isObj(p) && typeof p.url === "string" && sent.has(p.url)) out[role] = pictureRef(p, p.url);
+    }
+    const o = refs.outfit;
+    if (isObj(o) && typeof o.url === "string" && sent.has(o.url)) out.outfit = { id: str(o.id), name: str(o.name), url: o.url };
+    if (Array.isArray(refs.props)) {
+      const props = refs.props
+        .filter((p): p is Obj => isObj(p) && typeof p.url === "string" && sent.has(p.url))
+        .map((p) => ({ url: p.url as string, label: typeof p.label === "string" ? p.label : "" }));
+      if (props.length) out.props = props;
+    }
+    if (Object.keys(out).length) return out;
+  }
+  return null;
+}
+
+/** one picture of the character node's `references` as the row records it: { assetId, url } + (E2, the picker rule per
+ *  use) `for_use` / `rule` when the node gave them — absent ones are left out */
+const PICTURE_RULES: readonly string[] = ["model", "kind", "default", "picked"];
+function pictureRef(p: Obj, url: string): JobReferencePicture {
+  const out: JobReferencePicture = { assetId: typeof p.assetId === "string" && p.assetId ? p.assetId : null, url };
+  if (typeof p.for_use === "string" && p.for_use) out.for_use = p.for_use;
+  if (typeof p.rule === "string" && PICTURE_RULES.includes(p.rule)) out.rule = p.rule as JobReferencePicture["rule"];
+  return out;
 }
 
 /** a map step's children: one pending row per item (deterministic ids; a second write changes nothing) */

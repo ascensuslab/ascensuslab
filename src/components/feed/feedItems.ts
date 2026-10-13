@@ -1,0 +1,531 @@
+// The Feed's model (slice U1, 2026-10-12 — Hairline README §1 "Feed" + "State", round 7 CHANGES §1 "Feed props";
+// Feed.dc.html's logic class). Pure; no React. The data underneath is the live feed (useFeedJobs → useJobsFeed: the
+// snapshot, Realtime, the backfills — FeedNext keeps it); this file turns its rows into OUTPUTS:
+// one tile per output, at its real shape, in the page's order, with its id, its run, its status and its words.
+//   - The set: the videos, the swap pictures, the upscales, the carousel slides and the feed runs (jobsView galleryOf +
+//     upscales + slides), newest first; a carousel's slides stay together (groupCarousels) and a
+//     workflow run's rows too (groupRuns, a batch's children through the runs read), each at its newest row's place.
+//   - An output: a row's every picture (a swap ×4 = 4 tiles — 4 placeholders while it runs), a slide, a video.
+//   - Its run (the id rule, lib/displayIds.ts): the workflow run that made it (a batch's for a batch child); else a row
+//     or a carousel with several outputs is a run of its own (its first row's id); else none (a bar row of one output).
+//   - Order (README "Order"): "all" = one grid; "run" = per day, a section per multi-output run ("Run fde5" ·
+//     "Yesterday · 26 finished · 2 failed · $19.84 spent"), then "One-offs · Today" (its count); "day" = "Today" ·
+//     "Thursday 8 October · 10 made · 2 running".
+//   - The grid's numbers (README "Grid"): rows at the target heights [120, 160, 210, 270, 340] (default 210), each tile
+//     `flex: <ar> 1 <ar × H>px`; squares at N [16, 13, 10, 8, 6]. Phone (D2, cheap): 3 a row at the smallest size.
+// A zero price is never shown ("$… spent" only when something was spent; CLAUDE.md "A zero price is never shown").
+
+import { isSwapJob, isUpscaleRow, isVideoJob, type Job } from "@/lib/jobs";
+import { readRunParams, isModelRunRow } from "@/lib/models/types";
+import { galleryOf, clipOf, feedRunOf, groupRuns, lengthOf, modelNameOf, subjectsOf, swapOf, type RunParents } from "@/components/feed/jobsView";
+import { carouselOf, groupCarousels, isCarouselJob } from "@/components/carousel/carouselJobs";
+import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd } from "@/lib/useSpend";
+import { fmtUsdFlat, fmtUsdTiny } from "@/lib/pricing";
+import { outputDisplayId, runShortId, type DisplayRun } from "@/lib/displayIds";
+import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
+import { posterUrlOf } from "@/lib/poster";
+import type { LbItem, LbRow, LbSource } from "@/components/lightbox/lightboxModel";
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const pos = (v: unknown): number => {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+/** money in the Feed's words: whole cents from a cent up ("$19.84", "$0.76"), the real figure below ("$0.0096") */
+export const money = (n: number): string => (n >= 0.01 ? fmtUsdFlat(n) : fmtUsdTiny(n));
+
+// ── the grid's numbers ──
+/** row heights per size level (README "Grid — rows") */
+export const ROW_H = [120, 160, 210, 270, 340] as const;
+/** columns per size level (README "Grid — squares") */
+export const SQUARE_N = [16, 13, 10, 8, 6] as const;
+/** the phone's (phone CHANGES §1 "Grid": rows at a target 132 px, squares 4 across, at the default level; the other
+ *  levels scale the desktop's steps around it — the phone package makes them a pinch, not built: − / + in the sheet) */
+export const ROW_H_PHONE = [75, 101, 132, 170, 214] as const;
+export const SQUARE_N_PHONE = [6, 5, 4, 3, 2] as const;
+export const DEFAULT_SIZE = 2;
+export type FeedShape = "rows" | "square";
+export type FeedOrder = "all" | "run" | "day";
+export type FeedStatus = "done" | "running" | "failed";
+
+/** A tile's flex in the justified rows: `<ar> 1 <ar × H>px` (README "Grid — rows"). */
+export const tileFlex = (ar: number, h: number): string => `${ar.toFixed(4)} 1 ${Math.round(ar * h)}px`;
+/** the trailing filler that stops the last row stretching */
+export const ROW_FILLER = "100000 1 0px";
+
+/** An aspect ratio in words: the nearest of the usual shapes within 3 %, else "w:h" from the numbers. */
+const SHAPES: readonly [string, number][] = [
+  ["9:16", 9 / 16],
+  ["16:9", 16 / 9],
+  ["3:4", 3 / 4],
+  ["4:3", 4 / 3],
+  ["1:1", 1],
+  ["2:3", 2 / 3],
+  ["3:2", 3 / 2],
+  ["4:5", 4 / 5],
+  ["21:9", 21 / 9],
+];
+export function ratioWords(ar: number): string {
+  if (!(ar > 0)) return "";
+  for (const [w, r] of SHAPES) if (Math.abs(ar / r - 1) <= 0.03) return w;
+  return ar >= 1 ? `${ar.toFixed(2)}:1` : `1:${(1 / ar).toFixed(2)}`;
+}
+const RATIO_RE = /^(\d+(?:\.\d+)?)\s*[:x/]\s*(\d+(?:\.\d+)?)$/;
+const ratioOf = (v: unknown): number => {
+  const m = str(v).trim().match(RATIO_RE);
+  if (!m) return 0;
+  const a = Number(m[1]);
+  const b = Number(m[2]);
+  return a > 0 && b > 0 ? a / b : 0;
+};
+
+/** "0:12" (a tile's length, the Info row). */
+export const fmtClock = (seconds: number): string => {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+// ── the runs the Feed read (workflow_runs: the batch a child belongs to, the workflow's id / slug / name) ──
+export type FeedRunInfo = { parent: string | null; workflowId: string | null; slug: string | null; name: string };
+export type FeedRuns = ReadonlyMap<string, FeedRunInfo>;
+/** child run → its batch (groupRuns' `parents`) */
+export function parentsOf(runs: FeedRuns): RunParents {
+  const m = new Map<string, string>();
+  for (const [id, r] of runs) if (r.parent) m.set(id, r.parent);
+  return m;
+}
+
+/** One output tile (see the header). */
+export type FeedItem = {
+  /** `<row id>#<output index>` — the page's key (the lightbox's open id) */
+  key: string;
+  job: Job;
+  /** the output's index on its row */
+  k: number;
+  /** the original (finished only) */
+  url: string | null;
+  video: boolean;
+  /** what a running / failed tile shows (the source clip or photo), null = the tile's ground */
+  still: string | null;
+  /** real width / height, and in words */
+  ar: number;
+  ratio: string;
+  status: FeedStatus;
+  /** a video's length (0 = not known) */
+  seconds: number;
+  run: DisplayRun | null;
+  /** the 1-based place in its run */
+  n: number;
+  /** the output id ("fde5/c-008") */
+  id: string;
+  /** the people in it (named only) */
+  names: string[];
+  /** the entry's time (its newest row's — the day it is filed under) */
+  at: number;
+  /** the workflow's name, else the model's ("Video · Wan 3.0" for a row a bar made) */
+  name: string;
+  /** the workflow it opens (/workflows/<ref>), null = none */
+  workflowRef: string | null;
+};
+
+/** The Studio gallery's set (VideoGallery studioGalleryOf, as built): galleryOf + the upscales + the carousel slides. */
+export function feedSetOf(jobs: readonly Job[]): Job[] {
+  const base = new Set(galleryOf(jobs));
+  return jobs.filter((j) => base.has(j) || isUpscaleRow(j) || isCarouselJob(j));
+}
+const byNewest = (list: readonly Job[]): Job[] => [...list].sort((a, b) => b.startedAt - a.startedAt);
+
+/** A row made by a bar has no workflow; it carries the system workflow's name that does its work now (RAW,
+ *  2026-10-07: the four Studio flows ARE the system workflows). */
+const BAR_NAMES: Readonly<Record<string, string>> = {
+  video: "Video · Wan 3.0",
+  swap: "Image · Qwen 2.1",
+  upscale: "Upscale · BytePlus",
+  carousel: "Carousel · Nano Banana",
+};
+const OLD_MODELS: Readonly<Record<string, string>> = { sky: "SKY" };
+function nameOf(j: Job, runs: FeedRuns, runKey: string | null): string {
+  const run = runKey ? runs.get(runKey) : undefined;
+  if (run?.name) return run.name;
+  const own = feedRunOf(j);
+  const child = own ? runs.get(own.runId) : undefined;
+  if (child?.name) return child.name;
+  if (isModelRunRow(j)) return readRunParams(j.params)?.name || modelNameOf(j);
+  const m = str(j.model);
+  if (m && OLD_MODELS[m]) return OLD_MODELS[m];
+  if (isUpscaleRow(j)) return BAR_NAMES.upscale;
+  if (isCarouselJob(j)) return BAR_NAMES.carousel;
+  if (isSwapJob(j)) return BAR_NAMES.swap;
+  if (m === "wan3") return BAR_NAMES.video;
+  return modelNameOf(j) || (isVideoJob(j) ? "Video" : "Image");
+}
+function workflowRefOf(j: Job, runs: FeedRuns, runKey: string | null): string | null {
+  const own = feedRunOf(j);
+  for (const id of [runKey, own?.runId]) {
+    const r = id ? runs.get(id) : undefined;
+    if (r && (r.workflowId || r.slug)) return r.workflowId ?? r.slug;
+  }
+  return null;
+}
+
+/** A row's outputs: a finished row's files (a swap's pictures, a run's outputs), else its placeholders (a swap ×n
+ *  while it runs; one for anything else, and one for a failed row). */
+function outputsOf(j: Job): string[] | null[] {
+  const files = (j.images ?? []).filter((u) => typeof u === "string" && !!u);
+  if (j.status === "done" && files.length) return isSwapJob(j) ? files : [files[0]];
+  if (j.status === "error") return [null];
+  const n = isSwapJob(j) ? Math.min(8, Math.max(1, Math.floor(swapOf(j)?.batch ?? 1))) : 1;
+  return Array.from({ length: n }, () => null);
+}
+
+/** The output's real shape: the row's own width / height, else its settings' ratio, else a run's inputs, else the
+ *  kind's usual (a video 9:16, a picture 3:4). */
+function arOf(j: Job, video: boolean): number {
+  const p = obj(j.params);
+  const w = pos(p.width);
+  const h = pos(p.height);
+  if (w && h) return w / h;
+  const set = ratioOf(obj(p.settings).ratio);
+  if (set) return set;
+  const run = readRunParams(j.params);
+  if (run) {
+    const r = ratioOf(run.inputs.aspect_ratio ?? run.inputs.ratio ?? run.sent?.aspect_ratio);
+    if (r) return r;
+  }
+  return video ? 9 / 16 : 3 / 4;
+}
+
+/** failed; done = finished WITH its file; anything else (queued, generating, a finished row whose file is not heard
+ *  yet) runs */
+const statusOf = (j: Job, url: string | null): FeedStatus => (j.status === "error" ? "failed" : j.status === "done" && url ? "done" : "running");
+
+/** What a running / failed tile shows: the source (a Wan clip / an upscale's source, a swap's canvas, a carousel's
+ *  photo); null = the ground. */
+function stillOf(j: Job): string | null {
+  return clipOf(j) || swapOf(j)?.canvasUrl || carouselOf(j)?.photoUrl || null;
+}
+
+/** Every output of the feed, in the page's order (see the header). */
+export function feedItemsOf(jobs: readonly Job[], runs: FeedRuns, characters: readonly CharacterWithAssets[] = []): FeedItem[] {
+  const parents = parentsOf(runs);
+  const { list: base, groups: carousels } = groupCarousels(byNewest(feedSetOf(jobs)));
+  const { list: shown, groups: runGroups } = groupRuns(base, parents);
+  const out: FeedItem[] = [];
+  for (const lead of shown) {
+    const rows = carousels.get(lead.id)?.slides ?? runGroups.get(lead.id)?.items ?? [lead];
+    const runKey = runGroups.get(lead.id)?.key ?? null;
+    const flat = rows.flatMap((j) => outputsOf(j).map((url, k) => ({ j, url, k })));
+    // the run (lib/displayIds.ts): the workflow's; else several outputs = a run of their own (the first row's id)
+    const run: DisplayRun | null = runKey ? { id: runKey, outputs: flat.length } : flat.length > 1 ? { id: rows[0].id, outputs: flat.length } : null;
+    // a workflow run's place: its item index when every row has one and one output (stable while the feed loads
+    // only part of a batch), else the place in the run
+    const itemIdx = runKey && rows.every((j) => feedRunOf(j)?.itemIndex != null) && flat.length === rows.length;
+    flat.forEach(({ j, url, k }, i) => {
+      const picture = !isVideoJob(j);
+      const video = !picture;
+      const ar = arOf(j, video);
+      const n = itemIdx ? (feedRunOf(j)!.itemIndex as number) + 1 : i + 1;
+      const status = statusOf(j, url);
+      out.push({
+        key: `${j.id}#${k}`,
+        job: j,
+        k,
+        url,
+        video,
+        still: status === "done" ? null : stillOf(j),
+        ar,
+        ratio: ratioWords(ar),
+        status,
+        seconds: video ? lengthOf(j) : 0,
+        run,
+        n,
+        id: outputDisplayId({ rowId: j.dbId ?? j.id, picture, n }, run),
+        names: subjectsOf(j, characters).filter((s) => s.named).map((s) => s.name),
+        at: lead.startedAt,
+        name: nameOf(j, runs, runKey),
+        workflowRef: workflowRefOf(j, runs, runKey),
+      });
+    });
+  }
+  return out;
+}
+
+// ── the filter (README §1 "Filter popover", State: characterFilter / statusFilter — empty = everything) ──
+export function filterItems(items: readonly FeedItem[], characters: ReadonlySet<string>, statuses: ReadonlySet<FeedStatus>): FeedItem[] {
+  return items.filter(
+    (it) => (statuses.size === 0 || statuses.has(it.status)) && (characters.size === 0 || it.names.some((n) => characters.has(n.toLowerCase()))),
+  );
+}
+
+export type FilterCharacter = { name: string; avatar: string | null; n: number };
+/** The Character rows: every saved character, then the names only older outputs carry — each with its count of
+ *  outputs in the feed. */
+export function filterCharactersOf(items: readonly FeedItem[], characters: readonly CharacterWithAssets[]): FilterCharacter[] {
+  const counts = new Map<string, number>();
+  const first = new Map<string, string>();
+  for (const it of items) {
+    for (const n of new Set(it.names.map((x) => x.toLowerCase()))) counts.set(n, (counts.get(n) ?? 0) + 1);
+    for (const n of it.names) if (!first.has(n.toLowerCase())) first.set(n.toLowerCase(), n);
+  }
+  const saved = characters.map((c) => ({ name: c.name, avatar: characterAvatar(c), n: counts.get(c.name.toLowerCase()) ?? 0 }));
+  const known = new Set(saved.map((c) => c.name.toLowerCase()));
+  const older = [...first].filter(([k]) => !known.has(k)).map(([k, name]) => ({ name, avatar: null, n: counts.get(k) ?? 0 }));
+  return [...saved, ...older];
+}
+
+// ── days and sections ──
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const startOfDay = (t: number): number => {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+};
+const DAY_MS = 86_400_000;
+/** "Thursday 8 October" (+ the year when it is not this year's) */
+export function longDay(t: number, now: number): string {
+  const d = new Date(t);
+  const y = d.getFullYear() !== new Date(now).getFullYear() ? ` ${d.getFullYear()}` : "";
+  return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}${y}`;
+}
+/** "7 Oct" (the lightbox's Date row) */
+export function shortDay(t: number): string {
+  const d = new Date(t);
+  return `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
+}
+/** a day older than the week (its label is a date, not a word) */
+export const isOlderDay = (t: number, now: number): boolean => Math.round((startOfDay(now) - startOfDay(t)) / DAY_MS) >= 7;
+/** "Today" · "Yesterday" · the weekday within the week · "9 September" (+ the year) before that */
+export function dayLabel(t: number, now: number): string {
+  const days = Math.round((startOfDay(now) - startOfDay(t)) / DAY_MS);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  const d = new Date(t);
+  if (days < 7) return WEEKDAYS[d.getDay()];
+  const y = d.getFullYear() !== new Date(now).getFullYear() ? ` ${d.getFullYear()}` : "";
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${y}`;
+}
+
+/** What a set of outputs spent: each finished row once — its key spend (atlasUsd) + the app's (a Wan row's analysis,
+ *  else the row's GPU); a failed row only its analysis (a failed Wan job is never billed on the key). */
+export function spentOf(items: readonly FeedItem[]): number {
+  let usd = 0;
+  const seen = new Set<string>();
+  for (const it of items) {
+    const j = it.job;
+    if (seen.has(j.id)) continue;
+    seen.add(j.id);
+    const row = { mode: j.mode ?? null, prompt: j.prompt, params: j.params ?? null, image_urls: j.images ?? null };
+    if (isWanRow(row)) usd += (j.status === "done" ? wanAtlasUsd(row) : 0) + wanAnalysisUsd(row);
+    else if (j.status === "done") usd += rowUsd(row);
+  }
+  return usd;
+}
+
+const countsOf = (items: readonly FeedItem[]) => ({
+  done: items.filter((i) => i.status === "done").length,
+  running: items.filter((i) => i.status === "running").length,
+  failed: items.filter((i) => i.status === "failed").length,
+});
+
+/** A run's facts: "26 finished · 2 failed · $19.84 spent" (running / failed / spent only when there are any). */
+export function runFacts(items: readonly FeedItem[]): string[] {
+  const c = countsOf(items);
+  const usd = spentOf(items);
+  return [`${c.done} finished`, ...(c.running ? [`${c.running} running`] : []), ...(c.failed ? [`${c.failed} failed`] : []), ...(usd > 0 ? [`${money(usd)} spent`] : [])];
+}
+/** A day's facts: "Thursday 8 October · 10 made · 2 running" (· N failed); `withDate` false = without the long date
+ *  (an older day's heading carries it as its title — it reads once). */
+export function dayFacts(items: readonly FeedItem[], t: number, now: number, withDate = true): string {
+  const c = countsOf(items);
+  return [...(withDate ? [longDay(t, now)] : []), `${items.length} made`, ...(c.running ? [`${c.running} running`] : []), ...(c.failed ? [`${c.failed} failed`] : [])].join(" · ");
+}
+
+export type FeedSection = { key: string; title: string; facts: string; items: FeedItem[] };
+
+/** The page's sections (see the header; README §1 "Order"). "all" = one section without a heading (title ""). */
+export function sectionsOf(items: readonly FeedItem[], order: FeedOrder, now: number): FeedSection[] {
+  if (order === "all") return [{ key: "all", title: "", facts: "", items: [...items] }];
+  const days: { day: number; t: number; items: FeedItem[] }[] = [];
+  for (const it of items) {
+    const day = startOfDay(it.at);
+    const last = days.find((d) => d.day === day);
+    if (last) last.items.push(it);
+    else days.push({ day, t: it.at, items: [it] });
+  }
+  // a recent day: "Today" + "Thursday 8 October · 10 made"; an older one reads its date once: "Saturday 26 September" +
+  // "4 made" (Fable, 2026-10-12 — no "26 September" before "Saturday 26 September")
+  if (order === "day")
+    return days.map((d) => {
+      const older = isOlderDay(d.t, now);
+      return { key: `d:${d.day}`, title: older ? longDay(d.t, now) : dayLabel(d.t, now), facts: dayFacts(d.items, d.t, now, !older), items: d.items };
+    });
+  return days.flatMap((d) => {
+    const label = dayLabel(d.t, now);
+    const runs = new Map<string, FeedItem[]>();
+    const one: FeedItem[] = [];
+    for (const it of d.items) {
+      if (it.run && it.run.outputs > 1) {
+        const k = it.run.id;
+        runs.set(k, [...(runs.get(k) ?? []), it]);
+      } else one.push(it);
+    }
+    const out: FeedSection[] = [...runs].map(([id, xs]) => ({
+      key: `r:${id}`,
+      title: `Run ${runShortId(id)}`,
+      facts: [label, ...runFacts(xs)].join(" · "),
+      items: xs,
+    }));
+    if (one.length) out.push({ key: `o:${d.day}`, title: `One-offs · ${label}`, facts: `${one.length}`, items: one });
+    return out;
+  });
+}
+
+/** The ambient still (README "Ambient background"; the shell's default, (app)/layout.tsx readAmbient): the newest
+ *  finished output on our storage — a video's poster, a picture itself; null = none. Fixed per screen. */
+export function ambientOf(items: readonly FeedItem[]): string | null {
+  let best: FeedItem | null = null;
+  for (const it of items) {
+    if (it.status !== "done" || !it.url) continue;
+    if (it.video && !posterUrlOf(it.url)) continue;
+    if (!best || it.job.startedAt > best.job.startedAt) best = it;
+  }
+  if (!best?.url) return null;
+  return best.video ? posterUrlOf(best.url) : best.url;
+}
+
+// ── the lightbox's item (lightbox/lightboxModel.ts LbItem) ──
+const fileNameOf = (url: string): string => decodeURIComponent(url.split("#")[0].split("?")[0].split("/").pop() ?? "");
+const extOf = (url: string): string => (fileNameOf(url).split(".").pop() ?? "").toUpperCase();
+const picOf = (v: unknown): { url: string; name: string } => (typeof v === "string" ? { url: v, name: "" } : { url: str(obj(v).url), name: str(obj(v).name) });
+
+/** "Made from" (README §2): the clip (a Wan row's, an upscale's source, a run's video input) with its name and the
+ *  output's length, the photo (a swap's canvas, a carousel's), then Subject 1's face (params.references, else the
+ *  job's) with the character's name. Nothing known → [] (the section is left out). */
+export function sourcesOf(it: FeedItem): LbSource[] {
+  const j = it.job;
+  const p = obj(j.params);
+  const out: LbSource[] = [];
+  const job = obj(p.job);
+  const run = readRunParams(j.params);
+  const clip = picOf(job.clip);
+  // a run's clip: the first { url, type: "video" } among its inputs (Wan's reference-to-video list)
+  const runClip = run ? Object.values(run.inputs).flatMap((v) => (Array.isArray(v) ? v : [v])).map(obj).find((v) => v.type === "video") : undefined;
+  const clipUrl = clip.url || clipOf(j) || str(runClip?.url);
+  if (clipUrl) {
+    const name = clip.name || fileNameOf(clipUrl);
+    out.push({ label: "Clip", meta: [name, it.seconds > 0 ? fmtClock(it.seconds) : ""].filter(Boolean).join(" · "), thumb: clipUrl, video: true, url: clipUrl });
+  }
+  const photo = swapOf(j)?.canvasUrl || carouselOf(j)?.photoUrl || "";
+  if (photo) out.push({ label: "Photo", meta: fileNameOf(photo), thumb: photo, url: photo });
+  // a Wan row's "files sent" (params.uploads: { url, role, token, char } — the video, then every picture in @-order: the
+  // face, the body, the expression sheet, the outfit, a background, props), each row the ORIGINAL (Daniel, 2026-10-12:
+  // "it shows only the clip, not the character and its references + any clothing ref used")
+  const uploads = Array.isArray(p.uploads) ? (p.uploads as unknown[]).map(obj) : [];
+  const ROLE_LABEL: Record<string, string> = {
+    face: "Face", body: "Body", expressions: "Expression sheet", outfit: "Outfit", background: "Background", prop: "Reference",
+  };
+  for (const u of uploads) {
+    const role = str(u.role);
+    const url = str(u.url);
+    if (!url || role === "video") continue;
+    const label = ROLE_LABEL[role] ?? "Reference";
+    const who = str(u.char) || (role === "face" || role === "body" || role === "expressions" ? it.names[0] ?? "" : "");
+    const meta = [who || (role === "outfit" ? fileNameOf(url) : ""), str(u.token)].filter(Boolean).join(" · ");
+    out.push({ label, meta, thumb: url, url });
+  }
+  if (uploads.some((u) => str(u.url) && str(u.role) !== "video")) return out;
+  const refs = obj(p.references);
+  // a raw model-node row (MODELS / RAW): the request's pictures in @-order — `run.inputs.refers[]` ({ url, type }) or any
+  // image list among the inputs; the role is known only when the row carries params.references (E1), else "Picture n"
+  if (run) {
+    const lists = Object.values(run.inputs).filter(Array.isArray) as unknown[][];
+    const pics = lists.flatMap((l) => l.map(obj)).filter((v) => v.type === "image" && str(v.url));
+    if (pics.length > 0) {
+      const who = str(obj(p.run).characterName) || it.names[0] || "";
+      const byUrl = new Map<string, string>();
+      for (const [role, label] of [["face", "Face"], ["body", "Body"], ["expressions", "Expression sheet"], ["outfit", "Outfit"]] as const) {
+        const u = str(obj(refs[role]).url);
+        if (u) byUrl.set(u, label);
+      }
+      pics.forEach((v, i) => {
+        const url = str(v.url);
+        const label = byUrl.get(url) ?? `Picture ${i + 1}`;
+        out.push({ label, meta: [label === `Picture ${i + 1}` ? who : who, `@Image${i + 1}`].filter(Boolean).join(" · "), thumb: url, url });
+      });
+      return out;
+    }
+  }
+  const face = str(obj(refs.face).url) || picOf(obj((job.characters as unknown[] | undefined)?.[0]).face).url || (swapOf(j)?.refs.head ?? "");
+  if (face) out.push({ label: "Face", meta: it.names[0] ?? "", thumb: face, url: face });
+  // the other references a job recorded (E1: params.references — body, the expression sheet, the outfit), each the original
+  const body = str(obj(refs.body).url);
+  if (body) out.push({ label: "Body", meta: it.names[0] ?? "", thumb: body, url: body });
+  const sheet = str(obj(refs.expressions).url);
+  if (sheet) out.push({ label: "Expression sheet", meta: it.names[0] ?? "", thumb: sheet, url: sheet });
+  const outfit = str(obj(refs.outfit).url);
+  if (outfit) out.push({ label: "Outfit", meta: str(obj(refs.outfit).name) || fileNameOf(outfit), thumb: outfit, url: outfit });
+  return out;
+}
+
+/** The Info rows (README §2: Run, Date, Output, Length, Cost, File): Run only when the output has one; Output
+ *  "480 × 854 · 9:16" (the size when the row has it); Length a video's ("—" for a picture, as drawn); Cost "≈ $0.78 ·
+ *  your key" (the key's part, else the app's — never a zero). */
+export function infoOf(it: FeedItem): LbRow[] {
+  const j = it.job;
+  const p = obj(j.params);
+  const rows: LbRow[] = [];
+  if (it.run) rows.push({ label: "Run", value: runShortId(it.run.id) });
+  rows.push({ label: "Date", value: shortDay(j.startedAt) });
+  const w = pos(p.width);
+  const h = pos(p.height);
+  rows.push({ label: "Output", value: [w && h ? `${Math.round(w)} × ${Math.round(h)}` : "", it.ratio].filter(Boolean).join(" · ") });
+  rows.push({ label: "Length", value: it.video ? (it.seconds > 0 ? fmtClock(it.seconds) : "—") : "—" });
+  const row = { mode: j.mode ?? null, prompt: j.prompt, params: j.params ?? null, image_urls: j.images ?? null };
+  const outputs = Math.max(1, (j.images ?? []).length);
+  const key = isWanRow(row) ? wanAtlasUsd(row) / (isSwapJob(j) ? outputs : 1) : 0;
+  const app = (isWanRow(row) ? wanAnalysisUsd(row) : rowUsd(row)) / (isSwapJob(j) ? outputs : 1);
+  if (key > 0) rows.push({ label: "Cost", value: `≈ ${money(key)} · your key` });
+  else if (app > 0) rows.push({ label: "Cost", value: `≈ ${money(app)} · app` });
+  if (it.url) rows.push({ label: "File", value: fileNameOf(it.url) });
+  return rows;
+}
+
+/** The phone details sheet's facts line (P-Feed.dc.html): a multi-output run's "7 Oct · 26 finished · 2 failed · $19.84
+ *  spent · run fde5", else "7 Oct · Video · Wan 3.0". `runItems` = every output of the item's run in the feed. */
+export function lbFactsOf(it: FeedItem, runItems: readonly FeedItem[]): string {
+  const d = shortDay(it.job.startedAt);
+  if (it.run && it.run.outputs > 1) return [d, ...runFacts(runItems), `run ${runShortId(it.run.id)}`].join(" · ");
+  return `${d} · ${it.name}`;
+}
+
+/** The lightbox's items for the page's walk, each with its facts line (the runs read off `all`, the whole feed). */
+export function lightboxItemsOf(walk: readonly FeedItem[], all: readonly FeedItem[]): LbItem[] {
+  const byRun = new Map<string, FeedItem[]>();
+  for (const it of all) if (it.run && it.run.outputs > 1) byRun.set(it.run.id, [...(byRun.get(it.run.id) ?? []), it]);
+  return walk.map((it) => ({ ...lightboxItemOf(it), facts: lbFactsOf(it, (it.run && byRun.get(it.run.id)) || [it]) }));
+}
+
+/** The lightbox's item for a finished output. */
+export function lightboxItemOf(it: FeedItem): LbItem {
+  const url = it.url ?? "";
+  const run = readRunParams(it.job.params);
+  const bytes = run?.outputs?.[it.k]?.bytes;
+  return {
+    key: it.key,
+    url,
+    video: it.video,
+    ar: it.ar,
+    ratio: it.ratio,
+    id: it.id,
+    name: it.name,
+    seconds: it.seconds,
+    sources: sourcesOf(it),
+    info: infoOf(it),
+    file: { type: extOf(url) || (it.video ? "MP4" : "PNG"), bytes: typeof bytes === "number" && bytes > 0 ? bytes : null },
+    link: it.workflowRef ? { href: `/workflows/${encodeURIComponent(it.workflowRef)}` } : null,
+    thumb: url,
+  };
+}

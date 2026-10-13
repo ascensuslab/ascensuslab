@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { isOwnStorageUrl } from "@/lib/media";
 import { R2_PUBLIC } from "@/lib/r2";
-import { WARDROBE_FOLDER_ERROR, isWardrobeKind } from "@/lib/wardrobe";
+import { WARDROBE_FOLDER_ERROR, isWardrobeKind, normalizeFolder } from "@/lib/wardrobe";
 import {
   WARDROBE_BAD_KIND,
   WARDROBE_BAD_NAME,
@@ -18,10 +18,11 @@ import {
   readWardrobeName,
   readWardrobeSort,
   renameWardrobeFolder,
+  createWardrobeFolder,
+  listWardrobeFolders,
   updateWardrobeItem,
   wardrobeDbError,
-  wardrobePrefix,
-} from "@/lib/wardrobeServer";
+  wardrobePrefix, checkLibraryPicture } from "@/lib/wardrobeServer";
 
 // The wardrobe library (2026-09-25b; docs/CHARACTERS_BULK_WAN.md "Wardrobe (2026-09-25b)" + "Misc
 // (2026-09-30)"): the account-wide outfits, backgrounds and misc references, in folders. The file
@@ -30,6 +31,10 @@ import {
 // folder column: "" = the top, else a path like "anna/dresses"); moving a picture is a row
 // update, R2 files never move.
 //   GET    ?kind=outfit|background|misc (absent = all)    → { items: WardrobeItem[] }
+//   GET    ?library=1                                     → { items, folders } (the Library, U5: every picture +
+//                                                                       the folders that exist without pictures)
+//   POST   { createFolder: { path } }                     → { folder }  a folder that holds nothing yet
+//                                                                       (wardrobe_folders; kept when it exists)
 //   POST   { kind, folder?, url, name?, width?, height? } → { item }   last in its folder (sort = max + 1);
 //          url must be ours (isOwnStorageUrl) AND under ${R2_PUBLIC}/wardrobe/{user}/
 //   PATCH  { id, folder?, sort?, name? }                  → { item }   a new folder without a sort puts it
@@ -67,6 +72,15 @@ function readPx(v: unknown): number | null | undefined {
 export async function GET(req: NextRequest) {
   const user = await requireUser();
   if (!user) return unauthorized();
+  if (req.nextUrl.searchParams.get("library") === "1") {
+    try {
+      const admin = createAdminClient();
+      const [items, folders] = await Promise.all([listWardrobeForUser(admin, user.id), listWardrobeFolders(admin, user.id)]);
+      return NextResponse.json({ items, folders });
+    } catch (e) {
+      return failed(e);
+    }
+  }
   const kind = req.nextUrl.searchParams.get("kind") || undefined;
   if (kind !== undefined && !isWardrobeKind(kind)) return bad(WARDROBE_BAD_KIND);
   try {
@@ -81,6 +95,16 @@ export async function POST(req: NextRequest) {
   if (!user) return unauthorized();
   const body = await req.json().catch(() => null);
   if (!isObj(body)) return bad(NO_BODY);
+  if (body.createFolder !== undefined) {
+    const path = normalizeFolder(isObj(body.createFolder) ? body.createFolder.path : undefined);
+    if (path === null) return bad(WARDROBE_FOLDER_ERROR);
+    if (!path) return bad("The folder needs a name.");
+    try {
+      return NextResponse.json({ folder: await createWardrobeFolder(createAdminClient(), user.id, path) });
+    } catch (e) {
+      return failed(e);
+    }
+  }
   const kind = body.kind;
   if (!isWardrobeKind(kind)) return bad(WARDROBE_BAD_KIND);
   const folder = readWardrobeFolder(body.folder);
@@ -92,13 +116,17 @@ export async function POST(req: NextRequest) {
   if (width === undefined || height === undefined) return bad(BAD_SIZE);
   const url = body.url;
   if (!isOwnStorageUrl(url) || !url.startsWith(`${R2_PUBLIC()}/${wardrobePrefix(user.id)}/`)) return bad(BAD_URL);
+  // the Library's pre-flight (Hairline E3; Fable's glue 2026-10-13): JPEG / PNG / WebP, ≥ 240 × 240, read from the file —
+  // a bad picture is refused in words and nothing is written; the size stored is the file's own
+  const pic = await checkLibraryPicture(url);
+  if (!pic.ok) return bad(pic.error);
   try {
     const admin = createAdminClient();
     const where = folder.folder ?? "";
     const sort = await nextWardrobeSort(admin, user.id, kind, where);
     const { data, error } = await admin
       .from("wardrobe_items")
-      .insert({ user_id: user.id, kind, folder: where, url, name: name.name ?? null, width, height, sort })
+      .insert({ user_id: user.id, kind, folder: where, url, name: name.name ?? null, width: pic.width, height: pic.height, sort })
       .select(WARDROBE_COLS)
       .single();
     if (error) throw wardrobeDbError(error);

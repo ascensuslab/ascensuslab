@@ -1,0 +1,320 @@
+# Hairline — the whole-app redesign (handoff 2026-10-12) — REVIEW before the plan
+
+_Status 2026-10-12: compiled by Fable for Daniel's review. Nothing decided here yet, nothing built. The decisions go into
+§4 as Daniel answers; then this file becomes the plan (§6) and the briefs follow._
+
+Sources: `design/design_handoff_realstagram_desktop-12oct/` (README = the spec, CLAUDE.md = the designer's notes, 15 screens,
+`reference-data/` = real runs), the brief that produced it `design/designer-2026-10-08-redesign/` (REDESIGN_BRIEF.md,
+UX_MAP.md = production as of `f6f390f`), REPORT.md, the accounts (Vercel, Supabase, Cloudflare — read-only).
+
+---
+
+## 1 · What arrived
+
+**Seven tabs, one glass strip:** Feed · Workflows · Playground · Characters · Trending · History, Costs from the account menu.
+Desktop at 1440 × 900, light first, dark tokens given. **Phone: on hold** (the designer explored Feed, lightbox, Trending,
+History, Characters, Workflows on the phone; nothing is in the handoff).
+
+**What the design removes:** manual mode. The Studio bar, Bulk, the Batch monitor, the old Models page, the Runs pages
+(merged into History), the dock. "Bulk is one workflow run over many inputs."
+
+**The designer's standing rules** (CLAUDE.md "The rules that stand"): one glass strip; flush panels split by 1 px hairlines;
+at most one sidebar per page; corners 2 px media / 6 px controls / 8 px menus; no pills; system font (SF Pro); hairline
+scrollbars; the ambient background never changes on hover; ONE field for agent + search in the strip, no page search boxes;
+ids are the bridge to the agent ("Copy id" everywhere); actions stay Copy id · Download · Open workflow (no retry buttons).
+
+**Not built in the prototype (behaviour we design and build):** the agent / search field and ⌘K; dragging and wiring
+nodes; History filters; Top up; Change inputs; Add from a URL; real video playback.
+
+**Mock, not product truth:** Trending profiles / views / tags; prices of Seedance, Kling, Veo, Flux, Eleven; Costs
+breakdowns; the voice; lightbox file sizes; durations. Real: the four system workflows, run `fde5` (28 clips, 2 failed,
+$19.84), the failed single run's error text, $98.83 this week, $16.34 on the key, the Wan / Nano Banana / Qwen / BytePlus /
+Gemini prices.
+
+**Per screen, what is new versus production** (UX_MAP = production):
+
+| Screen | New in Hairline | Exists today (restyle) |
+|---|---|---|
+| Feed | justified rows at real ratios, squares toggle, 5 sizes, "Show: everything / by run / by day", filter popover, running = blurred tile | the gallery, joined runs, the lightbox, VideoStill posters, hover play |
+| Lightbox | Panel layout: id + position + key hints strip, Details rail (Made from · Info · Download original · Open workflow · Copy id), neighbours strip at real shapes | MediaLightbox, download original, strip |
+| Workflows | sidebar Workflows ∣ Nodes tabs, node library with "+", Run popover (Clips · Character · Estimate · Change inputs), no inspector rail, zoom, typed socket colours, Duplicate / Edit a copy | the canvas, raw nodes, ports follow the model, code box, system library, copy-on-edit |
+| Playground | catalogue by capability with input/output filters and "Used in my workflows", one-model page (inputs left, output right, Runs strip, versions switch, breadcrumb) | the Models page + RunModelSheet (schema-generated inputs, estimate) |
+| Characters | 5-column cards, the one-character page: References Face / Body / Expression sheet with a SECOND VERSION per model, Voice (waveform), "Made with" grid, ▾ switcher | roles face / body / expressions, thumbnail, default outfit, defaults, the wardrobe finder (NOT in the design — §4 Q15) |
+| Trending | DISPLAY ONLY: Trending ∣ Profiles switch, one filter button (platform logos, region, tags, recreated, sort), Done badge, tags on tiles, profiles table with Follow | the grid, profiles, highlights, Done by, the agency feed; the Selbar (select → Bulk / zip / done / retire) GOES |
+| History | Runs merged in; List / Board / Strips; sections Running + per day; row = thumbs · run id · workflow · character · result · spent · started · Copy id · Download all · Open workflow; expand = the outputs; the failed run's error inline | History (videos · runs), the Runs list, the run view (what went in / came out, request / response) — the design has NO run view (§4 Q21) |
+| Costs | three stats, 7-day bars, by workflow / by character, Week ∣ Month, Download CSV, "Top up" | Costs (summary, content, keys) |
+| Shell | top strip, the agent / search field ⌘K, "2 running", view tools, account menu (This week $ › Costs, Atlas key, Costs, Sign out) | the dock, the account popover, the key dialog, the spend chip, toasts |
+| Agent | NOT designed (the field is "not functional") — §5 | /agent = the Connector URL page |
+| Login / Signup | not designed | Stone |
+
+---
+
+## 2 · Where the app is
+
+- **Live:** `f6f390f` (2026-10-07): WORKFLOWS + RAW, MODELS, INSTANT. Everything is a workflow; the four Studio flows are
+  system workflows; 71 MCP tools; the runner = a settle-driven server-side loop with a pg_cron minute tick.
+- **Uncommitted in the tree:** the DENSITY pass of 2026-10-08 (`docs/DENSITY.md`, `opus5-changes/2026-10-08-tight/`): 31 files,
+  +940 / −1052, the Workflows slice logged, the others unfinished (the `retire` slice only took its goldens snapshot).
+  Superseded by Hairline, which replaces every CSS file anyway.
+- **Code that goes away** (lines in `src/components/`): studio 13.4k · bulk 14.7k · bar 1.8k · the old models page 2.5k · the
+  Runs pages 3.6k (the run view inside may stay, Q21) · the dock. ≈ 35k of 105k lines in `src/`. Plus the `/api/bulk/*` routes
+  (11), `/api/video`, `/api/swap`, `/api/upscale`, `/api/carousel` once nothing calls them (the MCP's `generate_*` tools still
+  do — they stay until the agent runs only workflows).
+- **Code that stays and gets restyled:** feed, the lightbox, workflows (library + editor), run (the Run sheet), runs (the run
+  view), characters, trending, history, costs, rail (→ the strip), agent (→ the account menu), ui.
+- **Dead ends UX_MAP lists once the Studio / Bulk / Models go:** History "Reuse exact inputs" and the lightbox "Reuse"
+  (`/?reuse=`, `/models?run=`); the character page's tiles and its "Use <Name> in Studio"; Trending's Send to Bulk / Use as
+  Studio canvas; old Bulk batches in History › Runs and Costs › Content (`/bulk/<id>`); the model Run sheet's "Open" toast;
+  login / signup → `/`. Every one needs a new destination (the Run sheet, the run view, History).
+- **The runner's ceilings** (docs/TO_IMPLEMENT.md "The runner on a worker"): a run advances inside short-lived functions
+  (MCP ≈ 60 s, webhook 120 s, tick / run route 300 s) with floors per step; two runs died mid-upload ("Ran out of time sending
+  the files") before the floor fix. The move at ~100 daily users: a worker with no clock calling `advanceRun(…, { budgetMs: ∞ })`
+  per due run (Inngest / Trigger.dev, or a container polling `next_wake_at`); the tick stays as the net. The engine does not change.
+- **The MCP today:** 71 tools (workflows, runs, models, characters, wardrobe, trending, carousels, keys, budget, notes). Known
+  gaps (docs/MCP.md): the in-flight guard is best-effort; no Realtime headlessly (`wait_for_run` polls); the token in the URL path.
+
+---
+
+## 3 · Hosting and money (read from the accounts on 2026-10-12)
+
+| Service | Today | For ~100 daily users | Cost |
+|---|---|---|---|
+| **Vercel** | team `danielbartolics-projects` = **Hobby**; fluid compute on; fra1; node 24 | **Pro**: Hobby forbids commercial use, caps functions at 300 s (Pro 800 s), crons daily-only (we dodged that with pg_cron), 100 GB bandwidth, 1 concurrent build | $20 / month per seat + usage |
+| **Supabase** | org `realstagram.ai` = **Free**; project eu-central-1 healthy (a second, inactive project in eu-central-2) | **Pro**: Free pauses after a week idle, 500 MB DB, no backups (Pro = daily, 7 days), PITR is a Pro add-on; pg_cron + pg_net work on both | $25 / month + compute; PITR +$100 / month if wanted |
+| **Cloudflare R2** | buckets `realstagram`, `realstagram-internal`; ≈ 6 GB after the September cleanup | nothing now; past 10 GB it is $0.015 / GB-month, egress free | ≈ $0 → a few $ |
+| **Domain** | `realstagram.ai` on **Cloudflare Registrar**, DNS at Cloudflare, `www` → Vercel | nothing | the renewal only |
+| **The runner** | serverless, floors, a minute tick | a worker (Trigger.dev / Inngest free tier → Hobby, or a small container on Fly / Railway) | $0 → $20 / month |
+| **The in-app agent** | none (Claude over MCP on the user's own subscription) | an Anthropic API key; Haiku 5.5 is $0.10 / $0.50 per MTok (≤ 100 K prompts), Sonnet 5.5 $2 / $10; with the 71 tool schemas cached, a 20-message session ≈ a few cents on Haiku | per use, capped per user |
+| **App spend already** | Gemini 3.8 Flash via OpenRouter ≈ $0.007 / call; Qwen on RunPod ≈ $0.064 / picture | unchanged | per use |
+
+Nothing has to be bought before the build. Vercel Pro and Supabase Pro before real users; the worker when the ceilings
+are near; the Anthropic key when the agent phase starts.
+
+---
+
+## 4 · The questions — context · options · my pick
+
+Answer with the number and a letter, or "pick" = my pick.
+
+**Q1 · The density pass in the tree.** 31 uncommitted files from 2026-10-08, unfinished, same Stone look tightened.
+Hairline replaces every stylesheet. (a) discard, a patch kept in `archive/local/` · (b) commit it as a checkpoint first ·
+(c) finish it. **Pick: a.** (b) costs a gate run on throwaway work.
+
+**Q2 · Phone.** The handoff is desktop-only; today's app has a phone tab bar (Studio · Characters · History · Costs · Account)
+with real gaps (Trending, Agent, Feed have no phone entry). The strip is shared, so once it exists it exists on the phone too.
+(a) build Hairline with a minimal collapse (the strip → the designer's explored tab bar: Feed · Workflows · Agent · History ·
+Characters), accept it is rough, the designer's phone round fixes it · (b) keep two shells (Stone on the phone, Hairline on
+the desktop) until the phone round · (c) desktop only, the phone shows "open this on a desktop". **Pick: a.** (b) doubles
+the shell work for a month.
+
+**Q3 · Theme.** The handoff is light-first with dark tokens; today's app is dark-first with a provisional light. (a) light
+default + a toggle in the account menu · (b) dark default + toggle · (c) light only for now. **Pick: a** (the designer's
+screens are light; the ambient background is designed for it).
+
+**Q4 · Font.** The designer's notes: "System font (SF Pro). Earlier custom display fonts were rejected." Today: Figtree +
+JetBrains Mono (your rule in the brief §5). (a) system stack for UI, system mono for ids / numbers · (b) keep Figtree +
+JetBrains Mono on the Hairline layout. **Pick: a** — the handoff's sizes are tuned to it; mono stays mono.
+
+**Q5 · The agent surfaces.** Not designed. See §5 for the concept (the palette + the Agent tab with templates). (a) a
+designer round from my brief before any build · (b) I draft it in code and you iterate on the screens. **Pick: a**, built
+after the seven screens (the field ships first as search + "send to the agent").
+
+**Q6 · Who pays for the in-app agent, which model.** (a) the app's Anthropic key, shown in Costs as app spend, a daily cap
+per user (like the token caps today), Haiku 5.5 default, switchable per account · (b) a per-user Anthropic key (BYOK, like
+the Atlas key) · (c) both: BYOK if set, else the app's key. **Pick: a now, c later.** Haiku is cheap enough that BYOK adds
+friction for cents; long multi-step tool chains are more reliable on Sonnet 5.5, so the model is a setting, not a constant.
+
+**Q7 · Connect Claude (the Connector URL page).** Not in the tabs. (a) a row in the account menu → the same page restyled ·
+(b) inside the Agent tab as its "Connect" section. **Pick: b** once the Agent tab exists, **a** until then.
+
+**Q8 · The Script node.** The prototype shows Python (`def run(…)`). Ours is JavaScript in `node:vm`. (a) JavaScript stays,
+the node says "JavaScript" · (b) a Python sandbox (Pyodide in a worker, or a container). **Pick: a.** (b) is a project of
+its own and the agent writes JS as well as Python.
+
+**Q9 · Voice on Characters.** New (the player, the waveform, "used by the video workflows and the agent"). No audio model
+is wired today. (a) later: the empty "Add a voice" tile ships, upload + play when an audio workflow exists · (b) now: upload
++ store + play (a `voice` asset role), no consumer yet. **Pick: a.**
+
+**Q10 · Reference versions per model + the expression sheet.** The design: Face / Body / Expression sheet, each with a
+"second version for the models it suits better" (Main · every model / For Nano Banana 2 …). Today: roles face / body /
+expressions with a default per role, no per-model tagging. (a) later: v1 shows the main reference per role + the add tiles ·
+(b) now: a `for_model` tag on an asset + the picker logic in the character node (a migration). **Pick: a**, the data model
+noted in TO_IMPLEMENT.
+
+**Q11 · How a bulk run starts.** Trending becomes display-only, so the Selbar (select → Send to Bulk / zip / Done / Retire)
+goes. The Run popover shows "Clips: 28 from Trending" and a "Change inputs" button the designer did not build. Today the only
+manual runner is the Run sheet with its clip grid (≤ 50, per-clip outfit / notes). (a) "Change inputs" opens today's Run sheet
+restyled (the clip grid inside it) and Trending picks happen through the agent by ids · (b) keep a light multi-select on
+Trending that hands ids to the Run popover (against the designer's "display only") · (c) only the agent starts bulk runs.
+**Pick: a.** Zip download and Done / Retire from Trending: keep them in the lightbox's Trending variant (per item) and on the
+MCP (`mark_trending`, `copy_trending_media`), drop the multi-select.
+
+**Q12 · Retirements.** Studio (`/`), Bulk, the Batch monitor, the old Models page, the Runs pages, the dock. (a) deleted in
+this release, one redirect each, a git tag `stone-final` first · (b) kept reachable by URL for a while. **Pick: a.** Old rows
+(bar runs, Bulk batches, image rows from before 2026-09-26) keep rendering in History and Costs; their "Reuse" goes to the
+Run sheet prefilled.
+
+**Q13 · Release shape.** The strip is shared, so the first screen that ships Hairline ships the shell for all. (a) one
+release from a `hairline` branch when the seven screens pass the gates; Vercel preview URLs per phase for you · (b) ship the
+shell + Feed first, the rest screen by screen on main. **Pick: a.** (b) means weeks of a half-Stone, half-Hairline app.
+
+**Q14 · Purchases.** Vercel Pro, Supabase Pro, the worker, an Anthropic key. (a) all four, Pro plans before users arrive,
+the worker as a phase, the key at the agent phase · (b) only what blocks the build (nothing). **Pick: a**, timed as said.
+
+**Found while compiling — new questions**
+
+**Q15 · The wardrobe.** The Hairline character page has References + Voice + "Made with", no Outfits / Backgrounds / Misc.
+Today: the wardrobe finder (folders, 377 items), a default outfit per character, per-clip outfit in the Run sheet, and the
+Character node's "outfit · Red dress" picker in the handoff's editor. (a) the finder stays as the picker window (opened by
+the outfit field and from the character page), the character page gets an "Outfits" row under References in the same tile
+grammar · (b) ask the designer for a wardrobe screen · (c) drop the wardrobe (outfits become plain image inputs).
+**Pick: a**, with (b) as a small designer item.
+
+**Q16 · "Top up" on Costs.** The Atlas key is topped up on the provider's site; the app cannot. The provider is never named
+in the product. (a) the button opens the provider's billing page in a new tab (the name shows only in the URL) · (b) drop
+the button; the balance line stays. **Pick: b.**
+
+**Q17 · Login / signup.** Designed in round 7 (CHANGES §3) + the phone package. DECIDED 2026-10-12 (Daniel): the splash stays
+the production still (`public/brand/auth-wall.webp`, black and white), not the designer's mosaic.
+
+**Q18 · The run view.** History's row expands to the outputs only; the design has no page for "what went in / what came out",
+the step rows, the request / response of an LLM call, or a failed step's error beyond one line. That view exists today at
+`/runs/<id>` and the agent relies on the same data. (a) keep the run view as a page, opened by clicking the run id in History
+(the designer did not draw it; restyle on the tokens) · (b) a drawer inside History · (c) ask the designer. **Pick: a**, and
+(c) as a small item in the next designer round.
+
+**Q19 · The ⌘K field.** DECIDED 2026-10-12 (Daniel): search and fast navigation only — ids, characters, models,
+workflows, runs, tags — plus one last row "Ask the agent about this" that jumps to the Agent tab. The chat lives in the
+Agent tab (a thread with a chat box; reviews as cards in the thread).
+
+**Q20 · "2 running" in the strip.** (a) click → History filtered to Running · (b) a popover with the running runs.
+**Pick: a.**
+
+**Q22 · Trending: profiles assigned to characters (agency change, 2026-10-12).** The agency's API now carries `models[]`
+per followed profile (their word for our characters), `profile_models[]` on a profile's reels, filters `?model=` /
+`?model=__none__` / `?since=`, and a `profile.updated` webhook (no retry; poll `?since=` as the net). Note saved verbatim as
+`docs/TRENDING_PROFILE_MODELS_2026-10-12.md`. Design asked for (paste sent 2026-10-12): a Characters column in the Profiles
+table, a Character group in the filter, the character avatar on inherited reels, Done per character, a Characters row in
+the lightbox. DECIDED 2026-10-12 (Daniel): the agency's names come first — a character carries `agency_models[]`, one or more names picked from the agency's list (several agency names can point at one character), and the tracker's `models` values resolve through it (no settings table); store
+`models` + `models_updated_at` on the profile row, handle `profile.updated` in the webhook route, poll `?since=` in the
+daily reconcile. Nothing open. DECIDED 2026-10-12 (Daniel): no follow / unfollow in the app (the Profiles table's Follow column was a mockup; the agency manages profiles). One ask for Adam remains: the full list of model names (the meta endpoint's `model` values, to confirm).
+
+**Q21 · The History "Download all" on a run.** A zip of the originals (the zip route exists, 50 at a time). (a) keep the
+50 cap with the toast · (b) stream bigger zips later on the worker. **Pick: a now.**
+
+---
+
+## 5 · The agent surfaces (not designed) — how Daniel and the agent actually work
+
+_Compiled 2026-10-12 from the automation session (`~/Projects/REALSTAGRAM-AUTOMATION`, its docs 12–14, its pages under
+`realstagram-export/`, Daniel's words). Those pages are static HTML the agent writes by hand each time: "raw and ugly"
+(Daniel). Shots: `design/designer-2026-10-12-agent/current/`. This section is the input to the designer brief._
+
+### 5.1 The loop today
+1. **Sources.** The agent lists trending reels / a profile's posts (`list_trending`, `list_profiles`, the profile library),
+   copies the media in (`copy_trending_media`, minutes per profile), or Daniel's own clips go up by `presign_upload`. The
+   agent extracts frames with ffmpeg and builds a **gallery page**; Daniel picks sources.
+2. **The plan.** The agent reads the characters and the wardrobe and builds a **plan page**: per item the source clip or
+   frame, the picture that goes with it, the proposed outfit (pre-selected, 1–4 alternatives to click) or "no outfit (keeps
+   own clothes)", a one-line reason ("street · red jacket · (was X)"), the duration; the settings ONCE at the top (character,
+   resolution, steps / batch / concurrency, notes). The estimate is said in chat from `dry_run`. Daniel clicks one outfit per
+   item, removes items, flips to keep-own-clothes, changes settings; the picks come back as pasted text ("Copy my picks").
+   What he changes most: the outfit per clip, which Qwen output to use, the settings.
+3. **Queue.** `run_workflow dry_run` → `run_workflow` with `items[]` and `concurrency` (one call) → `wait_for_run` →
+   `get_run` children. For Wan he often wants the prompt read before paying: `stop_after: "prompt"` → read → `continue_run`.
+4. **Results.** A **results page**: per source, the source next to every output (batch 2 = both must show), labels
+   ("before" / "corrected — 28 Sep sheet"), click to enlarge. Variants he asked for: a one-at-a-time full-screen viewer
+   (source + up to 4 outputs, click = pick + advance, back / skip), a "selected only" page with remove / undo, grouped by
+   source. "Those I picked yes show me, everything else is a no."
+5. **After the picks.** Download in order into a numbered folder on the SSD; re-run only the failures or the "before" ones
+   with new seeds; send picks into carousels; upscale videos (720p); fixes (tattoo removal via an image editor). The agent
+   does not use `mark_sent`. Done sources are a hand-kept `done.json` because `mark_trending` only covers feed items.
+
+### 5.2 Daniel's words (verbatim, from the agent's memory)
+"show me", "show me visually", "show me exactly what u will send for each video", "make me able to pick please", "i need to
+see full carousel in the picker", "show me 4 at the time … source + the 4 … then i move on", "ok those who i picked yes show
+me, everything else is considered a no", "yeah good u can queue", "perfect, you can queue!", "dont reset the bad ones",
+"keep same outfit", "leave as is", "no clothing change", "just pick some stuff and show me some options you decide", "put
+them in one folder", "WHO SAID 1080" (never a paid resolution he did not choose), "did u even read the guide", "I TOLD U
+GIVE ME MORE CLOTHING OPTIONS AND AN ABILITY TO PICK". Standing decisions: 720p 60 fps upscale; Qwen 2.1 at 70 steps,
+batch 2, concurrency 8; carousels 2 pro + 2 now; text / watermark removal on every job; Elena's images use the 28 Sep
+expression sheet, her videos Frame 46; a budget cap per batch ("max 25$"); trim the Instagram outro (last 4.2 s), clips
+≤ 15 s; failed / declined slides are never pushed twice; an unanswered paid question is not a yes.
+
+### 5.3 What the app must hold instead of the agent's files
+Per-character reference sets **by use** (image vs video); which sources are **done per model** (feed items AND scraped /
+local sources); approved / rejected **picks per run**; the **plan ↔ run ↔ output map** (today results come back by child
+index, batch outputs hide in `graded[]`); per-character default notes / extra (a tattoo rule lives there); the cost and
+budget view. The agent's state today: `plan.json`, `done.json`, `decisions.json`, `verdict.json`, `wan_plan.json`,
+`batch.json`, `compare.json`, its memory dir.
+
+### 5.4 The concept to brief
+**Two surfaces, one mechanism.**
+- **The field in the strip** = a Spotlight-style palette (⌘K or click, a centred box). Type to the agent, or search ids,
+  models, runs, characters, workflows, tags. Short answers inline; anything bigger lands on the Agent tab. From a tile or
+  a row, "Ask about this" opens the palette with the id prefilled.
+- **The Agent tab** = the thread + an inbox of **reviews** the agent sends. A review is a template the agent fills with
+  JSON and the app renders — the end of hand-made pages:
+  1. **Sources** — a gallery of candidate sources (reels, frames, uploads) to pick from; multi-pick; "these N".
+  2. **Plan** (before spending) — the settings once at the top (character, model, resolution, steps / batch /
+     concurrency, notes, the estimate from `dry_run`, the budget cap); one row per item: the source (clip or frame, plays),
+     the companion picture, the outfit with its alternatives as thumbnails to click, "keep own clothes", the reason line,
+     the length, the references it will send (face / body / expression sheet, the exact ones), the prompt when asked
+     (`stop_after: "prompt"`); per row: approve · reject · a note ("other face", "more outfits") · remove. Foot:
+     "Queue the approved N · ≈ $x". Changing a setting re-prices.
+  3. **Results** (after the run) — per source: the source next to every output of that item (batch 2 shows both),
+     labels, the shapes real; yes / no per output + a note; a one-at-a-time mode (source + up to 4 outputs, click = pick +
+     advance, back / skip, keyboard); "selected only" with remove / undo; "everything not picked is a no". Foot: the count,
+     "Send the picks to the agent", and the direct actions: Download the picks (a zip, named in order), Upscale, Carousel,
+     Redo the rejected.
+  4. **Compare** — before / after pairs (an old run vs a new one, a fix vs the original) with the same yes / no.
+- **The mechanism** = MCP tools, identical for Claude over MCP today and the in-app agent later: `present_review(kind,
+  title, settings, items[])` → a review row + its URL on the Agent tab (the agent says "review 3 is ready"); the user marks;
+  `get_review(id)` returns the decisions (per item: approved / rejected / the outfit picked / the note, plus the setting
+  changes); the agent acts (`run_workflow` with the approved items, `mark_sent`, `upscale_video`, …). Reviews live in a
+  table (user, kind, items JSON, decisions JSON, status, the run ids they produced), rendered from the same JSON. A review
+  can reference a run, so Results reviews can be generated by the app itself when a run settles ("Review 28 outputs").
+- **The in-app agent** = the Messages API with the same tool handlers in-process (the MCP connector as the fallback), a
+  per-user instruction file + a memory the agent writes to (the "training" = rules like 5.2, kept per user), streaming,
+  prompt caching on the tool schemas, a daily cap per user, the model a setting (Haiku 5.5 default).
+  **Context (Daniel, 2026-10-12: "we need auto compaction"):** server-side compaction (beta `compact-2026-01-12`,
+  threshold set below Haiku's 100 K cheap tier), clearing of old tool results (`clear_tool_uses`), prompt caching on
+  the schemas + system; our side: lean tool results (ids + short fields), the heavy state in the DB (reviews, picks,
+  memory), threads per job in the Agent tab.
+
+### 5.5 What the engine owes the agent (from docs/14 and the friction list — into the plan, not the design)
+In order of pain: (1) `run_workflow` items default to concurrency 2 → 8, stated in the schema; (2) auto-retry once the
+prompt-writer timeouts ("Only 9 s were left", "aborted due to timeout" — half of a 54-item Qwen batch) and the Wan
+"Ran out of time sending the files" (~1 in 7) — the worker (phase 9) removes the cause; (3) every job stores the references
+it used (`sent: null` today); (4) `get_run` returns an item ↔ source ↔ outputs map with a per-item label; (5) reference
+assets get a label and a per-use default (image / video); (6) picks as server state = the reviews above; (7) `list_jobs`
+by id prefix and a cursor past 100; (8) a done mark for scraped / local sources (handle + post id), not only feed items;
+(9) batch `copy_trending_media`, an add / remove followed profile tool; (10) pre-flight checks before paid steps (picture
+≥ 240 px, formats) in `validate_workflow` and `save_to_wardrobe`; (11) export with naming (a zip from job / slide ids with
+a pattern); (12) the image editors missing from the catalog (`wan-2.7/image-edit`, pro); whether a refused edit is billed;
+(13) upscale requires an explicit resolution; (14) carousel listings with slide URLs, a plain "this photo will keep
+failing"; (15) body-size override per character / job instead of `extra`; held objects and the verbatim notes line in the
+template; (16) a transcribe step with timestamps (Seedance later). Redundant doors to keep or merge: `write_video_prompt`
+vs `stop_after: "prompt"`; `generate_*` vs `run_workflow builtin:*`; `wait_for_job` vs `reconcile` + `get_job`.
+
+## 6 · Plan skeleton (to confirm after the answers)
+
+| Phase | Scope | Gate |
+|---|---|---|
+| 0 | `hairline` branch; tokens (`mac.css` → `hairline.css`), the strip + account menu + ⌘K field as search only; the ambient background; light / dark; fonts | build · tsc · lint · a walk with 0 console errors · no page scroll |
+| 1 | Feed (rows / squares / sizes / Show / filter) + the Panel lightbox + the Trending lightbox variant | the feed walk, 1440 and phone |
+| 2 | History (Runs merged, List / Board / Strips, expand, the error inline) + the run view restyled + Costs | the runs walk; old rows still render |
+| 3 | Workflows: sidebar tabs, the node library, the Run popover + Change inputs (the Run sheet restyled), zoom, socket colours, Duplicate / Edit a copy; the `board` field | nodes golden, workflows golden, the editor walk |
+| 4 | Playground: the catalogue + the one-model page + the Runs strip | the models walk, the estimate route |
+| 5 | Characters (cards, the one-character page, References, "Made with", the Outfits row) + Trending display-only (filter, Done, Profiles table) | the characters + trending walks |
+| 6 | Retirements: Studio, Bulk, Batch monitor, old Models, Runs pages, the dock, the dead ends re-pointed; tag `stone-final` | grep of every old route = 0 · build · all goldens |
+| 7 | **Release**: push, deploy verify (etag, the sharp + ffmpeg routes, the cron tick), the prod walks | — |
+| 8 | The Agent surfaces from the designer's round: reviews (table + 2 MCP tools + the Agent tab), the palette as the agent's door, the in-app agent on the API | the MCP walk, a paid gate on Daniel's word |
+| 9 | The worker for the runner (Trigger.dev / Inngest / a container), Vercel Pro + Supabase Pro | a 28-clip batch end to end on the worker |
+
+Working model unchanged: Fable writes the contract + briefs and reviews every diff; Opus 5.5 agents code; Sonnet for the
+mechanical sweeps (the old-route grep, the token rename, the shots). Every slice logs to `opus5-changes/2026-10-xx-hairline/`.
+
+## 7 · What the designer still owes (one small round, after Daniel's answers)
+
+The Agent surfaces (§5) · the run view · the wardrobe (Q15) · login / signup · the phone round.

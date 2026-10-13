@@ -11,6 +11,13 @@
 // points at one outfit as its default (characters.default_outfit_id); a job may pick another
 // outfit or none, and uses a background only when one is picked.
 //
+// The Library (2026-10-12, Hairline U5 — round 7 CHANGES §7 "Library"; supabase/phase-ap-library-folders.sql): the
+// three kinds are now three TOP-LEVEL folders of one tree — outfit → "outfits/…", background → "backgrounds/…",
+// misc → "props/…" (LIBRARY_TOP). `kind` stays on the row (the R2 prefix of an upload and the old kind-scoped readers
+// follow it): kindOfFolder(path) gives the kind a picture filed under a path has. A folder that must exist without
+// pictures (made empty in the Library, or by the agent — the sparkle) is a `wardrobe_folders` row; the tree is the
+// items' paths ∪ those rows (fetchLibrary reads both). `made_by` on a row / item: 'user' | 'agent'.
+//
 // Instant (2026-10-06, docs/INSTANT.md §1 rule 5): fetchWardrobe(kind) reads through the client cache
 // (src/lib/clientCache.ts, key wardrobeCacheKey(kind)); every writer below drops every kind's list before it
 // resolves — and the characters' list too when the write can change an embedded default outfit.
@@ -48,7 +55,42 @@ export type WardrobeItem = {
   /** phase-al: flat lowercase tags; the finder's search box matches them (the one place they live in the UI).
    *  Filled by every server read; read it as `tags ?? []`. */
   tags?: string[];
+  /** phase-ap: who put the picture in the Library (absent on a read before phase-ap = 'user') */
+  made_by?: WardrobeMadeBy;
 };
+
+/** phase-ap: who made a folder / put a picture in */
+export type WardrobeMadeBy = "user" | "agent";
+/** phase-ap: a folder that exists without pictures (wardrobe_folders) */
+export type WardrobeFolderRow = { path: string; made_by: WardrobeMadeBy; created_at: string };
+
+/** phase-ap: each kind's top-level folder (the migration moved every picture under its kind's word). */
+export const LIBRARY_TOP: Readonly<Record<WardrobeKind, string>> = { outfit: "outfits", background: "backgrounds", misc: "props" };
+/** The kind a picture filed under `path` has: the top folder's kind ("props/cars" → misc); a path under none of the
+ *  three words (a character's folder, an agent's) → outfit (what a Library pick is, by default). */
+export function kindOfFolder(path: string): WardrobeKind {
+  const top = (normalizeFolder(path) ?? "").split("/")[0];
+  for (const k of WARDROBE_KINDS) if (LIBRARY_TOP[k] === top) return k;
+  return "outfit";
+}
+/** The top folder's kind when the path sits under one of the three words, else null (the kind is left as it is). */
+export function topKindOf(path: string): WardrobeKind | null {
+  const top = (normalizeFolder(path) ?? "").split("/")[0];
+  for (const k of WARDROBE_KINDS) if (LIBRARY_TOP[k] === top) return k;
+  return null;
+}
+/** E3 (2026-10-12, the MCP after phase-ap): an agent's (kind, folder) → the Library path. The kinds are the top folders,
+ *  so a folder under none of them goes under the kind's ("gym" + outfit → "outfits/gym", "" + misc → "props"); a path that
+ *  already starts with one of the three words is a full path and stays as given ("outfits/gym", "props/cars"). The path
+ *  is in its stored form (normalizeFolder's). */
+export function libraryPath(kind: WardrobeKind, folder: string): string {
+  if (topKindOf(folder) !== null) return folder;
+  return folder ? `${LIBRARY_TOP[kind]}/${folder}` : LIBRARY_TOP[kind];
+}
+/** The Library's name for a picture (D16: outfit names show the Library slug): its name without the picture
+ *  extension ("grey-cropped-hoodie-set.jpg" → "grey-cropped-hoodie-set"); no name → "picture". */
+export const librarySlug = (it: Pick<WardrobeItem, "name">): string =>
+  (it.name?.trim() || "picture").replace(/\.(jpe?g|png|webp|avif|heic|gif)$/i, "");
 
 // ── folders ──────────────────────────────────────────────────────────────────
 
@@ -260,6 +302,28 @@ export async function moveWardrobeItem(id: string, patch: WardrobeItemPatch): Pr
  *  be inside `from`. → how many pictures moved. */
 export async function renameWardrobeFolder(kind: WardrobeKind, from: string, to: string): Promise<number> {
   return (await write<{ moved: number }>("PATCH", "/api/wardrobe", { renameFolder: { kind, from, to } })).moved;
+}
+
+/** The Library's key in the client cache (the "wardrobe:" prefix: every writer drops it). */
+export const LIBRARY_KEY = `${WARDROBE_PREFIX}library`;
+export type LibraryData = { items: WardrobeItem[]; folders: WardrobeFolderRow[] };
+/** The whole Library: every picture (all kinds) and the folders that exist without pictures. Through the client
+ *  cache like fetchWardrobe. A copy. */
+export async function fetchLibrary(): Promise<LibraryData> {
+  const d = await cachedFetch(
+    LIBRARY_KEY,
+    async () => {
+      const r = await call<{ items?: WardrobeItem[]; folders?: WardrobeFolderRow[] }>("GET", "/api/wardrobe?library=1");
+      return { items: r.items ?? [], folders: r.folders ?? [] };
+    },
+    { focusFresh: true },
+  );
+  return { items: d.items.slice(), folders: d.folders.slice() };
+}
+
+/** Make a folder that holds nothing yet (a wardrobe_folders row; an existing one is kept as it is). */
+export async function createLibraryFolder(path: string): Promise<WardrobeFolderRow> {
+  return (await write<{ folder: WardrobeFolderRow }>("POST", "/api/wardrobe", { createFolder: { path } }, false)).folder;
 }
 
 /** Remove a picture from the library (the row only — the R2 file stays: old batches and videos

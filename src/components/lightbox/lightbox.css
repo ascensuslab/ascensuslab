@@ -1,0 +1,145 @@
+/* The Hairline lightbox (slice U1, 2026-10-12 — Hairline README §2 "Lightbox"; SharpLightbox.dc.html look="panel",
+   its inline values). Loaded by the pages that open it (the Feed: src/app/(app)/feed/page.tsx). Tokens: hairline.css.
+   ORDER MATTERS in every backdrop pair: -webkit-backdrop-filter FIRST (the CSS pipeline keeps the last one written —
+   BRIEF-COMMON "Glass order"). */
+
+.lb-root{position:fixed;inset:0;z-index:40;background:var(--m-scrim);-webkit-backdrop-filter:blur(28px) saturate(1.3);
+  backdrop-filter:blur(28px) saturate(1.3);color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
+.lb-root button{appearance:none;font:inherit;color:inherit}
+
+/* the stage: everything left of the panel — the top strip, the media between its arrows, the bottom strip */
+.lb-stage{position:absolute;left:0;top:0;bottom:0;right:0;display:flex;flex-direction:column}
+.lb-root.panel .lb-stage{right:260px}
+
+.lb-top{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 8px 0 16px;box-sizing:border-box;
+  background:var(--m-glass-2);box-shadow:inset 0 -1px 0 var(--m-edge-2);white-space:nowrap;min-width:0}
+.lb-top .id{font-family:var(--font-num);font-size:13px;font-weight:600;flex:none}
+.lb-top .meta{flex:none;font-size:12.5px;color:var(--m-mute);min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lb-top .sp{flex:1}
+.lb-top .keys{font-family:var(--font-num);font-size:11px;color:var(--m-mute);padding-right:4px}
+.lb-btn{width:30px;height:30px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;
+  justify-content:center;cursor:pointer}
+.lb-btn:hover{background:var(--m-glass-3)}
+.lb-btn.on{background:var(--m-sel)}
+
+.lb-mid{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:18px;padding:12px 0;box-sizing:border-box}
+.lb-media{position:relative;flex:none;max-width:calc(100% - 112px);border-radius:6px;overflow:hidden;background:#000;box-shadow:var(--m-shadow)}
+.lb-vid,.lb-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.lb-arrow{width:38px;height:38px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;
+  justify-content:center;cursor:pointer}
+.lb-arrow:hover{background:var(--m-glass-2)}
+.lb-arrow:disabled{opacity:.35;cursor:default;background:transparent}
+
+/* the video's controls over its bottom: the gradient, play · "0:05 / 0:12" · volume, the 2 px bar */
+.lb-ctl{position:absolute;left:0;right:0;bottom:0;padding:28px 12px 10px;background:linear-gradient(to top,rgba(0,0,0,.6),transparent);
+  color:#fff;display:flex;flex-direction:column;gap:8px}
+.lb-ctl .row{display:flex;align-items:center;gap:10px;font-size:12px;font-variant-numeric:tabular-nums}
+.lb-ctl .b{border:0;padding:0;background:none;color:#fff;display:flex;align-items:center;cursor:pointer}
+.lb-ctl .tm{white-space:nowrap}
+.lb-ctl .sp{flex:1}
+.lb-ctl .bar{position:relative;height:2px;background:rgba(255,255,255,.3);cursor:pointer}
+.lb-ctl .bar::before{content:"";position:absolute;left:0;right:0;top:-6px;bottom:-6px}
+.lb-ctl .bar i{display:block;height:100%;background:#fff}
+
+/* the bottom strip: the neighbours at their real shapes, centred on the current one */
+.lb-bottom{height:72px;flex:none;box-sizing:border-box;padding:2px;background:var(--m-glass)}
+.lb-strip{position:relative;height:100%;overflow:hidden;border-radius:2px}
+.lb-strip-in{position:absolute;left:50%;top:0;bottom:0;display:flex;gap:2px}
+.lb-th{position:relative;height:100%;flex:none;padding:0;border:0;border-radius:2px;overflow:hidden;background:var(--m-tile);opacity:.55;
+  cursor:pointer;transition:opacity .15s ease}
+.lb-th:hover,.lb-th.on{opacity:1}
+.lb-th.on{cursor:default}
+.lb-th.on::after{content:"";position:absolute;inset:0;border-radius:2px;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none}
+.lb-th>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+
+/* the details panel (260 px): styled like the other sidebars */
+.lb-panel{position:absolute;right:0;top:0;bottom:0;width:260px;box-sizing:border-box;padding:14px 10px 12px;display:flex;flex-direction:column;
+  gap:1px;overflow:auto;background:var(--m-glass);-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);
+  box-shadow:inset 1px 0 0 var(--m-edge)}
+.lb-panel .hd{display:flex;align-items:baseline;padding:0 6px 10px}
+.lb-panel .hd .t{flex:1;font-size:15px;font-weight:600}
+.lb-panel .hide{border:0;padding:0;background:none;font-size:12px;color:var(--m-mute);cursor:pointer}
+.lb-panel .hide:hover{color:var(--m-ink)}
+.lb-panel .cur,.lb-panel .src{height:44px;flex:none;padding:0 8px;border-radius:5px;display:flex;align-items:center;gap:10px;min-width:0}
+.lb-panel .cur{background:var(--m-sel)}
+.lb-panel .th{position:relative;inset:auto;width:28px;height:28px;flex:none;border-radius:3px;overflow:hidden;object-fit:cover;background:var(--m-tile);display:block}
+.lb-panel .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.lb-panel .tx .a{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-panel .src .tx .a{font-weight:500}
+.lb-panel .tx .b{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-panel .lab{font-size:11px;font-weight:600;color:var(--m-faint);padding:14px 8px 4px}
+.lb-panel .kv{height:28px;flex:none;padding:0 8px;display:flex;align-items:center;gap:10px;font-size:13px}
+.lb-panel .kv .l{flex:1;color:var(--m-mute)}
+.lb-panel .kv .v{max-width:160px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.lb-panel .fill{flex:1;min-height:16px}
+.lb-panel .note{font-size:11.5px;line-height:1.45;color:var(--m-mute);padding:0 8px 10px;text-wrap:pretty}
+.lb-panel .dl{height:30px;flex:none;margin:0 4px 6px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);font-size:12.5px;
+  font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;cursor:pointer}
+.lb-panel .dl .m{font-size:11px;font-weight:500;opacity:.65}
+.lb-panel .row{height:30px;flex:none;padding:0 8px;border:0;border-radius:5px;display:flex;align-items:center;gap:9px;font-size:13px;
+  color:var(--m-ink);background:transparent;text-decoration:none;white-space:nowrap;cursor:pointer;text-align:left}
+.lb-panel .row:hover{background:var(--m-sel)}
+.lb-panel .row svg{color:var(--m-mute)}
+.lb-root :focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+
+/* the phone (below 700 px — design/handoff-phone-2026-10-12/CHANGES.md §1 "Lightbox" + "Details sheet"; PhoneLightbox.tsx) */
+.plb-root{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;color:var(--m-ink);font-family:var(--font-ui);font-size:15px;
+  line-height:normal}
+.plb-root button{appearance:none;font:inherit;color:inherit}
+.plb-ground{position:absolute;inset:0;z-index:-1;background:var(--m-veil);-webkit-backdrop-filter:blur(40px) saturate(1.4);backdrop-filter:blur(40px) saturate(1.4)}
+.plb-top{height:calc(52px + env(safe-area-inset-top));flex:none;display:flex;align-items:center;padding:env(safe-area-inset-top) 4px 0;box-sizing:border-box;
+  background:var(--m-glass-2);box-shadow:inset 0 -1px 0 var(--m-edge);white-space:nowrap;min-width:0}
+.plb-top .id{font-family:var(--font-num);font-size:13px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.plb-top .pos{margin-left:8px;font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums;flex:none}
+.plb-top .sp{flex:1}
+.plb-44{width:44px;height:44px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;justify-content:center;
+  cursor:pointer}
+.plb-44 .v{width:32px;height:32px;border-radius:6px;display:flex;align-items:center;justify-content:center}
+.plb-44.on .v{background:var(--m-sel)}
+.plb-media{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:10px 12px;box-sizing:border-box}
+.plb-vid,.plb-img{width:100%;height:100%;object-fit:contain;display:block}
+.plb-root .plb-chip{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);height:24px;padding:0 8px;border:0;border-radius:4px;
+  background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;
+  font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
+.plb-chip::before{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}
+.plb-strip{height:calc(72px + env(safe-area-inset-bottom));flex:none;display:flex;gap:2px;overflow-x:auto;padding:0 2px calc(2px + env(safe-area-inset-bottom));
+  box-sizing:border-box;scrollbar-width:none}
+.plb-strip::-webkit-scrollbar{display:none;width:0;height:0}
+.plb-th{position:relative;height:100%;flex:none;padding:0;border:0;border-radius:2px;overflow:hidden;background:var(--m-tile);opacity:.7;cursor:pointer;
+  outline-offset:-2px}
+.plb-th.on{opacity:1;outline:2px solid var(--m-ink)}
+.plb-th>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.plb-sheet{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:8px 16px calc(20px + env(safe-area-inset-bottom));box-sizing:border-box;
+  border-radius:8px 8px 0 0;background:var(--m-panel);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2),0 -20px 60px -20px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:12px}
+.plb-sheet .grab{align-self:center;width:36px;height:4px;border-radius:2px;background:var(--m-edge-2)}
+.plb-sheet .hd{display:flex;flex-direction:column;gap:2px;min-width:0}
+.plb-sheet .hd .a{font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plb-sheet .hd .b{font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.plb-root .plb-sheet .dl{height:48px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);display:flex;align-items:center;
+  justify-content:center;gap:8px;font-size:15px;font-weight:600;cursor:pointer}
+.plb-sheet .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.plb-sheet .two.one{grid-template-columns:minmax(0,1fr)}
+.plb-root .plb-sheet .ol{height:44px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;
+  justify-content:center;font-size:14px;font-weight:600;color:var(--m-ink);text-decoration:none;cursor:pointer}
+.plb-root :focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+
+/* the phone Trending variant (U6, 2026-10-12 — the phone package's CHANGES §6 "Lightbox"): the caption block + the
+   details sheet's Reel rows */
+.plb-cap{flex:none;display:flex;flex-direction:column;gap:4px;padding:10px 16px 12px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.plb-cap .l1,.plb-cap .l2{display:flex;align-items:center;gap:6px;min-width:0}
+.plb-cap .pf{display:flex;flex:none}
+.plb-cap .h{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plb-cap .sp{flex:1}
+.plb-cap .v{font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums;flex:none}
+.plb-cap .l2{font-size:13px;color:var(--m-mute)}
+.plb-cap .l2 img{width:16px;height:16px;flex:none;border-radius:3px;object-fit:cover}
+.plb-cap .l2 span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plb-sheet .lab{font-size:13px;font-weight:600;color:var(--m-mute)}
+.plb-sheet .rows{display:flex;flex-direction:column}
+.plb-sheet .kv{min-height:36px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.plb-sheet .kv .l{color:var(--m-mute);flex:none}
+.plb-sheet .kv .v{min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;justify-content:flex-end}
+.plb-sheet .note{font-size:12.5px;color:var(--m-mute)}
+.plb-root .plb-sheet .dl .m{font-size:12.5px;font-weight:500;opacity:.65}
+.plb-root .plb-sheet .ol svg{margin-right:6px}

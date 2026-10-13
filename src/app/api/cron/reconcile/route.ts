@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { timingSafeEqual } from "node:crypto";
+import { authorizedCron } from "@/lib/cronAuth";
 import { createAdminClient } from "@/lib/supabase/server";
 import { reconcileUserGenerations } from "@/lib/generations";
 import { advanceDueRuns } from "@/lib/workflows/tick";
@@ -29,19 +29,9 @@ const MAX_USERS = 20;
 const HEADROOM_MS = 15_000; // a started row (an Atlas read waits up to 15 s) + the response
 const MIN_USER_BUDGET_MS = 1_500; // the rows read + a row or two; less time left → wait for the next run
 
-function authorized(req: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
-  const header = req.headers.get("authorization") ?? "";
-  const expected = `Bearer ${secret}`;
-  const a = Buffer.from(header);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
 export async function GET(req: NextRequest) {
   const deadline = Date.now() + maxDuration * 1000 - HEADROOM_MS; // no new sweep starts after this
-  if (!authorized(req)) {
+  if (!authorizedCron(req)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 

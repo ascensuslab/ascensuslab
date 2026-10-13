@@ -10,11 +10,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { VIDEO_MODE_PREFIX } from "@/lib/useSpend";
-import { UPSCALE_MODE } from "@/components/studio/useUpscale";
+import { UPSCALE_MODE } from "@/lib/upscaleView";
 import { withSent, type SentMark } from "@/lib/jobNotes";
 
-// Lives here rather than in GenerationsScope so the hook can narrow the query
-// by it without importing its own consumer.
+// Lives here so the hook can narrow the query by it without importing its own consumer.
 // "sent" (2026-10-06, round 4 "History (small)"): the rows marked sent (params.sent — src/lib/jobNotes.ts).
 export type GenFilter = "all" | "images" | "video" | "sent" | "failed";
 

@@ -1,14 +1,10 @@
-"use client";
+// The old run view address (retired 2026-10-12, slice U2 — the run view lives at `/history/<run>/<item>` now; D10: one redirect each,
+// U8 removes the route). A batch item's own run id lands on its item of the parent; an unknown id on History.
 
-// The run view /runs/<id> (slice U3, 2026-10-07 — design/handoff-workflows-2026-10-07/CHANGES.md "Run view"; replaces
-// the batch monitor /bulk/[id] once Daniel retires it): one view for every workflow. The page is
-// src/components/runs/RunView.tsx. Shell + auth live in (app)/layout.tsx; the stylesheet is loaded here.
+import { redirect } from "next/navigation";
+import { resolveRunPath } from "@/components/history/run/resolveRun";
 
-import { useParams } from "next/navigation";
-import RunView from "@/components/runs/RunView";
-import "@/components/runs/runs.css";
-
-export default function RunPage() {
-  const { id } = useParams<{ id: string }>();
-  return <RunView key={id} id={id} />;
+export default async function RunPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  redirect((await resolveRunPath(decodeURIComponent(id))) ?? "/history");
 }
