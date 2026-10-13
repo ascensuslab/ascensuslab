@@ -170,17 +170,17 @@
 .lb-shared .trk{position:relative;flex:1;min-width:24px;height:2px;background:var(--m-edge-2);cursor:pointer}
 .lb-shared .trk::before{content:"";position:absolute;left:0;right:0;top:-8px;bottom:-8px}
 .lb-shared .trk i{display:block;height:100%;background:var(--m-ink)}
-.lb-shared .both{flex:none;color:var(--m-mute);margin-right:-6px}
-.lb-shared .snd{color:var(--m-mute)}
-.lb-shared .snd svg{color:var(--m-ink)}
-/* the phone: 8 px apart, the Swap button 6 above, the bar 14 under, the bar's words tighter to fit 350 px */
+.lb-shared .link{flex:none;font-weight:600}
+.lb-shared .link.off{font-weight:400;color:var(--m-mute)}
+/* each player's own controls: the single player's .lb-ctl, over the bottom of its own picture */
+.lb-one .lb-ctl{z-index:1}
+/* the phone: 8 px apart, the Swap button 6 above, the bar 14 under; each player's controls a touch tighter (171 px) */
 .lb-cmp.phone{position:absolute;inset:10px 20px}
 .lb-cmp.phone .lb-two{gap:8px}
 .lb-cmp.phone .lb-swap{margin-bottom:6px}
-.lb-cmp.phone .lb-shared{margin-top:14px;padding:0 10px;gap:7px}
-.lb-cmp.phone .lb-shared .both,.lb-cmp.phone .lb-shared .snd{font-family:var(--font-ui)} /* the mono words do not fit 350 px */
-.lb-cmp.phone .lb-shared .both{margin-right:-3px}
-.lb-cmp.phone .lb-shared .snd{gap:4px}
+.lb-cmp.phone .lb-shared{margin-top:14px;padding:0 10px;gap:10px}
+.lb-cmp.phone .lb-ctl{padding:24px 10px 8px;gap:6px}
+.lb-cmp.phone .lb-ctl .row{gap:8px}
 .plb-abar{flex:none}
 .plb-abar .hl-abar{position:relative;z-index:auto}
 .plb-abar .hl-abar .sec{width:auto;padding:0 14px;font-size:15px;font-weight:600}

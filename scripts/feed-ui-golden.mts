@@ -19,7 +19,8 @@
 //   (m) U9 (2026-10-13) the lightbox's "Side by side": compareSourceOf (a video → its own-storage Clip, a picture → its
 //       first own-storage picture, else none), the words, the top bar's button + the keys hint only with an original
 //       (never on Trending), off on open; ComparePair's markup (two players — the original muted, the output with the
-//       sound — the tags, "⇄ Swap sides", the shared bar; pictures: two files, no bar); the phone's action bar
+//       sound — each with its own controls, the tags, "⇄ Swap sides", the shared "Together" bar; pictures: two files, no
+//       bar); the link rules (Daniel 2026-10-13 ~07:40: togetherStartOf, followOf, linkWordOf); the phone's action bar
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -49,7 +50,7 @@ import {
 import LightboxMod from "@/components/lightbox/Lightbox";
 import PhoneLightboxMod from "@/components/lightbox/PhoneLightbox";
 import ComparePairMod from "@/components/lightbox/ComparePair";
-import { LB_COPY, compareHeightOf, compareSourceOf, shortNameOf, type LbItem } from "@/components/lightbox/lightboxModel";
+import { LB_COPY, compareHeightOf, compareSourceOf, followOf, linkWordOf, shortNameOf, togetherStartOf, type LbItem } from "@/components/lightbox/lightboxModel";
 import type { Job } from "@/lib/jobs";
 import type { CharacterWithAssets } from "@/lib/characters";
 
@@ -512,9 +513,16 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     compareSourceOf(vid(1))?.label, compareSourceOf(pic(2))?.url, compareSourceOf(noUrl), compareSourceOf(foreign), compareSourceOf(picsOnly),
     compareSourceOf(pic(3, { sources: [{ label: "Clip", meta: "c", thumb: clipUrl, video: true, url: clipUrl }] })),
   ], ["Clip", photo, null, null, null, null]);
-  check("(m) the words", [LB_COPY.sideBySide, LB_COPY.tipCompare, LB_COPY.swapSides, LB_COPY.bothPlay, LB_COPY.original, LB_COPY.output, LB_COPY.keysCompare, LB_COPY.keysOneCompare], [
-    "Side by side", "Side by side (c)", "⇄ Swap sides", "both play together ·", "Original", "Output", "← → · i · c · esc", "i · c · esc",
+  check("(m) the words", [LB_COPY.sideBySide, LB_COPY.tipCompare, LB_COPY.swapSides, LB_COPY.original, LB_COPY.output, LB_COPY.together, LB_COPY.separate, LB_COPY.playBoth, LB_COPY.pauseBoth, LB_COPY.keysCompare, LB_COPY.keysOneCompare], [
+    "Side by side", "Side by side (c)", "⇄ Swap sides", "Original", "Output", "Together", "Separate", "Play both", "Pause both", "← → · i · c · esc", "i · c · esc",
   ]);
+  check("(m) the link rules: the shared ▶ starts from the output's time, from 0 when either has ended", [
+    togetherStartOf({ t: 4.2, ended: false }, { ended: false }), togetherStartOf({ t: 14, ended: true }, { ended: false }), togetherStartOf({ t: 9, ended: false }, { ended: true }),
+  ], [4.2, 0, 0]);
+  check("(m) the link rules: a linked original follows the output's time, and rests at its end past it (lengths differ)", [
+    followOf(3, 10), followOf(12, 10), followOf(9.97, 10), followOf(5, NaN),
+  ], [{ t: 3, rest: false }, { t: 10, rest: true }, { t: 10, rest: true }, { t: 5, rest: false }]);
+  check("(m) the shared bar's word: Together while linked, Separate once a player's own controls were used", [linkWordOf(true), linkWordOf(false)], ["Together", "Separate"]);
   check("(m) the tag's short name; the pair's height (the mock's 601 at 900 for a 9:16)", [shortNameOf(clipUrl), shortNameOf(`${ST}/a/My%20clip.MOV?x=1`), compareHeightOf(9 / 16), compareHeightOf(3 / 4), compareHeightOf(16 / 9)], [
     "1790457200795-e3b258df", "My clip", 601, 548, 442,
   ]);
@@ -547,10 +555,14 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     vids.map((v) => / muted=""/.test(v)),
   ], [2, [clipUrl, outUrl(1)], [`${clipUrl}.poster.jpg`, `${outUrl(1)}.poster.jpg`], [true, false]]);
   const words = (html: string) => html.replace(/<[^>]+>/g, "|").split("|").filter((x) => x.trim());
-  check("(m) the pair's words: Swap · the tags · the shared bar", words(pair), ["⇄ Swap sides", "Original", "1790457200795-e3b258df", "Output", "3251", "0:00 / 0:14", "both play together ·", "output"]);
-  check("(m) the pair: the same height (601), each its shape (338 wide); one bar, no single-player controls", [
-    [...pair.matchAll(/style="width:(\d+)px;height:(\d+)px"/g)].map((m) => `${m[1]}×${m[2]}`), count(pair, 'class="lb-shared"'), count(pair, "lb-ctl"),
-  ], [["338×601", "338×601"], 1, 0]);
+  check("(m) the pair's words: Swap · each player's own time + its tag · the shared bar (the output's time, \"Together\")", words(pair), [
+    "⇄ Swap sides", "0:00 / 0:00", "Original", "1790457200795-e3b258df", "0:00 / 0:14", "Output", "3251", "0:00 / 0:14", "Together",
+  ]);
+  check("(m) the pair: the same height (601), each its shape (338 wide); each player's own controls (play · sound · track); one shared bar, linked, \"Play both\"", [
+    [...pair.matchAll(/style="width:(\d+)px;height:(\d+)px"/g)].map((m) => `${m[1]}×${m[2]}`), count(pair, 'class="lb-ctl"'), [count(pair, 'data-own="play"'), count(pair, 'data-own="sound"'), count(pair, 'data-own="track"')],
+    count(pair, 'class="lb-shared"'), count(pair, 'data-linked="1"'), count(pair, 'title="Play both"'), count(pair, 'class="link"'),
+  ], [["338×601", "338×601"], 2, [2, 2, 2], 1, 1, 1, 1]);
+  check("(m) the sound: the original's own control starts muted (\"Sound on\"), the output's with the sound (\"Sound off\")", [...pair.matchAll(/aria-label="(Sound (?:on|off))"/g)].map((m) => m[1]), ["Sound on", "Sound off"]);
   const ppair = renderToStaticMarkup(h(ComparePair, { item: pic(2), source: compareSourceOf(pic(2))!, maxH: compareHeightOf(3 / 4) }));
   check("(m) pictures: the two files (never thumbs), no player, no bar", [count(ppair, "<video"), [...ppair.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]), count(ppair, "lb-shared"), words(ppair)], [
     0, [photo, outUrl(2, "png")], 0, ["⇄ Swap sides", "Original", "canvas", "Output", "3252"],

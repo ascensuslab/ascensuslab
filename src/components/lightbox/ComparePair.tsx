@@ -1,26 +1,31 @@
 "use client";
 
 // The lightbox's "Side by side" (slice U9, 2026-10-13 — Daniel chose option A from design/showcase/sbs-mock/; the brief
-// opus5-changes/2026-10-12-hairline/u9/BRIEF.md). Lightbox.tsx (desktop) and PhoneLightbox.tsx draw it in place of the
-// single player while compare is on:
-//   - "⇄ Swap sides" above (26 px, radius 5, the glass + the hairline edge, 12 / 600), centred.
+// opus5-changes/2026-10-12-hairline/u9/BRIEF.md; then Daniel ~07:40: "sometimes the output can be longer — you must be
+// able to manually control each one too; I like that both start together"). Lightbox.tsx (desktop) and
+// PhoneLightbox.tsx draw it in place of the single player while compare is on:
+//   - "⇄ Swap sides" above (26 px, radius 5, the glass + the hairline edge, 12 / 600), centred. It never changes the link.
 //   - Two players of the same height, 14 px apart (8 on the phone): Original on the left, Output on the right (swapped
 //     by the button — the row is reversed, never remounted, so neither restarts). Each keeps its own shape at that
-//     height (the original's shape is read from its file once it loads; the output's until then). A tag at the
-//     top-left: 22 px, radius 4, rgba(0,0,0,.5), white 11.5 / 600 — "Original" + the file's short name (mono 11 at
-//     80 %), "Output" + the item's id.
-//   - One shared control bar under the pair, its full width (36 px, radius 6, the glass + the edge): play / pause (both),
-//     "0:02 / 0:14" (mono 12, the OUTPUT's time and length), one track (a click seeks both), "both play together ·" and
-//     the sound control — the sound is the output's; the original is always muted. The original is re-synced to the
-//     output's time on play, on every seek (a loop is a seek too) and every 2 s while playing (drift). When the two
-//     lengths differ the bar follows the output; the original stops at its end and starts again with the output's loop.
-//   - Pictures: the same two-up with the two files (the originals, never thumbs), no bar.
+//     height. A tag at the top-left: 22 px, radius 4, rgba(0,0,0,.5), white 11.5 / 600 — "Original" + the file's short
+//     name (mono 11 at 80 %), "Output" + the item's id.
+//   - Each player has its OWN controls, the single player's (.lb-ctl: play / pause, "0:05 / 0:12", the sound, the 2 px
+//     track); they move that player only. The original starts muted, the output with the sound; either can be toggled.
+//     Play / pause / seek on a player's own controls (or a click on the picture) UNLINKS the two; the sound does not.
+//   - The shared bar under the pair (36 px, radius 6, the glass + the edge) is the "together" control: ▶ / ⏸ act on both
+//     ("Play both" / "Pause both"), its track seeks both to one time, its time and track follow the OUTPUT, and its word
+//     reads "Together" while linked, "Separate" (--m-mute) once unlinked. ▶ there re-links them and plays both from
+//     where they are — the original re-synced to the output's time — or both from 0 when either has ended.
+//   - While linked: the original follows the output — on play, on pause, on every seek, and every 2 s while playing
+//     (drift > 0.12 s). Neither loops. Lengths differ: the original past its end rests paused on its last frame while
+//     the output goes on; the output ending first leaves the original going on.
+//   - Pictures: the same two-up with the two files (the originals, never thumbs), no controls, no bar.
 // Nothing is re-encoded: each video plays its own file from our storage (compareSourceOf only admits own-storage URLs);
 // the original's still is `<url>.poster.jpg` (posterUrlOf — never a probe of the mp4).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { posterUrlOf } from "@/lib/poster";
-import { LB_COPY, clockOf, shortNameOf, type LbItem, type LbSource } from "@/components/lightbox/lightboxModel";
+import { LB_COPY, clockOf, followOf, linkWordOf, shortNameOf, togetherStartOf, type LbItem, type LbSource } from "@/components/lightbox/lightboxModel";
 
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke={fill ? "none" : "currentColor"} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -33,10 +38,47 @@ const I_PAUSE = "M7 5h3.5v14H7z M13.5 5H17v14h-3.5z";
 const I_VOL = "M4 9.5h4l5-4v13l-5-4H4z M16.5 9a4 4 0 0 1 0 6";
 const I_MUTE = "M4 9.5h4l5-4v13l-5-4H4z M16.5 9.5l5 5 M21.5 9.5l-5 5";
 
-/** the drift the 2 s check tolerates before it re-seeks the original (a seek stalls a frame or two, so not 0) */
-const DRIFT_S = 0.12;
+/** the drift the 2 s check leaves alone; above it the original's rate is nudged so it meets the output by the next
+ *  check (a seek stalls a video for 0.2–0.3 s, so it is kept for a drift over SEEK_S) */
+const DRIFT_S = 0.04;
+const SEEK_S = 1;
+/** the time a media event sees: `ended` is not yet true in the `pause` that comes with the end (Chrome) */
+const atEnd = (v: HTMLVideoElement): boolean => v.ended || (Number.isFinite(v.duration) && v.duration > 0 && v.currentTime >= v.duration - 0.05);
 /** the room the Swap button (26 + 8 desktop / 26 + 6 phone) and the shared bar (18 + 36 / 14 + 36) take — the mock */
 const ROOM = { desk: { swap: 34, bar: 54, gap: 14 }, phone: { swap: 32, bar: 50, gap: 8 } } as const;
+
+/** one player's clock, as its own controls show it */
+type Clock = { t: number; len: number; paused: boolean; muted: boolean };
+
+/** a track click → the time it points at */
+const timeAt = (e: React.MouseEvent<HTMLDivElement>, len: number): number | null => {
+  const r = e.currentTarget.getBoundingClientRect();
+  if (!(len > 0) || r.width <= 0) return null;
+  return Math.max(0, Math.min(len, ((e.clientX - r.left) / r.width) * len));
+};
+
+/** A player's own controls (the single player's .lb-ctl, verbatim look) */
+function OwnControls({ c, onToggle, onSeek, onSound }: { c: Clock; onToggle: () => void; onSeek: (e: React.MouseEvent<HTMLDivElement>) => void; onSound: () => void }) {
+  return (
+    <div className="lb-ctl" onClick={(e) => e.stopPropagation()}>
+      <div className="row">
+        <button type="button" className="b" aria-label={c.paused ? "Play" : "Pause"} data-own="play" onClick={onToggle}>
+          <Svg size={12} d={c.paused ? I_PLAY : I_PAUSE} fill />
+        </button>
+        <span className="tm">
+          {clockOf(c.t)} / {clockOf(c.len)}
+        </span>
+        <span className="sp" />
+        <button type="button" className="b" aria-label={c.muted ? "Sound on" : "Sound off"} data-own="sound" onClick={onSound}>
+          <Svg size={14} d={c.muted ? I_MUTE : I_VOL} sw={1.9} />
+        </button>
+      </div>
+      <div className="bar" data-own="track" onClick={onSeek}>
+        <i style={{ width: `${c.len > 0 ? Math.min(100, (c.t / c.len) * 100) : 0}%` }} />
+      </div>
+    </div>
+  );
+}
 
 export default function ComparePair({ item, source, phone = false, maxH, startAt = 0 }: {
   item: LbItem;
@@ -56,10 +98,19 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
   const xar = item.ar > 0 ? item.ar : 9 / 16;
   const [oar, setOar] = useState(xar);
   const [flip, setFlip] = useState(false);
-  const [t, setT] = useState(0);
-  const [len, setLen] = useState(item.seconds);
-  const [paused, setPaused] = useState(false);
-  const [muted, setMuted] = useState(false);
+  // paused until the media says it plays (the output autoplays; the original follows it)
+  const [out, setOut] = useState<Clock>({ t: 0, len: item.seconds, paused: true, muted: false });
+  const [org, setOrg] = useState<Clock>({ t: 0, len: 0, paused: true, muted: true });
+  // linked: the original follows the output. The ref is what the media events read (they fire between renders).
+  const [linked, setLinkedState] = useState(true);
+  const linkRef = useRef(true);
+  // "both start together" (Daniel): while linked, the output waits for the original to be able to play — set when the
+  // output's play was held back, cleared on the original's canplay (which starts the output again)
+  const held = useRef(false);
+  const setLinked = (v: boolean) => {
+    linkRef.current = v;
+    setLinkedState(v);
+  };
 
   // the room the pair has (the stage between the arrows / the phone's media area)
   useEffect(() => {
@@ -70,46 +121,94 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
     return () => ro.disconnect();
   }, []);
 
-  /** the original follows the output: the same time (when it is off by more than `tol`), playing while it plays —
-   *  except past its own end, where it rests on its last frame */
-  const sync = useCallback((tol = 0) => {
+  /** while linked, the original follows the output: the same time (when off by more than `tol`), playing while it
+   *  plays — resting past its own end; when the OUTPUT has ended first, the original goes on */
+  const follow = useCallback((tol = 0.05) => {
     const o = outRef.current;
     const s = srcRef.current;
-    if (!o || !s) return;
-    const at = o.currentTime;
-    const end = Number.isFinite(s.duration) && s.duration > 0 ? s.duration : Infinity;
-    if (at >= end - 0.05) {
+    if (!o || !s || !linkRef.current) return;
+    if (atEnd(o)) return;
+    const f = followOf(o.currentTime, s.duration);
+    if (f.rest) {
       if (!s.paused) s.pause();
       return;
     }
-    if (Math.abs(s.currentTime - at) > tol) s.currentTime = at;
+    if (Math.abs(s.currentTime - f.t) > tol) s.currentTime = f.t;
     if (o.paused) {
       if (!s.paused) s.pause();
     } else if (s.paused) void s.play().catch(() => {});
   }, []);
 
-  // the drift check: every 2 s while playing (brief "every 2 s while playing")
+  // the drift check: every 2 s while linked and both play — a small drift is taken up by the original's rate over the
+  // next 2 s (rate = 1 − drift / 2, within ±25 %), a big one by a seek; unlinked or resting, the rate is 1 again
   useEffect(() => {
     if (!item.video) return;
     const id = setInterval(() => {
-      if (outRef.current && !outRef.current.paused) sync(DRIFT_S);
+      const o = outRef.current;
+      const s = srcRef.current;
+      if (!o || !s) return;
+      if (!linkRef.current || o.paused || s.paused) {
+        if (s.playbackRate !== 1) s.playbackRate = 1;
+        return;
+      }
+      const d = s.currentTime - o.currentTime;
+      if (Math.abs(d) > SEEK_S) {
+        s.playbackRate = 1;
+        follow(0);
+      } else s.playbackRate = Math.abs(d) > DRIFT_S ? Math.max(0.75, Math.min(1.25, 1 - d / 2)) : 1;
     }, 2000);
     return () => clearInterval(id);
-  }, [item.video, sync]);
+  }, [item.video, follow]);
 
-  const toggle = () => {
+  // ── the shared bar ("together") ──
+  const anyPlaying = !out.paused || !org.paused;
+  const playBoth = () => {
     const o = outRef.current;
-    if (!o) return;
-    if (o.paused) void o.play().catch(() => {});
-    else o.pause();
+    const s = srcRef.current;
+    if (!o || !s) return;
+    const at = togetherStartOf({ t: o.currentTime, ended: atEnd(o) }, { ended: atEnd(s) });
+    setLinked(true);
+    o.currentTime = at;
+    const f = followOf(at, s.duration);
+    s.currentTime = f.t;
+    void o.play().catch(() => {});
+    if (!f.rest) void s.play().catch(() => {});
   };
-  const total = len > 0 ? len : item.seconds;
-  const seek = (e: React.MouseEvent<HTMLDivElement>) => {
+  const pauseBoth = () => {
+    held.current = false;
+    outRef.current?.pause();
+    srcRef.current?.pause();
+  };
+  // Space (Lightbox.tsx) clicks this button: the shared ▶ / ⏸
+  const together = () => (anyPlaying ? pauseBoth() : playBoth());
+  const seekBoth = (e: React.MouseEvent<HTMLDivElement>) => {
     const o = outRef.current;
-    const r = e.currentTarget.getBoundingClientRect();
-    if (!o || !(total > 0) || r.width <= 0) return;
-    o.currentTime = Math.max(0, Math.min(total, ((e.clientX - r.left) / r.width) * total));
-    // the original follows on the output's `seeked`
+    const s = srcRef.current;
+    const at = timeAt(e, out.len > 0 ? out.len : item.seconds);
+    if (!o || !s || at === null) return;
+    o.currentTime = at;
+    const f = followOf(at, s.duration);
+    s.currentTime = f.t;
+    if (f.rest && !s.paused) s.pause();
+  };
+
+  // ── a player's own controls: they move that player only, and unlink (the sound does not) ──
+  const videoOf = (side: "out" | "org") => (side === "out" ? outRef.current : srcRef.current);
+  const ownToggle = (side: "out" | "org") => {
+    const v = videoOf(side);
+    if (!v) return;
+    setLinked(false);
+    held.current = false;
+    if (srcRef.current) srcRef.current.playbackRate = 1;
+    if (v.paused) void v.play().catch(() => {});
+    else v.pause();
+  };
+  const ownSeek = (side: "out" | "org", e: React.MouseEvent<HTMLDivElement>) => {
+    const v = videoOf(side);
+    const at = v ? timeAt(e, Number.isFinite(v.duration) ? v.duration : 0) : null;
+    if (!v || at === null) return;
+    setLinked(false);
+    v.currentTime = at;
   };
 
   // the height: the same for both, never more than the room (the Swap button and the bar included) or the width allows
@@ -126,23 +225,49 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
     </span>
   );
   const url = source.url ?? "";
+  const clockEvents = (set: React.Dispatch<React.SetStateAction<Clock>>) => ({
+    onTimeUpdate: (e: React.SyntheticEvent<HTMLVideoElement>) => {
+      const t = e.currentTarget.currentTime;
+      set((c) => ({ ...c, t }));
+    },
+    onPlay: () => set((c) => ({ ...c, paused: false })),
+    onPause: () => set((c) => ({ ...c, paused: true })),
+    onVolumeChange: (e: React.SyntheticEvent<HTMLVideoElement>) => {
+      const muted = e.currentTarget.muted;
+      set((c) => ({ ...c, muted }));
+    },
+  });
+  const orgEv = clockEvents(setOrg);
+  const outEv = clockEvents(setOut);
   const original = (
     <div className="lb-one" data-side="original" style={{ width: wOf(oar), height: H }}>
       {item.video ? (
-        <video
-          ref={srcRef}
-          className="lb-ovid"
-          src={url}
-          poster={posterUrlOf(url) ?? undefined}
-          muted
-          playsInline
-          onClick={toggle}
-          onLoadedMetadata={(e) => {
-            const v = e.currentTarget;
-            if (v.videoWidth > 0 && v.videoHeight > 0) setOar(v.videoWidth / v.videoHeight);
-            sync();
-          }}
-        />
+        <>
+          <video
+            ref={srcRef}
+            className="lb-ovid"
+            src={url}
+            poster={posterUrlOf(url) ?? undefined}
+            muted={org.muted}
+            playsInline
+            onClick={() => ownToggle("org")}
+            {...orgEv}
+            onCanPlay={() => {
+              const o = outRef.current;
+              if (!held.current || !o) return;
+              held.current = false;
+              if (linkRef.current) void o.play().catch(() => {});
+            }}
+            onLoadedMetadata={(e) => {
+              const v = e.currentTarget;
+              if (v.videoWidth > 0 && v.videoHeight > 0) setOar(v.videoWidth / v.videoHeight);
+              const len = Number.isFinite(v.duration) ? v.duration : 0;
+              setOrg((c) => ({ ...c, len }));
+              follow();
+            }}
+          />
+          <OwnControls c={org} onToggle={() => ownToggle("org")} onSeek={(e) => ownSeek("org", e)} onSound={() => setOrg((c) => ({ ...c, muted: !c.muted }))} />
+        </>
       ) : (
         // the original picture's own file (never a thumb)
         // eslint-disable-next-line @next/next/no-img-element
@@ -163,32 +288,45 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
   const output = (
     <div className="lb-one" data-side="output" style={{ width: wOf(xar), height: H }}>
       {item.video ? (
-        <video
-          ref={outRef}
-          className="lb-vid"
-          src={item.url}
-          poster={item.poster ?? posterUrlOf(item.url) ?? undefined}
-          autoPlay
-          loop
-          playsInline
-          muted={muted}
-          onClick={toggle}
-          onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
-          onLoadedMetadata={(e) => {
-            const v = e.currentTarget;
-            if (Number.isFinite(v.duration)) setLen(v.duration);
-            if (startAt > 0 && startAt < v.duration) v.currentTime = startAt;
-          }}
-          onPlay={() => {
-            setPaused(false);
-            sync();
-          }}
-          onPause={() => {
-            setPaused(true);
-            sync();
-          }}
-          onSeeked={() => sync()}
-        />
+        <>
+          <video
+            ref={outRef}
+            className="lb-vid"
+            src={item.url}
+            poster={item.poster ?? posterUrlOf(item.url) ?? undefined}
+            autoPlay
+            playsInline
+            muted={out.muted}
+            onClick={() => ownToggle("out")}
+            {...outEv}
+            onLoadedMetadata={(e) => {
+              const v = e.currentTarget;
+              if (Number.isFinite(v.duration)) {
+                const len = v.duration;
+                setOut((c) => ({ ...c, len }));
+              }
+              if (startAt > 0 && startAt < v.duration) v.currentTime = startAt;
+            }}
+            onPlay={(e) => {
+              const o = e.currentTarget;
+              const s = srcRef.current;
+              // linked and the original not ready yet (it loads after the output): hold the output, start both on its canplay
+              if (linkRef.current && s && s.readyState < 3 && !followOf(o.currentTime, s.duration).rest) {
+                held.current = true;
+                o.pause();
+                return;
+              }
+              outEv.onPlay();
+              follow(0.12);
+            }}
+            onPause={() => {
+              outEv.onPause();
+              follow();
+            }}
+            onSeeked={() => follow()}
+          />
+          <OwnControls c={{ ...out, len: out.len > 0 ? out.len : item.seconds }} onToggle={() => ownToggle("out")} onSeek={(e) => ownSeek("out", e)} onSound={() => setOut((c) => ({ ...c, muted: !c.muted }))} />
+        </>
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={item.url} alt="" className="lb-img" draggable={false} />
@@ -196,9 +334,10 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
       {tag(LB_COPY.output, item.id)}
     </div>
   );
+  const total = out.len > 0 ? out.len : item.seconds;
 
   return (
-    <div className={`lb-cmp${phone ? " phone" : ""}`} ref={box} data-compare>
+    <div className={`lb-cmp${phone ? " phone" : ""}`} ref={box} data-compare data-linked={linked ? "1" : "0"}>
       <div className="lb-col" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="lb-swap" data-swap onClick={() => setFlip((f) => !f)}>
           {LB_COPY.swapSides}
@@ -209,20 +348,16 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
         </div>
         {item.video && (
           <div className="lb-shared">
-            <button type="button" className="b" aria-label={paused ? "Play" : "Pause"} onClick={toggle}>
-              <Svg size={12} d={paused ? I_PLAY : I_PAUSE} fill />
+            <button type="button" className="b" title={anyPlaying ? LB_COPY.pauseBoth : LB_COPY.playBoth} aria-label={anyPlaying ? LB_COPY.pauseBoth : LB_COPY.playBoth} data-together onClick={together}>
+              <Svg size={12} d={anyPlaying ? I_PAUSE : I_PLAY} fill />
             </button>
             <span className="tm">
-              {clockOf(t)} / {clockOf(total)}
+              {clockOf(out.t)} / {clockOf(total)}
             </span>
-            <div className="trk" onClick={seek}>
-              <i style={{ width: `${total > 0 ? Math.min(100, (t / total) * 100) : 0}%` }} />
+            <div className="trk" onClick={seekBoth}>
+              <i style={{ width: `${total > 0 ? Math.min(100, (out.t / total) * 100) : 0}%` }} />
             </div>
-            <span className="both">{LB_COPY.bothPlay}</span>
-            <button type="button" className="b snd" aria-label={muted ? "Sound on" : "Sound off"} onClick={() => setMuted((m) => !m)}>
-              <Svg size={14} d={muted ? I_MUTE : I_VOL} sw={1.9} />
-              {LB_COPY.soundFrom}
-            </button>
+            <span className={`link${linked ? "" : " off"}`}>{linkWordOf(linked)}</span>
           </div>
         )}
       </div>

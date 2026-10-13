@@ -101,11 +101,13 @@ export const LB_COPY = {
   sideBySide: "Side by side",
   tipCompare: "Side by side (c)",
   swapSides: "⇄ Swap sides",
-  bothPlay: "both play together ·",
   original: "Original",
   output: "Output",
-  /** the shared bar's sound control names where the sound comes from (sbs-mock A: "🔈 output") */
-  soundFrom: "output",
+  // the shared bar (Daniel 2026-10-13 ~07:40: each player has its own controls; the shared bar is the "together" one)
+  together: "Together",
+  separate: "Separate",
+  playBoth: "Play both",
+  pauseBoth: "Pause both",
   tipDetails: "Details · i",
   tipDownload: "Download",
   tipClose: "Close · esc",
@@ -139,6 +141,23 @@ export function shortNameOf(url: string): string {
   }
   return name.replace(/\.[a-z0-9]{2,5}$/i, "");
 }
+
+/** Side by side's link rules (Daniel 2026-10-13 ~07:40), pure so the golden can hold them:
+ *  where the shared ▶ starts both — from 0 when either has ended, else from where the OUTPUT is (the original is
+ *  re-synced to it); */
+export function togetherStartOf(out: { t: number; ended: boolean }, orig: { ended: boolean }): number {
+  return out.ended || orig.ended ? 0 : Math.max(0, out.t);
+}
+
+/** …where a linked original goes for an output time: the same time, or — past its own end — its last frame, paused
+ *  ("rest") while the output goes on (the lengths differ; the shared track and time follow the output); */
+export function followOf(outT: number, origLen: number): { t: number; rest: boolean } {
+  const len = Number.isFinite(origLen) && origLen > 0 ? origLen : Infinity;
+  return outT >= len - 0.05 ? { t: len, rest: true } : { t: Math.max(0, outT), rest: false };
+}
+
+/** …and the shared bar's word: "Together" while linked, "Separate" once a player's own controls were used. */
+export const linkWordOf = (linked: boolean): string => (linked ? LB_COPY.together : LB_COPY.separate);
 
 /** The players' height in Side by side on the desktop: what one player gets today, less the room the Swap button and
  *  the shared bar take — the mock's 601 px for a 9:16 at 900 (680 × 601 / 680), the same share for 3:4 and 16:9. The

@@ -21,8 +21,8 @@
 //   - Side by side (U9, 2026-10-13 — Daniel's option A, design/showcase/sbs-mock/): when the item has an original to
 //     compare with (compareSourceOf — the Made from Clip, or a picture's first picture), the top bar gets "Side by side"
 //     before Details (the icon + the word, .on while compare is on, tooltip "Side by side (c)") and the keys read
-//     "← → · i · c · esc"; c toggles it. Compare on → ComparePair.tsx in place of the player (Original | Output, one
-//     shared bar). The mode is kept for the lightbox's session (→ to an item without an original shows the output alone;
+//     "← → · i · c · esc"; c toggles it. Compare on → ComparePair.tsx in place of the player (Original | Output, each
+//     with its own controls, one shared "Together" bar; space = the shared ▶ / ⏸). The mode is kept for the lightbox's session (→ to an item without an original shows the output alone;
 //     the next one with an original compares again); a fresh open starts with it off.
 //   - Phone (below 700 px): PhoneLightbox.tsx — the phone package's full-screen layer with the details sheet.
 
@@ -257,6 +257,13 @@ export default function Lightbox({
         own();
         toggleCompare();
       } else if (e.key === " ") {
+        // Side by side: space = the shared bar's ▶ / ⏸ (both)
+        const both = document.querySelector<HTMLButtonElement>(".lb-root [data-together], .plb-root [data-together]");
+        if (both) {
+          own();
+          both.click();
+          return;
+        }
         const v = document.querySelector<HTMLVideoElement>(".lb-root .lb-vid");
         if (v) {
           own();
