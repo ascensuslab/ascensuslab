@@ -169,6 +169,8 @@ const cellsOf = (r: HistRun) => {
   check("A15 the Board's minis: 5 + \"+23\" for fde5, the one for a single", [boardMinis(fde5).minis.length, boardMinis(fde5).more, boardMinis(de89).minis.length, boardMinis(de89).more], [5, "+23", 1, null]);
   const stale = runFromBatch({ id: "44645a6b-aaaa-4bbb-8ccc-000000000004", name: null, total: 4, status: "running", params: { mp: 1 }, created_at: "2026-09-10T11:17:24Z", done: 4, failed: 0, running: 0, thumbs: [] }, null, IDX);
   const wanLive = runFromBatch({ id: "aaaa6b00-aaaa-4bbb-8ccc-000000000005", name: null, total: 4, status: "running", params: { kind: "wan" }, created_at: "2026-10-08T11:17:24Z", done: 1, failed: 0, running: 1, thumbs: [] }, null, IDX);
+  const pausedRun = runFromWorkflow(wf({ id: "44645a6b-aaaa-4bbb-8ccc-000000000007", status: "paused", name: "Wan 3.0 · one call", created_at: "2026-10-11T21:15:21Z", started_at: "2026-10-11T21:15:22Z" }), [], [], IDX);
+  check("A16b a paused workflow run (before its paid step) is not live — its own word, never under Running (Daniel, 2026-10-13)", [pausedRun.live, pausedRun.paused, rowCells(pausedRun).ok, rowCells(pausedRun).running], [false, true, "Paused · waiting for the agent", false]);
   check("A16 a batch of a removed pipeline left \"running\" is not running (Krea2 · 4 of 4); a Wan batch with a row working is", [stale.live, rowCells(stale).ok, wanLive.live, rowCells(wanLive).ok], [false, "4 finished", true, "1 of 4 finished"]);
 }
 

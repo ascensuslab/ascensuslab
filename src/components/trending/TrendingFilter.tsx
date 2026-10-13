@@ -4,6 +4,7 @@
 // phone package's CHANGES §6 "Filter sheet"; D14 adds the Character group, small, not drawn).
 // Desktop: a popover at top 54 / right 12, 300 px, padding 14, radius 6, the popup glass (--m-panel + blur 40
 // saturate 1.8, the edge + the .5 shadow — the Feed filter's recipe), gap 16; a click outside closes it (the wrapper).
+//   Type      a 30 px segmented Reels / Carousels (Daniel, 2026-10-13 — not drawn; the old app's switch)
 //   Platform  two 44 × 32 logo toggles (radius 5, outlined; on = --m-btn)
 //   Region    28 px chips, radius 4, 12.5 px — the regions in the data
 //   Tags      26 px chips, 12 px — the top 10 (left out while the feed carries no tags)
@@ -27,7 +28,14 @@ import {
   type RecreatedFilter,
   type SortKey,
   type TrFilters,
+  type TrType,
 } from "@/components/trending/trendingModel";
+
+/** the Type switch (Daniel, 2026-10-13 — the old app's Reels | Carousels, back; the agency is asked for one kind) */
+const TYPES: { key: TrType; label: string }[] = [
+  { key: "reel", label: TR_COPY.reels },
+  { key: "carousel", label: TR_COPY.carousels },
+];
 
 const RECREATED: { key: RecreatedFilter; label: string }[] = [
   { key: "all", label: TR_COPY.all },
@@ -68,6 +76,16 @@ export function FilterPopoverView({ filters: f, onChange, regions, tags, tagName
   return (
     <div className="tr-filtwrap" onClick={onClose}>
       <div className="tr-filter" role="dialog" aria-label={TR_COPY.filter} onClick={(e) => e.stopPropagation()}>
+        <div className="grp">
+          <span className="lab">{TR_COPY.type}</span>
+          <div className="seg n2" role="group" aria-label={TR_COPY.type}>
+            {TYPES.map((o) => (
+              <button key={o.key} type="button" className={seg(f.type === o.key)} aria-pressed={f.type === o.key} onClick={() => set({ type: o.key })}>
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="grp">
           <span className="lab">{TR_COPY.platform}</span>
           <div className="pfs">
@@ -151,6 +169,10 @@ export function FilterSheet({ filters: f, onChange, regions, tags, tagName, char
   return (
     <Sheet title={TR_COPY.filter} closeLabel={TR_COPY.closeFilter} onClose={onClose}>
       <div className="tr-sheet">
+        <div className="fd-sgrp">
+          <span className="lab">{TR_COPY.type}</span>
+          <Segmented items={TYPES.map((o) => ({ key: o.key, label: o.label }))} value={f.type} onChange={(k) => set({ type: k as TrType })} label={TR_COPY.type} size={36} fill />
+        </div>
         <div className="fd-sgrp">
           <span className="lab">{TR_COPY.platform}</span>
           <div className="tr-spfs">

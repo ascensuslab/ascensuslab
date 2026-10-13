@@ -59,6 +59,7 @@ import {
   toggle,
   withoutChip,
   type TrFilters,
+  type TrType,
 } from "@/components/trending/trendingModel";
 import "@/components/feed/feed.css";
 import "@/components/lightbox/lightbox.css";
@@ -78,7 +79,9 @@ function readUrl(sp: URLSearchParams) {
   const view: View = !profile && (sp.get("view") === "profiles" || sp.get("scope") === "profiles") ? "profiles" : "reels";
   // ?tag=<slug> (the ⌘K palette's tag rows, A2; Fable's glue 2026-10-13): the tag joins the filters on arrival
   const tag = (sp.get("tag") ?? "").trim().replace(/^#/, "").slice(0, 80) || null;
-  return { view, profile, highlights: !!profile && sp.get("kind") === "highlights", tag };
+  // ?type=carousel (Daniel, 2026-10-13): the Type switch lives in the URL; reels are the default and stay out of it
+  const type: TrType = sp.get("type") === "carousel" ? "carousel" : "reel";
+  return { view, profile, highlights: !!profile && sp.get("kind") === "highlights", tag, type };
 }
 
 export default function TrendingPage() {
@@ -114,7 +117,14 @@ export default function TrendingPage() {
     }
   };
   const [filterOpen, setFilterOpen] = useState(false);
-  const [filters, setFilters] = useState<TrFilters>(() => (url.tag ? { ...NO_FILTERS, tags: [url.tag] } : NO_FILTERS));
+  const [filters, setFilters] = useState<TrFilters>(() => ({ ...NO_FILTERS, type: url.type, ...(url.tag ? { tags: [url.tag] } : {}) }));
+  // the URL's type follows history (Back, a ⌘K jump) — state adjusted while rendering
+  const [lastType, setLastType] = useState(url.type);
+  if (lastType !== url.type) {
+    setLastType(url.type);
+    const ty = url.type;
+    setFilters((f) => (f.type === ty ? f : { ...f, type: ty }));
+  }
   // a later ?tag= (the palette while on Trending) joins the filters too — state adjusted while rendering, not in an effect
   const [lastTag, setLastTag] = useState(url.tag);
   if (lastTag !== url.tag) {
@@ -128,7 +138,7 @@ export default function TrendingPage() {
   // the data
   const src: FeedSource = profile
     ? { kind: "profile", handle: profile.handle, ...(profile.network ? { network: profile.network } : {}), library: "reels", status: "all" }
-    : { kind: "trending", filters: { type: "reel", status: "all" } };
+    : { kind: "trending", filters: { type: filters.type, status: "all" } };
   const feed = useTrending(src);
   const { meta } = useTrendingMeta();
   const prof = useProfiles(true);
@@ -169,7 +179,11 @@ export default function TrendingPage() {
     for (const r of rows) m.set(r.character?.id ?? UNASSIGNED, (m.get(r.character?.id ?? UNASSIGNED) ?? 0) + 1);
     return m;
   }, [rows]);
-  const lbItems = useMemo(() => shown.filter((r) => r.item.media[0]?.url).map((r) => lbItemOf(r, tagName)), [shown, tagName]);
+  // a carousel opens as its slides, one lightbox item each (the tile opens the first)
+  const lbItems = useMemo(
+    () => shown.filter((r) => r.item.media[0]?.url).flatMap((r) => (r.item.type === "carousel" && r.item.media.length > 1 ? r.item.media.map((_, i) => lbItemOf(r, tagName, i)) : [lbItemOf(r, tagName)])),
+    [shown, tagName],
+  );
   const profileRows = useMemo(() => (prof.profiles ?? []).map((p) => ({ profile: p, row: profileRowOf(p, index, marks) })), [prof.profiles, index, marks]);
 
   useAmbient(rows[0]?.item.media[0]?.poster_url ?? null);
@@ -204,7 +218,17 @@ export default function TrendingPage() {
     if (v === "profiles") go("view=profiles");
     else if (view !== "reels") go(profile ? profileQs(profile) : "");
   };
-  const removeChip = (key: string) => (key === "profile" ? go("") : setFilters((f) => withoutChip(f, key)));
+  /** a filter change; the Type switch also rewrites the URL (?type=carousel, nothing for reels) */
+  const changeFilters = (f: TrFilters) => {
+    setFilters(f);
+    if (f.type !== filters.type) {
+      const sp = new URLSearchParams(qs);
+      if (f.type === "reel") sp.delete("type");
+      else sp.set("type", f.type);
+      go(sp.toString(), false);
+    }
+  };
+  const removeChip = (key: string) => (key === "profile" ? go("") : key === "type" ? changeFilters(withoutChip(filters, key)) : setFilters((f) => withoutChip(f, key)));
 
   // Esc closes the filter (the lightbox and the sheet own their keys)
   useEffect(() => {
@@ -327,7 +351,7 @@ export default function TrendingPage() {
 
   const filterProps = {
     filters,
-    onChange: setFilters,
+    onChange: changeFilters,
     regions,
     tags,
     tagName,

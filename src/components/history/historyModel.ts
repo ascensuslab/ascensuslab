@@ -60,6 +60,9 @@ export type HistRun = {
   failed: number;
   running: number;
   live: boolean;
+  /** a workflow run paused before its paid step (it waits for continue_run — the agent's): not live, its own word
+   *  (Daniel, 2026-10-13: two paused runs sat under "Running" with nothing happening) */
+  paused?: boolean;
   /** what it spent so far (the key + the app); 0 = shown nowhere */
   spentUsd: number;
   /** a single failed run's error, verbatim (shown inline) */
@@ -161,10 +164,12 @@ export type RowCells = {
   canDownload: boolean;
 };
 
+/** a paused run's state cell (the run view has the rest) */
+export const PAUSED_WORDS = "Paused · waiting for the agent";
 export function rowCells(r: HistRun): RowCells {
   const multi = r.items > 1;
   const total = Math.max(1, r.items);
-  const ok = multi ? (r.live ? `${r.done} of ${r.items} finished` : `${r.done} finished`) : r.failed ? "Failed" : r.live ? `${r.done} of 1 finished` : "Finished";
+  const ok = r.paused ? PAUSED_WORDS : multi ? (r.live ? `${r.done} of ${r.items} finished` : `${r.done} finished`) : r.failed ? "Failed" : r.live ? `${r.done} of 1 finished` : "Finished";
   const bad = multi ? (r.failed ? `· ${r.failed} failed` : "") : r.failed && r.error ? `· ${r.error}` : "";
   const spent = money(r.spentUsd);
   return {
@@ -420,7 +425,8 @@ const genAr = (g: WfGenLite, video: boolean) => {
 export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: readonly WfGenLite[], idx: CharacterIndex = NO_CHARACTERS): HistRun {
   const short = runShortId(r.id);
   const batch = Array.isArray(r.items);
-  const live = LIVE.has(r.status);
+  const paused = r.status === "paused";
+  const live = !paused && LIVE.has(r.status);
   const base = `/history/${r.id}`;
   const tiles: HistTile[] = [];
   let done = 0;
@@ -501,6 +507,7 @@ export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: re
     failed,
     running,
     live,
+    paused,
     spentUsd: runSpent(r.cost),
     error: !batch && r.status === "failed" ? plainError(r.error) : null,
     tiles,

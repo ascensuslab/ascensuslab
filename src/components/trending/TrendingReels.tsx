@@ -43,6 +43,7 @@ export function ReelTileView({ r, square, h, open, phone, tagName, onOpen, onTag
     <>
       {m?.url && <VideoStill src={m.url} poster={m.poster_url} thumbWidth={400} hoverPlay={!phone} className="tr-media" />}
       <span className="tr-grad" aria-hidden="true" />
+      {r.item.type === "carousel" && r.item.media.length > 1 && <span className="tr-stack">1/{r.item.media.length}</span>}
       {t.platform && (
         <span className="tr-pf" title={phone ? undefined : t.platformName}>
           <PlatformGlyph platform={t.platform} size={phone ? 14 : 15} />

@@ -39,6 +39,9 @@ export const TR_COPY = {
   tags: "Tags",
   recreated: "Recreated",
   sort: "Sort",
+  /** the Type switch (Daniel, 2026-10-13): Reels | Carousels */
+  type: "Type",
+  carousels: "Carousels",
   /** D14's group (small, not drawn): "any · each character · unassigned" */
   character: "Character",
   any: "Any",
@@ -252,8 +255,10 @@ export function statusOf(r: Pick<ReelRow, "recreated" | "character">): string {
 
 /** The lightbox's Trending variant item (README §2): Info = Platform, Region, Views, Status, Tags — each its own field
  *  (CHANGES §9 Open: never a " · " joined string); a field the feed does not carry is left out. */
-export function lbItemOf(r: ReelRow, tagName: (slug: string) => string = (s) => s): LbItem {
-  const m = r.item.media[0];
+export function lbItemOf(r: ReelRow, tagName: (slug: string) => string = (s) => s, slide = 0): LbItem {
+  // a carousel is one lightbox item per slide (key "<id>#<n>" past the first — the tile opens the first)
+  const m = r.item.media[slide] ?? r.item.media[0];
+  const slides = r.item.type === "carousel" ? r.item.media.length : 1;
   const pf = platformOf(r.item.network);
   const info: LbRow[] = [
     { label: TR_COPY.platform, value: pf ? PLATFORM_NAME[pf] : r.item.network, ...(pf ? { glyph: PLATFORM_PATH[pf] } : {}) },
@@ -264,14 +269,14 @@ export function lbItemOf(r: ReelRow, tagName: (slug: string) => string = (s) => 
   ];
   const ar = m && m.width > 0 && m.height > 0 ? m.width / m.height : 9 / 16;
   return {
-    key: r.item.id,
+    key: slide ? `${r.item.id}#${slide}` : r.item.id,
     url: m?.url ?? "",
     video: (m?.kind ?? "video") === "video",
     ar,
     ratio: "9:16",
     id: r.item.id,
     name: r.item.author_handle,
-    sub: "On Trending",
+    sub: slides > 1 ? `On Trending · ${slide + 1}/${slides}` : "On Trending",
     seconds: m?.duration_seconds ?? 0,
     sources: [],
     info,
@@ -295,13 +300,17 @@ export function lbItemOf(r: ReelRow, tagName: (slug: string) => string = (s) => 
 export type RecreatedFilter = "all" | "yes" | "no";
 export type SortKey = "views" | "newest";
 /** `character`: null = any, "none" = unassigned, else a character id */
-export type TrFilters = { platforms: Platform[]; regions: string[]; tags: string[]; recreated: RecreatedFilter; sort: SortKey; character: string | null };
-export const NO_FILTERS: TrFilters = { platforms: [], regions: [], tags: [], recreated: "all", sort: "views", character: null };
+/** Reels or Carousels (Daniel, 2026-10-13 — the old app's Type switch, back): the agency is asked for one kind at a
+ *  time, reels by default; `?type=carousel` holds the other in the URL. */
+export type TrType = "reel" | "carousel";
+export type TrFilters = { type: TrType; platforms: Platform[]; regions: string[]; tags: string[]; recreated: RecreatedFilter; sort: SortKey; character: string | null };
+export const NO_FILTERS: TrFilters = { type: "reel", platforms: [], regions: [], tags: [], recreated: "all", sort: "views", character: null };
 export const UNASSIGNED = "none";
 
 export function filterReels(rows: readonly ReelRow[], f: TrFilters): ReelRow[] {
   const out = rows.filter(
     (r) =>
+      r.item.type === f.type &&
       (!f.platforms.length || f.platforms.includes(platformOf(r.item.network) as Platform)) &&
       (!f.regions.length || f.regions.includes(r.item.country)) &&
       (!f.tags.length || r.item.tags.some((t) => f.tags.includes(t))) &&
@@ -315,7 +324,7 @@ export function filterReels(rows: readonly ReelRow[], f: TrFilters): ReelRow[] {
 
 /** any filter on (the "· N shown" part of the meta, the chips) — the sort is not a filter */
 export const anyFilter = (f: TrFilters, profile: boolean): boolean =>
-  profile || f.platforms.length > 0 || f.regions.length > 0 || f.tags.length > 0 || f.recreated !== "all" || f.character !== null;
+  profile || f.type !== "reel" || f.platforms.length > 0 || f.regions.length > 0 || f.tags.length > 0 || f.recreated !== "all" || f.character !== null;
 
 export type FilterChip = { key: string; label: string; platform?: Platform };
 /** The active filter chips (Trending.dc.html's order: the profile, platforms, regions, tags, recreated; then the
@@ -323,6 +332,7 @@ export type FilterChip = { key: string; label: string; platform?: Platform };
 export function chipsOf(f: TrFilters, chars: readonly OurCharacter[], profile: { handle: string; character: OurCharacter | null } | null, tagName: (slug: string) => string = (s) => s): FilterChip[] {
   return [
     ...(profile ? [{ key: "profile", label: profile.character ? `@${profile.handle} · ${profile.character.name}` : `@${profile.handle}` }] : []),
+    ...(f.type === "carousel" ? [{ key: "type", label: TR_COPY.carousels }] : []),
     ...f.platforms.map((p) => ({ key: `platform:${p}`, label: PLATFORM_NAME[p], platform: p })),
     ...f.regions.map((c) => ({ key: `region:${c}`, label: regionName(c) })),
     ...f.tags.map((t) => ({ key: `tag:${t}`, label: `#${tagName(t).replace(/^#/, "")}` })),
@@ -336,6 +346,7 @@ export function chipsOf(f: TrFilters, chars: readonly OurCharacter[], profile: {
 /** a chip's ×: the filters without it */
 export function withoutChip(f: TrFilters, key: string): TrFilters {
   const [k, v] = [key.slice(0, key.indexOf(":") < 0 ? key.length : key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+  if (k === "type") return { ...f, type: "reel" };
   if (k === "platform") return { ...f, platforms: f.platforms.filter((p) => p !== v) };
   if (k === "region") return { ...f, regions: f.regions.filter((r) => r !== v) };
   if (k === "tag") return { ...f, tags: f.tags.filter((t) => t !== v) };

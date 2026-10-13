@@ -14,10 +14,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readItem, readProfile } from "@/lib/trending/shape";
 import type { TrendingItem, TrendingProfile } from "@/lib/trending/types";
 import {
-  NO_FILTERS,
-  PROFILE_GRID,
-  TR_COPY,
   agencyIndex,
+  anyFilter,
   characterOfProfile,
   characterOfReel,
   chipsOf,
@@ -25,16 +23,19 @@ import {
   countsOf,
   filterReels,
   lbItemOf,
+  NO_FILTERS,
   ourCharactersOf,
+  PROFILE_GRID,
   profileIndex,
   profileRowOf,
   reelRowsOf,
   regionName,
   statusOf,
   tileOf,
-  withoutChip,
+  TR_COPY,
   type MarkLite,
   type ReelRow,
+  withoutChip,
 } from "@/components/trending/trendingModel";
 import { ReelTileView } from "@/components/trending/TrendingReels";
 import { ProfilesTable } from "@/components/trending/TrendingProfiles";
@@ -196,7 +197,7 @@ check("(e) the profiles meta (Fable, 2026-10-12: not \"you follow or watch\")", 
 const pop = renderToStaticMarkup(
   h(FilterPopoverView, { filters: NO_FILTERS, onChange: () => {}, regions: ["US", "FR"], tags: ["grwm"], tagName: (s: string) => s, chars, counts: new Map([["c-elena", 8]]), onClose: () => {} }),
 );
-check("(e) the popover's groups in order", [...pop.matchAll(/<span class="lab">([^<]+)<\/span>/g)].map((m) => m[1]), ["Platform", "Region", "Tags", "Recreated", "Sort", "Character"]);
+check("(e) the popover's groups in order", [...pop.matchAll(/<span class="lab">([^<]+)<\/span>/g)].map((m) => m[1]), ["Type", "Platform", "Region", "Tags", "Recreated", "Sort", "Character"]);
 check("(e) the popover's words", [/aria-label="Instagram"/.test(pop), /aria-label="TikTok"/.test(pop), />United States</.test(pop), />#grwm</.test(pop), />All<.*>Yes<.*>Not yet</.test(pop), />Most viewed<.*>Newest</.test(pop)], [true, true, true, true, true, true]);
 check("(e) the Character rows: Any · each character · Unassigned", [...pop.matchAll(/data-character="([^"]+)"/g)].map((m) => m[1]), ["any", "c-elena", "c-isa", "c-aria", "none"]);
 check("(e) the popover holds no agency name", /Valentine"|>Valentine<|Belle|Elsa/.test(pop.replace(/Elena\/Valentine/g, "")), false);
@@ -217,6 +218,15 @@ check("(g) readItem: models / models_done / profile_models", [ri?.models, ri?.mo
 check("(g) readItem without profile_models: no field", "profile_models" in (readItem({ id: "a1", type: "reel", network: "instagram", created_at: "2026-10-12T09:00:00Z", media: [{ kind: "video", url: "https://a.example/x.mp4" }] }) ?? {}), false);
 check("(g) readProfile: models", readProfile({ handle: "profile_x", network: "instagram", models: ["Elsa", "Valentine"] })?.models, ["Elsa", "Valentine"]);
 check("(g) readProfile without models: no field", "models" in (readProfile({ handle: "profile_x" }) ?? {}), false);
+
+// (g) the Type switch (Daniel, 2026-10-13: Reels | Carousels, the old app's, back)
+{
+  const car = { ...rows[0], item: { ...rows[0].item, id: "car-1", type: "carousel" as const, media: [rows[0].item.media[0], rows[0].item.media[0]] } };
+  check("(g) NO_FILTERS asks for reels", NO_FILTERS.type, "reel");
+  check("(g) reels only by default; Carousels → the carousel alone", [filterReels([...rows, car], NO_FILTERS).every((r) => r.item.type === "reel"), filterReels([...rows, car], { ...NO_FILTERS, type: "carousel" }).map((r) => r.item.id)], [true, ["car-1"]]);
+  check("(g) the Carousels chip first; removing it → reels; it counts as a filter", [chipsOf({ ...NO_FILTERS, type: "carousel" }, chars, null).map((c) => `${c.key}=${c.label}`), withoutChip({ ...NO_FILTERS, type: "carousel" }, "type").type, anyFilter({ ...NO_FILTERS, type: "carousel" }, false), anyFilter(NO_FILTERS, false)], [["type=Carousels"], "reel", true, false]);
+  check("(g) a carousel in the lightbox: one item per slide (key id#n past the first, the slide in the sub)", [lbItemOf(car).key, lbItemOf(car).sub, lbItemOf(car, (x) => x, 1).key, lbItemOf(car, (x) => x, 1).sub], ["car-1", "On Trending · 1/2", "car-1#1", "On Trending · 2/2"]);
+}
 
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);
