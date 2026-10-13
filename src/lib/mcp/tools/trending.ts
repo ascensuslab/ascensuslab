@@ -457,8 +457,8 @@ export const TRENDING_SHAPES = {
 } as const;
 
 // ── registration ─────────────────────────────────────────────────────────────
-export function registerTrending(server: McpServer, ctx: McpCtx): void {
-  registerTrendingWith(server, ctx, DEPS);
+export function registerTrending(server: McpServer, ctx: McpCtx, deps: Partial<TrendingDeps> = {}): void {
+  registerTrendingWith(server, ctx, { ...DEPS, ...deps });
 }
 
 /** registerTrending with its feed and copy injected (the golden). */

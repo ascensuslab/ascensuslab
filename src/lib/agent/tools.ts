@@ -131,7 +131,13 @@ const CALL_TIMEOUT_MS = 270_000;
 
 /** Builds the MCP server for this ctx, connects a client over the in-memory transport, lists the tools. */
 export async function connectMcp(ctx: McpCtx): Promise<{ defs: MCPToolLike[]; call: CallTool; close: () => Promise<void> }> {
-  const server = buildServer(ctx);
+  // the turn streams for minutes: a tool's background work (a batch copy, a carousel batch) starts NOW, in this
+  // function, not after the answer (next/server after() would hold it until the stream closes — Daniel, 2026-10-13)
+  const server = buildServer(ctx, {
+    background: (work) => {
+      void work().catch((e) => console.error(`agent: background work failed: ${e instanceof Error ? e.message : String(e)}`));
+    },
+  });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(a);
   const client = new Client({ name: "realstagram-in-app-agent", version: "1.0.0" });

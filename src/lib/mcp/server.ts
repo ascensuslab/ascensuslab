@@ -30,19 +30,23 @@ import { MCP_INSTRUCTIONS, type McpCtx } from "@/lib/mcp/types";
 export const MCP_SERVER_NAME = "realstagram";
 export const MCP_SERVER_VERSION = "1.0.0";
 
-export function buildServer(ctx: McpCtx): McpServer {
+/** `background`: how a tool's after-the-answer work runs. Absent = next/server `after()` (the HTTP MCP route: the work
+ *  starts once the answer is sent). The in-app agent passes its own runner (the turn streams for minutes — `after()`
+ *  would hold a batch copy / carousel batch at 0 until the turn ends; Daniel saw "stuck at 0 of 26", 2026-10-13). */
+export type BuildServerOptions = { background?: (work: () => Promise<unknown>) => void };
+export function buildServer(ctx: McpCtx, opts: BuildServerOptions = {}): McpServer {
   const server = new McpServer(
     { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
     { instructions: MCP_INSTRUCTIONS },
   );
   registerBudget(server, ctx);
   registerRead(server, ctx);
-  registerTrending(server, ctx);
+  registerTrending(server, ctx, opts.background ? { background: opts.background } : {});
   registerPrompt(server, ctx);
   registerAct(server, ctx);
   registerManage(server, ctx);
   registerAtlas(server, ctx);
-  registerCarousel(server, ctx);
+  registerCarousel(server, ctx, opts.background ? { background: opts.background } : {});
   registerModels(server, ctx);
   registerNotes(server, ctx);
   registerWorkflows(server, ctx);

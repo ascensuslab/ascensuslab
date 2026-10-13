@@ -11,8 +11,8 @@ export { AGENT_MODEL, AGENT_MODEL_NAME } from "@/lib/agent/model";
 /** The per-response ceiling (brief §3: max_tokens 4096). */
 export const AGENT_MAX_TOKENS = 4096;
 /** At most this many tool calls per turn; past it the agent is told to stop and summarise (brief §3). */
-export const AGENT_MAX_TOOL_CALLS = 25;
-/** The runner's hard stop on API requests in one turn: the 25 calls (several may share a request) + the summary. */
+export const AGENT_MAX_TOOL_CALLS = 60; // 25 until 2026-10-13: a 30-reel sources pass needs more (Daniel)
+/** The runner's hard stop on API requests in one turn: the 60 calls (several may share a request) + the summary. */
 export const AGENT_MAX_ITERATIONS = 28;
 
 /** Thinking OFF by default for cost (brief §0.2: adaptive is allowed but off). Haiku 5.5 accepts "disabled" at effort

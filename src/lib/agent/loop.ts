@@ -2,7 +2,7 @@
 //   the cap (today's Σ cost_usd < profiles.agent_daily_cap_usd, else the words and NO call) → the thread's turn lock →
 //   the MCP server for this user in-process (the internal token's guard) → the memory's index → the owner's message saved
 //   FIRST → the SDK's tool runner (streaming; the static system + the tools cached; server-side compaction and the
-//   clearing of old tool results on; at most 25 tool calls) → every assistant message saved as it completes, with its
+//   clearing of old tool results on; at most 60 tool calls) → every assistant message saved as it completes, with its
 //   usage and cost, then the user message carrying its tool_results → the turn's cost → done.
 // Stop: the owner's Stop (POST …/stop sets stop_requested_at; read every 1.5 s — the stop may land on another instance)
 // or the browser leaving (the request's signal) aborts the request in flight; what streamed is kept (its text), a
