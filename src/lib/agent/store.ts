@@ -23,7 +23,8 @@ export type ThreadRow = {
 
 export const THREAD_COLUMNS =
   "id, user_id, title, status, created_at, updated_at, last_message_at, compaction, active_turn_id, active_turn_at, stop_requested_at";
-export const MESSAGE_COLUMNS = "id, seq, turn_id, role, content, cost_usd, created_at, stopped:usage->stopped";
+export const MESSAGE_COLUMNS =
+  "id, seq, turn_id, role, content, cost_usd, created_at, stopped:usage->stopped, attachments:usage->attachments, compact:usage->compact, folded:usage->folded";
 /** a turn lock older than this is dead (a turn is ≤ 300 s) */
 export const TURN_LOCK_MS = 6 * 60 * 1000;
 export const DEFAULT_AGENT_CAP_USD = 2;
@@ -42,8 +43,18 @@ export async function readThread(admin: SupabaseClient, userId: string, id: stri
   return (data as ThreadRow | null) ?? null;
 }
 
-/** The user's current thread (the newest open one), or a new one when there is none — or always new with `fresh`. */
+/** Archives every open thread of the user but `keep` (one open thread per user — "New conversation" / picking one). */
+async function archiveOthers(admin: SupabaseClient, userId: string, keep: string | null): Promise<void> {
+  let q = admin.from("agent_threads").update({ status: "archived" }).eq("user_id", userId).eq("status", "open");
+  if (keep) q = q.neq("id", keep);
+  const { error } = await q;
+  if (error) fail("threads could not be archived", error);
+}
+
+/** The user's current thread (the open one touched last), or a new one when there is none — or always new with `fresh`
+ *  ("New conversation": the open one is archived first, every row kept). */
 export async function currentThread(admin: SupabaseClient, userId: string, fresh = false): Promise<ThreadRow> {
+  if (fresh) await archiveOthers(admin, userId, null);
   if (!fresh) {
     const { data, error } = await admin
       .from("agent_threads")
@@ -60,6 +71,50 @@ export async function currentThread(admin: SupabaseClient, userId: string, fresh
   const { data, error } = await admin.from("agent_threads").insert({ user_id: userId }).select(THREAD_COLUMNS).single();
   if (error || !data) fail("thread could not be made", error);
   return data as ThreadRow;
+}
+
+/** "Conversations": the user's threads, the one touched last first — a thread with no message yet is listed only when it
+ *  is the current one. */
+export type ThreadListItem = { id: string; title: string | null; status: "open" | "archived"; created_at: string; last_message_at: string | null; current: boolean };
+export async function listThreads(admin: SupabaseClient, userId: string, limit = 30): Promise<ThreadListItem[]> {
+  const { data, error } = await admin
+    .from("agent_threads")
+    .select("id, title, status, created_at, last_message_at, updated_at")
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false })
+    .limit(limit + 10);
+  if (error) fail("threads could not be read", error);
+  const rows = (data ?? []) as (Omit<ThreadListItem, "current"> & { updated_at: string })[];
+  const current = rows.find((r) => r.status === "open")?.id ?? null;
+  return rows
+    .filter((r) => r.last_message_at || r.id === current)
+    .slice(0, limit)
+    .map(({ id, title, status, created_at, last_message_at }) => ({ id, title, status, created_at, last_message_at, current: id === current }));
+}
+
+/** Picking a conversation: it becomes the open (current) one, every other is archived. Null = not the user's. */
+export async function openThread(admin: SupabaseClient, userId: string, id: string): Promise<ThreadRow | null> {
+  const t = await readThread(admin, userId, id);
+  if (!t) return null;
+  await archiveOthers(admin, userId, id);
+  const { data, error } = await admin
+    .from("agent_threads")
+    .update({ status: "open", updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("user_id", userId)
+    .select(THREAD_COLUMNS)
+    .single();
+  if (error) fail("thread could not be opened", error);
+  return data as ThreadRow;
+}
+
+/** The title once, when the first message lands: its first 60 characters (Daniel 2026-10-13, "Conversations"). */
+export const titleOf = (text: string): string => {
+  const t = text.replace(/\s+/g, " ").trim();
+  return t.length > 60 ? `${t.slice(0, 59).trimEnd()}…` : t;
+};
+export async function setTitleOnce(admin: SupabaseClient, threadId: string, text: string): Promise<void> {
+  await admin.from("agent_threads").update({ title: titleOf(text) }).eq("id", threadId).is("title", null);
 }
 
 /** A page of a thread's messages, oldest first: the newest `limit` rows before seq `before` (null = the end). */

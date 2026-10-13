@@ -21,6 +21,8 @@
 //   H  the in-app agent (A3, 2026-10-13): the live composer (the drawn placeholder; Send .35 → on with text; locked + Stop
 //      while a turn runs; the phone's slot), the turns (the owner's entry, the tool lines grouped, a refusal red, the ids
 //      mono), the working line (D16: one line naming the tool, no spinner), the cost only when > $0, the words
+//   I  the follow-up (2026-10-13): the attachment chips (uploading / ready / the refusal words), Send waits for uploads,
+//      the owner's stills in his turn, view_frames' line, Compact now's line, the menu's words and the ⋯ button
 //   npm run agent:ui-golden        exit 0 = all passed; otherwise the failures, exit 1
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -263,6 +265,41 @@ check("A ids set in mono in text (fde5, fde5/c-005, rv_3c1a; not 'cafe' / '2026'
     note.includes(`<p class="ag-ev ag-note" data-note="true"><span>The agent stopped — send again.</span></p>`) && note.includes(`<p class="ag-ev ag-note ag-red" data-note="true">`) && !/at \w+ \(|Error:/.test(note), note);
   check("H no host name anywhere in the turn's copy", !/OpenRouter|RunPod|Vercel|Supabase|Anthropic/.test(Object.values(AC).join(" ") + m + note));
   check("H the empty tab's line now points at the live chat", AC.emptySub.startsWith("Ask below"));
+}
+
+// ── I. attachments + the conversation menu (A3 follow-up, 2026-10-13) ───────────────────────────────────────────────
+{
+  const AC = (await import("@/lib/agent/copy")).AGENT_COPY;
+  const AT = await import("@/lib/agent/attachments");
+  const AttMod = await import("@/components/agent/Attach");
+  const AttachChips = named<Comp>(AttMod, "AttachChips");
+  const UserAttachments = named<Comp>(AttMod, "UserAttachments");
+  const ConversationMenu = named<Comp>(AttMod, "ConversationMenu");
+  const noop = () => {};
+  check("I the menu's words", AC.newConversation === "New conversation" && AC.conversations === "Conversations" && AC.compactNow === "Compact now" && AC.current === "current");
+  const pend = [
+    { key: "a", name: "elena.png", kind: "image", bytes: 1_200_000, preview: "blob:a", url: "https://storage.realstagram.ai/uploads/u/agent/1-aa11bb22.png", origin: "picked" },
+    { key: "b", name: "clip.mp4", kind: "video", bytes: 4_000_000, seconds: 14, preview: "blob:b", origin: "dropped" },
+  ];
+  const chips = html(h(AttachChips, { atts: pend, note: "x.gif is not a picture (jpg, png, webp) or a video (mp4, mov, webm).", onRemove: noop }));
+  check("I a chip: thumb · title · sub (Picture · 1.1 MB) · origin · × 'Remove {title}'", /data-att="image" data-ready="1"/.test(chips) && chips.includes("<b>elena.png</b>") && chips.includes("Picture · 1.1 MB") &&
+    chips.includes("from your computer") && chips.includes('aria-label="Remove elena.png"'), chips);
+  check("I a chip uploading: 'Uploading' — no spinner, no percentage", chips.includes('<span class="s">Uploading</span>') && !/%|spinner/.test(chips) && chips.includes("dropped in"));
+  check("I a refusal in words (red) under the chips", chips.includes('class="ag-attnote ag-red" data-attnote="true">x.gif is not a picture'));
+  const busyUp = html(h(Composer, { phone: false, initial: "D", value: "what is this?", onChange: noop, onSend: noop, onStop: noop, busy: false, atts: pend, onFiles: noop, onRemove: noop, uploading: true }));
+  check("I while a file uploads Send waits (disabled); the + is live; the chips sit above the box", /class="ag-send" disabled="" data-send/.test(busyUp) && /class="ag-attach"[^>]*data-attach="true"/.test(busyUp) && !/class="ag-attach"[^>]*disabled/.test(busyUp) &&
+    busyUp.indexOf("data-attachments") < busyUp.indexOf('class="ag-box"') && busyUp.includes('type="file"') && busyUp.includes(`accept="${AT.ATTACH_ACCEPT}"`), busyUp.slice(0, 400));
+  const ua = html(h(UserAttachments, { atts: [{ url: "https://storage.realstagram.ai/uploads/u/agent/1-aa11bb22.png", kind: "image", name: "elena.png", bytes: 1 }, { url: "https://storage.realstagram.ai/uploads/u/agent/2-cc33dd44.mp4", kind: "video", name: "clip.mp4", bytes: 1 }] }));
+  check("I the owner's files in his turn: stills (a video's poster), a click opens a new tab", (ua.match(/target="_blank"/g) ?? []).length === 2 && ua.includes("2-cc33dd44.mp4.poster.jpg") && ua.includes('data-uatt="video"'), ua);
+  const t0 = new Date(Date.now() - 30_000).toISOString();
+  const withAtt = { turnId: "t9", at: t0, user: { text: "what is in this picture?", at: t0, attachments: [{ url: "https://storage.realstagram.ai/uploads/u/agent/1-aa11bb22.png", kind: "image", name: "elena.png", bytes: 1 }] }, costUsd: 0.001, doneAt: t0,
+    parts: [{ type: "tool", name: "view_frames", status: "done", summary: "Looked at 4 frames of 075b", ms: 900 }, { type: "text", text: "A woman on stairs." }] };
+  const compactTurn = { turnId: "t10", at: new Date().toISOString(), user: null, compact: true, costUsd: 0.0008, doneAt: null, parts: [{ type: "note", text: "Compacted · 4 messages folded", tone: "mute" }] };
+  const m = html(h(Thread, { entries: threadEntries([], [withAtt, compactTurn], null), names, phone: false, initial: "D" }));
+  check("I the thread: the stills above the owner's text; view_frames' line 'Looked at 4 frames of 075b'", m.indexOf("data-user-attachments") < m.indexOf("what is in this picture?") && m.includes('<span class="sm"><span>Looked at 4 frames of </span><span class="ag-mono">075b</span></span>'), m.slice(0, 800));
+  check("I a Compact-now turn: no owner's entry, the mute 'Compacted · 4 messages folded'", !m.includes('data-you="t10"') && m.includes('data-note="true"><span>Compacted · 4 messages folded</span>'));
+  const menu = html(h(ConversationMenu, { phone: false, busy: false, empty: false, onNew: noop, onCompact: noop, list: async () => [], onOpen: noop }));
+  check("I the ⋯ button (closed): its name, no menu drawn yet", menu.includes(`aria-label="${AC.menu}"`) && !menu.includes("data-conversation-menu"), menu);
 }
 
 console.log(`\n${pass}/${pass + fails.length} passed`);

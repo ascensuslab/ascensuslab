@@ -20,7 +20,8 @@ import { wardrobePrefix } from "@/lib/wardrobeServer";
 //     one of the caller's own characters (service role; 404 "character not found");
 //   { kind: "wardrobe" } → wardrobe/{user}/outfit/, { kind: "backgrounds" } →
 //     wardrobe/{user}/background/, { kind: "misc" } → wardrobe/{user}/misc/ (the
-//     account-wide library; no character).
+//     account-wide library; no character); { kind: "agent" } → uploads/{user}/agent/ (the in-app
+//     agent's attachments — pictures and videos; a video gets its poster like every upload).
 // `posterFor` (2026-10-06, docs/INSTANT.md §3 — "everything instant"): { posterFor:
 // <video URL>, size } signs the PUT of that video's still, <video key>.poster.jpg
 // (image/jpeg, 1 byte – 2 MB) — the browser captures the frame at 0.5 s after its
@@ -74,7 +75,7 @@ export async function POST(req: NextRequest) {
     let folder = `uploads/${user.id}`;
     if (scope !== undefined && scope !== null) {
       const s = scope as { kind?: unknown; characterId?: unknown };
-      if (typeof s !== "object" || Array.isArray(s) || !PRESIGN_SCOPE_KINDS.includes(s.kind as PresignScope["kind"])) {
+      if (typeof s !== "object" || Array.isArray(s) || !(PRESIGN_SCOPE_KINDS.includes(s.kind as PresignScope["kind"]) || s.kind === "agent")) {
         return NextResponse.json({ error: "bad upload scope" }, { status: 400 });
       }
       if (s.kind === "refs") {
@@ -86,6 +87,9 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: "character not found" }, { status: 404 });
         }
         folder = `${characterPrefix(user.id, characterId)}/refs`;
+      } else if (s.kind === "agent") {
+        // the in-app agent's attachments (Hairline A3 follow-up, 2026-10-13): pictures and videos, in the user's uploads
+        folder = `uploads/${user.id}/agent`;
       } else {
         // the wardrobe library: no character (a characterId, if sent, is ignored)
         if (!isImage) {

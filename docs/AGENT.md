@@ -23,7 +23,9 @@ button) keeps working unchanged. Slice log: `opus5-changes/2026-10-12-hairline/a
 | `src/lib/agent/client.ts`, `copy.ts` | the browser: the thread hook, the SSE reader, Stop; the strings |
 | `src/app/api/agent/threads/…` | the routes below |
 | `src/components/agent/AgentTab.tsx`, `Turn.tsx`, `agent.css` | the live composer + the turns in the thread (desktop + phone) |
-| `scripts/agent-core-golden.mts`, `scripts/agent-ui-golden.mts` | `npm run agent:core-golden` (103), `npm run agent:ui-golden` (67) — offline |
+| `src/lib/agent/attachments.ts`, `sight.ts` | attachments (limits, words, the shape, the own-folder rule, the lines, the frame times — pure); sight (the blocks, view_frames — server) |
+| `src/components/agent/Attach.tsx` | the composer's attachments, the owner's stills, the ⋯ conversation menu |
+| `scripts/agent-core-golden.mts`, `scripts/agent-ui-golden.mts` | `npm run agent:core-golden` (130), `npm run agent:ui-golden` (76) — offline |
 | `design/showcase/hairline-a3-walk.mjs` | the live walk (a real conversation, ≈ $0.02) |
 
 ## Routes (session; the service role scoped to the user)
@@ -86,11 +88,50 @@ what to keep (preferences, characters, recurring asks, decisions) and never secr
 
 ## The UI (desktop + phone)
 The composer: ↵ sends, ⇧↵ a new line, the field grows to 4 lines, it locks while a turn runs and **Stop** replaces Send;
-+ stays inert (attachments: R3); `/agent?ask=` prefills and focuses. The thread merges the turns with the reviews by time:
++ attaches files (below); `/agent?ask=` prefills and focuses. The thread merges the turns with the reviews by time:
 the owner's entry (his letter · You · time), the agent's (its text with ids in mono — uuids included — the tool lines:
 chevron · name · summary · duration, a refusal in --m-red), **the working line** while it runs ("Working · list_jobs", the
 RGB-sweep tint, no spinner), the cost under a finished turn only when > $0 ("≈ $0.02"). Errors in words in --m-red; a
 stream that closes early: "The agent stopped — send again."
+
+## Attachments and sight (2026-10-13 follow-up — Daniel: "I just need the attachment functionality … for videos he should know to take frames and analyze if I ask him to")
+- **The composer**: + opens the file picker (pictures jpg / png / webp ≤ 25 MB, videos mp4 / mov / webm ≤ 500 MB, ≤ 4 per
+  message), a drop on the composer, a pasted picture. Refusals in words (`ATTACH_WORDS`, `src/lib/agent/attachments.ts`).
+  Each file uploads at once through the app's one upload path (`uploadClient.uploadFile`, presign scope `{kind: "agent"}`
+  → `uploads/<user>/agent/<time>-<8 hex>.<ext>`; a video's `.poster.jpg` beside it as for every upload). Chips (56 px,
+  "Uploading" while the PUT runs, × "Remove {title}"); Send waits for the uploads. The message carries
+  `attachments: [{url, kind, name, bytes, seconds?}]`; the route accepts only the user's own files on our storage.
+- **What the model receives** (`src/lib/agent/sight.ts`), before the owner's text in his message: a picture → an `image`
+  block with a **URL source** on our storage (tested: the API fetches storage.realstagram.ai) — the original when it is
+  ≤ 1024 px, else a sharp-resized sibling `<key>.agent.jpg` (the original untouched) — + `[picture: name · id 7a60] url: …`;
+  a video → its poster as an image block (ensurePoster makes a missing one) + `[video: name · 0:14 · id fd79 — call
+  view_frames to look at it] url: …`. The blocks are stored as they went (the thread replays them); the files ride on
+  the row as `usage.attachments` (the thread's stills, 56 px, a click = a new tab).
+- **`view_frames`** — the agent's own tool (beside the memory tool, NOT in the MCP): `{url | id, index?, frames? 1–8
+  (default 4), at?: seconds[]}`. `id` = an attachment's short id from the thread's lines, a job's uuid, or a unique prefix
+  (get_job's ids; output `index`). A video: ffmpeg reads it BY URL (range requests; demuxer forced from the extension;
+  http(s) only), stills at even intervals from 0 to just before the end ("4 frames of 0:14 at 0:00 · 0:04 · 0:09 · 0:13")
+  or at the given seconds, ≤ 768 px, returned as image blocks (base64) + that line. A picture: itself, ≤ 768 px. Own
+  storage AND the user's own folders only (`isUsersOwnFile`) — otherwise a sentence. 8 frames a call, 24 a turn. The
+  thread shows "Looked at 4 frames of fd79", never the stills.
+- The system prompt's "Sight" paragraph: pictures come as images; a video as its poster — call view_frames when asked
+  about content, motion, outfit, framing or to compare an output with its original; say what you see plainly; no audio.
+- `next.config.ts` traces ffmpeg + sharp for `/api/agent` (the turn runs the MCP's ffmpeg tools in-process too — this was
+  missing in the first A3 cut).
+
+## Conversations and Compact now (2026-10-13 — Daniel: "there should be a way to compact or start a new conversation too")
+- The ⋯ button next to Connect (desktop) / in the status row (phone): **New conversation** (POST /api/agent/threads
+  {fresh}: the open thread → archived, every row kept; the thread view starts clean — it shows the reviews made since
+  the conversation started; the Reviews board keeps them all), **Compact now**, **Conversations** (GET
+  /api/agent/threads?all=1: newest first, the title = the first message's first 60 characters, set when it lands;
+  "current" marked; picking one = POST /api/agent/threads/:id/open → it is open, every other archived: one open thread
+  per user).
+- **Compact now** (POST …/messages {compact: true}): one request with the threshold compaction at the API's minimum
+  (50 000 input tokens — the tools + system alone are ≈ 60 K, so it always fires) and `pause_after_compaction`; the
+  answer is the compaction block alone, stored like every block. The same compaction kind as the automatic one (the
+  on-demand kind, compact-2026-09-04, cannot be mixed with threshold compaction on later requests). The owner's row
+  carries `usage.compact` (its "Compact the conversation." is never shown); the block's row `usage.folded` = the messages
+  folded → the thread's line "Compacted · 42 messages folded". Disabled while a turn runs or when the thread is empty.
 
 ## How to change the model
 `src/lib/agent/model.ts` (id + name) and the price table in `src/lib/agent/cost.ts`; check the thinking / effort rules of
@@ -103,6 +144,5 @@ the new model in `provider.ts` (Haiku 5.5: `disabled` only at effort high or bel
   waits for the turn's end too (the minute tick takes it otherwise).
 - The tools are ≈ 60 K tokens: compaction has ≈ 30 K of room under the cheap tier. Tool search (`defer_loading`) would cut
   that — later, on Daniel's word.
-- One thread at a time in the UI (the API has `fresh`); no thread list yet.
 - `strict` tool schemas are off (the MCP's zod schemas carry keywords strict mode may refuse); the MCP validates inputs.
 - An API error mid-turn is shown live but not stored (a reload shows the turn up to the error).

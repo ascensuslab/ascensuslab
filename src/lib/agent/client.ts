@@ -7,10 +7,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentPart, ToolPart, TurnView } from "@/lib/agent/view";
-import { STOPPED_WORDS } from "@/lib/agent/view";
+import { STOPPED_WORDS, compactedLine } from "@/lib/agent/view";
+import type { Attachment } from "@/lib/agent/attachments";
+
+/** a row of "Conversations" (GET /api/agent/threads?all=1) */
+export type ThreadItem = { id: string; title: string | null; status: "open" | "archived"; created_at: string; last_message_at: string | null; current: boolean };
 
 export type ThreadState = {
-  thread: { id: string; title: string | null; running: boolean } | null;
+  thread: { id: string; title: string | null; running: boolean; created_at?: string } | null;
   turns: TurnView[];
   before: number | null;
   /** a turn is streaming (the composer locks; Stop replaces Send) */
@@ -20,7 +24,7 @@ export type ThreadState = {
   error: string | null;
 };
 
-type Answer = { thread: { id: string; title: string | null; running: boolean }; turns: TurnView[]; before: number | null };
+type Answer = { thread: { id: string; title: string | null; running: boolean; created_at?: string }; turns: TurnView[]; before: number | null };
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { cache: "no-store", ...init, headers: { "content-type": "application/json", ...(init?.headers ?? {}) } });
@@ -69,6 +73,9 @@ export function applyEvent(t: TurnView, e: { type: string; [k: string]: unknown 
     case "note":
       parts.push({ type: "note", text: String(e.text ?? ""), tone: e.tone === "red" ? "red" : "mute" });
       return { ...t, parts };
+    case "compacted":
+      parts.push({ type: "note", text: compactedLine(Number(e.folded) || 0), tone: "mute" });
+      return { ...t, parts };
     case "error":
       parts.push({ type: "note", text: String(e.message ?? ""), tone: "red" });
       return { ...t, parts };
@@ -86,10 +93,13 @@ export const toolInFlight = (t: TurnView | undefined): string | null => {
 };
 
 export function useAgentThread(): ThreadState & {
-  send: (text: string, ask?: string | null) => Promise<void>;
+  send: (text: string, ask?: string | null, attachments?: readonly Attachment[]) => Promise<void>;
+  compact: () => Promise<void>;
   stop: () => Promise<void>;
   older: () => Promise<void>;
   fresh: () => Promise<void>;
+  threads: () => Promise<ThreadItem[]>;
+  open: (id: string) => Promise<void>;
 } {
   const [s, setS] = useState<ThreadState>({ thread: null, turns: [], before: null, busy: false, working: null, error: null });
   const ref = useRef(s);
@@ -118,11 +128,16 @@ export function useAgentThread(): ThreadState & {
     setS((p) => ({ ...p, turns: mergeTurns(a.turns, p.turns), before: a.before }));
   }, []);
 
-  const send = useCallback(async (text: string, ask?: string | null) => {
+  /** one turn: the owner's text (+ files), or {compact} = "Compact now" (no text; the thread folded into a summary) */
+  const run = useCallback(async (body: { text?: string; ask?: string | null; attachments?: readonly Attachment[]; compact?: boolean }) => {
     const { thread, busy } = ref.current;
-    if (!thread || busy || !text.trim()) return;
+    const text = (body.text ?? "").trim();
+    if (!thread || busy || (!body.compact && !text)) return;
     const at = new Date().toISOString();
-    const local: TurnView = { turnId: `local-${at}`, at, user: { text: text.trim(), at }, parts: [], costUsd: 0, doneAt: null };
+    const atts = body.attachments?.length ? [...body.attachments] : undefined;
+    const local: TurnView = body.compact
+      ? { turnId: `local-${at}`, at, user: null, parts: [], costUsd: 0, doneAt: null, compact: true }
+      : { turnId: `local-${at}`, at, user: { text, at, ...(atts ? { attachments: atts } : {}) }, parts: [], costUsd: 0, doneAt: null };
     setS((p) => ({ ...p, turns: [...p.turns, local], busy: true, working: null, error: null }));
     const update = (fn: (t: TurnView) => TurnView) =>
       setS((p) => {
@@ -137,7 +152,7 @@ export function useAgentThread(): ThreadState & {
       const res = await fetch(`/api/agent/threads/${thread.id}/messages`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text, ...(ask ? { ask } : {}) }),
+        body: JSON.stringify(body.compact ? { compact: true } : { text, ...(body.ask ? { ask: body.ask } : {}), ...(atts ? { attachments: atts } : {}) }),
         signal: c.signal,
       });
       if (!res.ok || !res.body) {
@@ -189,6 +204,17 @@ export function useAgentThread(): ThreadState & {
     }, 4000);
   }, []);
 
+  const send = useCallback((text: string, ask?: string | null, attachments?: readonly Attachment[]) => run({ text, ask, attachments }), [run]);
+  const compact = useCallback(() => run({ compact: true }), [run]);
   const fresh = useCallback(() => load(true), [load]);
-  return { ...s, send, stop, older, fresh };
+  const threads = useCallback(async () => (await call<{ threads: ThreadItem[] }>("/api/agent/threads?all=1")).threads, []);
+  const open = useCallback(async (id: string) => {
+    try {
+      const a = await call<Answer>(`/api/agent/threads/${encodeURIComponent(id)}/open`, { method: "POST", body: "{}" });
+      setS((p) => ({ ...p, thread: a.thread, turns: a.turns, before: a.before, error: null }));
+    } catch (e) {
+      setS((p) => ({ ...p, error: e instanceof Error ? e.message : String(e) }));
+    }
+  }, []);
+  return { ...s, send, compact, stop, older, fresh, threads, open };
 }

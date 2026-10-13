@@ -55,6 +55,17 @@ export const AGENT_CONTEXT_MANAGEMENT: BetaContextManagementConfig = {
  *  (longer TTLs must come first — the prompt-caching rules). */
 export const PREFIX_CACHE = { type: "ephemeral", ttl: "1h" } as const;
 
+/** "Compact now" (Daniel 2026-10-13: "there should be a way to compact or start a new conversation too"): one request
+ *  with the threshold at the API's minimum (50 000 input tokens — the tools + the system alone are ≈ 60 K, so it always
+ *  fires) and a pause after the summary: the answer is the compaction block alone (stop_reason "compaction"), saved
+ *  like every block. The same compaction kind as the automatic one (threshold) — the on-demand kind (compact-2026-09-04)
+ *  cannot be mixed with it on later requests. */
+export const COMPACT_NOW_CONTEXT: BetaContextManagementConfig = {
+  edits: [{ type: "compact_20260112", trigger: { type: "input_tokens", value: 50_000 }, pause_after_compaction: true }],
+};
+/** the owner's line a "Compact now" turn sends (the API needs a user turn last; the thread never shows it) */
+export const COMPACT_NOW_TEXT = "Compact the conversation.";
+
 let client: Anthropic | null = null;
 
 /** The one client (the SDK's retries: 2 on 408 / 409 / 429 / 5xx). Throws in words when the key is missing. */

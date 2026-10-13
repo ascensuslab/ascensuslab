@@ -5,9 +5,23 @@
 // so a reload draws exactly what streamed. PURE + client-safe (no SDK runtime import): the golden pins it.
 import { CONTEXT_OPEN } from "@/lib/agent/context";
 import { toolSummary } from "@/lib/agent/summary";
+import { isAttachmentLine, type Attachment } from "@/lib/agent/attachments";
 
 /** The words for a stream that closed before `done` (brief §5). */
 export const STOPPED_WORDS = "The agent stopped — send again.";
+/** The line a compaction leaves in the thread (Daniel 2026-10-13: "a way to compact"; D16 style — mute, no spinner). */
+export const compactedLine = (n: number): string => `Compacted · ${n} message${n === 1 ? "" : "s"} folded`;
+
+/** How many messages a compaction folds: those (with content) since the last compaction block. Pure. */
+export function foldedCount(messages: readonly { content: unknown }[]): number {
+  let n = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const c = messages[i]!.content;
+    if (Array.isArray(c) && c.some((b) => b && typeof b === "object" && (b as { type?: unknown }).type === "compaction")) break;
+    if (typeof c === "string" ? c.length > 0 : Array.isArray(c) && c.length > 0) n++;
+  }
+  return n;
+}
 
 export type ToolPart = { type: "tool"; name: string; status: "start" | "done" | "refused"; summary: string; ms?: number };
 export type AgentPart = { type: "text"; text: string } | ToolPart | { type: "note"; text: string; tone: "mute" | "red" };
@@ -15,11 +29,13 @@ export type TurnView = {
   turnId: string;
   at: string;
   /** the owner's message (null for a turn whose user row is missing) */
-  user: { text: string; at: string } | null;
+  user: { text: string; at: string; attachments?: Attachment[] } | null;
   parts: AgentPart[];
   costUsd: number;
   /** the agent's last answer time */
   doneAt: string | null;
+  /** a "Compact now" turn (no owner's message is shown) */
+  compact?: boolean;
 };
 
 /** A stored row as the messages route reads it. */
@@ -33,6 +49,11 @@ export type MessageRow = {
   created_at: string;
   /** usage.stopped — the marker row a stopped turn leaves (no blocks) */
   stopped?: boolean | null;
+  /** usage.attachments — the files of the owner's message (the thread's thumbs) */
+  attachments?: Attachment[] | null;
+  /** usage.compact — a "Compact now" turn's own line (never shown); usage.folded — what a compaction folded */
+  compact?: boolean | null;
+  folded?: number | null;
 };
 
 type Obj = Record<string, unknown>;
@@ -54,11 +75,17 @@ export function threadView(rows: readonly MessageRow[]): TurnView[] {
     }
     t.costUsd += Number(r.cost_usd) || 0;
     if (r.stopped === true) t.parts.push({ type: "note", text: STOPPED_WORDS, tone: "mute" });
+    if (r.compact === true) t.compact = true;
     for (const b of r.content) {
       if (!isObj(b)) continue;
+      if (r.role === "assistant" && b.type === "compaction") {
+        t.parts.push({ type: "note", text: compactedLine(Number(r.folded) || 0), tone: "mute" });
+        continue;
+      }
+      if (r.role === "user" && r.compact === true) continue;
       if (r.role === "user") {
-        if (b.type === "text" && typeof b.text === "string" && !b.text.startsWith(CONTEXT_OPEN)) {
-          if (!t.user) t.user = { text: b.text, at: r.created_at };
+        if (b.type === "text" && typeof b.text === "string" && !b.text.startsWith(CONTEXT_OPEN) && !isAttachmentLine(b.text)) {
+          if (!t.user) t.user = { text: b.text, at: r.created_at, ...(Array.isArray(r.attachments) && r.attachments.length ? { attachments: r.attachments } : {}) };
         } else if (b.type === "tool_result" && typeof b.tool_use_id === "string") {
           const u = toolUses.get(b.tool_use_id);
           if (!u) continue;

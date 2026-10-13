@@ -29,6 +29,9 @@ const sys = await import("@/lib/agent/system");
 const prov = await import("@/lib/agent/provider");
 const loop = await import("@/lib/agent/loop");
 const Anthropic = (await import("@anthropic-ai/sdk")).default;
+const att = await import("@/lib/agent/attachments");
+const sight = await import("@/lib/agent/sight");
+const store = await import("@/lib/agent/store");
 
 let pass = 0;
 const fails: string[] = [];
@@ -290,6 +293,81 @@ const plan = (o: Partial<{ kind: string; status: string; decisions: unknown }> =
   check("J5 never a stack: an Error's own message, capped", loop.apiErrorWords(new Error("The memory could not be read (x).")) === "The memory could not be read (x)." && loop.apiErrorWords(new Error("y".repeat(900))).length <= 300);
   const nr = loop.notRunResults([{ type: "text" }, { type: "tool_use", id: "tu1" }, { type: "tool_use", id: "tu2" }]);
   check("J6 a stopped turn's tool_use blocks get 'Not run' results (is_error)", nr.length === 2 && eq(nr[0], { type: "tool_result", tool_use_id: "tu1", content: W.stoppedTool, is_error: true }));
+}
+
+// ── K · attachments + sight (the A3 follow-up, 2026-10-13) ─────────────────────────────────────────────────────────
+{
+  const U = "9834611f-1c9d-4374-b6cb-e2c761cec2c4";
+  const ST = "https://storage.realstagram.ai";
+  const f = (name: string, type: string, size: number) => ({ name, type, size });
+  const c1 = att.checkFiles([f("a.jpg", "image/jpeg", 1000), f("b.mp4", "video/mp4", 2e6)], 0);
+  check("K1 a picture and a video are taken", c1.take.map((t) => t.kind).join() === "image,video" && c1.refused.length === 0);
+  const c2 = att.checkFiles([f("x.gif", "image/gif", 10), f("big.png", "image/png", 26 * 1024 * 1024), f("huge.mov", "video/quicktime", 501 * 1024 * 1024), f("e.webp", "image/webp", 0)], 0);
+  check("K2 the refusals in words: kind, 25 MB, 500 MB, empty", eq(c2.refused, [att.ATTACH_WORDS.notMedia("x.gif"), att.ATTACH_WORDS.imageTooBig("big.png"), att.ATTACH_WORDS.videoTooBig("huge.mov"), att.ATTACH_WORDS.empty("e.webp")]) && c2.take.length === 0, c2.refused);
+  check("K3 the words verbatim", att.ATTACH_WORDS.imageTooBig("p.png") === "p.png is over 25 MB — pictures up to 25 MB." && att.ATTACH_WORDS.tooMany === "Up to 4 files per message." && att.ATTACH_WORDS.notMedia("x") === "x is not a picture (jpg, png, webp) or a video (mp4, mov, webm).");
+  const c3 = att.checkFiles([f("1.jpg", "image/jpeg", 1), f("2.jpg", "image/jpeg", 1), f("3.jpg", "image/jpeg", 1)], 2);
+  check("K4 at most 4 per message (2 attached + 3 → 2 taken, the words once)", c3.take.length === 2 && eq(c3.refused, [att.ATTACH_WORDS.tooMany]));
+  check("K5 a file with no type goes by its extension", att.kindOfFile({ name: "clip.MOV", type: "" }) === "video" && att.kindOfFile({ name: "doc.pdf", type: "" }) === null);
+  const mine = `${ST}/uploads/${U}/agent/1790334028947-075b10d5.mp4`;
+  check("K6 the own-folder rule: the user's own uploads yes · another user's no · another host no · '..' no",
+    att.isUsersOwnFile(mine, U) && !att.isUsersOwnFile(`${ST}/uploads/00000000-0000-0000-0000-000000000000/a.mp4`, U) &&
+    !att.isUsersOwnFile("https://evil.example/uploads/" + U + "/a.mp4", U) && !att.isUsersOwnFile(`${ST}/uploads/${U}/../x.mp4`, U) && att.isUsersOwnFile(`${ST}/generations/${U}/x/output_0.mp4`, U));
+  const ok = att.readAttachments([{ url: mine, kind: "video", name: "clip.mp4", bytes: 2e6, seconds: 14.04 }], U);
+  check("K7 readAttachments keeps the shape (url, kind, name, bytes, seconds)", eq(ok, [{ url: mine, kind: "video", name: "clip.mp4", bytes: 2e6, seconds: 14.04 }]));
+  const bad = (v: unknown) => { try { att.readAttachments(v, U); return "ok"; } catch (e) { return (e as Error).message; } };
+  check("K8 readAttachments refuses: 5 files · a foreign url · a kind that is not its extension · over 25 MB",
+    bad(Array(5).fill({ url: mine, kind: "video", name: "c", bytes: 1 })) === att.ATTACH_WORDS.tooMany &&
+    bad([{ url: "https://evil.example/a.png", kind: "image", name: "a.png", bytes: 1 }]) === "a.png is not one of your files on our storage." &&
+    bad([{ url: mine, kind: "image", name: "c.mp4", bytes: 1 }]) === att.ATTACH_WORDS.notMedia("c.mp4") &&
+    bad([{ url: `${ST}/uploads/${U}/agent/p.png`, kind: "image", name: "p.png", bytes: 26 * 1024 * 1024 }]) === att.ATTACH_WORDS.imageTooBig("p.png"));
+  check("K9 the short id: an upload's random part · a uuid name's 4 hex", att.mediaShortId(mine) === "075b" && att.mediaShortId(`${ST}/generations/x/3c07a1b2-0000-0000-0000-000000000000.png`) === "3c07");
+  const line = att.videoLine({ name: "clip.mp4", url: mine, seconds: 14.04 });
+  check("K10 the video line the model reads", line === `[video: clip.mp4 · 0:14 · id 075b — call view_frames to look at it] url: ${mine}`, line);
+  const ids = att.attachmentIdsIn([line, att.pictureLine({ name: "p.png", url: `${ST}/uploads/${U}/agent/1-aa11bb22.png` }), "hello"]);
+  check("K11 the thread's attachment ids → urls (view_frames {id})", ids.get("075b") === mine && ids.get("aa11") === `${ST}/uploads/${U}/agent/1-aa11bb22.png` && ids.size === 2, [...ids]);
+  const t14 = att.frameTimes(14, 4);
+  check("K12 the frame times: 4 over 0:14 → 0:00 · 0:04 · 0:09 · 0:13 (even, the last just before the end)", eq(t14, [0, 4.33, 8.67, 13]) && att.framesLine(t14, 14) === "4 frames of 0:14 at 0:00 · 0:04 · 0:09 · 0:13", [t14, att.framesLine(t14, 14)]);
+  check("K13 one frame = the middle · 8 is the cap · `at` clamped into the clip and sorted", eq(att.frameTimes(10, 1), [4.5]) && att.frameTimes(60, 20).length === 8 && eq(att.frameTimes(10, 4, [12, -1, 3, 3]), [0, 3, 9]));
+  check("K14 the caps: 8 a call, 24 a turn; pictures ≤ 1024 px, frames ≤ 768 px", att.FRAMES_PER_CALL === 8 && att.FRAMES_PER_TURN === 24 && att.IMAGE_EDGE === 1024 && att.FRAME_EDGE === 768);
+  check("K15 the thread's line: 'Looked at 4 frames of 075b' (never the stills)", sum.toolSummary("view_frames", { url: mine }, [{ type: "text", text: "4 frames of 0:14 at 0:00 · 0:04 · 0:09 · 0:13" }, { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "x" } }] as never, false) === "Looked at 4 frames of 075b" &&
+    sum.toolSummary("view_frames", { id: "3c07" }, "the picture 3c07", false) === "Looked at the picture 3c07");
+  const c = ctx.userContent("what is in this picture?", { now: new Date("2026-10-13T14:00:00Z"), memoryIndex: "m" }, [{ type: "image", source: { type: "url", url: "u" } }, { type: "text", text: "[picture: p · id aa11] url: u" }]) as { type: string; text?: string }[];
+  check("K16 the user message: the pictures first, then the owner's text, then the context", eq(c.map((b) => b.type), ["image", "text", "text", "text"]) && c[2]!.text === "what is in this picture?");
+  const rows = [
+    { id: "1", seq: 1, turn_id: "t", role: "user" as const, content: [{ type: "image", source: { type: "url", url: "u" } }, { type: "text", text: "[picture: p.png · id aa11] url: u" }, { type: "text", text: "what is in this picture?" }, { type: "text", text: "<turn-context>\nx\n</turn-context>" }], cost_usd: 0, created_at: "2026-10-13T12:00:00.000Z", attachments: [{ url: "u", kind: "image" as const, name: "p.png", bytes: 1 }] },
+  ];
+  const v = view.threadView(rows);
+  check("K17 the thread: the owner's text (never the attachment line) + his files from the row", v[0]!.user?.text === "what is in this picture?" && v[0]!.user?.attachments?.[0]?.name === "p.png");
+  let threw = "";
+  const vf = sight.viewFramesTool({ admin: {} as never, userId: U, attachmentIds: new Map(), onEvent: () => {}, turn: { calls: 0, usedApprovals: new Set() } });
+  try { await vf.run({ url: "https://evil.example/a.mp4" }); } catch (e) { threw = (e as Error).message; }
+  check("K18 view_frames refuses a foreign url in words (no ffmpeg run)", threw === sight.SIGHT_WORDS.foreign, threw);
+  threw = "";
+  try { await vf.run({ url: `${ST}/uploads/00000000-0000-0000-0000-000000000000/a.mp4` }); } catch (e) { threw = (e as Error).message; }
+  check("K19 …and another user's file", threw === sight.SIGHT_WORDS.foreign);
+  threw = "";
+  try { await vf.run({}); } catch (e) { threw = (e as Error).message; }
+  check("K20 …and a call with no target", threw === sight.SIGHT_WORDS.noTarget);
+  const vfs = vf as unknown as { name: string; input_schema: { properties: Record<string, { maximum?: number }> } };
+  check("K21 view_frames is the agent's own tool: url · id · index · frames (1–8) · at", vfs.name === "view_frames" && vfs.input_schema.properties.frames!.maximum === 8 && ["url", "id", "index", "at"].every((k) => k in vfs.input_schema.properties));
+}
+
+// ── L · conversations + Compact now ─────────────────────────────────────────────────────────────────────────────
+{
+  check("L1 the title = the first message's first 60 characters", store.titleOf("x".repeat(80)).length === 60 && store.titleOf("  what did I\n make yesterday?  ") === "what did I make yesterday?");
+  check("L2 the compacted line", view.compactedLine(4) === "Compacted · 4 messages folded" && view.compactedLine(1) === "Compacted · 1 message folded");
+  const msgs = [{ content: [{ type: "text", text: "a" }] }, { content: [{ type: "compaction", content: "s" }] }, { content: [{ type: "text", text: "b" }] }, { content: [] }, { content: "c" }];
+  check("L3 foldedCount: the messages with content since the last compaction", view.foldedCount(msgs) === 2 && view.foldedCount([{ content: "x" }, { content: [{ type: "text", text: "y" }] }]) === 2);
+  const rows = [
+    { id: "1", seq: 1, turn_id: "c", role: "user" as const, content: [{ type: "text", text: "Compact the conversation." }, { type: "text", text: "<turn-context>\n</turn-context>" }], cost_usd: 0, created_at: "2026-10-13T12:00:00.000Z", compact: true },
+    { id: "2", seq: 2, turn_id: "c", role: "assistant" as const, content: [{ type: "compaction", content: "summary" }], cost_usd: 0.0008, created_at: "2026-10-13T12:00:03.000Z", folded: 4 },
+  ];
+  const v = view.threadView(rows);
+  check("L4 a Compact-now turn: no owner's line, one mute 'Compacted · 4 messages folded'", v[0]!.user === null && v[0]!.compact === true && eq(v[0]!.parts, [{ type: "note", text: "Compacted · 4 messages folded", tone: "mute" }]), v[0]);
+  const live = client.applyEvent({ turnId: "x", at: "", user: null, parts: [], costUsd: 0, doneAt: null }, { type: "compacted", folded: 6 });
+  check("L5 live: the compacted event draws the same line", eq(live.parts, [{ type: "note", text: "Compacted · 6 messages folded", tone: "mute" }]));
+  const e = prov.COMPACT_NOW_CONTEXT.edits?.[0] as { type: string; trigger: { value: number }; pause_after_compaction: boolean };
+  check("L6 Compact now = the threshold kind at its 50 000 minimum, paused after the summary (the same kind as the automatic one)", e.type === "compact_20260112" && e.trigger.value === 50_000 && e.pause_after_compaction === true && prov.COMPACT_NOW_TEXT === "Compact the conversation.");
 }
 
 console.log(`agent core golden: ${pass}/${pass + fails.length} passed`);

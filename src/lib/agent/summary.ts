@@ -4,6 +4,7 @@
 import type { BetaToolResultContentBlockParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { KIND_LABEL } from "@/lib/reviews/logic";
 import { reviewShortId } from "@/lib/reviews/types";
+import { lookedLine, mediaShortId } from "@/lib/agent/attachments";
 
 const MAX = 90;
 type Obj = Record<string, unknown>;
@@ -55,6 +56,11 @@ export function toolSummary(
 ): string {
   const text = textOf(content).trim();
   if (isError) return firstSentence(text || "Refused.");
+  if (tool === "view_frames") {
+    // the follow-up brief §5: "Looked at 4 frames of 075b" — never the stills themselves
+    const short = typeof args.id === "string" && args.id ? args.id.slice(0, 12) : typeof args.url === "string" ? mediaShortId(args.url) : "the file";
+    return lookedLine(text, short);
+  }
   if (tool === "memory") {
     const path = typeof args.path === "string" ? args.path : typeof args.old_path === "string" ? `${args.old_path} → ${String(args.new_path ?? "")}` : "";
     return cap(`${String(args.command ?? "")} ${path}`.trim());

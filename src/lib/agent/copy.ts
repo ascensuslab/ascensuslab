@@ -14,6 +14,14 @@ export const AGENT_COPY = {
   model: AGENT_MODEL_NAME,
   newThread: "New thread",
   older: "Earlier messages",
+  // the conversation menu (Daniel 2026-10-13: "there should be a way to compact or start a new conversation too")
+  newConversation: "New conversation",
+  conversations: "Conversations",
+  compactNow: "Compact now",
+  current: "current",
+  untitled: "Untitled",
+  menu: "Conversation menu",
+  closeMenu: "Close the menu",
   /** the empty tab now that the chat is live (A1's copy said "ask in your chat") */
   emptySub: "Ask below, or connect Claude and ask in your chat. What the agent wants you to look at lands here as a review.",
 } as const;

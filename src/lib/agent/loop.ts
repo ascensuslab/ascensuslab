@@ -30,6 +30,8 @@ import {
   AGENT_MAX_TOKENS,
   AGENT_MODEL,
   AGENT_THINKING,
+  COMPACT_NOW_CONTEXT,
+  COMPACT_NOW_TEXT,
   PREFIX_CACHE,
   agentClient,
 } from "@/lib/agent/provider";
@@ -38,10 +40,13 @@ import { capWords, underCap, usageCostUsd, usageRecord } from "@/lib/agent/cost"
 import { userContent } from "@/lib/agent/context";
 import { dbMemoryStore, memoryIndex } from "@/lib/agent/memory";
 import { agentTool, connectMcp, memoryTool, type ToolEvent, type TurnTools } from "@/lib/agent/tools";
+import { attachmentBlocks, viewFramesTool } from "@/lib/agent/sight";
+import { attachmentIdsIn, type Attachment } from "@/lib/agent/attachments";
 import { internalToken } from "@/lib/agent/token";
 import {
   agentCap,
   agentSpentToday,
+  setTitleOnce,
   endTurn,
   insertMessage,
   lockTurn,
@@ -49,7 +54,7 @@ import {
   threadHistory,
   type ThreadRow,
 } from "@/lib/agent/store";
-import { STOPPED_WORDS } from "@/lib/agent/view";
+import { STOPPED_WORDS, foldedCount } from "@/lib/agent/view";
 
 /** The stream's events (the route writes each as an SSE event of the same name). */
 export type AgentEvent =
@@ -60,6 +65,7 @@ export type AgentEvent =
   | { type: "usage"; input: number; output: number; cacheRead: number; cacheWrite: number }
   | { type: "cost"; usd: number }
   | { type: "note"; text: string; tone: "mute" | "red" }
+  | { type: "compacted"; folded: number }
   | { type: "done"; reason: "end" | "stopped" | "limit" | "cap" | "refusal" | "max_tokens" }
   | { type: "error"; message: string };
 
@@ -109,6 +115,10 @@ export async function runTurn(o: {
   thread: ThreadRow;
   text: string;
   ask?: string | null;
+  /** the message's files (checked by the route: the user's own, on our storage) */
+  attachments?: readonly Attachment[];
+  /** "Compact now": fold the thread into a summary (COMPACT_NOW_CONTEXT), no answer */
+  compact?: boolean;
   signal?: AbortSignal;
   emit: (e: AgentEvent) => void;
   now?: Date;
@@ -158,7 +168,10 @@ export async function runTurn(o: {
   let pendingToolUse: BetaContentBlock[] | null = null; // an assistant message saved whose tool results are not yet saved
   let stoppedUsage: BetaMessage["usage"] | null = null; // a request stopped before it said anything: still billed
 
+  /** how many messages a compaction in the next answer folds (set once the runner exists) */
+  let foldable = () => 0;
   const saveAssistant = async (m: Pick<BetaMessage, "content" | "usage" | "model" | "id">) => {
+    const folded = m.content.some((b) => b.type === "compaction") ? foldable() : null;
     const cost = usageCostUsd(m.usage);
     turnCost += cost;
     totals.input += m.usage?.input_tokens ?? 0;
@@ -171,15 +184,28 @@ export async function runTurn(o: {
       turnId,
       role: "assistant",
       content: m.content,
-      usage: usageRecord(m.usage),
+      usage: { ...(usageRecord(m.usage) ?? {}), ...(folded !== null ? { folded } : {}) },
       costUsd: cost,
       model: m.model ?? AGENT_MODEL,
     });
     lastAt = new Date().toISOString();
-    if (m.content.some((b) => b.type === "compaction")) compaction = { at: lastAt, message_id: m.id ?? null };
+    if (folded !== null) {
+      compaction = { at: lastAt, message_id: m.id ?? null, folded };
+      emit({ type: "compacted", folded });
+    }
   };
-  const saveUser = async (content: BetaContentBlockParam[] | BetaMessageParam["content"]) => {
-    await insertMessage(admin, { threadId: thread.id, userId, turnId, role: "user", content: content as unknown[] });
+  const saveUser = async (content: BetaContentBlockParam[] | BetaMessageParam["content"], extra?: { attachments?: readonly Attachment[]; compact?: boolean }) => {
+    // a message's attachments ride on its row (usage.attachments) for the thread's thumbs; the blocks hold what went.
+    // A "Compact now" turn's line is marked (usage.compact): the thread shows "Compacted · n messages folded" instead.
+    const usage = { ...(extra?.attachments?.length ? { attachments: extra.attachments } : {}), ...(extra?.compact ? { compact: true } : {}) };
+    await insertMessage(admin, {
+      threadId: thread.id,
+      userId,
+      turnId,
+      role: "user",
+      content: content as unknown[],
+      ...(Object.keys(usage).length ? { usage } : {}),
+    });
     lastAt = new Date().toISOString();
   };
 
@@ -198,9 +224,17 @@ export async function runTurn(o: {
     const memory = dbMemoryStore(admin, userId);
     const [files, history] = await Promise.all([memory.list(), threadHistory(admin, thread.id)]);
 
-    // 4. the owner's message first
-    const content = userContent(o.text, { now, memoryIndex: memoryIndex(files), ask: o.ask ?? null });
-    await saveUser(content);
+    // 4. the owner's message first (its files as the model sees them: pictures, a video's poster + its line)
+    const atts = o.compact ? [] : (o.attachments ?? []);
+    const text = o.compact ? COMPACT_NOW_TEXT : o.text;
+    const content = userContent(text, { now, memoryIndex: memoryIndex(files), ask: o.ask ?? null }, await attachmentBlocks(atts));
+    await saveUser(content, { attachments: atts, compact: o.compact });
+    if (!o.compact && !thread.title) await setTitleOnce(admin, thread.id, o.text);
+    // the ids view_frames resolves: every attachment line of the thread and of this message
+    const texts = [...history, { role: "user" as const, content }].flatMap((m) =>
+      Array.isArray(m.content) ? m.content.flatMap((b) => (b.type === "text" ? [b.text] : [])) : [],
+    );
+    const attachmentIds = attachmentIdsIn(texts);
 
     const turn: TurnTools = { calls: 0, usedApprovals: new Set() };
     const onEvent = (e: ToolEvent) => {
@@ -208,7 +242,12 @@ export async function runTurn(o: {
       if (e.status !== "start" && e.review) emit({ type: "review", ...e.review });
     };
     const read = (id: string) => readReview(admin, userId, id);
-    const tools = [...mcp.defs.map((d) => agentTool(d, mcp!.call, { readReview: read, onEvent, turn })), memoryTool(memory, { onEvent, turn })];
+    // the MCP's tools, then the agent's own eye, then the memory (last: it carries the cache breakpoint)
+    const tools = [
+      ...mcp.defs.map((d) => agentTool(d, mcp!.call, { readReview: read, onEvent, turn })),
+      viewFramesTool({ admin, userId, attachmentIds, onEvent, turn }),
+      memoryTool(memory, { onEvent, turn }),
+    ];
 
     const runner = agentClient().beta.messages.toolRunner(
       {
@@ -220,14 +259,17 @@ export async function runTurn(o: {
         messages: [...history, { role: "user", content }],
         thinking: AGENT_THINKING,
         output_config: { effort: AGENT_EFFORT },
-        context_management: AGENT_CONTEXT_MANAGEMENT,
+        context_management: o.compact ? COMPACT_NOW_CONTEXT : AGENT_CONTEXT_MANAGEMENT,
         // automatic caching for the growing conversation (the tools + system have their own breakpoints)
         cache_control: { type: "ephemeral" },
-        max_iterations: AGENT_MAX_ITERATIONS,
+        max_iterations: o.compact ? 1 : AGENT_MAX_ITERATIONS,
         stream: true,
       },
       { signal: abort.signal },
     );
+
+    // a compaction folds every message since the last one (a "Compact now" turn: not its own line)
+    foldable = () => foldedCount(runner.params.messages) - (o.compact ? 1 : 0);
 
     for await (const stream of runner) {
       try {
@@ -314,7 +356,6 @@ export async function runTurn(o: {
     await mcp?.close();
     await endTurn(admin, thread.id, turnId, {
       lastMessageAt: lastAt,
-      title: thread.title ? null : o.text.replace(/\s+/g, " ").slice(0, 80),
       ...(compaction !== undefined ? { compaction } : {}),
     });
   }

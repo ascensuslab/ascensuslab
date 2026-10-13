@@ -34,7 +34,7 @@ export const TOOL_LIMIT_WORDS =
 export const NO_ANSWER_WORDS = "The tool did not answer in time; nothing more is known about this call.";
 
 /** The per-turn state the tools share. */
-export type TurnTools = { calls: number; usedApprovals: Set<string> };
+export type TurnTools = { calls: number; usedApprovals: Set<string>; /** view_frames' stills this turn (≤ 24) */ frames?: number };
 
 type Obj = Record<string, unknown>;
 const contentText = (c: string | readonly BetaToolResultContentBlockParam[]): string =>

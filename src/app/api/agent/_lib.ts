@@ -30,7 +30,7 @@ export async function paramId(ctx: { params: Promise<{ id: string }> }): Promise
 
 /** What the thread view carries: the thread (no lock internals), its turns (a page, oldest first), the paging cursor. */
 export type ThreadAnswer = {
-  thread: { id: string; title: string | null; running: boolean };
+  thread: { id: string; title: string | null; running: boolean; created_at: string };
   turns: TurnView[];
   /** seq to pass as ?before= for the older page; null = the start of the thread */
   before: number | null;
@@ -40,7 +40,7 @@ export async function threadAnswer(admin: SupabaseClient, t: ThreadRow, before?:
   const page = await pageMessages(admin, t.id, { before: before ?? null });
   const running = !!t.active_turn_id && !!t.active_turn_at && Date.now() - Date.parse(t.active_turn_at) < 6 * 60 * 1000;
   return {
-    thread: { id: t.id, title: t.title, running },
+    thread: { id: t.id, title: t.title, running, created_at: t.created_at },
     turns: threadView(page.rows),
     before: page.more && page.rows.length ? page.rows[0]!.seq : null,
   };

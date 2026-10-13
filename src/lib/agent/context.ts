@@ -23,12 +23,14 @@ export function turnContext(o: { now: Date; memoryIndex: string; ask?: string | 
   return lines.join("\n");
 }
 
-/** The user message's blocks: the text first, the context second. */
-export function userContent(text: string, ctx: { now: Date; memoryIndex: string; ask?: string | null }): BetaContentBlockParam[] {
-  return [
-    { type: "text", text },
-    { type: "text", text: turnContext(ctx) },
-  ];
+/** The user message's blocks: the attachments' blocks first (pictures before text — the vision guidance), then the
+ *  owner's text, then the context. */
+export function userContent(
+  text: string,
+  ctx: { now: Date; memoryIndex: string; ask?: string | null },
+  attachments: readonly BetaContentBlockParam[] = [],
+): BetaContentBlockParam[] {
+  return [...attachments, { type: "text", text }, { type: "text", text: turnContext(ctx) }];
 }
 
 /** Whether a stored text block is the app's context (never shown in the thread). */
