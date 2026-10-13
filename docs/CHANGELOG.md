@@ -57,6 +57,13 @@ tool-result clearing at 75 K, a $2 / day cap per user (`profiles.agent_daily_cap
 turn only when > $0, Stop; a paid tool runs only with an approved Plan review's item (`approved_by`). Migration phase-ay.
 Also today: the Trigger.dev worker deployed from main (20261013.1) — production switches to it once the prod key is in.
 
+**2026-10-13, later the same day:** the designer's new logo (`design/handoff-logo-2026-10-13`, the soft square; the RGB sweep
+on hover), the lightbox's "Side by side" (own controls per player + the Together bar), Trending's Reels | Carousels switch
+(carousel slides drawn as pictures), History's "Paused" state, email + password sign-in only, and the agent's attachments
+(the + button, drop, paste), its `view_frames` eye and the ⋯ menu (New conversation · Conversations · Compact now).
+Production switched to the Trigger.dev worker (`WORKFLOWS_WORKER=trigger`; redeploy the worker with `npm run trigger:deploy`
+after engine changes).
+
 ## 2026-10-07 — WORKFLOWS: everything is a workflow — the engine, agent-first, RAW
 Daniel: "generalize the workflows … save them and reuse them"; "Bulk is just running that specific workflow multiple times with
 different inputs"; "in the end I want the workflows to be raw … design our current setups for Wan and Qwen and the carousel from
