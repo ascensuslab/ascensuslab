@@ -5,7 +5,7 @@ what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 2
 `docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
 _Last updated: 2026-10-13 — HAIRLINE on the branch `hairline` (U0–U8, E0–E5, A1, A2; integration 67/67; committed on `hairline` 2026-10-13 for the Vercel preview — not on main). See "Current state — 2026-10-13" below._
-_Last live (main): 2026-10-07 — WORKFLOWS + RAW **PUSHED + LIVE (`16df423`, then `f6f390f` = the model node's start floor, live after 100 s)**: deploy verified (etag flip 120 s, the sharp + ffmpeg routes, the cron tick 200, the engine walk 33/33 on prod with a free script → LLM run, the UI walk on prod); Daniel works on it today, then the design changes; MODELS LIVE (`c65e044`); INSTANT LIVE (`b86b086`)._
+_Last live (main): 2026-10-13 — **HAIRLINE LIVE (`411356d`, main fast-forwarded from `hairline`; Daniel: "lets just go in production")**: etag flip 180 s, `POST /api/video/trim` (ffmpeg) 200, `GET /api/workflows` (sharp) 200, `GET /api/workflows/builtin:video` 200, `GET /api/workflows/runs` 200, `GET /api/search?q=4c93` 200 (1.2 s). Prod runs in tick mode (the Trigger worker not switched on — Daniel dropped the smoke). ANTHROPIC_API_KEY on Vercel. Next: A3 = the in-app agent on Haiku 5.5 (building)._
 
 ## Current state — 2026-10-13 (HAIRLINE — the new map; the Studio, Bulk, the old Models page, the Runs pages and the bars RETIRED; branch `hairline`, committed 2026-10-13 — the preview; main untouched)
 **The plan:** `docs/HAIRLINE_PLAN.md` (binding; D1–D18). **The old app:** the git tag `stone-final`. **Release notes:**

@@ -18,6 +18,9 @@
 //   G  the desktop thread = ONE centered column (Daniel 2026-10-12 23:45: the 200 px gutter layout rejected): day labels with
 //      their hairline, per entry a header (avatar · name · time) over the body; events = the time only; the composer's box
 //      leads with the ACCOUNT's initial (the strip's letter), never a hardcoded one
+//   H  the in-app agent (A3, 2026-10-13): the live composer (the drawn placeholder; Send .35 → on with text; locked + Stop
+//      while a turn runs; the phone's slot), the turns (the owner's entry, the tool lines grouped, a refusal red, the ids
+//      mono), the working line (D16: one line naming the tool, no spinner), the cost only when > $0, the words
 //   npm run agent:ui-golden        exit 0 = all passed; otherwise the failures, exit 1
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -46,7 +49,7 @@ const ResultsBoard = named<Comp>(TplMod, "ResultsBoard");
 const CompareBoard = named<Comp>(TplMod, "CompareBoard");
 const CustomList = named<Comp>(TplMod, "CustomList");
 const segmentsOf = named<(r: Any) => Any[]>(TplMod, "segmentsOf");
-const threadEntries = named<(r: Any[]) => Any[]>(TabMod, "threadEntries");
+const threadEntries = named<(r: Any[], turns?: Any[], live?: string | null) => Any[]>(TabMod, "threadEntries");
 const Thread = named<Comp>(TabMod, "Thread");
 const Composer = named<Comp>(TabMod, "Composer");
 const KeyMod = await import("@/components/shell/KeyMeta");
@@ -219,6 +222,47 @@ check("A ids set in mono in text (fde5, fde5/c-005, rv_3c1a; not 'cafe' / '2026'
   check("G the composer's box: the account's initial avatar first, then +, the field, the hint, Send", /<div class="ag-box"><span class="ag-av you">A<\/span><button type="button" class="ag-attach"/.test(c) && /class="hint">↵ send · ⇧↵ new line</.test(c), c);
   check("G the letter is the strip's for any account (initialOf: daniel → D, admin → A, ' poctest' → P, '' → ·)", initialOf("daniel") === "D" && initialOf("admin") === "A" && initialOf(" poctest") === "P" && initialOf("") === "·" &&
     /class="ag-av you">D</.test(html(h(Composer, { phone: false, initial: initialOf("daniel") }))));
+}
+
+// ── H. the in-app agent (A3): the live composer, the turns, the working line, the cost rule, the words ─────────────────
+{
+  const AC = (await import("@/lib/agent/copy")).AGENT_COPY;
+  const noop = () => {};
+  const empty = html(h(Composer, { phone: false, initial: "D", value: "", onChange: noop, onSend: noop, onStop: noop, busy: false }));
+  check("H the live field: the drawn placeholder (CHANGES §4) — never the release-1 note", AC.placeholder === "Message the agent… paste an id to talk about it" &&
+    empty.includes(`placeholder="${AC.placeholder}"`) && !empty.includes(L.REVIEW_COPY.composerPlaceholder) && !/<textarea[^>]*disabled/.test(empty), empty);
+  check("H an empty draft: Send at .35 (no .on), disabled", /<button type="button" class="ag-send" disabled="" data-send="true">Send<svg/.test(empty), empty);
+  const typed = html(h(Composer, { phone: false, initial: "D", value: "what did I make yesterday?", onChange: noop, onSend: noop, onStop: noop, busy: false }));
+  check("H with text: Send is on (full opacity) and enabled", /<button type="button" class="ag-send on" data-send="true">Send<svg/.test(typed), typed);
+  const busy = html(h(Composer, { phone: false, initial: "D", value: "", onChange: noop, onSend: noop, onStop: noop, busy: true }));
+  check("H while a turn runs: the field locks, Stop replaces Send", /<textarea[^>]*disabled=""/.test(busy) && /class="ag-send ag-stop" title="Stop the agent" data-stop="true">Stop<\/button>/.test(busy) && !/data-send/.test(busy), busy);
+  const pbusy = html(h(Composer, { phone: true, initial: "D", value: "x", onChange: noop, onSend: noop, onStop: noop, busy: true }));
+  check("H the phone's chat box: Stop in the same 44 px slot", /class="ag-pchat" data-composer/.test(pbusy) && /class="ag-send ag-stop"[^>]*><span>Stop<\/span>/.test(pbusy), pbusy);
+  const t0 = new Date(Date.now() - 60_000).toISOString();
+  const t1 = new Date(Date.now() - 40_000).toISOString();
+  const t2 = new Date(Date.now() - 20_000).toISOString();
+  const turnDone = { turnId: "t1", at: t0, user: { text: "what did I make yesterday?", at: t0 }, costUsd: 0.0213, doneAt: t0, parts: [
+    { type: "tool", name: "list_jobs", status: "done", summary: "3 jobs · fde5", ms: 331 },
+    { type: "tool", name: "upscale_video", status: "refused", summary: "Not run: upscale_video spends money, and the in-app agent starts nothing paid without a Plan the user approved.", ms: 2 },
+    { type: "text", text: "Three: fde5, 239d and 7b02." },
+  ] };
+  const turnFree = { ...turnDone, turnId: "t2", at: t1, user: { text: "hi", at: t1 }, costUsd: 0, parts: [{ type: "text", text: "Hi." }] };
+  const live = { turnId: "t3", at: t2, user: { text: "show me sources", at: t2 }, costUsd: 0, doneAt: null, parts: [{ type: "tool", name: "list_trending", status: "start", summary: "" }] };
+  const e = threadEntries([], [turnDone, turnFree, live], "t3");
+  check("H the entries: each turn = the owner's message, then the answer right after it", eq(e.map((x) => x.kind), ["you", "turn", "you", "turn", "you", "turn"]) && e[1].live === false && e[5].live === true, e.map((x) => x.kind));
+  const m = html(h(Thread, { entries: e, names, phone: false, initial: "D", working: "list_trending" }));
+  check("H the owner's entry: his letter · You · the time, then his text", /<div class="ag-entry ag-you" data-you="t1"><div class="ag-phead"><span class="ag-av you">D<\/span><b>You<\/b><span class="t">\d\d:\d\d<\/span><\/div><div class="ag-pbody"><p class="ag-text ag-say"><span>what did I make yesterday\?<\/span><\/p>/.test(m), m.slice(0, 600));
+  check("H a tool line: chevron · the name · the summary (ids mono) · the duration", /<div class="ag-tool" data-tool="list_jobs" data-status="done"><svg[\s\S]*?<\/svg><span class="nm">list_jobs<\/span><span class="sm"><span>3 jobs · <\/span><span class="ag-mono">fde5<\/span><\/span><span class="ms">0\.3 s<\/span><\/div>/.test(m), m);
+  check("H tool lines stack in one group (no gap); a refusal is the red line", /<div class="ag-tools"><div class="ag-tool" data-tool="list_jobs"[\s\S]*?<div class="ag-tool refused" data-tool="upscale_video" data-status="refused">/.test(m));
+  check("H the answer's text, its ids in mono", /<p class="ag-text ag-say"><span>Three: <\/span><span class="ag-mono">fde5<\/span>/.test(m));
+  check("H the cost under a turn only when > $0: ≈ $0.02 once, none for the free turn, none while live", (m.match(/data-cost/g) ?? []).length === 1 && m.includes('<p class="ag-cost" data-cost="true">≈ $0.02</p>'), m.match(/ag-cost[^<]*<\/p>/g));
+  check("H the working line (D16): one line, 'Working · list_trending', no spinner, no percentage", /<p class="ag-working" data-working="true" aria-live="polite">Working · <span class="ag-mono">list_trending<\/span><\/p>/.test(m) && (m.match(/data-working/g) ?? []).length === 1 && !/spinner|%<|\d+%/.test(m));
+  check("H a call in flight is not drawn as a tool line (it is the working line)", !/data-tool="list_trending"/.test(m));
+  const note = html(h(Thread, { entries: threadEntries([], [{ ...turnFree, turnId: "t4", parts: [{ type: "note", text: "Today's agent budget ($2.00) is used up; it resets at midnight UTC.", tone: "mute" }, { type: "note", text: "The agent stopped — send again.", tone: "mute" }, { type: "note", text: "The agent is busy right now — send again in a minute.", tone: "red" }] }]), names, phone: false, initial: "D" })).replace(/&#x27;/g, "'");
+  check("H the words: the cap's sentence, the stopped line (mute), an error in --m-red — never a stack", note.includes(`<p class="ag-ev ag-note" data-note="true"><span>Today's agent budget ($2.00) is used up; it resets at midnight UTC.</span></p>`) &&
+    note.includes(`<p class="ag-ev ag-note" data-note="true"><span>The agent stopped — send again.</span></p>`) && note.includes(`<p class="ag-ev ag-note ag-red" data-note="true">`) && !/at \w+ \(|Error:/.test(note), note);
+  check("H no host name anywhere in the turn's copy", !/OpenRouter|RunPod|Vercel|Supabase|Anthropic/.test(Object.values(AC).join(" ") + m + note));
+  check("H the empty tab's line now points at the live chat", AC.emptySub.startsWith("Ask below"));
 }
 
 console.log(`\n${pass}/${pass + fails.length} passed`);

@@ -4,9 +4,11 @@
 // board; the phone package CHANGES §2 "Agent · Thread" / "Agent · Reviews"). /agent (?view=reviews for the board):
 //   - the title row: "Agent" + "8 reviews · 1 waiting for you · 1 running", the Thread | Reviews switch, the Connect button
 //     ("Claude · Connected · 78 tools" — the count from the MCP server) → the Connect panel (today's AgentConnect, restyled)
-//   - Thread: for release 1 the entries are the reviews in time order (the agent's note + its card; a Results review the
-//     app made after a run: the settle line + its card) and their queue / send events as agent-less rows. The composer is
-//     drawn and INERT (A3 wires the in-app agent; its placeholder says so).
+//   - Thread: the entries are the reviews in time order (the agent's note + its card; a Results review the app made after a
+//     run: the settle line + its card), their queue / send events as agent-less rows, and — since A3 (2026-10-13) — the
+//     in-app agent's turns: the owner's message (avatar · You · time) and the agent's answer (its text, the tool lines, the
+//     working line while it runs, the cost when it cost something; src/components/agent/Turn.tsx). The composer is LIVE:
+//     ↵ sends, ⇧↵ a new line, it locks while a turn runs and Stop replaces Send; + stays inert; /agent?ask= prefills it.
 //   - Reviews: the board by state (Waiting for you · Queued · Marked · Done), Any kind / Any character, newest first.
 //   - the empty tab (no review yet): "Ask the agent anything" + Connect.
 // Phone (< 700 px): the switch in the strip (useStripSwitch), a 44 px status row (meta + "Connected"), the thread opening
@@ -17,6 +19,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { BoardCard, ThreadCard } from "@/components/agent/Cards";
 import { ConnectBody, ConnectButton, connectionWord, useConnection } from "@/components/agent/ConnectPanel";
 import { Icon, WithIds } from "@/components/agent/parts";
+import { TurnBody } from "@/components/agent/Turn";
+import { AGENT_COPY } from "@/lib/agent/copy";
+import { useAgentThread } from "@/lib/agent/client";
+import type { TurnView } from "@/lib/agent/view";
 import Segmented from "@/components/shell/Segmented";
 import Sheet from "@/components/shell/Sheet";
 import { useStripSwitch } from "@/components/shell/phoneSlots";
@@ -44,12 +50,22 @@ type View = "thread" | "reviews";
 // ── the thread's entries ──────────────────────────────────────────────────────────────────────────────────────────
 export type Entry =
   | { kind: "review"; at: string; author: "agent" | "app"; review: ReviewRow }
-  | { kind: "event"; at: string; text: string; review: ReviewRow };
+  | { kind: "event"; at: string; text: string; review: ReviewRow }
+  | { kind: "you"; at: string; text: string; turnId: string }
+  | { kind: "turn"; at: string; turn: TurnView; live: boolean };
 
 /** The reviews in time order + their queue / send events (the brief: "the review's queue / settle events as agent-less
- *  rows"; the settle itself is the app's Results review, which carries "Run fde5 settled: …"). */
-export function threadEntries(reviews: readonly ReviewRow[]): Entry[] {
+ *  rows"; the settle itself is the app's Results review, which carries "Run fde5 settled: …") + the agent's turns (A3):
+ *  the owner's message at its time, the answer right after it (a review the turn presented sorts after the answer). */
+export function threadEntries(reviews: readonly ReviewRow[], turns: readonly TurnView[] = [], liveTurnId: string | null = null): Entry[] {
   const out: Entry[] = [];
+  for (const t of turns) {
+    const at = t.user?.at ?? t.at;
+    if (t.user) out.push({ kind: "you", at, text: t.user.text, turnId: t.turnId });
+    const live = t.turnId === liveTurnId;
+    // the answer sorts right after the message (+1 ms), before anything the turn made
+    if (t.parts.length || live) out.push({ kind: "turn", at: new Date(Date.parse(at) + 1).toISOString(), turn: t, live });
+  }
   for (const r of reviews) {
     out.push({ kind: "review", at: r.created_at, author: r.created_by, review: r });
     if (r.locked_at && r.status !== "cancelled") {
@@ -76,12 +92,22 @@ function Avatar({ who, initial }: { who: "agent" | "you"; initial?: string }) {
  *  "it looks so uncentered"), the same stack as the phone (CHANGES phone §2): a day label with its hairline, per entry a
  *  header (avatar · name · time) over the body (the note, then the card). Events (queued / sent) are a 12.5 mute line
  *  with the time only. Newest at the bottom; it opens there. */
-export function Thread({ entries, names, phone }: { entries: Entry[]; names: ReviewNamesMap; phone: boolean }) {
+export function Thread({ entries, names, phone, initial = "", working = null, tick = 0 }: {
+  entries: Entry[];
+  names: ReviewNamesMap;
+  phone: boolean;
+  /** the account's initial (the owner's avatar on his messages) */
+  initial?: string;
+  /** the tool in flight of the live turn (its working line names it) */
+  working?: string | null;
+  /** grows while a turn streams: the thread follows the newest line */
+  tick?: number;
+}) {
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = ref.current;
     if (el && !phone) el.scrollTop = el.scrollHeight;
-  }, [entries.length, phone]);
+  }, [entries.length, phone, tick]);
   const rows: ReactNode[] = [];
   let day = "";
   for (const [i, e] of entries.entries()) {
@@ -89,6 +115,24 @@ export function Thread({ entries, names, phone }: { entries: Entry[]; names: Rev
     if (d !== day) {
       day = d;
       rows.push(<div className="ag-pday" key={`d${i}`}>{d}</div>);
+    }
+    if (e.kind === "you") {
+      rows.push(
+        <div key={`u${i}`} className="ag-entry ag-you" data-you={e.turnId}>
+          <div className="ag-phead"><Avatar who="you" initial={initial} /><b>{AGENT_COPY.you}</b><span className="t">{hhmm(e.at)}</span></div>
+          <div className="ag-pbody"><p className="ag-text ag-say"><WithIds text={e.text} /></p></div>
+        </div>,
+      );
+      continue;
+    }
+    if (e.kind === "turn") {
+      rows.push(
+        <div key={`t${i}`} className="ag-entry ag-turn" data-turn={e.turn.turnId} data-live={e.live ? "1" : undefined}>
+          <div className="ag-phead"><Avatar who="agent" /><b>{REVIEW_COPY.agent}</b><span className="t">{hhmm(e.turn.doneAt ?? e.at)}</span></div>
+          <div className="ag-pbody"><TurnBody turn={e.turn} live={e.live} working={e.live ? working : null} /></div>
+        </div>,
+      );
+      continue;
     }
     const agent = e.kind === "review" && e.author === "agent";
     rows.push(
@@ -118,15 +162,46 @@ export function Thread({ entries, names, phone }: { entries: Entry[]; names: Rev
   );
 }
 
-/** The composer: drawn, INERT in release 1 (A3 wires the in-app agent). Desktop: the glass bar full width, the box in the
- *  thread's centered column — the account's avatar, +, the field, the hint, Send. */
-export function Composer({ phone, initial }: { phone: boolean; initial: string }) {
+/** The composer (CHANGES §4 "Composer"; LIVE since A3): ↵ sends, ⇧↵ a new line (IME composition never sends); it locks while
+ *  a turn runs and Stop replaces Send; the + stays inert (attachments are R3). Desktop: the glass bar full width, the box in
+ *  the thread's centered column — the account's avatar, +, the field, the hint, Send / Stop. The field grows to 4 lines. */
+export function Composer({ phone, initial, value = "", onChange, onSend, onStop, busy = false, inputRef }: {
+  phone: boolean;
+  initial: string;
+  value?: string;
+  onChange?: (v: string) => void;
+  onSend?: () => void;
+  onStop?: () => void;
+  busy?: boolean;
+  inputRef?: React.RefObject<HTMLTextAreaElement | null>;
+}) {
+  const live = !!onSend;
+  const canSend = live && !busy && value.trim().length > 0;
+  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      if (canSend) onSend?.();
+    }
+  };
+  const field = (
+    <textarea ref={inputRef} rows={1} placeholder={live ? AGENT_COPY.placeholder : REVIEW_COPY.composerPlaceholder} aria-label={REVIEW_COPY.composerLabel}
+      disabled={!live || busy} value={live ? value : undefined} onChange={(e) => onChange?.(e.target.value)} onKeyDown={onKeyDown} />
+  );
+  const action = busy ? (
+    <button type="button" className="ag-send ag-stop" onClick={onStop} title={AGENT_COPY.stopTitle} data-stop>
+      {phone ? <span>{AGENT_COPY.stop}</span> : AGENT_COPY.stop}
+    </button>
+  ) : (
+    <button type="button" className={`ag-send${canSend ? " on" : ""}`} disabled={!canSend} onClick={() => canSend && onSend?.()} data-send>
+      {phone ? <span>{REVIEW_COPY.send}</span> : <>{REVIEW_COPY.send}{Icon.arrowUp(11)}</>}
+    </button>
+  );
   if (phone) {
     return (
       <div className="ag-pchat" data-composer>
         <button type="button" className="ag-attach" aria-label={REVIEW_COPY.attach} title={REVIEW_COPY.attachTitle} disabled>{Icon.plus(20)}</button>
-        <textarea rows={1} placeholder={REVIEW_COPY.composerPlaceholder} aria-label={REVIEW_COPY.composerLabel} disabled />
-        <button type="button" className="ag-send" disabled><span>{REVIEW_COPY.send}</span></button>
+        {field}
+        {action}
       </div>
     );
   }
@@ -136,9 +211,9 @@ export function Composer({ phone, initial }: { phone: boolean; initial: string }
         <div className="ag-box">
           <Avatar who="you" initial={initial} />
           <button type="button" className="ag-attach" aria-label={REVIEW_COPY.attach} title={REVIEW_COPY.attachTitle} disabled>{Icon.plus(16)}</button>
-          <textarea rows={1} placeholder={REVIEW_COPY.composerPlaceholder} aria-label={REVIEW_COPY.composerLabel} disabled />
+          {field}
           <span className="hint">{REVIEW_COPY.keyHint}</span>
-          <button type="button" className="ag-send" disabled>{REVIEW_COPY.send}{Icon.arrowUp(11)}</button>
+          {action}
         </div>
       </div>
     </div>
@@ -202,6 +277,45 @@ export default function AgentTab() {
   const [kind, setKind] = useState<ReviewKind | null>(null);
   const [character, setCharacter] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ which: "kind" | "character"; at: DOMRect } | null>(null);
+  // the in-app agent (A3): the current thread, the draft, ⌘K's hand-off (?ask= prefills the field and focuses it)
+  const agent = useAgentThread();
+  const [draft, setDraft] = useState("");
+  const [askedFrom, setAskedFrom] = useState<string | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const askParam = search?.get("ask") ?? null;
+  // the hand-off is taken while rendering (React's "adjust state on a prop change"), the URL cleaned after
+  const [seenAsk, setSeenAsk] = useState<string | null>(null);
+  if (askParam !== seenAsk) {
+    setSeenAsk(askParam);
+    if (askParam) {
+      setDraft(askParam);
+      setAskedFrom(askParam);
+    }
+  }
+  useEffect(() => {
+    if (!askParam) return;
+    router.replace(view === "reviews" ? "/agent?view=reviews" : "/agent", { scroll: false });
+    requestAnimationFrame(() => inputRef.current?.focus());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askParam]);
+  // the field grows with its lines (≤ 4), the composer and the thread's bottom with it
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const max = phone ? 110 : 96;
+    // an empty field keeps its one line (the placeholder never grows it)
+    el.style.height = `${draft ? Math.min(max, Math.max(phone ? 44 : 24, el.scrollHeight)) : phone ? 44 : 24}px`;
+    const extra = Math.max(0, el.offsetHeight - (phone ? 44 : 24));
+    el.closest<HTMLElement>(".ag-root")?.style.setProperty("--ag-grow", `${extra}px`);
+  }, [draft, phone]);
+  const sendDraft = () => {
+    const text = draft.trim();
+    if (!text || agent.busy) return;
+    setDraft("");
+    void agent.send(text, askedFrom && text.includes(askedFrom.slice(0, 40)) ? askedFrom : null);
+    setAskedFrom(null);
+  };
 
   const reviews = useMemo(() => data?.reviews ?? [], [data]);
   const names = data?.names ?? EMPTY_NAMES;
@@ -219,7 +333,9 @@ export default function AgentTab() {
   );
   useStripSwitch(phone ? switchNode : null);
 
-  const entries = useMemo(() => threadEntries([...reviews].reverse()), [reviews]);
+  const liveTurnId = agent.busy ? (agent.turns[agent.turns.length - 1]?.turnId ?? null) : null;
+  const entries = useMemo(() => threadEntries([...reviews].reverse(), agent.turns, liveTurnId), [reviews, agent.turns, liveTurnId]);
+  const tick = agent.turns.reduce((n, t) => n + t.parts.length + t.parts.reduce((m, p) => m + (p.type === "text" ? p.text.length : 0), 0), 0);
   const shown = reviews.filter((r) => (!kind || r.kind === kind) && (!character || r.character_id === character));
   const word = connectionWord(conn.st);
   const charIds = [...new Set(reviews.map((r) => r.character_id).filter((x): x is string => !!x))];
@@ -245,7 +361,7 @@ export default function AgentTab() {
   );
   const openConnect = (e: React.MouseEvent<HTMLButtonElement>) => setConnectAt(phone ? "sheet" : connectAt ? null : e.currentTarget.getBoundingClientRect());
   const connectButton = <ConnectButton word={word} tools={view === "thread" ? data?.tools : null} open={!!connectAt} onClick={openConnect} phone={phone} />;
-  const empty = !!data && reviews.length === 0;
+  const empty = !!data && reviews.length === 0 && agent.turns.length === 0;
 
   return (
     <div className="ag-root" data-agent-tab data-view={view}>
@@ -275,14 +391,15 @@ export default function AgentTab() {
             <div className="ag-empty" data-empty>
               <div className="in">
                 <h2>{REVIEW_COPY.empty}</h2>
-                <p>{REVIEW_COPY.emptySub}</p>
+                <p>{AGENT_COPY.emptySub}</p>
                 <ConnectButton word={word} open={!!connectAt} onClick={openConnect} />
               </div>
             </div>
           ) : (
-            <Thread entries={entries} names={names} phone={phone} />
+            <Thread entries={entries} names={names} phone={phone} initial={initialOf(account.name)} working={agent.working} tick={tick} />
           )}
-          <Composer phone={phone} initial={initialOf(account.name)} />
+          <Composer phone={phone} initial={initialOf(account.name)} value={draft} onChange={setDraft} onSend={sendDraft}
+            onStop={() => void agent.stop()} busy={agent.busy} inputRef={inputRef} />
         </>
       ) : (
         <Board reviews={shown} names={names} phone={phone} filters={filters} />

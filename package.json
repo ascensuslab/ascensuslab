@@ -66,9 +66,11 @@
     "backup:golden": "tsx scripts/backup-golden.mts",
     "reviews:golden": "tsx scripts/reviews-golden.mts",
     "agent:ui-golden": "tsx scripts/agent-ui-golden.mts",
+    "agent:core-golden": "tsx scripts/agent-core-golden.mts",
     "mcp:reviews-golden": "tsx scripts/mcp-reviews-golden.mts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.133.0",
     "@aws-sdk/client-s3": "^3.1079.0",
     "@aws-sdk/lib-storage": "^3.1102.0",
     "@aws-sdk/s3-request-presigner": "^3.1101.0",

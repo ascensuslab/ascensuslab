@@ -202,6 +202,7 @@ export async function listTokens(userId: string, db?: SupabaseClient): Promise<T
     .select(TOKEN_COLUMNS)
     .eq("user_id", userId)
     .is("revoked_at", null)
+    .eq("internal", false) // the in-app agent's own token is never listed (Hairline A3, phase-ay)
     .order("created_at");
   if (error) dbFail(error, "api_tokens read");
   return ((data ?? []) as TokenRow[]).map(toInfo);
@@ -232,7 +233,8 @@ export async function createToken(
     .from("api_tokens")
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
-    .is("revoked_at", null);
+    .is("revoked_at", null)
+    .eq("internal", false); // the in-app agent's token does not count against the 10 (Hairline A3, phase-ay)
   if (cErr) dbFail(cErr, "api_tokens count");
   if ((count ?? 0) - (replacing ? 1 : 0) >= MAX_LIVE_TOKENS) {
     throw new ApiTokenInputError(`this account already has ${MAX_LIVE_TOKENS} live tokens — revoke one first`);

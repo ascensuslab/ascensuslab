@@ -49,6 +49,14 @@ menu (D3); the system font + system mono (D4).
 
 **2026-10-13, after the preview (Daniel): sign in = email + password only.** The sign-in link, the "Check your email" view and the "optional" password are gone from `/login`; Create account needs a password and signs in at once (`src/components/auth/`; the callback route stays for admin-sent links). login:ui-golden + hairline-u7-walk updated.
 
+**2026-10-13, R2 the same day (Daniel: "agent needs to work … haiku 5.5 needs to work"): the in-app agent.** The Agent
+tab's composer is live: Claude Haiku 5.5 on the Anthropic API (`src/lib/agent/`, `docs/AGENT.md`), the MCP's own 80 tools
+in-process over an in-memory transport (one internal "In-app agent" token per user carries the guard and the caps), the
+memory tool backed by `agent_memory` ("training it while you talk"), prompt caching, server-side compaction at 90 K and
+tool-result clearing at 75 K, a $2 / day cap per user (`profiles.agent_daily_cap_usd`), the working line, the cost under a
+turn only when > $0, Stop; a paid tool runs only with an approved Plan review's item (`approved_by`). Migration phase-ay.
+Also today: the Trigger.dev worker deployed from main (20261013.1) — production switches to it once the prod key is in.
+
 ## 2026-10-07 — WORKFLOWS: everything is a workflow — the engine, agent-first, RAW
 Daniel: "generalize the workflows … save them and reuse them"; "Bulk is just running that specific workflow multiple times with
 different inputs"; "in the end I want the workflows to be raw … design our current setups for Wan and Qwen and the carousel from

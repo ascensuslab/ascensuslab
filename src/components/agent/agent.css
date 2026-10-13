@@ -114,6 +114,33 @@
 .ag-send{appearance:none;height:30px;padding:0 13px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn) !important;font-size:12.5px;
   font-weight:600;display:flex;align-items:center;gap:6px;opacity:.35;cursor:default;flex:none}
 
+/* ── the in-app agent (Hairline A3, brief §5): the live composer grows with its field (--ag-grow, set by the tab), Send at
+   full opacity once there is text, Stop in its place while a turn runs; the agent's turn — text, tool lines (CHANGES §4
+   "Tool-call line": 22 px, a 9 px chevron, the name mono 11 ink, the summary, the duration faint tabular; plain lines,
+   no hover), the working line (D16: one tinted line, no spinner), the cost (mute, tabular, only when > $0) ── */
+.ag-thread{bottom:calc(78px + var(--ag-grow,0px))}
+.ag-composer{height:calc(78px + var(--ag-grow,0px))}
+.ag-box textarea:not(:disabled),.ag-pchat textarea:not(:disabled){white-space:pre-wrap;overflow-y:auto;text-overflow:clip}
+.ag-box textarea:placeholder-shown,.ag-pchat textarea:placeholder-shown{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-box textarea:disabled{opacity:.6}
+.ag-send.on{opacity:1;cursor:pointer}
+.ag-send.ag-stop{opacity:1;cursor:pointer}
+.ag-say{white-space:pre-wrap;overflow-wrap:anywhere}
+.ag-tools{display:flex;flex-direction:column;align-items:flex-start}
+.ag-tool{height:22px;display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--m-mute);white-space:nowrap;max-width:100%;min-width:0}
+.ag-tool svg{flex:none}
+.ag-tool .nm{font-family:var(--font-num);font-size:11px;color:var(--m-ink);flex:none}
+.ag-tool .sm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ag-tool .sm .ag-mono{font-size:11px}
+.ag-tool .ms{color:var(--m-faint);font-variant-numeric:tabular-nums;flex:none}
+.ag-tool.refused .sm{color:var(--m-red)}
+.ag-working{margin:0;font-size:12.5px;line-height:1.5;color:var(--m-mute);align-self:flex-start;
+  background-image:linear-gradient(100deg,var(--m-mute) 30%,rgba(255,84,112,.95) 42%,rgba(70,210,150,.95) 50%,rgba(84,140,255,.95) 58%,var(--m-mute) 70%);
+  background-size:300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:hlSweep 2.6s linear infinite}
+.ag-working .ag-mono{font-size:11.5px}
+@media (prefers-reduced-motion:reduce){.ag-working{animation:none;background-position:50% 0}}
+.ag-cost{margin:0;font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+
 /* the empty Agent tab (not drawn — the brief: "Connect + 'Ask the agent anything'") */
 .ag-empty{position:absolute;top:56px;left:0;right:0;bottom:78px;display:flex;align-items:center;justify-content:center}
 .ag-empty .in{width:420px;max-width:calc(100% - 32px);display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
@@ -509,4 +536,11 @@
   .rv-pcnote{padding:8px 12px 12px}
   .rv-pcnote textarea{height:64px;font-size:16px;padding:8px 10px}
   .rv-toast{bottom:calc(96px + env(safe-area-inset-bottom));max-width:calc(100% - 32px)}
+  /* the in-app agent on the phone (A3): the chat box grows with its field; the turn's lines at the phone's sizes */
+  .ag-thread{bottom:calc(60px + var(--ag-grow,0px))}
+  .ag-pchat .ag-send.on>span,.ag-pchat .ag-send.ag-stop>span{opacity:1}
+  .ag-pchat .ag-send.on,.ag-pchat .ag-send.ag-stop{cursor:pointer}
+  .ag-tool{height:28px;font-size:13px}
+  .ag-tool .nm,.ag-tool .sm .ag-mono{font-size:12.5px}
+  .ag-working,.ag-cost{font-size:13px}
 }
