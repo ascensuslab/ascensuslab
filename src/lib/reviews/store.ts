@@ -636,6 +636,8 @@ export function agentView(r: ReviewRow): Obj {
     model: r.model,
     counts: { to_mark: c.todo, yes: c.yes, no: c.no, failed: c.failed, total: c.total },
     ...(est != null && est > 0 ? { estimate_usd: est } : {}),
+    // U10: a Sources review's picks in its order — the ids to copy (copy_trending_media items) once it is sent
+    ...(r.kind === "sources" ? { picked: r.items.filter((it) => per(it.key).decision === "use").map((it) => it.key) } : {}),
     settings_changes: d.settings_changes ?? {},
     items,
     run_ids: r.run_ids,

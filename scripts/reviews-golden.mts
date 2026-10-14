@@ -84,6 +84,11 @@ const resultsBody = (): Any => ({
     T.validateItems("compare", [{ key: "c", label: "069f · street", before: { id: "3c07/p-001", url: `${S3}/a.png`, poster: `${S3}/a.png`, label: "before" }, after: { id: "41d2/p-001", url: `${S3}/b.png`, poster: `${S3}/b.png`, label: "28 Sep sheet" }, choice: "pick_one" }]),
     T.validateItems("custom", [{ key: "r", label: "069f · street", media: { url: `${S3}/v.mp4`, poster: `${S3}/v.jpg`, seconds: 15 }, options: [1, 2, 3, 4].map((n) => ({ id: `o${n}`, url: `${S3}/o${n}.jpg`, label: `Outfit ${n}` })), choice: "rank", note: true }]),
   ].every((r) => r.ok));
+  // U10 (2026-10-14): a Sources review straight from the feed — the agency's media host is shown as it is; any other host is refused
+  const AG = "https://ascensus-storage.adam-mgmt-pro.workers.dev";
+  const feed = T.validateItems("sources", [{ key: "profile:instagram:DAbc123", label: "c123 · @chxrryxft", source: { url: `${AG}/reels/x.mp4`, poster: `${AG}/reels/x.jpg`, seconds: 12, platform: "instagram", handle: "@chxrryxft" }, choice: "use" }]);
+  const elsewhere = T.validateItems("sources", [{ key: "s", label: "s", source: { url: "https://cdn.example.com/x.mp4", poster: `http://${AG.slice(8)}/x.jpg` }, choice: "use" }]);
+  check("A U10 sources: the feed's own media host passes; another host (and http) is refused, url and poster each named", feed.ok === true && elsewhere.ok === false && (elsewhere as Any).problems.length === 2 && (elsewhere as Any).problems.every((p: string) => /our storage or the feed's own media/.test(p)), (elsewhere as Any).problems);
   const bad = T.validateItems("plan", [{ key: "a", label: "a", choice: "approve" }, { ...planItem(0) }, { ...planItem(0) }, { ...planItem(1), choice: "use" }]);
   const probs = (bad as Any).problems as string[];
   check("A plan refusals: every problem listed (source missing, a key twice, the wrong choice)", bad.ok === false && probs.some((p) => /items\[0\]\.source/.test(p)) && probs.some((p) => /used twice/.test(p)) && probs.some((p) => /items\[3\]\.choice/.test(p)), probs);
@@ -115,7 +120,7 @@ const resultsBody = (): Any => ({
   check("B the cap not passed → no warning, the plain label", L.capFit(items, d, 25).over === false);
   check("B locked plan → \"Queued\"", L.primaryOf({ ...r, status: "queued", locked_at: "x" }).label === "Queued");
   const src: Any = { kind: "sources", items: [{ key: "a" }, { key: "b" }], decisions: { items: { a: { decision: "use" } }, settings_changes: {} }, status: "waiting", locked_at: null, settings: {} };
-  check("B sources: \"Use these 1\"; none → \"Use these\" (never 0); sent → \"Sent\"", L.primaryOf(src).label === "Use these 1" && L.primaryOf({ ...src, decisions: { items: {}, settings_changes: {} } }).label === "Use these" && L.primaryOf({ ...src, status: "marked", locked_at: "x" }).label === "Sent");
+  check("B sources (U10): \"Send 1 pick\"; none → \"Send picks\" (never 0); sent → \"Sent\"", L.primaryOf(src).label === "Send 1 pick" && L.primaryOf({ ...src, decisions: { items: {}, settings_changes: {} } }).label === "Send picks" && L.primaryOf({ ...src, status: "marked", locked_at: "x" }).label === "Sent");
   const res: Any = { kind: "results", items: resultsBody().items, decisions: { items: { "41d2/p-001": { decision: "yes" } }, settings_changes: {} }, status: "waiting", locked_at: null, settings: {} };
   check("B results: \"Send 1 pick\" (the singular), 2 → \"Send 2 picks\", 0 → \"Send picks\"", L.primaryOf(res).label === "Send 1 pick" &&
     L.primaryOf({ ...res, decisions: { items: { "41d2/p-001": { decision: "yes" }, "41d2/p-002": { decision: "yes" } }, settings_changes: {} } }).label === "Send 2 picks" &&

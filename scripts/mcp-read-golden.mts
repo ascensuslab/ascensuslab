@@ -783,6 +783,13 @@ section("E trending over a fake feed");
   ok("E todo_for asks the agency model=Elena, status=all", calls.list.at(-1)?.model === "Elena" && calls.list.at(-1)?.status === "all", calls.list.at(-1));
   ok("E no signed link leaves the server", !textOf(todo).includes("SECRET") && !JSON.stringify(sc).includes("SECRET"));
   ok("E media as {index, kind, seconds, width, height}", eq((sc.items as Obj[])[0].media, [{ index: 0, kind: "video", seconds: 12.5, width: null, height: null, bytes: null }]), (sc.items as Obj[])[0].media);
+  // U10 (2026-10-14): a file on the agency's PUBLIC media host carries url + poster (a Sources review shows them; display only)
+  const AGV = "https://ascensus-storage.adam-mgmt-pro.workers.dev/r/a.mp4";
+  const AGP = "https://ascensus-storage.adam-mgmt-pro.workers.dev/r/a.jpg";
+  items["AG1"] = item("AG1", { media: [{ kind: "video", url: AGV, poster_url: AGP, width: 0, height: 0, duration_seconds: 12.5, bytes: null, content_type: "video/mp4" }] });
+  const ag = await mcp.call("get_trending_item", { id: "AG1" });
+  delete items["AG1"];
+  ok("E U10 the agency's public media host: media carries url + poster (display only); a signed host still does not", eq(((ag.structuredContent as Obj).item as Obj).media, [{ index: 0, kind: "video", seconds: 12.5, width: null, height: null, bytes: null, url: AGV, poster: AGP }]), (ag.structuredContent as Obj).item);
   const dropped = await mcp.call("list_trending", { network: "insta gram", type: "reel" });
   ok("E an invalid filter is dropped and named", eq((dropped.structuredContent as Obj).dropped_filters, ["network"]) && calls.list.at(-1)?.type === "reel" && calls.list.at(-1)?.network === undefined, dropped.structuredContent);
   const clash = await mcp.call("list_trending", { todo_for: "Elena", status: "todo" });

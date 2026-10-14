@@ -25,6 +25,8 @@
 //   compare with (Lightbox.tsx passes `onCompare`) gets the action bar under the strip — Details (secondary) and
 //   "Side by side" (primary, "Side by side ✓" while on); on → ComparePair.tsx in the media area (171 × 304 at 390 for a
 //   9:16 pair, the tags, "⇄ Swap sides" above, the shared bar under). Only the toggle leaves the mode.
+//   Review (U10, 2026-10-14 — a Sources review's reels, `pick`): the action bar under the strip carries Details (secondary)
+//   and "Pick" / "Picked ✓" (primary); the strip rings the picked thumbs.
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -34,7 +36,7 @@ import ComparePair from "@/components/lightbox/ComparePair";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
-import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, fileMetaOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
+import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, fileMetaOf, type LbDownload, type LbItem, type LbPick, type LbVariant } from "@/components/lightbox/lightboxModel";
 
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke={fill ? "none" : "currentColor"} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -48,6 +50,7 @@ const I_PLAY = "M6 4l14 8-14 8z";
 const I_PAUSE = "M6 4.5h4v15H6z M14 4.5h4v15h-4z";
 const I_DOWN = "M12 4v11 M7 10.5l5 5 5-5 M5 20h14";
 const I_EXT = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
+const I_TICK = "M5 12.5l4.5 4.5L19 7";
 
 /** the phone pair's height before its room clamps it (ComparePair measures the media area; this is the first paint) */
 const PHONE_CMP_MAX = 560;
@@ -96,7 +99,7 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   );
 }
 
-export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, startAt = 0 }: {
+export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, startAt = 0, pick }: {
   items: readonly LbItem[];
   index: number;
   onOpen: (key: string | null) => void;
@@ -111,6 +114,8 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   onCompare?: () => void;
   /** where the player that mounts starts (the time the other one was at when the mode was switched) */
   startAt?: number;
+  /** the review variant's pick (U10): the action bar carries Pick / Picked ✓ */
+  pick?: LbPick;
 }) {
   const item = items[index];
   const [info, setInfo] = useState(infoOpen);
@@ -137,7 +142,8 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   };
   const trend = variant === "trending";
   const download = () => void (onDownload ? onDownload(item) : downloadUrl(item.url));
-  const source = onCompare && !trend ? compareSourceOf(item) : null;
+  const source = onCompare && !trend && !pick ? compareSourceOf(item) : null;
+  const picked = !!pick && pick.picked(item.key);
   const cmp = compare && !!source;
   return (
     <section className="plb-root" role="dialog" aria-modal="true" aria-label={item.id} data-lightbox data-phone>
@@ -154,7 +160,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
         )}
         <span className="sp" />
         {/* the action bar (an item with an original — U9) carries Details itself; the strip's ⓘ would be the same control twice */}
-        {!source && <button type="button" className={`plb-44${info ? " on" : ""}`} aria-label={LB_COPY.details} aria-pressed={info} onClick={() => setInfo((o) => !o)}>
+        {!source && !pick && <button type="button" className={`plb-44${info ? " on" : ""}`} aria-label={LB_COPY.details} aria-pressed={info} onClick={() => setInfo((o) => !o)}>
           <span className="v">
             <Svg size={19} d={I_INFO} />
           </span>
@@ -194,7 +200,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             <button
               type="button"
               key={x.key}
-              className={`plb-th${k === index ? " on" : ""}`}
+              className={`plb-th${k === index ? " on" : ""}${pick?.picked(x.key) ? " picked" : ""}`}
               style={{ aspectRatio: (x.ar > 0 ? x.ar : 9 / 16).toFixed(4) }}
               aria-label={LB_COPY.openItem(x.id)}
               aria-current={k === index || undefined}
@@ -206,8 +212,17 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={thumbUrl(x.thumb ?? x.url, 200)} alt="" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
               )}
+              {pick?.picked(x.key) && <span className="lb-pkd" aria-hidden="true"><Svg size={9} d={I_TICK} sw={3.4} /></span>}
             </button>
           ))}
+        </div>
+      )}
+      {pick && (
+        <div className="plb-abar" data-pick-bar>
+          <ActionBar
+            secondary={{ label: LB_COPY.details, icon: <span className="w">{LB_COPY.details}</span>, onClick: () => setInfo((o) => !o) }}
+            primary={{ verb: picked ? LB_COPY.picked : LB_COPY.pick, disabled: !!pick.locked, onClick: () => !pick.locked && pick.toggle(item.key) }}
+          />
         </div>
       )}
       {source && (

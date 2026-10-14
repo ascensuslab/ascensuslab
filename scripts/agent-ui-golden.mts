@@ -54,6 +54,11 @@ const segmentsOf = named<(r: Any) => Any[]>(TplMod, "segmentsOf");
 const threadEntries = named<(r: Any[], turns?: Any[], live?: string | null) => Any[]>(TabMod, "threadEntries");
 const Thread = named<Comp>(TabMod, "Thread");
 const Composer = named<Comp>(TabMod, "Composer");
+const LbMod = await import("@/components/lightbox/Lightbox");
+const PlbMod = await import("@/components/lightbox/PhoneLightbox");
+const unwrap = (m: Any): Comp => (typeof m === "function" ? m : typeof m.default === "function" ? m.default : m.default.default);
+const Lightbox = unwrap(LbMod);
+const PhoneLightbox = unwrap(PlbMod);
 const KeyMod = await import("@/components/shell/KeyMeta");
 const initialOf = named<(n: string) => string>(KeyMod, "initialOf");
 
@@ -103,7 +108,8 @@ const tp = (r: Any, over: Any = {}): Any => ({ r, locked: false, phone: false, c
 check("A the board's columns + hints (CHANGES §4)", eq(L.BOARD_COLUMNS.map((c) => [c.label, c.hint]), [["Waiting for you", "the agent is blocked"], ["Queued", "runs going"], ["Marked", "the agent has your picks"], ["Done", null]]));
 check("A Plan columns + empty lines (CHANGES §5)", eq(L.DECISION_COLUMNS.plan.map((c) => [c.label, c.empty]), [["To mark", "All marked."], ["Approved", "Nothing approved yet."], ["Rejected", "Nothing rejected."]]));
 check("A Sources / Results / Compare columns + empty lines", eq(L.DECISION_COLUMNS.sources.map((c) => c.label), ["To look at", "Use", "Skip"]) && eq(L.DECISION_COLUMNS.results.map((c) => c.empty), ["All looked at.", "Nothing picked yet.", "Everything not picked ends up here."]) && eq(L.DECISION_COLUMNS.compare.map((c) => [c.label, c.empty]), [["To compare", "All compared."], ["Picked", "Nothing picked yet."], ["Neither", "Nothing here."]]));
-check("A the bulk buttons: Approve all · Use all · After for all; Results none", L.BULK_LABEL.plan === "Approve all" && L.BULK_LABEL.sources === "Use all" && L.BULK_LABEL.compare === "After for all" && !L.BULK_LABEL.results);
+check("A the bulk buttons: Approve all · Pick all (U10) · After for all; Results none", L.BULK_LABEL.plan === "Approve all" && L.BULK_LABEL.sources === "Pick all" && L.BULK_LABEL.compare === "After for all" && !L.BULK_LABEL.results);
+check("A U10 Sources: the filter All · Picked · Skipped + its empty lines; the tile words; \"3 picked · 27 not\", nothing at 0", eq(L.SOURCES_FILTERS.map((f) => [f.label, f.empty]), [["All", "No reels."], ["Picked", "Nothing picked yet."], ["Skipped", "Nothing skipped."]]) && eq(L.SOURCES_STATE, { todo: "", yes: "Picked", no: "Skipped" }) && L.sourcesCountLine(3, 30) === "3 picked · 27 not" && L.sourcesCountLine(0, 30) === "");
 check("A the Results actions in order", eq(L.RESULTS_ACTIONS, ["Download", "Make carousels", "Upscale", "Redo the rest"]));
 check("A the rank instruction + Clear ranking + the frame words", L.RANK_INSTRUCTION === "Click in order: first click is 1, the best. Click again to clear." && L.CLEAR_RANKING === "Clear ranking" && L.REVIEW_COPY.backTitle === "Back (esc)" && L.REVIEW_COPY.crumb === "Reviews" && L.REVIEW_COPY.sent === "Sent to the agent");
 check("A the composer (inert, the brief's placeholder) + the legend", L.REVIEW_COPY.composerPlaceholder === "The chat lives here with the in-app agent · today Claude connects over MCP" && L.REVIEW_COPY.legend === "Clip on the left, what goes with it on the right");
@@ -160,7 +166,27 @@ check("A ids set in mono in text (fde5, fde5/c-005, rv_3c1a; not 'cafe' / '2026'
     { key: "069f", label: "069f", source: { url: `${S3}/v.mp4`, poster: `${S3}/v.jpg`, seconds: 15, views: 2100000, handle: "@chxrryxft" }, done_for: [ELENA], choice: "use" },
     { key: "c3f8", label: "c3f8", source: { url: `${S3}/w.mp4`, poster: `${S3}/w.jpg` }, flag: "Two people in frame", choice: "use" }] });
   const s = html(h(SourcesBoard, { ...tp(sources), characterName: "Elena" }));
-  check("D sources: Use all; the Done badge + \"Already made for Elena\"; ▶ 2.1M; 0:15; Open 069f big; Use / Skip arias", /Use all/.test(s) && /title="Already made for Elena"/.test(s) && />Done</.test(s) && /▶ 2\.1M/.test(s) && /class="ln">0:15</.test(s) && /title="Open 069f big"/.test(s) && /aria-label="Use 069f"/.test(s) && /aria-label="Skip 069f"/.test(s));
+  check("D sources: Pick all; the Done badge + \"Already made for Elena\"; 2.1M views; ▶ 0:15; Open 069f big; Pick / Skip arias; the handle", /Pick all/.test(s) && /title="Already made for Elena"/.test(s) && />Done</.test(s) && /2\.1M views/.test(s) && /class="rv-play rest"[^]*?<i>0:15<\/i>/.test(s) && /title="Open 069f big"/.test(s) && /aria-label="Pick 069f"/.test(s) && /aria-label="Skip 069f"/.test(s) && /<b>@chxrryxft<\/b>/.test(s));
+  check("D U10 sources: ONE grid (no columns), the filter All 2 · Picked · Skipped (no zero), no <video> at rest", /data-sources-grid/.test(s) && !/class="rv-col/.test(s) && /class="rv-sgrid"/.test(s) && /All<span class="n">2<\/span>/.test(s) && />Picked<\/button>/.test(s) && />Skipped<\/button>/.test(s) && !/<video/.test(s), plain(s).slice(0, 200));
+  const marked = { ...sources, decisions: { items: { "069f": { decision: "use" }, c3f8: { decision: "skip" } }, settings_changes: {} } };
+  const sm = html(h(SourcesBoard, { ...tp(marked), characterName: "Elena" }));
+  check("D U10 sources: a pick — the ring class, the disc, \"Picked\"; a skip — dimmed class, the ✕ disc, \"Skipped\"; both stay in All", /class="rv-card rv-src yes" data-item="069f" data-col="yes" data-picked="true"/.test(sm) && /class="rv-pkd"/.test(sm) && /data-state="true">Picked</.test(sm) && /class="rv-card rv-src no" data-item="c3f8"/.test(sm) && /class="rv-skd"/.test(sm) && />Skipped</.test(sm) && /Picked<span class="n">1<\/span>/.test(sm));
+  const onlyPicked = html(h(SourcesBoard, { ...tp(marked, { col: "yes" }), characterName: "Elena" }));
+  check("D U10 sources: the Picked filter shows the pick only", /data-item="069f"/.test(onlyPicked) && !/data-item="c3f8"/.test(onlyPicked));
+  const phoneS = html(h(SourcesBoard, { ...tp(sources, { phone: true }), characterName: "Elena" }));
+  check("D U10 sources phone: two across, the ▶ is a tap-to-play button (Play 069f), still no <video> at rest", /rv-pcards two/.test(phoneS) && /aria-label="Play 069f"[^>]*data-play/.test(phoneS) && !/<video/.test(phoneS));
+  check("D U10 sources phone: segments All 2 · Picked 1 · Skipped 1", eq(segmentsOf(marked).map((x: Any) => [x.label, x.count]), [["All", 2], ["Picked", 1], ["Skipped", 1]]));
+  // the lightbox's review variant: Pick / Picked ✓ (aria-pressed), the keys with space, the panel's first row = label + handle, the strip rings the picks
+  const AG = "https://ascensus-storage.adam-mgmt-pro.workers.dev";
+  const lbItems = ["069f", "c3f8"].map((k) => ({ key: `${k}:source`, url: `${AG}/${k}.mp4`, video: true, ar: 9 / 16, ratio: "9:16", id: k, name: "@chxrryxft", sub: `${k} · street`, seconds: 12, sources: [], info: [], file: { type: "MP4" }, poster: `${AG}/${k}.jpg`, thumb: `${AG}/${k}.jpg` }));
+  const pick = { picked: (k: string) => k === "c3f8:source", toggle: () => {} };
+  const lb1 = html(h(Lightbox, { items: lbItems, openKey: "069f:source", onOpen: () => {}, variant: "review", pick }));
+  const lb2 = html(h(Lightbox, { items: lbItems, openKey: "c3f8:source", onOpen: () => {}, variant: "review", pick }));
+  check("D U10 lightbox review: \"Pick\" (not pressed) on an unpicked reel, \"Picked ✓\" (.on, pressed) on a picked one — top bar + panel row", /class="lb-btn lb-pick" title="Pick · space" aria-pressed="false" data-pick="true">Pick</.test(lb1) && /class="lb-btn lb-pick on" title="Pick · space" aria-pressed="true" data-pick="true">Picked ✓</.test(lb2) && /class="lb-pk on"[^>]*>Picked ✓</.test(lb2));
+  check("D U10 lightbox review: the keys \"← → · space · i · esc\", no Side by side, the panel's first row = label + handle", /class="keys">← → · space · i · esc</.test(lb1) && !/data-sbs/.test(lb1) && /<span class="a">069f · street<\/span><span class="b">@chxrryxft<\/span>/.test(lb1));
+  check("D U10 lightbox review: the strip rings the picked thumb (+ its check disc), not the other", /class="lb-th picked"[^]*?class="lb-pkd"/.test(lb1) && !/class="lb-th on picked"/.test(lb1));
+  const plb = html(h(PhoneLightbox, { items: lbItems, index: 1, onOpen: () => {}, variant: "review", pick }));
+  check("D U10 phone lightbox review: the action bar carries Picked ✓ + Details; the strip rings the pick", /data-pick-bar/.test(plb) && /Picked ✓/.test(plb) && /Details/.test(plb) && /class="plb-th on picked"/.test(plb));
   const r = html(h(ResultsBoard, tp(results)));
   const rt = plain(r);
   check("D results: To look at 1 · Picked 1 · Not picked 2, group headers id + place", /To look at 1/.test(rt) && /Picked 1/.test(rt) && /Not picked 2/.test(rt) && /069f Street/.test(rt) && /239d Café/.test(rt), rt.slice(0, 300));

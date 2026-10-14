@@ -26,10 +26,13 @@ type Obj = Record<string, unknown>;
 
 export const COPY_JOBS_MIGRATION = "run supabase/phase-at-copy-jobs.sql";
 export const MAX_BATCH_ITEMS = 50;
-/** items copied side by side (each copies its own files 4 lanes wide) */
-const CHUNK = 3;
-/** a chunk starts only with this much time left (a reel is one file; a big one takes tens of seconds) */
-const CHUNK_MIN_MS = 25_000;
+/** items copied side by side (each copies its own files 4 lanes wide). U10 (2026-10-14, Daniel: the batch is too slow):
+ *  3 → 6 — a batch is now only the owner's picks, copied after the Sources review */
+const CHUNK = 6;
+/** a chunk starts while any time is left (U10: 25 s → 0). The deadline (the route's budget less its margin) still ends
+ *  the loop; a chunk that outlives the function is lost only in part — its finished files are reused when the next call
+ *  (or the tick's net) resumes the batch after the lease (deadline + LEASE_MARGIN_MS) runs out */
+const CHUNK_MIN_MS = 0;
 /** the lease outlives the advancer's deadline by this much: a copy in flight when the time runs out still lands */
 const LEASE_MARGIN_MS = 60_000;
 

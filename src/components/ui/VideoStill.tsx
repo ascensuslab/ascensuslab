@@ -20,6 +20,9 @@
 // still and goes on mouseleave — the still never leaves the DOM (no flash). `playing` hands the hover to the
 // parent (a tile whose overlays — ↓, chips — must not stop the clip): it then decides, the still only plays.
 // Keyboard focus never plays; nothing autoplays at rest; never sound (sound lives in the lightbox).
+// U10 (2026-10-14, the Sources review — Daniel: "I should be able to play the videos"): `touchPlay` lets the parent's
+// `playing` play it on the phone too (a tap on the tile's ▶ — the phone has no hover); `paused` holds that video at its
+// frame (the second tap) instead of taking it away.
 // `onReady` fires once: the still is drawn, or the chain ended (GenCard / the Studio tile reveal on it).
 // `onDuration`: the length, when the probe or the hover video reads it (old rows carry none).
 // A still that does nothing (no own hover, click, drag or title) is transparent to the pointer — the parent's
@@ -179,6 +182,10 @@ export type VideoStillProps = {
   hoverPlay?: boolean;
   /** the parent's hover instead of the still's own (a tile with overlays); needs hoverPlay */
   playing?: boolean;
+  /** the phone too: the parent's `playing` plays it there (a tap-to-play tile; needs hoverPlay + playing) */
+  touchPlay?: boolean;
+  /** while playing: hold the video at its frame (it stays over the still) */
+  paused?: boolean;
   /** once: the still is drawn, or the chain ended */
   onReady?: () => void;
   /** the video's length, when the probe or the hover video reads it */
@@ -201,6 +208,8 @@ export default function VideoStill({
   style,
   hoverPlay = true,
   playing,
+  touchPlay = false,
+  paused = false,
   onReady,
   onDuration,
   at = POSTER_AT_SECONDS,
@@ -292,7 +301,7 @@ export default function VideoStill({
 
   // hover: a muted loop over the still (the parent's hover when `playing` is given)
   const phone = useIsPhone();
-  const canPlay = hoverPlay && !phone && !!src;
+  const canPlay = hoverPlay && (!phone || (touchPlay && playing !== undefined)) && !!src;
   const ownHover = canPlay && playing === undefined;
   const [hovering, setHovering] = useState(false);
   const on = canPlay && (playing ?? hovering);
@@ -366,7 +375,8 @@ export default function VideoStill({
           ref={(v) => {
             if (v) {
               v.muted = true;
-              v.play().catch(() => {});
+              if (paused) v.pause();
+              else if (v.paused) v.play().catch(() => {});
             }
           }}
           onLoadedMetadata={(e) => duration(e.currentTarget.duration)}

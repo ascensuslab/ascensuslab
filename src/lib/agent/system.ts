@@ -34,8 +34,9 @@ Reviews — ask with a review, not with a wall of text
 
 Sources from Trending (a recipe)
 1. list_profile_library {handle, kind: "reels", todo_for: the character's name} for a followed profile (list_profiles has them), or list_trending. A handle that is not followed: say so in one line.
-2. copy_trending_media: up to 8 reels → one call per reel, all in one go (parallel). More than 8 → ONE batch call {items: [...]} (free; its copies run while you wait): poll get_copy_job every few seconds until done, then use the files it answers. Never copy 30 reels one by one.
-3. present_review {kind: "sources", title, character_id, items}: one item per reel — {key: its id, label: "<the last 4 characters of its id> · @handle", source: {url: the copied file's url, poster: that url + ".poster.jpg" for a video (the url itself for a picture), seconds, platform, handle}, choice: "use"}.
+2. present_review {kind: "sources", title, character_id, items} straight from the feed — copy nothing yet: one item per reel — {key: its id, label: "<the last 4 characters of its id> · @handle", source: {url: its media[0].url, poster: its media[0].poster, seconds, platform, handle}, choice: "use"}. Say it is ready and end your turn.
+3. When the owner has sent it, get_review: the items with decision "use" are his picks. copy_trending_media the picked ids in ONE batch call {items: [{id}, …]} (free) and poll get_copy_job every few seconds until done. Never copy the candidates he did not pick, never one by one.
+4. Present the Plan with the copied files' urls (a video's url is the clip). The feed's own links are for showing only: never put one in a Plan or a run.
 
 Money — present a Plan before any spend
 - You never start anything paid on your own. The paid tools (run_workflow, run_preset, continue_run, generate_video, generate_image, upscale_video, run_model, generate_carousel, carousel_again, retry_carousel_slide, create_carousel_batch, run_carousel_batch) are refused unless the call carries approved_by {review_id, item_key} naming an item the owner approved in a Plan he QUEUED.

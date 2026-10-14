@@ -31,7 +31,12 @@ import { zipFiles } from "@/lib/zip";
 import { fetchWardrobe } from "@/lib/wardrobe";
 import {
   capFit,
+  clock,
   columnOf,
+  countsOf,
+  pressYesNo,
+  sourcesCountLine,
+  viewsWord,
   fieldsNow,
   firstName,
   isLocked,
@@ -57,13 +62,24 @@ const ext = (u: string) => (u.split("?")[0].split("#")[0].split(".").pop() ?? ""
 /** every media of a review the lightbox can open (the page's order), by the key the cards pass */
 function lightboxItems(r: ReviewRow, name: string): LbItem[] {
   const out: LbItem[] = [];
-  const add = (key: string, url: string | null | undefined, id: string, poster?: string, seconds?: number) => {
+  const add = (key: string, url: string | null | undefined, id: string, poster?: string, seconds?: number, more: Partial<LbItem> = {}) => {
     if (!url) return;
     const video = isVideo(url);
-    out.push({ key, url, video, ar: 9 / 16, ratio: "9:16", id, name, seconds: seconds ?? 0, sources: [], info: [], file: { type: (ext(url) || (video ? "mp4" : "png")).toUpperCase() }, poster, thumb: poster ?? null });
+    out.push({ key, url, video, ar: 9 / 16, ratio: "9:16", id, name, seconds: seconds ?? 0, sources: [], info: [], file: { type: (ext(url) || (video ? "mp4" : "png")).toUpperCase() }, poster, thumb: poster ?? null, ...more });
   };
   if (r.kind === "plan") for (const it of r.items as PlanItem[]) add(`${it.key}:source`, it.source.url, splitLabel(it.label).id, it.source.poster, it.source.seconds);
-  if (r.kind === "sources") for (const it of r.items as SourcesItem[]) add(`${it.key}:source`, it.source.url, splitLabel(it.label).id, it.source.poster, it.source.seconds);
+  // U10: a Sources reel opens in the review variant — its handle as the name, its label as the panel's first row
+  if (r.kind === "sources") {
+    for (const it of r.items as SourcesItem[]) {
+      const handle = it.source.handle ? (it.source.handle.startsWith("@") ? it.source.handle : `@${it.source.handle}`) : name;
+      const info = [
+        ...(it.source.platform ? [{ label: "Platform", value: capFirst(it.source.platform) }] : []),
+        ...(it.source.views != null && it.source.views !== "" ? [{ label: "Views", value: viewsWord(it.source.views) }] : []),
+        ...(clock(it.source.seconds) ? [{ label: "Length", value: clock(it.source.seconds)! }] : []),
+      ];
+      add(`${it.key}:source`, it.source.url, splitLabel(it.label).id, it.source.poster, it.source.seconds, { name: handle, sub: it.label, info });
+    }
+  }
   if (r.kind === "results") for (const it of r.items as ResultsItem[]) for (const o of it.outputs) if (o.status === "done") add(o.id, o.url, o.id, o.poster);
   if (r.kind === "custom") for (const it of r.items as CustomItem[]) if (it.media) add(`${it.key}:source`, it.media.url, splitLabel(it.label).id, it.media.poster, it.media.seconds);
   return out;
@@ -233,6 +249,7 @@ export default function ReviewPage({ id }: { id: string }) {
     locked,
     phone,
     col,
+    setCol,
     mark: (items: Record<string, ItemDecision | null>) => !locked && h.mark(items),
     openBig: (key) => setOpenKey(key),
     pickOutfit: (it) => {
@@ -288,7 +305,26 @@ export default function ReviewPage({ id }: { id: string }) {
     r.kind === "results" ? <ResultsBoard {...tp} /> :
     r.kind === "compare" ? <CompareBoard {...tp} /> : <CustomList {...tp} />;
   const lbItems = lightboxItems(r, r.model ?? n.workflow ?? "");
-  const lightbox = openKey && lbItems.some((x) => x.key === openKey) ? <Lightbox items={lbItems} openKey={openKey} onOpen={setOpenKey} /> : null;
+  // U10: a Sources reel's lightbox picks it (Space, the top bar, the panel, the phone's action bar) through the same marks
+  const keyOf = (lbKey: string) => lbKey.replace(/:source$/, "");
+  const pick =
+    r.kind === "sources"
+      ? {
+          picked: (k: string) => columnOf("sources", r.decisions.items?.[keyOf(k)]) === "yes",
+          toggle: (k: string) => {
+            if (locked) return;
+            const key = keyOf(k);
+            h.mark({ [key]: pressYesNo("sources", r.decisions.items?.[key], "yes") });
+          },
+          locked,
+        }
+      : undefined;
+  const lightbox =
+    openKey && lbItems.some((x) => x.key === openKey) ? (
+      <Lightbox items={lbItems} openKey={openKey} onOpen={setOpenKey} variant={pick ? "review" : "feed"} pick={pick} />
+    ) : null;
+  const counts = countsOf(r);
+  const pickLine = r.kind === "sources" ? sourcesCountLine(counts.yes, counts.total) : "";
   const stateNode = (
     <>
       {word}
@@ -302,7 +338,7 @@ export default function ReviewPage({ id }: { id: string }) {
     return (
       <div className="rv-root" data-review-page={r.id} data-kind={r.kind} data-state={r.status}>
         <div className="rv-pset"><SettingsCells r={r} names={names} locked={locked} setting={h.setting} phone /></div>
-        <div className="rv-pstate">{stateNode}{overCap && <span className="warn">{overCap}</span>}</div>
+        <div className="rv-pstate">{stateNode}{overCap && <span className="warn">{overCap}</span>}{pickLine && <span className="cnt ag-tnum" data-pick-count>{pickLine}</span>}</div>
         {segs.length > 0 && (
           <div className="rv-psegs">
             <Segmented label={REVIEW_COPY.decisionGroup} size={36} fill value={col} onChange={(k) => setCol(k as DecisionColumnKey)} items={segs.map((s) => ({ key: s.key, label: s.label, count: s.count || undefined }))} />
@@ -346,6 +382,7 @@ export default function ReviewPage({ id }: { id: string }) {
         <SettingsCells r={r} names={names} locked={locked} setting={h.setting} phone={false} />
         <span className="rv-spacer" />
         {overCap && <div className="rv-cell warn" data-over-cap>{overCap}</div>}
+        {pickLine && <div className="rv-cell cnt plain ag-tnum" data-pick-count>{pickLine}</div>}
         {r.kind === "results" && (
           <div className="rv-cell acts">
             {RESULTS_ACTIONS.map((a) => (

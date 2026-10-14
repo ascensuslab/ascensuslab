@@ -7,8 +7,21 @@
 
 import { isOwnStorageUrl } from "@/lib/media";
 
-/** "feed" = an output (Made from + Info, Open workflow); "trending" = a reel (Reel rows, Open original ↗). */
-export type LbVariant = "feed" | "trending";
+/** "feed" = an output (Made from + Info, Open workflow); "trending" = a reel (Reel rows, Open original ↗); "review" = a
+ *  Sources review's reel (U10, 2026-10-14 — Daniel: "when in the lightbox I need to be able to select whether I want to copy
+ *  that one or not"): the top bar's Pick / Picked ✓, the panel's first row repeats it, Space toggles it, the strip rings
+ *  the picks; the phone's action bar carries it. */
+export type LbVariant = "feed" | "trending" | "review";
+
+/** The review variant's pick (the page owns the marks: the same PATCH as its tiles, one at a time). */
+export type LbPick = {
+  /** the item (by LbItem.key) is picked */
+  picked: (key: string) => boolean;
+  /** pick it, or take the pick back */
+  toggle: (key: string) => void;
+  /** the review is sent / locked: the state shows, the button does nothing */
+  locked?: boolean;
+};
 
 /** A "Made from" row (44 px): a 28 px thumb, the label ("Clip", "Face") and its meta ("clip01.mp4 · 0:12"). */
 /** `url` = the ORIGINAL file (Daniel, 2026-10-12: "when I click on the sources or references used it should open them in a
@@ -114,6 +127,12 @@ export const LB_COPY = {
   tipPrev: "Previous · ←",
   tipNext: "Next · →",
   of: (i: number, n: number) => `${i} of ${n}`,
+  // U10 the review variant (the brief's words)
+  pick: "Pick",
+  picked: "Picked ✓",
+  tipPick: "Pick · space",
+  keysReview: "← → · space · i · esc",
+  keysReviewOne: "space · i · esc",
   // the phone (phone CHANGES §1 "Lightbox" / "Details sheet")
   close: "Close",
   openItem: (id: string) => `Open ${id}`,

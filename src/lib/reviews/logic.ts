@@ -115,11 +115,23 @@ export const DECISION_COLUMNS: Record<Exclude<ReviewKind, "custom">, { key: Deci
   ],
 };
 /** the first column's bulk button (Plan "Approve all", Sources "Use all", Compare "After for all"; Results has none) */
-export const BULK_LABEL: Partial<Record<ReviewKind, string>> = { plan: "Approve all", sources: "Use all", compare: "After for all" };
+export const BULK_LABEL: Partial<Record<ReviewKind, string>> = { plan: "Approve all", sources: "Pick all", compare: "After for all" };
+/** U10 (2026-10-14, Daniel's Sources review): ONE grid of every reel at full width — no columns; this filter above it
+ *  ("All 30 · Picked 3 · Skipped 1") filters the same grid (the phone: the same three as its segments). The keys are the
+ *  decision columns' (todo = All). */
+export const SOURCES_FILTERS: { key: DecisionColumnKey; label: string; empty: string }[] = [
+  { key: "todo", label: "All", empty: "No reels." },
+  { key: "yes", label: "Picked", empty: "Nothing picked yet." },
+  { key: "no", label: "Skipped", empty: "Nothing skipped." },
+];
+/** the tile's footer word for its mark (U10: "Picked" / "Skipped"; nothing while undecided) */
+export const SOURCES_STATE: Record<DecisionColumnKey, string> = { todo: "", yes: "Picked", no: "Skipped" };
+/** the Sources count beside the primary: "3 picked · 27 not" (U10); nothing until one is picked — never a zero */
+export const sourcesCountLine = (picked: number, total: number): string => (picked > 0 ? `${picked} picked · ${total - picked} not` : "");
 /** the yes / no words per template: the decision stored, the button's title */
 export const YES_NO: Record<"plan" | "sources" | "results", { yes: "approved" | "use" | "yes"; no: "rejected" | "skip" | "no"; yesTitle: string; noTitle: string }> = {
   plan: { yes: "approved", no: "rejected", yesTitle: "Approve", noTitle: "Reject" },
-  sources: { yes: "use", no: "skip", yesTitle: "Use", noTitle: "Skip" },
+  sources: { yes: "use", no: "skip", yesTitle: "Pick", noTitle: "Skip" },
   results: { yes: "yes", no: "no", yesTitle: "Pick", noTitle: "No" },
 };
 export const yesAria = (kind: "plan" | "sources" | "results", what: string) =>
@@ -384,7 +396,6 @@ export function primaryOf(r: Pick<ReviewRow, "kind" | "items" | "decisions" | "s
     return { label: usd != null && usd > 0 ? `${head} · ${approx(usd)}` : head, live: true, count: n, usd: usd != null && usd > 0 ? usd : null };
   }
   if (locked) return { label: "Sent", live: false, count: c.yes, usd: null };
-  if (r.kind === "sources") return c.yes ? { label: `Use these ${c.yes}`, live: true, count: c.yes, usd: null } : { label: "Use these", live: false, count: 0, usd: null };
   if (r.kind === "custom") {
     const rank = (r.items as CustomItem[]).every((it) => it.choice === "rank");
     if (rank) return c.yes ? { label: `Send rankings · ${c.yes} of ${c.total}`, live: true, count: c.yes, usd: null } : { label: "Send rankings", live: false, count: 0, usd: null };

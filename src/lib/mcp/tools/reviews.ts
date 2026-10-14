@@ -30,8 +30,10 @@ const ITEMS_DESCRIPTION =
   "jacket · (was black dress)\"), prompt? (shown folded), estimate_usd? (this item's price from run_workflow dry_run — the app sums the " +
   "approved ones), flag? (\"Two people in frame\"), inputs? (this item's values for the workflow, as run_workflow items[i]; without it the " +
   "app sends clip / photo + the character for the system workflows), choice: \"approve\"}.\n" +
-  "- sources (\"use\"): {key, label, source: {url, poster, seconds?, platform?, handle?, views?}, done_for?: [character ids already made " +
-  "for — the Done badge], flag?, choice: \"use\"}.\n" +
+  "- sources (\"use\"): {key (the feed item's id — the picks come back by it), label, source: {url, poster, seconds?, platform?, " +
+  "handle?, views?}, done_for?: [character ids already made for — the Done badge], flag?, choice: \"use\"}. url / poster = the feed " +
+  "item's media[].url / poster exactly as list_trending / list_profile_library give them (no copies first — the owner picks, then " +
+  "copy_trending_media copies only the picks in one batch), or files on our storage.\n" +
   "- results (\"yes_no\"): {key, label, source: {url, poster}, outputs: [{id (the display id, e.g. \"41d2/p-003\"), url (null when failed), " +
   "poster?, label? (\"before\", \"corrected · 28 Sep sheet\"), status: done|failed, error?}], choice: \"yes_no\"} — one mark per output.\n" +
   "- compare (\"pick_one\"): {key, label, before: {id, url, poster, label}, after: {id, url, poster, label}, choice: \"pick_one\"} — " +
@@ -42,7 +44,7 @@ const ITEMS_DESCRIPTION =
 export const REVIEWS_SHAPES = {
   present_review: {
     kind: z.enum(REVIEW_KINDS).describe(
-      "sources = pick what to work from (Use / Skip, \"Use these N\"); plan = before spending (approve / reject per item, the outfit per " +
+      "sources = pick what to work from (Pick / Skip, \"Send N picks\"; straight from the feed's URLs — copy the picks after); plan = before spending (approve / reject per item, the outfit per " +
         "item, settings once; the owner's Queue runs ONE workflow run of the approved items); results = after a run (yes / no per output, " +
         "next to its source); compare = before / after pairs; custom = your own arrangement of the same blocks.",
     ),

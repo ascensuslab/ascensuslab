@@ -32,6 +32,7 @@ import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { answer } from "@/lib/mcp/tools/read";
 import { agencyNames } from "@/lib/trending/agencyNames";
 import { copyItemMedia, MAX_COPY_FILES } from "@/lib/trending/copy";
+import { isDisplayableSourceUrl } from "@/lib/trending/mediaHosts";
 import { doneFor } from "@/lib/trending/format";
 import { HANDLE_RE, ITEM_ID_RE, NETWORK_RE, readQuery } from "@/lib/trending/shape";
 import { getSource, TrendingSourceError, type TrendingSource } from "@/lib/trending/source";
@@ -55,8 +56,10 @@ const DEPS: TrendingDeps = { source: getSource, copy: copyItemMedia };
 const MOCK_NOTE =
   "source \"mock\": the agency's API is not configured on this server — these items are a stand-in built from the user's own storage.";
 
-/** An item as the agent reads it — its files as {index, kind, seconds, width, height} (copy one by index; the
- *  feed's signed links never leave the server). width / height null = unknown. */
+/** An item as the agent reads it — its files as {index, kind, seconds, width, height} (copy one by index). width / height
+ *  null = unknown. U10 (2026-10-14): a file on the agency's public media host (or our own storage — the mock) also carries
+ *  `url` and `poster` (a picture: its own url) — for a Sources review's tiles only, DISPLAY ONLY (the owner looks, then the
+ *  picks are copied); any other link (a signed one) still never leaves the server. */
 export function itemView(i: TrendingItem): Obj {
   return {
     id: i.id,
@@ -75,14 +78,20 @@ export function itemView(i: TrendingItem): Obj {
     created_at: i.created_at,
     ...(i.source ? { found_via: i.source } : {}),
     ...(i.profile ? { profile: i.profile.handle } : {}),
-    media: i.media.map((m, index) => ({
-      index,
-      kind: m.kind,
-      seconds: m.duration_seconds,
-      width: m.width || null,
-      height: m.height || null,
-      bytes: m.bytes,
-    })),
+    media: i.media.map((m, index) => {
+      const shown = isDisplayableSourceUrl(m.url);
+      const poster = m.kind === "image" ? m.url : m.poster_url;
+      return {
+        index,
+        kind: m.kind,
+        seconds: m.duration_seconds,
+        width: m.width || null,
+        height: m.height || null,
+        bytes: m.bytes,
+        ...(shown ? { url: m.url } : {}),
+        ...(shown && poster && isDisplayableSourceUrl(poster) ? { poster } : {}),
+      };
+    }),
   };
 }
 
@@ -472,9 +481,10 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
       description:
         "The agency's trending feed (reels and carousels), newest first, one page. Each item: id, type, network, author_handle, " +
         "caption, model / models (assigned), models_done (done for, by agency model name), done_for (the character ids it was made " +
-        "for — mark_done), status, media [{index, kind, seconds, width, height}]. " +
+        "for — mark_done), status, media [{index, kind, seconds, width, height, url?, poster?}]. " +
         "For one model's work queue use todo_for=\"<model>\" (filtered here: the page may hold fewer items; follow next_cursor). " +
-        "To use an item's files, copy them first with copy_trending_media. " + MOCK_NOTE,
+        "media[].url / poster are for SHOWING only: present a Sources review straight from them (no copies); copy just the owner's " +
+        "picks afterwards with copy_trending_media (one batch) — every run takes the copies, never these links. " + MOCK_NOTE,
       inputSchema: TRENDING_SHAPES.list_trending,
       annotations: { readOnlyHint: true },
     },
@@ -561,7 +571,8 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
       title: "List profile library",
       description:
         "One followed profile's reels (kind \"reels\") or photo / carousel posts (kind \"posts\"), newest first, one page — items " +
-        "shaped like list_trending's. todo_for=\"<model>\" keeps the items not yet done for that model.",
+        "shaped like list_trending's (media[].url / poster: show them in a Sources review as they are; copy only the picks). " +
+        "todo_for=\"<model>\" keeps the items not yet done for that model.",
       inputSchema: TRENDING_SHAPES.list_profile_library,
       annotations: { readOnlyHint: true },
     },
@@ -574,8 +585,10 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
       title: "Copy trending media",
       description:
         "Copy an item's files (originals, untouched) onto the user's storage — needed before any generate: Realstagram only uses " +
-        "its own files. With `id`: copied now, answers files [{index, url, kind, width, height, seconds, name, bytes}]. With `items` " +
-        `(1–${MAX_BATCH_ITEMS}, e.g. a profile's reels): answers at once with job_id, the copies run in the background — get_copy_job ` +
+        "its own files. Copy what the owner PICKED, not the candidates: a Sources review shows the feed's own media[].url / poster, " +
+        "and its picks (get_review) are then copied in ONE `items` batch. " +
+        "With `id`: copied now, answers files [{index, url, kind, width, height, seconds, name, bytes}]. With `items` " +
+        `(1–${MAX_BATCH_ITEMS}, e.g. the picked reels): answers at once with job_id, the copies run in the background — get_copy_job ` +
         "reports progress and each item's files. A second copy of the same file reuses the first (free). Items are re-read from the " +
         "feed by id; an expired link says so — try again after a minute.",
       inputSchema: TRENDING_SHAPES.copy_trending_media,

@@ -58,9 +58,12 @@ are marked ⁺.
   "flag": "Two people in frame",            // ⁺ drawn on the clip
   "inputs": { "clip": "…", "characters": [{ "characterId": "…" }] },  // ⁺ this item's run values; else derived
   "choice": "approve" }
-// sources  (choice "use")
-{ "key": "069f", "label": "069f", "source": { "url": "…mp4", "poster": "…jpg", "seconds": 15, "platform": "instagram",
-  "handle": "@chxrryxft", "views": 2100000 /* ⁺ */ }, "done_for": ["<character id>"], "choice": "use" }
+// sources  (choice "use") — U10 (2026-10-14): url / poster = the feed item's media[].url / poster AS THE FEED GIVES THEM
+// (the agency's media host, src/lib/trending/mediaHosts.ts — display only) or our storage; any other host is refused.
+// key = the feed item's id; get_review answers `picked` (those keys, in order) — copy only them, one batch.
+{ "key": "profile:instagram:DAbc123", "label": "c123 · @chxrryxft", "source": { "url": "https://ascensus-storage…/x.mp4",
+  "poster": "…jpg", "seconds": 15, "platform": "instagram", "handle": "@chxrryxft", "views": 2100000 /* ⁺ */ },
+  "done_for": ["<character id>"], "choice": "use" }
 // results  (choice "yes_no", one mark per output id)
 { "key": "069f", "label": "069f · street", "source": { "url": "…", "poster": "…" },
   "outputs": [{ "id": "41d2/p-041", "url": "…png", "label": "before", "status": "done" },
@@ -105,6 +108,17 @@ the user's queued plans; when the plan's run (the batch parent) has ended: the p
 failed with its error), `spent_usd` from the run's cost, the note "Run fde5 settled: 26 finished, 2 failed, $19.84." Made
 once (a Results review holding that run id). In trigger mode, and for a run that ended in the tick, the read path
 (`settleDue` on the list / one review / get_review) does the same.
+
+## Sources, as built in U10 (2026-10-14 — Daniel: "the selection needs to be more visible, I should be able to play the videos")
+- The loop: list the reels → present the Sources review from the feed's own URLs (no copies) → the owner picks → get_review
+  `picked` → copy_trending_media `{items}` ONE batch (6 side by side) → the Plan with the copies. Nothing on the server ever
+  fetches a feed URL from a review (every run still takes only our own files).
+- The page: ONE grid of every reel at full width (no columns), tiles ≥ 280 px (4 a row at 1440; 2 on the phone), 9:16, the
+  real poster; the filter All · Picked · Skipped above it; ✓ = Picked (a 2 px --m-ink ring + a 24 px ink disc + "Picked"),
+  ✕ = Skipped (55 % + a small ✕ disc), again = undo; "3 picked · 27 not" beside the primary "Send 3 picks"; hover plays the
+  clip muted (desktop), a tap on ▶ plays / pauses it (phone), elsewhere opens the lightbox.
+- The lightbox (`variant: "review"` + `pick`): "Pick" / "Picked ✓" in the top bar and the panel's first row, Space toggles,
+  ← → in the review's order, Esc back with the marks; the strip rings the picks; the phone's action bar carries it.
 
 ## The UI (`src/components/agent/`)
 `/agent` = the tab (Thread; `?view=reviews` = the board), `/agent/reviews/[id]` = an opened review. See the slice NOTES

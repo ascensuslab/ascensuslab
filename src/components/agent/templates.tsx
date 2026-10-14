@@ -7,7 +7,9 @@
 // open the media big (the Panel lightbox), a note back to the agent. Pure on the review + the handlers: ReviewPage wires
 // them (the golden renders these).
 import { useState, type ReactNode } from "react";
-import { Icon, Media, useCopy } from "@/components/agent/parts";
+import { Icon, isVideo, Media, useCopy } from "@/components/agent/parts";
+import VideoStill from "@/components/ui/VideoStill";
+import Segmented from "@/components/shell/Segmented";
 import {
   approx,
   BULK_LABEL,
@@ -30,6 +32,8 @@ import {
   pressYesNo,
   REVIEW_COPY,
   resultsColumns,
+  SOURCES_FILTERS,
+  SOURCES_STATE,
   splitLabel,
   viewsWord,
   yesAria,
@@ -42,8 +46,10 @@ export type TemplateProps = {
   r: ReviewRow;
   locked: boolean;
   phone: boolean;
-  /** the phone's one decision column */
+  /** the phone's one decision column (Sources: the filter on both — todo = All) */
   col: DecisionColumnKey;
+  /** Sources' desktop filter sets it (U10) */
+  setCol?: (k: DecisionColumnKey) => void;
   mark: (items: Record<string, ItemDecision | null>) => void;
   openBig: (key: string) => void;
   /** a plan's folder tile → the Library (U5's openLibrary) */
@@ -244,27 +250,54 @@ export function PlanBoard(p: TemplateProps) {
   );
 }
 
-// ── Sources (CHANGES §5 "Sources") ────────────────────────────────────────────────────────────────────────────────
-function ReelCard({ it, p, characterName }: { it: SourcesItem; p: TemplateProps; characterName: string }) {
+// ── Sources (CHANGES §5 "Sources"; U10 2026-10-14 — Daniel: "I can't really see well here … the selection needs to be
+// more visible, I should be able to play the videos"): ONE grid of every reel at full width, no columns (Fable's layout
+// call on his screenshot) — tiles ≥ 280 px on the desktop (4 a row at 1440), 2 a row on the phone, 9:16, the real poster.
+// A filter above it (All · Picked · Skipped) filters the same grid. Picking happens ON the tile (and in the lightbox):
+// ✓ = Picked (a 2 px --m-ink ring + a 24 px ink disc with the check, the footer word "Picked"), ✕ = Skipped (the media
+// at 55 % + a small ✕ disc); pressing again undoes. The clip plays muted on hover (desktop) or on a tap on its ▶ (the
+// phone; a second tap pauses) — VideoStill's own player; a tap / click elsewhere on the media opens the lightbox.
+function SourceTile({ it, p, characterName }: { it: SourcesItem; p: TemplateProps; characterName: string }) {
   const d = dec(p.r, it.key);
   const col = columnOf("sources", d);
   const { id } = splitLabel(it.label);
   const done = !!p.r.character_id && (it.done_for ?? []).includes(p.r.character_id);
   const [noteOpen, setNoteOpen] = useNote();
+  const [hover, setHover] = useState(false);
+  const [play, setPlay] = useState<"off" | "on" | "paused">("off");
+  const video = isVideo(it.source.url);
+  const handle = it.source.handle ? (it.source.handle.startsWith("@") ? it.source.handle : `@${it.source.handle}`) : null;
+  const len = clock(it.source.seconds);
+  const views = it.source.views != null && it.source.views !== "" ? viewsWord(it.source.views) : null;
+  const insta = (it.source.platform ?? "instagram").toLowerCase().includes("insta");
   return (
-    <div className="rv-card" data-item={it.key} data-col={col}>
-      <a href="#" className={`rv-media rv-reel big${col === "no" ? " rv-no" : ""}`} title={REVIEW_COPY.openBig(id)} aria-label={REVIEW_COPY.openBig(id)}
-        onClick={(e) => { e.preventDefault(); p.openBig(`${it.key}:source`); }}>
-        <Media url={it.source.url} poster={it.source.poster} alt={`Reel ${id}`} />
+    <div className={`rv-card rv-src ${col}`} data-item={it.key} data-col={col} data-picked={col === "yes" || undefined}>
+      <div className="rv-media rv-reel" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+        {video ? (
+          <VideoStill src={it.source.url} poster={it.source.poster} thumbWidth={400} hoverPlay playing={p.phone ? play !== "off" : hover} touchPlay={p.phone} paused={p.phone && play === "paused"} />
+        ) : (
+          <Media url={it.source.url} poster={it.source.poster} alt={`Reel ${id}`} />
+        )}
         <span className="tg" /><span className="bg" />
-        {(it.source.platform ?? "instagram").toLowerCase().includes("insta") && <span className="gl">{Icon.insta(14, 1.8)}</span>}
+        <span className="hd">{insta && Icon.insta(14, 1.8)}{handle && <b>{handle}</b>}</span>
         {done && <span className="rv-done" title={`Already made for ${characterName}`}>{Icon.tick(9, 3.2)}Done</span>}
         {it.flag && <span className="fl">{it.flag}</span>}
-        {it.source.views != null && it.source.views !== "" && <span className="vw">{p.phone ? <>{Icon.play(8)} {viewsWord(it.source.views)}</> : `▶ ${viewsWord(it.source.views)}`}</span>}
-        {clock(it.source.seconds) && <span className="ln">{clock(it.source.seconds)}</span>}
-      </a>
+        {views && <span className="vw">{`${views} views`}</span>}
+        <a href="#" className="rv-hit" title={REVIEW_COPY.openBig(id)} aria-label={REVIEW_COPY.openBig(id)} onClick={(e) => { e.preventDefault(); p.openBig(`${it.key}:source`); }} />
+        {video && p.phone ? (
+          <button type="button" className="rv-play" aria-label={`${play === "on" ? "Pause" : "Play"} ${id}`} aria-pressed={play === "on"} data-play
+            onClick={() => setPlay((s) => (s === "on" ? "paused" : "on"))}>
+            <span>{play === "on" ? Icon.pause(9) : Icon.play(9)}{len && <i>{len}</i>}</span>
+          </button>
+        ) : video ? (
+          <span className="rv-play rest" aria-hidden="true"><span>{Icon.play(9)}{len && <i>{len}</i>}</span></span>
+        ) : null}
+        {col === "yes" && <span className="rv-pkd" aria-hidden="true">{Icon.tick(13, 3)}</span>}
+        {col === "no" && <span className="rv-skd" aria-hidden="true">{Icon.cross(9, 3)}</span>}
+      </div>
       <div className="rv-act-row">
         <CopyId id={id} />
+        {SOURCES_STATE[col] && <span className={`rv-st ${col}`} data-state>{SOURCES_STATE[col]}</span>}
         <span style={{ marginLeft: "auto", display: "flex" }}><NoteToggleInline open={noteOpen} setOpen={setNoteOpen} has={!!d.note} locked={p.locked} /></span>
         <YesNo kind="sources" d={d} what={id} phone={p.phone} onPress={(w) => !p.locked && p.mark({ [it.key]: pressYesNo("sources", d, w) })} />
       </div>
@@ -276,29 +309,34 @@ function ReelCard({ it, p, characterName }: { it: SourcesItem; p: TemplateProps;
 export function SourcesBoard(p: TemplateProps & { characterName: string }) {
   const items = p.r.items as SourcesItem[];
   const cols = columnsOf("sources", items, p.r.decisions);
-  const words = DECISION_COLUMNS.sources;
+  const shown = p.col === "todo" ? items : (cols[p.col] as SourcesItem[]);
+  const empty = shown.length ? null : SOURCES_FILTERS.find((f) => f.key === p.col)!.empty;
   const doBulk = () => p.mark(bulkYes("sources", items, p.r.decisions));
-  const bulk = !p.locked && cols.todo.length > 0 ? <button type="button" className="rv-bulk" onClick={doBulk} data-bulk>{BULK_LABEL.sources}</button> : null;
-  const cards = (k: DecisionColumnKey) => cols[k].map((it) => <ReelCard key={it.key} it={it as SourcesItem} p={p} characterName={p.characterName} />);
+  const canBulk = !p.locked && cols.todo.length > 0;
+  const tiles = shown.map((it) => <SourceTile key={it.key} it={it} p={p} characterName={p.characterName} />);
   if (p.phone) {
-    const k = p.col;
     return (
-      <PhoneColumn two bulk={k === "todo" && bulk ? <button type="button" onClick={doBulk} data-bulk><span>{BULK_LABEL.sources}</span></button> : null}
-        empty={cols[k].length ? null : words.find((w) => w.key === k)!.empty}>
-        {cards(k)}
+      <PhoneColumn two bulk={p.col === "todo" && canBulk ? <button type="button" onClick={doBulk} data-bulk><span>{BULK_LABEL.sources}</span></button> : null} empty={empty}>
+        {tiles}
       </PhoneColumn>
     );
   }
   return (
-    <div className="rv-body">
-      {words.map((w, i) => (
-        <Column key={w.key} k={w.key} label={w.label} count={cols[w.key].length} gridCols={[3, 4, 2][i]}
-          right={w.key === "todo" ? bulk : null} empty={cols[w.key].length ? null : w.empty}>
-          {cards(w.key)}
-        </Column>
-      ))}
+    <div className="rv-sbody" data-sources-grid>
+      <div className="rv-sfilter">
+        <Segmented label="Show" value={p.col} onChange={(k) => p.setCol?.(k as DecisionColumnKey)}
+          items={sourcesSegments(p.r).map((s) => ({ key: s.key, label: s.label, count: s.count || undefined }))} />
+        {canBulk && <button type="button" className="rv-bulk" onClick={doBulk} data-bulk>{BULK_LABEL.sources}</button>}
+      </div>
+      <div className="rv-sscroll">{empty ? <div className="rv-empty">{empty}</div> : <div className="rv-sgrid">{tiles}</div>}</div>
     </div>
   );
+}
+
+/** the Sources filter's segments with their counts (All = every reel) — the desktop filter and the phone's segments */
+export function sourcesSegments(r: ReviewRow): { key: DecisionColumnKey; label: string; count: number }[] {
+  const c = countsOf(r);
+  return SOURCES_FILTERS.map((f) => ({ key: f.key, label: f.label, count: f.key === "todo" ? c.total : f.key === "yes" ? c.yes : c.no }));
 }
 
 // ── Results (CHANGES §6 "Results") ────────────────────────────────────────────────────────────────────────────────
@@ -559,6 +597,7 @@ export function CustomList(p: TemplateProps) {
 /** The phone's decision segments ("To mark 5 · Approved 10 · Rejected 1"); the counts cover every item. */
 export function segmentsOf(r: ReviewRow): { key: DecisionColumnKey; label: string; count: number }[] {
   if (r.kind === "custom") return [];
+  if (r.kind === "sources") return sourcesSegments(r);
   const c = countsOf(r);
   return DECISION_COLUMNS[r.kind].map((w) => ({ key: w.key, label: w.label, count: w.key === "todo" ? c.todo : w.key === "yes" ? c.yes : c.no }));
 }

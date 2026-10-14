@@ -9,7 +9,10 @@
 //   inputs          (plan) the item's own values for the workflow (run_workflow's items[i]); without it the app derives
 //                   them for the system workflows (builtin:video: clip + the character; builtin:image: photo + the character)
 //   outputs[].url   (results) null for a failed output (results.json has url null there)
+// U10 (2026-10-14): a Sources item's url / poster are our own storage OR the agency feed's media host as the feed gives
+// them (src/lib/trending/mediaHosts.ts — display only; the picks are copied after the owner sends them).
 import { z } from "zod";
+import { AGENCY_MEDIA_HOSTS, isDisplayableSourceUrl } from "@/lib/trending/mediaHosts";
 
 export const REVIEW_KINDS = ["sources", "plan", "results", "compare", "custom"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
@@ -232,6 +235,12 @@ export function validateItems(kind: ReviewKind, items: readonly unknown[]): { ok
         if (outputIds.has(o.id)) problems.push(`items[${i}].outputs: the output id "${o.id}" is used twice`);
         outputIds.add(o.id);
         if (o.status === "done" && !o.url) problems.push(`items[${i}].outputs["${o.id}"]: a done output has its url`);
+      }
+    }
+    if (kind === "sources") {
+      const src = (it as SourcesItem).source;
+      for (const [f, u] of [["url", src.url], ["poster", src.poster]] as const) {
+        if (!isDisplayableSourceUrl(u)) problems.push(`items[${i}].source.${f}: a file on our storage or the feed's own media (${AGENCY_MEDIA_HOSTS.join(", ")}) — use the feed item's media[].url / poster as list_trending gives them, or a copy`);
       }
     }
     if (kind === "custom") {

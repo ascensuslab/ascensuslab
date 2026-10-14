@@ -24,6 +24,11 @@
 //     "← → · i · c · esc"; c toggles it. Compare on → ComparePair.tsx in place of the player (Original | Output, each
 //     with its own controls, one shared "Together" bar; space = the shared ▶ / ⏸). The mode is kept for the lightbox's session (→ to an item without an original shows the output alone;
 //     the next one with an original compares again); a fresh open starts with it off.
+//   - Review (U10, 2026-10-14 — a Sources review's reels; `variant: "review"` + `pick`): the top bar gets "Pick" /
+//     "Picked ✓" before Details (the .lb-btn look with its word, .on + aria-pressed while picked), the keys read
+//     "← → · space · i · esc" and Space toggles the pick (the video plays / pauses on a click); the panel's first row is the
+//     reel's label + handle with the same toggle; the strip rings the picked thumbs (a 2 px ink ring + a check disc). The
+//     page owns the marks (its PATCH, one at a time); Esc returns to it with them kept.
 //   - Phone (below 700 px): PhoneLightbox.tsx — the phone package's full-screen layer with the details sheet.
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -49,10 +54,11 @@ import {
   stripWindowOf,
   type LbDownload,
   type LbItem,
+  type LbPick,
   type LbVariant,
 } from "@/components/lightbox/lightboxModel";
 
-export type { LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
+export type { LbItem, LbPick, LbVariant } from "@/components/lightbox/lightboxModel";
 
 // ── the icons (SharpLightbox.dc.html, verbatim paths) ──
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
@@ -74,6 +80,8 @@ const I_SPARK = "M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9
 const I_WF = "M4 4.5h6.5v5H4z M13.5 14.5H20v5h-6.5z M7.25 9.5v4.5a3 3 0 0 0 3 3h3.25";
 const I_EXT = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
 const I_COPY = "M9 9h10v11H9z M5 15V4h10";
+// the review variant: a picked thumb's check (the review tiles' tick)
+const I_TICK = "M5 12.5l4.5 4.5L19 7";
 // Side by side: two rounded rectangles side by side (sbs-mock A's icon: rects 3,4 8×16 and 13,4 8×16, rx 1.5)
 const I_SBS =
   "M4.5 4h5A1.5 1.5 0 0 1 11 5.5v13A1.5 1.5 0 0 1 9.5 20h-5A1.5 1.5 0 0 1 3 18.5v-13A1.5 1.5 0 0 1 4.5 4z M14.5 4h5A1.5 1.5 0 0 1 21 5.5v13A1.5 1.5 0 0 1 19.5 20h-5A1.5 1.5 0 0 1 13 18.5v-13A1.5 1.5 0 0 1 14.5 4z";
@@ -149,7 +157,7 @@ function Player({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
 }
 
 /** The bottom strip (see the header): a window of neighbours, positioned so the current one sits in the middle. */
-function Strip({ items, index, onPick }: { items: readonly LbItem[]; index: number; onPick: (i: number) => void }) {
+function Strip({ items, index, onPick, picked }: { items: readonly LbItem[]; index: number; onPick: (i: number) => void; picked?: (key: string) => boolean }) {
   const H = 68;
   const ars = items.map((x) => x.ar);
   const [lo, hi] = stripWindowOf(ars, index, 1600, H);
@@ -166,13 +174,14 @@ function Strip({ items, index, onPick }: { items: readonly LbItem[]; index: numb
             <button
               type="button"
               key={x.key}
-              className={`lb-th${on ? " on" : ""}`}
+              className={`lb-th${on ? " on" : ""}${picked?.(x.key) ? " picked" : ""}`}
               style={{ width: width(k) }}
               title={LB_COPY.of(k + 1, items.length)}
               aria-current={on || undefined}
               onClick={() => !on && onPick(k)}
             >
               <Thumb url={x.thumb ?? x.url} video={x.video} poster={x.poster} width={200} />
+              {picked?.(x.key) && <span className="lb-pkd" aria-hidden="true"><Svg size={9} d={I_TICK} sw={3.4} /></span>}
             </button>
           );
         })}
@@ -187,6 +196,7 @@ export default function Lightbox({
   onOpen,
   variant = "feed",
   onDownload,
+  pick,
 }: {
   /** the page's outputs in its own order and filters (finished ones) */
   items: readonly LbItem[];
@@ -196,6 +206,8 @@ export default function Lightbox({
   variant?: LbVariant;
   /** the page's own Download original (Trending: copy to our storage, then download the copy); absent = the file itself */
   onDownload?: LbDownload;
+  /** the review variant's pick (U10): the page's marks */
+  pick?: LbPick;
 }) {
   const phone = useIsPhone();
   const index = openKey ? items.findIndex((x) => x.key === openKey) : -1;
@@ -219,7 +231,8 @@ export default function Lightbox({
     if (copyTimer.current) clearTimeout(copyTimer.current);
   }, []);
 
-  const source = item && variant !== "trending" ? compareSourceOf(item) : null;
+  const review = variant === "review" && !!pick ? pick : null;
+  const source = item && variant !== "trending" && !review ? compareSourceOf(item) : null;
   const cmp = compareWanted && !!source;
   const toggleCompare = () => {
     if (!item || !source) return;
@@ -256,6 +269,10 @@ export default function Lightbox({
       } else if ((e.key === "c" || e.key === "C") && source) {
         own();
         toggleCompare();
+      } else if (e.key === " " && review) {
+        // the review variant: space = Pick / take it back (a click on the video plays / pauses)
+        own();
+        if (!review.locked && !e.repeat) review.toggle(item.key);
       } else if (e.key === " ") {
         // Side by side: space = the shared bar's ▶ / ⏸ (both)
         const both = document.querySelector<HTMLButtonElement>(".lb-root [data-together], .plb-root [data-together]");
@@ -276,7 +293,7 @@ export default function Lightbox({
     return () => window.removeEventListener("keydown", onKey, true);
     // toggleCompare reads only state listed here (item, source, cmp)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, index, items, onOpen, panel, source, cmp]);
+  }, [item, index, items, onOpen, panel, source, cmp, review]);
 
   if (!item) return null;
   const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
@@ -291,6 +308,7 @@ export default function Lightbox({
         compare={cmp}
         onCompare={source ? toggleCompare : undefined}
         startAt={startAt}
+        pick={review ?? undefined}
       />
     );
   const many = items.length > 1;
@@ -307,6 +325,20 @@ export default function Lightbox({
     copyTimer.current = setTimeout(() => setCopied(null), COPIED_MS);
   };
   const download = () => void (onDownload ? onDownload(item) : downloadUrl(item.url));
+  const picked = !!review && review.picked(item.key);
+  const pickBtn = (cls: string) =>
+    review && (
+      <button type="button" className={`${cls}${picked ? " on" : ""}`} title={LB_COPY.tipPick} aria-pressed={picked} aria-disabled={review.locked || undefined} data-pick
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!review.locked) review.toggle(item.key);
+        }}>
+        {picked ? LB_COPY.picked : LB_COPY.pick}
+      </button>
+    );
+  const keys = review
+    ? many ? LB_COPY.keysReview : LB_COPY.keysReviewOne
+    : source ? (many ? LB_COPY.keysCompare : LB_COPY.keysOneCompare) : many ? LB_COPY.keys : LB_COPY.keysOne;
 
   return (
     <div className={`lb-root${panel ? " panel" : ""}`} role="dialog" aria-modal="true" aria-label={item.id} data-lightbox onClick={() => onOpen(null)}>
@@ -315,7 +347,8 @@ export default function Lightbox({
           <span className="id">{item.id}</span>
           <span className="meta">{lbMetaOf(item, index, items.length, variant)}</span>
           <span className="sp" />
-          <span className="keys">{source ? (many ? LB_COPY.keysCompare : LB_COPY.keysOneCompare) : many ? LB_COPY.keys : LB_COPY.keysOne}</span>
+          <span className="keys">{keys}</span>
+          {pickBtn("lb-btn lb-pick")}
           {source && (
             <button type="button" className={`lb-btn lb-sbs${cmp ? " on" : ""}`} title={LB_COPY.tipCompare} aria-pressed={cmp} data-sbs onClick={toggleCompare}>
               <Svg size={15} d={I_SBS} sw={2} />
@@ -363,7 +396,7 @@ export default function Lightbox({
         </div>
         {many && (
           <div className="lb-bottom" onClick={(e) => e.stopPropagation()}>
-            <Strip items={items} index={index} onPick={(k) => onOpen(items[k].key)} />
+            <Strip items={items} index={index} onPick={(k) => onOpen(items[k].key)} picked={review?.picked} />
           </div>
         )}
       </div>
@@ -376,12 +409,22 @@ export default function Lightbox({
               {LB_COPY.hide}
             </button>
           </div>
-          <div className="cur">
+          <div className={`cur${review ? " rv" : ""}`}>
             <Thumb url={item.thumb ?? item.url} video={item.video} poster={item.poster} width={64} className="th" />
-            <div className="tx">
-              <span className="a">{item.name}</span>
-              <span className="b">{item.sub ?? (trend ? LB_COPY.onTrending : item.id)}</span>
-            </div>
+            {review ? (
+              // the review variant: the reel's label + its handle, and the same Pick as the top bar
+              <div className="tx">
+                {/* a label that already carries the handle ("uxfl · @salarrea") gives the id alone above it */}
+                <span className="a">{item.sub && !item.sub.includes(item.name) ? item.sub : item.id}</span>
+                <span className="b">{item.name}</span>
+              </div>
+            ) : (
+              <div className="tx">
+                <span className="a">{item.name}</span>
+                <span className="b">{item.sub ?? (trend ? LB_COPY.onTrending : item.id)}</span>
+              </div>
+            )}
+            {pickBtn("lb-pk")}
           </div>
           {!trend && item.sources.length > 0 && (
             <>
@@ -420,7 +463,7 @@ export default function Lightbox({
             </div>
           ))}
           <span className="fill" />
-          <span className="note">{trend ? LB_COPY.noteTrending : LB_COPY.note}</span>
+          <span className="note">{trend || review ? LB_COPY.noteTrending : LB_COPY.note}</span>
           <button type="button" className="dl" onClick={download}>
             <Svg size={12} d={I_DOWN} sw={2.2} />
             {LB_COPY.download}

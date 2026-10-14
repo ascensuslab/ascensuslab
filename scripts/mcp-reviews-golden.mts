@@ -145,6 +145,23 @@ let rid = "";
   check("D close_review cancelled (from waiting)", !x.err && x.body.status === "cancelled");
 }
 
+// ── E. U10: a Sources review straight from the feed's URLs; get_review answers the picks to copy ─────────────────────────
+{
+  const AG = "https://ascensus-storage.adam-mgmt-pro.workers.dev";
+  const ids = ["profile:instagram:DAa001", "profile:instagram:DAb002", "profile:instagram:DAc003"];
+  const p = await call("present_review", { kind: "sources", title: "Sources · @chxrryxft", items: ids.map((id) => ({ key: id, label: `${id.slice(-4)} · @chxrryxft`, source: { url: `${AG}/r/${id.slice(-4)}.mp4`, poster: `${AG}/r/${id.slice(-4)}.jpg`, seconds: 12, platform: "instagram", handle: "@chxrryxft" }, choice: "use" })) });
+  check("E present_review sources from the feed's own media host (no copies first)", !p.err && p.body.status === "waiting", p.text);
+  const off = await call("present_review", { kind: "sources", title: "x", items: [{ key: "a", label: "a", source: { url: "https://cdn.example.com/a.mp4", poster: "https://cdn.example.com/a.jpg" }, choice: "use" }] });
+  check("E another host → refused in words (our storage or the feed's own media)", off.err && /our storage or the feed's own media/.test(off.text), off.text);
+  await S.patchReview(db as Any, U, p.body.review_id, { items: { [ids[0]]: { decision: "use" }, [ids[1]]: { decision: "skip" }, [ids[2]]: { decision: "use" } } });
+  await S.sendReview(db as Any, U, p.body.review_id);
+  const g = await call("get_review", { review_id: p.body.review_id });
+  check("E get_review: marked, picked = the ids to copy in the review's order", !g.err && g.body.status === "marked" && JSON.stringify(g.body.picked) === JSON.stringify([ids[0], ids[2]]), g.body.picked);
+  const tl = (await client.listTools()).tools as Any[];
+  const desc = (n: string) => String(tl.find((x) => x.name === n)?.description ?? "");
+  check("E the descriptions: present_review sources from the feed's URLs, copy only the picks", /copy only the picks|copy the picks/i.test(JSON.stringify(tl.find((x) => x.name === "present_review")?.inputSchema ?? {})) && /present_review/.test(desc("present_review")));
+}
+
 await client.close();
 await s.close();
 console.log(`\n${pass}/${pass + fails.length} passed`);
