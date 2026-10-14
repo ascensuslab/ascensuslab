@@ -23,13 +23,12 @@
 // file); the story's facts are its Reel rows.
 
 import { useEffect, useState } from "react";
-import GridTile from "@/components/ui/GridTile";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import { toast } from "@/components/ui/feedback";
 import { zipFiles } from "@/lib/zip";
 import { fmtClock, relTime } from "@/lib/trending/format";
 import type { TrendingCopiedItemFile, TrendingHighlight, TrendingHighlightMedia, TrendingMedia, TrendingProfileHighlightsAnswer } from "@/lib/trending/types";
-import { MediaStill, TILE_ASPECT } from "@/components/trending/TrendingGrid";
+import { MediaStill } from "@/components/trending/TrendingGrid";
 
 /** "Download all": files per copy request (the Selbar's chunk — the bar's progress steps) */
 const CHUNK_FILES = 8;
@@ -159,6 +158,8 @@ export function TrendingHighlights({
   tiktok,
   state,
   now,
+  cols,
+  phone,
 }: {
   handle: string;
   /** passed to the copy route as the page asked (the handle's network when known) */
@@ -167,6 +168,9 @@ export function TrendingHighlights({
   tiktok: boolean;
   state: ReturnType<typeof useHighlights>;
   now: number;
+  /** the library's columns (desktop) */
+  cols: number;
+  phone: boolean;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   /** what is being downloaded: `${id}#${n}` → "", or a highlight id → its progress line */
@@ -250,16 +254,16 @@ export function TrendingHighlights({
 
   if (tiktok) {
     return (
-      <div className="st-hempty">
+      <div className="tr-empty col">
         <b>Highlights are Instagram only.</b>
         <span>TikTok profiles have none — their reels are in the Reels tab.</span>
       </div>
     );
   }
   const errLine = state.error && (
-    <div className="st-tr-err" role="alert">
+    <div className="tr-empty" role="alert">
       <span>{state.error}</span>
-      <button type="button" className="st-link" onClick={state.reload}>
+      <button type="button" onClick={state.reload}>
         Retry
       </button>
     </div>
@@ -269,8 +273,8 @@ export function TrendingHighlights({
       <>
         {errLine}
         {!state.error && (
-          <div className="st-hempty">
-            <b>Loading…</b>
+          <div className="tr-empty">
+            <span>Loading…</span>
           </div>
         )}
       </>
@@ -280,7 +284,7 @@ export function TrendingHighlights({
     return (
       <>
         {errLine}
-        <div className="st-hempty">
+        <div className="tr-empty col">
           <b>No highlights from @{handle} yet.</b>
           <span>the agency scrapes them on its side — they show here once it has</span>
         </div>
@@ -317,35 +321,34 @@ export function TrendingHighlights({
         ...(m.poster_url ? { poster: m.poster_url } : {}),
       }))
     : [];
-  const dlButton = (hl: TrendingHighlight, n: number, cls: string, label?: string) => {
+  const dlButton = (hl: TrendingHighlight, n: number) => {
     const on = busy[`${hl.id}#${n}`] !== undefined;
     return (
       <button
         type="button"
-        className={cls}
+        className="ic"
         disabled={on}
         aria-busy={on}
         aria-label={`Download story ${n + 1}`}
         title={`download this ${hl.media[n].kind === "video" ? "video" : "photo"} (copied to your storage first — original, untouched)`}
-        onClick={(e) => {
-          e.stopPropagation();
-          void downloadOne(hl, n);
-        }}
+        onClick={() => void downloadOne(hl, n)}
       >
         {on ? <i className="st-tr-hlspin" aria-hidden="true" /> : <DownloadGlyph />}
-        {label}
       </button>
     );
   };
 
+  // round 9 (H1, CHANGES §7 "Highlights are story sets"): the same data, in the library's layout — a block per
+  // highlight (the cover, the title, "12 photos · 3 videos · scraped 2 h ago", Download all), then its stories as the
+  // library's tiles (the column grid, 9:16, the length top-right; under the media the story's date and ↓)
   return (
     <>
       {errLine}
       {hls.map((hl) => {
         const progress = busy[hl.id];
         return (
-          <section key={hl.id} className="st-day st-tr-hl" data-highlight-id={hl.id}>
-            <div className="st-tr-hlh">
+          <section key={hl.id} className="tr-hlblock" data-highlight-id={hl.id}>
+            <div className="tr-hlh">
               <span className="cov">
                 {hl.cover_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -363,7 +366,7 @@ export function TrendingHighlights({
               </span>
               <button
                 type="button"
-                className="st-btn st-tr-hlall"
+                className="all"
                 disabled={progress !== undefined}
                 title={`one zip of ${plural(hl.media.length, "file")} (copied to your storage first — originals, untouched)`}
                 onClick={() => void downloadAll(hl)}
@@ -371,27 +374,30 @@ export function TrendingHighlights({
                 {progress ?? "Download all"}
               </button>
             </div>
-            <div className="st-tr-grid">
+            <div className={`tr-grid${phone ? " phone" : ""}`} style={phone ? undefined : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
               {hl.media.map((m, n) => (
-                <div key={n} className="st-tr-cell st-tr-hlcell" data-n={n} data-kind={m.kind}>
-                  <GridTile
-                    aspect={TILE_ASPECT}
-                    current={open === `${hl.id}#${n}`}
-                    meta={
-                      <>
-                        <span className="h">
-                          {n + 1} / {hl.media.length}
-                        </span>
-                        <span className="w">{dayOf(m.taken_at)}</span>
-                      </>
-                    }
-                    title={`${hl.title || "highlight"} · story ${n + 1} of ${hl.media.length} · ${m.kind === "video" ? "video" : "photo"}`}
-                    onOpen={() => setOpen(`${hl.id}#${n}`)}
-                    renderMedia={() => <MediaStill m={still(m)} />}
+                <div key={n} className="tr-cell lib" data-n={n} data-kind={m.kind}>
+                  <button
+                    type="button"
+                    className={`tr-tile${open === `${hl.id}#${n}` ? " open" : ""}`}
+                    style={{ aspectRatio: "9 / 16" }}
+                    aria-label={`${hl.title || "highlight"} · story ${n + 1} of ${hl.media.length} · ${m.kind === "video" ? "video" : "photo"}`}
+                    onClick={() => setOpen(`${hl.id}#${n}`)}
                   >
-                    {m.kind === "video" && <span className="st-badge num st-tr-len">▶{m.duration_seconds ? ` ${fmtClock(m.duration_seconds)}` : ""}</span>}
-                  </GridTile>
-                  {dlButton(hl, n, "st-tr-hldl")}
+                    <MediaStill m={still(m)} />
+                    <span className="tr-shade t" aria-hidden="true" />
+                    <span className="tr-rg">
+                      {n + 1}/{hl.media.length}
+                    </span>
+                    {m.kind === "video" && m.duration_seconds ? <span className="tr-dur">{fmtClock(m.duration_seconds)}</span> : null}
+                  </button>
+                  <div className="tr-under">
+                    <div className="row">
+                      <span className="dt">{m.taken_at ? m.taken_at.slice(0, 10) : dayOf(null)}</span>
+                      <span className="sp" />
+                      {dlButton(hl, n)}
+                    </div>
+                  </div>
                 </div>
               ))}
             </div>

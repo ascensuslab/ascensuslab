@@ -29,6 +29,13 @@
 //     "← → · space · i · esc" and Space toggles the pick (the video plays / pauses on a click); the panel's first row is the
 //     reel's label + handle with the same toggle; the strip rings the picked thumbs (a 2 px ink ring + a check disc). The
 //     page owns the marks (its PATCH, one at a time); Esc returns to it with them kept.
+//   - Trending, the making part (H2, 2026-10-14 — round 9 CHANGES §5, Daniel's direction A): the rail looks (the caption,
+//     Reel rows Platform · Region · Length · Added by · Posted · Status, For with Done / Retire), then the spacer line,
+//     the black `Copy this reel…  ≈ $x` (the dashed-frame glyph, key c) and Download original OUTLINE. Copy slides the Copy
+//     sheet (src/components/trending/copy/, one reel, 360 wide) over the rail: the stage narrows, the i button is off, the
+//     sheet's back chevron (or esc) returns to Details; the arrows and the strip keep it open and re-target it. All of it
+//     reads the reel by its id (TrendingMaking.useMaking) — the Trending page's mount is unchanged; a highlight story or a
+//     carousel slide keeps the looking rail as it was. The Feed variant is untouched.
 //   - Phone (below 700 px): PhoneLightbox.tsx — the phone package's full-screen layer with the details sheet.
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -42,6 +49,8 @@ import { downloadUrl } from "@/lib/download";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { openSearch } from "@/components/search/useSearch";
 import { SEARCH_COPY } from "@/lib/search/model";
+import { CopyButton, MakingCaption, MakingFor, MakingSheet, useMaking } from "@/components/trending/copy/TrendingMaking";
+import { CS_COPY } from "@/components/trending/copy/copyModel";
 import {
   COPIED_MS,
   LB_COPY,
@@ -220,9 +229,14 @@ export default function Lightbox({
   // prop changes" pattern; no effect).
   const [compareWanted, setCompareWanted] = useState(false);
   const [wasOpen, setWasOpen] = useState(openKey !== null);
+  // the Copy sheet over the rail (Trending, H2): kept across the arrows, closed with the lightbox
+  const [sheet, setSheet] = useState(false);
   if ((openKey !== null) !== wasOpen) {
     setWasOpen(openKey !== null);
-    if (openKey === null) setCompareWanted(false);
+    if (openKey === null) {
+      setCompareWanted(false);
+      setSheet(false);
+    }
   }
   // where the player that mounts next starts: the time the other one was at when the mode was switched (same item only)
   const [handoff, setHandoff] = useState<{ key: string; t: number } | null>(null);
@@ -231,6 +245,8 @@ export default function Lightbox({
     if (copyTimer.current) clearTimeout(copyTimer.current);
   }, []);
 
+  const making = useMaking(item, variant === "trending");
+  const sheetOn = sheet && !!making.reel;
   const review = variant === "review" && !!pick ? pick : null;
   const source = item && variant !== "trending" && !review ? compareSourceOf(item) : null;
   const cmp = compareWanted && !!source;
@@ -252,11 +268,17 @@ export default function Lightbox({
       const t = e.target as HTMLElement | null;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // a window over the lightbox (the Library a Pick… opened, a menu) owns its keys
+      if (document.querySelector("[data-library-host] > *, .cs-menu")) return;
       const own = () => {
         e.preventDefault();
         e.stopPropagation();
       };
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && sheetOn) {
+        // the sheet first: back to Details
+        own();
+        setSheet(false);
+      } else if (e.key === "Escape") {
         own();
         onOpen(null);
       } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
@@ -269,6 +291,10 @@ export default function Lightbox({
       } else if ((e.key === "c" || e.key === "C") && source) {
         own();
         toggleCompare();
+      } else if ((e.key === "c" || e.key === "C") && making.ready) {
+        // Trending: c = Copy this reel… (CHANGES §5 item 7)
+        own();
+        setSheet(true);
       } else if (e.key === " " && review) {
         // the review variant: space = Pick / take it back (a click on the video plays / pauses)
         own();
@@ -293,7 +319,7 @@ export default function Lightbox({
     return () => window.removeEventListener("keydown", onKey, true);
     // toggleCompare reads only state listed here (item, source, cmp)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, index, items, onOpen, panel, source, cmp, review]);
+  }, [item, index, items, onOpen, panel, source, cmp, review, making.ready, sheetOn]);
 
   if (!item) return null;
   const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
@@ -309,6 +335,9 @@ export default function Lightbox({
         onCompare={source ? toggleCompare : undefined}
         startAt={startAt}
         pick={review ?? undefined}
+        making={variant === "trending" ? making : undefined}
+        sheet={sheetOn}
+        onSheet={setSheet}
       />
     );
   const many = items.length > 1;
@@ -338,10 +367,13 @@ export default function Lightbox({
     );
   const keys = review
     ? many ? LB_COPY.keysReview : LB_COPY.keysReviewOne
-    : source ? (many ? LB_COPY.keysCompare : LB_COPY.keysOneCompare) : many ? LB_COPY.keys : LB_COPY.keysOne;
+    : source ? (many ? LB_COPY.keysCompare : LB_COPY.keysOneCompare)
+    : trend && making.ready ? (many ? CS_COPY.keys : CS_COPY.keysOne)
+    : many ? LB_COPY.keys : LB_COPY.keysOne;
+  const showPanel = panel && !sheetOn;
 
   return (
-    <div className={`lb-root${panel ? " panel" : ""}`} role="dialog" aria-modal="true" aria-label={item.id} data-lightbox onClick={() => onOpen(null)}>
+    <div className={`lb-root${showPanel ? " panel" : ""}${sheetOn ? " copying" : ""}`} role="dialog" aria-modal="true" aria-label={item.id} data-lightbox onClick={() => onOpen(null)}>
       <div className="lb-stage">
         <div className="lb-top" onClick={(e) => e.stopPropagation()}>
           <span className="id">{item.id}</span>
@@ -355,7 +387,7 @@ export default function Lightbox({
               {LB_COPY.sideBySide}
             </button>
           )}
-          <button type="button" className={`lb-btn${panel ? " on" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={panel} onClick={() => setPanel(!panel)}>
+          <button type="button" className={`lb-btn${showPanel ? " on" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={showPanel} disabled={sheetOn} onClick={() => setPanel(!panel)}>
             <Svg size={15} d={I_INFO} />
           </button>
           <button type="button" className="lb-btn" title={LB_COPY.tipDownload} aria-label={LB_COPY.tipDownload} onClick={download}>
@@ -401,7 +433,8 @@ export default function Lightbox({
         )}
       </div>
 
-      {panel && (
+      {sheetOn && <MakingSheet m={making} phone={false} onClose={() => setSheet(false)} />}
+      {showPanel && (
         <aside className="lb-panel" onClick={(e) => e.stopPropagation()}>
           <div className="hd">
             <span className="t">{LB_COPY.details}</span>
@@ -426,6 +459,7 @@ export default function Lightbox({
             )}
             {pickBtn("lb-pk")}
           </div>
+          {trend && <MakingCaption m={making} />}
           {!trend && item.sources.length > 0 && (
             <>
               <span className="lab">{LB_COPY.madeFrom}</span>
@@ -454,7 +488,7 @@ export default function Lightbox({
             </>
           )}
           <span className="lab">{trend ? LB_COPY.reel : LB_COPY.info}</span>
-          {item.info.map((r) => (
+          {(trend ? making.rows : item.info).map((r) => (
             <div className="kv" key={r.label}>
               <span className="l">{r.label}</span>
               <span className="v" title={r.value}>
@@ -462,9 +496,12 @@ export default function Lightbox({
               </span>
             </div>
           ))}
+          {trend && <MakingFor m={making} />}
           <span className="fill" />
           <span className="note">{trend || review ? LB_COPY.noteTrending : LB_COPY.note}</span>
-          <button type="button" className="dl" onClick={download}>
+          {/* the making part: the one black button; Download original turns outline beside it (CHANGES §5 items 7–8) */}
+          {trend && making.ready && <CopyButton m={making} onClick={() => setSheet(true)} />}
+          <button type="button" className={`dl${trend && making.ready ? " ol" : ""}`} onClick={download}>
             <Svg size={12} d={I_DOWN} sw={2.2} />
             {LB_COPY.download}
             <span className="m">{fileMetaOf(item.file)}</span>

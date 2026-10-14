@@ -1,259 +1,301 @@
-/* Trending (2026-09-30, opus5-changes/2026-09-30-trending/PLAN.md) — the page's own rules, imported by
-   TrendingPage.tsx (stone.css is shared and locked). Everything else
-   is History's: .st-head, .st-hbar, .st-pill, .st-seg, .st-hsearch, .st-hbody, .st-day, .st-dayh,
-   .st-grid7, .st-hempty, .st-loadmore, .st-side / .st-hside, .st-hsel-none, .st-badge, .st-x, .st-btn.
-   Tokens only (the on-media white / black are the design's own literals), so dark and light both read
-   right. Prefix st-tr-.
-   Hairline U8 (2026-10-13): the old st-tr-* rules nothing reads any more were removed (U6's sweep note). */
-/* ── the feed didn't load: one line over the grid, Retry; what is shown stays ── */
-.st-tr-err{flex:none;display:flex;align-items:baseline;gap:10px;padding:8px 12px;border-radius:12px;background:var(--bad-soft);color:var(--bad);
-  font-size:var(--t-xs);line-height:1.45;overflow-wrap:anywhere}
-.st-tr-err>span{flex:1;min-width:0}
-.st-tr-err .st-link{flex:none;color:var(--bad)}
-
-/* ── tiles: GridTile, 4 per row (Daniel, 2026-09-30: bigger reels — not the 7-up .st-grid7), the Studio
-   gallery's 10 px gap and 14 px corners on black, History's selection ring; phone: 3 per row, 6 / 10 ── */
-.st-tr-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.st-tr-cell{min-width:0;transition:opacity var(--m-fade)}
-.st-tr-cell.done{opacity:.45}
-.st-tr-cell.done:hover{opacity:.8}
-.st-tr-grid .rs-tile{border-radius:14px;background:#000;color:#fff}
-.st-tr-grid .rs-tile:focus-visible{box-shadow:0 0 0 2px var(--focus)}
-.st-tr-grid .rs-tile.cur::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px var(--select);pointer-events:none;z-index:3}
-/* the hover meta must not swallow the hover that plays a reel (LazyVideo listens under it) */
-.st-tr-grid .rs-tile .ov{pointer-events:none}
-/* the hover meta: the handle, then "US · instagram", each cut with … (mono, History's size) */
-.st-tr-grid .rs-tile .ov .meta{display:flex;flex-direction:column;gap:3px;min-width:0;line-height:1.25}
-.st-tr-grid .rs-tile .ov .meta>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-tr-grid .rs-tile .ov .meta>.sep{display:none}
-.st-tr-len{right:6px;top:6px;z-index:2}
-.st-tr-net{left:6px;bottom:6px;z-index:2;padding:4px;transition:opacity var(--m-fade)}
-.st-tr-grid .rs-tile:hover .st-tr-net,.st-tr-grid .rs-tile:hover .st-tr-doneby{opacity:0}
-/* Done by (2026-09-30): the models that did it, one mono pill beside the glyph (10 px like the hover meta) */
-.st-tr-doneby{left:32px;bottom:6px;z-index:2;max-width:calc(100% - 40px);overflow:hidden;text-overflow:ellipsis;font-size:10px;transition:opacity var(--m-fade)}
-.st-tr-doneby.first{left:6px;max-width:calc(100% - 12px)}
-
-/* ── phone (≤ 700 px): History's bar wrap (stone.css), the chips on their own row, a shorter stage ── */
-@media (max-width:700px){
-  .st-tr-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-  .st-tr-grid .rs-tile{border-radius:10px}
-}
-
-/* ── multi-select (2026-09-30): the picked ring (GridTile's inset shadow sits under the media), the bar ── */
-.st-tr-grid .rs-tile.on::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px var(--select);pointer-events:none;z-index:3}
-.st-tr-grid .rs-tile .pick{z-index:4}
-/* one row at 1440 with four counted verbs: the count in the UI face (its number mono), tighter verbs; a
-   longer set ("Send 50 of 63 …") wraps instead of clipping */
-@media (max-width:700px){
-  .st-tr-grid .rs-tile .pick{display:none}
-}
-
-/* ── Highlights (2026-10-03, Adam's third tab): a block per highlight — the cover (Instagram's ring, in tokens), the
-   title, "12 photos · 3 videos · scraped 2 h ago", Download all — then its stories as the grid's 9:16 tiles; every
-   tile has a download button bottom-right, always shown (phone too), a sibling of the tile's own button ── */
-.st-tr-hlh{display:flex;align-items:center;gap:12px;min-width:0}
-.st-tr-hlh .cov{flex:none;width:44px;height:44px;border-radius:50%;overflow:hidden;background:var(--surface-3);display:grid;place-items:center;
-  box-shadow:0 0 0 2px var(--ground),0 0 0 3.5px var(--line-strong)}
-.st-tr-hlh .cov img{width:100%;height:100%;object-fit:cover;display:block}
-.st-tr-hlh .cov i{font-style:normal;font-weight:700;color:var(--text-2)}
-.st-tr-hlh .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.st-tr-hlh .tx b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-tr-hlh .tx .mt{font-size:var(--t-xs);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-tr-hlall{flex:none;height:32px;padding:0 14px;font-variant-numeric:tabular-nums}
-.st-tr-hlcell{position:relative}
-.st-tr-hldl{appearance:none;position:absolute;right:6px;bottom:6px;z-index:5;width:30px;height:30px;padding:0;border:0;border-radius:50%;
-  display:grid;place-items:center;background:var(--scrim);color:#fff;cursor:pointer;transition:background var(--m-fade)}
-.st-tr-hldl:hover{background:rgba(0,0,0,.82)}
-.st-tr-hldl:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus)}
-.st-tr-hldl:disabled{cursor:progress}
-/* the hover meta keeps clear of the button's corner */
-.st-tr-hlcell .rs-tile .ov{padding-right:40px}
+/* Trending — the hub (round 9, slice H1, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §1, §3, §6, §7, §8;
+   Trending.dc.html / P-Trending.dc.html inline values). Hairline tokens only (--m-*), both themes; the on-media white /
+   black are the design's own literals. Imported by TrendingPage.tsx. ORDER MATTERS in every backdrop pair: -webkit- FIRST.
+   (The round 7 popover, table and chips, and the Stone st-tr-* grid rules went with them; the highlights' spinner stays.) */
 .st-tr-hlspin{display:block;width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;
   animation:st-tr-spin .8s linear infinite}
 @keyframes st-tr-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.st-tr-hlspin{animation-duration:2.4s}}
-/* a TikTok profile: the Highlights item disabled ("Instagram only" on hover) */
-@media (max-width:700px){
-  .st-tr-hldl{width:36px;height:36px;right:5px;bottom:5px}
-  .st-tr-hlh{gap:10px}
-  .st-tr-hlh .cov{width:40px;height:40px}
-  .st-tr-hlall{height:auto;min-height:40px;padding:0 12px}
-}
 
-/* ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-   Hairline Trending (slice U6, 2026-10-12 — Hairline README §7, Trending.dc.html / H-Trending-Profiles.dc.html inline
-   values, round 7 CHANGES §9; the phone package's CHANGES §6). The st-tr-* rules above serve the highlights view (and
-   are otherwise dead with the old page — U8's sweep). ORDER MATTERS in every backdrop pair: -webkit- FIRST. */
 .tr-root{display:contents;color:var(--m-ink);font-family:var(--font-ui)}
 .tr-root button{font:inherit;color:inherit}
-.tr-root .tr-tile{color:#fff}
-/* the scroller: full bleed under the glass strip (inset 0, padding 48 0 24), no bar; the window never scrolls */
-.tr-scroll{position:fixed;inset:0;overflow:auto;padding:48px 0 24px;box-sizing:border-box;scrollbar-width:none;font-size:13px;line-height:normal}
-.tr-head{height:56px;display:flex;align-items:center;gap:12px;padding:0 16px;min-width:0}
+
+/* ── the two header rows (§1 "Layout": top 48, 52 + 44 high, the hairline under row 2; no background — on the veil) ── */
+.tr-heads{position:fixed;left:0;right:0;top:48px;height:96px;z-index:5;display:flex;flex-direction:column;box-shadow:inset 0 -1px 0 var(--m-edge-2);
+  font-size:13px;line-height:normal;color:var(--m-ink)}
+.tr-h1{height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;white-space:nowrap;min-width:0}
+.tr-h2{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px;white-space:nowrap;min-width:0}
+.tr-h2 .sp{flex:1;min-width:0}
+.tr-h2 .hint{font-size:12px;color:var(--m-mute)}
 .tr-seg{height:30px;padding:2px;box-sizing:border-box;border-radius:6px;background:var(--m-sel);display:flex;flex:none;font-size:12.5px}
-.tr-seg>button{appearance:none;border:0;padding:0 16px;border-radius:4px;background:transparent;font-weight:500;cursor:pointer;font-size:12.5px}
-.tr-seg>button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600}
+.tr-seg>button{appearance:none;border:0;padding:0 16px;border-radius:4px;background:transparent;font-weight:500;cursor:pointer;font-size:12.5px;color:var(--m-mute)}
+.tr-seg>button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600;color:var(--m-ink)}
 .tr-seg>button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 .tr-meta{font-size:12.5px;color:var(--m-mute);white-space:nowrap;font-variant-numeric:tabular-nums}
-.tr-chips{display:flex;align-items:center;gap:6px;min-width:0}
-.tr-chip{appearance:none;position:relative;height:26px;padding:0 7px 0 9px;border:0;border-radius:4px;background:var(--m-glass-2);
-  box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;
-  white-space:nowrap;flex:none}
-.tr-chip.pchip{padding:0;gap:0}
-.tr-chip.pchip>button{appearance:none;border:0;background:transparent;height:100%;display:flex;align-items:center;cursor:pointer;font-size:12px}
-.tr-chip.pchip>.lbl{padding:0 4px 0 9px}
-.tr-chip.pchip>.x{padding:0 7px 0 2px}
-.tr-chip:focus-visible,.tr-chip>button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
-.tr-pmenu{position:absolute;left:0;top:calc(100% + 6px);z-index:25;width:180px;padding:6px;box-sizing:border-box;border-radius:8px;display:flex;flex-direction:column}
-.tr-pmenu>button{appearance:none;border:0;background:transparent;height:30px;padding:0 8px;border-radius:5px;text-align:left;font-size:13px;cursor:pointer}
-.tr-pmenu>button:hover{background:var(--m-glass-2)}
-.tr-pmenu>button.on{font-weight:600}
-.tr-pmenu>button:disabled{opacity:.45;cursor:default}
-.tr-empty{padding:40px 16px;color:var(--m-mute);font-size:13px;display:flex;gap:12px;align-items:baseline}
-.tr-empty button{appearance:none;border:0;background:transparent;padding:0;color:var(--m-ink);text-decoration:underline;cursor:pointer}
-.tr-hl{padding:0 16px}
+/* a library's crumb (§7 "Header row 1") */
+.tr-crumb{display:flex;align-items:center;gap:10px;min-width:0}
+.tr-crumb .back{appearance:none;height:30px;padding:0 8px 0 4px;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;gap:4px;
+  font-size:12.5px;color:var(--m-mute);cursor:pointer}
+.tr-crumb .back:hover{background:var(--m-glass-2)}
+.tr-crumb .sl{color:var(--m-faint)}
+.tr-crumb .av{width:26px;height:26px;flex:none;border-radius:4px;object-fit:cover;object-position:50% 20%;background:var(--m-tile)}
+.tr-crumb .pf{display:flex}
+.tr-crumb .h{font-size:15px;font-weight:600}
+.tr-crumb .st{font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
 
-/* the reels grid (the Feed's geometry: 2 px gaps and edge, 2 px tiles) */
-.tr-grid{padding:0 2px;gap:2px}
-.tr-grid.rows{display:flex;flex-wrap:wrap}
-.tr-grid.square{display:grid}
-.tr-tile{appearance:none;position:relative;min-width:0;overflow:hidden;border:0;padding:0;border-radius:2px;background:var(--m-tile);cursor:pointer;
-  color:#fff;text-align:left;font:inherit;display:block}
-.tr-tile.open{outline:2px solid var(--m-ink);outline-offset:-2px}
-.tr-tile:focus-visible{outline:2px solid var(--m-ink);outline-offset:-2px}
-.tr-tile .tr-media,.tr-tile .tr-media img,.tr-tile .tr-media video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.tr-grid.square .tr-tile .tr-media img,.tr-grid.square .tr-tile .tr-media video{object-position:50% 22%}
-.tr-grad{position:absolute;left:0;right:0;bottom:0;height:76px;background:linear-gradient(to top,rgba(0,0,0,.6),transparent);pointer-events:none}
-.tr-pf{position:absolute;left:8px;top:8px;display:flex;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55));pointer-events:none}
-.tr-ch{position:absolute;left:6px;top:30px;max-width:calc(100% - 12px);box-sizing:border-box;height:20px;padding:0 7px 0 2px;border-radius:4px;
-  background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:10.5px;font-weight:600;display:flex;
-  align-items:center;gap:5px;white-space:nowrap;overflow:hidden}
+/* ── the filter row's controls (§1 "Values") ── */
+.tr-sg{height:28px;padding:2px;box-sizing:border-box;border-radius:6px;background:var(--m-sel);display:flex;flex:none;font-size:12.5px}
+.tr-sg>button{appearance:none;border:0;padding:0 10px;border-radius:4px;background:transparent;display:flex;align-items:center;justify-content:center;gap:5px;
+  font-size:12.5px;font-weight:500;color:var(--m-mute);cursor:pointer;white-space:nowrap}
+.tr-sg>button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600;color:var(--m-ink)}
+.tr-sg .n{font-weight:500;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.tr-cap,.tr-drop,.tr-select{appearance:none;height:28px;flex:none;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:var(--m-ink);cursor:pointer;white-space:nowrap}
+.tr-cap{padding:0 10px 0 8px;color:var(--m-mute)}
+.tr-cap.on{background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2),0 1px 2px rgba(0,0,0,.1);font-weight:600;color:var(--m-ink)}
+.tr-drop{padding:0 8px 0 9px;max-width:220px}
+.tr-drop.on{background:var(--m-glass-3);font-weight:600}
+.tr-drop .l{overflow:hidden;text-overflow:ellipsis}
+.tr-drop .av{width:18px;height:18px;flex:none;border-radius:50%;object-fit:cover;background:var(--m-tile)}
+.tr-drop .cv{display:flex;color:var(--m-mute)}
+.tr-select{padding:0 11px 0 9px}
+.tr-sound{appearance:none;width:28px;height:28px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:flex;align-items:center;justify-content:center;color:var(--m-ink);cursor:pointer}
+.tr-sound .v{display:flex;align-items:center;justify-content:center}
+.tr-sound.on{background:var(--m-glass-3);box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.tr-count-r{min-width:64px;flex:none;text-align:right;font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.tr-sg>button:focus-visible,.tr-cap:focus-visible,.tr-drop:focus-visible,.tr-select:focus-visible,.tr-sound:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+.tr-cap:hover:not(.on),.tr-drop:hover:not(.on),.tr-select:hover,.tr-sound:hover:not(.on){background:var(--m-glass-2)}
+
+/* the menus the design does not draw (Tags, Character, Added by): the Hairline popover menu, on the popup glass */
+.tr-menu{min-width:200px;max-width:320px;max-height:360px;overflow:auto;box-sizing:border-box;padding:4px;border-radius:8px;display:flex;flex-direction:column;
+  color:var(--m-ink);font-family:var(--font-ui);font-size:12.5px;scrollbar-width:thin}
+.tr-menu>button{appearance:none;border:0;background:transparent;min-height:30px;padding:0 9px;border-radius:5px;display:flex;align-items:center;gap:8px;
+  text-align:left;font:inherit;color:var(--m-ink);cursor:pointer;flex:none}
+.tr-menu>button:hover{background:var(--m-sel)}
+.tr-menu>button.on{font-weight:600}
+.tr-menu>button:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-edge-2)}
+.tr-menu .av{width:18px;height:18px;flex:none;border-radius:50%;object-fit:cover;background:var(--m-tile)}
+.tr-menu .l{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-menu .ok{width:14px;flex:none;display:flex}
+
+/* ── the scroller: the grid alone scrolls (top 145 → the bottom, padding 2, the hairline scrollbar) ── */
+.tr-scroll{position:fixed;left:0;right:0;top:145px;bottom:0;overflow:auto;padding:2px;box-sizing:border-box;font-size:13px;line-height:normal;color:var(--m-ink)}
+.tr-empty{padding:40px 16px;color:var(--m-mute);font-size:13px;display:flex;gap:12px;align-items:baseline}
+.tr-empty.col{flex-direction:column;gap:4px}
+.tr-empty b{color:var(--m-ink);font-weight:600}
+.tr-empty button{appearance:none;border:0;background:transparent;padding:0;color:var(--m-ink);text-decoration:underline;cursor:pointer}
+
+/* ── the grid and the tiles (§1 "Grid and tiles") ── */
+.tr-grid{display:grid;gap:2px;align-items:start}
+.tr-cell{min-width:0;display:flex;flex-direction:column}
+.tr-tile{appearance:none;position:relative;display:block;width:100%;min-width:0;overflow:hidden;border:0;padding:0;border-radius:2px;background:var(--m-tile);
+  cursor:pointer;color:#fff;text-align:left;font:inherit}
+.tr-tile.open,.tr-tile:focus-visible{outline:2px solid var(--m-ink);outline-offset:-2px}
+.tr-tile .tr-media,.tr-tile .tr-media img,.tr-tile .tr-media video,.tr-tile>img,.tr-tile .rs-vstill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tr-tile img.tr-media{display:block}
+.tr-grid.square .tr-tile .tr-media,.tr-grid.square .tr-tile .tr-media img,.tr-grid.square .tr-tile .tr-media video{object-position:50% 22%}
+.tr-shade{position:absolute;left:0;right:0;z-index:2;pointer-events:none}
+.tr-shade.t{top:0;height:56px;background:linear-gradient(to bottom,rgba(0,0,0,.35),transparent)}
+.tr-shade.b{bottom:0;height:48px;background:linear-gradient(to top,rgba(0,0,0,.45),transparent)}
+.tr-rg,.tr-dur,.tr-ch,.tr-pf,.tr-mark,.tr-prog{position:absolute;z-index:3}
+.tr-rg{left:8px;top:9px;font-size:11px;font-weight:600;letter-spacing:.02em;text-shadow:0 1px 2px rgba(0,0,0,.55);pointer-events:none}
+.tr-dur{right:8px;top:8px;font-size:11px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.55);display:flex;align-items:center;gap:5px;
+  font-variant-numeric:tabular-nums;pointer-events:none}
+.tr-dur .spk{filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.tr-ch{left:6px;top:32px;max-width:calc(100% - 12px);box-sizing:border-box;height:20px;padding:0 7px 0 2px;border-radius:4px;background:rgba(0,0,0,.5);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:10.5px;font-weight:600;display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden}
 .tr-ch img,.tr-ch i{width:16px;height:16px;flex:none;border-radius:3px;object-fit:cover;background:rgba(255,255,255,.2)}
 .tr-ch .nm{overflow:hidden;text-overflow:ellipsis}
-.tr-done{position:absolute;right:7px;top:7px;height:20px;padding:0 6px;border-radius:3px;background:rgba(255,255,255,.92);color:#111;font-size:10.5px;
-  font-weight:700;display:flex;align-items:center;gap:4px}
-.tr-tags{position:absolute;left:8px;right:8px;bottom:25px;display:flex;gap:6px;overflow:hidden;white-space:nowrap}
-.tr-tags .tg{flex:none;font-size:11px;font-weight:500;text-shadow:0 1px 2px rgba(0,0,0,.5);cursor:pointer}
-.tr-tags .tg:hover{text-decoration:underline}
-/* a carousel's slide count (Daniel, 2026-10-13: Reels | Carousels) — top right; the Done mark moves under it (the region sits bottom right) */
-.tr-stack ~ .tr-done{top:31px}
-img.tr-media{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.tr-stack{position:absolute;right:7px;top:7px;height:18px;padding:0 6px;border-radius:3px;background:rgba(0,0,0,.45);color:#fff;font-size:10.5px;font-weight:600;display:flex;align-items:center;font-variant-numeric:tabular-nums;pointer-events:none}
-.tr-views{position:absolute;left:8px;bottom:7px;font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums;
-  text-shadow:0 1px 2px rgba(0,0,0,.55);pointer-events:none}
-.tr-rg{position:absolute;right:8px;bottom:7px;font-size:10.5px;font-weight:600;opacity:.9;text-shadow:0 1px 2px rgba(0,0,0,.55);pointer-events:none}
+.tr-pf{left:8px;bottom:8px;display:flex;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+.tr-mark{right:7px;bottom:7px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:3px;font-size:10.5px;font-weight:700;display:flex;align-items:center;gap:4px}
+.tr-mark.done{background:rgba(255,255,255,.92);color:#111}
+.tr-mark.queued{background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4);color:#fff}
+.tr-prog{left:0;right:0;bottom:0;height:2px;background:rgba(255,255,255,.3);pointer-events:none}
+.tr-prog>span{display:block;height:100%;background:#fff;transition:width .25s linear}
+@media (prefers-reduced-motion:reduce){.tr-prog>span{transition:none}}
 
-/* the filter popover (Trending.dc.html: 300 px, padding 14, radius 6, the popup glass; gap 16) */
-.tr-filtwrap{position:fixed;inset:0;z-index:30}
-.tr-filter{position:absolute;right:12px;top:54px;width:300px;box-sizing:border-box;padding:14px;border-radius:6px;background:var(--m-panel);
-  -webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
-  box-shadow:inset 0 0 0 1px var(--m-edge-2),0 24px 60px -20px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:16px;
-  color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal;max-height:calc(100vh - 70px);overflow:auto;scrollbar-width:none}
-.tr-filter button{appearance:none;border:0;font:inherit;color:inherit;background:transparent;cursor:pointer}
-.tr-filter .grp{display:flex;flex-direction:column;gap:7px}
-.tr-filter .grp.chars{gap:2px}
-.tr-filter .grp.chars .lab{padding-bottom:5px}
-.tr-filter .lab{font-size:11.5px;font-weight:600;color:var(--m-mute)}
-.tr-filter .pfs{display:flex;gap:6px}
-.tr-filter .pfs button{width:44px;height:32px;padding:0;border-radius:5px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;justify-content:center}
-.tr-filter .pfs button.on,.tr-filter .chips button.on{background:var(--m-btn);color:var(--m-on-btn)}
-.tr-filter .chips{display:flex;flex-wrap:wrap;gap:6px}
-.tr-filter .chips button{height:28px;padding:0 10px;border-radius:4px;display:flex;align-items:center;font-size:12.5px;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
-.tr-filter .chips.tg{gap:5px}
-.tr-filter .chips.tg button{height:26px;padding:0 8px;font-size:12px}
-.tr-filter .seg{height:30px;padding:2px;box-sizing:border-box;border-radius:5px;background:var(--m-sel);display:grid;font-size:12.5px}
-.tr-filter .seg.n3{grid-template-columns:repeat(3,1fr)}
-.tr-filter .seg.n2{grid-template-columns:repeat(2,1fr)}
-.tr-filter .seg button{border-radius:3px;display:flex;align-items:center;justify-content:center;font-weight:500;font-size:12.5px}
-.tr-filter .seg button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600}
-.tr-filter .ch{height:32px;padding:0 6px;margin:0 -6px;border-radius:3px;display:flex;align-items:center;gap:9px;text-align:left}
-.tr-filter .ch:hover{background:var(--m-glass-2)}
-.tr-filter .ch img,.tr-filter .ch i{width:20px;height:20px;flex:none;border-radius:50%;object-fit:cover;background:var(--m-tile)}
-.tr-filter .ch .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tr-filter .ch .n{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
-.tr-filter .ch .ok{width:14px;font-weight:700;text-align:center}
-.tr-filter button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+/* ── Select mode (§2, §8 — slice H3): the checkbox, the region moved over, the selected ring, carousels off ── */
+.tr-chk{position:absolute;z-index:3;left:7px;top:7px;width:20px;height:20px;box-sizing:border-box;border-radius:4px;background:rgba(0,0,0,.25);
+  box-shadow:inset 0 0 0 1.5px #fff;color:var(--m-on-btn);display:flex;align-items:center;justify-content:center;pointer-events:none}
+.tr-chk.on{background:var(--m-btn);box-shadow:none}
+.tr-cell.sel .tr-rg{left:34px}
+.tr-ring{position:absolute;inset:0;z-index:4;border-radius:2px;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none}
+.tr-cell.off{opacity:.45}
+.tr-cell.off .tr-tile{cursor:default}
+.tr-select.on{background:var(--m-glass-3);box-shadow:inset 0 0 0 1.5px var(--m-ink);font-weight:600}
+.tr-select.on:hover{background:var(--m-glass-3)}
 
-/* the Profiles table (H-Trending-Profiles: margin 0 16, header 34, rows 64, gap 14, padding 0 10) */
-.tr-ptable{margin:0 16px}
-.tr-phead,.tr-prow{display:grid;align-items:center;gap:14px;padding:0 10px}
-.tr-phead{height:34px;font-size:11.5px;font-weight:600;color:var(--m-mute);box-shadow:inset 0 -1px 0 var(--m-edge-2),inset 0 1px 0 var(--m-edge)}
-.tr-prow{height:64px;box-shadow:inset 0 -1px 0 var(--m-edge);cursor:pointer}
-.tr-prow:hover{background:var(--m-glass)}
-.tr-phead .r,.tr-prow .r{text-align:right}
-.tr-prow .who{display:flex;align-items:center;gap:10px;min-width:0}
-.tr-prow .who .av{width:38px;height:38px;flex:none;border-radius:4px;object-fit:cover;object-position:50% 20%;background:var(--m-tile)}
-.tr-prow .who .tx{display:flex;flex-direction:column;gap:1px;min-width:0}
-.tr-prow .who .h{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tr-prow .who .n{font-size:12px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tr-prow .for{display:flex;align-items:center;gap:7px;min-width:0}
-.tr-prow .for .ca{width:22px;height:22px;flex:none;border-radius:50%;object-fit:cover;background:var(--m-tile)}
-.tr-prow .for .cn{font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tr-prow .no{font-size:12.5px;color:var(--m-faint)}
-.tr-prow .pf{display:flex}
-.tr-prow .rg{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tr-prow .tn{font-size:13px;font-variant-numeric:tabular-nums}
-.tr-prow .tn.fol{font-weight:600}
-.tr-prow .tn.fol.no{font-weight:400;color:var(--m-faint)}
-.tr-prow .lt{display:flex;gap:2px}
-.tr-prow .lt .th{position:relative;width:28px;height:50px;flex:none;border-radius:2px;overflow:hidden;background:var(--m-tile)}
-.tr-prow .lt .th img,.tr-prow .lt .th video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* the set bar: the right end of header row 1, gap 12 (§2) — while the sheet is open, `{n} selected` alone, left of it */
+.tr-setbar{margin-left:auto;display:flex;align-items:center;gap:12px;flex:none;font-size:12.5px}
+.tr-h1.sheet{padding-right:456px}
+.tr-setbar .n{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tr-setbar .ln{appearance:none;border:0;padding:0;background:transparent;font-size:12.5px;color:var(--m-mute);text-decoration:underline;text-underline-offset:2px;
+  cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tr-root .tr-setbar .ln{color:var(--m-mute)}
+.tr-setbar .ln:hover{color:var(--m-ink)}
+.tr-setbar .ln[aria-disabled="true"]{opacity:.4;cursor:default}
+.tr-setbar .ln[aria-disabled="true"]:hover{color:var(--m-mute)}
+.tr-root .tr-copyset{appearance:none;height:30px;flex:none;padding:0 10px 0 11px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);
+  font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap}
+.tr-copyset .p{font-size:11.5px;font-weight:500;opacity:.65;font-variant-numeric:tabular-nums}
+.tr-copyset[aria-disabled="true"]{opacity:.4;cursor:default}
+.tr-setbar button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 
-/* ── the phone (below 700 px — the phone package's CHANGES §6 "Trending") ── */
+/* the toast after Queue (§4 "Queued": bottom-centre, 38 high, radius 8, the popup glass; Trending.dc.html z 35) */
+.tr-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:35;height:38px;box-sizing:border-box;padding:0 8px 0 14px;border-radius:8px;
+  background:var(--m-panel);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2),0 24px 60px -20px rgba(0,0,0,.45);display:flex;align-items:center;gap:12px;font-family:var(--font-ui);
+  font-size:12.5px;line-height:normal;color:var(--m-ink);white-space:nowrap}
+.tr-toast b{font-weight:600}
+.tr-toast .go{height:26px;padding:0 9px;box-sizing:border-box;border-radius:5px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;
+  font-weight:600;color:var(--m-ink);text-decoration:none}
+.tr-toast .go:hover{background:var(--m-glass-2)}
+.tr-toast .go:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+
+/* under the media (§1: padding 7px 8px 12px, gap 2 — the handle, Open original · host, the caption) */
+.tr-under{padding:7px 8px 12px;display:flex;flex-direction:column;gap:2px;min-width:0;color:var(--m-ink)}
+.tr-under .hd{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-under .og{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-decoration:none;min-width:0}
+.tr-under .og:hover{text-decoration:underline}
+.tr-under .og svg{flex:none}
+.tr-under .og .host{color:var(--m-faint);overflow:hidden;text-overflow:ellipsis}
+.tr-under .cap{font-size:12px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-top:2px}
+/* the library's (§7): the caption on two lines (35 high), then the date · the done check · ↗ · ↓ */
+.tr-under .cap2{font-size:12.5px;line-height:1.4;height:35px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-wrap:pretty}
+.tr-under .row{display:flex;align-items:center;gap:6px;padding-top:4px;min-width:0}
+.tr-under .dt{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.tr-under .ok{width:16px;height:16px;flex:none;border-radius:3px;background:var(--m-btn);color:var(--m-on-btn);display:flex;align-items:center;justify-content:center}
+.tr-under .sp{flex:1}
+.tr-under .ic{appearance:none;width:24px;height:24px;flex:none;padding:0;border:0;border-radius:5px;background:transparent;display:flex;align-items:center;
+  justify-content:center;color:var(--m-mute);cursor:pointer}
+.tr-under .ic:hover{background:var(--m-glass-2)}
+.tr-under .ic:disabled{cursor:progress}
+.tr-under a:focus-visible,.tr-under button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+
+/* ── Profiles as cards (§6: 3 columns, flush, the cell's hairlines) ── */
+.tr-pcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.tr-pcard{padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0;box-shadow:inset -1px 0 0 var(--m-edge),inset 0 -1px 0 var(--m-edge)}
+.tr-pcard .who{display:flex;align-items:center;gap:12px;min-width:0}
+.tr-pcard .av{width:52px;height:52px;flex:none;border-radius:6px;object-fit:cover;object-position:50% 20%;background:var(--m-tile)}
+.tr-pcard .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tr-pcard .l1{display:flex;align-items:center;gap:6px;min-width:0}
+.tr-pcard .pf{display:flex;flex:none}
+.tr-pcard .h{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-pcard .rg{font-size:11px;font-weight:600;color:var(--m-mute)}
+.tr-pcard .n{font-size:12.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-pcard .st{font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.tr-pcard .st .fr{color:var(--m-ink);font-weight:600}
+.tr-pcard .for{display:flex;align-items:center;gap:8px;min-width:0}
+.tr-pcard .ca{width:20px;height:20px;flex:none;border-radius:50%;object-fit:cover;background:var(--m-tile)}
+.tr-pcard .cn{font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-pcard .no{font-size:12.5px;color:var(--m-faint)}
+.tr-pcard .sp{flex:1}
+.tr-pcard .open{appearance:none;height:30px;flex:none;padding:0 12px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  font-size:12.5px;font-weight:500;color:var(--m-ink);cursor:pointer}
+.tr-pcard .open:hover{background:var(--m-glass-2)}
+.tr-pcard .open:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+
+/* ── a library's Highlights (story sets, the library's tiles) ── */
+.tr-hlblock{display:flex;flex-direction:column}
+.tr-hlh{display:flex;align-items:center;gap:12px;padding:12px 14px 10px;min-width:0}
+.tr-hlh .cov{flex:none;width:44px;height:44px;border-radius:50%;overflow:hidden;background:var(--m-tile);display:grid;place-items:center;
+  box-shadow:0 0 0 2px var(--m-glass),0 0 0 3.5px var(--m-edge-2)}
+.tr-hlh .cov img{width:100%;height:100%;object-fit:cover;display:block}
+.tr-hlh .cov i{font-style:normal;font-weight:700;color:var(--m-mute)}
+.tr-hlh .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tr-hlh .tx b{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tr-hlh .tx .mt{font-size:12px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tr-hlh .all{appearance:none;height:28px;flex:none;padding:0 12px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  font-size:12.5px;font-weight:500;color:var(--m-ink);font-variant-numeric:tabular-nums;cursor:pointer}
+.tr-hlh .all:hover{background:var(--m-glass-2)}
+.tr-hlh .all:disabled{cursor:progress}
+
+/* ── the phone (below 700 px — CHANGES §8) ── */
 .tr-sub{display:none}
 @media (max-width:700px){
-  .tr-sub{position:fixed;left:0;right:0;top:calc(52px + env(safe-area-inset-top));height:44px;z-index:10;display:flex;align-items:center;padding:0 12px;
-    background:var(--m-glass);box-shadow:inset 0 -1px 0 var(--m-edge)}
-  .tr-sub .hl-segc>*{padding:0 14px;font-size:13px}
-  .tr-scroll{top:calc(96px + env(safe-area-inset-top));bottom:calc(64px + env(safe-area-inset-bottom));padding:0;font-size:15px}
-  .tr-count{padding:10px 12px 8px;font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums}
-  .tr-chips{padding:0 12px 10px;overflow-x:auto;scrollbar-width:none;gap:6px}
-  .tr-chip{height:36px;padding:0 10px 0 12px;border-radius:6px;font-size:13.5px;font-weight:500;gap:8px}
-  .tr-chip svg[width="9"]{width:10px;height:10px;color:var(--m-mute)}
-  .tr-chip.pchip>button{font-size:13.5px;font-weight:500}
-  .tr-chip.pchip>.lbl{padding:0 6px 0 12px}
-  .tr-chip.pchip>.x{padding:0 10px 0 4px}
-  .tr-pmenu{position:fixed;left:12px;top:auto}
-  .tr-grid.phone{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0 2px 2px}
-  .tr-grid.phone .tr-tile{aspect-ratio:9/16}
-  .tr-grid.phone .tr-grad{height:60px}
-  .tr-grid.phone .tr-pf{left:6px;top:6px}
-  .tr-grid.phone .tr-ch{left:4px;top:25px;max-width:calc(100% - 8px);padding:0 6px 0 2px;gap:4px}
-  .tr-grid.phone .tr-done{right:5px;top:5px;height:18px;padding:0 5px;font-size:10px;gap:3px}
-  .tr-grid.phone .tr-tags{left:6px;right:6px;bottom:21px;display:block;font-size:10.5px;font-weight:500;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.55)}
-  .tr-grid.phone .tr-views{left:6px;bottom:5px;font-size:11px;gap:3px}
-  .tr-grid.phone .tr-rg{right:6px;bottom:5px}
+  .tr-sub{position:fixed;left:0;right:0;top:calc(52px + env(safe-area-inset-top));height:44px;z-index:10;display:flex;align-items:center;gap:2px;
+    padding:0 4px 0 12px;box-sizing:border-box;background:var(--m-glass);box-shadow:inset 0 -1px 0 var(--m-edge)}
+  .tr-sub .sp{flex:1}
+  /* a library's three counted segments + Sound + Select must fit 390: tighter segments, the bar's own padding */
+  .tr-sub.lib{padding-left:8px}
+  .tr-sub.lib .hl-segc{flex:none}
+  .tr-sub.lib .hl-segc>*{padding:0 7px;font-size:12.5px}
+  .tr-sub.lib .tr-select.ph{padding:0 8px}
+  .tr-scroll{top:calc(96px + env(safe-area-inset-top));bottom:calc(64px + env(safe-area-inset-bottom));padding:0;font-size:15px;scrollbar-width:none}
+  .tr-scroll::-webkit-scrollbar{display:none;width:0;height:0}
+  .tr-count{min-height:40px;padding:8px 12px;box-sizing:border-box;display:flex;align-items:center;font-size:13px;color:var(--m-mute);
+    font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tr-sound.ph{width:44px;height:44px;background:transparent;box-shadow:none;border-radius:0}
+  .tr-sound.ph .v{width:32px;height:32px;border-radius:6px}
+  .tr-sound.ph.on{background:transparent;box-shadow:none}
+  .tr-sound.ph.on .v{background:var(--m-glass-3);box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+  .tr-select.ph{height:44px;padding:0 10px;background:transparent;box-shadow:none;font-size:14px;font-weight:600}
+  /* the strip's Filter: the count badge (16 × 16, radius 4, --m-btn, 10.5 / 700) */
+  .tr-pfilter{position:relative}
+  .tr-pfilter .bdg{position:absolute;right:4px;top:5px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:4px;background:var(--m-btn);
+    color:var(--m-on-btn);font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+  /* 2-up (§8), the overlays at the phone's spots */
+  .tr-grid.phone{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 2px 2px}
+  .tr-grid.phone .tr-shade.t{height:50px}
+  .tr-grid.phone .tr-shade.b{height:44px}
+  .tr-grid.phone .tr-rg{left:7px}
+  .tr-grid.phone .tr-dur{right:7px}
+  .tr-grid.phone .tr-ch{left:5px;top:34px;max-width:calc(100% - 10px);padding:0 6px 0 2px;gap:4px}
+  .tr-grid.phone .tr-pf{left:7px;bottom:7px}
+  .tr-grid.phone .tr-mark{right:6px;bottom:6px}
+  /* Select mode on the phone (§8): the 24 × 24 checkbox (radius 5) at 6, 6; the region at 36; the summary's Select all; the
+     action bar (80: Clear outline 48 + the black Copy… flex 1); the grid ends above it; the toast above the tab bar */
+  .tr-grid.phone .tr-chk{left:6px;top:6px;width:24px;height:24px;border-radius:5px}
+  .tr-grid.phone .tr-cell.sel .tr-rg{left:36px}
+  .tr-root[data-select] .tr-scroll{bottom:calc(80px + env(safe-area-inset-bottom))}
+  .tr-select.ph.on{background:transparent;box-shadow:none}
+  .tr-count.sel{gap:10px}
+  .tr-count.sel .l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .tr-count.sel .all{appearance:none;height:32px;flex:none;padding:0 4px;border:0;background:transparent;font-size:13px;font-weight:600;color:var(--m-ink);cursor:pointer;
+    font-variant-numeric:tabular-nums}
+  .tr-count.sel .all[aria-disabled="true"]{opacity:.35;cursor:default}
+  .tr-abar .clr{appearance:none;flex:none;height:48px;padding:0 14px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+    font-family:inherit;font-size:15px;font-weight:500;color:var(--m-ink);cursor:pointer}
+  .tr-abar .pri{display:flex;align-items:center;gap:8px;padding:0 14px}
+  .tr-abar .pri .t{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis}
+  .tr-abar .pri .p{flex:none;font-size:13px;font-weight:500;opacity:.65}
+  .tr-abar [aria-disabled="true"]{opacity:.35;cursor:default}
+  .tr-toast.ph{left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));transform:none;height:auto;min-height:48px;padding:0 6px 0 14px;gap:10px;font-size:14px}
+  .tr-toast.ph .t{flex:1;font-weight:600}
+  .tr-toast.ph .go{height:36px;padding:0 10px;border-radius:6px;font-size:13.5px}
+  .tr-grid.phone .tr-under .hd{font-size:13px}
+  .tr-grid.phone .tr-under .og{min-height:24px;font-size:12.5px}
+  .tr-grid.phone .tr-under .cap{font-size:13px;line-height:1.35;padding-top:0}
+  .tr-grid.phone .tr-under .cap2{font-size:13px;line-height:1.35}
+  .tr-grid.phone .tr-under .row{padding-top:0}
+  .tr-grid.phone .tr-under .dt{font-size:12.5px}
+  .tr-grid.phone .tr-under .ic{width:36px;height:36px}
   .tr-empty{padding:24px 12px}
-  .tr-hl{padding:0 12px}
-  /* the profile rows: 40px | 1fr (no Follow column — Daniel, 2026-10-12), row-gap 8, padding 10 16 12, hairline bottom */
-  .tr-plist{box-shadow:inset 0 1px 0 var(--m-edge)}
-  .tr-prow-p{position:relative;display:grid;grid-template-columns:40px minmax(0,1fr);column-gap:12px;row-gap:8px;min-height:64px;padding:10px 16px 12px;
-    box-shadow:inset 0 -1px 0 var(--m-edge)}
-  .tr-prow-p>*:not(.hit){pointer-events:none;position:relative}
-  .tr-prow-p .hit{appearance:none;position:absolute;inset:0;border:0;padding:0;background:transparent;cursor:pointer}
-  .tr-prow-p .hit:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-edge-2)}
-  .tr-prow-p .av{width:40px;height:40px;border-radius:4px;object-fit:cover;object-position:50% 20%;background:var(--m-tile)}
-  .tr-prow-p .l1{display:flex;flex-direction:column;gap:2px;min-width:0}
-  .tr-prow-p .l1 .h{display:flex;align-items:center;gap:6px;min-width:0}
-  .tr-prow-p .l1 .h b{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .tr-prow-p .l1 .pf{display:flex;color:var(--m-mute);flex:none}
-  .tr-prow-p .l1 .sub{font-size:13px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .tr-prow-p .l2{grid-column:2;display:flex;align-items:center;gap:10px;min-width:0}
-  .tr-prow-p .forc{height:24px;padding:0 8px 0 3px;box-sizing:border-box;border-radius:4px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);
-    display:flex;align-items:center;gap:5px;min-width:0;max-width:140px}
-  .tr-prow-p .forc .ca{width:18px;height:18px;flex:none;border-radius:3px;object-fit:cover;background:var(--m-tile)}
-  .tr-prow-p .forc .cn{font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .tr-prow-p .no{font-size:13px;color:var(--m-faint)}
-  .tr-prow-p .sp{flex:1}
-  .tr-prow-p .st{display:flex;flex-direction:column;align-items:flex-end;flex:none}
-  .tr-prow-p .st b{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
-  .tr-prow-p .st span{font-size:12px;color:var(--m-mute)}
-  /* the filter sheet */
+  /* profiles 1-up (§8 "Profiles": padding 14px 12px; avatar 48, handle 15, name 13, stats 13, For, Open library 44) */
+  .tr-pcards{grid-template-columns:minmax(0,1fr)}
+  .tr-pcard{padding:14px 12px;gap:10px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+  .tr-pcard .av{width:48px;height:48px}
+  .tr-pcard .h{font-size:15px}
+  .tr-pcard .rg{font-size:11.5px}
+  .tr-pcard .n,.tr-pcard .st{font-size:13px}
+  .tr-pcard .ca{width:22px;height:22px}
+  .tr-pcard .cn,.tr-pcard .no{font-size:13.5px}
+  .tr-pcard .open{height:44px;padding:0 14px;font-size:14px}
+  .tr-hlh{padding:12px 10px 10px;gap:10px}
+  .tr-hlh .cov{width:40px;height:40px}
+  .tr-hlh .all{height:36px}
+  /* the filter sheet (§8: tall, top 56; the live count beside Done) */
+  .hl-sheet.tr-fsheet{top:calc(56px + env(safe-area-inset-top));gap:14px}
+  .tr-fsheet .head .cnt{font-size:13px;color:var(--m-mute);padding-right:8px;font-variant-numeric:tabular-nums}
   .tr-sheet{display:flex;flex-direction:column;gap:14px}
-  .tr-spfs{display:flex;gap:8px}
-  .tr-spfs button{appearance:none;width:44px;height:44px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--m-ink);
-    box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;justify-content:center;cursor:pointer}
-  .tr-spfs button.on{background:var(--m-btn);color:var(--m-on-btn)}
-  .tr-stags button{padding:0 10px}
-  .tr-sch img,.tr-sch i{border-radius:3px}
+  .tr-sgrp{display:flex;flex-direction:column;gap:8px}
+  .tr-sgrp .lab{font-size:13px;font-weight:600;color:var(--m-mute)}
+  .tr-sg.ph{height:36px;display:grid;width:100%}
+  .tr-sg.ph>button{font-size:13.5px}
+  .tr-schips{display:flex;flex-wrap:wrap;gap:8px}
+  .tr-schips>button{appearance:none;height:36px;padding:0 10px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+    display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:500;color:var(--m-ink);cursor:pointer}
+  .tr-schips>button.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
+  .tr-schips.ch>button{height:44px;padding:0 12px}
+  .tr-schips.ch>button.av{padding-left:6px}
+  .tr-schips.ch>button.on{background:var(--m-glass-3);color:var(--m-ink);box-shadow:inset 0 0 0 1.5px var(--m-ink);font-weight:600}
+  .tr-schips.ch img,.tr-schips.ch i{width:28px;height:28px;flex:none;border-radius:50%;object-fit:cover;background:var(--m-tile)}
+  .tr-scap{appearance:none;min-height:48px;padding:0 12px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;
+    align-items:center;gap:10px;font-size:15px;font-weight:500;color:var(--m-ink);text-align:left;cursor:pointer}
+  .tr-scap .tx{flex:1;min-width:0}
+  .tr-scap .sub{display:block;font-size:12.5px;color:var(--m-mute)}
+  .tr-scap .tk{width:22px;height:22px;flex:none;box-sizing:border-box;border-radius:5px;display:flex;align-items:center;justify-content:center;color:transparent;
+    box-shadow:inset 0 0 0 1.5px var(--m-edge-2)}
+  .tr-scap.on .tk{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
 }

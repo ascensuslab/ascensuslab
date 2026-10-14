@@ -1,20 +1,30 @@
 "use client";
 
-// Trending's reels grid (slice U6, 2026-10-12 — Hairline README §7 "Reels grid", Trending.dc.html's tile; round 7
-// CHANGES §9 "Reel tile chip"; the phone package's CHANGES §6 "Reel tile"). The Feed's grid geometry (U1's
-// feedItems: tileFlex + the filler — FeedGrid's tile is the Feed's own, with no room for these overlays), 9:16 only:
-// rows at [130, 170, 220, 280, 350] px, squares N [16, 13, 10, 8, 6]; the phone 3 across, fixed.
-// Per tile, white over the media: the 76 px bottom gradient, the platform glyph top-left (never the word), OUR
-// character's chip at left 6 / top 30 (avatar 16 + our name; the agency's name never), the Done badge top-right with
-// "Recreated in run fde5" / "Recreated", two #tags above the bottom line (a click filters by that tag — desktop only;
-// the phone's tag line is not tappable), "▶ 4.1M" bottom-left (only when the feed carries views) and the region code
-// bottom-right. A click opens the lightbox; the open one is outlined.
-// Media: the agency's poster still (VideoStill: the poster <img>, the capped first-frame probe without one; muted hover
-// play on the desktop, as the Feed).
+// Trending's tiles (round 9 "Trending as the hub", slice H1, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §1
+// "Grid and tiles", §3 "Sound", §7 "Tiles", §8 phone; Trending.dc.html / P-Trending.dc.html's tile, verbatim values).
+// The grid: `repeat({n}, minmax(0,1fr))`, gap 2, padding 2 — 6 columns by default, − / + step 9 · 8 · 7 · 6 · 5 · 4; the
+// squares switch crops to 1:1 at 50% 22%. The phone: 2 across (§8 "Grid: 2-up").
+// A tile = the media (a <button>, 9:16, carousels 3:4; radius 2) and the info under it (padding 7px 8px 12px, gap 2).
+// On the media, white: the top shade 56 / bottom shade 48; the region code (left 8, top 9); the duration or a carousel's
+// `1/{N}` (right 8, top 8); OUR character's chip (left 6, top 32); the network glyph (left 8, bottom 8); Done (white) or
+// Queued (dark glass, a clock) at right 7, bottom 7 — "Done for {character}" / "Queued in run {run}, for {character}".
+// Under it (Trending): the handle, `↗ Open original · {host}` (a new tab), the caption (Read captions on). The library
+// (§7): no chip; the caption on two lines, then the date, the done check (16 × 16), ↗ Open original and ↓ Download
+// original (24 × 24; the phone 36). Queued stays on the library's media; its Done is the check under it.
+// Hover (desktop): the reel plays in place over the still with a 2 px progress line; muted unless Sound is on (§3). A
+// muted play is always allowed; an unmuted one only after a gesture on the page — when the browser refuses, the clip
+// plays muted and the toggle keeps its state (no error, no toast — BRIEF §1 "Sound"); the 13 px speaker glyph before
+// the duration says which (on = it plays with sound). Only the hovered tile plays. The clip is VideoStill's hover video
+// (its `sound` / `onAudible` / `onProgress`, driven by this tile's hover through `playing` — the overlays never stop it);
+// the tile draws the progress line. The still never probes the mp4 when the agency gives a poster.
+// Select mode (slice H3 — CHANGES §2 "Tiles in Select mode", §8): a 20 × 20 checkbox at left 7, top 7 (the phone 24 × 24 at
+// 6, 6), the region code moved to left 34 (the phone 36); a selected tile wears `inset 0 0 0 2px var(--m-ink)` over the
+// media; a click toggles the reel instead of opening the lightbox (hover play still works); carousels drop to opacity
+// .45 and cannot be selected (copying carousels is not in this round).
 
+import { useState } from "react";
 import VideoStill from "@/components/ui/VideoStill";
-import { ROW_FILLER, tileFlex } from "@/components/feed/feedItems";
-import { PLATFORM_PATH, TR_COPY, TR_ROW_H, TR_SQUARE_N, tileOf, type Platform, type ReelRow } from "@/components/trending/trendingModel";
+import { PLATFORM_PATH, SPEAKER_PATH, TR_COPY, type Platform, type ReelTile } from "@/components/trending/trendingModel";
 
 export function PlatformGlyph({ platform, size = 15, sw = 2 }: { platform: Platform; size?: number; sw?: number }) {
   return (
@@ -25,134 +35,216 @@ export function PlatformGlyph({ platform, size = 15, sw = 2 }: { platform: Platf
 }
 
 const TICK = "M5 12.5l4.5 4.5L19 7.5";
+export const OPEN_PATH = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
+export const DOWN_PATH = "M12 4v11 M7 10l5 5 5-5 M5 20h14";
 
-export function ReelTileView({ r, square, h, open, phone, tagName, onOpen, onTag }: {
-  r: ReelRow;
-  square: boolean;
-  h: number;
-  open: boolean;
-  phone: boolean;
-  tagName?: (slug: string) => string;
-  onOpen?: (key: string) => void;
-  onTag?: (slug: string) => void;
-}) {
-  const t = tileOf(r, tagName);
-  const m = r.item.media[0];
-  const style = phone ? undefined : { ...(square ? {} : { flex: tileFlex(9 / 16, h) }), aspectRatio: square ? "1 / 1" : "9 / 16" };
-  const body = (
-    <>
-      {/* a carousel's slide is a picture: its own file, no poster convention (Daniel, 2026-10-13: the tiles came up gray) */}
-      {m?.url && m.kind === "image" ? (
-        // eslint-disable-next-line @next/next/no-img-element -- the agency's picture, lazy; never re-encoded
-        <img className="tr-media" src={m.url} alt="" loading="lazy" decoding="async" />
-      ) : m?.url ? (
-        <VideoStill src={m.url} poster={m.poster_url} thumbWidth={400} hoverPlay={!phone} className="tr-media" />
-      ) : null}
-      <span className="tr-grad" aria-hidden="true" />
-      {r.item.type === "carousel" && r.item.media.length > 1 && <span className="tr-stack">1/{r.item.media.length}</span>}
-      {t.platform && (
-        <span className="tr-pf" title={phone ? undefined : t.platformName}>
-          <PlatformGlyph platform={t.platform} size={phone ? 14 : 15} />
-        </span>
-      )}
-      {t.chip && (
-        <span className="tr-ch" title={t.chip.tip}>
-          {t.chip.avatar ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={t.chip.avatar} alt="" loading="lazy" />
-          ) : (
-            <i />
-          )}
-          <span className="nm">{t.chip.name}</span>
-        </span>
-      )}
-      {t.done && (
-        <span className="tr-done" title={t.doneTip}>
-          <svg width={phone ? 8 : 9} height={phone ? 8 : 9} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d={TICK} />
-          </svg>
-          {TR_COPY.done}
-        </span>
-      )}
-      {t.tags.length > 0 &&
-        (phone ? (
-          <span className="tr-tags">{t.tags.join(" ")}</span>
-        ) : (
-          <span className="tr-tags">
-            {r.item.tags.slice(0, 2).map((slug, i) => (
-              <span
-                key={slug}
-                className="tg"
-                title={TR_COPY.showOnly(t.tags[i])}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onTag?.(slug);
-                }}
-              >
-                {t.tags[i]}
-              </span>
-            ))}
-          </span>
-        ))}
-      {t.views && (
-        <span className="tr-views">
-          <svg width={phone ? 7 : 8} height={phone ? 7 : 8} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M7 4.5v15l12-7.5z" />
-          </svg>
-          {t.views}
-        </span>
-      )}
-      {t.region && <span className="tr-rg">{t.region}</span>}
-    </>
+function Svg({ d, size, sw, cls }: { d: string; size: number; sw: number; cls?: string }) {
+  return (
+    <svg className={cls} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
   );
-  const cls = `tr-tile${open ? " open" : ""}`;
-  if (phone)
-    return (
-      <button type="button" className={cls} data-id={r.item.id} aria-label={t.aria} onClick={() => onOpen?.(r.item.id)}>
-        {body}
-      </button>
-    );
+}
+
+export type TileProps = {
+  t: ReelTile;
+  id: string;
+  media: { kind: "video" | "image"; url: string; poster_url: string | null } | null;
+  square: boolean;
+  phone: boolean;
+  open: boolean;
+  captions: boolean;
+  sound: boolean;
+  library: boolean;
+  /** Select mode is on (§2) — `selected` = this reel is in the set; `onToggle` replaces `onOpen` */
+  select?: boolean;
+  selected?: boolean;
+  onOpen?: (id: string) => void;
+  onToggle?: (id: string) => void;
+  onDownload?: (id: string) => void;
+};
+
+export function ReelTileView({ t, id, media, square, phone, open, captions, sound, library, select = false, selected = false, onOpen, onToggle, onDownload }: TileProps) {
+  const [hover, setHover] = useState(false);
+  const [audible, setAudible] = useState(false);
+  const [prog, setProg] = useState(0);
+  const playing = hover && !phone && media?.kind === "video" && !!media.url;
+  const box = square ? "1 / 1" : t.carousel ? "3 / 4" : "9 / 16";
+  const mark = t.mark && !(library && t.mark.kind === "done") ? t.mark : null;
+  const doneUnder = library && t.mark?.kind === "done";
+  const pickable = select && !t.carousel;
+  const on = pickable && selected;
   return (
     <div
-      className={cls}
-      style={style}
-      data-id={r.item.id}
-      role="button"
-      tabIndex={0}
-      onClick={() => onOpen?.(r.item.id)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onOpen?.(r.item.id);
-        }
-      }}
+      className={`tr-cell${library ? " lib" : ""}${select ? " sel" : ""}${select && t.carousel ? " off" : ""}`}
+      data-id={id}
+      onMouseEnter={
+        phone
+          ? undefined
+          : () => {
+              setProg(0);
+              setHover(true);
+            }
+      }
+      onMouseLeave={phone ? undefined : () => setHover(false)}
     >
-      {body}
+      <button
+        type="button"
+        className={`tr-tile${open && !select ? " open" : ""}${on ? " on" : ""}`}
+        data-id={id}
+        style={{ aspectRatio: box }}
+        aria-label={pickable ? (on ? TR_COPY.unselectTile(t.handle) : TR_COPY.selectTile(t.handle)) : t.aria}
+        aria-pressed={pickable ? on : undefined}
+        aria-disabled={select && t.carousel ? true : undefined}
+        onClick={() => (select ? pickable && onToggle?.(id) : onOpen?.(id))}
+      >
+        {media?.url && media.kind === "image" ? (
+          // eslint-disable-next-line @next/next/no-img-element -- the agency's picture, lazy; never re-encoded
+          <img className="tr-media" src={media.url} alt="" loading="lazy" decoding="async" />
+        ) : media?.url ? (
+          <VideoStill
+            src={media.url}
+            poster={media.poster_url}
+            thumbWidth={400}
+            hoverPlay={!phone}
+            playing={playing}
+            sound={sound}
+            onAudible={setAudible}
+            onProgress={setProg}
+            className="tr-media"
+          />
+        ) : null}
+        {playing && (
+          <span className="tr-prog" aria-hidden="true">
+            <span style={{ width: `${Math.round(prog * 1000) / 10}%` }} />
+          </span>
+        )}
+        <span className="tr-shade t" aria-hidden="true" />
+        <span className="tr-shade b" aria-hidden="true" />
+        {pickable && (
+          <span className={`tr-chk${on ? " on" : ""}`} aria-hidden="true">
+            {on && <Svg d={TICK} size={phone ? 13 : 12} sw={3.4} />}
+          </span>
+        )}
+        {t.region && <span className="tr-rg">{t.region}</span>}
+        {(t.corner || (playing && sound)) && (
+          <span className="tr-dur">
+            {playing && sound && <Svg d={audible ? SPEAKER_PATH.on : SPEAKER_PATH.off} size={13} sw={2} cls="spk" />}
+            {t.corner}
+          </span>
+        )}
+        {t.chip && (
+          <span className="tr-ch" title={t.chip.tip}>
+            {t.chip.avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={t.chip.avatar} alt="" loading="lazy" />
+            ) : (
+              <i />
+            )}
+            <span className="nm">{t.chip.name}</span>
+          </span>
+        )}
+        {t.platform && (
+          <span className="tr-pf" title={phone ? undefined : t.platformName}>
+            <PlatformGlyph platform={t.platform} size={15} />
+          </span>
+        )}
+        {mark?.kind === "done" && (
+          <span className="tr-mark done" title={mark.tip}>
+            <Svg d={TICK} size={9} sw={3.4} />
+            {TR_COPY.done}
+          </span>
+        )}
+        {mark?.kind === "queued" && (
+          <span className="tr-mark queued" title={mark.tip}>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.5" />
+              <path d="M12 7.5V12l3 2" />
+            </svg>
+            {TR_COPY.queued}
+          </span>
+        )}
+        {on && <span className="tr-ring" aria-hidden="true" />}
+      </button>
+      {library ? (
+        <div className="tr-under">
+          <span className="cap2">{t.caption}</span>
+          <div className="row">
+            <span className="dt">{t.date}</span>
+            {doneUnder && (
+              <span className="ok" title={t.mark?.tip} aria-label={t.mark?.tip}>
+                <Svg d={TICK} size={9} sw={3.6} />
+              </span>
+            )}
+            <span className="sp" />
+            {t.href && (
+              <a className="ic" href={t.href} target="_blank" rel="noopener noreferrer" aria-label={TR_COPY.openOriginal} title={TR_COPY.openOriginal}>
+                <Svg d={OPEN_PATH} size={phone ? 15 : 13} sw={1.9} />
+              </a>
+            )}
+            <button type="button" className="ic" aria-label={TR_COPY.downloadOriginal} title={TR_COPY.downloadOriginal} onClick={() => onDownload?.(id)}>
+              <Svg d={DOWN_PATH} size={phone ? 15 : 13} sw={2} />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="tr-under">
+          <span className="hd">{t.handle}</span>
+          {t.href && (
+            <a className="og" href={t.href} target="_blank" rel="noopener noreferrer">
+              <Svg d="M7 17L17 7 M9 7h8v8" size={11} sw={2} />
+              {TR_COPY.openOriginal}
+              {!phone && t.host && <span className="host">· {t.host}</span>}
+            </a>
+          )}
+          {captions && t.caption && <span className="cap">{t.caption}</span>}
+        </div>
+      )}
     </div>
   );
 }
 
-export default function TrendingReels({ rows, shape, size, phone, openKey, tagName, onOpen, onTag }: {
-  rows: readonly ReelRow[];
+export type GridRow = { id: string; t: ReelTile; media: TileProps["media"] };
+
+export default function TrendingReels({ rows, cols, shape, phone, openKey, captions, sound, library = false, select = false, selected, onOpen, onToggle, onDownload }: {
+  rows: readonly GridRow[];
+  /** the desktop's column count (9 · 8 · 7 · 6 · 5 · 4) */
+  cols: number;
   shape: "rows" | "square";
-  size: number;
   phone: boolean;
   openKey: string | null;
-  tagName?: (slug: string) => string;
-  onOpen: (key: string) => void;
-  onTag: (slug: string) => void;
+  captions: boolean;
+  sound: boolean;
+  library?: boolean;
+  /** Select mode (§2): the selected ids; a click toggles through onToggle */
+  select?: boolean;
+  selected?: ReadonlySet<string>;
+  onOpen: (id: string) => void;
+  onToggle?: (id: string) => void;
+  onDownload?: (id: string) => void;
 }) {
-  const z = Math.max(0, Math.min(4, Math.round(size)));
   const square = !phone && shape === "square";
   return (
-    <div
-      className={`tr-grid ${phone ? "phone" : square ? "square" : "rows"}`}
-      style={square ? { gridTemplateColumns: `repeat(${TR_SQUARE_N[z]}, minmax(0, 1fr))` } : undefined}
-    >
+    <div className={`tr-grid${phone ? " phone" : ""}${square ? " square" : ""}`} style={phone ? undefined : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
       {rows.map((r) => (
-        <ReelTileView key={r.item.id} r={r} square={square} h={TR_ROW_H[z]} open={r.item.id === openKey} phone={phone} tagName={tagName} onOpen={onOpen} onTag={onTag} />
+        <ReelTileView
+          key={r.id}
+          t={r.t}
+          id={r.id}
+          media={r.media}
+          square={square}
+          phone={phone}
+          open={r.id === openKey}
+          captions={captions}
+          sound={sound}
+          library={library}
+          select={select}
+          selected={!!selected?.has(r.id)}
+          onOpen={onOpen}
+          onToggle={onToggle}
+          onDownload={onDownload}
+        />
       ))}
-      {!square && !phone && <div className="tr-filler" style={{ flex: ROW_FILLER, height: 0 }} />}
     </div>
   );
 }

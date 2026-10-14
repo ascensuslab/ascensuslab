@@ -1,0 +1,191 @@
+/* The Copy sheet (slice H2, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §4 "Placement and material" +
+   "Parts", §8 the phone; CopySheet.dc.html / P-CopySheet.dc.html inline values). Tokens: hairline.css (--m-*).
+   ORDER MATTERS in every backdrop pair: -webkit-backdrop-filter FIRST (BRIEF-COMMON "Glass order"). */
+
+/* ── placement + material: the popup glass flush to the edge, no radius ── */
+.cs-sheet{display:flex;flex-direction:column;box-sizing:border-box;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal;
+  background:var(--m-panel);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
+  box-shadow:inset 1px 0 0 var(--m-edge-2),-30px 0 60px -30px rgba(0,0,0,.35)}
+.cs-sheet.rail{position:absolute;right:0;top:0;bottom:0;width:360px;z-index:5}
+.cs-sheet.page{position:fixed;right:0;top:48px;bottom:0;width:440px;z-index:30}
+.cs-sheet button,.cs-phone button,.cs-menu button{appearance:none;font:inherit;color:inherit}
+.cs-sheet input,.cs-phone input{font:inherit;color:var(--m-ink)}
+.cs-sheet input::placeholder,.cs-phone input::placeholder{color:var(--m-faint)}
+
+/* header 56 */
+.cs-head{height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px 0 8px;box-sizing:border-box;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.cs-x{width:30px;height:30px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cs-x:hover{background:var(--m-glass-3)}
+.cs-head .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.cs-head .t{font-size:15px;font-weight:600}
+.cs-head .s{font-size:12px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* the middle scrolls; sections split by hairlines, padding 12 16 */
+.cs-body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+.cs-sec{padding:12px 16px;display:flex;flex-direction:column;gap:7px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.cs-sec.outfit{padding-bottom:14px;gap:9px}
+.cs-sec.note{box-shadow:none;padding-bottom:14px}
+.cs-lab{font-size:11.5px;font-weight:600;color:var(--m-mute)}
+
+/* Workflow: a 32 px select */
+.cs-select{height:32px;padding:0 10px;border:0;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;
+  gap:8px;font-size:12.5px;cursor:pointer;min-width:0;text-align:left}
+.cs-select .n{font-weight:600;white-space:nowrap}
+.cs-select .s{flex:1;min-width:0;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-menu{min-width:240px;max-width:340px;max-height:360px;overflow:auto;box-sizing:border-box;padding:4px;border-radius:8px;display:flex;flex-direction:column;
+  color:var(--m-ink);font-family:var(--font-ui);font-size:12.5px}
+.cs-menu>button{border:0;background:transparent;min-height:30px;padding:4px 9px;border-radius:5px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;
+  gap:1px;text-align:left;cursor:pointer}
+.cs-menu>button:hover{background:var(--m-sel)}
+.cs-menu>button.on{background:var(--m-sel)}
+.cs-menu>button.on .n{font-weight:600}
+.cs-menu .s{font-size:11.5px;color:var(--m-mute)}
+
+/* Character: radio chips 32, a 24 px avatar */
+.cs-chars{display:flex;flex-wrap:wrap;gap:6px}
+.cs-chars>button{height:32px;padding:0 10px 0 4px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;
+  gap:7px;font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap}
+.cs-chars>button.on{background:var(--m-glass-3);box-shadow:inset 0 0 0 1.5px var(--m-ink);font-weight:600}
+.cs-chars img,.cs-chars .av{width:24px;height:24px;flex:none;border-radius:4px;object-fit:cover;background:var(--m-tile)}
+
+/* Outfit: a 4-way segmented control 28 */
+.cs-seg{height:28px;padding:2px;box-sizing:border-box;border-radius:6px;background:var(--m-sel);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));font-size:12px}
+.cs-seg>button{border:0;padding:0;border-radius:4px;background:transparent;font-weight:500;color:var(--m-mute);cursor:pointer;white-space:nowrap}
+.cs-seg>button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600;color:var(--m-ink)}
+.cs-mhint{font-size:11.5px;line-height:1.4;color:var(--m-mute)}
+.cs-mtext{min-height:44px;display:flex;align-items:center;gap:10px}
+.cs-mtext .l{flex:1;font-size:12.5px;line-height:1.45;color:var(--m-mute)}
+.cs-lib{height:28px;flex:none;padding:0 10px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12px;font-weight:500;
+  display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+.cs-lib:hover{background:var(--m-glass-3)}
+
+/* one reel + Auto: the outfit 76 × 124, the head, the 6 frames, the reason, Try again + the cost */
+.cs-auto{display:flex;gap:12px}
+.cs-ofit{width:76px;height:124px;flex:none;border-radius:2px;overflow:hidden;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.cs-ofit.on{background:#fff}
+.cs-ofit img{width:100%;height:100%;object-fit:contain;display:block}
+.cs-aside{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.cs-aside .h{font-size:12px;font-weight:600}
+.cs-aside .r{font-size:12.5px;line-height:1.45;text-wrap:pretty}
+.cs-aside .r.mute{color:var(--m-mute)}
+.cs-frames{display:flex;gap:2px}
+.cs-frames img,.cs-frames .ph{width:20px;height:36px;flex:none;object-fit:cover;border-radius:2px;display:block;background:var(--m-tile)}
+.cs-again{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:auto}
+.cs-again .cost{font-size:11.5px;color:var(--m-mute);white-space:nowrap}
+.cs-ol{height:26px;flex:none;padding:0 9px;border:0;border-radius:5px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12px;font-weight:500;
+  white-space:nowrap;cursor:pointer;display:flex;align-items:center;gap:4px}
+.cs-ol:hover{background:var(--m-glass-3)}
+.cs-ol:disabled{opacity:.4;cursor:default;background:transparent}
+.cs-ol.sm{height:24px;padding:0 8px;font-size:11.5px}
+.cs-ol.mode{padding:0 6px 0 8px}
+
+/* the picking pulse: opacity .3 ↔ 1, 1.1 s (the frames 0.18 s apart — inline delays); reduced motion: none, .6 */
+@keyframes cs-read{0%,100%{opacity:.3}50%{opacity:1}}
+[data-read]{animation:cs-read 1.1s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){[data-read]{animation:none!important;opacity:.6}}
+
+/* the set's rows */
+.cs-rows{display:flex;flex-direction:column}
+.cs-rowhd{height:34px;flex:none;display:flex;align-items:center;padding:0 16px;font-size:11.5px;font-weight:600;color:var(--m-mute);box-shadow:inset 0 -1px 0 var(--m-edge)}
+.cs-rowhd>span:first-child{flex:1}
+.cs-rowhd .n{font-weight:500}
+.cs-row{padding:12px 16px;display:flex;gap:12px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.cs-row.cut{opacity:.45}
+.cs-row .th{position:relative;width:44px;height:78px;flex:none;border-radius:2px;overflow:hidden;background:var(--m-tile)}
+.cs-row .th img{width:100%;height:100%;object-fit:cover;display:block}
+.cs-row .len{position:absolute;left:3px;bottom:2px;color:#fff;font-size:10px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6);font-variant-numeric:tabular-nums}
+.cs-row .bd{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.cs-row .top{display:flex;align-items:baseline;gap:8px}
+.cs-row .hd{flex:1;min-width:0;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-row .pr{font-size:12px;font-variant-numeric:tabular-nums}
+.cs-row .pr.mute{color:var(--m-mute)}
+.cs-row .x{width:22px;height:22px;flex:none;align-self:center;padding:0;border:0;border-radius:4px;background:transparent;color:var(--m-mute);display:flex;align-items:center;
+  justify-content:center;cursor:pointer}
+.cs-row .x:hover{background:var(--m-glass-3)}
+.cs-row .of{display:flex;gap:9px;align-items:flex-start}
+.cs-row .ot{position:relative;width:30px;height:52px;flex:none;border-radius:2px;overflow:hidden;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.cs-row .ot.on{background:#fff}
+.cs-row .ot img{width:100%;height:100%;object-fit:contain;display:block}
+.cs-row .ot img.read{object-fit:cover}
+.cs-row .ow{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.cs-row .ow .h{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-row .ow .r{font-size:12px;line-height:1.4;text-wrap:pretty}
+.cs-row .ow .r.mute{color:var(--m-mute)}
+.cs-row .act{display:flex;align-items:center;gap:6px;padding-top:2px}
+.cs-row .only{font-size:11px;color:var(--m-mute)}
+.cs-in{height:32px;box-sizing:border-box;padding:0 10px;border:0;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;outline:none;
+  min-width:0}
+.cs-in.sm{height:28px;padding:0 9px;border-radius:5px;font-size:12px}
+.cs-in:focus{box-shadow:inset 0 0 0 1px var(--m-ink)}
+.cs-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* footer: the hairline on top, padding 12 16 14, gap 7 */
+.cs-foot{flex:none;padding:12px 16px 14px;display:flex;flex-direction:column;gap:7px;box-shadow:inset 0 1px 0 var(--m-edge-2)}
+.cs-total{display:flex;align-items:baseline;gap:8px}
+.cs-total .v{font-size:22px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.cs-total .s{font-size:12px;color:var(--m-mute)}
+.cs-line{display:flex;gap:8px;font-size:11.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.cs-line .l{flex:1;min-width:0}
+.cs-line .v{color:var(--m-ink)}
+.cs-over{margin-top:4px;padding:7px 8px 7px 10px;border-radius:5px;background:color-mix(in srgb,var(--m-red) 9%,transparent);display:flex;align-items:center;gap:10px;font-size:12px}
+.cs-over .t{flex:1;color:var(--m-red);line-height:1.4}
+.cs-over .cs-ol{font-weight:600}
+.cs-sheet .cs-queue,.cs-phone .cs-queue{height:36px;margin-top:5px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);font-size:13px;font-weight:600;cursor:pointer;
+  font-variant-numeric:tabular-nums}
+.cs-sheet .cs-queue[aria-disabled="true"],.cs-phone .cs-queue[aria-disabled="true"]{opacity:.4;cursor:not-allowed}
+.cs-hint{font-size:11.5px;line-height:1.4;color:var(--m-mute)}
+.cs-queued{min-height:36px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:12.5px}
+.cs-queued .t{flex:1;font-weight:600}
+.cs-queued .id{font-family:var(--font-num);font-size:12px}
+.cs-queued a{font-size:12px;font-weight:500;color:inherit;text-decoration:underline;text-underline-offset:2px}
+.cs-sheet :focus-visible,.cs-phone :focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+
+/* ── the phone (CHANGES §8, P-CopySheet.dc.html): a sheet at top 168 from the lightbox (the media peeks), 56 from Select;
+   44 px rows, 16 px inputs ── */
+.cs-phone{position:absolute;inset:0;z-index:6;color:var(--m-ink);font-family:var(--font-ui);font-size:15px;line-height:normal}
+.cs-phone.page{position:fixed;z-index:31}
+.cs-scrim{position:absolute;inset:0;border:0;padding:0;background:var(--m-scrim)}
+.cs-psheet{position:absolute;left:0;right:0;bottom:0;top:168px;border-radius:8px 8px 0 0;display:flex;flex-direction:column;background:var(--m-panel);
+  -webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);box-shadow:inset 0 0 0 1px var(--m-edge-2),0 -20px 60px -20px rgba(0,0,0,.35)}
+.cs-phone.page .cs-psheet{top:56px}
+.cs-psheet .grab{flex:none;align-self:center;width:36px;height:4px;margin-top:8px;border-radius:2px;background:var(--m-edge-2)}
+.cs-phead{flex:none;display:flex;align-items:center;padding:4px 4px 8px 16px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.cs-phead .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.cs-phead .t{font-size:17px;font-weight:600}
+.cs-phead .s{font-size:13px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-phead .cancel{height:44px;padding:0 12px;border:0;background:transparent;font-size:15px;font-weight:600;cursor:pointer}
+.cs-phone .cs-body{padding:0 16px}
+.cs-phone .cs-sec{padding:12px 0;gap:8px}
+.cs-phone .cs-sec.outfit{padding-bottom:14px;gap:10px}
+.cs-phone .cs-lab{font-size:13px}
+.cs-phone .cs-select{height:44px;padding:0 12px;font-size:15px}
+.cs-phone .cs-select .s{font-size:13px}
+.cs-phone .cs-chars{flex-wrap:nowrap}
+.cs-phone .cs-chars>button{height:44px;min-width:0;padding:0 10px 0 6px;font-size:13.5px}
+.cs-phone .cs-chars img,.cs-phone .cs-chars .av{width:28px;height:28px}
+.cs-phone .cs-seg{height:36px;font-size:13px}
+.cs-phone .cs-mhint,.cs-phone .cs-mtext .l{font-size:13px}
+.cs-phone .cs-ofit{width:72px}
+.cs-phone .cs-aside .h,.cs-phone .cs-aside .r{font-size:13.5px}
+.cs-phone .cs-aside .r{line-height:1.4}
+.cs-phone .cs-again .cs-ol{height:44px;padding:0 12px;font-size:13.5px}
+.cs-phone .cs-again .cost{font-size:12px}
+.cs-phone .cs-lib{height:44px;padding:0 12px;font-size:13.5px}
+.cs-phone .cs-rowhd{padding:0}
+.cs-phone .cs-row{padding:12px 0}
+.cs-phone .cs-row .th{width:48px;height:85px}
+.cs-phone .cs-row .len{font-size:10.5px}
+.cs-phone .cs-row .hd{font-size:14px}
+.cs-phone .cs-row .pr{font-size:13px}
+.cs-phone .cs-row .x{width:32px;height:32px;border-radius:6px}
+.cs-phone .cs-row .ow .h,.cs-phone .cs-row .ow .r{font-size:13px}
+.cs-phone .cs-row .act{padding-top:0}
+.cs-phone .cs-ol.sm{height:36px;padding:0 12px;font-size:13px;border-radius:6px}
+.cs-phone .cs-in,.cs-phone .cs-in.sm{height:44px;padding:0 12px;font-size:16px;border-radius:6px}
+.cs-phone .cs-foot{padding:10px 16px calc(20px + env(safe-area-inset-bottom));gap:8px}
+.cs-phone .cs-pline{font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.cs-phone .cs-over{margin-top:0;padding:8px 8px 8px 12px;border-radius:6px;font-size:13px}
+.cs-phone .cs-over .cs-ol{height:36px;padding:0 10px;font-size:13px;border-radius:6px}
+.cs-phone .cs-queue{height:48px;margin-top:0;font-size:15px}
+.cs-phone .cs-hint{font-size:12.5px}
+.cs-phone .cs-queued{min-height:48px;font-size:15px}

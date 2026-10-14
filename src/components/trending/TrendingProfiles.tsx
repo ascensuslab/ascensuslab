@@ -1,22 +1,22 @@
 "use client";
 
-// Trending · Profiles (2026-09-30 data; the Hairline table since slice U6, 2026-10-12 — Hairline README §7 "Profiles
-// view", H-Trending-Profiles.dc.html, round 7 CHANGES §9 "Profiles table" (the For column); the phone package's CHANGES
-// §6 "Profile row"). Display only: a row click filters the reels to that profile.
-// Desktop: a 34 px header + 64 px rows on PROFILE_GRID — Profile (38 px avatar + @handle 13/600 + the name 12 px),
-// For (the 22 px ROUND avatar + our name, or "—"), the platform logo, Region, Followers, Tracked, Recreated, Latest
-// (four 28 × 50 thumbs). NO Follow / Following column (Daniel, 2026-10-12: the agency adds and removes profiles on its
-// side), so Latest takes its width.
-// Phone: rows (40 px avatar; @handle 15/600 + the logo; "{name} · {region}"; line 2 = the For chip (18 px avatar,
-// radius 3, outlined) or "—" + Followers · Tracked · Recreated). No Follow button there either (the same decision).
+// Trending · Profiles as cards (round 9, slice H1, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §6,
+// Trending-Profiles.dc.html; §8 "Profiles" for the phone). The agency's followed profiles, mirrored; the round 7 table
+// (and its For column, its Latest thumbs) is gone. Read-only toward the agency: no Follow form, Scrap Stories,
+// Auto-follow or Remove (they are the agency's job).
+// Desktop: 3 columns, flush; each cell padding 16, gap 12, hairlines inset -1px 0 0 / inset 0 -1px 0 --m-edge. A cell:
+// the 52 px avatar (radius 6, 50% 20%), the network glyph 14 + @handle 14/600 + the region code 11/600 --m-mute; the
+// name 12.5 --m-mute; "{n} reels · {n} posts · last check {age}" 12.5 --m-mute tabular (+ " · +{n} new" 600 --m-ink
+// when the agency's numbers say so — they do not today, so it is left out, never invented); our character (a round
+// 20 px avatar + "For Elena/Valentine" 12.5/500) or "No character yet" (--m-faint); "Open library" (30 high, outline).
+// Phone: the same parts 1-up (padding 14px 12px; avatar 48, handle 15/600, name 13, stats 13, For 22 / 13.5,
+// "Open library" 44 high).
 // Data: useProfiles (GET /api/trending/profiles, again on window focus).
 
-import { useEffect, useRef, useState } from "react";
-import VideoStill from "@/components/ui/VideoStill";
-import type { TrendingItem, TrendingProfile, TrendingProfilesAnswer, TrendingSourceKind } from "@/lib/trending/types";
+import { useEffect, useState } from "react";
+import type { TrendingProfile, TrendingProfilesAnswer, TrendingSourceKind } from "@/lib/trending/types";
 import { PlatformGlyph } from "@/components/trending/TrendingReels";
-import { PROFILE_GRID, TR_COPY, type ProfileRow } from "@/components/trending/trendingModel";
-import { useLatestOf } from "@/components/trending/useTrendingContext";
+import { TR_COPY, type ProfileCard } from "@/components/trending/trendingModel";
 
 /** The followed profiles — fetched while `on` (the Profiles scope), again when the window regains focus. */
 export function useProfiles(on: boolean) {
@@ -56,107 +56,44 @@ function Av({ src, cls }: { src: string | null; cls: string }) {
   return src ? <img className={cls} src={src} alt="" loading="lazy" /> : <i className={cls} />;
 }
 
-/** the desktop table */
-/** the Latest cell: four 28 × 50 stills, asked from the agency once the row is on screen */
-function Latest({ p, withNetwork, items }: { p: TrendingProfile; withNetwork: boolean; items?: TrendingItem[] }) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const got = useLatestOf(p, withNetwork, ref);
+/** the cards (desktop 3-up, the phone 1-up — the CSS decides) */
+export function ProfileCards({ cards, onOpen }: { cards: readonly { card: ProfileCard; profile: TrendingProfile }[]; onOpen: (p: TrendingProfile) => void }) {
   return (
-    <div className="lt" ref={ref}>
-      {(items ?? got).map((it) =>
-        it.media[0]?.url ? <VideoStill key={it.id} src={it.media[0].url} poster={it.media[0].poster_url} thumbWidth={64} hoverPlay={false} className="th" /> : null,
-      )}
-    </div>
-  );
-}
-
-export function ProfilesTable({ rows, latest, onPick }: {
-  rows: readonly { row: ProfileRow; profile: TrendingProfile }[];
-  /** the golden's fixed thumbs (the page lets each cell ask for its own) */
-  latest?: (p: TrendingProfile) => TrendingItem[];
-  onPick: (p: TrendingProfile) => void;
-}) {
-  return (
-    <div className="tr-ptable" role="table">
-      <div className="tr-phead" role="row" style={{ gridTemplateColumns: PROFILE_GRID }}>
-        {TR_COPY.cols.map((c, i) => (
-          <span key={i} role="columnheader" className={i >= 4 && i <= 6 ? "r" : undefined}>
-            {c}
-          </span>
-        ))}
-      </div>
-      {rows.map(({ row: r, profile: p }) => (
-        <div key={r.key} className="tr-prow" role="row" data-handle={r.handle} style={{ gridTemplateColumns: PROFILE_GRID }} onClick={() => onPick(p)}>
+    <div className="tr-pcards">
+      {cards.map(({ card: c, profile: p }) => (
+        <div key={c.key} className="tr-pcard" data-handle={c.handle}>
           <div className="who">
-            <Av src={r.avatar} cls="av" />
+            <Av src={c.avatar} cls="av" />
             <div className="tx">
-              <span className="h">{r.at}</span>
-              {r.name && <span className="n">{r.name}</span>}
+              <div className="l1">
+                {c.platform && (
+                  <span className="pf" role="img" aria-label={c.platformName}>
+                    <PlatformGlyph platform={c.platform} size={14} sw={1.9} />
+                  </span>
+                )}
+                <span className="h">{c.at}</span>
+                {c.region && <span className="rg">{c.region}</span>}
+              </div>
+              {c.name && <span className="n">{c.name}</span>}
             </div>
           </div>
+          <span className="st">
+            {c.stats}
+            {c.fresh && <span className="fr"> · {c.fresh}</span>}
+          </span>
           <div className="for">
-            {r.character ? (
+            {c.character ? (
               <>
-                <Av src={r.character.avatar} cls="ca" />
-                <span className="cn">{r.character.name}</span>
+                <Av src={c.character.avatar} cls="ca" />
+                <span className="cn">{TR_COPY.forLine(c.character.name)}</span>
               </>
             ) : (
-              <span className="no">{TR_COPY.dash}</span>
-            )}
-          </div>
-          <span className="pf" title={r.platformName}>
-            {r.platform && <PlatformGlyph platform={r.platform} size={16} sw={1.9} />}
-          </span>
-          <span className="rg">{r.regionName}</span>
-          <span className={`r tn fol${r.followers === TR_COPY.dash ? " no" : ""}`}>{r.followers}</span>
-          <span className="r tn">{r.tracked}</span>
-          <span className="r tn">{r.recreated}</span>
-          <Latest p={p} withNetwork={rows.filter((x) => x.profile.handle === p.handle).length > 1} items={latest?.(p)} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** the phone's rows */
-export function ProfilesList({ rows, onPick }: { rows: readonly { row: ProfileRow; profile: TrendingProfile }[]; onPick: (p: TrendingProfile) => void }) {
-  return (
-    <div className="tr-plist">
-      {rows.map(({ row: r, profile: p }) => (
-        <div key={r.key} className="tr-prow-p" data-handle={r.handle}>
-          <button type="button" className="hit" aria-label={r.aria} onClick={() => onPick(p)} />
-          <Av src={r.avatar} cls="av" />
-          <div className="l1">
-            <span className="h">
-              <b>{r.at}</b>
-              {r.platform && (
-                <span className="pf" role="img" aria-label={r.platformName}>
-                  <PlatformGlyph platform={r.platform} size={14} sw={1.9} />
-                </span>
-              )}
-            </span>
-            {r.sub && <span className="sub">{r.sub}</span>}
-          </div>
-          <div className="l2">
-            {r.character ? (
-              <span className="forc" title={TR_COPY.forTip(r.character.name)}>
-                <Av src={r.character.avatar} cls="ca" />
-                <span className="cn">{r.character.name}</span>
-              </span>
-            ) : (
-              <span className="no">{TR_COPY.dash}</span>
+              <span className="no">{TR_COPY.noCharacter}</span>
             )}
             <span className="sp" />
-            {[
-              [r.followers, TR_COPY.followers],
-              [r.tracked, TR_COPY.tracked],
-              [r.recreated, TR_COPY.recreated],
-            ].map(([v, l]) => (
-              <span key={l} className="st">
-                <b className="tn">{v}</b>
-                <span>{l}</span>
-              </span>
-            ))}
+            <button type="button" className="open" onClick={() => onOpen(p)}>
+              {TR_COPY.openLibrary}
+            </button>
           </div>
         </div>
       ))}

@@ -226,6 +226,50 @@ change** in this slice. Brief + notes + patch: `opus5-changes/2026-10-14-trendin
   ≈ 17 000 items, ≈ 50–120 GB through the worker at 4 lanes: hours. The page shows our copy for what has landed.
 - Golden: `npm run trending:store-golden` (pure; mapping, rules, keys, cursor, URL choice, webhook, the copier).
 
+## The hub (H2, 2026-10-14) — Copy this reel, the outfit pick, Queue
+Spec: `design/handoff-trending-2026-10-14/CHANGES.md` §4 §5 §8 (direction A); plan `docs/TRENDING_HUB_PLAN.md`; brief +
+notes + patch `opus5-changes/2026-10-14-trending-hub/h2/`. Pure model: `src/components/trending/copy/copyModel.ts`
+(the copy table verbatim, the modes → the run item, the price, the states); golden `npm run trending:copy-golden`.
+- **Tables** (`supabase/phase-ba-trending-hub.sql`, RLS select-own, service-role writes): `trending_copies` (one row per
+  reel queued for a character: `run_id` = the batch's child run, `batch_id`, `outfit_mode` auto|pick|own|none,
+  `outfit_id`, `pick_id`, `note`, `status` queued → done | failed, `settled_at`) and `outfit_picks` (one row per Haiku
+  pick: `outfit_id` (null = could not pick), `reason`, the 6 `frames`, `excluded`, `model`, `usage`, `cost_usd`).
+- **`POST /api/trending/outfit-pick`** `{ reel_id, character_id, again?, exclude? }` (`src/lib/trending/outfitPick.ts`):
+  the one call that runs before Queue. Budget = the in-app agent's daily cap (`profiles.agent_daily_cap_usd`, $2):
+  today's agent_messages + outfit_picks spend must be under it, else 429 with the cap's words. A pick already made for
+  the reel + character is answered again (no call, `reused: true`) — opening twice never pays twice. Otherwise: our copy
+  of the reel (`copyMany`), 6 frames at even spacing (sight.ts `frameAt`, ≤ 480 px JPEGs next to the copy on R2,
+  `<key>.pick-<i>.jpg`, made once), the wardrobe (outfits under a folder named like the character, else all outfits;
+  24 as pictures, the rest by name; Try again leaves out every outfit already offered, and starts over when none is
+  left), then **Claude Haiku 5.5** with strict JSON `{ outfit_id, reason }` (an enum of the wardrobe ids, thinking off,
+  effort low, 300 tokens). The instruction (outfit-pick.json, verbatim): "Pick one outfit from the wardrobe that fits the
+  setting of the reel. Say why in one line, naming the setting first." A failed call writes no row → "Couldn't pick an
+  outfit." Measured on the walk: $0.0012 and $0.0011 a pick.
+- **`POST /api/trending/copy-run`** (`src/lib/trending/copyRun.ts`, copy-request.json's shape): `dryRun: true` = the
+  price — the run route's own dry run of ONE run on the stand-in clip, folded per reel by the Run popover's maths
+  (`estimateLines`; a reel over 14 s is priced on 14 s). Otherwise our copy of every reel, a reel over the clip cap
+  trimmed to its first 14 s (`trimServer.trimClip`; the copy is kept), ONE `runWorkflowRoute` batch (`items` = one per
+  reel, concurrency 8, note "Copied from Trending"), then one `trending_copies` row per reel (queued). The engine's
+  refusals (spend guard, missing key, bad value) come back as they are. `GET ?id=` = a reel's making context (For,
+  done marks, copies, Added by).
+- **The four outfit modes → the run item** `characters: [{ characterId, outfitId }]`: auto / pick → the outfit's id; own
+  clothes **and** none → `outfitId: null`. `character.ts` reads an ABSENT outfitId as the character's default outfit,
+  so "None — no outfit reference" cannot be "no key"; the engine has no third state (Fable, H2).
+- **Settle**: `runner.ts` (where a run reaches its terminal state) and `cancel.ts` call `settleTrendingCopy` (one lazy
+  import each), guarded by the run's `params.note` = "Copied from Trending" — so no other run queries the table. done →
+  the row flips + a Done mark for the character through the MCP's `markDone` (source_marks + the agency mirror);
+  failed / cancelled → failed.
+- **`POST /api/trending/mark`** `{ id, action: done|undo|retire|unretire, character_id? }` — the lightbox's For row:
+  Done = our mark for the character (+ the mirror); **Retire = the agency's status done / todo** (a toggle).
+- **The `copies` field** on GET /api/trending and the profile reels / posts routes (`copies.ts withCopies`):
+  `[{ character_id, run_id, batch_id, status }]`, newest first; a failed read leaves it off.
+- **The lightbox (Trending only)**: Details rows Platform · Region · Length · Added by · Posted · Status (`not made yet
+  for X` · `queued · run a41c` · `done for X` · `failed · run a41c`), For with Done / Retire, black `Copy this reel… ≈ $x`
+  (key `c`), Download original outline. The sheet opens over the rail (360 wide; the stage narrows, i off); Esc / the
+  back chevron return to Details; the arrows keep it open and re-target it (the note is per reel; Auto picks for the new
+  reel). Phone: the bottom bar, the details sheet, the sheet at top 168; the strip stays (swiping is not drawn). The Feed
+  lightbox is unchanged. Costs lists the picks as "Outfit picks · Claude Haiku 5.5" (app spend; never $0.00).
+
 ## Open
 Adam: confirm the `models_done` PATCH contract; make `not_done_by` filter (ours is behind `NOT_DONE_BY_FILTER = false`);
 CORS on the media host (then zips go direct, no copy); who/when a mark was made; profiles "mark as posted" per model.

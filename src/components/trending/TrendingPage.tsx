@@ -1,158 +1,206 @@
 "use client";
 
-// Trending — display only (slice U6, 2026-10-12; Hairline README §7, round 7 CHANGES §9 "Our character in Trending" +
-// "Data mapping", the phone package's CHANGES §6 "Trending"; docs/HAIRLINE_PLAN.md D9, D14). Nothing is selected or run
-// here: it shows the agency's reels, our character on them, and what we already recreated. The Selbar, the
-// multi-select, Send to Bulk and Use as Studio canvas are gone (D9 — the Run popover's Change inputs picks from
-// Trending, slice U3); the data layer (useTrending, the routes, the copy route, the Done-by writes) is kept as it was.
-//   - The header row (56 px): Trending | Profiles, the meta "1,284 reels tracked this week · 212 recreated" (+ " · N
-//     shown" while a filter is on — Trending.dc.html's rule) and the active filter chips (26 px, radius 4, ×).
-//   - The strip's view tools: shape · − · + · the ONE Filter (U1's FeedTools; shape + size kept per screen in
-//     localStorage rs.trending.shape / rs.trending.size).
-//   - The reels: the Trending tab's reels (type=reel, status all — Recreated is OURS, not the agency's todo / done),
-//     loaded in pages of 50 up to 1,000 by themselves so the filters, the sort and the counts see the whole tab; a
-//     profile's reels (a Profiles row click): its library, 200 by themselves, more as the grid nears its end.
-//   - Profiles: the table (no Follow column — Daniel, 2026-10-12); a row click shows that profile's reels with an
-//     "@handle · {character}" chip; the chip's label opens its menu (Reels · Highlights — the highlights stay reachable).
-//   - A tile opens the Hairline lightbox's Trending variant (U1's Lightbox, variant "trending"). Its Download original
-//     never fetches the agency's storage from the browser: POST /api/trending/copy (the reel onto our storage — the
-//     original, byte for byte; reused when already there), then the copy is downloaded (Fable, 2026-10-12).
-// URL: ?view=profiles · ?profile=<handle>[&network=…][&kind=highlights] (the old ?scope=profiles still opens Profiles) · ?tag=<slug>;
-// the filters are local state. Phone (≤ 700 px): the shell's Feed | Trending switch, the 44 px sub-bar, the count line
-// and the sideways chips at the top of the scrolling content, 3 across, the filter as a sheet, the profiles as rows.
+// Trending — the hub (round 9, slice H1, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §1 the mirror, §3
+// Sound, §6 Profiles as cards, §7 a profile's library, §8 the phone; README "Global changes"; docs/TRENDING_HUB_PLAN.md).
+// Read-only toward the agency (no Add / Follow / Remove / Scrap Stories); Done / Retire per character stay the lightbox's.
+// Desktop (1440 × 900, the page never scrolls — the grid scrolls inside):
+//   - the glass strip: its view tools are shape · − · + only — the Filter button is gone on Trending (§1 "Layout").
+//   - header row 1 (top 48, 52 high, padding 0 16px, gap 12): Trending ∣ Profiles + the meta; a library's crumb instead.
+//     The right end is the set bar's (H3).
+//   - header row 2 (top 100, 44 high, padding 0 16px, gap 8, the hairline under it): the filter row, in the open (not
+//     glass). Neither row has a background (both sit on the ambient picture under the veil).
+//   - the grid (top 145 → the bottom, overflow auto, padding 2, the hairline scrollbar).
+// Every filter lives in the URL (reference-data/trending-filters.json) — `type country captions status network tag…
+// character added_by`; Profiles `view=profiles&network&country&character`; a library `profile=…[&network][&kind][&status]
+// &character`. A filter click rewrites the URL in place (history.replaceState — instant, no server round trip; Back
+// leaves Trending, not each click); a view change pushes. Sound is per browser (localStorage rs.trending.sound, not in
+// the URL); so are the shape / size (rs.trending.shape / rs.trending.cols) and the last character used
+// (rs.trending.character — §1 "Defaults: Character the last used"; the URL's `character` wins when it names one).
+// The data path is the one U6 / T1 left: the Trending tab read whole (pages of 50, up to 1,000) for the chosen kind with
+// status=all, split here per character; a library 200 by itself, more on scroll. The other kind's count is one extra
+// read of the same route (useKindTotal). Queued / Done come from `item.copies` (H2's field) and our marks.
+// Phone (≤ 700 px, §8): the shell's Feed | Trending switch; a 44 px second bar (Reels ∣ Profiles, or a library's
+// Reels · n ∣ Posts · n ∣ Highlights · n; Sound and Select on the right); the summary line; 2-up tiles; the filter as a
+// tall sheet with the row's controls (the strip's Filter carries a count badge); a library is a pushed screen.
+// Select mode (slice H3 — CHANGES §2, §4 "Queued", §7 "Select", §8; plan calls 1 + 6): the Select toggle enters it (on
+// Trending and on a library's Reels — not Posts / Highlights this round); a tile click toggles the reel; the set bar sits at
+// the right end of header row 1 (the phone: the summary line + the bottom action bar, the tab bar hidden). A reel a
+// filter hides stays selected (`3 selected · 1 hidden`). `Copy {n} reels…` mounts H2's CopySheet (`mode: "set"`, the page
+// placement — 440 wide under the strip; the phone's sheet at top 56) with the reels in grid order. After Queue: the
+// answered runs are patched onto the loaded items (the tiles read Queued at once), and ~0.7 s later the sheet closes,
+// Select mode ends and the toast shows. Another view (Profiles, a library, Posts) leaves the mode. No Shift-click, no ⌘A,
+// no long-press this round.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import { toast } from "@/components/ui/feedback";
 import { downloadUrl } from "@/lib/download";
-import type { TrendingCopiedFile } from "@/lib/trending/types";
-import { FeedTools } from "@/components/feed/FeedFilter";
+import type { TrendingCopiedFile, TrendingCopy, TrendingProfile } from "@/lib/trending/types";
 import { useStripTools } from "@/components/shell/Strip";
+import { useHideTabBar } from "@/components/shell/phoneSlots";
+import CopySheet, { type CopyReel } from "@/components/trending/copy/CopySheet";
+import type { QueueAnswer } from "@/components/trending/copy/useCopyData";
+import { PhoneSelBar, PhoneSelSummary, QueuedToast, SetBar, useSetPrice } from "@/components/trending/TrendingSelect";
+import { posterUrlOf } from "@/lib/poster";
 import { useAmbient } from "@/components/shell/Ambient";
+import { usePushedStrip } from "@/components/shell/phoneSlots";
+import type { PushedStripProps } from "@/components/shell/PhoneStrip";
 import Segmented from "@/components/shell/Segmented";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { HANDLE_RE, NETWORK_RE } from "@/lib/trending/shape";
-import type { TrendingProfile } from "@/lib/trending/types";
-import { useTrending, useTrendingMeta, type FeedSource } from "@/components/trending/useTrending";
-import { ProfilesList, ProfilesTable, useProfiles } from "@/components/trending/TrendingProfiles";
+import { useTrending, useTrendingMeta, useKindTotal, type FeedSource } from "@/components/trending/useTrending";
+import { ProfileCards, useProfiles } from "@/components/trending/TrendingProfiles";
 import { TrendingHighlights, useHighlights } from "@/components/trending/TrendingHighlights";
-import TrendingReels, { PlatformGlyph } from "@/components/trending/TrendingReels";
-import { FilterPopoverView, FilterSheet } from "@/components/trending/TrendingFilter";
+import TrendingReels, { PlatformGlyph, type GridRow } from "@/components/trending/TrendingReels";
+import {
+  CaptionsRow,
+  CaptionsToggle,
+  CharacterChips,
+  CharacterDrop,
+  Chips,
+  Count,
+  Drop,
+  FilterSheetFrame,
+  MenuRow,
+  Seg,
+  SelectButton,
+  SheetGroup,
+  SoundButton,
+  networkOpts,
+  regionOpts,
+  type SegOpt,
+} from "@/components/trending/TrendingFilter";
 import { useDoneMarks, useOurCharacters } from "@/components/trending/useTrendingContext";
 import { useNow } from "@/components/trending/useNow";
 import {
-  NO_FILTERS,
+  ADDED_PROFILES,
+  NETWORK_ORDER,
+  STATUS_ORDER,
+  TR_COLS,
+  TR_COLS_DEFAULT,
   TR_COPY,
-  UNASSIGNED,
+  addedChoices,
   agencyIndex,
-  anyFilter,
   characterOfProfile,
-  chipsOf,
   countsOf,
-  filterReels,
+  filterBadge,
+  filterRows,
   lbItemOf,
-  profileRowOf,
+  libRows,
+  libSearch,
+  profSearch,
+  profileCardOf,
+  profilePasses,
+  readTrUrl,
   reelRowsOf,
   regionsOf,
+  selectAllOf,
+  setBarOf,
+  shortName,
+  statusOfRow,
+  tileOf,
+  todoCount,
+  toggleOf,
   topTags,
-  toggle,
-  withoutChip,
+  trSearch,
+  withCopies,
+  type LibFilters,
+  type LibKind,
+  type OurCharacter,
+  type Platform,
+  type ProfFilters,
+  type ReelRow,
   type TrFilters,
+  type TrStatus,
   type TrType,
 } from "@/components/trending/trendingModel";
 import "@/components/feed/feed.css";
 import "@/components/lightbox/lightbox.css";
 import "@/components/trending/trending.css";
 
-type View = "reels" | "profiles";
 const SHAPE_KEY = "rs.trending.shape";
-const SIZE_KEY = "rs.trending.size";
+const COLS_KEY = "rs.trending.cols";
+const SOUND_KEY = "rs.trending.sound";
+const CHAR_KEY = "rs.trending.character";
 /** the Trending tab is read whole up to this many reels; a profile's library this many, then on scroll */
 const TRENDING_CAP = 1000;
 const PROFILE_CAP = 200;
 
-function readUrl(sp: URLSearchParams) {
-  const handle = (sp.get("profile") ?? "").trim().replace(/^@/, "");
-  const network = (sp.get("network") ?? "").toLowerCase();
-  const profile = HANDLE_RE.test(handle) ? { handle, ...(NETWORK_RE.test(network) ? { network } : {}) } : null;
-  const view: View = !profile && (sp.get("view") === "profiles" || sp.get("scope") === "profiles") ? "profiles" : "reels";
-  // ?tag=<slug> (the ⌘K palette's tag rows, A2; Fable's glue 2026-10-13): the tag joins the filters on arrival
-  const tag = (sp.get("tag") ?? "").trim().replace(/^#/, "").slice(0, 80) || null;
-  // ?type=carousel (Daniel, 2026-10-13): the Type switch lives in the URL; reels are the default and stay out of it
-  const type: TrType = sp.get("type") === "carousel" ? "carousel" : "reel";
-  return { view, profile, highlights: !!profile && sp.get("kind") === "highlights", tag, type };
-}
+const keep = (k: string, v: string) => {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    // not kept (a private window)
+  }
+};
+
+type Prefs = { shape: "rows" | "square"; zoom: number; sound: boolean; lastChar: string | null };
+/** Select mode: the list it selects in (`key`) and the picked rows by id (kept as picked, so a Type switch that reloads
+ *  the list does not drop them — plan, call 1) */
+type SelState = { key: string; picks: ReadonlyMap<string, ReelRow> };
+const NONE: ReadonlySet<string> = new Set();
+/** the sheet closes this long after Queue answers (CHANGES §4 "Queued": "about 0.7 s later"); the toast stays 6 s */
+const QUEUED_CLOSE_MS = 700;
+const TOAST_MS = 6000;
 
 export default function TrendingPage() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const qs = params.toString();
-  const url = useMemo(() => readUrl(new URLSearchParams(qs)), [qs]);
-  const { view, profile, highlights } = url;
   const phone = useIsPhone();
   const now = useNow(60_000);
 
-  // the view tools (persisted per screen — README "Interactions": the current choice should persist)
-  const [shape, setShape] = useState<"rows" | "square">("rows");
-  const [size, setSize] = useState(2);
+  // the per-browser choices (read after mount — the server and the hydration pass draw the defaults)
+  const [prefs, setPrefs] = useState<Prefs>({ shape: "rows", zoom: TR_COLS_DEFAULT, sound: false, lastChar: null });
   useEffect(() => {
     queueMicrotask(() => {
       try {
-        if (localStorage.getItem(SHAPE_KEY) === "square") setShape("square");
-        const raw = localStorage.getItem(SIZE_KEY);
-        const z = raw === null ? NaN : Number(raw);
-        if (Number.isInteger(z) && z >= 0 && z <= 4) setSize(z);
+        const z = Number(localStorage.getItem(COLS_KEY) ?? NaN);
+        const c = localStorage.getItem(CHAR_KEY);
+        setPrefs({
+          shape: localStorage.getItem(SHAPE_KEY) === "square" ? "square" : "rows",
+          zoom: Number.isInteger(z) && z >= 0 && z < TR_COLS.length ? z : TR_COLS_DEFAULT,
+          sound: localStorage.getItem(SOUND_KEY) === "on",
+          lastChar: c && c !== "all" ? c : null,
+        });
       } catch {
-        // private window: the defaults
+        // the defaults
       }
     });
   }, []);
-  const keep = (k: string, v: string) => {
-    try {
-      localStorage.setItem(k, v);
-    } catch {
-      // not kept
-    }
+  const setPref = <K extends keyof Prefs>(k: K, v: Prefs[K], store: [string, string]) => {
+    setPrefs((p) => ({ ...p, [k]: v }));
+    keep(store[0], store[1]);
   };
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [filters, setFilters] = useState<TrFilters>(() => ({ ...NO_FILTERS, type: url.type, ...(url.tag ? { tags: [url.tag] } : {}) }));
-  // the URL's type follows history (Back, a ⌘K jump) — state adjusted while rendering
-  const [lastType, setLastType] = useState(url.type);
-  if (lastType !== url.type) {
-    setLastType(url.type);
-    const ty = url.type;
-    setFilters((f) => (f.type === ty ? f : { ...f, type: ty }));
-  }
-  // a later ?tag= (the palette while on Trending) joins the filters too — state adjusted while rendering, not in an effect
-  const [lastTag, setLastTag] = useState(url.tag);
-  if (lastTag !== url.tag) {
-    setLastTag(url.tag);
-    const t = url.tag;
-    if (t) setFilters((f) => (f.tags.includes(t) ? f : { ...f, tags: [...f.tags, t] }));
-  }
-  const [openKey, setOpenKey] = useState<string | null>(null);
-  const [menu, setMenu] = useState(false);
 
-  // the data
-  const src: FeedSource = profile
-    ? { kind: "profile", handle: profile.handle, ...(profile.network ? { network: profile.network } : {}), library: "reels", status: "all" }
-    : { kind: "trending", filters: { type: filters.type, status: "all" } };
+  const url = useMemo(() => readTrUrl(new URLSearchParams(qs), prefs.lastChar), [qs, prefs.lastChar]);
+  const { view, profile } = url;
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false);
+
+  // the data (Profiles keeps the Trending read loaded, so the way back is instant)
+  const libKind: LibKind = url.lib.kind;
+  const src: FeedSource =
+    view === "library" && profile
+      ? { kind: "profile", handle: profile.handle, ...(profile.network ? { network: profile.network } : {}), library: libKind === "posts" ? "posts" : "reels", status: "all" }
+      : { kind: "trending", filters: { type: url.tr.type, status: "all" } };
   const feed = useTrending(src);
   const { meta } = useTrendingMeta();
   const prof = useProfiles(true);
   const chars = useOurCharacters();
   const marks = useDoneMarks();
+  const otherTotal = useKindTotal(view === "reels" ? (url.tr.type === "reel" ? "carousel" : "reel") : null);
+  const index = useMemo(() => agencyIndex(chars), [chars]);
   const shownProfile: TrendingProfile | null = profile
     ? ((prof.profiles ?? []).find((p) => p.handle === profile.handle && (!profile.network || p.network === profile.network)) ?? null)
     : null;
   const net = profile?.network ?? shownProfile?.network;
   const tiktok = net === "tiktok";
-  const hl = useHighlights(highlights && profile && !tiktok ? { handle: profile.handle, ...(net ? { network: net } : {}) } : null);
+  const hl = useHighlights(view === "library" && profile && !tiktok ? { handle: profile.handle, ...(net ? { network: net } : {}) } : null);
 
   // read on by itself (the counts and filters see the whole tab), more on scroll past the cap
-  const cap = profile ? PROFILE_CAP : TRENDING_CAP;
+  const cap = view === "library" ? PROFILE_CAP : TRENDING_CAP;
   const loaded = feed.items?.length ?? 0;
   const { loadMore } = feed;
   const canMore = !!feed.items && feed.hasMore && !feed.loadingMore && !feed.reloading && !feed.error;
@@ -161,37 +209,153 @@ export default function TrendingPage() {
   }, [canMore, loaded, cap, loadMore]);
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
-    if (canMore && view === "reels" && el.scrollTop + el.clientHeight > el.scrollHeight - 800) loadMore();
+    if (canMore && view !== "profiles" && el.scrollTop + el.clientHeight > el.scrollHeight - 800) loadMore();
   };
 
-  const tagName = useCallback((slug: string) => meta?.tags.find((t) => t.slug === slug)?.name ?? slug, [meta]);
-  const rows = useMemo(() => reelRowsOf(feed.items ?? [], chars, prof.profiles, marks), [feed.items, chars, prof.profiles, marks]);
-  const shown = useMemo(() => filterReels(rows, filters), [rows, filters]);
-  const index = useMemo(() => agencyIndex(chars), [chars]);
+  const charOf = useCallback((id: string | null): OurCharacter | null => (id ? (chars.find((c) => c.id === id) ?? null) : null), [chars]);
+  // a library opened without a character in the URL: the profile's own For character (the whole profile is for one —
+  // §7 "no character chip"), else the last used
   const profileChar = shownProfile ? characterOfProfile(shownProfile, index) : null;
-  const chips = chipsOf(filters, chars, profile ? { handle: profile.handle, character: profileChar } : null, tagName);
-  const filtered = anyFilter(filters, !!profile);
+  const libCharId = url.characterGiven ? url.lib.character : (profileChar?.id ?? url.lib.character);
+  const trChar = charOf(url.tr.character);
+  const libChar = charOf(libCharId);
+
+  const tagName = useCallback((slug: string) => meta?.tags.find((t) => t.slug === slug)?.name ?? slug, [meta]);
+  // the copies Queue answered here, on top of the loaded items' own (the next read brings the stored rows)
+  const [localCopies, setLocalCopies] = useState<Record<string, TrendingCopy[]>>({});
+  const items = useMemo(() => withCopies(feed.items ?? [], localCopies), [feed.items, localCopies]);
+  const rows = useMemo(() => reelRowsOf(items, chars, prof.profiles, marks), [items, chars, prof.profiles, marks]);
+  // (the React compiler memoizes these — manual useMemo here could not be preserved)
+  const shown: ReelRow[] = view === "library" ? libRows(rows, { ...url.lib, character: libCharId }, libChar) : filterRows(rows, url.tr, trChar);
+  const char = view === "library" ? libChar : trChar;
+
+  // ── Select mode (H3) ──
+  const selKey = view === "library" && profile ? (libKind === "reels" ? `lib|${profile.handle}|${profile.network ?? ""}` : null) : view === "reels" ? "reels" : null;
+  const [selState, setSelState] = useState<SelState | null>(null);
+  const selOn = !!selState && !!selKey && selState.key === selKey;
+  const picks = selOn ? selState.picks : null;
+  const selected: ReadonlySet<string> = picks ? new Set(picks.keys()) : NONE;
+  const [copyOpen, setCopyOpen] = useState(false);
+  const sheetOn = selOn && copyOpen;
+  // the picked rows as loaded now (fresh marks), else as picked (a reloaded list)
+  const rowIds = new Set(rows.map((r) => r.item.id));
+  const bar = setBarOf(selected, picks ? [...rows, ...[...picks.values()].filter((r) => !rowIds.has(r.item.id))] : [], shown);
+  const setPrice = useSetPrice(selOn ? bar.rows : [], char?.id ?? null, chars.map((c) => c.id));
+  const endSelect = () => {
+    setSelState(null);
+    setCopyOpen(false);
+  };
+  const toggleSelect = () => {
+    if (selOn) endSelect();
+    else if (selKey) {
+      setOpenKey(null);
+      setSelState({ key: selKey, picks: new Map() });
+    }
+  };
+  const onToggle = (id: string) => {
+    const r = rows.find((x) => x.item.id === id);
+    setSelState((s) => {
+      if (!s || !r) return s;
+      const ids = toggleOf(new Set(s.picks.keys()), id);
+      const m = new Map(s.picks);
+      if (ids.has(id)) m.set(id, r);
+      else m.delete(id);
+      return { ...s, picks: m };
+    });
+  };
+  const selectAll = () =>
+    setSelState((s) => {
+      if (!s) return s;
+      const ids = selectAllOf(new Set(s.picks.keys()), shown);
+      const m = new Map(s.picks);
+      for (const r of shown) if (ids.has(r.item.id) && !m.has(r.item.id)) m.set(r.item.id, r);
+      return { ...s, picks: m };
+    });
+  const clearSel = () => setSelState((s) => (s ? { ...s, picks: new Map() } : s));
+  const dropPick = (id: string) =>
+    setSelState((s) => {
+      if (!s || !s.picks.has(id)) return s;
+      const m = new Map(s.picks);
+      m.delete(id);
+      return { ...s, picks: m };
+    });
+  // the set for the sheet, in grid order (newest first — §10 "The order of a set")
+  const copyReels: CopyReel[] = bar.rows.map((r) => {
+    const m = r.item.media[0];
+    return {
+      id: r.item.id,
+      handle: r.item.author_handle.startsWith("@") ? r.item.author_handle : `@${r.item.author_handle}`,
+      seconds: m?.duration_seconds ?? 0,
+      thumb: m?.poster_url ?? posterUrlOf(m?.url) ?? null,
+      forCharacterId: r.character?.id ?? null,
+    };
+  });
+  // after Queue (§4 "Queued"): Queued on the tiles at once; the sheet closes ~0.7 s later, the mode ends, the toast
+  const [queuedToast, setQueuedToast] = useState<{ n: number; run: string } | null>(null);
+  const timers = useRef<{ close?: ReturnType<typeof setTimeout>; toast?: ReturnType<typeof setTimeout> }>({});
+  useEffect(() => {
+    const t = timers.current;
+    return () => {
+      clearTimeout(t.close);
+      clearTimeout(t.toast);
+    };
+  }, []);
+  const onQueued = (a: QueueAnswer & { character_id: string }) => {
+    const charId = a.character_id;
+    if (charId) {
+      setLocalCopies((prev) => {
+        const next = { ...prev };
+        for (const it of a.items) next[it.reel_id] = [{ character_id: charId, run_id: it.run_id, batch_id: a.run_id, status: "queued" }, ...(next[it.reel_id] ?? [])];
+        return next;
+      });
+    }
+    clearTimeout(timers.current.close);
+    timers.current.close = setTimeout(() => {
+      setCopyOpen(false);
+      setSelState(null);
+      setQueuedToast({ n: a.items.length, run: a.run_id });
+      clearTimeout(timers.current.toast);
+      timers.current.toast = setTimeout(() => setQueuedToast(null), TOAST_MS);
+    }, QUEUED_CLOSE_MS);
+  };
+  // Esc closes the sheet (a menu or the Library window inside it takes its own Esc first, in capture)
+  useEffect(() => {
+    if (!sheetOn) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setCopyOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheetOn]);
+  // the phone: the tab bar hides while the mode's action bar is up (§8 "Select")
+  useHideTabBar(phone && selOn);
+
+  const tiles: GridRow[] = shown.map((r) => ({
+    id: r.item.id,
+    t: tileOf(r, char, chars, { phone, library: view === "library" }),
+    media: r.item.media[0] ? { kind: r.item.media[0].kind, url: r.item.media[0].url, poster_url: r.item.media[0].poster_url } : null,
+  }));
+  const todoN = view === "library" ? rows.filter((r) => statusOfRow(r, libChar) === "todo").length : todoCount(rows, url.tr, trChar);
   const counts = countsOf(rows, now);
-  const regions = useMemo(() => regionsOf(rows, meta?.countries ?? []), [rows, meta]);
+  const regions = useMemo(() => regionsOf([...(meta?.countries ?? []), ...rows.map((r) => r.item.country)]), [rows, meta]);
   const tags = useMemo(() => topTags(rows), [rows]);
-  const charCounts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const r of rows) m.set(r.character?.id ?? UNASSIGNED, (m.get(r.character?.id ?? UNASSIGNED) ?? 0) + 1);
-    return m;
-  }, [rows]);
+  const added = useMemo(() => addedChoices(rows), [rows]);
+  const kindCount = (t: TrType): number | null => (t === url.tr.type ? (feed.items ? (feed.hasMore ? Math.max(feed.total, rows.length) : rows.length) : null) : otherTotal);
   // a carousel opens as its slides, one lightbox item each (the tile opens the first)
-  const lbItems = useMemo(
-    () => shown.filter((r) => r.item.media[0]?.url).flatMap((r) => (r.item.type === "carousel" && r.item.media.length > 1 ? r.item.media.map((_, i) => lbItemOf(r, tagName, i)) : [lbItemOf(r, tagName)])),
-    [shown, tagName],
-  );
-  const profileRows = useMemo(() => (prof.profiles ?? []).map((p) => ({ profile: p, row: profileRowOf(p, index, marks) })), [prof.profiles, index, marks]);
+  const lbItems = shown
+    .filter((r) => r.item.media[0]?.url)
+    .flatMap((r) => (r.item.type === "carousel" && r.item.media.length > 1 ? r.item.media.map((_, i) => lbItemOf(r, tagName, i)) : [lbItemOf(r, tagName)]));
+  const cards = useMemo(() => (prof.profiles ?? []).map((p) => ({ profile: p, card: profileCardOf(p, index, now) })), [prof.profiles, index, now]);
+  const shownCards = cards.filter((c) => profilePasses(c.card, url.prof));
+  const profRegions = useMemo(() => regionsOf((prof.profiles ?? []).map((p) => p.country)), [prof.profiles]);
 
   useAmbient(rows[0]?.item.media[0]?.poster_url ?? null);
 
-  /** Download original: our copy of the reel (see the header); a refusal is said in a toast, nothing opens */
-  const onDownload = useCallback(async (it: LbItem) => {
+  /** Download original: our copy of the reel (POST /api/trending/copy — the original, byte for byte; reused when there),
+   *  then the copy is downloaded; a refusal is said in a toast, nothing opens */
+  const download = useCallback(async (id: string) => {
     try {
-      const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: it.key, media: [0] }) });
+      const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, media: [0] }) });
       const d = (await res.json().catch(() => null)) as { files?: TrendingCopiedFile[]; error?: unknown } | null;
       const f = d?.files?.[0];
       if (!res.ok || !f?.url) throw new Error(typeof d?.error === "string" ? d.error : `the copy failed (HTTP ${res.status})`);
@@ -200,137 +364,381 @@ export default function TrendingPage() {
       toast({ title: "Not downloaded", detail: e instanceof Error ? e.message : String(e) });
     }
   }, []);
+  const onDownload = useCallback((it: LbItem) => download(it.key), [download]);
 
-  const go = (q: string, push = true) => {
-    setOpenKey(null);
-    setMenu(false);
-    const to = `${pathname}${q ? `?${q}` : ""}`;
-    if (push) router.push(to, { scroll: false });
-    else router.replace(to, { scroll: false });
-  };
-  const profileQs = (p: { handle: string; network?: string }, kind?: "highlights") =>
-    `profile=${encodeURIComponent(p.handle)}${p.network ? `&network=${encodeURIComponent(p.network)}` : ""}${kind ? `&kind=${kind}` : ""}`;
-  const pickProfile = (p: TrendingProfile) => {
-    const twice = (prof.profiles ?? []).filter((x) => x.handle === p.handle).length > 1;
-    go(profileQs({ handle: p.handle, ...(twice ? { network: p.network } : {}) }));
-  };
-  const setView = (v: string) => {
-    if (v === "profiles") go("view=profiles");
-    else if (view !== "reels") go(profile ? profileQs(profile) : "");
-  };
-  /** a filter change; the Type switch also rewrites the URL (?type=carousel, nothing for reels) */
-  const changeFilters = (f: TrFilters) => {
-    setFilters(f);
-    if (f.type !== filters.type) {
-      const sp = new URLSearchParams(qs);
-      if (f.type === "reel") sp.delete("type");
-      else sp.set("type", f.type);
-      go(sp.toString(), false);
-    }
-  };
-  const removeChip = (key: string) => (key === "profile" ? go("") : key === "type" ? changeFilters(withoutChip(filters, key)) : setFilters((f) => withoutChip(f, key)));
-
-  // Esc closes the filter (the lightbox and the sheet own their keys)
+  // the URL: a filter → in place; a view → pushed. The last Trending / Profiles query is kept for the way back.
+  const lastQs = useRef<{ reels: string; profiles: string }>({ reels: "", profiles: "view=profiles" });
   useEffect(() => {
-    if (!filterOpen && !menu) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setFilterOpen(false);
-        setMenu(false);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [filterOpen, menu]);
+    if (view === "reels") lastQs.current.reels = qs;
+    if (view === "profiles") lastQs.current.profiles = qs || "view=profiles";
+  }, [view, qs]);
+  const to = (q: string) => `${pathname}${q ? `?${q}` : ""}`;
+  const replaceQs = (q: string) => {
+    setOpenKey(null);
+    // null state, as Next's docs say: a state carrying Next's own marker (__NA) is taken as Next's call and never syncs
+    // useSearchParams
+    window.history.replaceState(null, "", to(q));
+  };
+  const pushQs = (q: string) => {
+    setOpenKey(null);
+    setSheet(false);
+    endSelect();
+    router.push(to(q), { scroll: false });
+  };
+  const keepChar = (id: string | null) => {
+    keep(CHAR_KEY, id ?? "all");
+    setPrefs((p) => ({ ...p, lastChar: id }));
+  };
+  const setTr = (patch: Partial<TrFilters>) => {
+    if ("character" in patch) keepChar(patch.character ?? null);
+    replaceQs(trSearch({ ...url.tr, ...patch }));
+  };
+  const setLib = (patch: Partial<LibFilters>) => {
+    if (!profile) return;
+    if ("character" in patch) keepChar(patch.character ?? null);
+    // Select works on a library's Reels only this round: Posts / Highlights leave the mode
+    if (patch.kind && patch.kind !== libKind) endSelect();
+    replaceQs(libSearch(profile, { ...url.lib, character: libCharId, ...patch }));
+  };
+  const setProf = (patch: Partial<ProfFilters>) => replaceQs(profSearch({ ...url.prof, ...patch }));
+  const setView = (v: string) => {
+    if (v === "profiles" && view !== "profiles") pushQs(lastQs.current.profiles);
+    else if (v === "reels" && view !== "reels") pushQs(lastQs.current.reels);
+  };
+  const openLibrary = (p: TrendingProfile) => {
+    const twice = (prof.profiles ?? []).filter((x) => x.handle === p.handle).length > 1;
+    const c = characterOfProfile(p, index);
+    pushQs(libSearch({ handle: p.handle, ...(twice ? { network: p.network } : {}) }, { kind: "reels", status: "all", character: c?.id ?? url.prof.character ?? prefs.lastChar }));
+  };
+  const toProfiles = () => pushQs(lastQs.current.profiles);
 
-  useStripTools(
-    <FeedTools
-      shape={shape}
-      phone={phone}
-      filterOpen={filterOpen}
-      onShape={() => {
-        const s = shape === "square" ? "rows" : "square";
-        setShape(s);
-        keep(SHAPE_KEY, s);
-      }}
-      onSmaller={() => {
-        const z = Math.max(0, size - 1);
-        setSize(z);
-        keep(SIZE_KEY, String(z));
-      }}
-      onBigger={() => {
-        const z = Math.min(4, size + 1);
-        setSize(z);
-        keep(SIZE_KEY, String(z));
-      }}
-      onFilter={() => setFilterOpen((o) => !o)}
-    />,
+  // the strip's view tools: desktop shape · − · + (no Filter on Trending — §1); the phone the Filter with its badge (§8)
+  const badge = filterBadge(view, { ...url, lib: { ...url.lib, character: libCharId } });
+  const zoomBy = (d: number) => {
+    const z = Math.max(0, Math.min(TR_COLS.length - 1, prefs.zoom + d));
+    setPref("zoom", z, [COLS_KEY, String(z)]);
+  };
+  const filterBtn = (
+    <button type="button" className={`fd-ptool tr-pfilter${sheet ? " on" : ""}`} aria-label={TR_COPY.filter} aria-expanded={sheet} data-tool="filter" onClick={() => setSheet((o) => !o)}>
+      <span className="v">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+          <path d="M4 6h16 M7 12h10 M10 18h4" />
+        </svg>
+      </span>
+      {badge > 0 && <span className="bdg">{badge}</span>}
+    </button>
   );
+  useStripTools(
+    phone ? (
+      view === "library" ? null : <span className="fd-tools">{filterBtn}</span>
+    ) : (
+      <ViewTools
+        square={prefs.shape === "square"}
+        onShape={() => {
+          const s = prefs.shape === "square" ? "rows" : "square";
+          setPref("shape", s, [SHAPE_KEY, s]);
+        }}
+        onSmaller={() => zoomBy(-1)}
+        onBigger={() => zoomBy(1)}
+      />
+    ),
+  );
+  // a library on the phone is a pushed screen: back · @handle · "48 reels · 12 posts" · the Filter
+  const reelN = shownProfile?.reel_count ?? null;
+  const postN = shownProfile?.post_count ?? null;
+  const libStats = reelN !== null && postN !== null ? TR_COPY.libStats(reelN, postN) : undefined;
+  const pushed = useMemo<PushedStripProps | null>(
+    () => (phone && view === "library" && profile ? { title: `@${profile.handle}`, back: "/trending?view=profiles", ...(libStats ? { meta: libStats } : {}), actions: filterBtn } : null),
+    // filterBtn is rebuilt every render; what it shows is the badge and the sheet state
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [phone, view, profile?.handle, libStats, badge, sheet],
+  );
+  usePushedStrip(pushed);
 
   // the open tile scrolls into view as the lightbox steps
   const scroller = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!openKey) return;
-    scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(openKey)}"]`)?.scrollIntoView({ block: "nearest" });
+    scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(openKey.split("#")[0])}"]`)?.scrollIntoView({ block: "nearest" });
   }, [openKey]);
 
-  const metaLine = view === "profiles" ? TR_COPY.profilesMeta(prof.profiles?.length ?? 0) : feed.items ? TR_COPY.meta(counts.tracked, counts.recreated, filtered ? shown.length : null) : "";
-  const viewSeg = [
-    { key: "reels", label: TR_COPY.trending },
-    { key: "profiles", label: TR_COPY.profiles },
+  // ── the controls ──
+  const statusOpts = (n: number): SegOpt[] => STATUS_ORDER.map((s) => ({ key: s, label: s === "todo" ? TR_COPY.todo : s === "done" ? TR_COPY.done : TR_COPY.all, count: s === "todo" ? n : null }));
+  const typeOpts: SegOpt[] = [
+    { key: "reel", label: TR_COPY.reels, count: kindCount("reel") },
+    { key: "carousel", label: TR_COPY.carousels, count: kindCount("carousel") },
   ];
+  const hlCount = hl.data ? hl.data.highlights.length : tiktok ? 0 : null;
+  const libOpts: SegOpt[] = [
+    { key: "reels", label: TR_COPY.reels, count: reelN },
+    { key: "posts", label: TR_COPY.posts, count: postN },
+    { key: "highlights", label: TR_COPY.highlights, count: hlCount },
+  ];
+  const tagsLabel = url.tr.tags.length ? TR_COPY.tagsMore(`#${tagName(url.tr.tags[0]).replace(/^#/, "")}`, url.tr.tags.length - 1) : TR_COPY.allTags;
+  const addedLabel = url.tr.addedBy ? (url.tr.addedBy === ADDED_PROFILES ? TR_COPY.followedProfiles : (added.find((a) => a.key === url.tr.addedBy)?.label ?? url.tr.addedBy)) : TR_COPY.addedBy;
+  const hlStories = hl.data ? hl.data.highlights.reduce((n, h) => n + h.media.length, 0) : 0;
+  const countText =
+    view === "profiles"
+      ? TR_COPY.profilesCount(shownCards.length)
+      : view === "library"
+        ? (libKind === "highlights" ? hlStories : shown.length).toLocaleString("en-US")
+        : feed.items
+          ? TR_COPY.count(shown.length, url.tr.type)
+          : "";
 
-  const chipRow = view === "reels" && chips.length > 0 && (
-    <div className="tr-chips">
-      {chips.map((c) =>
-        c.key === "profile" ? (
-          <span key={c.key} className="tr-chip pchip">
-            <button type="button" className="lbl" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((o) => !o)}>
-              {c.label}
-            </button>
-            <button type="button" className="x" title={TR_COPY.remove} aria-label={TR_COPY.removeLabel(c.label)} onClick={() => removeChip(c.key)}>
-              <X />
-            </button>
-            {menu && profile && (
-              <span className="tr-pmenu hl-pop" role="menu">
-                <button type="button" role="menuitem" className={highlights ? undefined : "on"} onClick={() => go(profileQs(profile), false)}>
-                  {TR_COPY.reels}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={highlights ? "on" : undefined}
-                  disabled={tiktok}
-                  title={tiktok ? TR_COPY.instagramOnly : undefined}
-                  onClick={() => go(profileQs(profile, "highlights"), false)}
-                >
-                  {TR_COPY.highlights}
-                </button>
-              </span>
-            )}
-          </span>
-        ) : (
-          <button key={c.key} type="button" className="tr-chip" title={phone ? undefined : TR_COPY.remove} aria-label={TR_COPY.removeLabel(c.label)} onClick={() => removeChip(c.key)}>
-            {phone && c.platform ? <PlatformGlyph platform={c.platform} size={16} sw={1.9} /> : c.label}
-            <X />
-          </button>
-        ),
-      )}
-    </div>
+  const row2 =
+    view === "profiles" ? (
+      <>
+        <Seg label={TR_COPY.network} opts={networkOpts(NETWORK_ORDER)} value={url.prof.network ?? "all"} onPick={(k) => setProf({ network: k === "all" ? null : (k as Platform) })} />
+        {profRegions.length > 0 && <Seg label={TR_COPY.region} opts={regionOpts(profRegions)} value={url.prof.country ?? "all"} onPick={(k) => setProf({ country: k === "all" ? null : k })} />}
+        <CharacterDrop chars={chars} value={url.prof.character} onPick={(id) => setProf({ character: id })} />
+        <span className="sp" />
+        <Count text={countText} />
+      </>
+    ) : view === "library" ? (
+      <>
+        <Seg label={TR_COPY.library} opts={libOpts} value={libKind} onPick={(k) => setLib({ kind: k as LibKind })} />
+        {libKind === "highlights" && <span className="hint">{TR_COPY.highlightsHint}</span>}
+        <Seg label={TR_COPY.status} opts={statusOpts(todoN)} value={url.lib.status} onPick={(k) => setLib({ status: k as TrStatus })} />
+        <CharacterDrop chars={chars} value={libCharId} onPick={(id) => setLib({ character: id })} />
+        <span className="sp" />
+        <SoundButton on={prefs.sound} onToggle={() => setPref("sound", !prefs.sound, [SOUND_KEY, prefs.sound ? "off" : "on"])} />
+        {libKind === "reels" && <SelectButton on={selOn} onToggle={toggleSelect} />}
+        <Count text={countText} />
+      </>
+    ) : (
+      <>
+        <Seg label={TR_COPY.type} opts={typeOpts} value={url.tr.type} onPick={(k) => setTr({ type: k as TrType })} />
+        {regions.length > 0 && <Seg label={TR_COPY.region} opts={regionOpts(regions)} value={url.tr.country ?? "all"} onPick={(k) => setTr({ country: k === "all" ? null : k })} />}
+        <CaptionsToggle on={url.tr.captions} onToggle={() => setTr({ captions: !url.tr.captions })} />
+        <Seg label={TR_COPY.status} opts={statusOpts(todoN)} value={url.tr.status} onPick={(k) => setTr({ status: k as TrStatus })} />
+        <Seg label={TR_COPY.network} opts={networkOpts(NETWORK_ORDER)} value={url.tr.network ?? "all"} onPick={(k) => setTr({ network: k === "all" ? null : (k as Platform) })} />
+        <Drop label={tagsLabel} chosen={url.tr.tags.length > 0} title={TR_COPY.tagsTip} control="tags">
+          {() => (
+            <>
+              <MenuRow on={url.tr.tags.length === 0} label={TR_COPY.allTags} data="all" onPick={() => setTr({ tags: [] })} />
+              {tags.map((t) => (
+                <MenuRow
+                  key={t}
+                  on={url.tr.tags.includes(t)}
+                  label={`#${tagName(t).replace(/^#/, "")}`}
+                  data={t}
+                  onPick={() => setTr({ tags: url.tr.tags.includes(t) ? url.tr.tags.filter((x) => x !== t) : [...url.tr.tags, t] })}
+                />
+              ))}
+            </>
+          )}
+        </Drop>
+        <CharacterDrop chars={chars} value={url.tr.character} onPick={(id) => setTr({ character: id })} />
+        <Drop label={addedLabel} chosen={!!url.tr.addedBy} title={TR_COPY.addedByTip} control="added_by">
+          {(close) => (
+            <>
+              <MenuRow
+                on={!url.tr.addedBy}
+                label={TR_COPY.anyone}
+                data="all"
+                onPick={() => {
+                  setTr({ addedBy: null });
+                  close();
+                }}
+              />
+              {added.map((a) => (
+                <MenuRow
+                  key={a.key}
+                  on={url.tr.addedBy === a.key}
+                  label={a.label}
+                  data={a.key}
+                  onPick={() => {
+                    setTr({ addedBy: a.key });
+                    close();
+                  }}
+                />
+              ))}
+            </>
+          )}
+        </Drop>
+        <span className="sp" />
+        <SoundButton on={prefs.sound} onToggle={() => setPref("sound", !prefs.sound, [SOUND_KEY, prefs.sound ? "off" : "on"])} />
+        <SelectButton on={selOn} onToggle={toggleSelect} />
+        <Count text={countText} />
+      </>
+    );
+  const setBar = selOn && !phone && (
+    <SetBar bar={bar} sheetOpen={sheetOn} price={setPrice} onSelectAll={selectAll} onClear={clearSel} onCopy={() => setCopyOpen(true)} />
   );
 
+  const row1 =
+    view === "library" && profile ? (
+      <>
+        <nav className="tr-crumb" aria-label={TR_COPY.breadcrumb}>
+          <button type="button" className="back" onClick={toProfiles}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+            {TR_COPY.crumbBack}
+          </button>
+          <span className="sl">/</span>
+          {shownProfile?.avatar_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="av" src={shownProfile.avatar_url} alt="" />
+          ) : (
+            <i className="av" />
+          )}
+          {(net === "instagram" || net === "tiktok") && (
+            <span className="pf" role="img" aria-label={net === "tiktok" ? "TikTok" : "Instagram"}>
+              <PlatformGlyph platform={net} size={15} sw={1.9} />
+            </span>
+          )}
+          <span className="h">@{profile.handle}</span>
+          {reelN !== null && postN !== null && <span className="st">{TR_COPY.crumbStats(reelN, postN)}</span>}
+        </nav>
+        {setBar}
+      </>
+    ) : (
+      <>
+        <div className="tr-seg" role="group" aria-label={TR_COPY.views}>
+          {[
+            { key: "reels", label: TR_COPY.trending },
+            { key: "profiles", label: TR_COPY.profiles },
+          ].map((s) => (
+            <button key={s.key} type="button" className={view === s.key ? "on" : undefined} aria-pressed={view === s.key} onClick={() => setView(s.key)}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <span className="tr-meta">{view === "profiles" ? (prof.profiles ? TR_COPY.profilesMeta(prof.profiles.length) : "") : feed.items ? TR_COPY.meta(counts.tracked, counts.recreated) : ""}</span>
+        {setBar}
+      </>
+    );
+
+  // the phone's second bar + summary line (§8)
+  const subBar =
+    view === "library" ? (
+      <>
+        <Segmented
+          items={libOpts.map((o) => ({ key: o.key, label: o.count !== null && o.count !== undefined ? `${o.label} · ${o.count}` : (o.label ?? "") }))}
+          value={libKind}
+          onChange={(k) => setLib({ kind: k as LibKind })}
+          label={TR_COPY.library}
+          size={32}
+        />
+        <span className="sp" />
+        <SoundButton phone on={prefs.sound} onToggle={() => setPref("sound", !prefs.sound, [SOUND_KEY, prefs.sound ? "off" : "on"])} />
+        {libKind === "reels" && <SelectButton phone on={selOn} onToggle={toggleSelect} />}
+      </>
+    ) : (
+      <>
+        <Segmented
+          items={[
+            { key: "reels", label: TR_COPY.reels },
+            { key: "profiles", label: TR_COPY.profiles },
+          ]}
+          value={view}
+          onChange={setView}
+          label={TR_COPY.views}
+          size={32}
+        />
+        <span className="sp" />
+        {view === "reels" && (
+          <>
+            <SoundButton phone on={prefs.sound} onToggle={() => setPref("sound", !prefs.sound, [SOUND_KEY, prefs.sound ? "off" : "on"])} />
+            <SelectButton phone on={selOn} onToggle={toggleSelect} />
+          </>
+        )}
+      </>
+    );
+  const summary =
+    view === "profiles"
+      ? prof.profiles
+        ? TR_COPY.profilesMeta(prof.profiles.length)
+        : ""
+      : view === "library"
+        ? TR_COPY.libSummary(url.lib.status, libChar?.name ?? null, libKind === "highlights" ? hlStories : shown.length)
+        : feed.items
+          ? TR_COPY.summary(url.tr.status, trChar?.name ?? null, shown.length, url.tr.type)
+          : "";
+
+  const sheetBody: ReactNode =
+    view === "profiles" ? (
+      <>
+        <SheetGroup label={TR_COPY.network}>
+          <Seg phone label={TR_COPY.network} opts={networkOpts(NETWORK_ORDER)} value={url.prof.network ?? "all"} onPick={(k) => setProf({ network: k === "all" ? null : (k as Platform) })} />
+        </SheetGroup>
+        {profRegions.length > 0 && (
+          <SheetGroup label={TR_COPY.region}>
+            <Seg phone label={TR_COPY.region} opts={regionOpts(profRegions)} value={url.prof.country ?? "all"} onPick={(k) => setProf({ country: k === "all" ? null : k })} />
+          </SheetGroup>
+        )}
+        <SheetGroup label={TR_COPY.character}>
+          <CharacterChips chars={chars} value={url.prof.character} onPick={(id) => setProf({ character: id })} short={shortName} />
+        </SheetGroup>
+      </>
+    ) : view === "library" ? (
+      <>
+        <SheetGroup label={TR_COPY.status}>
+          <Seg phone label={TR_COPY.status} opts={statusOpts(todoN)} value={url.lib.status} onPick={(k) => setLib({ status: k as TrStatus })} />
+        </SheetGroup>
+        <SheetGroup label={TR_COPY.character}>
+          <CharacterChips chars={chars} value={libCharId} onPick={(id) => setLib({ character: id })} short={shortName} />
+        </SheetGroup>
+      </>
+    ) : (
+      <>
+        <SheetGroup label={TR_COPY.type}>
+          <Seg phone label={TR_COPY.type} opts={typeOpts} value={url.tr.type} onPick={(k) => setTr({ type: k as TrType })} />
+        </SheetGroup>
+        {regions.length > 0 && (
+          <SheetGroup label={TR_COPY.region}>
+            <Seg phone label={TR_COPY.region} opts={regionOpts(regions)} value={url.tr.country ?? "all"} onPick={(k) => setTr({ country: k === "all" ? null : k })} />
+          </SheetGroup>
+        )}
+        <SheetGroup label={TR_COPY.status}>
+          <Seg phone label={TR_COPY.status} opts={statusOpts(todoN)} value={url.tr.status} onPick={(k) => setTr({ status: k as TrStatus })} />
+        </SheetGroup>
+        <SheetGroup label={TR_COPY.network}>
+          <Seg phone label={TR_COPY.network} opts={networkOpts(NETWORK_ORDER)} value={url.tr.network ?? "all"} onPick={(k) => setTr({ network: k === "all" ? null : (k as Platform) })} />
+        </SheetGroup>
+        <SheetGroup label={TR_COPY.character}>
+          <CharacterChips chars={chars} value={url.tr.character} onPick={(id) => setTr({ character: id })} short={shortName} />
+        </SheetGroup>
+        {tags.length > 0 && (
+          <SheetGroup label={TR_COPY.tags}>
+            <Chips
+              data="tags"
+              opts={tags.map((t) => ({ key: t, label: `#${tagName(t).replace(/^#/, "")}` }))}
+              on={(k) => url.tr.tags.includes(k)}
+              onPick={(k) => setTr({ tags: url.tr.tags.includes(k) ? url.tr.tags.filter((x) => x !== k) : [...url.tr.tags, k] })}
+            />
+          </SheetGroup>
+        )}
+        <SheetGroup label={TR_COPY.addedBy}>
+          <Chips
+            filled
+            data="added_by"
+            opts={[
+              { key: "", label: TR_COPY.anyone },
+              ...added.filter((a) => !/^profile:/i.test(a.key)),
+              ...(added.some((a) => /^profile:/i.test(a.key)) ? [{ key: ADDED_PROFILES, label: TR_COPY.followedProfiles }] : []),
+            ]}
+            on={(k) => (url.tr.addedBy ?? "") === k}
+            onPick={(k) => setTr({ addedBy: k || null })}
+          />
+        </SheetGroup>
+        <CaptionsRow on={url.tr.captions} onToggle={() => setTr({ captions: !url.tr.captions })} />
+      </>
+    );
+
+  const cols = TR_COLS[prefs.zoom] ?? TR_COLS[TR_COLS_DEFAULT];
   const body =
     view === "profiles" ? (
       prof.error && !prof.profiles ? (
         <Empty text={prof.error} onReload={prof.reload} />
-      ) : phone ? (
-        <ProfilesList rows={profileRows} onPick={pickProfile} />
       ) : (
-        <ProfilesTable rows={profileRows} onPick={pickProfile} />
+        <ProfileCards cards={shownCards} onOpen={openLibrary} />
       )
-    ) : highlights && profile ? (
+    ) : view === "library" && libKind === "highlights" && profile ? (
       <div className="tr-hl">
-        <TrendingHighlights handle={profile.handle} {...(net ? { network: net } : {})} tiktok={tiktok} state={hl} now={now} />
+        <TrendingHighlights handle={profile.handle} {...(net ? { network: net } : {})} tiktok={tiktok} state={hl} now={now} cols={cols} phone={phone} />
       </div>
     ) : feed.error && !feed.items ? (
       <Empty text={feed.error} onReload={feed.reload} />
@@ -338,67 +746,72 @@ export default function TrendingPage() {
       <Empty text={TR_COPY.nothing} />
     ) : (
       <TrendingReels
-        rows={shown}
-        shape={shape}
-        size={size}
+        rows={tiles}
+        cols={cols}
+        shape={prefs.shape}
         phone={phone}
-        openKey={openKey}
-        tagName={tagName}
+        openKey={openKey ? openKey.split("#")[0] : null}
+        captions={url.tr.captions}
+        sound={prefs.sound}
+        library={view === "library"}
+        select={selOn}
+        selected={selected}
         onOpen={setOpenKey}
-        onTag={(slug) => setFilters((f) => ({ ...f, tags: f.tags.includes(slug) ? f.tags : toggle(f.tags, slug) }))}
+        onToggle={onToggle}
+        onDownload={(id) => void download(id)}
       />
     );
 
-  const filterProps = {
-    filters,
-    onChange: changeFilters,
-    regions,
-    tags,
-    tagName,
-    chars,
-    counts: charCounts,
-    onClose: () => setFilterOpen(false),
-  };
-
   return (
-    <div className="tr-root" data-view={view}>
-      {phone && (
-        <div className="tr-sub">
-          <Segmented items={viewSeg} value={view} onChange={setView} label={TR_COPY.views} size={32} />
+    <div className="tr-root" data-view={view} data-select={selOn ? "on" : undefined}>
+      {phone ? (
+        <div className={`tr-sub${view === "library" ? " lib" : ""}`}>{subBar}</div>
+      ) : (
+        <div className="tr-heads">
+          <div className={`tr-h1${sheetOn ? " sheet" : ""}`}>{row1}</div>
+          <div className="tr-h2">{row2}</div>
         </div>
       )}
-      <div className="tr-scroll" data-flush="1" ref={scroller} onScroll={onScroll}>
-        {phone ? (
-          <>
-            {metaLine && <div className="tr-count">{metaLine}</div>}
-            {chipRow}
-          </>
-        ) : (
-          <div className="tr-head">
-            <div className="tr-seg" role="group" aria-label={TR_COPY.views}>
-              {viewSeg.map((s) => (
-                <button key={s.key} type="button" className={view === s.key ? "on" : undefined} aria-pressed={view === s.key} onClick={() => setView(s.key)}>
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            <span className="tr-meta">{metaLine}</span>
-            {chipRow}
-          </div>
-        )}
+      <div className="tr-scroll" ref={scroller} onScroll={onScroll}>
+        {phone && selOn ? <PhoneSelSummary bar={bar} onSelectAll={selectAll} /> : phone && summary && <div className="tr-count">{summary}</div>}
         {body}
       </div>
-      {filterOpen && (phone ? <FilterSheet {...filterProps} /> : <FilterPopoverView {...filterProps} />)}
-      <Lightbox items={lbItems} openKey={openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} />
+      {phone && sheet && (
+        <FilterSheetFrame count={countText} onClose={() => setSheet(false)}>
+          {sheetBody}
+        </FilterSheetFrame>
+      )}
+      {phone && selOn && <PhoneSelBar n={bar.rows.length} price={setPrice} onClear={clearSel} onCopy={() => setCopyOpen(true)} />}
+      {sheetOn && (
+        <CopySheet mode="set" reels={copyReels} placement="page" phone={phone} characterHint={char?.id ?? null} onClose={() => setCopyOpen(false)} onQueued={onQueued} onRemove={dropPick} />
+      )}
+      {queuedToast && !selOn && <QueuedToast n={queuedToast.n} run={queuedToast.run} phone={phone} />}
+      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} />
     </div>
   );
 }
 
-function X() {
+/** the strip's view tools on desktop Trending: shape · − · + (FeedTools' look, without its Filter — CHANGES §1) */
+function ViewTools({ square, onShape, onSmaller, onBigger }: { square: boolean; onShape: () => void; onSmaller: () => void; onBigger: () => void }) {
+  const tip = square ? "Squares · switch to rows" : "Rows · switch to squares";
   return (
-    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
-      <path d="M6 6l12 12 M18 6L6 18" />
-    </svg>
+    <span className="fd-tools">
+      <button type="button" className="fd-tool" title={tip} aria-label={tip} data-tool="shape" onClick={onShape}>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+          <path d={square ? "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z" : "M3 5h5v6H3z M10 5h11v6H10z M3 13h10v6H3z M15 13h6v6h-6z"} />
+        </svg>
+      </button>
+      <button type="button" className="fd-tool" title="Smaller" aria-label="Smaller" data-tool="smaller" onClick={onSmaller}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M5 12h14" />
+        </svg>
+      </button>
+      <button type="button" className="fd-tool" title="Bigger" aria-label="Bigger" data-tool="bigger" onClick={onBigger}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M12 5v14 M5 12h14" />
+        </svg>
+      </button>
+    </span>
   );
 }
 

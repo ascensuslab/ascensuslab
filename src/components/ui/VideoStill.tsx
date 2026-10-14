@@ -19,7 +19,10 @@
 // Hover (`hoverPlay`, default on; never on the phone): a muted looping <video preload="auto"> mounts OVER the
 // still and goes on mouseleave — the still never leaves the DOM (no flash). `playing` hands the hover to the
 // parent (a tile whose overlays — ↓, chips — must not stop the clip): it then decides, the still only plays.
-// Keyboard focus never plays; nothing autoplays at rest; never sound (sound lives in the lightbox).
+// Keyboard focus never plays; nothing autoplays at rest; never sound (sound lives in the lightbox) — except Trending's
+// Sound toggle (round 9, H1 — CHANGES §3): `sound` given → the hover clip plays unmuted when true; a refused unmuted
+// play (the autoplay rule: no gesture on the page yet) plays muted instead, quietly, and `onAudible` says which;
+// `onProgress` hands the clip's fraction to the tile (it draws its own 2 px line). Without `sound` nothing changes.
 // U10 (2026-10-14, the Sources review — Daniel: "I should be able to play the videos"): `touchPlay` lets the parent's
 // `playing` play it on the phone too (a tap on the tile's ▶ — the phone has no hover); `paused` holds that video at its
 // frame (the second tap) instead of taking it away.
@@ -31,7 +34,7 @@
 // in the parent's flow (a chip whose box is not positioned). The <img> / <video> fill it inline (cover).
 // Not for lightbox stages or players — those keep their <video>.
 
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { GEN_DRAG_TYPE } from "@/lib/media";
 import { POSTER_AT_SECONDS, isPosterUrl, posterEnsureUrl, posterUrlOf, videoOfPoster } from "@/lib/poster";
 import { thumbUrl, type ThumbWidth } from "@/lib/thumb";
@@ -184,6 +187,12 @@ export type VideoStillProps = {
   playing?: boolean;
   /** the phone too: the parent's `playing` plays it there (a tap-to-play tile; needs hoverPlay + playing) */
   touchPlay?: boolean;
+  /** Trending's Sound (round 9): the hover clip plays unmuted when true, muted when false; absent = the muted loop as ever */
+  sound?: boolean;
+  /** with `sound`: whether the clip is heard (false when the browser refused the unmuted play) */
+  onAudible?: (audible: boolean) => void;
+  /** the hover clip's place, 0–1 (the tile's progress line) */
+  onProgress?: (fraction: number) => void;
   /** while playing: hold the video at its frame (it stays over the still) */
   paused?: boolean;
   /** once: the still is drawn, or the chain ended */
@@ -210,6 +219,9 @@ export default function VideoStill({
   playing,
   touchPlay = false,
   paused = false,
+  sound,
+  onAudible,
+  onProgress,
   onReady,
   onDuration,
   at = POSTER_AT_SECONDS,
@@ -305,6 +317,28 @@ export default function VideoStill({
   const ownHover = canPlay && playing === undefined;
   const [hovering, setHovering] = useState(false);
   const on = canPlay && (playing ?? hovering);
+  // `sound` given (Trending): unmuted when asked and allowed, else muted — reported, never an error
+  const hoverRef = useRef<HTMLVideoElement | null>(null);
+  const audible = useEffectEvent((a: boolean) => onAudible?.(a));
+  useEffect(() => {
+    const v = hoverRef.current;
+    if (!on || sound === undefined || !v) return;
+    let alive = true;
+    v.muted = !sound;
+    v.play()
+      .then(() => {
+        if (alive) audible(!v.muted);
+      })
+      .catch(() => {
+        if (!alive) return;
+        v.muted = true;
+        audible(false);
+        v.play().catch(() => {});
+      });
+    return () => {
+      alive = false;
+    };
+  }, [on, sound]);
 
   const imgUrl = step.kind === "img" ? step.url : step.kind === "ensure" && ensuredUrl ? thumbUrl(ensuredUrl, thumbWidth) : null;
   const clean = src.split("#")[0];
@@ -373,6 +407,10 @@ export default function VideoStill({
           playsInline
           style={FILL}
           ref={(v) => {
+            if (sound !== undefined) {
+              hoverRef.current = v;
+              return;
+            }
             if (v) {
               v.muted = true;
               if (paused) v.pause();
@@ -380,6 +418,14 @@ export default function VideoStill({
             }
           }}
           onLoadedMetadata={(e) => duration(e.currentTarget.duration)}
+          onTimeUpdate={
+            onProgress
+              ? (e) => {
+                  const v = e.currentTarget;
+                  if (v.duration > 0) onProgress(v.currentTime / v.duration);
+                }
+              : undefined
+          }
         />
       )}
     </span>

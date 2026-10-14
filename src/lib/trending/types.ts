@@ -79,7 +79,14 @@ export type TrendingItem = {
    *  2026-10-12 note, docs/TRENDING_PROFILE_MODELS_2026-10-12.md); absent when the answer does not carry it. Trending's
    *  "our character" reads it after the reel's own `models` (U6 — round 7 CHANGES §9 "Data mapping") */
   profile_models?: string[];
+  /** our copies of it (round 9, docs/TRENDING_HUB_PLAN.md "The contract" — H2 fills it from trending_copies): per
+   *  character, the run that copies it and where it is. The tile draws Queued / Done from it (H1); absent = none. */
+  copies?: TrendingCopy[];
 };
+
+/** One reel queued from Trending for one character (H2, trending_copies — phase-ba): `run_id` = the child run that makes
+ *  it, `batch_id` = its batch (the History row; the short id Details' Status names). queued → done | failed on settle. */
+export type TrendingCopy = { character_id: string; run_id: string; batch_id?: string | null; status: "queued" | "done" | "failed" };
 
 /** A profile the agency follows (GET /api/v1/profiles, 2026-09-30) — its reels are a library of their own. */
 export type TrendingProfile = {

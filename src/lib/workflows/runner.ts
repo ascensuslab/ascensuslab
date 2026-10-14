@@ -1116,6 +1116,11 @@ async function advanceSteps(
   };
   const wrote = await release(admin, run.id, token, patch, nowMs);
   if (wrote) await wakeAtRelease(run, status, patch.next_wake_at);
+  // H2 (2026-10-14): a reel copied from Trending settles its trending_copies row here (done → the Done mark); only a run
+  // carrying the copy note reaches the table (src/lib/trending/copies.ts — never throws)
+  if (wrote && terminal && typeof (run.params as { note?: unknown } | null)?.note === "string") {
+    await (await import("@/lib/trending/copies")).settleTrendingCopy(admin, run, status);
+  }
   const finalStatus = wrote ? status : (await readRun(admin, run.id))?.status ?? status;
 
   // 6. check after unlock

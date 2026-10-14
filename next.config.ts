@@ -43,6 +43,10 @@ const nextConfig: NextConfig = {
     "/api/reconcile": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/cron/reconcile": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/trending/copy": ["./node_modules/ffmpeg-static/ffmpeg"],
+    // H2 (2026-10-14): the outfit pick cuts frames (ffmpeg) and shrinks them (sharp); Queue trims a long reel (ffmpeg) and
+    // runs the workflow route in-process (its module graph loads sharp)
+    "/api/trending/outfit-pick": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/trending/copy-run": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     // Workflows (2026-10-07): every route under /api/workflows (a key matches each route that CONTAINS it — Next's
     // picomatch `contains`), and the two swap settle routes the hook reaches
     "/api/workflows": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],

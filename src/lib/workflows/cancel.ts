@@ -75,6 +75,10 @@ export async function cancelRun(
     const after = await readRun(admin, run.id);
     return { ok: false, status: 409, error: `This run is already ${after?.status ?? "finished"} — there is nothing to cancel.` };
   }
+  // H2 (2026-10-14): a cancelled copy from Trending drops back to plain (its trending_copies row → failed; copies.ts)
+  if (typeof (run.params as { note?: unknown } | null)?.note === "string") {
+    await (await import("@/lib/trending/copies")).settleTrendingCopy(admin, run, "cancelled");
+  }
   // a child cancelled on its own: the parent derives (bookkeeping only — it admits nothing with no time)
   if (run.parent_run_id && !opts.fromParent) {
     await advanceRun(admin, run.parent_run_id, { budgetMs: 0, source: "ui", deps: opts.deps }).catch((e) =>

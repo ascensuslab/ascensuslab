@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { withCopies } from "@/lib/trending/copies";
 import { TrendingSourceError, getSource } from "@/lib/trending/source";
 import { readQuery } from "@/lib/trending/shape";
 import type { TrendingListAnswer } from "@/lib/trending/types";
@@ -18,7 +19,8 @@ export async function GET(req: NextRequest) {
   try {
     const source = getSource(user.id);
     const page = await source.list(readQuery(req.nextUrl.searchParams));
-    const answer: TrendingListAnswer = { ...page, source: source.kind };
+    // H2: the user's copies of these reels (trending_copies — the tiles' Queued / Done)
+    const answer: TrendingListAnswer = { ...page, items: await withCopies(user.id, page.items), source: source.kind };
     return NextResponse.json(answer);
   } catch (err) {
     if (err instanceof TrendingSourceError) return failed(err, err.status);

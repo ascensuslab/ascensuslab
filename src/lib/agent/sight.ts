@@ -100,8 +100,9 @@ export async function videoSeconds(url: string): Promise<number> {
   return d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0;
 }
 
-/** The still at `at` seconds, ≤ FRAME_EDGE on the long edge, JPEG — or null. */
-async function frameAt(url: string, at: number): Promise<Buffer | null> {
+/** The still at `at` seconds, ≤ FRAME_EDGE on the long edge, JPEG — or null. Exported for the outfit pick (H2,
+ *  src/lib/trending/outfitPick.ts: 6 frames of a reel — the one ffmpeg path for stills). */
+export async function frameAt(url: string, at: number): Promise<Buffer | null> {
   const scale = `scale='if(gt(iw,ih),min(${FRAME_EDGE},iw),-2)':'if(gt(iw,ih),-2,min(${FRAME_EDGE},ih))'`;
   const r = await ffmpeg(
     ["-loglevel", "error", "-y", ...inputArgs(url), "-ss", String(at), "-i", url, "-frames:v", "1", "-vf", scale, "-q:v", "4", "-f", "image2", "pipe:1"],

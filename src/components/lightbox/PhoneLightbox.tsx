@@ -27,6 +27,11 @@
 //   9:16 pair, the tags, "⇄ Swap sides" above, the shared bar under). Only the toggle leaves the mode.
 //   Review (U10, 2026-10-14 — a Sources review's reels, `pick`): the action bar under the strip carries Details (secondary)
 //   and "Pick" / "Picked ✓" (primary); the strip rings the picked thumbs.
+//   Trending, the making part (H2, 2026-10-14 — round 9 CHANGES §8 "Lightbox", P-Lightbox-Trending.dc.html): a reel that
+//   can be copied (Lightbox.tsx passes `making`) gets the bottom bar (80: Open original 48 outline + the black
+//   `Copy this reel…  ≈ $0.93`) in place of the caption block; its details sheet = the handle + Done, the caption, the Reel
+//   rows (44), For (Done / Retire 36), the note, Download original OUTLINE (48), Copy id · Ask the agent (48). Copy opens
+//   the Copy sheet at top 168 (the media peeks). The strip stays (swiping is not drawn — Fable's call in H2 NOTES).
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -37,6 +42,10 @@ import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, fileMetaOf, type LbDownload, type LbItem, type LbPick, type LbVariant } from "@/components/lightbox/lightboxModel";
+import { openSearch } from "@/components/search/useSearch";
+import { SEARCH_COPY } from "@/lib/search/model";
+import { CopyButton, MakingCaption, MakingFor, MakingSheet, type Making } from "@/components/trending/copy/TrendingMaking";
+import { CS_COPY } from "@/components/trending/copy/copyModel";
 
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke={fill ? "none" : "currentColor"} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -99,7 +108,7 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   );
 }
 
-export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, startAt = 0, pick }: {
+export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, startAt = 0, pick, making, sheet = false, onSheet }: {
   items: readonly LbItem[];
   index: number;
   onOpen: (key: string | null) => void;
@@ -116,6 +125,11 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   startAt?: number;
   /** the review variant's pick (U10): the action bar carries Pick / Picked ✓ */
   pick?: LbPick;
+  /** Trending's making part (H2): the reel's context, its rows, For, the Copy button's price */
+  making?: Making;
+  /** the Copy sheet is open (Lightbox.tsx owns it — kept across items) */
+  sheet?: boolean;
+  onSheet?: (open: boolean) => void;
 }) {
   const item = items[index];
   const [info, setInfo] = useState(infoOpen);
@@ -145,6 +159,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   const source = onCompare && !trend && !pick ? compareSourceOf(item) : null;
   const picked = !!pick && pick.picked(item.key);
   const cmp = compare && !!source;
+  const mk = trend && making?.ready ? making : null;
   return (
     <section className="plb-root" role="dialog" aria-modal="true" aria-label={item.id} data-lightbox data-phone>
       <span className="plb-ground" aria-hidden="true" />
@@ -173,7 +188,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           <Stage key={item.key} item={item} startAt={startAt} />
         )}
       </div>
-      {trend && item.caption && (
+      {trend && !mk && item.caption && (
         <div className="plb-cap">
           <div className="l1">
             {item.caption.glyph && (
@@ -233,7 +248,71 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           />
         </div>
       )}
-      {info && trend && (
+      {mk && (
+        <div className="mk-pbar" data-making-bar>
+          <span className="gl" aria-hidden="true" />
+          {item.link && (
+            <a className="oo" href={item.link.href} target="_blank" rel="noopener noreferrer" aria-label={LB_COPY.openOriginal} title={LB_COPY.openOriginal}>
+              <Svg size={18} d={I_EXT} />
+            </a>
+          )}
+          <CopyButton m={mk} phone onClick={() => onSheet?.(true)} />
+        </div>
+      )}
+      {info && mk && (
+        <div className="plb-sheet trend" aria-label={LB_COPY.details}>
+          <span className="grab" aria-hidden="true" />
+          <div className="hd row">
+            <div className="tx">
+              <span className="a">{item.name}</span>
+              <span className="b">{item.sub ?? LB_COPY.onTrending}</span>
+            </div>
+            <button type="button" className="done" onClick={() => setInfo(false)}>
+              {CS_COPY.done}
+            </button>
+          </div>
+          <MakingCaption m={mk} phone />
+          <div className="rows">
+            {mk.rows.map((r) => (
+              <div className="kv mk" key={r.label}>
+                <span className="l">{r.label}</span>
+                {r.glyph ? (
+                  <span className="v" role="img" aria-label={r.value}>
+                    <Svg size={16} d={r.glyph} sw={1.9} />
+                  </span>
+                ) : (
+                  <span className="v">{r.value}</span>
+                )}
+              </div>
+            ))}
+            <MakingFor m={mk} phone />
+          </div>
+          <span className="note">{LB_COPY.noteTrending}</span>
+          <button type="button" className="dl ol" onClick={download}>
+            <Svg size={15} d={I_DOWN} sw={2.2} />
+            {LB_COPY.download}
+            <span className="m">{item.file.type}</span>
+          </button>
+          <div className="two">
+            <button type="button" className="ol big" onClick={copy} data-copy>
+              {copied === item.key ? LB_COPY.copied : LB_COPY.copy}
+            </button>
+            <button
+              type="button"
+              className="ol big"
+              data-ask-agent
+              onClick={() => {
+                onOpen(null);
+                openSearch(item.id);
+              }}
+            >
+              {SEARCH_COPY.askAgent}
+            </button>
+          </div>
+        </div>
+      )}
+      {sheet && making?.reel && <MakingSheet m={making} phone onClose={() => onSheet?.(false)} />}
+      {info && trend && !mk && (
         <div className="plb-sheet trend" aria-label={LB_COPY.details}>
           <span className="grab" aria-hidden="true" />
           <div className="hd">

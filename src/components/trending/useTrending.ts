@@ -286,3 +286,29 @@ export function useTrendingMeta() {
   }, [tick]);
   return { meta, error, retry: () => setTick((t) => t + 1) };
 }
+
+/** A kind's size for the Type control's counts (round 9, CHANGES §1: `Reels · 22` ∣ `Carousels · 3`) — the page loads one
+ *  kind at a time, so the other one's count is ONE read of the same route (status=all, limit 1) and its `total`;
+ *  again when the window regains focus. null until it answered (the segment then shows no count — never a guess). */
+export function useKindTotal(type: "reel" | "carousel" | null): number | null {
+  const [got, setGot] = useState<{ type: string; total: number } | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!type) return;
+    let on = true;
+    fetchList({ type, status: "all", limit: 1 })
+      .then((d) => {
+        if (on && Number.isFinite(d.total)) setGot({ type, total: d.total });
+      })
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, [type, tick]);
+  useEffect(() => {
+    const f = () => setTick((t) => t + 1);
+    window.addEventListener("focus", f);
+    return () => window.removeEventListener("focus", f);
+  }, []);
+  return got && got.type === type ? got.total : null;
+}
