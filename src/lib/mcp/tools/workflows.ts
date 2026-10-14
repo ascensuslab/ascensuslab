@@ -808,7 +808,7 @@ const itemsZ = z
   .array(z.record(z.unknown()))
   .max(WORKFLOW_LIMITS.maxItems, WORKFLOW_WORDS.tooManyItems)
   .describe(
-    `A batch: one run per item (≤ ${WORKFLOW_LIMITS.maxItems}), each item's values merged over inputs — e.g. [{clip: "<url 1>", label: "post 123"}, {clip: "<url 2>"}]. ` +
+    `A batch: one run per item (≤ ${WORKFLOW_LIMITS.maxItems}), each item's values merged over inputs — e.g. [{clip: "<url 1>", label: "post 123"}, {clip: "<url 2>"}]. The batch is THE way to make several videos: builtin:video items run up to 8 at once (concurrency), each with its own outfit — a characters entry is { characterId, outfitId?, refAssets? } (refAssets = the picked face / body / expressions picture ids). ` +
       `An item may carry label (≤ ${ITEM_LABEL_MAX} characters: a post id, a file name — not an input; get_run's children show it beside the item's source and outputs). ` +
       "The estimate and the daily budget count every item.",
   );
