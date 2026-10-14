@@ -8,7 +8,7 @@
 // On the media, white: the top shade 56 / bottom shade 48; the region code (left 8, top 9); the duration or a carousel's
 // `1/{N}` (right 8, top 8); OUR character's chip (left 6, top 32); the network glyph (left 8, bottom 8); Done (white) or
 // Queued (dark glass, a clock) at right 7, bottom 7 — "Done for {character}" / "Queued in run {run}, for {character}".
-// Under it (Trending): the handle, `↗ Open original · {host}` (a new tab), the caption (Read captions on). The library
+// Under it (Trending): the handle, `↗ Open original · {host}` (a new tab), the caption (when the item has one). The library
 // (§7): no chip; the caption on two lines, then the date, the done check (16 × 16), ↗ Open original and ↓ Download
 // original (24 × 24; the phone 36). Queued stays on the library's media; its Done is the check under it.
 // Hover (desktop): the reel plays in place over the still with a 2 px progress line; muted unless Sound is on (§3). A
@@ -53,7 +53,6 @@ export type TileProps = {
   square: boolean;
   phone: boolean;
   open: boolean;
-  captions: boolean;
   sound: boolean;
   library: boolean;
   /** Select mode is on (§2) — `selected` = this reel is in the set; `onToggle` replaces `onOpen` */
@@ -64,7 +63,7 @@ export type TileProps = {
   onDownload?: (id: string) => void;
 };
 
-export function ReelTileView({ t, id, media, square, phone, open, captions, sound, library, select = false, selected = false, onOpen, onToggle, onDownload }: TileProps) {
+export function ReelTileView({ t, id, media, square, phone, open, sound, library, select = false, selected = false, onOpen, onToggle, onDownload }: TileProps) {
   const [hover, setHover] = useState(false);
   const [audible, setAudible] = useState(false);
   const [prog, setProg] = useState(0);
@@ -197,7 +196,7 @@ export function ReelTileView({ t, id, media, square, phone, open, captions, soun
               {!phone && t.host && <span className="host">· {t.host}</span>}
             </a>
           )}
-          {captions && t.caption && <span className="cap">{t.caption}</span>}
+          {t.caption && <span className="cap">{t.caption}</span>}
         </div>
       )}
     </div>
@@ -206,14 +205,13 @@ export function ReelTileView({ t, id, media, square, phone, open, captions, soun
 
 export type GridRow = { id: string; t: ReelTile; media: TileProps["media"] };
 
-export default function TrendingReels({ rows, cols, shape, phone, openKey, captions, sound, library = false, select = false, selected, onOpen, onToggle, onDownload }: {
+export default function TrendingReels({ rows, cols, shape, phone, openKey, sound, library = false, select = false, selected, onOpen, onToggle, onDownload }: {
   rows: readonly GridRow[];
   /** the desktop's column count (9 · 8 · 7 · 6 · 5 · 4) */
   cols: number;
   shape: "rows" | "square";
   phone: boolean;
   openKey: string | null;
-  captions: boolean;
   sound: boolean;
   library?: boolean;
   /** Select mode (§2): the selected ids; a click toggles through onToggle */
@@ -235,7 +233,6 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, capti
           square={square}
           phone={phone}
           open={r.id === openKey}
-          captions={captions}
           sound={sound}
           library={library}
           select={select}

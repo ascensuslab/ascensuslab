@@ -10,7 +10,7 @@
 //   - header row 2 (top 100, 44 high, padding 0 16px, gap 8, the hairline under it): the filter row, in the open (not
 //     glass). Neither row has a background (both sit on the ambient picture under the veil).
 //   - the grid (top 145 → the bottom, overflow auto, padding 2, the hairline scrollbar).
-// Every filter lives in the URL (reference-data/trending-filters.json) — `type country captions status network tag…
+// Every filter lives in the URL (reference-data/trending-filters.json) — `type country status network tag…
 // character added_by`; Profiles `view=profiles&network&country&character`; a library `profile=…[&network][&kind][&status]
 // &character`. A filter click rewrites the URL in place (history.replaceState — instant, no server round trip; Back
 // leaves Trending, not each click); a view change pushes. Sound is per browser (localStorage rs.trending.sound, not in
@@ -53,8 +53,6 @@ import { ProfileCards, useProfiles } from "@/components/trending/TrendingProfile
 import { TrendingHighlights, useHighlights } from "@/components/trending/TrendingHighlights";
 import TrendingReels, { PlatformGlyph, type GridRow } from "@/components/trending/TrendingReels";
 import {
-  CaptionsRow,
-  CaptionsToggle,
   CharacterChips,
   CharacterDrop,
   Chips,
@@ -518,7 +516,6 @@ export default function TrendingPage() {
       <>
         <Seg label={TR_COPY.type} opts={typeOpts} value={url.tr.type} onPick={(k) => setTr({ type: k as TrType })} />
         {regions.length > 0 && <Seg label={TR_COPY.region} opts={regionOpts(regions)} value={url.tr.country ?? "all"} onPick={(k) => setTr({ country: k === "all" ? null : k })} />}
-        <CaptionsToggle on={url.tr.captions} onToggle={() => setTr({ captions: !url.tr.captions })} />
         <Seg label={TR_COPY.status} opts={statusOpts(todoN)} value={url.tr.status} onPick={(k) => setTr({ status: k as TrStatus })} />
         <Seg label={TR_COPY.network} opts={networkOpts(NETWORK_ORDER)} value={url.tr.network ?? "all"} onPick={(k) => setTr({ network: k === "all" ? null : (k as Platform) })} />
         <Drop label={tagsLabel} chosen={url.tr.tags.length > 0} title={TR_COPY.tagsTip} control="tags">
@@ -732,7 +729,6 @@ export default function TrendingPage() {
             onPick={(k) => setTr({ addedBy: k || null })}
           />
         </SheetGroup>
-        <CaptionsRow on={url.tr.captions} onToggle={() => setTr({ captions: !url.tr.captions })} />
       </>
     );
 
@@ -759,7 +755,6 @@ export default function TrendingPage() {
         shape={prefs.shape}
         phone={phone}
         openKey={openKey ? openKey.split("#")[0] : null}
-        captions={url.tr.captions}
         sound={prefs.sound}
         library={view === "library"}
         select={selOn}

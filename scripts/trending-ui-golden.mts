@@ -5,7 +5,7 @@
 //       case-insensitive; the stand-in name before agency_names; the profile reel's copy; a profile's For
 //   (b) recreated — our mark (run id), the agency mirror, nothing
 //   (c) the tile: its five marks (region, duration, network, our character, Done / Queued — Queued from item.copies),
-//       the tooltips, under the media (handle, Open original · host, the caption; Read captions off), the library's, the phone's
+//       the tooltips, under the media (handle, Open original · host, the caption), the library's, the phone's
 //   (d) the lightbox Status + Info rows (separate fields)
 //   (e) per character: Status (To do / Done / All; All characters = the agency's), the counts, the meta
 //   (f) the filter row: every control's markup and words, the URL (every parameter, the json's examples, round trips)
@@ -64,7 +64,7 @@ import {
 } from "@/components/trending/trendingModel";
 import { ReelTileView } from "@/components/trending/TrendingReels";
 import { ProfileCards } from "@/components/trending/TrendingProfiles";
-import { CaptionsRow, CaptionsToggle, CharacterChips, Count, Seg, SelectButton, SoundButton, networkOpts, regionOpts } from "@/components/trending/TrendingFilter";
+import { CharacterChips, Count, Seg, SelectButton, SoundButton, networkOpts, regionOpts } from "@/components/trending/TrendingFilter";
 import { PhoneSelBar, PhoneSelSummary, QueuedToast, SetBar } from "@/components/trending/TrendingSelect";
 import { selectable, selectAllOf, setBarOf, setCharacterOf, setEstimateFallback, toggleOf, withCopies } from "@/components/trending/trendingModel";
 
@@ -197,7 +197,7 @@ check("(c) no length → no corner", tileOf(reelRowsOf([item("-100:24", { media:
 check("(c) the phone's chip: the short name, its tooltip the full one", [tileOf(qRows[0], elena, chars, { phone: true }).chip?.name, tileOf(qRows[0], elena, chars, { phone: true }).chip?.tip, shortName("Elena/Valentine"), shortName("Aria")], ["Elena", "For Elena/Valentine", "Elena", "Aria"]);
 check("(c) the library: no chip, the date", [tileOf(qRows[0], elena, chars, { library: true }).chip, tileOf(qRows[0], elena, chars, { library: true }).date], [null, "2026-10-10"]);
 check("(c) hosts", [hostOf("https://www.tiktok.com/@x/video/1"), hostOf("https://t.me/c/1/2"), hostOf(""), hostOf("not a url")], ["tiktok.com", "t.me", "", ""]);
-const tileHtml = (r: ReelRow, o: { phone?: boolean; library?: boolean; captions?: boolean; c?: typeof elena | null } = {}) =>
+const tileHtml = (r: ReelRow, o: { phone?: boolean; library?: boolean; c?: typeof elena | null } = {}) =>
   renderToStaticMarkup(
     h(ReelTileView, {
       t: tileOf(r, o.c === undefined ? elena : o.c, chars, { phone: o.phone, library: o.library }),
@@ -206,7 +206,6 @@ const tileHtml = (r: ReelRow, o: { phone?: boolean; library?: boolean; captions?
       square: false,
       phone: !!o.phone,
       open: false,
-      captions: o.captions ?? true,
       sound: false,
       library: !!o.library,
     }),
@@ -216,7 +215,6 @@ check("(c) markup: a cell, the media a button 9:16 labelled 'Open @handle'", /^<
 check("(c) markup: the five marks on the media", [/class="tr-rg">FR</.test(m0), /class="tr-dur">0:15</.test(m0), /class="tr-pf" title="Instagram"/.test(m0), /class="tr-ch" title="For Elena\/Valentine"/.test(m0), /class="tr-mark queued" title="Queued in run a41c, for Elena\/Valentine">.*Queued<\/span>/.test(m0)], [true, true, true, true, true]);
 check("(c) markup: Done's white mark", /class="tr-mark done" title="Done for Elena\/Valentine">.*Done<\/span>/.test(tileHtml(qRows[1])), true);
 check("(c) markup: under the media — handle, ↗ Open original · host (a new tab), the caption", [/<span class="hd">@lena\.moves<\/span>/.test(m0), /<a class="og" href="https:\/\/www\.instagram\.com\/reel\/DPx3\/" target="_blank" rel="noopener noreferrer">.*Open original<span class="host">· instagram\.com<\/span><\/a>/.test(m0), /<span class="cap">first match of the season, forgot how to walk in these<\/span>/.test(m0)], [true, true, true]);
-check("(c) Read captions off: handle + Open original only", [/class="cap"/.test(tileHtml(qRows[0], { captions: false })), /class="og"/.test(tileHtml(qRows[0], { captions: false }))], [false, true]);
 const pm = tileHtml(qRows[0], { phone: true });
 check("(c) phone markup: no host, the short chip name", [/class="host"/.test(pm), /<span class="nm">Elena<\/span>/.test(pm)], [false, true]);
 const lm = tileHtml(qRows[1], { library: true });
@@ -273,26 +271,25 @@ check("(f) Network: logos, not words", [/>TikTok</.test(netHtml), /M14 3v11\.3/.
 check("(f) Region: All · US · FR", [...renderToStaticMarkup(h(Seg, { label: "Region", opts: regionOpts(regionsOf(["FR", "US", "us"])), value: "all", onPick: () => {} })).matchAll(/data-key="([^"]+)"/g)].map((m) => m[1]), ["all", "US", "FR"]);
 const statusHtml = renderToStaticMarkup(h(Seg, { label: "Status", opts: [{ key: "todo", label: "To do", count: 20 }, { key: "done", label: "Done", count: null }, { key: "all", label: "All", count: null }], value: "todo", onPick: () => {} }));
 check("(f) Status: 'To do · 20' ∣ Done ∣ All", statusHtml.replace(/<[^>]+>/g, "|").split("|").filter(Boolean), ["To do", "· 20", "Done", "All"]);
-check("(f) Read captions: on / off", [renderToStaticMarkup(h(CaptionsToggle, { on: true, onToggle: () => {} })), /class="tr-cap"/.test(renderToStaticMarkup(h(CaptionsToggle, { on: false, onToggle: () => {} })))].map(String), ['<button type="button" class="tr-cap on" aria-pressed="true" data-control="captions"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16 M4 11h16 M4 16h10"></path></svg>Read captions</button>', "true"]);
 const sOff = renderToStaticMarkup(h(SoundButton, { on: false, onToggle: () => {} }));
 const sOn = renderToStaticMarkup(h(SoundButton, { on: true, onToggle: () => {} }));
 check("(f) Sound: the tooltips and the two glyphs", [/aria-label="Sound on hover · off" title="Sound on hover · off" aria-pressed="false"/.test(sOff), sOff.includes(SPEAKER_PATH.off), /aria-label="Sound on hover · on"/.test(sOn), sOn.includes(SPEAKER_PATH.on), /class="tr-sound on"/.test(sOn)], [true, true, true, true, true]);
 check("(f) Sound on the phone: 'Sound · off'", /aria-label="Sound · off"/.test(renderToStaticMarkup(h(SoundButton, { on: false, onToggle: () => {}, phone: true }))), true);
 check("(f) Select: drawn (H1), off by default", renderToStaticMarkup(h(SelectButton, {})).replace(/<svg.*<\/svg>/, ""), '<button type="button" class="tr-select" aria-pressed="false" data-slice="h3" data-control="select">Select</button>');
 check("(f) the count", renderToStaticMarkup(h(Count, { text: TR_COPY.count(20) })), '<span class="tr-count-r" data-control="count">20 reels</span>');
-check("(f) the phone's Read captions row + Character chips", [/Read captions<span class="sub">The caption line under every tile<\/span>/.test(renderToStaticMarkup(h(CaptionsRow, { on: true, onToggle: () => {} }))), [...renderToStaticMarkup(h(CharacterChips, { chars, value: "c-elena", onPick: () => {}, short: shortName })).matchAll(/data-character="([^"]+)"[^>]*>(?:<img[^>]*>|<i><\/i>)?([^<]+)</g)].map((m) => `${m[1]}=${m[2]}`)], [true, ["all=All", "c-elena=Elena", "c-isa=Isabelle", "c-aria=Aria"]]);
+check("(f) the phone's Character chips", [[...renderToStaticMarkup(h(CharacterChips, { chars, value: "c-elena", onPick: () => {}, short: shortName })).matchAll(/data-character="([^"]+)"[^>]*>(?:<img[^>]*>|<i><\/i>)?([^<]+)</g)].map((m) => `${m[1]}=${m[2]}`)], [["all=All", "c-elena=Elena", "c-isa=Isabelle", "c-aria=Aria"]]);
 // the URL (trending-filters.json)
 const rd = (q: string, last: string | null = null) => readTrUrl(new URLSearchParams(q), last);
-check("(f) URL: the defaults (Type Reels, Region All, Read captions on, Status To do, Network All, no tags, Added by all)", rd("").tr, { ...TR_DEFAULTS });
+check("(f) URL: the defaults (Type Reels, Region All, Status To do, Network All, no tags, Added by all)", rd("").tr, { ...TR_DEFAULTS });
 check("(f) URL: Character = the last used when the URL names none; the URL's wins; 'all' = All characters", [rd("", "c-elena").tr.character, rd("character=c-isa", "c-elena").tr.character, rd("character=all", "c-elena").tr.character, rd("", "c-elena").characterGiven, rd("character=all").characterGiven], ["c-elena", "c-isa", null, false, true]);
 check("(f) URL: the json's examples", [rd("status=todo&character=b990f6fe&country=FR").tr, rd("type=carousels&network=instagram&tag=%23ootd&tag=%23grwm").tr], [F({ character: "b990f6fe", country: "FR" }), F({ type: "carousel", network: "instagram", tags: ["ootd", "grwm"] })]);
-check("(f) URL: captions=off · status=done|all · added_by · the old ?type=carousel", [rd("captions=off").tr.captions, rd("status=done").tr.status, rd("status=all").tr.status, rd("added_by=Adam").tr.addedBy, rd("added_by=profile%3A%40lena.moves").tr.addedBy, rd("type=carousel").tr.type], [false, "done", "all", "Adam", "profile:@lena.moves", "carousel"]);
-check("(f) URL: each control → its parameter", [trSearch(F({})), trSearch(F({ type: "carousel" })), trSearch(F({ country: "US" })), trSearch(F({ captions: false })), trSearch(F({ status: "done" })), trSearch(F({ network: "tiktok" })), trSearch(F({ tags: ["grwm", "ootd"] })), trSearch(F({ character: "c-elena" })), trSearch(F({ addedBy: "Mia" }))], ["character=all", "type=carousels&character=all", "country=US&character=all", "captions=off&character=all", "status=done&character=all", "network=tiktok&character=all", "tag=grwm&tag=ootd&character=all", "character=c-elena", "character=all&added_by=Mia"]);
-const full = F({ type: "carousel", country: "FR", captions: false, status: "all", network: "instagram", tags: ["a", "b"], character: "c-isa", addedBy: "profile:@x" });
+check("(f) URL: status=done|all · added_by · the old ?type=carousel", [rd("status=done").tr.status, rd("status=all").tr.status, rd("added_by=Adam").tr.addedBy, rd("added_by=profile%3A%40lena.moves").tr.addedBy, rd("type=carousel").tr.type], ["done", "all", "Adam", "profile:@lena.moves", "carousel"]);
+check("(f) URL: each control → its parameter", [trSearch(F({})), trSearch(F({ type: "carousel" })), trSearch(F({ country: "US" })), trSearch(F({ status: "done" })), trSearch(F({ network: "tiktok" })), trSearch(F({ tags: ["grwm", "ootd"] })), trSearch(F({ character: "c-elena" })), trSearch(F({ addedBy: "Mia" }))], ["character=all", "type=carousels&character=all", "country=US&character=all", "status=done&character=all", "network=tiktok&character=all", "tag=grwm&tag=ootd&character=all", "character=c-elena", "character=all&added_by=Mia"]);
+const full = F({ type: "carousel", country: "FR", status: "all", network: "instagram", tags: ["a", "b"], character: "c-isa", addedBy: "profile:@x" });
 check("(f) URL: a round trip keeps every filter", rd(trSearch(full)).tr, full);
 check("(f) URL: Sound is never in it", /sound/.test(trSearch(full)), false);
 check("(f) the views: reels · profiles · a library (?profile=)", [rd("").view, rd("view=profiles").view, rd("scope=profiles").view, rd("profile=lena.moves").view, rd("profile=lena.moves&network=tiktok").profile], ["reels", "profiles", "profiles", "library", { handle: "lena.moves", network: "tiktok" }]);
-check("(f) the phone's Filter badge (the filters off their defaults; a chosen character counts — the prototype's)", [filterBadge("reels", rd("")), filterBadge("reels", rd("character=c-elena")), filterBadge("reels", rd("captions=off&status=all&tag=x&country=US")), filterBadge("library", rd("profile=x&status=all")), filterBadge("profiles", rd("view=profiles&network=tiktok&country=US"))], [0, 1, 4, 0, 2]);
+check("(f) the phone's Filter badge (the filters off their defaults; a chosen character counts — the prototype's)", [filterBadge("reels", rd("")), filterBadge("reels", rd("character=c-elena")), filterBadge("reels", rd("status=all&tag=x&country=US")), filterBadge("library", rd("profile=x&status=all")), filterBadge("profiles", rd("view=profiles&network=tiktok&country=US"))], [0, 1, 3, 0, 2]);
 check("(f) the columns: 9 · 8 · 7 · 6 · 5 · 4, 6 by default", [TR_COLS, TR_COLS[TR_COLS_DEFAULT]], [[9, 8, 7, 6, 5, 4], 6]);
 
 // (h) Profiles as cards
@@ -321,9 +318,9 @@ check("(i) the summary lines (phone)", [TR_COPY.libSummary("all", "Elena/Valenti
 check("(i) the crumb and the phone's pushed strip", [TR_COPY.crumbStats(48, 12), TR_COPY.libStats(48, 12)], ["· 48 reels · 12 posts", "48 reels · 12 posts"]);
 
 // (j) the strings, verbatim from CHANGES
-check("(j) the row", [TR_COPY.readCaptions, TR_COPY.allTags, TR_COPY.allCharacters, TR_COPY.addedBy, TR_COPY.select, TR_COPY.todo, TR_COPY.reels, TR_COPY.carousels], ["Read captions", "All tags", "All characters", "Added by", "Select", "To do", "Reels", "Carousels"]);
+check("(j) the row", [TR_COPY.allTags, TR_COPY.allCharacters, TR_COPY.addedBy, TR_COPY.select, TR_COPY.todo, TR_COPY.reels, TR_COPY.carousels], ["All tags", "All characters", "Added by", "Select", "To do", "Reels", "Carousels"]);
 check("(j) the tile", [TR_COPY.doneTip("Elena/Valentine"), TR_COPY.queuedTip("a41c", "Elena/Valentine"), TR_COPY.openOriginal, TR_COPY.downloadOriginal, TR_COPY.queued], ["Done for Elena/Valentine", "Queued in run a41c, for Elena/Valentine", "Open original", "Download original", "Queued"]);
-check("(j) the cards + the library + the phone", [TR_COPY.forLine("Isabelle"), TR_COPY.noCharacter, TR_COPY.openLibrary, TR_COPY.fresh(2), TR_COPY.highlightsHint, TR_COPY.crumbBack, TR_COPY.readCaptionsSub, TR_COPY.followedProfiles, TR_COPY.anyone, TR_COPY.sound(true), TR_COPY.characterTip], ["For Isabelle", "No character yet", "Open library", "+2 new", "Highlights hold videos only.", "Profiles", "The caption line under every tile", "Followed profiles", "Anyone", "Sound on hover · on", "Character · drives Status and the Done mark"]);
+check("(j) the cards + the library + the phone", [TR_COPY.forLine("Isabelle"), TR_COPY.noCharacter, TR_COPY.openLibrary, TR_COPY.fresh(2), TR_COPY.highlightsHint, TR_COPY.crumbBack, TR_COPY.followedProfiles, TR_COPY.anyone, TR_COPY.sound(true), TR_COPY.characterTip], ["For Isabelle", "No character yet", "Open library", "+2 new", "Highlights hold videos only.", "Profiles", "Followed profiles", "Anyone", "Sound on hover · on", "Character · drives Status and the Done mark"]);
 
 // (g) the agency's fields pass through
 const ri = readItem({ id: "profile:instagram:X1", type: "reel", network: "instagram", created_at: "2026-10-12T09:00:00Z", models: [], models_done: ["Elsa"], profile_models: ["Elsa", "Valentine"], media: [{ kind: "video", url: "https://a.example/x.mp4" }] });
@@ -362,7 +359,6 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
         square: false,
         phone: !!o.phone,
         open: false,
-        captions: true,
         sound: false,
         library: false,
         select: true,

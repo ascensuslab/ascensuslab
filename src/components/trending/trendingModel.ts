@@ -33,8 +33,6 @@ export const TR_COPY = {
   carousels: "Carousels",
   region: "Region",
   allRegions: "All regions",
-  readCaptions: "Read captions",
-  readCaptionsSub: "The caption line under every tile",
   status: "Status",
   todo: "To do",
   done: "Done",
@@ -439,7 +437,6 @@ export type TrFilters = {
   type: TrType;
   /** a region code; null = All */
   country: string | null;
-  captions: boolean;
   status: TrStatus;
   network: Platform | null;
   /** tag slugs, any of them */
@@ -449,7 +446,7 @@ export type TrFilters = {
   /** an added_by id, `profile:@x`, or ADDED_PROFILES (any followed profile — the phone's chip); null = anyone */
   addedBy: string | null;
 };
-export const TR_DEFAULTS: TrFilters = { type: "reel", country: null, captions: true, status: "todo", network: null, tags: [], character: null, addedBy: null };
+export const TR_DEFAULTS: TrFilters = { type: "reel", country: null, status: "todo", network: null, tags: [], character: null, addedBy: null };
 /** the phone's "Followed profiles" chip: any trend a followed profile added (not drawn as a URL value — `added_by=profile`) */
 export const ADDED_PROFILES = "profile";
 
@@ -491,7 +488,6 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     // ?type=carousel (2026-10-13) and the json's ?type=carousels both read as Carousels
     type: /^carousels?$/.test(sp.get("type") ?? "") ? "carousel" : "reel",
     country: countryParam(sp.get("country")),
-    captions: sp.get("captions") !== "off",
     status: statusOfParam(sp.get("status"), "todo"),
     network: view === "reels" ? platformParam(sp.get("network")) : null,
     tags,
@@ -509,7 +505,6 @@ export function trSearch(f: TrFilters): string {
   const sp = new URLSearchParams();
   if (f.type === "carousel") sp.set("type", "carousels");
   if (f.country) sp.set("country", f.country);
-  if (!f.captions) sp.set("captions", "off");
   if (f.status !== "todo") sp.set("status", f.status);
   if (f.network) sp.set("network", f.network);
   for (const t of f.tags) sp.append("tag", t);
@@ -579,7 +574,7 @@ export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof">)
   if (view === "profiles") return +!!u.prof.network + +!!u.prof.country + +!!u.prof.character;
   if (view === "library") return +(u.lib.status !== "all") + +!!u.lib.character;
   const f = u.tr;
-  return +(f.type !== "reel") + +!!f.country + +(f.status !== "todo") + +!!f.network + +(f.tags.length > 0) + +!!f.character + +!!f.addedBy + +!f.captions;
+  return +(f.type !== "reel") + +!!f.country + +(f.status !== "todo") + +!!f.network + +(f.tags.length > 0) + +!!f.character + +!!f.addedBy;
 }
 
 /** the Region choices: the codes in the data (the meta's countries + the reels'), US and FR first (as drawn) */

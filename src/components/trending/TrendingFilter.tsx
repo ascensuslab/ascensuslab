@@ -5,8 +5,6 @@
 // values verbatim). The round 7 popover is gone: the row is in the open (the page's second header row, not glass).
 //   Segmented   28 high, padding 2, radius 6, --m-sel; segments padding 0 10px, radius 4, gap 5; counts "· {n}" in
 //               --m-mute 500, tabular. On --m-glass-3 + 0 1px 2px rgba(0,0,0,.15), 600; off --m-mute, 500.
-//   Read captions  padding 0 10px 0 8px, radius 6, the 13 px three-line glyph. On --m-glass-3 + the ring and the small
-//               shadow, 600 --m-ink; off transparent, the --m-edge-2 ring, 500 --m-mute.
 //   Dropdowns   padding 0 8px 0 9px, radius 6, the --m-edge-2 ring, the 9 px chevron; a value chosen → --m-glass-3, 600.
 //               Their menus are not drawn: the existing Hairline popover menu (AnchoredPop — plan, call 4), portalled to
 //               <body> (a popup never sits inside an element with its own blur).
@@ -15,8 +13,7 @@
 //   Select      padding 0 11px 0 9px, the 13 px checkbox glyph; on = --m-glass-3 + the 1.5 px --m-ink ring, 600 (H3).
 //   Count       min-width 64, right-aligned, 12.5 px --m-mute, tabular.
 // The phone (§8): the filter stays a sheet (tall, top 56): Type, Region, Status and Network as 36 high segmented controls;
-// Character as 44 high chips with 28 px round avatars; Tags and Added by as 36 high chips; Read captions as a 48 high row
-// with a 22 px tick square and its sub-line; the header shows the live count. Controls apply at once.
+// Character as 44 high chips with 28 px round avatars; Tags and Added by as 36 high chips; the header shows the live count. Controls apply at once.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/workflows/editor/AnchoredPop";
@@ -25,7 +22,6 @@ import { PLATFORM_NAME, PLATFORM_PATH, SPEAKER_PATH, TR_COPY, type OurCharacter,
 export type SegOpt = { key: string; label?: string; icon?: string; count?: number | null; aria?: string };
 
 const CHEVRON = "M6 9l6 6 6-6";
-const CAPTIONS = "M4 6h16 M4 11h16 M4 16h10";
 const SELECT = "M4 4h16v16H4z M8.5 12.5l2.5 2.5 4.5-5";
 const TICK = "M5 12.5l4.5 4.5L19 7.5";
 
@@ -66,15 +62,6 @@ export const networkOpts = (order: readonly Platform[]): SegOpt[] => [
 ];
 /** Region: All · the codes */
 export const regionOpts = (codes: readonly string[]): SegOpt[] => [{ key: "all", label: TR_COPY.all, aria: TR_COPY.allRegions }, ...codes.map((c) => ({ key: c, label: c, aria: c }))];
-
-export function CaptionsToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return (
-    <button type="button" className={`tr-cap${on ? " on" : ""}`} aria-pressed={on} data-control="captions" onClick={onToggle}>
-      <Glyph d={CAPTIONS} size={13} />
-      {TR_COPY.readCaptions}
-    </button>
-  );
-}
 
 /** a dropdown button + its Hairline popover menu (the menus are not drawn — CHANGES §10 "Menus not drawn") */
 export function Drop({ label, avatar, chosen, title, control, children }: {
@@ -245,19 +232,5 @@ export function Chips({ opts, on, onPick, filled = false, data }: { opts: readon
         </button>
       ))}
     </div>
-  );
-}
-
-export function CaptionsRow({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return (
-    <button type="button" className={`tr-scap${on ? " on" : ""}`} aria-pressed={on} data-control="captions" onClick={onToggle}>
-      <span className="tx">
-        {TR_COPY.readCaptions}
-        <span className="sub">{TR_COPY.readCaptionsSub}</span>
-      </span>
-      <span className="tk">
-        <Glyph d={TICK} size={12} sw={3.4} />
-      </span>
-    </button>
   );
 }

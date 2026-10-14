@@ -39,10 +39,8 @@
   font-size:12.5px;font-weight:500;color:var(--m-mute);cursor:pointer;white-space:nowrap}
 .tr-sg>button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600;color:var(--m-ink)}
 .tr-sg .n{font-weight:500;color:var(--m-mute);font-variant-numeric:tabular-nums}
-.tr-cap,.tr-drop,.tr-select{appearance:none;height:28px;flex:none;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+.tr-drop,.tr-select{appearance:none;height:28px;flex:none;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
   display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:var(--m-ink);cursor:pointer;white-space:nowrap}
-.tr-cap{padding:0 10px 0 8px;color:var(--m-mute)}
-.tr-cap.on{background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2),0 1px 2px rgba(0,0,0,.1);font-weight:600;color:var(--m-ink)}
 .tr-drop{padding:0 8px 0 9px;max-width:220px}
 .tr-drop.on{background:var(--m-glass-3);font-weight:600}
 .tr-drop .l{overflow:hidden;text-overflow:ellipsis}
@@ -54,8 +52,8 @@
 .tr-sound .v{display:flex;align-items:center;justify-content:center}
 .tr-sound.on{background:var(--m-glass-3);box-shadow:inset 0 0 0 1.5px var(--m-ink)}
 .tr-count-r{min-width:64px;flex:none;text-align:right;font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
-.tr-sg>button:focus-visible,.tr-cap:focus-visible,.tr-drop:focus-visible,.tr-select:focus-visible,.tr-sound:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
-.tr-cap:hover:not(.on),.tr-drop:hover:not(.on),.tr-select:hover,.tr-sound:hover:not(.on){background:var(--m-glass-2)}
+.tr-sg>button:focus-visible,.tr-drop:focus-visible,.tr-select:focus-visible,.tr-sound:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+.tr-drop:hover:not(.on),.tr-select:hover,.tr-sound:hover:not(.on){background:var(--m-glass-2)}
 
 /* the menus the design does not draw (Tags, Character, Added by): the Hairline popover menu, on the popup glass */
 .tr-menu{min-width:200px;max-width:320px;max-height:360px;overflow:auto;box-sizing:border-box;padding:4px;border-radius:8px;display:flex;flex-direction:column;
@@ -291,11 +289,4 @@
   .tr-schips.ch>button.av{padding-left:6px}
   .tr-schips.ch>button.on{background:var(--m-glass-3);color:var(--m-ink);box-shadow:inset 0 0 0 1.5px var(--m-ink);font-weight:600}
   .tr-schips.ch img,.tr-schips.ch i{width:28px;height:28px;flex:none;border-radius:50%;object-fit:cover;background:var(--m-tile)}
-  .tr-scap{appearance:none;min-height:48px;padding:0 12px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;
-    align-items:center;gap:10px;font-size:15px;font-weight:500;color:var(--m-ink);text-align:left;cursor:pointer}
-  .tr-scap .tx{flex:1;min-width:0}
-  .tr-scap .sub{display:block;font-size:12.5px;color:var(--m-mute)}
-  .tr-scap .tk{width:22px;height:22px;flex:none;box-sizing:border-box;border-radius:5px;display:flex;align-items:center;justify-content:center;color:transparent;
-    box-shadow:inset 0 0 0 1.5px var(--m-edge-2)}
-  .tr-scap.on .tk{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
 }
