@@ -176,16 +176,20 @@ const qRows = reelRowsOf(
   ],
   chars,
   profiles,
-  [],
+  // Daniel (2026-10-14 evening): Done is a MARK, set by hand — -100:21 is Done for Elena by its mark, not by its settled copy
+  [{ source_key: "trending:-100:21", character_id: "c-elena", run_id: RUN_D, marked_at: "2026-10-12T10:00:00Z", handle: null, network: null }],
 );
+// a settled copy and NO mark: never Done (the rule pinned on its own row, outside the counted fixture)
+const settledOnly = reelRowsOf([item("-100:26", { copies: [{ character_id: "c-elena", run_id: RUN_D, status: "done" }] })], chars, profiles, [])[0];
 const elena = chars[0];
 const isa = chars[1];
 const tq = tileOf(qRows[0], elena, chars);
 check("(c) tile: region · duration · network · our chip · Queued (from copies)", [tq.region, tq.corner, tq.platform, tq.chip?.name, tq.mark], ["FR", "0:15", "instagram", "Elena/Valentine", { kind: "queued", tip: "Queued in run a41c, for Elena/Valentine" }]);
 check("(c) tile: under the media — handle, host (no www.), the caption on one line", [tq.handle, tq.host, tq.href, tq.caption, tq.aria], ["@lena.moves", "instagram.com", "https://www.instagram.com/reel/DPx3/", "first match of the season, forgot how to walk in these", "Open @lena.moves"]);
-check("(c) Done from a settled copy, for the chosen character", tileOf(qRows[1], elena, chars).mark, { kind: "done", tip: "Done for Elena/Valentine" });
+check("(c) Done from a MARK (set by hand), for the chosen character", tileOf(qRows[1], elena, chars).mark, { kind: "done", tip: "Done for Elena/Valentine" });
+check("(c) a settled copy alone is NOT Done (Daniel: Done only by hand) — no mark, To do, for the character and under All", [tileOf(settledOnly, elena, chars).mark, isDoneFor(settledOnly, elena), statusOfRow(settledOnly, elena), markOf(settledOnly, null, chars), isDoneFor(settledOnly, null)], [null, false, "todo", null, false]);
 check("(c) Queued for another character: its batch's run named", tileOf(qRows[1], isa, chars).mark, { kind: "queued", tip: "Queued in run c0de, for Isabelle" });
-check("(c) under All characters: Queued wins (any of ours), then Done for the first", [tileOf(qRows[1], null, chars).mark?.kind, markOf({ ...qRows[1], item: { ...qRows[1].item, copies: [{ character_id: "c-elena", run_id: RUN_D, status: "done" }] } }, null, chars)], ["queued", { kind: "done", tip: "Done for Elena/Valentine" }]);
+check("(c) under All characters: Queued wins (any of ours), then Done (a mark) for the first", [tileOf(qRows[1], null, chars).mark?.kind, markOf({ ...qRows[1], item: { ...qRows[1].item, copies: [{ character_id: "c-elena", run_id: RUN_D, status: "done" }] } }, null, chars)], ["queued", { kind: "done", tip: "Done for Elena/Valentine" }]);
 check("(c) a failed copy is neither (the tile drops back to plain)", [tileOf(qRows[3], elena, chars).mark, isDoneFor(qRows[3], elena)], [null, false]);
 check("(c) no copies field → never Queued (until H2 fills it)", [tileOf(rows[3], elena, chars).mark, tileOf(rows[0], elena, chars).mark], [null, { kind: "done", tip: "Done for Elena/Valentine" }]);
 check("(c) a carousel: 1/N top-right, 3:4", [tileOf(qRows[2], null, chars).corner, tileOf(qRows[2], null, chars).carousel], ["1/4", true]);
@@ -240,7 +244,7 @@ check("(d) the phone caption without views / character", [lbItemOf(rows[3]).capt
 check("(d) no views / no tags → those rows left out", lbItemOf(rows[3]).info.map((r) => r.label), ["Platform", "Region", "Status"]);
 
 // (e) per character: Status, the counts, the meta
-check("(e) Status: To do = not made for the chosen one; a mark / the mirror / a settled copy / retired = Done", [statusOfRow(rows[0], elena), statusOfRow(rows[1], elena), statusOfRow(rows[1], isa), statusOfRow(rows[2], elena), statusOfRow(qRows[1], elena), statusOfRow({ ...rows[3], item: { ...rows[3].item, status: "done" } }, isa)], ["done", "todo", "done", "done", "done", "done"]);
+check("(e) Status: To do = not marked for the chosen one; a mark / the mirror / retired = Done; a settled copy alone = To do", [statusOfRow(rows[0], elena), statusOfRow(rows[1], elena), statusOfRow(rows[1], isa), statusOfRow(rows[2], elena), statusOfRow(qRows[1], elena), statusOfRow({ ...rows[3], item: { ...rows[3].item, status: "done" } }, isa), statusOfRow(settledOnly, elena)], ["done", "todo", "done", "done", "done", "done", "todo"]);
 check("(e) under All characters: the agency's own status", [statusOfRow(rows[0], null), statusOfRow({ ...rows[0], item: { ...rows[0].item, status: "done" } }, null)], ["todo", "done"]);
 const all = [...rows, ...qRows];
 const F = (f: Partial<TrFilters>) => ({ ...TR_DEFAULTS, ...f });
@@ -378,7 +382,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   // the set bar's model: a hidden pick stays selected (plan call 1), Select all = what the filters leave, Clear = all
   check("(k) selectable: reels with a video; carousels never", [selectable(qRows[0]), selectable(qRows[2]), selectable({ ...qRows[0], item: { ...qRows[0].item, media: [] } })], [true, false, false]);
   const shownE = filterRows(all, F({}), elena); // To do for Elena: -100:20, -100:23, -100:7, -100:9
-  const picked = new Set(["-100:7", "-100:20", "-100:21", "-100:22"]); // -100:21 is Done for Elena (hidden by To do); -100:22 a carousel
+  const picked = new Set(["-100:7", "-100:20", "-100:21", "-100:22"]); // -100:21 is Done for Elena by its MARK (hidden by To do); -100:22 a carousel
   const b = setBarOf(picked, all, shownE);
   check("(k) the bar: the picks in grid order (newest first), the carousel left out, 1 hidden", [b.rows.map((r) => r.item.id), b.hidden, b.allN], [["-100:20", "-100:21", "-100:7"], 1, 4]);
   check("(k) the bar's line: '3 selected · 1 hidden'", TR_COPY.selected(b.rows.length, b.hidden), "3 selected · 1 hidden");

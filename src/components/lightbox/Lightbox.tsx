@@ -50,6 +50,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { openSearch } from "@/components/search/useSearch";
 import { SEARCH_COPY } from "@/lib/search/model";
 import { CopyButton, MakingCaption, MakingFor, MakingSheet, useMaking } from "@/components/trending/copy/TrendingMaking";
+import { clearInputs } from "@/components/trending/copy/useCopyData";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
 import {
   COPIED_MS,
@@ -245,6 +246,10 @@ export default function Lightbox({
     if (copyTimer.current) clearTimeout(copyTimer.current);
   }, []);
 
+  // the Copy sheet's kept inputs (H4: Back to Details and `c` reopen it as left) end when the lightbox closes
+  useEffect(() => {
+    if (openKey === null && variant === "trending") clearInputs("one");
+  }, [openKey, variant]);
   const making = useMaking(item, variant === "trending");
   const sheetOn = sheet && !!making.reel;
   const review = variant === "review" && !!pick ? pick : null;

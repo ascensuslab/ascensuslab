@@ -63,8 +63,21 @@ export const CS_COPY = {
   pickCost: "Outfit pick · Haiku 5.5 · under $0.01",
   pickCostPhone: "Haiku 5.5 · under $0.01",
   tryAgain: "Try again",
-  /** §10 / plan call 2: the pick failed */
+  /** §10 / plan call 2: the pick failed — the fallback when a failure carries no words of its own */
   couldntPick: "Couldn't pick an outfit.",
+  /** H4 (Daniel: "I don't know if it couldn't pick because of an error or because of just not being able to pick"): a
+   *  failed pick says why — the route writes these on its outfit_picks row and answers them as the reason */
+  pickNone: "Haiku 5.5 didn't pick one — try again or pick by hand.",
+  pickFailed: "The outfit pick failed (Haiku 5.5) — try again.",
+  pickFrames: "The reel's frames couldn't be read — try again.",
+  pickNoOutfits: "No outfits in the Library yet — add some, or choose Own clothes.",
+  /** the route's unexpected failure (a read that failed — the cause is in the log) */
+  pickServer: "The outfit pick failed — try again.",
+  /** the route answered no words (a network failure, a non-JSON answer) */
+  pickUnreachable: "Couldn't reach the server — try again.",
+  /** H4 (Daniel: "make it the collapse icon, so it doesn't look like the settings are lost") */
+  collapse: "Collapse",
+  collapseTip: "Collapse — your settings stay",
   copies: (n: number, length: string) => `${n} ${n === 1 ? "copy" : "copies"} · ${length} of video`,
   queue: "Queue",
   hint: "Queue is the only step that spends. Each copy lands in History, then in the Feed.",
@@ -225,11 +238,11 @@ export function footerOf(o: { queued: boolean; n: number; over: boolean; waiting
 }
 export const hintOf = (f: FooterState, waiting: number): string => (f === "waiting" ? CS_COPY.waiting(waiting) : CS_COPY.hint);
 
-/** "Auto · White tee + denim shorts" + the reason, or the reading / failed words, or the mode's line */
+/** "Auto · White tee + denim shorts" + the reason, or the reading words, a failed pick's own words (H4), or the mode's line */
 export function outfitWords(mode: OutfitMode, pick: PickState | null, byHand: { name: string } | null): { head: string; line: string; muted: boolean } {
   if (mode === "auto") {
     if (!pick || pick.kind === "reading") return { head: CS_COPY.readingHead, line: CS_COPY.readingLine, muted: true };
-    if (pick.kind === "failed") return { head: CS_COPY.rowModes.auto, line: CS_COPY.couldntPick, muted: true };
+    if (pick.kind === "failed") return { head: CS_COPY.rowModes.auto, line: pick.reason.trim() || CS_COPY.couldntPick, muted: true };
     return { head: CS_COPY.pickedHead(pick.outfit.name), line: pick.reason, muted: false };
   }
   if (mode === "pick") return byHand ? { head: CS_COPY.byHandHead(byHand.name), line: CS_COPY.byHandLine, muted: true } : { head: CS_COPY.rowModes.pick, line: CS_COPY.modeText.pick, muted: true };
@@ -267,7 +280,7 @@ export function copyInputsOf(inputs: readonly { key: string; type: string; item?
 }
 
 // ── the lightbox's Details: Status, the copies, the settle ──────────────────────────────────────────────────────────
-export type CopyState = { kind: "none" } | { kind: "queued" | "failed"; run: string } | { kind: "done"; run: string | null };
+export type CopyState = { kind: "none" } | { kind: "queued" | "failed" | "copied"; run: string } | { kind: "done"; run: string | null };
 
 /** this reel's state for one character: our copy rows (the newest wins) over the done marks */
 export function copyStateOf(copies: readonly TrendingCopy[] | undefined, doneFor: readonly string[], characterId: string | null): CopyState {
@@ -276,9 +289,10 @@ export function copyStateOf(copies: readonly TrendingCopy[] | undefined, doneFor
   const short = (c: TrendingCopy) => runShortId(c.batch_id ?? c.run_id);
   const queued = mine.find((c) => c.status === "queued");
   if (queued) return { kind: "queued", run: short(queued) };
-  const done = mine.find((c) => c.status === "done");
-  if (done) return { kind: "done", run: short(done) };
+  // Daniel (2026-10-14 evening): Done is set by hand only — a settled copy is "copied", the mark alone is "done"
   if (doneFor.includes(characterId)) return { kind: "done", run: null };
+  const copied = mine.find((c) => c.status === "done");
+  if (copied) return { kind: "copied", run: short(copied) };
   const failed = mine.find((c) => c.status === "failed");
   if (failed) return { kind: "failed", run: short(failed) };
   return { kind: "none" };
@@ -289,6 +303,7 @@ export function copyStateOf(copies: readonly TrendingCopy[] | undefined, doneFor
 export function statusWords(s: CopyState, name: string | null): string {
   if (s.kind === "queued") return `queued · run ${s.run}`;
   if (s.kind === "failed") return `failed · run ${s.run}`;
+  if (s.kind === "copied") return `copied · run ${s.run}`;
   if (s.kind === "done") return name ? `done for ${name}` : "done";
   return name ? `not made yet for ${name}` : "not made yet";
 }

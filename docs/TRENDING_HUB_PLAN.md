@@ -22,7 +22,7 @@ commit 820da66, the read path behind `TRENDING_SOURCE=store`, flipped on Daniel'
 3. A reel over the engine's 14 s clip cap is trimmed to its first 14 s (the existing `/api/video/trim` behaviour); the
    row shows `0:15 → 0:14` and is priced on 14 s.
 4. The menus not drawn (Workflow, Tags, Added by, Character) use the existing Hairline popover menu.
-5. A copy that settles OK writes the Done mark for its character itself (Queued → Done, CHANGES §1); a failed one
+5. ~~A copy that settles OK writes the Done mark itself~~ — REVERSED by Daniel the same evening: **Done is set by hand only, per character**; a settled copy shows `copied · run a41c` in Details and no tile mark; a failed one
    drops back to plain, with `failed · run a41c` in Details.
 6. Shift-click range and ⌘A: not this round. Phone long-press: not this round (the Select toggle does it).
 

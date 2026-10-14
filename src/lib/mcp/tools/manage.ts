@@ -29,6 +29,7 @@
 // alibaba/wan-3.0-prime, or a GPU worker id) and `label` (a short name, ≤ 80); assetView shows both. The rule a job
 // follows (pickAsset, src/lib/characters.ts) is stated in FOR_USE_RULE, the one sentence every tool that mentions it uses.
 
+import { LABEL_SHAPE_WORDS } from "@/lib/wardrobeDescribe";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ASSET_LABEL_MAX, CHARACTER_ROLES, forUseOf, type CharacterAsset, type CharacterRole } from "@/lib/characters";
@@ -165,10 +166,8 @@ const NAME = z.string().max(80);
 
 // ── labels (shared with act.ts's save_to_wardrobe) ──
 /** The label shape, verbatim from Daniel's labelling run — the agent reads it in every labels description. */
-export const LABEL_SHAPE_WORDS =
-  '{name, category: "full outfit"|"top"|"bottom"|"swimwear"|"dress"|"accessory", folder (casual|streetwear|lounge|going-out|gym|swim|fall-winter|dress|lingerie), ' +
-  'garments[], footwear, accessories[], colors[], vibe, settings[], season[], coverage, tags[] (lowercase, ≈8 per item), quality: "good"|"ok", notes, ' +
-  'set: "full set"|"single piece"|"one-piece"}';
+// (moved to src/lib/wardrobeDescribe.ts 2026-10-14 — the describe call reads the same words; re-exported here)
+export { LABEL_SHAPE_WORDS };
 export const LABELS_INPUT = z
   .record(z.string(), z.unknown())
   .describe(

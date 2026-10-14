@@ -47,6 +47,9 @@ const nextConfig: NextConfig = {
     // runs the workflow route in-process (its module graph loads sharp)
     "/api/trending/outfit-pick": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/trending/copy-run": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    // H4 addendum (2026-10-14): a new outfit is described on upload — its picture is shrunk for the model (sight.ts
+    // modelPictureUrl → sharp); every route under /api/wardrobe
+    "/api/wardrobe": [...SHARP_LINUX],
     // Workflows (2026-10-07): every route under /api/workflows (a key matches each route that CONTAINS it — Next's
     // picomatch `contains`), and the two swap settle routes the hook reaches
     "/api/workflows": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],

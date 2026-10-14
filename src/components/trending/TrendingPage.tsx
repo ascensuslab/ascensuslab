@@ -40,7 +40,7 @@ import type { TrendingCopiedFile, TrendingCopy, TrendingProfile } from "@/lib/tr
 import { useStripTools } from "@/components/shell/Strip";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import CopySheet, { type CopyReel } from "@/components/trending/copy/CopySheet";
-import type { QueueAnswer } from "@/components/trending/copy/useCopyData";
+import { clearInputs, type QueueAnswer } from "@/components/trending/copy/useCopyData";
 import { PhoneSelBar, PhoneSelSummary, QueuedToast, SetBar, useSetPrice } from "@/components/trending/TrendingSelect";
 import { posterUrlOf } from "@/lib/poster";
 import { useAmbient } from "@/components/shell/Ambient";
@@ -245,6 +245,10 @@ export default function TrendingPage() {
     setSelState(null);
     setCopyOpen(false);
   };
+  // H4: the set sheet's kept inputs end with the mode, however it ends (Done / Select, another view, after Queue)
+  useEffect(() => {
+    if (!selOn) clearInputs("set");
+  }, [selOn]);
   const toggleSelect = () => {
     if (selOn) endSelect();
     else if (selKey) {
@@ -271,7 +275,10 @@ export default function TrendingPage() {
       for (const r of shown) if (ids.has(r.item.id) && !m.has(r.item.id)) m.set(r.item.id, r);
       return { ...s, picks: m };
     });
-  const clearSel = () => setSelState((s) => (s ? { ...s, picks: new Map() } : s));
+  const clearSel = () => {
+    setSelState((s) => (s ? { ...s, picks: new Map() } : s));
+    clearInputs("set");
+  };
   const dropPick = (id: string) =>
     setSelState((s) => {
       if (!s || !s.picks.has(id)) return s;
@@ -318,7 +325,8 @@ export default function TrendingPage() {
       timers.current.toast = setTimeout(() => setQueuedToast(null), TOAST_MS);
     }, QUEUED_CLOSE_MS);
   };
-  // Esc closes the sheet (a menu or the Library window inside it takes its own Esc first, in capture)
+  // Esc collapses the sheet (H4: its inputs stay — the set bar's Copy reopens it as left; a menu or the Library window
+  // inside it takes its own Esc first, in capture)
   useEffect(() => {
     if (!sheetOn) return;
     const onKey = (e: KeyboardEvent) => {

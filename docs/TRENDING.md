@@ -233,18 +233,49 @@ notes + patch `opus5-changes/2026-10-14-trending-hub/h2/`. Pure model: `src/comp
 - **Tables** (`supabase/phase-ba-trending-hub.sql`, RLS select-own, service-role writes): `trending_copies` (one row per
   reel queued for a character: `run_id` = the batch's child run, `batch_id`, `outfit_mode` auto|pick|own|none,
   `outfit_id`, `pick_id`, `note`, `status` queued → done | failed, `settled_at`) and `outfit_picks` (one row per Haiku
-  pick: `outfit_id` (null = could not pick), `reason`, the 6 `frames`, `excluded`, `model`, `usage`, `cost_usd`).
+  pick: `outfit_id` (null = could not pick — `reason` says why, H4), `reason`, the 6 `frames`, `excluded`, `model`, `usage`, `cost_usd`).
 - **`POST /api/trending/outfit-pick`** `{ reel_id, character_id, again?, exclude? }` (`src/lib/trending/outfitPick.ts`):
   the one call that runs before Queue. Budget = the in-app agent's daily cap (`profiles.agent_daily_cap_usd`, $2):
   today's agent_messages + outfit_picks spend must be under it, else 429 with the cap's words. A pick already made for
   the reel + character is answered again (no call, `reused: true`) — opening twice never pays twice. Otherwise: our copy
   of the reel (`copyMany`), 6 frames at even spacing (sight.ts `frameAt`, ≤ 480 px JPEGs next to the copy on R2,
   `<key>.pick-<i>.jpg`, made once), the wardrobe (outfits under a folder named like the character, else all outfits;
-  24 as pictures, the rest by name; Try again leaves out every outfit already offered, and starts over when none is
-  left), then **Claude Haiku 5.5** with strict JSON `{ outfit_id, reason }` (an enum of the wardrobe ids, thinking off,
-  effort low, 300 tokens). The instruction (outfit-pick.json, verbatim): "Pick one outfit from the wardrobe that fits the
-  setting of the reel. Say why in one line, naming the setting first." A failed call writes no row → "Couldn't pick an
-  outfit." Measured on the walk: $0.0012 and $0.0011 a pick.
+  Try again leaves out every outfit already offered, and starts over when none is left; at most 600 offered — the
+  first of the wardrobe's order), then **Claude Haiku 5.5** with strict JSON
+  `{ outfit_id, reason }` (thinking off, effort low, 300 tokens). The instruction (outfit-pick.json, verbatim): "Pick one
+  outfit from the wardrobe that fits the setting of the reel. Say why in one line, naming the setting first." Measured on
+  the walk: $0.0012 and $0.0011 a pick.
+  - **The schema (H4, 2026-10-14):** `outfit_id` is a PLAIN STRING. Until H4 it was an enum of every candidate id, and a
+    big wardrobe (the admin account's 281 outfits) made the API answer 400 "Schema is too complex for compilation" —
+    every pick there failed. The id is now checked in code (case-insensitive, `pickedOf`); an id not in the list gets ONE
+    correction turn ("That id is not in the wardrobe — answer with one of the ids listed."), then the pick fails. Both
+    calls' usage is kept (summed, each priced on its own) and counts against the cap.
+  - **Descriptions, not pictures (H4 addendum — Daniel: "we obviously can't feed the images, so maybe we can just work
+    with descriptions of images" / "we have the tags though … but sure do descriptions too"):** the six frames are the
+    only pictures; every candidate goes as one `id · description` line. `wardrobe_items.description` (migration
+    `supabase/phase-bb-wardrobe-descriptions.sql`, applied; + `description_model`, `described_at`,
+    `description_cost_usd`) — **labels first**: an outfit with phase-al `labels` gets its line DERIVED, free
+    (`descriptionOfLabels`: the garments, then the vibe, then the settings, cut to 120 at a separator; model `labels`,
+    $0); only an outfit with no labels gets ONE Claude Haiku 5.5 call on its picture (sight.ts `modelPictureUrl`), which
+    answers the labels in the MCP `wardrobe_label` shape (`LABEL_SHAPE_WORDS`, now in `src/lib/wardrobeDescribe.ts`) AND
+    the line — both written. A candidate with no line yet goes by the line its labels give, else `labels.name`
+    humanized, else its file name, and the pick queues its describe in `after()` (derived ones all; ≤ 8 model calls a
+    pick). Hooks: `POST /api/wardrobe` and the MCP's `save_to_wardrobe` describe a new outfit (awaited ≤ 3 s, else
+    `after()`; a failure never fails the upload); a labels write (`writeWardrobeLabels`) re-derives a derived line.
+    Backfill (Fable's): `npm run wardrobe:describe` (`-- --status` derived / described / missing per account, `--user
+    <uuid>`, `--force`, `--derive-only`, `--limit <n>` model calls). The sheet names an outfit by `displayNameOf`: the
+    description (≤ 60, then …), else `labels.name` humanized, else the file name. Golden `npm run
+    wardrobe:describe-golden`.
+  - **Failures say why and leave a row (H4):** every failed pick writes an `outfit_picks` row (`outfit_id` null, `reason`
+    = the user's words, the usage of any call made, else `{}` and $0) and answers `{ pick_id, outfit_id: null, reason }`
+    (200); one `console.error` line names the stage (copy · frames · wardrobe · model · none). The words (CS_COPY): no
+    usable answer → "Haiku 5.5 didn't pick one — try again or pick by hand." · the API call failed → "The outfit pick
+    failed (Haiku 5.5) — try again." · the frames → "The reel's frames couldn't be read — try again." · no outfits →
+    "No outfits in the Library yet — add some, or choose Own clothes." · the copy failed → its own words ("@handle: fetch
+    failed"). Refusals keep their status and words (403 / 404 / 429 the cap); anything unexpected is a 500 "The outfit
+    pick failed — try again." (the cause in the log). The sheet shows a thrown error's own words; only no words (the
+    network, a non-JSON answer) reads "Couldn't reach the server — try again." SQL: `select created_at, reason from
+    outfit_picks where outfit_id is null order by created_at desc`.
 - **`POST /api/trending/copy-run`** (`src/lib/trending/copyRun.ts`, copy-request.json's shape): `dryRun: true` = the
   price — the run route's own dry run of ONE run on the stand-in clip, folded per reel by the Run popover's maths
   (`estimateLines`; a reel over 14 s is priced on 14 s). Otherwise our copy of every reel, a reel over the clip cap
@@ -257,7 +288,7 @@ notes + patch `opus5-changes/2026-10-14-trending-hub/h2/`. Pure model: `src/comp
   so "None — no outfit reference" cannot be "no key"; the engine has no third state (Fable, H2).
 - **Settle**: `runner.ts` (where a run reaches its terminal state) and `cancel.ts` call `settleTrendingCopy` (one lazy
   import each), guarded by the run's `params.note` = "Copied from Trending" — so no other run queries the table. done →
-  the row flips + a Done mark for the character through the MCP's `markDone` (source_marks + the agency mirror);
+  the row flips (done / failed) and NOTHING else — Daniel, 2026-10-14 evening: "the mark Done can only be set manually, and done must be done for specific models only": the Done mark stays the user's (the For row's Done, per character), a settled copy reads `copied · run a41c` in Details and puts no mark on the tile;
   failed / cancelled → failed.
 - **`POST /api/trending/mark`** `{ id, action: done|undo|retire|unretire, character_id? }` — the lightbox's For row:
   Done = our mark for the character (+ the mirror); **Retire = the agency's status done / todo** (a toggle).
@@ -269,6 +300,16 @@ notes + patch `opus5-changes/2026-10-14-trending-hub/h2/`. Pure model: `src/comp
   back chevron return to Details; the arrows keep it open and re-target it (the note is per reel; Auto picks for the new
   reel). Phone: the bottom bar, the details sheet, the sheet at top 168; the strip stays (swiping is not drawn). The Feed
   lightbox is unchanged. Costs lists the picks as "Outfit picks · Claude Haiku 5.5" (app spend; never $0.00).
+- **Collapse, don't close (H4, Daniel: "so I can go back and forth with that sidebar and look at the reel again without
+  losing the input info"):** the sheet's inputs (workflow, character, outfit mode, the outfit picked by hand, each reel's
+  mode / hand pick / note, the removed reels) live in a module store in `useCopyData.ts` (like the picks and the prices),
+  keyed `set:<the reel ids, sorted>` (one set at a time) or `one:<reel id>`; the sheet reads it on mount and writes every
+  change. The newest entry gives the shared settings, each reel its own note — so a set whose reels changed keeps the
+  shared settings and the notes of the reels still in it, and the lightbox moving to another reel keeps the shared
+  settings and uses that reel's note. Cleared: after Queue (that key), Clear / leaving Select mode (every set key), the
+  lightbox closing (every one key). The set sheet's × is now the **collapse glyph** (two chevrons pointing right, 14 px,
+  `aria-label="Collapse"`, title "Collapse — your settings stay"); the set bar's `Copy {n} reels… ≈ $x` reopens it as
+  left; Esc collapses too; the phone's `Cancel` reads `Collapse` (both sheets — the lightbox's keeps its inputs as well).
 
 ## Open
 Adam: confirm the `models_done` PATCH contract; make `not_done_by` filter (ours is behind `NOT_DONE_BY_FILTER = false`);

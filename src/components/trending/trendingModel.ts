@@ -296,15 +296,14 @@ export function reelRowsOf(items: readonly TrendingItem[], chars: readonly OurCh
 
 const lower = (s: string) => s.trim().toLowerCase();
 
-/** Done for `c` (see the header); `c` null = done for any of ours (marks, the mirror, a settled copy). */
+/** Done for `c` (see the header); `c` null = done for any of ours (marks, the mirror — never a settled copy). */
 export function isDoneFor(r: ReelRow, c: OurCharacter | null): boolean {
-  const copies = r.item.copies ?? [];
-  if (!c) return r.recreated.done || copies.some((x) => x.status === "done");
+  // Daniel (2026-10-14 evening): Done is set by hand only — a settled copy never counts
+  if (!c) return r.recreated.done;
   if (r.item.status === "done") return true;
   if (r.mine.some((m) => m.character_id === c.id)) return true;
   const names = new Set(c.agencyNames.map(lower));
-  if (r.item.models_done.some((n) => names.has(lower(n)))) return true;
-  return copies.some((x) => x.status === "done" && x.character_id === c.id);
+  return r.item.models_done.some((n) => names.has(lower(n)));
 }
 
 /** the copy still queued for `c` (any of ours under All characters), newest first in the list's order */

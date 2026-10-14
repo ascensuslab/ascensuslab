@@ -6,7 +6,9 @@
 // strip). It is the only place that spends, and Queue the only button that does; the outfit pick (Claude Haiku 5.5,
 // "under $0.01") is the one named call before it — it fires when the sheet opens with Auto, when the character changes
 // (a new pick per reel + character) and on Try again; nothing fires on hover or select.
-//   Header 56: back chevron (one: "Back to details") / × (set: "Close"), the title 15/600, the subtitle 12 --m-mute.
+//   Header 56: back chevron (one: "Back to details") / the collapse glyph (set: "Collapse — your settings stay", H4), the
+//     title 15/600, the subtitle 12 --m-mute. The phone: `Collapse` (was Cancel). The inputs survive both (H4: the module
+//     store in useCopyData — collapse, don't close).
 //   Workflow: a 32 px select (Video · Wan 3.0 + "480p · sound on"), its menu = the system workflow, the saved workflows
 //     that take a clip and a character, and their presets (the Hairline popover menu — plan call 4).
 //   Character: radio chips (32, a 24 px avatar), ONE character per copy.
@@ -24,6 +26,7 @@ import AnchoredPop from "@/components/workflows/editor/AnchoredPop";
 import { openLibrary } from "@/components/library";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { runShortId } from "@/lib/displayIds";
+import { displayNameOf } from "@/lib/wardrobeDescribe";
 import {
   CS_COPY,
   OUTFIT_MODES,
@@ -46,17 +49,25 @@ import {
 } from "@/components/trending/copy/copyModel";
 import {
   DEFAULT_CHOICE,
+  EMPTY_INPUTS,
+  clearInputs,
+  inputsKey,
   lastUsed,
+  loadInputs,
   patchReelContext,
   pickOf,
   queueCopy,
   requestPick,
+  saveInputs,
   useCopyCharacters,
+  useInputsEpoch,
   useKeyBalance,
   usePicks,
   usePrice,
   useWorkflowChoices,
+  type Hand,
   type QueueAnswer,
+  type SheetInputs,
   type WorkflowChoice,
 } from "@/components/trending/copy/useCopyData";
 // copySheet.css is loaded by the Trending page (src/app/(app)/trending/page.tsx) — the sheet only opens there, and the
@@ -74,8 +85,6 @@ export type CopyReel = {
   forCharacterId?: string | null;
 };
 
-type Hand = { id: string; name: string; url: string };
-
 /** the dashed-frame glyph (CHANGES §5: every control that leads to a copy) */
 export function CopyGlyph({ size = 14 }: { size?: number }) {
   return (
@@ -92,6 +101,8 @@ const Svg = ({ d, size = 16, sw = 2 }: { d: string; size?: number; sw?: number }
 );
 const I_BACK = "M15 5l-7 7 7 7";
 const I_X = "M6 6l12 12 M18 6L6 18";
+/** the collapse glyph (H4): two chevrons pointing right — the set sheet folds away, its inputs kept */
+const I_COLLAPSE = "M6 6l6 6-6 6 M12 6l6 6-6 6";
 const I_DOWN = "M6 9l6 6 6-6";
 const I_TICK = "M5 12.5l4.5 4.5L19 7.5";
 const I_FOLDER = "M3.5 6.5h6l2 2h9v10h-17z";
@@ -132,23 +143,47 @@ export default function CopySheet({
   const balance = useKeyBalance();
   usePicks();
 
+  // ── the inputs (H4: collapse, don't close): one object, read from the module store on mount (useCopyData "the sheet's
+  // inputs"), written to it on every change; the reels changing (the lightbox's arrows, a tile toggled while the set is
+  // open) re-reads it for the new reels — the shared settings stay, each reel brings its own note ──
+  const ids = reels.map((r) => r.id);
+  const key = inputsKey(mode, ids);
+  const epoch = useInputsEpoch(mode);
+  const [inp, setInp] = useState<SheetInputs>(() => loadInputs(mode, ids) ?? EMPTY_INPUTS);
+  const [bound, setBound] = useState({ key, epoch });
+  if (bound.key !== key || bound.epoch !== epoch) {
+    // React's "adjust state when a prop changes" (no effect): a cleared scope starts over, new reels re-read the store
+    setBound({ key, epoch });
+    setInp(bound.epoch !== epoch ? EMPTY_INPUTS : (loadInputs(mode, ids) ?? inp));
+  }
+  const [cut, setCut] = useState<number | null>(null);
+  const [queued, setQueued] = useState<Record<string, string>>({});
+  const [queuedSet, setQueuedSet] = useState<{ run: string; n: number } | null>(null);
+  const isQueued = one ? !!(reels[0] && queued[reels[0].id]) : !!queuedSet;
+  useEffect(() => {
+    // after Queue the key is cleared (CopySheet.queue) and nothing is written again for it
+    if (!isQueued) saveInputs(key, inp);
+  }, [key, inp, isQueued]);
+  const field =
+    <K extends keyof SheetInputs>(k: K) =>
+    (v: SheetInputs[K] | ((prev: SheetInputs[K]) => SheetInputs[K])) =>
+      setInp((s) => ({ ...s, [k]: typeof v === "function" ? (v as (prev: SheetInputs[K]) => SheetInputs[K])(s[k]) : v }));
+  const { choiceKey, charPicked, outfitMode, rowMode, byHand, rowHand, notes, removed } = inp;
+  const setChoiceKey = field("choiceKey");
+  const setCharPicked = field("charPicked");
+  const setOutfitMode = field("outfitMode");
+  const setRowMode = field("rowMode");
+  const setByHand = field("byHand");
+  const setRowHand = field("rowHand");
+  const setNotes = field("notes");
+  const setRemoved = field("removed");
+
   // ── the shared settings (the workflow, the character, the outfit mode) — they stay when the lightbox re-targets ──
-  const [choiceKey, setChoiceKey] = useState<string | null>(null);
   const choice: WorkflowChoice = choices.find((c) => c.key === (choiceKey ?? lastUsed.workflow() ?? DEFAULT_CHOICE.key)) ?? choices[0] ?? DEFAULT_CHOICE;
-  const [charPicked, setCharPicked] = useState<string | null>(null);
   const shared = reels.length && reels.every((r) => r.forCharacterId && r.forCharacterId === reels[0]!.forCharacterId) ? reels[0]!.forCharacterId! : null;
   const charDefault = [shared, characterHint, lastUsed.character()].find((id) => id && chars?.some((c) => c.id === id)) ?? chars?.[0]?.id ?? null;
   const charId = charPicked && chars?.some((c) => c.id === charPicked) ? charPicked : charDefault;
   const ch = chars?.find((c) => c.id === charId) ?? null;
-  const [outfitMode, setOutfitMode] = useState<OutfitMode>("auto");
-  const [rowMode, setRowMode] = useState<Record<string, OutfitMode>>({});
-  const [byHand, setByHand] = useState<Hand | null>(null);
-  const [rowHand, setRowHand] = useState<Record<string, Hand>>({});
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const [removed, setRemoved] = useState<Record<string, true>>({});
-  const [cut, setCut] = useState<number | null>(null);
-  const [queued, setQueued] = useState<Record<string, string>>({});
-  const [queuedSet, setQueuedSet] = useState<{ run: string; n: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -173,7 +208,6 @@ export default function CopySheet({
   const perReel = useMemo(() => priceOf(dry, live.map((r) => r.seconds)), [dry, live]);
   const { over, fit } = overOf(price, balance?.usd ?? null);
   const waiting = waitingOf(inRun.map((r) => ({ mode: modeOf(r.id), pick: pickOf(r.id, charId), byHand: handOf(r.id)?.id ?? null })));
-  const isQueued = one ? !!(reels[0] && queued[reels[0].id]) : !!queuedSet;
   const footer = footerOf({ queued: isQueued, n: inRun.length, over: over || !!error, waiting });
   const canQueue = footer === "ready" && !busy && !!dry && price.total > 0 && !!charId;
 
@@ -190,7 +224,8 @@ export default function CopySheet({
           else setOutfitMode("own");
           return;
         }
-        const h = { id: item.id, name: item.name ?? CS_COPY.rowModes.pick, url: item.url };
+        // H4 addendum: the outfit's name = its description (≤ 60 …), else labels.name humanized, else the file name
+        const h = { id: item.id, name: displayNameOf(item), url: item.url };
         if (forId) {
           setRowHand((m) => ({ ...m, [forId]: h }));
           setRowMode((m) => ({ ...m, [forId]: "pick" }));
@@ -216,6 +251,7 @@ export default function CopySheet({
       const a = await queueCopy({ ref: choice.ref, presetId: choice.presetId, characterId: charId, items });
       lastUsed.keep("workflow", choice.key);
       lastUsed.keep("character", charId);
+      clearInputs({ key });
       for (const it of a.items) {
         patchReelContext(it.reel_id, (c) => ({ ...c, copies: [{ character_id: charId, run_id: it.run_id, batch_id: a.run_id, status: "queued" }, ...c.copies] }));
       }
@@ -559,7 +595,7 @@ export default function CopySheet({
   if (phone) {
     return (
       <div className={`cs-phone ${placement}`} data-copy-sheet={mode}>
-        <button type="button" className="cs-scrim" aria-label={CS_COPY.close} onClick={onClose} />
+        <button type="button" className="cs-scrim" aria-label={CS_COPY.collapse} onClick={onClose} />
         <section className="cs-psheet" aria-label={title}>
           <span className="grab" aria-hidden="true" />
           <div className="cs-phead">
@@ -567,8 +603,8 @@ export default function CopySheet({
               <span className="t">{title}</span>
               <span className="s">{subtitle}</span>
             </div>
-            <button type="button" className="cancel" onClick={onClose}>
-              {CS_COPY.cancel}
+            <button type="button" className="cancel" title={CS_COPY.collapseTip} onClick={onClose} data-collapse>
+              {CS_COPY.collapse}
             </button>
           </div>
           <div className="cs-body">{body}</div>
@@ -580,8 +616,8 @@ export default function CopySheet({
   return (
     <aside className={`cs-sheet ${placement}`} aria-label={title} data-copy-sheet={mode} onClick={(e) => e.stopPropagation()}>
       <div className="cs-head">
-        <button type="button" className="cs-x" aria-label={one ? CS_COPY.back : CS_COPY.close} title={one ? CS_COPY.back : CS_COPY.close} onClick={onClose} data-back>
-          <Svg d={one ? I_BACK : I_X} size={16} />
+        <button type="button" className="cs-x" aria-label={one ? CS_COPY.back : CS_COPY.collapse} title={one ? CS_COPY.back : CS_COPY.collapseTip} onClick={onClose} data-back data-collapse={one ? undefined : ""}>
+          {one ? <Svg d={I_BACK} size={16} /> : <Svg d={I_COLLAPSE} size={14} />}
         </button>
         <div className="tx">
           <span className="t">{title}</span>

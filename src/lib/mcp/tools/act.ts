@@ -24,6 +24,7 @@
 // `note` (2026-10-06, docs/MCP.md "Sent + notes"): generate_video and upscale_video take why the job is made — it
 // rides beside the stamp in extraParams (params.note, src/lib/jobNotes.ts noteParams) and History shows it.
 
+import { describeSoon } from "@/lib/wardrobeDescribeServer";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -703,7 +704,11 @@ export async function saveToWardrobe(
     .select(WARDROBE_COLS)
     .single();
   if (error) throw wardrobeDbError(error);
-  return { item: toWardrobeItem(data), saved: true, ...(newFolder ? { new_folder: folder } : {}), use: howToUse(kind) };
+  // phase-bb (H4 addendum): a new outfit is described (labels given → derived, free; else one Haiku call) — up to 3 s,
+  // else after the answer; never fails the save
+  const saved = toWardrobeItem(data);
+  const description = kind === "outfit" ? await describeSoon(ctx.admin, saved) : null;
+  return { item: description ? { ...saved, description } : saved, saved: true, ...(newFolder ? { new_folder: folder } : {}), use: howToUse(kind) };
 }
 
 const howToUse = (kind: WardrobeKind): string =>

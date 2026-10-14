@@ -63,6 +63,8 @@
     "trending:store-golden": "tsx scripts/trending-store-golden.mts",
     "trending:copy-golden": "tsx scripts/trending-copy-golden.mts",
     "trending:backfill": "tsx scripts/trending-backfill.mts",
+    "wardrobe:describe": "tsx scripts/wardrobe-describe.mts",
+    "wardrobe:describe-golden": "tsx scripts/wardrobe-describe-golden.mts",
     "shell:golden": "tsx scripts/shell-ui-golden.mts",
     "search:golden": "tsx scripts/search-golden.mts",
     "login:ui-golden": "tsx scripts/login-ui-golden.mts",

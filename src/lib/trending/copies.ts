@@ -54,21 +54,9 @@ export async function settleTrendingCopy(admin: SupabaseClient, run: RunLike, st
       .select("item_id, character_id, user_id");
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as { item_id: string; character_id: string; user_id: string }[];
-    if (flip !== "done") return;
-    if (!rows.length) return;
-    const [{ markDone }, { dbMarks }, { getSource }, { copyItemMedia }] = await Promise.all([
-      import("@/lib/mcp/tools/trending"),
-      import("@/lib/trending/marks"),
-      import("@/lib/trending/source"),
-      import("@/lib/trending/copy"),
-    ]);
-    for (const r of rows) {
-      try {
-        await markDone({ source: getSource, copy: copyItemMedia }, dbMarks(admin), r.user_id, { source: { trending_id: r.item_id }, character_id: r.character_id, run_id: run.id }, false);
-      } catch (e) {
-        console.error(`trending copy ${run.id}: the Done mark was not written: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    }
+    // Daniel, 2026-10-14 evening: the Done mark is set BY HAND only, per character — a settled copy never writes one
+    // (the row's `done` shows as `copied · run a41c` in Details; the tile's Done comes from the marks alone).
+    void rows;
   } catch (e) {
     console.error(`trending copy ${run.id}: not settled: ${e instanceof Error ? e.message : String(e)}`);
   }

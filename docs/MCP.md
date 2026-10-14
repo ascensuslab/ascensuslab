@@ -109,6 +109,12 @@ connector → **33 tools**. Slice: `opus5-changes/2026-10-03-wardrobe-labels/` (
 - Gates: manage golden 141 (section F); walk `design/showcase/wardrobe-labels-walk.mjs` (live :3005, daniel: labels one outfit
   with the first labels.json entry, filters find it, the finder search shows only it with no chip, then restores its labels +
   tags; its `labelled_at` stays stamped) — 19 passed 2026-10-03.
+- **Descriptions (phase-bb, 2026-10-14, slice H4):** each outfit also carries `description` — one line ≤ 120 characters,
+  garment-first — for the Copy sheet's outfit pick (docs/TRENDING.md "The hub (H2)"). Labels first: a labelled outfit's line
+  is DERIVED from `garments` → `vibe` → `settings` (free, `description_model` "labels"; a labels write re-derives it); an
+  unlabelled one gets one Claude Haiku 5.5 call that writes the labels in THIS shape (`LABEL_SHAPE_WORDS`, moved to
+  `src/lib/wardrobeDescribe.ts`, re-exported by `manage.ts`) and the line. `save_to_wardrobe` describes a new outfit (≤ 3 s,
+  else after the answer). Backfill: `npm run wardrobe:describe` (Fable's).
 
 ## API keys (2026-10-03; the provider's name out 2026-10-06)
 Daniel: "make the agent through the MCP able to use and see the Atlas keys, name them and change them."

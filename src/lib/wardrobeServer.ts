@@ -25,6 +25,7 @@
 // unlabelled in memory (a substring of any element: "blue" finds "dark blue").
 
 import { pictureProblem, probePicture, type PictureFacts } from "@/lib/picturePreflight";
+import { DERIVED_MODEL, descriptionOfLabels } from "@/lib/wardrobeDescribe";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   WARDROBE_FOLDER_ERROR,
@@ -49,7 +50,8 @@ const CHECK_VIOLATION = "23514";
 const KIND_CHECK = "wardrobe_items_kind_check";
 
 /** The columns of the WardrobeItem type. */
-export const WARDROBE_COLS = "id, user_id, kind, folder, url, name, width, height, sort, created_at, labels, tags, made_by";
+/** phase-bb (2026-10-14): + description, description_model (the outfit pick's candidate lines, the sheet's outfit name) */
+export const WARDROBE_COLS = "id, user_id, kind, folder, url, name, width, height, sort, created_at, labels, tags, made_by, description, description_model";
 /** phase-ap: the Library's folders that exist without pictures */
 export const LIBRARY_FOLDERS_MIGRATION = "run supabase/phase-ap-library-folders.sql";
 
@@ -517,7 +519,21 @@ export async function writeWardrobeLabels(
     .select(WARDROBE_COLS)
     .maybeSingle();
   if (error) throw wardrobeDbError(error);
-  return data ? toWardrobeItem(data) : null;
+  if (!data) return null;
+  // phase-bb (H4 addendum): an outfit whose line came from its labels (or has none yet) follows the new labels — free;
+  // a line Haiku wrote from the picture is kept
+  const item = toWardrobeItem(data);
+  const line = item.kind === "outfit" ? descriptionOfLabels(item.labels) : null;
+  if (line && (!item.description || item.description_model === DERIVED_MODEL) && line !== item.description) {
+    const { error: dErr } = await admin
+      .from("wardrobe_items")
+      .update({ description: line, description_model: DERIVED_MODEL, described_at: new Date().toISOString(), description_cost_usd: 0 })
+      .eq("id", id)
+      .eq("user_id", userId);
+    if (dErr) console.error(`wardrobe labels ${id}: the derived description was not written (${dErr.message})`);
+    else return { ...item, description: line, description_model: DERIVED_MODEL };
+  }
+  return item;
 }
 
 /** The most used tags among these items, most first (ties by name): [{tag, count}] — the agent's vocabulary. */

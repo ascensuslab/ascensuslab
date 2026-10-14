@@ -13,6 +13,10 @@
 //      the reason cleaned)
 //   K  Costs: the picks' ledger rows (one line "Outfit picks · Claude Haiku 5.5", never $0.00)
 //   L  Details' rows (Platform · Region · Length · Added by · Posted · Status) and the lengths
+//   M  slice H4: a 300-outfit wardrobe's request has no enum (the 281-outfit "Schema is too complex" 400) and no wardrobe
+//      picture (the addendum: `id · description` lines — the description / labels / name fallback), the 600 cap, the id checked in code + ONE correction retry (a stand-in client), the failure words per cause and the row a
+//      failure writes (a fake admin), the client's words (the route's own; no words → Couldn't reach the server), the kept
+//      inputs' save / restore / clear rules, the collapse glyph's aria + the phone's Collapse
 //   Z  no word of the sheet names a host (/atlas|openrouter|runpod/i) and none reads "$0.00"
 //                                                                     npm run trending:copy-golden   (exit 0 = N/N OK)
 globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -24,9 +28,10 @@ const M = await import("@/components/trending/copy/copyModel");
 const { definition: VIDEO } = await import("@/lib/workflows/builtins/video");
 const { readCopyReq, workflowRefOf, capOf, lineStepsOf, settingsWords, COPY_CONCURRENCY } = await import("@/lib/trending/copyRun");
 const { settleTrendingCopy, withCopies } = await import("@/lib/trending/copies");
-const { wardrobeOf, candidatesOf, cleanReason, PICK_INSTRUCTION, PICK_FRAMES, PICK_MAX_PICTURES } = await import("@/lib/trending/outfitPick");
+const { wardrobeOf, candidatesOf, cleanReason, PICK_INSTRUCTION, PICK_FRAMES, PICK_MAX_NAMES } = await import("@/lib/trending/outfitPick");
 const { pickRowsOf, OUTFIT_PICKS_LINE } = await import("@/components/costs/costsModel");
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type AnthropicT from "@anthropic-ai/sdk";
 import type { WardrobeItem } from "@/lib/wardrobe";
 
 let pass = 0;
@@ -149,7 +154,7 @@ check("F the outfit block: reading, picked, failed, by hand, own, none", [
 ], [
   { head: "Haiku 5.5 is reading 6 frames", line: "Matching the reel to her wardrobe.", muted: true },
   { head: "Auto · White tee + denim shorts", line: "Beach at golden hour — light, casual.", muted: false },
-  { head: "Auto", line: "Couldn't pick an outfit.", muted: true },
+  { head: "Auto", line: "x", muted: true },
   { head: "Picked · Black slip dress", line: "Chosen by hand in the Library.", muted: true },
   "She keeps the clothes from the reel.", "No outfit",
 ]);
@@ -261,9 +266,14 @@ check("I per item, newest first, the shape of the contract; an unknown status is
   check("I a failed read leaves the field off (the page never breaks on it); no items → no read", [same, await withCopies("u", [], broken)], [[{ id: REEL }], []]);
 }
 const copies = by.get(REEL)!;
-check("I the state per character: queued wins (the batch's short id), done (its run), a done mark alone (no run), none", [
+check("I the state per character: queued wins (the batch's short id), a settled copy = copied (its run — NOT done), a done mark alone = done (no run), none", [
   M.copyStateOf(copies, [], ELENA), M.copyStateOf(copies, [], VALE), M.copyStateOf([], [ELENA], ELENA), M.copyStateOf(undefined, [], ELENA), M.copyStateOf(copies, [], null),
-], [{ kind: "queued", run: "a41c" }, { kind: "done", run: "d07e" }, { kind: "done", run: null }, { kind: "none" }, { kind: "none" }]);
+], [{ kind: "queued", run: "a41c" }, { kind: "copied", run: "d07e" }, { kind: "done", run: null }, { kind: "none" }, { kind: "none" }]);
+check("I Daniel's rule (Done only by hand): a MARK beats a settled copy (done); the copy alone stays copied; copied beats failed", [
+  M.copyStateOf(copies, [VALE], VALE), M.copyStateOf([{ character_id: ELENA, run_id: "r2", batch_id: null, status: "done" }, { character_id: ELENA, run_id: "r1", batch_id: BATCH, status: "failed" }], [], ELENA).kind,
+  M.statusWords({ kind: "copied", run: "a41c" }, "Elena/Valentine"), M.statusWords({ kind: "copied", run: "a41c" }, null),
+], [{ kind: "done", run: null }, "copied", "copied · run a41c", "copied · run a41c"]);
+check("I the lightbox's Status row reads the copied words (TrendingMaking: copyStateOf → statusWords → detailRowsOf)", M.detailRowsOf([{ label: "Status", value: "todo" }], { seconds: 0, addedBy: "", posted: "", status: M.statusWords(M.copyStateOf(copies, [], VALE), "Valentine") }).find((r) => r.label === "Status")?.value, "copied · run d07e");
 check("I failed shows only when nothing newer made it", M.copyStateOf([{ character_id: ELENA, run_id: "r1", batch_id: BATCH, status: "failed" }], [], ELENA), { kind: "failed", run: "a41c" });
 check("I Details' Status words", [
   M.statusWords({ kind: "none" }, "Elena/Valentine"), M.statusWords({ kind: "queued", run: "a41c" }, "Elena/Valentine"), M.statusWords({ kind: "done", run: null }, "Elena/Valentine"),
@@ -273,8 +283,8 @@ check("I the run's note (History; the settle's guard)", M.COPY_RUN_NOTE, "Copied
 
 // ── J ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("J the outfit pick's pure parts");
-check("J the instruction (outfit-pick.json, verbatim), 6 frames, 24 pictures at most", [PICK_INSTRUCTION, PICK_FRAMES, PICK_MAX_PICTURES], [
-  "Pick one outfit from the wardrobe that fits the setting of the reel. Say why in one line, naming the setting first.", 6, 24,
+check("J the instruction (outfit-pick.json, verbatim), 6 frames, 600 outfits offered at most (H4: no wardrobe pictures)", [PICK_INSTRUCTION, PICK_FRAMES, PICK_MAX_NAMES], [
+  "Pick one outfit from the wardrobe that fits the setting of the reel. Say why in one line of at most 25 words, naming the setting first.", 6, 600,
 ]);
 const w = (id: string, name: string, folder: string, kind = "outfit") => ({ id, name, folder, kind, url: `https://storage.realstagram.ai/w/${id}.jpg` }) as unknown as WardrobeItem;
 const LIB = [w("o1", "White tee", "Elena/Summer"), w("o2", "Slip dress", "elena"), w("o3", "Suit", "Valentine"), w("b1", "Beach", "Elena", "background")];
@@ -287,8 +297,8 @@ check("J Try again: the outfits already offered left out; none left → the whol
 ].map((x) => (Array.isArray(x) || typeof x === "boolean" ? x : { list: x.list.map((y) => y.id), startedOver: x.startedOver })), [
   { list: ["o2"], startedOver: false }, ["o1", "o2"], true, false,
 ]);
-check("J the reason: one line, ≤ 200 characters, a full stop", [cleanReason("Beach at golden hour —\n light,  casual"), cleanReason("Gym. Sporty!"), cleanReason("x".repeat(300)).length, cleanReason("")], [
-  "Beach at golden hour — light, casual.", "Gym. Sporty!", 201, "",
+check("J the reason: one line, ≤ 200 characters, a full stop; over the cap it is cut at a sentence, else a word, with an ellipsis (H4 review)", [cleanReason("Beach at golden hour —\n light,  casual"), cleanReason("Gym. Sporty!"), cleanReason("x".repeat(300)), cleanReason(""), cleanReason("Evening patio walk with string lights: a relaxed grey sweat short set suits a casual stroll better than dressier options. So the outfit is a comfortable, breathable pick for the warm evening, and the colour keeps it low-key"), cleanReason(("word ".repeat(60)).trim())], [
+  "Beach at golden hour — light, casual.", "Gym. Sporty!", "x".repeat(199) + "…", "", "Evening patio walk with string lights: a relaxed grey sweat short set suits a casual stroll better than dressier options.", "word ".repeat(40).trim() + "…",
 ]);
 
 // ── K ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -315,6 +325,178 @@ check("L the rows in §5's order (the page's own kept, the missing added, the pa
   [{ label: "Views", value: "1.2M" }, { label: "Platform", value: "Instagram" }, { label: "Region", value: "US" }, { label: "Status", value: "todo" }],
   { seconds: 15, addedBy: "Telegram", posted: "12 Oct", status: "queued · run a41c" },
 ).map((r) => `${r.label}=${r.value}`), ["Platform=Instagram", "Region=US", "Length=0:15", "Added by=Telegram", "Posted=12 Oct", "Status=queued · run a41c", "Views=1.2M"]);
+
+// ── M ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("M H4: the big wardrobe (no enum), the id checked + one retry, the failure words and rows, the kept inputs, Collapse");
+{
+  const OP = await import("@/lib/trending/outfitPick");
+  const D = await import("@/components/trending/copy/useCopyData");
+  const { default: Anthropic } = await import("@anthropic-ai/sdk");
+  const { usageCostUsd: usageCost } = await import("@/lib/agent/cost");
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { default: CopySheet } = await import("@/components/trending/copy/CopySheet");
+  const big = Array.from({ length: 300 }, (_, i) => w(`0000${String(i).padStart(4, "0")}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`, `Outfit ${i}`, "Elena"));
+  const FR = ["https://storage.realstagram.ai/f0.jpg", "https://storage.realstagram.ai/f1.jpg"];
+  const content = OP.pickContentOf(FR, "@lena.moves", OP.offeredOf(big));
+  const req = OP.pickRequestOf([{ role: "user", content }]);
+  const reqJson = JSON.stringify(req);
+  check("M a 300-outfit wardrobe builds a request with NO enum (the 281-outfit 400 'Schema is too complex'); outfit_id a plain string", [
+    reqJson.includes('"enum"'), (req.output_config as unknown as { format: { schema: typeof OP.PICK_SCHEMA } }).format.schema.properties.outfit_id, OP.PICK_SCHEMA.required, req.max_tokens, req.thinking,
+  ], [false, { type: "string" }, ["outfit_id", "reason"], 300, { type: "disabled" }]);
+  const texts = content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text);
+  const imgUrls = content.filter((b) => b.type === "image").map((b) => ((b as { source: { url: string } }).source.url));
+  const wardLines = (texts.find((t) => t.startsWith("The wardrobe")) ?? "").split("\n").slice(1);
+  check("M the request carries NO wardrobe picture (the 6 frames are the only images); every candidate one `id · line`", [imgUrls, wardLines.length, wardLines[0], big.every((x) => reqJson.includes(x.id)), reqJson.includes("/w/")], [FR, 300, `${big[0]!.id} · Outfit 0`, true, false]);
+  const huge = Array.from({ length: 720 }, (_, i) => ({ id: `id-${i}` }));
+  check("M the list is capped at 600 (the first of the wardrobe's order — the character's folder when it has one)", [OP.PICK_MAX_NAMES, OP.offeredOf(huge).length, OP.offeredOf(huge)[599]!.id, OP.offeredOf(big).length], [600, 600, "id-599", 300]);
+  const WD = await import("@/lib/wardrobeDescribe");
+  const LAB = { name: "white-crop-sweat-biker", garments: ["white cropped crewneck sweatshirt with small logo", "black high-waisted seamless biker shorts"], vibe: "cozy loungewear", settings: ["home", "street day", "gym"], colors: ["white", "black"] };
+  const lined = [
+    { ...w("d1", "_ (86).jpeg", "Elena"), description: "white ribbed tee, light denim shorts, white sneakers" },
+    { ...w("d2", "_ (87).jpeg", "Elena"), labels: LAB },
+    { ...w("d3", "_ (88).jpeg", "Elena"), labels: { name: "red-slip-dress" } },
+    w("d4", "_ (89).jpeg", "Elena"),
+  ] as WardrobeItem[];
+  const linesOf = (OP.pickContentOf(FR, "@x", lined).find((b) => b.type === "text" && (b as { text: string }).text.startsWith("The wardrobe")) as { text: string }).text.split("\n").slice(1);
+  check("M the candidate line: the description, else the line its labels give, else labels.name humanized, else the file name", linesOf, [
+    "d1 · white ribbed tee, light denim shorts, white sneakers",
+    "d2 · white cropped crewneck sweatshirt with small logo, black high-waisted seamless biker shorts · cozy loungewear",
+    "d3 · red slip dress",
+    "d4 · _ (89).jpeg",
+  ]);
+  check("M the sheet's outfit name: the description cut at 60 (…), else labels.name humanized, else the file name", [
+    WD.displayNameOf(lined[0]!), WD.displayNameOf({ name: "x.jpg", description: "a".repeat(80) }), WD.displayNameOf({ name: "x.jpg", labels: { name: "grey-hoodie-set" } }), WD.displayNameOf({ name: "_ (86).jpeg" }), WD.displayNameOf({ name: null }),
+  ], ["white ribbed tee, light denim shorts, white sneakers", `${"a".repeat(59)}…`, "grey hoodie set", "_ (86).jpeg", "Outfit"]);
+  check("M the id checked in code: case-insensitive, trimmed; an unknown / missing id → none", [
+    OP.pickedOf({ outfit_id: big[7]!.id.toUpperCase() }, big)?.id, OP.pickedOf({ outfit_id: ` ${big[8]!.id} ` }, big)?.id, OP.pickedOf({ outfit_id: "nope" }, big), OP.pickedOf({}, big), OP.pickedOf(null, big),
+  ], [big[7]!.id, big[8]!.id, undefined, undefined, undefined]);
+
+  // askForPick with a stand-in client
+  const U = (i: number, o: number) => ({ input_tokens: i, output_tokens: o, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 });
+  const msg = (text: string, usage = U(1000, 40), stop = "end_turn") => ({ content: [{ type: "text", text, citations: null }], usage, stop_reason: stop }) as never;
+  const script = (answers: unknown[]) => {
+    const seen: AnthropicT.MessageCreateParamsNonStreaming[] = [];
+    const create = async (p: AnthropicT.MessageCreateParamsNonStreaming) => {
+      seen.push(JSON.parse(JSON.stringify(p)));
+      const a = answers.shift();
+      if (a instanceof Error) throw a;
+      return a as never;
+    };
+    return { create, seen };
+  };
+  const good = JSON.stringify({ outfit_id: big[3]!.id, reason: "Night street, a casual walk: the grey hoodie keeps it easy" });
+  const s1 = script([msg(good)]);
+  const a1 = await OP.askForPick(s1.create, content, big);
+  check("M a good id on the first call → picked, one call, the reason cleaned", [a1.cause, a1.cause === "picked" ? [a1.outfit.id, a1.reason] : null, a1.calls, s1.seen.length], ["picked", [big[3]!.id, "Night street, a casual walk: the grey hoodie keeps it easy."], 1, 1]);
+  const s2 = script([msg(JSON.stringify({ outfit_id: "made-up", reason: "x" }), U(1000, 30)), msg(good, U(1200, 40))]);
+  const a2 = await OP.askForPick(s2.create, content, big);
+  const second = s2.seen[1]!.messages;
+  check("M an id not in the list → ONE retry with the correction turn, then picked; the two calls' usage summed (each priced)", [
+    a2.cause, a2.calls, second.length, second[1]!.role, second[2]!.content, OP.PICK_CORRECTION, a2.usage?.input_tokens, a2.usage?.output_tokens, usageCost(a2.usage) === usageCost(U(1000, 30)) + usageCost(U(1200, 40)),
+  ], ["picked", 2, 3, "assistant", "That id is not in the wardrobe — answer with one of the ids listed.", "That id is not in the wardrobe — answer with one of the ids listed.", 2200, 70, true]);
+  const s3 = script([msg(JSON.stringify({ outfit_id: "made-up", reason: "x" })), msg("not json")]);
+  const a3 = await OP.askForPick(s3.create, content, big);
+  check("M unknown twice → none after 2 calls (never a third); the usage kept for the row", [a3.cause, a3.calls, s3.seen.length, (a3.usage?.iterations ?? []).length], ["none", 2, 2, 2]);
+  const s4 = script([msg("", U(900, 1), "refusal")]);
+  const a4 = await OP.askForPick(s4.create, content, big);
+  check("M a refusal → none, no retry", [a4.cause, a4.calls], ["none", 1]);
+  const apiErr = new Anthropic.BadRequestError(400, { type: "error", error: { type: "invalid_request_error", message: "Schema is too complex for compilation." } }, "Schema is too complex for compilation.", new Headers());
+  const s5 = script([apiErr]);
+  const a5 = await OP.askForPick(s5.create, content, big);
+  check("M an API error → model, its status kept for the log, no usage (the row: {} and $0)", [a5.cause, a5.cause === "model" ? a5.status : null, a5.usage, a5.calls], ["model", 400, null, 0]);
+  const s6 = script([msg(JSON.stringify({ outfit_id: "made-up", reason: "x" })), new Error("socket hang up")]);
+  const a6 = await OP.askForPick(s6.create, content, big);
+  check("M unknown, then the retry fails → model, the first call's usage kept (it cost)", [a6.cause, a6.calls, a6.usage?.input_tokens], ["model", 1, 1000]);
+
+  // the words per cause (verbatim, brief §2)
+  check("M the failure words per cause", [OP.pickWordsOf("none"), OP.pickWordsOf("model"), OP.pickWordsOf("frames"), OP.pickWordsOf("wardrobe"), C.pickUnreachable, C.pickServer], [
+    "Haiku 5.5 didn't pick one — try again or pick by hand.", "The outfit pick failed (Haiku 5.5) — try again.", "The reel's frames couldn't be read — try again.",
+    "No outfits in the Library yet — add some, or choose Own clothes.", "Couldn't reach the server — try again.", "The outfit pick failed — try again.",
+  ]);
+  check("M the sheet shows a failed pick's OWN words (the generic line only when it has none)", [
+    M.outfitWords("auto", { kind: "failed", reason: C.pickNone }, null).line, M.outfitWords("auto", { kind: "failed", reason: "@lena.moves: fetch failed" }, null).line, M.outfitWords("auto", { kind: "failed", reason: " " }, null).line,
+  ], [C.pickNone, "@lena.moves: fetch failed", "Couldn't pick an outfit."]);
+  const routeErr = (msg: string, status: number, words: boolean) => Object.assign(new Error(msg), { status, words });
+  check("M the client: the route's words kept (the cap's 429, a 404, a copy's 502); no words (network / non-JSON) → Couldn't reach the server", [
+    D.pickFailureWords(routeErr("Today's budget of $2.00 is used up.", 429, true)), D.pickFailureWords(routeErr("This reel is gone from the feed (or it is not a reel).", 404, true)),
+    D.pickFailureWords(routeErr("HTTP 502", 502, false)), D.pickFailureWords(new TypeError("Failed to fetch")),
+  ], ["Today's budget of $2.00 is used up.", "This reel is gone from the feed (or it is not a reel).", C.pickUnreachable, C.pickUnreachable]);
+
+  // a failure writes its row: the empty wardrobe against a fake admin
+  type Op = { table: string; op: string; payload?: unknown };
+  const ops: Op[] = [];
+  const chain = (table: string): unknown => {
+    const st: Op = { table, op: "select" };
+    const answer = () => {
+      if (st.op === "insert") {
+        ops.push({ ...st });
+        return { data: { id: "row-1" }, error: null };
+      }
+      if (table === "characters") return { data: { id: ELENA, name: "Elena" }, error: null };
+      return { data: [], error: null };
+    };
+    const b: Record<string, unknown> = {};
+    for (const m of ["eq", "gte", "gt", "order", "range", "limit", "contains", "overlaps", "in"]) b[m] = () => b;
+    b.select = () => b;
+    b.insert = (v: unknown) => ((st.op = "insert"), (st.payload = v), b);
+    b.single = b.maybeSingle = () => Promise.resolve(answer());
+    b.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => Promise.resolve(answer()).then(res, rej);
+    return b;
+  };
+  const admin = { from: chain } as unknown as SupabaseClient;
+  const quiet = console.error;
+  const logged: string[] = [];
+  console.error = (...a: unknown[]) => void logged.push(a.map(String).join(" "));
+  const ans = await OP.pickOutfit(admin, "u", { reelId: REEL, characterId: ELENA });
+  console.error = quiet;
+  const row = ops[0]?.payload as Record<string, unknown> | undefined;
+  check("M no outfits → the words, a row (outfit_id null, the words as reason, usage {}, $0), one log line with the stage", [
+    ans, ops.length, row && [row.outfit_id, row.reason, row.usage, row.cost_usd, row.item_id, row.character_id], logged.length, /· wardrobe:/.test(logged[0] ?? ""),
+  ], [{ pick_id: "row-1", outfit_id: null, reason: C.pickNoOutfits }, 1, [null, C.pickNoOutfits, {}, 0, REEL, ELENA], 1, true]);
+
+  // the kept inputs (collapse, don't close)
+  const A = "-1:1", B = "-1:2", X = "-1:3";
+  const inp = (o: Partial<typeof D.EMPTY_INPUTS>) => ({ ...D.EMPTY_INPUTS, ...o });
+  check("M the store's keys: a set by its reels (any order), the lightbox's by the reel", [D.inputsKey("set", [B, A]), D.inputsKey("set", [A, B]), D.inputsKey("one", [A])], [`set:${A},${B}`, `set:${A},${B}`, `one:${A}`]);
+  check("M nothing kept → null (the defaults)", D.loadInputs("set", [A]), null);
+  D.saveInputs(D.inputsKey("set", [A, B]), inp({ charPicked: ELENA, outfitMode: "own", notes: { [A]: "slower", [B]: "smile" }, rowMode: { [B]: "none" } }));
+  const back = D.loadInputs("set", [A, B]);
+  check("M collapse + reopen (same set): everything as left", [back?.charPicked, back?.outfitMode, back?.notes, back?.rowMode], [ELENA, "own", { [A]: "slower", [B]: "smile" }, { [B]: "none" }]);
+  D.saveInputs(D.inputsKey("set", [A, B]), inp({ charPicked: ELENA, outfitMode: "own", notes: { [A]: "slower", [B]: "smile" } }));
+  const changed = D.loadInputs("set", [A, X]);
+  check("M a set whose reels changed keeps the shared settings and the notes of the reels still in it", [changed?.charPicked, changed?.outfitMode, changed?.notes], [ELENA, "own", { [A]: "slower" }]);
+  D.saveInputs(D.inputsKey("set", [A, X]), inp({ charPicked: ELENA }));
+  check("M one set at a time: a new set key replaces the old", D.loadInputs("set", [B])?.notes, {});
+  D.clearInputs("set");
+  check("M Clear / leaving Select mode clears every set key", D.loadInputs("set", [A, X]), null);
+  D.saveInputs(D.inputsKey("one", [A]), inp({ charPicked: ELENA, outfitMode: "none", notes: { [A]: "a's note" } }));
+  D.saveInputs(D.inputsKey("one", [B]), inp({ charPicked: WHITE, outfitMode: "auto", notes: { [A]: "a's note", [B]: "b's note" } }));
+  const onA = D.loadInputs("one", [A]);
+  const onX = D.loadInputs("one", [X]);
+  check("M the lightbox: moving keeps the shared settings (the newest), each reel brings its own note; a new reel no note", [onA?.charPicked, onA?.outfitMode, onA?.notes, onX?.charPicked, onX?.notes], [WHITE, "auto", { [A]: "a's note" }, WHITE, {}]);
+  D.clearInputs({ key: D.inputsKey("one", [B]) });
+  check("M after Queue: that key only (the other reel's note stays)", [D.loadInputs("one", [A])?.notes, D.loadInputs("one", [A])?.charPicked], [{ [A]: "a's note" }, ELENA]);
+  D.clearInputs("one");
+  check("M the lightbox closing clears every one key", D.loadInputs("one", [A]), null);
+
+  // Collapse, don't close: the set sheet's glyph, the phone's word; the lightbox keeps Back to details
+  const reels = [{ id: A, handle: "@a", seconds: 9, thumb: null }, { id: B, handle: "@b", seconds: 12, thumb: null }];
+  const setHtml = renderToStaticMarkup(h(CopySheet, { mode: "set", reels, placement: "page", onClose: () => {} }));
+  const oneHtml = renderToStaticMarkup(h(CopySheet, { mode: "one", reels: [reels[0]!], placement: "rail", onClose: () => {} }));
+  const phoneHtml = renderToStaticMarkup(h(CopySheet, { mode: "set", reels, placement: "page", phone: true, onClose: () => {} }));
+  const head = (html: string) => html.match(/<button type="button" class="cs-x"[^>]*>.*?<\/button>/)?.[0] ?? "";
+  check("M the set sheet's × is the collapse glyph (two chevrons right, 14 px), aria Collapse, title 'Collapse — your settings stay'", [
+    /aria-label="Collapse"/.test(head(setHtml)), /title="Collapse — your settings stay"/.test(head(setHtml)), /width="14" height="14"/.test(head(setHtml)), head(setHtml).includes('d="M6 6l6 6-6 6 M12 6l6 6-6 6"'), head(setHtml).includes("M6 6l12 12"),
+  ], [true, true, true, true, false]);
+  check("M the lightbox's sheet keeps Back to details; the phone reads Collapse (was Cancel), its scrim too", [
+    /aria-label="Back to details"/.test(head(oneHtml)), /class="cancel"[^>]*>Collapse<\/button>/.test(phoneHtml), phoneHtml.includes(">Cancel<"), /class="cs-scrim" aria-label="Collapse"/.test(phoneHtml),
+  ], [true, true, false, true]);
+  D.saveInputs(D.inputsKey("set", [A, B]), inp({ notes: { [A]: "kept note" }, outfitMode: "own" }));
+  const reopened = renderToStaticMarkup(h(CopySheet, { mode: "set", reels, placement: "page", onClose: () => {} }));
+  check("M a sheet mounting on a kept set renders the kept note and mode", [reopened.includes('value="kept note"'), /data-mode="own"[^>]*>|aria-checked="true" class="on" data-mode="own"/.test(reopened)], [true, true]);
+  D.clearInputs("set");
+}
 
 // ── Z ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("Z no host names, no $0.00");

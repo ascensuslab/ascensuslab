@@ -1,16 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { requireUser, unauthorized } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
 import { PickRefusal, pickOutfit } from "@/lib/trending/outfitPick";
+import { CS_COPY } from "@/components/trending/copy/copyModel";
 
 // The outfit pick (slice H2, 2026-10-14 — src/lib/trending/outfitPick.ts is the work; CHANGES §4 "Outfit · Auto").
 //   POST { reel_id, character_id, again?: boolean, exclude?: uuid[] }
 //     → { pick_id, outfit_id, outfit: { id, name, url }, reason, frames, cost_usd, reused? }
-//     → { pick_id, outfit_id: null, reason: "Couldn't pick an outfit." } (200 — the sheet shows the line + Try again)
-// 400 a bad body · 401 not signed in · 404 the character / the reel · 429 today's agent budget used up (the cap's words) ·
-// 502 the reel could not be copied. Session auth. The one call in the Copy sheet that spends before Queue (Claude Haiku
+//     → { pick_id, outfit_id: null, reason } (200 — a failed pick: the reason says why, in the user's words (H4: the
+//       copy's own words · the frames · no outfits · the model call failed · Haiku picked none); its outfit_picks row is
+//       written; the sheet shows the line + Try again)
+// 400 a bad body · 401 not signed in · 403 an inactive account · 404 the character / the reel · 429 today's agent budget
+// used up (the cap's words) · 500 anything else, in words (the cause in the log, never in the answer). Session auth. The one call in the Copy sheet that spends before Queue (Claude Haiku
 // 5.5, a fraction of a cent).
 
 export const maxDuration = 120;
@@ -30,7 +33,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(out);
   } catch (err) {
     if (err instanceof PickRefusal || err instanceof TrendingSourceError) return NextResponse.json({ error: err.message }, { status: err.status });
-    console.error(`outfit pick ${reelId}:`, err instanceof Error ? err.message : err);
-    return failed(err);
+    console.error(`outfit pick ${reelId} · server: ${err instanceof Error ? err.message : String(err)}`);
+    return NextResponse.json({ error: CS_COPY.pickServer }, { status: 500 });
   }
 }
