@@ -30,8 +30,9 @@ Base `TRENDING_API_URL` (prod `https://ascensusagency.com`). Read-only key, one 
   media `{ kind, url (direct public file on ascensus-storage.…workers.dev — no CORS), poster_url, width/height/bytes (null),
   duration_seconds, content_type }`. Items with `media: []` are skipped.
 - Webhook (theirs → us): `POST https://www.realstagram.ai/api/trending/webhook`, `Authorization: Bearer
-  TRENDING_WEBHOOK_SECRET`, `{ event: "item.created" | "item.updated" | "item.deleted", item }`. We ack `{ ok: true }` and
-  store nothing — the page's `since` poll (focus + every 3 min) is the source of truth. Since E4 (2026-10-12) also
+  TRENDING_WEBHOOK_SECRET`, `{ event: "item.created" | "item.updated" | "item.deleted", item }`. We ack `{ ok: true }`; since
+  T1 (2026-10-14) every event is also written to the store ("Stored (T1)" below) — before, it stored nothing and the
+  page's `since` poll (focus + every 3 min) was the only way changes arrived (the page still polls). Since E4 (2026-10-12) also
   `{ event: "profile.updated", profile }` (→ 200, one log line) and any unknown event → 200 `{ ok: true, ignored: true }` —
   "Profile models — E4" below.
 
@@ -162,9 +163,72 @@ toward Adam; it lets the highlight copies through), shots `design/showcase/highl
   shows on the next read; the webhook is a log line only. If a stored copy comes (instant updates — "Open" below), the daily
   reconcile polls `GET /api/v1/profiles?since=<the latest updated_at stored>` then.
 
+## Stored (T1, 2026-10-14)
+Daniel: "we should automatically store them once they arrive". Decisions (Daniel, same day): **one shared copy per item**
+(the feed is agency-wide — never a copy per user), **store everything** (trends, every followed profile's reels + posts +
+highlights, the profiles), **originals are sacred** (a deleted item keeps its row and its files, hidden), **no visual
+change** in this slice. Brief + notes + patch: `opus5-changes/2026-10-14-trending-store/`.
+- **Tables** (`supabase/phase-az-trending-store.sql`; select for every signed-in user, writes service role only;
+  `trending_sync` service role only):
+  - `trending_items`: one row per agency id. It holds the reader's columns, `raw` (the agency's row as received), `media`
+    (as read), `media_count` (0 = skipped, never listed) and `files` — our copies, one per media position: `[{ n, key,
+    url, poster_url, bytes, content_type, src }]`. `src` is the agency URL the file was copied from. Then
+    `copy_status` (pending → done | failed ≤ 3 attempts | skipped), `deleted_at`, `first_seen_at`, `seen_at`.
+  - `trending_profiles` (pk handle + network): the row as listed, plus `avatar_key` (our copy), `position` (the agency's
+    order) and `stored_reels` / `stored_posts` (ours, counted by the walk, not displayed).
+  - `trending_highlights`: the same `files` / `copy_status` as the items.
+  - `trending_sync`: one row per walk (counts, errors, the resume `cursor`).
+- **The writer** — `src/lib/trending/store.ts`. Every agency row is read with `shape.readItem` (`keepEmpty`: `media: []`
+  becomes a skipped row) and mapped by `itemColumns`; `planItem` decides:
+  - Newer-or-equal `agency_updated_at` wins. An older write only bumps `seen_at`, and existing rows are updated
+    conditionally.
+  - Unchanged `media[].url` → the copy stands. Changed → pending, copied under new key indexes; the old keys stay.
+  - `profile_handle` is kept once known, so a profile reel re-posted on Telegram stays in its library.
+  - Any read that returns an item clears `deleted_at`.
+  - `enqueueCopies` → `trending-copy` tasks of ≤ 25 ids, idempotencyKey = the chunk's hash + the hour, through
+    `workflows/worker.ts triggerTask`. With no `TRIGGER_SECRET_KEY` it queues nothing, and the daily walk catches up.
+- **The webhook** writes:
+  - `item.created` / `item.updated` → upsert, plus the copy queued when pending.
+  - `item.deleted` → `deleted_at`.
+  - `profile.updated` → the profile row, merged over the stored agency row. A new profile's library comes with the next
+    walk.
+  - The answers and the log lines are unchanged. A failed write is logged and still a 200 (the agency never retries).
+  - The logic is in `src/lib/trending/webhook.ts`.
+- **The tasks** (Trigger.dev, docs/WORKER.md):
+  - `trending-copy` (`src/trigger/trendingCopy.ts` → `storeCopy.ts copyStored`): 4 at once, 1800 s. It copies through
+    `copy.ts` (byte for byte, the 512 MB cap, the DNS check, HEAD-and-reuse, immutable, a poster per video) to the shared
+    keys. A failure → `failed` + the words; the next id goes on.
+  - `trending-reconcile` (`src/trigger/trendingReconcile.ts` → `reconcile.ts`; one at a time) walks /trending since the
+    newest stored trend, then /profiles, then each library until a page is already known (≤ 20 pages), then the
+    highlights. It updates the counts, queues every pending copy and writes a sync row. `{ full: true }` = every library
+    to the end + `deleted_at` for what the whole walk did not see; it resumes from `trending_sync.cursor`.
+  - `trending-reconcile-daily`: schedule `0 5 * * *`, which triggers the walk.
+- **Key layout** (bucket `realstagram`, every segment sanitized):
+  - items: `trending/{network}/{id}/{n}.{ext}` (+ `.poster.jpg`)
+  - highlights: `trending/highlights/{handle}/{id}.{scraped_at digits}/{n}.{ext}` and `…/cover.{ext}`
+  - avatars: `trending/profiles/{network}/{handle}/avatar-{hash of its URL}.{ext}`
+  - `GET /api/media/poster` does not make posters for `trending/` (it only serves the user folders); the copier makes them.
+- **The read path** — `src/lib/trending/stored.ts` `storedSource()`, picked by `getSource` when `TRENDING_SOURCE=store`
+  (default **agency**; the mock still answers with no agency configured).
+  - Its `kind` stays `"agency"`.
+  - List: the same whitelist as `readQuery`, a keyset cursor `k1.<base64url [created_at, id]>` in the agency's order
+    (created desc, id asc), `total` = the count under the filters.
+  - meta = the agency's when it answers, else the table's distinct values.
+  - Libraries answer as the library answers (source profile, the profile's current models).
+  - Highlights come from the agency first (they are stored and their copies queued); the table when it fails.
+  - Every media URL is **our copy when `files[n]` was copied from the item's current URL, else the agency's**.
+  - setStatus / setModelsDone write through (the agency's PATCH first, then the row).
+- **The copy route / `copy_trending_media` / the copy batch**: `copy.ts copyMany` asks the store first. A file it holds
+  (same agency URL) is answered at once; any other file takes the old per-user path. In store mode every stored file is
+  already our URL and passes through.
+- **Backfill** (Fable, from the shell): `npm run trending:backfill` (`TRIGGER_SECRET_KEY` of the target environment) →
+  `trending-reconcile { full: true }`; a re-run resumes. `-- --status` prints the last walks + the copy counts. Expect
+  ≈ 17 000 items, ≈ 50–120 GB through the worker at 4 lanes: hours. The page shows our copy for what has landed.
+- Golden: `npm run trending:store-golden` (pure; mapping, rules, keys, cursor, URL choice, webhook, the copier).
+
 ## Open
 Adam: confirm the `models_done` PATCH contract; make `not_done_by` filter (ours is behind `NOT_DONE_BY_FILTER = false`);
 CORS on the media host (then zips go direct, no copy); who/when a mark was made; profiles "mark as posted" per model.
-Ours: storing webhook pushes (needs a table) so the page updates instantly; a Studio › Video single-clip hand-off.
+Ours: the page reading the store's pushes instantly (T1 stores them; the page still polls); a Studio › Video single-clip hand-off.
 Highlights: titles repeat (coral.sharon's three are all "Highlights") → file / zip names repeat across blocks (the browser numbers
 them) — Daniel's call whether to add the highlight's id; a highlight's stories as a Bulk hand-off (not asked).

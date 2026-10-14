@@ -101,6 +101,10 @@ export type TrendingProfile = {
   /** the agency models the profile is assigned to (2026-10-12; `[]` = unassigned) — absent when the answer does not
    *  carry it (an older answer, the mock). Trending maps them to our character (U6 — CHANGES §9 "Data mapping") */
   models?: string[];
+  /** the store's own counts (T1, 2026-10-14 — the stored source only; counted by the daily walk): what Realstagram holds
+   *  of its reels / posts. NOT displayed in T1 */
+  stored_reels?: number;
+  stored_posts?: number;
 };
 
 /** GET /api/v1/profiles/{handle}/reels → one profile's page */

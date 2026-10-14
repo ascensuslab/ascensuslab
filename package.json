@@ -60,6 +60,8 @@
     "feed:ui-golden": "tsx scripts/feed-ui-golden.mts",
     "display-ids:golden": "tsx scripts/display-ids-golden.mts",
     "trending:ui-golden": "tsx scripts/trending-ui-golden.mts",
+    "trending:store-golden": "tsx scripts/trending-store-golden.mts",
+    "trending:backfill": "tsx scripts/trending-backfill.mts",
     "shell:golden": "tsx scripts/shell-ui-golden.mts",
     "search:golden": "tsx scripts/search-golden.mts",
     "login:ui-golden": "tsx scripts/login-ui-golden.mts",

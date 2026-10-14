@@ -20,9 +20,15 @@
 // Instant (2026-10-06, docs/INSTANT.md): every copy is put immutable (IMMUTABLE_CACHE — the key is written once,
 // a second Send reuses it), and a video on our storage — a fresh copy or a reused one — gets its still next to it
 // (posterServer.ensurePoster; a HEAD when it is already there). A still that could not be made never fails the copy.
+// The store (T1, 2026-10-14 — docs/TRENDING.md "Stored (T1)"): ONE shared copy per agency item, made by the Trigger.dev
+// task trending-copy through this same copier with `keyFor` (the shared keys below: trending/{network}/{id}/{n}.{ext},
+// trending/highlights/{handle}/{id.stamp}/{n}.{ext}, trending/profiles/{network}/{handle}/avatar.{ext}). The per-user
+// key stays the default for the copy route / the MCP / the batch — but copyMany first asks the store: a file whose
+// stored copy was made from the same agency URL is answered at once (no per-user copy, no download).
 
 import { HeadObjectCommand } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
+import { createHash } from "node:crypto";
 import * as dns from "node:dns";
 import { isIP } from "node:net";
 import { IMMUTABLE_CACHE, R2_BUCKET, R2_PUBLIC, r2Client } from "@/lib/r2";
@@ -40,6 +46,26 @@ const LANES = 4;
 
 /** a storage path segment: letters, digits, _ and - only */
 const seg = (s: string): string => s.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) || "x";
+/** the sanitizer, for the store's keys (every segment of a shared key goes through it) */
+export const storageSegment = seg;
+
+/** what a key builder gets: the item, the media index, the file's extension → the bucket key */
+export type KeyFor = (item: TrendingItem, n: number, ext: string) => string;
+
+/** The store's shared key of an agency item's file (T1): trending/{network}/{id}/{n}.{ext} — `n` is the key's index
+ *  (a media change is copied under new indexes; the old keys stay — originals are sacred). */
+export const sharedItemKey = (network: string, id: string, n: number, ext: string): string => `trending/${seg(network)}/${seg(id)}/${n}.${seg(ext)}`;
+/** …a highlight's story file: trending/highlights/{handle}/{id.stamp}/{n}.{ext} (`copyId` = shape.highlightAsItem's id,
+ *  which carries scraped_at — a re-scrape never reuses an old file) */
+export const sharedHighlightKey = (handle: string, copyId: string, n: number, ext: string): string =>
+  `trending/highlights/${seg(handle)}/${seg(copyId)}/${n}.${seg(ext)}`;
+/** …a followed profile's avatar: trending/profiles/{network}/{handle}/avatar-{hash of the agency's URL}.{ext} — the hash
+ *  because a new avatar must land under a new key (every server write is immutable, docs/INSTANT.md rule 3; HEAD-and-
+ *  reuse would keep answering the old picture under a fixed name) */
+export const sharedAvatarKey = (network: string, handle: string, src: string, ext: string): string =>
+  `trending/profiles/${seg(network)}/${seg(handle)}/avatar-${createHash("sha1").update(src).digest("hex").slice(0, 10)}.${seg(ext)}`;
+/** …a highlight's cover: next to its stories, trending/highlights/{handle}/{id.stamp}/cover.{ext} */
+export const sharedCoverKey = (handle: string, copyId: string, ext: string): string => `trending/highlights/${seg(handle)}/${seg(copyId)}/cover.${seg(ext)}`;
 
 const TYPE_EXT: Record<string, string> = {
   "video/mp4": "mp4",
@@ -53,7 +79,7 @@ const TYPE_EXT: Record<string, string> = {
   "image/heic": "heic",
 };
 
-function extOf(m: TrendingMedia): string {
+export function extOf(m: Pick<TrendingMedia, "content_type" | "url" | "kind">): string {
   const byType = TYPE_EXT[m.content_type.split(";")[0].trim().toLowerCase()];
   if (byType) return byType;
   const fromUrl = m.url.split("?")[0].match(/\.([a-z0-9]{2,4})$/i)?.[1]?.toLowerCase();
@@ -180,10 +206,11 @@ async function streamToR2(res: Response, key: string, contentType: string, n: nu
 const notFound = (e: unknown): boolean =>
   (e as { name?: string })?.name === "NotFound" || (e as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode === 404;
 
-async function copyOne(userId: string, item: TrendingItem, n: number): Promise<TrendingCopiedItemFile> {
+/** a file as the copy answers it (the name and the sizes from the item; url / bytes added by the caller) */
+function fileBase(item: TrendingItem, n: number): Omit<TrendingCopiedItemFile, "url" | "bytes"> {
   const m = item.media[n];
   const who = item.author_handle.replace(/^@/, "") || "trending";
-  const base = {
+  return {
     id: item.id,
     kind: m.kind,
     width: m.width,
@@ -191,11 +218,19 @@ async function copyOne(userId: string, item: TrendingItem, n: number): Promise<T
     seconds: m.duration_seconds,
     name: item.media.length > 1 ? `${who}-${n + 1}` : who,
   };
+}
+
+/** the per-user key (the copy route, the MCP, the batch — the default) */
+const userKey = (userId: string): KeyFor => (item, n, ext) => `uploads/${seg(userId)}/trending/${seg(item.id)}/${n}.${ext}`;
+
+async function copyOne(keyFor: KeyFor, item: TrendingItem, n: number): Promise<TrendingCopiedItemFile> {
+  const m = item.media[n];
+  const base = fileBase(item, n);
   if (!m.url) throw new TrendingSourceError(`File ${n + 1} of this item has no link.`, 422);
   if (isOwnStorageUrl(m.url)) return { ...base, url: m.url, bytes: m.bytes };
   if (!fetchable(m.url)) throw new TrendingSourceError(`The feed's link to file ${n + 1} isn't a public http(s) address — not fetched.`, 422);
 
-  const key = `uploads/${seg(userId)}/trending/${seg(item.id)}/${n}.${extOf(m)}`;
+  const key = keyFor(item, n, extOf(m));
   const head = await r2Client()
     .send(new HeadObjectCommand({ Bucket: R2_BUCKET(), Key: key }))
     .catch((e: unknown) => {
@@ -240,10 +275,31 @@ async function copyOne(userId: string, item: TrendingItem, n: number): Promise<T
 const indexesOf = (item: TrendingItem, which: number[] | "all"): number[] =>
   which === "all" ? item.media.map((_, i) => i) : [...new Set(which)].filter((n) => Number.isInteger(n) && n >= 0 && n < item.media.length);
 
+/** The store's copies of these items' files (T1): per item id, per media index, the stored file — only when it was
+ *  copied from the URL the item has now. Never throws: no table, no env, a failed read → nothing (the copy goes on as
+ *  before). Loaded lazily (the poster golden imports this file with no database). */
+async function storedFiles(items: TrendingItem[]): Promise<Map<string, Map<number, { url: string; bytes: number | null }>>> {
+  const want = items.filter((it) => it.media.some((m) => m.url && !isOwnStorageUrl(m.url)));
+  if (!want.length || !process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return new Map();
+  try {
+    const { storedCopiesOf } = await import("@/lib/trending/stored");
+    return await storedCopiesOf(want);
+  } catch (e) {
+    console.warn(`trending copy: the store's copies could not be read (${e instanceof Error ? e.message : String(e)}) — copying as before`);
+    return new Map();
+  }
+}
+
 /** Copy several items' files → every file in the order asked (item by item, index by index). Throws the
  *  first failure as a TrendingSourceError "@handle: <reason>" carrying the item's id — files already copied
- *  stay (reused next time), none is returned. */
-export async function copyMany(userId: string, reqs: { item: TrendingItem; which: number[] | "all" }[]): Promise<TrendingCopiedItemFile[]> {
+ *  stay (reused next time), none is returned.
+ *  `opts.keyFor` (the store's copier): where each file goes — and then the store is not asked (it IS the store).
+ *  Without it: the per-user key, and a file the store already holds (copied from the same URL) is answered at once. */
+export async function copyMany(
+  userId: string,
+  reqs: { item: TrendingItem; which: number[] | "all" }[],
+  opts: { keyFor?: KeyFor } = {},
+): Promise<TrendingCopiedItemFile[]> {
   const jobs: { item: TrendingItem; n: number }[] = [];
   for (const { item, which } of reqs) {
     const idx = indexesOf(item, which);
@@ -253,11 +309,17 @@ export async function copyMany(userId: string, reqs: { item: TrendingItem; which
   }
   if (jobs.length > MAX_COPY_TOTAL) throw new TrendingSourceError(`At most ${MAX_COPY_TOTAL} files per copy (asked for ${jobs.length}).`, 422);
   const out: (TrendingCopiedItemFile | null)[] = jobs.map(() => null);
+  const keyFor = opts.keyFor ?? userKey(userId);
+  const stored = opts.keyFor ? new Map() : await storedFiles(reqs.map((r) => r.item));
+  jobs.forEach(({ item, n }, k) => {
+    const hit = stored.get(item.id)?.get(n);
+    if (hit) out[k] = { ...fileBase(item, n), url: hit.url, bytes: hit.bytes ?? item.media[n].bytes };
+  });
   let first: TrendingSourceError | null = null;
   await parallel(jobs, LANES, async ({ item, n }, k) => {
-    if (first) return;
+    if (first || out[k]) return;
     try {
-      out[k] = await copyOne(userId, item, n);
+      out[k] = await copyOne(keyFor, item, n);
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
       first ??= new TrendingSourceError(`${item.author_handle}: ${why}`, e instanceof TrendingSourceError ? e.status : 502, item.id);
@@ -268,6 +330,6 @@ export async function copyMany(userId: string, reqs: { item: TrendingItem; which
 }
 
 /** Copy `which` of ONE item's files (the single Send / Use as Studio canvas) — copyMany of one. */
-export async function copyItemMedia(userId: string, item: TrendingItem, which: number[] | "all"): Promise<TrendingCopiedItemFile[]> {
-  return copyMany(userId, [{ item, which }]);
+export async function copyItemMedia(userId: string, item: TrendingItem, which: number[] | "all", opts: { keyFor?: KeyFor } = {}): Promise<TrendingCopiedItemFile[]> {
+  return copyMany(userId, [{ item, which }], opts);
 }

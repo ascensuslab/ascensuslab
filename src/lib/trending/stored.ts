@@ -1,0 +1,406 @@
+// Trending — the STORED source (T1, 2026-10-14; BRIEF §6; docs/TRENDING.md "Stored (T1)"). SERVER-ONLY.
+// `TrendingSource` + `TrendingHighlightsSource` over the three tables of phase-az, picked by getSource when
+// TRENDING_SOURCE=store (default agency — Fable flips Vercel after the backfill). Its `kind` stays "agency": it IS the
+// agency's feed, stored — the page, the MCP answers and the copy route's highlight check see no difference.
+//   list        the Trending tab: `source <> 'profile'` (shape.inTrendingTab — the column, never the id prefix), not
+//               deleted, with a file; the same whitelist as shape.readQuery (type, status — todo by default, as the
+//               agency —, country, network, tag, model = assigned, added_by, since = agency_updated_at ≥); keyset cursor
+//               (agency_created_at, id) newest first; total = the count under the filters.
+//   meta        the agency's own /meta when it answers (it names tags and lists models with no item yet); else the
+//               distinct values of the table.
+//   profiles    the table in the agency's order, the avatar = our copy when there is one; + stored_reels / stored_posts
+//               (ours — not displayed in T1). An empty table answers the agency's list (a flag flipped too early).
+//   profileReels / profilePosts   the library by profile_handle (kept once known — a profile reel re-posted on Telegram
+//               stays in its library, answered as `source: "profile"`, as the agency's /reels answers it), the profile's
+//               current `models` as profile_models.
+//   profileHighlights   the agency first (Adam: ask when a profile is opened — no webhook), written to the table and its
+//               copies queued; the table when the agency fails. Our copy for every story already copied.
+//   setStatus / setModelsDone   write-through: the agency's PATCH first (its answer is the truth), then the row.
+// Every item is re-read from its stored agency row with shape.readItem (the one reader), then: status / models_done from
+// the columns (write-through), and every media URL = OUR copy when files[n] was copied from the URL the item has now,
+// else the agency's (the page and the lightbox accept both — mediaHosts.ts).
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/server";
+import { R2_PUBLIC } from "@/lib/r2";
+import { agencyConfigured, agencySource } from "@/lib/trending/agency";
+import { TrendingSourceError } from "@/lib/trending/errors";
+import { readItem, readProfile } from "@/lib/trending/shape";
+import { STORE_MIGRATION, enqueueCopies, upsertHighlights, type StoredFile } from "@/lib/trending/store";
+import type { TrendingFeed } from "@/lib/trending/source";
+import {
+  TRENDING_MAX_LIMIT,
+  TRENDING_PAGE_SIZE,
+  type TrendingHighlight,
+  type TrendingHighlightMedia,
+  type TrendingItem,
+  type TrendingMedia,
+  type TrendingMeta,
+  type TrendingPage,
+  type TrendingProfile,
+  type TrendingProfileHighlights,
+  type TrendingProfileReels,
+  type TrendingQuery,
+} from "@/lib/trending/types";
+
+// ── pure: the URL choice, the item out, the cursor ───────────────────────────────────────────────────────────────────
+
+/** the stored file for media position k — only when it was copied from the URL the media has now */
+export function fileFor(files: readonly StoredFile[] | null | undefined, k: number, src: string): StoredFile | null {
+  const f = Array.isArray(files) ? files[k] : null;
+  return f && f.url && f.src === src ? f : null;
+}
+
+/** Every file: OUR copy when there is one for its current URL, else the agency's URL + poster as read. Pure. */
+export function chooseMedia<M extends { url: string; poster_url: string | null }>(media: readonly M[], files: readonly StoredFile[] | null | undefined): M[] {
+  return media.map((m, k) => {
+    const f = fileFor(files, k, m.url);
+    if (!f) return m;
+    const withBytes = "bytes" in m ? { bytes: f.bytes ?? (m as unknown as TrendingMedia).bytes } : {};
+    return { ...m, url: f.url, poster_url: f.poster_url ?? m.poster_url, ...withBytes };
+  });
+}
+
+export type StoredItemRow = {
+  id: string;
+  raw: unknown;
+  media: TrendingMedia[];
+  files: StoredFile[] | null;
+  status: string;
+  models_done: string[];
+  source: string;
+  profile_handle: string | null;
+  profile_models: string[] | null;
+  agency_created_at: string;
+};
+export const ITEM_READ_COLS = "id, raw, media, files, status, models_done, source, profile_handle, profile_models, agency_created_at";
+
+/** A stored row as the source answers it (null = its agency row is not readable). `library` = read from a profile's
+ *  library: answered as the library answers it (source profile, the profile), the profile's current models. Pure. */
+export function itemOut(row: StoredItemRow, opts: { library?: { handle: string; models?: string[] | null } } = {}): TrendingItem | null {
+  const it = readItem(row.raw, undefined, { keepEmpty: true });
+  if (!it) return null;
+  const models = opts.library?.models ?? row.profile_models ?? it.profile_models;
+  const out: TrendingItem = {
+    ...it,
+    status: row.status === "done" ? "done" : "todo",
+    models_done: Array.isArray(row.models_done) ? row.models_done : it.models_done,
+    // the reader's media (from the stored agency row — the same files the row's `media` column holds, in the reader's key order)
+    media: chooseMedia(it.media, row.files),
+    source: opts.library ? "profile" : row.source || it.source,
+    ...(opts.library ? { profile: { handle: opts.library.handle } } : {}),
+  };
+  if (models) out.profile_models = models;
+  else delete out.profile_models;
+  return out;
+}
+
+/** the keyset position: the last row of a page */
+export type Keyset = { at: string; id: string };
+const CURSOR_PREFIX = "k1.";
+/** a page's next_cursor (printable ASCII, shape.readQuery's CURSOR_RE) */
+export function encodeCursor(k: Keyset): string {
+  return CURSOR_PREFIX + Buffer.from(JSON.stringify([k.at, k.id]), "utf8").toString("base64url");
+}
+/** …and back (null = not ours / unreadable — read as the first page) */
+export function decodeCursor(s: string | undefined | null): Keyset | null {
+  if (!s || !s.startsWith(CURSOR_PREFIX)) return null;
+  try {
+    const v = JSON.parse(Buffer.from(s.slice(CURSOR_PREFIX.length), "base64url").toString("utf8")) as unknown;
+    if (!Array.isArray(v) || typeof v[0] !== "string" || typeof v[1] !== "string") return null;
+    if (!Number.isFinite(Date.parse(v[0])) || !/^[A-Za-z0-9._:-]{1,200}$/.test(v[1])) return null;
+    return { at: v[0], id: v[1] };
+  } catch {
+    return null;
+  }
+}
+/** The PostgREST or() filter for "after this position" in (agency_created_at desc, id asc) order — the agency's own
+ *  order (two items of the same second: the smaller id first, as its /trending answers them — compared live 2026-10-14).
+ *  Values are quoted (PostgREST reserves "," "." ":" there; ids never hold a quote — ITEM_ID_RE). Pure. */
+export function keysetFilter(k: Keyset): string {
+  return `agency_created_at.lt."${k.at}",and(agency_created_at.eq."${k.at}",id.gt."${k.id}")`;
+}
+
+// ── the reads ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
+function storeFail(e: { code?: string | null; message: string }, what: string): never {
+  if (MISSING.has(e.code ?? "")) throw new TrendingSourceError(`The trending store isn't set up on this server (${STORE_MIGRATION}).`, 502);
+  throw new TrendingSourceError(`The trending store's ${what} failed (${e.message}).`, 502);
+}
+
+/** the list's filters as PostgREST calls (the same whitelist as shape.readQuery — the route already dropped anything else) */
+type Filtered<Q> = Q & {
+  eq(c: string, v: unknown): Filtered<Q>;
+  neq(c: string, v: unknown): Filtered<Q>;
+  gt(c: string, v: unknown): Filtered<Q>;
+  gte(c: string, v: unknown): Filtered<Q>;
+  is(c: string, v: null): Filtered<Q>;
+  contains(c: string, v: string[]): Filtered<Q>;
+  in(c: string, v: readonly string[]): Filtered<Q>;
+  or(f: string): Filtered<Q>;
+};
+function trendFilters<Q>(q0: Q, f: TrendingQuery): Filtered<Q> {
+  let q = (q0 as Filtered<Q>).neq("source", "profile").is("deleted_at", null).gt("media_count", 0);
+  if (f.type) q = q.eq("type", f.type);
+  const status = f.status ?? "todo";
+  if (status !== "all") q = q.eq("status", status);
+  if (f.country) q = q.eq("country", f.country);
+  if (f.network) q = q.eq("network", f.network);
+  if (f.tag) q = q.contains("tags", [f.tag]);
+  if (f.model) q = q.contains("models", [f.model]);
+  if (f.added_by) q = q.eq("added_by", f.added_by);
+  if (f.since) q = q.gte("agency_updated_at", f.since);
+  return q;
+}
+
+const limitOf = (n: number | undefined): number => (Number.isInteger(n) && n! >= 1 ? Math.min(n!, TRENDING_MAX_LIMIT) : TRENDING_PAGE_SIZE);
+
+/** one page of rows in keyset order (+1 to know whether there is a next page) → the page */
+function pageOf(rows: StoredItemRow[], limit: number, out: (r: StoredItemRow) => TrendingItem | null): { items: TrendingItem[]; next_cursor: string | null } {
+  const more = rows.length > limit;
+  const kept = rows.slice(0, limit);
+  const last = kept[kept.length - 1];
+  return {
+    items: kept.map(out).filter((i): i is TrendingItem => i !== null),
+    next_cursor: more && last ? encodeCursor({ at: last.agency_created_at, id: last.id }) : null,
+  };
+}
+
+/** The stored copies of these items' files, for copy.ts (an agency-mode Send of an item the store already copied): per
+ *  id, per media index, the file — when copied from the URL the item has now. Highlights (copy.ts gets them as
+ *  shape.highlightAsItem — id "<highlight id>.<stamp>") are looked up by their highlight id. */
+export async function storedCopiesOf(items: TrendingItem[], admin: SupabaseClient = createAdminClient()): Promise<Map<string, Map<number, { url: string; bytes: number | null }>>> {
+  const out = new Map<string, Map<number, { url: string; bytes: number | null }>>();
+  const plain = items.filter((i) => i.source !== "highlight");
+  const hl = items.filter((i) => i.source === "highlight");
+  const take = (it: TrendingItem, files: StoredFile[] | null) => {
+    const m = new Map<number, { url: string; bytes: number | null }>();
+    it.media.forEach((x, k) => {
+      const f = fileFor(files, k, x.url);
+      if (f) m.set(k, { url: f.url, bytes: f.bytes });
+    });
+    if (m.size) out.set(it.id, m);
+  };
+  if (plain.length) {
+    const { data, error } = await admin.from("trending_items").select("id, files").in("id", plain.map((i) => i.id)).not("files", "is", null);
+    if (error) throw new Error(error.message);
+    const by = new Map(((data ?? []) as { id: string; files: StoredFile[] | null }[]).map((r) => [r.id, r.files]));
+    for (const it of plain) take(it, by.get(it.id) ?? null);
+  }
+  if (hl.length) {
+    const base = (id: string) => (id.lastIndexOf(".") > 0 ? id.slice(0, id.lastIndexOf(".")) : id);
+    const { data, error } = await admin.from("trending_highlights").select("id, files").in("id", hl.map((i) => base(i.id))).not("files", "is", null);
+    if (error) throw new Error(error.message);
+    const by = new Map(((data ?? []) as { id: string; files: StoredFile[] | null }[]).map((r) => [r.id, r.files]));
+    for (const it of hl) take(it, by.get(base(it.id)) ?? null);
+  }
+  return out;
+}
+
+type ProfileRow = {
+  handle: string;
+  network: string;
+  country: string;
+  raw: Record<string, unknown>;
+  avatar_url: string | null;
+  avatar_key: string | null;
+  models: string[] | null;
+  stored_reels: number;
+  stored_posts: number;
+};
+const PROFILE_COLS = "handle, network, country, raw, avatar_url, avatar_key, models, stored_reels, stored_posts";
+const ownUrl = (key: string | null): string | null => (key ? `${R2_PUBLIC()}/${key}` : null);
+
+type HighlightRow = {
+  id: string;
+  title: string;
+  cover_url: string | null;
+  cover_key: string | null;
+  original_url: string;
+  scraped_at: string | null;
+  scraped_by: string;
+  media: TrendingHighlightMedia[];
+  files: StoredFile[] | null;
+};
+const HL_COLS = "id, title, cover_url, cover_key, original_url, scraped_at, scraped_by, media, files";
+
+/** a highlight as the source answers it: our copies for the stories already copied, our cover when there is one. Pure. */
+export function highlightOut(h: TrendingHighlight, row: Pick<HighlightRow, "files" | "cover_key" | "cover_url"> | null): TrendingHighlight {
+  if (!row) return h;
+  return {
+    ...h,
+    cover_url: row.cover_key && row.cover_url === h.cover_url ? ownUrl(row.cover_key) : h.cover_url,
+    media: chooseMedia(h.media, row.files),
+  };
+}
+
+export function storedSource(admin: SupabaseClient = createAdminClient()): TrendingFeed {
+  const agency = () => (agencyConfigured() ? agencySource() : null);
+
+  /** a followed profile (not removed) by handle (+ network) — null = not followed */
+  async function profileRow(handle: string, network?: string): Promise<ProfileRow | null> {
+    let q = admin.from("trending_profiles").select(PROFILE_COLS).eq("handle", handle).is("removed_at", null);
+    if (network) q = q.eq("network", network);
+    const { data, error } = await q.order("position", { ascending: true }).limit(1);
+    if (error) storeFail(error, "profile read");
+    return ((data ?? []) as ProfileRow[])[0] ?? null;
+  }
+
+  async function library(type: "reel" | "carousel", handle: string, q: { network?: string; cursor?: string; limit?: number }): Promise<TrendingProfileReels | null> {
+    const p = await profileRow(handle, q.network);
+    if (!p) return null;
+    const limit = limitOf(q.limit);
+    const base = <Q,>(b: Q) =>
+      (b as Filtered<Q>).eq("profile_handle", p.handle).eq("network", p.network).eq("type", type).is("deleted_at", null).gt("media_count", 0);
+    let pq = base(admin.from("trending_items").select(ITEM_READ_COLS));
+    const at = decodeCursor(q.cursor);
+    if (at) pq = pq.or(keysetFilter(at));
+    const [rows, count] = await Promise.all([
+      pq.order("agency_created_at", { ascending: false }).order("id", { ascending: true }).limit(limit + 1),
+      base(admin.from("trending_items").select("id", { count: "exact", head: true })),
+    ]);
+    if (rows.error) storeFail(rows.error, "library read");
+    if (count.error) storeFail(count.error, "library count");
+    const page = pageOf((rows.data ?? []) as StoredItemRow[], limit, (r) => itemOut(r, { library: { handle: p.handle, models: p.models } }));
+    return { profile: { handle: p.handle, network: p.network, country: p.country }, ...page, total: Math.max(page.items.length, count.count ?? 0) };
+  }
+
+  /** a profile's highlights from the table (the agency failed) */
+  async function highlightsFromTable(p: ProfileRow): Promise<TrendingProfileHighlights> {
+    const { data, error } = await admin.from("trending_highlights").select(HL_COLS).eq("handle", p.handle).eq("network", p.network).is("removed_at", null).order("position", { ascending: true });
+    if (error) storeFail(error, "highlights read");
+    const highlights = ((data ?? []) as HighlightRow[])
+      .filter((r) => Array.isArray(r.media) && r.media.length > 0)
+      .map((r) => highlightOut({ id: r.id, title: r.title, cover_url: r.cover_url, original_url: r.original_url, scraped_at: r.scraped_at ?? "", scraped_by: r.scraped_by, media: r.media }, r));
+    return { profile: { handle: p.handle, network: p.network, country: p.country }, highlights, total: highlights.length };
+  }
+
+  return {
+    kind: "agency",
+    async list(q: TrendingQuery): Promise<TrendingPage> {
+      const limit = limitOf(q.limit);
+      let pq = trendFilters(admin.from("trending_items").select(ITEM_READ_COLS), q);
+      const at = decodeCursor(q.cursor);
+      if (at) pq = pq.or(keysetFilter(at));
+      const [rows, count] = await Promise.all([
+        pq.order("agency_created_at", { ascending: false }).order("id", { ascending: true }).limit(limit + 1),
+        trendFilters(admin.from("trending_items").select("id", { count: "exact", head: true }), q),
+      ]);
+      if (rows.error) storeFail(rows.error, "list");
+      if (count.error) storeFail(count.error, "count");
+      const page = pageOf((rows.data ?? []) as StoredItemRow[], limit, (r) => itemOut(r));
+      return { ...page, total: Math.max(page.items.length, count.count ?? 0) };
+    },
+    async meta(): Promise<TrendingMeta> {
+      const a = agency();
+      if (a) {
+        try {
+          return await a.meta();
+        } catch (e) {
+          console.warn(`trending (store): the agency's meta failed (${e instanceof Error ? e.message : String(e)}) — from the table`);
+        }
+      }
+      const { data, error } = await admin
+        .from("trending_items")
+        .select("country, network, tags, models, added_by")
+        .neq("source", "profile")
+        .is("deleted_at", null)
+        .gt("media_count", 0)
+        .limit(10_000);
+      if (error) storeFail(error, "meta");
+      const rows = (data ?? []) as { country: string; network: string; tags: string[]; models: string[]; added_by: string }[];
+      const sorted = (s: Iterable<string>) => [...new Set(s)].filter(Boolean).sort((x, y) => x.localeCompare(y));
+      return {
+        countries: sorted(rows.map((r) => r.country)),
+        networks: sorted(rows.map((r) => r.network)),
+        tags: sorted(rows.flatMap((r) => r.tags ?? [])).map((slug) => ({ slug, name: slug })),
+        models: sorted(rows.flatMap((r) => r.models ?? [])).map((id) => ({ id, name: id })),
+        added_by: sorted(rows.map((r) => r.added_by)).map((id) => ({ id, name: id })),
+      };
+    },
+    async get(id) {
+      const { data, error } = await admin.from("trending_items").select(ITEM_READ_COLS).eq("id", id).is("deleted_at", null).gt("media_count", 0).limit(1);
+      if (error) storeFail(error, "item read");
+      const row = ((data ?? []) as StoredItemRow[])[0];
+      return row ? itemOut(row) : null;
+    },
+    async getMany(ids) {
+      const out = new Map<string, TrendingItem>();
+      const list = [...new Set(ids)];
+      for (let i = 0; i < list.length; i += 100) {
+        const { data, error } = await admin.from("trending_items").select(ITEM_READ_COLS).in("id", list.slice(i, i + 100)).is("deleted_at", null).gt("media_count", 0);
+        if (error) storeFail(error, "items read");
+        for (const r of (data ?? []) as StoredItemRow[]) {
+          const it = itemOut(r);
+          if (it) out.set(it.id, it);
+        }
+      }
+      return out;
+    },
+    async profiles(): Promise<TrendingProfile[]> {
+      const { data, error } = await admin.from("trending_profiles").select(PROFILE_COLS).is("removed_at", null).order("position", { ascending: true });
+      if (error) storeFail(error, "profiles read");
+      const rows = (data ?? []) as ProfileRow[];
+      const a = agency();
+      if (!rows.length && a) return a.profiles();
+      return rows
+        .map((r): TrendingProfile | null => {
+          const p = readProfile({ ...r.raw, handle: r.handle, network: r.network });
+          if (!p) return null;
+          return { ...p, avatar_url: ownUrl(r.avatar_key) ?? p.avatar_url, stored_reels: r.stored_reels, stored_posts: r.stored_posts };
+        })
+        .filter((p): p is TrendingProfile => p !== null);
+    },
+    profileReels: (handle, q) => library("reel", handle, q),
+    profilePosts: (handle, q) => library("carousel", handle, q),
+    async profileHighlights(handle, q) {
+      const a = agency();
+      if (a) {
+        let page: TrendingProfileHighlights | null | undefined;
+        try {
+          page = await a.profileHighlights(handle, q);
+        } catch (e) {
+          console.warn(`trending (store): @${handle}'s highlights from the agency failed (${e instanceof Error ? e.message : String(e)}) — from the table`);
+        }
+        if (page === null) return null;
+        if (page) {
+          // store what the agency answered (never fails the read) and queue its copies
+          try {
+            const w = await upsertHighlights(admin, { handle: page.profile.handle, network: page.profile.network || "instagram" }, page.highlights);
+            if (w.pending.length) await enqueueCopies(admin, w.pending, "highlights");
+          } catch (e) {
+            console.warn(`trending (store): @${handle}'s highlights were not stored (${e instanceof Error ? e.message : String(e)})`);
+          }
+          const ids = page.highlights.map((h) => h.id);
+          const { data } = ids.length ? await admin.from("trending_highlights").select("id, files, cover_key, cover_url").in("id", ids) : { data: [] };
+          const by = new Map(((data ?? []) as Pick<HighlightRow, "id" | "files" | "cover_key" | "cover_url">[]).map((r) => [r.id, r]));
+          return { ...page, highlights: page.highlights.map((h) => highlightOut(h, by.get(h.id) ?? null)) };
+        }
+      }
+      const p = await profileRow(handle, q.network);
+      if (!p || p.network !== "instagram") return null;
+      return highlightsFromTable(p);
+    },
+    async setStatus(id, status) {
+      const a = agency();
+      if (!a) return "unsupported";
+      const r = await a.setStatus(id, status);
+      if (r === "ok") {
+        const { error } = await admin.from("trending_items").update({ status }).eq("id", id);
+        if (error) console.warn(`trending (store): ${id}'s status was not written to the row (${error.message})`);
+      }
+      return r;
+    },
+    async setModelsDone(id, names) {
+      const a = agency();
+      if (!a) return "unsupported";
+      const r = await a.setModelsDone(id, names);
+      if (r === "ok") {
+        const { error } = await admin.from("trending_items").update({ models_done: names }).eq("id", id);
+        if (error) console.warn(`trending (store): ${id}'s done-by list was not written to the row (${error.message})`);
+      }
+      return r;
+    },
+  };
+}

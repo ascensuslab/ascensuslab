@@ -1,0 +1,478 @@
+// Trending store golden (slice T1, 2026-10-14 — opus5-changes/2026-10-14-trending-store/BRIEF.md §8; docs/TRENDING.md
+// "Stored (T1)"): offline, pure — no network, no database (an in-memory fake admin), no Trigger.dev (a fake trigger).
+//   (a) the item → row mapping (store.itemColumns over shape.readItem; `media: []` kept as a skipped row)
+//   (b) the writer's rules (store.planItem): newer-or-equal wins, the copy_status transitions, profile_handle kept
+//   (c) the shared key builders with every ugly id (copy.ts sharedItemKey / sharedHighlightKey / sharedAvatarKey)
+//   (d) the keyset cursor both ways (stored.encodeCursor / decodeCursor / keysetFilter)
+//   (e) the URL choice copy-vs-agency (stored.chooseMedia / itemOut / highlightOut)
+//   (f) the webhook's three events (+ unknown, malformed) → the writer calls (webhook.handleWebhook with a fake writer)
+//   (g) upsertItems / markDeleted / upsertHighlights against a fake admin; enqueueCopies' chunks + idempotency keys
+//   (h) the copier (storeCopy.copyStored): the shared key, files, a media change → new indexes, a failure, a race
+//                                                                    npm run trending:store-golden   (exit 0 = N/N OK)
+import { highlightAsItem, readItem } from "@/lib/trending/shape";
+import { sharedAvatarKey, sharedCoverKey, sharedHighlightKey, sharedItemKey } from "@/lib/trending/copy";
+import {
+  COPY_CHUNK,
+  copyKey,
+  enqueueCopies,
+  itemColumns,
+  markDeleted,
+  planItem,
+  planHighlight,
+  setStoreDeps,
+  upsertHighlights,
+  upsertItems,
+  type ItemState,
+  type StoredFile,
+} from "@/lib/trending/store";
+import { chooseMedia, decodeCursor, encodeCursor, highlightOut, itemOut, keysetFilter, type StoredItemRow } from "@/lib/trending/stored";
+import { handleWebhook, type WebhookWriter } from "@/lib/trending/webhook";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { TrendingHighlight, TrendingItem } from "@/lib/trending/types";
+
+let pass = 0;
+let fail = 0;
+function check(name: string, got: unknown, want: unknown) {
+  const g = JSON.stringify(got);
+  const w = JSON.stringify(want);
+  if (g === w) pass++;
+  else {
+    fail++;
+    console.log(`FAIL ${name}\n  got  ${g}\n  want ${w}`);
+  }
+}
+const section = (s: string) => console.log(`· ${s}`);
+
+const AG = "https://ascensus-storage.adam-mgmt-pro.workers.dev";
+const OURS = (process.env.CLOUDFLARE_R2_PUBLIC_URL ?? "https://storage.realstagram.ai").replace(/\/+$/, "");
+const NOW = "2026-10-14T05:00:00.000Z";
+
+// the live feed's shapes (docs/TRENDING.md): a Telegram trend, a profile reel, a profile post, a `media: []` item
+const rawTrend = {
+  id: "-1004285810078:3095",
+  type: "reel",
+  network: "telegram",
+  country: "us",
+  status: "todo",
+  source: "telegram",
+  profile: null,
+  author_handle: "lina.moves",
+  original_url: "https://www.instagram.com/reel/ABC/",
+  caption: "try this",
+  notes: ["first note", { by: "adam", text: "second" }],
+  tags: ["dance", { slug: "gym", name: "Gym" }],
+  models: ["Valentine", "Elsa"],
+  models_done: ["Elsa"],
+  added_by: "Adam - VA WORK",
+  created_at: "2026-10-13T10:00:00.000Z",
+  updated_at: "2026-10-13T11:00:00.000Z",
+  media: [{ kind: "video", url: `${AG}/t/3095.mp4`, poster_url: `${AG}/t/3095.jpg`, width: null, height: null, bytes: null, duration_seconds: 9.5, content_type: "video/mp4" }],
+  unavailable_reason: null,
+  extra_field_we_do_not_map: { kept: true },
+};
+const rawReel = {
+  id: "profile:instagram:Dd-ASSQDx3l",
+  type: "reel",
+  network: "instagram",
+  country: "FR",
+  status: "todo",
+  source: "profile",
+  profile: { handle: "ameliaaaa18xo" },
+  author_handle: "ameliaaaa18xo",
+  original_url: "https://www.instagram.com/reel/Dd-ASSQDx3l/",
+  caption: null,
+  notes: [],
+  tags: [],
+  models: [],
+  models_done: [],
+  added_by: "profile-sync",
+  created_at: "2026-10-01T08:00:00.000Z",
+  updated_at: "2026-10-02T08:00:00.000Z",
+  media: [{ kind: "video", url: `${AG}/p/Dd-ASSQDx3l.mp4`, poster_url: null, duration_seconds: 12, content_type: "video/mp4" }],
+  profile_models: ["Belle"],
+};
+const rawEmpty = { ...rawTrend, id: "-1004285810078:3096", media: [], unavailable_reason: "deleted by the author" };
+
+const trend = readItem(rawTrend)!;
+const reel = readItem(rawReel)!;
+const empty = readItem(rawEmpty, undefined, { keepEmpty: true })!;
+
+section("(a) the item → row mapping");
+{
+  check("a: readItem without keepEmpty skips media: []", readItem(rawEmpty), null);
+  check("a: keepEmpty keeps it, media []", empty?.media, []);
+  check("a: keepEmpty still refuses a bad id", readItem({ ...rawEmpty, id: "" }, undefined, { keepEmpty: true }), null);
+  const c = itemColumns(trend, rawTrend);
+  check("a: trend columns", {
+    id: c.id, type: c.type, network: c.network, country: c.country, source: c.source, status: c.status, profile_handle: c.profile_handle,
+    author_handle: c.author_handle, caption: c.caption, notes: c.notes, tags: c.tags, models: c.models, models_done: c.models_done,
+    profile_models: c.profile_models, added_by: c.added_by, unavailable_reason: c.unavailable_reason, created: c.agency_created_at, updated: c.agency_updated_at, media_count: c.media_count,
+  }, {
+    id: "-1004285810078:3095", type: "reel", network: "telegram", country: "US", source: "telegram", status: "todo", profile_handle: null,
+    author_handle: "@lina.moves", caption: "try this", notes: ["first note", { by: "adam", text: "second" }], tags: ["dance", "gym"], models: ["Valentine", "Elsa"], models_done: ["Elsa"],
+    profile_models: null, added_by: "Adam - VA WORK", unavailable_reason: null, created: "2026-10-13T10:00:00.000Z", updated: "2026-10-13T11:00:00.000Z", media_count: 1,
+  });
+  check("a: raw kept verbatim (an unmapped field is not lost)", (c.raw as Record<string, unknown>).extra_field_we_do_not_map, { kept: true });
+  check("a: media as read (the reader's shape)", c.media[0], { kind: "video", url: `${AG}/t/3095.mp4`, poster_url: `${AG}/t/3095.jpg`, width: 0, height: 0, duration_seconds: 9.5, bytes: null, content_type: "video/mp4" });
+  const r = itemColumns(reel, rawReel, { source: "profile", handle: "ameliaaaa18xo" });
+  check("a: profile reel → its library + profile_models", [r.source, r.profile_handle, r.profile_models], ["profile", "ameliaaaa18xo", ["Belle"]]);
+  const noSource = readItem({ ...rawReel, source: undefined, profile: undefined })!;
+  check("a: no source + read from a library → the context's", [itemColumns(noSource, {}, { source: "profile", handle: "h1" }).source, itemColumns(noSource, {}, { source: "profile", handle: "h1" }).profile_handle], ["profile", "h1"]);
+  check("a: no source, no context → a trend", itemColumns(noSource, {}).source, "telegram");
+  check("a: empty → media_count 0 + the reason", [itemColumns(empty, rawEmpty).media_count, itemColumns(empty, rawEmpty).unavailable_reason], [0, "deleted by the author"]);
+}
+
+section("(b) the writer's rules");
+const stateOf = (item: TrendingItem, raw: unknown, over: Partial<ItemState> = {}): ItemState => {
+  const c = itemColumns(item, raw);
+  return {
+    id: c.id, agency_updated_at: c.agency_updated_at, media: c.media, copy_status: "done", copy_attempts: 0, profile_handle: c.profile_handle, source: c.source,
+    status: c.status, models: c.models, models_done: c.models_done, tags: c.tags, caption: c.caption, unavailable_reason: c.unavailable_reason, profile_models: c.profile_models, deleted_at: null, ...over,
+  };
+};
+{
+  const ins = planItem(null, trend, rawTrend, {}, NOW);
+  check("b: new → insert pending", [ins.kind, ins.kind === "insert" && ins.row.copy_status, ins.kind === "insert" && ins.row.first_seen_at], ["insert", "pending", NOW]);
+  const insE = planItem(null, empty, rawEmpty, {}, NOW);
+  check("b: new with media [] → skipped", insE.kind === "insert" && insE.row.copy_status, "skipped");
+  const insU = planItem(null, trend, { ...rawTrend, unavailable_reason: "private" }, {}, NOW);
+  check("b: new with an unavailable_reason → skipped", insU.kind === "insert" && insU.row.copy_status, "skipped");
+
+  const prev = stateOf(trend, rawTrend);
+  const older = readItem({ ...rawTrend, updated_at: "2026-10-13T09:00:00.000Z", status: "done" })!;
+  check("b: an OLDER version (a late webhook) → seen only", planItem(prev, older, rawTrend, {}, NOW), { kind: "seen", older: true });
+  check("b: the same version, nothing changed → seen", planItem(prev, trend, rawTrend, {}, NOW), { kind: "seen", older: false });
+  const sameStampChanged = readItem({ ...rawTrend, models_done: ["Elsa", "Valentine"] })!;
+  const p1 = planItem(prev, sameStampChanged, rawTrend, {}, NOW);
+  check("b: equal stamp + a change → update (newer-OR-EQUAL wins)", [p1.kind, p1.kind === "update" && p1.row.models_done], ["update", ["Elsa", "Valentine"]]);
+  const newerSame = readItem({ ...rawTrend, updated_at: "2026-10-13T12:00:00.000Z", status: "done" })!;
+  const p2 = planItem(prev, newerSame, rawTrend, {}, NOW);
+  check("b: newer, same media → copy stays done", [p2.kind, p2.kind === "update" && p2.row.copy_status, p2.kind === "update" && "copy_attempts" in p2.row], ["update", "done", false]);
+  const p2f = planItem({ ...prev, copy_status: "failed", copy_attempts: 2 }, newerSame, rawTrend, {}, NOW);
+  check("b: newer, same media, failed → stays failed (attempts kept)", [p2f.kind === "update" && p2f.row.copy_status, p2f.kind === "update" && "copy_attempts" in p2f.row], ["failed", false]);
+  const newerMedia = readItem({ ...rawTrend, updated_at: "2026-10-13T12:00:00.000Z", media: [{ ...rawTrend.media[0], url: `${AG}/t/3095-v2.mp4` }] })!;
+  const p3 = planItem({ ...prev, copy_status: "failed", copy_attempts: 3 }, newerMedia, rawTrend, {}, NOW);
+  check("b: newer, media changed → pending, attempts 0, error cleared", [p3.kind, p3.kind === "update" && p3.row.copy_status, p3.kind === "update" && p3.row.copy_attempts, p3.kind === "update" && p3.row.copy_error, p3.kind === "update" && p3.mediaChanged], ["update", "pending", 0, null, true]);
+  const newerEmpty = readItem({ ...rawEmpty, id: rawTrend.id, updated_at: "2026-10-13T12:00:00.000Z" }, undefined, { keepEmpty: true })!;
+  const p4 = planItem(prev, newerEmpty, { ...rawEmpty, id: rawTrend.id }, {}, NOW);
+  check("b: newer with media [] → skipped (files kept: not in the patch)", [p4.kind === "update" && p4.row.copy_status, p4.kind === "update" && "files" in p4.row], ["skipped", false]);
+  const p5 = planItem({ ...prev, copy_status: "skipped", media: trend.media }, newerSame, rawTrend, {}, NOW);
+  check("b: a skipped row whose files are back → pending", p5.kind === "update" && p5.row.copy_status, "pending");
+  const p6 = planItem({ ...prev, deleted_at: "2026-10-12T00:00:00.000Z" }, newerSame, rawTrend, {}, NOW);
+  check("b: a write clears deleted_at", p6.kind === "update" && p6.row.deleted_at, null);
+
+  // the source flip (docs/TRENDING.md "The source rule"): a profile reel re-posted on Telegram
+  const libPrev = stateOf(reel, rawReel);
+  const flipped = readItem({ ...rawReel, source: "telegram", profile: null, added_by: "Adam - VA WORK", caption: "do not reproduce", updated_at: "2026-10-03T09:00:00.000Z" })!;
+  const p7 = planItem(libPrev, flipped, rawReel, { source: "telegram" }, NOW);
+  check("b: the flip → a trend, profile_handle KEPT", [p7.kind, p7.kind === "update" && p7.row.source, p7.kind === "update" && p7.row.profile_handle], ["update", "telegram", "ameliaaaa18xo"]);
+  const trendFirst = stateOf(flipped, rawReel, { profile_handle: null });
+  const p8 = planItem(trendFirst, reel, rawReel, { source: "profile", handle: "ameliaaaa18xo" }, NOW);
+  check("b: the library's older copy after the trend → seen, but it learns the handle", p8, { kind: "seen", older: true, profile_handle: "ameliaaaa18xo" });
+}
+
+section("(c) the shared keys");
+{
+  check("c: a Telegram id", sharedItemKey("telegram", "-1004285810078:3095", 0, "mp4"), "trending/telegram/-1004285810078_3095/0.mp4");
+  check("c: a profile id", sharedItemKey("instagram", "profile:instagram:Dd-ASSQDx3l", 2, "jpg"), "trending/instagram/profile_instagram_Dd-ASSQDx3l/2.jpg");
+  check("c: a media change → new indexes", sharedItemKey("instagram", "profile:instagram:Dd-ASSQDx3l", 3, "mp4"), "trending/instagram/profile_instagram_Dd-ASSQDx3l/3.mp4");
+  check("c: no dot / slash survives", sharedItemKey("../x", "a/../b c", 0, "mp4"), "trending/___x/a____b_c/0.mp4");
+  const h: TrendingHighlight = { id: "highlight:instagram:17", title: "Highlights", cover_url: null, original_url: "", scraped_at: "2026-10-03T05:53:23.732Z", scraped_by: "bot", media: [{ kind: "video", url: `${AG}/h/1.mp4`, poster_url: null, duration_seconds: 5, taken_at: null, content_type: "video/mp4" }] };
+  const hid = highlightAsItem({ handle: "coral.sharon", network: "instagram", country: "" }, h).id;
+  check("c: a highlight (its id carries scraped_at)", sharedHighlightKey("coral.sharon", hid, 0, "mp4"), "trending/highlights/coral_sharon/highlight_instagram_17_20261003055323732/0.mp4");
+  check("c: a highlight's cover", sharedCoverKey("coral.sharon", hid, "jpg"), "trending/highlights/coral_sharon/highlight_instagram_17_20261003055323732/cover.jpg");
+  const av = sharedAvatarKey("instagram", "lina.moves", `${AG}/a/lina.jpg`, "jpg");
+  check("c: an avatar (keyed by its source)", /^trending\/profiles\/instagram\/lina_moves\/avatar-[0-9a-f]{10}\.jpg$/.test(av), true);
+  check("c: a new avatar → a new key", av === sharedAvatarKey("instagram", "lina.moves", `${AG}/a/lina-2.jpg`, "jpg"), false);
+}
+
+section("(d) the keyset cursor");
+{
+  const k = { at: "2026-10-13T10:00:00.123456+00:00", id: "-1004285810078:3095" };
+  const c = encodeCursor(k);
+  check("d: printable, no spaces (readQuery's CURSOR_RE)", /^[\x21-\x7e]{1,512}$/.test(c), true);
+  check("d: both ways", decodeCursor(c), k);
+  check("d: a profile id both ways", decodeCursor(encodeCursor({ at: k.at, id: "profile:instagram:Dd-ASSQDx3l" })), { at: k.at, id: "profile:instagram:Dd-ASSQDx3l" });
+  check("d: the agency's cursor (not ours) → the first page", decodeCursor("eyJpZCI6MTIzfQ"), null);
+  check("d: garbage after the prefix → null", decodeCursor("k1.!!!"), null);
+  check("d: a bad id inside → null", decodeCursor(`k1.${Buffer.from(JSON.stringify([k.at, 'x"),id.gt.(0'])).toString("base64url")}`), null);
+  check("d: the filter", keysetFilter(k), 'agency_created_at.lt."2026-10-13T10:00:00.123456+00:00",and(agency_created_at.eq."2026-10-13T10:00:00.123456+00:00",id.gt."-1004285810078:3095")');
+}
+
+section("(e) the URL choice");
+{
+  const file = (k: number, src: string, over: Partial<StoredFile> = {}): StoredFile => ({ n: k, key: `trending/telegram/x/${k}.mp4`, url: `${OURS}/trending/telegram/x/${k}.mp4`, poster_url: `${OURS}/trending/telegram/x/${k}.mp4.poster.jpg`, bytes: 1234, content_type: "video/mp4", src, ...over });
+  const m = trend.media;
+  check("e: no files → the agency's", chooseMedia(m, null)[0].url, `${AG}/t/3095.mp4`);
+  check("e: a copy of this URL → ours + our poster + bytes", (({ url, poster_url, bytes }) => ({ url, poster_url, bytes }))(chooseMedia(m, [file(0, m[0].url)])[0]), { url: `${OURS}/trending/telegram/x/0.mp4`, poster_url: `${OURS}/trending/telegram/x/0.mp4.poster.jpg`, bytes: 1234 });
+  check("e: a copy of an OLDER URL → the agency's (re-copy pending)", chooseMedia(m, [file(0, `${AG}/t/old.mp4`)])[0].url, `${AG}/t/3095.mp4`);
+  check("e: our copy without a poster → the agency's poster", chooseMedia(m, [file(0, m[0].url, { poster_url: null })])[0].poster_url, `${AG}/t/3095.jpg`);
+  const carousel = readItem({ ...rawTrend, type: "carousel", media: [rawTrend.media[0], { kind: "image", url: `${AG}/t/2.jpg`, content_type: "image/jpeg" }] })!;
+  const mixed = chooseMedia(carousel.media, [file(0, carousel.media[0].url)]);
+  check("e: a carousel half copied → ours, then the agency's", mixed.map((x) => x.url), [`${OURS}/trending/telegram/x/0.mp4`, `${AG}/t/2.jpg`]);
+  const row: StoredItemRow = { id: trend.id, raw: rawTrend, media: trend.media, files: [file(0, trend.media[0].url)], status: "done", models_done: ["Elsa", "Valentine"], source: "telegram", profile_handle: null, profile_models: null, agency_created_at: trend.created_at };
+  const out = itemOut(row)!;
+  check("e: itemOut — the reader's item, the columns' status / done-by, our URL", [out.id, out.status, out.models_done, out.media[0].url, out.source, out.author_handle, out.model], [trend.id, "done", ["Elsa", "Valentine"], `${OURS}/trending/telegram/x/0.mp4`, "telegram", "@lina.moves", { id: "Valentine", name: "Valentine" }]);
+  const flippedRow: StoredItemRow = { id: reel.id, raw: { ...rawReel, source: "telegram", profile: null }, media: reel.media, files: null, status: "todo", models_done: [], source: "telegram", profile_handle: "ameliaaaa18xo", profile_models: ["Belle"], agency_created_at: reel.created_at };
+  const lib = itemOut(flippedRow, { library: { handle: "ameliaaaa18xo", models: ["Belle", "Aria"] } })!;
+  check("e: from a library → answered as the library (source profile, the profile, its models now)", [lib.source, lib.profile, lib.profile_models], ["profile", { handle: "ameliaaaa18xo" }, ["Belle", "Aria"]]);
+  check("e: from the Trending tab → the trend", [itemOut(flippedRow)!.source, itemOut(flippedRow)!.profile ?? null], ["telegram", null]);
+  check("e: an unreadable raw → null", itemOut({ ...row, raw: { id: "" } }), null);
+  const h: TrendingHighlight = { id: "highlight:instagram:17", title: "x", cover_url: `${AG}/h/c.jpg`, original_url: "", scraped_at: "2026-10-03T05:53:23.732Z", scraped_by: "", media: [{ kind: "image", url: `${AG}/h/1.jpg`, poster_url: null, duration_seconds: null, taken_at: null, content_type: "image/jpeg" }] };
+  const ho = highlightOut(h, { files: [file(0, `${AG}/h/1.jpg`, { url: `${OURS}/trending/highlights/a/b/0.jpg`, poster_url: null })], cover_key: "trending/highlights/a/b/cover.jpg", cover_url: `${AG}/h/c.jpg` });
+  check("e: a highlight → our stories + our cover", [ho.media[0].url, ho.cover_url], [`${OURS}/trending/highlights/a/b/0.jpg`, `${OURS}/trending/highlights/a/b/cover.jpg`]);
+  check("e: a highlight whose cover moved → the agency's cover", highlightOut(h, { files: null, cover_key: "k", cover_url: `${AG}/h/old.jpg` }).cover_url, `${AG}/h/c.jpg`);
+}
+
+section("(f) the webhook → the writer");
+{
+  const calls: string[] = [];
+  const fake = (pending: boolean, opts: { throws?: boolean } = {}): WebhookWriter => ({
+    async upsertItem(item) {
+      if (opts.throws) throw new Error("db down");
+      calls.push(`upsertItem ${item.id} media ${item.media.length}`);
+      return { action: "new", pending };
+    },
+    async markDeleted(id) {
+      calls.push(`markDeleted ${id}`);
+      return true;
+    },
+    async upsertProfile(raw) {
+      calls.push(`upsertProfile ${(raw as { handle: string }).handle}`);
+      return { created: true, profile: { handle: "x", name: "", avatar_url: null, network: "instagram", country: "", reel_count: 0, post_count: 0, last_check_at: null, status: "ready", expected_count: null } };
+    },
+    async enqueueCopies(ids) {
+      calls.push(`enqueueCopies ${ids.join(",")}`);
+      return 1;
+    },
+    log: () => {},
+  });
+  const run = async (body: unknown, w: WebhookWriter) => {
+    calls.length = 0;
+    const a = await handleWebhook(body, w);
+    return { status: a.status, body: a.body, calls: [...calls] };
+  };
+  check("f: item.created → upsert + enqueue", await run({ event: "item.created", item: rawTrend }, fake(true)), { status: 200, body: { ok: true }, calls: [`upsertItem ${rawTrend.id} media 1`, `enqueueCopies ${rawTrend.id}`] });
+  check("f: item.updated, copy not pending → no enqueue", await run({ event: "item.updated", item: rawTrend }, fake(false)), { status: 200, body: { ok: true }, calls: [`upsertItem ${rawTrend.id} media 1`] });
+  check("f: item.updated with media [] → stored (skipped row)", (await run({ event: "item.updated", item: rawEmpty }, fake(false))).calls, [`upsertItem ${rawEmpty.id} media 0`]);
+  check("f: item.deleted → markDeleted", await run({ event: "item.deleted", item: { id: rawTrend.id } }, fake(false)), { status: 200, body: { ok: true }, calls: [`markDeleted ${rawTrend.id}`] });
+  check("f: profile.updated → upsertProfile", await run({ event: "profile.updated", profile: { handle: "lina.moves", network: "instagram", models: ["Aria"] } }, fake(false)), { status: 200, body: { ok: true }, calls: ["upsertProfile lina.moves"] });
+  check("f: an unknown event → 200 ignored, no write", await run({ event: "item.liked", item: rawTrend }, fake(true)), { status: 200, body: { ok: true, ignored: true }, calls: [] });
+  check("f: no event → 400", (await run({ item: rawTrend }, fake(true))).status, 400);
+  check("f: no item.id → 400", (await run({ event: "item.created", item: {} }, fake(true))).status, 400);
+  check("f: no profile.handle → 400", (await run({ event: "profile.updated", profile: {} }, fake(true))).status, 400);
+  check("f: not JSON → 400", (await run(null, fake(true))).status, 400);
+  check("f: an unreadable item → 200, nothing written", await run({ event: "item.created", item: { id: "x:1", type: "story" } }, fake(true)), { status: 200, body: { ok: true }, calls: [] });
+  check("f: the write throws → still 200 (no retry from the agency)", (await run({ event: "item.created", item: rawTrend }, fake(true, { throws: true }))).status, 200);
+}
+
+section("(g) the writes against a fake admin; the queue");
+// a tiny in-memory PostgREST: select / insert / upsert / update with eq · neq · in · is · lte · lt · gt filters
+type Row = Record<string, unknown>;
+function fakeAdmin(tables: Record<string, Row[]>, pk: Record<string, string[]>) {
+  const ops: string[] = [];
+  const from = (table: string) => {
+    const filters: ((r: Row) => boolean)[] = [];
+    const fdesc: string[] = [];
+    let op: "select" | "insert" | "upsert" | "update" = "select";
+    let payload: Row | Row[] | null = null;
+    let ignoreDup = false;
+    let returning = false;
+    const rows = () => (tables[table] ??= []);
+    const keyOf = (r: Row) => (pk[table] ?? ["id"]).map((k) => String(r[k])).join("|");
+    const b = {
+      select() {
+        returning = true;
+        return b;
+      },
+      insert(p: Row | Row[]) {
+        op = "insert";
+        payload = p;
+        return b;
+      },
+      upsert(p: Row | Row[], o?: { ignoreDuplicates?: boolean }) {
+        op = "upsert";
+        payload = p;
+        ignoreDup = !!o?.ignoreDuplicates;
+        return b;
+      },
+      update(p: Row) {
+        op = "update";
+        payload = p;
+        return b;
+      },
+      eq(c: string, v: unknown) {
+        filters.push((r) => r[c] === v);
+        fdesc.push(`${c}=${v}`);
+        return b;
+      },
+      neq(c: string, v: unknown) {
+        filters.push((r) => r[c] !== v);
+        return b;
+      },
+      in(c: string, v: unknown[]) {
+        filters.push((r) => v.includes(r[c]));
+        fdesc.push(`${c} in ${v.length}`);
+        return b;
+      },
+      is(c: string, v: null) {
+        filters.push((r) => (r[c] ?? null) === v);
+        fdesc.push(`${c} is null`);
+        return b;
+      },
+      lte(c: string, v: string) {
+        filters.push((r) => Date.parse(String(r[c])) <= Date.parse(v));
+        fdesc.push(`${c}<=${v}`);
+        return b;
+      },
+      lt(c: string, v: string) {
+        filters.push((r) => Date.parse(String(r[c])) < Date.parse(v));
+        return b;
+      },
+      gt(c: string, v: number) {
+        filters.push((r) => Number(r[c]) > v);
+        return b;
+      },
+      order() {
+        return b;
+      },
+      limit() {
+        return b;
+      },
+      then(resolve: (v: { data: unknown; error: null }) => void) {
+        const match = rows().filter((r) => filters.every((f) => f(r)));
+        if (op === "select") return resolve({ data: match.map((r) => ({ ...r })), error: null });
+        if (op === "update") {
+          for (const r of match) Object.assign(r, payload);
+          ops.push(`update ${table} {${Object.keys(payload as Row).sort().join(",")}} where ${fdesc.join(" & ")} → ${match.length}`);
+          return resolve({ data: returning ? match.map((r) => ({ id: r.id })) : null, error: null });
+        }
+        const list = Array.isArray(payload) ? payload : [payload as Row];
+        for (const p of list) {
+          const had = rows().find((r) => keyOf(r) === keyOf(p));
+          if (had && (ignoreDup || op === "insert")) continue;
+          if (had) Object.assign(had, p);
+          else rows().push({ ...p });
+        }
+        ops.push(`${op} ${table} ${list.length}${ignoreDup ? " (ignore duplicates)" : ""}`);
+        return resolve({ data: null, error: null });
+      },
+    };
+    return b;
+  };
+  return { admin: { from } as unknown as SupabaseClient, ops, tables };
+}
+{
+  const f = fakeAdmin({ trending_items: [] }, {});
+  const c1 = await upsertItems(f.admin, [{ item: trend, raw: rawTrend }, { item: reel, raw: rawReel }, { item: empty, raw: rawEmpty }], {}, NOW);
+  check("g: first walk → 3 new, 2 pending (empty is skipped)", [c1.new, c1.changed, c1.unchanged, c1.pending], [3, 0, 0, [trend.id, reel.id]]);
+  check("g: one bulk insert, ON CONFLICT DO NOTHING", f.ops, ["upsert trending_items 3 (ignore duplicates)"]);
+  check("g: the rows", f.tables.trending_items.map((r) => [r.id, r.copy_status, r.media_count]), [[trend.id, "pending", 1], [reel.id, "pending", 1], [empty.id, "skipped", 0]]);
+  f.ops.length = 0;
+  f.tables.trending_items[0].copy_status = "done";
+  const c2 = await upsertItems(f.admin, [{ item: trend, raw: rawTrend }], {}, "2026-10-15T05:00:00.000Z");
+  check("g: the same again → seen only (one bulk seen bump)", [c2.unchanged, c2.pending, f.ops], [1, [], ["update trending_items {deleted_at,seen_at} where id in 1 → 1"]]);
+  f.ops.length = 0;
+  const newer = readItem({ ...rawTrend, updated_at: "2026-10-13T12:00:00.000Z", status: "done" })!;
+  const c3 = await upsertItems(f.admin, [{ item: newer, raw: { ...rawTrend, status: "done" } }], {}, NOW);
+  check("g: a newer version → a CONDITIONAL update (lte the new stamp), the copy stays done", [c3.changed, f.ops[0]?.includes("agency_updated_at<=2026-10-13T12:00:00.000Z"), f.tables.trending_items[0].copy_status, f.tables.trending_items[0].status], [1, true, "done", "done"]);
+  f.ops.length = 0;
+  const c4 = await upsertItems(f.admin, [{ item: trend, raw: rawTrend }], {}, NOW);
+  check("g: the older version afterwards (a late webhook) → never written over", [c4.unchanged, f.tables.trending_items[0].status, f.tables.trending_items[0].agency_updated_at], [1, "done", "2026-10-13T12:00:00.000Z"]);
+  check("g: markDeleted → deleted_at (row stays)", [await markDeleted(f.admin, trend.id, NOW), f.tables.trending_items.length, f.tables.trending_items[0].deleted_at], [true, 3, NOW]);
+  check("g: markDeleted twice → nothing more", await markDeleted(f.admin, trend.id, NOW), false);
+  await upsertItems(f.admin, [{ item: newer, raw: rawTrend }], {}, NOW);
+  check("g: listed again → alive", f.tables.trending_items[0].deleted_at, null);
+
+  // the highlights: a re-scrape (new files) → pending; one gone from the answer → removed_at
+  const fh = fakeAdmin({ trending_highlights: [] }, {});
+  const hl = (id: string, url: string, at: string): TrendingHighlight => ({ id, title: "Highlights", cover_url: null, original_url: "", scraped_at: at, scraped_by: "bot", media: [{ kind: "video", url, poster_url: null, duration_seconds: 3, taken_at: null, content_type: "video/mp4" }] });
+  const w1 = await upsertHighlights(fh.admin, { handle: "coral.sharon", network: "instagram" }, [hl("highlight:instagram:1", `${AG}/h/1.mp4`, "2026-10-03T05:00:00.000Z"), hl("highlight:instagram:2", `${AG}/h/2.mp4`, "2026-10-03T05:00:00.000Z")], NOW);
+  check("g: highlights → 2 new, both pending", [w1.new, w1.pending], [2, ["highlight:instagram:1", "highlight:instagram:2"]]);
+  fh.tables.trending_highlights.forEach((r) => (r.copy_status = "done"));
+  const w2 = await upsertHighlights(fh.admin, { handle: "coral.sharon", network: "instagram" }, [hl("highlight:instagram:1", `${AG}/h/1-new.mp4`, "2026-10-04T05:00:00.000Z")], NOW);
+  check("g: a re-scrape → pending; the one gone → removed", [w2.changed, w2.pending, w2.removed, fh.tables.trending_highlights.map((r) => [r.id, r.copy_status, r.removed_at])], [1, ["highlight:instagram:1"], 1, [["highlight:instagram:1", "pending", null], ["highlight:instagram:2", "done", NOW]]]);
+  const ph = planHighlight({ id: "h", handle: "a", network: "instagram", media: hl("h", `${AG}/x.mp4`, NOW).media, cover_url: `${AG}/c1.jpg`, scraped_at: NOW, copy_status: "done", copy_attempts: 0, removed_at: null }, { ...hl("h", `${AG}/x.mp4`, NOW), cover_url: `${AG}/c2.jpg` }, { handle: "a", network: "instagram" }, 0, NOW);
+  check("g: the same stories, a new cover → the copy stands, the cover copy is reset", [ph.copy_status, "cover_key" in ph && ph.cover_key], ["done", null]);
+
+  // the queue
+  const asked: { task: string; payload: unknown; key: string }[] = [];
+  let clock = Date.parse("2026-10-14T05:10:00.000Z");
+  setStoreDeps({ canTrigger: () => true, now: () => clock, trigger: async (task, payload, o) => (asked.push({ task, payload, key: String(o.idempotencyKey) }), { id: `run_${asked.length}` }) });
+  const ids = Array.from({ length: 60 }, (_, i) => `-100:${i}`);
+  check("g: 60 ids → 3 tasks of ≤ 25", [await enqueueCopies(null, ids), asked.map((a) => ((a.payload as { ids: string[] }).ids).length), asked.every((a) => a.task === "trending-copy")], [3, [COPY_CHUNK, COPY_CHUNK, 10], true]);
+  check("g: the same chunk in the same hour → the same key (one task)", copyKey("items", ids.slice(0, 25), clock) === asked[0].key, true);
+  check("g: …in any order", copyKey("items", [...ids.slice(0, 25)].reverse(), clock) === asked[0].key, true);
+  clock += 3_600_000;
+  check("g: the next hour → a new key", copyKey("items", ids.slice(0, 25), clock) === asked[0].key, false);
+  check("g: highlights go as { highlights }", (asked.length = 0, await enqueueCopies(null, ["highlight:instagram:1"], "highlights"), asked[0].payload), { highlights: ["highlight:instagram:1"] });
+  setStoreDeps({ canTrigger: () => false });
+  check("g: no TRIGGER_SECRET_KEY here → nothing queued, no throw", await enqueueCopies(null, ids), 0);
+  setStoreDeps({ canTrigger: () => true, trigger: async () => { throw new Error("down"); } });
+  check("g: a failed trigger → logged, no throw", await enqueueCopies(null, ["a"]), 0);
+  setStoreDeps(null);
+}
+
+section("(h) the copier (storeCopy.copyStored) with a fake copy + a fake admin");
+{
+  const { copyStored } = await import("@/lib/trending/storeCopy");
+  const { extOf } = await import("@/lib/trending/copy");
+  const asked: string[] = [];
+  let failNext = "";
+  const fakeCopy = (async (_u: string, reqs: { item: TrendingItem; which: number[] | "all" }[], o: { keyFor?: (it: TrendingItem, n: number, ext: string) => string } = {}) => {
+    const { item, which } = reqs[0];
+    const idx = which === "all" ? item.media.map((_, i) => i) : which;
+    if (failNext === item.id) throw new Error("@x: The feed's link to file 1 was refused (HTTP 403) — it has probably expired.");
+    return idx.map((n) => {
+      const key = o.keyFor!(item, n, extOf(item.media[n]));
+      asked.push(key);
+      return { id: item.id, url: `${OURS}/${key}`, kind: item.media[n].kind, width: 0, height: 0, seconds: null, name: "x", bytes: 100 + n };
+    });
+  }) as unknown as typeof import("@/lib/trending/copy").copyMany;
+  const deps = { copy: fakeCopy, poster: async (url: string) => `${url}.poster.jpg` };
+  const rowOf = (item: TrendingItem, raw: unknown, over: Row = {}): Row => ({ ...itemColumns(item, raw), copy_status: "pending", copy_attempts: 0, files: null, deleted_at: null, ...over });
+  const f = fakeAdmin({ trending_items: [rowOf(trend, rawTrend), rowOf(reel, rawReel, { copy_status: "failed", copy_attempts: 3 }), rowOf(empty, rawEmpty, { copy_status: "skipped" })] }, {});
+  const s1 = await copyStored(f.admin, { ids: [trend.id, reel.id, empty.id, "gone:1"] }, () => {}, deps);
+  check("h: pending → done; failed ×3 → left; skipped → left; unknown id → skipped", [s1.done, s1.failed, s1.skipped], [1, 0, 3]);
+  const t = f.tables.trending_items[0];
+  check("h: the shared key, the row's files", [asked, t.copy_status, (t.files as StoredFile[]).map((x) => [x.n, x.key, x.src, x.bytes, x.poster_url?.endsWith(".mp4.poster.jpg")])], [
+    ["trending/telegram/-1004285810078_3095/0.mp4"], "done", [[0, "trending/telegram/-1004285810078_3095/0.mp4", `${AG}/t/3095.mp4`, 100, true]],
+  ]);
+  // the agency swaps the file (a newer version) → the writer flips pending → the copier puts it under index 1, the old key stays
+  asked.length = 0;
+  const newer = readItem({ ...rawTrend, updated_at: "2026-10-13T12:00:00.000Z", media: [{ ...rawTrend.media[0], url: `${AG}/t/3095-v2.mp4` }] })!;
+  await upsertItems(f.admin, [{ item: newer, raw: { ...rawTrend, updated_at: "2026-10-13T12:00:00.000Z", media: [{ ...rawTrend.media[0], url: `${AG}/t/3095-v2.mp4` }] } }], {}, NOW);
+  check("h: the media changed → pending, the old files still on the row", [t.copy_status, (t.files as StoredFile[]).length], ["pending", 1]);
+  await copyStored(f.admin, { ids: [trend.id] }, () => {}, deps);
+  check("h: re-copied under a NEW index (1), the old key not rewritten", [asked, (t.files as StoredFile[]).map((x) => x.n), t.copy_status], [["trending/telegram/-1004285810078_3095/1.mp4"], [1], "done"]);
+  check("h: the URL choice now answers the new copy", chooseMedia(newer.media, t.files as StoredFile[])[0].url, `${OURS}/trending/telegram/-1004285810078_3095/1.mp4`);
+  // a failure → failed, attempts + 1, the words; the task goes on
+  f.tables.trending_items[1].copy_status = "pending";
+  f.tables.trending_items[1].copy_attempts = 0;
+  failNext = reel.id;
+  const s2 = await copyStored(f.admin, { ids: [reel.id] }, () => {}, deps);
+  const r = f.tables.trending_items[1];
+  check("h: a refused link → failed, attempts 1, the words kept", [s2.failed, r.copy_status, r.copy_attempts, String(r.copy_error).includes("HTTP 403")], [1, "failed", 1, true]);
+  // a row the webhook changed meanwhile: the copier's write is conditional on the version it read
+  failNext = "";
+  r.copy_status = "pending";
+  const realThen = f.admin.from;
+  let bumped = false;
+  (f.admin as unknown as { from: typeof realThen }).from = ((table: string) => {
+    const b = realThen(table) as unknown as { then: (res: (v: unknown) => void) => void };
+    const then = b.then.bind(b);
+    b.then = (res) => {
+      if (!bumped && table === "trending_items") {
+        bumped = true;
+        return then((v) => (r.agency_updated_at = "2026-10-20T00:00:00.000Z", res(v)));
+      }
+      return then(res);
+    };
+    return b;
+  }) as unknown as typeof realThen;
+  const s3 = await copyStored(f.admin, { ids: [reel.id] }, () => {}, deps);
+  check("h: changed meanwhile → not marked done (left pending for its own task)", [s3.changed, r.copy_status], [1, "pending"]);
+}
+
+console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);
+process.exit(fail ? 1 : 0);

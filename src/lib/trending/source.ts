@@ -2,7 +2,7 @@
 // One interface, two sources: the agency's read API (agency.ts) when TRENDING_API_URL is set, else a
 // deterministic stand-in built from the signed-in user's own storage (mock.ts) — Adam's API is not
 // ready yet, and the page, the routes and the copy all run against the same shape either way.
-// Env names (values never logged): TRENDING_API_URL, TRENDING_API_KEY (agency.ts).
+// Env names (values never logged): TRENDING_API_URL, TRENDING_API_KEY (agency.ts), TRENDING_SOURCE (agency | store — T1).
 
 import type {
   TrendingItem,
@@ -16,8 +16,9 @@ import type {
   TrendingSourceKind,
   TrendingStatus,
 } from "@/lib/trending/types";
-import { agencySource } from "@/lib/trending/agency";
+import { agencyConfigured, agencySource } from "@/lib/trending/agency";
 import { mockSource } from "@/lib/trending/mock";
+import { storedSource } from "@/lib/trending/stored";
 
 export { TrendingSourceError } from "@/lib/trending/errors";
 
@@ -56,7 +57,11 @@ export interface TrendingHighlightsSource {
 export type TrendingFeed = TrendingSource & TrendingHighlightsSource;
 
 /** The source for this user's request: the agency when TRENDING_API_URL AND TRENDING_API_KEY are set
- *  (the URL alone can't be called — Fable, 2026-09-30: the URL landed in .env.local before Adam's key), else the mock. */
+ *  (the URL alone can't be called — Fable, 2026-09-30: the URL landed in .env.local before Adam's key), else the mock.
+ *  The store (T1, 2026-10-14 — docs/TRENDING.md "Stored (T1)"): with the agency configured AND `TRENDING_SOURCE=store`,
+ *  the stored copy of the agency's feed (stored.ts; its kind stays "agency"). `TRENDING_SOURCE` defaults to agency —
+ *  Fable flips it on Vercel once the backfill has run. */
 export function getSource(userId: string): TrendingFeed {
-  return process.env.TRENDING_API_URL && process.env.TRENDING_API_KEY ? agencySource() : mockSource(userId);
+  if (!agencyConfigured()) return mockSource(userId);
+  return process.env.TRENDING_SOURCE?.trim().toLowerCase() === "store" ? storedSource() : agencySource();
 }

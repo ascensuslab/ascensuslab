@@ -79,12 +79,16 @@ export type WorkerDeps = {
   now: () => number;
 };
 
-const defaultTrigger: TriggerFn = async (taskId, payload, options) => {
-  // loaded on the first wake only (tick mode never loads the SDK); TRIGGER_SECRET_KEY is the SDK's own env
+/** The one way the app triggers a Trigger.dev task: wakeRun below, and the trending store's copies + walks
+ *  (src/lib/trending/store.ts enqueueCopies, T1 2026-10-14). The SDK is loaded on the first trigger only (tick mode
+ *  never loads it); TRIGGER_SECRET_KEY is the SDK's own env (inside a task the platform provides it). */
+export async function triggerTask(taskId: string, payload: unknown, options: Record<string, unknown>): Promise<{ id: string }> {
   const { tasks } = await import("@trigger.dev/sdk");
-  const h = await tasks.trigger(taskId, payload, options);
+  const h = await tasks.trigger(taskId, payload as never, options as never);
   return { id: h.id };
-};
+}
+
+const defaultTrigger: TriggerFn = (taskId, payload, options) => triggerTask(taskId, payload, options);
 
 let override: Partial<WorkerDeps> | null = null;
 /** The golden: a fake trigger / env / clock. null = back to the real ones. */

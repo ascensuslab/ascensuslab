@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
+import { createAdminClient } from "@/lib/supabase/server";
+import { enqueueCopies, markDeleted, upsertItem, upsertProfile } from "@/lib/trending/store";
+import { handleWebhook } from "@/lib/trending/webhook";
 
 // Trending (2026-09-30, PLAN.md §4) — the agency's push, as promised to Adam this morning:
 //   POST /api/trending/webhook · Authorization: Bearer <TRENDING_WEBHOOK_SECRET>
@@ -17,10 +20,11 @@ import { timingSafeEqual } from "node:crypto";
 // profile.updated <network>:<handle> models 2"). Nothing is stored: the app reads a profile's models live (the profiles
 // list, a reel's profile_models — U6), so there is no copy to refresh. Any OTHER event is ignored with a 200 { ok: true,
 // ignored: true } (the agency: "please ignore any unknown event value"); a malformed body is still a 400.
-
-const EVENTS = new Set(["item.created", "item.updated", "item.deleted"]);
-const PROFILE_EVENT = "profile.updated";
-const clean = (s: string, n = 80) => s.replace(/[^\w.:@-]/g, "_").slice(0, n);
+// T1 (2026-10-14, BRIEF §3 — docs/TRENDING.md "Stored (T1)"): the webhook now WRITES the store — item.created / updated
+// → the row (+ its copy queued on the worker), item.deleted → deleted_at (row + files stay), profile.updated → the
+// profile row. The logic is src/lib/trending/webhook.ts handleWebhook (the store golden runs it with fakes); the answers
+// and the log lines are unchanged; a write that fails is logged and still a 200 (the agency never retries — the daily
+// walk completes the store).
 
 function bearerOk(header: string | null): boolean {
   const expected = process.env.TRENDING_WEBHOOK_SECRET;
@@ -35,26 +39,16 @@ export async function POST(req: NextRequest) {
   if (!bearerOk(req.headers.get("authorization"))) {
     return NextResponse.json({ error: "bad bearer" }, { status: 401 });
   }
-  const body = (await req.json().catch(() => null)) as { event?: unknown; item?: unknown; profile?: unknown } | null;
-  if (!body || typeof body.event !== "string" || !body.event.trim()) {
-    return NextResponse.json({ error: "the body is { event, item } or { event, profile }" }, { status: 400 });
-  }
-  if (body.event === PROFILE_EVENT) {
-    const p = body.profile && typeof body.profile === "object" ? (body.profile as { handle?: unknown; network?: unknown; models?: unknown }) : null;
-    const handle = typeof p?.handle === "string" ? p.handle : "";
-    if (!handle || handle.length > 200) return NextResponse.json({ error: "profile.handle missing" }, { status: 400 });
-    const network = typeof p?.network === "string" ? p.network : "?";
-    const models = Array.isArray(p?.models) ? p.models.length : 0;
-    console.info(`trending webhook: ${PROFILE_EVENT} ${clean(network, 20)}:${clean(handle)} models ${models}`);
-    return NextResponse.json({ ok: true });
-  }
-  if (!EVENTS.has(body.event)) {
-    console.info(`trending webhook: ignored event ${clean(body.event, 40)}`);
-    return NextResponse.json({ ok: true, ignored: true });
-  }
-  const item = body.item && typeof body.item === "object" ? (body.item as { id?: unknown }) : null;
-  const id = typeof item?.id === "string" || typeof item?.id === "number" ? String(item.id) : "";
-  if (!id || id.length > 200) return NextResponse.json({ error: "item.id missing" }, { status: 400 });
-  console.info(`trending webhook: ${body.event} ${id.replace(/[^\w.:-]/g, "_").slice(0, 80)}`);
-  return NextResponse.json({ ok: true });
+  const body = await req.json().catch(() => null);
+  // made on the first write (inside handleWebhook's try: a server with no database still answers 200 + a log line)
+  let admin: ReturnType<typeof createAdminClient> | null = null;
+  const db = () => (admin ??= createAdminClient());
+  const a = await handleWebhook(body, {
+    upsertItem: (item, raw) => upsertItem(db(), item, raw),
+    markDeleted: (id) => markDeleted(db(), id),
+    upsertProfile: (raw) => upsertProfile(db(), raw),
+    enqueueCopies: (ids) => enqueueCopies(admin, ids),
+    log: (line) => console.info(line),
+  });
+  return NextResponse.json(a.body, { status: a.status });
 }

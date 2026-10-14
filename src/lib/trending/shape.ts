@@ -146,8 +146,10 @@ function readMedia(v: unknown): TrendingMedia | null {
 export type SkipReason = { id: string; reason: string };
 
 /** One item, or null (with the reason to `skip`) when it can't be shown: no usable id, an unknown type,
- *  a network that isn't a slug, or no readable file. */
-export function readItem(v: unknown, skip?: (s: SkipReason) => void): TrendingItem | null {
+ *  a network that isn't a slug, or no readable file. `opts.keepEmpty` (the store, T1 2026-10-14): an item with no
+ *  readable file is still read — `media: []` — so the store keeps its row (copy_status 'skipped', never listed); every
+ *  other reason still answers null. */
+export function readItem(v: unknown, skip?: (s: SkipReason) => void, opts?: { keepEmpty?: boolean }): TrendingItem | null {
   const o = obj(v);
   const id = str(o.id) || (typeof o.id === "number" ? String(o.id) : "");
   const no = (reason: string) => {
@@ -160,7 +162,7 @@ export function readItem(v: unknown, skip?: (s: SkipReason) => void): TrendingIt
   const network = str(o.network).trim().toLowerCase();
   if (!NETWORK_RE.test(network)) return no("no network");
   const media = (Array.isArray(o.media) ? o.media : []).map(readMedia).filter((m): m is TrendingMedia => m !== null);
-  if (media.length === 0) return no("no media");
+  if (media.length === 0 && !opts?.keepEmpty) return no("no media");
   const created = str(o.created_at);
   if (!Number.isFinite(Date.parse(created))) return no("no created_at");
   const updated = str(o.updated_at);
@@ -194,6 +196,14 @@ export function readItem(v: unknown, skip?: (s: SkipReason) => void): TrendingIt
     // a profile reel's copy of its profile's models (U6, 2026-10-12): passed through as the names are read, only when sent
     ...(Array.isArray(o.profile_models) ? { profile_models: readNames(o.profile_models) } : {}),
   };
+}
+
+/** The two fields of an agency item the page never shows but the store keeps (T1, 2026-10-14): `notes[]` (as sent —
+ *  strings or objects, ≤ 50) and `unavailable_reason` (the live feed's word for `media: []`). */
+export function readItemExtras(v: unknown): { notes: unknown[]; unavailable_reason: string | null } {
+  const o = obj(v);
+  const reason = str(o.unavailable_reason).trim();
+  return { notes: Array.isArray(o.notes) ? o.notes.slice(0, 50) : [], unavailable_reason: reason ? reason.slice(0, 500) : null };
 }
 
 /** The source rule (Adam, 2026-10-03): the Trending tab shows everything but a followed profile's own items

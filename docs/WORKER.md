@@ -94,6 +94,22 @@ build: {
 ```
 Then `npm run trigger:deploy` (prod), set the env above, then `WORKFLOWS_WORKER=trigger` + `TRIGGER_SECRET_KEY` on Vercel.
 
+## The trending store's tasks (T1, 2026-10-14 — docs/TRENDING.md "Stored (T1)")
+- **`trending-copy`** (`src/trigger/trendingCopy.ts`): payload `{ ids?, highlights?, avatars? }` (≤ 25),
+  `queue: { name: "trending-copy" }`, `concurrency: { total: 4 }` (the runs keep 16 of the 20), `maxDuration: 1800`.
+  It is triggered by `src/lib/trending/store.ts enqueueCopies` (the webhook, the walk, a highlights read) through
+  `worker.ts triggerTask`, with idempotencyKey `trending-copy:<kind>:<hash of the ids>:<hour>` and a TTL of 1 h. It
+  copies agency files to R2 through `copy.ts` and makes posters (ffmpeg — the image's extension already serves it).
+- **`trending-reconcile`** (`src/trigger/trendingReconcile.ts`): payload `{ full?, maxItems? }`, one at a time,
+  `maxDuration: 3600`. It is the walk, `src/lib/trending/reconcile.ts`. `{ full: true }` is the backfill
+  (`npm run trending:backfill`).
+- **`trending-reconcile-daily`**: `schedules.task` with `cron: "0 5 * * *"`. It triggers `trending-reconcile { full: false }`
+  (idempotencyKey per day). A scheduled task's payload is the schedule's, so the walk is a task of its own.
+- Env on Trigger.dev, on top of the list above (names only — Fable sets them): `TRENDING_API_URL`, `TRENDING_API_KEY`;
+  optional `TRENDING_MAX_COPY_BYTES`. Supabase and R2 are already listed. On Vercel, `TRENDING_SOURCE=store` flips the
+  read path once the backfill has run (default agency). `TRIGGER_SECRET_KEY` (already there for the worker) lets the
+  webhook queue copies.
+
 ## Known edges
 - A task that exits (paused, finished) and a new wake in the **same minute** share the idempotency key: the wake gets the
   finished task back and the run waits for the stuck net (10 min). E.g. `continue_run` within the minute of the pause.

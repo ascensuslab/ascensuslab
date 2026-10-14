@@ -247,6 +247,19 @@ async function highlights(handle: string, q: { network?: string; maxAgeMs?: numb
   return page;
 }
 
+/** The agency's API is configured here (TRENDING_API_URL + TRENDING_API_KEY — source.ts getSource's rule) */
+export const agencyConfigured = (): boolean => !!process.env.TRENDING_API_URL && !!process.env.TRENDING_API_KEY;
+
+/** The store's walk (T1, 2026-10-14 — src/lib/trending/reconcile.ts): one GET of the agency's API through the same
+ *  client (key, timeout, the error words), the answer RAW — the walk reads every row through shape.ts itself, because it
+ *  keeps the agency's row as received. 404 → null (a profile no longer followed); any other failure throws. */
+export async function agencyGet(path: string): Promise<unknown | null> {
+  const a = await call("GET", path);
+  if (a.status === 404) return null;
+  if (a.status !== 200 || !a.data) fail(a, "walk");
+  return a.data;
+}
+
 export function agencySource(): TrendingFeed {
   return {
     kind: "agency",
