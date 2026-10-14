@@ -219,7 +219,7 @@ function Screen({ id, model, presetParam, runParam }: { id: string; model: strin
 
   // ── presets and values ──
   const presets: PresetCard[] = useMemo(() => (st.lib && openRef ? presetsOf({ ref: openRef, id: st.meta.id, slug: st.def.slug ?? null }, st.lib.presets) : []), [st.lib, openRef, st.meta.id, st.def.slug]);
-  const rv = useRunValues({ inputs: st.def.inputs, presets, workflowRef: openRef, presetParam, onSaved: st.actions.reloadLib, onDropped: st.actions.dropPreset, onRenamed: st.actions.renamePresetHere });
+  const rv = useRunValues({ inputs: st.def.inputs, presets, workflowRef: openRef, presetParam, onSaved: st.actions.reloadLib, onDropped: st.actions.dropPreset, onRenamed: st.actions.renamePresetHere, characters: st.characters });
 
   // ── the hand-off (a "Run again", a "Send to Run") and ?run=1: the popover opens ──
   const sheet = useRunSheet();

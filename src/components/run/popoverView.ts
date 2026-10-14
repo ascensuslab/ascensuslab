@@ -53,6 +53,9 @@ export function tileClock(sec: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 const money2 = (usd: number) => `$${(Math.round(usd * 100) / 100).toFixed(2)}`;
+/** below a cent: as many decimals as the first digit needs ("$0.0049") — pricing.ts fmtUsdTiny's rule, inlined to keep
+ *  this module free of the pricing tables */
+const fmtUsdTiny = (usd: number) => `$${usd.toFixed(Math.min(8, Math.max(4, -Math.floor(Math.log10(usd)))))}`;
 /** a tile's tooltip: "12 s · ≈ $0.74" (the length alone while nothing prices it) */
 export const tileTip = (sec: number, usd: number | null) => (usd && usd > 0 ? `${Math.round(sec)} s · ≈ ${money2(usd)}` : `${Math.round(sec)} s`);
 /** "21 of 36 picked · 4 min 9 s" */
@@ -146,7 +149,8 @@ export function estimateLines(steps: readonly EstStep[], names: readonly LineSte
     const usd = Math.round(a.usd * 100) / 100;
     const label = a.perSec !== null ? `${a.name} · ${Math.round(a.secs)} s × ${fmtUnit(a.perSec)}` : `${a.name} · ${a.calls} × ${fmtUnit(a.calls ? a.usd / a.calls : a.usd)}`;
     const perClip = Array.from({ length: n }, (_, i) => (a.perSec !== null ? (seconds[i] > 0 ? seconds[i] : 0) * a.perSec : a.usd / n));
-    return { label, usd, amount: money2(usd), paidBy: a.paidBy, perClip };
+    // a line that costs but rounds to a zero says its real figure ("$0.0049" — V1's one Gemini call): a zero is never shown
+    return { label, usd, amount: usd > 0 || !(a.usd > 0) ? money2(usd) : fmtUsdTiny(a.usd), paidBy: a.paidBy, perClip };
   });
   // the biggest line first (the prototype: the video model, then the LLM)
   lines.sort((a, b) => b.usd - a.usd);

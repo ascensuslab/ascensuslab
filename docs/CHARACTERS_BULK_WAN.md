@@ -657,3 +657,16 @@ Misc (`props`) stays the default; any clip may carry its OWN list instead. No mi
 - **Gate**: `npm run wan:golden` also runs "bulk per-clip checks" (readClipLooks / resolveClipLooks / the snapshot /
   wanItemJob tokens / the per-clip cap / Reuse round trip / wanBatchBody / the select-many setters) after the 7 prompt
   cases, which are unchanged: "7/7 prompts byte for byte · 7/7 upload orders" then "41/41 bulk per-clip checks".
+
+## The saved look (V1, 2026-10-14)
+A character's `settings` (jsonb, no migration) gains `body?: { sizes, bust, waist, hips, butt, fitLine, naturalButt,
+clingyFabric, skinLine, handsLine }` — the one-call Video's body inputs (docs/WAN30_PORT.md "One call (V1)";
+`src/lib/bodyLook.ts`). Edited in the settings sheet ("…" on the character page, the **Body** group: Body sizes
+Use sizes / Picture only, the four size selects — off while Picture only —, the five lines), saved with her other
+defaults. Writers: `settings.body` given = checked whole (`checkBodyLook`; missing keys take the defaults); `null` = cleared;
+**absent = the stored look stays** (`updateCharacter` keeps it — the MCP's `character_update`, which cannot set a look,
+never wipes it). Prefilled wherever a run of `builtin:video` starts with her: the Run popover (`useRunValues`: defaults
+< preset < her look < the edits), the Copy sheet and every route run (the run route fills an item without body inputs —
+the settings line says "body: …"), MCP `run_workflow` (the same function). No look = picture only.
+Elena's look (bust massive · waist thin · hips wide · butt big, the lines on, clingy off) is seeded by Fable (the SQL in
+`opus5-changes/2026-10-14-trending-hub/v1/NOTES.md`).

@@ -9,6 +9,10 @@
 // once, the defaults for her videos 600 ms after the last change (one PATCH after another), "Saving…" / "Saved · 21:40"
 // / why not; the default outfit = the Library (openLibrary, "Picking an outfit for {name}", None = no default outfit);
 // Delete asks first (her references go, her videos stay without a character, files stay in storage).
+// V1 (2026-10-14, the one-call Video): a "Body" group — her saved look (characters.settings.body, src/lib/bodyLook.ts):
+// Body sizes (Use sizes / Picture only), the four size selects (the port contract's words; off while Picture only)
+// and the five standard lines; saved with the other defaults (600 ms), prefilled wherever a run starts with her. No
+// look saved = Picture only (the group shows BODY_DEFAULTS until the first change writes one).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -23,10 +27,11 @@ import {
   type CharacterPatch,
   type CharacterWithAssets,
 } from "@/lib/characters";
+import { BODY_DEFAULTS, BODY_SIZE_MODES, BODY_SWITCHES, BODY_WORDS_UI, bodySizesOf, type BodyLook } from "@/lib/bodyLook";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
-import type { WanGender, WanRatio, WanResolution } from "@/lib/wan/types";
+import { WAN_SCALES, type WanGender, type WanRatio, type WanResolution } from "@/lib/wan/types";
 import { LIBRARY_TOP, librarySlug, normalizeFolder, type WardrobeItem } from "@/lib/wardrobe";
 import { GenderSeg } from "./Characters";
 import { CH_COPY } from "./characterModel";
@@ -58,16 +63,21 @@ export const SET_COPY = {
   del: "Delete character…",
 } as const;
 
-type Defaults = { notes: string; extra: string; resolution: WanResolution; ratio: WanRatio; describe: boolean };
+/** `body` null = no look saved (shown as BODY_DEFAULTS; written only once it is changed) */
+type Defaults = { notes: string; extra: string; resolution: WanResolution; ratio: WanRatio; describe: boolean; body: BodyLook | null };
 const toDefaults = (c: CharacterWithAssets): Defaults => ({
   notes: c.notes ?? "",
   extra: c.extra ?? "",
   resolution: c.settings?.resolution ?? "480p",
   ratio: c.settings?.ratio ?? "adaptive",
   describe: c.settings?.describe === true,
+  body: c.settings?.body ?? null,
 });
 const sameDefaults = (a: Defaults, b: Defaults) =>
-  a.notes === b.notes && a.extra === b.extra && a.resolution === b.resolution && a.ratio === b.ratio && a.describe === b.describe;
+  a.notes === b.notes && a.extra === b.extra && a.resolution === b.resolution && a.ratio === b.ratio && a.describe === b.describe &&
+  JSON.stringify(a.body) === JSON.stringify(b.body);
+/** the size mode's label: "Use sizes" / "Picture only" */
+const modeLabel = (m: string) => m.charAt(0).toUpperCase() + m.slice(1);
 const SAVE_DELAY_MS = 600;
 const pron = (g: WanGender) => (g === "man" ? { her: "him", Her: "His", pos: "his" } : { her: "her", Her: "Her", pos: "her" });
 const hhmm = (iso: string | null | undefined) => {
@@ -128,7 +138,12 @@ export default function CharacterSettings({ c, onSaved, onClose, onReload }: {
         if (draftRef.current === d) putDraft(null);
         return;
       }
-      const ok = await patchRef.current({ notes: d.notes, extra: d.extra, settings: { resolution: d.resolution, ratio: d.ratio, describe: d.describe } });
+      const ok = await patchRef.current({
+        notes: d.notes,
+        extra: d.extra,
+        // the look only once there is one (absent = the stored one stays — the server keeps it)
+        settings: { resolution: d.resolution, ratio: d.ratio, describe: d.describe, ...(d.body ? { body: d.body } : {}) },
+      });
       if (ok && draftRef.current === d) putDraft(null);
     });
   }, []);
@@ -233,6 +248,9 @@ export default function CharacterSettings({ c, onSaved, onClose, onReload }: {
   }
 
   const shown = draft ?? toDefaults(c);
+  const body = shown.body ?? BODY_DEFAULTS;
+  const editBody = (p: Partial<BodyLook>) => edit({ body: { ...body, ...p } });
+  const pictureOnly = body.sizes === "picture only";
   const avatar = characterAvatar(c);
   const outfit = c.default_outfit;
   const p = pron(c.gender);
@@ -358,6 +376,41 @@ export default function CharacterSettings({ c, onSaved, onClose, onReload }: {
             <input type="checkbox" checked={shown.describe} onChange={() => edit({ describe: !shown.describe })} />
             {SET_COPY.describe}
           </label>
+        </div>
+
+        <div className="fld" data-testid="character-body">
+          <span className="l">{BODY_WORDS_UI.group}</span>
+          <div className="sub">
+            <span>{BODY_WORDS_UI.sizes}</span>
+            <div className="ch-seg" role="radiogroup" aria-label="body sizes">
+              {BODY_SIZE_MODES.map((m) => (
+                <button key={m} type="button" role="radio" aria-checked={body.sizes === m} className={body.sizes === m ? "on" : undefined} onClick={() => editBody({ sizes: m })}>
+                  {modeLabel(m)}
+                </button>
+              ))}
+            </div>
+            <span className="hint">{BODY_WORDS_UI.sizesHint}</span>
+          </div>
+          <div className="quad">
+            {WAN_SCALES.map((scale) => (
+              <label key={scale} className={pictureOnly ? "sub off" : "sub"}>
+                <span>{BODY_WORDS_UI[scale]}</span>
+                <select className="ch-field sel" aria-label={scale} value={body[scale]} disabled={pictureOnly} onChange={(e) => editBody({ [scale]: e.target.value } as Partial<BodyLook>)}>
+                  {bodySizesOf(scale).map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+          {BODY_SWITCHES.map((k) => (
+            <label key={k} className="check">
+              <input type="checkbox" checked={body[k]} onChange={() => editBody({ [k]: !body[k] } as Partial<BodyLook>)} />
+              {BODY_WORDS_UI[k]}
+            </label>
+          ))}
         </div>
       </div>
       <div className="foot">

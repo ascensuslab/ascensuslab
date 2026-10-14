@@ -360,8 +360,13 @@ typed from those modules) and each imported on first use.
     `when?`; a field wired to an earlier step reads `"<from step x>"`, to an input `"<from input x>"`), `scripts` (every
     script step: `key`, `title`, `inputs` / `outputs` (keys), `lines`, `when?`; the code is in `definition`), and `line`.
   - **The steps in words**: an llm step in `steps` carries `model` + `name` ("Who is who · Gemini 3.8 Flash"); `line` = the
-    calls in order with consecutive calls on one model folded and the free steps counted ("Gemini 3.8 Flash × 2 → Wan 3.0 +
-    8 free steps").
+    calls in order with consecutive calls on one model folded and the free steps counted ("Who is who · Gemini 3.8 Flash →
+    Wan 3.0 + 7 free steps" for the one-call Video, V1 2026-10-14).
+  - **The Video's body (V1, 2026-10-14)**: `builtin:video` makes ONE Gemini call; the body is inputs — `sizes` (`use
+    sizes` | `picture only`), `bust` / `waist` / `hips` / `butt`, `fitLine` · `naturalButt` · `clingyFabric` · `skinLine` ·
+    `handsLine`, plus `instructions` for the analysis. `run_workflow` (and the run route) fill an item — or a single run —
+    that gives no body input itself with its character's saved look (`characters.settings.body`; none = picture only);
+    the agent leaves them out unless the owner asks for another body (`src/lib/bodyLook.ts` withSavedLooks).
   - **A run shows every call**: `get_run` / `wait_for_run` (and run_workflow / cancel_run / continue_run) lift an llm step's
     `request` (the body as sent: `model`, `messages` with each file as `{type, file, bytes, mime, width?, height?,
     seconds?}` — no data URLs —, `temperature`, `response_format` …) and `response` (`{content, finish_reason, model,

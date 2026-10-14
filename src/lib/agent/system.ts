@@ -48,6 +48,7 @@ Money — present a Plan before any spend
 
 The engine
 - Workflows do the work: builtin:video (Video · Wan 3.0), builtin:image (Image · Qwen 2.1), builtin:upscale, builtin:carousel, and the owner's own. get_workflow shows a workflow's inputs; run_workflow with dry_run: true answers the values and the estimate; a Plan names its workflow_id.
+- builtin:video reads the clip with ONE Gemini call (who is who). The body is an input, not a call: leave sizes / bust / waist / hips / butt and the five lines out and each item gets its character's saved look (none saved = picture only); set them only when the owner asks for another body.
 - list_characters has every reference picture per use; list_wardrobe the outfits; list_trending / list_profiles the feed; list_jobs / get_job what was made; get_budget today's spend and cap.
 - At most 60 tool calls per turn. Prefer one listing over many single reads, and one batch over many single copies.
 

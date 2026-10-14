@@ -5,13 +5,13 @@
 //   A  the input → component mapping (each system workflow's inputs, by type then widget) + the generic types
 //   B  the Advanced fold, the form's rows (Resolution · Length · Ratio · Sound share one), the phone's fold line
 //   C  the header's step chips in product words (the model's name, never its id; consecutive LLM steps on one model
-//      folded "Gemini 3.8 Flash × 2"; the free steps — scripts too — NOT shown: no "+ 8 free steps", FR 2026-10-07),
+//      folded "× n" when consecutive; the video has one call; the free steps — scripts too — NOT shown: no "+ 7 free steps", FR 2026-10-07),
 //      the LLM switch (isGatedLlmStep, switchCard: the card
 //      titled by its input's own label "Analyze the clip with Gemini · Gemini 3.8 Flash"), the sources hold no
 //      "Prompt" + " enhance" (S4b, RAW 2026-10-07 — the old switch's name is gone everywhere)
 //   D  the blocked reasons in the design's order (Add the clip · Pick a character · Fill in … · the upload · No key)
 //   E  the cost line's words from the route's dry-run estimate (one clip, 12 clips, Upscale, Carousel, Image, none)
-//   F  Save as preset: what is kept, "values saved: 10 of 14 · … stay empty", the foot line
+//   F  Save as preset: what is kept, "values saved: 20 of 25 · … stay empty", the foot line
 //   G  the list staging: the scope lines, the selection line, "12 clips · 2:26 total", Run 12 clips, the toast
 //   H  the form ↔ the run's values (FieldRow's texts → numbers / JSON, empties left out, a bad seed named)
 //   P  Hairline (slice U3a, 2026-10-12 — design/handoff-agent-2026-10-12/CHANGES.md §8.9): the Run popover's pure parts
@@ -105,6 +105,17 @@ check("A video", map(VIDEO), {
   props: "misc",
   notes: "notes",
   extra: "text",
+  instructions: "notes",
+  sizes: "seg",
+  bust: "seg",
+  waist: "seg",
+  hips: "seg",
+  butt: "seg",
+  fitLine: "check",
+  naturalButt: "check",
+  clingyFabric: "check",
+  skinLine: "check",
+  handsLine: "check",
   describe: "check",
   analyze: "enhance",
   resolution: "seg",
@@ -173,21 +184,28 @@ check("B rows video", formRows(VIDEO.inputs).map((r) => r.map((i) => i.key)), [
   ["characters"],
   ["backgroundId", "props"],
   ["notes"],
+  ["instructions"],
+  ["sizes", "bust", "waist", "hips", "butt"],
+  ["fitLine"],
+  ["naturalButt"],
+  ["clingyFabric"],
+  ["skinLine"],
+  ["handsLine"],
   ["describe"],
   ["analyze"],
   ["resolution", "duration", "ratio", "audio"],
 ]);
 check("B rows image", formRows(IMAGE.inputs).map((r) => r.map((i) => i.key)), [["photo"], ["characterId"], ["outfitId"], ["extras"], ["task"], ["steps", "batch"]]);
 const pf = phoneFold(VIDEO.inputs);
-check("B phone video", [pf.main.map((i) => i.key), pf.label], [["clip", "characters", "notes", "analyze", "resolution"], "Length · Ratio · Sound · Advanced 6"]);
+check("B phone video", [pf.main.map((i) => i.key), pf.label], [["clip", "characters", "notes", "instructions", "sizes", "analyze"], "Bust · Waist · Hips · Butt · Resolution · Length · Ratio · Sound · Advanced 11"]);
 check("B phone upscale (nothing folds)", phoneFold(UPSCALE.inputs).label, "");
 check("B phone image", phoneFold(IMAGE.inputs).label, "Batch · Advanced 6");
 
 // ── C · the step chips, the LLM switch ──
-check("C video (the free steps not shown — FR)", stepChips(VIDEO.steps, LLM).line, "Gemini 3.8 Flash × 2 → Wan 3.0");
+check("C video (the free steps not shown — FR)", stepChips(VIDEO.steps, LLM).line, "Gemini 3.8 Flash → Wan 3.0");
 check("C video parts (`free` counts the left-out steps; nothing prints it)", (({ chips, free, appName }) => ({ chips, free, appName }))(stepChips(VIDEO.steps, LLM)), {
-  chips: ["Gemini 3.8 Flash × 2", "Wan 3.0"],
-  free: 8,
+  chips: ["Gemini 3.8 Flash", "Wan 3.0"],
+  free: 7,
   appName: "Gemini 3.8 Flash",
 });
 check("C video, the catalog not read yet: the same words (the name read off the id)", stepChips(VIDEO.steps).line, stepChips(VIDEO.steps, LLM).line);
@@ -201,8 +219,8 @@ check("C carousel", stepChips(CAROUSEL.steps, LLM).line, "Gemini 3.8 Flash → N
   check("C FR: a workflow of free steps only — no chips, no line", [freeOnly.chips, freeOnly.line], [[], ""]);
 }
 check("C an LLM step's own title never stands for its model", [VIDEO.steps.filter((s) => s.kind === "llm").map((s) => s.title), VIDEO.steps.filter((s) => s.kind === "llm").map((s) => stepModelName(s, LLM))], [
-  ["Who is who", "Body sizes"],
-  ["Gemini 3.8 Flash", "Gemini 3.8 Flash"],
+  ["Who is who"],
+  ["Gemini 3.8 Flash"],
 ]);
 check("C untitled steps never show an id", stepChips([{ key: "a", kind: "model", with: { model: "alibaba/wan-3.0-prime/x" } }, { key: "b", kind: "llm" }]).line, "Model → LLM");
 check("C an LLM with no model, the catalog read: the default's name", stepChips([{ key: "b", kind: "llm" }], LLM).chips, ["Gemini 3.8 Flash"]);
@@ -235,12 +253,12 @@ check("C a switch input of another widget, a step reference, a non-LLM step: not
   gateOf({ key: "a", kind: "llm", when: "$inputs.go" }, [{ key: "go", widget: "enhance" }])?.key,
 ], [false, false, false, false, "go"]);
 const analyze = byKey(VIDEO, "analyze");
-check("C the video's switch input: its own words", [analyze.label, analyze.note, analyze.widget], ["Analyze the clip with Gemini", "two Gemini calls · ≈ $0.01 · app", "enhance"]);
+check("C the video's switch input: its own words", [analyze.label, analyze.note, analyze.widget], ["Analyze the clip with Gemini", "one Gemini call · ≈ $0.01 · app", "enhance"]);
 check("C the switch card: the label · the model, the note's money, the note's words", switchCard(analyze, VIDEO.steps, LLM), {
   title: "Analyze the clip with Gemini",
   model: "Gemini 3.8 Flash",
   cost: "≈ $0.01 · app",
-  explainer: "Two Gemini calls",
+  explainer: "One Gemini call",
 });
 check("C a switch with a description and no note: the description, no cost", switchCard({ key: "go", widget: "enhance", label: "Write the caption with Claude", description: "One call reads the clip." }, [{ key: "w", kind: "llm", when: "$inputs.go", with: { model: "anthropic/claude-sonnet-5.5" } }], LLM), {
   title: "Write the caption with Claude",
@@ -256,7 +274,7 @@ check("C a bare switch: the key in words, no model, the explainer", switchCard({
 });
 check("C the words", [RS_WORDS.readByGemini, RS_WORDS.switchExplainer, RS_WORDS.llm, "enhance" in RS_WORDS], [
   "read by Gemini",
-  "Two Gemini calls when you run: who is replaced, who stays, the facts to respect, your changes, body sizes.",
+  "One Gemini call when you run: who is replaced, who stays, the facts to respect, your changes.",
   "LLM",
   false,
 ]);
@@ -340,10 +358,10 @@ check("F the clip is not kept", Object.keys(draft), ["characters", "backgroundId
 const pv = presetValuesFor(VIDEO, draft);
 const words = presetSaveWords(VIDEO.inputs, pv.ok ? pv.missing : []);
 check("F video words", [words.line, words.foot], [
-  "values saved: 10 of 14 · the clip, the extra instruction, the seed and the hand-edited prompt stay empty",
-  "Shows under Presets in Workflows and in Run…, as “10 of 14 saved”.",
+  "values saved: 20 of 25 · the clip, the extra instruction, the instructions for gemini (this clip), the seed and the hand-edited prompt stay empty",
+  "Shows under Presets in Workflows and in Run…, as “20 of 25 saved”.",
 ]);
-check("F parts", [words.count, words.saved, words.total], ["10 of 14", 10, 14]);
+check("F parts", [words.count, words.saved, words.total], ["20 of 25", 20, 25]);
 check("F one left", presetSaveWords(UPSCALE.inputs, ["source"]).line, "values saved: 2 of 3 · the clip stays empty");
 check("F none left", presetSaveWords(UPSCALE.inputs, []).line, "values saved: 3 of 3");
 // Save as preset is not tied to the reasons (Fable, 2026-10-07: presets are partial) — dimmed only when nothing is filled
@@ -358,7 +376,7 @@ check("F save: a setting off its default = enabled", [presetSavable(VIDEO.inputs
 check("F save: a partial preset's words", presetSaveWords(VIDEO.inputs, (() => {
   const r = presetValuesFor(VIDEO, presetDraft(VIDEO.inputs, { ...vDefaults, characters: [{ characterId: "11111111-1111-4111-8111-111111111111" }] }));
   return r.ok ? r.missing : [];
-})()).count, "7 of 14"); // the six defaults + the person
+})()).count, "17 of 25"); // the sixteen defaults + the person
 check("F the button", [presetButton(null), presetButton("Elena gym reels")], ["Preset · none", "Preset · Elena gym reels"]);
 check("F joinAnd", [joinAnd([]), joinAnd(["a"]), joinAnd(["a", "b"]), joinAnd(["a", "b", "c"])], ["", "a", "a and b", "a, b and c"]);
 
@@ -386,7 +404,7 @@ const form0 = formValuesOf(VIDEO.inputs, {});
 check("H defaults as the form holds them", [form0.resolution, form0.duration, form0.ratio, form0.audio, form0.analyze, form0.describe, form0.seed, form0.notes], ["480p", "auto", "adaptive", true, true, false, "", undefined]);
 const ev = engineValues(VIDEO.inputs, { ...form0, seed: "123", notes: "", clip: "u" });
 check("H engine values", ev, {
-  values: { clip: "u", describe: false, analyze: true, resolution: "480p", duration: "auto", ratio: "adaptive", audio: true, seed: 123 },
+  values: { clip: "u", sizes: "picture only", bust: "medium", waist: "average", hips: "average", butt: "medium", fitLine: true, naturalButt: true, clingyFabric: false, skinLine: true, handsLine: true, describe: false, analyze: true, resolution: "480p", duration: "auto", ratio: "adaptive", audio: true, seed: 123 },
   bad: {},
 });
 check("H a bad seed", engineValues(VIDEO.inputs, { ...form0, seed: "12.5" }).bad, { seed: "a whole number" });

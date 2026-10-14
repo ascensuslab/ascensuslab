@@ -46,6 +46,7 @@
 // route files with fakes) or a handler's own `given`; the defaults import the engine's modules on first use.
 
 import { NextResponse } from "next/server";
+import { withSavedLooks, type BodyLook } from "@/lib/bodyLook";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isProviderUrl } from "@/lib/mcp/tools/read";
 import { clean, problemsView } from "@/lib/mcp/tools/workflows";
@@ -156,6 +157,8 @@ export type WorkflowRouteDeps = {
   /** E5: the worker's wake (a no-op `{ mode: "tick" }` unless WORKFLOWS_WORKER=trigger) */
   wakeRun: typeof Worker.wakeRun;
   ownsCharacter: (admin: SupabaseClient, userId: string, id: string) => Promise<boolean>;
+  /** V1: the saved looks of these characters (charactersServer.readBodyLooks) — bodyLook.ts withSavedLooks' reader */
+  savedLooks: (admin: SupabaseClient, userId: string, ids: string[]) => Promise<ReadonlyMap<string, BodyLook | null>>;
   /** the library's run count + last run per workflow (readRunStats below) */
   runStats: (admin: SupabaseClient, userId: string) => Promise<RunStats>;
   now: () => number;
@@ -206,6 +209,7 @@ const DEFAULTS: WorkflowRouteDeps = {
   continueRun: async (...a) => (await cancel()).continueRun(...a),
   wakeRun: async (...a) => (await import("@/lib/workflows/worker")).wakeRun(...a),
   ownsCharacter: async (...a) => (await import("@/lib/charactersServer")).ownsCharacter(...a),
+  savedLooks: async (...a) => (await import("@/lib/charactersServer")).readBodyLooks(...a),
   runStats: (...a) => readRunStats(...a),
   now: () => Date.now(),
 };
@@ -809,13 +813,21 @@ export function runWorkflowRoute(req: Request, ctx?: ParamsCtx, given?: Given): 
       characterId = cid;
     }
 
+    // V1 (2026-10-14): the one-call Video's body — an item (or the run) whose own values give no body input gets its
+    // character's saved look, else picture only (src/lib/bodyLook.ts withSavedLooks: the rule's one place; MCP
+    // run_workflow calls the same). The look wins over the preset's values; the request's own values win over the look.
+    const looked = await withSavedLooks({
+      inputs: def.inputs, values: inputs, items: items as Obj[], base: preset?.values ?? null, characterId,
+      read: (ids) => d.savedLooks(admin, user.id, ids),
+    });
+    const lookedItems = looked.items;
     // the values: the preset's, the body's over them; unknown keys refused, defaults filled (a batch: per item)
-    const merged: Obj = { ...(preset?.values ?? {}), ...inputs };
+    const merged: Obj = { ...(preset?.values ?? {}), ...looked.values };
     const itemValues: Obj[] = [];
     let values: Obj;
     const problems: { path: string; message: string }[] = [];
-    if (items.length) {
-      for (const [i, it] of (items as Obj[]).entries()) {
+    if (lookedItems.length) {
+      for (const [i, it] of lookedItems.entries()) {
         const pv = await d.presetValuesFor(def, { ...merged, ...it }, { mode: "run" });
         if (pv.ok) itemValues.push(pv.values);
         else problems.push(...valueProblems(pv.errors, `items[${i}]`));

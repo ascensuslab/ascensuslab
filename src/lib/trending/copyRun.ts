@@ -14,9 +14,14 @@
 //     item (queued; the child runs' ids are childRunId(batch, i) — store.ts inserts them with the batch). The run route's
 //     refusal (its status and words — the spend guard's, a missing key's, a bad value's) is the answer as it came.
 //     → { run_id, items: [{ reel_id, run_id }] }. Nothing else spends.
+// V1 (2026-10-14, the one-call Video): each item gets its character's saved look (the body inputs) — the run route
+// fills it (bodyLook.ts withSavedLooks: an item that gives no body input itself takes its character's look, none saved
+// = picture only; the preset's values never override it), so the items here carry none; the dry run's echo of the
+// inputs shows it, and the settings line says it ("body: massive, thin, wide, big" / "body: picture only").
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getWorkflowRoute, runWorkflowRoute } from "@/app/api/workflows/_lib/handlers";
+import { bodyWordsOf } from "@/lib/bodyLook";
 import { getCatalogEntry } from "@/lib/models/catalog";
 import { getLlmModel } from "@/lib/workflows/llmCatalog";
 import { childRunId } from "@/lib/workflows/ids";
@@ -148,11 +153,15 @@ export function capOf(def: Def, clipKey: string): number | null {
   return typeof i === "number" && i > 0 ? i : null;
 }
 
-/** "480p · sound on" — the run's resolution + sound, as the workflow / preset sets them (the sheet never picks one) */
+/** "480p · sound on" — the run's resolution + sound, as the workflow / preset sets them (the sheet never picks one);
+ *  V1 (2026-10-14): + the one-call Video's body as the run takes it — "body: massive, thin, wide, big" or "body: picture
+ *  only" (the character's saved look, filled by the run route: bodyLook.ts withSavedLooks — the dry run echoes it) */
 export function settingsWords(values: Obj): string {
   const parts: string[] = [];
   if (typeof values.resolution === "string" && values.resolution) parts.push(values.resolution);
   if (typeof values.audio === "boolean") parts.push(values.audio ? "sound on" : "sound off");
+  const body = bodyWordsOf(values);
+  if (body) parts.push(`body: ${body}`);
   return parts.join(" · ");
 }
 

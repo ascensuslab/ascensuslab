@@ -61,7 +61,8 @@ import { createHash, randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { ownsCharacter } from "@/lib/charactersServer";
+import { withSavedLooks, type BodyLook } from "@/lib/bodyLook";
+import { ownsCharacter, readBodyLooks } from "@/lib/charactersServer";
 import { claimDecision, claimIds } from "@/lib/mcp/tools/act";
 import { echoInputs, fieldView } from "@/lib/mcp/tools/models";
 import { STATUS_WORD, answer, noProvider, wordsOf } from "@/lib/mcp/tools/read";
@@ -178,6 +179,8 @@ export type WorkflowsDeps = {
   exportWorkflow: typeof ExportImport.exportWorkflow;
   importWorkflow: Lazy<typeof ExportImport.importWorkflow>;
   ownsCharacter: (admin: SupabaseClient, userId: string, id: string) => Promise<boolean>;
+  /** V1: the saved looks of these characters (charactersServer.readBodyLooks) — bodyLook.ts withSavedLooks' reader */
+  savedLooks: (admin: SupabaseClient, userId: string, ids: string[]) => Promise<ReadonlyMap<string, BodyLook | null>>;
   now: () => number;
   freshId: () => string;
   sleep: (ms: number) => Promise<void>;
@@ -237,6 +240,7 @@ const DEFAULTS: WorkflowsDeps = {
   },
   importWorkflow: async (...a) => (await exportImport()).importWorkflow(...a),
   ownsCharacter: (admin, userId, id) => ownsCharacter(admin, userId, id),
+  savedLooks: (admin, userId, ids) => readBodyLooks(admin, userId, ids),
   now: () => Date.now(),
   freshId: () => randomUUID(),
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -810,6 +814,7 @@ const itemsZ = z
   .describe(
     `A batch: one run per item (≤ ${WORKFLOW_LIMITS.maxItems}), each item's values merged over inputs — e.g. [{clip: "<url 1>", label: "post 123"}, {clip: "<url 2>"}]. The batch is THE way to make several videos: builtin:video items run up to 8 at once (concurrency), each with its own outfit — a characters entry is { characterId, outfitId?, refAssets? } (refAssets = the picked face / body / expressions picture ids). ` +
       `An item may carry label (≤ ${ITEM_LABEL_MAX} characters: a post id, a file name — not an input; get_run's children show it beside the item's source and outputs). ` +
+      "builtin:video's body (sizes \"use sizes\" | \"picture only\", bust / waist / hips / butt, the switches fitLine · naturalButt · clingyFabric · skinLine · handsLine): leave them out and each item gets its character's saved look (none saved = picture only); give them only when the owner asks for another body. " +
       "The estimate and the daily budget count every item.",
   );
 const noteZ = z
@@ -1174,6 +1179,14 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
       return rest;
     });
     if (labelBad.length) throw new McpRefusal(`Not run — fix these:\n${problemLines(labelBad)}`);
+    // V1 (2026-10-14): the one-call Video's body — an item (or the run) whose own values give no body input gets its
+    // character's saved look, else picture only (src/lib/bodyLook.ts withSavedLooks — the run route calls the same)
+    const looked = await withSavedLooks({
+      inputs: def.inputs, values: a.inputs ?? {}, items, base: preset?.values ?? null, characterId,
+      read: (ids) => d.savedLooks(ctx.admin, ctx.userId, ids),
+    });
+    Object.assign(merged, looked.values);
+    items.splice(0, items.length, ...looked.items);
     let values: Obj;
     const itemValues: Obj[] = [];
     if (items.length) {
@@ -1289,7 +1302,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
         "Studio's Video), builtin:image (a character into a photo), builtin:upscale, builtin:carousel; read-only originals: your first edit " +
         "saves a copy of the owner's — and the owner's saved ones. Each: ref (what get_workflow / run_workflow take), name, description, version, " +
         "read_only, inputs (keys), steps [{key, kind, title, paid; an llm step: model + name \"<title> · <model>\"}], line (the calls in order: " +
-        "\"Gemini 3.8 Flash × 2 → Wan 3.0 + 8 free steps\"). include_hidden: true adds the system workflows the owner hid (hidden: true). " +
+        "\"Who is who · Gemini 3.8 Flash → Wan 3.0 + 7 free steps\"). include_hidden: true adds the system workflows the owner hid (hidden: true). " +
         "nodes: true also lists every step kind with its fields and outputs (to write your own — the script kind with its rules, the llm " +
         "kind with its request / response); nodes: true + model: \"<id>\" (or worker) answers " +
         "the adaptive kinds' exact ports for that model — an llm step has an images / video / audio port only when its model reads them. " +
@@ -1698,6 +1711,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
         "run, every step with its estimate and the total — free, nothing written. The server checks the workflow and the values first (every " +
         "problem listed, nothing run), then the duplicate check, the daily budget (the whole estimate) and the jobs-in-flight limit; then it " +
         "creates the run and starts it. items = a batch (one run per item, ≤ 100). stop_after pauses after a step (continue_run goes on). " +
+        "builtin:video reads the clip with ONE Gemini call (who is who); the body is an input, filled from the character's saved look unless the values give it. " +
         "Answers {id, status, steps, estimate, next}: call wait_for_run(id) next — it starts the paid steps and waits; the run goes on on the " +
         "server without you (get_run(id) any time).",
       inputSchema: WORKFLOW_SHAPES.run_workflow,

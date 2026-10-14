@@ -60,7 +60,7 @@ export const RS_WORDS = {
   addClips: "Add clips",
   advanced: "Advanced",
   /** the LLM switch's words when its input has neither a note nor a description */
-  switchExplainer: "Two Gemini calls when you run: who is replaced, who stays, the facts to respect, your changes, body sizes.",
+  switchExplainer: "One Gemini call when you run: who is replaced, who stays, the facts to respect, your changes.",
   /** what the app's cost line calls the LLM part when the steps use several models (else the model's own name) */
   llm: "LLM",
   peopleDesc: "one to three people, each with an outfit",
@@ -421,7 +421,7 @@ export function stepChips(steps: readonly StepLike[], llmName?: LlmNameOf): {
 /** The LLM switch's card (S4b — the old analysis card, now titled by its own input): the input's label ("Analyze
  *  the clip with Gemini"), the first switched LLM step's model ("Gemini 3.8 Flash" — after a "·", desktop only), the
  *  note's money part as the cost ("≈ $0.01 · app"), and under the title the input's description, else the note's words
- *  ("Two Gemini calls"), else switchExplainer. */
+ *  ("One Gemini call"), else switchExplainer. */
 export function switchCard(
   input: Pick<InputSpec, "key" | "label" | "note" | "description" | "widget"> & { type?: string },
   steps: readonly StepLike[],

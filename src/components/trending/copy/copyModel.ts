@@ -99,6 +99,9 @@ export const CS_COPY = {
   copyTip: "Copy · c",
   forLabel: "For",
   forPhone: (name: string) => `For ${name}`,
+  /** H4 (Daniel, 23:48: "I still don't see the Done mark"): a reel with no mapped character picks one in the For row */
+  forPick: "For which character",
+  forPickTip: "Done marks this reel for the chosen character",
   done: "Done",
   doneOn: "Done ✓",
   retire: "Retire",
@@ -281,6 +284,15 @@ export function copyInputsOf(inputs: readonly { key: string; type: string; item?
 
 // ── the lightbox's Details: Status, the copies, the settle ──────────────────────────────────────────────────────────
 export type CopyState = { kind: "none" } | { kind: "queued" | "failed" | "copied"; run: string } | { kind: "done"; run: string | null };
+
+/** The For row's character (H4): the reel's mapped character (agency names → ours) when it has one — no picker;
+ *  else the one picked in the row, else the page's Character filter, else the last used, else the first of ours.
+ *  Each candidate counts only when it is one of ours. null = no characters at all. */
+export function forChoiceOf(o: { mapped: string | null; picked: string | null; hint: string | null; last: string | null; ids: readonly string[] }): { id: string | null; mapped: boolean } {
+  const ours = (x: string | null) => (x && o.ids.includes(x) ? x : null);
+  if (ours(o.mapped)) return { id: o.mapped, mapped: true };
+  return { id: ours(o.picked) ?? ours(o.hint) ?? ours(o.last) ?? o.ids[0] ?? null, mapped: false };
+}
 
 /** this reel's state for one character: our copy rows (the newest wins) over the done marks */
 export function copyStateOf(copies: readonly TrendingCopy[] | undefined, doneFor: readonly string[], characterId: string | null): CopyState {

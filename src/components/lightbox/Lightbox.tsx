@@ -207,6 +207,7 @@ export default function Lightbox({
   variant = "feed",
   onDownload,
   pick,
+  characterHint = null,
 }: {
   /** the page's outputs in its own order and filters (finished ones) */
   items: readonly LbItem[];
@@ -218,6 +219,8 @@ export default function Lightbox({
   onDownload?: LbDownload;
   /** the review variant's pick (U10): the page's marks */
   pick?: LbPick;
+  /** Trending (H4): the page's Character filter — the For row's default when a reel has no mapped character */
+  characterHint?: string | null;
 }) {
   const phone = useIsPhone();
   const index = openKey ? items.findIndex((x) => x.key === openKey) : -1;
@@ -250,7 +253,7 @@ export default function Lightbox({
   useEffect(() => {
     if (openKey === null && variant === "trending") clearInputs("one");
   }, [openKey, variant]);
-  const making = useMaking(item, variant === "trending");
+  const making = useMaking(item, variant === "trending", characterHint);
   const sheetOn = sheet && !!making.reel;
   const review = variant === "review" && !!pick ? pick : null;
   const source = item && variant !== "trending" && !review ? compareSourceOf(item) : null;

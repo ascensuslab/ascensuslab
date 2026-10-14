@@ -39,6 +39,7 @@ import {
   type CharacterSettings,
   type CharacterWithAssets,
 } from "@/lib/characters";
+import { checkBodyLook, readBodyLook, type BodyLook } from "@/lib/bodyLook";
 import { isOwnStorageUrl } from "@/lib/media";
 import { R2_PUBLIC } from "@/lib/r2";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
@@ -110,6 +111,23 @@ function readSettings(v: unknown): CharacterSettings {
   if (typeof o.resolution === "string") out.resolution = o.resolution as CharacterSettings["resolution"];
   if (typeof o.ratio === "string") out.ratio = o.ratio as CharacterSettings["ratio"];
   if (typeof o.describe === "boolean") out.describe = o.describe;
+  const body = readBodyLook(o.body); // V1: her saved look (bodyLook.ts) — absent = picture only
+  if (body) out.body = body;
+  return out;
+}
+
+/** V1 (2026-10-14): the saved looks of these characters (characters.settings.body; null = none saved), the user's
+ *  only — bodyLook.ts withSavedLooks' reader (the run route, MCP run_workflow). Unknown ids are left out. */
+export async function readBodyLooks(admin: SupabaseClient, userId: string, ids: readonly string[]): Promise<Map<string, BodyLook | null>> {
+  const want = [...new Set(ids.map((x) => readUuid(x)).filter((x): x is string => !!x))];
+  const out = new Map<string, BodyLook | null>();
+  if (!want.length) return out;
+  const { data, error } = await admin.from("characters").select("id, settings").eq("user_id", userId).in("id", want);
+  if (error) throw charactersDbError(error);
+  for (const r of (data ?? []) as { id: string; settings: unknown }[]) {
+    const s = r.settings && typeof r.settings === "object" && !Array.isArray(r.settings) ? (r.settings as Record<string, unknown>) : {};
+    out.set(String(r.id).toLowerCase(), readBodyLook(s.body));
+  }
   return out;
 }
 
@@ -358,6 +376,14 @@ export function readCharacterFields(body: Obj, creating: boolean): CharacterFiel
       if (typeof s.describe !== "boolean") return { error: "describe must be true or false." };
       settings.describe = s.describe;
     }
+    // V1: the saved look — given = checked and kept whole; null = cleared (picture only); absent = the stored one stays
+    // (updateCharacter keeps it: the video settings and the look are written by different writers)
+    if (s.body !== undefined && s.body !== null) {
+      const b = checkBodyLook(s.body);
+      if (!b.ok) return { error: b.error };
+      settings.body = b.look;
+    }
+    if (s.body === null) settings.body = null;
     out.settings = settings;
   }
   return out;
@@ -397,9 +423,18 @@ export async function updateCharacter(
     if (!item) return { ok: false, status: 400, error: NOT_AN_OUTFIT };
     outfit.default_outfit_id = item.id;
   }
+  // V1: settings without a body keep the stored look (a writer of the video settings — the MCP's character_update,
+  // an older client — never wipes it); `body: null` clears it
+  let write: CharacterFields = fields;
+  if (fields.settings && fields.settings.body === undefined) {
+    const { data: cur, error: curErr } = await admin.from("characters").select("settings").eq("id", id).eq("user_id", userId).maybeSingle();
+    if (curErr) throw charactersDbError(curErr);
+    const stored = readSettings((cur as { settings?: unknown } | null)?.settings).body;
+    if (stored) write = { ...fields, settings: { ...fields.settings, body: stored } };
+  }
   const { data, error } = await admin
     .from("characters")
-    .update({ ...fields, ...outfit, ...avatar, ...agency, updated_at: new Date().toISOString() })
+    .update({ ...write, ...outfit, ...avatar, ...agency, updated_at: new Date().toISOString() })
     .eq("id", id)
     .eq("user_id", userId)
     .select("id")

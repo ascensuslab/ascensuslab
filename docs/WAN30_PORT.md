@@ -353,6 +353,29 @@ second person → the "several people" blocker; Analyze on a real clip (≈$0.01
 the result box; refresh → draft restored; Generate stays disabled with the right
 blocker until everything is set. Do not press Generate for real.
 
+## One call (V1, 2026-10-14)
+Daniel: "replace the Video · Wan 3.0 with Wan one call and just remove the system one please." The system workflow
+`builtin:video` (`src/lib/workflows/builtins/video.ts`, **version 4**) is now his saved "Wan 3.0 · one call" (admin
+account, v32): **one Gemini call** ("Who is who", `ANALYZE_PROMPT` + `SCHEMA`, 0.2, reasoning — unchanged). What moved
+from Gemini to inputs:
+- **The body sizes.** The "Body sizes" call (`bodySystem()` / `bodySchema()`, one size per scale from a woman's body
+  picture) is gone from the workflow. `sizes` = `use sizes` (then `bust` / `waist` / `hips` / `butt`, the words of
+  `bodyWords.ts`, smallest first — pinned in `builtins.ts`) or `picture only` (no size words; the default). The same
+  sizes go to every woman with a body picture (men never get size words). The words in the prompt are unchanged
+  (`bodyWords.ts` → `prompt.js`'s BODY_WORDS).
+- **The standard lines** (switches, written into the extra instruction before the user's own, verbatim from the saved
+  workflow): `fitLine` (outfit picture = design only, when she wears an outfit and has a body picture) · `naturalButt`
+  (a woman with a body picture) · `clingyFabric` (off by default) · `skinLine` · `handsLine` (only when Gemini's notes say
+  someone holds something).
+- **`instructions`** ("Instructions for Gemini (this clip)") — one line after the notes in the who-message; empty = the
+  message as `whoMessageParts()` builds it.
+- The sizes come from the **character's saved look** (`characters.settings.body`, `src/lib/bodyLook.ts`) wherever a run
+  starts with a character (the Run popover prefills; the run route and MCP `run_workflow` fill an item that gives no body
+  input itself — `withSavedLooks`); none saved = picture only.
+`src/lib/wan/**` is untouched (`npm run wan:golden` 7/7 byte for byte). `analyze.ts`'s `runAnalysis` (both calls) stays
+for the MCP's single-reel `generate_video` and `compose_prompt` (act.ts / prompt.ts — not workflows; a follow-up). The parity golden proves the one-call run ships today's Wan body byte for
+byte when its size inputs = what today's body call answers (and `picture only` = today's failed body call).
+
 ## After the slices (Fable)
 Gate 3 live run on Daniel's go, `webhook_url` confirmation, direct-R2 `refers`
 experiment, docs (`REPORT.md`, `CLAUDE.md`, `docs/TO_IMPLEMENT.md`), memory, the push.

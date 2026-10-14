@@ -9,9 +9,15 @@
 //               new preset under a name ("Saved as a new preset") — POST /api/workflows/presets (presetDraft: the run's
 //               own media are never kept)
 // The definition is not touched here (a value is not an edit of the workflow: a system workflow is not copied for it).
+// V1 (2026-10-14, the one-call Video): the run's character's saved LOOK (characters.settings.body — src/lib/bodyLook.ts)
+// prefills the body inputs: the defaults < the preset's values < the character's look < the edits (the look is the
+// character's; a preset is the workflow's); a character with no saved look → picture only. A workflow without the body
+// inputs is untouched.
 
 import { useCallback, useMemo, useState } from "react";
 import { deletePreset, savePreset, type PresetCard } from "@/lib/workflows/client";
+import { characterIdOfValues, hasBodyInputs, lookValuesFor } from "@/lib/bodyLook";
+import type { CharacterWithAssets } from "@/lib/characters";
 import type { InputSpec } from "@/lib/workflows/types";
 import { toast } from "@/components/ui/feedback";
 import { presetDraft } from "@/components/run/runSheetView";
@@ -46,8 +52,10 @@ export function useRunValues(p: {
   onDropped?: (id: string) => void;
   /** a preset renamed: its row says so at once */
   onRenamed?: (id: string, name: string) => void;
+  /** the account's characters (V1: the run's character's saved look prefills the body inputs) */
+  characters?: readonly CharacterWithAssets[] | null;
 }) {
-  const { inputs, presets, workflowRef, presetParam, onSaved, onDropped, onRenamed } = p;
+  const { inputs, presets, workflowRef, presetParam, onSaved, onDropped, onRenamed, characters } = p;
   const [presetId, setPresetId] = useState<string | null>(presetParam);
   const [seenParam, setSeenParam] = useState(presetParam);
   const [edits, setEdits] = useState<Obj>({});
@@ -58,7 +66,18 @@ export function useRunValues(p: {
   }
   const preset = presets.find((x) => x.id === presetId) ?? null;
   const defaults = useMemo(() => defaultsOf(inputs), [inputs]);
-  const saved = useMemo(() => ({ ...defaults, ...(preset?.values ?? {}) }), [defaults, preset]);
+  // the look of the run's character (its id read from the values without the look: a body input is never a character)
+  const lookCharacter = useMemo(
+    () => (hasBodyInputs(inputs) ? characterIdOfValues(inputs, { ...defaults, ...(preset?.values ?? {}), ...edits }) : null),
+    [inputs, defaults, preset, edits],
+  );
+  const look = useMemo(() => {
+    if (!lookCharacter) return {};
+    const c = characters?.find((x) => x.id.toLowerCase() === lookCharacter);
+    // the characters not loaded yet: nothing prefilled (the defaults = picture only) until they are
+    return c ? lookValuesFor(inputs, c.settings?.body ?? null) : {};
+  }, [inputs, lookCharacter, characters]);
+  const saved = useMemo(() => ({ ...defaults, ...(preset?.values ?? {}), ...look }), [defaults, preset, look]);
   const values = useMemo(() => ({ ...saved, ...edits }), [saved, edits]);
   const changed = useMemo(() => editedKeys(edits, saved), [edits, saved]);
   const edited = !!preset && changed.length > 0;

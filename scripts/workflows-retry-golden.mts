@@ -640,7 +640,7 @@ section = "C";
     }
   }
   check("C4 the four system workflows: every llm and paid step retries once on transient (the Carousel's edits: declined + transient), no other step retries",
-    got.length === 0 && eq(want, ["video.analysis", "video.bodies", "video.video", "image.write", "image.swap", "upscale.upscale", "carousel.read", "carousel.edit"]), { want, got });
+    got.length === 0 && eq(want, ["video.analysis", "video.video", "image.write", "image.swap", "upscale.upscale", "carousel.read", "carousel.edit"]), { want, got });
   let threw: unknown = null;
   try {
     B.assertBuiltinLimits();

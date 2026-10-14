@@ -9,7 +9,7 @@
 //   (a) TODAY — the core called exactly as its caller calls it (POST /api/video's body through the route's mapping —
 //       the analysis first in the MCP's order when it is on; POST /api/swap; POST /api/upscale; POST /api/carousel),
 //       with the MCP's `via` stamp;
-//   (b) THE RAW SYSTEM WORKFLOW, version 3 — src/lib/workflows/builtins.ts' definition (every LLM call ONE `llm` step
+//   (b) THE RAW SYSTEM WORKFLOW, version 3 (the Video 4) — src/lib/workflows/builtins.ts' definition (every LLM call ONE `llm` step
 //       whose fields are the request; every piece of logic around it a `script` step run in S1's sandbox; measure ·
 //       character · model · gpu) through the MCP's run order (presetValuesFor in run mode → estimateRun → createRun with
 //       { via } → the REAL runner), the provider's answers through the REAL settle functions (whose workflow hook settles
@@ -27,8 +27,12 @@
 // writer's promptMeta).
 // What the raw workflows do NOT reproduce is PINNED here as it is (never faked — rb2/ and s3/NOTES.md say why):
 //   - a refusal in a script step reads "Script: <today's words> (line N)" (S1's sandbox); the words are today's;
-//   - a body-size call that fails: today's problem sentence names the transport's reason ("Gemini gave no body sizes
-//     (<why>), so …"); raw, the step is skipped (onError: skip) and the merge says it without one;
+//   - V1 (2026-10-14, the one-call Video): the raw Video makes ONE Gemini call (who is who); the body sizes are its
+//     INPUTS — given here as the sizes today's "Body sizes" stub answers (every case sizes at most one woman), else
+//     "picture only", the standard lines off — so the uploads, the Wan body and the prompt stay today's byte for byte;
+//     today's second call has no raw twin, the row's analysisUsd is the one call's, the run's analysis is the merge's
+//     { model, usd, analysis, sizes, standardLines, checks } (today's checks without the body-size problems); a failed
+//     body call today = "picture only" raw (the same prompt);
 //   - a slide the reader gave no pose for: today its row fails with "The reader gave N poses for X"; raw, the plan says
 //     those words on the slide and its edit is refused by the run core before any row ("Not sent — fix these: …"), skipped;
 //   - the upload NAMES of a model run (input_<k>.<ext>; today Image1-face.png …) — order, type and bytes are today's;
@@ -754,7 +758,7 @@ const extOf = (name: string) => /\.([a-z0-9]+)$/.exec(name)?.[1] ?? "";
 let videoRuns = 0;
 
 async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: string, bodiesFail = false): Promise<void> {
-  const tag = `${c.name} · analysis ${analyze ? "on" : "off"}${promptOverride !== undefined ? " · a hand-edited prompt" : ""}${bodiesFail ? " · the body-size call fails" : ""}`;
+  const tag = `${c.name} · analysis ${analyze ? "on" : "off"}${promptOverride !== undefined ? " · a hand-edited prompt" : ""}${bodiesFail ? " · the body-size call fails today = picture only raw" : ""}`;
   const answers = analysisAnswers(c);
   llmAnswers = { who: answers.who, bodies: answers.bodies, bodiesFail };
   // (a) today
@@ -766,7 +770,11 @@ async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: strin
   // (b) the raw template
   resetLog();
   const seedB = seedVideo(c);
-  const values = { ...seedB.values, analyze, ...(promptOverride !== undefined ? { promptOverride } : {}) };
+  // V1: the body as inputs — the sizes today's stub answers (when the analysis is on and the call answers), else picture
+  // only; the standard lines off (today's path has none)
+  const figure = analyze && !bodiesFail ? (c.job.characters.find((g) => g.gender === "woman" && g.body && g.figure)?.figure ?? null) : null;
+  const body = { ...(figure ? { sizes: "use sizes", ...figure } : { sizes: "picture only" }), fitLine: false, naturalButt: false, clingyFabric: false, skinLine: false, handsLine: false };
+  const values = { ...seedB.values, analyze, ...body, ...(promptOverride !== undefined ? { promptOverride } : {}) };
   const b = await runBuiltin(seedB.db, BUILTINS.video, "builtin:video", values);
   const logB = log;
   videoRuns++;
@@ -803,9 +811,9 @@ async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: strin
     // today: the who's-who and the body sizes at once (runAnalysis); raw: two llm steps — each request byte for byte
     check(`${tag}: WIRE the "Who is who" request (system, the parts in order — the notes, the clip, the faces, outfits, background, references —, 0.2, reasoning, the schema) = today's, byte for byte`,
       whoReqs(logA.llm).length === 1 && whoReqs(logB.llm).length === 1 && JSON.stringify(whoReqs(logA.llm)[0]) === JSON.stringify(whoReqs(logB.llm)[0]), { a: logA.llm.length, b: logB.llm.length });
-    check(`${tag}: WIRE the "Body sizes" request = today's, byte for byte (${bodyReqs(logA.llm).length ? "a woman's body picture" : "no call on either path: no woman with a body picture"})`,
-      bodyReqs(logA.llm).length === bodyReqs(logB.llm).length && bodyReqs(logA.llm).every((x, i) => JSON.stringify(x) === JSON.stringify(bodyReqs(logB.llm)[i])) && logB.llm.length === logA.llm.length,
-      { a: bodyReqs(logA.llm).length, b: bodyReqs(logB.llm).length });
+    check(`${tag}: WIRE ONE Gemini call on the raw path — no "Body sizes" request (today's: ${bodyReqs(logA.llm).length}; the sizes are inputs)`,
+      bodyReqs(logB.llm).length === 0 && logB.llm.length === 1 && logA.llm.length === 1 + bodyReqs(logA.llm).length,
+      { a: bodyReqs(logA.llm).length, b: logB.llm.length });
   } else check(`${tag}: WIRE no LLM call on either path`, logA.llm.length === 0 && logB.llm.length === 0);
   check(`${tag}: WIRE the stamp — the same prediction ("atlas:" + its id), processing`,
     typeof rowA.provider_job_id === "string" && rowA.provider_job_id.startsWith("atlas:pred-") && rowA.provider_job_id === rowB.provider_job_id &&
@@ -813,31 +821,28 @@ async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: strin
   const shipped = JSON.parse(logA.submits[0].body).prompt as string;
   if (promptOverride !== undefined) check(`${tag}: WIRE the hand edit ships on both`, shipped === promptOverride);
   else if ((analyze && !bodiesFail) || NEEDS_NO_ANALYSIS.has(c.name)) {
+    // (the golden files carry Gemini's sizes: raw, the same sizes as inputs)
     check(`${tag}: WIRE the prompt that ships = the golden file, byte for byte (trimmed, as serve.py sent it)`, shipped === goldenPrompt(c.name).trim(), { got: shipped.slice(0, 200) });
   }
   // ── the steps: what each call sent and answered, what each script made ──
   const an = step("analysis");
-  const bo = step("bodies");
-  const bodyCalls = bodyReqs(logB.llm).length;
+  // V1: the run's analysis cost = the one call (today's adds the body call's)
+  const wantUsd = Math.round(LLM_USD.who * 1e5) / 1e5;
+  const todayUsd = Math.round((LLM_USD.who + (bodyReqs(logA.llm).length && !bodiesFail ? LLM_USD.bodies : 0)) * 1e5) / 1e5;
   if (analyze) {
     const who = requestMatches(an, whoReqs(logB.llm)[0]);
     check(`${tag}: the "Who is who" step's request = the body sent (each file in its place as { type, file, bytes, mime }); its response = the answer`,
       who.ok && responseIs(an, JSON.stringify(llmAnswers.who), LLM_USD.who), who.why || an.outputs?.response);
-    if (bodyCalls && !bodiesFail) {
-      const bq = requestMatches(bo, bodyReqs(logB.llm)[0]);
-      check(`${tag}: the "Body sizes" step's request = the body sent; its response = the answer`, bq.ok && responseIs(bo, JSON.stringify(llmAnswers.bodies), LLM_USD.bodies), bq.why || bo.outputs?.response);
-    }
-    const scripts = ["whoMessage", "checkWho", "bodyMessage", "merge", "prompt", "settings"];
+    const scripts = ["whoMessage", "checkWho", "merge", "prompt", "settings"];
     check(`${tag}: the scripts ran and kept their outputs (${scripts.join(" · ")})`,
       scripts.every((k) => step(k).status === "done" && isObj(step(k).outputs)) && Array.isArray(step("whoMessage").outputs.parts) && isObj(step("checkWho").outputs.analysis) &&
-      typeof step("prompt").outputs.promptWire === "string" && isObj(step("settings").outputs.settings) && step("merge").outputs.analysisUsd === analysisA?.usd,
+      typeof step("prompt").outputs.promptWire === "string" && isObj(step("settings").outputs.settings) && step("merge").outputs.analysisUsd === wantUsd &&
+      !step("bodies") && !step("bodyMessage"),
       scripts.map((k) => [k, step(k).status, Object.keys(step(k).outputs ?? {})]));
-    check(`${tag}: the body-size step ${bodiesFail ? "FAILED and was skipped (onError: skip) — its outputs null, the run went on" : bodyCalls ? "ran" : "was skipped (no woman with a body picture: its `when` read false)"}`,
-      bodiesFail ? bo.status === "skipped" && bo.outputs === null : bodyCalls ? bo.status === "done" : bo.status === "skipped", { status: bo.status, error: bo.error });
   } else {
     check(`${tag}: the analysis off — its calls and their scripts skipped; merge, prompt, settings ran`,
-      ["whoMessage", "analysis", "checkWho", "bodyMessage", "bodies"].every((k) => step(k).status === "skipped") && ["merge", "prompt", "settings"].every((k) => step(k).status === "done"),
-      ["whoMessage", "analysis", "checkWho", "bodyMessage", "bodies", "merge"].map((k) => [k, step(k).status]));
+      ["whoMessage", "analysis", "checkWho"].every((k) => step(k).status === "skipped") && ["merge", "prompt", "settings"].every((k) => step(k).status === "done"),
+      ["whoMessage", "analysis", "checkWho", "merge"].map((k) => [k, step(k).status]));
   }
   // the settle: the provider's "done" on both rows → the mirror, the poster, the terminal write (and the hook)
   const outA = await settleDone(seedA.db, rowA.id, `${OUT}video.mp4`);
@@ -854,8 +859,9 @@ async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: strin
   check(`${tag}: ROW image_urls after the settle — one mirror each, the same bytes, the poster beside each`,
     fa.image_urls?.length === 1 && fb.image_urls?.length === 1 && mirrorSha(fa.image_urls[0]) !== null && mirrorSha(fa.image_urls[0]) === mirrorSha(fb.image_urls[0]) &&
     hasPoster(fa.image_urls[0]) && hasPoster(fb.image_urls[0]), { a: fa.image_urls, b: fb.image_urls });
-  check(`${tag}: ROW params.atlasUsd + the analysis's cost = today's; the row's spend (the guard's rule) = today's`,
-    r6(fa.params.atlasUsd) === r6(fb.params.atlasUsd) && r6(fa.params.analysisUsd ?? 0) === r6(fb.params.analysisUsd ?? 0) && r6(spendOf(fa)) === r6(spendOf(fb)),
+  check(`${tag}: ROW params.atlasUsd = today's; the analysis's cost = the one call's (today's ${analyze ? todayUsd : 0}); the row's spend = today's less the body call`,
+    r6(fa.params.atlasUsd) === r6(fb.params.atlasUsd) && r6(fa.params.analysisUsd ?? 0) === r6(analyze ? todayUsd : 0) && r6(fb.params.analysisUsd ?? 0) === r6(analyze ? wantUsd : 0) &&
+    r6(spendOf(fa)) === r6(spendOf(fb) + (analyze ? todayUsd - wantUsd : 0)),
     { a: [fa.params.atlasUsd, fa.params.analysisUsd], b: [fb.params.atlasUsd, fb.params.analysisUsd] });
   check(`${tag}: ROW params.workflow (the step's stamp) + via on the raw row; via alone on today's`,
     isObj(fb.params.workflow) && fb.params.workflow.key === "video" && fb.params.workflow.runId === b.runId && same(fb.params.via, VIA) &&
@@ -863,20 +869,18 @@ async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: strin
   // ── the run ──
   const r = run();
   const result = r.outputs?.analysis as Any;
-  // the analysis = today's { model, usd, analysis, bodies, checks } — but a failed body call's sentence carries no reason (PINNED)
-  const PINNED_BODY = "Gemini gave no body sizes, so the prompt keeps the picture-only body wording.";
-  const wantAnalysis = !analyze ? null : bodiesFail
-    ? { ...analysisA, checks: (analysisA.checks as string[]).map((x) => (/^Gemini gave no body sizes \(.+\), so /.test(x) ? PINNED_BODY : x)) }
-    : analysisA;
-  check(`${tag}: the run is done; its outputs = the video (the mirror), the prompt that composed, the analysis = today's runAnalysis() result${bodiesFail ? " (the body problem PINNED without the transport's reason)" : ""}`,
+  // V1: the merge's { model, usd (the one call), analysis = today's, sizes (the inputs'), standardLines [], checks = today's
+  // without the body-size problems (no call was asked for sizes) }
+  const wantAnalysis = !analyze ? { model: null, usd: 0, analysis: null, sizes: figure ?? "picture only", standardLines: [], checks: [] } : {
+    model: analysisA.model, usd: wantUsd, analysis: analysisA.analysis, sizes: figure ?? "picture only", standardLines: [],
+    checks: (analysisA.checks as string[]).filter((x) => !/^Gemini (sized|gave no body sizes)/.test(x)),
+  };
+  check(`${tag}: the run is done; its outputs = the video (the mirror), the prompt that composed, the merge's analysis (today's analysis, the input sizes)`,
     r.status === "done" && r.outputs?.video === fb.image_urls[0] && r.outputs?.prompt === step("prompt").outputs?.prompt &&
-    same(result ?? null, wantAnalysis) && (!bodiesFail || (analysisA.checks as string[]).some((x) => /^Gemini gave no body sizes \(.+\), so /.test(x))) &&
-    step("video").status === "done" && step("video").outputs?.video === fb.image_urls[0],
-    { status: r.status, error: r.error, got: result?.checks, want: wantAnalysis?.checks });
-  // the analysis's cost: the who's-who call, + the body call when it answered (analyze.ts rounds to 1e-5)
-  const wantUsd = Math.round((LLM_USD.who + (bodyCalls && !bodiesFail ? LLM_USD.bodies : 0)) * 1e5) / 1e5;
-  check(`${tag}: the analysis ${analyze ? "ran — each call's cost only in its outputs.usd (usdOnRow), their sum (rounded as today) on the row as analysisUsd" : "was skipped — no analysisUsd on the row"}`,
-    analyze ? an.status === "done" && an.usd === 0 && an.outputs?.usd === LLM_USD.who && (bo.status !== "done" || (bo.usd === 0 && bo.outputs?.usd === LLM_USD.bodies)) &&
+    same(result ?? null, wantAnalysis) && step("video").status === "done" && step("video").outputs?.video === fb.image_urls[0],
+    { status: r.status, error: r.error, got: result, want: wantAnalysis });
+  check(`${tag}: the analysis ${analyze ? "ran — the call's cost only in its outputs.usd (usdOnRow), on the row as analysisUsd" : "was skipped — no analysisUsd on the row"}`,
+    analyze ? an.status === "done" && an.usd === 0 && an.outputs?.usd === LLM_USD.who &&
       result?.usd === wantUsd && step("merge").outputs?.analysisUsd === wantUsd && fb.params.analysisUsd === wantUsd
       : an.status === "skipped" && !("analysisUsd" in fb.params),
     { status: an.status, usd: an.usd, out: an.outputs?.usd, wantUsd, row: fb.params.analysisUsd });
@@ -890,11 +894,11 @@ for (const c of CASES) {
 }
 // a hand-edited prompt ships whatever the people count (startWanJob's rule, 2026-09-26) — two people, no analysis
 await videoCase(CASES.find((c) => c.name.startsWith("04"))!, false, "@Image1 is the woman, @Image4 is the man; they swap into @Video1 as they are.");
-// a body-size call that fails: only the size words go (both paths), the rest of the analysis as today
+// a body-size call that fails today = picture only raw: the same prompt (no size words), the rest of the analysis as today
 await videoCase(CASES.find((c) => c.name.startsWith("02"))!, true, undefined, true);
-check("the Video template is the raw one: measure → character → script → llm → script → script → llm → script × 3 → model (version 3)",
-  same(BUILTINS.video.steps.map((s) => s.kind), ["measure", "character", "script", "llm", "script", "script", "llm", "script", "script", "script", "model"]) &&
-  BUILTINS.video.version === 3 && videoRuns === 16);
+check("the Video template is the raw one, ONE Gemini call: measure → character → script → llm → script × 4 → model (version 4)",
+  same(BUILTINS.video.steps.map((s) => s.kind), ["measure", "character", "script", "llm", "script", "script", "script", "script", "model"]) &&
+  BUILTINS.video.version === 4 && videoRuns === 16);
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 // I. Image — swap-golden's a / b, the one-click path: character → llm{swap.prompt} → gpu{qwen21-bfs}

@@ -11,10 +11,10 @@
 // old bars still run (src/lib/wan/**, src/lib/swapPrompt.ts, src/lib/carousel/** — Daniel's words, never retyped) and
 // the logic is PORTED into the scripts (scripts/workflows-builtins-golden.mts runs each script against the original
 // function; scripts/workflows-parity-golden.mts proves the raw runs send today's LLM requests byte for byte):
-//   video     measure → character → script{who-message} → llm "Who is who" → script{check} → script{body message} →
-//             llm "Body sizes" (a woman's body picture; a failure only drops the size words) → script{merge} →
-//             script{assemble the Wan prompt: JOB / CHARACTER / PROP verbatim} → script{settings} → model{Wan 3.0};
-//             the analysis switch gates the two calls and their scripts
+//   video     measure → character → script{who-message} → llm "Who is who" → script{check} → script{merge: the body
+//             sizes and the standard lines from the INPUTS} → script{assemble the Wan prompt: JOB / CHARACTER / PROP
+//             verbatim} → script{settings} → model{Wan 3.0}; the analysis switch gates the one call and its scripts
+//             (V1, 2026-10-14: ONE Gemini call — Daniel's "Wan 3.0 · one call"; the two-call version is gone)
 //   image     character → script{the writer message: <imageN> order} → llm "Write the prompt" (skipped for a
 //             hand-written prompt) → script{final prompt: the appends + the trigger + the answer} → gpu{Qwen 2.1}
 //   carousel  character → script{the reading: ANALYSE + the styles' words, the schema, the slides} → llm "Read the
@@ -30,7 +30,7 @@
 // each definition's sha256 — a change to a built-in is a deliberate edit of the pin) check that what a definition
 // writes is the code's own: the numbers (the 14 s clip, 1–3 people, ≤ 6 props, the swap's ranges, the carousel plan,
 // the paid steps' timeouts …), each llm step's model and sampling (the old paths' constants), the response formats
-// (SCHEMA · bodySchema() · analysisJsonSchema() for the default plan), and every text constant a script carries
+// (SCHEMA · analysisJsonSchema() for the default plan; the Video's body inputs = bodyWords.ts's sizes), and every text constant a script carries
 // (templates.ts's JOB / CHARACTER / PROP, the body words, the swap appends and trigger, ANALYSE, the styles' words, the
 // slide bases) — so a wording change in Daniel's files fails the pin until the scripts carry it too.
 // SERVER ONLY (the registry pulls every node and its core). The provider, the LLM provider and the GPU host are never
@@ -54,7 +54,8 @@ import {
 import { TIMEOUT_MS as SWAP_SETTLE_TIMEOUT_MS } from "@/lib/swapSettle";
 import { MAX_SWAP_EXTRAS, MAX_SWAP_PROMPT_CHARS } from "@/lib/swapStart";
 import { UPSCALE_MAX_SECONDS } from "@/lib/upscaleStart";
-import { SCHEMA, bodySchema, bodySystem } from "@/lib/wan/analyze";
+import { BODY_DEFAULTS, BODY_SIZE_MODES, BODY_SWITCHES } from "@/lib/bodyLook";
+import { SCHEMA } from "@/lib/wan/analyze";
 import { BODY_WORDS } from "@/lib/wan/bodyWords";
 import {
   CLIP_MAX_SECONDS, MAX_CHANGES, MAX_IMAGES, MAX_PEOPLE, MAX_PROMPT_CHARS, MAX_PROPS, MAX_PROP_LABEL, PROP_LABEL_ERROR,
@@ -88,7 +89,6 @@ export const BUILTIN_SOURCES: Readonly<Record<BuiltinSlug, WorkflowDefinition>> 
 export const SCRIPT_STEPS: Readonly<Record<ScriptKey, readonly [BuiltinSlug, string]>> = {
   "video/who-message": ["video", "whoMessage"],
   "video/check-who": ["video", "checkWho"],
-  "video/body-message": ["video", "bodyMessage"],
   "video/merge": ["video", "merge"],
   "video/prompt": ["video", "prompt"],
   "video/settings": ["video", "settings"],
@@ -318,6 +318,30 @@ export function builtinLimitProblems(defs: Defs = BUILTINS): string[] {
     expect(p, "video.inputs.duration.default", duration.default, "auto");
   }
   // the paid step is a model run now: its row's own limit is MODEL_RUN_TIMEOUT_MS (wanSettle's model-run branch)
+  // V1 (2026-10-14): the body inputs = the port contract's words (bodyWords.ts, smallest first) and bodyLook.ts's
+  // defaults — picture only, safe for every character; the merge script reads them by these keys
+  const sizes = inputOf("video", "sizes");
+  if (sizes) {
+    expect(p, "video.inputs.sizes.options", sizes.options, [...BODY_SIZE_MODES]);
+    expect(p, "video.inputs.sizes.default", sizes.default, "picture only");
+  }
+  for (const s of WAN_SCALES) {
+    const x = inputOf("video", s);
+    if (!x) continue;
+    expect(p, `video.inputs.${s}.type`, x.type, "select");
+    expect(p, `video.inputs.${s}.options`, x.options, wanSizes(s));
+    expect(p, `video.inputs.${s}.default`, x.default, BODY_DEFAULTS[s]);
+  }
+  for (const k of BODY_SWITCHES) {
+    const x = inputOf("video", k);
+    if (!x) continue;
+    expect(p, `video.inputs.${k}.type`, x.type, "boolean");
+    expect(p, `video.inputs.${k}.default`, x.default, BODY_DEFAULTS[k]);
+  }
+  const merge = stepOf("video", "merge");
+  if (merge) {
+    for (const k of ["sizes", ...WAN_SCALES, ...BODY_SWITCHES]) expect(p, `video.steps.merge.with.${k}`, merge.with[k], `$inputs.${k}`);
+  }
   timeoutAtLeast("video", "video", MODEL_RUN_TIMEOUT_MS / 1000);
   // the estimate's stand-in for the length: "auto" is at most the clip's 14 s (core.wan's old rule)
   const vstep = stepOf("video", "video");
@@ -412,13 +436,13 @@ export function builtinLimitProblems(defs: Defs = BUILTINS): string[] {
     for (const [k, v] of Object.entries(want)) expect(p, `${slug}.steps.${key}.with.${k}`, s.with[k], v);
   };
   const format = (name: string, schema: unknown) => ({ type: "json_schema", json_schema: { name, strict: true, schema } });
-  // analyze.ts runWho / runBodies: Gemini at 0.2 / 0.1 with reasoning on, the strict schemas, the system prompts
+  // analyze.ts runWho: Gemini at 0.2 with reasoning on, the strict schema, the system prompt (V1: the only call — the
+  // body sizes are inputs, no step may ask Gemini for them)
   llmStep("video", "analysis", {
     model: MODELS.wanAnalyze, system: ANALYZE_PROMPT, temperature: 0.2, reasoning: true, response_format: format("wan_replace_analysis", SCHEMA), usdOnRow: true,
   });
-  llmStep("video", "bodies", {
-    model: MODELS.wanBody, system: bodySystem(), temperature: 0.1, reasoning: true, response_format: format("wan_body_sizes", bodySchema()), usdOnRow: true,
-  });
+  const videoCalls = defs.video.steps.filter((s) => s.kind === "llm").map((s) => s.key);
+  expect(p, "video's llm steps (one Gemini call)", videoCalls, ["analysis"]);
   // swapPrompt.ts writeSwapPrompt: the template's system prompt, 0.4, 8192 tokens, seed 0, no reasoning
   llmStep("image", "write", {
     model: MODELS.swapPrompt, system: composeSystem(BFS_FULLBODY_TEMPLATE).system, temperature: SWAP_PROMPT_TEMPERATURE,

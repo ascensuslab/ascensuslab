@@ -5,13 +5,13 @@
 // (react-dom/server — effects never run: what a row / the panel paints):
 //   A  the step chips — model steps by the MODEL'S NAME (a model / GPU step's title kept when it agrees with the step's
 //      model, else the model's own name without its task words; an LLM step's title is the step's, never shown),
-//      consecutive LLM steps on one model folded ("Gemini 3.8 Flash × 2"), a map "× n", a workflow-as-step outlined,
+//      consecutive LLM steps on one model folded ("Gemini 3.8 Flash × n"; the video has one call), a map "× n", a workflow-as-step outlined,
 //      the free steps NOT shown (FR, 2026-10-07 — Daniel: "if it's free just don't display": no "+ 8 free", a
 //      free-only workflow has no chips); never an id; the phone's chip line; the card's own steps (the route's model /
 //      worker / workflow ids, no `with`) give the definition's chips — no GET per card
 //   B  the kind seg — firstOutputKind (declared type → the producing model's kind → the output's words), filterRows by it
 //   C  the words — workflowSub ("system", "v3 · saved 09:14", the agent's "yesterday"), presetSub ("Video · Wan 3.0 ·
-//      10 of 14 saved"), the panel's status lines, savedWhen / agoWords, lastRunLine ("last run 2 h ago · 41 runs"),
+//      20 of 25 saved"), the panel's status lines, savedWhen / agoWords, lastRunLine ("last run 2 h ago · 41 runs"),
 //      runStats (exact counts only when the page holds every run), cardRunStat (the card's runs / lastRunAt first)
 //   D  the search — matchesSearch / filterRows (name, sub, chips, description; every word), the Models group from
 //      ModelPicker's curated set (modelRows: one chip, the lowest price, HOT or "one step", "+ N more")
@@ -28,7 +28,7 @@
 //      key, hideSystem → DELETE builtin:<slug>, restoreSystem → POST …/restore, each read again after (invalidated)
 //   K  Hairline (slice U3a, 2026-10-12 — design/handoff-agent-2026-10-12/CHANGES.md §8.2): the editor's sidebar is the
 //      library now (Workflows | Nodes; /workflows opens its first workflow). editor/screenView.ts on the real system
-//      workflows: the chain ("Gemini × 2 → Wan 3.0", "Gemini → Qwen 2.1", "BytePlus Video Upscaler", "Gemini → Nano
+//      workflows: the chain ("Gemini → Wan 3.0", "Gemini → Qwen 2.1", "BytePlus Video Upscaler", "Gemini → Nano
 //      Banana 2 × n"), the price per output ("≈ $0.77 a clip", "under $0.01 a clip", none at $0), the noun, the payer,
 //      the meta line; the Nodes tab's table verbatim, its search, the real catalog's prices ("from" the cheapest of a
 //      kind), the legend; the Sidebar rendered (both tabs, a preset open, the footers)
@@ -108,7 +108,7 @@ const kinds = (c: { kind: string }[]) => c.map((x) => x.kind[0]).join("");
 // ── A · the step chips ───────────────────────────────────────────────────────────────────────────────────────────────
 {
   const v = lv.stepChips(BI.video.steps, NAMES);
-  check("A video: Gemini 3.8 Flash × 2 → Wan 3.0 (the two calls fold; the eight free steps not shown — FR)", texts(v), ["Gemini 3.8 Flash × 2", "Wan 3.0"]);
+  check("A video: Gemini 3.8 Flash → Wan 3.0 (the one call; the seven free steps not shown — FR)", texts(v), ["Gemini 3.8 Flash", "Wan 3.0"]);
   check("A video: model · model, no free chip", kinds(v), "mm");
   check("A image: Gemini 3.8 Flash → Qwen 2.1 (the GPU title agrees with the worker)", texts(lv.stepChips(BI.image.steps, NAMES)), ["Gemini 3.8 Flash", "Qwen 2.1"]);
   check("A upscale: BytePlus Video Upscaler (its measure step not shown)", texts(lv.stepChips(BI.upscale.steps, NAMES)), ["BytePlus Video Upscaler"]);
@@ -123,7 +123,7 @@ const kinds = (c: { kind: string }[]) => c.map((x) => x.kind[0]).join("");
   // titles only (no catalog read yet): a model / GPU step's title is its model's name; an LLM step reads "LLM" until the
   // catalog is read (its title is the step's own, "Who is who")
   check("A titles only (no catalog read yet)", ["video", "image", "upscale", "carousel"].map((s) => texts(lv.stepChips(titleSteps(BI[s])))), [
-    ["LLM × 2", "Wan 3.0"],
+    ["LLM", "Wan 3.0"],
     ["LLM", "Qwen 2.1"],
     ["BytePlus Video Upscaler"],
     ["LLM", "Nano Banana 2 × n"],
@@ -177,7 +177,7 @@ const kinds = (c: { kind: string }[]) => c.map((x) => x.kind[0]).join("");
   ]);
   check("A an unknown paid kind reads as a model step by its title", lv.stepChips([{ key: "z", kind: "core.thing", title: "Something paid", paid: true }]), [{ kind: "model", text: "Something paid" }]);
   check("A an unknown kind nothing marks paid: not shown (only what costs is displayed — FR)", lv.stepChips([{ key: "z", kind: "core.helper" }]), []);
-  check("A the phone's chip line (no free count)", lv.chipLine(v), "Gemini 3.8 Flash × 2 → Wan 3.0");
+  check("A the phone's chip line (no free count)", lv.chipLine(v), "Gemini 3.8 Flash → Wan 3.0");
   check("A the chip line of a free-only workflow: empty", lv.chipLine(lv.stepChips([{ key: "m", kind: "measure" }, { key: "t", kind: "template" }])), "");
   check("A shortModelName", ["Kling v3.0 Pro Image-to-Video", "Wan-3.0-Prime Reference-to-video", "Nano Banana 2 Edit Developer", "Seedream v5.0 Pro Text-to-Image", "BytePlus Video Upscaler", "Edit"].map(lv.shortModelName), ["Kling v3.0 Pro", "Wan-3.0-Prime", "Nano Banana 2", "Seedream v5.0 Pro", "BytePlus Video Upscaler", "Edit"]);
   check("A titleModelName", [lv.titleModelName("LLM · Gemini 3.8 Flash", "llm"), lv.titleModelName("Template · the Wan prompt", "llm"), lv.titleModelName("Wan", "model")], ["Gemini 3.8 Flash", null, null]);
@@ -234,7 +234,7 @@ const at = (d: number, hh: number, mm: number) => new Date(2026, 9, d, hh, mm, 0
     duration: "auto", ratio: "9:16", audio: true, seed: null, promptOverride: "", clip: "",
   };
   const pc = lv.presetCounts(vals, BI.video.inputs);
-  check("C presetCounts: 14 inputs, the empty ones not counted (false counts — it is a value)", pc, { saved: 8, total: 14 });
+  check("C presetCounts: 25 inputs, the empty ones not counted (false counts — it is a value)", pc, { saved: 8, total: 25 });
   check("C preset sub", lv.presetSub("Video · Wan 3.0", 10, 14), "Video · Wan 3.0 · 10 of 14 saved");
   check("C preset status", lv.presetStatus("Video · Wan 3.0", 10, 14), "preset of Video · Wan 3.0 · 10 of 14 saved");
   check("C savedWhen", [lv.savedWhen(at(7, 9, 14), NOW), lv.savedWhen(at(6, 9, 14), NOW), lv.savedWhen(at(1, 9, 0), NOW), lv.savedWhen(new Date(2025, 8, 26).toISOString(), NOW), lv.savedWhen(null, NOW)], ["09:14", "yesterday", "1 Oct", "26 Sep 2025", ""]);
@@ -340,12 +340,12 @@ const EST: Record<string, Pick<RunEstimate, "usd" | "steps">> = {
 // ── F · the side panel's data ────────────────────────────────────────────────────────────────────────────────────────
 {
   const ir = lv.inputRows(BI.video.inputs);
-  check("F video inputs: N = 14, the first 7, + 7 more", [ir.n, ir.rows.length, ir.more, lv.moreInputs(ir.more)], [14, 7, 7, "+ 7 more"]);
+  check("F video inputs: N = 25, the first 7, + 18 more", [ir.n, ir.rows.length, ir.more, lv.moreInputs(ir.more)], [25, 7, 18, "+ 18 more"]);
   check("F video inputs: label · type in words · required", ir.rows.map((r) => `${r.label} · ${r.type}${r.required ? " · required" : ""}`), [
-    "Clip · video · required", "People · character list · required", "Background · background", "Props · image list", "Notes · text", "Extra instruction · text", "Describe the clip · switch",
+    "Clip · video · required", "People · character list · required", "Background · background", "Props · image list", "Notes · text", "Extra instruction · text", "Instructions for Gemini (this clip) · text",
   ]);
   const pr = lv.inputRows(BI.video.inputs, { characters: ["c1"], notes: "x", resolution: "480p", duration: "auto", ratio: "9:16", audio: true, analyze: true, describe: false, backgroundId: "b1", props: ["p"] });
-  check("F a preset: only the empty inputs, \"· empty\"", pr.rows.map((r) => `${r.label} · ${r.type}`), ["Clip · video · empty", "Extra instruction · text · empty", "Seed · number · empty", "Prompt · text · empty"]);
+  check("F a preset: only the empty inputs, \"· empty\"", pr.rows.map((r) => `${r.label} · ${r.type}`), ["Clip · video · empty", "Extra instruction · text · empty", "Instructions for Gemini (this clip) · text · empty", "Body sizes · choice · empty", "Bust · choice · empty", "Waist · choice · empty", "Hips · choice · empty"]);
   check("F inputTypeWord", [
     lv.inputTypeWord({ type: "select" }), lv.inputTypeWord({ type: "boolean" }), lv.inputTypeWord({ type: "trending" }), lv.inputTypeWord({ type: "list", item: "video" }),
     lv.inputTypeWord({ type: "list" }), lv.inputTypeWord({ type: "asset", widget: "face" }), lv.inputTypeWord({ type: "json", widget: "plan" }),
@@ -416,10 +416,10 @@ const EST: Record<string, Pick<RunEstimate, "usd" | "steps">> = {
   const sv = await import("@/components/workflows/editor/screenView");
   const SideMod = await import("@/components/workflows/editor/Sidebar");
   check("K chains: the paid steps by model, an LLM by its family, calls folded, a fan-out × n (definitions)", ["video", "image", "upscale", "carousel"].map((k) => sv.chainLine(BI[k].steps, NAMES)), [
-    "Gemini × 2 → Wan 3.0", "Gemini → Qwen 2.1", "BytePlus Video Upscaler", "Gemini → Nano Banana 2 × n",
+    "Gemini → Wan 3.0", "Gemini → Qwen 2.1", "BytePlus Video Upscaler", "Gemini → Nano Banana 2 × n",
   ]);
   check("K chains from the cards alone (the library's steps: no `with`)", ["video", "image", "upscale", "carousel"].map((k) => sv.chainLine(cardSteps(BI[k]), NAMES)), [
-    "Gemini × 2 → Wan 3.0", "Gemini → Qwen 2.1", "BytePlus Video Upscaler", "Gemini → Nano Banana 2 × n",
+    "Gemini → Wan 3.0", "Gemini → Qwen 2.1", "BytePlus Video Upscaler", "Gemini → Nano Banana 2 × n",
   ]);
   check("K a free-only workflow has no chain", sv.chainLine([{ key: "a", kind: "script" }, { key: "b", kind: "measure" }], NAMES), "");
   check("K the noun per output", ["video", "image", "upscale", "carousel"].map((k) => sv.outputNoun(BI[k], NAMES)), ["clip", "picture", "clip", "picture"]);
@@ -482,7 +482,7 @@ const EST: Record<string, Pick<RunEstimate, "usd" | "steps">> = {
     t.slice(0, 2), wf.includes('placeholder="Search workflows"'), wf.includes('title="New workflow · the agent drafts it"'),
     t.includes("Yours"), t.includes("Wan 3.0 · one call"), t.includes("Elena · red tee · 720p"), t.includes("Elena · gym set · 480p"), count(wf, ">open<"),
     t.includes("System"), ["Video · Wan 3.0", "Image · Qwen 2.1", "Upscale · BytePlus", "Carousel · Nano Banana"].every((n) => t.includes(n)),
-    t.filter((x) => x === "Gemini × 2 → Wan 3.0").length, t.includes("Gemini → Nano Banana 2 × n"), t[t.length - 1],
+    t.filter((x) => x === "Gemini → Wan 3.0").length, t.includes("Gemini → Nano Banana 2 × n"), t[t.length - 1],
   ], [["Workflows", "Nodes"], true, true, true, true, true, true, 1, true, true, 2, true, W.footWorkflows]);
   check("K the open row and the open preset are marked; a preset row's tooltip", [count(wf, 'class="hw-wfrow on"'), count(wf, 'class="hw-preset on"'), count(wf, `title="${W.presetRowTip}"`)], [1, 1, 2]);
   const nd = render("Sidebar · Nodes", h(SideMod.default, { ...sideProps, tab: "nodes" as const }));
@@ -504,7 +504,7 @@ const EST: Record<string, Pick<RunEstimate, "usd" | "steps">> = {
   ], [true, true, "Yours", true, 2, 1, 5, W.footWorkflows]);
   check("L a row: the name, the chain, the price per output; a row opens the editor, a preset row the editor with that preset", [
     pl.includes('href="/workflows/w1"'), pl.includes('href="/workflows/w1?preset=p1"'), pl.includes('href="/workflows/builtin%3Avideo"'),
-    tp.filter((x) => x === "Gemini × 2 → Wan 3.0").length, tp.includes("≈ $0.77 a clip"), tp.includes("under $0.01 a clip"), tp.includes("≈ $0.03 a picture"),
+    tp.filter((x) => x === "Gemini → Wan 3.0").length, tp.includes("≈ $0.77 a clip"), tp.includes("under $0.01 a clip"), tp.includes("≈ $0.03 a picture"),
     pl.includes('aria-label="Preset · Elena · red tee · 720p"'), count(pl, ">open<"),
   ], [true, true, true, 2, true, true, true, true, 0]);
   check("L a free-only price shows nothing (the image row has no estimate: no price)", tp.includes("$0.00"), false);
@@ -516,7 +516,7 @@ const EST: Record<string, Pick<RunEstimate, "usd" | "steps">> = {
   ], [["Carousel · Nano Banana"], ["Wan 3.0 · one call", "Elena · gym set · 480p"], []]);
   check("L listMatch (the rule)", [
     sv.listMatch("", { name: "A", chain: "" }, [{ name: "p" }]),
-    sv.listMatch("wan", { name: "Video", chain: "Gemini × 2 → Wan 3.0" }, [{ name: "p" }]),
+    sv.listMatch("wan", { name: "Video", chain: "Gemini → Wan 3.0" }, [{ name: "p" }]),
     sv.listMatch("red 720", { name: "W", chain: "" }, [{ name: "Elena · red tee · 720p" }, { name: "Elena · gym set · 480p" }]),
     sv.listMatch("x", { name: "W", chain: "" }, [{ name: "p" }]).show,
   ], [{ show: true, presets: [{ name: "p" }] }, { show: true, presets: [{ name: "p" }] }, { show: true, presets: [{ name: "Elena · red tee · 720p" }] }, false]);

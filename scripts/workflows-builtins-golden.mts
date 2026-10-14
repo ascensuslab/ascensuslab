@@ -7,14 +7,15 @@
 //      sandbox (S1's runScript when src/lib/workflows/sandbox.ts is there, else this file's own node:vm runner with
 //      the same globals — the output says which) against the ORIGINAL function on real data: `prompt` vs compose() +
 //      the golden files on every wan-golden case (byte for byte, the prompt AND the uploads / refers) and its refusals
-//      (checkJob's words, the hand edit's); `settings` vs wanSettings() on a grid; `whoMessage` / `bodyMessage` vs
-//      whoMessageParts() / bodyMessageParts(); `checkWho` + `merge` vs runAnalysis() (the transport stubbed: a clean
-//      answer, a messy one, odd body sizes, a failed body call — the pinned sentence —, an answer of the wrong shape)
-//      and mergeAnalysis(); `message` vs buildMessages(); `final` vs assembleFinalPrompt(joinPrefix(…)) on the
+//      (checkJob's words, the hand edit's); `settings` vs wanSettings() on a grid; `whoMessage` vs whoMessageParts()
+//      (+ V1's instructions line); `checkWho` + `merge` vs runAnalysis() (the transport stubbed: a clean answer, a
+//      messy one, an answer of the wrong shape) and mergeAnalysis() — V1 (2026-10-14, ONE Gemini call): the merge
+//      takes the body sizes from the INPUTS (the same sizes for every woman with a body picture = what the two-call
+//      path wrote from Gemini's answer; picture only = no figure), the standard lines into the extra instruction; `message` vs buildMessages(); `final` vs assembleFinalPrompt(joinPrefix(…)) on the
 //      swap-prompt fixture; `reading` vs mergedPrompt() + analysisJsonSchema() + planSlides(); `plan` vs poseSentence()
 //      + buildSlidePrompt() on the 026-1 reading (+ too few poses, a reading of the wrong shape)
 //   S  the shape: each definition parses with the STRICT schema, validates against the REAL registry (statically and
-//      with resolveShapes — the script node's ports and compile, the llm node's model), slug, version 3; the kinds
+//      with resolveShapes — the script node's ports and compile, the llm node's model), slug, version 3 (the Video 4); the kinds
 //      (llm · script · measure · character · model · gpu); no display annotation; no provider / GPU host name; no
 //      "Prompt enhance", no `recipe` / `renderer` anywhere
 //   P  the pins: sha256(JSON.stringify(definition)) per built-in (a change to a built-in is a deliberate edit of the pin)
@@ -69,13 +70,13 @@ const { SCRIPTS } = await import("@/lib/workflows/builtins/scripts.generated");
 type ScriptKey = keyof typeof SCRIPTS;
 const KEYS: ScriptKey[] = [
   "carousel/plan", "carousel/reading", "image/final", "image/message",
-  "video/body-message", "video/check-who", "video/merge", "video/prompt", "video/settings", "video/who-message",
+  "video/check-who", "video/merge", "video/prompt", "video/settings", "video/who-message",
 ];
 {
   const built = buildScriptsModule();
   check("X the bundle: scripts.generated.ts = what `npm run workflows:scripts` writes from the .js sources (no drift)",
     readFileSync(GENERATED_FILE, "utf8") === built.text, "run npm run workflows:scripts");
-  check("X the bundle: the ten scripts, keys sorted, = SCRIPTS", same(Object.keys(built.scripts), KEYS) && same(built.scripts, SCRIPTS), Object.keys(built.scripts));
+  check("X the bundle: the nine scripts, keys sorted, = SCRIPTS", same(Object.keys(built.scripts), KEYS) && same(built.scripts, SCRIPTS), Object.keys(built.scripts));
   const bad = KEYS.filter((k) => {
     try {
       new vm.Script(`(${SCRIPTS[k]}\n)`);
@@ -262,8 +263,8 @@ for (const c of CASES) {
   check(`X settings = wanSettings() on a grid of ${n} (the lengths, the clip + video rule, the defaults, the seed) — the values or the refusal's words`, diffs.length === 0, diffs.slice(0, 5));
 }
 
-// ── X3–X5. the analysis: whoMessage / bodyMessage vs analyze.ts; checkWho + merge vs runAnalysis() ─────────────────
-const { whoMessageParts, bodyMessageParts, runAnalysis } = await import("@/lib/wan/analyze");
+// ── X3–X5. the analysis: whoMessage vs analyze.ts; checkWho + merge vs runAnalysis() (V1: the sizes as inputs) ──────
+const { whoMessageParts, runAnalysis } = await import("@/lib/wan/analyze");
 const { MODELS } = await import("@/lib/llm-models");
 const asParts = (items: Any[]) => items.map((it) => (it.kind === "text" ? { text: it.text } : { file: it.src, kind: it.kind }));
 {
@@ -283,19 +284,13 @@ const asParts = (items: Any[]) => items.map((it) => (it.kind === "text" ? { text
   check(`X whoMessage = whoMessageParts() on every case × 4 lengths / notes (${n}): the text lines word for word, the files in order (the clip as video, the pictures)`, diffs.length === 0, diffs.slice(0, 3));
   const noClip = sx("video/who-message", { job: { ...withUrls(CASES[0]), clip: undefined }, seconds: 2 });
   check("X whoMessage refuses a job without its clip (the recipe's words: \"The source clip is missing.\")", noClip.error === "The source clip is missing.", noClip);
-  const bodyDiffs: string[] = [];
-  for (const c of CASES) {
-    const job = withUrls(c);
-    const items = bodyMessageParts(job);
-    const want = {
-      parts: asParts(items),
-      want: items.flatMap((it: Any) => (it.kind === "text" && it.text.startsWith("Subject") ? [it.text.slice(0, -1)] : [])),
-      any: items.length > 0,
-    };
-    const got = sx("video/body-message", { job });
-    if (!same(got, want)) bodyDiffs.push(`${c.name}: ${JSON.stringify(got).slice(0, 200)} ≠ ${JSON.stringify(want).slice(0, 200)}`);
-  }
-  check("X bodyMessage = bodyMessageParts() + runBodies()'s `want` on every case (women with a body picture only; none → no call)", bodyDiffs.length === 0, bodyDiffs);
+  // V1: the optional instructions — one line after the notes; empty / blank = the message as analyze.ts builds it
+  const job = withUrls(CASES[0]);
+  const plain = sx("video/who-message", { job, seconds: 2 });
+  const told = sx("video/who-message", { job, seconds: 2, instructions: "  only the one in red is replaced \n" });
+  const blank = sx("video/who-message", { job, seconds: 2, instructions: "   " });
+  check("X whoMessage + instructions: \"Instructions for this analysis: …\" (trimmed) right after the notes; blank = no line",
+    same(told.parts, [plain.parts[0], { text: "Instructions for this analysis: only the one in red is replaced" }, ...plain.parts.slice(1)]) && same(blank, plain), told);
 }
 {
   // runAnalysis() with the transport stubbed: the who's-who and the body sizes answer per scenario
@@ -343,49 +338,83 @@ const asParts = (items: Any[]) => items.map((it) => (it.kind === "text" ? { text
     description: "One. Two!  Three?\u3000Four. {Hello}",
     problems: ["the notes name nobody"],
   };
-  type Scenario = { name: string; c: GoldenCase; who: unknown; bodies: unknown; bodiesFail?: boolean; seconds: number };
+  type Scenario = { name: string; c: GoldenCase; who: unknown; figure: Obj | null; seconds: number };
+  const BIG = { bust: "big", waist: "thin", hips: "wide", butt: "big" };
   const scenarios: Scenario[] = [
-    { name: "04 · a clean answer (targets, sizes, keep, notes, changes, description)", c: c04, who: cleanWho(c04), bodies: sizesOf(c04), seconds: 9.5 },
-    { name: "02 · one woman, her sizes", c: c02, who: cleanWho(c02), bodies: sizesOf(c02), seconds: 4 },
-    { name: "07 · the props' tokens allowed", c: c07, who: cleanWho(c07), bodies: { bodies: [{ label: "Subject 1", bust: "big", waist: "thin", hips: "wide", butt: "big" }] }, seconds: 6 },
-    { name: "04 · a messy answer (labels, people, tokens, 7 notes, 9 changes, 4 sentences, quoted words, a blank target)", c: c04, who: messy, bodies: { bodies: [{ label: "Subject 1", bust: "gigantic", waist: "thin", hips: "wide", butt: "big" }, { label: "Subject 3", bust: "big", waist: "thin", hips: "wide", butt: "big" }] }, seconds: 9.5 },
-    { name: "04 · sizes for nobody asked (not a list)", c: c04, who: cleanWho(c04), bodies: { bodies: "none" }, seconds: 9.5 },
+    { name: "04 · a clean answer (targets, keep, notes, changes, description), the sizes as inputs", c: c04, who: cleanWho(c04), figure: BIG, seconds: 9.5 },
+    { name: "02 · one woman, her sizes as inputs", c: c02, who: cleanWho(c02), figure: (c02.job.characters[0] as Any).figure ?? BIG, seconds: 4 },
+    { name: "07 · the props' tokens allowed", c: c07, who: cleanWho(c07), figure: BIG, seconds: 6 },
+    { name: "04 · a messy answer (labels, people, tokens, 7 notes, 9 changes, 4 sentences, quoted words, a blank target)", c: c04, who: messy, figure: BIG, seconds: 9.5 },
+    { name: "04 · picture only (no size words)", c: c04, who: cleanWho(c04), figure: null, seconds: 9.5 },
   ];
+  const OFF = { fitLine: false, naturalButt: false, clingyFabric: false, skinLine: false, handsLine: false };
+  const bodyIn = (figure: Obj | null) => (figure ? { sizes: "use sizes", ...figure } : { sizes: "picture only" });
+  /** the women the sizes go to: a woman with a body picture (merge.js / the two-call path's bodyMessage rule) */
+  const sized = (job: Any) => job.characters.flatMap((g: Any, i: number) => (g.gender === "woman" && g.body ? [i] : []));
   for (const sc of scenarios) {
-    answers = { who: sc.who, bodies: sc.bodies, bodiesFail: sc.bodiesFail };
     const job = bare(sc.c);
-    const result = await runAnalysis(job, sc.seconds, { media });
-    // the raw chain: checkWho → bodyMessage → merge (the bodies' answer as the llm step hands it on: its json)
+    // the two-call path with Gemini answering the SAME sizes for every sized woman = what the inputs now say
+    answers = { who: sc.who, bodies: { bodies: sc.figure ? sized(job).map((i: number) => ({ label: `Subject ${i + 1}`, ...sc.figure })) : [] } };
+    const raw = await runAnalysis(job, sc.seconds, { media });
+    // picture only: the two-call path's "sized 0 of n" problem is no problem now (no call was asked for sizes)
+    const result = sc.figure ? raw : { ...raw, bodies: [], checks: raw.checks.filter((x: string) => !/^Gemini (sized|gave no body sizes)/.test(x)) };
     const who = sx("video/check-who", { answer: sc.who, job });
-    const body = sx("video/body-message", { job });
     const merged = sx("video/merge", {
-      job, analysis: who.analysis, checks: who.checks, dropped: who.dropped, any: body.any, want: body.want,
-      bodiesAnswer: body.any ? sc.bodies : null, whoUsd: USD.who, bodiesUsd: body.any ? USD.bodies : null, model: MODELS.wanAnalyze,
+      job, analysis: who.analysis, checks: who.checks, dropped: who.dropped, whoUsd: USD.who, model: MODELS.wanAnalyze, ...bodyIn(sc.figure), ...OFF,
     });
-    check(`X checkWho + merge · ${sc.name}: the analysis = runAnalysis()'s { model, usd, analysis, bodies, checks }, in its order`, same(merged.analysis, result), { got: merged.analysis, want: result });
+    const usd = Math.round(USD.who * 1e5) / 1e5;
+    check(`X checkWho + merge · ${sc.name}: the analysis = { model, usd (the one call), runAnalysis()'s analysis, the sizes, no lines, its checks }`,
+      same(merged.analysis, { model: MODELS.wanAnalyze, usd, analysis: result.analysis, sizes: sc.figure ?? "picture only", standardLines: [], checks: result.checks }),
+      { got: merged.analysis, want: result });
     const todayJob = clone(job);
     const problems = mergeAnalysis(todayJob, result);
-    check(`X merge · ${sc.name}: the job and the problems = mergeAnalysis()`, same(merged.job, todayJob) && same(merged.problems, problems) && merged.analysisUsd === result.usd,
-      { got: merged.problems, want: problems });
+    // the merge writes the user line (no lines → the extra as it was, "" when none) and, picture only, an empty figure
+    const want = { ...todayJob, user: typeof todayJob.user === "string" ? todayJob.user.trim() : "",
+      characters: todayJob.characters.map((g: Any, i: number) => (sized(job).includes(i) && !sc.figure ? { ...g, figure: {} } : g)) };
+    check(`X merge · ${sc.name}: the job and the problems = mergeAnalysis() with those sizes`, same(merged.job, want) && same(merged.problems, problems) && merged.analysisUsd === usd,
+      { got: merged.job, want, problems: [merged.problems, problems] });
+    const p1 = sx("video/prompt", { job: merged.job });
+    const p2 = todayCompose(want as WanJob, null);
+    check(`X merge → prompt · ${sc.name}: the composed prompt = compose() of that job (${sc.figure ? "the size words in" : "no size words"})`,
+      "error" in p2 ? p1.error === p2.error : p1.prompt === p2.prompt && (sc.figure ? p1.prompt.includes("a thin waist") : !/a thin waist|big breasts/.test(p1.prompt)),
+      { got: p1.prompt?.slice(0, 200) ?? p1.error, want: "error" in p2 ? p2.error : "" });
   }
   {
-    // a failed body call: today's sentence carries the transport's reason; the raw step is skipped (onError: skip) and
-    // the merge says it without one (PINNED)
-    answers = { who: cleanWho(c04), bodies: null, bodiesFail: true };
-    const job = bare(c04);
-    const result = await runAnalysis(job, 9.5, { media });
-    const who = sx("video/check-who", { answer: cleanWho(c04), job });
-    const body = sx("video/body-message", { job });
-    const merged = sx("video/merge", {
-      job, analysis: who.analysis, checks: who.checks, dropped: who.dropped, any: body.any, want: body.want,
-      bodiesAnswer: null, whoUsd: USD.who, bodiesUsd: null, model: MODELS.wanAnalyze,
-    });
-    const todays = result.checks.find((x: string) => x.startsWith("Gemini gave no body sizes")) ?? "";
-    check("X merge · a failed body call: only the size words dropped, the rest as today; the problem PINNED as today's sentence without the transport's reason",
-      todays !== "" && /^Gemini gave no body sizes \(.+\), so the prompt keeps the picture-only body wording\.$/.test(todays) &&
-      same(merged.analysis.checks, result.checks.map((x: string) => (x === todays ? "Gemini gave no body sizes, so the prompt keeps the picture-only body wording." : x))) &&
-      same(merged.analysis.bodies, []) && merged.analysis.usd === result.usd && same(merged.analysis.analysis, result.analysis),
-      { got: merged.analysis.checks, today: result.checks });
+    // the standard lines (Daniel's words in the saved workflow, verbatim) — each switch, its condition, the order, the
+    // user's own extra last; handsLine only when Gemini's notes say a subject holds something
+    const job = bare(c02);
+    job.user = "  keep the neon sign ";
+    const holds = { ...cleanWho(c02), notes: ["Subject 1 holds a phone."] };
+    const who = sx("video/check-who", { answer: holds, job });
+    const on = sx("video/merge", { job, analysis: who.analysis, checks: who.checks, dropped: who.dropped, whoUsd: USD.who, model: MODELS.wanAnalyze, sizes: "picture only",
+      fitLine: true, naturalButt: true, clingyFabric: true, skinLine: true, handsLine: true });
+    const L = on.analysis.standardLines as string[];
+    const g = job.characters[0];
+    const want: string[] = [];
+    if (g.outfit && g.body) want.push("fit");
+    if (g.gender === "woman" && g.body) want.push("butt");
+    if (g.gender === "woman") want.push("clingy");
+    want.push("skin", "hands");
+    const kind = (x: string) => (x.includes("flat product photo") ? "fit" : x.includes("butt is big and round") ? "butt" : x.includes("follows her natural curves") ? "clingy" : x.includes("skin is smooth") ? "skin" : x.includes("holds something in @Video1") ? "hands" : "?");
+    check("X merge · the standard lines: each switch's line, in order, the user's extra last (trimmed)",
+      same(L.map(kind), want) && on.job.user === [...L, "keep the neon sign"].join(" ") &&
+      L.includes("Subject 1's skin is smooth, firm and clear — even tone, fine natural texture and a healthy glow — with no wrinkles, creases, sagging, dimpling or crepey, aged-looking skin anywhere: face, neck, chest, belly, arms, hands, thighs and legs.") &&
+      L.includes("Every hand that holds something in @Video1 stays fully visible as in @Video1 — a complete hand with all fingers, gripping the same object the same way in every frame; nothing floats and no hand disappears. Nobody holds anything that is not in @Video1."),
+      { L, want, user: on.job.user });
+    const noHold = sx("video/merge", { job, analysis: sx("video/check-who", { answer: cleanWho(c02), job }).analysis, sizes: "picture only", handsLine: true, fitLine: false, naturalButt: false, skinLine: false });
+    check("X merge · handsLine: no line when Gemini's notes hold nothing (never names an object the clip does not have)", same(noHold.analysis.standardLines, []), noHold.analysis.standardLines);
+    const dflt = sx("video/merge", { job, analysis: null, sizes: "picture only" });
+    check("X merge · the switches absent = their defaults (fitLine · naturalButt · skinLine · handsLine on, clingyFabric off)",
+      dflt.analysis.standardLines.some((x: string) => x.includes("skin is smooth")) && !dflt.analysis.standardLines.some((x: string) => x.includes("natural curves")), dflt.analysis.standardLines);
+  }
+  {
+    const job = bare(c02);
+    const bad = sx("video/merge", { job, analysis: null, sizes: "use sizes", bust: "gigantic", waist: "thin", hips: "wide", butt: "big" });
+    check("X merge refuses a size the scale does not have, in words", /^bust must be one of small, medium, big, huge, massive, not "gigantic"\.$/.test(bad.error ?? ""), bad);
+    const part = sx("video/merge", { job, analysis: null, sizes: "use sizes", bust: "big" });
+    check("X merge refuses \"use sizes\" without all four", part.error === "Body sizes: set all four (bust, waist, hips, butt) or choose 'picture only'.", part);
+    const po = sx("video/merge", { job, analysis: null, sizes: "picture only", bust: "big" });
+    check("X merge · picture only ignores a stray size (no figure on anyone)", !po.error && po.job.characters.every((g: Any) => !g.figure || Object.keys(g.figure).length === 0), po);
   }
   {
     answers = { who: ["not", "an", "object"], bodies: null };
@@ -394,8 +423,10 @@ const asParts = (items: Any[]) => items.map((it) => (it.kind === "text" ? { text
     const got = sx("video/check-who", { answer: ["not", "an", "object"], job });
     check("X checkWho refuses an answer of the wrong shape in runWho()'s words", typeof want === "string" && got.error === want, { got, want });
   }
-  const off = sx("video/merge", { job: bare(c04), analysis: null, checks: null, dropped: null, any: null, want: null, bodiesAnswer: null, whoUsd: null, bodiesUsd: null, model: null });
-  check("X merge with the analysis off (every input null): the job as it is, no problems, $0, no analysis", same(off, { job: bare(c04), problems: [], analysisUsd: 0, analysis: null }), off);
+  const off = sx("video/merge", { job: bare(c04), analysis: null, checks: null, dropped: null, whoUsd: null, model: null, sizes: "picture only", ...OFF });
+  check("X merge with the analysis off (its inputs null), picture only, the lines off: the job as it is (an empty figure for the sized women), no problems, $0",
+    same(off.job.characters.map((g: Any) => g.figure ?? null), bare(c04).characters.map((g: Any) => (g.gender === "woman" && g.body ? {} : null))) && same(off.problems, []) && off.analysisUsd === 0 &&
+    same(off.analysis, { model: null, usd: 0, analysis: null, sizes: "picture only", standardLines: [], checks: [] }), off);
   globalThis.fetch = realFetch;
 }
 
@@ -536,7 +567,7 @@ const PINS: Record<BuiltinSlug, string> = {
   // llm and paid step ({ on: "transient", times: 1 }; the carousel's edits on: ["declined", "transient"]) and nothing
   // else — with those fields taken out each definition hashes to its RAW pin again (fd79b808… / 3f0f6bf2… / 95a2f753… /
   // 7ba50069…; opus5-changes/2026-10-12-hairline/e1/NOTES.md)
-  video: "964c8c9bad16488a76057f9665b655055755c4f08f9d1dc315ff2e64da1e8c62",
+  video: "fb35f71ad4062a111ae2f516cfb118a324a0c147727badae517f6732fa5379d5", // V1 (2026-10-14): version 4, one Gemini call
   image: "22d1f1365faef87670bcc3bf80d1bf00a1b2a4118fba58cff7ad7687833c8f6b",
   upscale: "f4c492532608716f6999f4cb61693d688797734266055647fa72fe04a8947376",
   carousel: "c0e21ec69293aeb0dfc229461359cbcea4c10ff47d72fb3f11353c872d462699",
@@ -579,7 +610,7 @@ for (const slug of T.BUILTIN_SLUGS) {
   check(`S ${slug}: validates against the real registry`, v.ok, v.ok ? "" : v.errors);
   const shaped = await validateDefinition(j, registry, { resolveShapes: true });
   check(`S ${slug}: validates with resolveShapes (the script steps' declared ports + their code compiled; the llm steps' model)`, shaped.ok, shaped.ok ? shaped.notes ?? "" : shaped.errors);
-  check(`S ${slug}: slug "${slug}", version 3, a name and a description`, j.slug === slug && j.version === 3 && typeof j.name === "string" && typeof j.description === "string");
+  check(`S ${slug}: slug "${slug}", version ${slug === "video" ? 4 : 3}, a name and a description`, j.slug === slug && j.version === (slug === "video" ? 4 : 3) && typeof j.name === "string" && typeof j.description === "string");
   check(`S ${slug}: raw — every step a node of the six (llm · script · measure · character · model · gpu); no template, no core.*`,
     ((j.steps as Obj[]) ?? []).every((st) => RAW_KINDS.includes(String(st.kind))));
   const keys: string[][] = [];
@@ -620,8 +651,6 @@ const CHAINS: Record<BuiltinSlug, Link[]> = {
     ["whoMessage", "script", "Build the who-message", "$inputs.analyze"],
     ["analysis", "llm", "Who is who", "$inputs.analyze"],
     ["checkWho", "script", "Check the answer", "$inputs.analyze"],
-    ["bodyMessage", "script", "Build the body message", "$inputs.analyze"],
-    ["bodies", "llm", "Body sizes", "$steps.bodyMessage.outputs.any", "skip"],
     ["merge", "script", "Merge the analysis"],
     ["prompt", "script", "Assemble the Wan prompt"],
     ["settings", "script", "Video settings"],
@@ -676,8 +705,8 @@ for (const slug of T.BUILTIN_SLUGS) {
   check("W video measure: the clip, refused over 14 s", same(stepIn("video", "measure").with, { video: "$inputs.clip", maxSeconds: 14 }));
   check("W video who (character): the people, the clip, the background, the props, the notes, the extra, describe — all from the inputs",
     same(stepIn("video", "who").with, { characters: "$inputs.characters", clip: "$inputs.clip", backgroundId: "$inputs.backgroundId", props: "$inputs.props", notes: "$inputs.notes", extra: "$inputs.extra", describe: "$inputs.describe" }));
-  script("video", "whoMessage", "video/who-message", { inputs: [port("job", "job"), port("seconds", "number", true)], outputs: [port("parts", "json")] },
-    { job: "$steps.who.outputs.job", seconds: "$steps.measure.outputs.seconds" });
+  script("video", "whoMessage", "video/who-message", { inputs: [port("job", "job"), port("seconds", "number", true), port("instructions", "text", true)], outputs: [port("parts", "json")] },
+    { job: "$steps.who.outputs.job", seconds: "$steps.measure.outputs.seconds", instructions: "$inputs.instructions" });
   check("W video analysis (llm \"Who is who\"): Gemini 3.8 Flash (MODELS.wanAnalyze), ANALYZE_PROMPT verbatim as the system text, the who-message's parts, 0.2, reasoning on, the strict wan_replace_analysis schema (SCHEMA), its cost on the video's row",
     same(stepIn("video", "analysis").with, {
       model: MODELS.wanAnalyze, system: ANALYZE_PROMPT, parts: "$steps.whoMessage.outputs.parts", temperature: 0.2, reasoning: true,
@@ -686,24 +715,18 @@ for (const slug of T.BUILTIN_SLUGS) {
   script("video", "checkWho", "video/check-who", {
     inputs: [port("answer", "json"), port("job", "job")], outputs: [port("analysis", "json"), port("checks", "json"), port("dropped", "json")],
   }, { answer: "$steps.analysis.outputs.json", job: "$steps.who.outputs.job" });
-  script("video", "bodyMessage", "video/body-message", {
-    inputs: [port("job", "job")], outputs: [port("parts", "json"), port("want", "json"), port("any", "boolean")],
-  }, { job: "$steps.who.outputs.job" });
-  check("W video bodies (llm \"Body sizes\"): MODELS.wanBody, ANALYZE_BODY_PROMPT with the scales filled (bodySystem()), the body message's parts, 0.1, reasoning on, the strict wan_body_sizes schema (bodySchema()); only when a woman has a body picture; a failure skipped",
-    same(stepIn("video", "bodies").with, {
-      model: MODELS.wanBody, system: bodySystem(), parts: "$steps.bodyMessage.outputs.parts", temperature: 0.1, reasoning: true,
-      response_format: fmt("wan_body_sizes", bodySchema()), usdOnRow: true,
-    }));
+  check("W video: ONE Gemini call — no step asks for the body sizes (V1)", V.steps.filter((x) => x.kind === "llm").map((x) => x.key).join() === "analysis" && !V.steps.some((x) => x.key === "bodies" || x.key === "bodyMessage"));
+  const BODY = ["sizes", "bust", "waist", "hips", "butt", "fitLine", "naturalButt", "clingyFabric", "skinLine", "handsLine"];
   script("video", "merge", "video/merge", {
     inputs: [
-      port("job", "job"), port("analysis", "json", true), port("checks", "json", true), port("dropped", "json", true), port("any", "boolean", true),
-      port("want", "json", true), port("bodiesAnswer", "json", true), port("whoUsd", "number", true), port("bodiesUsd", "number", true), port("model", "text", true),
+      port("job", "job"), port("analysis", "json", true), port("checks", "json", true), port("dropped", "json", true), port("whoUsd", "number", true), port("model", "text", true),
+      ...BODY.map((k) => port(k, ["sizes", "bust", "waist", "hips", "butt"].includes(k) ? "text" : "boolean", true)),
     ],
     outputs: [port("job", "job"), port("problems", "json"), port("analysisUsd", "number"), port("analysis", "json")],
   }, {
     job: "$steps.who.outputs.job", analysis: "$steps.checkWho.outputs.analysis", checks: "$steps.checkWho.outputs.checks", dropped: "$steps.checkWho.outputs.dropped",
-    any: "$steps.bodyMessage.outputs.any", want: "$steps.bodyMessage.outputs.want", bodiesAnswer: "$steps.bodies.outputs.json",
-    whoUsd: "$steps.analysis.outputs.usd", bodiesUsd: "$steps.bodies.outputs.usd", model: "$steps.analysis.outputs.request.model",
+    whoUsd: "$steps.analysis.outputs.usd", model: "$steps.analysis.outputs.request.model",
+    ...Object.fromEntries(BODY.map((k) => [k, `$inputs.${k}`])),
   });
   script("video", "prompt", "video/prompt", {
     inputs: [port("job", "job"), port("override", "text", true)],
@@ -723,7 +746,7 @@ for (const slug of T.BUILTIN_SLUGS) {
       characterId: "$steps.who.outputs.characterId", characterIds: "$steps.who.outputs.characterIds", analysisUsd: "$steps.merge.outputs.analysisUsd",
       budget: { resolution: "$inputs.resolution", duration: 14 },
     }) && stepIn("video", "video").timeoutS === 5400);
-  check("W video outputs: the video, the prompt that composed, the analysis (the merge's { model, usd, analysis, bodies, checks })", same(V.outputs, [
+  check("W video outputs: the video, the prompt that composed, the analysis (the merge's { model, usd, analysis, sizes, standardLines, checks })", same(V.outputs, [
     { key: "video", from: "$steps.video.outputs.video" }, { key: "prompt", from: "$steps.prompt.outputs.prompt" }, { key: "analysis", from: "$steps.merge.outputs.analysis" },
   ]));
   // ── image ──
@@ -791,8 +814,8 @@ for (const slug of T.BUILTIN_SLUGS) {
       temperature: 1, thinking_level: "default", enable_web_search: false, characterId: "$inputs.characterId", analysisUsd: "$item.analysisUsd" }) && edit.timeoutS === 5400);
   check("W carousel outputs: the slides' pictures (in order), the original", same(C.outputs, [{ key: "slides", from: "$steps.edit.outputs.image" }, { key: "original", from: "$inputs.photo" }]));
   const { getLlmModel } = await import("@/lib/workflows/llmCatalog");
-  check("W the llm steps' models are the code's (MODELS.wanAnalyze / wanBody / swapPrompt / carouselRead) — Gemini 3.8 Flash in the LLM catalog",
-    [MODELS.wanAnalyze, MODELS.wanBody, MODELS.swapPrompt, MODELS.carouselRead].every((m) => getLlmModel(m)?.name === "Gemini 3.8 Flash"));
+  check("W the llm steps' models are the code's (MODELS.wanAnalyze / swapPrompt / carouselRead) — Gemini 3.8 Flash in the LLM catalog",
+    [MODELS.wanAnalyze, MODELS.swapPrompt, MODELS.carouselRead].every((m) => getLlmModel(m)?.name === "Gemini 3.8 Flash"));
 }
 
 // ── L. the limits ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -827,8 +850,10 @@ for (const slug of T.BUILTIN_SLUGS) {
     ["the who-is-who call at 0.3", (d) => (st(d, "video", "analysis").with.temperature = 0.3), /video\.steps\.analysis\.with\.temperature is 0\.3; the code says 0\.2/],
     ["the who-is-who call on another model", (d) => (st(d, "video", "analysis").with.model = "openai/gpt-5.5"), /video\.steps\.analysis\.with\.model/],
     ["a word of ANALYZE_PROMPT changed", (d) => (st(d, "video", "analysis").with.system = String(st(d, "video", "analysis").with.system).replace("Watch the whole", "Skim the")), /video\.steps\.analysis\.with\.system/],
-    ["the body sizes without reasoning", (d) => (st(d, "video", "bodies").with.reasoning = false), /video\.steps\.bodies\.with\.reasoning is false; the code says true/],
-    ["another body schema", (d) => (((st(d, "video", "bodies").with.response_format as Any).json_schema.schema.required as string[]).pop()), /video\.steps\.bodies\.with\.response_format/],
+    ["a second Gemini call back (the body sizes)", (d) => d.video.steps.splice(4, 0, { ...clone(st(d, "video", "analysis")), key: "bodies", title: "Body sizes" }), /video's llm steps \(one Gemini call\)/],
+    ["a size the port contract does not have", (d) => (d.video.inputs.find((i) => i.key === "bust")!.options = ["small", "gigantic"]), /video\.inputs\.bust\.options/],
+    ["Elena's look as the default (not safe for every character)", (d) => (d.video.inputs.find((i) => i.key === "sizes")!.default = "use sizes"), /video\.inputs\.sizes\.default is "use sizes"; the code says "picture only"/],
+    ["the merge reading a size from elsewhere", (d) => (st(d, "video", "merge").with.butt = "huge"), /video\.steps\.merge\.with\.butt/],
     ["a word of JOB changed in the prompt script", (d) => code(d, "video", "prompt", "stay completely unchanged", "stay unchanged"), /video\.steps\.prompt's JOB \(scripts\/video\/prompt\.js\) differs/],
     ["a body word changed in the prompt script", (d) => code(d, "video", "prompt", "a full, round butt", "a big butt"), /video\.steps\.prompt's BODY_WORDS/],
     ["the prompt script's 10-picture cap at 11", (d) => code(d, "video", "prompt", "const MAX_IMAGES = 10;", "const MAX_IMAGES = 11;"), /video\.steps\.prompt's MAX_IMAGES/],
@@ -882,8 +907,8 @@ for (const slug of T.BUILTIN_SLUGS) {
   check("A builtinRef: builtin:<slug> (= types.ts BUILTIN_PREFIX; builtinSlugOf reads it back)",
     T.BUILTIN_SLUGS.every((s) => B.builtinRef(s) === `builtin:${s}` && T.builtinSlugOf(B.builtinRef(s)) === s));
   const list = B.listBuiltins();
-  check("A listBuiltins(): { slug, name, version 3, description, steps: kinds } per built-in, in order",
-    same(list, T.BUILTIN_SLUGS.map((slug) => ({ slug, name: B.BUILTINS[slug].name, version: 3, description: B.BUILTINS[slug].description, steps: CHAINS[slug].map((l) => l[1]) }))), list);
+  check("A listBuiltins(): { slug, name, version (3; the Video 4), description, steps: kinds } per built-in, in order",
+    same(list, T.BUILTIN_SLUGS.map((slug) => ({ slug, name: B.BUILTINS[slug].name, version: slug === "video" ? 4 : 3, description: B.BUILTINS[slug].description, steps: CHAINS[slug].map((l) => l[1]) }))), list);
   check("A listBuiltins(): the names", same(list.map((x) => x.name), ["Video · Wan 3.0", "Image · Qwen 2.1", "Upscale · BytePlus", "Carousel · Nano Banana"]));
   check("A SCRIPT_STEPS: every bundled script is one step of a built-in, and every script step is one bundled script",
     same(Object.keys(B.SCRIPT_STEPS).sort(), KEYS) &&
@@ -914,6 +939,8 @@ for (const slug of T.BUILTIN_SLUGS) {
     // today's bars' defaults, not the mockups' (Fable, 2026-10-07: an empty Run sheet behaves like an untouched bar)
     "video.resolution": ["default"],
     "video.describe": ["default", "note"],
+    // V1 (2026-10-14): one Gemini call
+    "video.analyze": ["note"],
     "upscale.resolution": ["default"],
     "carousel.plan": ["default"],
     "image.megapixels": ["default", "note"],
@@ -922,7 +949,9 @@ for (const slug of T.BUILTIN_SLUGS) {
   };
   /** RB2: the raw Upscale takes a finished video as its FILE + its character — no row id */
   const REMOVED = new Set(["upscale.sourceId"]);
-  const ADDED = new Set(["upscale.characterId"]);
+  const ADDED = new Set(["upscale.characterId",
+    // V1: the one-call Video's instructions + body inputs (Daniel's saved "Wan 3.0 · one call")
+    ...["instructions", "sizes", "bust", "waist", "hips", "butt", "fitLine", "naturalButt", "clingyFabric", "skinLine", "handsLine"].map((k) => `video.${k}`)]);
   for (const slug of T.BUILTIN_SLUGS) {
     const mine = B.BUILTINS[slug].inputs;
     const diffs: string[] = [];
@@ -943,15 +972,16 @@ for (const slug of T.BUILTIN_SLUGS) {
   }
   // version 2's inputs, key for key (the Run sheet and presetValuesFor read them): only the words that said Prompt enhance
   const V2: Record<BuiltinSlug, string[]> = {
-    video: ["clip", "characters", "backgroundId", "props", "notes", "extra", "describe", "analyze", "resolution", "duration", "ratio", "audio", "seed", "promptOverride"],
+    video: ["clip", "characters", "backgroundId", "props", "notes", "extra", "instructions", "sizes", "bust", "waist", "hips", "butt", "fitLine", "naturalButt", "clingyFabric", "skinLine", "handsLine",
+      "describe", "analyze", "resolution", "duration", "ratio", "audio", "seed", "promptOverride"],
     image: ["photo", "characterId", "refAssets", "outfitId", "extras", "task", "prompt", "steps", "batch", "seed", "lutStrength", "megapixels"],
     upscale: ["source", "characterId", "resolution"],
     carousel: ["photo", "characterId", "faceAssetId", "plan"],
   };
-  check("I the input keys = version 2's, in order (the Run sheet, the presets, presetValuesFor)", T.BUILTIN_SLUGS.every((slug) => same(B.BUILTINS[slug].inputs.map((i) => i.key), V2[slug])));
+  check("I the input keys = version 2's + V1's eleven after extra, in order (the Run sheet, the presets, presetValuesFor)", T.BUILTIN_SLUGS.every((slug) => same(B.BUILTINS[slug].inputs.map((i) => i.key), V2[slug])));
   const inp = (slug: BuiltinSlug, key: string) => B.BUILTINS[slug].inputs.find((i) => i.key === key)!;
-  check("I the words: \"Analyze the clip with Gemini\" (two Gemini calls · ≈ $0.01 · app), the notes \"read by Gemini\", the Image notes \"the prompt is written from it + the pictures\", \"a hand-written prompt skips the writer\" — the widgets and defaults as version 2's",
-    inp("video", "analyze").label === "Analyze the clip with Gemini" && inp("video", "analyze").note === "two Gemini calls · ≈ $0.01 · app" && inp("video", "analyze").widget === "enhance" &&
+  check("I the words: \"Analyze the clip with Gemini\" (one Gemini call · ≈ $0.01 · app), the notes \"read by Gemini\", the Image notes \"the prompt is written from it + the pictures\", \"a hand-written prompt skips the writer\" — the widgets and defaults as version 2's",
+    inp("video", "analyze").label === "Analyze the clip with Gemini" && inp("video", "analyze").note === "one Gemini call · ≈ $0.01 · app" && inp("video", "analyze").widget === "enhance" &&
     inp("video", "analyze").default === true && inp("video", "notes").label === "Notes · read by Gemini" &&
     inp("image", "task").note === "what to change; the prompt is written from it + the pictures" && inp("image", "prompt").note === "a hand-written prompt skips the writer");
   check("I image megapixels: no default (a value would land in params.swap — the bar never sends one); the note names 1.4 MP",
@@ -989,17 +1019,17 @@ for (const slug of T.BUILTIN_SLUGS) {
     check(`I ${slug}: a run without values asks for exactly ${required[slug].join(", ")}`, same(errs, required[slug].map((k) => `values.${k}`)), errs);
   }
   const by = (e: Any, k: string) => e.steps.find((s: Any) => s.key === k);
-  const SCRIPT_KEYS: Record<BuiltinSlug, string[]> = { video: ["whoMessage", "checkWho", "bodyMessage", "merge", "prompt", "settings"], image: ["message", "final"], upscale: [], carousel: ["reading", "plan"] };
+  const SCRIPT_KEYS: Record<BuiltinSlug, string[]> = { video: ["whoMessage", "checkWho", "merge", "prompt", "settings"], image: ["message", "final"], upscale: [], carousel: ["reading", "plan"] };
   const on = estimateRun(B.BUILTINS.video, { ...SAMPLES.video, analyze: true }, [], registry);
   const off = estimateRun(B.BUILTINS.video, SAMPLES.video, [], registry);
-  // the body-size call's `when` reads a step (bodyMessage.any) that the analyze switch gates: off, the estimate skips
-  // both (estimate.ts's transitive skip — Fable, 2026-10-07, from s3/NOTES.md §Glue); on, both Gemini calls are counted
-  check("I video estimate: the two Gemini calls on the app when the analysis is on; both skipped when off (the body sizes through the gated body message); the video on the key; measure / who / the scripts free",
-    by(on, "analysis").usd > 0 && by(on, "analysis").paidBy === "app" && by(on, "bodies").paidBy === "app" && by(on, "bodies").usd > 0 &&
-    by(off, "analysis").usd === 0 && by(off, "bodies").usd === 0 &&
+  // V1: ONE Gemini call — on the app when the analysis is on, skipped when off; no body-size step in the estimate
+  check("I video estimate: the one Gemini call on the app when the analysis is on; skipped when off; no body-size step; the video on the key; measure / who / the scripts free",
+    by(on, "analysis").usd > 0 && by(on, "analysis").paidBy === "app" && !by(on, "bodies") &&
+    by(off, "analysis").usd === 0 &&
     by(off, "video").paidBy === "key" && by(off, "video").usd > 0 &&
     ["measure", "who", ...SCRIPT_KEYS.video].every((k) => by(on, k).usd === 0 && by(on, k).paidBy === "none") &&
-    Math.abs(on.usd - (off.usd + by(on, "analysis").usd + by(on, "bodies").usd)) < 2e-6, { on: on.steps, off: off.steps, usd: [on.usd, off.usd] });
+    on.steps.filter((x: Any) => x.paidBy === "app" && x.usd > 0).length === 1 &&
+    Math.abs(on.usd - (off.usd + by(on, "analysis").usd)) < 2e-6, { on: on.steps, off: off.steps, usd: [on.usd, off.usd] });
   const { estWanUsd, estSwapUsd } = await import("@/lib/pricing");
   const auto = estimateRun(B.BUILTINS.video, { ...SAMPLES.video, duration: "auto", resolution: "720p" }, [], registry);
   check("I video estimate: the model step priced on the input's resolution × 14 s (the budget's stand-ins)",

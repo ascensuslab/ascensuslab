@@ -5,7 +5,7 @@
 // the instant free steps — the helpers and the scripts — NOT shown (FR, 2026-10-07 — Daniel: "if it's free just don't
 // display": no "+8 ✓", no free card, no "+ 8 free"), the ✓ / ✕ / running words and the live clock, a FAILED free step
 // on its own (cell and card, with its error), a map step's count, "skipped" vs "cancelled", a model name looked up
-// when the title does not carry it; the chip line ("Gemini 3.8 Flash × 2 → Wan 3.0"); the counts line; the
+// when the title does not carry it; the chip line ("Who is who · Gemini 3.8 Flash → Wan 3.0"); the counts line; the
 // cost block in each state (running · done · one run · nothing ran) with the app line named by its LLM model; "about N
 // min left"; the header's who-line and state line; the row's status and cost words; the shared settings line (the
 // gating switch by its own label); what an item has of its own; the step cards of the detail; each call of an item as
@@ -160,20 +160,18 @@ function videoSteps(runId: string, i: number, shape: "done" | "running" | "faile
   const whoMessage = free("whoMessage", 2, 2, { parts: [{ text: "Person 1 is Elena." }, { file: CLIP(i) }] });
   const analysisDone = step(runId, { key: "analysis", status: "done", started_at: at(base + 2), finished_at: at(base + 8), usd: 0, outputs: llmOut({ people: [], notes: [] }, 0.00964, "wan_replace_analysis") });
   const checkWho = free("checkWho", 8, 8, { analysis: {}, checks: [], dropped: [] });
-  const bodyMessage = free("bodyMessage", 8, 8, { parts: [], want: [], any: true });
-  const bodiesDone = step(runId, { key: "bodies", status: "done", started_at: at(base + 8), finished_at: at(base + 10), usd: 0, outputs: llmOut({ bodies: [] }, 0.002, "wan_body_sizes") });
-  const merge = free("merge", 10, 10, { job: {}, problems: [], analysisUsd: 0.01164 });
+  const merge = free("merge", 10, 10, { job: {}, problems: [], analysisUsd: 0.00964 });
   const prompt = free("prompt", 10, 10, { prompt: PROMPT, promptWire: PROMPT, refers: ["@Video1", "@Image1", "@Image2", "@Image3"] });
   const settings = free("settings", 10, 10, { settings: { resolution: "480p" } });
   const pending = (key: string, status: StepStatus = "pending") => step(runId, { key, status });
-  const ran = [measure, who, whoMessage, analysisDone, checkWho, bodyMessage, bodiesDone, merge, prompt, settings];
+  const ran = [measure, who, whoMessage, analysisDone, checkWho, merge, prompt, settings];
   switch (shape) {
     case "done":
       return [...ran, step(runId, { key: "video", status: "done", started_at: at(base + 10), finished_at: at(base + 156), generation_id: `g${i}`, outputs: { usd: 0.7956, video: OUT(i), poster: `${OUT(i)}.poster.jpg`, url: OUT(i), urls: [OUT(i)] } })];
     case "running":
       return [...ran, step(runId, { key: "video", status: "running", started_at: at(base + 10), generation_id: `g${i}` })];
     case "failed-who":
-      return [measure, who, whoMessage, step(runId, { key: "analysis", status: "failed", started_at: at(base + 2), finished_at: at(base + 7), error: "the clip has no person in the first second" }), ...["checkWho", "bodyMessage", "bodies", "merge", "prompt", "settings", "video"].map((k) => pending(k, "cancelled"))];
+      return [measure, who, whoMessage, step(runId, { key: "analysis", status: "failed", started_at: at(base + 2), finished_at: at(base + 7), error: "the clip has no person in the first second" }), ...["checkWho", "merge", "prompt", "settings", "video"].map((k) => pending(k, "cancelled"))];
     case "failed-wan":
       return [...ran, step(runId, { key: "video", status: "failed", started_at: at(base + 10), finished_at: at(base + 12), error: "the key was refused — add a key with balance in Account · API key" })];
     case "nothing":
@@ -219,7 +217,7 @@ const kid = (i: number, status: KidRowLite["status"], over: Partial<KidRowLite> 
 // ── A · step labels: the step's own title + its model, never an id ───────────────────────────────────────────────
 {
   check("A1 an LLM step: its own title + its model (looked up)", stepLabel(VIDEO, { key: "analysis", kind: "llm" }, NAMES), { name: "Who is who", model: "Gemini 3.8 Flash" });
-  check("A2 … before the name has landed: the title alone (never the id)", stepLabel(VIDEO, { key: "bodies", kind: "llm" }), { name: "Body sizes", model: null });
+  check("A2 … before the name has landed: the title alone (never the id)", stepLabel(VIDEO, { key: "analysis", kind: "llm" }), { name: "Who is who", model: null });
   check("A3 a model step's title IS its model's short name", stepLabel(VIDEO, { key: "video", kind: "model" }, { "alibaba/wan-3.0-prime/reference-to-video": "Wan-3.0-Prime Reference-to-video" }), { name: "Wan 3.0", model: null });
   check("A4 Write the prompt · Gemini 3.8 Flash", stepLabel(IMAGE, { key: "write", kind: "llm" }, NAMES), { name: "Write the prompt", model: "Gemini 3.8 Flash" });
   check("A5 GPU · Qwen 2.1", stepLabel(IMAGE, { key: "swap", kind: "gpu" }), { name: "Qwen 2.1", model: null });
@@ -237,10 +235,10 @@ const kid = (i: number, status: KidRowLite["status"], over: Partial<KidRowLite> 
   check("A12 … unknown name: the key, never the id", stepLabel({ ...VIDEO, steps: [{ key: "gen", kind: "model", with: { model: "kwaivgi/kling-v3.0-pro/text-to-video" } }] } as WorkflowDefinition, { key: "gen", kind: "model" }).name, "gen");
   check("A13 the ids to look up: the LLM steps whose title does not carry the model (a model step's title names it)", modelIdsToName(VIDEO, buildModel(runRow(), [], videoSteps(RUN, 0, "done")).items[0].steps), [GEMINI]);
   check("A14 … an old \"LLM · model\" title carries it: nothing to look up", modelIdsToName(old, [{ key: "analysis", kind: "llm", title: "LLM · Gemini 3.8 Flash", status: "done", attempt: 1, mapIndex: null, generationId: null, generationIds: null, usd: 0, error: null, startedAt: null, finishedAt: null, outputs: outs }]), []);
-  check("A15 the chip line: consecutive LLM steps on one model fold", chipLine(VIDEO, NAMES), { chips: ["Gemini 3.8 Flash × 2", "Wan 3.0"], free: 8 });
+  check("A15 the chip line: the one LLM call, by its title and its model", chipLine(VIDEO, NAMES), { chips: ["Who is who · Gemini 3.8 Flash", "Wan 3.0"], free: 7 });
   const line = (c: { chips: string[]; free: number }) => c.chips.join(" → ");
-  check("A16 … in words (the free steps not shown — FR)", line(chipLine(VIDEO, NAMES)), "Gemini 3.8 Flash × 2 → Wan 3.0");
-  check("A17 … before the names land: the titles, never an id", chipLine(VIDEO), { chips: ["Who is who", "Body sizes", "Wan 3.0"], free: 8 });
+  check("A16 … in words (the free steps not shown — FR)", line(chipLine(VIDEO, NAMES)), "Who is who · Gemini 3.8 Flash → Wan 3.0");
+  check("A17 … before the names land: the titles, never an id", chipLine(VIDEO), { chips: ["Who is who", "Wan 3.0"], free: 7 });
   check("A18 one LLM step keeps its title", [line(chipLine(IMAGE, NAMES)), line(chipLine(CAR, NAMES))], ["Write the prompt · Gemini 3.8 Flash → Qwen 2.1", "Read the photo · Gemini 3.8 Flash → Nano Banana 2"]);
   const two = { ...VIDEO, steps: [{ key: "a", kind: "llm", title: "Read", with: { model: GEMINI } }, { key: "b", kind: "llm", title: "Check", with: { model: "anthropic/claude-sonnet-5.5" } }, { key: "c", kind: "llm", title: "Again", with: { model: GEMINI } }] } as WorkflowDefinition;
   check("A19 two models: no fold", chipLine(two, { ...NAMES, "anthropic/claude-sonnet-5.5": "Claude Sonnet 5.5" }).chips, ["Read · Gemini 3.8 Flash", "Check · Claude Sonnet 5.5", "Again · Gemini 3.8 Flash"]);
@@ -253,21 +251,21 @@ const cellsFor = (shape: Parameters<typeof videoSteps>[2], status: KidRowLite["s
   return cellsOf(m.items[0].steps, m.def, { now: T0 + 171_000, status, names: NAMES }).map(cellText);
 };
 {
-  check("B1 done: one cell per step that takes time or money; the eight free (helpers + scripts) none (FR)", cellsFor("done", "done"), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Body sizes · Gemini 3.8 Flash ✓ 0:02", "Wan 3.0 ✓ 2:26"]);
-  check("B2 running: the live clock, no ✓", cellsFor("running"), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Body sizes · Gemini 3.8 Flash ✓ 0:02", "Wan 3.0 2:41"]);
+  check("B1 done: one cell per step that takes time or money; the seven free (helpers + scripts) none (FR)", cellsFor("done", "done"), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Wan 3.0 ✓ 2:26"]);
+  check("B2 running: the live clock, no ✓", cellsFor("running"), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Wan 3.0 2:41"]);
   const m = buildModel(runRow(), [], videoSteps(RUN, 0, "running"));
-  check("B3 running = the ring tone", cellsOf(m.items[0].steps, m.def, { now: T0 + 171_000 }).map((c) => c.tone), ["done", "done", "run"]);
-  check("B4 failed at Who is who: ✕ 0:05, the rest skipped (the free steps that ran: no cell)", cellsFor("failed-who", "failed"), ["Who is who · Gemini 3.8 Flash ✕ 0:05", "Body sizes · Gemini 3.8 Flash skipped", "Wan 3.0 skipped"]);
+  check("B3 running = the ring tone", cellsOf(m.items[0].steps, m.def, { now: T0 + 171_000 }).map((c) => c.tone), ["done", "run"]);
+  check("B4 failed at Who is who: ✕ 0:05, the rest skipped (the free steps that ran: no cell)", cellsFor("failed-who", "failed"), ["Who is who · Gemini 3.8 Flash ✕ 0:05", "Wan 3.0 skipped"]);
   const pe = buildModel(runRow({ status: "failed" }), [], videoSteps(RUN, 0, "failed-who"));
-  check("B5 failed / skipped tones", cellsOf(pe.items[0].steps, pe.def, { status: "failed" }).map((c) => c.tone), ["fail", "skip", "skip"]);
-  check("B6 the key refused at Wan 3.0", cellsFor("failed-wan", "failed"), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Body sizes · Gemini 3.8 Flash ✓ 0:02", "Wan 3.0 ✕ 0:02"]);
-  check("B7 a failed FREE step keeps its own cell (a failure is never hidden); nothing else ran", cellsFor("nothing", "failed"), ["Measure the clip ✕ 0:05", "Who is who · Gemini 3.8 Flash skipped", "Body sizes · Gemini 3.8 Flash skipped", "Wan 3.0 skipped"]);
-  check("B8 a cancelled run says cancelled", cellsOf(buildModel(runRow({ status: "cancelled" }), [], videoSteps(RUN, 0, "failed-who")).items[0].steps, VIDEO, { status: "cancelled", names: NAMES }).map(cellText)[2], "Wan 3.0 cancelled");
+  check("B5 failed / skipped tones", cellsOf(pe.items[0].steps, pe.def, { status: "failed" }).map((c) => c.tone), ["fail", "skip"]);
+  check("B6 the key refused at Wan 3.0", cellsFor("failed-wan", "failed"), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Wan 3.0 ✕ 0:02"]);
+  check("B7 a failed FREE step keeps its own cell (a failure is never hidden); nothing else ran", cellsFor("nothing", "failed"), ["Measure the clip ✕ 0:05", "Who is who · Gemini 3.8 Flash skipped", "Wan 3.0 skipped"]);
+  check("B8 a cancelled run says cancelled", cellsOf(buildModel(runRow({ status: "cancelled" }), [], videoSteps(RUN, 0, "failed-who")).items[0].steps, VIDEO, { status: "cancelled", names: NAMES }).map(cellText)[1], "Wan 3.0 cancelled");
   check("B9 queued: the steps not materialised yet = pending, no time, outlined", (() => {
     const q = buildModel(runRow({ status: "queued" }), [], []);
     const c = cellsOf(q.items[0].steps, q.def, { names: NAMES });
     return [c.map(cellText), c.map((x) => x.tone)];
-  })(), [["Who is who · Gemini 3.8 Flash", "Body sizes · Gemini 3.8 Flash", "Wan 3.0"], ["queue", "queue", "queue"]]);
+  })(), [["Who is who · Gemini 3.8 Flash", "Wan 3.0"], ["queue", "queue"]]);
   // a map step (the Carousel workflow): ×8 when done, 3/8 while it runs
   const mapRows = (doneKids: number, total: number): StepRowLite[] => [
     step(RUN, { key: "edit", kind: "model", status: doneKids === total ? "done" : "running", started_at: at(10), finished_at: doneKids === total ? at(140) : null }),
@@ -329,15 +327,13 @@ const ITEMS = [
   check("C16 Retry 2 failed → the shared inputs + the failed items' own values", sheetValuesFor(m, "failed"), { values: SHARED, items: [{ clip: CLIP(2) }] });
   check("C17 Run again → every item", sheetValuesFor(m, "all").items?.length, 4);
   const p = presetValuesOf(m);
-  check("C18 Save as preset: the shared values, the clip stays empty", [p.saved, p.of, p.empty.slice(0, 3)], [7, 14, ["clip", "background", "props"]]);
-  check("C19 the detail's step cards: one per step that costs — the free ones (helpers, scripts) none (FR); the two calls stay apart (a step between them)", stepCards(m.items[0], m.def, { now: NOW, names: NAMES }).map((x) => [x.name, x.time, x.out]), [
+  check("C18 Save as preset: the shared values, the clip stays empty", [p.saved, p.of, p.empty.slice(0, 3)], [7, 25, ["clip", "background", "props"]]);
+  check("C19 the detail's step cards: one per step that costs — the free ones (helpers, scripts) none (FR); the one call", stepCards(m.items[0], m.def, { now: NOW, names: NAMES }).map((x) => [x.name, x.time, x.out]), [
     ["Who is who · Gemini 3.8 Flash", "✓ 0:06", "people · notes · $0.010 · app"],
-    ["Body sizes · Gemini 3.8 Flash", "✓ 0:02", "bodies · $0.002 · app"],
     ["Wan 3.0", "✓ 2:26", "video · 0:13 · 480p · $0.80 · your key"],
   ]);
   check("C20 a failed item's cards", stepCards(m.items[2], m.def, { now: NOW, names: NAMES }).map((x) => [x.name, x.time, x.out]), [
     ["Who is who · Gemini 3.8 Flash", "✕ 0:05", "nothing charged"],
-    ["Body sizes · Gemini 3.8 Flash", "skipped", "skipped"],
     ["Wan 3.0", "skipped", "skipped"],
   ]);
   // two LLM steps on one model with nothing between them: one card
@@ -350,8 +346,8 @@ const ITEMS = [
 {
   const one = buildModel(runRow({ status: "done", finished_at: at(156), outputs: { video: OUT(0), prompt: PROMPT } }), [], videoSteps(RUN, 0, "done"));
   check("D1 one run = one item", [one.batch, one.items.length], [false, 1]);
-  check("D2 one run's cost block: your key · app (both calls)", costRows(one, NAMES), [{ k: "your key", v: "$0.80" }, { k: "app", v: "$0.01" }]);
-  check("D3 one run while it runs: + when done", costRows(buildModel(runRow(), [], videoSteps(RUN, 0, "running")), NAMES).map((r) => `${r.k} ${r.v}`), ["your key $0.00", "app $0.01", "when done ≈ $0.87"]);
+  check("D2 one run's cost block: your key · app (the one call)", costRows(one, NAMES), [{ k: "your key", v: "$0.80" }, { k: "app", v: "$0.010" }]);
+  check("D3 one run while it runs: + when done", costRows(buildModel(runRow(), [], videoSteps(RUN, 0, "running")), NAMES).map((r) => `${r.k} ${r.v}`), ["your key $0.00", "app $0.010", "when done ≈ $0.87"]);
   const noCalls = (runId: string, i: number) => videoSteps(runId, i, "failed-wan").map((s) => (s.kind === "llm" ? { ...s, outputs: null, status: "skipped" as StepStatus } : s));
   const none = buildModel(batchRow("failed", ITEMS.slice(0, 2)), [kid(0, "failed"), kid(1, "failed")], [...noCalls("kid-0", 0), ...noCalls("kid-1", 1)]);
   check("D4 failed before anything ran", nothingRan(none), true);
@@ -367,9 +363,9 @@ const ITEMS = [
 {
   check("E1 the who-line", [whoLine("Elena", 12, "clip"), whoLine("Elena", 1, "clip"), whoLine(null, 3, "photo")], ["Elena · 12 clips", "Elena · 1 clip", "3 photos"]);
   check("E2 the state line", stateLine({ id: RUN, status: "running", startedAt: at(0), createdAt: at(0) }), "run 7af6 · running · started 21:13");
-  check("E3 the settings line: the choices, then the switches (an off switch said only when on by default), the analysis switch by its own label, last", settingsLine(VIDEO, SHARED), "480p · auto · 9:16 · sound off · Analyze the clip with Gemini on");
-  check("E4 defaults fill what the run did not send", settingsLine(VIDEO, {}), "480p · auto · adaptive · sound on · Analyze the clip with Gemini on");
-  check("E4b the switch off (on by default) is said", settingsLine(VIDEO, { ...SHARED, analyze: false }), "480p · auto · 9:16 · sound off · Analyze the clip with Gemini off");
+  check("E3 the settings line: the choices, then the switches (an off switch said only when on by default), the analysis switch by its own label, last", settingsLine(VIDEO, SHARED), "picture only · medium · average · average · medium · 480p · auto · 9:16 · outfit picture = design only on · butt natural, never exaggerated on · smooth, clear skin on · hands keep what they hold on · sound off · Analyze the clip with Gemini on");
+  check("E4 defaults fill what the run did not send", settingsLine(VIDEO, {}), "picture only · medium · average · average · medium · 480p · auto · adaptive · outfit picture = design only on · butt natural, never exaggerated on · smooth, clear skin on · hands keep what they hold on · sound on · Analyze the clip with Gemini on");
+  check("E4b the switch off (on by default) is said", settingsLine(VIDEO, { ...SHARED, analyze: false }), "picture only · medium · average · average · medium · 480p · auto · 9:16 · outfit picture = design only on · butt natural, never exaggerated on · smooth, clear skin on · hands keep what they hold on · sound off · Analyze the clip with Gemini off");
   check("E5 the roles line + ★ default", [rolesOf({ characters: [{ name: "Elena", face: { url: "x" }, body: { url: "y" }, expressions: { url: "z" } }] }, SHARED), rolesOf(null, { characters: [{ characterId: "c1", refAssets: { face: "a1" } }] })], [{ roles: "face · body · expressions", isDefault: true }, { roles: "face · body · expressions", isDefault: false }]);
   check("E6 money words", [usd(0.7956), usd(0.00964), usd(0), usd(6.61)], ["$0.80", "$0.010", "$0.00", "$6.61"]);
   check("E6b FR: a tiny call keeps its first significant digit — never \"$0.000\"", [usd(0.0002), usd(0.000031), usd(0.0009), usd(0.004)], ["$0.0002", "$0.00003", "$0.0009", "$0.004"]);
@@ -380,7 +376,7 @@ const ITEMS = [
 {
   const m = buildModel(runRow({ status: "done" }), [], videoSteps(RUN, 0, "done"));
   const calls = itemCalls(m.items[0], m.def, NAMES, { whoMessage: { job: { characters: [] }, seconds: 12.92 } });
-  check("G1 the calls in the steps' order: every LLM step and every script", calls.map((c) => `${c.kind}:${c.key}`), ["script:whoMessage", "llm:analysis", "script:checkWho", "script:bodyMessage", "llm:bodies", "script:merge", "script:prompt", "script:settings"]);
+  check("G1 the calls in the steps' order: every LLM step and every script", calls.map((c) => `${c.kind}:${c.key}`), ["script:whoMessage", "llm:analysis", "script:checkWho", "script:merge", "script:prompt", "script:settings"]);
   check("G2 the folds' words", [calls[1].inLabel, calls[1].outLabel, calls[0].ioLabel], ["Who is who · what went in", "what came out", "Build the who-message · inputs → outputs"]);
   const who = calls[1].call!;
   check("G3 what went in: the facts, the system text, the parts in order", [who.head, who.system, who.user.map((p) => (p.t === "text" ? p.text : p.chip))], [
@@ -428,14 +424,13 @@ const ITEMS = [
   check("H1 a failed SCRIPT keeps its card (its title, ✕, its error) — the other free steps none", stepCards(fm.items[0], fm.def, { now: NOW, names: NAMES }).map((x) => [x.name, x.time, x.out]), [
     ["Who is who · Gemini 3.8 Flash", "✓ 0:06", "people · notes · $0.010 · app"],
     ["Check the answer", "✕ 0:00", "checkWho: Person 2 is not in the clip"],
-    ["Body sizes · Gemini 3.8 Flash", "✓ 0:02", "bodies · $0.002 · app"],
     ["Wan 3.0", "✓ 2:26", "video · 0:13 · 480p · $0.80 · your key"],
   ]);
-  check("H2 … and its cell (a failure is never hidden)", cellsOf(fm.items[0].steps, fm.def, { now: NOW, names: NAMES, status: "failed" }).map(cellText), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Check the answer ✕ 0:00", "Body sizes · Gemini 3.8 Flash ✓ 0:02", "Wan 3.0 ✓ 2:26"]);
+  check("H2 … and its cell (a failure is never hidden)", cellsOf(fm.items[0].steps, fm.def, { now: NOW, names: NAMES, status: "failed" }).map(cellText), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Check the answer ✕ 0:00", "Wan 3.0 ✓ 2:26"]);
   const all = stepCards(buildModel(runRow({ status: "done" }), [], videoSteps(RUN, 0, "done")).items[0], VIDEO, { now: NOW, names: NAMES });
   check("H3 no card says \"free\", none is a helper group", [all.some((c) => /\bfree\b/.test(`${c.name} ${c.out}`)), all.some((c) => /Measure|Character|scripts?\b|templates?\b/.test(c.name))], [false, false]);
   // the chip line (the editor / the agent read it): the steps that cost, no "+ 8 free"; a free-only workflow: none
-  check("H4 the chip line names what costs, no free count", [chipLine(VIDEO, NAMES).chips.join(" → "), chipLine(VIDEO, NAMES).chips.some((c) => /free/.test(c))], ["Gemini 3.8 Flash × 2 → Wan 3.0", false]);
+  check("H4 the chip line names what costs, no free count", [chipLine(VIDEO, NAMES).chips.join(" → "), chipLine(VIDEO, NAMES).chips.some((c) => /free/.test(c))], ["Who is who · Gemini 3.8 Flash → Wan 3.0", false]);
   const FREE_ONLY = { ...VIDEO, steps: VIDEO.steps.filter((s) => ["measure", "character", "template", "script"].includes(s.kind)) } as WorkflowDefinition;
   check("H5 a workflow of free steps only: no chips", chipLine(FREE_ONLY, NAMES).chips, []);
   const freeRun = buildModel(runRow({ status: "done", definition: FREE_ONLY, finished_at: at(10) }), [], videoSteps(RUN, 0, "done").filter((s) => s.kind !== "llm" && s.kind !== "model"));
@@ -473,14 +468,12 @@ const ITEMS = [
     [3, "Build the who-message", "Script", "< 0.1 s", false],
     [4, "Who is who", "LLM · Gemini 3.8 Flash", "6 s", false],
     [5, "Check the answer", "Script", "< 0.1 s", false],
-    [6, "Build the body message", "Script", "< 0.1 s", false],
-    [7, "Body sizes", "LLM · Gemini 3.8 Flash", "2 s", false],
-    [8, "Merge the analysis", "Script", "< 0.1 s", false],
-    [9, "Assemble the Wan prompt", "Script", "< 0.1 s", false],
-    [10, "Video settings", "Script", "< 0.1 s", false],
-    [11, "Wan 3.0", "Model · Wan 3.0 Prime", "Failed", true],
+    [6, "Merge the analysis", "Script", "< 0.1 s", false],
+    [7, "Assemble the Wan prompt", "Script", "< 0.1 s", false],
+    [8, "Video settings", "Script", "< 0.1 s", false],
+    [9, "Wan 3.0", "Model · Wan 3.0 Prime", "Failed", true],
   ]);
-  check("R5 the page opens on the failed step", defaultStep(sr.rows), 10);
+  check("R5 the page opens on the failed step", defaultStep(sr.rows), 8);
   const files = itemFiles(ref.it);
   check("R6 the files' names: the tags the prompt uses + the captions", [...files.entries()].map(([u, v]) => [u.split("/").pop(), v.tag, v.cap]), [["clip-4.mp4", "@Video1", "Clip · 0:13"], ["face.png", "@Image1", "Face"], ["body.png", "@Image2", "Body"], ["sheet.png", "@Image3", "Expression sheet"], ["red-cropped-zip-hoodie.jpg", "@Image4", "Outfit"]]);
   const ctx = (key: string, inputs: Record<string, unknown> | null) => ({ def: m.def, names, inputs, files, now: NOW, groups: sr.groups, key });
@@ -509,7 +502,7 @@ const ITEMS = [
   check("R13 a script: From = the steps it reads (+ the switch that gates it) → the message for Gemini + its files", [script.wentIn.map((b) => (b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : b.type)), script.cameOut.map((b) => (b.type === "text" ? `${b.title}:${b.maxH}` : b.type === "files" ? `${b.title}:${b.files.length}` : b.type))], [[["From = Characters, Measure the clip", "Analyze = on"]], ["Message for Gemini:240", "Files in the message:1"]]);
   const prompt = stepColumns(g("prompt"), ctx("prompt", null));
   check("R14 Assemble the Wan prompt: the Prompt where it is made (480)", prompt.cameOut.filter((b) => b.type === "text").map((b) => (b.type === "text" ? `${b.title}:${b.maxH}` : "")), ["Prompt:480"]);
-  check("R15 the facts row: the workflow + version, the date · start · length; Spent = the two Gemini calls (the key paid nothing)", factsOf(m, ref.it, NOW), { workflow: "Video · Wan 3.0", version: "v3", date: "Wed 7 Oct · 22:19 · 12 s", spent: "$0.01" });
+  check("R15 the facts row: the workflow + version, the date · start · length; Spent = the one Gemini call (the key paid nothing)", factsOf(m, ref.it, NOW), { workflow: "Video · Wan 3.0", version: "v4", date: "Wed 7 Oct · 22:19 · 12 s", spent: "$0.010" });
   check("R16 times + prices: one decimal under a minute, m:ss over; never \"$0.00\"", [stepSecs(0.4), stepSecs(14.62), stepSecs(0.01), stepSecs(161), itemSecs(27.4), price(0), price(0.007), price(0.76)], ["0.4 s", "14.6 s", "< 0.1 s", "2:41", "27 s", null, "$0.007", "$0.76"]);
   // a finished item: the Wan step's Came out shows the media (opens the lightbox) + Took · Cost on the key
   const done = buildModel(batchRow("done", items), [kid(0, "done")], videoSteps("kid-0", 0, "done").map((s) => ({ ...s, run_id: "kid-0" })));

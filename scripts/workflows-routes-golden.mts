@@ -1235,6 +1235,59 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   check("K a multipart upload (field file) → imported", r.status === 200 && r.body.imported === true && r.body.name === "Captions", r.body);
 }
 
+// ── V1 the one-call Video's body: the character's saved look fills a run that gives no body itself ──────────────
+{
+  const { BODY_DEFAULTS } = await import("@/lib/bodyLook");
+  const BODY_DEF: WorkflowDefinition = {
+    ...VIDEO_DEF,
+    inputs: [
+      { key: "clip", type: "video", required: true, label: "Clip", widget: "clip", maxSeconds: 14 },
+      { key: "characters", type: "list", item: "character", required: true, widget: "character" },
+      { key: "notes", type: "text", default: "", widget: "notes", maxLength: 2000 },
+      { key: "sizes", type: "select", options: ["use sizes", "picture only"], default: "picture only", widget: "cycle" },
+      { key: "bust", type: "select", options: ["small", "medium", "big", "huge", "massive"], default: "medium", widget: "cells" },
+      { key: "waist", type: "select", options: ["tiny", "thin", "average", "thick"], default: "average", widget: "cells" },
+      { key: "hips", type: "select", options: ["narrow", "average", "wide"], default: "average", widget: "cells" },
+      { key: "butt", type: "select", options: ["small", "medium", "big", "huge"], default: "medium", widget: "cells" },
+      ...(["fitLine", "naturalButt", "clingyFabric", "skinLine", "handsLine"] as const).map((k) => ({ key: k, type: "boolean" as const, default: BODY_DEFAULTS[k], widget: "checkbox" as const })),
+      { key: "resolution", type: "select", options: ["480p", "720p"], default: "480p", widget: "cells" },
+    ],
+  };
+  const LOOK = { ...BODY_DEFAULTS, sizes: "use sizes" as const, bust: "massive", waist: "thin", hips: "wide", butt: "big" };
+  const NOBODY = "99999999-9999-4999-8999-999999999999";
+  const reads: string[][] = [];
+  H.setWorkflowRouteDeps({
+    ...engine,
+    builtins: () => ({ ...BUILTINS, video: BODY_DEF }),
+    savedLooks: async (_a: unknown, uid: string, ids: string[]) => {
+      reads.push([uid, ...ids]);
+      return new Map(ids.map((id) => [id, id === ELENA ? LOOK : null]));
+    },
+  } as Any);
+  const people = (id: string) => [{ characterId: id }];
+  reset();
+  let r = await read(runReq("builtin:video", { inputs: { clip: CLIP, characters: people(ELENA) }, dryRun: true }));
+  check("V1 a run with a character and no body → her saved look (sizes, the four sizes, the switches); read once, the user's",
+    r.status === 200 && r.body.inputs.sizes === "use sizes" && r.body.inputs.bust === "massive" && r.body.inputs.butt === "big" && r.body.inputs.fitLine === true &&
+    same(reads, [[UID, ELENA]]), { inputs: r.body.inputs, reads });
+  reads.length = 0;
+  r = await read(runReq("builtin:video", { inputs: { clip: CLIP, characters: people(NOBODY) }, dryRun: true }));
+  check("V1 a character with no saved look → picture only (the rest the defaults)", r.status === 200 && r.body.inputs.sizes === "picture only" && r.body.inputs.bust === "medium", r.body.inputs);
+  reads.length = 0;
+  r = await read(runReq("builtin:video", { inputs: { clip: CLIP, characters: people(ELENA), sizes: "picture only" }, dryRun: true }));
+  check("V1 the run's own body wins (no look read)", r.status === 200 && r.body.inputs.sizes === "picture only" && r.body.inputs.bust === "medium" && reads.length === 0, { inputs: r.body.inputs, reads });
+  reads.length = 0;
+  r = await read(runReq("builtin:video", { inputs: { clip: CLIP }, items: [{ characters: people(ELENA) }, { characters: people(NOBODY) }, { characters: people(ELENA), bust: "big" }] }));
+  const items = calls.create[0]?.items as Any[] | undefined;
+  check("V1 a batch: per item — Elena's look, picture only, the item's own body kept as given; one read for both characters",
+    r.status === 200 && items?.length === 3 && items[0].sizes === "use sizes" && items[0].bust === "massive" && items[1].sizes === "picture only" &&
+    items[2].bust === "big" && items[2].sizes === "picture only" && reads.length === 1 && same([...reads[0]].slice(1).sort(), [ELENA, NOBODY].sort()), { items, reads });
+  reads.length = 0;
+  r = await read(runReq("builtin:upscale", { inputs: { source: CLIP }, dryRun: true }));
+  check("V1 a workflow without the body inputs: untouched, nothing read", r.status === 200 && reads.length === 0 && !("sizes" in r.body.inputs), r.body.inputs);
+  H.setWorkflowRouteDeps(engine as Any);
+}
+
 // ── Z no provider's name in any answer ────────────────────────────────────────────────────────────────────────
 {
   const named = bodies.filter((b) => PROVIDER.test(b));

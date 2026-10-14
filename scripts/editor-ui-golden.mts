@@ -198,18 +198,19 @@ for (const [slug, def] of Object.entries(BUILTINS) as [keyof typeof BUILTINS, Wo
   const v = BUILTINS.video;
   check("A video: the RAW steps, kinds and titles", v.steps.map((s) => `${s.key}:${s.kind}:${s.title}`), [
     "measure:measure:Measure the clip", "who:character:Characters", "whoMessage:script:Build the who-message", "analysis:llm:Who is who",
-    "checkWho:script:Check the answer", "bodyMessage:script:Build the body message", "bodies:llm:Body sizes", "merge:script:Merge the analysis",
+    "checkWho:script:Check the answer", "merge:script:Merge the analysis",
     "prompt:script:Assemble the Wan prompt", "settings:script:Video settings", "video:model:Wan 3.0",
   ]);
   const g = definitionToGraph(v);
-  check("A video: wires (1 + 7 + 3 + 2 + 3 + 2 + 2 + 10 + 2 + 6 + 11 + the 3 outputs)", g.wires.length, 52);
+  check("A video: wires (55 in all: the one Gemini call, no body-sizes step)", g.wires.length, 55);
   check("A video: the model step's wires", g.wires.filter((w) => w.to.node === stId("video")).length, 11);
   const when = g.wires.find((w) => w.to.node === stId("analysis") && w.to.port === "$when");
   check("A video: when → a wire from the analyze input", when?.from, { node: inId("analyze"), port: "analyze", tail: "" });
   const parts = g.wires.find((w) => w.to.node === stId("analysis") && w.to.port === "parts");
   check("A video: the LLM's message is a script's parts", parts?.from, { node: stId("whoMessage"), port: "parts", tail: "" });
-  const bodiesWhen = g.wires.find((w) => w.to.node === stId("bodies") && w.to.port === "$when");
-  check("A video: a step gated by a script's output", bodiesWhen?.from, { node: stId("bodyMessage"), port: "any", tail: "" });
+  const writeWhen = definitionToGraph(BUILTINS.image).wires.find((w) => w.to.node === stId("write") && w.to.port === "$when");
+  check("A image: a step gated by a script's output", writeWhen?.from, { node: stId("message"), port: "needWriter", tail: "" });
+  check("A video: no step is gated by a script's output any more (v4: one Gemini call)", g.wires.filter((w) => w.to.port === "$when" && w.from.node.startsWith("st:")).length, 0);
   const deep = g.wires.find((w) => w.to.node === stId("video") && w.to.port === "resolution");
   check("A video: a reference past the port keeps its tail", deep?.from, { node: stId("settings"), port: "settings", tail: ".resolution" });
   const req = g.wires.find((w) => w.to.node === stId("merge") && w.to.port === "model");
@@ -300,7 +301,7 @@ const small: WorkflowDefinition = {
   check("B script: the kind table (the node's PORT_FIELD restated)", OUTPUT_TYPES.map((t) => SCRIPT_PORT_FIELD[t].kind), ["textarea", "json", "number", "boolean", "upload", "uploads", "upload", "uploads", "upload", "upload", "uploads", "json", "json"]);
   // the ten scripts of the system workflows: the client reads every declaration as the node does
   const scripts = Object.values(BUILTINS).flatMap((d) => d.steps.filter((s) => s.kind === "script"));
-  check("B script: the system workflows' ten scripts", scripts.length, 10);
+  check("B script: the system workflows' nine scripts", scripts.length, 9);
   check(
     "B script: … each one's ports = the node's",
     scripts.map((s) => [s.key, scriptShape(s.with).inputs.map((f) => `${f.name}:${f.kind}:${f.required}`), scriptShape(s.with).outputs.map((o) => `${o.key}:${o.type}`)]),
@@ -454,7 +455,7 @@ check("C a declared port's type word", OUTPUT_TYPES.map((t) => fieldTypeWord({ n
   check("D Tidy is deterministic", tidy(v, size), tidy(structuredClone(v), size));
   const cols = columnsOf(v);
   check("D the Video workflow's columns", Object.fromEntries([...cols].filter(([k]) => !k.startsWith("in:"))), {
-    "st:measure": 1, "st:who": 1, "st:whoMessage": 2, "st:analysis": 3, "st:checkWho": 4, "st:bodyMessage": 2, "st:bodies": 3,
+    "st:measure": 1, "st:who": 1, "st:whoMessage": 2, "st:analysis": 3, "st:checkWho": 4,
     "st:merge": 5, "st:prompt": 6, "st:settings": 2, "st:video": 7, $outputs: 8,
   });
   const t = tidy(v, size);
@@ -501,10 +502,10 @@ check("C a declared port's type word", OUTPUT_TYPES.map((t) => fieldTypeWord({ n
 // ── §E the banner ─────────────────────────────────────────────────────────────────────────────────────────────────
 {
   const v = BUILTINS.video;
-  check("E ok → the all-clear", bannerFromValidation(v, { ok: true }), { tone: "ok", head: "No problems", text: "11 steps · every wire matches its type" });
+  check("E ok → the all-clear", bannerFromValidation(v, { ok: true }), { tone: "ok", head: "No problems", text: "9 steps · every wire matches its type" });
   check("E okBanner: one step", okBanner({ steps: [v.steps[0]] }).text, "1 step · every wire matches its type");
-  const b = bannerFromValidation(v, { ok: false, errors: [{ path: "steps[10].with.prompt", message: '"prompt" is required by model · Wan 3.0' }, { path: "outputs[0].from", message: "x" }] });
-  check("E errors → the first, in the server's words", b.tone === "problem" ? [b.head, b.text, b.actions.map((a) => a.label)] : null, ["2 problems", 'step 11 · "prompt" is required by model · Wan 3.0', ["Go to step 11"]]);
+  const b = bannerFromValidation(v, { ok: false, errors: [{ path: "steps[8].with.prompt", message: '"prompt" is required by model · Wan 3.0' }, { path: "outputs[0].from", message: "x" }] });
+  check("E errors → the first, in the server's words", b.tone === "problem" ? [b.head, b.text, b.actions.map((a) => a.label)] : null, ["2 problems", 'step 9 · "prompt" is required by model · Wan 3.0', ["Go to step 9"]]);
   const sp = serverProblems(v, [{ path: "steps[2].when", message: "w" }, { path: "steps[2].with.code", message: "Script: Unexpected token (line 3)" }, { path: "inputs[0].options", message: "o" }, { path: "slug", message: "s" }]);
   check("E server paths → nodes and ports (a script's code)", sp.map((p) => [p.node, p.port]), [[stId("whoMessage"), "$when"], [stId("whoMessage"), "code"], [inId("clip"), null], [null, null]]);
   check("E a script's syntax problem, the validator's words", sp[1].text, "step 3 · Script: Unexpected token (line 3)");
@@ -611,9 +612,9 @@ check("C a declared port's type word", OUTPUT_TYPES.map((t) => fieldTypeWord({ n
   const w = (k: string) => headWords(step(v, k), ctx);
   check("G an LLM step: kind · model, what it reads, its own title", w("analysis"), { kind: "LLM", model: "Gemini 3.8 Flash", sub: "reads text · pictures · video · audio", rate: "$0.75 / M tokens · app", selector: null, search: false, title: "Who is who" });
   check("G … drawn title first, the kind opening the sub line", nodeHead(w("analysis")), { lead: "Who is who", model: "Gemini 3.8 Flash", sub: "LLM · reads text · pictures · video · audio" });
-  check("G a script: Script · JavaScript · n in → m out, no rate (free — FR: never priced)", w("whoMessage"), { kind: "Script", model: null, sub: "JavaScript · 2 in → 1 out", rate: null, selector: null, search: false, title: "Build the who-message" });
-  check("G … drawn", nodeHead(w("whoMessage")), { lead: "Build the who-message", model: null, sub: "Script · JavaScript · 2 in → 1 out" });
-  check("G every script's sub line", v.steps.filter((s) => s.kind === "script").map((s) => headWords(s, ctx).sub), ["JavaScript · 2 in → 1 out", "JavaScript · 2 in → 3 out", "JavaScript · 1 in → 3 out", "JavaScript · 10 in → 4 out", "JavaScript · 2 in → 6 out", "JavaScript · 6 in → 1 out"]);
+  check("G a script: Script · JavaScript · n in → m out, no rate (free — FR: never priced)", w("whoMessage"), { kind: "Script", model: null, sub: "JavaScript · 3 in → 1 out", rate: null, selector: null, search: false, title: "Build the who-message" });
+  check("G … drawn", nodeHead(w("whoMessage")), { lead: "Build the who-message", model: null, sub: "Script · JavaScript · 3 in → 1 out" });
+  check("G every script's sub line", v.steps.filter((s) => s.kind === "script").map((s) => headWords(s, ctx).sub), ["JavaScript · 3 in → 1 out", "JavaScript · 2 in → 3 out", "JavaScript · 16 in → 4 out", "JavaScript · 2 in → 6 out", "JavaScript · 6 in → 1 out"]);
   check("G a script with no ports yet", headWords({ key: "s", kind: "script", with: { code: "(i) => ({})", ports: { inputs: [], outputs: [] } } }, ctx).sub, "JavaScript · no ports yet");
   check("G a model (its title is its model's short name: no lead)", [w("video"), nodeHead(w("video"))], [{ kind: "Model", model: "Wan-3.0-Prime", sub: "Reference-to-video", rate: "$0.0612 / s · your key", selector: null, search: false, title: null }, { lead: "Model", model: "Wan-3.0-Prime", sub: "Reference-to-video" }]);
   check("G helpers", [w("measure").sub, w("who").sub, [w("measure").title, w("who").title]], ["helper · the clip’s length and size", "helper · a saved character’s pictures", [null, null]]);
@@ -652,7 +653,7 @@ check("C a declared port's type word", OUTPUT_TYPES.map((t) => fieldTypeWord({ n
   check("G a plain answer gives text", plainText.outs.filter((x) => x.shown).map((x) => x.name), ["text"]);
   check("G a model that does not watch video: pictures only", toShape(llmShapeFor({ model: "anthropic/claude-sonnet-5.5" }), true).inputs.map((f) => f.name).filter((n) => ["images", "video", "audio"].includes(n)), ["images"]);
   check("G runs when · the gating input's label", whenWords(v, step(v, "analysis")), "Analyze the clip with Gemini is on");
-  check("G runs when · a script's switch", whenWords(v, step(v, "bodies")), "step 6 · any is set");
+  check("G runs when · a script's switch", whenWords(BUILTINS.image, step(BUILTINS.image, "write")), "step 2 · needWriter is set");
   check("G a map item's reference prints as the item", stepPorts(step(BUILTINS.carousel, "edit"), { exact: true, inputs: [{ name: "prompt", kind: "textarea" }, { name: "images", kind: "uploads", accept: "image" }], outputs: [] }, definitionToGraph(BUILTINS.carousel).wires).ins.filter((x) => x.field).map((x) => [x.name, x.state, x.value]), [["prompt", "set", "item.prompt"], ["images", "set", "item.images"]]);
   // a template's leftover one-option field: never drawn, a definition that writes it still loads without a "gone" row
   const tpl = (registry as NodeRegistry).template;
@@ -853,7 +854,7 @@ check("C a declared port's type word", OUTPUT_TYPES.map((t) => fieldTypeWord({ n
   const meas = parts("measure");
   check("L a free node: its own title, its tag, never a price", [meas.title, meas.slot, meas.paid, meas.fields.map((f) => `${f.k}:${"label" in f ? f.label : ""}`)], ["Measure the clip", "Measure", false, ["stepper:max seconds"]]);
   const who = parts("whoMessage");
-  check("L a script: its sockets are its declaration, the code box (read-only) + \"+ input / + output\"", [who.title, who.slot, who.sockets.map((p) => p.name), who.fields.map((f) => f.k)], ["Build the who-message", "Script", ["job", "seconds", "$when"], ["code", "adapt"]]);
+  check("L a script: its sockets are its declaration, the code box (read-only) + \"+ input / + output\"", [who.title, who.slot, who.sockets.map((p) => p.name), who.fields.map((f) => f.k)], ["Build the who-message", "Script", ["job", "seconds", "instructions", "$when"], ["code", "adapt"]]);
   check("L the socket centres at top + 45 + 22 · i", [0, 1, 2, 6].map(nv.socketY), [45, 67, 89, 177]);
   check("L the inputs' tags", V.inputs.map((i) => `${i.key}:${nv.inputTag(i)}`).slice(0, 6), ["clip:Input", "characters:Character", "backgroundId:Input", "props:Input", "notes:Text", "extra:Text"]);
   check("L the inputs' fields (the run's values)", ["clip", "characters", "notes", "analyze", "resolution", "seed"].map((k) => nv.inputFields(V.inputs.find((i) => i.key === k)!).map((f) => f.k).join("+")), ["media", "people", "text", "toggle", "select", "stepper"]);

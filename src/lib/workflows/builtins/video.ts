@@ -1,16 +1,22 @@
-// The system workflow "Video · Wan 3.0", version 3 — RAW (2026-10-07, Daniel: "this specific prompt goes into Gemini
-// with those specific input images/video and we get out a prompt"; "one call is one node … two calls, so two nodes").
-// Every Gemini call is ONE `llm` step whose fields are the request (the system text, the message's parts in order, the
-// model, the temperature, reasoning, the response format), and every piece of logic around a call is a `script` step
-// whose code is in the open (./scripts/video/*.js, bundled into ./scripts.generated.ts). The texts are IMPORTED from the
-// code the Video bar still runs (src/lib/wan/**: Daniel's words, never retyped); the logic is PORTED into the scripts
-// (the builtins golden runs each against the original). The inputs are version 2's, key for key (the Run sheet and the
-// presets depend on them); only the old switch's words changed (Daniel, 2026-10-07: its name is removed everywhere).
-//   measure → who (character) → whoMessage → analysis "Who is who" (llm) → checkWho → bodyMessage → bodies "Body
-//   sizes" (llm, only with a woman's body picture; a failure only drops the size words) → merge → prompt → settings →
-//   video (model Wan 3.0); the analysis switch (`analyze`) gates the two calls and their scripts.
+// The system workflow "Video · Wan 3.0", version 4 — ONE GEMINI CALL (slice V1, 2026-10-14 — Daniel: "can you replace
+// the Video · Wan 3.0 with Wan one call and just remove the system one please"). The definition is his saved workflow
+// "Wan 3.0 · one call" (admin account, version 32, 2026-10-12): the clip and the faces read by Gemini 3.8 Flash in ONE
+// call (who is who); the body sizes are INPUTS, not a second call — `sizes` ("use sizes" with bust / waist / hips /
+// butt, or "picture only" = no size words, the default: safe for every character) and the standard lines as switches
+// (fitLine · naturalButt · clingyFabric · skinLine · handsLine → the extra instruction, verbatim). A run that starts
+// with a character gets her saved look (characters.settings.body — src/lib/bodyLook.ts) unless the run gives the body
+// itself. `instructions` steers the one analysis. The two-call version 3 (who is who + "Body sizes") is gone (git keeps
+// it; old runs render from the steps stored on the run).
+// RAW (2026-10-07, Daniel: "one call is one node"): every Gemini call is ONE `llm` step whose fields are the request,
+// and every piece of logic around it is a `script` step whose code is in the open (./scripts/video/*.js, bundled into
+// ./scripts.generated.ts). The texts are IMPORTED from src/lib/wan/** (Daniel's words, never retyped; the system prompt
+// = the saved workflow's, byte for byte); the logic is the saved workflow's scripts (who-message, check-who, prompt and
+// settings byte-identical to version 3's but for the instructions line; merge rewritten for the input sizes).
+//   measure → who (character) → whoMessage → analysis "Who is who" (llm) → checkWho → merge (the sizes from the
+//   inputs) → prompt → settings → video (model Wan 3.0); the analysis switch (`analyze`) gates the call and its scripts.
 import { MODELS } from "@/lib/llm-models";
-import { SCHEMA, bodySchema, bodySystem } from "@/lib/wan/analyze";
+import { BODY_DEFAULTS, BODY_SIZE_MODES, bodySizesOf } from "@/lib/bodyLook";
+import { SCHEMA } from "@/lib/wan/analyze";
 import { ANALYZE_PROMPT } from "@/lib/wan/templates";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 import { SCRIPTS } from "./scripts.generated";
@@ -20,8 +26,8 @@ const ANALYZE = "$inputs.analyze";
 export const definition: WorkflowDefinition = {
   name: "Video · Wan 3.0",
   slug: "video",
-  version: 3,
-  description: "Today's Video bar, raw: a clip, one to three characters, optional outfit / background / props, notes — the clip and the pictures read by Gemini 3.8 Flash in two calls you can see and edit (who is who, the body sizes), scripts that check and merge the answers and assemble the Wan prompt from the app's templates, then one run of the Wan 3.0 model.",
+  version: 4,
+  description: "A clip, one to three characters, optional outfit / background / props, notes — the clip and the faces read by Gemini 3.8 Flash in one call you can see and edit (who is who); the body sizes are inputs — the character's saved look, or picture only; scripts that check and merge the answer and assemble the Wan prompt from the app's templates, then one run of the Wan 3.0 model.",
   inputs: [
     { key: "clip", type: "video", widget: "clip", label: "Clip", required: true, maxSeconds: 14 },
     {
@@ -32,8 +38,29 @@ export const definition: WorkflowDefinition = {
     { key: "props", type: "list", item: "image", widget: "misc", label: "Props", note: "labelled pictures; mentioned in the notes as @tokens", maxItems: 6 },
     { key: "notes", type: "text", widget: "notes", label: "Notes · read by Gemini", maxLength: 2000 },
     { key: "extra", type: "text", widget: "extra", label: "Extra instruction", maxLength: 1000 },
+    {
+      key: "instructions", type: "text", widget: "notes", label: "Instructions for Gemini (this clip)", required: false, maxLength: 2000,
+      note: "extra guidance for the one analysis call, e.g. 'the second girl stays; only the one in red is replaced'",
+    },
+    // the body (V1): the character's saved look prefills these (src/lib/bodyLook.ts); none saved = picture only
+    {
+      key: "sizes", type: "select", widget: "cycle", label: "Body sizes", options: [...BODY_SIZE_MODES], default: BODY_DEFAULTS.sizes,
+      note: "picture only = no size words; the body comes from the body picture alone",
+    },
+    { key: "bust", type: "select", widget: "cells", label: "Bust", options: bodySizesOf("bust"), default: BODY_DEFAULTS.bust },
+    { key: "waist", type: "select", widget: "cells", label: "Waist", options: bodySizesOf("waist"), default: BODY_DEFAULTS.waist },
+    { key: "hips", type: "select", widget: "cells", label: "Hips", options: bodySizesOf("hips"), default: BODY_DEFAULTS.hips },
+    {
+      key: "butt", type: "select", widget: "cells", label: "Butt", options: bodySizesOf("butt"), default: BODY_DEFAULTS.butt,
+      note: "big, not huge: huge gave the BBL look (VALENTINE #7, #8, #16)",
+    },
+    { key: "fitLine", type: "boolean", widget: "checkbox", label: "Outfit picture = design only", default: BODY_DEFAULTS.fitLine },
+    { key: "naturalButt", type: "boolean", widget: "checkbox", label: "Butt natural, never exaggerated", default: BODY_DEFAULTS.naturalButt },
+    { key: "clingyFabric", type: "boolean", widget: "checkbox", label: "Clingy / stretch outfit (no hip shelf)", default: BODY_DEFAULTS.clingyFabric },
+    { key: "skinLine", type: "boolean", widget: "checkbox", label: "Smooth, clear skin", default: BODY_DEFAULTS.skinLine },
+    { key: "handsLine", type: "boolean", widget: "checkbox", label: "Hands keep what they hold", default: BODY_DEFAULTS.handsLine, note: "only added when Gemini notes she holds something" },
     { key: "describe", type: "boolean", widget: "checkbox", label: "Describe the clip", default: false, note: "off unless set; the Run sheet prefills the character's saved setting" },
-    { key: "analyze", type: "boolean", widget: "enhance", label: "Analyze the clip with Gemini", default: true, note: "two Gemini calls · ≈ $0.01 · app" },
+    { key: "analyze", type: "boolean", widget: "enhance", label: "Analyze the clip with Gemini", default: true, note: "one Gemini call · ≈ $0.01 · app" },
     { key: "resolution", type: "select", widget: "cells", label: "Resolution", options: ["480p", "720p", "1080p"], default: "480p" },
     {
       key: "duration", type: "select", widget: "seconds", label: "Length", options: ["auto", 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], default: "auto",
@@ -58,11 +85,12 @@ export const definition: WorkflowDefinition = {
       with: {
         code: SCRIPTS["video/who-message"],
         ports: {
-          inputs: [{ key: "job", type: "job" }, { key: "seconds", type: "number", optional: true }],
+          inputs: [{ key: "job", type: "job" }, { key: "seconds", type: "number", optional: true }, { key: "instructions", type: "text", optional: true }],
           outputs: [{ key: "parts", type: "json" }],
         },
         job: "$steps.who.outputs.job",
         seconds: "$steps.measure.outputs.seconds",
+        instructions: "$inputs.instructions",
       },
       when: ANALYZE,
     },
@@ -94,34 +122,6 @@ export const definition: WorkflowDefinition = {
       when: ANALYZE,
     },
     {
-      key: "bodyMessage", kind: "script", title: "Build the body message",
-      with: {
-        code: SCRIPTS["video/body-message"],
-        ports: {
-          inputs: [{ key: "job", type: "job" }],
-          outputs: [{ key: "parts", type: "json" }, { key: "want", type: "json" }, { key: "any", type: "boolean" }],
-        },
-        job: "$steps.who.outputs.job",
-      },
-      when: ANALYZE,
-    },
-    {
-      key: "bodies", kind: "llm", title: "Body sizes",
-      with: {
-        model: MODELS.wanBody,
-        system: bodySystem(),
-        parts: "$steps.bodyMessage.outputs.parts",
-        temperature: 0.1,
-        reasoning: true,
-        response_format: { type: "json_schema", json_schema: { name: "wan_body_sizes", strict: true, schema: bodySchema() } },
-        usdOnRow: true,
-      },
-      when: "$steps.bodyMessage.outputs.any",
-      retry: { on: "transient", times: 1 }, // E1: once more on a timeout / an unreachable LLM / "Ran out of time" (never a refusal or a decline)
-      // a refusal or a failure costs only the size words (analyze.run_bodies): the merge says so
-      onError: "skip",
-    },
-    {
       key: "merge", kind: "script", title: "Merge the analysis",
       with: {
         code: SCRIPTS["video/merge"],
@@ -131,12 +131,18 @@ export const definition: WorkflowDefinition = {
             { key: "analysis", type: "json", optional: true },
             { key: "checks", type: "json", optional: true },
             { key: "dropped", type: "json", optional: true },
-            { key: "any", type: "boolean", optional: true },
-            { key: "want", type: "json", optional: true },
-            { key: "bodiesAnswer", type: "json", optional: true },
             { key: "whoUsd", type: "number", optional: true },
-            { key: "bodiesUsd", type: "number", optional: true },
             { key: "model", type: "text", optional: true },
+            { key: "sizes", type: "text", optional: true },
+            { key: "bust", type: "text", optional: true },
+            { key: "waist", type: "text", optional: true },
+            { key: "hips", type: "text", optional: true },
+            { key: "butt", type: "text", optional: true },
+            { key: "fitLine", type: "boolean", optional: true },
+            { key: "naturalButt", type: "boolean", optional: true },
+            { key: "clingyFabric", type: "boolean", optional: true },
+            { key: "skinLine", type: "boolean", optional: true },
+            { key: "handsLine", type: "boolean", optional: true },
           ],
           outputs: [{ key: "job", type: "job" }, { key: "problems", type: "json" }, { key: "analysisUsd", type: "number" }, { key: "analysis", type: "json" }],
         },
@@ -144,12 +150,18 @@ export const definition: WorkflowDefinition = {
         analysis: "$steps.checkWho.outputs.analysis",
         checks: "$steps.checkWho.outputs.checks",
         dropped: "$steps.checkWho.outputs.dropped",
-        any: "$steps.bodyMessage.outputs.any",
-        want: "$steps.bodyMessage.outputs.want",
-        bodiesAnswer: "$steps.bodies.outputs.json",
         whoUsd: "$steps.analysis.outputs.usd",
-        bodiesUsd: "$steps.bodies.outputs.usd",
         model: "$steps.analysis.outputs.request.model",
+        sizes: "$inputs.sizes",
+        bust: "$inputs.bust",
+        waist: "$inputs.waist",
+        hips: "$inputs.hips",
+        butt: "$inputs.butt",
+        fitLine: "$inputs.fitLine",
+        naturalButt: "$inputs.naturalButt",
+        clingyFabric: "$inputs.clingyFabric",
+        skinLine: "$inputs.skinLine",
+        handsLine: "$inputs.handsLine",
       },
     },
     {

@@ -17,6 +17,8 @@
 //      picture (the addendum: `id · description` lines — the description / labels / name fallback), the 600 cap, the id checked in code + ONE correction retry (a stand-in client), the failure words per cause and the row a
 //      failure writes (a fake admin), the client's words (the route's own; no words → Couldn't reach the server), the kept
 //      inputs' save / restore / clear rules, the collapse glyph's aria + the phone's Collapse
+//   N  H4: the For row always renders — the default rule (mapped → picked → the Character filter → last used → first),
+//      the picker's markup (desktop + phone), the mapped row unchanged, the Status words for the chosen character
 //   Z  no word of the sheet names a host (/atlas|openrouter|runpod/i) and none reads "$0.00"
 //                                                                     npm run trending:copy-golden   (exit 0 = N/N OK)
 globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -100,8 +102,8 @@ check("B a one-character workflow gets the id alone; a workflow without a clip i
 // ── C ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("C builtin:video as the copy route reads it");
 check("C the clip cap: 14 s (CLIP_MAX_SECONDS)", capOf(VIDEO as never, "clip"), 14);
-check("C the paid steps' names: Gemini 3.8 Flash ×2, Wan 3.0 Prime billed by the clip's seconds", lineStepsOf(VIDEO as never), [
-  { key: "analysis", kind: "llm", name: "Gemini 3.8 Flash" }, { key: "bodies", kind: "llm", name: "Gemini 3.8 Flash" }, { key: "video", kind: "model", name: "Wan 3.0 Prime", bySeconds: true },
+check("C the paid steps' names: Gemini 3.8 Flash ×1 (V1: one call), Wan 3.0 Prime billed by the clip's seconds", lineStepsOf(VIDEO as never), [
+  { key: "analysis", kind: "llm", name: "Gemini 3.8 Flash" }, { key: "video", kind: "model", name: "Wan 3.0 Prime", bySeconds: true },
 ]);
 check("C the settings words, the batch's concurrency", [settingsWords({ resolution: "480p", audio: true }), settingsWords({ resolution: "720p", audio: false }), settingsWords({}), COPY_CONCURRENCY], ["480p · sound on", "720p · sound off", "", 8]);
 
@@ -496,6 +498,36 @@ section("M H4: the big wardrobe (no enum), the id checked + one retry, the failu
   const reopened = renderToStaticMarkup(h(CopySheet, { mode: "set", reels, placement: "page", onClose: () => {} }));
   check("M a sheet mounting on a kept set renders the kept note and mode", [reopened.includes('value="kept note"'), /data-mode="own"[^>]*>|aria-checked="true" class="on" data-mode="own"/.test(reopened)], [true, true]);
   D.clearInputs("set");
+}
+
+// ── N ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("N H4: the For row always renders (Daniel 23:48: \"I still don't see the Done mark\")");
+{
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { MakingFor } = await import("@/components/trending/copy/TrendingMaking");
+  const ids = [ELENA, VALE];
+  check("N the default: the mapped character (no picker); else picked → the page's Character filter → the last used → the first; only ours count", [
+    M.forChoiceOf({ mapped: VALE, picked: ELENA, hint: ELENA, last: ELENA, ids }), M.forChoiceOf({ mapped: null, picked: VALE, hint: ELENA, last: ELENA, ids }),
+    M.forChoiceOf({ mapped: null, picked: null, hint: VALE, last: ELENA, ids }), M.forChoiceOf({ mapped: null, picked: null, hint: null, last: VALE, ids }),
+    M.forChoiceOf({ mapped: null, picked: "gone", hint: "gone", last: "gone", ids }), M.forChoiceOf({ mapped: "not-ours", picked: null, hint: null, last: null, ids }),
+    M.forChoiceOf({ mapped: null, picked: null, hint: null, last: null, ids: [] }),
+  ], [
+    { id: VALE, mapped: true }, { id: VALE, mapped: false }, { id: VALE, mapped: false }, { id: VALE, mapped: false }, { id: ELENA, mapped: false }, { id: ELENA, mapped: false }, { id: null, mapped: false },
+  ]);
+  const chs = [{ id: ELENA, name: "Elena/Valentine", avatar: null }, { id: VALE, name: "Isabelle", avatar: null }];
+  const mk = (o: Record<string, unknown>) => ({ ready: true, reel: null, caption: null, rows: [], forChar: chs[1], forMapped: false, forChoices: chs, onFor: () => {}, doneOn: false, retired: false, price: null, onDone: () => {}, onRetire: () => {}, ...o }) as never;
+  const pickHtml = renderToStaticMarkup(h(MakingFor, { m: mk({}) }));
+  check("N no mapped character → the row renders with a select of ours (the chosen one selected), Done + Retire beside it", [
+    /data-for="pick"/.test(pickHtml), /<select aria-label="For which character" title="Done marks this reel for the chosen character"[^>]*data-for-pick/.test(pickHtml),
+    [...pickHtml.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)<\/option>/g)].map((x) => [x[1], x[2]]), /<option value="[^"]+" selected="">Isabelle/.test(pickHtml), /data-done[^>]*>Done</.test(pickHtml) || />Done<\/button>/.test(pickHtml), /Retire/.test(pickHtml), /class="n"/.test(pickHtml),
+  ], [true, true, [[ELENA, "Elena/Valentine"], [VALE, "Isabelle"]], true, true, true, false]);
+  const mapHtml = renderToStaticMarkup(h(MakingFor, { m: mk({ forMapped: true, doneOn: true }) }));
+  check("N a mapped character → the row as before (the name, no picker); Done ✓ when its mark is set", [/data-for="mapped"/.test(mapHtml), /<span class="n">Isabelle<\/span>/.test(mapHtml), /<select/.test(mapHtml), /aria-pressed="true"[^>]*>Done ✓</.test(mapHtml)], [true, true, false, true]);
+  const phoneHtml = renderToStaticMarkup(h(MakingFor, { m: mk({}), phone: true }));
+  check("N the phone's details sheet: the picker too (For Name), no label", [/class="mk-pfor" data-for="pick"/.test(phoneHtml), />For Isabelle<\/option>/.test(phoneHtml), /class="lab"/.test(phoneHtml)], [true, true, false]);
+  check("N no characters at all → no row (nothing to mark for)", renderToStaticMarkup(h(MakingFor, { m: mk({ forChar: null }) })), "");
+  check("N the Status words follow the chosen character", [M.statusWords(M.copyStateOf([], [], VALE), "Isabelle"), M.statusWords(M.copyStateOf([], [VALE], VALE), "Isabelle")], ["not made yet for Isabelle", "done for Isabelle"]);
 }
 
 // ── Z ────────────────────────────────────────────────────────────────────────────────────────────────────────────

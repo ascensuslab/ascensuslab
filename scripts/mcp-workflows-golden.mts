@@ -24,7 +24,7 @@
 //      token figure; a head count first; paging; a failed read counts 0 (the generations read still fails closed)
 //   R  RAW (S5, 2026-10-07 — docs/WORKFLOWS_RAW.md): the REAL registry's script node in the listing (its rules in one
 //      sentence = the sandbox's globals; the ports sentence) and llm node (request / response); get_workflow on the REAL
-//      system workflows (version 3: the definition whole — every text and script in full —, `calls`, `scripts`, the
+//      system workflows (version 4: the definition whole — every text and script in full —, `calls`, `scripts`, the
 //      steps' names "<title> · <model>", `line` folding "Gemini 3.8 Flash × 2"); get_run / wait_for_run with an llm step's
 //      request / response lifted and a script step's inputs (less code / ports), a long string cut; the system library:
 //      list_workflows {include_hidden}, delete_workflow (hide / archive / no confirm / unknown), restore_workflow
@@ -1218,34 +1218,32 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   const tn = wf.nodeView(REAL_REG.template) as Any;
   check("R the other kinds get no rules sentence (template: its own description only)", !tn.description?.includes("Rules:") && !tn.description?.includes("RAW: the fields"), tn.description);
 
-  // get_workflow on the REAL system workflows (version 3)
+  // get_workflow on the REAL system workflows (version 4)
   reset();
   const h = await harness({ deps: engine({ builtins: () => REAL.BUILTINS, registry: () => REAL_REG }) });
   const g = sc(await h.call("get_workflow", { id: "builtin:video" }));
   const vdef = REAL.BUILTINS.video;
   const vstep = (k: string) => vdef.steps.find((s) => s.key === k)!;
-  check("R get_workflow builtin:video: the definition WHOLE, exactly as the system one (version 3; every text and script in full — nothing cut or scrubbed)",
-    same(g.definition, vdef) && g.version === 3 && g.system === true && g.read_only === true &&
+  check("R get_workflow builtin:video: the definition WHOLE, exactly as the system one (version 4; every text and script in full — nothing cut or scrubbed)",
+    same(g.definition, vdef) && g.version === 4 && g.system === true && g.read_only === true &&
     g.definition.steps.find((s: Any) => s.key === "prompt").with.code === vstep("prompt").with.code && String(vstep("prompt").with.code).length > 20_000 &&
     g.definition.steps.find((s: Any) => s.key === "analysis").with.system === vstep("analysis").with.system, { version: g.version, keys: Object.keys(g) });
   const calls0 = g.calls as Any[];
-  check("R …calls: the two llm steps — Who is who / Body sizes on Gemini 3.8 Flash, the system texts in full, the parts wired, the formats' names, 0.2 / 0.1, reasoning, the gating",
-    same(calls0.map((c) => c.key), ["analysis", "bodies"]) && calls0[0].title === "Who is who" && calls0[0].kind === "llm" && calls0[0].model === "google/gemini-3.8-flash" &&
+  check("R …calls: the one llm step — Who is who on Gemini 3.8 Flash, the system text in full, the parts wired, the format's name, 0.2, reasoning, the gating",
+    same(calls0.map((c) => c.key), ["analysis"]) && calls0[0].title === "Who is who" && calls0[0].kind === "llm" && calls0[0].model === "google/gemini-3.8-flash" &&
     calls0[0].model_name === "Gemini 3.8 Flash" && calls0[0].system === vstep("analysis").with.system && String(calls0[0].system).length > 1000 &&
     calls0[0].parts === "<from step whoMessage>" && !("user" in calls0[0]) && same(calls0[0].response_format, { name: "wan_replace_analysis" }) &&
-    calls0[0].temperature === 0.2 && calls0[0].reasoning === true && calls0[0].when === "$inputs.analyze" &&
-    calls0[1].title === "Body sizes" && calls0[1].system === vstep("bodies").with.system && calls0[1].parts === "<from step bodyMessage>" &&
-    same(calls0[1].response_format, { name: "wan_body_sizes" }) && calls0[1].temperature === 0.1 && calls0[1].when === "$steps.bodyMessage.outputs.any", calls0);
+    calls0[0].temperature === 0.2 && calls0[0].reasoning === true && calls0[0].when === "$inputs.analyze" && calls0.length === 1, calls0);
   const scr = g.scripts as Any[];
-  check("R …scripts: the six script steps with their ports by key and their length (the code itself in definition)",
-    same(scr.map((x) => x.key), ["whoMessage", "checkWho", "bodyMessage", "merge", "prompt", "settings"]) &&
+  check("R …scripts: the five script steps with their ports by key and their length (the code itself in definition)",
+    same(scr.map((x) => x.key), ["whoMessage", "checkWho", "merge", "prompt", "settings"]) &&
     same(scr.find((x) => x.key === "prompt").inputs, ["job", "override"]) &&
     same(scr.find((x) => x.key === "prompt").outputs, ["prompt", "promptWire", "composedPrompt", "edited", "uploads", "refers"]) &&
     scr.find((x) => x.key === "prompt").lines === String(vstep("prompt").with.code).split("\n").length && scr.every((x) => x.lines > 5 && !("code" in x)) &&
     scr[0].title === "Build the who-message" && scr[0].when === "$inputs.analyze", scr);
-  check("R …steps name an llm step by its title + model; line folds the two Gemini calls and counts the free steps",
-    g.steps.find((s: Any) => s.key === "analysis").name === "Who is who · Gemini 3.8 Flash" && g.steps.find((s: Any) => s.key === "bodies").name === "Body sizes · Gemini 3.8 Flash" &&
-    g.line === "Gemini 3.8 Flash × 2 → Wan 3.0 + 8 free steps" && g.note.startsWith(T.WORKFLOW_WORDS.builtinReadOnly) && /save_workflow \{id: "builtin:video"/.test(g.note), { line: g.line, note: g.note });
+  check("R …steps name an llm step by its title + model; line names the one Gemini call and counts the free steps",
+    g.steps.find((s: Any) => s.key === "analysis").name === "Who is who · Gemini 3.8 Flash" && !g.steps.some((s: Any) => s.key === "bodies") &&
+    g.line === "Who is who · Gemini 3.8 Flash → Wan 3.0 + 7 free steps" && g.note.startsWith(T.WORKFLOW_WORDS.builtinReadOnly) && /save_workflow \{id: "builtin:video"/.test(g.note), { line: g.line, note: g.note });
   const gi = sc(await h.call("get_workflow", { id: "builtin:image" }));
   const gc = sc(await h.call("get_workflow", { id: "builtin:carousel" }));
   const gu = sc(await h.call("get_workflow", { id: "builtin:upscale" }));
@@ -1257,7 +1255,7 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
     gu.line === "BytePlus Video Upscaler + 1 free step" && gu.calls.length === 0 && gu.scripts.length === 0, [gi.line, gc.line, gu.line, gc.calls[0]]);
   const lr = sc(await h.call("list_workflows"));
   check("R list_workflows on the real ones: four system workflows, each with its line", lr.builtins.length === 4 &&
-    lr.builtins[0].line === "Gemini 3.8 Flash × 2 → Wan 3.0 + 8 free steps" && /^4 system workflows and 1 of the owner's/.test(lr.note), lr.note);
+    lr.builtins[0].line === "Who is who · Gemini 3.8 Flash → Wan 3.0 + 7 free steps" && /^4 system workflows and 1 of the owner's/.test(lr.note), lr.note);
   check("R pure: wiredOrValue / callsLine / capStrings", wf.wiredOrValue("$inputs.notes") === "<from input notes>" && wf.wiredOrValue("$item.url") === "<the map's item>" &&
     wf.wiredOrValue({ $literal: "$steps.x" }) === "$steps.x" && wf.wiredOrValue("plain") === "plain" && wf.wiredOrValue(0.2) === 0.2 &&
     wf.callsLine({ name: "x", version: 1, inputs: [], outputs: [], steps: [
@@ -1558,6 +1556,37 @@ class GuardQuery implements PromiseLike<{ data: unknown; error: unknown; count: 
   check("L cancel_run without confirm: the exact call to make, with the run's id", n.confirm_needed === true &&
     n.note.startsWith(`Nothing was cancelled — pass confirm: true to cancel it: cancel_run {"id": "${parent}", "confirm": true}.`), n.note);
   await h2.close();
+  await h.close();
+}
+
+// ── V1. run_workflow fills the one-call Video's body from the character's saved look (bodyLook.ts withSavedLooks) ──
+{
+  reset();
+  const BODY_DEF: WorkflowDefinition = {
+    ...VIDEO_DEF,
+    inputs: [
+      { key: "clip", type: "video", required: true, label: "Clip", widget: "clip", maxSeconds: 14 },
+      { key: "characters", type: "list", item: "character", required: true, widget: "character" },
+      { key: "notes", type: "text", default: "", widget: "notes", maxLength: 2000 },
+      { key: "sizes", type: "select", options: ["use sizes", "picture only"], default: "picture only", widget: "cycle" },
+      { key: "bust", type: "select", options: ["small", "medium", "big", "huge", "massive"], default: "medium", widget: "cells" },
+      { key: "waist", type: "select", options: ["tiny", "thin", "average", "thick"], default: "average", widget: "cells" },
+      { key: "hips", type: "select", options: ["narrow", "average", "wide"], default: "average", widget: "cells" },
+      { key: "butt", type: "select", options: ["small", "medium", "big", "huge"], default: "medium", widget: "cells" },
+      { key: "resolution", type: "select", options: ["480p", "720p"], default: "480p", widget: "cells" },
+    ],
+  };
+  const reads: string[][] = [];
+  const h = await harness({ deps: engine({
+    savedLooks: async (_a: unknown, uid: string, ids: string[]) => {
+      reads.push([uid, ...ids]);
+      return new Map(ids.map((id) => [id, id === ELENA ? { sizes: "use sizes", bust: "massive", waist: "thin", hips: "wide", butt: "big", fitLine: true, naturalButt: true, clingyFabric: false, skinLine: true, handsLine: true } : null]));
+    },
+  }) });
+  const one = sc(await h.call("run_workflow", { definition: BODY_DEF, inputs: { clip: CLIP }, items: [{ characters: [{ characterId: ELENA }] }, { characters: [{ characterId: ELENA }], sizes: "picture only" }], dry_run: true }));
+  check("V1 run_workflow items: an item with no body gets its character's saved look; an item's own body stays; read once",
+    one.dry_run === true && one.items?.[0]?.sizes === "use sizes" && one.items?.[0]?.bust === "massive" && one.items?.[1]?.sizes === "picture only" && one.items?.[1]?.bust === "medium" &&
+    reads.length === 1 && reads[0][0] === UID, { items: one.items, reads, err: one.error ?? one });
   await h.close();
 }
 

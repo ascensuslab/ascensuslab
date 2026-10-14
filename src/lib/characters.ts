@@ -35,10 +35,13 @@ import {
 import { apiCall, type ApiMethod } from "@/lib/apiCall";
 import { cachedFetch, invalidate } from "@/lib/clientCache";
 import { wardrobePic, type WardrobeItem } from "@/lib/wardrobe";
+import type { BodyLook } from "@/lib/bodyLook";
 
 export type CharacterRole = "face" | "body" | "expressions";
 export const CHARACTER_ROLES: readonly CharacterRole[] = ["face", "body", "expressions"];
-export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean };
+/** A character's defaults for her videos. `body` (V1, 2026-10-14): her saved look — the one-call Video's body inputs
+ *  (src/lib/bodyLook.ts), prefilled wherever a run starts with her; absent / null = picture only (a writer's null clears it). */
+export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null };
 export type Character = {
   id: string;
   user_id: string;

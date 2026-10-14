@@ -1,8 +1,10 @@
 // Video · Wan 3.0 — script step `whoMessage` ("Build the who-message"): the user message of the "Who is who" call, in
 // the order Gemini gets it — the notes, the clip, each face (and outfit), the background, each labelled reference.
 // Body pictures and expression sheets never go here. A port of src/lib/wan/analyze.ts whoMessageParts() (analyze.py's
-// items()), text for text; `npm run workflows:builtins-golden` compares the two on wan-golden's cases. Bundled into
-// ../../scripts.generated.ts by `npm run workflows:scripts`.
+// items()), text for text; `npm run workflows:builtins-golden` compares the two on wan-golden's cases. V1 (2026-10-14,
+// the one-call Video — Daniel's saved "Wan 3.0 · one call", v32): the optional `instructions` input ("Instructions for
+// Gemini (this clip)") goes in as one line after the notes; empty = the message is analyze.ts's, byte for byte. Bundled
+// into ../../scripts.generated.ts by `npm run workflows:scripts`.
 export default (inputs) => {
   // Python's str.strip() whitespace (str.isspace): JS trim() differs (it strips U+FEFF, keeps U+001C–U+001F and U+0085)
   const PY_WS = "[\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
@@ -46,6 +48,7 @@ export default (inputs) => {
   // shrunk to 720p over 8 MB — the llm node's default transports)
   const parts = [
     { text: `The user's notes: ${goal}` },
+    ...(typeof inputs.instructions === "string" && inputs.instructions.trim() ? [{ text: `Instructions for this analysis: ${inputs.instructions.trim()}` }] : []),
     { text: `@Video1, the clip${seconds ? ` (${fixed1(seconds)} s)` : ""}:` },
     { file: picUrl(job.clip), kind: "video" },
   ];
