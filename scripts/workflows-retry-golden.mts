@@ -635,12 +635,14 @@ section = "C";
         continue;
       }
       want.push(`${slug}.${s.key}`);
-      const expect = slug === "carousel" && s.key === "edit" ? { on: ["declined", "transient"], times: 1 } : { on: "transient", times: 1 };
+      // SD1 (2026-10-15): Seedance's submit is never retried (docs/SEEDANCE25_HANDOFF.md §3 — a lost answer can still be billed)
+      const expect = slug === "carousel" && s.key === "edit" ? { on: ["declined", "transient"], times: 1 } : slug === "seedance" && s.key === "video" ? undefined : { on: "transient", times: 1 };
       if (!eq(s.retry, expect)) got.push(`${slug}.${s.key}: ${JSON.stringify(s.retry)}`);
     }
   }
-  check("C4 the four system workflows: every llm and paid step retries once on transient (the Carousel's edits: declined + transient), no other step retries",
-    got.length === 0 && eq(want, ["video.analysis", "video.video", "image.write", "image.swap", "upscale.upscale", "carousel.read", "carousel.edit"]), { want, got });
+  check("C4 the five system workflows: every llm and paid step retries once on transient (the Carousel's edits: declined + transient; Seedance's submit never), no other step retries",
+    got.length === 0 && eq(want, ["video.analysis", "video.video", "image.write", "image.swap", "upscale.upscale", "carousel.read", "carousel.edit",
+      ...["describe", "transcribeA", "transcribeB", "transcribeTiebreak", "observe", "listen", "brief", "briefRepair", "write", "video"].map((k) => `seedance.${k}`)]), { want, got });
   let threw: unknown = null;
   try {
     B.assertBuiltinLimits();

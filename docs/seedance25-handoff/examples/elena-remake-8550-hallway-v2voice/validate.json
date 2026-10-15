@@ -1,0 +1,15 @@
+{
+  "status": "pass",
+  "target": "2.5",
+  "checks": {
+    "failed": 0,
+    "warned": 3
+  },
+  "failed": [],
+  "warnings": [
+    "ch 42: a spoken line without its language word (English) in the same sentence \u2014 the guide: mark the language before the line",
+    "ch 45: negative constraint 'without distortion' \u2014 Seedance honours negatives only for subtitles and audio; there is no negative-prompt parameter",
+    "ch 56: 835 words for a 11s video; above the 165-500 band derived from BytePlus's own examples (there is no official limit)"
+  ],
+  "words": 835
+}

@@ -9,7 +9,8 @@
 //                    no system message
 //   user             the user message's text ({{key}} blanks), then its files in this order: `images` (≤ 10 of the
 //                    user's own pictures — a list built from references: an empty entry left out, a nested list spread),
-//                    `video` (one clip ≤ 14 s), `audio` (one sound ≤ 10 min); no file = the content is the plain string
+//                    `video` (one clip ≤ 14 s — `maxSeconds` below), `audio` (one sound ≤ 10 min); no file = the content
+//                    is the plain string
 //   parts            OR the user message as an ORDERED list — { "text": "…" } | { "file": "<own-storage URL>", "kind"?:
 //                    "image" | "video" | "audio", "image"?: { "edge": n } | { "megapixels": x, "format": "png" } } — for a
 //                    message that interleaves text and files (a script builds it; its texts are sent as written, no blanks
@@ -21,6 +22,9 @@
 //                    downloaded, measured by ffmpeg (over 14 s refused), prepClipFileForLlm; a sound → prepAudioForLlm
 //                    (slice AD: wav / mp3 as they are, else a small mp3). Every file is the user's own (ownStoragePathError,
 //                    before any fetch); ≤ 10 pictures, ≤ 1 clip, ≤ 1 sound; the model must take each kind.
+//   maxSeconds       (SD1, 2026-10-15) the longest clip this step sends, in seconds: absent = 14 (the Wan cap, its
+//                    words); Video · Seedance 2.5 says 30 (the writer watches the whole reel). 1–30 — a clip of one
+//                    message is inlined, and the model's own ceiling on a video part is the transport's
 //   temperature      0–2 (the field's default 0.7 = the transport's: absent, the request carries 0.7) · max_tokens · seed
 //   reasoning        true → the request's `reasoning: { "enabled": true }`
 //   response_format  EXACTLY the request field: { "type": "json_schema", "json_schema": { "name": "<name>", "strict": true,
@@ -89,7 +93,18 @@ export const LLM_DEADLINE_MARGIN_MS = 5_000;
 export const LLM_MIN_CALL_MS = 10_000;
 /** the transport's temperature when the field is absent (chatBody's `?? 0.7`) — the field's default says the same */
 export const LLM_DEFAULT_TEMPERATURE = 0.7;
-const VIDEO_EST_SECONDS = 14; // an unmeasured clip is estimated at the longest taken
+const VIDEO_EST_SECONDS = 14; // an unmeasured clip is estimated at the longest taken (the step's maxSeconds when it says one)
+/** SD1 (2026-10-15): a step's `maxSeconds` — the longest clip it sends; absent = the Wan cap (14 s, clipIsTooLong's words) */
+export const LLM_DEFAULT_MAX_SECONDS = 14;
+export const LLM_MAX_SECONDS_CAP = 30;
+/** the clip over the step's cap, in words: the Wan cap in today's words, any other cap alike (measure.ts's shape) */
+export const llmClipTooLong = (seconds: number, max: number): string =>
+  max === LLM_DEFAULT_MAX_SECONDS ? clipTooLong(seconds) : `The clip is ${seconds.toFixed(1)} s. This step takes at most ${max} s — trim it first.`;
+/** the cap a step's fields say (absent or not a number in range = 14) */
+export function llmMaxSeconds(w: Record<string, unknown>): number {
+  const v = w.maxSeconds;
+  return typeof v === "number" && Number.isFinite(v) && v >= 1 && v <= LLM_MAX_SECONDS_CAP ? v : LLM_DEFAULT_MAX_SECONDS;
+}
 
 // ── the files' kinds ──────────────────────────────────────────────────────────────────────────────────────────
 export type LlmFileKind = "image" | "video" | "audio";
@@ -371,6 +386,7 @@ function num(w: Obj, k: string, lo: number, hi: number, int: boolean): number | 
 }
 const NUMBERS: [string, number, number, boolean][] = [
   ["temperature", 0, 2, false],
+  ["maxSeconds", 1, LLM_MAX_SECONDS_CAP, false],
   ["max_tokens", 1, 200_000, true],
   ["seed", 0, Number.MAX_SAFE_INTEGER, true],
 ];
@@ -461,7 +477,7 @@ async function imageView(url: string, dataUrl: string, size?: { width: number; h
   return view;
 }
 
-async function prepFile(it: FileItem, tmpDir: () => Promise<string>): Promise<Prepared> {
+async function prepFile(it: FileItem, tmpDir: () => Promise<string>, maxSeconds = LLM_DEFAULT_MAX_SECONDS): Promise<Prepared> {
   if (it.kind === "image") {
     if (it.prep.how === "png") {
       // the swap writer's picture: the bytes as fetched (= its fetchOwnPicture's), then preparePicture (PNG, lanczos3)
@@ -482,7 +498,9 @@ async function prepFile(it: FileItem, tmpDir: () => Promise<string>): Promise<Pr
     const path = join(tmp, "clip");
     await downloadOwnMedia(it.url, path, MAX_CLIP_BYTES, it.what);
     const seconds = (await probeClip(path)).seconds;
-    if (clipIsTooLong(seconds)) throw new WanMediaError(clipTooLong(seconds));
+    // the Wan cap keeps its own test and words; another cap (SD1: Seedance's 30 s) the same 0.05 s grace
+    const tooLong = maxSeconds === LLM_DEFAULT_MAX_SECONDS ? clipIsTooLong(seconds) : seconds > maxSeconds + 0.05;
+    if (tooLong) throw new WanMediaError(llmClipTooLong(seconds, maxSeconds));
     const dataUrl = await prepClipFileForLlm(path, tmp);
     const m = DATA_URL_RE.exec(dataUrl);
     const bytes = Buffer.byteLength(m ? dataUrl.slice(m[0].length) : "", "base64");
@@ -543,6 +561,9 @@ async function call(ctx: NodeCtx, w: Obj): Promise<NodeStartResult> {
     nums[k] = r as number | undefined;
   }
   if (w.reasoning !== undefined && w.reasoning !== null && typeof w.reasoning !== "boolean") return refuse("reasoning is true or false.");
+  const maxR = num(w, "maxSeconds", 1, LLM_MAX_SECONDS_CAP, false);
+  if (isObj(maxR)) return refuse((maxR as { error: string }).error);
+  const maxSeconds = (maxR as number | undefined) ?? LLM_DEFAULT_MAX_SECONDS;
   let format: JsonSchemaFormat | null = null;
   if (w.response_format !== undefined && w.response_format !== null) {
     const rf = readResponseFormat(w.response_format);
@@ -596,7 +617,7 @@ async function call(ctx: NodeCtx, w: Obj): Promise<NodeStartResult> {
         content.push({ type: "text", text: it.text });
         continue;
       }
-      const prepared = await prepFile(it, tmpDir);
+      const prepared = await prepFile(it, tmpDir, maxSeconds);
       views.set(prepared.part, prepared.view);
       content.push(prepared.part);
     }
@@ -687,7 +708,8 @@ function estimateLlm(w: Obj): NodeEstimate {
   // a sound: ≈ 32 tokens a second over 2 minutes, priced as prompt text (the catalog's token rule has no audio term)
   const audioChars = sounds ? AUDIO_EST_SECONDS * AUDIO_TOKENS_PER_SECOND * 4 : 0;
   const maxTokens = typeof w.max_tokens === "number" && Number.isFinite(w.max_tokens) ? w.max_tokens : undefined;
-  const e = estimateLlmUsd(model, { promptChars: promptChars + audioChars, images, videoSeconds: clips ? VIDEO_EST_SECONDS : 0, maxTokens });
+  const clipSeconds = typeof w.maxSeconds === "number" ? llmMaxSeconds(w) : VIDEO_EST_SECONDS;
+  const e = estimateLlmUsd(model, { promptChars: promptChars + audioChars, images, videoSeconds: clips ? clipSeconds : 0, maxTokens });
   return { usd: e.usd, estimated: true, text: `${e.text} · app`, paidBy: "app" };
 }
 
@@ -699,9 +721,10 @@ const LLM_INPUTS: NodeInput[] = [
   F("system", "textarea", "System", "The system message, as sent; {{key}} takes the step's field `key` (or vars.key). Empty = no system message.", { maxLength: 50_000, widget: "textarea" }),
   F("user", "textarea", "User", "The user message's text, as sent; {{key}} takes the step's field `key` (or vars.key). The files below go after it, in order.", { maxLength: 100_000, widget: "textarea" }),
   F("images", "uploads", "Pictures", `Up to ${LLM_MAX_IMAGES} of your pictures, after the text — a model that reads pictures.`, { accept: "image", maxItems: LLM_MAX_IMAGES, nullable: true, widget: "uploads", dependsOn: ["model"] }),
-  F("video", "upload", "Clip", "One of your clips, at most 14 s, after the pictures — a model that watches video.", { accept: "video", nullable: true, widget: "clip", dependsOn: ["model"] }),
+  F("video", "upload", "Clip", "One of your clips, at most 14 s (or the step's maxSeconds), after the pictures — a model that watches video.", { accept: "video", nullable: true, widget: "clip", dependsOn: ["model"] }),
   F("audio", "upload", "Audio", `One of your sound files (or a clip's sound), at most ${LLM_MAX_AUDIO_SECONDS / 60} minutes, last — a model that hears audio.`, { accept: "audio", nullable: true, widget: "upload", dependsOn: ["model"] }),
   F("parts", "json", "Message parts", "Instead of `user` + files: the user message as an ordered list — { \"text\": \"…\" } or { \"file\": \"<your file's URL>\", \"kind\"?: image | video | audio, \"image\"?: { \"edge\": n } | { \"megapixels\": x, \"format\": \"png\" } } — texts sent as written.", { nullable: true, widget: "json" }),
+  F("maxSeconds", "number", "Longest clip", `The longest clip the message may carry, in seconds (1–${LLM_MAX_SECONDS_CAP}); empty = 14.`, { nullable: true, min: 1, max: LLM_MAX_SECONDS_CAP, widget: "number", advanced: true }),
   F("temperature", "number", "Temperature", "0–2; empty = 0.7.", { default: LLM_DEFAULT_TEMPERATURE, nullable: true, min: 0, max: 2, step: 0.1, widget: "slider", advanced: true }),
   F("max_tokens", "integer", "Max tokens", "The longest answer, in tokens; empty = the model's own limit.", { nullable: true, min: 1, max: 200_000, widget: "number", advanced: true }),
   F("seed", "integer", "Seed", "Empty = none sent.", { nullable: true, min: 0, widget: "seed", advanced: true }),

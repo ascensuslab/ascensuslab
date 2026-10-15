@@ -1,0 +1,37 @@
+Asset bindings:
+@Image 1 is Elena: take the facial features, warm brown eyes, auburn hair color and texture, and freckles from it. Do not take its clothing, background, framing, or pose.
+@Image 2 is Elena: take the facial bone structure, side profile, jawline, and hair styling from it. Do not take its clothing, background, framing, or pose.
+@Image 3 is Elena: take the curvy hourglass body proportions, physique, skin tone, and bare feet shape from it. Do not take its black bikini, white studio background, or pose.
+@Image 4 is Elena: take the white knit high-neck halter crop top and distressed charcoal grey denim shorts with frayed hems from it. Do not take its flat lay presentation or grey background.
+@Audio 1 is Elena: take her voice timbre, accent and intonation from it, exactly as heard. Do not take its words.
+
+Summary:
+In a sunlit outdoor park, Elena sits perched atop a rustic wooden picnic table in a playful POV video as her sandal is removed and she extends her bare foot to tease the camera lens before breaking into a radiant smile.
+
+Subjects:
+Define the young woman with shoulder-length straight auburn hair with subtle face-framing fringe, wearing a white knit high-neck halter crop top and frayed charcoal grey denim shorts, with a curvy hourglass figure, bare legs, and chunky black platform sandals in @Image 1, @Image 2, @Image 3, and @Image 4 as Elena.
+The unseen first-person camera operator reaching in with one male forearm and hand from the bottom foreground is the off-screen POV companion.
+
+Style:
+Playful, high-energy, sultry-fun social reel in cinematic realistic mobile phone POV video, 24mm wide angle lens, natural daylight with dappled tree canopy shadows, slight handheld organic float; bright summer sunlight filtered through pine branches creating natural dappled highlights on skin and wooden table; natural park greens, warm wood tones, crisp white top, faded charcoal denim, realistic warm skin tones; fine authentic skin texture, realistic bare foot details, unretouched pores, sharp fabric knit details; high definition, stable anatomy, smooth continuous motion, seamless continuous take.
+
+Shot list:
+0-4s: One single continuous handheld POV take with no cuts. The camera starts in a high-angle medium shot and pushes in gently toward the wooden picnic table top where Elena sits perched. Elena initially gazes downward with a quiet, pensive expression, then smoothly lifts her chin to lock eyes with the camera lens, her brow softening into teasing concern. Elena, in her own voice and accent from @Audio 1, says in English with visible lip sync {Are you okay?} <gentle outdoor park breeze> <rustling leaves>.
+4-8s: The handheld camera tilts down toward the table bench into a tight extreme close-up. From the bottom right foreground, the off-screen POV companion reaches in with his hand, grasping the chunky black platform sandal on Elena's right foot, releasing its strap and sliding it off to expose her soft bare foot. The off-screen POV companion, in a young adult male voice, low pitch, quiet, says in English {Yeah, sorry, I just...} <sandal strap unbuckling> <faint skin slide sound>. Elena smoothly extends her bare right foot forward, pressing the sole and toes directly flat against the camera lens, momentarily covering the view in warm skin tones <soft quiet sniffle>.
+8-11s: The camera gently pulls back to an eye-level medium framing as Elena pulls her bare foot back down to rest on the wooden bench. She leans back onto both palms, her shoulders shifting with sultry confidence, head tilted, beaming a bright, cheeky smile right into the lens. Elena, in her own voice and accent from @Audio 1, says in English {I like that.} <faint foot resting on wood sound> <natural park ambient room tone>.
+
+Sound:
+No background music. Natural outdoor park ambience with a gentle breeze through pine leaves, alongside physical foley of footwear unbuckling, skin sliding, and bare feet resting on wood.
+
+Notes:
+No subtitles.
+No BGM; ambient and action sounds only.
+Continuous single-take POV framing with no cuts and no transitions.
+Elena must strictly reference @Image 1 and @Image 2 for facial identity, features, and bone structure throughout the video, remain consistent throughout the video, and avoid face changes.
+Elena's curvy hourglass physique, skin tone, and bare foot anatomy must strictly reference @Image 3.
+Elena's wardrobe must strictly reference the white crop top and frayed denim shorts from @Image 4, paired with chunky black platform sandals and bare legs without leg warmers.
+Throughout the video, characters with completely identical appearance, clothing, and accessories are prohibited. Do not generate duplicate avatars or a twin effect. Keep only a single corresponding character in the same frame, and do not reproduce repeated copies of characters.
+Both speak natural, native, unscripted English with a real conversational rhythm, words running together and small natural hesitations; never a slow, over-articulated, text-to-speech or dubbed delivery.
+No captions, subtitles or on-screen text.
+The voices sit naturally inside the scene: recorded by the phone in the same space as the action, with that place's own acoustics, distance and level; the scene's ambience stays low but continuous under every line, so the dialogue never sounds isolated, studio-clean, dubbed or pasted on.
+Elena speaks English with exactly the accent heard in @Audio 1 (heard as a Spanish accent) on every word of every line, from her first word to her last; never a neutral, American or standard British accent, never softened, never exaggerated.

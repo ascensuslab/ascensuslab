@@ -1,0 +1,153 @@
+{
+ "command": "write",
+ "argv": [
+  "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+  "-m",
+  "sdwriter",
+  "write",
+  "--model",
+  "2.5",
+  "--out",
+  "runs/elena-remake-8549-busstop",
+  "--clip",
+  "/Users/daniel/Downloads/Telegram Desktop/New Folder With Items/IMG_8549.MP4",
+  "--duration",
+  "11",
+  "--resolution",
+  "720p",
+  "--image",
+  "elena-references/face-ref.png",
+  "--image",
+  "elena-references/side-angle.png",
+  "--image",
+  "elena-references/body-ref.png",
+  "--image",
+  "elena-references/outfit-black-leather-jacket-combat-boots.jpeg",
+  "--voice",
+  "elena-references/elena-accent-v3-english.mp3",
+  "--notes",
+  "The woman is the one in the pictures: her face from the two face sheets, her body from the body turnaround. She wears the outfit from the outfit picture, never the clothes she wears in the clip. The black bikini in the body picture is a body reference only and never appears. Her voice timbre and accent come from the voice clip. Copy the clip exactly: the same setting, camera, framing, action and timing, as one continuous take with no cuts. No music. Footwear: the black combat boots from the outfit picture. At the end she stands up, takes the camera person's hand and leads them away, exactly as in the clip."
+ ],
+ "stages": [
+  "describe",
+  "transcribe",
+  "listen",
+  "brief",
+  "write"
+ ],
+ "status": "done",
+ "exit_code": 0,
+ "started": 1790952100.637,
+ "started_iso": "2026-10-02T16:41:40",
+ "seconds": 100.6,
+ "name": "elena-remake-8549-busstop",
+ "model": "2.5",
+ "task": "reference",
+ "dry_run": false,
+ "error": null,
+ "costs": {
+  "usd_total": 0.130949,
+  "n_calls": 8,
+  "missing_cost": 0,
+  "by_stage": {
+   "describe": {
+    "calls": 2,
+    "usd": 0.029184,
+    "in": 5988,
+    "out": 2199,
+    "reasoning": 1679,
+    "seconds": 19.5,
+    "errors": 0
+   },
+   "transcribe": {
+    "calls": 2,
+    "usd": 0.017246,
+    "in": 2886,
+    "out": 1164,
+    "reasoning": 276,
+    "seconds": 17.6,
+    "errors": 0
+   },
+   "listen": {
+    "calls": 1,
+    "usd": 0.004855,
+    "in": 1068,
+    "out": 262,
+    "reasoning": 0,
+    "seconds": 3.3,
+    "errors": 0
+   },
+   "brief": {
+    "calls": 2,
+    "usd": 0.050317,
+    "in": 49206,
+    "out": 7224,
+    "reasoning": 1438,
+    "seconds": 51.2,
+    "errors": 0
+   },
+   "write": {
+    "calls": 1,
+    "usd": 0.029347,
+    "in": 25694,
+    "out": 2687,
+    "reasoning": 1588,
+    "seconds": 21.1,
+    "errors": 0
+   }
+  }
+ },
+ "costs_invocation": {
+  "usd_total": 0.130949,
+  "n_calls": 8,
+  "missing_cost": 0,
+  "by_stage": {
+   "describe": {
+    "calls": 2,
+    "usd": 0.029184,
+    "in": 5988,
+    "out": 2199,
+    "reasoning": 1679,
+    "seconds": 19.5,
+    "errors": 0
+   },
+   "transcribe": {
+    "calls": 2,
+    "usd": 0.017246,
+    "in": 2886,
+    "out": 1164,
+    "reasoning": 276,
+    "seconds": 17.6,
+    "errors": 0
+   },
+   "listen": {
+    "calls": 1,
+    "usd": 0.004855,
+    "in": 1068,
+    "out": 262,
+    "reasoning": 0,
+    "seconds": 3.3,
+    "errors": 0
+   },
+   "brief": {
+    "calls": 2,
+    "usd": 0.050317,
+    "in": 49206,
+    "out": 7224,
+    "reasoning": 1438,
+    "seconds": 51.2,
+    "errors": 0
+   },
+   "write": {
+    "calls": 1,
+    "usd": 0.029347,
+    "in": 25694,
+    "out": 2687,
+    "reasoning": 1588,
+    "seconds": 21.1,
+    "errors": 0
+   }
+  },
+  "seconds": 100.6
+ }
+}

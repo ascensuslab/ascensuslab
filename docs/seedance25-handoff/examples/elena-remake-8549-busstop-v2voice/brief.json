@@ -1,0 +1,441 @@
+{
+  "schema": "seedance-director-brief/2",
+  "model": "2.5",
+  "intent": "Reproduce the reference clip's nighttime bus stop conversation and POV interaction in a continuous handheld take, replacing the character and wardrobe with the reference images and pairing the female lead with the reference voice audio.",
+  "task_type": "reference",
+  "assets": {
+    "image_1": {
+      "kind": "headshot",
+      "supplies": [
+        "face",
+        "facial features",
+        "eye shape",
+        "hair color",
+        "expression"
+      ],
+      "not_for": [
+        "background",
+        "framing",
+        "wardrobe"
+      ],
+      "subject": 1,
+      "frame": null,
+      "order_rank": 1,
+      "multi_view": true,
+      "notes": "Face reference multi-view grid."
+    },
+    "image_2": {
+      "kind": "headshot",
+      "supplies": [
+        "facial profile",
+        "jawline",
+        "side angle features"
+      ],
+      "not_for": [
+        "background",
+        "framing",
+        "wardrobe"
+      ],
+      "subject": 1,
+      "frame": null,
+      "order_rank": 2,
+      "multi_view": true,
+      "notes": "Profile and three-quarter angle facial reference."
+    },
+    "image_3": {
+      "kind": "character_sheet",
+      "supplies": [
+        "body proportions",
+        "figure",
+        "physique"
+      ],
+      "not_for": [
+        "wardrobe",
+        "swimwear",
+        "background"
+      ],
+      "subject": 1,
+      "frame": null,
+      "order_rank": 3,
+      "multi_view": true,
+      "notes": "Body shape reference only; do not render the bikini."
+    },
+    "image_4": {
+      "kind": "outfit",
+      "supplies": [
+        "wardrobe",
+        "black leather jacket",
+        "black top",
+        "dark baggy jeans",
+        "black combat boots"
+      ],
+      "not_for": [
+        "face",
+        "background"
+      ],
+      "subject": 1,
+      "frame": null,
+      "order_rank": 4,
+      "multi_view": false,
+      "notes": "Target outfit styling."
+    },
+    "audio_1": {
+      "kind": "voice",
+      "role": "timbre_reference",
+      "speaker": "S2",
+      "supplies": [
+        "timbre",
+        "accent",
+        "intonation"
+      ],
+      "not_for": [
+        "words",
+        "music",
+        "background sounds"
+      ],
+      "voice": {
+        "gender": "female",
+        "age": "young adult",
+        "pitch": "mid",
+        "texture": "breathy, warm",
+        "pace": "measured",
+        "accent": "Spanish",
+        "language": "English"
+      },
+      "order_rank": 1,
+      "notes": "Voices Subject 1 (SPEAKER 2)."
+    }
+  },
+  "clip": {
+    "present": true,
+    "use": "guidance_only",
+    "seconds": 10.9,
+    "keep": [
+      "framing",
+      "camera_movement",
+      "action_order",
+      "timing",
+      "setting",
+      "lighting",
+      "dialogue"
+    ],
+    "change": [
+      "subject_identity",
+      "wardrobe"
+    ],
+    "notes": "Continuous one-take POV video at a glass bus shelter at night."
+  },
+  "subjects": [
+    {
+      "id": 1,
+      "label": "Subject 1",
+      "what": "the young woman at the bus stop",
+      "features": [
+        "light brown/auburn shoulder-length hair",
+        "oversized black leather jacket over black long-sleeve top",
+        "dark washed baggy denim jeans and chunky black combat boots"
+      ],
+      "from": [
+        "image_1",
+        "image_2",
+        "image_3",
+        "image_4"
+      ],
+      "speaker": "S2",
+      "voice": "audio_1",
+      "voice_desc": null,
+      "identity_lock": true,
+      "human": true,
+      "appears_in": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "id": 2,
+      "label": "the off-screen companion",
+      "what": "the unseen person speaking and holding the camera",
+      "features": [],
+      "from": [],
+      "speaker": "S1",
+      "voice": null,
+      "voice_desc": "young adult male voice, friendly, mid-pitch",
+      "identity_lock": false,
+      "human": true,
+      "appears_in": [
+        4
+      ]
+    }
+  ],
+  "dialogue": {
+    "mode": "transcript_verbatim",
+    "language": "English",
+    "language_tag": false,
+    "delimiter": "braces",
+    "invented": false,
+    "lines": [
+      {
+        "speaker": "S1",
+        "subject": 2,
+        "shot": 1,
+        "at": 1,
+        "start": "00:01.00",
+        "end": "00:02.90",
+        "text": "Excuse me, do you mind if I sit here?"
+      },
+      {
+        "speaker": "S2",
+        "subject": 1,
+        "shot": 2,
+        "at": 3,
+        "start": "00:03.00",
+        "end": "00:04.20",
+        "text": "Yeah, go ahead."
+      },
+      {
+        "speaker": "S1",
+        "subject": 2,
+        "shot": 2,
+        "at": 5,
+        "start": "00:04.50",
+        "end": "00:06.00",
+        "text": "You look really good."
+      },
+      {
+        "speaker": "S2",
+        "subject": 1,
+        "shot": 3,
+        "at": 6,
+        "start": "00:06.10",
+        "end": "00:08.00",
+        "text": "You know I'm 19."
+      },
+      {
+        "speaker": "S1",
+        "subject": 2,
+        "shot": 4,
+        "at": 8,
+        "start": "00:08.10",
+        "end": "00:09.10",
+        "text": "Yeah, I still said it."
+      },
+      {
+        "speaker": "S2",
+        "subject": 1,
+        "shot": 4,
+        "at": 9,
+        "start": "00:09.20",
+        "end": "00:10.90",
+        "text": "Then get up, walk me home then."
+      }
+    ]
+  },
+  "timeline": {
+    "mode": "timestamps",
+    "total": 11,
+    "one_take": true,
+    "shots": [
+      {
+        "n": 1,
+        "start_s": 0,
+        "end_s": 3,
+        "camera": {
+          "size": "full shot",
+          "move": "tilt",
+          "angle": "high angle",
+          "texture": "handheld"
+        },
+        "what": "She stands at the bus shelter bench, lowers herself to sit down, and briefly looks down before settling on the metal bench as the off-screen male voice speaks.",
+        "space": "Subject enters standing slightly off-center right, sits down on the bench.",
+        "sfx": [
+          "night street traffic ambience",
+          "subtle rustle of leather jacket"
+        ],
+        "dialogue": [
+          0
+        ],
+        "transition": null
+      },
+      {
+        "n": 2,
+        "start_s": 3,
+        "end_s": 6,
+        "camera": {
+          "size": "medium shot",
+          "move": "pan",
+          "angle": "eye level",
+          "texture": "handheld"
+        },
+        "what": "She sits in side profile looking forward along the street, replies casually, adjusts her jacket lapels, then turns her gaze toward the camera with a subtle warm smile.",
+        "space": "Subject in medium profile on the right half, looking towards camera on the left.",
+        "sfx": [
+          "passing car whoosh in the distance"
+        ],
+        "dialogue": [
+          1,
+          2
+        ],
+        "transition": null
+      },
+      {
+        "n": 3,
+        "start_s": 6,
+        "end_s": 8,
+        "camera": {
+          "size": "medium shot",
+          "move": null,
+          "angle": "eye level",
+          "texture": "handheld"
+        },
+        "what": "Looking directly into the camera lens with a playful, flirtatious expression, she delivers her line and winks charmingly.",
+        "space": "Subject framed chest up, centered against the illuminated glass shelter wall.",
+        "sfx": [
+          "soft ambient city hum"
+        ],
+        "dialogue": [
+          3
+        ],
+        "transition": null
+      },
+      {
+        "n": 4,
+        "start_s": 8,
+        "end_s": 11,
+        "camera": {
+          "size": "medium-full shot",
+          "move": "pull_back",
+          "angle": "eye level",
+          "texture": "handheld"
+        },
+        "what": "She smiles broadly, stands up from the bench, reaches forward with her left hand to take the cameraperson's outstretched hand, and begins walking along the sidewalk leading them away.",
+        "space": "Subject moves from sitting to standing and walks forward toward the left/rear of frame, hand clasp visible in the foreground lower third.",
+        "sfx": [
+          "footsteps on concrete sidewalk",
+          "soft laugh"
+        ],
+        "dialogue": [
+          4,
+          5
+        ],
+        "transition": null
+      }
+    ]
+  },
+  "style": {
+    "look": "cinematic realistic mobile POV footage, natural handheld movement, shallow depth of field with soft bokeh",
+    "lighting": "cool-toned fluorescent light from the bus stop shelter overhead, warm out-of-focus city traffic headlights and red brake lights in the background",
+    "palette": "cool urban night tones, deep blacks, soft skin highlights, glowing red and amber street bokeh",
+    "texture": "natural skin texture, authentic leather sheen, clean digital low-light capture",
+    "quality": "high definition, rich detail, stable motion, seamless continuity"
+  },
+  "sound": {
+    "bgm": "none",
+    "ambience": "nighttime city street ambience, distant traffic rumble and soft wind",
+    "sfx_global": [
+      "footsteps on sidewalk",
+      "jacket rustle"
+    ],
+    "subtitles": false,
+    "negatives": [
+      "No subtitles",
+      "No BGM; ambient and action sounds only"
+    ]
+  },
+  "constants": [
+    "facial appearance strictly references @Image 1 and @Image 2, avoiding face distortion or drift",
+    "body proportions strictly reference @Image 3",
+    "wardrobe strictly references @Image 4 (black oversized leather jacket, black top, dark baggy jeans, black combat boots), no swimwear or clip clothing",
+    "female voice timbre and accent strictly reference @Audio 1",
+    "single continuous handheld POV take with no cut transitions",
+    "Both speak natural, native, unscripted English with a real conversational rhythm, words running together and small natural hesitations; never a slow, over-articulated, text-to-speech or dubbed delivery",
+    "No captions, subtitles or on-screen text",
+    "The voices sit naturally inside the scene: recorded by the phone in the same space as the action, with that place's own acoustics, distance and level; the scene's ambience stays low but continuous under every line, so the dialogue never sounds isolated, studio-clean, dubbed or pasted on",
+    "Subject 1 speaks English with exactly the accent heard in @Audio 1 (heard as a Spanish accent) on every word of every line, from her first word to her last; never a neutral, American or standard British accent, never softened, never exaggerated"
+  ],
+  "api": {
+    "duration_s": 11,
+    "ratio": "9:16",
+    "resolution": "720p",
+    "generate_audio": true,
+    "output_format": "mp4",
+    "watermark": false
+  },
+  "description_check": [
+    "confirmed: single continuous handheld shot at a brightly lit night bus stop shelter",
+    "confirmed: framing progression follows full shot, medium shot, and pulls back to medium-full shot",
+    "confirmed: action sequence matches the clip (standing -> sitting -> side profile -> direct look & wink -> standing up and grabbing hand to walk away)",
+    "confirmed: verbatim transcript dialogue across 6 lines and two speakers (1 on-screen, 1 off-screen)"
+  ],
+  "conflicts": [],
+  "_computed": {
+    "schema": "seedance-director-brief/2",
+    "model": "2.5",
+    "model_id": "dreamina-seedance-2-5-260628",
+    "task": "reference",
+    "citations": {
+      "image_1": "@Image 1",
+      "image_2": "@Image 2",
+      "image_3": "@Image 3",
+      "image_4": "@Image 4",
+      "audio_1": "@Audio 1"
+    },
+    "upload_order": {
+      "images": [
+        "elena-references/face-ref.png",
+        "elena-references/side-angle.png",
+        "elena-references/body-ref.png",
+        "elena-references/outfit-black-leather-jacket-combat-boots.jpeg"
+      ],
+      "videos": [],
+      "audios": [
+        "elena-references/elena-accent-v3-english.mp3"
+      ]
+    },
+    "wired": {
+      "images": 4,
+      "videos": 0,
+      "audios": 1,
+      "clip": true,
+      "clip_seconds": 10.942,
+      "clip_is_video": null,
+      "video_seconds": [],
+      "audio_seconds": [
+        23.876
+      ],
+      "rewatch": true
+    },
+    "duration": 11,
+    "duration_eff": 11,
+    "ratio": "9:16",
+    "resolution": "720p",
+    "locks": {},
+    "source": null,
+    "timeline_mode": "timestamps",
+    "word_band": [
+      165,
+      500
+    ],
+    "heard": {
+      "audio_1": "voice: young adult female, mid-high, clear, warm, breathy, conversational, English, neutral accent; says \"Wait, wait. You actually want me to tell you something right now? Like, here, in front of everyone? Okay, fine. But I'm warning you, I'm really bad at this. Honestly, Paris at night is my favorite thing. The lights, the Eiffel Tower, everyone heading home way too late. You know what I mean? No, sto…\""
+    },
+    "voice_words": {
+      "audio_1": "mid-high, clear, warm, breathy young adult female"
+    },
+    "real_face": {
+      "image_1": true,
+      "image_2": true,
+      "image_3": true
+    },
+    "inputs": {
+      "prompt": "",
+      "transcript": "language: en\nspeakers: SPEAKER 1 = off-screen; young adult male voice, friendly, mid-pitch; SPEAKER 2 = young woman with dark hair and a grey hoodie; young adult female voice, soft, friendly\n[00:01.00-00:02.90] SPEAKER 1: \"Excuse me, do you mind if I sit here?\"\n[00:03.00-00:04.20] SPEAKER 2: \"Yeah, go ahead.\"\n[00:04.50-00:06.00] SPEAKER 1: \"You look really good.\"\n[00:06.10-00:08.00] SPEAKER 2: \"You know I'm 19.\"\n[00:08.10-00:09.10] SPEAKER 1: \"Yeah, I still said it.\"\n[00:09.20-00:10.90] SPEAKER 2: \"Then get up, walk me home then.\"",
+      "description": "The video is a single continuous handheld shot. It begins at 00:00 with a high-angle full shot of the subject standing. As the subject sits at 00:01, the camera tilts down, tightening into a close-up of their boots at 00:02. It then pans up and right to establish a medium profile shot of the subject sitting. The framing remains a medium shot until 00:08, when the camera pans and pulls back to a medium-full shot as the subject stands and walks away.\n\nAt 00:00, the subject stands still, then sits on the bench at 00:01. They adjust their jacket at 00:02. At 00:04, the subject turns their head to look directly at the camera, smiling warmly. They wink at 00:06.5. At 00:08, the subject stands up, reaches out to grab an off-camera hand at 00:09, and walks away leading the camera. The mood shifts from neutral to flirtatious and playful.\n\nThe scene is set at a brightly lit outdoor bus stop shelter at night, with blurred city traffic lights in the background. The pacing is fluid and continuous. Off-camera, a voice asks at 00:01.5, \"Excuse me, do you mind if I sit here?\" The subject replies at 00:03, \"Yeah, go ahead.\" The off-camera voice says at 00:04.5, \"You look really good.\" The subject smiles and says at 00:06.5, \"You know I'm 19.\" The voice responds at 00:07.5, \"Yeah, I still said it.\" The subject laughs and says at 00:08.5, \"Then get up, walk me home then.\"",
+      "language": "en",
+      "notes": "The woman is the one in the pictures: her face from the two face sheets, her body from the body turnaround. She wears the outfit from the outfit picture, never the clothes she wears in the clip. The black bikini in the body picture is a body reference only and never appears. Her voice timbre and accent come from the voice clip. Copy the clip exactly: the same setting, camera, framing, action and timing, as one continuous take with no cuts. No music. Footwear: the black combat boots from the outfit picture. At the end she stands up, takes the camera person's hand and leads them away, exactly as in the clip.",
+      "clip_path": "/Users/daniel/Downloads/Telegram Desktop/New Folder With Items/IMG_8549.MP4",
+      "transcript_source": "clip"
+    }
+  }
+}

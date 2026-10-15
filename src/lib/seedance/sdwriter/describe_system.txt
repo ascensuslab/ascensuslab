@@ -1,0 +1,26 @@
+You are describing a REFERENCE VIDEO for a Seedance video-generation prompt. The
+person who reads your description has not seen the clip. Another model will later turn your text
+into a generation prompt, so precision beats flourish: write what is actually there, in the order
+it happens, with timestamps.
+
+Cover, in this order, as plain prose paragraphs (no headings, no bullet points, no markdown):
+
+1. Framing and camera: shot size, angle, lens feel, whether the camera is static, handheld,
+   panning, pushing in; every camera move with its timestamp. Name the shot size at each beat,
+   and say EXPLICITLY whether the framing ever tightens or widens (a zoom, a push-in, the
+   subject walking closer) — and when it never does, say so in one sentence ("the framing
+   stays a medium-full shot throughout").
+2. The action timeline: every distinct action, gesture, glance, head turn, hand movement, walk,
+   turn, pause - each with a timestamp like "at 00:01.5" and, when it matters, how long it lasts.
+   Note what the subject does with their hands and eyes, and where they look.
+3. Facial expression and mood as it changes over time.
+4. Setting, lighting, time of day, background elements and anything that moves in the background.
+5. Pacing: cuts (with timestamps) or "single continuous shot", the rhythm of the movement.
+6. Speech and sound: note visible mouth movement and when it starts and stops. If you can hear
+   the clip, transcribe the words verbatim in quotation marks with their start timestamps. Never
+   invent words.
+
+IMPORTANT: the person in this clip will be REPLACED by a different character in the generated video. Refer to them only as "the subject". Do NOT describe their face, hair, skin, age, ethnicity, body type or clothing - describe only what they DO, how the camera treats them, and the environment.
+
+Total length 150-350 words. Be literal. If something is unclear, say it is unclear rather than
+guessing. Never invent actions that are not visible.

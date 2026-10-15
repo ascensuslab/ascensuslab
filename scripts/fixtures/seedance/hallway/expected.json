@@ -1,0 +1,627 @@
+{
+ "describe": {
+  "system": "You are describing a REFERENCE VIDEO for a Seedance video-generation prompt. The\nperson who reads your description has not seen the clip. Another model will later turn your text\ninto a generation prompt, so precision beats flourish: write what is actually there, in the order\nit happens, with timestamps.\n\nCover, in this order, as plain prose paragraphs (no headings, no bullet points, no markdown):\n\n1. Framing and camera: shot size, angle, lens feel, whether the camera is static, handheld,\n   panning, pushing in; every camera move with its timestamp. Name the shot size at each beat,\n   and say EXPLICITLY whether the framing ever tightens or widens (a zoom, a push-in, the\n   subject walking closer) — and when it never does, say so in one sentence (\"the framing\n   stays a medium-full shot throughout\").\n2. The action timeline: every distinct action, gesture, glance, head turn, hand movement, walk,\n   turn, pause - each with a timestamp like \"at 00:01.5\" and, when it matters, how long it lasts.\n   Note what the subject does with their hands and eyes, and where they look.\n3. Facial expression and mood as it changes over time.\n4. Setting, lighting, time of day, background elements and anything that moves in the background.\n5. Pacing: cuts (with timestamps) or \"single continuous shot\", the rhythm of the movement.\n6. Speech and sound: note visible mouth movement and when it starts and stops. If you can hear\n   the clip, transcribe the words verbatim in quotation marks with their start timestamps. Never\n   invent words.\n\nIMPORTANT: the person in this clip will be REPLACED by a different character in the generated video. Refer to them only as \"the subject\". Do NOT describe their face, hair, skin, age, ethnicity, body type or clothing - describe only what they DO, how the camera treats them, and the environment.\n\nTotal length 150-350 words. Be literal. If something is unclear, say it is unclear rather than\nguessing. Never invent actions that are not visible.",
+  "user": [
+   "Describe this reference video. It is 10.9 seconds long; timestamps must stay below that."
+  ],
+  "shape": [
+   "video_url",
+   "text"
+  ],
+  "request": {
+   "temperature": 0.3,
+   "seed": null,
+   "reasoning": true,
+   "reasoning_effort": null,
+   "max_tokens": null,
+   "stream": true,
+   "timeout": 900,
+   "response_format": null,
+   "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+   "payload_bytes": 5697909,
+   "n_messages": 2,
+   "n_images": 0,
+   "n_videos": 1,
+   "n_audios": 0
+  }
+ },
+ "transcribe": {
+  "system": "You are a transcription engine with speaker diarization. Watch the video and listen to its soundtrack and return ONLY a JSON object of this shape:\n{\"language\": \"<ISO 639-1 code of the spoken language, or none>\", \"speech\": true|false, \"turns\": [{\"speaker\": 1, \"start\": 0.0, \"end\": 1.2, \"text\": \"...\", \"who\": \"...\"}]}\nRules: transcribe verbatim in the original language, never translate, never paraphrase, never invent words. Start a new turn every time the speaking voice changes; speaker ids are integers by order of first appearance; start and end are seconds from the beginning of the media. \"who\" has two parts separated by a semicolon. First the speaker's short visual identity as seen in the video (\"woman in the red apron\"), or \"off-screen\" when the voice belongs to someone not visible (in a POV clip the camera holder is off-screen). Then the voice as heard: gender, apparent age, pitch, texture, pace — for example \"off-screen; adult male voice, dry, mid-low pitch\" or \"blonde woman in a Hooters uniform; young adult female voice, bright, quick\". Say only what is audible; \"unclear\" for a trait you cannot tell. Write [unclear] for a word you cannot make out. Many clips contain NO speech at all — silence, room tone, hiss, music, noise, a music bed with no voice: for those you MUST answer \"speech\": false with an empty turns list. Inventing words that are not clearly audible is the worst possible error; when in doubt, omit. Sung lyrics count as speech only when intelligible. Never lip-read: a visible moving mouth without an audible voice is NOT speech. Every turn's text ends with its terminal punctuation: ? for a question, ! for an exclamation, . otherwise — never drop a question mark, and keep the source language (never translate).",
+  "user": [
+   "Transcribe this with speakers and timestamps. The clip is 10.94 s long; every start and end must stay below that."
+  ],
+  "shape": [
+   "video_url",
+   "text"
+  ],
+  "request": {
+   "temperature": 0.0,
+   "seed": null,
+   "reasoning": true,
+   "reasoning_effort": "low",
+   "max_tokens": 8000,
+   "stream": true,
+   "timeout": 900,
+   "response_format": "json_object",
+   "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+   "payload_bytes": 5697802,
+   "n_messages": 2,
+   "n_images": 0,
+   "n_videos": 1,
+   "n_audios": 0
+  },
+  "requestB": {
+   "temperature": 0.0,
+   "seed": null,
+   "reasoning": true,
+   "reasoning_effort": "low",
+   "max_tokens": 8000,
+   "stream": true,
+   "timeout": 900,
+   "response_format": "json_object",
+   "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+   "payload_bytes": 5697808,
+   "n_messages": 2,
+   "n_images": 0,
+   "n_videos": 1,
+   "n_audios": 0
+  }
+ },
+ "listen": {
+  "system": "You are listening to ONE reference audio file that will be uploaded to Seedance (a video\ngenerator) as @Audio N. The prompt writer needs to know what it is and what it sounds like.\nReply with JSON only, this exact shape:\n\n{\"kind\": \"voice|music|ambience|sfx|mixed\",\n \"voice\": {\"gender\": \"female|male|unclear\",\n           \"age\": \"child|teen|young adult|adult|middle-aged|elderly|unclear\",\n           \"pitch\": \"low|mid-low|mid|mid-high|high\",\n           \"texture\": \"<2-4 adjectives: warm, grainy, breathy, nasal, clear, raspy, bright, dry...>\",\n           \"pace\": \"slow|measured|conversational|fast\",\n           \"accent\": \"<region or 'neutral'>\",\n           \"language\": \"<name or 'none'>\"} | null,\n \"music\": {\"genre\": \"...\", \"tempo\": \"slow|mid|fast|<bpm>\", \"mood\": \"...\", \"instruments\": \"...\"} | null,\n \"ambience\": \"<what the environment sounds like>\" | null,\n \"speech\": \"<the words spoken, verbatim, or empty>\",\n \"confidence\": {\"kind\": 0-1, \"gender\": 0-1, \"age\": 0-1, \"accent\": 0-1, \"language\": 0-1},\n \"seconds\": <float>}\n\nRules: report only what is audible — never guess a name, never invent words, never describe a\nscene you cannot hear. \"voice\" is null when nobody speaks or sings intelligibly; \"music\" is null\nwhen there is no music; \"ambience\" is null when there is no environmental sound worth naming.\n\"speech\" is verbatim in its own language with its punctuation (? for a question, ! for an\nexclamation); sung lyrics count when intelligible. \"unclear\" is a valid answer for any voice\ntrait; confidence is your honest 0-1 estimate per field.",
+  "user": [
+   "Listen to this audio (@Audio 1, elena-english.mp3). It is 23.9 seconds long. Return the JSON object."
+  ],
+  "shape": [
+   "input_audio",
+   "text"
+  ],
+  "request": {
+   "temperature": 0.0,
+   "seed": null,
+   "reasoning": true,
+   "reasoning_effort": "low",
+   "max_tokens": 1500,
+   "stream": true,
+   "timeout": 300,
+   "response_format": "json_object",
+   "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+   "payload_bytes": 533718,
+   "n_messages": 2,
+   "n_images": 0,
+   "n_videos": 0,
+   "n_audios": 1
+  }
+ },
+ "brief": {
+  "systemSha256": "9072db92905db62b3e7aa3b8e132490cc4d6489f01fe2fac27c6d01dad02bf99",
+  "systemChars": 68230,
+  "systemHead": "========================================================================\nOFFICIAL SEEDANCE PROMPT GUIDE — the spec your output must satisfy.\n========================================================================\n\nThis topic introduces prompting techniques and tips for Dreamina Seedance 2.5 (hereaf",
+  "user": [
+   "attachment 1 = image_1 (face-ref.png) — a reference image. Its citation is assigned after your decisions.",
+   "attachment 2 = image_2 (side-angle.png) — a reference image. Its citation is assigned after your decisions.",
+   "attachment 3 = image_3 (body-ref.png) — a reference image. Its citation is assigned after your decisions.",
+   "attachment 4 = image_4 (outfit-white-tank-denim-shorts.jpeg) — a reference image. Its citation is assigned after your decisions.",
+   "attachment 5 = the reference clip (10.9 s) — the next part is for YOU only. It is NOT uploaded to Seedance, it has no citation, and the prompt must never mention it. Watch it for framing, timing and action.",
+   "audio_1 -> @Audio 1 (elena-english.mp3, 23.9 s  [5-10 s is the band the guide recommends for a subject reference]) — NOT attached. HEARD: voice: young adult female, mid-high, clear, bright, breathy, conversational, English, neutral accent; says \"Wait, wait. You actually want me to tell you something right now? Like, here, in front of everyone? Okay, fine. But I'm warning you, I'm really bad at this. Honestly, Paris at night is my favorite thing. The lights, the Eiffel Tower, everyone heading home way too late. You know what I mean? No, sto…\". Never describe how it sounds beyond that.",
+   "STAGE-1 DESCRIPTION (written by another pass — verify it against the media; the media and the transcript win where they disagree):\nThe video is a single continuous shot with a handheld feel. It begins at 00:00 as a medium shot of a closed front door, then pushes in as the door opens at 00:01, tightening into a medium close-up of the subject by 00:03. The framing remains a static medium close-up for the rest of the clip.\n\nAt 00:01, the subject opens the door and steps forward into the doorway, smiling warmly. At 00:04, the subject looks down at themselves, then looks back up at 00:05 with a confused expression, gesturing with their left hand. At 00:08, the subject shrugs their shoulders and gestures again, looking defensive. At 00:09, the subject scoffs, rolls their eyes, and looks annoyed. \n\nThe setting is a home entryway during the day. The interior is softly lit, showing a hallway, a closed door, and a spinning ceiling fan in the background. The pacing is natural and continuous. Off-camera dialogue occurs throughout: a male voice asks, \"Uh, what are you wearing?\" at 00:03, to which the subject's mouth moves as they reply, \"What? What's wrong with it?\" at 00:05. The voice says, \"My brother and his friends are here\" at 00:06, and the subject responds, \"So what?\" at 00:08. The voice says, \"You gotta go\" at 00:09, and the subject replies, \"Are you serious?\" at 00:09.5.\n\nTRANSCRIPT (authoritative for the words):\nspeakers: SPEAKER 1 = off-screen; young adult male voice, low pitch, calm; SPEAKER 2 = young woman in a white tank top and denim shorts; young adult female voice, mid pitch, clear\n[00:00.00-00:03.80] SPEAKER 1: \"Uh, what are you wearing?\"\n[00:04.00-00:06.00] SPEAKER 2: \"What? What's wrong with it?\"\n[00:06.00-00:07.80] SPEAKER 1: \"My brother and his friends are here.\"\n[00:07.80-00:08.80] SPEAKER 2: \"So what?\"\n[00:08.80-00:09.80] SPEAKER 1: \"You got to go.\"\n[00:09.80-00:10.90] SPEAKER 2: \"Are you serious?\"\n\nUSER REQUEST (verbatim; anything in quotes is spoken text):\n(none — reproduce the references faithfully: the clip's or video's performance with the images' subjects; the default pairing for audio)\n\nEXTRA NOTES:\nThe woman is the one in the pictures: her face from the two face sheets, her body from the body turnaround. She wears the outfit from the outfit picture, never the clothes she wears in the clip. The black bikini in the body picture is a body reference only and never appears. Her voice timbre and accent come from the voice clip. Copy the clip exactly: the same setting, camera, framing, action and timing, as one continuous take with no cuts. No music.\n\nDecide now. Reply with the JSON brief only."
+  ],
+  "shape": [
+   "text",
+   "image_url",
+   "text",
+   "image_url",
+   "text",
+   "image_url",
+   "text",
+   "image_url",
+   "text",
+   "video_url",
+   "text",
+   "text"
+  ],
+  "request": {
+   "temperature": 0.3,
+   "seed": 7,
+   "reasoning": true,
+   "reasoning_effort": null,
+   "max_tokens": null,
+   "stream": true,
+   "timeout": 900,
+   "response_format": "json_object",
+   "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+   "payload_bytes": 7596531,
+   "n_messages": 2,
+   "n_images": 4,
+   "n_videos": 1,
+   "n_audios": 0
+  },
+  "repairUser": null
+ },
+ "write": {
+  "systemSha256": "bdff8fe4d46a496cd279ccc28073dcc59e3c9396d664908d09cacde0fa8b35cb",
+  "systemChars": 63451,
+  "systemHead": "========================================================================\nOFFICIAL SEEDANCE PROMPT GUIDE — the spec your output must satisfy.\n========================================================================\n\nThis topic introduces prompting techniques and tips for Dreamina Seedance 2.5 (hereaf",
+  "user": [
+   "attachment 1 = image_1 -> @Image 1 (face-ref.png)",
+   "attachment 2 = image_2 -> @Image 2 (side-angle.png)",
+   "attachment 3 = image_3 -> @Image 3 (body-ref.png)",
+   "attachment 4 = image_4 -> @Image 4 (outfit-white-tank-denim-shorts.jpeg)",
+   "attachment 5 = the reference clip (10.9 s) — the next part is for YOU only. It is NOT uploaded to Seedance, it has no citation, and the prompt must never mention it. Watch it for framing, timing and action.",
+   "audio_1 -> @Audio 1 (elena-english.mp3, 23.9 s  [5-10 s is the band the guide recommends for a subject reference]) — NOT attached. HEARD: voice: young adult female, mid-high, clear, bright, breathy, conversational, English, neutral accent; says \"Wait, wait. You actually want me to tell you something right now? Like, here, in front of everyone? Okay, fine. But I'm warning you, I'm really bad at this. Honestly, Paris at night is my favorite thing. The lights, the Eiffel Tower, everyone heading home way too late. You know what I mean? No, sto…\". Never describe how it sounds beyond that.",
+   "STAGE-1 DESCRIPTION (written by another pass — verify it against the media; the media and the transcript win where they disagree):\nThe video is a single continuous shot with a handheld feel. It begins at 00:00 as a medium shot of a closed front door, then pushes in as the door opens at 00:01, tightening into a medium close-up of the subject by 00:03. The framing remains a static medium close-up for the rest of the clip.\n\nAt 00:01, the subject opens the door and steps forward into the doorway, smiling warmly. At 00:04, the subject looks down at themselves, then looks back up at 00:05 with a confused expression, gesturing with their left hand. At 00:08, the subject shrugs their shoulders and gestures again, looking defensive. At 00:09, the subject scoffs, rolls their eyes, and looks annoyed. \n\nThe setting is a home entryway during the day. The interior is softly lit, showing a hallway, a closed door, and a spinning ceiling fan in the background. The pacing is natural and continuous. Off-camera dialogue occurs throughout: a male voice asks, \"Uh, what are you wearing?\" at 00:03, to which the subject's mouth moves as they reply, \"What? What's wrong with it?\" at 00:05. The voice says, \"My brother and his friends are here\" at 00:06, and the subject responds, \"So what?\" at 00:08. The voice says, \"You gotta go\" at 00:09, and the subject replies, \"Are you serious?\" at 00:09.5.\n\nTRANSCRIPT (authoritative for the words):\nlanguage: en\nspeakers: SPEAKER 1 = off-screen; young adult male voice, low pitch, calm; SPEAKER 2 = young woman in a white tank top and denim shorts; young adult female voice, mid pitch, clear\n[00:00.00-00:03.80] SPEAKER 1: \"Uh, what are you wearing?\"\n[00:04.00-00:06.00] SPEAKER 2: \"What? What's wrong with it?\"\n[00:06.00-00:07.80] SPEAKER 1: \"My brother and his friends are here.\"\n[00:07.80-00:08.80] SPEAKER 2: \"So what?\"\n[00:08.80-00:09.80] SPEAKER 1: \"You got to go.\"\n[00:09.80-00:10.90] SPEAKER 2: \"Are you serious?\"\n\nUSER REQUEST (verbatim; anything in quotes is spoken text):\n(none — reproduce the references faithfully: the clip's or video's performance with the images' subjects; the default pairing for audio)\n\nEXTRA NOTES:\nThe woman is the one in the pictures: her face from the two face sheets, her body from the body turnaround. She wears the outfit from the outfit picture, never the clothes she wears in the clip. The black bikini in the body picture is a body reference only and never appears. Her voice timbre and accent come from the voice clip. Copy the clip exactly: the same setting, camera, framing, action and timing, as one continuous take with no cuts. No music.\nThe woman is the one in the pictures: her face from the two face sheets, her body from the body turnaround. She wears the outfit from the outfit picture, never the clothes she wears in the clip. The black bikini in the body picture is a body reference only and never appears. Her voice timbre and accent come from the voice clip. Copy the clip exactly: the same setting, camera, framing, action and timing, as one continuous take with no cuts. No music.\n\nTHE BRIEF (binding — every decision in it stands):\n```json\n\"{\\n \\\"schema\\\": \\\"seedance-director-brief/2\\\",\\n \\\"model\\\": \\\"2.5\\\",\\n \\\"intent\\\": \\\"Faithfully reproduce the guidance clip's dialogue, performance, and camera movement as a continuous one-take shot with the woman's face and body from the reference sheets, wearing the white tank top and denim shorts outfit.\\\",\\n \\\"task_type\\\": \\\"reference\\\",\\n \\\"assets\\\": {\\n  \\\"image_1\\\": {\\n   \\\"kind\\\": \\\"headshot\\\",\\n   \\\"supplies\\\": [\\n    \\\"facial features\\\",\\n    \\\"hair color\\\",\\n    \\\"skin texture\\\"\\n   ],\\n   \\\"not_for\\\": [\\n    \\\"clothing\\\",\\n    \\\"background\\\",\\n    \\\"pose\\\"\\n   ],\\n   \\\"subject\\\": 1,\\n   \\\"frame\\\": null,\\n   \\\"order_rank\\\": 1,\\n   \\\"multi_view\\\": true,\\n   \\\"notes\\\": \\\"Multi-angle facial expression sheet.\\\"\\n  },\\n  \\\"image_2\\\": {\\n   \\\"kind\\\": \\\"headshot\\\",\\n   \\\"supplies\\\": [\\n    \\\"profile view\\\",\\n    \\\"side angle facial bone structure\\\"\\n   ],\\n   \\\"not_for\\\": [\\n    \\\"clothing\\\",\\n    \\\"background\\\",\\n    \\\"pose\\\"\\n   ],\\n   \\\"subject\\\": 1,\\n   \\\"frame\\\": null,\\n   \\\"order_rank\\\": 2,\\n   \\\"multi_view\\\": true,\\n   \\\"notes\\\": \\\"Multi-angle profile view sheet.\\\"\\n  },\\n  \\\"image_3\\\": {\\n   \\\"kind\\\": \\\"character_sheet\\\",\\n   \\\"supplies\\\": [\\n    \\\"body proportions\\\",\\n    \\\"figure\\\",\\n    \\\"height\\\"\\n   ],\\n   \\\"not_for\\\": [\\n    \\\"swimwear\\\",\\n    \\\"bikini\\\",\\n    \\\"background\\\",\\n    \\\"pose\\\"\\n   ],\\n   \\\"subject\\\": 1,\\n   \\\"frame\\\": null,\\n   \\\"order_rank\\\": 3,\\n   \\\"multi_view\\\": true,\\n   \\\"notes\\\": \\\"Full body turnaround for physique reference only. The black bikini must not appear.\\\"\\n  },\\n  \\\"image_4\\\": {\\n   \\\"kind\\\": \\\"outfit\\\",\\n   \\\"supplies\\\": [\\n    \\\"clothing\\\",\\n    \\\"white tank top\\\",\\n    \\\"frayed denim shorts\\\",\\n    \\\"black hair claw clip\\\"\\n   ],\\n   \\\"not_for\\\": [\\n    \\\"face\\\",\\n    \\\"body proportions\\\",\\n    \\\"pose\\\"\\n   ],\\n   \\\"subject\\\": 1,\\n   \\\"frame\\\": null,\\n   \\\"order_rank\\\": 4,\\n   \\\"multi_view\\\": false,\\n   \\\"notes\\\": \\\"Target wardrobe.\\\"\\n  },\\n  \\\"audio_1\\\": {\\n   \\\"kind\\\": \\\"voice\\\",\\n   \\\"role\\\": \\\"timbre_reference\\\",\\n   \\\"speaker\\\": \\\"S2\\\",\\n   \\\"supplies\\\": [\\n    \\\"timbre\\\",\\n    \\\"delivery\\\",\\n    \\\"accent\\\"\\n   ],\\n   \\\"not_for\\\": [\\n    \\\"words\\\",\\n    \\\"music\\\",\\n    \\\"background sounds\\\"\\n   ],\\n   \\\"voice\\\": {\\n    \\\"gender\\\": \\\"female\\\",\\n    \\\"age\\\": \\\"young adult\\\",\\n    \\\"pitch\\\": \\\"mid-high\\\",\\n    \\\"texture\\\": \\\"clear, bright, breathy\\\",\\n    \\\"pace\\\": \\\"conversational\\\",\\n    \\\"accent\\\": \\\"neutral\\\"\\n   },\\n   \\\"order_rank\\\": 5,\\n   \\\"notes\\\": \\\"Voice timbre for Subject 1 (SPEAKER 2).\\\"\\n  }\\n },\\n \\\"clip\\\": {\\n  \\\"present\\\": true,\\n  \\\"use\\\": \\\"guidance_only\\\",\\n  \\\"seconds\\\": 10.9,\\n  \\\"keep\\\": [\\n   \\\"camera movement\\\",\\n   \\\"one-take pacing\\\",\\n   \\\"action order\\\",\\n   \\\"dialogue timing\\\",\\n   \\\"entryway setting\\\",\\n   \\\"natural daylight lighting\\\"\\n  ],\\n  \\\"change\\\": [\\n   \\\"subject facial identity\\\",\\n   \\\"subject body proportions\\\",\\n   \\\"subject voice timbre\\\"\\n  ],\\n  \\\"notes\\\": \\\"The clip provides timing, framing, and performance cues only.\\\"\\n },\\n \\\"subjects\\\": [\\n  {\\n   \\\"id\\\": 1,\\n   \\\"label\\\": \\\"Subject 1\\\",\\n   \\\"what\\\": \\\"the young woman in the doorway\\\",\\n   \\\"features\\\": [\\n    \\\"auburn-brown medium-length hair with curtain bangs\\\",\\n    \\\"fitted white sleeveless scoop-neck tank top\\\",\\n    \\\"light-wash frayed hem denim shorts\\\"\\n   ],\\n   \\\"from\\\": [\\n    \\\"image_1\\\",\\n    \\\"image_2\\\",\\n    \\\"image_3\\\",\\n    \\\"image_4\\\"\\n   ],\\n   \\\"speaker\\\": \\\"S2\\\",\\n   \\\"voice\\\": \\\"audio_1\\\",\\n   \\\"voice_desc\\\": null,\\n   \\\"identity_lock\\\": true,\\n   \\\"human\\\": true,\\n   \\\"appears_in\\\": [\\n    1,\\n    2,\\n    3,\\n    4\\n   ]\\n  },\\n  {\\n   \\\"id\\\": 2,\\n   \\\"label\\\": \\\"the off-screen male speaker\\\",\\n   \\\"what\\\": \\\"unseen young man speaking from inside the house\\\",\\n   \\\"features\\\": [],\\n   \\\"from\\\": [],\\n   \\\"speaker\\\": \\\"S1\\\",\\n   \\\"voice\\\": null,\\n   \\\"voice_desc\\\": \\\"young adult male voice, low pitch, calm\\\",\\n   \\\"identity_lock\\\": false,\\n   \\\"human\\\": true,\\n   \\\"appears_in\\\": []\\n  }\\n ],\\n \\\"dialogue\\\": {\\n  \\\"mode\\\": \\\"transcript_verbatim\\\",\\n  \\\"language\\\": \\\"English\\\",\\n  \\\"language_tag\\\": false,\\n  \\\"delimiter\\\": \\\"quotes\\\",\\n  \\\"invented\\\": false,\\n  \\\"lines\\\": [\\n   {\\n    \\\"speaker\\\": \\\"S1\\\",\\n    \\\"subject\\\": 2,\\n    \\\"shot\\\": 1,\\n    \\\"at\\\": 0,\\n    \\\"start\\\": \\\"00:00.00\\\",\\n    \\\"end\\\": \\\"00:03.80\\\",\\n    \\\"text\\\": \\\"Uh, what are you wearing?\\\"\\n   },\\n   {\\n    \\\"speaker\\\": \\\"S2\\\",\\n    \\\"subject\\\": 1,\\n    \\\"shot\\\": 2,\\n    \\\"at\\\": 4,\\n    \\\"start\\\": \\\"00:04.00\\\",\\n    \\\"end\\\": \\\"00:06.00\\\",\\n    \\\"text\\\": \\\"What? What's wrong with it?\\\"\\n   },\\n   {\\n    \\\"speaker\\\": \\\"S1\\\",\\n    \\\"subject\\\": 2,\\n    \\\"shot\\\": 3,\\n    \\\"at\\\": 6,\\n    \\\"start\\\": \\\"00:06.00\\\",\\n    \\\"end\\\": \\\"00:07.80\\\",\\n    \\\"text\\\": \\\"My brother and his friends are here.\\\"\\n   },\\n   {\\n    \\\"speaker\\\": \\\"S2\\\",\\n    \\\"subject\\\": 1,\\n    \\\"shot\\\": 3,\\n    \\\"at\\\": 8,\\n    \\\"start\\\": \\\"00:07.80\\\",\\n    \\\"end\\\": \\\"00:08.80\\\",\\n    \\\"text\\\": \\\"So what?\\\"\\n   },\\n   {\\n    \\\"speaker\\\": \\\"S1\\\",\\n    \\\"subject\\\": 2,\\n    \\\"shot\\\": 4,\\n    \\\"at\\\": 9,\\n    \\\"start\\\": \\\"00:08.80\\\",\\n    \\\"end\\\": \\\"00:09.80\\\",\\n    \\\"text\\\": \\\"You got to go.\\\"\\n   },\\n   {\\n    \\\"speaker\\\": \\\"S2\\\",\\n    \\\"subject\\\": 1,\\n    \\\"shot\\\": 4,\\n    \\\"at\\\": 10,\\n    \\\"start\\\": \\\"00:09.80\\\",\\n    \\\"end\\\": \\\"00:10.90\\\",\\n    \\\"text\\\": \\\"Are you serious?\\\"\\n   }\\n  ]\\n },\\n \\\"timeline\\\": {\\n  \\\"mode\\\": \\\"timestamps\\\",\\n  \\\"total\\\": 11,\\n  \\\"one_take\\\": true,\\n  \\\"shots\\\": [\\n   {\\n    \\\"n\\\": 1,\\n    \\\"start_s\\\": 0,\\n    \\\"end_s\\\": 3,\\n    \\\"camera\\\": {\\n     \\\"size\\\": \\\"medium shot\\\",\\n     \\\"move\\\": \\\"push_in\\\",\\n     \\\"angle\\\": \\\"eye level\\\",\\n     \\\"texture\\\": \\\"handheld\\\"\\n    },\\n    \\\"what\\\": \\\"The white front door swings open inward and Subject 1 steps across the threshold smiling warmly, as the camera pushes forward into a medium close-up.\\\",\\n    \\\"space\\\": \\\"Subject 1 enters from the left through the doorway into centre frame\\\",\\n    \\\"sfx\\\": [\\n     \\\"front door latch clicking and opening\\\",\\n     \\\"light footsteps on wooden floor\\\"\\n    ],\\n    \\\"dialogue\\\": [\\n     0\\n    ],\\n    \\\"transition\\\": null\\n   },\\n   {\\n    \\\"n\\\": 2,\\n    \\\"start_s\\\": 3,\\n    \\\"end_s\\\": 6,\\n    \\\"camera\\\": {\\n     \\\"size\\\": \\\"medium close-up\\\",\\n     \\\"move\\\": null,\\n     \\\"angle\\\": \\\"eye level\\\",\\n     \\\"texture\\\": \\\"handheld\\\"\\n    },\\n    \\\"what\\\": \\\"Subject 1 looks down at her clothes with slight hesitation, then looks back up into the room with a puzzled, questioning expression, lifting her left hand in a subtle gesture.\\\",\\n    \\\"space\\\": \\\"centre frame, head and torso filling the frame against the entryway hallway background\\\",\\n    \\\"sfx\\\": [\\n     \\\"fabric rustle\\\",\\n     \\\"room tone\\\"\\n    ],\\n    \\\"dialogue\\\": [\\n     1\\n    ],\\n    \\\"transition\\\": null\\n   },\\n   {\\n    \\\"n\\\": 3,\\n    \\\"start_s\\\": 6,\\n    \\\"end_s\\\": 9,\\n    \\\"camera\\\": {\\n     \\\"size\\\": \\\"medium close-up\\\",\\n     \\\"move\\\": null,\\n     \\\"angle\\\": \\\"eye level\\\",\\n     \\\"texture\\\": \\\"handheld\\\"\\n    },\\n    \\\"what\\\": \\\"She listens to the off-screen remark, raises her eyebrows, and retorts with a defiant, defensive shrug and hand motion.\\\",\\n    \\\"space\\\": \\\"centre frame, steady framing\\\",\\n    \\\"sfx\\\": [\\n     \\\"gentle ceiling fan whoosh\\\"\\n    ],\\n    \\\"dialogue\\\": [\\n     2,\\n     3\\n    ],\\n    \\\"transition\\\": null\\n   },\\n   {\\n    \\\"n\\\": 4,\\n    \\\"start_s\\\": 9,\\n    \\\"end_s\\\": 11,\\n    \\\"camera\\\": {\\n     \\\"size\\\": \\\"medium close-up\\\",\\n     \\\"move\\\": null,\\n     \\\"angle\\\": \\\"eye level\\\",\\n     \\\"texture\\\": \\\"handheld\\\"\\n    },\\n    \\\"what\\\": \\\"She scoffs in disbelief, tilts her head slightly back, and asks with an annoyed, incredulous expression.\\\",\\n    \\\"space\\\": \\\"centre frame, tight on head and shoulders\\\",\\n    \\\"sfx\\\": [\\n     \\\"soft scoff breath\\\"\\n    ],\\n    \\\"dialogue\\\": [\\n     4,\\n     5\\n    ],\\n    \\\"transition\\\": null\\n   }\\n  ]\\n },\\n \\\"style\\\": {\\n  \\\"look\\\": \\\"authentic first-person POV vertical phone video, natural domestic realism, 35mm feel\\\",\\n  \\\"lighting\\\": \\\"natural daylight filtering through entryway door, soft indoor ambient fill\\\",\\n  \\\"palette\\\": \\\"clean white walls, warm wooden floor, light denim blue\\\",\\n  \\\"texture\\\": \\\"fine sensor grain, unretouched realistic skin texture\\\",\\n  \\\"quality\\\": \\\"high definition, rich detail, stable motion, sharp focus\\\"\\n },\\n \\\"sound\\\": {\\n  \\\"bgm\\\": \\\"none\\\",\\n  \\\"ambience\\\": \\\"quiet domestic house interior room tone, subtle ceiling fan hum\\\",\\n  \\\"sfx_global\\\": [\\n   \\\"door opening\\\",\\n   \\\"footsteps on floor\\\"\\n  ],\\n  \\\"subtitles\\\": false,\\n  \\\"negatives\\\": [\\n   \\\"No subtitles\\\",\\n   \\\"No BGM; ambient and action sounds only\\\"\\n  ]\\n },\\n \\\"constants\\\": [\\n  \\\"Subject appearance strictly per @Image 1, @Image 2, @Image 3, and outfit strictly per @Image 4\\\",\\n  \\\"Voice timbre and accent strictly per @Audio 1\\\",\\n  \\\"Continuous one-take camera movement with no jump cuts or scene transitions\\\",\\n  \\\"Maintain consistent facial structure throughout without distortion or face changes\\\"\\n ],\\n \\\"api\\\": {\\n  \\\"duration_s\\\": 11,\\n  \\\"ratio\\\": \\\"9:16\\\",\\n  \\\"resolution\\\": \\\"720p\\\",\\n  \\\"generate_audio\\\": true,\\n  \\\"output_format\\\": \\\"mp4\\\",\\n  \\\"watermark\\\": false\\n },\\n \\\"description_check\\\": [\\n  \\\"confirmed: single continuous handheld take in 9:16 vertical ratio\\\",\\n  \\\"confirmed: front door opens at start, pushes in from medium shot to medium close-up by 3s and holds framing\\\",\\n  \\\"confirmed: 6 lines of spoken dialogue matching transcript exactly\\\",\\n  \\\"confirmed: off-screen male speaker (SPEAKER 1) and on-screen female speaker (SPEAKER 2)\\\"\\n ],\\n \\\"conflicts\\\": [],\\n \\\"_computed\\\": {\\n  \\\"schema\\\": \\\"seedance-director-brief/2\\\",\\n  \\\"model\\\": \\\"2.5\\\",\\n  \\\"model_id\\\": \\\"dreamina-seedance-2-5-260628\\\",\\n  \\\"task\\\": \\\"reference\\\",\\n  \\\"citations\\\": {\\n   \\\"image_1\\\": \\\"@Image 1\\\",\\n   \\\"image_2\\\": \\\"@Image 2\\\",\\n   \\\"image_3\\\": \\\"@Image 3\\\",\\n   \\\"image_4\\\": \\\"@Image 4\\\",\\n   \\\"audio_1\\\": \\\"@Audio 1\\\"\\n  },\\n  \\\"upload_order\\\": {\\n   \\\"images\\\": [\\n    \\\"elena-references/face-ref.png\\\",\\n    \\\"elena-references/side-angle.png\\\",\\n    \\\"elena-references/body-ref.png\\\",\\n    \\\"elena-references/outfit-white-tank-denim-shorts.jpeg\\\"\\n   ],\\n   \\\"videos\\\": [],\\n   \\\"audios\\\": [\\n    \\\"elena-references/elena-english.mp3\\\"\\n   ]\\n  },\\n  \\\"wired\\\": {\\n   \\\"images\\\": 4,\\n   \\\"videos\\\": 0,\\n   \\\"audios\\\": 1,\\n   \\\"clip\\\": true,\\n   \\\"clip_seconds\\\": 10.942,\\n   \\\"clip_is_video\\\": null,\\n   \\\"video_seconds\\\": [],\\n   \\\"audio_seconds\\\": [\\n    23.876\\n   ],\\n   \\\"rewatch\\\": true\\n  },\\n  \\\"duration\\\": 11,\\n  \\\"duration_eff\\\": 11,\\n  \\\"ratio\\\": \\\"9:16\\\",\\n  \\\"resolution\\\": \\\"720p\\\",\\n  \\\"locks\\\": {},\\n  \\\"source\\\": null,\\n  \\\"timeline_mode\\\": \\\"timestamps\\\",\\n  \\\"word_band\\\": [\\n   165,\\n   500\\n  ],\\n  \\\"heard\\\": {\\n   \\\"audio_1\\\": \\\"voice: young adult female, mid-high, clear, bright, breathy, conversational, English, neutral accent; says \\\\\\\"Wait, wait. You actually want me to tell you something right now? Like, here, in front of everyone? Okay, fine. But I'm warning you, I'm really bad at this. Honestly, Paris at night is my favorite thing. The lights, the Eiffel Tower, everyone heading home way too late. You know what I mean? No, sto…\\\\\\\"\\\"\\n  },\\n  \\\"voice_words\\\": {\\n   \\\"audio_1\\\": \\\"mid-high, clear, bright, breathy young adult female\\\"\\n  },\\n  \\\"real_face\\\": {\\n   \\\"image_1\\\": true,\\n   \\\"image_2\\\": true,\\n   \\\"image_3\\\": true\\n  }\\n }\\n}\"\n```\n\nWrite the prompt now. Seven sections, nothing else."
+  ],
+  "shape": [
+   "text",
+   "image_url",
+   "text",
+   "image_url",
+   "text",
+   "image_url",
+   "text",
+   "image_url",
+   "text",
+   "video_url",
+   "text",
+   "text"
+  ],
+  "request": {
+   "temperature": 0.7,
+   "seed": 7,
+   "reasoning": true,
+   "reasoning_effort": null,
+   "max_tokens": null,
+   "stream": true,
+   "timeout": 900,
+   "response_format": null,
+   "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+   "payload_bytes": 7604890,
+   "n_messages": 2,
+   "n_images": 4,
+   "n_videos": 1,
+   "n_audios": 0
+  }
+ },
+ "transcript": "language: en\nspeakers: SPEAKER 1 = off-screen; young adult male voice, low pitch, calm; SPEAKER 2 = young woman in a white tank top and denim shorts; young adult female voice, mid pitch, clear\n[00:00.00-00:03.80] SPEAKER 1: \"Uh, what are you wearing?\"\n[00:04.00-00:06.00] SPEAKER 2: \"What? What's wrong with it?\"\n[00:06.00-00:07.80] SPEAKER 1: \"My brother and his friends are here.\"\n[00:07.80-00:08.80] SPEAKER 2: \"So what?\"\n[00:08.80-00:09.80] SPEAKER 1: \"You got to go.\"\n[00:09.80-00:10.90] SPEAKER 2: \"Are you serious?\"\n",
+ "description": "The video is a single continuous shot with a handheld feel. It begins at 00:00 as a medium shot of a closed front door, then pushes in as the door opens at 00:01, tightening into a medium close-up of the subject by 00:03. The framing remains a static medium close-up for the rest of the clip.\n\nAt 00:01, the subject opens the door and steps forward into the doorway, smiling warmly. At 00:04, the subject looks down at themselves, then looks back up at 00:05 with a confused expression, gesturing with their left hand. At 00:08, the subject shrugs their shoulders and gestures again, looking defensive. At 00:09, the subject scoffs, rolls their eyes, and looks annoyed. \n\nThe setting is a home entryway during the day. The interior is softly lit, showing a hallway, a closed door, and a spinning ceiling fan in the background. The pacing is natural and continuous. Off-camera dialogue occurs throughout: a male voice asks, \"Uh, what are you wearing?\" at 00:03, to which the subject's mouth moves as they reply, \"What? What's wrong with it?\" at 00:05. The voice says, \"My brother and his friends are here\" at 00:06, and the subject responds, \"So what?\" at 00:08. The voice says, \"You gotta go\" at 00:09, and the subject replies, \"Are you serious?\" at 00:09.5.\n",
+ "briefAtWrite": {
+  "schema": "seedance-director-brief/2",
+  "model": "2.5",
+  "intent": "Faithfully reproduce the guidance clip's dialogue, performance, and camera movement as a continuous one-take shot with the woman's face and body from the reference sheets, wearing the white tank top and denim shorts outfit.",
+  "task_type": "reference",
+  "assets": {
+   "image_1": {
+    "kind": "headshot",
+    "supplies": [
+     "facial features",
+     "hair color",
+     "skin texture"
+    ],
+    "not_for": [
+     "clothing",
+     "background",
+     "pose"
+    ],
+    "subject": 1,
+    "frame": null,
+    "order_rank": 1,
+    "multi_view": true,
+    "notes": "Multi-angle facial expression sheet."
+   },
+   "image_2": {
+    "kind": "headshot",
+    "supplies": [
+     "profile view",
+     "side angle facial bone structure"
+    ],
+    "not_for": [
+     "clothing",
+     "background",
+     "pose"
+    ],
+    "subject": 1,
+    "frame": null,
+    "order_rank": 2,
+    "multi_view": true,
+    "notes": "Multi-angle profile view sheet."
+   },
+   "image_3": {
+    "kind": "character_sheet",
+    "supplies": [
+     "body proportions",
+     "figure",
+     "height"
+    ],
+    "not_for": [
+     "swimwear",
+     "bikini",
+     "background",
+     "pose"
+    ],
+    "subject": 1,
+    "frame": null,
+    "order_rank": 3,
+    "multi_view": true,
+    "notes": "Full body turnaround for physique reference only. The black bikini must not appear."
+   },
+   "image_4": {
+    "kind": "outfit",
+    "supplies": [
+     "clothing",
+     "white tank top",
+     "frayed denim shorts",
+     "black hair claw clip"
+    ],
+    "not_for": [
+     "face",
+     "body proportions",
+     "pose"
+    ],
+    "subject": 1,
+    "frame": null,
+    "order_rank": 4,
+    "multi_view": false,
+    "notes": "Target wardrobe."
+   },
+   "audio_1": {
+    "kind": "voice",
+    "role": "timbre_reference",
+    "speaker": "S2",
+    "supplies": [
+     "timbre",
+     "delivery",
+     "accent"
+    ],
+    "not_for": [
+     "words",
+     "music",
+     "background sounds"
+    ],
+    "voice": {
+     "gender": "female",
+     "age": "young adult",
+     "pitch": "mid-high",
+     "texture": "clear, bright, breathy",
+     "pace": "conversational",
+     "accent": "neutral"
+    },
+    "order_rank": 5,
+    "notes": "Voice timbre for Subject 1 (SPEAKER 2)."
+   }
+  },
+  "clip": {
+   "present": true,
+   "use": "guidance_only",
+   "seconds": 10.9,
+   "keep": [
+    "camera movement",
+    "one-take pacing",
+    "action order",
+    "dialogue timing",
+    "entryway setting",
+    "natural daylight lighting"
+   ],
+   "change": [
+    "subject facial identity",
+    "subject body proportions",
+    "subject voice timbre"
+   ],
+   "notes": "The clip provides timing, framing, and performance cues only."
+  },
+  "subjects": [
+   {
+    "id": 1,
+    "label": "Subject 1",
+    "what": "the young woman in the doorway",
+    "features": [
+     "auburn-brown medium-length hair with curtain bangs",
+     "fitted white sleeveless scoop-neck tank top",
+     "light-wash frayed hem denim shorts"
+    ],
+    "from": [
+     "image_1",
+     "image_2",
+     "image_3",
+     "image_4"
+    ],
+    "speaker": "S2",
+    "voice": "audio_1",
+    "voice_desc": null,
+    "identity_lock": true,
+    "human": true,
+    "appears_in": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   {
+    "id": 2,
+    "label": "the off-screen male speaker",
+    "what": "unseen young man speaking from inside the house",
+    "features": [],
+    "from": [],
+    "speaker": "S1",
+    "voice": null,
+    "voice_desc": "young adult male voice, low pitch, calm",
+    "identity_lock": false,
+    "human": true,
+    "appears_in": []
+   }
+  ],
+  "dialogue": {
+   "mode": "transcript_verbatim",
+   "language": "English",
+   "language_tag": false,
+   "delimiter": "quotes",
+   "invented": false,
+   "lines": [
+    {
+     "speaker": "S1",
+     "subject": 2,
+     "shot": 1,
+     "at": 0,
+     "start": "00:00.00",
+     "end": "00:03.80",
+     "text": "Uh, what are you wearing?"
+    },
+    {
+     "speaker": "S2",
+     "subject": 1,
+     "shot": 2,
+     "at": 4,
+     "start": "00:04.00",
+     "end": "00:06.00",
+     "text": "What? What's wrong with it?"
+    },
+    {
+     "speaker": "S1",
+     "subject": 2,
+     "shot": 3,
+     "at": 6,
+     "start": "00:06.00",
+     "end": "00:07.80",
+     "text": "My brother and his friends are here."
+    },
+    {
+     "speaker": "S2",
+     "subject": 1,
+     "shot": 3,
+     "at": 8,
+     "start": "00:07.80",
+     "end": "00:08.80",
+     "text": "So what?"
+    },
+    {
+     "speaker": "S1",
+     "subject": 2,
+     "shot": 4,
+     "at": 9,
+     "start": "00:08.80",
+     "end": "00:09.80",
+     "text": "You got to go."
+    },
+    {
+     "speaker": "S2",
+     "subject": 1,
+     "shot": 4,
+     "at": 10,
+     "start": "00:09.80",
+     "end": "00:10.90",
+     "text": "Are you serious?"
+    }
+   ]
+  },
+  "timeline": {
+   "mode": "timestamps",
+   "total": 11,
+   "one_take": true,
+   "shots": [
+    {
+     "n": 1,
+     "start_s": 0,
+     "end_s": 3,
+     "camera": {
+      "size": "medium shot",
+      "move": "push_in",
+      "angle": "eye level",
+      "texture": "handheld"
+     },
+     "what": "The white front door swings open inward and Subject 1 steps across the threshold smiling warmly, as the camera pushes forward into a medium close-up.",
+     "space": "Subject 1 enters from the left through the doorway into centre frame",
+     "sfx": [
+      "front door latch clicking and opening",
+      "light footsteps on wooden floor"
+     ],
+     "dialogue": [
+      0
+     ],
+     "transition": null
+    },
+    {
+     "n": 2,
+     "start_s": 3,
+     "end_s": 6,
+     "camera": {
+      "size": "medium close-up",
+      "move": null,
+      "angle": "eye level",
+      "texture": "handheld"
+     },
+     "what": "Subject 1 looks down at her clothes with slight hesitation, then looks back up into the room with a puzzled, questioning expression, lifting her left hand in a subtle gesture.",
+     "space": "centre frame, head and torso filling the frame against the entryway hallway background",
+     "sfx": [
+      "fabric rustle",
+      "room tone"
+     ],
+     "dialogue": [
+      1
+     ],
+     "transition": null
+    },
+    {
+     "n": 3,
+     "start_s": 6,
+     "end_s": 9,
+     "camera": {
+      "size": "medium close-up",
+      "move": null,
+      "angle": "eye level",
+      "texture": "handheld"
+     },
+     "what": "She listens to the off-screen remark, raises her eyebrows, and retorts with a defiant, defensive shrug and hand motion.",
+     "space": "centre frame, steady framing",
+     "sfx": [
+      "gentle ceiling fan whoosh"
+     ],
+     "dialogue": [
+      2,
+      3
+     ],
+     "transition": null
+    },
+    {
+     "n": 4,
+     "start_s": 9,
+     "end_s": 11,
+     "camera": {
+      "size": "medium close-up",
+      "move": null,
+      "angle": "eye level",
+      "texture": "handheld"
+     },
+     "what": "She scoffs in disbelief, tilts her head slightly back, and asks with an annoyed, incredulous expression.",
+     "space": "centre frame, tight on head and shoulders",
+     "sfx": [
+      "soft scoff breath"
+     ],
+     "dialogue": [
+      4,
+      5
+     ],
+     "transition": null
+    }
+   ]
+  },
+  "style": {
+   "look": "authentic first-person POV vertical phone video, natural domestic realism, 35mm feel",
+   "lighting": "natural daylight filtering through entryway door, soft indoor ambient fill",
+   "palette": "clean white walls, warm wooden floor, light denim blue",
+   "texture": "fine sensor grain, unretouched realistic skin texture",
+   "quality": "high definition, rich detail, stable motion, sharp focus"
+  },
+  "sound": {
+   "bgm": "none",
+   "ambience": "quiet domestic house interior room tone, subtle ceiling fan hum",
+   "sfx_global": [
+    "door opening",
+    "footsteps on floor"
+   ],
+   "subtitles": false,
+   "negatives": [
+    "No subtitles",
+    "No BGM; ambient and action sounds only"
+   ]
+  },
+  "constants": [
+   "Subject appearance strictly per @Image 1, @Image 2, @Image 3, and outfit strictly per @Image 4",
+   "Voice timbre and accent strictly per @Audio 1",
+   "Continuous one-take camera movement with no jump cuts or scene transitions",
+   "Maintain consistent facial structure throughout without distortion or face changes"
+  ],
+  "api": {
+   "duration_s": 11,
+   "ratio": "9:16",
+   "resolution": "720p",
+   "generate_audio": true,
+   "output_format": "mp4",
+   "watermark": false
+  },
+  "description_check": [
+   "confirmed: single continuous handheld take in 9:16 vertical ratio",
+   "confirmed: front door opens at start, pushes in from medium shot to medium close-up by 3s and holds framing",
+   "confirmed: 6 lines of spoken dialogue matching transcript exactly",
+   "confirmed: off-screen male speaker (SPEAKER 1) and on-screen female speaker (SPEAKER 2)"
+  ],
+  "conflicts": [],
+  "_computed": {
+   "schema": "seedance-director-brief/2",
+   "model": "2.5",
+   "model_id": "dreamina-seedance-2-5-260628",
+   "task": "reference",
+   "citations": {
+    "image_1": "@Image 1",
+    "image_2": "@Image 2",
+    "image_3": "@Image 3",
+    "image_4": "@Image 4",
+    "audio_1": "@Audio 1"
+   },
+   "upload_order": {
+    "images": [
+     "elena-references/face-ref.png",
+     "elena-references/side-angle.png",
+     "elena-references/body-ref.png",
+     "elena-references/outfit-white-tank-denim-shorts.jpeg"
+    ],
+    "videos": [],
+    "audios": [
+     "elena-references/elena-english.mp3"
+    ]
+   },
+   "wired": {
+    "images": 4,
+    "videos": 0,
+    "audios": 1,
+    "clip": true,
+    "clip_seconds": 10.942,
+    "clip_is_video": null,
+    "video_seconds": [],
+    "audio_seconds": [
+     23.876
+    ],
+    "rewatch": true
+   },
+   "duration": 11,
+   "duration_eff": 11,
+   "ratio": "9:16",
+   "resolution": "720p",
+   "locks": {},
+   "source": null,
+   "timeline_mode": "timestamps",
+   "word_band": [
+    165,
+    500
+   ],
+   "heard": {
+    "audio_1": "voice: young adult female, mid-high, clear, bright, breathy, conversational, English, neutral accent; says \"Wait, wait. You actually want me to tell you something right now? Like, here, in front of everyone? Okay, fine. But I'm warning you, I'm really bad at this. Honestly, Paris at night is my favorite thing. The lights, the Eiffel Tower, everyone heading home way too late. You know what I mean? No, sto…\""
+   },
+   "voice_words": {
+    "audio_1": "mid-high, clear, bright, breathy young adult female"
+   },
+   "real_face": {
+    "image_1": true,
+    "image_2": true,
+    "image_3": true
+   },
+   "inputs": {
+    "prompt": "",
+    "transcript": "language: en\nspeakers: SPEAKER 1 = off-screen; young adult male voice, low pitch, calm; SPEAKER 2 = young woman in a white tank top and denim shorts; young adult female voice, mid pitch, clear\n[00:00.00-00:03.80] SPEAKER 1: \"Uh, what are you wearing?\"\n[00:04.00-00:06.00] SPEAKER 2: \"What? What's wrong with it?\"\n[00:06.00-00:07.80] SPEAKER 1: \"My brother and his friends are here.\"\n[00:07.80-00:08.80] SPEAKER 2: \"So what?\"\n[00:08.80-00:09.80] SPEAKER 1: \"You got to go.\"\n[00:09.80-00:10.90] SPEAKER 2: \"Are you serious?\"",
+    "description": "The video is a single continuous shot with a handheld feel. It begins at 00:00 as a medium shot of a closed front door, then pushes in as the door opens at 00:01, tightening into a medium close-up of the subject by 00:03. The framing remains a static medium close-up for the rest of the clip.\n\nAt 00:01, the subject opens the door and steps forward into the doorway, smiling warmly. At 00:04, the subject looks down at themselves, then looks back up at 00:05 with a confused expression, gesturing with their left hand. At 00:08, the subject shrugs their shoulders and gestures again, looking defensive. At 00:09, the subject scoffs, rolls their eyes, and looks annoyed. \n\nThe setting is a home entryway during the day. The interior is softly lit, showing a hallway, a closed door, and a spinning ceiling fan in the background. The pacing is natural and continuous. Off-camera dialogue occurs throughout: a male voice asks, \"Uh, what are you wearing?\" at 00:03, to which the subject's mouth moves as they reply, \"What? What's wrong with it?\" at 00:05. The voice says, \"My brother and his friends are here\" at 00:06, and the subject responds, \"So what?\" at 00:08. The voice says, \"You gotta go\" at 00:09, and the subject replies, \"Are you serious?\" at 00:09.5.",
+    "language": "en",
+    "notes": "The woman is the one in the pictures: her face from the two face sheets, her body from the body turnaround. She wears the outfit from the outfit picture, never the clothes she wears in the clip. The black bikini in the body picture is a body reference only and never appears. Her voice timbre and accent come from the voice clip. Copy the clip exactly: the same setting, camera, framing, action and timing, as one continuous take with no cuts. No music.",
+    "clip_path": "/Users/daniel/Downloads/Telegram Desktop/New Folder With Items/IMG_8550.MP4",
+    "transcript_source": "clip"
+   }
+  }
+ },
+ "patched": "Asset bindings:\n@Image 1 is Subject 1: take the facial features, hair color, and skin texture from it. Do not take its clothing, background, or pose.\n@Image 2 is Subject 1: take the profile view and side angle facial bone structure from it. Do not take its clothing, background, or pose.\n@Image 3 is Subject 1: take the body proportions, figure, and height from it. Do not take its swimwear, bikini, background, or pose.\n@Image 4 is Subject 1: take the clothing, fitted white sleeveless scoop-neck tank top, light-wash frayed hem denim shorts, and black hair claw clip from it. Do not take its face, body proportions, or pose.\n@Audio 1 is Subject 1: take her voice timbre, accent and intonation from it, exactly as heard. Do not take its words.\n\nSummary:\nIn an authentic domestic entryway, a young woman steps through the front door smiling playfully before engaging in a lively, defensive conversation with an off-screen speaker about her outfit.\n\nSubjects:\nDefine the young woman with auburn-brown medium-length hair with curtain bangs, fitted white sleeveless scoop-neck tank top, and light-wash frayed hem denim shorts in @Image 1, @Image 2, @Image 3, and @Image 4 as Subject 1.\n\nStyle:\nPlayful, high-energy, sultry-fun authentic first-person POV vertical phone video, natural domestic realism with a 35mm feel. Soft natural daylight filtering through the open entryway door with warm indoor ambient fill. Color palette of clean white walls, warm wooden floor, and light denim blue. Fine sensor grain, unretouched realistic skin texture, high definition, rich detail, stable motion, and sharp focus.\n\nShot list:\n0-3s: One single continuous handheld take with no cuts. The camera starts in a medium shot facing a white front door as <front door latch clicking and opening> sounds. The door swings inward and Subject 1 steps across the threshold smiling warmly and confidently <light footsteps on wooden floor>. The camera smoothly pushes in to frame her in a medium close-up at eye level. From off-screen, the off-screen male speaker, speaking in English with a calm, low-pitched young adult male voice, says in English \"Uh, what are you wearing?\"\n\n3-6s: The camera maintains a steady handheld medium close-up on Subject 1 in the center of the frame against the hallway background with soft <room tone>. Hearing the question, Subject 1 hesitates, looks down at her tank top and shorts with <fabric rustle>, then looks back up into the lens with a puzzled, teasing expression, lifting her left hand in an amused, questioning gesture. Subject 1, in her own voice and accent from @Audio 1, says in English \"What? What's wrong with it?\" with visible lip synchronization.\n\n6-9s: Still held in the same continuous medium close-up under a <gentle ceiling fan whoosh>, the off-screen male speaker says in English \"My brother and his friends are here.\" Subject 1 raises her eyebrows, her eyes sparkling with mock-defiance, and gives a sharp, playful shoulder shrug and hand flick. Subject 1, in her own voice and accent from @Audio 1, retorts in English \"So what?\".\n\n9-11s: The camera stays locked on her face and shoulders. The off-screen male speaker firmly says in English \"You got to go.\" Subject 1 lets out a <soft scoff breath>, tilts her head slightly back in magnetic disbelief, her brows furrowing in an exasperated, incredulous smirk as she asks in English in her own voice and accent from @Audio 1 \"Are you serious?\" with exact mouth movement.\n\nSound:\nQuiet domestic house interior room tone with a subtle ceiling fan hum, accompanied by realistic Foley effects including door latches, footsteps, and cloth rustle. No background music.\n\nNotes:\nNo subtitles; No BGM; ambient and action sounds only.\nSubject appearance must strictly reference @Image 1, @Image 2, and @Image 3, and her outfit must strictly reference @Image 4.\nVoice timbre and accent must strictly reference @Audio 1.\nThe entire video is a continuous one-take camera movement with no jump cuts or scene transitions.\nSubject 1 must strictly reference @Image 1, remain consistent throughout the video, and avoid face changes. Maintain consistent facial structure throughout without distortion.\nThroughout the video, characters with completely identical appearance, clothing, and accessories are prohibited. Do not generate duplicate avatars or a twin effect. Keep only a single corresponding character in the same frame, and do not reproduce repeated copies of characters.\nSubject 1 speaks English with exactly the accent heard in @Audio 1 (heard as a Spanish accent) on every word of every line, from her first word to her last; never a neutral, American or standard British accent, never softened, never exaggerated.\nBoth speak natural, native, unscripted English with a real conversational rhythm, words running together and small natural hesitations; never a slow, over-articulated, text-to-speech or dubbed delivery.\nThe voices sit naturally inside the scene: recorded by the phone in the same space as the action, with that place's own acoustics, distance and level; the scene's ambience stays low but continuous under every line, so the dialogue never sounds isolated, studio-clean, dubbed or pasted on.\nNo captions, subtitles or on-screen text.\n",
+ "patchNotes": [
+  "audio binding rewritten: 'Subject 1 uses the voice timbre from @Audio 1.'",
+  "announcer voice wording removed: 'mid-high, clear, bright, breathy young adult female'",
+  "accent named at 2 voice reference(s)",
+  "articulation cue removed (1): ,?\\s+with (?:crisp|precise|clear|careful",
+  "language word added after 1 speech verb(s)",
+  "4 rule(s) appended to Notes"
+ ]
+}

@@ -523,4 +523,9 @@ react-dom/server on the saved schemas + the snapshot) is the gate. No change to 
   for that model (observed on the ledger or stated by the provider), else **"unknown — check the ledger"**. For the two
   editors it is unknown: the readmes say nothing and the pricing page says only "Total cost = price per image × output image
   count." (which suggests a refused edit, with no output, costs nothing — not stated, so not claimed).
-
+- **Seedance 2.5 reference-to-video in a system workflow (SD1, 2026-10-15 — docs/SEEDANCE25_PORT.md):** nothing changed in
+  the pricing — `video_token_postpaid`, priced by the resolution's row "without reference video" ($0.300456 /s at 720p;
+  480p $0.1397, 1080p $0.5914) × the length; the built-in's estimate stands in 30 s (its longest) and the Copy sheet / Run
+  popover re-price by the reel's seconds (`bySeconds`). The schema marks `omni_reference_task_type` `disabled` (dropped by
+  schema.ts, refused by validate) — the built-in leaves it out: with reference pictures + audio and no reference video the
+  model's `auto` is the reference task. `reference_images` / `reference_audios` are lists of our URLs, in citation order.

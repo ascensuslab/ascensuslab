@@ -53,7 +53,11 @@ export class ReviewError extends Error {
 }
 
 // ── the engine, behind a seam ─────────────────────────────────────────────────────────────────────────────────────
-export type RunStart = { workflow: string; inputs: Obj; items: Obj[]; characterId: string | null; note: string };
+export type RunStart = { workflow: string; inputs: Obj; items: Obj[]; characterId: string | null; note: string; stopAfter?: string };
+/** SD1 (2026-10-15 — docs/SEEDANCE25_HANDOFF.md §6 rule 1, "the human checkpoint stays"): the step a queued plan's run
+ *  pauses after, per workflow — Video · Seedance 2.5 stops once its prompt is written and patched, so it is read before
+ *  anything is paid (the run view's Continue / the agent's continue_run go on) */
+export const PLAN_STOP_AFTER: Readonly<Record<string, string>> = { "builtin:seedance": "patches" };
 export type RunState = { id: string; status: string; parentRunId: string | null; items: number; itemsDone: number; paidUsd: number; estimatedUsd: number };
 export type ChildResult = { itemIndex: number; status: string; error: string | null; outputs: { url: string | null; posterUrl: string | null; status: string; error: string | null }[] };
 export type ReviewsDeps = {
@@ -95,6 +99,7 @@ const DEFAULT_DEPS: ReviewsDeps = {
       items: run.items,
       ...(run.characterId ? { characterId: run.characterId } : {}),
       note: run.note,
+      ...(run.stopAfter ? { stopAfter: run.stopAfter } : {}),
     }, run.workflow, "run");
     if (r.status >= 400 || typeof r.body.id !== "string") return { error: String(r.body.error ?? `the run was not started (HTTP ${r.status})`), status: r.status >= 400 ? r.status : 500 };
     return { id: r.body.id };
@@ -435,6 +440,7 @@ export async function queueReview(admin: SupabaseClient, userId: string, id: str
       items: runItems,
       characterId: r.character_id,
       note: `${KIND_LABEL.plan} ${r.number} · ${r.title}`.slice(0, 200),
+      ...(PLAN_STOP_AFTER[r.workflow_id] ? { stopAfter: PLAN_STOP_AFTER[r.workflow_id] } : {}),
     })
     .catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e), status: 500 }));
   if ("error" in started) {

@@ -1254,8 +1254,10 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
     gc.calls[0].parts === "<from step reading>" && same(gc.scripts.map((x: Any) => x.key), ["reading", "plan"]) &&
     gu.line === "BytePlus Video Upscaler + 1 free step" && gu.calls.length === 0 && gu.scripts.length === 0, [gi.line, gc.line, gu.line, gc.calls[0]]);
   const lr = sc(await h.call("list_workflows"));
-  check("R list_workflows on the real ones: four system workflows, each with its line", lr.builtins.length === 4 &&
-    lr.builtins[0].line === "Who is who · Gemini 3.8 Flash → Wan 3.0 + 7 free steps" && /^4 system workflows and 1 of the owner's/.test(lr.note), lr.note);
+  // SD1 (2026-10-15): five — + Video · Seedance 2.5 (its nine Gemini calls on one line, then Seedance)
+  check("R list_workflows on the real ones: five system workflows, each with its line", lr.builtins.length === 5 &&
+    lr.builtins[0].line === "Who is who · Gemini 3.8 Flash → Wan 3.0 + 7 free steps" && /^5 system workflows and 1 of the owner's/.test(lr.note) &&
+    lr.builtins[4].name === "Video · Seedance 2.5" && /Seedance 2\.5/.test(lr.builtins[4].line), [lr.note, lr.builtins[4]?.line]);
   check("R pure: wiredOrValue / callsLine / capStrings", wf.wiredOrValue("$inputs.notes") === "<from input notes>" && wf.wiredOrValue("$item.url") === "<the map's item>" &&
     wf.wiredOrValue({ $literal: "$steps.x" }) === "$steps.x" && wf.wiredOrValue("plain") === "plain" && wf.wiredOrValue(0.2) === 0.2 &&
     wf.callsLine({ name: "x", version: 1, inputs: [], outputs: [], steps: [

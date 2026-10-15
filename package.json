@@ -45,6 +45,8 @@
     "workflows:catalog-golden": "tsx scripts/workflows-catalog-golden.mts",
     "workflows:presets-golden": "tsx scripts/workflows-presets-golden.mts",
     "workflows:scripts": "tsx scripts/builtins-scripts-bundle.mts",
+    "seedance:texts": "tsx scripts/seedance-texts.mts",
+    "seedance:golden": "tsx scripts/seedance-golden.mts",
     "mcp:workflows-golden": "tsx scripts/mcp-workflows-golden.mts",
     "llm:sync": "tsx scripts/llm-catalog-sync.mts",
     "workflows:runner-golden": "tsx scripts/workflows-runner-golden.mts",

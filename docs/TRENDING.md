@@ -310,6 +310,11 @@ notes + patch `opus5-changes/2026-10-14-trending-hub/h2/`. Pure model: `src/comp
   lightbox closing (every one key). The set sheet's × is now the **collapse glyph** (two chevrons pointing right, 14 px,
   `aria-label="Collapse"`, title "Collapse — your settings stay"); the set bar's `Copy {n} reels… ≈ $x` reopens it as
   left; Esc collapses too; the phone's `Cancel` reads `Collapse` (both sheets — the lightbox's keeps its inputs as well).
+- **The sheet's second workflow (SD1, 2026-10-15):** the workflow menu lists **Video · Wan 3.0**, then **Video · Seedance 2.5**
+  (`builtin:seedance`, docs/SEEDANCE25_PORT.md) — the system workflows that copy a reel (a clip + a characters list;
+  `useCopyData.choicesOf`), then the owner's; its price line is the engine's dry run folded on the reels' seconds
+  (an 11 s reel: `Seedance 2.5 · 11 s × $0.30` $3.31 · the Gemini lines ≈ $0.30 estimated, ≈ $0.13 measured); a reel over 30 s is
+  trimmed to its first 30 s.
 
 ## Open
 Adam: confirm the `models_done` PATCH contract; make `not_done_by` filter (ours is behind `NOT_DONE_BY_FILTER = false`);

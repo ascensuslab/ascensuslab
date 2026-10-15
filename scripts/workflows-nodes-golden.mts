@@ -676,7 +676,7 @@ const decoded = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf("
   const msl = (w: Obj) => llmMinStartLeftMs(w);
   check("L the node: titled \"LLM\"; the base fields in the contract's order; no gone field (recipe and its fields, output, schema, prompt)",
     L.title === "LLM" && !/prompt enhance/i.test(JSON.stringify({ t: L.title, d: L.description, i: L.inputs, o: L.outputs })) &&
-    same(L.inputs.map((f) => f.name), ["model", "system", "user", "images", "video", "audio", "parts", "temperature", "max_tokens", "seed", "reasoning", "response_format", "usdOnRow", "vars", ANY_FIELD]) &&
+    same(L.inputs.map((f) => f.name), ["model", "system", "user", "images", "video", "audio", "parts", "maxSeconds", "temperature", "max_tokens", "seed", "reasoning", "response_format", "usdOnRow", "vars", ANY_FIELD]) &&
     same(L.outputs.map((o) => o.key), ["text", "json", "usd", "model", "tokens", "request", "response"]) &&
     L.inputs.find((f) => f.name === "temperature")?.default === 0.7, L.inputs.map((f) => f.name));
   check("L llm.ts no longer imports the three app calls (analyzeOwnClip / writeSwapPrompt / readPhoto stay in code for the old bars)",
@@ -1358,7 +1358,7 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
   const GEM = "google/gemini-3.8-flash";
   const gem = llmShapeFor({ model: GEM, user: "Say hi" });
   check("AD llm · Gemini 3.8 Flash (reads pictures, watches video, hears audio, takes a schema): every port in the contract's order, the model named, the outputs with request / response",
-    same(names(gem.inputs), ["model", "system", "user", "images", "video", "audio", "parts", "temperature", "max_tokens", "seed", "reasoning", "response_format", "usdOnRow", "vars"]) &&
+    same(names(gem.inputs), ["model", "system", "user", "images", "video", "audio", "parts", "maxSeconds", "temperature", "max_tokens", "seed", "reasoning", "response_format", "usdOnRow", "vars"]) &&
     same(gem.model, { id: GEM, name: "Gemini 3.8 Flash", vendor: "Google" }) && !gem.problems && !gem.refused &&
     same(keys(gem.outputs), ["text", "json", "usd", "model", "tokens", "request", "response"]) && gem.outputs.find((o) => o.key === "request")?.type === "json", names(gem.inputs));
   const sel = gem.inputs.find((f) => f.name === "model")!;
@@ -1527,8 +1527,9 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
   }
   if (BUILTINS) {
     const shaped = await Promise.all(Object.entries(BUILTINS).map(async ([slug, def]) => [slug, await validateDefinition(def, registry, { resolveShapes: true })] as const));
-    check("AD the four built-ins validate on their EXACT ports (resolveShapes; their models' schemas = the saved fixtures) — no errors, no notes",
-      shaped.length === 4 && shaped.every(([, v]) => v.ok && !v.notes), shaped.filter(([, v]) => !v.ok || v.notes).map(([slug, v]) => ({ slug, v })));
+    // SD1 (2026-10-15): five — + Video · Seedance 2.5
+    check("AD the five built-ins validate on their EXACT ports (resolveShapes; their models' schemas = the saved fixtures) — no errors, no notes",
+      shaped.length === 5 && shaped.every(([, v]) => v.ok && !v.notes), shaped.filter(([, v]) => !v.ok || v.notes).map(([slug, v]) => ({ slug, v })));
   } else if (/^The built-in workflow "builtin:/.test(builtinsWhy)) {
     skip("AD the four built-ins validate on their EXACT ports", `builtins.ts does not load yet (S3 rewrites the system workflows): ${builtinsWhy.slice(0, 240)}`);
   } else check("AD the built-ins module loads", false, builtinsWhy);

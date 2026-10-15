@@ -78,7 +78,7 @@
 .hh-head .r{text-align:right}
 .hh-item{box-shadow:inset 0 -1px 0 var(--m-edge)}
 .hh-row{height:56px}
-.hh-row.multi{cursor:pointer}
+.hh-row.multi,.hh-row.single{cursor:pointer}
 .hh-row:hover{background:var(--m-glass)}
 .hh-thumbs{display:flex;gap:2px;overflow:hidden}
 .hh-run{display:flex;flex-direction:column;gap:2px;min-width:0}

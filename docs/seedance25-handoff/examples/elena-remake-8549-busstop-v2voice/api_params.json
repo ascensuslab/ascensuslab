@@ -1,0 +1,67 @@
+{
+  "target": "2.5",
+  "model": "dreamina-seedance-2-5-260628",
+  "task": "reference",
+  "fps": 24,
+  "parameters": {
+    "resolution": "720p",
+    "ratio": "9:16",
+    "duration": 11,
+    "generate_audio": true,
+    "output_format": "mp4",
+    "watermark": false,
+    "omni_reference_task_type": "reference"
+  },
+  "content_skeleton": [
+    {
+      "type": "text",
+      "text": "<contents of prompt.txt>"
+    },
+    {
+      "type": "image_url",
+      "role": "reference_image",
+      "image_url": {
+        "url": "<upload/image-01_...>"
+      }
+    },
+    {
+      "type": "image_url",
+      "role": "reference_image",
+      "image_url": {
+        "url": "<upload/image-02_...>"
+      }
+    },
+    {
+      "type": "image_url",
+      "role": "reference_image",
+      "image_url": {
+        "url": "<upload/image-03_...>"
+      }
+    },
+    {
+      "type": "image_url",
+      "role": "reference_image",
+      "image_url": {
+        "url": "<upload/image-04_...>"
+      }
+    },
+    {
+      "type": "audio_url",
+      "role": "reference_audio",
+      "audio_url": {
+        "url": "<upload/audio-01_...>"
+      }
+    }
+  ],
+  "not_supported": [
+    "seed",
+    "cfg_scale",
+    "guidance_scale",
+    "steps",
+    "negative_prompt",
+    "camera_fixed",
+    "frames"
+  ],
+  "video_input": "url_or_asset_id",
+  "note": "This tool writes prompts; it does not submit. Upload order within each type is what @Image N / @Video N / @Audio N mean."
+}

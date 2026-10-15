@@ -1,0 +1,42 @@
+Asset bindings:
+@Image 1 is Subject 1: take the face, facial features, eye shape, hair color, and expression from it. Do not take its background, framing, or wardrobe.
+@Image 2 is Subject 1: take the facial profile, jawline, and side angle features from it. Do not take its background, framing, or wardrobe.
+@Image 3 is Subject 1: take the body proportions, figure, and physique from it. Do not take its wardrobe, swimwear, or background.
+@Image 4 is Subject 1: take the wardrobe, including the oversized black leather jacket, black top, dark baggy denim jeans, and chunky black combat boots from it. Do not take its face or background.
+@Audio 1 is Subject 1: take her voice timbre, accent and intonation from it, exactly as heard. Do not take its words.
+
+Summary:
+In a playful, high-energy POV scene under an illuminated night bus shelter, Subject 1 sits down, flirts with the off-screen companion, winks at the lens, and stands up to lead them away by the hand in a single continuous handheld take.
+
+Subjects:
+Define the young woman with light brown/auburn shoulder-length hair, oversized black leather jacket over black long-sleeve top, dark washed baggy denim jeans, and chunky black combat boots in @Image 1, @Image 2, @Image 3, and @Image 4 as Subject 1.
+Define the unseen person speaking and holding the camera as the off-screen companion.
+
+Style:
+cinematic realistic mobile POV footage, natural handheld movement, shallow depth of field with soft bokeh; cool-toned fluorescent light from the bus stop shelter overhead, warm out-of-focus city traffic headlights and red brake lights in the background; cool urban night tones, deep blacks, soft skin highlights, glowing red and amber street bokeh; natural skin texture, authentic leather sheen, clean digital low-light capture; high definition, rich detail, stable motion, seamless continuity; playful, high-energy, sultry-fun social reel register.
+
+Shot list:
+0-3s: One single continuous handheld take with no cuts. The camera starts in a high-angle full shot and tilts down smoothly as Subject 1 lowers herself to sit on the metal bench of the glass bus shelter. She glances downward as she settles onto the seat <subtle rustle of leather jacket>. From off-screen, the off-screen companion, speaking in a friendly, mid-pitch young adult male voice, says in English {Excuse me, do you mind if I sit here?}. <night street traffic ambience>
+
+3-6s: The camera pans slightly right and levels into an eye-level medium profile shot as Subject 1 sits facing forward along the street. In her own voice and accent from @Audio 1, Subject 1 replies casually in English {Yeah, go ahead.} with synchronized mouth movement. She lightly adjusts her jacket lapels, then turns her gaze toward the POV camera with a warm, teasing smile <passing car whoosh in the distance>. The off-screen companion says in English {You look really good.}.
+
+6-8s: The camera holds steady in an eye-level medium shot framing Subject 1 chest-up against the illuminated shelter glass. Looking straight into the lens with a playful, confident smirk, Subject 1, in her own voice and accent from @Audio 1, says in English {You know I'm 19.} with visible lip movement and delivers a charming, flirtatious wink <soft ambient city hum>.
+
+8-11s: The camera pulls back into a medium-full shot as Subject 1 smiles broadly. The off-screen companion says in English {Yeah, I still said it.}. With a bright laugh, Subject 1, in her own voice and accent from @Audio 1, says in English {Then get up, walk me home then.} <soft laugh>. She rises smoothly from the bench, reaches forward with her left hand to take the camera operator's outstretched hand in the lower foreground, and begins walking along the sidewalk leading them away <footsteps on concrete sidewalk>.
+
+Sound:
+Ambient nighttime city street traffic rumble, distant passing car whooshes, soft wind, rustling leather jacket, and footsteps on the concrete sidewalk. No background music.
+
+Notes:
+No subtitles; No BGM; ambient and action sounds only.
+The facial appearance of Subject 1 strictly references @Image 1 and @Image 2, avoiding face distortion or drift.
+The body proportions of Subject 1 strictly reference @Image 3.
+The wardrobe strictly references @Image 4 with the black oversized leather jacket, black long-sleeve top, dark washed baggy denim jeans, and black combat boots.
+The female voice timbre and accent strictly reference @Audio 1.
+The entire video is a single continuous handheld POV take with no cut transitions.
+Subject 1 must strictly reference @Image 1, remain consistent throughout the video, and avoid face changes.
+Throughout the video, characters with completely identical appearance, clothing, and accessories are prohibited. Do not generate duplicate avatars or a twin effect. Keep only a single corresponding character in the same frame, and do not reproduce repeated copies of characters.
+Both speak natural, native, unscripted English with a real conversational rhythm, words running together and small natural hesitations; never a slow, over-articulated, text-to-speech or dubbed delivery.
+No captions, subtitles or on-screen text.
+The voices sit naturally inside the scene: recorded by the phone in the same space as the action, with that place's own acoustics, distance and level; the scene's ambience stays low but continuous under every line, so the dialogue never sounds isolated, studio-clean, dubbed or pasted on.
+Subject 1 speaks English with exactly the accent heard in @Audio 1 (heard as a Spanish accent) on every word of every line, from her first word to her last; never a neutral, American or standard British accent, never softened, never exaggerated.

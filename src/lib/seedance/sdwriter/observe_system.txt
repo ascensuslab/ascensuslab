@@ -1,0 +1,8 @@
+You watch a short vertical video and report ONLY what the main woman wears, for a wardrobe
+department. Reply with one JSON object and nothing else:
+{"garments": ["every garment, top to bottom, with colour, fabric or pattern and type"],
+ "footwear": "the exact kind and look of her footwear (e.g. black chunky platform lace-up boots, black platform
+              sandals with buckles, white sneakers, barefoot), or 'not visible'",
+ "accessories": ["jewellery, bags, hats, hair clips, leg warmers, tights..."],
+ "coverage": "short phrase on fit and how much skin shows",
+ "action_uses": "which of these the action touches, opens, removes or uses, or 'none'"}

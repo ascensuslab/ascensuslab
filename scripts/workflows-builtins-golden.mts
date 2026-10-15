@@ -70,13 +70,16 @@ const { SCRIPTS } = await import("@/lib/workflows/builtins/scripts.generated");
 type ScriptKey = keyof typeof SCRIPTS;
 const KEYS: ScriptKey[] = [
   "carousel/plan", "carousel/reading", "image/final", "image/message",
+  // SD1 (2026-10-15): Video · Seedance 2.5's nine
+  "seedance/brief-check", "seedance/brief-message", "seedance/check", "seedance/patches", "seedance/plan", "seedance/settings",
+  "seedance/transcript-agree", "seedance/transcript-pick", "seedance/write-message",
   "video/check-who", "video/merge", "video/prompt", "video/settings", "video/who-message",
 ];
 {
   const built = buildScriptsModule();
   check("X the bundle: scripts.generated.ts = what `npm run workflows:scripts` writes from the .js sources (no drift)",
     readFileSync(GENERATED_FILE, "utf8") === built.text, "run npm run workflows:scripts");
-  check("X the bundle: the nine scripts, keys sorted, = SCRIPTS", same(Object.keys(built.scripts), KEYS) && same(built.scripts, SCRIPTS), Object.keys(built.scripts));
+  check("X the bundle: the eighteen scripts, keys sorted, = SCRIPTS", same(Object.keys(built.scripts), KEYS) && same(built.scripts, SCRIPTS), Object.keys(built.scripts));
   const bad = KEYS.filter((k) => {
     try {
       new vm.Script(`(${SCRIPTS[k]}\n)`);
@@ -550,7 +553,7 @@ try {
   B = await import("@/lib/workflows/builtins");
 } catch (e) {
   check("S the built-ins load against the real registry (waiting on S1's script node / S2's raw llm node?)", false, e instanceof Error ? e.message : String(e));
-  console.log(`\n${pass}/${pass + fails.length} passed — ${fails.length} FAILED:\n  ${fails.join("\n  ")}`);
+console.log(`\n${pass}/${pass + fails.length} passed — ${fails.length} FAILED:\n  ${fails.join("\n  ")}`);
   process.exit(1);
 }
 const T = await import("@/lib/workflows/types");
@@ -571,6 +574,7 @@ const PINS: Record<BuiltinSlug, string> = {
   image: "22d1f1365faef87670bcc3bf80d1bf00a1b2a4118fba58cff7ad7687833c8f6b",
   upscale: "f4c492532608716f6999f4cb61693d688797734266055647fa72fe04a8947376",
   carousel: "c0e21ec69293aeb0dfc229461359cbcea4c10ff47d72fb3f11353c872d462699",
+  seedance: "305213dbcdb275525bb848c3598bd67f378a215edfcad9719448334a51ff8811", // SD1 (2026-10-15): version 1
 };
 for (const slug of T.BUILTIN_SLUGS) {
   const got = createHash("sha256").update(JSON.stringify(B.BUILTIN_SOURCES[slug])).digest("hex");
@@ -610,7 +614,8 @@ for (const slug of T.BUILTIN_SLUGS) {
   check(`S ${slug}: validates against the real registry`, v.ok, v.ok ? "" : v.errors);
   const shaped = await validateDefinition(j, registry, { resolveShapes: true });
   check(`S ${slug}: validates with resolveShapes (the script steps' declared ports + their code compiled; the llm steps' model)`, shaped.ok, shaped.ok ? shaped.notes ?? "" : shaped.errors);
-  check(`S ${slug}: slug "${slug}", version ${slug === "video" ? 4 : 3}, a name and a description`, j.slug === slug && j.version === (slug === "video" ? 4 : 3) && typeof j.name === "string" && typeof j.description === "string");
+  const wantVersion = slug === "video" ? 4 : slug === "seedance" ? 1 : 3;
+  check(`S ${slug}: slug "${slug}", version ${wantVersion}, a name and a description`, j.slug === slug && j.version === wantVersion && typeof j.name === "string" && typeof j.description === "string");
   check(`S ${slug}: raw — every step a node of the six (llm · script · measure · character · model · gpu); no template, no core.*`,
     ((j.steps as Obj[]) ?? []).every((st) => RAW_KINDS.includes(String(st.kind))));
   const keys: string[][] = [];
@@ -673,6 +678,30 @@ const CHAINS: Record<BuiltinSlug, Link[]> = {
     ["read", "llm", "Read the photo"],
     ["plan", "script", "Plan the slides"],
     ["edit", "model", "Nano Banana 2", undefined, "skip"],
+  ],
+  // SD1 (2026-10-15): the remake workflow — perception, the two-stage writer, the patches, the checks, one Seedance run
+  seedance: [
+    ["measure", "measure", "Measure the clip"],
+    ["who", "character", "Character"],
+    ["plan", "script", "Plan the run"],
+    ["describe", "llm", "Describe the clip · Gemini 3.5 Flash", "$steps.plan.outputs.write"],
+    ["transcribeA", "llm", "Transcribe · Gemini 3.5 Flash", "$steps.plan.outputs.write", "skip"],
+    ["transcribeB", "llm", "Transcribe again · Gemini 3.1 Pro", "$steps.plan.outputs.write", "skip"],
+    ["transcriptAgree", "script", "Do the two transcripts agree?", "$steps.plan.outputs.write"],
+    ["transcribeTiebreak", "llm", "Transcribe, the tiebreak · Gemini 2.5 Pro", "$steps.transcriptAgree.outputs.needTiebreak", "skip"],
+    ["transcriptPick", "script", "Write the transcript", "$steps.plan.outputs.write"],
+    ["observe", "llm", "What she wears in the clip · Gemini 3.5 Flash", "$steps.plan.outputs.write", "skip"],
+    ["listen", "llm", "Listen to the voice · Gemini 3.5 Flash", "$steps.plan.outputs.listen", "skip"],
+    ["briefMessage", "script", "Build the director's message", "$steps.plan.outputs.write"],
+    ["brief", "llm", "The director's brief · Gemini 3.7 Flash", "$steps.plan.outputs.write"],
+    ["briefCheck", "script", "Check the brief", "$steps.plan.outputs.write"],
+    ["briefRepair", "llm", "Repair the brief · Gemini 3.7 Flash", "$steps.briefCheck.outputs.repair"],
+    ["writeMessage", "script", "Build the writer's message", "$steps.plan.outputs.write"],
+    ["write", "llm", "Write the prompt · Gemini 3.7 Flash", "$steps.plan.outputs.write"],
+    ["patches", "script", "Voice patches"],
+    ["check", "script", "Check the prompt"],
+    ["settings", "script", "Video settings"],
+    ["video", "model", "Seedance 2.5"],
   ],
 };
 for (const slug of T.BUILTIN_SLUGS) {
@@ -813,7 +842,28 @@ for (const slug of T.BUILTIN_SLUGS) {
     same(edit.with, { model: "google/nano-banana-2/edit-developer", prompt: "$item.prompt", images: "$item.images", resolution: "1k", aspect_ratio: "3:4", seed: -1, top_p: 0.95,
       temperature: 1, thinking_level: "default", enable_web_search: false, characterId: "$inputs.characterId", analysisUsd: "$item.analysisUsd" }) && edit.timeoutS === 5400);
   check("W carousel outputs: the slides' pictures (in order), the original", same(C.outputs, [{ key: "slides", from: "$steps.edit.outputs.image" }, { key: "original", from: "$inputs.photo" }]));
+  // ── seedance (SD1) ──
+  const SD = B.BUILTINS.seedance;
+  check("W seedance measure: the clip, refused over 30 s (Seedance's ceiling)", same(stepIn("seedance", "measure").with, { video: "$inputs.clip", maxSeconds: 30 }));
+  check("W seedance who (character): the one character and the clip — no notes / extra (the writer reads them, not the Wan job)",
+    same(stepIn("seedance", "who").with, { characters: "$inputs.characters", clip: "$inputs.clip" }));
+  check("W seedance video (model Seedance 2.5 reference-to-video): the settings' prompt, the pictures and the voice in citation order, the parameters, the characters, the 30 s stand-in — NO clip, NO retry; 5400 s",
+    same(stepIn("seedance", "video").with, {
+      model: "bytedance/seedance-2.5/reference-to-video", prompt: "$steps.settings.outputs.prompt",
+      reference_images: "$steps.settings.outputs.images", reference_audios: "$steps.settings.outputs.audios",
+      duration: "$steps.settings.outputs.settings.duration", resolution: "$steps.settings.outputs.settings.resolution", ratio: "$steps.settings.outputs.settings.ratio",
+      generate_audio: "$steps.settings.outputs.settings.generate_audio", watermark: "$steps.settings.outputs.settings.watermark", output_format: "$steps.settings.outputs.settings.output_format",
+      characterId: "$steps.who.outputs.characterId", characterIds: "$steps.who.outputs.characterIds", budget: { resolution: "$inputs.resolution", duration: 30 },
+    }) && stepIn("seedance", "video").timeoutS === 5400 && stepIn("seedance", "video").retry === undefined);
+  check("W seedance: nine Gemini calls as llm steps, the clip only ever in their parts (never a model field)",
+    SD.steps.filter((x) => x.kind === "llm").length === 9 && SD.steps.filter((x) => x.kind === "model").length === 1);
+  check("W seedance outputs: the video, the prompt that was read, the patched brief, the transcript", same(SD.outputs, [
+    { key: "video", from: "$steps.video.outputs.video" }, { key: "prompt", from: "$steps.patches.outputs.prompt" },
+    { key: "brief", from: "$steps.patches.outputs.brief" }, { key: "transcript", from: "$steps.transcriptPick.outputs.transcript" },
+  ]));
   const { getLlmModel } = await import("@/lib/workflows/llmCatalog");
+  check("W seedance's models are in the LLM catalog (Gemini 3.5 Flash · 3.1 Pro Preview · 2.5 Pro · 3.7 Flash), each watching video",
+    SD.steps.filter((x) => x.kind === "llm").every((x) => getLlmModel(String(x.with.model))?.video === true), SD.steps.filter((x) => x.kind === "llm").map((x) => x.with.model));
   check("W the llm steps' models are the code's (MODELS.wanAnalyze / swapPrompt / carouselRead) — Gemini 3.8 Flash in the LLM catalog",
     [MODELS.wanAnalyze, MODELS.swapPrompt, MODELS.carouselRead].every((m) => getLlmModel(m)?.name === "Gemini 3.8 Flash"));
 }
@@ -890,6 +940,16 @@ for (const slug of T.BUILTIN_SLUGS) {
     ["the mockup's plan (× 1) instead of DEFAULT_PLAN", (d) => (d.carousel.inputs.find((i) => i.key === "plan")!.default = { styles: ["now", "big", "moment", "pro"], perStyle: 1 }), /carousel\.inputs\.plan\.default is .*perStyle":1.*the code says .*perStyle":2/],
     ["the mockup's 720p instead of the bar's 480p", (d) => (d.video.inputs.find((i) => i.key === "resolution")!.default = "720p"), /video\.inputs\.resolution\.default is "720p"; the code says "480p"/],
     ["a host's name in a step title", (d) => (st(d, "image", "swap").title = "Qwen 2.1 on RunPod"), /image\.steps\.swap\.title names a host/],
+    // SD1: Video · Seedance 2.5
+    ["a 31 s Seedance clip", (d) => (d.seedance.inputs.find((i) => i.key === "clip")!.maxSeconds = 31), /seedance\.inputs\.clip\.maxSeconds is 31; the code says 30/],
+    ["the Seedance writer watching only 14 s", (d) => delete st(d, "seedance", "write").with.maxSeconds, /seedance\.steps\.write\.with\.maxSeconds/],
+    ["a retried Seedance submit", (d) => (st(d, "seedance", "video").retry = { on: "transient", times: 1 }), /seedance\.steps\.video\.retry/],
+    ["the brief on another model", (d) => (st(d, "seedance", "brief").with.model = "google/gemini-3.8-flash"), /seedance\.steps\.brief\.with\.model/],
+    ["a word of metaprompt_brief changed", (d) => (st(d, "seedance", "briefMessage").with.contract = String(st(d, "seedance", "briefMessage").with.contract).replace("You decide.", "Decide.")), /seedance\.steps\.briefMessage\.with\.contract is not the writer's text/],
+    ["a word of the describe prompt changed", (d) => (st(d, "seedance", "describe").with.system = String(st(d, "seedance", "describe").with.system).replace("Be literal.", "Be vivid.")), /seedance\.steps\.describe\.with\.system/],
+    ["the outfit before the body", (d) => code(d, "seedance", "plan", 'add("body", ', 'add("bodyX", '), /seedance\.steps\.plan \(a sample job\) → the pictures' order/],
+    ["a 31 s length option", (d) => (d.seedance.inputs.find((i) => i.key === "duration")!.options = ["auto", 4, 31]), /seedance\.inputs\.duration\.options/],
+    ["the clip sent to Seedance", (d) => (st(d, "seedance", "video").with.reference_videos = "$inputs.clip"), /the clip is never sent to Seedance/],
   ];
   for (const [name, f, want] of cases) {
     const p = doctor(f);
@@ -900,16 +960,16 @@ for (const slug of T.BUILTIN_SLUGS) {
 // ── A. the API ────────────────────────────────────────────────────────────────────────────────────────────────────
 {
   const deepFrozen = (v: unknown): boolean => !v || typeof v !== "object" || (Object.isFrozen(v) && Object.values(v as Obj).every(deepFrozen));
-  check("A BUILTINS: the four, in BUILTIN_SLUGS order, deep-frozen", same(Object.keys(B.BUILTINS), [...T.BUILTIN_SLUGS]) && deepFrozen(B.BUILTINS));
+  check("A BUILTINS: the five, in BUILTIN_SLUGS order, deep-frozen", same(Object.keys(B.BUILTINS), [...T.BUILTIN_SLUGS]) && deepFrozen(B.BUILTINS));
   check("A getBuiltin: by slug and by ref; anything else null",
     B.getBuiltin("video") === B.BUILTINS.video && B.getBuiltin("builtin:image") === B.BUILTINS.image && B.getBuiltin("builtin:carousel") === B.BUILTINS.carousel &&
     B.getBuiltin("nope") === null && B.getBuiltin("builtin:nope") === null && B.getBuiltin("") === null && B.getBuiltin("Video") === null);
   check("A builtinRef: builtin:<slug> (= types.ts BUILTIN_PREFIX; builtinSlugOf reads it back)",
     T.BUILTIN_SLUGS.every((s) => B.builtinRef(s) === `builtin:${s}` && T.builtinSlugOf(B.builtinRef(s)) === s));
   const list = B.listBuiltins();
-  check("A listBuiltins(): { slug, name, version (3; the Video 4), description, steps: kinds } per built-in, in order",
-    same(list, T.BUILTIN_SLUGS.map((slug) => ({ slug, name: B.BUILTINS[slug].name, version: slug === "video" ? 4 : 3, description: B.BUILTINS[slug].description, steps: CHAINS[slug].map((l) => l[1]) }))), list);
-  check("A listBuiltins(): the names", same(list.map((x) => x.name), ["Video · Wan 3.0", "Image · Qwen 2.1", "Upscale · BytePlus", "Carousel · Nano Banana"]));
+  check("A listBuiltins(): { slug, name, version (3; the Video 4; Seedance 1), description, steps: kinds } per built-in, in order",
+    same(list, T.BUILTIN_SLUGS.map((slug) => ({ slug, name: B.BUILTINS[slug].name, version: slug === "video" ? 4 : slug === "seedance" ? 1 : 3, description: B.BUILTINS[slug].description, steps: CHAINS[slug].map((l) => l[1]) }))), list);
+  check("A listBuiltins(): the names", same(list.map((x) => x.name), ["Video · Wan 3.0", "Image · Qwen 2.1", "Upscale · BytePlus", "Carousel · Nano Banana", "Video · Seedance 2.5"]));
   check("A SCRIPT_STEPS: every bundled script is one step of a built-in, and every script step is one bundled script",
     same(Object.keys(B.SCRIPT_STEPS).sort(), KEYS) &&
     T.BUILTIN_SLUGS.every((slug) => B.BUILTINS[slug].steps.filter((s) => s.kind === "script").every((s) => Object.values(B.SCRIPT_STEPS).some(([w, k]) => w === slug && k === s.key))));
@@ -928,7 +988,8 @@ for (const slug of T.BUILTIN_SLUGS) {
 // ── I. the inputs against the approved shape; samples; presets; the estimate ─────────────────────────────────────────
 {
   const WF = join(FIX, "workflows");
-  const approved: Record<BuiltinSlug, WorkflowDefinition> = {
+  // SD1: Video · Seedance 2.5 is new (no approved mockup shape — its inputs are pinned by builtinLimitProblems and V2 below)
+  const approved: Partial<Record<BuiltinSlug, WorkflowDefinition>> = {
     video: JSON.parse(readFileSync(join(WF, "core", "video.def.json"), "utf8")),
     image: JSON.parse(readFileSync(join(WF, "presets", "image.def.json"), "utf8")),
     upscale: JSON.parse(readFileSync(join(WF, "presets", "upscale.def.json"), "utf8")),
@@ -953,9 +1014,11 @@ for (const slug of T.BUILTIN_SLUGS) {
     // V1: the one-call Video's instructions + body inputs (Daniel's saved "Wan 3.0 · one call")
     ...["instructions", "sizes", "bust", "waist", "hips", "butt", "fitLine", "naturalButt", "clingyFabric", "skinLine", "handsLine"].map((k) => `video.${k}`)]);
   for (const slug of T.BUILTIN_SLUGS) {
+    const ok = approved[slug];
+    if (!ok) continue;
     const mine = B.BUILTINS[slug].inputs;
     const diffs: string[] = [];
-    for (const want of approved[slug].inputs) {
+    for (const want of ok.inputs) {
       const got = mine.find((i) => i.key === want.key);
       if (!got) {
         if (!REMOVED.has(`${slug}.${want.key}`)) diffs.push(`${want.key}: missing`);
@@ -966,7 +1029,7 @@ for (const slug of T.BUILTIN_SLUGS) {
         if (!same((want as Obj)[k], (got as Obj)[k])) diffs.push(`${want.key}.${k}: ${JSON.stringify((want as Obj)[k])} → ${JSON.stringify((got as Obj)[k])}`);
       }
     }
-    const added = mine.filter((i) => !approved[slug].inputs.some((w) => w.key === i.key)).map((i) => i.key);
+    const added = mine.filter((i) => !ok.inputs.some((w) => w.key === i.key)).map((i) => i.key);
     check(`I ${slug}: the approved inputs, keys / types / widgets / labels / defaults / limits as approved (the named differences aside)`,
       diffs.length === 0 && added.every((k) => ADDED.has(`${slug}.${k}`)), { diffs, added });
   }
@@ -977,6 +1040,7 @@ for (const slug of T.BUILTIN_SLUGS) {
     image: ["photo", "characterId", "refAssets", "outfitId", "extras", "task", "prompt", "steps", "batch", "seed", "lutStrength", "megapixels"],
     upscale: ["source", "characterId", "resolution"],
     carousel: ["photo", "characterId", "faceAssetId", "plan"],
+    seedance: ["clip", "characters", "voice", "voiceMode", "notes", "extra", "language", "resolution", "duration", "ratio", "promptOverride"],
   };
   check("I the input keys = version 2's + V1's eleven after extra, in order (the Run sheet, the presets, presetValuesFor)", T.BUILTIN_SLUGS.every((slug) => same(B.BUILTINS[slug].inputs.map((i) => i.key), V2[slug])));
   const inp = (slug: BuiltinSlug, key: string) => B.BUILTINS[slug].inputs.find((i) => i.key === key)!;
@@ -1005,6 +1069,7 @@ for (const slug of T.BUILTIN_SLUGS) {
     image: { photo: own("photo.jpg"), characterId: C, task: "keep the beach", steps: 40, batch: 2, seed: 7 },
     upscale: { source: own("clip.mp4"), characterId: C, resolution: "720p" },
     carousel: { photo: own("photo.jpg"), characterId: C, plan: { styles: ["big", "pro"], perStyle: 3 } },
+    seedance: { clip: own("reel.mp4"), characters: [{ characterId: C, outfitId: null }], voice: own("voice.mp3"), resolution: "720p", duration: 11 },
   };
   for (const slug of T.BUILTIN_SLUGS) {
     const v = validateDefinition(B.BUILTINS[slug], registry, { sampleInputs: SAMPLES[slug] });
@@ -1012,14 +1077,17 @@ for (const slug of T.BUILTIN_SLUGS) {
     const pv = presetValuesFor(B.BUILTINS[slug], SAMPLES[slug], { mode: "run" });
     check(`I ${slug}: presetValuesFor (run mode) takes the sample, the defaults filled`, pv.ok && B.BUILTINS[slug].inputs.every((i) => i.default === undefined || (pv.ok && i.key in pv.values)), pv.ok ? "" : pv.errors);
   }
-  const required: Record<BuiltinSlug, string[]> = { video: ["clip", "characters"], image: ["photo", "characterId"], upscale: ["source"], carousel: ["photo", "characterId"] };
+  const required: Record<BuiltinSlug, string[]> = { video: ["clip", "characters"], image: ["photo", "characterId"], upscale: ["source"], carousel: ["photo", "characterId"], seedance: ["clip", "characters"] };
   for (const slug of T.BUILTIN_SLUGS) {
     const pv = presetValuesFor(B.BUILTINS[slug], {}, { mode: "run" });
     const errs = pv.ok ? [] : pv.errors.map((e) => e.path);
     check(`I ${slug}: a run without values asks for exactly ${required[slug].join(", ")}`, same(errs, required[slug].map((k) => `values.${k}`)), errs);
   }
   const by = (e: Any, k: string) => e.steps.find((s: Any) => s.key === k);
-  const SCRIPT_KEYS: Record<BuiltinSlug, string[]> = { video: ["whoMessage", "checkWho", "merge", "prompt", "settings"], image: ["message", "final"], upscale: [], carousel: ["reading", "plan"] };
+  const SCRIPT_KEYS: Record<BuiltinSlug, string[]> = {
+    video: ["whoMessage", "checkWho", "merge", "prompt", "settings"], image: ["message", "final"], upscale: [], carousel: ["reading", "plan"],
+    seedance: ["plan", "transcriptAgree", "transcriptPick", "briefMessage", "briefCheck", "writeMessage", "patches", "check", "settings"],
+  };
   const on = estimateRun(B.BUILTINS.video, { ...SAMPLES.video, analyze: true }, [], registry);
   const off = estimateRun(B.BUILTINS.video, SAMPLES.video, [], registry);
   // V1: ONE Gemini call — on the app when the analysis is on, skipped when off; no body-size step in the estimate
@@ -1047,6 +1115,19 @@ for (const slug of T.BUILTIN_SLUGS) {
   check(`I carousel estimate: the reading on the app + the edits on the key × the plan's ${planSlidesN} slides (expect: $inputs.plan); the scripts free`,
     by(car, "read").usd > 0 && by(car, "read").paidBy === "app" && Math.abs(by(car, "edit").usd - 0.028 * planSlidesN) < 1e-9 && by(car, "edit").paidBy === "key" &&
     SCRIPT_KEYS.carousel.every((k) => by(car, k).usd === 0), car.steps);
+}
+
+// ── SD1: the Seedance estimate ──
+{
+  const { registry: reg } = await import("@/lib/workflows/nodes/index");
+  const { estimateRun: est } = await import("@/lib/workflows/estimate");
+  const e = est(B.BUILTINS.seedance, { clip: "https://storage.realstagram.ai/uploads/x/reel.mp4", characters: [{ characterId: "c" }], resolution: "720p" }, [], reg);
+  const s = (k: string) => e.steps.find((x: Any) => x.key === k) as Any;
+  const llm = B.BUILTINS.seedance.steps.filter((x) => x.kind === "llm").map((x) => x.key);
+  check("I seedance estimate: every Gemini call on the app (named), Seedance on the key at 720p × the 30 s stand-in (the sheet re-prices by the reel's seconds), the scripts free",
+    llm.every((k) => s(k).paidBy === "app" && s(k).usd > 0) && s("video").paidBy === "key" && Math.abs(s("video").usd - 0.300456 * 30) < 1e-6 &&
+    ["measure", "who", "plan", "transcriptAgree", "transcriptPick", "briefMessage", "briefCheck", "writeMessage", "patches", "check", "settings"].every((k) => s(k).usd === 0),
+    e.steps.map((x: Any) => [x.key, x.usd, x.paidBy, x.text]));
 }
 
 console.log(`\n${pass}/${pass + fails.length} passed${fails.length ? ` — ${fails.length} FAILED:\n  ${fails.join("\n  ")}` : ""}`);

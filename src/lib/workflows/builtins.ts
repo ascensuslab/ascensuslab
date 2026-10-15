@@ -76,6 +76,13 @@ import { definition as imageDef } from "./builtins/image";
 import { SCRIPTS, type ScriptKey } from "./builtins/scripts.generated";
 import { definition as upscaleDef } from "./builtins/upscale";
 import { definition as videoDef } from "./builtins/video";
+import {
+  SEEDANCE_CLIP_MAX_SECONDS, SEEDANCE_DURATIONS, SEEDANCE_LLM, SEEDANCE_MODEL, SEEDANCE_RATIOS, SEEDANCE_RESOLUTIONS, SEEDANCE_SAMPLING,
+  definition as seedanceDef,
+} from "./builtins/seedance";
+import {
+  DESCRIBE_SYSTEM, LISTEN_SYSTEM, METAPROMPT_BRIEF, METAPROMPT_WRITE, OBSERVE_SYSTEM, SEEDANCE_GUIDE, TRANSCRIBE_SYSTEM,
+} from "@/lib/seedance/texts.generated";
 
 /** the definitions as built (the golden pins sha256(JSON.stringify(definition)) of each) */
 export const BUILTIN_SOURCES: Readonly<Record<BuiltinSlug, WorkflowDefinition>> = {
@@ -83,6 +90,7 @@ export const BUILTIN_SOURCES: Readonly<Record<BuiltinSlug, WorkflowDefinition>> 
   image: imageDef,
   upscale: upscaleDef,
   carousel: carouselDef,
+  seedance: seedanceDef,
 };
 
 /** each script step of the system workflows: its bundled code's key → [the workflow, the step's key] */
@@ -96,6 +104,15 @@ export const SCRIPT_STEPS: Readonly<Record<ScriptKey, readonly [BuiltinSlug, str
   "image/final": ["image", "final"],
   "carousel/reading": ["carousel", "reading"],
   "carousel/plan": ["carousel", "plan"],
+  "seedance/plan": ["seedance", "plan"],
+  "seedance/transcript-agree": ["seedance", "transcriptAgree"],
+  "seedance/transcript-pick": ["seedance", "transcriptPick"],
+  "seedance/brief-message": ["seedance", "briefMessage"],
+  "seedance/brief-check": ["seedance", "briefCheck"],
+  "seedance/write-message": ["seedance", "writeMessage"],
+  "seedance/patches": ["seedance", "patches"],
+  "seedance/check": ["seedance", "check"],
+  "seedance/settings": ["seedance", "settings"],
 };
 
 function deepFreeze<T>(v: T): T {
@@ -267,6 +284,95 @@ const SCRIPT_CONSTANTS: readonly { key: ScriptKey; name: string; want: unknown }
 /** the provider, the LLM provider and the GPU host — never in a built-in's name, description or step title */
 const HOST_RE = /atlas|runpod|run pod|openrouter|open router/i;
 
+/** Video · Seedance 2.5's numbers and texts = the port's (builtins/seedance.ts, src/lib/seedance/texts.generated.ts):
+ *  the 30 s clip on the input, the Measure step and every llm step that watches it; one character; the voice an audio
+ *  input; the length options 4–30 (+ auto), the resolutions, the ratio default; each llm step's model, sampling and
+ *  verbatim system text; the scripts' verbatim contracts; the references in citation order (the plan script on a
+ *  sample job: face, expressions, body, outfit, then the one voice audio — the settings script sends them so); the
+ *  paid step: the model, no retry, the 30 s budget, the model run's limit. Pure. */
+function seedanceLimitProblems(defs: Defs, p: Problem[]): void {
+  const inputOf = (key: string) => findInput(defs, "seedance", key, p);
+  const stepOf = (key: string) => findStep(defs, "seedance", key, p);
+  const clip = inputOf("clip");
+  if (clip) expect(p, "seedance.inputs.clip.maxSeconds", clip.maxSeconds, SEEDANCE_CLIP_MAX_SECONDS);
+  const measure = stepOf("measure");
+  if (measure) expect(p, "seedance.steps.measure.with.maxSeconds", measure.with.maxSeconds, SEEDANCE_CLIP_MAX_SECONDS);
+  const people = inputOf("characters");
+  if (people) expect(p, "seedance.inputs.characters.minItems/maxItems", [people.minItems, people.maxItems], [1, 1]);
+  const voice = inputOf("voice");
+  if (voice) expect(p, "seedance.inputs.voice.type/required", [voice.type, voice.required], ["audio", false]);
+  const duration = inputOf("duration");
+  if (duration) {
+    expect(p, "seedance.inputs.duration.options", duration.options, ["auto", ...SEEDANCE_DURATIONS]);
+    expect(p, "seedance.inputs.duration.default", duration.default, "auto");
+  }
+  if (SEEDANCE_DURATIONS[0] !== 4 || SEEDANCE_DURATIONS[SEEDANCE_DURATIONS.length - 1] !== 30) p.push("SEEDANCE_DURATIONS is not 4…30");
+  const res = inputOf("resolution");
+  if (res) expect(p, "seedance.inputs.resolution.options/default", [res.options, res.default], [[...SEEDANCE_RESOLUTIONS], "720p"]);
+  const ratio = inputOf("ratio");
+  if (ratio) expect(p, "seedance.inputs.ratio.options/default", [ratio.options, ratio.default], [[...SEEDANCE_RATIOS], "9:16"]);
+  const mode = inputOf("voiceMode");
+  if (mode) expect(p, "seedance.inputs.voiceMode.options/default", [mode.options, mode.default], [["accent", "timbre"], "accent"]);
+  // the llm steps: the model, the sampling, the verbatim texts; every one that watches the clip takes 30 s of it
+  const calls: [string, string, Record<string, unknown>][] = [
+    ["describe", SEEDANCE_LLM.describe, { system: DESCRIBE_SYSTEM, temperature: 0.3, reasoning: true, maxSeconds: SEEDANCE_CLIP_MAX_SECONDS }],
+    ["transcribeA", SEEDANCE_LLM.transcribe, { system: TRANSCRIBE_SYSTEM, temperature: 0, reasoning: true, max_tokens: 8000, maxSeconds: SEEDANCE_CLIP_MAX_SECONDS }],
+    ["transcribeB", SEEDANCE_LLM.verify, { system: TRANSCRIBE_SYSTEM, temperature: 0, reasoning: true, max_tokens: 8000, maxSeconds: SEEDANCE_CLIP_MAX_SECONDS }],
+    ["transcribeTiebreak", SEEDANCE_LLM.tiebreak, { system: TRANSCRIBE_SYSTEM, temperature: 0, reasoning: true, max_tokens: 8000, maxSeconds: SEEDANCE_CLIP_MAX_SECONDS }],
+    ["observe", SEEDANCE_LLM.observe, { system: OBSERVE_SYSTEM, temperature: 0, reasoning: false, maxSeconds: SEEDANCE_CLIP_MAX_SECONDS }],
+    ["listen", SEEDANCE_LLM.listen, { system: LISTEN_SYSTEM, temperature: 0, reasoning: true, max_tokens: 1500 }],
+    ["brief", SEEDANCE_LLM.brief, { temperature: SEEDANCE_SAMPLING.brief, seed: SEEDANCE_SAMPLING.seed, reasoning: true, maxSeconds: SEEDANCE_CLIP_MAX_SECONDS }],
+    ["briefRepair", SEEDANCE_LLM.brief, { temperature: SEEDANCE_SAMPLING.brief, seed: SEEDANCE_SAMPLING.seed + 1, reasoning: true, maxSeconds: SEEDANCE_CLIP_MAX_SECONDS }],
+    ["write", SEEDANCE_LLM.write, { temperature: SEEDANCE_SAMPLING.write, seed: SEEDANCE_SAMPLING.seed, reasoning: true, maxSeconds: SEEDANCE_CLIP_MAX_SECONDS }],
+  ];
+  for (const [key, model, want] of calls) {
+    const s = stepOf(key);
+    if (!s) continue;
+    if (s.kind !== "llm") p.push(`seedance.steps.${key} is a ${s.kind} step; it is one Gemini call (an llm step)`);
+    expect(p, `seedance.steps.${key}.with.model`, s.with.model, model);
+    for (const [k, v] of Object.entries(want)) expect(p, `seedance.steps.${key}.with.${k}`, s.with[k], v);
+  }
+  const llmKeys = defs.seedance.steps.filter((s) => s.kind === "llm").map((s) => s.key);
+  expect(p, "seedance's llm steps (nine Gemini calls)", llmKeys, ["describe", "transcribeA", "transcribeB", "transcribeTiebreak", "observe", "listen", "brief", "briefRepair", "write"]);
+  const texts: [string, string, string][] = [["briefMessage", "contract", METAPROMPT_BRIEF], ["briefMessage", "guide", SEEDANCE_GUIDE], ["writeMessage", "contract", METAPROMPT_WRITE], ["writeMessage", "guide", SEEDANCE_GUIDE]];
+  for (const [key, field, want] of texts) {
+    const s = stepOf(key);
+    if (s && s.with[field] !== want) p.push(`seedance.steps.${key}.with.${field} is not the writer's text verbatim (src/lib/seedance/sdwriter/)`);
+  }
+  // the paid step
+  const v = stepOf("video");
+  if (v) {
+    expect(p, "seedance.steps.video.with.model", v.with.model, SEEDANCE_MODEL);
+    expect(p, "seedance.steps.video.retry", v.retry, undefined);
+    expect(p, "seedance.steps.video.with.budget.duration", (v.with.budget as Record<string, unknown> | undefined)?.duration, SEEDANCE_CLIP_MAX_SECONDS);
+    expect(p, "seedance.steps.video.with.reference_images", v.with.reference_images, "$steps.settings.outputs.images");
+    expect(p, "seedance.steps.video.with.reference_audios", v.with.reference_audios, "$steps.settings.outputs.audios");
+    for (const k of Object.keys(v.with)) if (/video/i.test(k)) p.push(`seedance.steps.video.with.${k}: the clip is never sent to Seedance`);
+  }
+  checkTimeout(defs, p, "seedance", "video", MODEL_RUN_TIMEOUT_MS / 1000);
+  // the citation order, run: the plan script on a sample job → the settings script's references
+  const plan = stepOf("plan");
+  const settings = stepOf("settings");
+  if (plan && settings && typeof plan.with.code === "string" && typeof settings.with.code === "string") {
+    const u = (n: string) => `https://storage.example/u/${n}.jpg`;
+    try {
+      const out = runScriptCode(plan.with.code, {
+        clip: "https://storage.example/u/reel.mp4", seconds: 11, voice: "https://storage.example/u/voice.mp3", override: null, references: { outfit: { name: "Black leather jacket" } },
+        job: { characters: [{ name: "Ana", gender: "female", face: { url: u("face") }, body: { url: u("body") }, expressions: { url: u("expressions") }, outfit: { url: u("outfit") } }] },
+      });
+      const assets = out.assets as { images: { role: string; url: string }[] };
+      expect(p, "seedance.steps.plan (a sample job) → the pictures' order", assets.images.map((x) => x.role), ["face", "expressions", "body", "outfit"]);
+      const set = runScriptCode(settings.with.code, { checked: true, assets, prompt: "@Image 1 is Ana. @Audio 1 is Ana.", duration: "auto", clipSeconds: 11 });
+      expect(p, "seedance.steps.settings → reference_images", set.images, [u("face"), u("expressions"), u("body"), u("outfit")]);
+      expect(p, "seedance.steps.settings → reference_audios", set.audios, ["https://storage.example/u/voice.mp3"]);
+      expect(p, "seedance.steps.settings → the citation grammar", set.prompt, "@Image1 is Ana. @Audio1 is Ana.");
+      expect(p, "seedance.steps.settings → the parameters", set.settings, { resolution: "720p", duration: 11, ratio: "9:16", generate_audio: true, watermark: false, output_format: "mp4" });
+    } catch (e) {
+      p.push(`seedance's plan / settings scripts do not run on a sample job: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+}
+
 /** Every number the built-ins write that the code also holds, compared. Empty = all equal. Pure. (`defs`: the
  *  built-ins by default — the golden hands in a doctored copy to see a wrong number caught.) */
 export function builtinLimitProblems(defs: Defs = BUILTINS): string[] {
@@ -424,9 +530,13 @@ export function builtinLimitProblems(defs: Defs = BUILTINS): string[] {
   for (const slug of BUILTIN_SLUGS) {
     for (const s of defs[slug].steps) {
       if ((s.kind !== "llm" && !registry[s.kind]?.paid) || (slug === "carousel" && s.key === "edit")) continue;
+      // SD1: Seedance's submit is never retried (docs/SEEDANCE25_HANDOFF.md §3 — a lost answer can still be a billed job)
+      if (slug === "seedance" && s.key === "video") continue;
       expect(p, `${slug}.steps.${s.key}.retry`, s.retry, { on: "transient", times: 1 });
     }
   }
+  // ── seedance (SD1, 2026-10-15 — docs/SEEDANCE25_PORT.md) ──
+  seedanceLimitProblems(defs, p);
 
   // ── RAW (2026-10-07): the llm steps' requests = the old paths' own (the model, the sampling, the response format) ──
   const llmStep = (slug: BuiltinSlug, key: string, want: Record<string, unknown>) => {

@@ -251,6 +251,8 @@ let plan: Any;
     run0.workflow === "builtin:video" && run0.items[0].clip === `${S3}/uploads/${U}/069f.mp4` && run0.items[0].characters[0].characterId === ELENA && run0.items[0].characters[0].outfitId === "o-20" &&
     !("outfitId" in run0.items[1].characters[0]) && run0.characterId === ELENA, run0);
   check("F the shared settings are the workflow's inputs only (resolution, duration — not the display line)", eq(run0.inputs, { resolution: "480p", duration: "auto" }), run0.inputs);
+  // SD1 (2026-10-15): only Video · Seedance 2.5 pauses after its prompt (PLAN_STOP_AFTER) — a Wan plan runs straight through
+  check("F a Wan plan's run has no stopAfter; PLAN_STOP_AFTER names builtin:seedance → patches only", run0.stopAfter === undefined && eq(S.PLAN_STOP_AFTER, { "builtin:seedance": "patches" }), [run0.stopAfter, S.PLAN_STOP_AFTER]);
   check("F a second Queue → refused (409), still one run", /already acted on/.test(await S.queueReview(admin, U, plan.id).then(() => "").catch((e: Error) => e.message)) && started.length === 1);
   const own: Any = { ...planItem(2), inputs: { clip: `${S3}/x.mp4`, characters: [{ characterId: ELENA, outfitId: "keep" }], notes: "hi" } };
   check("F an item's own `inputs` win; the outfit decision still applies", eq(S.itemInputs({ workflow_id: "builtin:video", character_id: ELENA }, own, { keep_own_clothes: true }, ["clip", "characters", "notes"]), { clip: `${S3}/x.mp4`, characters: [{ characterId: ELENA }], notes: "hi" }));

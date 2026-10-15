@@ -1,0 +1,39 @@
+Asset bindings:
+@Image 1 is Subject 1: take the facial features, hair color, and skin texture from it. Do not take its clothing, background, or pose.
+@Image 2 is Subject 1: take the profile view and side angle facial bone structure from it. Do not take its clothing, background, or pose.
+@Image 3 is Subject 1: take the body proportions, figure, and height from it. Do not take its swimwear, bikini, background, or pose.
+@Image 4 is Subject 1: take the clothing, fitted white sleeveless scoop-neck tank top, light-wash frayed hem denim shorts, and black hair claw clip from it. Do not take its face, body proportions, or pose.
+@Audio 1 is Subject 1: take her voice timbre, accent and intonation from it, exactly as heard. Do not take its words.
+
+Summary:
+In an authentic domestic entryway, a young woman steps through the front door smiling playfully before engaging in a lively, defensive conversation with an off-screen speaker about her outfit.
+
+Subjects:
+Define the young woman with auburn-brown medium-length hair with curtain bangs, fitted white sleeveless scoop-neck tank top, and light-wash frayed hem denim shorts in @Image 1, @Image 2, @Image 3, and @Image 4 as Subject 1.
+
+Style:
+Playful, high-energy, sultry-fun authentic first-person POV vertical phone video, natural domestic realism with a 35mm feel. Soft natural daylight filtering through the open entryway door with warm indoor ambient fill. Color palette of clean white walls, warm wooden floor, and light denim blue. Fine sensor grain, unretouched realistic skin texture, high definition, rich detail, stable motion, and sharp focus.
+
+Shot list:
+0-3s: One single continuous handheld take with no cuts. The camera starts in a medium shot facing a white front door as <front door latch clicking and opening> sounds. The door swings inward and Subject 1 steps across the threshold smiling warmly and confidently <light footsteps on wooden floor>. The camera smoothly pushes in to frame her in a medium close-up at eye level. From off-screen, the off-screen male speaker, speaking in English with a calm, low-pitched young adult male voice, says in English "Uh, what are you wearing?"
+
+3-6s: The camera maintains a steady handheld medium close-up on Subject 1 in the center of the frame against the hallway background with soft <room tone>. Hearing the question, Subject 1 hesitates, looks down at her tank top and shorts with <fabric rustle>, then looks back up into the lens with a puzzled, teasing expression, lifting her left hand in an amused, questioning gesture. Subject 1, in her own voice and accent from @Audio 1, says in English "What? What's wrong with it?" with visible lip synchronization.
+
+6-9s: Still held in the same continuous medium close-up under a <gentle ceiling fan whoosh>, the off-screen male speaker says in English "My brother and his friends are here." Subject 1 raises her eyebrows, her eyes sparkling with mock-defiance, and gives a sharp, playful shoulder shrug and hand flick. Subject 1, in her own voice and accent from @Audio 1, retorts in English "So what?".
+
+9-11s: The camera stays locked on her face and shoulders. The off-screen male speaker firmly says in English "You got to go." Subject 1 lets out a <soft scoff breath>, tilts her head slightly back in magnetic disbelief, her brows furrowing in an exasperated, incredulous smirk as she asks in English in her own voice and accent from @Audio 1 "Are you serious?" with exact mouth movement.
+
+Sound:
+Quiet domestic house interior room tone with a subtle ceiling fan hum, accompanied by realistic Foley effects including door latches, footsteps, and cloth rustle. No background music.
+
+Notes:
+No subtitles; No BGM; ambient and action sounds only.
+Subject appearance must strictly reference @Image 1, @Image 2, and @Image 3, and her outfit must strictly reference @Image 4.
+Voice timbre and accent must strictly reference @Audio 1.
+The entire video is a continuous one-take camera movement with no jump cuts or scene transitions.
+Subject 1 must strictly reference @Image 1, remain consistent throughout the video, and avoid face changes. Maintain consistent facial structure throughout without distortion.
+Throughout the video, characters with completely identical appearance, clothing, and accessories are prohibited. Do not generate duplicate avatars or a twin effect. Keep only a single corresponding character in the same frame, and do not reproduce repeated copies of characters.
+Both speak natural, native, unscripted English with a real conversational rhythm, words running together and small natural hesitations; never a slow, over-articulated, text-to-speech or dubbed delivery.
+No captions, subtitles or on-screen text.
+The voices sit naturally inside the scene: recorded by the phone in the same space as the action, with that place's own acoustics, distance and level; the scene's ambience stays low but continuous under every line, so the dialogue never sounds isolated, studio-clean, dubbed or pasted on.
+Subject 1 speaks English with exactly the accent heard in @Audio 1 (heard as a Spanish accent) on every word of every line, from her first word to her last; never a neutral, American or standard British accent, never softened, never exaggerated.

@@ -1,0 +1,26 @@
+{
+ "audio_1": {
+  "kind": "voice",
+  "voice": {
+   "gender": "female",
+   "age": "young adult",
+   "pitch": "mid",
+   "texture": "clear, breathy, warm",
+   "pace": "measured",
+   "accent": "Spanish",
+   "language": "English"
+  },
+  "music": null,
+  "ambience": null,
+  "speech": "Wait, wait. You actually want me to tell you something right now? Like here, in front of everyone? Okay, fine. But I'm warning you, I'm really bad at this. Honestly, Paris at night is my favorite thing. The lights, the Eiffel Tower, everyone heading home way too late. You know what I mean? No, stop looking at me like that. You're distracting me.",
+  "confidence": {
+   "kind": 1.0,
+   "gender": 1.0,
+   "age": 0.9,
+   "accent": 0.9,
+   "language": 1.0
+  },
+  "seconds": 27.4,
+  "usd": 0.005094
+ }
+}

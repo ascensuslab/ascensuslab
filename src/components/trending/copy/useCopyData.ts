@@ -67,8 +67,11 @@ const runnable = (c: LibraryCard) => {
 };
 export function choicesOf(builtins: readonly LibraryCard[], workflows: readonly LibraryCard[], presets: readonly PresetCard[]): WorkflowChoice[] {
   const out: WorkflowChoice[] = [];
+  // the system workflows that copy a reel — a clip and the people in it (a characters list), the Video first (SD1,
+  // 2026-10-15: + Video · Seedance 2.5; the Upscale's clip + character is a finished video, not a reel to copy)
   const video = builtins.find((b) => b.ref === "builtin:video");
-  const cards = [...(video ? [video] : []), ...workflows.filter(runnable)];
+  const others = builtins.filter((b) => b.ref !== "builtin:video" && !!copyInputsOf(b.inputs)?.people);
+  const cards = [...(video ? [video] : []), ...others, ...workflows.filter(runnable)];
   for (const c of cards) {
     out.push({ key: c.ref, ref: c.ref, presetId: null, name: c.name, sub: subOf(c.inputs) });
     for (const p of presets.filter((x) => x.workflow === c.ref)) out.push({ key: `${c.ref}#${p.id}`, ref: c.ref, presetId: p.id, name: `${c.name} · ${p.name}`, sub: subOf(c.inputs, p.values) });

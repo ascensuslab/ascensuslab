@@ -1,0 +1,12 @@
+{
+  "name": "Elena",
+  "slug": "elena",
+  "pronoun": "her",
+  "language": "English",
+  "images": ["characters/elena/refs/face-ref.png", "characters/elena/refs/side-angle.png", "characters/elena/refs/body-ref.png"],
+  "voices": ["characters/elena/voice/elena-accent-v3-english.mp3"],
+  "voice_mode": "accent",
+  "model": "2.5",
+  "resolution": "720p",
+  "notes": "The woman is the one in the pictures: her face from the two face sheets, her body from the body turnaround. The black bikini in the body picture is a body reference only and never appears. Copy the clip exactly: the same setting, camera, framing, action and timing; keep the clip's cuts if it has any, otherwise one continuous take. No music."
+}

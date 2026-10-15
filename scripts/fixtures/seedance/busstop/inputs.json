@@ -1,0 +1,51 @@
+{
+ "run": "elena-remake-8549-busstop",
+ "clip": {
+  "name": "IMG_8549.MP4",
+  "seconds": 10.942,
+  "hasSound": true,
+  "path": "/Users/daniel/Downloads/Telegram Desktop/New Folder With Items/IMG_8549.MP4"
+ },
+ "images": [
+  {
+   "name": "face-ref.png",
+   "width": 2424,
+   "height": 2617,
+   "path": "elena-references/face-ref.png",
+   "realFace": true
+  },
+  {
+   "name": "side-angle.png",
+   "width": 1254,
+   "height": 1254,
+   "path": "elena-references/side-angle.png",
+   "realFace": true
+  },
+  {
+   "name": "body-ref.png",
+   "width": 2357,
+   "height": 2560,
+   "path": "elena-references/body-ref.png",
+   "realFace": true
+  },
+  {
+   "name": "outfit-black-leather-jacket-combat-boots.jpeg",
+   "width": 736,
+   "height": 1308,
+   "path": "elena-references/outfit-black-leather-jacket-combat-boots.jpeg"
+  }
+ ],
+ "voice": {
+  "name": "elena-english.mp3",
+  "seconds": 23.876,
+  "path": "elena-references/elena-english.mp3"
+ },
+ "notes": "The woman is the one in the pictures: her face from the two face sheets, her body from the body turnaround. She wears the outfit from the outfit picture, never the clothes she wears in the clip. The black bikini in the body picture is a body reference only and never appears. Her voice timbre and accent come from the voice clip. Copy the clip exactly: the same setting, camera, framing, action and timing, as one continuous take with no cuts. No music. Footwear: the black combat boots from the outfit picture. At the end she stands up, takes the camera person's hand and leads them away, exactly as in the clip.",
+ "duration": 11,
+ "durationNote": "requested",
+ "ratio": "9:16",
+ "resolution": "720p",
+ "voiceMode": "accent",
+ "accentV2": "Spanish",
+ "speakerV2": "Subject 1"
+}

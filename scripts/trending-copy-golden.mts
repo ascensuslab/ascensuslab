@@ -530,6 +530,37 @@ section("N H4: the For row always renders (Daniel 23:48: \"I still don't see the
   check("N the Status words follow the chosen character", [M.statusWords(M.copyStateOf([], [], VALE), "Isabelle"), M.statusWords(M.copyStateOf([], [VALE], VALE), "Isabelle")], ["not made yet for Isabelle", "done for Isabelle"]);
 }
 
+// ── S ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("S SD1: Video · Seedance 2.5 in the sheet's workflow menu, with its price line");
+{
+  const { BUILTINS: BB } = await import("@/lib/workflows/builtins");
+  const { estimateRun } = await import("@/lib/workflows/estimate");
+  const { registry } = await import("@/lib/workflows/nodes/index");
+  const D = await import("@/components/trending/copy/useCopyData");
+  const SD = BB.seedance;
+  const card = (ref: string, d: { name: string; inputs: unknown[] }) => ({ ref, id: null, slug: null, name: d.name, version: 1, readOnly: true, description: null, inputs: d.inputs, steps: [], outputs: [] }) as never;
+  const menu = D.choicesOf([card("builtin:video", BB.video), card("builtin:image", BB.image), card("builtin:upscale", BB.upscale), card("builtin:carousel", BB.carousel), card("builtin:seedance", SD)], [], []);
+  check("S the menu: Video · Wan 3.0 first, then Video · Seedance 2.5 (a clip and a character) — Image / Upscale / Carousel not offered", menu.map((c) => [c.ref, c.name, c.sub]), [
+    ["builtin:video", "Video · Wan 3.0", "480p · sound on"], ["builtin:seedance", "Video · Seedance 2.5", "720p"],
+  ]);
+  const keys = M.copyInputsOf(SD.inputs as never);
+  check("S its inputs as the sheet fills them: the clip, the one-character list, the note → extra; the clip cap 30 s", [keys, capOf(SD as never, "clip")], [{ clip: "clip", people: "characters", character: null, note: "extra" }, 30]);
+  const names = lineStepsOf(SD as never);
+  check("S the paid steps' names: the nine Gemini calls by their models, Seedance 2.5 billed by the clip's seconds", names.map((n) => [n.key, n.name, !!n.bySeconds]), [
+    ["describe", "Gemini 3.5 Flash", false], ["transcribeA", "Gemini 3.5 Flash", false], ["transcribeB", "Gemini 3.1 Pro Preview", false], ["transcribeTiebreak", "Gemini 2.5 Pro", false],
+    ["observe", "Gemini 3.5 Flash", false], ["listen", "Gemini 3.5 Flash", false], ["brief", "Gemini 3.7 Flash", false], ["briefRepair", "Gemini 3.7 Flash", false],
+    ["write", "Gemini 3.7 Flash", false], ["video", names.find((n) => n.key === "video")?.name ?? "?", true],
+  ]);
+  // the engine's own estimate of one run (the run route's dry run answers it), folded on an 11 s reel by the sheet
+  const e = estimateRun(SD, { clip: "https://storage.realstagram.ai/estimate/stand-in.mp4", characters: [{ characterId: ELENA }], resolution: "720p" }, [], registry);
+  const dry = { steps: e.steps.map((x) => ({ key: x.key, kind: x.kind, usd: x.usd, paidBy: x.paidBy, text: x.text })), names, capSeconds: 30 } as never;
+  const p = M.priceOf(dry, [11]);
+  const sd = p.lines.find((l) => /Seedance/.test(l.label));
+  check("S an 11 s reel: the Seedance line is 11 s × $0.30 (≈ $3.31) on the key, the Gemini lines on the app, the total ≈ their sum", [
+    sd?.label.replace(/^.* · /, ""), sd?.amount, sd?.paidBy, p.lines.filter((l) => l.paidBy === "app").length > 0, Math.abs(p.total - p.lines.reduce((x, l) => x + l.usd, 0)) < 0.011,
+  ], ["11 s × $0.30", "$3.31", "key", true, true]);
+}
+
 // ── Z ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("Z no host names, no $0.00");
 const words = JSON.stringify(C) + [C.titleSet(2), C.copies(2, "1 s"), C.over("$1.00"), C.toast(2)].join(" ") + JSON.stringify(p3) + JSON.stringify(p1);

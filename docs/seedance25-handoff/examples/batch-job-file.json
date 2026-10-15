@@ -1,0 +1,114 @@
+{
+  "defaults": {
+    "model": "2.5",
+    "resolution": "720p",
+    "language": "English",
+    "pronoun": "her",
+    "images": [
+      "characters/elena/refs/face-ref.png",
+      "characters/elena/refs/side-angle.png",
+      "characters/elena/refs/body-ref.png"
+    ],
+    "voices": [
+      "characters/elena/voice/elena-accent-v3-english.mp3"
+    ],
+    "voice_mode": "accent",
+    "notes": "The woman is the one in the pictures: her face from the two face sheets, her body from the body turnaround. The black bikini in the body picture is a body reference only and never appears. Copy the clip exactly: the same setting, camera, framing, action and timing; keep the clip's cuts if it has any, otherwise one continuous take. No music.",
+    "speaker_name": "Elena"
+  },
+  "jobs": [
+    {
+      "name": "elena-plantest-img-8549",
+      "clip": "/Users/daniel/Downloads/Telegram Desktop/New Folder With Items/IMG_8549.MP4",
+      "duration": 11,
+      "description_file": "batches/elena-plantest/descriptions/img-8549-673addee.txt",
+      "transcript_file": "batches/elena-plantest/transcripts/img-8549-673addee.txt",
+      "notes": "She wears the outfit from the outfit picture, never the clothes she wears in the clip.",
+      "worn_in_clip": {
+        "garments": [
+          "black sheer mesh corset top with lace trim",
+          "dark grey oversized zip-up hoodie",
+          "black pleated mini skirt"
+        ],
+        "footwear": "black chunky platform boots with silver buckles and straps",
+        "accessories": [
+          "black leather choker with a silver ring",
+          "silver necklace with a cross pendant",
+          "black sheer thigh-high stockings with garter straps",
+          "silver septum nose ring"
+        ],
+        "action_uses": "hoodie"
+      },
+      "pick": {
+        "id": "W6f4d955",
+        "item": "outdoors/para salir a pasear al centro_.jpeg",
+        "why": "This edgy streetwear outfit with a leather bomber jacket fits the cool nighttime bus stop setting and naturally accommodates adjusting an outer layer on the bench.",
+        "outfit_words": null,
+        "footwear_words": null
+      },
+      "outfit": "batches/elena-plantest/outfits/outfit-black-leather-jacket-wide-leg-jeans.jpeg"
+    },
+    {
+      "name": "elena-plantest-img-8550",
+      "clip": "/Users/daniel/Downloads/Telegram Desktop/New Folder With Items/IMG_8550.MP4",
+      "duration": 11,
+      "description_file": "batches/elena-plantest/descriptions/img-8550-ffe47df9.txt",
+      "transcript_file": "batches/elena-plantest/transcripts/img-8550-ffe47df9.txt",
+      "notes": "She wears the outfit from the outfit picture, never the clothes she wears in the clip.",
+      "worn_in_clip": {
+        "garments": [
+          "white ribbed cotton crop tank top",
+          "light wash distressed denim shorts with frayed hems"
+        ],
+        "footwear": "not visible",
+        "accessories": [
+          "silver belly button piercing",
+          "silver nose ring"
+        ],
+        "action_uses": "none"
+      },
+      "pick": {
+        "id": "Wa1c8056",
+        "item": "random/_ (98).jpeg",
+        "why": "The white halter crop top and distressed grey denim shorts preserve the casual, revealing silhouette and home setting while supporting the dialogue.",
+        "outfit_words": null,
+        "footwear_words": null
+      },
+      "outfit": "batches/elena-plantest/outfits/outfit-white-halter-crop-top-grey-denim-shorts.jpeg"
+    },
+    {
+      "name": "elena-plantest-img-8654",
+      "clip": "/Users/daniel/Downloads/Telegram Desktop/New Folder With Items/IMG_8654.MP4",
+      "duration": 11,
+      "description_file": "batches/elena-plantest/descriptions/img-8654-6de08903.txt",
+      "transcript_file": "batches/elena-plantest/transcripts/img-8654-6de08903.txt",
+      "notes": "She wears the outfit from the outfit picture, never the clothes she wears in the clip. Footwear: black flat strappy sandals, described in words because it is not in the outfit picture; it plays the same part in the action as the footwear in the clip.",
+      "worn_in_clip": {
+        "garments": [
+          "white halter-neck top with a deep plunging neckline and underbust cutout",
+          "black lace-up micro-shorts",
+          "grey and black leopard-print faux-fur leg warmers"
+        ],
+        "footwear": "black flat strappy sandals, one of which is removed to reveal her bare foot",
+        "accessories": [
+          "chunky white beaded necklace with a silver anchor pendant",
+          "silver rings"
+        ],
+        "action_uses": "left sandal"
+      },
+      "pick": {
+        "id": "W34f1dea",
+        "item": "gym/_ (85).jpeg",
+        "why": "This white halter top with cutout and tight shorts matches the revealing summer silhouette and outdoor park setting, while strappy sandals accommodate the unbuckling and removal action.",
+        "outfit_words": null,
+        "footwear_words": "black flat strappy sandals"
+      },
+      "outfit": "batches/elena-plantest/outfits/outfit-white-halter-top-athletic-shorts-set.jpeg"
+    }
+  ],
+  "_plan": {
+    "character": "characters/elena/elena.json",
+    "catalog": "wardrobe/catalog.json",
+    "usd": 0.0244
+  }
+}

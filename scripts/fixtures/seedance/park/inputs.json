@@ -1,0 +1,51 @@
+{
+ "run": "elena-remake-8654-park",
+ "clip": {
+  "name": "IMG_8654.MP4",
+  "seconds": 10.942,
+  "hasSound": true,
+  "path": "/Users/daniel/Downloads/Telegram Desktop/New Folder With Items/IMG_8654.MP4"
+ },
+ "images": [
+  {
+   "name": "face-ref.png",
+   "width": 2424,
+   "height": 2617,
+   "path": "elena-references/face-ref.png",
+   "realFace": true
+  },
+  {
+   "name": "side-angle.png",
+   "width": 1254,
+   "height": 1254,
+   "path": "elena-references/side-angle.png",
+   "realFace": true
+  },
+  {
+   "name": "body-ref.png",
+   "width": 2357,
+   "height": 2560,
+   "path": "elena-references/body-ref.png",
+   "realFace": true
+  },
+  {
+   "name": "outfit-white-crop-top-denim-shorts.jpeg",
+   "width": 675,
+   "height": 1200,
+   "path": "elena-references/outfit-white-crop-top-denim-shorts.jpeg"
+  }
+ ],
+ "voice": {
+  "name": "elena-english.mp3",
+  "seconds": 23.876,
+  "path": "elena-references/elena-english.mp3"
+ },
+ "notes": "The woman is the one in the pictures: her face from the two face sheets, her body from the body turnaround. She wears the outfit from the outfit picture, never the clothes she wears in the clip. The black bikini in the body picture is a body reference only and never appears. Her voice timbre and accent come from the voice clip. Copy the clip exactly: the same setting, camera, framing, action and timing, as one continuous take with no cuts. No music. Footwear: chunky black platform sandals, described in words because they are not in the outfit picture; the camera person slips one off her foot exactly as in the clip. No leg warmers. Her bare feet match the body turnaround.",
+ "duration": 11,
+ "durationNote": "requested",
+ "ratio": "9:16",
+ "resolution": "720p",
+ "voiceMode": "accent",
+ "accentV2": "Spanish",
+ "speakerV2": "Elena"
+}

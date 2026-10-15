@@ -1,0 +1,14 @@
+{
+  "status": "pass",
+  "target": "2.5",
+  "checks": {
+    "failed": 0,
+    "warned": 2
+  },
+  "failed": [],
+  "warnings": [
+    "ch 45: negative constraint 'without leg warmers' \u2014 Seedance honours negatives only for subtitles and audio; there is no negative-prompt parameter",
+    "ch 56: 892 words for a 11s video; above the 165-500 band derived from BytePlus's own examples (there is no official limit)"
+  ],
+  "words": 892
+}

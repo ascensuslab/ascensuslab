@@ -1,0 +1,8 @@
+language: en
+speakers: SPEAKER 1 = off-screen; young adult male voice, friendly, mid-pitch; SPEAKER 2 = young woman with dark hair and a grey hoodie; young adult female voice, soft, friendly
+[00:01.00-00:02.90] SPEAKER 1: "Excuse me, do you mind if I sit here?"
+[00:03.00-00:04.20] SPEAKER 2: "Yeah, go ahead."
+[00:04.50-00:06.00] SPEAKER 1: "You look really good."
+[00:06.10-00:08.00] SPEAKER 2: "You know I'm 19."
+[00:08.10-00:09.10] SPEAKER 1: "Yeah, I still said it."
+[00:09.20-00:10.90] SPEAKER 2: "Then get up, walk me home then."

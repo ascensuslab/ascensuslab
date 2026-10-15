@@ -1,0 +1,8 @@
+language: en
+speakers: SPEAKER 1 = off-screen; young adult male voice, low pitch, calm; SPEAKER 2 = young woman in a white tank top and denim shorts; young adult female voice, mid pitch, clear
+[00:00.00-00:03.80] SPEAKER 1: "Uh, what are you wearing?"
+[00:04.00-00:06.00] SPEAKER 2: "What? What's wrong with it?"
+[00:06.00-00:07.80] SPEAKER 1: "My brother and his friends are here."
+[00:07.80-00:08.80] SPEAKER 2: "So what?"
+[00:08.80-00:09.80] SPEAKER 1: "You got to go."
+[00:09.80-00:10.90] SPEAKER 2: "Are you serious?"

@@ -1,0 +1,13 @@
+{
+  "status": "pass",
+  "target": "2.5",
+  "checks": {
+    "failed": 0,
+    "warned": 1
+  },
+  "failed": [],
+  "warnings": [
+    "ch 56: 902 words for a 11s video; above the 165-500 band derived from BytePlus's own examples (there is no official limit)"
+  ],
+  "words": 902
+}

@@ -1,0 +1,24 @@
+You are listening to ONE reference audio file that will be uploaded to Seedance (a video
+generator) as @Audio N. The prompt writer needs to know what it is and what it sounds like.
+Reply with JSON only, this exact shape:
+
+{"kind": "voice|music|ambience|sfx|mixed",
+ "voice": {"gender": "female|male|unclear",
+           "age": "child|teen|young adult|adult|middle-aged|elderly|unclear",
+           "pitch": "low|mid-low|mid|mid-high|high",
+           "texture": "<2-4 adjectives: warm, grainy, breathy, nasal, clear, raspy, bright, dry...>",
+           "pace": "slow|measured|conversational|fast",
+           "accent": "<region or 'neutral'>",
+           "language": "<name or 'none'>"} | null,
+ "music": {"genre": "...", "tempo": "slow|mid|fast|<bpm>", "mood": "...", "instruments": "..."} | null,
+ "ambience": "<what the environment sounds like>" | null,
+ "speech": "<the words spoken, verbatim, or empty>",
+ "confidence": {"kind": 0-1, "gender": 0-1, "age": 0-1, "accent": 0-1, "language": 0-1},
+ "seconds": <float>}
+
+Rules: report only what is audible — never guess a name, never invent words, never describe a
+scene you cannot hear. "voice" is null when nobody speaks or sings intelligibly; "music" is null
+when there is no music; "ambience" is null when there is no environmental sound worth naming.
+"speech" is verbatim in its own language with its punctuation (? for a question, ! for an
+exclamation); sung lyrics count when intelligible. "unclear" is a valid answer for any voice
+trait; confidence is your honest 0-1 estimate per field.

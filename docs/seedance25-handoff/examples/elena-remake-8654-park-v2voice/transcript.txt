@@ -1,0 +1,5 @@
+language: en
+speakers: SPEAKER 1 = pink-haired woman sitting on a picnic table; young adult female voice, soft, gentle; SPEAKER 2 = off-screen; young adult male voice, low pitch, quiet
+[00:02.00-00:03.80] SPEAKER 1: "Are you okay?"
+[00:04.80-00:06.00] SPEAKER 2: "Yeah, sorry, I just..."
+[00:09.00-00:10.50] SPEAKER 1: "I like that."

@@ -203,15 +203,19 @@ export const LIST_HEAD = ["", "Run", "Character", "Result", "Spent", "Started", 
 function ListRow({ r, a }: { r: HistRun; a: ViewActions }) {
   const c = rowCells(r);
   const open = c.multi && a.expanded.has(r.id);
+  // a one-output run has nothing to expand: its row opens the output in the lightbox (Daniel, 2026-10-15: "in History
+  // I can't click when the video is only one video … it just stays small")
+  const single = !c.multi ? (r.tiles.find((t) => t.state === "done" && !!t.url) ?? null) : null;
+  const act = c.multi ? () => a.onToggle(r) : single ? () => a.onOpenTile(r, single) : undefined;
   return (
     <div className="hh-item" data-run={r.short} data-source={r.source}>
       <div
-        className={`hh-row${c.multi ? " multi" : ""}`}
-        role={c.multi ? "button" : undefined}
-        tabIndex={c.multi ? 0 : undefined}
+        className={`hh-row${c.multi ? " multi" : single ? " single" : ""}`}
+        role={act ? "button" : undefined}
+        tabIndex={act ? 0 : undefined}
         aria-expanded={c.multi ? open : undefined}
-        onClick={c.multi ? () => a.onToggle(r) : undefined}
-        onKeyDown={c.multi ? (e) => e.key === "Enter" && a.onToggle(r) : undefined}
+        onClick={act}
+        onKeyDown={act ? (e) => e.key === "Enter" && act() : undefined}
       >
         <div className="hh-thumbs">
           {c.thumbs.map((t) => (
