@@ -191,7 +191,7 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
   check("(g) the panel's words, in order", txt(panel).split("|").filter((x) => x.trim()), [
     "Details", "Hide", "Wan 3.0 · one call", "fde5/c-002", "Made from", "Clip", "clip01.mp4 · 0:12", "Face", "Elena/Valentine", "Info",
     "Run", "fde5", "Date", "7 Oct", "Output", "720 × 1280 · 9:16", "Length", "0:12", "Cost", "≈ $0.78 · your key", "File", "output_0.mp4",
-    "Plays the original file; the download is that file, never re-encoded.", "Download original", "MP4", "Open workflow", "Copy id", "Ask the agent",
+    "Plays the original file; the download is that file, never re-encoded.", "Download original", "MP4", "Open workflow", "Copy id",
   ]);
   check("(g) Open workflow → the workflow", count(panel, 'href="/workflows/abc"'), 1);
   check("(g) the file's words: the type alone, or with its size", [fileMetaOf({ type: "MP4" }), fileMetaOf({ type: "MP4", bytes: 13_400_000 }), fileMetaOf({ type: "PNG", bytes: 412_000 })], ["MP4", "MP4 · 13.4 MB", "PNG · 412 KB"]);
@@ -222,7 +222,7 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
   ], [
     0,
     ["Details", "Hide", "@sofia.lux", "On Trending", "Reel", "Platform", "Instagram", "Region", "United States", "Views", "4.1M", "Status", "Recreated", "Tags", "#grwm #mirror",
-      "The original reel, as it was posted.", "Download original", "MP4", "Open original", "Copy id", "Ask the agent"],
+      "The original reel, as it was posted.", "Download original", "MP4", "Open original", "Copy id"],
     1,
   ]);
   // U6 (2026-10-12): an item's own poster (a reel's still on the agency's storage) feeds the stage and every thumb — a

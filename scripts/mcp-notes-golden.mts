@@ -317,7 +317,7 @@ const sc = (r: Any) => (r?.structuredContent ?? {}) as Any;
   check("B generate_video tells `note` from `notes`", /Unlike the `notes` input, the prompt writer never reads it/.test(tools.find((t) => t.name === "generate_video").inputSchema.properties.note.description));
   check("B list_jobs takes sent (optional boolean); get_job / list_jobs say sent and notes",
     tools.find((t) => t.name === "list_jobs").inputSchema.properties.sent?.type === "boolean" && /sent/.test(tools.find((t) => t.name === "get_job").description) &&
-      /notes/.test(tools.find((t) => t.name === "get_job").description) && /sent: true/.test(tools.find((t) => t.name === "list_jobs").description));
+      /note/.test(tools.find((t) => t.name === "get_job").description) && /sent/.test(tools.find((t) => t.name === "list_jobs").description));
   const named = JSON.stringify(list).match(/.{40}atlas.{40}/i)?.[0];
   check("B no provider name anywhere in tools/list (all 80: names, titles, descriptions, schemas)", !PROVIDER.test(JSON.stringify(list)), named);
   await client.close();
@@ -422,15 +422,15 @@ const sc = (r: Any) => (r?.structuredContent ?? {}) as Any;
   const h = await harness(db);
   await h.call("mark_sent", { generation_ids: [WAN] });
   await h.call("set_job_note", { generation_id: WAN, note: "Adam liked c-014" });
-  const g = sc(await h.call("get_job", { id: WAN }));
+  const g = sc(await h.call("get_job", { id: WAN, full: true }));
   check("E get_job: sent {at, by, name} and notes {note, by, name, pairs} (no UI author line)",
     g.sent?.by === "agent" && g.sent?.name === "mac" && typeof g.sent?.at === "string" &&
       same(g.notes, { note: "Adam liked c-014", by: "agent", name: "mac", pairs: [
         { label: "Notes", value: "she waves at the end" }, { label: "Extra instruction", value: "soft natural daylight" }, { label: "Outfit", value: "gym top" },
       ] }), { sent: g.sent, notes: g.notes });
-  const plain = sc(await h.call("get_job", { id: SWAP }));
-  const al = sc(await h.call("get_job", { id: ALREADY }));
-  const sl = sc(await h.call("get_job", { id: SLIDE }));
+  const plain = sc(await h.call("get_job", { id: SWAP, full: true }));
+  const al = sc(await h.call("get_job", { id: ALREADY, full: true }));
+  const sl = sc(await h.call("get_job", { id: SLIDE, full: true }));
   check("E get_job on a plain row: sent null, notes null; the owner's mark reads by \"user\"; a slide's notes = its pose",
     plain.sent === null && plain.notes === null && same(al.sent, USER_MARK) && same(sl.notes?.pairs, [{ label: "Pose", value: "She laughs and fixes her hair." }]), { plain, al: al.sent, sl: sl.notes });
   const ids = (r: Any) => (sc(r).jobs as Any[]).map((j) => j.id).sort();

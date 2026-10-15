@@ -55,9 +55,6 @@ const nextConfig: NextConfig = {
     "/api/workflows": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/webhooks/runpod": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/swap/status": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    // The in-app agent (Hairline A3, 2026-10-13): its turn runs the MCP's tools in-process (trim, the model runs, the
-    // trending copies, posters) and its own eye (view_frames: ffmpeg stills, sharp) — the same binaries as /api/mcp/*
-    "/api/agent": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
   },
   // R4 flip: the redesign moved from the /next preview routes to the bare
   // routes. Old bookmarks keep working. (Redirects run before middleware, so

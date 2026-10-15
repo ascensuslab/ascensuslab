@@ -64,6 +64,11 @@ export const TR_COPY = {
   selectNonePhone: "Tap reels to select them",
   selectAll: (n: number) => `Select all ${n.toLocaleString("en-US")}`,
   clear: "Clear",
+  /** R1 addendum (2026-10-15, Daniel: "I select, Copy ids, and transfer my selection to my agent"): the set's ids, one a
+   *  line; "Copied" for 1.4 s — the lightbox's Copy id words (lightboxModel LB_COPY) */
+  copyIds: "Copy ids",
+  copyIdsTip: "Copy the selected reels' ids, one per line — paste them to Claude (get_trending_item takes them)",
+  copied: "Copied",
   copySet: (n: number) => (n > 0 ? `Copy ${n.toLocaleString("en-US")} ${n === 1 ? "reel" : "reels"}…` : "Copy…"),
   selectTile: (handle: string) => `Select ${handle}`,
   unselectTile: (handle: string) => `Unselect ${handle}`,
@@ -669,6 +674,10 @@ export function setBarOf(selected: ReadonlySet<string>, rows: readonly ReelRow[]
   const picked = rows.filter((r) => selected.has(r.item.id) && selectable(r)).sort(newest);
   return { rows: picked, hidden: picked.filter((r) => !shownIds.has(r.item.id)).length, allN: shown.filter(selectable).length };
 }
+/** Copy ids (R1 addendum): the set's ids as the app shows them (the agency's: "-1004285810078:3492",
+ *  "profile:instagram:DeaTVSPP0SO"), one a line, in the set's order (newest first) */
+export const setIdsText = (rows: readonly ReelRow[]): string => rows.map((r) => r.item.id).join("\n");
+
 /** Select all: every selectable reel the filters leave, added to what is selected */
 export const selectAllOf = (selected: ReadonlySet<string>, shown: readonly ReelRow[]): Set<string> => new Set([...selected, ...shown.filter(selectable).map((r) => r.item.id)]);
 /** a click on a tile in Select mode */

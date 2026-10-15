@@ -81,7 +81,13 @@ function lightboxItems(r: ReviewRow, name: string): LbItem[] {
     }
   }
   if (r.kind === "results") for (const it of r.items as ResultsItem[]) for (const o of it.outputs) if (o.status === "done") add(o.id, o.url, o.id, o.poster);
-  if (r.kind === "custom") for (const it of r.items as CustomItem[]) if (it.media) add(`${it.key}:source`, it.media.url, splitLabel(it.label).id, it.media.poster, it.media.seconds);
+  if (r.kind === "custom") {
+    for (const it of r.items as CustomItem[]) {
+      // R1: a mark item's pair opens too, before its media (the card's order: the source, then the result)
+      if (it.pair) add(`${it.key}:pair`, it.pair.url, splitLabel(it.label).id, it.pair.poster, undefined, { sub: it.pair.label ?? "Source" });
+      if (it.media) add(`${it.key}:source`, it.media.url, splitLabel(it.label).id, it.media.poster, it.media.seconds, it.meta ? { sub: it.meta } : {});
+    }
+  }
   return out;
 }
 

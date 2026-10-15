@@ -22,6 +22,10 @@ import {
   DECISION_COLUMNS,
   effectiveOutfit,
   keepsFailing,
+  MARK_FILTERS,
+  MARK_WORDS,
+  markLine,
+  markOf,
   noAria,
   outfitOptions,
   placeOf,
@@ -29,6 +33,7 @@ import {
   pressPick,
   pressRank,
   pressSide,
+  pressMark,
   pressYesNo,
   REVIEW_COPY,
   resultsColumns,
@@ -40,7 +45,7 @@ import {
   YES_NO,
   type DecisionColumnKey,
 } from "@/lib/reviews/logic";
-import type { CompareItem, CustomItem, ItemDecision, PlanItem, ResultOutput, ResultsItem, ReviewRow, SourcesItem } from "@/lib/reviews/types";
+import { MARKS, type CompareItem, type CustomItem, type ItemDecision, type MarkWord, type PlanItem, type ResultOutput, type ResultsItem, type ReviewRow, type SourcesItem } from "@/lib/reviews/types";
 
 export type TemplateProps = {
   r: ReviewRow;
@@ -585,12 +590,108 @@ function CustomRow({ it, p }: { it: CustomItem; p: TemplateProps }) {
   );
 }
 
+// ── R1 (2026-10-15): a media list with marks — the custom "mark" item (docs/MCP_CHEATSHEET.md). The Results review is the
+// model (Daniel's own pages in the 14–15 Oct session: "source beside result, sound on hover, click anywhere to select"):
+// the pair (left, e.g. the source) beside the media (right, the result), each plays WITH SOUND on hover (VideoStill's
+// `sound` — a browser that refuses unmuted play plays it muted), a click anywhere on the card marks it Good (again =
+// clear), the three marks Good · Needs fix · Skip under it, the owner's note field always there. A filter above the
+// grid (All · To mark · Good · Needs fix · Skip) and "3 good · 2 need a fix" beside it. The phone: a ▶ per media.
+function MarkCell({ m, tag, side, hover, setHover, phone, onBig, alt }: {
+  m: { url: string; poster?: string };
+  tag: string | null;
+  side: "pair" | "media";
+  hover: "pair" | "media" | null;
+  setHover: (s: "pair" | "media" | null) => void;
+  phone: boolean;
+  onBig: () => void;
+  alt: string;
+}) {
+  const [play, setPlay] = useState(false);
+  const video = isVideo(m.url);
+  return (
+    <div className="rv-mcell" onMouseEnter={() => setHover(side)} onMouseLeave={() => setHover(null)} data-side={side}>
+      {video ? (
+        <VideoStill src={m.url} poster={m.poster ?? null} thumbWidth={400} hoverPlay playing={phone ? play : hover === side} touchPlay={phone} sound />
+      ) : (
+        <Media url={m.url} poster={m.poster} alt={alt} />
+      )}
+      {tag && <span className="rv-tag">{tag}</span>}
+      <button type="button" className="rv-mbig" title={REVIEW_COPY.openBig(alt)} aria-label={REVIEW_COPY.openBig(alt)} onClick={(e) => { e.stopPropagation(); onBig(); }}>
+        {Icon.chevR(10)}
+      </button>
+      {video && phone && (
+        <button type="button" className="rv-play" aria-label={`${play ? "Pause" : "Play"} ${alt}`} aria-pressed={play} data-play
+          onClick={(e) => { e.stopPropagation(); setPlay((x) => !x); }}>
+          <span>{play ? Icon.pause(9) : Icon.play(9)}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function MarkCard({ it, p }: { it: CustomItem; p: TemplateProps }) {
+  const d = dec(p.r, it.key);
+  const m = markOf(d);
+  const { id } = splitLabel(it.label);
+  const [hover, setHover] = useState<"pair" | "media" | null>(null);
+  const [note, setNote] = useState(d.note ?? "");
+  const press = (w: MarkWord) => !p.locked && p.mark({ [it.key]: pressMark(d, w) });
+  const media = it.media!;
+  return (
+    <div className={`rv-card rv-mark ${m ?? "todo"}`} data-item={it.key} data-mark={m ?? "todo"}
+      onClick={() => press("good")} role="group" aria-label={it.label}>
+      <div className={`rv-mmedia${it.pair ? " two" : ""}`}>
+        {it.pair && <MarkCell m={it.pair} tag={it.pair.label ?? "Source"} side="pair" hover={hover} setHover={setHover} phone={p.phone} onBig={() => p.openBig(`${it.key}:pair`)} alt={`${id} · ${it.pair.label ?? "source"}`} />}
+        <MarkCell m={media} tag={it.pair ? "Result" : null} side="media" hover={hover} setHover={setHover} phone={p.phone} onBig={() => p.openBig(`${it.key}:source`)} alt={id} />
+        {m === "good" && <span className="rv-pkd" aria-hidden="true">{Icon.tick(13, 3)}</span>}
+      </div>
+      <div className="rv-mtext">
+        <span className="rv-mlab"><CopyId id={id} /><span className="pl">{placeOf(it.label)}</span></span>
+        {it.meta && <span className="mt">{it.meta}</span>}
+      </div>
+      <div className="rv-marks" role="radiogroup" aria-label={`Mark ${it.label}`} onClick={(e) => e.stopPropagation()}>
+        {MARKS.map((w) => (
+          <button key={w} type="button" role="radio" className={w} aria-checked={m === w} disabled={p.locked} onClick={() => press(w)} data-mark-button={w}>
+            {MARK_WORDS[w]}
+          </button>
+        ))}
+      </div>
+      <textarea className="rv-note" placeholder={REVIEW_COPY.noteToAgent} aria-label={`${REVIEW_COPY.noteToAgent} · ${it.label}`} value={note} readOnly={p.locked}
+        onClick={(e) => e.stopPropagation()} onChange={(e) => setNote(e.target.value)}
+        onBlur={() => note !== (d.note ?? "") && !p.locked && p.mark({ [it.key]: { ...d, note: note || undefined } })} data-note />
+    </div>
+  );
+}
+
+export function MarkList({ p, items }: { p: TemplateProps; items: CustomItem[] }) {
+  const [filter, setFilter] = useState<(typeof MARK_FILTERS)[number]["key"]>("all");
+  const of = (k: (typeof MARK_FILTERS)[number]["key"]) =>
+    items.filter((it) => (k === "all" ? true : k === "todo" ? !markOf(dec(p.r, it.key)) : markOf(dec(p.r, it.key)) === k));
+  const shown = of(filter);
+  const empty = shown.length ? null : MARK_FILTERS.find((f) => f.key === filter)!.empty;
+  const line = markLine(p.r);
+  return (
+    <div className={p.phone ? "rv-mbody phone" : "rv-sbody rv-mbody"} data-mark-grid>
+      <div className="rv-sfilter">
+        <Segmented label="Show" value={filter} onChange={(k) => setFilter(k as typeof filter)}
+          items={MARK_FILTERS.map((f) => ({ key: f.key, label: f.label, count: of(f.key).length || undefined }))} />
+        {line && <span className="rv-mline" data-mark-line>{line}</span>}
+      </div>
+      <div className="rv-sscroll">{empty ? <div className="rv-empty">{empty}</div> : <div className="rv-mgrid">{shown.map((it) => <MarkCard key={it.key} it={it} p={p} />)}</div>}</div>
+    </div>
+  );
+}
+
 export function CustomList(p: TemplateProps) {
   const items = p.r.items as CustomItem[];
+  const marks = items.filter((it) => it.choice === "mark");
+  // R1: a review of mark items only is the media grid; mixed, the marks come after the rows
+  if (marks.length === items.length) return <MarkList p={p} items={marks} />;
+  const rows = items.filter((it) => it.choice !== "mark");
   return p.phone ? (
-    <div className="rv-pcards">{items.map((it) => <CustomRow key={it.key} it={it} p={p} />)}</div>
+    <div className="rv-pcards">{rows.map((it) => <CustomRow key={it.key} it={it} p={p} />)}{marks.map((it) => <MarkCard key={it.key} it={it} p={p} />)}</div>
   ) : (
-    <div className="rv-list">{items.map((it) => <CustomRow key={it.key} it={it} p={p} />)}</div>
+    <div className="rv-list">{rows.map((it) => <CustomRow key={it.key} it={it} p={p} />)}{marks.length > 0 && <div className="rv-mgrid">{marks.map((it) => <MarkCard key={it.key} it={it} p={p} />)}</div>}</div>
   );
 }
 

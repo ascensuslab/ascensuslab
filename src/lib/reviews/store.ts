@@ -23,6 +23,7 @@ import {
   REVIEW_LIMITS,
   isUuid,
   validateItems,
+  type CustomItem,
   type Decisions,
   type DecisionsPatch,
   type ItemDecision,
@@ -36,7 +37,7 @@ import {
   type ReviewStatus,
   type Settings,
 } from "@/lib/reviews/types";
-import { capFit, columnOf, countsOf, customDone, effectiveOutfit, fieldsNow, markKeys, planEstimate, KIND_LABEL, shortRun } from "@/lib/reviews/logic";
+import { capFit, columnOf, countsOf, customDone, effectiveOutfit, fieldsNow, markKeys, markOf, planEstimate, KIND_LABEL, shortRun } from "@/lib/reviews/logic";
 import { runShortId } from "@/lib/displayIds";
 
 type Obj = Record<string, unknown>;
@@ -289,8 +290,11 @@ function checkMark(r: ReviewRow, key: string, m: ItemDecision): string | null {
   if (r.kind === "sources" && m.decision && m.decision !== "use" && m.decision !== "skip") return `${key}: use or skip`;
   if (r.kind === "compare" && m.pick && !["before", "after", "neither"].includes(m.pick)) return `${key}: before, after or neither`;
   if (r.kind === "custom") {
-    const it = r.items.find((x) => x.key === key);
-    const ids = new Set(it && "options" in it ? it.options.map((x) => x.id) : []);
+    const it = r.items.find((x) => x.key === key) as CustomItem | undefined;
+    // R1: a mark item takes good / fix / skip (+ a note); the other custom choices never take those words
+    if (it?.choice === "mark" && m.decision && !["good", "fix", "skip"].includes(m.decision)) return `${key}: good, fix or skip`;
+    if (it && it.choice !== "mark" && (m.decision === "good" || m.decision === "fix")) return `${key}: good / fix is for a mark item`;
+    const ids = new Set(it ? (it.options ?? []).map((x) => x.id) : []);
     if (m.pick && !ids.has(m.pick)) return `${key}: "${m.pick}" is not one of its options`;
     if (m.rank && m.rank.some((x) => !ids.has(x))) return `${key}: the ranking names an option it does not have`;
     if (m.rank && new Set(m.rank).size !== m.rank.length) return `${key}: an option is ranked twice`;
@@ -621,7 +625,10 @@ export function agentView(r: ReviewRow): Obj {
   } else if (r.kind === "custom") {
     items = r.items.map((it) => {
       const m = per(it.key);
-      return { key: it.key, label: it.label, ...(m.rank ? { rank: m.rank } : {}), ...(m.pick ? { pick: m.pick } : {}), ...(m.decision ? { decision: m.decision } : {}), done: "options" in it ? customDone(it, m) : false, ...(m.note ? { note: m.note } : {}) };
+      const c = it as CustomItem;
+      // R1: a mark item answers its mark (good · fix · skip, null while unmarked) and the owner's note
+      if (c.choice === "mark") return { key: c.key, label: c.label, mark: markOf(m), done: markOf(m) !== null, ...(m.note ? { note: m.note } : {}) };
+      return { key: it.key, label: it.label, ...(m.rank ? { rank: m.rank } : {}), ...(m.pick ? { pick: m.pick } : {}), ...(m.decision ? { decision: m.decision } : {}), done: customDone(c, m), ...(m.note ? { note: m.note } : {}) };
     });
   } else {
     items = r.items.map((it) => {

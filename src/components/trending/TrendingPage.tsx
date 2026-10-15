@@ -94,6 +94,7 @@ import {
   regionsOf,
   selectAllOf,
   setBarOf,
+  setIdsText,
   shortName,
   statusOfRow,
   tileOf,
@@ -784,7 +785,7 @@ export default function TrendingPage() {
           {sheetBody}
         </FilterSheetFrame>
       )}
-      {phone && selOn && <PhoneSelBar n={bar.rows.length} price={setPrice} onClear={clearSel} onCopy={() => setCopyOpen(true)} />}
+      {phone && selOn && <PhoneSelBar n={bar.rows.length} ids={setIdsText(bar.rows)} price={setPrice} onClear={clearSel} onCopy={() => setCopyOpen(true)} />}
       {sheetOn && (
         <CopySheet mode="set" reels={copyReels} placement="page" phone={phone} characterHint={char?.id ?? null} onClose={() => setCopyOpen(false)} onQueued={onQueued} onRemove={dropPick} />
       )}

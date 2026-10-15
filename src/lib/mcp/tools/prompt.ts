@@ -145,7 +145,7 @@ export function registerPromptWith(server: McpServer, ctx: McpCtx, deps: PromptD
       description:
         "The Gemini analysis WITHOUT generating: builds the Wan 3.0 job server-side (the character's pictures or your ref_assets " +
         "picks, outfit, background, misc), lets Gemini watch the clip (≈ $0.01 on the app's key; refused once the token's daily " +
-        "cap is reached), and composes the exact prompt the owner's templates make — you never write the prompt, only notes / extra. " +
+        "cap is reached), and composes the exact prompt the owner's templates make from your notes / extra. " +
         "Answers {ready, prompt, blockers (fix before generating), warnings (Gemini's notes on its answer — read them), targets " +
         "(who replaces whom), analysis, usd {analysis, est_video, est_total}, uploads_order (@Video1, @Image1…), clip_seconds, " +
         "settings}. Nothing is submitted; adjust notes / extra and call again, or call generate_video with the same fields. " +

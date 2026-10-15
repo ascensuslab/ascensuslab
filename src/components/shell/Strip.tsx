@@ -157,7 +157,7 @@ export default function Strip({ pathname, name, email, reviewsWaiting = 0 }: {
   const slots = usePhoneSlots();
   const [menuOpen, setMenuOpen] = useState(false);
   const [palette, setPalette] = useState(false);
-  // the text Search opens with (openSearch(prefill) — the lightbox's "Ask the agent", slice A2); "" from the field / ⌘K
+  // the text Search opens with (openSearch(prefill)); "" from the field / ⌘K
   const [prefill, setPrefill] = useState("");
   const [openId, setOpenId] = useState(0); // a new open with new text remounts it
   // a navigation closes both (state adjusted while rendering, React's "storing information from previous renders")

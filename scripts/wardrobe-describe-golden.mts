@@ -56,7 +56,7 @@ const req = S.describeRequestOf("https://storage.realstagram.ai/wardrobe/u/outfi
 const msg0 = req.messages[0]!.content as { type: string; text?: string; source?: { url: string } }[];
 const schema = (req.output_config as unknown as { format: { schema: typeof W.DESCRIBE_SCHEMA } }).format.schema;
 check("C the picture (the model's copy) then the instruction; thinking off; the agent's model", [msg0.map((b) => b.type), msg0[0]!.source!.url, req.thinking, req.max_tokens, req.model], [
-  ["image", "text"], "https://storage.realstagram.ai/wardrobe/u/outfit/x.jpg.agent.jpg", { type: "disabled" }, 700, (await import("@/lib/agent/model")).AGENT_MODEL,
+  ["image", "text"], "https://storage.realstagram.ai/wardrobe/u/outfit/x.jpg.agent.jpg", { type: "disabled" }, 700, (await import("@/lib/haiku/model")).HAIKU_MODEL,
 ]);
 check("C the instruction names the MCP label shape and the one-line rule (garment-first, no brand, no person, ≤ 120)", [
   msg0[1]!.text!.includes(W.LABEL_SHAPE_WORDS), /ONE line of at most 120 characters, garment-first/.test(msg0[1]!.text!), /no brand names, no person/.test(msg0[1]!.text!), msg0[1]!.text!.includes("white ribbed tee, light denim shorts, white sneakers"),
@@ -116,7 +116,7 @@ const r5 = await S.describeOutfit(admin, base, { create, picture: pic });
 const p5 = ups[0]?.patch ?? {};
 check("E described: ONE call → the line + the labels (tags lifted into their column) + the model + the cost, in one write", [
   r5.status, calls, ups.length, p5.description, p5.description_model, p5.labels, p5.tags, typeof p5.labelled_at, Number(p5.description_cost_usd) > 0, r5.cost_usd === p5.description_cost_usd,
-], ["described", 1, 1, "white tee, blue jeans", (await import("@/lib/agent/model")).AGENT_MODEL, { name: "x", garments: ["white tee"] }, ["tee", "white"], "string", true, true]);
+], ["described", 1, 1, "white tee, blue jeans", (await import("@/lib/haiku/model")).HAIKU_MODEL, { name: "x", garments: ["white tee"] }, ["tee", "white"], "string", true, true]);
 ups.length = 0;
 const r6 = await S.describeOutfit(admin, { ...base, description: "old line" }, { create, picture: pic, force: true });
 check("E force: a described item is described again", [r6.status, calls, ups.length], ["described", 2, 1]);

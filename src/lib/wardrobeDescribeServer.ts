@@ -3,10 +3,10 @@
 //   describeOutfit(admin, item, { force?, create? })
 //     skipped   it has a description already (unless force)
 //     derived   it has phase-al labels → the line from them, free (description_model "labels", cost 0)
-//     described no labels → ONE Claude Haiku 5.5 call on the picture (sight.ts modelPictureUrl — ≤ IMAGE_EDGE: a resized sibling,
+//     described no labels → ONE Claude Haiku 5.5 call on the picture (haiku/sight.ts modelPictureUrl — ≤ IMAGE_EDGE: a resized sibling,
 //               never a big original), strict JSON { labels (the MCP wardrobe_label shape), description }; writes
 //               the labels + tags (readWardrobeLabels, mode set — tags lifted into their column) AND the four
-//               description columns (cost = cost.ts's Haiku table, app spend)
+//               description columns (cost = haiku/cost.ts's table, app spend)
 //     failed    the picture could not be read / the call failed / no usable answer — one log line, nothing written
 //   describeSoon(admin, item)  the upload hooks: waits up to 3 s for it, else finishes in after(); never throws
 //   describeLater(admin, items) the pick: the undescribed candidates, in after() (derived ones all; model calls ≤ 8)
@@ -15,9 +15,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { AGENT_MODEL, agentClient } from "@/lib/agent/provider";
-import { usageCostUsd, type UsageLike } from "@/lib/agent/cost";
-import { modelPictureUrl } from "@/lib/agent/sight";
+import { HAIKU_MODEL, haikuClient } from "@/lib/haiku/client";
+import { usageCostUsd, type UsageLike } from "@/lib/haiku/cost";
+import { modelPictureUrl } from "@/lib/haiku/sight";
 import { readWardrobeLabels } from "@/lib/wardrobeServer";
 import type { WardrobeItem } from "@/lib/wardrobe";
 import { DERIVED_MODEL, DESCRIBE_INSTRUCTION, DESCRIBE_MAX_TOKENS, DESCRIBE_SCHEMA, descriptionOfLabels, hasLabels, needsDescription, readDescribeAnswer } from "@/lib/wardrobeDescribe";
@@ -31,7 +31,7 @@ export type DescribeResult =
 /** the request (pure — the golden pins it): the picture, then the instruction; thinking off, the strict schema */
 export function describeRequestOf(pictureUrl: string): Anthropic.MessageCreateParamsNonStreaming {
   return {
-    model: AGENT_MODEL,
+    model: HAIKU_MODEL,
     max_tokens: DESCRIBE_MAX_TOKENS,
     thinking: { type: "disabled" },
     output_config: { effort: "low", format: { type: "json_schema", schema: DESCRIBE_SCHEMA as unknown as Record<string, unknown> } },
@@ -62,7 +62,7 @@ export async function describeOutfit(admin: SupabaseClient, item: Item, opts: { 
   }
   const pic = await (opts.picture ?? modelPictureUrl)(item.url);
   if (!pic) return { status: "failed", description: null, cost_usd: 0, why: "the picture could not be read" };
-  const create: DescribeCreate = opts.create ?? ((p) => agentClient().messages.create(p));
+  const create: DescribeCreate = opts.create ?? ((p) => haikuClient().messages.create(p));
   let res: Awaited<ReturnType<DescribeCreate>>;
   try {
     res = await create(describeRequestOf(pic));
@@ -78,7 +78,7 @@ export async function describeOutfit(admin: SupabaseClient, item: Item, opts: { 
   const next = Object.keys(answer.labels).length ? readWardrobeLabels({ labels: item.labels ?? {}, tags: item.tags ?? [] }, { labels: answer.labels, mode: "set" }) : null;
   const labels = next && !("error" in next) ? next : undefined;
   if (next && "error" in next) console.error(`wardrobe describe ${item.id}: the labels were refused (${next.error}) — the line only`);
-  await writeLine(admin, item, answer.description, AGENT_MODEL, cost, labels);
+  await writeLine(admin, item, answer.description, HAIKU_MODEL, cost, labels);
   return { status: "described", description: answer.description, cost_usd: cost, labelled: !!labels };
 }
 

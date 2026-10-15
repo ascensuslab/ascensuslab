@@ -334,7 +334,7 @@ section("M H4: the big wardrobe (no enum), the id checked + one retry, the failu
   const OP = await import("@/lib/trending/outfitPick");
   const D = await import("@/components/trending/copy/useCopyData");
   const { default: Anthropic } = await import("@anthropic-ai/sdk");
-  const { usageCostUsd: usageCost } = await import("@/lib/agent/cost");
+  const { usageCostUsd: usageCost } = await import("@/lib/haiku/cost");
   const { createElement: h } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { default: CopySheet } = await import("@/components/trending/copy/CopySheet");

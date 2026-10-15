@@ -30,7 +30,7 @@
 //   Trending, the making part (H2, 2026-10-14 — round 9 CHANGES §8 "Lightbox", P-Lightbox-Trending.dc.html): a reel that
 //   can be copied (Lightbox.tsx passes `making`) gets the bottom bar (80: Open original 48 outline + the black
 //   `Copy this reel…  ≈ $0.93`) in place of the caption block; its details sheet = the handle + Done, the caption, the Reel
-//   rows (44), For (Done / Retire 36), the note, Download original OUTLINE (48), Copy id · Ask the agent (48). Copy opens
+//   rows (44), For (Done / Retire 36), the note, Download original OUTLINE (48), Copy id (48). Copy opens
 //   the Copy sheet at top 168 (the media peeks). The strip stays (swiping is not drawn — Fable's call in H2 NOTES).
 
 import { useEffect, useRef, useState } from "react";
@@ -42,8 +42,6 @@ import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, fileMetaOf, type LbDownload, type LbItem, type LbPick, type LbVariant } from "@/components/lightbox/lightboxModel";
-import { openSearch } from "@/components/search/useSearch";
-import { SEARCH_COPY } from "@/lib/search/model";
 import { CopyButton, MakingCaption, MakingFor, MakingSheet, type Making } from "@/components/trending/copy/TrendingMaking";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
 
@@ -293,22 +291,9 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             {LB_COPY.download}
             <span className="m">{item.file.type}</span>
           </button>
-          <div className="two">
-            <button type="button" className="ol big" onClick={copy} data-copy>
-              {copied === item.key ? LB_COPY.copied : LB_COPY.copy}
-            </button>
-            <button
-              type="button"
-              className="ol big"
-              data-ask-agent
-              onClick={() => {
-                onOpen(null);
-                openSearch(item.id);
-              }}
-            >
-              {SEARCH_COPY.askAgent}
-            </button>
-          </div>
+          <button type="button" className="ol big" onClick={copy} data-copy>
+            {copied === item.key ? LB_COPY.copied : LB_COPY.copy}
+          </button>
         </div>
       )}
       {sheet && making?.reel && <MakingSheet m={making} phone onClose={() => onSheet?.(false)} />}

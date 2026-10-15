@@ -656,10 +656,10 @@ const nothingCreated = () => !calls.create.length && !has("createRun") && !has("
     !(t("run_workflow").inputSchema.required ?? []).length && rp.items.maxItems === 100 && rp.concurrency.minimum === 1 && rp.concurrency.maximum === 8 &&
     rp.note.maxLength === 500 && typeof rp.preset_id.pattern === "string" && typeof rp.character_id.pattern === "string" && rp.stop_after.type === "string" &&
     rp.dry_run.type === "boolean" && rp.allow_repeat.type === "boolean" && rp.definition.type === "object", rp);
-  check("B wait_for_run: timeout_seconds ≤ 50 (default 30); cancel_run: confirm; get_run / continue_run: a UUID id",
+  check("B wait_for_run: timeout_seconds ≤ 50 (default 30); cancel_run: confirm; get_run / continue_run: an id (R1: a uuid or a short id)",
     t("wait_for_run").inputSchema.properties.timeout_seconds.maximum === 50 && t("wait_for_run").inputSchema.properties.timeout_seconds.default === 50 &&
     /47 s or more a paid step/.test(t("wait_for_run").inputSchema.properties.timeout_seconds.description) && /paid step that is waiting starts here/.test(t("wait_for_run").description) &&
-    t("cancel_run").inputSchema.properties.confirm.type === "boolean" && typeof t("get_run").inputSchema.properties.id.pattern === "string" &&
+    t("cancel_run").inputSchema.properties.confirm.type === "boolean" && t("get_run").inputSchema.properties.id.type === "string" && t("get_run").inputSchema.properties.id.minLength === 4 &&
     same(t("continue_run").inputSchema.required, ["id"]));
   check("B the descriptions say what it costs and what comes next", /Free, reads only/.test(t("list_workflows").description) && /Paid/.test(t("run_workflow").description) &&
     /dry_run/.test(t("run_workflow").description) && /wait_for_run/.test(t("run_workflow").description) && /confirm: true/.test(t("cancel_run").description) &&
@@ -776,25 +776,25 @@ const VALUES = { clip: CLIP, character: ELENA, notes: "she waves", resolution: "
 {
   reset();
   const h = await harness();
-  const none = await h.call("run_workflow", {});
-  const both = await h.call("run_workflow", { id: "builtin:video", definition: LLM_ONLY });
-  const unk = await h.call("run_workflow", { id: "builtin:nothing", inputs: GOOD });
+  const none = await h.call("run_workflow", { full: true });
+  const both = await h.call("run_workflow", { full: true, id: "builtin:video", definition: LLM_ONLY });
+  const unk = await h.call("run_workflow", { full: true, id: "builtin:nothing", inputs: GOOD });
   check("D refusals before anything: no workflow named, two named, an unknown one (the contract's words) — nothing created, no guard",
     /Say which workflow/.test(text(none)) && /not both/.test(text(both)) && text(unk) === T.WORKFLOW_WORDS.noSuchWorkflow("builtin:nothing") && nothingCreated(), [text(none), text(both), text(unk)]);
   reset();
-  const inv = await h.call("run_workflow", { definition: { ...VIDEO_DEF, steps: [{ key: "x", kind: "telepathy", with: {} }] }, inputs: GOOD });
+  const inv = await h.call("run_workflow", { full: true, definition: { ...VIDEO_DEF, steps: [{ key: "x", kind: "telepathy", with: {} }] }, inputs: GOOD });
   check("D an invalid definition → the contract's words + every problem with its path; no estimate, nothing created",
     inv.isError === true && text(inv) === `${T.WORKFLOW_WORDS.notValid(1)}\n- steps[0].kind: No node "telepathy".` && !has("estimate") && nothingCreated(), text(inv));
   reset();
-  const unknownKey = await h.call("run_workflow", { id: "builtin:video", inputs: { ...GOOD, color: "red" } });
-  const missing = await h.call("run_workflow", { id: "builtin:video", inputs: { notes: "x" } });
-  const opt = await h.call("run_workflow", { id: "builtin:video", inputs: { ...GOOD, resolution: "4k" } });
+  const unknownKey = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: { ...GOOD, color: "red" } });
+  const missing = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: { notes: "x" } });
+  const opt = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: { ...GOOD, resolution: "4k" } });
   check("D bad values: an unknown key, the required ones missing (named), a select out of its options — no estimate, nothing created",
     /^Not run — fix these:\n- values\.color: No input "color"/.test(text(unknownKey)) && text(missing) === 'Not run — fix these:\n- values.clip: "clip" needs a value.\n- values.character: "character" needs a value.\n(get_workflow lists the inputs.)' &&
     /values\.resolution: "resolution" is one of 480p, 720p/.test(text(opt)) && !has("estimate") && nothingCreated(), [text(unknownKey), text(missing), text(opt)]);
   reset();
-  const foreign = await h.call("run_workflow", { id: "builtin:video", inputs: GOOD, character_id: THEIRS });
-  const stop = await h.call("run_workflow", { id: "builtin:video", inputs: GOOD, stop_after: "compose" });
+  const foreign = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD, character_id: THEIRS });
+  const stop = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD, stop_after: "compose" });
   check("D a foreign character → refused before the values; an unknown stop_after → its words with the steps — nothing created",
     /no character with that id/.test(text(foreign)) && !log.slice(0, at("owns:") + 1).includes("presetValues") &&
     text(stop) === 'Not run: stop_after "compose" is not a step of this workflow (its steps: read, gen).' && nothingCreated(), [text(foreign), text(stop)]);
@@ -804,7 +804,7 @@ const VALUES = { clip: CLIP, character: ELENA, notes: "she waves", resolution: "
   // dry_run: the values as they would run, the steps, the estimate — nothing written, no claim read, no guard
   reset();
   const h = await harness();
-  const r = await h.call("run_workflow", { id: "builtin:video", inputs: GOOD, character_id: ELENA, dry_run: true, stop_after: "read" });
+  const r = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD, character_id: ELENA, dry_run: true, stop_after: "read" });
   const d = sc(r);
   check("D dry_run: answered with the values (defaults filled, the character's id lower case), the order, the steps, the estimate, \"Nothing was run.\"",
     r.isError !== true && d.dry_run === true && same(d.inputs, VALUES) && same(d.order, ["read", "gen"]) && d.steps.length === 2 && d.estimate.usd === 0.37 &&
@@ -816,7 +816,7 @@ const VALUES = { clip: CLIP, character: ELENA, notes: "she waves", resolution: "
   // THE ORDER and what createRun is handed
   reset();
   const h = await harness();
-  const r = await h.call("run_workflow", { id: "builtin:video", inputs: GOOD, note: "for Adam", character_id: ELENA.toUpperCase(), concurrency: 3 });
+  const r = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD, note: "for Adam", character_id: ELENA.toUpperCase(), concurrency: 3 });
   const ids = act.claimIds(["workflow", UID, "builtin:video", sha(wf.canonicalJson({ inputs: VALUES, items: [] }))], NOW0);
   check("D order: resolve → validate → values → estimate → claim (both ids) → slot → spend(estimate, \"workflow run\") → stamp → createRun → advanceRun",
     r.isError !== true && at("resolve:builtin:video") < at("validate") && at("validate") < at("presetValues:run") && at("presetValues:run") < at("estimate:0") &&
@@ -838,19 +838,19 @@ const VALUES = { clip: CLIP, character: ELENA, notes: "she waves", resolution: "
   for (const [deadline, budget] of [[NOW0 + 30_000, 25_000], [null, 40_000]] as const) {
     reset();
     const h2 = await harness({ deadlineMs: deadline });
-    await h2.call("run_workflow", { id: "builtin:video", inputs: GOOD });
+    await h2.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD });
     check(`D the advance budget: min(40 s, deadline − now − 5 s) → ${budget} ms${deadline === null ? " (no deadline: the route's 280 s)" : ""}`, has(`advanceRun:${budget}:mcp`), log);
     await h2.close();
   }
   reset();
   const h3 = await harness({ deadlineMs: NOW0 + 6_000 });
-  const late = sc(await h3.call("run_workflow", { id: "builtin:video", inputs: GOOD }));
+  const late = sc(await h3.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD }));
   check("D under 2 s left: no advance here — the run is created and the server starts it (the hint says so)", has("createRun") && !has("advanceRun") &&
     late.status === "queued" && /created; the server starts it within a minute/.test(late.hint), late);
   await h3.close();
   reset();
   const h4 = await harness({ deps: engine({ advanceRun: async () => { log.push("advanceRun:boom"); throw new Error("lease table down"); } }) });
-  const boom = await h4.call("run_workflow", { id: "builtin:video", inputs: GOOD });
+  const boom = await h4.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD });
   check("D advanceRun throws → still answered with the run (the tick takes it), never the error", boom.isError !== true && sc(boom).status === "queued" &&
     /starts it within a minute/.test(sc(boom).hint), text(boom));
   await h4.close();
@@ -860,7 +860,7 @@ const VALUES = { clip: CLIP, character: ELENA, notes: "she waves", resolution: "
   for (const [opts, words] of [[{ slot: "SLOT REFUSED (golden)" }, "SLOT REFUSED (golden)"], [{ spend: "CAP REFUSED (golden)" }, "CAP REFUSED (golden)"]] as const) {
     reset();
     const h = await harness({ guard: opts });
-    const r = await h.call("run_workflow", { id: "builtin:video", inputs: GOOD });
+    const r = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD });
     check(`D the guard refuses (${Object.keys(opts)[0]}) → its words; no stamp, no createRun, no advance`, r.isError === true && text(r) === words && !has("guard:stamp") &&
       !calls.create.length && !has("advanceRun") && ("spend" in opts ? has("guard:slot") : !has("guard:spend")), { t: text(r), log });
     await h.close();
@@ -873,7 +873,7 @@ const VALUES = { clip: CLIP, character: ELENA, notes: "she waves", resolution: "
     reset();
     for (const r of rows) st.runs.set(r.id, r);
     const h = await harness({ deps: deps ?? engine() });
-    const r = await h.call("run_workflow", { id: "builtin:video", inputs: GOOD, ...extra });
+    const r = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD, ...extra });
     await h.close();
     return r;
   };
@@ -903,16 +903,16 @@ const VALUES = { clip: CLIP, character: ELENA, notes: "she waves", resolution: "
   reset();
   const h = await harness();
   const items = [{ clip: CLIP }, { clip: CLIP2, resolution: "720p" }];
-  const r = await h.call("run_workflow", { id: "builtin:video", inputs: { character: ELENA }, items, concurrency: 2 });
+  const r = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: { character: ELENA }, items, concurrency: 2 });
   const c = calls.create[0];
   check("D a batch: each item's values checked over the shared ones (defaults filled), the estimate × items, the guard asked for the whole",
     r.isError !== true && same(c.items, [{ clip: CLIP, character: ELENA, notes: "", resolution: "480p" }, { clip: CLIP2, character: ELENA, notes: "", resolution: "720p" }]) &&
     same(c.inputs, { character: ELENA }) && c.concurrency === 2 && has("estimate:2") && c.estimate.usd === 1.1 && has("guard:spend:workflow run:1.1") && count("presetValues:run") === 2, { c, log });
   check("D a batch's answer: its children counted", sc(r).children === 2, sc(r));
   reset();
-  const bk = await h.call("run_workflow", { id: "builtin:video", inputs: { character: ELENA }, items: [{ clip: CLIP }, { clip: CLIP, color: "red" }] });
-  const bm = await h.call("run_workflow", { id: "builtin:video", inputs: { character: ELENA }, items: [{ notes: "x" }] });
-  const big = await h.call("run_workflow", { id: "builtin:video", inputs: GOOD, items: Array.from({ length: 101 }, () => ({ clip: CLIP })) });
+  const bk = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: { character: ELENA }, items: [{ clip: CLIP }, { clip: CLIP, color: "red" }] });
+  const bm = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: { character: ELENA }, items: [{ notes: "x" }] });
+  const big = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD, items: Array.from({ length: 101 }, () => ({ clip: CLIP })) });
   check("D a batch's refusals: an unknown key (its item's path), a required input missing in an item, more than 100 items (the contract's words) — nothing created",
     /^Not run — fix these:\n- items\[1\]\.color: not an input of this workflow$/.test(text(bk)) && /- items\[0\] values\.clip: "clip" needs a value\./.test(text(bm)) &&
     big.isError === true && text(big).includes(T.WORKFLOW_WORDS.tooManyItems) && nothingCreated(), [text(bk), text(bm), text(big).slice(0, 200)]);
@@ -922,7 +922,7 @@ const VALUES = { clip: CLIP, character: ELENA, notes: "she waves", resolution: "
   // a definition run as is; a preset
   reset();
   const h = await harness();
-  const r = await h.call("run_workflow", { definition: LLM_ONLY, inputs: { topic: "gym" } });
+  const r = await h.call("run_workflow", { full: true, definition: LLM_ONLY, inputs: { topic: "gym" } });
   const c = calls.create[0];
   const ids = act.claimIds(["workflow", UID, `def:${sha(wf.canonicalJson(LLM_ONLY))}`, sha(wf.canonicalJson({ inputs: { topic: "gym" }, items: [] }))], NOW0);
   check("D a definition run as is: workflow {id null, slug null}, claimed on the definition's hash, done in one advance; ref null",
@@ -932,14 +932,14 @@ const VALUES = { clip: CLIP, character: ELENA, notes: "she waves", resolution: "
   const preset: WorkflowPresetRow = { id: "b0000000-0000-4000-8000-000000000001", user_id: UID, workflow_id: null, workflow_slug: "builtin:video", name: "Elena 720p",
     values: { character: ELENA, resolution: "720p", notes: "slow pan" }, character_id: ELENA, created_at: "c", updated_at: "u" };
   st.presets.set(preset.id, preset);
-  const pr = await h.call("run_workflow", { preset_id: preset.id, inputs: { clip: CLIP, notes: "fast pan" } });
+  const pr = await h.call("run_workflow", { full: true, preset_id: preset.id, inputs: { clip: CLIP, notes: "fast pan" } });
   const pc = calls.create[0];
   check("D preset_id alone names the workflow; its values, the agent's over them; presetId + its character on the run",
     pr.isError !== true && has("resolve:builtin:video") && same(pc.inputs, { clip: CLIP, character: ELENA, notes: "fast pan", resolution: "720p" }) &&
     pc.presetId === preset.id && pc.characterId === ELENA && pc.estimate.usd === 0.73, pc);
-  const mism = await h.call("run_workflow", { preset_id: preset.id, id: "builtin:upscale" });
-  const pdef = await h.call("run_workflow", { preset_id: preset.id, definition: LLM_ONLY });
-  const pno = await h.call("run_workflow", { preset_id: "b0000000-0000-4000-8000-00000000000f" });
+  const mism = await h.call("run_workflow", { full: true, preset_id: preset.id, id: "builtin:upscale" });
+  const pdef = await h.call("run_workflow", { full: true, preset_id: preset.id, definition: LLM_ONLY });
+  const pno = await h.call("run_workflow", { full: true, preset_id: "b0000000-0000-4000-8000-00000000000f" });
   check("D a preset with another workflow, with a definition, an unknown preset → refused in words", /is for builtin:video, not builtin:upscale/.test(text(mism)) &&
     /preset runs its own workflow/.test(text(pdef)) && /No preset "b0000000-0000-4000-8000-00000000000f"/.test(text(pno)) && calls.create.length === 1, [text(mism), text(pdef), text(pno)]);
   await h.close();
@@ -957,17 +957,17 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   reset();
   seedRun("running");
   const h = await harness();
-  const g = sc(await h.call("get_run", { id: RUN }));
+  const g = sc(await h.call("get_run", { full: true, id: RUN }));
   check("E get_run on a live run: a nudge for this run of this user (10 s, source mcp) first, then the view", has(`tick:${UID}:${RUN}:10000:mcp`) && at("getRun:") < at("tick:") &&
     log.lastIndexOf(`getRun:${RUN}`) > at("tick:") &&
     g.id === RUN && g.status === "running" && g.steps.length === 2 && g.hint && /wait_for_run again/.test(g.hint) && g.cost.llm_usd === 0.01, { g, log });
   reset();
   seedRun("done", { outputs: { video: `${S}/generations/${UID}/x/output.mp4` } });
-  const gd = sc(await h.call("get_run", { id: RUN }));
+  const gd = sc(await h.call("get_run", { full: true, id: RUN }));
   check("E get_run on a finished run: no nudge; the outputs and the done hint", !has("tick:") && gd.status === "done" && gd.outputs.video.endsWith("output.mp4") && /History/.test(gd.hint), gd);
-  const gu = await h.call("get_run", { id: "d0000000-0000-4000-8000-00000000000f" });
+  const gu = await h.call("get_run", { full: true, id: "d0000000-0000-4000-8000-00000000000f" });
   st.runs.get(RUN)!.user_id = OTHER;
-  const go = await h.call("get_run", { id: RUN });
+  const go = await h.call("get_run", { full: true, id: RUN });
   check("E get_run: unknown / another user's → words naming list_runs", gu.isError === true && /list_runs/.test(text(gu)) && go.isError === true, text(gu));
   await h.close();
 }
@@ -984,17 +984,17 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
     }
   };
   const h = await harness();
-  const w = sc(await h.call("wait_for_run", { id: RUN, timeout_seconds: 50 }));
+  const w = sc(await h.call("wait_for_run", { full: true, id: RUN, timeout_seconds: 50 }));
   check("E wait_for_run: nudges and re-reads until done → timed_out false, the outputs, elapsed (a 3 s poll between)",
     w.status === "done" && w.timed_out === false && w.outputs.video === `${S}/v.mp4` && ticks === 2 && count("sleep:3000") === 1 && w.elapsed_seconds === 3, { w, log });
   reset();
   seedRun("running");
-  const t = sc(await h.call("wait_for_run", { id: RUN, timeout_seconds: 10 }));
+  const t = sc(await h.call("wait_for_run", { full: true, id: RUN, timeout_seconds: 10 }));
   check("E wait_for_run timeout: timed_out true, the live hint, no longer than asked", t.status === "running" && t.timed_out === true && /wait_for_run again/.test(t.hint) &&
     t.elapsed_seconds <= 10 && ticks >= 2, { t, ticks });
   reset();
   seedRun("paused", { stop_after: "read" });
-  const p = sc(await h.call("wait_for_run", { id: RUN }));
+  const p = sc(await h.call("wait_for_run", { full: true, id: RUN }));
   check("E wait_for_run on a paused run: answered at once (no nudge, no sleep), timed_out false, the continue words", p.status === "paused" && p.timed_out === false &&
     !has("tick:") && !has("sleep:") && p.hint === T.WORKFLOW_WORDS.paused("read"), p);
   await h.close();
@@ -1029,7 +1029,7 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   seedPaidNext();
   onTick = paidRunner;
   const h = await harness();
-  const w = sc(await h.call("wait_for_run", { id: RUN }));
+  const w = sc(await h.call("wait_for_run", { full: true, id: RUN }));
   check("E wait_for_run starts a waiting PAID step: the first advance gets the whole window (default 50 s − 2 s = 48 000 ≥ 45 000), the paid step starts in it",
     budgets[0] === 48_000 && budgets[0] >= T.WORKFLOW_LIMITS.paidStartMinLeftMs && at("paid-start") === at("tick:") + 1 &&
     w.steps.find((x: Any) => x.key === "gen")?.generation_id === "a0000000-0000-4000-8000-0000000000aa", { budgets, log });
@@ -1040,7 +1040,7 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   seedPaidNext();
   budgets.length = 0;
   onTick = paidRunner;
-  const short = sc(await h.call("wait_for_run", { id: RUN, timeout_seconds: 30 }));
+  const short = sc(await h.call("wait_for_run", { full: true, id: RUN, timeout_seconds: 30 }));
   check("E with timeout_seconds 30 the first advance gets 28 000 (< 45 000): the paid step waits for the server's minute tick; timed_out",
     budgets[0] === 28_000 && !has("paid-start") && short.timed_out === true && short.steps.find((x: Any) => x.key === "gen")?.status === "pending", { budgets, short });
   reset();
@@ -1048,7 +1048,7 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   budgets.length = 0;
   onTick = paidRunner;
   const h2 = await harness({ deadlineMs: NOW0 + 30_000 });
-  await h2.call("wait_for_run", { id: RUN, timeout_seconds: 50 });
+  await h2.call("wait_for_run", { full: true, id: RUN, timeout_seconds: 50 });
   check("E the first advance never runs past the request's deadline (deadline − 5 s)", budgets[0] === 25_000, budgets);
   await h2.close();
   await h.close();
@@ -1070,28 +1070,28 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   reset();
   seedRun("running");
   const h = await harness();
-  const n = sc(await h.call("cancel_run", { id: RUN }));
+  const n = sc(await h.call("cancel_run", { full: true, id: RUN }));
   check("E cancel_run without confirm: nothing cancelled, what is in flight (1 job sent), the exact sentence to pass confirm: true with the run's id (E1)",
     n.cancelled === false && n.confirm_needed === true && n.in_flight.sent_jobs === 1 && n.in_flight.running_steps === 1 && n.in_flight.not_started_steps === 0 &&
     n.spent_usd === 0.01 && n.estimated_usd === 0.37 && n.saves_up_to_usd === 0.36 && n.note.startsWith(`Nothing was cancelled — pass confirm: true to cancel it: cancel_run {"id": "${RUN}", "confirm": true}.`) &&
     /1 job already sent finish and is billed/.test(n.note) && !has("cancelRun") && st.runs.get(RUN)!.status === "running", n);
-  const y = sc(await h.call("cancel_run", { id: RUN, confirm: true }));
+  const y = sc(await h.call("cancel_run", { full: true, id: RUN, confirm: true }));
   check("E cancel_run {confirm: true}: cancelRun, the contract's words, the view after", has(`cancelRun:${RUN}`) && y.cancelled === true && y.sent === 1 &&
     y.line === T.WORKFLOW_WORDS.cancelled(1) && y.status === "cancelled", y);
-  const again = sc(await h.call("cancel_run", { id: RUN, confirm: true }));
+  const again = sc(await h.call("cancel_run", { full: true, id: RUN, confirm: true }));
   check("E cancel_run on a finished run: nothing to cancel (no cancelRun)", again.cancelled === false && /Nothing to cancel: the run is cancelled/.test(again.note) && count("cancelRun") === 1, again);
   reset();
   st.runs.set(RUN, runRow({ id: RUN, status: "running", items: [{}, {}, {}] }));
   st.runs.set("k1", runRow({ id: "k1", parent_run_id: RUN, item_index: 0, status: "running" }));
   st.runs.set("k2", runRow({ id: "k2", parent_run_id: RUN, item_index: 1, status: "queued" }));
   st.runs.set("k3", runRow({ id: "k3", parent_run_id: RUN, item_index: 2, status: "done" }));
-  const b = sc(await h.call("cancel_run", { id: RUN }));
+  const b = sc(await h.call("cancel_run", { full: true, id: RUN }));
   check("E cancel_run on a batch without confirm: the items running / not started", b.in_flight.running_items === 1 && b.in_flight.queued_items === 1 &&
     /1 item not started never run; 1 running stop/.test(b.note), b);
   reset();
   seedRun("running");
   const h2 = await harness({ deps: engine({ cancelRun: async () => ({ ok: false, status: 409, error: "Atlas Cloud said the run is busy" }) }) });
-  const no = await h2.call("cancel_run", { id: RUN, confirm: true });
+  const no = await h2.call("cancel_run", { full: true, id: RUN, confirm: true });
   check("E cancelRun refuses → its words, scrubbed", no.isError === true && /^Not cancelled: /.test(text(no)) && !PROVIDER.test(text(no)), text(no));
   await h2.close();
   await h.close();
@@ -1100,18 +1100,18 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   reset();
   seedRun("running");
   const h = await harness();
-  const np = await h.call("continue_run", { id: RUN });
+  const np = await h.call("continue_run", { full: true, id: RUN });
   check("E continue_run on a run that is not paused → refused, no guard", np.isError === true && /the run is running, not paused/.test(text(np)) && !has("guard:"), text(np));
   reset();
   seedRun("paused", { stop_after: "read" });
-  const c = sc(await h.call("continue_run", { id: RUN }));
+  const c = sc(await h.call("continue_run", { full: true, id: RUN }));
   check("E continue_run: slot → spend(what is left of the estimate) → continueRun → the view", at("guard:slot") < at("guard:spend:workflow run:0.36") &&
     at("guard:spend:") < at(`continueRun:${RUN}:40000:mcp`) && c.continued === true && c.status === "running" && c.next === wf.RUN_NEXT, { c, log });
   await h.close();
   reset();
   seedRun("paused", { stop_after: "read" });
   const h2 = await harness({ guard: { spend: "CAP REFUSED (golden)" } });
-  const cr = await h2.call("continue_run", { id: RUN });
+  const cr = await h2.call("continue_run", { full: true, id: RUN });
   check("E continue_run: the guard refuses → its words, the run stays paused", text(cr) === "CAP REFUSED (golden)" && !has("continueRun") && st.runs.get(RUN)!.status === "paused");
   await h2.close();
 }
@@ -1142,16 +1142,16 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   const preset: WorkflowPresetRow = { id: "b0000000-0000-4000-8000-000000000002", user_id: UID, workflow_id: null, workflow_slug: "builtin:video", name: "Elena",
     values: { character: ELENA, notes: "slow pan" }, character_id: ELENA, created_at: "c", updated_at: "u" };
   st.presets.set(preset.id, preset);
-  const dry = sc(await h.call("run_preset", { id: preset.id, overrides: { clip: CLIP }, dry_run: true }));
+  const dry = sc(await h.call("run_preset", { full: true, id: preset.id, overrides: { clip: CLIP }, dry_run: true }));
   check("F run_preset dry_run: the preset's values + the overrides, nothing written", dry.dry_run === true && same(dry.inputs, { clip: CLIP, character: ELENA, notes: "slow pan", resolution: "480p" }) &&
     dry.preset_id === preset.id && nothingCreated(), dry);
-  const r = sc(await h.call("run_preset", { id: preset.id, overrides: { clip: CLIP }, note: "batch day" }));
+  const r = sc(await h.call("run_preset", { full: true, id: preset.id, overrides: { clip: CLIP }, note: "batch day" }));
   check("F run_preset: run_workflow's order with the preset (the guard, createRun with presetId, the note)", r.status === "running" && has("guard:spend:workflow run:0.37") &&
     calls.create[0].presetId === preset.id && calls.create[0].params.note === "batch day" && calls.create[0].characterId === ELENA, r);
-  const items = sc(await h.call("run_preset", { id: preset.id, items: [{ clip: CLIP }, { clip: CLIP2 }], allow_repeat: true }));
+  const items = sc(await h.call("run_preset", { full: true, id: preset.id, items: [{ clip: CLIP }, { clip: CLIP2 }], allow_repeat: true }));
   check("F run_preset items: a batch over the preset's values", calls.create[1]?.items?.length === 2 && calls.create[1].items[1].clip === CLIP2 && calls.create[1].items[1].notes === "slow pan" &&
     items.children === 2, calls.create[1]);
-  const none = await h.call("run_preset", { id: "b0000000-0000-4000-8000-00000000000f" });
+  const none = await h.call("run_preset", { full: true, id: "b0000000-0000-4000-8000-00000000000f" });
   check("F run_preset unknown → words naming list_presets", none.isError === true && /list_presets/.test(text(none)));
   await h.close();
 }
@@ -1185,7 +1185,7 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   check("AD a model without nodes: true lists no nodes", !("nodes" in nn));
   VALIDATE_OPTS.length = 0;
   const v = sc(await h.call("validate_workflow", { definition: LLM_ONLY }));
-  const r = sc(await h.call("run_workflow", { definition: LLM_ONLY, inputs: { topic: "x" }, dry_run: true }));
+  const r = sc(await h.call("run_workflow", { full: true, definition: LLM_ONLY, inputs: { topic: "x" }, dry_run: true }));
   check("AD validate_workflow and run_workflow validate with resolveShapes: true (the exact ports), the user handed on",
     v.valid === true && r.dry_run === true && VALIDATE_OPTS.length === 2 && VALIDATE_OPTS.every((o) => o?.resolveShapes === true && o?.userId === UID), VALIDATE_OPTS);
   const noted = sc(await h.call("validate_workflow", { definition: { ...LLM_ONLY, name: "Noted" } }));
@@ -1298,7 +1298,7 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
     stepRow(RUN, "check", "script", { status: "done", attempt: 1, inputs: { code: "(i) => ({ ok: !!i.answer })", ports: { inputs: [], outputs: [] }, answer: { who: "a woman" } }, outputs: { ok: true } }),
     stepRow(RUN, "later", "script", { status: "pending" }),
   ]);
-  const gr = sc(await h2.call("get_run", { id: RUN }));
+  const gr = sc(await h2.call("get_run", { full: true, id: RUN }));
   const who = gr.steps.find((s: Any) => s.key === "who");
   const chk = gr.steps.find((s: Any) => s.key === "check");
   const later = gr.steps.find((s: Any) => s.key === "later");
@@ -1310,7 +1310,7 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   check("R …a script step carries its inputs (the row's, less code / ports) beside its outputs; a pending one inputs null; neither request nor response",
     same(chk.inputs, { answer: { who: "a woman" } }) && same(chk.outputs, { ok: true }) && !("request" in chk) && !("cut" in chk) &&
     later.inputs === null && later.outputs === null, [chk, later]);
-  const wr = sc(await h2.call("wait_for_run", { id: RUN, timeout_seconds: 5 }));
+  const wr = sc(await h2.call("wait_for_run", { full: true, id: RUN, timeout_seconds: 5 }));
   check("R wait_for_run answers the same steps (request / response / inputs)", same(wr.steps.find((s: Any) => s.key === "who").request, request) &&
     same(wr.steps.find((s: Any) => s.key === "check").inputs, { answer: { who: "a woman" } }) && wr.timed_out === false, wr.steps);
   const lruns = sc(await h2.call("list_runs", {}));
@@ -1505,12 +1505,12 @@ class GuardQuery implements PromiseLike<{ data: unknown; error: unknown; count: 
     /^Required to cancel: pass confirm: true\./.test(cr?.inputSchema?.properties?.confirm?.description ?? "") && /Pass confirm: true to cancel/.test(cr?.description ?? ""), cr?.inputSchema?.properties?.confirm);
   check("L run_workflow: items describe the per-item label", /label/.test(rw?.inputSchema?.properties?.items?.description ?? ""));
 
-  const r = await h.call("run_workflow", { id: "builtin:video", inputs: { character: ELENA }, items: [{ clip: CLIP, label: "  post 123 · beach " }, { clip: CLIP2, notes: "slow" }] });
+  const r = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: { character: ELENA }, items: [{ clip: CLIP, label: "  post 123 · beach " }, { clip: CLIP2, notes: "slow" }] });
   const c = calls.create[0];
   check("L items[i].label: not an input (no refusal), taken out of the values, handed to createRun as itemMeta with the keys the item gave",
     r.isError !== true && same(c?.itemMeta, [{ label: "post 123 · beach", keys: ["clip"] }, { label: null, keys: ["clip", "notes"] }]) &&
       c.items.every((it: Obj) => !("label" in it)), { meta: c?.itemMeta, items: c?.items, text: text(r).slice(0, 300) });
-  const bad = await h.call("run_workflow", { id: "builtin:video", inputs: { character: ELENA }, items: [{ clip: CLIP, label: 42 }], allow_repeat: true });
+  const bad = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: { character: ELENA }, items: [{ clip: CLIP, label: 42 }], allow_repeat: true });
   check("L a label that is not a short text → refused with its path, nothing created", bad.isError === true && /items\[0\]\.label: a short text/.test(text(bad)) && calls.create.length === 1, text(bad));
 
   // the children map: item 0 done with its video (+ its still), item 1 failed before a job
@@ -1527,19 +1527,47 @@ class GuardQuery implements PromiseLike<{ data: unknown; error: unknown; count: 
   st.steps.set(k1, [stepRow(k1, "who", "character", { status: "failed", attempt: 1, error: "Elena has no face picture yet." })]);
   st.jobs.set(G0, { id: G0, status: "completed", url: VID, posterUrl: `${VID}.poster.jpg`, error: null, references: REFS });
   st.runs.get(parent)!.status = "failed";
-  const g = sc(await h.call("get_run", { id: parent }));
+  const g = sc(await h.call("get_run", { full: true, id: parent }));
   const ch = g.children ?? [];
   check("L get_run's children map: run_id, item_index, label, status, the item's own inputs, its outputs (generation_id, url, poster_url, status, error)",
     ch.length === 2 && ch[0].run_id === k0 && ch[0].id === k0 && ch[0].item_index === 0 && ch[0].label === "post 123 · beach" && ch[0].status === "done" &&
       same(ch[0].inputs, { clip: CLIP }) && same(ch[0].outputs, [{ generation_id: G0, url: VID, poster_url: `${VID}.poster.jpg`, status: "done", error: null }]) &&
       ch[1].label === null && same(ch[1].inputs, { clip: CLIP2, notes: "slow" }) && same(ch[1].outputs, []) && ch[1].status === "failed" && /no face picture/.test(ch[1].error ?? ""),
     ch);
+  // R1 (2026-10-15): the compact default — the run's ids, workflow, status, cost, per item {id, run_id, label, status,
+  // outputs [{url, poster, status, error, job_id}], cost_usd, error}; no steps, no inputs, no request / response
+  const short = parent.replace(/-/g, "").slice(0, 4);
+  const cp = sc(await h.call("get_run", { id: parent }));
+  check("R1 get_run compact: id + short_id, workflow {ref, name}, status, cost, items with the app's output ids, no steps / inputs",
+    cp.id === parent && cp.short_id === short && cp.workflow?.ref === "builtin:video" && cp.status === "failed" && !("steps" in cp) && !("inputs" in cp) && !("children" in cp) &&
+      same(cp.items, [
+        { id: `${short}/c-001`, run_id: k0, label: "post 123 · beach", status: "done", outputs: [{ job_id: G0, url: VID, poster: `${VID}.poster.jpg`, status: "done", error: null }], cost_usd: 0, error: null },
+        { id: `${short}/c-002`, run_id: k1, label: null, status: "failed", outputs: [], cost_usd: 0, error: 'Step "who": Elena has no face picture yet.' },
+      ]) && /full: true/.test(cp.full) && JSON.stringify(cp).length < JSON.stringify(g).length,
+    cp.items);
+  // R1: a short id goes through resolveRunId (scoped to the user); its words come back as the refusal
+  const seen: string[] = [];
+  const { IdError } = await import("@/lib/mcp/ids");
+  const hs = await harness({ deps: engine({ resolveRunId: async (_a: unknown, uid: string, raw: string) => {
+    seen.push(`${uid}:${raw}`);
+    if (raw === short) return parent;
+    if (raw === `${short}/c-001`) return k0;
+    throw new IdError(`"${raw}" matches 2 of your runs (aaaa0000 · aaaa1111) — give more of the id.`);
+  } }) });
+  const bys = sc(await hs.call("get_run", { id: short }));
+  const byItem = sc(await hs.call("wait_for_run", { id: `${short}/c-001`, timeout_seconds: 1 }));
+  const amb = await hs.call("get_run", { id: "aaaa" });
+  const ambC = await hs.call("cancel_run", { id: "aaaa", confirm: true });
+  check("R1 short ids: get_run \"f000\" = the run; wait_for_run \"f000/c-001\" = item 1; two matches refused in words (get_run, cancel_run), scoped to the user",
+    bys.id === parent && byItem.id === k0 && amb.isError === true && /matches 2 of your runs/.test(text(amb)) && ambC.isError === true &&
+      seen.every((x) => x.startsWith(`${UID}:`)) && seen.length === 4, { seen, amb: text(amb), byItem: byItem.id });
+  await hs.close();
   // a paid step's references (the row's params.references)
   st.steps.set(parent, []);
   const single = "d1000000-0000-4000-8000-000000000001";
   st.runs.set(single, runRow({ id: single, status: "done" }));
   st.steps.set(single, [stepRow(single, "video", "model", { status: "done", attempt: 1, generation_id: G0 }), stepRow(single, "who", "character", { status: "done", attempt: 1 })]);
-  const one = sc(await h.call("get_run", { id: single }));
+  const one = sc(await h.call("get_run", { full: true, id: single }));
   const vs = (one.steps ?? []).find((x: Any) => x.key === "video");
   const ws = (one.steps ?? []).find((x: Any) => x.key === "who");
   check("L get_run: a paid step says the references its job was sent with; a step without a job says none", same(vs?.references, REFS) && !("references" in (ws ?? {})), one.steps);
@@ -1548,13 +1576,13 @@ class GuardQuery implements PromiseLike<{ data: unknown; error: unknown; count: 
   const errs: string[] = [];
   console.error = (...a: unknown[]) => void errs.push(a.map(String).join(" "));
   const h2 = await harness({ deps: engine({ readJobBriefs: async () => { throw new Error("generations read: down"); } }) });
-  const down = await h2.call("get_run", { id: parent });
+  const down = await h2.call("get_run", { full: true, id: parent });
   console.error = origError;
   check("L a jobs read that fails → the run still answers (outputs without url / status 'gone'), logged once",
     down.isError !== true && sc(down).children?.[0]?.outputs?.[0]?.status === "gone" && errs.length === 1, { errs, c: sc(down).children?.[0] });
   // cancel_run's sentence
   st.runs.get(parent)!.status = "running";
-  const n = sc(await h.call("cancel_run", { id: parent }));
+  const n = sc(await h.call("cancel_run", { full: true, id: parent }));
   check("L cancel_run without confirm: the exact call to make, with the run's id", n.confirm_needed === true &&
     n.note.startsWith(`Nothing was cancelled — pass confirm: true to cancel it: cancel_run {"id": "${parent}", "confirm": true}.`), n.note);
   await h2.close();
@@ -1585,7 +1613,7 @@ class GuardQuery implements PromiseLike<{ data: unknown; error: unknown; count: 
       return new Map(ids.map((id) => [id, id === ELENA ? { sizes: "use sizes", bust: "massive", waist: "thin", hips: "wide", butt: "big", fitLine: true, naturalButt: true, clingyFabric: false, skinLine: true, handsLine: true } : null]));
     },
   }) });
-  const one = sc(await h.call("run_workflow", { definition: BODY_DEF, inputs: { clip: CLIP }, items: [{ characters: [{ characterId: ELENA }] }, { characters: [{ characterId: ELENA }], sizes: "picture only" }], dry_run: true }));
+  const one = sc(await h.call("run_workflow", { full: true, definition: BODY_DEF, inputs: { clip: CLIP }, items: [{ characters: [{ characterId: ELENA }] }, { characters: [{ characterId: ELENA }], sizes: "picture only" }], dry_run: true }));
   check("V1 run_workflow items: an item with no body gets its character's saved look; an item's own body stays; read once",
     one.dry_run === true && one.items?.[0]?.sizes === "use sizes" && one.items?.[0]?.bust === "massive" && one.items?.[1]?.sizes === "picture only" && one.items?.[1]?.bust === "medium" &&
     reads.length === 1 && reads[0][0] === UID, { items: one.items, reads, err: one.error ?? one });

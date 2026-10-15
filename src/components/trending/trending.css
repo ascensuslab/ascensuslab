@@ -249,6 +249,11 @@
   .tr-abar .pri .t{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis}
   .tr-abar .pri .p{flex:none;font-size:13px;font-weight:500;opacity:.65}
   .tr-abar [aria-disabled="true"]{opacity:.35;cursor:default}
+  /* R1 addendum (2026-10-15): Copy ids joins the bar — Clear and Copy ids at 12 px padding, the primary's glyph steps
+     aside so "Copy 3 reels…  ≈ $2.29" still reads whole at 390 */
+  .tr-abar .clr{padding:0 12px}
+  .tr-abar .pri{padding:0 12px;gap:6px}
+  .tr-abar .pri>svg{display:none}
   .tr-toast.ph{left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));transform:none;height:auto;min-height:48px;padding:0 6px 0 14px;gap:10px;font-size:14px}
   .tr-toast.ph .t{flex:1;font-weight:600}
   .tr-toast.ph .go{height:36px;padding:0 10px;border-radius:6px;font-size:13.5px}

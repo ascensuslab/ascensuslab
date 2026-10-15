@@ -67,6 +67,8 @@ import { claimDecision, claimIds } from "@/lib/mcp/tools/act";
 import { echoInputs, fieldView } from "@/lib/mcp/tools/models";
 import { STATUS_WORD, answer, noProvider, wordsOf } from "@/lib/mcp/tools/read";
 import { releasing } from "@/lib/mcp/guard";
+import { findRunsByPrefix, IdError, resolveRunRef } from "@/lib/mcp/ids";
+import { runShortId } from "@/lib/displayIds";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 // pure and client-safe (two JSON files): an llm step's model named ("Gemini 3.8 Flash")
 import { DEFAULT_LLM, getLlmModel } from "@/lib/workflows/llmCatalog";
@@ -179,6 +181,9 @@ export type WorkflowsDeps = {
   exportWorkflow: typeof ExportImport.exportWorkflow;
   importWorkflow: Lazy<typeof ExportImport.importWorkflow>;
   ownsCharacter: (admin: SupabaseClient, userId: string, id: string) => Promise<boolean>;
+  /** R1 (2026-10-15): a short id ("5e35", "5e35/c-005") → the run's uuid, scoped to the user (src/lib/mcp/ids.ts) —
+   *  a refusal in words for no match / two matches (IdError) */
+  resolveRunId: (admin: SupabaseClient, userId: string, raw: string) => Promise<string>;
   /** V1: the saved looks of these characters (charactersServer.readBodyLooks) — bodyLook.ts withSavedLooks' reader */
   savedLooks: (admin: SupabaseClient, userId: string, ids: string[]) => Promise<ReadonlyMap<string, BodyLook | null>>;
   now: () => number;
@@ -240,6 +245,7 @@ const DEFAULTS: WorkflowsDeps = {
   },
   importWorkflow: async (...a) => (await exportImport()).importWorkflow(...a),
   ownsCharacter: (admin, userId, id) => ownsCharacter(admin, userId, id),
+  resolveRunId: (admin, userId, raw) => resolveRunRef(admin, userId, raw, findRunsByPrefix),
   savedLooks: (admin, userId, ids) => readBodyLooks(admin, userId, ids),
   now: () => Date.now(),
   freshId: () => randomUUID(),
@@ -485,10 +491,90 @@ export function runViewAnswer(v: RunViewPlus): Obj {
   };
 }
 
+// ── R1 (2026-10-15): the compact run — the default answer of get_run / wait_for_run / run_workflow / cancel_run /
+//    continue_run (the review of Daniel's session: "the run call returns 50–140 KB of JSON; Claude parsed it with Python
+//    to find the video links"). The run's ids, workflow, status, cost, and per item {id, label, status, outputs [{url,
+//    poster, status, error, job_id}], cost, error}; every step's request / response only with full: true. ──
+const pad3 = (n: number) => String(Math.max(1, Math.floor(n))).padStart(3, "0");
+const VIDEO_URL_RE = /\.(mp4|mov|webm|m4v)(\?|#|$)/i;
+type JobOut = { job_id: string; url: string | null; poster: string | null; status: string; error: string | null };
+function jobOuts(ids: readonly string[], jobs: RunViewPlus["jobs"]): JobOut[] {
+  return ids.map((gid) => {
+    const j = jobs?.get(gid);
+    return {
+      job_id: gid,
+      url: j?.url ?? null,
+      poster: j?.posterUrl ?? null,
+      status: j ? (STATUS_WORD[j.status] ?? j.status) : "gone",
+      error: j?.error ? clean(j.error) : null,
+    };
+  });
+}
+const spentOf = (c: RunCost | null | undefined) => r6((c?.llmUsd ?? 0) + (c?.paidUsd ?? 0));
+/** the hint of the full view, said once in the compact one */
+export const FULL_HINT = "full: true adds every step (an llm step's request / response, a script's inputs, a paid step's references) and each item's inputs.";
+
+/** A run as the agent reads it by default (compact). An item's id is the app's output id ("5e35/c-005"; a single run:
+ *  "5e35") — get_job takes it. */
+export function compactRunView(v: RunViewPlus): Obj {
+  const short = runShortId(v.parentRunId ?? v.id);
+  const items = v.children
+    ? v.children.map((c) => {
+        const outs = jobOuts(v.links?.get(c.id) ?? [], v.jobs);
+        const letter = outs.some((o) => o.url && !VIDEO_URL_RE.test(o.url)) && !outs.some((o) => o.url && VIDEO_URL_RE.test(o.url)) ? "p" : "c";
+        return {
+          id: `${short}/${letter}-${pad3((c.itemIndex ?? 0) + 1)}`,
+          run_id: c.id,
+          label: c.label ?? null,
+          status: c.status,
+          outputs: outs,
+          cost_usd: spentOf(c.cost),
+          error: c.error ? clean(c.error) : null,
+        };
+      })
+    : [
+        {
+          id: v.parentRunId ? `${short}/c-${pad3((v.itemIndex ?? 0) + 1)}` : short,
+          run_id: v.id,
+          label: null,
+          status: v.status,
+          outputs: jobOuts(
+            [...new Set((v.steps ?? []).flatMap((st) => [...(st.generationId ? [st.generationId] : []), ...(st.generationIds ?? [])]))],
+            v.jobs,
+          ),
+          cost_usd: spentOf(v.cost),
+          error: v.error ? clean(v.error) : null,
+        },
+      ];
+  const hint = runHint(v);
+  const failedStep = (v.steps ?? []).find((st) => st.status === "failed");
+  return {
+    id: v.id,
+    short_id: runShortId(v.id),
+    status: v.status,
+    workflow: { ref: refOf(v.workflow), name: v.workflow.name },
+    ...(v.parentRunId ? { parent_run_id: v.parentRunId, item_index: v.itemIndex } : {}),
+    counts: v.counts,
+    cost: costView(v.cost),
+    items,
+    ...(v.status === "paused" ? { stop_after: v.stopAfter ?? null } : {}),
+    ...(failedStep ? { failed_step: { key: failedStep.key, error: failedStep.error ? clean(failedStep.error) : null } } : {}),
+    error: v.error ? clean(v.error) : null,
+    note: v.note ?? null,
+    created_at: v.createdAt,
+    finished_at: v.finishedAt ?? null,
+    ...(hint ? { hint } : {}),
+    full: FULL_HINT,
+  };
+}
+/** the compact view, or the whole one with full: true */
+export const runAnswer = (v: RunViewPlus, full: boolean | undefined): Obj => (full ? runViewAnswer(v) : compactRunView(v));
+
 /** One list_runs line (the store's summary: no definition, no steps). */
 export function runSummary(r: Store.WorkflowRunSummary): Obj {
   return {
     id: r.id,
+    short_id: runShortId(r.id),
     status: r.status,
     workflow: { ref: refOf({ id: r.workflow_id, slug: r.workflow_slug }), name: r.name ?? null, version: r.workflow_version },
     ...(r.itemCount !== null && r.itemCount !== undefined ? { items: r.itemCount } : {}),
@@ -812,9 +898,9 @@ const itemsZ = z
   .array(z.record(z.unknown()))
   .max(WORKFLOW_LIMITS.maxItems, WORKFLOW_WORDS.tooManyItems)
   .describe(
-    `A batch: one run per item (≤ ${WORKFLOW_LIMITS.maxItems}), each item's values merged over inputs — e.g. [{clip: "<url 1>", label: "post 123"}, {clip: "<url 2>"}]. The batch is THE way to make several videos: builtin:video items run up to 8 at once (concurrency), each with its own outfit — a characters entry is { characterId, outfitId?, refAssets? } (refAssets = the picked face / body / expressions picture ids). ` +
-      `An item may carry label (≤ ${ITEM_LABEL_MAX} characters: a post id, a file name — not an input; get_run's children show it beside the item's source and outputs). ` +
-      "builtin:video's body (sizes \"use sizes\" | \"picture only\", bust / waist / hips / butt, the switches fitLine · naturalButt · clingyFabric · skinLine · handsLine): leave them out and each item gets its character's saved look (none saved = picture only); give them only when the owner asks for another body. " +
+    `A batch: one run per item (≤ ${WORKFLOW_LIMITS.maxItems}), each item's values merged over inputs — e.g. [{clip: "<url 1>", label: "post 123"}, {clip: "<url 2>"}]. builtin:video items run up to 8 at once (concurrency), each with its own outfit — a characters entry is { characterId, outfitId?, refAssets? } (refAssets = the picked face / body / expressions picture ids). ` +
+      `An item may carry label (≤ ${ITEM_LABEL_MAX} characters: a post id, a file name — not an input; get_run's items show it beside the item's outputs). ` +
+      "builtin:video's body (sizes \"use sizes\" | \"picture only\", bust / waist / hips / butt, the switches fitLine · naturalButt · clingyFabric · skinLine · handsLine): left out, each item gets its character's saved look (none saved = picture only). " +
       "The estimate and the daily budget count every item.",
   );
 const noteZ = z
@@ -830,7 +916,18 @@ const allowRepeatZ = z
   .boolean()
   .optional()
   .describe("true = run even if the same workflow with the same values was started in the last ~2 minutes (a deliberate second run). Default false: a repeat is answered { skipped: true } with the first run's id.");
-const runIdZ = uuid("id").describe("The run's id (run_workflow / run_preset / list_runs answer it).");
+/** R1: a run's uuid, its short id ("5e35" — 4+ hex) or a batch item's output id ("5e35/c-005") */
+const runIdZ = z
+  .string()
+  .trim()
+  .min(4)
+  .max(64)
+  .describe('The run: its id, the app\'s short id ("5e35" — 4 or more hex of it) or a batch item\'s output id ("5e35/c-005" = item 5).');
+/** R1: the compact answer by default; full: true = every step (request / response) */
+const fullZ = z
+  .boolean()
+  .optional()
+  .describe("true = the whole run: every step with its outputs (an llm step's request / response, a script's inputs, a paid step's references), each item's inputs. Default: the compact view.");
 
 export const WORKFLOW_SHAPES = {
   list_workflows: {
@@ -922,12 +1019,15 @@ export const WORKFLOW_SHAPES = {
       .describe('Pause the run once this step is done (its key, e.g. "prompt" — the system Video\'s "Assemble the Wan prompt") — to read the prompts and every LLM request / response before anything paid starts; continue_run starts the rest.'),
     dry_run: dryRunZ,
     allow_repeat: allowRepeatZ,
+    full: fullZ,
   },
   get_run: {
     id: runIdZ,
+    full: fullZ,
   },
   wait_for_run: {
     id: runIdZ,
+    full: fullZ,
     timeout_seconds: z
       .number()
       .int()
@@ -948,6 +1048,7 @@ export const WORKFLOW_SHAPES = {
   },
   cancel_run: {
     id: runIdZ,
+    full: fullZ,
     confirm: z
       .boolean()
       .optional()
@@ -955,6 +1056,7 @@ export const WORKFLOW_SHAPES = {
   },
   continue_run: {
     id: runIdZ,
+    full: fullZ,
   },
   save_preset: {
     workflow: workflowRefZ.describe('The workflow the values are for: "builtin:<slug>" or the id (or slug) of one of yours.'),
@@ -972,6 +1074,7 @@ export const WORKFLOW_SHAPES = {
     note: noteZ,
     dry_run: dryRunZ,
     allow_repeat: allowRepeatZ,
+    full: fullZ,
   },
 } as const;
 
@@ -988,6 +1091,8 @@ type RunArgs = {
   stopAfter?: string;
   dryRun?: boolean;
   allowRepeat?: boolean;
+  /** R1: the answer's every step (full) instead of the compact one */
+  full?: boolean;
 };
 
 const skipped = (row: { id: string; status: string }): Obj => ({
@@ -1105,6 +1210,15 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
         return references ? { ...withInputs, references } : withInputs;
       }),
     };
+  }
+  /** R1: the run a short id names (a uuid as given) — no match / two matches refused in words */
+  async function runIdOf(d: WorkflowsDeps, raw: string): Promise<string> {
+    try {
+      return await d.resolveRunId(ctx.admin, ctx.userId, raw);
+    } catch (e) {
+      if (e instanceof IdError) throw new McpRefusal(e.message);
+      throw e;
+    }
   }
   async function requireView(d: WorkflowsDeps, id: string): Promise<RunViewPlus> {
     const v = await readView(d, id);
@@ -1279,9 +1393,11 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     const view = (await readView(d, run.id)) ?? d.runView(run, [], run.items ? [] : undefined);
     return {
       id: view.id,
+      // R1: the app's short id (get_run / wait_for_run / get_job take it) and the steps only with full: true
+      short_id: runShortId(view.id),
       status: view.status,
       workflow: { ref, name: wf.name, version: wf.version },
-      steps: (view.steps ?? []).map(stepView),
+      ...(a.full ? { steps: (view.steps ?? []).map(stepView) } : {}),
       ...(view.children ? { children: view.children.length } : {}),
       counts: view.counts,
       estimate: estimateView(est),
@@ -1712,8 +1828,8 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
         "problem listed, nothing run), then the duplicate check, the daily budget (the whole estimate) and the jobs-in-flight limit; then it " +
         "creates the run and starts it. items = a batch (one run per item, ≤ 100). stop_after pauses after a step (continue_run goes on). " +
         "builtin:video reads the clip with ONE Gemini call (who is who); the body is an input, filled from the character's saved look unless the values give it. " +
-        "Answers {id, status, steps, estimate, next}: call wait_for_run(id) next — it starts the paid steps and waits; the run goes on on the " +
-        "server without you (get_run(id) any time).",
+        "Answers {id, short_id, status, estimate, counts, next} (full: true adds the steps). A created run's paid steps start in " +
+        "wait_for_run's first call, else on the server within a minute; the run goes on without you (get_run any time).",
       inputSchema: WORKFLOW_SHAPES.run_workflow,
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -1733,6 +1849,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
           stopAfter: args.stop_after,
           dryRun: args.dry_run,
           allowRepeat: args.allow_repeat,
+          full: args.full,
         });
       }),
   );
@@ -1742,13 +1859,12 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     {
       title: "Get run",
       description:
-        "One run: status (queued · running · paused · done · failed · cancelled), every step {key, kind, status, generation_id (a job — get_job " +
-        "has it), usd, error, outputs; an llm step also request (the call as sent — model, messages with each file as {file, bytes, mime, …}, " +
-        "temperature, response_format …) and response ({content, finish_reason, model, usage}); a script step also inputs (what it ran " +
-        "with); a paid step also references (the character pictures its job was sent with)}, the batch's children (each item: run_id, " +
-        "item_index, label, status, inputs — the item's own values — and outputs [{generation_id, url, poster_url, status, error}]), counts, " +
-        "cost {estimated_usd, llm_usd, paid_usd}, outputs, error, hint. A string over 20 000 characters " +
-        "is cut (\"… (+N chars)\") and the step says so. While the run is live it first gives it a moment on the server (≤ 10 s). Free.",
+        "One run. id = its uuid, its short id (\"5e35\") or a batch item's output id (\"5e35/c-005\"). Compact by default: {id, short_id, " +
+        "status (queued · running · paused · done · failed · cancelled), workflow, counts, cost {estimated_usd, llm_usd, paid_usd}, items " +
+        "[{id (the output id get_job takes), run_id, label, status, outputs [{url, poster, status, error, job_id}], cost_usd, error}], " +
+        "failed_step, error, hint}. full: true = every step {key, kind, status, generation_id, usd, error, outputs; an llm step's request " +
+        "and response; a script step's inputs; a paid step's references} and each item's inputs (a string over 20 000 characters is cut). " +
+        "While the run is live it first gives it a moment on the server (≤ 10 s). Free.",
       inputSchema: WORKFLOW_SHAPES.get_run,
       annotations: { readOnlyHint: true },
     },
@@ -1756,12 +1872,13 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
       answerW("get_run", async () => {
         const d = await D();
         const started = d.now();
-        const first = await d.getRun(ctx.admin, ctx.userId, args.id);
+        const id = await runIdOf(d, args.id);
+        const first = await d.getRun(ctx.admin, ctx.userId, id);
         if (!first) throw new McpRefusal(`No run "${args.id}" in this account (list_runs has yours).`);
         if (!isTerminalRun(first.status) && first.status !== "paused") {
           await nudge(d, first.id, Math.min(NUDGE_MS, deadlineOf(started) - d.now() - MARGIN_MS));
         }
-        return runViewAnswer(await requireView(d, args.id));
+        return runAnswer(await requireView(d, id), args.full);
       }),
   );
 
@@ -1772,8 +1889,9 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
       description:
         "Wait for a run to finish: first it runs the run's next steps on the server — a paid step that is waiting starts here (with the " +
         `default ${WAIT_RUN_DEFAULT_SECONDS} s) — then it re-reads the run every 3 s until it is done, failed, cancelled or paused, or ` +
-        `timeout_seconds (≤ ${WAIT_RUN_MAX_SECONDS}) pass. Answers like get_run + elapsed_seconds + timed_out. A video step takes a few minutes: ` +
-        "while timed_out is true, call it again (the server keeps the run going between calls). Free; the steps' cost was checked when the run started.",
+        `timeout_seconds (≤ ${WAIT_RUN_MAX_SECONDS}) pass. Answers like get_run (compact; full: true for every step) + elapsed_seconds + ` +
+        "timed_out. A video step takes a few minutes; timed_out true = still going on the server (call again to keep waiting). Free; the " +
+        "steps' cost was checked when the run started.",
       inputSchema: WORKFLOW_SHAPES.wait_for_run,
       annotations: { readOnlyHint: true },
     },
@@ -1784,22 +1902,23 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
         const timeoutMs = Math.min(WAIT_RUN_MAX_SECONDS, Math.max(1, args.timeout_seconds ?? WAIT_RUN_DEFAULT_SECONDS)) * 1000;
         const until = Math.min(started + timeoutMs, deadlineOf(started) - MARGIN_MS);
         const settled = (s: string) => isTerminalRun(s) || s === "paused";
-        let run = await d.getRun(ctx.admin, ctx.userId, args.id);
+        const id = await runIdOf(d, args.id);
+        let run = await d.getRun(ctx.admin, ctx.userId, id);
         if (!run) throw new McpRefusal(`No run "${args.id}" in this account (list_runs has yours).`);
         let first = true;
         while (!settled(run.status) && d.now() < until) {
           // the first advance gets the whole window (a paid step starts only with ≥ paidStartMinLeftMs left); then short ones
           await nudge(d, run.id, first ? Math.min(timeoutMs - WAIT_FIRST_RESERVE_MS, until - d.now()) : Math.min(NUDGE_MS, until - d.now()));
           first = false;
-          run = (await d.getRun(ctx.admin, ctx.userId, args.id)) ?? run;
+          run = (await d.getRun(ctx.admin, ctx.userId, id)) ?? run;
           if (settled(run.status) || d.now() + d.pollMs > until) break;
           await d.sleep(d.pollMs);
-          run = (await d.getRun(ctx.admin, ctx.userId, args.id)) ?? run;
+          run = (await d.getRun(ctx.admin, ctx.userId, id)) ?? run;
         }
-        const view = await requireView(d, args.id);
+        const view = await requireView(d, id);
         const done = settled(view.status);
         return {
-          ...runViewAnswer(view),
+          ...runAnswer(view, args.full),
           elapsed_seconds: Math.round((d.now() - started) / 100) / 10,
           timed_out: !done,
         };
@@ -1811,8 +1930,8 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     {
       title: "List runs",
       description:
-        "The owner's workflow runs, newest first: {id, status, workflow {ref, name, version}, items (a batch), counts, cost, error, note, " +
-        "created_at, finished_at}. A batch shows once; get_run(id) has its children and every step. Free, reads only.",
+        "The owner's workflow runs, newest first — History's rows: {id, short_id, status, workflow {ref, name, version}, items (a batch), " +
+        "counts, cost, error, note, created_at, finished_at}. A batch shows once; get_run has its items and their outputs. Free, reads only.",
       inputSchema: WORKFLOW_SHAPES.list_runs,
       annotations: { readOnlyHint: true },
     },
@@ -1841,7 +1960,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     async (args) =>
       answerW("cancel_run", async () => {
         const d = await D();
-        const v = await requireView(d, args.id);
+        const v = await requireView(d, await runIdOf(d, args.id));
         if (isTerminalRun(v.status)) {
           return { id: v.id, status: v.status, cancelled: false, note: `Nothing to cancel: the run is ${v.status}.` };
         }
@@ -1880,7 +1999,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
         const r = await d.cancelRun(ctx.admin, ctx.userId, v.id);
         if (!r.ok) throw new McpRefusal(`Not cancelled: ${clean(r.error)}`);
         const after = (await readView(d, v.id)) ?? v;
-        return { ...runViewAnswer(after), cancelled: true, sent: r.sent, line: WORKFLOW_WORDS.cancelled(r.sent) };
+        return { ...runAnswer(after, args.full), cancelled: true, sent: r.sent, line: WORKFLOW_WORDS.cancelled(r.sent) };
       }),
   );
 
@@ -1889,8 +2008,8 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     {
       title: "Continue run",
       description:
-        "Start the rest of a run that stop_after paused (read its steps' outputs with get_run first). The rest is paid like a new run: the daily " +
-        "budget and the jobs-in-flight limit are checked for what is left of its estimate. Answers like get_run.",
+        "Start the rest of a run that stop_after paused (get_run full: true shows what its steps wrote). The rest is paid like a new run: the " +
+        "daily budget and the jobs-in-flight limit are checked for what is left of its estimate. Answers like get_run.",
       inputSchema: WORKFLOW_SHAPES.continue_run,
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -1898,7 +2017,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
       paidW("continue_run", async () => {
         const d = await D();
         const started = d.now();
-        const v = await requireView(d, args.id);
+        const v = await requireView(d, await runIdOf(d, args.id));
         if (v.status !== "paused") {
           throw new McpRefusal(`Not continued: the run is ${v.status}, not paused (continue_run starts the rest of a run stopped by stop_after).`);
         }
@@ -1908,7 +2027,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
         const budgetMs = Math.min(RUN_ADVANCE_MS, deadlineOf(started) - d.now() - MARGIN_MS);
         const r = await d.continueRun(ctx.admin, ctx.userId, v.id, { budgetMs: Math.max(1_000, budgetMs), source: "mcp" });
         if (!r.ok) throw new McpRefusal(`Not continued: ${clean(r.error)}`);
-        return { ...runViewAnswer((await readView(d, v.id)) ?? v), continued: true, next: RUN_NEXT };
+        return { ...runAnswer((await readView(d, v.id)) ?? v, args.full), continued: true, next: RUN_NEXT };
       }),
   );
 
@@ -1971,7 +2090,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
       description:
         "Run a saved preset: its workflow with its values, `overrides` replacing some for this run (e.g. a new clip), items = a batch (one run " +
         "per item over the preset's values). Exactly like run_workflow — paid steps bill the owner's key; dry_run: true prices it free; the " +
-        "duplicate check, the daily budget and the jobs-in-flight limit apply. Answers {id, status, steps, estimate, next}: then wait_for_run(id).",
+        "duplicate check, the daily budget and the jobs-in-flight limit apply. Answers like run_workflow.",
       inputSchema: WORKFLOW_SHAPES.run_preset,
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -1984,6 +2103,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
           note: args.note,
           dryRun: args.dry_run,
           allowRepeat: args.allow_repeat,
+          full: args.full,
         }),
       ),
   );

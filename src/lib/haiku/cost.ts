@@ -1,8 +1,8 @@
-// What one agent call costs (Hairline A3, brief §3 "the usage → cost"): Haiku 5.5's prices in ONE table, $ / MTok —
-// input · output · cache read · cache write (5 min / 1 h) — and the daily cap's words. PURE (scripts/agent-core-golden
-// pins it). Prices: platform.claude.com/docs/en/about-claude/pricing, read 2026-10-13: Haiku 5.5 has two rate cards,
-// chosen per REQUEST by its prompt length (input + cache reads + cache writes); over 100 000 tokens pays the second.
-// A compaction iteration is billed like any other (usage.iterations — its tokens are NOT in the top-level fields).
+// What one Haiku call costs (Hairline A3's table, kept for the outfit pick and the wardrobe describe when the in-app agent
+// was retired — R1, 2026-10-15): Haiku 5.5's prices in ONE table, $ / MTok — input · output · cache read · cache write
+// (5 min / 1 h) — and the daily cap's words. PURE. Prices: platform.claude.com/docs/en/about-claude/pricing, read
+// 2026-10-13: Haiku 5.5 has two rate cards, chosen per REQUEST by its prompt length (input + cache reads + cache
+// writes); over 100 000 tokens pays the second.
 
 export type Rates = { input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number };
 
@@ -13,7 +13,7 @@ export const HAIKU_55_PRICES: { upTo100k: Rates; over100k: Rates; tierTokens: nu
   tierTokens: 100_000,
 };
 
-/** The usage fields we read (the API's BetaUsage / an iteration entry; null-tolerant). */
+/** The usage fields we read (the API's Usage / an iteration entry; null-tolerant). */
 export type UsageLike = {
   input_tokens?: number | null;
   output_tokens?: number | null;
@@ -37,7 +37,7 @@ export function requestCostUsd(u: UsageLike, prices = HAIKU_55_PRICES): number {
   return (input * r.input + n(u.output_tokens) * r.output + read * r.cacheRead + w5m * r.cacheWrite5m + w1h * r.cacheWrite1h) / 1e6;
 }
 
-/** A whole response: the sum of its iterations when the API lists them (compaction included), else the top level. */
+/** A whole response: the sum of its iterations when the API lists them, else the top level. */
 export function usageCostUsd(u: UsageLike | null | undefined, prices = HAIKU_55_PRICES): number {
   if (!u) return 0;
   const its = Array.isArray(u.iterations) ? u.iterations : [];
@@ -45,7 +45,7 @@ export function usageCostUsd(u: UsageLike | null | undefined, prices = HAIKU_55_
   return Math.round(usd * 1e8) / 1e8;
 }
 
-/** The usage we keep on agent_messages.usage (small, the four counts + the iterations' types). */
+/** The usage we keep on a row (small: the four counts + the iterations' types). */
 export function usageRecord(u: UsageLike | null | undefined): Record<string, unknown> | null {
   if (!u) return null;
   return {
@@ -67,20 +67,13 @@ export function usageRecord(u: UsageLike | null | undefined): Record<string, unk
   };
 }
 
-/** "$2.00" — the cap in the words (two decimals, as the brief writes it). */
+/** "$2.00" — the cap in the words (two decimals). */
 export const fmtCap = (usd: number): string => `$${(Math.round(usd * 100) / 100).toFixed(2)}`;
 
-/** The daily cap's sentence (brief §3, verbatim with the cap filled in). */
+/** The outfit picks' daily cap sentence (profiles.agent_daily_cap_usd — the column keeps its name; R1 2026-10-15: the
+ *  words say "outfit picks", the only calls it caps since the in-app agent was retired). */
 export const capWords = (capUsd: number): string =>
-  `Today's agent budget (${fmtCap(capUsd)}) is used up; it resets at midnight UTC.`;
+  `Today's budget for outfit picks (${fmtCap(capUsd)}) is used up; it resets at midnight UTC.`;
 
-/** Whether a new call may start: today's agent spend is under the cap. */
+/** Whether a new call may start: today's spend is under the cap. */
 export const underCap = (spentTodayUsd: number, capUsd: number): boolean => spentTodayUsd < capUsd - 1e-9;
-
-/** The cost under a turn (brief §5): only when > $0 — "≈ $0.02"; under a cent "≈ $0.004"; nothing for 0. */
-export function turnCostLabel(usd: number): string | null {
-  if (!(usd > 0)) return null;
-  if (usd >= 0.01) return `≈ $${usd.toFixed(2)}`;
-  const s = usd.toPrecision(1);
-  return `≈ $${Number(s) >= 0.01 ? "0.01" : Number(s).toFixed(Math.max(3, -Math.floor(Math.log10(usd))))}`;
-}

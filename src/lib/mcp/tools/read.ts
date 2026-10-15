@@ -35,6 +35,8 @@ import { jobNotes, readSent } from "@/lib/jobNotes";
 import { ROW_COLUMNS, isVideoJob, readUpscaleParams, rowToJob, type GenRow } from "@/lib/jobs";
 import { PRESIGN_EXPIRES_S, PRESIGN_MAX_AUDIO_BYTES, PRESIGN_MAX_IMAGE_BYTES, PRESIGN_MAX_VIDEO_BYTES, presignUpload } from "@/lib/mcp/presign";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
+import { IdError, resolveJobRef } from "@/lib/mcp/ids";
+import { posterUrlOf } from "@/lib/poster";
 import { estSwapUsd } from "@/lib/pricing";
 import { readVideoTrimBody, trimClip } from "@/lib/trimServer";
 import { folderTree, libraryPath, normalizeFolder, topKindOf, WARDROBE_KINDS, type WardrobeFolderRow, type WardrobeItem } from "@/lib/wardrobe";
@@ -288,15 +290,56 @@ export function jobView(row: GenRow, full = true): Obj {
   return out;
 }
 
-/** list_jobs' row: jobView without the shipped prompt and the whole Job (a list of 20 full prompts is too much to read). */
+/** list_jobs' row with full: true: jobView without the shipped prompt and the whole Job (a list of 20 full prompts is too much to read). */
 export function jobSummary(row: GenRow): Obj {
   const v = jobView(row, false);
   delete v.prompt;
   return v;
 }
 
+/** R1 (2026-10-15): a job as the agent reads it by default (get_job / wait_for_job / list_jobs) — what the Feed shows of
+ *  it: ids, status, kind, the outputs (+ a video's poster), the cost, the error, who it is for, when, sent, the note,
+ *  the run it belongs to. full: true = jobView (the prompt that shipped, settings, references, via, the whole Job). */
+export function jobCompact(row: GenRow): Obj {
+  const v = jobView(row, false);
+  const urls = (v.output_urls as string[]) ?? [];
+  const first = urls[0] ?? null;
+  const p: Obj = isObj(row.params) ? row.params : {};
+  const w = isObj(p.workflow) ? p.workflow : null;
+  const notes = v.notes as { note?: string | null } | null;
+  return {
+    id: v.id,
+    short_id: String(v.id).replace(/-/g, "").slice(0, 4),
+    status: v.status,
+    done: v.done,
+    kind: v.kind,
+    mode: v.mode,
+    model: v.model,
+    label: v.label,
+    output_urls: urls,
+    ...(v.kind === "video" && first ? { poster: posterUrlOf(first) } : {}),
+    cost: v.cost,
+    error: v.error,
+    character_id: v.character_id,
+    created_at: v.created_at,
+    completed_at: v.completed_at,
+    sent: v.sent,
+    note: notes?.note ?? null,
+    ...(w && typeof w.runId === "string" ? { workflow_run: { run_id: w.runId, ...(typeof w.itemIndex === "number" ? { item_index: w.itemIndex } : {}) } } : {}),
+    ...(v.carousel ? { carousel: v.carousel } : {}),
+  };
+}
+
 async function readJobRow(admin: SupabaseClient, userId: string, id: string): Promise<GenRow> {
-  const gid = readUuid(id);
+  // R1: a short id ("4f3a", a run's "5e35", an output's "5e35/c-005") resolves to the job, scoped to the user
+  let resolved: string;
+  try {
+    resolved = await resolveJobRef(admin, userId, id);
+  } catch (e) {
+    if (e instanceof IdError) throw new McpRefusal(e.message);
+    throw e;
+  }
+  const gid = readUuid(resolved);
   if (!gid) throw new McpRefusal("The job id must be a UUID (the `id` of a list_jobs entry or of a generate answer).");
   const { data, error } = await admin.from("generations").select(ROW_COLUMNS).eq("id", gid).eq("user_id", userId).maybeSingle();
   if (error) throw new Error(`generations read: ${error.message}`);
@@ -319,6 +362,8 @@ export type ListJobsArgs = {
   character_id?: string;
   include_cleared?: boolean;
   only_this_token?: boolean;
+  /** R1: the full row (jobSummary) instead of the compact one */
+  full?: boolean;
   /** true = only jobs marked sent, false = only jobs not marked; absent = both */
   sent?: boolean;
   /** E1: the jobs whose id starts with these hex digits (4–32 of them; dashes allowed, as the id is written) */
@@ -360,7 +405,7 @@ export async function listJobs(ctx: Pick<McpCtx, "admin" | "userId" | "tokenId">
   const rows = (data ?? []) as unknown as GenRow[];
   // a full page may have more behind it: the next page starts after this one's last job
   const next = rows.length === limit && rows.length ? rows[rows.length - 1].created_at : null;
-  return { jobs: rows.map(jobSummary), count: rows.length, ...(next ? { next_cursor: next } : {}) };
+  return { jobs: rows.map(args.full ? jobSummary : jobCompact), count: rows.length, ...(next ? { next_cursor: next } : {}) };
 }
 
 // ── wait_for_job ─────────────────────────────────────────────────────────────
@@ -382,7 +427,7 @@ const WAIT_DEPS: WaitDeps = { reconcile: reconcileUserGenerations, pollMs: POLL_
  *  request's deadline) → jobView + elapsed_seconds + timed_out. */
 export async function waitForJob(
   ctx: Pick<McpCtx, "admin" | "userId" | "deadlineMs">,
-  args: { id: string; timeout_seconds?: number },
+  args: { id: string; timeout_seconds?: number; full?: boolean },
   deps: WaitDeps = WAIT_DEPS,
 ): Promise<Obj> {
   const started = Date.now();
@@ -404,7 +449,7 @@ export async function waitForJob(
   const done = TERMINAL.has(row.status);
   const isRun = readRunParams(row.params) !== null;
   return {
-    ...jobView(row),
+    ...(args.full ? jobView(row) : jobCompact(row)),
     elapsed_seconds: Math.round((Date.now() - started) / 100) / 10,
     timed_out: !done,
     ...(done ? {} : { hint: isRun ? RUN_WAIT_HINT : "Still generating — call wait_for_job again (a Wan 3.0 video usually takes a few minutes)." }),
@@ -412,6 +457,13 @@ export async function waitForJob(
 }
 
 // ── the tools' inputs (exported: the golden parses the documented examples against them) ──
+/** R1: a job's uuid or a short id (src/lib/mcp/ids.ts) */
+const jobIdZ = z.string().trim().min(4).max(64);
+const jobFullZ = z
+  .boolean()
+  .optional()
+  .describe("true = everything: the prompt that shipped, settings, references, via, settled_by, a model run's inputs, the whole Job. Default: the compact view.");
+
 export const READ_SHAPES = {
   list_characters: {},
   list_wardrobe: {
@@ -451,7 +503,8 @@ export const READ_SHAPES = {
     unlabelled: z.boolean().optional().describe("true = only items with no labels yet (to label them with wardrobe_label / wardrobe_label_many)."),
   },
   get_job: {
-    id: uuid("id").describe("The job's id: `id` from list_jobs, or `generationId` from generate_video / generate_image / upscale_video."),
+    id: jobIdZ.describe('The job: its id (list_jobs, a generate answer\'s generationId), 4+ hex of it, the app\'s output id ("5e35/c-005" = item 5 of run 5e35) or a single-output run\'s id ("5e35").'),
+    full: jobFullZ,
   },
   list_jobs: {
     status: z
@@ -471,6 +524,7 @@ export const READ_SHAPES = {
       .default(false)
       .describe('Also failed jobs the user cleared from the Studio ("Clear failed"). Default false, like the Studio feed.'),
     only_this_token: z.boolean().default(false).describe("Only jobs made through THIS connection's token (the agent's own work)."),
+    full: z.boolean().optional().describe("true = each job's full row (settings, via, references, notes' pairs, a model run's inputs). Default: the compact row."),
     sent: z
       .boolean()
       .optional()
@@ -487,7 +541,8 @@ export const READ_SHAPES = {
       .describe("The next page: pass the previous answer's next_cursor (the created_at of its last job); this page starts after it. Any job can be reached past 100 this way."),
   },
   wait_for_job: {
-    id: uuid("id").describe("The job to wait for (generationId from a generate answer, or a list_jobs id)."),
+    id: jobIdZ.describe('The job to wait for: its id, 4+ hex of it, or an output id ("5e35/c-005").'),
+    full: jobFullZ,
     timeout_seconds: z
       .number()
       .int()
@@ -575,8 +630,8 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
         "The user's wardrobe library: outfits, backgrounds and misc references, each {id, kind, folder, name, url, labels, tags} " +
         "(+ unlabelled: true when it has no labels yet; made_by \"agent\" when the agent put it in), ordered by folder then the user's order. " +
         "The Library is one tree whose top folders are the kinds — outfits / backgrounds / props: `paths` is every folder path (e.g. " +
-        "\"outfits/gym\", \"props/cars\"), `folders` the same per kind, `agent_folders` the ones the agent made; `tag_counts` = the 50 most used tags (with counts) in this kind / folder, before the label filters — " +
-        "reuse that vocabulary. The label filters (tags, any_tags, category, season, setting, color, quality, label_folder, unlabelled) all must " +
+        "\"outfits/gym\", \"props/cars\"), `folders` the same per kind, `agent_folders` the ones the agent made; `tag_counts` = the 50 most used tags (with counts) in this kind / folder, before the label filters. " +
+        "The label filters (tags, any_tags, category, season, setting, color, quality, label_folder, unlabelled) all must " +
         "hold. Use an outfit's id as outfit_id, a background's id as background_id, and a misc item's url (+ a short label you write) in `misc`. " +
         "Label items with wardrobe_label / wardrobe_label_many.",
       inputSchema: READ_SHAPES.list_wardrobe,
@@ -643,17 +698,21 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
     {
       title: "Get job",
       description:
-        "One job (a video, image or upscale) by id: status (queued | running | done | failed), output_urls (the video, or a swap's " +
-        "graded images; raw_urls = a swap's un-graded versions), the prompt that shipped, settings, cost (key_usd = the user's " +
-        "own key; analysis_usd / prompt_usd = Gemini; swap_usd = the app's own GPU), error, settled_by, via (the token that made it). " +
-        "Status is as stored: call reconcile first (or use wait_for_job) to ask the provider for news. " +
-        "A model run (run_model): kind video | image | audio, run {model, name, task, inputs, note, estimate, outputs}; output_urls holds EVERY output, in order. " +
-        "sent = {at, by, name} once the job was marked sent (mark_sent), else null; notes = {note (why it was made — set_job_note, or `note` " +
-        "at the start), by, name, pairs [{label: Notes | Extra instruction | Outfit | Pose, value}]}, else null.",
+        "One job (a video, image, upscale, carousel slide or model run). id = its uuid, 4+ hex of it, an output id (\"5e35/c-005\") or a " +
+        "single-output run's id. Compact by default: {id, short_id, status (queued | running | done | failed), kind, model, label, " +
+        "output_urls (every output, in order), poster (a video's still), cost (key_usd = the owner's key; analysis_usd / prompt_usd = " +
+        "Gemini; swap_usd = the app's GPU), error, character_id, created_at, completed_at, sent ({at, by, name} | null), note, " +
+        "workflow_run {run_id, item_index}}. full: true adds the prompt that shipped, settings, references, via, settled_by, notes' " +
+        "pairs, a swap's raw_urls, a model run's inputs and the whole Job. Status is as stored: reconcile (or wait_for_job) asks the " +
+        "provider for news. Free, reads only.",
       inputSchema: READ_SHAPES.get_job,
       annotations: { readOnlyHint: true },
     },
-    async (args) => answer("get_job", async () => jobView(await readJobRow(ctx.admin, ctx.userId, args.id))),
+    async (args) =>
+      answer("get_job", async () => {
+        const row = await readJobRow(ctx.admin, ctx.userId, args.id);
+        return args.full ? jobView(row) : jobCompact(row);
+      }),
   );
 
   server.registerTool(
@@ -661,12 +720,11 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
     {
       title: "List jobs",
       description:
-        "The user's jobs, newest first, as the Studio feed shows them (archived ones never; failed ones the user cleared only with " +
-        "include_cleared). Each: id, status, kind, output_urls, settings, cost, error, character_id, via — no prompt (get_job has it). " +
-        "A carousel slide (mode \"carousel\") also carries carousel {id, idx, of, style, n, slide}: list_carousels / get_carousel show the whole group. " +
-        "A model run (mode \"model\", from run_model) carries run {model, name, task, inputs, note, estimate, outputs}; its output_urls = every output. " +
-        "Each also says sent ({at, by, name} or null), notes (why it was made, or null) and references (the character pictures it was sent with, or null); sent: true lists only what was marked sent. " +
-        "id_prefix finds a job by the start of its id; a full page answers next_cursor — pass it as cursor for the next page.",
+        "The owner's jobs, newest first — the Feed's items (archived ones never; failed ones the owner cleared only with include_cleared). " +
+        "Each, compact: {id, short_id, status, kind, model, label, output_urls, poster, cost, error, character_id, created_at, " +
+        "completed_at, sent, note, workflow_run {run_id, item_index} (the run it belongs to — the Feed groups by it), carousel {id, idx, of, " +
+        "style, n, slide} for a slide}; full: true = the full row (settings, via, references, notes' pairs, a model run's inputs). " +
+        "Filters: status, mode, since, character_id, sent, id_prefix; a full page answers next_cursor (pass it as cursor). Free, reads only.",
       inputSchema: READ_SHAPES.list_jobs,
       annotations: { readOnlyHint: true },
     },
@@ -679,9 +737,9 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
       title: "Wait for job",
       description:
         "Wait for a job to finish: asks the providers once for news on the user's running jobs (reconcile), then re-reads the job " +
-        `every 3 s until it is done or failed, or timeout_seconds (≤ ${WAIT_MAX_SECONDS}) pass. Answers like get_job + elapsed_seconds + ` +
-        "timed_out. A Wan video takes a few minutes: while timed_out is true, call it again. " +
-        "A model run (run_model) takes seconds to minutes; when done, output_urls holds every output.",
+        `every 3 s until it is done or failed, or timeout_seconds (≤ ${WAIT_MAX_SECONDS}) pass. Answers like get_job (compact; full: true ` +
+        "for everything) + elapsed_seconds + timed_out. A Wan video takes a few minutes; timed_out true = still going (call again to " +
+        "keep waiting). A model run takes seconds to minutes. Free.",
       inputSchema: READ_SHAPES.wait_for_job,
       annotations: { readOnlyHint: true },
     },

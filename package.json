@@ -73,7 +73,6 @@
     "backup:golden": "tsx scripts/backup-golden.mts",
     "reviews:golden": "tsx scripts/reviews-golden.mts",
     "agent:ui-golden": "tsx scripts/agent-ui-golden.mts",
-    "agent:core-golden": "tsx scripts/agent-core-golden.mts",
     "mcp:reviews-golden": "tsx scripts/mcp-reviews-golden.mts"
   },
   "dependencies": {

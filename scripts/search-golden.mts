@@ -17,7 +17,6 @@
 import {
   GROUP_ORDER,
   HREF,
-  deskChip,
   emptyGroups,
   idRange,
   likeOf,
@@ -319,20 +318,18 @@ const L = (a: SearchAnswer, k: string) => rowsOf(a, k).map((r) => r.label);
 {
   check("routes per kind", [
     HREF.run(R1), HREF.output(R1, "c-008"), HREF.barRun(B1), HREF.barRun(BB, "p-002"), HREF.review(RV3), HREF.workflow("builtin:video"), HREF.character(ELENA),
-    HREF.profile("elena.moves", "instagram"), HREF.tag("street style"), HREF.text(K[1]), HREF.ask("fde5/c-005"), HREF.ask(""),
+    HREF.profile("elena.moves", "instagram"), HREF.tag("street style"), HREF.text(K[1]),
   ], [
     `/history/${R1}`, `/history/${R1}/c-008`, `/history?run=${B1}`, `/history?run=${BB}&item=p-002`, `/agent/reviews/${RV3}`, "/workflows/builtin%3Avideo", `/characters/${ELENA}`,
-    "/trending?profile=elena.moves&network=instagram", "/trending?tag=street%20style", `/history/${K[1]}`, "/agent?ask=fde5%2Fc-005", "/agent",
+    "/trending?profile=elena.moves&network=instagram", "/trending?tag=street%20style", `/history/${K[1]}`,
   ]);
   check("chip: a review → '{label} · {first part}'; others the label", [rowChip("review", "Plan 3", "16 clips for Elena · Waiting for you"), rowChip("run", "fde5", "x · y")], ["Plan 3 · 16 clips for Elena", "fde5"]);
-  const r = { chip: "fde5", mono: true } as SearchRow;
-  check("chip (desktop): the row's, mono for an id; the Ask row → the typed text in the system font; none when empty", [deskChip(r, "fde"), deskChip(null, " zzz "), deskChip(null, "")], [{ text: "fde5", mono: true }, { text: "zzz", mono: false }, null]);
   check("chip (phone): the trimmed query, mono for an id", [phoneChip(" fde5 "), phoneChip("fde5/c-021"), phoneChip("zzz"), phoneChip("")], [{ text: "fde5", mono: true }, { text: "fde5/c-021", mono: true }, { text: "zzz", mono: false }, null]);
   check("the id grammar", ["fde5", "fde5/c-008", "41d2/p-1000", "rv_3c1a", "57ca70db", R1, "fde", "hello", "fde5/x-001"].map(looksLikeId), [true, true, true, true, true, true, false, false, false]);
   check("snippet: the words in their context", snippetOf("She walks down the street in the red tee and then turns around the corner slowly", "red", 12), [{ t: "…in the ", hit: false }, { t: "red", hit: true }, { t: " tee and…", hit: false }]);
   check("snippet: case-insensitive, short text whole; no match = null", [snippetOf("Redo it", "redo"), snippetOf("abc", "x")], [[{ t: "Redo", hit: true }, { t: " it", hit: false }], null]);
   const grp = [{ key: "runs" as const, label: "Runs", more: true, rows: [{ label: "a" }, { label: "b" }] as SearchRow[] }];
-  check("stops: the rows, Show more, the Ask row", stopsOf(grp).map((s) => s.type), ["row", "row", "more", "ask"]);
+  check("stops: the rows and Show more — no Ask stop", stopsOf(grp).map((s) => s.type), ["row", "row", "more"]);
   check("↑ / ↓: no wrap", [moveSel(0, -1, 4), moveSel(3, 1, 4), moveSel(1, 1, 4)], [0, 3, 2]);
   const a = { key: "a", kind: "run", label: "fde5", mono: true, sub: "", failed: false, href: "/history/a", lead: { type: "icon", icon: "model" }, chip: "fde5" } as SearchRow;
   const b = { ...a, key: "b", label: "Aria", href: "/characters/b" };

@@ -6,8 +6,7 @@
 // --m-glass-3, the magnifier 17, the input 16/500 so iOS does not zoom, the Clear × while it holds text) and "Cancel";
 // the results below (scrolls, no fill — on the ambient + veil, drawn again inside this layer so the page never shows
 // through): the same groups as the palette (src/components/search/SearchViews.tsx PhoneResults) as two-line rows of at
-// least 60 px with stills at their real shapes, no selected row (tap to open), "Show more" past 8, the no-match line,
-// and the Ask row as the last row of the list (its chip = the typed text, mono when it is an id).
+// least 60 px with stills at their real shapes, no selected row (tap to open), "Show more" past 8, the no-match line.
 // Cancel returns to where Search was opened (the phone package's open point 7): Search is a layer over the current
 // screen, so closing it IS returning. Esc closes too. The input is focused on open (the package's open item).
 
@@ -16,8 +15,8 @@ import { useRouter } from "next/navigation";
 import { useAmbientSrc } from "@/components/shell/Ambient";
 import { PALETTE_COPY, SearchIcon } from "@/components/shell/Palette";
 import { PhoneResults } from "@/components/search/SearchViews";
-import { askHrefOf, copyText, rememberRecent, useSearch } from "@/components/search/useSearch";
-import { SEARCH_COPY, isGroupKey, phoneChip, type SearchGroup, type SearchRow } from "@/lib/search/model";
+import { rememberRecent, useSearch } from "@/components/search/useSearch";
+import { SEARCH_COPY, isGroupKey, type SearchGroup, type SearchRow } from "@/lib/search/model";
 
 /** The phone's Search strings (CHANGES §2 "Copy"). */
 export const PHONE_SEARCH_COPY = {
@@ -28,7 +27,7 @@ export const PHONE_SEARCH_COPY = {
   results: "Results",
 } as const;
 
-export function PhoneSearchView({ query, onQuery, onCancel, ambient, inputRef, groups = [], now = 0, settled = true, onOpen, onMore, onAsk }: {
+export function PhoneSearchView({ query, onQuery, onCancel, ambient, inputRef, groups = [], now = 0, settled = true, onOpen, onMore }: {
   query: string;
   onQuery?: (q: string) => void;
   onCancel?: () => void;
@@ -39,9 +38,7 @@ export function PhoneSearchView({ query, onQuery, onCancel, ambient, inputRef, g
   settled?: boolean;
   onOpen?: (row: SearchRow) => void;
   onMore?: (group: SearchGroup) => void;
-  onAsk?: () => void;
 }) {
-  const chip = phoneChip(query);
   return (
     <div className="hl-psearch" role="dialog" aria-modal="true" aria-label={PALETTE_COPY.dialog}>
       {ambient && (
@@ -81,7 +78,7 @@ export function PhoneSearchView({ query, onQuery, onCancel, ambient, inputRef, g
         </button>
       </header>
       <div className="res" role="region" aria-label={PHONE_SEARCH_COPY.results}>
-        <PhoneResults q={query} groups={groups} now={now} settled={settled} chip={chip} askHref={askHrefOf(chip?.text ?? "")} onOpen={onOpen} onMore={onMore} onAsk={onAsk} />
+        <PhoneResults q={query} groups={groups} now={now} settled={settled} onOpen={onOpen} onMore={onMore} />
       </div>
     </div>
   );
@@ -122,11 +119,6 @@ export default function PhoneSearch({ onClose, initial = "" }: { onClose: () => 
       }}
       onMore={(g) => {
         if (isGroupKey(g.key)) more(g.key);
-      }}
-      onAsk={() => {
-        const text = query.trim();
-        if (text) copyText(text);
-        go(askHrefOf(text));
       }}
     />
   );

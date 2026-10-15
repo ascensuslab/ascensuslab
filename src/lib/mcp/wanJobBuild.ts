@@ -279,8 +279,8 @@ export const wanJobFields = {
     .string()
     .optional()
     .describe(
-      "You do not write the prompt. Give short concrete notes; the Gemini analysis writes the prompt from the owner's templates. "
-        + "Notes are what Gemini should make happen or keep, e.g. \"she lifts the coffee cup with her left hand; keep the neon sign\". "
+      "What the Gemini analysis should make happen or keep (it writes the prompt from the owner's templates), "
+        + "e.g. \"she lifts the coffee cup with her left hand; keep the neon sign\". "
         + "Omit or blank = the character's saved notes. At most 10,000 characters.",
     ),
   extra: z

@@ -4,10 +4,9 @@
 //   Desktop: group labels (26 px, 11/600 --m-faint), 40 px rows (lead 28 × 32: an 18 × 32 still — the 9:16 crop the brief
 //   keeps on desktop — a 24 px avatar, a 17 px icon), the label 13/600 (mono for ids), the sub-line 12.5 --m-mute (red when
 //   failed), the time on the right; one selected row (--m-sel; hover moves it); "Show more" past 8; the no-match line;
-//   the Ask row (sparkle, the words, the chip, "Opens the Agent tab", ⌘↵).
 //   Phone: sections (label 18/16/6, 13/600 --m-mute, a hairline on top), two-line rows ≥ 60 px (lead 34 × 44: stills at
 //   their real shapes — 25 × 44 a clip, 33 × 44 a picture — a 32 px avatar, a 20 px icon), the sub-line clamped to two
-//   lines, no selection; the Ask row is the last row of the list (the chip = the typed text, mono for an id).
+//   lines, no selection.
 // A row is a link (its href is the thing): the click handler opens it in place; ⌘ / middle click opens a new tab.
 
 import type { MouseEvent, ReactNode } from "react";
@@ -121,31 +120,6 @@ export function PaletteResults({ q, groups, sel, now, settled, onHover, onOpen }
   );
 }
 
-export function AskRow({ chip, selected, href, onHover, onAsk }: { chip: { text: string; mono: boolean } | null; selected: boolean; href: string; onHover?: () => void; onAsk?: () => void }) {
-  return (
-    <a
-      href={href}
-      className={`ask${selected ? " sel" : ""}`}
-      data-ask
-      onMouseEnter={onHover}
-      onClick={(e) => {
-        if (!plainClick(e)) return;
-        e.preventDefault();
-        onAsk?.();
-      }}
-    >
-      <span className="ic">
-        <Sparkle size={16} />
-      </span>
-      <span className="w">{SEARCH_COPY.ask}</span>
-      {chip && <span className={`chip${chip.mono ? " mono" : ""}`}>{chip.text}</span>}
-      <span className="sp" />
-      <span className="o">{SEARCH_COPY.askSub}</span>
-      <span className="mono k">{SEARCH_COPY.askKey}</span>
-    </a>
-  );
-}
-
 export function PaletteFoot() {
   return (
     <div className="foot">
@@ -154,9 +128,6 @@ export function PaletteFoot() {
       </span>
       <span>
         <span className="mono">↵</span> {SEARCH_COPY.foot.open}
-      </span>
-      <span>
-        <span className="mono">⌘↵</span> {SEARCH_COPY.foot.ask}
       </span>
       <span className="sp" />
       <span className="note">{SEARCH_COPY.foot.note}</span>
@@ -170,13 +141,10 @@ export type PhoneResultsProps = {
   groups: readonly SearchGroup[];
   now: number;
   settled: boolean;
-  chip: { text: string; mono: boolean } | null;
-  askHref: string;
   onOpen?: (row: SearchRow) => void;
   onMore?: (group: SearchGroup) => void;
-  onAsk?: () => void;
 };
-export function PhoneResults({ q, groups, now, settled, chip, askHref, onOpen, onMore, onAsk }: PhoneResultsProps) {
+export function PhoneResults({ q, groups, now, settled, onOpen, onMore }: PhoneResultsProps) {
   const none = settled && !!q.trim() && groups.length === 0;
   return (
     <>
@@ -222,28 +190,6 @@ export function PhoneResults({ q, groups, now, settled, chip, askHref, onOpen, o
         </section>
       ))}
       {none && <p className="hint">{SEARCH_COPY.noMatch(q.trim())}</p>}
-      <a
-        href={askHref}
-        className="ask"
-        data-ask
-        onClick={(e) => {
-          if (!plainClick(e)) return;
-          e.preventDefault();
-          onAsk?.();
-        }}
-      >
-        <span className="ic">
-          <Sparkle size={18} />
-        </span>
-        <span className="txt">
-          <span className="l1">
-            <span className="w">{SEARCH_COPY.ask}</span>
-            {chip && <span className={`chip${chip.mono ? " mono" : ""}`}>{chip.text}</span>}
-          </span>
-          <span className="o">{SEARCH_COPY.askSub}</span>
-        </span>
-        <Stroke d={ICON.chevron} size={12} sw={2.2} />
-      </a>
     </>
   );
 }

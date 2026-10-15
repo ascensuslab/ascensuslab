@@ -81,7 +81,10 @@ const call = async (name: string, args: Any) => {
   check("A the names are final: present_review, get_review, list_reviews, close_review", tools.REVIEWS_TOOL_NAMES.join() === "present_review,get_review,list_reviews,close_review");
   const bare = mine.flatMap((x) => [...((x.description ?? "").length > 200 ? [] : [x.name]), ...Object.entries(x.inputSchema.properties ?? {}).filter(([, p]: Any) => (p.description ?? "").length < 20).map(([k]) => `${x.name}.${k}`)]);
   check("A every tool and every field described", bare.length === 0, bare);
-  check("A each description says the loop (present → the owner marks in the Agent tab → get_review → act)", mine.every((x) => /present_review/.test(x.description) && /Agent tab/.test(x.description) && /get_review/.test(x.description) && /not a yes/.test(x.description)));
+  // R1 (2026-10-15, "less opinion, more primitives"): present_review states the loop as facts; no tool steers the agent
+  check("A present_review says what happens (the owner marks on the Agent tab, its one button, get_review reads the marks); no steering in any",
+    /Agent tab/.test(mine.find((x) => x.name === "present_review").description) && /get_review reads the marks/.test(mine.find((x) => x.name === "present_review").description) &&
+    mine.every((x) => !/not a yes|you are blocked|tell the owner|act on them/i.test(JSON.stringify(x))));
   check("A present_review's items describe the five shapes; wait_seconds ≤ 45", /plan \(choice "approve"\)/.test(mine.find((x) => x.name === "present_review").inputSchema.properties.items.description) &&
     mine.find((x) => x.name === "get_review").inputSchema.properties.wait_seconds.maximum === 45);
   check("A get_review / list_reviews read-only; present / close not destructive", mine.find((x) => x.name === "get_review").annotations?.readOnlyHint === true && mine.find((x) => x.name === "list_reviews").annotations?.readOnlyHint === true &&
@@ -111,7 +114,7 @@ let rid = "";
 {
   const g = await call("get_review", { review_id: rid });
   check("C get_review at once: waiting, counts, the outputs (failed = failed), next = blocked", !g.err && g.body.status === "waiting" && g.body.counts.total === 3 && g.body.counts.failed === 1 &&
-    g.body.items[0].outputs.map((o: Any) => o.decision).join() === ",,failed" && /blocked/.test(g.body.next), g.body);
+    g.body.items[0].outputs.map((o: Any) => o.decision).join() === ",,failed" && /^Waiting/.test(g.body.next), g.body);
   // the owner marks and sends while the agent waits
   setTimeout(() => {
     void (async () => {
@@ -159,7 +162,33 @@ let rid = "";
   check("E get_review: marked, picked = the ids to copy in the review's order", !g.err && g.body.status === "marked" && JSON.stringify(g.body.picked) === JSON.stringify([ids[0], ids[2]]), g.body.picked);
   const tl = (await client.listTools()).tools as Any[];
   const desc = (n: string) => String(tl.find((x) => x.name === n)?.description ?? "");
-  check("E the descriptions: present_review sources from the feed's URLs, copy only the picks", /copy only the picks|copy the picks/i.test(JSON.stringify(tl.find((x) => x.name === "present_review")?.inputSchema ?? {})) && /present_review/.test(desc("present_review")));
+  check("E the descriptions: a sources item takes the feed item's media[].url / poster as given (no steering about copies)",
+    /feed item's media\[\]\.url \/ poster exactly as list_trending/.test(JSON.stringify(tl.find((x) => x.name === "present_review")?.inputSchema ?? {})) && /A page in the app/.test(desc("present_review")));
+}
+
+// ── M. R1 (2026-10-15): a media list with marks — custom, choice "mark" (the shorthand), Good · Needs fix · Skip + a note ──
+{
+  const items = [
+    { url: `${S3}/r1.mp4`, poster: `${S3}/r1.jpg`, label: "5e35/c-001 · gym", pair: { url: `${S3}/s1.mp4`, poster: `${S3}/s1.jpg` }, note: "looks down at the bar" },
+    { url: `${S3}/r2.mp4`, label: "5e35/c-002 · mirror", pair: { url: `${S3}/s2.mp4` } },
+    { key: "x3", label: "5e35/c-003 · car", media: { url: `${S3}/r3.mp4`, poster: `${S3}/r3.jpg` }, choice: "mark" },
+  ];
+  const p = await call("present_review", { kind: "custom", title: "Elena · 3 results", items });
+  check("M present_review custom with mark items (shorthand: url → media, note → meta, no key → its place) → waiting", !p.err && p.body.status === "waiting", p.text);
+  const row = db.tables.reviews.find((r: Any) => r.id === p.body?.review_id) as Any;
+  check("M stored as mark items: keys 1, 2, x3; media + pair; the agent's line as meta; no options",
+    row && JSON.stringify(row.items.map((it: Any) => [it.key, it.choice, it.media.url.endsWith("r1.mp4") || it.media.url.endsWith("r2.mp4") || it.media.url.endsWith("r3.mp4"), !!it.pair, it.meta ?? null, it.options.length])) ===
+      JSON.stringify([["1", "mark", true, true, "looks down at the bar", 0], ["2", "mark", true, true, null, 0], ["x3", "mark", true, false, null, 0]]), row?.items);
+  const badMark = await S.patchReview(db as Any, U, p.body.review_id, { items: { "1": { decision: "yes" } } }).then(() => "ok", (e: Any) => String(e?.message ?? e));
+  check("M a mark item refuses another word (good, fix or skip)", /good, fix or skip/.test(badMark), badMark);
+  await S.patchReview(db as Any, U, p.body.review_id, { items: { "1": { decision: "good" }, "2": { decision: "fix", note: "too bright" }, x3: { decision: "skip" } } });
+  await S.sendReview(db as Any, U, p.body.review_id);
+  const g = await call("get_review", { review_id: p.body.review_id });
+  check("M get_review: marked; per item {key, label, mark, note?}; counts good = yes, fix / skip = no",
+    !g.err && g.body.status === "marked" && JSON.stringify(g.body.items.map((i: Any) => [i.key, i.mark, i.note ?? null])) === JSON.stringify([["1", "good", null], ["2", "fix", "too bright"], ["x3", "skip", null]]) &&
+      g.body.counts.yes === 1 && g.body.counts.no === 2 && g.body.counts.to_mark === 0, g.body);
+  const mixed = await call("present_review", { kind: "custom", title: "x", items: [{ key: "a", label: "a", choice: "mark" }] });
+  check("M a mark item without media → refused in words", mixed.err && /a mark item needs its media/.test(mixed.text), mixed.text);
 }
 
 await client.close();

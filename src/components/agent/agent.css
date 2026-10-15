@@ -37,7 +37,7 @@
 /* ── the thread: ONE centered column (Daniel 2026-10-12 23:45 — the designer's 200 px gutter + the hairline at x = 200
    rejected); entries stack as on the phone: the day label + its hairline, a header (avatar 22 · name 12/600 · time),
    the body (the note, the card) at the column's width ── */
-.ag-thread{position:absolute;top:56px;left:0;right:0;bottom:78px;overflow:auto;display:flex;flex-direction:column}
+.ag-thread{position:absolute;top:56px;left:0;right:0;bottom:0;overflow:auto;display:flex;flex-direction:column}
 .ag-thread>.in{width:min(100% - 64px,1040px);margin:auto auto 0;padding:20px 0 18px}
 .ag-pday{display:flex;align-items:center;gap:10px;padding:22px 0 0;font-size:11px;font-weight:600;color:var(--m-faint)}
 .ag-pday:first-child{padding-top:6px}
@@ -49,7 +49,6 @@
 .ag-pbody{display:flex;flex-direction:column;gap:10px;min-width:0}
 .ag-av{width:22px;height:22px;flex:none;border-radius:5px;display:flex;align-items:center;justify-content:center}
 .ag-av.agent{background:var(--m-sel)}
-.ag-av.you{background:var(--m-btn);color:var(--m-on-btn);font-size:10.5px;font-weight:700}
 .ag-text{margin:0;font-size:14px;line-height:1.55;max-width:780px}
 .ag-text .ag-mono,.ag-ev .ag-mono{font-size:12.5px}
 .ag-ev{margin:0;font-size:12.5px;color:var(--m-mute);line-height:1.5}
@@ -97,90 +96,8 @@
   font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums;white-space:nowrap}
 .ag-foot b{color:var(--m-ink);font-weight:600}
 
-/* the composer (CHANGES §4 "Composer"; inert in release 1 — A3 wires it) */
-.ag-composer{position:absolute;left:0;right:0;bottom:0;height:78px;z-index:2}
-.ag-composer::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--m-glass-2);-webkit-backdrop-filter:blur(30px) saturate(1.8);
-  backdrop-filter:blur(30px) saturate(1.8);box-shadow:inset 0 1px 0 var(--m-edge)}
-.ag-composer .cell{width:min(100% - 64px,1040px);margin:0 auto;padding:14px 0 16px}
-.ag-box .ag-av{align-self:center}
-.ag-box{display:flex;align-items:flex-end;gap:12px;padding:9px 9px 9px 12px;border-radius:6px;background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
-.ag-attach{appearance:none;width:30px;height:30px;flex:none;border:0;border-radius:6px;background:transparent;color:var(--m-mute);display:flex;
-  align-items:center;justify-content:center;cursor:default}
-.ag-box textarea{flex:1;min-width:0;height:24px;border:0;outline:none;resize:none;padding:3px 0 0;background:transparent;font:inherit;font-size:14px;
-  line-height:1.45;color:var(--m-ink)}
-.ag-box textarea::placeholder{color:var(--m-faint)}
-.ag-box textarea,.ag-pchat textarea{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ag-box .hint{font-size:11.5px;color:var(--m-faint);padding-bottom:6px;white-space:nowrap}
-.ag-send{appearance:none;height:30px;padding:0 13px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn) !important;font-size:12.5px;
-  font-weight:600;display:flex;align-items:center;gap:6px;opacity:.35;cursor:default;flex:none}
-
-/* ── the in-app agent (Hairline A3, brief §5): the live composer grows with its field (--ag-grow, set by the tab), Send at
-   full opacity once there is text, Stop in its place while a turn runs; the agent's turn — text, tool lines (CHANGES §4
-   "Tool-call line": 22 px, a 9 px chevron, the name mono 11 ink, the summary, the duration faint tabular; plain lines,
-   no hover), the working line (D16: one tinted line, no spinner), the cost (mute, tabular, only when > $0) ── */
-.ag-thread{bottom:calc(78px + var(--ag-grow,0px))}
-.ag-composer{height:calc(78px + var(--ag-grow,0px))}
-.ag-box textarea:not(:disabled),.ag-pchat textarea:not(:disabled){white-space:pre-wrap;overflow-y:auto;text-overflow:clip}
-.ag-box textarea:placeholder-shown,.ag-pchat textarea:placeholder-shown{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ag-box textarea:disabled{opacity:.6}
-.ag-send.on{opacity:1;cursor:pointer}
-.ag-send.ag-stop{opacity:1;cursor:pointer}
-.ag-say{white-space:pre-wrap;overflow-wrap:anywhere}
-.ag-tools{display:flex;flex-direction:column;align-items:flex-start}
-.ag-tool{height:22px;display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--m-mute);white-space:nowrap;max-width:100%;min-width:0}
-.ag-tool svg{flex:none}
-.ag-tool .nm{font-family:var(--font-num);font-size:11px;color:var(--m-ink);flex:none}
-.ag-tool .sm{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.ag-tool .sm .ag-mono{font-size:11px}
-.ag-tool .ms{color:var(--m-faint);font-variant-numeric:tabular-nums;flex:none}
-.ag-tool.refused .sm{color:var(--m-red)}
-.ag-working{margin:0;font-size:12.5px;line-height:1.5;color:var(--m-mute);align-self:flex-start;
-  background-image:linear-gradient(100deg,var(--m-mute) 30%,rgba(255,84,112,.95) 42%,rgba(70,210,150,.95) 50%,rgba(84,140,255,.95) 58%,var(--m-mute) 70%);
-  background-size:300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:hlSweep 2.6s linear infinite}
-.ag-working .ag-mono{font-size:11.5px}
-@media (prefers-reduced-motion:reduce){.ag-working{animation:none;background-position:50% 0}}
-.ag-cost{margin:0;font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
-
-/* ── attachments + the conversation menu (A3 follow-up, 2026-10-13): the chips above the field (phone package CHANGES §2
-   "Chip": 56 tall, the thumb 48 tall at its shape, title / sub / origin, × 36 × 48), the refusal line, the owner's stills
-   in his turn (56 px tall, a click = a new tab), the ⋯ button and its menu (New conversation · Compact now ·
-   Conversations) ── */
-.ag-attach:not(:disabled){cursor:pointer}
-.ag-attach:not(:disabled):hover{background:var(--m-glass-2)}
-.ag-atts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px;min-width:0}
-.ag-att{height:56px;padding:4px 0 4px 4px;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);
-  display:flex;align-items:center;gap:8px;max-width:300px;flex:none}
-.ag-att .th{height:48px;display:flex;gap:2px;flex:none}
-.ag-att .th img,.ag-att .th video{height:48px;width:auto;max-width:86px;border-radius:2px;object-fit:cover;display:block;background:var(--m-tile)}
-.ag-att.failed .th img,.ag-att.failed .th video{filter:grayscale(1) brightness(.6)}
-.ag-att .th .ph{width:27px;height:48px;border-radius:2px;background:var(--m-tile);display:flex;align-items:flex-end;padding:0 0 5px 5px;box-sizing:border-box}
-.ag-att .tx{width:116px;display:flex;flex-direction:column;justify-content:center;min-width:0}
-.ag-att .tx b{font-size:12.5px;font-weight:600;line-height:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ag-att .tx .s{font-size:12px;line-height:15px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ag-att .tx .o{font-size:11px;line-height:14px;color:var(--m-faint);white-space:nowrap}
-.ag-att .x{appearance:none;width:36px;height:48px;border:0;background:transparent;color:var(--m-faint);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
-.ag-attnote{margin:0;flex:0 0 100%;font-size:12px;line-height:1.4}
-.ag-uatts{display:flex;flex-wrap:wrap;gap:4px}
-.ag-uatts a{position:relative;display:block;height:56px;border-radius:2px;overflow:hidden;background:var(--m-tile)}
-.ag-uatts img{height:56px;width:auto;display:block}
-.ag-uatts .pl{position:absolute;left:5px;bottom:4px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
-.ag-more{width:28px;padding:0;justify-content:center}
-.ag-convmenu{width:300px;max-width:calc(100% - 16px)}
-.ag-conv{display:flex;flex-direction:column}
-.ag-conv button{appearance:none;height:30px;padding:0 10px;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;gap:8px;
-  text-align:left;cursor:pointer;font:inherit;color:inherit;width:100%}
-.ag-conv button:hover:not(:disabled){background:var(--m-sel)}
-.ag-conv button:disabled{opacity:.4;cursor:default;background:transparent}
-.ag-conv .lbl{padding:10px 10px 4px;font-size:11px;font-weight:600;color:var(--m-faint);box-shadow:inset 0 1px 0 var(--m-edge);margin-top:6px}
-.ag-conv .list{display:flex;flex-direction:column;max-height:300px;overflow-y:auto}
-.ag-conv .list button{justify-content:space-between;gap:10px}
-.ag-conv .list button.on:disabled{opacity:1}
-.ag-conv .tt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ag-conv .dt{flex:none;font-size:11.5px;color:var(--m-faint);font-variant-numeric:tabular-nums;font-weight:400}
-.ag-conv .on .dt{color:var(--m-mute);font-weight:600}
-
-/* the empty Agent tab (not drawn — the brief: "Connect + 'Ask the agent anything'") */
-.ag-empty{position:absolute;top:56px;left:0;right:0;bottom:78px;display:flex;align-items:center;justify-content:center}
+/* the empty Agent tab (not drawn — "No reviews yet" + Connect; R1 2026-10-15: no composer under it) */
+.ag-empty{position:absolute;top:56px;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center}
 .ag-empty .in{width:420px;max-width:calc(100% - 32px);display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
 .ag-empty h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.015em}
 .ag-empty p{margin:0;font-size:13px;line-height:1.5;color:var(--m-mute)}
@@ -475,6 +392,34 @@ button.rv-play{appearance:none;left:0;bottom:0;min-width:44px;height:44px;paddin
 .rv-st.no{font-weight:500;color:var(--m-mute)}
 .rv-cell.cnt{padding:0 4px 0 20px;color:var(--m-mute)}
 
+/* ═══ R1 (2026-10-15): a media list with marks — the custom "mark" item (docs/MCP_CHEATSHEET.md). The Results review's
+   pairing (source beside result), Sources' grid and filter; a click anywhere on the card = Good; the marks under it ═══ */
+.rv-mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;align-items:start}
+.rv-list .rv-mgrid{margin-top:4px}
+.rv-mark{cursor:pointer}
+.rv-mark.good{outline:2px solid var(--m-ink);outline-offset:-2px}
+.rv-mark.skip .rv-mmedia{opacity:.55}
+.rv-mmedia{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+.rv-mmedia.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rv-mcell{position:relative;border-radius:2px;overflow:hidden;background:var(--m-tile);aspect-ratio:9/16}
+.rv-mcell img,.rv-mcell video,.rv-mcell .rs-vstill{width:100%;height:100%;object-fit:cover;display:block}
+.rv-mbig{appearance:none;position:absolute;right:6px;bottom:6px;z-index:2;width:26px;height:26px;border:0;border-radius:4px;background:rgba(0,0,0,.45);
+  color:#fff;display:flex;align-items:center;justify-content:center;cursor:zoom-in;opacity:0;transition:opacity .12s}
+.rv-mcell:hover .rv-mbig,.rv-mbig:focus-visible{opacity:1}
+.rv-mtext{display:flex;flex-direction:column;gap:2px;padding:8px 10px 0;min-width:0}
+.rv-mlab{display:flex;align-items:center;gap:6px;min-width:0;font-size:12.5px}
+.rv-mlab .pl{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rv-mtext .mt{font-size:12px;line-height:1.4;color:var(--m-mute)}
+.rv-marks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 10px}
+.rv-marks button{appearance:none;height:30px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;
+  font-weight:500;cursor:pointer;white-space:nowrap}
+.rv-marks button:hover:not(:disabled){background:var(--m-glass-2)}
+.rv-marks button[aria-checked="true"]{background:var(--m-sel);box-shadow:inset 0 0 0 1px var(--m-edge-2);font-weight:600}
+.rv-marks button.good[aria-checked="true"]{background:var(--m-btn);color:var(--m-on-btn)}
+.rv-marks button:disabled{cursor:default}
+.rv-mark>.rv-note{width:auto;margin:0 10px 10px;cursor:text}
+.rv-mline{font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+
 /* ═══ the phone (design/handoff-phone-2026-10-12 CHANGES §2 / §3) ═══ */
 @media (max-width:700px){
   .ag-root,.rv-root{font-size:15px}
@@ -482,7 +427,7 @@ button.rv-play{appearance:none;left:0;bottom:0;min-width:44px;height:44px;paddin
   .ag-status .ag-meta{flex:1;font-size:13px;margin:0}
   .ag-pconn{appearance:none;height:44px;padding:0;border:0;background:transparent;display:flex;align-items:center;cursor:pointer;flex:none}
   .ag-pconn>span{height:32px;padding:0 9px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500}
-  .ag-thread{top:44px;bottom:60px;flex-direction:column-reverse;scrollbar-width:none}
+  .ag-thread{top:44px;bottom:0;flex-direction:column-reverse;scrollbar-width:none}
   .ag-thread::-webkit-scrollbar{display:none}
   .ag-thread>.in{flex:none;width:auto;margin:0;padding:0 0 18px}
   .ag-pday{padding:24px 16px 0;font-size:12.5px}
@@ -518,16 +463,7 @@ button.rv-play{appearance:none;left:0;bottom:0;min-width:44px;height:44px;paddin
   .ag-pair-more span{font-size:12px}
   .ag-foot{height:auto;padding:10px 14px 12px;flex-direction:column;align-items:flex-start;gap:3px;font-size:13px;line-height:1.4;white-space:normal}
   .ag-foot .lg{font-size:12px;color:var(--m-faint)}
-  .ag-pchat{position:absolute;left:0;right:0;bottom:0;z-index:15;padding:8px 12px;display:flex;align-items:flex-end;gap:6px}
-  .ag-pchat::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--m-glass-2);-webkit-backdrop-filter:blur(30px) saturate(1.8);
-    backdrop-filter:blur(30px) saturate(1.8);box-shadow:inset 0 1px 0 var(--m-edge)}
-  .ag-pchat .ag-attach{width:44px;height:44px;margin-left:-6px}
-  .ag-pchat textarea{flex:1;min-width:0;height:44px;padding:11px 12px;border:0;border-radius:6px;background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2);
-    font:inherit;font-size:16px;line-height:22px;resize:none;overflow:hidden;outline:none;color:var(--m-ink)}
-  .ag-pchat textarea::placeholder{color:var(--m-faint)}
-  .ag-pchat .ag-send{height:44px;padding:0;background:transparent;opacity:1}
-  .ag-pchat .ag-send>span{height:36px;padding:0 14px;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);display:flex;align-items:center;font-size:14px;opacity:.35}
-  .ag-empty{top:44px;bottom:60px}
+  .ag-empty{top:44px;bottom:0}
   /* reviews: sections by state, one scroller */
   .ag-plist{position:absolute;top:44px;left:0;right:0;bottom:0;overflow-y:auto;padding-bottom:24px;scrollbar-width:none}
   .ag-plist::-webkit-scrollbar{display:none}
@@ -614,20 +550,12 @@ button.rv-play{appearance:none;left:0;bottom:0;min-width:44px;height:44px;paddin
   .rv-pcnote{padding:8px 12px 12px}
   .rv-pcnote textarea{height:64px;font-size:16px;padding:8px 10px}
   .rv-toast{bottom:calc(96px + env(safe-area-inset-bottom));max-width:calc(100% - 32px)}
-  /* the in-app agent on the phone (A3): the chat box grows with its field; the turn's lines at the phone's sizes */
-  .ag-thread{bottom:calc(60px + var(--ag-grow,0px))}
-  .ag-pchat .ag-send.on>span,.ag-pchat .ag-send.ag-stop>span{opacity:1}
-  .ag-pchat .ag-send.on,.ag-pchat .ag-send.ag-stop{cursor:pointer}
-  .ag-tool{height:28px;font-size:13px}
-  .ag-tool .nm,.ag-tool .sm .ag-mono{font-size:12.5px}
-  .ag-working,.ag-cost{font-size:13px}
-  /* attachments + the menu on the phone (A3 follow-up) */
-  .ag-pchat{flex-wrap:wrap}
-  .ag-pchat .ag-atts{flex:0 0 calc(100% + 24px);margin:0 -12px;padding:0 12px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
-  .ag-pchat .ag-atts::-webkit-scrollbar{display:none}
-  .ag-pchat .ag-attnote{flex:none;white-space:nowrap}
-  .ag-uatts a,.ag-uatts img{height:56px}
-  .ag-pmore{appearance:none;width:44px;height:44px;border:0;padding:0;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;color:var(--m-ink)}
-  .ag-conv button{height:44px;font-size:15px;padding:0 10px}
-  .ag-conv .lbl{font-size:12.5px}
+  /* R1 mark items on the phone: one card a row, the two media side by side, 44 px marks, 16 px note */
+  .rv-mbody.phone{display:flex;flex-direction:column}
+  .rv-mbody.phone .rv-sfilter{padding:0 0 10px;box-shadow:none;overflow-x:auto;scrollbar-width:none}
+  .rv-mbody.phone .rv-sscroll{padding:0;overflow:visible}
+  .rv-mgrid{grid-template-columns:minmax(0,1fr);gap:12px}
+  .rv-marks button{height:44px;font-size:14px}
+  .rv-mark>.rv-note{font-size:16px}
+  .rv-mbig{opacity:1;width:32px;height:32px}
 }

@@ -16,13 +16,9 @@
 //   F  the zero rule on the primary (the counts' labels), the thread's entries in time order + the queue / send events,
 //      the phone's segments ("To mark 5 · Approved 10 · Rejected 1")
 //   G  the desktop thread = ONE centered column (Daniel 2026-10-12 23:45: the 200 px gutter layout rejected): day labels with
-//      their hairline, per entry a header (avatar · name · time) over the body; events = the time only; the composer's box
-//      leads with the ACCOUNT's initial (the strip's letter), never a hardcoded one
-//   H  the in-app agent (A3, 2026-10-13): the live composer (the drawn placeholder; Send .35 → on with text; locked + Stop
-//      while a turn runs; the phone's slot), the turns (the owner's entry, the tool lines grouped, a refusal red, the ids
-//      mono), the working line (D16: one line naming the tool, no spinner), the cost only when > $0, the words
-//   I  the follow-up (2026-10-13): the attachment chips (uploading / ready / the refusal words), Send waits for uploads,
-//      the owner's stills in his turn, view_frames' line, Compact now's line, the menu's words and the ⋯ button
+//      their hairline, per entry a header (avatar · name · time) over the body; events = the time only
+//   R  R1 (2026-10-15, the in-app agent retired): the tab is the reviews thread — no composer, no turns, no attachments,
+//      no conversation menu; the empty tab says "No reviews yet" and points at Connect (the A3 sections H / I went with it)
 //   npm run agent:ui-golden        exit 0 = all passed; otherwise the failures, exit 1
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -51,16 +47,13 @@ const ResultsBoard = named<Comp>(TplMod, "ResultsBoard");
 const CompareBoard = named<Comp>(TplMod, "CompareBoard");
 const CustomList = named<Comp>(TplMod, "CustomList");
 const segmentsOf = named<(r: Any) => Any[]>(TplMod, "segmentsOf");
-const threadEntries = named<(r: Any[], turns?: Any[], live?: string | null) => Any[]>(TabMod, "threadEntries");
+const threadEntries = named<(r: Any[]) => Any[]>(TabMod, "threadEntries");
 const Thread = named<Comp>(TabMod, "Thread");
-const Composer = named<Comp>(TabMod, "Composer");
 const LbMod = await import("@/components/lightbox/Lightbox");
 const PlbMod = await import("@/components/lightbox/PhoneLightbox");
 const unwrap = (m: Any): Comp => (typeof m === "function" ? m : typeof m.default === "function" ? m.default : m.default.default);
 const Lightbox = unwrap(LbMod);
 const PhoneLightbox = unwrap(PlbMod);
-const KeyMod = await import("@/components/shell/KeyMeta");
-const initialOf = named<(n: string) => string>(KeyMod, "initialOf");
 
 let pass = 0;
 const fails: string[] = [];
@@ -112,7 +105,7 @@ check("A the bulk buttons: Approve all · Pick all (U10) · After for all; Resul
 check("A U10 Sources: the filter All · Picked · Skipped + its empty lines; the tile words; \"3 picked · 27 not\", nothing at 0", eq(L.SOURCES_FILTERS.map((f) => [f.label, f.empty]), [["All", "No reels."], ["Picked", "Nothing picked yet."], ["Skipped", "Nothing skipped."]]) && eq(L.SOURCES_STATE, { todo: "", yes: "Picked", no: "Skipped" }) && L.sourcesCountLine(3, 30) === "3 picked · 27 not" && L.sourcesCountLine(0, 30) === "");
 check("A the Results actions in order", eq(L.RESULTS_ACTIONS, ["Download", "Make carousels", "Upscale", "Redo the rest"]));
 check("A the rank instruction + Clear ranking + the frame words", L.RANK_INSTRUCTION === "Click in order: first click is 1, the best. Click again to clear." && L.CLEAR_RANKING === "Clear ranking" && L.REVIEW_COPY.backTitle === "Back (esc)" && L.REVIEW_COPY.crumb === "Reviews" && L.REVIEW_COPY.sent === "Sent to the agent");
-check("A the composer (inert, the brief's placeholder) + the legend", L.REVIEW_COPY.composerPlaceholder === "The chat lives here with the in-app agent · today Claude connects over MCP" && L.REVIEW_COPY.legend === "Clip on the left, what goes with it on the right");
+check("A no composer copy (R1: the chat is retired) + the legend", !("composerPlaceholder" in L.REVIEW_COPY) && !("keyHint" in L.REVIEW_COPY) && L.REVIEW_COPY.legend === "Clip on the left, what goes with it on the right");
 check("A the title row meta: zeros left out", eq(L.tabMeta([{ status: "waiting" }, { status: "queued" }, { status: "done" }] as Any), { total: "3 reviews", waiting: "1 waiting for you", running: "1 running" }) && eq(L.tabMeta([{ status: "done" }] as Any), { total: "1 review", waiting: null, running: null }));
 check("A ids set in mono in text (fde5, fde5/c-005, rv_3c1a; not 'cafe' / '2026')", eq(L.idParts("Run fde5 settled; fde5/c-005 and rv_3c1a, cafe 2026").filter((p) => p.id).map((p) => p.t), ["fde5", "fde5/c-005", "rv_3c1a"]));
 
@@ -238,7 +231,7 @@ check("A ids set in mono in text (fde5, fde5/c-005, rv_3c1a; not 'cafe' / '2026'
   check("F Custom has no segments (rows)", segmentsOf({ ...plan, kind: "custom" }).length === 0);
 }
 
-// ── G. the desktop thread: a centered column; the account's letter ──────────────────────────────────────────────────
+// ── G. the desktop thread: a centered column ─────────────────────────────────────────────────────────────────────────
 {
   const t0 = new Date().toISOString();
   const a = { ...plan, created_at: t0, note: "Plan 3 is ready. Nothing is queued until you press Queue.", status: "queued", locked_at: new Date().toISOString(), run_ids: [RUN], decisions: { ...plan.decisions, queued_keys: ["069f"] } };
@@ -246,86 +239,19 @@ check("A ids set in mono in text (fde5, fde5/c-005, rv_3c1a; not 'cafe' / '2026'
   check("G no gutter, no 200 px grid: the column holds day labels + entries", !/ag-gut|ag-row|ag-body/.test(m) && /<div class="ag-thread" aria-label="Thread"><div class="in"><div class="ag-pday">Today<\/div>/.test(m), m.slice(0, 300));
   check("G an agent entry: header (sparkle avatar · Agent · time) over the note + the card", /<div class="ag-entry"><div class="ag-phead"><span class="ag-av agent">[\s\S]*?<\/span><b>Agent<\/b><span class="t">\d\d:\d\d<\/span><\/div><div class="ag-pbody"><p class="ag-text">/.test(m) && /<section class="ag-card"/.test(m));
   check("G an event: the time only (no avatar, no name), the 12.5 mute line", /<div class="ag-entry" data-event="[^"]+"><div class="ag-phead"><span class="t">\d\d:\d\d<\/span><\/div><div class="ag-pbody"><p class="ag-ev">/.test(m));
-  const c = html(h(Composer, { phone: false, initial: initialOf("admin") }));
-  check("G the composer's box: the account's initial avatar first, then +, the field, the hint, Send", /<div class="ag-box"><span class="ag-av you">A<\/span><button type="button" class="ag-attach"/.test(c) && /class="hint">↵ send · ⇧↵ new line</.test(c), c);
-  check("G the letter is the strip's for any account (initialOf: daniel → D, admin → A, ' poctest' → P, '' → ·)", initialOf("daniel") === "D" && initialOf("admin") === "A" && initialOf(" poctest") === "P" && initialOf("") === "·" &&
-    /class="ag-av you">D</.test(html(h(Composer, { phone: false, initial: initialOf("daniel") }))));
 }
 
-// ── H. the in-app agent (A3): the live composer, the turns, the working line, the cost rule, the words ─────────────────
+// ── R. R1 (2026-10-15): the in-app agent retired — the tab is the reviews thread ─────────────────────────────────────
 {
-  const AC = (await import("@/lib/agent/copy")).AGENT_COPY;
-  const noop = () => {};
-  const empty = html(h(Composer, { phone: false, initial: "D", value: "", onChange: noop, onSend: noop, onStop: noop, busy: false }));
-  check("H the live field: the drawn placeholder (CHANGES §4) — never the release-1 note", AC.placeholder === "Message the agent… paste an id to talk about it" &&
-    empty.includes(`placeholder="${AC.placeholder}"`) && !empty.includes(L.REVIEW_COPY.composerPlaceholder) && !/<textarea[^>]*disabled/.test(empty), empty);
-  check("H an empty draft: Send at .35 (no .on), disabled", /<button type="button" class="ag-send" disabled="" data-send="true">Send<svg/.test(empty), empty);
-  const typed = html(h(Composer, { phone: false, initial: "D", value: "what did I make yesterday?", onChange: noop, onSend: noop, onStop: noop, busy: false }));
-  check("H with text: Send is on (full opacity) and enabled", /<button type="button" class="ag-send on" data-send="true">Send<svg/.test(typed), typed);
-  const busy = html(h(Composer, { phone: false, initial: "D", value: "", onChange: noop, onSend: noop, onStop: noop, busy: true }));
-  check("H while a turn runs: the field locks, Stop replaces Send", /<textarea[^>]*disabled=""/.test(busy) && /class="ag-send ag-stop" title="Stop the agent" data-stop="true">Stop<\/button>/.test(busy) && !/data-send/.test(busy), busy);
-  const pbusy = html(h(Composer, { phone: true, initial: "D", value: "x", onChange: noop, onSend: noop, onStop: noop, busy: true }));
-  check("H the phone's chat box: Stop in the same 44 px slot", /class="ag-pchat" data-composer/.test(pbusy) && /class="ag-send ag-stop"[^>]*><span>Stop<\/span>/.test(pbusy), pbusy);
-  const t0 = new Date(Date.now() - 60_000).toISOString();
-  const t1 = new Date(Date.now() - 40_000).toISOString();
-  const t2 = new Date(Date.now() - 20_000).toISOString();
-  const turnDone = { turnId: "t1", at: t0, user: { text: "what did I make yesterday?", at: t0 }, costUsd: 0.0213, doneAt: t0, parts: [
-    { type: "tool", name: "list_jobs", status: "done", summary: "3 jobs · fde5", ms: 331 },
-    { type: "tool", name: "upscale_video", status: "refused", summary: "Not run: upscale_video spends money, and the in-app agent starts nothing paid without a Plan the user approved.", ms: 2 },
-    { type: "text", text: "Three: fde5, 239d and 7b02." },
-  ] };
-  const turnFree = { ...turnDone, turnId: "t2", at: t1, user: { text: "hi", at: t1 }, costUsd: 0, parts: [{ type: "text", text: "Hi." }] };
-  const live = { turnId: "t3", at: t2, user: { text: "show me sources", at: t2 }, costUsd: 0, doneAt: null, parts: [{ type: "tool", name: "list_trending", status: "start", summary: "" }] };
-  const e = threadEntries([], [turnDone, turnFree, live], "t3");
-  check("H the entries: each turn = the owner's message, then the answer right after it", eq(e.map((x) => x.kind), ["you", "turn", "you", "turn", "you", "turn"]) && e[1].live === false && e[5].live === true, e.map((x) => x.kind));
-  const m = html(h(Thread, { entries: e, names, phone: false, initial: "D", working: "list_trending" }));
-  check("H the owner's entry: his letter · You · the time, then his text", /<div class="ag-entry ag-you" data-you="t1"><div class="ag-phead"><span class="ag-av you">D<\/span><b>You<\/b><span class="t">\d\d:\d\d<\/span><\/div><div class="ag-pbody"><p class="ag-text ag-say"><span>what did I make yesterday\?<\/span><\/p>/.test(m), m.slice(0, 600));
-  check("H a tool line: chevron · the name · the summary (ids mono) · the duration", /<div class="ag-tool" data-tool="list_jobs" data-status="done"><svg[\s\S]*?<\/svg><span class="nm">list_jobs<\/span><span class="sm"><span>3 jobs · <\/span><span class="ag-mono">fde5<\/span><\/span><span class="ms">0\.3 s<\/span><\/div>/.test(m), m);
-  check("H tool lines stack in one group (no gap); a refusal is the red line", /<div class="ag-tools"><div class="ag-tool" data-tool="list_jobs"[\s\S]*?<div class="ag-tool refused" data-tool="upscale_video" data-status="refused">/.test(m));
-  check("H the answer's text, its ids in mono", /<p class="ag-text ag-say"><span>Three: <\/span><span class="ag-mono">fde5<\/span>/.test(m));
-  check("H the cost under a turn only when > $0: ≈ $0.02 once, none for the free turn, none while live", (m.match(/data-cost/g) ?? []).length === 1 && m.includes('<p class="ag-cost" data-cost="true">≈ $0.02</p>'), m.match(/ag-cost[^<]*<\/p>/g));
-  check("H the working line (D16): one line, 'Working · list_trending', no spinner, no percentage", /<p class="ag-working" data-working="true" aria-live="polite">Working · <span class="ag-mono">list_trending<\/span><\/p>/.test(m) && (m.match(/data-working/g) ?? []).length === 1 && !/spinner|%<|\d+%/.test(m));
-  check("H a call in flight is not drawn as a tool line (it is the working line)", !/data-tool="list_trending"/.test(m));
-  const note = html(h(Thread, { entries: threadEntries([], [{ ...turnFree, turnId: "t4", parts: [{ type: "note", text: "Today's agent budget ($2.00) is used up; it resets at midnight UTC.", tone: "mute" }, { type: "note", text: "The agent stopped — send again.", tone: "mute" }, { type: "note", text: "The agent is busy right now — send again in a minute.", tone: "red" }] }]), names, phone: false, initial: "D" })).replace(/&#x27;/g, "'");
-  check("H the words: the cap's sentence, the stopped line (mute), an error in --m-red — never a stack", note.includes(`<p class="ag-ev ag-note" data-note="true"><span>Today's agent budget ($2.00) is used up; it resets at midnight UTC.</span></p>`) &&
-    note.includes(`<p class="ag-ev ag-note" data-note="true"><span>The agent stopped — send again.</span></p>`) && note.includes(`<p class="ag-ev ag-note ag-red" data-note="true">`) && !/at \w+ \(|Error:/.test(note), note);
-  check("H no host name anywhere in the turn's copy", !/OpenRouter|RunPod|Vercel|Supabase|Anthropic/.test(Object.values(AC).join(" ") + m + note));
-  check("H the empty tab's line now points at the live chat", AC.emptySub.startsWith("Ask below"));
-}
-
-// ── I. attachments + the conversation menu (A3 follow-up, 2026-10-13) ───────────────────────────────────────────────
-{
-  const AC = (await import("@/lib/agent/copy")).AGENT_COPY;
-  const AT = await import("@/lib/agent/attachments");
-  const AttMod = await import("@/components/agent/Attach");
-  const AttachChips = named<Comp>(AttMod, "AttachChips");
-  const UserAttachments = named<Comp>(AttMod, "UserAttachments");
-  const ConversationMenu = named<Comp>(AttMod, "ConversationMenu");
-  const noop = () => {};
-  check("I the menu's words", AC.newConversation === "New conversation" && AC.conversations === "Conversations" && AC.compactNow === "Compact now" && AC.current === "current");
-  const pend = [
-    { key: "a", name: "elena.png", kind: "image", bytes: 1_200_000, preview: "blob:a", url: "https://storage.realstagram.ai/uploads/u/agent/1-aa11bb22.png", origin: "picked" },
-    { key: "b", name: "clip.mp4", kind: "video", bytes: 4_000_000, seconds: 14, preview: "blob:b", origin: "dropped" },
-  ];
-  const chips = html(h(AttachChips, { atts: pend, note: "x.gif is not a picture (jpg, png, webp) or a video (mp4, mov, webm).", onRemove: noop }));
-  check("I a chip: thumb · title · sub (Picture · 1.1 MB) · origin · × 'Remove {title}'", /data-att="image" data-ready="1"/.test(chips) && chips.includes("<b>elena.png</b>") && chips.includes("Picture · 1.1 MB") &&
-    chips.includes("from your computer") && chips.includes('aria-label="Remove elena.png"'), chips);
-  check("I a chip uploading: 'Uploading' — no spinner, no percentage", chips.includes('<span class="s">Uploading</span>') && !/%|spinner/.test(chips) && chips.includes("dropped in"));
-  check("I a refusal in words (red) under the chips", chips.includes('class="ag-attnote ag-red" data-attnote="true">x.gif is not a picture'));
-  const busyUp = html(h(Composer, { phone: false, initial: "D", value: "what is this?", onChange: noop, onSend: noop, onStop: noop, busy: false, atts: pend, onFiles: noop, onRemove: noop, uploading: true }));
-  check("I while a file uploads Send waits (disabled); the + is live; the chips sit above the box", /class="ag-send" disabled="" data-send/.test(busyUp) && /class="ag-attach"[^>]*data-attach="true"/.test(busyUp) && !/class="ag-attach"[^>]*disabled/.test(busyUp) &&
-    busyUp.indexOf("data-attachments") < busyUp.indexOf('class="ag-box"') && busyUp.includes('type="file"') && busyUp.includes(`accept="${AT.ATTACH_ACCEPT}"`), busyUp.slice(0, 400));
-  const ua = html(h(UserAttachments, { atts: [{ url: "https://storage.realstagram.ai/uploads/u/agent/1-aa11bb22.png", kind: "image", name: "elena.png", bytes: 1 }, { url: "https://storage.realstagram.ai/uploads/u/agent/2-cc33dd44.mp4", kind: "video", name: "clip.mp4", bytes: 1 }] }));
-  check("I the owner's files in his turn: stills (a video's poster), a click opens a new tab", (ua.match(/target="_blank"/g) ?? []).length === 2 && ua.includes("2-cc33dd44.mp4.poster.jpg") && ua.includes('data-uatt="video"'), ua);
-  const t0 = new Date(Date.now() - 30_000).toISOString();
-  const withAtt = { turnId: "t9", at: t0, user: { text: "what is in this picture?", at: t0, attachments: [{ url: "https://storage.realstagram.ai/uploads/u/agent/1-aa11bb22.png", kind: "image", name: "elena.png", bytes: 1 }] }, costUsd: 0.001, doneAt: t0,
-    parts: [{ type: "tool", name: "view_frames", status: "done", summary: "Looked at 4 frames of 075b", ms: 900 }, { type: "text", text: "A woman on stairs." }] };
-  const compactTurn = { turnId: "t10", at: new Date().toISOString(), user: null, compact: true, costUsd: 0.0008, doneAt: null, parts: [{ type: "note", text: "Compacted · 4 messages folded", tone: "mute" }] };
-  const m = html(h(Thread, { entries: threadEntries([], [withAtt, compactTurn], null), names, phone: false, initial: "D" }));
-  check("I the thread: the stills above the owner's text; view_frames' line 'Looked at 4 frames of 075b'", m.indexOf("data-user-attachments") < m.indexOf("what is in this picture?") && m.includes('<span class="sm"><span>Looked at 4 frames of </span><span class="ag-mono">075b</span></span>'), m.slice(0, 800));
-  check("I a Compact-now turn: no owner's entry, the mute 'Compacted · 4 messages folded'", !m.includes('data-you="t10"') && m.includes('data-note="true"><span>Compacted · 4 messages folded</span>'));
-  const menu = html(h(ConversationMenu, { phone: false, busy: false, empty: false, onNew: noop, onCompact: noop, list: async () => [], onOpen: noop }));
-  check("I the ⋯ button (closed): its name, no menu drawn yet", menu.includes(`aria-label="${AC.menu}"`) && !menu.includes("data-conversation-menu"), menu);
+  const t0 = new Date().toISOString();
+  const a = { ...plan, created_at: t0, note: "Plan 3 is ready.", status: "waiting" };
+  const m = html(h(Thread, { entries: threadEntries([a]), names, phone: false }));
+  const pm = html(h(Thread, { entries: threadEntries([a]), names, phone: true }));
+  check("R the tab exports no Composer, no turn parts; threadEntries takes the reviews alone", !("Composer" in (TabMod as Any)) && !("Composer" in ((TabMod as Any).default ?? {})) && threadEntries.length === 1);
+  check("R the thread (desktop + phone): no field, no Send / Stop, no attach, no owner's entry, no tool / working / cost line",
+    [m, pm].every((x) => !/<textarea|data-composer|data-send|data-stop|data-attach|ag-you|data-tool|data-working|data-cost|ag-convmenu/.test(x)), m.slice(0, 300));
+  check("R the empty tab's words: \"No reviews yet\" + Connect Claude (no \"Ask the agent anything\")", L.REVIEW_COPY.empty === "No reviews yet" &&
+    L.REVIEW_COPY.emptySub === "Connect Claude, then ask in your chat. What it wants you to look at lands here as a review.");
 }
 
 console.log(`\n${pass}/${pass + fails.length} passed`);

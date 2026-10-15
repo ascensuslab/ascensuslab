@@ -714,8 +714,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
       title: "Plan a carousel (dry run)",
       description:
         `${CAROUSEL_PRIMER} This tool is a DRY RUN — free, nothing is sent: the slides a plan makes, in order (<style>_<n>), ` +
-        "their count and the cost per photo and in total (the slides on the owner's key + the reading on the app's). Use it before generate_carousel " +
-        "or create_carousel_batch when the owner asks what something costs.",
+        "their count and the cost per photo and in total (the slides on the owner's key + the reading on the app's).",
       inputSchema: CAROUSEL_SHAPES.plan_carousel,
       annotations: { readOnlyHint: true },
     },

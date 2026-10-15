@@ -197,23 +197,23 @@ const GROUPS: Group[] = [
   check("palette: the right column — the viewer's time, Running, a time today", [...pal.matchAll(/<span class="rt">([^<]*)<\/span>/g)].map((m) => m[1]), ["Yesterday", "Running", "", "", "09:05", "", ""]);
   check("palette: a note match marks the words", /<span>…walks down the <\/span><mark>street<\/mark><span> in…<\/span>/.test(pal), true);
   check("palette: Show more past 8 (a button, after the group's rows)", [count(pal, 'class="row more"'), /fde5\/c-005[\s\S]*Show more[\s\S]*Plan 2/.test(text(pal))], [1, true]);
-  check("palette: the Ask row — words, the chip (the first row: mono), the hint, ⌘↵ — and the footer", text(pal.slice(pal.indexOf('<a href="/agent?ask'))), "Ask the agent about thisfde5Opens the Agent tab⌘↵↑↓ move↵ open⌘↵ ask the agentSearch and jump only · the chat lives in the Agent tab");
-  check("palette: the Ask row's chip is mono for a row id", /<span class="chip mono">fde5<\/span>/.test(pal), true);
-  check("palette: the Ask row → the Agent tab with the text", /<a href="\/agent\?ask=fde5" class="ask" data-ask/.test(pal), true);
-  // a review selected (stops: r1 r2 o1 o2 more v1 …): the chip = "{label} · {first part of the sub-line}"
+  check("palette: no Ask row — the footer is the moves, open and the note", text(pal.slice(pal.indexOf('<div class="foot">'))), "↑↓ move↵ openSearch and jump only");
+  check("palette: no Ask row (no .ask, no data-ask)", [/class="ask/.test(pal), /data-ask/.test(pal)], [false, false]);
+  check("palette: no /agent?ask link and no Ask the agent words", [pal.includes("/agent?ask"), text(pal).includes("Ask the agent"), text(pal).includes("⌘↵")], [false, false, false]);
+  // a review selected (stops: r1 r2 o1 o2 more v1 …)
   const rv = view({ sel: 5 });
-  check("palette: a review selected → its chip", [/<span class="chip">Plan 2 · 28 clips for Elena<\/span>/.test(rv), count(rv, 'class="row sel"')], [true, 1]);
-  // the Ask row selected (the last stop): the typed text, system font
+  check("palette: a review selected → one selected row, no chip", [/class="chip/.test(rv), count(rv, 'class="row sel"')], [false, 1]);
+  // the last stop selected (no Ask row after it): the last row
   const stops = SM.stopsOf(GROUPS).length;
   const ask = view({ sel: stops - 1 });
-  check("palette: the Ask row selected → the typed text, not mono", [count(ask, 'class="ask sel"'), /<span class="chip">fde5<\/span>/.test(ask), count(ask, 'class="row sel')], [1, true, 0]);
+  check("palette: the last stop selected → the last row, no Ask row, no chip", [count(ask, 'class="ask'), /class="chip/.test(ask), count(ask, 'class="row sel')], [0, false, 1]);
   const none = view({ q: "zzz", groups: [], sel: 0 });
-  check("palette: no match — the line, the Ask row the only stop (selected) with the typed text", [text(none).includes("Nothing matches “zzz”."), count(none, 'class="ask sel"'), /<span class="chip">zzz<\/span>/.test(none)], [true, 1, true]);
+  check("palette: no match — the line, no Ask row, no chip", [text(none).includes("Nothing matches “zzz”."), count(none, 'class="ask'), /class="chip/.test(none)], [true, 0, false]);
   const waiting = view({ q: "zzz", groups: [], settled: false });
   check("palette: no line before the answer lands (nothing spins either)", [text(waiting).includes("Nothing matches"), /spin|loading/i.test(waiting)], [false, false]);
   const empty = view({ q: "", groups: [], sel: 0 });
   check("palette: empty — no chip, no no-match line", [count(empty, 'class="chip'), text(empty).includes("Nothing matches")], [0, false]);
-  check("palette: the model's stops — rows, a Show more, then the Ask row", SM.stopsOf(GROUPS).map((x) => (x.type === "row" ? x.row.label : x.type)), ["fde5", "c1e4", "fde5/c-008", "fde5/c-005", "more", "Plan 2", "Wan 3.0 · one call", "fde5/c-003", "ask"]);
+  check("palette: the model's stops — rows and a Show more — no Ask stop", SM.stopsOf(GROUPS).map((x) => (x.type === "row" ? x.row.label : x.type)), ["fde5", "c1e4", "fde5/c-008", "fde5/c-005", "more", "Plan 2", "Wan 3.0 · one call", "fde5/c-003"]);
 }
 
 // ── E · the phone kit ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -329,12 +329,9 @@ const GROUPS: Group[] = [
   check("phone search: stills at their real shape (a clip 25 px wide)", /<img class="st" src="https:\/\/storage.realstagram.ai\/cdn-cgi\/image\/width=200,quality=78,format=auto\/a.jpg" alt="" style="width:25px" loading="lazy"\/>/.test(ps3), true);
   const pic = render("phone search picture", PhoneSearchView, { query: "41d2", ambient: null, now: NOW, groups: [{ key: "outputs", label: "Outputs", more: false, rows: [ROW({ key: "p", kind: "output", label: "41d2/p-041", mono: true, sub: "Image · Qwen 2.1 · 3:4", href: "/history/x/p-041", lead: still("https://storage.realstagram.ai/p.jpg", 3 / 4) })] }] });
   check("phone search: a picture's still 33 px wide (3:4)", /style="width:33px"/.test(pic), true);
-  check("phone search: the Ask row is the list's last row — the typed text as the chip, mono for an id, → the Agent tab", [
-    /<a href="\/agent\?ask=fde5" class="ask" data-ask="true">/.test(ps3), /<span class="chip mono">fde5<\/span>/.test(ps3), ps3.lastIndexOf('class="ask"') > ps3.lastIndexOf('class="grp"'),
-    text(ps3.slice(ps3.indexOf('<a href="/agent?ask'))),
-  ], [true, true, true, "Ask the agent about thisfde5Opens the Agent tab"]);
+  check("phone search: no Ask row — no .ask link, no /agent?ask, no Ask the agent words", [/class="ask/.test(ps3), ps3.includes("/agent?ask"), text(ps3).includes("Ask the agent")], [false, false, false]);
   const ps4 = render("phone search words", PhoneSearchView, { query: "zzz", ambient: null, groups: [], now: NOW, settled: true });
-  check("phone search: no match — the line, the chip in the system font", [text(ps4).includes("Nothing matches “zzz”."), /<span class="chip">zzz<\/span>/.test(ps4)], [true, true]);
+  check("phone search: no match — the line, no chip", [text(ps4).includes("Nothing matches “zzz”."), /class="chip/.test(ps4)], [true, false]);
   check("phone search: empty — no chip", count(ps, 'class="chip'), 0);
 }
 

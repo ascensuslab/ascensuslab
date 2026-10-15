@@ -8,6 +8,7 @@ import type {
   CompareItem,
   CustomItem,
   Decisions,
+  MarkWord,
   ItemDecision,
   PlanItem,
   ResultOutput,
@@ -46,15 +47,9 @@ export const REVIEW_COPY = {
   moreClips: "more clips",
   legend: "Clip on the left, what goes with it on the right",
   toolLine: "Show what went in and out",
-  // the composer is drawn and INERT in release 1 (A3 wires it — the brief's placeholder)
-  composerPlaceholder: "The chat lives here with the in-app agent · today Claude connects over MCP",
-  composerLabel: "Message the agent",
-  attach: "Attach",
-  attachTitle: "Add pictures, clips or ids: from the Library, the Feed or your computer",
-  keyHint: "↵ send · ⇧↵ new line",
-  send: "Send",
-  // the empty Agent tab (first use — the brief: "Connect + 'Ask the agent anything'")
-  empty: "Ask the agent anything",
+  // the empty Agent tab (first use). R1 (2026-10-15): the in-app chat is retired — no composer; the tab is the reviews
+  // Claude presents over MCP ("Ask the agent anything" was the chat's line)
+  empty: "No reviews yet",
   emptySub: "Connect Claude, then ask in your chat. What it wants you to look at lands here as a review.",
   // the board
   anyKind: "Any kind",
@@ -238,6 +233,39 @@ export function pressRank(current: ItemDecision | undefined, optionId: string): 
   else delete next.rank;
   return next;
 }
+// ── R1 (2026-10-15): the mark item — Good · Needs fix · Skip + a note (docs/MCP_CHEATSHEET.md "A media list with marks") ──
+export const MARK_WORDS: Record<MarkWord, string> = { good: "Good", fix: "Needs fix", skip: "Skip" };
+/** the mark filter above a list of mark items (All · To mark · Good · Needs fix · Skip) */
+export const MARK_FILTERS: { key: "all" | "todo" | MarkWord; label: string; empty: string }[] = [
+  { key: "all", label: "All", empty: "Nothing here." },
+  { key: "todo", label: "To mark", empty: "All marked." },
+  { key: "good", label: "Good", empty: "Nothing marked good yet." },
+  { key: "fix", label: "Needs fix", empty: "Nothing needs a fix." },
+  { key: "skip", label: "Skip", empty: "Nothing skipped." },
+];
+export const markOf = (d: ItemDecision | undefined): MarkWord | null =>
+  d?.decision === "good" || d?.decision === "fix" || d?.decision === "skip" ? d.decision : null;
+/** a mark → the counts' column: Good = yes, Needs fix / Skip = no, none = to do */
+export const markColumn = (d: ItemDecision | undefined): DecisionColumnKey => {
+  const m = markOf(d);
+  return m === "good" ? "yes" : m ? "no" : "todo";
+};
+/** press a mark (again = clear it; the note stays) */
+export function pressMark(d: ItemDecision | undefined, w: MarkWord): ItemDecision {
+  const { decision: _old, ...rest } = d ?? {};
+  void _old;
+  return markOf(d) === w ? rest : { ...rest, decision: w };
+}
+/** "3 good · 2 need a fix · 1 skipped" — the zeros left out; "" when nothing is marked */
+export function markLine(r: Pick<ReviewRow, "items" | "decisions">): string {
+  const n = { good: 0, fix: 0, skip: 0 };
+  for (const it of r.items as CustomItem[]) {
+    const m = it.choice === "mark" ? markOf(r.decisions?.items?.[it.key]) : null;
+    if (m) n[m]++;
+  }
+  return [n.good ? `${n.good} good` : "", n.fix ? `${n.fix} ${n.fix === 1 ? "needs" : "need"} a fix` : "", n.skip ? `${n.skip} skipped` : ""].filter(Boolean).join(" · ");
+}
+
 /** Custom pick one: the option (again = clear). */
 export function pressPick(current: ItemDecision | undefined, optionId: string): ItemDecision {
   const next: ItemDecision = { ...(current ?? {}) };
@@ -360,7 +388,9 @@ export function countsOf(r: Pick<ReviewRow, "kind" | "items" | "decisions">): Co
   if (r.kind === "custom") {
     for (const it of r.items as CustomItem[]) {
       c.total++;
-      if (customDone(it, dec(d, it.key))) c.yes++;
+      // R1: a mark item — Good = yes, Needs fix / Skip = no
+      if (it.choice === "mark") c[markColumn(dec(d, it.key))]++;
+      else if (customDone(it, dec(d, it.key))) c.yes++;
       else c.todo++;
     }
     return c;
@@ -373,6 +403,7 @@ export function countsOf(r: Pick<ReviewRow, "kind" | "items" | "decisions">): Co
 }
 /** a custom row counts as answered: rank = fully ranked; pick one = a pick; yes / no = a decision; multi = ≥ 1 pick */
 export function customDone(it: CustomItem, d: ItemDecision | undefined): boolean {
+  if (it.choice === "mark") return markOf(d) !== null;
   if (it.choice === "rank") return (d?.rank?.length ?? 0) === it.options.length;
   if (it.choice === "pick_one") return !!d?.pick;
   if (it.choice === "yes_no") return d?.decision === "yes" || d?.decision === "no";
@@ -398,6 +429,11 @@ export function primaryOf(r: Pick<ReviewRow, "kind" | "items" | "decisions" | "s
   if (locked) return { label: "Sent", live: false, count: c.yes, usd: null };
   if (r.kind === "custom") {
     const rank = (r.items as CustomItem[]).every((it) => it.choice === "rank");
+    // R1: a list of mark items sends every mark (Good, Needs fix and Skip alike)
+    if ((r.items as CustomItem[]).every((it) => it.choice === "mark")) {
+      const n = c.yes + c.no;
+      return n ? { label: `Send ${plural(n, "mark")}`, live: true, count: n, usd: null } : { label: "Send marks", live: false, count: 0, usd: null };
+    }
     if (rank) return c.yes ? { label: `Send rankings · ${c.yes} of ${c.total}`, live: true, count: c.yes, usd: null } : { label: "Send rankings", live: false, count: 0, usd: null };
   }
   return c.yes ? { label: `Send ${plural(c.yes, "pick")}`, live: true, count: c.yes, usd: null } : { label: "Send picks", live: false, count: 0, usd: null };
@@ -561,7 +597,8 @@ export function tilesOf(r: ReviewRow, max = 6): { tiles: Tile[]; more: number } 
     }
   } else {
     for (const it of r.items as CustomItem[]) {
-      if (it.media) all.push({ url: it.media.url, poster: it.media.poster, video: isVideoUrl(it.media.url) });
+      if (it.pair) all.push({ url: it.pair.url, poster: it.pair.poster, video: isVideoUrl(it.pair.url) });
+      if (it.media) all.push({ url: it.media.url, poster: it.media.poster, video: isVideoUrl(it.media.url), ...(it.options.length ? {} : { groupEnd: true }) });
       for (const o of it.options.slice(0, 1)) all.push({ url: o.url, video: isVideoUrl(o.url), groupEnd: true });
     }
   }

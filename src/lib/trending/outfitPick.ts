@@ -4,14 +4,14 @@
 // POST /api/trending/outfit-pick { reel_id, character_id, again?, exclude? } →
 //   { pick_id, outfit_id, outfit: { id, name, url }, reason, frames, cost_usd, reused? } | { pick_id, outfit_id: null, reason }
 // The work, in order:
-//   1. the budget: the in-app agent's daily cap (profiles.agent_daily_cap_usd, $2 by default) covers these calls too —
-//      today's Σ agent_messages.cost_usd + Σ outfit_picks.cost_usd must be under it (the agent loop is not touched; Fable's
-//      call on point 10 of the migration hand-off). Over it → PickRefusal 429 with the cap's words (cost.ts capWords).
+//   1. the budget: the daily cap (profiles.agent_daily_cap_usd, $2 by default — the column kept its name when the in-app
+//      agent was retired, R1 2026-10-15; it caps the picks alone since) — today's Σ outfit_picks.cost_usd must be under it.
+//      Over it → PickRefusal 429 with the cap's words (haiku/cost.ts capWords).
 //   2. a pick already made for this reel + character (no Try again): answered from outfit_picks, no call, no cost — the
 //      sheet opening twice, the arrows coming back, a reload never pay twice.
 //   3. our copy of the reel (copy.ts copyMany: the store's shared copy when it landed — instant — else the per-user copy
-//      the copy route makes), its length (the feed's, the copy's, else ffmpeg's Duration line — sight.ts videoSeconds).
-//   4. 6 frames at even spacing (attachments.ts frameTimes, sight.ts frameAt — THE ffmpeg path for stills), each ≤ 480 px
+//      the copy route makes), its length (the feed's, the copy's, else ffmpeg's Duration line — haiku/sight.ts videoSeconds).
+//   4. 6 frames at even spacing (haiku/sight.ts frameTimes + frameAt — THE ffmpeg path for stills), each ≤ 480 px
 //      as a small JPEG next to the copy on R2 (`<copy key>.pick-<i>.jpg`; a HEAD finds them on Try again — made once).
 //   5. the character's wardrobe: the outfits filed under a folder named like the character (any level, case-insensitive),
 //      else the whole outfit library — `exclude` taken out (Try again: every outfit already offered for this reel +
@@ -20,11 +20,11 @@
 //      (wardrobe_items.description — derived from its labels, else Haiku's line; none yet → the line its labels give,
 //      else its name, and describeLater queues the describe after the answer). At most 600 offered (PICK_MAX_NAMES —
 //      the first of the wardrobe's order: the character's folder when it has one).
-//   6. Claude Haiku 5.5 (agent/model.ts — the agent's model, pinned there) answers strict JSON { outfit_id, reason }:
+//   6. Claude Haiku 5.5 (haiku/model.ts — pinned there) answers strict JSON { outfit_id, reason }:
 //      structured outputs with a PLAIN STRING id (slice H4: an enum of every id made a 281-outfit wardrobe's schema "too
 //      complex for compilation" → 400 → every pick failed); the id is checked in code (case-insensitive) and an id not in
 //      the list gets ONE correction turn (PICK_CORRECTION), then the pick fails. Thinking off, effort low, 300 tokens.
-//   7. the row in outfit_picks (frames, excluded, the usage, cost_usd = cost.ts's Haiku table). EVERY failure writes a
+//   7. the row in outfit_picks (frames, excluded, the usage, cost_usd = haiku/cost.ts's table). EVERY failure writes a
 //      row too (H4): outfit_id null, reason = the cause in the user's words (CS_COPY: pickNone · pickFailed · pickFrames ·
 //      pickNoOutfits, or the copy's own words "@handle: fetch failed"), the usage of any call made (else {} and $0), one
 //      console.error line with the stage (copy · frames · wardrobe · model · none); the answer is { pick_id, outfit_id:
@@ -34,11 +34,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { HeadObjectCommand } from "@aws-sdk/client-s3";
 import sharp from "sharp";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { AGENT_MODEL, agentClient } from "@/lib/agent/provider";
-import { capWords, underCap, usageCostUsd, usageRecord, type UsageLike } from "@/lib/agent/cost";
-import { agentCap, agentSpentToday } from "@/lib/agent/store";
-import { frameAt, videoSeconds } from "@/lib/agent/sight";
-import { frameTimes, ownKey } from "@/lib/agent/attachments";
+import { HAIKU_MODEL, haikuClient } from "@/lib/haiku/client";
+import { capWords, underCap, usageCostUsd, usageRecord, type UsageLike } from "@/lib/haiku/cost";
+import { frameAt, frameTimes, ownKey, videoSeconds } from "@/lib/haiku/sight";
 import { R2_BUCKET, putBytesToR2, r2Client } from "@/lib/r2";
 import { listWardrobeForUser } from "@/lib/wardrobeServer";
 import { displayNameOf, pickLineOf } from "@/lib/wardrobeDescribe";
@@ -72,7 +70,18 @@ export type PickAnswer =
 
 const utcDayStart = (now = new Date()) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
 
-/** Σ outfit_picks.cost_usd of this user since 00:00 UTC (the cap's second half) */
+/** the picks' daily cap: profiles.agent_daily_cap_usd (default 2.00 — the column kept the agent's name, R1 2026-10-15)
+ *  + whether the account is active */
+export const DEFAULT_PICKS_CAP_USD = 2;
+export async function picksCap(admin: SupabaseClient, userId: string): Promise<{ capUsd: number; active: boolean }> {
+  const { data, error } = await admin.from("profiles").select("agent_daily_cap_usd, is_active").eq("id", userId).maybeSingle();
+  if (error) throw new Error(`the outfit picks' budget could not be read (${error.message})`);
+  const r = data as { agent_daily_cap_usd?: unknown; is_active?: unknown } | null;
+  const cap = Number(r?.agent_daily_cap_usd);
+  return { capUsd: Number.isFinite(cap) && cap >= 0 ? cap : DEFAULT_PICKS_CAP_USD, active: r?.is_active !== false };
+}
+
+/** Σ outfit_picks.cost_usd of this user since 00:00 UTC (the cap's sum) */
 export async function picksSpentToday(admin: SupabaseClient, userId: string, now = new Date()): Promise<number> {
   const { data, error } = await admin.from("outfit_picks").select("cost_usd").eq("user_id", userId).gte("created_at", utcDayStart(now)).gt("cost_usd", 0).limit(5000);
   if (error) throw new Error(`the outfit picks' spend could not be read (${error.message})`);
@@ -182,7 +191,7 @@ export function pickContentOf(frames: readonly string[], handle: string, list: r
 /** the request: Haiku, thinking off, effort low, 300 tokens, the plain-string schema */
 export function pickRequestOf(messages: Anthropic.MessageParam[]): Anthropic.MessageCreateParamsNonStreaming {
   return {
-    model: AGENT_MODEL,
+    model: HAIKU_MODEL,
     max_tokens: PICK_MAX_TOKENS,
     thinking: { type: "disabled" },
     output_config: { effort: "low", format: { type: "json_schema", schema: PICK_SCHEMA as unknown as Record<string, unknown> } },
@@ -275,7 +284,7 @@ export async function pickOutfit(admin: SupabaseClient, userId: string, args: { 
         reason,
         frames: o.frames ?? [],
         excluded: o.excluded ?? [],
-        model: AGENT_MODEL,
+        model: HAIKU_MODEL,
         usage: usageRecord(o.usage) ?? {},
         cost_usd: usageCostUsd(o.usage),
       })
@@ -314,9 +323,9 @@ export async function pickOutfit(admin: SupabaseClient, userId: string, args: { 
   }
 
   // 1. the budget (only a call that will be made is checked)
-  const [{ capUsd, active }, agentUsd, picksUsd] = await Promise.all([agentCap(admin, userId), agentSpentToday(admin, userId), picksSpentToday(admin, userId)]);
+  const [{ capUsd, active }, picksUsd] = await Promise.all([picksCap(admin, userId), picksSpentToday(admin, userId)]);
   if (!active) throw new PickRefusal(403, "This account is not active.");
-  if (!underCap(agentUsd + picksUsd, capUsd)) throw new PickRefusal(429, capWords(capUsd));
+  if (!underCap(picksUsd, capUsd)) throw new PickRefusal(429, capWords(capUsd));
 
   // 3. our copy of the reel (a failed copy keeps its own words — "@lena.moves: fetch failed")
   const source = getSource(userId);
@@ -348,7 +357,7 @@ export async function pickOutfit(admin: SupabaseClient, userId: string, args: { 
   describeLater(admin, list);
 
   // 6. Haiku (the id checked in code; one correction turn)
-  const client = agentClient();
+  const client = haikuClient();
   const ask = await askForPick((p) => client.messages.create(p), pickContentOf(frames, item.author_handle, list), list);
   if (ask.cause === "model") return failWith("model", pickWordsOf("model"), `the model call failed (${ask.status}): ${ask.detail}`, { frames, excluded: exclude, usage: ask.usage });
   if (ask.cause === "none") return failWith("none", pickWordsOf("none"), `${ask.detail} after ${ask.calls} ${ask.calls === 1 ? "call" : "calls"}`, { frames, excluded: exclude, usage: ask.usage });
@@ -366,7 +375,7 @@ export async function pickOutfit(admin: SupabaseClient, userId: string, args: { 
       reason: ask.reason,
       frames,
       excluded: exclude,
-      model: AGENT_MODEL,
+      model: HAIKU_MODEL,
       usage: usageRecord(ask.usage) ?? {},
       cost_usd: costUsd,
     })

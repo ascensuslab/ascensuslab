@@ -2,8 +2,8 @@
 
 The agent no longer writes HTML pages for Daniel to click through (docs/HAIRLINE_2026-10.md §5). It **presents a
 review** — JSON in one of five shapes — and the app renders it on the **Agent** tab; Daniel marks it there and presses its
-one button; the agent reads the marks back and acts. The same four MCP tools serve Claude over MCP today and the in-app
-agent later (A3). Design: round 7 `design/handoff-agent-2026-10-12/CHANGES.md` §4–§6, the phone package §2–§3. Slice
+one button; the agent reads the marks back and acts. The four MCP tools serve Claude over MCP (the in-app agent, A3, was
+retired 2026-10-15 — docs/AGENT.md). Design: round 7 `design/handoff-agent-2026-10-12/CHANGES.md` §4–§6, the phone package §2–§3. Slice
 log: `opus5-changes/2026-10-12-hairline/a1/NOTES.md`.
 
 ## The loop, for an agent (ten lines)
@@ -79,6 +79,23 @@ are marked ⁺.
 `decisions` = `{ items: { <item key | output id>: { decision?: approved | rejected | use | skip | yes | no, pick?, rank?,
 outfit?: id | null, keep_own_clothes?, note? } }, settings_changes: {…}, estimate_factor?, queued_keys? }` (`rank` also
 carries a `multi` row's picks, in click order; `queued_keys` = the item keys the plan's run got, child i = key i).
+
+## A media list with marks — custom, choice "mark" (R1, 2026-10-15)
+The review of Daniel's 14–15 Oct session asked for it in several forms ("source beside result, sound on hover, click
+anywhere to select, good / needs fix / skip, a note per item"). It is ONE `present_review` call, kind `custom`:
+```jsonc
+{ "kind": "custom", "title": "Elena · 33 results", "items": [
+  { "url": "…/result.mp4", "poster": "…jpg", "label": "5e35/c-001 · gym", "pair": { "url": "…/source.mp4", "label": "Source" }, "note": "looks down at the bar" },
+  { "key": "c2", "label": "5e35/c-002 · mirror", "media": { "url": "…" }, "pair": { "url": "…" }, "meta": "…", "choice": "mark" } ] }
+```
+The shorthand (the first item) = url / poster → `media`, a string `note` → `meta` (the agent's line under the card), no
+`key` → its place ("1", "2", …), no `choice` + a url → `"mark"`. A mark item has no `options`; `pair` is drawn LEFT of
+`media`. The page (`templates.tsx` MarkList): a grid of cards (≥ 300 px — 4 a row at 1440; one a row on the phone), the two media side by
+side, each plays WITH SOUND on hover (VideoStill `sound`; a browser that refuses unmuted play plays it muted) — the phone:
+a ▶ per media; a click anywhere on the card = Good (again = clear); the marks Good · Needs fix · Skip under it; the
+owner's note field always there; the filter All · To mark · Good · Needs fix · Skip + "3 good · 2 need a fix"; the
+button "Send N marks". `decisions.items[key].decision` = `good` | `fix` | `skip` (counts: good = yes, fix / skip = no);
+`get_review` answers per item `{key, label, mark: good | fix | skip | null, note?}`.
 
 ## The tools (`src/lib/mcp/tools/reviews.ts`)
 | Tool | Takes | Answers |

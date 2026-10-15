@@ -720,11 +720,12 @@ const runFields = (v: Any) => JSON.stringify({ kind: v.kind, model: v.model, run
   db.tables.generations.push(RUN_ROW(), wan, voice);
   reset();
   const h = await harness(db, {}, fakeDeps(), true);
-  const lj = await h.call("list_jobs", { mode: "model" });
+  // R1 (2026-10-15): these checks read the FULL views (full: true); the compact default is checked after them
+  const lj = await h.call("list_jobs", { mode: "model", full: true });
   const jobs = sc(lj).jobs as Any[];
   check("F list_jobs {mode: \"model\"}: only the runs, each with its kind and `run`", lj.isError !== true && jobs.length === 2 && jobs.every((j) => j.mode === "model" && j.run) &&
     same(jobs.map((j) => j.kind).sort(), ["audio", "image"]), jobs.map((j) => [j.id, j.kind, j.mode]));
-  const g = sc(await h.call("get_job", { id: RUN_ID }));
+  const g = sc(await h.call("get_job", { id: RUN_ID, full: true }));
   check("F get_job on a run: kind from params.run, the agent's model id, run {model, name, task, inputs, note, estimate, outputs}",
     g.kind === "image" && g.model === "realstagram/image-upscaler" && g.run.model === "realstagram/image-upscaler" && g.run.name === "Image Upscaler" &&
     g.run.task === "image-tools" && same(g.run.inputs, { image: PIC }) && g.run.note === "sharper face" && g.run.estimate.usd === 0.02 && g.run.outputs.length === 2, g.run);
@@ -734,18 +735,24 @@ const runFields = (v: Any) => JSON.stringify({ kind: v.kind, model: v.model, run
     g.job?.params?.run && !("sent" in g.job.params.run) && same(g.job.params.run, g.run) && g.job.model === g.model && g.job.prompt === g.label && g.job.jobRef === "pred-9" &&
     g.job.params.atlasUsd === 0.02, g.job);
   check("F a run's own fields name no provider", !PROVIDER.test(runFields(g)), runFields(g));
-  const gv = sc(await h.call("get_job", { id: "d0000000-0000-4000-8000-000000000003" }));
+  const gv = sc(await h.call("get_job", { id: "d0000000-0000-4000-8000-000000000003", full: true }));
   check("F get_job on a voice run: kind audio, the mp3 in output_urls, the prompt = its text input? (text, not prompt → null)", gv.kind === "audio" && gv.output_urls[0].endsWith(".mp3") && gv.run.model === VOICE, gv);
-  const gw = sc(await h.call("get_job", { id: wan.id }));
+  const gw = sc(await h.call("get_job", { id: wan.id, full: true }));
   check("F a Wan row is unchanged (no run, its model id and ref as stored)", !("run" in gw) && gw.model === wan.model && gw.job_ref === "atlas:w" && gw.kind === "video");
   const t = (await h.client.listTools()).tools as Any[];
   check("F list_jobs' mode takes \"model\" and says so; get_job / wait_for_job say output_urls holds every output",
     t.find((x) => x.name === "list_jobs").inputSchema.properties.mode.enum.includes("model") && /run_model/.test(t.find((x) => x.name === "list_jobs").inputSchema.properties.mode.description) &&
-    /output_urls holds EVERY output/.test(t.find((x) => x.name === "get_job").description) && /output_urls holds every output/.test(t.find((x) => x.name === "wait_for_job").description));
+    /output_urls \(every output, in order\)/.test(t.find((x) => x.name === "get_job").description) && /Answers like get_job/.test(t.find((x) => x.name === "wait_for_job").description));
+  // R1: the compact default — a run row: kind, the agent's model id, every output; no inputs / Job / run block
+  const gc = sc(await h.call("get_job", { id: RUN_ID }));
+  const ljc = sc(await h.call("list_jobs", { mode: "model" })).jobs as Any[];
+  check("F R1 get_job / list_jobs compact on a run: kind, model id, every output, the short id; no run / job / settings; no provider name",
+    gc.kind === "image" && gc.model === "realstagram/image-upscaler" && gc.output_urls.length === 2 && gc.short_id === "d000" && !("run" in gc) && !("job" in gc) && !("settings" in gc) &&
+    ljc.length === 2 && ljc.every((j) => !("run" in j) && !("settings" in j)) && !PROVIDER.test(JSON.stringify([gc, ljc])), gc);
   await h.close();
   // wait_for_job's hint on a running run (the exported core, no reconcile, no poll)
   db.tables.generations.push(RUN_ROW({ id: "d0000000-0000-4000-8000-000000000004", status: "processing", completed_at: null, image_urls: null }));
-  const w = await read.waitForJob({ admin: db as Any, userId: UID }, { id: "d0000000-0000-4000-8000-000000000004", timeout_seconds: 1 }, { reconcile: async () => undefined, pollMs: 5_000 });
+  const w = await read.waitForJob({ admin: db as Any, userId: UID }, { id: "d0000000-0000-4000-8000-000000000004", timeout_seconds: 1, full: true }, { reconcile: async () => undefined, pollMs: 5_000 });
   check("F wait_for_job on a running run: the run's hint (output_urls holds every output)", w.timed_out === true && w.hint === read.RUN_WAIT_HINT && /output_urls holds every output/.test(String(w.hint)) && !PROVIDER.test(runFields(w)), w.hint);
   answers.push({ tool: "wait_for_job (run fields)", text: runFields(w) });
 }

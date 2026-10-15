@@ -5,8 +5,10 @@
 //   list_reviews    the reviews, newest first, by status / kind
 //   close_review    done / cancelled (+ the run ids the agent made from it)
 // The same store as the app's routes (src/lib/reviews/store.ts), on the service-role client scoped to ctx.userId. Free:
-// nothing is generated here; a plan's Queue is the OWNER's button in the app (D16), never a tool — "an unanswered paid
-// question is not a yes". Not stopped by the Agent switch (like the manage edits: no spend).
+// nothing is generated here; a plan's Queue is the OWNER's button in the app (D16), never a tool. Not stopped by the
+// Agent switch (like the manage edits: no spend). R1 (2026-10-15, Daniel: "less opinion, more primitives"): the
+// descriptions say what a tool does, takes and answers — the loop's advice ("tell the owner…", "you are blocked") went;
+// custom takes the "mark" item (a media list with marks, docs/MCP_CHEATSHEET.md).
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { answer } from "@/lib/mcp/tools/read";
@@ -17,10 +19,10 @@ import { countsOf, KIND_LABEL } from "@/lib/reviews/logic";
 
 export const REVIEWS_TOOL_NAMES = ["present_review", "get_review", "list_reviews", "close_review"] as const;
 
+/** what happens to a review, as facts (R1: one sentence, on present_review only) */
 const LOOP =
-  "The loop: present_review → the owner opens it on the Agent tab and marks it (approve / reject, an outfit, a pick, a note) → " +
-  "they press its one button (a plan: Queue — the app runs it; the others: Send) → get_review answers the marks → you act on them. " +
-  "Until the owner presses it the review waits: you are blocked — an unanswered paid question is not a yes.";
+  "The owner marks it on the Agent tab and presses its one button (a plan: Queue — the APP starts one run of the approved items; " +
+  "the others: Send); until then its status is waiting.";
 
 const ITEMS_DESCRIPTION =
   "The items, one shape per kind (every item: key — unique in the review, label — the id · place line, e.g. \"239d · café\", and its choice):\n" +
@@ -39,14 +41,19 @@ const ITEMS_DESCRIPTION =
   "- compare (\"pick_one\"): {key, label, before: {id, url, poster, label}, after: {id, url, poster, label}, choice: \"pick_one\"} — " +
   "the owner picks before / after / neither.\n" +
   "- custom: {key, label, meta?, media?: {url, poster, seconds?}, options: [{id, url, label}], choice: rank | pick_one | yes_no | multi, " +
-  `note?: true (a note field per row)} — the escape hatch, e.g. "rank the 4 outfit options per clip". 1–${REVIEW_LIMITS.items} items.`;
+  `note?: true (a note field per row)} — e.g. "rank the 4 outfit options per clip".\n` +
+  "- custom, choice \"mark\" — a media list with marks: {key?, label, media: {url, poster?, seconds?}, pair?: {url, poster?, label?} " +
+  "(drawn LEFT of media — e.g. the source beside its result), meta? (a line under it), choice: \"mark\"} — the owner marks each Good · " +
+  "Needs fix · Skip and may write a note; the card plays with sound on hover, a click on it marks Good. Shorthand: {url, poster?, label, " +
+  "pair?, note?: \"<your line>\"} (url / poster → media, note → meta, no key → its place 1, 2, …). get_review answers per item " +
+  `{key, label, mark: good | fix | skip | null, note?}. 1–${REVIEW_LIMITS.items} items.`;
 
 export const REVIEWS_SHAPES = {
   present_review: {
     kind: z.enum(REVIEW_KINDS).describe(
-      "sources = pick what to work from (Pick / Skip, \"Send N picks\"; straight from the feed's URLs — copy the picks after); plan = before spending (approve / reject per item, the outfit per " +
-        "item, settings once; the owner's Queue runs ONE workflow run of the approved items); results = after a run (yes / no per output, " +
-        "next to its source); compare = before / after pairs; custom = your own arrangement of the same blocks.",
+      "sources = reels to pick (Pick / Skip; the feed's own URLs or our files); plan = items to approve / reject with an outfit each and " +
+        "settings once (the owner's Queue starts ONE run of the approved items); results = outputs next to their source, yes / no per " +
+        "output; compare = before / after pairs; custom = rows of options to rank / pick, or a media list with marks (choice \"mark\").",
     ),
     title: z.string().trim().min(1).max(REVIEW_LIMITS.title).describe('The card\'s title, e.g. "Plan 3 · 16 clips for Elena" (the review\'s number per kind is in the answer).'),
     character_id: z.string().optional().describe("Who it is for: a character id from list_characters (its name + avatar show on the review)."),
@@ -76,7 +83,7 @@ export const REVIEWS_SHAPES = {
       .describe(`Wait up to this many seconds (≤ ${REVIEW_LIMITS.waitSeconds}) for the owner to act (status marked or queued); 0 / omitted = answer at once. Call again to keep waiting.`),
   },
   list_reviews: {
-    status: z.enum(REVIEW_STATUSES).optional().describe("Only this state: waiting (the owner has not acted — you are blocked), marked (sent back with picks), queued (a plan's run is going), done, cancelled."),
+    status: z.enum(REVIEW_STATUSES).optional().describe("Only this state: waiting (the owner has not acted), marked (sent back with picks), queued (a plan's run is going), done, cancelled."),
     kind: z.enum(REVIEW_KINDS).optional().describe("Only this kind: sources, plan, results, compare or custom."),
     limit: z.number().int().min(1).max(REVIEW_LIMITS.listLimit).optional().describe(`How many, newest first (default 20, ≤ ${REVIEW_LIMITS.listLimit}).`),
     cursor: z.string().optional().describe("next_cursor from the previous page — the next, older page."),
@@ -99,10 +106,10 @@ export function registerReviews(server: McpServer, ctx: McpCtx): void {
     {
       title: "Present a review",
       description:
-        "Show the owner something to look at and mark, rendered by the app on the Agent tab (Realstagram › Agent) — instead of a page you " +
-        "write: candidate sources to pick, a plan to approve before spending, a run's results to pick from, before / after pairs, or your " +
-        `own arrangement. ${LOOP} Answers {review_id, number, url, status: "waiting"}: tell the owner "Plan 3 is ready" and call ` +
-        "get_review(review_id, wait_seconds) for the marks. Every shape is checked first (every problem listed, nothing saved). Free.",
+        "A page in the app (Realstagram › Agent › the review) that shows media for the owner to mark: sources to pick, a plan to approve, " +
+        `a run's results, before / after pairs, or a custom list (ranks, picks, or Good · Needs fix · Skip + a note per item). ${LOOP} ` +
+        'Answers {review_id, number, url, status: "waiting"}; get_review reads the marks. Every shape is checked first (every problem ' +
+        "listed, nothing saved). Free.",
       inputSchema: REVIEWS_SHAPES.present_review,
       annotations: { destructiveHint: false, idempotentHint: false },
     },
@@ -116,7 +123,7 @@ export function registerReviews(server: McpServer, ctx: McpCtx): void {
           number: r!.number,
           url: `/agent/reviews/${r!.id}`,
           status: r!.status,
-          line: `${KIND_LABEL[r!.kind]} ${r!.number} is on the Agent tab, waiting for the owner. get_review(review_id, wait_seconds: 45) reads the marks.`,
+          line: `${KIND_LABEL[r!.kind]} ${r!.number} is on the Agent tab, waiting for the owner.`,
         };
       }),
   );
@@ -128,9 +135,9 @@ export function registerReviews(server: McpServer, ctx: McpCtx): void {
       description:
         "The owner's marks on a review: status (waiting · marked · queued · done · cancelled), counts, and per item the decision " +
         "(a plan: approved / rejected, the outfit it goes with now or keep_own_clothes, the note; results: per output yes / no / failed — " +
-        "once sent, an unmarked output is a no; compare: before / after / neither; custom: rank / pick / decision), settings_changes (what the " +
-        "owner changed in the settings strip) and run_ids (a queued plan: the run the app started — follow it with get_run). " +
-        `${LOOP} wait_seconds (≤ ${REVIEW_LIMITS.waitSeconds}) waits for the owner to act. Free, reads only.`,
+        "once sent, an unmarked output is a no; compare: before / after / neither; custom: rank / pick / decision; a mark item: mark good / " +
+        "fix / skip and the note), settings_changes (what the owner changed in the settings strip) and run_ids (a queued plan: the run the " +
+        `app started). wait_seconds (≤ ${REVIEW_LIMITS.waitSeconds}) waits for the owner to act. Free, reads only.`,
       inputSchema: REVIEWS_SHAPES.get_review,
       annotations: { readOnlyHint: true },
     },
@@ -149,11 +156,11 @@ export function registerReviews(server: McpServer, ctx: McpCtx): void {
         const view = agentView(r);
         const next =
           r.status === "waiting"
-            ? "The owner has not acted yet — you are blocked on it. Call get_review again (wait_seconds) or tell the owner it is waiting."
+            ? "Waiting: the owner has not pressed the review's button yet."
             : r.status === "queued"
-              ? "The owner queued it: the app started the run in run_ids — get_run / wait_for_run follow it; the app presents a Results review when it settles."
+              ? "Queued: the app started the run in run_ids (get_run / wait_for_run read it); the app presents a Results review when it settles."
               : r.status === "marked"
-                ? "Act on the marks, then close_review(review_id, done, run_ids)."
+                ? "Marked: the owner sent the marks (close_review records what came of them)."
                 : null;
         return { ...view, ...(next ? { next } : {}) };
       }),
@@ -166,7 +173,7 @@ export function registerReviews(server: McpServer, ctx: McpCtx): void {
       description:
         "The reviews on the Agent tab, newest first: {reviews: [{review_id, number, kind, title, status, counts, run_ids, created_by " +
         "(agent = you, app = a Results review the app made when a queued plan's run settled), created_at}], next_cursor}. status: waiting = " +
-        `the owner has not acted (you are blocked on it). ${LOOP} Free, reads only.`,
+        "the owner has not acted. Free, reads only.",
       inputSchema: REVIEWS_SHAPES.list_reviews,
       annotations: { readOnlyHint: true },
     },
@@ -201,8 +208,9 @@ export function registerReviews(server: McpServer, ctx: McpCtx): void {
     {
       title: "Close a review",
       description:
-        "End a review once you acted on its marks: status done (with the run_ids you started from it — shown on its card) or cancelled " +
-        `(no longer needed; it leaves Waiting for you). ${LOOP} A queued plan closes by itself when its run settles. Free.`,
+        "End a review: status done (with the run_ids started from it — shown on its card on the Agent tab) or cancelled (no longer " +
+        "needed; it leaves Waiting for you). A queued plan closes by itself when its run settles. Answers {review_id, status, run_ids, " +
+        "line}. Free.",
       inputSchema: REVIEWS_SHAPES.close_review,
       annotations: { destructiveHint: false, idempotentHint: true },
     },

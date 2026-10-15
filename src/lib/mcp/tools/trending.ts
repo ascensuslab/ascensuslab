@@ -26,13 +26,14 @@ import {
 } from "@/lib/trending/copyJobs";
 import {
   agencyNameFor, agencyNamesOf, dbMarks, doneForItems, keysOfItem, postKeyOfItem, readMarkSource, trendingKey,
-  type MarkRow, type MarksStore,
+  type MarkCharacter, type MarkRow, type MarksStore,
 } from "@/lib/trending/marks";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { answer } from "@/lib/mcp/tools/read";
 import { agencyNames } from "@/lib/trending/agencyNames";
 import { copyItemMedia, MAX_COPY_FILES } from "@/lib/trending/copy";
 import { isDisplayableSourceUrl } from "@/lib/trending/mediaHosts";
+import { isOwnStorageUrl } from "@/lib/media";
 import { doneFor } from "@/lib/trending/format";
 import { HANDLE_RE, ITEM_ID_RE, NETWORK_RE, readQuery } from "@/lib/trending/shape";
 import { getSource, TrendingSourceError, type TrendingSource } from "@/lib/trending/source";
@@ -92,6 +93,48 @@ export function itemView(i: TrendingItem): Obj {
         ...(shown && poster && isDisplayableSourceUrl(poster) ? { poster } : {}),
       };
     }),
+  };
+}
+
+// ── R1 addendum (2026-10-15, Daniel: "in Trending / the profile tab I select, Copy ids, and transfer my selection to my
+//    agent — the agent actually understands what it picked and can work with it"): get_trending_item {ids} answers each
+//    selected item COMPACT and ready to run — with the store source (TRENDING_SOURCE=store, on in production) the media
+//    url IS our storage copy, so nothing is copied first; the agency's link stays display-only as before. ──
+export const MAX_GET_IDS = 50;
+/** the For character (D14: the reel's own models, else its profile's copy of them → the character carrying that agency
+ *  name, case-insensitive; the first in the list order wins) */
+export function forCharacterOf(i: Pick<TrendingItem, "models" | "profile_models">, chars: readonly MarkCharacter[]): { id: string; name: string } | null {
+  const index = new Map<string, { id: string; name: string }>();
+  for (const c of chars) for (const n of agencyNamesOf(c)) if (!index.has(n.toLowerCase())) index.set(n.toLowerCase(), { id: c.id, name: c.name });
+  const names = i.models?.length ? i.models : (i.profile_models ?? []);
+  for (const n of names) {
+    const hit = index.get(n.trim().toLowerCase());
+    if (hit) return hit;
+  }
+  return null;
+}
+/** one selected item, compact: what a run needs (the clip on our storage) and what the owner sees on the tile */
+export function selectedItemView(i: TrendingItem, forChar: { id: string; name: string } | null, doneForIds: readonly string[]): Obj {
+  const m = i.media.find((x) => x.kind === "video") ?? i.media[0];
+  const shown = !!m && isDisplayableSourceUrl(m.url);
+  const poster = m ? (m.kind === "image" ? m.url : m.poster_url) : null;
+  return {
+    id: i.id,
+    type: i.type,
+    network: i.network,
+    country: i.country,
+    handle: i.author_handle,
+    caption: i.caption,
+    seconds: m?.duration_seconds ?? null,
+    url: shown ? m!.url : null,
+    poster: shown && poster && isDisplayableSourceUrl(poster) ? poster : null,
+    /** true = url is our storage copy: run it as is (a clip over 14 s is trimmed by the run) */
+    on_our_storage: shown && isOwnStorageUrl(m!.url),
+    ...(i.media.length > 1 ? { files: i.media.length } : {}),
+    for: forChar,
+    done_for: doneForIds,
+    copies: (i.copies ?? []).map((c) => ({ character_id: c.character_id, status: c.status, run_id: c.run_id, ...(c.batch_id ? { batch_id: c.batch_id } : {}) })),
+    original_url: i.original_url || null,
   };
 }
 
@@ -411,7 +454,16 @@ export const TRENDING_SHAPES = {
     limit: z.number().int().min(1).max(TRENDING_MAX_LIMIT).optional().describe(`Items per page, 1–${TRENDING_MAX_LIMIT} (the agency's default 50).`),
     todo_for: todoFor,
   },
-  get_trending_item: { id: itemId },
+  get_trending_item: {
+    id: itemId.optional().describe('One item\'s `id` (list_trending / list_profile_library), e.g. "-1004285810078:3095".'),
+    ids: z
+      .array(itemId)
+      .min(1)
+      .max(MAX_GET_IDS)
+      .optional()
+      .describe(`Or 1–${MAX_GET_IDS} ids — e.g. what the owner copied with Trending's Copy ids (one per line), as given.`),
+    full: z.boolean().optional().describe("true = each item's full feed view (list_trending's shape: every file, tags, models, added_by). Default: compact."),
+  },
   list_profiles: {},
   list_agency_names: {},
   list_profile_library: {
@@ -446,7 +498,7 @@ export const TRENDING_SHAPES = {
   },
   mark_trending: {
     id: itemId,
-    status: z.enum(["todo", "done"]).optional().describe('"done" RETIRES the item for EVERY model; "todo" brings it back. Prefer done_for.'),
+    status: z.enum(["todo", "done"]).optional().describe('"done" RETIRES the item for EVERY model; "todo" brings it back; done_for marks one model.'),
     models_done: z.array(modelName).max(MAX_MODELS_DONE).optional().describe(`Replace the whole "done by" list (≤ ${MAX_MODELS_DONE} names).`),
     done_for: modelName.optional().describe('Mark the item done for ONE model, e.g. "Elena" (added to models_done; the others stay).'),
     undo_for: modelName.optional().describe("Take ONE model off models_done."),
@@ -483,8 +535,8 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
         "caption, model / models (assigned), models_done (done for, by agency model name), done_for (the character ids it was made " +
         "for — mark_done), status, media [{index, kind, seconds, width, height, url?, poster?}]. " +
         "For one model's work queue use todo_for=\"<model>\" (filtered here: the page may hold fewer items; follow next_cursor). " +
-        "media[].url / poster are for SHOWING only: present a Sources review straight from them (no copies); copy just the owner's " +
-        "picks afterwards with copy_trending_media (one batch) — every run takes the copies, never these links. " + MOCK_NOTE,
+        "media[].url / poster are the agency's links: a review can show them as they are; a run takes only files on our storage " +
+        "(copy_trending_media copies them). " + MOCK_NOTE,
       inputSchema: TRENDING_SHAPES.list_trending,
       annotations: { readOnlyHint: true },
     },
@@ -495,16 +547,56 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
     "get_trending_item",
     {
       title: "Get trending item",
-      description: "One feed item as the agency has it NOW (same shape as list_trending's items, done_for included). Gone = deleted or no longer listed.",
+      description:
+        "What the owner selected in Trending (Copy ids) → the items, ready to run. `id` (one) or `ids` (1–50, as pasted). Each, " +
+        "compact: {id, type, network, country, handle, caption, seconds, url, poster, on_our_storage, for {id, name} (the character " +
+        "it is for — the agency's name mapped to ours), done_for [character ids], copies [{character_id, status, run_id}], " +
+        "original_url}. url is our storage copy when on_our_storage is true (nothing to copy — it goes straight into run_workflow " +
+        "items as the clip); else the agency's link, display-only (copy_trending_media copies it). An id the feed no longer has is " +
+        "listed under `missing` (the rest still answer). full: true = list_trending's whole item. Free, reads only.",
       inputSchema: TRENDING_SHAPES.get_trending_item,
       annotations: { readOnlyHint: true },
     },
     async (args) =>
       answer("get_trending_item", async () => {
         const source = deps.source(ctx.userId);
-        const item = await source.get(args.id);
-        if (!item) throw gone();
-        return withSource(source.kind, { item: (await viewsWithDone([item], ctx.userId, marksOf(ctx)))[0] });
+        if ((args.id === undefined) === (args.ids === undefined)) throw new McpRefusal("Give exactly one of: id (one item) or ids (1–50 items).");
+        const wanted = [...new Set((args.ids ?? [args.id!]).map((x) => x.trim()).filter(Boolean))];
+        const got: TrendingItem[] = [];
+        const missing: string[] = [];
+        const failed: { id: string; error: string }[] = [];
+        // a few at a time (the agency answers one item per request; the store reads its own table)
+        for (let k = 0; k < wanted.length; k += 6) {
+          await Promise.all(
+            wanted.slice(k, k + 6).map(async (id) => {
+              try {
+                const it = await source.get(id);
+                if (it) got.push(it);
+                else missing.push(id);
+              } catch (e) {
+                if (args.id !== undefined) throw e; // one id: its own words, as before
+                failed.push({ id, error: e instanceof Error ? e.message : String(e) });
+              }
+            }),
+          );
+        }
+        if (args.id !== undefined && !got.length) throw gone();
+        const order = new Map(wanted.map((id, n) => [id, n]));
+        got.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+        let items: Obj[];
+        if (args.full) items = await viewsWithDone(got, ctx.userId, marksOf(ctx));
+        else {
+          const store = marksOf(ctx);
+          const [done, chars] = await Promise.all([doneForItems(store, ctx.userId, got), store.characters(ctx.userId)]);
+          items = got.map((i) => selectedItemView(i, forCharacterOf(i, chars), done.get(i.id) ?? []));
+        }
+        if (args.id !== undefined) return withSource(source.kind, { item: items[0] });
+        return withSource(source.kind, {
+          items,
+          count: items.length,
+          ...(missing.length ? { missing } : {}),
+          ...(failed.length ? { failed } : {}),
+        });
       }),
   );
 
@@ -571,7 +663,7 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
       title: "List profile library",
       description:
         "One followed profile's reels (kind \"reels\") or photo / carousel posts (kind \"posts\"), newest first, one page — items " +
-        "shaped like list_trending's (media[].url / poster: show them in a Sources review as they are; copy only the picks). " +
+        "shaped like list_trending's (media[].url / poster: the agency's links — a review shows them; a run takes copies). " +
         "todo_for=\"<model>\" keeps the items not yet done for that model.",
       inputSchema: TRENDING_SHAPES.list_profile_library,
       annotations: { readOnlyHint: true },
@@ -585,10 +677,9 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
       title: "Copy trending media",
       description:
         "Copy an item's files (originals, untouched) onto the user's storage — needed before any generate: Realstagram only uses " +
-        "its own files. Copy what the owner PICKED, not the candidates: a Sources review shows the feed's own media[].url / poster, " +
-        "and its picks (get_review) are then copied in ONE `items` batch. " +
+        "its own files. " +
         "With `id`: copied now, answers files [{index, url, kind, width, height, seconds, name, bytes}]. With `items` " +
-        `(1–${MAX_BATCH_ITEMS}, e.g. the picked reels): answers at once with job_id, the copies run in the background — get_copy_job ` +
+        `(1–${MAX_BATCH_ITEMS}): answers at once with job_id, the copies run in the background — get_copy_job ` +
         "reports progress and each item's files. A second copy of the same file reuses the first (free). Items are re-read from the " +
         "feed by id; an expired link says so — try again after a minute.",
       inputSchema: TRENDING_SHAPES.copy_trending_media,

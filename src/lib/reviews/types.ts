@@ -123,23 +123,65 @@ const Side = z.object({ id: z.string().trim().min(1).max(60), url, poster: url, 
 export const CompareItem = z.object({ key, label, before: Side, after: Side, choice: z.literal("pick_one") });
 export type CompareItem = z.infer<typeof CompareItem>;
 
-export const CustomItem = z.object({
-  key,
-  label,
-  meta: text(200).optional(),
-  media: z.object({ url, poster: url, seconds: seconds.optional() }).optional(),
-  options: z.array(z.object({ id: z.string().trim().min(1).max(120), url, label: text(200) })).min(1).max(REVIEW_LIMITS.optionsPerItem),
-  choice: z.enum(["rank", "pick_one", "yes_no", "multi"]),
-  note: z.literal(true).optional(),
-});
+/** R1 (2026-10-15, docs/MCP_CHEATSHEET.md "A media list with marks"): choice "mark" = one media (+ an optional `pair`
+ *  drawn beside it — the source beside the result) marked Good · Needs fix · Skip with a note per item; no options.
+ *  The shorthand {url, poster?, label, pair?, note?: "<the agent's line>"} is accepted for a mark item: url / poster →
+ *  media, a string note → meta (the owner's note field is always there for a mark item), no key → its place (1, 2, …). */
+const CUSTOM_CHOICES = ["rank", "pick_one", "yes_no", "multi", "mark"] as const;
+const Media = z.object({ url, poster: url.optional(), seconds: seconds.optional() });
+const customShorthand = (v: unknown, ctx: z.RefinementCtx): unknown => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return v;
+  const o = { ...(v as Record<string, unknown>) };
+  if (o.choice === undefined && !("options" in o) && (o.url !== undefined || o.media !== undefined)) o.choice = "mark";
+  if (o.choice !== "mark") return o;
+  if (o.media === undefined && o.url !== undefined) {
+    o.media = { url: o.url, ...(o.poster !== undefined ? { poster: o.poster } : {}), ...(o.seconds !== undefined ? { seconds: o.seconds } : {}) };
+    delete o.url;
+    delete o.poster;
+    delete o.seconds;
+  }
+  if (typeof o.note === "string") {
+    if (o.meta === undefined && o.note.trim()) o.meta = o.note.trim();
+    delete o.note;
+  }
+  void ctx;
+  return o;
+};
+export const CustomItem = z.preprocess(
+  customShorthand,
+  z
+    .object({
+      key,
+      label,
+      meta: text(300).optional(),
+      media: Media.optional(),
+      /** a mark item: the media drawn beside `media` (left; e.g. the source of a result) */
+      pair: z.object({ url, poster: url.optional(), label: text(60).optional() }).optional(),
+      options: z.array(z.object({ id: z.string().trim().min(1).max(120), url, label: text(200) })).max(REVIEW_LIMITS.optionsPerItem).default([]),
+      choice: z.enum(CUSTOM_CHOICES),
+      note: z.literal(true).optional(),
+    })
+    .superRefine((it, ctx) => {
+      if (it.choice === "mark") {
+        if (!it.media) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["media"], message: "a mark item needs its media (url)" });
+        if (it.options.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["options"], message: "a mark item has no options" });
+      } else {
+        if (!it.options.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["options"], message: "at least one option" });
+        if (it.pair) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["pair"], message: "pair is for a mark item" });
+      }
+    }),
+);
 export type CustomItem = z.infer<typeof CustomItem>;
+/** the mark item's three marks (R1): Good · Needs fix · Skip */
+export const MARKS = ["good", "fix", "skip"] as const;
+export type MarkWord = (typeof MARKS)[number];
 
 export const ITEM_SCHEMAS = { plan: PlanItem, sources: SourcesItem, results: ResultsItem, compare: CompareItem, custom: CustomItem } as const;
 export type ReviewItem = PlanItem | SourcesItem | ResultsItem | CompareItem | CustomItem;
 export type ItemOf<K extends ReviewKind> = z.infer<(typeof ITEM_SCHEMAS)[K]>;
 
 // ── the decisions ─────────────────────────────────────────────────────────────────────────────────────────────────
-export const DECISION_WORDS = ["approved", "rejected", "use", "skip", "yes", "no"] as const;
+export const DECISION_WORDS = ["approved", "rejected", "use", "skip", "yes", "no", "good", "fix"] as const;
 export type DecisionWord = (typeof DECISION_WORDS)[number];
 /** One item's marks (a results review: one per OUTPUT id). Undecided = absent or no `decision` / `pick` / `rank`. */
 export const ItemDecision = z.object({
@@ -221,7 +263,11 @@ export function validateItems(kind: ReviewKind, items: readonly unknown[]): { ok
   const problems: string[] = [];
   const seen = new Set<string>();
   const outputIds = new Set<string>();
-  items.forEach((raw, i) => {
+  items.forEach((given, i) => {
+    // R1: a mark item without a key goes by its place ("1", "2", …)
+    const raw = kind === "custom" && given && typeof given === "object" && !Array.isArray(given) && (given as Record<string, unknown>).key === undefined
+      ? { ...(given as Record<string, unknown>), key: String(i + 1) }
+      : given;
     const r = schema.safeParse(raw);
     if (!r.success) {
       for (const e of r.error.issues) problems.push(`items[${i}]${e.path.length ? `.${e.path.join(".")}` : ""}: ${e.message}`);

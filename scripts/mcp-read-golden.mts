@@ -787,7 +787,7 @@ section("E trending over a fake feed");
   const AGV = "https://ascensus-storage.adam-mgmt-pro.workers.dev/r/a.mp4";
   const AGP = "https://ascensus-storage.adam-mgmt-pro.workers.dev/r/a.jpg";
   items["AG1"] = item("AG1", { media: [{ kind: "video", url: AGV, poster_url: AGP, width: 0, height: 0, duration_seconds: 12.5, bytes: null, content_type: "video/mp4" }] });
-  const ag = await mcp.call("get_trending_item", { id: "AG1" });
+  const ag = await mcp.call("get_trending_item", { id: "AG1", full: true });
   delete items["AG1"];
   ok("E U10 the agency's public media host: media carries url + poster (display only); a signed host still does not", eq(((ag.structuredContent as Obj).item as Obj).media, [{ index: 0, kind: "video", seconds: 12.5, width: null, height: null, bytes: null, url: AGV, poster: AGP }]), (ag.structuredContent as Obj).item);
   const dropped = await mcp.call("list_trending", { network: "insta gram", type: "reel" });
@@ -808,8 +808,29 @@ section("E trending over a fake feed");
 
   const gone = await mcp.call("get_trending_item", { id: "Z9" });
   ok("E a gone item → words", gone.isError === true && textOf(gone) === "This item is gone from the feed (deleted, or no longer listed).", textOf(gone));
-  const one = await mcp.call("get_trending_item", { id: "C3" });
+  const one = await mcp.call("get_trending_item", { id: "C3", full: true });
   ok("E get_trending_item", ((one.structuredContent as Obj).item as Obj).id === "C3" && eq(((one.structuredContent as Obj).item as Obj).models_done, ["Aria"]));
+  // R1 addendum (2026-10-15): the owner's Copy ids → get_trending_item {ids}: each item compact and ready to run; a gone id
+  // is listed under missing, never an error for the call
+  const OURS = `${S}/trending/instagram/ST1/0.mp4`;
+  items["ST1"] = item("ST1", { models: ["Aria"], copies: [{ character_id: ARIA, run_id: "r1", batch_id: "b1", status: "queued" }],
+    media: [{ kind: "video", url: OURS, poster_url: `${OURS}.poster.jpg`, width: 720, height: 1280, duration_seconds: 9.5, bytes: 1000, content_type: "video/mp4" }] });
+  const many = await mcp.call("get_trending_item", { ids: ["ST1", "Z9", "C3"] });
+  const ms = many.structuredContent as Obj;
+  const st = (ms.items as Obj[])[0];
+  ok("R1 get_trending_item {ids}: the items in the order given, compact; the store's copy = url on our storage; For = Aria (D14); copies; Z9 under missing",
+    !many.isError && eq((ms.items as Obj[]).map((i) => i.id), ["ST1", "C3"]) && eq(ms.missing, ["Z9"]) && ms.count === 2 &&
+      eq(st, { id: "ST1", type: "reel", network: "instagram", country: "US", handle: "@anna", caption: "gym day", seconds: 9.5, url: OURS, poster: `${OURS}.poster.jpg`,
+        on_our_storage: true, for: { id: ARIA, name: "Aria" }, done_for: [], copies: [{ character_id: ARIA, status: "queued", run_id: "r1", batch_id: "b1" }], original_url: "https://www.instagram.com/reel/x/" }),
+    ms);
+  const c3 = (ms.items as Obj[])[1];
+  ok("R1 a signed agency link never leaves the server: url / poster null, not on our storage; done_for still answered",
+    c3.url === null && c3.poster === null && c3.on_our_storage === false && eq(c3.done_for, [ARIA]) && !JSON.stringify(ms).includes("SECRET"), c3);
+  const both = await mcp.call("get_trending_item", { id: "C3", ids: ["C3"] });
+  ok("R1 id and ids together → words", both.isError === true && /exactly one of: id/.test(textOf(both)), textOf(both));
+  const oneC = (await mcp.call("get_trending_item", { id: "ST1" })).structuredContent as Obj;
+  ok("R1 one id answers compact too ({item})", (oneC.item as Obj).on_our_storage === true && !("media" in (oneC.item as Obj)), oneC);
+  delete items["ST1"];
 
   const copied = await mcp.call("copy_trending_media", { id: "D4", media: [2, 0] });
   const files = (copied.structuredContent as Obj).files as Obj[];
@@ -1054,6 +1075,76 @@ section("E4 agency names, profile.updated");
   } finally {
     console.info = info;
   }
+}
+
+// ── R1 (2026-10-15): short ids resolve everywhere; get_job / list_jobs answer compact by default ─────────────────────
+section("R1 short ids (ids.ts) + the compact job");
+{
+  const { parseIdRef, resolveJobRef, resolveRunRef } = await import("@/lib/mcp/ids");
+  const { jobCompact } = await import("@/lib/mcp/tools/read");
+  ok("R1 parseIdRef: a uuid, a prefix, an output id (c- / p- / output_), junk", eq(
+    ["5E35", "5e35a1b2-0000", "5e35/c-005", "5e35/p-012", "5e35/output_3", G_WAN.toUpperCase(), "fde5/x", "42", "cafe!"].map((x) => parseIdRef(x)),
+    [{ kind: "hex", hex: "5e35" }, { kind: "hex", hex: "5e35a1b20000" }, { kind: "output", hex: "5e35", n: 5 }, { kind: "output", hex: "5e35", n: 12 }, { kind: "output", hex: "5e35", n: 3 },
+      { kind: "uuid", uuid: G_WAN }, null, null, null]));
+  const rdb = new FakeDb();
+  const RUN = "5e35aaaa-0000-4000-8000-000000000001";
+  const RUN2 = "5e35bbbb-0000-4000-8000-000000000002";
+  const SOLO = "7c1d0000-0000-4000-8000-000000000003";
+  const C1 = "c1000000-0000-4000-8000-000000000001";
+  const C2 = "c2000000-0000-4000-8000-000000000002";
+  const J1 = "e1000000-0000-4000-8000-000000000001";
+  const J2 = "e2000000-0000-4000-8000-000000000002";
+  const J3 = "e3000000-0000-4000-8000-000000000003";
+  const runRow = (id: string, over: Obj = {}) => ({ id, user_id: U, parent_run_id: null, item_index: null, created_at: "2026-10-15T10:00:00Z", ...over });
+  rdb.tables.workflow_runs = [
+    runRow(RUN), runRow(RUN2, { created_at: "2026-10-15T11:00:00Z" }), runRow(SOLO),
+    runRow(C1, { parent_run_id: RUN, item_index: 0 }), runRow(C2, { parent_run_id: RUN, item_index: 1 }),
+    { ...runRow("5e35cccc-0000-4000-8000-000000000009"), user_id: OTHER },
+  ];
+  rdb.tables.workflow_steps = [
+    { run_id: C1, generation_id: J1, generation_ids: null, created_at: "2026-10-15T10:01:00Z" },
+    { run_id: C2, generation_id: J2, generation_ids: null, created_at: "2026-10-15T10:01:00Z" },
+    { run_id: SOLO, generation_id: J3, generation_ids: null, created_at: "2026-10-15T10:01:00Z" },
+  ];
+  rdb.tables.generations = [
+    gen(J1, { image_urls: [`${S}/v1.mp4`], params: { wan: true, workflow: { runId: C1, stepId: "s", key: "video", attempt: 1, itemIndex: 0 } } }),
+    gen(J2, { image_urls: [`${S}/v2.mp4`], params: { wan: true } }),
+    gen(J3, { mode: "swap", image_urls: [`${S}/p3.png`], params: {} }),
+  ];
+  const a = rdb as unknown as SupabaseClient;
+  const run = (raw: string) => resolveRunRef(a, U, raw).catch((e: Error) => `ERR ${e.message}`);
+  const job = (raw: string) => resolveJobRef(a, U, raw).catch((e: Error) => `ERR ${e.message}`);
+  const amb = await run("5e35");
+  ok("R1 a run prefix that matches two of the user's runs → refused in words (another user's run never counts)", /^ERR "5e35" matches 2 of your runs \(5e35bbbb · 5e35aaaa\) — give more of the id\.$/.test(String(amb)), amb);
+  ok("R1 runs: more hex = the run; \"5e35aaaa/c-002\" = item 2 (the child); a single run's /c-001 = itself; no item 3 → words",
+    eq(await Promise.all([run("5e35a"), run("5e35aaaa/c-002"), run("7c1d/c-001"), run("5e35aaaa/c-003"), run("7c1d/c-002"), run("ffff")]),
+      [RUN, C2, SOLO, `ERR Run 5e35 has 2 items — there is no item 3 ("5e35aaaa/c-003").`, `ERR Run 7c1d is not a batch — "7c1d/c-002" names an item; give the run id alone.`, `ERR No run "ffff" in this account (list_runs has yours).`]),
+    await Promise.all([run("5e35a"), run("5e35aaaa/c-002"), run("7c1d/c-001"), run("5e35aaaa/c-003"), run("7c1d/c-002"), run("ffff")]));
+  ok("R1 jobs: an output id = the item's job; a job's own prefix; a single-output run's id = its job; a batch's id → words",
+    eq(await Promise.all([job("5e35aaaa/c-001"), job("5e35a/p-002"), job("e3"), job("e300"), job("7c1d"), job("5e35a"), job(J2)]),
+      [J1, J2, `ERR "e3" is not a job id — give the uuid, its first 4+ hex ("5e35") or an output id ("5e35/c-005").`, J3, J3,
+        "ERR Run 5e35 has 2 outputs — give one of them: 5e35/c-001, 5e35/c-002.", J2]),
+    await Promise.all([job("5e35aaaa/c-001"), job("5e35a/p-002"), job("e3"), job("e300"), job("7c1d"), job("5e35a"), job(J2)]));
+  // over the protocol: get_job takes the output id, answers compact; full: true the whole view
+  const rm = await connect(ctxOf(rdb, DEADLINE));
+  const g1 = await rm.call("get_job", { id: "5e35aaaa/c-001" });
+  const sg = g1.structuredContent as Obj;
+  ok("R1 get_job \"5e35aaaa/c-001\" → item 1's job, compact: id, short_id, status, kind, output_urls + poster, cost, the run it belongs to; no prompt / settings / job",
+    !g1.isError && sg.id === J1 && sg.short_id === "e100" && sg.kind === "video" && eq(sg.output_urls, [`${S}/v1.mp4`]) && sg.poster === `${S}/v1.mp4.poster.jpg` &&
+      eq(sg.workflow_run, { run_id: C1, item_index: 0 }) && !("prompt" in sg) && !("settings" in sg) && !("job" in sg), sg);
+  const g2 = await rm.call("get_job", { id: "5e35aaaa/c-001", full: true });
+  ok("R1 get_job full: true → the whole view (settings, via, the Job)", !g2.isError && "settings" in (g2.structuredContent as Obj) && "job" in (g2.structuredContent as Obj), Object.keys(g2.structuredContent as Obj));
+  const g3 = await rm.call("get_job", { id: "5e35" });
+  ok("R1 get_job on an ambiguous prefix → isError, the words", g3.isError === true && /matches 2 of your runs/.test(textOf(g3)), textOf(g3));
+  const lj = (await rm.call("list_jobs", {})).structuredContent as Obj;
+  ok("R1 list_jobs compact rows: no settings / via / references; full: true brings them",
+    (lj.jobs as Obj[]).length === 3 && (lj.jobs as Obj[]).every((j) => !("settings" in j) && !("via" in j) && !("references" in j)) &&
+      ((await rm.call("list_jobs", { full: true })).structuredContent as { jobs: Obj[] }).jobs.every((j) => "settings" in j), lj.jobs);
+  ok("R1 jobCompact on a Wan row: the poster beside the video, the cost, no prompt", (() => {
+    const c = jobCompact(wanRow as unknown as GenRow);
+    return c.poster === `${(wanRow.image_urls as string[])[0]}.poster.jpg` && (c.cost as Obj).key_usd === 0.36 && !("prompt" in c);
+  })());
+  await rm.close();
 }
 
 await mcp.close();

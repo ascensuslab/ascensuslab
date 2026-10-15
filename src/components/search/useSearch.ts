@@ -4,14 +4,13 @@
 // the last key, the previous answer kept on screen until the next one lands — no spinner, CHANGES §2 "Slow results: a
 // waiting look is not drawn"), "Show more" for one group, the empty state (Recent from this browser + the route's
 // suggestions), Recent itself (the rows the viewer opened, per browser — CHANGES §2 "Data it needs": "the user's
-// recently opened items"), and the open / ask hand-offs every surface shares.
-//   openSearch(prefill) — any screen opens the palette with text in it (the lightbox's "Ask the agent", brief step 5);
+// recently opened items"), and the open hand-off every surface shares.
+//   openSearch(prefill) — any screen opens the palette with text in it (the strip's field, ⌘K);
 //   the strip (shell/Strip.tsx) listens.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DEBOUNCE_MS,
-  HREF,
   RECENT_KEY,
   emptyGroups,
   parseQuery,
@@ -46,19 +45,6 @@ export function rememberRecent(row: SearchRow): void {
     window.localStorage.setItem(RECENT_KEY, JSON.stringify(pushRecent(loadRecent(), clean)));
   } catch {
     // no storage (a private window): nothing is remembered
-  }
-}
-
-/** the Ask row's hand-off (release 1): the text is copied, and the Agent tab opens with it as ?ask= (A3's composer reads
- *  it later — today the tab ignores it) */
-export function askHrefOf(text: string): string {
-  return HREF.ask(text.trim());
-}
-export function copyText(text: string): void {
-  try {
-    void navigator.clipboard?.writeText(text).catch(() => {});
-  } catch {
-    // an insecure origin has no clipboard: the Agent tab still opens
   }
 }
 

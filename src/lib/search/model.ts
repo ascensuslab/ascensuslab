@@ -24,20 +24,15 @@ export const SEARCH_COPY = {
   /** not drawn (CHANGES §2 "Open": "A few suggestions in the empty state") — Fable's word for the group */
   suggestions: "Suggestions",
   noMatch: (q: string) => `Nothing matches “${q}”.`,
-  ask: "Ask the agent about this",
-  askSub: "Opens the Agent tab",
-  askKey: "⌘↵",
   /** not drawn (CHANGES §2 "Open": "no show more is drawn") */
   showMore: "Show more",
-  foot: { move: "move", open: "open", ask: "ask the agent", note: "Search and jump only · the chat lives in the Agent tab" },
+  foot: { move: "move", open: "open", note: "Search and jump only" },
   running: "Running",
   failed: "Failed",
   yours: "Yours",
   system: "System",
   ran: (id: string) => `ran ${id}`,
   run: (id: string) => `run ${id}`,
-  /** the lightbox's row that hands its id to the palette (brief step 5) */
-  askAgent: "Ask the agent",
 } as const;
 
 // ── the groups ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -234,8 +229,6 @@ export const HREF = {
   tag: (tag: string) => `/trending?tag=${encodeURIComponent(tag)}`,
   /** a note / prompt match: its output's run (a batch child's uuid → its parent + c-NNN, resolveRun.ts) */
   text: (runUuid: string) => `/history/${runUuid}`,
-  /** the Ask row (release 1: the text rides as ?ask=, read by A3's composer later) */
-  ask: (text: string) => (text ? `/agent?ask=${encodeURIComponent(text)}` : "/agent"),
 } as const;
 
 // ── ids, the chip ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -253,31 +246,23 @@ export function rowChip(kind: SearchKind, label: string, sub: string): string {
   return label;
 }
 
-/** The desktop chip: the selected row's, else (the Ask row selected) the typed text; none when both are empty.
- *  `mono`: the row's own font; the typed text in the system font (CHANGES §2 "Context chip value"). */
-export function deskChip(row: SearchRow | null, typed: string): { text: string; mono: boolean } | null {
-  if (row) return { text: row.chip, mono: row.mono };
-  const t = typed.trim();
-  return t ? { text: t, mono: false } : null;
-}
 /** The phone chip: the trimmed query, mono when it is an id; hidden when empty (phone CHANGES §2 "Chip"). */
 export function phoneChip(typed: string): { text: string; mono: boolean } | null {
   const t = typed.trim();
   return t ? { text: t, mono: looksLikeId(t) } : null;
 }
 
-// ── the stops (↑ / ↓ move through every row, a "Show more", then the Ask row — CHANGES §2 "Behaviour") ─────────────
-export type Stop = { type: "row"; row: SearchRow; group: string } | { type: "more"; group: GroupKey } | { type: "ask" };
+// ── the stops (↑ / ↓ move through every row and every "Show more" — CHANGES §2 "Behaviour") ──────────────────────
+export type Stop = { type: "row"; row: SearchRow; group: string } | { type: "more"; group: GroupKey };
 export function stopsOf(groups: readonly SearchGroup[]): Stop[] {
   const out: Stop[] = [];
   for (const g of groups) {
     for (const row of g.rows) out.push({ type: "row", row, group: g.key });
     if (g.more && isGroupKey(g.key)) out.push({ type: "more", group: g.key });
   }
-  out.push({ type: "ask" });
   return out;
 }
-/** ↓ / ↑ (no wrap; ↑ stops at the first row, ↓ at the Ask row) */
+/** ↓ / ↑ (no wrap; ↑ stops at the first row, ↓ at the last stop) */
 export const moveSel = (sel: number, delta: 1 | -1, stops: number): number => Math.max(0, Math.min(stops - 1, sel + delta));
 
 // ── the words that follow the viewer's clock ────────────────────────────────────────────────────────────────────────

@@ -19,11 +19,34 @@
 //                   maths: the last used workflow, the sheet's default character) folded over the set's seconds; until it
 //                   answers, CHANGES §4's `seconds × $0.0612 + $0.01` per reel (14 s cap). Never `$0` (no amount → no words).
 
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CopyGlyph } from "@/components/trending/copy/CopySheet";
 import { CS_COPY, approx, priceOf } from "@/components/trending/copy/copyModel";
 import { DEFAULT_CHOICE, lastUsed, usePrice, useWorkflowChoices } from "@/components/trending/copy/useCopyData";
-import { TR_COPY, setCharacterOf, setEstimateFallback, type ReelRow, type SetBar as SetBarModel } from "@/components/trending/trendingModel";
+import { TR_COPY, setCharacterOf, setEstimateFallback, setIdsText, type ReelRow, type SetBar as SetBarModel } from "@/components/trending/trendingModel";
+
+/** Copy ids (R1 addendum, 2026-10-15): the set's ids to the clipboard, one a line; the label reads "Copied" for 1.4 s
+ *  (the lightbox's Copy id pattern) */
+function useCopyIds(text: string): [boolean, () => void] {
+  const [copied, setCopied] = useState(false);
+  const t = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (t.current) clearTimeout(t.current);
+  }, []);
+  const copy = () => {
+    if (!text) return;
+    try {
+      void navigator.clipboard?.writeText(text).catch(() => undefined);
+    } catch {
+      // an insecure origin has no clipboard
+    }
+    setCopied(true);
+    if (t.current) clearTimeout(t.current);
+    t.current = setTimeout(() => setCopied(false), 1400);
+  };
+  return [copied, copy];
+}
 
 const TICK = "M5 12.5l4.5 4.5L19 7.5";
 
@@ -48,6 +71,8 @@ export function SetBar({ bar, sheetOpen, price, onSelectAll, onClear, onCopy }: 
   onCopy: () => void;
 }) {
   const n = bar.rows.length;
+  const ids = setIdsText(bar.rows);
+  const [copied, copyIds] = useCopyIds(ids);
   return (
     <div className="tr-setbar" data-setbar>
       <span className="n" data-sel-line>
@@ -60,6 +85,9 @@ export function SetBar({ bar, sheetOpen, price, onSelectAll, onClear, onCopy }: 
           </button>
           <button type="button" className="ln" aria-disabled={n === 0} onClick={n ? onClear : undefined} data-clear>
             {TR_COPY.clear}
+          </button>
+          <button type="button" className="ln" aria-disabled={n === 0} title={TR_COPY.copyIdsTip} onClick={n ? copyIds : undefined} data-copy-ids={ids || undefined}>
+            {copied ? TR_COPY.copied : TR_COPY.copyIds}
           </button>
           <button type="button" className="tr-copyset" aria-disabled={n === 0} onClick={n ? onCopy : undefined} data-copy-set>
             <CopyGlyph size={14} />
@@ -86,12 +114,16 @@ export function PhoneSelSummary({ bar, onSelectAll }: { bar: SetBarModel; onSele
   );
 }
 
-export function PhoneSelBar({ n, price, onClear, onCopy }: { n: number; price: string | null; onClear: () => void; onCopy: () => void }) {
+export function PhoneSelBar({ n, ids = "", price, onClear, onCopy }: { n: number; ids?: string; price: string | null; onClear: () => void; onCopy: () => void }) {
+  const [copied, copyIds] = useCopyIds(ids);
   return (
     <div className="hl-abar tr-abar" role="toolbar" aria-label={TR_COPY.select} data-sel-bar>
       <span className="hl-glass up" aria-hidden="true" />
       <button type="button" className="clr" aria-disabled={n === 0} onClick={n ? onClear : undefined} data-clear>
         {TR_COPY.clear}
+      </button>
+      <button type="button" className="clr" aria-disabled={n === 0} aria-label={TR_COPY.copyIdsTip} onClick={n ? copyIds : undefined} data-copy-ids={ids || undefined}>
+        {copied ? TR_COPY.copied : TR_COPY.copyIds}
       </button>
       <button type="button" className="pri" aria-disabled={n === 0} onClick={n ? onCopy : undefined} data-copy-set>
         <CopyGlyph size={16} />

@@ -364,13 +364,14 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
       title: "Generate a Wan 3.0 video",
       description:
         "Replace the person in a clip with one of the owner's characters (Wan 3.0 on the owner's key). "
-        + "You do not write the prompt. Give short concrete notes; the Gemini analysis writes the prompt from the owner's templates. "
+        + "The prompt is written by the Gemini analysis from the owner's templates and your notes / extra (this tool takes no prompt; "
+        + "run_workflow builtin:video with its prompt input and the analysis off sends a prompt as written). "
         + "The server checks the job (blockers come back in words, nothing sent), checks the budget and in-flight limit, cuts an over-long clip, "
         + "runs the Gemini analysis (Gemini watches the clip, ≈ $0.01), composes the prompt and submits. Takes ≈ 30–90 s; the video itself renders for minutes: "
         + "follow it with reconcile + get_job (or wait_for_job). To use a picture you made with generate_image, pass its URL in misc or ref_assets. "
         + "write_video_prompt previews the prompt without sending. "
-        + "ONE reel only: for two or more reels use run_workflow builtin:video with items (one per reel; a character item takes outfitId and refAssets for the face / body / expressions pick; up to 8 run at once) — never a chain of generate_video calls. "
-        + "A client timeout while this runs does NOT cancel it: check with get_job / wait_for_job, never send again.",
+        + "One clip per call; run_workflow builtin:video with items runs several (one per clip, up to 8 at once). "
+        + "A client timeout while this runs does NOT cancel it: the job goes on (list_jobs / get_job show it).",
       inputSchema: videoShape,
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },

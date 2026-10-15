@@ -12,7 +12,7 @@ import { CS_COPY } from "@/components/trending/copy/copyModel";
 //     → { pick_id, outfit_id: null, reason } (200 — a failed pick: the reason says why, in the user's words (H4: the
 //       copy's own words · the frames · no outfits · the model call failed · Haiku picked none); its outfit_picks row is
 //       written; the sheet shows the line + Try again)
-// 400 a bad body · 401 not signed in · 403 an inactive account · 404 the character / the reel · 429 today's agent budget
+// 400 a bad body · 401 not signed in · 403 an inactive account · 404 the character / the reel · 429 today's outfit-pick budget
 // used up (the cap's words) · 500 anything else, in words (the cause in the log, never in the answer). Session auth. The one call in the Copy sheet that spends before Queue (Claude Haiku
 // 5.5, a fraction of a cent).
 

@@ -26,7 +26,7 @@ import { getCatalogEntry } from "@/lib/models/catalog";
 import { getLlmModel } from "@/lib/workflows/llmCatalog";
 import { childRunId } from "@/lib/workflows/ids";
 import { trimClip } from "@/lib/trimServer";
-import { videoSeconds } from "@/lib/agent/sight";
+import { videoSeconds } from "@/lib/haiku/sight";
 import { parallel } from "@/lib/parallel";
 import { copyMany } from "@/lib/trending/copy";
 import { getSource } from "@/lib/trending/source";

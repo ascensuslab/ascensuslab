@@ -379,9 +379,12 @@ stub = () => undefined;
     !("prompt_override" in props) && !("analysis" in props) && !("prompt" in props) && (gv.inputSchema.required as string[]).includes("resolution"),
     JSON.stringify(Object.keys(props)));
   const notesDesc = String((props.notes as Any)?.description ?? "");
-  check("C generate_video: the notes and the tool say the agent does not write the prompt",
-    notesDesc.includes("You do not write the prompt. Give short concrete notes; the Gemini analysis writes the prompt from the owner's templates.") &&
-    String(gv.description).includes("You do not write the prompt."));
+  // R1 (2026-10-15): facts, not steering — the analysis writes the prompt; a timeout does not cancel; no "never …" advice
+  check("C generate_video: the notes and the tool say the analysis writes the prompt (facts, no steering)",
+    notesDesc.includes("What the Gemini analysis should make happen or keep (it writes the prompt from the owner's templates)") &&
+    String(gv.description).includes("The prompt is written by the Gemini analysis from the owner's templates and your notes / extra") &&
+    String(gv.description).includes("A client timeout while this runs does NOT cancel it: the job goes on") &&
+    !/never a chain|never send again|You do not write/.test(String(gv.description) + notesDesc));
   check("C every field of every act tool has a description", list.tools.every((t) =>
     Object.values((t.inputSchema.properties ?? {}) as Record<string, Any>).every((p) => typeof p.description === "string" && p.description.length > 10)));
   check("C wanJobFields is the shape generate_video shares", Object.keys(wanJobFields).every((k) => k in props));

@@ -1,5 +1,5 @@
 // The Realstagram MCP server (opus5-changes/2026-10-02-mcp/PLAN.md): one McpServer per request (stateless,
-// src/app/api/mcp/[token]/route.ts), its instructions = MCP_INSTRUCTIONS (two fixed sentences), and every
+// src/app/api/mcp/[token]/route.ts), its instructions = MCP_INSTRUCTIONS (Daniel's two fixed sentences — kept verbatim in R1), and every
 // tool group registered against the request's McpCtx. Each group lives in its own file and exports
 // register<Group>(server, ctx) — budget (auth slice), read / trending / prompt (read slice), act (act slice),
 // manage (2026-10-03: edit / delete the wardrobe and the characters), atlas (2026-10-03: see / add / name /
@@ -30,23 +30,22 @@ import { MCP_INSTRUCTIONS, type McpCtx } from "@/lib/mcp/types";
 export const MCP_SERVER_NAME = "realstagram";
 export const MCP_SERVER_VERSION = "1.0.0";
 
-/** `background`: how a tool's after-the-answer work runs. Absent = next/server `after()` (the HTTP MCP route: the work
- *  starts once the answer is sent). The in-app agent passes its own runner (the turn streams for minutes — `after()`
- *  would hold a batch copy / carousel batch at 0 until the turn ends; Daniel saw "stuck at 0 of 26", 2026-10-13). */
-export type BuildServerOptions = { background?: (work: () => Promise<unknown>) => void };
-export function buildServer(ctx: McpCtx, opts: BuildServerOptions = {}): McpServer {
+/** One server per request (the HTTP route). R1 (2026-10-15): the `background` option the in-app agent passed (its turn
+ *  streamed for minutes, so `after()` would have waited) went with the agent — the tools' after-the-answer work runs in
+ *  next/server `after()`, as it always did for the HTTP route. */
+export function buildServer(ctx: McpCtx): McpServer {
   const server = new McpServer(
     { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
     { instructions: MCP_INSTRUCTIONS },
   );
   registerBudget(server, ctx);
   registerRead(server, ctx);
-  registerTrending(server, ctx, opts.background ? { background: opts.background } : {});
+  registerTrending(server, ctx);
   registerPrompt(server, ctx);
   registerAct(server, ctx);
   registerManage(server, ctx);
   registerAtlas(server, ctx);
-  registerCarousel(server, ctx, opts.background ? { background: opts.background } : {});
+  registerCarousel(server, ctx);
   registerModels(server, ctx);
   registerNotes(server, ctx);
   registerWorkflows(server, ctx);

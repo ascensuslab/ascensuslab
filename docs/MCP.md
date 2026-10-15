@@ -13,6 +13,28 @@ where he chats, e.g. a CLAUDE.md). The in-app **Connect** panel (the Agent tab's
 the URL (shown in full once; masked `…/api/mcp/rs_8f3k…q2Lw` + "New token" afterwards), the three connect cards, Safety
 (Agent on/off, Daily cap $, Jobs in flight), Status (created, last used, today's spend, in flight), Revoke.
 
+**R1 (2026-10-15) — the MCP is the agent.** The in-app chat agent was retired (docs/AGENT.md); the Agent tab is the reviews
+only (the thread of reviews, the board, Connect). Three rules since, for every tool: (1) **facts, not opinion** — a
+description says what the tool does, what it takes and what it answers; the steering ("ONE reel only — never a chain of
+generate_video calls", "you are blocked — an unanswered paid question is not a yes", "tell the owner…", "copy only the
+picks", "reuse that vocabulary") went, every fact stayed (a timed-out call keeps running; the 14 s clip cap; the ids);
+the destructive tools keep their `confirm: true` sentences and the server keeps Daniel's two instruction sentences.
+(2) **compact answers** — `get_run` / `wait_for_run` / `run_workflow` / `run_preset` / `cancel_run` / `continue_run` answer
+`{id, short_id, status, workflow, counts, cost, items [{id "5e35/c-005", run_id, label, status, outputs [{url, poster,
+status, error, job_id}], cost_usd, error}], failed_step, hint}`; `get_job` / `wait_for_job` / `list_jobs` answer the Feed's
+fields (`id, short_id, status, kind, model, label, output_urls, poster, cost, error, character_id, sent, note,
+workflow_run`); `full: true` = the old whole answer (every step's request / response). An item reads ≈ 0.4 KB (a 33-item batch ≈ 13 KB)
+instead of 50–140 KB. (3) **short ids everywhere** — `src/lib/mcp/ids.ts`: a uuid, 4+ hex of it ("5e35") or an output id
+("5e35/c-005", also "5e35/p-005" / "5e35/output_5") resolves scoped to the user in get_run / wait_for_run / cancel_run /
+continue_run / get_job / wait_for_job (and every tool that reads a job by id); two matches are refused in words. The page
+reads: list_trending / list_profiles / list_profile_library (Trending), list_jobs (the Feed — `workflow_run` groups it by
+run, `since` by day; no get_feed needed), list_runs (History), list_characters, list_wardrobe (the Library), list_reviews
+(the Agent tab). A media list with marks is ONE present_review (custom, choice "mark" — docs/REVIEWS.md). The owner's Trending selection
+reaches the agent as text: Select › **Copy ids** (one id a line) → `get_trending_item {ids}` answers each item compact and
+ready to run (`url` = our storage copy with the store source, `for` = the D14 character, `done_for`, `copies`; gone ids
+under `missing`). The one-page
+map: **`docs/MCP_CHEATSHEET.md`**.
+
 Slices: `opus5-changes/2026-10-02-mcp/{auth,read,act}/` (NOTES.md + patch each); the plan with the binding contract is
 `opus5-changes/2026-10-02-mcp/PLAN.md`. Package: `@modelcontextprotocol/sdk` ^1.32 (`McpServer` +
 `WebStandardStreamableHTTPServerTransport`, one transport per request, `sessionIdGenerator: undefined`), `zod` ^3.

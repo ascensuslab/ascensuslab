@@ -47,8 +47,6 @@ import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { openSearch } from "@/components/search/useSearch";
-import { SEARCH_COPY } from "@/lib/search/model";
 import { CopyButton, MakingCaption, MakingFor, MakingSheet, useMaking } from "@/components/trending/copy/TrendingMaking";
 import { clearInputs } from "@/components/trending/copy/useCopyData";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
@@ -86,7 +84,6 @@ const I_PAUSE = "M7 5h3.5v14H7z M13.5 5H17v14h-3.5z";
 const I_VOL = "M4 9.5h4l5-4v13l-5-4H4z M16.5 9a4 4 0 0 1 0 6";
 const I_MUTE = "M4 9.5h4l5-4v13l-5-4H4z M16.5 9.5l5 5 M21.5 9.5l-5 5";
 // the agent's sparkle (Search.dc.html's Ask row)
-const I_SPARK = "M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z M18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z";
 const I_WF = "M4 4.5h6.5v5H4z M13.5 14.5H20v5h-6.5z M7.25 9.5v4.5a3 3 0 0 0 3 3h3.25";
 const I_EXT = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
 const I_COPY = "M9 9h10v11H9z M5 15V4h10";
@@ -529,20 +526,6 @@ export default function Lightbox({
           <button type="button" className="row" onClick={copy} data-copy>
             <Svg size={14} d={I_COPY} />
             {copied === item.key ? LB_COPY.copied : LB_COPY.copy}
-          </button>
-          {/* A2 (2026-10-13, the brief's step 5): the id handed to Search — the palette opens with it typed in, its Ask row
-              one ⌘↵ away (the lightbox closes first: Search over the lightbox is not drawn, CHANGES §2 "Open") */}
-          <button
-            type="button"
-            className="row"
-            data-ask-agent
-            onClick={() => {
-              onOpen(null);
-              openSearch(item.id);
-            }}
-          >
-            <Svg size={14} d={I_SPARK} sw={0} fill />
-            {SEARCH_COPY.askAgent}
           </button>
         </aside>
       )}
