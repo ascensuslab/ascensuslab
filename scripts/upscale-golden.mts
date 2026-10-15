@@ -198,6 +198,8 @@ const S = "https://storage.realstagram.ai";
   const good = [`${S}/uploads/${UID}/1727-ab12cd34.mp4`, `${S}/generations/${UID}/${OTHER}/output_0.mp4`,
     `${S}/characters/${UID}/${OTHER}/videos/${OTHER}/output_0.mp4`, `${S}/characters/${UID}/${OTHER}/videos/${OTHER}/upscaled_720p_60fps.mp4`];
   for (const u of good) check(`D own path ok: ${u.slice(S.length)}`, pe(u, UID) === null);
+  // the agency feed's shared copies (T1) are everyone's input; a bare trending/<x>/<y> (too short) is not
+  check("D the shared trending copy is allowed for any user; a too-short trending key is not", pe(`${S}/trending/instagram/-1004285810078_3401/0.mp4`, UID) === null && pe(`${S}/trending/highlights/salarrea/h1.2026/0.mp4`, OTHER) === null && pe(`${S}/trending/instagram/x.mp4`, UID) !== null);
   const bad: [string, string][] = [
     ["another user's upload", `${S}/uploads/${OTHER}/a.mp4`],
     ["another host", `https://evil.example/uploads/${UID}/a.mp4`],

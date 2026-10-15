@@ -73,6 +73,8 @@ export const UPSCALE_MAX_BYTES = MAX_CLIP_BYTES;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** the top folders of our storage that hold a user's own files: <root>/<user id>/… */
 const OWN_ROOTS = new Set(["uploads", "generations", "characters", "wardrobe"]);
+/** the top folder of the agency feed's shared copies (src/lib/trending/copy.ts sharedItemKey) — everyone's input */
+const SHARED_ROOT = "trending";
 const SHORT_SIDE: Record<UpscaleResolution, number> = { "720p": 720, "1080p": 1080 };
 
 type Obj = Record<string, unknown>;
@@ -137,6 +139,11 @@ export function ownStoragePathError(url: string, userId: string): string | null 
   if (u.search || u.hash || url.includes("?") || url.includes("#") || /%2f|%5c/i.test(url)) return UPSCALE_WORDS.notOwn;
   const parts = u.pathname.split("/").slice(1);
   if (parts.length < 3 || parts.some((p) => p === "" || p === "." || p === "..")) return UPSCALE_WORDS.notOwn;
+  // the agency feed's stored copies (T1, 2026-10-14: trending/<network>/<item>/<n>.<ext>, trending/highlights/<handle>/
+  // <id>/<n>.<ext>) are shared, read-only inputs every signed-in user may run on — a reel under 14 s is never trimmed
+  // into the user's folder, so the shared key reaches the engine as it is (Fable, 2026-10-15: two copies from Trending
+  // failed at "measure" on it)
+  if (parts[0] === SHARED_ROOT) return parts.length >= 4 ? null : UPSCALE_WORDS.notOwn;
   if (!OWN_ROOTS.has(parts[0]) || parts[1].toLowerCase() !== userId.toLowerCase()) return UPSCALE_WORDS.notOwn;
   return null;
 }
