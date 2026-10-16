@@ -35,7 +35,9 @@
 //     sheet (src/components/trending/copy/, one reel, 360 wide) over the rail: the stage narrows, the i button is off, the
 //     sheet's back chevron (or esc) returns to Details; the arrows and the strip keep it open and re-target it. All of it
 //     reads the reel by its id (TrendingMaking.useMaking) — the Trending page's mount is unchanged; a highlight story or a
-//     carousel slide keeps the looking rail as it was. The Feed variant is untouched.
+//     carousel slide keeps the looking rail as it was. The Feed variant is untouched. M1 (2026-10-16): `Do manually…`
+//     (outline, the sliders glyph) under Copy this reel… — its popover picks the character + Wan 3.0 / Seedance 2.5 and
+//     opens the Playground filled (src/components/trending/copy/DoManually.tsx); the phone's in the details sheet.
 //   - Phone (below 700 px): PhoneLightbox.tsx — the phone package's full-screen layer with the details sheet.
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -48,6 +50,7 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { CopyButton, MakingCaption, MakingFor, MakingSheet, useMaking } from "@/components/trending/copy/TrendingMaking";
+import { DoManuallyRow } from "@/components/trending/copy/DoManually";
 import { clearInputs } from "@/components/trending/copy/useCopyData";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
 import {
@@ -274,7 +277,7 @@ export default function Lightbox({
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       // a window over the lightbox (the Library a Pick… opened, a menu) owns its keys
-      if (document.querySelector("[data-library-host] > *, .cs-menu")) return;
+      if (document.querySelector("[data-library-host] > *, .cs-menu, [data-mk-manual]")) return;
       const own = () => {
         e.preventDefault();
         e.stopPropagation();
@@ -506,6 +509,8 @@ export default function Lightbox({
           <span className="note">{trend || review ? LB_COPY.noteTrending : LB_COPY.note}</span>
           {/* the making part: the one black button; Download original turns outline beside it (CHANGES §5 items 7–8) */}
           {trend && making.ready && <CopyButton m={making} onClick={() => setSheet(true)} />}
+          {/* M1 (2026-10-16): Do manually… — the Playground with the clip and her pictures, nothing spent */}
+          {trend && making.ready && <DoManuallyRow m={making} />}
           <button type="button" className={`dl${trend && making.ready ? " ol" : ""}`} onClick={download}>
             <Svg size={12} d={I_DOWN} sw={2.2} />
             {LB_COPY.download}

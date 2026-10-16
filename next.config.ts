@@ -47,6 +47,9 @@ const nextConfig: NextConfig = {
     // runs the workflow route in-process (its module graph loads sharp)
     "/api/trending/outfit-pick": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/trending/copy-run": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    // M1 (2026-10-16, "Do manually"): Prepare trims a long clip (ffmpeg) and runs the workflow route in-process (its module
+    // graph loads sharp); the clip route copies a reel (posters: ffmpeg) — every route under /api/playground
+    "/api/playground": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     // H4 addendum (2026-10-14): a new outfit is described on upload — its picture is shrunk for the model (sight.ts
     // modelPictureUrl → sharp); every route under /api/wardrobe
     "/api/wardrobe": [...SHARP_LINUX],

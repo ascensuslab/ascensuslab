@@ -65,6 +65,7 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 - `plan_carousel` — a carousel's slides and price, free · `generate_carousel` $ · `carousel_again` $ · `retry_carousel_slide` $.
 - `create_carousel_batch` — a batch of photos × one character, nothing sent · `run_carousel_batch` $ · `cancel_carousel_batch`.
 - `run_workflow` $ — a workflow (builtin:video, builtin:seedance, …, yours or a definition); `items` = a batch; `dry_run` prices it; `stop_after` pauses.
+- "Do manually" (the Playground's Prepare) for the agent: `run_workflow` with `stop_after: "prompt"` (Video · Wan 3.0) or `"settings"` (Seedance 2.5) → `get_run` → the prompt + references into `run_model`; `cancel_run` the paused one.
 - `run_preset` $ — a saved preset, with overrides.
 - `continue_run` $ — the rest of a paused run.
 - `cancel_run` — stops a run (`confirm: true`); jobs already sent finish and are billed.

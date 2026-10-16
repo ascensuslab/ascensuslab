@@ -43,6 +43,7 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, fileMetaOf, type LbDownload, type LbItem, type LbPick, type LbVariant } from "@/components/lightbox/lightboxModel";
 import { CopyButton, MakingCaption, MakingFor, MakingSheet, type Making } from "@/components/trending/copy/TrendingMaking";
+import { DoManuallyPhone } from "@/components/trending/copy/DoManually";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
 
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
@@ -286,6 +287,8 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             <MakingFor m={mk} phone />
           </div>
           <span className="note">{LB_COPY.noteTrending}</span>
+          {/* M1 (2026-10-16): Do manually… above Download original */}
+          <DoManuallyPhone m={mk} />
           <button type="button" className="dl ol" onClick={download}>
             <Svg size={15} d={I_DOWN} sw={2.2} />
             {LB_COPY.download}

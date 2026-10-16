@@ -32,6 +32,12 @@
 //   J  GET /api/workflows/export/[id]: the headers (application/json, attachment "<slug>.workflow.json"), the file
 //   K  POST /api/workflows/import: a bad file → 400 with words and paths, too big → 413, a good one saved (twice: the
 //      slug made free), multipart
+//   M  (slice M1, 2026-10-16 — "Do manually") the Playground's Prepare (src/lib/playground/prepare.ts) through the REAL run
+//      route on the fake engine with the REAL Wan / Seedance built-ins: stopAfter = the step before the model step (Wan
+//      `prompt`, Seedance `settings` — prepareStopOf), a dry run never spends (no run row, no advance, no trim), the inputs
+//      it sends (the clip, the character entry with the slots' pictures, the outfit, the note → extra, the voice), a clip
+//      over the cap trimmed first, the paused run → the form's inputs + notes + the prepared block, the wait → pending → the
+//      GET's answer, a failed step's words, the body's refusals
 //   Z  no answer of this golden names a provider or the GPU host (/atlas|openrouter|runpod/i)
 //   npx tsx scripts/workflows-routes-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
@@ -1286,6 +1292,141 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   r = await read(runReq("builtin:upscale", { inputs: { source: CLIP }, dryRun: true }));
   check("V1 a workflow without the body inputs: untouched, nothing read", r.status === 200 && reads.length === 0 && !("sizes" in r.body.inputs), r.body.inputs);
   H.setWorkflowRouteDeps(engine as Any);
+}
+
+// ── M "Do manually": the Playground's Prepare through the run route (slice M1) ─────────────────────────────────
+{
+  const P = await import("@/lib/playground/prepare");
+  const MV = await import("@/components/playground/manualView");
+  const { definition: WAN_DEF } = await import("@/lib/workflows/builtins/video");
+  const { definition: SEED_DEF } = await import("@/lib/workflows/builtins/seedance");
+  // the real built-ins' node kinds, as stubs (the fake validator checks the kinds exist; the fake estimate prices them)
+  const free = () => ({ usd: 0, estimated: false, text: "", paidBy: "none" as const });
+  const reg = REG as Record<string, NodeDef>;
+  for (const k of ["measure", "character", "script"]) reg[k] = node(k, false, [], [], free);
+  reg.model = node("model", true, [], [{ key: "video", type: "video" }], () => ({ usd: 0.86, estimated: true, text: "≈ $0.86 · your key", paidBy: "key" }));
+  const looks: string[][] = [];
+  H.setWorkflowRouteDeps({
+    ...engine,
+    builtins: () => ({ ...BUILTINS, video: WAN_DEF, seedance: SEED_DEF }),
+    savedLooks: async (_a: unknown, _uid: string, ids: string[]) => {
+      looks.push(ids);
+      return new Map(ids.map((id) => [id, null]));
+    },
+  } as Any);
+  const FACE = `${S}/characters/${UID}/${ELENA}/face-b.png`;
+  const BODY = `${S}/characters/${UID}/${ELENA}/body.png`;
+  const OUTFIT = "0f000000-0000-4000-8000-000000000001";
+  const TRIM = `${S}/uploads/${UID}/trims/beach-0-14.mp4`;
+  const trims: Any[] = [];
+  let seconds = 11;
+  let t = NOW0;
+  const deps = {
+    seconds: async () => seconds,
+    trim: async (o: Any) => (trims.push(o), { url: TRIM }),
+    sleep: async (ms: number) => void (t += ms),
+    now: () => t,
+  };
+  const wanBody = (o: Obj = {}) => {
+    const r = P.readPrepareBody({ workflow: "builtin:video", clip: CLIP, character_id: ELENA, outfit_id: OUTFIT, pictures: { face: FACE, body: BODY }, extra: "  slower turn ", ...o }, UID);
+    if (!r.ok) throw new Error(r.error);
+    return r;
+  };
+  check("M prepareStopOf on the real built-ins: Wan → prompt (its settings step waits on nothing but the clip's length), Seedance → settings", MV.prepareStopOf(WAN_DEF) === "prompt" && MV.prepareStopOf(SEED_DEF) === "settings");
+  check("M … the stop step comes after every prompt step and before the model step (Wan: merge → prompt → video; Seedance: patches → check → settings → video)", (() => {
+    const idx = (d: WorkflowDefinition, k: string) => d.steps.findIndex((x) => x.key === k);
+    return idx(WAN_DEF, "prompt") > idx(WAN_DEF, "merge") && idx(WAN_DEF, "prompt") < idx(WAN_DEF, "video") && idx(SEED_DEF, "settings") > idx(SEED_DEF, "check") && idx(SEED_DEF, "settings") > idx(SEED_DEF, "patches") && idx(SEED_DEF, "settings") < idx(SEED_DEF, "video");
+  })());
+
+  // a dry run never spends
+  reset();
+  let b = wanBody({ dry_run: true });
+  let r: Any = await P.preparePlayground(UID, b.body, b.m, deps);
+  check("M a dry run: the run route's dry run — stopAfter prompt, nothing created, nothing advanced, no trim, no clip measured as a write", r.status === "dry_run" && r.stop_after === "prompt" && !has("createRun") && !has("advanceRun") && trims.length === 0, { r: { ...r, steps: undefined }, log: log.slice(0, 12) });
+  check("M … the inputs it sends: the clip, ONE character entry (her id, the outfit, the slots' pictures as refAssets), the note → extra; her saved look read (picture only)", same(
+    { clip: r.inputs.clip, characters: r.inputs.characters, extra: r.inputs.extra, sizes: r.inputs.sizes },
+    { clip: CLIP, characters: [{ characterId: ELENA, outfitId: OUTFIT, refAssets: { face: FACE, body: BODY } }], extra: "slower turn", sizes: "picture only" },
+  ) && looks.length === 1, r.inputs);
+  reset();
+  const sb = P.readPrepareBody({ workflow: "builtin:seedance", clip: CLIP, character_id: ELENA, outfit_id: null, pictures: { face: FACE }, voice: `${S}/uploads/${UID}/voice.mp3`, dry_run: true }, UID);
+  r = sb.ok ? await P.preparePlayground(UID, sb.body, sb.m, deps) : sb;
+  check("M Seedance's dry run: stopAfter settings; the voice sample rides as its `voice` input; no outfit = outfitId null", r.status === "dry_run" && r.stop_after === "settings" && r.inputs.voice === `${S}/uploads/${UID}/voice.mp3` && r.inputs.characters?.[0]?.outfitId === null && !has("createRun"), r);
+
+  // the real path: a 21 s clip is trimmed first; the run pauses after the prompt; the answer is the form's
+  reset();
+  seconds = 21;
+  t = NOW0;
+  onAdvance = (run) => {
+    run.status = "paused";
+    run.cost = { estimatedUsd: 0.87, llmUsd: 0.0049, paidUsd: 0 };
+    const done = (key: string, kind: string, outputs: Obj, usd = 0) => stepRow(run.id, key, kind, { status: "done", attempt: 1, usd, outputs, finished_at: iso() });
+    st.steps.set(run.id, [
+      done("measure", "measure", { seconds: 14.0, width: 720, height: 1280 }),
+      done("who", "character", { references: { face: { url: FACE }, body: { url: BODY } } }),
+      done("analysis", "llm", { json: {} }, 0.0049),
+      done("prompt", "script", { promptWire: "Task: replace the woman in @Video1.", refers: [{ url: FACE, type: "image" }, { url: BODY, type: "image" }, { url: TRIM, type: "video" }] }),
+      done("settings", "script", { settings: { resolution: "480p", duration: 14, ratio: "adaptive", audio: true, enable_thinking: false } }),
+      stepRow(run.id, "video", "model"),
+    ]);
+  };
+  b = wanBody();
+  r = await P.preparePlayground(UID, b.body, b.m, deps);
+  const made = calls.create[0];
+  check("M a clip over the cap → its first 14 s (the copy-run's rule), then ONE run: stopAfter prompt, the note, her id, the trimmed clip", trims.length === 1 && trims[0].seconds === 14 && trims[0].start === 0 && calls.create.length === 1 && made.stopAfter === "prompt" &&
+    made.params.note === P.PREPARE_NOTE && made.characterId === ELENA && made.inputs.clip === TRIM, { trims, made: made && { stopAfter: made.stopAfter, params: made.params, clip: made.inputs.clip } });
+  check("M the paused run → the form's inputs (the prompt, the refers with the trimmed clip, the settings), the notes, the prepared block", r.status === "paused" && r.inputs.prompt === "Task: replace the woman in @Video1." && r.inputs.refers.at(-1).url === TRIM &&
+    r.inputs.resolution === "480p" && r.inputs.duration === 14 && same(r.notes, ["The clip was trimmed to 14 s."]) && r.prepared.cost_usd === 0.0049 && r.prepared.run_id === made.id && r.run_id === made.id, r);
+  check("M the video step never started (its row pending; nothing paid)", (st.steps.get(made.id) ?? []).find((x) => x.key === "video")?.status === "pending" && st.runs.get(made.id)?.cost.paidUsd === 0);
+
+  // still running at the page's wait → pending; the page's GET answers once it paused
+  reset();
+  seconds = 11;
+  t = NOW0;
+  onAdvance = (run) => {
+    run.status = "running";
+    st.steps.set(run.id, [stepRow(run.id, "measure", "measure", { status: "done", outputs: { seconds: 11 } })]);
+  };
+  b = wanBody();
+  r = await P.preparePlayground(UID, b.body, b.m, deps);
+  const pid = calls.create[0]?.id;
+  check("M still running past the wait (≤ 120 s from the start) → pending with the run's id; no trim (11 s is under the cap)", r.status === "pending" && r.run_id === pid && t - NOW0 <= P.PREPARE_WAIT_MS && trims.length === 1, { r, waited: t - NOW0 });
+  const run = st.runs.get(pid)!;
+  onAdvance = () => {};
+  run.status = "paused";
+  st.steps.set(pid, [
+    stepRow(pid, "measure", "measure", { status: "done", outputs: { seconds: 11 } }),
+    stepRow(pid, "prompt", "script", { status: "done", outputs: { promptWire: "P", refers: [{ url: FACE, type: "image" }, { url: CLIP, type: "video" }] } }),
+    stepRow(pid, "settings", "script", { status: "done", outputs: { settings: { resolution: "480p", duration: 11, ratio: "adaptive", audio: true, enable_thinking: false } } }),
+  ]);
+  r = await P.preparedOfRun(UID, pid, CLIP, deps);
+  check("M the page's GET ?run= once it paused → the answer (no trim note: the clip went as it was)", r.status === "paused" && r.inputs.prompt === "P" && same(r.notes, []), r);
+
+  // a failed step → its words (the run kept for History)
+  reset();
+  onAdvance = (run) => {
+    run.status = "failed";
+    run.error = "Step analysis: the model declined";
+    st.steps.set(run.id, [stepRow(run.id, "analysis", "llm", { status: "failed", attempt: 1, error: "Gemini declined to read this clip." })]);
+  };
+  b = wanBody();
+  let err: Any = null;
+  try {
+    await P.preparePlayground(UID, b.body, b.m, deps);
+  } catch (e) {
+    err = e;
+  }
+  check("M a failed preparation → 422 with the step's title and words, and the run's id", err instanceof P.PrepareError && err.status === 422 && err.message === "Who is who: Gemini declined to read this clip." && err.more.run_id === calls.create[0]?.id, err && { status: err.status, message: err.message, more: err.more });
+
+  // the body's refusals
+  const bad = (o: Obj) => {
+    const x = P.readPrepareBody({ workflow: "builtin:video", clip: CLIP, character_id: ELENA, outfit_id: null, pictures: {}, ...o }, UID);
+    return x.ok ? "ok" : x.error;
+  };
+  check("M the body's refusals in words (a workflow other than the two, a clip not ours, no clip, a character id that is not one)", [
+    bad({ workflow: "builtin:upscale" }), bad({ clip: "https://example.com/a.mp4" }), bad({ clip: "" }), bad({ character_id: "elena" }), bad({}),
+  ].every((x, i) => (i === 4 ? x === "ok" : x !== "ok")), [bad({ workflow: "builtin:upscale" }), bad({ clip: "https://example.com/a.mp4" }), bad({ clip: "" }), bad({ character_id: "elena" }), bad({})]);
+  H.setWorkflowRouteDeps(engine as Any);
+  for (const k of ["measure", "character", "script", "model"]) delete reg[k];
 }
 
 // ── Z no provider's name in any answer ────────────────────────────────────────────────────────────────────────

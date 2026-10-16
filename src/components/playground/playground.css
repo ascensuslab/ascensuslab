@@ -237,6 +237,70 @@ video.pg-stm{object-fit:contain;background:#000}
 .pg-twave span{flex:1;background:var(--m-ink);opacity:.55}
 
 /* ═══ the phone (CHANGES §5 "Models" / "One model") ═══ */
+/* M1 (2026-10-16) — "Do manually": the hand-off block above the prompt (the head line, the Outfit row, the note), the
+   slot pickers under the thumbs (the role ▾ + the file's name), their menus on the popup glass, Prepare beside Reset and
+   its line above the footer. Sizes on the panel's own scale (12 / 12.5 px text, 28 px controls, 26–40 px rows). */
+.pg-manual{display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.pg-manual .hd{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px}
+.pg-manual .hd .t{font-weight:600}
+.pg-manual .hd .who{display:flex;align-items:center;gap:6px;min-width:0}
+.pg-manual .hd .who img,.pg-manual .hd .who .av{width:20px;height:20px;flex:none;border-radius:4px;object-fit:cover;background:var(--m-tile)}
+.pg-manual .hd .who b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-manual .hd .sp{flex:1}
+.pg-manual .hd .clip{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;max-width:240px}
+.pg-manual .hd .clip.err{color:var(--m-red);white-space:normal}
+.pg-outrow{display:flex;align-items:center;gap:10px}
+.pg-outrow .l,.pg-manual .note .l{font-size:12px;font-weight:600;flex:none}
+.pg-outrow .l{width:52px}
+.pg-model .pg-outbtn{flex:1;min-width:0;height:40px;padding:0 8px 0 4px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;gap:8px;text-align:left}
+.pg-model .pg-outbtn:hover,.pg-model .pg-outbtn[aria-expanded="true"]{background:var(--m-glass-2)}
+.pg-outbtn .th{width:24px;height:32px;flex:none;border-radius:2px;object-fit:cover;background:var(--m-tile)}
+.pg-outbtn .th.none{box-shadow:inset 0 0 0 1px var(--m-edge-2);background:transparent}
+.pg-outbtn .tx,.pg-slotlist .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.pg-outbtn .n,.pg-slotlist .n{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-outbtn .s{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-manual .note{display:flex;flex-direction:column;gap:6px}
+.pg-manual .note textarea{width:100%;box-sizing:border-box;padding:7px 10px;border:0;border-radius:6px;outline:0;resize:vertical;background:var(--m-glass-2);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:12.5px;line-height:1.45;color:var(--m-ink)}
+.pg-manual .note textarea::placeholder{color:var(--m-faint)}
+.pg-slot{display:flex;flex-direction:column;gap:3px;width:84px;flex:none}
+.pg-slot.video{width:64px}
+.pg-model .pg-slotbtn{height:20px;padding:0 4px 0 5px;border-radius:4px;display:flex;align-items:center;gap:3px;font-size:11px;font-weight:600;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);align-self:flex-start;max-width:100%}
+.pg-model .pg-slotbtn:hover,.pg-model .pg-slotbtn[aria-expanded="true"]{background:var(--m-glass-2)}
+.pg-slotbtn .r{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-slotnm{font-size:10.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-menu.pg-slotmenu{width:280px;max-width:280px;max-height:340px}
+.pg-slotlist{display:flex;flex-direction:column}
+.pg-model .pg-slotlist button{height:auto;min-height:26px;padding:4px 8px;border-radius:5px;display:flex;align-items:center;gap:8px;text-align:left;font-size:12.5px;white-space:normal}
+.pg-model .pg-slotlist button:hover{background:var(--m-sel)}
+.pg-model .pg-slotlist button.on{background:var(--m-sel)}
+.pg-model .pg-slotlist button.on .n{font-weight:600}
+.pg-slotlist .th{width:27px;height:36px;flex:none;border-radius:2px;object-fit:cover;background:var(--m-tile)}
+.pg-slotlist .th.v{background:var(--m-ink);opacity:.18}
+.pg-slotlist .m{display:flex;gap:6px;font-size:11px;color:var(--m-mute)}
+.pg-slotlist .tag{font-family:var(--font-num);font-size:10.5px}
+.pg-slotlist .sep{height:1px;margin:4px 6px;background:var(--m-edge);flex:none}
+.pg-slotlist .wait{padding:6px 8px;font-size:12px;color:var(--m-mute)}
+.pg-model .pg-slotlist .act{font-weight:500}
+.pg-inputs .prep{padding:8px 16px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.pg-prepline{display:flex;flex-direction:column;gap:3px;font-size:12px;line-height:1.4}
+.pg-prepline .l1{display:flex;align-items:baseline;gap:10px;min-width:0}
+.pg-prepline .w{min-width:0;font-variant-numeric:tabular-nums}
+.pg-prepline.run{color:var(--m-mute)}
+.pg-prepline.err .w{color:var(--m-red)}
+.pg-model .pg-prepline a{font-weight:600;white-space:nowrap;color:var(--m-ink)}
+.pg-prepline .nt{font-size:11.5px;color:var(--m-mute)}
+.pg-inputs .foot .reset.prep{display:flex;align-items:center;gap:6px}
+.pg-prepmenu-list{display:flex;flex-direction:column}
+.pg-model .pg-prepmenu-list button{height:auto;min-height:30px;padding:5px 10px;border-radius:5px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;text-align:left}
+.pg-model .pg-prepmenu-list button:hover{background:var(--m-sel)}
+.pg-model .pg-prepmenu-list button.off{opacity:.45;cursor:default}
+.pg-model .pg-prepmenu-list button.off:hover{background:transparent}
+.pg-prepmenu-list .n{font-size:12.5px;font-weight:600}
+.pg-prepmenu-list .h{font-size:11px;color:var(--m-mute)}
+.pg-menu.pg-prepmenu{width:220px}
+
 @media (max-width:700px){
   /* Models: the sideways row of 36 px toggles, the meta row, two cards across */
   .pg-cat.phone{display:block;padding-bottom:2px}
@@ -333,4 +397,29 @@ video.pg-stm{object-fit:contain;background:#000}
   .pg-model .pg-pbar .pri[aria-disabled="true"]{opacity:.55}
   .pg-preset{appearance:none;height:44px;flex:none;padding:0 12px;border:0;background:transparent;font:inherit;font-size:15px;font-weight:500;
     color:var(--m-ink);cursor:pointer}
+}
+
+@media (max-width:700px){
+  /* M1 — the phone: the block in the one column, the lists as sheets (rows 48), Prepare in the bottom bar's menu */
+  .pg-model.phone .pg-manual{margin:16px 16px 0;padding:12px;gap:12px}
+  .pg-model.phone .pg-manual .hd{font-size:13px;flex-wrap:wrap}
+  .pg-model.phone .pg-manual .hd .clip{font-size:12.5px;max-width:none}
+  .pg-model.phone .pg-outrow .l,.pg-model.phone .pg-manual .note .l{font-size:13px}
+  .pg-model.phone .pg-outbtn{height:48px}
+  .pg-model.phone .pg-outbtn .n{font-size:14px}
+  .pg-model.phone .pg-manual .note textarea{font-size:16px;padding:10px 12px}
+  .pg-model.phone .pg-slot{width:72px}
+  .pg-model.phone .pg-slot.video{width:64px}
+  .pg-model.phone .pg-slotbtn{height:28px;font-size:12px;padding:0 6px}
+  .pg-model.phone .pg-slotnm{font-size:11.5px}
+  .pg-model.phone .pg-prepline{font-size:13px}
+  .pg-model .pg-slotlist.phone button{min-height:48px;font-size:15px;gap:12px}
+  .pg-model .pg-slotlist.phone .n{font-size:15px}
+  .pg-model .pg-slotlist.phone .m{font-size:12.5px}
+  .pg-model.phone .hl-popm:has(.pg-prepmenu-list){top:auto;bottom:calc(88px + env(safe-area-inset-bottom));left:16px;right:auto}
+  .pg-prepmenu-t{font-size:13px;font-weight:600;color:var(--m-mute)}
+  .pg-model.phone .pg-prepmenu-list button{min-height:44px}
+  .pg-model.phone .pg-prepmenu-list .n{font-size:15px}
+  .pg-model.phone .pg-prepmenu-list .h{font-size:12.5px}
+  .pg-model .pg-prepmenu-more{height:44px;padding:0 10px;border-radius:5px;text-align:left;font-size:15px;font-weight:500;box-shadow:inset 0 1px 0 var(--m-edge)}
 }

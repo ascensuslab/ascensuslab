@@ -16,13 +16,17 @@
 //   Seed — "Random" + the dice (a random 4-digit seed; the box keeps digits).
 // The glass sits on a child span (`.pg-glass`, z −1) so a menu opened from the panel blurs the page (round 7 README
 // "a popup never sits inside an element with its own backdrop blur").
+// "Do manually" (M1, 2026-10-16): with `slotOf` every reference file of the hand-off gets its picker under the thumb
+// (SlotPicker — the role's pictures, Library…, Upload); `head` = the hand-off's block above the prompt (ManualParts).
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import { isOwnStorageUrl } from "@/lib/media";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { CatalogModel } from "@/lib/models/types";
 import type { FieldValue, FormValues } from "@/components/models/modelsView";
+import type { SlotInfo } from "@/components/playground/manualView";
+import SlotPicker, { type SlotActions } from "@/components/playground/SlotPicker";
 import {
   PG_COPY,
   diceSeed,
@@ -46,7 +50,13 @@ export type InputsPanelProps = {
   onRemove: (g: MediaGroup, index: number) => void;
   /** a link that is not from the account's own storage (the page's toast) */
   onBadUrl: (url: string) => void;
+  /** M1: a file's slot picker (null = a plain file) and its actions */
+  slotOf?: (g: MediaGroup, it: MediaGroup["items"][number]) => SlotInfo | null;
+  slotActions?: (g: MediaGroup, it: MediaGroup["items"][number]) => SlotActions;
+  /** M1: the hand-off's block, above the prompt */
+  head?: ReactNode;
 };
+type SlotProps = Pick<InputsPanelProps, "slotOf" | "slotActions"> & { phone: boolean };
 
 function Plus({ size }: { size: number }) {
   return (
@@ -78,14 +88,14 @@ function Thumb({ it, onRemove }: { it: MediaGroup["items"][number]; onRemove: ()
   );
 }
 
-function Group({ g, uploading, onFiles, onUrl, onRemove, onBadUrl }: {
+function Group({ g, uploading, onFiles, onUrl, onRemove, onBadUrl, slotOf, slotActions, phone }: {
   g: MediaGroup;
   uploading: number;
   onFiles: (files: File[]) => void;
   onUrl: (url: string) => void;
   onRemove: (index: number) => void;
   onBadUrl: (url: string) => void;
-}) {
+} & SlotProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [urlOpen, setUrlOpen] = useState(false);
   const [url, setUrl] = useState("");
@@ -149,9 +159,17 @@ function Group({ g, uploading, onFiles, onUrl, onRemove, onBadUrl }: {
         onDragLeave={() => setOver(false)}
         onDrop={drop}
       >
-        {g.items.map((it) => (
-          <Thumb key={`${it.index}:${it.url}`} it={it} onRemove={() => onRemove(it.index)} />
-        ))}
+        {g.items.map((it) => {
+          const slot = slotOf?.(g, it) ?? null;
+          const thumb = <Thumb key={`${it.index}:${it.url}`} it={it} onRemove={() => onRemove(it.index)} />;
+          if (!slot || !slotActions) return thumb;
+          return (
+            <div key={`${it.index}:${it.url}`} className={`pg-slot ${it.kind}`}>
+              {thumb}
+              <SlotPicker slot={slot} phone={phone} accept={g.accept} {...slotActions(g, it)} />
+            </div>
+          );
+        })}
         {Array.from({ length: uploading }, (_, i) => (
           <div key={`up${i}`} className={`pg-th ${g.kind} up`} aria-hidden />
         ))}
@@ -334,12 +352,13 @@ function Setting({ row, value, phone, onValue }: { row: SettingRow; value: Field
 }
 
 /** The panel's body (the page puts the footer under it on desktop; the phone's Reset is in the strip, Run in the bar). */
-export default function InputsPanel({ model, values, phone, uploading, onValue, onFiles, onUrl, onRemove, onBadUrl }: InputsPanelProps) {
+export default function InputsPanel({ model, values, phone, uploading, onValue, onFiles, onUrl, onRemove, onBadUrl, slotOf, slotActions, head }: InputsPanelProps) {
   const panel = panelOf(model, values);
   const p = panel.prompt;
   const text = p && typeof values[p.name] === "string" ? (values[p.name] as string) : "";
   return (
     <>
+      {head}
       {p && (
         <div className="pg-prompt" data-field={p.name}>
           <div className="hd">
@@ -367,6 +386,9 @@ export default function InputsPanel({ model, values, phone, uploading, onValue, 
           onUrl={(url) => onUrl(g, url)}
           onRemove={(i) => onRemove(g, i)}
           onBadUrl={onBadUrl}
+          slotOf={slotOf}
+          slotActions={slotActions}
+          phone={phone}
         />
       ))}
       {(panel.settings.length > 0 || panel.seed) && (

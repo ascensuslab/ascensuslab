@@ -252,3 +252,28 @@
 .plb-sheet .hd.row{flex-direction:row;align-items:center;padding-top:2px}
 .plb-sheet .hd.row .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .plb-root .plb-sheet .hd .done{height:44px;flex:none;padding:0 4px 0 12px;border:0;background:transparent;font-size:15px;font-weight:600;cursor:pointer}
+
+/* M1 (2026-10-16) — "Do manually…": the rail's outline row (Download original's size), the popover (popup glass, portalled
+   over the lightbox — z 40), the phone's sheet layer. The chips / segmented / labels are the Copy sheet's (copySheet.css). */
+.lb-panel .dl.mk-man{font-weight:500}
+.lb-panel .dl.mk-man svg{opacity:.8}
+.mk-man-pop{position:fixed;z-index:60;width:320px;box-sizing:border-box;padding:14px;border-radius:8px;color:var(--m-ink);font-family:var(--font-ui);
+  font-size:13px;line-height:normal}
+.mk-man-pop button,.mk-man-sheet button{appearance:none;font:inherit;color:inherit}
+.mk-man-body{display:flex;flex-direction:column;gap:7px}
+.mk-man-hd{display:flex;flex-direction:column;gap:2px;margin-bottom:4px}
+.mk-man-hd .t{font-size:14px;font-weight:600}
+.mk-man-hd .s,.mk-man-sub{font-size:12px;line-height:1.4;color:var(--m-mute)}
+.mk-man-body .cs-lab{margin-top:4px}
+.mk-man-body .cs-seg.mk-man-seg{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mk-man-ft{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+.mk-man-go{height:30px;flex:none;padding:0 12px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn)!important;font-size:12.5px;
+  font-weight:600;cursor:pointer;white-space:nowrap}
+.mk-man-go:disabled{opacity:.4;cursor:default}
+.mk-man-ft .cs-ol{height:30px}
+.mk-man-sheet{position:fixed;inset:0;z-index:45;color:var(--m-ink);font-family:var(--font-ui);font-size:15px}
+.mk-man-body.phone{gap:10px}
+.mk-man-body.phone .cs-chars>button{height:40px;font-size:15px}
+.mk-man-body.phone .cs-seg{height:36px;font-size:14px}
+.mk-man-body.phone .mk-man-go{height:48px;flex:1;font-size:15px}
+.plb-root .plb-sheet .ol.mk-man{gap:0}

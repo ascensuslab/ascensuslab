@@ -1,0 +1,27 @@
+import { NextRequest, NextResponse } from "next/server";
+import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { TrendingSourceError } from "@/lib/trending/errors";
+import { ITEM_ID_RE } from "@/lib/trending/shape";
+import { PrepareError, reelClip } from "@/lib/playground/prepare";
+
+// "Do manually" — the reel the lightbox hands the Playground (slice M1, 2026-10-16): POST { reel_id } → our stored copy of
+// it { reel_id, url, seconds, handle, poster } — the store's shared copy when it landed, else the per-user copy first
+// (copy.ts copyMany, as the copy-run route does). Nothing is spent. Session auth.
+
+export const maxDuration = 120;
+
+export async function POST(req: NextRequest) {
+  const user = await requireUser();
+  if (!user) return unauthorized();
+  const body = (await req.json().catch(() => null)) as { reel_id?: unknown } | null;
+  const id = typeof body?.reel_id === "string" ? body.reel_id.trim() : "";
+  if (!ITEM_ID_RE.test(id)) return NextResponse.json({ error: "Send { reel_id: <a feed item's id> }." }, { status: 400 });
+  try {
+    return NextResponse.json(await reelClip(user.id, id), { headers: { "Cache-Control": "no-store" } });
+  } catch (err) {
+    if (err instanceof PrepareError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof TrendingSourceError) return NextResponse.json({ error: err.message }, { status: err.status });
+    console.error("playground clip:", err instanceof Error ? err.message : err);
+    return failed(err);
+  }
+}

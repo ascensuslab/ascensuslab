@@ -19,6 +19,9 @@
 //      inputs' save / restore / clear rules, the collapse glyph's aria + the phone's Collapse
 //   N  H4: the For row always renders — the default rule (mapped → picked → the Character filter → last used → first),
 //      the picker's markup (desktop + phone), the mapped row unchanged, the Status words for the chosen character
+//   DM slice M1 (2026-10-16): the lightbox's `Do manually…` row (under Copy this reel…, above Download original — desktop
+//      rail and the phone's details sheet) and its popover (the character chips, the For row's choice preselected; Wan 3.0
+//      · Seedance 2.5, Wan by default; Open → /playground/<model>?clip=<reel id>&character=<id>)
 //   Z  no word of the sheet names a host (/atlas|openrouter|runpod/i) and none reads "$0.00"
 //                                                                     npm run trending:copy-golden   (exit 0 = N/N OK)
 globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -559,6 +562,47 @@ section("S SD1: Video · Seedance 2.5 in the sheet's workflow menu, with its pri
   check("S an 11 s reel: the Seedance line is 11 s × $0.30 (≈ $3.31) on the key, the Gemini lines on the app, the total ≈ their sum", [
     sd?.label.replace(/^.* · /, ""), sd?.amount, sd?.paidBy, p.lines.filter((l) => l.paidBy === "app").length > 0, Math.abs(p.total - p.lines.reduce((x, l) => x + l.usd, 0)) < 0.011,
   ], ["11 s × $0.30", "$3.31", "key", true, true]);
+}
+
+// ── DM ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("DM slice M1: Do manually… (the row + the popover)");
+{
+  const { readFileSync } = await import("node:fs");
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const DM = await import("@/components/trending/copy/DoManually");
+  const MV = await import("@/components/playground/manualView");
+  const chs = [{ id: ELENA, name: "Elena/Valentine", avatar: null }, { id: VALE, name: "Isabelle", avatar: "https://storage.realstagram.ai/characters/u/i/a.png" }];
+  const view = (o: Record<string, unknown> = {}) => renderToStaticMarkup(h(DM.ManualPickView, { m: { forChoices: chs }, charId: VALE, model: "wan", onChar: () => {}, onModel: () => {}, onCancel: () => {}, onOpen: () => {}, ...o } as never));
+  const html = view();
+  check("DM the popover: title + the line, Character chips (ours, in order; the chosen one checked), Model Wan 3.0 · Seedance 2.5 (Wan checked), Cancel · Open in the Playground", [
+    />Do manually</.test(html), html.includes("Opens the Playground with the clip and her pictures. Nothing is spent."),
+    [...html.matchAll(/data-man-char="([^"]+)"/g)].map((x) => x[1]), (html.match(/role="radio" aria-checked="true"/g) ?? []).length,
+    /aria-checked="true" class="on" data-man-char="22222222/.test(html), [...html.matchAll(/data-man-model="([a-z]+)">([^<]+)</g)].map((x) => [x[1], x[2]]),
+    /aria-checked="true" class="on" data-man-model="wan"/.test(html), />Cancel</.test(html), /data-man-open="true">Open in the Playground</.test(html),
+  ], [true, true, [ELENA, VALE], 2, true, [["wan", "Wan 3.0"], ["seedance", "Seedance 2.5"]], true, true, true]);
+  check("DM the chips draw the avatar (a 64 px thumb) or the empty square", [/<img src="[^"]*a\.png[^"]*"/.test(html) || /<img src=/.test(html), /class="av"/.test(html)], [true, true]);
+  const sd = view({ model: "seedance", charId: null });
+  check("DM Seedance picked; no character → Open is disabled", [/aria-checked="true" class="on" data-man-model="seedance"/.test(sd), /<button type="button" class="mk-man-go" disabled=""/.test(sd)], [true, true]);
+  check("DM no characters → the words, no chips", [/No characters yet — add one on Characters first\./.test(view({ m: { forChoices: [] }, charId: null })), /data-man-char/.test(view({ m: { forChoices: [] }, charId: null }))], [true, false]);
+  const ph = view({ phone: true });
+  check("DM the phone's sheet body: the line on top, no title row, no Cancel (the sheet's own Done closes it)", [/class="mk-man-body phone"/.test(ph), /mk-man-hd/.test(ph), />Cancel</.test(ph), /class="mk-man-sub"/.test(ph)], [true, false, false, true]);
+  check("DM Open → the Playground's hand-off address (the reel's id, not a URL)", [MV.manualHref("wan", REEL, VALE), MV.manualHref("seedance", REEL, ELENA)], [
+    `/playground/alibaba/wan-3.0-prime/reference-to-video?clip=${encodeURIComponent(REEL)}&character=${VALE}`,
+    `/playground/bytedance/seedance-2.5/reference-to-video?clip=${encodeURIComponent(REEL)}&character=${ELENA}`,
+  ]);
+  check("DM the copy: `Do manually…` (the brief's words), the model words", [MV.MANUAL_COPY.doManually, MV.MANUAL_MODELS.map((x) => x.label)], ["Do manually…", ["Wan 3.0", "Seedance 2.5"]]);
+  // the rows' place: under Copy this reel…, above Download original (desktop rail); above Download original (phone sheet)
+  const lb = readFileSync("src/components/lightbox/Lightbox.tsx", "utf8");
+  const plb = readFileSync("src/components/lightbox/PhoneLightbox.tsx", "utf8");
+  const at = (src: string, needle: string) => src.indexOf(needle);
+  check("DM the desktop rail: Copy this reel… → Do manually… → Download original, only when the reel can be made (making.ready)", [
+    at(lb, "<CopyButton m={making}") < at(lb, "<DoManuallyRow m={making} />") && at(lb, "<DoManuallyRow m={making} />") < at(lb, "{LB_COPY.download}"),
+    lb.includes("{trend && making.ready && <DoManuallyRow m={making} />}"),
+  ], [true, true]);
+  check("DM the phone's details sheet: Do manually… above Download original", [at(plb, "<DoManuallyPhone m={mk} />") > 0 && at(plb, "<DoManuallyPhone m={mk} />") < at(plb, '<button type="button" className="dl ol" onClick={download}>')], [true]);
+  check("DM the lightbox's keys wait while the popover is open (data-mk-manual)", [lb.includes('.cs-menu, [data-mk-manual]")) return;')], [true]);
+  check("DM no host name in the row's / popover's words", /atlas|openrouter|runpod/i.test(html + JSON.stringify(MV.MANUAL_COPY)), false);
 }
 
 // ── Z ────────────────────────────────────────────────────────────────────────────────────────────────────────────
