@@ -528,7 +528,7 @@ const ROWS = cat.catalogRows(ENTRIES, {
   const ManualHeadView = named(PartsMod, "ManualHeadView");
   const PrepareMenuView = named(PartsMod, "PrepareMenuView");
   const PrepareLineView = named(PartsMod, "PrepareLineView");
-  const OutfitListView = named(PartsMod, "OutfitListView");
+  const OutfitRowView = named(PartsMod, "OutfitRowView");
   const SEED = modelOf("bytedance/seedance-2.5/reference-to-video");
   const [WANM, SEEDM] = MV.MANUAL_MODELS;
   const CH = "c0000000-0000-4000-8000-00000000000e";
@@ -626,12 +626,41 @@ const ROWS = cat.catalogRows(ENTRIES, {
   ], [true, 1, 4, [["video", "Clip"], ["face", "Face"], ["body", "Body"], ["expressions", "Expressions"], ["outfit", "Outfit"]], ["@lena.moves", "Wan face", "Body 2", "Expressions 2", "red satin slip dress · going out"], true]);
   const plain = render("InputsPanel Wan · no hand-off", el(InputsPanel, { model: WAN, values: wv, phone: false, uploading: {}, onValue: noop, onFiles: noop, onUrl: noop, onRemove: noop, onBadUrl: noop }));
   check("M without the hand-off the panel is as before (no slots, no block)", [count(plain, "pg-slot"), count(plain, "data-manual")], [0, 0]);
-  const head = render("M ManualHeadView", el(ManualHeadView, { character: { name: "Elena", avatar: null }, clip: { handle: "@lena.moves", seconds: 11.2 }, error: null, outfit: { current: { url: outfit!.url, name: "red satin slip dress · going out" }, mode: "none", defaultOutfit: { id: OUT.id, url: OUT.url, name: "red satin slip dress · going out" }, outfits: null, onOpen: noop, onChoose: noop, phone: false }, note: "", onNote: noop, phone: false }));
-  check("M the block: Do manually · Elena · @lena.moves · 0:11; the Outfit row (her outfit's line); the note", [text(head).includes("Do manually"), text(head).includes("@lena.moves · 0:11"), count(head, 'data-field="outfit"'), text(head).includes("red satin slip dress · going out"), count(head, 'aria-label="Note to the agent"')], [true, true, 1, true, 1]);
-  const ol = render("M OutfitListView", el(OutfitListView, { current: null, mode: "own", defaultOutfit: { id: OUT.id, url: OUT.url, name: "red satin slip dress" }, outfits: [{ id: OUT.id, url: OUT.url, name: "red satin slip dress" }, { id: "o2", url: `${S}/wardrobe/${USER}/outfit/jeans.png`, name: "blue jeans, white tee" }], onChoose: noop }));
-  check("M the outfit menu: ★ her default first (not twice), the Library's outfits by their line, None · Own clothes (lit) · Library…", [
-    [...ol.matchAll(/data-outfit="([^"]+)"/g)].map((m) => m[1]), text(ol).includes("★ her default"), /aria-selected="true" class="act on" data-outfit="own"/.test(ol),
-  ], [[OUT.id, "o2", "none", "own", "library"], true, true]);
+  const row = (o: Record<string, unknown>) => ({ mode: "auto", auto: { kind: "pick", pick: null }, byHand: null, onMode: noop, onTryAgain: noop, onLibrary: noop, phone: false, ...o });
+  const RED = { id: OUT.id, url: OUT.url, name: "red satin slip dress · going out" };
+  const head = render("M ManualHeadView", el(ManualHeadView, { character: { name: "Elena", avatar: null }, clip: { handle: "@lena.moves", seconds: 11.2 }, error: null, outfit: row({ auto: { kind: "default", outfit: RED } }), note: "", onNote: noop, phone: false }));
+  check("M the block: Do manually · Elena · @lena.moves · 0:11; the Outfit row (her ★ default under Auto); the note", [text(head).includes("Do manually"), text(head).includes("@lena.moves · 0:11"), count(head, 'data-field="outfit"'), text(head).includes("Auto · red satin slip dress · going out"), text(head).includes("★ her default"), count(head, 'aria-label="Note to the agent"')], [true, true, 1, true, true, 1]);
+  // the Outfit row = the Copy sheet's control (Daniel: "it should be a selection, it should open the wardrobe")
+  const longName = "x".repeat(70);
+  const picked = render("M OutfitRowView auto picked", el(OutfitRowView, row({ auto: { kind: "pick", pick: { kind: "picked", pickId: "p1", outfit: { id: "o2", url: `${S}/wardrobe/${USER}/outfit/jeans.png`, name: longName }, reason: "Jeans for the street scene.", frames: [] } } })));
+  check("M the Outfit row: Auto · Pick… · Own clothes · None (Auto lit); the pick as its value (cut at 60), the reason, Try again, \"Outfit pick · Haiku 5.5 · under $0.01\"; no list, no menu", [
+    [...picked.matchAll(/data-mode="([a-z]+)">([^<]+)</g)].map((m) => [m[1], m[2]]), /aria-checked="true" class="on" data-mode="auto"/.test(picked),
+    text(picked).includes(`Auto · ${"x".repeat(59)}…`), text(picked).includes("Jeans for the street scene."), /data-try-again="true">Try again</.test(picked), text(picked).includes("Outfit pick · Haiku 5.5 · under $0.01"),
+    count(picked, "<img"), count(picked, "pg-menu") + count(picked, 'role="listbox"') + count(picked, 'role="option"'),
+  ], [[["auto", "Auto"], ["pick", "Pick…"], ["own", "Own clothes"], ["none", "None"]], true, true, true, true, true, 1, 0]);
+  const reading = render("M OutfitRowView auto reading", el(OutfitRowView, row({ auto: { kind: "pick", pick: { kind: "reading" } } })));
+  const failedPick = render("M OutfitRowView auto failed", el(OutfitRowView, row({ auto: { kind: "pick", pick: { kind: "failed", reason: "Haiku 5.5 didn't pick one — try again or pick by hand." } } })));
+  check("M … reading: \"Haiku 5.5 is reading 6 frames\" (Try again off); failed: the server's words (the slot falls back to None)", [
+    text(reading).includes("Haiku 5.5 is reading 6 frames"), /<button type="button" class="cs-ol" disabled=""/.test(reading), text(failedPick).includes("Haiku 5.5 didn't pick one — try again or pick by hand."),
+  ], [true, true, true]);
+  const pickNone = render("M OutfitRowView pick", el(OutfitRowView, row({ mode: "pick" })));
+  const pickHand = render("M OutfitRowView pick hand", el(OutfitRowView, row({ mode: "pick", byHand: RED })));
+  const own = render("M OutfitRowView own", el(OutfitRowView, row({ mode: "own", phone: true })));
+  const none = render("M OutfitRowView none", el(OutfitRowView, row({ mode: "none" })));
+  check("M … Pick…: the wardrobe in the Library (Open the Library), then \"Picked · <name>\" with its thumb; Own clothes / None: the sheet's words; the phone's labels", [
+    text(pickNone).includes("Pick from her wardrobe in the Library."), /data-open-library="true">Open the Library</.test(pickNone), text(pickHand).includes("Picked · red satin slip dress · going out"), count(pickHand, "<img"),
+    text(own).includes("She keeps the clothes from the reel."), /data-mode="own">Own</.test(own), text(none).includes("No outfit reference. Wan follows the prompt."),
+  ], [true, true, true, 1, true, true, true]);
+  const autoP = { kind: "picked" as const, outfit: { id: "o2", url: "j.png", name: "jeans" } };
+  check("M Auto's rule: her ★ default wins (no call); else the pick (asked once when none yet); a failed pick → no outfit (None)", [
+    MV.autoUrlOf(MV.autoOutfitOf(RED, autoP)), MV.autoNeedsPickOf(MV.autoOutfitOf(RED, null)), MV.autoNeedsPickOf(MV.autoOutfitOf(null, null)), MV.autoUrlOf(MV.autoOutfitOf(null, autoP)),
+    MV.autoUrlOf(MV.autoOutfitOf(null, { kind: "failed", reason: "x" })), MV.autoUrlOf(MV.autoOutfitOf(null, { kind: "reading" })),
+  ], [RED.url, false, true, "j.png", null, null]);
+  // the scroll invariant: the hand-off's block is inside the panel's body, the one scroller of the desktop panel
+  const css = readFileSync("src/components/playground/playground.css", "utf8");
+  check("M the panel's body scrolls (flex 1 · min-height 0 · overflow auto) and the block is rendered by InputsPanel inside it", [
+    /\.pg-inputs \.body\{flex:1;min-height:0;overflow:auto/.test(css), /<div className="body">[\s\S]*?\{panel\}[\s\S]*?<\/div>/.test(readFileSync("src/components/playground/ModelPage.tsx", "utf8")),
+  ], [true, true]);
   check("M the outfit in the list: put after her pictures, replaced in place, taken out", [
     MV.withOutfit(["c.mp4", "f.png", "b.png"], null, "o.png", { "f.png": "face", "b.png": "body" }), MV.withOutfit(["f.png", "o.png", "c.mp4"], "o.png", "p.png", {}), MV.withOutfit(["f.png", "o.png", "c.mp4"], "o.png", null, {}),
   ], [["c.mp4", "f.png", "b.png", "o.png"], ["f.png", "p.png", "c.mp4"], ["f.png", "c.mp4"]]);

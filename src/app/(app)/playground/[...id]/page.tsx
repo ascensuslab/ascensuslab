@@ -7,6 +7,8 @@
 
 import { redirect } from "next/navigation";
 import "@/components/playground/playground.css";
+// M1 (2026-10-16): the "Do manually" Outfit row is the Copy sheet's control (Auto · Pick… · Own clothes · None)
+import "@/components/trending/copy/copySheet.css";
 import ModelPage from "@/components/playground/ModelPage";
 import { listCatalog } from "@/lib/models/catalog";
 import { displayIdOf, entryOfDisplayId, modelHref, versionsOf } from "@/components/playground/catalogView";

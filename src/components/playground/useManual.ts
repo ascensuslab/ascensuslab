@@ -18,7 +18,6 @@
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { fetchCharacters, characterAvatar, type CharacterWithAssets } from "@/lib/characters";
-import { fetchWardrobe } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { uploadFile } from "@/lib/uploadClient";
 import { openLibrary } from "@/components/library";
@@ -27,9 +26,11 @@ import type { CatalogModel } from "@/lib/models/types";
 import type { FormValues } from "@/components/models/modelsView";
 import type { MediaGroup } from "@/components/playground/modelPageView";
 import type { SlotActions } from "@/components/playground/SlotPicker";
-import type { ManualHeadProps, OutfitChoice, OutfitRowItem, PrepState } from "@/components/playground/ManualParts";
+import type { ManualHeadProps, OutfitRowItem, PrepState } from "@/components/playground/ManualParts";
+import { pickOf, requestPick, usePicks } from "@/components/trending/copy/useCopyData";
+import type { OutfitMode } from "@/components/trending/copy/copyModel";
 import {
-  MANUAL_COPY, clipInForm, defaultPicks, manualInputs, manualModelFor, manualModelOf, mergeValues, outfitOf, picturesInOrder,
+  MANUAL_COPY, autoNeedsPickOf, autoOutfitOf, autoUrlOf, clipInForm, defaultPicks, manualInputs, manualModelFor, manualModelOf, mergeValues, outfitOf, picturesInOrder,
   prepareBodyOf, prepareMenuOf, preparedLine, preparedValues, readManualParams, slotInfoOf, withOutfit, withReplaced,
   type ManualModel, type ManualParams, type ManualRole, type PrepareAnswer, type PrepareItem, type Picks, type SlotInfo,
 } from "@/components/playground/manualView";
@@ -46,8 +47,10 @@ export type ManualState = {
   roleByUrl: Record<string, ManualRole>;
   outfitIdByUrl: Record<string, string>;
   outfitNames: Record<string, string>;
-  outfitMode: "none" | "own";
-  outfits: OutfitRowItem[] | null;
+  /** the Copy sheet's four: Auto (the default) · Pick… · Own clothes · None */
+  outfitMode: OutfitMode;
+  /** Pick…'s outfit, chosen in the Library */
+  byHand: OutfitRowItem | null;
   note: string;
   /** the model ids whose form the hand-off filled */
   applied: Record<string, true>;
@@ -100,7 +103,7 @@ const POLL_MAX = 60;
 function begin(params: ManualParams, openedOn: string): void {
   store = {
     params, openedOn, clip: null, clipError: null, character: null, charError: null, roleByUrl: {}, outfitIdByUrl: {}, outfitNames: {},
-    outfitMode: "none", outfits: null, note: "", applied: {}, prep: { state: "idle" }, prepRun: null,
+    outfitMode: "auto", byHand: null, note: "", applied: {}, prep: { state: "idle" }, prepRun: null,
   };
   for (const s of subs) s();
   // a newer hand-off replaces this one: its answers are dropped
@@ -222,50 +225,84 @@ export function useManual(model: CatalogModel | null, values: FormValues, setVal
     });
   }, [active, s, replace]);
 
-  // ── the outfit row ──
-  // reads the live list and roles (a Library pick lands after this render)
+  // ── the outfit row: Auto · Pick… · Own clothes · None (the Copy sheet's control) ──
+  // the outfit picture in / out of the form (reads the live list and roles — a Library pick lands after this render)
+  type OutfitPic = { id: string; url: string; name: string } | null;
   const applyOutfit = useCallback(
-    (c: Exclude<OutfitChoice, { kind: "library" }>) => {
+    (o: OutfitPic, mode?: OutfitMode, byHand?: OutfitPic) => {
       if (!model || !lay) return;
       const field = imageField(lay);
-      const url = c.kind === "item" ? c.url : null;
       setValues(model, (cur) => {
         const roles = store?.roleByUrl ?? {};
         const old = listOf(cur[field]).find((u) => roles[u] === "outfit") ?? null;
-        return { ...cur, [field]: withOutfit(cur[field], old, url, roles) };
+        if (old === (o?.url ?? null)) return cur;
+        return { ...cur, [field]: withOutfit(cur[field], old, o?.url ?? null, roles) };
       });
       patch((x) => {
         const roleByUrl = Object.fromEntries(Object.entries(x.roleByUrl).filter(([, r]) => r !== "outfit")) as Record<string, ManualRole>;
-        if (c.kind === "item") roleByUrl[c.url] = "outfit";
+        if (o) roleByUrl[o.url] = "outfit";
         return {
           ...x,
           roleByUrl,
-          outfitMode: c.kind === "own" ? "own" : c.kind === "none" ? "none" : x.outfitMode,
-          outfitIdByUrl: c.kind === "item" ? { ...x.outfitIdByUrl, [c.url]: c.id } : x.outfitIdByUrl,
-          outfitNames: c.kind === "item" ? { ...x.outfitNames, [c.url]: c.name } : x.outfitNames,
+          ...(mode ? { outfitMode: mode } : {}),
+          ...(byHand !== undefined ? { byHand } : {}),
+          outfitIdByUrl: o ? { ...x.outfitIdByUrl, [o.url]: o.id } : x.outfitIdByUrl,
+          outfitNames: o ? { ...x.outfitNames, [o.url]: o.name } : x.outfitNames,
         };
       });
     },
     [model, lay, setValues],
   );
-  const chooseOutfit = useCallback(
-    (c: OutfitChoice) => {
-      if (c.kind !== "library") return applyOutfit(c);
-      openLibrary({
-        for: store?.character?.name ?? MANUAL_COPY.outfit,
-        folder: "outfits",
-        current: outfitUrl,
-        onPick: (item) => applyOutfit(item ? { kind: "item", id: item.id, url: item.url, name: displayNameOf(item) } : { kind: "none" }),
-      });
+  usePicks(); // a pick landing re-renders (its store is the Copy sheet's: one pick per reel + character)
+  const reelId = s?.params.clip ?? null;
+  const charId = s?.character?.id ?? null;
+  const dOut = s?.character?.default_outfit ?? null;
+  const defaultOutfit = useMemo<OutfitPic>(() => (dOut ? { id: dOut.id, url: dOut.url, name: displayNameOf(dOut) } : null), [dOut]);
+  const pick = reelId && charId ? pickOf(reelId, charId) : null;
+  const auto = autoOutfitOf(defaultOutfit, pick);
+  // Auto with no default of hers: ask for the pick once (the route answers a pick it already made at once, free)
+  const autoNeedsPick = active && s?.outfitMode === "auto" && !!reelId && !!charId && autoNeedsPickOf(auto);
+  useEffect(() => {
+    if (autoNeedsPick && reelId && charId) requestPick(reelId, charId);
+  }, [autoNeedsPick, reelId, charId]);
+  // Auto's value into the form: her default, the landed pick, or nothing (a failed pick falls back to None)
+  const autoUrl = s?.outfitMode === "auto" ? autoUrlOf(auto) : undefined;
+  useEffect(() => {
+    if (!active || autoUrl === undefined || autoUrl === outfitUrl) return;
+    const o: OutfitPic = defaultOutfit ?? (pick?.kind === "picked" ? { id: pick.outfit.id, url: pick.outfit.url, name: pick.outfit.name } : null);
+    queueMicrotask(() => applyOutfit(autoUrl ? o : null));
+  }, [active, autoUrl, outfitUrl, pick, defaultOutfit, applyOutfit]);
+  const openOutfits = useCallback(() => {
+    openLibrary({
+      for: store?.character?.name ?? MANUAL_COPY.outfit,
+      folder: "outfits",
+      current: store?.byHand?.id ?? null,
+      onPick: (item) =>
+        item
+          ? applyOutfit({ id: item.id, url: item.url, name: displayNameOf(item) }, "pick", { id: item.id, url: item.url, name: displayNameOf(item) })
+          : applyOutfit(null, "own"), // None in the Library = she keeps her own clothes (the Copy sheet's rule)
+    });
+  }, [applyOutfit]);
+  const onOutfitMode = useCallback(
+    (m: OutfitMode) => {
+      if (m === "pick") {
+        const h = store?.byHand ?? null;
+        if (h) applyOutfit(h, "pick");
+        else {
+          patch((x) => ({ ...x, outfitMode: "pick" }));
+          applyOutfit(null, "pick");
+          openOutfits();
+        }
+        return;
+      }
+      if (m === "auto") return patch((x) => ({ ...x, outfitMode: "auto" }));
+      applyOutfit(null, m);
     },
-    [applyOutfit, outfitUrl],
+    [applyOutfit, openOutfits],
   );
-  const loadOutfits = useCallback(() => {
-    if (store?.outfits) return;
-    fetchWardrobe("outfit")
-      .then((items) => patch((x) => ({ ...x, outfits: items.map((i) => ({ id: i.id, url: i.url, name: displayNameOf(i) })) })))
-      .catch(() => patch((x) => ({ ...x, outfits: [] })));
-  }, []);
+  const tryAgain = useCallback(() => {
+    if (reelId && charId) requestPick(reelId, charId, true);
+  }, [reelId, charId]);
 
   // ── Prepare ──
   const prepare = useCallback(
@@ -326,12 +363,12 @@ export function useManual(model: CatalogModel | null, values: FormValues, setVal
           error: s.clipError ? MANUAL_COPY.clipFailed(s.clipError) : s.charError,
           outfit: s.character
             ? {
-                current: outfitUrl ? { url: outfitUrl, name: s.outfitNames[outfitUrl] ?? MANUAL_COPY.outfit } : null,
                 mode: s.outfitMode,
-                defaultOutfit: s.character.default_outfit ? { id: s.character.default_outfit.id, url: s.character.default_outfit.url, name: displayNameOf(s.character.default_outfit) } : null,
-                outfits: s.outfits,
-                onOpen: loadOutfits,
-                onChoose: chooseOutfit,
+                auto,
+                byHand: s.byHand,
+                onMode: onOutfitMode,
+                onTryAgain: tryAgain,
+                onLibrary: openOutfits,
                 phone,
               }
             : null,

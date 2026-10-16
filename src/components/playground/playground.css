@@ -249,16 +249,11 @@ video.pg-stm{object-fit:contain;background:#000}
 .pg-manual .hd .sp{flex:1}
 .pg-manual .hd .clip{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;max-width:240px}
 .pg-manual .hd .clip.err{color:var(--m-red);white-space:normal}
-.pg-outrow{display:flex;align-items:center;gap:10px}
-.pg-outrow .l,.pg-manual .note .l{font-size:12px;font-weight:600;flex:none}
-.pg-outrow .l{width:52px}
-.pg-model .pg-outbtn{flex:1;min-width:0;height:40px;padding:0 8px 0 4px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;gap:8px;text-align:left}
-.pg-model .pg-outbtn:hover,.pg-model .pg-outbtn[aria-expanded="true"]{background:var(--m-glass-2)}
-.pg-outbtn .th{width:24px;height:32px;flex:none;border-radius:2px;object-fit:cover;background:var(--m-tile)}
-.pg-outbtn .th.none{box-shadow:inset 0 0 0 1px var(--m-edge-2);background:transparent}
-.pg-outbtn .tx,.pg-slotlist .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.pg-outbtn .n,.pg-slotlist .n{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pg-outbtn .s{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-outrow{display:flex;flex-direction:column;gap:9px}
+.pg-outrow .top{display:flex;align-items:center;gap:10px}
+.pg-outrow .top .l,.pg-manual .note .l{font-size:12px;font-weight:600;flex:none}
+.pg-outrow .top .l{width:52px}
+.pg-outrow .top .cs-seg{flex:1}
 .pg-manual .note{display:flex;flex-direction:column;gap:6px}
 .pg-manual .note textarea{width:100%;box-sizing:border-box;padding:7px 10px;border:0;border-radius:6px;outline:0;resize:vertical;background:var(--m-glass-2);
   box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:12.5px;line-height:1.45;color:var(--m-ink)}
@@ -404,9 +399,9 @@ video.pg-stm{object-fit:contain;background:#000}
   .pg-model.phone .pg-manual{margin:16px 16px 0;padding:12px;gap:12px}
   .pg-model.phone .pg-manual .hd{font-size:13px;flex-wrap:wrap}
   .pg-model.phone .pg-manual .hd .clip{font-size:12.5px;max-width:none}
-  .pg-model.phone .pg-outrow .l,.pg-model.phone .pg-manual .note .l{font-size:13px}
-  .pg-model.phone .pg-outbtn{height:48px}
-  .pg-model.phone .pg-outbtn .n{font-size:14px}
+  .pg-model.phone .pg-outrow .top .l,.pg-model.phone .pg-manual .note .l{font-size:13px}
+  .pg-model.phone .pg-outrow .top{flex-direction:column;align-items:stretch;gap:8px}
+  .pg-model.phone .pg-outrow .cs-seg{height:36px;font-size:13.5px}
   .pg-model.phone .pg-manual .note textarea{font-size:16px;padding:10px 12px}
   .pg-model.phone .pg-slot{width:72px}
   .pg-model.phone .pg-slot.video{width:64px}

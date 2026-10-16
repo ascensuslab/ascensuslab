@@ -2,9 +2,9 @@
 
 // "Do manually" — the Playground's parts (slice M1, 2026-10-16; the brief §2). ModelPage.tsx owns the state; these draw:
 //   ManualHeadView   the hand-off's block above the prompt: "Do manually" · her avatar + name · the clip ("@handle · 0:11";
-//                    "Preparing the clip…" while our copy is made), the Outfit row (her default ★, the Library's outfits
-//                    with their one-line description — H4's displayNameOf —, None, Own clothes, Library…), the note to
-//                    the agent (→ the workflow's `extra`, as the Copy sheet's note)
+//                    "Preparing the clip…" while our copy is made), the Outfit row — the Copy sheet's control: Auto (the
+//                    Haiku pick on open; her ★ default wins) · Pick… (the Library window) · Own clothes · None —, the note
+//                    to the agent (→ the workflow's `extra`, as the Copy sheet's note)
 //   PrepareButton    "Prepare with… ▾" beside Reset (desktop footer): Wan 3.0 · Seedance 2.5 — only the workflow whose
 //                    model is the page's model enabled, the other greyed "switch the model first"
 //   PrepareLineView  under it: "Preparing with Wan 3.0…" · "Prepared with Wan 3.0 · run 5e35 · $0.0049  Open the run" + the
@@ -15,12 +15,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import Sheet, { PopoverMenu } from "@/components/shell/Sheet";
-import { clock } from "@/components/trending/copy/copyModel";
+import { PopoverMenu } from "@/components/shell/Sheet";
+import { CS_COPY, OUTFIT_MODES, clock, outfitWords, type OutfitMode, type PickState } from "@/components/trending/copy/copyModel";
 import { MANUAL_COPY, runHref, type PrepareItem } from "@/components/playground/manualView";
 
 export type OutfitRowItem = { id: string; url: string; name: string };
-export type OutfitChoice = { kind: "item"; id: string; url: string; name: string } | { kind: "none" } | { kind: "own" } | { kind: "library" };
 export type PrepState =
   | { state: "idle" }
   | { state: "running"; label: string }
@@ -76,101 +75,113 @@ function useFixedMenu(btn: RefObject<HTMLElement | null>, cls: string): [MenuAt 
   return [at, toggle, () => setAt(null)];
 }
 
-// ── the Outfit row ───────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the Outfit row (Daniel 2026-10-16: "it should be a selection, it should open the wardrobe" — the Copy sheet's control) ─
+/** Auto (the Haiku pick on open — her ★ default outfit wins when she has one) · Pick… (the Library window on the
+ *  wardrobe's outfits) · Own clothes · None — no list, no scrolling popover anywhere in the row */
 export type OutfitRowProps = {
-  /** the outfit in the form now (null = none) */
-  current: { url: string; name: string } | null;
-  /** None / Own clothes when there is no outfit picture */
-  mode: "none" | "own";
-  defaultOutfit: OutfitRowItem | null;
-  /** the Library's outfits (null = not read yet) */
-  outfits: OutfitRowItem[] | null;
-  onOpen: () => void;
-  onChoose: (c: OutfitChoice) => void;
+  mode: OutfitMode;
+  /** Auto's value: her ★ default outfit (no call), else the pick's state (null = not asked yet) */
+  auto: { kind: "default"; outfit: OutfitRowItem } | { kind: "pick"; pick: PickState | null };
+  /** Pick…'s outfit (chosen in the Library) */
+  byHand: OutfitRowItem | null;
+  onMode: (m: OutfitMode) => void;
+  onTryAgain: () => void;
+  onLibrary: () => void;
   phone: boolean;
 };
+/** "Auto · <description cut at 60>" (the route names the outfit by its description already; cut again for safety) */
+const cut60 = (s: string) => (s.length > 60 ? `${s.slice(0, 59).trimEnd()}…` : s);
 
-/** the outfit menu's list (pure render — the goldens draw it) */
-export function OutfitListView({ current, mode, defaultOutfit, outfits, onChoose }: Omit<OutfitRowProps, "onOpen" | "phone">) {
-  const rows = (outfits ?? []).filter((o) => o.id !== defaultOutfit?.id);
-  const item = (o: OutfitRowItem, star: boolean) => (
-    <button key={o.id} type="button" role="option" aria-selected={current?.url === o.url} className={`opt${current?.url === o.url ? " on" : ""}`} onClick={() => onChoose({ kind: "item", ...o })} data-outfit={o.id}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="th" src={thumbUrl(o.url, 64)} alt="" draggable={false} onError={thumbFallback} />
-      <span className="tx">
-        <span className="n">{o.name}</span>
-        {star && (
-          <span className="m">
-            <span className="star">
-              {MANUAL_COPY.star} {MANUAL_COPY.outfitDefault}
-            </span>
-          </span>
-        )}
-      </span>
-    </button>
-  );
-  return (
-    <div className="pg-slotlist" role="listbox" aria-label={MANUAL_COPY.outfit} data-outfit-menu>
-      {defaultOutfit && item(defaultOutfit, true)}
-      {rows.map((o) => item(o, false))}
-      {outfits === null && <span className="wait">…</span>}
-      <span className="sep" aria-hidden />
-      <button type="button" role="option" aria-selected={!current && mode === "none"} className={`act${!current && mode === "none" ? " on" : ""}`} onClick={() => onChoose({ kind: "none" })} data-outfit="none">
-        {MANUAL_COPY.outfitNone}
-      </button>
-      <button type="button" role="option" aria-selected={!current && mode === "own"} className={`act${!current && mode === "own" ? " on" : ""}`} onClick={() => onChoose({ kind: "own" })} data-outfit="own">
-        {MANUAL_COPY.outfitOwn}
-      </button>
-      <button type="button" className="act" onClick={() => onChoose({ kind: "library" })} data-outfit="library">
-        {MANUAL_COPY.library}
-      </button>
+export function OutfitRowView(p: OutfitRowProps) {
+  const labels = p.phone ? CS_COPY.modesPhone : CS_COPY.modes;
+  const thumb = (o: { url: string; name: string } | null) => (
+    <div className={`cs-ofit${o ? " on" : ""}`}>
+      {o && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={thumbUrl(o.url, 200)} alt={o.name} onError={thumbFallback} />
+      )}
     </div>
   );
-}
-
-function OutfitRow(p: OutfitRowProps) {
-  const btn = useRef<HTMLButtonElement>(null);
-  const [at, toggle, closeMenu] = useFixedMenu(btn, "pg-outmenu");
-  const [sheet, setSheet] = useState(false);
-  const choose = (c: OutfitChoice) => {
-    closeMenu();
-    setSheet(false);
-    p.onChoose(c);
-  };
-  const open = () => {
-    p.onOpen();
-    if (p.phone) setSheet(true);
-    else toggle("down", 340);
-  };
-  const words = p.current ? p.current.name : p.mode === "own" ? MANUAL_COPY.outfitOwn : MANUAL_COPY.outfitNone;
-  const sub = p.current ? null : p.mode === "own" ? MANUAL_COPY.outfitOwnText : MANUAL_COPY.outfitNoneText;
-  const list = <OutfitListView current={p.current} mode={p.mode} defaultOutfit={p.defaultOutfit} outfits={p.outfits} onChoose={choose} />;
+  let block: ReactNode;
+  if (p.mode === "auto" && p.auto.kind === "default") {
+    block = (
+      <div className="cs-auto" data-pick="default">
+        {thumb(p.auto.outfit)}
+        <div className="cs-aside">
+          <span className="h">{CS_COPY.pickedHead(cut60(p.auto.outfit.name))}</span>
+          <span className="r mute">
+            {MANUAL_COPY.star} {MANUAL_COPY.outfitDefault}
+          </span>
+        </div>
+      </div>
+    );
+  } else if (p.mode === "auto" && p.auto.kind === "pick") {
+    const pick = p.auto.pick;
+    const w = outfitWords("auto", pick, null);
+    const reading = !pick || pick.kind === "reading";
+    block = (
+      <div className="cs-auto" data-pick={pick?.kind ?? "reading"}>
+        {thumb(pick?.kind === "picked" ? pick.outfit : null)}
+        <div className="cs-aside">
+          <span className="h">{pick?.kind === "picked" ? CS_COPY.pickedHead(cut60(pick.outfit.name)) : w.head}</span>
+          <span className={`r${w.muted ? " mute" : ""}`}>{w.line}</span>
+          <div className="cs-again">
+            <button type="button" className="cs-ol" disabled={reading} onClick={p.onTryAgain} data-try-again>
+              {CS_COPY.tryAgain}
+            </button>
+            <span className="cost">{p.phone ? CS_COPY.pickCostPhone : CS_COPY.pickCost}</span>
+          </div>
+        </div>
+      </div>
+    );
+  } else if (p.mode === "pick") {
+    block = (
+      <div className={p.byHand ? "cs-auto" : "cs-mtext"} data-pick={p.byHand ? "hand" : "none"}>
+        {p.byHand && thumb(p.byHand)}
+        <div className={p.byHand ? "cs-aside" : "l"}>
+          {p.byHand ? (
+            <>
+              <span className="h">{CS_COPY.byHandHead(cut60(p.byHand.name))}</span>
+              <span className="r mute">{CS_COPY.byHandLine}</span>
+            </>
+          ) : (
+            CS_COPY.modeText.pick
+          )}
+          {p.byHand && (
+            <div className="cs-again">
+              <button type="button" className="cs-lib" onClick={p.onLibrary} data-open-library>
+                {CS_COPY.openLibrary}
+              </button>
+            </div>
+          )}
+        </div>
+        {!p.byHand && (
+          <button type="button" className="cs-lib" onClick={p.onLibrary} data-open-library>
+            {CS_COPY.openLibrary}
+          </button>
+        )}
+      </div>
+    );
+  } else {
+    block = (
+      <div className="cs-mtext">
+        <span className="l">{p.mode === "own" ? CS_COPY.modeText.own : CS_COPY.modeText.none}</span>
+      </div>
+    );
+  }
   return (
     <div className="pg-outrow" data-field="outfit">
-      <span className="l">{MANUAL_COPY.outfit}</span>
-      <button ref={btn} type="button" className="pg-outbtn" aria-haspopup="listbox" aria-expanded={!!at || sheet} onClick={open} data-outfit-btn>
-        {p.current ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className="th" src={thumbUrl(p.current.url, 64)} alt="" draggable={false} onError={thumbFallback} />
-        ) : (
-          <span className="th none" aria-hidden />
-        )}
-        <span className="tx">
-          <span className="n">{words}</span>
-          {sub && <span className="s">{sub}</span>}
-        </span>
-        <Caret />
-      </button>
-      {at && (
-        <div className="pg-menu pg-outmenu pg-slotmenu hl-pop" style={at}>
-          {list}
+      <div className="top">
+        <span className="l">{MANUAL_COPY.outfit}</span>
+        <div className="cs-seg" role="radiogroup" aria-label={MANUAL_COPY.outfit}>
+          {OUTFIT_MODES.map((m) => (
+            <button key={m} type="button" role="radio" aria-checked={p.mode === m} className={p.mode === m ? "on" : undefined} onClick={() => p.onMode(m)} data-mode={m}>
+              {labels[m]}
+            </button>
+          ))}
         </div>
-      )}
-      {sheet && (
-        <Sheet title={MANUAL_COPY.outfit} onClose={() => setSheet(false)} tall>
-          {list}
-        </Sheet>
-      )}
+      </div>
+      {block}
     </div>
   );
 }
@@ -210,7 +221,7 @@ export function ManualHeadView({ character, clip, error, outfit, note, onNote, p
           {error ?? (clip ? `${clip.handle} · ${clock(clip.seconds)}` : MANUAL_COPY.preparingClip)}
         </span>
       </div>
-      {outfit && <OutfitRow {...outfit} />}
+      {outfit && <OutfitRowView {...outfit} />}
       <div className="note">
         <span className="l">{MANUAL_COPY.note}</span>
         <textarea rows={2} value={note} placeholder={MANUAL_COPY.notePlaceholder} aria-label={MANUAL_COPY.note} maxLength={1000} onChange={(e) => onNote(e.target.value)} />

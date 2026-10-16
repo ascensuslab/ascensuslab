@@ -463,3 +463,17 @@ export function withOutfit(cur: unknown, old: string | null, url: string | null,
   });
   return [...without.slice(0, at + 1), url, ...without.slice(at + 1)];
 }
+
+// ── the Outfit row's Auto (Daniel 2026-10-16: "there should be add outfit automatically here too") ──────────────────
+type PickLike = { kind: "reading" } | { kind: "picked"; outfit: { id: string; url: string; name: string } } | { kind: "failed"; reason: string };
+/** Auto's value: her ★ default outfit wins (no call); else the Haiku pick (the Copy sheet's — null = not asked yet) */
+export function autoOutfitOf<P extends PickLike>(def: { id: string; url: string; name: string } | null, pick: P | null): { kind: "default"; outfit: { id: string; url: string; name: string } } | { kind: "pick"; pick: P | null } {
+  return def ? { kind: "default", outfit: def } : { kind: "pick", pick };
+}
+/** the outfit picture Auto puts in the form: her default, the landed pick, else none (a failed pick falls back to None) */
+export function autoUrlOf(a: ReturnType<typeof autoOutfitOf>): string | null {
+  if (a.kind === "default") return a.outfit.url;
+  return a.pick?.kind === "picked" ? a.pick.outfit.url : null;
+}
+/** Auto asks for the pick (once) only when she has no default outfit and nothing was asked yet */
+export const autoNeedsPickOf = (a: ReturnType<typeof autoOutfitOf>): boolean => a.kind === "pick" && !a.pick;
