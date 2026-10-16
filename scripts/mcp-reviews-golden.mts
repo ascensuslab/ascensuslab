@@ -36,7 +36,7 @@ const U = "11111111-1111-4111-8111-111111111111";
 const ELENA = "22222222-2222-4222-8222-222222222222";
 const S3 = "https://storage.realstagram.ai";
 /** tools other Hairline slices register beside A1 (named, so a stray one still fails the count) */
-const OTHER_SLICES = ["export_zip", "list_agency_names"];
+const OTHER_SLICES = ["export_zip", "list_agency_names", "list_account_types"];
 
 const db = new FakeDb();
 db.tables.characters.push({ id: ELENA, user_id: U, name: "Elena/Valentine" });

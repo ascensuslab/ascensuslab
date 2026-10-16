@@ -316,6 +316,53 @@ notes + patch `opus5-changes/2026-10-14-trending-hub/h2/`. Pure model: `src/comp
   (an 11 s reel: `Seedance 2.5 · 11 s × $0.30` $3.31 · the Gemini lines ≈ $0.30 estimated, ≈ $0.13 measured); a reel over 30 s is
   trimmed to its first 30 s.
 
+## Account types (AT1, 2026-10-16)
+The agency's spec, verbatim: `docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md`. Brief, notes and patch:
+`opus5-changes/2026-10-16-account-types/`. Built from the spec in Hairline, with no designer round (Daniel's call).
+Read-only toward the agency.
+- **What it is**: an account type is the agency's category of accounts used as inspiration ("viral seedance reels",
+  "Biker girl"). Each holds its accounts and the models that use it. `GET /api/v1/account-types` answers the whole list
+  (21 on 2026-10-16, all US). `/api/v1/profiles` now also sends `account_types: [{ id, name }]` on each profile.
+- **Tables** (`supabase/phase-bd-account-types.sql`; select for signed-in users, writes service role only):
+  - `trending_account_types`: pk = the agency's uuid (unchanged by a rename). It holds `position`, `models`,
+    `notion_url`, `profiles` (as received), `links` (links_not_imported), the agency's stamps, `seen_at` and `raw`.
+  - `trending_profiles.account_types` (jsonb, null = not sent).
+  - `trending_sync` has a new kind, `account_types`.
+- **Sync** (`src/lib/trending/accountTypes.ts`):
+  - The answer is read defensively. A type without a uuid id is skipped with one log line, and a bad handle is dropped.
+  - `planAccountTypes` upserts by id and **deletes the ids a full answer no longer carries** (the spec's rule). An answer
+    without the list deletes nothing.
+  - Every sync writes one `trending_sync` row (counts, `cursor = { deleted, skipped, synced_at }`, the words on a failure).
+  - The Trigger schedule `trending-account-types` (`src/trigger/trendingAccountTypes.ts`) runs every 10 minutes, one at a
+    time. **It needs a Trigger deploy.**
+  - The daily reconcile's profiles step stores `account_types` (`store.profileColumns`).
+- **Refresh when opened**: `GET /api/trending/account-types` → `source.accountTypes()`.
+  - Store source: `accountTypesFresh`. When the table's newest `seen_at` is older than 10 minutes, it syncs first. Only one
+    sync runs per instance (a second caller joins it), none while another instance's unfinished sync is under 30 s old,
+    and agency calls have a 15 s timeout. A failed sync answers the table as it is.
+  - Agency source: reads live. Mock: a fixed list of 3.
+- **Profiles' tags**: the stored `profiles()` joins the account-types table by network + handle, unioned with the ids
+  `/profiles` named, and takes the names from the table. A rename or a delete therefore shows on the tags as fast as in the
+  section. If the table is empty, `/profiles`' own list is used.
+- **UI** (`TrendingAccountTypes.tsx`, `trendingModel.ts` "Account types"):
+  - A third scope: Trending ∣ Profiles ∣ Account types (`?view=types`). The phone's second bar has the same three.
+  - Meta: `{n} account types · {m} accounts` (the distinct accounts across the types).
+  - Filter row: Country `All ∣ US ∣ FR` (`country`), Model ▾ (`model` = the agency's spelling; one row per character when
+    D14 maps it), the search (`q`, a name or an @handle, client-side) and the count. `type=<id>` shows one type, opened,
+    with an Account type ▾ to clear it.
+  - Blocks start closed. Within a country they follow `position`, and the countries are sections when Country = All.
+    Header: chevron · name · `{n} accounts · {reels} reels` · model chips (our character's when mapped) · `Notion ↗`.
+  - Cards look like the Profiles cards and add a status chip: ready = none; `downloading` and `not followed` are muted.
+    `in_notion: false` adds a muted `removed`.
+  - An account in `/profiles` takes its counts, avatar, name and status from there (the spec). A `not_followed` card is
+    not clickable. Any other card opens the library, whose crumb goes back to Account types.
+  - Profiles: tags on each card (and in a library's crumb). A tag opens `?view=types&type=<id>`. An Account type ▾ filter
+    (`account_type=<id>`) is on the row and in the phone sheet.
+  - Empty states: "No account types yet" / "Nothing matches".
+- **MCP**: `list_account_types {country?, model?, full?}` returns the table, compact.
+- **Goldens**: `trending:store-golden` (i), `trending:ui-golden` (l), `mcp:read-golden` AT1. Walk:
+  `design/showcase/hairline-at1-walk.mjs`.
+
 ## Open
 Adam: confirm the `models_done` PATCH contract; make `not_done_by` filter (ours is behind `NOT_DONE_BY_FILTER = false`);
 CORS on the media host (then zips go direct, no copy); who/when a mark was made; profiles "mark as posted" per model.

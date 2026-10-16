@@ -5,6 +5,7 @@
 // Env names (values never logged): TRENDING_API_URL, TRENDING_API_KEY (agency.ts), TRENDING_SOURCE (agency | store — T1).
 
 import type {
+  AccountTypesAnswer,
   TrendingItem,
   TrendingMeta,
   TrendingPage,
@@ -53,8 +54,16 @@ export interface TrendingHighlightsSource {
   profileHighlights(handle: string, q: { network?: string; maxAgeMs?: number }): Promise<TrendingProfileHighlights | null>;
 }
 
-/** what getSource answers: the feed and the highlights */
-export type TrendingFeed = TrendingSource & TrendingHighlightsSource;
+/** Account types (AT1, 2026-10-16 — docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md): the agency's categories of accounts.
+ *  Beside TrendingSource for the same reason as the highlights (the MCP golden's fake TrendingSource stays as it is). The
+ *  stored source answers the table (synced first when older than 10 minutes — accountTypes.ts accountTypesFresh), the
+ *  agency source reads GET /api/v1/account-types live, the mock a small fixed list. In the section's order. */
+export interface TrendingAccountTypesSource {
+  accountTypes(): Promise<AccountTypesAnswer>;
+}
+
+/** what getSource answers: the feed, the highlights, the account types */
+export type TrendingFeed = TrendingSource & TrendingHighlightsSource & TrendingAccountTypesSource;
 
 /** The source for this user's request: the agency when TRENDING_API_URL AND TRENDING_API_KEY are set
  *  (the URL alone can't be called — Fable, 2026-09-30: the URL landed in .env.local before Adam's key), else the mock.

@@ -238,7 +238,22 @@ export function readProfile(v: unknown): TrendingProfile | null {
     expected_count: expected != null && expected > 0 ? Math.round(expected) : null,
     // the agency models it is assigned to (U6, 2026-10-12): passed through as the names are read, only when sent
     ...(Array.isArray(o.models) ? { models: readNames(o.models) } : {}),
+    // its account types (AT1, 2026-10-16: /profiles sends [{ id, name }]): passed through, only when sent
+    ...(Array.isArray(o.account_types) ? { account_types: readTypeRefs(o.account_types) } : {}),
   };
+}
+
+/** a profile's account types: [{ id, name }] with a usable id (1–64 of letters, digits, -), deduped by id, ≤ 50 */
+export function readTypeRefs(v: unknown): TrendingRef[] {
+  const out: TrendingRef[] = [];
+  for (const x of Array.isArray(v) ? v : []) {
+    const o = obj(x);
+    const id = str(o.id).trim();
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(id) || out.some((r) => r.id === id)) continue;
+    out.push({ id, name: str(o.name).trim().slice(0, 120) || id });
+    if (out.length >= 50) break;
+  }
+  return out;
 }
 
 function readHighlightMedia(v: unknown): TrendingHighlightMedia | null {

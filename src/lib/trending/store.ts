@@ -260,6 +260,8 @@ export function profileColumns(p: TrendingProfile, raw: unknown) {
     last_check_at: p.last_check_at,
     status: p.status,
     models: p.models ?? null,
+    // AT1 (phase-bd): [{ id, name }] as /profiles sends; null = the answer did not carry it
+    account_types: p.account_types ?? null,
     models_updated_at: stamp(o.models_updated_at),
     agency_updated_at: stamp(o.updated_at),
     raw: o,

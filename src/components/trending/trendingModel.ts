@@ -19,7 +19,7 @@
 
 import { runShortId } from "@/lib/displayIds";
 import { keysOfItem } from "@/lib/trending/marks";
-import type { TrendingCopy, TrendingItem, TrendingProfile } from "@/lib/trending/types";
+import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef } from "@/lib/trending/types";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
 
 // ── copy (verbatim from CHANGES; the few words it does not draw are marked "not drawn") ─────────────────────────────
@@ -114,6 +114,39 @@ export const TR_COPY = {
   // not drawn (the Feed's empty words, 2026-10-07)
   nothing: "Nothing here",
   reload: "Reload",
+  // Account types (AT1, 2026-10-16 — opus5-changes/2026-10-16-account-types/BRIEF.md §3; the agency's spec
+  // docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md "UI to build"; no designer round — Daniel's call)
+  accountTypes: "Account types",
+  viewsAll: "Trending, profiles or account types",
+  /** the meta line: "21 account types · 96 accounts" */
+  typesMeta: (types: number, accounts: number) =>
+    `${types.toLocaleString("en-US")} account ${types === 1 ? "type" : "types"} · ${accounts.toLocaleString("en-US")} ${accounts === 1 ? "account" : "accounts"}`,
+  typesCount: (n: number) => `${n.toLocaleString("en-US")} account ${n === 1 ? "type" : "types"}`,
+  /** a block's header: "{n} accounts · {reels} reels" (the spec: "number of accounts, total reels") */
+  typeStats: (accounts: number, reels: number) =>
+    `${accounts.toLocaleString("en-US")} ${accounts === 1 ? "account" : "accounts"} · ${reels.toLocaleString("en-US")} ${reels === 1 ? "reel" : "reels"}`,
+  country: "Country",
+  allCountries: "All countries",
+  model: "Model",
+  allModels: "All models",
+  modelTip: "Model · the account types its model uses",
+  search: "Search",
+  searchPlaceholder: "Name or @handle",
+  accountType: "Account type",
+  allAccountTypes: "All account types",
+  accountTypeTip: "Account type · the agency's category of accounts",
+  removed: "removed",
+  removedTip: "Removed from the agency's page — kept in this account type",
+  downloading: "downloading",
+  notFollowed: "not followed",
+  notFollowedTip: "Not followed yet — no reel or post history to open",
+  notion: "Notion ↗",
+  openType: (name: string) => `Open ${name}`,
+  closeType: (name: string) => `Close ${name}`,
+  openAccount: (handle: string) => `Open @${handle.replace(/^@/, "")}'s library`,
+  typeTag: (name: string) => `Account type ${name}`,
+  noTypes: "No account types yet",
+  nothingMatches: "Nothing matches",
 } as const;
 
 /** the platforms drawn as logos (README §7: "Instagram or TikTok glyph"; never the word on a tile) */
@@ -457,15 +490,20 @@ export const ADDED_PROFILES = "profile";
 
 export type LibKind = "reels" | "posts" | "highlights";
 export type LibFilters = { kind: LibKind; status: TrStatus; character: string | null };
-export type ProfFilters = { network: Platform | null; country: string | null; character: string | null };
+/** `accountType` (AT1): a profile in that account type (its stored `account_types`) — `account_type=<id>` (the spec's) */
+export type ProfFilters = { network: Platform | null; country: string | null; character: string | null; accountType?: string | null };
+/** Account types (AT1): `country` (US | FR …), `model` (an agency model name — the URL keeps the agency's spelling), `q` (the
+ *  search: a type's name or an account's @handle, client-side), `type` (one account type by id — a profile's tag) */
+export type TypeFilters = { country: string | null; model: string | null; q: string; type: string | null };
 
-export type TrView = "reels" | "profiles" | "library";
+export type TrView = "reels" | "profiles" | "types" | "library";
 export type TrUrl = {
   view: TrView;
   profile: { handle: string; network?: string } | null;
   tr: TrFilters;
   lib: LibFilters;
   prof: ProfFilters;
+  types: TypeFilters;
   /** the URL named the character (an id or "all"); else the page's default (the last used — §1 "Defaults") */
   characterGiven: boolean;
 };
@@ -483,7 +521,8 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
   const handle = (sp.get("profile") ?? "").trim().replace(/^@/, "");
   const pnet = (sp.get("network") ?? "").toLowerCase();
   const profile = HANDLE.test(handle) ? { handle, ...(NETWORK.test(pnet) ? { network: pnet } : {}) } : null;
-  const view: TrView = profile ? "library" : sp.get("view") === "profiles" || sp.get("scope") === "profiles" ? "profiles" : "reels";
+  const v = sp.get("view") ?? sp.get("scope");
+  const view: TrView = profile ? "library" : v === "profiles" ? "profiles" : v === "types" ? "types" : "reels";
   const ch = (sp.get("character") ?? "").trim();
   const characterGiven = ch === "all" || ID.test(ch);
   const character = ch === "all" ? null : ID.test(ch) ? ch : lastCharacter;
@@ -501,8 +540,24 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
   };
   const kind = sp.get("kind");
   const lib: LibFilters = { kind: kind === "posts" || kind === "highlights" ? kind : "reels", status: statusOfParam(sp.get("status"), "all"), character };
-  const prof: ProfFilters = { network: view === "profiles" ? platformParam(sp.get("network")) : null, country: countryParam(sp.get("country")), character: ch === "all" || !ID.test(ch) ? null : ch };
-  return { view, profile, tr, lib, prof, characterGiven };
+  const at = (sp.get("account_type") ?? "").trim();
+  const prof: ProfFilters = {
+    network: view === "profiles" ? platformParam(sp.get("network")) : null,
+    country: countryParam(sp.get("country")),
+    character: ch === "all" || !ID.test(ch) ? null : ch,
+    // only when named (the earlier pins of the Profiles URL hold the three fields)
+    ...(ID.test(at) ? { accountType: at.toLowerCase() } : {}),
+  };
+  const model = (sp.get("model") ?? "").trim().slice(0, 80);
+  const type = (sp.get("type") ?? "").trim();
+  const types: TypeFilters = {
+    country: countryParam(sp.get("country")),
+    model: model || null,
+    q: (sp.get("q") ?? "").slice(0, 80),
+    // `type` is Trending's Reels / Carousels too — only an id here (a uuid never reads as "carousels")
+    type: view === "types" && ID.test(type) && !/^carousels?$/.test(type) ? type.toLowerCase() : null,
+  };
+  return { view, profile, tr, lib, prof, types, characterGiven };
 }
 
 /** Trending's filters → the query string (defaults left out; the character always named once chosen — "all" or the id) */
@@ -523,6 +578,16 @@ export function profSearch(f: ProfFilters): string {
   if (f.network) sp.set("network", f.network);
   if (f.country) sp.set("country", f.country);
   if (f.character) sp.set("character", f.character);
+  if (f.accountType) sp.set("account_type", f.accountType);
+  return sp.toString();
+}
+/** Account types' filters → "view=types&…" (the search kept as typed) */
+export function typesSearch(f: TypeFilters): string {
+  const sp = new URLSearchParams({ view: "types" });
+  if (f.country) sp.set("country", f.country);
+  if (f.model) sp.set("model", f.model);
+  if (f.q) sp.set("q", f.q);
+  if (f.type) sp.set("type", f.type);
   return sp.toString();
 }
 /** a library → "profile=…[&network=…][&kind=…][&status=…]&character=…" (status All by default, like the agency) */
@@ -575,8 +640,9 @@ export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter
   rows.filter((r) => f.status === "all" || statusOfRow(r, c) === f.status).sort(newest);
 
 /** the filters that differ from the defaults (the phone's Filter badge, §8 — the prototype counts a chosen character) */
-export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof">): number {
-  if (view === "profiles") return +!!u.prof.network + +!!u.prof.country + +!!u.prof.character;
+export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> & { types?: TypeFilters }): number {
+  if (view === "profiles") return +!!u.prof.network + +!!u.prof.country + +!!u.prof.character + +!!u.prof.accountType;
+  if (view === "types") return u.types ? +!!u.types.country + +!!u.types.model + +!!u.types.q.trim() + +!!u.types.type : 0;
   if (view === "library") return +(u.lib.status !== "all") + +!!u.lib.character;
   const f = u.tr;
   return +(f.type !== "reel") + +!!f.country + +(f.status !== "todo") + +!!f.network + +(f.tags.length > 0) + +!!f.character + +!!f.addedBy;
@@ -632,6 +698,8 @@ export type ProfileCard = {
   /** "+1 new" — only when the agency's numbers say it (its answer carries none today: null, the part left out) */
   fresh: string | null;
   character: OurCharacter | null;
+  /** its account types as tags (AT1) — [] when none / not said */
+  types: TrendingRef[];
 };
 export function profileCardOf(p: TrendingProfile, index: Map<string, OurCharacter>, now: number, fresh: number | null = null): ProfileCard {
   const pf = platformOf(p.network);
@@ -647,10 +715,183 @@ export function profileCardOf(p: TrendingProfile, index: Map<string, OurCharacte
     stats: TR_COPY.profileStats(p.reel_count, p.post_count, ageShort(p.last_check_at, now)),
     fresh: fresh !== null && fresh > 0 ? TR_COPY.fresh(fresh) : null,
     character: characterOfProfile(p, index),
+    types: p.account_types ?? [],
   };
 }
 export const profilePasses = (card: ProfileCard, f: ProfFilters): boolean =>
-  (!f.network || card.platform === f.network) && (!f.country || card.region === f.country) && (!f.character || card.character?.id === f.character);
+  (!f.network || card.platform === f.network) &&
+  (!f.country || card.region === f.country) &&
+  (!f.character || card.character?.id === f.character) &&
+  (!f.accountType || card.types.some((t) => t.id === f.accountType));
+
+/** the Profiles row's "Account type ▾" choices: every account type a loaded profile carries, by name (AT1) */
+export function profileTypeChoices(profiles: readonly Pick<TrendingProfile, "account_types">[] | null | undefined): TrendingRef[] {
+  const m = new Map<string, TrendingRef>();
+  for (const p of profiles ?? []) for (const t of p.account_types ?? []) if (!m.has(t.id)) m.set(t.id, t);
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+}
+
+// ── Account types (AT1, 2026-10-16 — BRIEF §3; the agency's spec "UI to build") ──────────────────────────────────────
+// One collapsible block per account type (closed by default), ordered by `position` within a country, the countries as
+// sections when Country = All. A block's header: the name, "{n} accounts · {reels} reels", the model chips (our character
+// when D14 maps the agency's name — the agency's name otherwise), Notion ↗. Its body: one card per account, the Profiles
+// card's parts + a status badge. An account the agency follows (in /profiles) takes ITS counts, avatar (our copy), name and
+// status — the spec: "Profile counts and statuses keep coming from /api/v1/profiles"; an account not in /profiles answers
+// as the type lists it (not_followed, most likely).
+
+/** a model chip: our character's (its avatar + name) when one carries the agency's name, else the agency's name */
+export type ModelChip = { key: string; label: string; avatar: string | null; character: OurCharacter | null };
+export const modelChipOf = (name: string, index: Map<string, OurCharacter>): ModelChip => {
+  const c = index.get(name.trim().toLowerCase()) ?? null;
+  return { key: name, label: c ? c.name : name, avatar: c?.avatar ?? null, character: c };
+};
+/** a type's chips — one per character (two agency names of one character draw one chip), in the agency's order */
+export function modelChipsOf(models: readonly string[], index: Map<string, OurCharacter>): ModelChip[] {
+  const out: ModelChip[] = [];
+  for (const n of models) {
+    const c = modelChipOf(n, index);
+    if (!out.some((x) => (c.character ? x.character?.id === c.character.id : !x.character && x.key.toLowerCase() === c.key.toLowerCase()))) out.push(c);
+  }
+  return out;
+}
+
+/** the Model ▾ choices: the values of `models` across the list, one per character (its agency names together) or per
+ *  unmapped name; `key` = the first agency spelling seen (the URL value), `names` = every spelling it stands for */
+export type ModelChoice = ModelChip & { names: string[] };
+export function modelChoicesOf(types: readonly Pick<AccountType, "models">[], index: Map<string, OurCharacter>): ModelChoice[] {
+  const out: ModelChoice[] = [];
+  for (const t of types)
+    for (const n of t.models) {
+      const c = modelChipOf(n, index);
+      const hit = out.find((x) => (c.character ? x.character?.id === c.character.id : !x.character && x.key.toLowerCase() === n.toLowerCase()));
+      if (hit) {
+        if (!hit.names.some((x) => x.toLowerCase() === n.toLowerCase())) hit.names.push(n);
+      } else out.push({ ...c, names: [n] });
+    }
+  return out.sort((a, b) => +!a.character - +!b.character || a.label.localeCompare(b.label, "en", { sensitivity: "base" }));
+}
+/** the choice a `model=` value names (any of its spellings, case aside), else null */
+export const modelChoiceOf = (choices: readonly ModelChoice[], model: string | null): ModelChoice | null =>
+  model ? (choices.find((c) => c.names.some((n) => n.toLowerCase() === model.toLowerCase())) ?? null) : null;
+
+/** one account in a block */
+export type AccountCard = {
+  key: string;
+  handle: string;
+  network: string;
+  at: string;
+  name: string;
+  avatar: string | null;
+  platform: Platform | null;
+  platformName: string;
+  /** "48 reels · 12 posts" */
+  stats: string;
+  reels: number;
+  /** "ready" | "downloading" | "not_followed" | … */
+  status: string;
+  /** the muted chip — none for ready ("free of noise") */
+  badge: string | null;
+  /** in_notion false → the muted "removed" tag */
+  removed: boolean;
+  /** a click opens its library — never when not_followed */
+  open: boolean;
+};
+/** the followed profiles by `network:handle` (lower case) */
+const followedKey = (network: string, handle: string) => `${network}:${handle.toLowerCase()}`;
+export function accountCardOf(a: AccountTypeProfile, followed: TrendingProfile | null): AccountCard {
+  const status = (followed?.status || a.status || "ready").toLowerCase();
+  const reels = followed ? followed.reel_count : a.reel_count;
+  const posts = followed ? followed.post_count : a.post_count;
+  const pf = platformOf(a.network);
+  return {
+    key: followedKey(a.network, a.handle),
+    handle: a.handle,
+    network: a.network,
+    at: `@${a.handle}`,
+    name: followed?.name || a.name,
+    avatar: followed?.avatar_url ?? a.avatar_url,
+    platform: pf,
+    platformName: pf ? PLATFORM_NAME[pf] : a.network,
+    stats: TR_COPY.profileStats(reels, posts, null),
+    reels,
+    status,
+    badge: status === "ready" ? null : status === "not_followed" ? TR_COPY.notFollowed : status === "downloading" ? TR_COPY.downloading : status.replace(/_/g, " "),
+    removed: !a.in_notion,
+    open: status !== "not_followed",
+  };
+}
+
+export type TypeBlock = {
+  id: string;
+  name: string;
+  country: string;
+  /** "{n} accounts · {reels} reels" */
+  stats: string;
+  chips: ModelChip[];
+  notion: string | null;
+  cards: AccountCard[];
+};
+export type TypeSection = { country: string; label: string; blocks: TypeBlock[] };
+
+export function typeBlockOf(t: AccountType, index: Map<string, OurCharacter>, followed: ReadonlyMap<string, TrendingProfile>): TypeBlock {
+  const cards = t.profiles.map((a) => accountCardOf(a, followed.get(followedKey(a.network, a.handle)) ?? null));
+  return {
+    id: t.id,
+    name: t.name,
+    country: t.country,
+    stats: TR_COPY.typeStats(cards.length, cards.reduce((n, c) => n + c.reels, 0)),
+    chips: modelChipsOf(t.models, index),
+    notion: t.notion_url,
+    cards,
+  };
+}
+
+/** the search: a type's name, or one of its accounts' @handle (a leading @ ignored), case aside */
+export function typeMatchesSearch(t: Pick<AccountType, "name" | "profiles">, q: string): boolean {
+  const s = q.trim().toLowerCase();
+  if (!s) return true;
+  const h = s.replace(/^@/, "");
+  return t.name.toLowerCase().includes(s) || (!!h && t.profiles.some((p) => p.handle.toLowerCase().includes(h)));
+}
+/** every filter: the type by id, the country, the model (any spelling of the chosen character / name), the search */
+export function typePasses(t: AccountType, f: TypeFilters, choice: ModelChoice | null): boolean {
+  const names = choice ? choice.names : f.model ? [f.model] : null;
+  return (
+    (!f.type || t.id === f.type) &&
+    (!f.country || t.country === f.country) &&
+    (!names || t.models.some((m) => names.some((n) => n.toLowerCase() === m.toLowerCase()))) &&
+    typeMatchesSearch(t, f.q)
+  );
+}
+
+/** what the section shows: the blocks the filters leave, the countries as sections (one section when a country is
+ *  chosen — its label then unused), `position` ascending within */
+export function typeSectionsOf(types: readonly AccountType[], f: TypeFilters, index: Map<string, OurCharacter>, profiles: readonly TrendingProfile[] | null | undefined): TypeSection[] {
+  const followed = new Map<string, TrendingProfile>();
+  for (const p of profiles ?? []) if (!followed.has(followedKey(p.network, p.handle))) followed.set(followedKey(p.network, p.handle), p);
+  const choice = modelChoiceOf(modelChoicesOf(types, index), f.model);
+  const order = regionsOf(types.map((t) => t.country));
+  const shown = types.filter((t) => typePasses(t, f, choice));
+  const sections: TypeSection[] = [];
+  for (const c of [...order, ...(shown.some((t) => !t.country) ? [""] : [])]) {
+    const blocks = shown
+      .filter((t) => t.country === c)
+      .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name))
+      .map((t) => typeBlockOf(t, index, followed));
+    if (blocks.length) sections.push({ country: c, label: c ? regionName(c) : "", blocks });
+  }
+  return sections;
+}
+
+/** the meta's counts: the types, and the distinct accounts across them (network + handle) */
+export function typesMetaOf(types: readonly Pick<AccountType, "profiles">[]): { types: number; accounts: number } {
+  const seen = new Set<string>();
+  for (const t of types) for (const p of t.profiles) seen.add(followedKey(p.network, p.handle));
+  return { types: types.length, accounts: seen.size };
+}
+
+/** the Country choices: US and FR always (the spec's two), then any other code the list carries */
+export const typeCountriesOf = (types: readonly Pick<AccountType, "country">[]): string[] => regionsOf(["US", "FR", ...types.map((t) => t.country)]);
 
 // ── Select mode and the set bar (§2, §7 "Select", §8; slice H3, 2026-10-14) ───────────────────────────────────────────
 // A mode, not always-on checkboxes. Only reels are selectable (carousels: not this round — §2, §10 "Carousels"). The

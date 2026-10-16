@@ -474,5 +474,156 @@ section("(h) the copier (storeCopy.copyStored) with a fake copy + a fake admin")
   check("h: changed meanwhile → not marked done (left pending for its own task)", [s3.changed, r.copy_status], [1, "pending"]);
 }
 
+section("(i) account types (AT1): the reader, the full-answer rule, the sync row, the refresh, the profiles' tags");
+{
+  const AT = await import("@/lib/trending/accountTypes");
+  const { readProfile } = await import("@/lib/trending/shape");
+  const { profileColumns } = await import("@/lib/trending/store");
+  const ID1 = "c131c122-3267-450e-8d13-91f4542378a6";
+  const ID2 = "0f6a0f1e-0000-4000-8000-000000000002";
+  const ID3 = "0f6a0f1e-0000-4000-8000-000000000003";
+  // the spec's example answer, verbatim, + a second US type, an FR one, and three rows the reader must refuse / repair
+  const answer = {
+    account_types: [
+      {
+        id: ID1, name: "viral seedance reels", country: "US", position: 0, models: ["Aria", "Elena", "Katzu"], notion_url: "https://www.notion.so/...",
+        profiles: [{ handle: "aiko.afterparty", network: "instagram", status: "ready", in_notion: true, added_at: "2026-10-16T01:00:01.263Z", name: "aikoto min kimmy", avatar_url: "https://x.example/_avatar.jpg", reel_count: 120, post_count: 30 }],
+        links_not_imported: [], created_at: "2026-10-16T01:00:01.263Z", updated_at: "2026-10-16T02:00:01.384Z",
+      },
+      { id: ID2.toUpperCase(), name: "Biker girl", country: "us", position: 2, models: ["Valentine", "valentine"], profiles: [{ handle: "@moto.mia", network: "TikTok", status: "not_followed", in_notion: false }, { handle: "moto.mia", network: "tiktok" }, { handle: "bad handle!" }], links_not_imported: ["https://www.instagram.com/reel/AB/", "not a url"] },
+      { id: ID3, name: "fille d'à côté", country: "FR", position: 0, models: [], profiles: [] },
+      { id: "not-a-uuid", name: "skipped" },
+      { name: "no id" },
+      { id: ID1, name: "a repeat" },
+    ],
+    synced_at: { US: "2026-10-16T04:20:00.000Z", FR: "2026-10-16T04:20:00.000Z", bogus: "x" },
+  };
+  const read = AT.readAccountTypes(answer);
+  check("i: the readable types, in the answer's order; a non-uuid id / no id / a repeat skipped with the reason", [read.entries.map((e) => e.type.id), read.skipped.map((x) => x.reason), read.full], [[ID1, ID2, ID3], ["no uuid id", "no uuid id", "a repeated id"], true]);
+  check("i: the spec's example read field by field", read.entries[0].type, {
+    id: ID1, name: "viral seedance reels", country: "US", position: 0, models: ["Aria", "Elena", "Katzu"], notion_url: "https://www.notion.so/...",
+    profiles: [{ handle: "aiko.afterparty", network: "instagram", status: "ready", in_notion: true, added_at: "2026-10-16T01:00:01.263Z", name: "aikoto min kimmy", avatar_url: "https://x.example/_avatar.jpg", reel_count: 120, post_count: 30 }],
+    links: [], created_at: "2026-10-16T01:00:01.263Z", updated_at: "2026-10-16T02:00:01.384Z",
+  });
+  const t2 = read.entries[1].type;
+  check("i: repaired: the id lower-cased, the country upper-cased, a model repeat once, an account once (the @ off, the network lower-cased), a bad handle dropped, in_notion false kept, the defaults", [t2.id, t2.country, t2.models, t2.profiles.map((p) => [p.handle, p.network, p.status, p.in_notion, p.reel_count]), t2.links, t2.notion_url], [ID2, "US", ["Valentine"], [["moto.mia", "tiktok", "not_followed", false, 0]], ["https://www.instagram.com/reel/AB/"], null]);
+  check("i: synced_at kept per country (a bad key dropped)", read.synced_at, { US: "2026-10-16T04:20:00.000Z", FR: "2026-10-16T04:20:00.000Z" });
+  check("i: an answer without the list is NOT a full answer", AT.readAccountTypes({ error: "x" }).full, false);
+  check("i: the section's order: US, FR, then by position", AT.sortAccountTypes([{ country: "FR", position: 0, name: "f" }, { country: "US", position: 2, name: "b" }, { country: "DE", position: 0, name: "d" }, { country: "US", position: 0, name: "a" }]).map((t) => t.name), ["a", "b", "f", "d"]);
+
+  // the plan: a rename keeps the row, an absent id is deleted, unchanged counted
+  const rowOf = (e: (typeof read.entries)[number], over: Partial<import("@/lib/trending/accountTypes").AccountTypeRow> = {}) => ({ ...AT.accountTypeColumns(e.type, e.raw), seen_at: "2026-10-16T07:00:00.000Z", ...over });
+  const GONE = "0f6a0f1e-0000-4000-8000-0000000000ff";
+  const prev = [
+    rowOf(read.entries[0], { agency_updated_at: "2026-10-16T02:00:01.384+00:00" }),
+    rowOf(read.entries[1], { name: "Biker girls (old name)" }),
+    { ...rowOf(read.entries[2]), id: GONE, name: "deleted on the agency's side" },
+  ];
+  const plan = AT.planAccountTypes(prev, read, NOW);
+  check("i: plan — upsert every listed id; the renamed one changed (same row); the absent id deleted; Postgres' +00:00 stamp = the agency's Z", [plan.upserts.map((r) => [r.id, r.name]), plan.deleteIds, plan.new, plan.changed, plan.unchanged], [[[ID1, "viral seedance reels"], [ID2, "Biker girl"], [ID3, "fille d'à côté"]], [GONE], 1, 1, 1]);
+  check("i: plan — seen_at bumped on every row, first_seen_at on the new one only", [plan.upserts.every((r) => r.seen_at === NOW), plan.upserts.map((r) => "first_seen_at" in r)], [true, [false, false, true]]);
+  check("i: plan — not a full answer → nothing deleted", AT.planAccountTypes(prev, { entries: [], full: false }, NOW).deleteIds, []);
+  check("i: plan — a full EMPTY answer deletes them all (the spec: absent = deleted)", AT.planAccountTypes(prev, { entries: [], full: true }, NOW).deleteIds.length, 3);
+
+  // the sync against a small fake admin: one trending_sync row, the upsert, the delete; a failure → the words, a throw
+  type R = Record<string, unknown>;
+  const tables: Record<string, R[]> = { trending_account_types: prev.map((r) => ({ ...r })), trending_sync: [] };
+  const ops: string[] = [];
+  const admin = {
+    from(table: string) {
+      const rows = () => (tables[table] ??= []);
+      const fs: ((r: R) => boolean)[] = [];
+      let op = "select";
+      let payload: R | R[] | null = null;
+      let single = false;
+      const b = {
+        select: () => b,
+        insert: (p: R) => ((op = "insert"), (payload = p), b),
+        upsert: (p: R[]) => ((op = "upsert"), (payload = p), b),
+        update: (p: R) => ((op = "update"), (payload = p), b),
+        delete: () => ((op = "delete"), b),
+        eq: (c: string, v: unknown) => (fs.push((r) => r[c] === v), b),
+        in: (c: string, v: unknown[]) => (fs.push((r) => v.includes(r[c])), b),
+        is: (c: string, v: null) => (fs.push((r) => (r[c] ?? null) === v), b),
+        not: (c: string) => (fs.push((r) => r[c] != null), b),
+        gte: (c: string, v: string) => (fs.push((r) => Date.parse(String(r[c])) >= Date.parse(v)), b),
+        order: () => b,
+        limit: () => b,
+        single: () => ((single = true), b),
+        then(res: (v: { data: unknown; error: null }) => void) {
+          const m = rows().filter((r) => fs.every((f) => f(r)));
+          if (op === "select") return res({ data: m.map((r) => ({ ...r })), error: null });
+          if (op === "insert") {
+            const r = { id: `sync-${rows().length + 1}`, started_at: NOW, finished_at: null, ...(payload as R) };
+            rows().push(r);
+            ops.push(`insert ${table} ${(payload as R).kind}`);
+            return res({ data: single ? { id: r.id } : null, error: null });
+          }
+          if (op === "update") {
+            for (const r of m) Object.assign(r, payload);
+            return res({ data: null, error: null });
+          }
+          if (op === "delete") {
+            tables[table] = rows().filter((r) => !m.includes(r));
+            ops.push(`delete ${table} ${m.length}`);
+            return res({ data: null, error: null });
+          }
+          for (const p of payload as R[]) {
+            const had = rows().find((r) => r.id === p.id);
+            if (had) Object.assign(had, p);
+            else rows().push({ ...p });
+          }
+          ops.push(`upsert ${table} ${(payload as R[]).length}`);
+          return res({ data: null, error: null });
+        },
+      };
+      return b;
+    },
+  } as unknown as SupabaseClient;
+  const asked: string[] = [];
+  const logs: string[] = [];
+  const s1 = await AT.syncAccountTypes(admin, { get: async (path) => (asked.push(path), answer), now: () => Date.parse(NOW), log: (l) => logs.push(l) });
+  check("i: sync — one GET of the full list (no since), read-only", asked, ["/api/v1/account-types"]);
+  check("i: sync — the counts; the table = the answer (renamed in place, the absent one gone)", [s1.seen, s1.new, s1.changed, s1.deleted, s1.skipped, tables.trending_account_types.map((r) => [r.id, r.name]).sort()], [3, 1, 1, 1, 3, [[ID3, "fille d'à côté"], [ID2, "Biker girl"], [ID1, "viral seedance reels"]].sort()]);
+  const sync = tables.trending_sync[0];
+  check("i: sync — the trending_sync row: kind account_types, the counts, the cursor, finished, no error", [sync.kind, sync.items_seen, sync.items_new, sync.items_changed, sync.copies_queued, sync.cursor, sync.finished_at, sync.error ?? null], ["account_types", 3, 1, 1, 0, { deleted: [GONE], skipped: 3, synced_at: { US: "2026-10-16T04:20:00.000Z", FR: "2026-10-16T04:20:00.000Z" } }, NOW, null]);
+  check("i: sync — one log line for the skipped rows, one for the counts", [logs.length, /skipped 3 of 6/.test(logs[0] ?? ""), /3 listed · 1 new · 1 changed · 1 deleted/.test(logs[1] ?? "")], [2, true, true]);
+  check("i: sync — new rows written apart (first_seen_at), the delete by id", ops.filter((o) => !o.startsWith("insert")), ["upsert trending_account_types 1", "upsert trending_account_types 2", "delete trending_account_types 1"]);
+  let threw = "";
+  await AT.syncAccountTypes(admin, { get: async () => ({ nope: true }), now: () => Date.parse(NOW), log: () => {} }).catch((e: Error) => (threw = e.message));
+  const s2 = tables.trending_sync[1];
+  check("i: sync — an answer without the list → throws, the row has the words, nothing deleted", [threw, s2.error, s2.finished_at, tables.trending_account_types.length], ["the agency's answer carried no account_types list", "the agency's answer carried no account_types list", NOW, 3]);
+
+  // the refresh: fresh → the table, no sync; stale → one sync, then the table; a failed sync → the table as it is
+  for (const r of tables.trending_account_types) r.seen_at = NOW;
+  tables.trending_sync.length = 0;
+  let syncs = 0;
+  const fake = async () => (syncs++, { syncId: "x", seen: 0, new: 0, changed: 0, deleted: 0, skipped: 0, ms: 0, error: null });
+  const fresh = await AT.accountTypesFresh(admin, { now: () => Date.parse(NOW) + 9 * 60_000, sync: fake, canSync: () => true });
+  check("i: refresh — 9 min old → the table, no sync, in the section's order", [syncs, fresh.synced, fresh.types.map((t) => t.name), fresh.as_of], [0, false, ["viral seedance reels", "Biker girl", "fille d'à côté"], NOW]);
+  const stale = await AT.accountTypesFresh(admin, { now: () => Date.parse(NOW) + 11 * 60_000, sync: fake, canSync: () => true });
+  check("i: refresh — 11 min old → one sync first", [syncs, stale.synced], [1, true]);
+  const two = await Promise.all([1, 2].map(() => AT.accountTypesFresh(admin, { now: () => Date.parse(NOW) + 11 * 60_000, sync: async () => (await new Promise((r) => setTimeout(r, 20)), fake()), canSync: () => true })));
+  check("i: refresh — two at once on one server → ONE sync", [syncs, two.every((x) => x.synced)], [2, true]);
+  tables.trending_sync.push({ id: "other", kind: "account_types", started_at: new Date(Date.parse(NOW) + 11 * 60_000 - 5_000).toISOString(), finished_at: null });
+  const busy = await AT.accountTypesFresh(admin, { now: () => Date.parse(NOW) + 11 * 60_000, sync: fake, canSync: () => true });
+  check("i: refresh — another server's sync started 5 s ago → none here, the table", [syncs, busy.synced, busy.types.length], [2, false, 3]);
+  tables.trending_sync.length = 0;
+  const down = await AT.accountTypesFresh(admin, { now: () => Date.parse(NOW) + 11 * 60_000, sync: async () => { throw new Error("The agency feed didn't answer within 15 s."); }, canSync: () => true });
+  check("i: refresh — a failed sync → the table as it is", [down.synced, down.types.length], [false, 3]);
+  const mock = await AT.accountTypesFresh(admin, { now: () => Date.parse(NOW) + 11 * 60_000, sync: fake, canSync: () => false });
+  check("i: refresh — no agency configured → never a sync", [syncs, mock.synced], [2, false]);
+
+  // the profiles: /profiles' account_types read + stored; the tags joined from the table
+  const rawP = { handle: "moto.mia", network: "tiktok", name: "Mia", reel_count: 3, account_types: [{ id: ID2, name: "Biker girl" }, { id: ID2, name: "repeat" }, { id: "bad id!", name: "x" }, { name: "no id" }] };
+  const p = readProfile(rawP)!;
+  check("i: readProfile — account_types [{id, name}], a repeat once, a bad id dropped; absent when not sent", [p.account_types, "account_types" in readProfile({ handle: "x" })!], [[{ id: ID2, name: "Biker girl" }], false]);
+  check("i: profileColumns — account_types stored; null when not carried", [profileColumns(p, rawP).account_types, profileColumns(readProfile({ handle: "x" })!, {}).account_types], [[{ id: ID2, name: "Biker girl" }], null]);
+  const listed = (await AT.storedAccountTypes(admin)).types;
+  check("i: tags — the table's name (a rename shows), a membership the profile did not name added, a deleted type dropped", AT.profileTypesOf({ handle: "moto.mia", network: "tiktok", account_types: [{ id: ID2, name: "Biker girls (old name)" }, { id: GONE, name: "deleted" }] }, listed), [{ id: ID2, name: "Biker girl" }]);
+  check("i: tags — by membership alone (handle case aside, the network must match)", [AT.profileTypesOf({ handle: "AIKO.afterparty", network: "instagram" }, listed), AT.profileTypesOf({ handle: "aiko.afterparty", network: "tiktok" }, listed)], [[{ id: ID1, name: "viral seedance reels" }], undefined]);
+  check("i: tags — an empty table → /profiles' own", AT.profileTypesOf({ handle: "x", network: "instagram", account_types: [{ id: GONE, name: "kept" }] }, []), [{ id: GONE, name: "kept" }]);
+}
+
 console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);
 process.exit(fail ? 1 : 0);

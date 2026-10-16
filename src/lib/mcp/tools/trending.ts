@@ -37,7 +37,7 @@ import { isOwnStorageUrl } from "@/lib/media";
 import { doneFor } from "@/lib/trending/format";
 import { HANDLE_RE, ITEM_ID_RE, NETWORK_RE, readQuery } from "@/lib/trending/shape";
 import { getSource, TrendingSourceError, type TrendingSource } from "@/lib/trending/source";
-import { MAX_MODEL_NAME, MAX_MODELS_DONE, TRENDING_MAX_LIMIT, type TrendingItem } from "@/lib/trending/types";
+import { MAX_MODEL_NAME, MAX_MODELS_DONE, TRENDING_MAX_LIMIT, type AccountType, type AccountTypesAnswer, type TrendingItem } from "@/lib/trending/types";
 
 type Obj = Record<string, unknown>;
 
@@ -51,8 +51,34 @@ export type TrendingDeps = {
   copyJobs?: (admin: SupabaseClient) => CopyJobStore;
   /** E2: run work after the answer (absent = next/server after()) */
   background?: (work: () => Promise<unknown>) => void;
+  /** AT1: the account types (absent = the user's source — the store's table, synced when older than 10 minutes) */
+  accountTypes?: (userId: string) => Promise<AccountTypesAnswer>;
 };
 const DEPS: TrendingDeps = { source: getSource, copy: copyItemMedia };
+const accountTypesOf = (deps: TrendingDeps, userId: string): Promise<AccountTypesAnswer> => (deps.accountTypes ?? ((u) => getSource(u).accountTypes()))(userId);
+
+/** AT1 (2026-10-16): an account type as the agent reads it — compact: the counts, the models, each account's handle /
+ *  network / status (+ removed: true when in_notion is false); `full` adds every account's name, counts and the links */
+export function accountTypeView(t: AccountType, full = false): Obj {
+  return {
+    id: t.id,
+    name: t.name,
+    country: t.country,
+    position: t.position,
+    models: t.models,
+    accounts: t.profiles.length,
+    reels: t.profiles.reduce((n, p) => n + p.reel_count, 0),
+    ...(t.notion_url ? { notion_url: t.notion_url } : {}),
+    profiles: t.profiles.map((p) => ({
+      handle: p.handle,
+      network: p.network,
+      status: p.status,
+      ...(p.in_notion ? {} : { removed: true }),
+      ...(full ? { name: p.name, reel_count: p.reel_count, post_count: p.post_count, added_at: p.added_at } : {}),
+    })),
+    ...(full ? { links: t.links, created_at: t.created_at, updated_at: t.updated_at } : {}),
+  };
+}
 
 const MOCK_NOTE =
   "source \"mock\": the agency's API is not configured on this server — these items are a stand-in built from the user's own storage.";
@@ -466,6 +492,11 @@ export const TRENDING_SHAPES = {
   },
   list_profiles: {},
   list_agency_names: {},
+  list_account_types: {
+    country: z.string().regex(/^[A-Za-z]{2}$/).optional().describe('Only this country\'s, e.g. "US", "FR".'),
+    model: modelName.optional().describe("Only the account types this model uses (the agency's name, e.g. \"Elena\"; case aside)."),
+    full: z.boolean().optional().describe("true = every account's name, counts and added_at, and the type's links. Default: compact."),
+  },
   list_profile_library: {
     handle: z.string().min(1).max(65).describe('The profile\'s handle from list_profiles, with or without the @, e.g. "@anna.fit".'),
     kind: z.enum(["reels", "posts"]).default("reels").describe('"reels" (videos, default) or "posts" (photos and carousels).'),
@@ -654,6 +685,29 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
           ...(notListed.length ? { not_on_agency_list: notListed } : {}),
           as_of: got.as_of,
         });
+      }),
+  );
+
+  // AT1 (2026-10-16 — docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md): the Account types section as a tool
+  server.registerTool(
+    "list_account_types",
+    {
+      title: "List account types",
+      description:
+        "The agency's account types — its categories of accounts used as inspiration — by country, in the agency's order. Each: " +
+        "id, name, country, position, models (the agency's model names), accounts, reels, notion_url, profiles [{handle, network, " +
+        "status (\"ready\", \"downloading\" or \"not_followed\" = no history to open), removed: true when the agency took it off its " +
+        "page}]. An account's reels / posts: list_profile_library. Free, reads only.",
+      inputSchema: TRENDING_SHAPES.list_account_types,
+      annotations: { readOnlyHint: true },
+    },
+    async (args) =>
+      answer("list_account_types", async () => {
+        const got = await accountTypesOf(deps, ctx.userId);
+        const country = args.country?.toUpperCase();
+        const model = args.model?.trim().toLowerCase();
+        const list = got.account_types.filter((t) => (!country || t.country === country) && (!model || t.models.some((m) => m.toLowerCase() === model)));
+        return withSource(got.source, { account_types: list.map((t) => accountTypeView(t, !!args.full)), count: list.length, as_of: got.as_of });
       }),
   );
 

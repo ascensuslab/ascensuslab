@@ -12,6 +12,8 @@
 // Phone: the same parts 1-up (padding 14px 12px; avatar 48, handle 15/600, name 13, stats 13, For 22 / 13.5,
 // "Open library" 44 high).
 // Data: useProfiles (GET /api/trending/profiles, again on window focus).
+// AT1 (2026-10-16): under the stats, the profile's account types as small tags (TypeTags) — a click opens the Account types
+// scope filtered by that id (?view=types&type=<id>).
 
 import { useEffect, useState } from "react";
 import type { TrendingProfile, TrendingProfilesAnswer, TrendingSourceKind } from "@/lib/trending/types";
@@ -56,8 +58,22 @@ function Av({ src, cls }: { src: string | null; cls: string }) {
   return src ? <img className={cls} src={src} alt="" loading="lazy" /> : <i className={cls} />;
 }
 
+/** a profile's account types as small tags (AT1, 2026-10-16): a click = the Account types scope filtered by that id */
+export function TypeTags({ types, onType }: { types: readonly { id: string; name: string }[]; onType?: (id: string) => void }) {
+  if (!types.length) return null;
+  return (
+    <span className="tr-ttags">
+      {types.map((t) => (
+        <button key={t.id} type="button" className="tr-ttag" data-type-tag={t.id} aria-label={TR_COPY.typeTag(t.name)} title={TR_COPY.typeTag(t.name)} onClick={() => onType?.(t.id)}>
+          {t.name}
+        </button>
+      ))}
+    </span>
+  );
+}
+
 /** the cards (desktop 3-up, the phone 1-up — the CSS decides) */
-export function ProfileCards({ cards, onOpen }: { cards: readonly { card: ProfileCard; profile: TrendingProfile }[]; onOpen: (p: TrendingProfile) => void }) {
+export function ProfileCards({ cards, onOpen, onType }: { cards: readonly { card: ProfileCard; profile: TrendingProfile }[]; onOpen: (p: TrendingProfile) => void; onType?: (id: string) => void }) {
   return (
     <div className="tr-pcards">
       {cards.map(({ card: c, profile: p }) => (
@@ -81,6 +97,7 @@ export function ProfileCards({ cards, onOpen }: { cards: readonly { card: Profil
             {c.stats}
             {c.fresh && <span className="fr"> · {c.fresh}</span>}
           </span>
+          <TypeTags types={c.types} onType={onType} />
           <div className="for">
             {c.character ? (
               <>

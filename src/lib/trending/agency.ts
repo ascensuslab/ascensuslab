@@ -36,6 +36,7 @@ import type { TrendingFeed } from "@/lib/trending/source";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { inLibrary, inTrendingTab, querySearch, readHighlights, readItem, readMeta, readProfile, type SkipReason } from "@/lib/trending/shape";
 import { parallel } from "@/lib/parallel";
+import { readAccountTypes, sortAccountTypes } from "@/lib/trending/accountTypes";
 import type {
   TrendingItem,
   TrendingPage,
@@ -300,6 +301,15 @@ export function agencySource(): TrendingFeed {
     profileReels: (handle, q) => library("reels", handle, q),
     profilePosts: (handle, q) => library("posts", handle, q),
     profileHighlights: highlights,
+    // AT1 (2026-10-16): the full list, live (404 = the agency has none → an empty list); read-only
+    async accountTypes() {
+      const a = await call("GET", "/api/v1/account-types");
+      if (a.status === 404) return { account_types: [], source: "agency", as_of: new Date().toISOString() };
+      if (a.status !== 200 || !a.data) fail(a, "account types");
+      const read = readAccountTypes(a.data);
+      if (read.skipped.length) console.info(`trending (agency): skipped ${read.skipped.length} account types (no uuid id)`);
+      return { account_types: sortAccountTypes(read.entries.map((e) => e.type)), source: "agency", as_of: new Date().toISOString() };
+    },
     async setModelsDone(id, names) {
       // Fable's contract, pending Adam's word (2026-09-30): PATCH { models_done } replaces the list. A 400 /
       // 422 is his validation — its text goes to the page verbatim.

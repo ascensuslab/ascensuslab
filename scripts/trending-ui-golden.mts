@@ -433,5 +433,82 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(k) the phone's toast: '3 copies queued' + 'History'; one copy", [strip(renderToStaticMarkup(h(QueuedToast, { n: 3, run: BATCH, phone: true }))), />1 copy queued</.test(renderToStaticMarkup(h(QueuedToast, { n: 1, run: null, phone: false })))], [`<div class="tr-toast ph" role="status" data-toast="true"><span class="t">3 copies queued</span><a class="go" href="/history?run=${BATCH}">History</a></div>`, true]);
 }
 
+// (l) Account types (AT1, 2026-10-16 — BRIEF §3; the agency's spec "UI to build")
+{
+  const M = await import("@/components/trending/trendingModel");
+  const { TypeBlockView, AccountCardView, AccountTypeList, TypeSearch } = await import("@/components/trending/TrendingAccountTypes");
+  const { TypeTags } = await import("@/components/trending/TrendingProfiles");
+  const T1 = "c131c122-3267-450e-8d13-91f4542378a6";
+  const T2 = "0f6a0f1e-0000-4000-8000-000000000002";
+  const T3 = "0f6a0f1e-0000-4000-8000-000000000003";
+  const acc = (handle: string, status: string, over: Record<string, unknown> = {}) => ({ handle, network: "instagram", status, in_notion: true, added_at: null, name: handle, avatar_url: null, reel_count: 10, post_count: 2, ...over });
+  const types = [
+    { id: T2, name: "Biker girl", country: "US", position: 1, models: ["Katzu"], notion_url: null, profiles: [acc("moto.mia", "not_followed", { network: "tiktok", reel_count: 0, post_count: 0 })], links: [], created_at: null, updated_at: null },
+    { id: T3, name: "fille d'à côté", country: "FR", position: 0, models: ["Elsa"], notion_url: null, profiles: [acc("lena.moves", "ready")], links: [], created_at: null, updated_at: null },
+    { id: T1, name: "viral seedance reels", country: "US", position: 0, models: ["Valentine", "Elena", "Elsa"], notion_url: "https://www.notion.so/x", profiles: [acc("lena.moves", "downloading"), acc("nora.night", "downloading", { in_notion: false, reel_count: 7, post_count: 1 }), acc("june.out", "not_followed")], links: [], created_at: null, updated_at: null },
+  ];
+  // lena.moves is followed (/profiles: 48 reels · 12 posts, ready) — its counts and status win over the type's copy
+  const followed = [prof("lena.moves", ["Valentine"], { post_count: 12, status: "ready" })];
+  const all: import("@/components/trending/trendingModel").TypeFilters = { country: null, model: null, q: "", type: null };
+
+  // the URL
+  check("(l) URL: view=types → the scope; country · model · q · type read; a uuid type never reads as Carousels", [rd("view=types").view, rd(`view=types&country=us&model=Elena&q=%40moto&type=${T1.toUpperCase()}`).types, rd(`view=types&type=${T1}`).tr.type], ["types", { country: "US", model: "Elena", q: "@moto", type: T1 }, "reel"]);
+  check("(l) URL: Trending's type=carousels stays Trending's; outside the scope no type filter", [rd("type=carousels").tr.type, rd(`type=${T1}`).types.type, rd("view=types&type=carousels").types.type], ["carousel", null, null]);
+  check("(l) URL: typesSearch both ways", [M.typesSearch({ country: "US", model: "Elena", q: "moto", type: T1 }), rd(M.typesSearch({ country: "US", model: "Elena", q: "moto", type: T1 })).types, M.typesSearch(all)], [`view=types&country=US&model=Elena&q=moto&type=${T1}`, { country: "US", model: "Elena", q: "moto", type: T1 }, "view=types"]);
+  check("(l) URL: the Profiles' account_type (the spec's ?account_type=<id>) both ways; absent = not in the filters", [M.profSearch({ network: null, country: null, character: null, accountType: T2 }), rd(`view=profiles&account_type=${T2}`).prof.accountType, "accountType" in rd("view=profiles").prof], [`view=profiles&account_type=${T2}`, T2, false]);
+  check("(l) the phone's Filter badge: country + model + search + type; Profiles + the account type", [M.filterBadge("types", { ...rd(""), types: { country: "US", model: "Elena", q: " x ", type: T1 } }), M.filterBadge("types", { ...rd(""), types: { ...all, q: "  " } }), M.filterBadge("profiles", { ...rd(`view=profiles&account_type=${T2}`) })], [4, 0, 1]);
+
+  // the model chips and the Model ▾ choices (D14: our character when mapped, the agency's name otherwise)
+  check("(l) chips: Valentine + Elsa = ONE Elena/Valentine chip (with its avatar); Elena unmapped = a plain chip", M.modelChipsOf(types[2].models, index).map((c) => [c.label, c.avatar, !!c.character]), [["Elena/Valentine", "https://storage.realstagram.ai/e.jpg", true], ["Elena", null, false]]);
+  const choices = M.modelChoicesOf(types, index);
+  check("(l) Model ▾: one row per character (its spellings together), then the unmapped names, by label", choices.map((c) => [c.key, c.label, c.names]), [["Elsa", "Elena/Valentine", ["Elsa", "Valentine"]], ["Elena", "Elena", ["Elena"]], ["Katzu", "Katzu", ["Katzu"]]]);
+  check("(l) Model ▾: a URL value in any spelling names its row", [M.modelChoiceOf(choices, "valentine")?.label, M.modelChoiceOf(choices, "nobody"), M.modelChoiceOf(choices, null)], ["Elena/Valentine", null, null]);
+
+  // the cards
+  const c1 = M.accountCardOf(types[2].profiles[0], followed[0]);
+  const c2 = M.accountCardOf(types[2].profiles[1], null);
+  const c3 = M.accountCardOf(types[2].profiles[2], null);
+  check("(l) a followed account: /profiles' counts + status (the spec) → ready, no badge, opens", [c1.stats, c1.status, c1.badge, c1.open, c1.removed], ["48 reels · 12 posts", "ready", null, true, false]);
+  check("(l) downloading → the muted 'downloading' chip, opens; in_notion false → 'removed'", [c2.badge, c2.open, c2.removed, c2.stats], ["downloading", true, true, "7 reels · 1 post"]);
+  check("(l) not_followed → 'not followed', never opens", [c3.badge, c3.open], ["not followed", false]);
+  const strip = (x: string) => x.replace(/<svg[\s\S]*?<\/svg>/g, "");
+  const card2 = strip(renderToStaticMarkup(h(AccountCardView, { c: c2, onOpen: () => {} })));
+  check("(l) the card markup: a button 'Open @nora.night's library', the Profiles card's parts, the two muted chips", card2, '<button type="button" class="tr-pcard tr-acard" data-handle="nora.night" data-status="downloading" aria-label="Open @nora.night&#x27;s library"><div class="who"><i class="av"></i><div class="tx"><div class="l1"><span class="pf" role="img" aria-label="Instagram"></span><span class="h">@nora.night</span></div><span class="n">nora.night</span></div></div><span class="st">7 reels · 1 post</span><span class="bd"><span class="tr-badge" data-status="downloading">downloading</span><span class="tr-badge rm" data-removed="true" title="Removed from the agency&#x27;s page — kept in this account type">removed</span></span></button>');
+  const card3 = strip(renderToStaticMarkup(h(AccountCardView, { c: c3, onOpen: () => {} })));
+  check("(l) not followed: a plain div (not clickable), its chip's tooltip", [card3.startsWith('<div class="tr-pcard tr-acard off"'), /<button/.test(card3), /title="Not followed yet — no reel or post history to open">not followed</.test(card3)], [true, false, true]);
+  check("(l) ready: no chip at all (free of noise)", /tr-badge/.test(renderToStaticMarkup(h(AccountCardView, { c: c1, onOpen: () => {} }))), false);
+
+  // the sections and the blocks
+  const secs = M.typeSectionsOf(types, all, index, followed);
+  check("(l) Country = All: the countries as sections (US, FR), position ascending within", secs.map((x) => [x.country, x.label, x.blocks.map((b) => b.name)]), [["US", "United States", ["viral seedance reels", "Biker girl"]], ["FR", "France", ["fille d'à côté"]]]);
+  const b0 = secs[0].blocks[0];
+  check("(l) a block's header: '{n} accounts · {reels} reels' (the followed account's own count), the chips, Notion", [b0.stats, b0.chips.map((c) => c.label), b0.notion], ["3 accounts · 65 reels", ["Elena/Valentine", "Elena"], "https://www.notion.so/x"]);
+  check("(l) one of each: 'account', 'reel'", TR_COPY.typeStats(1, 1), "1 account · 1 reel");
+  const pick = (f: Partial<import("@/components/trending/trendingModel").TypeFilters>) => M.typeSectionsOf(types, { ...all, ...f }, index, followed).flatMap((x) => x.blocks.map((b) => b.id));
+  check("(l) filters: country · model (Elena: only the types whose models include Elena — the spec's acceptance) · the character's spellings · search by name / @handle · the type", [pick({ country: "FR" }), pick({ model: "Elena" }), pick({ model: "Valentine" }), pick({ q: "BIKER" }), pick({ q: "@june" }), pick({ q: "nobody" }), pick({ type: T2 })], [[T3], [T1], [T1, T3], [T2], [T1], [], [T2]]);
+  check("(l) the meta: '21 account types · 96 accounts' — the distinct accounts across the types", [TR_COPY.typesMeta(21, 96), M.typesMetaOf(types), TR_COPY.typesMeta(1, 1)], ["21 account types · 96 accounts", { types: 3, accounts: 4 }, "1 account type · 1 account"]);
+  check("(l) the Country control: All · US · FR always (the spec's two), any other code after", [M.typeCountriesOf([]), M.typeCountriesOf([{ country: "DE" }])], [["US", "FR"], ["US", "FR", "DE"]]);
+  check("(l) the empty words", [TR_COPY.noTypes, TR_COPY.nothingMatches], ["No account types yet", "Nothing matches"]);
+
+  const closed = strip(renderToStaticMarkup(h(TypeBlockView, { b: b0, open: false, onToggle: () => {}, onOpen: () => {} })));
+  check("(l) a block CLOSED (the default): the disclosure (aria-expanded false), name · stats · chips, Notion ↗ — no cards", [/aria-expanded="false" aria-label="Open viral seedance reels"/.test(closed), /<span class="nm">viral seedance reels<\/span><span class="ct">3 accounts · 65 reels<\/span><span class="chips"><span class="tr-mchip ch" data-model="Valentine"><img class="av" src="https:\/\/storage.realstagram.ai\/e.jpg" alt="" loading="lazy"\/><span class="l">Elena\/Valentine<\/span><\/span><span class="tr-mchip" data-model="Elena"><span class="l">Elena<\/span><\/span><\/span>/.test(closed), /<a class="nt" href="https:\/\/www.notion.so\/x" target="_blank" rel="noopener noreferrer">Notion ↗<\/a>/.test(closed), /tr-acard/.test(closed)], [true, true, true, false]);
+  const opened = renderToStaticMarkup(h(TypeBlockView, { b: b0, open: true, onToggle: () => {}, onOpen: () => {} }));
+  check("(l) a block OPEN: aria-expanded true, 'Close …', its three cards", [/class="tr-type open"/.test(opened), /aria-expanded="true" aria-label="Close viral seedance reels"/.test(opened), (opened.match(/class="tr-pcard tr-acard/g) ?? []).length], [true, true, 3]);
+  const list = renderToStaticMarkup(h(AccountTypeList, { sections: secs, sectioned: true, open: new Set([T2]), onToggle: () => {}, onOpen: () => {} }));
+  check("(l) the list: the country headings with their counts, only the opened block's cards", [[...list.matchAll(/<h2 class="tr-tysh">([^<]+)<span class="n">(\d+)<\/span><\/h2>/g)].map((m) => `${m[1]}=${m[2]}`), (list.match(/class="tr-pcard tr-acard/g) ?? []).length, /data-type="0f6a0f1e-0000-4000-8000-000000000002"><div class="tr-tyh"><button type="button" class="tg" aria-expanded="true"/.test(list)], [["United States=2", "France=1"], 1, true]);
+  check("(l) one country chosen: no headings", /tr-tysh/.test(renderToStaticMarkup(h(AccountTypeList, { sections: M.typeSectionsOf(types, { ...all, country: "US" }, index, followed), sectioned: false, open: new Set<string>(), onToggle: () => {}, onOpen: () => {} }))), false);
+  check("(l) the search box: 'Name or @handle', 16 px on the phone (the class)", [strip(renderToStaticMarkup(h(TypeSearch, { value: "mo", onChange: () => {} }))), /class="tr-search ph"/.test(renderToStaticMarkup(h(TypeSearch, { value: "", onChange: () => {}, phone: true })))], ['<label class="tr-search" data-control="search"><input type="search" placeholder="Name or @handle" aria-label="Search" spellCheck="false" autoComplete="off" value="mo"/></label>', true]);
+
+  // the Profiles: each card's account types as tags; the Account type ▾ filter
+  const pt = [prof("lena.moves", ["Valentine"], { account_types: [{ id: T1, name: "viral seedance reels" }, { id: T3, name: "fille d'à côté" }] }), prof("maya.daily", [], { account_types: [] }), prof("jules.fit", undefined)];
+  const ptc = pt.map((p) => ({ profile: p, card: profileCardOf(p, index, NOW) }));
+  check("(l) a profile card's tags = its account_types ([] when none / not said)", ptc.map((c) => c.card.types.map((t) => t.name)), [["viral seedance reels", "fille d'à côté"], [], []]);
+  const tagHtml = renderToStaticMarkup(h(ProfileCards, { cards: ptc, onOpen: () => {}, onType: () => {} }));
+  check("(l) the tags drawn under the stats, one button per type (data-type-tag = its id → ?view=types&type=<id>)", [[...tagHtml.matchAll(/data-type-tag="([^"]+)"[^>]*>([^<]+)</g)].map((m) => `${m[1].slice(0, 8)}=${m[2]}`), (tagHtml.match(/class="tr-ttags"/g) ?? []).length, /<span class="st">[^]*?<\/span><span class="tr-ttags">/.test(tagHtml)], [["c131c122=viral seedance reels", "0f6a0f1e=fille d&#x27;à côté"], 1, true]);
+  check("(l) no types → no tag row", renderToStaticMarkup(h(TypeTags, { types: [] })), "");
+  check("(l) Account type ▾: the choices from the loaded profiles, by name; the filter", [M.profileTypeChoices(pt).map((t) => t.name), ptc.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, accountType: T3 })).map((c) => c.card.handle), ptc.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, accountType: null })).length], [["fille d'à côté", "viral seedance reels"], ["lena.moves"], 3]);
+  check("(l) readProfile passes account_types through (only when sent)", [readProfile({ handle: "a", account_types: [{ id: T1, name: "x" }] })?.account_types, "account_types" in (readProfile({ handle: "a" }) ?? {})], [[{ id: T1, name: "x" }], false]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

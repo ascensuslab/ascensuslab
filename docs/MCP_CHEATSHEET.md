@@ -30,6 +30,7 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 - `list_profiles` — the profiles the agency follows.
 - `list_profile_library` — one profile's reels or posts.
 - `list_agency_names` — the agency's model names ↔ our characters.
+- `list_account_types` — the agency's account types (categories of accounts) by country: models, accounts + status, reels (`country`, `model`, `full`).
 - `list_jobs` — the Feed: every job, newest first, compact (`workflow_run` groups by run; `since` by day).
 - `get_job` — one job: status, outputs, poster, cost, error (`full: true` = prompt, settings, references).
 - `wait_for_job` — waits ≤ 50 s for a job, then answers like get_job.

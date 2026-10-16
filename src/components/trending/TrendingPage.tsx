@@ -49,7 +49,8 @@ import type { PushedStripProps } from "@/components/shell/PhoneStrip";
 import Segmented from "@/components/shell/Segmented";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useTrending, useTrendingMeta, useKindTotal, type FeedSource } from "@/components/trending/useTrending";
-import { ProfileCards, useProfiles } from "@/components/trending/TrendingProfiles";
+import { ProfileCards, TypeTags, useProfiles } from "@/components/trending/TrendingProfiles";
+import { AccountTypeList, TypeSearch, useAccountTypes } from "@/components/trending/TrendingAccountTypes";
 import { TrendingHighlights, useHighlights } from "@/components/trending/TrendingHighlights";
 import TrendingReels, { PlatformGlyph, type GridRow } from "@/components/trending/TrendingReels";
 import {
@@ -86,9 +87,16 @@ import {
   lbItemOf,
   libRows,
   libSearch,
+  modelChoiceOf,
+  modelChoicesOf,
   profSearch,
   profileCardOf,
   profilePasses,
+  profileTypeChoices,
+  typeCountriesOf,
+  typeSectionsOf,
+  typesMetaOf,
+  typesSearch,
   readTrUrl,
   reelRowsOf,
   regionsOf,
@@ -103,6 +111,7 @@ import {
   topTags,
   trSearch,
   withCopies,
+  type AccountCard,
   type LibFilters,
   type LibKind,
   type OurCharacter,
@@ -112,6 +121,7 @@ import {
   type TrFilters,
   type TrStatus,
   type TrType,
+  type TypeFilters,
 } from "@/components/trending/trendingModel";
 import "@/components/feed/feed.css";
 import "@/components/lightbox/lightbox.css";
@@ -187,6 +197,17 @@ export default function TrendingPage() {
   const feed = useTrending(src);
   const { meta } = useTrendingMeta();
   const prof = useProfiles(true);
+  // AT1: the account types — read while their scope is open (the server syncs first when its copy is > 10 min old)
+  const at = useAccountTypes(view === "types");
+  // the search as typed (null = the URL's); the filter reads it at once, the URL follows in place
+  const [qDraft, setQDraft] = useState<string | null>(null);
+  const typesQ = qDraft ?? url.types.q;
+  const typeF: TypeFilters = { ...url.types, q: typesQ };
+  // the blocks opened by hand; the one a tag named (?type=) opens by itself
+  const [openTypes, setOpenTypes] = useState<ReadonlySet<string>>(new Set());
+  const [closedUrlType, setClosedUrlType] = useState<string | null>(null);
+  // where a library was opened from (its crumb goes back there)
+  const [libFrom, setLibFrom] = useState<"profiles" | "types">("profiles");
   const chars = useOurCharacters();
   const marks = useDoneMarks();
   const otherTotal = useKindTotal(view === "reels" ? (url.tr.type === "reel" ? "carousel" : "reel") : null);
@@ -208,7 +229,7 @@ export default function TrendingPage() {
   }, [canMore, loaded, cap, loadMore]);
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
-    if (canMore && view !== "profiles" && el.scrollTop + el.clientHeight > el.scrollHeight - 800) loadMore();
+    if (canMore && (view === "reels" || view === "library") && el.scrollTop + el.clientHeight > el.scrollHeight - 800) loadMore();
   };
 
   const charOf = useCallback((id: string | null): OurCharacter | null => (id ? (chars.find((c) => c.id === id) ?? null) : null), [chars]);
@@ -355,6 +376,26 @@ export default function TrendingPage() {
   const cards = useMemo(() => (prof.profiles ?? []).map((p) => ({ profile: p, card: profileCardOf(p, index, now) })), [prof.profiles, index, now]);
   const shownCards = cards.filter((c) => profilePasses(c.card, url.prof));
   const profRegions = useMemo(() => regionsOf((prof.profiles ?? []).map((p) => p.country)), [prof.profiles]);
+  const profTypes = useMemo(() => profileTypeChoices(prof.profiles), [prof.profiles]);
+  // AT1: the account types as the section shows them
+  const typeList = at.types ?? [];
+  const typeChoices = useMemo(() => modelChoicesOf(at.types ?? [], index), [at.types, index]);
+  const typeChoice = modelChoiceOf(typeChoices, url.types.model);
+  const typeSections = typeSectionsOf(typeList, typeF, index, prof.profiles);
+  const typeBlocksN = typeSections.reduce((n, sct) => n + sct.blocks.length, 0);
+  const typesMeta = typesMetaOf(typeList);
+  const typeCountries = typeCountriesOf(typeList);
+  const openSet: ReadonlySet<string> = url.types.type && closedUrlType !== url.types.type ? new Set([...openTypes, url.types.type]) : openTypes;
+  const toggleType = (id: string) => {
+    const close = openSet.has(id);
+    setOpenTypes((o) => {
+      const n = new Set(o);
+      if (close) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+    if (id === url.types.type) setClosedUrlType(close ? id : null);
+  };
 
   useAmbient(rows[0]?.item.media[0]?.poster_url ?? null);
 
@@ -374,10 +415,11 @@ export default function TrendingPage() {
   const onDownload = useCallback((it: LbItem) => download(it.key), [download]);
 
   // the URL: a filter → in place; a view → pushed. The last Trending / Profiles query is kept for the way back.
-  const lastQs = useRef<{ reels: string; profiles: string }>({ reels: "", profiles: "view=profiles" });
+  const lastQs = useRef<{ reels: string; profiles: string; types: string }>({ reels: "", profiles: "view=profiles", types: "view=types" });
   useEffect(() => {
     if (view === "reels") lastQs.current.reels = qs;
     if (view === "profiles") lastQs.current.profiles = qs || "view=profiles";
+    if (view === "types") lastQs.current.types = qs || "view=types";
   }, [view, qs]);
   const to = (q: string) => `${pathname}${q ? `?${q}` : ""}`;
   const replaceQs = (q: string) => {
@@ -389,6 +431,7 @@ export default function TrendingPage() {
   const pushQs = (q: string) => {
     setOpenKey(null);
     setSheet(false);
+    setQDraft(null);
     endSelect();
     router.push(to(q), { scroll: false });
   };
@@ -408,19 +451,40 @@ export default function TrendingPage() {
     replaceQs(libSearch(profile, { ...url.lib, character: libCharId, ...patch }));
   };
   const setProf = (patch: Partial<ProfFilters>) => replaceQs(profSearch({ ...url.prof, ...patch }));
+  const setTypes = (patch: Partial<TypeFilters>) => replaceQs(typesSearch({ ...typeF, ...patch }));
+  const setTypesQ = (q: string) => {
+    setQDraft(q);
+    window.history.replaceState(null, "", to(typesSearch({ ...typeF, q })));
+  };
   const setView = (v: string) => {
     if (v === "profiles" && view !== "profiles") pushQs(lastQs.current.profiles);
+    else if (v === "types" && view !== "types") pushQs(lastQs.current.types);
     else if (v === "reels" && view !== "reels") pushQs(lastQs.current.reels);
   };
   const openLibrary = (p: TrendingProfile) => {
     const twice = (prof.profiles ?? []).filter((x) => x.handle === p.handle).length > 1;
     const c = characterOfProfile(p, index);
+    setLibFrom("profiles");
     pushQs(libSearch({ handle: p.handle, ...(twice ? { network: p.network } : {}) }, { kind: "reels", status: "all", character: c?.id ?? url.prof.character ?? prefs.lastChar }));
   };
-  const toProfiles = () => pushQs(lastQs.current.profiles);
+  // AT1: an account of a type → the existing library (never a not_followed one — its card is not a button)
+  const openAccount = (a: AccountCard) => {
+    if (!a.open) return;
+    const followed = (prof.profiles ?? []).filter((x) => x.handle.toLowerCase() === a.handle.toLowerCase());
+    const p = followed.find((x) => x.network === a.network) ?? null;
+    const c = p ? characterOfProfile(p, index) : null;
+    setLibFrom("types");
+    pushQs(libSearch({ handle: p?.handle ?? a.handle, ...(followed.length > 1 || (!p && a.network !== "instagram") ? { network: a.network } : {}) }, { kind: "reels", status: "all", character: c?.id ?? prefs.lastChar }));
+  };
+  // a profile's tag → the Account types scope, that type alone (opened)
+  const openType = (id: string) => {
+    setClosedUrlType(null);
+    pushQs(typesSearch({ country: null, model: null, q: "", type: id }));
+  };
+  const toProfiles = () => pushQs(libFrom === "types" ? lastQs.current.types : lastQs.current.profiles);
 
   // the strip's view tools: desktop shape · − · + (no Filter on Trending — §1); the phone the Filter with its badge (§8)
-  const badge = filterBadge(view, { ...url, lib: { ...url.lib, character: libCharId } });
+  const badge = filterBadge(view, { ...url, lib: { ...url.lib, character: libCharId }, types: typeF });
   const zoomBy = (d: number) => {
     const z = Math.max(0, Math.min(TR_COLS.length - 1, prefs.zoom + d));
     setPref("zoom", z, [COLS_KEY, String(z)]);
@@ -455,10 +519,13 @@ export default function TrendingPage() {
   const postN = shownProfile?.post_count ?? null;
   const libStats = reelN !== null && postN !== null ? TR_COPY.libStats(reelN, postN) : undefined;
   const pushed = useMemo<PushedStripProps | null>(
-    () => (phone && view === "library" && profile ? { title: `@${profile.handle}`, back: "/trending?view=profiles", ...(libStats ? { meta: libStats } : {}), actions: filterBtn } : null),
+    () =>
+      phone && view === "library" && profile
+        ? { title: `@${profile.handle}`, back: libFrom === "types" ? "/trending?view=types" : "/trending?view=profiles", ...(libStats ? { meta: libStats } : {}), actions: filterBtn }
+        : null,
     // filterBtn is rebuilt every render; what it shows is the badge and the sheet state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [phone, view, profile?.handle, libStats, badge, sheet],
+    [phone, view, profile?.handle, libStats, badge, sheet, libFrom],
   );
   usePushedStrip(pushed);
 
@@ -487,6 +554,10 @@ export default function TrendingPage() {
   const countText =
     view === "profiles"
       ? TR_COPY.profilesCount(shownCards.length)
+      : view === "types"
+        ? at.types
+          ? TR_COPY.typesCount(typeBlocksN)
+          : ""
       : view === "library"
         ? (libKind === "highlights" ? hlStories : shown.length).toLocaleString("en-US")
         : feed.items
@@ -499,6 +570,43 @@ export default function TrendingPage() {
         <Seg label={TR_COPY.network} opts={networkOpts(NETWORK_ORDER)} value={url.prof.network ?? "all"} onPick={(k) => setProf({ network: k === "all" ? null : (k as Platform) })} />
         {profRegions.length > 0 && <Seg label={TR_COPY.region} opts={regionOpts(profRegions)} value={url.prof.country ?? "all"} onPick={(k) => setProf({ country: k === "all" ? null : k })} />}
         <CharacterDrop chars={chars} value={url.prof.character} onPick={(id) => setProf({ character: id })} />
+        {(profTypes.length > 0 || url.prof.accountType) && <TypeDrop types={profTypes} value={url.prof.accountType ?? null} onPick={(id) => setProf({ accountType: id })} />}
+        <span className="sp" />
+        <Count text={countText} />
+      </>
+    ) : view === "types" ? (
+      <>
+        <Seg label={TR_COPY.country} opts={countryOpts(typeCountries)} value={url.types.country ?? "all"} onPick={(k) => setTypes({ country: k === "all" ? null : k })} />
+        <Drop label={typeChoice ? typeChoice.label : (url.types.model ?? TR_COPY.allModels)} avatar={typeChoice?.character ? typeChoice.avatar : false} chosen={!!url.types.model} title={TR_COPY.modelTip} control="model">
+          {(close) => (
+            <>
+              <MenuRow
+                on={!url.types.model}
+                label={TR_COPY.allModels}
+                data="all"
+                onPick={() => {
+                  setTypes({ model: null });
+                  close();
+                }}
+              />
+              {typeChoices.map((m) => (
+                <MenuRow
+                  key={m.key}
+                  on={m.key === typeChoice?.key}
+                  {...(m.character ? { avatar: m.avatar } : {})}
+                  label={m.label}
+                  data={m.key}
+                  onPick={() => {
+                    setTypes({ model: m.key });
+                    close();
+                  }}
+                />
+              ))}
+            </>
+          )}
+        </Drop>
+        {url.types.type && <TypeDrop types={typeList.map((t) => ({ id: t.id, name: t.name }))} value={url.types.type} onPick={(id) => setTypes({ type: id })} />}
+        <TypeSearch value={typesQ} onChange={setTypesQ} />
         <span className="sp" />
         <Count text={countText} />
       </>
@@ -581,7 +689,7 @@ export default function TrendingPage() {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M15 5l-7 7 7 7" />
             </svg>
-            {TR_COPY.crumbBack}
+            {libFrom === "types" ? TR_COPY.accountTypes : TR_COPY.crumbBack}
           </button>
           <span className="sl">/</span>
           {shownProfile?.avatar_url ? (
@@ -597,22 +705,36 @@ export default function TrendingPage() {
           )}
           <span className="h">@{profile.handle}</span>
           {reelN !== null && postN !== null && <span className="st">{TR_COPY.crumbStats(reelN, postN)}</span>}
+          {shownProfile?.account_types && <TypeTags types={shownProfile.account_types} onType={openType} />}
         </nav>
         {setBar}
       </>
     ) : (
       <>
-        <div className="tr-seg" role="group" aria-label={TR_COPY.views}>
+        <div className="tr-seg" role="group" aria-label={TR_COPY.viewsAll}>
           {[
             { key: "reels", label: TR_COPY.trending },
             { key: "profiles", label: TR_COPY.profiles },
+            { key: "types", label: TR_COPY.accountTypes },
           ].map((s) => (
             <button key={s.key} type="button" className={view === s.key ? "on" : undefined} aria-pressed={view === s.key} onClick={() => setView(s.key)}>
               {s.label}
             </button>
           ))}
         </div>
-        <span className="tr-meta">{view === "profiles" ? (prof.profiles ? TR_COPY.profilesMeta(prof.profiles.length) : "") : feed.items ? TR_COPY.meta(counts.tracked, counts.recreated) : ""}</span>
+        <span className="tr-meta">
+          {view === "profiles"
+            ? prof.profiles
+              ? TR_COPY.profilesMeta(prof.profiles.length)
+              : ""
+            : view === "types"
+              ? at.types
+                ? TR_COPY.typesMeta(typesMeta.types, typesMeta.accounts)
+                : ""
+              : feed.items
+                ? TR_COPY.meta(counts.tracked, counts.recreated)
+                : ""}
+        </span>
         {setBar}
       </>
     );
@@ -638,10 +760,11 @@ export default function TrendingPage() {
           items={[
             { key: "reels", label: TR_COPY.reels },
             { key: "profiles", label: TR_COPY.profiles },
+            { key: "types", label: TR_COPY.accountTypes },
           ]}
           value={view}
           onChange={setView}
-          label={TR_COPY.views}
+          label={TR_COPY.viewsAll}
           size={32}
         />
         <span className="sp" />
@@ -658,6 +781,10 @@ export default function TrendingPage() {
       ? prof.profiles
         ? TR_COPY.profilesMeta(prof.profiles.length)
         : ""
+      : view === "types"
+        ? at.types
+          ? TR_COPY.typesMeta(typesMeta.types, typesMeta.accounts)
+          : ""
       : view === "library"
         ? TR_COPY.libSummary(url.lib.status, libChar?.name ?? null, libKind === "highlights" ? hlStories : shown.length)
         : feed.items
@@ -678,6 +805,48 @@ export default function TrendingPage() {
         <SheetGroup label={TR_COPY.character}>
           <CharacterChips chars={chars} value={url.prof.character} onPick={(id) => setProf({ character: id })} short={shortName} />
         </SheetGroup>
+        {profTypes.length > 0 && (
+          <SheetGroup label={TR_COPY.accountType}>
+            <Chips
+              filled
+              data="account_type"
+              opts={[{ key: "", label: TR_COPY.all }, ...profTypes.map((t) => ({ key: t.id, label: t.name }))]}
+              on={(k) => (url.prof.accountType ?? "") === k}
+              onPick={(k) => setProf({ accountType: k || null })}
+            />
+          </SheetGroup>
+        )}
+      </>
+    ) : view === "types" ? (
+      <>
+        <SheetGroup label={TR_COPY.search}>
+          <TypeSearch phone value={typesQ} onChange={setTypesQ} />
+        </SheetGroup>
+        <SheetGroup label={TR_COPY.country}>
+          <Seg phone label={TR_COPY.country} opts={countryOpts(typeCountries)} value={url.types.country ?? "all"} onPick={(k) => setTypes({ country: k === "all" ? null : k })} />
+        </SheetGroup>
+        {typeChoices.length > 0 && (
+          <SheetGroup label={TR_COPY.model}>
+            <Chips
+              filled
+              data="model"
+              opts={[{ key: "", label: TR_COPY.all }, ...typeChoices.map((m) => ({ key: m.key, label: m.label }))]}
+              on={(k) => (typeChoice?.key ?? url.types.model ?? "") === k}
+              onPick={(k) => setTypes({ model: k || null })}
+            />
+          </SheetGroup>
+        )}
+        {url.types.type && (
+          <SheetGroup label={TR_COPY.accountType}>
+            <Chips
+              filled
+              data="type"
+              opts={[{ key: "", label: TR_COPY.all }, ...typeList.filter((t) => t.id === url.types.type).map((t) => ({ key: t.id, label: t.name }))]}
+              on={(k) => (url.types.type ?? "") === k}
+              onPick={(k) => setTypes({ type: k || null })}
+            />
+          </SheetGroup>
+        )}
       </>
     ) : view === "library" ? (
       <>
@@ -739,7 +908,17 @@ export default function TrendingPage() {
       prof.error && !prof.profiles ? (
         <Empty text={prof.error} onReload={prof.reload} />
       ) : (
-        <ProfileCards cards={shownCards} onOpen={openLibrary} />
+        <ProfileCards cards={shownCards} onOpen={openLibrary} onType={openType} />
+      )
+    ) : view === "types" ? (
+      at.error && !at.types ? (
+        <Empty text={at.error} onReload={at.reload} />
+      ) : !at.types ? null : at.types.length === 0 ? (
+        <Empty text={TR_COPY.noTypes} />
+      ) : typeBlocksN === 0 ? (
+        <Empty text={TR_COPY.nothingMatches} />
+      ) : (
+        <AccountTypeList sections={typeSections} sectioned={!url.types.country} open={openSet} onToggle={toggleType} onOpen={openAccount} />
       )
     ) : view === "library" && libKind === "highlights" && profile ? (
       <div className="tr-hl">
@@ -816,6 +995,43 @@ function ViewTools({ square, onShape, onSmaller, onBigger }: { square: boolean; 
         </svg>
       </button>
     </span>
+  );
+}
+
+/** Country: All · the codes (AT1 — the Region control's look, "All countries") */
+const countryOpts = (codes: readonly string[]): SegOpt[] => [{ key: "all", label: TR_COPY.all, aria: TR_COPY.allCountries }, ...codes.map((c) => ({ key: c, label: c, aria: c }))];
+
+/** Account type ▾ (AT1): All account types · each one (by name) */
+function TypeDrop({ types, value, onPick }: { types: readonly { id: string; name: string }[]; value: string | null; onPick: (id: string | null) => void }) {
+  const t = types.find((x) => x.id === value) ?? null;
+  return (
+    <Drop label={t ? t.name : value ? TR_COPY.accountType : TR_COPY.allAccountTypes} chosen={!!value} title={TR_COPY.accountTypeTip} control="account_type">
+      {(close) => (
+        <>
+          <MenuRow
+            on={!value}
+            label={TR_COPY.allAccountTypes}
+            data="all"
+            onPick={() => {
+              onPick(null);
+              close();
+            }}
+          />
+          {types.map((x) => (
+            <MenuRow
+              key={x.id}
+              on={x.id === value}
+              label={x.name}
+              data={x.id}
+              onPick={() => {
+                onPick(x.id);
+                close();
+              }}
+            />
+          ))}
+        </>
+      )}
+    </Drop>
   );
 }
 

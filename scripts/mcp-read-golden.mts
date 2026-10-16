@@ -38,7 +38,7 @@ import { TrendingSourceError } from "@/lib/trending/errors";
 import type { TrendingSource } from "@/lib/trending/source";
 import type { CopyJobRow, CopyJobStore } from "@/lib/trending/copyJobs";
 import type { MarkRow, MarksStore } from "@/lib/trending/marks";
-import type { TrendingItem, TrendingPage, TrendingQuery } from "@/lib/trending/types";
+import type { AccountTypesAnswer, TrendingItem, TrendingPage, TrendingQuery } from "@/lib/trending/types";
 import { WanAnalysisError } from "@/lib/wan/analyze";
 import { WanMediaError } from "@/lib/wan/media";
 import type { WanAnalysis, WanAnalyzeResult, WanBody, WanJob } from "@/lib/wan/types";
@@ -450,7 +450,22 @@ const fakeSource = (): TrendingSource => {
     },
   };
 };
+/** AT1: the account types the fake answers (two US, one FR; a removed account; a not_followed one) */
+const AT_US0 = "aaaaaaaa-0000-4000-8000-000000000001";
+const AT_US1 = "aaaaaaaa-0000-4000-8000-000000000002";
+const AT_FR0 = "aaaaaaaa-0000-4000-8000-000000000003";
+const atProfile = (handle: string, status: string, over: Obj = {}) => ({ handle, network: "instagram", status, in_notion: true, added_at: "2026-10-16T01:00:01.263Z", name: handle, avatar_url: null, reel_count: 120, post_count: 30, ...over });
+const accountTypesFake: AccountTypesAnswer = {
+  source: "agency",
+  as_of: "2026-10-16T07:40:00.000Z",
+  account_types: [
+    { id: AT_US0, name: "viral seedance reels", country: "US", position: 0, models: ["Aria", "Elena", "Katzu"], notion_url: "https://www.notion.so/x", profiles: [atProfile("aiko.afterparty", "ready"), atProfile("nora.night", "downloading", { in_notion: false, reel_count: 5, post_count: 0 })], links: ["https://www.instagram.com/reel/A/"], created_at: "2026-10-16T01:00:01.263Z", updated_at: "2026-10-16T02:00:01.384Z" },
+    { id: AT_US1, name: "Biker girl", country: "US", position: 1, models: ["Valentine"], notion_url: null, profiles: [atProfile("moto.mia", "not_followed", { reel_count: 0, post_count: 0 })], links: [], created_at: null, updated_at: null },
+    { id: AT_FR0, name: "fille d'à côté", country: "FR", position: 0, models: ["elena"], notion_url: null, profiles: [], links: [], created_at: null, updated_at: null },
+  ],
+} as AccountTypesAnswer;
 const trendingDeps: TrendingDeps = {
+  accountTypes: async () => accountTypesFake,
   source: () => fakeSource(),
   copy: async (_userId, it, which) => {
     calls.copy++;
@@ -551,9 +566,9 @@ section("B tools/list over the protocol");
   const want = [
     "copy_trending_media", "get_copy_job", "get_job", "get_trending_item", "list_characters", "list_jobs", "list_profile_library", "list_profiles",
     "list_trending", "list_wardrobe", "mark_done", "mark_trending", "presign_upload", "reconcile", "trim_clip", "unmark_done", "wait_for_job", "write_video_prompt",
-    "list_agency_names",
+    "list_agency_names", "list_account_types",
   ].sort();
-  ok("B the 19 read-slice tools (E2: + mark_done, unmark_done, get_copy_job; E4: + list_agency_names), no more", eq(names, want), names);
+  ok("B the 20 read-slice tools (E2: + mark_done, unmark_done, get_copy_job; E4: + list_agency_names; AT1: + list_account_types), no more", eq(names, want), names);
   // 2026-10-06 (docs/MODELS.md §3 E — Daniel: "don't mention Atlas anywhere"): no title / description / input description
   const named = tools.flatMap((t) => [t.title ?? "", t.description ?? "", ...Object.values((t.inputSchema.properties ?? {}) as Record<string, { description?: string }>).map((p) => p.description ?? "")])
     .filter((w) => /atlas/i.test(w));
@@ -1075,6 +1090,28 @@ section("E4 agency names, profile.updated");
   } finally {
     console.info = info;
   }
+}
+
+// ── AT1 (2026-10-16): list_account_types — the Account types section as a tool, compact by default ─────────────────────
+section("AT1 list_account_types");
+{
+  const r = await mcp.call("list_account_types");
+  const s = r.structuredContent as Obj;
+  const types = s.account_types as Obj[];
+  ok("AT1 every type in the agency's order, the source + as_of", !r.isError && eq(types.map((t) => t.id), [AT_US0, AT_US1, AT_FR0]) && s.count === 3 && s.source === "agency" && s.as_of === "2026-10-16T07:40:00.000Z", s);
+  ok("AT1 compact: the counts, the models, each account's handle / network / status, removed: true when in_notion is false, notion_url only when set", eq(types[0], {
+    id: AT_US0, name: "viral seedance reels", country: "US", position: 0, models: ["Aria", "Elena", "Katzu"], accounts: 2, reels: 125, notion_url: "https://www.notion.so/x",
+    profiles: [{ handle: "aiko.afterparty", network: "instagram", status: "ready" }, { handle: "nora.night", network: "instagram", status: "downloading", removed: true }],
+  }) && !("notion_url" in types[1]) && eq((types[1].profiles as Obj[])[0], { handle: "moto.mia", network: "instagram", status: "not_followed" }), types.slice(0, 2));
+  const us = (await mcp.call("list_account_types", { country: "us" })).structuredContent as Obj;
+  ok("AT1 country: \"us\" → the two US types", eq((us.account_types as Obj[]).map((t) => t.id), [AT_US0, AT_US1]) && us.count === 2, us);
+  const el = (await mcp.call("list_account_types", { model: "ELENA" })).structuredContent as Obj;
+  ok("AT1 model: \"ELENA\" → only the types whose models include Elena (case aside — the spec's acceptance)", eq((el.account_types as Obj[]).map((t) => t.id), [AT_US0, AT_FR0]), el);
+  const full = (await mcp.call("list_account_types", { full: true, country: "US" })).structuredContent as Obj;
+  const f0 = (full.account_types as Obj[])[0];
+  ok("AT1 full: every account's name / counts / added_at, the type's links and stamps", eq((f0.profiles as Obj[])[0], { handle: "aiko.afterparty", network: "instagram", status: "ready", name: "aiko.afterparty", reel_count: 120, post_count: 30, added_at: "2026-10-16T01:00:01.263Z" }) && eq(f0.links, ["https://www.instagram.com/reel/A/"]) && f0.updated_at === "2026-10-16T02:00:01.384Z", f0);
+  const bad = await mcp.call("list_account_types", { country: "USA" });
+  ok("AT1 a bad country → refused by the schema", !!bad.isError, textOf(bad).slice(0, 200));
 }
 
 // ── R1 (2026-10-15): short ids resolve everywhere; get_job / list_jobs answer compact by default ─────────────────────

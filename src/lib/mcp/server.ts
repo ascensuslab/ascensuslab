@@ -10,7 +10,7 @@
 // follow / cancel / continue a run, presets; 69 tools; + delete_workflow / restore_workflow — the system library,
 // RAW S5 2026-10-07: 71 tools).
 // reviews (Hairline A1, 2026-10-12, docs/REVIEWS.md: present_review / get_review / list_reviews / close_review; 78 tools).
-// export (Hairline E3, 2026-10-12: export_zip) + trending's list_agency_names (E4) — 80 tools.
+// export (Hairline E3, 2026-10-12: export_zip) + trending's list_agency_names (E4) — 80 tools; + list_account_types (AT1, 2026-10-16) — 81.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerBudget } from "@/lib/mcp/tools/budget";
 import { registerRead } from "@/lib/mcp/tools/read";

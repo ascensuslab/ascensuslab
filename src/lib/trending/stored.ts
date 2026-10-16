@@ -27,6 +27,7 @@ import { agencyConfigured, agencySource } from "@/lib/trending/agency";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { readItem, readProfile } from "@/lib/trending/shape";
 import { STORE_MIGRATION, enqueueCopies, upsertHighlights, type StoredFile } from "@/lib/trending/store";
+import { accountTypesFresh, profileTypesOf, storedAccountTypes } from "@/lib/trending/accountTypes";
 import type { TrendingFeed } from "@/lib/trending/source";
 import {
   TRENDING_MAX_LIMIT,
@@ -344,13 +345,28 @@ export function storedSource(admin: SupabaseClient = createAdminClient()): Trend
       const rows = (data ?? []) as ProfileRow[];
       const a = agency();
       if (!rows.length && a) return a.profiles();
+      // AT1: the account-type tags from the account-types table (≤ 10 min old — a rename / delete shows here as fast as in
+      // the section), joined by network + handle, ∪ the ones /profiles named; the table missing / failing → /profiles' own
+      const types = await storedAccountTypes(admin).then((x) => x.types).catch(() => []);
       return rows
         .map((r): TrendingProfile | null => {
           const p = readProfile({ ...r.raw, handle: r.handle, network: r.network });
           if (!p) return null;
-          return { ...p, avatar_url: ownUrl(r.avatar_key) ?? p.avatar_url, stored_reels: r.stored_reels, stored_posts: r.stored_posts };
+          const tags = profileTypesOf(p, types);
+          const { account_types: _own, ...rest } = p;
+          void _own;
+          return { ...rest, ...(tags ? { account_types: tags } : {}), avatar_url: ownUrl(r.avatar_key) ?? p.avatar_url, stored_reels: r.stored_reels, stored_posts: r.stored_posts };
         })
         .filter((p): p is TrendingProfile => p !== null);
+    },
+    // AT1: the table, synced first when older than 10 minutes (one sync at a time; a failed one answers the table)
+    async accountTypes() {
+      try {
+        const got = await accountTypesFresh(admin);
+        return { account_types: got.types, source: "agency", as_of: got.as_of };
+      } catch (e) {
+        throw new TrendingSourceError(`The account types didn't load (${e instanceof Error ? e.message : String(e)}).`, 502);
+      }
     },
     profileReels: (handle, q) => library("reel", handle, q),
     profilePosts: (handle, q) => library("carousel", handle, q),

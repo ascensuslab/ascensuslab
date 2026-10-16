@@ -112,6 +112,9 @@ export type TrendingProfile = {
    *  of its reels / posts. NOT displayed in T1 */
   stored_reels?: number;
   stored_posts?: number;
+  /** the agency's account types it belongs to (AT1, 2026-10-16 — docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md: /profiles
+   *  now sends `account_types: [{ id, name }]`) — absent when the answer does not carry it (an older answer, the mock) */
+  account_types?: TrendingRef[];
 };
 
 /** GET /api/v1/profiles/{handle}/reels → one profile's page */
@@ -231,3 +234,46 @@ export const NOT_DONE_BY_FILTER = false;
 
 export const TRENDING_PAGE_SIZE = 50;
 export const TRENDING_MAX_LIMIT = 100;
+
+// ── Account types (AT1, 2026-10-16 — the agency's spec docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md, verbatim) ──────────
+// GET /api/v1/account-types → { account_types: [AccountType…], synced_at: { US, FR } }. A category of followed accounts
+// used as inspiration; `id` is stable across a rename; `position` orders within a country; `models` = the agency's model
+// names (the same strings as items' / profiles' `models`). Stored in trending_account_types (phase-bd).
+
+/** an account's status inside an account type: "ready" (history downloaded) · "downloading" · "not_followed" (no history
+ *  to open) — or whatever comes next (kept as sent, lower case) */
+export type AccountTypeStatus = "ready" | "downloading" | "not_followed" | (string & {});
+
+export type AccountTypeProfile = {
+  /** without the @ */
+  handle: string;
+  network: TrendingNetwork;
+  status: AccountTypeStatus;
+  /** false = removed from the agency's source page but kept in the type (shown with a muted "removed" tag) */
+  in_notion: boolean;
+  added_at: string | null;
+  name: string;
+  avatar_url: string | null;
+  reel_count: number;
+  post_count: number;
+};
+
+export type AccountType = {
+  /** the agency's id (a uuid) — the primary key */
+  id: string;
+  name: string;
+  /** "US" | "FR" | … (upper case; "" when unsaid) */
+  country: string;
+  position: number;
+  models: string[];
+  notion_url: string | null;
+  profiles: AccountTypeProfile[];
+  /** links_not_imported: informational URLs that are not profiles (not displayed) */
+  links: string[];
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+/** GET /api/trending/account-types — `as_of` = when the list was last read from the agency (null = never: the mock, or
+ *  an empty store) */
+export type AccountTypesAnswer = { account_types: AccountType[]; source: TrendingSourceKind; as_of: string | null };

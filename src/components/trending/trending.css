@@ -184,6 +184,57 @@
 .tr-pcard .open:hover{background:var(--m-glass-2)}
 .tr-pcard .open:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 
+/* ── Account types (AT1, 2026-10-16 — BRIEF §3; the agency's spec "UI to build"; no designer round): the sections, the
+   collapsible blocks, the model chips, the account cards (the Profiles card + a status chip), the profiles' tags ── */
+.tr-types{display:flex;flex-direction:column}
+.tr-tysh{margin:0;padding:14px 16px 6px;display:flex;align-items:baseline;gap:8px;font-size:12px;font-weight:600;color:var(--m-mute);letter-spacing:.01em}
+.tr-tysh .n{font-weight:500;color:var(--m-faint);font-variant-numeric:tabular-nums}
+.tr-type{box-shadow:inset 0 -1px 0 var(--m-edge)}
+.tr-tyh{display:flex;align-items:center;gap:10px;padding:0 16px 0 0;min-width:0}
+.tr-tyh .tg{appearance:none;flex:1;min-width:0;min-height:48px;border:0;padding:0 0 0 16px;background:transparent;display:flex;align-items:center;gap:10px;
+  text-align:left;cursor:pointer;color:var(--m-ink);white-space:nowrap}
+@media (hover:hover){.tr-tyh .tg:hover{background:var(--m-glass-2)}}
+.tr-tyh .tg:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-edge-2)}
+.tr-tyh .cv{display:flex;flex:none;color:var(--m-mute);transition:transform .15s ease}
+.tr-type.open .tr-tyh .cv{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){.tr-tyh .cv{transition:none}}
+.tr-tyh .nm{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.tr-tyh .ct{font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums;flex:none}
+.tr-tyh .chips{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;flex:0 1 auto}
+.tr-tyh .nt{flex:none;font-size:12.5px;color:var(--m-mute);text-decoration:none;white-space:nowrap}
+.tr-tyh .nt:hover{color:var(--m-ink);text-decoration:underline;text-underline-offset:2px}
+.tr-tyh .nt:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2);border-radius:4px}
+.tr-mchip{height:22px;flex:none;box-sizing:border-box;padding:0 8px;border-radius:4px;background:var(--m-sel);display:inline-flex;align-items:center;gap:5px;
+  font-size:11.5px;font-weight:500;color:var(--m-mute);white-space:nowrap}
+.tr-mchip.ch{padding-left:3px;font-weight:600;color:var(--m-ink)}
+.tr-mchip .av{width:16px;height:16px;flex:none;border-radius:3px;object-fit:cover;background:var(--m-tile)}
+.tr-mchip .l{overflow:hidden;text-overflow:ellipsis;max-width:160px}
+.tr-acards{box-shadow:inset 0 1px 0 var(--m-edge)}
+.tr-root .tr-acard{appearance:none;border:0;background:transparent;text-align:left;font:inherit;color:var(--m-ink);cursor:pointer}
+@media (hover:hover){.tr-acard:hover{background:var(--m-glass-2)}}
+.tr-acard:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-edge-2)}
+.tr-acard.off{cursor:default}
+.tr-acard.off:hover{background:transparent}
+.tr-acard.off .av{opacity:.6}
+.tr-acard .bd{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tr-badge{height:18px;box-sizing:border-box;padding:0 6px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:inline-flex;align-items:center;
+  font-size:11px;font-weight:600;color:var(--m-mute);white-space:nowrap}
+.tr-badge.rm{color:var(--m-faint);font-weight:500}
+/* the profiles' account-type tags (a click = the Account types scope, that type) */
+.tr-ttags{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.tr-root .tr-ttag{appearance:none;height:20px;box-sizing:border-box;max-width:220px;padding:0 7px;border:0;border-radius:4px;background:var(--m-sel);font-size:11px;
+  font-weight:500;color:var(--m-mute);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-ttag:hover{color:var(--m-ink)}
+.tr-ttag:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+.tr-crumb .tr-ttags{flex-wrap:nowrap;overflow:hidden}
+/* the search box (the row's 28 px control look) */
+.tr-search{height:28px;width:200px;flex:none;box-sizing:border-box;padding:0 8px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;
+  align-items:center;gap:6px;color:var(--m-mute);cursor:text}
+.tr-search:focus-within{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.tr-search input{appearance:none;flex:1;min-width:0;height:100%;border:0;padding:0;background:transparent;font:inherit;font-size:12.5px;color:var(--m-ink);outline:none}
+.tr-search input::placeholder{color:var(--m-faint)}
+.tr-search input::-webkit-search-cancel-button{opacity:.5}
+
 /* ── a library's Highlights (story sets, the library's tiles) ── */
 .tr-hlblock{display:flex;flex-direction:column}
 .tr-hlh{display:flex;align-items:center;gap:12px;padding:12px 14px 10px;min-width:0}
@@ -275,6 +326,19 @@
   .tr-pcard .ca{width:22px;height:22px}
   .tr-pcard .cn,.tr-pcard .no{font-size:13.5px}
   .tr-pcard .open{height:44px;padding:0 14px;font-size:14px}
+  /* account types on the phone: the header wraps (the name, then the stats + chips), 1-up cards, the sheet's search */
+  .tr-tysh{padding:14px 12px 6px;font-size:13px}
+  .tr-tyh{padding-right:12px}
+  .tr-tyh .tg{padding:10px 0 10px 12px;flex-wrap:wrap;row-gap:6px;white-space:normal;min-height:56px}
+  .tr-tyh .nm{flex:1 1 calc(100% - 30px)}
+  .tr-tyh .ct{font-size:13px;margin-left:22px}
+  .tr-tyh .chips{flex-wrap:wrap}
+  .tr-tyh .nt{font-size:13px;min-height:44px;display:flex;align-items:center}
+  .tr-acards{box-shadow:inset 0 1px 0 var(--m-edge)}
+  .tr-badge{height:20px;font-size:12px}
+  .tr-root .tr-ttag{height:26px;font-size:12.5px;padding:0 9px}
+  .tr-search.ph{width:100%;height:44px;padding:0 12px;gap:8px}
+  .tr-search.ph input{font-size:16px}
   .tr-hlh{padding:12px 10px 10px;gap:10px}
   .tr-hlh .cov{width:40px;height:40px}
   .tr-hlh .all{height:36px}

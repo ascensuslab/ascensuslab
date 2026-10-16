@@ -30,6 +30,7 @@ import { TrendingSourceError } from "@/lib/trending/errors";
 import { inTrendingTab } from "@/lib/trending/shape";
 import {
   TRENDING_PAGE_SIZE,
+  type AccountType,
   type TrendingHighlight,
   type TrendingProfile,
   type TrendingItem,
@@ -258,6 +259,51 @@ const HIGHLIGHTS: Record<string, { title: string; n: number }[]> = {
   ],
 };
 
+/** the mock's account types (AT1, 2026-10-16): a small fixed list — the two followed profiles (ready, downloading), one
+ *  account not followed and one removed from the agency's page; one FR type; the agency's model names */
+const ACCOUNT_TYPES: AccountType[] = [
+  {
+    id: "00000000-0000-4000-8000-0000000000a1",
+    name: "viral seedance reels",
+    country: "US",
+    position: 0,
+    models: ["Aria", "Elena", "Katzu"],
+    notion_url: "https://www.notion.so/",
+    profiles: [
+      { handle: "lina.moves", network: "instagram", status: "ready", in_notion: true, added_at: null, name: "Lina ✨", avatar_url: null, reel_count: 0, post_count: 0 },
+      { handle: "mara.fit", network: "instagram", status: "downloading", in_notion: true, added_at: null, name: "Mara 🏋️", avatar_url: null, reel_count: 0, post_count: 0 },
+      { handle: "june.outdoors", network: "tiktok", status: "not_followed", in_notion: true, added_at: null, name: "June", avatar_url: null, reel_count: 0, post_count: 0 },
+    ],
+    links: [],
+    created_at: null,
+    updated_at: null,
+  },
+  {
+    id: "00000000-0000-4000-8000-0000000000a2",
+    name: "real uni girl / girl next door",
+    country: "US",
+    position: 1,
+    models: ["Valentine"],
+    notion_url: null,
+    profiles: [{ handle: "lina.moves", network: "instagram", status: "ready", in_notion: false, added_at: null, name: "Lina ✨", avatar_url: null, reel_count: 0, post_count: 0 }],
+    links: [],
+    created_at: null,
+    updated_at: null,
+  },
+  {
+    id: "00000000-0000-4000-8000-0000000000a3",
+    name: "Biker girl",
+    country: "FR",
+    position: 0,
+    models: ["Elsa"],
+    notion_url: null,
+    profiles: [{ handle: "mara.fit", network: "instagram", status: "downloading", in_notion: true, added_at: null, name: "Mara 🏋️", avatar_url: null, reel_count: 0, post_count: 0 }],
+    links: [],
+    created_at: null,
+    updated_at: null,
+  },
+];
+
 const META: TrendingMeta = {
   countries: [...new Set(COUNTRIES)].sort(),
   networks: ["instagram", "tiktok"],
@@ -321,11 +367,15 @@ export function mockSource(userId: string): TrendingFeed {
           last_check_at: p.status === "ready" ? new Date(now - 45 * 60_000).toISOString() : null,
           status: p.status,
           expected_count: p.status === "downloading" ? reels * 3 : null,
+          account_types: ACCOUNT_TYPES.filter((t) => t.profiles.some((x) => x.handle === p.handle)).map((t) => ({ id: t.id, name: t.name })),
         };
       });
     },
     profileReels: (handle, q) => library("reels", handle, q),
     profilePosts: (handle, q) => library("posts", handle, q),
+    async accountTypes() {
+      return { account_types: ACCOUNT_TYPES, source: "mock", as_of: null };
+    },
     async profileHighlights(handle, q) {
       const p = PROFILES.find((x) => x.handle === handle);
       if (!p || (q.network && q.network !== "instagram")) return null;
