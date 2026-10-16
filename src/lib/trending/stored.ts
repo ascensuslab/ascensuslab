@@ -125,9 +125,15 @@ export function keysetFilter(k: Keyset): string {
 // ── the reads ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
-function storeFail(e: { code?: string | null; message: string }, what: string): never {
+/** a secondary read that failed (a count): one log line with everything PostgREST said — the page goes on without it */
+function softFail(e: { code?: string | null; message: string; details?: string | null; hint?: string | null }, what: string): void {
+  console.warn(`trending store: the ${what} failed — code ${e.code ?? "?"}: ${e.message || "(no message)"}${e.details ? ` · ${e.details}` : ""}${e.hint ? ` · ${e.hint}` : ""}`);
+}
+
+function storeFail(e: { code?: string | null; message: string; details?: string | null; hint?: string | null }, what: string): never {
   if (MISSING.has(e.code ?? "")) throw new TrendingSourceError(`The trending store isn't set up on this server (${STORE_MIGRATION}).`, 502);
-  throw new TrendingSourceError(`The trending store's ${what} failed (${e.message}).`, 502);
+  const why = [e.message || null, e.code ? `code ${e.code}` : null, e.details || null].filter(Boolean).join(" · ") || "no answer from the database";
+  throw new TrendingSourceError(`The trending store's ${what} failed (${why}).`, 502);
 }
 
 /** the list's filters as PostgREST calls (the same whitelist as shape.readQuery — the route already dropped anything else) */
@@ -262,9 +268,9 @@ export function storedSource(admin: SupabaseClient = createAdminClient()): Trend
       base(admin.from("trending_items").select("id", { count: "exact", head: true })),
     ]);
     if (rows.error) storeFail(rows.error, "library read");
-    if (count.error) storeFail(count.error, "library count");
+    if (count.error) softFail(count.error, "library count");
     const page = pageOf((rows.data ?? []) as StoredItemRow[], limit, (r) => itemOut(r, { library: { handle: p.handle, models: p.models } }));
-    return { profile: { handle: p.handle, network: p.network, country: p.country }, ...page, total: Math.max(page.items.length, count.count ?? 0) };
+    return { profile: { handle: p.handle, network: p.network, country: p.country }, ...page, total: Math.max(page.items.length, count.error ? 0 : count.count ?? 0) };
   }
 
   /** a profile's highlights from the table (the agency failed) */
@@ -289,9 +295,11 @@ export function storedSource(admin: SupabaseClient = createAdminClient()): Trend
         trendFilters(admin.from("trending_items").select("id", { count: "exact", head: true }), q),
       ]);
       if (rows.error) storeFail(rows.error, "list");
-      if (count.error) storeFail(count.error, "count");
+      // the count never fails the page (2026-10-16, Daniel: "The trending store's count failed ()" — a transient
+      // PostgREST error with no words while the pool was busy): the rows are the page; the total falls back to them
+      if (count.error) softFail(count.error, "count");
       const page = pageOf((rows.data ?? []) as StoredItemRow[], limit, (r) => itemOut(r));
-      return { ...page, total: Math.max(page.items.length, count.count ?? 0) };
+      return { ...page, total: Math.max(page.items.length, count.error ? 0 : count.count ?? 0) };
     },
     async meta(): Promise<TrendingMeta> {
       const a = agency();
