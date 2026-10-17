@@ -529,7 +529,9 @@ export function statusOf(o: {
 // ── the prompt (§4.3) ────────────────────────────────────────────────────────────────────────────────────────────────
 /** @Video1, @Image1…12 (Wan — @Image5 on are the background and the props, ST3's scope extension; the editor finds
  *  their pictures by token text) · @Image 1…4, @Audio 1 (Seedance) */
-export const TOKEN_RE = /@(?:Video1|Image ?(?:1[0-2]|[1-9])|Audio ?1)(?![0-9A-Za-z])/g;
+/** Wan's / Seedance's @tokens, and the Image workflow's <imageN> tags (Daniel, 2026-10-17: "that's how Qwen works, so make sure
+ *  that also has a connection just like @Image for Wan") — a <imageN> has no static slot; ImageMode maps it by text (byTok) */
+export const TOKEN_RE = /@(?:Video1|Image ?(?:1[0-2]|[1-9])|Audio ?1)(?![0-9A-Za-z])|<image(?:1[0-2]|[1-9])>/g;
 /** the slot a token points at (by its spelling: Wan's without a space, Seedance's with one — their citation orders differ) */
 export function slotOfToken(tok: string): TokenSlot | null {
   const t = tok.trim();

@@ -711,6 +711,11 @@ section("S the Image mode (ST3 — the brief §1)");
   check("S Extras: at most 5 (a sixth refused, a duplicate refused); each labelled with its <imageN> — after the clothing when it goes; the add buttons go at 5", [
     ex.length, IV.withExtra(ex.slice(0, 2), ex[0]).length, IV.extraTilesOf(ex.slice(0, 2), false).tiles.map((t) => t.tag), IV.extraTilesOf(ex.slice(0, 2), true).tiles.map((t) => t.tag), IV.extraTilesOf(ex, false).canAdd, IV.extraTilesOf(ex, false).count,
   ], [5, 2, ["<image5>", "<image6>"], ["<image6>", "<image7>"], false, "5 of 5"]);
+  check("S <imageN> tags are tokens (TOKEN_RE) and the Image chips map them to the photo, her pictures, the clothing and the extras", [
+    [..."x <image1> y <image12> z <image13> <image 2>".matchAll(SV.TOKEN_RE)].map((m) => m[0]),
+    Object.entries(IV.imageTokenThumbs({ photo: PHOTO, picks: { face: { url: "https://storage.realstagram.ai/u/f.png", name: "f" }, body: { url: "https://storage.realstagram.ai/u/b.png", name: "b" }, expressions: { url: "https://storage.realstagram.ai/u/e.png", name: "e" } } as never, clothSent: OUTFIT, extras: [{ url: "https://storage.realstagram.ai/u/e1.png", name: "cup" }] })).map(([k, x]) => `${k}:${x.thumb ? "pic" : "-"}`),
+    IV.imageTokenThumbs({ photo: null, picks: {}, clothSent: null, extras: [] })["<image1>"].thumb,
+  ], [["<image1>", "<image12>"], ["<image1>:pic", "<image2>:pic", "<image3>:pic", "<image4>:pic", "<image5>:pic", "<image6>:pic"], null]);
 
   // the price
   const pr = (steps: number, batch: number, o: { hasPhoto?: boolean; hasPrompt?: boolean; rate?: number | null } = {}) =>

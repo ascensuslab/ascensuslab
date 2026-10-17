@@ -21,7 +21,7 @@ import { ROLES, type StudioModel } from "@/components/studio/prepareView";
 import { STUDIO_COPY, slotMenuOf, slotRowOf, THUMB_W_PHONE, type PhonePane } from "@/components/studio/studioView";
 import { photoLinesOf } from "@/components/studio/carouselView";
 import {
-  BATCH_OPTIONS, CLOTHING_MODES, IMAGE_COPY, IMAGE_DEFAULTS, IMAGE_TAGS, LUT_RANGE, SIZE_RANGE, STEP_RANGE, advancedEdited, clothingLineOf, clothingOf,
+  BATCH_OPTIONS, CLOTHING_MODES, IMAGE_COPY, IMAGE_DEFAULTS, IMAGE_TAGS, LUT_RANGE, SIZE_RANGE, STEP_RANGE, advancedEdited, clothingLineOf, clothingOf, imageTokenThumbs,
   extraTilesOf, imagePriceOf, imageRateFromEstimate, imageSessionOf, imageStageOf, imageStatusOf, imageTabsOf, lutText, mpText,
 } from "@/components/studio/imageView";
 import PromptEditor from "@/components/studio/PromptEditor";
@@ -619,6 +619,7 @@ function PromptBody({ v, phone }: { v: V; phone: boolean }) {
       value={v.d.prompt}
       prepared={v.d.prepared?.text ?? null}
       slots={NO_SLOTS}
+      byTok={imageTokenThumbs({ photo: v.d.photo, picks: v.d.picks, clothSent: clothingOf(v.d.clothing, Im.defaultOutfitOf(v.d.characterId)).sent, extras: v.d.extras })}
       placeholder={placeholder}
       emptyTitle={STUDIO_COPY.emptySlot}
       disabled={v.running}

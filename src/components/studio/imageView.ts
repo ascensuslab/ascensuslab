@@ -127,6 +127,25 @@ export const mpText = (mp: number): string => `${Number(mp.toFixed(2))} MP`;
  *  then the extras */
 export const IMAGE_TAGS: Record<"photo" | CharacterRole, string> = { photo: "<image1>", face: "<image2>", body: "<image3>", expressions: "<image4>" };
 export const tagOf = (n: number): string => `<image${n}>`;
+/** the editor's chips by tag text (PromptEditor byTok): <image1> the photo, <image2> her head, <image3> her body, <image4> her
+ *  expressions, <image5> the clothing when it goes, then the extras — the same numbering the writer and Qwen read */
+export function imageTokenThumbs(o: {
+  photo: { url: string; name?: string | null } | null;
+  picks: Picks;
+  clothSent: { url: string; name?: string | null } | null;
+  extras: readonly Extra[];
+}): Record<string, { thumb: string | null; title: string }> {
+  const out: Record<string, { thumb: string | null; title: string }> = {};
+  out[IMAGE_TAGS.photo] = { thumb: o.photo?.url ?? null, title: o.photo ? `The photo${o.photo.name ? ` · ${o.photo.name}` : ""}` : "The photo" };
+  for (const role of ROLES) {
+    const p = o.picks[role];
+    out[IMAGE_TAGS[role]] = { thumb: p?.url ?? null, title: `Her ${IMAGE_COPY.roles[role].toLowerCase()}${p?.name ? ` · ${p.name}` : ""}` };
+  }
+  const tags = imageTagsOf({ clothing: !!o.clothSent, extras: o.extras.length });
+  if (tags.clothing && o.clothSent) out[tags.clothing] = { thumb: o.clothSent.url, title: `Clothing${o.clothSent.name ? ` · ${o.clothSent.name}` : ""}` };
+  o.extras.forEach((x, i) => { if (tags.extras[i]) out[tags.extras[i]] = { thumb: x.url, title: `Extra · ${x.name}` }; });
+  return out;
+}
 /** the clothing's tag and the extras' tags, in order (an empty clothing slot is left out — the message script's rule) */
 export function imageTagsOf(o: { clothing: boolean; extras: number }): { clothing: string | null; extras: string[] } {
   const first = o.clothing ? 6 : 5;
