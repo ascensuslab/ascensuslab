@@ -21,7 +21,7 @@ import { ROLES, type StudioModel } from "@/components/studio/prepareView";
 import { STUDIO_COPY, slotMenuOf, slotRowOf, THUMB_W_PHONE, type PhonePane } from "@/components/studio/studioView";
 import { photoLinesOf } from "@/components/studio/carouselView";
 import {
-  BATCH_OPTIONS, CLOTHING_MODES, IMAGE_COPY, IMAGE_DEFAULTS, IMAGE_TAGS, LUT_RANGE, SIZE_RANGE, STEP_OPTIONS, advancedEdited, clothingLineOf, clothingOf,
+  BATCH_OPTIONS, CLOTHING_MODES, IMAGE_COPY, IMAGE_DEFAULTS, IMAGE_TAGS, LUT_RANGE, SIZE_RANGE, STEP_RANGE, advancedEdited, clothingLineOf, clothingOf,
   extraTilesOf, imagePriceOf, imageRateFromEstimate, imageSessionOf, imageStageOf, imageStatusOf, imageTabsOf, lutText, mpText,
 } from "@/components/studio/imageView";
 import PromptEditor from "@/components/studio/PromptEditor";
@@ -651,7 +651,14 @@ function Settings({ v, phone }: { v: V; phone: boolean }) {
   return (
     <div className={phone ? "sv-psettings si-psettings" : "sv-settings si-settings"}>
       {phone && <span className="hd">{IMAGE_COPY.settings}</span>}
-      {row(IMAGE_COPY.steps, <Cells label={IMAGE_COPY.steps} options={STEP_OPTIONS} value={st.steps} onPick={(n) => Im.setSetting("steps", n)} data="steps" />, "steps")}
+      {row(
+        IMAGE_COPY.steps,
+        <span className={`si-range${st.steps !== IMAGE_DEFAULTS.steps ? " mk" : ""}`}>
+          <input type="range" min={STEP_RANGE.min} max={STEP_RANGE.max} step={STEP_RANGE.step} value={st.steps} aria-label={IMAGE_COPY.steps} onChange={(e) => Im.setSetting("steps", Number(e.target.value))} data-steps />
+          <span className="n">{st.steps}</span>
+        </span>,
+        "steps",
+      )}
       {row(IMAGE_COPY.batch, <Cells label={IMAGE_COPY.batch} options={BATCH_OPTIONS} value={st.batch} onPick={(n) => Im.setSetting("batch", n)} data="batch" />, "batch")}
       {row(
         IMAGE_COPY.seed,

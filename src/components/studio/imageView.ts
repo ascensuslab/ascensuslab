@@ -39,7 +39,9 @@ export const IMAGE_PROMPT_STEP = "final";
 export const IMAGE_MODEL = "Qwen 2.1";
 export const IMAGE_WRITER = "Gemini 3.8 Flash";
 /** the settings' ranges (the definition's inputs: steps 20/40/60/80 · default 80, batch 1–3, LUT 0–1 · 0.3, Size 0.25–2.5) */
-export const STEP_OPTIONS = [20, 40, 60, 80] as const;
+export const STEP_OPTIONS = [20, 40, 60, 80] as const; // the definition's cells (the raw Image workflow)
+/** the Studio's Steps control (Daniel, 2026-10-17: "steps need to be a slider between 40 and 80") */
+export const STEP_RANGE = { min: 40, max: 80, step: 1 } as const;
 export const BATCH_OPTIONS = [1, 2, 3] as const;
 export const IMAGE_DEFAULTS = { steps: 80, batch: 1, lut: 0.3, megapixels: 1.4 } as const;
 export const LUT_RANGE = { min: 0, max: 1, step: 0.05 } as const;
@@ -177,12 +179,12 @@ const clampTo = (v: number, r: { min: number; max: number; step: number }) => {
   const x = Math.min(r.max, Math.max(r.min, Number.isFinite(v) ? v : r.min));
   return Math.round(Math.round(x / r.step) * r.step * 100) / 100;
 };
-/** a stored / foreign value → the settings (out-of-range values back in range; unknown steps → the nearest option) */
+/** a stored / foreign value → the settings (out-of-range values back in range; steps clamped to the slider's 40–80) */
 export function looseImageSettings(v: unknown): ImageSettings {
   const o = isObj(v) ? v : {};
   const near = (n: number, opts: readonly number[]) => opts.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a), opts[0]);
   return {
-    steps: typeof o.steps === "number" ? near(o.steps, STEP_OPTIONS) : IMAGE_DEFAULTS.steps,
+    steps: typeof o.steps === "number" ? Math.round(clampTo(o.steps, STEP_RANGE)) : IMAGE_DEFAULTS.steps,
     batch: typeof o.batch === "number" ? near(Math.round(o.batch), BATCH_OPTIONS) : IMAGE_DEFAULTS.batch,
     seed: typeof o.seed === "string" ? o.seed.replace(/\D/g, "").slice(0, 10) : typeof o.seed === "number" && o.seed >= 0 ? String(Math.round(o.seed)) : "",
     lut: typeof o.lut === "number" ? clampTo(o.lut, LUT_RANGE) : IMAGE_DEFAULTS.lut,

@@ -824,12 +824,12 @@ section("S the Image mode (ST3 — the brief §1)");
     /placeholder="What should change\? e\.g\. same pose, her face and body; keep the background"/.test(ifilled), text(ifilled).includes("Gemini 3.8 Flash writes the swap prompt from your notes and the pictures. Qwen 2.1 replaces the person in the photo with her."),
     text(ifilled).includes("Comes out at 1.4 MP, the template's size, unless Size is set."),
   ], [true, ["Head&lt;image2&gt;", "Body&lt;image3&gt;", "Expressions&lt;image4&gt;"], true, ["Pick…", "None"], true, true, ["image5", "image6", "image7", "image8", "image9"], false, true, true, true, true]);
-  check("S filled, the prompt pane: Prepare ≈ $0.01 on; the before line; Steps 20 ∣ 40 ∣ 60 ∣ 80 (80 lit), Batch 1 ∣ 2 ∣ 3 (1 lit), Seed, Advanced (closed); the price + Run ≈ $0.06 (off — no prompt yet)", [
+  check("S filled, the prompt pane: Prepare ≈ $0.01 on; the before line; Steps = a slider 40–80 at 80 (Daniel, 2026-10-17), Batch 1 ∣ 2 ∣ 3 (1 lit), Seed, Advanced (closed); the price + Run ≈ $0.06 (off — no prompt yet)", [
     /aria-disabled="false"[^>]*data-prepare="true">[\s\S]*?Prepare<span class="p">≈ \$0\.01<\/span>/.test(ifilled), text(ifilled).includes("Prepare writes it from the photo, your notes and her pictures, or type your own."),
-    [...ifilled.matchAll(/data-cells="steps"[\s\S]*?<\/div>/g)].map((m) => [...m[0].matchAll(/data-value="(\d+)">/g)].map((x) => x[1]).join()), /aria-checked="true" class="on" data-value="80"/.test(ifilled), /aria-checked="true" class="on" data-value="1">1</.test(ifilled),
+    [...ifilled.matchAll(/type="range" min="(\d+)" max="(\d+)" step="1"[^>]*data-steps="true" value="(\d+)"/g)].map((m) => `${m[1]}-${m[2]}@${m[3]}`), /data-steps="true" value="80"\/><span class="n">80<\/span>/.test(ifilled), /aria-checked="true" class="on" data-value="1">1</.test(ifilled),
     /data-seed="true"/.test(ifilled), /aria-expanded="false"[^>]*data-advanced="true"/.test(ifilled), /data-lut/.test(ifilled),
     /data-price="true">1 × 80 steps × \$0\.064 · Qwen 2\.1 · billed by the app · Run needs a prompt</.test(ifilled), /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0\.06<\/span>/.test(ifilled),
-  ], [true, true, ["20,40,60,80"], true, true, true, true, false, true, true]);
+  ], [true, true, ["40-80@80"], true, true, true, true, false, true, true]);
   istate({ photo: PHOTO, characterId: ELENA, picks: picksI, prompt: "PROMPT edited", prepared: prepd, settings: { ...IV.DEFAULT_IMAGE_SETTINGS, batch: 3, lut: 0.5 }, clothing: { mode: "pick", byHand: OUTFIT } });
   const iprep = irender("image prepared");
   check("S prepared: the prepared line (run 9b1c · $0.0031 · Open the run), Edited · Revert, the marked edit; Clothing Picked · Red dress (<image5>); Advanced open (LUT set); 3 × 80 · Run ≈ $0.19 on", [
