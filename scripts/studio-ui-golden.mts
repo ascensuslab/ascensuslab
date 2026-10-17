@@ -160,7 +160,7 @@ check("B Prepare stops after Wan's `prompt`, Seedance's `settings` (prepareStopO
 
 // ── C ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("C the default picture per slot per model");
-const ids = (p: Record<string, { assetId: string | null } | undefined>) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v?.assetId]));
+const ids = (p: Record<string, { assetId: string | null } | null | undefined>) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v?.assetId]));
 check("C Elena (all `any`): ★ wins in every slot, for both models", [ids(PV.defaultPicks(ELENA_C as never, WAN.model)), ids(PV.defaultPicks(ELENA_C as never, SD.model))], [
   { face: "f23", body: "b45", expressions: "e46" }, { face: "f23", body: "b45", expressions: "e46" },
 ]);
@@ -203,7 +203,7 @@ check("D a Library / Upload pick shows first and lit; the hidden count grows", [
 const deep = PV.pickOfAsset(ELENA_C.assets.expressions[5] as never, "picked");
 const rowDeep = SV.slotRowOf(WAN, ELENA_C as never, "expressions", deep);
 check("D the selected one beyond the visible is swapped in (always on screen)", [rowDeep.thumbs.map((t) => t.assetId), rowDeep.thumbs.filter((t) => t.on).length], [["e46", "evi"], 1]);
-check("D Seedance's tokens on the rows (@Image 1 face, @Image 3 body, @Image 2 expressions)", ["face", "body", "expressions"].map((r) => SV.slotRowOf(SD, ELENA_C as never, r as never, null).token), ["@Image 1", "@Image 3", "@Image 2"]);
+check("D Seedance's tokens on the rows (@Image 1 face, @Image 3 body, @Image 2 expressions)", ["face", "body", "expressions"].map((r) => SV.slotRowOf(SD, ELENA_C as never, r as never, picks[r as "face"]).token), ["@Image 1", "@Image 3", "@Image 2"]); // ST4: a filled row (an empty one shows no token)
 state();
 const filled = render("filled");
 check("D markup: one radiogroup per slot with the label + token, the selected thumb ringed (sv-th on), the ★ badge, +4", [
@@ -689,7 +689,7 @@ section("S the Image mode (ST3 — the brief §1)");
   ], [[], true, ["Character ✓", "Write the prompt · Gemini 3.8 Flash…", "Final prompt"]]);
 
   // the defaults for kind image
-  const ids2 = (p: Record<string, { assetId: string | null } | undefined>) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v?.assetId]));
+  const ids2 = (p: Record<string, { assetId: string | null } | null | undefined>) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v?.assetId]));
   const TG = JSON.parse(JSON.stringify(ELENA_C));
   TG.assets.face[0].for_use = "image";
   TG.assets.body[1].for_use = "qwen21-bfs";
@@ -903,6 +903,173 @@ section("V Video · Props and Background (Wan only)");
   const full = render("video 6 props");
   check("V six props: no add buttons, the full line", [/data-prop-library/.test(full), text(full).includes("6 props: remove one to add another.")], [false, true]);
   state({});
+}
+
+// ── X ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// (ST4, 2026-10-17 — Daniel: "a simple prompt should not use Gemini … just a script"; removable pictures; the sound; a
+// bigger Side by side)
+section("X ST4 · Simple prompt, No picture, the sound, the widths");
+{
+  const IVx = await import("@/components/studio/imageView");
+  const LBM = await import("@/components/lightbox/lightboxModel");
+  const NAME = "Elena/Valentine";
+  const sp = (o: Partial<Parameters<typeof SV.simplePromptOf>[0]> = {}) => SV.simplePromptOf({ model: WAN, name: NAME, gender: "woman", picks, outfit: true, background: false, note: "", ...o });
+  const noBody = { ...picks, body: null };
+  const faceOnly = { face: picks.face, body: null, expressions: null };
+  check("X the Simple prompt's variants (the exact strings, the job's @ numbering)", [
+    sp(), sp({ outfit: false }), sp({ picks: noBody }), sp({ picks: noBody, outfit: false }), sp({ picks: faceOnly }), sp({ picks: faceOnly, outfit: false }),
+    sp({ background: true }), sp({ outfit: false, background: true }), sp({ picks: { ...picks, expressions: null }, background: true }), sp({ note: "  Same walk, slower.  " }), sp({ gender: "man", name: "Marco", background: true }),
+  ], [
+    "Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1, @Image2, @Image3) and make her wear the outfit of @Image4.",
+    "Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1, @Image2, @Image3).",
+    "Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1, @Image2) and make her wear the outfit of @Image3.",
+    "Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1, @Image2).",
+    "Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1) and make her wear the outfit of @Image2.",
+    "Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1).",
+    "Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1, @Image2, @Image3) and make her wear the outfit of @Image4 and put her in the place of @Image5.",
+    "Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1, @Image2, @Image3) and put her in the place of @Image4.",
+    "Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1, @Image2) and make her wear the outfit of @Image3 and put her in the place of @Image4.",
+    "Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1, @Image2, @Image3) and make her wear the outfit of @Image4. Same walk, slower.",
+    "Create me a video same as @Video1 but replace the character with the character Marco (@Image1, @Image2, @Image3) and make him wear the outfit of @Image4 and put him in the place of @Image5.",
+  ]);
+  check("X … none for Seedance (its prompt is a structured text), none without a face picture or a name", [sp({ model: SD }), sp({ picks: { body: picks.body } }), sp({ name: " " })], [null, null, null]);
+  // the store: Simple prompt writes it as a typed prompt (no prepared line, no marks); props are never named
+  const PROPX = { url: `https://storage.realstagram.ai/wardrobe/${U}/props/cup.png`, label: "the red cup", name: "cup.png" };
+  const BGX = { id: "0b000000-0000-4000-8000-000000000001", url: `https://storage.realstagram.ai/wardrobe/${U}/backgrounds/beach.png`, name: "Beach" };
+  state({ picks: noBody, outfit: { mode: "pick", byHand: { id: "w1", url: "https://storage.realstagram.ai/wardrobe/u/outfit/red.png", name: "red dress" } }, props: [PROPX], background: BGX, note: "She lifts the red cup.", prepared: prepared({ cancelled: true }), prompt: "old" });
+  St.simplePrompt();
+  const dx = T.get().draft;
+  check("X Simple prompt in the store: the text in the editor, the prepared line gone; the prop rides but is never named; the note closes it", [dx.prompt, dx.prepared, /cup\.png|the red cup @/.test(dx.prompt)], [
+    "Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1, @Image2) and make her wear the outfit of @Image3 and put her in the place of @Image4. She lifts the red cup.", null, false,
+  ]);
+  const sx = render("simple prompt in the editor");
+  const chipsX = SV.videoTokenThumbsOf(WAN, { picks: dx.picks, outfitUrl: "https://storage.realstagram.ai/wardrobe/u/outfit/red.png", background: dx.background, props: dx.props, thumb: (u) => u });
+  const edX = promptHtml(dx.prompt, null, { clip: { thumb: "clip.jpg", title: "the clip" } }, SV.STUDIO_COPY.emptySlot, chipsX);
+  check("X … the chips light up (each token → the picture now in its place): @Video1 the clip, @Image2 = Expressions (Body emptied), @Image3 the outfit, @Image4 the background; nothing red", [
+    /data-tok="@Video1" title="the clip"><img/.test(edX), /data-tok="@Image2" title="Expressions"><img/.test(edX), /data-tok="@Image3" title="Outfit"><img/.test(edX), /data-tok="@Image4" title="Background"><img/.test(edX), /class="tk empty/.test(edX),
+  ], [true, true, true, true, false]);
+  check("X the Simple prompt button (Wan): outline beside Prepare, no price, the tooltip; Seedance has none; the phone's short word", [
+    /class="sv-prep simple" aria-disabled="false" aria-label="Simple prompt" title="Written from your inputs by a script — no model\. Edit it as you like\." data-simple="true">Simple prompt<\/button><button type="button" class="sv-prep"/.test(sx),
+  ], [true]);
+  state({ model: "seedance" });
+  const sdx = render("seedance no simple");
+  state({});
+  const phx = render("phone simple", true);
+  check("X … Seedance: no Simple prompt; the phone: Prepare · Simple · Run in the action bar", [/data-simple/.test(sdx), /data-prepare="true">Prepare<span class="p">≈ \$0.01<\/span><\/button><button type="button" class="sv-pprep simple"[^>]*data-simple="true">Simple<\/button><button type="button" class="sv-prun"/.test(phx)], [false, true]);
+
+  // No picture: the tokens move up, the bodies say none, the rows / the menu
+  check("X the tokens from what is present: Wan without Body → Expressions @Image2, the outfit @Image3, the background @Image4; Seedance without Expressions → Body @Image 2, the outfit @Image 3", [
+    SV.slotTokensOf(WAN, { body: false, expressions: true, outfit: true, background: true }), SV.slotTokensOf(SD, { body: true, expressions: false, outfit: true }),
+  ], [{ face: "@Image1", body: null, expressions: "@Image2", outfit: "@Image3", background: "@Image4", props: [] }, { face: "@Image 1", body: "@Image 2", expressions: null, outfit: "@Image 3", background: null, props: [] }]);
+  const rbx = SV.runBodyOf({ model: WAN, clip: CLIP, characterId: ELENA, picks: noBody, outfit: { mode: "own", id: null, url: null }, note: "", prompt: "P", settings: SV.DEFAULT_SETTINGS.wan, voice: null }, RUN2);
+  check("X Run and Prepare send an emptied slot as null (the character step leaves the role out — absent would be her picker's picture)", [
+    (rbx.body.inputs.characters as { refAssets: unknown }[])[0].refAssets, PV.prepareBodyOf(WAN, { clip: CLIP, characterId: ELENA, picks: { ...picks, expressions: null }, outfitId: null }).pictures,
+  ], [{ face: "f23", body: null, expressions: "e46" }, { face: "f23", body: "b45", expressions: null }]);
+  const rowNone = SV.slotRowOf(WAN, ELENA_C as never, "body", null, null);
+  const rowE2 = SV.slotRowOf(WAN, ELENA_C as never, "expressions", picks.expressions, "@Image2");
+  check("X an emptied row: no token, the dashed tile (one thumb fewer beside it), none lit; the rows after it carry their new token", [
+    rowNone.empty, rowNone.token, rowNone.thumbs.map((t) => [t.assetId, t.on]), rowNone.emptyTitle, rowE2.token, rowE2.empty,
+  ], [true, "", [["b45", false], ["b5f", false]], "Body: no picture goes in · pick one", "@Image2", false]);
+  const mB = SV.slotMenuOf(WAN, ELENA_C as never, "body", null, null);
+  check("X the slot menu: \"No picture\" after her pictures for Body / Expressions (lit when the slot is empty); none for the Face (required)", [
+    mB.none, SV.slotMenuOf(WAN, ELENA_C as never, "expressions", picks.expressions).none?.on, SV.slotMenuOf(WAN, ELENA_C as never, "face", picks.face).none,
+  ], [{ label: "No picture", meta: "Nothing goes in; the pictures after it move up one.", on: true }, false, null]);
+  state({ picks: noBody });
+  const nb = render("body emptied");
+  check("X markup: the Body row's dashed tile (52 wide, +, its title, ringed as the choice), no Body token; Expressions reads @Image2", [
+    /<button type="button" role="radio" aria-checked="true" title="Body: no picture goes in · pick one" class="sv-th none on" style="width:52px" data-thumb="none"><svg/.test(nb),
+    /<span class="lab">Body<\/span>/.test(nb), /<span class="lab">Expressions<span class="tok">@Image2<\/span><\/span>/.test(nb),
+  ], [true, true, true]);
+  const chipsNB = SV.videoTokenThumbsOf(WAN, { picks: noBody, outfitUrl: null, background: null, props: [], thumb: (u) => `t:${u}` });
+  const oldPrompt = promptHtml("Body from @Image2, sheet @Image3.", null, { face: { thumb: "f", title: "Face" } }, SV.STUDIO_COPY.emptySlot, chipsNB);
+  check("X a prompt written before the slot was emptied: @Image2 now shows the expression sheet, @Image3 (nothing there) is red", [
+    /data-tok="@Image2" title="Expressions"><img src="t:[^"]+e46\.png"/.test(oldPrompt), /<span class="tk empty" contenteditable="false" data-tok="@Image3" title="No picture in this slot">@Image3<\/span>/.test(oldPrompt),
+  ], [true, true]);
+  const chipsSD = SV.videoTokenThumbsOf(SD, { picks: { ...picks, expressions: null }, outfitUrl: null, background: null, props: [], thumb: (u) => `t:${u}` });
+  check("X Seedance's chips follow its order without the sheet: @Image 2 = Body, @Image 3 empty", [chipsSD["@Image 2"].title, chipsSD["@Image 3"].thumb], ["Body", null]);
+  // Reuse: a run's null role comes back as No picture
+  check("X the store: clearPicture empties Body (never the Face)", (() => {
+    state({});
+    St.clearPicture("body");
+    St.clearPicture("face");
+    const p = T.get().draft.picks;
+    return [p.body, !!p.face];
+  })(), [null, true]);
+
+  // the sound
+  const runX = { runId: RUN2, model: "wan" as const, status: "done" as const, startedAt: Date.parse("2026-10-17T10:00:00Z"), video: `${CLIP}.out.mp4`, error: null, characterName: NAME, resolution: "480p", seconds: 14, usd: 0.86, clip: { url: CLIP, poster: `${CLIP}.poster.jpg`, seconds: 15 } };
+  state({ runId: RUN2 }, { session: [runX] });
+  const on = render("done, sound on");
+  state({ runId: RUN2, sound: false }, { session: [runX] });
+  const off = render("done, sound off");
+  check("X the speaker: a toggle on both cards (aria-pressed), on by default at volume 0.5; off → both cards and the clip tile muted", [
+    SV.SOUND_VOLUME, count(on, /<button type="button" class="spk" aria-pressed="true" aria-label="Sound" title="Sound on · click to mute"/), count(off, /<button type="button" class="spk off" aria-pressed="false" aria-label="Sound" title="Sound off · click to unmute"/),
+    count(on, 'data-sound-state="on"'), count(off, 'data-sound-state="off"'), T.empty().sound,
+  ], [0.5, 2, 2, 3, 3, true]);
+  check("X the store: setSound; Start over keeps it", (() => {
+    St.setSound(false);
+    St.startOver();
+    return T.get().draft.sound;
+  })(), false);
+
+  // the widths
+  const cssX = readFileSync("src/components/studio/studio.css", "utf8");
+  state({ runId: RUN2 }, { session: [runX] });
+  const two = render("done, two cards");
+  state({});
+  const one = render("clip only");
+  check("X the panes: one card 360 · 540 · 540; two cards 360 · 440 · 640 (sum 1440); the pair 300 × 533, gap 12, 14 from the edges", [
+    SV.PANE_WIDTHS, SV.PANE_WIDTHS.two.reduce((a, b) => a + b, 0), SV.PAIR_CARD.w * 2 + SV.PAIR_CARD.gap + SV.PAIR_CARD.pad * 2, Math.round((SV.PAIR_CARD.w * 16) / 9),
+    /\.sv-panes\{[^}]*grid-template-columns:360px 540px minmax\(0,1fr\)/.test(cssX), /\.sv-panes\.two\{grid-template-columns:360px 440px minmax\(0,1fr\)\}/.test(cssX),
+    /\.sv-panes\.two \.sv-sbody\{padding:0 14px;container-type:inline-size\}/.test(cssX), /\.sv-cards\.two \.row\{gap:12px\}/.test(cssX), /\.sv-cards\.two \.sv-card\{height:min\(533\.33px,/.test(cssX),
+    /class="sv-panes two" data-studio="video" data-panes="two"/.test(two), /class="sv-panes" data-studio="video" data-panes="one"/.test(one),
+  ], [{ one: [360, 540, 540], two: [360, 440, 640] }, 1440, 640, 533, true, true, true, true, true, true, true]);
+  const items = SV.stageLightboxItemsOf({ run: runX, clip: null, name: NAME });
+  check("X a card clicked → the Panel lightbox: her version (the clip as its source → Side by side there) and the original; the cards open it", [
+    items.map((x) => x.key), items[0].url, LBM.compareSourceOf(items[0] as never)?.url, items[1].url, count(two, 'class="sv-card open"'),
+  ], [["out", "orig"], `${CLIP}.out.mp4`, CLIP, CLIP, 2]);
+  void IVx;
+}
+
+// ── Y ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// (ST4 scope extension 2 — Daniel: "when you type @ it should automatically show a dropdown of what images are available …
+// also for Qwen: it uses <>, so @ there just makes <imageN>")
+section("Y the @ menu");
+{
+  const IVy = await import("@/components/studio/imageView");
+  const { TokenMenu } = EdMod as unknown as { TokenMenu: (p: { rows: unknown[]; active: number }) => ReactElement };
+  const PROPY = { url: `https://storage.realstagram.ai/wardrobe/${U}/props/cup.png`, label: "the red cup", name: "cup.png" };
+  const OUT = "https://storage.realstagram.ai/wardrobe/u/outfit/red.png";
+  const slotsW = { clip: { thumb: "clip.jpg", title: "the clip" } };
+  const wanChips = SV.videoTokenThumbsOf(WAN, { picks, outfitUrl: OUT, background: null, props: [PROPY], thumb: (u) => `t:${u}` });
+  const rowsW = SV.tokenMenuOf("wan", slotsW, wanChips, "");
+  check("Y Wan: one row per reference with a picture, in the job's numbering — the clip, her three, the outfit, the prop by its label", rowsW.map((r) => `${r.token} · ${r.words}`), [
+    "@Video1 · the clip", "@Image1 · her face", "@Image2 · her body", "@Image3 · her expressions", "@Image4 · the outfit", "@Image5 · the red cup",
+  ]);
+  check("Y … an emptied slot is not offered (Body gone: the sheet is @Image2)", SV.tokenMenuOf("wan", slotsW, SV.videoTokenThumbsOf(WAN, { picks: { ...picks, body: null }, outfitUrl: null, background: null, props: [], thumb: (u) => u }), "").map((r) => r.token), ["@Video1", "@Image1", "@Image2"]);
+  const sdChips = SV.videoTokenThumbsOf(SD, { picks, outfitUrl: OUT, background: null, props: [], thumb: (u) => u });
+  check("Y Seedance: @Image 1… in its order (face, expressions, body, outfit), then @Audio 1 the voice; no @Video1 (the clip is not sent)", SV.tokenMenuOf("seedance", { clip: { thumb: "c", title: "the clip" }, voice: { thumb: null, title: "Voice" } }, sdChips, "").map((r) => `${r.token} · ${r.words}`), [
+    "@Image 1 · her face", "@Image 2 · her expressions", "@Image 3 · her body", "@Image 4 · the outfit", "@Audio 1 · her voice",
+  ]);
+  const imChips = IVy.imageTokenThumbs({ photo: { url: "https://storage.realstagram.ai/uploads/u/photo.jpg", name: "photo.jpg" }, picks, clothSent: { url: OUT, name: "red dress" }, extras: [{ url: "https://storage.realstagram.ai/uploads/u/hat.png", name: "hat.png" } as never] });
+  check("Y Image (Qwen): <image1> the photo, <image2…4> her head, body, expressions, <image5> the clothing, <image6> the extra", SV.tokenMenuOf("image", {}, imChips, "").map((r) => `${r.token} · ${r.words}`), [
+    "<image1> · the photo", "<image2> · her head", "<image3> · her body", "<image4> · her expressions", "<image5> · the clothing", "<image6> · extra · hat.png",
+  ]);
+  check("Y the filter: what is typed after the @ (\"im2\" → @Image2, \"out\" → the outfit, \"cup\" → the prop, \"vid\" → the clip, \"img6\" in Image → <image6>)", [
+    SV.tokenMenuOf("wan", slotsW, wanChips, "im2").map((r) => r.token), SV.tokenMenuOf("wan", slotsW, wanChips, "out").map((r) => r.token), SV.tokenMenuOf("wan", slotsW, wanChips, "cup").map((r) => r.token),
+    SV.tokenMenuOf("wan", slotsW, wanChips, "vid").map((r) => r.token), SV.tokenMenuOf("image", {}, imChips, "img6").map((r) => r.token), SV.tokenMenuOf("wan", slotsW, wanChips, "zz").length,
+  ], [["@Image2"], ["@Image4"], ["@Image5"], ["@Video1"], ["<image6>"], 0]);
+  check("Y the trigger: an @ at a word's start with what follows it (never inside an e-mail address)", [SV.tokenQueryAt("hi @Im", 6), SV.tokenQueryAt("@", 1), SV.tokenQueryAt("mail me@x", 9), SV.tokenQueryAt("a @b c", 6)], [
+    { start: 3, query: "Im" }, { start: 0, query: "" }, null, null,
+  ]);
+  check("Y a pick replaces the typed @… with the token and a space (an existing space reused); in Image the @ makes <imageN>", [
+    SV.applyTokenPick("Hold @im", 8, 3, "@Image5"), SV.applyTokenPick("a @ b", 3, 1, "@Image1"), SV.applyTokenPick("put @ here", 5, 1, "<image2>"),
+  ], [{ text: "Hold @Image5 ", caret: 13 }, { text: "a @Image1 b", caret: 10 }, { text: "put <image2> here", caret: 13 }]);
+  const after = SV.applyTokenPick("Hold @im", 8, 3, "@Image5").text;
+  check("Y … and the token lands as a chip (the prop's picture behind it)", /<span class="tk" contenteditable="false" data-tok="@Image5" title="the red cup"><img src="t:[^"]+cup\.png"/.test(promptHtml(after, null, slotsW as never, SV.STUDIO_COPY.emptySlot, wanChips)), true);
+  const menuHtml = renderToStaticMarkup(h(TokenMenu as never, { rows: rowsW.slice(0, 2), active: 1 } as never)).replace(/<link rel="preload"[^>]*\/>/g, "");
+  check("Y the menu's markup: a listbox, a row per reference (the 14 px thumb, the token in mono, the words), the active one lit", menuHtml,
+    '<div class="sv-tokmenu hl-pop" role="listbox" aria-label="References" data-token-menu="true"><button type="button" role="option" aria-selected="false" data-token-row="@Video1"><img src="clip.jpg" alt="" draggable="false"/><span class="t">@Video1</span><span class="w">the clip</span></button><button type="button" role="option" aria-selected="true" class="on" data-token-row="@Image1"><img src="t:https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/b990f6fe-fa50-4ce7-a401-861e0102e6e4/refs/f23.png" alt="" draggable="false"/><span class="t">@Image1</span><span class="w">her face</span></button></div>');
 }
 
 // ── Q ───────────────────────────────────────────────────────────────────────────────────────────────────────────────

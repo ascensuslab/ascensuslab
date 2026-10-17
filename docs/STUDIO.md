@@ -185,3 +185,50 @@ by Prepare and Run, put back by Reuse.
   in its place (a background and props shift the numbers after the outfit), `TOKEN_RE` reads `@Image1…12`.
 - Bodies: Prepare `{ …, props: [{ url, label }], background_id }` (the route checks ≤ 6, our storage, the label, a UUID);
   Run's `inputs.props` / `inputs.backgroundId`. Gates: `studio:ui-golden` V, `workflows:routes-golden` IM.
+
+## ST4 — Simple prompt, No picture, the sound, a bigger Side by side, the @ menu (2026-10-17)
+Daniel: "In the Studio we also have to have a simple template. A simple prompt should not use Gemini, not any LLM, it should
+just use a script." Brief, notes and patch: `opus5-changes/2026-10-17-studio/st4/`.
+
+### Simple prompt
+- Wan 3.0 only (Seedance's prompt is a structured text): an outline button **Simple prompt** left of Prepare, no price
+  (free is never displayed), tooltip `Written from your inputs by a script — no model. Edit it as you like.`; the phone's
+  action bar: `Prepare · Simple · Run` (the short word; its label stays "Simple prompt").
+- A click → `studioView.simplePromptOf` (pure, pinned in `studio:ui-golden` X) writes the text into the editor as a typed
+  prompt: no prepared line, no marks (a paused preparation is cancelled — free — as a new Prepare does). From what is in
+  the slots, in the job's @ numbering (compose's uploads(): face, body, expressions, outfit, background, props):
+  - `Create me a video same as @Video1 but replace the character with the character {Name} (@Image1, @Image2, @Image3) and make her wear the outfit of @Image4.`
+  - fewer pictures: the list shrinks and renumbers (`(@Image1, @Image2)`, `(@Image1)`); the outfit takes the next number;
+  - no outfit picture (Own clothes / None / Auto still reading): the outfit clause is left out;
+  - a background picked: `… and put her in the place of @ImageN.` after the outfit clause;
+  - props are never named (they still ride after the background); the Note, when there is one, closes it as typed;
+  - a man: "him". {Name} = the character's name as shown.
+- Run = the typed-prompt path (`promptOverride` + `analyze: false`, the refers from the slots).
+
+### No picture
+- The slot menu of **Body** and **Expressions** has `No picture` after her pictures (the Face is required: the Wan job's
+  checkJob and Seedance's plan refuse a job without one). An emptied slot shows a dashed 40 / 52 / 84 × 56 tile with `+`
+  (it opens the menu) and no token; the rows after it carry their new token (`studioView.slotTokensOf` — Wan's and
+  Seedance's orders); the editor's chips follow (`videoTokenThumbsOf`: a token with nothing behind it is red).
+- The draft keeps `picks[role] = null`; Prepare's `pictures` and Run's `refAssets` send the role as **null**. Engine change
+  (outside the Studio's files, flagged for review): the workflow character node (`readPicks`, `pictureIds`) and
+  `wanJobBuild` (`ref_assets`) take a null body / expressions as "no picture of that role" — before ST4 an absent role
+  was filled with her picker's picture, so emptying a slot could not reach the job. A null face is ignored. Reuse puts a
+  run's null back as No picture. Pinned: `references:golden` W6–W7, `workflows:routes-golden` M (ST4 rows).
+
+### The sound, the widths
+- **Sound:** the speaker on the stage's cards is a toggle (`aria-pressed`; it was a drawing with no handler), one state for
+  both cards and the clip tile's hover-play, kept in the draft (`sound`, on by default, kept across Start over); volume
+  `SOUND_VOLUME = 0.5` (Daniel: "a bit too loud").
+- **Widths:** with two cards (running / done / failed) the panes are 360 · 440 · 640 and the pair 300 × 533 each, gap 12,
+  14 from the pane's edges; one card 360 · 540 · 540, the original 540 high. Below 1440 / a short window the pair shrinks.
+  A card click opens the Panel lightbox (her version carries the clip as its "Made from" source → Side by side there).
+
+### The @ menu (scope extension 2 — Daniel: "when you type @ it should automatically show a dropdown of what images are available … also for Qwen")
+- `PromptEditor.tsx`: typing `@` at a word's start opens a menu at the caret — one row per reference that has a picture
+  (`studioView.tokenMenuOf`, from the chips' own source): Wan `@Video1 · the clip`, `@Image1 · her face`, …, the outfit,
+  the background, each prop by its label; Seedance `@Image 1…` then `@Audio 1`; Image (Qwen) `<image1> · the photo`,
+  `<image2> · her head`, …, the clothing, the extras. ↑ ↓ · Enter / Tab / click · Esc (the @ stays text); what is typed
+  after the @ filters (`@im2`, `@out`). A pick replaces the typed `@…` with the token (a chip) and a space
+  (`applyTokenPick`); in Image mode the token is `<imageN>`. The phone: the same menu, rows 40.
+- Gates: `studio:ui-golden` X + Y; the walk `design/showcase/hairline-st4-walk.mjs` (39 checks; fixture run view, never Run).

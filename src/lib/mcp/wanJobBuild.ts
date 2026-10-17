@@ -57,8 +57,9 @@ export type WanJobInput = {
   notes?: string;
   /** appended to the prompt; blank / absent = the character's saved extra instruction */
   extra?: string;
-  /** per role: a character picture id of the user's, or a URL of one of the user's own files */
-  ref_assets?: { face?: string; body?: string; expressions?: string };
+  /** per role: a character picture id of the user's, or a URL of one of the user's own files; null = NO picture of that
+   *  role (body / expressions — the Studio's "No picture", ST4 2026-10-17; the face is required, a null face is ignored) */
+  ref_assets?: { face?: string | null; body?: string | null; expressions?: string | null };
   /** E2: what consumes the pictures (pickAsset); absent = the Wan model (WAN_CONSUMER) */
   use?: AssetConsumer;
 };
@@ -158,8 +159,11 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
   /** E1: the picked picture's id per role (null = a picture given by URL); E2: its tag */
   const pickIds: Partial<Record<CharacterRole, string | null>> = {};
   const pickUses: Partial<Record<CharacterRole, string>> = {};
+  /** ST4 (2026-10-17): the roles given as null — no picture of that role goes (never the face: it is required) */
+  const none = new Set<CharacterRole>();
   for (const role of CHARACTER_ROLES) {
     const v = input.ref_assets?.[role];
+    if (v === null && role !== "face") none.add(role);
     if (v === undefined || v === null || (typeof v === "string" && !v.trim())) continue;
     const got = typeof v === "string" ? await readRef(admin, userId, character, role, v) : `ref_assets.${role} must be a picture id or a URL.`;
     if (typeof got === "string") blockers.push(got);
@@ -182,6 +186,7 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
       blockers.push(`${e.message} Add one on its Characters page, or pick one with ref_assets.face.`);
     }
     if (person) for (const role of CHARACTER_ROLES) if (picks[role]) person[role] = { ...picks[role] } as WanPic;
+    if (person) for (const role of none) if (role === "body" || role === "expressions") delete person[role];
   }
 
   // ── the labelled references (Misc) ─────────────────────────────────────────

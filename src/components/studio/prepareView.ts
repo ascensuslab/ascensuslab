@@ -66,7 +66,9 @@ export const studioModelOfWorkflow = (ref: string | null | undefined): StudioMod
 // ── the pictures per role ────────────────────────────────────────────────────────────────────────────────────────────
 /** a slot's picture: her asset (id + URL), or a file picked in the Library / uploaded (URL only) */
 export type RolePick = { url: string; assetId: string | null; name: string | null; forUse: string; star: boolean; rule: PickRule | "picked" };
-export type Picks = Partial<Record<CharacterRole, RolePick>>;
+/** a slot's picture; `null` = "No picture" — the slot emptied by hand (body / expressions, ST4): Prepare and Run send the
+ *  role as null so the workflow's character step leaves it out (absent would give her the picker's picture) */
+export type Picks = Partial<Record<CharacterRole, RolePick | null>>;
 export const ROLES: readonly CharacterRole[] = ["face", "body", "expressions"];
 export const assetsOf = (c: CharacterWithAssets, role: CharacterRole): CharacterAsset[] =>
   [...(c.assets?.[role] ?? [])].sort((a, b) => a.sort - b.sort || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
@@ -123,8 +125,8 @@ export type PrepareBody = {
   character_id: string;
   /** a wardrobe id, the picture's URL, or null = no outfit (None / Own clothes) */
   outfit_id: string | null;
-  /** her pictures per role: an asset id or a URL (the character node takes both) */
-  pictures: { face?: string; body?: string; expressions?: string };
+  /** her pictures per role: an asset id or a URL (the character node takes both); null = no picture of that role (ST4) */
+  pictures: { face?: string; body?: string | null; expressions?: string | null };
   /** Seedance: the voice sample */
   voice?: string | null;
   /** → the workflow's `extra` input (the Note, CHANGES §3.4) */
@@ -145,6 +147,7 @@ export function prepareBodyOf(m: StudioModel, s: {
   for (const role of ROLES) {
     const p = s.picks[role];
     if (p) pictures[role] = p.assetId ?? p.url;
+    else if (p === null && role !== "face") pictures[role] = null; // ST4: "No picture"
   }
   const note = (s.note ?? "").replace(/\s+/g, " ").trim();
   return {

@@ -56,8 +56,9 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 const F = (name: string, kind: NodeInput["kind"], label: string, description: string, more: Partial<NodeInput> = {}): NodeInput =>
   ({ name, label, description, kind, required: false, ...more });
 
-/** one person of the step: a character of the user's, its outfit (absent = its default, null = none), its picks */
-export type CharacterPick = { characterId: string; outfitId?: string | null; refAssets?: { face?: string; body?: string; expressions?: string } };
+/** one person of the step: a character of the user's, its outfit (absent = its default, null = none), its picks (a
+ *  role absent = the picker's picture; a body / expressions given as null = none of that role — ST4) */
+export type CharacterPick = { characterId: string; outfitId?: string | null; refAssets?: { face?: string; body?: string | null; expressions?: string | null } };
 
 /** the step's `characters` → the picks, or the refusal (pure) */
 export function readPicks(v: unknown, fallbackId?: string | null): { ok: true; picks: CharacterPick[] } | { ok: false; error: string } {
@@ -81,6 +82,9 @@ export function readPicks(v: unknown, fallbackId?: string | null): { ok: true; p
       for (const role of ["face", "body", "expressions"] as const) {
         const x = item.refAssets[role];
         if (typeof x === "string" && x.trim()) r[role] = x.trim();
+        // ST4 (2026-10-17, the Studio's "No picture"): null = no picture of that role (body / expressions; the face is
+        // required — a null face is ignored, her face goes as without a pick)
+        else if (x === null && role !== "face") r[role] = null;
       }
       pick.refAssets = r;
     }
@@ -208,6 +212,7 @@ async function pictureIds(admin: SupabaseClient, userId: string, characterId: st
   const out: Record<string, string> = {};
   for (const role of PICTURE_ROLES) {
     const v = pick.refAssets?.[role];
+    if (v === null) continue; // ST4: no picture of that role
     if (v) {
       const id = isUrl(v) ? await assetIdByUrl(admin, userId, v, role, characterId || null) : v;
       if (id) out[role] = id;

@@ -105,6 +105,7 @@ export function readPrepareBody(v: unknown, userId: string): { ok: true; body: P
   for (const role of ["face", "body", "expressions"] as const) {
     const u = strOrNull(pics[role]);
     if (u) pictures[role] = u;
+    else if (pics[role] === null && role !== "face") pictures[role] = null; // ST4: "No picture" — the role left out
   }
   const extra = typeof v.extra === "string" ? v.extra.replace(/\s+/g, " ").trim() : "";
   if (extra.length > 1000) return { ok: false, error: "The note is at most 1000 characters." };

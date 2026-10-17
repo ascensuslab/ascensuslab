@@ -27,9 +27,10 @@ import { pickOf, usePicks } from "@/components/trending/copy/useCopyData";
 import { CS_COPY, OUTFIT_MODES, clock, outfitWords, type OutfitMode } from "@/components/trending/copy/copyModel";
 import { STUDIO_MODELS, autoOutfitOf, studioModelOf, type StudioKey, type StudioModel, type TokenSlot } from "@/components/studio/prepareView";
 import {
-  MAX_PROPS, SLOT_ROLES, STUDIO_COPY, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, propLabelValid, rateFromEstimate, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
-  stageOf, statusOf, sentSecondsOf, outfitSigOf, wanTokenThumbsOf, wanTokensOf, type PhonePane, type SettingRow, type StageRun,
+  MAX_PROPS, SLOT_ROLES, SOUND_VOLUME, STUDIO_COPY, THUMB_W, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, propLabelValid, rateFromEstimate, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
+  slotTokensOf, stageHasTwo, stageLightboxItemsOf, stageOf, statusOf, sentSecondsOf, outfitSigOf, videoTokenThumbsOf, wanTokensOf, type PhonePane, type SettingRow, type StageRun,
 } from "@/components/studio/studioView";
+import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import PromptEditor, { type SlotThumbs } from "@/components/studio/PromptEditor";
 import ClipPicker from "@/components/studio/ClipPicker";
 import * as St from "@/components/studio/useStudio";
@@ -55,10 +56,26 @@ const SparkLines = () => (
     <path d="M4 6h10 M4 12h16 M4 18h12 M18 3.5l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8z" />
   </svg>
 );
-const Speaker = () => (
-  <svg className="spk" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="M4 9.5h4l5-4v13l-5-4H4z M16.5 9a4 4 0 0 1 0 6" />
-  </svg>
+/** ST4: the speaker on a stage card TOGGLES the sound (it was a drawing with no handler — Daniel: "there's no way to
+ *  disable sound, the sound toggle doesn't work"); one state for both cards and the clip tile, kept in the draft */
+const Speaker = ({ on }: { on: boolean }) => (
+  <button
+    type="button"
+    className={`spk${on ? "" : " off"}`}
+    aria-pressed={on}
+    aria-label={STUDIO_COPY.sound}
+    title={on ? STUDIO_COPY.soundOn : STUDIO_COPY.soundOff}
+    onClick={(e) => {
+      e.stopPropagation();
+      St.setSound(!on);
+    }}
+    onMouseEnter={(e) => e.stopPropagation()}
+    data-sound={on ? "on" : "off"}
+  >
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={on ? "M4 9.5h4l5-4v13l-5-4H4z M16.5 9a4 4 0 0 1 0 6" : "M4 9.5h4l5-4v13l-5-4H4z M16 9.5l5 5 M21 9.5l-5 5"} />
+    </svg>
+  </button>
 );
 const Plus = ({ size = 14 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
@@ -73,19 +90,31 @@ const Down = () => (
 const Spin = ({ on = false }: { on?: boolean }) => <span className={`sv-spin${on ? " on" : ""}`} aria-hidden />;
 
 // ── a clip that plays on hover, with sound (§3.1, §5: "Hover plays it with sound") ─────────────────────────────────
-export function HoverClip({ url, poster, className, children, style, title = STUDIO_COPY.hoverPlays }: {
+export function HoverClip({ url, poster, className, children, style, title, sound = true, onOpen }: {
   url: string;
   poster: string | null;
   className?: string;
   children?: ReactNode;
   style?: CSSProperties;
   title?: string;
+  /** ST4: the page's sound (the speaker) — muted when off; at SOUND_VOLUME when on */
+  sound?: boolean;
+  /** ST4: a click opens it full size (the stage's cards → the lightbox) */
+  onOpen?: () => void;
 }) {
   const v = useRef<HTMLVideoElement>(null);
+  // the speaker pressed while it plays: the sound follows at once
+  useEffect(() => {
+    const el = v.current;
+    if (!el) return;
+    el.volume = SOUND_VOLUME;
+    if (!el.paused) el.muted = !sound;
+  }, [sound]);
   const play = () => {
     const el = v.current;
     if (!el) return;
-    el.muted = false;
+    el.volume = SOUND_VOLUME;
+    el.muted = !sound;
     void el.play().catch(() => {
       // a browser that wants a press first plays it silent
       el.muted = true;
@@ -99,7 +128,15 @@ export function HoverClip({ url, poster, className, children, style, title = STU
     el.currentTime = 0;
   };
   return (
-    <div className={className} style={style} title={title} onMouseEnter={play} onMouseLeave={stop}>
+    <div
+      className={`${className ?? ""}${onOpen ? " open" : ""}`}
+      style={style}
+      title={title ?? (sound ? STUDIO_COPY.hoverPlays : STUDIO_COPY.hoverPlaysMuted)}
+      onMouseEnter={play}
+      onMouseLeave={stop}
+      onClick={onOpen}
+      data-sound-state={sound ? "on" : "off"}
+    >
       {/* at rest only the poster (no bytes of the clip); a clip without one shows its first frame */}
       <video ref={v} src={url} poster={poster ?? undefined} preload={poster ? "none" : "metadata"} playsInline loop muted />
       {children}
@@ -201,7 +238,10 @@ function useVideo() {
   const preparing = d.prep.state === "preparing";
   const canPrepare = !!d.clip && !!c && !preparing && !running;
   const canRun = hasPrompt && !!d.clip && !!c && !running && !preparing && !refusal;
-  return { s, d, m, c, st, price, refusal, run, running, outfit, edited, status, preparing, canPrepare, canRun };
+  // ST4: the tokens as the slots are now (an emptied slot moves the ones after it up); Simple prompt (Wan only)
+  const toks = slotTokensOf(m, { body: !!d.picks.body, expressions: !!d.picks.expressions, outfit: !!outfit.url, background: m.key === "wan" && !!d.background, props: m.key === "wan" ? d.props.length : 0 });
+  const canSimple = m.key === "wan" && !!c && !!d.picks.face && !preparing && !running;
+  return { s, d, m, c, st, price, refusal, run, running, outfit, edited, status, preparing, canPrepare, canRun, toks, canSimple };
 }
 type V = ReturnType<typeof useVideo>;
 
@@ -239,7 +279,7 @@ function ClipSection({ v, phone, onPick }: { v: V; phone: boolean; onPick: (anch
       )}
       {d.clip && lines ? (
         <div className="sv-clip">
-          <HoverClip url={d.clip.url} poster={d.clip.poster} className="sv-cliptile">
+          <HoverClip url={d.clip.url} poster={d.clip.poster} className="sv-cliptile" sound={d.sound}>
             <span className="len">{clock(d.clip.seconds)}</span>
             <span className="bar">
               <span style={{ width: `${lines.usedPct}%` }} />
@@ -347,7 +387,7 @@ function CharacterButton({ v, phone }: { v: V; phone: boolean }) {
 }
 
 function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: CharacterRole; phone: boolean; onDone: () => void }) {
-  const menu = slotMenuOf(v.m, v.c, role, v.d.picks[role] ?? null);
+  const menu = slotMenuOf(v.m, v.c, role, v.d.picks[role], v.toks[role]);
   const file = useRef<HTMLInputElement>(null);
   return (
     <div className={`sv-slotmenu${phone ? " phone" : ""}`}>
@@ -381,6 +421,26 @@ function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: CharacterRole; p
           {r.on && <Tick size={12} />}
         </button>
       ))}
+      {menu.none && (
+        <button
+          type="button"
+          role="menuitemradio"
+          aria-checked={menu.none.on}
+          className={`row none${menu.none.on ? " on" : ""}`}
+          onClick={() => {
+            St.clearPicture(role);
+            onDone();
+          }}
+          data-slot-none
+        >
+          <span className="nt" style={{ width: Math.round((THUMB_W[role] * 44) / 56) }} aria-hidden />
+          <span className="tx">
+            <span className="n">{menu.none.label}</span>
+            <span className="m">{menu.none.meta}</span>
+          </span>
+          {menu.none.on && <Tick size={12} />}
+        </button>
+      )}
       <span className="sep" />
       <button
         type="button"
@@ -415,7 +475,7 @@ function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: CharacterRole; p
 }
 
 function SlotRowView({ v, role, phone }: { v: V; role: CharacterRole; phone: boolean }) {
-  const row = slotRowOf(v.m, v.c, role, v.d.picks[role] ?? null);
+  const row = slotRowOf(v.m, v.c, role, v.d.picks[role], v.toks[role]);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const at = useAnchor(open && !phone, more, (r) => ({ left: Math.min(r.right + 8, window.innerWidth - 348), top: Math.max(56, Math.min(r.top - 40, window.innerHeight - 440)), width: 340 }));
@@ -424,8 +484,22 @@ function SlotRowView({ v, role, phone }: { v: V; role: CharacterRole; phone: boo
     <div className="sv-slot" role="radiogroup" aria-label={row.label} data-slot={role}>
       <span className="lab">
         {row.label}
-        <span className="tok">{row.token}</span>
+        {row.token && <span className="tok">{row.token}</span>}
       </span>
+      {row.empty && (
+        <button
+          type="button"
+          role="radio"
+          aria-checked
+          title={row.emptyTitle}
+          className="sv-th none on"
+          style={{ width: phone ? THUMB_W_PHONE[role] : THUMB_W[role] }}
+          onClick={() => setOpen(true)}
+          data-thumb="none"
+        >
+          <Plus size={phone ? 16 : 14} />
+        </button>
+      )}
       {row.thumbs.map((t) => (
         <button
           key={t.key}
@@ -452,7 +526,7 @@ function SlotRowView({ v, role, phone }: { v: V; role: CharacterRole; phone: boo
       </button>
       {open &&
         (phone ? (
-          <Sheet title={`${row.label} ${row.token}`} onClose={close}>
+          <Sheet title={`${row.label}${row.token ? ` ${row.token}` : ""}`} onClose={close}>
             <SlotMenuBody v={v} role={role} phone onDone={close} />
           </Sheet>
         ) : (
@@ -580,7 +654,7 @@ function OutfitSection({ v, phone }: { v: V; phone: boolean }) {
     <section className="sv-sec" data-section="outfit">
       <div className="sv-hd">
         <span className="l">{STUDIO_COPY.outfit}</span>
-        {mode !== "own" && mode !== "none" && <span className="tok">{m.tokens.outfit}</span>}
+        {mode !== "own" && mode !== "none" && <span className="tok">{v.toks.outfit ?? m.tokens.outfit}</span>}
       </div>
       <div className="sv-seg four" role="radiogroup" aria-label={STUDIO_COPY.outfit}>
         {OUTFIT_MODES.map((k: OutfitMode) => (
@@ -786,6 +860,25 @@ function PrepareButton({ v, phone = false }: { v: V; phone?: boolean }) {
   );
 }
 
+/** ST4: Simple prompt (Wan only) — the script's text from the slots, no model, no price (free is never displayed) */
+function SimpleButton({ v, phone = false }: { v: V; phone?: boolean }) {
+  if (v.m.key !== "wan") return null;
+  return (
+    <button
+      type="button"
+      className={phone ? "sv-pprep simple" : "sv-prep simple"}
+      aria-disabled={!v.canSimple}
+      aria-label={STUDIO_COPY.simple}
+      title={STUDIO_COPY.simpleTip}
+      onClick={() => v.canSimple && St.simplePrompt()}
+      data-simple
+    >
+      {/* the phone's action bar: the short word (the bar holds Prepare and Run beside it) */}
+      {phone ? STUDIO_COPY.simplePhone : STUDIO_COPY.simple}
+    </button>
+  );
+}
+
 function StatusBlock({ v, phone = false }: { v: V; phone?: boolean }) {
   const st = v.status;
   return (
@@ -898,9 +991,10 @@ function PromptBody({ v, phone }: { v: V; phone: boolean }) {
   const thumbs = useMemo(() => slotThumbsOf(v), [v]);
   // Wan: the chips by token text (a background and props shift the numbers after the outfit — the job's @ order)
   const { d, outfit, m } = v;
+  // ST4: both models by token text — an emptied slot moves the tokens after it up; a token with nothing behind it is red
   const byTok = useMemo(
-    () => (m.key === "wan" ? wanTokenThumbsOf({ picks: d.picks, outfitUrl: outfit.url, background: d.background, props: d.props, thumb: (u) => thumbUrl(u, 64) }) : null),
-    [m.key, d.picks, outfit.url, d.background, d.props],
+    () => videoTokenThumbsOf(m, { picks: d.picks, outfitUrl: outfit.url, background: m.key === "wan" ? d.background : null, props: m.key === "wan" ? d.props : [], thumb: (u) => thumbUrl(u, 64) }),
+    [m, d.picks, outfit.url, d.background, d.props],
   );
   if (v.preparing && !v.d.prompt)
     return (
@@ -925,6 +1019,7 @@ function PromptBody({ v, phone }: { v: V; phone: boolean }) {
       prepared={v.d.prepared?.text ?? null}
       slots={thumbs}
       byTok={byTok}
+      tokenMode={m.key}
       placeholder={placeholder}
       emptyTitle={STUDIO_COPY.emptySlot}
       disabled={v.running}
@@ -1014,6 +1109,7 @@ function PromptPane({ v }: { v: V }) {
         <span className="t">{STUDIO_COPY.prompt}</span>
         {v.d.prompt && <span className="c">{STUDIO_COPY.chars(v.d.prompt.length)}</span>}
         <span className="sp" />
+        <SimpleButton v={v} />
         <PrepareButton v={v} />
       </div>
       {v.status.kind === "prepared" ? <PreparedLine v={v} /> : <StatusBlock v={v} />}
@@ -1043,11 +1139,11 @@ function PromptPane({ v }: { v: V }) {
 }
 
 // ── the stage (§5) ────────────────────────────────────────────────────────────────────────────────────────────────
-function StageBody({ v, phone, onPick }: { v: V; phone: boolean; onPick: (anchor: HTMLElement | null) => void }) {
+function StageBody({ v, phone, onPick, onOpen }: { v: V; phone: boolean; onPick: (anchor: HTMLElement | null) => void; onOpen: (key: "out" | "orig") => void }) {
   const { d, m, run } = v;
   St.useTicker(v.running);
   const view = stageOf({ model: m, hasClip: !!d.clip, run, now: v.s.now });
-  const two = view.kind === "running" || view.kind === "done" || view.kind === "failed";
+  const two = stageHasTwo(view);
   const cap = studioModelOf(run?.model ?? m.key) ?? m;
   const over = d.clip ? d.clip.seconds > cap.cap + 0.05 : false;
   const origLen = d.clip ? (over ? STUDIO_COPY.uses(clock(d.clip.seconds), cap.cap) : clock(d.clip.seconds)) : "";
@@ -1082,10 +1178,10 @@ function StageBody({ v, phone, onPick }: { v: V; phone: boolean; onPick: (anchor
     <div className={`sv-cards${two ? " two" : ""}`}>
       <div className="row">
         {origUrl && (
-          <HoverClip url={origUrl} poster={origPoster} className="sv-card">
+          <HoverClip url={origUrl} poster={origPoster} className="sv-card" sound={d.sound} onOpen={() => onOpen("orig")}>
             <span className="tl">{STUDIO_COPY.original}</span>
             <span className="bl">{origLen}</span>
-            <Speaker />
+            <Speaker on={d.sound} />
             <span className="bar">
               <span style={{ width: used }} />
             </span>
@@ -1108,10 +1204,10 @@ function StageBody({ v, phone, onPick }: { v: V; phone: boolean; onPick: (anchor
           </div>
         )}
         {view.kind === "done" && run?.video && (
-          <HoverClip url={run.video} poster={posterUrlOf(run.video)} className="sv-card">
+          <HoverClip url={run.video} poster={posterUrlOf(run.video)} className="sv-card" sound={d.sound} onOpen={() => onOpen("out")}>
             <span className="tl">{run.characterName}</span>
             <span className="bl">{clock(run.seconds)}</span>
-            <Speaker />
+            <Speaker on={d.sound} />
           </HoverClip>
         )}
         {view.kind === "clip" && phone && <div className="sv-card wait">{STUDIO_COPY.phoneWait}</div>}
@@ -1218,6 +1314,13 @@ export default function VideoMode({ phone }: { phone: boolean }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const pickerNode = picker && <ClipPicker phone={phone} anchor={picker.anchor} character={v.c} current={v.d.clip?.url ?? null} onClose={() => setPicker(null)} />;
+  // ST4: a stage card clicked → the Panel lightbox (her version carries the clip as its source: Side by side there)
+  const [lb, setLb] = useState<string | null>(null);
+  const lbItems = useMemo(
+    () => stageLightboxItemsOf({ run: v.run, clip: v.d.clip ? { url: v.d.clip.url, poster: v.d.clip.poster, seconds: v.d.clip.seconds } : null, name: v.run?.characterName ?? "" }) as unknown as LbItem[],
+    [v.run, v.d.clip],
+  );
+  const lightbox = <Lightbox items={lbItems} openKey={lb && lbItems.some((x) => x.key === lb) ? lb : null} onOpen={setLb} />;
 
   if (phone) {
     const news = v.running || v.run?.status === "done";
@@ -1256,7 +1359,7 @@ export default function VideoMode({ phone }: { phone: boolean }) {
               <div className="hd">
                 <span className="t">{stageOf({ model: v.m, hasClip: !!v.d.clip, run: v.run, now: v.s.now }).kind === "done" ? STUDIO_COPY.sideBySide : STUDIO_COPY.stage}</span>
               </div>
-              <StageBody v={v} phone onPick={openPicker} />
+              <StageBody v={v} phone onPick={openPicker} onOpen={setLb} />
               <SessionStrip v={v} phone />
             </div>
           )}
@@ -1269,18 +1372,22 @@ export default function VideoMode({ phone }: { phone: boolean }) {
               <b>{v.refusal.action}</b>
             </Link>
           ) : (
-            <PrepareButton v={v} phone />
+            <>
+              <PrepareButton v={v} phone />
+              <SimpleButton v={v} phone />
+            </>
           )}
           <RunButton v={v} phone onRan={() => setPane("stage")} />
         </div>
         {pickerNode}
+        {lightbox}
       </div>
     );
   }
 
   const stage = stageOf({ model: v.m, hasClip: !!v.d.clip, run: v.run, now: v.s.now });
   return (
-    <div className="sv-panes" data-studio="video">
+    <div className={`sv-panes${stageHasTwo(stage) ? " two" : ""}`} data-studio="video" data-panes={stageHasTwo(stage) ? "two" : "one"}>
       <aside className="sv-in" aria-label="Inputs">
         <InputsPane v={v} phone={false} onPickClip={openPicker} />
       </aside>
@@ -1298,11 +1405,12 @@ export default function VideoMode({ phone }: { phone: boolean }) {
           {stage.kind === "drop" && <span className="t">{STUDIO_COPY.stage}</span>}
         </div>
         <div className="sv-sbody">
-          <StageBody v={v} phone={false} onPick={openPicker} />
+          <StageBody v={v} phone={false} onPick={openPicker} onOpen={setLb} />
         </div>
         <SessionStrip v={v} phone={false} />
       </section>
       {pickerNode}
+      {lightbox}
     </div>
   );
 }

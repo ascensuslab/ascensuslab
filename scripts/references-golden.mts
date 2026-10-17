@@ -6,7 +6,8 @@
 //      (Video → Wan, Image → qwen21-bfs, Carousel → Nano Banana 2, Upscale has no character step) + a model given by
 //      reference skipped, nothing downstream → none
 //   W  wanJobBuild: the job's pictures and params.references say which picture won and why (for_use + rule), a
-//      ref_assets pick says "picked"; the character node reads its run's definition and picks for the Image swap
+//      ref_assets pick says "picked"; the character node reads its run's definition and picks for the Image swap;
+//      (ST4) a body / expressions given as null is left out (the refs renumber), a null face is ignored
 //   npx tsx scripts/references-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { pickAsset, type CharacterAsset, type CharacterWithAssets } from "@/lib/characters";
@@ -181,6 +182,16 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   check("W4 the same node in a Video run: the video sheet", rv.ok ? (rv.outputs as Obj).expressions : rv, pic(24));
   db.tables.workflow_runs = [];
   const rn = await characterNode.start(ctx, { characters: [{ characterId: ELENA }] });
+  // ST4 (2026-10-17, the Studio's "No picture"): a role given as null is left out; the face is required (null ignored)
+  db.tables.workflow_runs = [{ id: "run-1", user_id: U, definition: BUILTINS.video }];
+  const rnull = await characterNode.start(ctx, { characters: [{ characterId: ELENA, refAssets: { face: null, body: null } }] });
+  const on = (rnull.ok ? rnull.outputs : {}) as Obj;
+  check("W6 refAssets.body null → no body picture: the refs renumber (the sheet is @Image2), no body id, no body reference; a null face is ignored",
+    [rnull.ok, (on.refs as { token: string; role: string }[] | undefined)?.map((x) => `${x.token}:${x.role}`), on.body, "body" in ((on.refAssets as Obj) ?? {}), "body" in ((on.references as Obj) ?? {}), on.face],
+    [true, ["@Video1:video", "@Image1:face", "@Image2:expressions"], null, false, false, pic(21)]);
+  const bnull = await buildWanJob(admin, U, { clip_url: CLIP, character_id: ELENA, ref_assets: { expressions: null } });
+  check("W7 buildWanJob: ref_assets.expressions null → the job carries no sheet, its references none", [bnull.blockers, "expressions" in bnull.job.characters[0], "expressions" in bnull.references, !!bnull.job.characters[0].body], [[], false, false, true]);
+  db.tables.workflow_runs = [];
   check("W5 no run row → no consumer → the ★ default (today's rule)", rn.ok ? [(rn.outputs as Obj).expressions, ((rn.outputs as Obj).references as Obj).expressions] : rn,
     [pic(23), { assetId: aid(23), url: pic(23), for_use: "image", rule: "default" }]);
 }

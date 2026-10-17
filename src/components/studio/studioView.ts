@@ -109,6 +109,10 @@ export const STUDIO_COPY = {
   uploadChoose: "Choose a file",
   // §3.7 the slot menu
   ofHers: (n: number) => `${n} of hers`,
+  /** ST4: Body / Expressions can go without a picture (the face cannot — every Wan / Seedance job needs one) */
+  noPicture: "No picture",
+  noPictureMeta: "Nothing goes in; the pictures after it move up one.",
+  emptyTile: (role: string) => `${role}: no picture goes in · pick one`,
   library: "Library…",
   upload: "Upload",
   // §4.1 the header
@@ -118,6 +122,11 @@ export const STUDIO_COPY = {
   prepareAgain: "Prepare again",
   prepPrice: { wan: "≈ $0.01", seedance: "≈ $0.05" } as Record<StudioKey, string>,
   prepTip: (price: string) => `Gemini watches the clip and writes the prompt and the settings · ${price}, paid by the app · never the video`,
+  /** ST4 (Daniel: "a simple prompt should not use Gemini, not any LLM — just a script"): no price, never "free" */
+  simple: "Simple prompt",
+  simpleTip: "Written from your inputs by a script — no model. Edit it as you like.",
+  /** the phone's action bar (Prepare and Run beside it): the short word; its label stays "Simple prompt" */
+  simplePhone: "Simple",
   // §4.2 the status block
   before: "Prepare writes it from the clip, or type your own.",
   beforeNoClip: "Pick a clip first. Prepare writes the prompt from it, or type your own.",
@@ -169,6 +178,12 @@ export const STUDIO_COPY = {
   runningSub: (run: string, m: string) => `run ${run} · ${m}`,
   doneSub: (name: string, run: string, len: string, res: string, cost: string | null) => `${name} · run ${run} · ${len} · ${res}${cost ? ` · ${cost}` : ""}`,
   original: "The original",
+  /** ST4: the speaker on the stage's cards (a toggle, remembered in the draft; the clip tile follows it) */
+  sound: "Sound",
+  soundOn: "Sound on · click to mute",
+  soundOff: "Sound off · click to unmute",
+  hoverPlaysMuted: "Hover plays it, muted",
+  openFull: "Open it full size",
   uses: (len: string, cap: number) => `${len} · uses 0:00–${clock(cap)}`,
   waitLine: "Her version lands next to it when you run.",
   runningCard: (m: string) => `${m} · running`,
@@ -284,10 +299,14 @@ export const THUMB_W: Record<CharacterRole, number> = { face: 40, body: 52, expr
 export const THUMB_W_PHONE: Record<CharacterRole, number> = { face: 46, body: 60, expressions: 96 };
 const VISIBLE: Record<CharacterRole, number> = { face: 4, body: 3, expressions: 2 };
 export type Thumb = { key: string; url: string; assetId: string | null; star: boolean; on: boolean; title: string; width: number };
-export type SlotRow = { role: CharacterRole; label: string; token: string; thumbs: Thumb[]; hidden: number; more: string; moreLabel: string };
+export type SlotRow = {
+  role: CharacterRole; label: string; token: string; thumbs: Thumb[]; hidden: number; more: string; moreLabel: string;
+  /** ST4: the slot holds no picture (its "No picture", or none of hers) — the dashed tile, no token */
+  empty: boolean; emptyTitle: string;
+};
 /** one row per slot: her pictures of the role (★ first, then her order), the one in the slot always among the visible
  *  (a Library pick / an upload shows first), `+N` = the rest */
-export function slotRowOf(m: StudioModel, c: CharacterWithAssets | null, role: CharacterRole, cur: RolePick | null): SlotRow {
+export function slotRowOf(m: StudioModel, c: CharacterWithAssets | null, role: CharacterRole, cur: RolePick | null | undefined, token?: string | null): SlotRow {
   const all = c ? assetsOf(c, role) : [];
   const star = all.find((a) => a.is_default) ?? null;
   const ordered = star ? [star, ...all.filter((a) => a !== star)] : all;
@@ -303,16 +322,23 @@ export function slotRowOf(m: StudioModel, c: CharacterWithAssets | null, role: C
   if (cur && !thumbs.some((t) => t.on)) {
     thumbs.unshift({ key: `picked:${cur.url}`, url: cur.url, assetId: null, star: false, on: true, title: STUDIO_COPY.thumbTip(cur.name ?? STUDIO_COPY.roles[role], false, cur.forUse || "any"), width: THUMB_W[role] });
   }
-  const cap = VISIBLE[role];
+  // ST4: an empty slot draws a dashed tile first — one thumb fewer fits beside it
+  const empty = !cur;
+  const cap = VISIBLE[role] - (empty ? 1 : 0);
   let shown = thumbs.slice(0, cap);
   const sel = thumbs.find((t) => t.on);
   if (sel && !shown.includes(sel)) shown = [...shown.slice(0, cap - 1), sel];
   const hidden = Math.max(0, thumbs.length - shown.length);
-  return { role, label: STUDIO_COPY.roles[role], token: m.tokens[role], thumbs: shown, hidden, more: STUDIO_COPY.more(hidden), moreLabel: STUDIO_COPY.moreLabel(hidden) };
+  const tok = token === undefined ? m.tokens[role] : (token ?? "");
+  return { role, label: STUDIO_COPY.roles[role], token: empty ? "" : tok, thumbs: shown, hidden, more: STUDIO_COPY.more(hidden), moreLabel: STUDIO_COPY.moreLabel(hidden), empty, emptyTitle: STUDIO_COPY.emptyTile(STUDIO_COPY.roles[role]) };
 }
 export type SlotMenuRow = { key: string; url: string; assetId: string; name: string; meta: string; on: boolean; star: boolean };
 /** the slot menu (§3.7): every picture of hers in the role with its name and "★ her default · any" */
-export function slotMenuOf(m: StudioModel, c: CharacterWithAssets | null, role: CharacterRole, cur: RolePick | null): { title: string; token: string; count: string; rows: SlotMenuRow[] } {
+export function slotMenuOf(m: StudioModel, c: CharacterWithAssets | null, role: CharacterRole, cur: RolePick | null | undefined, token?: string | null): {
+  title: string; token: string; count: string; rows: SlotMenuRow[];
+  /** ST4: the "No picture" row (Body / Expressions; null for the face — it is required) */
+  none: { label: string; meta: string; on: boolean } | null;
+} {
   const all = c ? assetsOf(c, role) : [];
   const star = all.find((a) => a.is_default) ?? null;
   const ordered = star ? [star, ...all.filter((a) => a !== star)] : all;
@@ -325,7 +351,8 @@ export function slotMenuOf(m: StudioModel, c: CharacterWithAssets | null, role: 
     on: !!cur && (cur.assetId ? cur.assetId === a.id : cur.url === a.url),
     star: a.is_default,
   }));
-  return { title: STUDIO_COPY.roles[role], token: m.tokens[role], count: STUDIO_COPY.ofHers(all.length), rows };
+  const none = role === "face" ? null : { label: STUDIO_COPY.noPicture, meta: STUDIO_COPY.noPictureMeta, on: !cur };
+  return { title: STUDIO_COPY.roles[role], token: token === undefined ? m.tokens[role] : (token ?? ""), count: STUDIO_COPY.ofHers(all.length), rows, none };
 }
 /** the roles in the inputs pane's order (Face · Body · Expressions — the same for both models; only the tokens differ) */
 export const SLOT_ROLES: readonly CharacterRole[] = ROLES;
@@ -709,10 +736,12 @@ export type RunInputsSource = {
  *  note as `extra`, the prompt EXACTLY as on the page as `promptOverride`, `analyze: false` (Wan — only the model is
  *  paid; Seedance has no switch: an override skips its every LLM step), the settings, the Seedance voice */
 export function runBodyOf(s: RunInputsSource, id: string): { ref: StudioModel["workflow"]; body: { inputs: Record<string, unknown>; characterId: string; id: string } } {
-  const refAssets: Record<string, string> = {};
+  const refAssets: Record<string, string | null> = {};
   for (const role of ROLES) {
     const p = s.picks[role];
     if (p) refAssets[role] = p.assetId ?? p.url;
+    // ST4: "No picture" — null tells the character step to leave the role out (absent would be her picker's picture)
+    else if (p === null && role !== "face") refAssets[role] = null;
   }
   const outfitId = s.outfit.mode === "own" || s.outfit.mode === "none" ? null : (s.outfit.id ?? s.outfit.url ?? null);
   const person: Record<string, unknown> = { characterId: s.characterId, outfitId };
@@ -787,6 +816,155 @@ export function wanTokenThumbsOf(o: {
   put(t.outfit, o.outfitUrl, STUDIO_COPY.slotName.outfit);
   put(t.background, o.background?.url, STUDIO_COPY.background);
   t.props.forEach((tok, i) => put(tok, o.props[i]?.url, o.props[i]?.label ?? STUDIO_COPY.props));
+  return out;
+}
+
+// ── ST4 (2026-10-17): the tokens from what is present, the Simple prompt, the @ menu, the sound, the widths ─────────
+/** the @ tokens of the slots as they are NOW (a slot with no picture is left out and the ones after it move up — Wan:
+ *  compose's uploads(); Seedance: its plan's references, each only when present: face, expressions, body, outfit) */
+export function slotTokensOf(m: StudioModel, o: { body: boolean; expressions: boolean; outfit: boolean; background?: boolean; props?: number }): {
+  face: string; body: string | null; expressions: string | null; outfit: string | null; background: string | null; props: string[];
+} {
+  if (m.key === "wan") return wanTokensOf({ body: o.body, expressions: o.expressions, outfit: o.outfit, background: !!o.background, props: o.props ?? 0 });
+  let n = 1;
+  const next = () => `@Image ${n++}`;
+  const face = next();
+  const expressions = o.expressions ? next() : null;
+  const body = o.body ? next() : null;
+  const outfit = o.outfit ? next() : null;
+  return { face, body, expressions, outfit, background: null, props: [] };
+}
+/** the editor's chips by token text for either model: the picture now behind each token, and every other picture token
+ *  of the model drawn empty (red, "No picture in this slot") — a prompt written before a slot was emptied shows it */
+export function videoTokenThumbsOf(m: StudioModel, o: {
+  picks: Picks; outfitUrl: string | null; background: Background | null; props: readonly Prop[]; thumb: (url: string) => string;
+}): Record<string, { thumb: string | null; title: string }> {
+  const out: Record<string, { thumb: string | null; title: string }> = {};
+  const spaced = m.key === "seedance";
+  for (let i = 1; i <= (spaced ? 4 : 12); i++) out[spaced ? `@Image ${i}` : `@Image${i}`] = { thumb: null, title: STUDIO_COPY.emptySlot };
+  if (m.key === "wan") return { ...out, ...wanTokenThumbsOf(o) };
+  const t = slotTokensOf(m, { body: !!o.picks.body, expressions: !!o.picks.expressions, outfit: !!o.outfitUrl });
+  const put = (tok: string | null, url: string | null | undefined, title: string) => {
+    if (tok) out[tok] = { thumb: url ? o.thumb(url) : null, title };
+  };
+  put(t.face, o.picks.face?.url, STUDIO_COPY.slotName.face);
+  put(t.expressions, o.picks.expressions?.url, STUDIO_COPY.slotName.expressions);
+  put(t.body, o.picks.body?.url, STUDIO_COPY.slotName.body);
+  put(t.outfit, o.outfitUrl, STUDIO_COPY.slotName.outfit);
+  return out;
+}
+
+/** Simple prompt (Daniel, 2026-10-17: "a simple prompt should not use Gemini, not any LLM — it should just use a script";
+ *  Adam's prompts that worked on Wan 3.0): written from what is in the slots, in the job's @ numbering, so the chips light
+ *  up and Run sends exactly these refers. The pictures of her that are present (face, body, expressions) are listed; the
+ *  outfit picture is "the outfit of"; a picked background is "the place of"; props / extras are NEVER named (they still
+ *  ride after the background — the note says what they are for); the note, when there is one, closes it as typed. Wan only
+ *  (Seedance's prompt is a structured text) → null; null without a face picture or a name. */
+export function simplePromptOf(o: {
+  model: StudioModel; name: string; gender?: string | null; picks: Picks; outfit: boolean; background: boolean; note?: string;
+}): string | null {
+  if (o.model.key !== "wan" || !o.picks.face || !o.name.trim()) return null;
+  const t = wanTokensOf({ body: !!o.picks.body, expressions: !!o.picks.expressions, outfit: o.outfit, background: o.background, props: 0 });
+  const refs = [t.face, t.body, t.expressions].filter((x): x is string => !!x).join(", ");
+  const obj = o.gender === "man" ? "him" : "her";
+  let text = `Create me a video same as @Video1 but replace the character with the character ${o.name.trim()} (${refs})`;
+  if (t.outfit) text += ` and make ${obj} wear the outfit of ${t.outfit}`;
+  if (t.background) text += ` and put ${obj} in the place of ${t.background}`;
+  text += ".";
+  const note = (o.note ?? "").trim();
+  return note ? `${text} ${note}` : text;
+}
+
+/** Scope extension 2 (Daniel: "when you type @ it should automatically show a dropdown of what images are available"): the
+ *  menu's rows — one per reference that HAS a picture, in the mode's numbering, from the chips' own source (the slots +
+ *  the chips by token). Wan: @Video1 the clip, then @Image1…; Seedance: @Image 1… then @Audio 1 (the voice); Image (Qwen):
+ *  <image1>… — the `@` is only the trigger. `query` = what was typed after the @ ("im2", "out"): a row stays when its
+ *  words contain it, or its token (lower case, no "@", "<", ">", spaces) contains it or holds its letters in order. */
+export type TokenMenuMode = "wan" | "seedance" | "image";
+export type TokenMenuRow = { token: string; words: string; thumb: string | null };
+type ChipLike = { thumb: string | null; title: string };
+/** a chip's title → the menu's words ("Face" → "her face", "Clothing · red dress" → "the clothing", a prop's label as is) */
+export function tokenWordsOf(title: string): string {
+  const head = title.split(" · ")[0].trim();
+  const k = head.toLowerCase();
+  const fixed: Record<string, string> = {
+    "the clip": "the clip", face: "her face", body: "her body", expressions: "her expressions", outfit: "the outfit", background: "the background",
+    voice: "her voice", "the photo": "the photo", "her head": "her head", "her body": "her body", "her expressions": "her expressions", clothing: "the clothing",
+  };
+  if (fixed[k]) return fixed[k];
+  if (k === "extra") return `extra · ${title.split(" · ").slice(1).join(" · ")}`.replace(/ · $/, "");
+  return title;
+}
+const tokNum = (t: string): number => Number(/(\d+)/.exec(t)?.[1] ?? 0);
+const tokNorm = (t: string): string => t.toLowerCase().replace(/[@<>\s]/g, "");
+const inOrder = (q: string, s: string): boolean => {
+  let i = 0;
+  for (const ch of s) if (ch === q[i]) i++;
+  return i === q.length;
+};
+export function tokenMenuOf(mode: TokenMenuMode, slots: Partial<Record<TokenSlot, ChipLike>>, byTok: Record<string, ChipLike> | null, query = ""): TokenMenuRow[] {
+  const rows: TokenMenuRow[] = [];
+  if (mode === "wan" && slots.clip) rows.push({ token: "@Video1", words: "the clip", thumb: slots.clip.thumb });
+  const present = Object.entries(byTok ?? {}).filter(([tok, v]) => !!v.thumb && (mode === "image" ? /^<image\d+>$/.test(tok) : /^@Image ?\d+$/.test(tok)));
+  present.sort((a, b) => tokNum(a[0]) - tokNum(b[0]));
+  for (const [tok, v] of present) rows.push({ token: tok, words: tokenWordsOf(v.title), thumb: v.thumb });
+  if (mode === "seedance" && slots.voice) rows.push({ token: "@Audio 1", words: "her voice", thumb: null });
+  const q = query.toLowerCase().replace(/[@<>\s]/g, "");
+  if (!q) return rows;
+  return rows.filter((r) => r.words.toLowerCase().includes(q) || tokNorm(r.token).includes(q) || inOrder(q, tokNorm(r.token)));
+}
+/** a pick from the @ menu: the typed "@…" (prefixLen characters before the caret) becomes the token with a space after it
+ *  (an existing space after the caret is reused); the caret lands after that space */
+export function applyTokenPick(text: string, caret: number, prefixLen: number, token: string): { text: string; caret: number } {
+  const at = Math.max(0, Math.min(caret, text.length));
+  const start = Math.max(0, at - prefixLen);
+  const rest = text.slice(at);
+  const space = /^[ \t]/.test(rest) ? "" : " ";
+  const head = text.slice(0, start) + token + space;
+  return { text: head + rest, caret: head.length + (space ? 0 : 1) };
+}
+/** the trigger: the "@…" being typed right before the caret (letters / digits; a space or any other key ends it), at
+ *  a word's start (never inside an e-mail address) → its offset and the query; null = no menu */
+export function tokenQueryAt(text: string, caret: number): { start: number; query: string } | null {
+  const before = text.slice(0, Math.max(0, caret));
+  const m = /(^|[^A-Za-z0-9_@])@([A-Za-z0-9]{0,12})$/.exec(before);
+  if (!m) return null;
+  return { start: before.length - m[2].length - 1, query: m[2] };
+}
+
+/** the stage's speaker: sound on by default at half volume (Daniel: "the sound is a bit too loud") */
+export const SOUND_VOLUME = 0.5;
+/** the desktop panes (ST4, Daniel: "the preview in the Side by side should be bigger"): one card → inputs 360 · the prompt
+ *  540 · the stage 540; two cards (running / done / failed) → 360 · 440 · 640, the pair 300 × 533 each, gap 12, 14 px
+ *  from the pane's edges (the three still sum to 1440; below it the stage and the pair shrink with the window) */
+export const PANE_WIDTHS = { one: [360, 540, 540], two: [360, 440, 640] } as const;
+export const PAIR_CARD = { w: 300, h: 533, gap: 12, pad: 14 } as const;
+export const stageHasTwo = (v: StageView): boolean => v.kind === "running" || v.kind === "done" || v.kind === "failed";
+
+/** a card clicked → the Panel lightbox: her version (with the original as its "Made from" clip — the lightbox's Side by
+ *  side compares them) and the original on its own; keys "out" / "orig" */
+export function stageLightboxItemsOf(o: { run: StageRun | null; clip: { url: string; poster: string | null; seconds: number } | null; name: string }): {
+  key: "out" | "orig"; url: string; video: true; ar: number; ratio: string; id: string; name: string; seconds: number;
+  sources: { label: string; meta: string; thumb: string | null; video: boolean; url: string }[]; info: { label: string; value: string }[]; file: { type: string; bytes: null }; thumb: string; poster?: string;
+}[] {
+  const out: ReturnType<typeof stageLightboxItemsOf> = [];
+  const clip = o.run?.clip ?? o.clip;
+  const ext = (u: string) => (u.split("?")[0].match(/\.([a-z0-9]+)$/i)?.[1] ?? "mp4").toUpperCase();
+  const clipSrc = clip ? [{ label: "Clip", meta: clock(clip.seconds), thumb: clip.poster, video: true, url: clip.url }] : [];
+  if (o.run?.status === "done" && o.run.video) {
+    const rm = studioModelOf(o.run.model);
+    out.push({
+      key: "out", url: o.run.video, video: true, ar: 9 / 16, ratio: "9:16", id: runShortId(o.run.runId), name: `${o.name || o.run.characterName}${rm ? ` · ${rm.label}` : ""}`,
+      seconds: o.run.seconds, sources: clipSrc, info: [{ label: "Run", value: runShortId(o.run.runId) }, { label: "Resolution", value: o.run.resolution }],
+      file: { type: ext(o.run.video), bytes: null }, thumb: o.run.video,
+    });
+  }
+  if (clip) {
+    out.push({
+      key: "orig", url: clip.url, video: true, ar: 9 / 16, ratio: "9:16", id: (clip.url.split("/").pop() ?? "").split("?")[0], name: STUDIO_COPY.original,
+      seconds: clip.seconds, sources: [], info: [], file: { type: ext(clip.url), bytes: null }, thumb: clip.url, ...(clip.poster ? { poster: clip.poster } : {}),
+    });
+  }
   return out;
 }
 

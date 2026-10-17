@@ -619,6 +619,7 @@ function PromptBody({ v, phone }: { v: V; phone: boolean }) {
       value={v.d.prompt}
       prepared={v.d.prepared?.text ?? null}
       slots={NO_SLOTS}
+      tokenMode="image"
       byTok={imageTokenThumbs({ photo: v.d.photo, picks: v.d.picks, clothSent: clothingOf(v.d.clothing, Im.defaultOutfitOf(v.d.characterId)).sent, extras: v.d.extras })}
       placeholder={placeholder}
       emptyTitle={STUDIO_COPY.emptySlot}

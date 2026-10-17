@@ -33,7 +33,7 @@ import {
   type OutfitLike, type PrepareAnswer, type Picks, type RolePick, type StudioKey, type StudioModel,
 } from "@/components/studio/prepareView";
 import {
-  DEFAULT_SETTINGS, MAX_PROPS, STUDIO_COPY, isOverCap, outfitSigOf, prepStepsOf, propLabelOf, readStudioParams, runBodyOf, sentSecondsOf, settingsFromPrepared, withProp,
+  DEFAULT_SETTINGS, MAX_PROPS, STUDIO_COPY, isOverCap, simplePromptOf, outfitSigOf, prepStepsOf, propLabelOf, readStudioParams, runBodyOf, sentSecondsOf, settingsFromPrepared, withProp,
   type Background, type OutfitChoice, type PrepPhase, type PreparedState, type Prop, type Settings, type StageRun, type StudioClip,
 } from "@/components/studio/studioView";
 import { fetchWardrobe } from "@/lib/wardrobe";
@@ -63,10 +63,12 @@ export type VideoDraft = {
   runId: string | null;
   /** the address hand-off this draft was made from ("<reel>|<for>") */
   handoff: string | null;
+  /** ST4: the stage's speaker (and the clip tile's hover-play) — on by default; kept across Start over */
+  sound: boolean;
 };
 const emptyDraft = (model: StudioKey = "wan"): VideoDraft => ({
   v: 1, model, clip: null, characterId: null, picks: {}, outfit: { mode: "auto", byHand: null }, note: "", voice: null, props: [], background: null, prompt: "",
-  prepared: null, settings: { wan: { ...DEFAULT_SETTINGS.wan }, seedance: { ...DEFAULT_SETTINGS.seedance } }, prep: { state: "idle" }, runId: null, handoff: null,
+  prepared: null, settings: { wan: { ...DEFAULT_SETTINGS.wan }, seedance: { ...DEFAULT_SETTINGS.seedance } }, prep: { state: "idle" }, runId: null, handoff: null, sound: true,
 });
 
 type Store = {
@@ -218,7 +220,7 @@ export function begin(user: string, search: string): void {
     // a new hand-off: a fresh draft (the model stays); a prepared run the old draft left paused is cancelled
     const old = S.draft.prepared;
     if (old && !old.cancelled) cancelQuietly(old.runId);
-    setDraft((x) => ({ ...emptyDraft(x.model), characterId: p.for, handoff: key }));
+    setDraft((x) => ({ ...emptyDraft(x.model), characterId: p.for, handoff: key, sound: x.sound }));
     set((s) => ({ ...s, askCharacter: !p.for }));
     void bringReel(p.reel!);
     fillPicks();
@@ -242,6 +244,26 @@ export function chooseCharacter(id: string): void {
 export const closeAskCharacter = () => set((s) => ({ ...s, askCharacter: false }));
 export function pickPicture(role: CharacterRole, pick: RolePick): void {
   setDraft((x) => ({ ...x, picks: { ...x.picks, [role]: pick } }));
+}
+/** ST4: "No picture" — the slot goes empty (body / expressions; the face is required): Prepare and Run send the role as
+ *  null, the tokens after it move up one */
+export function clearPicture(role: CharacterRole): void {
+  if (role === "face") return;
+  setDraft((x) => ({ ...x, picks: { ...x.picks, [role]: null } }));
+}
+/** ST4: the speaker on the stage's cards (shared by both cards and the clip tile) */
+export const setSound = (on: boolean) => setDraft((x) => ({ ...x, sound: on }));
+/** ST4: Simple prompt — the script's text (studioView.simplePromptOf) into the editor as a typed prompt: no prepared
+ *  line, no marks. A paused preparation goes (cancelled — it never paid anything), as a new Prepare does. Wan only. */
+export function simplePrompt(): void {
+  const d = S.draft;
+  const m = studioModelOf(d.model) ?? STUDIO_MODELS[0];
+  const c = characterOf(d.characterId);
+  if (!c || d.prep.state === "preparing" || runningNow()) return;
+  const text = simplePromptOf({ model: m, name: c.name, gender: c.gender, picks: d.picks, outfit: !!outfitChoiceOf(d).url, background: !!d.background, note: d.note });
+  if (!text) return;
+  if (d.prepared && !d.prepared.cancelled) cancelQuietly(d.prepared.runId);
+  setDraft((x) => ({ ...x, prompt: text, prepared: null, prep: { state: "idle" } }));
 }
 export function pickAssetFor(role: CharacterRole, assetId: string): void {
   const c = characterOf(S.draft.characterId);
@@ -565,8 +587,18 @@ export async function reuse(id: string): Promise<void> {
   const c = characterOf(cid);
   const refs = isObj(person.refAssets) ? person.refAssets : {};
   const picks: Picks = {};
+  const defs = c ? defaultPicks(c, m.model) : {};
   for (const role of ["face", "body", "expressions"] as const) {
     const r = refs[role];
+    // ST4: null = the run went without that picture ("No picture"); absent = her picture for the model, as the run had it
+    if (r === null && role !== "face") {
+      picks[role] = null;
+      continue;
+    }
+    if (r === undefined && defs[role]) {
+      picks[role] = defs[role];
+      continue;
+    }
     if (typeof r !== "string") continue;
     const a = c?.assets?.[role]?.find((x) => x.id === r || x.url === r);
     picks[role] = a ? pickOfAsset(a, "picked") : { url: r, assetId: null, name: null, forUse: "any", star: false, rule: "picked" };
@@ -626,7 +658,7 @@ export function startOver(): void {
   if (p && !p.cancelled) cancelQuietly(p.runId);
   const prep = S.draft.prep;
   if (prep.state === "preparing") cancelQuietly(prep.runId);
-  setDraft((x) => emptyDraft(x.model));
+  setDraft((x) => ({ ...emptyDraft(x.model), sound: x.sound }));
   set((s) => ({ ...s, clipBusy: null, clipError: null, askCharacter: false }));
 }
 

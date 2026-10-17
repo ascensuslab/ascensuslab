@@ -40,6 +40,7 @@
 //      run → the model's inputs + the notes + the prepared block + the clip it measured, the wait → pending → the GET's
 //      answer, a failed step's words, the body's refusals; then what the Studio's Run sends (studioView.runBodyOf) as the
 //      run route's dry run: Wan takes promptOverride + analyze:false, Seedance promptOverride + the voice — nothing spent
+//      ST4: an emptied slot ("No picture") rides as null in Run's and Prepare's bodies — accepted, kept as null
 //   CA (slice ST2, 2026-10-17) the Studio's Carousel: Run's body (carouselView.carouselRunBodyOf) as the run route's dry run
 //      on the REAL builtin:carousel and the REAL estimate — slides × $0.028 on the key + the read by the app (8 / 11 / 20) —,
 //      no photo refused, and a slide's Retry body (ONE Nano Banana 2 model run, the edit step's fixed fields)
@@ -1469,6 +1470,20 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   ]);
   const own = SV.runBodyOf({ ...src, outfit: { mode: "own", id: null, url: null }, note: "", settings: { ...src.settings, seed: "" } }, "5e35aa00-0000-4000-8000-0000000000ee");
   eq("M Run: Own clothes / None → outfitId null; no note → no extra; no seed → none sent", [own.body.inputs.characters, "extra" in own.body.inputs, "seed" in own.body.inputs], [[{ characterId: ELENA, outfitId: null, refAssets: { face: "a0000000-0000-4000-8000-0000000000f1", body: BODY } }], false, false]);
+  // ST4 (2026-10-17): "No picture" — an emptied slot rides as null (the character step leaves the role out), accepted by the
+  // route and kept as null in the run's inputs; Prepare's body takes it too
+  const nob = SV.runBodyOf({ ...src, picks: { face: src.picks.face, body: null }, prompt: "Create me a video same as @Video1 but replace the character with the character Elena (@Image1)." }, "5e35aa00-0000-4000-8000-0000000000e1");
+  reset();
+  r = await read(runReq(nob.ref, { ...nob.body, dryRun: true }));
+  eq("M Run with Body emptied (ST4): refAssets.body null — accepted by the route, null kept in the inputs, nothing created", [r.status, r.body.inputs?.characters, has("createRun")], [
+    200, [{ characterId: ELENA, outfitId: OUTFIT, refAssets: { face: "a0000000-0000-4000-8000-0000000000f1", body: null } }], false,
+  ]);
+  const npb = P.readPrepareBody({ workflow: "builtin:video", clip: CLIP, character_id: ELENA, outfit_id: null, pictures: { face: FACE, body: null, expressions: null }, dry_run: true }, UID);
+  reset();
+  r = npb.ok ? await P.prepareStudio(UID, npb.body, npb.m, deps) : npb;
+  eq("M Prepare with Body / Expressions emptied (ST4): the dry run sends them as null (a null face is not taken)", [r.status, r.inputs?.characters?.[0]?.refAssets, P.readPrepareBody({ workflow: "builtin:video", clip: CLIP, character_id: ELENA, outfit_id: null, pictures: { face: null } }, UID)], [
+    "dry_run", { face: FACE, body: null, expressions: null }, { ok: true, m: W, body: { workflow: "builtin:video", clip: CLIP, character_id: ELENA, outfit_id: null, pictures: {} } },
+  ]);
   const sdb = SV.runBodyOf({ ...src, model: SDM, voice: `${S}/uploads/${UID}/voice.mp3`, settings: { ...src.settings, ratio: "adaptive" } }, "5e35aa00-0000-4000-8000-0000000000dd");
   reset();
   r = await read(runReq(sdb.ref, { ...sdb.body, dryRun: true }));
