@@ -1,18 +1,17 @@
 "use client";
 
-// Connect (Hairline A1, 2026-10-12 — the Agent brief §4.2 "Connect: the connector URL for Claude (today's /agent page: the
-// masked URL, New token, how to connect, status). A section of the tab, not a page." Round 7 drew only the status button;
-// this is today's AgentConnect (2026-10-02, opus5-changes/2026-10-02-mcp/PLAN.md) restyled on the Hairline tokens and
-// opened from that button: desktop a panel under it on the popup glass, the phone a bottom sheet. The logic and every
-// word are AgentConnect's — the same route (/api/account/api-tokens), the URL in full only right after it is made, New
-// token = rotate, the switch / the daily cap / jobs in flight, the status, Revoke.
-import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from "react";
+// The Claude connector (R2, 2026-10-17 — opus5-changes/2026-10-17-agent-tab/BRIEF.md §3: "Connect → Costs"): a box on
+// Costs (/credits, under the Atlas keys box; /credits#connect scrolls to it — the account menu's Connect) with the same
+// body the Agent tab's Connect panel had (Hairline A1, 2026-10-12), moved, not rewritten: today's AgentConnect
+// (2026-10-02, opus5-changes/2026-10-02-mcp/PLAN.md) on the Hairline tokens — the same route (/api/account/api-tokens),
+// the URL in full only right after it is made, New token = rotate, the switch / the daily cap / jobs in flight, the
+// status, Revoke. Every word is AgentConnect's; the box's title is the brief's "Claude connector". The Agent tab's
+// status button (ConnectButton: "Claude · Connected · 78 tools") went with the tab.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import type { TokenView } from "@/lib/mcp/auth";
 import { fmtUsd } from "@/lib/pricing";
-import { REVIEW_COPY } from "@/lib/reviews/logic";
-import { Icon } from "@/components/agent/parts";
 
 const ROUTE = "/api/account/api-tokens";
 const PROD_ORIGIN = "https://www.realstagram.ai";
@@ -28,7 +27,17 @@ async function call(method: "GET" | "POST" | "PATCH" | "DELETE", body?: Record<s
   return a;
 }
 
-/** The newest live token decides the button: "Connected" (on), "Off" (switched off), "Connect" (none). */
+/** The box's words (the title is the brief's; "Connected" / "Off" are the Agent tab's Connect button's, AgentConnect's). */
+export const CONNECT_COPY = {
+  title: "Claude connector",
+  connected: "Connected",
+  off: "Off",
+} as const;
+
+/** The id the box carries: /credits#connect (the account menu's Connect, the empty reviews board's Connect) lands on it. */
+export const CONNECT_ANCHOR = "connect";
+
+/** The newest live token decides the word: "Connected" (on), "Off" (switched off), none (no token yet). */
 export function connectionWord(st: ConnectState | null): "connected" | "off" | "none" | null {
   if (!st) return null;
   const t = st.tokens[st.tokens.length - 1];
@@ -60,25 +69,6 @@ export function useConnection(): { st: ConnectState | null; notSetUp: string | n
   return { st, notSetUp, take };
 }
 
-/** The status button in the title row ("Claude · Connected · 78 tools"; the board and the phone without the count). */
-export function ConnectButton({ word, tools, open, onClick, phone = false }: { word: ReturnType<typeof connectionWord>; tools?: number | null; open?: boolean; onClick?: (e: MouseEvent<HTMLButtonElement>) => void; phone?: boolean }) {
-  const state = word === "none" ? REVIEW_COPY.connect : word === "off" ? REVIEW_COPY.off : REVIEW_COPY.connected;
-  const tail = word === "connected" && tools ? `${state} · ${REVIEW_COPY.tools(tools)}` : state;
-  if (phone) {
-    return (
-      <button type="button" className="ag-pconn" aria-label={`${REVIEW_COPY.claude} · ${state}`} aria-expanded={!!open} onClick={onClick} data-connect>
-        <span>{Icon.plug(14)}{word === "none" ? REVIEW_COPY.connect : state}</span>
-      </button>
-    );
-  }
-  return (
-    <button type="button" className={`ag-outline${open ? " open" : ""}`} aria-expanded={!!open} onClick={onClick} data-connect>
-      {Icon.plug(14)}
-      {word === "none" ? <span className="lbl">{REVIEW_COPY.connect}</span> : <><span className="lbl">{REVIEW_COPY.claude}</span><span className="m">{word ? tail : ""}</span></>}
-    </button>
-  );
-}
-
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "never");
 const numOrNull = (s: string): number | null => (s.trim() === "" ? null : Number(s));
 const numText = (n: number | null) => (n === null ? "" : String(n));
@@ -92,7 +82,7 @@ function Sec({ label, children, data }: { label: string; children: ReactNode; da
   );
 }
 
-/** The panel's contents (desktop panel and phone sheet alike). */
+/** The box's contents (desktop and phone alike) — the Agent tab's Connect panel body, unchanged. */
 export function ConnectBody({ st, notSetUp, take }: { st: ConnectState | null; notSetUp: string | null; take: (a: Answer) => void }) {
   const [fresh, setFresh] = useState<{ id: string; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -260,5 +250,49 @@ export function ConnectBody({ st, notSetUp, take }: { st: ConnectState | null; n
         </div>
       )}
     </>
+  );
+}
+
+/** The box, pure on the tokens' state (the golden renders it): the title row (+ "Connected" / "Off") over the body. */
+export function ConnectBoxView({ st, notSetUp, take }: { st: ConnectState | null; notSetUp: string | null; take: (a: Answer) => void }) {
+  const word = connectionWord(st);
+  return (
+    <>
+      <div className="cn-head">
+        <span className="st-ch">{CONNECT_COPY.title}</span>
+        {word === "connected" || word === "off" ? (
+          <span className={`cn-word${word === "connected" ? " on" : ""}`} data-connect-word={word}>
+            {word === "connected" ? CONNECT_COPY.connected : CONNECT_COPY.off}
+          </span>
+        ) : null}
+      </div>
+      <div className="cn-grid">
+        <ConnectBody st={st} notSetUp={notSetUp} take={take} />
+      </div>
+    </>
+  );
+}
+
+/** Costs' "Claude connector" box: reads the tokens once (GET only until the owner acts) and, when the page was opened at
+ *  /credits#connect, brings itself into view inside the page's own scroller (never the window — no page scroll). */
+export function ConnectBox({ className = "co-keys co-connect" }: { className?: string }) {
+  const conn = useConnection();
+  const ref = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const toBox = () => {
+      if (window.location.hash !== `#${CONNECT_ANCHOR}`) return;
+      const el = ref.current;
+      const scroller = el?.closest(".co-page, .cp-page") as HTMLElement | null;
+      if (!el || !scroller) return;
+      scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
+    };
+    toBox();
+    window.addEventListener("hashchange", toBox);
+    return () => window.removeEventListener("hashchange", toBox);
+  }, []);
+  return (
+    <section ref={ref} id={CONNECT_ANCHOR} className={className} aria-label={CONNECT_COPY.title} data-connect-box>
+      <ConnectBoxView st={conn.st} notSetUp={conn.notSetUp} take={conn.take} />
+    </section>
   );
 }

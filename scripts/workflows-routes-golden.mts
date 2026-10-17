@@ -32,12 +32,17 @@
 //   J  GET /api/workflows/export/[id]: the headers (application/json, attachment "<slug>.workflow.json"), the file
 //   K  POST /api/workflows/import: a bad file → 400 with words and paths, too big → 413, a good one saved (twice: the
 //      slug made free), multipart
-//   M  (slice M1, 2026-10-16 — "Do manually") the Playground's Prepare (src/lib/playground/prepare.ts) through the REAL run
-//      route on the fake engine with the REAL Wan / Seedance built-ins: stopAfter = the step before the model step (Wan
-//      `prompt`, Seedance `settings` — prepareStopOf), a dry run never spends (no run row, no advance, no trim), the inputs
-//      it sends (the clip, the character entry with the slots' pictures, the outfit, the note → extra, the voice), a clip
-//      over the cap trimmed first, the paused run → the form's inputs + notes + the prepared block, the wait → pending → the
-//      GET's answer, a failed step's words, the body's refusals
+//   M  (slice M1, 2026-10-16 — "Do manually"; moved to the Studio in ST1, 2026-10-17) the Studio's Prepare
+//      (src/lib/studio/prepare.ts) through the REAL run route on the fake engine with the REAL Wan / Seedance built-ins:
+//      stopAfter = the step before the model step (Wan `prompt`, Seedance `settings` — prepareStopOf), a dry run never spends
+//      (no run row, no advance, no trim), the inputs it sends (the clip, the character entry with the slots' pictures — ids or
+//      URLs —, the outfit, the note → extra, the voice), the page's own run id, a clip over the cap trimmed first, the paused
+//      run → the model's inputs + the notes + the prepared block + the clip it measured, the wait → pending → the GET's
+//      answer, a failed step's words, the body's refusals; then what the Studio's Run sends (studioView.runBodyOf) as the
+//      run route's dry run: Wan takes promptOverride + analyze:false, Seedance promptOverride + the voice — nothing spent
+//   CA (slice ST2, 2026-10-17) the Studio's Carousel: Run's body (carouselView.carouselRunBodyOf) as the run route's dry run
+//      on the REAL builtin:carousel and the REAL estimate — slides × $0.028 on the key + the read by the app (8 / 11 / 20) —,
+//      no photo refused, and a slide's Retry body (ONE Nano Banana 2 model run, the edit step's fixed fields)
 //   Z  no answer of this golden names a provider or the GPU host (/atlas|openrouter|runpod/i)
 //   npx tsx scripts/workflows-routes-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
@@ -1294,10 +1299,11 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   H.setWorkflowRouteDeps(engine as Any);
 }
 
-// ── M "Do manually": the Playground's Prepare through the run route (slice M1) ─────────────────────────────────
+// ── M the Studio's Prepare + Run through the run route (slice M1 → ST1) ─────────────────────────────────────────
 {
-  const P = await import("@/lib/playground/prepare");
-  const MV = await import("@/components/playground/manualView");
+  const P = await import("@/lib/studio/prepare");
+  const MV = await import("@/components/studio/prepareView");
+  const SV = await import("@/components/studio/studioView");
   const { definition: WAN_DEF } = await import("@/lib/workflows/builtins/video");
   const { definition: SEED_DEF } = await import("@/lib/workflows/builtins/seedance");
   // the real built-ins' node kinds, as stubs (the fake validator checks the kinds exist; the fake estimate prices them)
@@ -1341,7 +1347,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   // a dry run never spends
   reset();
   let b = wanBody({ dry_run: true });
-  let r: Any = await P.preparePlayground(UID, b.body, b.m, deps);
+  let r: Any = await P.prepareStudio(UID, b.body, b.m, deps);
   check("M a dry run: the run route's dry run — stopAfter prompt, nothing created, nothing advanced, no trim, no clip measured as a write", r.status === "dry_run" && r.stop_after === "prompt" && !has("createRun") && !has("advanceRun") && trims.length === 0, { r: { ...r, steps: undefined }, log: log.slice(0, 12) });
   check("M … the inputs it sends: the clip, ONE character entry (her id, the outfit, the slots' pictures as refAssets), the note → extra; her saved look read (picture only)", same(
     { clip: r.inputs.clip, characters: r.inputs.characters, extra: r.inputs.extra, sizes: r.inputs.sizes },
@@ -1349,7 +1355,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   ) && looks.length === 1, r.inputs);
   reset();
   const sb = P.readPrepareBody({ workflow: "builtin:seedance", clip: CLIP, character_id: ELENA, outfit_id: null, pictures: { face: FACE }, voice: `${S}/uploads/${UID}/voice.mp3`, dry_run: true }, UID);
-  r = sb.ok ? await P.preparePlayground(UID, sb.body, sb.m, deps) : sb;
+  r = sb.ok ? await P.prepareStudio(UID, sb.body, sb.m, deps) : sb;
   check("M Seedance's dry run: stopAfter settings; the voice sample rides as its `voice` input; no outfit = outfitId null", r.status === "dry_run" && r.stop_after === "settings" && r.inputs.voice === `${S}/uploads/${UID}/voice.mp3` && r.inputs.characters?.[0]?.outfitId === null && !has("createRun"), r);
 
   // the real path: a 21 s clip is trimmed first; the run pauses after the prompt; the answer is the form's
@@ -1370,12 +1376,12 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
     ]);
   };
   b = wanBody();
-  r = await P.preparePlayground(UID, b.body, b.m, deps);
+  r = await P.prepareStudio(UID, b.body, b.m, deps);
   const made = calls.create[0];
   check("M a clip over the cap → its first 14 s (the copy-run's rule), then ONE run: stopAfter prompt, the note, her id, the trimmed clip", trims.length === 1 && trims[0].seconds === 14 && trims[0].start === 0 && calls.create.length === 1 && made.stopAfter === "prompt" &&
     made.params.note === P.PREPARE_NOTE && made.characterId === ELENA && made.inputs.clip === TRIM, { trims, made: made && { stopAfter: made.stopAfter, params: made.params, clip: made.inputs.clip } });
-  check("M the paused run → the form's inputs (the prompt, the refers with the trimmed clip, the settings), the notes, the prepared block", r.status === "paused" && r.inputs.prompt === "Task: replace the woman in @Video1." && r.inputs.refers.at(-1).url === TRIM &&
-    r.inputs.resolution === "480p" && r.inputs.duration === 14 && same(r.notes, ["The clip was trimmed to 14 s."]) && r.prepared.cost_usd === 0.0049 && r.prepared.run_id === made.id && r.run_id === made.id, r);
+  check("M the paused run → the model's inputs (the prompt, the refers with the trimmed clip, the settings), the prepared block, the clip it measured (the trim is said in the Clip section, not as a note)", r.status === "paused" && r.inputs.prompt === "Task: replace the woman in @Video1." && r.inputs.refers.at(-1).url === TRIM &&
+    r.inputs.resolution === "480p" && r.inputs.duration === 14 && same(r.notes, []) && r.prepared.cost_usd === 0.0049 && r.prepared.run_id === made.id && r.run_id === made.id && r.clip === TRIM, r);
   check("M the video step never started (its row pending; nothing paid)", (st.steps.get(made.id) ?? []).find((x) => x.key === "video")?.status === "pending" && st.runs.get(made.id)?.cost.paidUsd === 0);
 
   // still running at the page's wait → pending; the page's GET answers once it paused
@@ -1387,7 +1393,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
     st.steps.set(run.id, [stepRow(run.id, "measure", "measure", { status: "done", outputs: { seconds: 11 } })]);
   };
   b = wanBody();
-  r = await P.preparePlayground(UID, b.body, b.m, deps);
+  r = await P.prepareStudio(UID, b.body, b.m, deps);
   const pid = calls.create[0]?.id;
   check("M still running past the wait (≤ 120 s from the start) → pending with the run's id; no trim (11 s is under the cap)", r.status === "pending" && r.run_id === pid && t - NOW0 <= P.PREPARE_WAIT_MS && trims.length === 1, { r, waited: t - NOW0 });
   const run = st.runs.get(pid)!;
@@ -1398,7 +1404,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
     stepRow(pid, "prompt", "script", { status: "done", outputs: { promptWire: "P", refers: [{ url: FACE, type: "image" }, { url: CLIP, type: "video" }] } }),
     stepRow(pid, "settings", "script", { status: "done", outputs: { settings: { resolution: "480p", duration: 11, ratio: "adaptive", audio: true, enable_thinking: false } } }),
   ]);
-  r = await P.preparedOfRun(UID, pid, CLIP, deps);
+  r = await P.preparedOfRun(UID, pid, deps);
   check("M the page's GET ?run= once it paused → the answer (no trim note: the clip went as it was)", r.status === "paused" && r.inputs.prompt === "P" && same(r.notes, []), r);
 
   // a failed step → its words (the run kept for History)
@@ -1411,7 +1417,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   b = wanBody();
   let err: Any = null;
   try {
-    await P.preparePlayground(UID, b.body, b.m, deps);
+    await P.prepareStudio(UID, b.body, b.m, deps);
   } catch (e) {
     err = e;
   }
@@ -1425,8 +1431,109 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   check("M the body's refusals in words (a workflow other than the two, a clip not ours, no clip, a character id that is not one)", [
     bad({ workflow: "builtin:upscale" }), bad({ clip: "https://example.com/a.mp4" }), bad({ clip: "" }), bad({ character_id: "elena" }), bad({}),
   ].every((x, i) => (i === 4 ? x === "ok" : x !== "ok")), [bad({ workflow: "builtin:upscale" }), bad({ clip: "https://example.com/a.mp4" }), bad({ clip: "" }), bad({ character_id: "elena" }), bad({})]);
+  const eq = (n: string, got: unknown, want: unknown) => check(n, same(got, want), { got, want });
+  eq("M the body: an id that is not a UUID is refused; the page's id rides", [bad({ id: "x" }) !== "ok", bad({ id: "5e35aa00-0000-4000-8000-0000000000aa" })], [true, "ok"]);
+
+  // the page's own run id: the run row takes it (the page polls the steps meanwhile; a second send is a 409)
+  reset();
+  seconds = 11;
+  t = NOW0;
+  onAdvance = (run) => {
+    run.status = "paused";
+    st.steps.set(run.id, [stepRow(run.id, "prompt", "script", { status: "done", outputs: { promptWire: "P2", refers: [] } }), stepRow(run.id, "settings", "script", { status: "done", outputs: { settings: { resolution: "720p" } } })]);
+  };
+  const PAGE_ID = "5e35aa00-0000-4000-8000-0000000000bb";
+  b = wanBody({ id: PAGE_ID });
+  r = await P.prepareStudio(UID, b.body, b.m, deps);
+  eq("M the steps read while Prepare waits: the run's steps; an unknown run (its row not written yet) → an empty list, never a 404", [
+    (await P.prepareStepsOf(UID, PAGE_ID, deps)).steps.filter((x) => x.status === "done").map((x) => [x.key, x.status]), await P.prepareStepsOf(UID, "5e35aa00-0000-4000-8000-0000000000ff", deps), await P.prepareStepsOf(UID, "x", deps),
+  ], [[["prompt", "done"], ["settings", "done"]], { steps: [] }, { steps: [] }]);
+  eq("M the page's run id is the run's id; the run's note reads \"Prepared in the Studio\"", [calls.create[0]?.id, r.run_id, calls.create[0]?.params?.note], [PAGE_ID, PAGE_ID, "Prepared in the Studio"]);
+
+  // what the Studio's Run sends, as the run route's dry run (nothing created, nothing advanced)
+  const W = SV.STUDIO_MODELS[0];
+  const SDM = SV.STUDIO_MODELS[1];
+  const pick = (url: string, assetId: string | null) => ({ url, assetId, name: null, forUse: "any", star: true, rule: "default" as const });
+  const src = {
+    model: W, clip: CLIP, characterId: ELENA, picks: { face: pick(FACE, "a0000000-0000-4000-8000-0000000000f1"), body: pick(BODY, null) },
+    outfit: { mode: "pick" as const, id: OUTFIT, url: null }, note: "  Same walk.  Swap the ball ", prompt: "Task: Reference @Video1. Keep the goal behind her in frame.",
+    settings: { resolution: "720p", duration: "auto" as const, ratio: "9:16", audio: false, seed: "4242" }, voice: null,
+  };
+  const rb = SV.runBodyOf(src, "5e35aa00-0000-4000-8000-0000000000cc");
+  reset();
+  r = await read(runReq(rb.ref, { ...rb.body, dryRun: true }));
+  eq("M Run (Wan): ONE run of builtin:video — the prompt exactly as on the page (promptOverride), analyze:false, the character entry (an asset id, a URL, the outfit id), the note as extra, the settings — accepted, nothing created", [
+    rb.ref, r.status, r.body.inputs?.promptOverride, r.body.inputs?.analyze, r.body.inputs?.characters, r.body.inputs?.extra, [r.body.inputs?.resolution, r.body.inputs?.duration, r.body.inputs?.ratio, r.body.inputs?.audio, r.body.inputs?.seed], has("createRun"),
+  ], [
+    "builtin:video", 200, src.prompt, false, [{ characterId: ELENA, outfitId: OUTFIT, refAssets: { face: "a0000000-0000-4000-8000-0000000000f1", body: BODY } }], "Same walk. Swap the ball", ["720p", "auto", "9:16", false, 4242], false,
+  ]);
+  const own = SV.runBodyOf({ ...src, outfit: { mode: "own", id: null, url: null }, note: "", settings: { ...src.settings, seed: "" } }, "5e35aa00-0000-4000-8000-0000000000ee");
+  eq("M Run: Own clothes / None → outfitId null; no note → no extra; no seed → none sent", [own.body.inputs.characters, "extra" in own.body.inputs, "seed" in own.body.inputs], [[{ characterId: ELENA, outfitId: null, refAssets: { face: "a0000000-0000-4000-8000-0000000000f1", body: BODY } }], false, false]);
+  const sdb = SV.runBodyOf({ ...src, model: SDM, voice: `${S}/uploads/${UID}/voice.mp3`, settings: { ...src.settings, ratio: "adaptive" } }, "5e35aa00-0000-4000-8000-0000000000dd");
+  reset();
+  r = await read(runReq(sdb.ref, { ...sdb.body, dryRun: true }));
+  eq("M Run (Seedance): builtin:seedance with promptOverride (it skips every LLM step on an override), no analyze input, ratio 9:16, the voice — accepted, nothing created", [
+    sdb.ref, r.status, r.body.inputs?.promptOverride === src.prompt, "analyze" in (sdb.body.inputs as Obj), r.body.inputs?.ratio, r.body.inputs?.voice, has("createRun"),
+  ], ["builtin:seedance", 200, true, false, "9:16", `${S}/uploads/${UID}/voice.mp3`, false]);
   H.setWorkflowRouteDeps(engine as Any);
   for (const k of ["measure", "character", "script", "model"]) delete reg[k];
+}
+
+// ── CA the Studio's Carousel through the run route (slice ST2) ─────────────────────────────────────────────────
+{
+  const CV = await import("@/components/studio/carouselView");
+  const { definition: CAR_DEF } = await import("@/lib/workflows/builtins/carousel");
+  const { estimateRun } = await import("@/lib/workflows/estimate");
+  // the real built-in and the REAL estimate (its map × `expect` = the plan's slides); the node kinds as stubs priced at
+  // the app's figures: the read ≈ $0.004 (app), one edit $0.028 (the key)
+  const free = () => ({ usd: 0, estimated: false, text: "", paidBy: "none" as const });
+  const carReg: NodeRegistry = {
+    ...REG,
+    character: node("character", false, [], [], free),
+    script: node("script", false, [], [], free),
+    llm: node("llm", false, [], [{ key: "json", type: "json" }, { key: "usd", type: "number" }], () => ({ usd: 0.004, estimated: true, text: "≈ $0.004 · app", paidBy: "app" })),
+    model: node("model", true, [], [{ key: "image", type: "image" }], () => ({ usd: 0.028, estimated: true, text: "$0.028 · your key", paidBy: "key" })),
+  };
+  H.setWorkflowRouteDeps({ ...engine, registry: () => carReg, builtins: () => ({ ...BUILTINS, carousel: CAR_DEF }), estimateRun } as Any);
+  const PHOTO = `${S}/uploads/${UID}/photos/car-selfie.jpg`;
+  const FACE_ID = "a0000000-0000-4000-8000-0000000000f1";
+  const RUN_ID = "8d2a0000-0000-4000-8000-0000000000e1";
+  const price = async (plan: Obj | null) => {
+    const rb = CV.carouselRunBodyOf({ photo: PHOTO, characterId: ELENA, faceAssetId: FACE_ID, plan: plan as Any }, RUN_ID);
+    reset();
+    const r = await read(runReq(rb.ref, { ...rb.body, dryRun: true }));
+    return { rb, r };
+  };
+  const D = CV.DEFAULT_PLAN_STATE;
+  const first = await price(CV.planOf(D));
+  const rb = first.rb;
+  let r = first.r;
+  const edit = (r.body?.estimate?.steps ?? []).find((s: Any) => s.key === "edit");
+  const readS = (r.body?.estimate?.steps ?? []).find((s: Any) => s.key === "read");
+  check("CA Run's body as the run route's dry run: builtin:carousel, the four inputs accepted as sent, nothing created",
+    rb.ref === "builtin:carousel" && r.status === 200 && r.body.dryRun === true && same(r.body.inputs, rb.body.inputs) && !has("createRun") && !has("advance"), r.body);
+  check("CA the dry run prices the default plan: the edit = 8 × $0.028 = $0.224 on the key, the read ≈ $0.004 by the app, ≈ $0.228 in all",
+    edit?.usd === 0.224 && edit?.paidBy === "key" && readS?.usd === 0.004 && readS?.paidBy === "app" && r.body.estimate.paidUsd === 0.224 && r.body.estimate.llmUsd === 0.004 && r.body.estimate.usd === 0.228, r.body.estimate);
+  check("CA the page's rate from that answer = $0.028 a slide → Run ≈ $0.23 (the mock's total)", CV.slideRateFromEstimate(r.body.estimate, 8) === 0.028 && CV.carouselPriceOf({ n: 8, hasPhoto: true, rate: 0.028 }).runPrice === "≈ $0.23");
+  const ex2 = [1, 1, 1].reduce((p, _, i) => CV.stepPlan(p, (["big", "moment", "pro"] as const)[i], 1), D);
+  ({ r } = await price(CV.planOf(ex2)));
+  check("CA 11 slides (now 2 · big 3 · moment 3 · pro 3): the edit = 11 × $0.028 = $0.308; the paid + the read = $0.312 (≈ $0.31)", r.body?.estimate?.paidUsd === 0.308 && r.body?.estimate?.usd === 0.312, r.body?.estimate);
+  let ex3 = D;
+  for (const s of ["big", "moment", "pro"] as const) for (let i = 0; i < 4; i++) ex3 = CV.stepPlan(ex3, s, 1);
+  ({ r } = await price(CV.planOf(ex3)));
+  check("CA 20 slides (the max): $0.56 on the key + the read = $0.564 (≈ $0.56)", r.body?.estimate?.paidUsd === 0.56 && r.body?.estimate?.usd === 0.564, r.body?.estimate);
+  reset();
+  r = await read(runReq("builtin:carousel", { inputs: { characterId: ELENA, plan: CV.planOf(D) }, characterId: ELENA, dryRun: true }));
+  check("CA no photo → refused with the field's words (nothing created)", r.status === 400 && /photo/.test(r.body?.error ?? "") && !has("createRun"), r.body);
+  // a slide's Retry: ONE model run of Nano Banana 2 (POST /api/models/run — the Playground's core), never the workflow again
+  const ed = CAR_DEF.steps.find((s) => s.key === "edit")!;
+  const fixed = Object.fromEntries(Object.entries(ed.with).filter(([k, v]) => !["model", "prompt", "images", "characterId", "analysisUsd"].includes(k) && !(typeof v === "string" && v.startsWith("$"))));
+  const body = CV.retryBodyOf({ prompt: "A single photo … The change in this photo: Pulls a sleeve over her hand.", images: [PHOTO, `${S}/characters/${UID}/${ELENA}/face.png`], characterId: ELENA, runId: RUN_ID, label: "moment · 2" }, "a0000000-0000-4000-8000-0000000000aa");
+  check("CA a retry body: { model: the edit step's model, inputs: the slide's prompt + pictures + the edit step's fixed fields, characterId, note, id } — the run route's shape ({ model, inputs, note?, characterId?, id? })", same(body, {
+    model: ed.with.model, inputs: { prompt: "A single photo … The change in this photo: Pulls a sleeve over her hand.", images: [PHOTO, `${S}/characters/${UID}/${ELENA}/face.png`], ...fixed },
+    characterId: ELENA, note: "Retry of moment · 2 · carousel run 8d2a (the Studio)", id: "a0000000-0000-4000-8000-0000000000aa",
+  }) && Object.keys(fixed).sort().join() === "aspect_ratio,enable_web_search,resolution,seed,temperature,thinking_level,top_p", body);
+  H.setWorkflowRouteDeps(engine as Any);
 }
 
 // ── Z no provider's name in any answer ────────────────────────────────────────────────────────────────────────

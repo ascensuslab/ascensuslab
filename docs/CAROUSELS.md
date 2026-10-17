@@ -4,6 +4,8 @@
 Reference implementation: `/Users/daniel/Projects/SCRIPTS/CAROUSEL/make_carousels.py` (one command, plain Python,
 no Claude involved — only OpenRouter/Gemini and Atlas/Nano Banana). This doc copies its prompts verbatim.*
 
+*In the app (2026-10-17): the Studio's Carousel mode (`/studio?mode=carousel`, docs/STUDIO.md "Carousel") runs this as the system workflow `builtin:carousel` — one photo at a time, the plan, Run, Retry one slide.*
+
 ## What a carousel is
 One real source photo → **original + N new slides** that look like photos taken a few seconds before / after: same
 place, outfit, body, camera position and framing; **the character's face**; natural pose changes. Nothing hidden is

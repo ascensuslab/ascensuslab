@@ -193,7 +193,7 @@ const settle = async (p: Promise<unknown>) => p.then(() => "ok", (e) => (e insta
   check("D readClaimAnswer: numeric strings → numbers, nulls kept", a.ok && a.cap_usd === 0.1 && a.spent_usd === 0.06 && a.cap_left_usd === null && a.max_in_flight === null && a.claim_id === "x", a);
   check("D isSlotRefusal: the slot sentences yes, the cap / switch no",
     guard.isSlotRefusal(guard.slotRefusal({ maxInFlight: 2, inFlight: 2, paused: false })!) && guard.isSlotRefusal(guard.slotRefusal({ maxInFlight: 0, inFlight: 0, paused: false })!) &&
-      !guard.isSlotRefusal(guard.spendRefusal({ capUsd: 1, spentTodayUsd: 1, paused: false }, 0.1, "x")!) && !guard.isSlotRefusal("The agent is switched off (Agent page › Safety) — …"));
+      !guard.isSlotRefusal(guard.spendRefusal({ capUsd: 1, spentTodayUsd: 1, paused: false }, 0.1, "x")!) && !guard.isSlotRefusal("The agent is switched off (Costs › Claude connector › Safety) — …"));
 
   const warn = console.warn;
   const warned: string[] = [];

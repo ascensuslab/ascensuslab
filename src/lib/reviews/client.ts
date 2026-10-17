@@ -1,6 +1,6 @@
 // Reviews — the BROWSER side (Hairline A1, 2026-10-12): the routes' fetches, the list and one review as hooks that follow
 // the rows over Realtime (phase-au put `reviews` in the publication: a new review from the agent, a plan turning done
-// after its run, the app's Results review — the Agent tab updates without a reload), and the strip's count of reviews
+// after its run, the app's Results review — /reviews updates without a reload), and the strip's count of reviews
 // waiting for the user. Marks are optimistic: the move is drawn at once, the PATCH follows, the newest answer wins.
 "use client";
 
@@ -65,7 +65,7 @@ function useReviewsChannel(onChange: () => void): void {
   }, []);
 }
 
-/** The Agent tab's list (every review, newest first) + the names + the tool count; live. */
+/** The reviews board's list (/reviews — every review, newest first) + the names + the tool count; live. */
 export function useReviews(): { data: ReviewsAnswer | null; error: string | null; reload: () => void } {
   const [data, setData] = useState<ReviewsAnswer | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -222,7 +222,7 @@ const waitingStore = (() => {
   };
 })();
 
-/** The Agent tab's count in the strip (and the phone's tab bar): reviews waiting for the user. One head count under
+/** The strip's reviews-waiting count (History's tab since R2, desktop + the phone's tab bar): reviews waiting for the user. One head count under
  *  RLS on mount and after any change on the user's reviews. */
 export function useReviewsWaiting(): number {
   const n = useSyncExternalStore(waitingStore.subscribe, waitingStore.get, () => 0);

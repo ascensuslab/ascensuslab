@@ -1,7 +1,7 @@
-// Reviews — the pure core (Hairline A1, 2026-10-12): every string the Agent tab and the opened reviews show (round 7
+// Reviews — the pure core (Hairline A1, 2026-10-12): every string the reviews board (/reviews) and the opened reviews show (round 7
 // CHANGES §4–§6 verbatim; the phone package §2–§3), the board's columns, the decision moves (mark · move · press again =
 // undo), the estimate, the primary's label (never a zero), the card lines, the state machine. Client-safe and
-// side-effect free: the UI, the routes, the MCP tool and the goldens (reviews-golden, agent-ui-golden) all read it.
+// side-effect free: the UI, the routes, the MCP tool and the goldens (reviews-golden, reviews-ui-golden) all read it.
 import { fmtUsd, fmtUsdFlat } from "@/lib/pricing";
 import { isDeclinedReason } from "@/lib/carousel/types";
 import type {
@@ -23,21 +23,14 @@ import type {
 
 // ── the copy (CHANGES §4 "Copy", §5 "Copy (frame)" / Plan / Sources, §6 Results / Compare / Custom) ─────────────────
 export const REVIEW_COPY = {
-  tab: "Agent",
-  thread: "Thread",
+  // R2 (2026-10-17): the Agent tab went — its title ("Agent"), the Thread | Reviews switch and the Connect button's words
+  // (Claude · Connected · Off · N tools) with it; the board's title is "Reviews" (/reviews), the connector's words live
+  // with its box on Costs (src/components/costs/ConnectPanel.tsx)
   reviews: "Reviews",
-  switchLabel: "Thread or Reviews",
-  claude: "Claude",
-  connected: "Connected",
-  /** the Connect button when no live token exists (not drawn — the brief's "Connect") */
+  /** the empty board's link to the Claude connector box on Costs (the brief's "Connect") */
   connect: "Connect",
-  /** the token is switched off (not drawn — AgentConnect's word) */
-  off: "Off",
-  tools: (n: number) => `${n} tools`,
   yesterday: "Yesterday",
   today: "Today",
-  agent: "Agent",
-  you: "You",
   waiting: "Waiting for you",
   open: "Open",
   copied: "Copied",
@@ -47,8 +40,8 @@ export const REVIEW_COPY = {
   moreClips: "more clips",
   legend: "Clip on the left, what goes with it on the right",
   toolLine: "Show what went in and out",
-  // the empty Agent tab (first use). R1 (2026-10-15): the in-app chat is retired — no composer; the tab is the reviews
-  // Claude presents over MCP ("Ask the agent anything" was the chat's line)
+  // the empty board at /reviews (first use). R1 (2026-10-15): the in-app chat is retired — the reviews are what Claude
+  // presents over MCP ("Ask the agent anything" was the chat's line); R2 (2026-10-17): the board is /reviews
   empty: "No reviews yet",
   emptySub: "Connect Claude, then ask in your chat. What it wants you to look at lands here as a review.",
   // the board

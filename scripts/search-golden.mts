@@ -320,7 +320,7 @@ const L = (a: SearchAnswer, k: string) => rowsOf(a, k).map((r) => r.label);
     HREF.run(R1), HREF.output(R1, "c-008"), HREF.barRun(B1), HREF.barRun(BB, "p-002"), HREF.review(RV3), HREF.workflow("builtin:video"), HREF.character(ELENA),
     HREF.profile("elena.moves", "instagram"), HREF.tag("street style"), HREF.text(K[1]),
   ], [
-    `/history/${R1}`, `/history/${R1}/c-008`, `/history?run=${B1}`, `/history?run=${BB}&item=p-002`, `/agent/reviews/${RV3}`, "/workflows/builtin%3Avideo", `/characters/${ELENA}`,
+    `/history/${R1}`, `/history/${R1}/c-008`, `/history?run=${B1}`, `/history?run=${BB}&item=p-002`, `/reviews/${RV3}`, "/workflows/builtin%3Avideo", `/characters/${ELENA}`,
     "/trending?profile=elena.moves&network=instagram", "/trending?tag=street%20style", `/history/${K[1]}`,
   ]);
   check("chip: a review → '{label} · {first part}'; others the label", [rowChip("review", "Plan 3", "16 clips for Elena · Waiting for you"), rowChip("run", "fde5", "x · y")], ["Plan 3 · 16 clips for Elena", "fde5"]);
@@ -377,7 +377,7 @@ check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "reviews", "cha
 }
 {
   const rv = await S("rv_3c1a");
-  check("rv_3c1a: the review (the other user's 3c1a… never)", [L(rv, "reviews"), rowsOf(rv, "reviews")[0]?.href, rowsOf(rv, "reviews")[0]?.sub, rowsOf(rv, "reviews")[0]?.chip], [["Plan 3"], `/agent/reviews/${RV3}`, "16 clips for Elena · Waiting for you", "Plan 3 · 16 clips for Elena"]);
+  check("rv_3c1a: the review (the other user's 3c1a… never)", [L(rv, "reviews"), rowsOf(rv, "reviews")[0]?.href, rowsOf(rv, "reviews")[0]?.sub, rowsOf(rv, "reviews")[0]?.chip], [["Plan 3"], `/reviews/${RV3}`, "16 clips for Elena · Waiting for you", "Plan 3 · 16 clips for Elena"]);
   const p3 = await S("Plan 3");
   check("Plan 3: by kind + number", L(p3, "reviews"), ["Plan 3"]);
   const t = await S("16 clips");

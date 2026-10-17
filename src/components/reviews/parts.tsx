@@ -1,13 +1,13 @@
 "use client";
 
-// The Agent tab's small parts (Hairline A1, 2026-10-12): the icons as drawn (round 7 CHANGES §4–§6: the sparkle, the
+// The reviews' small parts (Hairline A1, 2026-10-12): the icons as drawn (round 7 CHANGES §4–§6: the sparkle, the
 // plug, the tick / ×, the chevrons, the hanger, the folder, the three dots), a media cell that shows a still for a clip
 // (VideoStill — no <video> at rest, INSTANT) and a picture through the thumb CDN, the id with mono runs, and the copy
-// chip ("rv_3c1a" → "Copied" for 1.4 s).
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+// hook ("Copied" for 1.4 s). R2 (2026-10-17): the review id chip went with the thread's cards.
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import { thumbUrl } from "@/lib/thumb";
-import { idParts, REVIEW_COPY } from "@/lib/reviews/logic";
+import { idParts } from "@/lib/reviews/logic";
 
 const svg = (size: number, sw: number, d: string, fill = false) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke={fill ? "none" : "currentColor"} strokeWidth={sw}
@@ -72,18 +72,6 @@ export function useCopy(): [string | null, (key: string, text: string) => void] 
     t.current = setTimeout(() => setCopied(null), 1400);
   };
   return [copied, copy];
-}
-
-/** The review id chip ("rv_3c1a" → "Copied"). */
-export function IdChip({ id, label, className = "ag-chip", children }: { id: string; label: string; className?: string; children?: (text: string) => ReactNode }) {
-  const [copied, copy] = useCopy();
-  const text = copied ? REVIEW_COPY.copied : label;
-  return (
-    <button type="button" className={className} title={REVIEW_COPY.copyReviewId} aria-label={REVIEW_COPY.copyReviewId}
-      onClick={(e) => { e.preventDefault(); e.stopPropagation(); copy(id, label); }}>
-      {children ? children(text) : text}
-    </button>
-  );
 }
 
 export const ellipsis: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 };

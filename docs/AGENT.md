@@ -1,5 +1,7 @@
 # The in-app agent — RETIRED 2026-10-15 (R1)
 
+**R2 (2026-10-17, Daniel: "remove the agent tab completely"):** the Agent tab is gone — the reviews are at `/reviews` (the board; `/reviews/<id>` opened; History lights; `/agent*` redirects), Connect is the "Claude connector" box on Costs (`/credits#connect`); `agent:ui-golden` → `reviews:ui-golden`; slice log `opus5-changes/2026-10-17-agent-tab/NOTES.md`.
+
 The Agent tab's chat (Hairline A3, 2026-10-13: Claude Haiku 5.5 on the Anthropic API, the MCP's tools in-process, its
 memory, compaction, attachments and `view_frames`, conversations, the $2 / day cap, `/agent?ask=`) was **removed on
 2026-10-15** on Daniel's word: "I think we should not be using the agent through the API … I like using Sonnet through

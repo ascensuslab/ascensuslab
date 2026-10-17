@@ -1,0 +1,723 @@
+// The Studio — the PURE view model (slice ST1, 2026-10-17 — design/handoff-studio-2026-10-17/CHANGES.md §2–§6, §8, §9;
+// opus5-changes/2026-10-17-studio/st1/BRIEF.md). No React, no network: StudioPage / VideoMode / the prompt editor and
+// scripts/studio-ui-golden.mts read it. Every string a user sees is here, verbatim from CHANGES (the few the design does
+// not draw are marked "not drawn").
+//   - the URL (§2): /studio?mode=video&reel={id}&for={character} · /studio?mode=carousel&photo={source}:{id}
+//   - the inputs pane (§3): the clip's lines, the thumb rows per slot (§3.2), the slot menu (§3.7), the outfit lines
+//   - the prompt pane (§4): the status block's states, the prompt's segments (the section headings, the @tokens with the
+//     slot they point at, the edits marked against the prepared text), the settings per model, the price and Run
+//   - the stage (§5) and the session strip; the phone's tabs (§9)
+//   - what Run sends (§4.5 + the brief §2): ONE workflow run — `promptOverride` = the prompt as on the page, `analyze:
+//     false` (Wan; Seedance skips every LLM step on an override), the character entry, the note as `extra`, the settings
+
+import type { CharacterRole, CharacterWithAssets } from "@/lib/characters";
+import { runShortId } from "@/lib/displayIds";
+import { ITEM_ID_RE } from "@/lib/trending/shape";
+import { WAN_USD_PER_SECOND } from "@/lib/pricing";
+import { clock } from "@/components/trending/copy/copyModel";
+import { rateOf } from "@/components/run/popoverView";
+import {
+  STUDIO_MODELS, assetsOf, forUseTag, prepCost, studioModelOf, ROLES,
+  type Picks, type RolePick, type StudioKey, type StudioModel, type TokenSlot,
+} from "@/components/studio/prepareView";
+
+// ── the words ────────────────────────────────────────────────────────────────────────────────────────────────────────
+export const STUDIO_COPY = {
+  // §2 the mode row
+  title: "Studio",
+  modeLabel: "Studio mode",
+  modes: { video: "Video", carousel: "Carousel" },
+  startOver: "Start over",
+  fromTrending: (handle: string, len: string, forName: string | null) => `From Trending · ${handle} · ${len}${forName ? ` · for ${forName}` : ""}`,
+  fromHistory: (run: string | null, forName: string | null) => `From History${run ? ` · run ${run}` : ""}${forName ? ` · for ${forName}` : ""}`,
+  /** not drawn: an upload's / a Library file's source line */
+  fromUpload: (len: string, forName: string | null) => `Uploaded · ${len}${forName ? ` · for ${forName}` : ""}`,
+  // §3.1 the clip
+  clip: "Clip",
+  change: "Change",
+  pickClip: "Pick…",
+  hoverPlays: "Hover plays it with sound",
+  metaTrending: (network: string, len: string) => `From Trending · ${network} · ${len}`,
+  metaHistory: (len: string) => `From History · ${len}`,
+  /** not drawn */
+  metaUpload: (len: string) => `Uploaded · ${len}`,
+  trimmed: (cap: number) => `The clip was trimmed to ${cap} s. The original stays as it is.`,
+  allIn: (s: number, model: string, cap: number) => `All ${s} s go in. ${model} takes up to ${cap} s.`,
+  noClip: "No clip yet",
+  noClipLine: "Trending · Library · History · Upload. Wan 3.0 takes up to 14 s.",
+  preparingClip: "Copying the clip…",
+  clipFailed: (why: string) => `The clip could not be brought in: ${why}`,
+  // §3.2 her pictures
+  character: "Character",
+  pickCharacter: "Pick a character",
+  noCharacters: "No characters yet — add one on Characters first.",
+  charGone: "That character is not one of yours any more.",
+  roles: { face: "Face", body: "Body", expressions: "Expressions" } as Record<CharacterRole, string>,
+  more: (n: number) => (n > 0 ? `+${n}` : "+"),
+  moreLabel: (n: number) => (n > 0 ? `${n} more of hers · Library… · Upload` : "Library… · Upload"),
+  starBadge: "her default",
+  thumbTip: (name: string, star: boolean, tag: string) => `${name} · ${star ? "★ her default · " : ""}${tag}`,
+  voice: "Voice",
+  voiceAdd: "Add a voice sample · 2–30 s · optional",
+  /** not drawn: the voice sample in the slot */
+  voiceRemove: "Remove",
+  // §3.3 the outfit
+  outfit: "Outfit",
+  outfitOwn: "She keeps the clothes from the clip. No outfit picture goes in.",
+  outfitNone: "No outfit picture: the prompt alone says what she wears.",
+  outfitWait: "Auto picks one from her wardrobe once there's a clip.",
+  outfitChanged: (tok: string) => `The outfit changed since Prepare: the prompt still dresses her from ${tok}. Prepare again, or edit it.`,
+  // §3.4 the note
+  note: "Note",
+  notePlaceholder: "What should our copy do differently? Optional",
+  // §3.5 the model
+  model: "Model",
+  modelLine: {
+    wan: "Clips up to 14 s · $0.0612 / s on your key. Pictures go in as @Image1–4, the clip as @Video1.",
+    seedance: "Clips up to 30 s · ≈ $0.30 / s at 720p on your key. The clip itself is not sent: Gemini watches it and the prompt carries it.",
+  } as Record<StudioKey, string>,
+  /** §9: the phone's shorter line (P-Studio-Video.dc.html) */
+  modelLinePhone: { wan: "Clips up to 14 s · $0.0612 / s on your key.", seedance: "Clips up to 30 s · ≈ $0.30 / s at 720p on your key." } as Record<StudioKey, string>,
+  modelSwitched: (from: string, to: string, price: string) => `Written for ${from}. Prepare again for ${to} (${price}), or edit it yourself.`,
+  // §3.6 the clip picker
+  pickerTitle: "Clip",
+  sources: ["Trending", "Library", "History", "Upload"] as const,
+  pickerSubTrending: (name: string | null) => (name ? `Not made yet for ${name} · newest first` : "newest first"),
+  pickerSub: "newest first",
+  pickerFoot: "Wan 3.0 takes up to 14 s: a longer clip is trimmed from the start, as a copy. Seedance 2.5 takes up to 30 s.",
+  cancel: "Cancel",
+  useClip: "Use this clip",
+  /** not drawn: an empty source */
+  pickerEmpty: { Trending: "No reels left to make for her.", Library: "No clips in the Library.", History: "No clips in History yet.", Upload: "Drop a clip here, or choose one." } as Record<string, string>,
+  uploadChoose: "Choose a file",
+  // §3.7 the slot menu
+  ofHers: (n: number) => `${n} of hers`,
+  library: "Library…",
+  upload: "Upload",
+  // §4.1 the header
+  prompt: "Prompt",
+  chars: (n: number) => `${n.toLocaleString("en-US")} characters`,
+  prepare: "Prepare",
+  prepareAgain: "Prepare again",
+  prepPrice: { wan: "≈ $0.01", seedance: "≈ $0.05" } as Record<StudioKey, string>,
+  prepTip: (price: string) => `Gemini watches the clip and writes the prompt and the settings · ${price}, paid by the app · never the video`,
+  // §4.2 the status block
+  before: "Prepare writes it from the clip, or type your own.",
+  beforeNoClip: "Pick a clip first. Prepare writes the prompt from it, or type your own.",
+  preparing: (m: string) => `Preparing with ${m}…`,
+  prepared: (m: string, run: string, cost: string | null) => `Prepared with ${m} · run ${run}${cost ? ` · ${cost}` : ""} · `,
+  openRun: "Open the run",
+  edited: "Edited",
+  revert: "Revert",
+  notPrepared: "Not prepared",
+  notPreparedWords: (w: string) => ` — ${w.replace(/[.\s]+$/, "")}. Nothing in the form changed.`,
+  running: (run: string, m: string, cancelled: boolean) => `Sent as it reads · run ${run} · only ${m} is paid${cancelled ? "; the prepared run is cancelled" : ""}`,
+  /** not drawn: a run that failed */
+  runFailed: "Not made",
+  // §4.3 the prompt
+  placeholder: {
+    wan: "Describe the copy, or press Prepare. Type @ to cite a picture: @Video1 the clip, @Image1 face, @Image2 body, @Image3 expressions, @Image4 outfit.",
+    seedance: "Describe the copy, or press Prepare. Type @ to cite a picture: @Image 1 face, @Image 2 expressions, @Image 3 body, @Image 4 outfit, @Audio 1 the voice.",
+  } as Record<StudioKey, string>,
+  placeholderNoClip: "The prompt lands here.",
+  placeholderPhone: "Describe the copy, or tap Prepare.",
+  emptySlot: "No picture in this slot",
+  slotName: { clip: "the clip", face: "Face", body: "Body", expressions: "Expressions", outfit: "Outfit", voice: "Voice" } as Record<TokenSlot, string>,
+  // §4.4 the settings
+  settings: "Settings",
+  set: { resolution: "Resolution", duration: "Length", ratio: "Ratio", audio: "Sound", seed: "Seed" },
+  auto: (s: number | null) => (s ? `Auto · ${s} s` : "Auto"),
+  seconds: (s: number) => `${s} s`,
+  on: "On",
+  off: "Off",
+  random: "random",
+  onlyRatio: "9:16 · its only ratio",
+  // §4.5 the price and Run
+  breakdown: (res: string, s: number, rate: string) => `${res} · ${s} s × ${rate} · on your key`,
+  needsPrompt: " · Run needs a prompt",
+  pickClipPrice: "Pick a clip to see the price.",
+  run: "Run",
+  runAgain: "Run again",
+  runningBtn: "Running",
+  runTip: "Run · ⌘⏎",
+  overBalance: (balance: string, price: string) => `More than the ${balance} left on your key. This run needs ${price}.`,
+  overBalancePhone: (balance: string) => `More than the ${balance} left on your key.`,
+  topUp: "Top up on Costs",
+  noKey: (m: string) => `No key for ${m} yet. Runs are paid on your own key.`,
+  connect: "Connect it on Costs",
+  // §5 the stage
+  stage: "Stage",
+  stageSub: "The clip, until you run",
+  sideBySide: "Side by side",
+  runningSub: (run: string, m: string) => `run ${run} · ${m}`,
+  doneSub: (name: string, run: string, len: string, res: string, cost: string | null) => `${name} · run ${run} · ${len} · ${res}${cost ? ` · ${cost}` : ""}`,
+  original: "The original",
+  uses: (len: string, cap: number) => `${len} · uses 0:00–${clock(cap)}`,
+  waitLine: "Her version lands next to it when you run.",
+  runningCard: (m: string) => `${m} · running`,
+  runningTime: (elapsed: string) => `${elapsed} · usually 2–3 min`,
+  leaveLine: "You can leave the page: it lands in Feed and History too.",
+  openHistory: "Open in History",
+  reuse: "Reuse",
+  reuseTip: "Put this run's inputs back on the page",
+  download: "Download",
+  dropTitle: "Drop a clip here",
+  dropLine: "or bring one in. It plays here, and her version lands next to it after Run.",
+  session: (n: number, running: number) => `This session · ${n} ${n === 1 ? "run" : "runs"}${running > 0 ? ` · ${running} running` : ""}`,
+  allHistory: "All in History",
+  sessionEmpty: "Your runs from this visit line up here.",
+  // §8 Do manually
+  doManually: "Do manually in the Studio",
+  dmHint: (forName: string | null) => `Opens the Studio with this clip${forName ? `, for ${forName}` : ""}. It asks nothing here, and nothing is spent until you press Run there.`,
+  /** not drawn: the row on a trending carousel post */
+  dmHintPhoto: (forName: string | null) => `Opens the Studio with this post's first photo${forName ? `, for ${forName}` : ""}. It asks nothing here, and nothing is spent until you press Run there.`,
+  // §9 the phone
+  paneLabel: "Studio panes",
+  panes: { inputs: "Inputs", prompt: "Prompt", stage: "Stage" },
+  phoneHistory: "History",
+  phoneLeave: "You can leave: it lands in Feed and History too.",
+  phoneWait: "Her version lands here when you run.",
+} as const;
+
+// ── the URL (§2) ─────────────────────────────────────────────────────────────────────────────────────────────────────
+export type StudioMode = "video" | "carousel";
+export type PhotoSource = "upload" | "library" | "history" | "trending";
+export type StudioParams = { mode: StudioMode; reel: string | null; for: string | null; photo: { source: PhotoSource; id: string } | null };
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PHOTO_SOURCES: readonly PhotoSource[] = ["upload", "library", "history", "trending"];
+/** the page's query → the hand-off (bad values dropped, never thrown) */
+export function readStudioParams(search: string | URLSearchParams): StudioParams {
+  const sp = typeof search === "string" ? new URLSearchParams(search) : search;
+  const photoRaw = (sp.get("photo") ?? "").trim();
+  const at = photoRaw.indexOf(":");
+  const src = at > 0 ? photoRaw.slice(0, at).toLowerCase() : "";
+  const pid = at > 0 ? photoRaw.slice(at + 1) : "";
+  const photo = (PHOTO_SOURCES as readonly string[]).includes(src) && pid ? { source: src as PhotoSource, id: pid } : null;
+  const modeRaw = (sp.get("mode") ?? "").toLowerCase();
+  const mode: StudioMode = modeRaw === "carousel" || (!modeRaw && photo) ? "carousel" : "video";
+  const reel = (sp.get("reel") ?? "").trim();
+  const forId = (sp.get("for") ?? "").trim().toLowerCase();
+  return { mode, reel: reel && ITEM_ID_RE.test(reel) ? reel : null, for: UUID_RE.test(forId) ? forId : null, photo };
+}
+/** /studio?mode=video&reel={id}&for={character} (§8: Do manually) */
+export function studioVideoHref(reelId: string, forId?: string | null): string {
+  return `/studio?mode=video&reel=${encodeURIComponent(reelId)}${forId ? `&for=${encodeURIComponent(forId)}` : ""}`;
+}
+/** /studio?mode=carousel&photo={source}:{id} (§8: a trending carousel post — ST2 renders it) */
+export function studioCarouselHref(source: PhotoSource, id: string, forId?: string | null): string {
+  return `/studio?mode=carousel&photo=${encodeURIComponent(`${source}:${id}`)}${forId ? `&for=${encodeURIComponent(forId)}` : ""}`;
+}
+export const modeHref = (mode: StudioMode): string => `/studio?mode=${mode}`;
+
+// ── the clip (§3.1) ──────────────────────────────────────────────────────────────────────────────────────────────────
+export type ClipSource = "trending" | "history" | "upload" | "library";
+export type StudioClip = {
+  /** our stored copy (the original — never re-encoded; a trim is a copy made at Prepare / Run) */
+  url: string;
+  /** its length; 0 = not read yet */
+  seconds: number;
+  poster: string | null;
+  source: ClipSource;
+  reelId?: string | null;
+  handle?: string | null;
+  network?: string | null;
+  /** History: the run it came from (the source line's "run 3c90") */
+  runId?: string | null;
+};
+const NETWORK_NAMES: Record<string, string> = { instagram: "Instagram", tiktok: "TikTok", telegram: "Telegram", youtube: "YouTube", x: "X" };
+export const networkName = (n: string | null | undefined): string => {
+  const k = (n ?? "").trim().toLowerCase();
+  return NETWORK_NAMES[k] ?? (k ? k[0].toUpperCase() + k.slice(1) : "");
+};
+/** the seconds that go in: the chosen length, else the clip's length capped at the model's cap (a longer clip is cut
+ *  from the start) — copyModel.sentSeconds' rounding */
+export function sentSecondsOf(m: StudioModel, clipSeconds: number, duration: Duration): number {
+  if (typeof duration === "number" && duration > 0) return duration;
+  const s = Number.isFinite(clipSeconds) && clipSeconds > 0 ? clipSeconds : 0;
+  return Math.round(Math.min(s, m.cap));
+}
+export const isOverCap = (m: StudioModel, clipSeconds: number): boolean => clipSeconds > m.cap + 0.05;
+/** the clip's lines (§3.1): the handle, the meta, the trim line (ink when trimmed, mute otherwise) */
+export function clipLinesOf(m: StudioModel, c: StudioClip): { handle: string; meta: string; trim: string; trimInk: boolean; usedPct: number } {
+  const len = clock(c.seconds);
+  const handle = c.handle ? (c.handle.startsWith("@") ? c.handle : `@${c.handle}`) : (c.url.split("/").pop() ?? "").split("?")[0];
+  const meta = c.source === "trending" ? STUDIO_COPY.metaTrending(networkName(c.network) || "Trending", len) : c.source === "history" ? STUDIO_COPY.metaHistory(len) : STUDIO_COPY.metaUpload(len);
+  const over = isOverCap(m, c.seconds);
+  const s = Math.round(c.seconds);
+  const trim = over ? STUDIO_COPY.trimmed(m.cap) : s > 0 ? STUDIO_COPY.allIn(s, m.label, m.cap) : "";
+  const usedPct = over && c.seconds > 0 ? Math.round((m.cap / c.seconds) * 1000) / 10 : 100;
+  return { handle, meta, trim, trimInk: over, usedPct };
+}
+/** the mode row's source line (§2) */
+export function sourceLineOf(c: StudioClip | null, forName: string | null): string {
+  if (!c) return "";
+  const handle = c.handle ? (c.handle.startsWith("@") ? c.handle : `@${c.handle}`) : "";
+  if (c.source === "trending") return STUDIO_COPY.fromTrending(handle, clock(c.seconds), forName);
+  if (c.source === "history") return STUDIO_COPY.fromHistory(c.runId ? runShortId(c.runId) : null, forName);
+  return STUDIO_COPY.fromUpload(clock(c.seconds), forName);
+}
+
+// ── her pictures (§3.2) ──────────────────────────────────────────────────────────────────────────────────────────────
+/** the thumb widths per role at 56 high (face 40, body 52, expression sheets 84) and how many fit in the row */
+export const THUMB_W: Record<CharacterRole, number> = { face: 40, body: 52, expressions: 84 };
+export const THUMB_W_PHONE: Record<CharacterRole, number> = { face: 46, body: 60, expressions: 96 };
+const VISIBLE: Record<CharacterRole, number> = { face: 4, body: 3, expressions: 2 };
+export type Thumb = { key: string; url: string; assetId: string | null; star: boolean; on: boolean; title: string; width: number };
+export type SlotRow = { role: CharacterRole; label: string; token: string; thumbs: Thumb[]; hidden: number; more: string; moreLabel: string };
+/** one row per slot: her pictures of the role (★ first, then her order), the one in the slot always among the visible
+ *  (a Library pick / an upload shows first), `+N` = the rest */
+export function slotRowOf(m: StudioModel, c: CharacterWithAssets | null, role: CharacterRole, cur: RolePick | null): SlotRow {
+  const all = c ? assetsOf(c, role) : [];
+  const star = all.find((a) => a.is_default) ?? null;
+  const ordered = star ? [star, ...all.filter((a) => a !== star)] : all;
+  const thumbs: Thumb[] = ordered.map((a) => ({
+    key: a.id,
+    url: a.url,
+    assetId: a.id,
+    star: a.is_default,
+    on: !!cur && (cur.assetId ? cur.assetId === a.id : cur.url === a.url),
+    title: STUDIO_COPY.thumbTip(a.label?.trim() || a.name?.trim() || STUDIO_COPY.roles[role], a.is_default, forUseTag(a.for_use ?? "")),
+    width: THUMB_W[role],
+  }));
+  if (cur && !thumbs.some((t) => t.on)) {
+    thumbs.unshift({ key: `picked:${cur.url}`, url: cur.url, assetId: null, star: false, on: true, title: STUDIO_COPY.thumbTip(cur.name ?? STUDIO_COPY.roles[role], false, cur.forUse || "any"), width: THUMB_W[role] });
+  }
+  const cap = VISIBLE[role];
+  let shown = thumbs.slice(0, cap);
+  const sel = thumbs.find((t) => t.on);
+  if (sel && !shown.includes(sel)) shown = [...shown.slice(0, cap - 1), sel];
+  const hidden = Math.max(0, thumbs.length - shown.length);
+  return { role, label: STUDIO_COPY.roles[role], token: m.tokens[role], thumbs: shown, hidden, more: STUDIO_COPY.more(hidden), moreLabel: STUDIO_COPY.moreLabel(hidden) };
+}
+export type SlotMenuRow = { key: string; url: string; assetId: string; name: string; meta: string; on: boolean; star: boolean };
+/** the slot menu (§3.7): every picture of hers in the role with its name and "★ her default · any" */
+export function slotMenuOf(m: StudioModel, c: CharacterWithAssets | null, role: CharacterRole, cur: RolePick | null): { title: string; token: string; count: string; rows: SlotMenuRow[] } {
+  const all = c ? assetsOf(c, role) : [];
+  const star = all.find((a) => a.is_default) ?? null;
+  const ordered = star ? [star, ...all.filter((a) => a !== star)] : all;
+  const rows = ordered.map((a, i) => ({
+    key: a.id,
+    url: a.url,
+    assetId: a.id,
+    name: a.label?.trim() || a.name?.trim() || `${STUDIO_COPY.roles[role]} ${i + 1}`,
+    meta: `${a.is_default ? "★ her default · " : ""}${forUseTag(a.for_use ?? "")}`,
+    on: !!cur && (cur.assetId ? cur.assetId === a.id : cur.url === a.url),
+    star: a.is_default,
+  }));
+  return { title: STUDIO_COPY.roles[role], token: m.tokens[role], count: STUDIO_COPY.ofHers(all.length), rows };
+}
+/** the roles in the inputs pane's order (Face · Body · Expressions — the same for both models; only the tokens differ) */
+export const SLOT_ROLES: readonly CharacterRole[] = ROLES;
+
+// ── the settings (§4.4) ──────────────────────────────────────────────────────────────────────────────────────────────
+export type Duration = "auto" | number;
+export type Settings = { resolution: string; duration: Duration; ratio: string; audio: boolean; seed: string };
+export const DEFAULT_SETTINGS: Record<StudioKey, Settings> = {
+  wan: { resolution: "480p", duration: "auto", ratio: "adaptive", audio: true, seed: "" },
+  seedance: { resolution: "720p", duration: "auto", ratio: "9:16", audio: true, seed: "" },
+};
+export const SETTING_OPTIONS = {
+  wan: {
+    resolution: ["480p", "720p", "1080p"],
+    duration: ["auto", 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] as Duration[],
+    ratio: ["adaptive", "9:16", "16:9", "1:1", "4:3", "3:4"],
+  },
+  seedance: {
+    resolution: ["480p", "720p", "1080p"],
+    duration: ["auto", ...Array.from({ length: 27 }, (_, i) => i + 4)] as Duration[],
+    ratio: ["9:16"],
+  },
+} as const;
+export type SettingKey = keyof Settings;
+export type SettingRow = { key: SettingKey; label: string; value: string; menu: boolean; options: { value: string; label: string }[]; edited: boolean };
+const durLabel = (d: Duration, autoSeconds: number | null) => (d === "auto" ? STUDIO_COPY.auto(autoSeconds) : STUDIO_COPY.seconds(d));
+/** the grid's rows (Wan five, Seedance three with the fixed ratio line); `prepared` marks a changed setting */
+export function settingsRows(m: StudioModel, s: Settings, autoSeconds: number | null, prepared: Settings | null): SettingRow[] {
+  const ed = (k: SettingKey) => !!prepared && String(prepared[k]) !== String(s[k]);
+  const o = SETTING_OPTIONS[m.key];
+  const rows: SettingRow[] = [
+    { key: "resolution", label: STUDIO_COPY.set.resolution, value: s.resolution, menu: true, options: o.resolution.map((v) => ({ value: v, label: v })), edited: ed("resolution") },
+    { key: "duration", label: STUDIO_COPY.set.duration, value: durLabel(s.duration, autoSeconds), menu: true, options: o.duration.map((v) => ({ value: String(v), label: durLabel(v, autoSeconds) })), edited: ed("duration") },
+  ];
+  if (m.key === "wan") {
+    rows.push(
+      { key: "ratio", label: STUDIO_COPY.set.ratio, value: s.ratio, menu: true, options: o.ratio.map((v) => ({ value: v, label: v })), edited: ed("ratio") },
+      { key: "audio", label: STUDIO_COPY.set.audio, value: s.audio ? STUDIO_COPY.on : STUDIO_COPY.off, menu: true, options: [{ value: "true", label: STUDIO_COPY.on }, { value: "false", label: STUDIO_COPY.off }], edited: ed("audio") },
+      { key: "seed", label: STUDIO_COPY.set.seed, value: s.seed.trim() || STUDIO_COPY.random, menu: true, options: [], edited: ed("seed") },
+    );
+  } else {
+    rows.push({ key: "ratio", label: STUDIO_COPY.set.ratio, value: STUDIO_COPY.onlyRatio, menu: false, options: [], edited: false });
+  }
+  return rows;
+}
+/** a prepared answer's model inputs → the page's settings (the duration stays the page's: Prepare's "auto" is the clip's
+ *  length, which the Length row already says) */
+export function settingsFromPrepared(m: StudioModel, cur: Settings, inputs: Record<string, unknown>): Settings {
+  const out: Settings = { ...cur };
+  if (typeof inputs.resolution === "string" && (SETTING_OPTIONS[m.key].resolution as readonly string[]).includes(inputs.resolution.toLowerCase())) out.resolution = inputs.resolution.toLowerCase();
+  if (m.key === "wan") {
+    if (typeof inputs.ratio === "string" && (SETTING_OPTIONS.wan.ratio as readonly string[]).includes(inputs.ratio)) out.ratio = inputs.ratio;
+    if (typeof inputs.audio === "boolean") out.audio = inputs.audio;
+    out.seed = typeof inputs.seed === "number" && Number.isFinite(inputs.seed) && inputs.seed >= 0 ? String(Math.round(inputs.seed)) : "";
+  }
+  return out;
+}
+
+// ── the price (§4.5, prices.md) ──────────────────────────────────────────────────────────────────────────────────────
+/** the model's own rate per output second at a resolution, until the route's dry run answers (§12.1: the breakdown
+ *  follows the model table): Wan = pricing.ts's table; Seedance = the catalog's estimated rows (≈, the 720p one ≈ $0.30) */
+export const FALLBACK_RATE: Record<StudioKey, Record<string, number>> = {
+  wan: { ...WAN_USD_PER_SECOND },
+  seedance: { "480p": 0.13971204, "720p": 0.300456, "1080p": 0.591364559916 },
+};
+/** Seedance's per-second price is an estimate (billed by video tokens) → "≈ $0.30"; Wan's is exact → "$0.0612" */
+export const RATE_IS_ESTIMATE: Record<StudioKey, boolean> = { wan: false, seedance: true };
+/** the model step's rate from the dry run's estimate steps (the one paid step; "480P · $0.0612 /s × 14 s ≈ …") */
+export function rateFromEstimate(steps: readonly { kind: string; usd: number; text: string }[] | null | undefined): number | null {
+  const s = (steps ?? []).find((x) => x.kind === "model" && x.usd > 0);
+  const r = s ? rateOf(s.text) : null;
+  return r && /^\/\s*s/i.test(r.unit) ? r.usd : null;
+}
+/** "$0.0612" (exact: three significant digits, at least two decimals) · "≈ $0.30" (an estimate: cents) */
+export function rateText(usd: number, estimate: boolean): string {
+  if (estimate) return `≈ $${usd.toFixed(2)}`;
+  let s = usd >= 1 ? usd.toFixed(2) : String(Number(usd.toPrecision(3)));
+  if (!s.includes(".")) s += ".00";
+  else if (s.split(".")[1].length < 2) s += "0";
+  return `$${s}`;
+}
+/** "≈ $0.86" (never a zero) */
+export const approxUsd = (usd: number): string | null => {
+  const c = Math.round((Number.isFinite(usd) ? usd : 0) * 100);
+  return c > 0 ? `≈ $${(c / 100).toFixed(2)}` : null;
+};
+export type PriceView = { seconds: number; rate: number; usd: number; breakdown: string; runPrice: string | null };
+/** the footer's breakdown and Run's estimate: seconds × the model's rate at the resolution, on the key (only the model is
+ *  paid: Run switches the analysis off). No clip → "Pick a clip to see the price."; no prompt → "… · Run needs a prompt" */
+export function priceOf(m: StudioModel, o: { clipSeconds: number | null; settings: Settings; rate: number | null; hasPrompt: boolean }): PriceView {
+  if (o.clipSeconds === null) return { seconds: 0, rate: 0, usd: 0, breakdown: STUDIO_COPY.pickClipPrice, runPrice: null };
+  const seconds = sentSecondsOf(m, o.clipSeconds, o.settings.duration);
+  const rate = o.rate ?? FALLBACK_RATE[m.key][o.settings.resolution] ?? 0;
+  const usd = seconds * rate;
+  const line = STUDIO_COPY.breakdown(o.settings.resolution, seconds, rateText(rate, RATE_IS_ESTIMATE[m.key]));
+  return { seconds, rate, usd, breakdown: o.hasPrompt ? line : line + STUDIO_COPY.needsPrompt, runPrice: approxUsd(usd) };
+}
+export type Refusal = { kind: "balance" | "nokey"; text: string; phone: string; action: string; href: string };
+/** §4.5 "Refused": no key → Connect it on Costs; over the balance → Top up on Costs; else null */
+export function refusalOf(m: StudioModel, o: { hasKey: boolean; balance: { usd: number; text: string } | null; usd: number }): Refusal | null {
+  if (!o.hasKey) return { kind: "nokey", text: STUDIO_COPY.noKey(m.label), phone: STUDIO_COPY.noKey(m.label), action: STUDIO_COPY.connect, href: "/credits" };
+  const price = approxUsd(o.usd);
+  if (o.balance && price && o.usd > o.balance.usd + 1e-9) {
+    return { kind: "balance", text: STUDIO_COPY.overBalance(o.balance.text, price), phone: STUDIO_COPY.overBalancePhone(o.balance.text), action: STUDIO_COPY.topUp, href: "/credits" };
+  }
+  return null;
+}
+
+// ── the status block (§4.2) ──────────────────────────────────────────────────────────────────────────────────────────
+/** the named steps of a preparation (CHANGES §4.2) and the run steps each one covers; the model in a name is the step's
+ *  own (the run view's title after " · ", else the definition's — the golden pins both) */
+export const PREP_STEPS: Record<StudioKey, { base: string; model?: string; keys: string[] }[]> = {
+  wan: [
+    { base: "Measure the clip", keys: ["measure"] },
+    { base: "Characters", keys: ["who"] },
+    { base: "Analyze the clip", model: "Gemini 3.8 Flash", keys: ["whoMessage", "analysis", "checkWho", "merge"] },
+    { base: "Assemble the prompt", keys: ["prompt"] },
+  ],
+  seedance: [
+    { base: "Describe", model: "Gemini 3.5 Flash", keys: ["measure", "who", "plan", "describe"] },
+    { base: "Transcribe", keys: ["transcribeA", "transcribeB", "transcriptAgree", "transcribeTiebreak", "transcriptPick"] },
+    { base: "Observe", keys: ["observe", "listen"] },
+    { base: "Brief", keys: ["briefMessage", "brief", "briefCheck", "briefRepair"] },
+    { base: "Write", keys: ["writeMessage", "write", "patches", "check", "settings"] },
+  ],
+};
+export type StepLine = { text: string; state: "done" | "current" | "waiting" };
+const DONE_LIKE = new Set(["done", "skipped"]);
+/** the preparing line's steps: done "✓" (mute), the current one "…" (ink), the waiting ones (faint) */
+export function prepStepsOf(m: StudioModel, steps: readonly { key: string; title: string; status: string }[] | null): StepLine[] {
+  const groups = PREP_STEPS[m.key];
+  const byKey = new Map((steps ?? []).map((s) => [s.key, s]));
+  let current = -1;
+  const states = groups.map((g) => {
+    const mine = g.keys.map((k) => byKey.get(k)).filter((x): x is NonNullable<typeof x> => !!x);
+    return mine.length > 0 && mine.every((s) => DONE_LIKE.has(s.status));
+  });
+  current = states.findIndex((d) => !d);
+  return groups.map((g, i) => {
+    const llm = g.model ? (g.keys.map((k) => byKey.get(k)?.title ?? "").find((t) => t.includes(" · "))?.split(" · ").pop() ?? g.model) : null;
+    const name = llm ? `${g.base} · ${llm}` : g.base;
+    const state: StepLine["state"] = states[i] ? "done" : i === current ? "current" : "waiting";
+    return { text: state === "done" ? `${name} ✓` : state === "current" ? `${name}…` : name, state };
+  });
+}
+
+export type PreparedState = {
+  runId: string;
+  model: StudioKey;
+  /** the prompt as Prepare wrote it (the edits are marked against it; Revert puts it back) */
+  text: string;
+  cost: number;
+  notes: string[];
+  /** the clip the run measured (a trimmed copy when over the cap) and the clip it was asked with */
+  clipUsed: string | null;
+  clipAsked: string;
+  /** the outfit it dressed her in ("auto:<url>" · "pick:<id>" · "own" · "none") — a change adds the note */
+  outfitSig: string;
+  settings: Settings;
+  /** the run was cancelled (Run went, Start over, a new Prepare) */
+  cancelled?: boolean;
+};
+export type PrepPhase = { state: "idle" } | { state: "preparing"; runId: string; model: StudioKey; steps: StepLine[] } | { state: "failed"; words: string; runId: string | null };
+export type StatusView =
+  | { kind: "before"; text: string }
+  | { kind: "preparing"; text: string; steps: StepLine[] }
+  | { kind: "prepared"; text: string; runId: string; href: string; edited: boolean; notes: { text: string; ink: boolean }[] }
+  | { kind: "failed"; head: string; words: string; runId: string | null; href: string | null }
+  | { kind: "running"; text: string }
+  | { kind: "runFailed"; head: string; words: string; href: string };
+export const runHref = (id: string): string => `/history/${encodeURIComponent(id)}`;
+/** the status block (§4.2) from the page's state */
+export function statusOf(o: {
+  model: StudioModel;
+  hasClip: boolean;
+  prep: PrepPhase;
+  prepared: PreparedState | null;
+  edited: boolean;
+  outfitSig: string;
+  running: { runId: string; cancelledPrepared: boolean } | null;
+  runFailed: { runId: string; words: string } | null;
+}): StatusView {
+  const { model: m } = o;
+  if (o.running) return { kind: "running", text: STUDIO_COPY.running(runShortId(o.running.runId), m.label, o.running.cancelledPrepared) };
+  if (o.prep.state === "preparing") return { kind: "preparing", text: STUDIO_COPY.preparing(studioModelOf(o.prep.model)?.label ?? m.label), steps: o.prep.steps };
+  if (o.prep.state === "failed") return { kind: "failed", head: STUDIO_COPY.notPrepared, words: STUDIO_COPY.notPreparedWords(o.prep.words), runId: o.prep.runId, href: o.prep.runId ? runHref(o.prep.runId) : null };
+  if (o.runFailed) return { kind: "runFailed", head: STUDIO_COPY.runFailed, words: ` — ${o.runFailed.words}`, href: runHref(o.runFailed.runId) };
+  if (o.prepared) {
+    const pm = studioModelOf(o.prepared.model) ?? m;
+    const notes: { text: string; ink: boolean }[] = o.prepared.notes.map((t) => ({ text: t, ink: false }));
+    if (pm.key !== m.key) notes.push({ text: STUDIO_COPY.modelSwitched(pm.label, m.label, STUDIO_COPY.prepPrice[m.key]), ink: true });
+    else if (o.outfitSig !== o.prepared.outfitSig) notes.push({ text: STUDIO_COPY.outfitChanged(pm.tokens.outfit), ink: true });
+    return { kind: "prepared", text: STUDIO_COPY.prepared(pm.label, runShortId(o.prepared.runId), prepCost(o.prepared.cost)), runId: o.prepared.runId, href: runHref(o.prepared.runId), edited: o.edited, notes };
+  }
+  return { kind: "before", text: o.hasClip ? STUDIO_COPY.before : STUDIO_COPY.beforeNoClip };
+}
+
+// ── the prompt (§4.3) ────────────────────────────────────────────────────────────────────────────────────────────────
+/** @Video1, @Image1…4 (Wan) · @Image 1…4, @Audio 1 (Seedance) */
+export const TOKEN_RE = /@(?:Video1|Image ?[1-4]|Audio ?1)(?![0-9A-Za-z])/g;
+/** the slot a token points at (by its spelling: Wan's without a space, Seedance's with one — their citation orders differ) */
+export function slotOfToken(tok: string): TokenSlot | null {
+  const t = tok.trim();
+  if (t === "@Video1") return "clip";
+  if (/^@Audio ?1$/.test(t)) return "voice";
+  const wan = /^@Image([1-4])$/.exec(t);
+  if (wan) return (["face", "body", "expressions", "outfit"] as const)[Number(wan[1]) - 1];
+  const sd = /^@Image ([1-4])$/.exec(t);
+  if (sd) return (["face", "expressions", "body", "outfit"] as const)[Number(sd[1]) - 1];
+  return null;
+}
+/** the section headings: the text's own section names at the start of a paragraph ("Task:", "References:", "Shot list:" —
+ *  an upper-case start, no "@", ≤ 80 characters, then ":" and a space / a line end) */
+export function headingRanges(text: string): [number, number][] {
+  const out: [number, number][] = [];
+  const re = /(^|\n\n|^\s*\n)([A-Z][^:\n@]{0,79}:)(?=[ \n]|$)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const start = m.index + m[1].length;
+    out.push([start, start + m[2].length]);
+    if (re.lastIndex === m.index) re.lastIndex++;
+  }
+  return out;
+}
+/** the ranges of `cur` that differ from `prep` (the prefix and suffix they share, then a word-level LCS of the middle) */
+export function markRanges(prep: string, cur: string): [number, number][] {
+  if (prep === cur) return [];
+  let p = 0;
+  const max = Math.min(prep.length, cur.length);
+  while (p < max && prep[p] === cur[p]) p++;
+  let q = 0;
+  while (q < max - p && prep[prep.length - 1 - q] === cur[cur.length - 1 - q]) q++;
+  const a = prep.slice(p, prep.length - q);
+  const b = cur.slice(p, cur.length - q);
+  if (!b) return [];
+  if (!a) return [[p, p + b.length]];
+  const tok = (s: string) => s.match(/\s+|[^\s]+/g) ?? [];
+  const A = tok(a);
+  const B = tok(b);
+  if (A.length * B.length > 4_000_000) return [[p, p + b.length]];
+  // LCS table over the tokens (the middle only — the edit's neighbourhood)
+  const n = A.length;
+  const mlen = B.length;
+  const dp: Uint32Array[] = Array.from({ length: n + 1 }, () => new Uint32Array(mlen + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = mlen - 1; j >= 0; j--) dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const keep = new Array<boolean>(mlen).fill(false);
+  for (let i = 0, j = 0; i < n && j < mlen; ) {
+    if (A[i] === B[j]) {
+      keep[j] = true;
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else j++;
+  }
+  const out: [number, number][] = [];
+  let at = p;
+  for (let j = 0; j < mlen; j++) {
+    const len = B[j].length;
+    if (!keep[j]) {
+      const last = out[out.length - 1];
+      if (last && last[1] === at) last[1] = at + len;
+      else out.push([at, at + len]);
+    }
+    at += len;
+  }
+  // a lone whitespace mark says nothing; a mark is words — two marks with only spaces between them are one
+  const words = out.filter(([s, e]) => /\S/.test(cur.slice(s, e)));
+  const merged: [number, number][] = [];
+  for (const r of words) {
+    const last = merged[merged.length - 1];
+    if (last && !/\S/.test(cur.slice(last[1], r[0]))) last[1] = r[1];
+    else merged.push([r[0], r[1]]);
+  }
+  return merged;
+}
+export type Seg =
+  | { kind: "text"; text: string; mark: boolean; head: boolean }
+  | { kind: "tok"; text: string; slot: TokenSlot | null; mark: boolean };
+/** the prompt → its segments: the headings (styled), the tokens (chips), the marked edits; joined they are the text */
+export function segmentsOf(text: string, prepared: string | null): Seg[] {
+  const heads = headingRanges(text);
+  const marks = prepared === null ? [] : markRanges(prepared, text);
+  const toks: [number, number][] = [];
+  for (const m of text.matchAll(TOKEN_RE)) toks.push([m.index!, m.index! + m[0].length]);
+  const inR = (rs: [number, number][], i: number) => rs.some(([s, e]) => i >= s && i < e);
+  const out: Seg[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const t = toks.find(([s]) => s === i);
+    if (t) {
+      const [s, e] = t;
+      out.push({ kind: "tok", text: text.slice(s, e), slot: slotOfToken(text.slice(s, e)), mark: marks.some(([ms, me]) => ms < e && me > s) });
+      i = e;
+      continue;
+    }
+    const mark = inR(marks, i);
+    const head = inR(heads, i);
+    let j = i + 1;
+    while (j < text.length && inR(marks, j) === mark && inR(heads, j) === head && !toks.some(([s]) => s === j)) j++;
+    const last = out[out.length - 1];
+    if (last && last.kind === "text" && last.mark === mark && last.head === head) last.text += text.slice(i, j);
+    else out.push({ kind: "text", text: text.slice(i, j), mark, head });
+    i = j;
+  }
+  return out;
+}
+
+// ── the stage (§5) ───────────────────────────────────────────────────────────────────────────────────────────────────
+export type StageRun = {
+  runId: string;
+  model: StudioKey;
+  status: "running" | "done" | "failed";
+  startedAt: number;
+  /** the output (done) */
+  video: string | null;
+  error: string | null;
+  characterName: string;
+  resolution: string;
+  seconds: number;
+  usd: number;
+  clip: { url: string; poster: string | null; seconds: number } | null;
+};
+export type StageView =
+  | { kind: "drop" }
+  | { kind: "clip"; title: string; sub: string }
+  | { kind: "running"; title: string; sub: string; card: string; time: string }
+  | { kind: "done"; title: string; sub: string }
+  | { kind: "failed"; title: string; sub: string; words: string };
+export function stageOf(o: { model: StudioModel; hasClip: boolean; run: StageRun | null; now: number }): StageView {
+  const r = o.run;
+  if (r) {
+    const rm = studioModelOf(r.model) ?? o.model;
+    const run = runShortId(r.runId);
+    if (r.status === "running") return { kind: "running", title: STUDIO_COPY.stage, sub: STUDIO_COPY.runningSub(run, rm.label), card: STUDIO_COPY.runningCard(rm.label), time: STUDIO_COPY.runningTime(clock((o.now - r.startedAt) / 1000)) };
+    if (r.status === "done") return { kind: "done", title: STUDIO_COPY.sideBySide, sub: STUDIO_COPY.doneSub(r.characterName, run, clock(r.seconds), r.resolution, r.usd > 0 ? `$${r.usd.toFixed(2)}` : null) };
+    return { kind: "failed", title: STUDIO_COPY.stage, sub: STUDIO_COPY.runningSub(run, rm.label), words: r.error ?? "" };
+  }
+  if (!o.hasClip) return { kind: "drop" };
+  return { kind: "clip", title: STUDIO_COPY.stage, sub: STUDIO_COPY.stageSub };
+}
+export type SessionTile = { runId: string; title: string; thumb: string | null; current: boolean; running: boolean };
+/** the session strip: the runs started here this visit, newest first; the current one ringed, a running one blurred */
+export function sessionOf(runs: readonly StageRun[], currentId: string | null): { head: string; tiles: SessionTile[] } {
+  const sorted = [...runs].sort((a, b) => b.startedAt - a.startedAt);
+  const running = sorted.filter((r) => r.status === "running").length;
+  return {
+    head: STUDIO_COPY.session(sorted.length, running),
+    tiles: sorted.map((r) => ({
+      runId: r.runId,
+      title: `run ${runShortId(r.runId)} · ${studioModelOf(r.model)?.label ?? ""} · ${clock(r.seconds)}`,
+      thumb: r.status === "done" && r.video ? r.video : (r.clip?.poster ?? r.clip?.url ?? null),
+      current: r.runId === currentId,
+      running: r.status === "running",
+    })),
+  };
+}
+
+// ── what Run sends (§4.5; the brief §2) ──────────────────────────────────────────────────────────────────────────────
+export type OutfitChoice = { mode: "auto" | "pick" | "own" | "none"; id: string | null; url: string | null };
+export type RunInputsSource = {
+  model: StudioModel;
+  clip: string;
+  characterId: string;
+  picks: Picks;
+  outfit: OutfitChoice;
+  note: string;
+  prompt: string;
+  settings: Settings;
+  voice: string | null;
+};
+/** ONE workflow run: the clip, the character entry (outfitId: the outfit's id / URL; null for Own clothes / None), the
+ *  note as `extra`, the prompt EXACTLY as on the page as `promptOverride`, `analyze: false` (Wan — only the model is
+ *  paid; Seedance has no switch: an override skips its every LLM step), the settings, the Seedance voice */
+export function runBodyOf(s: RunInputsSource, id: string): { ref: StudioModel["workflow"]; body: { inputs: Record<string, unknown>; characterId: string; id: string } } {
+  const refAssets: Record<string, string> = {};
+  for (const role of ROLES) {
+    const p = s.picks[role];
+    if (p) refAssets[role] = p.assetId ?? p.url;
+  }
+  const outfitId = s.outfit.mode === "own" || s.outfit.mode === "none" ? null : (s.outfit.id ?? s.outfit.url ?? null);
+  const person: Record<string, unknown> = { characterId: s.characterId, outfitId };
+  if (Object.keys(refAssets).length) person.refAssets = refAssets;
+  const note = s.note.replace(/\s+/g, " ").trim();
+  const st = s.settings;
+  const inputs: Record<string, unknown> = {
+    clip: s.clip,
+    characters: [person],
+    ...(note ? { extra: note } : {}),
+    promptOverride: s.prompt,
+    resolution: st.resolution,
+    duration: st.duration,
+  };
+  if (s.model.key === "wan") {
+    inputs.analyze = false;
+    inputs.ratio = st.ratio;
+    inputs.audio = st.audio;
+    const seed = st.seed.trim();
+    if (/^\d{1,10}$/.test(seed)) inputs.seed = Number(seed);
+  } else {
+    inputs.ratio = "9:16";
+    if (s.voice) inputs.voice = s.voice;
+  }
+  return { ref: s.model.workflow, body: { inputs, characterId: s.characterId, id } };
+}
+/** the outfit's signature (the prepared run's vs now — a change adds the note) */
+export const outfitSigOf = (o: OutfitChoice): string => (o.mode === "own" || o.mode === "none" ? o.mode : `${o.mode}:${o.id ?? o.url ?? ""}`);
+
+// ── the phone (§9) ───────────────────────────────────────────────────────────────────────────────────────────────────
+export type PhonePane = "inputs" | "prompt" | "stage";
+export const PHONE_PANES: readonly PhonePane[] = ["inputs", "prompt", "stage"];
+/** the tabs Inputs ∣ Prompt ∣ Stage, the 6 px dot on Stage while a result is new or running and another tab is lit */
+export function phoneTabsOf(active: PhonePane, stageNews: boolean): { key: PhonePane; label: string; on: boolean; dot: boolean }[] {
+  return PHONE_PANES.map((k) => ({ key: k, label: STUDIO_COPY.panes[k], on: k === active, dot: k === "stage" && stageNews && active !== "stage" }));
+}
+
+export { STUDIO_MODELS, studioModelOf };

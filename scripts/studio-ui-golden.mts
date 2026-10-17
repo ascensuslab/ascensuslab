@@ -1,0 +1,662 @@
+// The Studio golden (slice ST1, 2026-10-17 — design/handoff-studio-2026-10-17/CHANGES.md §2–§6, §8, §9, §11;
+// opus5-changes/2026-10-17-studio/st1/BRIEF.md §4). Offline (fetch blocked), no browser: the pure view model
+// (studioView.ts, prepareView.ts) and the panes rendered to a string (react-dom/server — effects never run) from states
+// set through the store's test door.
+//   A  the URL: ?mode=video&reel=&for= / ?mode=carousel&photo=source:id, the hrefs, the Playground's old hand-off redirected
+//   B  the two models pinned to the built-ins (workflow, model step, clip cap, citation order, tokens), the preparation's
+//      named steps against the definitions' step keys and their models, the step Prepare stops after
+//   C  the default picture per slot per model (tagged with the model → "video" → ★)
+//   D  the thumb rows (widths, ★ badge, the selected ring, +N / +, a Library pick shown first, the tooltip) + their markup
+//   E  the slot menu's rows ("6 of hers", "★ her default · any", the selected one)
+//   F  the Outfit row: the Auto rule (★ default wins, else the Haiku pick), what each mode sends, its lines, its markup
+//   G  the prompt pane's states with CHANGES §4's strings: before (clip / no clip), preparing (the named steps), prepared,
+//      edited, failed, running; the notes (Seedance's clip, the model switch, the outfit changed); Prepare's button
+//   H  the prompt: the headings of the two real prompts, the tokens → their slots, the chips' thumbs follow a swap, an
+//      empty slot's chip, the text joined back unchanged
+//   I  the edit marks against the prepared text + Revert
+//   J  the settings per model (Wan five rows, Seedance three with the fixed ratio), a changed setting marked
+//   K  the breakdown + Run strings (prices.md), the rate from the dry run's words, the model table per resolution
+//   L  the refused blocks (balance, no key)
+//   M  the stage states and the session strip
+//   N  the phone: the tabs (the dot on Stage), the action bar (Prepare ≈ $0.01 · Run black), refused in Prepare's place
+//   O  what Run sends: promptOverride + analyze:false + the character entry + the note as extra + the settings
+//   P  §11.1: the Copy price counts at most 14 s (≈ $0.87 for a 0:15 reel)
+//   Q  the files: the M1 layer gone from the Playground, the studio routes, the tracing key; no host name, no "$0", no "free"
+//   R  (ST2) the Carousel: the plan rules → the count and the price (carousel-plan.json's three examples), the tiles' states,
+//      the poses before / after, the stage states, the declined slot + Retry, the zip, what Run and a Retry send, the photo
+//      and face, the panes rendered (desktop + the phone's Plan and Stage tabs)
+//   npm run studio:ui-golden        exit 0 = N/N OK; otherwise the failures, exit 1
+import { readFileSync, existsSync } from "node:fs";
+import { createElement as h, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+globalThis.fetch = (async (input: RequestInfo | URL) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  throw new Error(`studio golden is offline: fetch ${url}`);
+}) as typeof fetch;
+
+type AnyComp = (props: never) => ReactElement | null;
+const comp = (m: unknown): AnyComp => {
+  const d = (m as { default?: unknown }).default;
+  return (typeof d === "function" ? d : (d as { default: unknown }).default) as AnyComp;
+};
+const named = <T,>(m: unknown, k: string): T => {
+  const o = m as Record<string, unknown>;
+  return (o[k] ?? (o.default as Record<string, unknown> | undefined)?.[k]) as T;
+};
+
+const SV = await import("@/components/studio/studioView");
+const PV = await import("@/components/studio/prepareView");
+const StMod = await import("@/components/studio/useStudio");
+const St = ((StMod as unknown as { default?: typeof StMod }).default ?? StMod) as typeof StMod;
+const VideoMode = comp(await import("@/components/studio/VideoMode"));
+const EdMod = await import("@/components/studio/PromptEditor");
+const promptHtml = named<(t: string, p: string | null, s: Record<string, unknown>, e: string) => string>(EdMod, "promptHtml");
+const CM = await import("@/components/trending/copy/copyModel");
+const { definition: WAN_DEF } = await import("@/lib/workflows/builtins/video");
+const { definition: SD_DEF, SEEDANCE_LLM } = await import("@/lib/workflows/builtins/seedance");
+const { getLlmModel } = await import("@/lib/workflows/llmCatalog");
+const { MODELS } = await import("@/lib/llm-models");
+const { WAN_USD_PER_SECOND } = await import("@/lib/pricing");
+
+let pass = 0;
+let fail = 0;
+function check(name: string, got: unknown, want: unknown) {
+  const g = JSON.stringify(got);
+  const w = JSON.stringify(want);
+  if (g === w) pass++;
+  else {
+    fail++;
+    console.log(`FAIL ${name}\n  got  ${g}\n  want ${w}`);
+  }
+}
+const count = (html: string, needle: string | RegExp) => (typeof needle === "string" ? html.split(needle).length - 1 : (html.match(new RegExp(needle.source, "g")) ?? []).length);
+const text = (html: string) =>
+  html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+const RENDERS: { name: string; html: string }[] = [];
+const render = (name: string, phone = false): string => {
+  const html = renderToStaticMarkup(h(VideoMode as never, { phone } as never));
+  RENDERS.push({ name, html });
+  return html;
+};
+const section = (s: string) => console.log(`· ${s}`);
+
+// ── fixtures (reference-data/character-pictures.json: Elena's pictures; all "any", ★ per role) ────────────────────────
+const U = "57ca70db-0fd8-4c77-aaf6-28ac44cef6bb";
+const ELENA = "b990f6fe-fa50-4ce7-a401-861e0102e6e4";
+const S3 = `https://storage.realstagram.ai/characters/${U}/${ELENA}/refs`;
+let seq = 0;
+const asset = (id: string, role: "face" | "body" | "expressions", name: string, star: boolean, forUse = "any") => ({
+  id, character_id: ELENA, role, url: `${S3}/${id}.png`, name, width: 1000, height: 1000, is_default: star, sort: seq++, created_at: `2026-09-2${seq % 9}T10:00:00Z`, for_use: forUse, label: null,
+});
+const ELENA_C = {
+  id: ELENA, user_id: U, name: "Elena/Valentine", gender: "woman", template_id: null, notes: "", extra: "", settings: {}, default_outfit_id: null, avatar_url: null,
+  created_at: "2026-09-23T10:00:00Z", updated_at: "2026-10-16T10:00:00Z",
+  assets: {
+    face: [asset("f44", "face", "Frame 44.png", false), asset("f23", "face", "ChatGPT Image 23. sep. 2026, 17_58_31 1-Photoroom 1.png", true)],
+    body: [asset("b45", "body", "Frame 45 (1).png", true), asset("b5f", "body", "5f900ecf3bd843f99747bda17dc8b2e4.png", false)],
+    expressions: [
+      asset("e2", "expressions", "ChatGPT Image 23. sep. 2026, 17_58_31 2.png", false), asset("ecp", "expressions", "ChatGPT Image 23. sep. 2026, 17_58_31 copy.png", false),
+      asset("e46", "expressions", "Frame 46.png", true), asset("e28", "expressions", "ChatGPT Image 28. sep. 2026, 21_59_14.png", false),
+      asset("eim", "expressions", "IMAGES · expressions (28 Sep) — Qwen swaps + carousels", false), asset("evi", "expressions", "VIDEO · expressions (Frame 46) — Wan videos", false),
+    ],
+  },
+  default_outfit: null,
+};
+const WAN = SV.STUDIO_MODELS[0];
+const SD = SV.STUDIO_MODELS[1];
+const REEL = "-1004285810078:3517";
+const CLIP = `https://storage.realstagram.ai/trending/instagram/${REEL}/0.mp4`;
+const RUN = "5e35aa00-0000-4000-8000-000000000001";
+const RUN2 = "7a1f0000-0000-4000-8000-000000000002";
+
+// ── A ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("A the URL");
+check("A ?mode=video&reel=&for= → the hand-off; junk dropped; no mode + photo → carousel", [
+  SV.readStudioParams(`?mode=video&reel=${encodeURIComponent(REEL)}&for=${ELENA}`),
+  SV.readStudioParams("?mode=video&reel=../x&for=elena"),
+  SV.readStudioParams("?photo=history:3c90aa00"),
+  SV.readStudioParams("?mode=carousel&photo=trending:-100:77"),
+  SV.readStudioParams("?photo=elsewhere:1"),
+], [
+  { mode: "video", reel: REEL, for: ELENA, photo: null },
+  { mode: "video", reel: null, for: null, photo: null },
+  { mode: "carousel", reel: null, for: null, photo: { source: "history", id: "3c90aa00" } },
+  { mode: "carousel", reel: null, for: null, photo: { source: "trending", id: "-100:77" } },
+  { mode: "video", reel: null, for: null, photo: null },
+]);
+check("A the hrefs: Do manually's, a carousel post's, the mode switch's", [SV.studioVideoHref(REEL, ELENA), SV.studioVideoHref(REEL), SV.studioCarouselHref("trending", "-100:77"), SV.modeHref("carousel")], [
+  `/studio?mode=video&reel=${encodeURIComponent(REEL)}&for=${ELENA}`, `/studio?mode=video&reel=${encodeURIComponent(REEL)}`, `/studio?mode=carousel&photo=${encodeURIComponent("trending:-100:77")}`, "/studio?mode=carousel",
+]);
+const nextCfg = readFileSync("next.config.ts", "utf8");
+check("A M1's /playground/<model>?clip=&character= → /studio?mode=video&reel=&for= (next.config.ts)", /destination: "\/studio\?mode=video&reel=:clip&for=:character"/.test(nextCfg), true);
+
+// ── B ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("B the two models against the built-ins");
+const modelStep = (d: { steps: { kind: string; with?: Record<string, unknown> }[] }) => d.steps.find((s) => s.kind === "model")?.with?.model;
+const measureCap = (d: { steps: { kind: string; with?: Record<string, unknown> }[] }) => d.steps.find((s) => s.kind === "measure")?.with?.maxSeconds;
+check("B Wan 3.0 = builtin:video (model step, the 14 s cap); Seedance 2.5 = builtin:seedance (its model, the 30 s cap)", [
+  [WAN.workflow, WAN.model === modelStep(WAN_DEF), WAN.cap === measureCap(WAN_DEF), WAN.order],
+  [SD.workflow, SD.model === modelStep(SD_DEF), SD.cap === measureCap(SD_DEF), SD.order],
+], [["builtin:video", true, true, ["face", "body", "expressions", "outfit"]], ["builtin:seedance", true, true, ["face", "expressions", "body", "outfit"]]]);
+check("B the tokens per slot (CHANGES §3.2 + studio-page.json)", [WAN.tokens, SD.tokens], [
+  { clip: "@Video1", face: "@Image1", body: "@Image2", expressions: "@Image3", outfit: "@Image4", voice: "" },
+  { clip: "", face: "@Image 1", expressions: "@Image 2", body: "@Image 3", outfit: "@Image 4", voice: "@Audio 1" },
+]);
+const keysOf = (d: { steps: { key: string }[] }) => new Set(d.steps.map((s) => s.key));
+check("B every named preparation step covers real step keys of its workflow", [
+  SV.PREP_STEPS.wan.flatMap((g) => g.keys).filter((k) => !keysOf(WAN_DEF).has(k)),
+  SV.PREP_STEPS.seedance.flatMap((g) => g.keys).filter((k) => !keysOf(SD_DEF).has(k)),
+], [[], []]);
+check("B the models in the step names are the definitions' own (Wan's analysis · Seedance's describe)", [
+  SV.PREP_STEPS.wan[2].model === getLlmModel(MODELS.wanAnalyze)?.name, SV.PREP_STEPS.seedance[0].model === getLlmModel(SEEDANCE_LLM.describe)?.name,
+], [true, true]);
+check("B Prepare stops after Wan's `prompt`, Seedance's `settings` (prepareStopOf on the real definitions)", [PV.prepareStopOf(WAN_DEF), PV.prepareStopOf(SD_DEF)], ["prompt", "settings"]);
+
+// ── C ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("C the default picture per slot per model");
+const ids = (p: Record<string, { assetId: string | null } | undefined>) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v?.assetId]));
+check("C Elena (all `any`): ★ wins in every slot, for both models", [ids(PV.defaultPicks(ELENA_C as never, WAN.model)), ids(PV.defaultPicks(ELENA_C as never, SD.model))], [
+  { face: "f23", body: "b45", expressions: "e46" }, { face: "f23", body: "b45", expressions: "e46" },
+]);
+const TAGGED = JSON.parse(JSON.stringify(ELENA_C));
+TAGGED.assets.face[0].for_use = "video";
+TAGGED.assets.expressions[5].for_use = "alibaba/wan-3.0-prime";
+TAGGED.assets.body[1].for_use = "image";
+check("C tagged for the model → wins; else tagged `video`; else ★ (an `image` tag never wins for a video)", [ids(PV.defaultPicks(TAGGED, WAN.model)), ids(PV.defaultPicks(TAGGED, SD.model))], [
+  { face: "f44", body: "b45", expressions: "evi" }, { face: "f44", body: "b45", expressions: "e46" },
+]);
+
+// ── state helpers ───────────────────────────────────────────────────────────────────────────────────────────────────
+const T = St.studioTestHooks;
+const picks = PV.defaultPicks(ELENA_C as never, WAN.model);
+const clip = (seconds = 15) => ({ url: CLIP, seconds, poster: `${CLIP}.poster.jpg`, source: "trending" as const, reelId: REEL, handle: "lena.moves", network: "instagram" });
+const WAN_TEXT = "Task: Reference @Video1. Replace only one person in @Video1, and nobody else. Subject 1 is built from @Image1, @Image2 and @Image3, wearing the outfit of @Image4.\n\nReferences:\n@Video1 — source.\n@Image1 — her face.\n\nExtra instruction, which overrides anything above that it contradicts: Same walk. Swap the ball for a coffee cup.";
+const prepared = (o: Record<string, unknown> = {}) => ({
+  runId: RUN, model: "wan" as const, text: WAN_TEXT, cost: 0.005071, notes: [] as string[], clipUsed: `${CLIP}.trim-14.mp4`, clipAsked: CLIP, outfitSig: "own",
+  settings: { ...SV.DEFAULT_SETTINGS.wan }, ...o,
+});
+function state(d: Record<string, unknown> = {}, s: Record<string, unknown> = {}) {
+  T.set((x) => ({
+    ...x, user: null, clipBusy: null, clipError: null, askCharacter: false, session: [], now: Date.parse("2026-10-17T10:00:48Z"), characters: [ELENA_C as never], charError: null, ...s,
+    draft: { ...T.empty("wan"), clip: clip(), characterId: ELENA, picks, outfit: { mode: "own", byHand: null }, ...d } as never,
+  }));
+}
+
+// ── D ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("D the thumb rows");
+const rowF = SV.slotRowOf(WAN, ELENA_C as never, "face", picks.face!);
+const rowB = SV.slotRowOf(WAN, ELENA_C as never, "body", picks.body!);
+const rowE = SV.slotRowOf(WAN, ELENA_C as never, "expressions", picks.expressions!);
+check("D per slot: ★ first then her order, the selected lit, the widths 40 / 52 / 84, +N of the hidden (+ when none)", [
+  rowF.thumbs.map((t) => [t.assetId, t.on, t.star, t.width]), rowF.more, rowB.thumbs.length, rowB.more, rowE.thumbs.map((t) => [t.assetId, t.on, t.width]), rowE.more, rowE.moreLabel, rowF.moreLabel,
+], [[["f23", true, true, 40], ["f44", false, false, 40]], "+", 2, "+", [["e46", true, 84], ["e2", false, 84]], "+4", "4 more of hers · Library… · Upload", "Library… · Upload"]);
+check("D the tooltip: name · ★ her default · tag (CHANGES §3.2)", [rowE.thumbs[0].title, rowE.thumbs[1].title], ["Frame 46.png · ★ her default · any", "ChatGPT Image 23. sep. 2026, 17_58_31 2.png · any"]);
+const libPick = { url: "https://storage.realstagram.ai/wardrobe/u/misc/sheet.png", assetId: null, name: "sheet.png", forUse: "any", star: false, rule: "picked" as const };
+const rowL = SV.slotRowOf(WAN, ELENA_C as never, "expressions", libPick);
+check("D a Library / Upload pick shows first and lit; the hidden count grows", [rowL.thumbs[0].key.startsWith("picked:"), rowL.thumbs[0].on, rowL.thumbs.length, rowL.more], [true, true, 2, "+5"]);
+const deep = PV.pickOfAsset(ELENA_C.assets.expressions[5] as never, "picked");
+const rowDeep = SV.slotRowOf(WAN, ELENA_C as never, "expressions", deep);
+check("D the selected one beyond the visible is swapped in (always on screen)", [rowDeep.thumbs.map((t) => t.assetId), rowDeep.thumbs.filter((t) => t.on).length], [["e46", "evi"], 1]);
+check("D Seedance's tokens on the rows (@Image 1 face, @Image 3 body, @Image 2 expressions)", ["face", "body", "expressions"].map((r) => SV.slotRowOf(SD, ELENA_C as never, r as never, null).token), ["@Image 1", "@Image 3", "@Image 2"]);
+state();
+const filled = render("filled");
+check("D markup: one radiogroup per slot with the label + token, the selected thumb ringed (sv-th on), the ★ badge, +4", [
+  count(filled, /<div class="sv-slot" role="radiogroup" aria-label="(Face|Body|Expressions)" data-slot=/), count(filled, 'class="sv-th on"'), count(filled, 'aria-label="her default">★</span>'),
+  /aria-label="4 more of hers · Library… · Upload" title="4 more of hers · Library… · Upload" data-more="expressions">\+4</.test(filled),
+  /<span class="lab">Expressions<span class="tok">@Image3<\/span><\/span>/.test(filled), /style="width:84px"/.test(filled),
+], [3, 3, 3, true, true, true]);
+
+// ── E ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("E the slot menu");
+const menu = SV.slotMenuOf(WAN, ELENA_C as never, "expressions", picks.expressions!);
+check("E Expressions @Image3 · 6 of hers; rows by name with ★ her default · any; the selected one", [menu.title, menu.token, menu.count, menu.rows.length, menu.rows[0].name, menu.rows[0].meta, menu.rows[0].on, menu.rows[5].name, menu.rows[5].meta], [
+  "Expressions", "@Image3", "6 of hers", 6, "Frame 46.png", "★ her default · any", true, "VIDEO · expressions (Frame 46) — Wan videos", "any",
+]);
+
+// ── F ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("F the Outfit row");
+const DEF = { id: "0f000000-0000-4000-8000-000000000001", url: "https://storage.realstagram.ai/wardrobe/u/outfit/gym.jpeg", name: "black crop tee" };
+const PICKED = { kind: "picked" as const, pickId: "p1", outfit: { id: "0f000000-0000-4000-8000-000000000002", url: "https://storage.realstagram.ai/wardrobe/u/outfit/crew.png", name: "white crewneck, black biker shorts" }, reason: "Sunny park path…", frames: [] };
+check("F Auto: her ★ default outfit wins (no call); else the Haiku pick; asked only once and only without a default", [
+  PV.autoOutfitOf(DEF, PICKED).kind, PV.autoUrlOf(PV.autoOutfitOf(DEF, PICKED)), PV.autoUrlOf(PV.autoOutfitOf(null, PICKED)), PV.autoUrlOf(PV.autoOutfitOf(null, { kind: "failed", reason: "x" })),
+  PV.autoNeedsPickOf(PV.autoOutfitOf(null, null)), PV.autoNeedsPickOf(PV.autoOutfitOf(null, { kind: "reading" })), PV.autoNeedsPickOf(PV.autoOutfitOf(DEF, null)),
+], ["default", DEF.url, PICKED.outfit.url, null, true, false, false]);
+const choice = (mode: string, byHand: unknown = null, def: unknown = null) => {
+  state({ outfit: { mode, byHand } }, { characters: [{ ...ELENA_C, default_outfit: def } as never] });
+  return St.outfitChoiceOf(T.get().draft);
+};
+check("F what each mode sends: Auto = her default's id; Pick… = the Library outfit's id; Own clothes / None = no outfit (null)", [
+  choice("auto", null, { ...DEF, user_id: U, kind: "outfit", folder: "outfits", name: "x", description: DEF.name }), choice("pick", { id: "w1", url: "u1", name: "n" }), choice("own"), choice("none"),
+], [{ mode: "auto", id: DEF.id, url: DEF.url }, { mode: "pick", id: "w1", url: "u1" }, { mode: "own", id: null, url: null }, { mode: "none", id: null, url: null }]);
+check("F the lines (CHANGES §3.3)", [SV.STUDIO_COPY.outfitOwn, SV.STUDIO_COPY.outfitNone, SV.STUDIO_COPY.outfitWait, CM.CS_COPY.pickCost], [
+  "She keeps the clothes from the clip. No outfit picture goes in.", "No outfit picture: the prompt alone says what she wears.", "Auto picks one from her wardrobe once there's a clip.", "Outfit pick · Haiku 5.5 · under $0.01",
+]);
+state({ outfit: { mode: "own", byHand: null } });
+const own = render("outfit own");
+state({ outfit: { mode: "auto", byHand: null }, clip: null });
+const wait = render("outfit wait (no clip)");
+check("F markup: the four-way switch (Own clothes at 11.5 px), the Own line; no clip → Auto waits", [
+  [...own.matchAll(/data-mode="(auto|pick|own|none)">([^<]+)</g)].map((m) => m[2]), /class=" own" data-mode="own"|class="on own" data-mode="own"/.test(own), text(own).includes(SV.STUDIO_COPY.outfitOwn), text(wait).includes(SV.STUDIO_COPY.outfitWait),
+], [["Auto", "Pick…", "Own clothes", "None"], true, true, true]);
+
+// ── G ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("G the prompt pane's states (CHANGES §4.1–§4.2)");
+const st = (o: Partial<Parameters<typeof SV.statusOf>[0]>) => SV.statusOf({ model: WAN, hasClip: true, prep: { state: "idle" }, prepared: null, edited: false, outfitSig: "own", running: null, runFailed: null, ...o });
+const view = { id: RUN, steps: [
+  { key: "measure", title: "Measure the clip", status: "done" }, { key: "who", title: "Characters", status: "done" }, { key: "whoMessage", title: "Build the who-message", status: "done" },
+  { key: "analysis", title: "Who is who", status: "running" }, { key: "prompt", title: "Assemble the Wan prompt", status: "pending" },
+] };
+const steps = SV.prepStepsOf(WAN, view.steps);
+check("G before: with a clip / with none", [st({}), st({ hasClip: false })], [
+  { kind: "before", text: "Prepare writes it from the clip, or type your own." }, { kind: "before", text: "Pick a clip first. Prepare writes the prompt from it, or type your own." },
+]);
+check("G preparing: \"Preparing with Wan 3.0…\" and the steps named — done ✓, the current …, the waiting ones", [st({ prep: { state: "preparing", runId: RUN, model: "wan", steps } }).kind, steps], ["preparing", [
+  { text: "Measure the clip ✓", state: "done" }, { text: "Characters ✓", state: "done" }, { text: "Analyze the clip · Gemini 3.8 Flash…", state: "current" }, { text: "Assemble the prompt", state: "waiting" },
+]]);
+check("G … Seedance's steps (the models are its own steps')", SV.prepStepsOf(SD, null).map((s) => s.text), ["Describe · Gemini 3.5 Flash…", "Transcribe", "Observe", "Brief", "Write"]);
+const prep = st({ prepared: prepared(), edited: true });
+check("G prepared: \"Prepared with Wan 3.0 · run 5e35 · $0.0051 · \" + Open the run (/history/<run>), Edited", [prep.kind, prep.kind === "prepared" && prep.text, prep.kind === "prepared" && prep.href, prep.kind === "prepared" && prep.edited], [
+  "prepared", "Prepared with Wan 3.0 · run 5e35 · $0.0051 · ", `/history/${RUN}`, true,
+]);
+check("G Seedance's prepared line, its cost to the tenth of a cent; its note (the clip not sent)", (() => {
+  const v = st({ model: SD, prepared: prepared({ model: "seedance", cost: 0.031, notes: [PV.PREPARE_NOTES.clipNotSent] }) });
+  return v.kind === "prepared" ? [v.text, v.notes] : v;
+})(), ["Prepared with Seedance 2.5 · run 5e35 · $0.031 · ", [{ text: "The clip is not sent to Seedance 2.5 — Gemini watched it and wrote the prompt.", ink: false }]]);
+check("G the model switched after Prepare → the note keeps the text (ink)", (() => {
+  const v = st({ model: SD, prepared: prepared() });
+  return v.kind === "prepared" ? v.notes : v;
+})(), [{ text: "Written for Wan 3.0. Prepare again for Seedance 2.5 (≈ $0.05), or edit it yourself.", ink: true }]);
+check("G the outfit changed since Prepare → the note (ink)", (() => {
+  const v = st({ prepared: prepared({ outfitSig: "pick:w1" }), outfitSig: "none" });
+  return v.kind === "prepared" ? v.notes : v;
+})(), [{ text: "The outfit changed since Prepare: the prompt still dresses her from @Image4. Prepare again, or edit it.", ink: true }]);
+check("G failed: Not prepared — the step's words. Nothing in the form changed. (+ Open the run)", (() => {
+  const v = st({ prep: { state: "failed", words: "Analyze the clip · Gemini 3.8 Flash: no answer after 3 tries", runId: RUN } });
+  return v.kind === "failed" ? [v.head + v.words, v.href] : v;
+})(), ["Not prepared — Analyze the clip · Gemini 3.8 Flash: no answer after 3 tries. Nothing in the form changed.", `/history/${RUN}`]);
+check("G running: Sent as it reads · run 7a1f · only Wan 3.0 is paid; the prepared run is cancelled", [st({ running: { runId: RUN2, cancelledPrepared: true } }), st({ running: { runId: RUN2, cancelledPrepared: false } })].map((v) => (v.kind === "running" ? v.text : v)), [
+  "Sent as it reads · run 7a1f · only Wan 3.0 is paid; the prepared run is cancelled", "Sent as it reads · run 7a1f · only Wan 3.0 is paid",
+]);
+check("G Prepare's button: Prepare / Prepare again, ≈ $0.01 / ≈ $0.05, the tooltip", [SV.STUDIO_COPY.prepare, SV.STUDIO_COPY.prepareAgain, SV.STUDIO_COPY.prepPrice, SV.STUDIO_COPY.prepTip("≈ $0.01")], [
+  "Prepare", "Prepare again", { wan: "≈ $0.01", seedance: "≈ $0.05" }, "Gemini watches the clip and writes the prompt and the settings · ≈ $0.01, paid by the app · never the video",
+]);
+// the renders
+state({ clip: null, characterId: ELENA, outfit: { mode: "auto", byHand: null } });
+const empty = render("empty");
+state({ outfit: { mode: "own", byHand: null } });
+const fill = render("filled 2");
+state({ prompt: "", prep: { state: "preparing", runId: RUN, model: "wan", steps } });
+const preparing = render("preparing");
+state({ prompt: WAN_TEXT + " Keep the goal behind her in frame.", prepared: prepared() });
+const prepd = render("prepared + edited");
+state({ prep: { state: "failed", words: "Analyze the clip · Gemini 3.8 Flash: no answer after 3 tries", runId: RUN } });
+const failed = render("failed");
+check("G empty: Prepare disabled, Pick… on the clip, the drop target, \"Pick a clip to see the price.\", Run disabled without a price", [
+  /aria-disabled="true"[^>]*data-prepare/.test(empty), />Pick…</.test(empty), text(empty).includes("Drop a clip here"), text(empty).includes("Pick a clip to see the price."), /aria-disabled="true"[^>]*data-run/.test(empty), /data-run="true">[\s\S]*?<span class="p">/.test(empty),
+], [true, true, true, true, true, false]);
+check("G filled: Prepare ≈ $0.01 enabled; \"480p · 14 s × $0.0612 · on your key · Run needs a prompt\"; Run ≈ $0.86 disabled; the before line", [
+  /aria-disabled="false"[^>]*data-prepare="true"><svg[\s\S]*?<\/svg>Prepare<span class="p">≈ \$0.01<\/span>/.test(fill), text(fill).includes("480p · 14 s × $0.0612 · on your key · Run needs a prompt"),
+  /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0.86<\/span>/.test(fill), /data-status="before"><span>Prepare writes it from the clip, or type your own.<\/span>/.test(fill),
+], [true, true, true, true]);
+check("G preparing: the status steps, the skeleton where the text lands, Prepare and Run disabled", [
+  text(preparing).includes("Preparing with Wan 3.0…"), text(preparing).includes("Analyze the clip · Gemini 3.8 Flash…"), count(preparing, /<span style="width:\d+%"><\/span>/) >= 9,
+  /aria-disabled="true"[^>]*data-prepare/.test(preparing), /aria-disabled="true"[^>]*data-run/.test(preparing),
+], [true, true, true, true, true]);
+check("G prepared + edited: the line (the run id mono, Open the run), Edited + Revert, the count, Prepare again, Run ≈ $0.86 enabled", [
+  /Prepared with Wan 3.0 · run <span class="mono">5e35<\/span> · \$0.0051 · <a class="ul ink" data-open-run="true" href="\/history\/5e35aa00-0000-4000-8000-000000000001">Open the run<\/a>/.test(prepd),
+  /<span class="sv-edited" data-edited="true">Edited<\/span><button type="button" class="sv-revert" data-revert="true">Revert<\/button>/.test(prepd),
+  text(prepd).includes(`${(WAN_TEXT.length + 35).toLocaleString("en-US")} characters`), />Prepare again</.test(prepd), /aria-disabled="false"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0.86<\/span>/.test(prepd),
+], [true, true, true, true, true]);
+check("G failed: the red block with the words and Open the run; the earlier form as it was", [
+  /class="sv-red"><span class="w"><b>Not prepared<\/b> — Analyze the clip · Gemini 3.8 Flash: no answer after 3 tries. Nothing in the form changed.<\/span><a class="ul" href="\/history\//.test(failed),
+], [true]);
+
+// ── H ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("H the prompt: headings, tokens, chips");
+const REF = "design/handoff-studio-2026-10-17/reference-data";
+const wanReal = readFileSync(`${REF}/wan-prompt-example.txt`, "utf8");
+const sdReal = readFileSync(`${REF}/seedance-prompt-example.txt`, "utf8");
+const heads = (t: string) => SV.headingRanges(t).map(([s, e]) => t.slice(s, e));
+check("H the section headings of the two real prompts (styled, still the text)", [heads(wanReal), heads(sdReal)], [
+  ["Task:", "References:", "Subjects:", "Sound:", "Constraints:", "Extra instruction, which overrides anything above that it contradicts:"], ["Asset bindings:", "Summary:", "Subjects:", "Style:", "Shot list:", "Sound:", "Notes:"],
+]);
+const toks = (t: string) => [...new Set([...t.matchAll(SV.TOKEN_RE)].map((m) => `${m[0]}→${SV.slotOfToken(m[0])}`))];
+check("H the tokens → the slot each points at (Wan's @ImageN, Seedance's @Image N + @Audio 1 — their orders differ)", [toks(wanReal), toks(sdReal)], [
+  ["@Video1→clip", "@Image1→face", "@Image2→body", "@Image3→expressions", "@Image4→outfit"], ["@Image 1→face", "@Image 2→expressions", "@Image 3→body", "@Image 4→outfit", "@Audio 1→voice"],
+]);
+check("H the segments join back to the text exactly (both real prompts, edited or not)", [
+  SV.segmentsOf(wanReal, null).map((s) => s.text).join("") === wanReal, SV.segmentsOf(sdReal, sdReal.slice(0, 2000)).map((s) => s.text).join("") === sdReal,
+], [true, true]);
+const thumbs = (expr: string) => ({ clip: { thumb: "p.jpg", title: "the clip" }, face: { thumb: "face.png", title: "Face" }, body: { thumb: "body.png", title: "Body" }, expressions: { thumb: expr, title: "Expressions" }, outfit: { thumb: null, title: "Outfit" } });
+const before = promptHtml(WAN_TEXT, null, thumbs("e46.png"), SV.STUDIO_COPY.emptySlot);
+const after = promptHtml(WAN_TEXT, null, thumbs("e28.png"), SV.STUDIO_COPY.emptySlot);
+check("H a chip: contenteditable=false, its token in data-tok, the 14 px thumb of the picture NOW in the slot; a swap changes only the thumb", [
+  /<span class="tk" contenteditable="false" data-tok="@Image3" title="Expressions"><img src="e46.png" alt="" draggable="false">@Image3<\/span>/.test(before),
+  /data-tok="@Image3" title="Expressions"><img src="e28.png"/.test(after), before.replace(/e46\.png/g, "e28.png") === after,
+], [true, true, true]);
+check("H an empty slot's token (the outfit at None) is red with \"No picture in this slot\"", /<span class="tk empty" contenteditable="false" data-tok="@Image4" title="No picture in this slot">@Image4<\/span>/.test(before), true);
+check("H the headings drawn as blocks; the space after the colon kept but not drawn", [/<span class="h">Task:<\/span><span class="hs"> <\/span>Reference /.test(before), /<span class="h">References:<\/span><span class="hs">\n<\/span>/.test(before)], [true, true]);
+check("H the placeholders (typed by hand; no clip)", [SV.STUDIO_COPY.placeholder.wan, SV.STUDIO_COPY.placeholderNoClip], [
+  "Describe the copy, or press Prepare. Type @ to cite a picture: @Video1 the clip, @Image1 face, @Image2 body, @Image3 expressions, @Image4 outfit.", "The prompt lands here.",
+]);
+
+// ── I ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("I the edit marks + Revert");
+const add = WAN_TEXT + " Keep the goal behind her in frame.";
+const cut = (t: string, r: [number, number][]) => r.map(([s, e]) => t.slice(s, e));
+check("I a sentence added at the end → only it is marked", cut(add, SV.markRanges(WAN_TEXT, add)), [" Keep the goal behind her in frame."]);
+const swap = WAN_TEXT.replace("coffee cup", "green smoothie");
+check("I a word swapped in the middle → only the new words", cut(swap, SV.markRanges(WAN_TEXT, swap)), ["green smoothie"]);
+check("I a deletion marks nothing (Edited still shows); the same text marks nothing", [SV.markRanges(WAN_TEXT, WAN_TEXT.replace(" and nobody else", "")), SV.markRanges(WAN_TEXT, WAN_TEXT)], [[], []]);
+const marked = promptHtml(add, WAN_TEXT, thumbs("e46.png"), SV.STUDIO_COPY.emptySlot);
+check("I the mark in the markup (--m-mark: class mk)", /<span class="mk"> Keep the goal behind her in frame.<\/span>$/.test(marked), true);
+state({ prompt: add, prepared: prepared(), settings: { wan: { ...SV.DEFAULT_SETTINGS.wan, resolution: "720p" }, seedance: { ...SV.DEFAULT_SETTINGS.seedance } } });
+St.revert();
+check("I Revert puts the prepared text and settings back", [T.get().draft.prompt === WAN_TEXT, T.get().draft.settings.wan.resolution], [true, "480p"]);
+
+// ── J ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("J the settings per model");
+const wanRows = SV.settingsRows(WAN, SV.DEFAULT_SETTINGS.wan, 14, null);
+const sdRows = SV.settingsRows(SD, SV.DEFAULT_SETTINGS.seedance, 15, null);
+check("J Wan: Resolution 480p · Length Auto · 14 s · Ratio adaptive · Sound On · Seed random; Seedance: 720p · Auto · 15 s · 9:16 · its only ratio (no menu)", [
+  wanRows.map((r) => [r.label, r.value, r.menu]), sdRows.map((r) => [r.label, r.value, r.menu]),
+], [
+  [["Resolution", "480p", true], ["Length", "Auto · 14 s", true], ["Ratio", "adaptive", true], ["Sound", "On", true], ["Seed", "random", true]],
+  [["Resolution", "720p", true], ["Length", "Auto · 15 s", true], ["Ratio", "9:16 · its only ratio", false]],
+]);
+check("J the options: Wan 2–14 s + Auto, the six ratios; Seedance 4–30 s + Auto", [
+  wanRows[1].options.length, wanRows[1].options[1].label, wanRows[2].options.map((o) => o.value), sdRows[1].options.length, sdRows[1].options.at(-1)?.label,
+], [14, "2 s", ["adaptive", "9:16", "16:9", "1:1", "4:3", "3:4"], 28, "30 s"]);
+check("J a setting changed after Prepare is marked", SV.settingsRows(WAN, { ...SV.DEFAULT_SETTINGS.wan, resolution: "720p" }, 14, SV.DEFAULT_SETTINGS.wan).filter((r) => r.edited).map((r) => r.key), ["resolution"]);
+check("J Prepare writes the settings (the seed back to random when it sends none)", SV.settingsFromPrepared(WAN, { ...SV.DEFAULT_SETTINGS.wan, seed: "42" }, { resolution: "720p", duration: 11, ratio: "9:16", audio: false }), { resolution: "720p", duration: "auto", ratio: "9:16", audio: false, seed: "" });
+
+// ── K ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("K the price and Run (prices.md)");
+const pw = SV.priceOf(WAN, { clipSeconds: 15, settings: SV.DEFAULT_SETTINGS.wan, rate: null, hasPrompt: true });
+check("K Wan, a 0:15 clip: 480p · 14 s × $0.0612 · on your key · Run ≈ $0.86", [pw.breakdown, pw.runPrice, pw.seconds], ["480p · 14 s × $0.0612 · on your key", "≈ $0.86", 14]);
+check("K … no prompt yet → \" · Run needs a prompt\"; no clip → \"Pick a clip to see the price.\" and no estimate", [
+  SV.priceOf(WAN, { clipSeconds: 15, settings: SV.DEFAULT_SETTINGS.wan, rate: null, hasPrompt: false }).breakdown, SV.priceOf(WAN, { clipSeconds: null, settings: SV.DEFAULT_SETTINGS.wan, rate: null, hasPrompt: false }),
+], ["480p · 14 s × $0.0612 · on your key · Run needs a prompt", { seconds: 0, rate: 0, usd: 0, breakdown: "Pick a clip to see the price.", runPrice: null }]);
+const ps = SV.priceOf(SD, { clipSeconds: 15, settings: SV.DEFAULT_SETTINGS.seedance, rate: null, hasPrompt: true });
+check("K Seedance, 0:15 at 720p: \"720p · 15 s × ≈ $0.30 · on your key\" (its own table: ≈ $0.300456 / s → ≈ $4.51 — §12.1, not the mock's flat $0.30)", [ps.breakdown, ps.runPrice], ["720p · 15 s × ≈ $0.30 · on your key", "≈ $4.51"]);
+check("K the chosen length wins over the clip's; Wan's resolution tiers from the model table (720p $0.126, 1080p $0.252)", [
+  SV.priceOf(WAN, { clipSeconds: 15, settings: { ...SV.DEFAULT_SETTINGS.wan, duration: 9 }, rate: null, hasPrompt: true }).breakdown,
+  SV.priceOf(WAN, { clipSeconds: 11, settings: { ...SV.DEFAULT_SETTINGS.wan, resolution: "720p" }, rate: null, hasPrompt: true }).breakdown,
+  SV.FALLBACK_RATE.wan["1080p"] === WAN_USD_PER_SECOND["1080p"],
+], ["480p · 9 s × $0.0612 · on your key", "720p · 11 s × $0.126 · on your key", true]);
+check("K the rate from the run route's dry run (the model step's words); none → null", [
+  SV.rateFromEstimate([{ kind: "llm", usd: 0.01, text: "≈ $0.01" }, { kind: "model", usd: 0.8568, text: "480P · $0.0612 /s × 14 s ≈ $0.86 · your key" }]),
+  SV.rateFromEstimate([{ kind: "model", usd: 4.5, text: "720p · $0.300456 /s (estimated) × 15 s ≈ $4.51 · your key" }]), SV.rateFromEstimate([]),
+], [0.0612, 0.300456, null]);
+check("K Run's label follows the state: Run → Running → Run again; the tooltip", [SV.STUDIO_COPY.run, SV.STUDIO_COPY.runningBtn, SV.STUDIO_COPY.runAgain, SV.STUDIO_COPY.runTip], ["Run", "Running", "Run again", "Run · ⌘⏎"]);
+
+// ── L ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("L the refused blocks");
+check("L over the balance → its words + Top up on Costs; no key → Connect it on Costs; enough → none", [
+  SV.refusalOf(WAN, { hasKey: true, balance: { usd: 0.41, text: "$0.41" }, usd: 0.8568 }), SV.refusalOf(SD, { hasKey: false, balance: null, usd: 4.5 }), SV.refusalOf(WAN, { hasKey: true, balance: { usd: 5, text: "$5.00" }, usd: 0.86 }),
+], [
+  { kind: "balance", text: "More than the $0.41 left on your key. This run needs ≈ $0.86.", phone: "More than the $0.41 left on your key.", action: "Top up on Costs", href: "/credits" },
+  { kind: "nokey", text: "No key for Seedance 2.5 yet. Runs are paid on your own key.", phone: "No key for Seedance 2.5 yet. Runs are paid on your own key.", action: "Connect it on Costs", href: "/credits" },
+  null,
+]);
+
+// ── M ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("M the stage and the session strip");
+const t0 = Date.parse("2026-10-17T10:00:00Z");
+const run = (o: Record<string, unknown> = {}) => ({ runId: RUN2, model: "wan" as const, status: "running" as const, startedAt: t0, video: null, error: null, characterName: "Elena/Valentine", resolution: "480p", seconds: 14, usd: 0.86, clip: { url: CLIP, poster: `${CLIP}.poster.jpg`, seconds: 15 }, ...o });
+check("M the stage's header per state (CHANGES §5)", [
+  SV.stageOf({ model: WAN, hasClip: false, run: null, now: t0 }), SV.stageOf({ model: WAN, hasClip: true, run: null, now: t0 }),
+  SV.stageOf({ model: WAN, hasClip: true, run: run(), now: t0 + 48_000 }), SV.stageOf({ model: WAN, hasClip: true, run: run({ status: "done", video: `${CLIP}.out.mp4` }), now: t0 }),
+], [
+  { kind: "drop" }, { kind: "clip", title: "Stage", sub: "The clip, until you run" },
+  { kind: "running", title: "Stage", sub: "run 7a1f · Wan 3.0", card: "Wan 3.0 · running", time: "0:48 · usually 2–3 min" },
+  { kind: "done", title: "Side by side", sub: "Elena/Valentine · run 7a1f · 0:14 · 480p · $0.86" },
+]);
+const ses = SV.sessionOf([run({ runId: "a1", startedAt: t0 - 9e5, status: "done", video: "x.mp4" }), run(), run({ runId: "b2", startedAt: t0 - 5e5, status: "done", video: "y.mp4", model: "seedance" })], RUN2);
+check("M the session strip: \"This session · 3 runs · 1 running\", newest first, the current ringed, a running one blurred", [ses.head, ses.tiles.map((t) => [t.runId, t.current, t.running])], [
+  "This session · 3 runs · 1 running", [[RUN2, true, true], ["b2", false, false], ["a1", false, false]],
+]);
+check("M empty session: its line", [SV.sessionOf([], null).head, SV.STUDIO_COPY.sessionEmpty], ["This session · 0 runs", "Your runs from this visit line up here."]);
+state({ prompt: add, prepared: prepared({ cancelled: true }), runId: RUN2 }, { session: [run()] });
+const running = render("running");
+state({ prompt: add, prepared: prepared({ cancelled: true }), runId: RUN2 }, { session: [run({ status: "done", video: `${CLIP}.out.mp4` })] });
+const done = render("done");
+state({});
+const clipStage = render("clip on stage");
+check("M the original: 0:15 · uses 0:00–0:14, the 3 px bar at 93.3 %, \"Her version lands next to it when you run.\"", [text(clipStage).includes("The original0:15 · uses 0:00–0:14"), /<span style="width:93.3%"><\/span>/.test(clipStage), text(clipStage).includes("Her version lands next to it when you run.")], [true, true, true]);
+check("M running: the second card (Wan 3.0 · running, 0:48 · usually 2–3 min), the leave line, the prompt dimmed, Run → Running (disabled)", [
+  text(running).includes("Wan 3.0 · running0:48 · usually 2–3 min"), text(running).includes("You can leave the page: it lands in Feed and History too."), /class="sv-pbody dim"/.test(running),
+  /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Running/.test(running), text(running).includes("Sent as it reads · run 7a1f · only Wan 3.0 is paid; the prepared run is cancelled"),
+], [true, true, true, true, true]);
+check("M done: Side by side, her version beside the original (with the clip's tile: three players, none playing at rest), Open in History · Reuse · Download, Run again", [
+  text(done).includes("Side by sideElena/Valentine · run 7a1f · 0:14 · 480p · $0.86"), count(done, "<video"), /href="\/history\/7a1f0000-0000-4000-8000-000000000002"[^>]*>Open in History</.test(done) || /data-open-history="true" href="\/history\/7a1f/.test(done),
+  />Reuse</.test(done), />Download</.test(done), /data-run="true">[\s\S]*?Run again/.test(done),
+], [true, 3, true, true, true, true]);
+check("M the session strip in the markup: the head, the tile ringed + its title", [text(done).includes("This session · 1 run"), /class="t on" data-session-run="7a1f/.test(done)], [true, true]);
+
+// ── N ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("N the phone (§9)");
+check("N the tabs Inputs ∣ Prompt ∣ Stage; the dot on Stage while a result is new or running and another tab is lit", [SV.phoneTabsOf("inputs", true), SV.phoneTabsOf("stage", true).find((t) => t.key === "stage")?.dot], [
+  [{ key: "inputs", label: "Inputs", on: true, dot: false }, { key: "prompt", label: "Prompt", on: false, dot: false }, { key: "stage", label: "Stage", on: false, dot: true }], false,
+]);
+state({ outfit: { mode: "own", byHand: null } });
+const phone = render("phone inputs", true);
+check("N the phone: the tabs (Inputs lit), the inputs at phone sizes, the action bar (Prepare ≈ $0.01 outline · Run ≈ $0.86 black)", [
+  [...phone.matchAll(/data-pane="(inputs|prompt|stage)">([A-Za-z]+)/g)].map((m) => m[2]), /aria-selected="true" class="on" data-pane="inputs"/.test(phone), /class="sv-charbtn phone"/.test(phone),
+  /class="sv-pprep"[^>]*data-prepare="true">Prepare<span class="p">≈ \$0.01<\/span>/.test(phone), /class="sv-prun"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0.86<\/span>/.test(phone),
+  /data-action-bar="true"><span class="hl-glass up"/.test(phone), /data-change-clip="true">Change</.test(phone),
+], [["Inputs", "Prompt", "Stage"], true, true, true, true, true, true]);
+check("N the phone's model line is the short one", text(phone).includes("Clips up to 14 s · $0.0612 / s on your key.") && !text(phone).includes("Pictures go in as"), true);
+
+// ── O ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("O what Run sends");
+const body = SV.runBodyOf({
+  model: WAN, clip: `${CLIP}.trim-14.mp4`, characterId: ELENA, picks, outfit: { mode: "auto", id: PICKED.outfit.id, url: PICKED.outfit.url }, note: " Same walk.  Swap the ball for a coffee cup. ",
+  prompt: add, settings: { ...SV.DEFAULT_SETTINGS.wan, seed: "4242" }, voice: null,
+}, RUN2);
+check("O Wan: builtin:video, ONE run: promptOverride = the prompt as on the page, analyze:false, the character entry (asset ids + the outfit), extra = the note, the settings", [body.ref, body.body], ["builtin:video", {
+  inputs: {
+    clip: `${CLIP}.trim-14.mp4`, characters: [{ characterId: ELENA, outfitId: PICKED.outfit.id, refAssets: { face: "f23", body: "b45", expressions: "e46" } }], extra: "Same walk. Swap the ball for a coffee cup.",
+    promptOverride: add, resolution: "480p", duration: "auto", analyze: false, ratio: "adaptive", audio: true, seed: 4242,
+  },
+  characterId: ELENA, id: RUN2,
+}]);
+const sdBody = SV.runBodyOf({ model: SD, clip: CLIP, characterId: ELENA, picks, outfit: { mode: "none", id: null, url: null }, note: "", prompt: "P", settings: SV.DEFAULT_SETTINGS.seedance, voice: "data:audio/mp4;base64,AAA" }, RUN2);
+check("O Seedance: builtin:seedance, promptOverride, no analyze input (an override skips its every LLM step), ratio 9:16, the voice, None = outfitId null", [sdBody.ref, Object.keys(sdBody.body.inputs).sort(), sdBody.body.inputs.ratio, (sdBody.body.inputs.characters as { outfitId: unknown }[])[0].outfitId], [
+  "builtin:seedance", ["characters", "clip", "duration", "promptOverride", "ratio", "resolution", "voice"], "9:16", null,
+]);
+check("O the outfit signature (a change after Prepare adds the note)", [SV.outfitSigOf({ mode: "own", id: null, url: null }), SV.outfitSigOf({ mode: "auto", id: "x", url: "u" }), SV.outfitSigOf({ mode: "pick", id: null, url: "u" })], ["own", "auto:x", "pick:u"]);
+
+// ── P ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("P §11.1 the Copy price caps at 14 s");
+const DRY = {
+  steps: [{ key: "analysis", kind: "llm", usd: 0.01, paidBy: "app", text: "≈ $0.01" }, { key: "video", kind: "model", usd: 0.8568, paidBy: "key", text: "480P · $0.0612 /s × 14 s ≈ $0.86 · your key" }],
+  names: [{ key: "analysis", kind: "llm", name: "Gemini 3.8 Flash" }, { key: "video", kind: "model", name: "Wan 3.0 Prime", bySeconds: true }], capSeconds: 14,
+};
+check("P a 0:15 reel: min(15, 14) × $0.0612 + $0.01 = ≈ $0.87 (the lightbox's Copy, the sheets — copyModel.priceOf)", CM.priceOf(DRY, [15]).totalText, "≈ $0.87");
+
+// ── R ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// (ST2, 2026-10-17 — the brief's "section C"; ST1 had used the letter C for the default pictures)
+section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md)");
+{
+  const CV = await import("@/components/studio/carouselView");
+  const CarMod = await import("@/components/studio/useCarousel");
+  const Car = ((CarMod as unknown as { default?: typeof CarMod }).default ?? CarMod) as typeof CarMod;
+  const CarouselMode = comp(await import("@/components/studio/CarouselMode"));
+  const { definition: CAR_DEF } = await import("@/lib/workflows/builtins/carousel");
+  const PLANJ = JSON.parse(readFileSync("design/handoff-studio-2026-10-17/reference-data/carousel-plan.json", "utf8"));
+  const D = CV.DEFAULT_PLAN_STATE;
+  const step = (p: typeof D, s: "now" | "big" | "moment" | "pro", by: 1 | -1, times: number) => { let x = p; for (let i = 0; i < times; i++) x = CV.stepPlan(x, s, by); return x; };
+  const ex2 = step(step(step(D, "big", 1, 1), "moment", 1, 1), "pro", 1, 1);
+  const ex3 = step(step(step(D, "big", 1, 9), "moment", 1, 9), "pro", 1, 9);
+  const priceOfState = (p: typeof D) => CV.carouselPriceOf({ n: CV.plannedOf(CV.planOf(p)).length, hasPhoto: true });
+  check("R the plan's rules → the count and Run's estimate: carousel-plan.json's three examples (8 → ≈ $0.23, 11 → ≈ $0.31, 20 → ≈ $0.56)",
+    [D, ex2, ex3].map((p) => [priceOfState(p).n, priceOfState(p).runPrice]), PLANJ.examples.map((e: { slides: number; run: string }) => [e.slides, e.run]));
+  check("R the styles, their meanings and caps are carousel-plan.json's", CV.tilesOf(D).map((t) => [t.style, t.name, t.meaning, t.n]), PLANJ.styles.map((s: { key: string; name: string; meaning: string }) => [s.key, s.name, s.meaning, 2]));
+  check("R the plan the run takes (types.ts's shape): default = { all four, perStyle 2 }; a tile's own count only where it differs; every tile off = none", [
+    CV.planOf(D), CV.planOf(ex2), CV.planOf(CV.togglePlan(D, "now")), CV.planOf(["now", "big", "moment", "pro"].reduce((p, s) => CV.togglePlan(p, s as "now"), D)),
+  ], [
+    { styles: ["now", "big", "moment", "pro"], perStyle: 2 }, { styles: ["now", "big", "moment", "pro"], perStyle: 2, counts: { big: 3, moment: 3, pro: 3 } }, { styles: ["big", "moment", "pro"], perStyle: 2 }, null,
+  ]);
+  check("R Now runs 1–2, the others 1–6 (max 20); − fades at 1, + at the cap", [
+    step(D, "now", 1, 3).counts.now, step(D, "big", 1, 9).counts.big, step(D, "pro", -1, 5).counts.pro, CV.tilesOf(D).map((t) => [t.canDec, t.canInc]), CV.tilesOf(step(D, "big", -1, 1)).find((t) => t.style === "big")?.canDec, CV.plannedOf(CV.planOf(ex3)).length,
+  ], [2, 6, 1, [[true, false], [true, true], [true, true], [true, true]], false, 20]);
+  check("R the price strings (prices.md): the breakdown; no photo; no style (not drawn); the tooltip says the read is app-paid", [
+    priceOfState(D).breakdown, CV.carouselPriceOf({ n: 8, hasPhoto: false }).breakdown, CV.carouselPriceOf({ n: 0, hasPhoto: true }).breakdown, CV.carouselPriceOf({ n: 8, hasPhoto: true }).tip,
+    CV.carouselPriceOf({ n: 8, hasPhoto: true, rate: 0.028 }).runPrice, CV.slideRateFromEstimate({ steps: [{ key: "read", kind: "llm", usd: 0.0009 }, { key: "edit", kind: "model", usd: 0.224 }] }, 8),
+  ], [
+    "8 slides × $0.028 · Nano Banana 2 · on your key", "Pick a photo to see the price.", "Pick at least one style.", "Run · ⌘⏎ — 8 × $0.028 on your key, plus the read ≈ $0.004 (Gemini 3.8 Flash, paid by the app)", "≈ $0.23", 0.028,
+  ]);
+  check("R the slot keys in plan order (\"now · 1\" …)", CV.plannedOf(CV.planOf(D)).map((s) => s.key).join(), "now · 1,now · 2,big · 1,big · 2,moment · 1,moment · 2,pro · 1,pro · 2");
+
+  // the run view → the stage, the poses
+  const PH = "https://storage.realstagram.ai/uploads/u/photo.jpg";
+  const RUNC = "8d2a0000-0000-4000-8000-0000000000c1";
+  const sent = ["The hand slides to her cheek.", "Head tilts, soft smile.", "Arms up on the headrest.", "Leans back, phone up.", "Laughs off-camera.", "Pulls a sleeve over her hand and looks down.", "Chin on her shoulder.", "One arm up."];
+  const order: ["now" | "big" | "moment" | "pro", number][] = [["now", 1], ["now", 2], ["big", 1], ["big", 2], ["moment", 1], ["moment", 2], ["pro", 1], ["pro", 2]];
+  const view = (made: number, o: { status?: string; declined?: number; running?: number[]; read?: string; noPlan?: boolean } = {}) => ({
+    id: RUNC, status: o.status ?? "running", inputs: { photo: PH, characterId: ELENA, faceAssetId: "f23", plan: { styles: ["now", "big", "moment", "pro"], perStyle: 2 } }, error: null,
+    steps: [
+      { key: "read", mapIndex: null, status: o.read ?? "done" },
+      ...(o.noPlan ? [] : [{ key: "plan", mapIndex: null, status: "done", outputs: { slides: order.map(([style, n], i) => ({ idx: i + 1, style, n, sentence: sent[i], prompt: `P${i}`, images: [PH, `${S3}/f23.png`] })) } }]),
+      { key: "edit", mapIndex: null, status: "running" },
+      ...order.map((_, i) => ({
+        key: "edit", mapIndex: i,
+        status: i === o.declined ? "failed" : i < made ? "done" : o.running?.includes(i) ? "running" : "pending",
+        error: i === o.declined ? "Content violates platform security policy and has been blocked." : null,
+        outputs: i < made && i !== o.declined ? { image: `${PH}.slide-${i}.jpg` } : null,
+      })),
+    ],
+  });
+  const runR = CV.carouselRunOf(RUNC, view(3, { running: [3, 4] }), null);
+  const doneR = CV.carouselRunOf(RUNC, view(8, { status: "done", declined: 5 }), null);
+  const readingR = CV.carouselRunOf(RUNC, view(0, { read: "running", noPlan: true }), null);
+  check("R the poses (§7.3): before Run the line; while reading (not drawn); after the read one row per slide, the declined one red", [
+    CV.posesOf(null), CV.posesOf(readingR), (() => { const p = CV.posesOf(doneR); return p.kind === "lines" ? [p.sub, p.rows.length, p.rows[0], p.rows[5]] : p; })(), (() => { const p = CV.posesOf(runR); return p.kind === "lines" ? [p.sub, p.rows[2].tone, p.rows[3].tone] : p; })(),
+  ], [
+    { kind: "wait", text: "Written when you run: Gemini 3.8 Flash reads the photo and writes one line per slide (≈ $0.004, paid by the app). They show here, next to their slide." },
+    { kind: "reading", sub: "Gemini 3.8 Flash · read · run 8d2a", text: "Gemini 3.8 Flash is reading the photo…" },
+    ["8 lines · Gemini 3.8 Flash", 8, { key: "now · 1", text: "The hand slides to her cheek.", tone: "ink" }, { key: "moment · 2", text: "Pulls a sleeve over her hand and looks down. — declined, retry to try again", tone: "red" }],
+    ["Gemini 3.8 Flash · read · run 8d2a", "ink", "mute"],
+  ]);
+  const planned8 = CV.plannedOf(CV.planOf(D));
+  const sv = (run: typeof runR | null, hasPhoto = true) => CV.carouselStageOf({ hasPhoto, planned: planned8, run, characterName: "Elena/Valentine" });
+  check("R the stage (§7.5): empty → the drop target; filled → 8 dashed slots + the hint; running 3 of 8 → \"run 8d2a · Nano Banana 2 · 3 of 8\", Making 4 of 8, the next ones sweep; done with a declined slide → The set, 7 of 8 slides · $0.20", [
+    sv(null, false).kind, [sv(null).kind, sv(null).sub, sv(null).hint, sv(null).slots.length, sv(null).slots.every((x) => x.state === "waiting")],
+    [sv(runR).kind, sv(runR).sub, sv(runR).making, sv(runR).hint, sv(runR).slots.map((x) => x.state).join()],
+    [sv(doneR).kind, sv(doneR).title, sv(doneR).sub, sv(doneR).subPhone, sv(doneR).slots[5]],
+  ], [
+    "drop", ["filled", "8 slides land next to the original", "Change the plan and the slots and the price follow.", 8, true],
+    ["running", "run 8d2a · Nano Banana 2 · 3 of 8", "Making 4 of 8", "You can leave the page: the set lands in Feed and History too.", "made,made,made,making,making,waiting,waiting,waiting"],
+    ["done", "The set", "Elena/Valentine · run 8d2a · 7 of 8 slides · $0.20", "run 8d2a · 7 of 8 slides · $0.20", { key: "moment · 2", i: 5, state: "declined", url: null, words: "Declined by Nano Banana 2", retry: true }],
+  ]);
+  const fullR = CV.carouselRunOf(RUNC, view(8, { status: "done" }), null);
+  const retried = CV.carouselRunOf(RUNC, view(8, { status: "done", declined: 5 }), { 5: { generationId: "g", status: "done", url: `${PH}.retry.jpg`, error: null } });
+  const retrying = CV.carouselRunOf(RUNC, view(8, { status: "done", declined: 5 }), { 5: { generationId: "g", status: "running", url: null, error: null } });
+  check("R all 8 made → \"8 of 8 slides · $0.23\"; a Retry running → the slot sweeps; a Retry landed → the slot filled, 8 of 8", [
+    sv(fullR).sub, [sv(retrying).kind, sv(retrying).slots[5].state], [sv(retried).kind, sv(retried).sub, sv(retried).slots[5].url],
+  ], ["Elena/Valentine · run 8d2a · 8 of 8 slides · $0.23", ["running", "making"], ["done", "Elena/Valentine · run 8d2a · 8 of 8 slides · $0.23", `${PH}.retry.jpg`]]);
+  check("R the zip: the original first (00-original.jpg), then 01-now_1.jpg … (the declined one left out)", CV.setZipFiles(PH, doneR.slides).map((f) => f.name), ["00-original.jpg", "01-now_1.jpg", "02-now_2.jpg", "03-big_1.jpg", "04-big_2.jpg", "05-moment_1.jpg", "07-pro_1.jpg", "08-pro_2.jpg"]);
+
+  // what Run sends; what a Retry sends
+  const rb = CV.carouselRunBodyOf({ photo: PH, characterId: ELENA, faceAssetId: "f23", plan: CV.planOf(ex2)! }, RUNC);
+  check("R Run = ONE run of builtin:carousel with the four inputs (photo, characterId, faceAssetId — an asset id —, plan), the page's id", [rb.ref, rb.body], ["builtin:carousel", {
+    inputs: { photo: PH, characterId: ELENA, faceAssetId: "f23", plan: { styles: ["now", "big", "moment", "pro"], perStyle: 2, counts: { big: 3, moment: 3, pro: 3 } } }, characterId: ELENA, id: RUNC,
+  }]);
+  check("R the run's inputs are the definition's own keys (nothing else is sent)", Object.keys(rb.body.inputs).every((k) => CAR_DEF.inputs.some((i) => i.key === k)) && CAR_DEF.inputs.every((i) => i.key in rb.body.inputs), true);
+  const edit = CAR_DEF.steps.find((s) => s.key === "edit")!;
+  const fixed = Object.fromEntries(Object.entries(edit.with).filter(([k, v]) => !["model", "prompt", "images", "characterId", "analysisUsd"].includes(k) && !(typeof v === "string" && v.startsWith("$"))));
+  const retry = CV.retryBodyOf({ prompt: "P5", images: [PH, `${S3}/f23.png`], characterId: ELENA, runId: RUNC, label: "moment · 2" }, "a0000000-0000-4000-8000-000000000005");
+  check("R a slide's Retry = ONE model run of Nano Banana 2: the plan step's prompt + pictures for that slide, the edit step's fixed fields (pinned to the definition), her, a note", [retry.model, edit.with.model, retry.inputs, retry.note], [
+    "google/nano-banana-2/edit-developer", "google/nano-banana-2/edit-developer", { prompt: "P5", images: [PH, `${S3}/f23.png`], ...fixed }, "Retry of moment · 2 · carousel run 8d2a (the Studio)",
+  ]);
+  check("R a slide the reader gave no pose (no prompt) has no Retry", CV.canRetry({ ...doneR.slides[5], prompt: null }), false);
+
+  // the photo, the face, the hand-off words
+  check("R the photo's lines and the mode row's source line per source", [
+    CV.photoLinesOf({ url: PH, source: "history", id: "x#1", title: "Elena/Valentine", runId: "3c900000-0000-4000-8000-000000000001" }), CV.carouselSourceLineOf({ url: PH, source: "history", id: "x", title: "", runId: "3c900000-0000-4000-8000-000000000001" }, "Elena/Valentine"),
+    CV.carouselSourceLineOf({ url: PH, source: "trending", id: "t#2", title: "@lena.moves", handle: "lena.moves", n: 2 }, null), CV.photoLinesOf({ url: PH, source: "trending", id: "t#2", title: "@lena.moves", handle: "lena.moves", n: 2 }).meta,
+    CV.splitPick("abc#3"), CV.splitPick("-1004:3649"), CV.handleOfCopyName("lena.moves-3"),
+  ], [
+    { title: "Elena/Valentine", meta: "From History · run 3c90" }, "From History · run 3c90 · for Elena/Valentine", "From Trending · @lena.moves", "From Trending · photo 2", { id: "abc", n: 3 }, { id: "-1004:3649", n: 1 }, "@lena.moves",
+  ]);
+  check("R the face: her face pictures only, ★ first, the chosen one ringed (else the ★); faceIdOf falls back to the ★", [
+    CV.faceThumbsOf(ELENA_C.assets.face, null).map((t) => [t.id, t.star, t.on]), CV.faceThumbsOf(ELENA_C.assets.face, "f44").map((t) => t.on), CV.faceIdOf(ELENA_C.assets.face, "gone"), CV.faceIdOf([], null),
+  ], [[["f23", true, true], ["f44", false, false]], [false, true], "f23", null]);
+  check("R the URL: ?mode=carousel&photo=history:<id>#<n> reads back; a photo alone means Carousel", [SV.readStudioParams("?mode=carousel&photo=history%3Aabc%231").photo, SV.readStudioParams("?photo=trending:-1004285810078:3649").mode], [{ source: "history", id: "abc#1" }, "carousel"]);
+
+  // the panes rendered (the store's test door)
+  const CT = Car.carouselTestHooks;
+  T.set((x) => ({ ...x, characters: [ELENA_C as never], charError: null }));
+  const photo = { url: PH, source: "history" as const, id: "abc#1", title: "Elena/Valentine", runId: "3c900000-0000-4000-8000-000000000001", characterId: ELENA };
+  const cstate = (d: Record<string, unknown> = {}, s: Record<string, unknown> = {}) =>
+    CT.set((x) => ({ ...x, user: null, photoBusy: false, photoError: null, askCharacter: false, runs: {}, rates: {}, ...s, draft: { ...CT.empty(), ...d } as never }));
+  const crender = (name: string, phone = false, pane0: "inputs" | "plan" | "stage" = "inputs") => {
+    const html = renderToStaticMarkup(h(CarouselMode as never, { phone, pane0 } as never));
+    RENDERS.push({ name, html });
+    return html;
+  };
+  cstate();
+  const empty = crender("carousel empty");
+  check("R empty: Photo Pick… / No photo yet; Plan · 8 slides + Default · 4 × 2; the poses' line; \"Pick a photo to see the price.\" with Run off; Drop a photo here + Upload · Library · History · Trending", [
+    /data-change-photo="true">Pick…/.test(empty), text(empty).includes("No photo yetUpload · Library · History · a Trending post"), /data-plan-count="true">8 slides</.test(empty), />Default · 4 × 2</.test(empty),
+    text(empty).includes("Written when you run: Gemini 3.8 Flash reads the photo"), /data-price="true">Pick a photo to see the price\.</.test(empty), /aria-disabled="true"[^>]*data-run="true"/.test(empty),
+    text(empty).includes("Drop a photo hereOne photo becomes a set of her, seconds before and after it.UploadLibraryHistoryTrending"),
+  ], [true, true, true, true, true, true, true, true]);
+  cstate({ photo, characterId: ELENA });
+  const filled = crender("carousel filled");
+  check("R filled: the photo's lines, her face thumbs (★ first and ringed, 40 wide, no +), the four tiles (checkbox on, name, cap, meaning, Poses − 2 +), 8 dashed slots, the breakdown + Run ≈ $0.23", [
+    text(filled).includes("Elena/ValentineFrom History · run 3c90The original rides with the set as its first picture."), [...filled.matchAll(/data-face="(\w+)"/g)].map((m) => m[1]), /class="sv-th on" style="width:40px" data-face="f23"/.test(filled), /data-more/.test(filled),
+    [...filled.matchAll(/class="sc-tile" data-tile="(\w+)" data-on="true"/g)].length, text(filled).includes("Nowup to 2A small change: the same moment, a breath later.Poses−2+"), /aria-disabled="true" class="fade"[^>]*data-inc="now"/.test(filled),
+    [...filled.matchAll(/class="sc-slot " data-slot-key="([^"]+)" data-state="waiting"/g)].length, /data-price="true">8 slides × \$0\.028 · Nano Banana 2 · on your key</.test(filled), /aria-disabled="false"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0\.23<\/span>/.test(filled),
+    text(filled).includes("Her face pictures only. Sent only when her face shows in the photo."),
+  ], [true, ["f23", "f44"], true, false, 4, true, true, 8, true, true, true]);
+  cstate({ photo, characterId: ELENA, plan: CV.togglePlan(D, "big") });
+  const offT = crender("carousel a tile off");
+  check("R a tile off: transparent (class off), its box empty, the count and the price follow (6 slides, ≈ $0.17)", [/class="sc-tile off" data-tile="big" data-on="false"/.test(offT), /aria-checked="false" aria-label="Big" class="sc-box off"[^>]*><\/button>/.test(offT), /data-plan-count="true">6 slides</.test(offT), /Run<span class="p">≈ \$0\.17<\/span>/.test(offT)], [true, true, true, true]);
+  cstate({ photo, characterId: ELENA, runId: RUNC }, { runs: { [RUNC]: { startedAt: t0, view: view(3, { running: [3, 4] }), sent: null, inSession: true, characterName: "Elena/Valentine" } } });
+  const crun = crender("carousel running");
+  check("R running: the stage's sub, the slots made / sweeping, Making 4 of 8 (off, a spinner), the plan locked, the session strip's stack (its count, a spinner)", [
+    text(crun).includes("Stagerun 8d2a · Nano Banana 2 · 3 of 8"), [...crun.matchAll(/data-state="(\w+)"/g)].map((m) => m[1]).join(), /aria-disabled="true"[^>]*data-run="true"><span class="sv-spin on"[^>]*><\/span>Making 4 of 8<\/button>/.test(crun),
+    /class="sc-tiles lock"/.test(crun), /class="t stack on run"[^>]*>[\s\S]*?<span class="c">8<\/span>/.test(crun), text(crun).includes("This session · 1 run · 1 running"),
+  ], [true, "made,made,made,making,making,waiting,waiting,waiting", true, true, true, true]);
+  cstate({ photo, characterId: ELENA, runId: RUNC }, { runs: { [RUNC]: { startedAt: t0, view: view(8, { status: "done", declined: 5 }), sent: null, inSession: true, characterName: "Elena/Valentine" } } });
+  const cdone = crender("carousel done");
+  check("R done + declined: The set + its sub, the red slot with Retry · $0.028, Download all · Open in History · Reuse, Run again ≈ $0.23, the red pose line", [
+    text(cdone).includes("The setElena/Valentine · run 8d2a · 7 of 8 slides · $0.20"), /class="sc-slot bad" data-slot-key="moment · 2" data-state="declined"><div class="dec"><span class="w">Declined by Nano Banana 2<\/span><button[^>]*data-retry="moment · 2">Retry · \$0\.028<\/button>/.test(cdone),
+    text(cdone).includes("Download allOpen in HistoryReuse"), /data-run="true">[\s\S]*?Run again<span class="p">≈ \$0\.23<\/span>/.test(cdone), /class="t red">Pulls a sleeve over her hand and looks down\. — declined, retry to try again</.test(cdone),
+    /href="\/history\/8d2a0000-0000-4000-8000-0000000000c1"/.test(cdone),
+  ], [true, true, true, true, true, true]);
+  cstate({ photo, characterId: ELENA });
+  const pplan = crender("carousel phone plan", true, "plan");
+  check("R the phone's Plan tab (§9): Inputs ∣ Plan ∣ Stage (Plan lit), \"8 slides\" + Default · 4 × 2, four rows with the 44 targets (a 22 px box) and the 44 stepper, the phone's meanings, the poses line; the action bar: the breakdown + Run ≈ $0.23", [
+    [...pplan.matchAll(/data-pane="(\w+)">(\w+)/g)].map((m) => m[2]).join(), /aria-selected="true" class="on" data-pane="plan"/.test(pplan), [...pplan.matchAll(/class="box44"/g)].length, [...pplan.matchAll(/class="sc-box big"/g)].length, [...pplan.matchAll(/class="sc-pstep"/g)].length,
+    text(pplan).includes("NowThe same moment, a breath later."), text(pplan).includes("MomentWhat she does a few seconds later."), text(pplan).includes("The poses are written when you run (Gemini 3.8 Flash, ≈ $0.004, paid by the app) and show under each slide on the Stage."),
+    /data-action-bar="true"><span class="hl-glass up"[^>]*><\/span><span class="sc-pprice" data-price="true">8 slides × \$0\.028 · Nano Banana 2 · on your key<\/span><button[^>]*class="sv-prun sc"/.test(pplan), /Run<span class="p">≈ \$0\.23<\/span>/.test(pplan),
+  ], ["Inputs,Plan,Stage", true, 4, 4, 4, true, true, true, true, true]);
+  cstate({ photo, characterId: ELENA, runId: RUNC }, { runs: { [RUNC]: { startedAt: t0, view: view(8, { status: "done", declined: 5 }), sent: null, inSession: true, characterName: "Elena/Valentine" } } });
+  const pstage = crender("carousel phone stage", true, "stage");
+  check("R the phone's Stage: the original first in the grid, then the slots; Download all · History · Reuse; then the poses", [
+    /class="sc-pgrid" data-grid="done"><div class="sc-orig">/.test(pstage), text(pstage).includes("Download allHistoryReuse"), text(pstage).includes("The poses · Gemini 3.8 Flash"), text(pstage).includes("The setrun 8d2a · 7 of 8 slides · $0.20"),
+  ], [true, true, true, true]);
+  const cwords = JSON.stringify(CV.CAROUSEL_COPY) + JSON.stringify(CV.STYLE_COPY);
+  check("R every step names its model; no host name; free never shown in the Carousel's words", [/atlas|openrouter|runpod/i.test(cwords), /\$0(\.0+)?(?![.\d])/.test(cwords), /\bfree\b/i.test(cwords)], [false, false, false]);
+  check("R the docs: STUDIO.md has the Carousel; CAROUSELS.md points at the Studio", [/^## Carousel/m.test(readFileSync("docs/STUDIO.md", "utf8")), /Studio/.test(readFileSync("docs/CAROUSELS.md", "utf8"))], [true, true]);
+}
+
+// ── Q ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("Q the files, the words");
+const gone = ["src/components/playground/useManual.ts", "src/components/playground/manualView.ts", "src/components/playground/ManualParts.tsx", "src/components/playground/SlotPicker.tsx", "src/lib/playground/prepare.ts", "src/app/api/playground/prepare/route.ts", "src/app/api/playground/clip/route.ts"];
+check("Q the M1 layer moved: its Playground files are gone; the Studio's routes exist (maxDuration 300 / 120)", [gone.filter((f) => existsSync(f)), /maxDuration = 300/.test(readFileSync("src/app/api/studio/prepare/route.ts", "utf8")), /maxDuration = 120/.test(readFileSync("src/app/api/studio/clip/route.ts", "utf8"))], [[], true, true]);
+check("Q next.config.ts: the tracing key /api/studio (ffmpeg + sharp); none for /api/playground", [/"\/api\/studio": \["\.\/node_modules\/ffmpeg-static\/ffmpeg", \.\.\.SHARP_LINUX\]/.test(nextCfg), /"\/api\/playground"/.test(nextCfg)], [true, false]);
+check("Q the prepare note reads the Studio", readFileSync("src/lib/studio/prepare.ts", "utf8").includes('PREPARE_NOTE = "Prepared in the Studio"'), true);
+const css = readFileSync("src/components/studio/studio.css", "utf8");
+const pairs = [...css.matchAll(/(-webkit-)?backdrop-filter:[^;}]+[;}]\s*(-webkit-)?backdrop-filter/g)].map((m) => (m[1] ? "webkit-first" : "plain-first"));
+check("Q studio.css defines no token of its own; --m-mark lives in hairline.css (light + dark)", [/(^|[{;\s])--[a-z0-9-]+\s*:/m.test(css), (readFileSync("src/app/hairline.css", "utf8").match(/--m-mark:rgba\(255,(204,0,\.26|214,10,\.2)\)/g) ?? []).length, pairs.every((x) => x === "webkit-first")], [false, 2, true]);
+const words = JSON.stringify(SV.STUDIO_COPY) + RENDERS.map((r) => text(r.html)).join(" ");
+check(`Q no host name in any word or render (${RENDERS.length} renders)`, /atlas|openrouter|runpod/i.test(words.replace(/Atlas key/g, "")), false);
+check("Q free is never shown: no \"$0\" amount, no \"free\"", [/\$0(\.0+)?(?![.\d])/.test(words), /\bfree\b/i.test(words)], [false, false]);
+
+console.log(`${pass}/${pass + fail} OK`);
+process.exit(fail ? 1 : 0);

@@ -5,7 +5,8 @@
 // stats split by hairlines (what the range cost — on the Atlas key and billed by the app; what is left on the Atlas key
 // + "About N more Wan videos at this week’s rate"; one Wan video — the words follow the real numbers, a stat with no data
 // is hidden, never "$0.00"); Keys (the old KeysBox — switch, rename, delete, add — its logic unchanged, on the Hairline
-// tokens); By day (square bars, today in ink) with the peak's run; By workflow / By character (rows link to Workflows /
+// tokens); the Claude connector under it (R2, 2026-10-17: the Agent tab's Connect panel moved here — ConnectPanel.tsx;
+// /credits#connect scrolls to it); By day (square bars, today in ink) with the peak's run; By workflow / By character (rows link to Workflows /
 // the character). Every figure comes from ONE read of the completed generations since the earliest day either range
 // needs (useCostLedger — the old Summary's query and money rules: the key line = params.atlasUsd, an upscale's estimate
 // when unstamped; the app line = rowUsd), the words from costsModel.ts. The credits billing mode keeps its packs page
@@ -15,6 +16,7 @@ import SidePanel from "@/components/ui/SidePanel";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import KeysBox from "@/components/costs/KeysBox";
+import { ConnectBox } from "@/components/costs/ConnectPanel";
 import SpendChip from "@/components/costs/SpendChip";
 import { Group } from "@/components/ui/Group";
 import { Hint } from "@/components/ui/fields";
@@ -230,6 +232,7 @@ function UsdCosts() {
           <div className="co-keys">
             <KeysBox />
           </div>
+          <ConnectBox />
           <div className="co-days">
             <div className="hd">
               <span className="t">{COSTS_COPY.byDay}</span>
@@ -336,6 +339,7 @@ function PhoneCosts({ v, range, setRange, csv, ready }: { v: CostsView | null; r
           <div className="co-keys cp-keys">
             <KeysBox />
           </div>
+          <ConnectBox className="co-keys cp-keys co-connect" />
           <div className="cp-days">
             <div className="hd">
               <span className="t">{COSTS_COPY.byDay}</span>

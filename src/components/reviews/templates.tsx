@@ -7,7 +7,7 @@
 // open the media big (the Panel lightbox), a note back to the agent. Pure on the review + the handlers: ReviewPage wires
 // them (the golden renders these).
 import { useState, type ReactNode } from "react";
-import { Icon, isVideo, Media, useCopy } from "@/components/agent/parts";
+import { Icon, isVideo, Media, useCopy } from "@/components/reviews/parts";
 import VideoStill from "@/components/ui/VideoStill";
 import Segmented from "@/components/shell/Segmented";
 import {

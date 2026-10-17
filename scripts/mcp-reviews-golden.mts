@@ -82,8 +82,8 @@ const call = async (name: string, args: Any) => {
   const bare = mine.flatMap((x) => [...((x.description ?? "").length > 200 ? [] : [x.name]), ...Object.entries(x.inputSchema.properties ?? {}).filter(([, p]: Any) => (p.description ?? "").length < 20).map(([k]) => `${x.name}.${k}`)]);
   check("A every tool and every field described", bare.length === 0, bare);
   // R1 (2026-10-15, "less opinion, more primitives"): present_review states the loop as facts; no tool steers the agent
-  check("A present_review says what happens (the owner marks on the Agent tab, its one button, get_review reads the marks); no steering in any",
-    /Agent tab/.test(mine.find((x) => x.name === "present_review").description) && /get_review reads the marks/.test(mine.find((x) => x.name === "present_review").description) &&
+  check("A present_review says what happens (the owner marks at /reviews — R2, its one button, get_review reads the marks); no steering in any",
+    /at \/reviews/.test(mine.find((x) => x.name === "present_review").description) && !/Agent tab/.test(mine.find((x) => x.name === "present_review").description) && /get_review reads the marks/.test(mine.find((x) => x.name === "present_review").description) &&
     mine.every((x) => !/not a yes|you are blocked|tell the owner|act on them/i.test(JSON.stringify(x))));
   check("A present_review's items describe the five shapes; wait_seconds ≤ 45", /plan \(choice "approve"\)/.test(mine.find((x) => x.name === "present_review").inputSchema.properties.items.description) &&
     mine.find((x) => x.name === "get_review").inputSchema.properties.wait_seconds.maximum === 45);
@@ -103,7 +103,7 @@ let rid = "";
   };
   const r = await call("present_review", body);
   rid = r.body.review_id;
-  check("B present_review → {review_id, number 1, url /agent/reviews/<id>, waiting}", !r.err && r.body.number === 1 && r.body.url === `/agent/reviews/${rid}` && r.body.status === "waiting" && /Results 1 is on the Agent tab/.test(r.body.line), r.body);
+  check("B present_review → {review_id, number 1, url /reviews/<id> (R2), waiting}", !r.err && r.body.number === 1 && r.body.url === `/reviews/${rid}` && r.body.status === "waiting" && /Results 1 is at \/reviews, waiting/.test(r.body.line), r.body);
   const bad = await call("present_review", { kind: "plan", title: "x", items: [{ key: "a", label: "a", choice: "approve" }] });
   check("B a bad item → refused in words, every problem, nothing saved", bad.err && /Not presented — fix these/.test(bad.text) && /items\[0\]\.source/.test(bad.text) && db.tables.reviews.length === 1, bad.text);
   const nowf = await call("present_review", { kind: "plan", title: "x", items: [{ key: "a", label: "a", source: { kind: "clip", url: `${S3}/a.mp4` }, choice: "approve" }] });

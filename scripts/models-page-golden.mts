@@ -12,7 +12,8 @@
 //      chars"), pickerTag (HOT only), vendorName, pickerGroups (curated by default + "+ N more · search to find them", "Show all",
 //      the search over every model, the kinds, "Nothing matches “q”"); ModelPicker rendered on the real lists
 //   E  the runs' words — runStage / runWhen / runCostText / runAgent / runLength / runAspect / runTime
-//   F  the shell and the routes — the strip's Playground tab → /playground (U4, 2026-10-12), third of seven; /playground,
+//   F  the shell and the routes — the strip's Playground tab → /playground (U4, 2026-10-12), fourth of seven (ST1: the
+//      Studio sits second); /playground,
 //      /playground/<id> and the old /models light it; the phone tab bar has no Playground tab; History's Reuse on a run →
 //      /playground?run=<id> → /playground/<model>?run=<id>; /models redirects; RunHandoff hands a model's Run to the page
 //   H  the catalogue (U4 — Hairline README §4): the capability of 10 known entries, the price units ("· your key" / "· app",
@@ -22,13 +23,8 @@
 //   I  one model (U4 — README §5): Wan 3.0 Prime's panel from its schema (Prompt, Video + Images from refers, the Settings
 //      rows, the Seed), the media edits, the counter, the footer's estimate and the cost note from the real tiers, the
 //      tries and their status words, Next, the prefill / hand-off, Reset, the seed; InputsPanel rendered (desktop, phone)
-//   M  "Do manually" (slice M1, 2026-10-16): the hand-off address and its reader; the two models pinned to the built-ins'
-//      model steps; the slots' defaults per role per model (pickAsset: tagged with the model → "video" → the ★ default) in
-//      each workflow's order; the prefill (Wan's refers, Seedance's three lists) through the real schemas; the per-slot
-//      picker's data and markup (★, the for_use tag, Library…, Upload; the clip's option); the Outfit row's list; the
-//      Prepare menu's enablement and markup; the prepare request; the answer → the form (the prompt, the settings, the
-//      references in the workflow's order, the seed back to Random), the trimmed-clip note, the reel not sent to Seedance,
-//      a replaced picture; the prepared line; prepareStopOf on the real built-ins (Wan `prompt`, Seedance `settings`)
+//   (M  "Do manually" — slice M1 — moved with its layer to the Studio in ST1, 2026-10-17: scripts/studio-ui-golden.mts;
+//      F pins the Playground's hand-off redirect to /studio)
 //   G  every render above: no provider name in any string; no <video> at rest
 //   npm run models:page-golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
@@ -320,7 +316,7 @@ const sending = runJob(7, { status: "submitting", startedAt: NOW - 1000 });
 // ── F · the shell and the routes (U0 2026-10-12: the strip; U4 2026-10-12: /models → /playground) ──────────────────────
 {
   const labels = STRIP_TABS.map((t) => t.label);
-  check("strip: the seven tabs, Playground third (Hairline README / CHANGES §1)", labels, ["Feed", "Workflows", "Playground", "Characters", "Trending", "History", "Agent"]);
+  check("strip: the seven tabs, Playground fourth (round 10 CHANGES §1: the Studio next to Feed, the Agent gone)", labels, ["Feed", "Studio", "Workflows", "Playground", "Characters", "Trending", "History"]);
   check("strip: Playground → /playground (U4)", STRIP_TABS.find((t) => t.dest === "playground")?.href, "/playground");
   check("shell: /playground, /playground/<id> and the old /models light Playground", [destOf("/playground"), destOf("/playground/alibaba/wan-3.0-prime/text-to-video"), destOf("/models"), destOf("/history"), destOf("/")], ["playground", "playground", "playground", "history", null]);
   check("phone tab bar: no Playground tab (Models is the Workflows | Models switch)", TAB_BAR.some((t) => t.href === "/models" || t.href === "/playground"), false);
@@ -337,6 +333,13 @@ const sending = runJob(7, { status: "submitting", startedAt: NOW - 1000 });
   // rides along: /models?run=<id> → /playground?run=<id> → /playground/<model>?run=<id>)
   const nextCfg = readFileSync("next.config.ts", "utf8");
   check("/models redirects to /playground (next.config.ts — the query, ?run= too, is kept)", [/\{ source: "\/models", destination: "\/playground", permanent: false \}/.test(nextCfg)], [true]);
+  // ST1 (2026-10-17): M1's hand-off into the Playground opens the Studio; the Playground is the raw catalogue again
+  check("/playground/<model>?clip=&character= redirects to /studio?mode=video&reel=&for= (ST1)", [
+    /source: "\/playground\/:model\*"/.test(nextCfg), /key: "clip", value: "\(\?<clip>\.\+\)"/.test(nextCfg), /key: "character", value: "\(\?<character>\.\+\)"/.test(nextCfg),
+    /destination: "\/studio\?mode=video&reel=:clip&for=:character"/.test(nextCfg),
+  ], [true, true, true, true]);
+  const mp = readFileSync("src/components/playground/ModelPage.tsx", "utf8") + readFileSync("src/components/playground/InputsPanel.tsx", "utf8");
+  check("the Playground carries no Do manually layer any more (no useManual, no slot pickers, no Prepare)", [/useManual|manualView|SlotPicker|ManualParts|Prepare with/.test(mp)], [false]);
   const pgPage = readFileSync("src/app/(app)/playground/page.tsx", "utf8");
   check("/playground?run=: the run's model read under RLS (mode model), then /playground/<model>?run=", [/\.eq\("mode", "model"\)/.test(pgPage), /redirect\(to\)/.test(pgPage), /modelHref\(entry\)\}\?run=/.test(pgPage)], [true, true, true]);
   const onePage = readFileSync("src/app/(app)/playground/[...id]/page.tsx", "utf8");
@@ -517,224 +520,6 @@ const ROWS = cat.catalogRows(ENTRIES, {
   check("phone panel: 6 rows, the \"Settings\" label, native pickers for the long enums", [count(phonePanel, 'rows="6"'), count(phonePanel, '<div class="pg-slab">Settings</div>'), count(phonePanel, '<select class="pg-select"')], [1, 1, 3]);
 }
 
-// ── M · "Do manually" (slice M1, 2026-10-16) ──────────────────────────────────────────────────────────────────────────
-{
-  const MV = await import("@/components/playground/manualView");
-  const SlotMod = await import("@/components/playground/SlotPicker");
-  const PartsMod = await import("@/components/playground/ManualParts");
-  const { definition: VIDEO_DEF } = await import("@/lib/workflows/builtins/video");
-  const { definition: SEED_DEF, SEEDANCE_MODEL } = await import("@/lib/workflows/builtins/seedance");
-  const SlotMenuView = named(SlotMod, "SlotMenuView");
-  const ManualHeadView = named(PartsMod, "ManualHeadView");
-  const PrepareMenuView = named(PartsMod, "PrepareMenuView");
-  const PrepareLineView = named(PartsMod, "PrepareLineView");
-  const OutfitRowView = named(PartsMod, "OutfitRowView");
-  const SEED = modelOf("bytedance/seedance-2.5/reference-to-video");
-  const [WANM, SEEDM] = MV.MANUAL_MODELS;
-  const CH = "c0000000-0000-4000-8000-00000000000e";
-  const REEL = "-1004285810078:3095";
-
-  // the address
-  const href = MV.manualHref("wan", REEL, CH);
-  check("M the hand-off address = the model's page (modelHref) + ?clip=<reel id>&character=<id>", [href, href.split("?")[0] === cat.modelHref(entryOf(WANM.model)), MV.manualHref("seedance", REEL, CH).split("?")[0] === cat.modelHref(entryOf(SEEDM.model))], [
-    `/playground/alibaba/wan-3.0-prime/reference-to-video?clip=${encodeURIComponent(REEL)}&character=${CH}`, true, true,
-  ]);
-  check("M the reader: the address back; a bad id / a missing character / a URL as the clip → none", [
-    MV.readManualParams(href.split("?")[1]), MV.readManualParams(`clip=${encodeURIComponent(REEL)}&character=nope`), MV.readManualParams(`character=${CH}`),
-    MV.readManualParams(`clip=${encodeURIComponent("https://x.y/z.mp4")}&character=${CH}`),
-  ], [{ clip: REEL, character: CH }, null, null, null]);
-  // the two models = the built-ins' model steps
-  const modelStep = (d: { steps: readonly { kind: string; with?: Record<string, unknown> }[] }) => d.steps.find((x) => x.kind === "model")?.with?.model;
-  check("M the two models are the built-ins' model steps (Wan 3.0 Prime / Seedance 2.5 reference-to-video) and their workflows", [
-    WANM.model === modelStep(VIDEO_DEF), SEEDM.model === SEEDANCE_MODEL && SEEDM.model === modelStep(SEED_DEF), WANM.workflow, SEEDM.workflow, WANM.order, SEEDM.order,
-  ], [true, true, "builtin:video", "builtin:seedance", ["face", "body", "expressions", "outfit"], ["face", "expressions", "body", "outfit"]]);
-  check("M the stop: after the prompt (Wan's `settings` reads only the clip's length — the engine would pause before the prompt), after the checked prompt (Seedance)", [
-    MV.prepareStopOf(VIDEO_DEF), MV.prepareStopOf(SEED_DEF),
-  ], ["prompt", "settings"]);
-
-  // her pictures (E2 tags: the picker's rule)
-  const pic = (id: string, role: string, url: string, o: Record<string, unknown> = {}) => ({
-    id, character_id: CH, role, url: `${S}/characters/${USER}/${CH}/${url}`, name: null, width: null, height: null, is_default: false, sort: 0, created_at: `2026-10-0${id.slice(-1)}T00:00:00Z`, for_use: "any", label: null, ...o,
-  });
-  const OUT = { id: "o0000000-0000-4000-8000-000000000001", user_id: USER, kind: "outfit", folder: "outfits", url: `${S}/wardrobe/${USER}/outfit/red.png`, name: "red.png", width: null, height: null, sort: 0, created_at: "", description: "red satin slip dress · going out" };
-  const ELENA = {
-    id: CH, user_id: USER, name: "Elena", gender: "woman", template_id: null, notes: "", extra: "", settings: {}, default_outfit_id: OUT.id, avatar_url: null, created_at: "", updated_at: "",
-    default_outfit: OUT,
-    assets: {
-      face: [pic("f1", "face", "face-a.png", { is_default: true, label: "studio" }), pic("f2", "face", "face-b.png", { for_use: "alibaba/wan-3.0-prime", sort: 1, label: "Wan face" })],
-      body: [pic("b1", "body", "body-a.png", { is_default: true }), pic("b2", "body", "body-b.png", { for_use: "video", sort: 1 })],
-      expressions: [pic("e1", "expressions", "sheet-img.png", { is_default: true, for_use: "image", label: "28 Sep sheet" }), pic("e2", "expressions", "sheet-vid.png", { sort: 1 })],
-    },
-  } as never;
-  const W = MV.defaultPicks(ELENA, WANM.model);
-  const SD = MV.defaultPicks(ELENA, SEEDM.model);
-  const u = (p: { url: string } | undefined) => p?.url.split("/").pop();
-  check("M the slots' defaults per role — Wan: the face tagged with Wan 3.0 Prime, the body tagged video, the untagged sheet (the ★ one is for pictures)", [u(W.face), W.face?.rule, u(W.body), W.body?.rule, u(W.expressions), W.expressions?.rule], ["face-b.png", "model", "body-b.png", "kind", "sheet-vid.png", "default"]);
-  check("M … Seedance: the ★ face (the Wan-tagged one is not for it), the video body, the untagged sheet", [u(SD.face), SD.face?.rule, u(SD.body), u(SD.expressions)], ["face-a.png", "default", "body-b.png", "sheet-vid.png"]);
-  const outfit = MV.outfitOf(ELENA, { mode: "default" });
-  check("M the outfit: her default (absent = default); None / Own clothes = no picture, outfit_id null; a pick → its id", [outfit?.id, MV.outfitOf(ELENA, { mode: "none" }), MV.outfitIdOf(ELENA, { mode: "own" }), MV.outfitIdOf(ELENA, { mode: "default" }), MV.outfitIdOf(null, { mode: "pick", id: null, url: "https://x/u.png", name: null })], [OUT.id, null, null, OUT.id, "https://x/u.png"]);
-  const wanPics = MV.picturesInOrder(WANM, W, outfit!.url);
-  const sdPics = MV.picturesInOrder(SEEDM, SD, outfit!.url);
-  check("M the workflow's order — Wan: face @Image1 · body @Image2 · expressions @Image3 · outfit @Image4; Seedance: face · expressions · body · outfit", [wanPics.map((p) => p.role), sdPics.map((p) => p.role)], [["face", "body", "expressions", "outfit"], ["face", "expressions", "body", "outfit"]]);
-  const CLIPU = `${S}/trending/instagram/${REEL}/0.mp4`;
-  const wanIn = MV.manualInputs(WANM, { clip: CLIPU, images: wanPics.map((p) => p.url) });
-  const sdIn = MV.manualInputs(SEEDM, { clip: CLIPU, images: sdPics.map((p) => p.url), audio: null });
-  check("M the prefill — Wan's refers: the pictures in @Image order, then the clip; Seedance: reference_images · the clip in its video slot · no voice", [
-    (wanIn.refers as { url: string; type: string }[]).map((r) => [r.url.split("/").pop(), r.type]), (sdIn.reference_images as string[]).map((x) => x.split("/").pop()), sdIn.reference_videos, sdIn.reference_audios,
-  ], [[["face-b.png", "image"], ["body-b.png", "image"], ["sheet-vid.png", "image"], ["red.png", "image"], ["0.mp4", "video"]], ["face-a.png", "sheet-vid.png", "body-b.png", "red.png"], [CLIPU], []]);
-  const wv0 = view.initialValues(WAN.fields);
-  const wv = MV.mergeValues(WAN.fields, { ...wv0, prompt: "kept" }, wanIn);
-  const wp = pg.panelOf(WAN, wv);
-  check("M the form after the hand-off (Wan): the prompt kept, @Video1 = the clip, @Image1…4 = face, body, sheet, outfit; the settings untouched", [
-    wv.prompt, wp.media[0].items.map((i) => [i.tag, i.url.split("/").pop()]), wp.media[1].items.map((i) => [i.tag, i.url.split("/").pop()]), wv.resolution, view.inputsOf(WAN.fields, wv).inputs.refers,
-  ], ["kept", [["@Video1", "0.mp4"]], [["@Image1", "face-b.png"], ["@Image2", "body-b.png"], ["@Image3", "sheet-vid.png"], ["@Image4", "red.png"]], wv0.resolution, wanIn.refers]);
-  const sv = MV.mergeValues(SEED.fields, view.initialValues(SEED.fields), sdIn);
-  const sp = pg.panelOf(SEED, sv);
-  check("M the form after the hand-off (Seedance): its three slots — Reference images 4, Reference videos the clip, Reference audios empty", [sp.media.map((g) => [g.field.name, g.items.length]), MV.clipInForm(SEEDM, sv) === CLIPU, MV.clipInForm(WANM, wv) === CLIPU], [[["reference_images", 4], ["reference_videos", 1], ["reference_audios", 0]], true, true]);
-
-  // the per-slot picker
-  const roleByUrl = Object.fromEntries(wanPics.map((p) => [p.url, p.role])) as Record<string, "face" | "body" | "expressions" | "outfit">;
-  const ctx = { character: ELENA, roleByUrl, outfitNames: { [outfit!.url]: "red satin slip dress · going out" }, clip: { url: CLIPU, handle: "@lena.moves" } };
-  const faceSlot = MV.slotInfoOf(ctx, { url: W.face!.url, kind: "image" });
-  check("M the face slot: her two faces (★ the default, the alternative with its for_use tag), the current lit, its name; Library… and Upload", [
-    faceSlot.role, faceSlot.label, faceSlot.name, faceSlot.options.map((o) => [o.label, o.star, o.tag, o.on]), faceSlot.library, faceSlot.upload,
-  ], ["face", "Face", "Wan face", [["studio", true, null, false], ["Wan face", false, "alibaba/wan-3.0-prime", true]], true, true]);
-  const sheetSlot = MV.slotInfoOf(ctx, { url: W.expressions!.url, kind: "image" });
-  check("M the sheet slot: an unlabelled picture reads \"Expressions 2\"; the ★ one tagged image", sheetSlot.options.map((o) => [o.label, o.star, o.tag]), [["28 Sep sheet", true, "image"], ["Expressions 2", false, null]]);
-  const vidSlot = MV.slotInfoOf(ctx, { url: CLIPU, kind: "video" });
-  const outSlot = MV.slotInfoOf(ctx, { url: outfit!.url, kind: "image" });
-  const fileSlot = MV.slotInfoOf(ctx, { url: `${S}/uploads/${USER}/prop.png`, kind: "image" });
-  check("M the clip slot: the reel's clip (Upload, no Library — it holds pictures); the outfit: its name, Library… + Upload; another file: its name", [
-    [vidSlot.role, vidSlot.name, vidSlot.options.map((o) => [o.label, o.on]), vidSlot.library, vidSlot.upload], [outSlot.role, outSlot.name, outSlot.options.length, outSlot.library], [fileSlot.role, fileSlot.name],
-  ], [["video", "@lena.moves", [["The clip · @lena.moves", true]], false, true], ["outfit", "red satin slip dress · going out", 0, true], ["file", "prop.png"]]);
-  const menu = render("M SlotMenuView face", el(SlotMenuView, { slot: faceSlot, onPick: noop, onLibrary: noop, onUpload: noop }));
-  check("M the picker's markup: 2 options (one selected), ★ her default, the tag in mono, then Library… · Upload", [
-    count(menu, 'role="option"'), count(menu, 'aria-selected="true"'), text(menu).includes("★ her default"), count(menu, '<span class="tag">alibaba/wan-3.0-prime</span>'), count(menu, 'class="sep"'), /data-slot-library="true">Library…</.test(menu), /data-slot-upload="true">Upload</.test(menu),
-  ], [2, 1, true, 1, 1, true, true]);
-  const phoneMenu = render("M SlotMenuView phone", el(SlotMenuView, { slot: vidSlot, phone: true, onPick: noop, onLibrary: noop, onUpload: noop }));
-  check("M the clip's picker (phone): the clip, Upload, no Library…", [count(phoneMenu, 'class="pg-slotlist phone"'), count(phoneMenu, "data-slot-library"), count(phoneMenu, "data-slot-upload")], [1, 0, 1]);
-  const withSlots = render("InputsPanel Wan · Do manually", el(InputsPanel, {
-    model: WAN, values: wv, phone: false, uploading: {}, onValue: noop, onFiles: noop, onUrl: noop, onRemove: noop, onBadUrl: noop,
-    slotOf: (_g: unknown, it: { url: string; kind: "image" | "video" }) => MV.slotInfoOf(ctx, it),
-    slotActions: () => ({ onPick: noop, onLibrary: noop, onUpload: noop }),
-    head: el(ManualHeadView, { character: { name: "Elena", avatar: null }, clip: null, error: null, outfit: null, note: "", onNote: noop, phone: false }),
-  }));
-  check("M the panel with the hand-off: the block first, then the prompt; every file in a slot with its picker (1 clip + 4 pictures), the roles' words, the names", [
-    withSlots.indexOf("data-manual") < withSlots.indexOf("pg-prompt"), count(withSlots, 'class="pg-slot video"'), count(withSlots, 'class="pg-slot image"'),
-    [...withSlots.matchAll(/data-slot="([a-z]+)"><span class="r">([A-Za-z]+)<\/span>/g)].map((m) => [m[1], m[2]]),
-    [...withSlots.matchAll(/<span class="pg-slotnm" title="[^"]*">([^<]+)<\/span>/g)].map((m) => m[1]), text(withSlots).includes("Preparing the clip…"),
-  ], [true, 1, 4, [["video", "Clip"], ["face", "Face"], ["body", "Body"], ["expressions", "Expressions"], ["outfit", "Outfit"]], ["@lena.moves", "Wan face", "Body 2", "Expressions 2", "red satin slip dress · going out"], true]);
-  const plain = render("InputsPanel Wan · no hand-off", el(InputsPanel, { model: WAN, values: wv, phone: false, uploading: {}, onValue: noop, onFiles: noop, onUrl: noop, onRemove: noop, onBadUrl: noop }));
-  check("M without the hand-off the panel is as before (no slots, no block)", [count(plain, "pg-slot"), count(plain, "data-manual")], [0, 0]);
-  const row = (o: Record<string, unknown>) => ({ mode: "auto", auto: { kind: "pick", pick: null }, byHand: null, onMode: noop, onTryAgain: noop, onLibrary: noop, phone: false, ...o });
-  const RED = { id: OUT.id, url: OUT.url, name: "red satin slip dress · going out" };
-  const head = render("M ManualHeadView", el(ManualHeadView, { character: { name: "Elena", avatar: null }, clip: { handle: "@lena.moves", seconds: 11.2 }, error: null, outfit: row({ auto: { kind: "default", outfit: RED } }), note: "", onNote: noop, phone: false }));
-  check("M the block: Do manually · Elena · @lena.moves · 0:11; the Outfit row (her ★ default under Auto); the note", [text(head).includes("Do manually"), text(head).includes("@lena.moves · 0:11"), count(head, 'data-field="outfit"'), text(head).includes("Auto · red satin slip dress · going out"), text(head).includes("★ her default"), count(head, 'aria-label="Note to the agent"')], [true, true, 1, true, true, 1]);
-  // the Outfit row = the Copy sheet's control (Daniel: "it should be a selection, it should open the wardrobe")
-  const longName = "x".repeat(70);
-  const picked = render("M OutfitRowView auto picked", el(OutfitRowView, row({ auto: { kind: "pick", pick: { kind: "picked", pickId: "p1", outfit: { id: "o2", url: `${S}/wardrobe/${USER}/outfit/jeans.png`, name: longName }, reason: "Jeans for the street scene.", frames: [] } } })));
-  check("M the Outfit row: Auto · Pick… · Own clothes · None (Auto lit); the pick as its value (cut at 60), the reason, Try again, \"Outfit pick · Haiku 5.5 · under $0.01\"; no list, no menu", [
-    [...picked.matchAll(/data-mode="([a-z]+)">([^<]+)</g)].map((m) => [m[1], m[2]]), /aria-checked="true" class="on" data-mode="auto"/.test(picked),
-    text(picked).includes(`Auto · ${"x".repeat(59)}…`), text(picked).includes("Jeans for the street scene."), /data-try-again="true">Try again</.test(picked), text(picked).includes("Outfit pick · Haiku 5.5 · under $0.01"),
-    count(picked, "<img"), count(picked, "pg-menu") + count(picked, 'role="listbox"') + count(picked, 'role="option"'),
-  ], [[["auto", "Auto"], ["pick", "Pick…"], ["own", "Own clothes"], ["none", "None"]], true, true, true, true, true, 1, 0]);
-  const reading = render("M OutfitRowView auto reading", el(OutfitRowView, row({ auto: { kind: "pick", pick: { kind: "reading" } } })));
-  const failedPick = render("M OutfitRowView auto failed", el(OutfitRowView, row({ auto: { kind: "pick", pick: { kind: "failed", reason: "Haiku 5.5 didn't pick one — try again or pick by hand." } } })));
-  check("M … reading: \"Haiku 5.5 is reading 6 frames\" (Try again off); failed: the server's words (the slot falls back to None)", [
-    text(reading).includes("Haiku 5.5 is reading 6 frames"), /<button type="button" class="cs-ol" disabled=""/.test(reading), text(failedPick).includes("Haiku 5.5 didn't pick one — try again or pick by hand."),
-  ], [true, true, true]);
-  const pickNone = render("M OutfitRowView pick", el(OutfitRowView, row({ mode: "pick" })));
-  const pickHand = render("M OutfitRowView pick hand", el(OutfitRowView, row({ mode: "pick", byHand: RED })));
-  const own = render("M OutfitRowView own", el(OutfitRowView, row({ mode: "own", phone: true })));
-  const none = render("M OutfitRowView none", el(OutfitRowView, row({ mode: "none" })));
-  check("M … Pick…: the wardrobe in the Library (Open the Library), then \"Picked · <name>\" with its thumb; Own clothes / None: the sheet's words; the phone's labels", [
-    text(pickNone).includes("Pick from her wardrobe in the Library."), /data-open-library="true">Open the Library</.test(pickNone), text(pickHand).includes("Picked · red satin slip dress · going out"), count(pickHand, "<img"),
-    text(own).includes("She keeps the clothes from the reel."), /data-mode="own">Own</.test(own), text(none).includes("No outfit reference. Wan follows the prompt."),
-  ], [true, true, true, 1, true, true, true]);
-  const autoP = { kind: "picked" as const, outfit: { id: "o2", url: "j.png", name: "jeans" } };
-  check("M Auto's rule: her ★ default wins (no call); else the pick (asked once when none yet); a failed pick → no outfit (None)", [
-    MV.autoUrlOf(MV.autoOutfitOf(RED, autoP)), MV.autoNeedsPickOf(MV.autoOutfitOf(RED, null)), MV.autoNeedsPickOf(MV.autoOutfitOf(null, null)), MV.autoUrlOf(MV.autoOutfitOf(null, autoP)),
-    MV.autoUrlOf(MV.autoOutfitOf(null, { kind: "failed", reason: "x" })), MV.autoUrlOf(MV.autoOutfitOf(null, { kind: "reading" })),
-  ], [RED.url, false, true, "j.png", null, null]);
-  // the scroll invariant: the hand-off's block is inside the panel's body, the one scroller of the desktop panel
-  const css = readFileSync("src/components/playground/playground.css", "utf8");
-  check("M the panel's body scrolls (flex 1 · min-height 0 · overflow auto) and the block is rendered by InputsPanel inside it", [
-    /\.pg-inputs \.body\{flex:1;min-height:0;overflow:auto/.test(css), /<div className="body">[\s\S]*?\{panel\}[\s\S]*?<\/div>/.test(readFileSync("src/components/playground/ModelPage.tsx", "utf8")),
-  ], [true, true]);
-  check("M the outfit in the list: put after her pictures, replaced in place, taken out", [
-    MV.withOutfit(["c.mp4", "f.png", "b.png"], null, "o.png", { "f.png": "face", "b.png": "body" }), MV.withOutfit(["f.png", "o.png", "c.mp4"], "o.png", "p.png", {}), MV.withOutfit(["f.png", "o.png", "c.mp4"], "o.png", null, {}),
-  ], [["c.mp4", "f.png", "b.png", "o.png"], ["f.png", "p.png", "c.mp4"], ["f.png", "c.mp4"]]);
-  check("M a slot's file replaced in place (a list keeps its order; a single slot is the value)", [MV.withReplaced(true, ["a", "b", "c"], 1, "x"), MV.withReplaced(false, "a", 0, "x")], [["a", "x", "c"], "x"]);
-
-  // Prepare: the menu
-  const onWan = MV.prepareMenuOf(WANM.model);
-  const onSeed = MV.prepareMenuOf(SEEDM.model);
-  check("M the Prepare menu: only the page's model's workflow enabled; the other greyed \"switch the model first\"; another model: none", [
-    onWan.map((i) => [i.label, i.enabled, i.hint]), onSeed.map((i) => i.enabled), MV.prepareMenuOf("alibaba/wan-3.0/reference-to-video").some((i) => i.enabled),
-  ], [[["Wan 3.0", true, null], ["Seedance 2.5", false, "switch the model first"]], [false, true], false]);
-  const pm = render("M PrepareMenuView", el(PrepareMenuView, { items: onWan, busy: false, onPick: noop }));
-  check("M the menu's markup: Wan 3.0 · Seedance 2.5 (aria-disabled, its hint)", [[...pm.matchAll(/data-prepare="([a-z]+)"/g)].map((m) => m[1]), count(pm, 'aria-disabled="true"'), count(pm, '<span class="h">switch the model first</span>')], [["wan", "seedance"], 1, 1]);
-  check("M the request: the slots' pictures per role, the outfit's id (null = none), the note → extra; the voice only for Seedance", [
-    MV.prepareBodyOf(WANM, { clip: CLIPU, characterId: CH, picks: W, outfitId: OUT.id, voice: "v.mp3", note: "  slower   turn " }),
-    MV.prepareBodyOf(SEEDM, { clip: CLIPU, characterId: CH, picks: SD, outfitId: null, voice: "v.mp3" }).voice,
-  ], [{ workflow: "builtin:video", clip: CLIPU, character_id: CH, outfit_id: OUT.id, pictures: { face: W.face!.url, body: W.body!.url, expressions: W.expressions!.url }, extra: "slower turn" }, "v.mp3"]);
-
-  // the answer → the form
-  const TRIM = `${S}/uploads/${USER}/trims/0-14.mp4`;
-  const RUN = "5e35aa00-0000-4000-8000-000000000001";
-  const wanView = {
-    id: RUN, status: "paused", inputs: { clip: TRIM }, cost: { llmUsd: 0.0049, paidUsd: 0 },
-    steps: [
-      { key: "measure", title: "Measure the clip", status: "done", usd: 0, outputs: { seconds: 14.0 } },
-      { key: "who", title: "Characters", status: "done", usd: 0, outputs: { references: { face: { url: W.face!.url }, body: { url: `${S}/x/other-body.png` }, expressions: { url: W.expressions!.url }, outfit: { url: OUT.url } } } },
-      { key: "analysis", title: "Who is who", status: "done", usd: 0.0049, outputs: {} },
-      { key: "prompt", title: "Assemble the Wan prompt", status: "done", usd: 0, outputs: { promptWire: "Task: replace the woman in @Video1 with @Image1.", prompt: "Task: …\n", refers: [{ url: W.face!.url, type: "image" }, { url: `${S}/x/other-body.png`, type: "image" }, { url: W.expressions!.url, type: "image" }, { url: OUT.url, type: "image" }, { url: TRIM, type: "video" }] } },
-      { key: "settings", title: "Video settings", status: "done", usd: 0, outputs: { settings: { resolution: "480p", duration: 14, ratio: "adaptive", audio: true, enable_thinking: false } } },
-      { key: "video", title: "Wan 3.0", status: "pending", usd: 0, outputs: null },
-    ],
-  };
-  const wanAns = MV.preparedInputsOf(WANM, wanView);
-  check("M the paused run → Wan's inputs: promptWire, the refers as the workflow sends them (the trimmed clip), the settings", wanAns, {
-    prompt: "Task: replace the woman in @Video1 with @Image1.", refers: wanView.steps[3].outputs!.refers, resolution: "480p", duration: 14, ratio: "adaptive", audio: true, enable_thinking: false,
-  });
-  const notes = MV.preparedNotesOf(WANM, wanView, { clip: CLIPU, pictures: { face: W.face!.url, body: W.body!.url, expressions: W.expressions!.url }, outfitUrl: OUT.url });
-  check("M the notes: the clip trimmed to 14 s; the body picture is the one the workflow picked", notes, ["The clip was trimmed to 14 s.", "The body picture is the one the workflow picked."]);
-  const filled = MV.preparedValues(WAN.fields, { ...wv, seed: "4242", prompt: "" }, { inputs: wanAns });
-  const fp = pg.panelOf(WAN, filled);
-  check("M … into the form: the prompt (editable text), the settings lit, the seed back to Random, @Video1 = the trimmed clip, the pictures in the workflow's order", [
-    filled.prompt, filled.resolution, filled.duration, filled.audio, filled.enable_thinking, pg.seedShown(filled.seed), fp.media[0].items.map((i) => i.url === TRIM), fp.media[1].items.map((i) => i.url.split("/").pop()),
-  ], ["Task: replace the woman in @Video1 with @Image1.", "480p", 14, true, false, "", [true], ["face-b.png", "other-body.png", "sheet-vid.png", "red.png"]]);
-  const prep = MV.preparedOf(wanView);
-  check("M the prepared block + its line: \"Prepared with Wan 3.0 · run 5e35 · $0.0049\" (a zero cost never shown)", [prep.run_id, prep.cost_usd, prep.steps.map((x) => x.key), MV.preparedLine(WANM, prep), MV.preparedLine(WANM, { ...prep, cost_usd: 0 })], [
-    RUN, 0.0049, ["measure", "who", "analysis", "prompt", "settings"], "Prepared with Wan 3.0 · run 5e35 · $0.0049", "Prepared with Wan 3.0 · run 5e35",
-  ]);
-  const onRow = MV.preparedOf({ ...wanView, cost: { llmUsd: 0, paidUsd: 0 }, steps: wanView.steps.map((x) => (x.key === "analysis" ? { ...x, usd: 0, outputs: { usd: 0.005071 } } : x)) });
-  check("M Wan's \"Who is who\" carries its cost onto the video's row (the step and the run read $0 while paused): the answer's own usd counts", [onRow.cost_usd, MV.preparedLine(WANM, onRow)], [0.005071, "Prepared with Wan 3.0 · run 5e35 · $0.0051"]);
-  const sdView = {
-    id: RUN, status: "paused", inputs: { clip: CLIPU }, cost: { llmUsd: 0.021, paidUsd: 0 },
-    steps: [
-      { key: "measure", title: "Measure the clip", status: "done", outputs: { seconds: 11.2 } },
-      { key: "who", title: "Character", status: "done", outputs: { references: { face: { url: SD.face!.url } } } },
-      { key: "settings", title: "Video settings", status: "done", outputs: { prompt: "She steps forward… @Image1", images: sdIn.reference_images, audios: null, settings: { resolution: "720p", duration: 11, ratio: "9:16", generate_audio: true, watermark: false, output_format: "mp4" } } },
-    ],
-  };
-  const sdAns = MV.preparedInputsOf(SEEDM, sdView);
-  const sdFilled = MV.preparedValues(SEED.fields, sv, { inputs: sdAns });
-  check("M Seedance: the checked prompt, the images in citation order, NO video (the reel is never sent), the settings; the note says so", [
-    sdAns.prompt, (sdAns.reference_images as string[]).length, sdAns.reference_videos, sdAns.reference_audios, sdFilled.resolution, sdFilled.duration, sdFilled.ratio, (sdFilled.reference_videos as string[]).length,
-    MV.preparedNotesOf(SEEDM, sdView, { clip: CLIPU, pictures: { face: SD.face!.url } }),
-  ], ["She steps forward… @Image1", 4, [], [], "720p", 11, "9:16", 0, ["The clip is not sent to Seedance 2.5 — Gemini watched it and wrote the prompt."]]);
-  const failed = { id: RUN, status: "failed", error: "Step check: failed", steps: [{ key: "check", title: "Check the prompt", status: "failed", error: "the prompt cites @Image5, which is not sent" }] };
-  check("M a failed preparation: the step's title and words", MV.preparedErrorOf(failed), "Check the prompt: the prompt cites @Image5, which is not sent");
-  const line = render("M PrepareLineView done", el(PrepareLineView, { s: { state: "done", line: MV.preparedLine(WANM, prep), runId: RUN, notes } }));
-  const lineFail = render("M PrepareLineView failed", el(PrepareLineView, { s: { state: "failed", error: MV.preparedErrorOf(failed), runId: RUN } }));
-  const lineRun = render("M PrepareLineView running", el(PrepareLineView, { s: { state: "running", label: MV.MANUAL_COPY.preparing("Wan 3.0") } }));
-  check("M the line: the words + Open the run (History), the notes; a failure's words; \"Preparing with Wan 3.0…\" (counts only, no spinner)", [
-    text(line).startsWith("Prepared with Wan 3.0 · run 5e35 · $0.0049Open the run"), /href="\/history\?run=5e35aa00-0000-4000-8000-000000000001"/.test(line), count(line, 'class="nt"'),
-    text(lineFail), text(lineRun), /spinner|%/.test(lineRun),
-  ], [true, true, 2, "Not prepared — Check the prompt: the prompt cites @Image5, which is not sent" + "Open the run", "Preparing with Wan 3.0…", false]);
-}
-
 // ── G · every render: no provider name, no <video> at rest ───────────────────────────────────────────────────────────
 {
   // a catalogue tile's cover is the model's own picture on the catalog's host (the entry's coverUrl — docs/MODELS.md
@@ -748,8 +533,6 @@ const ROWS = cat.catalogRows(ENTRIES, {
     "src/components/models/ModelPicker.tsx", "src/components/models/modelsView.ts",
     "src/components/playground/Catalog.tsx", "src/components/playground/ModelPage.tsx", "src/components/playground/InputsPanel.tsx", "src/components/playground/catalogView.ts",
     "src/components/playground/modelPageView.ts", "src/components/playground/useModelRuns.ts", "src/components/playground/usePlaygroundData.ts",
-    // M1 (2026-10-16)
-    "src/components/playground/manualView.ts", "src/components/playground/ManualParts.tsx", "src/components/playground/SlotPicker.tsx", "src/components/playground/useManual.ts",
   ];
   const code = files.map((f) => readFileSync(f, "utf8")).join("\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
   check("the code's <video>: only the stage's player (after a click on the still)", count(code, /<video\b/), 1);

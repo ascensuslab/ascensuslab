@@ -1,36 +1,39 @@
-// The Agent tab golden (Hairline A1, 2026-10-12 — round 7 CHANGES §4–§6, the phone package §2–§3): offline (fetch
-// blocked), no browser; the cards and the templates rendered to a string (react-dom/server — effects never run):
+// The reviews UI golden (was agent-ui-golden — Hairline A1, 2026-10-12, round 7 CHANGES §4–§6, the phone package §2–§3;
+// R2, 2026-10-17: the Agent tab went — the reviews board is /reviews, an opened review /reviews/<id>, Connect is the
+// "Claude connector" box on Costs): offline (fetch blocked), no browser; the board, the cards, the templates and the
+// connector box rendered to a string (react-dom/server — effects never run):
 //   A  the copy tables (the board's columns + hints, the decision columns + their empty lines, the bulk buttons, the
 //      Results actions, the rank instruction) — verbatim
-//   B  the thread card: waiting (kind, title, "Waiting for you", the rv_ chip, Open, the pairs + "+N more clips", the foot
-//      with the counts, the estimate and the legend; a rejected pair greyed) · compact (marked "Marked · 1 yes", done
-//      "Done · run fde5" with the id mono, "2 failed" red) · the phone's stacked header + the 44 px row
 //   C  the board card: kind · id, the sub-line, the foot (status · cost · when), "Open the plan", no cost on Sources,
-//      queued "run fde5 · 1 of 2 finished" + "$0.60 so far"
+//      queued "run fde5 · 1 of 2 finished" + "$0.60 so far"; it opens /reviews/<id>
 //   D  each template's frame strings: Plan (columns + counts, Approve all only while unlocked, Approve / Reject arias,
 //      the outfit radiogroup, Own clothes, the Library tile, the flag, the length) · Sources (Use all, Done + its tooltip,
 //      ▶ views, Open {id} big) · Results (groups, Pick / No, the failed card + error, "this photo will keep failing") ·
 //      Compare (After for all, Before / After / Neither arias) · Custom (rank badges, the arias, Note to the agent,
 //      Clear ranking)
 //   E  the decision moves as drawn: an item renders in the column of its mark; a cleared mark → back in the first
-//   F  the zero rule on the primary (the counts' labels), the thread's entries in time order + the queue / send events,
-//      the phone's segments ("To mark 5 · Approved 10 · Rejected 1")
-//   G  the desktop thread = ONE centered column (Daniel 2026-10-12 23:45: the 200 px gutter layout rejected): day labels with
-//      their hairline, per entry a header (avatar · name · time) over the body; events = the time only
-//   R  R1 (2026-10-15, the in-app agent retired): the tab is the reviews thread — no composer, no turns, no attachments,
-//      no conversation menu; the empty tab says "No reviews yet" and points at Connect (the A3 sections H / I went with it)
-//   npm run agent:ui-golden        exit 0 = all passed; otherwise the failures, exit 1
+//   F  the zero rule on the primary (the counts' labels), the phone's segments ("To mark 5 · Approved 10 · Rejected 1")
+//   P  R2 the board page /reviews: "Reviews" + the meta + the filters, the four columns, the cards → /reviews/<id>; no
+//      Thread, no switch, no Connect button; the empty board ("No reviews yet" + Connect → /credits#connect); the phone's
+//      sections by state (no title row — the pushed strip carries it); the module exports no Thread / threadEntries
+//   V  R2 the opened review: Back, "Reviews" and Esc go to /reviews (no /agent left in the page's source)
+//   K  R2 the Claude connector box (Costs): the title + Connected / Off, the four sections (Connector URL · How to
+//      connect · Safety · Status) as the panel had them, the masked URL + New token, the switch, the cap, Revoke; no
+//      token → Create connector URL; not set up → the words; the anchor id "connect"
+// (the A1 sections B / G — the thread's cards and the thread — and R1's R went with the Agent tab's Thread)
+//   npm run reviews:ui-golden        exit 0 = all passed; otherwise the failures, exit 1
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 globalThis.fetch = (async (input: RequestInfo | URL) => {
-  throw new Error(`agent ui golden is offline: fetch ${String(input)}`);
+  throw new Error(`reviews ui golden is offline: fetch ${String(input)}`);
 }) as typeof fetch;
 
 const L = await import("@/lib/reviews/logic");
-const CardsMod = await import("@/components/agent/Cards");
-const TplMod = await import("@/components/agent/templates");
-const TabMod = await import("@/components/agent/AgentTab");
+const CardsMod = await import("@/components/reviews/Cards");
+const TplMod = await import("@/components/reviews/templates");
+const BoardMod = await import("@/components/reviews/ReviewsBoard");
+const ConnMod = await import("@/components/costs/ConnectPanel");
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -39,7 +42,6 @@ const named = <T,>(m: unknown, k: string): T => {
   return (o[k] ?? (o.default as Record<string, unknown> | undefined)?.[k]) as T;
 };
 type Comp = (p: Any) => ReactElement | null;
-const ThreadCard = named<Comp>(CardsMod, "ThreadCard");
 const BoardCard = named<Comp>(CardsMod, "BoardCard");
 const PlanBoard = named<Comp>(TplMod, "PlanBoard");
 const SourcesBoard = named<Comp>(TplMod, "SourcesBoard");
@@ -47,8 +49,8 @@ const ResultsBoard = named<Comp>(TplMod, "ResultsBoard");
 const CompareBoard = named<Comp>(TplMod, "CompareBoard");
 const CustomList = named<Comp>(TplMod, "CustomList");
 const segmentsOf = named<(r: Any) => Any[]>(TplMod, "segmentsOf");
-const threadEntries = named<(r: Any[]) => Any[]>(TabMod, "threadEntries");
-const Thread = named<Comp>(TabMod, "Thread");
+const ReviewsView = named<Comp>(BoardMod, "ReviewsView");
+const ConnectBoxView = named<Comp>(ConnMod, "ConnectBoxView");
 const LbMod = await import("@/components/lightbox/Lightbox");
 const PlbMod = await import("@/components/lightbox/PhoneLightbox");
 const unwrap = (m: Any): Comp => (typeof m === "function" ? m : typeof m.default === "function" ? m.default : m.default.default);
@@ -108,24 +110,6 @@ check("A the rank instruction + Clear ranking + the frame words", L.RANK_INSTRUC
 check("A no composer copy (R1: the chat is retired) + the legend", !("composerPlaceholder" in L.REVIEW_COPY) && !("keyHint" in L.REVIEW_COPY) && L.REVIEW_COPY.legend === "Clip on the left, what goes with it on the right");
 check("A the title row meta: zeros left out", eq(L.tabMeta([{ status: "waiting" }, { status: "queued" }, { status: "done" }] as Any), { total: "3 reviews", waiting: "1 waiting for you", running: "1 running" }) && eq(L.tabMeta([{ status: "done" }] as Any), { total: "1 review", waiting: null, running: null }));
 check("A ids set in mono in text (fde5, fde5/c-005, rv_3c1a; not 'cafe' / '2026')", eq(L.idParts("Run fde5 settled; fde5/c-005 and rv_3c1a, cafe 2026").filter((p) => p.id).map((p) => p.t), ["fde5", "fde5/c-005", "rv_3c1a"]));
-
-// ── B. the thread card ───────────────────────────────────────────────────────────────────────────────────────────────
-{
-  const w = html(h(ThreadCard, { r: plan, names }));
-  const t = plain(w);
-  check("B waiting: section aria \"Plan 3\", kind, title, Waiting for you, the rv_ chip, Open", /aria-label="Plan 3"/.test(w) && /Plan Plan 3 · 7 clips for Elena/.test(t) && /Waiting for you rv_3c1a Open/.test(t) && /title="Copy the review id"/.test(w), t);
-  check("B waiting: the sub-line with the avatar (character · model · the settings)", /Elena\/Valentine · Wan 3\.0 · one call · 480p/.test(t) && /<img src="https:\/\/storage\.realstagram\.ai\/a\.png"/.test(w));
-  check("B waiting: 5 pairs + \"+2 more clips\"; captions id · what goes with it", (w.match(/class="ag-pair( rejected)?"/g) ?? []).length === 5 && /\+2 more clips/.test(t) && /069f · Outfit 0/.test(t) && /239d · picture · own clothes/.test(t), t);
-  check("B waiting: a rejected pair greyed in place, its caption \"rejected\" + tooltip", /class="ag-pair rejected"[^>]*title="c3f8 · counter · rejected"/.test(w) && /c3f8 · rejected/.test(t));
-  check("B waiting: the clip's play triangle + length", /class="len">0:15</.test(w) && /class="play"/.test(w));
-  check("B waiting: the foot — 2 approved (ink) · 1 rejected · 4 to mark · ≈ $… for the approved + the legend", /<b>2 approved<\/b> · 1 rejected · 4 to mark · ≈ \$1\.\d\d for the approved/.test(w) && /Clip on the left, what goes with it on the right/.test(t), t);
-  const done = html(h(ThreadCard, { r: { ...plan, status: "done", run_ids: [RUN], locked_at: "x" }, names }));
-  check("B compact done: \"Done · run fde5\" with the id mono, the whole header one link", /Done · run <span class="ag-mono">fde5<\/span>/.test(done) && /<a class="head" href="\/agent\/reviews\//.test(done) && !/ag-chip/.test(done), done);
-  const marked = html(h(ThreadCard, { r: { ...results, status: "marked", locked_at: "x" }, names }));
-  check("B compact marked results: \"Marked · 1 yes\", \"4 pictures · 2 finished · 2 failed · $19.84\" (2 failed red), Failed tiles", /Marked · 1 yes/.test(marked) && /4 pictures · 2 finished · <span class="ag-red">2 failed<\/span> · \$19\.84/.test(marked) && (marked.match(/class="lab">Failed</g) ?? []).length === 2, plain(marked));
-  const ph = html(h(ThreadCard, { r: plan, names, phone: true }));
-  check("B phone: the stacked header (kind + state / title / sub), the id chip + Open in their own row", /class="l1"><span class="ag-kind">Plan<\/span><span class="ag-state wait">Waiting for you/.test(ph) && /class="ag-pact"/.test(ph) && (ph.match(/class="ag-pair( rejected)?"/g) ?? []).length === 3);
-}
 
 // ── C. the board card ────────────────────────────────────────────────────────────────────────────────────────────────
 {
@@ -217,41 +201,85 @@ check("A ids set in mono in text (fde5, fde5/c-005, rv_3c1a; not 'cafe' / '2026'
   check("E Approve all → To mark empty (\"All marked.\"), the rejected one stays rejected", /All marked\./.test(html(h(PlanBoard, tp(all)))) && at(all, "c3f8") === "no");
 }
 
-// ── F. the zero rule, the thread's entries, the phone's segments ──────────────────────────────────────────────────────
+// ── F. the zero rule, the phone's segments ──────────────────────────────────────────────────────────────────────────
 {
   check("F the primary is never a zero: Queue · Use these · Send picks · Send rankings", ["plan", "sources", "results"].every((k) => !/\b0\b|\$0/.test(L.primaryOf({ kind: k, items: k === "results" ? resultsItems : [], decisions: { items: {}, settings_changes: {} }, status: "waiting", locked_at: null, settings: {} } as Any).label)));
-  const t0 = "2026-10-12T13:54:00.000Z";
-  const a = { ...plan, created_at: t0, status: "queued", locked_at: "2026-10-12T14:00:00.000Z", run_ids: [RUN], decisions: { ...plan.decisions, queued_keys: ["069f", "239d"] } };
-  const b = { ...results, created_at: "2026-10-12T14:30:00.000Z", created_by: "app", status: "marked", locked_at: "2026-10-12T14:40:00.000Z" };
-  const e = threadEntries([b, a]);
-  check("F the thread: reviews in time order + the agent-less events (queued with its run, sent with its picks)", eq(e.map((x) => [x.kind, x.at]), [["review", t0], ["event", "2026-10-12T14:00:00.000Z"], ["review", "2026-10-12T14:30:00.000Z"], ["event", "2026-10-12T14:40:00.000Z"]]) &&
-    e[1].text === "Plan 3 queued · run fde5 · 2 items" && e[3].text === "Results 2 sent to the agent · 1 pick" && e[2].author === "app", e);
   const big = { ...plan, items: Array.from({ length: 16 }, (_, i) => ({ ...planItems[i % 7], key: `k${i}` })), decisions: { items: Object.fromEntries([...Array.from({ length: 10 }, (_, i) => [`k${i}`, { decision: "approved" }]), ["k10", { decision: "rejected" }]]), settings_changes: {} } };
   check("F the phone's segments: To mark 5 · Approved 10 · Rejected 1 (counts over every item)", eq(segmentsOf(big).map((s) => `${s.label} ${s.count}`), ["To mark 5", "Approved 10", "Rejected 1"]));
   check("F Custom has no segments (rows)", segmentsOf({ ...plan, kind: "custom" }).length === 0);
 }
 
-// ── G. the desktop thread: a centered column ─────────────────────────────────────────────────────────────────────────
+// ── P. R2: the board page /reviews ───────────────────────────────────────────────────────────────────────────────────
 {
-  const t0 = new Date().toISOString();
-  const a = { ...plan, created_at: t0, note: "Plan 3 is ready. Nothing is queued until you press Queue.", status: "queued", locked_at: new Date().toISOString(), run_ids: [RUN], decisions: { ...plan.decisions, queued_keys: ["069f"] } };
-  const m = html(h(Thread, { entries: threadEntries([a]), names, phone: false }));
-  check("G no gutter, no 200 px grid: the column holds day labels + entries", !/ag-gut|ag-row|ag-body/.test(m) && /<div class="ag-thread" aria-label="Thread"><div class="in"><div class="ag-pday">Today<\/div>/.test(m), m.slice(0, 300));
-  check("G an agent entry: header (sparkle avatar · Agent · time) over the note + the card", /<div class="ag-entry"><div class="ag-phead"><span class="ag-av agent">[\s\S]*?<\/span><b>Agent<\/b><span class="t">\d\d:\d\d<\/span><\/div><div class="ag-pbody"><p class="ag-text">/.test(m) && /<section class="ag-card"/.test(m));
-  check("G an event: the time only (no avatar, no name), the 12.5 mute line", /<div class="ag-entry" data-event="[^"]+"><div class="ag-phead"><span class="t">\d\d:\d\d<\/span><\/div><div class="ag-pbody"><p class="ag-ev">/.test(m));
+  const now = new Date().toISOString();
+  const queued = { ...plan, id: "5e350000-0000-4000-8000-000000000005", number: 4, status: "queued", run_ids: [RUN], locked_at: now };
+  const marked = { ...results, status: "marked", locked_at: now };
+  const done = { ...plan, id: "7a110000-0000-4000-8000-000000000007", number: 1, status: "done", run_ids: [RUN], locked_at: now };
+  const rows = [plan, queued, marked, done];
+  const d = html(h(ReviewsView, { reviews: rows, names, phone: false }));
+  const t = plain(d);
+  check("P the title row: \"Reviews\" + \"4 reviews · 1 waiting for you · 1 running\" (the waiting count bold) + Any kind · Any character",
+    /<div class="ag-title board"><h1>Reviews<\/h1><span class="ag-meta">4 reviews · <b>1 waiting for you<\/b> · 1 running<\/span>/.test(d) &&
+    /data-filter="kind">Any kind/.test(d) && /data-filter="character">Any character/.test(d), d.slice(0, 400));
+  check("P the board: Waiting for you · Queued · Marked · Done, a card in each, every card opens /reviews/<id>",
+    eq(["waiting", "queued", "marked", "done"].map((c) => (d.split(`data-col="${c}"`)[1]?.split("</section>")[0]?.match(/class="ag-bcard"/g) ?? []).length), [1, 1, 1, 1]) &&
+    eq([...d.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), rows.map((r) => `/reviews/${r.id}`)), t.slice(0, 300));
+  check("P no Thread, no Thread | Reviews switch, no Connect button, no /agent link",
+    !/role="tablist"|ag-switch|ag-thread|data-connect|ag-status/.test(d) && !/\bThread\b/.test(t) && !/href="\/agent/.test(d));
+  const empty = html(h(ReviewsView, { reviews: [], names, phone: false }));
+  const link = empty.match(/<a [^>]*data-connect-link[^>]*>[\s\S]*?<\/a>/)?.[0] ?? "";
+  check("P the empty board: \"No reviews yet\" + the line + Connect → /credits#connect (the box on Costs); no filters",
+    /<h2>No reviews yet<\/h2><p>Connect Claude, then ask in your chat\. What it wants you to look at lands here as a review\.<\/p>/.test(empty) &&
+    /href="\/credits#connect"/.test(link) && /<span class="lbl">Connect<\/span>/.test(link) && !/data-filter/.test(empty) && /0 reviews/.test(plain(empty)), empty.slice(0, 500));
+  check("P not read yet: the title row only (no board, no empty words); a failed read shows its words",
+    !/ag-board|data-empty/.test(html(h(ReviewsView, { reviews: null, names, phone: false }))) &&
+    /<p>Could not read the reviews<\/p>/.test(html(h(ReviewsView, { reviews: null, names, phone: false, error: "Could not read the reviews" }))));
+  const f = html(h(ReviewsView, { reviews: rows, names, phone: false, kind: "results" }));
+  check("P a filter: Any kind → Results keeps the Results card only, the button says Results",
+    (f.match(/class="ag-bcard"/g) ?? []).length === 1 && /data-filter="kind">Results/.test(f) && f.includes(`/reviews/${results.id}`));
+  const ph = html(h(ReviewsView, { reviews: rows, names, phone: true }));
+  check("P the phone: no title row (the pushed strip carries \"Reviews\"), the filters, four sections by state, one scroller",
+    !/ag-title/.test(ph) && /<div class="ag-plist"><div class="ag-pfilters">/.test(ph) && (ph.match(/class="ag-psec /g) ?? []).length === 4 && (ph.match(/class="ag-bcard"/g) ?? []).length === 4);
+  check("P the module: the board + its view, no Thread / threadEntries / Composer (the Agent tab's parts went)",
+    typeof named(BoardMod, "Board") === "function" && typeof ReviewsView === "function" &&
+    !["Thread", "threadEntries", "Composer", "ConnectButton"].some((k) => k in (BoardMod as Any) || k in (((BoardMod as Any).default ?? {}) as Any)));
 }
 
-// ── R. R1 (2026-10-15): the in-app agent retired — the tab is the reviews thread ─────────────────────────────────────
+// ── V. R2: the opened review goes back to /reviews ───────────────────────────────────────────────────────────────────
 {
-  const t0 = new Date().toISOString();
-  const a = { ...plan, created_at: t0, note: "Plan 3 is ready.", status: "waiting" };
-  const m = html(h(Thread, { entries: threadEntries([a]), names, phone: false }));
-  const pm = html(h(Thread, { entries: threadEntries([a]), names, phone: true }));
-  check("R the tab exports no Composer, no turn parts; threadEntries takes the reviews alone", !("Composer" in (TabMod as Any)) && !("Composer" in ((TabMod as Any).default ?? {})) && threadEntries.length === 1);
-  check("R the thread (desktop + phone): no field, no Send / Stop, no attach, no owner's entry, no tool / working / cost line",
-    [m, pm].every((x) => !/<textarea|data-composer|data-send|data-stop|data-attach|ag-you|data-tool|data-working|data-cost|ag-convmenu/.test(x)), m.slice(0, 300));
-  check("R the empty tab's words: \"No reviews yet\" + Connect Claude (no \"Ask the agent anything\")", L.REVIEW_COPY.empty === "No reviews yet" &&
-    L.REVIEW_COPY.emptySub === "Connect Claude, then ask in your chat. What it wants you to look at lands here as a review.");
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/components/reviews/ReviewPage.tsx", import.meta.url), "utf8");
+  check("V the URLs: REVIEWS_HREF /reviews, reviewHref → /reviews/<id>, CONNECT_HREF /credits#connect",
+    named<string>(CardsMod, "REVIEWS_HREF") === "/reviews" && named<(r: Any) => string>(CardsMod, "reviewHref")({ id: "abc" }) === "/reviews/abc" && named<string>(CardsMod, "CONNECT_HREF") === "/credits#connect");
+  check("V the review page: Back, the \"Reviews\" crumb, \"No such review\" and Esc all go to REVIEWS_HREF; no /agent left; no ?from=thread",
+    !/\/agent/.test(src.replace(/^\s*\/\/.*$/gm, "")) && !/from"?\)? === "thread"/.test(src) && /const backHref = REVIEWS_HREF;/.test(src) && (src.match(/href=\{REVIEWS_HREF\}/g) ?? []).length === 2 && /router\.push\(backHref\)/.test(src));
+}
+
+// ── K. R2: the Claude connector box on Costs ─────────────────────────────────────────────────────────────────────────
+{
+  const tok = (over: Any = {}): Any => ({ id: "t1", name: "Claude", hint: "rs_ab12…wxyz", createdAt: "2026-10-02T10:00:00.000Z", lastUsedAt: null, dailyUsdCap: 5, maxInFlight: 3, paused: false, spentTodayUsd: 1.2, ...over });
+  const box = (st: Any, notSetUp: string | null = null) => html(h(ConnectBoxView, { st, notSetUp, take: () => {} }));
+  const on = box({ tokens: [tok()], inFlight: 1 });
+  const t = plain(on);
+  check("K the title row: \"Claude connector\" + Connected", /<div class="cn-head"><span class="st-ch">Claude connector<\/span><span class="cn-word on" data-connect-word="connected">Connected<\/span><\/div>/.test(on), on.slice(0, 300));
+  check("K the four sections as the panel had them: Connector URL · How to connect · Safety · Status",
+    eq([...on.matchAll(/data-agent-box="(\w+)"><span class="l">([^<]+)</g)].map((m) => [m[1], m[2]]), [["url", "Connector URL"], ["howto", "How to connect"], ["safety", "Safety"], ["status", "Status"]]));
+  check("K a live token: the masked URL + New token, never the full URL; the claude mcp add line with the placeholder",
+    /data-agent-url-masked="true">…\/api\/mcp\/rs_ab12…wxyz</.test(on) && /data-agent-rotate="true">New token</.test(on) && !/data-agent-url="true"/.test(on) &&
+    on.includes("claude mcp add --transport http realstagram &lt;your connector URL&gt;"), t.slice(0, 400));
+  check("K Safety: the switch on (aria-checked), the daily cap 5, jobs in flight 3; Status: Today's spend $1.20 of $5.00 · In flight 1 of 3; Revoke",
+    /role="switch" aria-checked="true" aria-label="Agent on" class="cn-tog on"/.test(on) && /aria-label="Daily cap in dollars \(empty = no cap\)" placeholder="none" value="5"/.test(on) &&
+    /value="3"/.test(on) && /Today's spend \$1\.20 of \$5\.00/.test(t) && /In flight 1 of 3/.test(t) && /data-agent-revoke="true">Revoke</.test(on), t);
+  const off = box({ tokens: [tok({ paused: true })], inFlight: 0 });
+  check("K switched off: the title says Off, the switch unchecked, \"Agent off\"", /data-connect-word="off">Off</.test(off) && /aria-checked="false"/.test(off) && /Agent off/.test(plain(off)));
+  const two = box({ tokens: [tok({ id: "t0" }), tok()], inFlight: 0 });
+  check("K an older URL: \"An older connector URL still works. Revoke it\"", /An older connector URL still works\. Revoke it/.test(plain(two)));
+  const none = box({ tokens: [], inFlight: 0 });
+  check("K no token: no state word, \"No connector yet…\" + Create connector URL, the switch and the cap disabled",
+    !/data-connect-word/.test(none) && /No connector yet\. Make one, then add it to Claude\./.test(plain(none)) && /data-agent-create="true">Create connector URL</.test(none) && /disabled="" data-agent-switch/.test(none));
+  check("K not read yet: Loading…; not set up: the route's words", /Loading…/.test(plain(box(null))) && /data-agent-not-set-up="true">Run phase-ak first\.</.test(box({ tokens: [], inFlight: 0 }, "Run phase-ak first.")));
+  check("K the anchor: the box carries id \"connect\" (/credits#connect); ConnectBox + useConnection exported; no ConnectButton",
+    named<string>(ConnMod, "CONNECT_ANCHOR") === "connect" && typeof named(ConnMod, "ConnectBox") === "function" && typeof named(ConnMod, "useConnection") === "function" && !("ConnectButton" in (ConnMod as Any)));
 }
 
 console.log(`\n${pass}/${pass + fails.length} passed`);

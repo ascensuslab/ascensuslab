@@ -1,6 +1,6 @@
 // MCP tools · reviews (Hairline A1, 2026-10-12; docs/REVIEWS.md, docs/HAIRLINE_2026-10.md §5.4) — the agent's "show me /
 // let me pick / queue" loop as app-rendered reviews instead of hand-made HTML pages:
-//   present_review  a review the app renders on the Agent tab (Sources · Plan · Results · Compare · Custom) → its id + URL
+//   present_review  a review the app renders at /reviews (Sources · Plan · Results · Compare · Custom) → its id + URL
 //   get_review      the owner's marks (waits up to 45 s for them: marked / queued), per item the effective decision
 //   list_reviews    the reviews, newest first, by status / kind
 //   close_review    done / cancelled (+ the run ids the agent made from it)
@@ -21,7 +21,7 @@ export const REVIEWS_TOOL_NAMES = ["present_review", "get_review", "list_reviews
 
 /** what happens to a review, as facts (R1: one sentence, on present_review only) */
 const LOOP =
-  "The owner marks it on the Agent tab and presses its one button (a plan: Queue — the APP starts one run of the approved items; " +
+  "The owner marks it at /reviews and presses its one button (a plan: Queue — the APP starts one run of the approved items; " +
   "the others: Send); until then its status is waiting.";
 
 const ITEMS_DESCRIPTION =
@@ -106,7 +106,7 @@ export function registerReviews(server: McpServer, ctx: McpCtx): void {
     {
       title: "Present a review",
       description:
-        "A page in the app (Realstagram › Agent › the review) that shows media for the owner to mark: sources to pick, a plan to approve, " +
+        "A page in the app (Realstagram › Reviews › the review, at /reviews/<id>) that shows media for the owner to mark: sources to pick, a plan to approve, " +
         `a run's results, before / after pairs, or a custom list (ranks, picks, or Good · Needs fix · Skip + a note per item). ${LOOP} ` +
         'Answers {review_id, number, url, status: "waiting"}; get_review reads the marks. Every shape is checked first (every problem ' +
         "listed, nothing saved). Free.",
@@ -121,9 +121,9 @@ export function registerReviews(server: McpServer, ctx: McpCtx): void {
         return {
           review_id: r!.id,
           number: r!.number,
-          url: `/agent/reviews/${r!.id}`,
+          url: `/reviews/${r!.id}`,
           status: r!.status,
-          line: `${KIND_LABEL[r!.kind]} ${r!.number} is on the Agent tab, waiting for the owner.`,
+          line: `${KIND_LABEL[r!.kind]} ${r!.number} is at /reviews, waiting for the owner.`,
         };
       }),
   );
@@ -171,7 +171,7 @@ export function registerReviews(server: McpServer, ctx: McpCtx): void {
     {
       title: "List reviews",
       description:
-        "The reviews on the Agent tab, newest first: {reviews: [{review_id, number, kind, title, status, counts, run_ids, created_by " +
+        "The reviews at /reviews, newest first: {reviews: [{review_id, number, kind, title, status, counts, run_ids, created_by " +
         "(agent = you, app = a Results review the app made when a queued plan's run settled), created_at}], next_cursor}. status: waiting = " +
         "the owner has not acted. Free, reads only.",
       inputSchema: REVIEWS_SHAPES.list_reviews,
@@ -208,7 +208,7 @@ export function registerReviews(server: McpServer, ctx: McpCtx): void {
     {
       title: "Close a review",
       description:
-        "End a review: status done (with the run_ids started from it — shown on its card on the Agent tab) or cancelled (no longer " +
+        "End a review: status done (with the run_ids started from it — shown on its card at /reviews) or cancelled (no longer " +
         "needed; it leaves Waiting for you). A queued plan closes by itself when its run settles. Answers {review_id, status, run_ids, " +
         "line}. Free.",
       inputSchema: REVIEWS_SHAPES.close_review,

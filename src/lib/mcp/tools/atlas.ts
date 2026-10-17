@@ -56,7 +56,7 @@ export const ATLAS_TOOL_NAMES = [
 
 // ── words ────────────────────────────────────────────────────────────────────────────────────────────
 export const ATLAS_PAUSED =
-  "The agent is switched off (Agent page › Safety) — no key was changed. The owner switches it on again there.";
+  "The agent is switched off (Costs › Claude connector › Safety) — no key was changed. The owner switches it on again there.";
 export const ATLAS_CONFIRM_WORDS =
   "confirm must be true — set it only after the owner asked for this key to be removed in the chat. Nothing was removed.";
 const NOT_YOURS = "That key is not one of yours (list_keys has the ids).";

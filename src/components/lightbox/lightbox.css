@@ -253,27 +253,13 @@
 .plb-sheet .hd.row .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .plb-root .plb-sheet .hd .done{height:44px;flex:none;padding:0 4px 0 12px;border:0;background:transparent;font-size:15px;font-weight:600;cursor:pointer}
 
-/* M1 (2026-10-16) — "Do manually…": the rail's outline row (Download original's size), the popover (popup glass, portalled
-   over the lightbox — z 40), the phone's sheet layer. The chips / segmented / labels are the Copy sheet's (copySheet.css). */
-.lb-panel .dl.mk-man{font-weight:500}
+/* ST1 (2026-10-17, round 10 CHANGES §8) — "Do manually in the Studio": the rail's outline row (30 high, radius 6, ring
+   --m-edge-2, 12.5 px 500, the sliders glyph) and its hint on hover (11.5 px --m-mute); a link — it asks nothing. The
+   phone's row in the details sheet is the sheet's 48 px outline. */
+.lb-panel a.dl.mk-man{font-weight:500;text-decoration:none;color:var(--m-ink)}
 .lb-panel .dl.mk-man svg{opacity:.8}
-.mk-man-pop{position:fixed;z-index:60;width:320px;box-sizing:border-box;padding:14px;border-radius:8px;color:var(--m-ink);font-family:var(--font-ui);
-  font-size:13px;line-height:normal}
-.mk-man-pop button,.mk-man-sheet button{appearance:none;font:inherit;color:inherit}
-.mk-man-body{display:flex;flex-direction:column;gap:7px}
-.mk-man-hd{display:flex;flex-direction:column;gap:2px;margin-bottom:4px}
-.mk-man-hd .t{font-size:14px;font-weight:600}
-.mk-man-hd .s,.mk-man-sub{font-size:12px;line-height:1.4;color:var(--m-mute)}
-.mk-man-body .cs-lab{margin-top:4px}
-.mk-man-body .cs-seg.mk-man-seg{grid-template-columns:repeat(2,minmax(0,1fr))}
-.mk-man-ft{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
-.mk-man-go{height:30px;flex:none;padding:0 12px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn)!important;font-size:12.5px;
-  font-weight:600;cursor:pointer;white-space:nowrap}
-.mk-man-go:disabled{opacity:.4;cursor:default}
-.mk-man-ft .cs-ol{height:30px}
-.mk-man-sheet{position:fixed;inset:0;z-index:45;color:var(--m-ink);font-family:var(--font-ui);font-size:15px}
-.mk-man-body.phone{gap:10px}
-.mk-man-body.phone .cs-chars>button{height:40px;font-size:15px}
-.mk-man-body.phone .cs-seg{height:36px;font-size:14px}
-.mk-man-body.phone .mk-man-go{height:48px;flex:1;font-size:15px}
-.plb-root .plb-sheet .ol.mk-man{gap:0}
+.lb-panel .mk-man-hint{display:none;margin:-2px 8px 8px;font-size:11.5px;line-height:1.45;color:var(--m-mute)}
+/* the rail sits at the foot of its column: the hint lifts the row by its own height, so the pointer lands on the hint —
+   which keeps itself open (no flicker) */
+.lb-panel .dl.mk-man:hover+.mk-man-hint,.lb-panel .mk-man-hint:hover{display:block}
+.plb-root .plb-sheet a.ol.mk-man{display:flex;align-items:center;justify-content:center;gap:0;text-decoration:none;color:var(--m-ink)}

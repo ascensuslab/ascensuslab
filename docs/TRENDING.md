@@ -363,10 +363,9 @@ Read-only toward the agency.
 - **Goldens**: `trending:store-golden` (i), `trending:ui-golden` (l), `mcp:read-golden` AT1. Walk:
   `design/showcase/hairline-at1-walk.mjs`.
 
-## Do manually (M1, 2026-10-16)
-The lightbox's `Do manually…` (under Copy this reel…; the phone's details sheet) opens the Playground with the reel and
-the chosen character's pictures in the slots (Wan 3.0 or Seedance 2.5) — nothing spent; Prepare there runs the workflow's
-preparation into the form. See docs/MODELS.md "Do manually (M1)".
+## Do manually (M1, 2026-10-16 → ST1, 2026-10-17)
+The lightbox's `Do manually in the Studio` (under Copy this reel…; the phone's details sheet) opens
+`/studio?mode=video&reel=<id>&for=<character>` — it asks nothing (a carousel post → Carousel mode); see docs/STUDIO.md.
 
 ## Open
 Adam: confirm the `models_done` PATCH contract; make `not_done_by` filter (ours is behind `NOT_DONE_BY_FILTER = false`);

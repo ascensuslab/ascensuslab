@@ -498,8 +498,8 @@ const EST: Record<string, Pick<RunEstimate, "usd" | "steps">> = {
   const ests = { w1: vEst, "builtin:video": vEst, "builtin:upscale": est(0.00344, []), "builtin:carousel": cEst };
   const pl = render("PhoneList", h(PL.PhoneListView, { lib: libAns, names: NAMES, estimates: ests, q: "", onQ: noop }));
   const tp = text(pl);
-  check("L the list: the search (Search workflows) + New → the Agent tab, Yours, the row, its presets nested, System + the lock, the footnote", [
-    pl.includes('placeholder="Search workflows"'), pl.includes('href="/agent"') && pl.includes('aria-label="New workflow · the agent drafts it"'),
+  check("L the list: the search (Search workflows) + New → a blank workflow (R2: the Agent tab went), Yours, the row, its presets nested, System + the lock, the footnote", [
+    pl.includes('placeholder="Search workflows"'), pl.includes('href="/workflows/new"') && pl.includes('aria-label="New workflow"') && !pl.includes('href="/agent"'),
     tp[0], tp.includes("Wan 3.0 · one call"), count(pl, 'class="hw-plpreset"'), count(pl, 'class="hw-plsec sys"'), count(pl, 'class="hw-plrow"'), tp[tp.length - 1],
   ], [true, true, "Yours", true, 2, 1, 5, W.footWorkflows]);
   check("L a row: the name, the chain, the price per output; a row opens the editor, a preset row the editor with that preset", [

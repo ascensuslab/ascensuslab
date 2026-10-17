@@ -5,10 +5,10 @@
 // Hairline README "App shell: top strip". 48 px, full width, fixed on top (z 20).
 // - Layering (CHANGES §1 "Layering"): the glass is the header's first child span (z -1); the header is its own
 //   stacking context and carries no backdrop-filter, so the account menu that opens from it blurs the page.
-// - Tabs: Feed · Workflows · Playground (/models until U4 renames the route) · Characters · Trending · History · Agent;
-//   destOf decides the lit one. The Agent badge renders only when there is a count (CHANGES §1 "Open / not drawn":
-//   the empty span the prototype leaves would add 6 px to every tab) — reviews waiting for the user, fed by A1;
-//   0 until then.
+// - Tabs (round 10 CHANGES §1, ST1 2026-10-17): Feed · Studio · Workflows · Playground · Characters · Trending · History;
+//   destOf decides the lit one. The Agent tab is gone: its badge — the reviews waiting for the user (A1) — sits on
+//   History, where the reviews now live (/reviews lights History), and renders only when there is a count (round 7
+//   CHANGES §1 "Open / not drawn": the empty span the prototype leaves would add 6 px to every tab).
 // - Right group (gap 14): the Search field (a button → the palette; ⌘K / Ctrl-K too), "{n} running" (the runs in flight,
 //   the dock's old source; hidden at 0) → History filtered to Running (D13), the view-tools slot a page fills through
 //   useStripTools(node) (empty in U0), the account button → the account menu.
@@ -82,7 +82,7 @@ export type StripViewProps = {
   name: string;
   /** the runs in flight; "{n} running" only when > 0 */
   running: number;
-  /** the Agent tab's badge — reviews waiting for the user (A1); none at 0 */
+  /** History's badge — reviews waiting for the user (A1; on the Agent tab until ST1); none at 0 */
   reviewsWaiting?: number;
   menuOpen?: boolean;
   /** the page's view tools (useStripTools) */
@@ -108,7 +108,7 @@ export function StripView({ active, name, running, reviewsWaiting = 0, menuOpen 
             return (
               <Link key={t.dest} href={t.href} className={`hl-tab${on ? " on" : ""}`} aria-current={on ? "page" : undefined} data-tab={t.dest}>
                 {t.label}
-                {t.dest === "agent" && reviewsWaiting > 0 && <span className="hl-badge">{reviewsWaiting}</span>}
+                {t.dest === "history" && reviewsWaiting > 0 && <span className="hl-badge">{reviewsWaiting}</span>}
               </Link>
             );
           })}

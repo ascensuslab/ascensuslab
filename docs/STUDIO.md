@@ -1,0 +1,119 @@
+# The Studio (round 10 — slice ST1, 2026-10-17; Carousel mode — slice ST2, the same day)
+
+Daniel: "What we really want is a simple solution where you just have the Studio and you can do it manually." One thing at
+a time, by hand, everything visible before anything is paid. The spec is the designer's round 10:
+`design/handoff-studio-2026-10-17/` (README, CHANGES.md — every value and string). Daniel picked direction A (three panes)
+and "next to Feed". Brief, notes and patch: `opus5-changes/2026-10-17-studio/st1/`.
+
+## Where it sits
+- The strip: Feed · **Studio** · Workflows · Playground · Characters · Trending · History (the Agent tab is gone — R2; the
+  reviews-waiting badge is on History, `/reviews*` and old `/agent*` links light History). Phone tab bar: Feed · Workflows ·
+  **Studio** (a frame + play icon) · History · Characters. AccountMenu's Connect → `/credits#connect`.
+- `/studio?mode=video&reel={trending id}&for={character id}` · `/studio?mode=carousel&photo={source}:{id}` (ST2). The
+  draft (clip, character, picks, outfit, note, model, prompt, edits, settings, the prepared run, the run on the stage) is
+  per user per mode in localStorage (`rs.studio.v1.<user>.video`); a new reel / For in the address starts a fresh draft
+  (the model stays); Start over clears it, cancels a paused prepared run and drops the address's hand-off.
+- Trending's lightbox: `Do manually in the Studio` (outline, the sliders glyph, a hover hint) under Copy this reel… → the
+  address above — it asks nothing. No For character → the Studio opens with her picker open. A trending carousel post →
+  `mode=carousel&photo=trending:{id}`. The M1 popover and the Playground's "Do manually" layer are gone;
+  `/playground/<model>?clip=&character=` redirects to the Studio (next.config.ts).
+
+## The page (code: `src/components/studio/`)
+- `StudioPage.tsx` the skeleton: the mode row (Video ∣ Carousel links, the source line, Start over), `<VideoMode/>` or
+  `<CarouselMode/>` (ST2 fills the stub); phone: the switch in the header (useStripSwitch).
+- `VideoMode.tsx` three flush panes (inputs 360 ∣ the prompt 540 ∣ the stage), the ambient = the clip's still.
+  - **Inputs**: the clip (54 × 96, plays on hover with sound, the 2 px "goes in" bar, the trim line; Change ▾ → the clip
+    picker: Trending (not made yet for her) · Library (clips: none today) · History · Upload); the character (a menu);
+    a thumb row per slot (Face · Body · Expressions; the selected ringed, ★ badge, `+N` → the slot menu: her pictures,
+    Library…, Upload); Seedance's Voice row (≤ 3 MB, rides as a data: URI); the Outfit row (the Copy sheet's: Auto = her ★
+    default outfit, else the Haiku pick — a trending clip only —, Pick… = the Library, Own clothes, None); the Note (→
+    `extra`); the Model switch with its line.
+  - **The prompt pane**: Prepare ≈ $0.01 / ≈ $0.05 (outline); the status block (before / preparing with the named steps /
+    prepared "Prepared with Wan 3.0 · run 5e35 · $0.0051 · Open the run" + Edited · Revert + the notes / failed / running);
+    the prompt (`PromptEditor.tsx`: a contenteditable drawn from the plain text — section headings styled, @tokens as
+    chips with the 14 px thumb of the picture NOW in the slot, edits marked `--m-mark` against the prepared text; copy /
+    paste plain text); the settings (Wan five, Seedance three); the price line and Run (black, ⌘⏎); the refused blocks.
+  - **The stage**: the original 9:16 (the 3 px bar), her version beside it while running (blurred, the elapsed time) and
+    when done (both play with sound; Open in History · Reuse · Download); no clip = the drop target; the session strip
+    (runs started here this visit, newest first; a tile → that run on the stage).
+  - **Phone**: Inputs ∣ Prompt ∣ Stage tabs (a dot on Stage while a result is new / running); the 72 px action bar above
+    the tab bar (Prepare outline + Run black; refused in Prepare's place); pickers as sheets; Run moves you to Stage.
+- `useStudio.ts` the module store + the calls; `studioView.ts` / `prepareView.ts` the pure rules and every string.
+
+## The wiring
+- **The clip**: `POST /api/studio/clip { reel_id }` → our stored copy (the store's shared copy, else the per-user copy).
+- **Prepare**: `POST /api/studio/prepare` (src/lib/studio/prepare.ts — M1's, moved): ONE run of `builtin:video` /
+  `builtin:seedance` with `stopAfter` = the step before the model step (Wan `prompt`, Seedance `settings`), the run id the
+  page's own, note "Prepared in the Studio"; a clip over the cap is trimmed to its first 14 / 30 s (a copy). It waits ≤
+  120 s (202 → `GET ?run=` every 3 s); while it runs the page reads `GET ?run=<id>&steps=1` (the named steps; an empty
+  list before the run's row exists). The answer → the prompt (`promptWire`), the settings, the notes, the prepared block,
+  the clip it measured. The prepared run stays PAUSED until Run / Start over / a new Prepare cancels it (no expiry —
+  CHANGES §12.2 answered: none).
+- **Run = ONE workflow run** (not a model run): `POST /api/workflows/builtin:video|seedance/run` with `clip` (the trimmed
+  copy Prepare measured, else trimmed now when over the cap — Measure refuses a longer clip), `characters: [{ characterId,
+  outfitId (Auto / Pick… = the outfit's id; Own clothes / None = null), refAssets: { face, body, expressions } (asset ids,
+  or URLs for a Library / Upload pick) }]`, `extra` = the note, **`promptOverride` = the prompt exactly as on the page**,
+  **`analyze: false`** (Wan — its Gemini steps skip; Seedance has no such input: an override skips every LLM step), the
+  settings, Seedance's `voice`. Then the paused prepared run is cancelled. The run shows in History (the analysis
+  "skipped") and in the Feed. A prompt typed with no Prepare = the same call.
+- **The price**: the run route's dry run (nothing run) gives the model step's rate at the chosen resolution; until it
+  answers, the model table (Wan: pricing.ts — $0.0612 / $0.126 / $0.252 per s; Seedance: the catalog's estimated rows —
+  ≈ $0.14 / ≈ $0.30 / ≈ $0.59). Seconds = the chosen length, else min(clip, cap). Only the model is priced (Run switches
+  the analysis off). So a 0:15 Seedance clip at 720p reads ≈ $4.51 (the table's $0.300456), not the mock's flat $4.50.
+- **The stage**: the run view every 3 s + the model row through useModelRuns (it carries the workflow stamp) for the
+  finished video. **Reuse**: the run view's inputs back on the page (clip, character entry, note, `promptOverride`,
+  settings, the model).
+- §11.1: the Copy prices count at most 14 s (≈ $0.87 for a 0:15 reel) — they already did (copyModel.priceOf caps by the
+  clip input's max; the set bar's fallback caps at 14); pinned in `trending:copy-golden` R10 and `studio:ui-golden` P.
+
+## Decisions (ST1, made, not asked)
+1. The Auto outfit pick reads a trending reel's frames — a History / Upload clip has none: Auto = her ★ default outfit,
+   else no outfit picture (the None line).
+2. The clip picker's Library tab: the Library holds pictures; it shows "No clips in the Library." (not drawn).
+3. Headings keep their colon ("Task:") — the text is the prompt as sent; the space / line end after it is kept, not drawn.
+4. A word-level diff marks the edits (common prefix / suffix, then an LCS of the words between); a deletion marks nothing
+   but Edited shows. A changed setting is marked too (§4.3 "not drawn").
+5. The voice sample rides as a data: URI ≤ 3 MB (the presign takes images / videos only) — the run's own check decides.
+6. The model switch keeps her picks; the note says the prompt was written for the other model.
+7. The run's `note` is left empty (the run carries `params.source = "studio"` already).
+
+## Gates
+`studio:ui-golden` · `models:page-golden` (M removed) · `trending:copy-golden` (DM + R10) · `workflows:routes-golden` (M
+→ the studio routes + Run's body as a dry run) · `shell:golden` · the walk `design/showcase/hairline-st1-walk.mjs`.
+
+## Carousel (slice ST2, 2026-10-17 — CHANGES §7, §9; brief, notes and patch: `opus5-changes/2026-10-17-studio/st2/`)
+One photo + one character → N slides of her, seconds before or after the photo. Code: `CarouselMode.tsx` (the panes),
+`useCarousel.ts` (the store + the calls; the draft per user in `rs.studio.v1.<user>.carousel`), `carouselView.ts` (every
+string and rule — pure), `PhotoPicker.tsx` (the clip picker's frame with 3:4 tiles).
+- **Address:** `/studio?mode=carousel&photo={source}:{id}[&for={character}]` — `history:<generation row>[#n]` (the row read
+  under RLS: its n-th picture, its run, her — she becomes the character when no `for`), `trending:<post>[#n]` (the post's
+  picture copied onto our storage, `POST /api/trending/copy` — free; the first when no n; a video first → the words),
+  `library:<item>`, `upload:<own-storage URL>`. Do manually on a trending carousel post opens `trending:<post>`.
+- **Inputs:** the photo (72 × 96, its name, `From History · run 3c90`, "The original rides with the set as its first
+  picture.", Change ▾ = the photo picker: Upload · Library (opens the Library window) · History (the account's finished
+  pictures) · Trending (the carousel posts' photos)); the character (Video's dropdown); **Face** = her face pictures only
+  (★ first, the chosen ringed; no +, no Library, no Upload); How it's made.
+- **The plan** (the old SlidePlan, re-skinned): four tiles Now (1–2) · Big · Moment · Pro (1–6), max 20 slides, Default ·
+  4 × 2; the count, the slots and the price follow every change; locked while a run works; a change after a set clears the
+  stage back to the slots (the set stays in the session strip). The tiles → `types.ts`'s plan (`withCount`: a count only
+  where a tile differs).
+- **Price:** `{n} slides × $0.028 · Nano Banana 2 · on your key`; Run ≈ n × the rate + the read ≈ $0.004 (CHANGES §12.3,
+  Fable's call: the mock's total; Run's tooltip says the read is app-paid). The rate is the run route's DRY run (the edit
+  step's usd ÷ n, cached per plan + character), $0.028 until it answers.
+- **Run** = ONE run of `builtin:carousel` `{ photo, characterId, faceAssetId (an asset id — the chosen face, else her ★),
+  plan }` with the page's own id — one History run, one Feed entry with N slides. The stage reads the run view every 3 s:
+  the read, the `plan` step's `slides` (each slide's pose sentence, prompt and pictures), the `edit` map's items by
+  `mapIndex` (made → the picture; running → the slot sweeps; failed → declined when the filter's words, else "Not made").
+  Running: `run 8d2a · Nano Banana 2 · 3 of 8`, `Making 4 of 8`. Done: `The set`, `Elena/Valentine · run 8d2a · 7 of 8
+  slides · $0.20` (made × $0.028 + $0.004), Download all (a zip: `00-original.<ext>`, `01-now_1.jpg` …) · Open in History ·
+  Reuse (photo, character, face, plan back). The poses: before Run the line; after the read one row per slide (read-only,
+  §12.4); a declined one red.
+- **Retry · $0.028** (a failed slide that has a prompt): ONE model run of Nano Banana 2 through `POST /api/models/run` with
+  the plan step's prompt + pictures for that slide and the edit step's fixed fields (`carouselView.EDIT_FIXED`, pinned to
+  the definition in the golden) — no read again. It lands as its own model run in History / Feed (note "Retry of moment · 2
+  · carousel run 8d2a (the Studio)"); the page reads its row every 4 s and fills the slot; the sub-line counts it.
+- **Session strip:** the runs started here this visit as small stacks (two pictures offset 6 px) with the slide count.
+- **Phone:** Inputs ∣ Plan ∣ Stage; the Plan tab's 72-high rows with 44 targets; the Stage grid with the original first
+  (ringed), then Download all · History · Reuse, then the poses; the action bar = the breakdown + Run (Run moves to Stage).
+- Gates: `studio:ui-golden` section R; `workflows:routes-golden` CA (the dry run prices slides × $0.028 + the read; the
+  retry body); the walk `design/showcase/hairline-st2-walk.mjs` (fixture run views for running / done — never a Run).

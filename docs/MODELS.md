@@ -530,29 +530,6 @@ react-dom/server on the saved schemas + the snapshot) is the gate. No change to 
   schema.ts, refused by validate) — the built-in leaves it out: with reference pictures + audio and no reference video the
   model's `auto` is the reference task. `reference_images` / `reference_audios` are lists of our URLs, in citation order.
 
-### Do manually (M1), 2026-10-16
-Daniel: "we also need **Do manually**. It should put you into the Playground and input the video, input the images for the
-character … you do the preparation step: select the workflow, Wan 3.0, and it does all of it, just it won't run the video".
-Brief + notes + patch: `opus5-changes/2026-10-16-do-manually/`.
-- **The hand-off** — the Trending lightbox's `Do manually…` (under Copy this reel…; the phone's details sheet) → a popover:
-  the character (the For row's preselected) and Wan 3.0 · Seedance 2.5 → `/playground/<model>?clip=<reel id>&character=<id>`.
-  The page reads our stored copy of the reel (`POST /api/playground/clip` — the per-user copy first when the store has none;
-  "Preparing the clip…" meanwhile) and her pictures; the form gets the clip in the video slot and per role the picture of
-  `pickAsset` for the model (tagged with it → "video" → the ★ default — wanJobBuild's rule), in the workflow's order
-  (Wan: face @Image1, body @Image2, expressions @Image3, outfit @Image4 — refers = the pictures, then the clip; Seedance:
-  face, expressions, body, outfit; the clip in `reference_videos`). Nothing is spent. The params stay in the address.
-- **Slot pickers** — under every reference thumb: the role ▾ + the file's name; the menu lists her pictures for the role
-  (★ the default, the alternatives with their `for_use` tag), then Library… (pictures only) and Upload. The clip's picker:
-  the reel's clip + Upload. **Outfit row** above the prompt: her default ★, the Library's outfits by their one-line
-  description, None, Own clothes (both = no outfit picture), Library…; plus "Note to the agent" (→ the workflow's `extra`).
-- **Prepare with…** (beside Reset; the phone's bottom-bar menu): Wan 3.0 · Seedance 2.5, only the page's model's workflow
-  enabled ("switch the model first"). `POST /api/playground/prepare` runs the system workflow through the run route with
-  `stopAfter` = the step before the model step (`manualView.prepareStopOf`: Wan **`prompt`** — its `settings` step reads only
-  the clip's length, so the engine would pause there before the prompt is written; Seedance `settings`), waits ≤ 120 s
-  (202 → the page asks `GET ?run=` every 3 s), and answers the paused run's outputs as the model's inputs: the prompt
-  (Wan `promptWire`; Seedance the checked, patched prompt), the settings, the references as the workflow sends them (a
-  clip over the cap is trimmed first → "The clip was trimmed to 14 s."; Seedance never gets the reel → its video slot is
-  emptied, said so). The line: "Prepared with Wan 3.0 · run 5e35 · $0.0051" + Open the run. ≈ a cent of Gemini (app).
-- **Run** = the model's own run (the generic core) with her `characterId` (Feed / History show her); it cancels the paused
-  preparation (DELETE /api/workflows/runs/<id>). A page left without a Run leaves the preparation paused in History.
-- Goldens: `models:page-golden` M, `trending:copy-golden` DM, `workflows:routes-golden` M. Walk: `design/showcase/hairline-m1-walk.mjs`.
+### Do manually (M1, 2026-10-16) → the Studio (ST1, 2026-10-17)
+M1's layer (the hand-off, the slot pickers, Prepare) moved to the Studio (`/studio`, docs/STUDIO.md); the Playground is the
+raw catalogue again and `/playground/<model>?clip=&character=` redirects to `/studio?mode=video&reel=&for=`.

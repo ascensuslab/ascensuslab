@@ -3,7 +3,8 @@
 // The account menu (slice U0, 2026-10-12 — round 7 CHANGES §1 "Account menu" + HairHeader.dc.html; the theme seg is
 // D3's toggle, Connect the U0 brief's row): opens from the strip's account button at top 46 / right 10, 280 wide, on
 // the popup glass. Identity · This week › (→ Costs) · the active key + its balance (→ the key dialog, as the old
-// popover's "Change" did) · a hairline · System · Light · Dark · Costs · Connect (→ the Agent tab) · Sign out.
+// popover's "Change" did) · a hairline · System · Light · Dark · Costs · Connect (→ the Costs page's
+// Claude connector box, /credits#connect — R2 moved it there; ST1 owns the shell, 2026-10-17) · Sign out.
 // Click outside and Esc close it (the design leaves both open — CHANGES §1 "Open / not drawn"; the brief closes them).
 // Mounted only while open, so the spend and balance reads stay off every strip render.
 
@@ -127,7 +128,7 @@ function MenuBody({ name, email, spend, keyLast4, keyId, keyTitle, balance, them
         <Link href="/credits" onClick={onClose}>
           {usd ? MENU_COPY.costs : MENU_COPY.buyCredits}
         </Link>
-        <Link href="/agent" onClick={onClose}>
+        <Link href="/credits#connect" onClick={onClose}>
           {MENU_COPY.connect}
         </Link>
         <button type="button" className="dim" onClick={onSignOut}>

@@ -19,9 +19,10 @@
 //      inputs' save / restore / clear rules, the collapse glyph's aria + the phone's Collapse
 //   N  H4: the For row always renders — the default rule (mapped → picked → the Character filter → last used → first),
 //      the picker's markup (desktop + phone), the mapped row unchanged, the Status words for the chosen character
-//   DM slice M1 (2026-10-16): the lightbox's `Do manually…` row (under Copy this reel…, above Download original — desktop
-//      rail and the phone's details sheet) and its popover (the character chips, the For row's choice preselected; Wan 3.0
-//      · Seedance 2.5, Wan by default; Open → /playground/<model>?clip=<reel id>&character=<id>)
+//   DM slice ST1 (2026-10-17, round 10 §8 — it replaced M1's popover): the lightbox's `Do manually in the Studio` row
+//      (under Copy this reel…, above Download original — desktop rail and the phone's details sheet), its hover hint, its
+//      address /studio?mode=video&reel=<id>&for=<character> (a carousel post → mode=carousel&photo=trending:<id>); no popover
+//   R10 §11.1: the 14 s cap in every Copy price (the lightbox, the sheets, the set bar's fallback): a 0:15 reel ≈ $0.87
 //   Z  no word of the sheet names a host (/atlas|openrouter|runpod/i) and none reads "$0.00"
 //                                                                     npm run trending:copy-golden   (exit 0 = N/N OK)
 globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -565,44 +566,54 @@ section("S SD1: Video · Seedance 2.5 in the sheet's workflow menu, with its pri
 }
 
 // ── DM ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-section("DM slice M1: Do manually… (the row + the popover)");
+section("DM slice ST1 (round 10 §8): Do manually in the Studio — the row, its hint, its address; no popover");
 {
   const { readFileSync } = await import("node:fs");
   const { createElement: h } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
   const DM = await import("@/components/trending/copy/DoManually");
-  const MV = await import("@/components/playground/manualView");
-  const chs = [{ id: ELENA, name: "Elena/Valentine", avatar: null }, { id: VALE, name: "Isabelle", avatar: "https://storage.realstagram.ai/characters/u/i/a.png" }];
-  const view = (o: Record<string, unknown> = {}) => renderToStaticMarkup(h(DM.ManualPickView, { m: { forChoices: chs }, charId: VALE, model: "wan", onChar: () => {}, onModel: () => {}, onCancel: () => {}, onOpen: () => {}, ...o } as never));
-  const html = view();
-  check("DM the popover: title + the line, Character chips (ours, in order; the chosen one checked), Model Wan 3.0 · Seedance 2.5 (Wan checked), Cancel · Open in the Playground", [
-    />Do manually</.test(html), html.includes("Opens the Playground with the clip and her pictures. Nothing is spent."),
-    [...html.matchAll(/data-man-char="([^"]+)"/g)].map((x) => x[1]), (html.match(/role="radio" aria-checked="true"/g) ?? []).length,
-    /aria-checked="true" class="on" data-man-char="22222222/.test(html), [...html.matchAll(/data-man-model="([a-z]+)">([^<]+)</g)].map((x) => [x[1], x[2]]),
-    /aria-checked="true" class="on" data-man-model="wan"/.test(html), />Cancel</.test(html), /data-man-open="true">Open in the Playground</.test(html),
-  ], [true, true, [ELENA, VALE], 2, true, [["wan", "Wan 3.0"], ["seedance", "Seedance 2.5"]], true, true, true]);
-  check("DM the chips draw the avatar (a 64 px thumb) or the empty square", [/<img src="[^"]*a\.png[^"]*"/.test(html) || /<img src=/.test(html), /class="av"/.test(html)], [true, true]);
-  const sd = view({ model: "seedance", charId: null });
-  check("DM Seedance picked; no character → Open is disabled", [/aria-checked="true" class="on" data-man-model="seedance"/.test(sd), /<button type="button" class="mk-man-go" disabled=""/.test(sd)], [true, true]);
-  check("DM no characters → the words, no chips", [/No characters yet — add one on Characters first\./.test(view({ m: { forChoices: [] }, charId: null })), /data-man-char/.test(view({ m: { forChoices: [] }, charId: null }))], [true, false]);
-  const ph = view({ phone: true });
-  check("DM the phone's sheet body: the line on top, no title row, no Cancel (the sheet's own Done closes it)", [/class="mk-man-body phone"/.test(ph), /mk-man-hd/.test(ph), />Cancel</.test(ph), /class="mk-man-sub"/.test(ph)], [true, false, false, true]);
-  check("DM Open → the Playground's hand-off address (the reel's id, not a URL)", [MV.manualHref("wan", REEL, VALE), MV.manualHref("seedance", REEL, ELENA)], [
-    `/playground/alibaba/wan-3.0-prime/reference-to-video?clip=${encodeURIComponent(REEL)}&character=${VALE}`,
-    `/playground/bytedance/seedance-2.5/reference-to-video?clip=${encodeURIComponent(REEL)}&character=${ELENA}`,
+  const forEl = { id: ELENA, name: "Elena/Valentine" };
+  const row = renderToStaticMarkup(h(DM.DoManuallyRow, { target: { kind: "reel", id: REEL }, forChar: forEl } as never));
+  check("DM the desktop row: an outline link (dl ol) with the sliders glyph, \"Do manually in the Studio\", the hint under it", [
+    /<a class="dl ol mk-man" data-do-manually="true" href="\/studio\?mode=video&amp;reel=-1004285810078%3A3095&amp;for=11111111-1111-4111-8111-111111111111">/.test(row),
+    row.includes('<path d="M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5"></path>'), />Do manually in the Studio<\/a>/.test(row),
+    row.includes('<span class="mk-man-hint">Opens the Studio with this clip, for Elena/Valentine. It asks nothing here, and nothing is spent until you press Run there.</span>'),
+  ], [true, true, true, true]);
+  check("DM the address: /studio?mode=video&reel={id}&for={character}; no For character → no `for` (the Studio opens her picker)", [
+    DM.manualRowOf({ kind: "reel", id: REEL }, forEl).href, DM.manualRowOf({ kind: "reel", id: REEL }, null).href, DM.manualRowOf({ kind: "reel", id: REEL }, null).hint,
+  ], [
+    `/studio?mode=video&reel=${encodeURIComponent(REEL)}&for=${ELENA}`, `/studio?mode=video&reel=${encodeURIComponent(REEL)}`,
+    "Opens the Studio with this clip. It asks nothing here, and nothing is spent until you press Run there.",
   ]);
-  check("DM the copy: `Do manually…` (the brief's words), the model words", [MV.MANUAL_COPY.doManually, MV.MANUAL_MODELS.map((x) => x.label)], ["Do manually…", ["Wan 3.0", "Seedance 2.5"]]);
+  check("DM a trending carousel post → Carousel mode with its first photo (photo=trending:{id}); a reel → Video; a story / a still reel → nothing", [
+    DM.manualTargetOf({ key: "-100:77#2", video: false }, null), DM.manualRowOf({ kind: "photo", id: "-100:77" }, forEl).href,
+    DM.manualTargetOf({ key: REEL, video: true }, REEL), DM.manualTargetOf({ key: "story-1", video: false }, null), DM.manualTargetOf({ key: REEL, video: true }, null),
+  ], [{ kind: "photo", id: "-100:77" }, `/studio?mode=carousel&photo=${encodeURIComponent("trending:-100:77")}&for=${ELENA}`, { kind: "reel", id: REEL }, null, null]);
+  const ph = renderToStaticMarkup(h(DM.DoManuallyPhone, { target: { kind: "reel", id: REEL }, forChar: forEl } as never));
+  check("DM the phone's row: the sheet's 48 px outline (ol big), the same words and address", [/<a class="ol big mk-man"/.test(ph), />Do manually in the Studio<\/a>/.test(ph), ph.includes("/studio?mode=video&amp;reel=")], [true, true, true]);
   // the rows' place: under Copy this reel…, above Download original (desktop rail); above Download original (phone sheet)
   const lb = readFileSync("src/components/lightbox/Lightbox.tsx", "utf8");
   const plb = readFileSync("src/components/lightbox/PhoneLightbox.tsx", "utf8");
   const at = (src: string, needle: string) => src.indexOf(needle);
-  check("DM the desktop rail: Copy this reel… → Do manually… → Download original, only when the reel can be made (making.ready)", [
-    at(lb, "<CopyButton m={making}") < at(lb, "<DoManuallyRow m={making} />") && at(lb, "<DoManuallyRow m={making} />") < at(lb, "{LB_COPY.download}"),
-    lb.includes("{trend && making.ready && <DoManuallyRow m={making} />}"),
+  const rowTag = "<DoManuallyRow target={manualTarget} forChar={making.forChar} />";
+  check("DM the desktop rail: Copy this reel… → Do manually in the Studio → Download original", [at(lb, "<CopyButton m={making}") < at(lb, rowTag) && at(lb, rowTag) < at(lb, "{LB_COPY.download}")], [true]);
+  check("DM the phone's details sheet: the row above Download original (a reel), and in a carousel post's sheet", [
+    at(plb, "<DoManuallyPhone target={{ kind: \"reel\", id: mk.reel.id }}") > 0 && at(plb, "<DoManuallyPhone target={{ kind: \"reel\"") < at(plb, '<button type="button" className="dl ol" onClick={download}>'),
+    plb.includes("{photoTarget && <DoManuallyPhone target={photoTarget}"),
   ], [true, true]);
-  check("DM the phone's details sheet: Do manually… above Download original", [at(plb, "<DoManuallyPhone m={mk} />") > 0 && at(plb, "<DoManuallyPhone m={mk} />") < at(plb, '<button type="button" className="dl ol" onClick={download}>')], [true]);
-  check("DM the lightbox's keys wait while the popover is open (data-mk-manual)", [lb.includes('.cs-menu, [data-mk-manual]")) return;')], [true]);
-  check("DM no host name in the row's / popover's words", /atlas|openrouter|runpod/i.test(html + JSON.stringify(MV.MANUAL_COPY)), false);
+  const dm = readFileSync("src/components/trending/copy/DoManually.tsx", "utf8").replace(/\/\/.*$/gm, "");
+  check("DM the popover and the sheet are gone (Do manually asks nothing); the lightbox keys no longer wait for it", [/createPortal|SheetView|ManualPickView|aria-haspopup/.test(dm), lb.includes("data-mk-manual")], [false, false]);
+  check("DM no host name in the row's words", /atlas|openrouter|runpod/i.test(row + ph), false);
+}
+
+// ── R10 §11.1: the 14 s cap in every Copy price ───────────────────────────────────────────────────────────────────
+section("R10 §11.1 the Copy prices count at most 14 s a reel (a 0:15 reel ≈ $0.87, not ≈ $0.93)");
+{
+  const TM = await import("@/components/trending/trendingModel");
+  const lightbox = M.priceOf(DRY, [15]).totalText; // TrendingMaking.useMaking: price = priceOf(dry, [seconds]).totalText
+  const setBar = M.approx(TM.setEstimateFallback([15])); // the set bar before its dry run answers
+  const twoSheets = M.priceOf(DRY, [15, 15]).totalText;
+  check("R10 the lightbox's Copy price, the set bar's fallback, the sheets (two 0:15 reels): min(length, 14) × $0.0612 + $0.01", [lightbox, setBar, twoSheets, TM.SET_PRICE_FALLBACK.cap], ["≈ $0.87", "≈ $0.87", "≈ $1.73", 14]);
 }
 
 // ── Z ────────────────────────────────────────────────────────────────────────────────────────────────────────────

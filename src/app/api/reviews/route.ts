@@ -1,4 +1,4 @@
-// GET /api/reviews?status=&kind=&cursor=&limit= — the Agent tab's reviews, newest first (Hairline A1; docs/REVIEWS.md).
+// GET /api/reviews?status=&kind=&cursor=&limit= — the reviews board's list (/reviews), newest first (Hairline A1; docs/REVIEWS.md).
 //   → { reviews, names: { characters, workflows, runs }, next_cursor, tools } — `tools` = the MCP server's tool count
 //     (the Connect button's "Connected · 78 tools"). A queued plan whose run ended outside a settle closes on this read.
 import type { NextRequest } from "next/server";

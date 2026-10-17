@@ -14,7 +14,8 @@ import {
 } from "@/lib/mcp/auth";
 import { countInFlight, spendTodayByToken } from "@/lib/mcp/guard";
 
-// The user's MCP API tokens — the Agent page (src/components/agent/AgentConnect.tsx; 2026-10-02,
+// The user's MCP API tokens — the Claude connector box on Costs (/credits#connect —
+// src/components/costs/ConnectPanel.tsx since R2, 2026-10-17; before, the Agent tab's Connect panel; 2026-10-02,
 // opus5-changes/2026-10-02-mcp/PLAN.md; table supabase/phase-ak-api-tokens.sql). The raw token comes OUT
 // exactly once — in a POST answer — and is never stored (sha256 + a hint "rs_8f3k…q2Lw") or logged.
 //
@@ -57,7 +58,7 @@ export async function GET() {
     if (!user) return unauthorized();
     return NextResponse.json(await state(createAdminClient(), user.id));
   } catch (err) {
-    // the read the Agent page makes on every visit: the table missing is a state, not a failure — 200 with
+    // the read the connector box makes on every visit to Costs: the table missing is a state, not a failure — 200 with
     // the words (no console error on the page until the SQL is run); the writes answer 503
     if (err instanceof ApiTokensNotSetUp) return NextResponse.json({ tokens: [], inFlight: 0, notSetUp: err.message });
     return refusal(err);

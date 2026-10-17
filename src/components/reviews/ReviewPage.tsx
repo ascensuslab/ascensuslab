@@ -1,7 +1,7 @@
 "use client";
 
 // An opened review, full width (Hairline A1, 2026-10-12 — round 7 CHANGES §5 "Shared review frame" + the templates of §5
-// / §6; the phone package CHANGES §3). /agent/reviews/[id]:
+// / §6; the phone package CHANGES §3). /reviews/[id] (R2, 2026-10-17 — was /agent/reviews/[id], which redirects here):
 //   the review bar (Back · "Reviews" › · the title · the state word — with the run id once queued / done), the settings
 //   strip (for whom, the template's own cells, the one primary at the right end: count + price, never a zero), the
 //   board by decision (or Custom's rows). Marks save as they are made (optimistic, src/lib/reviews/client.ts); the
@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import { openLibrary } from "@/components/library";
 import ActionBar from "@/components/shell/ActionBar";
@@ -21,9 +21,9 @@ import Segmented from "@/components/shell/Segmented";
 import { useHideTabBar, usePushedStrip } from "@/components/shell/phoneSlots";
 import { toast } from "@/components/ui/feedback";
 import { runSheet } from "@/components/run/useRunSheet";
-import { Icon, isVideo } from "@/components/agent/parts";
-import { namesOf, runOf } from "@/components/agent/Cards";
-import { CompareBoard, CustomList, PlanBoard, ResultsBoard, SourcesBoard, segmentsOf, type TemplateProps } from "@/components/agent/templates";
+import { Icon, isVideo } from "@/components/reviews/parts";
+import { namesOf, REVIEWS_HREF, runOf } from "@/components/reviews/Cards";
+import { CompareBoard, CustomList, PlanBoard, ResultsBoard, SourcesBoard, segmentsOf, type TemplateProps } from "@/components/reviews/templates";
 import { useReview, EMPTY_NAMES } from "@/lib/reviews/client";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useAmbient } from "@/components/shell/Ambient";
@@ -170,8 +170,8 @@ function SettingsCells({ r, names, locked, setting, phone }: { r: ReviewRow; nam
 export default function ReviewPage({ id }: { id: string }) {
   const phone = useIsPhone();
   const router = useRouter();
-  const search = useSearchParams();
-  const backHref = search?.get("from") === "thread" ? "/agent" : "/agent?view=reviews";
+  // Back, "Reviews" and Esc go to the board (R2: /reviews — the Agent tab's Thread, and its ?from=thread, went)
+  const backHref = REVIEWS_HREF;
   const onError = useCallback((words: string) => toast({ title: "Not saved", detail: words }), []);
   const h = useReview(id, onError);
   const r = h.data?.review ?? null;
@@ -232,7 +232,7 @@ export default function ReviewPage({ id }: { id: string }) {
   usePushedStrip(phone ? pushed : null);
 
   if (h.notFound) {
-    return <div className="rv-root"><div className="ag-empty" style={{ top: 0, bottom: 0 }}><div className="in"><p>No such review.</p><Link href="/agent?view=reviews" className="ag-outline">{REVIEW_COPY.crumb}</Link></div></div></div>;
+    return <div className="rv-root"><div className="ag-empty" style={{ top: 0, bottom: 0 }}><div className="in"><p>No such review.</p><Link href={REVIEWS_HREF} className="ag-outline">{REVIEW_COPY.crumb}</Link></div></div></div>;
   }
   if (!r) return <div className="rv-root" data-review-loading />;
 
@@ -379,7 +379,7 @@ export default function ReviewPage({ id }: { id: string }) {
       <div className="rv-bar">
         <Link href={backHref} className="rv-back" title={REVIEW_COPY.backTitle} aria-label={REVIEW_COPY.back}>{Icon.chevL(14, 2.2)}</Link>
         <span className="ag-div" />
-        <Link href="/agent?view=reviews" className="rv-crumb">{REVIEW_COPY.crumb}</Link>
+        <Link href={REVIEWS_HREF} className="rv-crumb">{REVIEW_COPY.crumb}</Link>
         <span className="chev">{Icon.chevR(10, 2.2)}</span>
         <span className="ttl">{r.title}</span>
         <span className="state" data-state-word>{stateNode}</span>

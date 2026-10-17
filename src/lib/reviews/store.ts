@@ -643,7 +643,7 @@ export function agentView(r: ReviewRow): Obj {
     kind: r.kind,
     title: r.title,
     status: r.status,
-    url: `/agent/reviews/${r.id}`,
+    url: `/reviews/${r.id}`,
     character_id: r.character_id,
     workflow_id: r.workflow_id,
     model: r.model,

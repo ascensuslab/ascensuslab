@@ -21,10 +21,8 @@
 // Realtime row lands on the try at the click); a refusal → a toast with the server's words; 428 → the key dialog.
 // The form's values are kept per version for the session (switching versions or going back to the catalogue keeps
 // them). /playground/<id>?run=<generation> (History's Reuse) fills the form from that run and selects it.
-// "Do manually" (M1, 2026-10-16 — useManual.ts): /playground/<id>?clip=<reel id>&character=<id> fills the form with our copy
-// of the reel and her pictures per role; every reference file gets its slot picker; the Outfit row and the note sit above
-// the prompt; "Prepare with…" (beside Reset; the phone's bottom-bar menu) runs the workflow's preparation into the form;
-// Run is the model's own run with her characterId, and it cancels the paused preparation.
+// ST1 (2026-10-17): the M1 "Do manually" layer moved to the Studio (src/components/studio/); the Playground is the raw
+// catalogue again — /playground/<model>?clip=&character= redirects to /studio?mode=video&reel=&for= (next.config.ts).
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -84,10 +82,7 @@ import {
 import InputsPanel from "@/components/playground/InputsPanel";
 import { fetchRun, useModelRuns } from "@/components/playground/useModelRuns";
 import { useAccountOutputs, useKeyBalance } from "@/components/playground/usePlaygroundData";
-import { useManual } from "@/components/playground/useManual";
-import { ManualHeadView, PhonePrepareMenu, PrepareButton, PrepareLineView } from "@/components/playground/ManualParts";
 import { actionLabel } from "@/components/shell/ActionBar";
-import { MANUAL_COPY } from "@/components/playground/manualView";
 
 const INFO_TTL = 10 * 60_000;
 const ESTIMATE_WAIT_MS = 300;
@@ -106,7 +101,7 @@ const readInfo = (id: string) => cachedFetch(`models:info:${id}`, () => getJson<
 const memo = new Map<string, FormValues>();
 
 /** the page's own card at the click (its id = the row's): params.run as the row will carry it */
-function localCard(id: string, model: CatalogModel, inputs: Record<string, unknown>, estimate: ModelEstimate, characterId: string | null): Job {
+function localCard(id: string, model: CatalogModel, inputs: Record<string, unknown>, estimate: ModelEstimate): Job {
   const run: RunParams = {
     model: model.id,
     name: model.name,
@@ -117,7 +112,7 @@ function localCard(id: string, model: CatalogModel, inputs: Record<string, unkno
     inputs,
     estimate,
     note: null,
-    characterId,
+    characterId: null,
     vertical: model.curated?.vertical ?? [],
   };
   return { id, dbId: id, seed: 0, prompt: typeof inputs.prompt === "string" ? inputs.prompt : "", width: 0, height: 0, status: "submitting", startedAt: Date.now(), mode: "model", model: model.id, params: { run }, kind: model.kind };
@@ -361,9 +356,6 @@ export default function ModelPage({ entry, versions }: { entry: CatalogEntry; ve
   const onUrl = (g: MediaGroup, url: string) => model && setValues(model, (cur) => ({ ...cur, [g.field.name]: withAdded(g, cur[g.field.name], [url]) }));
   const onRemove = (g: MediaGroup, index: number) => model && setValues(model, (cur) => ({ ...cur, [g.field.name]: withRemoved(g, cur[g.field.name], index) }));
   const busy = Object.values(uploading).some((n) => n > 0);
-  // M1: the "Do manually" hand-off (its state, the slots' pickers, Prepare)
-  const manual = useManual(model, values, setValues, phone);
-  const [prepMenu, setPrepMenu] = useState(false);
 
   const { inputs } = useMemo(() => (model ? inputsOf(model.fields, values) : { inputs: {} as Record<string, unknown> }), [model, values]);
   const missing = useMemo(() => (model ? missingOf(model.fields, values) : []), [model, values]);
@@ -427,20 +419,13 @@ export default function ModelPage({ entry, versions }: { entry: CatalogEntry; ve
     const api = runsRef.current;
     const id = crypto.randomUUID();
     const zero: ModelEstimate = { usd: 0, row: "", unit: "", units: 1, estimated: true, text: "" };
-    const characterId = manual.characterId;
-    api.addLocal(localCard(id, model, inputs, estimate ?? zero, characterId));
+    api.addLocal(localCard(id, model, inputs, estimate ?? zero));
     setSel(id);
     try {
-      const res = await fetch("/api/models/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: model.id, inputs, id, ...(characterId ? { characterId } : {}) }),
-      });
+      const res = await fetch("/api/models/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: model.id, inputs, id }) });
       const body = (await res.json().catch(() => null)) as (RunAnswer & { error?: string; generationId?: string }) | null;
       if (res.ok && body?.generationId) {
         api.patch(id, { status: "generating", jobRef: body.jobRef }, (j) => j.status === "submitting");
-        // M1: the model run went — the paused preparation (its prompt is in the form) is cancelled
-        manual.onRunStarted();
         return;
       }
       if (res.status === 428) {
@@ -456,7 +441,7 @@ export default function ModelPage({ entry, versions }: { entry: CatalogEntry; ve
       api.drop(id);
       toast({ title: "Not sent", detail: e instanceof Error ? e.message : String(e) });
     }
-  }, [reasons, explain, model, inputs, estimate, setMeta, manual]);
+  }, [reasons, explain, model, inputs, estimate, setMeta]);
   // ⌘ / Ctrl + Enter runs (README §5 footer) — not while a dialog is up
   const runRef = useRef(run);
   useEffect(() => {
@@ -570,9 +555,6 @@ export default function ModelPage({ entry, versions }: { entry: CatalogEntry; ve
       onUrl={onUrl}
       onRemove={onRemove}
       onBadUrl={() => toast({ title: "Not added", detail: "only a link from your own storage can go in" })}
-      slotOf={manual.slotOf}
-      slotActions={manual.slotActions}
-      head={manual.head ? <ManualHeadView {...manual.head} phone={phone} line={phone ? <PrepareLineView s={manual.prep} /> : undefined} /> : undefined}
     />
   ) : infoError ? (
     <div className="pg-note">
@@ -653,33 +635,14 @@ export default function ModelPage({ entry, versions }: { entry: CatalogEntry; ve
         {tryStrip}
         <div className="pg-pbar" role="toolbar" aria-label="Actions">
           <span className="hl-glass up" aria-hidden />
-          {manual.active ? (
-            <button type="button" className="sec" aria-haspopup="menu" aria-expanded={prepMenu} onClick={() => setPrepMenu(true)} data-prepare-btn>
-              {MANUAL_COPY.prepare}
-            </button>
-          ) : (
-            <button type="button" className="sec" onClick={() => doNext({ label: PG_COPY.useInWorkflow, kind: "workflow" })}>
-              {PG_COPY.useInWorkflow}
-            </button>
-          )}
+          <button type="button" className="sec" onClick={() => doNext({ label: PG_COPY.useInWorkflow, kind: "workflow" })}>
+            {PG_COPY.useInWorkflow}
+          </button>
           <button type="button" className="pri" aria-disabled={reasons.length > 0} title={runHint} onClick={() => void run()}>
             <Play size={12} />
             {actionLabel(PG_COPY.run, null, estimate && estimate.usd > 0 ? estimate.usd : null)}
           </button>
         </div>
-        {prepMenu && manual.active && (
-          <PhonePrepareMenu
-            items={manual.prepareItems}
-            busy={manual.busy}
-            onPick={manual.prepare}
-            onClose={() => setPrepMenu(false)}
-            more={
-              <button type="button" className="pg-prepmenu-more" onClick={() => doNext({ label: PG_COPY.useInWorkflow, kind: "workflow" })}>
-                {PG_COPY.useInWorkflow}
-              </button>
-            }
-          />
-        )}
       </div>
     );
   }
@@ -724,16 +687,10 @@ export default function ModelPage({ entry, versions }: { entry: CatalogEntry; ve
           {model?.unsupported && <div className="pg-note">{WORDS.unsupported}: {model.unsupported}</div>}
           {panel}
         </div>
-        {manual.active && manual.prep.state !== "idle" && (
-          <div className="prep">
-            <PrepareLineView s={manual.prep} />
-          </div>
-        )}
         <div className="foot">
           <button type="button" className="reset" onClick={reset} disabled={!model}>
             {PG_COPY.reset}
           </button>
-          {manual.active && <PrepareButton items={manual.prepareItems} busy={manual.busy} onPick={manual.prepare} />}
           <span className="sp" />
           {estText && <span className="est">{estText}</span>}
           <button type="button" className="run" aria-disabled={reasons.length > 0} title={runHint} onClick={() => void run()}>

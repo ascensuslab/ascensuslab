@@ -9,12 +9,14 @@ claude.ai (Settings › Connectors › Add custom connector), Claude Code (`clau
 VS Code (same command) — and then just talks: "do 5 for Elena from today's trending, Qwen reference first where the outfit
 matters, 480p". The agent reads Trending, his characters (every reference version), wardrobe and Misc, writes notes, lets
 the Gemini analysis write the Wan prompt, generates, waits, reports. **No rules live in the app** (Daniel: he keeps them
-where he chats, e.g. a CLAUDE.md). The in-app **Connect** panel (the Agent tab's Connect button since Hairline A1; before, the `/agent` page) holds:
+where he chats, e.g. a CLAUDE.md). The in-app **Claude connector** box (on Costs, `/credits#connect`, since R2 2026-10-17 — the account menu's Connect lands
+on it; before, the Agent tab's Connect panel, and before Hairline A1 the `/agent` page) holds:
 the URL (shown in full once; masked `…/api/mcp/rs_8f3k…q2Lw` + "New token" afterwards), the three connect cards, Safety
 (Agent on/off, Daily cap $, Jobs in flight), Status (created, last used, today's spend, in flight), Revoke.
 
-**R1 (2026-10-15) — the MCP is the agent.** The in-app chat agent was retired (docs/AGENT.md); the Agent tab is the reviews
-only (the thread of reviews, the board, Connect). Three rules since, for every tool: (1) **facts, not opinion** — a
+**R1 (2026-10-15) — the MCP is the agent.** The in-app chat agent was retired (docs/AGENT.md); the Agent tab was the reviews
+only (the thread of reviews, the board, Connect) — and R2 (2026-10-17) removed the tab: the reviews are at `/reviews`, Connect
+is the box on Costs. Three rules since, for every tool: (1) **facts, not opinion** — a
 description says what the tool does, what it takes and what it answers; the steering ("ONE reel only — never a chain of
 generate_video calls", "you are blocked — an unanswered paid question is not a yes", "tell the owner…", "copy only the
 picks", "reuse that vocabulary") went, every fact stayed (a timed-out call keeps running; the 14 s clip cap; the ids);
@@ -29,7 +31,7 @@ instead of 50–140 KB. (3) **short ids everywhere** — `src/lib/mcp/ids.ts`: a
 continue_run / get_job / wait_for_job (and every tool that reads a job by id); two matches are refused in words. The page
 reads: list_trending / list_profiles / list_profile_library (Trending), list_jobs (the Feed — `workflow_run` groups it by
 run, `since` by day; no get_feed needed), list_runs (History), list_characters, list_wardrobe (the Library), list_reviews
-(the Agent tab). A media list with marks is ONE present_review (custom, choice "mark" — docs/REVIEWS.md). The owner's Trending selection
+(`/reviews`). A media list with marks is ONE present_review (custom, choice "mark" — docs/REVIEWS.md). The owner's Trending selection
 reaches the agent as text: Select › **Copy ids** (one id a line) → `get_trending_item {ids}` answers each item compact and
 ready to run (`url` = our storage copy with the store source, `for` = the D14 character, `done_for`, `copies`; gone ids
 under `missing`). The one-page
@@ -50,7 +52,7 @@ Slices: `opus5-changes/2026-10-02-mcp/{auth,read,act}/` (NOTES.md + patch each);
 | `src/lib/mcp/server.ts`, `http.ts` | `buildServer(ctx)` registers every tool module; the fixed instructions ("You operate Realstagram for its owner through these tools. The owner's chat message is the instruction; ask before anything paid you are unsure about.") |
 | `src/app/api/mcp/[token]/route.ts` | POST only (GET/DELETE with a valid token → 405; GET `/api/mcp` → 404); 401 uniform for malformed/unknown/revoked, 403 deactivated, 503 naming the SQL file if the table is missing; `maxDuration 300`; `ctx.deadlineMs = start + 280 s` |
 | `src/app/api/account/api-tokens/route.ts` | session: GET list (masked) / POST create (raw once; `{replace: id}` = rotate) / PATCH cap, in-flight, paused / DELETE revoke |
-| `src/app/(app)/agent/page.tsx`, `src/components/agent/AgentConnect.tsx` | the Connect page |
+| `src/components/costs/ConnectPanel.tsx` (on `/credits`, `#connect`) | the Claude connector box (R2; was the Agent tab's Connect panel) |
 | `src/lib/mcp/tools/*.ts` | the tools (below); `wanJobBuild.ts` (server-side character → pictures, like the Studio's applyCharacter + batch-wan's snapshot), `analyzeClip.ts` (the analyze route's setup), `presign.ts` (the presign route's rules) |
 | `src/middleware.ts` | `/api/mcp` and `/api/mcp/*` pass without a session (the route resolves the token) |
 | `next.config.ts` | `/api/mcp/*` traces ffmpeg + sharp (Vercel) |
@@ -205,7 +207,7 @@ reference is not sent when the face is hidden", slides ≈ 1–2 min each, out o
   `params.via` through the cores' `extraParams` (startCarousel had it; `retryCarouselSlide` gained `opts.extraParams`,
   merged at its claim; Bulk passes it through `submitCarouselItem`'s `start` boundary — no change to the bulk server). The
   in-flight limit counts **a carousel as ONE job** (2026-10-05, Fable: `guard.ts countInFlight` — every in-flight slide row
-  sharing one `params.carousel.id` counts once, `inFlightJobs`; the same helper feeds the Agent page's Status count) until
+  sharing one `params.carousel.id` counts once, `inFlightJobs`; the same helper feeds the connector box's Status count on Costs) until
   its last slide settles. So with `max_in_flight 1` a second carousel waits for the first to settle; **a batch run needs
   `max_in_flight` ≥ the photos you want in parallel** (the app's Bulk runs 2 photos at a time).
 
@@ -434,7 +436,7 @@ typed from those modules) and each imported on first use.
   `via_token` = the token, created since 00:00 UTC, `generation_id` null, `usd > 0` (an `llm` step's call on the app's key; a
   paid step keeps 0 there — its generations row, stamped like any other, carries the money), a head count first and the rows
   only when there are some, read as rows holding only `analysisUsd` so `SpendRow` / `rowSpendUsd` / `sumSpend` are unchanged
-  and the Agent page's per-token figure includes them. A failed read there (the table before phase-ao) counts 0 and is logged
+  and the connector box's per-token figure (Costs) includes them. A failed read there (the table before phase-ao) counts 0 and is logged
   once — the generations read still fails closed. `countInFlight` is unchanged: a run (a batch parent too) is not a job; the
   generations rows its paid steps make are. `continue_run` asks the guard again for what is left of the estimate.
 
@@ -542,8 +544,9 @@ The agent's "show me / let me pick / queue" loop as app-rendered reviews instead
 `src/lib/mcp/tools/reviews.ts` (`registerReviews`, wired in `server.ts`) adds 4 tools → **78 in all** (74 + 4):
 - **`present_review {kind: sources | plan | results | compare | custom, title, character_id?, workflow_id? (a plan: required —
   its Queue runs it), model?, settings? {fields, estimate_usd?, budget_cap_usd?}, items (1–200, one shape per kind), note?}`**
-  → `{review_id, number, url: "/agent/reviews/<id>", status: "waiting"}`. Every shape is checked first (every problem
-  listed, nothing saved). The review shows on the Agent tab (the thread + the board's "Waiting for you").
+  → `{review_id, number, url: "/reviews/<id>", status: "waiting"}` (R2, 2026-10-17; the old `/agent/reviews/<id>` redirects).
+  Every shape is checked first (every problem listed, nothing saved). The review shows at `/reviews` (the board's "Waiting
+  for you"; the count on History's tab).
 - **`get_review {review_id, wait_seconds? ≤ 45}`** → the marks: status, counts, per item the effective decision (a plan: the
   outfit it goes with now, keep_own_clothes, the note; results: yes / no / failed per output — once sent, an unmarked one is
   a no), settings_changes, run_ids, `next`. The wait polls the row (2 s) until the owner acts (marked / queued).
@@ -551,7 +554,7 @@ The agent's "show me / let me pick / queue" loop as app-rendered reviews instead
 - A plan is never queued by a tool: the OWNER presses Queue in the app (one run of the approved items, D16); the run's settle
   makes the plan done and the app presents a Results review for it (`created_by: "app"`).
 - Free, no guard, not stopped by the Agent switch. Gates: `npm run mcp:reviews-golden` (20), `reviews:golden` (69),
-  `agent:ui-golden` (46); the walk `design/showcase/hairline-a1-walk.mjs`.
+  `reviews:ui-golden` (was `agent:ui-golden`; R2: 65); the walks `design/showcase/hairline-a1-walk.mjs`, `hairline-r2-walk.mjs`.
 
 ## Money guards, pre-flight, export, the Library, the agency names (Hairline E3 + E4, 2026-10-12)
 Slice: `opus5-changes/2026-10-12-hairline/e3/` (NOTES.md + PATCH.diff). The engine's side of docs/HAIRLINE_2026-10.md §5.5
@@ -667,6 +670,7 @@ the counts before / after and why: the slice's NOTES.md.
 - No Realtime headlessly: `wait_for_job` / `reconcile` + `get_job` is the poll; the webhook still settles in prod.
 - The standard SDK client waits 60 s per call; `generate_video` can take 30–90 s (analyze + upload). claude.ai's wait is unverified → Daniel's first real call.
 - (2026-10-12, Hairline) `/agent` is the Agent tab now (Thread | Reviews); the Connect page moved into its Connect button.
+- (2026-10-17, R2) The Agent tab is gone: `/agent` → `/reviews` (the board), Connect = the Claude connector box on Costs (`/credits#connect`).
 
 ## Daniel's first run (the paid gate)
-1. `/agent` → Create connector URL → Copy. 2. `claude mcp add --transport http realstagram <url>` (or the claude.ai connector). 3. In a chat: "list my characters" → "show me 3 todo trending reels for Elena" → "generate the first one for Elena at 480p" → the row lands in Studio with `params.via` and is priced on his own key. Fable checks the row + `via` stamp in the DB.
+1. Costs › Claude connector (`/credits#connect`; was `/agent`) → Create connector URL → Copy. 2. `claude mcp add --transport http realstagram <url>` (or the claude.ai connector). 3. In a chat: "list my characters" → "show me 3 todo trending reels for Elena" → "generate the first one for Elena at 480p" → the row lands in Studio with `params.via` and is priced on his own key. Fable checks the row + `via` stamp in the DB.

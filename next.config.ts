@@ -47,9 +47,10 @@ const nextConfig: NextConfig = {
     // runs the workflow route in-process (its module graph loads sharp)
     "/api/trending/outfit-pick": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/trending/copy-run": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    // M1 (2026-10-16, "Do manually"): Prepare trims a long clip (ffmpeg) and runs the workflow route in-process (its module
-    // graph loads sharp); the clip route copies a reel (posters: ffmpeg) — every route under /api/playground
-    "/api/playground": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    // M1 (2026-10-16, "Do manually") → ST1 (2026-10-17, the Studio): Prepare trims a long clip (ffmpeg) and runs the
+    // workflow route in-process (its module graph loads sharp); the clip route copies a reel (posters: ffmpeg) — every
+    // route under /api/studio
+    "/api/studio": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     // H4 addendum (2026-10-14): a new outfit is described on upload — its picture is shrunk for the model (sight.ts
     // modelPictureUrl → sharp); every route under /api/wardrobe
     "/api/wardrobe": [...SHARP_LINUX],
@@ -79,6 +80,17 @@ const nextConfig: NextConfig = {
       { source: "/bulk", destination: "/history", permanent: false },
       { source: "/bulk/:batchId", destination: "/history?run=:batchId", permanent: false },
       { source: "/models", destination: "/playground", permanent: false },
+      // ST1 (2026-10-17): M1's "Do manually" hand-off into the Playground (/playground/<model>?clip=<reel>&character=<id>)
+      // opens the Studio instead — the Playground is the raw catalogue again (round 10 README global change 2)
+      {
+        source: "/playground/:model*",
+        has: [
+          { type: "query", key: "clip", value: "(?<clip>.+)" },
+          { type: "query", key: "character", value: "(?<character>.+)" },
+        ],
+        destination: "/studio?mode=video&reel=:clip&for=:character",
+        permanent: false,
+      },
       // The Library (2026-08-18) and the old Carousels (2026-09-26, with the image pipeline) were removed.
       { source: "/imports", destination: "/feed", permanent: false },
       { source: "/carousels", destination: "/feed", permanent: false },
@@ -86,6 +98,10 @@ const nextConfig: NextConfig = {
       // Board and Describe were removed 2026-10-06.
       { source: "/board", destination: "/feed", permanent: false },
       { source: "/describe", destination: "/feed", permanent: false },
+      // R2 (2026-10-17, Daniel: "remove the agent tab completely"): the reviews moved to /reviews (links Claude already
+      // holds keep working — present_review answered /agent/reviews/<id> before); Connect is a box on Costs now.
+      { source: "/agent", destination: "/reviews", permanent: false },
+      { source: "/agent/reviews/:id", destination: "/reviews/:id", permanent: false },
     ];
   },
 };

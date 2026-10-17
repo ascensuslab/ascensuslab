@@ -4,9 +4,10 @@
 // "Workflows list (`P-Workflows.dc.html`)"): /workflows below 700 px. The shell draws the root strip (logo · the
 // Workflows | Models switch — PhoneStrip's default for this tab · running · search · account) and the tab bar; this is
 // the content between them (it scrolls inside the panel): the search row (a real filter on name + chain; a workflow
-// stays when one of its presets matches, then only the matching presets show) + New (→ the Agent tab: the agent drafts
-// it), "Yours" with each workflow's presets nested, "System" with the lock, the footnote. Rows 64 px (a preset 48),
-// no open look (nothing is open in a list); a row opens the editor, a preset row the editor with that preset.
+// stays when one of its presets matches, then only the matching presets show) + New (→ a blank workflow in the editor,
+// /workflows/new — R2, 2026-10-17: it opened the Agent tab, which went; Claude drafts workflows over MCP), "Yours" with
+// each workflow's presets nested, "System" with the lock, the footnote. Rows 64 px (a preset 48), no open look (nothing
+// is open in a list); a row opens the editor, a preset row the editor with that preset.
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -58,7 +59,7 @@ export function PhoneListView({ lib, names, estimates, q, onQ }: { lib: LibraryA
           </svg>
           <input value={q} placeholder={WF_WORDS.searchWorkflows} aria-label={WF_WORDS.searchWorkflows} onChange={(e) => onQ(e.target.value)} />
         </label>
-        <Link href="/agent" className="new" aria-label={WF_WORDS.newTip}>
+        <Link href="/workflows/new" className="new" aria-label={WF_WORDS.newPhone}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
             <path d="M12 5v14 M5 12h14" />
           </svg>

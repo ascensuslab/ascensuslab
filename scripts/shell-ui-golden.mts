@@ -3,12 +3,14 @@
 // phone bar rendered to a string (react-dom/server — effects never run: what the shell paints first):
 //   A  destOf: every route → the tab it lights (`/`, `/bulk*`, `/credits` light nothing; `/runs*` lights History;
 //      `/models` lights Playground until U4)
-//   B  StripView: the seven tabs in order with their hrefs, the one lit per route (class "on" + aria-current, nothing
-//      else lit), the Agent badge absent at 0 and "3" at 3, "2 running" → History filtered to Running (D13) and nothing
+//   B  StripView: the seven tabs in order with their hrefs (ST1, round 10 §1: Feed · Studio · Workflows · Playground ·
+//      Characters · Trending · History — the Agent gone), the one lit per route (class "on" + aria-current, nothing
+//      else lit; /studio lights Studio, /reviews and the old /agent light History), the reviews badge on History — absent
+//      at 0, "3" at 3 —, "2 running" → History filtered to Running (D13) and nothing
 //      at 0, the field's strings (text, ⌘K, title, aria-label), the logo (title, → /feed, the Realstagram mark), the account
 //      button's letter + its ring only while open, the view-tools slot (empty → nothing inside; a node → rendered)
 //   C  MenuView: the identity, "This week" + the spend → /credits, the key row (label, ····last4, the balance; no key →
-//      "not saved"), the theme seg (System · Light · Dark, the pref checked), Costs → /credits, Connect → /agent,
+//      "not saved"), the theme seg (System · Light · Dark, the pref checked), Costs → /credits, Connect → /credits#connect (R2 moved the box to Costs),
 //      Sign out; no host name in any menu or strip string
 //   D  Palette (A2 filled it, 2026-10-13 — CHANGES §2): the dialog label, the placeholder + the input's label, "esc", the
 //      footer; the groups in order with their labels, the first row selected, ids in mono, the 18 × 32 crop, a failed row
@@ -19,7 +21,8 @@
 //      node, else the route's default: Feed | Trending, Workflows | Models, a 17/600 title — the running link "2" with
 //      aria-label "2 running" → History filtered to Running, hidden at 0; Search + Account 44 × 44), the pushed strip
 //      (Back → the fallback, the title, a meta, a state word or the actions; /credits pushed by default), the TabBar
-//      (the five tabs, Trending → Feed / Models → Workflows, none on a pushed screen, the Agent count only > 0), the
+//      (the five tabs — Feed · Workflows · Studio (the frame + play icon) · History · Characters —, Trending → Feed / Models
+//      → Workflows, none on a pushed screen, the reviews count on History only > 0), the
 //      ActionBar's label rules (count + ≈ price, never a zero), the Sheet (grabber, title, Done, the scrim's label),
 //      the Segmented (links vs buttons, the lit one, the count), the phone account popover (scrim + 300 px menu, the
 //      same contents), the full-screen Search (placeholder, Cancel, Clear only with text, Results; A2: the same groups as
@@ -104,33 +107,33 @@ const tabsOf = (html: string) =>
 
 // ── A · destOf ───────────────────────────────────────────────────────────────────────────────────────────────────────
 {
-  const routes = ["/feed", "/workflows", "/workflows/abc", "/models", "/models?model=x", "/playground", "/characters", "/characters/57ca70db", "/trending", "/history", "/runs", "/runs/fde5da06", "/agent", "/", "/bulk", "/bulk/b1", "/credits", "/feedback"];
-  check("destOf per route", routes.map((r) => destOf(r)), ["feed", "workflows", "workflows", "playground", "playground", "playground", "characters", "characters", "trending", "history", "history", "history", "agent", null, null, null, null, null]);
+  const routes = ["/feed", "/studio", "/studio?mode=carousel", "/workflows", "/workflows/abc", "/models", "/models?model=x", "/playground", "/characters", "/characters/57ca70db", "/trending", "/history", "/runs", "/runs/fde5da06", "/reviews", "/reviews/x", "/agent", "/agent/reviews/x", "/", "/bulk", "/bulk/b1", "/credits", "/feedback", "/studios"];
+  check("destOf per route (ST1: /studio → Studio; the reviews and the old /agent links → History)", routes.map((r) => destOf(r)), ["feed", "studio", "studio", "workflows", "workflows", "playground", "playground", "playground", "characters", "characters", "trending", "history", "history", "history", "history", "history", "history", "history", null, null, null, null, null, null]);
 }
 
 // ── B · the strip ────────────────────────────────────────────────────────────────────────────────────────────────────
 {
-  check("the seven tabs, in order", STRIP_TABS.map((t) => [t.label, t.href]), [
-    ["Feed", "/feed"], ["Workflows", "/workflows"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending", "/trending"], ["History", "/history"], ["Agent", "/agent"],
+  check("the seven tabs, in order (round 10 §1: the Studio next to Feed; no Agent)", STRIP_TABS.map((t) => [t.label, t.href]), [
+    ["Feed", "/feed"], ["Studio", "/studio"], ["Workflows", "/workflows"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending", "/trending"], ["History", "/history"],
   ]);
   const base = { name: "daniel", running: 0 };
   // the lit tab per route, through destOf
   const perRoute: Record<string, string | null> = {};
-  for (const r of ["/feed", "/workflows", "/models", "/characters", "/trending", "/history", "/runs/x", "/agent", "/", "/bulk", "/credits"]) {
+  for (const r of ["/feed", "/studio", "/workflows", "/models", "/characters", "/trending", "/history", "/runs/x", "/reviews", "/agent", "/", "/bulk", "/credits"]) {
     const tabs = tabsOf(render(`strip ${r}`, StripView, { ...base, active: destOf(r) }));
     const lit = tabs.filter((t) => t[2]).map((t) => t[0] as string);
     perRoute[r] = lit.length === 1 ? lit[0] : lit.length === 0 ? null : lit.join("+");
   }
   check("one tab lit per route (class on + aria-current), none on / · /bulk · /credits", perRoute, {
-    "/feed": "Feed", "/workflows": "Workflows", "/models": "Playground", "/characters": "Characters", "/trending": "Trending", "/history": "History",
-    "/runs/x": "History", "/agent": "Agent", "/": null, "/bulk": null, "/credits": null,
+    "/feed": "Feed", "/studio": "Studio", "/workflows": "Workflows", "/models": "Playground", "/characters": "Characters", "/trending": "Trending", "/history": "History",
+    "/runs/x": "History", "/reviews": "History", "/agent": "History", "/": null, "/bulk": null, "/credits": null,
   });
   const feed = render("strip feed", StripView, { ...base, active: "feed" });
   check("rendered tabs: labels + hrefs", tabsOf(feed).map((t) => [t[0], t[1]]), STRIP_TABS.map((t) => [t.label, t.href]));
   check("the badge: absent at 0 (no empty span)", count(feed, "hl-badge"), 0);
-  const three = render("strip badge 3", StripView, { ...base, active: "agent", reviewsWaiting: 3 });
-  check("the badge: 3 on Agent only", [count(three, "hl-badge"), tabsOf(three).find((t) => t[0] === "Agent3")?.[1] ?? null], [1, "/agent"]);
-  check("the badge: inside the Agent link", /<a [^>]*href="\/agent"[^>]*>Agent<span class="hl-badge">3<\/span><\/a>/.test(three), true);
+  const three = render("strip badge 3", StripView, { ...base, active: "history", reviewsWaiting: 3 });
+  check("the badge: 3 on History only (the reviews live there since ST1)", [count(three, "hl-badge"), tabsOf(three).find((t) => t[0] === "History3")?.[1] ?? null], [1, "/history"]);
+  check("the badge: inside the History link; no Agent tab anywhere", [/<a [^>]*href="\/history"[^>]*>History<span class="hl-badge">3<\/span><\/a>/.test(three), /href="\/agent"|>Agent</.test(three)], [true, false]);
   check("running: hidden at 0", [count(feed, "data-strip-running"), text(feed).includes("running")], [0, false]);
   const two = render("strip running 2", StripView, { ...base, active: "feed", running: 2 });
   const runLink = /<a ([^>]*data-strip-running[^>]*)>([\s\S]*?)<\/a>/.exec(two);
@@ -162,7 +165,7 @@ const tabsOf = (html: string) =>
   check("menu: This week + the spend → /credits", /<a class="spend" href="\/credits"><span class="l">This week<\/span><b>\$98\.83<\/b><svg/.test(menu), true);
   check("menu: the key row (label, ····last4, the balance)", /<button type="button" class="key" data-acct-key="k1"><span class="l">Atlas key<\/span><span class="m">····f3a1<\/span><span class="hl-spacer"><\/span><b data-acct-key-balance="true" title="balance">\$16\.34<\/b><\/button>/.test(menu), true);
   check("menu: the theme seg, the pref checked", [...menu.matchAll(/<button type="button" role="radio" aria-checked="(true|false)"[^>]*>(\w+)<\/button>/g)].map((m) => [m[2], m[1]]), [["System", "false"], ["Light", "true"], ["Dark", "false"]]);
-  check("menu: the rows", [/<a href="\/credits">Costs<\/a>/.test(menu), /<a href="\/agent">Connect<\/a>/.test(menu), /<button type="button" class="dim">Sign out<\/button>/.test(menu)], [true, true, true]);
+  check("menu: the rows", [/<a href="\/credits">Costs<\/a>/.test(menu), /<a href="\/credits#connect">Connect<\/a>/.test(menu), /<button type="button" class="dim">Sign out<\/button>/.test(menu)], [true, true, true]);
   check("menu: the strings in order", t, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkCostsConnectSign out");
   const nokey = render("menu no key", MenuView, { name: "daniel", email: null, spend: "$—", keyLast4: null, themePref: "system" });
   check("menu: no key → \"not saved\", no balance; no email line", [text(nokey).includes("Atlas keynot saved"), count(nokey, "data-acct-key-balance"), count(nokey, "daniel@")], [true, 0, 0]);
@@ -227,7 +230,7 @@ const GROUPS: Group[] = [
   check("phone strip: Trending lit on /trending", segOf(trSw).filter((x) => x[2]).map((x) => x[0]), ["Trending"]);
   const wfSw = strip(rootTitleOf("playground"));
   check("phone strip: the Workflows | Models switch, Models lit on /models", [/aria-label="Workflows or Models"/.test(wfSw), segOf(wfSw).filter((x) => x[1] === "/workflows" || x[1] === "/models")], [true, [["Workflows", "/workflows", false], ["Models", "/models", true]]]);
-  check("phone strip: a 17/600 title on the other roots", ["agent", "history", "characters", null].map((d) => { const t = strip(rootTitleOf(d)); return /<span class="hl-ptitle">([^<]+)<\/span>/.exec(t)?.[1] ?? null; }), ["Agent", "History", "Characters", null]);
+  check("phone strip: a 17/600 title on the other roots (the Studio's default until its page puts the Video ∣ Carousel switch)", ["studio", "history", "characters", null].map((d) => { const t = strip(rootTitleOf(d)); return /<span class="hl-ptitle">([^<]+)<\/span>/.exec(t)?.[1] ?? null; }), ["Studio", "History", "Characters", null]);
   const own = strip(h("nav", { className: "mine" }, "Thread | Reviews 8"));
   check("phone strip: a page's switch node replaces the default", /<nav class="mine">Thread \| Reviews 8<\/nav>/.test(own), true);
   check("phone strip: the glass on a child span; logo → /feed; Search + Account", [
@@ -263,16 +266,17 @@ const GROUPS: Group[] = [
   // the tab bar
   const bar = render("tab bar", TabBar, { active: "history" });
   const tabs = [...bar.matchAll(/<a ([^>]*)>[\s\S]*?<span class="l">([\s\S]*?)<\/span><\/a>/g)].map((m) => [text(m[2]), /href="([^"]+)"/.exec(m[1])?.[1], /class="on"/.test(m[1])]);
-  check("tab bar: Feed · Workflows · Agent · History · Characters, History lit", tabs, [
-    ["Feed", "/feed", false], ["Workflows", "/workflows", false], ["Agent", "/agent", false], ["History", "/history", true], ["Characters", "/characters", false],
+  check("tab bar: Feed · Workflows · Studio · History · Characters, History lit (round 10 §1: the Studio in the middle)", tabs, [
+    ["Feed", "/feed", false], ["Workflows", "/workflows", false], ["Studio", "/studio", false], ["History", "/history", true], ["Characters", "/characters", false],
   ]);
+  check("tab bar: the Studio's icon — a 17 × 13 frame with a play triangle (round 10 §1)", bar.includes('<path d="M3.5 5.5h17v13h-17z M10 9.25v5.5l4.75-2.75z"></path>'), true);
   check("tab bar: 22 px icons, the glass span", [count(bar, 'width="22" height="22"'), /<nav class="hl-tabbar" aria-label="Tabs"><span class="hl-glass up" aria-hidden="true"><\/span>/.test(bar)], [5, true]);
-  check("tab bar: no Agent count at 0", count(bar, 'class="n"'), 0);
-  const bar1 = render("tab bar 1", TabBar, { active: "agent", reviewsWaiting: 1 });
-  check("tab bar: the Agent label carries the count", /<span class="l">Agent<span class="n">1<\/span><\/span>/.test(bar1), true);
+  check("tab bar: no count at 0", count(bar, 'class="n"'), 0);
+  const bar1 = render("tab bar 1", TabBar, { active: "studio", reviewsWaiting: 1 });
+  check("tab bar: the History label carries the reviews count; the Studio lit", [/<span class="l">History<span class="n">1<\/span><\/span>/.test(bar1), /class="on" aria-current="page" data-tab="studio"/.test(bar1)], [true, true]);
   check("tab bar: the lit tab per route (Trending → Feed, Models → Workflows, a pushed screen → none)", [
-    phoneTabOf("feed"), phoneTabOf("trending"), phoneTabOf("workflows"), phoneTabOf("playground"), phoneTabOf("agent"), phoneTabOf("history"), phoneTabOf("characters"), phoneTabOf(null), phoneTabOf("feed", true),
-  ], ["feed", "feed", "workflows", "workflows", "agent", "history", "characters", null, null]);
+    phoneTabOf("feed"), phoneTabOf("trending"), phoneTabOf("workflows"), phoneTabOf("playground"), phoneTabOf("studio"), phoneTabOf("history"), phoneTabOf("characters"), phoneTabOf(null), phoneTabOf("feed", true),
+  ], ["feed", "feed", "workflows", "workflows", "studio", "history", "characters", null, null]);
   const none = render("tab bar none", TabBar, { active: null });
   check("tab bar: nothing lit on Costs", count(none, 'class="on"'), 0);
 

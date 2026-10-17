@@ -26,6 +26,8 @@ export const WF_WORDS = {
   tabNodes: "Nodes",
   searchWorkflows: "Search workflows",
   newTip: "New workflow · the agent drafts it",
+  /** the phone list's "+" (R2, 2026-10-17: it opened the Agent tab, which went — now a blank workflow in the editor) */
+  newPhone: "New workflow",
   yours: "Yours",
   system: "System",
   presetRowTip: "Preset · this workflow with these values",

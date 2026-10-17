@@ -119,3 +119,43 @@ a.co-row:hover .n{text-decoration:underline}
 .cp-csvb{appearance:none;width:100%;height:44px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;
   align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;cursor:pointer}
 .cp-csvb:disabled{opacity:.35;cursor:default}
+
+/* ── the Claude connector (R2, 2026-10-17 — the Agent tab's Connect panel moved here: ConnectPanel.tsx). The box sits
+   under Keys on the same .co-keys frame; its title row as Keys' ("Claude connector" + Connected / Off); the panel's four
+   sections two a row (one on the phone). The cn-* rules are the panel's, moved from agent.css unchanged. ── */
+.co-connect .cn-head{display:flex;align-items:baseline;gap:8px;margin-bottom:12px}
+.co-connect .cn-head .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
+.cn-word{font-size:12.5px;color:var(--m-mute)}
+.cn-word.on{color:var(--m-ink);font-weight:500}
+.cn-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 40px;max-width:980px;align-items:start}
+.cn-grid>.cn-row{grid-column:1/-1}
+.cn-sec{display:flex;flex-direction:column;gap:8px}
+.cn-sec>.l{font-size:11px;font-weight:600;color:var(--m-faint)}
+.cn-row{display:flex;align-items:center;gap:8px;min-width:0}
+.cn-url{flex:1;min-width:0;height:30px;padding:0 10px;border-radius:6px;background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:flex;align-items:center;font-family:var(--font-num);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;outline:none;color:var(--m-ink)}
+.cn-btn{appearance:none;height:30px;padding:0 12px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;
+  font-weight:500;cursor:pointer;white-space:nowrap;flex:none;color:var(--m-ink)}
+.cn-btn:hover{background:var(--m-glass-2)}
+.cn-btn.pri{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none;font-weight:600}
+.cn-btn:disabled{opacity:.35;cursor:default}
+.cn-dim{font-size:12px;line-height:1.45;color:var(--m-mute)}
+.cn-code{display:block;padding:8px 10px;border-radius:6px;background:var(--m-sel);font-family:var(--font-num);font-size:11.5px;line-height:1.5;overflow-wrap:anywhere}
+.cn-kv{display:flex;align-items:center;gap:8px;min-height:28px;font-size:12.5px}
+.cn-kv>span:first-child{color:var(--m-mute);flex:1}
+.cn-kv b{font-weight:500;font-variant-numeric:tabular-nums}
+.cn-kv input{width:84px;height:28px;padding:0 8px;border:0;border-radius:6px;background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2);text-align:right;
+  font:inherit;font-size:12.5px;color:var(--m-ink);outline:none}
+.cn-tog{appearance:none;width:34px;height:20px;border:0;border-radius:10px;background:var(--m-edge-2);position:relative;cursor:pointer;padding:0}
+.cn-tog::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:8px;background:var(--m-solid);transition:left .15s}
+.cn-tog.on{background:var(--m-btn)}
+.cn-tog.on::after{left:16px;background:var(--m-on-btn)}
+.cn-link{appearance:none;border:0;background:transparent;padding:0;font:inherit;font-size:12.5px;color:var(--m-ink);text-decoration:underline;cursor:pointer}
+.co-keys.cp-keys.co-connect .cn-grid{grid-template-columns:minmax(0,1fr);gap:18px}
+.cp-page .cn-dim{font-size:13px}
+.cp-page .cn-btn,.cp-page .cn-url{height:36px}
+.cp-page .cn-kv input{height:36px;font-size:16px}
+.cp-page .cn-kv{min-height:44px;font-size:14px}
+.cp-page .cn-tog{width:44px;height:26px;border-radius:13px}
+.cp-page .cn-tog::after{width:22px;height:22px;border-radius:11px}
+.cp-page .cn-tog.on::after{left:20px}

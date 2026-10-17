@@ -75,7 +75,8 @@ export function rootTitleOf(dest: StripDest | null): ReactNode {
       />
     );
   }
-  const title = dest === "agent" ? "Agent" : dest === "history" ? "History" : dest === "characters" ? "Characters" : null;
+  // ST1 (2026-10-17): the Studio's default title (its page puts the Video ∣ Carousel switch here — round 10 CHANGES §9)
+  const title = dest === "studio" ? "Studio" : dest === "history" ? "History" : dest === "characters" ? "Characters" : null;
   return title ? <span className="hl-ptitle">{title}</span> : null;
 }
 

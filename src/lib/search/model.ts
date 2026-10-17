@@ -222,7 +222,8 @@ export const HREF = {
   barRun: (uuid: string, item?: string | null) => `/history?run=${uuid}${item ? `&item=${item}` : ""}`,
   /** "c-005" / "p-041" under its run (a short id or a child's uuid resolves server-side: resolveRun.ts) */
   output: (runUuid: string, item: string) => `/history/${runUuid}/${item}`,
-  review: (id: string) => `/agent/reviews/${id}`,
+  /** R2 (2026-10-17): the reviews moved from the Agent tab to /reviews */
+  review: (id: string) => `/reviews/${id}`,
   workflow: (ref: string) => `/workflows/${encodeURIComponent(ref)}`,
   character: (id: string) => `/characters/${id}`,
   profile: (handle: string, network?: string | null) => `/trending?profile=${encodeURIComponent(handle)}${network ? `&network=${encodeURIComponent(network)}` : ""}`,

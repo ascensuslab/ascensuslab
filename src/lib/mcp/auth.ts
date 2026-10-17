@@ -2,7 +2,7 @@
 // A token = "rs_" + 32 base64url characters (24 random bytes, 192 bits) and lives in the MCP URL's path
 // (https://www.realstagram.ai/api/mcp/<token>, claude.ai's "no auth" connector). It is shown ONCE, in the
 // create answer; the table keeps its sha256 (hex) and a hint ("rs_8f3k…q2Lw": 8 of the 32 characters, 144
-// bits stay secret) for the Agent page's masked URL. Every MCP request re-reads its row, so a revoke, a
+// bits stay secret) for the Claude connector box's masked URL (Costs). Every MCP request re-reads its row, so a revoke, a
 // pause or a deactivated account takes effect on the very next request.
 // Server only (the service-role client). Every function takes the admin client last; absent = a new one
 // (scripts/mcp-golden.mts passes a fake).
@@ -51,7 +51,7 @@ export function newRawToken(): string {
 export function hashToken(raw: string): string {
   return createHash("sha256").update(raw, "utf8").digest("hex");
 }
-/** What the Agent page shows of a token later: "rs_" + its first 4 and last 4 characters. */
+/** What the Claude connector box (Costs) shows of a token later: "rs_" + its first 4 and last 4 characters. */
 export function tokenHint(raw: string): string {
   return `${TOKEN_PREFIX}${raw.slice(TOKEN_PREFIX.length, TOKEN_PREFIX.length + 4)}…${raw.slice(-4)}`;
 }
@@ -86,7 +86,7 @@ export type TokenInfo = {
   maxInFlight: number | null;
   paused: boolean;
 };
-/** A token as the Agent page shows it: + what its jobs spent or committed since 00:00 UTC. */
+/** A token as the Claude connector box (Costs) shows it: + what its jobs spent or committed since 00:00 UTC. */
 export type TokenView = TokenInfo & { spentTodayUsd: number };
 
 type TokenRow = {
@@ -255,7 +255,7 @@ export async function createToken(
 }
 
 /**
- * "New token" on the Agent page: a fresh token with the old one's name, cap, in-flight limit and switch,
+ * "New token" in the Claude connector box (Costs): a fresh token with the old one's name, cap, in-flight limit and switch,
  * THEN the old one revoked (the new raw token is in hand first, so a failed revoke never loses it —
  * `oldRevoked: false` says the old one still works). 404 when `oldId` is not a live token of the user's.
  */

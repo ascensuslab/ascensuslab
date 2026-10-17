@@ -43,7 +43,7 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, fileMetaOf, type LbDownload, type LbItem, type LbPick, type LbVariant } from "@/components/lightbox/lightboxModel";
 import { CopyButton, MakingCaption, MakingFor, MakingSheet, type Making } from "@/components/trending/copy/TrendingMaking";
-import { DoManuallyPhone } from "@/components/trending/copy/DoManually";
+import { DoManuallyPhone, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
 
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
@@ -159,6 +159,8 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   const picked = !!pick && pick.picked(item.key);
   const cmp = compare && !!source;
   const mk = trend && making?.ready ? making : null;
+  // ST1: a trending carousel post's details sheet carries the Studio row too (Carousel mode, its first photo)
+  const photoTarget = trend && !mk ? manualTargetOf(item, null) : null;
   return (
     <section className="plb-root" role="dialog" aria-modal="true" aria-label={item.id} data-lightbox data-phone>
       <span className="plb-ground" aria-hidden="true" />
@@ -287,8 +289,8 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             <MakingFor m={mk} phone />
           </div>
           <span className="note">{LB_COPY.noteTrending}</span>
-          {/* M1 (2026-10-16): Do manually… above Download original */}
-          <DoManuallyPhone m={mk} />
+          {/* ST1 (2026-10-17, round 10 §8): Do manually in the Studio, above Download original */}
+          {mk.reel && <DoManuallyPhone target={{ kind: "reel", id: mk.reel.id }} forChar={mk.forChar} />}
           <button type="button" className="dl ol" onClick={download}>
             <Svg size={15} d={I_DOWN} sw={2.2} />
             {LB_COPY.download}
@@ -323,6 +325,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             ))}
           </div>
           <span className="note">{LB_COPY.noteTrending}</span>
+          {photoTarget && <DoManuallyPhone target={photoTarget} forChar={making?.forChar ?? null} />}
           <button type="button" className="dl" onClick={download}>
             <Svg size={16} d={I_DOWN} sw={2} />
             {LB_COPY.download}

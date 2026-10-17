@@ -1,7 +1,8 @@
 # Reviews — the agent's "show me / let me pick / queue" loop, rendered by the app (Hairline A1, 2026-10-12)
 
 The agent no longer writes HTML pages for Daniel to click through (docs/HAIRLINE_2026-10.md §5). It **presents a
-review** — JSON in one of five shapes — and the app renders it on the **Agent** tab; Daniel marks it there and presses its
+review** — JSON in one of five shapes — and the app renders it at **`/reviews`** (the Agent tab until R2, 2026-10-17 — the
+tab went; the strip lights History for `/reviews*`); Daniel marks it there and presses its
 one button; the agent reads the marks back and acts. The four MCP tools serve Claude over MCP (the in-app agent, A3, was
 retired 2026-10-15 — docs/AGENT.md). Design: round 7 `design/handoff-agent-2026-10-12/CHANGES.md` §4–§6, the phone package §2–§3. Slice
 log: `opus5-changes/2026-10-12-hairline/a1/NOTES.md`.
@@ -9,7 +10,7 @@ log: `opus5-changes/2026-10-12-hairline/a1/NOTES.md`.
 ## The loop, for an agent (ten lines)
 1. Gather what Daniel asked for (sources, a plan, the outputs of a run).
 2. `present_review({kind, title, character_id, workflow_id?, model?, settings?, items, note})` → `{review_id, number, url}`.
-3. Tell Daniel "Plan 3 is ready" (the Agent tab's count and its "Waiting for you" column show it too).
+3. Tell Daniel "Plan 3 is ready" (the waiting count on History's tab and the board's "Waiting for you" column show it too).
 4. `get_review({review_id, wait_seconds: 45})` — call again while `status` is `waiting`: **you are blocked**; an
    unanswered paid question is not a yes.
 5. `marked` (Sources / Results / Compare / Custom: Daniel pressed Send) → act on `items[].decision` / `pick` / `rank` /
@@ -28,7 +29,7 @@ results | compare | custom · `title` · `character_id` (null) · `workflow_id` 
 `settings` jsonb · `items` jsonb (the typed items) · `decisions` jsonb · `status` waiting | marked | queued | done |
 cancelled · `run_ids` text[] · `note` · `created_by` agent | app · `created_at` · `updated_at` · `marked_at` ·
 `locked_at`. RLS select-own; writes service-role (the routes + the MCP). Indexes: (user_id, status, created_at desc),
-unique (user_id, kind, number), GIN (run_ids). In the Realtime publication (the Agent tab follows its rows live).
+unique (user_id, kind, number), GIN (run_ids). In the Realtime publication (`/reviews` follows its rows live).
 
 ## Settings (the strip, shown once)
 `{ fields: [{ key, label, kind: "seg" | "value" | "text", options?, value, reprices?: true }], estimate_usd?, budget_cap_usd? }`
@@ -100,7 +101,7 @@ button "Send N marks". `decisions.items[key].decision` = `good` | `fix` | `skip`
 ## The tools (`src/lib/mcp/tools/reviews.ts`)
 | Tool | Takes | Answers |
 |---|---|---|
-| `present_review` | kind, title, character_id?, workflow_id? (required for a plan), model?, settings?, items (1–200), note? | `{review_id, number, url: "/agent/reviews/<id>", status: "waiting"}`; bad shapes → every problem in words, nothing saved |
+| `present_review` | kind, title, character_id?, workflow_id? (required for a plan), model?, settings?, items (1–200), note? | `{review_id, number, url: "/reviews/<id>", status: "waiting"}`; bad shapes → every problem in words, nothing saved |
 | `get_review` | review_id, wait_seconds? ≤ 45 | the review: status, counts {to_mark, yes, no, failed, total}, estimate_usd (a plan), settings_changes, items with the effective marks (a plan: the outfit it goes with now / keep_own_clothes), run_ids, `next` |
 | `list_reviews` | status?, kind?, limit ≤ 50, cursor? | `{reviews: [{review_id, number, kind, title, status, counts, run_ids, created_by, created_at}], next_cursor}` |
 | `close_review` | review_id, status done / cancelled, run_ids? | `{review_id, status, run_ids}` |
@@ -108,7 +109,7 @@ All free; not stopped by the Agent switch (no spend). A queued plan closes on re
 
 ## Routes (`src/app/api/reviews/`)
 - `GET /api/reviews?status&kind&cursor&limit` → `{reviews, names {characters, workflows, runs}, next_cursor, tools}` (`tools` =
-  the MCP server's live tool count, the Connect button's "Connected · N tools").
+  the MCP server's live tool count — the Agent tab's Connect button showed it; no UI reads it since R2).
 - `GET /api/reviews/[id]` → `{review, names}`.
 - `PATCH /api/reviews/[id]` `{items?: {key: mark | null}, settings_changes?}` while waiting (409 once locked); merged over
   the row's version (`updated_at`) — a clash merges again; the client sends one PATCH at a time.
@@ -137,6 +138,11 @@ once (a Results review holding that run id). In trigger mode, and for a run that
 - The lightbox (`variant: "review"` + `pick`): "Pick" / "Picked ✓" in the top bar and the panel's first row, Space toggles,
   ← → in the review's order, Esc back with the marks; the strip rings the picks; the phone's action bar carries it.
 
-## The UI (`src/components/agent/`)
-`/agent` = the tab (Thread; `?view=reviews` = the board), `/agent/reviews/[id]` = an opened review. See the slice NOTES
-for every decision the design left open (the empty tab, Connect, the per-item tools, the over-cap line, the phone).
+## The UI (`src/components/reviews/`)
+`/reviews` = the board (`ReviewsBoard.tsx`: by state, newest first, Any kind / Any character; empty: "No reviews yet" +
+Connect → `/credits#connect`; the phone: a pushed screen, Back → History), `/reviews/[id]` = an opened review
+(`ReviewPage.tsx` + `templates.tsx`; Back / "Reviews" / Esc → `/reviews`). **R2 (2026-10-17, Daniel: "remove the agent tab
+completely"):** the Agent tab's Thread, its Thread | Reviews switch and the Connect button went; `/agent` → `/reviews` and
+`/agent/reviews/:id` → `/reviews/:id` redirect (next.config.ts); Connect is the "Claude connector" box on Costs
+(`src/components/costs/ConnectPanel.tsx`). Slice logs: `opus5-changes/2026-10-12-hairline/a1/NOTES.md` (every decision the
+design left open), `opus5-changes/2026-10-17-agent-tab/NOTES.md` (R2).

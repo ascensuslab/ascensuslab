@@ -68,7 +68,7 @@ function Frame({ account, children }: { account: { name: string; email: string |
   const pathname = usePathname() ?? "/";
   const slots = usePhoneSlots();
   const pushed = !!(slots.pushed ?? pushedOf(pathname));
-  // A1: the Agent tab's count = the reviews waiting for the user (live)
+  // A1: the reviews waiting for the user (live) — History's count since ST1 (the Agent tab is gone; /reviews lights History)
   const waiting = useReviewsWaiting();
   return (
     <div className="st-app" data-tabbar={slots.tabBarHidden ? "off" : undefined}>

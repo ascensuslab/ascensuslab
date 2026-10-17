@@ -1,6 +1,6 @@
 # Realstagram over MCP — the cheat sheet (R1, 2026-10-15)
 
-One line per tool, 80 tools. Connect: the Agent tab › Connect (the URL `https://www.realstagram.ai/api/mcp/<token>`).
+One line per tool, 80 tools. Connect: Costs › Claude connector (`/credits#connect`; the account menu's Connect — the URL `https://www.realstagram.ai/api/mcp/<token>`).
 The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs/WORKFLOWS.md (the engine).
 
 **The three things that matter**
@@ -65,14 +65,14 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 - `plan_carousel` — a carousel's slides and price, free · `generate_carousel` $ · `carousel_again` $ · `retry_carousel_slide` $.
 - `create_carousel_batch` — a batch of photos × one character, nothing sent · `run_carousel_batch` $ · `cancel_carousel_batch`.
 - `run_workflow` $ — a workflow (builtin:video, builtin:seedance, …, yours or a definition); `items` = a batch; `dry_run` prices it; `stop_after` pauses.
-- "Do manually" (the Playground's Prepare) for the agent: `run_workflow` with `stop_after: "prompt"` (Video · Wan 3.0) or `"settings"` (Seedance 2.5) → `get_run` → the prompt + references into `run_model`; `cancel_run` the paused one.
+- The Studio's Prepare for the agent (docs/STUDIO.md): `run_workflow` with `stop_after: "prompt"` (Video · Wan 3.0) or `"settings"` (Seedance 2.5) → `get_run` → edit the prompt → `run_workflow` again with `promptOverride` (+ `analyze: false` for Wan) → `cancel_run` the paused one.
 - `run_preset` $ — a saved preset, with overrides.
 - `continue_run` $ — the rest of a paused run.
 - `cancel_run` — stops a run (`confirm: true`); jobs already sent finish and are billed.
 - `validate_workflow` · `save_workflow` · `delete_workflow` · `restore_workflow` · `export_workflow` · `import_workflow` · `save_preset` — write and keep workflows.
 
 ## Review
-- `present_review` — a page on the Agent tab: sources to pick, a plan to approve (its Queue starts the run), results, before / after, or a custom list — e.g. **a media list with marks**: items `{url, poster, label, pair: {url, poster}, note}` → Good · Needs fix · Skip + a note each, the source beside the result, sound on hover.
+- `present_review` — a page at `/reviews/<id>` (the board `/reviews`): sources to pick, a plan to approve (its Queue starts the run), results, before / after, or a custom list — e.g. **a media list with marks**: items `{url, poster, label, pair: {url, poster}, note}` → Good · Needs fix · Skip + a note each, the source beside the result, sound on hover.
 - `get_review` — the owner's marks (waits ≤ 45 s); a mark list answers `{key, label, mark, note}` per item.
 - `list_reviews` · `close_review` — the reviews; mark one done / cancelled.
 - `mark_sent` · `set_job_note` — "sent" and "why" on finished jobs.
