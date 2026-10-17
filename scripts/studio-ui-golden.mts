@@ -25,6 +25,11 @@
 //   R  (ST2) the Carousel: the plan rules → the count and the price (carousel-plan.json's three examples), the tiles' states,
 //      the poses before / after, the stage states, the declined slot + Retry, the zip, what Run and a Retry send, the photo
 //      and face, the panes rendered (desktop + the phone's Plan and Stage tabs)
+//   S  (ST3) the Image mode: the switch's three segments, the pins to builtins/image.ts, Head · Body · Expressions for kind
+//      image, Clothing (Pick… ∣ None; her default outfit's rule), Extras (≤ 5, their <imageN>), the price at each steps /
+//      batch, Prepare's and Run's bodies, the prepared answer, the status block, the stage, Reuse, the shared photo, the
+//      panes rendered (desktop + the phone's tabs)
+//   V  (ST3 scope extension) Video · Props (≤ 6, labelled) and Background (Wan only): the @ order, the bodies, the chips
 //   npm run studio:ui-golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import { readFileSync, existsSync } from "node:fs";
 import { createElement as h, type ReactElement } from "react";
@@ -51,7 +56,7 @@ const StMod = await import("@/components/studio/useStudio");
 const St = ((StMod as unknown as { default?: typeof StMod }).default ?? StMod) as typeof StMod;
 const VideoMode = comp(await import("@/components/studio/VideoMode"));
 const EdMod = await import("@/components/studio/PromptEditor");
-const promptHtml = named<(t: string, p: string | null, s: Record<string, unknown>, e: string) => string>(EdMod, "promptHtml");
+const promptHtml = named<(t: string, p: string | null, s: Record<string, unknown>, e: string, byTok?: Record<string, { thumb: string | null; title: string }> | null) => string>(EdMod, "promptHtml");
 const CM = await import("@/components/trending/copy/copyModel");
 const { definition: WAN_DEF } = await import("@/lib/workflows/builtins/video");
 const { definition: SD_DEF, SEEDANCE_LLM } = await import("@/lib/workflows/builtins/seedance");
@@ -643,6 +648,256 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   const cwords = JSON.stringify(CV.CAROUSEL_COPY) + JSON.stringify(CV.STYLE_COPY);
   check("R every step names its model; no host name; free never shown in the Carousel's words", [/atlas|openrouter|runpod/i.test(cwords), /\$0(\.0+)?(?![.\d])/.test(cwords), /\bfree\b/i.test(cwords)], [false, false, false]);
   check("R the docs: STUDIO.md has the Carousel; CAROUSELS.md points at the Studio", [/^## Carousel/m.test(readFileSync("docs/STUDIO.md", "utf8")), /Studio/.test(readFileSync("docs/CAROUSELS.md", "utf8"))], [true, true]);
+}
+
+// ── S ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// (ST3, 2026-10-17 — the Image mode: a Qwen 2.1 swap by hand; opus5-changes/2026-10-17-studio/st3/BRIEF.md §2)
+section("S the Image mode (ST3 — the brief §1)");
+{
+  const IV = await import("@/components/studio/imageView");
+  const ImMod = await import("@/components/studio/useImage");
+  const Im = ((ImMod as unknown as { default?: typeof ImMod }).default ?? ImMod) as typeof ImMod;
+  const ImageMode = comp(await import("@/components/studio/ImageMode"));
+  const PageMod = await import("@/components/studio/StudioPage");
+  const ModeSwitch = named<AnyComp>(PageMod, "ModeSwitch");
+  const { definition: IMG_DEF } = await import("@/lib/workflows/builtins/image");
+  const { estSwapUsd } = await import("@/lib/pricing");
+  const PS = await import("@/components/studio/photoShare");
+  const PH = `https://storage.realstagram.ai/uploads/${U}/photos/car-selfie.jpg`;
+  const RUNI = "9b1c0000-0000-4000-8000-0000000000a1";
+  const OUT = (k: number) => `https://storage.realstagram.ai/swaps/${U}/${RUNI}/output_${k}.png`;
+  const PHOTO = { url: PH, source: "history" as const, id: "abc#1", title: "Elena/Valentine", runId: "3c900000-0000-4000-8000-000000000001", characterId: ELENA };
+  const OUTFIT = { id: "0f000000-0000-4000-8000-000000000001", url: "https://storage.realstagram.ai/wardrobe/u/outfit.png", name: "Red dress" };
+
+  // the switch
+  const sw = renderToStaticMarkup(h(ModeSwitch as never, { mode: "image" } as never));
+  check("S the switch's three segments Video ∣ Image ∣ Carousel (links), Image lit; ?mode=image reads back with its photo + for", [
+    [...sw.matchAll(/data-mode-link="(\w+)"[^>]*>(\w+)</g)].map((m) => `${m[1]}:${m[2]}`), /class="on" aria-current="page" data-mode-link="image"/.test(sw) || /aria-current="page"[^>]*data-mode-link="image"/.test(sw),
+    SV.readStudioParams(`?mode=image&photo=history%3Aabc%231&for=${ELENA}`), SV.studioImageHref("history", "abc#1", ELENA), SV.readStudioParams("?photo=trending:-1004:1").mode,
+  ], [["video:Video", "image:Image", "carousel:Carousel"], true, { mode: "image", reel: null, for: ELENA, photo: { source: "history", id: "abc#1" } }, `/studio?mode=image&photo=history%3Aabc%231&for=${ELENA}`, "carousel"]);
+
+  // pinned to the built-in
+  const swap = IMG_DEF.steps.find((s) => s.kind === "gpu")!;
+  const inp = (k: string) => IMG_DEF.inputs.find((i) => i.key === k)!;
+  check("S pinned to builtins/image.ts: Prepare stops after `final` (prepareStopOf finds the gpu step); its worker; Steps 20/40/60/80 default 80; Batch 1–3; Extras ≤ 5; LUT 0–1 · 0.3; Size 0.25–2.5; the notes ≤ 2000", [
+    PV.prepareStopOf(IMG_DEF), IV.IMAGE_STOP, swap.with?.worker === IV.IMAGE_WORKER, inp("steps").options, inp("steps").default, [inp("batch").min, inp("batch").max], inp("extras").maxItems,
+    [inp("lutStrength").min, inp("lutStrength").max, inp("lutStrength").default], [inp("megapixels").min, inp("megapixels").max], inp("task").maxLength,
+  ], ["final", "final", true, [...IV.STEP_OPTIONS], IV.IMAGE_DEFAULTS.steps, [1, 3], IV.EXTRAS_MAX, [0, 1, IV.IMAGE_DEFAULTS.lut], [IV.SIZE_RANGE.min, IV.SIZE_RANGE.max], IV.TASK_MAX]);
+  check("S the named preparation steps cover the definition's keys; the writer's model is the definition's (Gemini 3.8 Flash)", [
+    IV.IMAGE_PREP_STEPS.flatMap((g) => g.keys).filter((k) => !IMG_DEF.steps.some((s) => s.key === k)), IV.IMAGE_PREP_STEPS[1].model === getLlmModel(MODELS.swapPrompt)?.name,
+    IV.imagePrepStepsOf([{ key: "who", title: "Character", status: "done" }, { key: "message", title: "m", status: "done" }, { key: "write", title: "Write the prompt", status: "running" }]).map((x) => x.text),
+  ], [[], true, ["Character ✓", "Write the prompt · Gemini 3.8 Flash…", "Final prompt"]]);
+
+  // the defaults for kind image
+  const ids2 = (p: Record<string, { assetId: string | null } | undefined>) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v?.assetId]));
+  const TG = JSON.parse(JSON.stringify(ELENA_C));
+  TG.assets.face[0].for_use = "image";
+  TG.assets.body[1].for_use = "qwen21-bfs";
+  TG.assets.expressions[5].for_use = "video";
+  check("S Head · Body · Expressions: Elena (all any) → ★ in each; tagged `image` → wins; tagged with the worker (qwen21-bfs) → wins; a `video` tag never wins for a swap", [
+    ids2(IV.imageDefaultPicks(ELENA_C as never)), ids2(IV.imageDefaultPicks(TG)), IV.IMAGE_COPY.roles, IV.IMAGE_TAGS,
+  ], [{ face: "f23", body: "b45", expressions: "e46" }, { face: "f44", body: "b5f", expressions: "e46" }, { face: "Head", body: "Body", expressions: "Expressions" }, { photo: "<image1>", face: "<image2>", body: "<image3>", expressions: "<image4>" }]);
+
+  // the clothing
+  check("S Clothing: None (default) sends outfitId null = no outfit picture, even with her ★ default (the run reader keeps the explicit null); Pick… sends the outfit's id", [
+    IV.clothingOf({ mode: "none", byHand: null }, null), IV.clothingOf({ mode: "pick", byHand: OUTFIT }, null).outfitId, IV.clothingOf({ mode: "none", byHand: null }, OUTFIT).fromDefault,
+    IV.clothingLineOf({ mode: "none", byHand: null }, null).line, IV.clothingLineOf({ mode: "none", byHand: null }, OUTFIT).line, IV.clothingLineOf({ mode: "pick", byHand: OUTFIT }, null).head, IV.clothingLineOf({ mode: "pick", byHand: null }, null).line,
+  ], [{ sent: null, outfitId: null, fromDefault: false }, OUTFIT.id, false, "No outfit picture: she wears what the person in the photo wears.",
+    "No outfit picture: she wears what the person in the photo wears.", "Picked · Red dress", "Pick an outfit from her wardrobe in the Library."]);
+
+  // the extras
+  let ex: { url: string; name: string }[] = [];
+  for (let i = 0; i < 7; i++) ex = IV.withExtra(ex, { url: `${PH}.x${i}.png`, name: `x${i}` });
+  check("S Extras: at most 5 (a sixth refused, a duplicate refused); each labelled with its <imageN> — after the clothing when it goes; the add buttons go at 5", [
+    ex.length, IV.withExtra(ex.slice(0, 2), ex[0]).length, IV.extraTilesOf(ex.slice(0, 2), false).tiles.map((t) => t.tag), IV.extraTilesOf(ex.slice(0, 2), true).tiles.map((t) => t.tag), IV.extraTilesOf(ex, false).canAdd, IV.extraTilesOf(ex, false).count,
+  ], [5, 2, ["<image5>", "<image6>"], ["<image6>", "<image7>"], false, "5 of 5"]);
+
+  // the price
+  const pr = (steps: number, batch: number, o: { hasPhoto?: boolean; hasPrompt?: boolean; rate?: number | null } = {}) =>
+    IV.imagePriceOf({ hasPhoto: o.hasPhoto ?? true, hasPrompt: o.hasPrompt ?? true, settings: { ...IV.DEFAULT_IMAGE_SETTINGS, steps, batch }, rate: o.rate ?? null });
+  check("S the price line at each steps / batch (pricing.ts per image × the batch, billed by the app — never \"on your key\"); Run ≈ the total; no photo; no prompt", [
+    IV.STEP_OPTIONS.map((s) => pr(s, 1).breakdown), [1, 2, 3].map((b) => pr(80, b).runPrice), pr(40, 2).breakdown, pr(80, 1, { hasPhoto: false }).breakdown, pr(80, 1, { hasPrompt: false }).breakdown,
+    pr(80, 1).perImage === estSwapUsd(80, 1), pr(60, 3, { rate: 0.05 }).breakdown, IV.imageRateFromEstimate({ steps: [{ key: "write", kind: "llm", usd: 0.004 }, { key: "swap", kind: "gpu", usd: 0.128 }] }, 2),
+  ], [
+    ["1 × 20 steps × $0.032 · Qwen 2.1 · billed by the app", "1 × 40 steps × $0.043 · Qwen 2.1 · billed by the app", "1 × 60 steps × $0.054 · Qwen 2.1 · billed by the app", "1 × 80 steps × $0.064 · Qwen 2.1 · billed by the app"],
+    ["≈ $0.06", "≈ $0.13", "≈ $0.19"], "2 × 40 steps × $0.043 · Qwen 2.1 · billed by the app", "Pick a photo to see the price.", "1 × 80 steps × $0.064 · Qwen 2.1 · billed by the app · Run needs a prompt", true,
+    "3 × 60 steps × $0.05 · Qwen 2.1 · billed by the app", 0.064,
+  ]);
+
+  // what Prepare and Run send
+  const picksI = IV.imageDefaultPicks(ELENA_C as never);
+  const pb = IV.imagePrepareBodyOf({ photo: PH, characterId: ELENA, picks: picksI, outfitId: null, extras: ex.slice(0, 1), task: "  same pose ", id: RUNI });
+  check("S Prepare's body: builtin:image, the photo, her, the pictures per role (asset ids), outfit null (None), the extras' URLs, the notes → task; the workflow's inputs from it", [pb, IV.imageWorkflowInputsOf(pb)], [
+    { workflow: "builtin:image", photo: PH, character_id: ELENA, outfit_id: null, pictures: { face: "f23", body: "b45", expressions: "e46" }, extras: [`${PH}.x0.png`], task: "same pose", id: RUNI },
+    { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46" }, outfitId: null, extras: [`${PH}.x0.png`], task: "same pose" },
+  ]);
+  const rb = IV.imageRunBodyOf({ photo: PH, characterId: ELENA, picks: picksI, outfitId: OUTFIT.id, extras: ex.slice(0, 2), task: "same pose", prompt: "head_swap: …", settings: { steps: 40, batch: 2, seed: "77", lut: 0.5, megapixels: 2 } }, RUNI);
+  const rb0 = IV.imageRunBodyOf({ photo: PH, characterId: ELENA, picks: picksI, outfitId: null, extras: [], task: "", prompt: "P", settings: IV.DEFAULT_IMAGE_SETTINGS }, RUNI);
+  check("S Run's body: ONE run of builtin:image with `prompt` = the page's prompt (the writer skipped), the image inputs, steps, batch, the seed, LUT / Size when set; the defaults send no seed / LUT / Size", [rb.ref, rb.body, rb0.body.inputs], [
+    "builtin:image",
+    { inputs: { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46" }, outfitId: OUTFIT.id, extras: [`${PH}.x0.png`, `${PH}.x1.png`], task: "same pose", prompt: "head_swap: …", steps: 40, batch: 2, seed: 77, lutStrength: 0.5, megapixels: 2 }, characterId: ELENA, id: RUNI },
+    { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46" }, outfitId: null, prompt: "P", steps: 80, batch: 1 },
+  ]);
+  check("S Run's inputs are the definition's own keys (nothing else is sent)", Object.keys(rb.body.inputs).every((k) => IMG_DEF.inputs.some((i) => i.key === k)), true);
+
+  // the prepared answer
+  const pview = {
+    id: RUNI, status: "paused", cost: { llmUsd: 0, paidUsd: 0 },
+    steps: [
+      { key: "who", title: "Character", status: "done", outputs: { references: { face: { url: `${S3}/f23.png` }, outfit: { id: OUTFIT.id, name: "Red dress", url: OUTFIT.url } } } },
+      { key: "message", title: "Build the writer message", status: "done", outputs: { needWriter: true } },
+      { key: "write", title: "Write the prompt", status: "done", usd: 0, outputs: { text: "she…", usd: 0.0031 } },
+      { key: "final", title: "Final prompt", status: "done", outputs: { prompt: "maintain the realism … head_swap: start with <image1> … she…", writerUsd: 0.0031 } },
+      { key: "swap", title: "Qwen 2.1", status: "pending" },
+    ],
+  };
+  const pa = IV.imagePreparedOf(pview as never, { pictures: { face: `${S3}/f44.png` }, outfitId: null });
+  check("S the paused preparation → the `final` prompt, the notes (a picture the workflow picked differently; her default outfit that went in with None), the cost (the writer's usd, on the swap's row)", [pa.inputs, pa.notes, pa.prepared.cost_usd, pa.workflow], [
+    { prompt: "maintain the realism … head_swap: start with <image1> … she…" }, ["The head picture is the one the workflow picked.", "Her ★ default outfit Red dress went in as <image5>: the Image workflow sends it when none is picked."], 0.0031, "builtin:image",
+  ]);
+
+  // the status block
+  const prepd = { runId: RUNI, text: "PROMPT", cost: 0.0031, notes: [] as string[], sig: "A" };
+  const stt = (o: Record<string, unknown>) => IV.imageStatusOf({ hasPhoto: true, prep: { state: "idle" }, prepared: null, edited: false, sig: "A", running: null, runFailed: null, ...o } as never);
+  check("S the status block: before (photo / none), preparing (the named steps), prepared (+ Edited), a picture changed since Prepare, failed, running", [
+    stt({}).kind === "before" && (stt({}) as { text: string }).text, (IV.imageStatusOf({ hasPhoto: false, prep: { state: "idle" }, prepared: null, edited: false, sig: "", running: null, runFailed: null }) as { text: string }).text,
+    stt({ prep: { state: "preparing", runId: RUNI, steps: [] } }), stt({ prepared: prepd, edited: true }), (stt({ prepared: prepd, sig: "B" }) as { notes: unknown[] }).notes,
+    stt({ prep: { state: "failed", words: "Write the prompt: Gemini declined.", runId: RUNI } }), stt({ running: { runId: RUNI, cancelledPrepared: true } }),
+  ], [
+    "Prepare writes it from the photo, your notes and her pictures, or type your own.", "Pick a photo first. Prepare writes the prompt from it, or type your own.",
+    { kind: "preparing", text: "Preparing with Qwen 2.1…", steps: [] },
+    { kind: "prepared", text: "Prepared with Qwen 2.1 · run 9b1c · $0.0031 · ", runId: RUNI, href: `/history/${RUNI}`, edited: true, notes: [] },
+    [{ text: "A picture changed since Prepare: the prompt still describes the old one. Prepare again, or edit it.", ink: true }],
+    { kind: "failed", head: "Not prepared", words: " — Write the prompt: Gemini declined. Nothing in the form changed.", runId: RUNI, href: `/history/${RUNI}` },
+    { kind: "running", text: "Sent as it reads · run 9b1c · only Qwen 2.1 is paid, by the app; the prepared run is cancelled" },
+  ]);
+
+  // the stage
+  const irun = (o: Record<string, unknown> = {}) => ({ runId: RUNI, status: "running" as const, startedAt: t0, images: [] as string[], error: null, characterName: "Elena/Valentine", steps: 80, batch: 1, usd: 0.064, photo: PH, ...o });
+  check("S the stage: drop; the photo (1 → \"Her version…\", 2–3 → \"Her 3 versions…\"); running (Qwen 2.1 · running · usually 1:50 at 80 steps); done (Side by side + n images · steps · cost); failed; the view → graded + the cost", [
+    IV.imageStageOf({ hasPhoto: false, run: null, batch: 1, now: t0 }), IV.imageStageOf({ hasPhoto: true, run: null, batch: 1, now: t0 }), (IV.imageStageOf({ hasPhoto: true, run: null, batch: 3, now: t0 }) as { wait: string }).wait,
+    IV.imageStageOf({ hasPhoto: true, run: irun(), batch: 1, now: t0 + 48_000 }), IV.imageStageOf({ hasPhoto: true, run: irun({ status: "done", images: [OUT(0), OUT(1)], batch: 2, usd: 0.128 }), batch: 1, now: t0 }),
+    IV.imageStageOf({ hasPhoto: true, run: irun({ status: "failed", error: "The job failed." }), batch: 1, now: t0 }),
+    IV.imageRunFromView({ status: "done", outputs: { graded: [OUT(0)], raw: ["r"] }, cost: { paidUsd: 0.0642, llmUsd: 0 } }), IV.imageRunFromView({ status: "failed", steps: [{ key: "swap", status: "failed", error: "Worker out of memory." }] }),
+  ], [
+    { kind: "drop" }, { kind: "photo", title: "Stage", sub: "The photo, until you run", wait: "Her version lands next to it when you run." }, "Her 3 versions land next to it when you run.",
+    { kind: "running", title: "Stage", sub: "run 9b1c · Qwen 2.1", card: "Qwen 2.1 · running", time: "0:48 · usually 1:50", n: 1 },
+    { kind: "done", title: "Side by side", sub: "Elena/Valentine · run 9b1c · 2 images · 80 steps · $0.128", images: [OUT(0), OUT(1)] },
+    { kind: "failed", title: "Stage", sub: "run 9b1c · Qwen 2.1", words: "The job failed." },
+    { status: "done", images: [OUT(0)], usd: 0.0642 }, { status: "failed", error: "Worker out of memory." },
+  ]);
+  check("S the session strip: a swap run = its first image (the photo until then)", IV.imageSessionOf([irun({ status: "done", images: [OUT(0)] }), irun({ runId: "r2", startedAt: t0 + 1 })], RUNI).tiles.map((t) => [t.runId, t.thumb, t.current, t.running]), [["r2", PH, false, true], [RUNI, OUT(0), true, false]]);
+  check("S Reuse: a run's view → the page (photo, her, refs, the outfit, extras, notes, the prompt as sent, the settings)", IV.imageReuseOf({
+    inputs: { photo: PH, characterId: ELENA, refAssets: { face: "f23" }, outfitId: OUTFIT.id, extras: [`${PH}.x0.png`], task: "t", prompt: "P", steps: 40, batch: 2, seed: 5, lutStrength: 0.45 },
+    steps: [{ key: "who", outputs: { references: { outfit: { url: OUTFIT.url, name: "Red dress" } } } }],
+  }), { photo: PH, characterId: ELENA, refs: { face: "f23" }, outfit: OUTFIT, extras: [{ url: `${PH}.x0.png`, name: "car-selfie.jpg.x0.png" }], task: "t", prompt: "P", settings: { steps: 40, batch: 2, seed: "5", lut: 0.45, megapixels: null } });
+
+  // the photo shared with Carousel
+  PS.photoShareTestHooks.reset();
+  PS.sharePhoto("carousel", PHOTO, ELENA);
+  check("S switching Image ↔ Carousel keeps the photo: the other mode's newer pick comes along; the mode that took it is not asked again", [
+    PS.sharedPhotoFor("image", null)?.photo.url, PS.sharedPhotoFor("image", PH), PS.sharedPhotoFor("carousel", null),
+  ], [PH, null, null]);
+
+  // the panes rendered
+  const IT = Im.imageTestHooks;
+  T.set((x) => ({ ...x, characters: [ELENA_C as never], charError: null }));
+  const istate = (d: Record<string, unknown> = {}, s: Record<string, unknown> = {}) =>
+    IT.set((x) => ({ ...x, user: null, photoBusy: false, photoError: null, askCharacter: false, session: [], rates: {}, now: t0 + 48_000, ...s, draft: { ...IT.empty(), ...d } as never }));
+  const irender = (name: string, phone = false, pane0: "inputs" | "prompt" | "stage" = "inputs") => {
+    const html = renderToStaticMarkup(h(ImageMode as never, { phone, pane0 } as never));
+    RENDERS.push({ name, html });
+    return html;
+  };
+  istate();
+  const iempty = irender("image empty");
+  check("S empty: Photo Pick… / No photo yet; Prepare off; the prompt's no-photo placeholder; \"Pick a photo to see the price.\", Run off; the drop target with four sources", [
+    /data-change-photo="true">Pick…/.test(iempty), /aria-disabled="true"[^>]*data-prepare="true"/.test(iempty), /data-placeholder="The prompt lands here\."/.test(iempty),
+    /data-price="true">Pick a photo to see the price\.</.test(iempty), /aria-disabled="true"[^>]*data-run="true"/.test(iempty), text(iempty).includes("Drop a photo hereor bring one in. Her version lands next to it after Run.UploadLibraryHistoryTrending"),
+  ], [true, true, true, true, true, true]);
+  istate({ photo: PHOTO, characterId: ELENA, picks: picksI, extras: ex });
+  const ifilled = irender("image filled");
+  check("S filled: the photo's lines, Head · Body · Expressions rows (★ ringed, their <imageN>), Clothing Pick… ∣ None (None lit, its line), Extras 5 of 5 (tags <image5>…<image9>, no add), the notes field, How it's made + the size line", [
+    text(ifilled).includes("Elena/ValentineFrom History · run 3c90The person in it is replaced by her."), [...ifilled.matchAll(/data-slot="(\w+)"><span class="lab">(\w+)<span class="tok">([^<]+)</g)].map((m) => `${m[2]}${m[3]}`),
+    /class="sv-th on" style="width:40px" data-thumb="f23"/.test(ifilled), [...ifilled.matchAll(/data-clothing="(\w+)">([^<]+)</g)].map((m) => m[2]), /aria-checked="true" class="on" data-clothing="none"/.test(ifilled),
+    text(ifilled).includes("No outfit picture: she wears what the person in the photo wears."), [...ifilled.matchAll(/data-extra="([^"]+)"/g)].map((m) => m[1].replace(/&lt;|&gt;/g, "")), /data-extra-library/.test(ifilled), text(ifilled).includes("Five extras: remove one to add another."),
+    /placeholder="What should change\? e\.g\. same pose, her face and body; keep the background"/.test(ifilled), text(ifilled).includes("Gemini 3.8 Flash writes the swap prompt from your notes and the pictures. Qwen 2.1 replaces the person in the photo with her."),
+    text(ifilled).includes("Comes out at 1.4 MP, the template's size, unless Size is set."),
+  ], [true, ["Head&lt;image2&gt;", "Body&lt;image3&gt;", "Expressions&lt;image4&gt;"], true, ["Pick…", "None"], true, true, ["image5", "image6", "image7", "image8", "image9"], false, true, true, true, true]);
+  check("S filled, the prompt pane: Prepare ≈ $0.01 on; the before line; Steps 20 ∣ 40 ∣ 60 ∣ 80 (80 lit), Batch 1 ∣ 2 ∣ 3 (1 lit), Seed, Advanced (closed); the price + Run ≈ $0.06 (off — no prompt yet)", [
+    /aria-disabled="false"[^>]*data-prepare="true">[\s\S]*?Prepare<span class="p">≈ \$0\.01<\/span>/.test(ifilled), text(ifilled).includes("Prepare writes it from the photo, your notes and her pictures, or type your own."),
+    [...ifilled.matchAll(/data-cells="steps"[\s\S]*?<\/div>/g)].map((m) => [...m[0].matchAll(/data-value="(\d+)">/g)].map((x) => x[1]).join()), /aria-checked="true" class="on" data-value="80"/.test(ifilled), /aria-checked="true" class="on" data-value="1">1</.test(ifilled),
+    /data-seed="true"/.test(ifilled), /aria-expanded="false"[^>]*data-advanced="true"/.test(ifilled), /data-lut/.test(ifilled),
+    /data-price="true">1 × 80 steps × \$0\.064 · Qwen 2\.1 · billed by the app · Run needs a prompt</.test(ifilled), /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0\.06<\/span>/.test(ifilled),
+  ], [true, true, ["20,40,60,80"], true, true, true, true, false, true, true]);
+  istate({ photo: PHOTO, characterId: ELENA, picks: picksI, prompt: "PROMPT edited", prepared: prepd, settings: { ...IV.DEFAULT_IMAGE_SETTINGS, batch: 3, lut: 0.5 }, clothing: { mode: "pick", byHand: OUTFIT } });
+  const iprep = irender("image prepared");
+  check("S prepared: the prepared line (run 9b1c · $0.0031 · Open the run), Edited · Revert, the marked edit; Clothing Picked · Red dress (<image5>); Advanced open (LUT set); 3 × 80 · Run ≈ $0.19 on", [
+    text(iprep).includes("Prepared with Qwen 2.1 · run 9b1c · $0.0031 · Open the run"), /data-edited="true">Edited/.test(iprep), /data-revert="true">Revert/.test(iprep), /<span class="mk"> edited<\/span>/.test(promptHtml("PROMPT edited", "PROMPT", {}, SV.STUDIO_COPY.emptySlot)),
+    text(iprep).includes("Picked · Red dress"), /Clothing<\/span><span class="tok">&lt;image5&gt;/.test(iprep), /aria-expanded="true"[^>]*data-advanced="true"/.test(iprep), /data-lut="true"/.test(iprep),
+    /data-price="true">3 × 80 steps × \$0\.064 · Qwen 2\.1 · billed by the app</.test(iprep), /aria-disabled="false"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0\.19<\/span>/.test(iprep),
+  ], [true, true, true, true, true, true, true, true, true, true]);
+  istate({ photo: PHOTO, characterId: ELENA, picks: picksI, prompt: "P", runId: RUNI }, { session: [irun({ batch: 2 })] });
+  const irunning = irender("image running");
+  istate({ photo: PHOTO, characterId: ELENA, picks: picksI, prompt: "P", runId: RUNI }, { session: [irun({ status: "done", images: [OUT(0), OUT(1)], batch: 2, usd: 0.128 })] });
+  const idone = irender("image done");
+  check("S running: the original + 2 running cards (Qwen 2.1 · running, 0:48 · usually 3:40), the leave line, Run → Running (off); done: Side by side, the original + 2 outputs, Open in History · Reuse · Download, Run again", [
+    (irunning.match(/class="si-card run"/g) ?? []).length, text(irunning).includes("Qwen 2.1 · running0:48 · usually 3:40"), text(irunning).includes("You can leave the page: it lands in Feed and History too."), /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Running/.test(irunning),
+    text(idone).includes("Side by sideElena/Valentine · run 9b1c · 2 images · 80 steps · $0.128"), (idone.match(/data-output="\d"/g) ?? []).length, text(idone).includes("The original"), text(idone).includes("Open in HistoryReuseDownload"), /data-run="true">[\s\S]*?Run again/.test(idone),
+  ], [2, true, true, true, true, 2, true, true, true]);
+  istate({ photo: PHOTO, characterId: ELENA, picks: picksI });
+  const iphone = irender("image phone inputs", true);
+  const iphoneP = irender("image phone prompt", true, "prompt");
+  check("S the phone: Inputs ∣ Prompt ∣ Stage (Inputs lit), the action bar Prepare ≈ $0.01 + Run; the Prompt tab's settings rows and the price under them", [
+    [...iphone.matchAll(/data-pane="(\w+)">(\w+)/g)].map((m) => m[2]).join(), /aria-selected="true" class="on" data-pane="inputs"/.test(iphone), /class="sv-pprep"[^>]*data-prepare="true">Prepare<span class="p">≈ \$0\.01<\/span>/.test(iphone),
+    /data-action-bar="true"><span class="hl-glass up"[^>]*><\/span><button[^>]*class="sv-pprep"[\s\S]*?class="sv-prun"/.test(iphone), /class="si-prow" data-setting="steps"/.test(iphoneP), text(iphoneP).includes("1 × 80 steps × $0.064 · Qwen 2.1 · billed by the app · Run needs a prompt"),
+  ], ["Inputs,Prompt,Stage", true, true, true, true, true]);
+  const iwords = JSON.stringify(IV.IMAGE_COPY);
+  check("S every step names its model; no host name; free never shown; never \"on your key\" (the swap is the app's)", [/atlas|openrouter|runpod/i.test(iwords), /\$0(\.0+)?(?![.\d])/.test(iwords), /\bfree\b/i.test(iwords), /on your key/.test(iwords + [ifilled, iprep, idone].map(text).join(""))], [false, false, false, false]);
+  check("S the docs: STUDIO.md has the Image mode; SWAP_QWEN21.md points at the Studio", [/^## Image \(ST3\)/m.test(readFileSync("docs/STUDIO.md", "utf8")), /the Studio's Image mode/.test(readFileSync("docs/SWAP_QWEN21.md", "utf8"))], [true, true]);
+}
+
+// ── V ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// (ST3 scope extension, 2026-10-17 — Daniel: "in Studio I can't add misc items for Wan 3.0": Props + Background, Wan only)
+section("V Video · Props and Background (Wan only)");
+{
+  const PROP = (i: number, label = `the cup ${i}`) => ({ url: `https://storage.realstagram.ai/wardrobe/${U}/props/p${i}.png`, label, name: `p${i}.png` });
+  const BG = { id: "0b000000-0000-4000-8000-000000000001", url: `https://storage.realstagram.ai/wardrobe/${U}/backgrounds/beach.png`, name: "Beach" };
+  let ps: ReturnType<typeof PROP>[] = [];
+  for (let i = 0; i < 8; i++) ps = SV.withProp(ps, PROP(i));
+  check("V at most 6 props (a seventh refused); a picture's name → a label Wan takes (no @, one line, no extension)", [ps.length, SV.propLabelOf("@red_cup.png"), SV.propLabelOf("two\nlines"), SV.propLabelOf(""), SV.propLabelValid("a@b"), SV.propLabelValid("the red cup")], [6, "red cup", "two lines", "the prop", false, true]);
+  check("V the Wan job's @ order (compose's uploads()): face, body, expressions, the outfit when it goes, the background, then the props", [
+    SV.wanTokensOf({ body: true, expressions: true, outfit: true, background: true, props: 2 }), SV.wanTokensOf({ body: true, expressions: true, outfit: false, background: false, props: 1 }).props,
+  ], [{ face: "@Image1", body: "@Image2", expressions: "@Image3", outfit: "@Image4", background: "@Image5", props: ["@Image6", "@Image7"] }, ["@Image4"]]);
+  const vb = SV.runBodyOf({ model: WAN, clip: CLIP, characterId: ELENA, picks, outfit: { mode: "own", id: null, url: null }, note: "", prompt: "P", settings: SV.DEFAULT_SETTINGS.wan, voice: null, props: ps.slice(0, 2), background: BG }, RUN2);
+  const sb = SV.runBodyOf({ model: SD, clip: CLIP, characterId: ELENA, picks, outfit: { mode: "none", id: null, url: null }, note: "", prompt: "P", settings: SV.DEFAULT_SETTINGS.seedance, voice: null, props: ps, background: BG }, RUN2);
+  check("V Run (Wan) sends `props` [{ url, label }] and `backgroundId`; Seedance sends neither (it has no such inputs)", [vb.body.inputs.props, vb.body.inputs.backgroundId, "props" in sb.body.inputs, "backgroundId" in sb.body.inputs], [
+    [{ url: ps[0].url, label: "the cup 0" }, { url: ps[1].url, label: "the cup 1" }], BG.id, false, false,
+  ]);
+  check("V the run's inputs are builtin:video's own keys", Object.keys(vb.body.inputs).every((k) => WAN_DEF.inputs.some((i) => i.key === k)), true);
+  check("V Prepare's body (Wan) carries the props and the background's id; Seedance's never", [
+    PV.prepareBodyOf(WAN, { clip: CLIP, characterId: ELENA, picks, outfitId: null, props: ps.slice(0, 1), backgroundId: BG.id }), "props" in PV.prepareBodyOf(SD, { clip: CLIP, characterId: ELENA, picks, outfitId: null, props: ps, backgroundId: BG.id }),
+  ], [{ workflow: "builtin:video", clip: CLIP, character_id: ELENA, outfit_id: null, pictures: { face: "f23", body: "b45", expressions: "e46" }, props: [{ url: ps[0].url, label: "the cup 0" }], background_id: BG.id }, false]);
+  const tt = SV.wanTokenThumbsOf({ picks, outfitUrl: null, background: BG, props: ps.slice(0, 2), thumb: (u) => `t:${u}` });
+  check("V the editor's chips by token: @Image4 = the background, @Image5/6 = the props (their pictures, their labels) when there is no outfit", [tt["@Image4"], tt["@Image5"], tt["@Image6"].title, "@Image7" in tt], [
+    { thumb: `t:${BG.url}`, title: "Background" }, { thumb: `t:${ps[0].url}`, title: "the cup 0" }, "the cup 1", false,
+  ]);
+  const chip = promptHtml("She holds @Image5 on @Image4.", null, { face: { thumb: "f", title: "Face" } }, SV.STUDIO_COPY.emptySlot, tt);
+  check("V a prop's chip carries its picture (the token past @Image4 is found by text)", [/data-tok="@Image5" title="the cup 0"><img src="t:[^"]+p0\.png"/.test(chip), /data-tok="@Image4" title="Background"/.test(chip)], [true, true]);
+  state({ props: ps.slice(0, 2), background: BG, outfit: { mode: "own", byHand: null } });
+  const vr = render("video props + background");
+  check("V the Video inputs (Wan): Props 2 of 6 — 56-high thumbs with their @Image tokens (@Image4 / @Image5 after the background), the labels editable in place, ×, Library… · Upload; the line; Background Keep the clip's ∣ Pick… (Pick lit, Picked · Beach, @Image4)", [
+    text(vr).includes("Props2 of 6"), [...vr.matchAll(/class="tg">(@Image\d)</g)].map((m) => m[1]), [...vr.matchAll(/data-prop-label="\d"[^>]*>|value="([^"]+)"[^>]*data-prop-label/g)].length >= 2, /data-remove-prop="0"/.test(vr), /data-prop-library="true">Library…/.test(vr),
+    text(vr).includes("Each goes in as its own @Image with its label, after the outfit and the background. Say in the note where it goes, by its label."),
+    /aria-checked="true" class="on" data-bg="pick">Pick…/.test(vr), text(vr).includes("Picked · Beach"), /Background<\/span><span class="tok">@Image4</.test(vr),
+  ], [true, ["@Image5", "@Image6"], true, true, true, true, true, true, true]);
+  state({ model: "seedance" });
+  const sdr = render("seedance no props");
+  check("V Seedance: no Props row, no Background row", [/data-section="props"/.test(sdr), /data-section="background"/.test(sdr)], [false, false]);
+  state({ props: ps });
+  const full = render("video 6 props");
+  check("V six props: no add buttons, the full line", [/data-prop-library/.test(full), text(full).includes("6 props: remove one to add another.")], [false, true]);
+  state({});
 }
 
 // ── Q ───────────────────────────────────────────────────────────────────────────────────────────────────────────────

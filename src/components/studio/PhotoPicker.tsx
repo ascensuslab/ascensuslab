@@ -21,6 +21,8 @@ import { CAROUSEL_COPY, type StudioPhoto } from "@/components/studio/carouselVie
 import { STUDIO_COPY } from "@/components/studio/studioView";
 import * as St from "@/components/studio/useStudio";
 import * as Car from "@/components/studio/useCarousel";
+import * as Im from "@/components/studio/useImage";
+import { IMAGE_COPY } from "@/components/studio/imageView";
 import type { TrendingItem, TrendingListAnswer } from "@/lib/trending/types";
 
 type Source = (typeof CAROUSEL_COPY.sources)[number];
@@ -64,7 +66,14 @@ async function readTrendingPosts(): Promise<Tile[]> {
   return out;
 }
 
-export default function PhotoPicker({ phone, anchor, current, onClose }: { phone: boolean; anchor: DOMRect | null; current: string | null; onClose: () => void }) {
+/** the store a picked photo goes to: Carousel's (ST2), or the Image mode's (ST3 — the same picker, its own footer) */
+const TARGETS = {
+  carousel: { take: Car.takePhoto, takeTrending: Car.takeTrending, upload: Car.uploadPhoto, foot: CAROUSEL_COPY.pickerFoot },
+  image: { take: (p: StudioPhoto) => Im.takePhoto(p), takeTrending: Im.takeTrending, upload: Im.uploadPhoto, foot: IMAGE_COPY.pickerFoot },
+} as const;
+
+export default function PhotoPicker({ phone, anchor, current, onClose, target = "carousel" }: { phone: boolean; anchor: DOMRect | null; current: string | null; onClose: () => void; target?: keyof typeof TARGETS }) {
+  const T = TARGETS[target];
   const [src, setSrc] = useState<Source>("History");
   const [tiles, setTiles] = useState<Partial<Record<Source, Tile[]>>>({});
   const [error, setError] = useState<string | null>(null);
@@ -93,8 +102,8 @@ export default function PhotoPicker({ phone, anchor, current, onClose }: { phone
   const use = () => {
     const t = shown.find((x) => x.id === sel);
     if (!t) return;
-    if (t.photo) Car.takePhoto(t.photo);
-    else if (t.post) void Car.takeTrending(t.post.id, t.post.index);
+    if (t.photo) T.take(t.photo);
+    else if (t.post) void T.takeTrending(t.post.id, t.post.index);
     onClose();
   };
   const library = () => {
@@ -103,12 +112,12 @@ export default function PhotoPicker({ phone, anchor, current, onClose }: { phone
       for: CAROUSEL_COPY.photo,
       current,
       none: false,
-      onPick: (item) => item && Car.takePhoto({ url: item.url, source: "library", id: item.id, title: displayNameOf(item) }),
+      onPick: (item) => item && T.take({ url: item.url, source: "library", id: item.id, title: displayNameOf(item) }),
     });
   };
   const take = (f: File | undefined) => {
     if (!f) return;
-    Car.uploadPhoto(f);
+    T.upload(f);
     onClose();
   };
 
@@ -174,7 +183,7 @@ export default function PhotoPicker({ phone, anchor, current, onClose }: { phone
         </div>
       )}
       <div className="ft">
-        <span className="l">{CAROUSEL_COPY.pickerFoot}</span>
+        <span className="l">{T.foot}</span>
         {!phone && (
           <button type="button" className="sv-ol" onClick={onClose}>
             {STUDIO_COPY.cancel}

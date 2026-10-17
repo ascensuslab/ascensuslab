@@ -298,6 +298,9 @@ the 40–60 slope ($0.032 at 20) — × batch (batch 2+ buys no per-image saving
 
 ## The Studio › Image UI (slice B, 2026-09-29), as built
 
+> **2026-10-17 (ST3): the manual way again is the Studio's Image mode** (`/studio?mode=image` — Prepare runs `builtin:image`
+> up to its finished prompt, Run sends it as `prompt`; `docs/STUDIO.md` "Image (ST3)"). The bar below was retired with the old Studio on 2026-10-13.
+
 Design: `design/…/handoff-image/IMAGE.md` with Daniel's overrides (one click, no review step, no
 written-prompt panel, no LUT control, extras per run). Notes: `opus5-changes/2026-09-29-swap/studio-b/`;
 walk `design/showcase/image-b-walk.mjs`; tick matrix `design/showcase/ticks-preview.html` (rebuilt by the

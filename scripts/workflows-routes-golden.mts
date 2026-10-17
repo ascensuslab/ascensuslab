@@ -1536,6 +1536,107 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   H.setWorkflowRouteDeps(engine as Any);
 }
 
+// ── IM the Studio's Image mode through the run route (slice ST3) + Video's props / background (its scope extension) ──
+{
+  const P = await import("@/lib/studio/prepare");
+  const MV = await import("@/components/studio/prepareView");
+  const SV = await import("@/components/studio/studioView");
+  const IV = await import("@/components/studio/imageView");
+  const { definition: IMG_DEF } = await import("@/lib/workflows/builtins/image");
+  const { definition: WAN_DEF } = await import("@/lib/workflows/builtins/video");
+  const free = () => ({ usd: 0, estimated: false, text: "", paidBy: "none" as const });
+  const imgReg: NodeRegistry = {
+    ...REG,
+    character: node("character", false, [], [], free),
+    script: node("script", false, [], [], free),
+    measure: node("measure", false, [], [], free),
+    llm: node("llm", false, [], [{ key: "text", type: "text" }, { key: "usd", type: "number" }], () => ({ usd: 0.004, estimated: true, text: "≈ $0.004 · app", paidBy: "app" })),
+    gpu: node("gpu", true, [], [{ key: "graded", type: "images" }], (w) => ({ usd: 0.064 * (Number(w.batch) || 1), estimated: true, text: "Qwen 2.1 swap · app GPU", paidBy: "app" })),
+    model: node("model", true, [], [{ key: "video", type: "video" }], () => ({ usd: 0.86, estimated: true, text: "≈ $0.86 · your key", paidBy: "key" })),
+  };
+  H.setWorkflowRouteDeps({ ...engine, registry: () => imgReg, builtins: () => ({ ...BUILTINS, image: IMG_DEF, video: WAN_DEF }), savedLooks: async (_a: unknown, _u: string, ids: string[]) => new Map(ids.map((id) => [id, null])) } as Any);
+  const PHOTO = `${S}/uploads/${UID}/photos/car-selfie.jpg`;
+  const FACE = `${S}/characters/${UID}/${ELENA}/face.png`;
+  const OUTFIT = "0f000000-0000-4000-8000-000000000001";
+  let t = NOW0;
+  const deps = { sleep: async (ms: number) => void (t += ms), now: () => t };
+  const body = (o: Obj = {}) => {
+    const r = P.readImagePrepareBody({ workflow: "builtin:image", photo: PHOTO, character_id: ELENA, outfit_id: null, pictures: { face: FACE }, extras: [`${S}/uploads/${UID}/x.png`], task: " same pose ", ...o });
+    if (!r.ok) throw new Error(r.error);
+    return r.body;
+  };
+  check("IM prepareStopOf on the real built-in: `final` (the step every input of the gpu swap waits on)", MV.prepareStopOf(IMG_DEF) === "final" && IV.IMAGE_STOP === "final");
+
+  // a dry run never spends
+  reset();
+  let r: Any = await P.prepareImage(UID, body({ dry_run: true }), deps);
+  check("IM a dry run: the run route's dry run — stopAfter final, nothing created, nothing advanced; the inputs it sends (photo, her, refAssets, the extras, task; None's outfitId null dropped by the values check)", r.status === "dry_run" && r.stop_after === "final" && !has("createRun") && !has("advanceRun") &&
+    same({ photo: r.inputs.photo, characterId: r.inputs.characterId, refAssets: r.inputs.refAssets, extras: r.inputs.extras, task: r.inputs.task }, { photo: PHOTO, characterId: ELENA, refAssets: { face: FACE }, extras: [`${S}/uploads/${UID}/x.png`], task: "same pose" }), r);
+
+  // the real path: the run pauses after `final`; the swap never starts
+  reset();
+  t = NOW0;
+  onAdvance = (run) => {
+    run.status = "paused";
+    run.cost = { estimatedUsd: 0.068, llmUsd: 0, paidUsd: 0 };
+    const done = (key: string, kind: string, outputs: Obj, usd = 0) => stepRow(run.id, key, kind, { status: "done", attempt: 1, usd, outputs, finished_at: iso() });
+    st.steps.set(run.id, [
+      done("who", "character", { references: { face: { url: FACE } } }),
+      done("message", "script", { needWriter: true, prefix: "head_swap: …" }),
+      done("write", "llm", { text: "she sits…", usd: 0.0031 }),
+      done("final", "script", { prompt: "maintain the realism … head_swap: … she sits…", writerUsd: 0.0031 }),
+      stepRow(run.id, "swap", "gpu"),
+    ]);
+  };
+  const PAGE = "9b1c0000-0000-4000-8000-0000000000b1";
+  r = await P.prepareImage(UID, body({ id: PAGE, outfit_id: OUTFIT }), deps);
+  const made = calls.create[0];
+  check("IM ONE run of builtin:image: stopAfter final, the page's id, the note, her id, the outfit id (Pick…)", calls.create.length === 1 && made.stopAfter === "final" && made.id === PAGE && made.params.note === P.PREPARE_NOTE && made.characterId === ELENA && made.inputs.outfitId === OUTFIT, made && { stopAfter: made.stopAfter, id: made.id, params: made.params, inputs: made.inputs });
+  check("IM the paused run → the `final` prompt, the prepared block (the writer's $0.0031), no notes", r.status === "paused" && r.inputs.prompt === "maintain the realism … head_swap: … she sits…" && r.prepared.cost_usd === 0.0031 && r.run_id === PAGE && same(r.notes, []) && r.workflow === "builtin:image", r);
+  check("IM the swap never started (its row pending; nothing paid)", (st.steps.get(PAGE) ?? []).find((x) => x.key === "swap")?.status === "pending" && st.runs.get(PAGE)?.cost.paidUsd === 0);
+  r = await P.preparedOfRun(UID, PAGE, deps);
+  check("IM the page's GET ?run= reads an Image preparation too", r.status === "paused" && r.inputs.prompt.endsWith("she sits…"), r);
+
+  // the body's refusals
+  const bad = (o: Obj) => {
+    const x = P.readImagePrepareBody({ workflow: "builtin:image", photo: PHOTO, character_id: ELENA, outfit_id: null, pictures: {}, extras: [], ...o });
+    return x.ok ? "ok" : x.error;
+  };
+  const refused = [bad({ photo: "https://example.com/a.jpg" }), bad({ photo: "" }), bad({ character_id: "elena" }), bad({ extras: Array.from({ length: 6 }, (_, i) => `${S}/uploads/${UID}/${i}.png`) }), bad({ extras: ["https://example.com/x.png"] }), bad({ task: "x".repeat(2001) }), bad({ outfit_id: "red" })];
+  check("IM the body's refusals in words (a photo not ours, no photo, a character id that is not one, a sixth extra, an extra not ours, the notes over 2000, an outfit that is not an id); a good one passes", refused.every((x) => x !== "ok") && bad({}) === "ok", refused);
+
+  // what the Image mode's Run sends, as the run route's dry run
+  const picks = { face: { url: FACE, assetId: "a0000000-0000-4000-8000-0000000000f1", name: null, forUse: "any", star: true, rule: "default" as const } };
+  const rb = IV.imageRunBodyOf({ photo: PHOTO, characterId: ELENA, picks, outfitId: null, extras: [{ url: `${S}/uploads/${UID}/x.png`, name: "x" }], task: "same pose", prompt: "head_swap: … typed", settings: { steps: 40, batch: 3, seed: "7", lut: 0.4, megapixels: 2 } }, PAGE);
+  reset();
+  r = await read(runReq(rb.ref, { ...rb.body, dryRun: true }));
+  check("IM Run: ONE run of builtin:image — `prompt` as on the page, the image inputs, steps 40, batch 3, seed, LUT, Size — accepted by the route, nothing created; the swap priced 3 × $0.064 by the app", r.status === 200 && r.body.inputs?.prompt === "head_swap: … typed" && r.body.inputs?.steps === 40 && r.body.inputs?.batch === 3 &&
+    r.body.inputs?.lutStrength === 0.4 && r.body.inputs?.megapixels === 2 && !has("createRun") && IV.imageRateFromEstimate(r.body.estimate, 3) === 0.064, { status: r.status, inputs: r.body.inputs, estimate: r.body.estimate });
+
+  // Video (Wan) — the props and the background ride into Prepare's body and the run
+  const wb = P.readPrepareBody({ workflow: "builtin:video", clip: CLIP, character_id: ELENA, outfit_id: null, pictures: { face: FACE }, props: [{ url: `${S}/wardrobe/${UID}/props/cup.png`, label: " the red cup " }], background_id: "0B000000-0000-4000-8000-000000000001", dry_run: true }, UID);
+  check("IM Wan's Prepare body takes the props ({ url, label }) and the background's id", wb.ok && same(wb.body.props, [{ url: `${S}/wardrobe/${UID}/props/cup.png`, label: "the red cup" }]) && wb.body.background_id === "0b000000-0000-4000-8000-000000000001", wb);
+  const wbad = (o: Obj) => {
+    const x = P.readPrepareBody({ workflow: "builtin:video", clip: CLIP, character_id: ELENA, outfit_id: null, pictures: {}, ...o }, UID);
+    return x.ok ? "ok" : x.error;
+  };
+  const wref = [wbad({ props: Array.from({ length: 7 }, (_, i) => ({ url: `${S}/uploads/${UID}/${i}.png`, label: "x" })) }), wbad({ props: [{ url: `${S}/uploads/${UID}/a.png`, label: "@Image5" }] }), wbad({ props: [{ url: "https://example.com/a.png", label: "cup" }] }), wbad({ background_id: "beach" })];
+  check("IM … refused: a seventh prop, a label Wan cannot take (an @), a prop not ours, a background that is not an id", wref.every((x) => x !== "ok"), wref);
+  const sdp = P.readPrepareBody({ workflow: "builtin:seedance", clip: CLIP, character_id: ELENA, outfit_id: null, pictures: {}, props: [{ url: `${S}/uploads/${UID}/a.png`, label: "cup" }], background_id: "0b000000-0000-4000-8000-000000000001" }, UID);
+  check("IM … Seedance's body never carries them", sdp.ok && !("props" in sdp.body) && !("background_id" in sdp.body), sdp);
+  reset();
+  if (wb.ok) r = await P.prepareStudio(UID, wb.body, wb.m, { ...deps, seconds: async () => 11, trim: async () => ({ url: CLIP }) });
+  check("IM Wan's Prepare dry run sends `props` and `backgroundId` to the run route (accepted, nothing created)", r.status === "dry_run" && same(r.inputs.props, [{ url: `${S}/wardrobe/${UID}/props/cup.png`, label: "the red cup" }]) && r.inputs.backgroundId === "0b000000-0000-4000-8000-000000000001" && !has("createRun"), r);
+  const vrb = SV.runBodyOf({
+    model: SV.STUDIO_MODELS[0], clip: CLIP, characterId: ELENA, picks, outfit: { mode: "own", id: null, url: null }, note: "", prompt: "P @Image3", settings: SV.DEFAULT_SETTINGS.wan, voice: null,
+    props: [{ url: `${S}/wardrobe/${UID}/props/cup.png`, label: "the red cup", name: "cup.png" }], background: { id: "0b000000-0000-4000-8000-000000000001", url: "", name: "Beach" },
+  }, "5e35aa00-0000-4000-8000-0000000000ef");
+  reset();
+  r = await read(runReq(vrb.ref, { ...vrb.body, dryRun: true }));
+  check("IM Wan's Run with props + background: accepted by the route, nothing created", r.status === 200 && same(r.body.inputs?.props, [{ url: `${S}/wardrobe/${UID}/props/cup.png`, label: "the red cup" }]) && r.body.inputs?.backgroundId === "0b000000-0000-4000-8000-000000000001" && !has("createRun"), r.body);
+  H.setWorkflowRouteDeps(engine as Any);
+}
+
 // ── Z no provider's name in any answer ────────────────────────────────────────────────────────────────────────
 {
   const named = bodies.filter((b) => PROVIDER.test(b));

@@ -33,9 +33,10 @@ import {
   type OutfitLike, type PrepareAnswer, type Picks, type RolePick, type StudioKey, type StudioModel,
 } from "@/components/studio/prepareView";
 import {
-  DEFAULT_SETTINGS, STUDIO_COPY, isOverCap, outfitSigOf, prepStepsOf, readStudioParams, runBodyOf, sentSecondsOf, settingsFromPrepared,
-  type OutfitChoice, type PrepPhase, type PreparedState, type Settings, type StageRun, type StudioClip,
+  DEFAULT_SETTINGS, MAX_PROPS, STUDIO_COPY, isOverCap, outfitSigOf, prepStepsOf, propLabelOf, readStudioParams, runBodyOf, sentSecondsOf, settingsFromPrepared, withProp,
+  type Background, type OutfitChoice, type PrepPhase, type PreparedState, type Prop, type Settings, type StageRun, type StudioClip,
 } from "@/components/studio/studioView";
+import { fetchWardrobe } from "@/lib/wardrobe";
 import { prepareBodyOf } from "@/components/studio/prepareView";
 
 type Obj = Record<string, unknown>;
@@ -51,6 +52,9 @@ export type VideoDraft = {
   outfit: { mode: OutfitMode; byHand: OutfitLike | null };
   note: string;
   voice: { url: string; name: string } | null;
+  /** Wan only (ST3 scope extension): the labelled props (≤ 6) and the background (null = keep the clip's) */
+  props: Prop[];
+  background: Background | null;
   prompt: string;
   prepared: PreparedState | null;
   settings: Record<StudioKey, Settings>;
@@ -61,7 +65,7 @@ export type VideoDraft = {
   handoff: string | null;
 };
 const emptyDraft = (model: StudioKey = "wan"): VideoDraft => ({
-  v: 1, model, clip: null, characterId: null, picks: {}, outfit: { mode: "auto", byHand: null }, note: "", voice: null, prompt: "",
+  v: 1, model, clip: null, characterId: null, picks: {}, outfit: { mode: "auto", byHand: null }, note: "", voice: null, props: [], background: null, prompt: "",
   prepared: null, settings: { wan: { ...DEFAULT_SETTINGS.wan }, seedance: { ...DEFAULT_SETTINGS.seedance } }, prep: { state: "idle" }, runId: null, handoff: null,
 });
 
@@ -119,7 +123,7 @@ function load(user: string): VideoDraft | null {
     const d = JSON.parse(raw) as VideoDraft;
     if (!d || d.v !== 1 || !studioModelOf(d.model)) return null;
     const base = emptyDraft(d.model);
-    return { ...base, ...d, settings: { wan: { ...base.settings.wan, ...d.settings?.wan }, seedance: { ...base.settings.seedance, ...d.settings?.seedance } } };
+    return { ...base, ...d, props: Array.isArray(d.props) ? d.props.slice(0, MAX_PROPS) : [], background: d.background ?? null, settings: { wan: { ...base.settings.wan, ...d.settings?.wan }, seedance: { ...base.settings.seedance, ...d.settings?.seedance } } };
   } catch {
     return null;
   }
@@ -320,6 +324,41 @@ export function setVoice(file: File): void {
 }
 export const clearVoice = () => setDraft((x) => ({ ...x, voice: null }));
 
+// ── the props and the background (ST3 scope extension — Wan only) ─────────────────────────────────────────────────
+/** + → the Library on its `props` folder: the picked picture, labelled with its name (editable) */
+export function propFromLibrary(): void {
+  openLibrary({
+    for: STUDIO_COPY.props,
+    folder: "props",
+    current: null,
+    none: false,
+    onPick: (item) => {
+      if (!item) return;
+      const name = displayNameOf(item);
+      setDraft((x) => ({ ...x, props: withProp(x.props, { url: item.url, label: propLabelOf(name), name }) }));
+    },
+  });
+}
+export function propUpload(file: File): void {
+  if (!file.type.startsWith("image/")) return toast({ kind: "err", title: "Not added", detail: `${file.name}: a prop is a picture file` });
+  uploadFile(file)
+    .then((url) => setDraft((x) => ({ ...x, props: withProp(x.props, { url, label: propLabelOf(file.name), name: file.name }) })))
+    .catch((e: unknown) => toast({ kind: "err", title: "Not added", detail: `${file.name}: ${e instanceof Error ? e.message : String(e)}` }));
+}
+export const setPropLabel = (i: number, label: string) =>
+  setDraft((x) => ({ ...x, props: x.props.map((p, k) => (k === i ? { ...p, label: label.replace(/[\n\r]+/g, " ").slice(0, 120) } : p)) }));
+export const removeProp = (i: number) => setDraft((x) => ({ ...x, props: x.props.filter((_, k) => k !== i) }));
+/** Background: Keep the clip's (null) · Pick… → the Library on its `backgrounds` folder */
+export function pickBackground(): void {
+  openLibrary({
+    for: STUDIO_COPY.background,
+    folder: "backgrounds",
+    current: S.draft.background?.id ?? null,
+    onPick: (item) => setDraft((x) => ({ ...x, background: item ? { id: item.id, url: item.url, name: displayNameOf(item) } : null })),
+  });
+}
+export const keepBackground = () => setDraft((x) => ({ ...x, background: null }));
+
 // ── the clip ─────────────────────────────────────────────────────────────────────────────────────────────────────
 export function takeReel(reelId: string): void {
   void bringReel(reelId);
@@ -402,6 +441,7 @@ export function prepare(): void {
   const body = prepareBodyOf(m, {
     clip: d.clip.url, characterId: d.characterId, picks: d.picks, outfitId: outfit.id ?? outfit.url ?? null,
     voice: m.key === "seedance" ? (d.voice?.url ?? null) : null, note: d.note, id,
+    props: d.props, backgroundId: d.background?.id ?? null,
   });
   void (async () => {
     try {
@@ -491,7 +531,7 @@ export async function run(price: { seconds: number; usd: number }): Promise<void
     let clip = p && !p.cancelled && p.model === m.key && p.clipAsked === d.clip.url && p.clipUsed ? p.clipUsed : d.clip.url;
     if (clip === d.clip.url && isOverCap(m, d.clip.seconds)) clip = await trimClip(d.clip.url, m.cap);
     const { ref, body } = runBodyOf(
-      { model: m, clip, characterId: c.id, picks: d.picks, outfit: outfitChoiceOf(d), note: d.note, prompt: d.prompt, settings: st, voice: d.voice?.url ?? null },
+      { model: m, clip, characterId: c.id, picks: d.picks, outfit: outfitChoiceOf(d), note: d.note, prompt: d.prompt, settings: st, voice: d.voice?.url ?? null, props: d.props, background: d.background },
       id,
     );
     await runWorkflow(ref, body);
@@ -547,6 +587,15 @@ export async function reuse(id: string): Promise<void> {
     seed: typeof inputs.seed === "number" ? String(inputs.seed) : "",
   };
   const clipUrl = typeof inputs.clip === "string" ? inputs.clip : null;
+  // the props as sent (url + label), the background by its wardrobe id (its picture from the Library list)
+  const props: Prop[] = Array.isArray(inputs.props)
+    ? (inputs.props as unknown[]).flatMap((p) => (isObj(p) && typeof p.url === "string" ? [{ url: p.url, label: typeof p.label === "string" ? p.label : "", name: (p.url.split("/").pop() ?? "").split("?")[0] }] : [])).slice(0, MAX_PROPS)
+    : [];
+  let background: Background | null = null;
+  if (typeof inputs.backgroundId === "string") {
+    const item = (await fetchWardrobe().catch(() => [])).find((x) => x.id === inputs.backgroundId);
+    background = { id: inputs.backgroundId, url: item?.url ?? "", name: item ? displayNameOf(item) : STUDIO_COPY.background };
+  }
   const old = S.draft.prepared;
   if (old && !old.cancelled) cancelQuietly(old.runId);
   setDraft((x) => ({
@@ -556,6 +605,8 @@ export async function reuse(id: string): Promise<void> {
     picks,
     outfit,
     note: typeof inputs.extra === "string" ? inputs.extra : "",
+    props,
+    background,
     prompt: sent,
     prepared: null,
     prep: { state: "idle" },

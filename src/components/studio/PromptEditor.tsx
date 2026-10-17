@@ -14,17 +14,20 @@ import { segmentsOf } from "@/components/studio/studioView";
 import type { TokenSlot } from "@/components/studio/prepareView";
 
 export type SlotThumbs = Partial<Record<TokenSlot, { thumb: string | null; title: string }>>;
+/** a chip per token TEXT ("@Image5" → the prop in it — the Wan job's @ order with a background and props, ST3's scope
+ *  extension); it wins over the static slot of the token */
+export type TokenThumbs = Record<string, { thumb: string | null; title: string }>;
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** the value → the editor's markup (pure; the golden draws it) */
-export function promptHtml(text: string, prepared: string | null, slots: SlotThumbs, emptyTitle: string): string {
+export function promptHtml(text: string, prepared: string | null, slots: SlotThumbs, emptyTitle: string, byTok?: TokenThumbs | null): string {
   const segs = segmentsOf(text, prepared);
   let html = "";
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i];
     if (s.kind === "tok") {
-      const slot = s.slot ? slots[s.slot] : undefined;
+      const slot = byTok?.[s.text] ?? (s.slot ? slots[s.slot] : undefined);
       const empty = !slot || (!slot.thumb && s.slot !== "voice");
       const title = empty ? emptyTitle : slot!.title;
       const img = slot?.thumb ? `<img src="${esc(slot.thumb)}" alt="" draggable="false">` : "";
@@ -127,8 +130,10 @@ function placeCaret(root: HTMLElement, offset: number): void {
   sel.addRange(range);
 }
 
-export default function PromptEditor({ value, prepared, slots, placeholder, emptyTitle, disabled, phone = false, onChange }: {
+export default function PromptEditor({ value, prepared, slots, byTok = null, placeholder, emptyTitle, disabled, phone = false, onChange }: {
   value: string;
+  /** the chips by token text (Wan with a background / props — the job's @ order); null = by slot only */
+  byTok?: TokenThumbs | null;
   /** the prepared text (the marks are against it); null = typed by hand, nothing marked */
   prepared: string | null;
   slots: SlotThumbs;
@@ -142,7 +147,7 @@ export default function PromptEditor({ value, prepared, slots, placeholder, empt
   const ref = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
   const caretAfter = useRef<number | null>(null);
-  const html = useMemo(() => promptHtml(value, prepared, slots, emptyTitle), [value, prepared, slots, emptyTitle]);
+  const html = useMemo(() => promptHtml(value, prepared, slots, emptyTitle, byTok), [value, prepared, slots, emptyTitle, byTok]);
 
   // draw the markup when it differs from what is there (after typing, the browser's own DOM is replaced by the
   // canonical one, the caret kept by its offset)

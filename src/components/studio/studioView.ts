@@ -14,6 +14,7 @@ import type { CharacterRole, CharacterWithAssets } from "@/lib/characters";
 import { runShortId } from "@/lib/displayIds";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
 import { WAN_USD_PER_SECOND } from "@/lib/pricing";
+import { MAX_PROPS, MAX_PROP_LABEL, propLabelOk } from "@/lib/wan/compose";
 import { clock } from "@/components/trending/copy/copyModel";
 import { rateOf } from "@/components/run/popoverView";
 import {
@@ -26,7 +27,7 @@ export const STUDIO_COPY = {
   // §2 the mode row
   title: "Studio",
   modeLabel: "Studio mode",
-  modes: { video: "Video", carousel: "Carousel" },
+  modes: { video: "Video", image: "Image", carousel: "Carousel" },
   startOver: "Start over",
   fromTrending: (handle: string, len: string, forName: string | null) => `From Trending · ${handle} · ${len}${forName ? ` · for ${forName}` : ""}`,
   fromHistory: (run: string | null, forName: string | null) => `From History${run ? ` · run ${run}` : ""}${forName ? ` · for ${forName}` : ""}`,
@@ -67,6 +68,22 @@ export const STUDIO_COPY = {
   outfitNone: "No outfit picture: the prompt alone says what she wears.",
   outfitWait: "Auto picks one from her wardrobe once there's a clip.",
   outfitChanged: (tok: string) => `The outfit changed since Prepare: the prompt still dresses her from ${tok}. Prepare again, or edit it.`,
+  // ST3 scope extension (Daniel: "in Studio I can't add misc items for Wan 3.0") — Wan only: the props, the background
+  props: "Props",
+  propsCount: (n: number) => `${n} of ${MAX_PROPS}`,
+  propsLine: "Each goes in as its own @Image with its label, after the outfit and the background. Say in the note where it goes, by its label.",
+  propsFull: `${MAX_PROPS} props: remove one to add another.`,
+  propAdd: "Add a prop",
+  propLabel: "Label",
+  propLabelTip: "The label Wan reads next to the picture, e.g. the red cup. Click to edit.",
+  propLabelBad: "Give it a short label (no @, one line).",
+  propRemove: (label: string) => `Remove ${label}`,
+  background: "Background",
+  bgModes: { keep: "Keep the clip's", pick: "Pick…" },
+  bgKeep: "The clip's own background and light stay.",
+  bgPick: "Pick a background from the Library.",
+  bgPicked: (name: string) => `Picked · ${name}`,
+  bgPickedLine: "She moves through this place: the clip's background is replaced.",
   // §3.4 the note
   note: "Note",
   notePlaceholder: "What should our copy do differently? Optional",
@@ -180,7 +197,7 @@ export const STUDIO_COPY = {
 } as const;
 
 // ── the URL (§2) ─────────────────────────────────────────────────────────────────────────────────────────────────────
-export type StudioMode = "video" | "carousel";
+export type StudioMode = "video" | "image" | "carousel";
 export type PhotoSource = "upload" | "library" | "history" | "trending";
 export type StudioParams = { mode: StudioMode; reel: string | null; for: string | null; photo: { source: PhotoSource; id: string } | null };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -194,7 +211,7 @@ export function readStudioParams(search: string | URLSearchParams): StudioParams
   const pid = at > 0 ? photoRaw.slice(at + 1) : "";
   const photo = (PHOTO_SOURCES as readonly string[]).includes(src) && pid ? { source: src as PhotoSource, id: pid } : null;
   const modeRaw = (sp.get("mode") ?? "").toLowerCase();
-  const mode: StudioMode = modeRaw === "carousel" || (!modeRaw && photo) ? "carousel" : "video";
+  const mode: StudioMode = modeRaw === "image" ? "image" : modeRaw === "carousel" || (!modeRaw && photo) ? "carousel" : "video";
   const reel = (sp.get("reel") ?? "").trim();
   const forId = (sp.get("for") ?? "").trim().toLowerCase();
   return { mode, reel: reel && ITEM_ID_RE.test(reel) ? reel : null, for: UUID_RE.test(forId) ? forId : null, photo };
@@ -206,6 +223,10 @@ export function studioVideoHref(reelId: string, forId?: string | null): string {
 /** /studio?mode=carousel&photo={source}:{id} (§8: a trending carousel post — ST2 renders it) */
 export function studioCarouselHref(source: PhotoSource, id: string, forId?: string | null): string {
   return `/studio?mode=carousel&photo=${encodeURIComponent(`${source}:${id}`)}${forId ? `&for=${encodeURIComponent(forId)}` : ""}`;
+}
+/** /studio?mode=image&photo={source}:{id}[&for={character}] (ST3 — the Image mode: a Qwen 2.1 swap by hand) */
+export function studioImageHref(source: PhotoSource, id: string, forId?: string | null): string {
+  return `/studio?mode=image&photo=${encodeURIComponent(`${source}:${id}`)}${forId ? `&for=${encodeURIComponent(forId)}` : ""}`;
 }
 export const modeHref = (mode: StudioMode): string => `/studio?mode=${mode}`;
 
@@ -435,7 +456,10 @@ export type StepLine = { text: string; state: "done" | "current" | "waiting" };
 const DONE_LIKE = new Set(["done", "skipped"]);
 /** the preparing line's steps: done "✓" (mute), the current one "…" (ink), the waiting ones (faint) */
 export function prepStepsOf(m: StudioModel, steps: readonly { key: string; title: string; status: string }[] | null): StepLine[] {
-  const groups = PREP_STEPS[m.key];
+  return stepLinesOf(PREP_STEPS[m.key], steps);
+}
+/** the named groups of a preparation → its lines (prepStepsOf's rule; the Image mode's groups too — ST3) */
+export function stepLinesOf(groups: readonly { base: string; model?: string; keys: string[] }[], steps: readonly { key: string; title: string; status: string }[] | null): StepLine[] {
   const byKey = new Map((steps ?? []).map((s) => [s.key, s]));
   let current = -1;
   const states = groups.map((g) => {
@@ -503,8 +527,9 @@ export function statusOf(o: {
 }
 
 // ── the prompt (§4.3) ────────────────────────────────────────────────────────────────────────────────────────────────
-/** @Video1, @Image1…4 (Wan) · @Image 1…4, @Audio 1 (Seedance) */
-export const TOKEN_RE = /@(?:Video1|Image ?[1-4]|Audio ?1)(?![0-9A-Za-z])/g;
+/** @Video1, @Image1…12 (Wan — @Image5 on are the background and the props, ST3's scope extension; the editor finds
+ *  their pictures by token text) · @Image 1…4, @Audio 1 (Seedance) */
+export const TOKEN_RE = /@(?:Video1|Image ?(?:1[0-2]|[1-9])|Audio ?1)(?![0-9A-Za-z])/g;
 /** the slot a token points at (by its spelling: Wan's without a space, Seedance's with one — their citation orders differ) */
 export function slotOfToken(tok: string): TokenSlot | null {
   const t = tok.trim();
@@ -674,6 +699,9 @@ export type RunInputsSource = {
   prompt: string;
   settings: Settings;
   voice: string | null;
+  /** Wan only (ST3 scope extension): the labelled props and the background */
+  props?: readonly Prop[];
+  background?: Background | null;
 };
 /** ONE workflow run: the clip, the character entry (outfitId: the outfit's id / URL; null for Own clothes / None), the
  *  note as `extra`, the prompt EXACTLY as on the page as `promptOverride`, `analyze: false` (Wan — only the model is
@@ -703,6 +731,8 @@ export function runBodyOf(s: RunInputsSource, id: string): { ref: StudioModel["w
     inputs.audio = st.audio;
     const seed = st.seed.trim();
     if (/^\d{1,10}$/.test(seed)) inputs.seed = Number(seed);
+    if (s.props?.length) inputs.props = s.props.slice(0, MAX_PROPS).map((p) => ({ url: p.url, label: p.label.trim() }));
+    if (s.background) inputs.backgroundId = s.background.id;
   } else {
     inputs.ratio = "9:16";
     if (s.voice) inputs.voice = s.voice;
@@ -711,6 +741,52 @@ export function runBodyOf(s: RunInputsSource, id: string): { ref: StudioModel["w
 }
 /** the outfit's signature (the prepared run's vs now — a change adds the note) */
 export const outfitSigOf = (o: OutfitChoice): string => (o.mode === "own" || o.mode === "none" ? o.mode : `${o.mode}:${o.id ?? o.url ?? ""}`);
+
+// ── the props and the background (ST3 scope extension — Wan only; builtin:video's `props` / `backgroundId`) ────────
+export type Prop = { url: string; label: string; name: string };
+export type Background = { id: string; url: string; name: string };
+export { MAX_PROPS };
+/** a picture's name → a label Wan takes (one line, no "@", ≤ 120 — compose.propLabelOk); empty → "the prop" */
+export function propLabelOf(name: string): string {
+  const base = name.replace(/\.[a-z0-9]{2,4}$/i, "").replace(/[@\n\r\v\f\u0085\u2028\u2029]+/g, " ").replace(/[_\s]+/g, " ").trim().slice(0, MAX_PROP_LABEL).trim();
+  return base || "the prop";
+}
+export const propLabelValid = (label: string): boolean => propLabelOk(label);
+/** one more prop (a seventh is refused — the workflow's `props` takes 6) */
+export const withProp = (props: readonly Prop[], p: Prop): Prop[] => (props.length >= MAX_PROPS ? [...props] : [...props, p]);
+/** the Wan job's @ order (src/lib/wan compose's uploads(): the face always, the body and the expressions when there, the
+ *  outfit when it goes, the background, then the props) → the token each picture is cited by */
+export function wanTokensOf(o: { body: boolean; expressions: boolean; outfit: boolean; background: boolean; props: number }): {
+  face: string; body: string | null; expressions: string | null; outfit: string | null; background: string | null; props: string[];
+} {
+  let n = 1;
+  const next = () => `@Image${n++}`;
+  const face = next();
+  const body = o.body ? next() : null;
+  const expressions = o.expressions ? next() : null;
+  const outfit = o.outfit ? next() : null;
+  const background = o.background ? next() : null;
+  const props = Array.from({ length: Math.min(o.props, MAX_PROPS) }, () => next());
+  return { face, body, expressions, outfit, background, props };
+}
+/** the editor's chips by token text for a Wan prompt: each token → the picture NOW in its place (a background and props
+ *  shift the numbers after the outfit) */
+export function wanTokenThumbsOf(o: {
+  picks: Picks; outfitUrl: string | null; background: Background | null; props: readonly Prop[]; thumb: (url: string) => string;
+}): Record<string, { thumb: string | null; title: string }> {
+  const t = wanTokensOf({ body: !!o.picks.body, expressions: !!o.picks.expressions, outfit: !!o.outfitUrl, background: !!o.background, props: o.props.length });
+  const out: Record<string, { thumb: string | null; title: string }> = {};
+  const put = (tok: string | null, url: string | null | undefined, title: string) => {
+    if (tok) out[tok] = { thumb: url ? o.thumb(url) : null, title };
+  };
+  put(t.face, o.picks.face?.url, STUDIO_COPY.slotName.face);
+  put(t.body, o.picks.body?.url, STUDIO_COPY.slotName.body);
+  put(t.expressions, o.picks.expressions?.url, STUDIO_COPY.slotName.expressions);
+  put(t.outfit, o.outfitUrl, STUDIO_COPY.slotName.outfit);
+  put(t.background, o.background?.url, STUDIO_COPY.background);
+  t.props.forEach((tok, i) => put(tok, o.props[i]?.url, o.props[i]?.label ?? STUDIO_COPY.props));
+  return out;
+}
 
 // ── the phone (§9) ───────────────────────────────────────────────────────────────────────────────────────────────────
 export type PhonePane = "inputs" | "prompt" | "stage";

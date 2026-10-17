@@ -32,6 +32,7 @@ import {
   planStateOf, retryBodyOf, splitPick, stepPlan, togglePlan, type PlanState, type Retry, type StudioPhoto,
 } from "@/components/studio/carouselView";
 import * as St from "@/components/studio/useStudio";
+import { seedPhoto, sharePhoto, sharedPhotoFor } from "@/components/studio/photoShare";
 import type { CarouselStyle } from "@/lib/carousel/types";
 
 type Obj = Record<string, unknown>;
@@ -183,10 +184,12 @@ export async function resolvePhoto(source: PhotoSource, rawId: string): Promise<
   if (!isOwnStorageUrl(url)) throw new Error("an upload is one of your own files");
   return { url, source: "upload", id: null, title: (url.split("/").pop() ?? "").split("?")[0] };
 }
-/** a photo on the page (the picker, the hand-off): the stage goes back to the slots (the run stays in the strip) */
-export function takePhoto(p: StudioPhoto, o: { keepRun?: boolean } = {}): void {
+/** a photo on the page (the picker, the hand-off): the stage goes back to the slots (the run stays in the strip); the
+ *  Image mode opens with it too (photoShare — ST3) */
+export function takePhoto(p: StudioPhoto, o: { keepRun?: boolean; shared?: boolean } = {}): void {
   set((s) => ({ ...s, photoBusy: false, photoError: null }));
   setDraft((x) => ({ ...x, photo: p, runId: o.keepRun ? x.runId : runningOnStage() ? x.runId : null }));
+  if (!o.shared) sharePhoto("carousel", p, S.draft.characterId ?? p.characterId ?? null);
 }
 export function uploadPhoto(file: File): void {
   if (!file.type.startsWith("image/")) return toast({ kind: "err", title: "Not added", detail: `${file.name}: a photo is a picture file` });
@@ -221,6 +224,12 @@ export function begin(user: string, search: string): void {
   } else if (!p.photo && p.for && p.for !== S.draft.characterId) {
     chooseCharacter(p.for);
   } else emit();
+  // no photo in the address: the Image mode's newer photo comes along (ST3 — switching keeps the photo)
+  const shared = !p.photo ? sharedPhotoFor("carousel", S.draft.photo?.url ?? null) : null;
+  if (shared) {
+    takePhoto(shared.photo, { shared: true });
+    if (!S.draft.characterId && shared.characterId) chooseCharacter(shared.characterId);
+  } else seedPhoto("carousel", S.draft.photo, S.draft.characterId);
   for (const [id, r] of Object.entries(S.runs)) if (r.inSession && !terminal(r.view)) watch(id);
   if (S.draft.runId && !S.runs[S.draft.runId]) void adopt(S.draft.runId);
   for (const [runId, per] of Object.entries(S.draft.retries)) for (const [i, r] of Object.entries(per)) if (r.status === "running") watchRetry(runId, i, r.generationId);

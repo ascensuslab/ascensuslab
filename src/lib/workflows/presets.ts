@@ -122,6 +122,13 @@ export function presetValuesFor(
   const missing: string[] = [];
   for (const input of def.inputs) {
     const v = given[input.key];
+    // Fable (2026-10-17, ST3's finding): for an outfit / background input an EXPLICIT null is a value — "none" — and
+    // reaches the step as null (the character node: absent = her ★ default, null = none); it used to be dropped here,
+    // so the Image workflow's Clothing "None" dressed her in her default anyway.
+    if (v === null && (input.type === "outfit" || input.type === "background") && input.required !== true) {
+      out[input.key] = null;
+      continue;
+    }
     if (v === undefined || v === null) {
       if (input.default !== undefined && input.default !== null) out[input.key] = clone(input.default);
       else {

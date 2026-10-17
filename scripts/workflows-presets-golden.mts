@@ -764,5 +764,15 @@ const fakeValidate: ValidateFn = (def) => {
 check("G every word said (errors + dropped) collected", said.length > 30, true);
 check("G no provider named in any of them", said.filter((s) => /atlas|openrouter|runpod/i.test(s)), []);
 
+// N (Fable, 2026-10-17, ST3's finding): an EXPLICIT null outfit / background = "none" reaches the values as null; absent stays absent (her default) — the rule is mode-independent
+{
+  const r = presetValuesFor(DEFS.image, { outfitId: null });
+  check("N image: outfitId null (Clothing None) is kept as null", r.ok ? (r.values as Record<string, unknown>).outfitId : r.errors, null);
+  const r2 = presetValuesFor(DEFS.image, {});
+  check("N image: an absent outfitId stays absent (her ★ default)", r2.ok ? Object.prototype.hasOwnProperty.call(r2.values, "outfitId") : r2.errors, false);
+  const r3 = presetValuesFor(DEFS.video, { backgroundId: null });
+  check("N video: backgroundId null is kept as null", r3.ok ? (r3.values as Record<string, unknown>).backgroundId : r3.errors, null);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

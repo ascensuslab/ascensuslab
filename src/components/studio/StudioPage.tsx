@@ -1,10 +1,10 @@
 "use client";
 
 // The Studio — the skeleton (slice ST1, 2026-10-17 — CHANGES §2 "one page, two modes"; Daniel picked direction A and
-// "next to Feed"). Under the strip: the mode row (52 high: the switch Video ∣ Carousel — links —, the source line,
+// "next to Feed"; ST3 adds Image between them — a Qwen 2.1 swap by hand). Under the strip: the mode row (52 high: the switch Video ∣ Image ∣ Carousel — links —, the source line,
 // Start over), then the three flush panes split by hairlines (inputs 360 ∣ the middle 540 ∣ the stage), the ambient the
 // clip's blurred still. It renders <VideoMode/> or <CarouselMode/> (ST2 — its hand-off, source line and Start over here) by `?mode=`; switching keeps each mode's
-// draft (per user, per mode — useStudio.ts). Phone (§9): the header carries the Video ∣ Carousel switch
+// draft (per user, per mode — useStudio.ts). Phone (§9): the header carries the Video ∣ Image ∣ Carousel switch
 // (useStripSwitch); each mode draws its tabs and its action bar above the tab bar.
 
 import Link from "next/link";
@@ -20,8 +20,10 @@ import * as Car from "@/components/studio/useCarousel";
 import { carouselSourceLineOf } from "@/components/studio/carouselView";
 import VideoMode from "@/components/studio/VideoMode";
 import CarouselMode from "@/components/studio/CarouselMode";
+import * as Im from "@/components/studio/useImage";
+import ImageMode from "@/components/studio/ImageMode";
 
-const MODES: StudioMode[] = ["video", "carousel"];
+const MODES: StudioMode[] = ["video", "image", "carousel"];
 
 /** the mode switch (desktop: 30 high in the mode row; phone: the header's 32) — links between the two modes */
 export function ModeSwitch({ mode, phone = false }: { mode: StudioMode; phone?: boolean }) {
@@ -64,6 +66,7 @@ export default function StudioPage() {
   // the hand-off from the address (a new reel / character starts a fresh Video draft)
   useEffect(() => {
     if (params.mode === "video") St.begin(user, search ? `?${search}` : "");
+    else if (params.mode === "image") Im.begin(user, search ? `?${search}` : "");
     else Car.begin(user, search ? `?${search}` : "");
   }, [user, search, params.mode]);
   const s = St.useStudioStore();
@@ -71,10 +74,17 @@ export default function StudioPage() {
   const c = St.characterOf(d.characterId);
   const cs = Car.useCarouselStore();
   const cd = cs.draft;
+  const is = Im.useImageStore();
+  const id = is.draft;
   const switchNode = useMemo(() => <ModeSwitch mode={params.mode} phone />, [params.mode]);
   useStripSwitch(phone ? switchNode : null);
   // Start over empties the page and the address's hand-off (a reload would bring the reel back)
   const startOver = () => {
+    if (params.mode === "image") {
+      Im.startOver();
+      if (params.photo || params.for) router.replace(modeHref("image"));
+      return;
+    }
     if (params.mode === "carousel") {
       Car.startOver();
       if (params.photo || params.for) router.replace(modeHref("carousel"));
@@ -83,12 +93,18 @@ export default function StudioPage() {
     St.startOver();
     if (params.reel || params.for) router.replace(modeHref("video"));
   };
-  const empty = params.mode === "video" ? !d.clip && !d.prompt && !d.characterId && !s.clipBusy : !cd.photo && !cd.characterId && !cd.runId && !cs.photoBusy;
-  const source = params.mode === "video" ? sourceLineOf(d.clip, c?.name ?? null) : carouselSourceLineOf(cd.photo, St.characterOf(cd.characterId)?.name ?? null);
+  const empty =
+    params.mode === "video" ? !d.clip && !d.prompt && !d.characterId && !s.clipBusy
+    : params.mode === "image" ? !id.photo && !id.prompt && !id.characterId && !id.runId && !is.photoBusy
+    : !cd.photo && !cd.characterId && !cd.runId && !cs.photoBusy;
+  const source =
+    params.mode === "video" ? sourceLineOf(d.clip, c?.name ?? null)
+    : params.mode === "image" ? carouselSourceLineOf(id.photo, St.characterOf(id.characterId)?.name ?? null)
+    : carouselSourceLineOf(cd.photo, St.characterOf(cd.characterId)?.name ?? null);
   return (
     <div className={`sv${phone ? " phone" : ""}`} data-mode={params.mode}>
       {!phone && <ModeRow mode={params.mode} source={source} empty={empty} onStartOver={startOver} />}
-      {params.mode === "video" ? <VideoMode phone={phone} /> : <CarouselMode phone={phone} />}
+      {params.mode === "video" ? <VideoMode phone={phone} /> : params.mode === "image" ? <ImageMode phone={phone} /> : <CarouselMode phone={phone} />}
     </div>
   );
 }

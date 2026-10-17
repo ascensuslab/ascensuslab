@@ -27,8 +27,8 @@ import { pickOf, usePicks } from "@/components/trending/copy/useCopyData";
 import { CS_COPY, OUTFIT_MODES, clock, outfitWords, type OutfitMode } from "@/components/trending/copy/copyModel";
 import { STUDIO_MODELS, autoOutfitOf, studioModelOf, type StudioKey, type StudioModel, type TokenSlot } from "@/components/studio/prepareView";
 import {
-  SLOT_ROLES, STUDIO_COPY, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, rateFromEstimate, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
-  stageOf, statusOf, sentSecondsOf, outfitSigOf, type PhonePane, type SettingRow, type StageRun,
+  MAX_PROPS, SLOT_ROLES, STUDIO_COPY, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, propLabelValid, rateFromEstimate, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
+  stageOf, statusOf, sentSecondsOf, outfitSigOf, wanTokenThumbsOf, wanTokensOf, type PhonePane, type SettingRow, type StageRun,
 } from "@/components/studio/studioView";
 import PromptEditor, { type SlotThumbs } from "@/components/studio/PromptEditor";
 import ClipPicker from "@/components/studio/ClipPicker";
@@ -594,6 +594,114 @@ function OutfitSection({ v, phone }: { v: V; phone: boolean }) {
   );
 }
 
+/** Props (ST3 scope extension — Wan only; builtin:video's `props`, ≤ 6): a 56-high thumb each with its label under it
+ *  (edited in place), its @Image token (the job's order: after the outfit and the background), a ×; + → Library… · Upload */
+function PropsSection({ v, phone }: { v: V; phone: boolean }) {
+  const { d } = v;
+  const file = useRef<HTMLInputElement>(null);
+  const toks = wanTokensOf({ body: !!d.picks.body, expressions: !!d.picks.expressions, outfit: !!v.outfit.url, background: !!d.background, props: d.props.length }).props;
+  const room = d.props.length < MAX_PROPS;
+  return (
+    <section className="sv-sec" data-section="props">
+      <div className="sv-hd">
+        <span className="l">{STUDIO_COPY.props}</span>
+        <span className="tok">{STUDIO_COPY.propsCount(d.props.length)}</span>
+      </div>
+      <div className="sv-props" data-props={d.props.length}>
+        {d.props.map((p, i) => {
+          const ok = propLabelValid(p.label);
+          return (
+            <div key={`${i}:${p.url}`} className="sv-prop" data-prop={i}>
+              <div className="pic" title={`${toks[i]} — ${p.label}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={thumbUrl(p.url, 200)} alt="" onError={thumbFallback} draggable={false} />
+                <span className="tg">{toks[i]}</span>
+                <button type="button" className="x" aria-label={STUDIO_COPY.propRemove(p.label)} onClick={() => St.removeProp(i)} data-remove-prop={i}>
+                  ×
+                </button>
+              </div>
+              <input
+                className={`lb${ok ? "" : " bad"}`}
+                value={p.label}
+                maxLength={120}
+                aria-label={`${STUDIO_COPY.propLabel} ${toks[i]}`}
+                title={ok ? STUDIO_COPY.propLabelTip : STUDIO_COPY.propLabelBad}
+                onChange={(e) => St.setPropLabel(i, e.target.value)}
+                data-prop-label={i}
+              />
+            </div>
+          );
+        })}
+        {room && (
+          <div className={`sv-propadd${phone ? " phone" : ""}`}>
+            <button type="button" className="sv-ol sm" onClick={St.propFromLibrary} title={STUDIO_COPY.propAdd} data-prop-library>
+              {STUDIO_COPY.library}
+            </button>
+            <button type="button" className="sv-ol sm" onClick={() => file.current?.click()} data-prop-upload>
+              {STUDIO_COPY.upload}
+            </button>
+            <input
+              ref={file}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) St.propUpload(f);
+              }}
+            />
+          </div>
+        )}
+      </div>
+      <span className="sv-line">{room ? STUDIO_COPY.propsLine : STUDIO_COPY.propsFull}</span>
+    </section>
+  );
+}
+
+/** Background (ST3 scope extension — Wan only): Keep the clip's (no backgroundId) · Pick… (the Library's backgrounds) */
+function BackgroundSection({ v }: { v: V }) {
+  const bg = v.d.background;
+  const tok = bg ? wanTokensOf({ body: !!v.d.picks.body, expressions: !!v.d.picks.expressions, outfit: !!v.outfit.url, background: true, props: 0 }).background : null;
+  return (
+    <section className="sv-sec" data-section="background">
+      <div className="sv-hd">
+        <span className="l">{STUDIO_COPY.background}</span>
+        {tok && <span className="tok">{tok}</span>}
+      </div>
+      <div className="sv-seg two" role="radiogroup" aria-label={STUDIO_COPY.background}>
+        <button type="button" role="radio" aria-checked={!bg} className={!bg ? "on" : undefined} onClick={St.keepBackground} data-bg="keep">
+          {STUDIO_COPY.bgModes.keep}
+        </button>
+        <button type="button" role="radio" aria-checked={!!bg} className={bg ? "on" : undefined} onClick={St.pickBackground} data-bg="pick">
+          {STUDIO_COPY.bgModes.pick}
+        </button>
+      </div>
+      {bg ? (
+        <div className="sv-auto" data-bg-picked>
+          <div className={`sv-ofit wide${bg.url ? " on" : ""}`}>
+            {bg.url && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={thumbUrl(bg.url, 200)} alt={bg.name} onError={thumbFallback} />
+            )}
+          </div>
+          <div className="tx">
+            <span className="h">{STUDIO_COPY.bgPicked(bg.name)}</span>
+            <span className="r mute">{STUDIO_COPY.bgPickedLine}</span>
+            <div className="again">
+              <button type="button" className="sv-ol sm" onClick={St.pickBackground} data-open-library>
+                {CS_COPY.openLibrary}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <span className="sv-line">{STUDIO_COPY.bgKeep}</span>
+      )}
+    </section>
+  );
+}
+
 function NoteSection({ v, phone }: { v: V; phone: boolean }) {
   return (
     <section className="sv-sec" data-section="note">
@@ -649,6 +757,8 @@ function InputsPane({ v, phone, onPickClip }: { v: V; phone: boolean; onPickClip
         {v.m.key === "seedance" && <VoiceRow v={v} />}
       </section>
       <OutfitSection v={v} phone={phone} />
+      {v.m.key === "wan" && <PropsSection v={v} phone={phone} />}
+      {v.m.key === "wan" && <BackgroundSection v={v} />}
       <NoteSection v={v} phone={phone} />
       <ModelSection v={v} phone={phone} />
     </>
@@ -786,6 +896,12 @@ function EditedRevert() {
 const SKEL = ["30%", "96%", "92%", "88%", "60%", "26%", "94%", "90%", "72%", "34%", "95%", "81%"];
 function PromptBody({ v, phone }: { v: V; phone: boolean }) {
   const thumbs = useMemo(() => slotThumbsOf(v), [v]);
+  // Wan: the chips by token text (a background and props shift the numbers after the outfit — the job's @ order)
+  const { d, outfit, m } = v;
+  const byTok = useMemo(
+    () => (m.key === "wan" ? wanTokenThumbsOf({ picks: d.picks, outfitUrl: outfit.url, background: d.background, props: d.props, thumb: (u) => thumbUrl(u, 64) }) : null),
+    [m.key, d.picks, outfit.url, d.background, d.props],
+  );
   if (v.preparing && !v.d.prompt)
     return (
       <div className="sv-skel" aria-hidden>
@@ -808,6 +924,7 @@ function PromptBody({ v, phone }: { v: V; phone: boolean }) {
       value={v.d.prompt}
       prepared={v.d.prepared?.text ?? null}
       slots={thumbs}
+      byTok={byTok}
       placeholder={placeholder}
       emptyTitle={STUDIO_COPY.emptySlot}
       disabled={v.running}

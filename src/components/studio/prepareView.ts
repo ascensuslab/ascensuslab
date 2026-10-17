@@ -129,12 +129,18 @@ export type PrepareBody = {
   voice?: string | null;
   /** → the workflow's `extra` input (the Note, CHANGES §3.4) */
   extra?: string;
+  /** Wan only (ST3 scope extension): the labelled props → `props`, the background's wardrobe id → `backgroundId` */
+  props?: { url: string; label: string }[];
+  background_id?: string;
   /** the run's id, chosen by the page (it polls the run's steps while Prepare waits; a second send is a 409) */
   id?: string;
   dry_run?: boolean;
 };
 /** the request Prepare sends (what is in the slots) */
-export function prepareBodyOf(m: StudioModel, s: { clip: string; characterId: string; picks: Picks; outfitId: string | null; voice?: string | null; note?: string; id?: string }): PrepareBody {
+export function prepareBodyOf(m: StudioModel, s: {
+  clip: string; characterId: string; picks: Picks; outfitId: string | null; voice?: string | null; note?: string; id?: string;
+  props?: readonly { url: string; label: string }[]; backgroundId?: string | null;
+}): PrepareBody {
   const pictures: PrepareBody["pictures"] = {};
   for (const role of ROLES) {
     const p = s.picks[role];
@@ -149,17 +155,20 @@ export function prepareBodyOf(m: StudioModel, s: { clip: string; characterId: st
     pictures,
     ...(m.key === "seedance" && s.voice ? { voice: s.voice } : {}),
     ...(note ? { extra: note } : {}),
+    ...(m.key === "wan" && s.props?.length ? { props: s.props.slice(0, 6).map((p) => ({ url: p.url, label: p.label.trim() })) } : {}),
+    ...(m.key === "wan" && s.backgroundId ? { background_id: s.backgroundId } : {}),
     ...(s.id ? { id: s.id } : {}),
   };
 }
 
-/** the step the preparation stops after: the model step's input that comes LAST — the one every other input of it
+/** the step the preparation stops after (the Image built-in → `final`, its finished prompt — ST3): the model step's input that comes LAST — the one every other input of it
  *  feeds or that waits on the most steps (the engine pauses as soon as the stop step is done, so a step that does not
  *  wait for the prompt — Wan's `settings` reads only the inputs and the clip's length — would pause before the prompt
  *  is written). Wan → `prompt`; Seedance → `settings` (it reads the checked, patched prompt). null = no model step. */
 export function prepareStopOf(def: { steps: readonly { key: string; kind: string; with?: Record<string, unknown>; when?: unknown }[] }): string | null {
   const steps = def.steps;
-  const video = steps.find((s) => s.kind === "model");
+  // the paid step: a catalog model (Wan, Seedance) or a GPU worker (the Image built-in's Qwen 2.1 swap — ST3)
+  const video = steps.find((s) => s.kind === "model" || s.kind === "gpu");
   if (!video) return null;
   const refsOf = (s: (typeof steps)[number]): Set<string> => {
     const out = new Set<string>();
@@ -196,7 +205,8 @@ export type PreparedStep = { key: string; title: string; cost: number };
 export type Prepared = { run_id: string; steps: PreparedStep[]; cost_usd: number };
 export type PrepareAnswer = {
   run_id: string;
-  workflow: StudioModel["workflow"];
+  /** the two video workflows, or the Image built-in (ST3: its answer's inputs are `{ prompt }`, its clip null) */
+  workflow: StudioModel["workflow"] | "builtin:image";
   /** the model's inputs as the workflow would send them (by the model's input names: prompt, the settings, …) */
   inputs: Record<string, unknown>;
   notes: string[];

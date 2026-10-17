@@ -388,6 +388,71 @@
 .sv-picker .grid.photos{grid-template-columns:repeat(6,minmax(0,1fr))}
 .sv-picker .grid.photos button{aspect-ratio:3/4}
 
+/* Video · Props and Background (ST3 scope extension — Wan only): a prop = a 56-high thumb (its @Image token, a × on
+   hover) with its label under it, edited in place (a plain line until focused; red when Wan would refuse it); the
+   background's picked picture as the outfit's tile, wider */
+.sv-props{display:flex;flex-wrap:wrap;gap:8px 6px;align-items:flex-start}
+.sv-prop{width:80px;flex:none;display:flex;flex-direction:column;gap:3px}
+.sv-prop .pic{position:relative;width:80px;height:56px;border-radius:2px;overflow:hidden;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.sv-prop .pic img{width:100%;height:100%;object-fit:cover;display:block}
+.sv-prop .tg{position:absolute;left:3px;bottom:3px;padding:0 3px;border-radius:2px;background:rgba(0,0,0,.6);color:#fff;font-family:var(--font-num);font-size:9.5px;font-weight:600;line-height:14px}
+.sv-prop .x{appearance:none;position:absolute;right:2px;top:2px;width:18px;height:18px;padding:0;border:0;border-radius:3px;background:rgba(0,0,0,.55);color:#fff!important;
+  font-size:13px;line-height:18px;cursor:pointer;opacity:0}
+.sv-prop .pic:hover .x,.sv-prop .x:focus-visible{opacity:1}
+.sv-prop .lb{width:100%;box-sizing:border-box;height:20px;padding:0 2px;border:0;border-radius:3px;background:transparent;font-size:11.5px;color:var(--m-ink);outline:none;
+  text-overflow:ellipsis}
+.sv-prop .lb:hover{background:var(--m-glass-2)}
+.sv-prop .lb:focus{background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.sv-prop .lb.bad{color:var(--m-red);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-red) 40%,transparent)}
+.sv-propadd{height:56px;display:flex;align-items:center;gap:6px}
+.sv-ofit.wide{width:96px;height:64px}
+[data-bg-picked] .h{overflow-wrap:anywhere}
+.sv-ofit.wide img{object-fit:cover}
+
+/* Image (slice ST3 — no designer round: Video's panes, the Image built-in's inputs). The photo = Carousel's 72 × 96 tile;
+   Extras: 56-high tiles with their <imageN> tag (mono) and a × ; Notes a three-line field; the settings: Steps / Batch as
+   cells, Seed, the Advanced disclosure (LUT, Size as sliders); the stage: the photo and her version(s) side by side,
+   contained (the photo's own shape), sized by how many there are */
+.si-extras{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.si-extra{position:relative;width:56px;height:56px;flex:none;border-radius:2px;overflow:hidden;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.si-extra img{width:100%;height:100%;object-fit:cover;display:block}
+.si-extra .tg{position:absolute;left:3px;bottom:3px;padding:0 3px;border-radius:2px;background:rgba(0,0,0,.6);color:#fff;font-family:var(--font-num);font-size:9.5px;font-weight:600;line-height:14px}
+.si-extra .x{appearance:none;position:absolute;right:2px;top:2px;width:18px;height:18px;padding:0;border:0;border-radius:3px;background:rgba(0,0,0,.55);color:#fff!important;
+  font-size:13px;line-height:18px;cursor:pointer;opacity:0}
+.si-extra:hover .x,.si-extra .x:focus-visible{opacity:1}
+.si-addx{display:flex;gap:6px}
+.si-task{height:auto;min-height:62px;padding:7px 9px;line-height:1.45;resize:vertical;font-family:inherit}
+.si-settings{grid-template-columns:repeat(2,minmax(0,1fr))}
+.si-set .sv-seg{flex:1;min-width:0;height:28px}
+.si-adv{appearance:none;grid-column:1/-1;height:24px;padding:0;border:0;background:transparent;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;
+  color:var(--m-mute);cursor:pointer;justify-self:start}
+.si-adv svg{transform:rotate(-90deg);transition:transform .15s}
+.si-adv[aria-expanded="true"] svg{transform:none}
+.si-advset{font-weight:500;font-variant-numeric:tabular-nums}
+.si-range{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border-radius:6px}
+.si-range.mk .n{background:var(--m-mark);border-radius:2px}
+.si-range input[type="range"]{flex:1;min-width:0;accent-color:var(--m-ink)}
+.si-range .n{flex:none;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.si-stage{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;min-height:0}
+.si-stage .row{display:flex;justify-content:center;gap:10px;width:100%}
+.si-card{position:relative;flex:0 1 auto;min-width:0;height:min(560px,calc(100vh - 360px));border-radius:2px;overflow:hidden;display:block}
+.si-stage.n2 .si-card{max-width:calc(50% - 5px)}
+.si-stage.n3 .si-card,.si-stage.n4 .si-card{height:min(420px,calc(100vh - 380px));max-width:calc(33.3% - 7px)}
+.si-stage.n4 .si-card{max-width:calc(25% - 8px)}
+.si-card img{height:100%;width:auto;max-width:100%;object-fit:contain;display:block;border-radius:2px;box-shadow:var(--m-shadow)}
+.si-card.run,.si-card.fail{width:min(315px,28vw);background:var(--m-tile)}
+.si-card .tl{position:absolute;left:8px;top:7px;color:#fff;font-size:11px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.si-card.run{box-shadow:none}
+.si-card.run img{width:100%;object-fit:cover;box-shadow:none;filter:blur(18px) saturate(1.2);transform:scale(1.15);opacity:.8}
+.si-card.run .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);text-align:center}
+.si-card.run .a{font-size:13px;font-weight:600}
+.si-card.run .b{font-size:11.5px;opacity:.85;font-variant-numeric:tabular-nums}
+.si-card.run .pb{width:120px;height:3px;border-radius:2px;background:rgba(255,255,255,.3);overflow:hidden}
+.si-card.run .pb span{display:block;height:3px;width:32%;background:#fff;animation:sv-grow 2.6s ease-out forwards}
+.si-card.fail{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-red) 40%,transparent)}
+.si-card.fail .tl{color:var(--m-ink);text-shadow:none}
+.si-card.fail .w{position:absolute;left:10px;right:10px;bottom:10px;font-size:12px;line-height:1.4;color:var(--m-red)}
+
 @media (max-width:700px){
   .sv.phone{position:absolute;inset:0;overflow:hidden;font-size:15px}
   .sv-phone{position:absolute;inset:0}
@@ -540,4 +605,22 @@
   .sc-pposes .sc-pose .t{font-size:14px;line-height:1.4}
   .sc-pprice{flex:1;min-width:0;font-size:13px;line-height:1.35;color:var(--m-mute);font-variant-numeric:tabular-nums}
   .sv-prun.sc{flex:none;min-width:170px}
+
+  /* §9 Image (ST3): the Prompt tab's settings as 44 rows (Steps / Batch cells 36 high), the stage's cards two a row */
+  .si-psettings .si-prow{min-height:44px;display:flex;align-items:center;gap:10px;font-size:15px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+  .si-psettings .si-prow>.l{width:64px;flex:none;color:var(--m-mute)}
+  .si-psettings .si-prow .sv-seg{flex:1;height:36px;font-size:14px}
+  .si-psettings .si-prow .v{flex:1}
+  .si-psettings .si-prow input:not([type="range"]){width:100%;padding:0;border:0;background:transparent;text-align:right;font-size:16px;outline:none}
+  .si-psettings .si-adv{height:44px;font-size:14px}
+  .sv.phone .si-extra{width:64px;height:64px}
+  .sv.phone .si-addx .sv-ol{height:44px}
+  .sv.phone .si-task{font-size:16px;min-height:88px}
+  .sv.phone .si-stage .row{flex-wrap:wrap;gap:6px}
+  .sv.phone .si-card{flex:1 1 calc(50% - 3px);height:auto;aspect-ratio:3/4;max-width:none;width:auto}
+  .sv.phone .si-card img{width:100%;height:100%;box-shadow:none}
+  .sv.phone .sv-prop{width:88px}
+  .sv.phone .sv-prop .pic{width:88px;height:64px}
+  .sv.phone .sv-prop .lb{height:28px;font-size:14px}
+  .sv.phone .sv-propadd .sv-ol{height:44px}
 }

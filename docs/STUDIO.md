@@ -1,4 +1,4 @@
-# The Studio (round 10 — slice ST1, 2026-10-17; Carousel mode — slice ST2, the same day)
+# The Studio (round 10 — slice ST1, 2026-10-17; Carousel mode — slice ST2; Image mode — slice ST3, the same day)
 
 Daniel: "What we really want is a simple solution where you just have the Studio and you can do it manually." One thing at
 a time, by hand, everything visible before anything is paid. The spec is the designer's round 10:
@@ -117,3 +117,71 @@ string and rule — pure), `PhotoPicker.tsx` (the clip picker's frame with 3:4 t
   (ringed), then Download all · History · Reuse, then the poses; the action bar = the breakdown + Run (Run moves to Stage).
 - Gates: `studio:ui-golden` section R; `workflows:routes-golden` CA (the dry run prices slides × $0.028 + the read; the
   retry body); the walk `design/showcase/hairline-st2-walk.mjs` (fixture run views for running / done — never a Run).
+
+## Image (ST3)
+(slice ST3, 2026-10-17 — Daniel: "instead of carousel there should be image, and for image there's Qwen 2.1, so we can
+manually do Qwen 2.1 swaps. Keep the carousel. Just add Qwen 2.1. We will need to redesign the page, but it's okay for
+now." No designer round: Video's skeleton and panes carry the Image built-in. Brief, notes and patch:
+`opus5-changes/2026-10-17-studio/st3/`.) Code: `ImageMode.tsx`, `useImage.ts` (the store; the draft per user in
+`rs.studio.v1.<user>.image`), `imageView.ts` (every string and rule — pure), `photoShare.ts` (the photo both photo modes
+share).
+- **The switch** is **Video ∣ Image ∣ Carousel**. `/studio?mode=image&photo={source}:{id}[&for={character}]` — the
+  photo resolved as Carousel resolves it (History · Trending, a free copy · Library · Upload). **Switching Image ↔
+  Carousel keeps the photo** (the newest photo either mode took comes along when the other opens with none in its
+  address; her too when the mode has no character). Trending's "Do manually in the Studio" on a photo post still opens
+  Carousel (Daniel: keep it) — Image is one click on the switch with the same photo.
+- **Inputs:** the photo (`<image1>`, Carousel's picker with its own footer); the character with **Head · Body ·
+  Expressions** thumb rows (the workflow's image roles — `head` is the character's `face` role; tagged `<image2>…4>`;
+  ★ default = `pickAsset` for the Qwen 2.1 worker `qwen21-bfs` and kind `image`: tagged with the worker → tagged `image` →
+  ★; `+N` = her pictures · Library… · Upload); **Clothing** Pick… ∣ None (Pick… = the Library on `outfits` →
+  `outfitId`; None, the default, sends none — see the finding below); **Extras** ≤ 5 (Library… on `props`, Upload; each
+  tile tagged with the `<imageN>` the writer and Qwen read it as — after the clothing when it goes; × removes); **Notes**
+  → `task` (≤ 2000); How it's made (`Gemini 3.8 Flash writes the swap prompt from your notes and the pictures. Qwen 2.1
+  replaces the person in the photo with her.` + the size line: the template's 1.4 MP unless Size is set).
+- **Prepare ≈ $0.01:** `POST /api/studio/prepare { workflow: "builtin:image", photo, character_id, outfit_id | null,
+  pictures, extras, task, id }` → ONE run of `builtin:image` with `stopAfter: "final"` (`prepareStopOf` now finds a `gpu`
+  step too; `final` is the step whose output is the finished prompt — the writer's answer behind the template's
+  head-swap opening and the two fixed appends: exactly what Qwen would read). Named steps while it works: `Character` ·
+  `Write the prompt · Gemini 3.8 Flash` · `Final prompt`. The answer's `inputs.prompt` lands in the editor (plain text:
+  the image prompt has no @tokens, its `<imageN>` tags stay text); edits marked + Revert as Video; a picture changed
+  after Prepare (photo, her pictures, the clothing, the extras) adds "A picture changed since Prepare…". The prepared run
+  stays paused until Run / Start over / a new Prepare cancels it. Notes: a picture the workflow picked differently; her
+  default outfit that went in with None.
+- **Settings:** Steps `20 ∣ 40 ∣ 60 ∣ 80` (80), Batch `1 ∣ 2 ∣ 3` (1), Seed, **Advanced** (LUT 0–1 · 0.3, Size 0.25–2.5 MP,
+  "Template" puts it back to the template's 1.4 MP). The price: `{batch} × {steps} steps × $0.064 · Qwen 2.1 · billed by
+  the app` (pricing.ts `estSwapUsd` per image — $0.032 / $0.043 / $0.054 / $0.064 —, the run route's dry run's gpu step ÷
+  batch once it answers); Run ≈ batch × per image. Never "on your key" — the swap runs on the app's GPU, so no key
+  refusal.
+- **Run** = ONE run of `builtin:image`: `{ photo, characterId, refAssets, outfitId (null for None), extras?, task?,
+  prompt (the page's — the writer is skipped, it ships as it reads), steps, batch, seed?, lutStrength? (≠ 0.3),
+  megapixels? (set) }`; the paused preparation is cancelled.
+- **The stage:** the photo as "The original" and her version(s) beside it (batch 2–3: the original + a row), contained
+  at the photo's shape; running: `Qwen 2.1 · running` + `0:48 · usually 1:50` (pricing.ts `estSwapSeconds`, warm);
+  done: `Side by side` · `Elena/Valentine · run 9b1c · 2 images · 80 steps · $0.128` (the run's recorded cost, else the
+  estimate) + Open in History · Reuse · Download (each picture); the run view's `graded` outputs every 3 s. The session
+  strip: a swap = its first picture.
+- **Phone:** Inputs ∣ Prompt ∣ Stage; the action bar Prepare + Run (Run moves to Stage); the settings as 44 rows.
+- **Finding (not fixed — `builtins/image.ts` is pinned by `workflows:builtins-golden`):** the built-in wires `outfitId:
+  "$inputs.outfitId"` into the character step, whose rule is "absent = the character's default, null = none"; the run
+  route's values check drops a null and the resolver drops an undefined key, so **None cannot reach the step**: a
+  character with a ★ default outfit gets it as `<image5>`. The Clothing row says so ("Her ★ default outfit … still goes
+  in"), and so does a prepared note. Fix = one line in the definition (e.g. the step reads `outfitId` through a script
+  that turns "none" into null), a reviewed change.
+- Gates: `studio:ui-golden` S; `workflows:routes-golden` IM; the walk `design/showcase/hairline-st3-walk.mjs`.
+
+## Video · Props and Background (ST3 scope extension, 2026-10-17)
+Daniel: "in Studio I can't add misc items for Wan 3.0". Wan only (Seedance has neither input); kept in the draft, sent
+by Prepare and Run, put back by Reuse.
+- **Props** (under the Outfit row; `builtin:video`'s `props`, ≤ 6): a 56-high thumb each with its `@ImageN` and its label
+  under it (edited in place; red when Wan would refuse it — compose's `propLabelOk`: 1–120 characters, one line, no
+  `@`), × removes; Library… (the Library on `props`) · Upload. A picture's name is its first label. **The real rule**
+  (`builtins/scripts/video/prompt.js`, compose's `uploads()`): each prop goes in as its own `@Image` after the face, the
+  body, the expressions, the outfit and the background, with a line `@ImageN — {label}: keep it exactly as pictured…`,
+  and it appears "wherever the clip, the notes or the changes place them" — so the row says `Each goes in as its own
+  @Image with its label, after the outfit and the background. Say in the note where it goes, by its label.`
+- **Background** (under Props): `Keep the clip's` (no `backgroundId`) ∣ `Pick…` (the Library on `backgrounds` →
+  `backgroundId`, its thumb, `Picked · Beach`, its `@ImageN`).
+- **The editor's chips** follow the job's @ order: `studioView.wanTokenThumbsOf` maps each token text to the picture now
+  in its place (a background and props shift the numbers after the outfit), `TOKEN_RE` reads `@Image1…12`.
+- Bodies: Prepare `{ …, props: [{ url, label }], background_id }` (the route checks ≤ 6, our storage, the label, a UUID);
+  Run's `inputs.props` / `inputs.backgroundId`. Gates: `studio:ui-golden` V, `workflows:routes-golden` IM.
