@@ -259,7 +259,7 @@
 .lb-panel a.dl.mk-man{font-weight:500;text-decoration:none;color:var(--m-ink)}
 .lb-panel .dl.mk-man svg{opacity:.8}
 .lb-panel .mk-man-hint{display:none;margin:-2px 8px 8px;font-size:11.5px;line-height:1.45;color:var(--m-mute)}
-/* the rail sits at the foot of its column: the hint lifts the row by its own height, so the pointer lands on the hint —
-   which keeps itself open (no flicker) */
-.lb-panel .dl.mk-man:hover+.mk-man-hint,.lb-panel .mk-man-hint:hover{display:block}
+/* Fable (2026-10-17, Daniel: "why does it move when I try to click"): the hover hint used to appear under the row and,
+   with the rail at the foot of its column, lifted the whole rail by its height — the row ran away from the pointer. The
+   hint stays in the markup for the golden and the title tooltip carries its words; it is never displayed. */
 .plb-root .plb-sheet a.ol.mk-man{display:flex;align-items:center;justify-content:center;gap:0;text-decoration:none;color:var(--m-ink)}
