@@ -173,7 +173,8 @@ change** in this slice. Brief + notes + patch: `opus5-changes/2026-10-14-trendin
   - `trending_items`: one row per agency id. It holds the reader's columns, `raw` (the agency's row as received), `media`
     (as read), `media_count` (0 = skipped, never listed) and `files` — our copies, one per media position: `[{ n, key,
     url, poster_url, bytes, content_type, src }]`. `src` is the agency URL the file was copied from. Then
-    `copy_status` (pending → done | failed ≤ 3 attempts | skipped), `deleted_at`, `first_seen_at`, `seen_at`.
+    `copy_status` (pending → done | failed ≤ 3 attempts | skipped; `lazy` since CP1 — see "Copies on demand"),
+    `deleted_at`, `first_seen_at`, `seen_at`.
   - `trending_profiles` (pk handle + network): the row as listed, plus `avatar_key` (our copy), `position` (the agency's
     order) and `stored_reels` / `stored_posts` (ours, counted by the walk, not displayed).
   - `trending_highlights`: the same `files` / `copy_status` as the items.
@@ -188,7 +189,7 @@ change** in this slice. Brief + notes + patch: `opus5-changes/2026-10-14-trendin
   - `enqueueCopies` → `trending-copy` tasks of ≤ 25 ids, idempotencyKey = the chunk's hash + the hour, through
     `workflows/worker.ts triggerTask`. With no `TRIGGER_SECRET_KEY` it queues nothing, and the daily walk catches up.
 - **The webhook** writes:
-  - `item.created` / `item.updated` → upsert, plus the copy queued when pending.
+  - `item.created` / `item.updated` → upsert, plus the copy queued when pending (a trend's only since CP1).
   - `item.deleted` → `deleted_at`.
   - `profile.updated` → the profile row, merged over the stored agency row. A new profile's library comes with the next
     walk.
@@ -225,6 +226,56 @@ change** in this slice. Brief + notes + patch: `opus5-changes/2026-10-14-trendin
   `trending-reconcile { full: true }`; a re-run resumes. `-- --status` prints the last walks + the copy counts. Expect
   ≈ 17 000 items, ≈ 50–120 GB through the worker at 4 lanes: hours. The page shows our copy for what has landed.
 - Golden: `npm run trending:store-golden` (pure; mapping, rules, keys, cursor, URL choice, webhook, the copier).
+
+## Copies on demand (CP1, 2026-10-17)
+The incident: the agency pushed ≈ 48 000 library items on 10-16. The webhook queued one `trending-copy` run **per item**
+(23 874 runs, 33 h of worker time, $4.62), and Trigger.dev's free $5 ran out at 11:46 UTC. The rule since (Daniel's call,
+from `opus5-changes/2026-10-17-background-research/REPORT.md` §3 + §5): **copy eagerly only what the feed shows; copy a
+library's items when they are looked at or used.** Brief, notes and patch: `opus5-changes/2026-10-17-copies-on-demand/`;
+migration `supabase/phase-bf-copies-on-demand.sql`.
+- **Eager** (as in T1): trends (`source <> 'profile'`), highlights (stories + cover), avatars.
+  - The webhook queues a copy only for a **trend** (`shape.inTrendingTab`) — still per item. Trends are a few hundred a
+    day; the 1-minute debounce was not built (it needs a new task payload, a Trigger deploy and row claims).
+  - The walk's step 6 is the net for trends.
+- **On demand**: a library item (`source = 'profile'`) is written **`lazy`** (`store.ts dueStatus`). It is asked for —
+  flipped to `pending` and queued (`store.ts askCopies`) — when:
+  - its library page is displayed (`stored.ts` profileReels / profilePosts: the page's ≤ 48 items, not the look-ahead
+    row);
+  - it is read by id (`stored.ts` get / getMany): a selection, a Send, the Copy sheet, Do manually, and the MCP's
+    `get_trending_item` and copy tools.
+  - The ask runs after the answer (`next/server after()`), so it never blocks or fails the read. An id this server asked
+    for is not asked again within an hour.
+  - Until the copy lands, the item shows the agency's URL (`chooseMedia`).
+  - **Used by the Copy sheet's run** (`copyRun.ts`, store mode): `storeCopy.copyStoredNow` makes the shared copy in
+    place (a lazy row too) and marks the row `done`. `copyMany` then answers from that copy, with no per-user download.
+    If it fails, the per-user copy runs as before.
+- **The rules** (pure, in the store golden (j)):
+  - `dueStatus` (trend → pending, library → lazy). It applies on insert, on a media change, and when a skipped row's
+    files come back.
+  - A lazy item re-posted as a trend → pending. An asked (pending) library item keeps its status.
+  - `backfillStatus` = phase-bf's backfill (a pending library row → lazy).
+  - `copyDemand`: what an ask queues. That is a lazy row, or a library row that is pending, or failed with attempts left.
+    A trend is never asked for.
+- **The walk (step 6)** queues the pending + failed (< 3) **trends**, the highlights and the avatars — never a library
+  row. Its log line counts what it skipped: "skipped N lazy + M pending/failed library rows" (`copies_skipped` on the
+  result).
+- **The task** never copies a `lazy` row. A run queued before phase-bf finds its library rows lazy and skips them; only
+  `copyStoredNow` copies a lazy row.
+- **The cap**: `COPY_DAILY_CAP = 2000` trending-copy runs per UTC day (`store.ts`). `enqueueCopies` reserves ⌈n / 25⌉
+  runs before it triggers (phase-bf's `trending_copy_reserve`: a `trending_sync` row of kind `copies` per day). Past the
+  cap nothing is queued and one log line says so: "the daily copy cap is reached (2000 trending-copy runs per UTC day,
+  … asked today) — k of n … tasks not queued". The first refusal of the day writes one `copy_cap` row with the words.
+  The rows stay pending / lazy for the next ask or walk. Without the function, each process counts on its own.
+- **Before phase-bf is applied**: the database refuses `lazy`. The writer then writes `pending` (one log line per
+  process), and every reader treats a pending **library** row as lazy, so nothing is copied that was not asked for.
+- Nothing deletes files; `copy_attempts` / `failed` are unchanged.
+- **Not done here**: cancelling the ≈ 2 767 runs still queued on Trigger.dev. That is Fable's, through the API, on
+  Daniel's word.
+- **Deploy order**: phase-bf, then Vercel (the webhook, the reads, the cap), then `npm run trigger:deploy` (the walk's
+  filter, the task's lazy skip, the cap inside the walk). The new code tolerates a missing phase-bf.
+  - **One trap**: until phase-bf **or** the Trigger deploy is in, the walk still deployed on Trigger.dev (the old step 6)
+    re-queues every pending row at 05:00 UTC. That includes the ≈ 25 750 pending library rows, with no cap. Apply
+    phase-bf (it moves them to lazy, which the old walk does not queue) or deploy the task before the next 05:00 UTC.
 
 ## The hub (H2, 2026-10-14) — Copy this reel, the outfit pick, Queue
 Spec: `design/handoff-trending-2026-10-14/CHANGES.md` §4 §5 §8 (direction A); plan `docs/TRENDING_HUB_PLAN.md`; brief +

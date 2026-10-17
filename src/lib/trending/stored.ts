@@ -19,14 +19,21 @@
 // Every item is re-read from its stored agency row with shape.readItem (the one reader), then: status / models_done from
 // the columns (write-through), and every media URL = OUR copy when files[n] was copied from the URL the item has now,
 // else the agency's (the page and the lightbox accept both — mediaHosts.ts).
+// Copies on demand (CP1, 2026-10-17 — docs/TRENDING.md "Copies on demand (CP1)"): a library item is copied when it is
+// looked at or used. profileReels / profilePosts ask for the displayed page's items, get / getMany for the items read by
+// id (a selection, a Send, the Copy sheet, Do manually, the MCP's get_trending_item / copy tools) — store.ts askCopies
+// for the rows in demand (copyDemand: lazy, or a library row pending / failed with attempts left), AFTER the answer
+// (next/server after(); outside a request, in the background) — never blocking it, never failing it. Until it is
+// copied, an item displays through the agency's URL (chooseMedia).
 
+import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/server";
 import { R2_PUBLIC } from "@/lib/r2";
 import { agencyConfigured, agencySource } from "@/lib/trending/agency";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { readItem, readProfile } from "@/lib/trending/shape";
-import { STORE_MIGRATION, enqueueCopies, upsertHighlights, type StoredFile } from "@/lib/trending/store";
+import { STORE_MIGRATION, askCopies, copyDemand, enqueueCopies, upsertHighlights, type CopyStatus, type StoredFile } from "@/lib/trending/store";
 import { accountTypesFresh, profileTypesOf, storedAccountTypes } from "@/lib/trending/accountTypes";
 import type { TrendingFeed } from "@/lib/trending/source";
 import {
@@ -73,8 +80,26 @@ export type StoredItemRow = {
   profile_handle: string | null;
   profile_models: string[] | null;
   agency_created_at: string;
+  /** CP1: whether a view / a read asks for its copy (copyDemand) */
+  copy_status?: CopyStatus;
+  copy_attempts?: number;
 };
-export const ITEM_READ_COLS = "id, raw, media, files, status, models_done, source, profile_handle, profile_models, agency_created_at";
+export const ITEM_READ_COLS = "id, raw, media, files, status, models_done, source, profile_handle, profile_models, agency_created_at, copy_status, copy_attempts";
+
+/** CP1: the ids of these rows whose copy a view / a read asks for (pure) */
+export const demandOf = (rows: readonly Pick<StoredItemRow, "id" | "source" | "copy_status" | "copy_attempts">[]): string[] =>
+  rows.filter((r) => r.copy_status != null && copyDemand({ source: r.source, copy_status: r.copy_status, copy_attempts: r.copy_attempts })).map((r) => r.id);
+
+/** work after the answer: next/server after() inside a request; outside one (a script, a task, a golden) in the
+ *  background. Never throws. */
+function soon(work: () => Promise<unknown>): void {
+  const run = () => work().catch((e) => console.warn(`trending (store): ${e instanceof Error ? e.message : String(e)}`));
+  try {
+    after(run);
+  } catch {
+    void run();
+  }
+}
 
 /** A stored row as the source answers it (null = its agency row is not readable). `library` = read from a profile's
  *  library: answered as the library answers it (source profile, the profile), the profile's current models. Pure. */
@@ -242,8 +267,15 @@ export function highlightOut(h: TrendingHighlight, row: Pick<HighlightRow, "file
   };
 }
 
-export function storedSource(admin: SupabaseClient = createAdminClient()): TrendingFeed {
+export function storedSource(admin: SupabaseClient = createAdminClient(), opts: { ask?: (ids: string[]) => void } = {}): TrendingFeed {
   const agency = () => (agencyConfigured() ? agencySource() : null);
+  /** CP1: ask for the copies these rows are waiting for, after the answer (the golden passes its own `ask`) */
+  const askFor = (rows: readonly StoredItemRow[]): void => {
+    const ids = demandOf(rows);
+    if (!ids.length) return;
+    if (opts.ask) opts.ask(ids);
+    else soon(() => askCopies(admin, ids));
+  };
 
   /** a followed profile (not removed) by handle (+ network) — null = not followed */
   async function profileRow(handle: string, network?: string): Promise<ProfileRow | null> {
@@ -269,7 +301,10 @@ export function storedSource(admin: SupabaseClient = createAdminClient()): Trend
     ]);
     if (rows.error) storeFail(rows.error, "library read");
     if (count.error) softFail(count.error, "library count");
-    const page = pageOf((rows.data ?? []) as StoredItemRow[], limit, (r) => itemOut(r, { library: { handle: p.handle, models: p.models } }));
+    const data = (rows.data ?? []) as StoredItemRow[];
+    const page = pageOf(data, limit, (r) => itemOut(r, { library: { handle: p.handle, models: p.models } }));
+    // CP1: the displayed page's copies (≤ limit — never the look-ahead row)
+    askFor(data.slice(0, limit));
     return { profile: { handle: p.handle, network: p.network, country: p.country }, ...page, total: Math.max(page.items.length, count.error ? 0 : count.count ?? 0) };
   }
 
@@ -332,6 +367,7 @@ export function storedSource(admin: SupabaseClient = createAdminClient()): Trend
       const { data, error } = await admin.from("trending_items").select(ITEM_READ_COLS).eq("id", id).is("deleted_at", null).gt("media_count", 0).limit(1);
       if (error) storeFail(error, "item read");
       const row = ((data ?? []) as StoredItemRow[])[0];
+      if (row) askFor([row]);
       return row ? itemOut(row) : null;
     },
     async getMany(ids) {
@@ -340,6 +376,7 @@ export function storedSource(admin: SupabaseClient = createAdminClient()): Trend
       for (let i = 0; i < list.length; i += 100) {
         const { data, error } = await admin.from("trending_items").select(ITEM_READ_COLS).in("id", list.slice(i, i + 100)).is("deleted_at", null).gt("media_count", 0);
         if (error) storeFail(error, "items read");
+        askFor((data ?? []) as StoredItemRow[]);
         for (const r of (data ?? []) as StoredItemRow[]) {
           const it = itemOut(r);
           if (it) out.set(it.id, it);

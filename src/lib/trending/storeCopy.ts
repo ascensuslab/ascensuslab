@@ -11,6 +11,10 @@
 // keys stay (originals are sacred; nothing is ever deleted).
 // Highlights the same (sharedHighlightKey — trending/highlights/{handle}/{id.stamp}/{n}.{ext}, + the cover), profile
 // avatars to sharedAvatarKey (trending/profiles/{network}/{handle}/avatar-{hash}.{ext}).
+// CP1 (2026-10-17, docs/TRENDING.md "Copies on demand (CP1)"): the TASK never copies a `lazy` row (a library item nobody
+// asked for — askCopies flips it to pending before queueing it; a run queued before phase-bf finds its library rows lazy
+// and leaves them). copyStoredNow is the in-process path for an item USED (the Copy sheet's run, copyRun.ts): lazy rows
+// too, the row done at once, and copy.ts copyMany then answers from the shared copy (no per-user download).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { R2_PUBLIC } from "@/lib/r2";
@@ -34,7 +38,9 @@ const realDeps: CopyDeps = { copy: copyMany, poster: async (url) => (await ensur
 
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
 const keyOf = (url: string, fallback: string): string => (url.startsWith(`${R2_PUBLIC()}/`) ? url.slice(R2_PUBLIC().length + 1) : fallback);
-const due = (status: CopyStatus, attempts: number): boolean => status === "pending" || (status === "failed" && attempts < MAX_COPY_ATTEMPTS);
+/** a copy this call makes: pending, failed with attempts left — and `lazy` only when the caller USES the item (copyStoredNow) */
+const due = (status: CopyStatus, attempts: number, lazy = false): boolean =>
+  status === "pending" || (status === "failed" && attempts < MAX_COPY_ATTEMPTS) || (lazy && status === "lazy");
 
 /** Copy `media` of `item` (≤ MAX_COPY_FILES per call) with `keyFor` → our files, positional. Throws the first failure. */
 async function copyAll(d: CopyDeps, item: TrendingItem, keyFor: KeyFor, n0: number): Promise<StoredFile[]> {
@@ -66,8 +72,8 @@ const current = (files: StoredFile[] | null, media: readonly { url: string }[]):
 
 type ItemRow = { id: string; network: string; raw: unknown; media: TrendingMedia[]; files: StoredFile[] | null; copy_status: CopyStatus; copy_attempts: number; agency_updated_at: string; deleted_at: string | null };
 
-async function copyItemRow(admin: SupabaseClient, d: CopyDeps, row: ItemRow): Promise<CopyOutcome> {
-  if (!due(row.copy_status, row.copy_attempts) || !row.media.length) return { id: row.id, result: "skipped" };
+async function copyItemRow(admin: SupabaseClient, d: CopyDeps, row: ItemRow, lazy = false): Promise<CopyOutcome> {
+  if (!due(row.copy_status, row.copy_attempts, lazy) || !row.media.length) return { id: row.id, result: "skipped" };
   const write = async (patch: Record<string, unknown>): Promise<boolean> => {
     const { data, error } = await admin.from("trending_items").update(patch).eq("id", row.id).eq("agency_updated_at", row.agency_updated_at).select("id");
     if (error) throw dbError(error, "copy write");
@@ -181,7 +187,13 @@ async function copyAvatar(admin: SupabaseClient, d: CopyDeps, row: ProfileRow): 
 }
 
 /** The task's work (see the header): every id in the payload, ITEM_LANES at a time. Never throws for one id. */
-export async function copyStored(admin: SupabaseClient, payload: CopyPayload, log: (line: string) => void = console.info, d: CopyDeps = realDeps): Promise<CopySummary> {
+export async function copyStored(
+  admin: SupabaseClient,
+  payload: CopyPayload,
+  log: (line: string) => void = console.info,
+  d: CopyDeps = realDeps,
+  opts: { lazy?: boolean } = {},
+): Promise<CopySummary> {
   const out: CopySummary = { done: 0, failed: 0, skipped: 0, changed: 0, outcomes: [] };
   const take = (o: CopyOutcome) => {
     out[o.result]++;
@@ -193,7 +205,7 @@ export async function copyStored(admin: SupabaseClient, payload: CopyPayload, lo
     const { data, error } = await admin.from("trending_items").select("id, network, raw, media, files, copy_status, copy_attempts, agency_updated_at, deleted_at").in("id", ids);
     if (error) throw dbError(error, "copy read");
     const rows = (data ?? []) as ItemRow[];
-    await parallel(rows, ITEM_LANES, async (row) => take(await copyItemRow(admin, d, row).catch((e) => ({ id: row.id, result: "failed" as const, error: words(e) }))));
+    await parallel(rows, ITEM_LANES, async (row) => take(await copyItemRow(admin, d, row, !!opts.lazy).catch((e) => ({ id: row.id, result: "failed" as const, error: words(e) }))));
     for (const id of ids) if (!rows.some((r) => r.id === id)) take({ id, result: "skipped", error: "no such row" });
   }
   const hl = [...new Set(payload.highlights ?? [])].slice(0, 25);
@@ -214,4 +226,27 @@ export async function copyStored(admin: SupabaseClient, payload: CopyPayload, lo
     if (row) take(await copyAvatar(admin, d, row));
   }
   return out;
+}
+
+/** CP1 — items USED (the Copy sheet's run): their store copies made now, in this process, lazy rows included (25 per
+ *  call of copyStored) → each row done (or failed with its words, exactly as the task writes it). Never throws: a
+ *  failure here only means the caller's own per-user copy runs as before. → the summary (null = it could not run). */
+export async function copyStoredNow(admin: SupabaseClient, ids: readonly string[], log: (line: string) => void = console.info, d: CopyDeps = realDeps): Promise<CopySummary | null> {
+  const list = [...new Set(ids.filter((s) => typeof s === "string" && s.length > 0))];
+  if (!list.length) return null;
+  const out: CopySummary = { done: 0, failed: 0, skipped: 0, changed: 0, outcomes: [] };
+  try {
+    for (let i = 0; i < list.length; i += 25) {
+      const s = await copyStored(admin, { ids: list.slice(i, i + 25) }, log, d, { lazy: true });
+      out.done += s.done;
+      out.failed += s.failed;
+      out.skipped += s.skipped;
+      out.changed += s.changed;
+      out.outcomes.push(...s.outcomes);
+    }
+    return out;
+  } catch (e) {
+    console.warn(`trending copy: the store copies were not made in place (${words(e)}) — the per-user copy goes on`);
+    return null;
+  }
 }

@@ -47,7 +47,8 @@ export async function POST(req: NextRequest) {
     upsertItem: (item, raw) => upsertItem(db(), item, raw),
     markDeleted: (id) => markDeleted(db(), id),
     upsertProfile: (raw) => upsertProfile(db(), raw),
-    enqueueCopies: (ids) => enqueueCopies(admin, ids),
+    // CP1: the client counts the daily copy cap (store.ts enqueueCopies); only a trend is queued (webhook.ts)
+    enqueueCopies: (ids) => enqueueCopies(db(), ids),
     log: (line) => console.info(line),
   });
   return NextResponse.json(a.body, { status: a.status });

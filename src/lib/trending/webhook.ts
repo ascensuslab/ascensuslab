@@ -2,7 +2,10 @@
 // (src/app/api/trending/webhook/route.ts) checks the bearer and hands the body here with the real writer; the store
 // golden hands it fakes.
 //   item.created / item.updated → read with shape.readItem (the one reader; `media: []` kept as a skipped row) →
-//                                 upsertItem → enqueueCopies([id]) when its copy is pending → 200
+//                                 upsertItem → enqueueCopies([id]) when its copy is pending AND it is a trend
+//                                 (shape.inTrendingTab) → 200. A library item (source "profile") is never queued here
+//                                 (CP1, 2026-10-17: the 10-16 push of ≈ 48 000 library items queued one run each) — it
+//                                 is stored `lazy` and copied when displayed / used (store.ts askCopies).
 //   item.deleted                → markDeleted (the row and its files stay, hidden) → 200
 //   profile.updated             → upsertProfile (a profile new to us: its library comes with the next walk — never walked
 //                                 here) → 200
@@ -12,7 +15,7 @@
 // nothing) — the daily walk (reconcile.ts) is what makes the store complete. Each event keeps its one log line.
 
 import type { TrendingItem, TrendingProfile } from "@/lib/trending/types";
-import { readItem } from "@/lib/trending/shape";
+import { inTrendingTab, readItem } from "@/lib/trending/shape";
 
 export const ITEM_EVENTS: ReadonlySet<string> = new Set(["item.created", "item.updated", "item.deleted"]);
 export const PROFILE_EVENT = "profile.updated";
@@ -69,7 +72,8 @@ export async function handleWebhook(body: unknown, w: WebhookWriter): Promise<We
       if (!item) w.log(`trending webhook: ${clean(id)} not stored (not a readable item)`);
       else {
         const r = await w.upsertItem(item, raw);
-        if (r.pending) await w.enqueueCopies([item.id]);
+        // CP1: eager for a trend only — a library item's copy waits to be asked for
+        if (r.pending && inTrendingTab(item)) await w.enqueueCopies([item.id]);
       }
     }
   } catch (e) {

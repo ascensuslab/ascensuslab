@@ -10,7 +10,9 @@
 //   5. the counts on each profile (stored_reels / stored_posts), then — a FULL walk only, and only for the parts it read
 //      to the end — deleted_at on the items it no longer saw (seen_at older than the walk's start; the rows and their
 //      files stay). The incremental walk never deletes.
-//   6. enqueueCopies for every pending + failed (< 3 attempts) item and highlight, and every avatar not copied yet.
+//   6. enqueueCopies for every pending + failed (< 3 attempts) TREND (source <> 'profile') and highlight, and every avatar
+//      not copied yet. CP1 (2026-10-17): never a library item (lazy, or pending / failed with source 'profile' — copied
+//      on demand, store.ts askCopies); the rows it left are counted in the log line (copies_skipped).
 //   7. the trending_sync row: the counts, the errors in words.
 // One profile's failure never stops the walk (its error is recorded, the next profile goes on).
 // Resume (a full walk): the sync row's `cursor` is written after every page — { walk_started_at, trends: "done" |
@@ -38,6 +40,8 @@ export type WalkResult = {
   highlights: number;
   deleted: number;
   copies_queued: number;
+  /** CP1: the library rows step 6 left to their ask — lazy, and pending / failed with source 'profile' (null = the count failed) */
+  copies_skipped: { lazy: number | null; library: number | null };
   errors: string[];
   ms: number;
 };
@@ -81,7 +85,7 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
   const t0 = d.now();
   const full = !!opts.full;
   const kind = full ? "backfill" : "reconcile";
-  const res: WalkResult = { syncId: null, kind, resumed: false, items_seen: 0, items_new: 0, items_changed: 0, skipped: 0, profiles: 0, highlights: 0, deleted: 0, copies_queued: 0, errors: [], ms: 0 };
+  const res: WalkResult = { syncId: null, kind, resumed: false, items_seen: 0, items_new: 0, items_changed: 0, skipped: 0, profiles: 0, highlights: 0, deleted: 0, copies_queued: 0, copies_skipped: { lazy: null, library: null }, errors: [], ms: 0 };
   const iso = (ms: number) => new Date(ms).toISOString();
   const budgetLeft = () => !opts.maxItems || res.items_seen < opts.maxItems;
   /** a page's size: 100, or what a bounded walk has left */
@@ -269,14 +273,11 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
     }
   }
 
-  // ── 6. the copies ──
+  // ── 6. the copies (eager only — CP1) ──
   try {
-    res.copies_queued += await queueDue(admin, d, "trending_items", "items");
-    res.copies_queued += await queueDue(admin, d, "trending_highlights", "highlights");
-    const { data, error } = await admin.from("trending_profiles").select("handle, network").not("avatar_url", "is", null).is("avatar_key", null).is("removed_at", null);
-    if (error) throw dbError(error, "avatars read");
-    const avatars = ((data ?? []) as { handle: string; network: string }[]).map((r) => `${r.network}:${r.handle}`);
-    if (avatars.length) res.copies_queued += await d.enqueue(admin, avatars, "avatars");
+    const q = await queueCopies(admin, d);
+    res.copies_queued += q.tasks;
+    res.copies_skipped = q.skipped;
   } catch (e) {
     res.errors.push(`copies: ${why(e)}`);
   }
@@ -292,16 +293,55 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
   return res;
 }
 
-/** every pending + failed (< MAX_COPY_ATTEMPTS) row of a table, queued (pages of 1 000) → tasks asked for */
-async function queueDue(admin: SupabaseClient, d: WalkDeps, table: "trending_items" | "trending_highlights", kind: CopyKind): Promise<number> {
-  let asked = 0;
+/** the due filter: pending, or failed with attempts left (PostgREST or()) */
+export const DUE_FILTER = `copy_status.eq.pending,and(copy_status.eq.failed,copy_attempts.lt.${MAX_COPY_ATTEMPTS})`;
+
+/** every pending + failed (< MAX_COPY_ATTEMPTS) row of a table, queued (pages of 1 000) — for the items, the TRENDS only
+ *  (source <> 'profile', CP1) → the ids queued and the tasks asked for */
+async function queueDue(admin: SupabaseClient, d: WalkDeps, table: "trending_items" | "trending_highlights", kind: CopyKind): Promise<{ ids: number; tasks: number }> {
+  const out = { ids: 0, tasks: 0 };
   for (let from = 0; ; from += 1000) {
-    let q = admin.from(table).select("id").or(`copy_status.eq.pending,and(copy_status.eq.failed,copy_attempts.lt.${MAX_COPY_ATTEMPTS})`);
-    q = table === "trending_items" ? q.is("deleted_at", null) : q.is("removed_at", null);
+    let q = admin.from(table).select("id").or(DUE_FILTER);
+    q = table === "trending_items" ? q.is("deleted_at", null).neq("source", "profile") : q.is("removed_at", null);
     const { data, error } = await q.order("id", { ascending: true }).range(from, from + 999);
     if (error) throw dbError(error, "due read");
     const ids = ((data ?? []) as { id: string }[]).map((r) => r.id);
-    if (ids.length) asked += await d.enqueue(admin, ids, kind);
-    if (ids.length < 1000) return asked;
+    out.ids += ids.length;
+    if (ids.length) out.tasks += await d.enqueue(admin, ids, kind);
+    if (ids.length < 1000) return out;
   }
+}
+
+/** what step 6 did: the ids queued per kind, the tasks asked for, the library rows left to their ask */
+export type CopyQueueResult = { trends: number; highlights: number; avatars: number; tasks: number; skipped: { lazy: number | null; library: number | null } };
+
+/** Step 6 (CP1): the eager copies — the trends' and the highlights' pending + failed rows, the avatars not copied yet —
+ *  queued through `d.enqueue`; the library rows (lazy; pending / failed with source 'profile') are NOT queued, only
+ *  counted (a failed count is null, never an error). One log line. Exported for the dry run (enqueue faked). */
+export async function queueCopies(admin: SupabaseClient, d: Pick<WalkDeps, "enqueue" | "log">): Promise<CopyQueueResult> {
+  const items = await queueDue(admin, d as WalkDeps, "trending_items", "items");
+  const hl = await queueDue(admin, d as WalkDeps, "trending_highlights", "highlights");
+  const { data, error } = await admin.from("trending_profiles").select("handle, network").not("avatar_url", "is", null).is("avatar_key", null).is("removed_at", null);
+  if (error) throw dbError(error, "avatars read");
+  const avatars = ((data ?? []) as { handle: string; network: string }[]).map((r) => `${r.network}:${r.handle}`);
+  const avTasks = avatars.length ? await d.enqueue(admin, avatars, "avatars") : 0;
+  const count = async (build: () => PromiseLike<{ count: number | null; error: { message: string } | null }>): Promise<number | null> => {
+    try {
+      const r = await build();
+      return r.error ? null : (r.count ?? 0);
+    } catch {
+      return null;
+    }
+  };
+  const skipped = {
+    lazy: await count(() => admin.from("trending_items").select("id", { count: "exact", head: true }).eq("copy_status", "lazy").is("deleted_at", null)),
+    library: await count(() => admin.from("trending_items").select("id", { count: "exact", head: true }).or(DUE_FILTER).eq("source", "profile").is("deleted_at", null)),
+  };
+  const out: CopyQueueResult = { trends: items.ids, highlights: hl.ids, avatars: avatars.length, tasks: items.tasks + hl.tasks + avTasks, skipped };
+  const n = (x: number | null) => (x === null ? "?" : String(x));
+  d.log(
+    `trending walk: copies — ${out.trends} trends, ${out.highlights} highlights, ${out.avatars} avatars queued (${out.tasks} tasks); ` +
+      `skipped ${n(skipped.lazy)} lazy + ${n(skipped.library)} pending/failed library rows (copied on demand)`,
+  );
+  return out;
 }

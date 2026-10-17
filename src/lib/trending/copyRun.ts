@@ -18,6 +18,9 @@
 // fills it (bodyLook.ts withSavedLooks: an item that gives no body input itself takes its character's look, none saved
 // = picture only; the preset's values never override it), so the items here carry none; the dry run's echo of the
 // inputs shows it, and the settings line says it ("body: massive, thin, wide, big" / "body: picture only").
+// CP1 (2026-10-17, docs/TRENDING.md "Copies on demand (CP1)"): a reel USED here is the store's to copy — in store mode
+// its shared copy is made in place first (storeCopy.copyStoredNow: a lazy library row too, the row done), so copyMany
+// answers from it with no per-user download; that copy failing changes nothing (copyMany copies as before).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getWorkflowRoute, runWorkflowRoute } from "@/app/api/workflows/_lib/handlers";
@@ -29,7 +32,8 @@ import { trimClip } from "@/lib/trimServer";
 import { videoSeconds } from "@/lib/haiku/sight";
 import { parallel } from "@/lib/parallel";
 import { copyMany } from "@/lib/trending/copy";
-import { getSource } from "@/lib/trending/source";
+import { getSource, usesStore } from "@/lib/trending/source";
+import { copyStoredNow } from "@/lib/trending/storeCopy";
 import { postKeyOfItem, trendingKey } from "@/lib/trending/marks";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
 import { shortModelName } from "@/components/workflows/libraryView";
@@ -193,6 +197,8 @@ export async function copyRun(admin: SupabaseClient, userId: string, req: CopyRe
     if (it.type !== "reel" || it.media[0]?.kind !== "video") throw new CopyRunError(400, `${it.author_handle}: only reels can be copied this round.`, { id: x.reel_id });
   }
   const items = req.items.map((x) => found.get(x.reel_id)!);
+  // CP1: the store's shared copies first (store mode — the rows done; never throws)
+  if (usesStore()) await copyStoredNow(admin, items.map((it) => it.id));
   // our copies (the first failure fails the queue — nothing is run)
   const files = await copyMany(userId, items.map((item) => ({ item, which: [0] })));
   // a reel over the cap → its first `cap` seconds (the original copy stays)

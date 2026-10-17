@@ -72,5 +72,11 @@ export type TrendingFeed = TrendingSource & TrendingHighlightsSource & TrendingA
  *  Fable flips it on Vercel once the backfill has run. */
 export function getSource(userId: string): TrendingFeed {
   if (!agencyConfigured()) return mockSource(userId);
-  return process.env.TRENDING_SOURCE?.trim().toLowerCase() === "store" ? storedSource() : agencySource();
+  return usesStore() ? storedSource() : agencySource();
+}
+
+/** true when getSource answers the store (the agency configured AND TRENDING_SOURCE=store) — CP1: the Copy sheet's run
+ *  makes the store's shared copies in place only then (copyRun.ts) */
+export function usesStore(): boolean {
+  return agencyConfigured() && process.env.TRENDING_SOURCE?.trim().toLowerCase() === "store";
 }

@@ -8,6 +8,9 @@
 //   (f) the webhook's three events (+ unknown, malformed) → the writer calls (webhook.handleWebhook with a fake writer)
 //   (g) upsertItems / markDeleted / upsertHighlights against a fake admin; enqueueCopies' chunks + idempotency keys
 //   (h) the copier (storeCopy.copyStored): the shared key, files, a media change → new indexes, a failure, a race
+//   (j) copies on demand (CP1, 2026-10-17): lazy / the backfill rule / the demand rule, the webhook's trend-only enqueue,
+//       the walk's filter (step 6), the daily cap, ⌈n/25⌉ runs, the ask (+ its memo), the library read's ask of the
+//       displayed page, copyStoredNow, the writer before phase-bf (the check refuses lazy → pending)
 //                                                                    npm run trending:store-golden   (exit 0 = N/N OK)
 import { highlightAsItem, readItem } from "@/lib/trending/shape";
 import { sharedAvatarKey, sharedCoverKey, sharedHighlightKey, sharedItemKey } from "@/lib/trending/copy";
@@ -27,6 +30,7 @@ import {
 } from "@/lib/trending/store";
 import { chooseMedia, decodeCursor, encodeCursor, highlightOut, itemOut, keysetFilter, type StoredItemRow } from "@/lib/trending/stored";
 import { handleWebhook, type WebhookWriter } from "@/lib/trending/webhook";
+import { DUE_FILTER, queueCopies } from "@/lib/trending/reconcile";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TrendingHighlight, TrendingItem } from "@/lib/trending/types";
 
@@ -269,7 +273,7 @@ section("(f) the webhook → the writer");
 section("(g) the writes against a fake admin; the queue");
 // a tiny in-memory PostgREST: select / insert / upsert / update with eq · neq · in · is · lte · lt · gt filters
 type Row = Record<string, unknown>;
-function fakeAdmin(tables: Record<string, Row[]>, pk: Record<string, string[]>) {
+function fakeAdmin(tables: Record<string, Row[]>, pk: Record<string, string[]>, opts: { refuseLazy?: boolean } = {}) {
   const ops: string[] = [];
   const from = (table: string) => {
     const filters: ((r: Row) => boolean)[] = [];
@@ -278,11 +282,30 @@ function fakeAdmin(tables: Record<string, Row[]>, pk: Record<string, string[]>) 
     let payload: Row | Row[] | null = null;
     let ignoreDup = false;
     let returning = false;
+    let counting = false;
+    let window: [number, number] | null = null;
     const rows = () => (tables[table] ??= []);
     const keyOf = (r: Row) => (pk[table] ?? ["id"]).map((k) => String(r[k])).join("|");
     const b = {
-      select() {
+      select(_cols?: string, o?: { count?: string; head?: boolean }) {
         returning = true;
+        if (o?.count) counting = true;
+        return b;
+      },
+      // CP1: the walk's due filter (the only or() the store writes against this fake)
+      or(f: string) {
+        if (f !== DUE_FILTER) throw new Error(`fake admin: or(${f}) not supported`);
+        filters.push((r) => r.copy_status === "pending" || (r.copy_status === "failed" && Number(r.copy_attempts) < 3));
+        fdesc.push("due");
+        return b;
+      },
+      not(c: string, o: string, v: null) {
+        if (o !== "is" || v !== null) throw new Error("fake admin: not() is `is null` only");
+        filters.push((r) => r[c] != null);
+        return b;
+      },
+      range(a: number, z: number) {
+        window = [a, z];
         return b;
       },
       insert(p: Row | Row[]) {
@@ -341,7 +364,13 @@ function fakeAdmin(tables: Record<string, Row[]>, pk: Record<string, string[]>) 
       },
       then(resolve: (v: { data: unknown; error: null }) => void) {
         const match = rows().filter((r) => filters.every((f) => f(r)));
-        if (op === "select") return resolve({ data: match.map((r) => ({ ...r })), error: null });
+        if (op === "select" && counting) return resolve({ data: null, count: match.length, error: null } as never);
+        if (op === "select") return resolve({ data: (window ? match.slice(window[0], window[1] + 1) : match).map((r) => ({ ...r })), error: null });
+        const carries = (Array.isArray(payload) ? payload : [payload as Row]).some((p) => p?.copy_status === "lazy");
+        if (opts.refuseLazy && table === "trending_items" && carries) {
+          ops.push(`refused ${op} (lazy)`);
+          return resolve({ data: null, error: { code: "23514", message: 'new row for relation "trending_items" violates check constraint "trending_items_copy_status_check"' } } as never);
+        }
         if (op === "update") {
           for (const r of match) Object.assign(r, payload);
           ops.push(`update ${table} {${Object.keys(payload as Row).sort().join(",")}} where ${fdesc.join(" & ")} → ${match.length}`);
@@ -365,9 +394,9 @@ function fakeAdmin(tables: Record<string, Row[]>, pk: Record<string, string[]>) 
 {
   const f = fakeAdmin({ trending_items: [] }, {});
   const c1 = await upsertItems(f.admin, [{ item: trend, raw: rawTrend }, { item: reel, raw: rawReel }, { item: empty, raw: rawEmpty }], {}, NOW);
-  check("g: first walk → 3 new, 2 pending (empty is skipped)", [c1.new, c1.changed, c1.unchanged, c1.pending], [3, 0, 0, [trend.id, reel.id]]);
+  check("g: first walk → 3 new, 1 pending (the library reel waits — lazy, CP1; empty is skipped)", [c1.new, c1.changed, c1.unchanged, c1.pending], [3, 0, 0, [trend.id]]);
   check("g: one bulk insert, ON CONFLICT DO NOTHING", f.ops, ["upsert trending_items 3 (ignore duplicates)"]);
-  check("g: the rows", f.tables.trending_items.map((r) => [r.id, r.copy_status, r.media_count]), [[trend.id, "pending", 1], [reel.id, "pending", 1], [empty.id, "skipped", 0]]);
+  check("g: the rows", f.tables.trending_items.map((r) => [r.id, r.copy_status, r.media_count]), [[trend.id, "pending", 1], [reel.id, "lazy", 1], [empty.id, "skipped", 0]]);
   f.ops.length = 0;
   f.tables.trending_items[0].copy_status = "done";
   const c2 = await upsertItems(f.admin, [{ item: trend, raw: rawTrend }], {}, "2026-10-15T05:00:00.000Z");
@@ -623,6 +652,197 @@ section("(i) account types (AT1): the reader, the full-answer rule, the sync row
   check("i: tags — the table's name (a rename shows), a membership the profile did not name added, a deleted type dropped", AT.profileTypesOf({ handle: "moto.mia", network: "tiktok", account_types: [{ id: ID2, name: "Biker girls (old name)" }, { id: GONE, name: "deleted" }] }, listed), [{ id: ID2, name: "Biker girl" }]);
   check("i: tags — by membership alone (handle case aside, the network must match)", [AT.profileTypesOf({ handle: "AIKO.afterparty", network: "instagram" }, listed), AT.profileTypesOf({ handle: "aiko.afterparty", network: "tiktok" }, listed)], [[{ id: ID1, name: "viral seedance reels" }], undefined]);
   check("i: tags — an empty table → /profiles' own", AT.profileTypesOf({ handle: "x", network: "instagram", account_types: [{ id: GONE, name: "kept" }] }, []), [{ id: GONE, name: "kept" }]);
+}
+
+section("(j) copies on demand (CP1)");
+{
+  const S = await import("@/lib/trending/store");
+  const { storedSource, demandOf } = await import("@/lib/trending/stored");
+  const { copyStored, copyStoredNow } = await import("@/lib/trending/storeCopy");
+  const { extOf } = await import("@/lib/trending/copy");
+
+  // the pure rules
+  check("j: dueStatus — a trend's copy now, a library item's when asked", [S.dueStatus("telegram"), S.dueStatus("profile"), S.dueStatus("anything-new")], ["pending", "lazy", "pending"]);
+  const bf = (source: string, copy_status: import("@/lib/trending/store").CopyStatus) => S.backfillStatus({ source, copy_status });
+  check("j: the backfill rule (phase-bf) — only a pending LIBRARY row → lazy", [bf("profile", "pending"), bf("profile", "failed"), bf("profile", "done"), bf("profile", "skipped"), bf("telegram", "pending"), bf("telegram", "failed")], ["lazy", "failed", "done", "skipped", "pending", "failed"]);
+  const dm = (source: string, copy_status: string, copy_attempts = 0) => S.copyDemand({ source, copy_status, copy_attempts });
+  check("j: the demand rule — lazy; a library row pending (before phase-bf = lazy) / failed with attempts left; never a trend's, never done / skipped / failed ×3", [
+    dm("profile", "lazy"), dm("profile", "pending"), dm("profile", "failed", 2), dm("profile", "failed", 3), dm("profile", "done"), dm("profile", "skipped"), dm("telegram", "pending"), dm("telegram", "failed", 1), dm("telegram", "lazy"),
+  ], [true, true, true, false, false, false, false, false, true]);
+
+  // the writer: a library item is written lazy, a trend pending
+  const insL = planItem(null, reel, rawReel, { source: "profile", handle: "ameliaaaa18xo" }, NOW);
+  check("j: planItem — a new library item → lazy", insL.kind === "insert" && insL.row.copy_status, "lazy");
+  check("j: planItem — a new trend → pending (eager)", (({ kind, row }: { kind: string; row?: { copy_status: string } }) => kind === "insert" && row?.copy_status)(planItem(null, trend, rawTrend, {}, NOW) as never), "pending");
+  const libPrev = stateOf(reel, rawReel, { copy_status: "done" });
+  const libMedia = readItem({ ...rawReel, updated_at: "2026-10-03T08:00:00.000Z", media: [{ ...rawReel.media[0], url: `${AG}/p/Dd-v2.mp4` }] })!;
+  const pm = planItem(libPrev, libMedia, rawReel, { source: "profile", handle: "ameliaaaa18xo" }, NOW);
+  check("j: planItem — a library item's media changed → lazy (asked again when displayed), attempts 0", [pm.kind === "update" && pm.row.copy_status, pm.kind === "update" && pm.row.copy_attempts], ["lazy", 0]);
+  const libNewer = readItem({ ...rawReel, updated_at: "2026-10-03T08:00:00.000Z", caption: "new words" })!;
+  const pa = planItem({ ...libPrev, copy_status: "pending" }, libNewer, rawReel, { source: "profile", handle: "ameliaaaa18xo" }, NOW);
+  check("j: planItem — an ASKED library item (pending), same files → stays pending (the ask is not lost)", pa.kind === "update" && pa.row.copy_status, "pending");
+  const ps = planItem({ ...libPrev, copy_status: "skipped" }, libNewer, rawReel, { source: "profile", handle: "ameliaaaa18xo" }, NOW);
+  check("j: planItem — a skipped library item whose files are back → lazy", ps.kind === "update" && ps.row.copy_status, "lazy");
+  const flipped = readItem({ ...rawReel, source: "telegram", profile: null, updated_at: "2026-10-03T09:00:00.000Z" })!;
+  const pf = planItem({ ...libPrev, copy_status: "lazy" }, flipped, rawReel, { source: "telegram" }, NOW);
+  check("j: planItem — a lazy library item re-posted as a trend → pending (eager now)", [pf.kind === "update" && pf.row.source, pf.kind === "update" && pf.row.copy_status], ["telegram", "pending"]);
+  const fl = fakeAdmin({ trending_items: [] }, {});
+  const cl = await upsertItems(fl.admin, [{ item: reel, raw: rawReel }], { source: "profile", handle: "ameliaaaa18xo" }, NOW);
+  check("j: upsertItems — a library page → lazy rows, nothing in `pending` (nothing to queue)", [cl.new, cl.pending, fl.tables.trending_items[0].copy_status], [1, [], "lazy"]);
+
+  // the webhook: only a trend is queued
+  const calls: string[] = [];
+  const w = (pending: boolean): WebhookWriter => ({
+    upsertItem: async (item) => (calls.push(`upsertItem ${item.id}`), { action: "new", pending }),
+    markDeleted: async () => true,
+    upsertProfile: async () => null,
+    enqueueCopies: async (ids) => (calls.push(`enqueueCopies ${ids.join(",")}`), 1),
+    log: () => {},
+  });
+  calls.length = 0;
+  await handleWebhook({ event: "item.created", item: rawReel }, w(true));
+  check("j: webhook — a library item (source profile) is stored, NEVER queued (even if its copy were pending)", calls, [`upsertItem ${rawReel.id}`]);
+  calls.length = 0;
+  await handleWebhook({ event: "item.created", item: rawTrend }, w(true));
+  check("j: webhook — a trend is queued", calls, [`upsertItem ${rawTrend.id}`, `enqueueCopies ${rawTrend.id}`]);
+  calls.length = 0;
+  await handleWebhook({ event: "item.updated", item: { ...rawTrend, source: undefined } }, w(true));
+  check("j: webhook — no source at all = a trend (the source rule) → queued", calls.length, 2);
+
+  // the walk's step 6: trends + highlights + avatars queued, the library rows only counted
+  const row = (id: string, source: string, copy_status: string, over: Row = {}): Row => ({ id, source, copy_status, copy_attempts: 0, deleted_at: null, media_count: 1, ...over });
+  const fw = fakeAdmin({
+    trending_items: [
+      row("t:pending", "telegram", "pending"),
+      row("t:failed1", "telegram", "failed", { copy_attempts: 1 }),
+      row("t:failed3", "telegram", "failed", { copy_attempts: 3 }),
+      row("t:done", "telegram", "done"),
+      row("t:deleted", "telegram", "pending", { deleted_at: NOW }),
+      row("p:lazy", "profile", "lazy"),
+      row("p:lazy2", "profile", "lazy"),
+      row("p:pending", "profile", "pending"),
+      row("p:failed1", "profile", "failed", { copy_attempts: 1 }),
+      row("p:done", "profile", "done"),
+    ],
+    trending_highlights: [{ id: "h:1", copy_status: "pending", copy_attempts: 0, removed_at: null }, { id: "h:2", copy_status: "done", copy_attempts: 0, removed_at: null }],
+    trending_profiles: [{ handle: "a", network: "instagram", avatar_url: `${AG}/a.jpg`, avatar_key: null, removed_at: null }, { handle: "b", network: "instagram", avatar_url: `${AG}/b.jpg`, avatar_key: "k", removed_at: null }],
+  }, { trending_profiles: ["handle", "network"] });
+  const queued: { kind: string; ids: string[] }[] = [];
+  const walkLog: string[] = [];
+  const q6 = await queueCopies(fw.admin, { enqueue: async (_a, ids, kind) => (queued.push({ kind, ids }), Math.ceil(ids.length / 25)), log: (l) => walkLog.push(l) });
+  check("j: walk step 6 — the trends due (pending + failed < 3, not deleted), the highlights due, the avatars; NEVER a library row", queued, [
+    { kind: "items", ids: ["t:pending", "t:failed1"] }, { kind: "highlights", ids: ["h:1"] }, { kind: "avatars", ids: ["instagram:a"] },
+  ]);
+  check("j: walk step 6 — the counts: queued per kind, tasks, the library rows skipped (2 lazy + pending/failed library 2)", q6, { trends: 2, highlights: 1, avatars: 1, tasks: 3, skipped: { lazy: 2, library: 2 } });
+  check("j: walk step 6 — one log line with the skipped counts", [walkLog.length, /skipped 2 lazy \+ 2 pending\/failed library rows/.test(walkLog[0] ?? "")], [1, true]);
+
+  // the queue: ⌈n / 25⌉ runs, under the daily cap
+  const asked: { payload: unknown }[] = [];
+  const logs: string[] = [];
+  let clock = Date.parse("2026-10-17T10:00:00.000Z");
+  S.resetLocalReservations();
+  S.setStoreDeps({ canTrigger: () => true, now: () => clock, log: (l) => logs.push(l), trigger: async (_t, payload) => (asked.push({ payload }), { id: "run" }), reserve: async (_a, want, cap) => S.reserveLocal(want, cap, clock) });
+  const idsN = (n: number) => Array.from({ length: n }, (_, i) => `x:${n}:${i}`);
+  const runs: number[] = [];
+  for (const n of [0, 1, 25, 26, 50, 51, 999]) runs.push(await S.enqueueCopies(null, idsN(n)));
+  check("j: ⌈n / 25⌉ runs for n = 0, 1, 25, 26, 50, 51, 999", runs, [0, 1, 1, 2, 2, 3, 40]);
+  check("j: the cap is 2 000 runs per UTC day", S.COPY_DAILY_CAP, 2000);
+  check("j: grantOf — fits, partly, nothing left", [S.grantOf(0, 3, 10), S.grantOf(8, 3, 10), S.grantOf(10, 3, 10), S.grantOf(12, 3, 10)], [3, 2, 0, 0]);
+  S.resetLocalReservations();
+  S.reserveLocal(S.COPY_DAILY_CAP - 2, S.COPY_DAILY_CAP, clock);
+  asked.length = 0;
+  logs.length = 0;
+  const atCap = await S.enqueueCopies(null, idsN(100));
+  check("j: the cap — 4 runs wanted, 2 left today → 2 queued, the rest refused in words (+ the copy_cap mark once)", [atCap, asked.length, logs.length, /daily copy cap is reached \(2000 trending-copy runs per UTC day, 2000 asked today\) — 2 of 4 items tasks not queued, 50 copies wait/.test(logs[0] ?? ""), /copy_cap/.test(logs[0] ?? "")], [2, 2, 1, true, true]);
+  logs.length = 0;
+  check("j: the cap — past it the same day: nothing queued, logged, the copy_cap mark not repeated", [await S.enqueueCopies(null, idsN(3)), asked.length, /0 asked|2000 asked/.test(logs[0] ?? ""), /copy_cap/.test(logs[0] ?? "")], [0, 2, true, false]);
+  clock = Date.parse("2026-10-18T00:00:05.000Z");
+  check("j: the cap — the next UTC day starts at 0", await S.enqueueCopies(null, idsN(3)), 1);
+  let reserveArgs: unknown[] = [];
+  S.setStoreDeps({ canTrigger: () => true, now: () => clock, log: () => {}, trigger: async () => ({ id: "r" }), reserve: async (a, want, cap) => ((reserveArgs = [a === null ? "null" : "admin", want, cap]), { granted: want, used: want, cap_hit_now: false }) });
+  await S.enqueueCopies(fw.admin, idsN(60), "items");
+  check("j: the reservation asks the database (the caller's client) for ⌈n / 25⌉ runs of the cap", reserveArgs, ["admin", 3, 2000]);
+  S.setStoreDeps({ canTrigger: () => false, reserve: async () => { throw new Error("must not reserve without a trigger key"); } });
+  check("j: no trigger key → nothing reserved, nothing queued", await S.enqueueCopies(fw.admin, idsN(3)), 0);
+
+  // the ask: lazy → pending + queued; a library pending / failed row queued; a trend / done / failed ×3 not; the memo
+  const fa = fakeAdmin({
+    trending_items: [
+      row("p:lazy", "profile", "lazy"),
+      row("p:pending", "profile", "pending"),
+      row("p:failed3", "profile", "failed", { copy_attempts: 3 }),
+      row("p:done", "profile", "done"),
+      row("t:pending", "telegram", "pending"),
+      row("p:empty", "profile", "lazy", { media_count: 0 }),
+    ],
+  }, {});
+  const qd: string[][] = [];
+  clock = Date.parse("2026-10-17T12:00:00.000Z");
+  S.resetLocalReservations();
+  S.resetAskMemo();
+  S.setStoreDeps({ canTrigger: () => true, now: () => clock, log: () => {}, trigger: async (_t, payload) => (qd.push((payload as { ids: string[] }).ids), { id: "r" }), reserve: async (_a, want, cap) => S.reserveLocal(want, cap, clock) });
+  const all = fa.tables.trending_items.map((r) => String(r.id));
+  check("j: askCopies — the library rows in demand queued (one task)", [await S.askCopies(fa.admin, all), qd], [2, [["p:lazy", "p:pending"]]]);
+  check("j: askCopies — lazy flipped to pending (conditional on lazy); the others untouched", fa.tables.trending_items.map((r) => r.copy_status), ["pending", "pending", "failed", "done", "pending", "lazy"]);
+  check("j: askCopies — the flip is conditional on `lazy`", fa.ops.filter((o) => o.startsWith("update")), ["update trending_items {copy_status} where id in 1 & copy_status=lazy → 1"]);
+  qd.length = 0;
+  check("j: askCopies — the same ids again within the hour → nothing read, nothing queued (the memo)", [await S.askCopies(fa.admin, all), qd.length], [0, 0]);
+  clock += S.ASK_MEMO_MS;
+  check("j: askCopies — an hour later, still not copied → asked again", [await S.askCopies(fa.admin, ["p:lazy"]), qd], [1, [["p:lazy"]]]);
+  fa.tables.trending_items[1].copy_status = "done";
+  clock += S.ASK_MEMO_MS;
+  qd.length = 0;
+  check("j: askCopies — a row copied meanwhile (the Copy sheet's inline copy) → not queued", [await S.askCopies(fa.admin, ["p:pending"]), qd.length], [0, 0]);
+
+  // the library read asks for the DISPLAYED page (not the look-ahead row); a read by id asks for its row
+  const rawOf = (id: string) => ({ ...rawReel, id, media: [{ ...rawReel.media[0], url: `${AG}/p/${id}.mp4` }] });
+  const lib = (id: string, copy_status: string, files: StoredFile[] | null = null): Row => ({
+    ...itemColumns(readItem(rawOf(id))!, rawOf(id), { source: "profile", handle: "ameliaaaa18xo" }), copy_status, copy_attempts: 0, files, deleted_at: null,
+  });
+  const ownFile = (id: string): StoredFile[] => [{ n: 0, key: `trending/instagram/${id}/0.mp4`, url: `${OURS}/trending/instagram/${id}/0.mp4`, poster_url: null, bytes: 1, content_type: "video/mp4", src: `${AG}/p/${id}.mp4` }];
+  const fs = fakeAdmin({
+    trending_profiles: [{ handle: "ameliaaaa18xo", network: "instagram", country: "FR", raw: { handle: "ameliaaaa18xo", network: "instagram" }, avatar_url: null, avatar_key: null, models: ["Belle"], stored_reels: 3, stored_posts: 0, removed_at: null, position: 0 }],
+    trending_items: [lib("profile:instagram:L1", "lazy"), lib("profile:instagram:D2", "done", ownFile("profile:instagram:D2")), lib("profile:instagram:L3", "lazy")],
+  }, { trending_profiles: ["handle", "network"] });
+  const askedIds: string[][] = [];
+  const src = storedSource(fs.admin, { ask: (ids) => askedIds.push(ids) });
+  const page = await src.profileReels("ameliaaaa18xo", { limit: 2 });
+  check("j: library read — the page's lazy item asked for, the done one not, the look-ahead row not", askedIds, [["profile:instagram:L1"]]);
+  check("j: library read — a lazy item displays through the agency's URL, a copied one through ours", page?.items.map((i) => i.media[0].url), [`${AG}/p/profile:instagram:L1.mp4`, `${OURS}/trending/instagram/profile:instagram:D2/0.mp4`]);
+  askedIds.length = 0;
+  await src.get("profile:instagram:L3");
+  await src.get("profile:instagram:D2");
+  check("j: get(id) — a selected / sent / used item in demand is asked for; a copied one is not", askedIds, [["profile:instagram:L3"]]);
+  askedIds.length = 0;
+  await src.getMany(["profile:instagram:L1", "profile:instagram:D2", "profile:instagram:L3"]);
+  check("j: getMany — the ones in demand, in one ask", askedIds, [["profile:instagram:L1", "profile:instagram:L3"]]);
+  check("j: demandOf — no copy_status read (an old select) → never asked", demandOf([{ id: "x", source: "profile" } as never]), []);
+
+  // the copier: the task leaves a lazy row; the Copy sheet's in-place copy makes it
+  const copied: string[] = [];
+  const fakeCopy = (async (_u: string, reqs: { item: TrendingItem; which: number[] | "all" }[], o: { keyFor?: (it: TrendingItem, n: number, ext: string) => string } = {}) =>
+    reqs[0].item.media.map((m, n) => {
+      const key = o.keyFor!(reqs[0].item, n, extOf(m));
+      copied.push(key);
+      return { id: reqs[0].item.id, url: `${OURS}/${key}`, kind: m.kind, width: 0, height: 0, seconds: null, name: "x", bytes: 9 };
+    })) as unknown as typeof import("@/lib/trending/copy").copyMany;
+  const cdeps = { copy: fakeCopy, poster: async (u: string) => `${u}.poster.jpg` };
+  const fc = fakeAdmin({ trending_items: [{ ...lib("profile:instagram:L9", "lazy"), raw: rawOf("profile:instagram:L9") }] }, {});
+  const t1 = await copyStored(fc.admin, { ids: ["profile:instagram:L9"] }, () => {}, cdeps);
+  check("j: the task never copies a lazy row (a run queued before phase-bf finds it lazy → skipped)", [t1.skipped, copied.length, fc.tables.trending_items[0].copy_status], [1, 0, "lazy"]);
+  const t2 = await copyStoredNow(fc.admin, ["profile:instagram:L9"], () => {}, cdeps);
+  check("j: copyStoredNow (an item USED) — the lazy row copied to the shared key, done", [t2?.done, copied, fc.tables.trending_items[0].copy_status], [1, ["trending/instagram/profile_instagram_L9/0.mp4"], "done"]);
+  check("j: copyStoredNow — nothing to copy → null, never a throw", await copyStoredNow(fc.admin, [], () => {}, cdeps), null);
+
+  // before phase-bf: the database refuses `lazy` → the same rows written pending (and every later write of the process)
+  const fr = fakeAdmin({ trending_items: [] }, {}, { refuseLazy: true });
+  const cr = await upsertItems(fr.admin, [{ item: reel, raw: rawReel }, { item: trend, raw: rawTrend }], { source: "profile", handle: "ameliaaaa18xo" }, NOW);
+  check("j: before phase-bf — refused once, retried as pending; the library row still not in `pending` (the planned status), the trend is", [cr.new, cr.pending, fr.ops, fr.tables.trending_items.map((r) => r.copy_status)], [2, [trend.id], ["refused upsert (lazy)", "upsert trending_items 2 (ignore duplicates)"], ["pending", "pending"]]);
+  fr.ops.length = 0;
+  const reel2 = readItem({ ...rawReel, id: "profile:instagram:second" })!;
+  await upsertItems(fr.admin, [{ item: reel2, raw: { ...rawReel, id: "profile:instagram:second" } }], { source: "profile", handle: "ameliaaaa18xo" }, NOW);
+  check("j: before phase-bf — the process writes pending straight away afterwards (no second refusal)", fr.ops, ["upsert trending_items 1 (ignore duplicates)"]);
+  S.setStoreDeps(null);
 }
 
 console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);

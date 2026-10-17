@@ -21,7 +21,19 @@
 // enqueueCopies → tasks.trigger("trending-copy", …) in chunks of 25 through the app's one trigger wrapper
 // (workflows/worker.ts triggerTask), idempotencyKey = a hash of the chunk + the hour: the same ids twice in an hour = one
 // task. Never throws; with no TRIGGER_SECRET_KEY here (a dev box) it queues nothing and says so — the daily walk queues
-// every pending copy anyway.
+// every pending trend copy anyway.
+// Copies on demand (CP1, 2026-10-17 — docs/TRENDING.md "Copies on demand (CP1)"; supabase/phase-bf-copies-on-demand.sql):
+// the agency pushed ≈ 48 000 library items on 10-16 and one trending-copy run per item burned Trigger.dev's credit. Now
+//   • eager: a trend (source <> 'profile'), a highlight, an avatar — copy_status `pending`, queued by the webhook (trends
+//     only) and the walk;
+//   • on demand: a library item (source = 'profile') is written `lazy` (dueStatus) and copied when it is displayed in a
+//     library page, read by id (selected / sent / Do manually / the MCP — stored.ts) or used by the Copy sheet's run
+//     (copyRun.ts → storeCopy.copyStoredNow): askCopies flips lazy → pending and queues it. Before phase-bf is applied the
+//     database refuses `lazy` (the check) — the writer then writes `pending` (once per process, one log line) and every
+//     reader treats a pending LIBRARY row as lazy (copyDemand; the walk never queues one).
+//   • a cap: enqueueCopies asks for at most COPY_DAILY_CAP trending-copy runs per UTC day (phase-bf's
+//     trending_copy_reserve counts them in trending_sync, one `copy_cap` row the day it is hit; without the function, this
+//     process counts alone). Past it: nothing queued, one log line — the rows stay pending / lazy for the next ask.
 
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -37,7 +49,12 @@ export const COPY_CHUNK = 25;
 /** a failed copy is tried again until it has failed this often (BRIEF §4) */
 export const MAX_COPY_ATTEMPTS = 3;
 
-export type CopyStatus = "pending" | "done" | "failed" | "skipped";
+/** at most this many trending-copy runs are asked for per UTC day (CP1 — the 10-16 burst asked 23 874): past it,
+ *  enqueueCopies queues nothing more that day, logs it, and phase-bf writes one trending_sync `copy_cap` row */
+export const COPY_DAILY_CAP = 2000;
+
+/** `lazy` (CP1, phase-bf): a library item whose copy waits until it is displayed / used */
+export type CopyStatus = "pending" | "done" | "failed" | "skipped" | "lazy";
 export type CopyKind = "items" | "highlights" | "avatars";
 /** what trending-copy takes: item ids, highlight ids, and profiles as "network:handle" (≤ 25 in all) */
 export type CopyPayload = { ids?: string[]; highlights?: string[]; avatars?: string[] };
@@ -114,6 +131,22 @@ const sameList = (a: readonly unknown[] | null | undefined, b: readonly unknown[
 /** what the copier has to do for these columns: nothing to copy → skipped */
 const skipsCopy = (c: Pick<ItemColumns, "media_count" | "unavailable_reason">): boolean => c.media_count === 0 || !!c.unavailable_reason;
 
+// ── CP1: which copies are eager, which wait (pure — the store golden runs them) ──────────────────────────────────────
+
+/** the status a copy that has to be made gets: a trend's is copied now (pending), a library item's waits to be asked
+ *  for (lazy) */
+export const dueStatus = (source: string): CopyStatus => (source === "profile" ? "lazy" : "pending");
+
+/** phase-bf's backfill, row by row: a waiting LIBRARY row (pending) → lazy; anything else as it is */
+export const backfillStatus = (r: { source: string; copy_status: CopyStatus }): CopyStatus => (r.source === "profile" && r.copy_status === "pending" ? "lazy" : r.copy_status);
+
+/** a copy an ASK should queue (a library page displayed, an item read by id or used): a lazy row, or a library row that
+ *  is pending (before phase-bf every waiting library row is pending — read as lazy) or failed with attempts left. A
+ *  trend's copy is the eager path's (the webhook + the walk) — never asked for here. */
+export const copyDemand = (r: { source: string; copy_status: CopyStatus | string; copy_attempts?: number | null }): boolean =>
+  r.copy_status === "lazy" ||
+  (r.source === "profile" && (r.copy_status === "pending" || (r.copy_status === "failed" && (r.copy_attempts ?? 0) < MAX_COPY_ATTEMPTS)));
+
 export type ItemPlan =
   | { kind: "insert"; row: ItemColumns & { copy_status: CopyStatus; copy_attempts: number; first_seen_at: string; seen_at: string; deleted_at: null } }
   | { kind: "update"; row: ItemColumns & { copy_status: CopyStatus; copy_attempts?: number; copy_error?: null; seen_at: string; deleted_at: null }; mediaChanged: boolean }
@@ -124,7 +157,7 @@ export type ItemPlan =
 export function planItem(prev: ItemState | null, item: TrendingItem, raw: unknown, ctx: ReadContext, nowIso: string): ItemPlan {
   const cols = itemColumns(item, raw, ctx);
   if (!prev) {
-    return { kind: "insert", row: { ...cols, copy_status: skipsCopy(cols) ? "skipped" : "pending", copy_attempts: 0, first_seen_at: nowIso, seen_at: nowIso, deleted_at: null } };
+    return { kind: "insert", row: { ...cols, copy_status: skipsCopy(cols) ? "skipped" : dueStatus(cols.source), copy_attempts: 0, first_seen_at: nowIso, seen_at: nowIso, deleted_at: null } };
   }
   const mine = Date.parse(cols.agency_updated_at);
   const theirs = Date.parse(prev.agency_updated_at);
@@ -146,9 +179,12 @@ export function planItem(prev: ItemState | null, item: TrendingItem, raw: unknow
   if (same) return { kind: "seen", older: false, ...handle };
   const row = { ...cols, profile_handle: cols.profile_handle ?? prev.profile_handle, seen_at: nowIso, deleted_at: null as null };
   if (skipsCopy(cols)) return { kind: "update", row: { ...row, copy_status: "skipped" }, mediaChanged };
-  if (mediaChanged) return { kind: "update", row: { ...row, copy_status: "pending", copy_attempts: 0, copy_error: null }, mediaChanged };
-  // the same files: the copy stands as it was (a skipped row whose files came back is copied now)
-  return { kind: "update", row: { ...row, copy_status: prev.copy_status === "skipped" ? "pending" : prev.copy_status }, mediaChanged };
+  if (mediaChanged) return { kind: "update", row: { ...row, copy_status: dueStatus(cols.source), copy_attempts: 0, copy_error: null }, mediaChanged };
+  // the same files: the copy stands as it was (a skipped row whose files came back is due again — a trend's now, a
+  // library item's when asked; a lazy library item that became a trend is copied now)
+  const status: CopyStatus =
+    prev.copy_status === "skipped" ? dueStatus(cols.source) : prev.copy_status === "lazy" && cols.source !== "profile" ? "pending" : prev.copy_status;
+  return { kind: "update", row: { ...row, copy_status: status }, mediaChanged };
 }
 
 /** the copy status a plan leaves the row in (null = untouched) */
@@ -172,6 +208,22 @@ const chunks = <T,>(list: readonly T[], n: number): T[][] => {
   for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n));
   return out;
 };
+
+/** phase-bf not applied yet: the database's check refuses `lazy` — learnt on the first refusal, once per process */
+let lazyRefused = false;
+type DbAnswer = { error: { code?: string | null; message: string } | null };
+/** a write of rows that may carry copy_status `lazy`: before phase-bf (the check refuses it — 23514) the same rows are
+ *  written `pending` instead, and every later write of this process too. A pending LIBRARY row is read as lazy
+ *  everywhere (copyDemand; the walk never queues one), so nothing is copied that was not asked for. */
+async function lazyTolerant(rows: Obj[], write: (rows: Obj[]) => PromiseLike<DbAnswer>): Promise<DbAnswer> {
+  const asPending = (list: Obj[]) => list.map((r) => (r.copy_status === "lazy" ? { ...r, copy_status: "pending" } : r));
+  if (lazyRefused) return write(asPending(rows));
+  const first = await write(rows);
+  if (!first.error || first.error.code !== "23514" || !/copy_status/.test(first.error.message) || !rows.some((r) => r.copy_status === "lazy")) return first;
+  lazyRefused = true;
+  console.info("trending store: the database refuses copy_status 'lazy' (run supabase/phase-bf-copies-on-demand.sql) — library rows are written 'pending' and read as lazy until then");
+  return write(asPending(rows));
+}
 
 /** Several read items at once (a walk's page). → the counts. Throws on a database error (the walk records it). */
 export async function upsertItems(admin: SupabaseClient, entries: { item: TrendingItem; raw: unknown }[], ctx: ReadContext = {}, nowIso = new Date().toISOString()): Promise<UpsertCounts> {
@@ -210,12 +262,12 @@ export async function upsertItems(admin: SupabaseClient, entries: { item: Trendi
     if (plannedCopyStatus(p) === "pending") out.pending.push(item.id);
   }
   for (const rows of chunks(inserts, 200)) {
-    const { error } = await admin.from("trending_items").upsert(rows, { onConflict: "id", ignoreDuplicates: true });
+    const { error } = await lazyTolerant(rows, (r) => admin.from("trending_items").upsert(r, { onConflict: "id", ignoreDuplicates: true }));
     if (error) throw dbError(error, "insert");
   }
   for (const u of updates) {
     // conditional: a newer version written meanwhile (another writer) is never overwritten
-    const { error } = await admin.from("trending_items").update(u.row).eq("id", u.id).lte("agency_updated_at", u.at);
+    const { error } = await lazyTolerant([u.row], ([r]) => admin.from("trending_items").update(r).eq("id", u.id).lte("agency_updated_at", u.at));
     if (error) throw dbError(error, "update");
   }
   for (const h of handles) {
@@ -404,17 +456,31 @@ export async function upsertHighlights(
 
 // ── the copies' queue ────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** what a reservation of trending-copy runs answered: how many of the wanted were granted, today's total after it, and
+ *  whether this call was the one that hit the cap first today */
+export type Reservation = { granted: number; used: number; cap_hit_now: boolean };
+
 type StoreDeps = {
   trigger: (taskId: string, payload: unknown, options: Record<string, unknown>) => Promise<{ id: string }>;
   canTrigger: () => boolean;
   now: () => number;
+  /** reserve `want` runs of today's `cap` (phase-bf's trending_copy_reserve; this process's own count without it) */
+  reserve: (admin: SupabaseClient | null, want: number, cap: number) => Promise<Reservation>;
+  log: (line: string) => void;
 };
 let override: Partial<StoreDeps> | null = null;
-/** The golden: a fake trigger / clock. null = the real ones. */
+/** The golden: a fake trigger / clock / reservation. null = the real ones. */
 export function setStoreDeps(d: Partial<StoreDeps> | null): void {
   override = d;
 }
-const deps = (): StoreDeps => ({ trigger: triggerTask, canTrigger: () => !!process.env.TRIGGER_SECRET_KEY, now: () => Date.now(), ...(override ?? {}) });
+const deps = (): StoreDeps => ({
+  trigger: triggerTask,
+  canTrigger: () => !!process.env.TRIGGER_SECRET_KEY,
+  now: () => Date.now(),
+  reserve: reserveRuns,
+  log: (l) => console.info(l),
+  ...(override ?? {}),
+});
 
 /** the idempotency key of one chunk: its kind, a hash of its ids (sorted) and the hour — the same ids twice in an hour =
  *  one task (Trigger.dev answers the first one) */
@@ -423,12 +489,54 @@ export function copyKey(kind: CopyKind, ids: readonly string[], nowMs: number): 
   return `trending-copy:${kind}:${h}:${Math.floor(nowMs / 3_600_000)}`;
 }
 
+/** how many runs of `want` fit under the cap with `used` already asked today (pure) */
+export const grantOf = (used: number, want: number, cap: number): number => Math.max(0, Math.min(want, cap - used));
+
+/** this process's own count per UTC day — the fallback when phase-bf's function is not there / the database failed */
+const local = { day: "", used: 0, capped: false };
+/** the local count (pure in its state: the golden drives it with a clock) */
+export function reserveLocal(want: number, cap: number, nowMs: number): Reservation {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  if (local.day !== day) Object.assign(local, { day, used: 0, capped: false });
+  const granted = grantOf(local.used, want, cap);
+  local.used += granted;
+  const first = granted < want && !local.capped;
+  if (granted < want) local.capped = true;
+  return { granted, used: local.used, cap_hit_now: first };
+}
+/** the golden: a fresh local count */
+export const resetLocalReservations = (): void => void Object.assign(local, { day: "", used: 0, capped: false });
+
+const NO_FUNCTION = new Set(["PGRST202", "42883"]);
+let reserveMissing = false;
+/** phase-bf's atomic counter (trending_sync kind `copies`, one row per UTC day; the `copy_cap` row on the first refusal);
+ *  without the function / with no client / on a database error → this process's own count (one log line). */
+async function reserveRuns(admin: SupabaseClient | null, want: number, cap: number): Promise<Reservation> {
+  if (admin && !reserveMissing) {
+    try {
+      const { data, error } = await admin.rpc("trending_copy_reserve", { p_want: want, p_cap: cap });
+      if (!error && data && typeof data === "object") {
+        const o = data as Obj;
+        return { granted: Number(o.granted) || 0, used: Number(o.used) || 0, cap_hit_now: o.cap_hit_now === true };
+      }
+      if (error && NO_FUNCTION.has(error.code ?? "")) {
+        reserveMissing = true;
+        console.info("trending store: no trending_copy_reserve (run supabase/phase-bf-copies-on-demand.sql) — the daily copy cap is counted per process until then");
+      } else console.warn(`trending store: the copy cap's counter failed (${error?.message ?? "no answer"}) — counted in this process`);
+    } catch (e) {
+      console.warn(`trending store: the copy cap's counter failed (${e instanceof Error ? e.message : String(e)}) — counted in this process`);
+    }
+  }
+  return reserveLocal(want, cap, Date.now());
+}
+
 let warned = false;
-/** Queue the copies of these ids (items by default) — trending-copy tasks of ≤ 25 ids. → how many tasks were asked
- *  for. Never throws (a failed trigger is logged; the daily walk queues every pending copy again). `admin` is the
- *  caller's client (unused today: the queue is Trigger.dev's — kept in the signature so a caller never needs to know). */
+/** Queue the copies of these ids (items by default) — trending-copy tasks of ≤ 25 ids (⌈n / 25⌉ runs), under the daily
+ *  cap (COPY_DAILY_CAP runs per UTC day, reserved before the first trigger: the chunks past it are not asked for, one
+ *  log line says so). → how many tasks were asked for. Never throws (a failed trigger is logged; the daily walk queues
+ *  every pending TREND copy again, the next view asks a library item's again). `admin` = the counter's client (null →
+ *  this process counts alone). */
 export async function enqueueCopies(admin: SupabaseClient | null, ids: readonly string[], kind: CopyKind = "items"): Promise<number> {
-  void admin;
   const d = deps();
   const list = [...new Set(ids.filter((s) => typeof s === "string" && s.length > 0))];
   if (!list.length) return 0;
@@ -437,8 +545,18 @@ export async function enqueueCopies(admin: SupabaseClient | null, ids: readonly 
     warned = true;
     return 0;
   }
+  const parts = chunks(list, COPY_CHUNK);
+  const r = await d.reserve(admin, parts.length, COPY_DAILY_CAP).catch((): Reservation => reserveLocal(parts.length, COPY_DAILY_CAP, d.now()));
+  if (r.granted < parts.length) {
+    const left = parts.slice(r.granted).reduce((n, p) => n + p.length, 0);
+    d.log(
+      `trending store: the daily copy cap is reached (${COPY_DAILY_CAP} trending-copy runs per UTC day, ${r.used} asked today) — ` +
+        `${parts.length - r.granted} of ${parts.length} ${kind} tasks not queued, ${left} copies wait for the next ask` +
+        (r.cap_hit_now ? " (recorded in trending_sync as copy_cap)" : ""),
+    );
+  }
   let asked = 0;
-  for (const part of chunks(list, COPY_CHUNK)) {
+  for (const part of parts.slice(0, r.granted)) {
     const payload: CopyPayload = kind === "items" ? { ids: part } : kind === "highlights" ? { highlights: part } : { avatars: part };
     try {
       await d.trigger(COPY_TASK_ID, payload, { idempotencyKey: copyKey(kind, part, d.now()), idempotencyKeyTTL: "1h", tags: ["trending-copy"] });
@@ -448,4 +566,47 @@ export async function enqueueCopies(admin: SupabaseClient | null, ids: readonly 
     }
   }
   return asked;
+}
+
+// ── CP1: the ask (a library page displayed, an item read by id, the MCP) ────────────────────────────────────────────
+
+/** an id asked for by this process is not asked again within this long (Trigger.dev's idempotency key is per chunk +
+ *  hour; this saves the reads and the runs a re-displayed page would otherwise ask for) */
+export const ASK_MEMO_MS = 3_600_000;
+const askedAt = new Map<string, number>();
+/** the golden: forget what was asked */
+export const resetAskMemo = (): void => askedAt.clear();
+
+/** Copies ON DEMAND: of these item ids, the ones whose copy waits (copyDemand — lazy, or a library row pending / failed
+ *  with attempts left) are flipped lazy → pending and queued through enqueueCopies (its chunks, its cap). An id this
+ *  process asked for within ASK_MEMO_MS is left out. Re-reads the rows first (a row copied meanwhile — the Copy sheet's
+ *  inline copy — is not queued). → how many ids were queued. Never throws (one log line). */
+export async function askCopies(admin: SupabaseClient, ids: readonly string[]): Promise<number> {
+  const d = deps();
+  try {
+    const now = d.now();
+    if (askedAt.size > 20_000) for (const [id, at] of askedAt) if (now - at >= ASK_MEMO_MS) askedAt.delete(id);
+    const fresh = [...new Set(ids)].filter((id) => typeof id === "string" && id && !(now - (askedAt.get(id) ?? -Infinity) < ASK_MEMO_MS));
+    if (!fresh.length) return 0;
+    const rows: { id: string; source: string; copy_status: CopyStatus; copy_attempts: number }[] = [];
+    for (const part of chunks(fresh, 200)) {
+      const { data, error } = await admin.from("trending_items").select("id, source, copy_status, copy_attempts").in("id", part).is("deleted_at", null).gt("media_count", 0);
+      if (error) throw dbError(error, "ask read");
+      rows.push(...((data ?? []) as typeof rows));
+    }
+    const want = rows.filter(copyDemand).map((r) => r.id);
+    if (!want.length) return 0;
+    const lazy = rows.filter((r) => r.copy_status === "lazy").map((r) => r.id);
+    for (const part of chunks(lazy, 200)) {
+      const { error } = await admin.from("trending_items").update({ copy_status: "pending" }).in("id", part).eq("copy_status", "lazy");
+      if (error) throw dbError(error, "ask write");
+    }
+    for (const id of want) askedAt.set(id, now);
+    const tasks = await enqueueCopies(admin, want, "items");
+    d.log(`trending store: ${want.length} library copies asked for (${lazy.length} lazy → pending), ${tasks} copy tasks`);
+    return tasks ? want.length : 0;
+  } catch (e) {
+    console.warn(`trending store: the copies were not asked for (${e instanceof Error ? e.message : String(e)})`);
+    return 0;
+  }
 }
