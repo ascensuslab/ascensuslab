@@ -305,3 +305,16 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
   backdrop-filter:blur(40px) saturate(1.8);box-shadow:inset 0 0 0 1px var(--m-edge-2),0 24px 60px -20px rgba(0,0,0,.45);
   border-radius:8px;color:var(--m-ink)}
 .hl-keydlg .st-x{top:14px;right:14px}
+
+/* PG1 (2026-10-19) — the worker's live progress (src/components/ui/ProgressBar.tsx, src/lib/progressView.ts): 2 px,
+   ink filling the edge; on media white filling white .3; width follows the real number in 300 ms; `sweep` = under way
+   without a number (the prompt being written) — the fast shimmer. Numbers in the words are mono (.pg-n). */
+.pg-bar{display:block;position:relative;height:2px;overflow:hidden;background:var(--m-edge);border-radius:1px}
+.pg-bar>span{display:block;height:100%;width:0;background:var(--m-ink);transition:width .3s ease}
+.pg-bar.media{background:rgba(255,255,255,.3)}
+.pg-bar.media>span{background:#fff}
+.pg-bar.sweep>span{width:100%;background:linear-gradient(90deg,transparent,var(--m-ink),transparent) no-repeat;background-size:40% 100%;animation:pg-sweep 1.1s linear infinite}
+.pg-bar.media.sweep>span{background-image:linear-gradient(90deg,transparent,#fff,transparent)}
+@keyframes pg-sweep{from{background-position:-70% 0}to{background-position:170% 0}}
+.pg-n{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.pg-bar>span{transition:none}.pg-bar.sweep>span{animation:none}}

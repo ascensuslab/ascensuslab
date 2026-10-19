@@ -1,0 +1,7 @@
+{
+  "about": "PG1 (2026-10-19) — the progress payloads progressOf is pinned on (scripts/progress-golden.mts) and the walk's mocked status answer (design/showcase/hairline-pg1-walk.mjs). writing = the row-level phase (docs/SWAP_QWEN21.md 'The one-click flow' step 2); sampling42 = the brief's 'sampling 42 of 80 · 0:48' in the worker's real three-stage shape; doc68 = the doc's GET /api/swap/status example; carousel = the stage's '3 of 8'.",
+  "writing": { "phase": "writing prompt", "stage": null, "stages": 3, "step": null, "stage_steps": null, "steps_done": 0, "steps_total": 80, "pct": 0, "elapsed": 0 },
+  "sampling42": { "phase": "sampling", "stage": 2, "stages": 3, "step": 2, "stage_steps": 40, "steps_done": 42, "steps_total": 80, "pct": 42, "elapsed": 48.3 },
+  "doc68": { "phase": "sampling", "stage": 2, "stages": 3, "step": 40, "stage_steps": 42, "steps_done": 68, "steps_total": 80, "pct": 85, "elapsed": 61.2 },
+  "carousel": { "done": 3, "total": 8 }
+}

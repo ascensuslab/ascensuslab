@@ -30,6 +30,9 @@
 //      batch, Prepare's and Run's bodies, the prepared answer, the status block, the stage, Reuse, the shared photo, the
 //      panes rendered (desktop + the phone's tabs)
 //   V  (ST3 scope extension) Video · Props (≤ 6, labelled) and Background (Wan only): the @ order, the bodies, the chips
+//   PG (slice PG1, 2026-10-19) the live progress on the stage: Video's running card has NO bar (Wan sends no number);
+//      Image's card fills by the worker's percent with its line, the session tile's bar; Carousel's header bar by slides
+//      made / planned (desktop + the phone's Stage tab) and its stack tile's
 //   npm run studio:ui-golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import { readFileSync, existsSync } from "node:fs";
 import { createElement as h, type ReactElement } from "react";
@@ -434,6 +437,7 @@ check("M running: the second card (Wan 3.0 · running, 0:48 · usually 2–3 min
   text(running).includes("Wan 3.0 · running0:48 · usually 2–3 min"), text(running).includes("You can leave the page: it lands in Feed and History too."), /class="sv-pbody dim"/.test(running),
   /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Running/.test(running), text(running).includes("Sent as it reads · run 7a1f · only Wan 3.0 is paid; the prepared run is cancelled"),
 ], [true, true, true, true, true]);
+check("PG Video running: no bar on the card (Wan sends no progress — never a bar that pretends), the time words as today; no bar on its session tile", [count(running, "pg-bar"), count(running, 'class="pb"'), text(running).includes("0:48 · usually 2–3 min")], [0, 0, true]);
 check("M done: Side by side, her version beside the original (with the clip's tile: three players, none playing at rest), Open in History · Reuse · Download, Run again", [
   text(done).includes("Side by sideElena/Valentine · run 7a1f · 0:14 · 480p · $0.86"), count(done, "<video"), /href="\/history\/7a1f0000-0000-4000-8000-000000000002"[^>]*>Open in History</.test(done) || /data-open-history="true" href="\/history\/7a1f/.test(done),
   />Reuse</.test(done), />Download</.test(done), /data-run="true">[\s\S]*?Run again/.test(done),
@@ -626,6 +630,11 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
     text(crun).includes("Stagerun 8d2a · Nano Banana 2 · 3 of 8"), [...crun.matchAll(/data-state="(\w+)"/g)].map((m) => m[1]).join(), /aria-disabled="true"[^>]*data-run="true"><span class="sv-spin on"[^>]*><\/span>Making 4 of 8<\/button>/.test(crun),
     /class="sc-tiles lock"/.test(crun), /class="t stack on run"[^>]*>[\s\S]*?<span class="c">8<\/span>/.test(crun), text(crun).includes("This session · 1 run · 1 running"),
   ], [true, "made,made,made,making,making,waiting,waiting,waiting", true, true, true, true]);
+  const crunP = crender("carousel running phone stage", true, "stage");
+  check("PG Carousel running 3 of 8: the header's 2 px bar at 38 (ink on edge, labelled \"3 of 8 slides\") on desktop and the phone's Stage tab; the stack tile's bar on media", [
+    /<div class="sv-shd">[\s\S]*?<span class="pg-bar" role="progressbar"[^>]*aria-valuenow="38" aria-label="3 of 8 slides" data-pct="38"><span style="width:38%"><\/span><\/span><\/div>/.test(crun),
+    /<div class="hd">[\s\S]*?<span class="pg-bar"[^>]*data-pct="38">/.test(crunP), /class="t stack on run"[\s\S]*?<span class="pg-bar media"[^>]*data-pct="38">/.test(crun),
+  ], [true, true, true]);
   cstate({ photo, characterId: ELENA, runId: RUNC }, { runs: { [RUNC]: { startedAt: t0, view: view(8, { status: "done", declined: 5 }), sent: null, inSession: true, characterName: "Elena/Valentine" } } });
   const cdone = crender("carousel done");
   check("R done + declined: The set + its sub, the red slot with Retry · $0.028, Download all · Open in History · Reuse, Run again ≈ $0.23, the red pose line", [
@@ -786,7 +795,7 @@ section("S the Image mode (ST3 — the brief §1)");
     IV.imageRunFromView({ status: "done", outputs: { graded: [OUT(0)], raw: ["r"] }, cost: { paidUsd: 0.0642, llmUsd: 0 } }), IV.imageRunFromView({ status: "failed", steps: [{ key: "swap", status: "failed", error: "Worker out of memory." }] }),
   ], [
     { kind: "drop" }, { kind: "photo", title: "Stage", sub: "The photo, until you run", wait: "Her version lands next to it when you run." }, "Her 3 versions land next to it when you run.",
-    { kind: "running", title: "Stage", sub: "run 9b1c · Qwen 2.1", card: "Qwen 2.1 · running", time: "0:48 · usually 1:50", n: 1 },
+    { kind: "running", title: "Stage", sub: "run 9b1c · Qwen 2.1", card: "Qwen 2.1 · running", time: "0:48 · usually 1:50", n: 1, pct: 0, sweep: false },
     { kind: "done", title: "Side by side", sub: "Elena/Valentine · run 9b1c · 2 images · 80 steps · $0.128", images: [OUT(0), OUT(1)] },
     { kind: "failed", title: "Stage", sub: "run 9b1c · Qwen 2.1", words: "The job failed." },
     { status: "done", images: [OUT(0)], usd: 0.0642 }, { status: "failed", error: "Worker out of memory." },
@@ -850,6 +859,18 @@ section("S the Image mode (ST3 — the brief §1)");
     (irunning.match(/class="si-card run"/g) ?? []).length, text(irunning).includes("Qwen 2.1 · running0:48 · usually 3:40"), text(irunning).includes("You can leave the page: it lands in Feed and History too."), /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Running/.test(irunning),
     text(idone).includes("Side by sideElena/Valentine · run 9b1c · 2 images · 80 steps · $0.128"), (idone.match(/data-output="\d"/g) ?? []).length, text(idone).includes("The original"), text(idone).includes("Open in HistoryReuseDownload"), /data-run="true">[\s\S]*?Run again/.test(idone),
   ], [2, true, true, true, true, 2, true, true, true]);
+  // PG1: the worker's live progress on the card
+  const SAMPLING = { phase: "sampling", stage: 2, stages: 3, step: 2, stage_steps: 40, steps_done: 42, steps_total: 80, pct: 42, elapsed: 48.3 };
+  check("PG Image before the worker speaks: the card as before, its bar at 0 (empty track, never a fake fill)", [/<div class="si-card run">[\s\S]*?data-pct="0"><span style="width:0%"><\/span>/.test(irunning), count(irunning, "sv-grow")], [true, 0]);
+  istate({ photo: PHOTO, characterId: ELENA, picks: picksI, prompt: "P", runId: RUNI }, { session: [irun({ batch: 1, progress: SAMPLING })] });
+  const ilive = irender("image running live");
+  istate({ photo: PHOTO, characterId: ELENA, picks: picksI, prompt: "P", runId: RUNI }, { session: [irun({ batch: 1, progress: { ...SAMPLING, phase: "writing prompt", pct: 0 } })] });
+  const iwrite = irender("image running writing");
+  check("PG Image with the worker's progress: \"Qwen 2.1 · sampling 42 of 80 · stage 2 of 3 · 0:48\" (mono numbers) + \"usually 1:50\", the bar at 42 on media; the session tile's bar at its foot; writing → the sweep", [
+    text(ilive).includes("Qwen 2.1 · sampling 42 of 80 · stage 2 of 3 · 0:48usually 1:50"), /<span class="pg-n">0:48<\/span>/.test(ilive), /class="si-card run"[\s\S]*?<span class="pg-bar media"[^>]*aria-valuenow="42"[^>]*data-pct="42"><span style="width:42%">/.test(ilive),
+    /data-session-run="9b1c0000-0000-4000-8000-0000000000a1"[^>]*>[\s\S]*?<span class="pg-bar media"[^>]*data-pct="42">/.test(ilive), /class="pg-bar media sweep"[^>]*data-pct="sweep"/.test(iwrite),
+  ], [true, true, true, true, true]);
+  check("PG imageSessionOf: a running tile's bar (0 until the worker speaks, then its pct); a finished tile none", IV.imageSessionOf([irun({ progress: SAMPLING }), irun({ runId: "r0", startedAt: t0 - 1 }), irun({ runId: "r1", startedAt: t0 - 2, status: "done", images: [OUT(0)] })], RUNI).tiles.map((t) => [t.runId.slice(0, 4), t.pct, t.sweep]), [["9b1c", 42, false], ["r0", 0, false], ["r1", null, false]]);
   istate({ photo: PHOTO, characterId: ELENA, picks: picksI });
   const iphone = irender("image phone inputs", true);
   const iphoneP = irender("image phone prompt", true, "prompt");

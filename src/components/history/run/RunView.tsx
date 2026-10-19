@@ -22,6 +22,8 @@ import { usePushedStrip } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
 import VideoStill from "@/components/ui/VideoStill";
 import { BlockView } from "@/components/history/run/Blocks";
+import { StepLive } from "@/components/history/run/StepLive";
+import { useSwapProgress } from "@/lib/useSwapProgress";
 import { useAmbient } from "@/components/shell/Ambient";
 import { lookUpName, useRunData, useStepInputs } from "@/components/runs/useRunData";
 import { characterIdOf, jobCharacterName, jobOf } from "@/components/runs/runModel";
@@ -110,7 +112,10 @@ export default function RunView({ runId, item }: { runId: string; item: string |
   const names = useNames(useMemo(() => (m ? modelIdsOf(m) : []), [m]), d.names);
   const ref = m ? itemOf(m, item) : null;
   const it = ref?.it ?? null;
-  const steps = useMemo(() => (m && it ? stepRows(m, it, names, now) : { rows: [], groups: [] }), [m, it, names, now]);
+  // PG1: the running gpu steps' rows → the worker's live progress (GET /api/swap/status every 3 s while any runs)
+  const gpuIds = useMemo(() => (it ? it.steps.filter((s) => s.kind === "gpu" && s.status === "running" && !!s.generationId).map((s) => s.generationId as string) : []), [it]);
+  const swap = useSwapProgress(gpuIds);
+  const steps = useMemo(() => (m && it ? stepRows(m, it, names, now, swap) : { rows: [], groups: [] }), [m, it, names, now, swap]);
   const keys = steps.groups.filter((g) => g.lead.mapIndex === null || g.lead.mapIndex === undefined).map((g) => g.key);
   const stamp = it ? it.steps.map((s) => s.status).join("") : "";
   const stepInputs = useStepInputs(it?.runId ?? null, keys, stamp);
@@ -292,6 +297,7 @@ export default function RunView({ runId, item }: { runId: string; item: string |
                       <span className="t">{r.title}</span>
                       <span className="k">{r.kind}</span>
                     </span>
+                    <StepLive live={r.live} />
                     <span className="tm num">{r.time}</span>
                     <span className="chev" aria-hidden>
                       <Svg d="M9 6l6 6-6 6" size={12} />
@@ -420,6 +426,7 @@ export default function RunView({ runId, item }: { runId: string; item: string |
                   <span className="t">{r.title}</span>
                   <span className="k">{r.kind}</span>
                 </span>
+                <StepLive live={r.live} />
                 <span className="tm">{r.time}</span>
               </button>
             ))}

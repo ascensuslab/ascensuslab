@@ -11,6 +11,8 @@
 //   D  the filters (the options, Running from `?status=running`, the button words), the layout icon's cycle, the zip cap;
 //   E  Costs: the stat strings for a known spend set, the hidden-at-zero rule, the by-day bars and the peak's run, the
 //      shares, the range words, the CSV.
+//   PG (slice PG1, 2026-10-19) the run view's Steps while a step runs: a gpu step "42 %" (the worker's, from the row's
+//      progress), the carousel's edit "3 of 8", a Wan step its clock only; the row's markup (the mono words + the 2 px bar)
 //   npm run history:ui-golden        (exit 0 = N/N OK)
 process.env.TZ = "UTC"; // the day sections and "21:40" are the viewer's local time: pinned for the golden
 import { createElement as h, type ReactElement } from "react";
@@ -309,6 +311,31 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     { id: "b", at: "2026-10-08T10:00:00Z", keyUsd: 5, appUsd: 0, workflow: "W", workflowRef: null, characterId: null, character: null, avatar: null, thumb: null, group: "h", video: true, wan: null },
   ];
   check("F14 phone Costs: bars ≤ 130 px", costsView(L, "week", NOW, null, { barMax: 130 }).days.slice(5).map((d) => d.h), [130, 33]);
+}
+
+// ── PG the run view's live steps (PG1) ─────────────────────────────────────────────────────────────────────────────
+{
+  const RV = await import("@/components/history/run/runViewModel");
+  const SL = await import("@/components/history/run/StepLive");
+  const StepLive = (SL as unknown as { StepLive?: unknown; default?: { StepLive: unknown } }).StepLive ?? (SL as unknown as { default: { StepLive: unknown } }).default.StepLive;
+  const sv = (o: Record<string, unknown>) => ({ key: "k", kind: "script", title: "t", status: "done", attempt: 1, mapIndex: null, generationId: null, generationIds: null, usd: 0, error: null, startedAt: "2026-10-19T10:00:00Z", finishedAt: "2026-10-19T10:00:01Z", outputs: null, ...o });
+  const GID = "a1b20000-0000-4000-8000-0000000000aa";
+  const P42 = { phase: "sampling", stage: 2, stages: 3, step: 2, stage_steps: 40, steps_done: 42, steps_total: 80, pct: 42, elapsed: 48 };
+  const steps = [
+    sv({ key: "who", kind: "character" }),
+    sv({ key: "swap", kind: "gpu", status: "running", finishedAt: null, generationId: GID }),
+    sv({ key: "edit", kind: "model", status: "running", finishedAt: null }),
+    ...Array.from({ length: 8 }, (_, i) => sv({ key: "edit", kind: "model", status: i < 3 ? "done" : i === 3 ? "running" : "pending", mapIndex: i, finishedAt: i < 3 ? "2026-10-19T10:00:20Z" : null })),
+    sv({ key: "video", kind: "model", status: "running", finishedAt: null }),
+  ];
+  const NOWR = Date.parse("2026-10-19T10:00:48Z");
+  const live = RV.stepRows({ def: null }, { steps: steps as never, status: "running" }, {}, NOWR, { [GID]: P42 as never }).rows;
+  check("PG the Steps while it runs: gpu → \"42 %\" beside 0:48; the carousel's edit → \"3 of 8\"; a Wan step → its clock only; a done step nothing", live.map((r) => [r.key, r.time, r.live?.text ?? null, r.live?.pct ?? null]), [
+    ["who", "1 s", null, null], ["swap", "0:48", "42 %", 42], ["edit", "0:48", "3 of 8", 38], ["video", "0:48", null, null],
+  ]);
+  check("PG a finished item: no live part anywhere", RV.stepRows({ def: null }, { steps: steps.map((x) => ({ ...x, status: "done", finishedAt: "2026-10-19T10:01:00Z" })) as never, status: "done" }, {}, NOWR, { [GID]: P42 as never }).rows.map((r) => r.live), [null, null, null, null]);
+  const html = renderToStaticMarkup(h(StepLive as never, { live: live[1].live } as never));
+  check("PG the row's markup: the mono \"42 %\" (.pg) + the 2 px bar (ink on edge) at 42", [/^<span class="pg" data-live="42 %">42 %<\/span><span class="pg-bar" role="progressbar"[^>]*aria-valuenow="42"[^>]*><span style="width:42%"><\/span><\/span>$/.test(html), count(html, "media")], [true, 0]);
 }
 
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);

@@ -10,7 +10,9 @@
 //     meanwhile (GET ?run=&steps=1); 202 → GET ?run= every 3 s. The answer's prompt (the `final` step's) lands in the
 //     editor. The prepared run stays PAUSED until Run / Start over / a new Prepare cancels it.
 //   - Run: ONE run of builtin:image with `prompt` = the page's prompt (imageView.imageRunBodyOf); then the paused
-//     preparation is cancelled. The stage reads the run view every 3 s (the outputs' `graded` pictures).
+//     preparation is cancelled. The stage reads the run view every 3 s (the outputs' `graded` pictures); PG1 (2026-10-19):
+//     while the view's gpu step runs, the same tick asks GET /api/swap/status for its row (imageView.gpuRowOf) and keeps
+//     the worker's live progress on the run (the card's bar and words — no second timer; the Feed is not on this page).
 //   - Reuse: a run's inputs back on the page. Start over: the page emptied (free).
 // NOTHING here spends but Prepare (≈ $0.01, Gemini, the app's) and Run (the swap, the app's GPU) — both pressed.
 
@@ -27,10 +29,11 @@ import { readStudioParams, type PhotoSource } from "@/components/studio/studioVi
 import { CAROUSEL_COPY, type StudioPhoto } from "@/components/studio/carouselView";
 import {
   DEFAULT_IMAGE_SETTINGS, IMAGE_COPY, IMAGE_WORKFLOW, clothingOf, imageDefaultPicks, imagePrepStepsOf, imagePrepareBodyOf, imageReuseOf, imageRunBodyOf,
-  imageRunFromView, imageSigOf, looseImageSettings, withExtra,
+  gpuRowOf, imageRunFromView, imageSigOf, looseImageSettings, withExtra,
   type Clothing, type Extra, type ImagePrepPhase, type ImagePrepared, type ImageRun, type ImageSettings, type OutfitPick,
 } from "@/components/studio/imageView";
 import { seedPhoto, sharePhoto, sharedPhotoFor } from "@/components/studio/photoShare";
+import { fetchSwapProgress } from "@/lib/useSwapProgress";
 import * as St from "@/components/studio/useStudio";
 import * as Car from "@/components/studio/useCarousel";
 
@@ -345,6 +348,7 @@ function patchRun(id: string, p: Partial<ImageRun>): void {
 }
 function watch(id: string): void {
   if (watchers.has(id)) return;
+  let busy = false; // one tick at a time (the status call can take a few seconds)
   const t = setInterval(async () => {
     const r = S.session.find((x) => x.runId === id);
     if (!r || r.status !== "running") {
@@ -352,8 +356,22 @@ function watch(id: string): void {
       watchers.delete(id);
       return;
     }
-    const v = await readView(id).catch(() => null);
-    if (v && v.status === 200) patchRun(id, imageRunFromView(v.body));
+    if (busy) return;
+    busy = true;
+    try {
+      const v = await readView(id).catch(() => null);
+      if (!v || v.status !== 200) return;
+      const next = imageRunFromView(v.body);
+      patchRun(id, next);
+      // the swap's live progress (PG1): the running gpu step's row, from the status route (which also refreshes it)
+      const gid = next.status === "running" ? gpuRowOf(v.body) : null;
+      if (!gid) return;
+      const live = await fetchSwapProgress([gid]);
+      const row = live?.[gid.toLowerCase()];
+      if (row && (row.status === "pending" || row.status === "processing") && S.session.find((x) => x.runId === id)?.status === "running") patchRun(id, { progress: row.progress });
+    } finally {
+      busy = false;
+    }
   }, POLL_MS);
   watchers.set(id, t);
 }

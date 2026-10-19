@@ -28,6 +28,8 @@ import {
 } from "@/components/studio/carouselView";
 import { Popover, useAnchor } from "@/components/studio/VideoMode";
 import PhotoPicker from "@/components/studio/PhotoPicker";
+import { ProgressBar } from "@/components/ui/ProgressBar";
+import { progressOf } from "@/lib/progressView";
 import * as St from "@/components/studio/useStudio";
 import * as Car from "@/components/studio/useCarousel";
 
@@ -585,12 +587,20 @@ function SessionStrip({ v, phone }: { v: V; phone: boolean }) {
             )}
             <span className="c">{t.count}</span>
             {t.running && <Spin on />}
+            {t.running && <ProgressBar pct={t.pct} media />}
           </button>
         ))}
         {!ses.tiles.length && <span className="e">{STUDIO_COPY.sessionEmpty}</span>}
       </div>
     </div>
   );
+}
+
+/** PG1 (2026-10-19): while the set is made, a 2 px bar across the stage's header filling by slides made / planned */
+function SetBar({ st }: { st: { kind: string; made: number; n: number; sub: string } }) {
+  if (st.kind !== "running") return null;
+  const p = progressOf({ done: st.made, total: st.n });
+  return <ProgressBar pct={p.pct} label={p.words} />;
 }
 
 // ── the mode ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -656,6 +666,7 @@ export default function CarouselMode({ phone, pane0 = "inputs" }: { phone: boole
               <div className="hd">
                 <span className="t">{st.title}</span>
                 {st.subPhone && <span className="s">{st.subPhone}</span>}
+                <SetBar st={st} />
               </div>
               <StageBody v={v} phone onPick={openPicker} />
               <SessionStrip v={v} phone />
@@ -693,6 +704,7 @@ export default function CarouselMode({ phone, pane0 = "inputs" }: { phone: boole
         <div className="sv-shd">
           <span className="t">{st.title}</span>
           {st.sub && <span className="s">{st.sub}</span>}
+          <SetBar st={st} />
         </div>
         <div className="sc-sbody">
           <StageBody v={v} phone={false} onPick={openPicker} />

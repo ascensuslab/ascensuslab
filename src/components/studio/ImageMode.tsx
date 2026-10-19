@@ -21,10 +21,11 @@ import { ROLES, type StudioModel } from "@/components/studio/prepareView";
 import { STUDIO_COPY, slotMenuOf, slotRowOf, THUMB_W_PHONE, type PhonePane } from "@/components/studio/studioView";
 import { photoLinesOf } from "@/components/studio/carouselView";
 import {
-  BATCH_OPTIONS, CLOTHING_MODES, IMAGE_COPY, IMAGE_DEFAULTS, IMAGE_TAGS, LUT_RANGE, SIZE_RANGE, STEP_RANGE, advancedEdited, clothingLineOf, clothingOf, imageTokenThumbs,
+  BATCH_OPTIONS, CLOTHING_MODES, IMAGE_COPY, IMAGE_DEFAULTS, IMAGE_MODEL, IMAGE_TAGS, LUT_RANGE, SIZE_RANGE, STEP_RANGE, advancedEdited, clothingLineOf, clothingOf, imageTokenThumbs,
   extraTilesOf, imagePriceOf, imageRateFromEstimate, imageSessionOf, imageStageOf, imageStatusOf, imageTabsOf, lutText, mpText,
 } from "@/components/studio/imageView";
 import PromptEditor from "@/components/studio/PromptEditor";
+import { MonoNums, ProgressBar } from "@/components/ui/ProgressBar";
 import PhotoPicker from "@/components/studio/PhotoPicker";
 import { Popover, useAnchor } from "@/components/studio/VideoMode";
 import * as St from "@/components/studio/useStudio";
@@ -807,11 +808,13 @@ function StageBody({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HTM
                 <img src={thumbUrl(photo, 400)} alt="" onError={thumbFallback} />
               )}
               <div className="mid">
-                {i === 0 && <span className="a">{st.card}</span>}
+                {i === 0 && (
+                  <span className="a" data-live-line>
+                    <CardLine line={st.card} />
+                  </span>
+                )}
                 {i === 0 && <span className="b">{st.time}</span>}
-                <span className="pb">
-                  <span />
-                </span>
+                <ProgressBar pct={st.pct} sweep={st.sweep} media label={st.card} />
               </div>
               <span className="tl">{IMAGE_COPY.versionOf(i + 1, st.n)}</span>
             </div>
@@ -852,6 +855,18 @@ function StageBody({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HTM
     </div>
   );
 }
+/** the running card's line: the model as it reads, the worker's numbers mono (PG1) */
+function CardLine({ line }: { line: string }) {
+  const head = `${IMAGE_MODEL} · `;
+  return line.startsWith(head) ? (
+    <>
+      {head}
+      <MonoNums text={line.slice(head.length)} />
+    </>
+  ) : (
+    <>{line}</>
+  );
+}
 function SessionStrip({ v, phone }: { v: V; phone: boolean }) {
   const ses = imageSessionOf(v.s.session, v.d.runId);
   return (
@@ -870,6 +885,7 @@ function SessionStrip({ v, phone }: { v: V; phone: boolean }) {
               <img src={thumbUrl(t.thumb, 200)} alt="" onError={thumbFallback} />
             )}
             {t.running && <Spin on />}
+            {t.running && <ProgressBar pct={t.pct} sweep={t.sweep} media />}
           </button>
         ))}
         {!ses.tiles.length && <span className="e">{STUDIO_COPY.sessionEmpty}</span>}

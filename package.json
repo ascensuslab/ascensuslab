@@ -76,7 +76,8 @@
     "reviews:ui-golden": "tsx scripts/reviews-ui-golden.mts",
     "mcp:reviews-golden": "tsx scripts/mcp-reviews-golden.mts",
     "saved:golden": "tsx scripts/saved-golden.mts",
-    "mcp:saved-golden": "tsx scripts/mcp-saved-golden.mts"
+    "mcp:saved-golden": "tsx scripts/mcp-saved-golden.mts",
+    "progress:golden": "tsx scripts/progress-golden.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.133.0",

@@ -21,6 +21,8 @@
 //       (never on Trending), off on open; ComparePair's markup (two players — the original muted, the output with the
 //       sound — each with its own controls, the tags, "⇄ Swap sides", the shared "Together" bar; pictures: two files, no
 //       bar); the link rules (Daniel 2026-10-13 ~07:40: togetherStartOf, followOf, linkWordOf); the phone's action bar
+//   (n) PG1 (2026-10-19): a running swap tile's 2 px bar at its foot by the worker's percent (the words in its tooltip,
+//       none on the tile; the sweep while the prompt is written); a running Wan tile: none
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -574,6 +576,17 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(m) phone: the action bar — Details · Side by side (✓ while on); the pair in the media area; none without an original", [
     abar(pOff), count(pOff, "data-compare"), abar(pOn), count(pOn, 'class="lb-cmp phone"'), count(pOn, "<video"), abar(pNone), count(pNone, "data-compare"),
   ], [["Details", "Side by side"], 0, ["Details", "Side by side ✓"], 1, 2, null, 0]);
+}
+
+// ── (n) the live progress (PG1) ──────────────────────────────────────────────────────────────────────────────────
+{
+  const P42 = { phase: "sampling", stage: 2, stages: 3, step: 2, stage_steps: 40, steps_done: 42, steps_total: 80, pct: 42, elapsed: 48 };
+  const runningSwap = (id: string, progress: unknown): Job => ({ ...swapJob, id, dbId: id, status: "generating", images: [], params: { ...swapJob.params, progress } });
+  const live = feedItemsOf([runningSwap("41d30000-0000-4000-8000-000000000001", P42), runningSwap("41d40000-0000-4000-8000-000000000001", { ...P42, phase: "writing prompt", pct: 0 }), item(2, "generating", at(8, 19, 2))], RUNS, []);
+  const html = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(live, "all", NOW), shape: "rows", size: 2 }));
+  const tiles = [...html.matchAll(/<div class="fd-tile[^"]*"[^>]*>[\s\S]*?(?=<div class="fd-tile|<div class="fd-filler)/g)].map((m) => m[0]);
+  check("(n) the running tiles (newest first): the Wan clip none, a swap ×2 at 42 (both its pictures), a swap writing its prompt (×2, the sweep)", tiles.map((t) => (t.match(/data-pct="(\w+)"/) ?? [])[1] ?? null), [null, "42", "42", "sweep", "sweep"]);
+  check("(n) the bar on media at the foot; the words only in the tooltip (no text on the tile)", [count(tiles[1], 'class="pg-bar media"'), /title="Qwen 2\.1 · sampling 42 of 80 · stage 2 of 3"/.test(tiles[1]), text(tiles[1]), /title=/.test(tiles[0])], [1, true, "", false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

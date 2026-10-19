@@ -15,11 +15,16 @@
 //     template's fixed opening and the two appends), the answer → the prompt in the editor
 //   - Run: ONE run of builtin:image with `prompt` = the page's prompt (the writer is skipped; the prompt ships as it reads)
 //   - the stage (the photo as "The original", her version(s) beside it), the session strip, the phone's tabs
+//   - PG1 (2026-10-19): the running card draws the worker's live progress (src/lib/progressView.ts) — the run view's gpu
+//     step names its generations row; useImage reads that row's progress from GET /api/swap/status with the same 3 s
+//     tick that reads the view; the card's bar fills by the worker's percent, its line reads
+//     "Qwen 2.1 · sampling 42 of 80 · stage 2 of 3 · 0:48", "usually 1:50" under it; the session tile's 2 px bar too.
 
 import { pickAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { estSwapSeconds, estSwapUsd } from "@/lib/pricing";
 import { runShortId } from "@/lib/displayIds";
 import { clock } from "@/components/trending/copy/copyModel";
+import { progressLine, progressOf, readProgress, type SwapProgress } from "@/lib/progressView";
 import { approxUsd, rateText, runHref, stepLinesOf, STUDIO_COPY, type StepLine } from "@/components/studio/studioView";
 import { pickOfAsset, prepCost, preparedOf, ROLES, type Picks, type Prepared, type PrepareAnswer, type RolePick, type ViewLike } from "@/components/studio/prepareView";
 import type { StudioPhoto } from "@/components/studio/carouselView";
@@ -107,6 +112,8 @@ export const IMAGE_COPY = {
   runningSub: (run: string) => `run ${run} · ${IMAGE_MODEL}`,
   runningCard: `${IMAGE_MODEL} · running`,
   runningTime: (elapsed: string, usual: string) => `${elapsed} · usually ${usual}`,
+  /** PG1: under the worker's own line */
+  usually: (usual: string) => `usually ${usual}`,
   doneSub: (name: string, run: string, n: number, steps: number, cost: string | null) =>
     `${name ? `${name} · ` : ""}run ${run} · ${n === 1 ? "1 image" : `${n} images`} · ${steps} steps${cost ? ` · ${cost}` : ""}`,
   waitLine: "Her version lands next to it when you run.",
@@ -401,7 +408,25 @@ export type ImageRun = {
   /** the run's own cost when it has one, else the estimate */
   usd: number;
   photo: string | null;
+  /** the swap row's live progress while it runs (useImage reads it — PG1); absent / null = nothing heard yet */
+  progress?: SwapProgress | null;
 };
+/** a run view's running gpu step → its generations row id (the row the worker's progress lands on), else null */
+export function gpuRowOf(v: Obj): string | null {
+  const steps = Array.isArray(v.steps) ? (v.steps as Obj[]) : [];
+  const s = steps.find((x) => x.kind === "gpu" && x.status === "running" && typeof x.generationId === "string" && !!x.generationId);
+  return s ? (s.generationId as string) : null;
+}
+/** a status answer's row → the run's progress (null = in flight, nothing heard yet) */
+export const progressFromStatus = (row: { progress?: unknown } | null | undefined): SwapProgress | null => readProgress(row?.progress);
+/** a running card's live part: the bar's number (null = no bar yet — the row is not known), the shimmer, the line */
+export type ImageLive = { pct: number | null; sweep: boolean; line: string };
+/** the running card's live part (see the header): no progress yet → the bar at 0 and the line as before Run's row */
+export function imageLiveOf(r: Pick<ImageRun, "progress" | "startedAt">, now: number): ImageLive | null {
+  if (!r.progress) return null;
+  const v = progressOf(r.progress, { now, startedAt: r.startedAt });
+  return { pct: v.pct, sweep: v.sweep, line: progressLine(IMAGE_MODEL, v) };
+}
 /** a run view → the stage's fields (the workflow's outputs `graded`; the cost the run recorded; a failed step's words) */
 export function imageRunFromView(v: Obj): Partial<ImageRun> {
   const status = String(v.status ?? "");
@@ -417,7 +442,7 @@ export function imageRunFromView(v: Obj): Partial<ImageRun> {
 export type ImageStage =
   | { kind: "drop" }
   | { kind: "photo"; title: string; sub: string; wait: string }
-  | { kind: "running"; title: string; sub: string; card: string; time: string; n: number }
+  | { kind: "running"; title: string; sub: string; card: string; time: string; n: number; /** PG1: the bar's number (0 until the worker speaks) + the shimmer */ pct: number; sweep: boolean }
   | { kind: "done"; title: string; sub: string; images: string[] }
   | { kind: "failed"; title: string; sub: string; words: string };
 export function imageStageOf(o: { hasPhoto: boolean; run: ImageRun | null; batch: number; now: number }): ImageStage {
@@ -425,7 +450,11 @@ export function imageStageOf(o: { hasPhoto: boolean; run: ImageRun | null; batch
   if (r) {
     const run = runShortId(r.runId);
     if (r.status === "running") {
-      return { kind: "running", title: STUDIO_COPY.stage, sub: IMAGE_COPY.runningSub(run), card: IMAGE_COPY.runningCard, time: IMAGE_COPY.runningTime(clock((o.now - r.startedAt) / 1000), clock(estSwapSeconds(r.steps, r.batch))), n: r.batch };
+      const usual = clock(estSwapSeconds(r.steps, r.batch));
+      const live = imageLiveOf(r, o.now);
+      // the worker has spoken: its words + the clock on the card, "usually …" under them; before: the card as it was
+      if (live) return { kind: "running", title: STUDIO_COPY.stage, sub: IMAGE_COPY.runningSub(run), card: live.line, time: IMAGE_COPY.usually(usual), n: r.batch, pct: live.pct ?? 0, sweep: live.sweep };
+      return { kind: "running", title: STUDIO_COPY.stage, sub: IMAGE_COPY.runningSub(run), card: IMAGE_COPY.runningCard, time: IMAGE_COPY.runningTime(clock((o.now - r.startedAt) / 1000), usual), n: r.batch, pct: 0, sweep: false };
     }
     if (r.status === "done") {
       const cost = r.usd > 0 ? rateText(r.usd, false) : null;
@@ -436,7 +465,7 @@ export function imageStageOf(o: { hasPhoto: boolean; run: ImageRun | null; batch
   if (!o.hasPhoto) return { kind: "drop" };
   return { kind: "photo", title: STUDIO_COPY.stage, sub: IMAGE_COPY.stageSub, wait: o.batch > 1 ? IMAGE_COPY.waitLineBatch(o.batch) : IMAGE_COPY.waitLine };
 }
-export type ImageSessionTile = { runId: string; title: string; thumb: string | null; current: boolean; running: boolean };
+export type ImageSessionTile = { runId: string; title: string; thumb: string | null; current: boolean; running: boolean; /** PG1: a running tile's bar (0 until the worker speaks); null = not running */ pct: number | null; sweep: boolean };
 /** the session strip: the runs started here this visit, newest first — a swap run = its first image (the photo until then) */
 export function imageSessionOf(runs: readonly ImageRun[], currentId: string | null): { head: string; tiles: ImageSessionTile[] } {
   const sorted = [...runs].sort((a, b) => b.startedAt - a.startedAt);
@@ -449,6 +478,11 @@ export function imageSessionOf(runs: readonly ImageRun[], currentId: string | nu
       thumb: r.status === "done" && r.images[0] ? r.images[0] : r.photo,
       current: r.runId === currentId,
       running: r.status === "running",
+      ...(() => {
+        if (r.status !== "running") return { pct: null, sweep: false };
+        const live = imageLiveOf(r, r.startedAt);
+        return { pct: live?.pct ?? 0, sweep: live?.sweep ?? false };
+      })(),
     })),
   };
 }

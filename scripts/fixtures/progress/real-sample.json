@@ -1,0 +1,18 @@
+{
+  "source": "generations row (mode swap), read-only, 2026-10-19 PG1",
+  "rowStatus": "failed",
+  "rowIdShort": "c909",
+  "createdAt": "2026-10-05T18:08:47.880251+00:00",
+  "steps": 70,
+  "progress": {
+    "pct": 0,
+    "step": null,
+    "phase": "writing prompt",
+    "stage": null,
+    "stages": 3,
+    "elapsed": 0,
+    "steps_done": 0,
+    "stage_steps": null,
+    "steps_total": 70
+  }
+}

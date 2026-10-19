@@ -61,6 +61,11 @@
 .rv-step.on .t{font-weight:600}
 .rv-step .k{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rv-step .tm{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* PG1 (2026-10-19): a running step's real progress — "42 %" / "3 of 8" mono beside the time, the 2 px bar at the foot */
+.rv-step,.rvp-step{position:relative}
+.rv-step .pg,.rvp-step .pg{font-family:var(--font-num);font-size:11.5px;color:var(--m-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rv-step>.pg-bar{position:absolute;left:36px;right:10px;bottom:4px}
+.rvp-step>.pg-bar{position:absolute;left:50px;right:16px;bottom:6px}
 .rv-step.failed .t,.rv-step.failed .tm{color:var(--m-red)}
 .rv-step.dim .t,.rv-step.dim .k{opacity:.5}
 

@@ -163,6 +163,11 @@ failed card's Retry sends them again. Wan's path (`characterToWan`) is untouched
 The card follows the row by Realtime and by `GET /api/swap/status` every 3 s while it runs
 (`useJobsFeed`, `SWAP_POLL_MS`): the answer's `progress` replaces the card's; a final status makes the
 feed read the whole row again (images, params).
+**Drawn again (PG1, 2026-10-19):** the worker's progress is on screen once more, only where the number is real —
+`src/lib/progressView.ts` `progressOf` → a 2 px bar + words: the Feed's running swap tile (its foot; the words in the
+tooltip), the Studio's Image card ("Qwen 2.1 · sampling 42 of 80 · stage 2 of 3 · 0:48", the session tile's bar — useImage
+asks this route for the run view's running gpu step, inside its own 3 s tick), History's gpu step row ("42 %"); Wan and
+Seedance cards keep the time words, no bar. Pinned by `npm run progress:golden`.
 
 ### `GET /api/swap/status?ids=<uuid>,<uuid>` (session, ≤ 20 ids)
 The Studio calls this every ~3 s while a swap card is pending. For the caller's OWN swap rows among

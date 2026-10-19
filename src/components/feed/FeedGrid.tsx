@@ -9,11 +9,18 @@
 //     muted on hover (INSTANT's VideoStill — a still at rest, never the mp4 until hovered); a running one: its source
 //     blurred (blur 12 · saturate .6 · brightness .7, scaled 1.35), not clickable; a failed one: grey and dark +
 //     "Failed" bottom-left, not clickable. The open item: `outline: 2px solid var(--m-ink); outline-offset: -2px`.
+//   - a running swap (Qwen 2.1 — PG1, 2026-10-19): a 2 px bar along the bottom edge filling by the worker's percent
+//     (progressView.progressOf; the shimmer while the prompt is written), no text — the tooltip carries the words
+//     ("Qwen 2.1 · sampling 42 of 80 · stage 2 of 3"). Wan's running tiles: no bar (no real number).
 //   - sections (By run / By day): the heading "Run fde5" (600) + its facts (--m-mute), padding 16 14 8.
 // Pure markup from its props (the page holds the state); scripts/feed-ui-golden.mts renders it.
 
 import { useState } from "react";
 import VideoStill from "@/components/ui/VideoStill";
+import { ProgressBar } from "@/components/ui/ProgressBar";
+import { isSwapJob } from "@/lib/jobs";
+import { progressLine, progressOf } from "@/lib/progressView";
+import { modelNameOf } from "@/components/feed/jobsView";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import {
   ROW_FILLER,
@@ -45,9 +52,13 @@ export function FeedTile({ it, shape, h, open, onOpen }: { it: FeedItem; shape: 
   const seconds = it.seconds || metaLen;
   const src = done ? it.url : it.still;
   const square = shape === "square";
+  // a running swap: the worker's real number (a Wan tile has none: no bar)
+  const live = it.status === "running" && isSwapJob(it.job) ? progressOf(it.job) : null;
+  const liveWords = live ? progressLine(modelNameOf(it.job) || "Qwen 2.1", { ...live, elapsed: "" }) : undefined;
   return (
     <div
       className={`fd-tile ${it.status}${open ? " open" : ""}`}
+      title={liveWords}
       style={{ ...(square ? {} : { flex: tileFlex(it.ar, h) }), aspectRatio: square ? "1 / 1" : it.ar.toFixed(4) }}
       data-key={it.key}
       data-id={it.id}
@@ -70,6 +81,7 @@ export function FeedTile({ it, shape, h, open, onOpen }: { it: FeedItem; shape: 
       onMouseLeave={done && it.video ? () => setHover(false) : undefined}
     >
       {src && <Media src={src} video={done ? it.video : /\.(mp4|webm|mov)(\?|#|$)/i.test(src)} playing={done && hover} onDuration={done ? setMetaLen : undefined} />}
+      {live && <ProgressBar pct={live.pct} sweep={live.sweep} media label={liveWords} />}
       {it.status === "failed" && <span className="fd-fail">{TILE_COPY.failed}</span>}
       {done && it.video && seconds > 0 && <span className="fd-dur">{fmtClock(seconds)}</span>}
     </div>

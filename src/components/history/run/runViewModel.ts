@@ -31,6 +31,7 @@ import {
   type RunModel,
 } from "@/components/runs/runModel";
 import { runShortId } from "@/lib/displayIds";
+import { pctText, progressOf, type SwapProgress } from "@/lib/progressView";
 import type { StepStatus, StepView, WorkflowDefinition } from "@/lib/workflows/types";
 
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -361,7 +362,28 @@ export type StepRow = {
   running: boolean;
   /** not reached yet (a live item) */
   dim: boolean;
+  /** PG1 (2026-10-19): a running step's REAL progress, beside its time — a gpu step: the worker's "42 %"; a map step
+   *  (the carousel's edit): "3 of 8" made; null = none (no bar, the clock only — a Wan step sends no number) */
+  live: { pct: number; text: string; sweep: boolean } | null;
 };
+
+/** a running group's real progress (see StepRow.live): the gpu step's row progress, else a map step's items done */
+export function stepLiveOf(g: Pick<StepGroup, "kind" | "status" | "lead" | "kids">, swap?: Readonly<Record<string, SwapProgress | null>>): StepRow["live"] {
+  if (g.status !== "running") return null;
+  const gid = g.lead.generationId?.toLowerCase();
+  if ((g.kind === "gpu" || g.kind === "core.swap") && gid && swap && gid in swap) {
+    const p = swap[gid];
+    if (!p) return { pct: 0, text: pctText({ pct: 0 }), sweep: false };
+    const v = progressOf(p);
+    return { pct: v.pct ?? 0, text: v.sweep ? v.words : pctText(v), sweep: v.sweep };
+  }
+  if (g.kids.length > 1) {
+    const done = g.kids.filter((k) => k.status === "done").length;
+    const v = progressOf({ done, total: g.kids.length });
+    return { pct: v.pct ?? 0, text: `${done} of ${g.kids.length}`, sweep: false };
+  }
+  return null;
+}
 
 const stepTitle = (def: WorkflowDefinition | null, g: Pick<StepGroup, "key" | "title">) => (def?.steps.find((s) => s.key === g.key)?.title ?? g.title ?? g.key).trim() || g.key;
 /** "LLM · Gemini 3.8 Flash" · "Model · Wan 3.0 Prime" · "Script" — a title that already leads with the kind ("LLM · …",
@@ -386,7 +408,14 @@ const ran = (g: StepGroup) => g.status === "done" || g.status === "failed" || g.
 
 /** the sidebar's rows: the steps of this item in the definition's order (runModel.stepViewsOf); a finished item lists
  *  only the steps that ran (or failed); a live one lists all, the ones not reached dimmed */
-export function stepRows(m: Pick<RunModel, "def">, it: Pick<RunItem, "steps" | "status">, names: Readonly<Record<string, string>>, now: number): { rows: StepRow[]; groups: StepGroup[] } {
+export function stepRows(
+  m: Pick<RunModel, "def">,
+  it: Pick<RunItem, "steps" | "status">,
+  names: Readonly<Record<string, string>>,
+  now: number,
+  /** PG1: the running gpu steps' row progress (useSwapProgress — generation id → progress) */
+  swap?: Readonly<Record<string, SwapProgress | null>>,
+): { rows: StepRow[]; groups: StepGroup[] } {
   const live = it.status === "running" || it.status === "queued" || it.status === "paused";
   const groups = groupSteps(it.steps).filter((g) => (live ? g.status !== "skipped" && g.status !== "cancelled" : ran(g)));
   const rows = groups.map((g, i): StepRow => {
@@ -395,7 +424,7 @@ export function stepRows(m: Pick<RunModel, "def">, it: Pick<RunItem, "steps" | "
     const running = g.status === "running";
     const took = secsBetween(start, end);
     const time = failed ? RV_COPY.failed : running ? (start ? clock((now - Date.parse(start)) / 1000) : "") : took !== null ? stepSecs(took) : "";
-    return { n: i + 1, key: g.key, title: stepTitle(m.def, g), kind: stepKind(m.def, g, names), time, failed, running, dim: !failed && !running && g.status !== "done" };
+    return { n: i + 1, key: g.key, title: stepTitle(m.def, g), kind: stepKind(m.def, g, names), time, failed, running, dim: !failed && !running && g.status !== "done", live: stepLiveOf(g, swap) };
   });
   return { rows, groups };
 }

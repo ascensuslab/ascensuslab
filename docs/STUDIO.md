@@ -232,3 +232,10 @@ just use a script." Brief, notes and patch: `opus5-changes/2026-10-17-studio/st4
   after the @ filters (`@im2`, `@out`). A pick replaces the typed `@…` with the token (a chip) and a space
   (`applyTokenPick`); in Image mode the token is `<imageN>`. The phone: the same menu, rows 40.
 - Gates: `studio:ui-golden` X + Y; the walk `design/showcase/hairline-st4-walk.mjs` (39 checks; fixture run view, never Run).
+
+## PG1 — the live progress, drawn (2026-10-19)
+The Image card's bar fills by the Qwen worker's percent and its line reads `Qwen 2.1 · sampling 42 of 80 · stage 2 of 3 · 0:48`
+(`usually 1:50` under it; the shimmer while a prompt is written), the session tile gets the 2 px bar at its foot; the
+Carousel's stage header gets a 2 px bar filling by slides made / planned (and its stack tile); the Video card's fake
+growing bar is GONE (Wan / Seedance send no progress — the time words only). `src/lib/progressView.ts`, `npm run progress:golden`;
+notes `opus5-changes/2026-10-19-progress/`.

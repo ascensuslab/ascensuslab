@@ -19,6 +19,7 @@ import {
   withCount, type CarouselPlan, type CarouselStyle,
 } from "@/lib/carousel/types";
 import { runShortId } from "@/lib/displayIds";
+import { progressOf } from "@/lib/progressView";
 import { STUDIO_COPY, approxUsd, rateText, type PhotoSource } from "@/components/studio/studioView";
 
 type Obj = Record<string, unknown>;
@@ -490,7 +491,7 @@ export function setZipFiles(photo: string | null, slides: readonly RunSlide[]): 
 
 // ── the session strip: a carousel run as a small stack with its count ───────────────────────────────────────────────
 export type SessionRun = { runId: string; startedAt: number; run: CarouselRun };
-export type StackTile = { runId: string; a: string | null; b: string | null; count: string; current: boolean; running: boolean; title: string };
+export type StackTile = { runId: string; a: string | null; b: string | null; count: string; current: boolean; running: boolean; title: string; /** PG1: a running stack's bar — slides made of planned; null = not running */ pct: number | null };
 export function carouselSessionOf(runs: readonly SessionRun[], currentId: string | null): { head: string; tiles: StackTile[] } {
   const sorted = [...runs].sort((x, y) => y.startedAt - x.startedAt);
   const running = sorted.filter((x) => x.run.status === "running").length;
@@ -506,6 +507,7 @@ export function carouselSessionOf(runs: readonly SessionRun[], currentId: string
         current: runId === currentId,
         running: run.status === "running",
         title: `run ${runShortId(runId)} · ${run.made} of ${run.slides.length} slides`,
+        pct: run.status === "running" ? progressOf({ done: run.made, total: run.slides.length }).pct : null,
       };
     }),
   };

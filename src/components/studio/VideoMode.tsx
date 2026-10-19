@@ -1196,9 +1196,7 @@ function StageBody({ v, phone, onPick, onOpen }: { v: V; phone: boolean; onPick:
             <div className="mid">
               <span className="a">{view.card}</span>
               <span className="b">{view.time}</span>
-              <span className="pb">
-                <span />
-              </span>
+              {/* PG1 (2026-10-19): no bar — Wan / Seedance send no progress; the time words only (never a bar that pretends) */}
             </div>
             <span className="tl">{run?.characterName}</span>
           </div>
