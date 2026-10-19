@@ -332,6 +332,7 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
 // file → [how many <video> elements, why each may stay]. Everything else must use VideoStill.
 const ALLOWED_VIDEO: Record<string, [number, string]> = {
   "src/components/playground/ModelPage.tsx": [1, "U4 (2026-10-12): the model page's output stage — a still with ▶ at rest, the player only after the click (controls)"],
+  "src/components/studio/VideoMode.tsx": [1, "ST1 (2026-10-17): the Studio stage — the original and her version play on the stage (sound toggled by the speaker, volume 0.5)"],
   "src/components/ui/VideoStill.tsx": [2, "the probe (a video with no poster yet; capped) and the hover player"],
   "src/components/lightbox/Lightbox.tsx": [1, "the Hairline lightbox's stage player (the original, sound, our controls)"],
   "src/components/lightbox/PhoneLightbox.tsx": [1, "the phone lightbox's stage player (the original, sound, the play chip)"],

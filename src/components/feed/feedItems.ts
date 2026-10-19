@@ -461,12 +461,17 @@ export function sourcesOf(it: FeedItem): LbSource[] {
   const face = str(obj(refs.face).url) || picOf(obj((job.characters as unknown[] | undefined)?.[0]).face).url || (swapOf(j)?.refs.head ?? "");
   if (face) out.push({ label: "Face", meta: it.names[0] ?? "", thumb: face, url: face });
   // the other references a job recorded (E1: params.references — body, the expression sheet, the outfit), each the original
-  const body = str(obj(refs.body).url);
+  // a swap row (Qwen 2.1: the MCP's generate_image, the Image workflow's gpu step) records its pictures under
+  // params.swap.refs (head · body · expressions · clothing · extras), not params.references — read them too (Fable,
+  // 2026-10-19, Daniel: "only one reference shows up, face, even though multiple character references were used")
+  const sw = swapOf(j)?.refs;
+  const body = str(obj(refs.body).url) || sw?.body || "";
   if (body) out.push({ label: "Body", meta: it.names[0] ?? "", thumb: body, url: body });
-  const sheet = str(obj(refs.expressions).url);
+  const sheet = str(obj(refs.expressions).url) || sw?.expressions || "";
   if (sheet) out.push({ label: "Expression sheet", meta: it.names[0] ?? "", thumb: sheet, url: sheet });
-  const outfit = str(obj(refs.outfit).url);
+  const outfit = str(obj(refs.outfit).url) || sw?.clothing || "";
   if (outfit) out.push({ label: "Outfit", meta: str(obj(refs.outfit).name) || fileNameOf(outfit), thumb: outfit, url: outfit });
+  for (const x of sw?.extras ?? []) out.push({ label: "Reference", meta: fileNameOf(x), thumb: x, url: x });
   return out;
 }
 
