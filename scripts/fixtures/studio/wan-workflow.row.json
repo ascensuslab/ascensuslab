@@ -1,0 +1,176 @@
+{
+ "id": "5df9ae93-5c36-8495-a48a-936d1ba86789",
+ "status": "completed",
+ "model": "alibaba/wan-3.0-prime/reference-to-video",
+ "mode": "model",
+ "prompt": "[video] Wan-3.0-Prime Reference-to-video · Anna Lush · Create me a video same as @Video1 but replace the character with the character A",
+ "params": {
+  "run": {
+   "kind": "video",
+   "name": "Wan-3.0-Prime Reference-to-video",
+   "note": null,
+   "sent": {
+    "audio": true,
+    "model": "alibaba/wan-3.0-prime/reference-to-video",
+    "ratio": "adaptive",
+    "prompt": "Create me a video same as @Video1 but replace the character with the character Anna Lush (@Image1, @Image2, @Image3) and make her wear the outfit of @Image4. make sure her breasts are huge under the shirt, no cleavage visible she has a big overszied black shit and make sure her breasts shape is visible under it huge large breasts,change the bedsheets to gray and different wall decorations, actually change the bed tattoo only on one arm!, iamge 5 is the bedsheets",
+    "refers": [
+     {
+      "url": "https://atlas-img.oss-accelerate-overseas.aliyuncs.com/images/2637b6a5-3706-4bff-8263-d772d3ca2a37.png",
+      "type": "image"
+     },
+     {
+      "url": "https://atlas-img.oss-accelerate-overseas.aliyuncs.com/images/bb37def5-fffa-4979-8917-26b464512caf.png",
+      "type": "image"
+     },
+     {
+      "url": "https://atlas-img.oss-accelerate-overseas.aliyuncs.com/images/e1b1f1b5-b2e7-4f81-a3b5-67e8ea7d9f37.png",
+      "type": "image"
+     },
+     {
+      "url": "https://atlas-img.oss-accelerate-overseas.aliyuncs.com/images/e0d9faa3-9929-4ae3-a9ef-c7dbe08c1228.jpg",
+      "type": "image"
+     },
+     {
+      "url": "https://atlas-img.oss-accelerate-overseas.aliyuncs.com/images/622c7e1c-9fbb-4f21-88b9-4142110f32e3.jpg",
+      "type": "image"
+     },
+     {
+      "url": "https://atlas-img.oss-accelerate-overseas.aliyuncs.com/images/83e1e8bb-37a8-43fd-a25b-d52356bcf09b.png",
+      "type": "image"
+     },
+     {
+      "url": "https://atlas-img.oss-accelerate-overseas.aliyuncs.com/videos/49aabb3c-f4b3-44d6-a222-1bdc03a0165d.mp4",
+      "type": "video"
+     }
+    ],
+    "duration": 9,
+    "resolution": "480p",
+    "enable_thinking": false
+   },
+   "task": "video-to-video",
+   "model": "alibaba/wan-3.0-prime/reference-to-video",
+   "inputs": {
+    "audio": true,
+    "ratio": "adaptive",
+    "prompt": "Create me a video same as @Video1 but replace the character with the character Anna Lush (@Image1, @Image2, @Image3) and make her wear the outfit of @Image4. make sure her breasts are huge under the shirt, no cleavage visible she has a big overszied black shit and make sure her breasts shape is visible under it huge large breasts,change the bedsheets to gray and different wall decorations, actually change the bed tattoo only on one arm!, iamge 5 is the bedsheets",
+    "refers": [
+     {
+      "url": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/refs/1792021822530-b63e2a08.png",
+      "type": "image"
+     },
+     {
+      "url": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/refs/1792074553820-9fac7eb1.png",
+      "type": "image"
+     },
+     {
+      "url": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/refs/1792074801382-c10972cb.png",
+      "type": "image"
+     },
+     {
+      "url": "https://storage.realstagram.ai/wardrobe/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/outfit/1791030119544-16b4954b.jpg",
+      "type": "image"
+     },
+     {
+      "url": "https://storage.realstagram.ai/uploads/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/1792326403822-26972370.jpg",
+      "type": "image"
+     },
+     {
+      "url": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/refs/1792022227009-d60f1192.png",
+      "type": "image"
+     },
+     {
+      "url": "https://storage.realstagram.ai/trending/instagram/-1004285810078_3778/0.mp4",
+      "type": "video"
+     }
+    ],
+    "duration": 9,
+    "resolution": "480p",
+    "enable_thinking": false
+   },
+   "outputs": [
+    {
+     "url": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/videos/5df9ae93-5c36-8495-a48a-936d1ba86789/output_0.mp4",
+     "nsfw": false,
+     "bytes": 5322227,
+     "contentType": "video/mp4"
+    }
+   ],
+   "endpoint": "generateVideo",
+   "estimate": {
+    "row": "480P",
+    "usd": 0.5508,
+    "text": "480P · $0.0612 /s × 9 s ≈ $0.55",
+    "unit": "/s",
+    "units": 9,
+    "estimated": false
+   },
+   "vertical": [
+    "influencer"
+   ],
+   "resultPath": "prediction",
+   "characterId": "bb767d08-7ecf-48e6-995b-06ff2ac7f056",
+   "characterName": "Anna Lush"
+  },
+  "atlasKey": {
+   "id": "10758b6f-0d26-421b-8b41-af529efe2607",
+   "name": "team-key",
+   "last4": "ac78"
+  },
+  "atlasUsd": 0.5508,
+  "workflow": {
+   "key": "video",
+   "runId": "e3040213-de1e-4eeb-900f-f599672da154",
+   "stepId": "63c452f9-ef3a-8888-871e-a04f48d69be4",
+   "attempt": 1
+  },
+  "settledAt": "2026-10-18T12:30:33.438Z",
+  "settledBy": "reconcile",
+  "creditCost": 0,
+  "references": {
+   "body": {
+    "url": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/refs/1792074553820-9fac7eb1.png",
+    "rule": "picked",
+    "assetId": "0b199283-e165-4090-a787-60e9316e85fc",
+    "for_use": "any"
+   },
+   "face": {
+    "url": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/refs/1792021822530-b63e2a08.png",
+    "rule": "picked",
+    "assetId": "233a86bc-1839-4b94-9f48-32ed9e332e70",
+    "for_use": "any"
+   },
+   "props": [
+    {
+     "url": "https://storage.realstagram.ai/uploads/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/1792326403822-26972370.jpg",
+     "label": "Change bedsheets and remove deco… 20261018142607"
+    },
+    {
+     "url": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/refs/1792022227009-d60f1192.png",
+     "label": "Anna tattoo reference — left sleeve (profile, 3/4, full arm)"
+    }
+   ],
+   "outfit": {
+    "id": "526d21ab-0853-4b31-9b8b-b323f47f9bb8",
+    "url": "https://storage.realstagram.ai/wardrobe/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/outfit/1791030119544-16b4954b.jpg",
+    "name": "black-oversized-tee-lace-thong"
+   },
+   "expressions": {
+    "url": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/refs/1792074801382-c10972cb.png",
+    "rule": "picked",
+    "assetId": "50d6823a-9134-4347-a85b-a890777e0792",
+    "for_use": "any"
+   }
+  },
+  "characterIds": [
+   "bb767d08-7ecf-48e6-995b-06ff2ac7f056"
+  ]
+ },
+ "image_urls": [
+  "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/videos/5df9ae93-5c36-8495-a48a-936d1ba86789/output_0.mp4"
+ ],
+ "error": null,
+ "created_at": "2026-10-18T12:28:10.126701+00:00",
+ "completed_at": "2026-10-18T12:30:33.438+00:00",
+ "character_id": "bb767d08-7ecf-48e6-995b-06ff2ac7f056"
+}

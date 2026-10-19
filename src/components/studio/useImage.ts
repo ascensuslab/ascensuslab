@@ -36,6 +36,8 @@ import { seedPhoto, sharePhoto, sharedPhotoFor } from "@/components/studio/photo
 import { fetchSwapProgress } from "@/lib/useSwapProgress";
 import * as St from "@/components/studio/useStudio";
 import * as Car from "@/components/studio/useCarousel";
+import { OPEN_COPY, imageFromRow, type Opened } from "@/components/studio/fromRow";
+import { loadFrom } from "@/components/studio/openFrom";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -55,12 +57,14 @@ export type ImageDraft = {
   settings: ImageSettings;
   /** the run on the stage */
   runId: string | null;
-  /** the address hand-off this draft was made from ("<source>:<id>|<for>") */
+  /** the address hand-off this draft was made from ("<source>:<id>|<for>"; OS1: "from:<id>") */
   handoff: string | null;
+  /** OS1: the run this draft was opened from (Open in the Studio) — the status line; null = not opened */
+  opened: Opened | null;
 };
 const emptyDraft = (settings: ImageSettings = DEFAULT_IMAGE_SETTINGS): ImageDraft => ({
   v: 1, photo: null, characterId: null, picks: {}, clothing: { mode: "none", byHand: null }, extras: [], task: "", prompt: "", prepared: null,
-  prep: { state: "idle" }, settings: { ...settings }, runId: null, handoff: null,
+  prep: { state: "idle" }, settings: { ...settings }, runId: null, handoff: null, opened: null,
 });
 type Store = {
   user: string | null;
@@ -73,8 +77,11 @@ type Store = {
   now: number;
   /** the dry run's price per image, per steps + batch + character */
   rates: Record<string, number | null>;
+  /** OS1: the row / run being opened (?from=), and why it could not be */
+  opening: string | null;
+  openError: string | null;
 };
-let S: Store = { user: null, draft: emptyDraft(), photoBusy: false, photoError: null, askCharacter: false, session: [], now: Date.now(), rates: {} };
+let S: Store = { user: null, draft: emptyDraft(), photoBusy: false, photoError: null, askCharacter: false, session: [], now: Date.now(), rates: {}, opening: null, openError: null };
 const subs = new Set<() => void>();
 const emit = () => {
   for (const f of subs) f();
@@ -108,7 +115,9 @@ function load(user: string): ImageDraft | null {
     if (!raw) return null;
     const d = JSON.parse(raw) as ImageDraft;
     if (!d || d.v !== 1) return null;
-    return { ...emptyDraft(), ...d, settings: looseImageSettings(d.settings), extras: Array.isArray(d.extras) ? d.extras.slice(0, 5) : [] };
+    // an opened draft keeps the run's exact steps (looseImageSettings clamps to the slider's 40–80)
+    const settings = d.opened && typeof d.settings?.steps === "number" ? { ...looseImageSettings(d.settings), steps: Math.round(d.settings.steps) } : looseImageSettings(d.settings);
+    return { ...emptyDraft(), ...d, opened: d.opened ?? null, settings, extras: Array.isArray(d.extras) ? d.extras.slice(0, 5) : [] };
   } catch {
     return null;
   }
@@ -187,8 +196,18 @@ export function begin(user: string, search: string): void {
   }
   St.ensureCharacters();
   const p = readStudioParams(search);
-  const key = p.photo ? `${p.photo.source}:${p.photo.id}|${p.for ?? ""}` : null;
-  if (key && key !== S.draft.handoff) {
+  // OS1: ?from=<row | run> — the draft built from what the row sent (nothing prepared, nothing spent)
+  const fromKey = p.from ? `from:${p.from}` : null;
+  if (fromKey && fromKey !== S.draft.handoff) {
+    const old = S.draft.prepared;
+    if (old && !old.cancelled) cancelQuietly(old.runId);
+    setDraft((x) => ({ ...emptyDraft(x.settings), handoff: fromKey }));
+    set((s) => ({ ...s, askCharacter: false, opening: p.from!, openError: null }));
+    void openFrom(p.from!, fromKey);
+  }
+  const key = !fromKey && p.photo ? `${p.photo.source}:${p.photo.id}|${p.for ?? ""}` : null;
+  if (fromKey) emit();
+  else if (key && key !== S.draft.handoff) {
     const old = S.draft.prepared;
     if (old && !old.cancelled) cancelQuietly(old.runId);
     setDraft((x) => ({ ...emptyDraft(x.settings), characterId: p.for, handoff: key }));
@@ -198,8 +217,8 @@ export function begin(user: string, search: string): void {
   } else if (!p.photo && p.for && p.for !== S.draft.characterId) {
     chooseCharacter(p.for);
   } else emit();
-  // no photo in the address: Carousel's newer photo comes along (switching keeps the photo)
-  const shared = !p.photo ? sharedPhotoFor("image", S.draft.photo?.url ?? null) : null;
+  // no photo in the address: Carousel's newer photo comes along (switching keeps the photo) — not into an opened draft
+  const shared = !p.photo && !fromKey && !S.draft.opened ? sharedPhotoFor("image", S.draft.photo?.url ?? null) : null;
   if (shared) {
     takePhoto(shared.photo, { shared: true });
     if (!S.draft.characterId && shared.characterId) chooseCharacter(shared.characterId);
@@ -212,6 +231,28 @@ export function begin(user: string, search: string): void {
 }
 /** the characters landed (useStudio reads them once): fill the slots of a draft that names her */
 export const charactersLanded = (): void => fillPicks();
+
+/** OS1: the row (its run view when it has one) → the draft, exactly as sent (fromRow.imageFromRow); the clothing's name
+ *  from the wardrobe by its URL (the picture stays the row's) */
+async function openFrom(id: string, why: string): Promise<void> {
+  const [got, cs] = await Promise.all([loadFrom(id), St.charactersReady()]);
+  if (S.draft.handoff !== why) return;
+  const r = "error" in got ? got : got.row ? imageFromRow(got.row, cs.find((c) => c.id === got.row!.character_id) ?? null) : { error: OPEN_COPY.wrongMode("Carousel") };
+  if ("error" in r) {
+    set((s) => ({ ...s, opening: null, openError: r.error }));
+    return;
+  }
+  set((s) => ({ ...s, opening: null, openError: null }));
+  setDraft((x) => ({
+    ...x, photo: r.photo, characterId: r.characterId, picks: r.picks, clothing: r.clothing, extras: r.extras, task: r.task, prompt: r.prompt, settings: r.settings,
+    prepared: null, prep: { state: "idle" }, runId: null, opened: r.opened,
+  }));
+  const url = r.clothing.byHand?.url;
+  if (url) {
+    const item = (await fetchWardrobe().catch(() => [])).find((w) => w.url === url);
+    if (item) setDraft((x) => (x.clothing.byHand?.url === url ? { ...x, clothing: { ...x.clothing, byHand: { ...x.clothing.byHand, name: displayNameOf(item) } } } : x));
+  }
+}
 
 // ── the inputs ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export function chooseCharacter(id: string): void {
@@ -320,7 +361,7 @@ export function prepare(): void {
   const id = uuid();
   const sig = sigOf(d);
   if (d.prepared && !d.prepared.cancelled) cancelQuietly(d.prepared.runId);
-  setDraft((x) => ({ ...x, prep: { state: "preparing", runId: id, steps: imagePrepStepsOf(null) }, prepared: x.prepared ? { ...x.prepared, cancelled: true } : null }));
+  setDraft((x) => ({ ...x, prep: { state: "preparing", runId: id, steps: imagePrepStepsOf(null) }, prepared: x.prepared ? { ...x.prepared, cancelled: true } : null, opened: null }));
   pollSteps(id);
   const body = imagePrepareBodyOf({
     photo: d.photo.url, characterId: d.characterId, picks: d.picks, outfitId: clothingOf(d.clothing, null).outfitId, extras: d.extras, task: d.task, id,
@@ -452,6 +493,7 @@ export async function reuse(id: string): Promise<void> {
     prep: { state: "idle" },
     settings: r.settings,
     handoff: null,
+    opened: null,
   }));
 }
 export function startOver(): void {
@@ -460,7 +502,7 @@ export function startOver(): void {
   const prep = S.draft.prep;
   if (prep.state === "preparing") cancelQuietly(prep.runId);
   setDraft((x) => emptyDraft(x.settings));
-  set((s) => ({ ...s, photoBusy: false, photoError: null, askCharacter: false }));
+  set((s) => ({ ...s, photoBusy: false, photoError: null, askCharacter: false, opening: null, openError: null }));
 }
 
 // ── the hook ─────────────────────────────────────────────────────────────────────────────────────────────────────────

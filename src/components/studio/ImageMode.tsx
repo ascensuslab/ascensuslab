@@ -30,6 +30,9 @@ import PhotoPicker from "@/components/studio/PhotoPicker";
 import { Popover, useAnchor } from "@/components/studio/VideoMode";
 import * as St from "@/components/studio/useStudio";
 import * as Im from "@/components/studio/useImage";
+import OpenedStatus from "@/components/studio/OpenedStatus";
+import { OPEN_COPY, openedLineOf, openedSigImage } from "@/components/studio/fromRow";
+import { runShortId } from "@/lib/displayIds";
 
 // ── glyphs ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 const Chev = ({ size = 9 }: { size?: number }) => (
@@ -107,6 +110,7 @@ function useImage() {
     sig: Im.sigOf(d),
     running: running && run ? { runId: run.runId, cancelledPrepared: !!d.prepared?.cancelled } : null,
     runFailed: run?.status === "failed" ? { runId: run.runId, words: run.error ?? "" } : null,
+    opened: d.opened ? openedLineOf(d.opened, { prompt: d.prompt, sig: openedSigImage(d) }) : null,
   });
   const preparing = d.prep.state === "preparing";
   const canPrepare = !!d.photo && !!c && !preparing && !running && !s.photoBusy;
@@ -222,7 +226,7 @@ function CharacterButton({ v, phone }: { v: V; phone: boolean }) {
         ) : (
           <span className="av" />
         )}
-        <span className="n">{v.c?.name ?? STUDIO_COPY.pickCharacter}</span>
+        <span className="n">{v.c?.name ?? (v.d.opened?.characterName || STUDIO_COPY.pickCharacter)}</span>
         <Chev size={phone ? 12 : 9} />
       </button>
       {isOpen &&
@@ -338,6 +342,7 @@ function SlotRowView({ v, role, phone }: { v: V; role: CharacterRole; phone: boo
               ★
             </span>
           )}
+          {t.fromRun && <span className="run">{STUDIO_COPY.fromRun}</span>}
         </button>
       ))}
       <button ref={more} type="button" className={`sv-more${open ? " on" : ""}`} aria-label={row.moreLabel} title={row.moreLabel} onClick={() => setOpen((x) => !x)} data-more={role}>
@@ -564,8 +569,18 @@ function StatusBlock({ v, phone = false }: { v: V; phone?: boolean }) {
     );
   }
   return (
-    <div className={`sv-status${phone ? " phone" : ""}`} data-status={st.kind}>
-      {st.kind === "before" && <span>{st.text}</span>}
+    <div className={`sv-status${phone ? " phone" : ""}`} data-status={v.s.opening ? "opening" : v.s.openError ? "notOpened" : st.kind}>
+      {st.kind === "before" && v.s.opening && <span>{OPEN_COPY.opening(runShortId(v.s.opening))}</span>}
+      {st.kind === "before" && !v.s.opening && v.s.openError && (
+        <div className="sv-red">
+          <span className="w">
+            <b>{OPEN_COPY.notOpened}</b>
+            {` — ${v.s.openError}`}
+          </span>
+        </div>
+      )}
+      {st.kind === "before" && !v.s.opening && !v.s.openError && <span>{st.text}</span>}
+      {st.kind === "opened" && <OpenedStatus line={st.line} />}
       {st.kind === "preparing" && (
         <>
           <div className="l1">

@@ -30,6 +30,10 @@
 //      batch, Prepare's and Run's bodies, the prepared answer, the status block, the stage, Reuse, the shared photo, the
 //      panes rendered (desktop + the phone's tabs)
 //   V  (ST3 scope extension) Video · Props (≤ 6, labelled) and Background (Wan only): the @ order, the bodies, the chips
+//   OS (slice OS1, 2026-10-19) Open in the Studio: three REAL rows (scripts/fixtures/studio/ — this morning's Qwen swap 4b6e,
+//      a Wan workflow row of run e304 + its run view, an old Wan bar row): the exact prompt per shape, the slots (by asset id,
+//      a removed picture "from the run"), the clothing / outfit as sent, the props, the settings (the exact seed), Run's body,
+//      the status line, the hidden rows (an upscale, Seedance, two people), the panes rendered
 //   PG (slice PG1, 2026-10-19) the live progress on the stage: Video's running card has NO bar (Wan sends no number);
 //      Image's card fills by the worker's percent with its line, the session tile's bar; Carousel's header bar by slides
 //      made / planned (desktop + the phone's Stage tab) and its stack tile's
@@ -1104,6 +1108,185 @@ section("SV1 the clip picker's Saved tab");
   check("SV1 Saved reads the user's Saved reels (readSaved), filters by the folder menu (with the ancestors), and a pick = the reel's id (takeReel)", [
     src.includes("readSaved()"), src.includes("folderSetOf(sTree, t.folders ?? []).includes(folder)"), src.includes("data-saved-folder"), /if \(t\.reelId\) St\.takeReel\(t\.reelId\)/.test(src), src.includes("reelId: c.trendingId"),
   ], [true, true, true, true, true]);
+}
+
+// ── OS (slice OS1, 2026-10-19): Open in the Studio — three REAL rows (scripts/fixtures/studio/, read once, read-only) ──
+section("OS Open in the Studio (OS1 — the references, the settings and the prompt exactly as sent)");
+{
+  const FR = await import("@/components/studio/fromRow");
+  const IV = await import("@/components/studio/imageView");
+  const ImMod = await import("@/components/studio/useImage");
+  const Im = ((ImMod as unknown as { default?: typeof ImMod }).default ?? ImMod) as typeof ImMod;
+  const ImageMode = comp(await import("@/components/studio/ImageMode"));
+  const CarMod = await import("@/components/studio/useCarousel");
+  const Car = ((CarMod as unknown as { default?: typeof CarMod }).default ?? CarMod) as typeof CarMod;
+  const CarouselMode = comp(await import("@/components/studio/CarouselMode"));
+  const fx = (f: string) => JSON.parse(readFileSync(`scripts/fixtures/studio/${f}`, "utf8"));
+  const ROLES_ = ["face", "body", "expressions"] as const;
+  const QW = fx("qwen-swap.row.json");
+  const WW = fx("wan-workflow.row.json");
+  const WV = fx("wan-workflow.view.json");
+  const WB = fx("wan-bar.row.json");
+  const ANNA = "bb767d08-7ecf-48e6-995b-06ff2ac7f056";
+  const AREF = `https://storage.realstagram.ai/characters/${U}/${ANNA}/refs`;
+  const aAsset = (id: string, role: "face" | "body" | "expressions", file: string) => ({
+    id, character_id: ANNA, role, url: `${AREF}/${file}`, name: file, width: 1000, height: 1000, is_default: false, sort: 0, created_at: "2026-10-01T10:00:00Z", for_use: "any", label: null,
+  });
+  // Anna as the rows sent her: face 233a, body 0b19, expressions 50d6 (ANNA_PART: her expression sheet since removed)
+  const annaOf = (withSheet: boolean) => ({
+    id: ANNA, user_id: U, name: "Anna Lush", gender: "woman", template_id: null, notes: "", extra: "", settings: {}, default_outfit_id: null, avatar_url: null, created_at: "2026-10-01T10:00:00Z", updated_at: "2026-10-19T10:00:00Z",
+    assets: {
+      face: [aAsset("233a86bc-1839-4b94-9f48-32ed9e332e70", "face", "1792021822530-b63e2a08.png"), aAsset("f0000000-0000-4000-8000-0000000000f1", "face", "other-face.png")],
+      body: [aAsset("0b199283-e165-4090-a787-60e9316e85fc", "body", "1792074553820-9fac7eb1.png")],
+      expressions: withSheet ? [aAsset("50d6823a-9134-4347-a85b-a890777e0792", "expressions", "1792074801382-c10972cb.png")] : [aAsset("e0000000-0000-4000-8000-0000000000e1", "expressions", "newer-sheet.png")],
+    },
+    default_outfit: { id: "d0000000-0000-4000-8000-0000000000d1", url: "https://storage.realstagram.ai/wardrobe/u/default.png", name: "her default" },
+  });
+  const ANNA_FULL = annaOf(true);
+  const ANNA_PART = annaOf(false);
+
+  // the exact prompt, per shape — what the model got, pinned against the row's own field
+  const qp = FR.sentPromptOf(QW);
+  const wp = FR.sentPromptOf(WW);
+  const bp = FR.sentPromptOf(WB);
+  const promptStep = (WV.steps as { key: string; outputs: Record<string, unknown> | null }[]).find((s) => s.key === "prompt")!.outputs!;
+  check("OS the exact prompt: Qwen swap = row.prompt (the trimmed text node 496 got); Wan workflow = params.run.sent.prompt (= inputs.prompt = the prompt step's promptWire); Wan bar = params.prompt trimmed (the submit's .trim() — the row keeps the closing \\n)", [
+    qp === QW.prompt, QW.prompt === QW.prompt.trim(), qp!.length, qp === QW.params.promptMeta.geminiOutput,
+    wp === WW.params.run.sent.prompt, wp === WW.params.run.inputs.prompt, wp === promptStep.promptWire, wp!.length,
+    bp === WB.params.prompt.trim(), WB.params.prompt.endsWith("\n"), bp!.length,
+  ], [true, true, 1716, false, true, true, true, 466, true, true, 5478]);
+
+  // which rows open, where
+  const upscale = { id: "b5420746-0000-4000-8000-000000000001", mode: "upscale", model: "byteplus/video/upscaler", prompt: "[upscale]", params: { upscale: { source: "x" } } };
+  const seedance = { ...WW, id: "5eedace0-0000-4000-8000-000000000001", params: { ...WW.params, run: { ...WW.params.run, model: "bytedance/seedance-2.5/reference-to-video" } } };
+  const nano = { id: "28f9c80b-0000-4000-8000-000000000001", mode: "model", model: "google/nano-banana-2/edit-developer", prompt: "x", params: { run: { model: "google/nano-banana-2/edit-developer", inputs: { prompt: "x", images: [] } } } };
+  const twoPeople = { ...WB, id: "dded29b3-0000-4000-8000-000000000002", params: { ...WB.params, job: { ...WB.params.job, characters: [WB.params.job.characters[0], WB.params.job.characters[0]] } } };
+  const oneClickFailed = { ...QW, id: "4b6e0000-0000-4000-8000-000000000003", prompt: "", status: "failed" };
+  const slide = { id: "e97cca13-0000-4000-8000-000000000001", mode: "carousel", model: "google/nano-banana-2/edit-developer", prompt: "", character_id: ANNA, params: { carousel: { id: "c0000000-0000-4000-8000-0000000000c1", idx: 2, of: 4, style: "big", n: 1, plan: { styles: ["big", "pro"], perStyle: 2 }, photoUrl: `https://storage.realstagram.ai/uploads/${U}/p.jpg`, characterName: "Anna Lush", faceAssetId: "233a86bc-1839-4b94-9f48-32ed9e332e70" } } };
+  const wfSlide = { id: "f5e59560-0000-4000-8000-000000000001", mode: "model", model: "google/nano-banana-2/edit-developer", prompt: "x", params: { run: { model: "google/nano-banana-2/edit-developer", inputs: { prompt: "x" } }, workflow: { runId: "8d2a0000-0000-4000-8000-0000000000aa", stepId: "s", key: "edit" } } };
+  check("OS which outputs open: a Qwen swap → Image; a Wan workflow row → Video; an old Wan bar row → Video; a slide → Carousel (a workflow's slide by its run); hidden: an upscale, Seedance, another model's raw run, two people, a swap that never got its prompt", [
+    FR.rowKindOf(QW), FR.rowKindOf(WW), FR.rowKindOf(WB), FR.rowKindOf(slide),
+    FR.studioTargetOf(QW)?.href, FR.studioTargetOf(WW)?.href, FR.studioTargetOf(WB)?.href, FR.studioTargetOf(slide)?.href, FR.studioTargetOf(wfSlide, { workflowRef: "builtin:carousel" })?.href,
+    [upscale, seedance, nano, twoPeople, oneClickFailed].map((r) => FR.studioTargetOf(r as never)), FR.studioTargetOf(wfSlide),
+  ], ["swap", "wanRun", "wanBar", "carousel",
+    `/studio?mode=image&from=${QW.id}`, `/studio?mode=video&from=${WW.id}`, `/studio?mode=video&from=${WB.id}`, `/studio?mode=carousel&from=${slide.id}`, "/studio?mode=carousel&from=8d2a0000-0000-4000-8000-0000000000aa",
+    [null, null, null, null, null], null]);
+  check("OS History's run rows: a finished one-off run of Image / Video / Carousel opens by its run id; a batch, Seedance, Upscale, a saved workflow do not; ?from= reads back", [
+    FR.studioTargetOfRun({ id: "e3040213-de1e-4eeb-900f-f599672da154", slug: "builtin:video", batch: false })?.href, FR.studioTargetOfRun({ id: "e3040213-de1e-4eeb-900f-f599672da154", slug: "builtin:image", batch: false })?.mode,
+    FR.studioTargetOfRun({ id: "e3040213-de1e-4eeb-900f-f599672da154", slug: "builtin:video", batch: true }), FR.studioTargetOfRun({ id: "e3040213-de1e-4eeb-900f-f599672da154", slug: "builtin:seedance", batch: false }),
+    FR.studioTargetOfRun({ id: "e3040213-de1e-4eeb-900f-f599672da154", slug: "builtin:upscale", batch: false }), FR.studioTargetOfRun({ id: "e3040213-de1e-4eeb-900f-f599672da154", slug: "11112222-0000-4000-8000-000000000000", batch: false }),
+    SV.readStudioParams(`?mode=image&from=${QW.id.toUpperCase()}`), SV.readStudioParams("?mode=video&from=junk").from,
+  ], [`/studio?mode=video&from=e3040213-de1e-4eeb-900f-f599672da154`, "image", null, null, null, null, { mode: "image", reel: null, for: null, photo: null, from: QW.id }, undefined]);
+
+  // Image: the Qwen swap row (4b6e) — her expression sheet since removed from her set: it still shows, from the run
+  const im = FR.imageFromRow(QW, ANNA_PART as never) as Exclude<ReturnType<typeof FR.imageFromRow>, { error: string }>;
+  check("OS Image from 4b6e: the draft's prompt === the row's prompt (byte for byte); the photo = params.swap.canvasUrl; the task kept", [im.prompt === QW.prompt, im.photo.url === QW.params.swap.canvasUrl, im.photo.source, im.task === QW.params.swap.task, im.characterId], [true, true, "history", true, ANNA]);
+  check("OS Image the slots: Head / Body by her asset ids (still hers), Expressions by its URL marked \"from the run\" (no longer in her set) — never her ★, never a re-pick; Clothing None (the row sent none — not her ★ default outfit); no extras", [
+    ROLES_.map((r) => [im.picks[r]?.assetId ?? null, im.picks[r]?.url === QW.params.swap.refs[r === "face" ? "head" : r], !!im.picks[r]?.fromRun]), im.clothing, im.extras,
+  ], [[["233a86bc-1839-4b94-9f48-32ed9e332e70", true, false], ["0b199283-e165-4090-a787-60e9316e85fc", true, false], [null, true, true]], { mode: "none", byHand: null }, []]);
+  check("OS Image the settings = the row's: 70 steps (the slider keeps it), batch 2, the EXACT seed 4044834480 (the run rolled it; set here, so not random), LUT 0.3, the template's size; no note (every fact is on the row)", [im.settings, im.opened.notes], [{ steps: 70, batch: 2, seed: "4044834480", lut: 0.3, megapixels: null }, []]);
+  const ib = IV.imageRunBodyOf({ photo: im.photo.url, characterId: ANNA, picks: im.picks, outfitId: IV.clothingOf(im.clothing, null).outfitId, extras: im.extras, task: im.task, prompt: im.prompt, settings: im.settings }, "r1").body.inputs;
+  check("OS Image Run from there = the typed-prompt path: prompt === the row's (the writer skipped), the same pictures (ids, the removed sheet by its URL), outfitId null, 70 · 2 · seed 4044834480, LUT / Size left to the template as the row had them", [
+    ib.prompt === QW.prompt, ib.refAssets, ib.outfitId, [ib.steps, ib.batch, ib.seed], "lutStrength" in ib, "megapixels" in ib, ib.photo === QW.params.swap.canvasUrl,
+  ], [true, { face: "233a86bc-1839-4b94-9f48-32ed9e332e70", body: "0b199283-e165-4090-a787-60e9316e85fc", expressions: QW.params.swap.refs.expressions }, null, [70, 2, 4044834480], false, false, true]);
+  const line = FR.openedLineOf(im.opened, { prompt: im.prompt, sig: FR.openedSigImage(im) });
+  const edited = FR.openedLineOf(im.opened, { prompt: `${im.prompt} more`, sig: FR.openedSigImage(im) });
+  const reseeded = FR.openedLineOf(im.opened, { prompt: im.prompt, sig: FR.openedSigImage({ ...im, settings: { ...im.settings, seed: "" } }) });
+  check("OS the status line: `Opened from run 4b6e · exactly as sent · Open the run` (a one-off row: History opens its row); \"edited since\" after a prompt edit or a changed setting", [
+    `${line.lead}${line.run}${line.tail}${SV.STUDIO_COPY.openRun}`, line.href, edited.tail, reseeded.exact,
+  ], ["Opened from run 4b6e · exactly as sent · Open the run", `/history?run=${QW.id}`, " · edited since · ", false]);
+
+  // the Image panes rendered from that draft
+  T.set((x) => ({ ...x, characters: [ANNA_PART as never], charError: null }));
+  Im.imageTestHooks.set((x) => ({ ...x, user: null, photoBusy: false, photoError: null, askCharacter: false, session: [], rates: {}, opening: null, openError: null, draft: { ...Im.imageTestHooks.empty(), ...im, handoff: `from:${QW.id}` } as never }));
+  const ih = renderToStaticMarkup(h(ImageMode as never, { phone: false } as never));
+  RENDERS.push({ name: "image opened", html: ih });
+  check("OS Image rendered: the status line (no Prepare line), the run id in mono + Open the run → History; the three pictures (the sheet's tile labelled `from the run`); Clothing None lit; Steps 70; the seed; the prompt in the editor as typed", [
+    /data-status="opened"/.test(ih), /data-opened="exact"/.test(ih), text(ih).includes("Opened from run 4b6e · exactly as sent · Open the run"), new RegExp(`<a class="ul ink"[^>]*href="/history\\?run=${QW.id}"`).test(ih), /data-status="prepared"/.test(ih),
+    count(ih, 'class="sv-th on"'), count(ih, '<span class="run">from the run</span>'), /aria-checked="true" class="on" data-clothing="none"/.test(ih), /<span class="n">70<\/span>/.test(ih), /value="4044834480"/.test(ih), text(ih).includes(SV.STUDIO_COPY.chars(QW.prompt.length)),
+  ], [true, true, true, true, false, 3, 1, true, true, true, true]);
+  // the editor's chips (its HTML is drawn by an effect — promptHtml is what it paints): the row's <imageN> tags lit with the pictures sent
+  const iChips = IV.imageTokenThumbs({ photo: im.photo, picks: im.picks, clothSent: null, extras: im.extras });
+  const iHtml = promptHtml(im.prompt, null, {}, SV.STUDIO_COPY.emptySlot, iChips);
+  check("OS Image the prompt as the editor paints it: every <imageN> the row's prompt names is lit with the picture behind it (none empty); the text joins back byte for byte", [
+    [...new Set([...iHtml.matchAll(/data-tok="(&lt;image\d+&gt;)"/g)].map((m) => m[1]))].length > 0, count(iHtml, 'class="tk empty"'), text(iHtml) === im.prompt,
+  ], [true, 0, true]);
+  Im.imageTestHooks.set((x) => ({ ...x, opening: QW.id, draft: { ...Im.imageTestHooks.empty(), handoff: `from:${QW.id}` } as never }));
+  const iopening = renderToStaticMarkup(h(ImageMode as never, { phone: false } as never));
+  Im.imageTestHooks.set((x) => ({ ...x, opening: null, openError: FR.OPEN_COPY.cannot }));
+  const ifailed = renderToStaticMarkup(h(ImageMode as never, { phone: false } as never));
+  check("OS while it reads: `Opening run 4b6e…`; a row that cannot be mapped: `Not opened — …` (red)", [/data-status="opening"/.test(iopening) && text(iopening).includes("Opening run 4b6e…"), /data-status="notOpened"/.test(ifailed) && text(ifailed).includes("Not opened — That output cannot be opened in the Studio: the row does not hold what was sent.")], [true, true]);
+  Im.imageTestHooks.set((x) => ({ ...x, opening: null, openError: null, draft: Im.imageTestHooks.empty() as never }));
+
+  // Video: the Wan workflow row (run e304) with its run view
+  const wv = FR.videoFromRow(WW, WV, ANNA_FULL as never) as Exclude<ReturnType<typeof FR.videoFromRow>, { error: string }>;
+  check("OS Video from run e304: prompt === params.run.sent.prompt; the clip = the video Wan got; Anna's three pictures by their ids; the Outfit = the row's (picked, by its URL, its name); the two props with their labels in @ order; no background; the note = the run's `extra`", [
+    wv.prompt === WW.params.run.sent.prompt, wv.clip.url === WW.params.run.inputs.refers.at(-1).url, ROLES_.map((r) => wv.picks[r]?.assetId), wv.outfit,
+    wv.props.map((p) => p.label), wv.background, wv.note === WV.inputs.extra, wv.characterId,
+  ], [true, true, ["233a86bc-1839-4b94-9f48-32ed9e332e70", "0b199283-e165-4090-a787-60e9316e85fc", "50d6823a-9134-4347-a85b-a890777e0792"],
+    { mode: "pick", byHand: { id: WW.params.references.outfit.url, url: WW.params.references.outfit.url, name: "black-oversized-tee-lace-thong" } },
+    ["Change bedsheets and remove deco… 20261018142607", "Anna tattoo reference — left sleeve (profile, 3/4, full arm)"], null, true, ANNA]);
+  check("OS Video the settings = what Wan got (480p · 9 s · adaptive · sound on); no seed on the row → empty + SAID; the line names run e304 → its run view", [
+    wv.settings, wv.opened.notes, wv.opened.runId, wv.opened.href,
+  ], [{ resolution: "480p", duration: 9, ratio: "adaptive", audio: true, seed: "" }, ["The row does not record its seed: Wan 3.0 picked one, so Run picks a new one."], "e3040213-de1e-4eeb-900f-f599672da154", "/history/e3040213-de1e-4eeb-900f-f599672da154"]);
+  const toks = SV.wanTokensOf({ body: !!wv.picks.body, expressions: !!wv.picks.expressions, outfit: true, background: !!wv.background, props: wv.props.length });
+  const upTok = (promptStep.uploads as { role: string; token: string }[]).filter((u) => u.role !== "video").map((u) => `${u.role}:${u.token}`);
+  check("OS Video the @ order the Studio sends = the one the run sent (the prompt step's uploads): face @Image1 … the props @Image5, @Image6", [
+    [`face:${toks.face}`, `body:${toks.body}`, `expressions:${toks.expressions}`, `outfit:${toks.outfit}`, ...toks.props.map((t) => `prop:${t}`)], upTok,
+  ], [upTok, ["face:@Image1", "body:@Image2", "expressions:@Image3", "outfit:@Image4", "prop:@Image5", "prop:@Image6"]]);
+  const vb = SV.runBodyOf({ model: WAN, clip: wv.clip.url, characterId: ANNA, picks: wv.picks, outfit: { mode: "pick", id: wv.outfit.byHand!.id, url: wv.outfit.byHand!.url }, note: wv.note, prompt: wv.prompt, settings: wv.settings, voice: null, props: wv.props, background: wv.background }, "r2").body.inputs;
+  check("OS Video Run from there: promptOverride === the sent prompt + analyze:false (no Gemini, nothing prepared); the same pictures, the outfit by its URL, the props, 480p · 9 · adaptive · sound; no seed", [
+    vb.promptOverride === WW.params.run.sent.prompt, vb.analyze, vb.characters, vb.props, [vb.resolution, vb.duration, vb.ratio, vb.audio], "seed" in vb, "backgroundId" in vb,
+  ], [true, false, [{ characterId: ANNA, outfitId: WW.params.references.outfit.url, refAssets: { face: "233a86bc-1839-4b94-9f48-32ed9e332e70", body: "0b199283-e165-4090-a787-60e9316e85fc", expressions: "50d6823a-9134-4347-a85b-a890777e0792" } }],
+    WV.inputs.props, ["480p", 9, "adaptive", true], false, false]);
+  const noView = FR.videoFromRow(WW, null, ANNA_FULL as never) as typeof wv;
+  check("OS … without its run view the row's own references (E1) give the same roles; the note it does not hold is SAID", [noView.prompt === wv.prompt, noView.props, ROLES_.map((r) => noView.picks[r]?.url === wv.picks[r]?.url), noView.opened.notes], [true, wv.props, [true, true, true], ["The row does not record its note.", "The row does not record its seed: Wan 3.0 picked one, so Run picks a new one."]]);
+
+  // Video: the old bar row (dded) — her character since gone
+  const bv = FR.videoFromRow(WB, null, null) as typeof wv;
+  check("OS Video from the old bar row dded: prompt === params.prompt trimmed; the clip (6.82 s); the three pictures from their URLs (her character gone — each `from the run`); Outfit None (no outfit picture went in); the note = job.user; 480p · 7 s · adaptive · sound; no seed → SAID; her name kept", [
+    bv.prompt === WB.params.prompt.trim(), [bv.clip.url === WB.params.job.clip.url, bv.clip.seconds], ROLES_.map((r) => [bv.picks[r]?.url === WB.params.uploads.find((u: { role: string }) => u.role === r).url, bv.picks[r]?.fromRun]), bv.outfit, bv.note === WB.params.job.user,
+    bv.settings, bv.opened.notes, bv.opened.characterName, bv.opened.href, bv.characterId,
+  ], [true, [true, 6.82], [[true, true], [true, true], [true, true]], { mode: "none", byHand: null }, true, { resolution: "480p", duration: 7, ratio: "adaptive", audio: true, seed: "" },
+    ["The row does not record its seed: Wan 3.0 picked one, so Run picks a new one.", "Aria is not one of yours any more: the pictures still come from the run, but Run needs one of your characters."], "Aria", `/history?run=${WB.id}`, "6605cdb1-c139-434e-a688-2f6b99f9665a"]);
+  check("OS a row opened in the wrong mode says so; two people refused in words", [FR.videoFromRow(QW, null, null), FR.imageFromRow(WB, null), FR.videoFromRow(twoPeople as never, null, null)], [{ error: "That output opens in Image." }, { error: "That output opens in Video." }, { error: "That video has more than one person: the Studio makes one." }]);
+
+  // the Video panes rendered from the workflow row's draft
+  T.set((x) => ({ ...x, user: null, clipBusy: null, clipError: null, askCharacter: false, session: [], characters: [ANNA_FULL as never], charError: null, opening: null, openError: null,
+    draft: { ...T.empty("wan"), ...wv, clip: { ...wv.clip, seconds: 9, poster: `${wv.clip.url}.poster.jpg` }, settings: { wan: wv.settings, seedance: { ...SV.DEFAULT_SETTINGS.seedance } }, handoff: `from:${WW.id}` } as never }));
+  const vh = render("video opened");
+  check("OS Video rendered: the status line `Opened from run e304 · exactly as sent · Open the run` + the seed note; the three pictures lit; Outfit `Picked · black-oversized-tee-lace-thong`; the two props; Length 9 s; the prompt's chips lit (@Image1…@Image6, none red)", [
+    text(vh).includes("Opened from run e304 · exactly as sent · Open the run"), text(vh).includes("The row does not record its seed"), count(vh, 'class="sv-th on"'), text(vh).includes("Picked · black-oversized-tee-lace-thong"),
+    count(vh, "data-prop-label") >= 2 || count(vh, 'data-prop=') >= 2, /9 s/.test(text(vh)), text(vh).includes(SV.STUDIO_COPY.chars(WW.params.run.sent.prompt.length)),
+  ], [true, true, 3, true, true, true, true]);
+  const vChips = SV.videoTokenThumbsOf(WAN, { picks: wv.picks, outfitUrl: wv.outfit.byHand!.url, background: wv.background, props: wv.props, thumb: (u: string) => `t:${u}` });
+  const vHtml = promptHtml(wv.prompt, null, { clip: { thumb: null, title: "the clip" } } as never, SV.STUDIO_COPY.emptySlot, vChips);
+  check("OS Video the prompt as the editor paints it: @Video1 + @Image1…@Image4 lit (her face, body, expressions, the outfit — the row's pictures), none empty; the text joins back byte for byte", [
+    [...new Set([...vHtml.matchAll(/data-tok="(@\w+)"/g)].map((m) => m[1]))], count(vHtml, 'class="tk empty"'), text(vHtml) === wv.prompt,
+    ["@Image1", "@Image2", "@Image3", "@Image4"].map((t) => vChips[t].thumb === `t:${t === "@Image4" ? wv.outfit.byHand!.url : wv.picks[ROLES_[Number(t.slice(-1)) - 1]]!.url}`),
+  ], [["@Video1", "@Image1", "@Image2", "@Image3", "@Image4"], 0, true, [true, true, true, true]]);
+  T.set((x) => ({ ...x, opening: null, openError: null, draft: T.empty("wan") as never }));
+
+  // Carousel: a slide (the photo, the plan, her face — the slides are made again)
+  const cv = FR.carouselFromRow(slide as never, null, ANNA_FULL as never) as Exclude<ReturnType<typeof FR.carouselFromRow>, { error: string }>;
+  const cvr = FR.carouselFromRow(null, { id: "8d2a0000-0000-4000-8000-0000000000aa", workflow: { slug: "builtin:carousel" }, inputs: { photo: slide.params.carousel.photoUrl, characterId: ANNA, faceAssetId: "233a86bc-1839-4b94-9f48-32ed9e332e70", plan: { styles: ["now"], perStyle: 2, counts: { now: 1 } } } }, ANNA_FULL as never) as typeof cv;
+  check("OS Carousel from a slide: the photo, her, her face, the plan (Big · Pro × 2); from a carousel run: its inputs; the line says the slides are made again", [
+    [cv.photo.url, cv.characterId, cv.faceAssetId, cv.plan.on, cv.plan.counts.big], [cvr.photo.url === cv.photo.url, cvr.plan.on.now, cvr.plan.counts.now, cvr.opened.href],
+    (() => { const l = FR.openedLineOf(cv.opened, { sig: "" }); return `${l.lead}${l.run}${l.tail}${SV.STUDIO_COPY.openRun}`; })(),
+  ], [[slide.params.carousel.photoUrl, ANNA, "233a86bc-1839-4b94-9f48-32ed9e332e70", { now: false, big: true, moment: false, pro: true }, 2], [true, true, 1, "/history/8d2a0000-0000-4000-8000-0000000000aa"],
+    `Opened from run ${slide.id.slice(0, 4)} · the photo, the plan and her face · the slides are made again, not the poses · Open the run`]);
+  Car.carouselTestHooks.set((x) => ({ ...x, user: null, photoBusy: false, photoError: null, askCharacter: false, runs: {}, rates: {}, opening: null, openError: null, draft: { ...Car.carouselTestHooks.empty(), ...cv, handoff: `from:${slide.id}` } as never }));
+  const ch = renderToStaticMarkup(h(CarouselMode as never, { phone: false } as never));
+  RENDERS.push({ name: "carousel opened", html: ch });
+  check("OS Carousel rendered: the line over the tiles; Big and Pro on", [text(ch).includes("Opened from run e97c · the photo, the plan and her face · the slides are made again, not the poses · Open the run"), /data-status="opened"/.test(ch)], [true, true]);
+  Car.carouselTestHooks.set((x) => ({ ...x, draft: Car.carouselTestHooks.empty() as never }));
+
+  // the files: the address hand-off wired in each mode, Start over drops ?from=, the loader reads only
+  const src = (f: string) => readFileSync(`src/components/studio/${f}`, "utf8");
+  check("OS the wiring: each mode's begin() opens ?from= (a fresh draft keyed from:<id>); Start over drops it; the loader only reads (the row under RLS, the run view) — no POST", [
+    ["useStudio.ts", "useImage.ts", "useCarousel.ts"].map((f) => /const fromKey = p\.from \? `from:\$\{p\.from\}` : null;/.test(src(f)) && /void openFrom\(p\.from!, fromKey\)/.test(src(f))),
+    (src("StudioPage.tsx").match(/params\.from\) router\.replace/g) ?? []).length, /method: "POST"|runWorkflow|postJson/.test(src("openFrom.ts")),
+  ], [[true, true, true], 3, false]);
 }
 
 // ── Q ───────────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -239,3 +239,29 @@ The Image card's bar fills by the Qwen worker's percent and its line reads `Qwen
 Carousel's stage header gets a 2 px bar filling by slides made / planned (and its stack tile); the Video card's fake
 growing bar is GONE (Wan / Seedance send no progress — the time words only). `src/lib/progressView.ts`, `npm run progress:golden`;
 notes `opus5-changes/2026-10-19-progress/`.
+
+## Open in the Studio (OS1, 2026-10-19)
+Daniel: "it takes the references, it takes the exact prompt without all the nodes … and displays it in the Studio … skip all
+the Gemini stuff, all the preparing stuff. For Qwen and Wan for now, maybe Seedance later." Brief, notes and patch:
+`opus5-changes/2026-10-19-open-in-studio/`. Code: `fromRow.ts` (pure — every rule and word), `openFrom.ts` (the reads),
+`OpenedStatus.tsx` (the line); each mode's store opens `?from=`.
+- **The way in:** the Feed lightbox's rail (feed variant) — `Open in the Studio` (outline, the sliders glyph, under Open
+  workflow; its hint in the title) — and the phone details sheet's 48 px row; History: the List's 28 px sliders action
+  (after Open workflow), an opened Board card's `Studio`, an opened phone row's 44 px row, the run view's item action
+  (desktop bar + phone). Shown for a Qwen 2.1 swap row (→ Image), a one-person Wan 3.0 video — an old bar row
+  (`params.job` + `params.uploads`) or a workflow's model row (`params.run`, roles from its run view / `params.references`)
+  (→ Video), a carousel slide (→ Carousel: the photo, the plan, her face — the slides are made again, not the poses).
+  Hidden: an upscale, Seedance, another model's raw run, two or three people, a swap row that never got its prompt, a batch.
+- **The address:** `/studio?mode=image|video|carousel&from=<generation id | run id>` (a run id → its paid step's row; a
+  carousel run → its inputs). A fresh draft keyed `from:<id>`; Start over drops `from`.
+- **Exactly as sent:** the prompt is the field the model got — Qwen swap `row.prompt`; Wan workflow `params.run.sent.prompt`;
+  Wan bar `params.prompt` trimmed (the submit trims it) — in the editor as a TYPED prompt (no Prepare line). The slots hold
+  the row's pictures (her asset when it is still in her set, else the URL, the tile labelled `from the run`; never her ★);
+  Clothing / Outfit the row's (`Picked · name` by its URL) or None; Extras / Props with their labels; Notes the row's
+  task / note; the settings the row's (the exact seed — `seedRandom` off; Wan's measured length). A fact the row does not
+  hold is left empty and SAID in a muted line (`The row does not record its seed: Wan 3.0 picked one, so Run picks a new
+  one.`). The status line: `Opened from run 4b6e · exactly as sent · Open the run` → `… · edited since · …` after a change
+  to the prompt, a picture or a setting. Run = the normal typed-prompt Run (Qwen `prompt`; Wan `promptOverride` +
+  `analyze: false`); nothing is prepared or spent before it.
+- Gates: `studio:ui-golden` OS (three REAL rows in `scripts/fixtures/studio/`), `feed:ui-golden` (o), `history:ui-golden`
+  OS, `media:ui-golden` (o); the walk `design/showcase/hairline-os1-walk.mjs` (the admin account — it owns the rows).

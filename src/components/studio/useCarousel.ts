@@ -33,6 +33,8 @@ import {
 } from "@/components/studio/carouselView";
 import * as St from "@/components/studio/useStudio";
 import { seedPhoto, sharePhoto, sharedPhotoFor } from "@/components/studio/photoShare";
+import { carouselFromRow, type Opened } from "@/components/studio/fromRow";
+import { loadFrom } from "@/components/studio/openFrom";
 import type { CarouselStyle } from "@/lib/carousel/types";
 
 type Obj = Record<string, unknown>;
@@ -50,11 +52,13 @@ export type CarouselDraft = {
   runId: string | null;
   /** the slides retried by hand, per run, per slide index */
   retries: Record<string, Record<string, Retry>>;
-  /** the address hand-off this draft was made from ("<source>:<id>|<for>") */
+  /** the address hand-off this draft was made from ("<source>:<id>|<for>"; OS1: "from:<id>") */
   handoff: string | null;
+  /** OS1: the run this draft was opened from (Open in the Studio) — its line over the tiles; null = not opened */
+  opened: Opened | null;
 };
 const emptyDraft = (plan: PlanState = DEFAULT_PLAN_STATE): CarouselDraft => ({
-  v: 1, photo: null, characterId: null, faceAssetId: null, plan: copyPlanState(plan), runId: null, retries: {}, handoff: null,
+  v: 1, photo: null, characterId: null, faceAssetId: null, plan: copyPlanState(plan), runId: null, retries: {}, handoff: null, opened: null,
 });
 /** what the page sent for a run (the stage draws it until the run view answers) */
 export type Sent = { photo: string | null; characterId: string | null; faceAssetId: string | null; plan: CarouselPlan | null };
@@ -69,8 +73,11 @@ type Store = {
   runs: Record<string, RunRec>;
   /** the dry run's per-slide rate (plan JSON + character → $) */
   rates: Record<string, number | null>;
+  /** OS1: the row / run being opened (?from=), and why it could not be */
+  opening: string | null;
+  openError: string | null;
 };
-let S: Store = { user: null, draft: emptyDraft(), photoBusy: false, photoError: null, askCharacter: false, runs: {}, rates: {} };
+let S: Store = { user: null, draft: emptyDraft(), photoBusy: false, photoError: null, askCharacter: false, runs: {}, rates: {}, opening: null, openError: null };
 const subs = new Set<() => void>();
 const emit = () => {
   for (const f of subs) f();
@@ -105,7 +112,7 @@ function load(user: string): CarouselDraft | null {
     if (!raw) return null;
     const d = JSON.parse(raw) as CarouselDraft;
     if (!d || d.v !== 1) return null;
-    return { ...emptyDraft(), ...d, plan: loosePlanState(d.plan), retries: isObj(d.retries) ? d.retries : {} };
+    return { ...emptyDraft(), ...d, opened: d.opened ?? null, plan: loosePlanState(d.plan), retries: isObj(d.retries) ? d.retries : {} };
   } catch {
     return null;
   }
@@ -216,16 +223,25 @@ export function begin(user: string, search: string): void {
   }
   St.ensureCharacters();
   const p = readStudioParams(search);
-  const key = p.photo ? `${p.photo.source}:${p.photo.id}|${p.for ?? ""}` : null;
-  if (key && key !== S.draft.handoff) {
+  // OS1: ?from=<slide row | carousel run> — the photo, the plan and her face (the slides are made again, not the poses)
+  const fromKey = p.from ? `from:${p.from}` : null;
+  const key = !fromKey && p.photo ? `${p.photo.source}:${p.photo.id}|${p.for ?? ""}` : null;
+  if (fromKey) {
+    if (fromKey !== S.draft.handoff) {
+      setDraft((x) => ({ ...emptyDraft(x.plan), handoff: fromKey }));
+      set((s) => ({ ...s, askCharacter: false, photoBusy: false, photoError: null, opening: p.from!, openError: null }));
+      void openFrom(p.from!, fromKey);
+    } else emit();
+  } else if (key && key !== S.draft.handoff) {
     setDraft((x) => ({ ...emptyDraft(x.plan), characterId: p.for, handoff: key }));
     set((s) => ({ ...s, askCharacter: false }));
     void bringPhoto(p.photo!.source, p.photo!.id, key);
   } else if (!p.photo && p.for && p.for !== S.draft.characterId) {
     chooseCharacter(p.for);
   } else emit();
-  // no photo in the address: the Image mode's newer photo comes along (ST3 — switching keeps the photo)
-  const shared = !p.photo ? sharedPhotoFor("carousel", S.draft.photo?.url ?? null) : null;
+  // no photo in the address: the Image mode's newer photo comes along (ST3 — switching keeps the photo) — not into an
+  // opened draft
+  const shared = !p.photo && !fromKey && !S.draft.opened ? sharedPhotoFor("carousel", S.draft.photo?.url ?? null) : null;
   if (shared) {
     takePhoto(shared.photo, { shared: true });
     if (!S.draft.characterId && shared.characterId) chooseCharacter(shared.characterId);
@@ -233,6 +249,20 @@ export function begin(user: string, search: string): void {
   for (const [id, r] of Object.entries(S.runs)) if (r.inSession && !terminal(r.view)) watch(id);
   if (S.draft.runId && !S.runs[S.draft.runId]) void adopt(S.draft.runId);
   for (const [runId, per] of Object.entries(S.draft.retries)) for (const [i, r] of Object.entries(per)) if (r.status === "running") watchRetry(runId, i, r.generationId);
+}
+
+/** OS1: a slide row / a carousel run → the photo, the plan, her face (fromRow.carouselFromRow) */
+async function openFrom(id: string, why: string): Promise<void> {
+  const [got, cs] = await Promise.all([loadFrom(id), St.charactersReady()]);
+  if (S.draft.handoff !== why) return;
+  const cid = "error" in got ? null : got.row?.character_id ?? (isObj(got.view?.inputs) ? String((got.view!.inputs as Obj).characterId ?? "") : "");
+  const r = "error" in got ? got : carouselFromRow(got.row, got.view, cs.find((c) => c.id === cid) ?? null);
+  if ("error" in r) {
+    set((s) => ({ ...s, opening: null, openError: r.error }));
+    return;
+  }
+  set((s) => ({ ...s, opening: null, openError: null }));
+  setDraft((x) => ({ ...x, photo: r.photo, characterId: r.characterId, faceAssetId: r.faceAssetId, plan: r.plan, runId: null, opened: r.opened }));
 }
 
 // ── the inputs ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -379,11 +409,12 @@ export async function reuse(runId: string): Promise<void> {
     faceAssetId: face,
     plan: planStateOf(plan),
     handoff: null,
+    opened: null,
   }));
 }
 export function startOver(): void {
   setDraft(() => emptyDraft());
-  set((s) => ({ ...s, photoBusy: false, photoError: null, askCharacter: false }));
+  set((s) => ({ ...s, photoBusy: false, photoError: null, askCharacter: false, opening: null, openError: null }));
 }
 
 // ── the hook ─────────────────────────────────────────────────────────────────────────────────────────────────────────

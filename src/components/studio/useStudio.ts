@@ -38,6 +38,8 @@ import {
 } from "@/components/studio/studioView";
 import { fetchWardrobe } from "@/lib/wardrobe";
 import { prepareBodyOf } from "@/components/studio/prepareView";
+import { OPEN_COPY, videoFromRow, type Opened } from "@/components/studio/fromRow";
+import { loadFrom } from "@/components/studio/openFrom";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -65,10 +67,12 @@ export type VideoDraft = {
   handoff: string | null;
   /** ST4: the stage's speaker (and the clip tile's hover-play) — on by default; kept across Start over */
   sound: boolean;
+  /** OS1: the run this draft was opened from (Open in the Studio) — the status line; null = not opened */
+  opened: Opened | null;
 };
 const emptyDraft = (model: StudioKey = "wan"): VideoDraft => ({
   v: 1, model, clip: null, characterId: null, picks: {}, outfit: { mode: "auto", byHand: null }, note: "", voice: null, props: [], background: null, prompt: "",
-  prepared: null, settings: { wan: { ...DEFAULT_SETTINGS.wan }, seedance: { ...DEFAULT_SETTINGS.seedance } }, prep: { state: "idle" }, runId: null, handoff: null, sound: true,
+  prepared: null, settings: { wan: { ...DEFAULT_SETTINGS.wan }, seedance: { ...DEFAULT_SETTINGS.seedance } }, prep: { state: "idle" }, runId: null, handoff: null, sound: true, opened: null,
 });
 
 type Store = {
@@ -85,8 +89,11 @@ type Store = {
   session: StageRun[];
   /** the run views read for runs not started here (an older run on the stage) */
   now: number;
+  /** OS1: the row / run being opened (?from=), and why it could not be */
+  opening: string | null;
+  openError: string | null;
 };
-let S: Store = { user: null, draft: emptyDraft(), clipBusy: null, clipError: null, characters: null, charError: null, askCharacter: false, session: [], now: Date.now() };
+let S: Store = { user: null, draft: emptyDraft(), clipBusy: null, clipError: null, characters: null, charError: null, askCharacter: false, session: [], now: Date.now(), opening: null, openError: null };
 const subs = new Set<() => void>();
 const emit = () => {
   for (const f of subs) f();
@@ -125,7 +132,7 @@ function load(user: string): VideoDraft | null {
     const d = JSON.parse(raw) as VideoDraft;
     if (!d || d.v !== 1 || !studioModelOf(d.model)) return null;
     const base = emptyDraft(d.model);
-    return { ...base, ...d, props: Array.isArray(d.props) ? d.props.slice(0, MAX_PROPS) : [], background: d.background ?? null, settings: { wan: { ...base.settings.wan, ...d.settings?.wan }, seedance: { ...base.settings.seedance, ...d.settings?.seedance } } };
+    return { ...base, ...d, opened: d.opened ?? null, props: Array.isArray(d.props) ? d.props.slice(0, MAX_PROPS) : [], background: d.background ?? null, settings: { wan: { ...base.settings.wan, ...d.settings?.wan }, seedance: { ...base.settings.seedance, ...d.settings?.seedance } } };
   } catch {
     return null;
   }
@@ -165,17 +172,29 @@ export function probeSeconds(url: string): Promise<number> {
   });
 }
 
+let charactersRead: Promise<CharacterWithAssets[]> | null = null;
 function loadCharacters(): void {
-  if (S.characters) return;
-  fetchCharacters()
+  if (S.characters || charactersRead) return;
+  charactersRead = fetchCharacters()
     .then((cs) => {
       set((s) => ({ ...s, characters: cs, charError: null }));
       fillPicks();
+      return cs;
     })
-    .catch((e: unknown) => set((s) => ({ ...s, charError: e instanceof Error ? e.message : String(e) })));
+    .catch((e: unknown) => {
+      charactersRead = null;
+      set((s) => ({ ...s, charError: e instanceof Error ? e.message : String(e) }));
+      return [];
+    });
 }
 /** the characters list, read once for both modes (Carousel mode reads it too — ST2) */
 export const ensureCharacters = (): void => loadCharacters();
+/** OS1: the characters once they are known (the opened row's pictures are matched against her set) */
+export function charactersReady(): Promise<CharacterWithAssets[]> {
+  if (S.characters) return Promise.resolve(S.characters);
+  loadCharacters();
+  return charactersRead ?? Promise.resolve(S.characters ?? []);
+}
 export const characterOf = (id: string | null): CharacterWithAssets | null => (id ? (S.characters?.find((c) => c.id === id) ?? null) : null);
 /** her pictures per slot, filled once the character is known and the slots are empty */
 function fillPicks(): void {
@@ -215,8 +234,18 @@ export function begin(user: string, search: string): void {
   }
   loadCharacters();
   const p = readStudioParams(search);
-  const key = p.reel ? `${p.reel}|${p.for ?? ""}` : null;
-  if (key && key !== S.draft.handoff) {
+  // OS1: ?from=<row | run> — the draft built from what the row sent (nothing prepared, nothing spent)
+  const fromKey = p.from ? `from:${p.from}` : null;
+  const key = !fromKey && p.reel ? `${p.reel}|${p.for ?? ""}` : null;
+  if (fromKey) {
+    if (fromKey !== S.draft.handoff) {
+      const old = S.draft.prepared;
+      if (old && !old.cancelled) cancelQuietly(old.runId);
+      setDraft((x) => ({ ...emptyDraft("wan"), handoff: fromKey, sound: x.sound }));
+      set((s) => ({ ...s, askCharacter: false, clipBusy: null, clipError: null, opening: p.from!, openError: null }));
+      void openFrom(p.from!, fromKey);
+    } else emit();
+  } else if (key && key !== S.draft.handoff) {
     // a new hand-off: a fresh draft (the model stays); a prepared run the old draft left paused is cancelled
     const old = S.draft.prepared;
     if (old && !old.cancelled) cancelQuietly(old.runId);
@@ -232,6 +261,41 @@ export function begin(user: string, search: string): void {
   if (prep.state === "preparing") void follow(prep.runId, prep.model);
   for (const r of S.session) if (r.status === "running") watch(r.runId);
   if (S.draft.runId && !S.session.some((r) => r.runId === S.draft.runId)) void adopt(S.draft.runId);
+}
+
+/** OS1: the row (its run view when it has one) → the draft, exactly as sent (fromRow.videoFromRow); the outfit's and the
+ *  background's names from the wardrobe by their URLs (the pictures stay the row's); the clip's length read from the file
+ *  when the row has none */
+async function openFrom(id: string, why: string): Promise<void> {
+  const [got, cs] = await Promise.all([loadFrom(id), charactersReady()]);
+  if (S.draft.handoff !== why) return;
+  const r = "error" in got ? got : got.row ? videoFromRow(got.row, got.view, cs.find((c) => c.id === got.row!.character_id) ?? null) : { error: OPEN_COPY.wrongMode("Carousel") };
+  if ("error" in r) {
+    set((s) => ({ ...s, opening: null, openError: r.error }));
+    return;
+  }
+  set((s) => ({ ...s, opening: null, openError: null }));
+  setDraft((x) => ({
+    ...x, model: "wan", clip: { ...r.clip, poster: posterUrlOf(r.clip.url) }, characterId: r.characterId, picks: r.picks, outfit: r.outfit, note: r.note, props: r.props,
+    background: r.background, prompt: r.prompt, settings: { ...x.settings, wan: r.settings }, prepared: null, prep: { state: "idle" }, runId: null, opened: r.opened,
+  }));
+  const named = [r.outfit.byHand?.url, r.background?.url].filter((u): u is string => !!u);
+  if (named.length) {
+    const items = await fetchWardrobe().catch(() => []);
+    const nameOf = (u: string) => {
+      const it = items.find((w) => w.url === u);
+      return it ? displayNameOf(it) : null;
+    };
+    setDraft((x) => {
+      const o = x.outfit.byHand && nameOf(x.outfit.byHand.url);
+      const b = x.background && nameOf(x.background.url);
+      return { ...x, ...(o ? { outfit: { ...x.outfit, byHand: { ...x.outfit.byHand!, name: o } } } : {}), ...(b ? { background: { ...x.background!, name: b } } : {}) };
+    });
+  }
+  if (!(r.clip.seconds > 0)) {
+    const sec = await probeSeconds(r.clip.url);
+    setDraft((x) => (x.clip?.url === r.clip.url ? { ...x, clip: { ...x.clip, seconds: sec } } : x));
+  }
 }
 
 // ── the inputs ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -458,7 +522,7 @@ export function prepare(): void {
   const asked = { clip: d.clip.url, outfitSig: outfitSigOf(outfit) };
   // a preparation made before goes (it never paid anything; the new one replaces it)
   if (d.prepared && !d.prepared.cancelled) cancelQuietly(d.prepared.runId);
-  setDraft((x) => ({ ...x, prep: { state: "preparing", runId: id, model: m.key, steps: prepStepsOf(m, null) }, prepared: x.prepared ? { ...x.prepared, cancelled: true } : null }));
+  setDraft((x) => ({ ...x, prep: { state: "preparing", runId: id, model: m.key, steps: prepStepsOf(m, null) }, prepared: x.prepared ? { ...x.prepared, cancelled: true } : null, opened: null }));
   pollSteps(id, m);
   const body = prepareBodyOf(m, {
     clip: d.clip.url, characterId: d.characterId, picks: d.picks, outfitId: outfit.id ?? outfit.url ?? null,
@@ -645,6 +709,7 @@ export async function reuse(id: string): Promise<void> {
     settings: { ...x.settings, [m.key]: st },
     clip: clipUrl ? { url: clipUrl, seconds: 0, poster: posterUrlOf(clipUrl), source: "history", runId: id } : x.clip,
     handoff: null,
+    opened: null,
   }));
   if (clipUrl) {
     const s = await probeSeconds(clipUrl);
@@ -659,7 +724,7 @@ export function startOver(): void {
   const prep = S.draft.prep;
   if (prep.state === "preparing") cancelQuietly(prep.runId);
   setDraft((x) => ({ ...emptyDraft(x.model), sound: x.sound }));
-  set((s) => ({ ...s, clipBusy: null, clipError: null, askCharacter: false }));
+  set((s) => ({ ...s, clipBusy: null, clipError: null, askCharacter: false, opening: null, openError: null }));
 }
 
 // ── the hook ─────────────────────────────────────────────────────────────────────────────────────────────────────

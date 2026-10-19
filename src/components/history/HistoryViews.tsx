@@ -39,6 +39,8 @@ export const ICON = {
   workflow: "M4 4.5h6.5v5H4z M13.5 14.5H20v5h-6.5z M7.25 9.5v4.5a3 3 0 0 0 3 3h3.25",
   chevron: "M9 6l6 6-6 6",
   down: "M7 10l5 5 5-5",
+  /** OS1: Open in the Studio (the sliders glyph — Do manually's) */
+  studio: "M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5",
 } as const;
 export function Icon({ d, size = 14, stroke = 1.9 }: { d: string; size?: number; stroke?: number }) {
   return (
@@ -55,6 +57,9 @@ export const ACT_COPY = {
   copyId: "Copy id",
   openWorkflow: (wf: string) => `Open workflow · ${wf}`,
   workflow: "Workflow",
+  /** OS1 */
+  studio: "Open in the Studio",
+  studioShort: "Studio",
   failed: "Failed",
   failedTitle: "See what went wrong",
   showOlder: "Show older",
@@ -138,6 +143,13 @@ function Actions({ r, a }: { r: HistRun; a: ViewActions }) {
         </Link>
       ) : (
         <span className="hh-ib off" aria-hidden />
+      )}
+      {r.studio ? (
+        <Link href={r.studio.href} className="hh-ib" title={`${ACT_COPY.studio} — ${r.studio.hint}`} aria-label={ACT_COPY.studio} data-act="studio">
+          <Icon d={ICON.studio} />
+        </Link>
+      ) : (
+        <span className="hh-ib nost" aria-hidden />
       )}
     </div>
   );
@@ -328,6 +340,11 @@ function Card({ r, a }: { r: HistRun; a: ViewActions }) {
               {ACT_COPY.workflow}
             </Link>
           )}
+          {r.studio && (
+            <Link href={r.studio.href} className="hh-ob" title={r.studio.hint} data-act="studio">
+              {ACT_COPY.studioShort}
+            </Link>
+          )}
         </div>
       )}
     </div>
@@ -493,6 +510,20 @@ function PhoneActs({ r, a, board = false }: { r: HistRun; a: ViewActions; board?
   );
 }
 
+/** OS1: the opened row's Open in the Studio — a 44 px outline row under the three actions (the run's references, settings
+ *  and prompt exactly as sent; nothing spent) */
+function PhoneStudio({ r }: { r: HistRun }) {
+  if (!r.studio) return null;
+  return (
+    <div className="hp-studio" onClick={(e) => e.stopPropagation()}>
+      <Link href={r.studio.href} className="hp-ab" title={r.studio.hint} data-act="studio">
+        <Icon d={ICON.studio} size={15} />
+        {ACT_COPY.studio}
+      </Link>
+    </div>
+  );
+}
+
 function PhoneRow({ r, a }: { r: HistRun; a: ViewActions }) {
   const href = phoneRowHref(r);
   const open = !href && a.expanded.has(r.id);
@@ -520,6 +551,7 @@ function PhoneRow({ r, a }: { r: HistRun; a: ViewActions }) {
             <span className="hh-fill" />
           </div>
           <PhoneActs r={r} a={a} />
+          <PhoneStudio r={r} />
         </div>
       )}
     </div>
@@ -595,6 +627,7 @@ function PhoneCard({ r, a }: { r: HistRun; a: ViewActions }) {
         </button>
       )}
       {open && <PhoneActs r={r} a={a} board />}
+      {open && <PhoneStudio r={r} />}
     </div>
   );
 }

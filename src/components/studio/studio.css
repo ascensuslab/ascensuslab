@@ -659,3 +659,7 @@
   .sv.phone .sv-prop .lb{height:28px;font-size:14px}
   .sv.phone .sv-propadd .sv-ol{height:44px}
 }
+
+/* OS1 (2026-10-19): a picture an opened run sent that is no longer in her set — "from the run" across the tile's foot */
+.sv-th .run{position:absolute;left:0;right:0;bottom:0;padding:2px 0 3px;background:rgba(0,0,0,.6);color:#fff;font-size:8.5px;font-weight:600;line-height:1;
+  text-align:center;white-space:nowrap;overflow:hidden;text-overflow:clip;letter-spacing:-.01em}

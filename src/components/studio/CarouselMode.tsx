@@ -32,6 +32,8 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import { progressOf } from "@/lib/progressView";
 import * as St from "@/components/studio/useStudio";
 import * as Car from "@/components/studio/useCarousel";
+import OpenedStatus from "@/components/studio/OpenedStatus";
+import { OPEN_COPY, openedLineOf } from "@/components/studio/fromRow";
 
 // ── glyphs ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 const Chev = ({ size = 9 }: { size?: number }) => (
@@ -212,7 +214,7 @@ function CharacterButton({ v, phone }: { v: V; phone: boolean }) {
         ) : (
           <span className="av" />
         )}
-        <span className="n">{v.c?.name ?? STUDIO_COPY.pickCharacter}</span>
+        <span className="n">{v.c?.name ?? (v.d.opened?.characterName || STUDIO_COPY.pickCharacter)}</span>
         <Chev size={phone ? 12 : 9} />
       </button>
       {isOpen &&
@@ -404,6 +406,29 @@ function RunButton({ v, phone = false, onRan }: { v: V; phone?: boolean; onRan?:
     </button>
   );
 }
+/** OS1: the opened run's line (`Opened from run 8d2a · the photo, the plan and her face · the slides are made again, not
+ *  the poses · Open the run`), "Opening run 8d2a…" while it reads, the refusal when it could not */
+function OpenedBlock({ v, phone = false }: { v: V; phone?: boolean }) {
+  const o = v.d.opened;
+  if (!v.s.opening && !v.s.openError && !o) return null;
+  return (
+    <div className={`sv-status${phone ? " phone" : ""}`} data-status={v.s.opening ? "opening" : v.s.openError ? "notOpened" : "opened"}>
+      {v.s.opening ? (
+        <span>{OPEN_COPY.opening(runShortId(v.s.opening))}</span>
+      ) : v.s.openError ? (
+        <div className="sv-red">
+          <span className="w">
+            <b>{OPEN_COPY.notOpened}</b>
+            {` — ${v.s.openError}`}
+          </span>
+        </div>
+      ) : (
+        o && <OpenedStatus line={openedLineOf(o, { sig: "" })} />
+      )}
+    </div>
+  );
+}
+
 function PlanPane({ v }: { v: V }) {
   return (
     <>
@@ -417,6 +442,7 @@ function PlanPane({ v }: { v: V }) {
           {CAROUSEL_COPY.reset}
         </button>
       </div>
+      <OpenedBlock v={v} />
       <Tiles v={v} />
       <Poses v={v} />
       <div className="sv-foot">
@@ -657,6 +683,7 @@ export default function CarouselMode({ phone, pane0 = "inputs" }: { phone: boole
                   {CAROUSEL_COPY.reset}
                 </button>
               </div>
+              <OpenedBlock v={v} phone />
               <PlanRows v={v} />
               <span className="sc-pwait">{CAROUSEL_COPY.posesWaitPhone}</span>
             </>

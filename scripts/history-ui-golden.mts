@@ -13,6 +13,10 @@
 //      shares, the range words, the CSV.
 //   PG (slice PG1, 2026-10-19) the run view's Steps while a step runs: a gpu step "42 %" (the worker's, from the row's
 //      progress), the carousel's edit "3 of 8", a Wan step its clock only; the row's markup (the mono words + the 2 px bar)
+//   OS (slice OS1, 2026-10-19) Open in the Studio: a finished one-off run of Image / Video / Carousel (by its run id), an
+//      old bar row the Studio maps (the REAL Qwen swap 4b6e and Wan bar row dded — scripts/fixtures/studio/); hidden for a
+//      batch, a running run, an old image row; the List's 28 px action, the Board card's button, the phone's 44 px row, the
+//      lightbox items, the run view's item action
 //   npm run history:ui-golden        (exit 0 = N/N OK)
 process.env.TZ = "UTC"; // the day sections and "21:40" are the viewer's local time: pinned for the golden
 import { createElement as h, type ReactElement } from "react";
@@ -336,6 +340,34 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   check("PG a finished item: no live part anywhere", RV.stepRows({ def: null }, { steps: steps.map((x) => ({ ...x, status: "done", finishedAt: "2026-10-19T10:01:00Z" })) as never, status: "done" }, {}, NOWR, { [GID]: P42 as never }).rows.map((r) => r.live), [null, null, null, null]);
   const html = renderToStaticMarkup(h(StepLive as never, { live: live[1].live } as never));
   check("PG the row's markup: the mono \"42 %\" (.pg) + the 2 px bar (ink on edge) at 42", [/^<span class="pg" data-live="42 %">42 %<\/span><span class="pg-bar" role="progressbar"[^>]*aria-valuenow="42"[^>]*><span style="width:42%"><\/span><\/span>$/.test(html), count(html, "media")], [true, 0]);
+}
+
+// ── OS (slice OS1): Open in the Studio ──────────────────────────────────────────────────────────────────────────────
+{
+  const { readFileSync } = await import("node:fs");
+  const fx = (f: string) => JSON.parse(readFileSync(`scripts/fixtures/studio/${f}`, "utf8")) as BarGen;
+  const qw = fx("qwen-swap.row.json");
+  const wb = fx("wan-bar.row.json");
+  const swapRun = runFromBar([qw], barMoney, IDX);
+  const wanBar = runFromBar([wb], barMoney, IDX);
+  check("OS a finished one-off Image run (41d2) opens by its run id; a batch (fde5, c1e4), a failed run with nothing made (de89), an old image row, a bar row without what was sent (375d) do not; the REAL Qwen swap row and Wan bar row do (by the row's id)", [
+    q41.studio?.href, [fde5.studio, c1e4.studio, de89.studio, oldImg.studio, bar.studio], swapRun.studio?.href, wanBar.studio?.href,
+  ], [`/studio?mode=image&from=${Q41D}`, [null, null, null, null, null], `/studio?mode=image&from=${qw.id}`, `/studio?mode=video&from=${wb.id}`]);
+  check("OS the lightbox items carry it (each output of the run)", [lbItemsOf(swapRun).map((x) => x.studio?.href), lbItemsOf(q41).length, lbItemsOf(q41).every((x) => x.studio?.href === q41.studio?.href)], [[`/studio?mode=image&from=${qw.id}`, `/studio?mode=image&from=${qw.id}`], 4, true]);
+  const a: Views.ViewActions = { expanded: new Set([swapRun.id]), copied: null, onToggle: () => {}, onCopy: () => {}, onDownload: () => {}, onOpenTile: () => {} };
+  const secs = sectionsOf([swapRun, q41, fde5], NOW);
+  const list = renderToStaticMarkup(withRouter(h(Views.HistoryList, { sections: secs, a })));
+  check("OS the List: a 28 px sliders action after Open workflow (titled with its hint) on the runs it opens; an empty place on the others (the column keeps its width)", [
+    count(list, 'data-act="studio"'), new RegExp(`<a class="hh-ib" title="Open in the Studio — Opens Image[^"]*" aria-label="Open in the Studio" data-act="studio" href="/studio\\?mode=image&amp;from=${qw.id}">`).test(list) || list.includes(`href="/studio?mode=image&amp;from=${qw.id}"`), count(list, 'class="hh-ib nost"'),
+  ], [2, true, 1]);
+  const board = renderToStaticMarkup(withRouter(h(Views.HistoryBoard, { days: boardDaysOf([swapRun, fde5], NOW), a })));
+  check("OS the Board: an opened card's buttons end with Studio", [count(board, 'data-act="studio"'), /data-act="studio"[^>]*>Studio</.test(board)], [1, true]);
+  const phone = renderToStaticMarkup(withRouter(h(Views.PhoneHistoryList, { sections: secs, a })));
+  check("OS the phone: an opened row's 44 px `Open in the Studio` under its three actions (the three unchanged)", [count(phone, 'class="hp-studio"'), /class="hp-studio"[\s\S]*?data-act="studio"[^>]*>[\s\S]*?Open in the Studio</.test(phone), count(phone, 'class="hp-ab"')], [1, true, 4]);
+  const rv = readFileSync("src/components/history/run/RunView.tsx", "utf8");
+  check("OS the run view: the item's `Open in the Studio` (desktop's bar + the phone's row) for a finished item of a built-in the Studio makes, by the item's own run", [
+    /const studio = it && it\.status === "done" \? studioTargetOfRun\(\{ id: it\.runId, slug: m\.ref, batch: false \}\) : null;/.test(rv), (rv.match(/data-rv="studio"/g) ?? []).length,
+  ], [true, 2]);
 }
 
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);

@@ -21,6 +21,9 @@
 //       (never on Trending), off on open; ComparePair's markup (two players — the original muted, the output with the
 //       sound — each with its own controls, the tags, "⇄ Swap sides", the shared "Together" bar; pictures: two files, no
 //       bar); the link rules (Daniel 2026-10-13 ~07:40: togetherStartOf, followOf, linkWordOf); the phone's action bar
+//   (o) OS1 (2026-10-19): the lightbox's "Open in the Studio" on the three REAL rows (scripts/fixtures/studio/): present for the
+//       Qwen swap, the Wan workflow row and the old Wan bar row (their addresses), hidden for an upscale; the rail's row
+//       (desktop, under Open workflow) and the phone details sheet's; never on Trending
 //   (n) PG1 (2026-10-19): a running swap tile's 2 px bar at its foot by the worker's percent (the words in its tooltip,
 //       none on the tile; the sweep while the prompt is written); a running Wan tile: none
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
@@ -53,7 +56,8 @@ import LightboxMod from "@/components/lightbox/Lightbox";
 import PhoneLightboxMod from "@/components/lightbox/PhoneLightbox";
 import ComparePairMod from "@/components/lightbox/ComparePair";
 import { LB_COPY, compareHeightOf, compareSourceOf, followOf, linkWordOf, shortNameOf, togetherStartOf, type LbItem } from "@/components/lightbox/lightboxModel";
-import type { Job } from "@/lib/jobs";
+import { rowToJob, type GenRow, type Job } from "@/lib/jobs";
+import { readFileSync } from "node:fs";
 import type { CharacterWithAssets } from "@/lib/characters";
 
 // tsx loads the .tsx components as CommonJS: an ESM default import is then the whole module — take its `default`
@@ -576,6 +580,31 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(m) phone: the action bar — Details · Side by side (✓ while on); the pair in the media area; none without an original", [
     abar(pOff), count(pOff, "data-compare"), abar(pOn), count(pOn, 'class="lb-cmp phone"'), count(pOn, "<video"), abar(pNone), count(pNone, "data-compare"),
   ], [["Details", "Side by side"], 0, ["Details", "Side by side ✓"], 1, 2, null, 0]);
+}
+
+// ── (o) Open in the Studio (OS1) ─────────────────────────────────────────────────────────────────────────────────
+{
+  const fx = (f: string) => JSON.parse(readFileSync(`scripts/fixtures/studio/${f}`, "utf8")) as GenRow;
+  const rows = [fx("qwen-swap.row.json"), fx("wan-workflow.row.json"), fx("wan-bar.row.json")];
+  const up: GenRow = { ...rows[2], id: "b5420746-0000-4000-8000-000000000001", mode: "upscale", model: "byteplus/video/upscaler", prompt: "[upscale]", params: { upscale: { sourceUrl: rows[2].image_urls?.[0], resolution: "1080p" }, atlasUsd: 0.1 } } as GenRow;
+  const its = feedItemsOf([...rows, up].map((r) => rowToJob(r)), new Map(), []);
+  const byRow = (id: string) => its.find((x) => (x.job.dbId ?? x.job.id) === id)!;
+  const st = (id: string) => lightboxItemOf(byRow(id)).studio;
+  check("(o) the item's studio: the Qwen swap → Image, the Wan workflow row → Video, the old Wan bar row → Video (by the row's id); an upscale → none", [
+    st(rows[0].id)?.href, st(rows[1].id)?.href, st(rows[2].id)?.href, st(up.id), st(rows[0].id)?.hint.startsWith("Opens Image with the photo"),
+  ], [`/studio?mode=image&from=${rows[0].id}`, `/studio?mode=video&from=${rows[1].id}`, `/studio?mode=video&from=${rows[2].id}`, null, true]);
+  const items = [lightboxItemOf(byRow(rows[0].id)), lightboxItemOf(byRow(up.id))];
+  const rail = (html: string) => html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
+  const a = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[0].key, onOpen: () => {} })));
+  const b = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[1].key, onOpen: () => {} })));
+  const t = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[0].key, onOpen: () => {}, variant: "trending" })));
+  check("(o) the rail: `Open in the Studio` (outline, the sliders glyph, its hint in the title) after Download, before Copy id; hidden for the upscale; never on Trending", [
+    count(a, "data-open-studio"), new RegExp(`<a class="dl ol mk-man" title="Opens Image[^"]*" href="/studio\\?mode=image&amp;from=${rows[0].id}" data-open-studio="true"><svg`).test(a) || new RegExp(`href="/studio\\?mode=image&amp;from=${rows[0].id}"`).test(a),
+    a.indexOf("data-open-studio") > a.indexOf(">Download") && a.indexOf("data-open-studio") < a.indexOf("data-copy"), text(a).includes("Open in the Studio"), count(b, "data-open-studio"), count(t, "data-open-studio"),
+  ], [1, true, true, true, 0, 0]);
+  const p1 = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, infoOpen: true }));
+  const p2 = renderToStaticMarkup(h(PhoneLightbox, { items, index: 1, onOpen: () => {}, infoOpen: true }));
+  check("(o) the phone details sheet: the 48 px outline row under Download (none for the upscale)", [count(p1, 'class="ol big mk-man"'), /data-open-studio/.test(p1) && text(p1).includes("Open in the Studio"), count(p2, "data-open-studio")], [1, true, 0]);
 }
 
 // ── (n) the live progress (PG1) ──────────────────────────────────────────────────────────────────────────────────

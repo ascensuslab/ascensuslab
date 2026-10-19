@@ -19,6 +19,8 @@
 //       "2 / 3" · Details; the original on the stage + the play chip "0:00 / 0:12"; the sideways strip (stills, the open
 //       one outlined, "Open <id>"); the details sheet (the workflow, the facts line, Download original, Copy id + Open
 //       workflow side by side); closed by default
+//   (o) OS1 (2026-10-19): "Open in the Studio" — the panel's row after Open workflow (its hint in the markup, hidden), the
+//       phone sheet's 48 px row after Download original; none without `studio`, none on Trending
 // then uploadFile without a DOM (the poster capture is skipped, the video URL comes back), and an inventory of every
 // <video> left in src/components/** against an explicit allowlist (players and stages only), plus no
 // preload="metadata" / preload="auto" outside it.        npm run media:ui-golden   (exit 0 = N/N OK)
@@ -326,6 +328,28 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
   } finally {
     globalThis.fetch = realFetch;
   }
+}
+
+
+// ── (o) Open in the Studio (OS1) ───────────────────────────────────────────────────────────────────────────────
+{
+  const STUDIO = { href: "/studio?mode=video&from=5df9ae93-5c36-8495-a48a-936d1ba86789", hint: "Opens Video with the clip, her pictures, the outfit, the props, the settings and the prompt exactly as Wan 3.0 got them. Nothing is spent until you press Run." };
+  const v = (k: number, extra: Partial<LbItem> = {}): LbItem => ({
+    key: `k${k}`, url: `${S}/generations/${USER}/r${k}/output_0.mp4`, video: true, ar: 9 / 16, ratio: "9:16", id: `e304`, name: "Video · Wan 3.0", seconds: 9, sources: [], info: [],
+    file: { type: "MP4", bytes: null }, link: { href: "/workflows/builtin%3Avideo" }, facts: "18 Oct · Video · Wan 3.0", thumb: `${S}/generations/${USER}/r${k}/output_0.mp4`, ...extra,
+  });
+  const words = (html: string) => html.replace(/></g, ">|<").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").split("|").filter((x) => x.trim());
+  const panel = (html: string) => html.slice(html.indexOf("<aside"));
+  const withS = panel(renderToStaticMarkup(h(Lightbox, { items: [v(1, { studio: STUDIO })], openKey: "k1", onOpen: () => {} })));
+  const without = panel(renderToStaticMarkup(h(Lightbox, { items: [v(1)], openKey: "k1", onOpen: () => {} })));
+  const trend = panel(renderToStaticMarkup(h(Lightbox, { items: [v(1, { studio: STUDIO, link: { href: "https://www.instagram.com/reel/abc/", external: true } })], openKey: "k1", onOpen: () => {}, variant: "trending" })));
+  check("(o) the panel: … Download original · Open workflow · Open in the Studio (its hint kept in the markup, never shown) · Copy id; the link to the Studio's address", [
+    words(withS).slice(-5), count(withS, `href="${STUDIO.href.replace(/&/g, "&amp;")}"`), count(withS, 'class="dl ol mk-man"'),
+  ], [["Download originalMP4", "Open workflow", "Open in the Studio", STUDIO.hint, "Copy id"], 1, 1]);
+  check("(o) none without it; never on Trending", [count(without, "data-open-studio"), count(trend, "data-open-studio")], [0, 0]);
+  const ph = renderToStaticMarkup(h(PhoneLightbox, { items: [v(1, { studio: STUDIO })], index: 0, onOpen: () => {}, infoOpen: true }));
+  const sheet = ph.slice(ph.indexOf('<div class="plb-sheet"'));
+  check("(o) phone: the details sheet — Download original · Open in the Studio (48 px outline) · Copy id · Open workflow", [words(sheet), count(sheet, 'class="ol big mk-man"')], [["Video · Wan 3.0", "18 Oct · Video · Wan 3.0", "Download original", "Open in the Studio", "Copy id", "Open workflow"], 1]);
 }
 
 // ── the inventory: no <video> at rest anywhere in src/components ─────────────────────────────────

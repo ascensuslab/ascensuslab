@@ -16,6 +16,7 @@
 import { outputDisplayId, runShortId } from "@/lib/displayIds";
 import { exportNames } from "@/lib/zip";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
+import { studioTargetOf, studioTargetOfRun, type StudioTarget } from "@/components/studio/fromRow";
 
 /** an output's id (U1's rule, src/lib/displayIds.ts): "fde5/c-005" in a run of several, the run id alone in a run of one */
 const oid = (runId: string, n: number, outputs: number, video: boolean): string => outputDisplayId({ rowId: runId, picture: !video, n }, { id: runId, outputs });
@@ -72,6 +73,9 @@ export type HistRun = {
   tilesComplete: boolean;
   /** the run view (`/history/<uuid>`) — workflow runs only */
   runHref: string | null;
+  /** OS1: Open in the Studio — a finished run of the Image / Video / Carousel built-in (not a batch), or an old bar row
+   *  the Studio maps (a Qwen swap, a one-person Wan video, a carousel slide); null = hidden (studio/fromRow.ts) */
+  studio?: { href: string; hint: string } | null;
 };
 
 // ── words ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -513,8 +517,10 @@ export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: re
     tiles,
     tilesComplete: true,
     runHref: base,
+    studio: done > 0 ? hrefOnly(studioTargetOfRun({ id: r.id, slug: r.workflow_slug, batch })) : null,
   };
 }
+const hrefOnly = (t: StudioTarget | null): { href: string; hint: string } | null => (t ? { href: t.href, hint: t.hint } : null);
 
 // old bar rows ────────────────────────────────────────────────────────────────────────────────────────────────────
 /** a generation as History reads an old bar row (the select in useHistoryRuns) */
@@ -527,6 +533,9 @@ export type BarGen = {
   image_urls: string[] | null;
   error: string | null;
   created_at: string;
+  /** OS1: what Open in the Studio reads (absent on rows read without them — the row is then not offered) */
+  prompt?: string | null;
+  character_id?: string | null;
 };
 /** the system workflow an old bar row was the hand-made twin of (the four Studio bars = the four system workflows) */
 export function barWorkflowOf(g: Pick<BarGen, "mode" | "model" | "params">): { name: string; ref: string | null } {
@@ -620,6 +629,8 @@ export function runFromBar(rows: readonly BarGen[], money: BarMoney, idx: Charac
     tiles,
     tilesComplete: true,
     runHref: null,
+    // a finished bar row the Studio maps (the carousel's slides: its first row — they share the photo, the plan, her face)
+    studio: outs.length ? hrefOnly(studioTargetOf({ id: lead.id, mode: lead.mode, model: lead.model, prompt: lead.prompt ?? null, params: lead.params, character_id: lead.character_id ?? null })) : null,
   };
 }
 
@@ -777,6 +788,7 @@ export function lbItemsOf(r: HistRun): LbItem[] {
         ],
         file: { type: ext || (t.video ? "MP4" : "PNG"), bytes: null },
         link: r.workflowRef ? { href: `/workflows/${encodeURIComponent(r.workflowRef)}` } : null,
+        studio: r.studio ?? null,
         facts: lbFacts(r),
         thumb: url,
       };

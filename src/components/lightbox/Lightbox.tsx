@@ -55,7 +55,8 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { CopyButton, MakingCaption, MakingFor, MakingSheet, useMaking } from "@/components/trending/copy/TrendingMaking";
-import { DoManuallyRow, manualTargetOf } from "@/components/trending/copy/DoManually";
+import { DoManuallyRow, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
+import { OPEN_COPY } from "@/components/studio/fromRow";
 import { clearInputs } from "@/components/trending/copy/useCopyData";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
 import { SaveToRow, SavedInRows, type LbSaved } from "@/components/saved/SaveRows";
@@ -543,6 +544,16 @@ export default function Lightbox({
                 {LB_COPY.openWorkflow}
               </Link>
             ))}
+          {/* OS1 (2026-10-19): Open in the Studio — the references, the settings and the prompt exactly as sent; nothing spent */}
+          {!trend && !review && item.studio && (
+            <>
+              <Link href={item.studio.href} className="dl ol mk-man" title={item.studio.hint} data-open-studio>
+                <SlidersGlyph size={13} />
+                {OPEN_COPY.row}
+              </Link>
+              <span className="mk-man-hint">{item.studio.hint}</span>
+            </>
+          )}
           <button type="button" className="row" onClick={copy} data-copy>
             <Svg size={14} d={I_COPY} />
             {copied === item.key ? LB_COPY.copied : LB_COPY.copy}

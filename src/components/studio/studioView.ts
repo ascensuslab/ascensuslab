@@ -17,6 +17,7 @@ import { WAN_USD_PER_SECOND } from "@/lib/pricing";
 import { MAX_PROPS, MAX_PROP_LABEL, propLabelOk } from "@/lib/wan/compose";
 import { clock } from "@/components/trending/copy/copyModel";
 import { rateOf } from "@/components/run/popoverView";
+import type { OpenedLine } from "@/components/studio/fromRow";
 import {
   STUDIO_MODELS, assetsOf, forUseTag, prepCost, studioModelOf, ROLES,
   type Picks, type RolePick, type StudioKey, type StudioModel, type TokenSlot,
@@ -57,6 +58,8 @@ export const STUDIO_COPY = {
   more: (n: number) => (n > 0 ? `+${n}` : "+"),
   moreLabel: (n: number) => (n > 0 ? `${n} more of hers · Library… · Upload` : "Library… · Upload"),
   starBadge: "her default",
+  /** OS1: a picture an opened run sent that is no longer in her set */
+  fromRun: "from the run",
   thumbTip: (name: string, star: boolean, tag: string) => `${name} · ${star ? "★ her default · " : ""}${tag}`,
   voice: "Voice",
   voiceAdd: "Add a voice sample · 2–30 s · optional",
@@ -215,7 +218,11 @@ export const STUDIO_COPY = {
 // ── the URL (§2) ─────────────────────────────────────────────────────────────────────────────────────────────────────
 export type StudioMode = "video" | "image" | "carousel";
 export type PhotoSource = "upload" | "library" | "history" | "trending";
-export type StudioParams = { mode: StudioMode; reel: string | null; for: string | null; photo: { source: PhotoSource; id: string } | null };
+export type StudioParams = {
+  mode: StudioMode; reel: string | null; for: string | null; photo: { source: PhotoSource; id: string } | null;
+  /** OS1: an output's row (a generation id) or a workflow run → the draft built from it, exactly as sent (fromRow.ts) */
+  from?: string | null;
+};
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PHOTO_SOURCES: readonly PhotoSource[] = ["upload", "library", "history", "trending"];
 /** the page's query → the hand-off (bad values dropped, never thrown) */
@@ -230,7 +237,8 @@ export function readStudioParams(search: string | URLSearchParams): StudioParams
   const mode: StudioMode = modeRaw === "image" ? "image" : modeRaw === "carousel" || (!modeRaw && photo) ? "carousel" : "video";
   const reel = (sp.get("reel") ?? "").trim();
   const forId = (sp.get("for") ?? "").trim().toLowerCase();
-  return { mode, reel: reel && ITEM_ID_RE.test(reel) ? reel : null, for: UUID_RE.test(forId) ? forId : null, photo };
+  const from = (sp.get("from") ?? "").trim().toLowerCase();
+  return { mode, reel: reel && ITEM_ID_RE.test(reel) ? reel : null, for: UUID_RE.test(forId) ? forId : null, photo, ...(UUID_RE.test(from) ? { from } : {}) };
 }
 /** /studio?mode=video&reel={id}&for={character} (§8: Do manually) */
 export function studioVideoHref(reelId: string, forId?: string | null): string {
@@ -299,7 +307,11 @@ export function sourceLineOf(c: StudioClip | null, forName: string | null): stri
 export const THUMB_W: Record<CharacterRole, number> = { face: 40, body: 52, expressions: 84 };
 export const THUMB_W_PHONE: Record<CharacterRole, number> = { face: 46, body: 60, expressions: 96 };
 const VISIBLE: Record<CharacterRole, number> = { face: 4, body: 3, expressions: 2 };
-export type Thumb = { key: string; url: string; assetId: string | null; star: boolean; on: boolean; title: string; width: number };
+export type Thumb = {
+  key: string; url: string; assetId: string | null; star: boolean; on: boolean; title: string; width: number;
+  /** OS1: the picture an opened run sent, no longer in her set (labelled "from the run") */
+  fromRun?: boolean;
+};
 export type SlotRow = {
   role: CharacterRole; label: string; token: string; thumbs: Thumb[]; hidden: number; more: string; moreLabel: string;
   /** ST4: the slot holds no picture (its "No picture", or none of hers) — the dashed tile, no token */
@@ -321,7 +333,11 @@ export function slotRowOf(m: StudioModel, c: CharacterWithAssets | null, role: C
     width: THUMB_W[role],
   }));
   if (cur && !thumbs.some((t) => t.on)) {
-    thumbs.unshift({ key: `picked:${cur.url}`, url: cur.url, assetId: null, star: false, on: true, title: STUDIO_COPY.thumbTip(cur.name ?? STUDIO_COPY.roles[role], false, cur.forUse || "any"), width: THUMB_W[role] });
+    thumbs.unshift({
+      key: `picked:${cur.url}`, url: cur.url, assetId: null, star: false, on: true, width: THUMB_W[role],
+      title: cur.fromRun ? `${cur.name ?? STUDIO_COPY.roles[role]} · ${STUDIO_COPY.fromRun}` : STUDIO_COPY.thumbTip(cur.name ?? STUDIO_COPY.roles[role], false, cur.forUse || "any"),
+      ...(cur.fromRun ? { fromRun: true } : {}),
+    });
   }
   // ST4: an empty slot draws a dashed tile first — one thumb fewer fits beside it
   const empty = !cur;
@@ -526,7 +542,9 @@ export type StatusView =
   | { kind: "prepared"; text: string; runId: string; href: string; edited: boolean; notes: { text: string; ink: boolean }[] }
   | { kind: "failed"; head: string; words: string; runId: string | null; href: string | null }
   | { kind: "running"; text: string }
-  | { kind: "runFailed"; head: string; words: string; href: string };
+  | { kind: "runFailed"; head: string; words: string; href: string }
+  /** OS1: the draft was opened from a run — `Opened from run 4b6e · exactly as sent · Open the run` + the muted notes */
+  | { kind: "opened"; line: OpenedLine };
 export const runHref = (id: string): string => `/history/${encodeURIComponent(id)}`;
 /** the status block (§4.2) from the page's state */
 export function statusOf(o: {
@@ -538,6 +556,8 @@ export function statusOf(o: {
   outfitSig: string;
   running: { runId: string; cancelledPrepared: boolean } | null;
   runFailed: { runId: string; words: string } | null;
+  /** OS1: the opened run's line (fromRow.openedLineOf) — after a preparation's line, before the "before" words */
+  opened?: OpenedLine | null;
 }): StatusView {
   const { model: m } = o;
   if (o.running) return { kind: "running", text: STUDIO_COPY.running(runShortId(o.running.runId), m.label, o.running.cancelledPrepared) };
@@ -551,6 +571,7 @@ export function statusOf(o: {
     else if (o.outfitSig !== o.prepared.outfitSig) notes.push({ text: STUDIO_COPY.outfitChanged(pm.tokens.outfit), ink: true });
     return { kind: "prepared", text: STUDIO_COPY.prepared(pm.label, runShortId(o.prepared.runId), prepCost(o.prepared.cost)), runId: o.prepared.runId, href: runHref(o.prepared.runId), edited: o.edited, notes };
   }
+  if (o.opened) return { kind: "opened", line: o.opened };
   return { kind: "before", text: o.hasClip ? STUDIO_COPY.before : STUDIO_COPY.beforeNoClip };
 }
 

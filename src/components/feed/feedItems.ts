@@ -25,6 +25,7 @@ import { outputDisplayId, runShortId, type DisplayRun } from "@/lib/displayIds";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { posterUrlOf } from "@/lib/poster";
 import type { LbItem, LbRow, LbSource } from "@/components/lightbox/lightboxModel";
+import { studioTargetOf } from "@/components/studio/fromRow";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
@@ -531,6 +532,13 @@ export function lightboxItemOf(it: FeedItem): LbItem {
     info: infoOf(it),
     file: { type: extOf(url) || (it.video ? "MP4" : "PNG"), bytes: typeof bytes === "number" && bytes > 0 ? bytes : null },
     link: it.workflowRef ? { href: `/workflows/${encodeURIComponent(it.workflowRef)}` } : null,
+    studio: studioOf(it),
     thumb: url,
   };
+}
+/** OS1: the output's row → Open in the Studio (a Qwen swap, a one-person Wan video, a carousel slide), else null */
+export function studioOf(it: FeedItem): { href: string; hint: string } | null {
+  const j = it.job;
+  const t = studioTargetOf({ id: j.dbId ?? j.id, status: j.status, mode: j.mode ?? null, model: j.model ?? null, prompt: j.prompt, params: j.params ?? null, character_id: j.characterId ?? null }, { workflowRef: it.workflowRef });
+  return t ? { href: t.href, hint: t.hint } : null;
 }

@@ -43,7 +43,8 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, fileMetaOf, type LbDownload, type LbItem, type LbPick, type LbVariant } from "@/components/lightbox/lightboxModel";
 import { CopyButton, MakingCaption, MakingFor, MakingSheet, type Making } from "@/components/trending/copy/TrendingMaking";
-import { DoManuallyPhone, manualTargetOf } from "@/components/trending/copy/DoManually";
+import { DoManuallyPhone, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
+import { OPEN_COPY } from "@/components/studio/fromRow";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
 import { SaveToRow, SavedInRows, type LbSaved } from "@/components/saved/SaveRows";
 
@@ -364,6 +365,13 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             <Svg size={16} d={I_DOWN} sw={2} />
             {LB_COPY.download}
           </button>
+          {/* OS1: Open in the Studio (the 48 px outline row) — exactly as sent; nothing spent */}
+          {item.studio && (
+            <Link href={item.studio.href} className="ol big mk-man" title={item.studio.hint} data-open-studio>
+              <SlidersGlyph size={16} />
+              {OPEN_COPY.row}
+            </Link>
+          )}
           <div className={`two${item.link ? "" : " one"}`}>
             <button type="button" className="ol" onClick={copy} data-copy>
               {copied === item.key ? LB_COPY.copied : LB_COPY.copy}

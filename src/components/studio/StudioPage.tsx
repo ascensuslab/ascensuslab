@@ -82,16 +82,16 @@ export default function StudioPage() {
   const startOver = () => {
     if (params.mode === "image") {
       Im.startOver();
-      if (params.photo || params.for) router.replace(modeHref("image"));
+      if (params.photo || params.for || params.from) router.replace(modeHref("image"));
       return;
     }
     if (params.mode === "carousel") {
       Car.startOver();
-      if (params.photo || params.for) router.replace(modeHref("carousel"));
+      if (params.photo || params.for || params.from) router.replace(modeHref("carousel"));
       return;
     }
     St.startOver();
-    if (params.reel || params.for) router.replace(modeHref("video"));
+    if (params.reel || params.for || params.from) router.replace(modeHref("video"));
   };
   const empty =
     params.mode === "video" ? !d.clip && !d.prompt && !d.characterId && !s.clipBusy

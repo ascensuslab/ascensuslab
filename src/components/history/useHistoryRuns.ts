@@ -49,7 +49,8 @@ const RUN_COLS =
 const KID_COLS = "id, parent_run_id, item_index, status, error";
 const WF_GEN_COLS =
   "id, status, image_urls, error, created_at, run_id:params->workflow->>runId, w:params->width, h:params->height, kind:params->run->>kind, ratio:params->run->inputs->>ratio";
-const BAR_COLS = "id, status, mode, model, params, image_urls, error, created_at";
+// OS1: + prompt, character_id (Open in the Studio reads a swap row's prompt and her id)
+const BAR_COLS = "id, status, mode, model, prompt, params, image_urls, error, created_at, character_id";
 const BATCH_GEN_COLS =
   "id, batch_id, status, image_urls, error, created_at, mode, w:params->width, h:params->height, swapOutputs:params->swapOutputs, swapBatch:params->swap->batch";
 

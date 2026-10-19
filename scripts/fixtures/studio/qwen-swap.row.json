@@ -1,0 +1,76 @@
+{
+ "id": "4b6ead7d-e67a-4652-98bc-ca99d5e7039f",
+ "status": "completed",
+ "model": "qwen21-bfs",
+ "mode": "swap",
+ "prompt": "maintain the realism of a candid iPhone 15 Pro photo: Smart HDR with natural highlights and shadows, sharp true-to-life detail, real skin texture with visible pores, fine vellus hair, subtle redness and small natural imperfections, unretouched, no beauty filter, no airbrushed or plastic-looking skin, natural color, slight sensor noise in the shadows\n\nthe camera does not move: same camera distance, same framing and the same crop at every edge of the frame as <image1>, no zoom-in and no zoom-out, her head the same size and in the same position in the frame as the head in <image1>, the same amount of background visible around her\n\nhead_swap: start with <image1> as the base image, keeping its lighting, environment, and background. remove the head from <image1> completely and replace it with the head from <image2>, strictly preserving the hair, eye color, nose structure from <image2>. copy the direction of the eye, head rotation, micro expressions from <image1>, high quality, sharp details, 4k. Framed exactly as <image1>, cropped at the upper thighs, showing her head, shoulders, arms, bust, waist, hips, and upper thighs. Her hair is dark brown, wavy, and long, resting over her shoulders, replacing the lighter parted hairstyle in <image1>. Her body matches the proportions in <image3>, with her bust, waist, hips, and thighs fuller than in <image1>, and shoulders slightly wider. Her skin is light olive, consistent across all visible areas. She keeps the pose of <image1>: leaning forward seated, her right hand raised to her chin and her left arm angled outward toward the camera. She wears the mustard-yellow long-sleeved cowl-neck top and dark shorts from <image1>, refitted to her figure, with any",
+ "params": {
+  "via": {
+   "at": "2026-10-19T11:21:55.594Z",
+   "claim": "13a4582c-de6e-4aff-90c2-474bca49acbf",
+   "token": "5b268130-4699-4d09-b442-1727b9ff179d",
+   "tokenName": "Agent"
+  },
+  "swap": {
+   "refs": {
+    "body": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/refs/1792074553820-9fac7eb1.png",
+    "head": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/refs/1792021822530-b63e2a08.png",
+    "expressions": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/refs/1792074801382-c10972cb.png"
+   },
+   "seed": 4044834480,
+   "task": "remove all text, watermarks and logos. Swap in the character's face and body. Keep her clothes exactly as in the photo, with the same coverage and neckline, nothing added or removed. Keep the pose, the scene, the props and the lighting. Remove every tattoo of the woman in the photo. The character's only tattoo is a floral sleeve on her LEFT arm (peonies and roses, butterflies, lace pattern on the hand), shown only where her left arm is visible; her right arm and both legs have no tattoo at all.",
+   "batch": 2,
+   "steps": 70,
+   "canvasUrl": "https://storage.realstagram.ai/trending/instagram/profile_instagram_DdT1sdCkW4K/2.jpg",
+   "refAssets": {
+    "body": "0b199283-e165-4090-a787-60e9316e85fc",
+    "face": "233a86bc-1839-4b94-9f48-32ed9e332e70",
+    "expressions": "50d6823a-9134-4347-a85b-a890777e0792"
+   },
+   "seedRandom": true,
+   "lutStrength": 0.3,
+   "characterName": "Anna Lush"
+  },
+  "settledAt": "2026-10-19T11:29:43.200Z",
+  "settledBy": "webhook",
+  "creditCost": 0,
+  "gpuSeconds": 253,
+  "promptMeta": {
+   "usd": 0,
+   "model": "google/gemini-3.8-flash",
+   "geminiOutput": "head_swap: start with <image1> as the base image, keeping its lighting, environment, and background. remove the head from <image1> completely and replace it with the head from <image2>, strictly preserving the hair, eye color, nose structure from <image2>. copy the direction of the eye, head rotation, micro expressions from <image1>, high quality, sharp details, 4k. Framed exactly as <image1>, cropped at the upper thighs, showing her head, shoulders, arms, bust, waist, hips, and upper thighs. Her hair is dark brown, wavy, and long, resting over her shoulders, replacing the lighter parted hairstyle in <image1>. Her body matches the proportions in <image3>, with her bust, waist, hips, and thighs fuller than in <image1>, and shoulders slightly wider. Her skin is light olive, consistent across all visible areas. She keeps the pose of <image1>: leaning forward seated, her right hand raised to her chin and her left arm angled outward toward the camera. She wears the mustard-yellow long-sleeved cowl-neck top and dark shorts from <image1>, refitted to her figure, with any"
+  },
+  "swapOutputs": [
+   {
+    "url": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/swaps/4b6ead7d-e67a-4652-98bc-ca99d5e7039f/output_0.png",
+    "node": "683",
+    "prefix": "output"
+   },
+   {
+    "url": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/swaps/4b6ead7d-e67a-4652-98bc-ca99d5e7039f/output_1.png",
+    "node": "683",
+    "prefix": "output"
+   },
+   {
+    "url": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/swaps/4b6ead7d-e67a-4652-98bc-ca99d5e7039f/raw_0.png",
+    "node": "461",
+    "prefix": "raw"
+   },
+   {
+    "url": "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/swaps/4b6ead7d-e67a-4652-98bc-ca99d5e7039f/raw_1.png",
+    "node": "461",
+    "prefix": "raw"
+   }
+  ]
+ },
+ "image_urls": [
+  "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/swaps/4b6ead7d-e67a-4652-98bc-ca99d5e7039f/output_0.png",
+  "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/swaps/4b6ead7d-e67a-4652-98bc-ca99d5e7039f/output_1.png",
+  "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/swaps/4b6ead7d-e67a-4652-98bc-ca99d5e7039f/raw_0.png",
+  "https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/bb767d08-7ecf-48e6-995b-06ff2ac7f056/swaps/4b6ead7d-e67a-4652-98bc-ca99d5e7039f/raw_1.png"
+ ],
+ "error": null,
+ "created_at": "2026-10-19T11:21:55.711518+00:00",
+ "completed_at": "2026-10-19T11:29:43.2+00:00",
+ "character_id": "bb767d08-7ecf-48e6-995b-06ff2ac7f056"
+}

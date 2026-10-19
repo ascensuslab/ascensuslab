@@ -30,6 +30,9 @@ import { characterIdOf, jobCharacterName, jobOf } from "@/components/runs/runMod
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { runShortId } from "@/lib/displayIds";
+import { OPEN_COPY, studioTargetOfRun } from "@/components/studio/fromRow";
+/** OS1: the sliders glyph (Do manually's) */
+const STUDIO_ICON = "M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5";
 import { arCss, ratioWord, shortDate, stillOf, tileFlex } from "@/components/history/historyModel";
 import {
   RV_COPY,
@@ -234,6 +237,8 @@ export default function RunView({ runId, item }: { runId: string; item: string |
   const facts = factsOf(m, it, now);
   const word = itemWord(it ?? (m.status === "failed" ? { status: "failed" } : null));
   const wfHref = m.ref ? `/workflows/${encodeURIComponent(m.ref)}` : null;
+  // OS1: Open in the Studio — a finished item of the Image / Video / Carousel built-in, by its run (a batch's child: its own)
+  const studio = it && it.status === "done" ? studioTargetOfRun({ id: it.runId, slug: m.ref, batch: false }) : null;
   const go = (seg: string | null) => seg && router.push(`/history/${m.id}/${seg}`);
   const lightbox = <Lightbox items={media} openKey={lb} onOpen={setLb} />;
 
@@ -276,6 +281,14 @@ export default function RunView({ runId, item }: { runId: string; item: string |
             <span />
           )}
         </div>
+        {studio && (
+          <div className="rvp-acts one">
+            <Link href={studio.href} className="rvp-ab" title={studio.hint} data-rv="studio">
+              <Svg d={STUDIO_ICON} size={16} stroke={1.8} />
+              {OPEN_COPY.row}
+            </Link>
+          </div>
+        )}
         {ref ? (
           <section aria-label={RV_COPY.steps} className="rvp-steps">
             <span className="lbl">{RV_PHONE_COPY.steps}</span>
@@ -379,6 +392,12 @@ export default function RunView({ runId, item }: { runId: string; item: string |
           <Link href={wfHref} className="rv-tb" data-rv="workflow">
             <Svg d={WF_ICON} size={14} stroke={1.8} />
             {RV_COPY.openWorkflow}
+          </Link>
+        )}
+        {studio && (
+          <Link href={studio.href} className="rv-tb" title={studio.hint} data-rv="studio">
+            <Svg d={STUDIO_ICON} size={14} stroke={1.8} />
+            {OPEN_COPY.row}
           </Link>
         )}
       </div>

@@ -28,6 +28,7 @@ import { progressLine, progressOf, readProgress, type SwapProgress } from "@/lib
 import { approxUsd, rateText, runHref, stepLinesOf, STUDIO_COPY, type StepLine } from "@/components/studio/studioView";
 import { pickOfAsset, prepCost, preparedOf, ROLES, type Picks, type Prepared, type PrepareAnswer, type RolePick, type ViewLike } from "@/components/studio/prepareView";
 import type { StudioPhoto } from "@/components/studio/carouselView";
+import type { OpenedLine } from "@/components/studio/fromRow";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -340,7 +341,9 @@ export type ImageStatus =
   | { kind: "prepared"; text: string; runId: string; href: string; edited: boolean; notes: { text: string; ink: boolean }[] }
   | { kind: "failed"; head: string; words: string; runId: string | null; href: string | null }
   | { kind: "running"; text: string }
-  | { kind: "runFailed"; head: string; words: string; href: string };
+  | { kind: "runFailed"; head: string; words: string; href: string }
+  /** OS1: opened from a run (fromRow.openedLineOf) */
+  | { kind: "opened"; line: OpenedLine };
 export function imageStatusOf(o: {
   hasPhoto: boolean;
   prep: ImagePrepPhase;
@@ -349,6 +352,8 @@ export function imageStatusOf(o: {
   sig: string;
   running: { runId: string; cancelledPrepared: boolean } | null;
   runFailed: { runId: string; words: string } | null;
+  /** OS1: the opened run's line — after a preparation's, before the "before" words */
+  opened?: OpenedLine | null;
 }): ImageStatus {
   if (o.running) return { kind: "running", text: IMAGE_COPY.running(runShortId(o.running.runId), o.running.cancelledPrepared) };
   if (o.prep.state === "preparing") return { kind: "preparing", text: IMAGE_COPY.preparing, steps: o.prep.steps };
@@ -359,6 +364,7 @@ export function imageStatusOf(o: {
     if (o.sig !== o.prepared.sig) notes.push({ text: IMAGE_COPY.pictureChanged, ink: true });
     return { kind: "prepared", text: IMAGE_COPY.prepared(runShortId(o.prepared.runId), prepCost(o.prepared.cost)), runId: o.prepared.runId, href: runHref(o.prepared.runId), edited: o.edited, notes };
   }
+  if (o.opened) return { kind: "opened", line: o.opened };
   return { kind: "before", text: o.hasPhoto ? IMAGE_COPY.before : IMAGE_COPY.beforeNoPhoto };
 }
 

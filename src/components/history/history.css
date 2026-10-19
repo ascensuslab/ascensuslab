@@ -55,8 +55,8 @@
   align-items:center;justify-content:center;cursor:pointer;flex:none}
 .hh-ib:hover{background:var(--m-glass-2)}
 .hh-ib:disabled{opacity:.35;cursor:default;background:transparent}
-.hh-ib.off{cursor:default}
-.hh-ib.off:hover{background:transparent}
+.hh-ib.off,.hh-ib.nost{cursor:default}
+.hh-ib.off:hover,.hh-ib.nost:hover{background:transparent}
 .hh-acts{display:flex;justify-content:flex-end;gap:2px}
 .hh-res{display:flex;flex-direction:column;gap:6px;min-width:0}
 .hh-res .ln{display:flex;gap:6px;font-size:12.5px;white-space:nowrap;min-width:0}
@@ -73,7 +73,7 @@
 
 /* ── List ── */
 .hh-list{margin:0 16px}
-.hh-head,.hh-row{display:grid;grid-template-columns:100px minmax(0,1.3fr) 160px minmax(0,1.5fr) 100px 60px 96px 16px;align-items:center;gap:12px;padding:0 10px}
+.hh-head,.hh-row{display:grid;grid-template-columns:100px minmax(0,1.3fr) 160px minmax(0,1.5fr) 100px 60px 126px 16px;align-items:center;gap:12px;padding:0 10px}
 .hh-head{height:32px;font-size:11.5px;font-weight:600;color:var(--m-mute);box-shadow:inset 0 -1px 0 var(--m-edge-2),inset 0 1px 0 var(--m-edge)}
 .hh-head .r{text-align:right}
 .hh-item{box-shadow:inset 0 -1px 0 var(--m-edge)}
@@ -245,3 +245,7 @@
 .hp-strip{display:flex;gap:2px;overflow-x:auto;padding:0 2px;scrollbar-width:none}
 .hp-strip::-webkit-scrollbar{display:none}
 .hp-stile{position:relative;height:150px;flex:none;overflow:hidden;border-radius:2px;background:var(--m-tile)}
+
+/* OS1 (2026-10-19): an opened phone row / card's Open in the Studio — one 44 px outline row under the three actions */
+.hp-studio{display:grid;padding:8px 14px 0}
+.hp-acts.board+.hp-studio{padding:0 14px 12px}

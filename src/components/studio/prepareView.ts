@@ -65,7 +65,11 @@ export const studioModelOfWorkflow = (ref: string | null | undefined): StudioMod
 
 // ── the pictures per role ────────────────────────────────────────────────────────────────────────────────────────────
 /** a slot's picture: her asset (id + URL), or a file picked in the Library / uploaded (URL only) */
-export type RolePick = { url: string; assetId: string | null; name: string | null; forUse: string; star: boolean; rule: PickRule | "picked" };
+export type RolePick = {
+  url: string; assetId: string | null; name: string | null; forUse: string; star: boolean; rule: PickRule | "picked";
+  /** OS1: a picture an opened run sent that is no longer in her set — shown from its URL, labelled "from the run" */
+  fromRun?: boolean;
+};
 /** a slot's picture; `null` = "No picture" — the slot emptied by hand (body / expressions, ST4): Prepare and Run send the
  *  role as null so the workflow's character step leaves it out (absent would give her the picker's picture) */
 export type Picks = Partial<Record<CharacterRole, RolePick | null>>;
