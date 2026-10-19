@@ -1,6 +1,6 @@
 # Realstagram over MCP — the cheat sheet (R1, 2026-10-15)
 
-One line per tool, 80 tools. Connect: Costs › Claude connector (`/credits#connect`; the account menu's Connect — the URL `https://www.realstagram.ai/api/mcp/<token>`).
+One line per tool, 89 tools (SV1, 2026-10-19: + the eight Saved tools). Connect: Costs › Claude connector (`/credits#connect`; the account menu's Connect — the URL `https://www.realstagram.ai/api/mcp/<token>`).
 The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs/WORKFLOWS.md (the engine).
 
 **The three things that matter**
@@ -55,6 +55,14 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 - `save_to_wardrobe` — one of your pictures into the Library.
 - `wardrobe_update` · `wardrobe_move` · `wardrobe_rename_folder` · `wardrobe_delete` — the Library's items and folders.
 - `wardrobe_label` · `wardrobe_label_many` — labels and tags.
+
+## Save (the owner's Saved folders — pointers to trending reels, nothing copied; all free — docs/SAVED.md)
+- `list_saved_folders` — the folders in tree order: id, path ("Anna/walking reels"), level, reels, own.
+- `list_saved` — a folder's reels (or every saved reel): id · handle · seconds · folder · also_in · for · note · done_for (`recursive`, `type`, `character`, `limit`).
+- `save_items` — trending ids into a folder (id or path; missing levels created); a reel already there = `already`.
+- `unsave_items` — take reels out of one folder (the pointers only).
+- `move_saved` — reels from one folder to another (`to` created when missing).
+- `create_saved_folder` · `rename_saved_folder` · `delete_saved_folder` — folders by path / id; delete holding saves needs `force`.
 
 ## Make
 - `write_video_prompt` — the Wan prompt the analysis would write, nothing sent (≈ $0.01).

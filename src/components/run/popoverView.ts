@@ -21,6 +21,8 @@ export const POP_WORDS = {
   notes: "Notes",
   change: "Change",
   trending: "Trending",
+  saved: "Saved",
+  allSaved: "All saved",
   history: "History",
   upload: "Upload",
   all: "All",
@@ -34,8 +36,9 @@ export const POP_WORDS = {
   close: "Close",
 } as const;
 
-export type Source = "Trending" | "History" | "Upload";
-export const SOURCES: readonly Source[] = ["Trending", "History", "Upload"];
+export type Source = "Trending" | "Saved" | "History" | "Upload";
+/** SV1 (2026-10-19): Saved sits beside Trending (its reels are trending reels in the user's own folders) */
+export const SOURCES: readonly Source[] = ["Trending", "Saved", "History", "Upload"];
 
 /** the header's title: "Run Wan 3.0 · one call" */
 export const popTitle = (workflow: string) => `Run ${workflow}`;

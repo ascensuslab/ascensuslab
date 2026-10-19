@@ -11,6 +11,8 @@
 // RAW S5 2026-10-07: 71 tools).
 // reviews (Hairline A1, 2026-10-12, docs/REVIEWS.md: present_review / get_review / list_reviews / close_review; 78 tools).
 // export (Hairline E3, 2026-10-12: export_zip) + trending's list_agency_names (E4) — 80 tools; + list_account_types (AT1, 2026-10-16) — 81.
+// saved (SV1, 2026-10-19, docs/SAVED.md: the owner's Saved folders — list_saved_folders · list_saved · save_items · unsave_items ·
+// move_saved · create_saved_folder · rename_saved_folder · delete_saved_folder) — 89.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerBudget } from "@/lib/mcp/tools/budget";
 import { registerRead } from "@/lib/mcp/tools/read";
@@ -25,6 +27,7 @@ import { registerNotes } from "@/lib/mcp/tools/notes";
 import { registerWorkflows } from "@/lib/mcp/tools/workflows";
 import { registerReviews } from "@/lib/mcp/tools/reviews";
 import { registerExport } from "@/lib/mcp/tools/export";
+import { registerSaved } from "@/lib/mcp/tools/saved";
 import { MCP_INSTRUCTIONS, type McpCtx } from "@/lib/mcp/types";
 
 export const MCP_SERVER_NAME = "realstagram";
@@ -51,5 +54,6 @@ export function buildServer(ctx: McpCtx): McpServer {
   registerWorkflows(server, ctx);
   registerReviews(server, ctx);
   registerExport(server, ctx); // Hairline E3: export_zip
+  registerSaved(server, ctx); // SV1: the Saved folders
   return server;
 }

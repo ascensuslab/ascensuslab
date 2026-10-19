@@ -45,6 +45,7 @@ import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, fileMetaOf, type LbDownlo
 import { CopyButton, MakingCaption, MakingFor, MakingSheet, type Making } from "@/components/trending/copy/TrendingMaking";
 import { DoManuallyPhone, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
+import { SaveToRow, SavedInRows, type LbSaved } from "@/components/saved/SaveRows";
 
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke={fill ? "none" : "currentColor"} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -107,7 +108,7 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   );
 }
 
-export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, startAt = 0, pick, making, sheet = false, onSheet }: {
+export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, startAt = 0, pick, making, sheet = false, onSheet, saved, saveCharacter = null }: {
   items: readonly LbItem[];
   index: number;
   onOpen: (key: string | null) => void;
@@ -129,6 +130,10 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   /** the Copy sheet is open (Lightbox.tsx owns it — kept across items) */
   sheet?: boolean;
   onSheet?: (open: boolean) => void;
+  /** SV1: the Saved rows in the details sheet (Save to…; the Saved tab's In: / Move to… / Remove) */
+  saved?: LbSaved;
+  /** the For character a save carries */
+  saveCharacter?: string | null;
 }) {
   const item = items[index];
   const [info, setInfo] = useState(infoOpen);
@@ -291,6 +296,8 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           <span className="note">{LB_COPY.noteTrending}</span>
           {/* ST1 (2026-10-17, round 10 §8): Do manually in the Studio, above Download original */}
           {mk.reel && <DoManuallyPhone target={{ kind: "reel", id: mk.reel.id }} forChar={mk.forChar} />}
+          {saved && <SaveToRow key={`sv:${item.id}`} phone itemId={item.id} characterId={saveCharacter} onSaved={saved.onSaved} />}
+          {saved?.inOf && <SavedInRows key={`in:${item.id}`} phone itemId={item.id} ctx={saved} />}
           <button type="button" className="dl ol" onClick={download}>
             <Svg size={15} d={I_DOWN} sw={2.2} />
             {LB_COPY.download}
@@ -326,6 +333,8 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           </div>
           <span className="note">{LB_COPY.noteTrending}</span>
           {photoTarget && <DoManuallyPhone target={photoTarget} forChar={making?.forChar ?? null} />}
+          {saved && <SaveToRow key={`sv:${item.id}`} phone itemId={item.id} characterId={saveCharacter} onSaved={saved.onSaved} />}
+          {saved?.inOf && <SavedInRows key={`in:${item.id}`} phone itemId={item.id} ctx={saved} />}
           <button type="button" className="dl" onClick={download}>
             <Svg size={16} d={I_DOWN} sw={2} />
             {LB_COPY.download}

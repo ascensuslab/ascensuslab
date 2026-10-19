@@ -1,11 +1,14 @@
 "use client";
 
 // The clip picker (slice ST1, 2026-10-17 — CHANGES §3.6, Studio-Video-Clip): a popover under Change (600 wide, radius 8,
-// the popup glass): the header "Clip" + the switch Trending · Library · History · Upload + "Not made yet for {her} ·
+// the popup glass): the header "Clip" + the switch Trending · Saved (SV1) · Library · History · Upload + "Not made yet for {her} ·
 // newest first"; an 8-column grid of 9:16 tiles with their length, the current clip ringed; the footer's cap line,
 // Cancel and "Use this clip" (outline with an ink ring — nothing is spent). Phone: a tall sheet with the same parts.
 //   Trending — GET /api/trending?type=reel (the reels this account can use), those not yet made for her (the item's
 //              `copies` for the character); "Use this clip" copies it onto our storage (POST /api/studio/clip)
+//   Saved    — SV1 (2026-10-19): the user's Saved reels (clipSources.readSaved — every folder, saved newest first), the
+//              folder menu over the grid (All saved · each folder; a folder shows its subfolders' too); picking = the
+//              reel's trending id, as from Trending (the copy on demand runs)
 //   Library  — the Library holds pictures; its clips (a video file in it) would show here — today none (not drawn)
 //   History  — the account's own clips (clipSources.readHistory: finished videos + the clips runs were made from)
 //   Upload   — a drop zone + choose (the presign upload)
@@ -16,14 +19,16 @@ import type { CharacterWithAssets } from "@/lib/characters";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { clock } from "@/components/trending/copy/copyModel";
-import { readHistory, type PoolClip } from "@/components/run/clipSources";
+import { readHistory, readSaved, type PoolClip } from "@/components/run/clipSources";
+import { useSavedTree } from "@/components/saved/useSaved";
+import { folderChoicesOf, folderSetOf } from "@/components/saved/savedView";
 import Sheet from "@/components/shell/Sheet";
 import { STUDIO_COPY } from "@/components/studio/studioView";
 import * as St from "@/components/studio/useStudio";
 import type { TrendingItem, TrendingListAnswer } from "@/lib/trending/types";
 
 type Source = (typeof STUDIO_COPY.sources)[number];
-type Tile = { id: string; thumb: string | null; url: string | null; seconds: number | null; reelId?: string; title: string };
+type Tile = { id: string; thumb: string | null; url: string | null; seconds: number | null; reelId?: string; title: string; folders?: string[] };
 
 async function readTrendingReels(): Promise<{ tiles: Tile[]; raw: TrendingItem[] }> {
   const res = await fetch("/api/trending?type=reel&limit=64", { cache: "no-store" });
@@ -51,6 +56,9 @@ export default function ClipPicker({ phone, anchor, character, current, onClose 
   const [raw, setRaw] = useState<TrendingItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
+  const [folder, setFolder] = useState<string | null>(null);
+  const savedTree = useSavedTree();
+  const sTree = useMemo(() => savedTree.folders ?? [], [savedTree.folders]);
   const file = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -60,9 +68,14 @@ export default function ClipPicker({ phone, anchor, character, current, onClose 
         .then((r) => on && (setTiles((t) => ({ ...t, Trending: r.tiles })), setRaw(r.raw)))
         .catch((e: unknown) => on && setError(e instanceof Error ? e.message : String(e)));
     }
+    if (src === "Saved" && !tiles.Saved) {
+      readSaved()
+        .then((list: PoolClip[]) => on && setTiles((t) => ({ ...t, Saved: list.map((c) => ({ id: c.id, thumb: c.thumb, url: null, seconds: c.seconds, reelId: c.trendingId, title: STUDIO_COPY.sources[1], folders: c.folders ?? [] })) })))
+        .catch((e: unknown) => on && setError(e instanceof Error ? e.message : String(e)));
+    }
     if (src === "History" && !tiles.History) {
       readHistory()
-        .then((list: PoolClip[]) => on && setTiles((t) => ({ ...t, History: list.map((c) => ({ id: c.id, thumb: c.thumb, url: c.url, seconds: c.seconds, title: STUDIO_COPY.sources[2] })) })))
+        .then((list: PoolClip[]) => on && setTiles((t) => ({ ...t, History: list.map((c) => ({ id: c.id, thumb: c.thumb, url: c.url, seconds: c.seconds, title: STUDIO_COPY.sources[3] })) })))
         .catch((e: unknown) => on && setError(e instanceof Error ? e.message : String(e)));
     }
     return () => {
@@ -82,8 +95,9 @@ export default function ClipPicker({ phone, anchor, character, current, onClose 
       const made = new Set((raw ?? []).filter((it) => cid && it.copies?.some((c) => c.character_id === cid)).map((it) => it.id));
       return (tiles.Trending ?? []).filter((t) => !t.reelId || !made.has(t.reelId));
     }
+    if (src === "Saved" && folder) return (tiles.Saved ?? []).filter((t) => folderSetOf(sTree, t.folders ?? []).includes(folder));
     return tiles[src] ?? [];
-  }, [src, tiles, raw, character]);
+  }, [src, tiles, raw, character, folder, sTree]);
 
   const use = () => {
     const t = shown.find((x) => x.id === sel);
@@ -106,6 +120,14 @@ export default function ClipPicker({ phone, anchor, character, current, onClose 
           ))}
         </div>
         {!phone && <span className="sp" />}
+        {src === "Saved" && sTree.length > 0 && (
+          <select className={`svd-cfold${phone ? " ph" : ""}`} aria-label="Saved folder" value={folder ?? ""} onChange={(e) => (setFolder(e.target.value || null), setSel(null))} data-saved-folder>
+            <option value="">All saved</option>
+            {folderChoicesOf(sTree).map((c) => (
+              <option key={c.id} value={c.id}>{`${"\u00a0\u00a0".repeat(c.level - 1)}${c.label}`}</option>
+            ))}
+          </select>
+        )}
         {!phone && <span className="s">{sub}</span>}
       </div>
       {src === "Upload" ? (

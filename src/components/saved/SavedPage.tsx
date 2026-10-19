@@ -1,0 +1,718 @@
+"use client";
+
+// The Saved tab (slice SV1, 2026-10-19 — opus5-changes/2026-10-19-saved/BRIEF.md §2; docs/SAVED.md). Daniel: "check all
+// the stuff from the accounts and put them in specific folders … like a cloud storage on Realstagram". Built straight on
+// Trending's patterns (no designer round — Daniel's call): the bands, the reels grid, the lightbox, Select mode.
+// Desktop (1440 × 900, the page never scrolls — the grid and the pane scroll inside):
+//   - header row 1 (top 48, 52): `Saved` (+ the open folder's path) · `{n} reels in {m} folders`; the set bar at the right
+//   - header row 2 (top 100, 44, the hairline): Type (All ∣ Reels ∣ Carousels) · Character · Sort (Saved newest · Posted
+//     newest · Length) · the search · … · Include subfolders (a folder open; remembered) · Sound · Select · the count
+//   - left: the folder pane (SavedTree, 260); right: the grid (TrendingReels — hover sound, Done per character, the
+//     lightbox as on Trending: Copy this reel…, Do manually, Download original, Open original, Copy id) — plus the Saved
+//     rows in the lightbox (In: · Move to… · Remove from folder) and the set bar's Move to… · Remove beside Copy with… /
+//     Copy ids. A tile dragged onto a folder row moves it (desktop, mouse).
+// The URL: /saved?folder=<id>&type=&character=&sort=&q= (a filter rewrites it in place; a folder pushes).
+// Phone (≤ 700 px): the shell's Feed · Trending · Saved switch; a 44 px second bar (the folder button → a sheet of the
+// folders, Sound, Select); 2-up tiles; the filter as a tall sheet (the strip's Filter); Select's action bar = Clear ·
+// Move · Remove · Copy….
+// The tables missing (phase-bg) → "Saved is being set up".
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import Lightbox from "@/components/lightbox/Lightbox";
+import { toast } from "@/components/ui/feedback";
+import { downloadUrl } from "@/lib/download";
+import { posterUrlOf } from "@/lib/poster";
+import { useIsPhone } from "@/lib/useIsPhone";
+import { useStripTools } from "@/components/shell/Strip";
+import { useHideTabBar } from "@/components/shell/phoneSlots";
+import Sheet from "@/components/shell/Sheet";
+import type { TrendingCopiedFile, TrendingCopy } from "@/lib/trending/types";
+import CopySheet, { type CopyReel } from "@/components/trending/copy/CopySheet";
+import { clearInputs, type QueueAnswer } from "@/components/trending/copy/useCopyData";
+import { PhoneSelBar, PhoneSelSummary, QueuedToast, SetBar, useSetPrice } from "@/components/trending/TrendingSelect";
+import TrendingReels, { type GridRow } from "@/components/trending/TrendingReels";
+import { CharacterChips, CharacterDrop, Count, Drop, FilterSheetFrame, MenuRow, Seg, SelectButton, SheetGroup, SoundButton } from "@/components/trending/TrendingFilter";
+import { useDoneMarks, useOurCharacters } from "@/components/trending/useTrendingContext";
+import { useProfiles } from "@/components/trending/TrendingProfiles";
+import { TR_COLS, TR_COLS_DEFAULT, lbItemOf, reelRowsOf, selectAllOf, setBarOf, setIdsText, shortName, tileOf, toggleOf, withCopies, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
+import { SAVED_COPY, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedSort, type SavedUrl } from "@/lib/saved/model";
+import { ancestorsOf } from "@/components/saved/savedView";
+import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
+import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
+import { PhoneSetMoveButtons, SetMoveButtons } from "@/components/saved/SetButtons";
+import type { LbSaved } from "@/components/saved/SaveRows";
+import {
+  createSavedFolder,
+  deleteSavedFolder,
+  moveSavedItems,
+  readSavedList,
+  renameSavedFolder,
+  saveToFolder,
+  unsaveItems,
+  useSavedTree,
+  type ListAnswer,
+} from "@/components/saved/useSaved";
+import "@/components/feed/feed.css";
+import "@/components/lightbox/lightbox.css";
+import "@/components/trending/trending.css";
+import "@/components/library/library.css";
+import "@/components/saved/saved.css";
+
+// Trending's grid preferences (one grid, one choice): the shape, the size, the sound
+const SHAPE_KEY = "rs.trending.shape";
+const COLS_KEY = "rs.trending.cols";
+const SOUND_KEY = "rs.trending.sound";
+const SUB_KEY = "rs.saved.subfolders";
+const OPEN_KEY = "rs.saved.open";
+const keep = (k: string, v: string) => {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    // not kept (a private window)
+  }
+};
+type Prefs = { shape: "rows" | "square"; zoom: number; sound: boolean; sub: boolean };
+const NONE: ReadonlySet<string> = new Set();
+const QUEUED_CLOSE_MS = 700;
+const TOAST_MS = 6000;
+
+const TYPE_OPTS = [
+  { key: "all", label: "All" },
+  { key: "reel", label: "Reels" },
+  { key: "carousel", label: "Carousels" },
+];
+const SORT_LABEL: Record<SavedSort, string> = { saved: SAVED_COPY.sortSaved, posted: SAVED_COPY.sortPosted, length: SAVED_COPY.sortLength };
+
+type ListState = { key: string; data: ListAnswer | null; error: string | null; setup: boolean };
+
+export default function SavedPage() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const qs = params.toString();
+  const phone = useIsPhone();
+  const url = useMemo(() => readSavedUrl(new URLSearchParams(qs)), [qs]);
+
+  const [prefs, setPrefs] = useState<Prefs>({ shape: "rows", zoom: TR_COLS_DEFAULT, sound: false, sub: false });
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        const z = Number(localStorage.getItem(COLS_KEY) ?? NaN);
+        setPrefs({
+          shape: localStorage.getItem(SHAPE_KEY) === "square" ? "square" : "rows",
+          zoom: Number.isInteger(z) && z >= 0 && z < TR_COLS.length ? z : TR_COLS_DEFAULT,
+          sound: localStorage.getItem(SOUND_KEY) === "on",
+          sub: localStorage.getItem(SUB_KEY) === "on",
+        });
+        const o = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]") as unknown;
+        if (Array.isArray(o)) setOpen(new Set(o.filter((x): x is string => typeof x === "string")));
+      } catch {
+        // the defaults
+      }
+    });
+  }, []);
+  const setPref = <K extends keyof Prefs>(k: K, v: Prefs[K], store: [string, string]) => {
+    setPrefs((p) => ({ ...p, [k]: v }));
+    keep(store[0], store[1]);
+  };
+
+  // ── the data ──
+  const tree = useSavedTree();
+  const folders = useMemo(() => tree.folders ?? [], [tree.folders]);
+  const node = findNode(folders, url.folder);
+  const sub = !!url.folder && prefs.sub;
+  const listKey = `${url.folder ?? ""}|${sub ? 1 : 0}`;
+  const [list, setList] = useState<ListState>({ key: "", data: null, error: null, setup: false });
+  const [tick, setTick] = useState(0);
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+  useEffect(() => {
+    let on = true;
+    readSavedList(url.folder, sub)
+      .then((data) => on && setList({ key: listKey, data, error: null, setup: false }))
+      .catch((e: unknown) => {
+        if (!on) return;
+        const setup = !!(e as { setup?: boolean }).setup;
+        setList((l) => ({ key: listKey, data: l.key === listKey ? l.data : null, error: setup ? null : e instanceof Error ? e.message : String(e), setup }));
+      });
+    return () => {
+      on = false;
+    };
+  }, [url.folder, sub, listKey, tick]);
+  const entries: SavedEntry[] | null = list.key === listKey ? (list.data?.entries ?? null) : null;
+  const setup = tree.setup || list.setup;
+
+  // the folder's branch opens by itself (the URL's folder, or one picked in a sheet)
+  const openSet: ReadonlySet<string> = useMemo(() => new Set([...open, ...ancestorsOf(folders, url.folder)]), [open, folders, url.folder]);
+  const toggleOpen = (id: string) => {
+    const n = new Set(openSet);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    setOpen(n);
+    keep(OPEN_KEY, JSON.stringify([...n]));
+  };
+
+  const chars = useOurCharacters();
+  const marks = useDoneMarks();
+  const prof = useProfiles(true);
+  const charOf = useCallback((id: string | null): OurCharacter | null => (id ? (chars.find((c) => c.id === id) ?? null) : null), [chars]);
+  const char = charOf(url.character);
+
+  // the copies Queue answered here (Queued at once on the tiles)
+  const [localCopies, setLocalCopies] = useState<Record<string, TrendingCopy[]>>({});
+  const items = useMemo(() => withCopies((entries ?? []).map((e) => e.item), localCopies), [entries, localCopies]);
+  const byId = useMemo(() => new Map((entries ?? []).map((e) => [e.item.id, e])), [entries]);
+  // a reel's For = the character it was saved for, else its own mapped one (Trending's rule)
+  const rows = useMemo(() => {
+    const rs = reelRowsOf(items, chars, prof.profiles, marks);
+    return rs.map((r) => {
+      const c = byId.get(r.item.id)?.saves[0]?.character_id ?? null;
+      const sc = c ? chars.find((x) => x.id === c) : null;
+      return sc ? { ...r, character: sc } : r;
+    });
+  }, [items, chars, prof.profiles, marks, byId]);
+  const rowById = useMemo(() => new Map(rows.map((r) => [r.item.id, r])), [rows]);
+  const shownEntries = useMemo(() => (entries ? sortEntries(filterEntries(entries, url), url.sort) : []), [entries, url]);
+  const shown: ReelRow[] = shownEntries.map((e) => rowById.get(e.item.id)).filter((r): r is ReelRow => !!r);
+
+  // ── Select mode (Trending's) ──
+  const [picks, setPicks] = useState<ReadonlyMap<string, ReelRow> | null>(null);
+  const selOn = !!picks;
+  const selected: ReadonlySet<string> = picks ? new Set(picks.keys()) : NONE;
+  const [copyOpen, setCopyOpen] = useState(false);
+  const sheetOn = selOn && copyOpen;
+  const bar = setBarOf(selected, picks ? [...rows, ...[...picks.values()].filter((r) => !rowById.has(r.item.id))] : [], shown);
+  const setPrice = useSetPrice(selOn ? bar.rows : [], char?.id ?? null, chars.map((c) => c.id));
+  const endSelect = () => {
+    setPicks(null);
+    setCopyOpen(false);
+  };
+  useEffect(() => {
+    if (!selOn) clearInputs("set");
+  }, [selOn]);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false);
+  const [folderSheet, setFolderSheet] = useState(false);
+  const toggleSelect = () => {
+    if (selOn) endSelect();
+    else {
+      setOpenKey(null);
+      setPicks(new Map());
+    }
+  };
+  const onToggle = (id: string) => {
+    const r = rowById.get(id);
+    setPicks((p) => {
+      if (!p || !r) return p;
+      const ids = toggleOf(new Set(p.keys()), id);
+      const m = new Map(p);
+      if (ids.has(id)) m.set(id, r);
+      else m.delete(id);
+      return m;
+    });
+  };
+  const selectAll = () =>
+    setPicks((p) => {
+      if (!p) return p;
+      const ids = selectAllOf(new Set(p.keys()), shown);
+      const m = new Map(p);
+      for (const r of shown) if (ids.has(r.item.id) && !m.has(r.item.id)) m.set(r.item.id, r);
+      return m;
+    });
+  const clearSel = () => {
+    setPicks((p) => (p ? new Map() : p));
+    clearInputs("set");
+  };
+  const dropPick = (id: string) =>
+    setPicks((p) => {
+      if (!p?.has(id)) return p;
+      const m = new Map(p);
+      m.delete(id);
+      return m;
+    });
+  const copyReels: CopyReel[] = bar.rows.map((r) => {
+    const m = r.item.media[0];
+    return { id: r.item.id, handle: r.item.author_handle.startsWith("@") ? r.item.author_handle : `@${r.item.author_handle}`, seconds: m?.duration_seconds ?? 0, thumb: m?.poster_url ?? posterUrlOf(m?.url) ?? null, forCharacterId: r.character?.id ?? null };
+  });
+  const [queuedToast, setQueuedToast] = useState<{ n: number; run: string } | null>(null);
+  const timers = useRef<{ close?: ReturnType<typeof setTimeout>; toast?: ReturnType<typeof setTimeout> }>({});
+  useEffect(() => {
+    const t = timers.current;
+    return () => {
+      clearTimeout(t.close);
+      clearTimeout(t.toast);
+    };
+  }, []);
+  const onQueued = (a: QueueAnswer & { character_id: string }) => {
+    const charId = a.character_id;
+    if (charId)
+      setLocalCopies((prev) => {
+        const next = { ...prev };
+        for (const it of a.items) next[it.reel_id] = [{ character_id: charId, run_id: it.run_id, batch_id: a.run_id, status: "queued" }, ...(next[it.reel_id] ?? [])];
+        return next;
+      });
+    clearTimeout(timers.current.close);
+    timers.current.close = setTimeout(() => {
+      setCopyOpen(false);
+      setPicks(null);
+      setQueuedToast({ n: a.items.length, run: a.run_id });
+      clearTimeout(timers.current.toast);
+      timers.current.toast = setTimeout(() => setQueuedToast(null), TOAST_MS);
+    }, QUEUED_CLOSE_MS);
+  };
+  useEffect(() => {
+    if (!sheetOn) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setCopyOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheetOn]);
+  useHideTabBar(phone && selOn);
+
+  // ── the pointers in this view: a reel's save(s) in scope → the move groups / the remove ──
+  /** the move groups of these reels: each leaves the folder it sits in here (its newest save in scope) */
+  const groupsOf = (ids: readonly string[]): { from: string; ids: string[] }[] => {
+    const g = new Map<string, string[]>();
+    for (const id of ids) {
+      const s = byId.get(id)?.saves[0];
+      if (s) g.set(s.folder_id, [...(g.get(s.folder_id) ?? []), id]);
+    }
+    return [...g.entries()].map(([from, list]) => ({ from, ids: list }));
+  };
+  const allView = !url.folder;
+  const removeLabel = allView ? SAVED_COPY.removeFromSaved : SAVED_COPY.removeFromFolder;
+  /** Remove: in a folder, the saves of this view (the folder's, and its subfolders' with the toggle on); under All saved,
+   *  every folder's (the reel leaves Saved) — the pointers only */
+  const removeIds = async (ids: readonly string[]) => {
+    if (allView) await unsaveItems(null, ids);
+    else {
+      const g = new Map<string, string[]>();
+      for (const id of ids) for (const s of byId.get(id)?.saves ?? []) g.set(s.folder_id, [...(g.get(s.folder_id) ?? []), id]);
+      for (const [f, list] of g) await unsaveItems(f, list);
+    }
+  };
+  // the lightbox steps to the neighbour when its reel leaves the view (a move / a remove)
+  const stepAway = (id: string) => {
+    const keys = lbItems.map((x) => x.key);
+    const i = keys.findIndex((k) => k === id || k.startsWith(`${id}#`));
+    const next = keys.slice(i + 1).find((k) => !k.startsWith(id)) ?? keys.slice(0, Math.max(0, i)).reverse().find((k) => !k.startsWith(id)) ?? null;
+    setOpenKey(next);
+  };
+  const lbSaved: LbSaved = {
+    onSaved: () => reload(),
+    inOf: (id) => {
+      const e = byId.get(id);
+      const s = e?.saves[0];
+      if (!s) return null;
+      return { folderId: s.folder_id, path: e!.saves.length > 1 ? `${s.folder} · +${e!.saves.length - 1}` : s.folder };
+    },
+    onChanged: (id) => {
+      stepAway(id);
+      reload();
+    },
+    onRemove: async (id) => {
+      try {
+        await removeIds([id]);
+        stepAway(id);
+        reload();
+      } catch (e) {
+        toast({ kind: "err", title: SAVED_COPY.removeFromFolder, detail: e instanceof Error ? e.message : String(e) });
+      }
+    },
+    removeLabel,
+  };
+
+  // the set bar's Move to… · Remove
+  const [picker, setPicker] = useState<{ mode: PickerMode; anchor: DOMRect | null } | null>(null);
+  const setMove = (anchor: DOMRect | null) => setPicker({ mode: { kind: "move", groups: groupsOf(bar.rows.map((r) => r.item.id)) }, anchor });
+  const setRemove = async () => {
+    const ids = bar.rows.map((r) => r.item.id);
+    try {
+      await removeIds(ids);
+      toast({ kind: "ok", title: SAVED_COPY.removed(ids.length) });
+      setPicks(new Map());
+      reload();
+    } catch (e) {
+      toast({ kind: "err", title: SAVED_COPY.remove, detail: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  // ── the URL ──
+  const to = (q: string) => `${pathname}${q ? `?${q}` : ""}`;
+  const [qDraft, setQDraft] = useState<string | null>(null);
+  const q = qDraft ?? url.q;
+  const setUrl = (patch: Partial<SavedUrl>) => {
+    setOpenKey(null);
+    window.history.replaceState(null, "", to(savedSearch({ ...url, q, ...patch })));
+  };
+  const setQ = (v: string) => {
+    setQDraft(v);
+    window.history.replaceState(null, "", to(savedSearch({ ...url, q: v })));
+  };
+  const goFolder = (id: string | null) => {
+    setOpenKey(null);
+    endSelect();
+    setFolderSheet(false);
+    router.push(to(savedSearch({ ...url, q, folder: id })), { scroll: false });
+  };
+
+  // ── the folders ──
+  const onCreate = async (name: string, parent: string | null): Promise<string | null> => {
+    try {
+      const r = await createSavedFolder(name, parent);
+      if (parent && !openSet.has(parent)) toggleOpen(parent);
+      void r;
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
+  const onRename = async (id: string, name: string): Promise<string | null> => {
+    try {
+      await renameSavedFolder(id, name);
+      reload();
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
+  const onDelete = async (id: string, count: number): Promise<string | null> => {
+    try {
+      await deleteSavedFolder(id, count > 0);
+      const gone = url.folder && (url.folder === id || ancestorsOf(folders, url.folder).includes(id));
+      if (gone) goFolder(null);
+      else reload();
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
+  // a tile dropped on a folder row: moved there from where it sits here (All saved: saved there too)
+  const dragIds = useRef<string[]>([]);
+  const onDragStart = (id: string, e: React.DragEvent<HTMLDivElement>) => {
+    const ids = selOn && selected.has(id) ? [...selected] : [id];
+    dragIds.current = ids;
+    e.dataTransfer.setData(DRAG_TYPE, ids.join("\n"));
+    e.dataTransfer.setData("text/plain", ids.join("\n"));
+    e.dataTransfer.effectAllowed = "move";
+  };
+  const onDrop = async (folderId: string, e: React.DragEvent) => {
+    const raw = e.dataTransfer.getData(DRAG_TYPE);
+    const ids = raw ? raw.split("\n").filter(Boolean) : dragIds.current;
+    if (!ids.length) return;
+    try {
+      let path = findNode(folders, folderId)?.path ?? "";
+      if (allView) {
+        const r = await saveToFolder(folderId, ids, byId.get(ids[0])?.saves[0]?.character_id ?? null);
+        path = r.folder.path;
+        toast({ kind: "ok", title: SAVED_COPY.savedTo(path) });
+      } else {
+        for (const g of groupsOf(ids)) if (g.from !== folderId) path = (await moveSavedItems(g.from, folderId, g.ids)).folder.path;
+        toast({ kind: "ok", title: SAVED_COPY.movedTo(path) });
+      }
+      reload();
+    } catch (err) {
+      toast({ kind: "err", title: SAVED_COPY.moveTo, detail: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  // ── the tiles and the lightbox ──
+  const tiles: GridRow[] = shown.map((r) => ({
+    id: r.item.id,
+    t: { ...tileOf(r, char, chars, { phone }), saved: 0 },
+    media: r.item.media[0] ? { kind: r.item.media[0].kind, url: r.item.media[0].url, poster_url: r.item.media[0].poster_url } : null,
+  }));
+  const lbItems = shown
+    .filter((r) => r.item.media[0]?.url)
+    .flatMap((r) => {
+      const where = byId.get(r.item.id)?.saves[0]?.folder ?? null;
+      const one = (i: number) => {
+        const x = lbItemOf(r, (t) => t, i);
+        const n = r.item.type === "carousel" ? r.item.media.length : 1;
+        return where ? { ...x, sub: n > 1 ? `${where} · ${i + 1}/${n}` : where } : x;
+      };
+      return r.item.type === "carousel" && r.item.media.length > 1 ? r.item.media.map((_, i) => one(i)) : [one(0)];
+    });
+  const openEntry = openKey ? byId.get(openKey.split("#")[0]) : undefined;
+  const lbHint = openEntry?.saves[0]?.character_id ?? char?.id ?? null;
+  const download = useCallback(async (id: string) => {
+    try {
+      const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, media: [0] }) });
+      const d = (await res.json().catch(() => null)) as { files?: TrendingCopiedFile[]; error?: unknown } | null;
+      const f = d?.files?.[0];
+      if (!res.ok || !f?.url) throw new Error(typeof d?.error === "string" ? d.error : `the copy failed (HTTP ${res.status})`);
+      await downloadUrl(f.url);
+    } catch (e) {
+      toast({ title: "Not downloaded", detail: e instanceof Error ? e.message : String(e) });
+    }
+  }, []);
+  const scroller = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!openKey) return;
+    scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(openKey.split("#")[0])}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [openKey]);
+
+  // ── the strip's tools: desktop shape · − · +; the phone the Filter ──
+  const badge = (url.type ? 1 : 0) + (url.character ? 1 : 0) + (url.sort !== "saved" ? 1 : 0) + (q.trim() ? 1 : 0);
+  const zoomBy = (d: number) => {
+    const z = Math.max(0, Math.min(TR_COLS.length - 1, prefs.zoom + d));
+    setPref("zoom", z, [COLS_KEY, String(z)]);
+  };
+  useStripTools(
+    phone ? (
+      <span className="fd-tools">
+        <button type="button" className={`fd-ptool tr-pfilter${sheet ? " on" : ""}`} aria-label="Filter" aria-expanded={sheet} data-tool="filter" onClick={() => setSheet((o) => !o)}>
+          <span className="v">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 6h16 M7 12h10 M10 18h4" />
+            </svg>
+          </span>
+          {badge > 0 && <span className="bdg">{badge}</span>}
+        </button>
+      </span>
+    ) : (
+      <span className="fd-tools">
+        <button type="button" className="fd-tool" title={prefs.shape === "square" ? "Squares · switch to rows" : "Rows · switch to squares"} aria-label="Shape" data-tool="shape" onClick={() => setPref("shape", prefs.shape === "square" ? "rows" : "square", [SHAPE_KEY, prefs.shape === "square" ? "rows" : "square"])}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+            <path d={prefs.shape === "square" ? "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z" : "M3 5h5v6H3z M10 5h11v6H10z M3 13h10v6H3z M15 13h6v6h-6z"} />
+          </svg>
+        </button>
+        <button type="button" className="fd-tool" title="Smaller" aria-label="Smaller" data-tool="smaller" onClick={() => zoomBy(-1)}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M5 12h14" />
+          </svg>
+        </button>
+        <button type="button" className="fd-tool" title="Bigger" aria-label="Bigger" data-tool="bigger" onClick={() => zoomBy(1)}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M12 5v14 M5 12h14" />
+          </svg>
+        </button>
+      </span>
+    ),
+  );
+
+  // ── the controls ──
+  const countText = entries ? `${shown.length.toLocaleString("en-US")} ${shown.length === 1 ? "reel" : "reels"}` : "";
+  const meta = tree.folders ? SAVED_COPY.meta(tree.reels, tree.folderCount) : "";
+  const sortDrop = (
+    <Drop label={SORT_LABEL[url.sort]} chosen={url.sort !== "saved"} title={SAVED_COPY.sort} control="sort">
+      {(close) => (
+        <>
+          {(["saved", "posted", "length"] as SavedSort[]).map((k) => (
+            <MenuRow key={k} on={url.sort === k} label={SORT_LABEL[k]} data={k} onPick={() => (setUrl({ sort: k }), close())} />
+          ))}
+        </>
+      )}
+    </Drop>
+  );
+  const search = (ph: boolean) => (
+    <label className={`tr-search${ph ? " ph" : ""}`} data-control="search">
+      {Glyph.search(ph ? 16 : 13)}
+      <input type="search" value={q} placeholder={SAVED_COPY.searchPlaceholder} aria-label={SAVED_COPY.search} spellCheck={false} autoComplete="off" onChange={(e) => setQ(e.target.value)} />
+    </label>
+  );
+  const subToggle = (ph: boolean) =>
+    url.folder ? (
+      <button type="button" className={`svd-sub${prefs.sub ? " on" : ""}${ph ? " ph" : ""}`} aria-pressed={prefs.sub} title={SAVED_COPY.includeSubTip} onClick={() => setPref("sub", !prefs.sub, [SUB_KEY, prefs.sub ? "off" : "on"])} data-control="subfolders">
+        <span className="bx">{prefs.sub && Glyph.tick(10)}</span>
+        {SAVED_COPY.includeSub}
+      </button>
+    ) : null;
+  const setBar = selOn && !phone && (
+    <SetBar
+      bar={bar}
+      sheetOpen={sheetOn}
+      price={setPrice}
+      onSelectAll={selectAll}
+      onClear={clearSel}
+      onCopy={() => setCopyOpen(true)}
+      extra={<SetMoveButtons n={bar.rows.length} onMove={(a) => setMove(a)} onRemove={() => void setRemove()} removeLabel={allView ? SAVED_COPY.removeFromSaved : SAVED_COPY.remove} />}
+    />
+  );
+
+  const crumb = node ? node.path.split(" / ") : [];
+  const row1 = (
+    <>
+      <nav className="svd-crumb" aria-label="Where">
+        <button type="button" className={`t${node ? " up" : ""}`} onClick={() => node && goFolder(null)}>
+          {SAVED_COPY.title}
+        </button>
+        {crumb.map((c, i) => (
+          <span key={`${i}:${c}`} className="c">
+            <span className="sl">/</span>
+            <span className={i === crumb.length - 1 ? "h" : "p"}>{c}</span>
+          </span>
+        ))}
+      </nav>
+      <span className="tr-meta">{meta}</span>
+      {setBar}
+    </>
+  );
+  const row2 = (
+    <>
+      <Seg label="Type" opts={TYPE_OPTS} value={url.type ?? "all"} onPick={(k) => setUrl({ type: k === "all" ? null : (k as "reel" | "carousel") })} />
+      <CharacterDrop chars={chars} value={url.character} onPick={(id) => setUrl({ character: id })} />
+      {sortDrop}
+      {search(false)}
+      <span className="sp" />
+      {subToggle(false)}
+      <SoundButton on={prefs.sound} onToggle={() => setPref("sound", !prefs.sound, [SOUND_KEY, prefs.sound ? "off" : "on"])} />
+      <SelectButton on={selOn} onToggle={toggleSelect} />
+      <Count text={countText} />
+    </>
+  );
+
+  const cols = TR_COLS[prefs.zoom] ?? TR_COLS[TR_COLS_DEFAULT];
+  const noFolders = !!tree.folders && tree.folders.length === 0;
+  const body = setup ? (
+    <div className="tr-empty col" data-saved-setup>
+      <b>{SAVED_COPY.setup}</b>
+      <span>{SAVED_COPY.setupDetail}</span>
+    </div>
+  ) : list.error && !entries ? (
+    <div className="tr-empty">
+      <span>{list.error}</span>
+      <button type="button" onClick={reload}>
+        Reload
+      </button>
+    </div>
+  ) : noFolders && entries && entries.length === 0 ? (
+    <div className="svd-empty" data-saved-empty="none">
+      <p>{SAVED_COPY.emptyAll}</p>
+      <button
+        type="button"
+        className="svd-ol"
+        onClick={() => {
+          // the pane's own inline field (on the phone, inside the folder sheet)
+          if (phone) setFolderSheet(true);
+          setTimeout(() => document.querySelector<HTMLButtonElement>(".svd-tree [data-new-folder]")?.click(), phone ? 60 : 0);
+        }}
+        data-empty-new-folder
+      >
+        {Glyph.plus(13)}
+        {SAVED_COPY.newFolderPlain}
+      </button>
+    </div>
+  ) : entries && entries.length === 0 ? (
+    <div className="tr-empty" data-saved-empty="folder">
+      <span>{url.folder ? SAVED_COPY.emptyFolder : SAVED_COPY.emptyAll}</span>
+    </div>
+  ) : entries && shown.length === 0 ? (
+    <div className="tr-empty">
+      <span>{SAVED_COPY.emptyFilter}</span>
+    </div>
+  ) : entries ? (
+    <TrendingReels
+      rows={tiles}
+      cols={cols}
+      shape={prefs.shape}
+      phone={phone}
+      openKey={openKey ? openKey.split("#")[0] : null}
+      sound={prefs.sound}
+      select={selOn}
+      selected={selected}
+      onOpen={setOpenKey}
+      onToggle={onToggle}
+      onDownload={(id) => void download(id)}
+      onDragStart={phone ? undefined : onDragStart}
+    />
+  ) : null;
+
+  const treePane = (
+    <SavedTree
+      tree={folders}
+      reels={tree.reels}
+      selected={url.folder}
+      open={openSet}
+      onToggle={toggleOpen}
+      onSelect={goFolder}
+      onCreate={onCreate}
+      onRename={onRename}
+      onMoveFolder={(id, anchor) => setPicker({ mode: { kind: "folder", id }, anchor })}
+      onDelete={onDelete}
+      onDrop={(id, e) => void onDrop(id, e)}
+    />
+  );
+
+  return (
+    <div className="tr-root svd-root" data-select={selOn ? "on" : undefined}>
+      {phone ? (
+        <div className="tr-sub svd-psub">
+          <button type="button" className="svd-fbtn" onClick={() => setFolderSheet(true)} data-folder-button>
+            {node ? Glyph.folder(16) : Glyph.bookmark(15)}
+            <span className="l">{node ? node.name : SAVED_COPY.allSaved}</span>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+          <span className="sp" />
+          <SoundButton phone on={prefs.sound} onToggle={() => setPref("sound", !prefs.sound, [SOUND_KEY, prefs.sound ? "off" : "on"])} />
+          <SelectButton phone on={selOn} onToggle={toggleSelect} />
+        </div>
+      ) : (
+        <div className="tr-heads">
+          <div className={`tr-h1${sheetOn ? " sheet" : ""}`}>{row1}</div>
+          <div className="tr-h2">{row2}</div>
+        </div>
+      )}
+      {!phone && treePane}
+      <div className="tr-scroll svd-scroll" ref={scroller}>
+        {phone && selOn ? <PhoneSelSummary bar={bar} onSelectAll={selectAll} /> : phone && <div className="tr-count">{node ? `${node.path} · ${countText}` : meta}</div>}
+        {body}
+      </div>
+      {phone && folderSheet && (
+        <Sheet title={SAVED_COPY.title} onClose={() => setFolderSheet(false)} tall>
+          <div className="svd-psheet">{treePane}</div>
+        </Sheet>
+      )}
+      {phone && sheet && (
+        <FilterSheetFrame count={countText} onClose={() => setSheet(false)}>
+          <SheetGroup label="Type">
+            <Seg phone label="Type" opts={TYPE_OPTS} value={url.type ?? "all"} onPick={(k) => setUrl({ type: k === "all" ? null : (k as "reel" | "carousel") })} />
+          </SheetGroup>
+          <SheetGroup label="Character">
+            <CharacterChips chars={chars} value={url.character} onPick={(id) => setUrl({ character: id })} short={shortName} />
+          </SheetGroup>
+          <SheetGroup label={SAVED_COPY.sort}>
+            <Seg phone label={SAVED_COPY.sort} opts={(["saved", "posted", "length"] as SavedSort[]).map((k) => ({ key: k, label: SORT_LABEL[k] }))} value={url.sort} onPick={(k) => setUrl({ sort: k as SavedSort })} />
+          </SheetGroup>
+          <SheetGroup label={SAVED_COPY.search}>{search(true)}</SheetGroup>
+          {url.folder && <SheetGroup label={SAVED_COPY.includeSub}>{subToggle(true)}</SheetGroup>}
+        </FilterSheetFrame>
+      )}
+      {phone && selOn && (
+        <PhoneSelBar
+          n={bar.rows.length}
+          ids={setIdsText(bar.rows)}
+          price={setPrice}
+          onClear={clearSel}
+          onCopy={() => setCopyOpen(true)}
+          noIds
+          extra={<PhoneSetMoveButtons n={bar.rows.length} onMove={() => setMove(null)} onRemove={() => void setRemove()} removeLabel={removeLabel} />}
+        />
+      )}
+      {sheetOn && <CopySheet mode="set" reels={copyReels} placement="page" phone={phone} characterHint={char?.id ?? null} onClose={() => setCopyOpen(false)} onQueued={onQueued} onRemove={dropPick} />}
+      {queuedToast && !selOn && <QueuedToast n={queuedToast.n} run={queuedToast.run} phone={phone} />}
+      {picker && (
+        <SavePicker
+          mode={picker.mode}
+          anchor={picker.anchor}
+          phone={phone}
+          onClose={() => setPicker(null)}
+          onDone={(d) => {
+            setPicker(null);
+            if (picker.mode.kind === "folder") toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path) });
+            else {
+              toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path) });
+              setPicks((p) => (p ? new Map() : p));
+            }
+            reload();
+          }}
+        />
+      )}
+      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.key.split("#")[0])} characterHint={lbHint} saved={lbSaved} />
+    </div>
+  );
+}

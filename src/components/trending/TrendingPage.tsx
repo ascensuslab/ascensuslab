@@ -30,16 +30,24 @@
 // answered runs are patched onto the loaded items (the tiles read Queued at once), and ~0.7 s later the sheet closes,
 // Select mode ends and the toast shows. Another view (Profiles, a library, Posts) leaves the mode. No Shift-click, no ⌘A,
 // no long-press this round.
+// Saved (SV1, 2026-10-19 — opus5-changes/2026-10-19-saved/BRIEF.md §3): the lightbox's `Save to…` row and the set bar's
+// `Save to…` (the phone: a bookmark button in the action bar) open the folder picker; a save patches the loaded items'
+// `saved` count at once (the tiles' bookmark), the next read brings it from saved_items. Nothing spent.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import { toast } from "@/components/ui/feedback";
+import { SAVED_COPY } from "@/lib/saved/model";
 import { downloadUrl } from "@/lib/download";
 import type { TrendingCopiedFile, TrendingCopy, TrendingProfile } from "@/lib/trending/types";
 import { useStripTools } from "@/components/shell/Strip";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import CopySheet, { type CopyReel } from "@/components/trending/copy/CopySheet";
+import SavePicker from "@/components/saved/SavePicker";
+import { SetSaveButton, PhoneSetSaveButton } from "@/components/saved/SetButtons";
+import { savedHref, type LbSaved } from "@/components/saved/SaveRows";
+import { saveCharacterOf } from "@/components/saved/savedView";
 import { clearInputs, type QueueAnswer } from "@/components/trending/copy/useCopyData";
 import { PhoneSelBar, PhoneSelSummary, QueuedToast, SetBar, useSetPrice } from "@/components/trending/TrendingSelect";
 import { posterUrlOf } from "@/lib/poster";
@@ -243,7 +251,19 @@ export default function TrendingPage() {
   const tagName = useCallback((slug: string) => meta?.tags.find((t) => t.slug === slug)?.name ?? slug, [meta]);
   // the copies Queue answered here, on top of the loaded items' own (the next read brings the stored rows)
   const [localCopies, setLocalCopies] = useState<Record<string, TrendingCopy[]>>({});
-  const items = useMemo(() => withCopies(feed.items ?? [], localCopies), [feed.items, localCopies]);
+  // SV1: the saves made here, on top of the loaded items' own `saved` counts (the tiles' bookmark at once)
+  const [localSaved, setLocalSaved] = useState<Record<string, number>>({});
+  const items = useMemo(() => {
+    const withC = withCopies(feed.items ?? [], localCopies);
+    return Object.keys(localSaved).length ? withC.map((it) => (localSaved[it.id] && !(it.saved && it.saved >= localSaved[it.id]) ? { ...it, saved: localSaved[it.id] } : it)) : withC;
+  }, [feed.items, localCopies, localSaved]);
+  const markSaved = useCallback((ids: readonly string[]) => setLocalSaved((m) => {
+    const n = { ...m };
+    for (const id of ids) n[id] = Math.max(1, n[id] ?? 0);
+    return n;
+  }), []);
+  const lbSaved = useMemo<LbSaved>(() => ({ onSaved: (ids) => markSaved(ids) }), [markSaved]);
+  const [setSave, setSetSave] = useState<DOMRect | null | undefined>(undefined);
   const rows = useMemo(() => reelRowsOf(items, chars, prof.profiles, marks), [items, chars, prof.profiles, marks]);
   // (the React compiler memoizes these — manual useMemo here could not be preserved)
   const shown: ReelRow[] = view === "library" ? libRows(rows, { ...url.lib, character: libCharId }, libChar) : filterRows(rows, url.tr, trChar);
@@ -678,7 +698,15 @@ export default function TrendingPage() {
       </>
     );
   const setBar = selOn && !phone && (
-    <SetBar bar={bar} sheetOpen={sheetOn} price={setPrice} onSelectAll={selectAll} onClear={clearSel} onCopy={() => setCopyOpen(true)} />
+    <SetBar
+      bar={bar}
+      sheetOpen={sheetOn}
+      price={setPrice}
+      onSelectAll={selectAll}
+      onClear={clearSel}
+      onCopy={() => setCopyOpen(true)}
+      extra={<SetSaveButton n={bar.rows.length} onClick={(r) => setSetSave(r)} />}
+    />
   );
 
   const row1 =
@@ -964,12 +992,34 @@ export default function TrendingPage() {
           {sheetBody}
         </FilterSheetFrame>
       )}
-      {phone && selOn && <PhoneSelBar n={bar.rows.length} ids={setIdsText(bar.rows)} price={setPrice} onClear={clearSel} onCopy={() => setCopyOpen(true)} />}
+      {phone && selOn && (
+        <PhoneSelBar
+          n={bar.rows.length}
+          ids={setIdsText(bar.rows)}
+          price={setPrice}
+          onClear={clearSel}
+          onCopy={() => setCopyOpen(true)}
+          extra={<PhoneSetSaveButton n={bar.rows.length} onClick={() => setSetSave(null)} />}
+        />
+      )}
+      {selOn && setSave !== undefined && bar.rows.length > 0 && (
+        <SavePicker
+          mode={{ kind: "save", ids: bar.rows.map((r) => r.item.id), characterId: saveCharacterOf(bar.rows.map((r) => r.character?.id ?? null), char?.id ?? null) }}
+          anchor={setSave}
+          phone={phone}
+          onClose={() => setSetSave(undefined)}
+          onDone={(d) => {
+            setSetSave(undefined);
+            markSaved(bar.rows.map((r) => r.item.id));
+            toast({ kind: "ok", title: SAVED_COPY.savedTo(d.folder.path), action: { label: SAVED_COPY.open, run: () => router.push(savedHref(d.folder.id)) } });
+          }}
+        />
+      )}
       {sheetOn && (
         <CopySheet mode="set" reels={copyReels} placement="page" phone={phone} characterHint={char?.id ?? null} onClose={() => setCopyOpen(false)} onQueued={onQueued} onRemove={dropPick} />
       )}
       {queuedToast && !selOn && <QueuedToast n={queuedToast.n} run={queuedToast.run} phone={phone} />}
-      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} />
+      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} />
     </div>
   );
 }

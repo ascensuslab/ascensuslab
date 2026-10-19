@@ -39,6 +39,10 @@
 //     `Do manually in the Studio` (outline, the sliders glyph, a hover hint) under Copy this reel… opens the Studio with
 //     the clip and the For character — it asks nothing (src/components/trending/copy/DoManually.tsx); a trending
 //     carousel post's row opens Carousel mode with its first photo; the phone's row is in the details sheet.
+//   - Saved (SV1, 2026-10-19 — opus5-changes/2026-10-19-saved/BRIEF.md §2 §3): with `saved` (Trending and the Saved tab
+//     pass it) the trending rail gets `Save to…` (outline, the bookmark) under Do manually in the Studio, and the line
+//     `Saved to … · Open` after a save; the Saved tab's context adds `In: Anna / walking reels`, `Move to…` and `Remove from
+//     folder` (src/components/saved/SaveRows.tsx). The picker owns the keys while it is open ([data-save-picker]).
 //   - Phone (below 700 px): PhoneLightbox.tsx — the phone package's full-screen layer with the details sheet.
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -54,6 +58,7 @@ import { CopyButton, MakingCaption, MakingFor, MakingSheet, useMaking } from "@/
 import { DoManuallyRow, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { clearInputs } from "@/components/trending/copy/useCopyData";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
+import { SaveToRow, SavedInRows, type LbSaved } from "@/components/saved/SaveRows";
 import {
   COPIED_MS,
   LB_COPY,
@@ -209,6 +214,7 @@ export default function Lightbox({
   onDownload,
   pick,
   characterHint = null,
+  saved,
 }: {
   /** the page's outputs in its own order and filters (finished ones) */
   items: readonly LbItem[];
@@ -222,6 +228,8 @@ export default function Lightbox({
   pick?: LbPick;
   /** Trending (H4): the page's Character filter — the For row's default when a reel has no mapped character */
   characterHint?: string | null;
+  /** SV1: the Saved rows (Save to…; the Saved tab's In: / Move to… / Remove) — absent = none */
+  saved?: LbSaved;
 }) {
   const phone = useIsPhone();
   const index = openKey ? items.findIndex((x) => x.key === openKey) : -1;
@@ -278,7 +286,7 @@ export default function Lightbox({
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       // a window over the lightbox (the Library a Pick… opened, a menu) owns its keys
-      if (document.querySelector("[data-library-host] > *, .cs-menu")) return;
+      if (document.querySelector("[data-library-host] > *, .cs-menu, [data-save-picker]")) return;
       const own = () => {
         e.preventDefault();
         e.stopPropagation();
@@ -347,6 +355,8 @@ export default function Lightbox({
         making={variant === "trending" ? making : undefined}
         sheet={sheetOn}
         onSheet={setSheet}
+        saved={variant === "trending" ? saved : undefined}
+        saveCharacter={making.forChar?.id ?? characterHint}
       />
     );
   const many = items.length > 1;
@@ -513,6 +523,9 @@ export default function Lightbox({
           {trend && making.ready && <CopyButton m={making} onClick={() => setSheet(true)} />}
           {/* ST1 (2026-10-17): Do manually in the Studio — the clip and the For character, nothing asked, nothing spent */}
           {trend && manualTarget && <DoManuallyRow target={manualTarget} forChar={making.forChar} />}
+          {/* SV1: Save to… (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove from folder */}
+          {trend && saved && <SaveToRow key={`sv:${item.id}`} itemId={item.id} characterId={making.forChar?.id ?? characterHint} onSaved={saved.onSaved} />}
+          {trend && saved?.inOf && <SavedInRows key={`in:${item.id}`} itemId={item.id} ctx={saved} />}
           <button type="button" className={`dl${trend && making.ready ? " ol" : ""}`} onClick={download}>
             <Svg size={12} d={I_DOWN} sw={2.2} />
             {LB_COPY.download}

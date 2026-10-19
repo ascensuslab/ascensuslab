@@ -8,6 +8,7 @@ import Editor from "@/components/workflows/editor/Editor";
 import ReuseFrom from "@/components/run/ReuseFrom";
 import "@/components/workflows/editor/editor.css";
 import "@/components/workflows/editor/hairline-editor.css";
+import "@/components/saved/saved.css"; // SV1: Save to… / the Saved clip source
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

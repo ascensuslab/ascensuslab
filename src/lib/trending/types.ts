@@ -82,6 +82,9 @@ export type TrendingItem = {
   /** our copies of it (round 9, docs/TRENDING_HUB_PLAN.md "The contract" — H2 fills it from trending_copies): per
    *  character, the run that copies it and where it is. The tile draws Queued / Done from it (H1); absent = none. */
   copies?: TrendingCopy[];
+  /** SV1 (2026-10-19, docs/SAVED.md): how many of the user's Saved folders hold it (the tile's bookmark mark — the
+   *  answers fill it from saved_items, src/lib/saved/store.ts withSaved); absent = none */
+  saved?: number;
 };
 
 /** One reel queued from Trending for one character (H2, trending_copies — phase-ba): `run_id` = the child run that makes

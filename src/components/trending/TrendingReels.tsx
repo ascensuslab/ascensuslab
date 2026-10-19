@@ -21,6 +21,9 @@
 // 6, 6), the region code moved to left 34 (the phone 36); a selected tile wears `inset 0 0 0 2px var(--m-ink)` over the
 // media; a click toggles the reel instead of opening the lightbox (hover play still works); carousels drop to opacity
 // .45 and cannot be selected (copying carousels is not in this round).
+// Saved (SV1, 2026-10-19): a reel in one of the user's Saved folders wears a small white bookmark under the duration
+// (right 8, top 30; tooltip "Saved" / "Saved in 2 folders"). The Saved tab's tiles can be dragged onto a folder (desktop,
+// mouse — `drag`): the cell is draggable and hands the page the reel's id.
 
 import { useState } from "react";
 import VideoStill from "@/components/ui/VideoStill";
@@ -61,9 +64,11 @@ export type TileProps = {
   onOpen?: (id: string) => void;
   onToggle?: (id: string) => void;
   onDownload?: (id: string) => void;
+  /** SV1: the Saved tab's drag onto a folder (desktop) */
+  onDragStart?: (id: string, e: React.DragEvent<HTMLDivElement>) => void;
 };
 
-export function ReelTileView({ t, id, media, square, phone, open, sound, library, select = false, selected = false, onOpen, onToggle, onDownload }: TileProps) {
+export function ReelTileView({ t, id, media, square, phone, open, sound, library, select = false, selected = false, onOpen, onToggle, onDownload, onDragStart }: TileProps) {
   const [hover, setHover] = useState(false);
   const [audible, setAudible] = useState(false);
   const [prog, setProg] = useState(0);
@@ -77,6 +82,8 @@ export function ReelTileView({ t, id, media, square, phone, open, sound, library
     <div
       className={`tr-cell${library ? " lib" : ""}${select ? " sel" : ""}${select && t.carousel ? " off" : ""}`}
       data-id={id}
+      draggable={onDragStart && !phone ? true : undefined}
+      onDragStart={onDragStart && !phone ? (e) => onDragStart(id, e) : undefined}
       onMouseEnter={
         phone
           ? undefined
@@ -130,6 +137,11 @@ export function ReelTileView({ t, id, media, square, phone, open, sound, library
           <span className="tr-dur">
             {playing && sound && <Svg d={audible ? SPEAKER_PATH.on : SPEAKER_PATH.off} size={13} sw={2} cls="spk" />}
             {t.corner}
+          </span>
+        )}
+        {t.saved > 0 && (
+          <span className="tr-bm" title={TR_COPY.savedTip(t.saved)} aria-label={TR_COPY.savedTip(t.saved)} data-saved-mark>
+            <Svg d="M6.5 3.5h11v17l-5.5-4-5.5 4z" size={phone ? 14 : 13} sw={2} />
           </span>
         )}
         {t.chip && (
@@ -205,7 +217,7 @@ export function ReelTileView({ t, id, media, square, phone, open, sound, library
 
 export type GridRow = { id: string; t: ReelTile; media: TileProps["media"] };
 
-export default function TrendingReels({ rows, cols, shape, phone, openKey, sound, library = false, select = false, selected, onOpen, onToggle, onDownload }: {
+export default function TrendingReels({ rows, cols, shape, phone, openKey, sound, library = false, select = false, selected, onOpen, onToggle, onDownload, onDragStart }: {
   rows: readonly GridRow[];
   /** the desktop's column count (9 · 8 · 7 · 6 · 5 · 4) */
   cols: number;
@@ -220,6 +232,8 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, sound
   onOpen: (id: string) => void;
   onToggle?: (id: string) => void;
   onDownload?: (id: string) => void;
+  /** SV1: the Saved tab's drag onto a folder */
+  onDragStart?: TileProps["onDragStart"];
 }) {
   const square = !phone && shape === "square";
   return (
@@ -240,6 +254,7 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, sound
           onOpen={onOpen}
           onToggle={onToggle}
           onDownload={onDownload}
+          onDragStart={onDragStart}
         />
       ))}
     </div>

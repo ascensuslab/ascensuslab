@@ -191,7 +191,7 @@ export default function RunPopover({
     );
   };
 
-  const bySource = (["Trending", "History", "Upload"] as Source[]).map((s) => ({ source: s, n: picks.filter((c) => c.source === s).length }));
+  const bySource = (["Trending", "Saved", "History", "Upload"] as Source[]).map((s) => ({ source: s, n: picks.filter((c) => c.source === s).length }));
   const notes = notesInput ? String(values[notesInput.key] ?? "") : "";
   const charRow = (big: boolean) =>
     (peopleInput || charInput) && (
@@ -242,7 +242,7 @@ export default function RunPopover({
               {picks.slice(0, 5).map((c) =>
                 c.thumb ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img key={c.id} src={c.source === "Trending" ? c.thumb : thumbUrl(c.thumb, 200)} onError={thumbFallback} alt="" />
+                  <img key={c.id} src={c.source === "Trending" || c.source === "Saved" ? c.thumb : thumbUrl(c.thumb, 200)} onError={thumbFallback} alt="" />
                 ) : (
                   <span key={c.id} className="blank" />
                 ),
@@ -398,7 +398,7 @@ export default function RunPopover({
                   {picks.slice(0, 5).map((c) =>
                     c.thumb ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img key={c.id} src={c.source === "Trending" ? c.thumb : thumbUrl(c.thumb, 200)} onError={thumbFallback} alt="" />
+                      <img key={c.id} src={c.source === "Trending" || c.source === "Saved" ? c.thumb : thumbUrl(c.thumb, 200)} onError={thumbFallback} alt="" />
                     ) : (
                       <span key={c.id} className="blank" />
                     ),

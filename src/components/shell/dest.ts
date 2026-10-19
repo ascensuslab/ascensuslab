@@ -2,11 +2,12 @@
 // Hairline README "History — Runs merged in"). Pure, shared by the desktop strip (Strip.tsx) and the phone kit.
 // ST1 (2026-10-17 — round 10 CHANGES §1, Daniel's pick "next to Feed"): the Studio sits second; the Agent tab is gone —
 // its reviews live at /reviews (slice R2), which lights History, and old /agent links do too.
+// SV1 (2026-10-19, docs/SAVED.md): Saved — the user's own folders of agency reels — sits between Trending and History.
 
-export type StripDest = "feed" | "studio" | "workflows" | "playground" | "characters" | "trending" | "history";
+export type StripDest = "feed" | "studio" | "workflows" | "playground" | "characters" | "trending" | "saved" | "history";
 
 /** The tabs, in the strip's order (round 10 CHANGES §1: Feed · Studio · Workflows · Playground · Characters · Trending ·
- *  History). */
+ *  History; SV1 adds Saved after Trending). */
 export const STRIP_TABS: { dest: StripDest; label: string; href: string }[] = [
   { dest: "feed", label: "Feed", href: "/feed" },
   { dest: "studio", label: "Studio", href: "/studio" },
@@ -14,6 +15,7 @@ export const STRIP_TABS: { dest: StripDest; label: string; href: string }[] = [
   { dest: "playground", label: "Playground", href: "/playground" }, // U4 (2026-10-12): /models redirects here
   { dest: "characters", label: "Characters", href: "/characters" },
   { dest: "trending", label: "Trending", href: "/trending" },
+  { dest: "saved", label: "Saved", href: "/saved" }, // SV1 (2026-10-19)
   { dest: "history", label: "History", href: "/history" },
 ];
 
@@ -44,6 +46,7 @@ export function destOf(path: string): StripDest | null {
   if (under(p, "/models") || under(p, "/playground")) return "playground";
   if (under(p, "/characters")) return "characters";
   if (under(p, "/trending")) return "trending";
+  if (under(p, "/saved")) return "saved";
   if (under(p, "/history") || under(p, "/runs") || under(p, "/reviews") || under(p, "/agent")) return "history";
   return null;
 }

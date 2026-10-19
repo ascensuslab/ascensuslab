@@ -6,13 +6,17 @@
 // the image at 1, the 14 px tick badge; not picked: .4), the length bottom-left ("0:12"; "1:05" from 60 s), the
 // tooltip "{s} s · ≈ ${cost}". Upload = a drop zone + a file input (up to 50; the presign upload). The pools live in
 // usePickerPools (the Editor holds them, so a closed popover keeps its picks). Counts only — no spinner.
+// SV1 (2026-10-19): a Saved source (the user's Saved reels) with a folder menu beside the switch (All saved · each folder —
+// a folder shows its subfolders' reels too); a pick is the reel's trending id, copied at Run like a Trending pick.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readVideoMeta } from "@/components/ui/VideoStill";
 import Segmented from "@/components/shell/Segmented";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { readHistory, readTrending, startUpload, type PoolClip } from "./clipSources";
+import { readHistory, readSaved, readTrending, startUpload, type PoolClip } from "./clipSources";
+import { useSavedTree } from "@/components/saved/useSaved";
+import { folderChoicesOf, folderSetOf } from "@/components/saved/savedView";
 import { POP_WORDS, SOURCES, pickMeta, tileClock, tileTip, type Source } from "./popoverView";
 
 /** the most clips one run takes from the picker (the upload's 50, the batch route's own cap is higher) */
@@ -21,8 +25,9 @@ export const PICK_MAX = 50;
 export type PickerPools = {
   source: Source;
   setSource: (s: Source) => void;
-  pool: Record<Source, PoolClip[] | null>;
-  errors: Record<Source, string | null>;
+  /** Saved is optional in the type (SV1 — a pool built before it, e.g. a golden's, still fits); usePickerPools sets it */
+  pool: Record<Exclude<Source, "Saved">, PoolClip[] | null> & { Saved?: PoolClip[] | null };
+  errors: Record<Exclude<Source, "Saved">, string | null> & { Saved?: string | null };
   /** picked ids, in the order they were picked (the run walks them in grid order — orderedPicks) */
   picked: string[];
   toggle: (id: string) => void;
@@ -36,20 +41,24 @@ export type PickerPools = {
   setSeconds: (id: string, s: number) => void;
   /** every clip by id (all sources) */
   byId: Map<string, PoolClip>;
+  /** SV1: the Saved source's folder (null / absent = All saved) */
+  savedFolder?: string | null;
+  setSavedFolder?: (id: string | null) => void;
 };
 
 export function usePickerPools(): PickerPools {
   const [source, setSource] = useState<Source>("Trending");
-  const [pool, setPool] = useState<Record<Source, PoolClip[] | null>>({ Trending: null, History: null, Upload: [] });
-  const [errors, setErrors] = useState<Record<Source, string | null>>({ Trending: null, History: null, Upload: null });
+  const [pool, setPool] = useState<Record<Source, PoolClip[] | null>>({ Trending: null, Saved: null, History: null, Upload: [] });
+  const [errors, setErrors] = useState<Record<Source, string | null>>({ Trending: null, Saved: null, History: null, Upload: null });
+  const [savedFolder, setSavedFolder] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const loading = useRef<Set<Source>>(new Set());
 
   // a source is read the first time it is shown
   useEffect(() => {
-    if (source === "Upload" || pool[source] !== null || loading.current.has(source)) return;
+    if (source === "Upload" || pool[source] != null || loading.current.has(source)) return;
     loading.current.add(source);
-    const read = source === "Trending" ? readTrending() : readHistory();
+    const read = source === "Trending" ? readTrending() : source === "Saved" ? readSaved() : readHistory();
     read
       .then((list) => setPool((p) => ({ ...p, [source]: mergeGiven(p[source], list) })))
       .catch((e: unknown) => {
@@ -110,7 +119,7 @@ export function usePickerPools(): PickerPools {
     }
   }, [setSeconds]);
 
-  return { source, setSource, pool, errors, picked, toggle, all, none, keep, give, upload, setSeconds, byId };
+  return { source, setSource, pool, errors, picked, toggle, all, none, keep, give, upload, setSeconds, byId, savedFolder, setSavedFolder };
 }
 
 /** given clips first (a hand-off), then the read list without them */
@@ -125,6 +134,22 @@ export function orderedPicks(p: Pick<PickerPools, "pool" | "picked">): PoolClip[
   const out: PoolClip[] = [];
   for (const s of SOURCES) for (const c of p.pool[s] ?? []) if (p.picked.includes(c.id)) out.push(c);
   return out;
+}
+
+const srcLabel = (s: Source) => (s === "Trending" ? POP_WORDS.trending : s === "Saved" ? POP_WORDS.saved : s === "History" ? POP_WORDS.history : POP_WORDS.upload);
+
+/** SV1: the Saved source's folder menu (All saved · each folder, indented by level) */
+function SavedFolderSelect({ value, onChange, choices, phone }: { value: string | null; onChange: (id: string | null) => void; choices: { id: string; label: string; level: number }[]; phone: boolean }) {
+  return (
+    <select className={`hw-svfold${phone ? " ph" : ""}`} aria-label="Saved folder" value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} data-saved-folder>
+      <option value="">{POP_WORDS.allSaved}</option>
+      {choices.map((c) => (
+        <option key={c.id} value={c.id}>
+          {`${"\u00a0\u00a0".repeat(c.level - 1)}${c.label}`}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 export default function ClipPicker({
@@ -142,7 +167,10 @@ export default function ClipPicker({
   phone?: boolean;
 }) {
   const { source, pool } = pools;
-  const list = pool[source];
+  const savedTree = useSavedTree();
+  const sTree = savedTree.folders ?? [];
+  const sf = pools.savedFolder ?? null;
+  const list = source === "Saved" && sf && pool.Saved ? pool.Saved.filter((c) => folderSetOf(sTree, c.folders ?? []).includes(sf)) : pool[source];
   const sent = (c: PoolClip) => (c.seconds === null ? 0 : capSeconds ? Math.min(c.seconds, capSeconds) : c.seconds);
   const picks = orderedPicks(pools);
   const total = picks.reduce((a, c) => a + Math.round(sent(c)), 0);
@@ -171,17 +199,19 @@ export default function ClipPicker({
               {POP_WORDS.none}
             </button>
           </div>
-          <Segmented label="Source" size={36} fill value={source} onChange={(k) => pools.setSource(k as Source)} items={SOURCES.map((x) => ({ key: x, label: x === "Trending" ? POP_WORDS.trending : x === "History" ? POP_WORDS.history : POP_WORDS.upload }))} />
+          <Segmented label="Source" size={36} fill value={source} onChange={(k) => pools.setSource(k as Source)} items={SOURCES.map((x) => ({ key: x, label: srcLabel(x) }))} />
+          {source === "Saved" && sTree.length > 0 && <SavedFolderSelect value={sf} onChange={(id) => pools.setSavedFolder?.(id)} choices={folderChoicesOf(sTree)} phone />}
         </div>
       ) : (
       <div className="hw-pick-head">
         <b>{POP_WORDS.clips}</b>
         <span className="meta">{pickMeta(picks.length, (list?.length ?? 0) + picks.filter((c) => c.source !== source).length, total)}</span>
         <span className="sp" />
+        {source === "Saved" && sTree.length > 0 && <SavedFolderSelect value={sf} onChange={(id) => pools.setSavedFolder?.(id)} choices={folderChoicesOf(sTree)} phone={false} />}
         <span className="hw-srcseg" role="tablist">
           {SOURCES.map((s) => (
             <button key={s} type="button" role="tab" aria-selected={s === source} className={s === source ? "on" : ""} onClick={() => pools.setSource(s)}>
-              {s === "Trending" ? POP_WORDS.trending : s === "History" ? POP_WORDS.history : POP_WORDS.upload}
+              {srcLabel(s)}
             </button>
           ))}
         </span>
@@ -224,7 +254,7 @@ export default function ClipPicker({
               onClick={() => pools.toggle(c.id)}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {c.thumb && <img src={c.source === "Trending" ? c.thumb : thumbUrl(c.thumb, 200)} onError={thumbFallback} alt="" loading="lazy" draggable={false} />}
+              {c.thumb && <img src={c.source === "Trending" || c.source === "Saved" ? c.thumb : thumbUrl(c.thumb, 200)} onError={thumbFallback} alt="" loading="lazy" draggable={false} />}
               {on && (
                 <span className="tick" aria-hidden>
                   <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round">

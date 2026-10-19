@@ -25,10 +25,10 @@ export const TAB_BAR: { tab: PhoneTab; label: string; href: string; d: string }[
   { tab: "characters", label: "Characters", href: "/characters", d: "M12 5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z M5 20c1.2-3.6 3.8-5.5 7-5.5s5.8 1.9 7 5.5" },
 ];
 
-/** The tab a strip destination lights on the phone (Trending → Feed, Playground → Workflows); null = none. */
+/** The tab a strip destination lights on the phone (Trending and Saved → Feed — SV1, Playground → Workflows); null = none. */
 export function phoneTabOf(dest: StripDest | null, pushed = false): PhoneTab | null {
   if (pushed) return null; // a pushed screen (Costs) lights no tab (P-Costs.dc.html)
-  if (dest === "feed" || dest === "trending") return "feed";
+  if (dest === "feed" || dest === "trending" || dest === "saved") return "feed";
   if (dest === "workflows" || dest === "playground") return "workflows";
   return dest;
 }

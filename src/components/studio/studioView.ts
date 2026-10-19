@@ -45,7 +45,7 @@ export const STUDIO_COPY = {
   trimmed: (cap: number) => `The clip was trimmed to ${cap} s. The original stays as it is.`,
   allIn: (s: number, model: string, cap: number) => `All ${s} s go in. ${model} takes up to ${cap} s.`,
   noClip: "No clip yet",
-  noClipLine: "Trending · Library · History · Upload. Wan 3.0 takes up to 14 s.",
+  noClipLine: "Trending · Saved · Library · History · Upload. Wan 3.0 takes up to 14 s.",
   preparingClip: "Copying the clip…",
   clipFailed: (why: string) => `The clip could not be brought in: ${why}`,
   // §3.2 her pictures
@@ -98,14 +98,15 @@ export const STUDIO_COPY = {
   modelSwitched: (from: string, to: string, price: string) => `Written for ${from}. Prepare again for ${to} (${price}), or edit it yourself.`,
   // §3.6 the clip picker
   pickerTitle: "Clip",
-  sources: ["Trending", "Library", "History", "Upload"] as const,
+  // SV1 (2026-10-19): Saved beside Trending — the user's Saved reels, a folder menu over the grid
+  sources: ["Trending", "Saved", "Library", "History", "Upload"] as const,
   pickerSubTrending: (name: string | null) => (name ? `Not made yet for ${name} · newest first` : "newest first"),
   pickerSub: "newest first",
   pickerFoot: "Wan 3.0 takes up to 14 s: a longer clip is trimmed from the start, as a copy. Seedance 2.5 takes up to 30 s.",
   cancel: "Cancel",
   useClip: "Use this clip",
   /** not drawn: an empty source */
-  pickerEmpty: { Trending: "No reels left to make for her.", Library: "No clips in the Library.", History: "No clips in History yet.", Upload: "Drop a clip here, or choose one." } as Record<string, string>,
+  pickerEmpty: { Trending: "No reels left to make for her.", Saved: "No saved reels here yet — Save to… on any reel in Trending.", Library: "No clips in the Library.", History: "No clips in History yet.", Upload: "Drop a clip here, or choose one." } as Record<string, string>,
   uploadChoose: "Choose a file",
   // §3.7 the slot menu
   ofHers: (n: number) => `${n} of hers`,

@@ -418,7 +418,7 @@ check("H the size field says what empty means", [fieldSpecOf(byKey(IMAGE, "megap
   check("P the copy", [pv.popTitle("Wan 3.0 · one call"), pv.subtitle("Elena · red tee · 720p", false), pv.subtitle("Elena · red tee · 720p", true), pv.subtitle(null, false), pv.POP_WORDS.changeInLibrary, pv.POP_WORDS.changeInputs, pv.POP_WORDS.saveAsPreset], [
     "Run Wan 3.0 · one call", "Preset · Elena · red tee · 720p", "Preset · Elena · red tee · 720p · edited", "No preset", "Change in the Library", "Change inputs", "Save as preset",
   ]);
-  check("P the source switch + bulk pick", [pv.SOURCES.join(" · "), pv.POP_WORDS.all, pv.POP_WORDS.none], ["Trending · History · Upload", "All", "None"]);
+  check("P the source switch + bulk pick (SV1: Saved beside Trending)", [pv.SOURCES.join(" · "), pv.POP_WORDS.all, pv.POP_WORDS.none], ["Trending · Saved · History · Upload", "All", "None"]);
   check("P lengths: under 60 s \"{s} s\", from 60 s \"{m} min {s} s\"", [pv.lengthWords(0), pv.lengthWords(59.6), pv.lengthWords(249), pv.lengthWords(338)], ["0 s", "1 min 0 s", "4 min 9 s", "5 min 38 s"]);
   check("P tile clocks (0:SS; m:ss from 60 s — open point 18)", [pv.tileClock(12), pv.tileClock(9.4), pv.tileClock(65), pv.tileClock(132)], ["0:12", "0:09", "1:05", "2:12"]);
   check("P the picker meta, the sub-line (1 → \"1 clip\"), the clips value", [pv.pickMeta(21, 36, 249), pv.subLine(28, 338), pv.subLine(1, 12), pv.subLine(0, 0), pv.clipsValue([{ source: "Trending", n: 28 }]), pv.clipsValue([{ source: "Trending", n: 20 }, { source: "History", n: 8 }, { source: "Upload", n: 0 }])], [

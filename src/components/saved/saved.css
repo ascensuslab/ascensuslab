@@ -1,0 +1,153 @@
+/* Saved (slice SV1, 2026-10-19 — opus5-changes/2026-10-19-saved/BRIEF.md; docs/SAVED.md). Built on Trending's bands
+   (trending.css: .tr-heads / .tr-h1 / .tr-h2 / .tr-scroll / the grid) and the Library window's tree (library.css:
+   .lib-frow, .lib-newf). The prefix is svd- (the Studio owns sv-). Glass order: -webkit- before the plain one. */
+
+/* ── the page: the pane (260) and the grid beside it ── */
+.svd-tree{position:fixed;left:0;top:145px;bottom:0;width:260px;z-index:4;box-sizing:border-box;display:flex;flex-direction:column;padding:10px 8px;
+  box-shadow:inset -1px 0 0 var(--m-edge);font-size:13px;line-height:normal;color:var(--m-ink)}
+.svd-tree .list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin}
+.svd-tree .lib-frow{gap:6px;padding:0 4px 0 2px;color:var(--m-ink)}
+.svd-tree .lib-frow .k{flex:none;font-size:12px;font-weight:500;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.svd-tree .lib-frow .ic{flex:none;color:var(--m-mute)}
+.svd-tree .lib-frow .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svd-cv{appearance:none;width:16px;height:22px;flex:none;border:0;padding:0;background:transparent;color:var(--m-mute);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.svd-cv svg{transition:transform .12s}
+span.svd-cv{cursor:default}
+.svd-frow{position:relative}
+.svd-frow .svd-pick{appearance:none;flex:1;min-width:0;height:100%;border:0;padding:0;background:transparent;display:flex;align-items:center;gap:8px;text-align:left;
+  font:inherit;color:inherit;cursor:pointer}
+.svd-frow.on .svd-pick{font-weight:600}
+.svd-dots{appearance:none;width:24px;height:24px;flex:none;border:0;border-radius:4px;padding:0;background:transparent;color:var(--m-mute);display:flex;
+  align-items:center;justify-content:center;cursor:pointer;opacity:0}
+.svd-frow:hover .svd-dots,.svd-frow.on .svd-dots,.svd-frow.menu .svd-dots,.svd-dots:focus-visible{opacity:1}
+.svd-dots:hover{background:var(--m-glass-3);color:var(--m-ink)}
+.svd-frow.over{background:var(--m-sel);box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.svd-field{margin-top:0}
+.svd-terr{padding:4px 8px;font-size:12px;line-height:1.4;color:var(--m-red)}
+.svd-menu>button.danger{color:var(--m-red)}
+.svd-menu>button[aria-disabled="true"]{opacity:.4;cursor:default}
+.svd-confirm{width:260px;padding:8px 6px 4px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px}
+.svd-confirm p{margin:0;font-size:12.5px;line-height:1.45;color:var(--m-ink);text-wrap:pretty}
+.svd-confirm p.er{color:var(--m-red)}
+.svd-confirm .bt{display:flex;justify-content:flex-end;gap:8px}
+
+.tr-scroll.svd-scroll{left:260px}
+
+/* header row 1: Saved / Anna / walking reels · the meta */
+.svd-crumb{display:flex;align-items:center;gap:6px;min-width:0;font-size:15px;font-weight:600;white-space:nowrap}
+.svd-crumb .t{appearance:none;border:0;padding:0;background:transparent;font:inherit;font-size:15px;font-weight:600;color:var(--m-ink);cursor:default}
+.svd-crumb .t.up{color:var(--m-mute);font-weight:500;cursor:pointer}
+.svd-crumb .t.up:hover{color:var(--m-ink)}
+.svd-crumb .c{display:flex;align-items:center;gap:6px;min-width:0}
+.svd-crumb .sl{color:var(--m-faint);font-weight:400}
+.svd-crumb .p{color:var(--m-mute);font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.svd-crumb .h{overflow:hidden;text-overflow:ellipsis;max-width:320px}
+
+/* Include subfolders: a small checkbox toggle (the row's 28 px) */
+.svd-sub{appearance:none;height:28px;flex:none;padding:0 9px 0 7px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:var(--m-mute);cursor:pointer;white-space:nowrap}
+.svd-sub .bx{width:13px;height:13px;flex:none;box-sizing:border-box;border-radius:3px;box-shadow:inset 0 0 0 1.5px currentColor;display:flex;align-items:center;justify-content:center}
+.svd-sub.on{color:var(--m-ink);font-weight:600;background:var(--m-glass-3);box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.svd-sub.on .bx{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
+
+/* the empty states */
+.svd-empty{padding:48px 24px;display:flex;flex-direction:column;align-items:flex-start;gap:14px;max-width:460px}
+.svd-empty p{margin:0;font-size:14px;line-height:1.5;color:var(--m-mute);text-wrap:pretty}
+
+/* buttons */
+.svd-ol,.svd-pri{appearance:none;height:30px;flex:none;padding:0 12px;border:0;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  font-family:inherit;font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap}
+.svd-ol{background:transparent;color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.svd-ol:hover{background:var(--m-glass-2)}
+.svd-pri{background:var(--m-btn);color:var(--m-on-btn);font-weight:600}
+.svd-pri[aria-disabled="true"]{opacity:.4;cursor:default}
+.svd-pri.danger{background:var(--m-red);color:#fff}
+
+/* ── the picker (Save to… / Move to…) — the popup glass, portalled ── */
+.svd-pscrim{appearance:none;position:fixed;inset:0;z-index:69;border:0;padding:0;margin:0;background:transparent;cursor:default}
+.svd-pop{position:fixed;z-index:70;box-sizing:border-box;border-radius:8px;overflow:hidden;display:flex;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
+.svd-picker{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+.svd-picker .hd{height:40px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.svd-picker .hd .t{font-size:13.5px;font-weight:600}
+.svd-picker .hd .n{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.svd-picker .sr{height:30px;flex:none;margin:8px 10px 4px;padding:0 8px;box-sizing:border-box;border-radius:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;
+  align-items:center;gap:6px;color:var(--m-mute)}
+.svd-picker .sr:focus-within{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.svd-picker .sr input{appearance:none;flex:1;min-width:0;height:100%;border:0;padding:0;background:transparent;font:inherit;font-size:12.5px;color:var(--m-ink);outline:none}
+.svd-picker .sr input::placeholder{color:var(--m-faint)}
+.svd-picker .ls{flex:1;min-height:0;overflow:auto;padding:4px 6px;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin}
+.svd-picker .rw{height:30px;flex:none;display:flex;align-items:center;gap:2px;border-radius:5px;padding-right:6px}
+.svd-picker .rw:hover{background:var(--m-glass-2)}
+.svd-picker .rw.on{background:var(--m-sel)}
+.svd-picker .rw.on .nm{font-weight:600}
+.svd-picker button.rw{appearance:none;border:0;background:transparent;font:inherit;color:inherit;cursor:pointer;text-align:left;gap:8px}
+.svd-picker button.rw.on{background:var(--m-sel)}
+.svd-picker .rw .pk{appearance:none;flex:1;min-width:0;height:100%;border:0;padding:0;background:transparent;display:flex;align-items:center;gap:8px;font:inherit;
+  color:inherit;text-align:left;cursor:pointer}
+.svd-picker .rw .ic{flex:none;color:var(--m-mute)}
+.svd-picker .rw .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svd-picker .rw .ct{flex:none;font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.svd-picker .rw .al{flex:none;display:flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;color:var(--m-mute)}
+.svd-picker .rw.off .pk{cursor:default}
+.svd-picker .rw.off .nm{color:var(--m-mute)}
+.svd-picker .em{padding:10px 8px;font-size:12.5px;color:var(--m-mute)}
+.svd-picker .nf{appearance:none;height:30px;flex:none;margin-top:4px;padding:0 8px;border:0;border-radius:5px;background:transparent;display:flex;align-items:center;gap:8px;
+  font:inherit;font-size:12.5px;color:var(--m-mute);cursor:pointer;box-sizing:border-box}
+.svd-picker .nf:hover{background:var(--m-glass-2);color:var(--m-ink)}
+.svd-picker .nf .in{color:var(--m-faint)}
+.svd-picker .nf.field{background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);cursor:text;color:var(--m-mute)}
+.svd-picker .nf input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:12.5px;color:var(--m-ink)}
+.svd-picker .ft{height:48px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.svd-picker .ft .er{flex:1;min-width:0;font-size:11.5px;line-height:1.35;color:var(--m-red);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+
+/* ── the lightbox's rows (Lightbox's .lb-panel .dl.ol look; the phone sheet's .ol.big) ── */
+.lb-panel .dl.svd-save,.lb-panel .dl.svd-move,.lb-panel .dl.svd-rm{font-weight:500}
+.lb-panel .dl.svd-save svg,.lb-panel .dl.svd-move svg{opacity:.8}
+.lb-panel .dl.svd-rm{color:var(--m-mute)}
+.lb-panel .dl.svd-rm:hover{color:var(--m-red)}
+.lb-panel .dl.svd-rm[aria-disabled="true"]{opacity:.5;cursor:default}
+.lb-panel .kv.svd-in .v{max-width:170px;font-weight:600}
+.svd-done{margin:-2px 8px 8px;font-size:11.5px;line-height:1.45;color:var(--m-mute)}
+.svd-done a{color:var(--m-ink);text-decoration:underline;text-underline-offset:2px}
+.svd-done.ph{margin:-4px 2px 4px;font-size:13px}
+.plb-root .plb-sheet .ol.svd-save,.plb-root .plb-sheet .ol.svd-move{gap:0}
+.plb-root .plb-sheet .ol.svd-rm{color:var(--m-mute)}
+
+/* the phone's action-bar icon buttons (48 × 48) */
+.tr-abar .clr.svd-ib{width:48px;padding:0;display:flex;align-items:center;justify-content:center}
+
+@media (max-width:700px){
+  .tr-scroll.svd-scroll{left:0}
+  .svd-psub{padding-left:6px}
+  .svd-fbtn{appearance:none;height:44px;min-width:0;max-width:220px;padding:0 8px;border:0;background:transparent;display:flex;align-items:center;gap:7px;
+    font:inherit;font-size:15px;font-weight:600;color:var(--m-ink);cursor:pointer}
+  .svd-fbtn .l{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .svd-fbtn svg:last-child{flex:none;color:var(--m-mute)}
+  /* the folder sheet: the pane, unfixed, its rows at 44 */
+  .svd-psheet .svd-tree{position:static;width:auto;padding:0;box-shadow:none;font-size:15px}
+  .svd-psheet .svd-tree .lib-frow{height:44px}
+  .svd-psheet .svd-dots{opacity:1;width:36px;height:36px}
+  .svd-psheet .lib-newf{height:44px;font-size:15px}
+  .svd-psheet .lib-newf input{font-size:16px}
+  .svd-sub.ph{height:44px;font-size:14px;padding:0 12px 0 10px}
+  .svd-picker.ph{gap:4px}
+  .svd-picker.ph .sr{height:44px;margin:0}
+  .svd-picker.ph .sr input{font-size:16px}
+  .svd-picker.ph .ls{padding:4px 0}
+  .svd-picker.ph .rw{height:44px;font-size:15px}
+  .svd-picker.ph .nf{height:44px;font-size:15px}
+  .svd-picker.ph .nf input{font-size:16px}
+  .svd-picker.ph .ft{height:auto;padding:8px 0 0;box-shadow:none}
+  .svd-picker.ph .ft .svd-pri{height:48px;flex:1;font-size:15px}
+  .svd-empty{padding:28px 16px}
+}
+
+/* a sheet opened from inside the phone lightbox (z 40) sits over it */
+.hl-sheet:has(> .body > .svd-picker){z-index:61}
+.hl-sheet-scrim:has(+ .hl-sheet > .body > .svd-picker){z-index:60}
+
+/* the clip pickers' Saved folder menu (the run popover's Change inputs, the Studio's Clip picker) */
+.hw-svfold,.svd-cfold{appearance:none;height:26px;max-width:200px;flex:none;padding:0 22px 0 8px;border:0;border-radius:5px;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 7px center;
+  font-family:inherit;font-size:12px;color:var(--m-ink);cursor:pointer;text-overflow:ellipsis}
+.hw-svfold.ph,.svd-cfold.ph{height:36px;max-width:none;width:100%;margin-top:8px;font-size:16px}

@@ -418,6 +418,10 @@ Read-only toward the agency.
 The lightbox's `Do manually in the Studio` (under Copy this reel…; the phone's details sheet) opens
 `/studio?mode=video&reel=<id>&for=<character>` — it asks nothing (a carousel post → Carousel mode); see docs/STUDIO.md.
 
+## Saved (SV1, 2026-10-19)
+`Save to…` in the lightbox (under Do manually) and on the set bar puts reels into the user's own folders — pointers to these
+rows, nothing copied; a saved reel's tile wears a bookmark (the answers' `saved` count). The tab, the picker, the MCP: docs/SAVED.md.
+
 ## Open
 Adam: confirm the `models_done` PATCH contract; make `not_done_by` filter (ours is behind `NOT_DONE_BY_FILTER = false`);
 CORS on the media host (then zips go direct, no copy); who/when a mark was made; profiles "mark as posted" per model.

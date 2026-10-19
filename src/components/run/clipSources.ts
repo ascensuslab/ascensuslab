@@ -9,6 +9,9 @@
 //   History  — the account's own clips: its finished video outputs (generations, RLS select-own, the newest 60) and
 //              the clips its runs were made from (a Wan row's job clip, an upscale's source) — already on our storage;
 //   Upload   — the presign upload (uploadClient.uploadFile), drop or choose, up to 50; a video gets its poster there.
+//   Saved    — SV1 (2026-10-19, docs/SAVED.md): the user's Saved reels (GET /api/saved/items — every folder), a tile = the
+//              reel's poster + its length, `folders` = the folders it sits in (+ their ancestors) for the picker's folder
+//              menu; picking one = its trending id, copied at Run exactly as a Trending pick (the copy on demand runs).
 // A clip over the graph's Measure cap is cut to its first seconds before the run (/api/video/trim — the Run sheet's
 // rule, up to the trim route's 30 s).
 
@@ -31,8 +34,10 @@ export type PoolClip = {
   url: string | null;
   /** its length in seconds; null = not known yet (read from the file) */
   seconds: number | null;
-  /** a Trending reel's item id (the copy route re-reads it by id — the client never sends its URL) */
+  /** a Trending reel's item id (the copy route re-reads it by id — the client never sends its URL) — Saved's too */
   trendingId?: string;
+  /** Saved: the folders it sits in, with their ancestors (the folder menu filters by them) */
+  folders?: string[];
   /** an upload still going (counts only — no spinner) */
   busy?: boolean;
   error?: string | null;
@@ -51,6 +56,28 @@ export async function readTrending(limit = 50): Promise<PoolClip[]> {
     const m = it.media?.[0];
     if (!m || m.kind !== "video") continue;
     out.push({ id: `tr:${it.id}`, source: "Trending", thumb: m.poster_url || null, url: null, seconds: m.duration_seconds && m.duration_seconds > 0 ? m.duration_seconds : null, trendingId: it.id });
+  }
+  return out;
+}
+
+/** SV1: the Saved reels (every folder, saved newest first) — the folders each sits in come with it */
+export async function readSaved(): Promise<PoolClip[]> {
+  const res = await fetch("/api/saved/items?limit=500", { cache: "no-store" });
+  const b = (await res.json().catch(() => null)) as { entries?: { item: TrendingItem; saves: { folder_id: string }[] }[]; error?: string } | null;
+  if (!res.ok || !b || !Array.isArray(b.entries)) throw new Error(b?.error ?? `HTTP ${res.status}`);
+  const out: PoolClip[] = [];
+  for (const e of b.entries) {
+    const m = e.item.media?.[0];
+    if (!m || m.kind !== "video") continue;
+    out.push({
+      id: `sv:${e.item.id}`,
+      source: "Saved",
+      thumb: m.poster_url || null,
+      url: null,
+      seconds: m.duration_seconds && m.duration_seconds > 0 ? m.duration_seconds : null,
+      trendingId: e.item.id,
+      folders: e.saves.map((s) => s.folder_id),
+    });
   }
   return out;
 }

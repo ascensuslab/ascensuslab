@@ -510,5 +510,48 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(l) readProfile passes account_types through (only when sent)", [readProfile({ handle: "a", account_types: [{ id: T1, name: "x" }] })?.account_types, "account_types" in (readProfile({ handle: "a" }) ?? {})], [[{ id: T1, name: "x" }], false]);
 }
 
+// (m) Saved (SV1, 2026-10-19 — opus5-changes/2026-10-19-saved/BRIEF.md §3): the tile's bookmark, the set bar's Save to…,
+//     the phone's bookmark button, the picker's parts
+{
+  const SB = await import("@/components/saved/SetButtons");
+  const SP = await import("@/components/saved/SavePicker");
+  const noop = () => {};
+  const strip = (x: string) => x.replace(/<svg[\s\S]*?<\/svg>/g, "");
+  const savedRow = { ...qRows[0], item: { ...qRows[0].item, saved: 2 } };
+  const one = { ...qRows[0], item: { ...qRows[0].item, saved: 1 } };
+  check("(m) tileOf: saved = how many folders hold it (0 when the answer has none)", [tileOf(savedRow, elena, chars).saved, tileOf(one, elena, chars).saved, tileOf(qRows[0], elena, chars).saved], [2, 1, 0]);
+  const bm = tileHtml(savedRow);
+  check("(m) the bookmark on the media: white, under the duration, its tooltip ('Saved in 2 folders' / 'Saved')", [
+    /<span class="tr-bm" title="Saved in 2 folders" aria-label="Saved in 2 folders" data-saved-mark="true"><svg[^>]*><path d="M6\.5 3\.5h11v17l-5\.5-4-5\.5 4z"><\/path><\/svg><\/span>/.test(bm),
+    /class="tr-bm" title="Saved"/.test(tileHtml(one)), /class="tr-bm"/.test(tileHtml(qRows[0])), /class="tr-bm"/.test(tileHtml(savedRow, { phone: true })),
+  ], [true, true, false, true]);
+  check("(m) a tile is draggable only with onDragStart (the Saved tab) and never on the phone", [
+    /^<div class="tr-cell" data-id="-100:20" draggable="true">/.test(renderToStaticMarkup(h(ReelTileView, { t: tileOf(qRows[0], elena, chars), id: qRows[0].item.id, media: null, square: false, phone: false, open: false, sound: false, library: false, onDragStart: noop }))),
+    /draggable/.test(renderToStaticMarkup(h(ReelTileView, { t: tileOf(qRows[0], elena, chars), id: qRows[0].item.id, media: null, square: false, phone: true, open: false, sound: false, library: false, onDragStart: noop }))),
+    /draggable/.test(bm),
+  ], [true, false, false]);
+  const sel = setBarOf(new Set([qRows[0].item.id]), qRows, qRows);
+  const bar = strip(renderToStaticMarkup(h(SetBar, { bar: sel, sheetOpen: false, price: null, onSelectAll: noop, onClear: noop, onCopy: noop, extra: h(SB.SetSaveButton, { n: 1, onClick: noop }) })));
+  check("(m) the set bar: Save to… after Clear, before Copy ids (the same underlined text button)", /data-clear="true">Clear<\/button><button type="button" class="ln" aria-disabled="false" title="Save this reel into one of your folders — a pointer, nothing is copied" data-set-save="true">Save to…<\/button><button type="button" class="ln"[^>]*data-copy-ids/.test(bar), true);
+  check("(m) Save to… disabled with nothing selected", /aria-disabled="true"[^>]*data-set-save="true">Save to…/.test(renderToStaticMarkup(h(SB.SetSaveButton, { n: 0, onClick: noop }))), true);
+  const pbar = strip(renderToStaticMarkup(h(PhoneSelBar, { n: 2, ids: "a\nb", price: null, onClear: noop, onCopy: noop, extra: h(SB.PhoneSetSaveButton, { n: 2, onClick: noop }) })));
+  check("(m) the phone's bar: Clear · the bookmark (48, aria 'Save to…') · Copy ids · Copy…", [...pbar.matchAll(/<button type="button" class="([^"]+)"[^>]*?(?:aria-label="([^"]+)")?[^>]*>/g)].map((m) => m[1]), ["clr", "clr svd-ib", "clr", "pri"]);
+  check("(m) the phone's bookmark is labelled", /class="clr svd-ib" aria-disabled="false" aria-label="Save to…" data-set-save="true"/.test(pbar), true);
+  const mv = strip(renderToStaticMarkup(h(SB.SetMoveButtons, { n: 2, onMove: noop, onRemove: noop })));
+  check("(m) the Saved tab's set verbs: Move to… · Remove (All saved: 'Remove from Saved')", [mv, />Remove from Saved</.test(renderToStaticMarkup(h(SB.SetMoveButtons, { n: 2, onMove: noop, onRemove: noop, removeLabel: "Remove from Saved" })))], [
+    '<button type="button" class="ln" aria-disabled="false" data-set-move="true">Move to…</button><button type="button" class="ln" aria-disabled="false" data-set-remove="true">Remove</button>', true,
+  ]);
+  check("(m) the phone's Saved bar leaves Copy ids out (noIds)", /data-copy-ids/.test(renderToStaticMarkup(h(PhoneSelBar, { n: 2, ids: "a", price: null, onClear: noop, onCopy: noop, noIds: true }))), false);
+  // the picker (the phone sheet renders on the server; the desktop popover is portalled — nothing before the browser)
+  const pk = renderToStaticMarkup(h(SP.default, { mode: { kind: "save", ids: ["-100:20"], characterId: null }, anchor: null, phone: true, onClose: noop, onDone: noop }));
+  check("(m) the picker (phone): 'Save to' sheet, the search 'Find a folder', New folder…, Save (disabled until a folder is picked), no price", [
+    /<section class="hl-sheet tall" aria-label="Save to">/.test(pk), /placeholder="Find a folder"/.test(pk), />New folder…<\/button>/.test(pk), /aria-disabled="true" data-picker-go="true">Save<\/button>/.test(pk), /\$/.test(pk),
+  ], [true, true, true, true, false]);
+  const pm = renderToStaticMarkup(h(SP.default, { mode: { kind: "move", groups: [{ from: "f1", ids: ["-100:20"] }] }, anchor: null, phone: true, onClose: noop, onDone: noop }));
+  check("(m) the picker (move): 'Move to', 'Move here'", [/aria-label="Move to"/.test(pm), />Move here<\/button>/.test(pm)], [true, true]);
+  check("(m) the desktop picker renders nothing on the server (portalled in the browser)", renderToStaticMarkup(h(SP.default, { mode: { kind: "save", ids: ["x"], characterId: null }, anchor: null, phone: false, onClose: noop, onDone: noop })), "");
+  check("(m) the words", [TR_COPY.savedTip(1), TR_COPY.savedTip(3)], ["Saved", "Saved in 3 folders"]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

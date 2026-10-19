@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { withCopies } from "@/lib/trending/copies";
+import { withSaved } from "@/lib/saved/store";
 import { TrendingSourceError, getSource } from "@/lib/trending/source";
 import { HANDLE_RE, NETWORK_RE } from "@/lib/trending/shape";
 import { TRENDING_MAX_LIMIT, type TrendingProfileReelsAnswer } from "@/lib/trending/types";
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ hand
       ...(Number.isInteger(limit) && limit >= 1 && limit <= TRENDING_MAX_LIMIT ? { limit } : {}),
     });
     if (!page) return NextResponse.json({ error: `@${handle} isn't a followed profile.` }, { status: 404 });
-    const answer: TrendingProfileReelsAnswer = { ...page, items: await withCopies(user.id, page.items), source: source.kind };
+    const answer: TrendingProfileReelsAnswer = { ...page, items: await withSaved(user.id, await withCopies(user.id, page.items)), source: source.kind };
     return NextResponse.json(answer);
   } catch (err) {
     if (err instanceof TrendingSourceError) return failed(err, err.status);

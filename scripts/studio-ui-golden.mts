@@ -1072,6 +1072,19 @@ section("Y the @ menu");
     '<div class="sv-tokmenu hl-pop" role="listbox" aria-label="References" data-token-menu="true"><button type="button" role="option" aria-selected="false" data-token-row="@Video1"><img src="clip.jpg" alt="" draggable="false"/><span class="t">@Video1</span><span class="w">the clip</span></button><button type="button" role="option" aria-selected="true" class="on" data-token-row="@Image1"><img src="t:https://storage.realstagram.ai/characters/57ca70db-0fd8-4c77-aaf6-28ac44cef6bb/b990f6fe-fa50-4ce7-a401-861e0102e6e4/refs/f23.png" alt="" draggable="false"/><span class="t">@Image1</span><span class="w">her face</span></button></div>');
 }
 
+// ── SV1 (2026-10-19): the clip picker's Saved tab ───────────────────────────────────────────────────────────────────
+section("SV1 the clip picker's Saved tab");
+{
+  const CP = comp(await import("@/components/studio/ClipPicker"));
+  check("SV1 the sources: Trending · Saved · Library · History · Upload; Saved's empty line", [SV.STUDIO_COPY.sources.join(" · "), SV.STUDIO_COPY.pickerEmpty.Saved], ["Trending · Saved · Library · History · Upload", "No saved reels here yet — Save to… on any reel in Trending."]);
+  const pk = renderToStaticMarkup(h(CP as never, { phone: true, anchor: null, character: null, current: null, onClose: () => {} } as never));
+  check("SV1 the picker's switch carries Saved second (the phone sheet renders on the server)", [...pk.matchAll(/data-src="([^"]+)"/g)].map((m) => m[1]), ["Trending", "Saved", "Library", "History", "Upload"]);
+  const src = readFileSync("src/components/studio/ClipPicker.tsx", "utf8");
+  check("SV1 Saved reads the user's Saved reels (readSaved), filters by the folder menu (with the ancestors), and a pick = the reel's id (takeReel)", [
+    src.includes("readSaved()"), src.includes("folderSetOf(sTree, t.folders ?? []).includes(folder)"), src.includes("data-saved-folder"), /if \(t\.reelId\) St\.takeReel\(t\.reelId\)/.test(src), src.includes("reelId: c.trendingId"),
+  ], [true, true, true, true, true]);
+}
+
 // ── Q ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("Q the files, the words");
 const gone = ["src/components/playground/useManual.ts", "src/components/playground/manualView.ts", "src/components/playground/ManualParts.tsx", "src/components/playground/SlotPicker.tsx", "src/lib/playground/prepare.ts", "src/app/api/playground/prepare/route.ts", "src/app/api/playground/clip/route.ts"];

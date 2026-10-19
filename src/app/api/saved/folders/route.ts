@@ -1,0 +1,71 @@
+import { NextRequest, NextResponse } from "next/server";
+import { requireUser, unauthorized } from "@/lib/apiRoute";
+import { createAdminClient } from "@/lib/supabase/server";
+import { ITEM_ID_RE } from "@/lib/trending/shape";
+import { readFolderCreate, readFolderDelete, readFolderPatch } from "@/lib/saved/model";
+import { createFolder, dbSaved, deleteFolder, holding, moveFolder, renameFolder, tree } from "@/lib/saved/store";
+import { bad, savedFail } from "@/lib/saved/route";
+
+// Saved · the folders (slice SV1, 2026-10-19 — docs/SAVED.md; the rules in src/lib/saved/model.ts). Session auth; the
+// service role writes, scoped to the user in code (src/lib/saved/store.ts).
+//   GET    [?items=<id>,<id>]          → { folders (nested, own / total counts), reels, folder_count, holding? }
+//                                         holding = folder id → how many of those items it already holds (the picker's
+//                                         "Already here")
+//   POST   { name, parent_id? }        → { id, path }                 (a sibling with that name → 409; deeper than 4 → 400)
+//   PATCH  { id, name } | { id, parent_id }  → { id, path }           (rename | move; parent_id null = the top level)
+//   DELETE ?id=&force=1                → { folders, unsaved }         (holding saves without force → 409; force deletes
+//                                                                      the POINTERS only — the reels stay on Trending)
+// The tables missing (phase-bg) → 503 { error, setup: true }.
+
+export async function GET(req: NextRequest) {
+  const user = await requireUser();
+  if (!user) return unauthorized();
+  const raw = req.nextUrl.searchParams.get("items");
+  const items = raw ? [...new Set(raw.split(",").map((s) => s.trim()).filter(Boolean))] : [];
+  if (items.length > 200 || items.some((i) => !ITEM_ID_RE.test(i))) return bad("items: up to 200 trending ids, comma-separated.");
+  try {
+    const db = dbSaved(createAdminClient());
+    const [t, h] = await Promise.all([tree(db, user.id), items.length ? holding(db, user.id, items) : Promise.resolve(null)]);
+    return NextResponse.json({ ...t, ...(h ? { holding: h } : {}) });
+  } catch (err) {
+    return savedFail(err);
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const user = await requireUser();
+  if (!user) return unauthorized();
+  const b = readFolderCreate(await req.json().catch(() => null));
+  if ("error" in b) return bad(b.error);
+  try {
+    return NextResponse.json(await createFolder(dbSaved(createAdminClient()), user.id, b.ok.name, b.ok.parent_id));
+  } catch (err) {
+    return savedFail(err);
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const user = await requireUser();
+  if (!user) return unauthorized();
+  const b = readFolderPatch(await req.json().catch(() => null));
+  if ("error" in b) return bad(b.error);
+  try {
+    const db = dbSaved(createAdminClient());
+    const v = b.ok;
+    return NextResponse.json("name" in v ? await renameFolder(db, user.id, v.id, v.name) : await moveFolder(db, user.id, v.id, v.parent_id));
+  } catch (err) {
+    return savedFail(err);
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const user = await requireUser();
+  if (!user) return unauthorized();
+  const b = readFolderDelete(req.nextUrl.searchParams);
+  if ("error" in b) return bad(b.error);
+  try {
+    return NextResponse.json(await deleteFolder(dbSaved(createAdminClient()), user.id, b.ok.id, b.ok.force));
+  } catch (err) {
+    return savedFail(err);
+  }
+}

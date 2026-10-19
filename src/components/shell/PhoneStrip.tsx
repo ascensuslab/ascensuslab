@@ -49,16 +49,18 @@ export function pushedOf(path: string): PushedStripProps | null {
 }
 
 /** The root strip's default switch / title for a tab (a page's useStripSwitch replaces it): Trending sits beside the
- *  Feed, Models beside Workflows (the phone README "Where the desktop tabs went"); the others are a 17/600 title. */
+ *  Feed, Models beside Workflows (the phone README "Where the desktop tabs went"); the others are a 17/600 title.
+ *  SV1 (2026-10-19): Saved is the Feed switch's third segment (Feed · Trending · Saved), as Trending is its second. */
 export function rootTitleOf(dest: StripDest | null): ReactNode {
-  if (dest === "feed" || dest === "trending") {
+  if (dest === "feed" || dest === "trending" || dest === "saved") {
     return (
       <Segmented
-        label="Feed or Trending"
+        label="Feed, Trending or Saved"
         value={dest}
         items={[
           { key: "feed", label: "Feed", href: "/feed" },
           { key: "trending", label: "Trending", href: "/trending" },
+          { key: "saved", label: "Saved", href: "/saved" },
         ]}
       />
     );

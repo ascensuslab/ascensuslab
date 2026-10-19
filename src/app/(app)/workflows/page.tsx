@@ -6,6 +6,7 @@
 import Editor from "@/components/workflows/editor/Editor";
 import "@/components/workflows/editor/editor.css";
 import "@/components/workflows/editor/hairline-editor.css";
+import "@/components/saved/saved.css"; // SV1: Save to… / the Saved clip source
 
 export default function WorkflowsPage() {
   return <Editor id={null} model={null} />;

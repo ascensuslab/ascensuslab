@@ -414,7 +414,8 @@ function Screen({ id, model, presetParam, runParam }: { id: string; model: strin
       let items: Obj[] | undefined;
       if (media) {
         delete inputs[media.key];
-        const tr = picks.filter((c) => c.source === "Trending" && c.trendingId && !c.url).map((c) => c.trendingId!);
+        // a Trending pick and a Saved one (SV1 — the same trending reel) are copied by their trending id
+        const tr = picks.filter((c) => (c.source === "Trending" || c.source === "Saved") && c.trendingId && !c.url).map((c) => c.trendingId!);
         const copied = tr.length ? await copyTrending(tr) : new Map<string, { url: string; seconds: number | null }>();
         const files = picks.map((c) => {
           const got = c.trendingId ? copied.get(c.trendingId) : undefined;
@@ -544,7 +545,7 @@ function Screen({ id, model, presetParam, runParam }: { id: string; model: strin
       setPopOpen(true);
       setInputsOpen(true);
     },
-    firstPick: firstPick ? (firstPick.thumb && firstPick.source !== "Trending" ? firstPick.thumb : firstPick.url ? posterUrlOf(firstPick.url) : firstPick.thumb) : null,
+    firstPick: firstPick ? (firstPick.thumb && firstPick.source !== "Trending" && firstPick.source !== "Saved" ? firstPick.thumb : firstPick.url ? posterUrlOf(firstPick.url) : firstPick.thumb) : null,
     openFinder: (kind, url, onPick, forLabel) => {
       openLibrary({ for: forLabel, folder: kind === "background" ? "backgrounds" : "outfits", current: url, onPick });
     },

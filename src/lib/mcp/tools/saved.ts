@@ -1,0 +1,292 @@
+// MCP tools · saved (slice SV1, 2026-10-19 — opus5-changes/2026-10-19-saved/BRIEF.md §5; docs/SAVED.md). Daniel: "the
+// MCP agent can do anything with that … so I don't have to download anything locally anymore". The owner's Saved
+// folders — pointers to the trending store's reels (no file is ever copied twice) — through the same store as the tab
+// (src/lib/saved/store.ts): list_saved_folders · list_saved · save_items · unsave_items · move_saved ·
+// create_saved_folder · rename_saved_folder · delete_saved_folder. Facts-only descriptions (R1's rule). The ids are the
+// trending ids as get_trending_item takes them; a folder is its id or its path ("Anna/walking reels", case aside).
+
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
+import { answer } from "@/lib/mcp/tools/read";
+import { dbMarks, doneForItems, type MarksStore } from "@/lib/trending/marks";
+import { ITEM_ID_RE } from "@/lib/trending/shape";
+import { MAX_DEPTH, MAX_IDS, NOTE_MAX, flatTree, isUuid, type SavedEntry } from "@/lib/saved/model";
+import {
+  SavedMissingError,
+  SavedRefusal,
+  dbSaved,
+  deleteFolder,
+  listSaved,
+  moveItems,
+  renameFolder,
+  resolveFolderRef,
+  saveItems,
+  tree,
+  unsave,
+  type SavedDb,
+} from "@/lib/saved/store";
+
+type Obj = Record<string, unknown>;
+
+/** what the tools reach the store and the marks through (the golden passes memory ones) */
+export type SavedToolDeps = { saved: (admin: SupabaseClient) => SavedDb; marks: (admin: SupabaseClient) => MarksStore };
+const DEPS: SavedToolDeps = { saved: dbSaved, marks: dbMarks };
+
+export const SAVED_TOOL_NAMES = [
+  "list_saved_folders",
+  "list_saved",
+  "save_items",
+  "unsave_items",
+  "move_saved",
+  "create_saved_folder",
+  "rename_saved_folder",
+  "delete_saved_folder",
+] as const;
+
+/** a store refusal / a missing table → the agent's words */
+async function run(work: () => Promise<Obj>): Promise<Obj> {
+  try {
+    return await work();
+  } catch (e) {
+    if (e instanceof SavedRefusal || e instanceof SavedMissingError) throw new McpRefusal(e.message);
+    throw e;
+  }
+}
+
+// ── the answers (exported: the golden pins their shapes) ────────────────────────────────────────────────────────────
+export async function listSavedFolders(db: SavedDb, userId: string): Promise<Obj> {
+  const t = await tree(db, userId);
+  return {
+    folders: flatTree(t.folders).map((f) => ({ id: f.id, path: f.path.replace(/ \/ /g, "/"), level: f.level, reels: f.total, own: f.own })),
+    reels: t.reels,
+    folder_count: t.folder_count,
+  };
+}
+
+/** one entry, compact: id · handle · length · folder · for · note · done_for */
+export function savedEntryView(e: SavedEntry, chars: ReadonlyMap<string, string>, doneFor: readonly string[]): Obj {
+  const s = e.saves[0];
+  const m = e.item.media.find((x) => x.kind === "video") ?? e.item.media[0];
+  return {
+    id: e.item.id,
+    type: e.item.type,
+    handle: e.item.author_handle,
+    seconds: m?.duration_seconds ?? null,
+    folder: s.folder.replace(/ \/ /g, "/"),
+    ...(e.saves.length > 1 ? { also_in: e.saves.slice(1).map((x) => x.folder.replace(/ \/ /g, "/")) } : {}),
+    for: s.character_id ? { id: s.character_id, name: chars.get(s.character_id) ?? null } : null,
+    note: s.note,
+    done_for: doneFor,
+    saved_at: s.saved_at,
+  };
+}
+
+export type ListSavedArgs = { folder?: string; recursive?: boolean; type?: "reel" | "carousel"; character?: string; limit?: number };
+export async function listSavedTool(db: SavedDb, marks: MarksStore, userId: string, a: ListSavedArgs): Promise<Obj> {
+  const folder = a.folder?.trim() ? await resolveFolderRef(db, userId, a.folder) : null;
+  if (a.character && !isUuid(a.character)) throw new McpRefusal("character is a character's id (list_characters).");
+  const got = await listSaved(db, userId, folder?.id ?? null, {
+    recursive: !!a.recursive,
+    filters: { type: a.type ?? null, character: a.character?.toLowerCase() ?? null },
+    limit: a.limit ?? 100,
+  });
+  const items = got.entries.map((e) => e.item);
+  const [done, chars] = await Promise.all([doneForItems(marks, userId, items), marks.characters(userId)]);
+  const names = new Map(chars.map((c) => [c.id, c.name]));
+  return {
+    folder: folder ? folder.path.replace(/ \/ /g, "/") : null,
+    recursive: got.recursive,
+    items: got.entries.map((e) => savedEntryView(e, names, done.get(e.item.id) ?? [])),
+    count: got.entries.length,
+    total: got.total,
+  };
+}
+
+const slashes = (p: string) => p.replace(/ \/ /g, "/");
+
+// ── the shapes ───────────────────────────────────────────────────────────────────────────────────────────────────────
+const folderRef = z.string().min(1).max(400);
+const itemId = z.string().regex(ITEM_ID_RE, "a trending item id");
+const ids = z.array(itemId).min(1).max(MAX_IDS);
+export const SAVED_SHAPES = {
+  list_saved_folders: {},
+  list_saved: {
+    folder: folderRef.optional().describe('A folder id or path, e.g. "Anna/walking reels". Absent = every saved reel.'),
+    recursive: z.boolean().optional().describe("true = the folder's subfolders too. Default false."),
+    type: z.enum(["reel", "carousel"]).optional().describe('"reel" or "carousel". Absent = both.'),
+    character: z.string().max(64).optional().describe("Only the saves made for this character (an id from list_characters)."),
+    limit: z.number().int().min(1).max(500).optional().describe("Items, 1–500 (default 100), saved newest first."),
+  },
+  save_items: {
+    folder: folderRef.describe(`A folder id or path, e.g. "Anna/walking reels" — the folders of a path that are missing are created (≤ ${MAX_DEPTH} levels).`),
+    ids: ids.describe(`1–${MAX_IDS} trending item ids, as get_trending_item takes them.`),
+    character: z.string().max(64).optional().describe("The character the reels are saved for (an id from list_characters)."),
+    note: z.string().max(NOTE_MAX).optional().describe("Words kept with each save."),
+  },
+  unsave_items: {
+    folder: folderRef.describe("A folder id or path."),
+    ids: ids.describe("The trending item ids to take out of that folder."),
+  },
+  move_saved: {
+    from: folderRef.describe("The folder they are in (id or path)."),
+    to: folderRef.describe("The folder they go to (id or path; created when missing)."),
+    ids: ids.describe("The trending item ids to move."),
+  },
+  create_saved_folder: {
+    path: z.string().min(1).max(400).describe(`The folder's path, e.g. "Anna/walking reels" — every missing level is created (≤ ${MAX_DEPTH} levels).`),
+  },
+  rename_saved_folder: {
+    folder: folderRef.describe("A folder id or path."),
+    name: z.string().min(1).max(80).describe('The new name (no "/").'),
+  },
+  delete_saved_folder: {
+    id: folderRef.describe("A folder id or path."),
+    force: z.boolean().optional().describe("true = delete it even when it holds saves (only the saves go; the reels stay in Trending)."),
+  },
+} as const;
+
+// ── registration ─────────────────────────────────────────────────────────────────────────────────────────────────────
+export function registerSaved(server: McpServer, ctx: McpCtx, deps: Partial<SavedToolDeps> = {}): void {
+  const d: SavedToolDeps = { ...DEPS, ...deps };
+  const db = () => d.saved(ctx.admin);
+  const u = ctx.userId;
+
+  server.registerTool(
+    "list_saved_folders",
+    {
+      title: "List saved folders",
+      description:
+        "The owner's Saved folders, in tree order: {id, path (\"Anna/walking reels\"), level (1 = top), reels (distinct reels in it " +
+        `and its subfolders), own (saves directly in it)}, + reels / folder_count overall. Up to ${MAX_DEPTH} levels. A save is a pointer ` +
+        "to a trending reel — nothing is copied. Free, reads only.",
+      inputSchema: SAVED_SHAPES.list_saved_folders,
+      annotations: { readOnlyHint: true },
+    },
+    async () => answer("list_saved_folders", () => run(() => listSavedFolders(db(), u))),
+  );
+
+  server.registerTool(
+    "list_saved",
+    {
+      title: "List saved",
+      description:
+        "The reels in a Saved folder (or every saved reel), saved newest first. Each, compact: {id (the trending id — " +
+        "get_trending_item takes it), type, handle, seconds, folder (path), also_in? (other folders holding it), for {id, name} " +
+        "(the character it was saved for), note, done_for [character ids], saved_at}. total = the count before limit. Free, reads only.",
+      inputSchema: SAVED_SHAPES.list_saved,
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => answer("list_saved", () => run(() => listSavedTool(db(), d.marks(ctx.admin), u, args))),
+  );
+
+  server.registerTool(
+    "save_items",
+    {
+      title: "Save items",
+      description:
+        "Save trending reels into a Saved folder — a pointer per reel, nothing copied; a reel already in that folder stays as it is " +
+        "(counted in `already`). The folder path's missing levels are created. Answers {folder {id, path}, saved, already, missing " +
+        "(ids the trending store does not hold), created (folders made)}. A library reel's copy onto our storage is asked for. Free.",
+      inputSchema: SAVED_SHAPES.save_items,
+    },
+    async (args) =>
+      answer("save_items", () =>
+        run(async () => {
+          if (args.character && !isUuid(args.character)) throw new McpRefusal("character is a character's id (list_characters).");
+          const f = await resolveFolderRef(db(), u, args.folder, true);
+          const r = await saveItems(db(), u, f.id, args.ids, args.character?.toLowerCase() ?? null, args.note?.trim() || null);
+          return { folder: { id: r.folder.id, path: slashes(r.folder.path) }, saved: r.saved, already: r.already, missing: r.missing, created: f.created };
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "unsave_items",
+    {
+      title: "Unsave items",
+      description: "Take reels out of one Saved folder — the pointers only; the reels stay in Trending and in any other folder. Answers {removed}. Free.",
+      inputSchema: SAVED_SHAPES.unsave_items,
+    },
+    async (args) =>
+      answer("unsave_items", () =>
+        run(async () => {
+          const f = await resolveFolderRef(db(), u, args.folder);
+          const r = await unsave(db(), u, f.id, args.ids);
+          return { folder: slashes(f.path), removed: r.removed };
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "move_saved",
+    {
+      title: "Move saved",
+      description:
+        "Move saved reels from one folder to another (`to` is created when missing). A reel already in `to` keeps that save and " +
+        "leaves `from` (counted in `already`). Answers {moved, already, to {id, path}}. Free.",
+      inputSchema: SAVED_SHAPES.move_saved,
+    },
+    async (args) =>
+      answer("move_saved", () =>
+        run(async () => {
+          const from = await resolveFolderRef(db(), u, args.from);
+          const to = await resolveFolderRef(db(), u, args.to, true);
+          const r = await moveItems(db(), u, from.id, to.id, args.ids);
+          return { moved: r.moved, already: r.already, to: { id: r.folder.id, path: slashes(r.folder.path) } };
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "create_saved_folder",
+    {
+      title: "Create saved folder",
+      description: `Create a Saved folder by its path ("Anna/walking reels"); the missing levels are made, an existing one is reused. ≤ ${MAX_DEPTH} levels, names unique among siblings (case aside). Answers {id, path, created}. Free.`,
+      inputSchema: SAVED_SHAPES.create_saved_folder,
+    },
+    async (args) =>
+      answer("create_saved_folder", () =>
+        run(async () => {
+          const f = await resolveFolderRef(db(), u, args.path, true);
+          return { id: f.id, path: slashes(f.path), created: f.created };
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "rename_saved_folder",
+    {
+      title: "Rename saved folder",
+      description: "Rename a Saved folder (its saves and subfolders stay). Answers {id, path}. Free.",
+      inputSchema: SAVED_SHAPES.rename_saved_folder,
+    },
+    async (args) =>
+      answer("rename_saved_folder", () =>
+        run(async () => {
+          const f = await resolveFolderRef(db(), u, args.folder);
+          const r = await renameFolder(db(), u, f.id, args.name.replace(/\s+/g, " ").trim());
+          return { id: r.id, path: slashes(r.path) };
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "delete_saved_folder",
+    {
+      title: "Delete saved folder",
+      description:
+        "Delete a Saved folder and its subfolders. One that holds saves is refused unless force: true — then only the saves go " +
+        "(the reels stay in Trending; no file is touched). Answers {folders, unsaved}. Free.",
+      inputSchema: SAVED_SHAPES.delete_saved_folder,
+    },
+    async (args) =>
+      answer("delete_saved_folder", () =>
+        run(async () => {
+          const f = await resolveFolderRef(db(), u, args.id);
+          return { path: slashes(f.path), ...(await deleteFolder(db(), u, f.id, !!args.force)) };
+        }),
+      ),
+  );
+}

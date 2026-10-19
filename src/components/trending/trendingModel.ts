@@ -85,6 +85,8 @@ export const TR_COPY = {
   downloadOriginal: "Download original",
   openTile: (handle: string) => `Open ${handle}`,
   forTip: (name: string) => `For ${name}`,
+  /** SV1 (2026-10-19): the tile's bookmark — the reel sits in one (or more) of the user's Saved folders */
+  savedTip: (n: number) => (n > 1 ? `Saved in ${n} folders` : "Saved"),
   // the profile card (§6)
   forLine: (name: string) => `For ${name}`,
   noCharacter: "No character yet",
@@ -436,6 +438,8 @@ export type ReelTile = {
   date: string;
   /** the media button's label (Trending-Select's `Open @handle`) */
   aria: string;
+  /** SV1: how many of the user's Saved folders hold it (0 = none — no bookmark) */
+  saved: number;
 };
 export function tileOf(r: ReelRow, c: OurCharacter | null, chars: readonly OurCharacter[], opts: { phone?: boolean; library?: boolean } = {}): ReelTile {
   const pf = platformOf(r.item.network);
@@ -457,6 +461,7 @@ export function tileOf(r: ReelRow, c: OurCharacter | null, chars: readonly OurCh
     caption: (r.item.caption ?? "").replace(/\s+/g, " ").trim(),
     date: dateOf(r.item.created_at),
     aria: TR_COPY.openTile(handle),
+    saved: Math.max(0, Math.floor(r.item.saved ?? 0)),
   };
 }
 

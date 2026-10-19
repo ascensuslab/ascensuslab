@@ -3,8 +3,8 @@
 // phone bar rendered to a string (react-dom/server — effects never run: what the shell paints first):
 //   A  destOf: every route → the tab it lights (`/`, `/bulk*`, `/credits` light nothing; `/runs*` lights History;
 //      `/models` lights Playground until U4)
-//   B  StripView: the seven tabs in order with their hrefs (ST1, round 10 §1: Feed · Studio · Workflows · Playground ·
-//      Characters · Trending · History — the Agent gone), the one lit per route (class "on" + aria-current, nothing
+//   B  StripView: the eight tabs in order with their hrefs (ST1, round 10 §1: Feed · Studio · Workflows · Playground ·
+//      Characters · Trending · History — the Agent gone; SV1, 2026-10-19: Saved after Trending), the one lit per route (class "on" + aria-current, nothing
 //      else lit; /studio lights Studio, /reviews and the old /agent light History), the reviews badge on History — absent
 //      at 0, "3" at 3 —, "2 running" → History filtered to Running (D13) and nothing
 //      at 0, the field's strings (text, ⌘K, title, aria-label), the logo (title, → /feed, the Realstagram mark), the account
@@ -107,25 +107,25 @@ const tabsOf = (html: string) =>
 
 // ── A · destOf ───────────────────────────────────────────────────────────────────────────────────────────────────────
 {
-  const routes = ["/feed", "/studio", "/studio?mode=carousel", "/workflows", "/workflows/abc", "/models", "/models?model=x", "/playground", "/characters", "/characters/57ca70db", "/trending", "/history", "/runs", "/runs/fde5da06", "/reviews", "/reviews/x", "/agent", "/agent/reviews/x", "/", "/bulk", "/bulk/b1", "/credits", "/feedback", "/studios"];
-  check("destOf per route (ST1: /studio → Studio; the reviews and the old /agent links → History)", routes.map((r) => destOf(r)), ["feed", "studio", "studio", "workflows", "workflows", "playground", "playground", "playground", "characters", "characters", "trending", "history", "history", "history", "history", "history", "history", "history", null, null, null, null, null, null]);
+  const routes = ["/feed", "/studio", "/studio?mode=carousel", "/workflows", "/workflows/abc", "/models", "/models?model=x", "/playground", "/characters", "/characters/57ca70db", "/trending", "/history", "/runs", "/runs/fde5da06", "/reviews", "/reviews/x", "/agent", "/agent/reviews/x", "/", "/bulk", "/bulk/b1", "/credits", "/feedback", "/studios", "/saved", "/saved?folder=x", "/savedx"];
+  check("destOf per route (ST1: /studio → Studio; the reviews and the old /agent links → History; SV1: /saved → Saved)", routes.map((r) => destOf(r)), ["feed", "studio", "studio", "workflows", "workflows", "playground", "playground", "playground", "characters", "characters", "trending", "history", "history", "history", "history", "history", "history", "history", null, null, null, null, null, null, "saved", "saved", null]);
 }
 
 // ── B · the strip ────────────────────────────────────────────────────────────────────────────────────────────────────
 {
-  check("the seven tabs, in order (round 10 §1: the Studio next to Feed; no Agent)", STRIP_TABS.map((t) => [t.label, t.href]), [
-    ["Feed", "/feed"], ["Studio", "/studio"], ["Workflows", "/workflows"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending", "/trending"], ["History", "/history"],
+  check("the eight tabs, in order (round 10 §1: the Studio next to Feed; no Agent; SV1: Saved after Trending)", STRIP_TABS.map((t) => [t.label, t.href]), [
+    ["Feed", "/feed"], ["Studio", "/studio"], ["Workflows", "/workflows"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending", "/trending"], ["Saved", "/saved"], ["History", "/history"],
   ]);
   const base = { name: "daniel", running: 0 };
   // the lit tab per route, through destOf
   const perRoute: Record<string, string | null> = {};
-  for (const r of ["/feed", "/studio", "/workflows", "/models", "/characters", "/trending", "/history", "/runs/x", "/reviews", "/agent", "/", "/bulk", "/credits"]) {
+  for (const r of ["/feed", "/studio", "/workflows", "/models", "/characters", "/trending", "/saved", "/history", "/runs/x", "/reviews", "/agent", "/", "/bulk", "/credits"]) {
     const tabs = tabsOf(render(`strip ${r}`, StripView, { ...base, active: destOf(r) }));
     const lit = tabs.filter((t) => t[2]).map((t) => t[0] as string);
     perRoute[r] = lit.length === 1 ? lit[0] : lit.length === 0 ? null : lit.join("+");
   }
   check("one tab lit per route (class on + aria-current), none on / · /bulk · /credits", perRoute, {
-    "/feed": "Feed", "/studio": "Studio", "/workflows": "Workflows", "/models": "Playground", "/characters": "Characters", "/trending": "Trending", "/history": "History",
+    "/feed": "Feed", "/studio": "Studio", "/workflows": "Workflows", "/models": "Playground", "/characters": "Characters", "/trending": "Trending", "/saved": "Saved", "/history": "History",
     "/runs/x": "History", "/reviews": "History", "/agent": "History", "/": null, "/bulk": null, "/credits": null,
   });
   const feed = render("strip feed", StripView, { ...base, active: "feed" });
@@ -225,9 +225,11 @@ const GROUPS: Group[] = [
   // the switch slot: the route's defaults
   const feedSw = strip(rootTitleOf("feed"));
   const segOf = (html: string) => [...html.matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)].map((m) => [m[2], /href="([^"]+)"/.exec(m[1])?.[1], /aria-current="page"/.test(m[1])]);
-  check("phone strip: the Feed | Trending switch on /feed", [/<nav class="hl-segc s32" aria-label="Feed or Trending">/.test(feedSw), segOf(feedSw).filter((x) => x[1] === "/feed" || x[1] === "/trending")], [true, [["Feed", "/feed", true], ["Trending", "/trending", false]]]);
+  check("phone strip: the Feed | Trending | Saved switch on /feed (SV1)", [/<nav class="hl-segc s32" aria-label="Feed, Trending or Saved">/.test(feedSw), segOf(feedSw).filter((x) => x[1] === "/feed" || x[1] === "/trending" || x[1] === "/saved")], [true, [["Feed", "/feed", true], ["Trending", "/trending", false], ["Saved", "/saved", false]]]);
   const trSw = strip(rootTitleOf("trending"));
   check("phone strip: Trending lit on /trending", segOf(trSw).filter((x) => x[2]).map((x) => x[0]), ["Trending"]);
+  const svSw = strip(rootTitleOf("saved"));
+  check("phone strip: Saved lit on /saved — the same switch (SV1)", [segOf(svSw).filter((x) => x[2]).map((x) => x[0]), segOf(svSw).length], [["Saved"], 3]);
   const wfSw = strip(rootTitleOf("playground"));
   check("phone strip: the Workflows | Models switch, Models lit on /models", [/aria-label="Workflows or Models"/.test(wfSw), segOf(wfSw).filter((x) => x[1] === "/workflows" || x[1] === "/models")], [true, [["Workflows", "/workflows", false], ["Models", "/models", true]]]);
   check("phone strip: a 17/600 title on the other roots (the Studio's default until its page puts the Video ∣ Carousel switch)", ["studio", "history", "characters", null].map((d) => { const t = strip(rootTitleOf(d)); return /<span class="hl-ptitle">([^<]+)<\/span>/.exec(t)?.[1] ?? null; }), ["Studio", "History", "Characters", null]);
@@ -274,9 +276,9 @@ const GROUPS: Group[] = [
   check("tab bar: no count at 0", count(bar, 'class="n"'), 0);
   const bar1 = render("tab bar 1", TabBar, { active: "studio", reviewsWaiting: 1 });
   check("tab bar: the History label carries the reviews count; the Studio lit", [/<span class="l">History<span class="n">1<\/span><\/span>/.test(bar1), /class="on" aria-current="page" data-tab="studio"/.test(bar1)], [true, true]);
-  check("tab bar: the lit tab per route (Trending → Feed, Models → Workflows, a pushed screen → none)", [
-    phoneTabOf("feed"), phoneTabOf("trending"), phoneTabOf("workflows"), phoneTabOf("playground"), phoneTabOf("studio"), phoneTabOf("history"), phoneTabOf("characters"), phoneTabOf(null), phoneTabOf("feed", true),
-  ], ["feed", "feed", "workflows", "workflows", "studio", "history", "characters", null, null]);
+  check("tab bar: the lit tab per route (Trending and Saved → Feed, Models → Workflows, a pushed screen → none)", [
+    phoneTabOf("feed"), phoneTabOf("trending"), phoneTabOf("workflows"), phoneTabOf("playground"), phoneTabOf("studio"), phoneTabOf("history"), phoneTabOf("characters"), phoneTabOf(null), phoneTabOf("feed", true), phoneTabOf("saved"),
+  ], ["feed", "feed", "workflows", "workflows", "studio", "history", "characters", null, null, "feed"]);
   const none = render("tab bar none", TabBar, { active: null });
   check("tab bar: nothing lit on Costs", count(none, 'class="on"'), 0);
 

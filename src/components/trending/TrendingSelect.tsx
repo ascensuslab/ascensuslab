@@ -18,8 +18,10 @@
 //   useSetPrice     the estimate: the copy-run route's dry run (H2's price path — usePrice + priceOf, the sheet's own
 //                   maths: the last used workflow, the sheet's default character) folded over the set's seconds; until it
 //                   answers, CHANGES §4's `seconds × $0.0612 + $0.01` per reel (14 s cap). Never `$0` (no amount → no words).
+//   SV1 (2026-10-19): `extra` — the page's own set verbs beside Copy ids (Trending: `Save to…`; the Saved tab: `Move to…`
+//                   and `Remove`), the same underlined text buttons (desktop) / outline 48 buttons (phone).
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { CopyGlyph } from "@/components/trending/copy/CopySheet";
 import { CS_COPY, approx, priceOf } from "@/components/trending/copy/copyModel";
@@ -62,13 +64,15 @@ export function useSetPrice(rows: readonly ReelRow[], hint: string | null, charI
   return dry ? priceOf(dry, seconds).totalText || null : approx(setEstimateFallback(seconds));
 }
 
-export function SetBar({ bar, sheetOpen, price, onSelectAll, onClear, onCopy }: {
+export function SetBar({ bar, sheetOpen, price, onSelectAll, onClear, onCopy, extra }: {
   bar: SetBarModel;
   sheetOpen: boolean;
   price: string | null;
   onSelectAll: () => void;
   onClear: () => void;
   onCopy: () => void;
+  /** SV1: the page's own set verbs (Save to… · Move to… · Remove), before Copy ids */
+  extra?: ReactNode;
 }) {
   const n = bar.rows.length;
   const ids = setIdsText(bar.rows);
@@ -86,6 +90,7 @@ export function SetBar({ bar, sheetOpen, price, onSelectAll, onClear, onCopy }: 
           <button type="button" className="ln" aria-disabled={n === 0} onClick={n ? onClear : undefined} data-clear>
             {TR_COPY.clear}
           </button>
+          {extra}
           <button type="button" className="ln" aria-disabled={n === 0} title={TR_COPY.copyIdsTip} onClick={n ? copyIds : undefined} data-copy-ids={ids || undefined}>
             {copied ? TR_COPY.copied : TR_COPY.copyIds}
           </button>
@@ -114,7 +119,17 @@ export function PhoneSelSummary({ bar, onSelectAll }: { bar: SetBarModel; onSele
   );
 }
 
-export function PhoneSelBar({ n, ids = "", price, onClear, onCopy }: { n: number; ids?: string; price: string | null; onClear: () => void; onCopy: () => void }) {
+export function PhoneSelBar({ n, ids = "", price, onClear, onCopy, extra, noIds = false }: {
+  n: number;
+  ids?: string;
+  price: string | null;
+  onClear: () => void;
+  onCopy: () => void;
+  /** SV1: the page's own set verbs (48 × 48 icon buttons), before Copy ids */
+  extra?: ReactNode;
+  /** SV1: the Saved tab's bar leaves Copy ids out (Move and Remove take its room at 390) */
+  noIds?: boolean;
+}) {
   const [copied, copyIds] = useCopyIds(ids);
   return (
     <div className="hl-abar tr-abar" role="toolbar" aria-label={TR_COPY.select} data-sel-bar>
@@ -122,9 +137,12 @@ export function PhoneSelBar({ n, ids = "", price, onClear, onCopy }: { n: number
       <button type="button" className="clr" aria-disabled={n === 0} onClick={n ? onClear : undefined} data-clear>
         {TR_COPY.clear}
       </button>
-      <button type="button" className="clr" aria-disabled={n === 0} aria-label={TR_COPY.copyIdsTip} onClick={n ? copyIds : undefined} data-copy-ids={ids || undefined}>
-        {copied ? TR_COPY.copied : TR_COPY.copyIds}
-      </button>
+      {extra}
+      {!noIds && (
+        <button type="button" className="clr" aria-disabled={n === 0} aria-label={TR_COPY.copyIdsTip} onClick={n ? copyIds : undefined} data-copy-ids={ids || undefined}>
+          {copied ? TR_COPY.copied : TR_COPY.copyIds}
+        </button>
+      )}
       <button type="button" className="pri" aria-disabled={n === 0} onClick={n ? onCopy : undefined} data-copy-set>
         <CopyGlyph size={16} />
         <span className="t">{TR_COPY.copySet(n)}</span>

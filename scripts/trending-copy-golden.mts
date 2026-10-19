@@ -606,6 +606,46 @@ section("DM slice ST1 (round 10 §8): Do manually in the Studio — the row, its
   check("DM no host name in the row's words", /atlas|openrouter|runpod/i.test(row + ph), false);
 }
 
+// ── SV1 (2026-10-19): Save to… in the lightbox — Trending's rail and the Saved tab's ─────────────────────────────────
+section("SV1 the lightbox's Save to… row (under Do manually), its line after a save, the Saved tab's In: · Move to… · Remove");
+{
+  const { readFileSync } = await import("node:fs");
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const SR = await import("@/components/saved/SaveRows");
+  const row = renderToStaticMarkup(h(SR.SaveToRow, { itemId: REEL, characterId: ELENA }));
+  check("SV the desktop row: an outline button (dl ol) with the bookmark glyph, \"Save to…\", its tooltip; no line before a save; no price", [
+    /^<button type="button" class="dl ol svd-save" title="Save this reel into one of your folders — a pointer, nothing is copied" data-save-to="true">/.test(row),
+    row.includes('<path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"></path>'), />Save to…<\/button>$/.test(row), /data-saved-line/.test(row), /\$/.test(row),
+  ], [true, true, true, false, false]);
+  const ph = renderToStaticMarkup(h(SR.SaveToRow, { itemId: REEL, characterId: null, phone: true }));
+  check("SV the phone's row: the sheet's 48 px outline (ol big)", [/^<button type="button" class="ol big svd-save" data-save-to="true">/.test(ph), />Save to…<\/button>$/.test(ph)], [true, true]);
+  const ctx = { inOf: () => ({ folderId: "f1", path: "Anna / walking reels" }), onRemove: () => {} };
+  const inRows = renderToStaticMarkup(h(SR.SavedInRows, { itemId: REEL, ctx }));
+  check("SV the Saved tab's rows: In: Anna / walking reels · Move to… · Remove from folder", [
+    /<div class="kv svd-in" data-saved-in="true"><span class="l">In<\/span><span class="v" title="Anna \/ walking reels">Anna \/ walking reels<\/span><\/div>/.test(inRows),
+    /class="dl ol svd-move" data-saved-move="true">.*Move to…<\/button>/.test(inRows), />Remove from folder<\/button>/.test(inRows),
+  ], [true, true, true]);
+  check("SV All saved: the Remove row reads \"Remove from Saved\"; a reel not in the view → no rows", [
+    />Remove from Saved<\/button>/.test(renderToStaticMarkup(h(SR.SavedInRows, { itemId: REEL, ctx: { ...ctx, removeLabel: "Remove from Saved" } }))),
+    renderToStaticMarkup(h(SR.SavedInRows, { itemId: REEL, ctx: { inOf: () => null } })),
+  ], [true, ""]);
+  check("SV Open after a save → the folder in the Saved tab", [SR.savedHref("f1"), SR.savedHref(null)], ["/saved?folder=f1", "/saved"]);
+  const lb = readFileSync("src/components/lightbox/Lightbox.tsx", "utf8");
+  const plb = readFileSync("src/components/lightbox/PhoneLightbox.tsx", "utf8");
+  const at = (src: string, needle: string) => src.indexOf(needle);
+  check("SV the desktop rail: Do manually → Save to… → the Saved rows → Download original; only with `saved`", [
+    at(lb, "<DoManuallyRow target={manualTarget}") < at(lb, "<SaveToRow key={`sv:${item.id}`}") && at(lb, "<SaveToRow key={`sv:${item.id}`}") < at(lb, "<SavedInRows") && at(lb, "<SavedInRows") < at(lb, "{LB_COPY.download}"),
+    lb.includes("{trend && saved && <SaveToRow"),
+  ], [true, true]);
+  check("SV the phone's details sheets: Save to… after Do manually, above Download original (a reel's and a post's)", [
+    at(plb, "<DoManuallyPhone target={{ kind: \"reel\", id: mk.reel.id }}") < at(plb, "{saved && <SaveToRow") && at(plb, "{saved && <SaveToRow") < at(plb, '<button type="button" className="dl ol" onClick={download}>'),
+    (plb.match(/\{saved && <SaveToRow/g) ?? []).length,
+  ], [true, 2]);
+  check("SV the lightbox yields its keys to the open picker", lb.includes("[data-save-picker]"), true);
+  check("SV no host name, no price in the rows' words", /atlas|openrouter|runpod|\$\d/i.test(row + ph + inRows), false);
+}
+
 // ── R10 §11.1: the 14 s cap in every Copy price ───────────────────────────────────────────────────────────────────
 section("R10 §11.1 the Copy prices count at most 14 s a reel (a 0:15 reel ≈ $0.87, not ≈ $0.93)");
 {
