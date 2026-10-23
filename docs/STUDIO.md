@@ -265,3 +265,9 @@ the Gemini stuff, all the preparing stuff. For Qwen and Wan for now, maybe Seeda
   `analyze: false`); nothing is prepared or spent before it.
 - Gates: `studio:ui-golden` OS (three REAL rows in `scripts/fixtures/studio/`), `feed:ui-golden` (o), `history:ui-golden`
   OS, `media:ui-golden` (o); the walk `design/showcase/hairline-os1-walk.mjs` (the admin account — it owns the rows).
+
+## Quoted prices (QP1, 2026-10-21)
+The price line reads the dry run's model step QUOTED on the user's key (docs/MODELS.md "Quoted prices (QP1)"): Wan `720p ·
+$0.126 /s × 10 s · quoted on your key $1.26` (Run `$1.26`), Seedance `720p · quoted on your key ≈ $1.27 · 7 s` (the tooltip
+"estimated from the clip" when the quote is partial), the Carousel `8 slides × $0.028 · Nano Banana 2 · quoted on your key`;
+FALLBACK_RATE and the old words stay for the first paint and when no quote answers.

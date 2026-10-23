@@ -29,7 +29,11 @@ const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 /** $0.48 · $0.047 · $0.0049 (models/validate.ts's fmtUsd — copied: that module is server-only) */
 export const fmtUsd = (n: number): string => (n === 0 ? "$0" : n >= 0.1 ? `$${n.toFixed(2)}` : `$${Number(n.toPrecision(2))}`);
 
-/** the fields as the estimate sees them: inputs / $run.id / a known $item resolved, the rest as written */
+/** the fields as the estimate sees them: inputs / $run.id / a known $item resolved, the rest as written (exported for the
+ *  dry run's quote pass, src/lib/workflows/quote.ts — the same body the estimate priced) */
+export function partialFields(v: unknown, scope: ResolveScope, itemKnown: boolean): unknown {
+  return partial(v, scope, itemKnown);
+}
 function partial(v: unknown, scope: ResolveScope, itemKnown: boolean): unknown {
   if (typeof v === "string") {
     if (!isRef(v)) return v;
@@ -179,11 +183,17 @@ export function estimateRun(
   const llmUsd = sum("app");
   const paidUsd = sum("key");
   const count = Math.max(1, items?.length ?? 0);
+  return { usd, llmUsd, paidUsd, estimated, items: count, steps, text: runEstimateText({ usd, llmUsd, paidUsd, estimated, items: count }) };
+}
+
+/** the run's one line: "≈ $0.87 · your key $0.86 · app $0.01" — QP1 (2026-10-21): "quoted on your key $1.76" when every
+ *  paid model step was quoted on the user's key (src/lib/workflows/quote.ts) */
+export function runEstimateText(e: { usd: number; llmUsd: number; paidUsd: number; estimated: boolean; items: number; quoted?: boolean }): string {
   const parts = [
-    usd === 0 && !estimated ? "free" : `${estimated ? "≈ " : ""}${fmtUsd(usd)}`,
-    ...(paidUsd > 0 ? [`your key ${fmtUsd(paidUsd)}`] : []),
-    ...(llmUsd > 0 ? [`app ${fmtUsd(llmUsd)}`] : []),
-    ...(count > 1 ? [`${count} runs`] : []),
+    e.usd === 0 && !e.estimated ? "free" : `${e.estimated ? "≈ " : ""}${fmtUsd(e.usd)}`,
+    ...(e.paidUsd > 0 ? [`${e.quoted ? "quoted on your key" : "your key"} ${fmtUsd(e.paidUsd)}`] : []),
+    ...(e.llmUsd > 0 ? [`app ${fmtUsd(e.llmUsd)}`] : []),
+    ...(e.items > 1 ? [`${e.items} runs`] : []),
   ];
-  return { usd, llmUsd, paidUsd, estimated, items: count, steps, text: parts.join(" · ") };
+  return parts.join(" · ");
 }

@@ -164,6 +164,13 @@ export const STUDIO_COPY = {
   onlyRatio: "9:16 · its only ratio",
   // §4.5 the price and Run
   breakdown: (res: string, s: number, rate: string) => `${res} · ${s} s × ${rate} · on your key`,
+  // QP1 (2026-10-21): the dry run's model step was QUOTED on the user's key — Wan (exact): the rate × the seconds and the
+  // quote's total; Seedance (the provider estimates it): the total first, then the seconds
+  quotedBreakdown: (res: string, s: number, rate: string, total: string) => `${res} · ${rate} /s × ${s} s · quoted on your key ${total}`,
+  quotedEstimate: (res: string, s: number, total: string) => `${res} · quoted on your key ${total} · ${s} s`,
+  quotedTip: "Quoted on your key — the price your key pays.",
+  fromClipTip: "Quoted on your key, estimated from the clip — part of the price is only known once it runs.",
+  estimatedTip: "Quoted on your key — an estimate: the final charge comes from the run.",
   needsPrompt: " · Run needs a prompt",
   pickClipPrice: "Pick a clip to see the price.",
   run: "Run",
@@ -437,11 +444,21 @@ export const FALLBACK_RATE: Record<StudioKey, Record<string, number>> = {
 };
 /** Seedance's per-second price is an estimate (billed by video tokens) → "≈ $0.30"; Wan's is exact → "$0.0612" */
 export const RATE_IS_ESTIMATE: Record<StudioKey, boolean> = { wan: false, seedance: true };
-/** the model step's rate from the dry run's estimate steps (the one paid step; "480P · $0.0612 /s × 14 s ≈ …") */
+/** the model step's rate from the dry run's estimate steps (the one paid step; "480P · $0.0612 /s × 14 s ≈ …" — a quoted
+ *  step keeps its rate in the words: "720P · $0.126 /s × 14 s · quoted on your key $1.76") */
 export function rateFromEstimate(steps: readonly { kind: string; usd: number; text: string }[] | null | undefined): number | null {
   const s = (steps ?? []).find((x) => x.kind === "model" && x.usd > 0);
   const r = s ? rateOf(s.text) : null;
   return r && /^\/\s*s/i.test(r.unit) ? r.usd : null;
+}
+/** QP1 (2026-10-21): what the dry run says of its model step's price — quoted on the user's key (`estimated` = the
+ *  provider estimates it, the quote's ≈; `partial` = part of it only known once it runs: "estimated from the clip"); null =
+ *  the price list's figure (not quoted) */
+export type RateQuote = { estimated: boolean; partial: boolean };
+export function quoteFromEstimate(steps: readonly { kind: string; usd: number; text: string; quoted?: boolean; partial?: boolean }[] | null | undefined): RateQuote | null {
+  const s = (steps ?? []).find((x) => x.kind === "model" && x.usd > 0);
+  if (!s || s.quoted !== true) return null;
+  return { estimated: /quoted on your key ≈/.test(s.text) || s.partial === true, partial: s.partial === true };
 }
 /** "$0.0612" (exact: three significant digits, at least two decimals) · "≈ $0.30" (an estimate: cents) */
 export function rateText(usd: number, estimate: boolean): string {
@@ -456,14 +473,33 @@ export const approxUsd = (usd: number): string | null => {
   const c = Math.round((Number.isFinite(usd) ? usd : 0) * 100);
   return c > 0 ? `≈ $${(c / 100).toFixed(2)}` : null;
 };
-export type PriceView = { seconds: number; rate: number; usd: number; breakdown: string; runPrice: string | null };
+export type PriceView = { seconds: number; rate: number; usd: number; breakdown: string; runPrice: string | null; quoted?: boolean; tip?: string };
+/** "$1.26" — a quoted exact total (cents) */
+const exactUsd = (usd: number): string | null => {
+  const c = Math.round((Number.isFinite(usd) ? usd : 0) * 100);
+  return c > 0 ? `$${(c / 100).toFixed(2)}` : null;
+};
 /** the footer's breakdown and Run's estimate: seconds × the model's rate at the resolution, on the key (only the model is
- *  paid: Run switches the analysis off). No clip → "Pick a clip to see the price."; no prompt → "… · Run needs a prompt" */
-export function priceOf(m: StudioModel, o: { clipSeconds: number | null; settings: Settings; rate: number | null; hasPrompt: boolean }): PriceView {
+ *  paid: Run switches the analysis off). No clip → "Pick a clip to see the price."; no prompt → "… · Run needs a prompt".
+ *  QP1 (2026-10-21): `quote` (the dry run's model step was quoted on the user's key — quoteFromEstimate) → the quoted
+ *  words: Wan "720p · $0.126 /s × 10 s · quoted on your key $1.26" (Run "$1.26"); the provider's estimate (Seedance)
+ *  "720p · quoted on your key ≈ $1.27 · 7 s" (the tooltip "estimated from the clip" when partial). The rate is the
+ *  quote's per second over the dry run's stand-in length; FALLBACK_RATE stays for the first paint only. */
+export function priceOf(m: StudioModel, o: { clipSeconds: number | null; settings: Settings; rate: number | null; hasPrompt: boolean; quote?: RateQuote | null }): PriceView {
   if (o.clipSeconds === null) return { seconds: 0, rate: 0, usd: 0, breakdown: STUDIO_COPY.pickClipPrice, runPrice: null };
   const seconds = sentSecondsOf(m, o.clipSeconds, o.settings.duration);
   const rate = o.rate ?? FALLBACK_RATE[m.key][o.settings.resolution] ?? 0;
   const usd = seconds * rate;
+  const q = o.rate !== null && o.quote ? o.quote : null;
+  if (q) {
+    const approx = approxUsd(usd);
+    const total = q.estimated ? approx : exactUsd(usd);
+    const line = q.estimated
+      ? STUDIO_COPY.quotedEstimate(o.settings.resolution, seconds, approx ?? "")
+      : STUDIO_COPY.quotedBreakdown(o.settings.resolution, seconds, rateText(rate, false), total ?? "");
+    const tip = q.partial ? STUDIO_COPY.fromClipTip : q.estimated ? STUDIO_COPY.estimatedTip : STUDIO_COPY.quotedTip;
+    return { seconds, rate, usd, breakdown: o.hasPrompt ? line : line + STUDIO_COPY.needsPrompt, runPrice: total, quoted: true, tip };
+  }
   const line = STUDIO_COPY.breakdown(o.settings.resolution, seconds, rateText(rate, RATE_IS_ESTIMATE[m.key]));
   return { seconds, rate, usd, breakdown: o.hasPrompt ? line : line + STUDIO_COPY.needsPrompt, runPrice: approxUsd(usd) };
 }

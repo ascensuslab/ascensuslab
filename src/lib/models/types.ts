@@ -48,6 +48,9 @@ export type PriceRow = {
   estimated: boolean;
   /** the inputs that select this tier, as the page keys them: { resolution: "1080P", sound: true, duration: 5 } */
   quoteDefaults: Record<string, unknown> | null;
+  /** QP1 (2026-10-21): the list says this tier is priced by a quote at run time (`requires_quote`) — absent in a
+   *  snapshot synced before it */
+  requiresQuote?: boolean;
 };
 
 export type ModelPrice = {
@@ -62,6 +65,15 @@ export type ModelPrice = {
   /** E3 (2026-10-12): the pricing page's billing explanation lines ("Total cost = price per image × output image count."),
    *  provider name scrubbed — absent in a snapshot synced before it */
   explanation?: string[];
+  /** QP1 (2026-10-21), the public list's new fields — absent in a snapshot synced before them (the daily task's rows
+   *  carry them): "runtime_estimate" · "per_second" · "fixed" · "default_estimate" */
+  pricingMode?: string;
+  /** the list says a run's price is only known from a quote (`requires_runtime_quote`) */
+  requiresQuote?: boolean;
+  /** the inputs the price depends on (["duration", "resolution"]) */
+  pricingParams?: string[];
+  /** the list's `price_version` (a sha256 of the model's pricing) — the daily task's drift compares it */
+  priceVersion?: string;
 };
 
 /** A catalog record (the committed snapshot: the provider's catalog merged with its pricing page by id). */
@@ -142,8 +154,18 @@ export type ModelEstimate = {
   units: number;
   /** the page's row is an estimate, or the category is token-billed: the product shows "≈" */
   estimated: boolean;
-  /** "1080P · Sound disabled · $0.0952 /s × 5 s ≈ $0.48" */
+  /** "1080P · Sound disabled · $0.0952 /s × 5 s ≈ $0.48" · quoted: "720P · $0.126 /s × 10 s · quoted on your key $1.26" */
   text: string;
+  /** QP1 (2026-10-21): the figure is the provider's QUOTE on the user's own key (src/lib/models/quote.ts) — false / absent
+   *  = the price list's tier (the snapshot, or the daily task's row) */
+  quoted?: boolean;
+  /** quoted, and part of the price is not in it yet (estimate_partial: a reference video's own tokens) — "estimated
+   *  from the clip" */
+  partial?: boolean;
+  /** quoted: the list price before the account's discount (origin_price) */
+  listUsd?: number;
+  /** quoted: the fraction of the list price the account pays (0.9 = 10 % off) */
+  discount?: number;
 };
 
 /** `params.run` on a generic run's `generations` row (mode "model"). Written once at the insert; `sent` joins it with

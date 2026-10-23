@@ -142,9 +142,16 @@ let orAnswer: (body: Obj, n: number) => Response | Promise<Response> = () => jso
 let atlasGenAnswer: (n: number) => Response = (n) => json(200, { code: 200, data: { id: `pred-${n}` } });
 let runpodAnswer: (n: number) => Response = (n) => json(200, { id: `job-${n}`, status: "IN_QUEUE" });
 let orThrows: Error | null = null;
+let quoteAsks = 0;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-  fetches++;
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  // QP1 (2026-10-21): the provider's free QUOTE endpoint — no answer here (503), so every figure stays the price list's (the
+  // pins below compare those); asked, never billed
+  if (url === "https://api.atlascloud.ai/api/v1/model/calculate") {
+    quoteAsks++;
+    return new Response(JSON.stringify({ code: 503, msg: "golden: no quote" }), { status: 503, headers: { "content-type": "application/json" } });
+  }
+  fetches++;
   if (url === OR_URL) {
     if (orThrows) throw orThrows;
     const body = JSON.parse(String(init?.body)) as Obj;
@@ -1689,6 +1696,7 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
   setPictureProbe(null);
 }
 
+check("QP1: the run core asked the free quote (no answer here: the list's figures stand)", quoteAsks > 0, quoteAsks);
 check("no fetch went anywhere unstubbed", unknown.length === 0, unknown);
 rmSync(tmp, { recursive: true, force: true });
 console.log(`\n${pass}/${pass + fails.length} passed${skips.length ? ` · ${skips.length} skipped (another slice's work in progress):\n  ${skips.join("\n  ")}` : ""}${fails.length ? `\n${fails.length} FAILED:\n  ${fails.join("\n  ")}` : ""}`);

@@ -145,6 +145,8 @@ export type WorkflowsDeps = {
   builtins: () => BuiltinDefinitions | Promise<BuiltinDefinitions>;
   validateDefinition: Lazy<typeof Validate.validateDefinition>;
   estimateRun: Lazy<typeof Estimate.estimateRun>;
+  /** QP1 (2026-10-21): each paid model step quoted on the owner's key (workflows/quote.ts — never throws; no key → as it was) */
+  quoteRun: (admin: SupabaseClient, userId: string, estimate: RunEstimate, ctx: { def: WorkflowDefinition; inputs: Obj; items: Obj[] }) => Promise<RunEstimate>;
   createRun: typeof Store.createRun;
   advanceRun: typeof Runner.advanceRun;
   advanceDueRuns: typeof Tick.advanceDueRuns;
@@ -211,6 +213,7 @@ const DEFAULTS: WorkflowsDeps = {
   builtins: async () => (await builtinDefs()).BUILTINS,
   validateDefinition: async (...a) => (await validate()).validateDefinition(...a),
   estimateRun: async (...a) => (await estimate()).estimateRun(...a),
+  quoteRun: async (...a) => (await import("@/lib/workflows/quote")).quoteRunEstimate(...a),
   createRun: async (...a) => (await store()).createRun(...a),
   advanceRun: async (...a) => (await runner()).advanceRun(...a),
   advanceDueRuns: async (...a) => (await tick()).advanceDueRuns(...a),
@@ -351,7 +354,12 @@ export function estimateView(e: RunEstimate): Obj {
     estimated: e.estimated === true,
     items: e.items,
     text: clean(String(e.text ?? "")),
-    steps: (e.steps ?? []).map((s) => ({ key: s.key, kind: s.kind, usd: r6(s.usd), paid_by: s.paidBy, text: clean(String(s.text ?? "")) })),
+    steps: (e.steps ?? []).map((s) => ({
+      key: s.key, kind: s.kind, usd: r6(s.usd), paid_by: s.paidBy, text: clean(String(s.text ?? "")),
+      // QP1: facts only — the figure is the provider's quote on the owner's key (partial: part of it not known yet)
+      ...(s.quoted ? { quoted: true, ...(s.partial ? { partial: true } : {}), ...(s.discount !== undefined ? { discount: s.discount } : {}) } : {}),
+    })),
+    ...(e.quoted !== undefined ? { quoted: e.quoted } : {}),
   };
 }
 const costView = (c: RunCost | null | undefined): Obj => ({
@@ -1322,7 +1330,9 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     if (a.stopAfter && !def.steps.some((s) => s.key === a.stopAfter)) {
       throw new McpRefusal(`Not run: stop_after "${a.stopAfter}" is not a step of this workflow (its steps: ${def.steps.map((s) => s.key).join(", ")}).`);
     }
-    const est = await d.estimateRun(def, values, itemValues, registry);
+    // QP1: the price list's estimate, each paid model step then quoted on the owner's key — the dry run, the cap check
+    // and the stamped cost.estimatedUsd all take the quoted sum
+    const est = await d.quoteRun(ctx.admin, ctx.userId, await d.estimateRun(def, values, itemValues, registry), { def, inputs: values, items: itemValues });
     const ref = refOf(wf);
     if (a.dryRun) {
       return {

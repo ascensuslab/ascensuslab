@@ -24,7 +24,7 @@ import { STUDIO_COPY, refusalOf } from "@/components/studio/studioView";
 import type { StudioModel } from "@/components/studio/prepareView";
 import {
   CAROUSEL_COPY, carouselPriceOf, carouselRunOf, carouselSessionOf, carouselStageOf, carouselTabsOf, faceThumbsOf, photoLinesOf,
-  planOf, plannedOf, posesOf, setZipFiles, slideRateFromEstimate, tilesOf, type CarouselPane, type CarouselRun, type TileView,
+  planOf, plannedOf, posesOf, setZipFiles, slideQuotedFromEstimate, slideRateFromEstimate, tilesOf, type CarouselPane, type CarouselRun, type TileView,
 } from "@/components/studio/carouselView";
 import { Popover, useAnchor } from "@/components/studio/VideoMode";
 import PhotoPicker from "@/components/studio/PhotoPicker";
@@ -75,7 +75,7 @@ function useSlideRate(photo: string | null, characterId: string | null, plan: Re
     const t = setTimeout(() => {
       Car.setRate(key, null);
       runWorkflow("builtin:carousel", { inputs: { photo, characterId, plan }, characterId, dryRun: true })
-        .then((a) => Car.setRate(key, "estimate" in a ? slideRateFromEstimate(a.estimate as never, n) : null))
+        .then((a) => Car.setRate(key, "estimate" in a ? slideRateFromEstimate(a.estimate as never, n) : null, "estimate" in a && slideQuotedFromEstimate(a.estimate as never)))
         .catch(() => {});
     }, 300);
     return () => clearTimeout(t);
@@ -92,7 +92,8 @@ function useCar() {
   const plan = planOf(d.plan);
   const planned = plannedOf(plan);
   const rate = useSlideRate(d.photo?.url ?? null, c?.id ?? null, plan, s.rates);
-  const price = carouselPriceOf({ n: planned.length, hasPhoto: !!d.photo, rate });
+  const rateKey = plan && c?.id ? `${JSON.stringify(plan)}|${c.id}` : "";
+  const price = carouselPriceOf({ n: planned.length, hasPhoto: !!d.photo, rate, quoted: !!rateKey && s.quotedRates[rateKey] === true });
   const { meta } = useKeyMeta();
   const balance = useKeyBalance();
   const hasKey = meta ? meta.keys.length > 0 : true;

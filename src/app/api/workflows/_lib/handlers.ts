@@ -127,6 +127,9 @@ export type WorkflowRouteDeps = {
   builtins: () => Store.BuiltinDefinitions | Promise<Store.BuiltinDefinitions>;
   validateDefinition: Lazy<typeof Validate.validateDefinition>;
   estimateRun: Lazy<typeof Estimate.estimateRun>;
+  /** QP1 (2026-10-21): the dry run's quote pass on the user's own key (workflows/quote.ts quoteRunEstimate — never throws;
+   *  no key → the estimate as it was) */
+  quoteRun: (admin: SupabaseClient, userId: string, estimate: RunEstimate, ctx: { def: WorkflowDefinition; inputs: Obj; items: Obj[] }) => Promise<RunEstimate>;
   presetValuesFor: Lazy<typeof Presets.presetValuesFor>;
   exportWorkflow: Lazy<typeof ExportImport.exportWorkflow>;
   importWorkflow: Lazy<typeof ExportImport.importWorkflow>;
@@ -181,6 +184,7 @@ const DEFAULTS: WorkflowRouteDeps = {
   builtins: async () => (await builtinsModule()).BUILTINS,
   validateDefinition: async (...a) => (await validate()).validateDefinition(...a),
   estimateRun: async (...a) => (await estimate()).estimateRun(...a),
+  quoteRun: async (...a) => (await import("@/lib/workflows/quote")).quoteRunEstimate(...a),
   presetValuesFor: async (...a) => (await presets()).presetValuesFor(...a),
   exportWorkflow: async (...a) => (await exportImport()).exportWorkflow(...a),
   importWorkflow: async (...a) => (await exportImport()).importWorkflow(...a),
@@ -848,7 +852,9 @@ export function runWorkflowRoute(req: Request, ctx?: ParamsCtx, given?: Given): 
     if (stopAfter && !def.steps.some((s) => s.key === stopAfter)) {
       return refuse(400, `stopAfter: no step "${stopAfter}" — the steps: ${def.steps.map((s) => s.key).join(", ")}.`);
     }
-    const est = await d.estimateRun(def, values, itemValues, registry);
+    // QP1: the price list's estimate, then each paid model step quoted on the user's own key (the stamped
+    // cost.estimatedUsd is the quoted sum)
+    const est = await d.quoteRun(admin, user.id, await d.estimateRun(def, values, itemValues, registry), { def, inputs: values, items: itemValues });
     const workflow = { ref: found.id ?? found.slug, name: found.name, version: found.version };
     if (body.dryRun === true) {
       return json({

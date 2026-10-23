@@ -16,7 +16,9 @@
 //      other becomes null — wanStart's rule, no refusal);
 //   3. the estimate (estimateUsd) — for a model billed by the INPUT clip's length (input_media_duration) the
 //      first clip is measured first (ffmpeg, as upscaleStart measures: ≤ 200 MB, its Duration line);
-//   4. the user's ACTIVE key → 428 "no_atlas_key" (the code every caller switches on).
+//   4. the user's ACTIVE key → 428 "no_atlas_key" (the code every caller switches on); then (QP1, 2026-10-21) the
+//      provider's QUOTE on that key for this body (models/quote.ts, free, ≤ 8 s and only with time to spare, 60 s cache)
+//      replaces the tier's estimate — params.atlasUsd / params.run.estimate carry it (quoted: true); no answer → the tier.
 // Then, in this order (rule 16 — nothing is lost if the page closes):
 //   5. `data:` inputs are stored on OUR storage first, <the row's folder>/input_<i>.<ext> (immutable; the folder: 6.), and
 //      the body points at them — params.run.inputs only ever holds our URLs (what Reuse and Review need);
@@ -119,13 +121,16 @@ export type RunDeps = {
   validateInputs(model: CatalogModel, inputs: Obj, opts: { userId: string }): RunValidation | Promise<RunValidation>;
   /** the matching price tier × units — validate.ts; `inputSeconds` = the measured input clip (input_media_duration) */
   estimateUsd(model: CatalogModel, body: Obj, opts?: { inputSeconds?: number }): ModelEstimate | Promise<ModelEstimate>;
+  /** QP1 (2026-10-21): the provider's quote on the user's key for this body (models/quote.ts quoteEstimate — never
+   *  throws; no answer → `base` with quoted: false). The golden's catalog fakes leave it out: then no quote is asked. */
+  quoteEstimate?(i: { key: string; keyId: string; model: CatalogModel; body: Obj; base: ModelEstimate; inputSeconds?: number; timeoutMs: number }): Promise<ModelEstimate>;
   getActiveAtlasKey: typeof getActiveAtlasKey;
   uploadMedia: typeof uploadMedia;
   postGenerate: typeof postGenerate;
   now: () => number;
   newId: () => string;
 };
-type CatalogDeps = Pick<RunDeps, "getModel" | "validateInputs" | "estimateUsd">;
+type CatalogDeps = Pick<RunDeps, "getModel" | "validateInputs" | "estimateUsd" | "quoteEstimate">;
 
 const BASE_DEPS: Omit<RunDeps, keyof CatalogDeps> = {
   getActiveAtlasKey,
@@ -139,7 +144,7 @@ const BASE_DEPS: Omit<RunDeps, keyof CatalogDeps> = {
  *  does not hold and for one whose schema could not be read (no saved copy either): the second is a 502 here, not
  *  "No model" — a model that exists is never called missing. */
 async function catalogDeps(): Promise<CatalogDeps> {
-  const [catalog, validate] = await Promise.all([import("@/lib/models/catalog"), import("@/lib/models/validate")]);
+  const [catalog, validate, quote] = await Promise.all([import("@/lib/models/catalog"), import("@/lib/models/validate"), import("@/lib/models/quote")]);
   return {
     getModel: async (id) => {
       const model = await catalog.getModel(id);
@@ -148,6 +153,7 @@ async function catalogDeps(): Promise<CatalogDeps> {
     },
     validateInputs: validate.validateInputs,
     estimateUsd: validate.estimateUsd,
+    quoteEstimate: (i) => quote.quoteEstimate(i),
   };
 }
 async function resolveDeps(given: Partial<RunDeps>): Promise<RunDeps> {
@@ -411,12 +417,21 @@ export async function startModelRun(
         inputSeconds = Math.round((await probeClip(path)).seconds * 100) / 100;
       }
     }
-    const estimate = await deps.estimateUsd(model, body, inputSeconds === undefined ? undefined : { inputSeconds });
+    const estimateList = await deps.estimateUsd(model, body, inputSeconds === undefined ? undefined : { inputSeconds });
 
     // ── 4. the key ──────────────────────────────────────────────────────────
     const active = await deps.getActiveAtlasKey(admin, userId);
     if (!active) return { ok: false, status: 428, error: RUN_WORDS.noKey };
     const { key, ...keyInfo } = active;
+
+    // ── 4a. QP1 (2026-10-21): the provider's quote on this key for this exact body (free; usually a cache hit — the dry
+    //        run just asked the same) — what the row carries (params.atlasUsd, params.run.estimate) and the claim checks.
+    //        Only with the time to spare (the files' 40 s each come first); no answer → the price list's tier as before.
+    let estimate = estimateList;
+    const quoteMs = Math.min(8_000, left() - 45_000 - 10_000 * uploads.length);
+    if (deps.quoteEstimate && quoteMs >= 1_000) {
+      estimate = await deps.quoteEstimate({ key, keyId: keyInfo.id, model, body, base: estimateList, ...(inputSeconds !== undefined ? { inputSeconds } : {}), timeoutMs: quoteMs });
+    }
 
     // ── 4b. the token's limits (phase-aw, Hairline E3): a workflow step of a run a token made claims one job slot +
     //        its estimate atomically, with the agent's own calls; no slot → 429 (the node defers), cap / switch → 402

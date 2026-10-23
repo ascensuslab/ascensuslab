@@ -80,13 +80,15 @@ export const leftWords = (left: string) => `${left} left on your Atlas key after
 
 // ── the estimate ─────────────────────────────────────────────────────────────────────────────────────────────────
 /** one step of the route's estimate (RunEstimate.steps) */
-export type EstStep = { key: string; kind: string; usd: number; paidBy: string; text: string };
+export type EstStep = { key: string; kind: string; usd: number; paidBy: string; text: string; quoted?: boolean };
 /** a paid step as the lines name it; `bySeconds` = its length is the clip's (a model step whose duration comes from the
  *  graph — the route priced it on its stand-in), so it is re-priced on the seconds the picks send */
 export type LineStep = { key: string; kind: string; name: string; bySeconds?: boolean };
 export type EstLine = {
-  /** "Wan 3.0 Prime · 338 s × $0.0612" · "Gemini 3.8 Flash · 28 × $0.007" */
+  /** "Wan 3.0 Prime · 338 s × $0.0612" · "Gemini 3.8 Flash · 28 × $0.007" · QP1: "… · quoted on your key" when every step
+   *  of the line was quoted on the user's key */
   label: string;
+  quoted?: boolean;
   /** the line's amount, rounded on its own */
   usd: number;
   amount: string;
@@ -96,6 +98,8 @@ export type EstLine = {
 };
 export type EstView = { lines: EstLine[]; total: number; totalText: string; keyTotal: number; perClip: number[]; perClipKey: number[] };
 
+/** QP1 (2026-10-21): a line whose steps were quoted on the user's key says so */
+export const QUOTED_WORDS = "quoted on your key";
 /** the route's estimate words → the per-unit rate and its unit ("480P · $0.0612 /s × 14 s ≈ $0.86 · your key" → 0.0612, "/s") */
 export function rateOf(text: string): { usd: number; unit: string } | null {
   const m = /\$([\d.,]+) ?(\/[^×≈]+?)(?: × |\s*≈)/.exec(text.trim());
@@ -125,7 +129,7 @@ export function estimateLines(steps: readonly EstStep[], names: readonly LineSte
   if (n <= 0) return empty;
   const nameOf = new Map(names.map((s) => [s.key, s.name]));
   const bySec = new Set(names.filter((s) => s.bySeconds).map((s) => s.key));
-  type Acc = { name: string; paidBy: "key" | "app"; perSec: number | null; secs: number; calls: number; usd: number };
+  type Acc = { name: string; paidBy: "key" | "app"; perSec: number | null; secs: number; calls: number; usd: number; quoted: boolean };
   const acc: Acc[] = [];
   const secsSum = seconds.slice(0, n).reduce((a, b) => a + (Number.isFinite(b) && b > 0 ? b : 0), 0);
   for (const s of steps) {
@@ -136,9 +140,9 @@ export function estimateLines(steps: readonly EstStep[], names: readonly LineSte
     const perSec = rate && bySec.has(s.key) && isPerSecond(rate.unit) && secsSum > 0 ? rate.usd : null;
     let a = acc.find((x) => x.name === name && x.paidBy === paidBy && (x.perSec === null) === (perSec === null));
     if (!a) {
-      a = { name, paidBy, perSec, secs: 0, calls: 0, usd: 0 };
+      a = { name, paidBy, perSec, secs: 0, calls: 0, usd: 0, quoted: s.quoted === true };
       acc.push(a);
-    }
+    } else if (s.quoted !== true) a.quoted = false;
     if (perSec !== null) {
       a.secs += secsSum;
       a.usd += secsSum * perSec;
@@ -150,10 +154,11 @@ export function estimateLines(steps: readonly EstStep[], names: readonly LineSte
   }
   const lines: EstLine[] = acc.map((a) => {
     const usd = Math.round(a.usd * 100) / 100;
-    const label = a.perSec !== null ? `${a.name} · ${Math.round(a.secs)} s × ${fmtUnit(a.perSec)}` : `${a.name} · ${a.calls} × ${fmtUnit(a.calls ? a.usd / a.calls : a.usd)}`;
+    const base = a.perSec !== null ? `${a.name} · ${Math.round(a.secs)} s × ${fmtUnit(a.perSec)}` : `${a.name} · ${a.calls} × ${fmtUnit(a.calls ? a.usd / a.calls : a.usd)}`;
+    const label = a.quoted ? `${base} · ${QUOTED_WORDS}` : base;
     const perClip = Array.from({ length: n }, (_, i) => (a.perSec !== null ? (seconds[i] > 0 ? seconds[i] : 0) * a.perSec : a.usd / n));
     // a line that costs but rounds to a zero says its real figure ("$0.0049" — V1's one Gemini call): a zero is never shown
-    return { label, usd, amount: usd > 0 || !(a.usd > 0) ? money2(usd) : fmtUsdTiny(a.usd), paidBy: a.paidBy, perClip };
+    return { label, usd, amount: usd > 0 || !(a.usd > 0) ? money2(usd) : fmtUsdTiny(a.usd), paidBy: a.paidBy, perClip, ...(a.quoted ? { quoted: true } : {}) };
   });
   // the biggest line first (the prototype: the video model, then the LLM)
   lines.sort((a, b) => b.usd - a.usd);

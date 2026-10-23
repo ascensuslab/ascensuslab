@@ -11,6 +11,20 @@ const answer = (obj: Record<string, unknown>) => ({
   structuredContent: obj,
 });
 
+/** One Wan video's quote on the account's ACTIVE key (no key, no answer → null). Never throws. */
+async function wanQuote(ctx: McpCtx, resolution: string, seconds: number): Promise<{ usd: number; discount: number | null } | null> {
+  try {
+    const { getActiveAtlasKey } = await import("@/lib/atlasKeyStore");
+    const k = await getActiveAtlasKey(ctx.admin, ctx.userId);
+    if (!k) return null;
+    const { cachedQuote } = await import("@/lib/models/quote");
+    const q = await cachedQuote(k.key, { model: "alibaba/wan-3.0-prime/reference-to-video", resolution, duration: seconds }, { keyId: k.id });
+    return q && q.usd > 0 ? { usd: q.usd, discount: q.discount } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function registerBudget(server: McpServer, ctx: McpCtx): void {
   server.registerTool(
     "get_budget",
@@ -43,20 +57,22 @@ export function registerBudget(server: McpServer, ctx: McpCtx): void {
     {
       title: "Wan 3.0 price",
       description:
-        "What one Wan 3.0 video costs at a resolution and length (the model's unit price per second of output, billed to the " +
-        "account's active key). The same figure the guard checks against the cap.",
+        "What one Wan 3.0 video costs at a resolution and length on the account's active key: quoted on that key (quoted: true, " +
+        "with the account's discount), else the model's listed unit price per second (quoted: false). Free.",
       inputSchema: {
         resolution: z.enum(["480p", "720p", "1080p"]).describe("output resolution"),
         seconds: z.number().int().min(2).max(30).describe("output length in seconds (2–30)"),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ resolution, seconds }) =>
-      answer({
-        resolution,
-        seconds,
-        usdPerSecond: WAN_USD_PER_SECOND[resolution],
-        usd: round4(estWanUsd(seconds, resolution)),
-      }),
+    async ({ resolution, seconds }) => {
+      // QP1 (2026-10-21): the provider's quote on the account's active key (free, cached 60 s); none → the table's figure
+      const q = await wanQuote(ctx, resolution, seconds);
+      return answer(
+        q
+          ? { resolution, seconds, usdPerSecond: round4(q.usd / seconds), usd: round4(q.usd), quoted: true, ...(q.discount !== null ? { discount: q.discount } : {}) }
+          : { resolution, seconds, usdPerSecond: WAN_USD_PER_SECOND[resolution], usd: round4(estWanUsd(seconds, resolution)), quoted: false },
+      );
+    },
   );
 }

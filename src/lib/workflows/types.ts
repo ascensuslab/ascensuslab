@@ -634,8 +634,13 @@ export type RunEstimate = {
   paidUsd: number;
   estimated: boolean;
   items: number;
-  steps: { key: string; kind: string; usd: number; paidBy: PaidBy; text: string }[];
+  /** QP1 (2026-10-21, src/lib/workflows/quote.ts): a model step `quoted` = its figure is the provider's quote on the
+   *  user's own key (`partial` = part of it is not known yet — "estimated from the clip"; `discount` = the fraction of
+   *  the list price the account pays) — absent on the pure estimate */
+  steps: { key: string; kind: string; usd: number; paidBy: PaidBy; text: string; quoted?: boolean; partial?: boolean; discount?: number }[];
   text: string;
+  /** QP1: every paid model step was quoted on the user's key — absent on the pure estimate */
+  quoted?: boolean;
 };
 
 /** the words every surface uses (the MCP, the routes, the UI) — never the provider's name */

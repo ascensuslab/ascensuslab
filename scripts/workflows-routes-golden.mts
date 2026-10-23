@@ -333,6 +333,11 @@ const engine: Partial<Any> = {
   builtins: () => BUILTINS,
   validateDefinition: fakeValidate,
   estimateRun: fakeEstimate,
+  // QP1: the quote pass — by default no key to quote on (the estimate as it was)
+  quoteRun: async (_a: unknown, _u: string, e: RunEstimate) => {
+    log.push("quoteRun");
+    return e;
+  },
   presetValuesFor: fakePresetValues,
   exportWorkflow: (def: WorkflowDefinition) => {
     log.push("exportWorkflow");
@@ -1649,6 +1654,30 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   reset();
   r = await read(runReq(vrb.ref, { ...vrb.body, dryRun: true }));
   check("IM Wan's Run with props + background: accepted by the route, nothing created", r.status === 200 && same(r.body.inputs?.props, [{ url: `${S}/wardrobe/${UID}/props/cup.png`, label: "the red cup" }]) && r.body.inputs?.backgroundId === "0b000000-0000-4000-8000-000000000001" && !has("createRun"), r.body);
+  H.setWorkflowRouteDeps(engine as Any);
+}
+
+// ── Q the quote pass (QP1, 2026-10-21): after the estimate, before the answer / the run; its figure is the one answered
+//      and stamped (cost.estimatedUsd) — the model step quoted on the user's key, the rest as estimated ──
+{
+  const quotedRun = (e: RunEstimate): RunEstimate => {
+    const steps = e.steps.map((s) => (s.paidBy === "key" && s.usd > 0 ? { ...s, usd: 0.33, text: "480P · $0.0236 /s × 14 s · quoted on your key $0.33", quoted: true, discount: 0.9 } : s));
+    const usd = Math.round(steps.reduce((n, s) => n + s.usd, 0) * 1e6) / 1e6;
+    return { ...e, steps, usd, paidUsd: 0.33, quoted: true, text: `≈ $${usd} · quoted on your key $0.33` };
+  };
+  const seen: Any[] = [];
+  H.setWorkflowRouteDeps({ ...engine, quoteRun: async (_a: unknown, uid: string, e: RunEstimate, ctx: Any) => { log.push("quoteRun"); seen.push({ uid, ctx }); return quotedRun(e); } } as Any);
+  reset();
+  let r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA }, dryRun: true }));
+  const qs = (r.body.estimate?.steps ?? []).find((x: Any) => x.quoted);
+  check("Q dryRun: the quote pass ran after the estimate on the user, with the definition and the values; its figure answered (quoted, discount, the words)",
+    r.status === 200 && at("estimate:0") >= 0 && at("quoteRun") > at("estimate:0") && seen[0]?.uid === UID && seen[0]?.ctx?.def?.steps?.length === 2 && seen[0]?.ctx?.inputs?.clip === CLIP &&
+    r.body.estimate.quoted === true && !!qs && qs.discount === 0.9 && qs.text.endsWith("quoted on your key $0.33") && /quoted on your key \$0\.33/.test(r.body.estimate.text) && !has("createRun"), r.body.estimate);
+  reset();
+  r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA } }));
+  check("Q a run: createRun stamps the QUOTED estimate (cost.estimatedUsd = the quoted sum); the answer says the same",
+    r.status === 200 && calls.create[0]?.estimate?.quoted === true && calls.create[0].estimate.paidUsd === 0.33 && r.body.estimate.quoted === true && at("quoteRun") < at("createRun"), calls.create[0]?.estimate);
+  check("Q the quoted answers name no provider", !PROVIDER.test(r.text));
   H.setWorkflowRouteDeps(engine as Any);
 }
 

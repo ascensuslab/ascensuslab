@@ -95,6 +95,9 @@ export const CAROUSEL_COPY = {
   failedPose: " — not made, retry to try again",
   // §7.4 the price and Run
   breakdown: (n: number, rate: string) => `${n} ${n === 1 ? "slide" : "slides"} × ${rate} · Nano Banana 2 · on your key`,
+  /** QP1 (2026-10-21): the slide's price quoted on the user's key */
+  quotedBreakdown: (n: number, rate: string) => `${n} ${n === 1 ? "slide" : "slides"} × ${rate} · Nano Banana 2 · quoted on your key`,
+  quotedRunTip: (n: number, rate: string) => `Run · ⌘⏎ — ${n} × ${rate} quoted on your key, plus the read ≈ $0.004 (Gemini 3.8 Flash, paid by the app)`,
   pickPhotoPrice: "Pick a photo to see the price.",
   /** not drawn: every tile off */
   noStyle: "Pick at least one style.",
@@ -208,13 +211,26 @@ export type CarouselPrice = { n: number; rate: number; usd: number; breakdown: s
 /** `{n} slides × $0.028 · Nano Banana 2 · on your key`; Run ≈ n × the rate + the read ≈ $0.004 (the mock's total —
  *  8 → ≈ $0.23, 11 → ≈ $0.31, 20 → ≈ $0.56). `rate` = the dry run's per slide when it answered, else $0.028. No photo →
  *  "Pick a photo to see the price."; no style → "Pick at least one style." (not drawn) */
-export function carouselPriceOf(o: { n: number; hasPhoto: boolean; rate?: number | null }): CarouselPrice {
-  const rate = o.rate && o.rate > 0 ? o.rate : CAROUSEL_USD_PER_SLIDE;
+export function carouselPriceOf(o: { n: number; hasPhoto: boolean; rate?: number | null; quoted?: boolean }): CarouselPrice {
+  const known = !!o.rate && o.rate > 0;
+  const rate = known ? (o.rate as number) : CAROUSEL_USD_PER_SLIDE;
   const r = rateText(rate, false);
   if (!o.hasPhoto) return { n: o.n, rate, usd: 0, breakdown: CAROUSEL_COPY.pickPhotoPrice, runPrice: null, tip: STUDIO_COPY.runTip };
   if (o.n <= 0) return { n: 0, rate, usd: 0, breakdown: CAROUSEL_COPY.noStyle, runPrice: null, tip: STUDIO_COPY.runTip };
   const usd = o.n * rate + CAROUSEL_READ_USD;
-  return { n: o.n, rate, usd, breakdown: CAROUSEL_COPY.breakdown(o.n, r), runPrice: approxUsd(usd), tip: CAROUSEL_COPY.runTip(o.n, r) };
+  // QP1: the dry run's slide price was quoted on the user's key — the same count line, "quoted on your key"
+  const q = known && o.quoted === true;
+  return {
+    n: o.n, rate, usd,
+    breakdown: q ? CAROUSEL_COPY.quotedBreakdown(o.n, r) : CAROUSEL_COPY.breakdown(o.n, r),
+    runPrice: approxUsd(usd),
+    tip: q ? CAROUSEL_COPY.quotedRunTip(o.n, r) : CAROUSEL_COPY.runTip(o.n, r),
+  };
+}
+/** QP1: the dry run's slide step was quoted on the user's key */
+export function slideQuotedFromEstimate(est: { steps?: readonly { key?: unknown; kind?: unknown; quoted?: unknown }[] } | null | undefined): boolean {
+  const s = (est?.steps ?? []).find((x) => x.key === "edit" || x.kind === "model");
+  return s?.quoted === true;
 }
 /** the dry run's estimate → the per-slide rate (the edit step's usd over the slides it counted); null = not known */
 export function slideRateFromEstimate(est: { steps?: readonly { key?: unknown; kind?: unknown; usd?: unknown }[] } | null | undefined, n: number): number | null {

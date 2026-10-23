@@ -33,6 +33,7 @@ import { submitWan, uploadMedia, type WanRefer } from "@/lib/atlas";
 import { atlasWebhookUrl } from "@/lib/atlasWebhook";
 import { CHARACTERS_MIGRATION, characterPrefix, getCharacterForUser, isMissingRelation } from "@/lib/charactersServer";
 import { estWanUsd } from "@/lib/pricing";
+import { cachedQuote } from "@/lib/models/quote";
 import { checkPromptOverride, compose, MAX_PROMPT_CHARS } from "@/lib/wan/compose";
 import { wanRowLabel } from "@/lib/wan/label";
 import {
@@ -147,6 +148,16 @@ async function uploadRefers(
   return refers;
 }
 
+/** One video's price on this key: the quote of { model, resolution, duration } (what the price depends on), else
+ *  estWanUsd's table. Only with ≥ 90 s left (the uploads come after). */
+async function wanUsd(key: string, keyId: string, settings: WanSettings, leftMs: number): Promise<number> {
+  const table = estWanUsd(settings.duration, settings.resolution);
+  if (leftMs < 90_000) return table;
+  const q = await cachedQuote(key, { model: WAN_MODEL_ID, resolution: settings.resolution, duration: settings.duration }, { keyId, timeoutMs: Math.min(8_000, leftMs - 82_000) });
+  return q && q.usd > 0 ? Math.round(q.usd * 1e6) / 1e6 : table;
+}
+const WAN_MODEL_ID = "alibaba/wan-3.0-prime/reference-to-video";
+
 /** Start one Wan 3.0 video (see the header). Every outcome, a refusal included, is a StartWanResult. */
 export async function startWanJob(admin: SupabaseClient, userId: string, input: StartWanInput): Promise<StartWanResult> {
   const deadline = input.deadlineMs ?? Date.now() + 280_000;
@@ -219,7 +230,9 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
     if (!UUID_RE.test(userId)) throw new Error("unexpected non-UUID user id");
     const askedId = input.id; // the optimistic card's id; anything but a UUID → a fresh one
     const id = typeof askedId === "string" && UUID_RE.test(askedId) ? askedId.toLowerCase() : randomUUID();
-    const usd = estWanUsd(settings.duration, settings.resolution);
+    // QP1 (2026-10-21): the provider's quote on this key for the run's priced fields (free, ≤ 8 s with time to spare,
+    // cached 60 s); no answer → the table's estimate as before
+    const usd = await wanUsd(input.key, input.keyInfo.id, settings, left());
     const spent = Number(input.analysisUsd);
     const extras = readAnalysisExtras(input.analysis);
     const batch = input.batch;

@@ -27,7 +27,7 @@ import { pickOf, usePicks } from "@/components/trending/copy/useCopyData";
 import { CS_COPY, OUTFIT_MODES, clock, outfitWords, type OutfitMode } from "@/components/trending/copy/copyModel";
 import { STUDIO_MODELS, autoOutfitOf, studioModelOf, type StudioKey, type StudioModel, type TokenSlot } from "@/components/studio/prepareView";
 import {
-  MAX_PROPS, SLOT_ROLES, SOUND_VOLUME, STUDIO_COPY, THUMB_W, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, propLabelValid, rateFromEstimate, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
+  MAX_PROPS, SLOT_ROLES, SOUND_VOLUME, STUDIO_COPY, THUMB_W, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, propLabelValid, quoteFromEstimate, rateFromEstimate, type RateQuote, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
   slotTokensOf, stageHasTwo, stageLightboxItemsOf, stageOf, statusOf, sentSecondsOf, outfitSigOf, videoTokenThumbsOf, wanTokensOf, type PhonePane, type SettingRow, type StageRun,
 } from "@/components/studio/studioView";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
@@ -177,13 +177,16 @@ export function Popover({ at, label, onClose, className, children }: { at: CSSPr
 }
 
 // ── the view model the panes share ─────────────────────────────────────────────────────────────────────────────────
-type Rate = { key: string; rate: number | null };
-const RATES = new Map<string, number | null>();
-/** the model's rate at the resolution from the run route's dry run (nothing run, nothing spent), cached per workflow +
- *  resolution + character; until it answers, studioView.FALLBACK_RATE */
-function useRate(m: StudioModel, resolution: string, characterId: string | null): number | null {
+/** the dry run's rate and whether it was quoted on the user's key (QP1) */
+type RateInfo = { rate: number | null; quote: RateQuote | null };
+type Rate = { key: string; info: RateInfo | null };
+const NO_RATE: RateInfo = { rate: null, quote: null };
+const RATES = new Map<string, RateInfo>();
+/** the model's rate at the resolution from the run route's dry run (nothing run, nothing spent — QP1: its model step
+ *  quoted on the user's key), cached per workflow + resolution + character; until it answers, studioView.FALLBACK_RATE */
+function useRate(m: StudioModel, resolution: string, characterId: string | null): RateInfo {
   const key = `${m.workflow}|${resolution}|${characterId ?? ""}`;
-  const [r, setR] = useState<Rate>({ key, rate: RATES.get(key) ?? null });
+  const [r, setR] = useState<Rate>({ key, info: RATES.get(key) ?? null });
   useEffect(() => {
     if (!characterId || RATES.has(key)) return;
     let on = true;
@@ -194,10 +197,11 @@ function useRate(m: StudioModel, resolution: string, characterId: string | null)
         dryRun: true,
       })
         .then((a) => {
-          const est = "estimate" in a ? (a.estimate as { steps?: { kind: string; usd: number; text: string }[] }) : null;
+          const est = "estimate" in a ? (a.estimate as { steps?: { kind: string; usd: number; text: string; quoted?: boolean; partial?: boolean }[] }) : null;
           const rate = rateFromEstimate(est?.steps ?? null);
-          RATES.set(key, rate);
-          if (on) setR({ key, rate });
+          const info: RateInfo = { rate, quote: rate !== null ? quoteFromEstimate(est?.steps ?? null) : null };
+          RATES.set(key, info);
+          if (on) setR({ key, info });
         })
         .catch(() => {});
     }, 200);
@@ -206,7 +210,7 @@ function useRate(m: StudioModel, resolution: string, characterId: string | null)
       clearTimeout(t);
     };
   }, [key, m, resolution, characterId]);
-  return r.key === key ? r.rate : (RATES.get(key) ?? null);
+  return (r.key === key ? r.info : RATES.get(key)) ?? NO_RATE;
 }
 
 function useVideo() {
@@ -216,12 +220,12 @@ function useVideo() {
   const c = St.characterOf(d.characterId);
   usePicks();
   const st = d.settings[m.key];
-  const rate = useRate(m, st.resolution, c?.id ?? null);
+  const { rate, quote } = useRate(m, st.resolution, c?.id ?? null);
   const { meta } = useKeyMeta();
   const balance = useKeyBalance();
   const hasKey = meta ? meta.keys.length > 0 : true;
   const hasPrompt = !!d.prompt.trim();
-  const price = priceOf(m, { clipSeconds: d.clip ? d.clip.seconds : null, settings: st, rate, hasPrompt });
+  const price = priceOf(m, { clipSeconds: d.clip ? d.clip.seconds : null, settings: st, rate, hasPrompt, quote });
   const refusal = d.clip ? refusalOf(m, { hasKey, balance, usd: price.usd }) : null;
   const run = d.runId ? (s.session.find((r) => r.runId === d.runId) ?? null) : null;
   const running = run?.status === "running";
@@ -1147,7 +1151,7 @@ function PromptPane({ v }: { v: V }) {
             </Link>
           </div>
         ) : (
-          <span className="sv-price">{v.price.breakdown}</span>
+          <span className="sv-price" title={v.price.tip} data-quoted={v.price.quoted ? "" : undefined}>{v.price.breakdown}</span>
         )}
         <RunButton v={v} />
       </div>
@@ -1365,7 +1369,7 @@ export default function VideoMode({ phone }: { phone: boolean }) {
                 {settingsRows(v.m, v.st, v.d.clip ? sentSecondsOf(v.m, v.d.clip.seconds, "auto") || null : null, v.d.prepared?.model === v.m.key ? v.d.prepared.settings : null).map((r) => (
                   <SettingControl key={r.key} row={r} v={v} phone />
                 ))}
-                <span className="pr">{v.price.breakdown}</span>
+                <span className="pr" title={v.price.tip} data-quoted={v.price.quoted ? "" : undefined}>{v.price.breakdown}</span>
               </div>
             </>
           )}

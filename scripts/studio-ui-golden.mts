@@ -397,6 +397,16 @@ check("K the chosen length wins over the clip's; Wan's resolution tiers from the
   SV.priceOf(WAN, { clipSeconds: 11, settings: { ...SV.DEFAULT_SETTINGS.wan, resolution: "720p" }, rate: null, hasPrompt: true }).breakdown,
   SV.FALLBACK_RATE.wan["1080p"] === WAN_USD_PER_SECOND["1080p"],
 ], ["480p · 9 s × $0.0612 · on your key", "720p · 11 s × $0.126 · on your key", true]);
+// QP1 (2026-10-21): the dry run's model step QUOTED on the user's key — the breakdown reads the quote
+{
+  const wq = [{ key: "video", kind: "model", usd: 1.764, paidBy: "key", text: "720P · $0.126 /s × 14 s · quoted on your key $1.76", quoted: true }];
+  const sq = [{ key: "video", kind: "model", usd: 1.265472, paidBy: "key", text: "720p · without reference video · $0.1808 /s (estimated) × 7 s · quoted on your key ≈ $1.27", quoted: true, partial: true }];
+  const wanQ = SV.priceOf(WAN, { clipSeconds: 10, settings: { ...SV.DEFAULT_SETTINGS.wan, resolution: "720p", duration: "auto" }, rate: SV.rateFromEstimate(wq), hasPrompt: true, quote: SV.quoteFromEstimate(wq) });
+  const sdQ = SV.priceOf(SD, { clipSeconds: 7, settings: { ...SV.DEFAULT_SETTINGS.seedance, resolution: "720p", duration: "auto" }, rate: SV.rateFromEstimate(sq), hasPrompt: true, quote: SV.quoteFromEstimate(sq) });
+  check("K (QP1) Wan quoted: \"720p · $0.126 /s × 10 s · quoted on your key $1.26\", Run $1.26, the tooltip", [wanQ.breakdown, wanQ.runPrice, wanQ.quoted, wanQ.tip], ["720p · $0.126 /s × 10 s · quoted on your key $1.26", "$1.26", true, "Quoted on your key — the price your key pays."]);
+  check("K (QP1) Seedance quoted, partial: \"720p · quoted on your key ≈ $1.27 · 7 s\", Run ≈ $1.27, \"estimated from the clip\" in the tooltip", [sdQ.breakdown, sdQ.runPrice, /estimated from the clip/.test(sdQ.tip ?? "")], ["720p · quoted on your key ≈ $1.27 · 7 s", "≈ $1.27", true]);
+  check("K (QP1) an unquoted dry run keeps the old words; quoteFromEstimate null", [SV.quoteFromEstimate([{ kind: "model", usd: 0.86, text: "480P · $0.0612 /s × 14 s ≈ $0.86 · your key" }]), SV.priceOf(WAN, { clipSeconds: 15, settings: SV.DEFAULT_SETTINGS.wan, rate: 0.0612, hasPrompt: true, quote: null }).breakdown], [null, "480p · 14 s × $0.0612 · on your key"]);
+}
 check("K the rate from the run route's dry run (the model step's words); none → null", [
   SV.rateFromEstimate([{ kind: "llm", usd: 0.01, text: "≈ $0.01" }, { kind: "model", usd: 0.8568, text: "480P · $0.0612 /s × 14 s ≈ $0.86 · your key" }]),
   SV.rateFromEstimate([{ kind: "model", usd: 4.5, text: "720p · $0.300456 /s (estimated) × 15 s ≈ $4.51 · your key" }]), SV.rateFromEstimate([]),
@@ -521,6 +531,7 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   ], [
     "8 slides × $0.028 · Nano Banana 2 · on your key", "Pick a photo to see the price.", "Pick at least one style.", "Run · ⌘⏎ — 8 × $0.028 on your key, plus the read ≈ $0.004 (Gemini 3.8 Flash, paid by the app)", "≈ $0.23", 0.028,
   ]);
+  check("R (QP1) the Carousel's count line quoted: \"8 slides × $0.028 · Nano Banana 2 · quoted on your key\", Run ≈ $0.23", [CV.carouselPriceOf({ n: 8, hasPhoto: true, rate: 0.028, quoted: true }).breakdown, CV.carouselPriceOf({ n: 8, hasPhoto: true, rate: 0.028, quoted: true }).runPrice, CV.slideQuotedFromEstimate({ steps: [{ key: "edit", kind: "model", quoted: true }] })], ["8 slides × $0.028 · Nano Banana 2 · quoted on your key", "≈ $0.23", true]);
   check("R the slot keys in plan order (\"now · 1\" …)", CV.plannedOf(CV.planOf(D)).map((s) => s.key).join(), "now · 1,now · 2,big · 1,big · 2,moment · 1,moment · 2,pro · 1,pro · 2");
 
   // the run view → the stage, the poses

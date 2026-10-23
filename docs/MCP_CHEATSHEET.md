@@ -89,5 +89,6 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 ## Money
 - `get_budget` — this token's cap, spent today, jobs in flight.
 - `wan_price` — what a Wan video costs at a resolution and length.
+- Prices (QP1): `run_model` dry_run, `wan_price`, `plan_carousel` and `run_workflow` dry_run answer the figure quoted on the owner's key (`quoted: true`, `discount`); `quoted: false` = the price list's.
 - `list_keys` · `key_balance` — the Atlas keys, the active key's balance.
 - `add_key` · `rename_key` · `activate_key` · `remove_key` — manage the keys.

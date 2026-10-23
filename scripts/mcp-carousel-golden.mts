@@ -22,8 +22,15 @@ process.env.OPENROUTER_API_KEY = "golden-openrouter-not-a-key"; // openrouterKey
 delete process.env.ATLAS_WEBHOOK_BASE_URL;
 delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
 
+/** QP1 (2026-10-21): the provider's QUOTE endpoint is free (no task, nothing billed) — answered with the measured slide
+ *  (scripts/fixtures/models/quotes/nano-edit-1k.json) and logged apart from the paid calls */
+const QUOTE_URL = "https://api.atlascloud.ai/api/v1/model/calculate";
 globalThis.fetch = (async (input: RequestInfo | URL) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (url === QUOTE_URL) {
+    log.push(`quote:${url}`);
+    return new Response(JSON.stringify({ code: 200, msg: "succeed", data: { discount: "35", origin_price: "0.08", price: "0.028" } }), { status: 200, headers: { "content-type": "application/json" } });
+  }
   log.push(`fetch:${url}`);
   throw new Error(`unstubbed fetch: ${url}`);
 }) as typeof fetch;
@@ -331,6 +338,9 @@ const paidOrWrite = () => log.some((l) => l.startsWith("start:") || l.startsWith
   check("B plan_carousel {}: 8 slides now_1..pro_2, $0.224 + $0.004, nothing written or paid",
     !p.isError && sc(p).slide_count === 8 && eq((sc(p).slides as Any[]).map((s) => s.name), ["now_1", "now_2", "big_1", "big_2", "moment_1", "moment_2", "pro_1", "pro_2"]) &&
     eq(sc(p).per_photo, { key_usd: 0.224, reading_usd: 0.004, total_usd: 0.228 }) && !paidOrWrite() && idx("guard:") < 0, text(p).slice(0, 300));
+  check("B plan_carousel {} (QP1): the slide quoted on the owner's key — quoted: true, discount 0.35, $0.028 a slide, the note says so; one free quote, nothing paid",
+    sc(p).quoted === true && sc(p).discount === 0.35 && sc(p).usd_per_slide === 0.028 && /\$0\.028 a slide \(quoted on that key\)/.test(String(sc(p).note)) && log.filter((l) => l.startsWith("quote:")).length === 1 && !/atlas/i.test(text(p)),
+    JSON.stringify({ quoted: sc(p).quoted, discount: sc(p).discount, note: sc(p).note }));
   const p6 = await h.call("plan_carousel", { styles: ["moment", "pro"], per_style: 3, photos: 6 });
   check("B plan_carousel moment+pro × 3 for 6 photos: per photo $0.172, total $1.032", sc(p6).slide_count === 6 && eq(sc(p6).total, { key_usd: 1.008, reading_usd: 0.024, total_usd: 1.032 }), JSON.stringify(sc(p6).total));
   const pb = await h.call("plan_carousel", { styles: ["now", "now"] });

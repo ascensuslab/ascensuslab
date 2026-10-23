@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
 import { getCatalogEntry, getModel } from "@/lib/models/catalog";
 import { estimateUsd, validateInputs } from "@/lib/models/validate";
+import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
+import { quoteEstimate } from "@/lib/models/quote";
+import { createAdminClient } from "@/lib/supabase/server";
 import { estimableInputs, type ModelEstimateAnswer } from "@/components/models/modelsView";
 
 // Models — what a run would cost, for the Models page's run column (docs/MODELS.md §5 "As built — F", 2026-10-07). The
@@ -13,6 +16,9 @@ import { estimableInputs, type ModelEstimateAnswer } from "@/components/models/m
 // 401 not signed in · 400 no model · 404 a model the catalog does not hold · 502 its inputs could not be read.
 // An input clip's length is not measured here (the run core does it at Run): an input-duration model's estimate
 // reads its quoted length and is marked estimated. Never cached.
+// QP1 (2026-10-21): when the inputs validate, the estimate is the provider's QUOTE on the user's own active key
+// (models/quote.ts — free, 8 s, cached 60 s; `quoted: true`, the account's discount); no key / no answer → the price
+// list's tier as before (`quoted: false`). Inputs that do not validate keep the list's tier (nothing to quote yet).
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -39,7 +45,15 @@ export async function POST(req: NextRequest) {
     const checked = validateInputs(model, inputs, { userId: user.id });
     let answer: ModelEstimateAnswer;
     if (checked.ok) {
-      answer = { ok: true, estimate: estimateUsd(model, checked.body), body: checked.body };
+      const base = estimateUsd(model, checked.body);
+      let estimate = base;
+      try {
+        const active = await getActiveAtlasKey(createAdminClient(), user.id);
+        if (active) estimate = await quoteEstimate({ key: active.key, keyId: active.id, model, body: checked.body, base });
+      } catch {
+        estimate = base; // the quote is a convenience: the list's figure still answers
+      }
+      answer = { ok: true, estimate, body: checked.body };
     } else {
       let estimate;
       try {

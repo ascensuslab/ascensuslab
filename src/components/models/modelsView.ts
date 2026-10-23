@@ -511,7 +511,8 @@ export function costView(model: CatalogModel | null, estimate: ModelEstimate | n
   const smart = durationOf(model, values) === -1;
   const big = `${smart ? "≤ " : estimate.estimated ? "≈ " : ""}${fmtCost(estimate.usd)}`;
   const row: PriceRow | undefined = model.price.rows.find((r) => r.label === estimate.row);
-  const rate = row?.usd ?? (estimate.units > 0 ? estimate.usd / estimate.units : estimate.usd);
+  // QP1 (2026-10-21): a quoted estimate's rate is the quote over its units (the account's own price), not the list's tier
+  const rate = estimate.quoted ? (estimate.units > 0 ? estimate.usd / estimate.units : estimate.usd) : (row?.usd ?? (estimate.units > 0 ? estimate.usd / estimate.units : estimate.usd));
   const unit = (row?.unit ?? estimate.unit).toLowerCase();
   let qty = "";
   if (unit.startsWith("/s") || unit === "/duration") qty = smart ? `smart length (up to ${countWord(estimate.units)} s)` : `${countWord(estimate.units)} s`;
@@ -523,7 +524,8 @@ export function costView(model: CatalogModel | null, estimate: ModelEstimate | n
   } else if (unit === "/minute") qty = `${countWord(estimate.units)} min`;
   else if (unit === "/mp") qty = `${countWord(estimate.units)} MP`;
   const rateText = `${fmtRate(rate)} ${unitWord(row?.unit ?? estimate.unit)}${qty ? ` × ${qty}` : ""}`;
-  return { big, note: [estimate.row || null, rateText].filter(Boolean).join(" · ") };
+  const quoted = estimate.quoted ? (estimate.partial ? "quoted on your key · estimated from the clip" : "quoted on your key") : null;
+  return { big, note: [estimate.row || null, rateText, quoted].filter(Boolean).join(" · ") };
 }
 
 export type TierRow = { label: string; full: string; price: string; on: boolean };

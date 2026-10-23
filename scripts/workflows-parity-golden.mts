@@ -210,8 +210,15 @@ function resetLog(): void {
 }
 const orAnswer = (content: string, usd: number) =>
   json(200, { model: "google/gemini-3.8-flash", choices: [{ finish_reason: "stop", message: { content } }], usage: { cost: usd, prompt_tokens: 100, completion_tokens: 40 } });
+let quoteAsks = 0;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  // QP1 (2026-10-21): the provider's free QUOTE endpoint — no answer here (503), so every figure stays the price list's (the
+  // pins below compare those); asked, never billed
+  if (url === "https://api.atlascloud.ai/api/v1/model/calculate") {
+    quoteAsks++;
+    return new Response(JSON.stringify({ code: 503, msg: "golden: no quote" }), { status: 503, headers: { "content-type": "application/json" } });
+  }
   if (url === OR_URL) {
     const body = JSON.parse(String(init?.body)) as Any;
     log.llm.push(body);
@@ -1411,6 +1418,7 @@ section = "C";
   }
 }
 
+check("QP1: the run core asked the free quote (no answer here: the list's figures stand)", quoteAsks > 0, quoteAsks);
 check("no fetch went anywhere unstubbed", allUnknown.length === 0, allUnknown);
 server.close();
 console.log(`\n${pass}/${pass + fails.length} passed${fails.length ? ` — ${fails.length} FAILED:\n  ${fails.join("\n  ")}` : ""}`);

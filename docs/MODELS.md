@@ -533,3 +533,57 @@ react-dom/server on the saved schemas + the snapshot) is the gate. No change to 
 ### Do manually (M1, 2026-10-16) → the Studio (ST1, 2026-10-17)
 M1's layer (the hand-off, the slot pickers, Prepare) moved to the Studio (`/studio`, docs/STUDIO.md); the Playground is the
 raw catalogue again and `/playground/<model>?clip=&character=` redirects to `/studio?mode=video&reel=&for=`.
+
+## Quoted prices (QP1, 2026-10-21)
+Daniel, 2026-10-21: "we need a way to update the prices regularly, because prices change … is there a way to get active
+prices or do we have to calculate these things?" Two halves: **every estimate asks the provider on the user's own key**, and
+**the public list is kept fresh in the database** (the committed snapshot stops being the only source).
+
+**The endpoint.** `POST /api/v1/model/calculate` with `Authorization: Bearer <key>` and the SAME body as a submit (`model` + the
+inputs — the priced fields are enough: `{ model, resolution, duration }` for Wan / Seedance). It creates no task and charges
+nothing; it answers `{ code: 200, data: { price: "1.26", origin_price: "1.4", discount: "90", estimated?, estimate_partial?,
+estimated_tokens? } }` — `price` is AFTER the account's own discount (`discount` = the % of the list price the account pays),
+every number a string. `src/lib/atlas.ts` `quotePrice(key, body)` (8 s, ATLAS_UA, never throws: anything else → null + one
+logged line) and `readQuote(json)` (pure, strict; `discount` "90" → 0.9). Measured 2026-10-21 on the app's key, saved under
+`scripts/fixtures/models/quotes/`: Wan 3.0 Prime 720P 10 s $1.26 (= pricing.ts), 1080P 10 s $2.52; Nano Banana 2 edit 1K
+$0.028 (= CAROUSEL_USD_PER_SLIDE); Seedance 2.5 720p 7 s $2.115711 (estimated, 152,100 tokens — the "without reference
+video" tier); with a `reference_videos` entry $1.265472 (`estimate_partial`: the reference's own tokens not in it yet); 480p 7 s
+with one $0.58844.
+
+**Seedance and the reference video.** Our Seedance workflow NEVER sends the reel (the builtins golden pins "the clip is never
+sent to Seedance"; Gemini watches it and writes the prompt — `PREPARE_NOTES.clipNotSent`), so its runs are billed on the
+"without reference video" tier and the quote is asked exactly on what the run sends — no `reference_videos`. A workflow whose
+model step does send a video (a user's own) has it in the quote when it resolves to a URL; when it comes from an earlier step
+(not on our storage yet) the quote is asked without it and marked `partial` ("estimated from the clip").
+
+**The words.** "quoted on your key" (a quote) · "estimated" (the price list's tier) · "estimated from the clip" (a partial
+quote). The provider is never named; a quote is never "free" and never "$0" (a $0 answer is no quote). A quoted estimate's words
+keep the rate (the quote over the units) so the readers that take a step's rate from its text still work:
+`720P · $0.126 /s × 10 s · quoted on your key $1.26` · `720p · without reference video · $0.3022 /s (estimated) × 7 s · quoted on
+your key ≈ $2.12`. `ModelEstimate` gains `quoted`, `partial`, `listUsd`, `discount`.
+
+**Where the quote lands.** `src/lib/models/quote.ts` `quoteEstimate` (the quote, else the tier with `quoted: false`; a 60 s cache
+per key · body, a miss 15 s) is the one join:
+- the workflow dry run (`/api/workflows/[id]/run`, the MCP's `run_workflow` — its dry run, its cap check) and a real run's
+  stamped `cost.estimatedUsd`: `src/lib/workflows/quote.ts` `quoteRunEstimate` after the pure `estimateRun` — each paid MODEL
+  step (never an LLM step) quoted on the body the estimate priced (its literal fields + its `budget` stand-ins; at most 4, in
+  parallel), its usd × the count the estimate had (a map's slides, a batch's runs), the sums re-made, `estimate.quoted` when
+  every paid model step was; no key → the estimate as it was;
+- the model run core (`run.ts`, every workflow model step and `run_model`): after the key, with time to spare — the row's
+  `params.atlasUsd` / `params.run.estimate` and the claim; `wanStart.ts` and `carousel/start.ts`: the stamped `atlasUsd`;
+- the Models page (`/api/models/estimate`) when the inputs validate; the MCP's `run_model` dry run, `wan_price`, `plan_carousel`
+  (`quoted: true|false`, `discount` — facts only), `model_info.quote = { how: "run_model dry_run quotes on your key" }`;
+- the Studio (Wan, Seedance, the Carousel's count line) and the Run popover read the dry run as before; a quoted step says so.
+Not quoted (record): `generate_video`'s dry run and guard figure (act.ts — the table; Wan's table equals the quote today, the
+row it starts stamps the quote), prompt.ts's `est_video`, Costs' rows written before QP1. The ledger true-up stays a follow-up.
+
+**The list, kept fresh.** `supabase/phase-bh-model-prices.sql` → `model_prices (model_id pk, price jsonb, price_version,
+synced_at)`, service role only. `src/trigger/modelPrices.ts` `model-prices-daily` (cron `0 4 * * *` UTC) reads the public list
+(`src/lib/models/pricingList.ts` — `fetchPricingList`, `priceFromRecord`, the reader `scripts/models-catalog-sync.mts` now
+shares; the list's new fields `pricingMode`, `requiresQuote`, `pricingParams`, `priceVersion` and a row's `requiresQuote` join
+`ModelPrice` / `PriceRow`) and upserts every model; its output is the drift (`priceDrift`: a changed `price_version`, a tier's
+price / unit, a tier new or gone). It never touches the snapshot file. `src/lib/models/catalog.ts`: an entry's price = its row
+when NEWER than the snapshot's syncedAt (one select, 10 min in-process — `refreshPrices`, awaited by `getModel`, `/api/models`
+and `list_models`); the table absent / empty / unreadable → the snapshot, one logged line; `snapshotSyncedAt()` ("prices as
+of" — `/api/models` `pricesAsOf`, `list_models` `prices_as_of`; no Costs UI reads it) = the newest of the two. The curated set,
+the schemas and the names stay the snapshot's (`npm run models:sync`). Gate: `npm run quote:golden`.

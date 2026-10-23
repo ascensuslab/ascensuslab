@@ -500,7 +500,15 @@ export type EstimateLike = {
 };
 
 /** a model step's estimate words ("480P · $0.0612 /s × 14 s ≈ $0.86 · your key", "… × 8" over a map) → its parts */
-export function parseRateText(text: string): { tier: string; rate: string; unit: string; qty: string; times: number } | null {
+export function parseRateText(text: string): { tier: string; rate: string; unit: string; qty: string; times: number; quoted?: boolean } | null {
+  // QP1 (2026-10-21): a quoted step — "720P · $0.126 /s × 14 s · quoted on your key $1.76" (≈ before the total when the
+  // provider estimates it)
+  const qm = /^(?:(.*?) · )?(\$[\d.,]+) ?(\/[^×≈·]+?)(?: × (.+?))? · quoted on your key (?:≈ )?\$[\d.,]+(?: × (\d+))?$/.exec(text.trim());
+  if (qm) {
+    const tierRaw = (qm[1] ?? "").trim();
+    const tier = /[$:÷]/.test(tierRaw) ? "" : tierRaw.replace(/\b(\d{3,4})P\b/g, "$1p");
+    return { tier, rate: qm[2], unit: qm[3].trim(), qty: (qm[4] ?? "").trim(), times: qm[5] ? Number(qm[5]) : 1, quoted: true };
+  }
   const m = /^(?:(.*?) · )?(\$[\d.,]+) ?(\/[^×≈]+?)(?: × (.+?))? ≈ \$[\d.,]+(?: · your key)?(?: × (\d+))?$/.exec(text.trim());
   if (!m) return null;
   const tierRaw = (m[1] ?? "").trim();
@@ -533,10 +541,10 @@ export function costView(
   const n = opts.items ?? 0;
   let note: string;
   if (n > 1) {
-    note = [`${n} ${opts.noun ?? "clips"}`, parsed?.tier || null, opts.length || null, e.paidUsd > 0 ? "your key" : "app"].filter(Boolean).join(" · ");
+    note = [`${n} ${opts.noun ?? "clips"}`, parsed?.tier || null, opts.length || null, e.paidUsd > 0 ? (parsed?.quoted ? "quoted on your key" : "your key") : "app"].filter(Boolean).join(" · ");
   } else if (keyStep) {
     note = parsed
-      ? [parsed.tier || null, `${parsed.qty ? `${timesQty(parsed.qty, parsed.times)} × ` : ""}${parsed.rate} ${unitWord(parsed.unit)}`, "your key"].filter(Boolean).join(" · ")
+      ? [parsed.tier || null, `${parsed.qty ? `${timesQty(parsed.qty, parsed.times)} × ` : ""}${parsed.rate} ${unitWord(parsed.unit)}`, parsed.quoted ? "quoted on your key" : "your key"].filter(Boolean).join(" · ")
       : `${keyStep.text.replace(/\s*≈\s*\$[\d.,]+/, "").replace(/\s*·\s*your key$/, "")} · your key`;
   } else {
     const top = [...e.steps].filter((s) => s.usd > 0).sort((a, b) => b.usd - a.usd)[0];

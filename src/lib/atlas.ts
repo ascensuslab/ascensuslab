@@ -459,3 +459,92 @@ export async function submitNanoEdit(key: string, args: {
   const body = JSON.stringify(nanoEditRequestBody(args.prompt, args.images, args.webhookUrl));
   return postGenerate(key, "generateImage", body, args.timeoutMs);
 }
+
+// ── the QUOTE (QP1, 2026-10-21 — Daniel: "is there a way to get active prices or do we have to calculate these things?")
+// POST /api/v1/model/calculate on the CALLER's key, the SAME body as a submit (`model` + the inputs): creates no task,
+// charges nothing, answers { code: 200, msg: "succeed", data: { price: "1.26", origin_price: "1.4", discount: "90",
+// estimated?: true, estimate_partial?: true, estimated_tokens?: 152100 } } — `price` is AFTER the account's own discount
+// (`discount` = the % of the list price the account pays: 90 = 10 % off; 100 = none); every number a string. Documented
+// on the provider's billing page, "Estimating cost before you generate". src/lib/models/quote.ts is the one caller (its
+// 60 s cache, the words); a quote never blocks a run: any trouble → null and one logged line.
+
+export type AtlasQuote = {
+  /** what the run costs on THIS key (after the account's discount), USD */
+  usd: number;
+  /** the list price before the account's discount (origin_price) */
+  listUsd: number | null;
+  /** the fraction of the list price the account pays: 0.9 = 10 % off; null when the answer had none */
+  discount: number | null;
+  /** the provider estimates it (token-billed models: the real charge comes from the run) */
+  estimated: boolean;
+  /** part of the price is still unknown (estimate_partial — e.g. a reference video's own tokens are not in it yet) */
+  partial: boolean;
+  /** the tokens the estimate is made on, when the answer says */
+  tokens: number | null;
+};
+
+const QUOTE_TIMEOUT_MS = 8_000;
+const numOf = (v: unknown): number | null => {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v !== "string" || v.trim() === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+/** The quote answer → an AtlasQuote, strictly: code 200 (when given) + a `data` object whose `price` is a finite
+ *  number ≥ 0 (string or number); `discount` "90" → 0.9 (a value already ≤ 1 is taken as the fraction); anything else
+ *  → null. Pure (the golden pins it on the measured answers). */
+export function readQuote(json: unknown): AtlasQuote | null {
+  if (!json || typeof json !== "object" || Array.isArray(json)) return null;
+  const top = json as { code?: unknown; data?: unknown };
+  if (top.code !== undefined && Number(top.code) !== 200) return null;
+  const d = top.data;
+  if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+  const data = d as Record<string, unknown>;
+  const usd = numOf(data.price);
+  if (usd === null || usd < 0) return null;
+  const listUsd = numOf(data.origin_price);
+  const pct = numOf(data.discount);
+  const discount = pct === null || pct <= 0 ? null : pct > 1 ? Math.round(pct * 100) / 10_000 : pct;
+  const tokens = numOf(data.estimated_tokens);
+  return {
+    usd,
+    listUsd: listUsd !== null && listUsd >= 0 ? listUsd : null,
+    discount,
+    estimated: data.estimated === true || data.estimated === "true",
+    partial: data.estimate_partial === true || data.estimate_partial === "true",
+    tokens: tokens !== null && tokens >= 0 ? tokens : null,
+  };
+}
+
+/** Ask the provider what `body` would cost on this key (free). 8 s budget (less when `timeoutMs` says so); never
+ *  throws: a non-200, an unreadable answer, a timeout → null + one logged line (never the key, never the body). */
+export async function quotePrice(key: string, body: Record<string, unknown>, opts: { timeoutMs?: number } = {}): Promise<AtlasQuote | null> {
+  const model = typeof body.model === "string" ? body.model : "?";
+  const timeoutMs = Math.max(500, Math.min(QUOTE_TIMEOUT_MS, opts.timeoutMs ?? QUOTE_TIMEOUT_MS));
+  let res: Response;
+  try {
+    res = await fetch(`${IMAGE_BASE}/model/calculate`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "User-Agent": ATLAS_UA, Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (e) {
+    console.warn(`[quote] ${model}: no answer (${isTimeout(e) ? `timeout ${timeoutMs} ms` : e instanceof Error ? e.message : String(e)})`);
+    return null;
+  }
+  let json: unknown = null;
+  try {
+    json = await res.json();
+  } catch {
+    json = null;
+  }
+  const q = res.ok ? readQuote(json) : null;
+  if (!q) {
+    const msg = json && typeof json === "object" && typeof (json as { msg?: unknown }).msg === "string" ? (json as { msg: string }).msg.slice(0, 120) : "";
+    console.warn(`[quote] ${model}: HTTP ${res.status}${msg ? ` (${msg})` : ""} — not a quote`);
+  }
+  return q;
+}

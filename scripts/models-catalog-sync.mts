@@ -1,6 +1,9 @@
 // Models catalog sync (docs/MODELS.md §3 A, 2026-10-06 — Daniel: "everything that's available should be on
 // Realstagram … for the agent, through the MCP"). Read-only and free: the provider's two PUBLIC lists (no key;
 // ATLAS_UA or Cloudflare answers 403) and its static schema / example files. Nothing paid, nothing sent.
+//   (QP1, 2026-10-21: the pricing record → ModelPrice lives in src/lib/models/pricingList.ts, shared with the daily
+//   task src/trigger/modelPrices.ts that keeps the prices fresh in the model_prices table — the snapshot stays the
+//   goldens' and the offline copy, and the curated set / schemas / names are still this script's job.)
 //   1. GET /api/v1/models (531 records: model, type Video|Image|Audio|Text, displayName, profile, categories, tags,
 //      familyName, schema / example / readme / coverUrl) + GET /api/v1/pricing/models (485 records: id, name,
 //      vendor, discount, billing_category / billing_label / lowest_price_text, price_rows[]).
@@ -29,8 +32,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ATLAS_UA } from "@/lib/atlas";
+import { PRICING_LIST_URL, priceFromRecord } from "@/lib/models/pricingList";
 import { namesProvider, normalizeSchema, scrubProvider, scrubProviderName, unknownUiComponents } from "@/lib/models/schema";
-import type { CatalogEntry, ModelKind, PriceRow } from "@/lib/models/types";
+import type { CatalogEntry, ModelKind } from "@/lib/models/types";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -66,7 +70,7 @@ async function pool<T>(items: T[], n: number, fn: (t: T) => Promise<void>): Prom
 }
 
 // ── 1. the two lists ─────────────────────────────────────────────────────────────────────────────────────────
-const [catRes, priceRes] = await Promise.all([getJson(`${API}/models`), getJson(`${API}/pricing/models`)]);
+const [catRes, priceRes] = await Promise.all([getJson(`${API}/models`), getJson(PRICING_LIST_URL)]);
 if (!catRes.ok || !priceRes.ok) {
   console.error(`models:sync — a list could not be read: catalog ${catRes.ok ? "ok" : catRes.why} · pricing ${priceRes.ok ? "ok" : priceRes.why}. Nothing written.`);
   process.exit(1);
@@ -81,9 +85,6 @@ const curated = JSON.parse(readFileSync(CURATED, "utf8")) as Record<string, NonN
 const priceById = new Map(pricing.map((p) => [str(p.id), p]));
 const catById = new Map(catalog.map((c) => [str(c.model), c]));
 
-/** The pricing record's billing_explanation lines, the provider's name scrubbed (E3). */
-const explanationOf = (p: Obj | undefined): string[] =>
-  isObj(p?.billing_explanation) ? strs((p!.billing_explanation as Obj).lines).map((l) => scrubProvider(l)).filter(Boolean) : [];
 
 // ── 2. the merge ─────────────────────────────────────────────────────────────────────────────────────────────
 const KINDS: Record<string, ModelKind> = { Video: "video", Image: "image", Audio: "audio" };
@@ -105,11 +106,6 @@ function taskOf(c: Obj): string {
   const t = tags.find((x) => /[-_]TO[-_]/.test(x) || /^(VIDEO|IMAGE|AUDIO)-(GENERATION|UNDERSTANDING|EDIT|EXTEND)$/.test(x));
   return t ? t.toLowerCase().replaceAll("_", "-") : str(c.type).toLowerCase();
 }
-const num0 = (v: unknown): number => {
-  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
-  return Number.isFinite(n) ? n : 0;
-};
-const hasPrice = (v: unknown) => (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) && Number.isFinite(Number(v));
 
 function mergeEntry(c: Obj): CatalogEntry | null {
   const id = str(c.model);
@@ -130,16 +126,6 @@ function mergeEntry(c: Obj): CatalogEntry | null {
     vendor = "";
     report.scrubbedVendors++;
   }
-  const rows: PriceRow[] = (p && Array.isArray(p.price_rows) ? (p.price_rows as unknown[]) : []).filter(isObj).map((r) => ({
-    label: scrubProvider(str(r.model_label) || str(r.row_id)),
-    unit: str(r.billing_unit),
-    usd: num0(r.our_price),
-    officialUsd: num0(r.official_price),
-    discountText: str(r.discount_text),
-    estimated: r.estimated === true || !hasPrice(r.our_price),
-    quoteDefaults: isObj(r.quote_defaults) ? r.quote_defaults : null,
-  }));
-  const discount = Number(p?.discount);
   const entry: CatalogEntry = {
     id,
     name,
@@ -150,15 +136,9 @@ function mergeEntry(c: Obj): CatalogEntry | null {
     vendor,
     tags: strs(c.tags),
     developer: id.includes("developer"),
-    price: {
-      category: str(p?.billing_category) || "unknown",
-      label: scrubProvider(str(p?.billing_label)),
-      lowestText: scrubProvider(str(p?.lowest_price_text)),
-      discount: Number.isFinite(discount) ? discount : 1,
-      rows,
-      // E3: the page's billing explanation (what is billed — e.g. per output image), kept for model_info
-      ...(explanationOf(p).length ? { explanation: explanationOf(p) } : {}),
-    },
+    // QP1 (2026-10-21): the price as src/lib/models/pricingList.ts builds it — the daily task (src/trigger/modelPrices.ts)
+    // builds the same into the model_prices table
+    price: priceFromRecord(p),
     schemaUrl: str(c.schema),
     exampleUrl: str(c.example) || null,
     readmeUrl: str(c.readme) || null,

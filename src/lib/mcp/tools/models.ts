@@ -65,6 +65,9 @@ export type ModelsDeps = {
   activeKey: (admin: SupabaseClient, userId: string) => Promise<(KeyName & { id: string }) | null>;
   /** the active key's name and last4 WITHOUT reading the key itself (dry_run) */
   keyOnFile: (admin: SupabaseClient, userId: string) => Promise<KeyName | null>;
+  /** QP1 (2026-10-21): the provider's quote on the owner's ACTIVE key for this body (models/quote.ts — free; never
+   *  throws; no key / no answer → `base` with quoted: false) */
+  quote: (admin: SupabaseClient, userId: string, i: { model: CatalogModel; body: Obj; base: ModelEstimate; inputSeconds?: number }) => Promise<ModelEstimate>;
   now: () => number;
   freshId: () => string;
 };
@@ -74,7 +77,11 @@ export type ModelsDeps = {
 const catalog = () => import("@/lib/models/catalog");
 const validate = () => import("@/lib/models/validate");
 const CATALOG_DEPS: Pick<ModelsDeps, "listCatalog" | "getModel" | "getModelReadme" | "validateInputs" | "estimateUsd" | "snapshotSyncedAt"> = {
-  listCatalog: async (opts) => (await catalog()).listCatalog(opts),
+  listCatalog: async (opts) => {
+    const c = await catalog();
+    await c.refreshPrices(); // QP1: the daily task's newer prices over the snapshot's
+    return c.listCatalog(opts);
+  },
   getModel: async (id) => (await catalog()).getModel(id),
   getModelReadme: async (id) => (await catalog()).getModelReadme(id),
   validateInputs: async (m, inputs, opts) => (await validate()).validateInputs(m, inputs, opts),
@@ -119,6 +126,15 @@ const DEFAULTS: ModelsDeps = {
   keyOnFile: async (admin, userId) => {
     const a = (await getAtlasKeyState(admin, userId)).active;
     return a ? { name: a.name, last4: a.last4 } : null;
+  },
+  quote: async (admin, userId, i) => {
+    try {
+      const k = await getActiveAtlasKey(admin, userId);
+      if (!k) return { ...i.base, quoted: false };
+      return await (await import("@/lib/models/quote")).quoteEstimate({ key: k.key, keyId: k.id, ...i });
+    } catch {
+      return { ...i.base, quoted: false };
+    }
   },
   now: () => Date.now(),
   freshId: () => randomUUID(),
@@ -280,6 +296,9 @@ export function readmeView(md: string | null | undefined): string | null {
   return t || null;
 }
 
+/** model_info's `quote` (QP1): the list's tiers are the public figures; the exact one is a free quote on the owner's key */
+export const QUOTE_INFO = { how: "run_model dry_run quotes on your key" } as const;
+
 /** How the estimate is made for this model's billing (docs/MODELS.md §3 A estimateUsd). */
 export function estimateRule(p: ModelPrice): string {
   const tail = " run_model with dry_run: true prices your exact inputs (free).";
@@ -298,7 +317,9 @@ export function estimateRule(p: ModelPrice): string {
   return (rule[p?.category] ?? "One price per run, estimated (≈).") + tail;
 }
 
-const estimateView = (e: ModelEstimate): Obj => ({ ...e, usd: r6(e.usd), row: noProvider(String(e.row ?? "")), text: noProvider(String(e.text ?? "")) });
+/** QP1: `quoted` always said (true = the provider's quote on the owner's key; false = the price list's tier), with the
+ *  account's `discount` and `partial` when the quote has them — facts only */
+const estimateView = (e: ModelEstimate): Obj => ({ ...e, usd: r6(e.usd), row: noProvider(String(e.row ?? "")), text: noProvider(String(e.text ?? "")), quoted: e.quoted === true });
 
 // ── shared reads ─────────────────────────────────────────────────────────────────────────────────────────────
 async function readModel(d: ModelsDeps, raw: string): Promise<CatalogModel> {
@@ -515,6 +536,8 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
           example_inputs: exampleView(m),
           readme,
           estimate_rule: estimateRule(m.price),
+          // QP1 (2026-10-21): where the exact figure comes from
+          quote: QUOTE_INFO,
           // E3 (docs/HAIRLINE_2026-10.md §5.5 (12)): what is billed, in the pricing page's words, and whether a run the
           // content filter refused is billed — only what is known, else the plain "unknown — check the ledger"
           ...(m.price.explanation?.length ? { billing_note: noProvider(m.price.explanation.join(" ")) } : {}),
@@ -554,7 +577,9 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
         }
         const characterId = args.character_id ? await requireCharacter(ctx, args.character_id) : null;
         const inputSeconds = await d.measureInputSeconds(m, checked.body);
-        const estimate = await d.estimateUsd(m, checked.body, inputSeconds === undefined ? undefined : { inputSeconds });
+        const listed = await d.estimateUsd(m, checked.body, inputSeconds === undefined ? undefined : { inputSeconds });
+        // QP1: the quote on the owner's key (the dry run's answer, the cap check below); the list's tier when none
+        const estimate = await d.quote(ctx.admin, ctx.userId, { model: m, body: checked.body, base: listed, ...(inputSeconds !== undefined ? { inputSeconds } : {}) });
         if (args.dry_run) {
           const key = await d.keyOnFile(ctx.admin, ctx.userId);
           return {

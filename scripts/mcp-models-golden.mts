@@ -329,6 +329,8 @@ function fakeDeps(o: KeyOpts & Partial<Any> = {}): Any {
     snapshotSyncedAt: () => SYNCED,
     activeKey: async () => { log.push("key:secret"); return key ? { id: KEY_ID, name: "Test key", last4: "1234" } : null; },
     keyOnFile: async () => { log.push("key:name"); return key ? { name: "Test key", last4: "1234" } : null; },
+    // QP1: the provider's free quote on the owner's key — by default no answer (the list's tier stands)
+    quote: async (_db: unknown, _u: string, i: Any) => { log.push("quote"); return { ...i.base, quoted: false }; },
     now: () => NOW,
     freshId: () => FRESH,
     ...o,
@@ -504,6 +506,7 @@ const FILE_AUDIO_PLACEHOLDER = (m: typeof models): unknown =>
   const i = sc(r);
   check("D model_info: id, name, kind, task, endpoint, price with every tier", r.isError !== true && i.id === VID && i.name === "Vid 1 Image-to-Video" && i.kind === "video" &&
     i.task === "image-to-video" && i.endpoint === "generateVideo" && i.price.tiers.length === 2 && i.price.from_usd === 0.0612, i);
+  check("D model_info (QP1): quote = { how: \"run_model dry_run quotes on your key\" }", same(i.quote, { how: "run_model dry_run quotes on your key" }), i.quote);
   check("D model_info: the inputs in order, hidden ones omitted", same(i.inputs.map((f: Any) => f.name), ["prompt", "image", "resolution", "duration", "refs"]), i.inputs);
   check("D model_info: a slider's min / max / step / default", same(i.inputs[3], { name: "duration", kind: "slider", required: false, default: 5, min: 2, max: 10, step: 1, description: "The duration." }), i.inputs[3]);
   check("D model_info: example_inputs ready for run_model but for the files", same(Object.keys(i.example_inputs), ["prompt", "image", "resolution", "refs"]) &&
@@ -576,10 +579,27 @@ const nothingAfter = (db: FakeDb) => db.writes.length === 0 && fetched.length ==
     same(d.would_upload, [PIC, models.shortData(big)]) && d.body.refs[0].url === models.shortData(big), d.would_upload);
   check("E dry_run: nothing written, no fetch, no guard, no start; the key's name read, never the key",
     nothingAfter(db) && at("guard:") < 0 && at("key:name") >= 0 && at("key:secret") < 0, log);
+  check("E dry_run (QP1): the quote was asked (free) and did not answer → the list's tier, quoted: false", at("quote") >= 0 && d.estimate.quoted === false, d.estimate);
   reset();
   const tool = sc(await h.call("run_model", { model: "realstagram/image-upscaler", inputs: { image: PIC }, dry_run: true }));
   check("E dry_run of a provider's own model: its body's model is the agent's id", tool.body?.model === "realstagram/image-upscaler" && tool.name === "Image Upscaler", tool);
   await h.close();
+  // QP1: a quote that answers — the dry run's estimate is the quote on the owner's key: facts only (quoted, discount)
+  const quoting = fakeDeps({
+    quote: async (_db: unknown, _u: string, i: Any) => {
+      log.push("quote");
+      return { ...i.base, usd: 0.2754, quoted: true, discount: 0.9, listUsd: 0.306, estimated: false, text: "480P · $0.05508 /s × 5 s · quoted on your key $0.28" };
+    },
+  });
+  reset();
+  const hq = await harness(fixture(), {}, quoting);
+  const dq = sc(await hq.call("run_model", { model: VID, inputs: GOOD, dry_run: true }));
+  check("E dry_run (QP1): the quoted figure — usd 0.2754, quoted: true, discount 0.9, the words \"quoted on your key\", no provider name",
+    dq.estimate?.usd === 0.2754 && dq.estimate.quoted === true && dq.estimate.discount === 0.9 && dq.estimate.text === "480P · $0.05508 /s × 5 s · quoted on your key $0.28" && !PROVIDER.test(JSON.stringify(dq.estimate)), dq.estimate);
+  reset();
+  const rq = sc(await hq.call("run_model", { model: VID, inputs: GOOD }));
+  check("E a run (QP1): the guard is asked for the quoted figure", rq.id !== undefined && log.some((l) => /^guard:spend:?.*0\.2754/.test(l) || l === "guard:spend:0.2754"), log);
+  await hq.close();
   const noKey = fixture();
   reset();
   const h2 = await harness(noKey, {}, fakeDeps({ key: false }));

@@ -192,6 +192,12 @@ const KEY_WORDS = "No key saved · add one in Costs › Keys";
   check("costView: an estimated tier → \"≈ \", characters counted", view.costView(ELEVEN, ee, ve), { big: "≈ $0.10", note: "Per 1k characters, for display only · $0.10 / 1K chars × 412 chars" });
   const vn = { ...view.initialValues(NANO.fields), resolution: "2k", enable_web_search: true };
   check("costView: per image", view.costView(NANO, estimateUsd(NANO, view.inputsOf(NANO.fields, vn).inputs), vn), { big: "$0.047", note: "2K + Web Search enabled · $0.0469 / image × 1 image" });
+  // QP1 (2026-10-21): a QUOTED estimate (the estimate route asked the provider on the user's key): the rate is the quote's,
+  // the note says "quoted on your key" (and "estimated from the clip" when the quote is partial)
+  const kq: ModelEstimate = { ...ek, usd: 0.6435, quoted: true, discount: 0.9, estimated: false };
+  check("costView (QP1): quoted — the account's own rate and \"· quoted on your key\"", view.costView(KLING, kq, vk), { big: "$0.64", note: "1080P · Sound enabled · $0.129 / s × 5 s · quoted on your key" });
+  check("costView (QP1): a partial quote → ≈ and \"estimated from the clip\"", view.costView(KLING, { ...kq, estimated: true, partial: true }, vk), { big: "≈ $0.64", note: "1080P · Sound enabled · $0.129 / s × 5 s · quoted on your key · estimated from the clip" });
+  check("costView (QP1): quoted: false → the list's words as before", view.costView(KLING, { ...ek, quoted: false }, vk), { big: "$0.71", note: "1080P · Sound enabled · $0.143 / s × 5 s" });
   const free: ModelEstimate = { usd: 0, row: "Calculated from inputs", unit: "/song", units: 1, estimated: true, text: "" };
   check("costView: a tier without a price → \"per run\"", view.costView(KLING, free, {}), { big: "per run", note: "Calculated from inputs · priced when it runs" });
   check("costView: nothing yet → \"—\"", [view.costView(null, ek, {}), view.costView(KLING, null, {})], [{ big: "—", note: "" }, { big: "—", note: "" }]);

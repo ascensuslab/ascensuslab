@@ -460,7 +460,7 @@ check("F1 the server's instructions are Daniel's two sentences", MCP_INSTRUCTION
     gb.structuredContent.spentTodayUsd === 0.3123 && gb.structuredContent.leftUsd === 1.6877 && gb.structuredContent.slotsLeft === 0 &&
     gb.structuredContent.token === "Agent" && /T00:00:00\.000Z$/.test(gb.structuredContent.dayStartUtc) && budgetCalls === 1, JSON.stringify(gb.structuredContent));
   const p = (await client.callTool({ name: "wan_price", arguments: { resolution: "480p", seconds: 5 } })) as Any;
-  check("G5 wan_price 480p × 5 s = $0.306", !p.isError && p.structuredContent.usd === 0.306 && p.structuredContent.usdPerSecond === 0.0612, JSON.stringify(p.structuredContent));
+  check("G5 wan_price 480p × 5 s = $0.306 (no key to quote on → the table's, quoted: false — QP1)", !p.isError && p.structuredContent.usd === 0.306 && p.structuredContent.usdPerSecond === 0.0612 && p.structuredContent.quoted === false, JSON.stringify(p.structuredContent));
   const p2 = (await client.callTool({ name: "wan_price", arguments: { resolution: "1080p", seconds: 30 } })) as Any;
   check("G6 wan_price 1080p × 30 s = $7.56", p2.structuredContent?.usd === 7.56, JSON.stringify(p2.structuredContent));
   const bad = (await client.callTool({ name: "wan_price", arguments: { resolution: "4k", seconds: 1 } }).catch((e: Error) => ({ isError: true, content: [{ text: e.message }] }))) as Any;

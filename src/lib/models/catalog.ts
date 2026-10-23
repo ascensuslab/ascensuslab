@@ -7,7 +7,9 @@
 //       the snapshot lacks is skipped: the golden's drift gate catches it); `all` = the whole snapshot (sorted by
 //       id); `kind` video | image | audio | "tools" (the task); `query` = every word found in the id / name /
 //       family / tags, any case. curated.json is overlaid at load, so a curation change needs no sync.
-//   getCatalogEntry(id) · snapshotSyncedAt() ("prices as of")
+//   getCatalogEntry(id) · snapshotSyncedAt() ("prices as of" — the newest of the snapshot and the daily rows)
+//   refreshPrices() (QP1, 2026-10-21) — the daily task's model_prices rows newer than the snapshot overlay its prices
+//       (10 min in-process; the table absent → the snapshot, never an error); overlayPrice(entry, row, at) is the rule.
 //   getModel(id) — the entry + normalizeSchema(the schema) + the example's inputs: fetched on first use (10 s
 //       each, ATLAS_UA), kept in-process 24 h. When the schema cannot be fetched, the saved fixture
 //       (scripts/fixtures/models/schemas/<slug>.json — local and the goldens; not deployed) stands in, kept 5 min
@@ -20,7 +22,7 @@ import { ATLAS_UA } from "@/lib/atlas";
 import snapshotJson from "./catalog.snapshot.json";
 import curatedJson from "./curated.json";
 import { exampleInputsFrom, normalizeSchema, scrubProvider } from "./schema";
-import type { CatalogEntry, CatalogModel, ModelKind } from "./types";
+import type { CatalogEntry, CatalogModel, ModelKind, ModelPrice } from "./types";
 
 type Snapshot = { syncedAt: string; models: CatalogEntry[] };
 type Curated = Record<string, NonNullable<CatalogEntry["curated"]>>;
@@ -49,6 +51,7 @@ export type ListOptions = { all?: boolean; vertical?: string; kind?: string; que
 
 export function listCatalog(opts: ListOptions = {}): CatalogEntry[] {
   let list = opts.all ? ENTRIES : CURATED_LIST;
+  if (overlay.rows.size) list = list.map((e) => withPrice(e)!);
   const vertical = opts.vertical?.trim().toLowerCase();
   if (vertical) list = list.filter((e) => e.curated?.vertical.some((v) => v.toLowerCase() === vertical));
   const kind = opts.kind?.trim().toLowerCase();
@@ -63,8 +66,79 @@ export function listCatalog(opts: ListOptions = {}): CatalogEntry[] {
   return list;
 }
 
-export const getCatalogEntry = (id: string): CatalogEntry | null => BY_ID.get(id) ?? null;
-export const snapshotSyncedAt = (): string => SNAPSHOT.syncedAt;
+export const getCatalogEntry = (id: string): CatalogEntry | null => withPrice(BY_ID.get(id) ?? null);
+/** "prices as of": the newest of the snapshot's syncedAt and the daily task's rows that overlay it (QP1) */
+export const snapshotSyncedAt = (): string => (overlay.newest && overlay.newest > SNAPSHOT.syncedAt ? overlay.newest : SNAPSHOT.syncedAt);
+
+// ── QP1 (2026-10-21): the prices kept fresh — the daily task's rows (model_prices, src/trigger/modelPrices.ts) ─────────
+// An entry's price = its model_prices row when that row is NEWER than the snapshot's syncedAt, else the snapshot's. The
+// rows are read in ONE select of all of them, kept in-process 10 min (refreshPrices — awaited by getModel, the list
+// route and the MCP's list_models; the sync getters use what was last read). The table missing / empty / unreadable →
+// the snapshot, one logged line, never an error. The curated set, the schemas and the names stay the snapshot's.
+export type PriceOverlayRow = { model_id: string; price: ModelPrice; price_version?: string | null; synced_at: string };
+const PRICES_TTL_MS = 10 * 60 * 1000;
+let overlay: { until: number; rows: Map<string, PriceOverlayRow>; newest: string | null } = { until: 0, rows: new Map(), newest: null };
+let refreshing: Promise<void> | null = null;
+
+const isPrice = (v: unknown): v is ModelPrice =>
+  !!v && typeof v === "object" && Array.isArray((v as ModelPrice).rows) && typeof (v as ModelPrice).category === "string";
+
+/** The price an entry shows: the row's when it is newer than the snapshot (and a ModelPrice), else the entry's. Pure. */
+export function overlayPrice(entry: Pick<CatalogEntry, "price">, row: Pick<PriceOverlayRow, "price" | "synced_at"> | null | undefined, snapshotAt: string): ModelPrice {
+  if (!row || !isPrice(row.price) || typeof row.synced_at !== "string") return entry.price;
+  const at = Date.parse(row.synced_at);
+  const snap = Date.parse(snapshotAt);
+  return Number.isFinite(at) && (!Number.isFinite(snap) || at > snap) ? row.price : entry.price;
+}
+function withPrice(e: CatalogEntry | null): CatalogEntry | null {
+  if (!e || !overlay.rows.size) return e;
+  const row = overlay.rows.get(e.id);
+  if (!row) return e;
+  const price = overlayPrice(e, row, SNAPSHOT.syncedAt);
+  return price === e.price ? e : { ...e, price };
+}
+
+/** the default reader: the service role's one select (a dynamic import — the goldens and scripts run without it) */
+async function readPriceRows(): Promise<PriceOverlayRow[] | null> {
+  // no database configured (a script, a golden): the snapshot, quietly
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
+  const { createAdminClient } = await import("@/lib/supabase/server");
+  const { data, error } = await createAdminClient().from("model_prices").select("model_id, price, price_version, synced_at").gt("synced_at", SNAPSHOT.syncedAt);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as PriceOverlayRow[];
+}
+
+/** Read the daily task's rows when the in-process copy is older than 10 min (`force` = now). Never throws. */
+export async function refreshPrices(opts: { force?: boolean; read?: () => Promise<PriceOverlayRow[] | null> } = {}): Promise<void> {
+  if (!opts.force && overlay.until > Date.now()) return;
+  if (refreshing) return refreshing;
+  refreshing = (async () => {
+    let rows: PriceOverlayRow[] = [];
+    try {
+      rows = (await (opts.read ?? readPriceRows)()) ?? [];
+    } catch (e) {
+      console.warn(`[models] the price rows could not be read (${e instanceof Error ? e.message : String(e)}) — the snapshot's prices stand`);
+      rows = [];
+    }
+    const map = new Map<string, PriceOverlayRow>();
+    let newest: string | null = null;
+    for (const r of rows) {
+      if (!r || typeof r.model_id !== "string" || !isPrice(r.price) || typeof r.synced_at !== "string") continue;
+      if (!(Date.parse(r.synced_at) > Date.parse(SNAPSHOT.syncedAt))) continue;
+      map.set(r.model_id, r);
+      const iso = new Date(r.synced_at).toISOString();
+      if (!newest || iso > newest) newest = iso;
+    }
+    overlay = { until: Date.now() + PRICES_TTL_MS, rows: map, newest };
+  })().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+/** tests only: forget the rows */
+export function clearPriceOverlay(): void {
+  overlay = { until: 0, rows: new Map(), newest: null };
+}
 
 // ── the lazily read schema / example / readme ────────────────────────────────────────────────────────────────
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -72,7 +146,7 @@ const FALLBACK_MS = 5 * 60 * 1000;
 const FETCH_MS = 10_000;
 export const README_MAX_CHARS = 2000;
 
-const modelCache = new Map<string, { until: number; model: CatalogModel }>();
+const modelCache = new Map<string, { until: number; model: CatalogModel; price: CatalogEntry["price"] }>();
 const readmeCache = new Map<string, { until: number; text: string | null }>();
 
 async function fetchText(url: string): Promise<{ ok: true; text: string } | { ok: false; why: string }> {
@@ -108,10 +182,11 @@ function readFixture(dir: "schemas" | "examples", id: string): unknown | null {
 /** The model with its inputs normalised, its example and its unsupported reason — or null (unknown id, or its
  *  schema unreadable live and not saved). */
 export async function getModel(id: string): Promise<CatalogModel | null> {
+  await refreshPrices();
   const entry = getCatalogEntry(id);
   if (!entry) return null;
   const hit = modelCache.get(id);
-  if (hit && hit.until > Date.now()) return hit.model;
+  if (hit && hit.until > Date.now()) return hit.price === entry.price ? hit.model : { ...hit.model, price: entry.price };
   const [schema, example] = await Promise.all([fetchJson(entry.schemaUrl), fetchJson(entry.exampleUrl)]);
   let json: unknown = schema.ok ? schema.json : null;
   let ttl = DAY_MS;
@@ -135,7 +210,7 @@ export async function getModel(id: string): Promise<CatalogModel | null> {
     exampleInputs: exampleInputsFrom(n.fields, exampleJson),
     ...(n.unsupported ? { unsupported: n.unsupported } : {}),
   };
-  modelCache.set(id, { until: Date.now() + ttl, model });
+  modelCache.set(id, { until: Date.now() + ttl, model, price: entry.price });
   return model;
 }
 

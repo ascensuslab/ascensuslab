@@ -34,10 +34,11 @@
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { NANO_EDIT_MODEL, submitNanoEdit } from "@/lib/atlas";
+import { NANO_EDIT_MODEL, nanoEditRequestBody, submitNanoEdit } from "@/lib/atlas";
 import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
 import { atlasWebhookUrl } from "@/lib/atlasWebhook";
 import { defaultAsset } from "@/lib/characters";
+import { cachedQuote, quoteBodyOf } from "@/lib/models/quote";
 import { CHARACTERS_MIGRATION, characterPrefix, getCharacterForUser, isMissingRelation } from "@/lib/charactersServer";
 import { ROW_COLUMNS, rowToJob, type GenRow, type Job } from "@/lib/jobs";
 import { VIDEO_URL_RE } from "@/lib/media";
@@ -191,6 +192,17 @@ async function pool<T>(items: readonly T[], n: number, fn: (t: T) => Promise<voi
   await Promise.all(lanes);
 }
 
+/** One slide's price on this key: the quote of the slide body's priced fields (the doc's Settings row, no prompt or
+ *  pictures — they do not change the price), else the list's CAROUSEL_USD_PER_SLIDE. Only with ≥ 60 s left. */
+async function slideQuote(key: string, keyId: string, leftMs: number): Promise<number> {
+  if (leftMs < 60_000) return CAROUSEL_USD_PER_SLIDE;
+  const { prompt: _p, images: _i, ...priced } = nanoEditRequestBody("", []);
+  void _p;
+  void _i;
+  const q = await cachedQuote(key, quoteBodyOf(NANO_EDIT_MODEL, priced), { keyId, timeoutMs: Math.min(8_000, leftMs - 52_000) });
+  return q && q.usd > 0 ? Math.round(q.usd * 1e6) / 1e6 : CAROUSEL_USD_PER_SLIDE;
+}
+
 /** Start one carousel (see the header). Every outcome, a refusal included, is a StartCarouselResult. */
 export async function startCarousel(
   admin: SupabaseClient,
@@ -227,6 +239,10 @@ export async function startCarousel(
     return { ok: false, status: 409, error: inFlightWords(character.name) };
   }
 
+  // QP1 (2026-10-21): one slide's price = the provider's quote on this key (free, ≤ 8 s, cached 60 s — the Studio's dry
+  // run usually asked the same a moment ago); no answer → the list's CAROUSEL_USD_PER_SLIDE as before
+  const slideUsd = await slideQuote(key, keyInfo.id, left());
+
   // ── 1. the rows, first ───────────────────────────────────────────────────
   const carouselId = randomUUID();
   const slides = planSlides(plan);
@@ -253,7 +269,7 @@ export async function startCarousel(
     return {
       ...(input.extraParams ?? {}),
       carousel,
-      atlasUsd: CAROUSEL_USD_PER_SLIDE, // Atlas's price per slide; Atlas bills the user's key (Costs reads it like a Wan row's)
+      atlasUsd: slideUsd, // the price per slide (quoted on the key, else the list's); the key is billed (Costs reads it like a Wan row's)
       atlasKey, // attribution snapshot (never the key)
       creditCost: 0,
       width: SLIDE_SIZE.width,
@@ -436,7 +452,7 @@ export async function startCarousel(
 
     const jobs = await readJobs(admin, ids);
     if (!sent) return { ok: false, status: 502, error: firstFailure ?? "No slide was sent.", generationIds };
-    return { ok: true, carouselId, generationIds, usd: Math.round(of * CAROUSEL_USD_PER_SLIDE * 1e6) / 1e6, jobs };
+    return { ok: true, carouselId, generationIds, usd: Math.round(of * slideUsd * 1e6) / 1e6, jobs };
   } catch (err) {
     // a database read threw mid-way (before any submit: the pool's own failures are caught there):
     // the rows not sent yet fail with the words

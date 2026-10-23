@@ -38,6 +38,7 @@ import {
   CAROUSEL_USD_PER_SLIDE,
   DEFAULT_PLAN,
   MAX_CAROUSEL_PHOTOS,
+  NANO_EDIT_MODEL,
   NOW_MAX,
   PER_STYLE,
   estCarouselReadUsd,
@@ -164,31 +165,52 @@ const mustPlan = (a: PlanArgs): CarouselPlan => {
   return plan;
 };
 
-/** What a plan costs for `photos` photos: Atlas (the owner's key) + the reading (the app's), and the total. */
-export function carouselEstimate(plan: CarouselPlan, photos = 1): { key_usd: number; reading_usd: number; total_usd: number } {
-  const atlas = estCarouselUsd(plan, photos);
+/** What a plan costs for `photos` photos: the slides (the owner's key) + the reading (the app's), and the total.
+ *  `slideUsd` (QP1): one slide's quote on the owner's key — absent = the list's $0.028. */
+export function carouselEstimate(plan: CarouselPlan, photos = 1, slideUsd?: number): { key_usd: number; reading_usd: number; total_usd: number } {
+  const atlas = slideUsd !== undefined && slideUsd > 0 ? r6(planSlides(plan).length * slideUsd * photos) : estCarouselUsd(plan, photos);
   const reading = estCarouselReadUsd(photos);
   return { key_usd: atlas, reading_usd: reading, total_usd: r6(atlas + reading) };
 }
 /** The guard's estimate for one carousel of `plan` (× photos). */
 export const estimateCarouselUsd = (plan: CarouselPlan, photos = 1): number => carouselEstimate(plan, photos).total_usd;
 
-/** plan_carousel's answer (pure). */
-export function planView(plan: CarouselPlan, photos = 1): Obj {
+/** plan_carousel's answer (pure). `quote` (QP1, 2026-10-21): one slide's quote on the owner's key (null = none: the
+ *  list's $0.028, quoted: false) — facts only: quoted, the account's discount. */
+export function planView(plan: CarouselPlan, photos = 1, quote: { usd: number; discount: number | null } | null = null): Obj {
   const slides = planSlides(plan);
+  const per = quote && quote.usd > 0 ? r6(quote.usd) : CAROUSEL_USD_PER_SLIDE;
   return {
     plan: { styles: plan.styles, per_style: plan.perStyle, ...(plan.counts ? { counts: plan.counts } : {}) },
     summary: planSummary(plan),
     slides: slides.map((s, i) => ({ idx: i + 1, name: slideName(s), style: s.style, n: s.n })),
     slide_count: slides.length,
-    per_photo: carouselEstimate(plan, 1),
+    per_photo: carouselEstimate(plan, 1, per),
     photos,
-    total: carouselEstimate(plan, photos),
-    usd_per_slide: CAROUSEL_USD_PER_SLIDE,
+    total: carouselEstimate(plan, photos, per),
+    usd_per_slide: per,
+    quoted: !!quote && quote.usd > 0,
+    ...(quote && quote.discount !== null ? { discount: quote.discount } : {}),
     note:
-      `Nothing was sent (a dry run). The owner's own key is billed $${CAROUSEL_USD_PER_SLIDE} a slide; the reading ≈ $${CAROUSEL_READ_USD} ` +
+      `Nothing was sent (a dry run). The owner's own key is billed $${per} a slide${quote ? " (quoted on that key)" : ""}; the reading ≈ $${CAROUSEL_READ_USD} ` +
       "a photo is the app's. A declined slide is not billed. get_budget shows what today's cap leaves.",
   };
+}
+
+/** One slide's quote on the owner's ACTIVE key (QP1): the slide body's priced fields; no key / no answer → null. */
+async function slideQuote(ctx: McpCtx): Promise<{ usd: number; discount: number | null } | null> {
+  try {
+    const [{ cachedQuote, quoteBodyOf }, { nanoEditRequestBody }] = await Promise.all([import("@/lib/models/quote"), import("@/lib/atlas")]);
+    const k = await getActiveAtlasKey(ctx.admin, ctx.userId);
+    if (!k) return null;
+    const { prompt: _p, images: _i, ...priced } = nanoEditRequestBody("", []);
+    void _p;
+    void _i;
+    const q = await cachedQuote(k.key, quoteBodyOf(NANO_EDIT_MODEL, priced), { keyId: k.id });
+    return q && q.usd > 0 ? { usd: q.usd, discount: q.discount } : null;
+  } catch {
+    return null;
+  }
 }
 
 // ── the slide rows → what the agent reads (pure) ─────────────────────────────────────────────────────
@@ -718,7 +740,10 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
       inputSchema: CAROUSEL_SHAPES.plan_carousel,
       annotations: { readOnlyHint: true },
     },
-    async (args) => answer("plan_carousel", async () => planView(mustPlan(args), args.photos ?? 1)),
+    async (args) => answer("plan_carousel", async () => {
+      const plan = mustPlan(args);
+      return planView(plan, args.photos ?? 1, await slideQuote(ctx));
+    }),
   );
 
   server.registerTool(

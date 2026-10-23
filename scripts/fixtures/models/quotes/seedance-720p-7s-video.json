@@ -1,0 +1,1 @@
+{"body":{"model":"bytedance/seedance-2.5/reference-to-video","duration":7,"resolution":"720p","reference_videos":["https://storage.realstagram.ai/uploads/x/clip.mp4"]},"answer":{"code":200,"msg":"succeed","data":{"discount":"80","estimate_partial":true,"estimated":true,"estimated_tokens":152100,"origin_price":"1.58184","price":"1.265472"}}}

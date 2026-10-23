@@ -34,7 +34,7 @@
 import { isDeclinedReason } from "@/lib/carousel/types";
 import { getCatalogEntry, getModel, listCatalog } from "@/lib/models/catalog";
 import { RUN_WORDS, startModelRun } from "@/lib/models/run";
-import { readRunParams, type CatalogModel } from "@/lib/models/types";
+import { readRunParams, type CatalogModel, type ModelEstimate } from "@/lib/models/types";
 import { estimateUsd } from "@/lib/models/validate";
 import { MODEL_RUN_TIMEOUT_MS } from "@/lib/wanSettle";
 import { agentModelId, catalogModelId, noProvider } from "@/lib/mcp/tools/read";
@@ -68,11 +68,18 @@ const isRefText = (v: unknown) => typeof v === "string" && v.startsWith("$");
 /** The estimate from the fields as written: the catalog entry's price tiers on the literal inputs (no schema read —
  *  the field defaults are not known here, so a tier the defaults would pick is "estimated"); a field that comes from an
  *  earlier step (a reference) takes its `budget` stand-in when one is given. Pure. */
-function estimateModel(w: Obj): NodeEstimate {
+/** The estimate's parts from the fields as written (QP1, 2026-10-21: the dry run's quote pass asks the provider on the
+ *  same body — src/lib/workflows/quote.ts): the model (a pseudo CatalogModel: the entry's price, no schema read), the
+ *  body (the literal inputs + the `budget` stand-ins for the keys still unknown), `unresolved` (the model's keys whose
+ *  value comes from an earlier step), inputSeconds, and the price list's estimate. Null = no model (a reference, or
+ *  an id the catalog lacks). Pure. */
+export function modelEstimateParts(w: Obj): { model: CatalogModel; body: Obj; unresolved: string[]; inputSeconds?: number; estimate: ModelEstimate } | null {
   const id = typeof w.model === "string" && !isRefText(w.model) ? catalogModelId(w.model) : "";
   const entry = id ? getCatalogEntry(id) : null;
-  if (!entry) return { usd: 0, estimated: true, text: id ? `No model \`${agentModelId(id)}\` — priced when it runs` : "priced when it runs", paidBy: "key" };
-  const body = Object.fromEntries(Object.entries(modelInputsOf(w)).filter(([, v]) => !isRefText(v)));
+  if (!entry) return null;
+  const all = modelInputsOf(w);
+  const body = Object.fromEntries(Object.entries(all).filter(([, v]) => !isRefText(v)));
+  const unresolved = Object.keys(all).filter((k) => isRefText(all[k]));
   let inputSeconds: number | undefined;
   if (isObj(w.budget)) {
     for (const [k, v] of Object.entries(w.budget)) {
@@ -81,8 +88,16 @@ function estimateModel(w: Obj): NodeEstimate {
       else if (!(k in body)) body[k] = v;
     }
   }
-  const pseudo = { ...entry, endpoint: "generateVideo", resultPath: "prediction", fields: [], exampleInputs: null } as CatalogModel;
-  const e = estimateUsd(pseudo, body, inputSeconds === undefined ? undefined : { inputSeconds });
+  const model = { ...entry, endpoint: "generateVideo", resultPath: "prediction", fields: [], exampleInputs: null } as CatalogModel;
+  const estimate = estimateUsd(model, body, inputSeconds === undefined ? undefined : { inputSeconds });
+  return { model, body, unresolved, ...(inputSeconds !== undefined ? { inputSeconds } : {}), estimate };
+}
+
+function estimateModel(w: Obj): NodeEstimate {
+  const id = typeof w.model === "string" && !isRefText(w.model) ? catalogModelId(w.model) : "";
+  const parts = modelEstimateParts(w);
+  if (!parts) return { usd: 0, estimated: true, text: id ? `No model \`${agentModelId(id)}\` — priced when it runs` : "priced when it runs", paidBy: "key" };
+  const e = parts.estimate;
   return { usd: e.usd, estimated: true, text: `${noProvider(e.text)} · your key`, paidBy: "key" };
 }
 

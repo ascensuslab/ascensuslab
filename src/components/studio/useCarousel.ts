@@ -73,11 +73,13 @@ type Store = {
   runs: Record<string, RunRec>;
   /** the dry run's per-slide rate (plan JSON + character → $) */
   rates: Record<string, number | null>;
+  /** QP1: the dry run's slide price for that key was quoted on the user's key */
+  quotedRates: Record<string, boolean>;
   /** OS1: the row / run being opened (?from=), and why it could not be */
   opening: string | null;
   openError: string | null;
 };
-let S: Store = { user: null, draft: emptyDraft(), photoBusy: false, photoError: null, askCharacter: false, runs: {}, rates: {}, opening: null, openError: null };
+let S: Store = { user: null, draft: emptyDraft(), photoBusy: false, photoError: null, askCharacter: false, runs: {}, rates: {}, quotedRates: {}, opening: null, openError: null };
 const subs = new Set<() => void>();
 const emit = () => {
   for (const f of subs) f();
@@ -281,7 +283,8 @@ function setPlan(f: (p: PlanState) => PlanState): void {
 export const toggleStyle = (s: CarouselStyle) => setPlan((p) => togglePlan(p, s));
 export const stepStyle = (s: CarouselStyle, by: 1 | -1) => setPlan((p) => stepPlan(p, s, by));
 export const resetPlan = () => setPlan(() => copyPlanState(DEFAULT_PLAN_STATE));
-export const setRate = (key: string, rate: number | null) => set((s) => ({ ...s, rates: { ...s.rates, [key]: rate } }));
+export const setRate = (key: string, rate: number | null, quoted = false) =>
+  set((s) => ({ ...s, rates: { ...s.rates, [key]: rate }, quotedRates: { ...s.quotedRates, [key]: quoted } }));
 
 // ── Run ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const POLL_MS = 3_000;

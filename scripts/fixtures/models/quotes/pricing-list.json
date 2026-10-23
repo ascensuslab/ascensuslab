@@ -1,0 +1,750 @@
+{
+ "code": 200,
+ "msg": "succeed",
+ "data": [
+  {
+   "id": "bytedance/seedance-2.5/reference-to-video",
+   "object": "model",
+   "display": true,
+   "type": "video",
+   "media_type": "video",
+   "vendor": "bytedance",
+   "name": "Seedance 2.5 Reference-to-Video",
+   "logo": "https://static.atlascloud.ai/model/logo/bytedance-seedance-2.5-reference-to-video.png",
+   "description": "Seedance 2.5 Reference-to-Video",
+   "tags": [
+    "video",
+    "bytedance",
+    "text",
+    "image",
+    "seedance",
+    "reference",
+    "to"
+   ],
+   "discount": "0.8",
+   "billing_category": "video_token_postpaid",
+   "billing_label": "Billed by video tokens",
+   "lowest_price_text": "480p · without reference video as low as $0.13971204 /s (estimated)",
+   "price_count": 12,
+   "billing_explanation": {
+    "title": "Video Token Postpaid Billing Explanation",
+    "lines": [
+     "Per-second rates assume no reference-video input and derive from $17.3875 per 1M video tokens.",
+     "Requests with reference videos bill every token — output plus reference video — at $10.4 per 1M video tokens; use View for an exact quote.",
+     "The final charge uses actual completion tokens after the task finishes."
+    ]
+   },
+   "price_rows": [
+    {
+     "row_id": "480p",
+     "model_label": "480p · without reference video",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s (estimated)",
+     "our_price": "0.13971204",
+     "official_price": "0.17464005",
+     "discount_text": "-20%",
+     "estimated": true,
+     "requires_quote": true,
+     "quote_defaults": {
+      "duration": 5,
+      "resolution": "480p"
+     }
+    },
+    {
+     "row_id": "720p",
+     "model_label": "720p · without reference video",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s (estimated)",
+     "our_price": "0.300456",
+     "official_price": "0.37557",
+     "discount_text": "-20%",
+     "estimated": true,
+     "requires_quote": true,
+     "quote_defaults": {
+      "duration": 5,
+      "resolution": "720p"
+     }
+    },
+    {
+     "row_id": "720p-esr",
+     "model_label": "720p-esr · without reference video",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s (estimated)",
+     "our_price": "0.251481672",
+     "official_price": "0.31435209",
+     "discount_text": "-20%",
+     "estimated": true,
+     "requires_quote": true,
+     "quote_defaults": {
+      "duration": 5,
+      "resolution": "720p-esr"
+     }
+    },
+    {
+     "row_id": "720p-sr",
+     "model_label": "720p-sr · without reference video",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s (estimated)",
+     "our_price": "0.2193479028",
+     "official_price": "0.2741848785",
+     "discount_text": "-20%",
+     "estimated": true,
+     "requires_quote": true,
+     "quote_defaults": {
+      "duration": 5,
+      "resolution": "720p-sr"
+     }
+    },
+    {
+     "row_id": "1080p",
+     "model_label": "1080p · without reference video",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s (estimated)",
+     "our_price": "0.591364559916",
+     "official_price": "0.739205699895",
+     "discount_text": "-20%",
+     "estimated": true,
+     "requires_quote": true,
+     "quote_defaults": {
+      "duration": 5,
+      "resolution": "1080p"
+     }
+    },
+    {
+     "row_id": "1080p-esr",
+     "model_label": "1080p-esr · without reference video",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s (estimated)",
+     "our_price": "0.450684",
+     "official_price": "0.563355",
+     "discount_text": "-20%",
+     "estimated": true,
+     "requires_quote": true,
+     "quote_defaults": {
+      "duration": 5,
+      "resolution": "1080p-esr"
+     }
+    },
+    {
+     "row_id": "1080p-esr & 60fps",
+     "model_label": "1080p-esr & 60fps · without reference video",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s (estimated)",
+     "our_price": "0.4957524",
+     "official_price": "0.6196905",
+     "discount_text": "-20%",
+     "estimated": true,
+     "requires_quote": true,
+     "quote_defaults": {
+      "duration": 5,
+      "resolution": "1080p-esr & 60fps"
+     }
+    },
+    {
+     "row_id": "1080p-sr",
+     "model_label": "1080p-sr · without reference video",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s (estimated)",
+     "our_price": "0.4056156",
+     "official_price": "0.5070195",
+     "discount_text": "-20%",
+     "estimated": true,
+     "requires_quote": true,
+     "quote_defaults": {
+      "duration": 5,
+      "resolution": "1080p-sr"
+     }
+    },
+    {
+     "row_id": "1440p-esr",
+     "model_label": "1440p-esr · without reference video",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s (estimated)",
+     "our_price": "0.337846079999866464",
+     "official_price": "0.42230759999983308",
+     "discount_text": "-20%",
+     "estimated": true,
+     "requires_quote": true,
+     "quote_defaults": {
+      "duration": 5,
+      "resolution": "1440p-esr"
+     }
+    },
+    {
+     "row_id": "1440p-sr",
+     "model_label": "1440p-sr · without reference video",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s (estimated)",
+     "our_price": "0.311110666489182456",
+     "official_price": "0.38888833311147807",
+     "discount_text": "-20%",
+     "estimated": true,
+     "requires_quote": true,
+     "quote_defaults": {
+      "duration": 5,
+      "resolution": "1440p-sr"
+     }
+    },
+    {
+     "row_id": "4k-esr",
+     "model_label": "4k-esr · without reference video",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s (estimated)",
+     "our_price": "0.755813760000133536",
+     "official_price": "0.94476720000016692",
+     "discount_text": "-20%",
+     "estimated": true,
+     "requires_quote": true,
+     "quote_defaults": {
+      "duration": 5,
+      "resolution": "4k-esr"
+     }
+    },
+    {
+     "row_id": "video-tokens-with-video",
+     "model_label": "Video tokens · with reference video",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/1M video tokens",
+     "our_price": "8.32",
+     "official_price": "10.4",
+     "discount_text": "-20%",
+     "estimated": true,
+     "requires_quote": true,
+     "quote_defaults": {
+      "duration": 5,
+      "resolution": "720p"
+     }
+    }
+   ],
+   "pricing_mode": "runtime_estimate",
+   "billing_mode": "token_postpaid",
+   "price_version": "sha256:333bdb56c67c9a0d430dbc54b1f8c7e22b146b5b6fc75153c1fe51f2c6d9a7ec",
+   "requires_runtime_quote": true,
+   "pricing_params": [
+    "duration",
+    "resolution"
+   ],
+   "schema_url": "https://static.atlascloud.ai/model/schema/bytedance-seedance-2.5-reference-to-video.json",
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "output_modalities": [
+    "video"
+   ]
+  },
+  {
+   "id": "alibaba/wan-3.0-prime/reference-to-video",
+   "object": "model",
+   "display": true,
+   "type": "video",
+   "media_type": "video",
+   "vendor": "alibaba",
+   "name": "Wan-3.0-Prime Reference-to-video",
+   "logo": "https://static.atlascloud.ai/uploads/models/324059cd-9aa8-4747-9872-68f914c6da34.webp",
+   "description": "Wan-3.0-Prime Reference-to-video",
+   "tags": [
+    "video",
+    "alibaba",
+    "text",
+    "image",
+    "wan",
+    "prime",
+    "reference",
+    "to"
+   ],
+   "discount": "0.9",
+   "billing_category": "output_duration",
+   "billing_label": "Billed by output duration",
+   "lowest_price_text": "480P as low as $0.0612 /s",
+   "price_count": 9,
+   "billing_explanation": {
+    "title": "Output Duration Billing Explanation",
+    "lines": [
+     "Total cost is based on output duration and the selected video specification.",
+     "Minimum duration and fixed-duration tiers remain part of the model formula."
+    ]
+   },
+   "price_rows": [
+    {
+     "row_id": "480P",
+     "model_label": "480P",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s",
+     "our_price": "0.0612",
+     "official_price": "0.068",
+     "discount_text": "-10%",
+     "estimated": false,
+     "requires_quote": false,
+     "quote_defaults": {
+      "resolution": "480p"
+     }
+    },
+    {
+     "row_id": "720P",
+     "model_label": "720P",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s",
+     "our_price": "0.126",
+     "official_price": "0.14",
+     "discount_text": "-10%",
+     "estimated": false,
+     "requires_quote": false,
+     "quote_defaults": {
+      "resolution": "720p"
+     }
+    },
+    {
+     "row_id": "720P-ESR",
+     "model_label": "720P-ESR",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s",
+     "our_price": "0.1008",
+     "official_price": "0.112",
+     "discount_text": "-10%",
+     "estimated": false,
+     "requires_quote": false,
+     "quote_defaults": {
+      "resolution": "720p-esr"
+     }
+    },
+    {
+     "row_id": "1080P",
+     "model_label": "1080P",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s",
+     "our_price": "0.252",
+     "official_price": "0.28",
+     "discount_text": "-10%",
+     "estimated": false,
+     "requires_quote": false,
+     "quote_defaults": {
+      "resolution": "1080p"
+     }
+    },
+    {
+     "row_id": "1080P-ESR",
+     "model_label": "1080P-ESR",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s",
+     "our_price": "0.2016",
+     "official_price": "0.224",
+     "discount_text": "-10%",
+     "estimated": false,
+     "requires_quote": false,
+     "quote_defaults": {
+      "resolution": "1080p-esr"
+     }
+    },
+    {
+     "row_id": "1440P",
+     "model_label": "1440P",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s",
+     "our_price": "0.252",
+     "official_price": "0.28",
+     "discount_text": "-10%",
+     "estimated": false,
+     "requires_quote": false,
+     "quote_defaults": {
+      "resolution": "1440p"
+     }
+    },
+    {
+     "row_id": "1440P-ESR",
+     "model_label": "1440P-ESR",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s",
+     "our_price": "0.43344",
+     "official_price": "0.4816",
+     "discount_text": "-10%",
+     "estimated": false,
+     "requires_quote": false,
+     "quote_defaults": {
+      "resolution": "1440p-esr"
+     }
+    },
+    {
+     "row_id": "4K",
+     "model_label": "4K",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s",
+     "our_price": "0.252",
+     "official_price": "0.28",
+     "discount_text": "-10%",
+     "estimated": false,
+     "requires_quote": false,
+     "quote_defaults": {
+      "resolution": "4k"
+     }
+    },
+    {
+     "row_id": "4K-ESR",
+     "model_label": "4K-ESR",
+     "modalities": [
+      "text",
+      "image",
+      "video"
+     ],
+     "billing_unit": "/s",
+     "our_price": "0.931896",
+     "official_price": "1.03544",
+     "discount_text": "-10%",
+     "estimated": false,
+     "requires_quote": false,
+     "quote_defaults": {
+      "resolution": "4k-esr"
+     }
+    }
+   ],
+   "pricing": {
+    "prompt": "0",
+    "completion": "0",
+    "image": "0",
+    "video": "0.0612",
+    "input_cache_read": "0",
+    "unit": "second",
+    "resolutions": [
+     {
+      "resolution": "480p",
+      "video": "0.0612",
+      "unit": "second"
+     },
+     {
+      "resolution": "720p",
+      "video": "0.126",
+      "unit": "second"
+     },
+     {
+      "resolution": "720p-esr",
+      "video": "0.1008",
+      "unit": "second"
+     },
+     {
+      "resolution": "1080p",
+      "video": "0.252",
+      "unit": "second"
+     },
+     {
+      "resolution": "1080p-esr",
+      "video": "0.2016",
+      "unit": "second"
+     },
+     {
+      "resolution": "1440p",
+      "video": "0.252",
+      "unit": "second"
+     },
+     {
+      "resolution": "1440p-esr",
+      "video": "0.43344",
+      "unit": "second"
+     },
+     {
+      "resolution": "4k",
+      "video": "0.252",
+      "unit": "second"
+     },
+     {
+      "resolution": "4k-esr",
+      "video": "0.931896",
+      "unit": "second"
+     }
+    ]
+   },
+   "pricing_mode": "per_second",
+   "price_version": "sha256:1274f8be74665af6432d36d96331edbec0d45526e3d40ddeb30a6a9262ca03b3",
+   "requires_runtime_quote": true,
+   "pricing_params": [
+    "duration",
+    "resolution",
+    "billed_duration_cap_seconds",
+    "billed_duration_min_seconds"
+   ],
+   "schema_url": "https://static.atlascloud.ai/model/schema/alibaba-wan-3.0-prime-reference-to-video.json",
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "output_modalities": [
+    "video"
+   ]
+  },
+  {
+   "id": "google/nano-banana-2/edit-developer",
+   "object": "model",
+   "display": true,
+   "type": "image",
+   "media_type": "image",
+   "vendor": "google",
+   "name": "Nano Banana 2 Edit Developer",
+   "logo": "https://static.atlascloud.ai/model/logo/google-nano-banana-2-edit-developer.png",
+   "description": "Nano Banana 2 Edit Developer",
+   "tags": [
+    "image",
+    "google",
+    "text",
+    "edit",
+    "image edit",
+    "nano",
+    "banana",
+    "developer"
+   ],
+   "discount": "0.35",
+   "billing_category": "composite",
+   "billing_label": "Composite pricing",
+   "lowest_price_text": "1K + Web Search disabled as low as $0.028 /pic",
+   "price_count": 6,
+   "billing_explanation": {
+    "title": "Resolution + Add-on Billing Explanation",
+    "lines": [
+     "Resolution base prices per image: 1K $0.08, 2K $0.12, 4K $0.16.",
+     "Web Search adds $0.014 when enabled.",
+     "Total price = selected resolution price × output image count + optional formula add-ons."
+    ]
+   },
+   "price_rows": [
+    {
+     "row_id": "resolution-1k-total",
+     "model_label": "1K + Web Search disabled",
+     "price_role": "base",
+     "modalities": [
+      "text",
+      "image"
+     ],
+     "billing_unit": "/pic",
+     "our_price": "0.028",
+     "official_price": "0.08",
+     "discount_text": "-65%",
+     "estimated": false,
+     "requires_quote": true,
+     "quote_defaults": {
+      "enable_web_search": false,
+      "num_images": 1,
+      "resolution": "1k"
+     }
+    },
+    {
+     "row_id": "resolution-1k-enable_web_search-total",
+     "model_label": "1K + Web Search enabled",
+     "price_role": "total",
+     "modalities": [
+      "text",
+      "image"
+     ],
+     "billing_unit": "/pic",
+     "our_price": "0.0329",
+     "official_price": "0.094",
+     "discount_text": "-65%",
+     "estimated": false,
+     "requires_quote": true,
+     "quote_defaults": {
+      "enable_web_search": true,
+      "num_images": 1,
+      "resolution": "1k"
+     }
+    },
+    {
+     "row_id": "resolution-2k-total",
+     "model_label": "2K + Web Search disabled",
+     "price_role": "base",
+     "modalities": [
+      "text",
+      "image"
+     ],
+     "billing_unit": "/pic",
+     "our_price": "0.042",
+     "official_price": "0.12",
+     "discount_text": "-65%",
+     "estimated": false,
+     "requires_quote": true,
+     "quote_defaults": {
+      "enable_web_search": false,
+      "num_images": 1,
+      "resolution": "2k"
+     }
+    },
+    {
+     "row_id": "resolution-2k-enable_web_search-total",
+     "model_label": "2K + Web Search enabled",
+     "price_role": "total",
+     "modalities": [
+      "text",
+      "image"
+     ],
+     "billing_unit": "/pic",
+     "our_price": "0.0469",
+     "official_price": "0.134",
+     "discount_text": "-65%",
+     "estimated": false,
+     "requires_quote": true,
+     "quote_defaults": {
+      "enable_web_search": true,
+      "num_images": 1,
+      "resolution": "2k"
+     }
+    },
+    {
+     "row_id": "resolution-4k-total",
+     "model_label": "4K + Web Search disabled",
+     "price_role": "base",
+     "modalities": [
+      "text",
+      "image"
+     ],
+     "billing_unit": "/pic",
+     "our_price": "0.056",
+     "official_price": "0.16",
+     "discount_text": "-65%",
+     "estimated": false,
+     "requires_quote": true,
+     "quote_defaults": {
+      "enable_web_search": false,
+      "num_images": 1,
+      "resolution": "4k"
+     }
+    },
+    {
+     "row_id": "resolution-4k-enable_web_search-total",
+     "model_label": "4K + Web Search enabled",
+     "price_role": "total",
+     "modalities": [
+      "text",
+      "image"
+     ],
+     "billing_unit": "/pic",
+     "our_price": "0.0609",
+     "official_price": "0.174",
+     "discount_text": "-65%",
+     "estimated": false,
+     "requires_quote": true,
+     "quote_defaults": {
+      "enable_web_search": true,
+      "num_images": 1,
+      "resolution": "4k"
+     }
+    }
+   ],
+   "pricing": {
+    "prompt": "0",
+    "completion": "0",
+    "image": "0.028",
+    "request": "0.028",
+    "input_cache_read": "0",
+    "resolutions": [
+     {
+      "resolution": "1k",
+      "image": "0.028",
+      "request": "0.028"
+     },
+     {
+      "resolution": "2k",
+      "image": "0.042",
+      "request": "0.042"
+     },
+     {
+      "resolution": "4k",
+      "image": "0.056",
+      "request": "0.056"
+     }
+    ]
+   },
+   "pricing_mode": "default_estimate",
+   "price_version": "sha256:79944254c9220ae003b8cf7c5ce61dd6b729e5f40d54b58101517e5a12081220",
+   "requires_runtime_quote": true,
+   "pricing_params": [
+    "resolution",
+    "num_images",
+    "enable_web_search"
+   ],
+   "schema_url": "https://static.atlascloud.ai/model/schema/google-nano-banana-2-edit-developer.json",
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "output_modalities": [
+    "image"
+   ]
+  }
+ ]
+}
