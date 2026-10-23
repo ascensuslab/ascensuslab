@@ -37,7 +37,8 @@ export const modelPricesDaily = schedules.task({
   cron: "0 4 * * *",
   maxDuration: 300,
   run: async (payload): Promise<ModelPricesResult> => {
-    const at = payload.timestamp.toISOString();
+    // a scheduled firing hands a Date; a manual fire through the API (Fable) a string — both read
+    const at = new Date(payload.timestamp as unknown as string | Date).toISOString();
     const list = await fetchPricingList({ timeoutMs: 30_000 });
     if (!list.ok) {
       logger.error("model-prices-daily: the pricing list could not be read — nothing written", { why: list.why });
