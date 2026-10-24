@@ -1,0 +1,15 @@
+{
+  "about": "The models that matter (AR4, 2026-10-24 \u2014 Fable's proposal; Daniel edits this list). The Playground shows the user's favourites first, then these in this order, then Others; the Workflows model picker lists them right after the favourites. A catalog id, or `worker:<id>` (a model the app runs on its own GPU \u2014 src/lib/workflows/runpod.json) or `llm:<id>` (the writer \u2014 src/lib/workflows/llm-curated.json). Daniel, 2026-10-24: Nano Banana 2 stays the one in use, not 2.1. An id the catalog snapshot does not hold yet is skipped (scripts/models-page-golden.mts lists them).",
+  "ids": [
+    "alibaba/wan-3.0-prime/reference-to-video",
+    "bytedance/seedance-2.5/reference-to-video",
+    "worker:qwen21-bfs",
+    "google/nano-banana-2/edit-developer",
+    "openai/gpt-image-2-developer/edit",
+    "xai/grok-imagine-image-2.0-developer/edit",
+    "bytedance/seedream-v4.7/edit",
+    "black-forest-labs/flux-2-pro/edit",
+    "byteplus/video/upscaler",
+    "llm:google/gemini-3.8-flash"
+  ]
+}

@@ -15,10 +15,18 @@
 //     (src/lib/mcp/tools/read.ts agentModelId; BRIEF-COMMON rule 6: the provider is never named);
 //   the account's use (usedCountsOf: how many of its workflows — the system ones it shows and its own — call the model);
 //     the picture (catalogIdOfRow: which catalog model made a generations row, so the tile can show the account's own
-//     still); the filters, their counts, the order, the grid sizes (COLS [9, 7, 6, 5], default 7).
+//     still); the filters, their counts, the order, the grid sizes (COLS [9, 7, 6, 5], default 7);
+//   AR4 (2026-10-24 — Daniel: "there's a lot of fucking models … display a couple that are important to us and then have
+//     others listed as others … maybe add some to the favorites and they are displayed first"): the sections
+//     (catalogSections: the user's Favourites, then the important set — src/lib/models/important.json, data — then Others),
+//     the app's own two models as tiles (appRowOf: Qwen 2.1 BFS, Gemini 3.8 Flash — src/lib/models/appModels.ts), the
+//     "for" line under a twin's name (forLineOf: from the catalog's own version words + its developer flag), and the order
+//     every model picker uses (favouritesFirst, modelMenuOptions — the Workflows model node's menu).
 
 import type { CatalogEntry, PriceRow } from "@/lib/models/types";
 import { fmtRate, unitWord, vendorName } from "@/components/models/modelsView";
+import { APP_MODELS, type AppModel } from "@/lib/models/appModels";
+import importantJson from "@/lib/models/important.json";
 
 // ── the copy (README §4; ModelCatalog.dc.html) ───────────────────────────────────────────────────────────────────────
 export const CAT_COPY = {
@@ -45,6 +53,16 @@ export const CAT_COPY = {
   app: "app",
   /** the phone's Filters row (CHANGES §5 "Filter row": role="group" aria-label "Filters") */
   filtersLabel: "Filters",
+  // AR4 (2026-10-24): the sections, the ★, the twins' line
+  favourites: "Favourites",
+  important: "Important",
+  others: "Others",
+  othersShow: "Show",
+  othersHide: "Hide",
+  starAdd: "Add to favourites",
+  starRemove: "Remove from favourites",
+  starOff: "Favourites aren’t available yet",
+  developer: "the cheaper tier, same model",
 } as const;
 
 // ── the types and their icons (ModelCatalog.dc.html `IC`; a 24 px viewBox, stroke icons) ─────────────────────────────
@@ -67,6 +85,8 @@ export const ARROW_PATH = "M5 12h14 M13 6l6 6-6 6";
 export const WORKFLOW_PATH = "M4 4.5h6.5v5H4z M13.5 14.5H20v5h-6.5z M7.25 9.5v4.5a3 3 0 0 0 3 3h3.25";
 export const VIEW_ICON = { grid: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z", list: "M4 6h16 M4 12h16 M4 18h16" } as const;
 export const CHECK_PATH = "M5 12.5l4.5 4.5L19 7.5";
+/** the ★ (AR4: a favourite) — a five-point star in the 24 px box */
+export const STAR_PATH = "M12 3.6l2.55 5.17 5.7.83-4.13 4.02.98 5.68L12 16.62l-5.1 2.68.98-5.68-4.13-4.02 5.7-.83z";
 
 // ── the capability (README §4 "Capabilities") ────────────────────────────────────────────────────────────────────────
 export type Capability = { cap: string; ins: InType[]; out: OutType };
@@ -214,13 +234,17 @@ export const modelHref = (e: Pick<CatalogEntry, "id" | "vendor">): string =>
   `/playground/${displayIdOf(e).split("/").map(encodeURIComponent).join("/")}`;
 
 // ── the account's use of a model ─────────────────────────────────────────────────────────────────────────────────────
-type CardLike = { ref?: string; steps: readonly { model?: string }[] };
+type CardLike = { ref?: string; steps: readonly { model?: string; worker?: string }[] };
 /** catalog id → how many of the account's workflows call it (each workflow once; the system ones the library lists —
- *  not the hidden — and the account's own; README §4 "the "used" badge … count") */
+ *  not the hidden — and the account's own; README §4 "the "used" badge … count"). A step's `model` is a catalog id or
+ *  the writer's (an llm step); a GPU step's `worker` counts as "worker:<id>" (AR4: the Qwen 2.1 BFS tile's badge). */
 export function usedCountsOf(cards: readonly CardLike[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const c of cards) {
-    const ids = new Set(c.steps.map((s) => s.model).filter((m): m is string => typeof m === "string" && !!m));
+    const ids = new Set([
+      ...c.steps.map((s) => s.model).filter((m): m is string => typeof m === "string" && !!m),
+      ...c.steps.map((s) => s.worker).filter((w): w is string => typeof w === "string" && !!w).map((w) => `worker:${w}`),
+    ]);
     for (const id of ids) out.set(id, (out.get(id) ?? 0) + 1);
   }
   return out;
@@ -231,10 +255,14 @@ export function usedCountsOf(cards: readonly CardLike[]): Map<string, number> {
 export const WAN_BAR_MODEL = "alibaba/wan-3.0-prime/reference-to-video";
 export type RowLike = { mode?: string | null; model?: string | null; runModel?: string | null };
 /** Which catalog model made a generations row: a model run's params.run.model; a Wan bar row ("wan3") the Wan 3.0
- *  Prime reference-to-video; else the row's `model` when it is a catalog id (an upscale, a carousel slide). */
+ *  Prime reference-to-video; one of the app's own models' rows (a Qwen 2.1 swap: "qwen21-bfs") its app id
+ *  ("worker:qwen21-bfs" — AR4, the tile's still); else the row's `model` when it is a catalog id (an upscale, a carousel
+ *  slide). */
 export function catalogIdOfRow(r: RowLike, known: (id: string) => boolean): string | null {
   if (r.mode === "model") return r.runModel && known(r.runModel) ? r.runModel : null;
   if (r.model === "wan3") return WAN_BAR_MODEL;
+  const app = r.model ? APP_MODELS.find((m) => m.rowModel === r.model) : undefined;
+  if (app) return app.id;
   return r.model && known(r.model) ? r.model : null;
 }
 
@@ -254,6 +282,10 @@ export type CatRow = {
   /** the picture is the account's own (a video's still goes through VideoStill) */
   own: boolean;
   video: boolean;
+  /** AR4: the one line under the name saying what it is for — a twin's (forLineOf), an app model's; null = none */
+  forLine: string | null;
+  /** AR4: one of the app's own models (appModels.ts) — not a catalog entry; its tile opens where it runs */
+  app: boolean;
 };
 
 /** README §4 / CHANGES §5 "Toggles": a model stays if any of its inputs is on, if its output is on, and (Used in my
@@ -286,6 +318,7 @@ export function catalogRows(
   const rank = new Map((opts.curatedOrder ?? []).map((id, i) => [id, i]));
   const groupSize = new Map<string, number>();
   for (const e of all) groupSize.set(groupKeyOf(e.id), (groupSize.get(groupKeyOf(e.id)) ?? 0) + 1);
+  const twins = twinCountsOf(all);
   const rows = all.map((e, i) => {
     const still = opts.stills?.get(e.id) ?? null;
     const audio = e.kind === "audio";
@@ -301,6 +334,8 @@ export function catalogRows(
         picture: audio ? null : (still?.url ?? e.coverUrl ?? null),
         own: !audio && !!still,
         video: !audio && !!still?.video,
+        forLine: forLineOf(e, twins),
+        app: false,
       } satisfies CatRow,
       i,
     };
@@ -312,6 +347,175 @@ export function catalogRows(
 
 /** the tile's accessible name (CHANGES §5 "Card": "{name} · {capability} · {price} {unit}") */
 export const tileLabel = (r: Pick<CatRow, "name" | "cap" | "price">): string => `${r.name} · ${r.cap.cap} · ${priceLine(r.price)}`;
+
+// ── AR4 (2026-10-24): what a twin is for ─────────────────────────────────────────────────────────────────────────────
+/** The twins' key: the model with its developer tier folded in — "openai/gpt-image-2-developer/edit" and
+ *  "openai/gpt-image-2/text-to-image" share "openai/gpt-image-2"; "google/nano-banana-2/edit-developer" and
+ *  "google/nano-banana-2/reference-to-image" share "google/nano-banana-2". */
+export const twinKeyOf = (id: string): string => groupKeyOf(id.replace(/-developer(?=\/|$)/g, ""));
+/** twin key → how many catalog entries share it (a model with one entry has no twin) */
+export function twinCountsOf(all: readonly Pick<CatalogEntry, "id">[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const e of all) out.set(twinKeyOf(e.id), (out.get(twinKeyOf(e.id)) ?? 0) + 1);
+  return out;
+}
+/** the version's words (the id's last part, its developer tier aside) → what it is for. Daniel's words for the four the
+ *  brief names (edit · reference-to-image · text-to-image · developer); the video ones likewise. First match wins. */
+const FOR_RULES: readonly [RegExp, string][] = [
+  [/^(edit(-plus.*|-ultra)?|image-edit|image-to-image)$/, "change a picture with a prompt"],
+  [/^edit-sequential$/, "change a picture into a set"],
+  [/^sequential$/, "a set of new pictures from words"],
+  [/^reference-to-image$/, "make a new picture from references"],
+  [/^text-to-image(-.+)?$/, "a new picture from words"],
+  [/^reference-to-video(-.+)?$/, "make a new video from references"],
+  [/^(image-to-video(-.+)?|i2v-.+)$/, "animate a picture"],
+  [/^(text-to-video(-.+)?|t2v-.+)$/, "a new video from words"],
+  [/^(video-edit|edit-video)$/, "change a video with a prompt"],
+  [/^(video-extend|extend-video)$/, "make a video longer"],
+  [/^motion-control$/, "move a picture like a clip"],
+  [/^(start-end.*|first-last-frame-to-video|keyframes-to-video)$/, "a video between pictures"],
+  [/upscaler$/, "sharper and bigger"],
+  [/^text-to-speech$/, "a voice from words"],
+  [/^audio-to-video$/, "a talking video from a sound"],
+  [/^avatar$/, "a talking picture from a sound"],
+  [/^video-to-video$/, "change a video"],
+  [/^image-to-3d$/, "a 3D model from a picture"],
+  [/^text-to-3d$/, "a 3D model from words"],
+  [/^animate-move$/, "move a picture like a clip"],
+  [/^animate-mix$/, "put a picture's person into a clip"],
+  [/^remove-background$/, "take the background out"],
+  [/^style-transfer$/, "restyle a picture"],
+  [/^blend$/, "blend pictures"],
+  [/^layer-decomposition$/, "split a picture into layers"],
+  [/^reframe$/, "reframe a video"],
+  [/^(fast|turbo)$/, "the faster tier"],
+  [/^pro$/, "the pro tier"],
+  [/^standard$/, "the standard tier"],
+];
+/** what the version is for, from the catalog's own words (the id's version part) + its developer flag — "change a picture
+ *  with a prompt · the cheaper tier, same model"; null when the words say nothing the capability does not */
+export function forWordsOf(e: Pick<CatalogEntry, "id" | "developer">): string | null {
+  const dev = e.developer === true || /-developer(\/|$)/.test(e.id);
+  const version = lastPart(e.id).replace(/-developer$/, "");
+  const words = FOR_RULES.find(([re]) => re.test(version))?.[1] ?? null;
+  if (!dev) return words;
+  return words ? `${words} · ${CAT_COPY.developer}` : CAT_COPY.developer;
+}
+/** The line under a name (README "Twins" — the brief: "one line under each name saying what it is for"): only for a model
+ *  with a twin in the catalog (`twins` = twinCountsOf(the whole catalog)) — a model alone keeps its capability only. */
+export function forLineOf(e: Pick<CatalogEntry, "id" | "developer">, twins: ReadonlyMap<string, number>): string | null {
+  return (twins.get(twinKeyOf(e.id)) ?? 0) > 1 ? forWordsOf(e) : null;
+}
+
+// ── AR4: the app's own models as tiles ───────────────────────────────────────────────────────────────────────────────
+/** the app's model as a catalogue row: its own words, the account's newest still (a Qwen swap), the price the server
+ *  page read (`usd` — an estimate, "≈ $0.064 / image · app"; none → "Price shown before it runs"), the used count by
+ *  the id the workflows name it with. Its tile opens where it runs (the Studio's Image, the system Image workflow). */
+export function appRowOf(
+  m: AppModel,
+  opts: { usd?: number | null; used?: ReadonlyMap<string, number>; stills?: ReadonlyMap<string, { url: string; video: boolean }> } = {},
+): CatRow {
+  const still = opts.stills?.get(m.id) ?? null;
+  const usd = opts.usd ?? null;
+  const shown = m.id.replace(/^(worker|llm):/, "");
+  return {
+    id: m.id,
+    shownId: shown,
+    href: m.href,
+    name: m.name,
+    cap: { cap: m.cap, ins: [...m.ins], out: m.out },
+    price: usd && usd > 0 ? { main: `≈ ${fmtRate(usd)}`, unit: `${m.unit} · ${CAT_COPY.app}` } : { main: "", unit: CAT_COPY.noPrice },
+    used: opts.used?.get(m.usedBy) ?? 0,
+    picture: still?.url ?? null,
+    own: !!still,
+    video: !!still?.video,
+    forLine: m.forLine,
+    app: true,
+  };
+}
+/** the app's models as rows (in appModels.ts' order) — `prices` by app id, from the server page */
+export const appRows = (opts: { prices?: Readonly<Record<string, number>>; used?: ReadonlyMap<string, number>; stills?: ReadonlyMap<string, { url: string; video: boolean }> } = {}): CatRow[] =>
+  APP_MODELS.map((m) => appRowOf(m, { usd: opts.prices?.[m.id] ?? null, used: opts.used, stills: opts.stills }));
+
+// ── AR4: the sections — Favourites, the important set, Others ───────────────────────────────────────────────────────
+/** the important set (src/lib/models/important.json — data; Daniel edits it) */
+export const IMPORTANT_IDS: readonly string[] = (importantJson as { ids: string[] }).ids;
+export type CatSections = { favourites: CatRow[]; important: CatRow[]; others: CatRow[] };
+/** The catalogue in three: the user's favourites (the order starred; a catalog row or an app row), then the important set
+ *  (its file's order, a favourite not twice), then Others = every other catalog row in the catalogue's order (the used
+ *  first, the curated, the rest). An id neither list resolves (not in the snapshot yet) is skipped. App rows are never
+ *  Others. */
+export function catalogSections(
+  rows: readonly CatRow[],
+  apps: readonly CatRow[],
+  opts: { favourites?: readonly string[] | null; important?: readonly string[] } = {},
+): CatSections {
+  const byId = new Map<string, CatRow>([...rows, ...apps].map((r) => [r.id, r]));
+  const taken = new Set<string>();
+  const pick = (ids: readonly string[]) =>
+    ids.flatMap((id) => {
+      const r = byId.get(id);
+      if (!r || taken.has(id)) return [];
+      taken.add(id);
+      return [r];
+    });
+  const favourites = pick(opts.favourites ?? []);
+  const important = pick(opts.important ?? IMPORTANT_IDS);
+  return { favourites, important, others: rows.filter((r) => !taken.has(r.id)) };
+}
+/** the important ids neither the catalog nor the app's own models hold (shown once the snapshot holds them) */
+export const missingImportant = (known: (id: string) => boolean, important: readonly string[] = IMPORTANT_IDS): string[] =>
+  important.filter((id) => !known(id) && !APP_MODELS.some((m) => m.id === id));
+
+// ── AR4: the order every model picker uses ───────────────────────────────────────────────────────────────────────────
+/** the favourites first (in the order starred), then the rest in the list's own order (a stable partition) */
+export function favouritesFirst<T>(list: readonly T[], favourites: readonly string[] | null | undefined, idOf: (x: T) => string): T[] {
+  if (!favourites?.length) return [...list];
+  const rank = new Map(favourites.map((id, i) => [id, i]));
+  const fav = list.filter((x) => rank.has(idOf(x))).sort((a, b) => rank.get(idOf(a))! - rank.get(idOf(b))!);
+  return [...fav, ...list.filter((x) => !rank.has(idOf(x)))];
+}
+/** The picker's lead list (the Workflows "New from a model" picker — ModelPicker's default set): the favourites (the
+ *  order starred), then the important set, then the curated set; each model once, every one a catalog entry (an app
+ *  model or an id the catalog lacks is skipped). */
+export function pickerLead<T extends { id: string }>(curated: readonly T[], all: readonly T[] | null, favourites: readonly string[] | null | undefined, important: readonly string[] = IMPORTANT_IDS): T[] {
+  const pool = new Map<string, T>([...(all ?? []), ...curated].map((e) => [e.id, e]));
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const id of [...(favourites ?? []), ...important, ...curated.map((e) => e.id)]) {
+    const e = pool.get(id);
+    if (!e || seen.has(id)) continue;
+    seen.add(id);
+    out.push(e);
+  }
+  return out;
+}
+export type ModelMenuOption = { value: string; label: string; sub?: string; star?: boolean; group?: string };
+/** The Workflows model node's menu: the favourites (★), then the important set, then the rest in the list's order; a
+ *  twin carries its "for" line (`twins` over the whole catalog when read). The group words only when more than one group
+ *  is there. */
+export function modelMenuOptions(
+  list: readonly Pick<CatalogEntry, "id" | "name" | "developer">[],
+  opts: { favourites?: readonly string[] | null; important?: readonly string[]; twins?: ReadonlyMap<string, number>; label?: (name: string) => string },
+): ModelMenuOption[] {
+  const fav = new Set(opts.favourites ?? []);
+  const imp = opts.important ?? IMPORTANT_IDS;
+  const impRank = new Map(imp.map((id, i) => [id, i]));
+  const favs = favouritesFirst(list.filter((e) => fav.has(e.id)), opts.favourites, (e) => e.id);
+  const important = list.filter((e) => !fav.has(e.id) && impRank.has(e.id)).sort((a, b) => impRank.get(a.id)! - impRank.get(b.id)!);
+  const rest = list.filter((e) => !fav.has(e.id) && !impRank.has(e.id));
+  const twins = opts.twins ?? twinCountsOf(list);
+  const groups = [favs.length, important.length, rest.length].filter((n) => n > 0).length;
+  const one = (e: Pick<CatalogEntry, "id" | "name" | "developer">, group: string, star: boolean): ModelMenuOption => {
+    const sub = forLineOf(e, twins);
+    return { value: e.id, label: opts.label ? opts.label(e.name) : e.name, ...(sub ? { sub } : {}), ...(star ? { star } : {}), ...(groups > 1 ? { group } : {}) };
+  };
+  return [
+    ...favs.map((e) => one(e, CAT_COPY.favourites, true)),
+    ...important.map((e) => one(e, CAT_COPY.important, false)),
+    ...rest.map((e) => one(e, CAT_COPY.others, false)),
+  ];
+}
 
 // ── the grid sizes (README §4 "repeat(N,…) with N [9, 7, 6, 5] (default 7)") ─────────────────────────────────────────
 export const COLS = [9, 7, 6, 5] as const;

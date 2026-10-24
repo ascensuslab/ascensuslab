@@ -17,6 +17,7 @@ import { OUTPUT_TYPES, type StepSpec } from "@/lib/workflows/types";
 import AnchoredPop from "./AnchoredPop";
 import { AGENT_WORDS, stepShown, stepBy, type FieldSrc, type NodeField, type SelectOption } from "./nodeView";
 import { readPeople, outfitOf, type PersonValue } from "@/components/run/people";
+import { STAR_PATH } from "@/components/playground/catalogView";
 import { OWN_CLOTHES } from "@/components/run/RunPopover";
 
 type Obj = Record<string, unknown>;
@@ -94,21 +95,41 @@ function SelectRow({ label, value, options, onPick, readOnly, current }: { label
         <Chev />
       </button>
       <AnchoredPop anchor={ref} open={open} onClose={() => setOpen(false)} className="hw-fmenu">
-        {options.map((o) => (
+        {options.map((o, i) => [
+          // AR4: a model menu's group words where the group changes (Favourites · Important · Others)
+          o.group && o.group !== options[i - 1]?.group ? (
+            <span key={`g:${o.group}`} className="hw-fgroup" role="presentation">
+              {o.group}
+            </span>
+          ) : null,
           <button
             key={String(o.value)}
             type="button"
             role="menuitemradio"
             aria-checked={o.value === current}
-            className={o.value === current ? "on" : ""}
+            className={`${o.value === current ? "on" : ""}${o.sub ? " two" : ""}`.trim()}
             onClick={() => {
               setOpen(false);
               if (o.value !== current) onPick(o.value);
             }}
           >
-            {o.label}
-          </button>
-        ))}
+            {o.sub || o.star ? (
+              <>
+                <b className="nm">
+                  {o.star && (
+                    <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" aria-label="Favourite" className="fv">
+                      <path d={STAR_PATH} />
+                    </svg>
+                  )}
+                  {o.label}
+                </b>
+                {o.sub && <span className="sub">{o.sub}</span>}
+              </>
+            ) : (
+              o.label
+            )}
+          </button>,
+        ])}
       </AnchoredPop>
     </>
   );

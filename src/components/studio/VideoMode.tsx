@@ -23,6 +23,8 @@ import Sheet from "@/components/shell/Sheet";
 import { useAmbient } from "@/components/shell/Ambient";
 import { useKeyBalance } from "@/components/playground/usePlaygroundData";
 import { useModelRuns } from "@/components/playground/useModelRuns";
+import { useModelFavourites } from "@/components/playground/useFavourites";
+import { favouritesFirst } from "@/components/playground/catalogView";
 import { pickOf, usePicks } from "@/components/trending/copy/useCopyData";
 import { CS_COPY, OUTFIT_MODES, clock, outfitWords, type OutfitMode } from "@/components/trending/copy/copyModel";
 import { STUDIO_MODELS, autoOutfitOf, studioModelOf, type StudioKey, type StudioModel, type TokenSlot } from "@/components/studio/prepareView";
@@ -808,11 +810,14 @@ function NoteSection({ v, phone }: { v: V; phone: boolean }) {
 }
 
 function ModelSection({ v, phone }: { v: V; phone: boolean }) {
+  // AR4 (2026-10-24): the user's favourite comes first (the order only — the default model stays Wan 3.0)
+  const fav = useModelFavourites();
+  const models = useMemo(() => favouritesFirst(STUDIO_MODELS, fav.ids, (m) => m.model), [fav.ids]);
   return (
     <section className="sv-sec last" data-section="model">
       <span className="sv-hd l">{STUDIO_COPY.model}</span>
       <div className="sv-seg two" role="radiogroup" aria-label={STUDIO_COPY.model}>
-        {STUDIO_MODELS.map((x) => (
+        {models.map((x) => (
           <button key={x.key} type="button" role="radio" aria-checked={v.m.key === x.key} className={v.m.key === x.key ? "on" : undefined} onClick={() => St.setModel(x.key)} data-model={x.key}>
             {x.label}
           </button>

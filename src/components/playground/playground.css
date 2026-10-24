@@ -85,6 +85,31 @@
 .pg-lrow .u{font-size:12.5px;white-space:nowrap}
 .pg-empty{padding:40px 10px;color:var(--m-mute);text-align:center}
 
+/* AR4 (2026-10-24): the sections (Favourites · Important · Others), the ★, the "for" line, the app's own models' glyph.
+   Hairline's own parts: the section head is the title row's type at 13 / 600 + the count in --m-mute; Others is that
+   head as a button over the inset hairline; the ★ sits like the "used" badge, top-right, shown on hover / when on. */
+.pg-block{display:block}
+.pg-sec{height:40px;width:100%;display:flex;align-items:center;gap:8px;padding:0 20px;box-sizing:border-box;text-align:left}
+.pg-sec .t{font-size:13px;font-weight:600}
+.pg-sec .n{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.pg-sec .act{font-size:12px;color:var(--m-mute)}
+.pg-sec .chev{color:var(--m-mute);flex:none}
+.pg-block+.pg-block>.pg-sec{margin-top:8px}
+.pg-cat .pg-sec.fold{box-shadow:inset 0 1px 0 var(--m-edge)}
+.pg-cat .pg-sec.fold:hover .act,.pg-cat .pg-sec.fold:hover .chev{color:var(--m-ink)}
+.pg-list .pg-sec{padding:0 10px}
+.pg-cell{position:relative;min-width:0;display:flex;flex-direction:column}
+.pg-cell>.pg-tile{flex:1}
+.pg-cat .pg-star{position:absolute;right:7px;top:7px;width:24px;height:24px;padding:0;border-radius:3px;background:rgba(0,0,0,.55);color:#fff;
+  display:flex;align-items:center;justify-content:center;opacity:0}
+.pg-cell:hover .pg-star,.pg-cat .pg-star.on,.pg-cat .pg-star:focus-visible{opacity:1}
+.pg-tile .for{font-size:11.5px;line-height:1.3;color:var(--m-mute);margin-top:-2px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;
+  -webkit-line-clamp:2;line-clamp:2;text-wrap:pretty}
+.pg-lrow .d .for{flex:0 1 auto;min-width:0;margin-left:4px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis}
+.pg-lrow .t b .fv{display:inline-block;vertical-align:-1px;margin-right:5px}
+.pg-glyph{position:absolute;inset:0;background:var(--m-btn);color:var(--m-on-btn);display:flex;align-items:center;justify-content:center}
+.pg-lrow .th .pg-glyph svg{width:18px;height:18px}
+
 /* ═══ one model (README §5) ═══ */
 .pg-model{position:absolute;inset:0}
 /* the breadcrumb bar: 44 px glass, the hairline bottom; Versions + the segmented switch on the right */
@@ -97,6 +122,13 @@
 .pg-crumb .nm{font-weight:600}
 .pg-crumb .id{font-family:var(--font-num);font-size:11.5px;color:var(--m-mute);padding:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .pg-crumb .vl{font-size:12px;color:var(--m-mute)}
+/* AR4: the twin's "for" line after the name; the ★ */
+.pg-crumb .for{color:var(--m-mute);min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.pg-model .pg-cstar{width:26px;height:26px;flex:none;padding:0;border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--m-mute)}
+.pg-model .pg-cstar:hover{background:var(--m-glass-2);color:var(--m-ink)}
+.pg-model .pg-cstar.on{color:var(--m-ink)}
+.pg-pstar{appearance:none;width:44px;height:44px;flex:none;padding:0;border:0;background:transparent;color:var(--m-ink);display:flex;align-items:center;
+  justify-content:center;cursor:pointer}
 .pg-vseg{height:28px;padding:2px;box-sizing:border-box;border-radius:6px;background:var(--m-sel);display:flex;font-size:12px;flex:none}
 .pg-model .pg-vseg a{padding:0 10px;border-radius:4px;display:flex;align-items:center;font-weight:500;white-space:nowrap;color:var(--m-ink)}
 .pg-model .pg-vseg a.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600}
@@ -260,6 +292,11 @@ video.pg-stm{object-fit:contain;background:#000}
   .pg-cat.phone .pg-tile .pr b{font-size:13px}
   .pg-cat.phone .pg-tile .pr .u{font-size:12.5px}
   .pg-cat.phone .pg-empty{padding:48px 16px;font-size:15px}
+  .pg-cat.phone .pg-sec{height:44px;padding:0 16px}
+  .pg-cat.phone .pg-sec .t{font-size:15px}
+  .pg-cat.phone .pg-sec .n,.pg-cat.phone .pg-sec .act{font-size:13px}
+  .pg-cat.phone .pg-star{opacity:1;width:30px;height:30px;right:6px;top:6px}
+  .pg-cat.phone .pg-tile .for{font-size:12.5px;-webkit-line-clamp:3;line-clamp:3}
 
   /* One model: one column under the pushed strip + the 44 px version sub-bar; the bottom bar */
   .pg-model.phone{position:static;padding:0 0 calc(100px + env(safe-area-inset-bottom));font-size:15px}
@@ -271,6 +308,7 @@ video.pg-stm{object-fit:contain;background:#000}
   .pg-model .pg-idrow{width:100%;height:44px;padding:0 16px;display:flex;align-items:center;gap:8px;text-align:left;box-shadow:inset 0 -1px 0 var(--m-edge)}
   .pg-idrow .id{flex:1;min-width:0;font-family:var(--font-num);font-size:12.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pg-idrow .pr{font-size:13px;color:var(--m-mute);white-space:nowrap}
+  .pg-pfor{padding:10px 16px 0;font-size:13px;line-height:1.4;color:var(--m-mute)}
   .pg-model.phone .pg-prompt{padding:16px 16px 0;gap:8px}
   .pg-model.phone .pg-prompt .l,.pg-model.phone .pg-media .l{font-size:13px}
   .pg-model.phone .pg-prompt .req{font-size:12.5px;color:var(--m-mute)}

@@ -23,6 +23,9 @@
 // them). /playground/<id>?run=<generation> (History's Reuse) fills the form from that run and selects it.
 // ST1 (2026-10-17): the M1 "Do manually" layer moved to the Studio (src/components/studio/); the Playground is the raw
 // catalogue again — /playground/<model>?clip=&character= redirects to /studio?mode=video&reel=&for= (next.config.ts).
+// AR4 (2026-10-24): the header carries the twin's "for" line after the name (what this version is for — the server page
+// reads it) and the ★ (useFavourites — "not available yet" until the favourites table exists); the phone: the ★ in the
+// pushed strip beside Reset, the "for" line under the id row.
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -82,6 +85,8 @@ import {
 import InputsPanel from "@/components/playground/InputsPanel";
 import { fetchRun, useModelRuns } from "@/components/playground/useModelRuns";
 import { useAccountOutputs, useKeyBalance } from "@/components/playground/usePlaygroundData";
+import { useModelFavourites } from "@/components/playground/useFavourites";
+import Star from "@/components/playground/Star";
 import { actionLabel } from "@/components/shell/ActionBar";
 
 const INFO_TTL = 10 * 60_000;
@@ -281,8 +286,10 @@ function TryTile({ t, on, onPick }: { t: Try; on: boolean; onPick: () => void })
   );
 }
 
-export default function ModelPage({ entry, versions }: { entry: CatalogEntry; versions: CatalogEntry[] }) {
+export default function ModelPage({ entry, versions, forLine = null }: { entry: CatalogEntry; versions: CatalogEntry[]; forLine?: string | null }) {
   const phone = useIsPhone();
+  const fav = useModelFavourites();
+  const starred = fav.isFav(entry.id);
   const router = useRouter();
   const now = useNow();
   const { meta, setMeta } = useKeyMeta();
@@ -511,17 +518,21 @@ export default function ModelPage({ entry, versions }: { entry: CatalogEntry; ve
   const chips = nextChips(kind, phone);
 
   // ── the phone frame: the pushed strip (back · name · Reset), no tab bar ──
+  const toggleStar = fav.toggle;
   const pushed = useMemo(
     () => ({
       title: name,
       back: "/playground",
       actions: (
-        <button type="button" className="pg-preset" onClick={() => resetRef.current()}>
-          {PG_COPY.reset}
-        </button>
+        <>
+          <Star on={starred} onStar={() => toggleStar(entry.id)} size={18} className="pg-pstar" />
+          <button type="button" className="pg-preset" onClick={() => resetRef.current()}>
+            {PG_COPY.reset}
+          </button>
+        </>
       ),
     }),
-    [name],
+    [name, starred, toggleStar, entry.id],
   );
   usePushedStrip(phone ? pushed : null);
   useHideTabBar(phone);
@@ -593,6 +604,7 @@ export default function ModelPage({ entry, versions }: { entry: CatalogEntry; ve
           <span className="id">{idLabel}</span>
           <span className="pr">{priceLine(price)}</span>
         </button>
+        {forLine && <div className="pg-pfor">{forLine}</div>}
         {model?.unsupported && <div className="pg-note">{WORDS.unsupported}: {model.unsupported}</div>}
         {panel}
         <div className="pg-ohead">
@@ -660,6 +672,12 @@ export default function ModelPage({ entry, versions }: { entry: CatalogEntry; ve
         </Link>
         <Chevron />
         <b className="nm">{name}</b>
+        {forLine && (
+          <span className="for" title={forLine}>
+            {forLine}
+          </span>
+        )}
+        <Star on={starred} onStar={() => fav.toggle(entry.id)} size={14} className="pg-cstar" />
         <Chevron />
         <button type="button" className="id" title={PG_COPY.copyModelId} aria-label={PG_COPY.copyModelId} onClick={() => copy("model", shownId)}>
           {idLabel}

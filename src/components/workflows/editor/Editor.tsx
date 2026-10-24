@@ -79,6 +79,8 @@ import {
 import { PhoneAddSheet, PhoneMoreMenu, PhonePresetMenu, PhoneRunBar, PhoneSubBar, PhoneZoom } from "./PhoneParts";
 import { useHideTabBar, usePushedStrip } from "@/components/shell/phoneSlots";
 import PhoneList from "./PhoneList";
+import { modelMenuOptions, twinCountsOf } from "@/components/playground/catalogView";
+import { useModelFavourites } from "@/components/playground/useFavourites";
 import { PHONE_QUERY } from "@/lib/useIsPhone";
 
 type Obj = Record<string, unknown>;
@@ -260,6 +262,9 @@ function Screen({ id, model, presetParam, runParam }: { id: string; model: strin
     [st.catalog, st.llm, st.defaultLlm],
   );
   const llmCallUsd = useMemo(() => (st.llm ? st.llm.estimateLlmUsd(st.defaultLlm).usd : null), [st.llm, st.defaultLlm]);
+  // AR4 (2026-10-24): the model menus list the user's favourites first; a twin's line needs the whole catalog's twins
+  const fav = useModelFavourites();
+  const catalogTwins = useMemo(() => (st.catalog.all ? twinCountsOf(st.catalog.all) : undefined), [st.catalog.all]);
   const noun = outputNoun(st.def, names);
   const meta = metaLine(perOutput(st.meta.estimate, st.def.steps, noun), payerWords(st.meta.estimate));
 
@@ -560,7 +565,8 @@ function Screen({ id, model, presetParam, runParam }: { id: string; model: strin
       const kind = cur?.kind ?? "video";
       const list = [...st.catalog.curated, ...(st.catalog.all ?? [])].filter((e, i, a) => e.kind === kind && e.task !== "tools" && a.findIndex((x) => x.id === e.id) === i);
       if (cur && !list.some((e) => e.id === cur.id)) list.unshift(cur);
-      return list.map((e) => ({ value: e.id, label: e.name.replace(/([A-Za-z0-9])-(?=\d|[A-Z])/g, "$1 ") }));
+      // AR4: the user's favourites first (★), then the important set, then the rest; a twin's "for" line under its name
+      return modelMenuOptions(list, { favourites: fav.ids, twins: catalogTwins, label: (n) => n.replace(/([A-Za-z0-9])-(?=\d|[A-Z])/g, "$1 ") });
     },
     pickModel: (k, mid) => void st.actions.pickModel(k, mid),
     addScriptPort: st.actions.addScriptPort,

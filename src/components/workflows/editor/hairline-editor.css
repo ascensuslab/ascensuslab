@@ -315,6 +315,13 @@ button.hw-f:disabled{cursor:default}
 .hw-f.text:focus,.hw-f.line:focus-within{box-shadow:0 0 0 1.5px var(--m-ink)}
 .hw-fmenu{min-width:180px;max-width:300px}
 .hw-fmenu>button{min-height:26px;font-size:11.5px}
+/* AR4 (2026-10-24): a model menu — the group words, a twin's "for" line under its name, a favourite's ★ */
+.hw-fmenu>.hw-fgroup{flex:none;padding:8px 9px 3px;font-size:10.5px;font-weight:600;color:var(--m-faint)}
+.hw-fmenu>.hw-fgroup:first-child{padding-top:4px}
+.hw-fmenu>button.two{flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding-top:4px;padding-bottom:4px}
+.hw-fmenu>button .nm{font-weight:inherit;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.hw-fmenu>button .nm .fv{display:inline-block;vertical-align:0;margin-right:4px}
+.hw-fmenu>button .sub{max-width:100%;font-size:10.5px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis}
 /* the Script's row (§8.8) */
 .hw-adapt{display:flex;align-items:center;gap:5px;padding-top:2px;min-width:0}
 .hw-adapt .chip{appearance:none;height:20px;padding:0 6px;border:0;border-radius:4px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:10.5px;

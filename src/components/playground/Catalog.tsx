@@ -13,6 +13,13 @@
 // while a filter is on), two cards across (no list, no − / +).
 // The picture: the account's newest still made with the model (its own outputs), else the model's own cover; an audio
 // model is a waveform on --m-btn. The provider is never named (the ids read "realstagram/…" for its own models).
+// AR4 (2026-10-24 — Daniel: "display a couple that are important to us and then have others listed as others … maybe add
+// some to the favorites and they are displayed first"): the grid / list in three sections — Favourites (the user's own ★,
+// the order starred), the important set (src/lib/models/important.json, with the app's own Qwen 2.1 BFS and Gemini 3.8
+// Flash as tiles that open where they run), then a collapsed "Others  N" row that opens the rest of the catalogue; the
+// filters apply to every section (an empty one hides). A ★ on every tile (shown on hover, always when on; always on the
+// phone) — useFavourites; until the favourites table exists it says "not available yet". A twin's tile carries one line
+// under its name saying what it is for (catalogView.forLineOf). The Others row's state persists on this device.
 
 import Link from "next/link";
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -29,11 +36,14 @@ import {
   DEFAULT_Z,
   IN_TYPES,
   OUT_TYPES,
+  STAR_PATH,
   TYPE_ICON,
   VIEW_ICON,
   WAVE,
   WORKFLOW_PATH,
+  appRows,
   catalogRows,
+  catalogSections,
   clampZ,
   filterCounts,
   matchesFilters,
@@ -42,10 +52,13 @@ import {
   type CatFilters,
   type CatLayout,
   type CatRow,
+  type CatSections,
   type InType,
   type OutType,
 } from "@/components/playground/catalogView";
 import { useAccountOutputs, useCatalogLists, useUsedCounts } from "@/components/playground/usePlaygroundData";
+import { useModelFavourites } from "@/components/playground/useFavourites";
+import Star from "@/components/playground/Star";
 
 const PREF_KEY = "rs.playground.catalog";
 
@@ -60,6 +73,14 @@ function Icon({ d, size, stroke = 1.9, className, style }: { d: string; size: nu
 /** the tile's picture (the account's still through thumbUrl / VideoStill; the cover as it is) */
 function Picture({ r }: { r: CatRow }) {
   const [gone, setGone] = useState(false);
+  if (!r.picture && r.app) {
+    // the app's own model with no still of the account's yet: its output's glyph (the writer: text)
+    return (
+      <div className="pg-glyph" aria-hidden>
+        <Icon d={TYPE_ICON[r.cap.out]} size={34} stroke={1.3} />
+      </div>
+    );
+  }
   if (!r.picture) {
     return (
       <div className="pg-wave" aria-hidden>
@@ -103,37 +124,52 @@ function Does({ r, size }: { r: CatRow; size: number }) {
   );
 }
 
-const Tile = memo(function Tile({ r }: { r: CatRow }) {
+const Tile = memo(function Tile({ r, fav, onStar }: { r: CatRow; fav: boolean; onStar: (id: string) => void }) {
   return (
-    <Link href={r.href} className="pg-tile" title={r.shownId} aria-label={tileLabel(r)} data-model={r.shownId}>
-      <span className="media">
-        <Picture r={r} />
-        {r.used > 0 && (
-          <span className="used" title={CAT_COPY.usedTitle(r.used)}>
-            <Icon d={WORKFLOW_PATH} size={10} stroke={2.2} />
-            {r.used}
-          </span>
-        )}
-      </span>
-      <span className="cap-box">
-        <Does r={r} size={12} />
-        <span className="nm">{r.name}</span>
-        <span className="pr">
-          {r.price.main && <b>{r.price.main}</b>}
-          <span className="u">{r.price.unit}</span>
+    <div className={`pg-cell${fav ? " fav" : ""}`}>
+      <Link href={r.href} className="pg-tile" title={r.shownId} aria-label={tileLabel(r)} data-model={r.shownId}>
+        <span className="media">
+          <Picture r={r} />
+          {r.used > 0 && (
+            <span className="used" title={CAT_COPY.usedTitle(r.used)}>
+              <Icon d={WORKFLOW_PATH} size={10} stroke={2.2} />
+              {r.used}
+            </span>
+          )}
         </span>
-      </span>
-    </Link>
+        <span className="cap-box">
+          <Does r={r} size={12} />
+          <span className="nm">{r.name}</span>
+          {r.forLine && (
+            <span className="for" title={r.forLine}>
+              {r.forLine}
+            </span>
+          )}
+          <span className="pr">
+            {r.price.main && <b>{r.price.main}</b>}
+            <span className="u">{r.price.unit}</span>
+          </span>
+        </span>
+      </Link>
+      <Star on={fav} onStar={() => onStar(r.id)} />
+    </div>
   );
 });
 
-const ListRow = memo(function ListRow({ r }: { r: CatRow }) {
+const ListRow = memo(function ListRow({ r, fav }: { r: CatRow; fav: boolean }) {
   return (
     <Link href={r.href} className="pg-lrow" aria-label={tileLabel(r)} data-model={r.shownId}>
       <span className="m">
-        <span className="th">{r.picture && <Picture r={r} />}</span>
+        <span className="th">{(r.picture || r.app) && <Picture r={r} />}</span>
         <span className="t">
-          <b>{r.name}</b>
+          <b>
+            {fav && (
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" className="fv" aria-label={CAT_COPY.favourites}>
+                <path d={STAR_PATH} />
+              </svg>
+            )}
+            {r.name}
+          </b>
           <span className="id">{r.shownId}</span>
         </span>
       </span>
@@ -149,6 +185,11 @@ const ListRow = memo(function ListRow({ r }: { r: CatRow }) {
           <Icon d={TYPE_ICON[r.cap.out]} size={13} />
           {r.cap.out}
         </span>
+        {r.forLine && (
+          <span className="for" title={r.forLine}>
+            {r.forLine}
+          </span>
+        )}
       </span>
       <span className="p">{priceLine(r.price)}</span>
       <span className="u">{CAT_COPY.usedCell(r.used)}</span>
@@ -163,7 +204,16 @@ function Box({ on }: { on: boolean }) {
 
 export type CatalogViewProps = {
   total: number;
+  /** the catalog's rows (the filter counts are theirs) */
   rows: readonly CatRow[];
+  /** AR4: Favourites · the important set · Others (catalogSections); absent = every row as one grid (the old catalogue) */
+  sections?: CatSections;
+  /** AR4: the Others section is open */
+  others?: boolean;
+  onOthers?: () => void;
+  /** AR4: the user's favourites (ids) and the ★ */
+  favs?: ReadonlySet<string>;
+  onStar?: (id: string) => void;
   counts: ReturnType<typeof filterCounts>;
   filters: CatFilters;
   layout: CatLayout;
@@ -177,20 +227,68 @@ export type CatalogViewProps = {
   onZ: (z: number) => void;
 };
 
+function Chev({ open }: { open: boolean }) {
+  return <Icon d={open ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} size={12} stroke={2.2} className="chev" />;
+}
+
+const NO_FAVS: ReadonlySet<string> = new Set();
+const noStar = () => {};
+
 /** The catalogue's markup, pure (scripts/models-page-golden.mts renders it). */
 export function CatalogView(p: CatalogViewProps) {
-  const shown = p.rows.filter((r) => matchesFilters(r, p.filters));
+  const favs = p.favs ?? NO_FAVS;
+  const onStar = p.onStar ?? noStar;
+  const keep = (list: readonly CatRow[]) => list.filter((r) => matchesFilters(r, p.filters));
+  // AR4: the three sections (or, without them, every row as one block)
+  const secs = p.sections
+    ? [
+        { key: "favourites", label: CAT_COPY.favourites, rows: keep(p.sections.favourites), fold: false },
+        { key: "important", label: CAT_COPY.important, rows: keep(p.sections.important), fold: false },
+        { key: "others", label: CAT_COPY.others, rows: keep(p.sections.others), fold: true },
+      ]
+    : [{ key: "all", label: "", rows: keep(p.rows), fold: false }];
+  const open = (s: (typeof secs)[number]) => !s.fold || !!p.others;
+  const shown = secs.reduce((n, s) => n + (open(s) ? s.rows.length : 0), 0);
+  const matching = secs.reduce((n, s) => n + s.rows.length, 0);
   const anyOn = p.filters.ins.length > 0 || p.filters.outs.length > 0 || p.filters.used;
   const grid = p.phone || p.layout === "grid";
-  const empty = !shown.length && p.rows.length > 0;
+  const empty = !matching && p.rows.length > 0;
+  const cols = p.phone ? undefined : { gridTemplateColumns: `repeat(${COLS[clampZ(p.z)]},minmax(0,1fr))` };
+  /** a section's head: the label and its count; Others is a button that opens / closes the rest */
+  const head = (s: (typeof secs)[number]) =>
+    !s.label ? null : s.fold ? (
+      <button key={`h:${s.key}`} type="button" className="pg-sec fold" data-section={s.key} aria-expanded={!!p.others} onClick={p.onOthers}>
+        <span className="t">{s.label}</span>
+        <span className="n">{s.rows.length.toLocaleString("en-US")}</span>
+        <span className="sp" />
+        <span className="act">{p.others ? CAT_COPY.othersHide : CAT_COPY.othersShow}</span>
+        <Chev open={!!p.others} />
+      </button>
+    ) : (
+      <div key={`h:${s.key}`} className="pg-sec" data-section={s.key}>
+        <span className="t">{s.label}</span>
+        <span className="n">{s.rows.length.toLocaleString("en-US")}</span>
+      </div>
+    );
+  // a section with nothing to show hides — but the Others row stays while it holds any match (it is how the rest opens)
+  const visible = secs.filter((s) => s.rows.length > 0);
   const body: ReactNode = empty ? (
     <div className="pg-empty">{CAT_COPY.empty}</div>
   ) : grid ? (
-    <div className="pg-grid" style={p.phone ? undefined : { gridTemplateColumns: `repeat(${COLS[clampZ(p.z)]},minmax(0,1fr))` }}>
-      {shown.map((r) => (
-        <Tile key={r.id} r={r} />
+    <>
+      {visible.map((s) => (
+        <section key={s.key} className="pg-block" data-block={s.key}>
+          {head(s)}
+          {open(s) && (
+            <div className="pg-grid" style={cols}>
+              {s.rows.map((r) => (
+                <Tile key={r.id} r={r} fav={favs.has(r.id)} onStar={onStar} />
+              ))}
+            </div>
+          )}
+        </section>
       ))}
-    </div>
+    </>
   ) : (
     <div className="pg-list">
       <div className="hd">
@@ -200,12 +298,15 @@ export function CatalogView(p: CatalogViewProps) {
         <span>{CAT_COPY.colUsed}</span>
         <span />
       </div>
-      {shown.map((r) => (
-        <ListRow key={r.id} r={r} />
+      {visible.map((s) => (
+        <section key={s.key} className="pg-block" data-block={s.key}>
+          {head(s)}
+          {open(s) && s.rows.map((r) => <ListRow key={r.id} r={r} fav={favs.has(r.id)} />)}
+        </section>
       ))}
     </div>
   );
-  const meta = CAT_COPY.meta(p.total, shown.length);
+  const meta = CAT_COPY.meta(p.total, shown);
 
   if (p.phone) {
     return (
@@ -325,17 +426,19 @@ export function CatalogView(p: CatalogViewProps) {
   );
 }
 
-type Prefs = { layout: CatLayout; z: number };
+type Prefs = { layout: CatLayout; z: number; others: boolean };
 function readPrefs(): Prefs {
   try {
     const raw = JSON.parse(localStorage.getItem(PREF_KEY) ?? "null") as Partial<Prefs> | null;
-    return { layout: raw?.layout === "list" ? "list" : "grid", z: clampZ(typeof raw?.z === "number" ? raw.z : DEFAULT_Z) };
+    return { layout: raw?.layout === "list" ? "list" : "grid", z: clampZ(typeof raw?.z === "number" ? raw.z : DEFAULT_Z), others: raw?.others === true };
   } catch {
-    return { layout: "grid", z: DEFAULT_Z };
+    return { layout: "grid", z: DEFAULT_Z, others: false };
   }
 }
 
-export default function Catalog() {
+/** `appPrices` — the app's own models' per-run estimates by app id (the server page reads them: Qwen's swap, the writer's
+ *  call), so the client never loads the writer's catalog for one number */
+export default function Catalog({ appPrices }: { appPrices?: Readonly<Record<string, number>> }) {
   const phone = useIsPhone();
   const { all, curated } = useCatalogLists();
   const used = useUsedCounts();
@@ -354,12 +457,16 @@ export default function Catalog() {
     () => (all ? catalogRows(all, { used: used ?? undefined, stills, curatedOrder: curated?.map((e) => e.id) }) : []),
     [all, used, stills, curated],
   );
+  const apps = useMemo(() => appRows({ prices: appPrices, used: used ?? undefined, stills }), [appPrices, used, stills]);
+  const fav = useModelFavourites();
+  const sections = useMemo(() => catalogSections(rows, apps, { favourites: fav.ids }), [rows, apps, fav.ids]);
+  const favSet = useMemo(() => new Set(fav.ids ?? []), [fav.ids]);
   const counts = useMemo(() => filterCounts(rows), [rows]);
 
   const [filters, setFilters] = useState<CatFilters>({ ins: [], outs: [], used: false });
-  // the view and the size persist per screen on this device (README "Interactions": "The current choice should persist
-  // per screen"); read after mount (the server renders the default)
-  const [prefs, setPrefs] = useState<Prefs>({ layout: "grid", z: DEFAULT_Z });
+  // the view, the size and the Others section persist per screen on this device (README "Interactions": "The current
+  // choice should persist per screen"); read after mount (the server renders the default)
+  const [prefs, setPrefs] = useState<Prefs>({ layout: "grid", z: DEFAULT_Z, others: false });
   useEffect(() => {
     const p = readPrefs();
     queueMicrotask(() => setPrefs(p));
@@ -391,6 +498,11 @@ export default function Catalog() {
     <CatalogView
       total={all?.length ?? 0}
       rows={rows}
+      sections={rows.length ? sections : undefined}
+      others={prefs.others}
+      onOthers={() => save({ ...prefs, others: !prefs.others })}
+      favs={favSet}
+      onStar={fav.toggle}
       counts={counts}
       filters={filters}
       layout={prefs.layout}

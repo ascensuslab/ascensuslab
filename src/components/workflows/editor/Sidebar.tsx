@@ -17,6 +17,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "./AnchoredPop";
 import ModelPicker from "@/components/models/ModelPicker";
+import { pickerLead } from "@/components/playground/catalogView";
+import { useModelFavourites } from "@/components/playground/useFavourites";
 import type { PickerKind } from "@/components/models/modelsView";
 import type { CatalogEntry } from "@/lib/models/types";
 import { getWorkflow, type LibraryAnswer, type LibraryCard, type PresetCard } from "@/lib/workflows/client";
@@ -278,6 +280,9 @@ export default function Sidebar({
 }) {
   const [q, setQ] = useState("");
   const [nq, setNq] = useState("");
+  // AR4 (2026-10-24): "New from a model" lists the user's favourites first, then the important set, then the curated
+  const fav = useModelFavourites();
+  const lead = useMemo(() => pickerLead(catalog.curated, catalog.all, fav.ids), [catalog.curated, catalog.all, fav.ids]);
   const yours = useMemo(() => lib?.workflows ?? [], [lib]);
   const system = useMemo(() => lib?.builtins ?? [], [lib]);
   const est = useRowEstimates(useMemo(() => [...yours, ...system], [yours, system]));
@@ -323,7 +328,7 @@ export default function Sidebar({
               <SearchIcon />
               <input value={q} placeholder={WF_WORDS.searchWorkflows} aria-label={WF_WORDS.searchWorkflows} onChange={(e) => setQ(e.target.value)} />
             </label>
-            <NewButton curated={catalog.curated} all={catalog.all} {...newMenu} />
+            <NewButton curated={lead} all={catalog.all} {...newMenu} />
           </div>
           <span className="hw-sec">{WF_WORDS.yours}</span>
           {yours.filter(match).map(row)}

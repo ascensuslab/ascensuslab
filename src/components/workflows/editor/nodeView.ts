@@ -307,7 +307,9 @@ export const literalOf = (s: Pick<StepSpec, "with">, key: string): unknown => {
 /** where a field's value lives: a step's own `with` (a definition edit — a system workflow's first one makes the copy),
  *  or an input's run value (the run's values / the preset — never a definition edit) */
 export type FieldSrc = { t: "with"; step: string; port: string } | { t: "value"; input: string };
-export type SelectOption = { value: string | number | boolean; label: string };
+/** a select's option; a model menu's (AR4, 2026-10-24) may carry the twin's "for" line (`sub`), the ★ of a favourite and
+ *  its group's words (Favourites · Important · Others — catalogView.modelMenuOptions) */
+export type SelectOption = { value: string | number | boolean; label: string; sub?: string; star?: boolean; group?: string };
 export type NodeField =
   | { k: "select"; label: string; src: FieldSrc; options: SelectOption[]; def?: unknown; selector?: "llm" | "model" }
   | { k: "stepper"; label: string; src: FieldSrc; step: number; min?: number; max?: number; def?: unknown }

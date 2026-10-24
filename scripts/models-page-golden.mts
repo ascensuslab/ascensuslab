@@ -25,6 +25,15 @@
 //      tries and their status words, Next, the prefill / hand-off, Reset, the seed; InputsPanel rendered (desktop, phone)
 //   (M  "Do manually" — slice M1 — moved with its layer to the Studio in ST1, 2026-10-17: scripts/studio-ui-golden.mts;
 //      F pins the Playground's hand-off redirect to /studio)
+//   J  AR4 (2026-10-24 — favourites + the important set + Others): important.json (the order, every id the catalog's or
+//      the app's own, the two Nano Banana 2.1 ids the snapshot lacks yet), the twins' "for" line (the brief's words; none
+//      for a model alone; how many tiles carry one), the app's own two models as rows (Qwen 2.1 BFS, Gemini 3.8 Flash:
+//      words, hrefs, "· app" prices, the used badge, a swap's still), catalogSections (no favourites / with favourites:
+//      the order, nothing twice, an unknown id skipped), favouritesFirst, pickerLead, modelMenuOptions (the Workflows
+//      model menu: ★ first, the important set, the rest, the groups' words, the twins' line), the server's favourites
+//      store on a fake database (read · star · unstar · the cap · the table missing → "not available", never a throw;
+//      the id rule), CatalogView rendered in sections (the heads, Others collapsed / open, the ★ per tile, the meta, the
+//      filters across sections, the list, the phone)
 //   G  every render above: no provider name in any string; no <video> at rest
 //   npm run models:page-golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
@@ -409,7 +418,8 @@ const ROWS = cat.catalogRows(ENTRIES, {
     cat.catalogIdOfRow({ mode: "carousel", model: "google/nano-banana-2/edit-developer" }, known),
     cat.catalogIdOfRow({ mode: "swap", model: "qwen21-bfs" }, known),
     cat.catalogIdOfRow({ mode: "model", runModel: "gone/model" }, known),
-  ], ["google/nano-banana-2/edit-developer", "alibaba/wan-3.0-prime/reference-to-video", "byteplus/video/upscaler", "google/nano-banana-2/edit-developer", null, null]);
+    // AR4: a Qwen 2.1 swap row is the app's own model's (its tile's still) — before AR4 it was null
+  ], ["google/nano-banana-2/edit-developer", "alibaba/wan-3.0-prime/reference-to-video", "byteplus/video/upscaler", "google/nano-banana-2/edit-developer", "worker:qwen21-bfs", null]);
   check("order: the used first (most used first), then the curated set", ROWS.slice(0, 4).map((r) => r.id), ["alibaba/wan-3.0-prime/reference-to-video", "google/nano-banana-2/edit-developer", "byteplus/video/upscaler", CURATED[0].id]);
   check("pictures: the account's still, else the cover; audio none", [ROWS[0].picture, ROWS[0].own, ROWS[0].video, ROWS[1].picture === entryOf(ROWS[1].id).coverUrl, ROWS.find((r) => r.id === "elevenlabs/v3/text-to-speech")?.picture], [`${S}/generations/${USER}/abc/output_0.mp4`, true, true, true, null]);
   const counts = cat.filterCounts(ROWS);
@@ -428,7 +438,8 @@ const ROWS = cat.catalogRows(ENTRIES, {
   check("grid: 7 across by default", count(grid, 'grid-template-columns:repeat(7,minmax(0,1fr))'), 1);
   check("grid: one tile per model, each a link to /playground/<id>", [count(grid, 'class="pg-tile"'), count(grid, /class="pg-tile" title="[^"]+" aria-label="[^"]+" data-model="[^"]+" href="\/playground\//) || count(grid, /href="\/playground\/[^"]+" class="pg-tile"/)], [413, 413]);
   check("grid: the used badge (workflow icon + count) on the three used models", [...grid.matchAll(/<span class="used" title="Used in (\d) of your workflows">/g)].map((m) => m[1]), ["2", "1", "1"]);
-  check("grid: the first tile's caption", text(grid.split('class="pg-tile"')[1]).includes("Reference to videoWan 3.0 Prime$0.0612/ s · your key"), true);
+  // AR4: a twin carries its "for" line under the name
+  check("grid: the first tile's caption", text(grid.split('class="pg-tile"')[1]).includes("Reference to videoWan 3.0 Primemake a new video from references$0.0612/ s · your key"), true);
   check("grid: the filters rail's rows (label + count)", [...grid.matchAll(/<span class="nm">([A-Za-z ]+)<\/span>(?:<span class="n">(\d+)<\/span>)?/g)].map((m) => [m[1], m[2] ?? null]).slice(0, 8), [["Text", "148"], ["Image", "238"], ["Video", "55"], ["Audio", "9"], ["Image", "143"], ["Video", "239"], ["Audio", "14"], ["Used in my workflows", null]]);
   check("grid: the tools — the view toggle's title, Smaller, Bigger", [...grid.matchAll(/data-tool="([a-z]+)" title="([^"]+)"/g)].map((m) => [m[1], m[2]]), [["view", "Grid · switch to list"], ["smaller", "Smaller"], ["bigger", "Bigger"]]);
   check("grid: an audio model is a waveform (22 bars)", count(grid.split('class="pg-tile"').find((t) => t.includes("Text to audio")) ?? "", /<span style="height:\d+%"><\/span>/), 22);
@@ -436,7 +447,7 @@ const ROWS = cat.catalogRows(ENTRIES, {
   check("grid: a cover goes without a Referer (its host refuses another site's)", count(grid, 'referrerPolicy="no-referrer"') + count(grid, 'referrerpolicy="no-referrer"'), ROWS.filter((r) => r.picture && !r.own).length);
   const list = render("Catalog list", el(CatalogView, { ...base, layout: "list" }));
   check("list: the head (Model · What it does · Price · Used in), no − / +", [text(list.split('<div class="pg-list">')[1] ?? "").startsWith("ModelWhat it doesPriceUsed in"), count(list, 'data-tool="smaller"'), [...list.matchAll(/data-tool="view" title="([^"]+)"/g)].map((m) => m[1])], [true, 0, ["List · switch to grid"]]);
-  check("list: a row = thumb + name + the id in mono · chips → the output chip · price · used", text(list.split('<div class="pg-list">')[1] ?? "").startsWith("ModelWhat it doesPriceUsed in" + "Wan 3.0 Primealibaba/wan-3.0-prime/reference-to-videoVideoImageVideo$0.0612 / s · your key2 workflows"), true);
+  check("list: a row = thumb + name + the id in mono · chips → the output chip (+ a twin's \"for\" line, AR4) · price · used", text(list.split('<div class="pg-list">')[1] ?? "").startsWith("ModelWhat it doesPriceUsed in" + "Wan 3.0 Primealibaba/wan-3.0-prime/reference-to-videoVideoImageVideomake a new video from references$0.0612 / s · your key2 workflows"), true);
   const z0 = render("Catalog smaller", el(CatalogView, { ...base, z: 0 }));
   check("− → 9 across", count(z0, "repeat(9,minmax(0,1fr))"), 1);
   const empty = render("Catalog empty", el(CatalogView, { ...base, filters: { ins: ["Audio"], outs: ["Image"], used: false } }));
@@ -526,6 +537,174 @@ const ROWS = cat.catalogRows(ENTRIES, {
   check("phone panel: 6 rows, the \"Settings\" label, native pickers for the long enums", [count(phonePanel, 'rows="6"'), count(phonePanel, '<div class="pg-slab">Settings</div>'), count(phonePanel, '<select class="pg-select"')], [1, 1, 3]);
 }
 
+// ── J · AR4 (2026-10-24): favourites first, the important set, Others; the twins' "for" line ───────────────────────────
+{
+  const fav = await import("@/lib/models/favourites");
+  const { APP_MODELS } = await import("@/lib/models/appModels");
+  const importantJson = (await import("@/lib/models/important.json")).default as unknown as { ids: string[] };
+  const twins = cat.twinCountsOf(ENTRIES);
+  const known = (id: string) => ENTRIES.some((e) => e.id === id);
+
+  // J1 · the important set (data — src/lib/models/important.json; Daniel edits it)
+  check("J1 important: the file's order (Fable's proposal, 2026-10-24)", cat.IMPORTANT_IDS, [
+    "alibaba/wan-3.0-prime/reference-to-video", "bytedance/seedance-2.5/reference-to-video", "worker:qwen21-bfs",
+    "google/nano-banana-2/edit-developer",
+    "openai/gpt-image-2-developer/edit", "xai/grok-imagine-image-2.0-developer/edit", "bytedance/seedream-v4.7/edit",
+    "black-forest-labs/flux-2-pro/edit", "byteplus/video/upscaler", "llm:google/gemini-3.8-flash",
+  ]);
+  check("J1 important: catalogView reads the file as it is", cat.IMPORTANT_IDS, importantJson.ids);
+  // the drift gate: every id in the file is a catalog model or one of the app's own (Daniel 2026-10-24: Nano Banana 2 stays, not 2.1)
+  check("J1 important: the ids the snapshot does not hold yet (they show once it does)", cat.missingImportant(known), []);
+  check("J1 important: every other id is a catalog model or one of the app's own", cat.IMPORTANT_IDS.filter((id) => !known(id) && !APP_MODELS.some((m) => m.id === id)).length, 0);
+  check("J1 important: the app's own two (the GPU worker, the writer)", APP_MODELS.map((m) => [m.id, m.name, m.href]), [["worker:qwen21-bfs", "Qwen 2.1 BFS", "/studio?mode=image"], ["llm:google/gemini-3.8-flash", "Gemini 3.8 Flash", "/workflows/builtin:image"]]);
+
+  // J2 · what a twin is for (the catalog's own version words + its developer flag)
+  check("J2 twins' key: the developer tier folded in", ["openai/gpt-image-2-developer/edit", "openai/gpt-image-2/text-to-image", "google/nano-banana-2/edit-developer", "google/gemini-omni-flash/reference-to-video-developer", "byteplus/video/upscaler"].map(cat.twinKeyOf), ["openai/gpt-image-2", "openai/gpt-image-2", "google/nano-banana-2", "google/gemini-omni-flash", "byteplus/video"]);
+  check("J2 for: the brief's words (edit · reference-to-image · text-to-image · developer)", [
+    "google/nano-banana-2/edit", "google/nano-banana-2/reference-to-image", "google/nano-banana-2/text-to-image", "google/nano-banana-2/edit-developer", "google/nano-banana-2/reference-to-image-developer", "openai/gpt-image-2-developer/edit",
+  ].map((id) => cat.forLineOf(entryOf(id), twins)), [
+    "change a picture with a prompt", "make a new picture from references", "a new picture from words",
+    "change a picture with a prompt · the cheaper tier, same model", "make a new picture from references · the cheaper tier, same model", "change a picture with a prompt · the cheaper tier, same model",
+  ]);
+  check("J2 for: the video ones likewise", ["alibaba/wan-3.0-prime/reference-to-video", "alibaba/wan-3.0-prime/image-to-video", "alibaba/wan-3.0-prime/text-to-video", "bytedance/seedance-2.5/reference-to-video", "google/gemini-omni-flash/image-to-video-developer"].map((id) => cat.forLineOf(entryOf(id), twins)), [
+    "make a new video from references", "animate a picture", "a new video from words", "make a new video from references", "animate a picture · the cheaper tier, same model",
+  ]);
+  check("J2 for: a model with no twin has none (its capability says it)", ["byteplus/video/upscaler", "black-forest-labs/flux-dev", "elevenlabs/v3/text-to-speech"].map((id) => cat.forLineOf(entryOf(id), twins)), [null, null, null]);
+  check("J2 for: the words without the twins' rule (forWordsOf)", [cat.forWordsOf(entryOf("byteplus/video/upscaler")), cat.forWordsOf(entryOf("elevenlabs/v3/text-to-speech")), cat.forWordsOf({ id: "x/y-developer/z-unknown", developer: true })], ["sharper and bigger", "a voice from words", "the cheaper tier, same model"]);
+  check("J2 for: how many of the 413 tiles carry a line", ROWS.filter((r) => r.forLine).length, 323);
+  check("J2 for: every catalog row is not an app row", ROWS.every((r) => r.app === false), true);
+
+  // J3 · the app's own models as rows
+  const used = cat.usedCountsOf([
+    { ref: "builtin:image", steps: [{ model: "google/gemini-3.8-flash" }, { worker: "qwen21-bfs" }] },
+    { ref: "builtin:video", steps: [{ model: "google/gemini-3.8-flash" }, { model: "alibaba/wan-3.0-prime/reference-to-video" }] },
+  ]);
+  check("J3 used: a GPU step counts as worker:<id>, the writer by its id", [used.get("worker:qwen21-bfs"), used.get("google/gemini-3.8-flash"), used.get("alibaba/wan-3.0-prime/reference-to-video")], [1, 2, 1]);
+  const SWAP_STILL = `${S}/characters/${USER}/c1/images/s1/output_0.png`;
+  const APPS = cat.appRows({ prices: { "worker:qwen21-bfs": 0.064, "llm:google/gemini-3.8-flash": 0.00384 }, used, stills: new Map([["worker:qwen21-bfs", { url: SWAP_STILL, video: false }]]) });
+  check("J3 app rows: name · capability · for · price (≈, \"· app\") · used · href · the id shown", APPS.map((r) => [r.name, r.cap.cap, r.cap.ins, r.cap.out, r.forLine, cat.priceLine(r.price), r.used, r.href, r.shownId, r.app]), [
+    ["Qwen 2.1 BFS", "Image to image", ["Image"], "Image", "puts your character into a photo", "≈ $0.064 / image · app", 1, "/studio?mode=image", "qwen21-bfs", true],
+    ["Gemini 3.8 Flash", "Writes the prompts", ["Text", "Image", "Video"], "Text", "reads the pictures and the clip, writes the prompt", "≈ $0.00384 / call · app", 2, "/workflows/builtin:image", "google/gemini-3.8-flash", true],
+  ]);
+  check("J3 app rows: the account's swap still on Qwen's tile; the writer has none (its glyph)", [APPS[0].picture, APPS[0].own, APPS[1].picture], [SWAP_STILL, true, null]);
+  check("J3 app rows: no price read → \"Price shown before it runs\" (a zero never shows)", cat.priceLine(cat.appRows({ prices: { "worker:qwen21-bfs": 0 } })[0].price), "Price shown before it runs");
+
+  // J4 · the sections
+  const none = cat.catalogSections(ROWS, APPS, { favourites: null });
+  check("J4 sections, no favourites: the important set in its order (the 2.1 ids skipped), Others = the rest", [none.favourites.length, none.important.map((r) => r.id), none.others.length], [0, [
+    "alibaba/wan-3.0-prime/reference-to-video", "bytedance/seedance-2.5/reference-to-video", "worker:qwen21-bfs", "google/nano-banana-2/edit-developer",
+    "openai/gpt-image-2-developer/edit", "xai/grok-imagine-image-2.0-developer/edit", "bytedance/seedream-v4.7/edit", "black-forest-labs/flux-2-pro/edit",
+    "byteplus/video/upscaler", "llm:google/gemini-3.8-flash",
+  ], 405]);
+  check("J4 sections: Others keeps the catalogue's order (the used first) and never holds an app row", [none.others[0].id, none.others.some((r) => r.app)], [ROWS.find((r) => !cat.IMPORTANT_IDS.includes(r.id))!.id, false]);
+  const FAVS = ["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/reference-to-video", "worker:qwen21-bfs", "gone/model"];
+  const withF = cat.catalogSections(ROWS, APPS, { favourites: FAVS });
+  check("J4 sections, favourites: the order starred, an unknown id skipped, nothing twice", [withF.favourites.map((r) => r.id), withF.important.length, withF.important.some((r) => FAVS.includes(r.id)), withF.others.length, withF.others.some((r) => FAVS.includes(r.id))], [
+    ["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/reference-to-video", "worker:qwen21-bfs"], 8, false, 404, false,
+  ]);
+  check("J4 sections: every catalog row exactly once across the three", (() => { const ids = [...withF.favourites, ...withF.important, ...withF.others].filter((r) => !r.app).map((r) => r.id); return [ids.length, new Set(ids).size]; })(), [413, 413]);
+
+  // J5 · the pickers' order
+  const SM = [{ key: "wan", model: "alibaba/wan-3.0-prime/reference-to-video" }, { key: "seedance", model: "bytedance/seedance-2.5/reference-to-video" }];
+  check("J5 favouritesFirst: the Studio's switch (Seedance ★ → first; none → as it was)", [cat.favouritesFirst(SM, ["bytedance/seedance-2.5/reference-to-video"], (m) => m.model).map((m) => m.key), cat.favouritesFirst(SM, null, (m) => m.model).map((m) => m.key), cat.favouritesFirst(SM, ["x", "alibaba/wan-3.0-prime/reference-to-video"], (m) => m.model).map((m) => m.key)], [["seedance", "wan"], ["wan", "seedance"], ["wan", "seedance"]]);
+  check("J5 favouritesFirst: stable, in the order starred", cat.favouritesFirst(["a", "b", "c", "d"], ["d", "b"], (x) => x), ["d", "b", "a", "c"]);
+  check("J5 pickerLead (New from a model): favourites, the important set, the curated — each once, catalog entries only", cat.pickerLead(CURATED, ENTRIES, ["kwaivgi/kling-v2.6-pro/avatar", "worker:qwen21-bfs", "alibaba/wan-3.0/image-to-video"]).slice(0, 12).map((e) => e.id), [
+    "kwaivgi/kling-v2.6-pro/avatar", "alibaba/wan-3.0/image-to-video", "alibaba/wan-3.0-prime/reference-to-video", "bytedance/seedance-2.5/reference-to-video",
+    "google/nano-banana-2/edit-developer", "openai/gpt-image-2-developer/edit", "xai/grok-imagine-image-2.0-developer/edit", "bytedance/seedream-v4.7/edit",
+    "black-forest-labs/flux-2-pro/edit", "byteplus/video/upscaler", "alibaba/wan-3.0-prime/image-to-video", "alibaba/wan-3.0-prime/text-to-video",
+  ]);
+  check("J5 pickerLead: the curated set's size when nothing is starred (the important ones are curated)", cat.pickerLead(CURATED, ENTRIES, null).length, CURATED.length);
+  const VIDS = [...CURATED, ...ENTRIES].filter((e, i, a) => e.kind === "video" && e.task !== "tools" && a.findIndex((x) => x.id === e.id) === i);
+  const label = (n: string) => n.replace(/([A-Za-z0-9])-(?=\d|[A-Z])/g, "$1 ");
+  const menu = cat.modelMenuOptions(VIDS, { favourites: ["kwaivgi/kling-v3.0-pro/image-to-video"], twins, label });
+  check("J5 the Workflows model menu: ★ first, then the important set, then the rest (each with its group's words, a twin's line)", menu.slice(0, 4), [
+    // the label is the editor's own (unchanged): a hyphen before a digit or a capital reads as a space
+    { value: "kwaivgi/kling-v3.0-pro/image-to-video", label: "Kling v3.0 Pro Image-to Video", sub: "animate a picture", star: true, group: "Favourites" },
+    { value: "alibaba/wan-3.0-prime/reference-to-video", label: "Wan 3.0 Prime Reference-to-video", sub: "make a new video from references", group: "Important" },
+    { value: "bytedance/seedance-2.5/reference-to-video", label: "Seedance 2.5 Reference-to Video", sub: "make a new video from references", group: "Important" },
+    { value: "alibaba/wan-3.0-prime/image-to-video", label: "Wan 3.0 Prime Image-to-video", sub: "animate a picture", group: "Others" },
+  ]);
+  check("J5 the menu: every model once, the same count as the list", [menu.length, new Set(menu.map((o) => o.value)).size], [VIDS.length, VIDS.length]);
+  const menu0 = cat.modelMenuOptions(VIDS, { favourites: [], twins, label });
+  check("J5 the menu without favourites: the important set leads, no ★", [menu0[0].value, menu0[1].value, menu0.some((o) => o.star), [...new Set(menu0.map((o) => o.group))]], ["alibaba/wan-3.0-prime/reference-to-video", "bytedance/seedance-2.5/reference-to-video", false, ["Important", "Others"]]);
+  const lone = cat.modelMenuOptions([entryOf("elevenlabs/v3/text-to-speech"), entryOf("minimax/speech-2.6-hd")], { favourites: null, twins });
+  check("J5 the menu: one group only → no group words; a model alone → no line", lone, [{ value: "elevenlabs/v3/text-to-speech", label: "ElevenLabs v3" }, { value: "minimax/speech-2.6-hd", label: entryOf("minimax/speech-2.6-hd").name }].map((o) => ({ ...o, label: entryOf(o.value).name })));
+
+  // J6 · the server's store (src/lib/models/favourites.ts) on a fake database
+  type Row = { user_id: string; model_id: string };
+  const fakeDb = (rows: Row[], missing = false) => {
+    const miss = { code: "PGRST205", message: "Could not find the table 'public.model_favourites' in the schema cache" };
+    return {
+      rows,
+      list: async (u: string) => (missing ? { data: null, error: miss } : { data: rows.filter((r) => r.user_id === u).map((r) => ({ model_id: r.model_id })), error: null }),
+      insert: async (u: string, m: string) => {
+        if (missing) return { error: miss };
+        if (!rows.some((r) => r.user_id === u && r.model_id === m)) rows.push({ user_id: u, model_id: m });
+        return { error: null };
+      },
+      remove: async (u: string, m: string) => {
+        if (missing) return { error: miss };
+        const i = rows.findIndex((r) => r.user_id === u && r.model_id === m);
+        if (i >= 0) rows.splice(i, 1);
+        return { error: null };
+      },
+    };
+  };
+  const db = fakeDb([{ user_id: "u2", model_id: "openai/gpt-image-2-developer/edit" }]);
+  check("J6 store: read (nothing starred) · star · star again (no-op) · star an app model · unstar · another user's untouched", [
+    await fav.readFavourites(db, "u1"),
+    await fav.addFavourite(db, "u1", "bytedance/seedance-2.5/reference-to-video"),
+    await fav.addFavourite(db, "u1", "bytedance/seedance-2.5/reference-to-video"),
+    await fav.addFavourite(db, "u1", "worker:qwen21-bfs"),
+    await fav.removeFavourite(db, "u1", "bytedance/seedance-2.5/reference-to-video"),
+    await fav.readFavourites(db, "u2"),
+  ], [
+    { available: true, ids: [] },
+    { available: true, ids: ["bytedance/seedance-2.5/reference-to-video"] },
+    { available: true, ids: ["bytedance/seedance-2.5/reference-to-video"] },
+    { available: true, ids: ["bytedance/seedance-2.5/reference-to-video", "worker:qwen21-bfs"] },
+    { available: true, ids: ["worker:qwen21-bfs"] },
+    { available: true, ids: ["openai/gpt-image-2-developer/edit"] },
+  ]);
+  const gone = fakeDb([], true);
+  check("J6 store: the table missing (phase-bj not applied) → not available on every call, never a throw", [await fav.readFavourites(gone, "u1"), await fav.addFavourite(gone, "u1", "x"), await fav.removeFavourite(gone, "u1", "x")], [{ available: false, ids: [] }, { available: false, ids: [] }, { available: false, ids: [] }]);
+  const full = fakeDb(Array.from({ length: fav.FAV_MAX }, (_, i) => ({ user_id: "u1", model_id: `m/${i}` })));
+  const refused = await fav.addFavourite(full, "u1", "one/more").then(() => null, (e: Error) => [e.constructor.name, e.message, (e as { status?: number }).status]);
+  check("J6 store: past 100 → refused with the words (400), nothing written", [refused, full.rows.length], [["FavouritesRefusal", "Up to 100 favourites — remove one first.", 400], 100]);
+  const broken = { list: async () => ({ data: null, error: { code: "XX000", message: "boom" } }), insert: async () => ({ error: null }), remove: async () => ({ error: null }) };
+  check("J6 store: another database error is an error (the route's 500)", await fav.readFavourites(broken, "u1").then(() => "no throw", (e: Error) => e.message), "model favourites read: boom");
+  check("J6 the id rule: a catalog id · an app model · unknown · not a string / blank / too long", [
+    fav.favouriteIdRefusal("bytedance/seedance-2.5/reference-to-video", known), fav.favouriteIdRefusal("llm:google/gemini-3.8-flash", known),
+    fav.favouriteIdRefusal("gone/model", known), fav.favouriteIdRefusal(7, known), fav.favouriteIdRefusal("  ", known), fav.favouriteIdRefusal("x".repeat(201), known),
+  ], [null, null, "No model `gone/model` — star one from the Playground.", fav.FAV_WORDS.badBody, fav.FAV_WORDS.badBody, fav.FAV_WORDS.badBody]);
+  check("J6 the words: not available yet (the ★'s soft failure)", [fav.FAV_WORDS.unavailable, cat.CAT_COPY.starOff], ["Favourites aren’t available yet", "Favourites aren’t available yet"]);
+
+  // J7 · CatalogView in sections
+  const counts = cat.filterCounts(ROWS);
+  const base = { total: ENTRIES.length, rows: ROWS, counts, filters: cat.NO_FILTERS, layout: "grid", z: 1, phone: false, onIn: noop, onOut: noop, onUsed: noop, onClear: noop, onLayout: noop, onZ: noop, onOthers: noop, onStar: noop };
+  const closed = render("Catalog sections", el(CatalogView, { ...base, sections: withF, others: false, favs: new Set(FAVS) }));
+  const heads = (html: string) => [...html.matchAll(/data-section="([a-z]+)"[^>]*>(?:<[^>]+>)*?<span class="t">([^<]+)<\/span><span class="n">([\d,]+)<\/span>/g)].map((m) => [m[1], m[2], m[3]]);
+  check("J7 grid: the heads — Favourites 3 · Important 8 · Others 404", heads(closed), [["favourites", "Favourites", "3"], ["important", "Important", "8"], ["others", "Others", "404"]]);
+  check("J7 grid: Others is a button, collapsed (\"Show\"), its tiles not drawn", [count(closed, /<button type="button" class="pg-sec fold" data-section="others" aria-expanded="false"/), text(closed).includes("Others404Show"), count(closed, 'class="pg-tile"')], [1, true, 11]);
+  check("J7 grid: the meta counts what shows (\"413 models · showing 11\")", text(closed).includes("413 models · showing 11"), true);
+  check("J7 grid: the favourites lead, in the order starred", [...closed.matchAll(/data-model="([^"]+)"/g)].slice(0, 3).map((m) => m[1]), ["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/reference-to-video", "qwen21-bfs"]);
+  check("J7 grid: a ★ per tile (a button beside the link), pressed on the favourites", [count(closed, /<button type="button" class="pg-star( on)?" aria-pressed="(true|false)"/), count(closed, /class="pg-star on" aria-pressed="true" aria-label="Remove from favourites"/), count(closed, /class="pg-star" aria-pressed="false" aria-label="Add to favourites"/)], [11, 3, 8]);
+  check("J7 grid: no button inside a link", count(closed.replace(/<a [^>]*>[\s\S]*?<\/a>/g, (a) => (/<button/.test(a) ? "<<BAD>>" : "")), "<<BAD>>"), 0);
+  check("J7 grid: the app tiles open where they run; the writer's tile is its glyph", [count(closed, 'href="/studio?mode=image"'), count(closed, 'href="/workflows/builtin:image"'), count(closed, 'class="pg-glyph"')], [1, 1, 1]);
+  check("J7 grid: a twin's line under its name (Nano Banana 2 · the cheaper tier)", text(closed).includes("Nano Banana 2change a picture with a prompt · the cheaper tier, same model$0.028/ image · your key"), true);
+  const opened = render("Catalog sections, Others open", el(CatalogView, { ...base, sections: withF, others: true, favs: new Set(FAVS) }));
+  check("J7 grid: Others open — \"Hide\", every tile drawn (3 + 8 + 404), the meta", [count(opened, /data-section="others" aria-expanded="true"/), text(opened).includes("Others404Hide"), count(opened, 'class="pg-tile"'), text(opened).includes("413 models · showing 415")], [1, true, 415, true]);
+  const audio = render("Catalog sections, Audio in", el(CatalogView, { ...base, sections: none, others: false, filters: { ins: ["Audio"], outs: [], used: false } }));
+  check("J7 filters across the sections: Audio in → the important set hides, Others 9", [heads(audio), count(audio, 'class="pg-tile"'), text(audio).includes("413 models · showing 0")], [[["others", "Others", "9"]], 0, true]);
+  const nothing = render("Catalog sections, no match", el(CatalogView, { ...base, sections: none, others: false, filters: { ins: ["Audio"], outs: ["Image"], used: false } }));
+  check("J7 filters: nothing anywhere → \"No model matches these filters.\", no heads", [text(nothing).includes("No model matches these filters."), heads(nothing).length], [true, 0]);
+  const listS = render("Catalog sections list", el(CatalogView, { ...base, layout: "list", sections: withF, others: false, favs: new Set(FAVS) }));
+  check("J7 list: the head once, the sections' heads, a favourite's ★ mark, a twin's line in What it does", [count(listS.split('<div class="pg-list">')[1] ?? "", '<div class="hd">'), heads(listS).map((h) => h[0]), count(listS, 'class="fv"'), count(listS, 'class="pg-lrow"'), text(listS).includes("make a new video from references")], [1, ["favourites", "important", "others"], 3, 11, true]);
+  const phoneS = render("Catalog sections phone", el(CatalogView, { ...base, phone: true, sections: none, others: false }));
+  check("J7 phone: the heads, Others collapsed, two across, a ★ on every tile", [heads(phoneS).map((h) => h[0]), count(phoneS, 'class="pg-tile"'), count(phoneS, "grid-template-columns"), count(phoneS, /class="pg-star"/)], [["important", "others"], 10, 0, 10]);
+  check("J7 the old call (no sections): one block, every tile, no heads", [count(render("Catalog no sections", el(CatalogView, base)), 'class="pg-tile"'), heads(render("Catalog no sections 2", el(CatalogView, base))).length], [413, 0]);
+}
+
 // ── G · every render: no provider name, no <video> at rest ───────────────────────────────────────────────────────────
 {
   // a catalogue tile's cover is the model's own picture on the catalog's host (the entry's coverUrl — docs/MODELS.md
@@ -539,6 +718,9 @@ const ROWS = cat.catalogRows(ENTRIES, {
     "src/components/models/ModelPicker.tsx", "src/components/models/modelsView.ts",
     "src/components/playground/Catalog.tsx", "src/components/playground/ModelPage.tsx", "src/components/playground/InputsPanel.tsx", "src/components/playground/catalogView.ts",
     "src/components/playground/modelPageView.ts", "src/components/playground/useModelRuns.ts", "src/components/playground/usePlaygroundData.ts",
+    // AR4
+    "src/components/playground/Star.tsx", "src/components/playground/useFavourites.ts", "src/lib/models/appModels.ts", "src/lib/models/favourites.ts",
+    "src/lib/models/important.json",
   ];
   const code = files.map((f) => readFileSync(f, "utf8")).join("\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
   check("the code's <video>: only the stage's player (after a click on the still)", count(code, /<video\b/), 1);

@@ -9,7 +9,8 @@
 //     each model (catalogView.usedCountsOf);
 //   useAccountOutputs — the account's newest finished outputs (one select under RLS: the row's mode, model, first file and
 //     params.run.model) → per catalog model: its newest still (the tile's picture) and its finished outputs (the Runs strip
-//     shows a Wan bar clip as a try of Wan 3.0 Prime's reference-to-video — it was one);
+//     shows a Wan bar clip as a try of Wan 3.0 Prime's reference-to-video — it was one; AR4: a Qwen 2.1 swap row is the app's
+//     own "worker:qwen21-bfs" — its tile's still);
 //   useKeyBalance — the active key's balance (the account menu's read, GET /api/account/atlas-balance — free), for the
 //     cost note's "$16.34 left on your Atlas key".
 // No paid call here: reads only.
